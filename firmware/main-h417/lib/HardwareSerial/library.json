@@ -1,0 +1,11 @@
+{
+    "name": "HardwareSerial",
+    "version": "1.0.0",
+    "description": "Arduino-compatible HardwareSerial (UART) for WCH CH32H417, with configurable USART instance and TX/RX pins.",
+    "keywords": ["arduino", "uart", "serial", "ch32h417"],
+    "frameworks": "*",
+    "platforms": "*",
+    "build": {
+        "srcFilter": ["+<*.cpp>", "+<*.h>"]
+    }
+}

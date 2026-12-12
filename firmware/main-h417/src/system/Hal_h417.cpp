@@ -1,0 +1,108 @@
+/*
+ * Hal_h417.cpp - Hal backend for the WCH noneos SDK on the CH32H417 V3F core.
+ *
+ * Same shape as the Water Meter's Hal_wch.cpp. The one system/ file that differs per board.
+ */
+#if defined(CH32H417) && defined(Core_V3F)
+
+#include <HardwareSerial.h>
+
+#include "board_pins.h"
+#include "system/Arduino_h417.h"
+#include "system/Hal.h"
+
+/* The debug console: USART7 on [H1] pins 5 (TX, PB6) and 7 (RX, PB5). Nothing but Debug opens it. */
+HardwareSerial DebugSerial(DBG_USART, {GPIOB, GPIO_Pin_6, DBG_AF}, {GPIOB, GPIO_Pin_5, DBG_AF});
+
+namespace Hal {
+
+uint32_t millis() { return ::millis(); }
+uint32_t micros() { return ::micros(); }
+void     delayMs(uint32_t ms) { ::delay(ms); }
+
+void dbgBegin(uint32_t baud) { DebugSerial.begin(baud); }
+void dbgEnd()                { DebugSerial.end(); }
+void dbgWrite(const char *s, size_t n) { DebugSerial.write(reinterpret_cast<const uint8_t *>(s), n); }
+int  dbgAvailable()          { return DebugSerial.available(); }
+int  dbgRead()               { return DebugSerial.read(); }
+
+Reset resetCause()
+{
+    static Reset s_cause = Reset::Unknown;
+    static bool  s_done  = false;
+
+    if (!s_done) {
+        s_done = true;
+        const uint32_t f = RCC->RSTSCKR;
+
+        /* Most specific first, as on the Water Meter boards. LOCKUPRSTF: a core lock-up. */
+        if      (f & RCC_LOCKUPRSTF) s_cause = Reset::LowPower;
+        else if (f & RCC_WWDGRSTF)   s_cause = Reset::Watchdog;
+        else if (f & RCC_IWDGRSTF)   s_cause = Reset::Watchdog;
+        else if (f & RCC_SFTRSTF)    s_cause = Reset::Software;
+        else if (f & RCC_PINRSTF)    s_cause = Reset::Pin;
+        else if (f & RCC_PORRSTF)    s_cause = Reset::PowerOn;
+        else                         s_cause = Reset::Unknown;
+
+        RCC->RSTSCKR |= RCC_RMVF;
+    }
+    return s_cause;
+}
+
+const char *resetName(Reset r)
+{
+    switch (r) {
+        case Reset::PowerOn:  return "POWER-ON";
+        case Reset::Pin:      return "PIN";
+        case Reset::Software: return "SOFTWARE";
+        case Reset::Watchdog: return "WATCHDOG";
+        case Reset::LowPower: return "LOCK-UP";
+        case Reset::BrownOut: return "BROWN-OUT";
+        default:              return "UNKNOWN";
+    }
+}
+
+/* ESIG unique ID, 96 bits at 0x1FFFF7E8/EC/F0: CH32H417 RM V1.7 chapter 39. */
+void uid(uint32_t out[3])
+{
+    const volatile uint32_t *esig = reinterpret_cast<const volatile uint32_t *>(0x1FFFF7E8u);
+    out[0] = esig[0];
+    out[1] = esig[1];
+    out[2] = esig[2];
+}
+
+/* CSR 0x800 (GINTENR) is the global-enable view the SDK's __disable_irq() clears; save and restore it whole. */
+uint32_t irqDisable()
+{
+    uint32_t saved;
+    __asm volatile("csrr %0, 0x800" : "=r"(saved));
+    __disable_irq();
+    return saved;
+}
+
+void irqRestore(uint32_t saved) { __asm volatile("csrw 0x800, %0" : : "r"(saved)); }
+
+void reboot() { NVIC_SystemReset(); }
+
+__attribute__((weak)) void onFault(uint32_t, uint32_t, uint32_t, uint32_t, uint32_t) {}
+
+}  // namespace Hal
+
+/*
+ * HardFault_Handler - the startup's weak vector, made strong. MEPC is the faulting PC, MCAUSE the cause,
+ * MTVAL the bad address. Passed into Hal::onFault(), then reset. Nothing here may assume the stack or console.
+ */
+extern "C" void HardFault_Handler(void) __attribute__((interrupt("WCH-Interrupt-fast")));
+extern "C" void HardFault_Handler(void)
+{
+    uint32_t pc, cause, tval, ra;
+    __asm volatile("csrr %0, mepc" : "=r"(pc));
+    __asm volatile("csrr %0, mcause" : "=r"(cause));
+    __asm volatile("csrr %0, mtval" : "=r"(tval));
+    __asm volatile("mv %0, ra" : "=r"(ra));
+    Hal::onFault(pc, ra, cause, tval, 0u);
+    Hal::reboot();
+    for (;;) {}
+}
+
+#endif  /* CH32H417 && Core_V3F */

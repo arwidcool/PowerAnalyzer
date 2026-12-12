@@ -1,0 +1,267 @@
+/*
+ * CH32H417 V5F (Core 1) linker script.
+ *
+ * Based on the vendor/PlatformIO Link_CH32H417_v5f.ld, with two changes:
+ *
+ * 1. FLASH is widened from the vendor example's 128K to 256K and moved to
+ *    start at 0x00020000 (right where V3F's now-128K FLASH region in
+ *    CH32H417_v3f_shared.ld ends), instead of the vendor default
+ *    0x00010000. Like V3F, this only widens the non-volatile *storage*
+ *    (and the amount of .data initializer image space); it does NOT raise
+ *    this core's runnable code+rodata ceiling. Below, .highcode
+ *    (.vector/.text/.rodata) is loaded from FLASH but executes out of
+ *    RAM_CODE (this core's ITCM) for zero-wait access - see the header
+ *    comment in CH32H417_v3f_shared.ld for the full reasoning.
+ *
+ *    RAM_CODE is deliberately left at 128K here, UNLIKE V3F's. That's not
+ *    an oversight: RAM_CODE for V5F is backed by ITCM, and RM §1.2.1 gives
+ *    ITCM's total physical size as exactly 128KB ("128KB ITCM core 1
+ *    tightly coupled zero-wait code area") - 128K is the hardware maximum
+ *    for ITCM-only code, not a convention we chose. RM §1.2.1 does document
+ *    one way to get more: "both the 128KB ITCM and 256KB DTCM can be
+ *    configured as the RISC-V5F code segment, totaling 384KB" - i.e. DTCM
+ *    (currently RAM below, holding V5F's .data/.bss) can be repurposed as
+ *    additional zero-wait code space too, at the cost of giving up that
+ *    384KB - 128KB = 256KB of data RAM entirely, and "introduces an
+ *    additional clock wait during jumps" per the same RM passage. That's a
+ *    real tradeoff for the application to opt into deliberately, not
+ *    something to default to, so it isn't done here.
+ *
+ *    IMPORTANT: if you ever change FLASH's ORIGIN here, Core_V5F_StartAddr
+ *    (overridden via build_flags in platformio.ini, since the framework's
+ *    default in debug.h is 0x00010000) must be updated to match, and must
+ *    stay a multiple of 1024 (RM PFIC_WAKEIP1 register: "addr%1024 == 0")
+ *    - V3F's NVIC_WakeUp_V5F(Core_V5F_StartAddr) call uses that exact value
+ *    as V5F's post-wake PC, so a mismatch here means V5F wakes up executing
+ *    garbage.
+ *
+ * 2. A fixed-address MAILBOX region is mapped at 0x2017FF00, the last 256
+ *    bytes of the 512KB cross-core shared SRAM (0x20100000-0x2017FFFF).
+ *    V5F's own RAM_CODE/RAM/RAM_LOAD regions live entirely inside
+ *    ITCM/DTCM (0x200A0000-0x200FFFFF) and never touch this address range,
+ *    so this is a pure addition with no risk of overlapping V5F's own
+ *    memory.
+ *
+ * See ldscripts/CH32H417_v3f_shared.ld for the matching region on the V3F
+ * core's linker script - both place MAILBOX at the exact same physical
+ * address so a struct placed in the ".mailbox" section resolves to the same
+ * memory on both cores.
+ */
+ENTRY( _start )
+
+__stack_size = 2048;
+
+PROVIDE( _stack_size = __stack_size );
+
+
+MEMORY
+{
+	/*FLASH, RAM, and RAM-CODE can be freely configured according to project
+	requirements;Please refer to the datasheet manual for specific allocation*/
+	FLASH (rx) : ORIGIN = 0x00020000, LENGTH = 256K                    /* zero_wait flah ,and loaded into RAM_CODE for running */
+	RAM_CODE (xrw) : ORIGIN = 0x200A0000, LENGTH = 128K                /*ITCM RAM for running code - fixed at ITCM's hardware max, see header comment*/
+	RAM (xrw) : ORIGIN = (0x200C0000+512+256), LENGTH = (256K-512-256) /*DTCM RAM for .data .bss section and other*/
+	RAM_LOAD (xrw) : ORIGIN = (0x200C0000+512), LENGTH = 256           /* RAM for .load section*/
+	MAILBOX (xrw) : ORIGIN = 0x2017FF00, LENGTH = 256                  /* fixed-address cross-core mailbox, shared with the V3F image */
+}
+
+SECTIONS
+{
+	.init :
+	{
+		_sinit = .;
+		. = ALIGN(4);
+		KEEP(*(SORT_NONE(.init)))
+		. = ALIGN(4);
+		_einit = .;
+	} >FLASH AT>FLASH
+
+    .loadcodelalign :
+    {
+        . = ALIGN(4);
+        PROVIDE(_loadcode_lma = .);
+    } >FLASH AT>FLASH
+
+	.loadcode :
+	{
+		. = ALIGN(4);
+        PROVIDE(_loadcode_vma_start = .);
+		*(.load);
+		. = ALIGN(4);
+		PROVIDE(_loadcode_vma_end = .);
+	}>RAM_LOAD AT>FLASH
+
+    .highcodelalign :
+    {
+        . = ALIGN(4);
+        PROVIDE(_highcode_lma = .);
+    } >FLASH AT>FLASH
+
+    .highcode :
+    {
+        . = ALIGN(4);
+        PROVIDE(_highcode_vma_start = .);
+        *(.vector);
+		KEEP(*(SORT_NONE(.vector_handler)))
+		*(.text)
+		*(.text.*)
+		*(.rodata)
+		*(.rodata*)
+        *(.sdata2.*)
+		*(.glue_7)
+		*(.glue_7t)
+		*(.gnu.linkonce.t.*)
+		. = ALIGN(4);
+        PROVIDE(_highcode_vma_end = .);
+    } >RAM_CODE AT>FLASH
+
+	.text :
+	{
+		. = ALIGN(4);
+		KEEP(*(SORT_NONE(.handle_reset)))
+		. = ALIGN(4);
+	} >FLASH AT>FLASH
+
+    .highcodelalign1 :
+    {
+        . = ALIGN(4);
+        PROVIDE(_highcode_lma1 = .);
+    } >FLASH AT>FLASH
+
+	.fini :
+	{
+	    . = ALIGN(4);
+        PROVIDE(_highcode_vma_start1 = .);
+		KEEP(*(SORT_NONE(.fini)))
+		. = ALIGN(4);
+	} >RAM_CODE AT>FLASH
+
+	PROVIDE( _etext = . );
+	PROVIDE( _eitcm = . );
+
+	.preinit_array  :
+	{
+	  PROVIDE_HIDDEN (__preinit_array_start = .);
+	  KEEP (*(.preinit_array))
+	  PROVIDE_HIDDEN (__preinit_array_end = .);
+	} >RAM_CODE AT>FLASH
+
+	.init_array     :
+	{
+	  PROVIDE_HIDDEN (__init_array_start = .);
+	  KEEP (*(SORT_BY_INIT_PRIORITY(.init_array.*) SORT_BY_INIT_PRIORITY(.ctors.*)))
+	  KEEP (*(.init_array EXCLUDE_FILE (*crtbegin.o *crtbegin?.o *crtend.o *crtend?.o ) .ctors))
+	  PROVIDE_HIDDEN (__init_array_end = .);
+	} >RAM_CODE AT>FLASH
+
+	.fini_array     :
+	{
+	  PROVIDE_HIDDEN (__fini_array_start = .);
+	  KEEP (*(SORT_BY_INIT_PRIORITY(.fini_array.*) SORT_BY_INIT_PRIORITY(.dtors.*)))
+	  KEEP (*(.fini_array EXCLUDE_FILE (*crtbegin.o *crtbegin?.o *crtend.o *crtend?.o ) .dtors))
+	  PROVIDE_HIDDEN (__fini_array_end = .);
+	} >RAM_CODE AT>FLASH
+
+	.ctors          :
+	{
+	  /* gcc uses crtbegin.o to find the start of
+	     the constructors, so we make sure it is
+	     first.  Because this is a wildcard, it
+	     doesn't matter if the user does not
+	     actually link against crtbegin.o; the
+	     linker won't look for a file to match a
+	     wildcard.  The wildcard also means that it
+	     doesn't matter which directory crtbegin.o
+	     is in.  */
+	  KEEP (*crtbegin.o(.ctors))
+	  KEEP (*crtbegin?.o(.ctors))
+	  /* We don't want to include the .ctor section from
+	     the crtend.o file until after the sorted ctors.
+	     The .ctor section from the crtend file contains the
+	     end of ctors marker and it must be last */
+	  KEEP (*(EXCLUDE_FILE (*crtend.o *crtend?.o ) .ctors))
+	  KEEP (*(SORT(.ctors.*)))
+	  KEEP (*(.ctors))
+	} >RAM_CODE AT>FLASH
+
+	.dtors          :
+	{
+	  KEEP (*crtbegin.o(.dtors))
+	  KEEP (*crtbegin?.o(.dtors))
+	  KEEP (*(EXCLUDE_FILE (*crtend.o *crtend?.o ) .dtors))
+	  KEEP (*(SORT(.dtors.*)))
+	  KEEP (*(.dtors))
+	  . = ALIGN(4);
+      PROVIDE(_highcode_vma_end1 = .);
+	} >RAM_CODE AT>FLASH
+
+	.dalign :
+	{
+		. = ALIGN(4);
+		PROVIDE(_data_vma = .);
+	} >RAM AT>FLASH
+
+	.dlalign :
+	{
+		. = ALIGN(4);
+		PROVIDE(_data_lma = .);
+	} >FLASH AT>FLASH
+
+	.data :
+	{
+		. = ALIGN(4);
+    	*(.gnu.linkonce.r.*)
+    	*(.data .data.*)
+    	*(.gnu.linkonce.d.*)
+		. = ALIGN(8);
+    	PROVIDE( __global_pointer$ = . + 0x800 );
+    	*(.sdata .sdata.*)
+		*(.sdata2.*)
+    	*(.gnu.linkonce.s.*)
+    	. = ALIGN(8);
+    	*(.srodata.cst16)
+    	*(.srodata.cst8)
+    	*(.srodata.cst4)
+    	*(.srodata.cst2)
+    	*(.srodata .srodata.*)
+    	. = ALIGN(4);
+		PROVIDE( _edata = .);
+	} >RAM AT>FLASH
+
+	.bss :
+	{
+		. = ALIGN(4);
+		PROVIDE( _sbss = .);
+  	    *(.sbss*)
+        *(.gnu.linkonce.sb.*)
+		*(.bss*)
+     	*(.gnu.linkonce.b.*)
+		*(COMMON*)
+		. = ALIGN(4);
+		PROVIDE( _ebss = .);
+	} >RAM AT>FLASH
+
+	PROVIDE( _end = _ebss);
+	PROVIDE( end = . );
+
+    .stack ORIGIN(RAM) + LENGTH(RAM) - __stack_size :
+    {
+        PROVIDE( _heap_end = . );
+        . = ALIGN(4);
+        PROVIDE(_susrstack = . );
+        . = . + __stack_size;
+        PROVIDE( _eusrstack = .);
+    } >RAM
+
+	/* Cross-core shared mailbox: NOLOAD, same physical address as in the
+	   V3F linker script. V3F initializes it before waking V5F. */
+	.mailbox (NOLOAD) :
+	{
+		. = ALIGN(4);
+		PROVIDE(_mailbox_start = .);
+		*(.mailbox)
+		. = ALIGN(4);
+		PROVIDE(_mailbox_end = .);
+	} >MAILBOX
+
+}

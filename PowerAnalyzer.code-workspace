@@ -1,0 +1,7 @@
+{
+  "folders": [
+    { "name": "main-h417", "path": "firmware/main-h417" },
+    { "name": "PowerAnalyzer", "path": "." }
+  ],
+  "settings": {}
+}

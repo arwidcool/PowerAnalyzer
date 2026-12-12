@@ -1,0 +1,40 @@
+/*
+ * board_faults.cpp - the table board_faults.h's enum points at. Same shape as the Water Meter boards.
+ */
+#include "board_faults.h"
+
+namespace {
+
+struct Info {
+    const char *name;
+    Fault::Sev  sev;
+};
+
+/* Index 0 = code 32. Order matches the enum. */
+const Info kTable[] = {
+    { "v5f_lost", Fault::Error }, /* 32 */
+};
+const uint8_t kTableCount = (uint8_t)(sizeof(kTable) / sizeof(kTable[0]));
+
+const Info *lookup(uint8_t code)
+{
+    if (code < 32u) {
+        return nullptr;
+    }
+    const uint8_t idx = (uint8_t)(code - 32u);
+    return (idx < kTableCount) ? &kTable[idx] : nullptr;
+}
+
+}  // namespace
+
+extern "C" const char *faultRuntimeName(uint8_t code)
+{
+    const Info *i = lookup(code);
+    return i ? i->name : "runtime";
+}
+
+Fault::Sev faultRuntimeSeverity(uint8_t code)
+{
+    const Info *i = lookup(code);
+    return i ? i->sev : Fault::Error;
+}
