@@ -25,6 +25,8 @@ Same structure as the Water Meter firmware projects:
 
 - **Never flash without the owner's OK.** Build only, unless told.
 - Both cores are built and flashed together. V3F wakes V5F at `Core_V5F_StartAddr` (0x00020000).
+  The default env `main_v3f` builds `main_v5f` too and its upload writes both images in one OpenOCD session
+  (`tools/dual_core_upload.py`), so PIO's Upload and Upload and Monitor are all it takes.
 - VIO18 is set in `main()` before any pin. The board hard-ties VIO18 to VDDIO, so the LDO goes off (111b).
 - `MOS_CTR1` (PA12) and `MOS_CTR2` (PA10) have no pull resistor: held low by the `pins safe` rung.
 - The two 0 R links from USB 2.0 to SWD (PB8, PB9) are not fitted, so USB-B and SWD can be used together.
