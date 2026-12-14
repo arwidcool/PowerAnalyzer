@@ -6,8 +6,9 @@
 #include "system/Debug.h"
 
 #include "board_config.h"
+#include "pa_cold.h"
 
-Ladder::Status Clock::verify(char *detail, size_t n)
+PA_COLD Ladder::Status Clock::verify(char *detail, size_t n)
 {
     RCC_ClocksTypeDef c;
     RCC_GetClocksFreq(&c);

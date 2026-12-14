@@ -142,7 +142,7 @@ void adsCb(bool ok, void *)
     }
 }
 
-PA_COLD void capTask()
+void capTask()
 {
     if (!s_cap.on || s_cap.wait) {
         return;
@@ -568,7 +568,7 @@ PA_COLD Ladder::Status verify(char *detail, size_t n)
     return (s_rec.res == Store::Bad || s_rec.res == Store::Fail || Settings::failed()) ? Ladder::WARN : Ladder::OK;
 }
 
-const Console::Cmd cmds[] = {
+PA_COLD_DATA const Console::Cmd cmds[] = {
     {"cal", "cal show|save|load|default|set|step|dmm", cmdCal},
     {"set", "set [save|load|default|<name> <n>]", Settings::cmd},
     {"eeprom", "eeprom [test]", Eeprom::cmd},

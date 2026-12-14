@@ -15,6 +15,7 @@
 #include "board_config.h"
 #include "board_faults.h"
 #include "board_pins.h"
+#include "pa_cold.h"
 
 namespace {
 
@@ -154,7 +155,7 @@ void evaluate(bool ok)
     end();
 }
 
-void cmdCal(uint8_t argc, char **argv)
+PA_COLD void cmdCal(uint8_t argc, char **argv)
 {
     if (argc >= 2) {
         const bool v1 = strcmp(argv[1], "1") == 0;
@@ -172,7 +173,7 @@ void cmdCal(uint8_t argc, char **argv)
     Debug::printf("  CAL_VOLT_MOS %s\r\n", s_calOn ? "high (OUT+ to SENSE+ closed)" : "low (open)");
 }
 
-void cmdSelftest(uint8_t, char **)
+PA_COLD void cmdSelftest(uint8_t, char **)
 {
     if (s_st != St::Idle) {
         Debug::printf("  self-test running, try again\r\n");
@@ -257,7 +258,7 @@ void SelfTest::safe()
     s_calUser = false;
 }
 
-Ladder::Status SelfTest::begin()
+PA_COLD Ladder::Status SelfTest::begin()
 {
     digitalWrite(PIN_CAL_VOLT_MOS, LOW);   /* photo-MOS open: remote sense is not shorted */
     pinMode(PIN_CAL_VOLT_MOS, OUTPUT);
@@ -267,7 +268,7 @@ Ladder::Status SelfTest::begin()
     return Ladder::OK;
 }
 
-Ladder::Status SelfTest::verify(char *detail, size_t n)
+PA_COLD Ladder::Status SelfTest::verify(char *detail, size_t n)
 {
     if (pinModeRead(PIN_CAL_VOLT_MOS) != OUTPUT || (digitalRead(PIN_CAL_VOLT_MOS) != 0) != s_calOn) {
         Fmt::format(detail, n, "CAL_VOLT_MOS not driven %s", s_calOn ? "high" : "low");
@@ -278,8 +279,8 @@ Ladder::Status SelfTest::verify(char *detail, size_t n)
     return (s_runs && !s_lastPass) ? Ladder::WARN : Ladder::OK;
 }
 
-const Console::Cmd SelfTest::cmds[] = {
-    {"calsw", "calsw [0|1]: photo-MOS across OUT+ and SENSE+ ('cal 0|1' too)", cmdCal},
+PA_COLD_DATA const Console::Cmd SelfTest::cmds[] = {
+    {"calsw", "calsw [0|1]: photo-MOS across OUT+ and SENSE+", cmdCal},
     {"selftest", "selftest: OUT+ buffer check, SENSE_DIV vs OUT_DIV", cmdSelftest},
 };
 const uint8_t SelfTest::kCmdCount = (uint8_t)(sizeof(SelfTest::cmds) / sizeof(SelfTest::cmds[0]));

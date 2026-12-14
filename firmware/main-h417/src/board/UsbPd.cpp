@@ -8,8 +8,8 @@
  * CFG_PD_IFG_US. TX_END turns the PHY back to receive. RX_RESET (Hard Reset from the source) sets a flag.
  * task() side: CC attach and detach, the policy, our own messages with GoodCRC wait and retries.
  *
- * PD_COLD marks code that is not hot (policy, parsing, console, init). The V5F script has no flash text section
- * yet (MEMORY_MAP rule 2: I-cache off), so it stays in ITCM until one exists.
+ * PA_COLD (include/pa_cold.h) marks code that is not hot (policy, parsing, console, init): it runs from flash
+ * through the V5F I-cache (MEMORY_MAP rule 2). The interrupt side, pump(), timers() and task() stay in ITCM.
  */
 #include "board/UsbPd.h"
 
@@ -23,8 +23,8 @@
 #include "board_config.h"
 #include "board_faults.h"
 #include "board_pins.h"
+#include "pa_cold.h"
 
-#define PD_COLD /* flash candidate: see the header comment */
 
 namespace {
 
@@ -293,7 +293,7 @@ void pump()
     }
 }
 
-PD_COLD void send(uint8_t type, uint8_t ndo, const uint32_t *obj)
+PA_COLD void send(uint8_t type, uint8_t ndo, const uint32_t *obj)
 {
     const uint16_t h = header(type, ndo, s_txId);
     s_tx[0]          = (uint8_t)h;
@@ -305,16 +305,16 @@ PD_COLD void send(uint8_t type, uint8_t ndo, const uint32_t *obj)
     pump();
 }
 
-PD_COLD void ctrl(uint8_t type) { send(type, 0u, nullptr); }
+PA_COLD void ctrl(uint8_t type) { send(type, 0u, nullptr); }
 
-PD_COLD void enter(St st, uint32_t timeoutMs)
+PA_COLD void enter(St st, uint32_t timeoutMs)
 {
     s_st        = st;
     s_stateMs   = millis();
     s_timeoutMs = timeoutMs;
 }
 
-PD_COLD void resetIds()
+PA_COLD void resetIds()
 {
     s_txId      = 0u;
     s_lastRxId  = -1;
@@ -323,7 +323,7 @@ PD_COLD void resetIds()
     s_gotGc     = false;
 }
 
-PD_COLD void lose(uint8_t why)
+PA_COLD void lose(uint8_t why)
 {
     s_ok  = false;
     s_why = why;
@@ -333,13 +333,13 @@ PD_COLD void lose(uint8_t why)
 
 /* Every comparator on, pull-ups off, internal Rd off: the board has 5.1 k to ground on both lines (netlist
  * USB_CC1 / USB_CC2), a second Rd would halve it (RM 24.2.15 CC1_PD, reset value 1). */
-PD_COLD void ccIdle()
+PA_COLD void ccIdle()
 {
     USBPD->PORT_CC1 = CC_CMP_22;
     USBPD->PORT_CC2 = CC_CMP_22;
 }
 
-PD_COLD void detach()
+PA_COLD void detach()
 {
     NVIC_DisableIRQ(USBPD_IRQn);
     TIM6->CTLR1 &= (uint16_t)~TIM_CEN;
@@ -364,7 +364,7 @@ PD_COLD void detach()
     enter(St::Detached, 0u);
 }
 
-PD_COLD void attach(uint8_t cc)
+PA_COLD void attach(uint8_t cc)
 {
     s_cc       = cc;
     s_cmpPhase = 0u;
@@ -380,7 +380,7 @@ PD_COLD void attach(uint8_t cc)
 
 /* No caps, no answer: a Hard Reset cuts VBUS, which is this board's only supply when the 24 V input is absent.
  * So on USB power alone the sink tries Soft_Reset instead (deviation from the spec's Hard Reset, see the report). */
-PD_COLD void recover(uint8_t why)
+PA_COLD void recover(uint8_t why)
 {
     lose(why);
     if (s_resets >= CFG_PD_RESETS) {
@@ -412,7 +412,7 @@ PD_COLD void recover(uint8_t why)
     enter(St::SoftReset, CFG_PD_SENDER_RESP_MS);
 }
 
-PD_COLD void request(uint8_t pos, bool pps)
+PA_COLD void request(uint8_t pos, bool pps)
 {
     uint32_t rdo;
     if (pos == 0u) {
@@ -441,7 +441,7 @@ PD_COLD void request(uint8_t pos, bool pps)
 }
 
 /* Source_Capabilities: a fixed 21 V PDO with 3 A or more first, else an SPR PPS APDO covering 21 V at 3 A. */
-PD_COLD void onCaps(const Msg &m)
+PA_COLD void onCaps(const Msg &m)
 {
     const uint8_t ndo = (uint8_t)((m.hdr >> 12) & 7u);
     const uint8_t rev = (uint8_t)((m.hdr >> 6) & 3u);
@@ -488,9 +488,9 @@ PD_COLD void onCaps(const Msg &m)
     request(s_pick, s_pickPps);
 }
 
-PD_COLD void notSupported() { ctrl(s_rev >= kRevPd3 ? C_NOT_SUPPORTED : C_REJECT); }
+PA_COLD void notSupported() { ctrl(s_rev >= kRevPd3 ? C_NOT_SUPPORTED : C_REJECT); }
 
-PD_COLD void onMsg(const Msg &m)
+PA_COLD void onMsg(const Msg &m)
 {
     const uint8_t type = (uint8_t)(m.hdr & 0x1Fu);
     const uint8_t ndo  = (uint8_t)((m.hdr >> 12) & 7u);
@@ -571,7 +571,7 @@ PD_COLD void onMsg(const Msg &m)
 
 /* Comparator result of the level set on the last pass, then the next level. On the live line the 0.22 V read
  * is attach, 0.66 V and 1.23 V split the Rp advertisement (5.1 k: 0.41 / 0.92 / 1.68 V). */
-PD_COLD void ccPoll(uint32_t now)
+void ccPoll(uint32_t now)
 {
     if (s_cc == 0u) {
         const bool c1   = (USBPD->PORT_CC1 & PA_CC_AI) != 0u;
@@ -624,7 +624,7 @@ PD_COLD void ccPoll(uint32_t now)
     __asm volatile("csrw 0x800, %0" : : "r"(gie));
 }
 
-PD_COLD void timers(uint32_t now)
+void timers(uint32_t now)
 {
     if (s_out == Out::Failed) {
         s_out = Out::Idle;
@@ -660,7 +660,7 @@ PD_COLD void timers(uint32_t now)
 }
 
 /* PPS: the request is repeated within 10 s. PD3: only on SinkTxOk (Rp 3.0 A), held at most CFG_PD_PPS_TXNG_MAX_MS. */
-PD_COLD void ppsKeepAlive(uint32_t now)
+void ppsKeepAlive(uint32_t now)
 {
     if (s_st != St::Ready || !s_ok || !s_pickPps || s_out == Out::Queued || s_out == Out::Sent) {
         return;
@@ -680,7 +680,7 @@ PD_COLD void ppsKeepAlive(uint32_t now)
 /* 24 V input present: PSU_OK high from about 15 V (input divider). The output is then not on USB-C. */
 bool onBarrel() { return digitalRead(PIN_PSU_OK) != 0; }
 
-PD_COLD void cmdPd(uint8_t, char **)
+PA_COLD void cmdPd(uint8_t, char **)
 {
     static const char *const kSt[] = {"detached", "attaching", "wait caps", "wait accept", "wait PS_RDY", "ready",
                                       "soft reset", "failed"};
@@ -735,7 +735,7 @@ const char *UsbPd::sourceGate()
     return "USB-C: no 21 V 3 A contract";
 }
 
-PD_COLD void UsbPd::begin()
+PA_COLD void UsbPd::begin()
 {
     RCC_HBPeriphClockCmd(RCC_HBPeriph_USBPD, ENABLE);     /* RM RCC_HBPCENR bit 19 */
     RCC_HB1PeriphClockCmd(RCC_HB1Periph_TIM6, ENABLE);
@@ -798,7 +798,7 @@ void UsbPd::task()
     }
 }
 
-const Console::Cmd UsbPd::cmds[] = {
+PA_COLD_DATA const Console::Cmd UsbPd::cmds[] = {
     {"pd", "pd: USB-C PD state, offers, contract", cmdPd},
 };
 const uint8_t UsbPd::kCmdCount = (uint8_t)(sizeof(UsbPd::cmds) / sizeof(UsbPd::cmds[0]));

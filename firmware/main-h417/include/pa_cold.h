@@ -1,5 +1,18 @@
-/* pa_cold.h - marks code that does not run in a hot path (console handlers, print code, init).
- * Section .text.cold: the V5F linker script puts it in ITCM today (*(.text.*)); one line there sends it to flash
- * once the I-cache is on (MEMORY_MAP rule 2). */
+/* pa_cold.h - the one way to mark cold code and cold const data (DATA/MEMORY_MAP.md rule 2).
+ *
+ *   PA_COLD       a function that is not hot: console handlers, print code, init, begin/verify, help.
+ *                 Section .text.cold. V5F: runs from flash through the I-cache (ldscripts .flashcode).
+ *                 Its string literals and switch tables land in .rodata.cold.* and go to flash with it.
+ *   PA_COLD_DATA  a const object only cold code reads (descriptors, tables, text). V5F: flash.
+ *
+ * Never mark an interrupt handler, a task() body, or anything an interrupt or the per-frame path calls.
+ * V3F: same sections, its script keeps them in its code RAM (*(.text.*), *(.rodata*)). Host builds: empty.
+ */
 #pragma once
-#define PA_COLD __attribute__((noinline, section(".text.cold")))
+#if defined(__GNUC__)
+#define PA_COLD      __attribute__((noinline, cold, section(".text.cold")))
+#define PA_COLD_DATA __attribute__((section(".rodata.cold.data")))
+#else
+#define PA_COLD
+#define PA_COLD_DATA
+#endif

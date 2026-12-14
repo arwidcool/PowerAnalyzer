@@ -33,6 +33,9 @@ enum FaultCode : uint8_t {
     /* S14 (42 and 43 belong to the S13 agent) */
     FAULT_CAL         = 44,   /* S14: calibration not loaded, defaults in use; arg 1 bad CRC, 2 EEPROM I/O, 4 save failed */
     FAULT_SETTINGS    = 45,   /* S14: settings not loaded, defaults in use; arg 1 bad CRC, 2 EEPROM I/O */
+    /* S16 USB 3.0: codes 48-49 */
+    FAULT_USB         = 48,   /* S16: arg 1 PLL not locked, 2 FIFO overflow, 3 SETUP lost */
+    FAULT_USB_LINK    = 49,   /* S16: SuperSpeed link did not train; arg = restarts */
 };
 
 /** A code's declared severity - the single source of truth, so a raise() site does not repeat it. */

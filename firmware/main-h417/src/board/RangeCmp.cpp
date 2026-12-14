@@ -16,6 +16,7 @@
 #include "fixmath.h"
 #include "board_config.h"
 #include "board_pins.h"
+#include "pa_cold.h"
 
 namespace {
 
@@ -442,7 +443,7 @@ void gTask()
     s_gFastCnt   = 0u;
 }
 
-void cmdHold(uint8_t argc, char **argv)
+PA_COLD void cmdHold(uint8_t argc, char **argv)
 {
     if (argc >= 2) {
         if (strcmp(argv[1], "on") == 0) {
@@ -491,7 +492,7 @@ void push(uint8_t pin, uint8_t level)
     s_head = h + 1u;
 }
 
-void cmdCmp(uint8_t argc, char **argv)
+PA_COLD void cmdCmp(uint8_t argc, char **argv)
 {
     if (argc >= 2 && strcmp(argv[1], "clear") == 0) {
         s_tail = s_head;
@@ -522,7 +523,7 @@ void cmdCmp(uint8_t argc, char **argv)
     }
 }
 
-void cmdSweep(uint8_t argc, char **argv)
+PA_COLD void cmdSweep(uint8_t argc, char **argv)
 {
     uint32_t a, b, us = CFG_SWEEP_US_DEFAULT;
     if (argc >= 2 && strcmp(argv[1], "stop") == 0) {
@@ -629,7 +630,7 @@ const char *RangeCmp::name(Range r)
     return r == Range::High ? "high" : r == Range::Mid ? "mid" : "low";
 }
 
-Ladder::Status RangeCmp::begin()
+PA_COLD Ladder::Status RangeCmp::begin()
 {
     pinMode(PIN_HIGH_CMP, INPUT);   /* comparator outputs drive the pins */
     pinMode(PIN_MID_CMP, INPUT);
@@ -646,7 +647,7 @@ Ladder::Status RangeCmp::begin()
     return Ladder::OK;
 }
 
-Ladder::Status RangeCmp::verify(char *detail, size_t n)
+PA_COLD Ladder::Status RangeCmp::verify(char *detail, size_t n)
 {
     const uint32_t both = kHighLine | kMidLine;
     if ((EXTI->INTENR & both) != both || (EXTI->RTENR & both) != both || (EXTI->FTENR & both) != both) {
@@ -663,9 +664,9 @@ Ladder::Status RangeCmp::verify(char *detail, size_t n)
     return Ladder::OK;
 }
 
-const Console::Cmd RangeCmp::cmds[] = {
-    {"cmp", "cmp [clear]: comparator levels and the time-stamped edge log", cmdCmp},
-    {"hold", "hold [on|off]: chatter hold, mid on HIGH_CMP, high on MID_CMP", cmdHold},
-    {"sweep", "sweep <from V> <to V> [us/code] | stop: VSET one code at a time, up and back", cmdSweep},
+PA_COLD_DATA const Console::Cmd RangeCmp::cmds[] = {
+    {"cmp", "cmp [clear]: comparator levels and edge log", cmdCmp},
+    {"hold", "hold [on|off]: range chatter hold", cmdHold},
+    {"sweep", "sweep <from V> <to V> [us/code] | stop: VSET code sweep", cmdSweep},
 };
 const uint8_t RangeCmp::kCmdCount = (uint8_t)(sizeof(RangeCmp::cmds) / sizeof(RangeCmp::cmds[0]));

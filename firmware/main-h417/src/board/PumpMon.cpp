@@ -8,6 +8,7 @@
 #include "fixmath.h"
 #include "board_config.h"
 #include "board_pins.h"
+#include "pa_cold.h"
 
 namespace {
 
@@ -49,7 +50,7 @@ void start()
 
 }  // namespace
 
-Ladder::Status PumpMon::begin()
+PA_COLD Ladder::Status PumpMon::begin()
 {
     pinMode(PIN_CHR_PMP_VMON, INPUT_ANALOG);
     if ((RCC->CFGR0 & CFG_RCC_PPRE2_DIV_BIT) != 0u) {
@@ -133,7 +134,7 @@ bool PumpMon::mv(uint32_t &mv, bool &sat, uint32_t maxAgeMs)
     return true;
 }
 
-Ladder::Status PumpMon::verify(char *detail, size_t n)
+PA_COLD Ladder::Status PumpMon::verify(char *detail, size_t n)
 {
     task();
     if (s_st == St::Down || s_st == St::Off) {

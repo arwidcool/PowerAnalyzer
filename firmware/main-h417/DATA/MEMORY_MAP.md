@@ -22,8 +22,14 @@ Facts that decide placement:
   from flash into ITCM (V5F) or shared SRAM (V3F) at boot by the WCH startup and runs from there. [V] (RM 1.2.1,
   `startup_ch32h417_v5f.S` "Load highcode")
 - **Flash can still run code** (CODE region is RWX, RM Table 4-1) and the V5F I-cache covers 0x00000000-0x1FFFFFFF
-  (`ic_code_strtg`, RM 4.2.3.9). The cache is **off at reset** (`ic_disable` = 1) and the WCH startup never writes
-  CSR 0xBC2, so it is **off in our build** [V, startup source]. The V3F has no cache.
+  (`ic_code_strtg`, RM 4.2.3.9). The cache is off at reset (`ic_disable` = 1, CSR 0xBC2 reset 0x0F000003) and the
+  WCH startup never writes CSR 0xBC2 [V, startup source]. <!-- opt5 --> **Our V5F `main()` turns it on** for the
+  flash range only (CSR 0xBC2 = 0x01000000, after an index invalidate through CSR 0xBD0, RM 4.2.3.15), so the cold
+  code in `.flashcode` runs through it (opt5, `reports/OPT-V5F-memory-report.md`). [V build, HW not yet] The V3F has
+  no cache.
+- **Flash wait states** are the V3F's: its SystemInit sets `FLASH_ACTLR.SCK_CFG` = 01 (HCLK/2) for HCLK 100 MHz,
+  RM 46.4.1 "HCLK <= 150 MHz" [V, SDK source]. V5F never writes the register. Nothing erases or programs the
+  internal flash while the images run (settings and calibration are in the I2C EEPROM) [V, source grep].
 - **V5F to shared SRAM** runs at HCLK (100 MHz), so at least 4 V5F cycles per access [I]. V5F hot data stays in DTCM.
 - **DMA reaches ITCM and DTCM** (`DMA_itcm_mode`, `DMA_dtcm_mode`, reset read+write, RM ~line 5971). [V on the
   board: SPI2 and I2C4 DMA buffers in DTCM, 511 495 transfers, 0 errors, F27 12-14]
@@ -36,10 +42,10 @@ Facts that decide placement:
 | Region | Linker region | Size | Used | Free | Biggest users |
 |---|---|---|---|---|---|
 | Flash, V3F image | 0x00000-0x1FFFF | 128 KB | 17 KB | 111 KB | |
-| Flash, V5F image | 0x20000-0x5FFFF | 256 KB | 67 KB | 189 KB | |
+| Flash, V5F image | 0x20000-0x5FFFF | 256 KB | 100 KB (39 %) | 156 KB | of it 57 KB cold code and all strings that run and stay there (`.flashcode`, opt5) |
 | Flash, unassigned | 0x60000-0xEFFFF | 576 KB | 0 | 576 KB | free for calibration, settings, logs |
-| ITCM, V5F code | RAM_CODE (v5f) | 128 KB | 66 KB (52 %) | 62 KB | Acq, RangeCmp, Ladder, Fmt, Relay (S11 discharge) |
-| DTCM, V5F data | RAM (v5f) | 255 KB | 105 KB (41 %) | 150 KB | S12 acquisition 88 KB (below), debug UART TX 8 KB, fault log 2 KB, stack 2 KB |
+| ITCM, V5F code | RAM_CODE (v5f) | 128 KB | 42 KB (33.1 %) | 86 KB | hot only: Acq, RangeCmp, UsbPd, Ads1115, Fmt, DisplayLink, ISRs (opt5, 12-15) |
+| DTCM, V5F data | RAM (v5f) | 255 KB | 115 KB (44.9 %) | 141 KB | S12 acquisition 88 KB (below), debug UART TX 8 KB, USB 6.5 KB, fault log 2 KB, stack 2 KB |
 | Shared, V3F code | RAM_CODE (v3f) | 64 KB | 16 KB (25 %) | 48 KB | Panel, SdCard |
 | Shared, V3F data | RAM (v3f) | 447 KB | 371 KB (83 %) | 76 KB | **screen copy 300 KB**, font pack 64 KB |
 | Shared, RETAIN | 0x2017FD00 | 512 B | 308 B | | kept over resets |
@@ -58,6 +64,10 @@ PlatformIO's "RAM" bar adds code and data together: V3F 75.7 %, V5F 17.3 %.
 
 Smaller rings cost samples on a slow pass: the reader must stay within 16384 - 512 - 4 - 2048 frames (about
 17 ms) of the DMA or it skips ahead (FAULT_ACQ 4). Halving both rings saves 32 KB and leaves about 7 ms.
+<!-- opt5 --> Kept at 16384 frames (opt5 12-15): the USB stream (S16) sends 2048-frame blocks straight from these rings
+and arms one only with 4096 frames (5.1 ms) left before its overwrite. With 8192 frames a block could be armed only
+within 8192 - 2048 - 4096 = 2048 frames (2.6 ms) of being written, against 10240 frames (12.8 ms) now: the host's
+scheduling jitter would cost frames. `s_acqTx` must match the RX ring: the reader takes each frame's channel from it.
 
 ### S17 panel link and S18 logic/trigger (V5F, added 12-14, build 3)
 
@@ -68,9 +78,8 @@ Smaller rings cost samples on a slow pass: the reader must stay within 16384 - 5
 | Trigger capture ring | DTCM | 128 B | 32 x u32, DMA2 ch4. All S17 + S18 data: +584 B DTCM |
 | Mailbox `keys` block | shared SRAM | 18 B of 256 (2 B left) | layout version "PA55" |
 
-`PA_COLD` (`include/pa_cold.h`, section `.text.cold`) marks code that is not an interrupt or per-frame work. The V5F
-linker script has no flash output section for it yet, so it still lands in ITCM through `*(.text.*)`. A
-`.text.cold` output in FLASH (open item 2, needs the I-cache) moves it with no source change.
+`PA_COLD` (`include/pa_cold.h`, section `.text.cold`) marks code that is not an interrupt or per-frame work. Since
+opt5 it runs from flash (`.flashcode`, rule 2). Logic and PanelLink `task()` and the link scheduler are hot again.
 DMA2 ch1 display (V3F), ch2/ch3 panel UART, ch4 trigger; ch5-ch8 free. DMA1 ch1-ch8 are all taken.
 ### V5F: S15 USB-C PD sink (board/UsbPd)
 
@@ -78,7 +87,7 @@ DMA2 ch1 display (V3F), ch2/ch3 panel UART, ch4 trigger; ch5-ch8 free. DMA1 ch1-
 |---|---|---|---|
 | `s_rx` | DTCM | 512 B | USBPD RX DMA. PHY max packet 510 B (RM 24.1) and no length limit register, so the full size |
 | `s_q`, `s_tx`, `s_gc`, state | DTCM | about 300 B | 4 received messages for task(), our message, GoodCRC |
-| code + strings | ITCM | about 5.2 KB | ISRs (USBPD, TIM6), rxMode, phySend, onRx are hot. Policy, parsing, console, init are marked `PD_COLD`: flash candidates once rule 2 allows code in flash |
+| code + strings | ITCM | about 5.2 KB | ISRs (USBPD, TIM6), rxMode, phySend, onRx are hot. Policy, parsing, console, init are `PA_COLD`: in flash since opt5. `ccPoll` (1 ms), `timers`, `ppsKeepAlive` stay hot |
 
 The USBPD DMA address register holds 21 bits (RM 24.2.17); DTCM 0x200C0000 is inside that window. That the
 USBPD master reaches DTCM is [I] (RM: the DMA bus reaches the TCMs), check at S15.3 (`pd` rx count).
@@ -92,14 +101,30 @@ USBPD master reaches DTCM is [I] (RM: the DMA bus reaches the TCMs), check at S1
 
 RAM: `s_buf` 640 B (one record image), `Cal::s_d` 612 B, `Eeprom` and `Store` state about 200 B: DTCM about 1.5 KB.
 Code: about 2 KB hot (line maths, zero-load lookup, EEPROM and store steps) and about 8 KB cold (console, guided
-steps, report text, boot load), marked `PA_COLD` (`include/pa_cold.h`) so one linker rule can move it to flash when
-the I-cache is on (rule 2). The linker script has no such section yet: today all of it is in ITCM.
+steps, report text, boot load), marked `PA_COLD` (`include/pa_cold.h`): in flash since opt5 (rule 2).
+### V5F: S16 USB 3.0 (board/Usb)
+
+| What | Where | Size | Note |
+|---|---|---|---|
+| ISRs, link handler, endpoint reset, stream task | ITCM | +2.5 KB (with Acq::view, Console::exec, dbgTee) | hot |
+| Enumeration, descriptors, control requests, command channel, `usb`, init | flash (`PA_COLD`) | 3.9 KB | cold, from flash |
+| `s_reply` | DTCM | 4 KB | 4 x 1 KB console text to the host, USBSS DMA reads |
+| `s_hdr`, `s_cmdRx`, `s_ep0` | DTCM | 2.5 KB | frame header, one command packet, EP0 |
+| Stream samples | none | 0 | the USB DMA reads `s_acqRx` and `s_acqFlags` in place |
+
+Build 12-14 S16 against the S12 base: ITCM +2512 B, DTCM +6844 B, V5F flash image +6444 B.
 
 ## 3. Placement rules (every agent, every change)
 
 1. **V5F hot code** (interrupts, control, protection, measurement, DSP, USB data path): ITCM. Default.
-2. **V5F cold code** (console help, boot report text, self-test prints): ITCM today. Moving it to flash through the
-   I-cache needs the cache enabled and measured first (open item 2).
+2. <!-- opt5 --> **V5F cold code** (init, begin/verify, console commands, print and report text): flash, through the
+   V5F I-cache. Mark functions `PA_COLD` and const data only cold code reads `PA_COLD_DATA`, both from
+   `include/pa_cold.h` (the one definition; no other cold macro). The V5F script's `.flashcode` output (before
+   `.highcode`) takes `.text.cold*`, `.text.unlikely*`, `.rodata.cold*` (the strings and switch tables of `PA_COLD`
+   functions), every string literal, and a few library objects only the console calls. Never `PA_COLD`: an interrupt
+   handler, a `task()` body, anything an interrupt or every main-loop pass calls, per-frame work. The build fails if
+   an IRQ handler or a `task()` lands in flash (`tools/size_budget.py`). Strings are read from flash uncached (about
+   16 cycles a word): fine for printing, never for a timed loop.
 3. **V5F data, DMA buffers, capture rings**: DTCM. Zero wait for the core, DMA can reach it.
 4. **V3F code and data**: the shared 512 KB. The V3F only runs the display.
 5. **Data both cores touch**: the mailbox only (`include/shared_mailbox.hpp`, `DATA/DUAL_CORE.md` section 0).
@@ -119,7 +144,7 @@ the I-cache is on (rule 2). The linker script has no such section yet: today all
 | # | What | Why it matters |
 |---|---|---|
 | 1 | V3F full screen copy, 300 KB of the shared SRAM | The display keeps its own picture. Strip drawing needs about 30 KB and frees about 270 KB. Cost: `shot` sends strips |
-| 2 | V5F I-cache is off | Turning it on (CSR 0xBC2) lets cold code run from flash and frees ITCM. Measure before relying on it |
+| 2 | <!-- opt5 --> Done in code 12-15 (opt5): I-cache on for flash, cold code in `.flashcode`. [HW] check after the first flash: boot, `ver`, console speed, `acq stats` unchanged | No flash erase in either image (settings are in the EEPROM), so nothing stalls flash code. A future flash log must stop calls into flash code during an erase |
 | 3 | DBMODE not read | Sets flash size (960 or 480 KB), speed and erase page size |
 | 4 | Stacks are 2 KB per core, never measured | A stack overflow corrupts data silently. Needs a high-water check |
 | 5 | Font pack space 64 KB for a 46 KB file | 18 KB wasted on the V3F |

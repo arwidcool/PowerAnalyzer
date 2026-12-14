@@ -191,7 +191,7 @@ PA_COLD void parse(uint32_t now)
     }
 }
 
-PA_COLD bool txIdle()
+bool txIdle()
 {
     if (s_txBusy && (DMA2->INTFR & Dma2::tcif(kTxCh)) != 0u) {
         DMA2->INTFCR = Dma2::all(kTxCh);
@@ -216,7 +216,7 @@ PA_COLD void send(uint8_t type, const uint8_t *p, uint8_t n)
     Dma2::go(kTxCh, s_tx, (uint16_t)(n + 5u));
 }
 
-PA_COLD void schedule(uint32_t now)
+void schedule(uint32_t now)
 {
     if (!txIdle()) {
         return;
@@ -408,7 +408,7 @@ PA_COLD Ladder::Status verify(char *detail, size_t n)
     return Ladder::OK;
 }
 
-PA_COLD void task()
+void task()   /* hot: every main-loop pass, with schedule() and txIdle() */
 {
     if (!s_open) {
         return;
@@ -468,7 +468,7 @@ PA_COLD void setLed(uint8_t idx, uint8_t mode, uint8_t colour)
     }
 }
 
-const Console::Cmd cmds[] = {
+PA_COLD_DATA const Console::Cmd cmds[] = {
     {"panel", "panel [led|bl|rtc|loop]: front-panel link", cmdPanel},
 };
 const uint8_t kCmdCount = (uint8_t)(sizeof(cmds) / sizeof(cmds[0]));

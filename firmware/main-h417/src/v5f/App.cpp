@@ -31,6 +31,8 @@
 #include "v5f/DisplayLink.h"
 #include "board/Logic.h"       /* S18 */
 #include "board/PanelLink.h"   /* S17 */
+#include "board/Usb.h"   /* S16 */
+#include "pa_cold.h"
 
 /* Board identity, for the report header and `ver`. Declared extern by system/Hal.h. */
 namespace Board {
@@ -45,7 +47,7 @@ const uint32_t    kDebugBaud = CFG_DEBUG_BAUD;
 
 namespace App {
 
-void begin(uint64_t faults)
+PA_COLD void begin(uint64_t faults)
 {
     if (Ladder::verdict() == Ladder::Verdict::Degraded) {
         Debug::line("APP  ", "up, DEGRADED - 'faults' for why, '?' for help");
@@ -82,6 +84,7 @@ void begin(uint64_t faults)
     UsbPd::begin();
     Console::add(UsbPd::cmds, UsbPd::kCmdCount);
     /* S15-PD end */
+    Console::add(Usb::cmds, Usb::kCmdCount);   /* S16 */
 }
 
 void task()
@@ -108,9 +111,10 @@ void task()
     PanelLink::task();   /* S17 */
     Logic::task();       /* S18 */
     UsbPd::task();   /* S15-PD */
+    Usb::task();   /* S16: USB 3.0 stream and command channel */
 }
 
-void haltSafe()
+PA_COLD void haltSafe()   /* once, on a failed boot */
 {
     Debug::nl();
     Debug::line("FAULT", "CRITICAL RUNG DOWN - not starting. safeState() has run.");

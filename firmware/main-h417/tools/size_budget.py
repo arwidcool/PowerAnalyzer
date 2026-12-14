@@ -127,6 +127,21 @@ def chip_summary(v3f_elf, v5f_elf):
     row("All SRAM", total, ram)
 
 
+# ==== opt5: names that must never run from flash: interrupt handlers and task() bodies (MEMORY_MAP rule 2) ====
+HOT_NAME = re.compile(r"(IRQHandler|_Handler|^(.*::)?task\(\))$")
+
+
+def hot_in_flash(elf, region):
+    """functions in the flash range whose name says they are hot"""
+    out = []
+    for line in run([tool("nm"), "-C", elf]).splitlines():
+        p = line.split(None, 2)
+        if len(p) == 3 and p[1] in "tTW" and inside(int(p[0], 16), region) and HOT_NAME.search(p[2]):
+            out.append(p[2])
+    return out
+# ==== end opt5 ====
+
+
 def check(elf, core=None):
     core = core or core_of(elf)
     reg = CORES[core]
@@ -145,6 +160,13 @@ def check(elf, core=None):
         row("Code RAM (shared)", reg["code"][1], code, LIMIT_PCT, "runs here")
         row("Data RAM (shared)", reg["data"][1], data, None, "stack, buffers, DMA")
     row("Flash (this image)", reg["flash"][1], flash, LIMIT_PCT, "loaded into code RAM at boot")
+    # ==== opt5: V5F cold code that runs from flash (.flashcode, MEMORY_MAP rule 2) ====
+    fc = sum(s for n, s, _v, _l, _ld, _a in secs if n == ".flashcode")
+    if fc:
+        row("  of it cold, runs there", reg["flash"][1], fc, None, ".flashcode, through the I-cache")
+        for name in hot_in_flash(elf, reg["flash"]):
+            bad.append("hot code %s is in flash (.flashcode): remove PA_COLD from it" % name)
+    # ==== end opt5 ====
     other = used_in(secs, (0x2017FD00, 768))
     if other:
         row("Mailbox + retain", 768, other, None, "fixed addresses")

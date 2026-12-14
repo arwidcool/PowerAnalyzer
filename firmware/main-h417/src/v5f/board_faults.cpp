@@ -28,21 +28,16 @@ const Info kTable[] = {
     { "settings", Fault::Warn }, /* 45 */
     { "pd_refused", Fault::Warn }, /* 46 */
     { "pd_lost", Fault::Error }, /* 47 */
-    /* S15-PD end */
-};
-const uint8_t kTableCount = (uint8_t)(sizeof(kTable) / sizeof(kTable[0]));
-
-/* S17/S18: codes 50-51, a table of their own (codes 42-49 belong to other tasks). */
-const Info kPanelLogic[] = {
+    { "usb", Fault::Warn }, /* 48 */
+    { "usb_link", Fault::Warn }, /* 49 */
     { "panel", Fault::Warn }, /* 50 */
     { "trig", Fault::Warn }, /* 51 */
 };
+const uint8_t kTableCount = (uint8_t)(sizeof(kTable) / sizeof(kTable[0]));
+static_assert(sizeof(kTable) / sizeof(kTable[0]) == 52u - 32u, "one row per code 32-51, index = code - 32");
 
 const Info *lookup(uint8_t code)
 {
-    if (code == 50u || code == 51u) {
-        return &kPanelLogic[code - 50u];
-    }
     if (code < 32u) {
         return nullptr;
     }

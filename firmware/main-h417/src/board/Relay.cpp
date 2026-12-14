@@ -15,6 +15,7 @@
 #include "board_config.h"
 #include "board_faults.h"
 #include "board_pins.h"
+#include "pa_cold.h"
 
 namespace {
 
@@ -70,7 +71,7 @@ void drive(uint8_t pin, bool high)
     digitalWrite(pin, high ? HIGH : LOW);
 }
 
-void cmdK1(uint8_t argc, char **argv)
+PA_COLD void cmdK1(uint8_t argc, char **argv)
 {
     char a[12], b[12];
     if (argc >= 2 && Relay::discharging()) {
@@ -102,7 +103,7 @@ void cmdK1(uint8_t argc, char **argv)
     Debug::print("\r\n");
 }
 
-void cmdDis(uint8_t argc, char **argv)
+PA_COLD void cmdDis(uint8_t argc, char **argv)
 {
     if (argc >= 2 && strcmp(argv[1], "auto") == 0) {
         if (argc < 3 || (strcmp(argv[2], "1") != 0 && strcmp(argv[2], "0") != 0)) {
@@ -297,13 +298,13 @@ void Relay::safe()
     s_autoPend = false;
 }
 
-Ladder::Status Relay::begin()
+PA_COLD Ladder::Status Relay::begin()
 {
     safe();
     return Ladder::OK;
 }
 
-Ladder::Status Relay::verify(char *detail, size_t n)
+PA_COLD Ladder::Status Relay::verify(char *detail, size_t n)
 {
     const uint8_t pins[3]  = {PIN_RELAY_CTRL, PIN_RELAY_CTRL_FET, PIN_RLY_FET};
     const char   *names[3] = {"RELAY_CTRL", "RELAY_CTRL_FET", "RLY_FET"};
@@ -326,7 +327,7 @@ Ladder::Status Relay::verify(char *detail, size_t n)
     return Ladder::OK;
 }
 
-const Console::Cmd Relay::cmds[] = {
+PA_COLD_DATA const Console::Cmd Relay::cmds[] = {
     {"k1", "k1 [0|1]: output relay, OUT+ to the posts", cmdK1},
     {"dis", "dis [0|1|auto 1|0]: discharge the posts through 94 R", cmdDis},
 };

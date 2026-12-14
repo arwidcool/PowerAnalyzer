@@ -222,7 +222,7 @@ void Sense::task()
     s_changeMs = now;
 }
 
-const Console::Cmd Sense::cmds[] = {
+PA_COLD_DATA const Console::Cmd Sense::cmds[] = {
     {"sense", "sense [0|1]: remote sense", cmdSense},
 };
 const uint8_t Sense::kCmdCount = (uint8_t)(sizeof(Sense::cmds) / sizeof(Sense::cmds[0]));

@@ -22,6 +22,7 @@
 
 #include "board_config.h"
 #include "board_faults.h"
+#include "pa_cold.h"
 
 static_assert(CFG_SHOT_CHUNK > 0u && CFG_SHOT_CHUNK <= 0xFFFFu, "one DMA piece: CNTR is 16-bit");
 
@@ -198,7 +199,7 @@ void watch(uint32_t now)
     }
 }
 
-void cmdLcd(uint8_t argc, char **argv)
+PA_COLD void cmdLcd(uint8_t argc, char **argv)
 {
     const SharedDisp &d   = g_mailbox.disp;
     const char       *sub = argc > 1 ? argv[1] : "";
@@ -252,7 +253,7 @@ void cmdLcd(uint8_t argc, char **argv)
     }
 }
 
-void cmdShot(uint8_t argc, char **argv)
+PA_COLD void cmdShot(uint8_t argc, char **argv)
 {
     if (argc > 1 && strcmp(argv[1], "stop") == 0) {
         Shot::cancel();
@@ -276,7 +277,7 @@ void cmdShot(uint8_t argc, char **argv)
     s_shoot = Shoot::Hold;
 }
 
-void cmdFonts(uint8_t, char **)
+PA_COLD void cmdFonts(uint8_t, char **)
 {
     const SharedDisp &d = g_mailbox.disp;
     static const char *const kSd[] = {"off", "init", "ready", "reading", "no card", "failed"};   /* SdCard::State */
@@ -290,7 +291,7 @@ void cmdFonts(uint8_t, char **)
 
 namespace DisplayLink {
 
-void begin()
+PA_COLD void begin()
 {
     NVIC_EnableIRQ(EXTI15_8_IRQn);   /* TE (line 8) and RDY_AD share it: V5F's (board/Ads1115.cpp counts TE) */
     const uint32_t now = millis();
@@ -318,7 +319,7 @@ void task()
     }
 }
 
-const Console::Cmd cmds[] = {
+PA_COLD_DATA const Console::Cmd cmds[] = {
     {"lcd", "display: lcd [init|list|screen <name>|bl <0-100>|te]", cmdLcd},
     {"shot", "frame to the PC: shot [stop]", cmdShot},
     {"fonts", "SD card and FONTS.BIN state", cmdFonts},

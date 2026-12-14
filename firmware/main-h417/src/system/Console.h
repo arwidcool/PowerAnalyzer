@@ -54,6 +54,9 @@ bool sawInput();
 
 void help();
 
+/** S16: runs one line from another channel (USB) as if typed. line is tokenised in place. */
+void exec(char *line);
+
 }  // namespace Console
 
 /* Board hooks. Weak defaults say "not built yet" so the built-in list is the

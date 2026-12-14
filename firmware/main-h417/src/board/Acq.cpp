@@ -16,6 +16,7 @@
 #include "board_config.h"
 #include "board_faults.h"
 #include "board_pins.h"
+#include "pa_cold.h"
 
 namespace {
 
@@ -136,6 +137,8 @@ int64_t           s_curSumNa;
 uint32_t          s_curN;
 uint32_t          s_drops, s_blanks, s_overruns, s_slips, s_gapPeriods, s_aux, s_served, s_timeouts;
 bool              s_faulted;             /* FAULT_ACQ raised once per start */
+uint32_t          s_runId;               /* S16: +1 every start, so the USB stream sees a new run */
+uint32_t          s_contFrom;            /* S16: first frame of the unbroken stretch the reader processed */
 
 /* window for 'acq stats' */
 uint32_t          s_winUs, s_winPeriods, s_winFrames, s_winPauses, s_winPaused, s_winGaps;
@@ -361,6 +364,8 @@ void probePlace(uint32_t at)
 void hwStart()
 {
     resetCounters();
+    s_runId++;          /* S16 */
+    s_contFrom = 0u;    /* S16 */
     for (uint32_t i = 0u; i < kN; i++) {
         s_acqTx[i] = wordFor(CFG_ADC_CH_GND);   /* lag probe: GND everywhere ... */
     }
@@ -619,6 +624,7 @@ void probeCheck(uint32_t rx)
         s_state        = St::Run;
     }
     s_rd = rx;   /* probe frames are not data */
+    s_contFrom = rx;   /* S16 */
     windowReset();
     Debug::printf("  acq running: %lu SPS, IN3 + IN%u (%s), lag %u %s\r\n", (unsigned long)CFG_ACQ_SPS, s_iCh,
                   RangeCmp::name(s_range), s_lag, s_lagMeasured ? "measured" : "default (no IN4 code)");
@@ -647,6 +653,7 @@ void consume()
         s_overruns++;
         s_drops += (rx - s_rd) - keep;
         s_rd = rx - keep;
+        s_contFrom = s_rd;   /* S16: frames before it were never processed */
         raiseOnce(4u);
     }
     uint32_t end = rx;
@@ -863,7 +870,7 @@ void cmdStats()
     windowReset();
 }
 
-void cmdAcq(uint8_t argc, char **argv)
+PA_COLD void cmdAcq(uint8_t argc, char **argv)
 {
     if (argc < 2 || strcmp(argv[1], "status") == 0) {
         cmdStatus();
@@ -885,7 +892,7 @@ void cmdAcq(uint8_t argc, char **argv)
     }
 }
 
-void cmdLog(uint8_t argc, char **argv)
+PA_COLD void cmdLog(uint8_t argc, char **argv)
 {
     char         *end = nullptr;
     const unsigned long n = argc >= 2 ? strtoul(argv[1], &end, 0) : 0u;
@@ -998,7 +1005,7 @@ extern "C" void TIM9_IRQHandler(void)
 
 namespace Acq {
 
-Ladder::Status begin()
+PA_COLD Ladder::Status begin()
 {
     RCC_HB2PeriphClockCmd(RCC_HB2Periph_TIM9 | RCC_HB2Periph_TIM10, ENABLE);
     RCC_HBPeriphClockCmd(RCC_HBPeriph_DMA1, ENABLE);
@@ -1017,7 +1024,7 @@ Ladder::Status begin()
     return Ladder::OK;
 }
 
-Ladder::Status verify(char *detail, size_t n)
+PA_COLD Ladder::Status verify(char *detail, size_t n)
 {
     const bool clk = (RCC->HB2PCENR & (RCC_HB2Periph_TIM9 | RCC_HB2Periph_TIM10)) == (RCC_HB2Periph_TIM9 | RCC_HB2Periph_TIM10);
     if (!clk || (RCC->CFGR0 & CFG_RCC_PPRE2_DIV_BIT) != 0u) {
@@ -1193,10 +1200,28 @@ void rangeChanged()
     }
 }
 
-const Console::Cmd cmds[] = {
-    {"acq", "acq start|stop|status|stats: TPC51701 at 800 kSPS, IN3 + the range's current channel", cmdAcq},
+PA_COLD_DATA const Console::Cmd cmds[] = {
+    {"acq", "acq start|stop|status|stats: TPC51701 stream", cmdAcq},
     {"log", "log <n>: the last n acquisition samples", cmdLog},
 };
 const uint8_t kCmdCount = (uint8_t)(sizeof(cmds) / sizeof(cmds[0]));
+
+/* S16: the stream as the USB data path sees it, zero copy. Frames [from, done) of run 'run' are in both rings,
+ * processed, until the RX DMA reaches frame + CFG_ACQ_RING. */
+void view(View &v)
+{
+    uint32_t d;
+    Crit     c;
+    v.on    = s_plan && s_state != St::Off;
+    v.run   = s_runId;
+    v.from  = s_contFrom;
+    v.done  = s_rd;
+    v.dma   = v.on ? rxAbsLocked(d) : s_rd;
+    v.drops = s_drops;
+    v.range = (uint8_t)s_range;
+    v.lag   = s_lag;
+}
+const uint16_t *codeRing() { return s_acqRx; }
+const uint8_t  *flagRing() { return s_acqFlags; }
 
 }  // namespace Acq

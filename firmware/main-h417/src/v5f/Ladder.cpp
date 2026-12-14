@@ -10,6 +10,7 @@
 #include "system/Ladder.h"
 
 #include "board_config.h"
+#include "pa_cold.h"
 
 #include "board/Acq.h"
 #include "board/Cal.h"
@@ -33,6 +34,7 @@
 #include "board/Vio.h"
 #include "board/Logic.h"       /* S18 */
 #include "board/PanelLink.h"   /* S17 */
+#include "board/Usb.h"   /* S16 */
 
 /* Append only - see the note above. */
 enum class Rung : uint8_t {
@@ -58,6 +60,7 @@ enum class Rung : uint8_t {
     Panel,   /* S17 */
     Logic,   /* S18 */
     Cal,   /* S14 */
+    Usb,   /* S16 */
     Count,
     None = Ladder::kNoRung
 };
@@ -67,7 +70,7 @@ static constexpr uint8_t r(Rung x) { return static_cast<uint8_t>(x); }
 using L = Ladder;
 
 /* clang-format off */
-constexpr L::Step L::kSteps[] = {
+PA_COLD_DATA constexpr L::Step L::kSteps[] = {   /* opt5: flash, read at boot and by the console */
 /*  rung                phase         name           crit         requires          ms   begin         verify             suspend             resume            */
 /* --- core --------------------------------------------------------------------------------------------------------------------------------------------- */
   { r(Rung::Clock),     Phase::Core,  "clock",       L::Critical, r(Rung::None),    10, nullptr,      Clock::verify,     nullptr,            nullptr           },
@@ -106,6 +109,8 @@ constexpr L::Step L::kSteps[] = {
   { r(Rung::Logic),     Phase::Comms, "logic port",  L::Degraded, r(Rung::Pins),    10, Logic::begin,     Logic::verify,     nullptr, nullptr },
 /* --- S14 F16: calibration and settings from the EEPROM. Optional: a bad record means defaults and a fault, the unit works -- */
   { r(Rung::Cal),       Phase::Core,  "cal",         L::Optional, r(Rung::I2c4),    CFG_CAL_BOOT_BUDGET_MS, Cal::begin, Cal::verify, nullptr, nullptr },
+/* --- S16: USB 3.0 SuperSpeed device (USBSS PLL, link, WinUSB). Degraded: the unit sources and measures without it ------- */
+  { r(Rung::Usb),       Phase::Comms, "usb",         L::Degraded, r(Rung::Clock),  CFG_USB_PLL_BUDGET_MS, Usb::begin, Usb::verify,   nullptr,            nullptr           },
 };
 /* clang-format on */
 

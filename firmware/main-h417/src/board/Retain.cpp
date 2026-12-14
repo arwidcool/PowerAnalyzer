@@ -8,6 +8,7 @@
 #include "system/Ladder.h"
 
 #include "board_config.h"
+#include "pa_cold.h"
 
 namespace {
 
@@ -60,7 +61,7 @@ extern "C" uint32_t conbatBootCount(void)
     return s_block.bootCount;
 }
 
-extern "C" void conbatRetainReport(void)
+extern "C" PA_COLD void conbatRetainReport(void)
 {
     ensure();
     Debug::printf("  boot %lu, reset %s, block %u of %u B, %s\r\n", (unsigned long)s_block.bootCount,

@@ -236,7 +236,7 @@ PA_COLD void cmd(uint8_t argc, char **argv)
     }
 }
 
-PA_COLD void consoleTask()
+void consoleTask()
 {
     if (s_tst == 0u || !s_tstDone) {
         return;
