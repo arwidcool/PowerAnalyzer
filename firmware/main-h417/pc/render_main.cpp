@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "../src/display/FontPack.h"
 #include "../src/display/Gfx.h"
 #include "../src/display/Ili9488.h"
 #include "../src/display/Shot.h"
@@ -27,6 +28,34 @@ Gfx g_gfx;
 bool g_physical = false;
 std::string g_textlog;                    // JSON of every text drawn
 std::vector<std::string> g_screens_json;
+std::vector<uint32_t> g_pack;             // FONTS.BIN, 4-byte aligned; the fonts point into it
+
+// The same font pack the board reads from its SD card. Default: sdcard/FONTS.BIN next to pc/ (build.bat sets /FC,
+// so __FILE__ is the full path of this file).
+std::string default_fonts() {
+  std::string f = __FILE__;
+  size_t k = f.find_last_of("/\\");
+  k = k == std::string::npos ? 0 : f.find_last_of("/\\", k - 1);
+  return (k == std::string::npos ? std::string(".") : f.substr(0, k)) + "/sdcard/FONTS.BIN";
+}
+
+bool load_fonts(const std::string &path) {
+  FILE *f = fopen(path.c_str(), "rb");
+  if (!f) { fprintf(stderr, "lcdsim: cannot open font pack %s\n", path.c_str()); return false; }
+  fseek(f, 0, SEEK_END);
+  long n = ftell(f);
+  fseek(f, 0, SEEK_SET);
+  if (n <= 0) { fclose(f); fprintf(stderr, "lcdsim: empty font pack %s\n", path.c_str()); return false; }
+  g_pack.assign(((size_t)n + 3) / 4, 0);
+  size_t got = fread(g_pack.data(), 1, (size_t)n, f);
+  fclose(f);
+  FontPack::Status st = FontPack::load(reinterpret_cast<const uint8_t *>(g_pack.data()), (uint32_t)got);
+  if (st != FontPack::Status::Ok) {
+    fprintf(stderr, "lcdsim: font pack %s: %s\n", path.c_str(), FontPack::statusName(st));
+    return false;
+  }
+  return true;
+}
 
 const char kUsage[] =
     "lcdsim: render the display code to PNG\n"
@@ -40,7 +69,8 @@ const char kUsage[] =
     "  --log FILE                byte-stream log: every command, data lengths\n"
     "  --shot FILE --fmt RGB565|RGB666   also write a board-style SHOT stream of the frame buffer\n"
     "  --textlog FILE            JSON of every text run drawn (font, box, colours) and the font metrics\n"
-    "  --te N                    TE edge every N polls (default 1)\n";
+    "  --te N                    TE edge every N polls (default 1)\n"
+    "  --fonts FILE              font pack (default: sdcard/FONTS.BIN, the SD card file)\n";
 
 bool pump(bool (*done)(), uint32_t max_ms) {
   for (uint32_t i = 0; i < max_ms; i++) {
@@ -145,6 +175,7 @@ int main(int argc, char **argv) {
   const char *screen = nullptr, *out = nullptr, *outdir = nullptr, *logf = nullptr, *shot = nullptr;
   const char *fmt = "RGB565";
   bool all = false, list = false;
+  std::string fonts = default_fonts();
   int rot = CFG_LCD_ROTATION;
   bool glass_bgr = CFG_LCD_BGR != 0;
   for (int i = 1; i < argc; i++) {
@@ -164,6 +195,7 @@ int main(int argc, char **argv) {
     else if (a == "--rot") rot = atoi(next());
     else if (a == "--textlog") g_textlog = next();
     else if (a == "--te") LcdBusPc::set_te_every((uint32_t)atoi(next()));
+    else if (a == "--fonts") fonts = next();
     else if (a == "--glass") glass_bgr = !strcmp(next(), "bgr");
     else if (a == "--view") g_physical = !strcmp(next(), "physical");
     else { fputs(kUsage, stderr); return 2; }
@@ -174,6 +206,7 @@ int main(int argc, char **argv) {
     return 0;
   }
   if (!all && !(screen && out)) { fputs(kUsage, stderr); return 2; }
+  if (!load_fonts(fonts)) return 1;
   if (all && !outdir) { fputs(kUsage, stderr); return 2; }
   if (screen && !TestScreens::find(screen)) { fprintf(stderr, "lcdsim: unknown screen %s\n", screen); return 2; }
 
