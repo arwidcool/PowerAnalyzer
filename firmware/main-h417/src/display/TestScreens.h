@@ -1,5 +1,6 @@
 #pragma once
-// TestScreens - bring-up and layout screens (F23/F24). PORTABLE: the PC renders each one by name.
+// TestScreens - the screen list (F23/F24). PORTABLE: the PC renders each one by name. Bring-up screens (bars, fonts,
+// sheets, grid) only with PA_TEST_SCREENS (PC, env main_v3f_debug); "home" always.
 // Every screen fills the whole frame and works at any size; the layouts assume landscape 480 x 320.
 
 #include <stdint.h>

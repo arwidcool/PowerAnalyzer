@@ -19,6 +19,7 @@ enum class Status : uint8_t {
     BadHeader,    // magic, version, size or a directory entry out of range
     BadCrc,
     MissingFont,  // a font the display uses is not in the pack
+    NoVolume,     // set by the card reader: no FAT32 volume on the card
 };
 
 const char *statusName(Status s);

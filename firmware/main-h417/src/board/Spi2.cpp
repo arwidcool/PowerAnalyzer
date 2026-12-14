@@ -26,10 +26,12 @@ volatile uint32_t s_transfers;
 volatile uint32_t s_errors;
 bool              s_up;
 
-/* SPI clock = HCLK (RM 3.x: SPI2 on the HB bus) [I]. BR n gives HCLK / 2^(n+1). Smallest n at or under maxHz. */
+/* SPI2 kernel clock = HCLK: RM 3.3.1 Figure 3-2, every peripheral runs on HCLK after FPRE, whichever core drives
+ * it. Not SystemCoreClock: that is the V5F core clock, 400 MHz. BR n gives HCLK / 2^(n+1) (RM SPI_CTLR1 BR[2:0]).
+ * Smallest n at or under maxHz. */
 uint16_t brFor(uint32_t maxHz)
 {
-    const uint32_t pclk = SystemCoreClock;
+    const uint32_t pclk = CFG_HCLK_HZ;
     uint16_t       br   = 0u;
     while (br < 7u && (pclk >> (br + 1u)) > maxHz) {   /* 8 dividers at most: arithmetic, not a wait */
         br++;
@@ -152,7 +154,7 @@ bool start(const Device &dev, const uint8_t *tx, uint8_t n, DoneFn done, void *c
 
 uint32_t transfers() { return s_transfers; }
 uint32_t errors() { return s_errors; }
-uint32_t sckHz(uint32_t maxHz) { return SystemCoreClock >> (brFor(maxHz) + 1u); }
+uint32_t sckHz(uint32_t maxHz) { return CFG_HCLK_HZ >> (brFor(maxHz) + 1u); }
 
 const Console::Cmd cmds[] = {
     {"spi", "SPI2 bus: state, transfers, errors", cmdSpi},

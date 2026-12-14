@@ -3,7 +3,6 @@
 #include "board/Ads1115.h"
 #include "board/Adc51701.h"
 #include "board/Cores.h"
-#include "board/Display.h"
 #include "board/I2c4.h"
 #include "board/OutCurrent.h"
 #include "board/Ovp.h"
@@ -24,6 +23,7 @@
 #include "system/Fault.h"
 #include "system/Hal.h"
 #include "system/Ladder.h"
+#include "v5f/DisplayLink.h"
 
 /* Board identity, for the report header and `ver`. Declared extern by system/Hal.h. */
 namespace Board {
@@ -63,8 +63,8 @@ void begin(uint64_t faults)
     Console::add(Cores::cmds, Cores::kCmdCount);
     Console::add(Fault::cmds, Fault::kCmdCount);
     Console::add(Protect::cmds, Protect::kCmdCount);
-    Display::begin();   /* F23/F24: framebuffer only; 'lcd init' starts the panel */
-    Console::add(Display::cmds, Display::kCmdCount);
+    DisplayLink::begin();   /* V3F runs the display; this side publishes values and forwards 'lcd', 'shot' */
+    Console::add(DisplayLink::cmds, DisplayLink::kCmdCount);
 }
 
 void task()
@@ -82,7 +82,7 @@ void task()
     SelfTest::task();
     Relay::task();
     RangeCmp::task();
-    Display::task();
+    DisplayLink::task();
 }
 
 void haltSafe()
@@ -105,6 +105,8 @@ void haltSafe()
     Console::add(RangeCmp::cmds, RangeCmp::kCmdCount);
     Console::add(Cores::cmds, Cores::kCmdCount);
     Console::add(Fault::cmds, Fault::kCmdCount);
+    DisplayLink::begin();
+    Console::add(DisplayLink::cmds, DisplayLink::kCmdCount);
     for (;;) {
         Console::task();
         Setpoints::task();   /* VSET 0 still goes out in the safe state */
@@ -115,6 +117,7 @@ void haltSafe()
         OutCurrent::task();
         PumpMon::task();
         SelfTest::task();
+        DisplayLink::task();   /* the display still shows the values and the fault */
     }
 }
 

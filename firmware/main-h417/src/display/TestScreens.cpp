@@ -3,141 +3,19 @@
 
 #include <string.h>
 
-// Colours: DISPLAY-UI-SPEC section 1 (the BetterSPICE tokens).
+#include "Home.h"
+#include "Ui.h"
+
+// The bring-up screens (bars, fonts, glyph sheets, grid) are debug code: only with PA_TEST_SCREENS (env
+// main_v3f_debug and the PC build). The release image has the home screen only.
+#if PA_TEST_SCREENS
 namespace {
 
-constexpr uint16_t kGround = Gfx::rgb(0x0D, 0x0D, 0x0D);
-constexpr uint16_t kSurface = Gfx::rgb(0x1A, 0x1A, 0x1A);
-constexpr uint16_t kRaised = Gfx::rgb(0x22, 0x22, 0x22);
-constexpr uint16_t kRule = Gfx::rgb(0x2A, 0x2A, 0x2A);
-constexpr uint16_t kText = Gfx::rgb(0xFF, 0xFF, 0xFF);
-constexpr uint16_t kMuted = Gfx::rgb(0x88, 0x88, 0x88);
-constexpr uint16_t kAccent = Gfx::rgb(0xFF, 0x6B, 0x00);
-constexpr uint16_t kOk = Gfx::rgb(0x22, 0xC5, 0x5E);
-constexpr uint16_t kDanger = Gfx::rgb(0xEF, 0x44, 0x44);
-constexpr uint16_t kBlack = 0x0000u;
-constexpr uint16_t kRed = 0xF800u, kGreen = 0x07E0u, kBlue = 0x001Fu, kWhite = 0xFFFFu;
-
+using namespace Ui;
 using Fonts::Font;
 
-// Text placed by baseline: every font shares the baseline, so mixed sizes line up.
-LCD_CODE int put(Gfx &g, int x, int base, const char *s, const Font &f, uint16_t c)
-{
-    return g.num(x, base - f.asc, s, f, c);
-}
-LCD_CODE void putR(Gfx &g, int xr, int base, const char *s, const Font &f, uint16_t c) { put(g, xr - Gfx::numW(s, f), base, s, f, c); }
-LCD_CODE void putC(Gfx &g, int cx, int base, const char *s, const Font &f, uint16_t c) { put(g, cx - Gfx::numW(s, f) / 2, base, s, f, c); }
-
-constexpr uint16_t kDim = Gfx::rgb(0x6E, 0x6E, 0x6E);
-
-// Anti-aliased shapes: 4 x 4 sub-samples per pixel, integer maths, units of 1/8 px.
-// Capsule (radius = h / 2) ring of 1 px, and a filled disc.
-LCD_CODE uint8_t capCover(int px, int py, int x, int y, int w, int h, int r8)
-{
-    const int rr = h * 4, xl = x * 8 + rr, xr = (x + w) * 8 - rr, cy = y * 8 + rr;
-    int       n = 0;
-    for (int j = 0; j < 4; j++) {
-        for (int i = 0; i < 4; i++) {
-            const int sx = px * 8 + 1 + 2 * i, sy = py * 8 + 1 + 2 * j;
-            const int dx = sx < xl ? xl - sx : (sx > xr ? sx - xr : 0), dy = sy - cy;
-            if (dx * dx + dy * dy <= r8 * r8) {
-                n++;
-            }
-        }
-    }
-    return (uint8_t)n;
-}
-
-LCD_CODE void capsule(Gfx &g, int x, int y, int w, int h, uint16_t c)
-{
-    for (int py = y; py < y + h; py++) {
-        for (int px = x; px < x + w; px++) {
-            const int o = capCover(px, py, x, y, w, h, h * 4);
-            const int i = capCover(px, py, x, y, w, h, h * 4 - 8);
-            const int a = o - i;
-            if (a > 0) {
-                g.pixelA(px, py, c, (uint8_t)(a >= 16 ? 15 : a));
-            }
-        }
-    }
-}
-
-LCD_CODE void disc(Gfx &g, int x, int y, uint16_t c)       // 7 px dot
-{
-    for (int py = y; py < y + 7; py++) {
-        for (int px = x; px < x + 7; px++) {
-            int n = 0;
-            for (int j = 0; j < 4; j++) {
-                for (int i = 0; i < 4; i++) {
-                    const int dx = px * 8 + 1 + 2 * i - (x * 8 + 28), dy = py * 8 + 1 + 2 * j - (y * 8 + 28);
-                    n += dx * dx + dy * dy <= 28 * 28 ? 1 : 0;
-                }
-            }
-            g.pixelA(px, py, c, (uint8_t)(n >= 16 ? 15 : n));
-        }
-    }
-}
-
-// Card: surface fill, 1 px border, 2 px radius.
-LCD_CODE void box(Gfx &g, int x, int y, int w, int h, uint16_t border, uint16_t fill = kSurface)
-{
-    g.fill(x, y, w, h, fill);
-    g.rect(x, y, w, h, border);
-    g.pixel(x, y, kGround);
-    g.pixel(x + w - 1, y, kGround);
-    g.pixel(x, y + h - 1, kGround);
-    g.pixel(x + w - 1, y + h - 1, kGround);
-    g.pixelA(x, y, border, 6);
-    g.pixelA(x + w - 1, y, border, 6);
-    g.pixelA(x, y + h - 1, border, 6);
-    g.pixelA(x + w - 1, y + h - 1, border, 6);
-}
-
-// Status pill, 24 px high: capsule, optional dot, text. Returns the width.
-LCD_CODE int pillW(const char *s, bool withDot) { return 16 + (withDot ? 12 : 0) + Gfx::numW(s, Fonts::kSmall); }
-LCD_CODE void pill(Gfx &g, int x, const char *s, bool withDot, uint16_t d)
-{
-    const int w = pillW(s, withDot);
-    capsule(g, x, 0, w, 24, kRule);
-    if (withDot) {
-        disc(g, x + 8, 9, d);
-    }
-    put(g, x + 8 + (withDot ? 12 : 0), 20, s, Fonts::kSmall, kText);
-}
-
-// A readout card (402 x 84): eyebrow, XL value and unit, divider, eyebrow + value on the right.
-LCD_CODE void readout(Gfx &g, int y, bool focus, const char *eyebrow, const char *val, const char *unit, const char *eb2,
-                      const char *v2, const char *u2)
-{
-    box(g, 4, y, 402, 84, focus ? kAccent : kRule);
-    put(g, 13, y + 27, eyebrow, Fonts::kLabel, kMuted);
-    const int x = put(g, 11, y + 74, val, Fonts::kXL, kText);
-    put(g, x + 6, y + 74, unit, Fonts::kValue, kMuted);
-    g.fill(255, y + 9, 1, 66, kRule);
-    put(g, 267, y + 35, eb2, Fonts::kLabel, kMuted);
-    const int e = put(g, 267, y + 66, v2, Fonts::kValue, kText);
-    put(g, e, y + 66, u2, Fonts::kLabel, kMuted);
-}
-
-LCD_CODE void tile(Gfx &g, int x, const char *eyebrow, const char *note, const char *val, const char *unit)
-{
-    box(g, x, 204, 199, 82, kRule);
-    put(g, x + 9, 233, eyebrow, Fonts::kLabel, kMuted);
-    putR(g, x + 190, 233, note, Fonts::kLabel, kDim);
-    const int e = put(g, x + 9, 272, val, Fonts::kValue, kText);
-    put(g, e, 272, unit, Fonts::kValue, kMuted);
-}
-
-// Right soft key, 66 wide, three baselines.
-LCD_CODE void sideKey(Gfx &g, int y, int h, int b1, int b2, int b3, const char *a, const char *b, const char *c)
-{
-    box(g, 410, y, 66, h, kRule);
-    putC(g, 443, b1, a, Fonts::kSmallT, kText);
-    putC(g, 443, b2, b, Fonts::kTiny, kMuted);
-    if (c) {
-        putC(g, 443, b3, c, Fonts::kTiny, kMuted);
-    }
-}
+constexpr uint16_t kBlack = 0x0000u;
+constexpr uint16_t kRed = 0xF800u, kGreen = 0x07E0u, kBlue = 0x001Fu, kWhite = 0xFFFFu;
 
 // UTF-8 of one code point (up to 3 bytes), returns the length.
 LCD_CODE int utf8(uint32_t cp, char *o)
@@ -172,8 +50,11 @@ LCD_CODE int numStr(int v, char *o)
 }
 
 }  // namespace
+#endif  // PA_TEST_SCREENS
 
 namespace TestScreens {
+
+#if PA_TEST_SCREENS
 
 LCD_CODE void draw_bars(Gfx &g)
 {
@@ -325,48 +206,12 @@ LCD_CODE void draw_grid(Gfx &g)
     s[n] = '\0';
     putC(g, w / 2, h / 2 + 16 + Fonts::kMono.asc, s, Fonts::kMono, kText);
 }
+#endif  // PA_TEST_SCREENS
 
-// SCREEN-01 home, one for one with pc/board/home-v2.src.html (positions are its absolute CSS boxes; baselines are
-// box top + 0.9 em for Barlow, line-height 1).
-LCD_CODE void draw_home(Gfx &g)
-{
-    g.clear(kGround);
-    // status bar, y 0-23
-    int x = 4;
-    pill(g, x, "OUT ON", true, kOk);
-    x += pillW("OUT ON", true) + 6;
-    pill(g, x, "CV", false, 0);
-    const char *r[3] = {"REC", "USB3", "34 " U_DEG "C"};
-    x = 476;
-    for (int i = 2; i >= 0; i--) {
-        const bool d = i == 0;
-        x -= pillW(r[i], d);
-        pill(g, x, r[i], d, kDanger);
-        x -= 6;
-    }
-
-    readout(g, 28, true, "VOLTAGE", "3.3002", "V", "SET", "3.3000", " V");
-    readout(g, 116, false, "CURRENT", "12.462", "mA", "LIMIT", "1.500", " A");
-
-    tile(g, 4, "POWER", "AVG", "41.12", " mW");
-    tile(g, 207, "ENERGY", "05:12", "3.564", " mWh");
-
-    sideKey(g, 28, 84, 55, 78, 101, "RANGE", "AUTO", "30 mA");
-    sideKey(g, 116, 84, 154, 177, 0, "RESET", "ENERGY", nullptr);
-    sideKey(g, 204, 82, 241, 264, 0, "HOLD", "OFF", nullptr);
-
-    static const char *const kBot[5] = {"HOME", "GRAPH", "STATS", "LOG", "SETUP"};
-    for (int i = 0; i < 5; i++) {
-        const int bx = 2 + i * 96;
-        box(g, bx, 290, 92, 28, kRule, i == 0 ? kRaised : kSurface);
-        if (i == 0) {
-            g.fill(bx + 1, 315, 90, 2, kAccent);
-        }
-        putC(g, bx + 46, 312, kBot[i], Fonts::kSmallT, i == 0 ? kText : kMuted);
-    }
-}
+LCD_CODE void draw_home(Gfx &g) { Home::draw(g, Home::kMockup); }
 
 const Screen kScreens[] = {
+#if PA_TEST_SCREENS
     {"bars", draw_bars, "colour bars, RGB ramps"},
     {"font", draw_font, "every font, one line each"},
     {"font-xl", sheet_xl, "glyph set: Barlow 700 54 px"},
@@ -376,10 +221,10 @@ const Screen kScreens[] = {
     {"font-tiny", sheet_tiny, "glyph set: Barlow 600 17 px"},
     {"font-mono", sheet_mono, "glyph set: JetBrains Mono 500"},
     {"grid", draw_grid, "grid, border, corner marks"},
-    {"home", draw_home, "SCREEN-01 home, static"},
+#endif
+    {"home", draw_home, "SCREEN-01 home"},
 };
 const uint8_t kCount = (uint8_t)(sizeof(kScreens) / sizeof(kScreens[0]));
-
 LCD_CODE const Screen *find(const char *name)
 {
     for (uint8_t i = 0; i < kCount; i++) {

@@ -2,7 +2,7 @@
 // LcdBus - the ONLY boundary between the ILI9488 driver and the hardware (F23, F24).
 //
 // Two backends implement it:
-//   src/board/LcdBus_h417.cpp  H417: FSMC bank 1, 8080 8-bit. Command at 0x60000000 (D/CX low),
+//   src/v3f/LcdBus_h417.cpp    H417: FSMC bank 1, 8080 8-bit. Command at 0x60000000 (D/CX low),
 //                              data at 0x60080000 (D/CX = FSMC_A19 on PE3, AF12). Data writes by DMA.
 //   pc/LcdBus_pc.cpp           PC (F23): feeds every byte to the software ILI9488 model.
 // The driver (src/display/) includes only this header, never an H417 header, so the same driver

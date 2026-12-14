@@ -17,6 +17,8 @@ const Info kTable[] = {
     { "selftest", Fault::Error }, /* 34 */
     { "ilim_trip", Fault::Error }, /* 35 */
     { "supply_drop", Fault::Error }, /* 36 */
+    { "v3f_lost", Fault::Warn }, /* 37 */
+    { "fonts", Fault::Warn }, /* 38 */
 };
 const uint8_t kTableCount = (uint8_t)(sizeof(kTable) / sizeof(kTable[0]));
 

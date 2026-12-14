@@ -117,6 +117,7 @@ const char *statusName(Status s)
         case Status::BadHeader:   return "bad header";
         case Status::BadCrc:      return "bad CRC";
         case Status::MissingFont: return "font missing";
+        case Status::NoVolume:    return "no FAT32 volume";
     }
     return "?";
 }

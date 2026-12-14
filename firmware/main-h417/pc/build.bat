@@ -7,7 +7,7 @@ if not exist "%OUT%" mkdir "%OUT%"
 call "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat" >nul
 if errorlevel 1 exit /b 1
 cd /d "%ROOT%"
-set FLAGS=/std:c++17 /W4 /EHsc /O2 /nologo /FC /D_CRT_SECURE_NO_WARNINGS /I include /I pc /Fo"%OUT%\\"
+set FLAGS=/std:c++17 /W4 /EHsc /O2 /nologo /FC /DPA_TEST_SCREENS=1 /D_CRT_SECURE_NO_WARNINGS /I include /I pc /Fo"%OUT%\\"
 echo == lcdtests
 cl %FLAGS% /Fe"%OUT%\lcdtests.exe" pc\tests\model_tests.cpp pc\Ili9488Model.cpp pc\png_write.cpp
 if errorlevel 1 exit /b 1

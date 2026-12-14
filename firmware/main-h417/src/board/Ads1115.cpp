@@ -4,18 +4,23 @@
 #include <string.h>
 
 #include "board/I2c4.h"
-#include "board/LcdBus_h417.h"
 #include "system/Arduino_h417.h"
 #include "system/Debug.h"
 
+#include "fixmath.h"
 #include "board_config.h"
 #include "board_pins.h"
+#include "shared_mailbox.hpp"
 
 namespace {
+
+constexpr uint32_t kAdsMaxUv = CFG_ADS_FSR_UV(0u);   /* the largest full scale: bound for include/fixmath.h */
 
 constexpr uint8_t  kRdyBit  = (uint8_t)(PIN_RDY_AD & 15u);
 constexpr uint32_t kRdyLine = 1u << kRdyBit;
 static_assert(kRdyBit >= 8u, "RDY_AD handler is EXTI15_8");
+constexpr uint32_t kTeLine = 1u << (PIN_TE & 15u);
+static_assert((PIN_TE & 15u) >= 8u && (PIN_TE & 15u) != kRdyBit, "TE shares EXTI15_8 with RDY_AD, on its own line");
 
 const uint8_t     kPga[4]  = {CFG_ADS_PGA_AIN0, CFG_ADS_PGA_AIN1, CFG_ADS_PGA_AIN2, CFG_ADS_PGA_AIN3};
 const char *const kNet[4]  = {"SENSE_DIV", "OUT_DIV", "SENSE-", "+2.5_VREF"};
@@ -214,7 +219,7 @@ void cmdDone(bool ok, void *)
         printUv(Ads1115::uv(ch));
         if (ch < 2u) {
             Debug::printf("  %s", ch == 0u ? "SENSE+" : "OUT+  ");
-            printUv((int32_t)((int64_t)Ads1115::uv(ch) * 1000000 / CFG_DIV_OUT_PPM));
+            printUv(Fix::mulDivS<1000000u, CFG_DIV_OUT_PPM, kAdsMaxUv>(Ads1115::uv(ch)));
         }
         Debug::printf("\r\n");
     }
@@ -223,7 +228,7 @@ void cmdDone(bool ok, void *)
     const int32_t d = a > b ? a - b : b - a;
     char          p[16];
     Debug::printf("  SENSE_DIV - OUT_DIV %s %%  (RDY misses %lu)\r\n",
-                  Debug::fixed(p, sizeof(p), (int32_t)((int64_t)d * 100000 / m), 3), (unsigned long)s_rdyMiss);
+                  Debug::fixed(p, sizeof(p), (int32_t)Fix::ratio((uint32_t)d, (uint32_t)m, 5u), 3), (unsigned long)s_rdyMiss);
 }
 
 void cmdAds(uint8_t, char **)
@@ -247,7 +252,12 @@ extern "C" void EXTI15_8_IRQHandler(void)
         s_rdy = true;
         s_rdyEdges++;
     }
-    LcdBusH417::teIrq();   /* EXTI15_8 is shared: line 8 = TE from the display (board/LcdBus_h417) */
+    /* EXTI15_8 is one interrupt for lines 8-15, and an interrupt line belongs to one core (RM 4.7, PFIC_IALLOCR):
+     * this one is V5F's, so the display's TE (line 8, set up by V3F before the wake) is counted here for V3F. */
+    if (EXTI->INTFR & kTeLine) {
+        EXTI->INTFR  = kTeLine;
+        g_mailbox.te = g_mailbox.te + 1u;
+    }
 }
 
 namespace Ads1115 {

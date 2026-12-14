@@ -1,5 +1,5 @@
 /*
- * Arduino_h417.h - the Arduino-core calls this project's modules use, on the WCH noneos SDK (CH32H417, V3F).
+ * Arduino_h417.h - the Arduino-core calls this project's modules use, on the WCH noneos SDK (CH32H417, both cores).
  *
  * Same names and meanings as the Water Meter's Arduino_wch.h (CH32X035) and stm32duino: pin names,
  * pinMode/digitalWrite/digitalRead, millis/micros/delay, and main() calling setup()/loop(). Only what this
@@ -53,6 +53,6 @@ GPIO_TypeDef *pinPort(uint8_t pin);
 void          pinAlternate(uint8_t pin, uint8_t af, GPIOMode_TypeDef mode, GPIOSpeed_TypeDef speed);
 uint16_t      pinMask(uint8_t pin);
 
-/* The sketch, in src/v3f/main.cpp - called by this core's main(), as on stm32duino. */
+/* The sketch, in src/v5f/main.cpp - called by the V5F main(), as on stm32duino. V3F has its own main(). */
 void setup();
 void loop();

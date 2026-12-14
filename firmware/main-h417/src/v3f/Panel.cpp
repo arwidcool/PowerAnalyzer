@@ -1,23 +1,23 @@
-#include "display/Place.h"
-#include "board/Display.h"
+#if defined(CH32H417) && defined(Core_V3F)
 
-#include <stdlib.h>
+#include "v3f/Panel.h"
+
+#include <stddef.h>
 #include <string.h>
 
 #include "LcdBus.h"
-#include "board/LcdBus_h417.h"
+#include "display/FontPack.h"
 #include "display/Gfx.h"
+#include "display/Home.h"
 #include "display/Ili9488.h"
-#include "display/Shot.h"
 #include "display/TestScreens.h"
+#include "display/Ui.h"
+#include "shared_mailbox.hpp"
 #include "system/Arduino_h417.h"
-#include "system/DbgUart_h417.h"
-#include "system/Debug.h"
+#include "v3f/SdFonts.h"
 
 #include "board_config.h"
-#include "board_pins.h"
 
-static_assert(CFG_SHOT_CHUNK > 0u && CFG_SHOT_CHUNK <= 0xFFFFu, "one DMA piece: CNTR is 16-bit");
 static_assert(CFG_LCD_ROTATION < 4u, "rotation 0..3");
 
 namespace {
@@ -25,174 +25,317 @@ namespace {
 constexpr uint16_t kW = (CFG_LCD_ROTATION & 1u) ? CFG_LCD_H : CFG_LCD_W;   /* logical, after rotation */
 constexpr uint16_t kH = (CFG_LCD_ROTATION & 1u) ? CFG_LCD_W : CFG_LCD_H;
 
-/* Framebuffer: RGB565, 307200 B in V3F .bss, which is the 512 KB shared SRAM (DUAL_CORE.md 2): DMA reaches it. */
+/* Framebuffer: RGB565, 307200 B in V3F .bss = the 512 KB shared SRAM (DATA/DUAL_CORE.md 2): the LCD DMA and the
+ * V5F console DMA ('shot') both reach it. */
 uint16_t s_fb[(uint32_t)CFG_LCD_W * CFG_LCD_H] __attribute__((aligned(4)));
 uint8_t  s_line[2u * 3u * CFG_LCD_FLUSH_PX] __attribute__((aligned(4)));
 Gfx      s_gfx;
 
-const char *s_screen = "none";
-uint8_t     s_bl     = 100u;
-uint32_t    s_teT0, s_teN0, s_teMilliHz;
-
 const Ili9488::Config kCfg = {CFG_LCD_W, CFG_LCD_H, CFG_LCD_ROTATION, CFG_LCD_BGR, CFG_LCD_INVERT, CFG_LCD_FRMCTR1,
                               CFG_LCD_RTNA, CFG_LCD_RESET_LOW_MS, CFG_LCD_RESET_WAIT_MS, CFG_LCD_SLPOUT_WAIT_MS};
 
-/* Shot over the console UART: USART7 TX DMA (DMA1 ch1) straight from the framebuffer. */
-LCD_CODE bool uClaim() { return DbgUart::claim(); }
-LCD_CODE bool uSend(const uint8_t *p, uint32_t n) { return DbgUart::rawSend(p, n); }
-LCD_CODE bool uIdle() { return DbgUart::rawIdle(); }
-LCD_CODE void uRelease() { DbgUart::release(); }
-const Shot::Transport kUart = {uClaim, uSend, uIdle, uRelease};
+enum class Show : uint8_t { Boot, Fault, Live, Static };
 
-struct PinRow {
-    uint8_t     pin;
-    const char *net;
-    uint8_t     af;   /* 0xFF = GPIO */
-};
-const PinRow kPins[] = {
-    {PIN_D0, "D0", 12}, {PIN_D1, "D1", 12}, {PIN_D2, "D2", 12}, {PIN_D3, "D3", 12},   {PIN_D4, "D4", 12},
-    {PIN_D5, "D5", 12}, {PIN_D6, "D6", 12}, {PIN_D7, "D7", 12}, {PIN_WRX, "WRX", 12}, {PIN_CSX, "CSX", 12},
-    {PIN_D_CX, "D/CX", 12}, {PIN_TE, "TE", 0xFF}, {PIN_TFT_RST, "TFT_RST", 0xFF}, {PIN_OE_BUF, "OE_BUF", 0xFF},
-};
+Show        s_show = Show::Boot;
+bool        s_held;
+uint32_t    s_reqSeq;
+uint32_t    s_drawnAt;
+Home::View  s_view, s_shown;
+const char *s_screen = "boot";
 
-LCD_CODE uint8_t afOf(uint8_t pin)
+/* ---- small formatter: no printf on this core ---- */
+
+/* v / 10^dec with dec decimals, e.g. fixed(3300, 3) = "3.300". 32-bit division only. */
+char *fixed(char *o, uint32_t v, uint8_t dec)
 {
-    const volatile uint32_t *r = &AFIO->GPIOA_AFLR + (pin >> 4) * 2u + ((pin & 15u) >= 8u ? 1u : 0u);
-    return (uint8_t)((*r >> ((pin & 7u) * 4u)) & 15u);
-}
-
-LCD_CODE bool drawRefused()
-{
-    if (Shot::active()) {
-        Debug::printf("  busy: shot running (%s)\r\n", Shot::stateName());
-        return true;
+    char     d[12];
+    uint8_t  n = 0;
+    uint32_t x = v;
+    do {
+        d[n++] = (char)('0' + x % 10u);
+        x /= 10u;
+    } while (x != 0u || n <= dec);
+    while (n > 0u) {
+        *o++ = d[--n];
+        if (n == dec && dec != 0u) {
+            *o++ = '.';
+        }
     }
-    return false;
+    *o = '\0';
+    return o;
 }
 
-LCD_CODE void cmdLcd(uint8_t argc, char **argv)
+void copy(char *dst, size_t n, const char *s)
 {
-    const char *sub = argc > 1 ? argv[1] : "";
-    if (strcmp(sub, "init") == 0) {
+    strncpy(dst, s, n - 1u);
+    dst[n - 1u] = '\0';
+}
+
+/* mA as "12" mA or "1.234" A */
+void current(char *v, char *u, size_t un, uint32_t ma, bool spaced)
+{
+    if (ma >= 1000u) {
+        fixed(v, ma, 3);
+        copy(u, un, spaced ? " A" : "A");
+    } else {
+        fixed(v, ma, 0);
+        copy(u, un, spaced ? " mA" : "mA");
+    }
+}
+
+struct Live {
+    uint32_t flags, out_mv, out_ma, set_mv, lim_ma, faults;
+    uint8_t  range, range_auto;
+};
+
+/* Seqlock read: one copy; a torn or in-progress copy is dropped (false) and the next frame reads again. No retry. */
+bool readLive(Live &l)
+{
+    const SharedLive &s  = g_mailbox.live;
+    const uint32_t    s1 = s.seq;
+    if ((s1 & 1u) != 0u) {
+        return false;
+    }
+    mboxFence();
+    l.flags      = s.flags;
+    l.out_mv     = s.out_mv;
+    l.out_ma     = s.out_ma;
+    l.set_mv     = s.set_mv;
+    l.lim_ma     = s.lim_ma;
+    l.faults     = s.faults_lo | s.faults_hi;
+    l.range      = s.range;
+    l.range_auto = s.range_auto;
+    mboxFence();
+    return s.seq == s1;
+}
+
+void viewFrom(const Live &l, Home::View &v)
+{
+    memset(&v, 0, sizeof(v));
+    const bool on = (l.flags & Mbox::kCosOn) != 0u && (l.flags & Mbox::kK1) != 0u;
+    copy(v.out, sizeof(v.out), on ? "OUT ON" : "OUT OFF");
+    v.outOn = on;
+    if (on) {
+        const bool cc = (l.flags & Mbox::kIsetArm) != 0u && (l.flags & Mbox::kCurValid) != 0u &&
+                        l.out_ma + CFG_ILIM_TRIP_MARGIN_MA >= l.lim_ma;
+        copy(v.mode, sizeof(v.mode), cc ? "CC" : "CV");
+    }
+    v.pills[0] = l.faults != 0u ? "FAULT" : nullptr;
+    if (l.flags & Mbox::kOutValid) {
+        fixed(v.v, l.out_mv, 3);
+    } else {
+        copy(v.v, sizeof(v.v), "-.---");
+    }
+    fixed(v.vset, l.set_mv, 3);
+    if (l.flags & Mbox::kCurValid) {
+        current(v.i, v.iUnit, sizeof(v.iUnit), l.out_ma, false);
+    } else {
+        copy(v.i, sizeof(v.i), "--");
+        copy(v.iUnit, sizeof(v.iUnit), "mA");
+    }
+    if (l.flags & Mbox::kIsetArm) {
+        current(v.lim, v.limUnit, sizeof(v.limUnit), l.lim_ma, true);
+    } else {
+        copy(v.lim, sizeof(v.lim), "--");
+    }
+    if ((l.flags & Mbox::kOutValid) && (l.flags & Mbox::kCurValid)) {
+        const uint32_t uw = l.out_mv * l.out_ma;   /* mV x mA = uW; 15000 x 3300 fits 32 bits */
+        if (uw >= 1000000u) {
+            fixed(v.p, uw / 1000u, 3);
+            copy(v.pUnit, sizeof(v.pUnit), " W");
+        } else {
+            fixed(v.p, uw / 10u, 2);
+            copy(v.pUnit, sizeof(v.pUnit), " mW");
+        }
+    } else {
+        copy(v.p, sizeof(v.p), "--");
+    }
+    copy(v.pNote, sizeof(v.pNote), "NOW");
+    copy(v.e, sizeof(v.e), "--");
+    copy(v.rangeMode, sizeof(v.rangeMode), l.range_auto ? "AUTO" : "FIXED");
+    static const char *const kRange[] = {"--", "HIGH", "MID", "LOW"};   /* ChargePump::Range: Auto, High, Mid, Low */
+    copy(v.range, sizeof(v.range), kRange[l.range < 4u ? l.range : 0u]);
+}
+
+bool sameView(const Home::View &a, const Home::View &b) { return memcmp(&a, &b, sizeof(Home::View)) == 0; }
+
+void publishScreen(const char *name)
+{
+    s_screen = name;
+    for (uint8_t i = 0; i < sizeof(g_mailbox.disp.screen); i++) {
+        g_mailbox.disp.screen[i] = name[i];
+        if (name[i] == '\0') {
+            break;
+        }
+    }
+    g_mailbox.disp.screen[sizeof(g_mailbox.disp.screen) - 1u] = '\0';
+}
+
+/* One request from V5F, if a new one is posted: read once, answered once. */
+void request()
+{
+    const uint32_t seq = g_mailbox.req.seq;
+    if (seq == s_reqSeq) {
+        return;
+    }
+    mboxFence();
+    const uint8_t kind = g_mailbox.req.kind, arg = g_mailbox.req.arg;
+    char          name[sizeof(g_mailbox.req.arg_s)];
+    for (uint8_t i = 0; i < sizeof(name); i++) {
+        name[i] = g_mailbox.req.arg_s[i];
+    }
+    name[sizeof(name) - 1u] = '\0';
+
+    uint8_t ack = Mbox::kAckOk;
+    switch (kind) {
+    case Mbox::kReqScreen: {
+        const TestScreens::Screen *s = TestScreens::find(name);
+        if (s == nullptr) {
+            ack = Mbox::kAckUnknown;
+        } else if (s_held) {
+            ack = Mbox::kAckBusy;
+        } else if (strcmp(s->name, "home") == 0) {
+            s_show    = Show::Live;
+            s_drawnAt = millis() - CFG_LCD_FRAME_MS;
+            memset(&s_shown, 0xFF, sizeof(s_shown));   /* forces a redraw */
+            publishScreen(s->name);
+        } else {
+            s->draw(s_gfx);
+            s_show = Show::Static;
+            publishScreen(s->name);
+        }
+        break;
+    }
+    case Mbox::kReqInit:
         if (s_gfx.flushing() || LcdBus::busy()) {
-            Debug::printf("  busy: flush running, try again\r\n");
-            return;
+            ack = Mbox::kAckBusy;
+        } else {
+            Ili9488::begin(kCfg, millis());
+            s_gfx.markAll();
         }
-        LcdBus::begin();
-        Ili9488::begin(kCfg, millis());
-        s_gfx.markAll();   /* the whole frame goes out once the panel is up */
-        Debug::printf("  lcd init: reset, init script, then frame '%s'\r\n", s_screen);
-        return;
-    }
-    if (strcmp(sub, "list") == 0) {
-        for (uint8_t i = 0; i < TestScreens::kCount; i++) {
-            Debug::printf("  %-6s %s\r\n", TestScreens::kScreens[i].name, TestScreens::kScreens[i].what);
+        break;
+    case Mbox::kReqBl:
+        ack = Ili9488::brightness(arg) ? Mbox::kAckOk : Mbox::kAckNoPanel;
+        break;
+    case Mbox::kReqHold:
+        if (arg != 0u && s_gfx.flushing()) {
+            ack = Mbox::kAckBusy;   /* V5F asks again: the frame is frozen only between flushes */
+        } else {
+            s_held = arg != 0u;
+            g_mailbox.disp.held = s_held ? 1u : 0u;
         }
-        return;
+        break;
+    default:
+        ack = Mbox::kAckUnknown;
+        break;
     }
-    if (strcmp(sub, "screen") == 0) {
-        const TestScreens::Screen *s = argc > 2 ? TestScreens::find(argv[2]) : nullptr;
-        if (!s) {
-            Debug::printf("  usage: lcd screen <name>  ('lcd list')\r\n");
-            return;
-        }
-        if (drawRefused()) {
-            return;
-        }
-        const uint32_t t0 = micros();
-        s->draw(s_gfx);
-        s_screen = s->name;
-        Debug::printf("  screen %s drawn in %lu us%s\r\n", s->name, (unsigned long)(micros() - t0),
-                      Ili9488::state() == Ili9488::State::Off ? ", panel off: 'lcd init'" : "");
-        return;
-    }
-    if (strcmp(sub, "bl") == 0) {
-        if (argc < 3) {
-            Debug::printf("  bl %u %%\r\n", s_bl);
-            return;
-        }
-        const long v = strtol(argv[2], nullptr, 10);
-        if (v < 0 || v > 100) {
-            Debug::printf("  usage: lcd bl <0-100>\r\n");
-            return;
-        }
-        if (!Ili9488::brightness((uint8_t)v)) {
-            Debug::printf("  panel not ready\r\n");
-            return;
-        }
-        s_bl = (uint8_t)v;
-        Debug::printf("  bl %u %%: panel 51h/53h. No backlight net on this board\r\n", s_bl);
-        return;
-    }
-    if (strcmp(sub, "te") == 0) {
-        Debug::printf("  TE %lu edges, %lu.%03lu Hz\r\n", (unsigned long)LcdBus::frames_te(),
-                      (unsigned long)(s_teMilliHz / 1000u), (unsigned long)(s_teMilliHz % 1000u));
-        return;
-    }
-    if (sub[0] != '\0') {
-        Debug::printf("  usage: lcd [init|list|screen <name>|bl <0-100>|te]\r\n");
-        return;
-    }
-    Debug::printf("  panel %s  MADCTL %02X  %ux%u  screen %s  flushes %lu  px %lu\r\n", Ili9488::stateName(),
-                  Ili9488::madctl(), kW, kH, s_screen, (unsigned long)s_gfx.frames(),
-                  (unsigned long)s_gfx.pixelsSent());
-    Debug::printf("  bus %s  buffer %s  DMA bytes %lu  errors %lu  TE %lu\r\n", LcdBusH417::up() ? "up" : "off",
-                  digitalRead(PIN_OE_BUF) ? "off" : "on",
-                  (unsigned long)LcdBusH417::bytes(), (unsigned long)LcdBusH417::errors(),
-                  (unsigned long)LcdBus::frames_te());
-    for (uint8_t i = 0; i < sizeof(kPins) / sizeof(kPins[0]); i++) {
-        const uint8_t m  = pinModeRead(kPins[i].pin);
-        const bool    ok = kPins[i].af == 0xFF || !LcdBusH417::up() ||
-                        (m == ALTERNATE && afOf(kPins[i].pin) == kPins[i].af);
-        Debug::printf("  %-8s P%c%-2u %-10s AF%-2u %s\r\n", kPins[i].net, 'A' + (kPins[i].pin >> 4),
-                      kPins[i].pin & 15u, pinModeName(m), afOf(kPins[i].pin), ok ? "ok" : "WRONG");
-    }
+    g_mailbox.disp.ack = ack;
+    mboxFence();
+    g_mailbox.disp.ack_seq = seq;
+    s_reqSeq               = seq;
 }
 
-LCD_CODE void cmdShot(uint8_t argc, char **argv)
+void fonts()
 {
-    if (argc > 1 && strcmp(argv[1], "stop") == 0) {
-        Shot::cancel();
-        Debug::printf("  shot stopped\r\n");
+    if (s_show != Show::Boot || !SdFonts::finished()) {
         return;
     }
-    if (Shot::active()) {
-        Debug::printf("  shot %s  %lu of %lu B\r\n", Shot::stateName(), (unsigned long)Shot::sent(),
-                      (unsigned long)s_gfx.bytes());
+    SharedDisp &d = g_mailbox.disp;
+    d.fonts       = (uint8_t)SdFonts::status();
+    d.fonts_bytes = SdFonts::bytes();
+    d.sd_blocks   = SdFonts::volumeBlocks();
+    if (SdFonts::status() != FontPack::Status::Ok) {
+        s_gfx.clear(CFG_LCD_FAULT_RGB565);   /* no font in flash: a plain colour says "fault", V5F logs why */
+        s_show = Show::Fault;
+        publishScreen("fault");
         return;
     }
-    if (!Shot::start(kUart, reinterpret_cast<const uint8_t *>(s_fb), s_gfx.bytes(), kW, kH, "RGB565",
-                     CFG_SHOT_CHUNK)) {
-        Debug::printf("  shot refused\r\n");
+    s_show    = Show::Live;
+    s_drawnAt = millis() - CFG_LCD_FRAME_MS;
+    memset(&s_shown, 0xFF, sizeof(s_shown));
+    publishScreen("home");
+}
+
+void live()
+{
+    if (s_show != Show::Live || s_held || s_gfx.flushing()) {
         return;
     }
-    Debug::printf("  shot %ux%u RGB565 %lu B, screen %s\r\n", kW, kH, (unsigned long)s_gfx.bytes(), s_screen);
+    const uint32_t now = millis();
+    if (now - s_drawnAt < CFG_LCD_FRAME_MS) {
+        return;
+    }
+    Live l;
+    if (!readLive(l)) {
+        return;
+    }
+    viewFrom(l, s_view);
+    s_drawnAt = now;
+    if (sameView(s_view, s_shown)) {
+        return;
+    }
+    Home::draw(s_gfx, s_view);
+    s_shown = s_view;
+}
+
+void publishStatic()
+{
+    SharedDisp &d = g_mailbox.disp;
+    d.fb_addr  = (uint32_t)(uintptr_t)s_fb;
+    d.fb_bytes = s_gfx.bytes();
+    d.fb_w     = kW;
+    d.fb_h     = kH;
+    d.v3f_hz   = SystemCoreClock;
+    uint8_t o  = 0;
+    for (uint8_t i = 0; i < TestScreens::kCount; i++) {
+        const char *n = TestScreens::kScreens[i].name;
+        const size_t len = strlen(n);
+        if (o + len + 2u > sizeof(d.screens)) {
+            break;
+        }
+        if (o != 0u) {
+            d.screens[o++] = ' ';
+        }
+        for (size_t k = 0; k < len; k++) {
+            d.screens[o++] = n[k];
+        }
+    }
+    d.screens[o] = '\0';
 }
 
 }  // namespace
 
-namespace Display {
+namespace Panel {
 
-LCD_CODE void begin() { s_gfx.begin(s_fb, kW, kH, s_line, sizeof(s_line), CFG_LCD_BYTE_ORDER); }
+void pinsBeforeWake()
+{
+    s_gfx.begin(s_fb, kW, kH, s_line, sizeof(s_line), CFG_LCD_BYTE_ORDER);
+    s_gfx.clear(Ui::kGround);
+    LcdBus::begin();   /* FSMC, DMA1 ch7 interrupt, TE line, OE_BUF: shared RCC/GPIO/AFIO/EXTI writes */
+}
 
-LCD_CODE void task()
+void start()
+{
+    publishStatic();
+    publishScreen(s_screen);
+    Ili9488::begin(kCfg, millis());
+    s_gfx.markAll();   /* the boot frame goes out once the panel is up */
+}
+
+void task()
 {
     const uint32_t now = millis();
     Ili9488::task(now);
     s_gfx.task();
-    Shot::task();
-    if (now - s_teT0 >= CFG_LCD_TE_RATE_MS) {
-        const uint32_t n = LcdBus::frames_te();
-        s_teMilliHz      = (n - s_teN0) * 1000000u / (now - s_teT0);
-        s_teN0           = n;
-        s_teT0           = now;
-    }
+    request();
+    fonts();
+    live();
+    SharedDisp &d = g_mailbox.disp;
+    d.panel       = (uint8_t)Ili9488::state();
+    d.flushes     = s_gfx.frames();
+    d.live        = s_show == Show::Live ? 1u : 0u;
 }
 
-const Console::Cmd cmds[] = {
-    {"lcd", "display: lcd [init|list|screen <name>|bl <0-100>|te]", cmdLcd},
-    {"shot", "frame to the PC: shot [stop]", cmdShot},
-};
-const uint8_t kCmdCount = (uint8_t)(sizeof(cmds) / sizeof(cmds[0]));
+}  // namespace Panel
 
-}  // namespace Display
+#endif  /* CH32H417 && Core_V3F */

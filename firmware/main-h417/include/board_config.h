@@ -39,9 +39,17 @@
 
 /* ============================================================ */
 /*  board/Clock - HSE 25 MHz [X1], PLL 400 MHz                   */
+/*  RM 3.3.1 Figure 3-2 and RCC_CFGR0: SYSCLK -> HPRE -> V5F     */
+/*  core; then FPRE -> HCLK -> V3F core, the HB bus, memory, DMA */
+/*  and every peripheral. So peripherals run on HCLK whichever   */
+/*  core drives them: derive every peripheral clock from         */
+/*  CFG_HCLK_HZ, never from SystemCoreClock (400 MHz on V5F).    */
 /* ============================================================ */
-#define CFG_SYSCLK_HZ         400000000u  /* SYSCLK_400M_CoreCLK_V5F_400M_V3F_100M_HSE */
-#define CFG_V3F_HCLK_HZ       100000000u
+#define CFG_SYSCLK_HZ         400000000u  /* SYSCLK_400M_CoreCLK_V5F_400M_V3F_100M_HSE: PLL 25 MHz x 16 */
+#define CFG_V5F_HZ            400000000u  /* SYSCLK / HPRE 1 */
+#define CFG_HCLK_HZ           100000000u  /* SYSCLK / FPRE 4: bus and peripheral clock, = V3F core clock */
+#define CFG_V3F_HZ            CFG_HCLK_HZ
+#define CFG_SDMMC_SRC_HZ      CFG_SYSCLK_HZ  /* RM Figure 3-2: SYSPLL_SEL feeds the SDMMC, before HPRE */
 #define CFG_UART_BAUD_TOL_PCT         2u
 
 /* ============================================================ */
@@ -52,12 +60,18 @@
 #define CFG_VIO_VSEL            PWR_CTLR_VSEL_VIO18_MODE7
 
 /* ============================================================ */
-/*  board/Cores - V5F wake and handshake                         */
+/*  board/Cores - the two cores (owner 2026-12-14): V5F main,    */
+/*  V3F boot + display. include/shared_mailbox.hpp              */
 /* ============================================================ */
-#define CFG_V5F_UP_TIMEOUT_MS       200u  /* V5F sets its ready flag within this after the wake */
-#define CFG_V5F_TICK_HZ            1000u  /* TIM7 update interrupt on V5F: its heartbeat */
-#define CFG_V5F_BEAT_MS               3u  /* the V5F beat must move within this */
-#define CFG_MBOX_MAGIC        0x50413533u  /* "PA53": the mailbox layout version */
+#define CFG_V3F_UP_TIMEOUT_MS       250u  /* V3F's display loop beats within this of V5F's start */
+#define CFG_V3F_TICK_HZ            1000u  /* TIM7 update interrupt on V3F: its tick and beat. TIM7 = HCLK (RM Fig 3-2) */
+#define CFG_V3F_BEAT_MS              20u  /* the V3F beat must move within this */
+#define CFG_V3F_LOST_MS             500u  /* beat still for this long after boot: FAULT_V3F_LOST */
+#define CFG_MBOX_MAGIC        0x50413534u  /* "PA54": the mailbox layout version */
+#define CFG_LIVE_PERIOD_MS           50u  /* V5F publishes measured values to the display this often */
+#define CFG_REQ_TIMEOUT_MS          500u  /* a display request not acknowledged by then: reported */
+#define CFG_DISPLAY_POLL_MS          10u  /* V5F looks at the mailbox at most this often */
+#define CFG_LIVE_MAX_AGE_MS         500u  /* an older reading is shown as no reading */
 
 /* ============================================================ */
 /*  DMA allocation: DMA1 channel n = DMAMUX channel n (RM 10.2.3) */
@@ -105,9 +119,9 @@
  * ramps, up and down; only the safe state jumps to 0 (EN_COS is off first). */
 #define CFG_CV_GAIN_PPM         159824u   /* VSET / OUT+ (TEST-PLAN F6, CFG_CV_GAIN 0.159824) */
 #define CFG_VSET_RAMP_UV_PER_MS 1000000u  /* at OUT+ */
-#define CFG_CV_OFFSET_UV           8501u  /* VSENSE = gain x OUT+ + 8.501 mV (CS §3) */
+#define CFG_CV_OFFSET_UV           8501u  /* VSENSE = gain x OUT+ + 8.501 mV (CS 3) */
 #define CFG_VOUT_MAX_MV           15400u  /* product spec 0-15 V, settable to 15.4 V (owner, 2026-12-13) */
-/* CC law (CS §2): ISET = (V_zero + 0.4 V/A x I) / 0.5495, senses the 20 mOhm range only. Uncalibrated. */
+/* CC law (CS 2): ISET = (V_zero + 0.4 V/A x I) / 0.5495, senses the 20 mOhm range only. Uncalibrated. */
 #define CFG_CC_ZERO_UV            50080u
 #define CFG_CC_UV_PER_MA            400u
 #define CFG_ISET_MAX_MA            3300u
@@ -128,12 +142,13 @@
 #define CFG_DMAREQ_I2C4_TX         79u
 #define CFG_DMAREQ_I2C4_RX         80u
 
-/* I2C4 on SCL PD12 / SDA PD13, AF4 (DS pin table). Fast mode, duty 2: SCL = HCLK / (3 x CCR) (RM 21.12.8). */
+/* I2C4 on SCL PD12 / SDA PD13, AF4 (DS pin table). Fast mode, duty 2: SCL = HCLK / (3 x CCR) (RM 21.12.8).
+ * I2C4 runs on HCLK 100 MHz (RM 3.3.1 Figure 3-2), also when V5F drives it. */
 #define CFG_I2C4_AF                 4u
 #define CFG_I2C_HZ             400000u  /* ADS1115 and BL24C32: fast mode */
-#define CFG_I2C_FREQ_MHZ   ((CFG_V3F_HCLK_HZ / 1000000u) > 60u ? 60u : (CFG_V3F_HCLK_HZ / 1000000u))  /* RM: 4..60 */
-#define CFG_I2C_CCR        ((CFG_V3F_HCLK_HZ + 3u * CFG_I2C_HZ - 1u) / (3u * CFG_I2C_HZ))  /* 84: 396.8 kHz */
-#define CFG_I2C_TRISE      (CFG_V3F_HCLK_HZ / 1000000u * 300u / 1000u + 1u)  /* 300 ns fast-mode rise + 1 */
+#define CFG_I2C_FREQ_MHZ   ((CFG_HCLK_HZ / 1000000u) > 60u ? 60u : (CFG_HCLK_HZ / 1000000u))  /* RM: 4..60 */
+#define CFG_I2C_CCR        ((CFG_HCLK_HZ + 3u * CFG_I2C_HZ - 1u) / (3u * CFG_I2C_HZ))  /* 84: 396.8 kHz */
+#define CFG_I2C_TRISE      (CFG_HCLK_HZ / 1000000u * 300u / 1000u + 1u)  /* 300 ns fast-mode rise + 1 */
 #define CFG_I2C_TIMEOUT_MS          5u  /* a transfer still open after this is reset */
 #define CFG_I2C_MAX_BYTES           4u
 
@@ -222,7 +237,7 @@
 /* ADCCLK = HCLK / PPRE2 / ADCPRE (RM 3.4.2 RCC_CFGR0, SDK RCC_ADCHCLKCLKAsSourceConfig). ADCSRC 0 = HCLK,
  * ADCPRE 00 = /2, PPRE2 0xx = /1 (SystemInit clears it; TIM1/8/9/10 share it: read, never written here). */
 #define CFG_PUMP_ADCPRE_DIV         2u
-#define CFG_PUMP_ADCCLK_HZ   (CFG_V3F_HCLK_HZ / CFG_PUMP_ADCPRE_DIV)  /* 50 MHz; DS Table 3-48: 14..80 MHz */
+#define CFG_PUMP_ADCCLK_HZ   (CFG_HCLK_HZ / CFG_PUMP_ADCPRE_DIV)  /* 50 MHz; DS Table 3-48: 14..80 MHz */
 #define CFG_RCC_PPRE2_DIV_BIT  0x00002000u  /* PPRE2[2] = 1: HCLK divided before the ADC */
 /* CTLR2 bits the SDK header does not name (RM 11.3.3) */
 #define CFG_ADC_CTLR2_LP       0x00000080u  /* ADC_LP: low power, for under 2 MHz sampling */
@@ -304,7 +319,7 @@
 #define CFG_LCD_FSMC_AF            12u
 #define CFG_LCD_CMD_ADDR   0x60000000u   /* D/CX = A19 low */
 #define CFG_LCD_DATA_ADDR  0x60080000u   /* D/CX = A19 high: 8-bit bus, HADDR[25:0] 1:1 (RM Table 40-3) */
-/* Mode 1 write (RM 40.4, Fig 40-4), HCLK 100 MHz = 10 ns: NWE low = DATAST, then 1 HCLK hold, next ADDSET with NWE high.
+/* Mode 1 write (RM 40.4, Fig 40-4), HCLK 100 MHz = 10 ns (the FMC is on the HB bus, HCLK: RM 3.3.1 Figure 3-2): NWE low = DATAST, then 1 HCLK hold, next ADDSET with NWE high.
  * Cycle = ADDSET + DATAST + 1 = 9 HCLK = 90 ns (twc >= 30). WRX low 50 ns (twrl >= 15), WRX high 40 ns (twrh >= 15),
  * NE low to NWE low 30 ns (tcs >= 15), data setup 50 ns (tdst >= 10), hold 1 HCLK 10 ns (tdht >= 10). ILI9488 17.4.1 */
 #define CFG_LCD_ADDSET              3u
@@ -315,8 +330,11 @@
 /* DMA1 ch7: memory to FSMC, MEM2MEM (no request), fixed destination = the data address (RM 10.2). */
 #define CFG_DMA_LCD_CH              7u
 
-/* TE: panel tearing output on PD8, EXTI line 8, rising edge. EXTI15_8 is shared with RDY_AD (board/Ads1115). */
+/* TE: panel tearing output on PD8, EXTI line 8, rising edge. EXTI15_8 is one interrupt line shared with RDY_AD, so it
+ * belongs to V5F (board/Ads1115), which counts line 8 into the mailbox for the V3F. */
 #define CFG_LCD_TE_RATE_MS       1000u   /* 'lcd te' rate window */
+#define CFG_LCD_FRAME_MS          100u   /* V3F: the live screen is redrawn at most this often, when a value changed */
+#define CFG_LCD_FAULT_RGB565   0xB000u   /* no fonts: the whole panel this solid colour (dark red), no text */
 
 /* F24 shot: framebuffer to the PC over the console UART (USART7, DMA). Pieces of this many bytes. */
 #define CFG_SHOT_CHUNK           4096u   /* <= 65535 (DMA CNTR); CRC is computed this many bytes per pass */
@@ -338,3 +356,23 @@
 #define CFG_SUPPLY_MAX_AGE_MS     100u   /* a reading older than this is not used */
 #define CFG_SUPPLY_OK_MS            5u   /* PSU_OK low this long: fault */
 #define CFG_SUPPLY_PG_MS           30u   /* PG_LMR low this long after it was high: fault (tracking dip is 9 ms, S4) */
+
+/* ============================================================ */
+/*  V3F SD card (v3f/SdCard, v3f/Fat32, v3f/SdFonts): FONTS.BIN  */
+/*  The card pins (SD_CLK PC12, SD_CMD PD2, SD_D0-D3 PC8-PC11)   */
+/*  are the SDMMC controller's default map (DS Table 2-2-12, RM  */
+/*  9.2.11.5 SDMMC_RM = 00). The SDIO block cannot reach them.   */
+/*  SDCLK = SYSPLL_SEL / DIV (high speed) or / DIV / 64 (RM 33.3.12) */
+/* ============================================================ */
+#define CFG_SD_DIV_INIT            16u   /* low-speed mode: 400 MHz / 16 / 64 = 390.6 kHz, under 400 kHz */
+#define CFG_SD_DIV_RUN             16u   /* high-speed mode: 400 MHz / 16 = 25 MHz, SD default speed */
+#define CFG_SD_TOCNT               15u   /* data timeout, the longest: 15 x 4194304 clocks (RM 33.3.5), >= 157 ms on any clock; SD read access <= 100 ms */
+#define CFG_SD_POWER_MS             2u   /* 74 clocks at 390 kHz = 0.19 ms after the clock starts (SD 6.4.1) */
+#define CFG_SD_CMD_TIMEOUT_MS      20u   /* a command with no flag by then: the card is gone */
+#define CFG_SD_ACMD41_MS         1000u   /* the card leaves busy within this (SD spec: 1 s) */
+#define CFG_SD_ACMD41_RETRY_MS     10u
+#define CFG_SD_READ_TIMEOUT_MS   1500u   /* one read command, all its blocks */
+#define CFG_SD_MAX_BLOCKS         128u   /* blocks per read command: 64 KB */
+#define CFG_FONT_PACK_MAX       65536u   /* V3F RAM for FONTS.BIN (46.6 KB today), a multiple of 512 */
+#define CFG_FONT_FILE_NAME   "FONTS   BIN" /* 8.3 directory name in the root */
+

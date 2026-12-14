@@ -1,0 +1,31 @@
+#pragma once
+/*
+ * v3f/SdCard.h - the SD card on the SDMMC controller (RM chapter 33), V3F only. Read only, 4-bit bus, internal DMA.
+ *
+ * Pins: SD_CLK PC12, SD_CMD PD2, SD_D0-D3 PC8-PC11, 47k pull-ups on SD_CMD and SD_D0-D3. These are the SDMMC
+ * default map (RM 9.2.11.5 Table 9-32, SDMMC_RM = 00). The SDIO block's pins are elsewhere: this is not SDIO.
+ *
+ * MAIN RULE: nothing waits. begin() starts the card init, task() runs one step per call, the SDMMC interrupt collects
+ * the flags. read() starts a block read by DMA and returns; readDone() reports it.
+ * SD and SDHC/SDXC cards (CMD8 + ACMD41 HCS), default speed 25 MHz.
+ */
+#include <stdint.h>
+
+namespace SdCard {
+
+enum class State : uint8_t { Off, Init, Ready, Reading, NoCard, Failed };
+
+void        pinsBeforeWake();   // RCC, reset, pins, interrupt line: all shared registers, so before V5F runs
+void        begin();            // starts the card init
+void        task();
+State       state();
+const char *stateName();
+uint32_t    errors();           // commands or reads that failed
+bool        highCapacity();     // block addressing (SDHC/SDXC)
+
+/** n blocks of 512 B from block lba to dst (16-byte aligned, n * 512 B). false = not Ready. */
+bool read(uint32_t lba, uint16_t n, uint8_t *dst);
+/** true once the read() has finished; ok says how. */
+bool readDone(bool &ok);
+
+}  // namespace SdCard

@@ -1,46 +1,36 @@
 /*
- * Arduino_h417.cpp - main(), the 1 ms tick and the GPIO calls, for the V3F core. See Arduino_h417.h.
+ * Arduino_h417.cpp - main() and the 1 ms tick of the V5F image, the main core. See Arduino_h417.h.
+ * GPIO calls: shared/Gpio_h417.cpp. The V3F image has its own main() and tick (v3f/main.cpp, v3f/Tick_v3f.cpp).
  *
- * Guarded on CH32H417 + Core_V3F so the V5F image never builds it.
+ * Guarded on CH32H417 + Core_V5F so the V3F image never builds it.
  */
-#if defined(CH32H417) && defined(Core_V3F)
+#if defined(CH32H417) && defined(Core_V5F)
 
 #include "system/Arduino_h417.h"
 
-#include "board/Vio.h"
 #include "board_config.h"
 
 namespace {
 
 volatile uint32_t s_ms;
 volatile uint32_t s_ms_polled;            /* ticks counted by millis() because the interrupt was not taken */
-uint32_t          s_tick_per_us;          /* HCLK / 1 MHz, set once by tickInit() */
-uint16_t          s_od[6];                /* per port: pins in OUTPUT_OPEN_DRAIN */
 
-/* STK_CTLR_0 (RM 4.6.1.1): EN, IE, HCLK source, auto reload. Counts up to CMP, then 0. */
-constexpr uint32_t kStkCtlr = (1u << 0) | (1u << 1) | (1u << 2) | (1u << 3);
+/* STK_CTLR_0 (RM 4.6.1.1): EN, IE, HCLK source, auto reload. Counts up to CMP, then 0.
+ * The system timer counts HCLK whichever core runs it (RM 3.3.1 Figure 3-2: "to Core System timer" after FPRE),
+ * not the V5F core clock: so CFG_HCLK_HZ, never SystemCoreClock (400 MHz here). Only V5F uses a SysTick: the shared
+ * STK_ISR flags are never cleared by two cores (V3F ticks on TIM7). */
+constexpr uint32_t kStkCtlr    = (1u << 0) | (1u << 1) | (1u << 2) | (1u << 3);
+constexpr uint32_t kTickPerUs  = CFG_HCLK_HZ / 1000000u;
+static_assert(CFG_HCLK_HZ % (1000000u * CFG_TICK_HZ / 1000u) == 0u, "whole counts per tick");
 
 void tickInit()
 {
-    s_tick_per_us   = SystemCoreClock / 1000000u;
     SysTick0->CTLR  = 0u;
     SysTick0->ISR  &= ~1u;
     SysTick0->CNT   = 0u;
-    SysTick0->CMP   = SystemCoreClock / CFG_TICK_HZ - 1u;
+    SysTick0->CMP   = CFG_HCLK_HZ / CFG_TICK_HZ - 1u;
     SysTick0->CTLR  = kStkCtlr;
     NVIC_EnableIRQ(SysTick0_IRQn);
-}
-
-void gpioInit(uint8_t pin, GPIOMode_TypeDef mode)
-{
-    static const uint32_t kClk[6] = {RCC_HB2Periph_GPIOA, RCC_HB2Periph_GPIOB, RCC_HB2Periph_GPIOC,
-                                     RCC_HB2Periph_GPIOD, RCC_HB2Periph_GPIOE, RCC_HB2Periph_GPIOF};
-    RCC_HB2PeriphClockCmd(kClk[(pin >> 4) % 6u], ENABLE);
-    GPIO_InitTypeDef g = {};
-    g.GPIO_Pin   = pinMask(pin);
-    g.GPIO_Mode  = mode;
-    g.GPIO_Speed = GPIO_Speed_Low;
-    GPIO_Init(pinPort(pin), &g);
 }
 
 }  // namespace
@@ -56,16 +46,15 @@ extern "C" void SysTick0_Handler(void)
 
 extern "C" void __libc_init_array(void);
 
-/* The V3F startup jumps here with the clock untouched. SystemInit() brings up HSE + PLL for both cores. */
+/* V3F woke this core with the clock tree, VIO18 and its own pins already set (v3f/main.cpp). The V5F SDK has no
+ * SystemInit(): the clocks are V3F's. */
 int main(void)
 {
     /* C++ global constructors (DebugSerial and the rest). WCH's startup is C-only and never calls this:
      * without it every global object is zero, so the console wrote to a null USART. */
     __libc_init_array();
 
-    SystemInit();
     SystemAndCoreClockUpdate();
-    Vio::begin();          /* I/O LDO off before any pin is configured (board/Vio.h) */
     tickInit();
     setup();
     for (;;) {
@@ -107,74 +96,7 @@ uint32_t micros()
         cnt = SysTick0->CNT;
     }
     __asm volatile("csrw 0x800, %0" : : "r"(gie));
-    return ms * 1000u + cnt / s_tick_per_us;
+    return ms * 1000u + cnt / kTickPerUs;
 }
 
-void pinAlternate(uint8_t pin, uint8_t af, GPIOMode_TypeDef mode, GPIOSpeed_TypeDef speed)
-{
-    static const uint32_t kClk[6] = {RCC_HB2Periph_GPIOA, RCC_HB2Periph_GPIOB, RCC_HB2Periph_GPIOC,
-                                     RCC_HB2Periph_GPIOD, RCC_HB2Periph_GPIOE, RCC_HB2Periph_GPIOF};
-    RCC_HB2PeriphClockCmd(kClk[(pin >> 4) % 6u] | RCC_HB2Periph_AFIO, ENABLE);
-    GPIO_PinAFConfig(pinPort(pin), (uint8_t)(pin & 15u), af);
-    GPIO_InitTypeDef g = {};
-    g.GPIO_Pin   = pinMask(pin);
-    g.GPIO_Mode  = mode;
-    g.GPIO_Speed = speed;
-    GPIO_Init(pinPort(pin), &g);
-}
-
-GPIO_TypeDef *pinPort(uint8_t pin)
-{
-    static GPIO_TypeDef *const kPort[6] = {GPIOA, GPIOB, GPIOC, GPIOD, GPIOE, GPIOF};
-    return kPort[(pin >> 4) % 6u];
-}
-
-uint16_t pinMask(uint8_t pin) { return (uint16_t)(1u << (pin & 15u)); }
-
-void pinMode(uint8_t pin, uint8_t mode)
-{
-    uint16_t &od = s_od[(pin >> 4) % 6u];
-    od = (uint16_t)(od & ~pinMask(pin));
-    switch (mode) {
-        case OUTPUT:            gpioInit(pin, GPIO_Mode_Out_PP);      break;
-        case INPUT_PULLUP:      gpioInit(pin, GPIO_Mode_IPU);         break;
-        case INPUT_PULLDOWN:    gpioInit(pin, GPIO_Mode_IPD);         break;
-        case INPUT_ANALOG:      gpioInit(pin, GPIO_Mode_AIN);         break;
-        case OUTPUT_OPEN_DRAIN: od = (uint16_t)(od | pinMask(pin));   /* real open drain on this part */
-                                GPIO_SetBits(pinPort(pin), pinMask(pin));
-                                gpioInit(pin, GPIO_Mode_Out_OD);      break;
-        default:                gpioInit(pin, GPIO_Mode_IN_FLOATING); break;
-    }
-}
-
-void digitalWrite(uint8_t pin, uint8_t val)
-{
-    GPIO_WriteBit(pinPort(pin), pinMask(pin), val == LOW ? Bit_RESET : Bit_SET);
-}
-
-int digitalRead(uint8_t pin) { return GPIO_ReadInputDataBit(pinPort(pin), pinMask(pin)) ? HIGH : LOW; }
-
-uint8_t pinModeRead(uint8_t pin)
-{
-    GPIO_TypeDef  *p   = pinPort(pin);
-    const uint8_t  bit = pin & 15u;
-    const uint32_t cfg = (bit < 8u) ? p->CFGLR : p->CFGHR;
-    const uint32_t nib = (cfg >> ((bit & 7u) * 4u)) & 0xFu;
-    if ((nib & 3u) != 0u) {                                  /* MODE != 0: an output */
-        if (nib & 8u) return ALTERNATE;
-        return (nib & 4u) ? OUTPUT_OPEN_DRAIN : OUTPUT;
-    }
-    switch (nib >> 2) {
-        case 0u:  return INPUT_ANALOG;
-        case 1u:  return INPUT;
-        default:  return (p->OUTDR & pinMask(pin)) ? INPUT_PULLUP : INPUT_PULLDOWN;
-    }
-}
-
-const char *pinModeName(uint8_t mode)
-{
-    static const char *const kName[] = {"input", "OUTPUT", "pull-up", "pull-down", "analog", "open-drain", "AF"};
-    return mode < sizeof(kName) / sizeof(kName[0]) ? kName[mode] : "?";
-}
-
-#endif  /* CH32H417 && Core_V3F */
+#endif  /* CH32H417 && Core_V5F */

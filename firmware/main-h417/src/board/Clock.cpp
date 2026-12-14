@@ -21,25 +21,28 @@ Ladder::Status Clock::verify(char *detail, size_t n)
     const uint32_t polled = tickPolled();
     const uint32_t up     = millis();
 
-    char sys[CFG_FIXED_WIDTH], core[CFG_FIXED_WIDTH];
+    char sys[CFG_FIXED_WIDTH], core[CFG_FIXED_WIDTH], bus[CFG_FIXED_WIDTH];
     Debug::fixed(sys, sizeof(sys), (int32_t)(c.SYSCLK_Frequency / 1000u), 3);   /* MHz */
-    Debug::fixed(core, sizeof(core), (int32_t)(SystemCoreClock / 1000u), 3);
+    Debug::fixed(core, sizeof(core), (int32_t)(SystemCoreClock / 1000u), 3);    /* this core: V5F */
+    Debug::fixed(bus, sizeof(bus), (int32_t)(c.HCLK_Frequency / 1000u), 3);     /* HCLK: bus, peripherals, V3F */
 
     if (!hse || !pll || !sws || !tick) {
         snprintf(detail, n, "HSE %s PLL %s src %s tick %s  SYS %s MHz", hse ? "ok" : "DOWN", pll ? "ok" : "DOWN",
                  sws ? "pll" : "NOT PLL", tick ? "ok" : "OFF", sys);
         return hse ? Ladder::FAIL : Ladder::WARN;            /* no HSE: still running on HSI */
     }
-    if (c.SYSCLK_Frequency != CFG_SYSCLK_HZ || SystemCoreClock != CFG_V3F_HCLK_HZ) {
-        snprintf(detail, n, "SYS %s MHz, V3F %s MHz, want %lu and %lu", sys, core,
-                 (unsigned long)(CFG_SYSCLK_HZ / 1000000u), (unsigned long)(CFG_V3F_HCLK_HZ / 1000000u));
-        return Ladder::WARN;
+    /* Every peripheral constant (I2C, SPI, ADC, FMC, timers) is derived from CFG_HCLK_HZ: a different HCLK is a FAIL. */
+    if (c.SYSCLK_Frequency != CFG_SYSCLK_HZ || SystemCoreClock != CFG_V5F_HZ || c.HCLK_Frequency != CFG_HCLK_HZ) {
+        snprintf(detail, n, "SYS %s V5F %s HCLK %s MHz, want %lu %lu %lu", sys, core, bus,
+                 (unsigned long)(CFG_SYSCLK_HZ / 1000000u), (unsigned long)(CFG_V5F_HZ / 1000000u),
+                 (unsigned long)(CFG_HCLK_HZ / 1000000u));
+        return Ladder::FAIL;
     }
     if (polled > 1u) {
         snprintf(detail, n, "tick interrupt not taken (%lu of %lu ms counted by polling)", (unsigned long)polled,
                  (unsigned long)up);
         return Ladder::WARN;
     }
-    snprintf(detail, n, "HSE 25 MHz  SYS %s MHz  V3F %s MHz", sys, core);
+    snprintf(detail, n, "HSE 25 MHz  SYS %s  V5F %s  HCLK %s MHz", sys, core, bus);
     return Ladder::OK;
 }

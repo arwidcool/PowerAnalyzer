@@ -1,22 +1,21 @@
 /*
- * board/Display.h - the display on the board (F23/F24): framebuffer, panel, shot, and their console commands.
+ * v3f/Panel.h - the display, run by the V3F core (owner 2026-12-14): framebuffer, panel, live home screen.
  *
- * No boot rung yet: begin() only sets up the framebuffer in RAM (no pin, no bus). 'lcd init' starts the bus and
- * the panel. Drawing and 'shot' work without a panel: the frame is in RAM.
- * The portable driver is src/display (Ili9488, Gfx, TestScreens, Shot); the bus is board/LcdBus_h417.
+ * Boot: pinsBeforeWake() (FSMC bus, TE line, buffer enable: shared registers), then start() after the wake starts the
+ * panel reset and init script. Until the fonts are in (v3f/SdFonts) the panel shows the ground colour; with no
+ * fonts it shows one solid fault colour, no text (no font is in flash).
+ * task() each loop pass: panel script, flush, requests from V5F (console 'lcd', 'shot'), the live home screen from
+ * the values V5F publishes (seqlock, include/shared_mailbox.hpp), redrawn only when a value changed.
+ * The portable driver is src/display (Ili9488, Gfx, Home, TestScreens); the bus is v3f/LcdBus_h417.
  */
 #pragma once
 
 #include <stdint.h>
 
-#include "system/Console.h"
+namespace Panel {
 
-namespace Display {
+void pinsBeforeWake();
+void start();
+void task();
 
-void begin();   /* RAM only: framebuffer and Gfx */
-void task();    /* every loop pass: panel script, flush, shot */
-
-extern const Console::Cmd cmds[];
-extern const uint8_t      kCmdCount;
-
-}  // namespace Display
+}  // namespace Panel

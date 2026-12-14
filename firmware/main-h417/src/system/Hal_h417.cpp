@@ -1,9 +1,9 @@
 /*
- * Hal_h417.cpp - Hal backend for the WCH noneos SDK on the CH32H417 V3F core.
+ * Hal_h417.cpp - Hal backend for the WCH noneos SDK on the CH32H417 V5F core (the main core, owner 2026-12-14).
  *
  * Same shape as the Water Meter's Hal_wch.cpp. The one system/ file that differs per board.
  */
-#if defined(CH32H417) && defined(Core_V3F)
+#if defined(CH32H417) && defined(Core_V5F)
 
 #include "board_pins.h"
 #include "system/Arduino_h417.h"
@@ -103,4 +103,4 @@ extern "C" void HardFault_Handler(void)
     for (;;) {}   /* fw-rules: allow(spin) unreachable: the reset request above never returns */
 }
 
-#endif  /* CH32H417 && Core_V3F */
+#endif  /* CH32H417 && Core_V5F */

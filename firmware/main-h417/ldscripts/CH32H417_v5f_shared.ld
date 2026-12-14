@@ -42,6 +42,10 @@
  *    so this is a pure addition with no risk of overlapping V5F's own
  *    memory.
  *
+ * 3. RETAIN at 0x2017FD00 (512 B, shared SRAM, NOLOAD .noinit): board/Retain (fault log, boot table), kept over
+ *    every reset but power-on. Same address as the region the V3F script reserves, so V3F data never overlaps it.
+ *    V5F is the main core since 2026-12-14 and owns it.
+ *
  * See ldscripts/CH32H417_v3f_shared.ld for the matching region on the V3F
  * core's linker script - both place MAILBOX at the exact same physical
  * address so a struct placed in the ".mailbox" section resolves to the same
@@ -62,6 +66,7 @@ MEMORY
 	RAM_CODE (xrw) : ORIGIN = 0x200A0000, LENGTH = 128K                /*ITCM RAM for running code - fixed at ITCM's hardware max, see header comment*/
 	RAM (xrw) : ORIGIN = (0x200C0000+512+256), LENGTH = (256K-512-256) /*DTCM RAM for .data .bss section and other*/
 	RAM_LOAD (xrw) : ORIGIN = (0x200C0000+512), LENGTH = 256           /* RAM for .load section*/
+	RETAIN (xrw) : ORIGIN = 0x2017FD00, LENGTH = 512                   /* board/Retain: kept over every reset but power-on, never zeroed */
 	MAILBOX (xrw) : ORIGIN = 0x2017FF00, LENGTH = 256                  /* fixed-address cross-core mailbox, shared with the V3F image */
 }
 
@@ -252,6 +257,15 @@ SECTIONS
         . = . + __stack_size;
         PROVIDE( _eusrstack = .);
     } >RAM
+
+	.noinit (NOLOAD) :
+	{
+		. = ALIGN(4);
+		PROVIDE(_snoinit = .);
+		*(.noinit .noinit.*)
+		. = ALIGN(4);
+		PROVIDE(_enoinit = .);
+	} >RETAIN
 
 	/* Cross-core shared mailbox: NOLOAD, same physical address as in the
 	   V3F linker script. V3F initializes it before waking V5F. */

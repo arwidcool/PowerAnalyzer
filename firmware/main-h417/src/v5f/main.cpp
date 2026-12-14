@@ -1,12 +1,14 @@
 /*
- * main.cpp - the V3F entry point, and deliberately the whole of it. Same file as on the Water Meter boards.
+ * main.cpp - the V5F entry point (the main core, owner 2026-12-14), and deliberately the whole of it.
+ * Same file as on the Water Meter boards.
  *
- * Cold boot, V3F:
- *   1. system/Arduino_h417.cpp main(): SystemInit() (HSE + PLL), VIO18 LDO off, 1 ms tick, then setup() below
+ * Cold boot:
+ *   0. V3F (src/v3f/main.cpp): SystemInit() (HSE + PLL), VIO18 LDO off, its display and SD pins, wakes this core
+ *   1. system/Arduino_h417.cpp main(): 1 ms tick, then setup() below
  *        Ladder::start() opens the console and prints the header
- *   2. loop(): Ladder::task() walks src/v3f/Ladder.cpp one step per pass, then App::begin()
+ *   2. loop(): Ladder::task() walks src/v5f/Ladder.cpp one step per pass, then App::begin()
  *      (or App::haltSafe() if a Critical rung is down), then App::task() forever
- * The "v5f" rung wakes the other core. Its image is src/v5f/main.cpp.
+ * The "v3f" rung checks the display core answers.
  */
 #include "App.h"
 #include "system/Arduino_h417.h"

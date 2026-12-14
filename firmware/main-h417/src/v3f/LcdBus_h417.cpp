@@ -1,10 +1,11 @@
 #include "LcdBus.h"
-#include "board/LcdBus_h417.h"
+#include "v3f/LcdBus_h417.h"
 
 #include "system/Arduino_h417.h"
 
 #include "board_config.h"
 #include "board_pins.h"
+#include "shared_mailbox.hpp"
 
 /*
  * FSMC bank 1 region 1 (NE1), SRAM type, mode 1, 8-bit, writes only (RM 40.4, Table 40-17/40-18).
@@ -38,7 +39,6 @@ const uint8_t    *s_p;
 volatile uint32_t s_left;
 uint32_t          s_piece;
 volatile bool     s_busy;
-volatile uint32_t s_te;
 volatile uint32_t s_err;
 volatile uint32_t s_bytes;
 bool              s_up;
@@ -98,14 +98,6 @@ extern "C" void DMA1_Channel7_IRQHandler(void)
 
 namespace LcdBusH417 {
 
-void teIrq()
-{
-    if (EXTI->INTFR & kTeLine) {
-        EXTI->INTFR = kTeLine;
-        s_te++;
-    }
-}
-
 bool     up() { return s_up; }
 uint32_t errors() { return s_err; }
 uint32_t bytes() { return s_bytes; }
@@ -160,14 +152,16 @@ void begin()
     /* MEM2MEM needs no request line: DMAMUX channel 7 is left alone (RM 10.2: "does not require a request"). */
     NVIC_EnableIRQ(DMA1_Channel7_IRQn);
 
-    /* TE: panel push-pull output; pull-down keeps an unplugged cable quiet. Rising edge = start of V-blank. */
+    /* TE: panel push-pull output; pull-down keeps an unplugged cable quiet. Rising edge = start of V-blank.
+     * EXTI15_8 is one interrupt for lines 8-15 and RDY_AD (line 9) is V5F's, so V5F owns that interrupt and counts
+     * line 8 into g_mailbox.te (board/Ads1115.cpp). Here only the line is set up, before the wake: these are
+     * read-modify-writes of shared AFIO and EXTI registers (DATA/DUAL_CORE.md). Never NVIC_EnableIRQ(EXTI15_8) here. */
     pinMode(PIN_TE, INPUT_PULLDOWN);
     GPIO_EXTILineConfig((uint8_t)(PIN_TE >> 4), (uint8_t)(PIN_TE & 15u));
     EXTI->FTENR &= ~kTeLine;
     EXTI->RTENR |= kTeLine;
     EXTI->INTFR  = kTeLine;
     EXTI->INTENR |= kTeLine;
-    NVIC_EnableIRQ(EXTI15_8_IRQn);
 
     /* OE_BUF: the 4 nOE pins of the 74LVC16244A display buffer (netlist: D0-D7, WRX, CSX, D/CX, TFT_RST all pass
      * through it, 100 R arrays after it). Pull-up = buffer off. Enabled last, so the panel first sees CSX and WRX
@@ -206,6 +200,6 @@ void data(const uint8_t *p, uint32_t n)
 }
 
 bool     busy() { return s_busy; }
-uint32_t frames_te() { return s_te; }
+uint32_t frames_te() { return g_mailbox.te; }   /* counted by V5F: one shared read per call */
 
 }  // namespace LcdBus

@@ -1,8 +1,9 @@
 /*
- * board/Cores.h - wakes the V5F core and checks it answers through the shared mailbox.
+ * board/Cores.h - the two cores (owner 2026-12-14): V5F (this image) is the main core, V3F boots and runs the display.
  *
- * V3F always boots first. V5F stays held until NVIC_WakeUp_V5F() with its start address (0x00020000, the
- * V5F image). No STOP-mode wait as in the WCH example: a missing V5F image must not hang the console.
+ * V3F set the clocks, VIO18 and its own pins, filled the mailbox magic, then woke this core at 0x00020000.
+ * This rung tells V3F that V5F runs, then checks the V3F display loop answers: magic set and its beat moving.
+ * A silent V3F is Degraded, never a hang: V5F sources, measures and protects without a display.
  */
 #pragma once
 

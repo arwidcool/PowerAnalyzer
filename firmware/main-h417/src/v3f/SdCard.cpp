@@ -1,0 +1,409 @@
+/*
+ * v3f/SdCard.cpp - SDMMC host, read only (RM chapter 33; SD Physical Layer Simplified Specification 4.1.2).
+ *
+ * Registers (SDK ch32h417.h SDMMC_TypeDef, RM 33.3):
+ *   CMD_SET: index [5:0], response type [9:8] (00 none, 01 136-bit, 10 48-bit, 11 48-bit busy), CKCRC, CKIDX.
+ *            Writing it sends the command (RM 33.2.2).
+ *   RESPONSE3: the 32 bits of a 48-bit response. RESPONSE0-3: a 136-bit response.
+ *   INT_FG: write 1 to clear. RE_TMOUT, RECRC_WR, REIDX_ER, CMDDONE, DATTMO, TRANERR, TRANDONE.
+ *   Read (RM 33.2.3): CONTROL bus width + DMAEN, TIMEOUT, DMA_BEG1 = destination, BLOCK_CFG = size and count,
+ *            TRAN_MODE direction "SD to controller", then CMD17/18. TRANDONE when the last block is in RAM.
+ *   CLK_DIV: DIV [4:0], CLKOE (clock out on SD_CLK), CLKMode 1 = SYSPLL_SEL / DIV, 0 = SYSPLL_SEL / DIV / 64.
+ * Every step is one call of task(): a command is sent, then its flags are looked at on later passes.
+ */
+#if defined(CH32H417) && defined(Core_V3F)
+
+#include "v3f/SdCard.h"
+
+#include "system/Arduino_h417.h"
+
+#include "board_config.h"
+#include "board_pins.h"
+
+namespace {
+
+using SdCard::State;
+
+/* CMD_SET response types (SDK ch32h417_sdmmc.h SDMMC_Resp_*) and checks */
+constexpr uint16_t kNone = 0x0000u, kR2 = 0x0100u, kR48 = 0x0200u, kR1b = 0x0300u;
+constexpr uint16_t kChk  = SDMMC_CKCRC | SDMMC_CKIDX;
+constexpr uint16_t kCmdErr  = SDMMC_IF_RE_TMOUT | SDMMC_IF_RECRC_WR | SDMMC_IF_REIDX_ER;
+constexpr uint16_t kDataErr = SDMMC_IF_DATTMO | SDMMC_IF_TRANERR;
+constexpr uint16_t kIrqs    = kCmdErr | SDMMC_IF_CMDDONE | kDataErr | SDMMC_IF_TRANDONE;
+/* TRAN_MODE: bits this driver owns (direction, gap stop, auto gap stop, dual DMA); the rest keep their reset value.
+ * Bits 3 and 5 must stay 0 (RM 33.3.10). */
+constexpr uint32_t kTranOwn = SDMMC_DMA_DIR | SDMMC_GAP_STOP | SDMMC_AUTOGAPSTOP | SDMMC_DULEDMA_EN | 0x28u;
+
+constexpr uint32_t kR1Err   = 0xFDF98008u;   /* R1 card status error bits (SD spec 4.10.1) */
+constexpr uint32_t kOcrBusy = 1u << 31;      /* ACMD41: power-up done */
+constexpr uint32_t kOcrCcs  = 1u << 30;      /* card capacity status: block addressing */
+constexpr uint32_t kOcrHcs  = 1u << 30;
+constexpr uint32_t kOcrVdd  = 0x00FF8000u;   /* 2.7-3.6 V */
+constexpr uint16_t kBlock   = 512u;
+
+enum class Step : uint8_t {
+    Off, Power, Cmd0, Cmd8, Cmd55, Acmd41, Acmd41Gap, Cmd2, Cmd3, Cmd7, Cmd7Busy, Cmd55b, Acmd6, Cmd16, Ready,
+    ReadCmd, ReadData, Cmd12, Cmd12Busy, NoCard, Failed
+};
+
+Step              s_step = Step::Off;
+volatile uint16_t s_flags;          /* INT_FG bits seen by the interrupt since the last command */
+uint32_t          s_t0;             /* start of the current wait */
+uint32_t          s_acmd41T0;
+uint32_t          s_rca;
+bool              s_v2, s_hc;
+uint32_t          s_err;
+bool              s_readOk, s_readEnd;
+uint16_t          s_readN;
+
+void issue(uint8_t idx, uint32_t arg, uint16_t type)
+{
+    s_flags        = 0u;
+    SDMMC->INT_FG  = 0xFFFFu;
+    SDMMC->ARGUMENT = arg;
+    const uint16_t chk = (type == kR48 || type == kR1b) ? kChk : 0u;
+    SDMMC->CMD_SET = (uint16_t)(idx | type | chk);
+    s_t0           = millis();
+}
+
+/* R3 (ACMD41) has no CRC and index 111111: sent without the checks. */
+void issueR3(uint8_t idx, uint32_t arg)
+{
+    s_flags         = 0u;
+    SDMMC->INT_FG   = 0xFFFFu;
+    SDMMC->ARGUMENT = arg;
+    SDMMC->CMD_SET  = (uint16_t)(idx | kR48);
+    s_t0            = millis();
+}
+
+/* 0 = still going, 1 = response in, -1 = no response or a bad one */
+int cmdResult()
+{
+    const uint16_t f = (uint16_t)(s_flags | SDMMC->INT_FG);
+    if (f & kCmdErr) {
+        return -1;
+    }
+    if (f & SDMMC_IF_CMDDONE) {
+        return 1;
+    }
+    return (millis() - s_t0 > CFG_SD_CMD_TIMEOUT_MS) ? -1 : 0;
+}
+
+void clock(uint8_t div, bool high)
+{
+    SDMMC->CLK_DIV = (uint16_t)((div & SDMMC_DIV_MASK) | SDMMC_CLKOE | (high ? SDMMC_CLKMode : 0u));
+}
+
+void fail(Step to)
+{
+    s_err++;
+    s_step = to;
+}
+
+/* R1: response in RESPONSE3 with no error bits */
+bool r1Ok() { return (SDMMC->RESPONSE3 & kR1Err) == 0u; }
+
+}  // namespace
+
+extern "C" void SDMMC_IRQHandler(void) __attribute__((interrupt("WCH-Interrupt-fast")));
+extern "C" void SDMMC_IRQHandler(void)
+{
+    const uint16_t f = SDMMC->INT_FG;
+    SDMMC->INT_FG    = f;   /* write 1 to clear */
+    s_flags          = (uint16_t)(s_flags | f);
+}
+
+namespace SdCard {
+
+void pinsBeforeWake()
+{
+    RCC_HBPeriphClockCmd(RCC_HBPeriph_SDMMC, ENABLE);
+    RCC_HBPeriphResetCmd(RCC_HBPeriph_SDMMC, ENABLE);
+    RCC_HBPeriphResetCmd(RCC_HBPeriph_SDMMC, DISABLE);
+    RCC_HB2PeriphClockCmd(RCC_HB2Periph_GPIOC | RCC_HB2Periph_GPIOD | RCC_HB2Periph_AFIO, ENABLE);
+    /* AFIO_PCFR1 SDMMC_RM stays 00 (reset value): the default map. SDMMC is a remap function with no AF number in
+     * the DS pin table, so the pins are AF push-pull (RM 33.2.1: SD_CLK must be push-pull) and the AF register is
+     * left at reset. [HW] check: 'sd' on the console must reach Ready with a card in. */
+    AFIO->PCFR1 &= ~AFIO_PCFR1_SDMMC_REMAP;
+    static const uint8_t kPins[] = {PIN_SD_CLK, PIN_SD_CMD, PIN_SD_D0, PIN_SD_D1, PIN_SD_D2, PIN_SD_D3};
+    for (uint8_t i = 0; i < sizeof(kPins); i++) {
+        GPIO_InitTypeDef g = {};
+        g.GPIO_Pin   = pinMask(kPins[i]);
+        g.GPIO_Mode  = GPIO_Mode_AF_PP;
+        g.GPIO_Speed = GPIO_Speed_Very_High;
+        GPIO_Init(pinPort(kPins[i]), &g);
+    }
+    SDMMC->INT_EN = 0u;
+    SDMMC->INT_FG = 0xFFFFu;
+    NVIC_EnableIRQ(SDMMC_IRQn);   /* the line is V3F's (RM 4.7, PFIC_IALLOCR) */
+}
+
+void begin()
+{
+    SDMMC->CONTROL = 0u;                                /* releases ALL_CLR and RST_LGC (reset value 1), 1-bit */
+    SDMMC->CONTROL = SDMMC_DMAEN;
+    SDMMC->TIMEOUT = CFG_SD_TOCNT;
+    SDMMC->INT_FG  = 0xFFFFu;
+    SDMMC->INT_EN  = kIrqs;
+    clock(CFG_SD_DIV_INIT, false);                      /* 390.6 kHz for identification (SD spec 4.2) */
+    s_rca  = 0u;
+    s_v2   = false;
+    s_hc   = false;
+    s_t0   = millis();
+    s_step = Step::Power;
+}
+
+void task()
+{
+    int r;
+    switch (s_step) {
+    case Step::Power:                                   /* 74 clocks before CMD0 (SD spec 6.4.1) */
+        if (millis() - s_t0 >= CFG_SD_POWER_MS) {
+            issue(0u, 0u, kNone);
+            s_step = Step::Cmd0;
+        }
+        return;
+    case Step::Cmd0:
+        if ((r = cmdResult()) == 0) {
+            return;
+        }
+        issue(8u, 0x1AAu, kR48);                        /* 2.7-3.6 V, check pattern AA */
+        s_step = Step::Cmd8;
+        return;
+    case Step::Cmd8:
+        if ((r = cmdResult()) == 0) {
+            return;
+        }
+        s_v2 = r > 0 && (SDMMC->RESPONSE3 & 0xFFFu) == 0x1AAu;   /* no answer: a version 1 card, or none */
+        s_acmd41T0 = millis();
+        issue(55u, 0u, kR48);
+        s_step = Step::Cmd55;
+        return;
+    case Step::Cmd55:
+        if ((r = cmdResult()) == 0) {
+            return;
+        }
+        if (r < 0) {
+            fail(Step::NoCard);                         /* no card answers CMD55 */
+            return;
+        }
+        issueR3(41u, kOcrVdd | (s_v2 ? kOcrHcs : 0u));
+        s_step = Step::Acmd41;
+        return;
+    case Step::Acmd41:
+        if ((r = cmdResult()) == 0) {
+            return;
+        }
+        if (r > 0 && (SDMMC->RESPONSE3 & kOcrBusy) != 0u) {
+            s_hc = s_v2 && (SDMMC->RESPONSE3 & kOcrCcs) != 0u;
+            issue(2u, 0u, kR2);                         /* CID: no CRC check, the R2 CRC is inside the 128 bits */
+            s_step = Step::Cmd2;
+            return;
+        }
+        if (millis() - s_acmd41T0 > CFG_SD_ACMD41_MS) {
+            fail(Step::Failed);
+            return;
+        }
+        s_t0   = millis();
+        s_step = Step::Acmd41Gap;
+        return;
+    case Step::Acmd41Gap:                               /* card still powering up: ask again later */
+        if (millis() - s_t0 >= CFG_SD_ACMD41_RETRY_MS) {
+            issue(55u, 0u, kR48);
+            s_step = Step::Cmd55;
+        }
+        return;
+    case Step::Cmd2:
+        if ((r = cmdResult()) == 0) {
+            return;
+        }
+        if (r < 0) {
+            fail(Step::Failed);
+            return;
+        }
+        issue(3u, 0u, kR48);                            /* R6: the card's relative address */
+        s_step = Step::Cmd3;
+        return;
+    case Step::Cmd3:
+        if ((r = cmdResult()) == 0) {
+            return;
+        }
+        if (r < 0) {
+            fail(Step::Failed);
+            return;
+        }
+        s_rca = SDMMC->RESPONSE3 & 0xFFFF0000u;
+        issue(7u, s_rca, kR1b);                         /* select: transfer state */
+        s_step = Step::Cmd7;
+        return;
+    case Step::Cmd7:
+        if ((r = cmdResult()) == 0) {
+            return;
+        }
+        if (r < 0 || !r1Ok()) {
+            fail(Step::Failed);
+            return;
+        }
+        s_step = Step::Cmd7Busy;
+        return;
+    case Step::Cmd7Busy:                                /* R1b: D0 low while busy */
+        if ((SDMMC->STATUS & SDMMC_DAT0STA) == 0u) {
+            if (millis() - s_t0 > CFG_SD_READ_TIMEOUT_MS) {
+                fail(Step::Failed);
+            }
+            return;
+        }
+        issue(55u, s_rca, kR48);
+        s_step = Step::Cmd55b;
+        return;
+    case Step::Cmd55b:
+        if ((r = cmdResult()) == 0) {
+            return;
+        }
+        if (r < 0 || !r1Ok()) {
+            fail(Step::Failed);
+            return;
+        }
+        issue(6u, 2u, kR48);                            /* ACMD6: 4-bit bus */
+        s_step = Step::Acmd6;
+        return;
+    case Step::Acmd6:
+        if ((r = cmdResult()) == 0) {
+            return;
+        }
+        if (r < 0 || !r1Ok()) {
+            fail(Step::Failed);
+            return;
+        }
+        SDMMC->CONTROL = (uint16_t)(SDMMC_DMAEN | SDMMC_LW_MASK_0);   /* LW 01: 4-bit */
+        if (s_hc) {
+            clock(CFG_SD_DIV_RUN, true);
+            s_step = Step::Ready;
+            return;
+        }
+        issue(16u, kBlock, kR48);                       /* byte-addressed card: block length 512 */
+        s_step = Step::Cmd16;
+        return;
+    case Step::Cmd16:
+        if ((r = cmdResult()) == 0) {
+            return;
+        }
+        if (r < 0 || !r1Ok()) {
+            fail(Step::Failed);
+            return;
+        }
+        clock(CFG_SD_DIV_RUN, true);                    /* 25 MHz, default speed */
+        s_step = Step::Ready;
+        return;
+    case Step::ReadCmd:
+        if ((r = cmdResult()) == 0) {
+            return;
+        }
+        if (r < 0 || !r1Ok()) {
+            s_readOk  = false;                          /* refused: no data follows, no CMD12 needed */
+            s_readEnd = true;
+            s_step    = Step::Ready;
+            s_err++;
+            return;
+        }
+        s_step = Step::ReadData;
+        return;
+    case Step::ReadData: {
+        const uint16_t f = (uint16_t)(s_flags | SDMMC->INT_FG);
+        const bool     late = millis() - s_t0 > CFG_SD_READ_TIMEOUT_MS;
+        if ((f & (kDataErr | SDMMC_IF_TRANDONE)) == 0u && !late) {
+            return;
+        }
+        s_readOk = (f & SDMMC_IF_TRANDONE) != 0u && (f & kDataErr) == 0u;
+        if (!s_readOk) {
+            s_err++;
+        }
+        if (s_readN > 1u) {
+            issue(12u, 0u, kR1b);                       /* stop the multi-block read */
+            s_step = Step::Cmd12;
+            return;
+        }
+        s_readEnd = true;
+        s_step    = Step::Ready;
+        return;
+    }
+    case Step::Cmd12:
+        if ((r = cmdResult()) == 0) {
+            return;
+        }
+        if (r < 0) {
+            s_readOk = false;
+            s_err++;
+        }
+        s_step = Step::Cmd12Busy;
+        return;
+    case Step::Cmd12Busy:
+        if ((SDMMC->STATUS & SDMMC_DAT0STA) == 0u && millis() - s_t0 <= CFG_SD_READ_TIMEOUT_MS) {
+            return;
+        }
+        s_readEnd = true;
+        s_step    = Step::Ready;
+        return;
+    default:
+        return;
+    }
+}
+
+bool read(uint32_t lba, uint16_t n, uint8_t *dst)
+{
+    if (s_step != Step::Ready || n == 0u || n > CFG_SD_MAX_BLOCKS || ((uintptr_t)dst & 15u) != 0u) {
+        return false;
+    }
+    s_readN   = n;
+    s_readEnd = false;
+    s_readOk  = false;
+    SDMMC->TIMEOUT   = CFG_SD_TOCNT;
+    SDMMC->DMA_BEG1  = (uint32_t)(uintptr_t)dst;       /* 16-byte aligned (RM 33.3.9) */
+    SDMMC->BLOCK_CFG = ((uint32_t)kBlock << 16) | n;
+    SDMMC->TRAN_MODE = SDMMC->TRAN_MODE & ~kTranOwn;   /* direction 0: SD to controller, no gap stop */
+    s_flags          = 0u;
+    SDMMC->INT_FG    = 0xFFFFu;
+    SDMMC->ARGUMENT  = s_hc ? lba : lba * kBlock;
+    SDMMC->CMD_SET   = (uint16_t)((n > 1u ? 18u : 17u) | kR48 | kChk);
+    s_t0             = millis();
+    s_step           = Step::ReadCmd;
+    return true;
+}
+
+bool readDone(bool &ok)
+{
+    if (!s_readEnd) {
+        return false;
+    }
+    ok        = s_readOk;
+    s_readEnd = false;
+    return true;
+}
+
+State state()
+{
+    switch (s_step) {
+    case Step::Off:     return State::Off;
+    case Step::Ready:   return State::Ready;
+    case Step::ReadCmd:
+    case Step::ReadData:
+    case Step::Cmd12:
+    case Step::Cmd12Busy: return State::Reading;
+    case Step::NoCard:  return State::NoCard;
+    case Step::Failed:  return State::Failed;
+    default:            return State::Init;
+    }
+}
+
+const char *stateName()
+{
+    static const char *const kName[] = {"off", "init", "ready", "reading", "no card", "failed"};
+    return kName[(uint8_t)state()];
+}
+
+uint32_t errors() { return s_err; }
+bool     highCapacity() { return s_hc; }
+
+}  // namespace SdCard
+
+#endif  /* CH32H417 && Core_V3F */

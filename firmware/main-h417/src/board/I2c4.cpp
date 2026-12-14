@@ -209,7 +209,7 @@ Ladder::Status verify(char *detail, size_t n)
         return Ladder::FAIL;
     }
     snprintf(detail, n, "%lu kHz, DMA1 ch%u/ch%u, %lu transfers %lu errors",
-             (unsigned long)(CFG_V3F_HCLK_HZ / (3u * CFG_I2C_CCR) / 1000u), kTx, kRx, (unsigned long)s_transfers,
+             (unsigned long)(CFG_HCLK_HZ / (3u * CFG_I2C_CCR) / 1000u), kTx, kRx, (unsigned long)s_transfers,
              (unsigned long)s_errors);
     return s_errors ? Ladder::WARN : Ladder::OK;
 }

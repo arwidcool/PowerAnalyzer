@@ -1,5 +1,6 @@
 /*
- * Ladder.cpp - THE ORDER, for the main board V3F core (CH32H417QEU6).
+ * Ladder.cpp - THE ORDER, for the main board V5F core (CH32H417QEU6), the main core since 2026-12-14.
+ * V3F ran before it: clock tree, VIO18, its display and SD pins, then the wake (v3f/main.cpp).
  *
  * The bring-up order, the dependencies, the budgets and the failure policy, on one screen. No logic here.
  * RUNGS THAT ARE NOT IMPLEMENTED ARE NOT LISTED.
@@ -60,13 +61,13 @@ constexpr L::Step L::kSteps[] = {
 /*  rung                phase         name           crit         requires          ms   begin         verify             suspend             resume            */
 /* --- core --------------------------------------------------------------------------------------------------------------------------------------------- */
   { r(Rung::Clock),     Phase::Core,  "clock",       L::Critical, r(Rung::None),    10, nullptr,      Clock::verify,     nullptr,            nullptr           },
-/* VIO18 is set in main() before any pin: every signal pin's I/O level depends on it. */
+/* VIO18 is set by V3F's main() before any pin: every signal pin's I/O level depends on it. */
   { r(Rung::Vio),       Phase::Core,  "vio18",       L::Critical, r(Rung::None),    10, nullptr,      Vio::verify,       nullptr,            nullptr           },
   { r(Rung::DebugUart), Phase::Core,  "debug uart",  L::Critical, r(Rung::Vio),     10, nullptr,      DebugUart::verify, DebugUart::suspend, DebugUart::resume },
 /* Output controls with no pull resistor, held low before anything else runs. */
   { r(Rung::Pins),      Phase::Core,  "pins safe",   L::Critical, r(Rung::Vio),     10, Pins::begin,  Pins::verify,      nullptr,            nullptr           },
-/* --- the second core: a missing V5F image is a fault, not a hang ------------------------------------------------------------------------------------- */
-  { r(Rung::Cores),     Phase::Core,  "v5f",         L::Degraded, r(Rung::Clock),  250, Cores::begin, Cores::verify,     nullptr,            nullptr           },
+/* --- the display core: a silent V3F is a fault, not a hang ------------------------------------------------------------------------------------------- */
+  { r(Rung::Cores),     Phase::Core,  "v3f",         L::Degraded, r(Rung::Clock),  CFG_V3F_UP_TIMEOUT_MS, Cores::begin, Cores::verify,     nullptr,            nullptr           },
 /* --- source setpoints (test stage S1): reference on, VSET 0, ISET 0. EN_COS stays low ------------------------------------------------------------------ */
   { r(Rung::Spi2),      Phase::Core,  "spi2",        L::Critical, r(Rung::Clock),   10, Spi2::begin,  Spi2::verify,      nullptr,            nullptr           },
   { r(Rung::Setpoints), Phase::Core,  "setpoints",   L::Critical, r(Rung::Spi2),    CFG_SETPOINTS_BUDGET_MS, Setpoints::begin, Setpoints::verify, nullptr, nullptr },

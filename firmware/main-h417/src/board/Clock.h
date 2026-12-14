@@ -1,8 +1,9 @@
 /*
- * board/Clock.h - HSE 25 MHz [X1] -> PLL 400 MHz. V5F 400 MHz, V3F 100 MHz. The 1 ms SysTick0.
+ * board/Clock.h - HSE 25 MHz [X1] -> PLL 400 MHz. V5F 400 MHz, HCLK (V3F, bus, peripherals) 100 MHz. V5F 1 ms SysTick0.
+ * V3F set the clock tree before it woke V5F: this rung only checks it.
  *
- * SystemInit() (in main(), system/Arduino_h417.cpp) sets the clock and starts the tick before setup().
- * So there is no begin(): this rung only reads both back. If HSE fails, SystemInit stays on HSI.
+ * V3F's SystemInit() (v3f/main.cpp) sets the clock, V5F's main() (system/Arduino_h417.cpp) starts the tick before
+ * setup(). So there is no begin(): this rung only reads both back. If HSE fails, SystemInit stays on HSI.
  */
 #pragma once
 

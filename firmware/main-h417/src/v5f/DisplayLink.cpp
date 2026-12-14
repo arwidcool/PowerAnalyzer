@@ -1,0 +1,328 @@
+#include "v5f/DisplayLink.h"
+
+#include <stdlib.h>
+#include <string.h>
+
+#include "board/ChargePump.h"
+#include "board/OutCurrent.h"
+#include "board/Ovp.h"
+#include "board/Protect.h"
+#include "board/ProtectLogic.h"
+#include "board/RangeCmp.h"
+#include "board/Relay.h"
+#include "board/Setpoints.h"
+#include "board/SourceEnable.h"
+#include "display/FontPack.h"
+#include "display/Shot.h"
+#include "shared_mailbox.hpp"
+#include "system/Arduino_h417.h"
+#include "system/DbgUart_h417.h"
+#include "system/Debug.h"
+#include "system/Fault.h"
+
+#include "board_config.h"
+#include "board_faults.h"
+
+static_assert(CFG_SHOT_CHUNK > 0u && CFG_SHOT_CHUNK <= 0xFFFFu, "one DMA piece: CNTR is 16-bit");
+
+namespace {
+
+enum class Shoot : uint8_t { Idle, Hold, Send, Release };
+
+uint32_t s_seq;            /* last request posted */
+bool     s_waiting;        /* a request not answered yet */
+uint8_t  s_kind;
+uint32_t s_postAt;
+bool     s_quiet;          /* the request came from 'shot': no console line for it */
+
+Shoot    s_shoot = Shoot::Idle;
+uint32_t s_pollAt, s_liveAt;
+uint32_t s_beat, s_beatAt;
+bool     s_lostRaised, s_fontsRaised;
+uint32_t s_teT0, s_teN0, s_teMilliHz;
+
+/* 'shot' over the console UART: USART7 TX DMA (DMA1 ch1) straight from V3F's frame buffer in shared SRAM. */
+bool uClaim() { return DbgUart::claim(); }
+bool uSend(const uint8_t *p, uint32_t n) { return DbgUart::rawSend(p, n); }
+bool uIdle() { return DbgUart::rawIdle(); }
+void uRelease() { DbgUart::release(); }
+const Shot::Transport kUart = {uClaim, uSend, uIdle, uRelease};
+
+bool post(uint8_t kind, uint8_t arg, const char *name, bool quiet)
+{
+    if (s_waiting) {
+        return false;
+    }
+    SharedReq &r = g_mailbox.req;
+    r.kind       = kind;
+    r.arg        = arg;
+    uint8_t i    = 0;
+    for (; name != nullptr && name[i] != '\0' && i < sizeof(r.arg_s) - 1u; i++) {
+        r.arg_s[i] = name[i];
+    }
+    r.arg_s[i] = '\0';
+    mboxFence();
+    r.seq     = ++s_seq;   /* V3F acts on a new seq: the fields above are visible before it */
+    s_kind    = kind;
+    s_waiting = true;
+    s_quiet   = quiet;
+    s_postAt  = millis();
+    return true;
+}
+
+const char *ackName(uint8_t a)
+{
+    switch (a) {
+    case Mbox::kAckOk:      return "done";
+    case Mbox::kAckUnknown: return "unknown";
+    case Mbox::kAckBusy:    return "busy, try again";
+    case Mbox::kAckNoPanel: return "panel not ready";
+    default:                return "?";
+    }
+}
+
+/* The answer to the request, if V3F gave it. */
+void answer(uint32_t now)
+{
+    if (!s_waiting) {
+        return;
+    }
+    if (g_mailbox.disp.ack_seq != s_seq) {
+        if (now - s_postAt > CFG_REQ_TIMEOUT_MS) {
+            s_waiting = false;
+            if (s_shoot != Shoot::Idle) {
+                s_shoot = Shoot::Idle;
+            }
+            Debug::printf("  display: no answer from V3F\r\n");
+        }
+        return;
+    }
+    mboxFence();
+    const uint8_t ack = g_mailbox.disp.ack;
+    s_waiting         = false;
+    if (s_shoot == Shoot::Hold && s_kind == Mbox::kReqHold) {
+        if (ack == Mbox::kAckOk) {
+            const SharedDisp &d = g_mailbox.disp;
+            if (Shot::start(kUart, reinterpret_cast<const uint8_t *>((uintptr_t)d.fb_addr), d.fb_bytes, d.fb_w, d.fb_h,
+                            "RGB565", CFG_SHOT_CHUNK)) {
+                Debug::printf("  shot %ux%u RGB565 %lu B\r\n", (unsigned)d.fb_w, (unsigned)d.fb_h,
+                              (unsigned long)d.fb_bytes);
+                s_shoot = Shoot::Send;
+            } else {
+                Debug::printf("  shot refused\r\n");
+                s_shoot = Shoot::Release;
+            }
+        } else if (ack == Mbox::kAckBusy) {
+            post(Mbox::kReqHold, 1u, nullptr, true);   /* V3F is flushing: ask again */
+        } else {
+            s_shoot = Shoot::Idle;
+        }
+        return;
+    }
+    if (!s_quiet) {
+        Debug::printf("  display: %s\r\n", ackName(ack));
+    }
+}
+
+void shoot()
+{
+    if (s_shoot == Shoot::Send && !Shot::active()) {
+        s_shoot = Shoot::Release;
+    }
+    if (s_shoot == Shoot::Release && post(Mbox::kReqHold, 0u, nullptr, true)) {
+        s_shoot = Shoot::Idle;
+    }
+}
+
+void publish()
+{
+    uint32_t flags = 0u, mv = 0u, ma = 0u, vin = 0u;
+    if (SourceEnable::lmrOn()) flags |= Mbox::kLmrOn;
+    if (SourceEnable::cosOn()) flags |= Mbox::kCosOn;
+    if (Relay::k1Closed()) flags |= Mbox::kK1;
+    if (Setpoints::isetArmed()) flags |= Mbox::kIsetArm;
+    if (Ovp::outMv(mv, CFG_LIVE_MAX_AGE_MS)) flags |= Mbox::kOutValid;
+    if (OutCurrent::ma(ma, CFG_LIVE_MAX_AGE_MS)) flags |= Mbox::kCurValid;
+    if (Protect::vinMv(vin, CFG_LIVE_MAX_AGE_MS)) flags |= Mbox::kVinValid;
+    const ChargePump::Range r    = ChargePump::rangeNow();
+    const bool              autoR = r == ChargePump::Range::Auto;
+    uint8_t                 range = (uint8_t)r;
+    if (autoR) {
+        const RangeCmp::Range d = RangeCmp::decided();
+        range = (uint8_t)(d == RangeCmp::Range::High ? ChargePump::Range::High
+                          : d == RangeCmp::Range::Mid ? ChargePump::Range::Mid : ChargePump::Range::Low);
+    }
+    const uint64_t faults = Fault::live();
+
+    SharedLive    &l   = g_mailbox.live;
+    const uint32_t seq = l.seq | 1u;   /* odd: writing */
+    l.seq              = seq;
+    mboxFence();
+    l.flags      = flags;
+    l.out_mv     = mv;
+    l.out_ma     = ma;
+    l.set_mv     = Ovp::targetMv();
+    l.lim_ma     = ProtectLogic::maForIsetCode(Setpoints::isetCode());
+    l.vin_mv     = vin;
+    l.faults_lo  = (uint32_t)faults;
+    l.faults_hi  = (uint32_t)(faults >> 32);
+    l.range      = range;
+    l.range_auto = autoR ? 1u : 0u;
+    mboxFence();
+    l.seq = seq + 1u;                  /* even: done */
+}
+
+/* V3F beat and font load: faults, raised once each. */
+void watch(uint32_t now)
+{
+    const SharedDisp &d = g_mailbox.disp;
+    const uint32_t    b = d.beat;
+    if (d.magic == CFG_MBOX_MAGIC && b != s_beat) {
+        s_beat   = b;
+        s_beatAt = now;
+    } else if (!s_lostRaised && now - s_beatAt > CFG_V3F_LOST_MS) {
+        s_lostRaised = true;
+        Fault::raise(FAULT_V3F_LOST, (uint16_t)b, faultRuntimeSeverity(FAULT_V3F_LOST));
+    }
+    const uint8_t f = d.fonts;
+    if (!s_fontsRaised && f != (uint8_t)FontPack::Status::None && f != (uint8_t)FontPack::Status::Ok) {
+        s_fontsRaised = true;
+        Fault::raise(FAULT_FONTS, f, faultRuntimeSeverity(FAULT_FONTS));
+        Debug::line("LCD  ", "no fonts: %s. Display shows the fault colour", FontPack::statusName((FontPack::Status)f));
+    }
+    const uint32_t te = g_mailbox.te;
+    if (now - s_teT0 >= CFG_LCD_TE_RATE_MS) {
+        s_teMilliHz = (te - s_teN0) * 1000000u / (now - s_teT0);
+        s_teN0      = te;
+        s_teT0      = now;
+    }
+}
+
+void cmdLcd(uint8_t argc, char **argv)
+{
+    const SharedDisp &d   = g_mailbox.disp;
+    const char       *sub = argc > 1 ? argv[1] : "";
+    if (strcmp(sub, "list") == 0) {
+        char s[sizeof(d.screens)];
+        for (uint8_t i = 0; i < sizeof(s); i++) {
+            s[i] = d.screens[i];
+        }
+        s[sizeof(s) - 1u] = '\0';
+        Debug::printf("  %s\r\n", s[0] ? s : "(display core not up)");
+        return;
+    }
+    if (strcmp(sub, "te") == 0) {
+        Debug::printf("  TE %lu edges, %lu.%03lu Hz\r\n", (unsigned long)g_mailbox.te,
+                      (unsigned long)(s_teMilliHz / 1000u), (unsigned long)(s_teMilliHz % 1000u));
+        return;
+    }
+    bool posted;
+    if (strcmp(sub, "init") == 0) {
+        posted = post(Mbox::kReqInit, 0u, nullptr, false);
+    } else if (strcmp(sub, "screen") == 0 && argc > 2) {
+        if (Shot::active()) {
+            Debug::printf("  busy: shot running\r\n");
+            return;
+        }
+        posted = post(Mbox::kReqScreen, 0u, argv[2], false);
+    } else if (strcmp(sub, "bl") == 0 && argc > 2) {
+        const long v = strtol(argv[2], nullptr, 10);
+        if (v < 0 || v > 100) {
+            Debug::printf("  usage: lcd bl <0-100>\r\n");
+            return;
+        }
+        posted = post(Mbox::kReqBl, (uint8_t)v, nullptr, false);
+    } else if (sub[0] != '\0') {
+        Debug::printf("  usage: lcd [init|list|screen <name>|bl <0-100>|te]\r\n");
+        return;
+    } else {
+        char screen[sizeof(d.screen)];
+        for (uint8_t i = 0; i < sizeof(screen); i++) {
+            screen[i] = d.screen[i];
+        }
+        screen[sizeof(screen) - 1u] = '\0';
+        static const char *const kPanel[] = {"off", "init", "ready", "busy"};   /* Ili9488::State */
+        Debug::printf("  V3F %s  panel %s  screen %s%s  flushes %lu  TE %lu\r\n",
+                      d.magic == CFG_MBOX_MAGIC ? "up" : "DOWN", d.panel < 4u ? kPanel[d.panel] : "?", screen,
+                      d.held ? " (held)" : "", (unsigned long)d.flushes, (unsigned long)g_mailbox.te);
+        return;
+    }
+    if (!posted) {
+        Debug::printf("  busy: last request not answered\r\n");
+    }
+}
+
+void cmdShot(uint8_t argc, char **argv)
+{
+    if (argc > 1 && strcmp(argv[1], "stop") == 0) {
+        Shot::cancel();
+        s_shoot = s_shoot == Shoot::Idle ? Shoot::Idle : Shoot::Release;
+        Debug::printf("  shot stopped\r\n");
+        return;
+    }
+    if (s_shoot != Shoot::Idle) {
+        Debug::printf("  shot %s  %lu of %lu B\r\n", Shot::stateName(), (unsigned long)Shot::sent(),
+                      (unsigned long)g_mailbox.disp.fb_bytes);
+        return;
+    }
+    if (g_mailbox.disp.magic != CFG_MBOX_MAGIC || g_mailbox.disp.fb_bytes == 0u) {
+        Debug::printf("  display core not up\r\n");
+        return;
+    }
+    if (!post(Mbox::kReqHold, 1u, nullptr, true)) {
+        Debug::printf("  busy: last request not answered\r\n");
+        return;
+    }
+    s_shoot = Shoot::Hold;
+}
+
+void cmdFonts(uint8_t, char **)
+{
+    const SharedDisp &d = g_mailbox.disp;
+    static const char *const kSd[] = {"off", "init", "ready", "reading", "no card", "failed"};   /* SdCard::State */
+    Debug::printf("  SD %s  errors %u  volume %lu blocks\r\n", d.sd < 6u ? kSd[d.sd] : "?", (unsigned)d.sd_errors,
+                  (unsigned long)d.sd_blocks);
+    Debug::printf("  FONTS.BIN %s  %lu B\r\n", FontPack::statusName((FontPack::Status)d.fonts),
+                  (unsigned long)d.fonts_bytes);
+}
+
+}  // namespace
+
+namespace DisplayLink {
+
+void begin()
+{
+    NVIC_EnableIRQ(EXTI15_8_IRQn);   /* TE (line 8) and RDY_AD share it: V5F's (board/Ads1115.cpp counts TE) */
+    const uint32_t now = millis();
+    s_beat   = g_mailbox.disp.beat;
+    s_beatAt = now;
+    s_teT0   = now;
+    s_teN0   = g_mailbox.te;
+    s_seq    = g_mailbox.req.seq;
+}
+
+void task()
+{
+    Shot::task();
+    const uint32_t now = millis();
+    if (now - s_pollAt < CFG_DISPLAY_POLL_MS) {
+        return;
+    }
+    s_pollAt = now;
+    answer(now);
+    shoot();
+    watch(now);
+    if (now - s_liveAt >= CFG_LIVE_PERIOD_MS) {
+        s_liveAt = now;
+        publish();
+    }
+}
+
+const Console::Cmd cmds[] = {
+    {"lcd", "display: lcd [init|list|screen <name>|bl <0-100>|te]", cmdLcd},
+    {"shot", "frame to the PC: shot [stop]", cmdShot},
+    {"fonts", "SD card and FONTS.BIN state", cmdFonts},
+};
+const uint8_t kCmdCount = (uint8_t)(sizeof(cmds) / sizeof(cmds[0]));
+
+}  // namespace DisplayLink

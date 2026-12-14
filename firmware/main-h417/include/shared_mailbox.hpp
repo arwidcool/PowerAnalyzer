@@ -1,13 +1,99 @@
 /*
- * shared_mailbox.hpp - the one struct both cores see.
+ * shared_mailbox.hpp - the one struct both cores see (owner 2026-12-14: V5F is the main core, V3F boots and runs the
+ * display).
  *
- * Both linker scripts put MAILBOX at 0x2017FF00 (shared SRAM, NOLOAD), so g_mailbox (src/shared/mailbox.cpp)
- * is the same bytes in the V3F and the V5F image. One writer per field: no lock needed for 32-bit words.
- * [HW] not yet seen working on the board.
+ * Both linker scripts put MAILBOX at 0x2017FF00 (shared SRAM, NOLOAD, 256 B), so g_mailbox (src/shared/mailbox.cpp)
+ * is the same bytes in both images. Every field has ONE writer. No core ever waits on this struct: each side reads it
+ * once per pass of a paced loop (V3F: its 1 ms tick, V5F: its task pass and the 50 ms publish), never in a spin
+ * (memory h417-shared-sram-spin-starves: a tight poll here froze the other core and the debugger).
+ *
+ *   live    V5F -> V3F  measured values and state. Seqlock: seq odd while V5F writes, even when done. The reader
+ *                       copies, then checks seq is the same even value; a torn copy is dropped and the next frame tries
+ *                       again. No retry loop.
+ *   req     V5F -> V3F  display requests (console 'lcd', 'shot'). req.seq counts up; V3F answers with ack = seq.
+ *   disp    V3F -> V5F  display state: beat, font load result, panel state, the frame buffer for 'shot'.
+ *   te      V5F -> V3F  TE edges: EXTI15_8 is one interrupt line and RDY_AD (V5F) shares it, so V5F counts line 8.
  */
 #pragma once
 
 #include <stdint.h>
+
+/* Seqlock and request ordering: every store before the fence is visible to the other core before any store after it. */
+static inline void mboxFence() { __asm volatile("fence rw, rw" ::: "memory"); }
+
+namespace Mbox {
+
+enum LiveFlag : uint32_t {
+    kLmrOn    = 1u << 0,   /* output buck on */
+    kCosOn    = 1u << 1,   /* output LDO on */
+    kK1       = 1u << 2,   /* K1 closed: OUT+ on the posts */
+    kOutValid = 1u << 3,   /* out_mv is a fresh reading */
+    kCurValid = 1u << 4,   /* out_ma is a fresh reading */
+    kIsetArm  = 1u << 5,   /* a current limit was set */
+    kVinValid = 1u << 6,
+};
+
+enum Req : uint8_t {
+    kReqNone   = 0,
+    kReqScreen = 1,   /* arg_s = screen name: show it ("home" = the live screen) */
+    kReqInit   = 2,   /* panel reset and init script again */
+    kReqBl     = 3,   /* arg = brightness 0..100 (panel 51h) */
+    kReqHold   = 4,   /* arg 1 = freeze the frame buffer for 'shot', 0 = drawing again */
+};
+
+enum Ack : uint8_t {
+    kAckOk      = 0,
+    kAckUnknown = 1,  /* no such screen in this image */
+    kAckBusy    = 2,  /* flush running: asked again later */
+    kAckNoPanel = 3,
+};
+
+}  // namespace Mbox
+
+struct SharedLive {
+    volatile uint32_t seq;
+    volatile uint32_t flags;      /* Mbox::LiveFlag */
+    volatile uint32_t out_mv;     /* OUT+ (LDO_VOLT) */
+    volatile uint32_t out_ma;     /* output current, 20 mOhm shunt */
+    volatile uint32_t set_mv;     /* VSET target as OUT+ */
+    volatile uint32_t lim_ma;     /* current limit from ISET */
+    volatile uint32_t vin_mv;     /* 24 V input */
+    volatile uint32_t faults_lo;  /* Fault::live() */
+    volatile uint32_t faults_hi;
+    volatile uint8_t  range;      /* ChargePump::Range now */
+    volatile uint8_t  range_auto; /* 1 = comparators decide */
+    volatile uint8_t  pad[2];
+};
+
+struct SharedReq {
+    volatile uint32_t seq;        /* V5F: counts up, one per request */
+    volatile uint8_t  kind;       /* Mbox::Req */
+    volatile uint8_t  arg;
+    volatile uint8_t  pad[2];
+    volatile char     arg_s[12];  /* screen name, NUL-terminated */
+};
+
+struct SharedDisp {
+    volatile uint32_t magic;      /* CFG_MBOX_MAGIC once V3F's display loop runs */
+    volatile uint32_t beat;       /* counts up every V3F tick */
+    volatile uint32_t ack_seq;    /* = req.seq when that request is done */
+    volatile uint8_t  ack;        /* Mbox::Ack of that request */
+    volatile uint8_t  fonts;      /* FontPack::Status */
+    volatile uint8_t  panel;      /* Ili9488::State */
+    volatile uint8_t  held;       /* 1 = frame buffer frozen for 'shot' */
+    volatile uint8_t  sd;         /* SdCard::State */
+    volatile uint8_t  live;       /* 1 = the live home screen is shown */
+    volatile uint16_t sd_errors;
+    volatile uint32_t fonts_bytes;/* FONTS.BIN size read */
+    volatile uint32_t sd_blocks;  /* FAT32 volume size, 512 B blocks (0 = none found) */
+    volatile uint32_t fb_addr;    /* frame buffer: RGB565, shared SRAM, DMA reaches it */
+    volatile uint32_t fb_bytes;
+    volatile uint16_t fb_w, fb_h;
+    volatile uint32_t flushes;
+    volatile uint32_t v3f_hz;     /* V3F core clock */
+    volatile char     screen[12]; /* the screen shown */
+    volatile char     screens[96];/* the screens this image has, space separated */
+};
 
 struct SharedMailbox {
     /* written by V3F before the wake */
@@ -17,7 +103,13 @@ struct SharedMailbox {
     /* written by V5F */
     volatile uint32_t v5f_ready;    /* = magic once V5F runs */
     volatile uint32_t v5f_hclk_hz;  /* its SystemCoreClock */
-    volatile uint32_t v5f_beat;     /* counts up while V5F runs */
+    volatile uint32_t te;           /* TE edges, counted by V5F's EXTI15_8 handler */
+
+    SharedLive live;
+    SharedReq  req;
+    SharedDisp disp;
 };
+
+static_assert(sizeof(SharedMailbox) <= 256u, "MAILBOX in both linker scripts is 256 bytes");
 
 extern SharedMailbox g_mailbox;

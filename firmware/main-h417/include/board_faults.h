@@ -1,7 +1,7 @@
 /*
  * board_faults.h - runtime fault codes 32..63.
  *
- * Codes 0..31 are ladder rungs (src/v3f/Ladder.cpp). APPEND ONLY - a code number is permanent once logged.
+ * Codes 0..31 are ladder rungs (src/v5f/Ladder.cpp). APPEND ONLY - a code number is permanent once logged.
  */
 #pragma once
 
@@ -15,6 +15,8 @@ enum FaultCode : uint8_t {
     FAULT_SELFTEST = 34,   /* SENSE_DIV and OUT_DIV disagree with the cal switch closed; arg = difference, mV at OUT+ */
     FAULT_ILIM_TRIP   = 35,   /* F21: current over the limit by the margin for CFG_ILIM_TRIP_MS; arg = mA */
     FAULT_SUPPLY_DROP = 36,   /* 24 V input or buck power good lost with the buck on; arg = input mV (0 = unknown) */
+    FAULT_V3F_LOST    = 37,   /* display core beat stopped for CFG_V3F_LOST_MS; arg = its last beat, low 16 bits */
+    FAULT_FONTS       = 38,   /* no fonts from the SD card: display shows the fault colour; arg = FontPack::Status */
 };
 
 /** A code's declared severity - the single source of truth, so a raise() site does not repeat it. */

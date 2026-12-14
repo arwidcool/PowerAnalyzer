@@ -1,4 +1,4 @@
-#if defined(CH32H417) && defined(Core_V3F)
+#if defined(CH32H417) && defined(Core_V5F)
 
 #include "system/Dma_h417.h"
 

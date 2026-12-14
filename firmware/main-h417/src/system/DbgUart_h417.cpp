@@ -1,4 +1,4 @@
-#if defined(CH32H417) && defined(Core_V3F)
+#if defined(CH32H417) && defined(Core_V5F)
 
 #include "system/DbgUart_h417.h"
 
@@ -89,14 +89,15 @@ void begin(uint32_t baud, uint32_t settle_ms)
     pinAlternate(PIN_DBG_TX, DBG_AF, GPIO_Mode_AF_PP, GPIO_Speed_High);
     pinAlternate(PIN_DBG_RX, DBG_AF, GPIO_Mode_IN_FLOATING, GPIO_Speed_High);
 
-    USART_InitTypeDef u = {};
-    u.USART_BaudRate            = baud;
-    u.USART_WordLength          = USART_WordLength_8b;
-    u.USART_StopBits            = USART_StopBits_1;
-    u.USART_Parity              = USART_Parity_No;
-    u.USART_HardwareFlowControl = USART_HardwareFlowControl_None;
-    u.USART_Mode                = USART_Mode_Tx | USART_Mode_Rx;
-    USART_Init(DBG_USART, &u);
+    /* 8N1, no flow control, TX + RX. Registers written here, not by USART_Init(): the SDK computes the divider in 64 bits
+     * (__udivdi3, flash budget). USART7 runs on HCLK (RM 3.3.1 Figure 3-2), 16x oversampling: BRR = HCLK / baud,
+     * 12.4 fixed point, rounded (the same value USART_Init writes: 868 at 115200). */
+    DBG_USART->CTLR2 = (uint16_t)(DBG_USART->CTLR2 & ~USART_CTLR2_STOP);
+    DBG_USART->CTLR1 = (uint16_t)((DBG_USART->CTLR1 & ~(USART_CTLR1_M | USART_CTLR1_PCE | USART_CTLR1_PS |
+                                                        USART_CTLR1_TE | USART_CTLR1_RE)) |
+                                  USART_CTLR1_TE | USART_CTLR1_RE);
+    DBG_USART->CTLR3 = (uint16_t)(DBG_USART->CTLR3 & ~(USART_CTLR3_RTSE | USART_CTLR3_CTSE));
+    DBG_USART->BRR   = (uint16_t)((CFG_HCLK_HZ + baud / 2u) / baud);
 
     Dma::setup(kTx, CFG_DMAREQ_USART7_TX, &DBG_USART->DATAR, true, false, DMA_Priority_Low, true);
     Dma::setup(kRx, CFG_DMAREQ_USART7_RX, &DBG_USART->DATAR, false, true, DMA_Priority_Medium, false);
