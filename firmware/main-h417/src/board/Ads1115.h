@@ -27,6 +27,14 @@ void           task();
 /** Converts the channels in mask (bit n = AINn), lowest first. false = busy or down. */
 bool scan(uint8_t mask, ScanFn done, void *ctx);
 bool busy();
+
+/** S13: AIN0 in continuous mode, one RDY_AD edge per sample (128 SPS), read in task(). A scan() stops it,
+ *  runs, and the stream restarts by itself. Samples land in uv(0) / ageMs(0). Off at boot. */
+bool     streamStart();
+void     streamStop();
+bool     streaming();       /* running, not paused by a scan */
+uint32_t streamCount();
+uint32_t streamLost();      /* RDY_AD silent for CFG_ADS_STREAM_TIMEOUT_MS: stream dropped */
 bool up();
 
 int32_t  uv(uint8_t ch);      /* last reading at the pin, microvolts */

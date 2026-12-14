@@ -20,6 +20,9 @@ enum FaultCode : uint8_t {
     FAULT_SPI2        = 39,   /* SPI2 transfer stalled past CFG_SPI2_RETRIES restarts (ADC, VSET, ISET); arg 1 overrun, 2 late */
     FAULT_DISCHARGE   = 40,   /* S11: discharge pulse hit CFG_DISCHARGE_MAX_MS; arg = SENSE+ mV at the end (0 = no reading) */
     FAULT_ACQ         = 41,   /* S12 acquisition: arg 1 slip, 2 SPI overrun, 3 DMA error, 4 reader overrun, 5 pause, 6 probe, 7 gap */
+    /* S13 */
+    FAULT_SENSE       = 42,   /* remote sense fell back to local: arg 1 leads off or drop over max, 2 ADS stream lost, 3 pin at full scale */
+    FAULT_RAILS       = 43,   /* S15 rail monitor: arg 1 PA6 ADC down, 2 PA6 and TPC51701 IN4 disagree (arg2 mV in 'rails') */
 };
 
 /** A code's declared severity - the single source of truth, so a raise() site does not repeat it. */

@@ -445,3 +445,30 @@
 #define CFG_SHUNT_200R_NV_PER_UA 4000000u  /* 200 R x 20 = 4 mV/uA, full scale 0.61 mA */
 #define CFG_SHUNT_2R_NV_PER_UA     40000u  /* 2 R x 20 = 40 mV/mA (S6) */
 #define CFG_SHUNT_20MR_NV_PER_UA     400u  /* 20 mR x 20 = 0.4 V/A (S6) */
+
+/* S13 remote sense (board/Sense) and ADS1115 continuous mode (board/Ads1115), S15 RailMon (board/RailMon) ------ */
+#define CFG_ADS_MODE_SINGLE        0x0100u  /* Config bit 8: power-down single-shot mode */
+#define CFG_ADS_DR_STREAM              4u   /* DR 100 = 128 SPS: 7.8 ms a sample, less noise than 860 SPS [V DS] */
+#define CFG_ADS_STREAM_CFG   ((uint16_t)((CFG_ADS_MUX_SE << 12) | ((uint16_t)CFG_ADS_PGA_AIN0 << 9) | (CFG_ADS_DR_STREAM << 5)))
+#define CFG_ADS_STOP_MS               10u   /* after the stop write: the running conversion ends (7.8 ms + margin) [I] */
+#define CFG_ADS_STREAM_TIMEOUT_MS     50u   /* no RDY_AD edge this long: stream lost */
+#define CFG_SENSE_MAX_DROP_V           1u   /* most the loop adds to VSET, V at OUT+ [I]; more = leads off */
+#define CFG_SENSE_MAX_DROP_MV   (CFG_SENSE_MAX_DROP_V * 1000u)
+#define CFG_SENSE_PERIOD_MS  CFG_ADS_SETTLE_MS   /* one correction per tap settling time (46 ms) */
+#define CFG_SENSE_GAIN_PCT            50u   /* each step removes this % of the error [I] */
+#define CFG_SENSE_DEADBAND_MV          1u   /* error under this: no step */
+#define CFG_SENSE_OVP_GUARD_MV       500u   /* OUT+ never trimmed above the OVP limit minus this */
+#define CFG_SENSE_MIN_OUT_MV         500u   /* setpoint under this: no correction */
+#define CFG_SENSE_MAX_AGE_MS         100u   /* stream sample older than this: ADS lost */
+#define CFG_SENSE_RETRY_MS          2000u   /* after a fallback to local: try the leads again */
+#define CFG_SENSE_DROP_PERIOD_MS    1000u   /* AIN0-AIN2 scan for the lead-drop display */
+#define CFG_SENSE_SAT_CODE         32700u   /* ADS code at or over this: pin at full scale (leads open) */
+#define CFG_RAILS_ADC_CH               6u   /* PA6 = ADC_IN6 on ADC2 */
+#define CFG_RAILS_SMP_SHIFT           18u   /* SMP6 in SAMPTR2 [20:18] */
+#define CFG_RAILS_PERIOD_MS           10u   /* one conversion per period, started and read in task() */
+#define CFG_RAILS_MAX_AGE_MS          50u
+#define CFG_RAILS_BOOT_BUDGET_MS       5u
+#define CFG_RAILS_DIV_PPM          83326u   /* PSU_VMON = 24 V x 100 k / 9.09 k, buffer (x0.0833) [V NL] */
+#define CFG_RAILS_XCHECK_MV         1000u   /* PA6 and TPC51701 IN4 further apart than this ... */
+#define CFG_RAILS_XCHECK_MS          500u   /* ... for this long: fault RAILS */
+#define CFG_RAILS_XCHECK_MIN_MV     5000u   /* only checked above this */
