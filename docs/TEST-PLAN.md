@@ -330,7 +330,7 @@ CC law [V CS §2, NL]: ISET = (0.05008 + 0.4 × I) / 0.5495. 839 µA per ISET co
 
 **Preconditions:** S10. `EN_COS` low, VSET 0.
 
-**Safety:** 94 Ω at 15 V is 160 mA, 2.4 W. Pulse ≤ 200 ms, never with `EN_COS` high [I].
+**Safety:** 94 Ω at 15 V is 160 mA, 2.4 W in total, 1.2 W in each 47 Ω 2 W resistor (1.3 W at 15.6 V): within rating, may run continuously (owner 12-14). Never with `EN_COS` high. Guard time-out 10 s [I].
 
 | Step | Do | Expect | Source |
 |---|---|---|---|
@@ -338,7 +338,7 @@ CC law [V CS §2, NL]: ISET = (0.05008 + 0.4 × I) / 0.5495. 839 µA per ISET co
 | 11.2 | `dis 1`: `RELAY_CTRL_FET` (PA8) high, then `RLY_FET` (PD11) high | `PWR_OUT` falls with τ = 94 ms | RLY1 contact + 47 Ω + 47 Ω + power FET [V NL] |
 | 11.3 | `dis 0` after `PWR_OUT` < 0.5 V | both low | [I] |
 
-**Firmware:** `Relay` adds `dis`. Refuse while `EN_COS` is high. Time-out at `CFG_DISCHARGE_MAX_MS`.
+**Firmware:** `Relay` adds `dis`. Refuse while `EN_COS` is high. Stops below 0.5 V on SENSE+; guard time-out `CFG_DISCHARGE_MAX_MS` 10 s (fault `discharge_timeout`).
 
 **Pass:** τ within ±20 %. **Fail:** no discharge: check both commands, RLY1 coil from +12V.
 
@@ -448,7 +448,7 @@ Each module: `begin()`, `verify()` that reads back, console commands; rung appen
 | F8 | `Adc51701` single reads (mode 0, CFG word, N−1 lag) | `PIN_ADC_CONVERSION` (PB12), SPI2 | `adc <ch>` | `CFG_ADC_CFG_BASE` 0x3C59, `CFG_ADC_LSB_V` 38.147e-6, `CFG_DIV_LDO_VOLT` 0.153976, `CFG_DIV_PSU` 0.08333 | S5 |
 | F9 | `SelfTest` (cal switch, compare `SENSE_DIV` / `OUT_DIV`) | `PIN_CAL_VOLT_MOS` (PD3) | `cal 0\|1`, `selftest` | `CFG_SELFTEST_TOL` | S5 |
 | F10 | `Ovp` window, opens K1 and drops `EN_COS` | — | `ovp <V>` | `CFG_OVP_MARGIN_V` | S5 |
-| F11 | `Relay` K1 + discharge | `PIN_RELAY_CTRL` PD9, `PIN_RELAY_CTRL_FET` PA8, `PIN_RLY_FET` PD11 | `k1`, `dis` | `CFG_K1_SETTLE_MS`, `CFG_DISCHARGE_MAX_MS` 200 | S6, S11 |
+| F11 | `Relay` K1 + discharge | `PIN_RELAY_CTRL` PD9, `PIN_RELAY_CTRL_FET` PA8, `PIN_RLY_FET` PD11 | `k1`, `dis` | `CFG_K1_SETTLE_MS`, `CFG_DISCHARGE_MAX_MS` 10 s guard | S6, S11 |
 | F12 | `ChargePump` (timer PWM on PE0, ADC on PC5) | `PIN_CHRG_PWM`, `PIN_CHR_PMP_VMON` | `pump` | `CFG_PUMP_HZ` 250000, `CFG_PUMP_DUTY_PCT` 15, `CFG_PUMP_VMON_DIV` 0.0909, `CFG_PUMP_MIN_V` 8.6 | S7 |
 | F13 | `Range` force and monitor | `PIN_MCU_OVERWRITE_MOS` PA11, `PIN_MOS_CTR1` PA12, `PIN_MOS_CTR2` PA10, `PIN_HIGH_CMP` PF2, `PIN_MID_CMP` PC6 | `range auto\|force ...` | `CFG_R_SHUNT_MID` 2.0, `CFG_R_SHUNT_LOW` 200 | S7-S8 |
 | F14 | `Acq` TIM9_CH3 CNV + DMA scan, range-following | PB12 AF8 | `acq start\|stop`, `log` | `CFG_ACQ_SPS` 800000 | S12 |
