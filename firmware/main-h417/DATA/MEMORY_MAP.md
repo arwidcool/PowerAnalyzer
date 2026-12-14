@@ -59,6 +59,17 @@ PlatformIO's "RAM" bar adds code and data together: V3F 75.7 %, V5F 17.3 %.
 Smaller rings cost samples on a slow pass: the reader must stay within 16384 - 512 - 4 - 2048 frames (about
 17 ms) of the DMA or it skips ahead (FAULT_ACQ 4). Halving both rings saves 32 KB and leaves about 7 ms.
 
+### V5F: S15 USB-C PD sink (board/UsbPd)
+
+| What | Where | Size | Note |
+|---|---|---|---|
+| `s_rx` | DTCM | 512 B | USBPD RX DMA. PHY max packet 510 B (RM 24.1) and no length limit register, so the full size |
+| `s_q`, `s_tx`, `s_gc`, state | DTCM | about 300 B | 4 received messages for task(), our message, GoodCRC |
+| code + strings | ITCM | about 5.2 KB | ISRs (USBPD, TIM6), rxMode, phySend, onRx are hot. Policy, parsing, console, init are marked `PD_COLD`: flash candidates once rule 2 allows code in flash |
+
+The USBPD DMA address register holds 21 bits (RM 24.2.17); DTCM 0x200C0000 is inside that window. That the
+USBPD master reaches DTCM is [I] (RM: the DMA bus reaches the TCMs), check at S15.3 (`pd` rx count).
+
 ## 3. Placement rules (every agent, every change)
 
 1. **V5F hot code** (interrupts, control, protection, measurement, DSP, USB data path): ITCM. Default.
