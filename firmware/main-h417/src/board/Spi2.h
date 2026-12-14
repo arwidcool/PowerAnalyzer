@@ -5,6 +5,12 @@
  * again on its next task() pass). The driver drops the device's chip select, DMA1 clocks the bytes, and the
  * RX transfer-complete interrupt (the last bit is in) raises chip select and calls done().
  * Each transfer carries its own mode and clock, so the DAC8551 (mode 1) and the ADC share the bus.
+ *
+ * S12: the bus can be lent to the acquisition (board/Acq), which then drives SPI2 itself (16-bit frames, its own
+ * DMA). While lent, start() parks one transfer (returns true, busy() is true) and calls the lender's onPark().
+ * The lender stops its frames at a frame boundary and calls runParked() (ISR-safe), which sends the parked
+ * transfer on this driver's DMA; its completion interrupt calls the lender's onDone() after the caller's done().
+ * A transfer for the lender's own chip select is refused while lent.
  */
 #pragma once
 
@@ -33,6 +39,14 @@ bool start(const Device &dev, const uint8_t *tx, uint8_t n, DoneFn done, void *c
 bool busy();
 void task();         /* restarts a stalled transfer (overrun or late), raises FAULT_SPI2 */
 uint32_t recovered();
+
+/* S12: lend the bus to the acquisition */
+typedef void (*Hook)();
+bool lend(Hook onPark, uint8_t lenderCs);   /* true = bus idle, now lent */
+void unlend();                              /* bus back; a parked transfer starts now */
+bool lent();
+bool parked();
+void runParked(Hook onDone);                /* ISR-safe: send the parked transfer, onDone() after it */
 
 uint32_t transfers();
 uint32_t errors();
