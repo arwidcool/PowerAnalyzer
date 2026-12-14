@@ -314,6 +314,7 @@
 #define CFG_IOUT_PERIOD_MS        2u   /* one IN2 read between OVP samples */
 #define CFG_IOUT_MAX_AGE_MS      10u   /* older = no reading */
 #define CFG_PUMP_OFF_MAX_MA      20u   /* 'pump 0' refused above this with K1 closed (TEST-PLAN 7.10, hazard 1) */
+#define CFG_PUMP_K1_MIN_MV     5000u   /* K1 closes only with CHR_PMP_VCC this far over OUT+ (S7 7.3b: +10.46 V up) */
 
 /* S8 range comparators (board/RangeCmp) */
 #define CFG_RANGECMP_LOG        256u  /* edge ring, power of two */

@@ -6,6 +6,7 @@
 #include "system/Arduino_h417.h"
 #include "system/Debug.h"
 
+#include "board/ChargePump.h"
 #include "board/Relay.h"
 #include "board/SelfTest.h"
 #include "board/Setpoints.h"
@@ -84,6 +85,7 @@ const char *SourceEnable::cos(bool on)
     if (on) {
         if (s_cos) return nullptr;                  /* already on */
         if (const char *why = cosGate()) return why;
+        ChargePump::pump(true);   /* F28: the range FETs need it before K1 closes (hazard 1); up by the self-test's end */
         return SelfTest::requestEnable();           /* EN_COS follows in cosApply() if the test passes */
     }
     digitalWrite(PIN_EN_COS, LOW);

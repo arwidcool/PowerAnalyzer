@@ -4,7 +4,9 @@
 #include <string.h>
 
 #include "board/Ads1115.h"
+#include "board/ChargePump.h"
 #include "board/Ovp.h"
+#include "board/PumpMon.h"
 #include "board/SelfTest.h"
 #include "board/Setpoints.h"
 #include "board/SourceEnable.h"
@@ -211,6 +213,15 @@ const char *Relay::closeK1()
     const uint32_t diff = out > tgt ? out - tgt : tgt - out;
     if (diff > CFG_RELAY_WINDOW_MV) {
         return "OUT+ not at the setpoint yet";
+    }
+    /* F28 12-15: K1 closed with the pump off left the range FETs off at 1 A (TEST-PLAN hazard 1). */
+    uint32_t pmv;
+    bool     sat;
+    if (!ChargePump::pumpOn()) {
+        return "charge pump off: 'pump 1' first";
+    }
+    if (!PumpMon::mv(pmv, sat, CFG_PUMP_VMON_MAX_AGE_MS) || (!sat && pmv < out + CFG_PUMP_K1_MIN_MV)) {
+        return "charge pump not up yet";
     }
     digitalWrite(PIN_RELAY_CTRL, HIGH);
     s_closed = true;

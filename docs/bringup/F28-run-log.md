@@ -22,9 +22,14 @@ Images: main `46d6b23` + the I-cache fix (commit after it). Data: `F28-data/`.
 | 28.15 | software `reboot` after 28.12 | console only at 460800 (half baud), `check clock`: HSE DOWN, PLL ok; boot table of that boot: clock OK | clock OK | FAIL: HSE ready flag lost after a clean boot, once [V]; cause not found [I] | 00:45 | LATEST |
 | 28.16 | 16 more software reboots (known-good, current build, after stream and DAC writes) | all clock OK, HSE 25 MHz | | not reproduced [V] | 00:50-01:05 | LATEST |
 | 28.17 | runtime HSE watch (Protect::task): HSERDY lost -> K1 open, EN_COS low, VSET 0, EN_LMR low, fault 52 `hse_lost` (error) | built, flashed, 6 reboots: no fault; the trip path itself not exercised (needs the crystal stopped) | | built [V], trip [HW] | 01:05 | LATEST |
+| 28.18 | stream current vs KP184 CC (`F28-data/acqcur.py`): 10 V, limit 1.5 A, `range auto`, KP 50/100/200/500/1000 mA | KP 0.049-1.0 A at 10.0 V, OUT+ 10.02 V; no load 98.7 uA (low range, 3 uA rms); with load no current samples: the stream stayed on low, every IN0 sample blanked as saturated. Cause: charge pump off (never turned on), range FETs could not switch; K1 closed and 1 A flowed anyway | stream follows the range | FAIL: K1 allowed with the pump off (TEST-PLAN hazard 1) [V] | 01:20 | superseded by 28.19 |
+| 28.19 | fix: `en cos 1` starts the pump; `k1 1` refused unless the pump is on and CHR_PMP_VCC >= OUT+ + 5 V | built, flashed, BOOT PASS 23; `en cos 1` + `k1 1` as before, K1 closed | | PASS [V] | 01:30 | LATEST |
+| 28.20 | rerun 28.18 (`F28-data/acqcur2.txt`) | auto-range to high, IN2: KP 50 / 100 / 199 / 500 / 999 mA -> board 27.8 / 76.6 / 176.2 / 478.6 / 983.0 mA (rms 4.1-4.5 mA at 400 kSPS); OUT+ 10.01 V; no fault, gaps 0 | within cal | stream PASS [V]; high range offset about -22 mA, slope +0.7 %: uncalibrated zero (open item 4, S14) | 01:32 | LATEST |
 
 ## Open
 
+- 28.20 high range reads about 22 mA low (uncalibrated INA_IN_LOW zero): S14 calibration.
+- Low and mid range stream readings vs a reference: need the Keithley in series (KP not valid below 50 mA).
 - 28.15 HSE lost once after a software reboot (1 of 17), cause unknown; watch in place (28.17). Scope the crystal if it recurs.
 - LCD bus at 200 MHz (5 ns data hold): waits for the panel.
 - I2C at 200 MHz: ADS1115 rung OK at boot; full checks open. USB3 and PD at 200 MHz need a host and a PD charger.
