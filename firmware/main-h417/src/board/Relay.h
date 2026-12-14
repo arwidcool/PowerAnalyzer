@@ -6,7 +6,8 @@
  *   RLY_FET (PD11)         the discharge FET: with RLY1 closed, PWR_OUT sees about 94 R to GND.
  * RLY1 and RLY_FET are off at boot. 'dis 1' (test stage S11) turns the discharge path on: RLY1 coil, settle
  * CFG_DISCHARGE_RLY1_MS, RLY_FET. Off: RLY_FET first, then RLY1. Refused while EN_COS is high, VSET is not 0 or
- * K1 is closed. Stops by itself below CFG_DISCHARGE_STOP_MV on SENSE+ (ADS1115 AIN0) and at the 10 s guard
+ * K1 is closed. Runs at least CFG_DISCHARGE_MIN_MS (1 s), then stops below CFG_DISCHARGE_STOP_MV on SENSE+ (ADS1115 AIN0;
+ * needs the sense lead on the cap, else the fixed 1 s) and at the 10 s guard
  * time-out CFG_DISCHARGE_MAX_MS (fault discharge_timeout). EN_COS, 'k1' and 'vout' are refused while it is on.
  *
  * 'k1 1' is refused unless EN_COS is high, the last self-test passed and none is running, and OUT+ (LDO_VOLT,

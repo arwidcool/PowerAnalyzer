@@ -237,6 +237,9 @@
 #define CFG_DISCHARGE_MAX_MS    10000u
 #define CFG_DISCHARGE_RLY1_MS      10u  /* RLY1 coil on to RLY_FET on: G5NB operate 7 ms max + margin [I: from memory, no datasheet in the repo] */
 #define CFG_DISCHARGE_FET_OFF_MS    1u  /* RLY_FET low to RLY1 coil low, so the contact opens with no current [I] */
+/* Minimum run: about 10 tau of 1000 uF on 94 R, so 15 V falls below 1 mV. Without the sense lead on the cap SENSE+
+ * reads about 0 and the 0.5 V check proves nothing: the path then runs this fixed time. R73/R74 are rated continuous. */
+#define CFG_DISCHARGE_MIN_MS    1000u
 #define CFG_DISCHARGE_STOP_MV     500u  /* early stop: SENSE+ below this (TEST-PLAN 11.3) */
 
 /* ============================================================ */

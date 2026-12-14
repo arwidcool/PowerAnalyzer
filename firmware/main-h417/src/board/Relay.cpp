@@ -54,7 +54,7 @@ void onSense(bool ok, void *)
     }
     s_senseMv   = senseMv();
     s_haveSense = true;
-    if (s_senseMv < (int32_t)CFG_DISCHARGE_STOP_MV) {
+    if (s_senseMv < (int32_t)CFG_DISCHARGE_STOP_MV && millis() - s_onMs >= CFG_DISCHARGE_MIN_MS) {
         startRelease("below 0.5 V");
     }
 }
@@ -106,8 +106,9 @@ void cmdDis(uint8_t argc, char **argv)
                 Debug::printf("  refused: %s\r\n", why);
                 return;
             }
-            Debug::printf("  discharge on: RLY1, FET in %lu ms, stop below 0.5 V or at %lu s\r\n",
-                          (unsigned long)CFG_DISCHARGE_RLY1_MS, (unsigned long)(CFG_DISCHARGE_MAX_MS / 1000u));
+            Debug::printf("  discharge on: RLY1, FET in %lu ms, stop below 0.5 V after %lu s, at most %lu s\r\n",
+                          (unsigned long)CFG_DISCHARGE_RLY1_MS, (unsigned long)(CFG_DISCHARGE_MIN_MS / 1000u),
+                          (unsigned long)(CFG_DISCHARGE_MAX_MS / 1000u));
             return;
         }
         if (strcmp(argv[1], "0") == 0) {
