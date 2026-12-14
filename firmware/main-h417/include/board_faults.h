@@ -26,6 +26,10 @@ enum FaultCode : uint8_t {
     /* S17/S18: codes 50-51 */
     FAULT_PANEL       = 50,   /* S17 panel link lost after it was up; arg = seconds without a frame */
     FAULT_TRIG        = 51,   /* S18 trigger capture lost edges (TIM10 CH4 overcapture); arg = count */
+    /* S15-PD: 42-45 belong to other agents (merge order) */
+    FAULT_PD_REFUSED  = 46,   /* S15 USB-C source has no 21 V 3 A: vSafe5V only, output blocked on USB; arg = reason (UsbPd kWhy) */
+    FAULT_PD_LOST     = 47,   /* S15 21 V contract gone with the output on from USB-C: output off; arg = reason */
+    /* S15-PD end */
 };
 
 /** A code's declared severity - the single source of truth, so a raise() site does not repeat it. */

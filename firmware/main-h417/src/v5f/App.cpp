@@ -19,6 +19,7 @@
 #include "board/ChargePump.h"
 #include "board/SourceEnable.h"
 #include "board/Spi2.h"
+#include "board/UsbPd.h"   /* S15-PD */
 #include "board_config.h"
 #include "board_info.h"
 #include "system/Console.h"
@@ -75,6 +76,10 @@ void begin(uint64_t faults)
     Console::add(Logic::cmds, Logic::kCmdCount);           /* S18 */
     DisplayLink::begin();   /* V3F runs the display; this side publishes values and forwards 'lcd', 'shot' */
     Console::add(DisplayLink::cmds, DisplayLink::kCmdCount);
+    /* S15-PD */
+    UsbPd::begin();
+    Console::add(UsbPd::cmds, UsbPd::kCmdCount);
+    /* S15-PD end */
 }
 
 void task()
@@ -99,6 +104,7 @@ void task()
     DisplayLink::task();
     PanelLink::task();   /* S17 */
     Logic::task();       /* S18 */
+    UsbPd::task();   /* S15-PD */
 }
 
 void haltSafe()
@@ -123,6 +129,10 @@ void haltSafe()
     Console::add(Fault::cmds, Fault::kCmdCount);
     DisplayLink::begin();
     Console::add(DisplayLink::cmds, DisplayLink::kCmdCount);
+    /* S15-PD: PD keeps answering the source, so a USB-powered board is not reset by it */
+    UsbPd::begin();
+    Console::add(UsbPd::cmds, UsbPd::kCmdCount);
+    /* S15-PD end */
     for (;;) {
         Console::task();
         Spi2::task();
@@ -135,6 +145,7 @@ void haltSafe()
         PumpMon::task();
         SelfTest::task();
         DisplayLink::task();   /* the display still shows the values and the fault */
+        UsbPd::task();         /* S15-PD */
     }
 }
 

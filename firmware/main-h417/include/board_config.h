@@ -24,7 +24,7 @@
 
 #define CFG_CONSOLE_LINE_MAX         64u
 #define CFG_CONSOLE_ARGS_MAX          6u
-#define CFG_CONSOLE_TABLES_MAX       20u
+#define CFG_CONSOLE_TABLES_MAX       24u
 
 #ifndef CFG_CONSOLE_SETTLE_MS
 #define CFG_CONSOLE_SETTLE_MS        50u
@@ -499,3 +499,38 @@
 #define CFG_TRIG_LEAD_CNT             8u   /* a pulse starts at least this many frames ahead (10 us) */
 #define CFG_TRIG_MIN_WIDTH_CNT        2u   /* the DMA rewrites the compare value between the two edges */
 #define CFG_TRIG_OUT_DEFAULT_US      10u
+
+/* ============================================================ */
+/*  S15-PD / F18 board/UsbPd - USB-C PD sink, 21 V 3 A only      */
+/*  On-chip USBPD (RM ch. 24), CC1 PB3 / CC2 PB4 AF4 (DS Table   */
+/*  2-2-17). TIM6 one-shot times the GoodCRC reply. Owner lock   */
+/*  2026-11-14: any other offer is refused, output stays off.    */
+/*  reports/S15-usbpd-report.md                                  */
+/* ============================================================ */
+#define CFG_PD_MV                 21000u  /* the one contract voltage (locked) */
+#define CFG_PD_MA                  3000u  /* the one contract current (locked) */
+#define CFG_PD_5V_MA                500u  /* refusal: vSafe5V request with Capability Mismatch, MCU only */
+#define CFG_PD_CC_AF                  4u  /* PB3 = CC1, PB4 = CC2, AF4 (DS Table 2-2-17) */
+#define CFG_PD_BIT_HZ            300000u  /* BMC 300 kbps (PD spec fBitRate 270-330 k) */
+/* RM 24.2.3: TX count = HCLK / bit rate / 2, RX count = HCLK / bit rate / 4 x 3, minus 1 as in the WCH header */
+#define CFG_PD_TX_CNT  ((CFG_HCLK_HZ / CFG_PD_BIT_HZ + 1u) / 2u - 1u)        /* 167 - 1: 299 kbps */
+#define CFG_PD_RX_CNT  (CFG_HCLK_HZ * 3u / (CFG_PD_BIT_HZ * 4u) - 1u)        /* 250 - 1 */
+#define CFG_PD_BUF_RX               512u  /* PHY max packet 510 B (RM 24.1), no length limit register */
+#define CFG_PD_RXQ                    4u  /* received messages queued for task(), power of 2 */
+#define CFG_PD_IFG_US                30u  /* tInterFrameGap >= 25 us, then GoodCRC (tTransmit <= 195 us) */
+#define CFG_PD_TIM_HZ           1000000u  /* TIM6 count rate; basic timers on HCLK (RM Fig 3-2) */
+#define CFG_PD_GC_WAIT_US          1100u  /* tReceive 0.9-1.1 ms: no GoodCRC by then, retry */
+#define CFG_PD_TX_MAX_US           5000u  /* longest SPR message is about 1.3 ms on the wire: no TX_END by then, PHY reset */
+#define CFG_PD_RETRIES                2u  /* nRetryCount (PD3) */
+#define CFG_PD_CC_POLL_MS             1u  /* CC comparators read once per ms */
+#define CFG_PD_ATTACH_MS            150u  /* tCCDebounce 100-200 ms */
+#define CFG_PD_DETACH_MS             20u  /* tPDDebounce 10-20 ms, CC low the whole time */
+#define CFG_PD_CC_QUIET_MS            2u  /* comparator level moved only this long after bus traffic */
+#define CFG_PD_WAIT_CAPS_MS         620u  /* tTypeCSinkWaitCap 310-620 ms */
+#define CFG_PD_SENDER_RESP_MS        30u  /* tSenderResponse 24-30 ms */
+#define CFG_PD_PS_TRANS_MS          550u  /* tPSTransition 450-550 ms (SPR) */
+#define CFG_PD_SINK_REQ_MS          100u  /* tSinkRequest after Wait */
+#define CFG_PD_HR_RECOVER_MS       3000u  /* after a Hard Reset: VBUS off, back on, caps again */
+#define CFG_PD_RESETS                 2u  /* nHardResetCount; Soft_Reset tries on USB power alone */
+#define CFG_PD_PPS_REFRESH_MS      8000u  /* PPS request repeated within tPPSTimeout 10 s */
+#define CFG_PD_PPS_TXNG_MAX_MS     1500u  /* PD3: SinkTxNG holds the refresh at most this long */

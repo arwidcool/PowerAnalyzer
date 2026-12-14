@@ -72,6 +72,16 @@ Smaller rings cost samples on a slow pass: the reader must stay within 16384 - 5
 linker script has no flash output section for it yet, so it still lands in ITCM through `*(.text.*)`. A
 `.text.cold` output in FLASH (open item 2, needs the I-cache) moves it with no source change.
 DMA2 ch1 display (V3F), ch2/ch3 panel UART, ch4 trigger; ch5-ch8 free. DMA1 ch1-ch8 are all taken.
+### V5F: S15 USB-C PD sink (board/UsbPd)
+
+| What | Where | Size | Note |
+|---|---|---|---|
+| `s_rx` | DTCM | 512 B | USBPD RX DMA. PHY max packet 510 B (RM 24.1) and no length limit register, so the full size |
+| `s_q`, `s_tx`, `s_gc`, state | DTCM | about 300 B | 4 received messages for task(), our message, GoodCRC |
+| code + strings | ITCM | about 5.2 KB | ISRs (USBPD, TIM6), rxMode, phySend, onRx are hot. Policy, parsing, console, init are marked `PD_COLD`: flash candidates once rule 2 allows code in flash |
+
+The USBPD DMA address register holds 21 bits (RM 24.2.17); DTCM 0x200C0000 is inside that window. That the
+USBPD master reaches DTCM is [I] (RM: the DMA bus reaches the TCMs), check at S15.3 (`pd` rx count).
 
 ## 3. Placement rules (every agent, every change)
 
