@@ -311,5 +311,5 @@ Low/mid falls with voltage because of the INA240 input bias step above ~3.5 V. M
 11. Hold release point (~24 mA) and hold timing uncalibrated.
 12. ADS1115 and zero-load calibration (S14).
 13. 2 h soak and hot/cold run (S0); main firmware clock choice (400/100 vs 400/200).
-14. S10-S19 not started (S9 done 12-14).
+14. S10-S19 not started (S9 done 12-14). Firmware for S11 (discharge, `dis`, `dis auto`) and S12 (acquisition, `acq`, `log`) written and merged 12-14 at ee0d2d2, not flashed: bench steps in `firmware/main-h417/reports/S11-discharge-report.md` and `S12-acq-report.md`.
 15. Board rework (10 changes, rework guide) parked to the end by the owner 12-14: not blocking; S14 calibration after it.
