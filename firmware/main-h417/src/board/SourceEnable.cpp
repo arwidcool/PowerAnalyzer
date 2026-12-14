@@ -12,6 +12,7 @@
 #include "board/UsbPd.h"   /* S15-PD */
 
 #include "board_pins.h"
+#include "pa_cold.h"
 
 namespace {
 
@@ -20,13 +21,13 @@ bool     s_cos    = false;
 bool     s_pgLast = false;
 uint32_t s_edgeMs = 0;   /* millis() at the last enable change */
 
-void report()
+PA_COLD void report()
 {
     Debug::printf("  EN_LMR %s, PG_LMR %s, EN_COS %s\r\n", s_on ? "high (buck on)" : "low (buck off)",
                   digitalRead(PIN_PG_LMR) ? "high" : "low", s_cos ? "high (LDO on)" : "low (LDO off)");
 }
 
-void cmdEn(uint8_t argc, char **argv)
+PA_COLD void cmdEn(uint8_t argc, char **argv)
 {
     const bool isLmr = argc >= 2 && strcmp(argv[1], "lmr") == 0;
     const bool isCos = argc >= 2 && strcmp(argv[1], "cos") == 0;
@@ -120,7 +121,7 @@ void SourceEnable::task()
 
 void SourceEnable::safe() { lmr(false); }   /* EN_COS off, then EN_LMR off */
 
-Ladder::Status SourceEnable::begin()
+PA_COLD Ladder::Status SourceEnable::begin()
 {
     digitalWrite(PIN_EN_LMR, LOW);   /* output register first: no glitch */
     pinMode(PIN_EN_LMR, OUTPUT);
@@ -133,7 +134,7 @@ Ladder::Status SourceEnable::begin()
     return Ladder::OK;
 }
 
-Ladder::Status SourceEnable::verify(char *detail, size_t n)
+PA_COLD Ladder::Status SourceEnable::verify(char *detail, size_t n)
 {
     if (pinModeRead(PIN_EN_LMR) != OUTPUT || (digitalRead(PIN_EN_LMR) != 0) != s_on) {
         Fmt::format(detail, n, "EN_LMR not driven %s", s_on ? "high" : "low");
@@ -156,7 +157,7 @@ Ladder::Status SourceEnable::verify(char *detail, size_t n)
     return Ladder::OK;
 }
 
-const Console::Cmd SourceEnable::cmds[] = {
+PA_COLD_DATA const Console::Cmd SourceEnable::cmds[] = {
     {"en", "en lmr|cos [0|1]: output buck, output LDO (interlocked)", cmdEn},
 };
 const uint8_t SourceEnable::kCmdCount = (uint8_t)(sizeof(SourceEnable::cmds) / sizeof(SourceEnable::cmds[0]));

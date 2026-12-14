@@ -13,6 +13,7 @@
 #include "fixmath.h"
 #include "board_config.h"
 #include "board_pins.h"
+#include "pa_cold.h"
 
 namespace {
 
@@ -75,7 +76,7 @@ void bootDone(bool ok, uint8_t, uint16_t code, void *)
 }
 
 /* volts with 6 decimals into b, and what the pin stands for */
-void printReading(uint8_t ch, uint16_t code)
+PA_COLD void printReading(uint8_t ch, uint16_t code)
 {
     char           b[16], c[16];
     const uint32_t uv = Adc51701::uvOf(code);
@@ -98,7 +99,7 @@ void cmdDone(bool ok, uint8_t ch, uint16_t code, void *)
     printReading(ch, code);
 }
 
-void cmdAdc(uint8_t argc, char **argv)
+PA_COLD void cmdAdc(uint8_t argc, char **argv)
 {
     char         *end = nullptr;
     const unsigned long ch = argc >= 2 ? strtoul(argv[1], &end, 0) : CFG_ADC_CHANNELS;
@@ -121,7 +122,7 @@ void cmdAdc(uint8_t argc, char **argv)
 
 namespace Adc51701 {
 
-Ladder::Status begin()
+PA_COLD Ladder::Status begin()
 {
     digitalWrite(PIN_ADC_CONVERSION, HIGH);   /* CNV idle high (100 k pull-up on the board too) */
     pinMode(PIN_ADC_CONVERSION, OUTPUT);
@@ -131,7 +132,7 @@ Ladder::Status begin()
     return Ladder::WAIT;
 }
 
-Ladder::Status verify(char *detail, size_t n)
+PA_COLD Ladder::Status verify(char *detail, size_t n)
 {
     task();
     if (Acq::owns()) {
@@ -224,7 +225,7 @@ void rearm() { s_cnvUs = micros(); }
 
 uint32_t uvOf(uint16_t code) { return (uint32_t)(((uint64_t)code * CFG_VREF_UV) >> CFG_ADC_BITS); }
 
-const Console::Cmd cmds[] = {
+PA_COLD_DATA const Console::Cmd cmds[] = {
     {"adc", "adc <ch>: one TPC51701 reading, 3 LDO_VOLT, 4 PSU_VMON", cmdAdc},
 };
 const uint8_t kCmdCount = (uint8_t)(sizeof(cmds) / sizeof(cmds[0]));

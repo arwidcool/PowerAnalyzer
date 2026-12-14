@@ -6,8 +6,9 @@
 #include "system/Debug.h"
 
 #include "board_pins.h"
+#include "pa_cold.h"
 
-Ladder::Status DebugUart::verify(char *detail, size_t n)
+PA_COLD Ladder::Status DebugUart::verify(char *detail, size_t n)
 {
     /* Read the peripheral, not our configuration. The pins must read AF: PB6 TX, PB5 RX is a floating input. */
     USART_TypeDef *u    = DBG_USART;

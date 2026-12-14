@@ -100,6 +100,8 @@ SECTIONS
 	   Must come before .highcode: ld gives an input section to the first statement that matches it.
 	   include/pa_cold.h: PA_COLD -> .text.cold (its strings and switch tables -> .rodata.cold.*),
 	   PA_COLD_DATA -> .rodata.cold.data. GCC's own cold functions -> .text.unlikely.*.
+	   All string literals too: they are only printed or compared by console code, so the 16-cycle flash read costs
+	   nothing that is timed (at most about 40 ns a byte at 400 MHz, I-cache does not cover data reads).
 	   Run through the V5F I-cache, turned on in Arduino_h417.cpp icacheOn() (CSR 0xBC2, RM 4.2.3.9).
 	   Never: interrupt handlers, task() bodies, per-frame code (those stay in .highcode = ITCM). */
 	.flashcode :
@@ -109,6 +111,7 @@ SECTIONS
 		*(.text.cold .text.cold.*)
 		*(.text.unlikely .text.unlikely.*)
 		*(.rodata.cold .rodata.cold.*)
+		*(.rodata.str1.* .rodata.*.str1.*)   /* every string literal: only printed, never timed */
 		. = ALIGN(4);
 		PROVIDE(_flashcode_end = .);
 	} >FLASH AT>FLASH

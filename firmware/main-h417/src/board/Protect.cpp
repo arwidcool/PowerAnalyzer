@@ -14,6 +14,7 @@
 #include "board_config.h"
 #include "board_faults.h"
 #include "board_pins.h"
+#include "pa_cold.h"
 
 namespace {
 
@@ -79,7 +80,7 @@ void onVin(bool ok, uint8_t, uint16_t code, void *)
     s_low.update(s_vinMv);
 }
 
-void cmdFold(uint8_t argc, char **argv)
+PA_COLD void cmdFold(uint8_t argc, char **argv)
 {
     if (argc >= 2) {
         if (argv[1][0] != '0' && argv[1][0] != '1') {
@@ -95,7 +96,7 @@ void cmdFold(uint8_t argc, char **argv)
                   Protect::foldArmed() ? ", armed" : "");
 }
 
-void cmdSupply(uint8_t, char **)
+PA_COLD void cmdSupply(uint8_t, char **)
 {
     char a[12];
     uint32_t mv;
@@ -185,7 +186,7 @@ void Protect::task()
     }
 }
 
-const Console::Cmd Protect::cmds[] = {
+PA_COLD_DATA const Console::Cmd Protect::cmds[] = {
     {"fold", "fold [0|1]: short guard, trips K1 and EN_COS", cmdFold},
     {"supply", "supply: 24 V input and the supply-drop fault", cmdSupply},
 };

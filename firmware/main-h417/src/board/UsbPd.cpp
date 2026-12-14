@@ -798,7 +798,7 @@ void UsbPd::task()
     }
 }
 
-const Console::Cmd UsbPd::cmds[] = {
+PA_COLD_DATA const Console::Cmd UsbPd::cmds[] = {
     {"pd", "pd: USB-C PD state, offers, contract", cmdPd},
 };
 const uint8_t UsbPd::kCmdCount = (uint8_t)(sizeof(UsbPd::cmds) / sizeof(UsbPd::cmds[0]));

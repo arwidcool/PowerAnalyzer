@@ -7,10 +7,11 @@
 #include "system/Debug.h"
 
 #include "board_config.h"
+#include "pa_cold.h"
 
 namespace {
 
-void cmdCores(uint8_t, char **)
+PA_COLD void cmdCores(uint8_t, char **)
 {
     const SharedDisp &d = g_mailbox.disp;
     Debug::printf("  V5F %lu MHz  V3F %lu MHz  display %s  beat %lu  mailbox %s\r\n",
@@ -23,7 +24,7 @@ void cmdCores(uint8_t, char **)
 
 /* Tells V3F this core runs. Returns WAIT: the ladder polls verify() once per pass until the V3F beat moves or the
  * rung's budget (CFG_V3F_UP_TIMEOUT_MS) runs out. */
-Ladder::Status Cores::begin()
+PA_COLD Ladder::Status Cores::begin()
 {
     g_mailbox.v5f_hclk_hz = SystemCoreClock;
     mboxFence();
@@ -33,7 +34,7 @@ Ladder::Status Cores::begin()
 
 /* Up = mailbox magic right, display magic set and the beat moved since the last look. Never waits: a beat that has
  * not moved for less than CFG_V3F_BEAT_MS is WAIT, longer is stuck. */
-Ladder::Status Cores::verify(char *detail, size_t n)
+PA_COLD Ladder::Status Cores::verify(char *detail, size_t n)
 {
     static uint32_t s_beat, s_at;
     static bool     s_seen;
@@ -64,7 +65,7 @@ Ladder::Status Cores::verify(char *detail, size_t n)
     return Ladder::OK;
 }
 
-const Console::Cmd Cores::cmds[] = {
+PA_COLD_DATA const Console::Cmd Cores::cmds[] = {
     {"cores", "both cores: clocks, display core state, beat", cmdCores},
 };
 const uint8_t Cores::kCmdCount = (uint8_t)(sizeof(Cores::cmds) / sizeof(Cores::cmds[0]));

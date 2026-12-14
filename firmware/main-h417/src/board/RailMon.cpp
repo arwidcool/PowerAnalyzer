@@ -179,7 +179,7 @@ PA_COLD Ladder::Status RailMon::verify(char *detail, size_t n)
     return s_timeouts ? Ladder::WARN : Ladder::OK;
 }
 
-const Console::Cmd RailMon::cmds[] = {
+PA_COLD_DATA const Console::Cmd RailMon::cmds[] = {
     {"rails", "rails: 24 V in, PSU_OK, USB_DET, PD_OK", cmdRails},
 };
 const uint8_t RailMon::kCmdCount = (uint8_t)(sizeof(RailMon::cmds) / sizeof(RailMon::cmds[0]));

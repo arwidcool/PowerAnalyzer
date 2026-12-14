@@ -14,6 +14,7 @@
 #include "fixmath.h"
 #include "board_config.h"
 #include "board_pins.h"
+#include "pa_cold.h"
 
 namespace {
 
@@ -72,7 +73,7 @@ uint32_t rampStep()
 /* micro-volts for a code on a 2.5 V full scale */
 uint32_t codeUv(uint32_t code, uint32_t bits) { return (uint32_t)(((uint64_t)code * CFG_VREF_UV) >> bits); }
 
-void printUv(const char *label, uint32_t uv)
+PA_COLD void printUv(const char *label, uint32_t uv)
 {
     Debug::printf("%s %lu.%06lu V", label, (unsigned long)(uv / 1000000u), (unsigned long)(uv % 1000000u));
 }
@@ -87,7 +88,7 @@ bool parseCode(uint8_t argc, char **argv, uint8_t idx, uint32_t max, uint32_t &o
     return true;
 }
 
-void cmdVref(uint8_t argc, char **argv)
+PA_COLD void cmdVref(uint8_t argc, char **argv)
 {
     uint32_t v;
     if (parseCode(argc, argv, 1, 1u, v)) {
@@ -97,7 +98,7 @@ void cmdVref(uint8_t argc, char **argv)
     Debug::printf("  EN_VREF %s\r\n", s_vrefOn ? "high (reference on)" : "low (reference off)");
 }
 
-void cmdVset(uint8_t argc, char **argv)
+PA_COLD void cmdVset(uint8_t argc, char **argv)
 {
     uint32_t c;
     if (argc >= 3 && parseCode(argc, argv, 2, 65535u, c)) {
@@ -147,7 +148,7 @@ uint32_t uvToCode(uint32_t uv)
     return c > (1u << BITS) - 1u ? (1u << BITS) - 1u : c;
 }
 
-void cmdVout(uint8_t argc, char **argv)
+PA_COLD void cmdVout(uint8_t argc, char **argv)
 {
     uint32_t mv;
     if (argc < 2 || !parseMilli(argv[1], mv) || mv > CFG_VOUT_MAX_MV) {
@@ -168,7 +169,7 @@ void cmdVout(uint8_t argc, char **argv)
                   (unsigned long)(rate / 1000u), (unsigned long)(rate % 1000u));
 }
 
-void cmdIset(uint8_t argc, char **argv)
+PA_COLD void cmdIset(uint8_t argc, char **argv)
 {
     uint32_t c;
     if (argc >= 3 && strcmp(argv[1], "ma") == 0) {
@@ -284,7 +285,7 @@ void Setpoints::safe()
     isetRaw(0u);
 }
 
-Ladder::Status Setpoints::begin()
+PA_COLD Ladder::Status Setpoints::begin()
 {
     digitalWrite(PIN_EN_VREF, HIGH);
     pinMode(PIN_EN_VREF, OUTPUT);
@@ -306,7 +307,7 @@ Ladder::Status Setpoints::begin()
     return Ladder::WAIT;    /* verify() says OK once VSET 0 is clocked in */
 }
 
-Ladder::Status Setpoints::verify(char *detail, size_t n)
+PA_COLD Ladder::Status Setpoints::verify(char *detail, size_t n)
 {
     if (digitalRead(PIN_EN_VREF) != HIGH || pinModeRead(PIN_DAC_SYNCH) != OUTPUT) {
         Fmt::format(detail, n, "EN_VREF %s, DAC_SYNCH not driven", digitalRead(PIN_EN_VREF) ? "high" : "LOW");
@@ -325,7 +326,7 @@ Ladder::Status Setpoints::verify(char *detail, size_t n)
     return Ladder::OK;
 }
 
-const Console::Cmd Setpoints::cmds[] = {
+PA_COLD_DATA const Console::Cmd Setpoints::cmds[] = {
     {"vref", "vref [0|1]: 2.5 V reference enable", cmdVref},
     {"vset", "vset raw <code>: VSET DAC8551, 0..65535", cmdVset},
     {"iset", "iset raw <code> | iset ma <mA>: ISET DAC (CC limit, uncalibrated)", cmdIset},

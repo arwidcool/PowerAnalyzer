@@ -5,6 +5,7 @@
 #include "system/Debug.h"
 #include "system/Hal.h"
 #include "system/Ladder.h"
+#include "pa_cold.h"
 
 /* Weak default. WP2 supplies the strong one from include/board_faults.h. */
 extern "C" __attribute__((weak)) const char *faultRuntimeName(uint8_t code)
@@ -30,7 +31,7 @@ static uint8_t  s_dropped;
 
 static uint32_t uptimeSeconds() { return Hal::millis() / 1000u; }
 
-void begin(Store *store, bool fresh)
+PA_COLD void begin(Store *store, bool fresh)
 {
     s_store = store;
     s_live  = 0;
@@ -137,7 +138,7 @@ const char *sevName(uint8_t sev)
     }
 }
 
-void report()
+PA_COLD void report()
 {
     Debug::printf("  live   : ");
     if (s_live == 0u) {
@@ -185,7 +186,7 @@ void report()
 
 namespace {
 
-void cmdCrash(uint8_t, char **)
+PA_COLD void cmdCrash(uint8_t, char **)
 {
     /* 0xFFFFFFF0 is unimplemented on this part - the bus fault it raises has
      * nowhere to go (BFHFNMIGN is 0 out of reset) and escalates straight to
@@ -197,7 +198,7 @@ void cmdCrash(uint8_t, char **)
 
 }  // namespace
 
-const Console::Cmd cmds[] = {
+PA_COLD_DATA const Console::Cmd cmds[] = {
     { "crash", "deliberate HardFault - proves the capture path", cmdCrash },
 };
 const uint8_t kCmdCount = (uint8_t)(sizeof(cmds) / sizeof(cmds[0]));

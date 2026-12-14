@@ -7,6 +7,7 @@
 #include "system/Fault.h"
 #include "system/Hal.h"
 #include "system/Ladder.h"
+#include "pa_cold.h"
 
 extern "C" __attribute__((weak)) void conbatRetainReport(void)
 {
@@ -45,7 +46,7 @@ void cmdHelp(uint8_t, char **) { help(); }
 
 void cmdBoot(uint8_t, char **) { Ladder::reprint(); }
 
-void cmdCheck(uint8_t argc, char **argv)
+PA_COLD void cmdCheck(uint8_t argc, char **argv)
 {
     /* `check` alone walks the table; `check <rung>` re-reads one. The rung is
      * given by number because that is also its fault code. */
@@ -58,7 +59,7 @@ void cmdCheck(uint8_t argc, char **argv)
 
 void cmdFaults(uint8_t, char **) { Fault::report(); }
 
-void cmdClear(uint8_t, char **)
+PA_COLD void cmdClear(uint8_t, char **)
 {
     Fault::clearAll();
     Debug::print("  live faults and log cleared; counters kept\r\n");
@@ -72,7 +73,7 @@ void cmdStay(uint8_t, char **)   { conbatStayCommand(); }
 bool     s_rebootPending;
 uint32_t s_rebootAt;
 
-void cmdReboot(uint8_t, char **)
+PA_COLD void cmdReboot(uint8_t, char **)
 {
     Debug::print("  rebooting\r\n");
     s_rebootPending = true;
@@ -100,7 +101,7 @@ void imageInfo(uint32_t &len, uint32_t &crc)
     crc = s_crc;
 }
 
-void cmdVer(uint8_t, char **)
+PA_COLD void cmdVer(uint8_t, char **)
 {
     uint32_t id[3], img_len, img_crc;
     Hal::uid(id);
@@ -170,7 +171,7 @@ void prompt() { Debug::print("> "); }
 
 }  // namespace
 
-void begin()
+PA_COLD void begin()
 {
     s_tables  = 0;
     s_len     = 0;
@@ -218,7 +219,7 @@ void exec(char *line)
     }
 }
 
-void help()
+PA_COLD void help()
 {
     for (uint8_t t = 0; t < s_tables; t++) {
         for (uint8_t i = 0; i < s_count[t]; i++) {

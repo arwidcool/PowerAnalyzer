@@ -468,7 +468,7 @@ PA_COLD void setLed(uint8_t idx, uint8_t mode, uint8_t colour)
     }
 }
 
-const Console::Cmd cmds[] = {
+PA_COLD_DATA const Console::Cmd cmds[] = {
     {"panel", "panel [led|bl|rtc|loop]: front-panel link", cmdPanel},
 };
 const uint8_t kCmdCount = (uint8_t)(sizeof(cmds) / sizeof(cmds[0]));

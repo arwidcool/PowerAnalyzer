@@ -251,7 +251,7 @@ PA_COLD void enable(bool on)
 
 PA_COLD bool enabled() { return s_logic; }
 
-const Console::Cmd cmds[] = {
+PA_COLD_DATA const Console::Cmd cmds[] = {
     {"logic", "logic [on|off]: 8-channel port", cmdLogic},
     {"trig", "trig [in|out|off|status]: trigger port", cmdTrig},
 };

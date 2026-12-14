@@ -6,6 +6,7 @@
 #include "system/Debug.h"
 #include "system/Fault.h"
 #include "system/Hal.h"
+#include "pa_cold.h"
 
 /* Weak: a board with no retained block still boots and reports #0. The Field
  * Unit's src/core/Retain.cpp supplies the strong one. */
@@ -144,7 +145,7 @@ namespace {
  * on the same line. Debug::emit() now flags that with <TRUNC> rather than
  * losing it quietly, but the fix is still one line per call.
  */
-void printHeader()
+PA_COLD void printHeader()
 {
     uint32_t id[3];
     Hal::uid(id);
@@ -161,7 +162,7 @@ void printHeader()
     Debug::rule('=');
 }
 
-void printFooter(const uint8_t *tally, uint32_t total01)
+PA_COLD void printFooter(const uint8_t *tally, uint32_t total01)
 {
     const char *verdict = (s_verdict == Ladder::Verdict::Ok)       ? "PASS"
                           : (s_verdict == Ladder::Verdict::Degraded) ? "DEGRADED"
@@ -335,7 +336,7 @@ bool Ladder::task()
     return false;
 }
 
-void Ladder::reprint()
+PA_COLD void Ladder::reprint()
 {
     Debug::rule('-');
     for (uint8_t i = 0; i < kStepCount; i++) {
