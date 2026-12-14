@@ -232,7 +232,9 @@
 
 /* S11 discharge path: RLY1 (Omron G5NB-1A, coil from +12V, low side RELAY_CTRL_FET) then RLY_FET.
  * PWR_OUT -> RLY1 contact -> 2 x 47 R -> RLY_FET -> GND: 94 R, 160 mA and 2.4 W at 15 V (TEST-PLAN S11). */
-#define CFG_DISCHARGE_MAX_MS      200u  /* hard time-out of one pulse, counted from RLY_FET on (TEST-PLAN S11 safety) */
+/* Guard time-out of one pulse, from RLY_FET on: catches a DUT that keeps driving the posts. The pulse normally ends
+ * by itself below CFG_DISCHARGE_STOP_MV. R73/R74 are 2 W each, 1.3 W at 15.6 V continuous (owner 12-14). */
+#define CFG_DISCHARGE_MAX_MS    10000u
 #define CFG_DISCHARGE_RLY1_MS      10u  /* RLY1 coil on to RLY_FET on: G5NB operate 7 ms max + margin [I: from memory, no datasheet in the repo] */
 #define CFG_DISCHARGE_FET_OFF_MS    1u  /* RLY_FET low to RLY1 coil low, so the contact opens with no current [I] */
 #define CFG_DISCHARGE_STOP_MV     500u  /* early stop: SENSE+ below this (TEST-PLAN 11.3) */

@@ -106,8 +106,8 @@ void cmdDis(uint8_t argc, char **argv)
                 Debug::printf("  refused: %s\r\n", why);
                 return;
             }
-            Debug::printf("  discharge on: RLY1, FET in %lu ms, stop below 0.5 V or at %lu ms\r\n",
-                          (unsigned long)CFG_DISCHARGE_RLY1_MS, (unsigned long)CFG_DISCHARGE_MAX_MS);
+            Debug::printf("  discharge on: RLY1, FET in %lu ms, stop below 0.5 V or at %lu s\r\n",
+                          (unsigned long)CFG_DISCHARGE_RLY1_MS, (unsigned long)(CFG_DISCHARGE_MAX_MS / 1000u));
             return;
         }
         if (strcmp(argv[1], "0") == 0) {
