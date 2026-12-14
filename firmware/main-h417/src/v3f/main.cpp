@@ -2,7 +2,8 @@
  * main.cpp - the V3F image: boot and display (owner 2026-12-14). V5F is the main core: src/v5f/main.cpp.
  *
  * V3F boots first, so it does what only the boot core can, then wakes V5F:
- *   1. SystemInit(): HSE + PLL, the clock tree of both cores. VIO18 LDO off before any pin (board/Vio).
+ *   1. SystemInit(): HSE + PLL, the clock tree of both cores (HCLK 200 MHz with PA_HCLK_200, busClock()). VIO18 LDO
+ *      off before any pin (board/Vio).
  *   2. Every write to a shared read-modify-write register V3F will ever need: RCC enables, its pins (FSMC bus, TE,
  *      OE_BUF, TFT_RST, SD card), the TE EXTI line, its interrupt lines (TIM7, DMA2 ch1, SDMMC). After the wake
  *      V3F writes only its own peripherals and atomic set/clear registers (DATA/DUAL_CORE.md).
@@ -35,12 +36,30 @@ extern "C" void HardFault_Handler(void)
     }
 }
 
+static_assert(CFG_HCLK_HZ <= CFG_HCLK_MAX_HZ, "HCLK over the DS Table 3-2 maximum");
+static_assert(CFG_HCLK_HZ / CFG_FLASH_DIV <= CFG_FLASH_MAX_HZ, "flash clock over RM 46.4.1 SCK_CFG");
+static_assert(CFG_FPRE_DIV == 2u || CFG_FPRE_DIV == 4u, "FPRE: SDK preset 4 or 2");
+
+/* PA_HCLK_200: the SDK has no 400/200 SystemInit, so V3F moves FPRE from 4 to 2 after it, before V5F wakes and
+ * before any peripheral starts. Flash to HCLK / 4 first (RM 46.4.1), then the bus. Same order as the S0 soak [V].
+ * Only on the PLL: with HSE down SystemInit stays on HSI and Clock::verify reports it. */
+static void busClock()
+{
+#if PA_HCLK_200
+    if ((RCC->CFGR0 & RCC_SWS) == RCC_SWS_PLL) {
+        FLASH->ACTLR = (FLASH->ACTLR & ~3u) | FLASH_ACTLR_LATENCY_HCLK_DIV4;
+        RCC->CFGR0   = (RCC->CFGR0 & ~RCC_FPRE) | RCC_FPRE_DIV2;
+    }
+#endif
+}
+
 int main(void)
 {
     /* C++ global constructors. WCH's startup is C only and never calls this (AGENTS.md). */
     __libc_init_array();
 
     SystemInit();
+    busClock();
     SystemAndCoreClockUpdate();
     Vio::begin();   /* I/O LDO off before any pin is configured (board/Vio.h) */
 

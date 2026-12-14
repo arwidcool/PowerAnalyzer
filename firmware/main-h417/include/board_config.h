@@ -45,12 +45,36 @@
 /*  core drives them: derive every peripheral clock from         */
 /*  CFG_HCLK_HZ, never from SystemCoreClock (400 MHz on V5F).    */
 /* ============================================================ */
+/* Clock choice (RESULTS open item 13), one build switch: PA_HCLK_200 = 1 (envs main_v3f_200 / main_v5f_200) gives
+ * HCLK 200 MHz, default 100 MHz. Every peripheral constant below derives from CFG_HCLK_HZ and has a static_assert
+ * on its limit. reports/CLK-200-report.md */
+#ifndef PA_HCLK_200
+#define PA_HCLK_200 0
+#endif
 #define CFG_SYSCLK_HZ         400000000u  /* SYSCLK_400M_CoreCLK_V5F_400M_V3F_100M_HSE: PLL 25 MHz x 16 */
 #define CFG_V5F_HZ            400000000u  /* SYSCLK / HPRE 1 */
-#define CFG_HCLK_HZ           100000000u  /* SYSCLK / FPRE 4: bus and peripheral clock, = V3F core clock */
+#if PA_HCLK_200
+#define CFG_FPRE_DIV                  2u  /* v3f/main.cpp switches FPRE 4 -> 2 after the SDK SystemInit */
+#define CFG_FLASH_DIV                 4u  /* FLASH_ACTLR SCK_CFG 10: flash clock HCLK / 4 = 50 MHz */
+#else
+#define CFG_FPRE_DIV                  4u  /* the SDK SystemInit preset */
+#define CFG_FLASH_DIV                 2u  /* SDK preset, SCK_CFG 01: flash clock HCLK / 2 = 50 MHz */
+#endif
+#define CFG_HCLK_HZ           (CFG_SYSCLK_HZ / CFG_FPRE_DIV)  /* bus and peripheral clock, = V3F core clock */
 #define CFG_V3F_HZ            CFG_HCLK_HZ
+/* DS Table 3-2: F_HCLK max 160 MHz at LDO_VDDK 011 (rated), 200 MHz at 101 (performance). 200 at rated passed the
+ * S0 soak, margin to 250 MHz [V]; past the DS rating. RM 46.4.1 SCK_CFG: flash read at 75 MHz per clock at most. */
+#define CFG_HCLK_MAX_HZ       200000000u
+#define CFG_FLASH_MAX_HZ       75000000u
 #define CFG_SDMMC_SRC_HZ      CFG_SYSCLK_HZ  /* RM Figure 3-2: SYSPLL_SEL feeds the SDMMC, before HPRE */
 #define CFG_UART_BAUD_TOL_PCT         2u
+/* USART on HCLK, 16x oversampling: BRR = HCLK / baud rounded, at least 16 (mantissa 1), 16 bits. The baud error
+ * stays inside CFG_UART_BAUD_TOL_PCT. Checked by static_assert where each USART starts. */
+#define CFG_UART_BRR(baud)     ((CFG_HCLK_HZ + (baud) / 2u) / (baud))
+#define CFG_UART_BAUD_OK(baud) (CFG_UART_BRR(baud) >= 16u && CFG_UART_BRR(baud) <= 0xFFFFu &&                       \
+                                (CFG_HCLK_HZ / CFG_UART_BRR(baud) > (baud) ? CFG_HCLK_HZ / CFG_UART_BRR(baud) - (baud) \
+                                                                          : (baud) - CFG_HCLK_HZ / CFG_UART_BRR(baud)) * 100u <= \
+                                    (baud) * CFG_UART_BAUD_TOL_PCT)
 
 /* ============================================================ */
 /*  board/Vio - VIO18 hard-tied to VDDIO (+3.3V) on the board.   */
@@ -102,6 +126,7 @@
 #define CFG_SPI2_MARGIN_US        200u  /* a transfer this long past its frame time is stalled (F27) */
 #define CFG_SPI2_RETRIES            3u  /* restarts before FAULT_SPI2 */
 #define CFG_DAC8551_MAX_HZ   20000000u  /* part max 30 MHz; SCK = HCLK / 2^(BR+1) at or under this */
+#define CFG_DAC8551_PART_MAX_HZ 30000000u
 
 /* ============================================================ */
 /*  board/ChargePump - range-FET gate supply on CHRG_PWM (PE0)    */
@@ -149,12 +174,12 @@
 #define CFG_DMAREQ_I2C4_RX         80u
 
 /* I2C4 on SCL PD12 / SDA PD13, AF4 (DS pin table). Fast mode, duty 2: SCL = HCLK / (3 x CCR) (RM 21.12.8).
- * I2C4 runs on HCLK 100 MHz (RM 3.3.1 Figure 3-2), also when V5F drives it. */
+ * I2C4 runs on HCLK (RM 3.3.1 Figure 3-2), also when V5F drives it. FREQ field capped at 60 (RM 21.12.2). */
 #define CFG_I2C4_AF                 4u
 #define CFG_I2C_HZ             400000u  /* ADS1115 and BL24C32: fast mode */
 #define CFG_I2C_FREQ_MHZ   ((CFG_HCLK_HZ / 1000000u) > 60u ? 60u : (CFG_HCLK_HZ / 1000000u))  /* RM: 4..60 */
-#define CFG_I2C_CCR        ((CFG_HCLK_HZ + 3u * CFG_I2C_HZ - 1u) / (3u * CFG_I2C_HZ))  /* 84: 396.8 kHz */
-#define CFG_I2C_TRISE      (CFG_HCLK_HZ / 1000000u * 300u / 1000u + 1u)  /* 300 ns fast-mode rise + 1 */
+#define CFG_I2C_CCR        ((CFG_HCLK_HZ + 3u * CFG_I2C_HZ - 1u) / (3u * CFG_I2C_HZ))  /* 84 / 167: 396.8 / 399.2 kHz */
+#define CFG_I2C_TRISE      (CFG_HCLK_HZ / 1000000u * 300u / 1000u + 1u)  /* 300 ns fast-mode rise + 1: 31 / 61, max 63 */
 #define CFG_I2C_TIMEOUT_MS          5u  /* a transfer still open after this is reset */
 #define CFG_I2C_MAX_BYTES          34u  /* S14: 2 address bytes + a 32 B EEPROM page */
 
@@ -185,6 +210,7 @@
 /* TPC51701 on SPI2, CNV on ADC_CONVERSION (PB12) as the frame select. Mode 0. CFG readback on (RB=0), so every
  * 32-bit frame returns 16 data bits then the 14-bit CFG of that conversion (TPC51701 ds p13-15). */
 #define CFG_TPC51701_MAX_HZ  15000000u  /* tSCK >= tDSDO + 2 ns: 55 MHz part max; 12.5 MHz here */
+#define CFG_TPC51701_PART_MAX_HZ 55000000u
 #define CFG_ADC_CFG_BASE       0x3C58u  /* CFG=1, INCC=111 unipolar to GND, BW full, REF=011 ext + buffer, RB=0 */
 #define CFG_ADC_CH_SHIFT            7u
 #define CFG_ADC_RB_MASK        0x1FFEu  /* compared on readback: INCC, INx, BW, REF, SEQ */
@@ -254,9 +280,14 @@
 #define CFG_PUMP_ADC_MAX_CODE    4095u
 #define CFG_PUMP_VMON_DIV_PPM   90909u  /* 10 k / (100 k + 10 k) on CHR_PMP_VCC */
 /* ADCCLK = HCLK / PPRE2 / ADCPRE (RM 3.4.2 RCC_CFGR0, SDK RCC_ADCHCLKCLKAsSourceConfig). ADCSRC 0 = HCLK,
- * ADCPRE 00 = /2, PPRE2 0xx = /1 (SystemInit clears it; TIM1/8/9/10 share it: read, never written here). */
-#define CFG_PUMP_ADCPRE_DIV         2u
-#define CFG_PUMP_ADCCLK_HZ   (CFG_HCLK_HZ / CFG_PUMP_ADCPRE_DIV)  /* 50 MHz; DS Table 3-48: 14..80 MHz */
+ * ADCPRE from CFG_PUMP_ADCPRE_DIV, PPRE2 0xx = /1 (SystemInit clears it; TIM1/8/9/10 share it: read, never written here). */
+#define CFG_ADCCLK_MAX_HZ    80000000u  /* DS Table 3-48, RM 3.4.2 ADCPRE note */
+#define CFG_ADCCLK_MIN_HZ    14000000u
+/* ADCPRE /2, /4, /6, /8 (RM 3.4.2): the smallest that keeps ADCCLK at or under 80 MHz. /2 at 100 MHz, /4 at 200. */
+#define CFG_PUMP_ADCPRE_DIV  (CFG_HCLK_HZ / 2u <= CFG_ADCCLK_MAX_HZ ? 2u : CFG_HCLK_HZ / 4u <= CFG_ADCCLK_MAX_HZ ? 4u : \
+                              CFG_HCLK_HZ / 6u <= CFG_ADCCLK_MAX_HZ ? 6u : 8u)
+#define CFG_PUMP_ADCPRE_BITS ((CFG_PUMP_ADCPRE_DIV / 2u - 1u) << 14)   /* RCC_CFGR0 ADCPRE[15:14] */
+#define CFG_PUMP_ADCCLK_HZ   (CFG_HCLK_HZ / CFG_PUMP_ADCPRE_DIV)  /* 50 MHz at both clocks; DS Table 3-48: 14..80 MHz */
 #define CFG_RCC_PPRE2_DIV_BIT  0x00002000u  /* PPRE2[2] = 1: HCLK divided before the ADC */
 /* CTLR2 bits the SDK header does not name (RM 11.3.3) */
 #define CFG_ADC_CTLR2_LP       0x00000080u  /* ADC_LP: low power, for under 2 MHz sampling */
@@ -350,7 +381,7 @@
 #define CFG_LCD_CMD_ADDR   0x60000000u   /* D/CX = A19 low */
 #define CFG_LCD_DATA_ADDR  0x60080000u   /* D/CX = A19 high: 8-bit bus, HADDR[25:0] 1:1 (RM Table 40-3) */
 /* ---- OPT-V3F display (12-15): bus timing. reports/OPT-V3F-display-report.md ----
- * Mode 1 write (RM 40.4, Fig 40-4), HCLK 100 MHz = 10 ns (the FMC is on the HB bus, HCLK: RM 3.3.1 Figure 3-2):
+ * Mode 1 write (RM 40.4, Fig 40-4), one HCLK = 10 ns at 100 MHz, 5 ns at 200 (FMC on HCLK: RM 3.3.1 Figure 3-2):
  * ADDSET with NWE high, DATAST with NWE low, then 1 HCLK hold. Cycle = ADDSET + DATAST + 1. No BUSTURN between two
  * writes to the same bank (RM BTR BUSTURN). ILI9488 17.4.1 limits against 2 + 2 + 1 = 5 HCLK = 50 ns (20 MB/s):
  *   twc >= 30: 50 ns   twrl >= 15: DATAST 20 ns   twrh >= 15: hold + ADDSET 30 ns   tcs >= 15: ADDSET 20 ns
@@ -358,10 +389,15 @@
  * Every line passes the 74LVC16244A (tpd 1.5-4.5 ns at 3.3 V, output skew <= 1 ns, NXP datasheet [I]) and 100 R into
  * the 120 mm FFC: edges shift together, pulse widths lose about 1-3 ns [I]. twrl 20 ns keeps 5 ns over the limit. [HW]
  * Fallback if 'lcd screen bars' shows wrong pixels: ADDSET 2 DATAST 3 (60 ns), then 3 / 5 (90 ns, the F23 value). */
-#define CFG_LCD_ADDSET              2u
-#define CFG_LCD_DATAST              2u   /* RM: > 0 in mode 1 */
+/* ADDSET and DATAST from these phase times (2 / 2 at 100 MHz, 4 / 4 = 45 ns per byte at 200 MHz). */
+#define CFG_LCD_ADDSET_NS          20u   /* tcs >= 15 ns + 5 ns for the buffer and FFC */
+#define CFG_LCD_DATAST_NS          20u   /* twrl >= 15 ns + 5 ns */
+#define CFG_LCD_TDHT_NS            10u   /* ILI9488 17.4.1 data hold; the FMC holds 1 HCLK (RM Fig 40-4) */
+#define CFG_LCD_HCLK_NS     (1000000000u / CFG_HCLK_HZ)
+#define CFG_LCD_ADDSET     ((CFG_LCD_ADDSET_NS + CFG_LCD_HCLK_NS - 1u) / CFG_LCD_HCLK_NS)
+#define CFG_LCD_DATAST     ((CFG_LCD_DATAST_NS + CFG_LCD_HCLK_NS - 1u) / CFG_LCD_HCLK_NS)   /* RM: > 0 in mode 1 */
 #define CFG_LCD_BUSTURN             1u   /* only between different banks or read/write: never inside a stream */
-#define CFG_LCD_BYTE_NS   ((CFG_LCD_ADDSET + CFG_LCD_DATAST + 1u) * (1000000000u / CFG_HCLK_HZ))   /* 50 ns */
+#define CFG_LCD_BYTE_NS   ((CFG_LCD_ADDSET + CFG_LCD_DATAST + 1u) * CFG_LCD_HCLK_NS)   /* 50 ns, 45 ns at 200 */
 /* ---- end OPT-V3F bus timing ---- */
 #define CFG_LCD_DMA_WORDS           1u   /* 1 = 32-bit DMA beats, FMC splits each into 4 byte writes, ascending address (RM 40.3) */
 
@@ -405,6 +441,8 @@
 /* ============================================================ */
 #define CFG_SD_DIV_INIT            16u   /* low-speed mode: 400 MHz / 16 / 64 = 390.6 kHz, under 400 kHz */
 #define CFG_SD_DIV_RUN             16u   /* high-speed mode: 400 MHz / 16 = 25 MHz, SD default speed */
+#define CFG_SD_INIT_MAX_HZ     400000u   /* SD 4.2 identification clock */
+#define CFG_SD_RUN_MAX_HZ    25000000u   /* SD default speed */
 #define CFG_SD_TOCNT               15u   /* data timeout, the longest: 15 x 4194304 clocks (RM 33.3.5), >= 157 ms on any clock; SD read access <= 100 ms */
 #define CFG_SD_POWER_MS             2u   /* 74 clocks at 390 kHz = 0.19 ms after the clock starts (SD 6.4.1) */
 #define CFG_SD_CMD_TIMEOUT_MS      20u   /* a command with no flag by then: the card is gone */
@@ -427,14 +465,18 @@
 #define CFG_ACQ_SPS              800000u  /* aggregate, 2-channel scan: 400 kSPS each (decided 2026-10-15) */
 #define CFG_TIM9_AF                   8u  /* PB12 = TIM9_CH3 AF8 (DS alternate function table) [V] */
 #define CFG_ACQ_TIM_HZ      CFG_HCLK_HZ   /* TIM9 / TIM10 on HB2 = HCLK, PPRE2 0xx (RM RCC_CFGR0) */
-#define CFG_ACQ_PERIOD_CNT  (CFG_ACQ_TIM_HZ / CFG_ACQ_SPS)   /* 125 counts = 1.25 us */
+#define CFG_ACQ_PERIOD_CNT  (CFG_ACQ_TIM_HZ / CFG_ACQ_SPS)   /* 125 counts = 1.25 us (250 at 200 MHz) */
+#define CFG_ACQ_NS_CNT(ns)  (((ns) * (CFG_ACQ_TIM_HZ / 1000000u) + 999u) / 1000u)   /* ns to timer counts, rounded up */
 /* Read during conversion (TEST-PLAN S12): CNV rises at count 0 (conversion N starts), falls at this count, the
  * CC3 DMA request on that edge starts the 16-clock frame that reads N-1 and writes the CFG for N+1. */
-#define CFG_ACQ_CNV_HIGH_CNT          3u  /* 30 ns CNV high [I] tCNVH; the frame starts on the fall */
-#define CFG_ACQ_SCK_MAX_HZ     25000000u  /* 16 clocks = 640 ns; SCK = HCLK / 4 (part max 55 MHz, S5: tDSDO) [I] */
+#define CFG_ACQ_CNV_HIGH_NS          30u  /* CNV high [I] tCNVH; the frame starts on the fall */
+#define CFG_ACQ_CNV_HIGH_CNT  CFG_ACQ_NS_CNT(CFG_ACQ_CNV_HIGH_NS)   /* 3 / 6 */
+#define CFG_ACQ_SCK_MAX_HZ     25000000u  /* 16 clocks = 640 ns; SCK = HCLK / 4, / 8 at 200 (part max 55 MHz, S5: tDSDO) [I] */
 #define CFG_ACQ_FRAME_BITS           16u  /* 16 data bits out, 14 CFG bits in, RB = 1 (no read-back) */
-#define CFG_ACQ_DMA_LAT_CNT          20u  /* CC3 to first SCK, DMA + SPI start, budget [I] */
-#define CFG_ACQ_QUIET_CNT            20u  /* last SCK to the next CNV rise, budget [I] */
+#define CFG_ACQ_DMA_LAT_NS          200u  /* CC3 to first SCK, DMA + SPI start, budget [I] */
+#define CFG_ACQ_QUIET_NS            200u  /* last SCK to the next CNV rise, budget [I] */
+#define CFG_ACQ_DMA_LAT_CNT   CFG_ACQ_NS_CNT(CFG_ACQ_DMA_LAT_NS)   /* 20 / 40 */
+#define CFG_ACQ_QUIET_CNT     CFG_ACQ_NS_CNT(CFG_ACQ_QUIET_NS)     /* 20 / 40 */
 #define CFG_ACQ_CFG_RB                1u  /* CFG bit 0: 1 = no read-back */
 #define CFG_ADC_CH_GND                5u  /* IN5 on GND: the lag probe's zero */
 #define CFG_ACQ_RING              16384u  /* frames per ring, power of 2: 20.5 ms at 800 kSPS */
@@ -515,7 +557,11 @@
 #define CFG_DMA2_TRIG_CH              4u
 #define CFG_DMAREQ_TIM10_CH4         48u   /* RM Table 10-2 */
 #define CFG_TRIG_RING                32u   /* power of 2: 32-bit timestamps */
-#define CFG_TRIG_FILTER               3u   /* IC4F: 8 samples at HCLK, rejects pulses under 80 ns */
+#define CFG_TRIG_FILTER_NS           80u   /* input filter: rejects pulses under this */
+/* IC4F (RM 15.4 CHCTLR2, CKD 0 so fDTS = HCLK): 0011 = 8 samples at HCLK, 0101 = 8 at HCLK / 2, 0111 = 8 at / 4 */
+#define CFG_TRIG_FILTER   (8000u / (CFG_HCLK_HZ / 1000000u) >= CFG_TRIG_FILTER_NS ? 3u : \
+                           16000u / (CFG_HCLK_HZ / 1000000u) >= CFG_TRIG_FILTER_NS ? 5u : 7u)   /* 3 / 5 */
+#define CFG_TRIG_FILTER_CLKS (CFG_TRIG_FILTER == 3u ? 8u : CFG_TRIG_FILTER == 5u ? 16u : 32u)
 #define CFG_TRIG_LEAD_CNT             8u   /* a pulse starts at least this many frames ahead (10 us) */
 #define CFG_TRIG_MIN_WIDTH_CNT        2u   /* the DMA rewrites the compare value between the two edges */
 #define CFG_TRIG_OUT_DEFAULT_US      10u
@@ -533,8 +579,11 @@
 #define CFG_PD_CC_AF                  4u  /* PB3 = CC1, PB4 = CC2, AF4 (DS Table 2-2-17) */
 #define CFG_PD_BIT_HZ            300000u  /* BMC 300 kbps (PD spec fBitRate 270-330 k) */
 /* RM 24.2.3: TX count = HCLK / bit rate / 2, RX count = HCLK / bit rate / 4 x 3, minus 1 as in the WCH header */
-#define CFG_PD_TX_CNT  ((CFG_HCLK_HZ / CFG_PD_BIT_HZ + 1u) / 2u - 1u)        /* 167 - 1: 299 kbps */
-#define CFG_PD_RX_CNT  (CFG_HCLK_HZ * 3u / (CFG_PD_BIT_HZ * 4u) - 1u)        /* 250 - 1 */
+#define CFG_PD_TX_CNT  ((CFG_HCLK_HZ / CFG_PD_BIT_HZ + 1u) / 2u - 1u)        /* 167 - 1: 299 kbps (333 - 1 at 200) */
+#define CFG_PD_RX_CNT  (CFG_HCLK_HZ * 3u / (CFG_PD_BIT_HZ * 4u) - 1u)        /* 250 - 1 (500 - 1) */
+#define CFG_PD_CNT_MAX              511u  /* BMC_CLK_CNT[8:0] (RM 24.2.3) */
+#define CFG_PD_BIT_MIN_HZ        270000u  /* PD fBitRate */
+#define CFG_PD_BIT_MAX_HZ        330000u
 #define CFG_PD_BUF_RX               512u  /* PHY max packet 510 B (RM 24.1), no length limit register */
 #define CFG_PD_RXQ                    4u  /* received messages queued for task(), power of 2 */
 #define CFG_PD_IFG_US                30u  /* tInterFrameGap >= 25 us, then GoodCRC (tTransmit <= 195 us) */

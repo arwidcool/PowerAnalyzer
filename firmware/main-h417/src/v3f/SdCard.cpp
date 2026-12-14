@@ -41,6 +41,10 @@ constexpr uint32_t kOcrHcs  = 1u << 30;
 constexpr uint32_t kOcrVdd  = 0x00FF8000u;   /* 2.7-3.6 V */
 constexpr uint16_t kBlock   = 512u;
 
+/* SDCLK from SYSPLL_SEL (CFG_SDMMC_SRC_HZ), not HCLK: the clock choice does not move it (RM 33.3.12). */
+static_assert(CFG_SDMMC_SRC_HZ / CFG_SD_DIV_INIT / 64u <= CFG_SD_INIT_MAX_HZ, "SD identification clock over 400 kHz");
+static_assert(CFG_SDMMC_SRC_HZ / CFG_SD_DIV_RUN <= CFG_SD_RUN_MAX_HZ, "SD clock over default speed");
+
 enum class Step : uint8_t {
     Off, Power, Cmd0, Cmd8, Cmd55, Acmd41, Acmd41Gap, Cmd2, Cmd3, Cmd7, Cmd7Busy, Cmd55b, Acmd6, Cmd16, Ready,
     ReadCmd, ReadData, Cmd12, Cmd12Busy, NoCard, Failed

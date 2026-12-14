@@ -14,7 +14,8 @@ namespace {
 
 enum class St : uint8_t { Off, Stab, RstCal, Cal, Idle, Conv, Down };
 
-static_assert(CFG_PUMP_ADCCLK_HZ >= 14000000u && CFG_PUMP_ADCCLK_HZ <= 80000000u, "ADCCLK outside 14..80 MHz");
+static_assert(CFG_PUMP_ADCCLK_HZ >= CFG_ADCCLK_MIN_HZ && CFG_PUMP_ADCCLK_HZ <= CFG_ADCCLK_MAX_HZ, "ADCCLK outside 14..80 MHz");
+static_assert((CFG_PUMP_ADCPRE_BITS & ~RCC_ADCPRE) == 0u, "ADCPRE field");
 
 St          s_st = St::Off;
 uint32_t    s_t0Us;              /* micros() at the start of the current step */
@@ -54,10 +55,10 @@ PA_COLD Ladder::Status PumpMon::begin()
 {
     pinMode(PIN_CHR_PMP_VMON, INPUT_ANALOG);
     if ((RCC->CFGR0 & CFG_RCC_PPRE2_DIV_BIT) != 0u) {
-        down("PPRE2 divides HCLK: ADCCLK not 50 MHz");
+        down("PPRE2 divides HCLK: ADCCLK wrong");
         return Ladder::FAIL;
     }
-    RCC->CFGR0 &= ~(RCC_ADCSRC | RCC_ADCPRE);                    /* HCLK, /2 (RM 3.4.2) */
+    RCC->CFGR0 = (RCC->CFGR0 & ~(RCC_ADCSRC | RCC_ADCPRE)) | CFG_PUMP_ADCPRE_BITS;   /* HCLK, / CFG_PUMP_ADCPRE_DIV (RM 3.4.2) */
     RCC_HB2PeriphClockCmd(RCC_HB2Periph_ADC1, ENABLE);
 
     ADC1->CTLR2   = 0u;                                          /* ADON 0: powered down while configured */

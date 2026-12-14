@@ -6,6 +6,7 @@ rem   fmt_test      system/Fmt = C snprintf for every form the firmware uses
 rem   protect_test  F21 short guard and supply-drop logic
 rem   cal_test      S14 calibration arithmetic (board/CalMath.h)
 rem   gfx_test      display/Gfx blend without a divide, band canvas = frame buffer
+rem   clock_test    every HCLK-derived constant and its limit, at 100 and at 200 MHz (PA_HCLK_200)
 setlocal
 set VS=C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools
 call "%VS%\VC\Auxiliary\Build\vcvars64.bat" >nul
@@ -23,5 +24,9 @@ cl %CF% /I src\display test\gfx_test.cpp src\display\Gfx.cpp src\display\FontPac
 %OUT%\fmt_test.exe || exit /b 1
 %OUT%\protect_test.exe || exit /b 1
 %OUT%\cal_test.exe || exit /b 1
+cl %CF% test\clock_test.cpp /Fe:%OUT%\clock_test.exe || exit /b 1
+cl %CF% /DPA_HCLK_200=1 test\clock_test.cpp /Fe:%OUT%\clock_test_200.exe || exit /b 1
 %OUT%\gfx_test.exe || exit /b 1
+%OUT%\clock_test.exe || exit /b 1
+%OUT%\clock_test_200.exe || exit /b 1
 echo HOST TESTS PASS

@@ -73,6 +73,15 @@ void go()
 /* SPI2 kernel clock = HCLK: RM 3.3.1 Figure 3-2, every peripheral runs on HCLK after FPRE, whichever core drives
  * it. Not SystemCoreClock: that is the V5F core clock, 400 MHz. BR n gives HCLK / 2^(n+1) (RM SPI_CTLR1 BR[2:0]).
  * Smallest n at or under maxHz. */
+constexpr uint32_t sckFor(uint32_t maxHz, uint16_t br = 0u)
+{
+    return (br < 7u && (CFG_HCLK_HZ >> (br + 1u)) > maxHz) ? sckFor(maxHz, (uint16_t)(br + 1u)) : CFG_HCLK_HZ >> (br + 1u);
+}
+static_assert(sckFor(CFG_DAC8551_MAX_HZ) <= CFG_DAC8551_MAX_HZ && CFG_DAC8551_MAX_HZ <= CFG_DAC8551_PART_MAX_HZ,
+              "DAC8551 SCK over its limit");   /* 12.5 MHz at 100 and 200 MHz */
+static_assert(sckFor(CFG_TPC51701_MAX_HZ) <= CFG_TPC51701_MAX_HZ && CFG_TPC51701_MAX_HZ <= CFG_TPC51701_PART_MAX_HZ,
+              "TPC51701 SCK over its limit");
+
 uint16_t brFor(uint32_t maxHz)
 {
     const uint32_t pclk = CFG_HCLK_HZ;

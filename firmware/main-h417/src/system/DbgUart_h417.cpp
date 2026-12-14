@@ -12,6 +12,7 @@
 
 static_assert((CFG_DBG_TX_RING & (CFG_DBG_TX_RING - 1u)) == 0u, "TX ring must be a power of 2");
 static_assert((CFG_DBG_RX_RING & (CFG_DBG_RX_RING - 1u)) == 0u, "RX ring must be a power of 2");
+static_assert(CFG_UART_BAUD_OK(CFG_DEBUG_BAUD), "debug baud: BRR or error out of range at this HCLK");
 
 namespace {
 
