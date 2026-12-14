@@ -24,7 +24,7 @@
 
 #define CFG_CONSOLE_LINE_MAX         64u
 #define CFG_CONSOLE_ARGS_MAX          6u
-#define CFG_CONSOLE_TABLES_MAX       24u
+#define CFG_CONSOLE_TABLES_MAX       32u
 
 #ifndef CFG_CONSOLE_SETTLE_MS
 #define CFG_CONSOLE_SETTLE_MS        50u
@@ -554,3 +554,33 @@
 #define CFG_CAL_ZL_UNIT_NA           16u  /* zero-load table unit */
 #define CFG_CAL_ZL_TOL_MV           150u  /* 'cal zl' refuses when OUT+ is farther than this from the point */
 #define CFG_CAL_CAP_N                16u  /* reads averaged per guided-cal point */
+/* ============================================================ */
+/*  S16 board/Usb - USB 3.0 SuperSpeed vendor device (USBSS)     */
+/*  RM chapter 27; WCH EVT USBSS/DEVICE/CH372Device V1.0.4       */
+/* ============================================================ */
+/* OWNER: SET VID/PID. 0x1209/0x0001 is the pid.codes test pair, private testing only. */
+#define CFG_USB_VID              0x1209u
+#define CFG_USB_PID              0x0001u
+#define CFG_USB_BCD_DEVICE       0x0100u
+#define CFG_USB_MS_VENDOR          0x20u  /* bMS_VendorCode: Windows reads the MS OS 2.0 set with it */
+#define CFG_USB_PLL_REF_25M        0x20u  /* RCC_USBSSPLLRefer_25M: HSE 25 MHz [X1] (RM RCC PLLCFGR2 bits 6:4) */
+#define CFG_USB_PLL_BUDGET_MS        10u  /* USBSS PLL lock, ladder budget [I] */
+#define CFG_USB_RESET_US            100u  /* PHY and link held in reset (EVT Delay_Us(100)) */
+#define CFG_USB_RECOVERY_US         100u  /* PHY reg 0x12 restored this long after Recovery (EVT) */
+#define CFG_USB_RETRY_MS            500u  /* link Disabled or Inactive: full restart after this */
+#define CFG_USB_LINK_FAILS            5u  /* restarts in a row before FAULT_USB_LINK */
+#define CFG_USB_EP0_BYTES           512u  /* SuperSpeed EP0 max packet */
+#define CFG_USB_PKT                1024u  /* bulk max packet */
+#define CFG_USB_CMD_BYTES          1024u  /* command OUT buffer: one packet of lines */
+#define CFG_USB_REPLY_BUFS            4u  /* console text to the host: 4 x 1023 B queued (help is about 3 KB) */
+#define CFG_USB_STREAM_BURST         16u  /* bMaxBurst + 1 on the stream endpoint */
+/* Stream frame: 1024 B header, then CFG_USB_FRAME_SAMPLES codes (2 B) and flags (1 B), straight from the Acq rings.
+ * 2048 samples = 2.56 ms at 800 kSPS, 7 KB, 2.8 MB/s. Whole packets only, so a frame never ends a host read early. */
+#define CFG_USB_FRAME_SAMPLES      2048u
+#define CFG_USB_HDR_BYTES          1024u
+#define CFG_USB_IDLE_BYTES           64u  /* header alone when acq is off: a short packet */
+#define CFG_USB_IDLE_MS             100u
+#define CFG_USB_FRESH_FRAMES       4096u  /* arm a frame only with this many frames (5.1 ms) before its overwrite */
+#define CFG_USB_LAP_MARGIN          512u  /* frame counted bad if sent later than its overwrite less this */
+#define CFG_USB_MAGIC        0x31534150u  /* "PAS1" */
+#define CFG_USB_PROTO                1u

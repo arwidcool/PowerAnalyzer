@@ -31,6 +31,7 @@
 #include "v5f/DisplayLink.h"
 #include "board/Logic.h"       /* S18 */
 #include "board/PanelLink.h"   /* S17 */
+#include "board/Usb.h"   /* S16 */
 
 /* Board identity, for the report header and `ver`. Declared extern by system/Hal.h. */
 namespace Board {
@@ -82,6 +83,7 @@ void begin(uint64_t faults)
     UsbPd::begin();
     Console::add(UsbPd::cmds, UsbPd::kCmdCount);
     /* S15-PD end */
+    Console::add(Usb::cmds, Usb::kCmdCount);   /* S16 */
 }
 
 void task()
@@ -108,6 +110,7 @@ void task()
     PanelLink::task();   /* S17 */
     Logic::task();       /* S18 */
     UsbPd::task();   /* S15-PD */
+    Usb::task();   /* S16: USB 3.0 stream and command channel */
 }
 
 void haltSafe()

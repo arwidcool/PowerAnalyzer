@@ -125,6 +125,11 @@ SECTIONS
 		. = ALIGN(4);
 		KEEP(*(SORT_NONE(.handle_reset)))
 		. = ALIGN(4);
+		/* S16: cold code and const data that run and stay in flash, never copied to ITCM (MEMORY_MAP rule 2).
+		   include/sections.h: PA_COLD, PA_COLD_DATA. Slow (I-cache off): init, enumeration, console only. */
+		*(.flashtext .flashtext.*)
+		*(.flashrodata .flashrodata.*)
+		. = ALIGN(4);
 	} >FLASH AT>FLASH
 
     .highcodelalign1 :

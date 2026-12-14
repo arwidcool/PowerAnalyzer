@@ -33,6 +33,7 @@
 #include "board/Vio.h"
 #include "board/Logic.h"       /* S18 */
 #include "board/PanelLink.h"   /* S17 */
+#include "board/Usb.h"   /* S16 */
 
 /* Append only - see the note above. */
 enum class Rung : uint8_t {
@@ -58,6 +59,7 @@ enum class Rung : uint8_t {
     Panel,   /* S17 */
     Logic,   /* S18 */
     Cal,   /* S14 */
+    Usb,   /* S16 */
     Count,
     None = Ladder::kNoRung
 };
@@ -106,6 +108,8 @@ constexpr L::Step L::kSteps[] = {
   { r(Rung::Logic),     Phase::Comms, "logic port",  L::Degraded, r(Rung::Pins),    10, Logic::begin,     Logic::verify,     nullptr, nullptr },
 /* --- S14 F16: calibration and settings from the EEPROM. Optional: a bad record means defaults and a fault, the unit works -- */
   { r(Rung::Cal),       Phase::Core,  "cal",         L::Optional, r(Rung::I2c4),    CFG_CAL_BOOT_BUDGET_MS, Cal::begin, Cal::verify, nullptr, nullptr },
+/* --- S16: USB 3.0 SuperSpeed device (USBSS PLL, link, WinUSB). Degraded: the unit sources and measures without it ------- */
+  { r(Rung::Usb),       Phase::Comms, "usb",         L::Degraded, r(Rung::Clock),  CFG_USB_PLL_BUDGET_MS, Usb::begin, Usb::verify,   nullptr,            nullptr           },
 };
 /* clang-format on */
 

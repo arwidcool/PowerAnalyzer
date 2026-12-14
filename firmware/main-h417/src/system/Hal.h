@@ -32,6 +32,8 @@ void dbgPoll();
 bool dbgTxIdle();
 int  dbgAvailable();
 int  dbgRead();
+/** S16: every console byte also goes to fn (the USB reply channel); nullptr = off. Main context only. */
+void dbgTee(void (*fn)(const char *s, size_t n));
 
 /** Decodes the reset flags and clears them. THE ONLY READER of RCC->CSR -
  *  those bits are clear-on-read, so a second reader would find nothing

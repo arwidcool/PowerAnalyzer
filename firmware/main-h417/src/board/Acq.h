@@ -61,4 +61,16 @@ void rangeChanged();
 extern const Console::Cmd cmds[];
 extern const uint8_t      kCmdCount;
 
+/* S16: zero-copy view for the USB stream (board/Usb). Frames [from, done) of run 'run' sit in both rings, index
+ * frame % CFG_ACQ_RING, until the RX DMA (dma) passes frame + CFG_ACQ_RING. Flags: channel bits 2:0, state 5:4
+ * (0 valid, 1 drop, 2 blank). */
+struct View {
+    uint32_t run, from, done, dma, drops;
+    uint8_t  range, lag;
+    bool     on;
+};
+void            view(View &v);
+const uint16_t *codeRing();
+const uint8_t  *flagRing();
+
 }  // namespace Acq
