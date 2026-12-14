@@ -16,6 +16,8 @@
 #include "board_pins.h"
 
 static_assert((CFG_TRIG_RING & (CFG_TRIG_RING - 1u)) == 0u, "trigger ring must be a power of 2");
+static_assert(CFG_TRIG_FILTER_CLKS * 1000u / (CFG_HCLK_HZ / 1000000u) >= CFG_TRIG_FILTER_NS, "trigger filter too short");
+static_assert(CFG_ACQ_TIM_HZ % 1000000u == 0u, "whole timer counts per us");
 
 namespace {
 
@@ -97,6 +99,13 @@ PA_COLD bool num(const char *s, unsigned long max, unsigned long &v)
 
 PA_COLD uint32_t usToCnt(uint32_t us) { return us * (CFG_ACQ_TIM_HZ / 1000000u) / CFG_ACQ_PERIOD_CNT; }
 
+/* Frames to us, = d x PERIOD_CNT / counts-per-us without the 32-bit overflow (edges 21 s apart at 200 MHz). */
+PA_COLD uint32_t framesToUs(uint32_t d)
+{
+    constexpr uint32_t kM = CFG_ACQ_TIM_HZ / 1000000u;
+    return d / kM * CFG_ACQ_PERIOD_CNT + d % kM * CFG_ACQ_PERIOD_CNT / kM;
+}
+
 PA_COLD void cmdLogic(uint8_t argc, char **argv)
 {
     if (argc >= 2u && strcmp(argv[1], "on") == 0) {
@@ -131,7 +140,7 @@ PA_COLD void status()
         if (k < shown) {
             const uint32_t p = s_ts[(uint8_t)(s_rd - k - 1u) & (CFG_TRIG_RING - 1u)];
             Debug::printf("  frame %lu  +%lu us\r\n", (unsigned long)t,
-                          (unsigned long)((t - p) * CFG_ACQ_PERIOD_CNT / (CFG_ACQ_TIM_HZ / 1000000u)));
+                          (unsigned long)framesToUs(t - p));
         } else {
             Debug::printf("  frame %lu\r\n", (unsigned long)t);
         }

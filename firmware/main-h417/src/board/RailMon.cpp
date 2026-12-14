@@ -84,7 +84,7 @@ PA_COLD Ladder::Status RailMon::begin()
     pinMode(PIN_PSU_OK, INPUT);
     pinMode(PIN_USB_DET, INPUT);
     pinMode(PIN_PD_OK, INPUT);
-    RCC->CFGR0 &= ~(RCC_ADCSRC | RCC_ADCPRE);   /* same clock as PumpMon: HCLK / 2 */
+    RCC->CFGR0 = (RCC->CFGR0 & ~(RCC_ADCSRC | RCC_ADCPRE)) | CFG_PUMP_ADCPRE_BITS;   /* same ADCCLK as PumpMon */
     RCC_HB2PeriphClockCmd(RCC_HB2Periph_ADC2, ENABLE);
     ADC2->CTLR2   = 0u;
     ADC2->CTLR1   = 0u;

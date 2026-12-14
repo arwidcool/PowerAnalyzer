@@ -1,5 +1,6 @@
 /*
- * board/Clock.h - HSE 25 MHz [X1] -> PLL 400 MHz. V5F 400 MHz, HCLK (V3F, bus, peripherals) 100 MHz. V5F 1 ms SysTick0.
+ * board/Clock.h - HSE 25 MHz [X1] -> PLL 400 MHz. V5F 400 MHz, HCLK (V3F, bus, peripherals) CFG_HCLK_HZ: 100 MHz,
+ * 200 MHz with PA_HCLK_200. V5F 1 ms SysTick0.
  * V3F set the clock tree before it woke V5F: this rung only checks it.
  *
  * V3F's SystemInit() (v3f/main.cpp) sets the clock, V5F's main() (system/Arduino_h417.cpp) starts the tick before

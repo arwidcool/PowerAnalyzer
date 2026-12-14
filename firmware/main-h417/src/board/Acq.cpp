@@ -42,7 +42,10 @@ constexpr uint16_t brFor(uint32_t hz, uint16_t br = 0u)
 }
 constexpr uint16_t kBr        = brFor(CFG_ACQ_SCK_MAX_HZ);
 constexpr uint32_t kSckHz     = CFG_HCLK_HZ >> (kBr + 1u);
-constexpr uint32_t kFrameCnt  = CFG_ACQ_FRAME_BITS * (CFG_ACQ_TIM_HZ / kSckHz);   /* timer counts per frame: 64 */
+constexpr uint32_t kFrameCnt  = CFG_ACQ_FRAME_BITS * (CFG_ACQ_TIM_HZ / kSckHz);   /* timer counts per frame: 64 / 128 */
+static_assert(kSckHz <= CFG_ACQ_SCK_MAX_HZ && kSckHz <= CFG_TPC51701_PART_MAX_HZ, "acq SCK over its limit");
+static_assert(CFG_ACQ_TIM_HZ % kSckHz == 0u, "whole timer counts per SCK");
+static_assert(CFG_ACQ_PERIOD_CNT <= 65536u, "TIM9 period");
 static_assert(CFG_ACQ_CNV_HIGH_CNT + CFG_ACQ_DMA_LAT_CNT + kFrameCnt + CFG_ACQ_QUIET_CNT <= CFG_ACQ_PERIOD_CNT,
               "the 16-bit frame does not fit in one sample period at this SCK");
 constexpr uint32_t kFrameNs = 1000000000u / CFG_ACQ_SPS;   /* 1250 */

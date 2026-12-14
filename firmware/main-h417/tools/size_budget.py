@@ -212,10 +212,11 @@ def quiet_check(elf, core=None):
     return rc
 
 
-def both(build_dir):
-    """Both cores, then the whole chip: one report at the end of the build."""
-    v3f = os.path.join(build_dir, "main_v3f", "firmware.elf")
-    v5f = os.path.join(build_dir, "main_v5f", "firmware.elf")
+def both(build_dir, v3f_env="main_v3f", v5f_env="main_v5f"):
+    """Both cores, then the whole chip: one report at the end of the build. The env pair: main_v3f / main_v5f, or the
+    V3F env being built and its custom_v5f_env (main_v3f_200 / main_v5f_200)."""
+    v3f = os.path.join(build_dir, v3f_env, "firmware.elf")
+    v5f = os.path.join(build_dir, v5f_env, "firmware.elf")
     rc = 0
     for elf, core in ((v5f, "v5f"), (v3f, "v3f")):
         if os.path.exists(elf):
@@ -247,7 +248,8 @@ else:
         if os.environ.get("PA_SUB_BUILD"):
             return quiet_check(elf)
         if core_of(elf) == "v3f":
-            return both(env.subst("$PROJECT_BUILD_DIR"))   # runs after the V5F sub-build: both cores, whole chip
+            return both(env.subst("$PROJECT_BUILD_DIR"), env.subst("$PIOENV"),       # after the V5F sub-build
+                        env.GetProjectOption("custom_v5f_env", "main_v5f"))  # noqa: F821
         return check(elf)
 
     # After PlatformIO's own RAM/Flash bars, on every build, relinked or not.

@@ -16,6 +16,7 @@
 #include "board_pins.h"
 
 static_assert((CFG_PANEL_RX_RING & (CFG_PANEL_RX_RING - 1u)) == 0u, "RX ring must be a power of 2");
+static_assert(CFG_UART_BAUD_OK(CFG_PANEL_BAUD), "panel baud: BRR or error out of range at this HCLK");
 
 namespace {
 

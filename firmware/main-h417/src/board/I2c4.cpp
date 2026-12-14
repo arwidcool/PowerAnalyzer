@@ -21,7 +21,8 @@ constexpr uint16_t kErr = I2C_STAR1_BERR | I2C_STAR1_ARLO | I2C_STAR1_AF | I2C_S
 constexpr uint16_t kCkcfgr = I2C_CKCFGR_FS | (uint16_t)CFG_I2C_CCR;   /* fast mode, DUTY 0 = Tlow/Thigh 2 */
 static_assert(CFG_I2C_CCR >= 1u && CFG_I2C_CCR <= 0x0FFFu, "I2C CCR out of range");
 static_assert(CFG_I2C_TRISE <= 0x3Fu, "I2C TRISE out of range");
-static_assert(CFG_I2C_FREQ_MHZ >= 4u, "I2C clock under 4 MHz: fast mode needs 4 (RM 21.2)");
+static_assert(CFG_I2C_FREQ_MHZ >= 4u && CFG_I2C_FREQ_MHZ <= 60u, "I2C FREQ field 4..60 (RM 21.12.2)");
+static_assert(CFG_HCLK_HZ / (3u * CFG_I2C_CCR) <= CFG_I2C_HZ, "SCL over 400 kHz fast mode");
 
 enum class Phase : uint8_t { Idle, AddrW, Write, AddrR, Read };
 

@@ -23,9 +23,11 @@ ChargePump::Range s_range = ChargePump::Range::Auto;
 volatile ChargePump::Hold s_hold = ChargePump::Hold::None;   /* chatter hold: the EXTI handler clears Mid */
 
 /* TIM11 counts HCLK, no prescaler: RM 3.3.1 Figure 3-2, TIM11 is clocked from HCLK (after FPRE) whichever core
- * programs it, so 100 MHz here on V5F too, not the 400 MHz V5F core clock. */
-constexpr uint32_t kTop  = CFG_HCLK_HZ / CFG_PUMP_HZ;                      /* counts per period: 400 */
-constexpr uint32_t kHigh = kTop * CFG_PUMP_DUTY_PCT / 100u;                 /* counts high: 60 */
+ * programs it, so CFG_HCLK_HZ here on V5F too, not the 400 MHz V5F core clock. */
+constexpr uint32_t kTop  = CFG_HCLK_HZ / CFG_PUMP_HZ;                      /* counts per period: 400 / 800 */
+constexpr uint32_t kHigh = kTop * CFG_PUMP_DUTY_PCT / 100u;                 /* counts high: 60 / 120 */
+static_assert(kTop <= 65536u, "pump period over the 16-bit timer");
+static_assert(kTop * CFG_PUMP_DUTY_PCT % 100u == 0u, "pump duty is not a whole number of counts");
 static_assert(CFG_HCLK_HZ % CFG_PUMP_HZ == 0u, "pump period is not a whole number of timer counts");
 static_assert(kHigh > 0u && kHigh < kTop, "pump duty out of range");
 

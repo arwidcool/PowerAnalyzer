@@ -32,7 +32,13 @@ PA_COLD Ladder::Status Clock::verify(char *detail, size_t n)
                  sws ? "pll" : "NOT PLL", tick ? "ok" : "OFF", sys);
         return hse ? Ladder::FAIL : Ladder::WARN;            /* no HSE: still running on HSI */
     }
-    /* Every peripheral constant (I2C, SPI, ADC, FMC, timers) is derived from CFG_HCLK_HZ: a different HCLK is a FAIL. */
+    /* Every peripheral constant (I2C, SPI, ADC, FMC, timers) is derived from CFG_HCLK_HZ: a different HCLK is a FAIL.
+     * So is a flash clock other than HCLK / CFG_FLASH_DIV (RM 46.4.1 SCK_CFG: 01 = /2, 10 = /4). */
+    const uint32_t sck = FLASH->ACTLR & 3u;
+    if (sck != (CFG_FLASH_DIV == 4u ? 2u : 1u)) {
+        Fmt::format(detail, n, "flash SCK_CFG %lu, want HCLK / %lu", (unsigned long)sck, (unsigned long)CFG_FLASH_DIV);
+        return Ladder::FAIL;
+    }
     if (c.SYSCLK_Frequency != CFG_SYSCLK_HZ || SystemCoreClock != CFG_V5F_HZ || c.HCLK_Frequency != CFG_HCLK_HZ) {
         Fmt::format(detail, n, "SYS %s V5F %s HCLK %s MHz, want %lu %lu %lu", sys, core, bus,
                  (unsigned long)(CFG_SYSCLK_HZ / 1000000u), (unsigned long)(CFG_V5F_HZ / 1000000u),

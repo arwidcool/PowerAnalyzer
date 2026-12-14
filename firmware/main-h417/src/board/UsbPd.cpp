@@ -36,6 +36,12 @@ enum : uint8_t {
 };
 constexpr uint8_t kRevPd2 = 1u, kRevPd3 = 2u;
 
+/* BMC counters from HCLK (RM 24.2.3): 9-bit field, TX bit rate inside the PD fBitRate window. */
+static_assert(CFG_PD_TX_CNT <= CFG_PD_CNT_MAX && CFG_PD_RX_CNT <= CFG_PD_CNT_MAX, "BMC_CLK_CNT over 9 bits");
+static_assert(CFG_HCLK_HZ / (2u * (CFG_PD_TX_CNT + 1u)) >= CFG_PD_BIT_MIN_HZ &&
+                  CFG_HCLK_HZ / (2u * (CFG_PD_TX_CNT + 1u)) <= CFG_PD_BIT_MAX_HZ,
+              "PD TX bit rate outside 270..330 kbps");
+
 /* ---- interrupt <-> task shared state (DTCM) ---- */
 struct Msg {
     uint16_t hdr;
