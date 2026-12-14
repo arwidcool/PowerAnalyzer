@@ -8,10 +8,16 @@
 #include "system/Arduino_h417.h"
 #include "system/Debug.h"
 
+#include "fixmath.h"
 #include "board_config.h"
 #include "board_pins.h"
 
 namespace {
+
+/* Bounds for the 32-bit maths (include/fixmath.h): the largest CC_REF the console can ask for, and an OUT+ past
+ * full scale (16 V -> VSET above +2.5_VREF, so the code clamps at full scale exactly as before). */
+constexpr uint32_t kCcRefMaxUv = CFG_CC_ZERO_UV + CFG_ISET_MAX_MA * CFG_CC_UV_PER_MA;
+constexpr uint32_t kVoutMaxMv  = 16000u;
 
 /* DAC8551: SPI mode 1 (data taken on the falling edge), 24-bit frame: 6 don't care, PD1 PD0 = 00, 16 data. */
 const Spi2::Device kDac8551 = {PIN_DAC_SYNCH, 0u, 1u, CFG_DAC8551_MAX_HZ};
@@ -110,10 +116,12 @@ bool parseMilli(const char *s, uint32_t &out)
     return any;
 }
 
-uint32_t uvToCode(uint64_t uv, uint32_t bits)
+/* Nearest DAC code for uv at the DAC output: round(uv x 2^BITS / VREF), clamped to full scale. */
+template <uint32_t BITS>
+uint32_t uvToCode(uint32_t uv)
 {
-    const uint64_t c = (uv * (1ull << bits) + CFG_VREF_UV / 2u) / CFG_VREF_UV;
-    return (uint32_t)(c > ((1ull << bits) - 1u) ? (1ull << bits) - 1u : c);
+    const uint32_t c = Fix::mulDivRound<(1u << BITS), CFG_VREF_UV, CFG_VREF_UV>(uv);
+    return c > (1u << BITS) - 1u ? (1u << BITS) - 1u : c;
 }
 
 void cmdVout(uint8_t argc, char **argv)
@@ -140,8 +148,8 @@ void cmdIset(uint8_t argc, char **argv)
             Debug::printf("  usage: iset ma <0..%u>\r\n", (unsigned)CFG_ISET_MAX_MA);
             return;
         }
-        const uint64_t ccRefUv = CFG_CC_ZERO_UV + (uint64_t)ma1000 * CFG_CC_UV_PER_MA / 1000u;
-        Setpoints::isetRaw((uint16_t)uvToCode(ccRefUv * 1000000u / CFG_ISET_DIV_PPM, CFG_ISET_DAC_BITS));
+        const uint32_t ccRefUv = CFG_CC_ZERO_UV + Fix::mulDiv<CFG_CC_UV_PER_MA, 1000u, CFG_ISET_MAX_MA * 1000u>(ma1000);
+        Setpoints::isetRaw((uint16_t)uvToCode<CFG_ISET_DAC_BITS>(Fix::mulDiv<1000000u, CFG_ISET_DIV_PPM, kCcRefMaxUv>(ccRefUv)));
         s_isetArmed = true;
     } else if (argc >= 3 && parseCode(argc, argv, 2, (1u << CFG_ISET_DAC_BITS) - 1u, c)) {
         Setpoints::isetRaw((uint16_t)c);
@@ -153,7 +161,7 @@ void cmdIset(uint8_t argc, char **argv)
     const uint32_t uv = codeUv(s_iset, CFG_ISET_DAC_BITS);
     Debug::printf("  ISET code %u  expect", (unsigned)s_iset);
     printUv(" ISET", uv);
-    printUv("  CC_REF", (uint32_t)(((uint64_t)uv * CFG_ISET_DIV_PPM) / 1000000u));
+    printUv("  CC_REF", Fix::mulDiv<CFG_ISET_DIV_PPM, 1000000u, CFG_VREF_UV>(uv));
     Debug::printf("  (DAC reads %u)\r\n", (unsigned)DAC_GetDataOutputValue(DAC_Channel_1));
 }
 
@@ -163,8 +171,8 @@ bool Setpoints::parseMilli(const char *s, uint32_t &out) { return ::parseMilli(s
 
 uint16_t Setpoints::codeForMv(uint32_t mv)
 {
-    const uint64_t uv = (uint64_t)mv * CFG_CV_GAIN_PPM / 1000u + CFG_CV_OFFSET_UV;   /* VSET for that OUT+ */
-    return mv == 0u ? 0u : (uint16_t)uvToCode(uv, CFG_DAC8551_BITS);
+    const uint32_t uv = Fix::mulDiv<CFG_CV_GAIN_PPM, 1000u, kVoutMaxMv>(mv) + CFG_CV_OFFSET_UV;   /* VSET for that OUT+ */
+    return mv == 0u ? 0u : (uint16_t)uvToCode<CFG_DAC8551_BITS>(uv);
 }
 
 void Setpoints::vsetRaw(uint16_t code)

@@ -9,6 +9,7 @@
 #include "system/Debug.h"
 #include "system/Fault.h"
 
+#include "fixmath.h"
 #include "board_config.h"
 #include "board_faults.h"
 #include "board_pins.h"
@@ -71,7 +72,7 @@ void onVin(bool ok, uint8_t, uint16_t code, void *)
     if (!ok) {
         return;
     }
-    s_vinMv   = (uint32_t)((uint64_t)Adc51701::uvOf(code) * 1000u / CFG_DIV_PSU_PPM);
+    s_vinMv   = Fix::mulDiv<1000u, CFG_DIV_PSU_PPM, CFG_VREF_UV>(Adc51701::uvOf(code));
     s_vinMs   = millis();
     s_haveVin = true;
     s_low.update(s_vinMv);

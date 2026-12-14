@@ -12,6 +12,7 @@
 #include "system/Arduino_h417.h"
 #include "system/Debug.h"
 
+#include "fixmath.h"
 #include "board_config.h"
 #include "board_pins.h"
 
@@ -379,7 +380,7 @@ void gTask()
         /* IN2 average: after Ovp and OutCurrent in App::task(), only when the ADC is idle, rate-limited */
         if (s_gN >= CFG_HOLD_AVG) {
             const uint32_t avgUv = s_gSum / s_gN;
-            s_gAvgUa   = avgUv > CFG_INA_REF_UV ? (uint32_t)((uint64_t)(avgUv - CFG_INA_REF_UV) * 1000u / CFG_SHUNT_20MR_UV_PER_MA) : 0u;
+            s_gAvgUa   = avgUv > CFG_INA_REF_UV ? Fix::mulDiv<1000u, CFG_SHUNT_20MR_UV_PER_MA, CFG_VREF_UV>(avgUv - CFG_INA_REF_UV) : 0u;
             s_gHaveAvg = true;
             s_gSum     = 0u;
             s_gN       = 0u;

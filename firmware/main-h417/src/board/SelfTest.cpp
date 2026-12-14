@@ -11,11 +11,14 @@
 #include "system/Debug.h"
 #include "system/Fault.h"
 
+#include "fixmath.h"
 #include "board_config.h"
 #include "board_faults.h"
 #include "board_pins.h"
 
 namespace {
+
+constexpr uint32_t kAdsMaxUv = CFG_ADS_FSR_UV(0u);   /* the largest ADS1115 full scale: bound for include/fixmath.h */
 
 enum class Kind : uint8_t { None, Command, EnableA, EnableB, Periodic };
 enum class St : uint8_t { Idle, Settle, Scan };
@@ -61,7 +64,7 @@ void end()
 
 char *volts(char *b, size_t n, int32_t uvAtTap)   /* the tap reading as volts at OUT+ / SENSE+ */
 {
-    return Debug::fixed(b, n, (int32_t)((int64_t)uvAtTap * 1000 / CFG_DIV_OUT_PPM), 3);
+    return Debug::fixed(b, n, Fix::mulDivS<1000u, CFG_DIV_OUT_PPM, kAdsMaxUv>(uvAtTap), 3);
 }
 
 /* EN_COS low, VSET 0, K1 open: a buffer failure with the LDO on */
@@ -85,10 +88,10 @@ void evaluate(bool ok)
     const uint32_t bb   = (uint32_t)(b < 0 ? -b : b);
     const uint32_t d    = (uint32_t)(a > b ? a - b : b - a);
     const uint32_t m    = aa > bb ? aa : bb;
-    const uint32_t tol  = (uint32_t)((uint64_t)m * CFG_SELFTEST_TOL_PPM / 1000000u);
+    const uint32_t tol  = Fix::mulDiv<CFG_SELFTEST_TOL_PPM, 1000000u, kAdsMaxUv>(m);
     const uint32_t lim  = tol > CFG_SELFTEST_FLOOR_UV ? tol : CFG_SELFTEST_FLOOR_UV;
     const bool     pass = ok && d <= lim;
-    const uint32_t dMv  = (uint32_t)((uint64_t)d * 1000u / CFG_DIV_OUT_PPM);
+    const uint32_t dMv  = Fix::mulDiv<1000u, CFG_DIV_OUT_PPM, 2u * kAdsMaxUv>(d);
     const uint16_t arg  = (uint16_t)(dMv > 65535u ? 65535u : dMv);
     s_runs++;
     s_lastPass = pass;

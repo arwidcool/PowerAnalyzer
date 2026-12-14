@@ -7,15 +7,16 @@
 #include <stdint.h>
 
 #include "board_config.h"
+#include "fixmath.h"
 
 namespace ProtectLogic {
 
 /** CC law, inverse (CURRENT-SPEC 2): applied ISET code to the limit in mA, uncalibrated. */
 inline uint32_t maForIsetCode(uint32_t code)
 {
-    const uint64_t isetUv = ((uint64_t)code * CFG_VREF_UV) >> CFG_ISET_DAC_BITS;
-    const uint64_t ccUv   = isetUv * CFG_ISET_DIV_PPM / 1000000u;
-    return ccUv > CFG_CC_ZERO_UV ? (uint32_t)((ccUv - CFG_CC_ZERO_UV) / CFG_CC_UV_PER_MA) : 0u;
+    const uint32_t isetUv = (uint32_t)(((uint64_t)code * CFG_VREF_UV) >> CFG_ISET_DAC_BITS);   /* a shift, no division */
+    const uint32_t ccUv   = Fix::mulDiv<CFG_ISET_DIV_PPM, 1000000u, CFG_VREF_UV>(isetUv);
+    return ccUv > CFG_CC_ZERO_UV ? (ccUv - CFG_CC_ZERO_UV) / CFG_CC_UV_PER_MA : 0u;
 }
 
 /** F21: over the limit by the margin for CFG_ILIM_TRIP_MS in a row. */

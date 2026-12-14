@@ -5,6 +5,7 @@
 #include "system/Arduino_h417.h"
 #include "system/Debug.h"
 
+#include "fixmath.h"
 #include "board_config.h"
 #include "board_pins.h"
 
@@ -27,8 +28,8 @@ uint32_t    s_timeouts;
 
 uint32_t mvOf(uint16_t code)
 {
-    const uint64_t uvPin = ((uint64_t)code * CFG_VREF_UV) >> CFG_PUMP_ADC_BITS;
-    return (uint32_t)(uvPin * 1000u / CFG_PUMP_VMON_DIV_PPM);
+    const uint32_t uvPin = (uint32_t)(((uint64_t)code * CFG_VREF_UV) >> CFG_PUMP_ADC_BITS);   /* a shift, no division */
+    return Fix::mulDiv<1000u, CFG_PUMP_VMON_DIV_PPM, CFG_VREF_UV>(uvPin);
 }
 
 void down(const char *why)

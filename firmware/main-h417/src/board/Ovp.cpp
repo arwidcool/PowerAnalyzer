@@ -11,11 +11,14 @@
 #include "system/Debug.h"
 #include "system/Fault.h"
 
+#include "fixmath.h"
 #include "board_config.h"
 #include "board_faults.h"
 #include "board_pins.h"
 
 namespace {
+
+constexpr uint32_t kEnvMaxMv = 100000u;   /* envelope bound for include/fixmath.h: OUT+ is under 20 V */
 
 uint32_t s_limitMv = CFG_OVP_DEFAULT_MV;
 uint32_t s_envMv;          /* setpoint envelope at OUT+ */
@@ -34,7 +37,7 @@ uint32_t s_trips;
 uint32_t codeToMv(uint16_t code)
 {
     const uint64_t uv = ((uint64_t)code * CFG_VREF_UV) >> CFG_DAC8551_BITS;
-    return uv <= CFG_CV_OFFSET_UV ? 0u : (uint32_t)((uv - CFG_CV_OFFSET_UV) * 1000u / CFG_CV_GAIN_PPM);
+    return uv <= CFG_CV_OFFSET_UV ? 0u : Fix::mulDiv<1000u, CFG_CV_GAIN_PPM, CFG_VREF_UV>((uint32_t)uv - CFG_CV_OFFSET_UV);
 }
 
 uint32_t sentMv()
@@ -79,7 +82,7 @@ void onSample(bool ok, uint8_t, uint16_t code, void *)
     }
     s_bad = 0u;
     s_samples++;
-    const uint32_t mv = (uint32_t)((uint64_t)Adc51701::uvOf(code) * 1000u / CFG_DIV_LDO_VOLT_PPM);
+    const uint32_t mv = Fix::mulDiv<1000u, CFG_DIV_LDO_VOLT_PPM, CFG_VREF_UV>(Adc51701::uvOf(code));
     s_lastMv          = mv;
     s_lastMs          = millis();
     s_haveSample      = true;
@@ -92,7 +95,7 @@ void onSample(bool ok, uint8_t, uint16_t code, void *)
     if (sent > s_envMv) {
         s_envMv = sent;
     }
-    const uint32_t win = s_envMv + CFG_OVP_MARGIN_MV + (uint32_t)((uint64_t)s_envMv * CFG_OVP_MARGIN_PPM / 1000000u);
+    const uint32_t win = s_envMv + CFG_OVP_MARGIN_MV + Fix::mulDiv<CFG_OVP_MARGIN_PPM, 1000000u, kEnvMaxMv>(s_envMv);
 
     const bool overLimit  = mv > s_limitMv;
     const bool overWindow = cos && mv > win;
