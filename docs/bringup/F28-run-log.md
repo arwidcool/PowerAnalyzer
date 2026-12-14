@@ -25,11 +25,12 @@ Images: main `46d6b23` + the I-cache fix (commit after it). Data: `F28-data/`.
 | 28.18 | stream current vs KP184 CC (`F28-data/acqcur.py`): 10 V, limit 1.5 A, `range auto`, KP 50/100/200/500/1000 mA | KP 0.049-1.0 A at 10.0 V, OUT+ 10.02 V; no load 98.7 uA (low range, 3 uA rms); with load no current samples: the stream stayed on low, every IN0 sample blanked as saturated. Cause: charge pump off (never turned on), range FETs could not switch; K1 closed and 1 A flowed anyway | stream follows the range | FAIL: K1 allowed with the pump off (TEST-PLAN hazard 1) [V] | 01:20 | superseded by 28.19 |
 | 28.19 | fix: `en cos 1` starts the pump; `k1 1` refused unless the pump is on and CHR_PMP_VCC >= OUT+ + 5 V | built, flashed, BOOT PASS 23; `en cos 1` + `k1 1` as before, K1 closed | | PASS [V] | 01:30 | LATEST |
 | 28.20 | rerun 28.18 (`F28-data/acqcur2.txt`) | auto-range to high, IN2: KP 50 / 100 / 199 / 500 / 999 mA -> board 27.8 / 76.6 / 176.2 / 478.6 / 983.0 mA (rms 4.1-4.5 mA at 400 kSPS); OUT+ 10.01 V; no fault, gaps 0 | within cal | stream PASS [V]; high range offset about -22 mA, slope +0.7 %: uncalibrated zero (open item 4, S14) | 01:32 | LATEST |
+| 28.21 | Keithley DCI in series (OUT+ -> AMPS, LO -> KP184 +), 1 V, KP CC 50 mA (`F28-data/wirecheck.txt`) | -46.7 mA: in series, leads reversed; owner swapped them | | wiring OK [V] | 01:45 | LATEST |
+| 28.22 | stream current vs Keithley, 10 V, `range auto`, Keithley fixed range per point (`F28-data/acqcur3.txt`) | KP off: Keithley 16.8 uA, board low 95.8 uA (3.2 uA rms). Mid: 15.29 mA -> 16.14 mA (2.8 mA rms); at 21.5 mA the range went to high inside the window (IN1 21.33, IN2 8.25). High: 41.04 / 196.42 / 995.02 mA -> 22.81 / 176.39 / 983.10 mA (4.5 mA rms) | within cal | stream follows all three ranges, no gaps [V]. High: gain +1.0 %, zero -22.0 mA (two-point fit). Low: +79 uA = current the board draws after the shunt (OUT+ dividers, INA input bias at 10 V) [I]. All zero errors are calibration (S14, zero vs VOUT) | 01:55 | LATEST |
 
 ## Open
 
-- 28.20 high range reads about 22 mA low (uncalibrated INA_IN_LOW zero): S14 calibration.
-- Low and mid range stream readings vs a reference: need the Keithley in series (KP not valid below 50 mA).
+- 28.22 stream zeros: high -22 mA (gain +1.0 %), mid +0.9 mA at 15 mA, low +79 uA at 10 V: S14 calibration (zero vs VOUT), after the rework.
 - 28.15 HSE lost once after a software reboot (1 of 17), cause unknown; watch in place (28.17). Scope the crystal if it recurs.
 - LCD bus at 200 MHz (5 ns data hold): waits for the panel.
 - I2C at 200 MHz: ADS1115 rung OK at boot; full checks open. USB3 and PD at 200 MHz need a host and a PD charger.

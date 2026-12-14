@@ -25,7 +25,7 @@ Captures and graphs: [FIGURES.md](FIGURES.md). How this was rebuilt and what sta
 | S8 | Hardware auto-range | Done 12-14 | [S8-run-log.md](S8-run-log.md) | full up-range time (parked) |
 | S9 | CC limit | Done 12-14 | [S9-run-log.md](S9-run-log.md) | 9.2 1 A, 9.3 2.9 A, 9.4 handover, 9.5 range edge PASS; 9.6 FAIL thermal at 3 V / 3 A (96 °C in 40 s, no heatsink); with heatsink PASS, 83 °C settled at 5.3 W; 0 V / 3 A needs an LDO power limit (F22, 5 W) (KP CR mode fights the CC loop: use CC/CV modes); 9.1 CC offset +2.3-2.9 mA at low limits (S14); supply drop logs no fault; low limits not held in a hard short (foldback ~67 mA) |
 | F27 | V5F main core firmware, first flash | 12-14, in progress: SPI2 stall after flash fixed (display DMA on DMA2, SPI2 restart), 2 flashes PASS, CV 1/5/10 V PASS on the Keithley; ramp follows the current limit, no trip at 20 mA; current limit holds at 100 / 50 / 20 mA with the KP in CV (20 mA is ~22.3 mA real, S9 offset) | [F27-run-log.md](F27-run-log.md) | no panel yet (TE, screen, shot wait); fonts with card not run |
-| F28 | Merged S11-S18 firmware, first flash, 400/200 | 12-15 00:00: memory pass locked the V5F up (cache CSRs 0xBC2 / 0xBD0 do not exist, illegal instruction); fixed. BOOT PASS 23 rungs at 400/200, console, `acq` 800 kSPS no gaps or slips; stream read fixed (read after conversion, 50 MHz HSRXEN): IN4 23.94 V, no zero samples across DAC writes; read-only checks PASS; K1 now needs the charge pump up (hazard 1); stream current vs KP184 50 mA-1 A tracks, about -22 mA offset uncalibrated | [F28-run-log.md](F28-run-log.md) | HSE lost once after a software reboot (1 of 17, cause unknown, runtime watch + fault 52 added); LCD at 200 MHz waits for the panel |
+| F28 | Merged S11-S18 firmware, first flash, 400/200 | 12-15 00:00: memory pass locked the V5F up (cache CSRs 0xBC2 / 0xBD0 do not exist, illegal instruction); fixed. BOOT PASS 23 rungs at 400/200, console, `acq` 800 kSPS no gaps or slips; stream read fixed (read after conversion, 50 MHz HSRXEN): IN4 23.94 V, no zero samples across DAC writes; read-only checks PASS; K1 now needs the charge pump up (hazard 1); stream current vs Keithley in series follows low, mid and high: high gain +1.0 %, zero -22 mA; mid +0.9 mA at 15 mA; low +79 uA at 10 V (uncalibrated, S14) | [F28-run-log.md](F28-run-log.md) | HSE lost once after a software reboot (1 of 17, cause unknown, runtime watch + fault 52 added); LCD at 200 MHz waits for the panel |
 | S10-S19 | | Not started on the bench (firmware merged, boots: F28) | | |
 
 ## S0 MCU bring-up, 2026-12-12 to 12-13
@@ -302,7 +302,7 @@ Low/mid falls with voltage because of the INA240 input bias step above ~3.5 V. M
 1. 4.6 minimum output 70 mV at `vout 0` (parked by owner, limit 30 mV).
 2. (closed 12-14) 8.3 low/mid trip measured at 1.4, 3, 8 and 14 V.
 3. Full up-range time with a fast load step.
-4. `INA_IN_LOW` ~3 mA low at 30 mA (pedestal; S14). F28 28.20: stream high range about -22 mA at 50 mA-1 A, slope +0.7 %.
+4. `INA_IN_LOW` ~3 mA low at 30 mA (pedestal; S14). F28 28.22 (Keithley in series, 10 V): stream high zero -22 mA, gain +1.0 %; mid +0.9 mA at 15 mA; low +79 uA (board draw after the shunt).
 5. 6.4a -2.6 % and 7.8 -3.9 % offsets (S14).
 6. Pump 8.46 V above VLDO at 15 V, below the 8.6 V minimum (owner accepted).
 7. Model parts not fitted: R42 1 k, C43 220 pF, R61 82 k, C99 10 nF, C101 → 1 nF, 3.3 nF on R50.
