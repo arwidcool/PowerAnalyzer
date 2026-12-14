@@ -30,6 +30,9 @@ enum FaultCode : uint8_t {
     FAULT_PD_REFUSED  = 46,   /* S15 USB-C source has no 21 V 3 A: vSafe5V only, output blocked on USB; arg = reason (UsbPd kWhy) */
     FAULT_PD_LOST     = 47,   /* S15 21 V contract gone with the output on from USB-C: output off; arg = reason */
     /* S15-PD end */
+    /* S14 (42 and 43 belong to the S13 agent) */
+    FAULT_CAL         = 44,   /* S14: calibration not loaded, defaults in use; arg 1 bad CRC, 2 EEPROM I/O, 4 save failed */
+    FAULT_SETTINGS    = 45,   /* S14: settings not loaded, defaults in use; arg 1 bad CRC, 2 EEPROM I/O */
 };
 
 /** A code's declared severity - the single source of truth, so a raise() site does not repeat it. */

@@ -29,7 +29,8 @@ public:
     static bool     isetArmed();              /* ISET set from the console since power-up */
     static void     isetRaw(uint16_t code);
     static bool     parseMilli(const char *s, uint32_t &out);   /* "12.345" -> 12345, no float */
-    static uint16_t codeForMv(uint32_t mv);   /* VSET code for an OUT+ in mV, uncalibrated (the vout law) */
+    static uint16_t codeForMv(uint32_t mv, bool cal = true);   /* VSET code for an OUT+ in mV: the vout law, through Cal unless cal is false */
+    static void     isetSetUa(uint32_t ua, bool cal = true);   /* S14: ISET for a limit in uA, through Cal unless cal is false; arms ISET */
     static uint16_t vsetCode();   /* last code the DAC8551 received */
     static uint16_t vsetTargetCode();   /* where the ramp is going */
     static uint16_t isetCode();

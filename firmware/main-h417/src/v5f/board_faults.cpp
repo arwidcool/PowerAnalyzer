@@ -24,9 +24,8 @@ const Info kTable[] = {
     { "acq", Fault::Warn }, /* 41 */
     { "sense", Fault::Warn }, /* 42 */
     { "rails", Fault::Warn }, /* 43 */
-    /* S15-PD: rows 44-45 placeholders until S14 merges */
-    { "runtime", Fault::Error }, /* 44 */
-    { "runtime", Fault::Error }, /* 45 */
+    { "cal", Fault::Warn }, /* 44 */
+    { "settings", Fault::Warn }, /* 45 */
     { "pd_refused", Fault::Warn }, /* 46 */
     { "pd_lost", Fault::Error }, /* 47 */
     /* S15-PD end */

@@ -1,0 +1,114 @@
+#include "board/Settings.h"
+
+#include <stdlib.h>
+#include <string.h>
+
+#include "board/Relay.h"
+#include "board/Store.h"
+#include "system/Debug.h"
+
+#include "board_config.h"
+#include "pa_cold.h"
+
+namespace {
+
+Settings::Data  s_d;
+Store::Rec      s_rec = {{CFG_SET_ADDR_A, CFG_SET_ADDR_B}, CFG_SET_MAGIC, CFG_SET_VER, sizeof(Settings::Data),
+                         (uint8_t *)&s_d, 0u, 0u, Store::None};
+Settings::DoneFn s_cb;
+bool             s_done;
+
+void apply() { Relay::setAutoDischarge(s_d.autoDischarge != 0u); }
+
+void onLoad(Store::Rec &r)
+{
+    s_done = true;
+    apply();
+    if (s_cb) {
+        s_cb();
+    }
+    (void)r;
+}
+
+void onSave(Store::Rec &r)
+{
+    if (r.res == Store::Ok) {
+        Debug::printf("  saved #%lu\r\n", (unsigned long)r.seq);
+    } else {
+        Debug::print("  save FAILED\r\n");
+    }
+}
+
+struct Field {
+    const char *name;
+    uint8_t    *p;
+    uint8_t     max;
+};
+const Field kFields[] = {
+    {"autodis", &s_d.autoDischarge, 1},
+    {"outon", &s_d.outAtPowerUp, 1},
+    {"sense", &s_d.senseOn, 1},
+    {"range", &s_d.rangeMode, 3},
+    {"disp", &s_d.display, 255},
+    {"log", &s_d.logging, 1},
+};
+
+}  // namespace
+
+namespace Settings {
+
+bool load(DoneFn done)
+{
+    s_cb = done;
+    return Store::load(s_rec, onLoad);
+}
+
+bool        done() { return s_done; }
+bool        failed() { return s_rec.res == Store::Bad || s_rec.res == Store::Fail; }
+uint32_t    seq() { return s_rec.seq; }
+const Data &get() { return s_d; }
+
+const char *state()
+{
+    static const char *const k[] = {"?", "ok", "one copy", "blank", "BAD CRC", "I/O FAIL"};
+    return k[s_rec.res];
+}
+
+PA_COLD void cmd(uint8_t argc, char **argv)
+{
+    if (argc >= 2 && strcmp(argv[1], "save") == 0) {
+        if (!Store::save(s_rec, onSave)) {
+            Debug::print("  busy\r\n");
+        }
+        return;
+    }
+    if (argc >= 2 && strcmp(argv[1], "load") == 0) {
+        if (!Store::load(s_rec, onLoad)) {
+            Debug::print("  busy\r\n");
+        }
+        return;
+    }
+    if (argc >= 2 && strcmp(argv[1], "default") == 0) {
+        memset(&s_d, 0, sizeof(s_d));
+        apply();
+    } else if (argc >= 3) {
+        for (uint8_t i = 0; i < sizeof(kFields) / sizeof(kFields[0]); i++) {
+            if (strcmp(argv[1], kFields[i].name) == 0) {
+                char *end = nullptr;
+                const unsigned long v = strtoul(argv[2], &end, 0);
+                if (*end != '\0' || v > kFields[i].max) {
+                    Debug::printf("  0..%u\r\n", kFields[i].max);
+                    return;
+                }
+                *kFields[i].p = (uint8_t)v;
+                apply();
+            }
+        }
+    }
+    Debug::printf("  settings %s #%lu\r\n", state(), (unsigned long)s_rec.seq);
+    for (uint8_t i = 0; i < sizeof(kFields) / sizeof(kFields[0]); i++) {
+        Debug::printf("  %-8s %u\r\n", kFields[i].name, (unsigned)*kFields[i].p);
+    }
+}
+
+}  // namespace Settings

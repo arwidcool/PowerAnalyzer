@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "board/Adc51701.h"
+#include "board/Cal.h"
 #include "board/Relay.h"
 #include "board/Setpoints.h"
 #include "board/SourceEnable.h"
@@ -37,7 +38,12 @@ uint32_t s_trips;
 uint32_t codeToMv(uint16_t code)
 {
     const uint64_t uv = ((uint64_t)code * CFG_VREF_UV) >> CFG_DAC8551_BITS;
-    return uv <= CFG_CV_OFFSET_UV ? 0u : Fix::mulDiv<1000u, CFG_CV_GAIN_PPM, CFG_VREF_UV>((uint32_t)uv - CFG_CV_OFFSET_UV);
+    if (uv <= CFG_CV_OFFSET_UV) {
+        return 0u;
+    }
+    /* the VSET law's answer in uV at OUT+, then S14: the OUT+ that setpoint really gives */
+    const int32_t t = Cal::vsetTrueUv((int32_t)Fix::mulDiv<1000000u, CFG_CV_GAIN_PPM, CFG_VREF_UV>((uint32_t)uv - CFG_CV_OFFSET_UV));
+    return t < 0 ? 0u : (uint32_t)t / 1000u;
 }
 
 uint32_t sentMv()
@@ -82,7 +88,8 @@ void onSample(bool ok, uint8_t, uint16_t code, void *)
     }
     s_bad = 0u;
     s_samples++;
-    const uint32_t mv = Fix::mulDiv<1000u, CFG_DIV_LDO_VOLT_PPM, CFG_VREF_UV>(Adc51701::uvOf(code));
+    const int32_t  pin = Cal::ldoUv((int32_t)Adc51701::uvOf(code));   /* S14: LDO_VOLT line */
+    const uint32_t mv  = Fix::mulDiv<1000u, CFG_DIV_LDO_VOLT_PPM, CFG_VREF_UV>(pin < 0 ? 0u : (uint32_t)pin);
     s_lastMv          = mv;
     s_lastMs          = millis();
     s_haveSample      = true;

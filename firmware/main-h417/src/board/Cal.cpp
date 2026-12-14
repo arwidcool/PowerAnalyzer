@@ -1,0 +1,578 @@
+#include "board/Cal.h"
+
+#include <stddef.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "board/Adc51701.h"
+#include "board/CalMath.h"
+#include "board/Ads1115.h"
+#include "board/Eeprom.h"
+#include "board/I2c4.h"
+#include "board/Ovp.h"
+#include "board/Setpoints.h"
+#include "board/SelfTest.h"
+#include "board/Settings.h"
+#include "board/Store.h"
+#include "board_faults.h"
+#include "system/Debug.h"
+#include "system/Fault.h"
+#include "system/Fmt.h"
+
+#include "fixmath.h"
+#include "board_config.h"
+#include "pa_cold.h"
+
+namespace {
+
+using CalMath::Lin;
+using CalMath::kOne;
+using CalMath::lin;
+
+constexpr uint32_t kIsetUa[5] = {1000u, 10000u, 100000u, 1000000u, 3000000u};
+
+struct Data {
+    uint32_t date;                          /* yyyymmdd of the last guided calibration, 0 = none */
+    Lin      vset;
+    Lin      ldo;
+    Lin      ads[4];
+    Lin      cur[3];
+    int32_t  iset[5];                       /* measured uA minus kIsetUa */
+    uint16_t zlN;
+    uint16_t pad;
+    uint16_t zlV[CFG_CAL_ZL_MAX];           /* OUT+ of each point, 10 mV */
+    int16_t  zl[3][CFG_CAL_ZL_MAX];         /* CFG_CAL_ZL_UNIT_NA each */
+};
+static_assert(sizeof(Data) + 16u <= CFG_STORE_BUF, "cal record outgrew the store buffer");
+
+Data        s_d;
+Lin         s_vinv;                         /* derived: inverse of s_d.vset */
+int32_t     s_isetG[4];                     /* derived: Q24 slope minus 1.0 of each ISET segment, asked per measured */
+Store::Rec  s_rec = {{CFG_CAL_ADDR_A, CFG_CAL_ADDR_B}, CFG_CAL_MAGIC, CFG_CAL_VER, sizeof(Data), (uint8_t *)&s_d, 0u, 0u,
+                     Store::None};
+bool        s_calDone;
+
+PA_COLD void derive()
+{
+    s_vinv = CalMath::inverse(s_d.vset);
+    CalMath::isetSegments(kIsetUa, s_d.iset, s_isetG);
+}
+
+PA_COLD void setDefaults()
+{
+    memset(&s_d, 0, sizeof(s_d));
+    /* zero-load points: 0.5 V steps to 3 V, 0.1 V over 3 to 4.5 V (the INA240 bias step), 0.5 V to 15 V, 15.4 V */
+    uint16_t n = 0u;
+    for (uint16_t v = 0u; v <= 300u; v += 50u) s_d.zlV[n++] = v;
+    for (uint16_t v = 310u; v <= 450u; v += 10u) s_d.zlV[n++] = v;
+    for (uint16_t v = 500u; v <= 1500u; v += 50u) s_d.zlV[n++] = v;
+    s_d.zlV[n++] = 1540u;
+    s_d.zlN      = n;
+    derive();
+}
+
+int32_t zeroLoadNa(uint8_t r, uint32_t mv)
+{
+    return CalMath::zeroLoad(s_d.zlV, s_d.zl[r], s_d.zlN > CFG_CAL_ZL_MAX ? 0u : s_d.zlN, mv) * (int32_t)CFG_CAL_ZL_UNIT_NA;
+}
+
+PA_COLD void onCal(Store::Rec &r)
+{
+    if (r.res == Store::Bad || r.res == Store::Fail) {
+        setDefaults();
+        Fault::raise(FAULT_CAL, r.res == Store::Bad ? 1u : 2u, faultRuntimeSeverity(FAULT_CAL));
+    }
+    derive();
+    s_calDone = true;
+    Settings::load(nullptr);
+}
+
+/* ---- guided calibration (cold) ------------------------------------------------------------------------------- */
+
+constexpr uint8_t kSrcLdo = 3, kSrcAds0 = 4, kSrcAds1 = 5;
+
+enum class Kind : uint8_t { None, Vset, Ldo, Ads, Cur, Iset, Zl };
+
+struct Cap {
+    bool     on;
+    bool     wait;
+    uint8_t  src;     /* 0..2 range channel IN0..IN2, 3 LDO_VOLT IN3, 4..5 ADS1115 AIN0, AIN1 */
+    uint8_t  n;
+    uint8_t  fails;
+    uint32_t sum;
+    void   (*done)(bool ok, int32_t uv);
+} s_cap;
+
+struct Pend {
+    Kind    k;
+    uint8_t idx;
+    uint8_t got;       /* bit per point taken */
+    int32_t x[2];
+    int32_t y[2];
+    int32_t cur;       /* x of the point just captured or set, waiting for 'cal dmm' */
+    uint8_t pt;
+    bool    ready;
+} s_p;
+
+void capFinish(bool ok)
+{
+    s_cap.on = false;
+    s_cap.done(ok, ok ? (int32_t)(s_cap.sum / s_cap.n) : 0);
+}
+
+void adcCb(bool ok, uint8_t, uint16_t code, void *)
+{
+    s_cap.wait = false;
+    if (ok) {
+        s_cap.sum += Adc51701::uvOf(code);
+        s_cap.n++;
+    } else {
+        s_cap.fails++;
+    }
+}
+
+void adsCb(bool ok, void *)
+{
+    s_cap.wait = false;
+    if (ok) {
+        s_cap.sum = (uint32_t)Ads1115::rawUv(s_cap.src == kSrcAds0 ? 0u : 1u);
+        s_cap.n   = 1;
+    } else {
+        s_cap.fails = 9;
+    }
+}
+
+PA_COLD void capTask()
+{
+    if (!s_cap.on || s_cap.wait) {
+        return;
+    }
+    const uint8_t need = s_cap.src >= kSrcAds0 ? 1u : CFG_CAL_CAP_N;
+    if (s_cap.n >= need || s_cap.fails > 8u) {
+        capFinish(s_cap.n >= need);
+        return;
+    }
+    if (s_cap.src >= kSrcAds0) {
+        s_cap.wait = Ads1115::scan((uint8_t)(1u << (s_cap.src - kSrcAds0)), adsCb, nullptr);
+    } else {
+        s_cap.wait = Adc51701::read(s_cap.src, adcCb, nullptr);
+    }
+}
+
+bool capStart(uint8_t src, void (*done)(bool, int32_t))
+{
+    if (s_cap.on) {
+        return false;
+    }
+    memset(&s_cap, 0, sizeof(s_cap));
+    s_cap.on   = true;
+    s_cap.src  = src;
+    s_cap.done = done;
+    return true;
+}
+
+/* raw current of range r from the INx pin uV: nA for low and mid, uA for high */
+int32_t rawCur(uint8_t r, uint32_t uv)
+{
+    const uint32_t d = uv > CFG_INA_REF_UV ? uv - CFG_INA_REF_UV : 0u;
+    switch (r) {
+    case 0:  return (int32_t)Fix::mulDiv<1000000u, CFG_SHUNT_200R_NV_PER_UA, CFG_VREF_UV>(d);
+    case 1:  return (int32_t)Fix::mulDiv<1000000u, CFG_SHUNT_2R_NV_PER_UA, CFG_VREF_UV>(d);
+    default: return (int32_t)Fix::mulDiv<1000u, CFG_SHUNT_20MR_NV_PER_UA, CFG_VREF_UV>(d);
+    }
+}
+
+const char *const kRng[3]  = {"low", "mid", "high"};
+const char *const kAds[4]  = {"ads0", "ads1", "ads2", "ads3"};
+const char *const kState[] = {"?", "ok", "one copy", "blank", "BAD CRC", "I/O FAIL"};
+
+/* "12.345678" or "-0.5" -> 12345678 or -500000: six decimals, no float */
+bool parseMicro(const char *s, int32_t &out)
+{
+    bool neg = false;
+    if (*s == '-') {
+        neg = true;
+        s++;
+    }
+    uint32_t whole = 0u, frac = 0u, digits = 0u;
+    bool     dot = false, any = false;
+    for (; *s != '\0'; s++) {
+        if (*s == '.' && !dot) { dot = true; continue; }
+        if (*s < '0' || *s > '9' || whole > 2000u) return false;
+        any = true;
+        if (dot) {
+            if (++digits > 6u) return false;
+            frac = frac * 10u + (uint32_t)(*s - '0');
+        } else {
+            whole = whole * 10u + (uint32_t)(*s - '0');
+        }
+    }
+    while (digits++ < 6u) frac *= 10u;
+    const int32_t v = (int32_t)(whole * 1000000u + frac);
+    out = neg ? -v : v;
+    return any;
+}
+
+/* 'cal set' fields: kind 0 plain, 1 gain in ppm, 2 ISET measured uA */
+struct Field {
+    const char *name;
+    uint16_t    off;
+    uint8_t     kind;
+};
+#define LIN(n, m) {n "g", (uint16_t)offsetof(Data, m.dg), 1}, {n "o", (uint16_t)offsetof(Data, m.o), 0}
+const Field kFields[] = {
+    LIN("v", vset), LIN("l", ldo), LIN("a0", ads[0]), LIN("a1", ads[1]), LIN("a2", ads[2]), LIN("a3", ads[3]),
+    LIN("lo", cur[0]), LIN("mi", cur[1]), LIN("hi", cur[2]),
+    {"i1", (uint16_t)offsetof(Data, iset[0]), 2}, {"i2", (uint16_t)offsetof(Data, iset[1]), 2},
+    {"i3", (uint16_t)offsetof(Data, iset[2]), 2}, {"i4", (uint16_t)offsetof(Data, iset[3]), 2},
+    {"i5", (uint16_t)offsetof(Data, iset[4]), 2}, {"date", (uint16_t)offsetof(Data, date), 0},
+};
+
+int32_t ppmOf(int32_t dg) { return Fix::mulDivS<15625u, 262144u, (1u << 27)>(dg); }
+
+PA_COLD void printLin(const char *n, const Lin &l)
+{
+    Debug::printf("  %-4s %+ld ppm  %+ld\r\n", n, (long)ppmOf(l.dg), (long)l.o);
+}
+
+PA_COLD void show()
+{
+    Debug::printf("  cal %s #%lu date %lu\r\n", kState[s_rec.res],
+                  (unsigned long)s_rec.seq, (unsigned long)s_d.date);
+    printLin("vset", s_d.vset);
+    printLin("ldo", s_d.ldo);
+    for (uint8_t i = 0; i < 4u; i++) printLin(kAds[i], s_d.ads[i]);
+    for (uint8_t i = 0; i < 3u; i++) printLin(kRng[i], s_d.cur[i]);
+    Debug::print("  iset uA");
+    for (uint8_t i = 0; i < 5u; i++) Debug::printf(" %ld", (long)(s_d.iset[i] + (int32_t)kIsetUa[i]));
+    Debug::print("\r\n");
+}
+
+PA_COLD void showZl()
+{
+    Debug::printf("  zero-load nA at OUT+: V low mid high\r\n");
+    for (uint16_t k = 0; k < s_d.zlN; k++) {
+        Debug::printf("  %2u %2u.%02u %6ld %6ld %6ld\r\n", (unsigned)k, (unsigned)(s_d.zlV[k] / 100u),
+                      (unsigned)(s_d.zlV[k] % 100u), (long)s_d.zl[0][k] * (long)CFG_CAL_ZL_UNIT_NA,
+                      (long)s_d.zl[1][k] * (long)CFG_CAL_ZL_UNIT_NA, (long)s_d.zl[2][k] * (long)CFG_CAL_ZL_UNIT_NA);
+    }
+}
+
+PA_COLD void onSave(Store::Rec &r)
+{
+    if (r.res == Store::Ok) {
+        Debug::printf("  saved #%lu\r\n", (unsigned long)r.seq);
+    } else {
+        Debug::print("  save FAILED\r\n");
+        Fault::raise(FAULT_CAL, 4u, faultRuntimeSeverity(FAULT_CAL));
+    }
+}
+
+PA_COLD void onReload(Store::Rec &r)
+{
+    if (r.res == Store::Bad || r.res == Store::Fail) {
+        setDefaults();
+    }
+    derive();
+    Debug::printf("  cal %s #%lu\r\n", r.res == Store::Ok || r.res == Store::Part ? "loaded" : "defaults", (unsigned long)r.seq);
+}
+
+/* ---- the points ---- */
+Lin *targetLin()
+{
+    switch (s_p.k) {
+    case Kind::Vset: return &s_d.vset;
+    case Kind::Ldo:  return &s_d.ldo;
+    case Kind::Ads:  return &s_d.ads[s_p.idx];
+    default:         return &s_d.cur[s_p.idx];
+    }
+}
+
+PA_COLD void armPoint(int32_t x)
+{
+    s_p.cur   = x;
+    s_p.ready = true;
+}
+
+PA_COLD void onRaw(bool ok, int32_t uv)
+{
+    if (!ok) {
+        Debug::print("  no reading\r\n");
+        s_p.k = Kind::None;
+        return;
+    }
+    char b[16];
+    if (s_p.k == Kind::Cur) {
+        const int32_t v = rawCur(s_p.idx, (uint32_t)uv);
+        armPoint(v);
+        Debug::printf("  raw %ld %s, now: cal dmm <mA>\r\n", (long)v, s_p.idx == 2u ? "uA" : "nA");
+    } else {
+        armPoint(uv);
+        Debug::printf("  raw %s V, now: cal dmm <V>\r\n", Debug::fixed(b, sizeof(b), uv, 6));
+    }
+}
+
+PA_COLD void onZl(bool ok, int32_t uv)
+{
+    const uint8_t r = s_p.idx;
+    const uint16_t k = (uint16_t)s_p.cur;
+    s_p.k = Kind::None;
+    if (!ok) {
+        Debug::print("  no reading\r\n");
+        return;
+    }
+    uint32_t mv;
+    if (!Ovp::outMv(mv, 500u)) {
+        Debug::print("  no OUT+ reading\r\n");
+        return;
+    }
+    const uint32_t want = (uint32_t)s_d.zlV[k] * 10u;
+    if ((mv > want ? mv - want : want - mv) > CFG_CAL_ZL_TOL_MV) {
+        Debug::printf("  OUT+ %lu mV, point is %lu mV: vout first\r\n", (unsigned long)mv, (unsigned long)want);
+        return;
+    }
+    int32_t na = lin(s_d.cur[r], rawCur(r, (uint32_t)uv));
+    if (r == 2u) {
+        na *= 1000;   /* high range is in uA */
+    }
+    int32_t u = (na + (na < 0 ? -(int32_t)(CFG_CAL_ZL_UNIT_NA / 2u) : (int32_t)(CFG_CAL_ZL_UNIT_NA / 2u))) / (int32_t)CFG_CAL_ZL_UNIT_NA;
+    u = u > 32767 ? 32767 : (u < -32768 ? -32768 : u);
+    s_d.zl[r][k] = (int16_t)u;
+    Debug::printf("  zl %s [%u] %ld nA at %lu mV\r\n", kRng[r], (unsigned)k, (long)(u * (long)CFG_CAL_ZL_UNIT_NA), (unsigned long)mv);
+}
+
+PA_COLD void cmdDmm(uint8_t argc, char **argv)
+{
+    int32_t v;
+    if (!s_p.ready || argc < 3 || !parseMicro(argv[2], v)) {
+        Debug::print("  cal step first\r\n");
+        return;
+    }
+    s_p.ready = false;
+    if (s_p.k == Kind::Iset) {
+        s_d.iset[s_p.idx] = v / 1000 - (int32_t)kIsetUa[s_p.idx];   /* DMM mA with 6 decimals = nA, kept in uA */
+        derive();
+        Debug::printf("  iset %u: %ld uA\r\n", (unsigned)s_p.idx + 1u, (long)(v / 1000));
+        return;
+    }
+    int32_t y = v;   /* DMM volts in uV; for currents the DMM mA as uA */
+    int32_t x = s_p.cur;
+    if (s_p.k == Kind::Ldo) {
+        y = (int32_t)Fix::mulDiv<CFG_DIV_LDO_VOLT_PPM, 1000000u, 20000000u>((uint32_t)v);
+    } else if (s_p.k == Kind::Ads) {
+        y = (int32_t)Fix::mulDiv<CFG_DIV_OUT_PPM, 1000000u, 20000000u>((uint32_t)v);
+    } else if (s_p.k == Kind::Cur) {
+        y = s_p.idx == 2u ? v / 1000 : v;   /* mA with 6 decimals = nA; high range wants uA */
+    } else if (s_p.k == Kind::Vset) {
+        x = v;       /* the fit is measured -> asked */
+        y = s_p.cur;
+    }
+    const uint8_t b = s_p.pt;
+    s_p.x[b] = x;
+    s_p.y[b] = y;
+    s_p.got |= (uint8_t)(1u << b);
+    if (s_p.got != 3u) {
+        Debug::print("  point stored, do the other\r\n");
+        return;
+    }
+    Lin l;
+    if (!CalMath::fit(s_p.x[0], s_p.y[0], s_p.x[1], s_p.y[1], l)) {
+        Debug::print("  points too close or gain out of range\r\n");
+        s_p.got = 0u;
+        return;
+    }
+    *targetLin() = l;
+    derive();
+    printLin("fit", l);
+    s_p.got = 0u;
+}
+
+PA_COLD void cmdStep(uint8_t argc, char **argv)
+{
+    if (argc < 3 || s_cap.on) {
+        Debug::print("  step: vset|ldo|ads0|ads1|low|mid|high <1|2>, iset <1..5>, zl <rng> <k>\r\n");
+        return;
+    }
+    const char    *w = argv[2];
+    const unsigned n = argc >= 4 ? (unsigned)strtoul(argv[3], nullptr, 0) : 0u;
+    Kind           k = Kind::None;
+    uint8_t        idx = 0u, src = 0u;
+    if (strcmp(w, "zl") == 0 && argc >= 5) {
+        for (uint8_t r = 0; r < 3u; r++) {
+            if (strcmp(argv[3], kRng[r]) == 0) {
+                idx = r;
+            }
+        }
+        const unsigned kk = (unsigned)strtoul(argv[4], nullptr, 0);
+        if (kk >= s_d.zlN || !capStart(idx, onZl)) {
+            Debug::print("  bad point\r\n");
+            return;
+        }
+        s_p.k   = Kind::Zl;
+        s_p.idx = idx;
+        s_p.cur = (int32_t)kk;
+        s_p.ready = false;
+        return;
+    }
+    if (strcmp(w, "iset") == 0 && n >= 1u && n <= 5u) {
+        k   = Kind::Iset;
+        idx = (uint8_t)(n - 1u);
+        Setpoints::isetSetUa(kIsetUa[idx], false);
+        s_p.k = k; s_p.idx = idx; s_p.ready = true;
+        Debug::printf("  ISET %lu uA asked, now: cal dmm <mA>\r\n", (unsigned long)kIsetUa[idx]);
+        return;
+    }
+    if (n != 1u && n != 2u) {
+        Debug::print("  point 1 or 2\r\n");
+        return;
+    }
+    if (strcmp(w, "vset") == 0) {
+        k = Kind::Vset;
+    } else if (strcmp(w, "ldo") == 0) {
+        k = Kind::Ldo; src = kSrcLdo;
+    } else if (strcmp(w, "ads0") == 0 || strcmp(w, "ads1") == 0) {
+        k = Kind::Ads; idx = (uint8_t)(w[3] - '0'); src = (uint8_t)(kSrcAds0 + idx);
+    } else {
+        for (uint8_t r = 0; r < 3u; r++) {
+            if (strcmp(w, kRng[r]) == 0) {
+                k = Kind::Cur; idx = r; src = r;
+            }
+        }
+    }
+    if (k == Kind::None) {
+        Debug::print("  ?\r\n");
+        return;
+    }
+    if (s_p.k != k || s_p.idx != idx) {
+        s_p.got = 0u;   /* a new fit starts */
+    }
+    s_p.k  = k;
+    s_p.idx = idx;
+    s_p.pt = (uint8_t)(n - 1u);
+    s_p.ready = false;
+    if (k == Kind::Vset) {
+        const uint32_t asked = n == 1u ? 1000000u : 14000000u;   /* 1 V and 14 V through the plain law */
+        Setpoints::vsetRaw(Setpoints::codeForMv(asked / 1000u, false));
+        armPoint((int32_t)asked);
+        Debug::printf("  VSET for %lu V asked, now: cal dmm <V>\r\n", (unsigned long)(asked / 1000000u));
+    } else if (!capStart(src, onRaw)) {
+        Debug::print("  busy\r\n");
+    }
+}
+
+PA_COLD void cmdSet(uint8_t argc, char **argv)
+{
+    int32_t v;
+    if (argc < 4) {
+        Debug::print("  set <field> <value>\r\n");
+        return;
+    }
+    for (uint8_t i = 0; i < sizeof(kFields) / sizeof(kFields[0]); i++) {
+        if (strcmp(argv[2], kFields[i].name) == 0) {
+            char *end = nullptr;
+            v = (int32_t)strtol(argv[3], &end, 0);
+            if (*end != '\0') {
+                break;
+            }
+            if (kFields[i].kind == 2u) {
+                v -= (int32_t)kIsetUa[(kFields[i].off - offsetof(Data, iset)) / 4u];
+            } else if (kFields[i].kind == 1u) {
+                if (v < -500000 || v > 500000) {
+                    Debug::print("  +-500000 ppm\r\n");
+                    return;
+                }
+                v = Fix::mulDivS<262144u, 15625u, 500000u>(v);
+            }
+            memcpy((uint8_t *)&s_d + kFields[i].off, &v, 4);
+            derive();
+            show();
+            return;
+        }
+    }
+    Debug::print("  ?\r\n");
+}
+
+PA_COLD void cmdCal(uint8_t argc, char **argv)
+{
+    const char *a = argc >= 2 ? argv[1] : "show";
+    if (a[0] == '0' || a[0] == '1') {
+        SelfTest::cmds[0].fn(argc, argv);   /* the old photo-MOS 'cal 0|1' */
+        return;
+    }
+    if (strcmp(a, "show") == 0) {
+        show();
+        if (argc >= 3) showZl();
+    } else if (strcmp(a, "save") == 0) {
+        if (!Store::save(s_rec, onSave)) Debug::print("  busy\r\n");
+    } else if (strcmp(a, "load") == 0) {
+        if (!Store::load(s_rec, onReload)) Debug::print("  busy\r\n");
+    } else if (strcmp(a, "default") == 0) {
+        setDefaults();
+        Debug::print("  defaults, not saved\r\n");
+    } else if (strcmp(a, "set") == 0) {
+        cmdSet(argc, argv);
+    } else if (strcmp(a, "step") == 0) {
+        cmdStep(argc, argv);
+    } else if (strcmp(a, "dmm") == 0) {
+        cmdDmm(argc, argv);
+    } else {
+        Debug::print("  show [zl] | save | load | default | set | step | dmm\r\n");
+    }
+}
+
+}  // namespace
+
+namespace Cal {
+
+int32_t vsetReqUv(int32_t wantUv) { return lin(s_d.vset, wantUv); }
+int32_t vsetTrueUv(int32_t askedUv) { return lin(s_vinv, askedUv); }
+int32_t ldoUv(int32_t pinUv) { return lin(s_d.ldo, pinUv); }
+int32_t adsUv(uint8_t ch, int32_t pinUv) { return lin(s_d.ads[ch & 3u], pinUv); }
+
+uint32_t isetReqUa(uint32_t wantUa) { return CalMath::isetReq(kIsetUa, s_d.iset, s_isetG, wantUa); }
+
+int32_t current(Rng r, int32_t raw, uint32_t outMv)
+{
+    const int32_t z = zeroLoadNa(r, outMv);
+    return lin(s_d.cur[r], raw) - (r == High ? (z + (z < 0 ? -500 : 500)) / 1000 : z);
+}
+
+PA_COLD Ladder::Status begin()
+{
+    setDefaults();
+    s_calDone = false;
+    Store::load(s_rec, onCal);
+    return Ladder::WAIT;
+}
+
+void task()
+{
+    Eeprom::task();
+    Store::task();
+    capTask();
+}
+
+PA_COLD Ladder::Status verify(char *detail, size_t n)
+{
+    I2c4::task();
+    task();
+    if (!s_calDone || !Settings::done()) {
+        Fmt::format(detail, n, "reading the EEPROM");
+        return Ladder::WAIT;
+    }
+    if (Settings::failed()) {
+        Fault::raise(FAULT_SETTINGS, Settings::seq() ? 1u : 2u, faultRuntimeSeverity(FAULT_SETTINGS));
+    }
+    Fmt::format(detail, n, "cal %s #%lu, settings %s #%lu", kState[s_rec.res], (unsigned long)s_rec.seq, Settings::state(),
+                (unsigned long)Settings::seq());
+    return (s_rec.res == Store::Bad || s_rec.res == Store::Fail || Settings::failed()) ? Ladder::WARN : Ladder::OK;
+}
+
+const Console::Cmd cmds[] = {
+    {"cal", "cal show|save|load|default|set|step|dmm", cmdCal},
+    {"set", "set [save|load|default|<name> <n>]", Settings::cmd},
+    {"eeprom", "eeprom [test]", Eeprom::cmd},
+};
+const uint8_t kCmdCount = (uint8_t)(sizeof(cmds) / sizeof(cmds[0]));
+
+}  // namespace Cal

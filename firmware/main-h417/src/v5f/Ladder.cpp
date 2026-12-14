@@ -12,6 +12,7 @@
 #include "board_config.h"
 
 #include "board/Acq.h"
+#include "board/Cal.h"
 #include "board/Ads1115.h"
 #include "board/Adc51701.h"
 #include "board/Clock.h"
@@ -56,6 +57,7 @@ enum class Rung : uint8_t {
     RailMon,   /* S15 */
     Panel,   /* S17 */
     Logic,   /* S18 */
+    Cal,   /* S14 */
     Count,
     None = Ladder::kNoRung
 };
@@ -102,6 +104,8 @@ constexpr L::Step L::kSteps[] = {
 /* --- S17 front-panel UART (USART2, DMA2 ch2/ch3) and S18 logic port + trigger (TIM10 CH4, DMA2 ch4). Degraded: both optional ---- */
   { r(Rung::Panel),     Phase::Comms, "panel link",  L::Degraded, r(Rung::Pins),    10, PanelLink::begin, PanelLink::verify, nullptr, nullptr },
   { r(Rung::Logic),     Phase::Comms, "logic port",  L::Degraded, r(Rung::Pins),    10, Logic::begin,     Logic::verify,     nullptr, nullptr },
+/* --- S14 F16: calibration and settings from the EEPROM. Optional: a bad record means defaults and a fault, the unit works -- */
+  { r(Rung::Cal),       Phase::Core,  "cal",         L::Optional, r(Rung::I2c4),    CFG_CAL_BOOT_BUDGET_MS, Cal::begin, Cal::verify, nullptr, nullptr },
 };
 /* clang-format on */
 

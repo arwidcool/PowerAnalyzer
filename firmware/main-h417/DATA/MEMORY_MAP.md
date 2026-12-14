@@ -82,6 +82,18 @@ DMA2 ch1 display (V3F), ch2/ch3 panel UART, ch4 trigger; ch5-ch8 free. DMA1 ch1-
 
 The USBPD DMA address register holds 21 bits (RM 24.2.17); DTCM 0x200C0000 is inside that window. That the
 USBPD master reaches DTCM is [I] (RM: the DMA bus reaches the TCMs), check at S15.3 (`pd` rx count).
+### S14 calibration and settings (EEPROM BL24C32, 4 KB, I2C4 0x50)
+
+| EEPROM address | Size | What |
+|---|---|---|
+| 0x100 and 0x500 | 612 B + 16 B header each | calibration, copy 0 and copy 1 (`board/Cal`, `Store`) |
+| 0x900 and 0x940 | 8 B + 16 B header each | user settings, copy 0 and copy 1 (`board/Settings`) |
+| 0xFD0-0xFFF | 48 B | S19 test area (`eeprom test`) |
+
+RAM: `s_buf` 640 B (one record image), `Cal::s_d` 612 B, `Eeprom` and `Store` state about 200 B: DTCM about 1.5 KB.
+Code: about 2 KB hot (line maths, zero-load lookup, EEPROM and store steps) and about 8 KB cold (console, guided
+steps, report text, boot load), marked `PA_COLD` (`include/pa_cold.h`) so one linker rule can move it to flash when
+the I-cache is on (rule 2). The linker script has no such section yet: today all of it is in ITCM.
 
 ## 3. Placement rules (every agent, every change)
 
@@ -94,6 +106,8 @@ USBPD master reaches DTCM is [I] (RM: the DMA bus reaches the TCMs), check at S1
 6. **Fonts, images, help text**: the SD card, never an image (AGENTS.md flash budget).
 7. **Calibration, settings, logs kept over power-off**: the unassigned flash from 0x60000, whole erase pages, never
    inside an image range.
+   Calibration and user settings are the exception (TEST-PLAN F16, owner): the BL24C32 EEPROM, two CRC32 copies each,
+   map below. Logs and anything bigger go to the flash.
 8. **A RAM buffer over 16 KB or a const table over 1 KB** needs an entry with its reason in `tools/size_budget.py`.
    The build fails without one.
 9. **Limits**: the build fails over 92 % of code RAM or an image's flash range on either core.

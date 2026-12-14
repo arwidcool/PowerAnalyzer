@@ -279,7 +279,7 @@ Ladder::Status SelfTest::verify(char *detail, size_t n)
 }
 
 const Console::Cmd SelfTest::cmds[] = {
-    {"cal", "cal [0|1]: photo-MOS across OUT+ and SENSE+", cmdCal},
+    {"calsw", "calsw [0|1]: photo-MOS across OUT+ and SENSE+ ('cal 0|1' too)", cmdCal},
     {"selftest", "selftest: OUT+ buffer check, SENSE_DIV vs OUT_DIV", cmdSelftest},
 };
 const uint8_t SelfTest::kCmdCount = (uint8_t)(sizeof(SelfTest::cmds) / sizeof(SelfTest::cmds[0]));

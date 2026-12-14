@@ -2,6 +2,10 @@
 
 #include "board/Acq.h"
 #include "board/Adc51701.h"
+#include "board/Cal.h"
+#include "board/ChargePump.h"
+#include "board/Ovp.h"
+#include "board/RangeCmp.h"
 #include "board/Protect.h"
 #include "system/Arduino_h417.h"
 
@@ -15,6 +19,8 @@ bool     s_have;
 uint32_t s_ma;
 uint32_t s_ms;
 
+uint32_t calUa(Cal::Rng r, uint32_t ua);   /* S14, below */
+
 void onSample(bool ok, uint8_t, uint16_t code, void *)
 {
     s_reqOpen = false;
@@ -23,9 +29,45 @@ void onSample(bool ok, uint8_t, uint16_t code, void *)
     }
     const uint32_t uv = Adc51701::uvOf(code);
     s_ma   = uv > CFG_INA_REF_UV ? (uv - CFG_INA_REF_UV) / CFG_SHUNT_20MR_UV_PER_MA : 0u;
+    s_ma   = (calUa(Cal::High, s_ma * 1000u) + 500u) / 1000u;   /* S14: the 20 mR channel is the High line */
     s_ms   = millis();
     s_have = true;
     Protect::foldSample(micros(), s_ma);   /* F21: the guard uses this same reading */
+}
+
+/* S14: the range the stream is reading (the same choice as Acq::physRange), for the Cal line and zero-load table */
+Cal::Rng rangeInForce()
+{
+    if (!ChargePump::pumpOn()) {
+        return Cal::Low;
+    }
+    switch (ChargePump::rangeNow()) {
+    case ChargePump::Range::High: return Cal::High;
+    case ChargePump::Range::Mid:  return Cal::Mid;
+    case ChargePump::Range::Low:  return Cal::Low;
+    default:                      break;
+    }
+    switch (ChargePump::holdNow()) {
+    case ChargePump::Hold::Mid:
+    case ChargePump::Hold::Step: return Cal::Mid;
+    case ChargePump::Hold::High: return Cal::High;
+    default:                     break;
+    }
+    const RangeCmp::Range r = RangeCmp::decided();
+    return r == RangeCmp::Range::Low ? Cal::Low : (r == RangeCmp::Range::Mid ? Cal::Mid : Cal::High);
+}
+
+/* uA of the range channel in force -> uA through the S14 line and zero-load table (identity until a cal is saved) */
+uint32_t calUa(Cal::Rng r, uint32_t ua)
+{
+    uint32_t mv = 0u;
+    Ovp::outMv(mv, 500u);
+    if (r == Cal::High) {
+        const int32_t c = Cal::current(r, (int32_t)ua, mv);
+        return c > 0 ? (uint32_t)c : 0u;
+    }
+    const int32_t c = Cal::current(r, (int32_t)ua * 1000, mv);   /* nA */
+    return c > 0 ? ((uint32_t)c + 500u) / 1000u : 0u;
 }
 
 }  // namespace
@@ -40,7 +82,7 @@ void OutCurrent::task()
             return;
         }
         s_reqUs = micros();
-        s_ma    = ua > 0 ? ((uint32_t)ua + 500u) / 1000u : 0u;
+        s_ma    = ua > 0 ? (calUa(rangeInForce(), (uint32_t)ua) + 500u) / 1000u : 0u;
         s_ms    = millis();
         s_have  = true;
         Protect::foldSample(s_reqUs, s_ma);

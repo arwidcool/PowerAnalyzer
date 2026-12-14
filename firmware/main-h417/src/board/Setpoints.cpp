@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "board/Cal.h"
 #include "board/ProtectLogic.h"
 #include "board/Relay.h"
 #include "board/Spi2.h"
@@ -176,9 +177,7 @@ void cmdIset(uint8_t argc, char **argv)
             Debug::printf("  usage: iset ma <0..%u>\r\n", (unsigned)CFG_ISET_MAX_MA);
             return;
         }
-        const uint32_t ccRefUv = CFG_CC_ZERO_UV + Fix::mulDiv<CFG_CC_UV_PER_MA, 1000u, CFG_ISET_MAX_MA * 1000u>(ma1000);
-        Setpoints::isetRaw((uint16_t)uvToCode<CFG_ISET_DAC_BITS>(Fix::mulDiv<1000000u, CFG_ISET_DIV_PPM, kCcRefMaxUv>(ccRefUv)));
-        s_isetArmed = true;
+        Setpoints::isetSetUa(ma1000);
     } else if (argc >= 3 && parseCode(argc, argv, 2, (1u << CFG_ISET_DAC_BITS) - 1u, c)) {
         Setpoints::isetRaw((uint16_t)c);
         s_isetArmed = true;
@@ -197,10 +196,30 @@ void cmdIset(uint8_t argc, char **argv)
 
 bool Setpoints::parseMilli(const char *s, uint32_t &out) { return ::parseMilli(s, out); }
 
-uint16_t Setpoints::codeForMv(uint32_t mv)
+uint16_t Setpoints::codeForMv(uint32_t mv, bool cal)
 {
-    const uint32_t uv = Fix::mulDiv<CFG_CV_GAIN_PPM, 1000u, kVoutMaxMv>(mv) + CFG_CV_OFFSET_UV;   /* VSET for that OUT+ */
-    return mv == 0u ? 0u : (uint16_t)uvToCode<CFG_DAC8551_BITS>(uv);
+    if (mv == 0u) {
+        return 0u;
+    }
+    int32_t want = (int32_t)(mv * 1000u);   /* uV at OUT+ */
+    if (cal) {
+        want = Cal::vsetReqUv(want);        /* S14: what to ask the law for */
+        want = want < 0 ? 0 : want;
+    }
+    const uint32_t uv = Fix::mulDiv<CFG_CV_GAIN_PPM, 1000000u, kVoutMaxMv * 1000u>((uint32_t)want) + CFG_CV_OFFSET_UV;   /* VSET */
+    return (uint16_t)uvToCode<CFG_DAC8551_BITS>(uv);
+}
+
+void Setpoints::isetSetUa(uint32_t ua, bool cal)
+{
+    ua = ua > CFG_ISET_MAX_MA * 1000u ? CFG_ISET_MAX_MA * 1000u : ua;
+    if (cal) {
+        ua = Cal::isetReqUa(ua);
+        ua = ua > CFG_ISET_MAX_MA * 1000u ? CFG_ISET_MAX_MA * 1000u : ua;
+    }
+    const uint32_t ccRefUv = CFG_CC_ZERO_UV + Fix::mulDiv<CFG_CC_UV_PER_MA, 1000u, CFG_ISET_MAX_MA * 1000u>(ua);
+    isetRaw((uint16_t)uvToCode<CFG_ISET_DAC_BITS>(Fix::mulDiv<1000000u, CFG_ISET_DIV_PPM, kCcRefMaxUv>(ccRefUv)));
+    s_isetArmed = true;
 }
 
 void Setpoints::vsetRaw(uint16_t code)
