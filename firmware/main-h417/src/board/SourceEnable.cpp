@@ -9,6 +9,7 @@
 #include "board/Relay.h"
 #include "board/SelfTest.h"
 #include "board/Setpoints.h"
+#include "board/UsbPd.h"   /* S15-PD */
 
 #include "board_pins.h"
 
@@ -71,6 +72,7 @@ const char *cosGate()
     if (!SourceEnable::lmrGood()) return "PG_LMR low";
     if (!Setpoints::isetArmed()) return "ISET not set since power-up: iset raw <code> first";
     if (!Setpoints::vsetAtZero()) return "VSET not at 0: vset raw 0 first (it ramps up after enable)";
+    if (const char *pd = UsbPd::sourceGate()) return pd;   /* S15-PD: on USB-C alone, 21 V 3 A only */
     return nullptr;
 }
 

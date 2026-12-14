@@ -22,6 +22,14 @@ const Info kTable[] = {
     { "spi2_stall", Fault::Error }, /* 39 */
     { "discharge_timeout", Fault::Error }, /* 40 */
     { "acq", Fault::Warn }, /* 41 */
+    /* S15-PD: rows 42-45 are placeholders, the merge puts the other agents' rows here */
+    { "runtime", Fault::Error }, /* 42 */
+    { "runtime", Fault::Error }, /* 43 */
+    { "runtime", Fault::Error }, /* 44 */
+    { "runtime", Fault::Error }, /* 45 */
+    { "pd_refused", Fault::Warn }, /* 46 */
+    { "pd_lost", Fault::Error }, /* 47 */
+    /* S15-PD end */
 };
 const uint8_t kTableCount = (uint8_t)(sizeof(kTable) / sizeof(kTable[0]));
 

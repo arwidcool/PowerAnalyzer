@@ -20,6 +20,10 @@ enum FaultCode : uint8_t {
     FAULT_SPI2        = 39,   /* SPI2 transfer stalled past CFG_SPI2_RETRIES restarts (ADC, VSET, ISET); arg 1 overrun, 2 late */
     FAULT_DISCHARGE   = 40,   /* S11: discharge pulse hit CFG_DISCHARGE_MAX_MS; arg = SENSE+ mV at the end (0 = no reading) */
     FAULT_ACQ         = 41,   /* S12 acquisition: arg 1 slip, 2 SPI overrun, 3 DMA error, 4 reader overrun, 5 pause, 6 probe, 7 gap */
+    /* S15-PD: 42-45 belong to other agents (merge order) */
+    FAULT_PD_REFUSED  = 46,   /* S15 USB-C source has no 21 V 3 A: vSafe5V only, output blocked on USB; arg = reason (UsbPd kWhy) */
+    FAULT_PD_LOST     = 47,   /* S15 21 V contract gone with the output on from USB-C: output off; arg = reason */
+    /* S15-PD end */
 };
 
 /** A code's declared severity - the single source of truth, so a raise() site does not repeat it. */
