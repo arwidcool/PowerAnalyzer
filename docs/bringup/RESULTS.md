@@ -24,7 +24,7 @@ Captures and graphs: [FIGURES.md](FIGURES.md). How this was rebuilt and what sta
 | S7 | Charge pump and range FETs | Done 12-14 | [S7-run-log.md](S7-run-log.md) | 7.8 -3.9 %; pump 8.46 V above VLDO at 15 V (accepted) |
 | S8 | Hardware auto-range | Done 12-14 | [S8-run-log.md](S8-run-log.md) | full up-range time (parked) |
 | S9 | CC limit | Done 12-14 | [S9-run-log.md](S9-run-log.md) | 9.2 1 A, 9.3 2.9 A, 9.4 handover, 9.5 range edge PASS; 9.6 FAIL thermal at 3 V / 3 A (96 °C in 40 s, no heatsink); with heatsink PASS, 83 °C settled at 5.3 W; 0 V / 3 A needs an LDO power limit (F22, 5 W) (KP CR mode fights the CC loop: use CC/CV modes); 9.1 CC offset +2.3-2.9 mA at low limits (S14); supply drop logs no fault; low limits not held in a hard short (foldback ~67 mA) |
-| F27 | V5F main core firmware, first flash | 12-14, in progress: SPI2 stall after flash fixed (display DMA on DMA2, SPI2 restart), 2 flashes PASS, CV 1/5/10 V PASS on the Keithley; ramp follows the current limit, no trip at 20 mA | [F27-run-log.md](F27-run-log.md) | no panel yet (TE, screen, shot wait); KP184 read 0 A in the load step; fonts with card not run |
+| F27 | V5F main core firmware, first flash | 12-14, in progress: SPI2 stall after flash fixed (display DMA on DMA2, SPI2 restart), 2 flashes PASS, CV 1/5/10 V PASS on the Keithley; ramp follows the current limit, no trip at 20 mA | [F27-run-log.md](F27-run-log.md) | no panel yet (TE, screen, shot wait); fonts with card not run |
 | S10-S19 | | Not started | | |
 
 ## S0 MCU bring-up, 2026-12-12 to 12-13

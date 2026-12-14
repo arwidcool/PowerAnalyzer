@@ -32,3 +32,5 @@ Script: `F27-data/outtest.py`.
 | 27.23 | limit 20 mA, KP184 CC 10 mA on: 0->5->10->0 V | Keithley 5.0138 / 10.0104 / 0.000 V; no trip; fold armed, 116487 reads, max gap 292 us, 0 trips. The KP184 read 0.0 A throughout, so its current is not confirmed (output fell to 0.000 V at 0 V, so the load is connected) | | PASS for the ramp [V]; load current [HW] | 18:47 |
 
 Script: `F27-data/ramptest.py`, output `F27-data/ramptest-1.txt`.
+| 27.24 | KP184 current read: 10 V out, limit 100 mA, load CC 10 then 50 mA | at 10 mA the KP184 reads 0.0 A (below what it reports; Keithley 10.0027 V shows the draw); at 50 mA it reads 0.05 A. One Keithley read at 50 mA gave 9.435 V | the 0 A in 27.23 is the KP184, not the output | finding [V] | 18:55 |
+| 27.25 | repeat 50 mA, five reads | Keithley 10.0088-10.0090 V (no load 10.0096); KP184 10.03 V, 0.049-0.050 A; ADS OUT+ 9.9975 V; no fault. The 9.435 V in 27.24 did not repeat (one read while the load was switching on [I]) | load step 50 mA: 0.8 mV drop | PASS [V] | 18:58 |

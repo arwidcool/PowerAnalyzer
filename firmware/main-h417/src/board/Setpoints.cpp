@@ -286,6 +286,6 @@ const Console::Cmd Setpoints::cmds[] = {
     {"vref", "vref [0|1]: 2.5 V reference enable", cmdVref},
     {"vset", "vset raw <code>: VSET DAC8551, 0..65535", cmdVset},
     {"iset", "iset raw <code> | iset ma <mA>: ISET DAC (CC limit, uncalibrated)", cmdIset},
-    {"vout", "vout <V>: output setpoint, ramped 1 V/ms (uncalibrated)", cmdVout},
+    {"vout", "vout <V>: output setpoint, ramped (1 V/ms, slower at low limits)", cmdVout},
 };
 const uint8_t Setpoints::kCmdCount = (uint8_t)(sizeof(Setpoints::cmds) / sizeof(Setpoints::cmds[0]));
