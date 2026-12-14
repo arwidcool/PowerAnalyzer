@@ -59,11 +59,26 @@ PlatformIO's "RAM" bar adds code and data together: V3F 75.7 %, V5F 17.3 %.
 Smaller rings cost samples on a slow pass: the reader must stay within 16384 - 512 - 4 - 2048 frames (about
 17 ms) of the DMA or it skips ahead (FAULT_ACQ 4). Halving both rings saves 32 KB and leaves about 7 ms.
 
+### V5F: S16 USB 3.0 (board/Usb)
+
+| What | Where | Size | Note |
+|---|---|---|---|
+| ISRs, link handler, endpoint reset, stream task | ITCM | +2.5 KB (with Acq::view, Console::exec, dbgTee) | hot |
+| Enumeration, descriptors, control requests, command channel, `usb`, init | flash (`PA_COLD`) | 3.9 KB | cold, from flash |
+| `s_reply` | DTCM | 4 KB | 4 x 1 KB console text to the host, USBSS DMA reads |
+| `s_hdr`, `s_cmdRx`, `s_ep0` | DTCM | 2.5 KB | frame header, one command packet, EP0 |
+| Stream samples | none | 0 | the USB DMA reads `s_acqRx` and `s_acqFlags` in place |
+
+Build 12-14 S16 against the S12 base: ITCM +2512 B, DTCM +6844 B, V5F flash image +6444 B.
+
 ## 3. Placement rules (every agent, every change)
 
 1. **V5F hot code** (interrupts, control, protection, measurement, DSP, USB data path): ITCM. Default.
-2. **V5F cold code** (console help, boot report text, self-test prints): ITCM today. Moving it to flash through the
-   I-cache needs the cache enabled and measured first (open item 2).
+2. **V5F cold code** (init, enumeration, console commands, print text): flash. Mark functions `PA_COLD` and const
+   data `PA_COLD_DATA` (`include/sections.h`, S16); the V5F linker script keeps `.flashtext`/`.flashrodata` in the
+   flash image, never copied to ITCM. It runs slowly with the I-cache off (open item 2): never in an ISR or a
+   per-sample path. String literals inside a `PA_COLD` function still land in ITCM `.rodata`: use `PA_COLD_DATA`
+   arrays.
 3. **V5F data, DMA buffers, capture rings**: DTCM. Zero wait for the core, DMA can reach it.
 4. **V3F code and data**: the shared 512 KB. The V3F only runs the display.
 5. **Data both cores touch**: the mailbox only (`include/shared_mailbox.hpp`, `DATA/DUAL_CORE.md` section 0).
@@ -81,7 +96,7 @@ Smaller rings cost samples on a slow pass: the reader must stay within 16384 - 5
 | # | What | Why it matters |
 |---|---|---|
 | 1 | V3F full screen copy, 300 KB of the shared SRAM | The display keeps its own picture. Strip drawing needs about 30 KB and frees about 270 KB. Cost: `shot` sends strips |
-| 2 | V5F I-cache is off | Turning it on (CSR 0xBC2) lets cold code run from flash and frees ITCM. Measure before relying on it |
+| 2 | V5F I-cache is off | Cold code runs from flash uncached today (rule 2, S16). Turning it on (CSR 0xBC2) speeds it up. A flash erase (settings, S14) stalls code running from flash |
 | 3 | DBMODE not read | Sets flash size (960 or 480 KB), speed and erase page size |
 | 4 | Stacks are 2 KB per core, never measured | A stack overflow corrupts data silently. Needs a high-water check |
 | 5 | Font pack space 64 KB for a 46 KB file | 18 KB wasted on the V3F |
