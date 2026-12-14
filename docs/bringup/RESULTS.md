@@ -302,7 +302,7 @@ Low/mid falls with voltage because of the INA240 input bias step above ~3.5 V. M
 1. 4.6 minimum output 70 mV at `vout 0` (parked by owner, limit 30 mV).
 2. (closed 12-14) 8.3 low/mid trip measured at 1.4, 3, 8 and 14 V.
 3. Full up-range time with a fast load step.
-4. `INA_IN_LOW` ~3 mA low at 30 mA (pedestal; S14). F28 28.22 (Keithley in series, 10 V): stream high zero -22 mA, gain +1.0 %; mid +0.9 mA at 15 mA; low +79 uA (board draw after the shunt). 28.25 (pot, V/R): mid within 1.5 % at 1-3 V, +3.9 % at 5 V, +8.6 % at 7 V: offset grows with VOUT, open.
+4. `INA_IN_LOW` ~3 mA low at 30 mA (pedestal; S14). F28 28.22 (Keithley in series, 10 V): stream high zero -22 mA, gain +1.0 %; mid +0.9 mA at 15 mA; low +79 uA (board draw after the shunt). 28.27: mid zero vs VOUT same as S8 (+0.25 mA step at 3-5 V, flat to 9 V); the 28.25 growth at 7 V was the pot heating, not the board.
 5. 6.4a -2.6 % and 7.8 -3.9 % offsets (S14).
 6. Pump 8.46 V above VLDO at 15 V, below the 8.6 V minimum (owner accepted).
 7. Model parts not fitted: R42 1 k, C43 220 pF, R61 82 k, C99 10 nF, C101 → 1 nF, 3.3 nF on R50.

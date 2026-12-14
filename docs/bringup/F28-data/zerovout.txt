@@ -1,0 +1,50 @@
+R pot max, output off: 93350.5 ohm
+> clear |   live faults and log cleared; counters kept | >
+> en lmr 1 |   EN_LMR high (buck on), PG_LMR low, EN_COS low (LDO off) | >  |   PG_LMR HIGH, 9 ms after EN_LMR went high
+> iset ma 12 |   ISET code 164  expect ISET 0.100097 V  CC_REF 0.055003 V  (DAC reads 164) | >
+> range low |   pump on (250 kHz, 15 %), range low (both bypasses off, 202 R) | HIGH_CMP high, MID_CMP high: low, CHR_PMP_VCC 9.580 V (OUT+ + 9.542 V) | >
+> en cos 1 |   self-test first, LDO on if it passes | >   LDO on at VSET 0, checking the OUT+ buffer |  |   self-test PASS, LDO on
+> k1 1 |   K1 closed (RELAY_CTRL high), discharge off, setpoint 0.000 V, OUT+ 0.036 V | >
+> range low |   pump on (250 kHz, 15 %), range low (both bypasses off, 202 R) | HIGH_CMP high, MID_CMP high: low, CHR_PMP_VCC 9.594 V (OUT+ + 9.557 V) | >
+> vout 1 |   vout 1.000 V -> VSET code 4413, ramps at 0.191 V/ms (uncalibrated) | >
+ZERO low 1 V: Keithley 1.0112 V  I   10.8 uA  IN1   50.55 mV  IN1-40mV/mA*I  50.12 mV  IN0    84.8 mV
+> vout 3 |   vout 3.000 V -> VSET code 12792, ramps at 0.191 V/ms (uncalibrated) | >
+ZERO low 3 V: Keithley 3.0120 V  I   32.3 uA  IN1   53.44 mV  IN1-40mV/mA*I  52.15 mV  IN0   231.2 mV
+> vout 4 |   vout 4.000 V -> VSET code 16982, ramps at 0.191 V/ms (uncalibrated) | >
+ZERO low 4 V: Keithley 4.0135 V  I   43.0 uA  IN1   60.20 mV  IN1-40mV/mA*I  58.49 mV  IN0   478.5 mV
+> vout 5 |   vout 5.000 V -> VSET code 21171, ramps at 0.191 V/ms (uncalibrated) | >
+ZERO low 5 V: Keithley 5.0142 V  I   53.7 uA  IN1   61.14 mV  IN1-40mV/mA*I  58.99 mV  IN0   546.3 mV
+> vout 6 |   vout 6.000 V -> VSET code 25361, ramps at 0.191 V/ms (uncalibrated) | >
+ZERO low 6 V: Keithley 6.0135 V  I   64.4 uA  IN1   61.97 mV  IN1-40mV/mA*I  59.40 mV  IN0   598.0 mV
+> vout 7 |   vout 7.
+ZERO low 7 V: Keithley 7.0131 V  I   75.1 uA  IN1   62.97 mV  IN1-40mV/mA*I  59.96 mV  IN0   641.2 mV
+> vout 8 |   vout 8.000 V -> VSET code 33740, ramps at 0.191 V/ms (uncalibrated) | >
+ZERO low 8 V: Keithley 8.0130 V  I   85.8 uA  IN1   63.18 mV  IN1-40mV/mA*I  59.75 mV  IN0   690.6 mV
+> vout 9 |   vout 9.000 V -> VSET code 37930, ramps at 0.191 V/ms (uncalibrated) | >
+ZERO low 9 V: Keithley 9.0129 V  I   96.5 uA  IN1   63.86 mV  IN1-40mV/mA*I  59.99 mV  IN0   746.6 mV
+> vout 1 |   vout 1.000 V -> VSET code 4413, ramps at 0.191 V/ms (uncalibrated) | >
+> range mid |   pump on (250 kHz, 15 %), range mid (200 R bypassed, 2 R in series) | HIGH_CMP high, MID_CMP high: low, CHR_PMP_VCC 10.480 V (OUT+ + 9.469 V) | >
+> vout 1 |   vout 1.000 V -> VSET code 4413, ramps at 0.191 V/ms (uncalibrated) | >
+ZERO mid 1 V: Keithley 1.0112 V  I   10.8 uA  IN1   50.26 mV  IN1-40mV/mA*I  49.82 mV  IN0    50.4 mV
+> vout 3 |   vout 3.000 V -> VSET code 12792, ramps at 0.191 V/ms (uncalibrated) | >
+ZERO mid 3 V: Keithley 3.0120 V  I   32.3 uA  IN1   51.63 mV  IN1-40mV/mA*I  50.34 mV  IN0    50.4 mV
+> vout 4 |   vout 4.000 V -> VSET code 16982, ramps at 0.191 V/ms (uncalibrated) | >
+ZERO mid 4 V: Keithley 4.0135 V  I   43.0 uA  IN1   58.92 mV  IN1-40mV/mA*I  57.20 mV  IN0    50.1 mV
+> vout 5 |   vout 5.000 V -> VSET code 21171, ramps at 0.191 V/ms (uncalibrated) | >
+ZERO mid 5 V: Keithley 5.0142 V  I   53.7 uA  IN1   62.05 mV  IN1-40mV/mA*I  59.90 mV  IN0    50.5 mV
+> vout 6 |   vout 6.000 V -> VSET code 25361, ramps at 0.191 V/ms (uncalibrated) | >
+ZERO mid 6 V: Keithley 6.0134 V  I   64.4 uA  IN1   61.12 mV  IN1-40mV/mA*I  58.55 mV  IN0    50.4 mV
+> vout 7 |   vout 7.000 V -> VSET code 29551, ramps at 0.191 V/ms (uncalibrated) | >
+ZERO mid 7 V: Keithley 7.0130 V  I   75.1 uA  IN1   62.47 mV  IN1-40mV/mA*I  59.46 mV  IN0    50.4 mV
+> vout 8 |   vout 8.000 V -> VSET code 33740, ramps at 0.191 V/ms (uncalibrated) | >
+ZERO mid 8 V: Keithley 8.0129 V  I   85.8 uA  IN1   63.28 mV  IN1-40mV/mA*I  59.85 mV  IN0    50.4 mV
+> vout 9 |   vout 9.000 V -> VSET code 37930, ramps at 0.191 V/ms (uncalibrated) | >
+ZERO mid 9 V: Keithley 9.0127 V  I   96.5 uA  IN1   62.94 mV  IN1-40mV/mA*I  59.08 mV  IN0    50.3 mV
+> vout 1 |   vout 1.000 V -> VSET code 4413, ramps at 0.191 V/ms (uncalibrated) | >
+> faults |   live   : none |   counts : fonts=26 usb_link=1  |   log    : 0 entries | >
+load off: false
+> vout 0 |   vout 0.000 V -> VSET code 0, ramps at 0.191 V/ms (uncalibrated) | >
+> k1 0 |   K1 open (RELAY_CTRL low), discharge off, setpoint 0.000 V, OUT+ 0.054 V | >
+> en cos 0 |   EN_LMR high (buck on), PG_LMR high, EN_COS low (LDO off) | >
+> en lmr 0 |   EN_LMR low (buck off), PG_LMR low, EN_COS low (LDO off) | >  |   PG_LMR LOW, 1 ms after EN_LMR went low
+> range auto |   pump on (250 kHz, 15 %), range auto (comparators) | HIGH_CMP high, MID_CMP high: low, CHR_PMP_VCC 10.057 V | >

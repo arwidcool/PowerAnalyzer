@@ -1,0 +1,54 @@
+R cold: 964.743 964.730 ohm
+> clear |   live faults and log cleared; counters kept | >
+> en lmr 1 |   EN_LMR high (buck on), PG_LMR low, EN_COS low (LDO off) | >  |   PG_LMR HIGH, 9 ms after EN_LMR went high
+> iset ma 12 |   ISET code 164  expect ISET 0.100097 V  CC_REF 0.055003 V  (DAC reads 164) | >
+> range auto |   pump on (250 kHz, 15 %), range auto (comparators) | HIGH_CMP high, MID_CMP high: low, CHR_PMP_VCC 9.587 V (OUT+ + 9.550 V) | >
+> en cos 1 |   self-test first, LDO on if it passes | >   LDO on at VSET 0, checking the OUT+ buffer |  |   self-test PASS, LDO on
+> k1 1 |   K1 closed (RELAY_CTRL high), discharge off, setpoint 0.000 V, OUT+ 0.038 V | >
+> acq start |   acq starting | >   acq running: 800000 SPS, IN3 + IN0 (low), lag 2 measured
+> vout 7 |   vout 7.000 V -> VSET code 29551, ramps at 0.191 V/ms (uncalibrated) | >
+> acq stats |   window 1.821 s: TIM9 set 800000 Hz, counted 799997 /s, frames 799237 /s, pauses 370 (1201 periods), gaps 0 |   IN0 INA_IN_HIGH n 324881 (178370 /s)  mean 0.155022 V  min 0.048904  max 2.193412  rms 0.010795 V |       I mean 26.235 uA  min -0.293 uA  max 535.833 uA  rms 2.698 uA |   IN1 INA_IN_MID  n 402306 (220878 /s)  mean 0.359580 V  min 0.000000  max 2.375526  rms 0.042801 V |       I mean 7.737523 mA  min -1.252000 mA  max 58.136160 mA  rms 1.070039 mA |   IN3 LDO_VOLT    n 727067 (399182 /s)  mean 0.588304 V  min 0.003318  max 1.080360  rms 0.532040 V |       OUT+ mean 3.8207 V  min 0.0215 V  max 7.0164 V  rms 3.4553 V |   IN4 PSU_VMON    n 182 (99 /s)  mean 1.994098 V  min 1.992454  max 1.995582  rms 0.000567 V |       24 V in mean 23.9312 V  min 23.9115 V  max 23.9490 V  rms 0.0068 V | >
+> acq stats |   window 1.525 s: TIM9 set 800000 Hz, counted 799997 /frames 799997 /s, pauses 0 (0 periods), gaps 0 |   IN1 INA_IN_MID  n 611348 (400653 /s)  mean 0.370924 V  min 0.342178  max 0.396156  rms 0.005331 V |       I mean 8.021109 mA  min 7.302458 mA  max 8.651907 mA  rms 0.133275 mA |   IN3 LDO_VOLT    n 611195 (400553 /s)  mean 1.079920 V  min 1.079368  max 1.080398  rms 0.000110 V |       OUT+ mean 7.0135 V  min 7.0099 V  max 7.0166 V  rms 0.0007 V |   IN4 PSU_VMON    n 153 (100 /s)  mean 1.994086 V  min 1.992759  max 1.995429  rms 0.000579 V |       24 V in mean 23.9311 V  min 23.9152 V  max 23.9472 V  rms 0.0069 V | >
+T  1.9 s  Keithley 7.01270 V  IN1 0.370924 V
+> acq stats |   window 1.524 s: TIM9 set 800000 Hz, counted 799996 /frames 799997 /s, pauses 0 (0 periods), gaps 0 |   IN1 INA_IN_MID  n 610706 (400491 /s)  mean 0.373281 V  min 0.348281  max 0.400962  rms 0.005408 V |       I mean 8.080048 mA  min 7.455046 mA  max 8.772070 mA  rms 0.135200 mA |   IN3 LDO_VOLT    n 610555 (400392 /s)  mean 1.079921 V  min 1.079368  max 1.080398  rms 0.000110 V |       OUT+ mean 7.0135 V  min 7.0099 V  max 7.0166 V  rms 0.0007 V |   IN4 PSU_VMON    n 152 (99 /s)  mean 1.994053 V  min 1.992950  max 1.995239  rms 0.000567 V |       24 V in mean 23.9307 V  min 23.9175 V  max 23.9449 V  rms 0.0068 V | >
+T  3.5 s  Keithley 7.01274 V  IN1 0.373281 V
+> acq stats |   window 1.528 s: TIM9 set 800000 Hz, counted 799997 /s, frames 799997 /s, pauses 0 (0 periods), gaps 0 |   IN1 INA_IN_MID  n 612077 (400492 /s)  mean 0.373273 V  min 0.341720  max 0.398406  rms 0.005738 V |       I mean 8.079837 mA  min 7.291014 mA  max 8.708174 mA  rms 0.143474 mA |   IN3 LDO_VOLT    n 611923 (400392 /s)  mean 1.079922 V  min 1.079292  max 1.080360  rms 0.000110 V |       OUT+ mean 7.0135 V  min 7.0094 V  max 7.0164 V  rms 0.0007 V |   IN4 PSU_VMON    n 153 (100 /s)  mean 1.994143 V  min 1.992645  max 1.995544  rms 0.000565 V |       24 V in mean 23.9318 V  min 23.9138 V  max 23.9486 V  rms 0.0067 V | >
+T  5.0 s  Keithley 7.01277 V  IN1 0.373273 V
+> acq stats |   window 1.524 s: TIM9 set 800000 Hz, counted 799997 / frames 799998 /s, pauses 0 (0 periods), gaps 0 |   IN1 INA_IN_MID  n 610448 (400493 /s)  mean 0.374357 V  min 0.350646  max 0.399055  rms 0.005336 V |       I mean 8.106939 mA  min 7.514174 mA  max 8.724387 mA  rms 0.133401 mA |   IN3 LDO_VOLT    n 610296 (400393 /s)  mean 1.079925 V  min 1.079368  max 1.080398  rms 0.000110 V |       OUT+ mean 7.0135 V  min 7.0099 V  max 7.0166 V  rms 0.0007 V |   IN4 PSU_VMON    n 153 (100 /s)  mean 1.994044 V  min 1.991882  max 1.995506  rms 0.000588 V |       24 V in mean 23.9306 V  min 23.9046 V  max 23.9481 V  rms 0.0070 V | >
+T  6.5 s  Keithley 7.01277 V  IN1 0.374357 V
+> acq stats |   window 1.522 s: TIM9 set 800000 Hz, counted 799997 /s, frames 799997 /s, pauses 0 (0 periods), gaps 0 |   IN1 INA_IN_MID  n 609900 (400497 /s)  mean 0.374799 V  min 0.349311  max 0.400581  rms 0.005338 V |       I mean 8.117997 mA  min 7.480795 mA  max 8.762533 mA  rms 0.133451 mA |   IN3 LDO_VOLT    n 609748 (400397 /s)  mean 1.079915 V  min 1.079406  max 1.080436  rms 0.000110 V |       OUT+ mean 7.0135 V  min 7.0102 V  max 7.0169 V  rms 0.0007 V |   IN4 PSU_VMON    n 152 (99 /s)  mean 1.994109 V  min 1.992492  max 1.995429  rms 0.000535 V |       24 V in mean 23.9314 V  min 23.9120 V  max 23.9472 V  rms 0.0064 V | >
+T  8.0 s  Keithley 7.01268 V  IN1 0.374799 V
+> acq stats |   window 1.574 s: TIM9 set 800000 Hz, counted 799997 /frames 799997 /s, pauses 0 (0 periods), gaps 0 |   IN1 INA_IN_MID  n 630704 (400478 /s)  mean 0.374955 V  min 0.346946  max 0.400352  rms 0.005343 V |       I mean 8.121886 mA  min 7.421667 mA  max 8.756811 mA  rms 0.133598 mA |   IN3 LDO_VOLT    n 630546 (400378 /s)  mean 1.079916 V  min 1.079406  max 1.080398  rms 0.000110 V |       OUT+ mean 7.0135 V  min 7.0102 V  max 7.0166 V  rms 0.0007 V |   IN4 PSU_VMON    n 158 (100 /s)  mean 1.994087 V  min 1.992988  max 1.995315  rms 0.000534 V |       24 V in mean 23.9311 V  min 23.9179 V  max 23.9458 V  rms 0.0064 V | >
+T  9.6 s  Keithley 7.01268 V  IN1 0.374955 V
+> acq stats |   window 1.593 s: TIM9 set 800000 Hz, counted 799997 /rames 799997 /s, pauses 0 (0 periods), gaps 0 |   IN1 INA_IN_MID  n 637963 (400472 /s)  mean 0.375069 V  min 0.350570  max 0.398368  rms 0.005362 V |       I mean 8.124733 mA  min 7.512266 mA  max 8.707220 mA  rms 0.134071 mA |   IN3 LDO_VOLT    n 637803 (400372 /s)  mean 1.079920 V  min 1.079406  max 1.080398  rms 0.000110 V |       OUT+ mean 7.0135 V  min 7.0102 V  max 7.0166 V  rms 0.0007 V |   IN4 PSU_VMON    n 159 (99 /s)  mean 1.994039 V  min 1.992340  max 1.995468  rms 0.000571 V |       24 V in mean 23.9305 V  min 23.9101 V  max 23.9477 V  rms 0.0068 V | >
+T 11.2 s  Keithley 7.01273 V  IN1 0.375069 V
+> acq stats |   window 1.585 s: TIM9 set 800000 Hz, counted 799997 / frames 799998 /s, pauses 0 (0 periods), gaps 0 |   IN1 INA_IN_MID  n 635075 (400470 /s)  mean 0.375460 V  min 0.349731  max 0.398941  rms 0.005361 V |       I mean 8.134518 mA  min 7.491286 mA  max 8.721526 mA  rms 0.134027 mA |   IN3 LDO_VOLT    n 634916 (400370 /s)  mean 1.079927 V  min 1.079368  max 1.080398  rms 0.000110 V |       OUT+ mean 7.0136 V  min 7.0099 V  max 7.0166 V  rms 0.0007 V |   IN4 PSU_VMON    n 159 (100 /s)  mean 1.988314 V  min 1.080093  max 1.995468  rms 0.072256 V |       24 V in mean 23.8618 V  min 12.9622 V  max 23.9477 V  rms 0.8671 V | >
+T 12.8 s  Keithley 7.01274 V  IN1 0.375460 V
+> acq stats |   window 1.558 s: TIM9 set 800000 Hz, counted 799997 / frames 799997 /s, pauses 0 (0 periods), gaps 0 |   IN1 INA_IN_MID  n 624249 (400485 /s)  mean 0.375454 V  min 0.349044  max 0.399856  rms 0.005341 V |       I mean 8.134361 mA  min 7.474119 mA  max 8.744414 mA  rms 0.133527 mA |   IN3 LDO_VOLT    n 624094 (400386 /s)  mean 1.079931 V  min 1.079368  max 1.080436  rms 0.000110 V |       OUT+ mean 7.0136 V  min 7.0099 V  max 7.0169 V  rms 0.0007 V |   IN4 PSU_VMON    n 156 (100 /s)  mean 1.994109 V  min 1.992607  max 1.995277  rms 0.000536 V |       24 V in mean 23.9314 V  min 23.9133 V  max 23.9454 V  rms 0.0064 V | >
+T 14.4 s  Keithley 7.01274 V  IN1 0.375454 V
+> acq stats |   window 1.537 s: TIM9 set 800000 Hz, counted 799997 /s, frames 799997 /s, pauses 0 (0 periods), gaps 0 |   IN1 INA_IN_MID  n 615911 (400488 /s)  mean 0.375485 V  min 0.351562  max 0.400619  rms 0.005357 V |       I mean 8.135131 mA  min 7.537062 mA  max 8.763487 mA  rms 0.133944 mA |   IN3 LDO_VOLT    n 615757 (400388 /s)  mean 1.079924 V  min 1.079406  max 1.080398  rms 0.000110 V |       OUT+ mean 7.0135 V  min 7.0102 V  max 7.0166 V  rms 0.0007 V |   IN4 PSU_VMON    n 154 (100 /s)  mean 1.994027 V  min 1.992416  max 1.995429  rms 0.000560 V |       24 V in mean 23.9304 V  min 23.9111 V  max 23.9472 V  rms 0.0067 V | >
+T 15.9 s  Keithley 7.01275 V  IN1 0.375485 V
+> acq stop |   acq stopping | >   acq stopped
+load off: false
+> vout 0 |   vout 0.000 V -> VSET code 0, ramps at 0.191 V/ms (uncalibrated) | >
+> k1 0 |   K1 open (RELAY_CTRL low), discharge off, setpoint 0.000 V, OUT+ 0.033 V | >
+> en cos 0 |   EN_LMR high (buck on), PG_LMR high, EN_COS low (LDO off) | >
+> en lmr 0 |   EN_LMR low (buck off), PG_LMR low, EN_COS low (LDO off) | >  |   PG_LMR LOW, 0 ms after EN_LMR went low
+R hot + 0.0 s: 948.923 ohm
+R hot + 0.9 s: 949.681 ohm
+R hot + 1.7 s: 949.659 ohm
+R hot + 2.6 s: 949.808 ohm
+R hot + 3.5 s: 950.372 ohm
+R hot + 4.4 s: 950.146 ohm
+R hot + 5.2 s: 950.210 ohm
+R hot + 6.1 s: 950.442 ohm
+R hot + 7.0 s: 950.330 ohm
+R hot + 7.9 s: 950.265 ohm
+R hot + 8.8 s: 950.147 ohm
+R hot + 9.6 s: 950.114 ohm
+> acq stop |   acq stopping | >
+load off: false
+> vout 0 |   vout 0.000 V -> VSET code 0, ramps at 0.191 V/ms (uncalibrated) | >
+> k1 0 |   K1 open (RELAY_CTRL low), discharge off, setpoint 0.000 V | >
+> en cos 0 |   EN_LMR low (buck off), PG_LMR low, EN_COS low (LDO off) | >
+> e
