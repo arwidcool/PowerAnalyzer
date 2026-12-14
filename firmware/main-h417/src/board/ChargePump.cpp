@@ -1,4 +1,5 @@
 #include "board/ChargePump.h"
+#include "board/Acq.h"
 #include "system/Fmt.h"
 
 #include <string.h>
@@ -111,6 +112,7 @@ void ChargePump::pump(bool on)
         holdMid(false);   /* pump off clears the chatter hold */
         holdHigh(false);
     }
+    Acq::rangeChanged();   /* S12: pump off = both bypasses off = low range */
 }
 
 bool ChargePump::pumpOn() { return s_pump; }
@@ -143,6 +145,7 @@ void ChargePump::range(Range r)
     digitalWrite(PIN_MOS_CTR2, lowRange ? HIGH : LOW);
     digitalWrite(PIN_MCU_OVERWRITE_MOS, (r == Range::Auto) ? LOW : HIGH);
     s_range = r;
+    Acq::rangeChanged();   /* S12: the stream follows the range */
 }
 
 ChargePump::Range ChargePump::rangeNow() { return s_range; }
@@ -159,6 +162,7 @@ bool ChargePump::holdMid(bool on)
             digitalWrite(PIN_MOS_CTR1, LOW);   /* controls back to the auto levels */
             digitalWrite(PIN_MOS_CTR2, LOW);
         }
+        Acq::rangeChanged();
         return false;
     }
     if (s_range != Range::Auto || s_hold == Hold::High || s_hold == Hold::Step) {
@@ -170,8 +174,10 @@ bool ChargePump::holdMid(bool on)
     digitalWrite(PIN_MCU_OVERWRITE_MOS, HIGH);
     if (s_hold != Hold::Mid) {
         digitalWrite(PIN_MCU_OVERWRITE_MOS, LOW);   /* the EXTI handler released it between the two lines */
+        Acq::rangeChanged();
         return false;
     }
+    Acq::rangeChanged();
     return true;
 }
 
@@ -189,6 +195,7 @@ bool ChargePump::holdHigh(bool on)
             digitalWrite(PIN_MOS_CTR1, LOW);   /* controls back to the auto levels */
             digitalWrite(PIN_MOS_CTR2, LOW);
         }
+        Acq::rangeChanged();
         return false;
     }
     if (s_range != Range::Auto) {
@@ -198,6 +205,7 @@ bool ChargePump::holdHigh(bool on)
     digitalWrite(PIN_MOS_CTR1, LOW);   /* high: both bypasses on, then hand them over (from mid: straight to high) */
     digitalWrite(PIN_MOS_CTR2, LOW);
     digitalWrite(PIN_MCU_OVERWRITE_MOS, HIGH);
+    Acq::rangeChanged();
     return true;
 }
 
@@ -208,16 +216,20 @@ bool ChargePump::stepMid()
     }
     s_hold = Hold::Step;
     digitalWrite(PIN_MOS_CTR1, HIGH);   /* 2 R bypass off: forced MID, MCU_OVERWRITE_MOS stays high */
+    Acq::rangeChanged();
     return true;
 }
 
 bool ChargePump::heldHigh() { return s_hold == Hold::High || s_hold == Hold::Step; }
+
+ChargePump::Hold ChargePump::holdNow() { return s_hold; }
 
 void ChargePump::releaseHoldIsr()
 {
     if (s_hold == Hold::Mid && s_range == Range::Auto) {
         digitalWrite(PIN_MCU_OVERWRITE_MOS, LOW);   /* one BCR write: the comparators decide again */
         s_hold = Hold::None;
+        Acq::rangeChanged();
     }
 }
 

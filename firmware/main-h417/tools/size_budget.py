@@ -30,6 +30,8 @@ RAM_MAX = 16 * 1024
 ALLOW_RAM = {
     "(anonymous namespace)::s_fb": "V3F full screen copy 300 KB; MEMORY_MAP open item 1 (strip drawing frees ~270 KB)",
     "(anonymous namespace)::s_pack": "V3F font pack from the SD card; MEMORY_MAP open item 5 (sized 64 KB for a 46 KB file)",
+    "(anonymous namespace)::s_acqRx": "V5F S12 acquisition RX DMA ring, 16384 frames = 20 ms at 800 kSPS (DTCM)",
+    "(anonymous namespace)::s_acqTx": "V5F S12 acquisition CFG word DMA ring, one per RX frame (DTCM)",
 }
 
 

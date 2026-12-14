@@ -20,6 +20,7 @@
  * stepMid(): the high hold's release step, MOS_CTR1 high with MCU_OVERWRITE_MOS still high (forced MID), so the
  * 2 R amp and its HIGH_CMP filter see the load before the comparators take over.
  * Boot: pump off, range auto. Never waits.
+ * S12: every pin change calls Acq::rangeChanged() so the acquisition switches its current channel at once.
  */
 #pragma once
 
@@ -50,6 +51,7 @@ public:
     static bool stepMid();            /* high hold -> forced MID (Step); true = done */
     static bool heldHigh();           /* high hold or its step */
     static void releaseHoldIsr();     /* ISR-safe: MCU_OVERWRITE_MOS low, flag cleared */
+    static Hold holdNow();            /* S12: which hold is on, for the range the stream follows */
 
     static const Console::Cmd cmds[];
     static const uint8_t      kCmdCount;

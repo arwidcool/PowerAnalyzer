@@ -7,7 +7,8 @@
  * then its 14-bit CFG read back; the new CFG goes in on the first 14 clocks; CNV high at the end starts the next
  * conversion. A CFG write applies two frames later, so a read sends frames until the read-back CFG names the
  * channel asked for. Never waits: one frame per task() pass, CFG_ADC_TCYC_US after the last CNV rise.
- * Hardware-timed scans (TIM9_CH3 on CNV, DMA) are F14, not here.
+ * Hardware-timed scans (TIM9_CH3 on CNV, DMA) are F14, board/Acq. While Acq owns the converter, read() and busy()
+ * go to Acq (served from the stream) and task() sends no frames.
  */
 #pragma once
 
@@ -29,6 +30,8 @@ void           task();
 bool read(uint8_t ch, DoneFn done, void *ctx);   /* false = busy or down */
 bool busy();
 bool up();
+bool idle();                                     /* no read active, no frame in flight: Acq may take the bus */
+void rearm();                                    /* Acq stopped: CNV just rose, wait one conversion */
 
 uint32_t uvOf(uint16_t code);                    /* microvolts at the pin */
 

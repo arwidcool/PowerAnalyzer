@@ -1,4 +1,5 @@
 #include "board/RangeCmp.h"
+#include "board/Acq.h"
 #include "system/Fmt.h"
 
 #include <string.h>
@@ -609,6 +610,7 @@ extern "C" void EXTI7_0_IRQHandler(void)
         s_edges[1] = s_edges[1] + 1u;
         push(1u, (uint8_t)(digitalRead(PIN_MID_CMP) != 0));
     }
+    Acq::rangeChanged();   /* S12: the stream follows the comparators at once */
 }
 
 bool RangeCmp::highCmp() { return digitalRead(PIN_HIGH_CMP) != 0; }

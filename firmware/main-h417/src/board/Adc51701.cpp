@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "board/Acq.h"
 #include "board/Spi2.h"
 #include "system/Arduino_h417.h"
 #include "system/Debug.h"
@@ -132,6 +133,11 @@ Ladder::Status begin()
 Ladder::Status verify(char *detail, size_t n)
 {
     task();
+    if (Acq::owns()) {
+        Fmt::format(detail, n, "acquisition owns it, %lu reads %lu errors", (unsigned long)s_reads,
+                    (unsigned long)s_rbErrors);
+        return s_rbErrors ? Ladder::WARN : Ladder::OK;
+    }
     if (pinModeRead(PIN_ADC_CONVERSION) != OUTPUT) {
         Fmt::format(detail, n, "ADC_CONVERSION not driven");
         return Ladder::FAIL;
@@ -155,6 +161,12 @@ Ladder::Status verify(char *detail, size_t n)
 void task()
 {
     if (!s_up || s_inFlight) {
+        return;
+    }
+    if (Acq::owns() && !s_active && !s_frameDone) {
+        if (s_cmdCh != kNone && Acq::read(s_cmdCh, cmdDone, nullptr)) {
+            s_cmdCh = kNone;   /* S12: the console read is served from the stream */
+        }
         return;
     }
     if (s_frameDone) {
@@ -190,6 +202,9 @@ void task()
 
 bool read(uint8_t ch, DoneFn done, void *ctx)
 {
+    if (Acq::owns()) {
+        return s_up && Acq::read(ch, done, ctx);
+    }
     if (!s_up || s_active || ch >= CFG_ADC_CHANNELS) {
         return false;
     }
@@ -201,8 +216,10 @@ bool read(uint8_t ch, DoneFn done, void *ctx)
     return true;
 }
 
-bool busy() { return s_active; }
+bool busy() { return Acq::owns() ? Acq::readBusy() : s_active; }
 bool up() { return s_up && s_bootOk; }
+bool idle() { return !s_active && !s_inFlight && !s_frameDone; }
+void rearm() { s_cnvUs = micros(); }
 
 uint32_t uvOf(uint16_t code) { return (uint32_t)(((uint64_t)code * CFG_VREF_UV) >> CFG_ADC_BITS); }
 

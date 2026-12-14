@@ -36,16 +36,28 @@ Facts that decide placement:
 | Region | Linker region | Size | Used | Free | Biggest users |
 |---|---|---|---|---|---|
 | Flash, V3F image | 0x00000-0x1FFFF | 128 KB | 17 KB | 111 KB | |
-| Flash, V5F image | 0x20000-0x5FFFF | 256 KB | 52 KB | 204 KB | |
+| Flash, V5F image | 0x20000-0x5FFFF | 256 KB | 65 KB | 191 KB | |
 | Flash, unassigned | 0x60000-0xEFFFF | 576 KB | 0 | 576 KB | free for calibration, settings, logs |
-| ITCM, V5F code | RAM_CODE (v5f) | 128 KB | 52 KB (40 %) | 76 KB | RangeCmp, Ladder, Fmt |
-| DTCM, V5F data | RAM (v5f) | 255 KB | 15 KB (6 %) | 240 KB | debug UART TX 8 KB, fault log 2 KB, stack 2 KB |
+| ITCM, V5F code | RAM_CODE (v5f) | 128 KB | 64 KB (50 %) | 64 KB | Acq, RangeCmp, Ladder, Fmt |
+| DTCM, V5F data | RAM (v5f) | 255 KB | 105 KB (41 %) | 150 KB | S12 acquisition 88 KB (below), debug UART TX 8 KB, fault log 2 KB, stack 2 KB |
 | Shared, V3F code | RAM_CODE (v3f) | 64 KB | 16 KB (25 %) | 48 KB | Panel, SdCard |
 | Shared, V3F data | RAM (v3f) | 447 KB | 371 KB (83 %) | 76 KB | **screen copy 300 KB**, font pack 64 KB |
 | Shared, RETAIN | 0x2017FD00 | 512 B | 308 B | | kept over resets |
 | Shared, MAILBOX | 0x2017FF00 | 256 B | 236 B | | cross-core interface |
 
 PlatformIO's "RAM" bar adds code and data together: V3F 75.7 %, V5F 17.3 %.
+
+### V5F DTCM: S12 acquisition (board/Acq)
+
+| Buffer | Size | Who writes | Note |
+|---|---|---|---|
+| `s_acqRx` | 32 KB | DMA1 ch8 (SPI2 RX) | 16384 frames, 20 ms at 800 kSPS, circular; ALLOW_RAM |
+| `s_acqTx` | 32 KB | V5F (plan), read by DMA1 ch7 (TIM9_CH3) | one CFG word per frame, circular; ALLOW_RAM |
+| `s_acqFlags` | 16 KB | V5F reader | channel and valid/drop/blank per frame, for `log` |
+| `s_acqLog` | 8 KB | V5F, `log <n>` | 2048-sample snapshot, printed line by line |
+
+Smaller rings cost samples on a slow pass: the reader must stay within 16384 - 512 - 4 - 2048 frames (about
+17 ms) of the DMA or it skips ahead (FAULT_ACQ 4). Halving both rings saves 32 KB and leaves about 7 ms.
 
 ## 3. Placement rules (every agent, every change)
 
