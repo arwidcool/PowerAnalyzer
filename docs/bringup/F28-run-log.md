@@ -13,11 +13,19 @@ Images: main `46d6b23` + the I-cache fix (commit after it). Data: `F28-data/`.
 | 28.6 | fixed build, 400/200 | BOOT PASS 23 rungs, 38.9 ms (47.5 ms at 100 MHz, `32b6b4e`); clock rung HCLK 200.000 MHz; `cores`: V5F 400, V3F 200, display up, mailbox ok | boots | PASS [V] | 23:59 | LATEST |
 | 28.7 | console: `ver`, `help`, `faults`, `k1`, `usb` | replies at once; faults: fonts (no card), usb_link warn (no host); K1 open, setpoint 0 | | PASS [V] | 00:00 | LATEST |
 | 28.8 | `acq start`, `acq status`, `acq stats`, `acq stop` | 800 kSPS (TIM9 counted 799,657 /s), gaps 0, overruns 0, slips 0; drops 12, blanks 1; IN0 and IN3 ~0 V (output off) | no gaps or slips | PASS at 200 MHz [V] | 00:00 | LATEST |
-| 28.9 | same | IN4 `PSU_VMON` reads 0 V in the stream (boot rung 23.9 V); stream says "lag 2 default (no IN4 code)" | ~23.9 V | OPEN: S12 channel lag, see S12 bench steps [I] | 00:00 | LATEST |
+| 28.9 | same | IN4 `PSU_VMON` reads 0 V in the stream (boot rung 23.9 V); stream says "lag 2 default (no IN4 code)" | ~23.9 V | OPEN: S12 channel lag, see S12 bench steps [I] | 00:00 | superseded by 28.10 |
+| 28.10 | cause of 28.9 | every stream code read ~0: the frame read during conversion and ran 640 ns, past tDATA 263 ns (TPC51701 ds) | | FIXED: read after conversion, CNV high 680 ns (tCONV 668), SCK 50 MHz with SPI2 HSRXEN (late sampling, BR = HCLK / (BR + 2), RM 23.4.10), quiet 40 ns [V] | 00:10 | LATEST |
+| 28.11 | `acq start/status/stats` | lag 2 measured, SCK 50 MHz, 1.2 M frames, gaps 0, overruns 0, slips 0; IN0 0.0386 V, IN3 0.0119 V (OUT+ 0.077 V), IN4 23.936 V = `adc 4` | IN4 ~23.9 V | PASS [V] | 00:15 | LATEST |
+| 28.12 | `vset raw 100` / `0` x6 during the stream | 6 pauses, 0 gaps, SPI2 0 errors; IN0 min 0.000 V: one zero sample per pause | no zeros | FAIL: CNV forced high on park cut the frame in flight (CNV high = SDO off) [V] | 00:20 | superseded by 28.13 |
+| 28.13 | fix: CNV held high only in the update interrupt after the last frame is done; epochs tag frame i (read after conversion) | 6 pauses / 37 periods, gaps 0, IN0 min 0.0307 V; repeated after every flash since | no zeros | PASS [V] | 00:40 | LATEST |
+| 28.14 | read-only checks: `check` (23 OK), `i2c` (0x48, 0x50 ACK, 399 kHz), `rails` 23.6 V, `supply`, `sense`, `pd`, `usb`, `logic`, `trig`, `panel`, `cal show`, `set`, `cmp`, `retain`, `fonts`; `eeprom test` PASS 23 ms, `set save/load` OK, `ads` SENSE_DIV - OUT_DIV 1.25 % | all as expected for no panel, card, host or charger | PASS [V] | 00:25 | LATEST |
+| 28.15 | software `reboot` after 28.12 | console only at 460800 (half baud), `check clock`: HSE DOWN, PLL ok; boot table of that boot: clock OK | clock OK | FAIL: HSE ready flag lost after a clean boot, once [V]; cause not found [I] | 00:45 | LATEST |
+| 28.16 | 16 more software reboots (known-good, current build, after stream and DAC writes) | all clock OK, HSE 25 MHz | | not reproduced [V] | 00:50-01:05 | LATEST |
+| 28.17 | runtime HSE watch (Protect::task): HSERDY lost -> K1 open, EN_COS low, VSET 0, EN_LMR low, fault 52 `hse_lost` (error) | built, flashed, 6 reboots: no fault; the trip path itself not exercised (needs the crystal stopped) | | built [V], trip [HW] | 01:05 | LATEST |
 
 ## Open
 
-- 28.9 IN4 in the stream reads 0 V: S12 lag detection (S12 bench 12.x).
+- 28.15 HSE lost once after a software reboot (1 of 17), cause unknown; watch in place (28.17). Scope the crystal if it recurs.
 - LCD bus at 200 MHz (5 ns data hold): waits for the panel.
 - I2C at 200 MHz: ADS1115 rung OK at boot; full checks open. USB3 and PD at 200 MHz need a host and a PD charger.
 - `flash_run.sh` refused a V5F-only change (V3F ELF not relinked, older than the source): fixed, a build by the script is current by definition.

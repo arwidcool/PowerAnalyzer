@@ -63,6 +63,7 @@ void kick()
 void go()
 {
     SPI2->CTLR1 &= ~SPI_CTLR1_SPE;
+    SPI2->HSCR  = 0u;   /* the acquisition's HSRXEN off: BR n is HCLK / 2^(n+1) again (RM 23.4.10) */
     SPI2->CTLR1 = (uint16_t)((SPI2->CTLR1 & ~(SPI_CTLR1_CPOL | SPI_CTLR1_CPHA | SPI_CTLR1_BR | SPI_CTLR1_DFF)) | s_mode);
     SPI2->CTLR2 |= SPI_CTLR2_TXDMAEN | SPI_CTLR2_RXDMAEN;
     s_tries   = 0u;

@@ -35,14 +35,14 @@ static_assert((CFG_ACQ_EPOCHS & (CFG_ACQ_EPOCHS - 1u)) == 0u && (CFG_ACQ_RESUMES
 static_assert(CFG_DMA_ACQ_TX_CH == 7u && CFG_DMA_ACQ_RX_CH == 8u, "handler names follow the channels");
 static_assert(CFG_ACQ_LOG_MAX < kN / 2u, "log snapshot inside the ring");
 
-/* SPI2 BR: SCK = HCLK / 2^(BR+1), the smallest BR at or under the limit (RM SPI_CTLR1). */
+/* SPI2 BR with HSRXEN on: SCK = HCLK / (BR + 2), the smallest BR at or under the limit (RM 23.4.1 BR table). */
 constexpr uint16_t brFor(uint32_t hz, uint16_t br = 0u)
 {
-    return (br < 7u && (CFG_HCLK_HZ >> (br + 1u)) > hz) ? brFor(hz, (uint16_t)(br + 1u)) : br;
+    return (br < 7u && CFG_HCLK_HZ / (br + 2u) > hz) ? brFor(hz, (uint16_t)(br + 1u)) : br;
 }
 constexpr uint16_t kBr        = brFor(CFG_ACQ_SCK_MAX_HZ);
-constexpr uint32_t kSckHz     = CFG_HCLK_HZ >> (kBr + 1u);
-constexpr uint32_t kFrameCnt  = CFG_ACQ_FRAME_BITS * (CFG_ACQ_TIM_HZ / kSckHz);   /* timer counts per frame: 64 / 128 */
+constexpr uint32_t kSckHz     = CFG_HCLK_HZ / (kBr + 2u);
+constexpr uint32_t kFrameCnt  = CFG_ACQ_FRAME_BITS * (CFG_ACQ_TIM_HZ / kSckHz);   /* timer counts per frame: 32 at 100 MHz, 64 at 200 MHz */
 static_assert(kSckHz <= CFG_ACQ_SCK_MAX_HZ && kSckHz <= CFG_TPC51701_PART_MAX_HZ, "acq SCK over its limit");
 static_assert(CFG_ACQ_TIM_HZ % kSckHz == 0u, "whole timer counts per SCK");
 static_assert(CFG_ACQ_PERIOD_CNT <= 65536u, "TIM9 period");
@@ -225,6 +225,7 @@ inline void cnvRun() { TIM9->CHCTLR2 = (uint16_t)((TIM9->CHCTLR2 & ~TIM_OC3M) | 
 void spiAcqMode()
 {
     SPI2->CTLR1 &= ~SPI_CTLR1_SPE;
+    SPI2->HSCR  = SPI_HSCR_HSRXEN;   /* late SDO sampling, and the BR table HCLK / (BR + 2) (RM 23.4.10) */
     SPI2->CTLR1 = (uint16_t)((SPI2->CTLR1 & ~(SPI_CTLR1_CPOL | SPI_CTLR1_CPHA | SPI_CTLR1_BR)) | SPI_CTLR1_DFF |
                              (uint16_t)(kBr << 3));
     (void)SPI2->DATAR;
@@ -427,6 +428,7 @@ void teardown(bool spi)
     if (spi) {
         SPI2->CTLR1 &= ~SPI_CTLR1_SPE;
         SPI2->CTLR1 &= ~SPI_CTLR1_DFF;
+        SPI2->HSCR   = 0u;   /* Spi2's BR table again */
         (void)SPI2->DATAR;
         (void)SPI2->STATR;
     }
@@ -469,7 +471,9 @@ void abortWith(uint16_t kind, const char *why)
 
 void onDacDone();
 
-/* Spi2 parked a DAC write (task context). Frames off, CNV held high; the next update interrupt finishes. */
+/* Spi2 parked a DAC write (task context). No new frames; the update interrupt holds CNV high once the frame in
+ * flight is done. Never CNV high here: a frame reads from CNV fall to about 1050 ns, and CNV high puts SDO in high
+ * impedance, so that frame would read zeros (F28 12-15: one code-0 sample per DAC write). */
 void onPark()
 {
     Crit     c;
@@ -478,7 +482,6 @@ void onPark()
         return;   /* stopping: Spi2::unlend() sends it */
     }
     TIM9->DMAINTENR = 0u;
-    cnvHigh();
     s_pauseFrom = st;
     s_pauseP0   = TIM10->CNT_32;
     s_pauseUs   = micros();
@@ -555,7 +558,7 @@ void process(uint32_t i)
         }
     }
     if (st == kValid && ch <= CFG_ADC_CH_SHUNT_20MR) {
-        const uint32_t q = i - 1u;   /* frame i reads the conversion started one period earlier */
+        const uint32_t q = i;   /* frame i reads the conversion started in its own period (read after conversion) */
         while (s_epTail != s_epHead && !before(q, s_ep[s_epTail & (CFG_ACQ_EPOCHS - 1u)].frame)) {
             s_epCur = s_ep[s_epTail & (CFG_ACQ_EPOCHS - 1u)];
             s_epTail++;
@@ -999,6 +1002,7 @@ extern "C" void TIM9_IRQHandler(void)
         return;   /* a frame still in flight (late interrupt): next period */
     }
     TIM9->DMAINTENR &= (uint16_t)~TIM_UIE;
+    cnvHigh();   /* the last frame is done: TPC51701 deselected, SDO off, for the DAC frame */
     muxSet(kRx, CFG_DMAMUX_PARK);   /* the DAC frame's RX bytes go to Spi2's own channel */
     s_state = St::Paused;
     Spi2::runParked(onDacDone);

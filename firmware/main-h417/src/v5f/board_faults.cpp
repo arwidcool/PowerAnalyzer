@@ -32,9 +32,10 @@ const Info kTable[] = {
     { "usb_link", Fault::Warn }, /* 49 */
     { "panel", Fault::Warn }, /* 50 */
     { "trig", Fault::Warn }, /* 51 */
+    { "hse_lost", Fault::Error }, /* 52 */
 };
 const uint8_t kTableCount = (uint8_t)(sizeof(kTable) / sizeof(kTable[0]));
-static_assert(sizeof(kTable) / sizeof(kTable[0]) == 52u - 32u, "one row per code 32-51, index = code - 32");
+static_assert(sizeof(kTable) / sizeof(kTable[0]) == 53u - 32u, "one row per code 32-52, index = code - 32");
 
 const Info *lookup(uint8_t code)
 {

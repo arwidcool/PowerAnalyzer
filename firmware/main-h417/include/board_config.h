@@ -467,14 +467,18 @@
 #define CFG_ACQ_TIM_HZ      CFG_HCLK_HZ   /* TIM9 / TIM10 on HB2 = HCLK, PPRE2 0xx (RM RCC_CFGR0) */
 #define CFG_ACQ_PERIOD_CNT  (CFG_ACQ_TIM_HZ / CFG_ACQ_SPS)   /* 125 counts = 1.25 us (250 at 200 MHz) */
 #define CFG_ACQ_NS_CNT(ns)  (((ns) * (CFG_ACQ_TIM_HZ / 1000000u) + 999u) / 1000u)   /* ns to timer counts, rounded up */
-/* Read during conversion (TEST-PLAN S12): CNV rises at count 0 (conversion N starts), falls at this count, the
- * CC3 DMA request on that edge starts the 16-clock frame that reads N-1 and writes the CFG for N+1. */
-#define CFG_ACQ_CNV_HIGH_NS          30u  /* CNV high [I] tCNVH; the frame starts on the fall */
+/* Read after conversion (TPC51701 ds Fig 7, no busy indicator): CNV rises at count 0 (conversion N starts) and stays
+ * high past tCONV max, so the busy indicator is off; its fall puts the MSB of N on SDO (tEN 20 ns) and its CC3 DMA
+ * request starts the 16-clock frame that reads N and writes the CFG for N+1. Read during conversion fails: the frame
+ * must end within tDATA 263 ns of the CNV rise (F28 12-15: every code read ~0). */
+#define CFG_ACQ_CNV_HIGH_NS         680u  /* CNV high: tCONV 668 ns max + 12 (TPC51701 ds timing table) */
 #define CFG_ACQ_CNV_HIGH_CNT  CFG_ACQ_NS_CNT(CFG_ACQ_CNV_HIGH_NS)   /* 3 / 6 */
-#define CFG_ACQ_SCK_MAX_HZ     25000000u  /* 16 clocks = 640 ns; SCK = HCLK / 4, / 8 at 200 (part max 55 MHz, S5: tDSDO) [I] */
+#define CFG_ACQ_SCK_MAX_HZ     50000000u  /* 16 clocks = 320 ns. tSCK >= tDSDO 15 + 2 ns (58 MHz), part max 55 MHz. Needs
+                                              SPI2 HSRXEN (RM 23.4.10): mode 0 samples SDO on the rising edge, 10 ns
+                                              after the falling edge at 50 MHz, under tDSDO 15 ns */
 #define CFG_ACQ_FRAME_BITS           16u  /* 16 data bits out, 14 CFG bits in, RB = 1 (no read-back) */
 #define CFG_ACQ_DMA_LAT_NS          200u  /* CC3 to first SCK, DMA + SPI start, budget [I] */
-#define CFG_ACQ_QUIET_NS            200u  /* last SCK to the next CNV rise, budget [I] */
+#define CFG_ACQ_QUIET_NS             40u  /* last SCK to the next CNV rise: tQUIET 40 ns min (TPC51701 ds) */
 #define CFG_ACQ_DMA_LAT_CNT   CFG_ACQ_NS_CNT(CFG_ACQ_DMA_LAT_NS)   /* 20 / 40 */
 #define CFG_ACQ_QUIET_CNT     CFG_ACQ_NS_CNT(CFG_ACQ_QUIET_NS)     /* 20 / 40 */
 #define CFG_ACQ_CFG_RB                1u  /* CFG bit 0: 1 = no read-back */
@@ -483,7 +487,7 @@
 #define CFG_ACQ_FILL_GUARD            8u  /* CFG words are written at least this many frames ahead of the DMA */
 #define CFG_ACQ_FILL_AHEAD          512u  /* ... and at most this many (0.64 ms) */
 #define CFG_ACQ_PASS_MAX           8192u  /* frames the reader takes per task() pass */
-#define CFG_ACQ_LAG                   2u  /* frames from a CFG word to its data: read during conversion [I]; the probe measures it */
+#define CFG_ACQ_LAG                   2u  /* frames from a CFG word to its data: 2 measured (F28, read after conversion); the probe measures it */
 #define CFG_ACQ_LAG_MAX               4u
 #define CFG_ACQ_PROBE_AT             16u  /* lag probe: one IN4 word at this frame, IN5 (GND) in the others */
 #define CFG_ACQ_PROBE_MIN_CODE    16384u  /* IN4 at 24 V in = 2.0 V = 52 k codes; GND reads near 0 */

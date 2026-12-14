@@ -37,6 +37,7 @@ bool                    s_haveVin;
 uint32_t                s_vinMv;
 uint32_t                s_vinMs;
 uint32_t                s_supplyTrips;
+bool                    s_hseLost;
 
 void safeOrder()
 {
@@ -148,6 +149,16 @@ void Protect::foldSample(uint32_t nowUs, uint32_t ma)
 void Protect::task()
 {
     const uint32_t now = millis();
+    /* F28 12-15: one software reboot in 10 ran with HSERDY clear after a clean boot (UART at half baud). With the
+     * crystal gone every clock and every timed protection is wrong: output safe at once, latched until reset. */
+    if (!s_hseLost && (RCC->CTLR & RCC_HSERDY) == 0u) {
+        s_hseLost = true;
+        safeOrder();
+        SourceEnable::lmr(false);
+        Fault::raise(FAULT_HSE_LOST, (uint16_t)(now / 1000u > 65535u ? 65535u : now / 1000u),
+                     faultRuntimeSeverity(FAULT_HSE_LOST));
+        Debug::print("\r\n  HSE LOST: clock not from the crystal. K1 open, EN_COS low, VSET 0, EN_LMR low\r\n");
+    }
     if (!s_reqOpen && (uint32_t)(now - s_reqMs) >= CFG_SUPPLY_PERIOD_MS && Adc51701::read(CFG_ADC_CH_PSU, onVin, nullptr)) {
         s_reqOpen = true;
         s_reqMs   = now;
