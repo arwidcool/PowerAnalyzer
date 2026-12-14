@@ -3,6 +3,7 @@
 
 #include <string.h>
 
+#include "Frame.h"
 #include "Home.h"
 #include "Ui.h"
 
@@ -206,23 +207,79 @@ LCD_CODE void draw_grid(Gfx &g)
     s[n] = '\0';
     putC(g, w / 2, h / 2 + 16 + Fonts::kMono.asc, s, Fonts::kMono, kText);
 }
+
+// Frame time readout of display/Frame (the last frame, worst, drawing, frames over budget, skipped TE edges), ms.
+LCD_CODE void statsLine(Gfx &g, int y)
+{
+    const Frame::Stats &st = Frame::stats();
+    struct F { const char *k; uint32_t v; bool ms; };
+    const F f[] = {{"F ", st.frames, false}, {"  LAST ", st.lastUs, true}, {"  MAX ", st.worstUs, true},
+                   {"  DRAW ", st.drawWorstUs, true}, {"  OVER ", st.over, false}, {"  SKIP ", st.skipped, false}};
+    char s[96];
+    int  n = 0;
+    for (const F &e : f) {
+        for (const char *p = e.k; *p; p++) {
+            s[n++] = *p;
+        }
+        if (e.ms) {
+            n += numStr((int)(e.v / 1000u), &s[n]);
+            s[n++] = '.';
+            s[n++] = (char)('0' + (e.v / 100u) % 10u);
+        } else {
+            n += numStr((int)(e.v % 100000u), &s[n]);
+        }
+    }
+    s[n] = '\0';
+    g.fill(0, y, g.w(), Fonts::kSmall.h, kGround);
+    put(g, 4, y + Fonts::kSmall.asc, s, Fonts::kSmall, kAccent);
+}
+
+LCD_CODE void draw_anim(Gfx &g)
+{
+    Home::draw(g, Home::kMockup);
+    const int t = (int)(Frame::frameUs() / 1000u);           // ms: the same for every band of a frame
+    const int x = (t / 4) % ((int)g.w() + 80) - 80;          // 250 px/s
+    g.fill(x, 24, 80, 266, kAccent);
+    statsLine(g, 0);
+}
+
+LCD_CODE void draw_animFill(Gfx &g)
+{
+    const int t = (int)(Frame::frameUs() / 1000u);
+    for (int y = 0; y < (int)g.h(); y++) {                   // a gradient that scrolls one full height per 2 s
+        if (!g.visible(0, y, g.w(), 1)) {
+            continue;
+        }
+        const int v = (y + t * (int)g.h() / 2000) % (int)g.h();
+        const uint8_t c = (uint8_t)(v * 255 / (int)g.h());
+        g.hline(0, y, g.w(), Gfx::rgb((uint8_t)(c / 2), (uint8_t)(c / 3), c));
+    }
+    const int x = 40 + ((t / 8) % 300);
+    put(g, x, 190, "30.0", Fonts::kXL, kText);
+    put(g, x + 130, 190, "FPS", Fonts::kValue, kAccent);
+    disc(g, 460 - (t / 8) % 300, 240, kOk);
+    capsule(g, 20 + (t / 16) % 200, 260, 220, 24, kText);
+    statsLine(g, 0);
+}
 #endif  // PA_TEST_SCREENS
 
 LCD_CODE void draw_home(Gfx &g) { Home::draw(g, Home::kMockup); }
 
 const Screen kScreens[] = {
 #if PA_TEST_SCREENS
-    {"bars", draw_bars, "colour bars, RGB ramps"},
-    {"font", draw_font, "every font, one line each"},
-    {"font-xl", sheet_xl, "glyph set: Barlow 700 54 px"},
-    {"font-value", sheet_value, "glyph set: Barlow 600 32 px"},
-    {"font-label", sheet_label, "glyph set: Barlow 600 23 px"},
-    {"font-small", sheet_small, "glyph set: Barlow 600 19 px"},
-    {"font-tiny", sheet_tiny, "glyph set: Barlow 600 17 px"},
-    {"font-mono", sheet_mono, "glyph set: JetBrains Mono 500"},
-    {"grid", draw_grid, "grid, border, corner marks"},
+    {"bars", draw_bars, "colour bars, RGB ramps", false},
+    {"font", draw_font, "every font, one line each", false},
+    {"font-xl", sheet_xl, "glyph set: Barlow 700 54 px", false},
+    {"font-value", sheet_value, "glyph set: Barlow 600 32 px", false},
+    {"font-label", sheet_label, "glyph set: Barlow 600 23 px", false},
+    {"font-small", sheet_small, "glyph set: Barlow 600 19 px", false},
+    {"font-tiny", sheet_tiny, "glyph set: Barlow 600 17 px", false},
+    {"font-mono", sheet_mono, "glyph set: JetBrains Mono 500", false},
+    {"grid", draw_grid, "grid, border, corner marks", false},
+    {"anim", draw_anim, "home redrawn every frame, frame times", true},
+    {"fill", draw_animFill, "full-screen moving gradient, frame times", true},
 #endif
-    {"home", draw_home, "SCREEN-01 home"},
+    {"home", draw_home, "SCREEN-01 home", false},
 };
 const uint8_t kCount = (uint8_t)(sizeof(kScreens) / sizeof(kScreens[0]));
 LCD_CODE const Screen *find(const char *name)

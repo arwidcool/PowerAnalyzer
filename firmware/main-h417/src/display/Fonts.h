@@ -46,6 +46,7 @@ struct Font {
     uint8_t         cap;      // cap height of the design, whole pixels
     uint8_t         digitAdv; // advance of 0-9 (0 = no digits)
     uint8_t         track;    // extra pen step after every glyph (letter-spacing), px
+    uint8_t         ascii[96];// glyph index of U+0020..U+007F, 0xFF = none: filled by FontPack::load (no search)
 };
 
 using Prop = Font;

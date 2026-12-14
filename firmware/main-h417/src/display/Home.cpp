@@ -1,6 +1,8 @@
 #include "Place.h"
 #include "Home.h"
 
+#include <string.h>
+
 #include "Ui.h"
 
 // Ui helpers, shared with the test screens.
@@ -32,15 +34,57 @@ LCD_CODE uint8_t capCover(int px, int py, int x, int y, int w, int h, int r8)
     return (uint8_t)n;
 }
 
+// Ring cover of one pixel, outer minus inner.
+LCD_CODE int ring(int px, int py, int x, int y, int w, int h)
+{
+    return capCover(px, py, x, y, w, h, h * 4) - capCover(px, py, x, y, w, h, h * 4 - 8);
+}
+
+// Pixel covers of a ring of height h (h <= kCapH), worked out once: the left end cap (columns 0 .. h / 2 - 1 from the
+// left edge, the right cap is its mirror: the sample offsets 1, 3, 5, 7 are symmetric) and the straight middle
+// (column kCapW). Same numbers as ring() per pixel, for any pill at least h + 1 wide.
+constexpr int kCapH = 32, kCapW = kCapH / 2;
+struct CapTable {
+    int     h;
+    uint8_t a[kCapH][kCapW + 1];
+};
+CapTable s_cap;
+
+LCD_CODE const CapTable &capTable(int h)
+{
+    if (s_cap.h != h) {
+        const int w = h + 2;
+        for (int j = 0; j < h; j++) {
+            for (int k = 0; k < h / 2; k++) {
+                s_cap.a[j][k] = (uint8_t)ring(k, j, 0, 0, w, h);
+            }
+            s_cap.a[j][kCapW] = (uint8_t)ring(h / 2, j, 0, 0, w, h);
+        }
+        s_cap.h = h;
+    }
+    return s_cap;
+}
+
 }  // namespace
 
+// Only the pixels inside the clip (a band) are worked out, from the table.
 LCD_CODE void capsule(Gfx &g, int x, int y, int w, int h, uint16_t c)
 {
-    for (int py = y; py < y + h; py++) {
-        for (int px = x; px < x + w; px++) {
-            const int o = capCover(px, py, x, y, w, h, h * 4);
-            const int i = capCover(px, py, x, y, w, h, h * 4 - 8);
-            const int a = o - i;
+    int cx = x, cy = y, cw = w, ch = h;
+    if (!g.cut(cx, cy, cw, ch)) {
+        return;
+    }
+    const bool      tab = h <= kCapH && (h & 1) == 0 && w > h;
+    const CapTable *t   = tab ? &capTable(h) : nullptr;
+    for (int py = cy; py < cy + ch; py++) {
+        for (int px = cx; px < cx + cw; px++) {
+            int a;
+            if (t != nullptr) {
+                const int l = px - x, r = x + w - 1 - px;
+                a = t->a[py - y][l < h / 2 ? l : (r < h / 2 ? r : kCapW)];
+            } else {
+                a = ring(px, py, x, y, w, h);
+            }
             if (a > 0) {
                 g.pixelA(px, py, c, (uint8_t)(a >= 16 ? 15 : a));
             }
@@ -50,8 +94,12 @@ LCD_CODE void capsule(Gfx &g, int x, int y, int w, int h, uint16_t c)
 
 LCD_CODE void disc(Gfx &g, int x, int y, uint16_t c)       // 7 px dot
 {
-    for (int py = y; py < y + 7; py++) {
-        for (int px = x; px < x + 7; px++) {
+    int cx = x, cy = y, cw = 7, ch = 7;
+    if (!g.cut(cx, cy, cw, ch)) {
+        return;
+    }
+    for (int py = cy; py < cy + ch; py++) {
+        for (int px = cx; px < cx + cw; px++) {
             int n = 0;
             for (int j = 0; j < 4; j++) {
                 for (int i = 0; i < 4; i++) {
@@ -184,6 +232,47 @@ LCD_CODE void draw(Gfx &g, const View &v)
         }
         putC(g, bx + 46, 312, kBot[i], Fonts::kSmallT, i == 0 ? kText : kMuted);
     }
+}
+
+namespace {
+LCD_CODE bool diff(const char *a, const char *b) { return strcmp(a, b) != 0; }
+LCD_CODE bool diffP(const char *a, const char *b) { return diff(a ? a : "", b ? b : ""); }
+}  // namespace
+
+// Boxes from draw() above: status bar y 0-23, readouts 402 x 84 at y 28 and 116 split at the divider x 255, tiles
+// 199 x 82 at y 204, soft keys 66 wide at x 410.
+LCD_CODE uint8_t changed(const View &a, const View &b, Frame::Rect *out)
+{
+    uint8_t n = 0;
+    if (diff(a.out, b.out) || a.outOn != b.outOn || diff(a.mode, b.mode) || diffP(a.pills[0], b.pills[0]) ||
+        diffP(a.pills[1], b.pills[1]) || diffP(a.pills[2], b.pills[2])) {
+        out[n++] = Frame::Rect{0, 0, 480, 24};
+    }
+    if (diff(a.v, b.v)) {
+        out[n++] = Frame::Rect{4, 28, 251, 84};
+    }
+    if (diff(a.vset, b.vset)) {
+        out[n++] = Frame::Rect{256, 28, 150, 84};
+    }
+    if (diff(a.i, b.i) || diff(a.iUnit, b.iUnit)) {
+        out[n++] = Frame::Rect{4, 116, 251, 84};
+    }
+    if (diff(a.lim, b.lim) || diff(a.limUnit, b.limUnit)) {
+        out[n++] = Frame::Rect{256, 116, 150, 84};
+    }
+    if (diff(a.p, b.p) || diff(a.pUnit, b.pUnit) || diff(a.pNote, b.pNote)) {
+        out[n++] = Frame::Rect{4, 204, 199, 82};
+    }
+    if (diff(a.e, b.e) || diff(a.eUnit, b.eUnit) || diff(a.eNote, b.eNote)) {
+        out[n++] = Frame::Rect{207, 204, 199, 82};
+    }
+    if (diff(a.rangeMode, b.rangeMode) || diff(a.range, b.range)) {
+        out[n++] = Frame::Rect{410, 28, 66, 84};
+    }
+    if (a.hold != b.hold) {
+        out[n++] = Frame::Rect{410, 204, 66, 82};
+    }
+    return n;
 }
 
 }  // namespace Home

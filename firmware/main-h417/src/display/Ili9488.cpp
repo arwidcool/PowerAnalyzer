@@ -19,7 +19,7 @@ enum : uint8_t {
     kRAMWR   = 0x2C,  // 5.2.24 Memory Write: pixel data follows until the next command
     kTEON    = 0x35,  // 5.2.29 Tearing Effect Line ON: 00h = V-blank only
     kMADCTL  = 0x36,  // 5.2.30 Memory Access Control: MY MX MV ML BGR MH
-    kCOLMOD  = 0x3A,  // 5.2.34 Interface Pixel Format: DPI 110, DBI 110 = 18 bit (0x66)
+    kCOLMOD  = 0x3A,  // 5.2.34 Interface Pixel Format: DBI 101 = 16 bit (0x55, 2 bytes per pixel, 4.7.3.1 [I])
     kWRDISBV = 0x51,  // 5.2.39 Write Display Brightness
     kWRCTRLD = 0x53,  // 5.2.41 Write CTRL Display: BCTRL D5, BL D2
     kFRMCTR1 = 0xB1,  // 5.3.2 Frame Rate Control (normal mode): FRS/DIVA, RTNA
@@ -76,10 +76,11 @@ namespace Ili9488 {
 LCD_CODE void begin(const Config &c, uint32_t now_ms)
 {
     s_cfg    = c;
-    s_madctl = (uint8_t)(kRot[c.rotation & 3u] | (c.bgr ? kBGR : 0u));
+    // scan: rows and columns as the panel refreshes them (no exchange, no mirror); display/Frame does the rotation
+    s_madctl = (uint8_t)((c.scan ? 0u : kRot[c.rotation & 3u]) | (c.bgr ? kBGR : 0u));
     s_len    = 0;
     put(kSLPOUT, 0, nullptr, c.slpout_wait_ms);
-    put1(kCOLMOD, 0x66);
+    put1(kCOLMOD, 0x55);
     put1(kMADCTL, s_madctl);
     const uint8_t fr[2] = {c.frmctr1, c.rtna};
     put(kFRMCTR1, 2, fr, 0);
@@ -143,8 +144,10 @@ LCD_CODE const char *stateName()
     return kN[(uint8_t)state() & 3u];
 }
 
-LCD_CODE uint16_t width() { return (s_cfg.rotation & 1u) ? s_cfg.h : s_cfg.w; }
-LCD_CODE uint16_t height() { return (s_cfg.rotation & 1u) ? s_cfg.w : s_cfg.h; }
+LCD_CODE uint16_t width() { return (!s_cfg.scan && (s_cfg.rotation & 1u)) ? s_cfg.h : s_cfg.w; }
+LCD_CODE uint16_t height() { return (!s_cfg.scan && (s_cfg.rotation & 1u)) ? s_cfg.w : s_cfg.h; }
+LCD_CODE uint8_t  rotationMadctl(uint8_t rotation) { return kRot[rotation & 3u]; }
+LCD_CODE bool     scripting() { return s_state == State::Busy; }
 LCD_CODE uint8_t  madctl() { return s_madctl; }
 
 LCD_CODE bool window(uint16_t x0, uint16_t y0, uint16_t x1, uint16_t y1)

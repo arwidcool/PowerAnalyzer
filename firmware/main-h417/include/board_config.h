@@ -318,7 +318,7 @@
 
 /* ============================================================ */
 /*  F23/F24 display: ILI9488 (ER-TFT035-6) on FSMC bank 1,       */
-/*  8080 8-bit, RGB666. board/LcdBus_h417, board/Display,        */
+/*  8080 8-bit, RGB565. board/LcdBus_h417, board/Display,        */
 /*  src/display (portable). reports/F23-F24-board-report.md       */
 /* ============================================================ */
 #define CFG_LCD_W                 320u   /* panel native width (portrait) */
@@ -327,23 +327,42 @@
 #define CFG_LCD_BGR                 1u   /* MADCTL D3: panel colour filter order [I] bench check: 'lcd screen bars' */
 #define CFG_LCD_INVERT              0u   /* 1 = INVON (21h) [I] bench check: 'bars' white must read white */
 #define CFG_LCD_BYTE_ORDER          0u   /* bytes per pixel on the bus: 0 = R,G,B (ILI9488 4.7.3.2), 1 = B,G,R [I] */
-#define CFG_LCD_FRMCTR1          0x10u   /* B1h p1: FRS 0001, DIVA 00 = 30.38 Hz, 29.17 Hz with TE on (ILI9488 5.3.2) */
+/* OPT-V3F: the panel refresh is the frame clock (one frame per TE edge), so it must be at least 30 Hz. FRS 0001 gave
+ * 29.17 Hz with TE (F23 note): under 30 fps. FRS 0010 = 32.17 Hz nominal, about 30.9 Hz with TE [I] (ILI9488 5.3.2).
+ * [HW] 'lcd te' must read >= 30.0 Hz; if not, 0x30 (34.29 Hz nominal). */
+#define CFG_LCD_FRMCTR1          0x20u   /* B1h p1: FRS 0010, DIVA 00 */
 #define CFG_LCD_RTNA             0x11u   /* B1h p2: default */
 #define CFG_LCD_RESET_LOW_MS        1u   /* tRW >= 10 us (ILI9488 13.4) */
 #define CFG_LCD_RESET_WAIT_MS     120u   /* tRT <= 120 ms (ILI9488 13.4) */
 #define CFG_LCD_SLPOUT_WAIT_MS    120u   /* 5 ms min before the next command (ILI9488 5.2.13); 120 ms before DISPON */
-#define CFG_LCD_FLUSH_PX          480u   /* pixels converted per DMA piece (one landscape line), two buffers */
+/* ---- OPT-V3F display (12-15): band drawing, no frame buffer. src/display/Frame.h, reports/OPT-V3F-display-report.md */
+#define CFG_LCD_BAND_PX        15360u   /* pixels per band buffer, two buffers (60 KB): 48 panel rows of 320. Bench
+                                           (tools/rv32cycles): full redraw 14-20 ms at 200 MHz, 24 rows 15-22 ms */
+#define CFG_LCD_SCAN_ORDER         1u   /* 1 = bands in the panel's refresh order (MADCTL without MV): no tearing.
+                                           0 = logical rows with the rotation in MADCTL (F23) [HW] */
+#define CFG_LCD_FRAME_BUDGET_US 25000u  /* owner: 30 fps with >= 20 % margin. Frames over it are counted */
+#define CFG_LCD_TE_FALLBACK_US  33333u  /* no TE edges seen: one frame per this */
+#define CFG_SHOT_SEQ_MS         3000u   /* 'shot' bands: no next request for this long ends the sequence */
+/* ---- end OPT-V3F band drawing ---- */
 
 /* FSMC bank 1 NE1 = CSX (PD7), NWE = WRX (PD5), A19 = D/CX (PE3), D0-D7. All AF12 (DS0 AF table). RD is tied high. */
 #define CFG_LCD_FSMC_AF            12u
 #define CFG_LCD_CMD_ADDR   0x60000000u   /* D/CX = A19 low */
 #define CFG_LCD_DATA_ADDR  0x60080000u   /* D/CX = A19 high: 8-bit bus, HADDR[25:0] 1:1 (RM Table 40-3) */
-/* Mode 1 write (RM 40.4, Fig 40-4), HCLK 100 MHz = 10 ns (the FMC is on the HB bus, HCLK: RM 3.3.1 Figure 3-2): NWE low = DATAST, then 1 HCLK hold, next ADDSET with NWE high.
- * Cycle = ADDSET + DATAST + 1 = 9 HCLK = 90 ns (twc >= 30). WRX low 50 ns (twrl >= 15), WRX high 40 ns (twrh >= 15),
- * NE low to NWE low 30 ns (tcs >= 15), data setup 50 ns (tdst >= 10), hold 1 HCLK 10 ns (tdht >= 10). ILI9488 17.4.1 */
-#define CFG_LCD_ADDSET              3u
-#define CFG_LCD_DATAST              5u   /* RM: > 0 in mode 1 */
-#define CFG_LCD_BUSTURN             1u   /* NE high between transactions: tchw >= 0 */
+/* ---- OPT-V3F display (12-15): bus timing. reports/OPT-V3F-display-report.md ----
+ * Mode 1 write (RM 40.4, Fig 40-4), HCLK 100 MHz = 10 ns (the FMC is on the HB bus, HCLK: RM 3.3.1 Figure 3-2):
+ * ADDSET with NWE high, DATAST with NWE low, then 1 HCLK hold. Cycle = ADDSET + DATAST + 1. No BUSTURN between two
+ * writes to the same bank (RM BTR BUSTURN). ILI9488 17.4.1 limits against 2 + 2 + 1 = 5 HCLK = 50 ns (20 MB/s):
+ *   twc >= 30: 50 ns   twrl >= 15: DATAST 20 ns   twrh >= 15: hold + ADDSET 30 ns   tcs >= 15: ADDSET 20 ns
+ *   tdst >= 10: DATAST 20 ns   tdht >= 10: hold 10 ns (as before).
+ * Every line passes the 74LVC16244A (tpd 1.5-4.5 ns at 3.3 V, output skew <= 1 ns, NXP datasheet [I]) and 100 R into
+ * the 120 mm FFC: edges shift together, pulse widths lose about 1-3 ns [I]. twrl 20 ns keeps 5 ns over the limit. [HW]
+ * Fallback if 'lcd screen bars' shows wrong pixels: ADDSET 2 DATAST 3 (60 ns), then 3 / 5 (90 ns, the F23 value). */
+#define CFG_LCD_ADDSET              2u
+#define CFG_LCD_DATAST              2u   /* RM: > 0 in mode 1 */
+#define CFG_LCD_BUSTURN             1u   /* only between different banks or read/write: never inside a stream */
+#define CFG_LCD_BYTE_NS   ((CFG_LCD_ADDSET + CFG_LCD_DATAST + 1u) * (1000000000u / CFG_HCLK_HZ))   /* 50 ns */
+/* ---- end OPT-V3F bus timing ---- */
 #define CFG_LCD_DMA_WORDS           1u   /* 1 = 32-bit DMA beats, FMC splits each into 4 byte writes, ascending address (RM 40.3) */
 
 /* DMA2 ch1: memory to FSMC, MEM2MEM (no request), fixed destination = the data address (RM 10.2). Own controller
@@ -393,7 +412,8 @@
 #define CFG_SD_ACMD41_RETRY_MS     10u
 #define CFG_SD_READ_TIMEOUT_MS   1500u   /* one read command, all its blocks */
 #define CFG_SD_MAX_BLOCKS         128u   /* blocks per read command: 64 KB */
-#define CFG_FONT_PACK_MAX       65536u   /* V3F RAM for FONTS.BIN (46.6 KB today), a multiple of 512 */
+#define CFG_FONT_PACK_MAX       49152u   /* V3F RAM for FONTS.BIN (46,631 B today), a multiple of 512. OPT-V3F: 64 -> 48 KB;
+                                           a bigger pack loads as "file too big": raise this with it */
 #define CFG_FONT_FILE_NAME   "FONTS   BIN" /* 8.3 directory name in the root */
 
 

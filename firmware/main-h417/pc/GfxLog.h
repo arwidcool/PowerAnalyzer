@@ -19,6 +19,7 @@ struct TextRun {
 namespace GfxLog {
 std::vector<TextRun> &runs();
 void clear();
+void enable(bool on);   // off while Frame draws bands: one log entry per text, from the whole-screen render
 }
 
 // Implemented in GfxLogged.cpp (the unchanged Gfx.cpp under renamed members).

@@ -17,6 +17,9 @@
 
 static_assert(CFG_DMA_LCD_CH == 1u, "handler name follows the channel (DMA2)");
 static_assert(CFG_LCD_DATAST > 0u, "RM mode 1: DATAST > 0");
+constexpr uint32_t kHclkNs = 1000000000u / CFG_HCLK_HZ;
+static_assert(CFG_LCD_ADDSET * kHclkNs >= 15u && CFG_LCD_DATAST * kHclkNs >= 15u && CFG_LCD_BYTE_NS >= 30u,
+              "ILI9488 17.4.1: tcs >= 15, twrl >= 15, twc >= 30 ns");
 static_assert((CFG_LCD_DATA_ADDR - CFG_LCD_CMD_ADDR) == (1u << 19), "D/CX is FSMC_A19 on an 8-bit bus");
 
 namespace {
@@ -26,7 +29,7 @@ static_assert((PIN_TE & 15u) >= 8u, "TE is on EXTI15_8");
 
 /* DMA_CFGR bits (RM 10.4): EN 0, TCIE 1, TEIE 3, DIR 4, MINC 7, PSIZE 9:8, MSIZE 11:10, PL 13:12, MEM2MEM 14 */
 /* PL 00 = low: MEM2MEM asks on every beat, so it must lose every arbitration to the request-driven channels (SPI2,
- * I2C4, USART7). A beat waits on the FSMC at most 4 bytes x 90 ns = 360 ns, under one SPI2 byte at 12.5 MHz. */
+ * I2C4, USART7). A beat waits on the FSMC at most 4 bytes x CFG_LCD_BYTE_NS (200 ns at 50 ns), under one SPI2 byte at 12.5 MHz. */
 constexpr uint32_t kCfgBase = DMA_CFGR1_TCIE | DMA_CFGR1_TEIE | DMA_CFGR1_DIR | DMA_CFGR1_MINC | DMA_CFGR1_MEM2MEM;
 constexpr uint32_t kSize32 = DMA_CFGR1_PSIZE_1 | DMA_CFGR1_MSIZE_1;
 constexpr uint32_t kTcif   = 2u << ((CFG_DMA_LCD_CH - 1u) * 4u);

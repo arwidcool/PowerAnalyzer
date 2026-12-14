@@ -1,109 +1,157 @@
 #include "Place.h"
 #include "Gfx.h"
 
-#include <string.h>
-
-#include "Ili9488.h"
-#include "LcdBus.h"
+#include <stddef.h>
 
 namespace {
-// 5-bit / 6-bit channel mix, a = 1..14 of 15 (a/15 of fg over bg).
-LCD_CODE uint16_t mixA(uint16_t fg, uint16_t bg, uint32_t a)
+
+#if defined(__GNUC__)
+typedef uint32_t __attribute__((may_alias)) Word;   // two pixels in one store
+#else
+typedef uint32_t Word;
+#endif
+
+// n pixels of v from p upward, two per 32-bit store where aligned.
+LCD_CODE void span(uint16_t *p, uint32_t n, uint16_t v)
 {
-    const uint32_t b = 15u - a;
-    const uint32_t r = (((fg >> 11) & 31u) * a + ((bg >> 11) & 31u) * b + 7u) / 15u;
-    const uint32_t g = (((fg >> 5) & 63u) * a + ((bg >> 5) & 63u) * b + 7u) / 15u;
-    const uint32_t l = ((fg & 31u) * a + (bg & 31u) * b + 7u) / 15u;
-    return (uint16_t)((r << 11) | (g << 5) | l);
+    if (n != 0u && ((uintptr_t)p & 2u) != 0u) {
+        *p++ = v;
+        n--;
+    }
+    Word          *q  = reinterpret_cast<Word *>(p);
+    const uint32_t vv = (uint32_t)v | ((uint32_t)v << 16);
+    for (; n >= 2u; n -= 2u) {
+        *q++ = vv;
+    }
+    if (n != 0u) {
+        *reinterpret_cast<uint16_t *>(q) = v;
+    }
 }
+
+// x / 15 for x < 4096, exact (test/gfx_test.cpp checks every value): no divide instruction.
+LCD_CODE GFX_INLINE uint32_t div15(uint32_t x) { return (x * 0x8889u) >> 19; }
+
+LCD_CODE GFX_INLINE uint16_t bswap(uint16_t v) { return (uint16_t)((v >> 8) | (v << 8)); }
+
 }  // namespace
 
-LCD_CODE void Gfx::begin(uint16_t *fb, uint16_t w, uint16_t h, uint8_t *buf, uint32_t bufBytes, uint8_t order)
+// 5-bit / 6-bit channel mix, a = 1..14 of 15 (a/15 of fg over bg), rounded.
+LCD_CODE uint16_t Gfx::mix(uint16_t fg, uint16_t bg, uint32_t a)
 {
-    fb_    = fb;
-    w_     = w;
-    h_     = h;
-    order_ = order;
-    // each buffer a whole number of 4-pixel groups (12 bytes): word DMA beats stay whole
-    uint32_t px = bufBytes / 2u / 3u;
-    px -= px % 4u;
-    chunk_   = (uint16_t)(px > 0xFFFFu ? 0xFFFCu : px);
-    buf_[0]  = buf;
-    buf_[1]  = buf + (uint32_t)chunk_ * 3u;
-    st_      = 0;
-    len_[0]  = len_[1] = 0;
-    dx0_     = 0;
-    dx1_     = -1;
-    frames_  = 0;
-    pxSent_  = 0;
+    const uint32_t b = 15u - a;
+    const uint32_t r = div15(((fg >> 11) & 31u) * a + ((bg >> 11) & 31u) * b + 7u);
+    const uint32_t g = div15(((fg >> 5) & 63u) * a + ((bg >> 5) & 63u) * b + 7u);
+    const uint32_t l = div15((fg & 31u) * a + (bg & 31u) * b + 7u);
+    return (uint16_t)((r << 11) | (g << 5) | l);
+}
+
+LCD_CODE void Gfx::begin(uint16_t *fb, uint16_t w, uint16_t h)
+{
+    target(fb, w, h, 0, 1, (int32_t)w, 0, 0, (int)w - 1, (int)h - 1, false);
+}
+
+LCD_CODE void Gfx::target(uint16_t *buf, uint16_t w, uint16_t h, int32_t o0, int32_t sx, int32_t sy, int x0, int y0,
+                          int x1, int y1, bool swap)
+{
+    buf_  = buf;
+    w_    = w;
+    h_    = h;
+    o0_   = o0;
+    sx_   = sx;
+    sy_   = sy;
+    cx0_  = x0 < 0 ? 0 : x0;
+    cy0_  = y0 < 0 ? 0 : y0;
+    cx1_  = x1 >= (int)w ? (int)w - 1 : x1;
+    cy1_  = y1 >= (int)h ? (int)h - 1 : y1;
+    swap_ = swap;
+}
+
+LCD_CODE bool Gfx::visible(int x, int y, int w, int h) const
+{
+    return w > 0 && h > 0 && x <= cx1_ && y <= cy1_ && x + w - 1 >= cx0_ && y + h - 1 >= cy0_;
+}
+
+LCD_CODE uint16_t Gfx::at(int x, int y) const
+{
+    if (!buf_ || x < cx0_ || y < cy0_ || x > cx1_ || y > cy1_) {
+        return 0u;
+    }
+    const uint16_t v = *ptr(x, y);
+    return swap_ ? bswap(v) : v;
 }
 
 LCD_CODE bool Gfx::clip(int &x, int &y, int &w, int &h) const
 {
-    if (x < 0) {
-        w += x;
-        x = 0;
+    if (x < cx0_) {
+        w -= cx0_ - x;
+        x = cx0_;
     }
-    if (y < 0) {
-        h += y;
-        y = 0;
+    if (y < cy0_) {
+        h -= cy0_ - y;
+        y = cy0_;
     }
-    if (x + w > (int)w_) {
-        w = (int)w_ - x;
+    if (x + w - 1 > cx1_) {
+        w = cx1_ - x + 1;
     }
-    if (y + h > (int)h_) {
-        h = (int)h_ - y;
+    if (y + h - 1 > cy1_) {
+        h = cy1_ - y + 1;
     }
     return w > 0 && h > 0;
 }
 
-LCD_CODE void Gfx::mark(int x, int y, int w, int h)
-{
-    if (!clip(x, y, w, h)) {
-        return;
-    }
-    if (!dirty()) {
-        dx0_ = x;
-        dy0_ = y;
-        dx1_ = x + w - 1;
-        dy1_ = y + h - 1;
-        return;
-    }
-    if (x < dx0_) dx0_ = x;
-    if (y < dy0_) dy0_ = y;
-    if (x + w - 1 > dx1_) dx1_ = x + w - 1;
-    if (y + h - 1 > dy1_) dy1_ = y + h - 1;
-}
+LCD_CODE bool Gfx::cut(int &x, int &y, int &w, int &h) const { return clip(x, y, w, h); }
 
 LCD_CODE void Gfx::fill(int x, int y, int w, int h, uint16_t c)
 {
-    if (!fb_ || !clip(x, y, w, h)) {
+    if (!buf_ || !clip(x, y, w, h)) {
         return;
     }
-    for (int j = 0; j < h; j++) {
-        uint16_t *p = &fb_[(uint32_t)(y + j) * w_ + (uint32_t)x];
+    const uint16_t v = st(c);
+    // Runs along the contiguous direction, two pixels per store. A run shorter than 4 (a line across it) goes
+    // pixel by pixel along the other direction instead: one call per line, not per pixel.
+    const bool colsC = sy_ == 1 || sy_ == -1, rowsC = sx_ == 1 || sx_ == -1;
+    if (rowsC && w >= 4) {
+        for (int j = 0; j < h; j++) {
+            span(sx_ > 0 ? ptr(x, y + j) : ptr(x + w - 1, y + j), (uint32_t)w, v);
+        }
+    } else if (colsC && h >= 4) {
         for (int i = 0; i < w; i++) {
-            p[i] = c;
+            span(sy_ > 0 ? ptr(x + i, y) : ptr(x + i, y + h - 1), (uint32_t)h, v);
+        }
+    } else if (w >= h) {
+        for (int j = 0; j < h; j++) {
+            uint16_t *p = ptr(x, y + j);
+            for (int i = 0; i < w; i++, p += sx_) {
+                *p = v;
+            }
+        }
+    } else {
+        for (int i = 0; i < w; i++) {
+            uint16_t *p = ptr(x + i, y);
+            for (int j = 0; j < h; j++, p += sy_) {
+                *p = v;
+            }
         }
     }
-    mark(x, y, w, h);
 }
 
 LCD_CODE void Gfx::pixelA(int x, int y, uint16_t c, uint8_t a)
 {
-    if (!fb_ || a == 0u || x < 0 || y < 0 || x >= (int)w_ || y >= (int)h_) {
+    if (!buf_ || a == 0u || x < cx0_ || y < cy0_ || x > cx1_ || y > cy1_) {
         return;
     }
-    uint16_t *d = &fb_[(uint32_t)y * w_ + (uint32_t)x];
-    *d = a >= 15u ? c : mixA(c, *d, a);
-    mark(x, y, 1, 1);
+    uint16_t *d = ptr(x, y);
+    if (a >= 15u) {
+        *d = st(c);
+    } else {
+        *d = st(mix(c, swap_ ? bswap(*d) : *d, a));
+    }
 }
 
 LCD_CODE void Gfx::pixel(int x, int y, uint16_t c)
 {
-    if (fb_ && x >= 0 && y >= 0 && x < (int)w_ && y < (int)h_) {
-        fb_[(uint32_t)y * w_ + (uint32_t)x] = c;
-        mark(x, y, 1, 1);
+    if (buf_ && x >= cx0_ && y >= cy0_ && x <= cx1_ && y <= cy1_) {
+        *ptr(x, y) = st(c);
     }
 }
 
@@ -120,6 +168,10 @@ LCD_CODE void Gfx::rect(int x, int y, int w, int h, uint16_t c)
 
 LCD_CODE void Gfx::line(int x0, int y0, int x1, int y1, uint16_t c)
 {
+    if (!visible(x0 < x1 ? x0 : x1, y0 < y1 ? y0 : y1, (x1 > x0 ? x1 - x0 : x0 - x1) + 1,
+                 (y1 > y0 ? y1 - y0 : y0 - y1) + 1)) {
+        return;
+    }
     const int dx = x1 > x0 ? x1 - x0 : x0 - x1;
     const int dy = y1 > y0 ? y0 - y1 : y1 - y0;   // negative
     const int sx = x0 < x1 ? 1 : -1;
@@ -144,6 +196,9 @@ LCD_CODE void Gfx::line(int x0, int y0, int x1, int y1, uint16_t c)
 
 LCD_CODE void Gfx::blit(int x, int y, int w, int h, const uint16_t *src)
 {
+    if (!visible(x, y, w, h)) {
+        return;
+    }
     for (int j = 0; j < h; j++) {
         for (int i = 0; i < w; i++) {
             pixel(x + i, y + j, src[(uint32_t)j * (uint32_t)w + (uint32_t)i]);
@@ -176,6 +231,12 @@ LCD_CODE uint32_t nextCp(const char *&s)
 
 LCD_CODE const Fonts::Glyph *glyphOf(const Fonts::Font &f, uint32_t cp)
 {
+    if (f.count == 0u) {
+        return nullptr;
+    }
+    if (cp >= 32u && cp < 128u && f.ascii[cp - 32u] != 0xFFu) {   // the common case: a table, no search
+        return &f.glyph[f.ascii[cp - 32u]];
+    }
     for (int pass = 0; pass < 2; pass++) {
         int lo = 0, hi = (int)f.count - 1;
         while (lo <= hi) {
@@ -218,134 +279,101 @@ LCD_CODE int Gfx::num(int x, int y, const char *s, const Fonts::Font &f, uint16_
     return draw(x, y, s, f, fg, bg, 1);
 }
 
-// One line: y = top of the line box, baseline = y + f.asc. Alpha is blended over what is in the frame buffer.
+// One line: y = top of the line box, baseline = y + f.asc. Alpha is blended over what is there. A glyph outside the
+// clip is skipped whole; one inside it runs without a test per pixel.
 LCD_CODE int Gfx::draw(int x, int y, const char *s, const Fonts::Font &f, uint16_t fg, uint16_t bg, uint8_t sc)
 {
-    if (!fb_) {
+    if (!buf_) {
         return x;
     }
     if (bg != kNone) {
         fill(x, y, numW(s, f) * sc, f.h * sc, bg);
     }
-    const int base = y + f.asc * sc;
+    const uint16_t fgv  = st(fg);
+    const int      base = y + f.asc * sc;
     while (*s) {
         const Fonts::Glyph *g = glyphOf(f, nextCp(s));
         if (!g) {
             continue;
         }
-        const int gx = x + g->x * sc, gy = base - g->y * sc;
-        mark(gx, gy, g->w * sc, g->h * sc);
+        const int gx = x + g->x * sc, gy = base - g->y * sc, gw = g->w, gh = g->h;
+        x += (g->adv + f.track) * sc;
+        if (gw == 0 || gh == 0 || !visible(gx, gy, gw * sc, gh * sc)) {
+            continue;
+        }
         const uint8_t *tok = &f.data[g->off];
-        const uint32_t all = (uint32_t)g->w * g->h;
-        uint32_t       pos = 0;
-        while (pos < all) {
-            const uint8_t  t   = *tok++;
-            const uint32_t a   = t >> 4;
-            uint32_t       run = (uint32_t)(t & 15u) + 1u;
-            for (; run && pos < all; run--, pos++) {
-                if (a == 0u) {
-                    continue;
-                }
-                const int px = gx + (int)(pos % g->w) * sc, py = gy + (int)(pos / g->w) * sc;
-                for (int j = 0; j < sc; j++) {
-                    for (int i = 0; i < sc; i++) {
-                        const int ax = px + i, ay = py + j;
-                        if (ax < 0 || ay < 0 || ax >= (int)w_ || ay >= (int)h_) {
-                            continue;
+        const uint32_t all = (uint32_t)gw * (uint32_t)gh;
+        if (sc != 1u) {                                // scaled console text: rare, per pixel
+            for (uint32_t pos = 0; pos < all;) {
+                const uint8_t  t   = *tok++;
+                const uint8_t  a   = (uint8_t)(t >> 4);
+                uint32_t       run = (uint32_t)(t & 15u) + 1u;
+                for (; run && pos < all; run--, pos++) {
+                    const int px = gx + (int)(pos % (uint32_t)gw) * sc, py = gy + (int)(pos / (uint32_t)gw) * sc;
+                    for (int j = 0; j < sc; j++) {
+                        for (int i = 0; i < sc; i++) {
+                            pixelA(px + i, py + j, fg, a);
                         }
-                        uint16_t *d = &fb_[(uint32_t)ay * w_ + (uint32_t)ax];
-                        *d = a >= 15u ? fg : mixA(fg, *d, a);
                     }
                 }
             }
+            continue;
         }
-        x += (g->adv + f.track) * sc;
+        // Visible columns of the glyph, and per run only the part inside them is touched.
+        const int  vc0 = gx >= cx0_ ? 0 : cx0_ - gx;
+        const int  vc1 = gx + gw - 1 <= cx1_ ? gw - 1 : cx1_ - gx;
+        int32_t    rowOff = o0_ + (int32_t)gx * sx_ + (int32_t)gy * sy_;
+        int        col = 0, row = 0;
+        bool       rowIn = gy >= cy0_ && gy <= cy1_;
+        const int  lastRow = cy1_ - gy;   // rows past this are below the clip: stop decoding
+        for (uint32_t pos = 0; pos < all && row <= lastRow;) {
+            const uint8_t  t = *tok++;
+            const uint32_t a = t >> 4;
+            uint32_t       left = (uint32_t)(t & 15u) + 1u;
+            if (left > all - pos) {
+                left = all - pos;
+            }
+            pos += left;
+            while (left != 0u) {
+                int k = gw - col;
+                if (k > (int)left) {
+                    k = (int)left;
+                }
+                if (a != 0u && rowIn) {
+                    const int i0 = col > vc0 ? col : vc0;
+                    const int i1 = col + k - 1 < vc1 ? col + k - 1 : vc1;
+                    if (i0 <= i1) {
+                        uint16_t *d = buf_ + rowOff + (int32_t)i0 * sx_;
+                        int       n = i1 - i0 + 1;
+                        if (a >= 15u) {
+                            for (; n > 0; n--, d += sx_) {
+                                *d = fgv;
+                            }
+                        } else {
+                            // a/15 of fg over what is there: the fg part once per run (Gfx::mix, inlined)
+                            const uint32_t b  = 15u - a;
+                            const uint32_t fr = ((fg >> 11) & 31u) * a + 7u, fgg = ((fg >> 5) & 63u) * a + 7u;
+                            const uint32_t fb = (fg & 31u) * a + 7u;
+                            for (; n > 0; n--, d += sx_) {
+                                const uint16_t o = swap_ ? bswap(*d) : *d;
+                                const uint16_t m = (uint16_t)((div15(fr + ((o >> 11) & 31u) * b) << 11) |
+                                                              (div15(fgg + ((o >> 5) & 63u) * b) << 5) |
+                                                              div15(fb + (o & 31u) * b));
+                                *d = swap_ ? bswap(m) : m;
+                            }
+                        }
+                    }
+                }
+                col += k;
+                left -= (uint32_t)k;
+                if (col == gw) {
+                    col = 0;
+                    row++;
+                    rowOff += sy_;
+                    rowIn = gy + row >= cy0_ && gy + row <= cy1_;
+                }
+            }
+        }
     }
     return x;
-}
-
-// RGB565 -> 3 bus bytes. The panel takes colour from D7:D2 (ILI9488 4.7.3.2): 5/6 bits widened to 8, top bits kept.
-LCD_CODE void Gfx::convert(uint8_t k)
-{
-    uint8_t *o = buf_[k];
-    uint32_t n = left_ < chunk_ ? left_ : chunk_;
-    left_ -= n;
-    len_[k] = (uint16_t)(n * 3u);
-    const uint8_t ri = order_ ? 2u : 0u, bi = order_ ? 0u : 2u;
-    while (n) {
-        const uint16_t *p   = &fb_[(uint32_t)cy_ * w_ + cx_];
-        uint32_t        run = (uint32_t)(fx1_ - cx_) + 1u;
-        if (run > n) {
-            run = n;
-        }
-        for (uint32_t i = 0; i < run; i++) {
-            const uint16_t c = p[i];
-            const uint8_t  r = (uint8_t)(c >> 11), g = (uint8_t)((c >> 5) & 63u), b = (uint8_t)(c & 31u);
-            o[ri] = (uint8_t)((r << 3) | (r >> 2));
-            o[1]  = (uint8_t)((g << 2) | (g >> 4));
-            o[bi] = (uint8_t)((b << 3) | (b >> 2));
-            o += 3;
-        }
-        n -= run;
-        cx_ = (uint16_t)(cx_ + run);
-        if (cx_ > fx1_) {
-            cx_ = fx0_;
-            cy_++;
-        }
-    }
-}
-
-LCD_CODE void Gfx::task()
-{
-    if (!fb_) {
-        return;
-    }
-    if (st_ == 0) {
-        if (!dirty() || !Ili9488::ready()) {
-            return;
-        }
-        const uint32_t te = LcdBus::frames_te();
-        if (te != 0u && te == lastTe_) {          // TE alive: one flush per panel frame, started in V-blank
-            return;
-        }
-        lastTe_ = te;
-        if (!Ili9488::window((uint16_t)dx0_, (uint16_t)dy0_, (uint16_t)dx1_, (uint16_t)dy1_)) {
-            return;
-        }
-        fx0_ = (uint16_t)dx0_;
-        fx1_ = (uint16_t)dx1_;
-        cx_  = fx0_;
-        cy_  = (uint16_t)dy0_;
-        left_ = (uint32_t)(dx1_ - dx0_ + 1) * (uint32_t)(dy1_ - dy0_ + 1);
-        pxSent_ += left_;
-        dx0_ = 0;
-        dx1_ = -1;                                  // later drawing marks a new rectangle
-        len_[0] = len_[1] = 0;
-        prep_ = send_ = 0;
-        inflight_ = 0xFF;
-        st_       = 1;
-    }
-    if (st_ == 1) {
-        if (!Ili9488::ready()) {                    // CASET/PASET/RAMWR still going out
-            return;
-        }
-        st_ = 2;
-    }
-    for (uint8_t step = 0; step < 2; step++) {
-        if (!LcdBus::busy() && len_[send_]) {        // a ready buffer goes out the moment the bus is free
-            LcdBus::data(buf_[send_], len_[send_]);
-            inflight_   = send_;
-            len_[send_] = 0;
-            send_ ^= 1u;
-        }
-        const bool sending = LcdBus::busy() && inflight_ == prep_;
-        if (left_ && !len_[prep_] && !sending) {     // fill the other buffer while the DMA runs
-            convert(prep_);
-            prep_ ^= 1u;
-        }
-    }
-    if (!left_ && !len_[0] && !len_[1] && !LcdBus::busy()) {
-        st_ = 0;
-        frames_++;
-    }
 }
