@@ -338,12 +338,20 @@
 #define CFG_LCD_FSMC_AF            12u
 #define CFG_LCD_CMD_ADDR   0x60000000u   /* D/CX = A19 low */
 #define CFG_LCD_DATA_ADDR  0x60080000u   /* D/CX = A19 high: 8-bit bus, HADDR[25:0] 1:1 (RM Table 40-3) */
-/* Mode 1 write (RM 40.4, Fig 40-4), HCLK 100 MHz = 10 ns (the FMC is on the HB bus, HCLK: RM 3.3.1 Figure 3-2): NWE low = DATAST, then 1 HCLK hold, next ADDSET with NWE high.
- * Cycle = ADDSET + DATAST + 1 = 9 HCLK = 90 ns (twc >= 30). WRX low 50 ns (twrl >= 15), WRX high 40 ns (twrh >= 15),
- * NE low to NWE low 30 ns (tcs >= 15), data setup 50 ns (tdst >= 10), hold 1 HCLK 10 ns (tdht >= 10). ILI9488 17.4.1 */
-#define CFG_LCD_ADDSET              3u
-#define CFG_LCD_DATAST              5u   /* RM: > 0 in mode 1 */
-#define CFG_LCD_BUSTURN             1u   /* NE high between transactions: tchw >= 0 */
+/* ---- OPT-V3F display (12-15): bus timing. reports/OPT-V3F-display-report.md ----
+ * Mode 1 write (RM 40.4, Fig 40-4), HCLK 100 MHz = 10 ns (the FMC is on the HB bus, HCLK: RM 3.3.1 Figure 3-2):
+ * ADDSET with NWE high, DATAST with NWE low, then 1 HCLK hold. Cycle = ADDSET + DATAST + 1. No BUSTURN between two
+ * writes to the same bank (RM BTR BUSTURN). ILI9488 17.4.1 limits against 2 + 2 + 1 = 5 HCLK = 50 ns (20 MB/s):
+ *   twc >= 30: 50 ns   twrl >= 15: DATAST 20 ns   twrh >= 15: hold + ADDSET 30 ns   tcs >= 15: ADDSET 20 ns
+ *   tdst >= 10: DATAST 20 ns   tdht >= 10: hold 10 ns (as before).
+ * Every line passes the 74LVC16244A (tpd 1.5-4.5 ns at 3.3 V, output skew <= 1 ns, NXP datasheet [I]) and 100 R into
+ * the 120 mm FFC: edges shift together, pulse widths lose about 1-3 ns [I]. twrl 20 ns keeps 5 ns over the limit. [HW]
+ * Fallback if 'lcd screen bars' shows wrong pixels: ADDSET 2 DATAST 3 (60 ns), then 3 / 5 (90 ns, the F23 value). */
+#define CFG_LCD_ADDSET              2u
+#define CFG_LCD_DATAST              2u   /* RM: > 0 in mode 1 */
+#define CFG_LCD_BUSTURN             1u   /* only between different banks or read/write: never inside a stream */
+#define CFG_LCD_BYTE_NS   ((CFG_LCD_ADDSET + CFG_LCD_DATAST + 1u) * (1000000000u / CFG_HCLK_HZ))   /* 50 ns */
+/* ---- end OPT-V3F bus timing ---- */
 #define CFG_LCD_DMA_WORDS           1u   /* 1 = 32-bit DMA beats, FMC splits each into 4 byte writes, ascending address (RM 40.3) */
 
 /* DMA2 ch1: memory to FSMC, MEM2MEM (no request), fixed destination = the data address (RM 10.2). Own controller
