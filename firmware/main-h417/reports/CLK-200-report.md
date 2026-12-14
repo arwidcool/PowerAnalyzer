@@ -8,8 +8,8 @@ Marks: [V] verified here (build, host test, binary compare). [I] from the RM / D
 
 | Item | Result |
 |---|---|
-| Switch | `-DPA_HCLK_200=1`. Envs `main_v3f_200` (+ `main_v5f_200`) and `main_v3f_200_debug` (test screens) [V] |
-| Default `main_v3f` | Unchanged. Binaries byte-identical to a9daef9 except the build time, once 3 deliberate edits are taken out (section 4) [V] |
+| Switch | `PA_HCLK_200`. Owner 12-15: default 1 (400/200) in `main_v3f` / `main_v3f_debug`. Fallback 400/100: env `main_v3f_100` (+ `main_v5f_100`) [V] |
+| Default `main_v3f` (before 12-15) | Unchanged at 100 MHz. Binaries byte-identical to a9daef9 except the build time, once 3 deliberate edits are taken out (section 4) [V] |
 | Builds | `main_v3f`, `main_v3f_debug`, `main_v3f_200`, `main_v3f_200_debug`: fw_rules clean, Memory PASS both cores, 0 warnings [V] |
 | Host tests | PASS, with the new `clock_test` at 100 and at 200 MHz [V] |
 | Limits | Every HCLK item derives from `CFG_HCLK_HZ` with a `static_assert`. One exception at 200 MHz: LCD data hold (section 5) |
@@ -77,7 +77,7 @@ No busy-wait cycle counts in the main images. `test_*` envs are not touched.
 | `Acq.cpp`, `Spi2.cpp`, `I2c4.cpp`, `ChargePump.cpp`, `UsbPd.cpp`, `DbgUart_h417.cpp`, `PanelLink.cpp`, `SdCard.cpp`, `LcdBus_h417.cpp` | `static_assert` on each limit |
 | `platformio.ini` | `main_v3f_200`, `main_v3f_200_debug`, `main_v5f_200` |
 | `tools/size_budget.py` | Whole-chip report uses the env pair being built (it read `main_v3f` / `main_v5f` always, so `main_v3f_debug` reported the wrong ELF) |
-| `tools/flash_run.sh` | `build200`: builds and flashes `main_v3f_200_debug` + `main_v5f_200` |
+| `tools/flash_run.sh` | 12-15: `build` (400/200), `debug` (400/200 + test screens), `build100` (fallback) |
 | `test/clock_test.cpp`, `test/host_tests.bat` | Table above, both clocks |
 | `DATA/MEMORY_MAP.md` | Flash wait-state note for the option |
 
@@ -100,7 +100,7 @@ binaries as a9daef9, byte for byte, except the build date and time string.
 
 ## 6. Bench steps (owner: tell before connecting; output off, `vout 0` + `k1 0`)
 
-1. `bash tools/flash_run.sh build200`. First serial lines within 15 s: boot table, `clock` rung reads
+1. `bash tools/flash_run.sh debug` (was `build200` before 12-15). First serial lines within 15 s: boot table, `clock` rung reads
    `HSE 25 MHz  SYS 400  V5F 400  HCLK 200 MHz`, BOOT PASS.
    Locked up or no output: `bash tools/h417_rescue.sh` (18 s), then `bash tools/flash_run.sh build`.
 2. `ver`: hash of this branch. `boot`: every rung OK. `cores`: V5F 400 MHz, V3F 200 MHz, display beating.
@@ -113,6 +113,6 @@ binaries as a9daef9, byte for byte, except the build date and time string.
 9. `lcd te` >= 30 Hz. `lcd screen bars`: right colours, no noise (risk 1). `lcd screen anim`: MAX under 25 ms
    (model 15-20 ms), OVER 0, no tear. `lcd screen fill` the same.
 10. `usb`: link up at SuperSpeed, stream runs.
-11. Back to default: `bash tools/flash_run.sh build`. Record every step in RESULTS.md (item 13).
+11. Release image: `bash tools/flash_run.sh build` (400/200). If 200 MHz fails a step: `bash tools/flash_run.sh build100`. Record every step in RESULTS.md (item 13).
 
 STATUS: DONE

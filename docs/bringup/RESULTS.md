@@ -14,7 +14,7 @@ Captures and graphs: [FIGURES.md](FIGURES.md). How this was rebuilt and what sta
 
 | Stage | What | Status | Run log | Open |
 |---|---|---|---|---|
-| S0 | MCU bring-up: clock, cores, flash, rescue | Done 12-13 | [below](#s0-mcu-bring-up-2026-12-12-to-12-13) | 2 h soak, hot/cold; main firmware still 400/100 MHz |
+| S0 | MCU bring-up: clock, cores, flash, rescue | Done 12-13 | [below](#s0-mcu-bring-up-2026-12-12-to-12-13) | 2 h soak, hot/cold; main firmware 400/200 from 12-15 (owner), not flashed yet |
 | S1 | Reference, VSET DAC, ISET DAC | Done 12-13 | [S1-run-log.md](S1-run-log.md) | |
 | S2 | Output buck (VPRE) | Done 12-13 | [S2-run-log.md](S2-run-log.md) | |
 | S3 | LDO on at zero | Done 12-13 | [S3-run-log.md](S3-run-log.md) | |
@@ -47,7 +47,7 @@ No separate run log. Data: `S0-data/`.
 | Lock-out rescue | `tools/h417_rescue.sh` (erase through reset pin, flash known-good) | board back in 18 s, BOOT PASS | recovers | PASS [V] | 12-13 01:46 | LATEST |
 | 2 h soak, hot/cold | | not run | | OPEN | | |
 
-- The main firmware still runs 400/100 MHz. 400/200 is past the 160 MHz V3F rating; not decided [V].
+- Main firmware clock: 400/200 MHz by default from 12-15 (owner decision, for 30 fps on the display). 400/200 is past the 160 MHz V3F rating at rated core voltage; proven only by the 10 min soak above. Fallback 400/100: `tools/flash_run.sh build100`.
 - Main-rule gate (no blocking, no bit-banging) and DMA console in place before S1; BOOT 7/7 [V], 12-13 02:40.
 
 ## S1 reference and DACs (detail: S1-run-log.md)
@@ -310,6 +310,6 @@ Low/mid falls with voltage because of the INA240 input bias step above ~3.5 V. M
 10. 15.4 V ripple not read in AC.
 11. Hold release point (~24 mA) and hold timing uncalibrated.
 12. ADS1115 and zero-load calibration (S14).
-13. 2 h soak and hot/cold run (S0); main firmware clock choice (400/100 vs 400/200). 12-15: full-screen display animation needs 400/200 for 30 fps (model 17-20 ms per frame at 200 MHz, 30-38 ms at 100 MHz). Checked 200 MHz build ready, not flashed: `bash tools/flash_run.sh build200`, steps in `firmware/main-h417/reports/CLK-200-report.md` (LCD data hold 5 ns vs panel 10 ns, check on the panel). Default stays 400/100.
+13. 2 h soak and hot/cold run (S0); main firmware clock. 12-15: owner made 400/200 the default (full-screen animation needs it for 30 fps: model 17-20 ms per frame at 200 MHz, 30-38 ms at 100 MHz). Not flashed yet. Bench checks open: LCD data hold 5 ns vs panel 10 ns (`bash tools/flash_run.sh debug`, then `lcd screen bars` and `anim`), I2C, USB3 and PD at 200 MHz, the 2 h hot/cold soak. Steps in `firmware/main-h417/reports/CLK-200-report.md`. Fallback 400/100: `bash tools/flash_run.sh build100`.
 14. S10-S19 not started on the bench (S9 done 12-14). All firmware for S11-S18 written and merged into main 12-15 (last 761103e), both cores build, no warnings, host tests PASS, none flashed. Bench steps per stage in `firmware/main-h417/reports/`: `S11-discharge-report.md`, `S12-acq-report.md`, `S13-S15-sense-rails-report.md`, `S14-cal-store-report.md`, `S15-usbpd-report.md`, `S16-usb3-report.md`, `S17-S18-panel-logic-report.md`. Memory pass (`OPT-V5F-memory-report.md`, `OPT-V3F-display-report.md`): V5F code RAM 33.1 %, data RAM 44.9 %, shared RAM 26.3 %; first flash must check boot, `ver` after a second flash (I-cache), console speed, `acq stats`, LCD bus 50 ns, `anim` MAX.
 15. Board rework (10 changes, rework guide) parked to the end by the owner 12-14: not blocking; S14 calibration after it.

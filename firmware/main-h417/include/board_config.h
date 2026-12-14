@@ -45,11 +45,11 @@
 /*  core drives them: derive every peripheral clock from         */
 /*  CFG_HCLK_HZ, never from SystemCoreClock (400 MHz on V5F).    */
 /* ============================================================ */
-/* Clock choice (RESULTS open item 13), one build switch: PA_HCLK_200 = 1 (envs main_v3f_200 / main_v5f_200) gives
- * HCLK 200 MHz, default 100 MHz. Every peripheral constant below derives from CFG_HCLK_HZ and has a static_assert
+/* Clock (owner 2026-12-15, RESULTS item 13): default 400/200, PA_HCLK_200 = 1, for 30 fps on the display.
+ * Fallback 400/100: PA_HCLK_200 = 0 (envs main_v3f_100 / main_v5f_100). Every peripheral constant below derives from CFG_HCLK_HZ and has a static_assert
  * on its limit. reports/CLK-200-report.md */
 #ifndef PA_HCLK_200
-#define PA_HCLK_200 0
+#define PA_HCLK_200 1
 #endif
 #define CFG_SYSCLK_HZ         400000000u  /* SYSCLK_400M_CoreCLK_V5F_400M_V3F_100M_HSE: PLL 25 MHz x 16 */
 #define CFG_V5F_HZ            400000000u  /* SYSCLK / HPRE 1 */

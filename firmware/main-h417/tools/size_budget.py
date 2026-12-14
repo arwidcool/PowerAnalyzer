@@ -214,7 +214,7 @@ def quiet_check(elf, core=None):
 
 def both(build_dir, v3f_env="main_v3f", v5f_env="main_v5f"):
     """Both cores, then the whole chip: one report at the end of the build. The env pair: main_v3f / main_v5f, or the
-    V3F env being built and its custom_v5f_env (main_v3f_200 / main_v5f_200)."""
+    V3F env being built and its custom_v5f_env (main_v3f_100 / main_v5f_100)."""
     v3f = os.path.join(build_dir, v3f_env, "firmware.elf")
     v5f = os.path.join(build_dir, v5f_env, "firmware.elf")
     rc = 0

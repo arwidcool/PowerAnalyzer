@@ -25,8 +25,8 @@ cl %CF% /I src\display test\gfx_test.cpp src\display\Gfx.cpp src\display\FontPac
 %OUT%\protect_test.exe || exit /b 1
 %OUT%\cal_test.exe || exit /b 1
 cl %CF% test\clock_test.cpp /Fe:%OUT%\clock_test.exe || exit /b 1
-cl %CF% /DPA_HCLK_200=1 test\clock_test.cpp /Fe:%OUT%\clock_test_200.exe || exit /b 1
+cl %CF% /DPA_HCLK_200=0 test\clock_test.cpp /Fe:%OUT%\clock_test_100.exe || exit /b 1
 %OUT%\gfx_test.exe || exit /b 1
 %OUT%\clock_test.exe || exit /b 1
-%OUT%\clock_test_200.exe || exit /b 1
+%OUT%\clock_test_100.exe || exit /b 1
 echo HOST TESTS PASS

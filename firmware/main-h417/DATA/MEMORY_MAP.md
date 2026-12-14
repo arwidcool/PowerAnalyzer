@@ -28,7 +28,7 @@ Facts that decide placement:
   code in `.flashcode` runs through it (opt5, `reports/OPT-V5F-memory-report.md`). [V build, HW not yet] The V3F has
   no cache.
 - **Flash wait states** are the V3F's: its SystemInit sets `FLASH_ACTLR.SCK_CFG` = 01 (HCLK/2) for HCLK 100 MHz,
-  RM 46.4.1 "HCLK <= 150 MHz" [V, SDK source]. The 400/200 option (`PA_HCLK_200`, env `main_v3f_200`) sets 10
+  RM 46.4.1 "HCLK <= 150 MHz" [V, SDK source]. The 400/200 default (`PA_HCLK_200` = 1, owner 12-15; fallback env `main_v3f_100`) sets 10
   (HCLK/4) before FPRE goes to 2: the flash clock stays 50 MHz, and `Clock::verify` checks SCK_CFG
   (`reports/CLK-200-report.md`) [V build]. V5F never writes the register. Nothing erases or programs the
   internal flash while the images run (settings and calibration are in the I2C EEPROM) [V, source grep].
