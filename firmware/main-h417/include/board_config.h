@@ -99,6 +99,8 @@
 /* ============================================================ */
 #define CFG_SPI2_AF                 5u
 #define CFG_SPI2_MAX_BYTES         32u  /* largest single transfer */
+#define CFG_SPI2_MARGIN_US        200u  /* a transfer this long past its frame time is stalled (F27) */
+#define CFG_SPI2_RETRIES            3u  /* restarts before FAULT_SPI2 */
 #define CFG_DAC8551_MAX_HZ   20000000u  /* part max 30 MHz; SCK = HCLK / 2^(BR+1) at or under this */
 
 /* ============================================================ */
@@ -327,8 +329,9 @@
 #define CFG_LCD_BUSTURN             1u   /* NE high between transactions: tchw >= 0 */
 #define CFG_LCD_DMA_WORDS           1u   /* 1 = 32-bit DMA beats, FMC splits each into 4 byte writes, ascending address (RM 40.3) */
 
-/* DMA1 ch7: memory to FSMC, MEM2MEM (no request), fixed destination = the data address (RM 10.2). */
-#define CFG_DMA_LCD_CH              7u
+/* DMA2 ch1: memory to FSMC, MEM2MEM (no request), fixed destination = the data address (RM 10.2). Own controller
+ * since F27 (12-14): on DMA1 ch7 the FSMC beats made the V5F's SPI2 RX DMA miss a byte (overrun, bus froze). */
+#define CFG_DMA_LCD_CH              1u
 
 /* TE: panel tearing output on PD8, EXTI line 8, rising edge. EXTI15_8 is one interrupt line shared with RDY_AD, so it
  * belongs to V5F (board/Ads1115), which counts line 8 into the mailbox for the V3F. */

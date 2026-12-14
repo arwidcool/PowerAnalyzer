@@ -70,6 +70,7 @@ void begin(uint64_t faults)
 void task()
 {
     Console::task();
+    Spi2::task();
     Setpoints::task();
     SourceEnable::task();
     I2c4::task();
@@ -109,6 +110,7 @@ void haltSafe()
     Console::add(DisplayLink::cmds, DisplayLink::kCmdCount);
     for (;;) {
         Console::task();
+        Spi2::task();
         Setpoints::task();   /* VSET 0 still goes out in the safe state */
         I2c4::task();        /* 'ads', 'adc', 'i2c' still answer */
         Ads1115::task();

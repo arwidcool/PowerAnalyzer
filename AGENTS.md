@@ -15,6 +15,19 @@ The whole project lives in this repository: firmware, docs, and later the hardwa
   `SMU/tools/fw_rules_hook.py` after every edit. A waiver needs `fw-rules: allow(<rule>) <reason>` on the line
   or the line above, and the owner's OK. Test images in `src/test/` and WCH startup code are not checked.
 
+## Memory map: every byte placed on purpose (owner, 2026-12-14)
+
+- **Read `firmware/main-h417/DATA/MEMORY_MAP.md` before any firmware change that adds code, a buffer, a table or
+  saved data.** It holds the chip's real memory (from the RM and datasheet, cited), what each core uses now, what is
+  free, and the placement rules: hot V5F code in ITCM, V5F data and DMA buffers in DTCM, V3F in the shared 512 KB,
+  assets on the SD card, saved data in the unassigned flash from 0x60000.
+- Flash is slow (about 25 MHz): code runs from RAM. The real code limits are ITCM 128 KB (V5F) and the V3F code
+  region, not the 960 KB flash.
+- A RAM buffer over 16 KB needs a reason in `tools/size_budget.py` `ALLOW_RAM`; the build fails without one.
+- A change to a region, a placement rule or a big buffer updates MEMORY_MAP.md the same turn.
+- Enforced: `tools/size_budget.py` on every build; the hook `SMU/tools/memory_map_hook.py` puts the map in front of
+  every agent and every first firmware edit of a session.
+
 ## Flash and code RAM budget (owner, 2026-12-14)
 
 - **Images hold code and safety data only**: protection limits, calibration, defaults, faults. Fonts, images,
@@ -25,7 +38,7 @@ The whole project lives in this repository: firmware, docs, and later the hardwa
 - **No 64-bit division** where 32 bits fit: `include/fixmath.h` (exact, proven by `test/fixmath_test.cpp`).
 - **Test screens and debug-only code behind a build flag**: `PA_TEST_SCREENS` (env `main_v3f_debug`).
 - Enforced by `tools/size_budget.py` after every main build: per core code RAM, data RAM, flash and the 10 biggest
-  symbols. The build fails over 85 % code RAM or flash on either core.
+  symbols. The build fails over 92 % code RAM or flash on either core.
 - Host tests: `test/host_tests.bat` (MSVC) after any change to `fixmath.h`, `Fmt`, `Fat32`, `FontPack` or `ProtectLogic`.
 
 ## Layout

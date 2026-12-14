@@ -2,8 +2,8 @@
 
 PlatformIO post-build step in main_v3f, main_v3f_debug and main_v5f: after the ELF is linked it prints code RAM,
 data RAM and flash per region, the 10 biggest symbols, and FAILS the build when
-  - code RAM (V3F RAM_CODE 64 KB, V5F ITCM 128 KB) is over 85 %,
-  - the core's flash region (V3F 128 KB, V5F 256 KB) is over 85 %,
+  - code RAM (V3F RAM_CODE 64 KB, V5F ITCM 128 KB) is over 92 %,
+  - the core's flash region (V3F 128 KB, V5F 256 KB) is over 92 %,
   - a const object over 1 KB is in the image and not on ALLOW below with a reason.
 Standalone: python tools/size_budget.py <firmware.elf> [v3f|v5f]. Light glue: it runs objdump and nm, no analysis.
 """
@@ -12,7 +12,7 @@ import re
 import subprocess
 import sys
 
-LIMIT_PCT = 85
+LIMIT_PCT = 92  # owner 12-14: red and fail over 92 %
 CONST_MAX = 1024
 
 # Regions from ldscripts/CH32H417_*_shared.ld: (start, length)
@@ -24,6 +24,14 @@ CORES = {
 # Const objects over 1 KB allowed in an image, each with its reason. Nothing else may pass.
 ALLOW = {
 }
+
+# RAM buffers (.bss/.data) over RAM_MAX allowed, each with its reason (DATA/MEMORY_MAP.md rule 8).
+RAM_MAX = 16 * 1024
+ALLOW_RAM = {
+    "(anonymous namespace)::s_fb": "V3F full screen copy 300 KB; MEMORY_MAP open item 1 (strip drawing frees ~270 KB)",
+    "(anonymous namespace)::s_pack": "V3F font pack from the SD card; MEMORY_MAP open item 5 (sized 64 KB for a 46 KB file)",
+}
+
 
 
 def tool(name):
@@ -72,48 +80,137 @@ def core_of(elf):
     return "v3f"
 
 
+def used_in(secs, region, flash=False):
+    """bytes of allocated sections whose run address (or load address, for flash) is in the region"""
+    if flash:
+        return sum(s for _n, s, _v, lma, ld, _a in secs if ld and inside(lma, region))
+    return sum(s for _n, s, vma, _l, _ld, a in secs if a and inside(vma, region))
+
+
+COLOR = os.environ.get("NO_COLOR") is None
+GREEN, YELLOW, RED, BOLD, DIM, END = ("\033[32m", "\033[33m", "\033[31m", "\033[1m", "\033[2m", "\033[0m") if COLOR \
+    else ("", "", "", "", "", "")
+
+
+def tint(pct, limit):
+    """green under 70 %, yellow up to the limit (92 %), red over it"""
+    return RED if pct > (limit or LIMIT_PCT) else YELLOW if pct >= 70.0 else GREEN
+
+
+def row(label, size, used, limit=None, note=""):
+    """One line in PlatformIO's style: label [====      ]  39.8% (used X bytes from Y bytes, Z free)"""
+    pct = 100.0 * used / size if size else 0.0
+    fill = min(10, int(pct / 10.0 + 0.5))
+    lim = ", limit %d%%" % limit if limit else ""
+    c = tint(pct, limit)
+    print("%-24s[%s%s%s%s] %s%5.1f%%%s (used %d bytes from %d bytes, %d free%s)%s" % (
+        label + ":", c, "=" * fill, END, " " * (10 - fill), c, pct, END, used, size, size - used, lim,
+        (DIM + "  " + note + END) if note else ""))
+
+
+def chip_summary(v3f_elf, v5f_elf):
+    """Whole chip after both images are built: every block, both cores, used and free."""
+    a, b = sections(v3f_elf), sections(v5f_elf)
+    print(BOLD + "Whole chip, both cores" + END + DIM + " (RM 1.2.1, DATA/MEMORY_MAP.md)" + END)
+    row("ITCM (V5F code)", 128 * 1024, used_in(b, (0x200A0000, 128 * 1024)), note="zero wait")
+    row("DTCM (V5F data)", 256 * 1024, used_in(b, (0x200C0000, 256 * 1024)), note="zero wait, DMA ok")
+    sh = (0x20100000, 512 * 1024)
+    row("Shared SRAM", 512 * 1024, used_in(a, sh) + used_in(b, sh), note="V3F code+data, mailbox, retain")
+    fl = (0x00000000, 960 * 1024)
+    row("Flash", 960 * 1024, used_in(a, fl, True) + used_in(b, fl, True),
+        note="slow, storage; 0x60000-0xEFFFF unassigned")
+    total = 896 * 1024
+    ram = sum(used_in(x, r) for x, r in ((b, (0x200A0000, 128 * 1024)), (b, (0x200C0000, 256 * 1024)),
+                                          (a, sh), (b, sh)))
+    row("All SRAM", total, ram)
+
+
 def check(elf, core=None):
     core = core or core_of(elf)
     reg = CORES[core]
     secs = sections(elf)
-    code = sum(s for _n, s, vma, _l, _ld, a in secs if a and inside(vma, reg["code"]))
-    data = sum(s for _n, s, vma, _l, _ld, a in secs if a and inside(vma, reg["data"]))
-    flash = sum(s for _n, s, _v, lma, ld, _a in secs if ld and inside(lma, reg["flash"]))
+    code = used_in(secs, reg["code"])
+    data = used_in(secs, reg["data"])
+    flash = used_in(secs, reg["flash"], True)
     syms = symbols(elf)
     bad = []
 
-    def pct(used, region):
-        return 100.0 * used / region[1]
-
-    print("size_budget %s: %s" % (core.upper(), elf))
-    for label, used, region in (("code RAM", code, reg["code"]), ("flash   ", flash, reg["flash"])):
-        p = pct(used, region)
-        print("  %s %7d of %7d B  %5.1f %%  (limit %d %%)" % (label, used, region[1], p, LIMIT_PCT))
+    print(BOLD + "Memory map %s" % core.upper() + END + DIM + " (size_budget.py, DATA/MEMORY_MAP.md)" + END)
+    if core == "v5f":
+        row("Code RAM (ITCM)", reg["code"][1], code, LIMIT_PCT, "runs here, zero wait")
+        row("Data RAM (DTCM)", reg["data"][1], data, None, "stack, buffers, DMA")
+    else:
+        row("Code RAM (shared)", reg["code"][1], code, LIMIT_PCT, "runs here")
+        row("Data RAM (shared)", reg["data"][1], data, None, "stack, buffers, DMA")
+    row("Flash (this image)", reg["flash"][1], flash, LIMIT_PCT, "loaded into code RAM at boot")
+    other = used_in(secs, (0x2017FD00, 768))
+    if other:
+        row("Mailbox + retain", 768, other, None, "fixed addresses")
+    for label, used, region in (("code RAM", code, reg["code"]), ("flash", flash, reg["flash"])):
+        p = 100.0 * used / region[1]
         if p > LIMIT_PCT:
-            bad.append("%s %.1f %% is over %d %%" % (label.strip(), p, LIMIT_PCT))
-    print("  data RAM %7d of %7d B  %5.1f %%" % (data, reg["data"][1], pct(data, reg["data"])))
-    print("  biggest symbols:")
+            bad.append("%s %.1f %% is over %d %%" % (label, p, LIMIT_PCT))
+    print("Biggest symbols (T code, b/d RAM, r const):")
     for size, typ, name in syms[:10]:
-        print("    %7d %s %s" % (size, typ, name))
+        print("  %8d %s %s" % (size, typ, name))
     for size, typ, name in syms:
         if typ in "rR" and size > CONST_MAX and name not in ALLOW:
             bad.append("const %s is %d B, over %d B and not on ALLOW in tools/size_budget.py" % (name, size, CONST_MAX))
-    for size, typ, name in syms:
         if typ in "rR" and size > CONST_MAX and name in ALLOW:
             print("  allowed const %s %d B: %s" % (name, size, ALLOW[name]))
+        if typ in "bBdD" and size > RAM_MAX:
+            if name in ALLOW_RAM:
+                print("  allowed RAM %s %d B: %s" % (name, size, ALLOW_RAM[name]))
+            else:
+                bad.append("RAM buffer %s is %d B, over %d B and not on ALLOW_RAM in tools/size_budget.py" %
+                           (name, size, RAM_MAX))
     if bad:
-        print("size_budget %s: FAIL" % core.upper())
+        print(RED + BOLD + "size_budget %s: FAIL" % core.upper() + END)
         for b in bad:
-            print("  " + b)
+            print(RED + "  " + b + END)
         return 1
-    print("size_budget %s: PASS" % core.upper())
+    print(GREEN + BOLD + "size_budget %s: PASS" % core.upper() + END)
     return 0
+
+
+def quiet_check(elf, core=None):
+    """The checks with only the verdict printed (the V5F sub-build: its full report comes with the V3F's)."""
+    import contextlib
+    import io
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        rc = check(elf, core)
+    lines = buf.getvalue().splitlines()
+    if rc:
+        print("\n".join(lines))
+    else:
+        print(lines[-1] + DIM + "  (full report after the V3F build)" + END)
+    return rc
+
+
+def both(build_dir):
+    """Both cores, then the whole chip: one report at the end of the build."""
+    v3f = os.path.join(build_dir, "main_v3f", "firmware.elf")
+    v5f = os.path.join(build_dir, "main_v5f", "firmware.elf")
+    rc = 0
+    for elf, core in ((v5f, "v5f"), (v3f, "v3f")):
+        if os.path.exists(elf):
+            print()
+            rc |= check(elf, core)
+    if os.path.exists(v3f) and os.path.exists(v5f):
+        print()
+        chip_summary(v3f, v5f)
+    print()
+    print((RED + BOLD + "Memory: FAIL" if rc else GREEN + BOLD + "Memory: PASS, both cores") + END)
+    return rc
 
 
 if __name__ == "__main__":
     if len(sys.argv) < 2:
         print(__doc__)
         sys.exit(2)
+    if os.path.isdir(sys.argv[1]):
+        sys.exit(both(sys.argv[1]))
     sys.exit(check(sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else None))
 else:
     Import("env")  # noqa: F821
@@ -121,4 +218,13 @@ else:
     def _post(target, source, env):  # noqa: ARG001
         return check(str(target[0]))
 
-    env.AddPostAction("$BUILD_DIR/${PROGNAME}.elf", env.VerboseAction(_post, "Checking the flash and code RAM budget"))  # noqa: F821
+    def _every(target, source, env):  # noqa: ARG001
+        elf = env.subst("$BUILD_DIR/${PROGNAME}.elf")
+        if os.environ.get("PA_SUB_BUILD"):
+            return quiet_check(elf)
+        if core_of(elf) == "v3f":
+            return both(env.subst("$PROJECT_BUILD_DIR"))   # runs after the V5F sub-build: both cores, whole chip
+        return check(elf)
+
+    # After PlatformIO's own RAM/Flash bars, on every build, relinked or not.
+    env.AddPostAction("checkprogsize", env.VerboseAction(_every, "Checking the memory map and budget"))  # noqa: F821

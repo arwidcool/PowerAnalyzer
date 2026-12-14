@@ -311,7 +311,7 @@ void pinsBeforeWake()
 {
     s_gfx.begin(s_fb, kW, kH, s_line, sizeof(s_line), CFG_LCD_BYTE_ORDER);
     s_gfx.clear(Ui::kGround);
-    LcdBus::begin();   /* FSMC, DMA1 ch7 interrupt, TE line, OE_BUF: shared RCC/GPIO/AFIO/EXTI writes */
+    LcdBus::begin();   /* FSMC, DMA2 ch1 interrupt, TE line, OE_BUF: shared RCC/GPIO/AFIO/EXTI writes */
 }
 
 void start()

@@ -8,7 +8,9 @@
 #include "system/Dma_h417.h"
 
 #include "board_config.h"
+#include "board_faults.h"
 #include "board_pins.h"
+#include "system/Fault.h"
 
 namespace {
 
@@ -25,6 +27,27 @@ void             *s_ctx;
 volatile uint32_t s_transfers;
 volatile uint32_t s_errors;
 bool              s_up;
+uint32_t          s_startUs;      /* when the current attempt started */
+uint32_t          s_limitUs;      /* frame time at this SCK plus CFG_SPI2_MARGIN_US */
+uint8_t           s_tries;        /* restarts of the current transfer */
+uint32_t          s_recovered;    /* stalled attempts restarted (overrun or timeout) */
+bool              s_faulted;      /* FAULT_SPI2 raised for the current transfer */
+
+/* One attempt of the loaded transfer: SPE off, stale RX byte and OVR cleared (read DATAR then STATR, RM SPI),
+ * both channels reloaded, chip select down, SPE on. Called with the bus ours (s_busy). */
+void kick()
+{
+    SPI2->CTLR1 &= ~SPI_CTLR1_SPE;
+    Dma::stop(kRx);
+    Dma::stop(kTx);
+    (void)SPI2->DATAR;
+    (void)SPI2->STATR;
+    digitalWrite(s_cs, LOW);                           /* chip select framing, by the driver */
+    Dma::go(kRx, s_rxb, s_n);
+    Dma::go(kTx, s_txb, s_n);
+    s_startUs = micros();
+    SPI2->CTLR1 |= SPI_CTLR1_SPE;                      /* the TX request starts the clock */
+}
 
 /* SPI2 kernel clock = HCLK: RM 3.3.1 Figure 3-2, every peripheral runs on HCLK after FPRE, whichever core drives
  * it. Not SystemCoreClock: that is the V5F core clock, 400 MHz. BR n gives HCLK / 2^(n+1) (RM SPI_CTLR1 BR[2:0]).
@@ -41,8 +64,8 @@ uint16_t brFor(uint32_t maxHz)
 
 void cmdSpi(uint8_t, char **)
 {
-    Debug::printf("  SPI2  %s  transfers %lu  errors %lu\r\n", s_busy ? "busy" : "idle",
-                  (unsigned long)s_transfers, (unsigned long)s_errors);
+    Debug::printf("  SPI2  %s  transfers %lu  errors %lu  recovered %lu\r\n", s_busy ? "busy" : "idle",
+                  (unsigned long)s_transfers, (unsigned long)s_errors, (unsigned long)s_recovered);
 }
 
 }  // namespace
@@ -143,16 +166,45 @@ bool start(const Device &dev, const uint8_t *tx, uint8_t n, DoneFn done, void *c
     uint16_t c = SPI2->CTLR1 & ~(SPI_CTLR1_CPOL | SPI_CTLR1_CPHA | SPI_CTLR1_BR);
     c |= (dev.cpol ? SPI_CTLR1_CPOL : 0u) | (dev.cpha ? SPI_CTLR1_CPHA : 0u) | (uint16_t)(brFor(dev.maxHz) << 3);
     SPI2->CTLR1 = c;
-    (void)SPI2->DATAR;                                 /* drop a stale byte so RX counts only ours */
-
-    digitalWrite(dev.cs, LOW);                         /* chip select framing, by the driver */
-    Dma::go(kRx, s_rxb, n);
-    Dma::go(kTx, s_txb, n);
-    SPI2->CTLR1 |= SPI_CTLR1_SPE;                      /* the TX request starts the clock */
+    s_limitUs = (uint32_t)n * 8u * 1000000u / sckHz(dev.maxHz) + CFG_SPI2_MARGIN_US;
+    s_tries   = 0u;
+    s_faulted = false;
+    kick();
     return true;
 }
 
+/* F27: a lost RX byte (SPI2 overrun, seen 12-14 after a flash: RX DMA one byte short, OVR set) left the bus busy
+ * for good and froze the ADC and both DACs. Once per pass: a transfer past its frame time, or with OVR set, is
+ * restarted whole (the device sees a fresh chip-select frame). After CFG_SPI2_RETRIES it raises FAULT_SPI2 and
+ * keeps retrying, so a stall is never silent. No wait: a check of two flags and a time. */
+void task()
+{
+    if (!s_busy) {
+        return;
+    }
+    const bool ovr  = (SPI2->STATR & SPI_STATR_OVR) != 0u;
+    const bool late = (uint32_t)(micros() - s_startUs) > s_limitUs;
+    if (!ovr && !late) {
+        return;
+    }
+    __disable_irq();
+    const bool done = !s_busy || (DMA1->INTFR & Dma::tcif(kRx)) != 0u;   /* completing now: the ISR has it */
+    if (!done) {
+        digitalWrite(s_cs, HIGH);                      /* end the broken frame */
+        s_recovered++;
+        s_tries++;
+        kick();
+    }
+    __enable_irq();
+    if (!done && s_tries > CFG_SPI2_RETRIES && !s_faulted) {
+        s_faulted = true;
+        s_errors++;
+        Fault::raise(FAULT_SPI2, (uint16_t)(ovr ? 1u : 2u), faultRuntimeSeverity(FAULT_SPI2));
+    }
+}
+
 uint32_t transfers() { return s_transfers; }
+uint32_t recovered() { return s_recovered; }
 uint32_t errors() { return s_errors; }
 uint32_t sckHz(uint32_t maxHz) { return CFG_HCLK_HZ >> (brFor(maxHz) + 1u); }
 

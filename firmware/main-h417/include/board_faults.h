@@ -17,6 +17,7 @@ enum FaultCode : uint8_t {
     FAULT_SUPPLY_DROP = 36,   /* 24 V input or buck power good lost with the buck on; arg = input mV (0 = unknown) */
     FAULT_V3F_LOST    = 37,   /* display core beat stopped for CFG_V3F_LOST_MS; arg = its last beat, low 16 bits */
     FAULT_FONTS       = 38,   /* no fonts from the SD card: display shows the fault colour; arg = FontPack::Status */
+    FAULT_SPI2        = 39,   /* SPI2 transfer stalled past CFG_SPI2_RETRIES restarts (ADC, VSET, ISET); arg 1 overrun, 2 late */
 };
 
 /** A code's declared severity - the single source of truth, so a raise() site does not repeat it. */

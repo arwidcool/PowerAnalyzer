@@ -31,6 +31,8 @@ Ladder::Status verify(char *detail, size_t n);
 /** Queues nothing: true = started, false = bus busy (try again next pass). n <= CFG_SPI2_MAX_BYTES. */
 bool start(const Device &dev, const uint8_t *tx, uint8_t n, DoneFn done, void *ctx);
 bool busy();
+void task();         /* restarts a stalled transfer (overrun or late), raises FAULT_SPI2 */
+uint32_t recovered();
 
 uint32_t transfers();
 uint32_t errors();

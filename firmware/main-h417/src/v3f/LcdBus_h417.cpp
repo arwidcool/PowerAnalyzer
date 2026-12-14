@@ -9,13 +9,13 @@
 
 /*
  * FSMC bank 1 region 1 (NE1), SRAM type, mode 1, 8-bit, writes only (RM 40.4, Table 40-17/40-18).
- * data(): DMA1 ch7 in MEM2MEM mode, DIR = read memory, PINC off, so every beat lands on CFG_LCD_DATA_ADDR.
+ * data(): DMA2 ch1 in MEM2MEM mode (own controller since F27: on DMA1 it starved the V5F's SPI2 RX), DIR = read memory, PINC off, so every beat lands on CFG_LCD_DATA_ADDR.
  * 32-bit beats (CFG_LCD_DMA_WORDS): the FMC splits each HB word into 4 byte writes at ascending addresses
  * (RM 40.3, 8-bit width = HADDR[25:0]); A19 never changes, so all four are data. Byte 0 goes first: the
  * same order as byte beats. CNTR is 16-bit: longer transfers run as pieces, chained in the TC interrupt.
  */
 
-static_assert(CFG_DMA_LCD_CH == 7u, "handler name follows the channel");
+static_assert(CFG_DMA_LCD_CH == 1u, "handler name follows the channel (DMA2)");
 static_assert(CFG_LCD_DATAST > 0u, "RM mode 1: DATAST > 0");
 static_assert((CFG_LCD_DATA_ADDR - CFG_LCD_CMD_ADDR) == (1u << 19), "D/CX is FSMC_A19 on an 8-bit bus");
 
@@ -48,9 +48,9 @@ const uint8_t kBusPins[] = {PIN_D0, PIN_D1, PIN_D2, PIN_D3, PIN_D4, PIN_D5, PIN_
 /* Starts the next piece. From data() (channel idle) or the TC interrupt. */
 void next()
 {
-    DMA_Channel_TypeDef *c = DMA1_Channel7;
+    DMA_Channel_TypeDef *c = DMA2_Channel1;
     c->CFGR &= ~DMA_CFGR1_EN;
-    DMA1->INTFCR = kAllF;
+    DMA2->INTFCR = kAllF;
     const uint32_t mis = (uint32_t)(uintptr_t)s_p & 3u;
     uint32_t       cfg = kCfgBase;
     uint32_t       count;
@@ -71,15 +71,15 @@ void next()
 
 }  // namespace
 
-extern "C" void DMA1_Channel7_IRQHandler(void) __attribute__((interrupt("WCH-Interrupt-fast")));
-extern "C" void DMA1_Channel7_IRQHandler(void)
+extern "C" void DMA2_Channel1_IRQHandler(void) __attribute__((interrupt("WCH-Interrupt-fast")));
+extern "C" void DMA2_Channel1_IRQHandler(void)
 {
-    const uint32_t f = DMA1->INTFR;
+    const uint32_t f = DMA2->INTFR;
     if ((f & (kTcif | kTeif)) == 0u) {
         return;
     }
-    DMA1->INTFCR = kAllF;
-    DMA1_Channel7->CFGR &= ~DMA_CFGR1_EN;
+    DMA2->INTFCR = kAllF;
+    DMA2_Channel1->CFGR &= ~DMA_CFGR1_EN;
     if (f & kTeif) {                                   /* FSMC HB error: the DMA stopped the channel (RM 40.3) */
         s_err++;
         s_left = 0u;
@@ -114,7 +114,7 @@ void begin()
     pinMode(PIN_TFT_RST, OUTPUT);
     digitalWrite(PIN_TFT_RST, LOW);                    /* RESET asserted until the driver releases it */
 
-    RCC_HBPeriphClockCmd(RCC_HBPeriph_FMC | RCC_HBPeriph_DMA1, ENABLE);
+    RCC_HBPeriphClockCmd(RCC_HBPeriph_FMC | RCC_HBPeriph_DMA2, ENABLE);
     for (uint8_t i = 0; i < sizeof(kBusPins); i++) {
         pinAlternate(kBusPins[i], CFG_LCD_FSMC_AF, GPIO_Mode_AF_PP, GPIO_Speed_Medium);
     }
@@ -147,10 +147,10 @@ void begin()
     FMC_NORSRAMInit(&b);                               /* also sets FMC_EN, BTCR[0] bit 31 */
     FMC_NORSRAMCmd(FMC_Bank1_NORSRAM1, ENABLE);
 
-    DMA1_Channel7->CFGR = 0u;
-    DMA1->INTFCR        = kAllF;
+    DMA2_Channel1->CFGR = 0u;
+    DMA2->INTFCR        = kAllF;
     /* MEM2MEM needs no request line: DMAMUX channel 7 is left alone (RM 10.2: "does not require a request"). */
-    NVIC_EnableIRQ(DMA1_Channel7_IRQn);
+    NVIC_EnableIRQ(DMA2_Channel1_IRQn);
 
     /* TE: panel push-pull output; pull-down keeps an unplugged cable quiet. Rising edge = start of V-blank.
      * EXTI15_8 is one interrupt for lines 8-15 and RDY_AD (line 9) is V5F's, so V5F owns that interrupt and counts

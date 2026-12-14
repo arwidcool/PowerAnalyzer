@@ -1,0 +1,75 @@
+# CH32H417 memory map: what the chip has, what we use, what goes where
+
+Every figure is from the reference manual (RM V1.7, `DATA/CH32H417RM.md`) or the datasheet (DS V1.8,
+`DATA/CH32H417DS0.md`), or from a build of this project. `[V]` verified, `[I]` inferred, `[HW]` needs the board.
+The build prints the used column on every build (`tools/size_budget.py`). Update this file when a region or a
+placement rule changes.
+
+## 1. The chip
+
+| Block | Address | Size | Speed | Who | Source |
+|---|---|---|---|---|---|
+| Code flash | 0x00000000 | 960 KB (DBMODE=1) or 480 KB (DBMODE=0) | slow: about 25 MHz equivalent (12.5 MHz at DBMODE=0) | both cores, storage | RM 1.2.1 |
+| ITCM | 0x200A0000 | 128 KB | V5F zero wait; V3F 2 HCLK cycles | V5F code | RM 1.2.1, Table 4-2 |
+| DTCM | 0x200C0000 | 256 KB | V5F zero wait; V3F 2 HCLK cycles | V5F data; can be V5F code (one extra wait on jumps) | RM 1.2.1 |
+| Shared SRAM | 0x20100000 | 512 KB | zero wait at HCLK for both cores | V3F code and data, anything both cores need | RM 1.2.1 |
+| V5F instruction cache | inside the core | 32 KB | | caches code fetched from flash, SRAM or external memory | RM 4.1, 4.2.3.9 |
+
+Total SRAM 896 KB = 128 + 256 + 512 KB. The 960 KB flash is storage, not running memory.
+
+Facts that decide placement:
+- **Flash is slow.** At 400 MHz a V5F fetch from flash without the cache waits about 16 cycles. So code is copied
+  from flash into ITCM (V5F) or shared SRAM (V3F) at boot by the WCH startup and runs from there. [V] (RM 1.2.1,
+  `startup_ch32h417_v5f.S` "Load highcode")
+- **Flash can still run code** (CODE region is RWX, RM Table 4-1) and the V5F I-cache covers 0x00000000-0x1FFFFFFF
+  (`ic_code_strtg`, RM 4.2.3.9). The cache is **off at reset** (`ic_disable` = 1) and the WCH startup never writes
+  CSR 0xBC2, so it is **off in our build** [V, startup source]. The V3F has no cache.
+- **V5F to shared SRAM** runs at HCLK (100 MHz), so at least 4 V5F cycles per access [I]. V5F hot data stays in DTCM.
+- **DMA reaches ITCM and DTCM** (`DMA_itcm_mode`, `DMA_dtcm_mode`, reset read+write, RM ~line 5971). [V on the
+  board: SPI2 and I2C4 DMA buffers in DTCM, 511 495 transfers, 0 errors, F27 12-14]
+- **Flash erase**: standard mode 8 KB pages at DBMODE=1, 4 KB at DBMODE=0; fast mode 64 KB or 32 KB blocks,
+  256-byte page writes (RM 46.2.1). Which DBMODE our chips have: [HW],
+  read `R32_FLASH_CFGR0`.
+
+## 2. How this project uses it (build of 12-14, branch `v5f-main`)
+
+| Region | Linker region | Size | Used | Free | Biggest users |
+|---|---|---|---|---|---|
+| Flash, V3F image | 0x00000-0x1FFFF | 128 KB | 17 KB | 111 KB | |
+| Flash, V5F image | 0x20000-0x5FFFF | 256 KB | 52 KB | 204 KB | |
+| Flash, unassigned | 0x60000-0xEFFFF | 576 KB | 0 | 576 KB | free for calibration, settings, logs |
+| ITCM, V5F code | RAM_CODE (v5f) | 128 KB | 52 KB (40 %) | 76 KB | RangeCmp, Ladder, Fmt |
+| DTCM, V5F data | RAM (v5f) | 255 KB | 15 KB (6 %) | 240 KB | debug UART TX 8 KB, fault log 2 KB, stack 2 KB |
+| Shared, V3F code | RAM_CODE (v3f) | 64 KB | 16 KB (25 %) | 48 KB | Panel, SdCard |
+| Shared, V3F data | RAM (v3f) | 447 KB | 371 KB (83 %) | 76 KB | **screen copy 300 KB**, font pack 64 KB |
+| Shared, RETAIN | 0x2017FD00 | 512 B | 308 B | | kept over resets |
+| Shared, MAILBOX | 0x2017FF00 | 256 B | 236 B | | cross-core interface |
+
+PlatformIO's "RAM" bar adds code and data together: V3F 75.7 %, V5F 17.3 %.
+
+## 3. Placement rules (every agent, every change)
+
+1. **V5F hot code** (interrupts, control, protection, measurement, DSP, USB data path): ITCM. Default.
+2. **V5F cold code** (console help, boot report text, self-test prints): ITCM today. Moving it to flash through the
+   I-cache needs the cache enabled and measured first (open item 2).
+3. **V5F data, DMA buffers, capture rings**: DTCM. Zero wait for the core, DMA can reach it.
+4. **V3F code and data**: the shared 512 KB. The V3F only runs the display.
+5. **Data both cores touch**: the mailbox only (`include/shared_mailbox.hpp`, `DATA/DUAL_CORE.md` section 0).
+6. **Fonts, images, help text**: the SD card, never an image (AGENTS.md flash budget).
+7. **Calibration, settings, logs kept over power-off**: the unassigned flash from 0x60000, whole erase pages, never
+   inside an image range.
+8. **A RAM buffer over 16 KB or a const table over 1 KB** needs an entry with its reason in `tools/size_budget.py`.
+   The build fails without one.
+9. **Limits**: the build fails over 92 % of code RAM or an image's flash range on either core.
+10. If code outgrows ITCM: first cold code to flash (rule 2), then DTCM as code (RM 1.2.1), never a bigger image
+    without checking this table.
+
+## 4. Open items
+
+| # | What | Why it matters |
+|---|---|---|
+| 1 | V3F full screen copy, 300 KB of the shared SRAM | The display keeps its own picture. Strip drawing needs about 30 KB and frees about 270 KB. Cost: `shot` sends strips |
+| 2 | V5F I-cache is off | Turning it on (CSR 0xBC2) lets cold code run from flash and frees ITCM. Measure before relying on it |
+| 3 | DBMODE not read | Sets flash size (960 or 480 KB), speed and erase page size |
+| 4 | Stacks are 2 KB per core, never measured | A stack overflow corrupts data silently. Needs a high-water check |
+| 5 | Font pack space 64 KB for a 46 KB file | 18 KB wasted on the V3F |

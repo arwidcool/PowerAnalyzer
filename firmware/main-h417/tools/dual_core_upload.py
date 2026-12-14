@@ -4,6 +4,7 @@ Why: PIO runs `monitor` straight after each env's upload, so "Upload and Monitor
 monitor before the second core is flashed. Here one upload writes V5F (0x20000) and V3F (0x00000), verifies
 both, then resets once, so V3F boots with its V5F image already in place.
 """
+import os
 import subprocess
 
 Import("env")
@@ -16,7 +17,8 @@ def build_v5f(*_args, **_kwargs):
     """Build the V5F image with the same PIO. Fails the V3F build or upload if V5F does not build."""
     cmd = [env.subst("$PYTHONEXE"), "-m", "platformio", "run", "-d", env.subst("$PROJECT_DIR"), "-e", V5F_ENV]
     print("Building %s for the dual-core image" % V5F_ENV)
-    if subprocess.call(cmd) != 0:
+    sub = dict(os.environ, PA_SUB_BUILD="1")   # V5F's own memory report waits for the V3F's full report
+    if subprocess.call(cmd, env=sub) != 0:
         env.Exit(1)
 
 
