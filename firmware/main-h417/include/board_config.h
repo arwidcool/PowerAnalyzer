@@ -67,7 +67,7 @@
 #define CFG_V3F_TICK_HZ            1000u  /* TIM7 update interrupt on V3F: its tick and beat. TIM7 = HCLK (RM Fig 3-2) */
 #define CFG_V3F_BEAT_MS              20u  /* the V3F beat must move within this */
 #define CFG_V3F_LOST_MS             500u  /* beat still for this long after boot: FAULT_V3F_LOST */
-#define CFG_MBOX_MAGIC        0x50413534u  /* "PA54": the mailbox layout version */
+#define CFG_MBOX_MAGIC        0x50413535u  /* "PA55": the mailbox layout version (S17: keys block) */
 #define CFG_LIVE_PERIOD_MS           50u  /* V5F publishes measured values to the display this often */
 #define CFG_REQ_TIMEOUT_MS          500u  /* a display request not acknowledged by then: reported */
 #define CFG_DISPLAY_POLL_MS          10u  /* V5F looks at the mailbox at most this often */
@@ -445,3 +445,31 @@
 #define CFG_SHUNT_200R_NV_PER_UA 4000000u  /* 200 R x 20 = 4 mV/uA, full scale 0.61 mA */
 #define CFG_SHUNT_2R_NV_PER_UA     40000u  /* 2 R x 20 = 40 mV/mA (S6) */
 #define CFG_SHUNT_20MR_NV_PER_UA     400u  /* 20 mR x 20 = 0.4 V/A (S6) */
+
+/* S17 front-panel link: USART2, PA2 TX / PA3 RX AF7, 1 Mbaud, DMA2 ch2 TX and ch3 RX (DMA1 is full). DATA/PANEL_LINK.md */
+#define CFG_PANEL_BAUD             1000000u
+#define CFG_PANEL_AF                  7u   /* PA2 USART2_TX, PA3 USART2_RX (DS alternate function table) [V] */
+#define CFG_DMA2_PANEL_TX_CH          2u   /* DMA2 ch2: USART2 TX, one frame at a time */
+#define CFG_DMA2_PANEL_RX_CH          3u   /* DMA2 ch3: USART2 RX, circular */
+#define CFG_DMAREQ_USART2_TX         87u   /* RM Table 10-2 */
+#define CFG_DMAREQ_USART2_RX         88u
+#define CFG_PANEL_RX_RING           256u   /* power of 2; 2.5 ms of line at 1 Mbaud */
+#define CFG_PANEL_PAYLOAD_MAX        32u   /* type + payload bytes in a frame */
+#define CFG_PANEL_VER                 1u   /* protocol version in HELLO */
+#define CFG_PANEL_HELLO_MS          500u   /* HELLO period while no panel answers */
+#define CFG_PANEL_PING_MS          1000u   /* PING period while up */
+#define CFG_PANEL_LOST_MS          3000u   /* no frame for this long: link down, FAULT_PANEL */
+#define CFG_PANEL_BATCH_MS            4u   /* bytes wait this long for an idle-line event before the parser runs anyway */
+#define CFG_PANEL_PARTIAL_MS         20u   /* a frame that stops half way is dropped after this */
+#define CFG_PANEL_LEDS               25u   /* 24 key LEDs and the POWER LED */
+
+/* S18 logic port and trigger. Trigger on TIM10 CH4 (PF7 AF9): TIM10 counts TIM9 periods, so a timestamp is an
+ * acquisition frame (CFG_ACQ_PERIOD_CNT HCLK counts). Capture and pulse run on DMA2 ch4, nothing in an interrupt. */
+#define CFG_TIM10_AF                  9u   /* PF7 = TIM10_CH4 AF9 (DS alternate function table) [V] */
+#define CFG_DMA2_TRIG_CH              4u
+#define CFG_DMAREQ_TIM10_CH4         48u   /* RM Table 10-2 */
+#define CFG_TRIG_RING                32u   /* power of 2: 32-bit timestamps */
+#define CFG_TRIG_FILTER               3u   /* IC4F: 8 samples at HCLK, rejects pulses under 80 ns */
+#define CFG_TRIG_LEAD_CNT             8u   /* a pulse starts at least this many frames ahead (10 us) */
+#define CFG_TRIG_MIN_WIDTH_CNT        2u   /* the DMA rewrites the compare value between the two edges */
+#define CFG_TRIG_OUT_DEFAULT_US      10u

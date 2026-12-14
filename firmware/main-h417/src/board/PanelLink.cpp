@@ -52,6 +52,7 @@ uint8_t  s_led[CFG_PANEL_LEDS];         /* mode << 4 | colour */
 uint8_t  s_bl;
 bool     s_blSet, s_ledSet;             /* sent again to a panel that restarted, only once the PC or console set them */
 uint32_t s_setEpoch;
+uint8_t  s_loop;                        /* 'panel loop': frames still to send as the panel (PA2 jumpered to PA3) */
 
 struct Info {
     uint8_t ver, fwMaj, fwMin, flags;
@@ -220,6 +221,18 @@ PA_COLD void schedule(uint32_t now)
     if (!txIdle()) {
         return;
     }
+    if (s_loop != 0u) {   /* bench loopback: this side plays the panel */
+        static const uint8_t kHello[4] = {CFG_PANEL_VER, 1u, 0u, 1u}, kKey[2] = {3u, Mbox::kKeyDown}, kEnc[1] = {2u};
+        const uint8_t        step      = s_loop--;
+        if (step == 3u) {
+            send(PHello, kHello, 4u);
+        } else if (step == 2u) {
+            send(PKey, kKey, 2u);
+        } else {
+            send(PEnc, kEnc, 1u);
+        }
+        return;
+    }
     if (s_link != Link::Up) {
         if (now - s_helloAt >= CFG_PANEL_HELLO_MS) {
             s_helloAt       = now;
@@ -292,6 +305,10 @@ PA_COLD void cmdPanel(uint8_t argc, char **argv)
         Debug::printf("  panel led <0-24> <mode 0-4> <colour 0-15>\r\n");
         return;
     }
+    if (argc == 2u && strcmp(argv[1], "loop") == 0) {   /* PA2 jumpered to PA3: HELLO, key 3 down, encoder +2 */
+        s_loop = 3u;
+        return;
+    }
     if (argc >= 2u && strcmp(argv[1], "bl") == 0) {
         if (argc == 3u && num(argv[2], 100u, a)) {
             PanelLink::setBacklight((uint8_t)a);
@@ -316,7 +333,7 @@ PA_COLD void cmdPanel(uint8_t argc, char **argv)
         return;
     }
     if (argc >= 2u) {
-        Debug::printf("  panel [led|bl|rtc [set <unix s>]]\r\n");
+        Debug::printf("  panel [led|bl|rtc [set <unix s>]|loop]\r\n");
         return;
     }
     static const char *const kLink[] = {"down", "hello sent", "up"};
@@ -452,7 +469,7 @@ PA_COLD void setLed(uint8_t idx, uint8_t mode, uint8_t colour)
 }
 
 const Console::Cmd cmds[] = {
-    {"panel", "panel [led|bl|rtc]: front-panel link", cmdPanel},
+    {"panel", "panel [led|bl|rtc|loop]: front-panel link", cmdPanel},
 };
 const uint8_t kCmdCount = (uint8_t)(sizeof(cmds) / sizeof(cmds[0]));
 

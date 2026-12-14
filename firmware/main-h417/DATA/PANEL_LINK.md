@@ -81,6 +81,7 @@ of 8 events, `wr` counts up. Event u16: kind 15:13, id 12:8, value 7:0. Kinds: 1
 
 ## 8. Test without the panel
 
-Jumper PA2 to PA3. The H417 then receives its own HELLO (type 0x01, ignored as unknown, counted in `rx`), PING and so on:
-`panel` shows `rx` rising and `bad 0`, link stays `hello sent`. To see a full link, feed a HELLO frame from the PC
-(section 2 with type 0x81, payload `01 01 00 01`): A5 05 81 01 01 00 01 + CRC.
+Jumper PA2 to PA3. The H417 then receives its own HELLO frames (type 0x01, unknown to it, counted in `rx`): `panel`
+shows `rx` rising, `bad 0`, link `hello sent`. `panel loop` makes the H417 send three frames as if it were the panel:
+HELLO (v1, fw 1.0, RTC valid), key 3 down, encoder +2. Expect `link up`, `keys 2`, and `last 5/0/2` (the encoder).
+The same bytes by hand: HELLO `A5 05 81 01 01 00 01 35 94`; the H417's own HELLO is `A5 03 01 01 00 1D 1B`.

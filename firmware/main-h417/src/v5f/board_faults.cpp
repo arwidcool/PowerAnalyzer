@@ -25,8 +25,17 @@ const Info kTable[] = {
 };
 const uint8_t kTableCount = (uint8_t)(sizeof(kTable) / sizeof(kTable[0]));
 
+/* S17/S18: codes 50-51, a table of their own (codes 42-49 belong to other tasks). */
+const Info kPanelLogic[] = {
+    { "panel", Fault::Warn }, /* 50 */
+    { "trig", Fault::Warn }, /* 51 */
+};
+
 const Info *lookup(uint8_t code)
 {
+    if (code == 50u || code == 51u) {
+        return &kPanelLogic[code - 50u];
+    }
     if (code < 32u) {
         return nullptr;
     }
