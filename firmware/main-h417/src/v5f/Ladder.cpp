@@ -29,6 +29,7 @@
 #include "board/SourceEnable.h"
 #include "board/Spi2.h"
 #include "board/Vio.h"
+#include "board/Usb.h"   /* S16 */
 
 /* Append only - see the note above. */
 enum class Rung : uint8_t {
@@ -50,6 +51,7 @@ enum class Rung : uint8_t {
     PumpMon,
     RangeCmp,
     Acq,
+    Usb,   /* S16 */
     Count,
     None = Ladder::kNoRung
 };
@@ -91,6 +93,8 @@ constexpr L::Step L::kSteps[] = {
   { r(Rung::RangeCmp),  Phase::Core,  "range cmp",   L::Degraded, r(Rung::Pins),    10, RangeCmp::begin, RangeCmp::verify, nullptr,         nullptr           },
 /* --- test stage S12: TPC51701 acquisition, TIM9 CNV + DMA1 ch7/ch8. Idle until 'acq start'. Degraded: single reads stay -- */
   { r(Rung::Acq),       Phase::Core,  "acq",         L::Degraded, r(Rung::Adc51701), 10, Acq::begin,  Acq::verify,       nullptr,            nullptr           },
+/* --- S16: USB 3.0 SuperSpeed device (USBSS PLL, link, WinUSB). Degraded: the unit sources and measures without it ------- */
+  { r(Rung::Usb),       Phase::Comms, "usb",         L::Degraded, r(Rung::Clock),  CFG_USB_PLL_BUDGET_MS, Usb::begin, Usb::verify,   nullptr,            nullptr           },
 };
 /* clang-format on */
 

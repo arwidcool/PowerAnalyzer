@@ -127,13 +127,13 @@ const Cmd kBuiltins[] = {
     { "ver",    "build id and uid",                       cmdVer    },
 };
 
-void dispatch()
+void dispatch(char *line)
 {
     /* Tokenise in place. */
     char   *argv[CFG_CONSOLE_ARGS_MAX + 1u];
     uint8_t argc = 0;
 
-    char *p = s_line;
+    char *p = line;
     while (*p && argc <= CFG_CONSOLE_ARGS_MAX) {
         while (*p == ' ') {
             *p++ = '\0';
@@ -204,6 +204,20 @@ void add(const Cmd *table, uint8_t count)
 
 bool sawInput() { return s_saw; }
 
+/* S16: a line from another channel (USB). Same dispatch, same line sink; the typed line is untouched. */
+void exec(char *line)
+{
+    s_saw = true;
+    if (s_sink) {
+        s_sink(line);
+    } else {
+        dispatch(line);
+    }
+    if (!s_sink) {
+        prompt();
+    }
+}
+
 void help()
 {
     for (uint8_t t = 0; t < s_tables; t++) {
@@ -247,7 +261,7 @@ void task()
                  * next keystroke. */
                 s_sink(s_line);
             } else {
-                dispatch();
+                dispatch(s_line);
             }
             s_len = 0;
             if (!s_sink) {

@@ -1,0 +1,67 @@
+/*
+ * board/Usb.h - S16 / F19 part 1: USB 3.0 SuperSpeed vendor device on the V5F (USBSS, RM chapter 27).
+ *
+ * SuperSpeed only: the USB 2.0 pair is not wired to the MCU, so there is no high-speed fallback. A link that
+ * does not train is restarted every CFG_USB_RETRY_MS (FAULT_USB_LINK after CFG_USB_LINK_FAILS in a row).
+ * Windows binds WinUSB by itself: BOS platform capability + MS OS 2.0 descriptor set (compatible ID WINUSB,
+ * DeviceInterfaceGUIDs {AB3690B1-0C69-47DB-BB59-E79C17B6E569}).
+ *
+ * Interface 0, vendor class, three bulk endpoints (1024 B packets):
+ *   0x81 IN  stream: frames straight from the Acq rings (zero copy, the USBSS DMA reads DTCM). Each frame is a
+ *            1024 B header (Usb::Hdr), CFG_USB_FRAME_SAMPLES codes (u16) and as many flags (u8: channel bits 2:0,
+ *            state bits 5:4). Acq off: a 64 B header alone every CFG_USB_IDLE_MS.
+ *   0x02 OUT commands: console lines, '\n' separated, run by Console::exec as if typed.
+ *   0x82 IN  replies: everything the console prints while configured (two 1024 B buffers, full = dropped, counted).
+ * Never blocks the acquisition: a frame is armed only while it has CFG_USB_FRESH_FRAMES of ring left; a slow host
+ * makes the stream skip ahead (header lostGap, lostTotal). A frame the host took after its data was overwritten is
+ * flagged in the NEXT header (kPrevBad): the PC drops it, its samples count as lost.
+ *
+ * Placement (MEMORY_MAP rule 2): ISRs, the link handler and the stream path in ITCM; init, enumeration,
+ * descriptors, the command channel and the 'usb' command in flash (PA_COLD).
+ *
+ * Later: a CDC-NCM function (settings web page) goes in as interfaces 1-2 behind an IAD, endpoints 3 and 4,
+ * and the MS OS 2.0 set then needs a configuration and function subset for interface 0. See kNcm in Usb.cpp.
+ */
+#pragma once
+
+#include <stddef.h>
+#include <stdint.h>
+
+#include "system/Console.h"
+#include "system/Ladder.h"
+
+namespace Usb {
+
+/* Stream frame header, little-endian, first 64 B of the 1024 B header packet (the rest is zero). */
+struct Hdr {
+    uint32_t magic;        /* CFG_USB_MAGIC "PAS1" */
+    uint16_t proto;        /* CFG_USB_PROTO */
+    uint16_t hdrBytes;     /* 1024, or 64 for an idle header */
+    uint32_t frameBytes;   /* header + codes + flags */
+    uint32_t seq;          /* +1 every frame, idle ones too */
+    uint32_t run;          /* Acq run: +1 every 'acq start' */
+    uint32_t first;        /* acquisition frame number of the first sample in this run */
+    uint16_t count;        /* samples: CFG_USB_FRAME_SAMPLES, 0 when idle */
+    uint16_t flags;        /* kRange*, kOn, kPrevBad */
+    uint32_t lostGap;      /* samples not sent between the previous data frame and this one */
+    uint32_t lostTotal;    /* since the host configured the device */
+    uint32_t acqDrops;     /* Acq's own drops (pauses, overruns) */
+    uint32_t sps;          /* aggregate rate, two channels interleaved */
+    uint32_t tUs;          /* board micros() when armed */
+    uint8_t  lag, rsv0, rsv1, rsv2;
+    uint32_t codesOff;     /* from the frame start */
+    uint32_t flagsOff;
+    uint32_t rsv3;
+};
+static_assert(sizeof(Hdr) == 64u, "header layout is the PC tool's");
+
+enum : uint16_t { kRangeMask = 0x3u, kOn = 0x10u, kPrevBad = 0x20u };
+
+Ladder::Status begin();
+Ladder::Status verify(char *detail, size_t n);
+void           task();
+
+extern const Console::Cmd cmds[];
+extern const uint8_t      kCmdCount;
+
+}  // namespace Usb

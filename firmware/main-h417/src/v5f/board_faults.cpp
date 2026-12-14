@@ -25,10 +25,19 @@ const Info kTable[] = {
 };
 const uint8_t kTableCount = (uint8_t)(sizeof(kTable) / sizeof(kTable[0]));
 
+/* S16: codes 48-49, apart from kTable so other code blocks can land in between */
+const Info kS16[] = {
+    { "usb", Fault::Warn },      /* 48 */
+    { "usb_link", Fault::Warn }, /* 49 */
+};
+
 const Info *lookup(uint8_t code)
 {
     if (code < 32u) {
         return nullptr;
+    }
+    if (code >= 48u && code <= 49u) {   /* S16 */
+        return &kS16[code - 48u];
     }
     const uint8_t idx = (uint8_t)(code - 32u);
     return (idx < kTableCount) ? &kTable[idx] : nullptr;

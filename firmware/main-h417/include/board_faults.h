@@ -20,6 +20,9 @@ enum FaultCode : uint8_t {
     FAULT_SPI2        = 39,   /* SPI2 transfer stalled past CFG_SPI2_RETRIES restarts (ADC, VSET, ISET); arg 1 overrun, 2 late */
     FAULT_DISCHARGE   = 40,   /* S11: discharge pulse hit CFG_DISCHARGE_MAX_MS; arg = SENSE+ mV at the end (0 = no reading) */
     FAULT_ACQ         = 41,   /* S12 acquisition: arg 1 slip, 2 SPI overrun, 3 DMA error, 4 reader overrun, 5 pause, 6 probe, 7 gap */
+    /* S16 USB 3.0: codes 48-49 */
+    FAULT_USB         = 48,   /* S16: arg 1 PLL not locked, 2 FIFO overflow, 3 SETUP lost */
+    FAULT_USB_LINK    = 49,   /* S16: SuperSpeed link did not train; arg = restarts */
 };
 
 /** A code's declared severity - the single source of truth, so a raise() site does not repeat it. */

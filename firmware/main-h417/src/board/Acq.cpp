@@ -136,6 +136,8 @@ int64_t           s_curSumNa;
 uint32_t          s_curN;
 uint32_t          s_drops, s_blanks, s_overruns, s_slips, s_gapPeriods, s_aux, s_served, s_timeouts;
 bool              s_faulted;             /* FAULT_ACQ raised once per start */
+uint32_t          s_runId;               /* S16: +1 every start, so the USB stream sees a new run */
+uint32_t          s_contFrom;            /* S16: first frame of the unbroken stretch the reader processed */
 
 /* window for 'acq stats' */
 uint32_t          s_winUs, s_winPeriods, s_winFrames, s_winPauses, s_winPaused, s_winGaps;
@@ -361,6 +363,8 @@ void probePlace(uint32_t at)
 void hwStart()
 {
     resetCounters();
+    s_runId++;          /* S16 */
+    s_contFrom = 0u;    /* S16 */
     for (uint32_t i = 0u; i < kN; i++) {
         s_acqTx[i] = wordFor(CFG_ADC_CH_GND);   /* lag probe: GND everywhere ... */
     }
@@ -619,6 +623,7 @@ void probeCheck(uint32_t rx)
         s_state        = St::Run;
     }
     s_rd = rx;   /* probe frames are not data */
+    s_contFrom = rx;   /* S16 */
     windowReset();
     Debug::printf("  acq running: %lu SPS, IN3 + IN%u (%s), lag %u %s\r\n", (unsigned long)CFG_ACQ_SPS, s_iCh,
                   RangeCmp::name(s_range), s_lag, s_lagMeasured ? "measured" : "default (no IN4 code)");
@@ -647,6 +652,7 @@ void consume()
         s_overruns++;
         s_drops += (rx - s_rd) - keep;
         s_rd = rx - keep;
+        s_contFrom = s_rd;   /* S16: frames before it were never processed */
         raiseOnce(4u);
     }
     uint32_t end = rx;
@@ -1198,5 +1204,23 @@ const Console::Cmd cmds[] = {
     {"log", "log <n>: the last n acquisition samples", cmdLog},
 };
 const uint8_t kCmdCount = (uint8_t)(sizeof(cmds) / sizeof(cmds[0]));
+
+/* S16: the stream as the USB data path sees it, zero copy. Frames [from, done) of run 'run' are in both rings,
+ * processed, until the RX DMA reaches frame + CFG_ACQ_RING. */
+void view(View &v)
+{
+    uint32_t d;
+    Crit     c;
+    v.on    = s_plan && s_state != St::Off;
+    v.run   = s_runId;
+    v.from  = s_contFrom;
+    v.done  = s_rd;
+    v.dma   = v.on ? rxAbsLocked(d) : s_rd;
+    v.drops = s_drops;
+    v.range = (uint8_t)s_range;
+    v.lag   = s_lag;
+}
+const uint16_t *codeRing() { return s_acqRx; }
+const uint8_t  *flagRing() { return s_acqFlags; }
 
 }  // namespace Acq

@@ -25,6 +25,7 @@
 #include "system/Hal.h"
 #include "system/Ladder.h"
 #include "v5f/DisplayLink.h"
+#include "board/Usb.h"   /* S16 */
 
 /* Board identity, for the report header and `ver`. Declared extern by system/Hal.h. */
 namespace Board {
@@ -67,6 +68,7 @@ void begin(uint64_t faults)
     Console::add(Acq::cmds, Acq::kCmdCount);   /* S12 */
     DisplayLink::begin();   /* V3F runs the display; this side publishes values and forwards 'lcd', 'shot' */
     Console::add(DisplayLink::cmds, DisplayLink::kCmdCount);
+    Console::add(Usb::cmds, Usb::kCmdCount);   /* S16 */
 }
 
 void task()
@@ -87,6 +89,7 @@ void task()
     Relay::task();
     RangeCmp::task();
     DisplayLink::task();
+    Usb::task();   /* S16: USB 3.0 stream and command channel */
 }
 
 void haltSafe()
