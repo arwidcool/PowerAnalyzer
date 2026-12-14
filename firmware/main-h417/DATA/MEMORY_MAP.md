@@ -41,17 +41,18 @@ Facts that decide placement:
 
 | Region | Linker region | Size | Used | Free | Biggest users |
 |---|---|---|---|---|---|
-| Flash, V3F image | 0x00000-0x1FFFF | 128 KB | 17 KB | 111 KB | |
+| Flash, V3F image | 0x00000-0x1FFFF | 128 KB | 21 KB (16.7 %) | 107 KB | <!-- opt-v3f --> |
 | Flash, V5F image | 0x20000-0x5FFFF | 256 KB | 100 KB (39 %) | 156 KB | of it 57 KB cold code and all strings that run and stay there (`.flashcode`, opt5) |
 | Flash, unassigned | 0x60000-0xEFFFF | 576 KB | 0 | 576 KB | free for calibration, settings, logs |
 | ITCM, V5F code | RAM_CODE (v5f) | 128 KB | 42 KB (33.1 %) | 86 KB | hot only: Acq, RangeCmp, UsbPd, Ads1115, Fmt, DisplayLink, ISRs (opt5, 12-15) |
 | DTCM, V5F data | RAM (v5f) | 255 KB | 115 KB (44.9 %) | 141 KB | S12 acquisition 88 KB (below), debug UART TX 8 KB, USB 6.5 KB, fault log 2 KB, stack 2 KB |
-| Shared, V3F code | RAM_CODE (v3f) | 64 KB | 16 KB (25 %) | 48 KB | Panel, SdCard |
-| Shared, V3F data | RAM (v3f) | 447 KB | 371 KB (83 %) | 76 KB | **screen copy 300 KB**, font pack 64 KB |
+| Shared, V3F code | RAM_CODE (v3f) | 64 KB | 20 KB (31.0 %) | 44 KB | <!-- opt-v3f --> Frame, Gfx, Home, Panel, SdCard |
+| Shared, V3F data | RAM (v3f) | 447 KB | 114 KB (25.5 %) | 333 KB | <!-- opt-v3f 12-15 --> band buffers 60 KB (no screen copy), font pack 48 KB |
 | Shared, RETAIN | 0x2017FD00 | 512 B | 308 B | | kept over resets |
 | Shared, MAILBOX | 0x2017FF00 | 256 B | 236 B | | cross-core interface |
 
-PlatformIO's "RAM" bar adds code and data together: V3F 75.7 %, V5F 17.3 %.
+PlatformIO's "RAM" bar adds code and data together. <!-- opt-v3f --> Shared SRAM in all: 26.3 % (137,900 B), was
+75.8 % before the V3F display pass (`reports/OPT-V3F-display-report.md`).
 
 ### V5F DTCM: S12 acquisition (board/Acq)
 
@@ -127,6 +128,8 @@ Build 12-14 S16 against the S12 base: ITCM +2512 B, DTCM +6844 B, V5F flash imag
    16 cycles a word): fine for printing, never for a timed loop.
 3. **V5F data, DMA buffers, capture rings**: DTCM. Zero wait for the core, DMA can reach it.
 4. **V3F code and data**: the shared 512 KB. The V3F only runs the display.
+   <!-- opt-v3f --> No screen copy: the display draws in bands into `s_band` (`CFG_LCD_BAND_PX`) and DMA sends
+   them. A new screen is a scene function for `Frame::show`, never a buffer of its own.
 5. **Data both cores touch**: the mailbox only (`include/shared_mailbox.hpp`, `DATA/DUAL_CORE.md` section 0).
 6. **Fonts, images, help text**: the SD card, never an image (AGENTS.md flash budget).
 7. **Calibration, settings, logs kept over power-off**: the unassigned flash from 0x60000, whole erase pages, never
@@ -143,8 +146,8 @@ Build 12-14 S16 against the S12 base: ITCM +2512 B, DTCM +6844 B, V5F flash imag
 
 | # | What | Why it matters |
 |---|---|---|
-| 1 | V3F full screen copy, 300 KB of the shared SRAM | The display keeps its own picture. Strip drawing needs about 30 KB and frees about 270 KB. Cost: `shot` sends strips |
+| 1 | <!-- opt-v3f --> Done in code 12-15: band drawing, two 30 KB buffers, no screen copy (`display/Frame`). [HW] `lcd screen anim`, `shot` | Frees 240 KB. `shot` sends one band per request; `tools/shot_rx.py` stitches |
 | 2 | <!-- opt5 --> Done in code 12-15 (opt5): I-cache on for flash, cold code in `.flashcode`. [HW] check after the first flash: boot, `ver`, console speed, `acq stats` unchanged | No flash erase in either image (settings are in the EEPROM), so nothing stalls flash code. A future flash log must stop calls into flash code during an erase |
 | 3 | DBMODE not read | Sets flash size (960 or 480 KB), speed and erase page size |
 | 4 | Stacks are 2 KB per core, never measured | A stack overflow corrupts data silently. Needs a high-water check |
-| 5 | Font pack space 64 KB for a 46 KB file | 18 KB wasted on the V3F |
+| 5 | <!-- opt-v3f --> Done 12-15: font pack 48 KB for the 46.6 KB file | A bigger FONTS.BIN loads as "file too big": raise `CFG_FONT_PACK_MAX` with it |
