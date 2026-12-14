@@ -156,7 +156,7 @@
 #define CFG_I2C_CCR        ((CFG_HCLK_HZ + 3u * CFG_I2C_HZ - 1u) / (3u * CFG_I2C_HZ))  /* 84: 396.8 kHz */
 #define CFG_I2C_TRISE      (CFG_HCLK_HZ / 1000000u * 300u / 1000u + 1u)  /* 300 ns fast-mode rise + 1 */
 #define CFG_I2C_TIMEOUT_MS          5u  /* a transfer still open after this is reset */
-#define CFG_I2C_MAX_BYTES           4u
+#define CFG_I2C_MAX_BYTES          34u  /* S14: 2 address bytes + a 32 B EEPROM page */
 
 /* ADS1115: ADDR pin on GND = 0x48 (netlist, DS Table 7-2). BL24C32 EEPROM, A2..A0 on GND = 0x50. */
 #define CFG_ADS_ADDR             0x48u
@@ -445,3 +445,24 @@
 #define CFG_SHUNT_200R_NV_PER_UA 4000000u  /* 200 R x 20 = 4 mV/uA, full scale 0.61 mA */
 #define CFG_SHUNT_2R_NV_PER_UA     40000u  /* 2 R x 20 = 40 mV/mA (S6) */
 #define CFG_SHUNT_20MR_NV_PER_UA     400u  /* 20 mR x 20 = 0.4 V/A (S6) */
+
+/* S14 EEPROM, calibration and settings store (BL24C32 on I2C4, board/Eeprom, Store, Cal, Settings) */
+#define CFG_EEPROM_PAGE              32u
+#define CFG_EEPROM_BYTES           4096u
+#define CFG_EEPROM_WRITE_MS           5u  /* BL24C32 write cycle, max: the task waits it out, then polls for the ACK */
+#define CFG_EEPROM_POLL_MS           25u  /* no ACK after this: the write failed */
+#define CFG_EEPROM_SCRATCH       0x0FD0u  /* S19 test area 0xFD0-0xFFF, crosses the page at 0xFE0 */
+#define CFG_CAL_ADDR_A           0x0100u  /* calibration copies: 0x400 apart */
+#define CFG_CAL_ADDR_B           0x0500u
+#define CFG_SET_ADDR_A           0x0900u  /* settings copies: 0x40 apart */
+#define CFG_SET_ADDR_B           0x0940u
+#define CFG_CAL_MAGIC        0x43414C31u  /* "CAL1" */
+#define CFG_SET_MAGIC        0x53455431u  /* "SET1" */
+#define CFG_CAL_VER                   1u
+#define CFG_SET_VER                   1u
+#define CFG_STORE_BUF               640u  /* one record image: 16 B header + payload */
+#define CFG_CAL_BOOT_BUDGET_MS      150u  /* two copies of each record read at boot */
+#define CFG_CAL_ZL_MAX               64u  /* zero-load table points per range */
+#define CFG_CAL_ZL_UNIT_NA           16u  /* zero-load table unit */
+#define CFG_CAL_ZL_TOL_MV           150u  /* 'cal zl' refuses when OUT+ is farther than this from the point */
+#define CFG_CAL_CAP_N                16u  /* reads averaged per guided-cal point */
