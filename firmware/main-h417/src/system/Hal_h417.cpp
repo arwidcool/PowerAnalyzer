@@ -5,26 +5,24 @@
  */
 #if defined(CH32H417) && defined(Core_V3F)
 
-#include <HardwareSerial.h>
-
 #include "board_pins.h"
 #include "system/Arduino_h417.h"
+#include "system/DbgUart_h417.h"
 #include "system/Hal.h"
 
-/* The debug console: USART7 on [H1] pins 5 (TX, PB6) and 7 (RX, PB5). Nothing but Debug opens it. */
-HardwareSerial DebugSerial(DBG_USART, {GPIOB, GPIO_Pin_6, DBG_AF}, {GPIOB, GPIO_Pin_5, DBG_AF});
+/* The debug console: USART7 on [H1] pins 5 (TX, PB6) and 7 (RX, PB5), DMA both ways (system/DbgUart_h417). */
 
 namespace Hal {
 
 uint32_t millis() { return ::millis(); }
 uint32_t micros() { return ::micros(); }
-void     delayMs(uint32_t ms) { ::delay(ms); }
-
-void dbgBegin(uint32_t baud) { DebugSerial.begin(baud); }
-void dbgEnd()                { DebugSerial.end(); }
-void dbgWrite(const char *s, size_t n) { DebugSerial.write(reinterpret_cast<const uint8_t *>(s), n); }
-int  dbgAvailable()          { return DebugSerial.available(); }
-int  dbgRead()               { return DebugSerial.read(); }
+void dbgBegin(uint32_t baud, uint32_t settle_ms) { DbgUart::begin(baud, settle_ms); }
+void dbgEnd()                { DbgUart::end(); }
+void dbgWrite(const char *s, size_t n) { DbgUart::write(s, n); }
+void dbgPoll()               { DbgUart::poll(); }
+bool dbgTxIdle()             { return DbgUart::txIdle(); }
+int  dbgAvailable()          { return DbgUart::available(); }
+int  dbgRead()               { return DbgUart::read(); }
 
 Reset resetCause()
 {
@@ -102,7 +100,7 @@ extern "C" void HardFault_Handler(void)
     __asm volatile("mv %0, ra" : "=r"(ra));
     Hal::onFault(pc, ra, cause, tval, 0u);
     Hal::reboot();
-    for (;;) {}
+    for (;;) {}   /* fw-rules: allow(spin) unreachable: the reset request above never returns */
 }
 
 #endif  /* CH32H417 && Core_V3F */

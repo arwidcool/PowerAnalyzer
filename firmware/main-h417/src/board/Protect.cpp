@@ -1,0 +1,183 @@
+#include "board/Protect.h"
+
+#include "board/Adc51701.h"
+#include "board/ProtectLogic.h"
+#include "board/Relay.h"
+#include "board/Setpoints.h"
+#include "board/SourceEnable.h"
+#include "system/Arduino_h417.h"
+#include "system/Debug.h"
+#include "system/Fault.h"
+
+#include "board_config.h"
+#include "board_faults.h"
+#include "board_pins.h"
+
+namespace {
+
+bool                  s_foldOn = true;
+ProtectLogic::FoldTrip s_fold;
+uint32_t              s_foldTrips;
+uint32_t              s_foldSamples;
+uint32_t              s_foldLastUs;
+uint32_t              s_foldMaxGapUs;
+uint32_t              s_foldLastMa;
+
+ProtectLogic::SupplyLow s_low;
+ProtectLogic::HeldFor   s_okLow;
+ProtectLogic::HeldFor   s_pgLow;
+bool                    s_pgSeen;
+bool                    s_latched;
+bool                    s_reqOpen;
+uint32_t                s_reqMs;
+bool                    s_haveVin;
+uint32_t                s_vinMv;
+uint32_t                s_vinMs;
+uint32_t                s_supplyTrips;
+
+void safeOrder()
+{
+    Relay::openK1();
+    SourceEnable::cos(false);
+    Setpoints::vsetNow0();
+}
+
+void foldTrip(uint32_t ma, uint32_t limitMa)
+{
+    safeOrder();
+    s_foldTrips++;
+    s_fold.reset();
+    Fault::raise(FAULT_ILIM_TRIP, (uint16_t)(ma > 65535u ? 65535u : ma), faultRuntimeSeverity(FAULT_ILIM_TRIP));
+    Debug::printf("\r\n  FOLD TRIP: %lu mA over the %lu mA limit. K1 open, EN_COS low, VSET 0\r\n", (unsigned long)ma,
+                  (unsigned long)limitMa);
+}
+
+void supplyTrip(const char *why)
+{
+    safeOrder();
+    SourceEnable::lmr(false);
+    s_supplyTrips++;
+    s_latched = false;
+    const uint32_t mv = s_haveVin ? s_vinMv : 0u;
+    Fault::raise(FAULT_SUPPLY_DROP, (uint16_t)(mv > 65535u ? 65535u : mv), faultRuntimeSeverity(FAULT_SUPPLY_DROP));
+    char a[12];
+    Debug::printf("\r\n  SUPPLY DROP: %s, 24 V in %s V. K1 open, EN_COS low, VSET 0, EN_LMR low\r\n", why,
+                  Debug::fixed(a, sizeof(a), (int32_t)mv, 3));
+}
+
+void onVin(bool ok, uint8_t, uint16_t code, void *)
+{
+    s_reqOpen = false;
+    if (!ok) {
+        return;
+    }
+    s_vinMv   = (uint32_t)((uint64_t)Adc51701::uvOf(code) * 1000u / CFG_DIV_PSU_PPM);
+    s_vinMs   = millis();
+    s_haveVin = true;
+    s_low.update(s_vinMv);
+}
+
+void cmdFold(uint8_t argc, char **argv)
+{
+    if (argc >= 2) {
+        if (argv[1][0] != '0' && argv[1][0] != '1') {
+            Debug::print("  usage: fold [0|1]\r\n");
+            return;
+        }
+        s_foldOn = argv[1][0] == '1';
+        s_fold.reset();
+    }
+    Debug::printf("  fold %s, trip over limit + %u mA for %u ms, trips %lu, reads %lu, max gap %lu us%s\r\n",
+                  s_foldOn ? "on" : "off", (unsigned)CFG_ILIM_TRIP_MARGIN_MA, (unsigned)CFG_ILIM_TRIP_MS,
+                  (unsigned long)s_foldTrips, (unsigned long)s_foldSamples, (unsigned long)s_foldMaxGapUs,
+                  Protect::foldArmed() ? ", armed" : "");
+}
+
+void cmdSupply(uint8_t, char **)
+{
+    char a[12];
+    uint32_t mv;
+    if (Protect::vinMv(mv, CFG_SUPPLY_MAX_AGE_MS)) {
+        Debug::printf("  24 V in %s V", Debug::fixed(a, sizeof(a), (int32_t)mv, 3));
+    } else {
+        Debug::print("  24 V in no reading");
+    }
+    Debug::printf(", fault under %u mV, PSU_OK %s, PG_LMR %s, trips %lu\r\n", (unsigned)CFG_SUPPLY_LOW_MV,
+                  digitalRead(PIN_PSU_OK) ? "high" : "low", SourceEnable::lmrGood() ? "high" : "low",
+                  (unsigned long)s_supplyTrips);
+}
+
+}  // namespace
+
+bool Protect::foldArmed() { return s_foldOn && SourceEnable::cosOn() && Relay::k1Closed(); }
+
+bool Protect::vinMv(uint32_t &mv, uint32_t maxAgeMs)
+{
+    if (!s_haveVin || (uint32_t)(millis() - s_vinMs) > maxAgeMs) {
+        return false;
+    }
+    mv = s_vinMv;
+    return true;
+}
+
+void Protect::foldSample(uint32_t nowUs, uint32_t ma)
+{
+    if (!foldArmed()) {
+        s_fold.reset();
+        s_foldLastUs = 0u;
+        return;
+    }
+    if (s_foldLastUs != 0u) {
+        const uint32_t gap = nowUs - s_foldLastUs;
+        if (gap > s_foldMaxGapUs) {
+            s_foldMaxGapUs = gap;
+        }
+    }
+    s_foldLastUs = nowUs;
+    s_foldSamples++;
+    s_foldLastMa = ma;
+    const uint32_t limit = ProtectLogic::maForIsetCode(Setpoints::isetCode());
+    if (s_fold.sample(nowUs, ma, limit)) {
+        foldTrip(ma, limit);
+    }
+}
+
+void Protect::task()
+{
+    const uint32_t now = millis();
+    if (!s_reqOpen && (uint32_t)(now - s_reqMs) >= CFG_SUPPLY_PERIOD_MS && Adc51701::read(CFG_ADC_CH_PSU, onVin, nullptr)) {
+        s_reqOpen = true;
+        s_reqMs   = now;
+    }
+    if (!SourceEnable::lmrOn()) {
+        s_latched = false;
+        s_pgSeen  = false;
+        s_okLow.run = false;
+        s_pgLow.run = false;
+        return;
+    }
+    if (SourceEnable::lmrGood()) {
+        s_pgSeen = true;
+    }
+    const bool okLow = s_okLow.update(now, digitalRead(PIN_PSU_OK) == 0, CFG_SUPPLY_OK_MS);
+    const bool pgLow = s_pgLow.update(now, s_pgSeen && !SourceEnable::lmrGood(), CFG_SUPPLY_PG_MS);
+    if (s_latched) {
+        return;
+    }
+    if (s_low.low && s_haveVin) {
+        s_latched = true;
+        supplyTrip("24 V input low");
+    } else if (okLow) {
+        s_latched = true;
+        supplyTrip("PSU_OK low");
+    } else if (pgLow) {
+        s_latched = true;
+        supplyTrip("PG_LMR lost");
+    }
+}
+
+const Console::Cmd Protect::cmds[] = {
+    {"fold", "fold [0|1]: short guard, trips K1 and EN_COS", cmdFold},
+    {"supply", "supply: 24 V input and the supply-drop fault", cmdSupply},
+};
+const uint8_t Protect::kCmdCount = (uint8_t)(sizeof(Protect::cmds) / sizeof(Protect::cmds[0]));

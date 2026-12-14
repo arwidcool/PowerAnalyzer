@@ -1,0 +1,42 @@
+/*
+ * board/Spi2.h - the shared SPI2 bus (PB13 SCK, PB14 MISO, PB15 MOSI, AF5), master, DMA both ways.
+ *
+ * One transfer at a time, never waited on: start() returns false while the bus is busy (the caller tries
+ * again on its next task() pass). The driver drops the device's chip select, DMA1 clocks the bytes, and the
+ * RX transfer-complete interrupt (the last bit is in) raises chip select and calls done().
+ * Each transfer carries its own mode and clock, so the DAC8551 (mode 1) and the ADC share the bus.
+ */
+#pragma once
+
+#include <stddef.h>
+#include <stdint.h>
+
+#include "system/Console.h"
+#include "system/Ladder.h"
+
+namespace Spi2 {
+
+struct Device {
+    uint8_t  cs;        /* PIN_ chip select, active low, idle high */
+    uint8_t  cpol;      /* 0 or 1 */
+    uint8_t  cpha;      /* 0 or 1 */
+    uint32_t maxHz;     /* SCK at or under this */
+};
+
+typedef void (*DoneFn)(const uint8_t *rx, uint8_t n, void *ctx);
+
+Ladder::Status begin();
+Ladder::Status verify(char *detail, size_t n);
+
+/** Queues nothing: true = started, false = bus busy (try again next pass). n <= CFG_SPI2_MAX_BYTES. */
+bool start(const Device &dev, const uint8_t *tx, uint8_t n, DoneFn done, void *ctx);
+bool busy();
+
+uint32_t transfers();
+uint32_t errors();
+uint32_t sckHz(uint32_t maxHz);   /* the SCK a device with this limit gets */
+
+extern const Console::Cmd cmds[];
+extern const uint8_t      kCmdCount;
+
+}  // namespace Spi2

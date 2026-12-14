@@ -14,20 +14,15 @@ static const uint8_t kRuleLen = 73;
 
 void begin()
 {
-    Hal::dbgBegin(Board::kDebugBaud);
-
-    /* Wait out the debugger's reset burst before transmitting into it, then
-     * open with blank lines so anything already in the host's buffer lands on
-     * its own line. Measured, not guessed - FIELD_UNIT_FIRMWARE.md 10.6.
-     * Cold boot only; Stop 2 resumes without re-entering setup(). */
-#if CFG_CONSOLE_SETTLE_MS > 0u
-    Hal::delayMs(CFG_CONSOLE_SETTLE_MS);
-#endif
+    /* The debugger's reset burst is waited out by the driver: TX is held for CFG_CONSOLE_SETTLE_MS
+     * (measured, FIELD_UNIT_FIRMWARE.md 10.6), never by a delay here. Blank lines first so anything
+     * already in the host's buffer lands on its own line. */
+    Hal::dbgBegin(Board::kDebugBaud, CFG_CONSOLE_SETTLE_MS);
     print("\r\n\r\n\r\n");
 }
 
 void end()    { Hal::dbgEnd(); }
-void resume() { Hal::dbgBegin(Board::kDebugBaud); }
+void resume() { Hal::dbgBegin(Board::kDebugBaud, 0u); }
 
 void write(const char *s, size_t n) { Hal::dbgWrite(s, n); }
 void print(const char *s)           { Hal::dbgWrite(s, strlen(s)); }

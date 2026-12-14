@@ -13,6 +13,7 @@
 namespace {
 
 volatile uint32_t s_ms;
+volatile uint32_t s_ms_polled;            /* ticks counted by millis() because the interrupt was not taken */
 uint32_t          s_tick_per_us;          /* HCLK / 1 MHz, set once by tickInit() */
 uint16_t          s_od[6];                /* per port: pins in OUTPUT_OPEN_DRAIN */
 
@@ -47,13 +48,21 @@ void gpioInit(uint8_t pin, GPIOMode_TypeDef mode)
 extern "C" void SysTick0_Handler(void) __attribute__((interrupt("WCH-Interrupt-fast")));
 extern "C" void SysTick0_Handler(void)
 {
-    SysTick0->ISR &= ~1u;
-    s_ms++;
+    if (SysTick0->ISR & 1u) {   /* millis() may have counted this tick already */
+        SysTick0->ISR &= ~1u;
+        s_ms++;
+    }
 }
+
+extern "C" void __libc_init_array(void);
 
 /* The V3F startup jumps here with the clock untouched. SystemInit() brings up HSE + PLL for both cores. */
 int main(void)
 {
+    /* C++ global constructors (DebugSerial and the rest). WCH's startup is C-only and never calls this:
+     * without it every global object is zero, so the console wrote to a null USART. */
+    __libc_init_array();
+
     SystemInit();
     SystemAndCoreClockUpdate();
     Vio::begin();          /* I/O LDO off before any pin is configured (board/Vio.h) */
@@ -64,22 +73,54 @@ int main(void)
     }
 }
 
-uint32_t millis() { return s_ms; }
+/* Counts a tick the interrupt has not taken yet, so deadlines and the console never depend on the interrupt.
+ * Interrupts off around the check so the handler cannot count the same tick. */
+uint32_t millis()
+{
+    if (SysTick0->ISR & 1u) {
+        uint32_t gie;
+        __asm volatile("csrr %0, 0x800" : "=r"(gie));
+        __disable_irq();
+        if (SysTick0->ISR & 1u) {
+            SysTick0->ISR &= ~1u;
+            s_ms++;
+            s_ms_polled++;
+        }
+        __asm volatile("csrw 0x800, %0" : : "r"(gie));
+    }
+    return s_ms;
+}
 
+uint32_t tickPolled() { return s_ms_polled; }
+
+/* One consistent read, no retry loop: interrupts off, and a tick that wrapped the counter but is not
+ * counted yet is added here (the counter is then re-read past the wrap). */
 uint32_t micros()
 {
-    uint32_t ms, cnt;
-    do {
-        ms  = s_ms;
+    uint32_t gie;
+    __asm volatile("csrr %0, 0x800" : "=r"(gie));
+    __disable_irq();
+    uint32_t ms  = s_ms;
+    uint32_t cnt = SysTick0->CNT;
+    if (SysTick0->ISR & 1u) {
+        ms++;
         cnt = SysTick0->CNT;
-    } while (ms != s_ms);
+    }
+    __asm volatile("csrw 0x800, %0" : : "r"(gie));
     return ms * 1000u + cnt / s_tick_per_us;
 }
 
-void delay(uint32_t ms)
+void pinAlternate(uint8_t pin, uint8_t af, GPIOMode_TypeDef mode, GPIOSpeed_TypeDef speed)
 {
-    const uint32_t t0 = millis();
-    while (millis() - t0 < ms) {}
+    static const uint32_t kClk[6] = {RCC_HB2Periph_GPIOA, RCC_HB2Periph_GPIOB, RCC_HB2Periph_GPIOC,
+                                     RCC_HB2Periph_GPIOD, RCC_HB2Periph_GPIOE, RCC_HB2Periph_GPIOF};
+    RCC_HB2PeriphClockCmd(kClk[(pin >> 4) % 6u] | RCC_HB2Periph_AFIO, ENABLE);
+    GPIO_PinAFConfig(pinPort(pin), (uint8_t)(pin & 15u), af);
+    GPIO_InitTypeDef g = {};
+    g.GPIO_Pin   = pinMask(pin);
+    g.GPIO_Mode  = mode;
+    g.GPIO_Speed = speed;
+    GPIO_Init(pinPort(pin), &g);
 }
 
 GPIO_TypeDef *pinPort(uint8_t pin)

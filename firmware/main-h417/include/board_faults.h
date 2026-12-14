@@ -11,6 +11,10 @@
 
 enum FaultCode : uint8_t {
     FAULT_V5F_LOST = 32,   /* V5F heartbeat stopped; arg = seconds since the last beat */
+    FAULT_OVP      = 33,   /* OVP window tripped: EN_COS low, K1 open; arg = OUT+ mV (setpoint mV if refused) */
+    FAULT_SELFTEST = 34,   /* SENSE_DIV and OUT_DIV disagree with the cal switch closed; arg = difference, mV at OUT+ */
+    FAULT_ILIM_TRIP   = 35,   /* F21: current over the limit by the margin for CFG_ILIM_TRIP_MS; arg = mA */
+    FAULT_SUPPLY_DROP = 36,   /* 24 V input or buck power good lost with the buck on; arg = input mV (0 = unknown) */
 };
 
 /** A code's declared severity - the single source of truth, so a raise() site does not repeat it. */

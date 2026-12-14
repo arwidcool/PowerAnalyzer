@@ -1,0 +1,20 @@
+/*
+ * board/OutCurrent.h - test stage S7 step 7.10: the output current, for the 'pump 0' guard.
+ *
+ * TPC51701 IN2 = net INA_IN_LOW = the 20 mR shunt (CURRENT-SPEC 3: the INA net names track gain, so they read
+ * backwards). The 20 mR is never bypassed: it carries the whole output current in every range.
+ * I = (V - INA_REF 50.08 mV) / 0.4 V/A, uncalibrated; under the pedestal reads 0.
+ * task() asks for one IN2 read every CFG_IOUT_PERIOD_MS when the converter is idle. It runs after Ovp::task(),
+ * so an OVP sample that is due always goes first. Never waits.
+ */
+#pragma once
+
+#include <stdint.h>
+
+class OutCurrent {
+public:
+    static void task();
+
+    /** Output current in mA, if a reading is no older than maxAgeMs. */
+    static bool ma(uint32_t &ma, uint32_t maxAgeMs);
+};

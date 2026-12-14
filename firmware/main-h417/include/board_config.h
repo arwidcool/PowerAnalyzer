@@ -9,7 +9,7 @@
 /*  core - Debug, Console, Ladder, Fault sizing                  */
 /*  (same meaning as the Water Meter projects)                   */
 /* ============================================================ */
-#define CFG_DEBUG_BAUD           115200u
+#define CFG_DEBUG_BAUD           921600u
 
 #define CFG_DEBUG_LINE_MAX          160u
 #define CFG_FIXED_SLOTS               4u
@@ -24,7 +24,7 @@
 
 #define CFG_CONSOLE_LINE_MAX         64u
 #define CFG_CONSOLE_ARGS_MAX          6u
-#define CFG_CONSOLE_TABLES_MAX       12u
+#define CFG_CONSOLE_TABLES_MAX       20u
 
 #ifndef CFG_CONSOLE_SETTLE_MS
 #define CFG_CONSOLE_SETTLE_MS        50u
@@ -55,4 +55,286 @@
 /*  board/Cores - V5F wake and handshake                         */
 /* ============================================================ */
 #define CFG_V5F_UP_TIMEOUT_MS       200u  /* V5F sets its ready flag within this after the wake */
+#define CFG_V5F_TICK_HZ            1000u  /* TIM7 update interrupt on V5F: its heartbeat */
+#define CFG_V5F_BEAT_MS               3u  /* the V5F beat must move within this */
 #define CFG_MBOX_MAGIC        0x50413533u  /* "PA53": the mailbox layout version */
+
+/* ============================================================ */
+/*  DMA allocation: DMA1 channel n = DMAMUX channel n (RM 10.2.3) */
+/*  Request numbers: RM Table 10-2, 1-based                      */
+/* ============================================================ */
+#define CFG_DMA_DBG_TX_CH          1u   /* DMA1 ch1: USART7 TX */
+#define CFG_DMA_DBG_RX_CH          2u   /* DMA1 ch2: USART7 RX, circular */
+#define CFG_DMA_SPI2_TX_CH         3u   /* DMA1 ch3: SPI2 TX */
+#define CFG_DMA_SPI2_RX_CH         4u   /* DMA1 ch4: SPI2 RX, completes the transfer */
+#define CFG_DMAREQ_USART7_TX      97u
+#define CFG_DMAREQ_USART7_RX      98u
+#define CFG_DMAREQ_SPI2_TX        65u
+#define CFG_DMAREQ_SPI2_RX        66u
+
+/* ============================================================ */
+/*  system/DbgUart - USART7 console on DMA, never blocks          */
+/* ============================================================ */
+#define CFG_DBG_TX_RING          8192u  /* power of 2; full = bytes dropped and counted, never a wait */
+#define CFG_DBG_RX_RING           256u  /* power of 2; DMA circular */
+#define CFG_REBOOT_DRAIN_MS        20u  /* `reboot`: wait this long at most for the TX ring to drain */
+
+/* ============================================================ */
+/*  board/Spi2 - SPI2 on PB13 SCK / PB14 MISO / PB15 MOSI, AF5   */
+/*  Shared by the DAC8551 (VSET) and later the TPC51701 ADC      */
+/* ============================================================ */
+#define CFG_SPI2_AF                 5u
+#define CFG_SPI2_MAX_BYTES         32u  /* largest single transfer */
+#define CFG_DAC8551_MAX_HZ   20000000u  /* part max 30 MHz; SCK = HCLK / 2^(BR+1) at or under this */
+
+/* ============================================================ */
+/*  board/ChargePump - range-FET gate supply on CHRG_PWM (PE0)    */
+/*  notes/smu-autorange-comparators.md: 250 kHz, 15 % high        */
+/* ============================================================ */
+#define CFG_TIM11_AF               13u  /* PE0 = TIM11_CH1 (DS pin table) */
+#define CFG_PUMP_HZ            250000u
+#define CFG_PUMP_DUTY_PCT          15u  /* load-bearing: R109 470 R burns at higher duty */
+
+/* ============================================================ */
+/*  board/Setpoints - S1: reference, VSET DAC8551, ISET MCU DAC1 */
+/* ============================================================ */
+#define CFG_VREF_UV             2500000u  /* +2.5_VREF, ADR3425 */
+#define CFG_DAC8551_BITS             16u
+#define CFG_SETPOINTS_BUDGET_MS     5u  /* boot: VSET 0 written over SPI2 + DMA */
+/* VSET ramp, CURRENT-SPEC firmware req #22: at most 1 V/ms at OUT+ (a step spikes 5.3 V). Every VSET change
+ * ramps, up and down; only the safe state jumps to 0 (EN_COS is off first). */
+#define CFG_CV_GAIN_PPM         159824u   /* VSET / OUT+ (TEST-PLAN F6, CFG_CV_GAIN 0.159824) */
+#define CFG_VSET_RAMP_UV_PER_MS 1000000u  /* at OUT+ */
+#define CFG_CV_OFFSET_UV           8501u  /* VSENSE = gain x OUT+ + 8.501 mV (CS §3) */
+#define CFG_VOUT_MAX_MV           15400u  /* product spec 0-15 V, settable to 15.4 V (owner, 2026-12-13) */
+/* CC law (CS §2): ISET = (V_zero + 0.4 V/A x I) / 0.5495, senses the 20 mOhm range only. Uncalibrated. */
+#define CFG_CC_ZERO_UV            50080u
+#define CFG_CC_UV_PER_MA            400u
+#define CFG_ISET_MAX_MA            3300u
+#define CFG_VSET_RAMP_TICK_US       100u  /* one DAC write per tick: 0.1 V steps at OUT+ */
+#define CFG_VSET_RAMP_STEP_CODES  ((uint32_t)(((uint64_t)CFG_VSET_RAMP_UV_PER_MS * CFG_CV_GAIN_PPM / 1000000u \
+                                   * 65536u / CFG_VREF_UV) * CFG_VSET_RAMP_TICK_US / 1000u))  /* 418 */
+#define CFG_ISET_DAC_BITS            12u  /* MCU DAC1 on PA4, VREF+ = +2.5_VREF */
+#define CFG_ISET_DIV_PPM         549500u  /* CC_REF = 0.5495 x ISET (82 k / 100 k + buffer) */
+
+/* ============================================================ */
+/*  S5 - OUT+ buffer self-test and firmware OVP window           */
+/*  board/I2c4, Ads1115, Adc51701, SelfTest, Ovp                 */
+/*  docs/bringup/S5-firmware-notes.md has every source           */
+/* ============================================================ */
+/* DMA1 ch5/ch6 = I2C4 (RM Table 10-2: I2C4_TX 79, I2C4_RX 80) */
+#define CFG_DMA_I2C4_TX_CH          5u
+#define CFG_DMA_I2C4_RX_CH          6u
+#define CFG_DMAREQ_I2C4_TX         79u
+#define CFG_DMAREQ_I2C4_RX         80u
+
+/* I2C4 on SCL PD12 / SDA PD13, AF4 (DS pin table). Fast mode, duty 2: SCL = HCLK / (3 x CCR) (RM 21.12.8). */
+#define CFG_I2C4_AF                 4u
+#define CFG_I2C_HZ             400000u  /* ADS1115 and BL24C32: fast mode */
+#define CFG_I2C_FREQ_MHZ   ((CFG_V3F_HCLK_HZ / 1000000u) > 60u ? 60u : (CFG_V3F_HCLK_HZ / 1000000u))  /* RM: 4..60 */
+#define CFG_I2C_CCR        ((CFG_V3F_HCLK_HZ + 3u * CFG_I2C_HZ - 1u) / (3u * CFG_I2C_HZ))  /* 84: 396.8 kHz */
+#define CFG_I2C_TRISE      (CFG_V3F_HCLK_HZ / 1000000u * 300u / 1000u + 1u)  /* 300 ns fast-mode rise + 1 */
+#define CFG_I2C_TIMEOUT_MS          5u  /* a transfer still open after this is reset */
+#define CFG_I2C_MAX_BYTES           4u
+
+/* ADS1115: ADDR pin on GND = 0x48 (netlist, DS Table 7-2). BL24C32 EEPROM, A2..A0 on GND = 0x50. */
+#define CFG_ADS_ADDR             0x48u
+#define CFG_EEPROM_ADDR          0x50u
+#define CFG_ADS_REG_CONV            0u
+#define CFG_ADS_REG_CFG             1u
+#define CFG_ADS_REG_LO              2u
+#define CFG_ADS_REG_HI              3u
+#define CFG_ADS_LO_RDY         0x0000u  /* Lo MSB 0, Hi MSB 1: ALERT/RDY is conversion ready (DS 8.1.4) */
+#define CFG_ADS_HI_RDY         0x8000u
+/* OS=1 start, MODE=1 single shot, DR=111 860 SPS, COMP_POL=0 (RDY falls at end), COMP_QUE=00 (pin on).
+ * MUX = 100b + channel (single-ended) at bit 12, PGA at bit 9 (DS Table 8-3). */
+#define CFG_ADS_CFG_SINGLE     0x81E0u
+#define CFG_ADS_MUX_SE              4u
+#define CFG_ADS_PGA_AIN0            2u  /* +-2.048 V: SENSE_DIV, 2.03 V at 16.24 V out */
+#define CFG_ADS_PGA_AIN1            2u  /* +-2.048 V: OUT_DIV */
+#define CFG_ADS_PGA_AIN2            2u  /* +-2.048 V: SENSE- through 4.7 k */
+#define CFG_ADS_PGA_AIN3            1u  /* +-4.096 V: +2.5_VREF */
+#define CFG_ADS_FSR_UV(pga)  ((pga) == 0u ? 6144000u : (4096000u >> ((pga) - 1u)))
+#define CFG_ADS_CONV_TIMEOUT_MS     3u  /* 1/860 s + 10 % + 25 us power-up, at 1 ms tick resolution */
+#define CFG_ADS_SETTLE_MS          46u  /* 41 k x 100 nF on each tap: 45.6 ms to 1 LSB (CS 3aa) */
+#define CFG_ADS_BOOT_BUDGET_MS     20u
+#define CFG_ADS_SCAN_TIMEOUT_MS    50u  /* a 4-channel scan takes about 6 ms */
+#define CFG_DIV_OUT_PPM        125000u  /* OUT_DIV and SENSE_DIV: 7 x 47 k over 47 k */
+
+/* TPC51701 on SPI2, CNV on ADC_CONVERSION (PB12) as the frame select. Mode 0. CFG readback on (RB=0), so every
+ * 32-bit frame returns 16 data bits then the 14-bit CFG of that conversion (TPC51701 ds p13-15). */
+#define CFG_TPC51701_MAX_HZ  15000000u  /* tSCK >= tDSDO + 2 ns: 55 MHz part max; 12.5 MHz here */
+#define CFG_ADC_CFG_BASE       0x3C58u  /* CFG=1, INCC=111 unipolar to GND, BW full, REF=011 ext + buffer, RB=0 */
+#define CFG_ADC_CH_SHIFT            7u
+#define CFG_ADC_RB_MASK        0x1FFEu  /* compared on readback: INCC, INx, BW, REF, SEQ */
+#define CFG_ADC_FRAME_BYTES         4u
+#define CFG_ADC_MAX_FRAMES          4u  /* a channel change needs 2 frames, power-up 2 dummy conversions */
+#define CFG_ADC_TCYC_US             2u  /* CNV high to next frame: tCONV 668 ns, at 1 us micros() resolution */
+#define CFG_ADC_CHANNELS            8u
+#define CFG_ADC_BITS               16u  /* full scale = +2.5_VREF on REFIN, buffered */
+#define CFG_ADC_CH_LDO_VOLT         3u
+#define CFG_ADC_CH_PSU              4u
+#define CFG_ADC_BOOT_BUDGET_MS      5u
+#define CFG_DIV_LDO_VOLT_PPM   153976u  /* 1 M / 182 k on OUT+_BUF, buffer, 22 R */
+#define CFG_DIV_PSU_PPM         83326u  /* 100 k / 9.09 k, buffer, 22 R */
+
+/* SelfTest: CAL_VOLT_MOS closes the photo-MOS across OUT+ and SENSE+; SENSE_DIV and OUT_DIV must agree. */
+#define CFG_SELFTEST_TOL_PPM     5000u  /* 0.5 % (TEST-PLAN 5.2) */
+#define CFG_SELFTEST_FLOOR_UV    2500u  /* at the divider: 20 mV at OUT+, ADS offsets near 0 V */
+#define CFG_SELFTEST_PERIOD_MS  10000u  /* re-run while the LDO is on (CS 3aa: at start and periodically) */
+#define CFG_SELFTEST_TIMEOUT_MS   200u  /* settle + scan; longer = FAIL */
+
+/* Ovp: firmware window on LDO_VOLT, then EN_COS low, K1 open, VSET 0 (CS 3g). */
+#define CFG_OVP_LIMIT_MIN_MV      100u
+#define CFG_OVP_LIMIT_MAX_MV    16000u  /* LDO_VOLT full scale 16.236 V */
+#define CFG_OVP_DEFAULT_MV      16000u
+#define CFG_OVP_MARGIN_MV         500u  /* window above the setpoint: + 0.5 V + 3 %, uncalibrated */
+#define CFG_OVP_MARGIN_PPM      30000u
+#define CFG_OVP_FALL_MV_PER_MS     50u  /* setpoint envelope decay, under the 72.5 V/s no-load fall */
+#define CFG_OVP_PERIOD_US         100u
+#define CFG_OVP_TRIP_COUNT          2u  /* samples in a row over the window */
+#define CFG_OVP_BAD_MAX             8u  /* failed reads in a row with the source on: trip */
+
+/* ============================================================ */
+/*  board/Retain - fault log, counts and boot table kept over   */
+/*  every reset but power-on (.noinit in RETAIN, ldscripts)     */
+/* ============================================================ */
+#define CFG_RETAIN_BYTES          512u  /* RETAIN region length in CH32H417_v3f_shared.ld */
+#define CFG_RETAIN_MAGIC    0x52544E31u  /* "RTN1": bump when the Block layout changes */
+
+/* ============================================================ */
+/*  board/Relay - test stage S6: K1 (OUT+ to PWR_OUT)           */
+/*  RLY1 + RLY_FET discharge path held off                      */
+/* ============================================================ */
+#define CFG_RELAY_WINDOW_MV       500u  /* 'k1 1' needs OUT+ within this of the setpoint (TEST-PLAN S6) */
+#define CFG_RELAY_SAMPLE_MAX_MS     5u  /* the OUT+ reading used for that check is no older than this */
+
+/* ============================================================ */
+/*  S7 - board/PumpMon: CHR_PMP_VMON (PC5 = ADC_IN15) on ADC1   */
+/*  board/OutCurrent: output current from TPC51701 IN2          */
+/*  docs/bringup/S7-firmware-notes.md has every source          */
+/* ============================================================ */
+/* ADC1 reference: VREFP (QFN128 pin 32) is on +2.5_VREF, not VDD33A (netlist 2026-12-13). Full scale 2.5 V. */
+#define CFG_PUMP_ADC_CH            15u  /* PC5 = ADC_IN15 (DS pin table, QFN128 pin 44) */
+#define CFG_PUMP_ADC_BITS          12u
+#define CFG_PUMP_ADC_MAX_CODE    4095u
+#define CFG_PUMP_VMON_DIV_PPM   90909u  /* 10 k / (100 k + 10 k) on CHR_PMP_VCC */
+/* ADCCLK = HCLK / PPRE2 / ADCPRE (RM 3.4.2 RCC_CFGR0, SDK RCC_ADCHCLKCLKAsSourceConfig). ADCSRC 0 = HCLK,
+ * ADCPRE 00 = /2, PPRE2 0xx = /1 (SystemInit clears it; TIM1/8/9/10 share it: read, never written here). */
+#define CFG_PUMP_ADCPRE_DIV         2u
+#define CFG_PUMP_ADCCLK_HZ   (CFG_V3F_HCLK_HZ / CFG_PUMP_ADCPRE_DIV)  /* 50 MHz; DS Table 3-48: 14..80 MHz */
+#define CFG_RCC_PPRE2_DIV_BIT  0x00002000u  /* PPRE2[2] = 1: HCLK divided before the ADC */
+/* CTLR2 bits the SDK header does not name (RM 11.3.3) */
+#define CFG_ADC_CTLR2_LP       0x00000080u  /* ADC_LP: low power, for under 2 MHz sampling */
+#define CFG_ADC_CTLR2_CAL_AUTO 0x00000040u  /* CAL_AUTO: results have the calibrated offset taken off */
+#define CFG_ADC_CTLR2_CAL_VOL  0x00000000u  /* CAL_VOL 00 = 0.3 x Vref (recommended) */
+#define CFG_ADC_EXTSEL_SWSTART 0x000E0000u  /* EXTSEL 111 = SWSTART */
+/* Sample time: 9.09 k source (divider Thevenin, no cap on CHR_PMP_VMON). 239.5 cycles = 4.79 us at 50 MHz:
+ * DS 3.3.30 R_AIN formula allows about 108 k. Calibration needs >= 1 us (RM 11.2.2). */
+#define CFG_PUMP_ADC_SMP          7u   /* SMPx 111 = 239.5 cycles */
+#define CFG_PUMP_ADC_SMP_SHIFT   15u   /* SMP15 in SAMPTR1 [17:15] */
+#define CFG_ADC_SAMPTR1_CALSMP  (7u << 27)  /* SDK ADC_StartCalibration writes this; RM marks [31:24] reserved */
+#define CFG_PUMP_ADC_STAB_US      2u   /* tSTAB 1 us (DS Table 3-48) + 2 ADCCLK before calibration */
+#define CFG_PUMP_ADC_CAL_TIMEOUT_US 1000u  /* tCAL 2 us at 14 MHz (DS Table 3-48) */
+#define CFG_PUMP_ADC_CONV_TIMEOUT_US 100u  /* tCONV 252 cycles = 5.04 us at 50 MHz */
+#define CFG_PUMP_VMON_PERIOD_MS  10u
+#define CFG_PUMP_VMON_MAX_AGE_MS 50u   /* 'pump' prints only a reading this fresh */
+#define CFG_PUMP_BOOT_BUDGET_MS   5u
+
+/* Output current from the 20 mOhm shunt: TPC51701 IN2, net INA_IN_LOW (CS 3: names track gain, read backwards).
+ * It carries the whole output current in every range. INA240A1 x 20 on 20 mOhm = 0.4 V/A on the INA_REF pedestal. */
+#define CFG_ADC_CH_SHUNT_20MR     2u
+#define CFG_INA_REF_UV        50080u   /* INA_REF pedestal (CS 3a) */
+#define CFG_SHUNT_20MR_UV_PER_MA 400u
+#define CFG_IOUT_PERIOD_MS        2u   /* one IN2 read between OVP samples */
+#define CFG_IOUT_MAX_AGE_MS      10u   /* older = no reading */
+#define CFG_PUMP_OFF_MAX_MA      20u   /* 'pump 0' refused above this with K1 closed (TEST-PLAN 7.10, hazard 1) */
+
+/* S8 range comparators (board/RangeCmp) */
+#define CFG_RANGECMP_LOG        256u  /* edge ring, power of two */
+#define CFG_RANGECMP_PRINT_MAX  64u   /* edges printed per 'cmp' */
+#define CFG_SWEEP_US_DEFAULT    4000u /* us per VSET code: 47 uF x 0.24 mV / 4 ms = 2.8 uA displacement */
+#define CFG_SWEEP_US_MIN        200u
+
+/* S8 mid hold: HIGH_CMP chatter at the LOW/MID boundary (about 0.35-0.43 mA) holds MID, IN1 decides the release */
+#define CFG_ADC_CH_SHUNT_2R       1u     /* TPC51701 IN1 = INA_IN_MID: 2 R shunt amplifier, 40 V/A on INA_REF */
+#define CFG_HOLD_EDGES            6u     /* HIGH_CMP edges ... [I] */
+#define CFG_HOLD_WINDOW_MS       50u     /* ... within this: chatter [I] (bench: bursts every 6-12 ms, ~160 Hz) */
+#define CFG_HOLD_SETTLE_MS       10u     /* IN1 reads ignored after the hold engages: ms-long range transient [I] */
+#define CFG_HOLD_AVG             64u     /* IN1 reads per average: 4-6 mV per read -> ~0.7 mV [I] */
+#define CFG_HOLD_AVG_PERIOD_US  500u     /* one IN1 read at most this often: ADC left to OVP and IN2 */
+#define CFG_HOLD_REL_LO_UV    63000u     /* IN1 average below: clearly LOW, release [I] to be calibrated */
+#define CFG_HOLD_REL_HI_UV    72000u     /* IN1 average above: clearly MID, release [I] to be calibrated */
+#define CFG_HOLD_RETRY_MS      250u     /* release anyway after this, doubled while chatter returns */
+#define CFG_HOLD_RETRY_MAX_MS 4000u
+#define CFG_HOLD_REARM_X         4u     /* chatter back within CFG_HOLD_WINDOW_MS x this of a retry: double */
+#define CFG_HOLD_QUIET_MS     2000u     /* quiet this long after a release: backoff back to CFG_HOLD_RETRY_MS */
+
+/* S8 high hold: MID_CMP chatter at the MID/HIGH boundary (bench 2026-12-14: ~27.5-33 mA, ~65 flips/s at 30 mA)
+ * holds HIGH; same CFG_HOLD_EDGES / _WINDOW_MS / _SETTLE_MS / _AVG / _AVG_PERIOD_US / retry and backoff constants */
+#define CFG_HOLD_HI_REL_MA       24u     /* IN2 (INA_IN_LOW, 20 mR) average below: load left the band, release [I] to be calibrated */
+#define CFG_HOLD_HI_WINDOW_MS    150u    /* MID_CMP chatter: CFG_HOLD_EDGES edges within this; bench 2026-12-14 ~65 flips/s at 30 mA */
+#define CFG_HOLD_HI_SETTLE_MS     50u    /* IN2 reads ignored after the high hold engages: output and load recover first [I] */
+#define CFG_HOLD_HI_MID_MS         5u    /* high release: forced MID this long so the 2 R amp filter (HIGH_CMP) sees the current [I] */
+#define CFG_HOLD_HI_MID_MAX_MA    40u    /* forced MID step only at or below this (40 mA x 2 R = 80 mV); above, MID_CMP picks HIGH [I] */
+#define CFG_HOLD_HI_FAST_N         8u    /* high hold fast release: running average of the last this many IN2 reads [I] */
+#define CFG_HOLD_HI_FAST_MA       12u    /* ... below this: load dropped (DUT asleep), release at once via forced MID [I] */
+#define CFG_HOLD_MID_FAST_N        8u    /* mid hold fast release: running average of the last this many IN1 reads [I] */
+#define CFG_HOLD_MID_FAST_UV   56000u    /* ... below this (~0.15 mA on INA_IN_MID): load dropped, release at once [I] */
+
+/* ============================================================ */
+/*  F23/F24 display: ILI9488 (ER-TFT035-6) on FSMC bank 1,       */
+/*  8080 8-bit, RGB666. board/LcdBus_h417, board/Display,        */
+/*  src/display (portable). reports/F23-F24-board-report.md       */
+/* ============================================================ */
+#define CFG_LCD_W                 320u   /* panel native width (portrait) */
+#define CFG_LCD_H                 480u
+#define CFG_LCD_ROTATION            1u   /* 0..3; 1 = landscape 480 x 320 (DISPLAY-UI-SPEC). MADCTL table in Ili9488.cpp */
+#define CFG_LCD_BGR                 1u   /* MADCTL D3: panel colour filter order [I] bench check: 'lcd screen bars' */
+#define CFG_LCD_INVERT              0u   /* 1 = INVON (21h) [I] bench check: 'bars' white must read white */
+#define CFG_LCD_BYTE_ORDER          0u   /* bytes per pixel on the bus: 0 = R,G,B (ILI9488 4.7.3.2), 1 = B,G,R [I] */
+#define CFG_LCD_FRMCTR1          0x10u   /* B1h p1: FRS 0001, DIVA 00 = 30.38 Hz, 29.17 Hz with TE on (ILI9488 5.3.2) */
+#define CFG_LCD_RTNA             0x11u   /* B1h p2: default */
+#define CFG_LCD_RESET_LOW_MS        1u   /* tRW >= 10 us (ILI9488 13.4) */
+#define CFG_LCD_RESET_WAIT_MS     120u   /* tRT <= 120 ms (ILI9488 13.4) */
+#define CFG_LCD_SLPOUT_WAIT_MS    120u   /* 5 ms min before the next command (ILI9488 5.2.13); 120 ms before DISPON */
+#define CFG_LCD_FLUSH_PX          480u   /* pixels converted per DMA piece (one landscape line), two buffers */
+
+/* FSMC bank 1 NE1 = CSX (PD7), NWE = WRX (PD5), A19 = D/CX (PE3), D0-D7. All AF12 (DS0 AF table). RD is tied high. */
+#define CFG_LCD_FSMC_AF            12u
+#define CFG_LCD_CMD_ADDR   0x60000000u   /* D/CX = A19 low */
+#define CFG_LCD_DATA_ADDR  0x60080000u   /* D/CX = A19 high: 8-bit bus, HADDR[25:0] 1:1 (RM Table 40-3) */
+/* Mode 1 write (RM 40.4, Fig 40-4), HCLK 100 MHz = 10 ns: NWE low = DATAST, then 1 HCLK hold, next ADDSET with NWE high.
+ * Cycle = ADDSET + DATAST + 1 = 9 HCLK = 90 ns (twc >= 30). WRX low 50 ns (twrl >= 15), WRX high 40 ns (twrh >= 15),
+ * NE low to NWE low 30 ns (tcs >= 15), data setup 50 ns (tdst >= 10), hold 1 HCLK 10 ns (tdht >= 10). ILI9488 17.4.1 */
+#define CFG_LCD_ADDSET              3u
+#define CFG_LCD_DATAST              5u   /* RM: > 0 in mode 1 */
+#define CFG_LCD_BUSTURN             1u   /* NE high between transactions: tchw >= 0 */
+#define CFG_LCD_DMA_WORDS           1u   /* 1 = 32-bit DMA beats, FMC splits each into 4 byte writes, ascending address (RM 40.3) */
+
+/* DMA1 ch7: memory to FSMC, MEM2MEM (no request), fixed destination = the data address (RM 10.2). */
+#define CFG_DMA_LCD_CH              7u
+
+/* TE: panel tearing output on PD8, EXTI line 8, rising edge. EXTI15_8 is shared with RDY_AD (board/Ads1115). */
+#define CFG_LCD_TE_RATE_MS       1000u   /* 'lcd te' rate window */
+
+/* F24 shot: framebuffer to the PC over the console UART (USART7, DMA). Pieces of this many bytes. */
+#define CFG_SHOT_CHUNK           4096u   /* <= 65535 (DMA CNTR); CRC is computed this many bytes per pass */
+
+/* ============================================================ */
+/*  F21 Fold short guard, supply-drop fault (board/Protect)     */
+/*  F22 was dropped by the owner 2026-12-14                      */
+/* ============================================================ */
+#define CFG_ILIM_TRIP_MARGIN_MA    15u   /* over the applied limit by more than this: counts [I] CC offset is +3 mA (S9.1b) */
+#define CFG_ILIM_TRIP_MS            1u   /* ... for this long: trip */
+#define CFG_ILIM_SAMPLE_US        250u   /* IN2 read period while the guard is armed (K1 closed, LDO on) */
+#define CFG_ILIM_MAX_GAP_US       600u   /* a longer hole between reads restarts the count */
+#define CFG_ILIM_HOLDOFF_US      5000u   /* after the limit drops by the step below: the loop needs time */
+#define CFG_ILIM_HOLDOFF_STEP_MA   20u
+
+#define CFG_SUPPLY_LOW_MV       17000u   /* 24 V input under this with the buck on: fault [I] buck needs 15.8 V + dropout */
+#define CFG_SUPPLY_HYST_MV        500u   /* back above LOW + this: re-armed */
+#define CFG_SUPPLY_PERIOD_MS       10u   /* PSU_VMON read period */
+#define CFG_SUPPLY_MAX_AGE_MS     100u   /* a reading older than this is not used */
+#define CFG_SUPPLY_OK_MS            5u   /* PSU_OK low this long: fault */
+#define CFG_SUPPLY_PG_MS           30u   /* PG_LMR low this long after it was high: fault (tracking dip is 9 ms, S4) */

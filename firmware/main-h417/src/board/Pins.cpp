@@ -13,11 +13,17 @@ struct Row {
     uint8_t     pin;
     uint8_t     level;   /* the safe level, driven push-pull */
     const char *net;
+    bool        handed;  /* driven here first, then owned by another module: verify checks the mode only */
 };
 
 const Row kRows[] = {
-    {PIN_MOS_CTR1, LOW, "MOS_CTR1"},
-    {PIN_MOS_CTR2, LOW, "MOS_CTR2"},
+    {PIN_MOS_CTR1, LOW, "MOS_CTR1", true},   /* owned by ChargePump (range) */
+    {PIN_MOS_CTR2, LOW, "MOS_CTR2", true},
+    {PIN_CHRG_PWM, LOW, "CHRG_PWM", true},  /* pump FET gate: no pull, high burns the 470 R. Owned by ChargePump (TIM11) */
+    {PIN_EN_COS,   LOW, "EN_COS",   true},  /* R36 10 k is too weak: R71 current via D15 lifts it to 0.44 V and half-opens Q13. Owned by SourceEnable */
+    {PIN_RELAY_CTRL,     LOW, "RELAY_CTRL",     true},   /* K1 open. Owned by Relay */
+    {PIN_RELAY_CTRL_FET, LOW, "RELAY_CTRL_FET", true},   /* RLY1 open. Owned by Relay */
+    {PIN_RLY_FET,        LOW, "RLY_FET",        true},   /* discharge FET off. Owned by Relay */
 };
 constexpr uint8_t kRowCount = sizeof(kRows) / sizeof(kRows[0]);
 
@@ -49,13 +55,16 @@ Ladder::Status Pins::verify(char *detail, size_t n)
 {
     for (uint8_t i = 0; i < kRowCount; i++) {
         const Row &r = kRows[i];
+        if (r.handed) {
+            continue;   /* its owner's rung checks it */
+        }
         if (pinModeRead(r.pin) != OUTPUT || (uint8_t)digitalRead(r.pin) != r.level) {
             char p[6];
             snprintf(detail, n, "%s %s not held %s", pinName(r.pin, p, sizeof(p)), r.net, r.level ? "high" : "low");
             return Ladder::FAIL;
         }
     }
-    snprintf(detail, n, "%u unpulled controls held safe", kRowCount);
+    snprintf(detail, n, "%u controls driven", kRowCount);
     return Ladder::OK;
 }
 
@@ -69,6 +78,6 @@ void Pins::safeAll()
 }
 
 const Console::Cmd Pins::cmds[] = {
-    {"pins", "unpulled controls: mode and level", cmdPins},
+    {"pins", "held-low controls: mode and level", cmdPins},
 };
 const uint8_t Pins::kCmdCount = (uint8_t)(sizeof(Pins::cmds) / sizeof(Pins::cmds[0]));

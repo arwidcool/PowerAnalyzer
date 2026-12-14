@@ -1,0 +1,282 @@
+#include "board/SelfTest.h"
+
+#include <stdio.h>
+#include <string.h>
+
+#include "board/Ads1115.h"
+#include "board/Ovp.h"
+#include "board/Setpoints.h"
+#include "board/SourceEnable.h"
+#include "system/Arduino_h417.h"
+#include "system/Debug.h"
+#include "system/Fault.h"
+
+#include "board_config.h"
+#include "board_faults.h"
+#include "board_pins.h"
+
+namespace {
+
+enum class Kind : uint8_t { None, Command, EnableA, EnableB, Periodic };
+enum class St : uint8_t { Idle, Settle, Scan };
+
+Kind     s_kind = Kind::None;
+St       s_st   = St::Idle;
+bool     s_calOn;
+bool     s_calUser;        /* the console's cal state, put back after a run */
+uint32_t s_calMs;          /* millis() of the last cal switch change */
+uint32_t s_enMs;           /* millis() when phase B turned EN_COS on */
+uint32_t s_t0;             /* run start, for the time-out */
+uint32_t s_lastMs;         /* end of the last run */
+bool     s_scanDone;
+bool     s_scanOk;
+bool     s_passed;
+bool     s_lastPass;
+uint32_t s_runs;
+uint32_t s_fails;
+
+void scanDone(bool ok, void *)
+{
+    s_scanOk   = ok;
+    s_scanDone = true;
+}
+
+void start(Kind k)
+{
+    s_calUser  = s_calOn;
+    SelfTest::cal(true);
+    s_kind     = k;
+    s_st       = St::Settle;
+    s_t0       = millis();
+    s_scanDone = false;
+}
+
+void end()
+{
+    SelfTest::cal(s_calUser);
+    s_st     = St::Idle;
+    s_kind   = Kind::None;
+    s_lastMs = millis();
+}
+
+char *volts(char *b, size_t n, int32_t uvAtTap)   /* the tap reading as volts at OUT+ / SENSE+ */
+{
+    return Debug::fixed(b, n, (int32_t)((int64_t)uvAtTap * 1000 / CFG_DIV_OUT_PPM), 3);
+}
+
+/* EN_COS low, VSET 0, K1 open: a buffer failure with the LDO on */
+void shutDown(int32_t a, int32_t b, uint16_t diffMv)
+{
+    SourceEnable::cos(false);
+    Setpoints::vsetNow0();
+    Ovp::openK1();
+    s_passed = false;
+    Fault::raise(FAULT_SELFTEST, diffMv, faultRuntimeSeverity(FAULT_SELFTEST));
+    char x[16], y[16];
+    Debug::printf("\r\n  SELF-TEST FAIL: SENSE+ %s V, OUT+ %s V. EN_COS low, K1 open, VSET 0\r\n",
+                  volts(x, sizeof(x), a), volts(y, sizeof(y), b));
+}
+
+void evaluate(bool ok)
+{
+    const int32_t  a    = Ads1115::uv(0);   /* SENSE_DIV */
+    const int32_t  b    = Ads1115::uv(1);   /* OUT_DIV */
+    const uint32_t aa   = (uint32_t)(a < 0 ? -a : a);
+    const uint32_t bb   = (uint32_t)(b < 0 ? -b : b);
+    const uint32_t d    = (uint32_t)(a > b ? a - b : b - a);
+    const uint32_t m    = aa > bb ? aa : bb;
+    const uint32_t tol  = (uint32_t)((uint64_t)m * CFG_SELFTEST_TOL_PPM / 1000000u);
+    const uint32_t lim  = tol > CFG_SELFTEST_FLOOR_UV ? tol : CFG_SELFTEST_FLOOR_UV;
+    const bool     pass = ok && d <= lim;
+    const uint32_t dMv  = (uint32_t)((uint64_t)d * 1000u / CFG_DIV_OUT_PPM);
+    const uint16_t arg  = (uint16_t)(dMv > 65535u ? 65535u : dMv);
+    s_runs++;
+    s_lastPass = pass;
+    if (!pass) {
+        s_fails++;
+    }
+
+    if (s_kind == Kind::Command || (s_kind == Kind::EnableA && !pass)) {
+        char x[16], y[16], z[16], w[16];
+        if (!ok) {
+            Debug::printf("  selftest FAIL: ADS1115 read failed\r\n");
+        } else {
+            Debug::printf("  selftest %s  SENSE+ %s V  OUT+ %s V  diff %s V  limit %s V\r\n", pass ? "PASS" : "FAIL",
+                          volts(x, sizeof(x), a), volts(y, sizeof(y), b), volts(z, sizeof(z), (int32_t)d),
+                          volts(w, sizeof(w), (int32_t)lim));
+        }
+    }
+
+    switch (s_kind) {
+    case Kind::EnableA:
+        if (!pass) {
+            Fault::raise(FAULT_SELFTEST, arg, faultRuntimeSeverity(FAULT_SELFTEST));
+            Debug::printf("  refused: self-test FAIL, LDO stays off\r\n");
+            break;
+        }
+        if (const char *why = SourceEnable::cosApply()) {
+            Debug::printf("  refused: %s\r\n", why);
+            break;
+        }
+        Debug::printf("  LDO on at VSET 0, checking the OUT+ buffer\r\n");
+        s_kind     = Kind::EnableB;   /* cal stays closed */
+        s_enMs     = millis();
+        s_st       = St::Settle;
+        s_t0       = millis();
+        s_scanDone = false;
+        return;
+    case Kind::EnableB:
+    case Kind::Periodic:
+        if (pass) {
+            s_passed = true;
+            if (s_kind == Kind::EnableB) {
+                Debug::printf("\r\n  self-test PASS, LDO on\r\n");
+            }
+        } else {
+            shutDown(a, b, arg);
+        }
+        break;
+    case Kind::Command:
+        if (pass) {
+            s_passed = s_passed || SourceEnable::cosOn();
+        } else if (SourceEnable::cosOn()) {
+            shutDown(a, b, arg);
+        } else {
+            Fault::raise(FAULT_SELFTEST, arg, faultRuntimeSeverity(FAULT_SELFTEST));
+        }
+        break;
+    default:
+        break;
+    }
+    end();
+}
+
+void cmdCal(uint8_t argc, char **argv)
+{
+    if (argc >= 2) {
+        const bool v1 = strcmp(argv[1], "1") == 0;
+        if (!v1 && strcmp(argv[1], "0") != 0) {
+            Debug::printf("  cal [0|1]\r\n");
+            return;
+        }
+        if (s_st != St::Idle) {
+            Debug::printf("  self-test running, try again\r\n");
+            return;
+        }
+        SelfTest::cal(v1);
+        s_calUser = v1;
+    }
+    Debug::printf("  CAL_VOLT_MOS %s\r\n", s_calOn ? "high (OUT+ to SENSE+ closed)" : "low (open)");
+}
+
+void cmdSelftest(uint8_t, char **)
+{
+    if (s_st != St::Idle) {
+        Debug::printf("  self-test running, try again\r\n");
+        return;
+    }
+    if (!Ads1115::up()) {
+        Debug::printf("  ADS1115 down: 'check' for why\r\n");
+        return;
+    }
+    start(Kind::Command);
+    Debug::printf("  cal 1, %u ms settle, then SENSE_DIV vs OUT_DIV\r\n", (unsigned)CFG_ADS_SETTLE_MS);
+}
+
+}  // namespace
+
+void SelfTest::cal(bool on)
+{
+    digitalWrite(PIN_CAL_VOLT_MOS, on ? HIGH : LOW);
+    if (on != s_calOn) {
+        s_calMs = millis();
+    }
+    s_calOn = on;
+}
+
+bool SelfTest::calOn() { return s_calOn; }
+bool SelfTest::running() { return s_st != St::Idle; }
+bool SelfTest::passed() { return s_passed; }
+
+const char *SelfTest::requestEnable()
+{
+    if (s_st != St::Idle) return "self-test running, try again";
+    if (!Ads1115::up()) return "ADS1115 down: no self-test";
+    if (!Ovp::ready()) return "TPC51701 down: no OVP";
+    start(Kind::EnableA);
+    return nullptr;
+}
+
+void SelfTest::cancelEnable()
+{
+    if (s_kind == Kind::EnableA) {
+        end();
+    }
+}
+
+void SelfTest::task()
+{
+    const uint32_t now = millis();
+    if (s_st == St::Idle) {
+        if (SourceEnable::cosOn() && Ads1115::up() && (uint32_t)(now - s_lastMs) >= CFG_SELFTEST_PERIOD_MS) {
+            start(Kind::Periodic);
+        }
+        if (!SourceEnable::cosOn()) {
+            s_passed = false;
+        }
+        return;
+    }
+    if ((s_kind == Kind::EnableB || s_kind == Kind::Periodic) && !SourceEnable::cosOn()) {
+        end();   /* LDO turned off meanwhile: nothing left to guard */
+        return;
+    }
+    if (s_st == St::Settle) {
+        const bool settled = (uint32_t)(now - s_calMs) >= CFG_ADS_SETTLE_MS &&
+                             (s_kind != Kind::EnableB || (uint32_t)(now - s_enMs) >= CFG_ADS_SETTLE_MS);
+        if (settled && Ads1115::scan(0x03u, scanDone, nullptr)) {
+            s_st = St::Scan;
+        } else if ((uint32_t)(now - s_t0) > CFG_SELFTEST_TIMEOUT_MS) {
+            evaluate(false);   /* ADS1115 never free */
+        }
+        return;
+    }
+    if (s_scanDone) {
+        s_scanDone = false;
+        evaluate(s_scanOk);
+    }
+}
+
+void SelfTest::safe()
+{
+    s_st   = St::Idle;
+    s_kind = Kind::None;
+    cal(false);
+    s_calUser = false;
+}
+
+Ladder::Status SelfTest::begin()
+{
+    digitalWrite(PIN_CAL_VOLT_MOS, LOW);   /* photo-MOS open: remote sense is not shorted */
+    pinMode(PIN_CAL_VOLT_MOS, OUTPUT);
+    s_calOn = false;
+    s_calMs = millis();
+    s_lastMs = millis();
+    return Ladder::OK;
+}
+
+Ladder::Status SelfTest::verify(char *detail, size_t n)
+{
+    if (pinModeRead(PIN_CAL_VOLT_MOS) != OUTPUT || (digitalRead(PIN_CAL_VOLT_MOS) != 0) != s_calOn) {
+        snprintf(detail, n, "CAL_VOLT_MOS not driven %s", s_calOn ? "high" : "low");
+        return Ladder::FAIL;
+    }
+    snprintf(detail, n, "CAL_VOLT_MOS %s, %lu runs %lu fails%s", s_calOn ? "high" : "low", (unsigned long)s_runs,
+             (unsigned long)s_fails, s_runs ? (s_lastPass ? ", last PASS" : ", last FAIL") : "");
+    return (s_runs && !s_lastPass) ? Ladder::WARN : Ladder::OK;
+}
+
+const Console::Cmd SelfTest::cmds[] = {
+    {"cal", "cal [0|1]: photo-MOS across OUT+ and SENSE+", cmdCal},
+    {"selftest", "selftest: OUT+ buffer check, SENSE_DIV vs OUT_DIV", cmdSelftest},
+};
+const uint8_t SelfTest::kCmdCount = (uint8_t)(sizeof(SelfTest::cmds) / sizeof(SelfTest::cmds[0]));

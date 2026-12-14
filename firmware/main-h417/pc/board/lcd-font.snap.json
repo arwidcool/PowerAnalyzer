@@ -1,0 +1,11 @@
+{
+ "title": "lcd-font",
+ "url": "file:///G:/Other computers/Main PC/Sebbe Module/SMU/PowerAnalyzer/firmware/main-h417/pc/board/lcd-font.src.html",
+ "width": 1040,
+ "height": 780,
+ "steps": [
+  {
+   "wait": 200
+  }
+ ]
+}

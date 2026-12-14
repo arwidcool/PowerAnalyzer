@@ -1,0 +1,38 @@
+/*
+ * board/Ovp.h - test stage S5: the firmware over-voltage window (CURRENT-SPEC 3g: software + relay only).
+ *
+ * While the buck is on (EN_LMR high), task() reads LDO_VOLT (TPC51701 IN3, OUT+_BUF x 0.153976) every
+ * CFG_OVP_PERIOD_US and checks each sample:
+ *   LDO on   OUT+ over the limit ('ovp <V>'), or over the setpoint window: envelope + CFG_OVP_MARGIN_MV
+ *            + CFG_OVP_MARGIN_PPM. The envelope follows the VSET code in the DAC up at once and down at
+ *            CFG_OVP_FALL_MV_PER_MS. A setpoint over the limit trips before the output gets there.
+ *   LDO off  OUT+ over the limit: a shorted pass element. EN_LMR goes low too.
+ * Trip: EN_COS low, VSET 0, K1 open (RELAY_CTRL low), FAULT_OVP. CFG_OVP_TRIP_COUNT samples in a row.
+ * Relay is mechanical: milliseconds. A dead OUT+ buffer is invisible here: SelfTest covers it.
+ * K1 belongs to board/Relay: openK1() goes through it.
+ */
+#pragma once
+
+#include <stddef.h>
+#include <stdint.h>
+
+#include "system/Console.h"
+#include "system/Ladder.h"
+
+class Ovp {
+public:
+    static Ladder::Status begin();
+    static Ladder::Status verify(char *detail, size_t n);
+    static void           task();
+    static void           safe();   /* K1 open */
+
+    static bool     ready();         /* the TPC51701 answers: the window can see OUT+ */
+    static void     openK1();
+    static uint32_t limitMv();
+    static uint32_t codeMv(uint16_t code);                /* OUT+ for a VSET code, uncalibrated */
+    static uint32_t targetMv();                          /* OUT+ for the VSET target, uncalibrated */
+    static bool     outMv(uint32_t &mv, uint32_t maxAgeMs);   /* last LDO_VOLT reading as OUT+, if fresh */
+
+    static const Console::Cmd cmds[];
+    static const uint8_t      kCmdCount;
+};

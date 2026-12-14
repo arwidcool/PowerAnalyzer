@@ -38,34 +38,13 @@ void setTime(uint8_t rung, uint16_t t01)
     }
 }
 
-/** Runs one rung and leaves its detail in s_detail. */
-Ladder::Status execute(const Ladder::Step &s, uint16_t &time01ms)
+/** The worse status wins: OK < WARN < FAIL < SKIP. */
+Ladder::Status worse(Ladder::Status a, Ladder::Status b) { return (b > a && b <= Ladder::SKIP) ? b : a; }
+
+/** Closes a rung: budget, detail, time. s_detail holds verify()'s words. */
+Ladder::Status finish(const Ladder::Step &s, Ladder::Status st, uint32_t t0us, uint16_t &time01ms)
 {
-    s_detail[0] = '\0';
-
-    const uint32_t t0 = Hal::micros();
-
-    Ladder::Status st = Ladder::OK;
-    if (s.begin) {
-        st = s.begin();
-    }
-
-    /* [!] verify() RUNS EVEN WHEN begin() FAILED, and the worse of the two
-     * wins. Skipping it on failure is the obvious reading of "begin then
-     * verify", and it is wrong: begin() returns a bare Status with nowhere to
-     * write a reason, so a failed rung would print "no detail" and tell the
-     * operator nothing. verify()'s whole job is to read the hardware and say
-     * what is true - which is exactly what is wanted when something did not
-     * come up. ABS is different: the part is documented-absent, so there is
-     * nothing to interrogate. */
-    if (st != Ladder::ABS && s.verify) {
-        const Ladder::Status v = s.verify(s_detail, sizeof(s_detail));
-        if (v > st) {
-            st = v;   /* OK < WARN < FAIL < SKIP - the worse one wins */
-        }
-    }
-
-    const uint32_t us = Hal::micros() - t0;
+    const uint32_t us = Hal::micros() - t0us;
     const uint32_t t  = (us + 50u) / 100u;             /* 0.1 ms units */
     time01ms = (t > 0xFFFFu) ? 0xFFFFu : (uint16_t)t;
 
@@ -140,6 +119,7 @@ const char *Ladder::statusName(Status s)
         case FAIL: return "FAIL";
         case SKIP: return "SKIP";
         case ABS:  return "ABS";
+        case WAIT: return "WAIT";
         default:   return "-";
     }
 }
@@ -255,61 +235,104 @@ void printFooter(const uint8_t *tally, uint32_t total01)
 
 }  // namespace
 
-Ladder::Verdict Ladder::run()
+namespace {
+
+/* The boot walk, one step per Ladder::task() call. */
+enum class Walk : uint8_t { Idle, Next, Waiting, Done };
+
+Walk     s_walk = Walk::Idle;
+uint8_t  s_i;
+uint8_t  s_tally[5];
+uint32_t s_total01;
+uint32_t s_t0us;
+uint32_t s_t0ms;
+Ladder::Status s_begin;   /* begin()'s status while the rung waits */
+
+}  // namespace
+
+void Ladder::start()
 {
     Debug::begin();
-
     s_verdict = Verdict::Ok;
-
     printHeader();
+    memset(s_tally, 0, sizeof(s_tally));
+    s_total01 = 0u;
+    s_i       = 0u;
+    s_walk    = Walk::Next;
+}
 
-    uint8_t  tally[5] = { 0, 0, 0, 0, 0 };
-    uint32_t total01  = 0;
+bool Ladder::task()
+{
+    if (s_walk == Walk::Done || s_walk == Walk::Idle) {
+        return s_walk == Walk::Done;
+    }
 
-    for (uint8_t i = 0; i < kStepCount; i++) {
-        const Step &s = kSteps[i];
+    const Step &s  = kSteps[s_i];
+    Status      st = OK;
+    uint16_t    t01 = 0u;
 
-        Status   st = OK;
-        uint16_t t01 = 0;
-
-        const Status need =
-            (s.needs == kNoRung) ? OK : status(s.needs);
-
+    if (s_walk == Walk::Next) {
+        const Status need = (s.needs == kNoRung) ? OK : status(s.needs);
+        s_detail[0] = '\0';
         if (need == FAIL || need == SKIP) {
             st  = SKIP;
             t01 = Debug::kNoTime;   /* it did not run; "--", not "0.0 ms" */
-            snprintf(s_detail, sizeof(s_detail), "requires: %s",
-                     rungName(s.needs));
+            snprintf(s_detail, sizeof(s_detail), "requires: %s", rungName(s.needs));
         } else {
-            st = execute(s, t01);
+            s_t0us  = Hal::micros();
+            s_t0ms  = Hal::millis();
+            s_begin = s.begin ? s.begin() : OK;
+            if (s_begin == WAIT) {
+                s_walk = Walk::Waiting;      /* verify() polled from the next pass */
+                return false;
+            }
+            /* [!] verify() RUNS EVEN WHEN begin() FAILED, and the worse of the two
+             * wins: begin() has nowhere to write a reason, verify() reads the hardware
+             * and says what is true. ABS: documented-absent, nothing to interrogate. */
+            st = s_begin;
+            if (st != ABS && s.verify) {
+                const Status v = s.verify(s_detail, sizeof(s_detail));
+                st = worse(st, v == WAIT ? FAIL : v);
+            }
+            st = finish(s, st, s_t0us, t01);
         }
-
-        setStatus(s.rung, st);
-        setTime(s.rung, t01);
-        applyVerdict(s, st);
-
-        if ((uint8_t)st < 5u) {
-            tally[(uint8_t)st]++;
+    } else { /* Walk::Waiting */
+        s_detail[0] = '\0';
+        Status v = s.verify ? s.verify(s_detail, sizeof(s_detail)) : OK;
+        if (v == WAIT) {
+            if (Hal::millis() - s_t0ms < (uint32_t)s.budget_ms) {
+                return false;                /* not yet: next pass */
+            }
+            v = FAIL;                        /* out of budget: verify()'s words say why */
         }
-        if (t01 != Debug::kNoTime) {
-            total01 += t01;
-        }
-
-        Debug::row(kPhaseTag[(uint8_t)s.phase], s.name, statusName(st), t01,
-                   s_detail);
-
-        /* A Critical rung that did not come up means the board is not in a
-         * state anyone should keep driving. Safe state now, not after the
-         * rest of the table has powered things on top of it. */
-        if (s_verdict == Verdict::Failed) {
-            safeState();
-            break;
-        }
+        st = finish(s, v, s_t0us, t01);
     }
 
-    printFooter(tally, total01);
+    setStatus(s.rung, st);
+    setTime(s.rung, t01);
+    applyVerdict(s, st);
+    if ((uint8_t)st < 5u) {
+        s_tally[(uint8_t)st]++;
+    }
+    if (t01 != Debug::kNoTime) {
+        s_total01 += t01;
+    }
+    Debug::row(kPhaseTag[(uint8_t)s.phase], s.name, statusName(st), t01, s_detail);
 
-    return s_verdict;
+    s_walk = Walk::Next;
+    s_i++;
+    /* A Critical rung that did not come up: safe state now, not after the rest of the
+     * table has powered things on top of it. */
+    if (s_verdict == Verdict::Failed) {
+        safeState();
+        s_i = kStepCount;
+    }
+    if (s_i >= kStepCount) {
+        printFooter(s_tally, s_total01);
+        s_walk = Walk::Done;
+        return true;
+    }
+    return false;
 }
 
 void Ladder::reprint()

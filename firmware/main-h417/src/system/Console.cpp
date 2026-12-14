@@ -68,11 +68,15 @@ void cmdRetain(uint8_t, char **) { conbatRetainReport(); }
 void cmdSleep(uint8_t argc, char **argv) { conbatSleepCommand(argc, argv); }
 void cmdStay(uint8_t, char **)   { conbatStayCommand(); }
 
+/* `reboot` is carried out by task() once the reply has left the TX ring, or after CFG_REBOOT_DRAIN_MS. */
+bool     s_rebootPending;
+uint32_t s_rebootAt;
+
 void cmdReboot(uint8_t, char **)
 {
     Debug::print("  rebooting\r\n");
-    Hal::delayMs(5);
-    Hal::reboot();
+    s_rebootPending = true;
+    s_rebootAt      = Hal::millis() + CFG_REBOOT_DRAIN_MS;
 }
 
 /* The image as its .bin file holds it: the size and CRC-32 (zlib's) the Flash Tool compares with a file, without
@@ -212,6 +216,10 @@ void help()
 
 void task()
 {
+    Hal::dbgPoll();
+    if (s_rebootPending && (Hal::dbgTxIdle() || (int32_t)(Hal::millis() - s_rebootAt) >= 0)) {
+        Hal::reboot();
+    }
     while (Hal::dbgAvailable() > 0) {
         const int c = Hal::dbgRead();
         if (c < 0) {

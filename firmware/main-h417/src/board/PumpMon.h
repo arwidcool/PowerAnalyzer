@@ -1,0 +1,25 @@
+/*
+ * board/PumpMon.h - test stage S7 step 7.3: the charge-pump rail CHR_PMP_VCC on the MCU's own ADC.
+ *
+ * CHR_PMP_VMON (PC5 = ADC_IN15) = CHR_PMP_VCC x 10 k / 110 k. ADC1, 12 bit, VREFP on +2.5_VREF (netlist), so
+ * full scale is 2.5 V at the pin, 27.5 V on the rail. ADCCLK = HCLK / 2 = 50 MHz, 239.5-cycle sample.
+ * begin() powers ADC1 up; task() runs the RM calibration (RSTCAL, then CAL), then one software-started
+ * conversion every CFG_PUMP_VMON_PERIOD_MS, each step checked once per pass. Never waits.
+ * RM 11.2.2, 11.3; docs/bringup/S7-firmware-notes.md.
+ */
+#pragma once
+
+#include <stddef.h>
+#include <stdint.h>
+
+#include "system/Ladder.h"
+
+class PumpMon {
+public:
+    static Ladder::Status begin();
+    static Ladder::Status verify(char *detail, size_t n);
+    static void           task();
+
+    /** CHR_PMP_VCC in mV, if a reading is no older than maxAgeMs. sat = the ADC is at full scale. */
+    static bool mv(uint32_t &mv, bool &sat, uint32_t maxAgeMs);
+};

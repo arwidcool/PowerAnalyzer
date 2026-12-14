@@ -1,0 +1,159 @@
+#include "board/PumpMon.h"
+
+#include <stdio.h>
+
+#include "system/Arduino_h417.h"
+#include "system/Debug.h"
+
+#include "board_config.h"
+#include "board_pins.h"
+
+namespace {
+
+enum class St : uint8_t { Off, Stab, RstCal, Cal, Idle, Conv, Down };
+
+static_assert(CFG_PUMP_ADCCLK_HZ >= 14000000u && CFG_PUMP_ADCCLK_HZ <= 80000000u, "ADCCLK outside 14..80 MHz");
+
+St          s_st = St::Off;
+uint32_t    s_t0Us;              /* micros() at the start of the current step */
+uint32_t    s_lastMs;            /* millis() at the last conversion start */
+const char *s_why = "not started";
+uint16_t    s_calCode;
+uint16_t    s_code;
+uint32_t    s_codeMs;
+bool        s_have;
+uint32_t    s_convs;
+uint32_t    s_timeouts;
+
+uint32_t mvOf(uint16_t code)
+{
+    const uint64_t uvPin = ((uint64_t)code * CFG_VREF_UV) >> CFG_PUMP_ADC_BITS;
+    return (uint32_t)(uvPin * 1000u / CFG_PUMP_VMON_DIV_PPM);
+}
+
+void down(const char *why)
+{
+    s_why = why;
+    s_st  = St::Down;
+}
+
+void start()
+{
+    s_lastMs     = millis();
+    ADC1->STATR  = ~(uint32_t)ADC_EOC;             /* RW0: writing 0 clears EOC only */
+    ADC1->CTLR2 |= ADC_SWSTART;                    /* another bit changes: ADON rewrite starts nothing (RM 11.3.3) */
+    s_t0Us       = micros();
+    s_st         = St::Conv;
+}
+
+}  // namespace
+
+Ladder::Status PumpMon::begin()
+{
+    pinMode(PIN_CHR_PMP_VMON, INPUT_ANALOG);
+    if ((RCC->CFGR0 & CFG_RCC_PPRE2_DIV_BIT) != 0u) {
+        down("PPRE2 divides HCLK: ADCCLK not 50 MHz");
+        return Ladder::FAIL;
+    }
+    RCC->CFGR0 &= ~(RCC_ADCSRC | RCC_ADCPRE);                    /* HCLK, /2 (RM 3.4.2) */
+    RCC_HB2PeriphClockCmd(RCC_HB2Periph_ADC1, ENABLE);
+
+    ADC1->CTLR2   = 0u;                                          /* ADON 0: powered down while configured */
+    ADC1->CTLR1   = 0u;                                          /* independent, x1 gain, no buffer, no scan */
+    ADC1->SAMPTR1 = ((uint32_t)CFG_PUMP_ADC_SMP << CFG_PUMP_ADC_SMP_SHIFT) | CFG_ADC_SAMPTR1_CALSMP;
+    ADC1->AUX     = 0u;                                          /* ADC_SMP_SEL15 0: 111 = 239.5 cycles */
+    ADC1->RSQR1   = 0u;                                          /* L = 0: one conversion */
+    ADC1->RSQR3   = CFG_PUMP_ADC_CH;                             /* SQ1 = IN15 */
+    ADC1->CTLR2   = CFG_ADC_CTLR2_LP | CFG_ADC_CTLR2_CAL_AUTO | CFG_ADC_CTLR2_CAL_VOL | CFG_ADC_EXTSEL_SWSTART |
+                  ADC_EXTTRIG | ADC_ADON;                        /* power on; tSTAB before calibration */
+    s_t0Us = micros();
+    s_have = false;
+    s_st   = St::Stab;
+    return Ladder::WAIT;
+}
+
+void PumpMon::task()
+{
+    const uint32_t dt = micros() - s_t0Us;
+    switch (s_st) {
+    case St::Stab:
+        if (dt >= CFG_PUMP_ADC_STAB_US) {
+            ADC1->CTLR2 |= ADC_RSTCAL;
+            s_t0Us = micros();
+            s_st   = St::RstCal;
+        }
+        break;
+    case St::RstCal:
+        if ((ADC1->CTLR2 & ADC_RSTCAL) == 0u) {
+            ADC1->CTLR2 |= ADC_CAL;
+            s_t0Us = micros();
+            s_st   = St::Cal;
+        } else if (dt > CFG_PUMP_ADC_CAL_TIMEOUT_US) {
+            down("RSTCAL never cleared");
+        }
+        break;
+    case St::Cal:
+        if ((ADC1->CTLR2 & ADC_CAL) == 0u) {
+            s_calCode = (uint16_t)ADC1->RDATAR;                  /* calibration code (RM 11.2.2); clears EOC */
+            start();
+        } else if (dt > CFG_PUMP_ADC_CAL_TIMEOUT_US) {
+            down("CAL never cleared");
+        }
+        break;
+    case St::Idle:
+        if ((uint32_t)(millis() - s_lastMs) >= CFG_PUMP_VMON_PERIOD_MS) {
+            start();
+        }
+        break;
+    case St::Conv:
+        if ((ADC1->STATR & ADC_EOC) != 0u) {
+            s_code   = (uint16_t)(ADC1->RDATAR & CFG_PUMP_ADC_MAX_CODE);   /* right aligned */
+            s_codeMs = millis();
+            s_have   = true;
+            s_convs++;
+            s_st = St::Idle;
+        } else if (dt > CFG_PUMP_ADC_CONV_TIMEOUT_US) {
+            s_timeouts++;
+            s_st = St::Idle;
+        }
+        break;
+    default:
+        break;
+    }
+}
+
+bool PumpMon::mv(uint32_t &mv, bool &sat, uint32_t maxAgeMs)
+{
+    if (!s_have || (uint32_t)(millis() - s_codeMs) > maxAgeMs) {
+        return false;
+    }
+    mv  = mvOf(s_code);
+    sat = s_code >= CFG_PUMP_ADC_MAX_CODE;
+    return true;
+}
+
+Ladder::Status PumpMon::verify(char *detail, size_t n)
+{
+    task();
+    if (s_st == St::Down || s_st == St::Off) {
+        snprintf(detail, n, "ADC1 %s", s_why);
+        return Ladder::FAIL;
+    }
+    if (!s_have) {
+        snprintf(detail, n, s_st == St::Stab || s_st == St::RstCal || s_st == St::Cal ? "ADC1 calibrating"
+                                                                                       : "first reading");
+        return Ladder::WAIT;
+    }
+    const bool clk = (RCC->HB2PCENR & RCC_HB2Periph_ADC1) != 0u;
+    const bool on  = (ADC1->CTLR2 & ADC_ADON) != 0u;
+    if (!clk || !on || pinModeRead(PIN_CHR_PMP_VMON) != INPUT_ANALOG) {
+        snprintf(detail, n, "ADC1 clk %u on %u, CHR_PMP_VMON analog %u", clk, on,
+                 pinModeRead(PIN_CHR_PMP_VMON) == INPUT_ANALOG);
+        return Ladder::FAIL;
+    }
+    char b[CFG_FIXED_WIDTH];
+    snprintf(detail, n, "CHR_PMP_VCC %s V, cal %u, %lu reads %lu timeouts",
+             Debug::fixed(b, sizeof(b), (int32_t)mvOf(s_code), 3), (unsigned)s_calCode, (unsigned long)s_convs,
+             (unsigned long)s_timeouts);
+    return s_timeouts ? Ladder::WARN : Ladder::OK;
+}

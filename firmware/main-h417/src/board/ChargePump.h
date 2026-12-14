@@ -1,0 +1,56 @@
+/*
+ * board/ChargePump.h - the range-FET gate supply (CHRG_PWM, PE0) and the forced range selection.
+ *
+ * CHRG_PWM: TIM11 CH1 PWM, 250 kHz, 15 % high (notes/smu-autorange-comparators.md: high = delivery; the 15 % is
+ * load-bearing, a steady high burns the 470 R). Off = PE0 back to a GPIO driven low.
+ * Range: MCU_OVERWRITE_MOS (PA11) high hands both bypass FETs to MOS_CTR1 (PA12) and MOS_CTR2 (PA10).
+ * LOW on a control = bypass FET on [I] (same sense as the comparator outputs). The FETs only switch with the pump on.
+ *   auto  overwrite low: the comparators decide (no load: both bypasses off, OUT+ through 202 R)
+ *   high  overwrite high, both controls low: both bypasses on, OUT+ through the 20 mR only
+ *   mid   overwrite high, MOS_CTR1 high, MOS_CTR2 low: 200 R bypassed, 2 R + 20 mR in series
+ *   low   overwrite high, both controls high: both bypasses off
+ * 'pump 0' is refused while K1 is closed and the output current (TPC51701 IN2, 20 mR) is over
+ * CFG_PUMP_OFF_MAX_MA or has no fresh reading: pump off forces the load through the 200 R 0805.
+ * pump(false) itself stays unconditional for safe(), safeState() and OVP.
+ * Mid hold (RangeCmp chatter fix): with range auto only, MOS_CTR1 high, MOS_CTR2 low, then MCU_OVERWRITE_MOS
+ * high. The selected range stays auto. range(), safe() and pump off clear it. releaseHoldIsr() is one GPIO
+ * write plus a flag, for the EXTI handler.
+ * High hold (MID_CMP chatter): with range auto only, MOS_CTR1 low, MOS_CTR2 low, then MCU_OVERWRITE_MOS high.
+ * From a mid hold it goes straight to high. The EXTI handler never releases it. Same clearing rules.
+ * stepMid(): the high hold's release step, MOS_CTR1 high with MCU_OVERWRITE_MOS still high (forced MID), so the
+ * 2 R amp and its HIGH_CMP filter see the load before the comparators take over.
+ * Boot: pump off, range auto. Never waits.
+ */
+#pragma once
+
+#include <stddef.h>
+#include <stdint.h>
+
+#include "system/Console.h"
+#include "system/Ladder.h"
+
+class ChargePump {
+public:
+    enum class Range : uint8_t { Auto, High, Mid, Low };
+    enum class Hold : uint8_t { None, Mid, High, Step };   /* Step: a high hold leaving through forced MID */
+
+    static Ladder::Status begin();
+    static Ladder::Status verify(char *detail, size_t n);
+    static void           safe();   /* pump off, range auto */
+
+    static void  pump(bool on);        /* unconditional: safety paths */
+    static const char *pumpOff();      /* console path: nullptr = off, else why refused */
+    static bool  pumpOn();
+    static void  range(Range r);
+    static Range rangeNow();
+
+    static bool holdMid(bool on);     /* on: true = held (range auto only); off: releases a mid hold */
+    static bool held();               /* mid hold */
+    static bool holdHigh(bool on);    /* on: true = held (range auto only); off: releases a high hold or step */
+    static bool stepMid();            /* high hold -> forced MID (Step); true = done */
+    static bool heldHigh();           /* high hold or its step */
+    static void releaseHoldIsr();     /* ISR-safe: MCU_OVERWRITE_MOS low, flag cleared */
+
+    static const Console::Cmd cmds[];
+    static const uint8_t      kCmdCount;
+};

@@ -41,13 +41,16 @@ void digitalWrite(uint8_t pin, uint8_t val);
 int  digitalRead(uint8_t pin);
 
 uint32_t millis();
+uint32_t tickPolled();   /* ticks millis() had to count itself: rising fast = tick interrupt not taken */
 uint32_t micros();
-void     delay(uint32_t ms);
+/* No delay(): the MAIN RULE (AGENTS.md) forbids waiting. Use a deadline checked in task(). */
 
 /* Not Arduino - what a verify() needs: the mode read back from the port registers, and its name. */
 uint8_t       pinModeRead(uint8_t pin);
 const char   *pinModeName(uint8_t mode);
 GPIO_TypeDef *pinPort(uint8_t pin);
+/** Hands a pin to a peripheral: AF number and GPIO mode (GPIO_Mode_AF_PP, or GPIO_Mode_IN_FLOATING for an input). */
+void          pinAlternate(uint8_t pin, uint8_t af, GPIOMode_TypeDef mode, GPIOSpeed_TypeDef speed);
 uint16_t      pinMask(uint8_t pin);
 
 /* The sketch, in src/v3f/main.cpp - called by this core's main(), as on stm32duino. */

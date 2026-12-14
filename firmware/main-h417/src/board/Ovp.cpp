@@ -1,0 +1,214 @@
+#include "board/Ovp.h"
+
+#include <stdio.h>
+#include <string.h>
+
+#include "board/Adc51701.h"
+#include "board/Relay.h"
+#include "board/Setpoints.h"
+#include "board/SourceEnable.h"
+#include "system/Arduino_h417.h"
+#include "system/Debug.h"
+#include "system/Fault.h"
+
+#include "board_config.h"
+#include "board_faults.h"
+#include "board_pins.h"
+
+namespace {
+
+uint32_t s_limitMv = CFG_OVP_DEFAULT_MV;
+uint32_t s_envMv;          /* setpoint envelope at OUT+ */
+uint32_t s_envMs;
+uint32_t s_lastUs;         /* micros() of the last sample request */
+bool     s_reqOpen;
+uint32_t s_lastMv;
+uint32_t s_lastMs;
+bool     s_haveSample;
+uint8_t  s_over;           /* samples in a row over the window */
+uint8_t  s_bad;            /* failed reads in a row */
+uint32_t s_samples;
+uint32_t s_trips;
+
+/* OUT+ for a VSET code, uncalibrated: VSET = 0.159824 x OUT+ + 8.501 mV (Setpoints vout law) */
+uint32_t codeToMv(uint16_t code)
+{
+    const uint64_t uv = ((uint64_t)code * CFG_VREF_UV) >> CFG_DAC8551_BITS;
+    return uv <= CFG_CV_OFFSET_UV ? 0u : (uint32_t)((uv - CFG_CV_OFFSET_UV) * 1000u / CFG_CV_GAIN_PPM);
+}
+
+uint32_t sentMv()
+{
+    const uint16_t c = Setpoints::vsetCode();
+    return c == 0xFFFFu ? 0u : codeToMv(c);   /* 0xFFFF = nothing written yet */
+}
+
+void trip(uint32_t mv, const char *why, bool passElement)
+{
+    SourceEnable::cos(false);
+    if (passElement) {
+        SourceEnable::lmr(false);
+    }
+    Setpoints::vsetNow0();
+    Ovp::openK1();
+    s_trips++;
+    s_over = 0u;
+    s_bad  = 0u;
+    Fault::raise(FAULT_OVP, (uint16_t)(mv > 65535u ? 65535u : mv), faultRuntimeSeverity(FAULT_OVP));
+    char a[12], b[12];
+    Debug::printf("\r\n  OVP TRIP: %s, %s V, limit %s V. EN_COS low%s, K1 open, VSET 0\r\n", why,
+                  Debug::fixed(a, sizeof(a), (int32_t)mv, 3), Debug::fixed(b, sizeof(b), (int32_t)s_limitMv, 3),
+                  passElement ? ", EN_LMR low" : "");
+}
+
+void onSample(bool ok, uint8_t, uint16_t code, void *)
+{
+    s_reqOpen = false;
+    if (!SourceEnable::lmrOn()) {
+        return;
+    }
+    const bool cos = SourceEnable::cosOn();
+    if (!ok) {
+        if (s_bad < 0xFFu) {
+            s_bad++;
+        }
+        if (s_bad >= CFG_OVP_BAD_MAX && cos) {
+            trip(0u, "no OUT+ reading", false);
+        }
+        return;
+    }
+    s_bad = 0u;
+    s_samples++;
+    const uint32_t mv = (uint32_t)((uint64_t)Adc51701::uvOf(code) * 1000u / CFG_DIV_LDO_VOLT_PPM);
+    s_lastMv          = mv;
+    s_lastMs          = millis();
+    s_haveSample      = true;
+
+    const uint32_t dt    = s_lastMs - s_envMs;
+    const uint32_t decay = dt * CFG_OVP_FALL_MV_PER_MS;
+    s_envMs              = s_lastMs;
+    s_envMv              = s_envMv > decay ? s_envMv - decay : 0u;
+    const uint32_t sent  = sentMv();
+    if (sent > s_envMv) {
+        s_envMv = sent;
+    }
+    const uint32_t win = s_envMv + CFG_OVP_MARGIN_MV + (uint32_t)((uint64_t)s_envMv * CFG_OVP_MARGIN_PPM / 1000000u);
+
+    const bool overLimit  = mv > s_limitMv;
+    const bool overWindow = cos && mv > win;
+    if (!overLimit && !overWindow) {
+        s_over = 0u;
+        return;
+    }
+    if (++s_over >= CFG_OVP_TRIP_COUNT) {
+        trip(mv, overLimit ? "OUT+ over limit" : "OUT+ over setpoint window", !cos);
+    }
+}
+
+/* "12.345" -> 12345, no float. False on junk or more than 3 decimals. */
+bool parseMilli(const char *s, uint32_t &out)
+{
+    uint32_t whole = 0u, frac = 0u, digits = 0u;
+    bool     dot = false, any = false;
+    for (; *s != '\0'; s++) {
+        if (*s == '.' && !dot) { dot = true; continue; }
+        if (*s < '0' || *s > '9' || whole > 100000u) return false;
+        any = true;
+        if (dot) {
+            if (++digits > 3u) return false;
+            frac = frac * 10u + (uint32_t)(*s - '0');
+        } else {
+            whole = whole * 10u + (uint32_t)(*s - '0');
+        }
+    }
+    for (; digits < 3u; digits++) frac *= 10u;
+    out = whole * 1000u + frac;
+    return any;
+}
+
+void cmdOvp(uint8_t argc, char **argv)
+{
+    char a[12], b[12];
+    if (argc >= 2) {
+        uint32_t mv;
+        if (!parseMilli(argv[1], mv) || mv < CFG_OVP_LIMIT_MIN_MV || mv > CFG_OVP_LIMIT_MAX_MV) {
+            Debug::printf("  usage: ovp <%s..%s> V\r\n", Debug::fixed(a, sizeof(a), CFG_OVP_LIMIT_MIN_MV, 3),
+                          Debug::fixed(b, sizeof(b), CFG_OVP_LIMIT_MAX_MV, 3));
+            return;
+        }
+        s_limitMv = mv;
+    }
+    Debug::printf("  OVP limit %s V, window setpoint + %s V + %u %%", Debug::fixed(a, sizeof(a), (int32_t)s_limitMv, 3),
+                  Debug::fixed(b, sizeof(b), CFG_OVP_MARGIN_MV, 3), (unsigned)(CFG_OVP_MARGIN_PPM / 10000u));
+    if (s_haveSample) {
+        Debug::printf(", OUT+ %s V", Debug::fixed(a, sizeof(a), (int32_t)s_lastMv, 3));
+    }
+    Debug::printf(", trips %lu%s\r\n", (unsigned long)s_trips, Ovp::ready() ? "" : ", TPC51701 DOWN");
+}
+
+}  // namespace
+
+uint32_t Ovp::limitMv() { return s_limitMv; }
+bool     Ovp::ready() { return Adc51701::up(); }
+void     Ovp::openK1() { Relay::openK1(); }
+uint32_t Ovp::codeMv(uint16_t code) { return codeToMv(code); }
+uint32_t Ovp::targetMv() { return codeToMv(Setpoints::vsetTargetCode()); }
+bool     Ovp::outMv(uint32_t &mv, uint32_t maxAgeMs)
+{
+    if (!s_haveSample || (uint32_t)(millis() - s_lastMs) > maxAgeMs) {
+        return false;
+    }
+    mv = s_lastMv;
+    return true;
+}
+void     Ovp::safe() { openK1(); }
+
+void Ovp::task()
+{
+    if (!Adc51701::up()) {
+        return;
+    }
+    if (!SourceEnable::lmrOn()) {
+        s_envMv = 0u;
+        s_envMs = millis();
+        s_over  = 0u;
+        s_bad   = 0u;
+        return;
+    }
+    if (SourceEnable::cosOn()) {
+        const uint32_t tgt = codeToMv(Setpoints::vsetTargetCode());
+        if (tgt > s_limitMv) {
+            trip(tgt, "setpoint over limit", false);   /* refused before the output moves */
+            return;
+        }
+    }
+    if (!s_reqOpen && (uint32_t)(micros() - s_lastUs) >= CFG_OVP_PERIOD_US &&
+        Adc51701::read(CFG_ADC_CH_LDO_VOLT, onSample, nullptr)) {
+        s_reqOpen = true;
+        s_lastUs  = micros();
+    }
+}
+
+Ladder::Status Ovp::begin()
+{
+    s_limitMv = CFG_OVP_DEFAULT_MV;
+    s_envMs   = millis();
+    return Ladder::OK;
+}
+
+Ladder::Status Ovp::verify(char *detail, size_t n)
+{
+    char a[12];
+    if (!ready()) {
+        snprintf(detail, n, "TPC51701 down: OVP blind, 'en cos 1' refused");
+        return Ladder::FAIL;
+    }
+    snprintf(detail, n, "limit %s V, K1 open, %lu samples %lu trips", Debug::fixed(a, sizeof(a), (int32_t)s_limitMv, 3),
+             (unsigned long)s_samples, (unsigned long)s_trips);
+    return Ladder::OK;
+}
+
+const Console::Cmd Ovp::cmds[] = {
+    {"ovp", "ovp [V]: over-voltage limit, trips EN_COS and K1", cmdOvp},
+};
+const uint8_t Ovp::kCmdCount = (uint8_t)(sizeof(Ovp::cmds) / sizeof(Ovp::cmds[0]));

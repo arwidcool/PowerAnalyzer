@@ -1,0 +1,355 @@
+#include "board/Ads1115.h"
+
+#include <stdio.h>
+#include <string.h>
+
+#include "board/I2c4.h"
+#include "board/LcdBus_h417.h"
+#include "system/Arduino_h417.h"
+#include "system/Debug.h"
+
+#include "board_config.h"
+#include "board_pins.h"
+
+namespace {
+
+constexpr uint8_t  kRdyBit  = (uint8_t)(PIN_RDY_AD & 15u);
+constexpr uint32_t kRdyLine = 1u << kRdyBit;
+static_assert(kRdyBit >= 8u, "RDY_AD handler is EXTI15_8");
+
+const uint8_t     kPga[4]  = {CFG_ADS_PGA_AIN0, CFG_ADS_PGA_AIN1, CFG_ADS_PGA_AIN2, CFG_ADS_PGA_AIN3};
+const char *const kNet[4]  = {"SENSE_DIV", "OUT_DIV", "SENSE-", "+2.5_VREF"};
+
+enum class St : uint8_t { Off, Init, Idle, Next, Cfg, Conv, Read };
+
+/* boot: RDY mode, then read Config, Lo_thresh, Hi_thresh back */
+struct Op {
+    uint8_t  reg;
+    bool     write;
+    uint16_t val;
+};
+const Op kInit[] = {
+    {CFG_ADS_REG_LO, true, CFG_ADS_LO_RDY},
+    {CFG_ADS_REG_HI, true, CFG_ADS_HI_RDY},
+    {CFG_ADS_REG_CFG, false, 0u},
+    {CFG_ADS_REG_LO, false, 0u},
+    {CFG_ADS_REG_HI, false, 0u},
+};
+constexpr uint8_t kInitCount = sizeof(kInit) / sizeof(kInit[0]);
+
+St                s_st = St::Off;
+bool              s_up;
+bool              s_bootDone;
+bool              s_initFail;
+uint8_t           s_initIdx;
+uint16_t          s_readBack[3];    /* Config, Lo_thresh, Hi_thresh */
+uint8_t           s_readIdx;
+
+bool              s_inFlight;
+volatile bool     s_opDone;
+volatile bool     s_opOk;
+uint8_t           s_opRx[2];
+volatile bool     s_rdy;
+volatile uint32_t s_rdyEdges;
+uint32_t          s_rdyMiss;
+
+uint8_t           s_pending;        /* channels still to convert */
+uint8_t           s_ch;
+uint32_t          s_t0;             /* conversion start */
+uint32_t          s_scanT0;
+Ads1115::ScanFn   s_scanFn;
+void             *s_scanCtx;
+uint32_t          s_scans;
+uint32_t          s_scanFails;
+
+int16_t           s_code[4];
+uint32_t          s_tMs[4];
+uint8_t           s_valid;
+
+void opDone(bool ok, const uint8_t *rx, uint8_t nr, void *)
+{
+    if (ok && nr == 2u) {
+        s_opRx[0] = rx[0];
+        s_opRx[1] = rx[1];
+    }
+    s_opOk   = ok;
+    s_opDone = true;
+}
+
+bool startWrite(uint8_t reg, uint16_t val)
+{
+    const uint8_t tx[3] = {reg, (uint8_t)(val >> 8), (uint8_t)val};
+    return I2c4::start(CFG_ADS_ADDR, tx, 3u, 0u, opDone, nullptr);
+}
+
+bool startRead(uint8_t reg)
+{
+    const uint8_t tx[1] = {reg};
+    return I2c4::start(CFG_ADS_ADDR, tx, 1u, 2u, opDone, nullptr);
+}
+
+uint16_t cfgFor(uint8_t ch)
+{
+    return (uint16_t)(CFG_ADS_CFG_SINGLE | ((CFG_ADS_MUX_SE + ch) << 12) | ((uint16_t)kPga[ch] << 9));
+}
+
+void scanEnd(bool ok)
+{
+    s_st      = St::Idle;
+    s_pending = 0u;
+    if (!ok) {
+        s_scanFails++;
+    }
+    Ads1115::ScanFn fn = s_scanFn;
+    s_scanFn           = nullptr;
+    if (fn) {
+        fn(ok, s_scanCtx);
+    }
+}
+
+/* the I2C step that just finished */
+void after(bool ok)
+{
+    switch (s_st) {
+    case St::Init:
+        if (!ok) {
+            s_initFail = true;
+            s_bootDone = true;
+            s_st       = St::Idle;
+            return;
+        }
+        if (!kInit[s_initIdx].write && s_readIdx < 3u) {
+            s_readBack[s_readIdx++] = (uint16_t)((s_opRx[0] << 8) | s_opRx[1]);
+        }
+        if (++s_initIdx >= kInitCount) {
+            s_up       = s_readBack[1] == CFG_ADS_LO_RDY && s_readBack[2] == CFG_ADS_HI_RDY;
+            s_bootDone = true;
+            s_st       = St::Idle;
+        }
+        return;
+    case St::Cfg:
+        if (!ok) {
+            scanEnd(false);
+            return;
+        }
+        s_t0 = millis();
+        s_st = St::Conv;
+        return;
+    case St::Read:
+        if (!ok) {
+            scanEnd(false);
+            return;
+        }
+        s_code[s_ch] = (int16_t)((s_opRx[0] << 8) | s_opRx[1]);
+        s_tMs[s_ch]  = millis();
+        s_valid      = (uint8_t)(s_valid | (1u << s_ch));
+        s_pending    = (uint8_t)(s_pending & ~(1u << s_ch));
+        if (s_pending == 0u) {
+            s_scans++;
+            scanEnd(true);
+        } else {
+            s_st = St::Next;
+        }
+        return;
+    default:
+        return;
+    }
+}
+
+/* start the next I2C step, if its time has come and the bus takes it */
+void issue()
+{
+    switch (s_st) {
+    case St::Init: {
+        const Op &o = kInit[s_initIdx];
+        s_inFlight  = o.write ? startWrite(o.reg, o.val) : startRead(o.reg);
+        return;
+    }
+    case St::Next: {
+        uint8_t ch = 0u;
+        for (; ch < 4u; ch++) {
+            if (s_pending & (1u << ch)) break;
+        }
+        s_ch  = ch;
+        s_rdy = false;                                  /* the edge we want comes after this write */
+        if (startWrite(CFG_ADS_REG_CFG, cfgFor(ch))) {
+            s_inFlight = true;
+            s_st       = St::Cfg;
+        }
+        return;
+    }
+    case St::Conv: {
+        const bool late = (uint32_t)(millis() - s_t0) >= CFG_ADS_CONV_TIMEOUT_MS;
+        if (!s_rdy && !late) {
+            return;
+        }
+        if (startRead(CFG_ADS_REG_CONV)) {
+            if (!s_rdy) {
+                s_rdyMiss++;                            /* no RDY_AD edge: read on time instead */
+            }
+            s_inFlight = true;
+            s_st       = St::Read;
+        }
+        return;
+    }
+    default:
+        return;
+    }
+}
+
+void printUv(int32_t uv)
+{
+    char b[16];
+    Debug::printf("%10s V", Debug::fixed(b, sizeof(b), uv, 6));
+}
+
+void cmdDone(bool ok, void *)
+{
+    if (!ok) {
+        Debug::printf("  ADS1115 read failed\r\n");
+        return;
+    }
+    for (uint8_t ch = 0u; ch < 4u; ch++) {
+        Debug::printf("  AIN%u %-9s", ch, kNet[ch]);
+        printUv(Ads1115::uv(ch));
+        if (ch < 2u) {
+            Debug::printf("  %s", ch == 0u ? "SENSE+" : "OUT+  ");
+            printUv((int32_t)((int64_t)Ads1115::uv(ch) * 1000000 / CFG_DIV_OUT_PPM));
+        }
+        Debug::printf("\r\n");
+    }
+    const int32_t a = Ads1115::uv(0), b = Ads1115::uv(1);
+    const int32_t m = (a > b ? a : b) < 1 ? 1 : (a > b ? a : b);
+    const int32_t d = a > b ? a - b : b - a;
+    char          p[16];
+    Debug::printf("  SENSE_DIV - OUT_DIV %s %%  (RDY misses %lu)\r\n",
+                  Debug::fixed(p, sizeof(p), (int32_t)((int64_t)d * 100000 / m), 3), (unsigned long)s_rdyMiss);
+}
+
+void cmdAds(uint8_t, char **)
+{
+    if (!s_up) {
+        Debug::printf("  ADS1115 down: 'check' for why\r\n");
+        return;
+    }
+    if (!Ads1115::scan(0x0Fu, cmdDone, nullptr)) {
+        Debug::printf("  busy, try again\r\n");
+    }
+}
+
+}  // namespace
+
+extern "C" void EXTI15_8_IRQHandler(void) __attribute__((interrupt("WCH-Interrupt-fast")));
+extern "C" void EXTI15_8_IRQHandler(void)
+{
+    if (EXTI->INTFR & kRdyLine) {
+        EXTI->INTFR = kRdyLine;
+        s_rdy = true;
+        s_rdyEdges++;
+    }
+    LcdBusH417::teIrq();   /* EXTI15_8 is shared: line 8 = TE from the display (board/LcdBus_h417) */
+}
+
+namespace Ads1115 {
+
+Ladder::Status begin()
+{
+    pinMode(PIN_RDY_AD, INPUT);                         /* open drain on the ADS1115, pull-up on the board */
+    RCC_HB2PeriphClockCmd(RCC_HB2Periph_AFIO, ENABLE);
+    GPIO_EXTILineConfig((uint8_t)(PIN_RDY_AD >> 4), kRdyBit);
+    EXTI->RTENR &= ~kRdyLine;
+    EXTI->FTENR |= kRdyLine;                            /* COMP_POL 0: RDY falls at the end of a conversion */
+    EXTI->INTFR  = kRdyLine;
+    EXTI->INTENR |= kRdyLine;
+    NVIC_EnableIRQ(EXTI15_8_IRQn);
+
+    s_initIdx  = 0u;
+    s_readIdx  = 0u;
+    s_bootDone = false;
+    s_initFail = false;
+    s_up       = false;
+    s_st       = St::Init;
+    task();
+    return Ladder::WAIT;
+}
+
+Ladder::Status verify(char *detail, size_t n)
+{
+    I2c4::task();
+    task();
+    if (!s_bootDone) {
+        snprintf(detail, n, "reading thresholds back");
+        return Ladder::WAIT;
+    }
+    if (s_initFail) {
+        snprintf(detail, n, "no ACK from 0x%02X", CFG_ADS_ADDR);
+        return Ladder::FAIL;
+    }
+    if (!s_up) {
+        snprintf(detail, n, "thresholds read 0x%04X/0x%04X, want RDY mode", s_readBack[1], s_readBack[2]);
+        return Ladder::FAIL;
+    }
+    if ((EXTI->INTENR & kRdyLine) == 0u || (EXTI->FTENR & kRdyLine) == 0u) {
+        snprintf(detail, n, "RDY_AD interrupt not armed");
+        return Ladder::FAIL;
+    }
+    snprintf(detail, n, "0x%02X, RDY mode, cfg 0x%04X, %lu scans, %lu RDY misses", CFG_ADS_ADDR, s_readBack[0],
+             (unsigned long)s_scans, (unsigned long)s_rdyMiss);
+    return (s_rdyMiss || s_scanFails) ? Ladder::WARN : Ladder::OK;
+}
+
+void task()
+{
+    if (s_st == St::Off) {
+        return;
+    }
+    if (s_inFlight) {
+        if (!s_opDone) {
+            return;                                     /* I2c4 ends every transfer, a timeout included */
+        }
+        s_inFlight = false;
+        s_opDone   = false;
+        after(s_opOk);
+    }
+    if ((s_st == St::Next || s_st == St::Conv) && (uint32_t)(millis() - s_scanT0) > CFG_ADS_SCAN_TIMEOUT_MS) {
+        scanEnd(false);                                 /* bus never free */
+        return;
+    }
+    issue();
+}
+
+bool scan(uint8_t mask, ScanFn done, void *ctx)
+{
+    mask &= 0x0Fu;
+    if (!s_up || s_st != St::Idle || mask == 0u) {
+        return false;
+    }
+    s_pending = mask;
+    s_scanFn  = done;
+    s_scanCtx = ctx;
+    s_scanT0  = millis();
+    s_st      = St::Next;
+    return true;
+}
+
+bool busy() { return s_st != St::Idle; }
+bool up() { return s_up; }
+
+int32_t uv(uint8_t ch)
+{
+    ch &= 3u;
+    return (int32_t)((int64_t)s_code[ch] * CFG_ADS_FSR_UV(kPga[ch]) / 32768);
+}
+
+uint32_t ageMs(uint8_t ch)
+{
+    ch &= 3u;
+    return (s_valid & (1u << ch)) ? (uint32_t)(millis() - s_tMs[ch]) : UINT32_MAX;
+}
+
+const Console::Cmd cmds[] = {
+    {"ads", "ads: ADS1115 AIN0-AIN3, OUT+ and SENSE+ from the taps", cmdAds},
+};
+const uint8_t kCmdCount = (uint8_t)(sizeof(cmds) / sizeof(cmds[0]));
+
+}  // namespace Ads1115

@@ -1,7 +1,22 @@
 #include "App.h"
 
+#include "board/Ads1115.h"
+#include "board/Adc51701.h"
 #include "board/Cores.h"
+#include "board/Display.h"
+#include "board/I2c4.h"
+#include "board/OutCurrent.h"
+#include "board/Ovp.h"
+#include "board/Protect.h"
+#include "board/PumpMon.h"
+#include "board/RangeCmp.h"
+#include "board/Relay.h"
+#include "board/SelfTest.h"
 #include "board/Pins.h"
+#include "board/Setpoints.h"
+#include "board/ChargePump.h"
+#include "board/SourceEnable.h"
+#include "board/Spi2.h"
 #include "board_config.h"
 #include "board_info.h"
 #include "system/Console.h"
@@ -34,13 +49,40 @@ void begin(uint64_t faults)
     /* Console LAST: begin() prints the prompt. */
     Console::begin();
     Console::add(Pins::cmds, Pins::kCmdCount);
+    Console::add(Setpoints::cmds, Setpoints::kCmdCount);
+    Console::add(SourceEnable::cmds, SourceEnable::kCmdCount);
+    Console::add(ChargePump::cmds, ChargePump::kCmdCount);
+    Console::add(Spi2::cmds, Spi2::kCmdCount);
+    Console::add(I2c4::cmds, I2c4::kCmdCount);
+    Console::add(Ads1115::cmds, Ads1115::kCmdCount);
+    Console::add(Adc51701::cmds, Adc51701::kCmdCount);
+    Console::add(SelfTest::cmds, SelfTest::kCmdCount);
+    Console::add(Ovp::cmds, Ovp::kCmdCount);
+    Console::add(Relay::cmds, Relay::kCmdCount);
+    Console::add(RangeCmp::cmds, RangeCmp::kCmdCount);
     Console::add(Cores::cmds, Cores::kCmdCount);
     Console::add(Fault::cmds, Fault::kCmdCount);
+    Console::add(Protect::cmds, Protect::kCmdCount);
+    Display::begin();   /* F23/F24: framebuffer only; 'lcd init' starts the panel */
+    Console::add(Display::cmds, Display::kCmdCount);
 }
 
 void task()
 {
     Console::task();
+    Setpoints::task();
+    SourceEnable::task();
+    I2c4::task();
+    Ads1115::task();
+    Adc51701::task();   /* before Ovp: a console 'adc' read goes first */
+    Ovp::task();
+    OutCurrent::task();   /* after Ovp: a due OVP sample goes first */
+    Protect::task();      /* F21 rides on OutCurrent reads; supply-drop watch */
+    PumpMon::task();
+    SelfTest::task();
+    Relay::task();
+    RangeCmp::task();
+    Display::task();
 }
 
 void haltSafe()
@@ -50,10 +92,29 @@ void haltSafe()
     Debug::line("FAULT", "console stays up: 'faults', 'boot', 'check', 'pins' still answer.");
     Console::begin();
     Console::add(Pins::cmds, Pins::kCmdCount);
+    Console::add(Setpoints::cmds, Setpoints::kCmdCount);
+    Console::add(SourceEnable::cmds, SourceEnable::kCmdCount);
+    Console::add(ChargePump::cmds, ChargePump::kCmdCount);
+    Console::add(Spi2::cmds, Spi2::kCmdCount);
+    Console::add(I2c4::cmds, I2c4::kCmdCount);
+    Console::add(Ads1115::cmds, Ads1115::kCmdCount);
+    Console::add(Adc51701::cmds, Adc51701::kCmdCount);
+    Console::add(SelfTest::cmds, SelfTest::kCmdCount);
+    Console::add(Ovp::cmds, Ovp::kCmdCount);
+    Console::add(Relay::cmds, Relay::kCmdCount);
+    Console::add(RangeCmp::cmds, RangeCmp::kCmdCount);
     Console::add(Cores::cmds, Cores::kCmdCount);
     Console::add(Fault::cmds, Fault::kCmdCount);
     for (;;) {
         Console::task();
+        Setpoints::task();   /* VSET 0 still goes out in the safe state */
+        I2c4::task();        /* 'ads', 'adc', 'i2c' still answer */
+        Ads1115::task();
+        Adc51701::task();
+        Ovp::task();
+        OutCurrent::task();
+        PumpMon::task();
+        SelfTest::task();
     }
 }
 

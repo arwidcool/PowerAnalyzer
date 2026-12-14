@@ -1,0 +1,57 @@
+﻿// Host test for board/ProtectLogic.h. Build: see reports/F21-F22-supply-report.md
+#include <stdio.h>
+#include <initializer_list>
+#include "board/ProtectLogic.h"
+using namespace ProtectLogic;
+static int fails;
+#define CHECK(c) do { if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); fails++; } } while (0)
+
+// run samples every periodUs from t0 for durUs at ma; returns trip time (us from t0) or -1
+static int run(FoldTrip &f, uint32_t &t, uint32_t periodUs, uint32_t durUs, uint32_t ma, uint32_t lim)
+{
+    uint32_t t0 = t;
+    for (; t - t0 <= durUs; t += periodUs) if (f.sample(t, ma, lim)) { int r = (int)(t - t0); t += periodUs; return r; }
+    return -1;
+}
+int main()
+{
+    // ISET law: 1 mA limit code -> back to about 1 mA
+    for (uint32_t ma : {0u, 1u, 10u, 100u, 1000u, 3000u}) {
+        uint32_t v = maForIsetCode(0), c;
+        uint64_t iset = ((uint64_t)(CFG_CC_ZERO_UV + (uint64_t)ma * CFG_CC_UV_PER_MA)) * 1000000u / CFG_ISET_DIV_PPM;
+        c = (uint32_t)(iset * 4096u / CFG_VREF_UV);
+        v = maForIsetCode(c);
+        printf("code %u -> %u mA (want %u)\n", c, v, ma);
+        CHECK(v + 2u >= ma && v <= ma + 2u);
+    }
+    // trip timing, 100 us and 250 us sampling
+    for (uint32_t per : {100u, 250u}) {
+        FoldTrip f; f.reset(); uint32_t t = 5000;
+        int r = run(f, t, per, 3000, 67, 1);                       // short: 67 mA on a 1 mA limit
+        printf("period %u: trip at %d us\n", per, r);
+        CHECK(r >= 1000 && r < (int)(1000 + per));
+        f.reset(); t = 5000;
+        CHECK(run(f, t, per, 500, 67, 1) == -1);                    // 0.5 ms spike
+        CHECK(run(f, t, per, 2000, 5, 1) == -1);                    // back under: reset
+        CHECK(run(f, t, per, 500, 67, 1) == -1);                    // second 0.5 ms spike, no accumulation
+        f.reset();
+        CHECK(run(f, t, per, 5000, 16, 1) == -1);                   // margin 15 mA: 16 mA over 1 = at margin edge
+        CHECK(run(f, t, per, 5000, 15, 1) == -1);                   // under the margin
+        CHECK(run(f, t, per, 3000, 17, 1) >= 1000);                 // just over: trips
+    }
+    // gap restarts the count
+    { FoldTrip f; f.reset(); uint32_t t = 0; f.sample(t, 67, 1); t += 900; CHECK(!f.sample(t, 67, 1)); t += 1000; CHECK(!f.sample(t, 67, 1)); }
+    // limit lowered: hold-off, then trips
+    { FoldTrip f; f.reset(); uint32_t t = 0; CHECK(run(f, t, 250, 100, 500, 3000) == -1);
+      int r = run(f, t, 250, 20000, 500, 100); printf("limit drop: trip at %d us\n", r); CHECK(r >= (int)CFG_ILIM_HOLDOFF_US + 1000 - 250); }
+    // wrap of the microsecond counter
+    { FoldTrip f; f.reset(); uint32_t t = 0xFFFFFC00u; int r = run(f, t, 250, 3000, 67, 1); CHECK(r >= 1000 && r < 1250); }
+    // supply threshold with hysteresis
+    { SupplyLow s = {}; CHECK(!s.update(24000)); CHECK(!s.update(17000)); CHECK(s.update(16999)); CHECK(s.update(17400));
+      CHECK(s.update(17499)); CHECK(!s.update(17500)); CHECK(!s.update(17100)); CHECK(s.update(16000)); }
+    // held-for debounce (PG_LMR 30 ms: a 9 ms tracking dip does not trip)
+    { HeldFor h = {}; CHECK(!h.update(0, true, 30)); CHECK(!h.update(9, true, 30)); CHECK(!h.update(10, false, 30));
+      CHECK(!h.update(11, true, 30)); CHECK(!h.update(40, true, 30)); CHECK(h.update(41, true, 30)); }
+    printf(fails ? "FAILED %d\n" : "ALL PASS\n", fails);
+    return fails != 0;
+}

@@ -10,10 +10,22 @@
 
 #include "board_config.h"
 
+#include "board/Ads1115.h"
+#include "board/Adc51701.h"
 #include "board/Clock.h"
+#include "board/ChargePump.h"
 #include "board/Cores.h"
 #include "board/DebugUart.h"
+#include "board/I2c4.h"
+#include "board/Ovp.h"
 #include "board/Pins.h"
+#include "board/PumpMon.h"
+#include "board/RangeCmp.h"
+#include "board/Relay.h"
+#include "board/SelfTest.h"
+#include "board/Setpoints.h"
+#include "board/SourceEnable.h"
+#include "board/Spi2.h"
 #include "board/Vio.h"
 
 /* Append only - see the note above. */
@@ -23,6 +35,18 @@ enum class Rung : uint8_t {
     DebugUart,
     Pins,
     Cores,
+    Spi2,
+    Setpoints,
+    SourceEn,
+    ChargePump,
+    I2c4,
+    Ads1115,
+    Adc51701,
+    SelfTest,
+    Ovp,
+    Relay,
+    PumpMon,
+    RangeCmp,
     Count,
     None = Ladder::kNoRung
 };
@@ -43,6 +67,25 @@ constexpr L::Step L::kSteps[] = {
   { r(Rung::Pins),      Phase::Core,  "pins safe",   L::Critical, r(Rung::Vio),     10, Pins::begin,  Pins::verify,      nullptr,            nullptr           },
 /* --- the second core: a missing V5F image is a fault, not a hang ------------------------------------------------------------------------------------- */
   { r(Rung::Cores),     Phase::Core,  "v5f",         L::Degraded, r(Rung::Clock),  250, Cores::begin, Cores::verify,     nullptr,            nullptr           },
+/* --- source setpoints (test stage S1): reference on, VSET 0, ISET 0. EN_COS stays low ------------------------------------------------------------------ */
+  { r(Rung::Spi2),      Phase::Core,  "spi2",        L::Critical, r(Rung::Clock),   10, Spi2::begin,  Spi2::verify,      nullptr,            nullptr           },
+  { r(Rung::Setpoints), Phase::Core,  "setpoints",   L::Critical, r(Rung::Spi2),    CFG_SETPOINTS_BUDGET_MS, Setpoints::begin, Setpoints::verify, nullptr, nullptr },
+/* --- source enables (test stage S2): output buck held off until 'en lmr 1' --------------------------------------------------------------------------------- */
+  { r(Rung::SourceEn),  Phase::Core,  "source en",   L::Critical, r(Rung::Pins),    10, SourceEnable::begin, SourceEnable::verify, nullptr, nullptr },
+/* --- range-FET gate supply (CHRG_PWM on TIM11) and the forced range: pump off, range auto until the console says ---------------- */
+  { r(Rung::ChargePump), Phase::Core, "charge pump", L::Critical, r(Rung::Pins),    10, ChargePump::begin, ChargePump::verify, nullptr, nullptr },
+/* --- test stage S5: OUT+ buffer self-test and the OVP window. Degraded: without them 'en cos 1' is refused ------------------ */
+  { r(Rung::I2c4),      Phase::Core,  "i2c4",        L::Degraded, r(Rung::Clock),   10, I2c4::begin,  I2c4::verify,      nullptr,            nullptr           },
+  { r(Rung::Ads1115),   Phase::Core,  "ads1115",     L::Degraded, r(Rung::I2c4),    CFG_ADS_BOOT_BUDGET_MS, Ads1115::begin, Ads1115::verify, nullptr, nullptr },
+  { r(Rung::Adc51701),  Phase::Core,  "tpc51701",    L::Degraded, r(Rung::Spi2),    CFG_ADC_BOOT_BUDGET_MS, Adc51701::begin, Adc51701::verify, nullptr, nullptr },
+  { r(Rung::SelfTest),  Phase::Core,  "self-test",   L::Degraded, r(Rung::Pins),    10, SelfTest::begin, SelfTest::verify, nullptr,         nullptr           },
+  { r(Rung::Ovp),       Phase::Core,  "ovp",         L::Degraded, r(Rung::Pins),    10, Ovp::begin,   Ovp::verify,       nullptr,            nullptr           },
+/* --- test stage S6: K1 to the posts, the discharge path held off. Critical: an undriven relay pin is not safe ------------------ */
+  { r(Rung::Relay),     Phase::Core,  "relay",       L::Critical, r(Rung::Pins),    10, Relay::begin, Relay::verify,     nullptr,            nullptr           },
+/* --- test stage S7: CHR_PMP_VMON on ADC1 (VREFP = +2.5_VREF, so after the reference). Degraded: 'pump' says no reading -- */
+  { r(Rung::PumpMon),   Phase::Core,  "pump vmon",   L::Degraded, r(Rung::Setpoints), CFG_PUMP_BOOT_BUDGET_MS, PumpMon::begin, PumpMon::verify, nullptr, nullptr },
+/* --- test stage S8: HIGH_CMP and MID_CMP edges by interrupt. Degraded: read only, the comparators act in hardware ------- */
+  { r(Rung::RangeCmp),  Phase::Core,  "range cmp",   L::Degraded, r(Rung::Pins),    10, RangeCmp::begin, RangeCmp::verify, nullptr,         nullptr           },
 };
 /* clang-format on */
 
@@ -54,4 +97,10 @@ static_assert(sizeof(L::kSteps) / sizeof(L::kSteps[0]) == (size_t)Rung::Count, "
 void L::safeState()
 {
     Pins::safeAll();
+    SourceEnable::safe();
+    ChargePump::safe();
+    Setpoints::safe();
+    SelfTest::safe();
+    Ovp::safe();
+    Relay::safe();
 }

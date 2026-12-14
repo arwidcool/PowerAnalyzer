@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Flash a V5F + V3F image pair, open serial, reset, print what the board says in the first SECONDS.
+# Usage: tools/flash_run.sh build|prev|known-good [SECONDS=8] [COMPORT=COM17]   (flashes the current build; explicit ELF paths must be in build_dir)
+set -u
+HERE="$(cd "$(dirname "$0")" && pwd)"
+# Image check (owner rule 2026-12-14: a stale .pio/build image was flashed once). Only the current build:
+# the ELFs must be the ones in platformio.ini build_dir, and newer than every source and config file.
+BD="$(sed -n 's/^build_dir *= *//p' "$HERE/../platformio.ini" | tr -d '\r')"
+# "build" first runs pio (builds both cores, fw_rules gate), so the images are always the current source.
+if [ "${1:-}" = "" ] || [ "${1:-}" = "build" ]; then
+  (cd "$HERE/.." && pio run -e main_v3f 2>&1 | tail -4) | grep -q "main_v3f *SUCCESS" || { echo "REFUSED: build failed" >&2; exit 3; }
+  set -- "$BD/main_v5f/firmware.elf" "$BD/main_v3f/firmware.elf" "${2:-8}" "${3:-COM17}"; fi
+# "prev" / "known-good": flash a saved image pair from D:/pio-build/known-good (rollback), no path or age check.
+KG=D:/pio-build/known-good; SAVED=0
+if [ "${1:-}" = "prev" ]; then set -- "$KG/prev/main_v5f.elf" "$KG/prev/main_v3f.elf" "${2:-8}" "${3:-COM17}"; SAVED=1; fi
+if [ "${1:-}" = "known-good" ]; then set -- "$KG/main_v5f.elf" "$KG/main_v3f.elf" "${2:-8}" "${3:-COM17}"; SAVED=1; fi
+V5F="$1"; V3F="$2"; SEC="${3:-8}"; PORT="${4:-COM17}"
+for E in "$V5F" "$V3F"; do
+  [ "$SAVED" = 1 ] && { [ -f "$E" ] || { echo "REFUSED: $E missing" >&2; exit 3; }; continue; }
+  case "$(cd "$(dirname "$E")" 2>/dev/null && pwd -W 2>/dev/null || echo X)/" in
+    "$(cd "$BD" && pwd -W)"/main_v5f/|"$(cd "$BD" && pwd -W)"/main_v3f/) ;;
+    *) echo "REFUSED: $E is not in the build folder $BD (platformio.ini build_dir). Flash with: tools/flash_run.sh build" >&2; exit 3;;
+  esac
+  [ "$E" = "$V5F" ] && continue   # V5F relinks only when its own sources change
+  NEWER="$(find "$HERE/../src" "$HERE/../include" "$HERE/../platformio.ini" -newer "$E" -type f 2>/dev/null | head -3)"
+  if [ -n "$NEWER" ]; then echo "REFUSED: $E is older than: $NEWER. Build first: pio run -e main_v3f" >&2; exit 3; fi
+done
+echo "image: $V5F ($(date -r "$V5F" '+%F %T')), $V3F ($(date -r "$V3F" '+%F %T'))"
+[ "${FLASH_CHECK_ONLY:-}" = 1 ] && exit 0
+B=~/.platformio/packages/tool-openocd-riscv-wch
+OCD() { "$B/bin/openocd.exe" -c "debug_level 1" -s "$B/bin" -s "$B/scripts" -f wch-dual-core.cfg \
+        -c "gdb_port disabled; tcl_port disabled; telnet_port disabled" -c init "$@" -c shutdown < /dev/null 2>&1; }
+OCD -c halt -c "program $V5F verify" -c "program $V3F verify" | grep -E "Verified|Error"
+LOG="${TEMP:-/tmp}/flash_run.txt"; rm -f "$LOG"
+python "$HERE/serlive.py" "$PORT" "$SEC" "$LOG" > /dev/null 2>&1 & SP=$!; sleep 1
+OCD -c "reset run" | grep -E "Error"; wait $SP
+cat "$LOG"

@@ -1,0 +1,37 @@
+/*
+ * board/Setpoints.h - test stage S1: the 2.5 V reference, the VSET DAC (DAC8551 on SPI2 + DMA) and the ISET
+ * DAC (MCU DAC1 on PA4, VREF+ = +2.5_VREF).
+ *
+ * Boot state: reference on, VSET code 0, ISET code 0. Nothing here can raise the output: EN_COS stays low.
+ * Never waits: a VSET write goes out over SPI2 DMA; if the bus is busy it goes out on the next task() pass.
+ * VSET changes ramp at most 1 V/ms at OUT+, one step per CFG_VSET_RAMP_TICK_US (CURRENT-SPEC req #22).
+ */
+#pragma once
+
+#include <stddef.h>
+#include <stdint.h>
+
+#include "system/Console.h"
+#include "system/Ladder.h"
+
+class Setpoints {
+public:
+    static Ladder::Status begin();                       /* WAIT until VSET 0 is out */
+    static Ladder::Status verify(char *detail, size_t n);
+    static void           task();                        /* sends a VSET code the bus refused */
+    static void           safe();                        /* VSET 0, ISET 0 */
+
+    static void     vsetRaw(uint16_t code);   /* ramps at CFG_VSET_RAMP_* (firmware req #22) */
+    static void     vsetNow0();               /* jump to 0: safe state only, EN_COS off first */
+    static bool     vsetAtZero();             /* target 0 and 0 clocked into the DAC */
+    static bool     isetArmed();              /* ISET set from the console since power-up */
+    static void     isetRaw(uint16_t code);
+    static bool     parseMilli(const char *s, uint32_t &out);   /* "12.345" -> 12345, no float */
+    static uint16_t codeForMv(uint32_t mv);   /* VSET code for an OUT+ in mV, uncalibrated (the vout law) */
+    static uint16_t vsetCode();   /* last code the DAC8551 received */
+    static uint16_t vsetTargetCode();   /* where the ramp is going */
+    static uint16_t isetCode();
+
+    static const Console::Cmd cmds[];
+    static const uint8_t      kCmdCount;
+};

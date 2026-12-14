@@ -13,6 +13,10 @@ struct Info {
 /* Index 0 = code 32. Order matches the enum. */
 const Info kTable[] = {
     { "v5f_lost", Fault::Error }, /* 32 */
+    { "ovp_trip", Fault::Error }, /* 33 */
+    { "selftest", Fault::Error }, /* 34 */
+    { "ilim_trip", Fault::Error }, /* 35 */
+    { "supply_drop", Fault::Error }, /* 36 */
 };
 const uint8_t kTableCount = (uint8_t)(sizeof(kTable) / sizeof(kTable[0]));
 

@@ -1,0 +1,268 @@
+#include "board/Setpoints.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "board/Spi2.h"
+#include "system/Arduino_h417.h"
+#include "system/Debug.h"
+
+#include "board_config.h"
+#include "board_pins.h"
+
+namespace {
+
+/* DAC8551: SPI mode 1 (data taken on the falling edge), 24-bit frame: 6 don't care, PD1 PD0 = 00, 16 data. */
+const Spi2::Device kDac8551 = {PIN_DAC_SYNCH, 0u, 1u, CFG_DAC8551_MAX_HZ};
+
+volatile uint16_t s_vsetSent;      /* last code fully clocked into the DAC */
+volatile uint32_t s_vsetWrites;
+uint16_t          s_vsetWant;      /* the code being written now (a ramp step) */
+uint16_t          s_vsetTarget;    /* where the ramp is going */
+uint32_t          s_rampUs;        /* micros() of the last ramp step */
+bool              s_vsetPending;
+bool              s_isetArmed;     /* ISET set from the console since power-up */
+uint16_t          s_iset;
+bool              s_vrefOn;
+
+void vsetDone(const uint8_t *, uint8_t, void *ctx)
+{
+    s_vsetSent = (uint16_t)(uintptr_t)ctx;
+    s_vsetWrites++;
+}
+
+void vsetTry()
+{
+    const uint8_t frame[3] = {0x00u, (uint8_t)(s_vsetWant >> 8), (uint8_t)s_vsetWant};
+    if (Spi2::start(kDac8551, frame, sizeof(frame), vsetDone, (void *)(uintptr_t)s_vsetWant)) {
+        s_vsetPending = false;
+    }
+}
+
+/* micro-volts for a code on a 2.5 V full scale */
+uint32_t codeUv(uint32_t code, uint32_t bits) { return (uint32_t)(((uint64_t)code * CFG_VREF_UV) >> bits); }
+
+void printUv(const char *label, uint32_t uv)
+{
+    Debug::printf("%s %lu.%06lu V", label, (unsigned long)(uv / 1000000u), (unsigned long)(uv % 1000000u));
+}
+
+bool parseCode(uint8_t argc, char **argv, uint8_t idx, uint32_t max, uint32_t &out)
+{
+    if (argc <= idx) return false;
+    char *end = nullptr;
+    const unsigned long v = strtoul(argv[idx], &end, 0);
+    if (end == argv[idx] || *end != '\0' || v > max) return false;
+    out = (uint32_t)v;
+    return true;
+}
+
+void cmdVref(uint8_t argc, char **argv)
+{
+    uint32_t v;
+    if (parseCode(argc, argv, 1, 1u, v)) {
+        digitalWrite(PIN_EN_VREF, v ? HIGH : LOW);
+        s_vrefOn = v != 0u;
+    }
+    Debug::printf("  EN_VREF %s\r\n", s_vrefOn ? "high (reference on)" : "low (reference off)");
+}
+
+void cmdVset(uint8_t argc, char **argv)
+{
+    uint32_t c;
+    if (argc >= 3 && parseCode(argc, argv, 2, 65535u, c)) {
+        Setpoints::vsetRaw((uint16_t)c);
+        Setpoints::task();   /* first ramp step goes out now */
+    } else if (argc >= 2) {
+        Debug::printf("  usage: vset raw <0..65535>\r\n");
+        return;
+    }
+    if (s_vsetTarget != s_vsetWant || s_vsetPending) {
+        Debug::printf("  VSET ramping %u -> %u (%u codes / %u us)  expect", (unsigned)s_vsetSent,
+                      (unsigned)s_vsetTarget, (unsigned)CFG_VSET_RAMP_STEP_CODES, (unsigned)CFG_VSET_RAMP_TICK_US);
+    } else {
+        Debug::printf("  VSET code %u %s  expect", (unsigned)s_vsetTarget, Spi2::busy() ? "sending" : "sent");
+    }
+    printUv("", codeUv(s_vsetTarget, CFG_DAC8551_BITS));
+    Debug::printf("  (writes %lu, SCK %lu kHz)\r\n", (unsigned long)s_vsetWrites,
+                  (unsigned long)(Spi2::sckHz(CFG_DAC8551_MAX_HZ) / 1000u));
+}
+
+/* "12.345" -> 12345 (thousandths), no float. False on junk or more than 3 decimals. */
+bool parseMilli(const char *s, uint32_t &out)
+{
+    uint32_t whole = 0u, frac = 0u, digits = 0u;
+    bool     dot = false, any = false;
+    for (; *s != '\0'; s++) {
+        if (*s == '.' && !dot) { dot = true; continue; }
+        if (*s < '0' || *s > '9' || whole > 100000u) return false;
+        any = true;
+        if (dot) {
+            if (++digits > 3u) return false;
+            frac = frac * 10u + (uint32_t)(*s - '0');
+        } else {
+            whole = whole * 10u + (uint32_t)(*s - '0');
+        }
+    }
+    while (digits++ < 3u) frac *= 10u;
+    out = whole * 1000u + frac;
+    return any;
+}
+
+uint32_t uvToCode(uint64_t uv, uint32_t bits)
+{
+    const uint64_t c = (uv * (1ull << bits) + CFG_VREF_UV / 2u) / CFG_VREF_UV;
+    return (uint32_t)(c > ((1ull << bits) - 1u) ? (1ull << bits) - 1u : c);
+}
+
+void cmdVout(uint8_t argc, char **argv)
+{
+    uint32_t mv;
+    if (argc < 2 || !parseMilli(argv[1], mv) || mv > CFG_VOUT_MAX_MV) {
+        Debug::printf("  usage: vout <0..%u.%03u> V\r\n", (unsigned)(CFG_VOUT_MAX_MV / 1000u),
+                      (unsigned)(CFG_VOUT_MAX_MV % 1000u));
+        return;
+    }
+    const uint32_t c = Setpoints::codeForMv(mv);
+    Setpoints::vsetRaw((uint16_t)c);
+    Setpoints::task();
+    Debug::printf("  vout %lu.%03lu V -> VSET code %lu, ramps at 1 V/ms (uncalibrated)\r\n", (unsigned long)(mv / 1000u),
+                  (unsigned long)(mv % 1000u), (unsigned long)c);
+}
+
+void cmdIset(uint8_t argc, char **argv)
+{
+    uint32_t c;
+    if (argc >= 3 && strcmp(argv[1], "ma") == 0) {
+        uint32_t ma1000;
+        if (!parseMilli(argv[2], ma1000) || ma1000 > CFG_ISET_MAX_MA * 1000u) {
+            Debug::printf("  usage: iset ma <0..%u>\r\n", (unsigned)CFG_ISET_MAX_MA);
+            return;
+        }
+        const uint64_t ccRefUv = CFG_CC_ZERO_UV + (uint64_t)ma1000 * CFG_CC_UV_PER_MA / 1000u;
+        Setpoints::isetRaw((uint16_t)uvToCode(ccRefUv * 1000000u / CFG_ISET_DIV_PPM, CFG_ISET_DAC_BITS));
+        s_isetArmed = true;
+    } else if (argc >= 3 && parseCode(argc, argv, 2, (1u << CFG_ISET_DAC_BITS) - 1u, c)) {
+        Setpoints::isetRaw((uint16_t)c);
+        s_isetArmed = true;
+    } else if (argc >= 2) {
+        Debug::printf("  usage: iset raw <0..4095> | iset ma <mA>\r\n");
+        return;
+    }
+    const uint32_t uv = codeUv(s_iset, CFG_ISET_DAC_BITS);
+    Debug::printf("  ISET code %u  expect", (unsigned)s_iset);
+    printUv(" ISET", uv);
+    printUv("  CC_REF", (uint32_t)(((uint64_t)uv * CFG_ISET_DIV_PPM) / 1000000u));
+    Debug::printf("  (DAC reads %u)\r\n", (unsigned)DAC_GetDataOutputValue(DAC_Channel_1));
+}
+
+}  // namespace
+
+bool Setpoints::parseMilli(const char *s, uint32_t &out) { return ::parseMilli(s, out); }
+
+uint16_t Setpoints::codeForMv(uint32_t mv)
+{
+    const uint64_t uv = (uint64_t)mv * CFG_CV_GAIN_PPM / 1000u + CFG_CV_OFFSET_UV;   /* VSET for that OUT+ */
+    return mv == 0u ? 0u : (uint16_t)uvToCode(uv, CFG_DAC8551_BITS);
+}
+
+void Setpoints::vsetRaw(uint16_t code)
+{
+    s_vsetTarget = code;   /* task() ramps s_vsetWant to it */
+}
+
+void Setpoints::vsetNow0()
+{
+    s_vsetTarget  = 0u;
+    s_vsetWant    = 0u;
+    s_vsetPending = true;
+    vsetTry();
+}
+
+void Setpoints::isetRaw(uint16_t code)
+{
+    DAC_SetChannel1Data(DAC_Align_12b_R, code);   /* DHR12R1: no trigger, the output follows at once */
+    s_iset = code;
+}
+
+uint16_t Setpoints::vsetCode() { return s_vsetSent; }
+uint16_t Setpoints::vsetTargetCode() { return s_vsetTarget; }
+bool     Setpoints::vsetAtZero() { return s_vsetTarget == 0u && s_vsetWant == 0u && !s_vsetPending && s_vsetSent == 0u; }
+bool     Setpoints::isetArmed() { return s_isetArmed; }
+uint16_t Setpoints::isetCode() { return s_iset; }
+
+void Setpoints::task()
+{
+    if (s_vsetPending) {
+        vsetTry();
+        return;
+    }
+    if (s_vsetWant == s_vsetTarget || Spi2::busy() || (uint32_t)(micros() - s_rampUs) < CFG_VSET_RAMP_TICK_US) {
+        return;
+    }
+    s_rampUs = micros();
+    const uint32_t step = CFG_VSET_RAMP_STEP_CODES;
+    if (s_vsetTarget > s_vsetWant) {
+        s_vsetWant = (uint16_t)(((uint32_t)(s_vsetTarget - s_vsetWant) > step) ? s_vsetWant + step : s_vsetTarget);
+    } else {
+        s_vsetWant = (uint16_t)(((uint32_t)(s_vsetWant - s_vsetTarget) > step) ? s_vsetWant - step : s_vsetTarget);
+    }
+    s_vsetPending = true;
+    vsetTry();
+}
+
+void Setpoints::safe()
+{
+    vsetNow0();   /* EN_COS is already off (safeState order): no ramp needed */
+    isetRaw(0u);
+}
+
+Ladder::Status Setpoints::begin()
+{
+    digitalWrite(PIN_EN_VREF, HIGH);
+    pinMode(PIN_EN_VREF, OUTPUT);
+    s_vrefOn = true;
+    digitalWrite(PIN_DAC_SYNCH, HIGH);   /* chip select idle */
+    pinMode(PIN_DAC_SYNCH, OUTPUT);
+
+    pinMode(PIN_ISET, INPUT_ANALOG);
+    RCC_HB1PeriphClockCmd(RCC_HB1Periph_DAC, ENABLE);
+    DAC_InitTypeDef d;
+    DAC_StructInit(&d);
+    d.DAC_Trigger      = DAC_Trigger_None;
+    d.DAC_OutputBuffer = DAC_OutputBuffer_Enable;
+    DAC_Init(DAC_Channel_1, &d);
+    DAC_Cmd(DAC_Channel_1, ENABLE);
+
+    s_vsetSent = 0xFFFFu;   /* unknown until the first write lands */
+    safe();
+    return Ladder::WAIT;    /* verify() says OK once VSET 0 is clocked in */
+}
+
+Ladder::Status Setpoints::verify(char *detail, size_t n)
+{
+    if (digitalRead(PIN_EN_VREF) != HIGH || pinModeRead(PIN_DAC_SYNCH) != OUTPUT) {
+        snprintf(detail, n, "EN_VREF %s, DAC_SYNCH not driven", digitalRead(PIN_EN_VREF) ? "high" : "LOW");
+        return Ladder::FAIL;
+    }
+    if (DAC_GetDataOutputValue(DAC_Channel_1) != s_iset) {
+        snprintf(detail, n, "ISET DAC reads %u, set %u", (unsigned)DAC_GetDataOutputValue(DAC_Channel_1),
+                 (unsigned)s_iset);
+        return Ladder::FAIL;
+    }
+    if (s_vsetPending || Spi2::busy() || s_vsetWrites == 0u) {
+        snprintf(detail, n, "VSET write not clocked out on SPI2");
+        return Ladder::WAIT;
+    }
+    snprintf(detail, n, "VREF on, VSET %u (no readback), ISET %u", (unsigned)s_vsetSent, (unsigned)s_iset);
+    return Ladder::OK;
+}
+
+const Console::Cmd Setpoints::cmds[] = {
+    {"vref", "vref [0|1]: 2.5 V reference enable", cmdVref},
+    {"vset", "vset raw <code>: VSET DAC8551, 0..65535", cmdVset},
+    {"iset", "iset raw <code> | iset ma <mA>: ISET DAC (CC limit, uncalibrated)", cmdIset},
+    {"vout", "vout <V>: output setpoint, ramped 1 V/ms (uncalibrated)", cmdVout},
+};
+const uint8_t Setpoints::kCmdCount = (uint8_t)(sizeof(Setpoints::cmds) / sizeof(Setpoints::cmds[0]));

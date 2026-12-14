@@ -23,11 +23,13 @@ enum class Reset : uint8_t {
 
 uint32_t millis();
 uint32_t micros();
-void     delayMs(uint32_t ms);
 
-void dbgBegin(uint32_t baud);
+/* The console. Never blocks: writes queue, dbgPoll() runs every loop pass. No delay in this layer. */
+void dbgBegin(uint32_t baud, uint32_t settle_ms);
 void dbgEnd();
 void dbgWrite(const char *s, size_t n);
+void dbgPoll();
+bool dbgTxIdle();
 int  dbgAvailable();
 int  dbgRead();
 

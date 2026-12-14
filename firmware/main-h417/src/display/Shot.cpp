@@ -1,0 +1,179 @@
+#include "Place.h"
+#include "Shot.h"
+
+#include <string.h>
+
+namespace {
+
+const char kTrailer[] = "\r\nSHOT END\r\n";
+
+Shot::Transport s_t;
+Shot::State     s_st = Shot::State::Idle;
+const uint8_t  *s_p;
+uint32_t        s_n, s_pos, s_chunk, s_crc, s_shots;
+uint16_t        s_w, s_h;
+char            s_fmt[8];
+char            s_hdr[64];
+uint8_t         s_hdrLen;
+uint32_t        s_table[256];
+bool            s_tableUp;
+
+LCD_CODE void table()
+{
+    for (uint32_t i = 0; i < 256u; i++) {
+        uint32_t c = i;
+        for (uint8_t k = 0; k < 8u; k++) {
+            c = (c & 1u) ? (0xEDB88320u ^ (c >> 1)) : (c >> 1);
+        }
+        s_table[i] = c;
+    }
+    s_tableUp = true;
+}
+
+LCD_CODE char *dec(char *o, uint32_t v)
+{
+    char    d[10];
+    uint8_t m = 0;
+    do {
+        d[m++] = (char)('0' + v % 10u);
+        v /= 10u;
+    } while (v && m < 10u);
+    while (m) {
+        *o++ = d[--m];
+    }
+    return o;
+}
+
+}  // namespace
+
+namespace Shot {
+
+LCD_CODE uint32_t crc32(uint32_t crc, const uint8_t *p, uint32_t n)
+{
+    if (!s_tableUp) {
+        table();
+    }
+    crc = ~crc;
+    for (uint32_t i = 0; i < n; i++) {
+        crc = s_table[(crc ^ p[i]) & 0xFFu] ^ (crc >> 8);
+    }
+    return ~crc;
+}
+
+LCD_CODE uint8_t header(char *out, uint16_t w, uint16_t h, const char *fmt, uint32_t n, uint32_t crc)
+{
+    char *o = out;
+    memcpy(o, "SHOT ", 5);
+    o = dec(o + 5, w);
+    *o++ = ' ';
+    o = dec(o, h);
+    *o++ = ' ';
+    const size_t fl = strlen(fmt);
+    memcpy(o, fmt, fl);
+    o += fl;
+    *o++ = ' ';
+    o = dec(o, n);
+    *o++ = ' ';
+    static const char kHex[] = "0123456789abcdef";
+    for (int sh = 28; sh >= 0; sh -= 4) {
+        *o++ = kHex[(crc >> sh) & 15u];
+    }
+    *o++ = '\r';
+    *o++ = '\n';
+    *o   = '\0';
+    return (uint8_t)(o - out);
+}
+
+LCD_CODE bool start(const Transport &t, const uint8_t *payload, uint32_t n, uint16_t w, uint16_t h, const char *fmt,
+           uint32_t chunk)
+{
+    if (s_st != State::Idle || !payload || n == 0u || chunk == 0u || chunk > 0xFFFFu || strlen(fmt) >= sizeof(s_fmt) ||
+        !t.claim || !t.send || !t.idle || !t.release) {
+        return false;
+    }
+    s_t     = t;
+    s_p     = payload;
+    s_n     = n;
+    s_w     = w;
+    s_h     = h;
+    s_chunk = chunk;
+    memcpy(s_fmt, fmt, strlen(fmt) + 1u);
+    s_pos = 0;
+    s_crc = 0;
+    s_st  = State::Crc;
+    return true;
+}
+
+LCD_CODE void task()
+{
+    switch (s_st) {
+    case State::Idle:
+        return;
+    case State::Crc: {                                // one chunk per call: the loop is never held up
+        const uint32_t k = s_n - s_pos < s_chunk ? s_n - s_pos : s_chunk;
+        s_crc = crc32(s_crc, s_p + s_pos, k);
+        s_pos += k;
+        if (s_pos >= s_n) {
+            s_hdrLen = header(s_hdr, s_w, s_h, s_fmt, s_n, s_crc);
+            s_st     = State::Claim;
+        }
+        return;
+    }
+    case State::Claim:
+        if (s_t.claim()) {
+            s_st = State::Header;
+        }
+        return;
+    case State::Header:
+        if (s_t.send(reinterpret_cast<const uint8_t *>(s_hdr), s_hdrLen)) {
+            s_pos = 0;
+            s_st  = State::Payload;
+        }
+        return;
+    case State::Payload: {
+        const uint32_t k = s_n - s_pos < s_chunk ? s_n - s_pos : s_chunk;
+        if (s_t.send(s_p + s_pos, k)) {
+            s_pos += k;
+            if (s_pos >= s_n) {
+                s_st = State::Trailer;
+            }
+        }
+        return;
+    }
+    case State::Trailer:
+        if (s_t.send(reinterpret_cast<const uint8_t *>(kTrailer), sizeof(kTrailer) - 1u)) {
+            s_st = State::Drain;
+        }
+        return;
+    case State::Drain:
+        if (s_t.idle()) {
+            s_t.release();
+            s_shots++;
+            s_st = State::Idle;
+        }
+        return;
+    }
+}
+
+LCD_CODE void cancel()
+{
+    if (s_st >= State::Header) {
+        s_t.release();
+    }
+    s_st = State::Idle;
+}
+
+LCD_CODE bool  active() { return s_st != State::Idle; }
+LCD_CODE State state() { return s_st; }
+
+LCD_CODE const char *stateName()
+{
+    static const char *const kN[7] = {"idle", "crc", "claim", "header", "payload", "trailer", "drain"};
+    return kN[(uint8_t)s_st];
+}
+
+LCD_CODE uint32_t sent() { return s_st == State::Payload ? s_pos : (s_st >= State::Trailer ? s_n : 0u); }
+LCD_CODE uint32_t crc() { return s_crc; }
+LCD_CODE uint32_t shots() { return s_shots; }
+
+}  // namespace Shot

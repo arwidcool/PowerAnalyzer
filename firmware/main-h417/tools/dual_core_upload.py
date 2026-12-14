@@ -1,4 +1,4 @@
-"""main_v3f only: Build also builds main_v5f, and Upload writes BOTH images in one OpenOCD session.
+"""main_v3f (and test_soak, via custom_v5f_env): Build also builds main_v5f, and Upload writes BOTH images in one OpenOCD session.
 
 Why: PIO runs `monitor` straight after each env's upload, so "Upload and Monitor" over two envs stops in the
 monitor before the second core is flashed. Here one upload writes V5F (0x20000) and V3F (0x00000), verifies
@@ -8,7 +8,7 @@ import subprocess
 
 Import("env")
 
-V5F_ENV = "main_v5f"
+V5F_ENV = env.GetProjectOption("custom_v5f_env", "main_v5f")   # the V5F env this V3F env pairs with
 v5f_elf = env.subst("$PROJECT_BUILD_DIR/%s/${PROGNAME}.elf" % V5F_ENV).replace("\\", "/")
 
 
@@ -20,7 +20,7 @@ def build_v5f(*_args, **_kwargs):
         env.Exit(1)
 
 
-env.AddPostAction("buildprog", build_v5f)
+env.AddPostAction("checkprogsize", build_v5f)   # runs on every build, even when V3F is up to date
 env.AddPreAction("upload", build_v5f)
 
 flags = list(env["UPLOADERFLAGS"])
