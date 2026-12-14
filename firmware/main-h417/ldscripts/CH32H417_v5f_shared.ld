@@ -112,6 +112,16 @@ SECTIONS
 		*(.text.unlikely .text.unlikely.*)
 		*(.rodata.cold .rodata.cold.*)
 		*(.rodata.str1.* .rodata.*.str1.*)   /* every string literal: only printed, never timed */
+		/* Library code only console and boot code calls (checked on the disassembly, opt5 report):
+		   64-bit unsigned divide/modulo (cmdAcq stats), strtol/strtoul/atoi and their ctype table (argument
+		   parsing), the clock readers (main() once, Clock::verify). __divdi3 stays in ITCM: Acq::takeCurrent. */
+		*libgcc.a:_udivdi3.o(.text .text.*)
+		*libgcc.a:_umoddi3.o(.text .text.*)
+		*libg_nano.a:lib_a-strtol.o(.text .text.*)
+		*libg_nano.a:lib_a-strtoul.o(.text .text.*)
+		*libg_nano.a:lib_a-atoi.o(.text .text.*)
+		*libg_nano.a:lib_a-ctype_.o(.rodata .rodata.*)
+		*(.text.SystemAndCoreClockUpdate .text.RCC_GetClocksFreq)
 		. = ALIGN(4);
 		PROVIDE(_flashcode_end = .);
 	} >FLASH AT>FLASH

@@ -114,7 +114,7 @@ void task()
     Usb::task();   /* S16: USB 3.0 stream and command channel */
 }
 
-void haltSafe()
+PA_COLD void haltSafe()   /* once, on a failed boot */
 {
     Debug::nl();
     Debug::line("FAULT", "CRITICAL RUNG DOWN - not starting. safeState() has run.");

@@ -10,6 +10,7 @@
 #include "system/Ladder.h"
 
 #include "board_config.h"
+#include "pa_cold.h"
 
 #include "board/Acq.h"
 #include "board/Cal.h"
@@ -69,7 +70,7 @@ static constexpr uint8_t r(Rung x) { return static_cast<uint8_t>(x); }
 using L = Ladder;
 
 /* clang-format off */
-constexpr L::Step L::kSteps[] = {
+PA_COLD_DATA constexpr L::Step L::kSteps[] = {   /* opt5: flash, read at boot and by the console */
 /*  rung                phase         name           crit         requires          ms   begin         verify             suspend             resume            */
 /* --- core --------------------------------------------------------------------------------------------------------------------------------------------- */
   { r(Rung::Clock),     Phase::Core,  "clock",       L::Critical, r(Rung::None),    10, nullptr,      Clock::verify,     nullptr,            nullptr           },

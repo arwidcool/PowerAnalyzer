@@ -355,7 +355,7 @@ PA_COLD void Ladder::reprint()
     Debug::rule('-');
 }
 
-void Ladder::recheck(int16_t rung)
+PA_COLD void Ladder::recheck(int16_t rung)   /* console 'check' only */
 {
     for (uint8_t i = 0; i < kStepCount; i++) {
         const Step &s = kSteps[i];

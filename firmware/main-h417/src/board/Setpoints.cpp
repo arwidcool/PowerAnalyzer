@@ -120,7 +120,7 @@ PA_COLD void cmdVset(uint8_t argc, char **argv)
 }
 
 /* "12.345" -> 12345 (thousandths), no float. False on junk or more than 3 decimals. */
-bool parseMilli(const char *s, uint32_t &out)
+PA_COLD bool parseMilli(const char *s, uint32_t &out)   /* console only */
 {
     uint32_t whole = 0u, frac = 0u, digits = 0u;
     bool     dot = false, any = false;

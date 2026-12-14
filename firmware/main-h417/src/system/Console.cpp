@@ -185,7 +185,7 @@ PA_COLD void begin()
 void setLineSink(void (*fn)(const char *line)) { s_sink = fn; }
 bool lineSinkActive() { return s_sink != nullptr; }
 
-void add(const Cmd *table, uint8_t count)
+PA_COLD void add(const Cmd *table, uint8_t count)
 {
     /* [!] SAY SO RATHER THAN DROPPING IT. This used to return quietly when the
      * table was full, and the ninth module's commands simply did not exist -
