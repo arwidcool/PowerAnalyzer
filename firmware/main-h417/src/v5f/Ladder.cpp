@@ -11,6 +11,7 @@
 
 #include "board_config.h"
 
+#include "board/Acq.h"
 #include "board/Ads1115.h"
 #include "board/Adc51701.h"
 #include "board/Clock.h"
@@ -48,6 +49,7 @@ enum class Rung : uint8_t {
     Relay,
     PumpMon,
     RangeCmp,
+    Acq,
     Count,
     None = Ladder::kNoRung
 };
@@ -87,6 +89,8 @@ constexpr L::Step L::kSteps[] = {
   { r(Rung::PumpMon),   Phase::Core,  "pump vmon",   L::Degraded, r(Rung::Setpoints), CFG_PUMP_BOOT_BUDGET_MS, PumpMon::begin, PumpMon::verify, nullptr, nullptr },
 /* --- test stage S8: HIGH_CMP and MID_CMP edges by interrupt. Degraded: read only, the comparators act in hardware ------- */
   { r(Rung::RangeCmp),  Phase::Core,  "range cmp",   L::Degraded, r(Rung::Pins),    10, RangeCmp::begin, RangeCmp::verify, nullptr,         nullptr           },
+/* --- test stage S12: TPC51701 acquisition, TIM9 CNV + DMA1 ch7/ch8. Idle until 'acq start'. Degraded: single reads stay -- */
+  { r(Rung::Acq),       Phase::Core,  "acq",         L::Degraded, r(Rung::Adc51701), 10, Acq::begin,  Acq::verify,       nullptr,            nullptr           },
 };
 /* clang-format on */
 

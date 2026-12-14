@@ -19,6 +19,7 @@ enum FaultCode : uint8_t {
     FAULT_FONTS       = 38,   /* no fonts from the SD card: display shows the fault colour; arg = FontPack::Status */
     FAULT_SPI2        = 39,   /* SPI2 transfer stalled past CFG_SPI2_RETRIES restarts (ADC, VSET, ISET); arg 1 overrun, 2 late */
     FAULT_DISCHARGE   = 40,   /* S11: discharge pulse hit CFG_DISCHARGE_MAX_MS; arg = SENSE+ mV at the end (0 = no reading) */
+    FAULT_ACQ         = 41,   /* S12 acquisition: arg 1 slip, 2 SPI overrun, 3 DMA error, 4 reader overrun, 5 pause, 6 probe, 7 gap */
 };
 
 /** A code's declared severity - the single source of truth, so a raise() site does not repeat it. */

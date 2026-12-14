@@ -6,6 +6,8 @@
  * I = (V - INA_REF 50.08 mV) / 0.4 V/A, uncalibrated; under the pedestal reads 0.
  * task() asks for one IN2 read every CFG_IOUT_PERIOD_MS when the converter is idle. It runs after Ovp::task(),
  * so an OVP sample that is due always goes first. Never waits.
+ * S12: while the acquisition runs, the current is the mean of its current samples since the last pass (the
+ * channel of the range in force: IN0 low, IN1 mid, IN2 high), at the same rate, and it feeds the fold guard.
  */
 #pragma once
 

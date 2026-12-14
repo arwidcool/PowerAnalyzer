@@ -396,3 +396,52 @@
 #define CFG_FONT_PACK_MAX       65536u   /* V3F RAM for FONTS.BIN (46.6 KB today), a multiple of 512 */
 #define CFG_FONT_FILE_NAME   "FONTS   BIN" /* 8.3 directory name in the root */
 
+
+/* ============================================================ */
+/*  S12 / F14 board/Acq - TPC51701 continuous acquisition        */
+/*  TIM9_CH3 drives CNV on ADC_CONVERSION (PB12, AF8). Its CC3   */
+/*  DMA request writes the next CFG word to SPI2 (DMA1 ch7); the */
+/*  SPI2 RX DMA (DMA1 ch8) fills a ring in DTCM. TIM10 counts    */
+/*  TIM9 periods. reports/S12-acq-report.md                      */
+/* ============================================================ */
+#define CFG_ACQ_SPS              800000u  /* aggregate, 2-channel scan: 400 kSPS each (decided 2026-10-15) */
+#define CFG_TIM9_AF                   8u  /* PB12 = TIM9_CH3 AF8 (DS alternate function table) [V] */
+#define CFG_ACQ_TIM_HZ      CFG_HCLK_HZ   /* TIM9 / TIM10 on HB2 = HCLK, PPRE2 0xx (RM RCC_CFGR0) */
+#define CFG_ACQ_PERIOD_CNT  (CFG_ACQ_TIM_HZ / CFG_ACQ_SPS)   /* 125 counts = 1.25 us */
+/* Read during conversion (TEST-PLAN S12): CNV rises at count 0 (conversion N starts), falls at this count, the
+ * CC3 DMA request on that edge starts the 16-clock frame that reads N-1 and writes the CFG for N+1. */
+#define CFG_ACQ_CNV_HIGH_CNT          3u  /* 30 ns CNV high [I] tCNVH; the frame starts on the fall */
+#define CFG_ACQ_SCK_MAX_HZ     25000000u  /* 16 clocks = 640 ns; SCK = HCLK / 4 (part max 55 MHz, S5: tDSDO) [I] */
+#define CFG_ACQ_FRAME_BITS           16u  /* 16 data bits out, 14 CFG bits in, RB = 1 (no read-back) */
+#define CFG_ACQ_DMA_LAT_CNT          20u  /* CC3 to first SCK, DMA + SPI start, budget [I] */
+#define CFG_ACQ_QUIET_CNT            20u  /* last SCK to the next CNV rise, budget [I] */
+#define CFG_ACQ_CFG_RB                1u  /* CFG bit 0: 1 = no read-back */
+#define CFG_ADC_CH_GND                5u  /* IN5 on GND: the lag probe's zero */
+#define CFG_ACQ_RING              16384u  /* frames per ring, power of 2: 20.5 ms at 800 kSPS */
+#define CFG_ACQ_FILL_GUARD            8u  /* CFG words are written at least this many frames ahead of the DMA */
+#define CFG_ACQ_FILL_AHEAD          512u  /* ... and at most this many (0.64 ms) */
+#define CFG_ACQ_PASS_MAX           8192u  /* frames the reader takes per task() pass */
+#define CFG_ACQ_LAG                   2u  /* frames from a CFG word to its data: read during conversion [I]; the probe measures it */
+#define CFG_ACQ_LAG_MAX               4u
+#define CFG_ACQ_PROBE_AT             16u  /* lag probe: one IN4 word at this frame, IN5 (GND) in the others */
+#define CFG_ACQ_PROBE_MIN_CODE    16384u  /* IN4 at 24 V in = 2.0 V = 52 k codes; GND reads near 0 */
+#define CFG_ACQ_RESUME_DROP           3u  /* frames dropped after a start or a DAC pause: the pipeline refills */
+#define CFG_ACQ_RANGE_SETTLE          8u  /* current samples dropped after a range change (10 us) [I] */
+#define CFG_ACQ_SAT_CODE          65000u  /* a current code at or over this is out of range */
+#define CFG_ACQ_EPOCHS              128u  /* range changes queued for the reader, power of 2 */
+#define CFG_ACQ_RESUMES              64u  /* DAC pauses queued for the reader, power of 2 */
+#define CFG_ACQ_READ_TIMEOUT_US    2000u  /* a single read is served from the stream within this, else no reading */
+#define CFG_ACQ_PAUSE_MAX_US        200u  /* a DAC pause longer than this: fault, acquisition stops, the bus goes back */
+#define CFG_ACQ_START_TIMEOUT_MS     20u  /* the bus and the converter free within this, and the probe done */
+#define CFG_ACQ_GAP_CHECK_MS        100u  /* timer periods vs frames compared this often */
+#define CFG_ACQ_LOG_MAX            2048u  /* 'log' snapshot, 4 B a sample */
+#define CFG_ACQ_LOG_LINES_PASS        8u  /* 'log' lines queued per task() pass at most */
+#define CFG_DMA_ACQ_TX_CH             7u  /* DMA1 ch7: CFG words to SPI2 DATAR, on TIM9_CH3 */
+#define CFG_DMA_ACQ_RX_CH             8u  /* DMA1 ch8: SPI2 DATAR to the ring, circular */
+#define CFG_DMAREQ_TIM9_CH3          41u  /* RM Table 10-2 */
+#define CFG_DMAMUX_PARK            0x7Fu  /* mux field value with no request behind it (RM Table 10-2 ends at 123) [I] */
+/* Current from each INA240A1 (x 20): pin nV per uA. IN0 INA_IN_HIGH = 200 R, IN1 INA_IN_MID = 2 R, IN2 = 20 mR. */
+#define CFG_ADC_CH_SHUNT_200R         0u
+#define CFG_SHUNT_200R_NV_PER_UA 4000000u  /* 200 R x 20 = 4 mV/uA, full scale 0.61 mA */
+#define CFG_SHUNT_2R_NV_PER_UA     40000u  /* 2 R x 20 = 40 mV/mA (S6) */
+#define CFG_SHUNT_20MR_NV_PER_UA     400u  /* 20 mR x 20 = 0.4 V/A (S6) */

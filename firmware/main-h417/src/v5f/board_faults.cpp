@@ -21,6 +21,7 @@ const Info kTable[] = {
     { "fonts", Fault::Warn }, /* 38 */
     { "spi2_stall", Fault::Error }, /* 39 */
     { "discharge_timeout", Fault::Error }, /* 40 */
+    { "acq", Fault::Warn }, /* 41 */
 };
 const uint8_t kTableCount = (uint8_t)(sizeof(kTable) / sizeof(kTable[0]));
 

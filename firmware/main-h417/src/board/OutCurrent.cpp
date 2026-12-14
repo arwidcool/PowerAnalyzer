@@ -1,5 +1,6 @@
 #include "board/OutCurrent.h"
 
+#include "board/Acq.h"
 #include "board/Adc51701.h"
 #include "board/Protect.h"
 #include "system/Arduino_h417.h"
@@ -31,6 +32,20 @@ void onSample(bool ok, uint8_t, uint16_t code, void *)
 
 void OutCurrent::task()
 {
+    if (Acq::running()) {
+        /* S12: from the stream, every range. No sample since the last pass: no update, the reading ages out. */
+        const uint32_t period = Protect::foldArmed() ? CFG_ILIM_SAMPLE_US : CFG_IOUT_PERIOD_MS * 1000u;
+        int32_t        ua;
+        if ((uint32_t)(micros() - s_reqUs) < period || !Acq::takeCurrent(ua)) {
+            return;
+        }
+        s_reqUs = micros();
+        s_ma    = ua > 0 ? ((uint32_t)ua + 500u) / 1000u : 0u;
+        s_ms    = millis();
+        s_have  = true;
+        Protect::foldSample(s_reqUs, s_ma);
+        return;
+    }
     if (s_reqOpen || !Adc51701::up() || Adc51701::busy() ||
         (uint32_t)(micros() - s_reqUs) < (Protect::foldArmed() ? CFG_ILIM_SAMPLE_US : CFG_IOUT_PERIOD_MS * 1000u)) {
         return;

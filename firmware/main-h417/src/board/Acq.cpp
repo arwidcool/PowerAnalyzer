@@ -1,0 +1,1202 @@
+#include "board/Acq.h"
+
+#include <stdlib.h>
+#include <string.h>
+
+#include "board/ChargePump.h"
+#include "board/RangeCmp.h"
+#include "board/Spi2.h"
+#include "system/Arduino_h417.h"
+#include "system/DbgUart_h417.h"
+#include "system/Debug.h"
+#include "system/Dma_h417.h"
+#include "system/Fault.h"
+#include "system/Fmt.h"
+
+#include "board_config.h"
+#include "board_faults.h"
+#include "board_pins.h"
+
+namespace {
+
+/* ---------------------------------------------------------------- constants, all from board_config.h */
+
+constexpr uint32_t kN    = CFG_ACQ_RING;
+constexpr uint32_t kMask = kN - 1u;
+constexpr uint8_t  kTx   = CFG_DMA_ACQ_TX_CH;
+constexpr uint8_t  kRx   = CFG_DMA_ACQ_RX_CH;
+
+static_assert((kN & kMask) == 0u && kN <= 65535u, "ring: a power of 2 the DMA counter can hold");
+static_assert(CFG_ACQ_TIM_HZ % CFG_ACQ_SPS == 0u, "sample period is not a whole number of timer counts");
+static_assert(CFG_ACQ_FILL_AHEAD < kN / 4u && CFG_ACQ_FILL_GUARD < CFG_ACQ_FILL_AHEAD, "fill window");
+static_assert((CFG_ACQ_EPOCHS & (CFG_ACQ_EPOCHS - 1u)) == 0u && (CFG_ACQ_RESUMES & (CFG_ACQ_RESUMES - 1u)) == 0u,
+              "queues: powers of 2");
+static_assert(CFG_DMA_ACQ_TX_CH == 7u && CFG_DMA_ACQ_RX_CH == 8u, "handler names follow the channels");
+static_assert(CFG_ACQ_LOG_MAX < kN / 2u, "log snapshot inside the ring");
+
+/* SPI2 BR: SCK = HCLK / 2^(BR+1), the smallest BR at or under the limit (RM SPI_CTLR1). */
+constexpr uint16_t brFor(uint32_t hz, uint16_t br = 0u)
+{
+    return (br < 7u && (CFG_HCLK_HZ >> (br + 1u)) > hz) ? brFor(hz, (uint16_t)(br + 1u)) : br;
+}
+constexpr uint16_t kBr        = brFor(CFG_ACQ_SCK_MAX_HZ);
+constexpr uint32_t kSckHz     = CFG_HCLK_HZ >> (kBr + 1u);
+constexpr uint32_t kFrameCnt  = CFG_ACQ_FRAME_BITS * (CFG_ACQ_TIM_HZ / kSckHz);   /* timer counts per frame: 64 */
+static_assert(CFG_ACQ_CNV_HIGH_CNT + CFG_ACQ_DMA_LAT_CNT + kFrameCnt + CFG_ACQ_QUIET_CNT <= CFG_ACQ_PERIOD_CNT,
+              "the 16-bit frame does not fit in one sample period at this SCK");
+constexpr uint32_t kFrameNs = 1000000000u / CFG_ACQ_SPS;   /* 1250 */
+
+/* CFG word as clocked: 14 bits MSB first in a 16-bit frame (TPC51701 CFG, S5 notes). RB = 1: no read-back. */
+constexpr uint16_t wordFor(uint8_t ch)
+{
+    return (uint16_t)(((CFG_ADC_CFG_BASE & ~1u) | CFG_ACQ_CFG_RB | ((uint32_t)ch << CFG_ADC_CH_SHIFT)) << 2);
+}
+inline uint8_t chOf(uint16_t word) { return (uint8_t)((word >> (2u + CFG_ADC_CH_SHIFT)) & 7u); }
+
+/* Current per channel: nA = (pin uV - INA_REF) x 1e6 / (pin nV per uA). Exact integer forms, checked here. */
+static_assert(CFG_SHUNT_200R_NV_PER_UA % 1000000u == 0u, "IN0: uV divides");
+static_assert(1000000u % CFG_SHUNT_2R_NV_PER_UA == 0u && 1000000u % CFG_SHUNT_20MR_NV_PER_UA == 0u, "IN1, IN2: uV multiplies");
+static_assert(CFG_ADC_CH_SHUNT_200R == 0u && CFG_ADC_CH_SHUNT_2R == 1u && CFG_ADC_CH_SHUNT_20MR == 2u, "current channels 0..2");
+
+/* TIM9 output compare modes for CH3 (CHCTLR2 OC3M, bits 6:4, RM 15.4) */
+constexpr uint16_t kOcPwm1   = TIM_OCMode_PWM1 | TIM_OCPreload_Enable;          /* CNV high while CNT < CH3CVR */
+constexpr uint16_t kOcForceH = TIM_ForcedAction_Active | TIM_OCPreload_Enable;   /* CNV held high */
+constexpr uint16_t kSmsExtClk1 = TIM_SMS_0 | TIM_SMS_1 | TIM_SMS_2;                /* external clock mode 1 */
+
+const char *const kNet[CFG_ADC_CHANNELS] = {"INA_IN_HIGH", "INA_IN_MID", "INA_IN_LOW", "LDO_VOLT",
+                                            "PSU_VMON",    "GND",        "GND",        "GND"};
+
+/* ---------------------------------------------------------------- state */
+
+enum class St : uint8_t { Off, Wait, Probe, Run, PauseReq, Paused, Stopping };
+const char *const kStName[] = {"off", "starting", "lag probe", "running", "pausing", "DAC write", "stopping"};
+
+enum : uint8_t { kValid = 0u, kDrop = 1u, kBlank = 2u };   /* sample state in the flag ring, bits 5:4 */
+
+struct Stat {
+    uint32_t n;
+    uint16_t ref, mn, mx;
+    int64_t  sum;    /* of code - ref */
+    uint64_t sum2;   /* of (code - ref)^2 */
+};
+
+struct Epoch {
+    uint32_t        frame;   /* conversions from this frame on use the range */
+    RangeCmp::Range range;
+};
+
+/* DMA rings in DTCM (MEMORY_MAP rule 3); index = frame number mod CFG_ACQ_RING */
+uint16_t s_acqRx[kN] __attribute__((aligned(4)));
+uint16_t s_acqTx[kN] __attribute__((aligned(4)));
+uint8_t  s_acqFlags[kN];                 /* per frame: channel bits 2:0, state bits 5:4 */
+uint32_t s_acqLog[CFG_ACQ_LOG_MAX];      /* 'log' snapshot: code | flags << 16 */
+
+volatile St       s_state;
+St                s_pauseFrom;
+bool              s_stopReq;
+uint32_t          s_startMs;
+uint32_t          s_stopUs;
+volatile uint32_t s_txHalves;            /* TX DMA half-rings done (HT and TC interrupts) */
+volatile uint8_t  s_dmaErr;
+
+/* plan (producer) */
+uint32_t          s_fillTo;              /* TX ring planned up to this frame */
+volatile uint16_t s_wordI;
+uint16_t          s_wordV;
+volatile uint8_t  s_iCh;
+RangeCmp::Range   s_range;
+bool              s_plan;                /* the plan is in the TX ring (Run and its pauses) */
+Epoch             s_ep[CFG_ACQ_EPOCHS];
+volatile uint32_t s_epHead;
+uint32_t          s_epTail;
+Epoch             s_epCur;
+uint32_t          s_epFull;
+
+/* pauses for the DAC */
+uint32_t          s_pauseP0;
+uint32_t          s_pauseUs;
+volatile uint32_t s_pauses;
+volatile uint32_t s_pausedPeriods;
+uint32_t          s_res[CFG_ACQ_RESUMES];   /* first frame after each pause */
+volatile uint32_t s_resHead;
+uint32_t          s_resTail;
+uint32_t          s_resFull;
+volatile uint32_t s_lastResume;
+
+/* probe */
+uint32_t          s_probeAt;
+uint8_t           s_lag = CFG_ACQ_LAG;
+bool              s_lagMeasured;
+
+/* reader */
+uint32_t          s_rd;                  /* next frame to read */
+uint32_t          s_validFrom;
+Stat              s_stat[CFG_ADC_CHANNELS];
+int64_t           s_curSumNa;
+uint32_t          s_curN;
+uint32_t          s_drops, s_blanks, s_overruns, s_slips, s_gapPeriods, s_aux, s_served, s_timeouts;
+bool              s_faulted;             /* FAULT_ACQ raised once per start */
+
+/* window for 'acq stats' */
+uint32_t          s_winUs, s_winPeriods, s_winFrames, s_winPauses, s_winPaused, s_winGaps;
+/* gap check */
+uint32_t          s_gcMs, s_gcP, s_gcF, s_gcPa, s_gcN;
+
+/* one single read served from the stream */
+struct Req {
+    bool             active;
+    bool             auxPlaced;
+    uint8_t          ch;
+    Adc51701::DoneFn done;
+    void            *ctx;
+    uint32_t         after;   /* a sample converted after the request: frame >= this */
+    uint32_t         auxAt;
+    uint32_t         t0;
+} s_req;
+
+/* log streaming */
+uint32_t s_logN, s_logPos;
+
+/* ---------------------------------------------------------------- small helpers */
+
+struct Crit {
+    uint32_t g;
+    Crit()
+    {
+        __asm volatile("csrr %0, 0x800" : "=r"(g));
+        __disable_irq();
+    }
+    ~Crit() { __asm volatile("csrw 0x800, %0" : : "r"(g)); }
+};
+
+inline bool before(uint32_t a, uint32_t b) { return (int32_t)(a - b) < 0; }
+
+inline uint32_t txPos() { return (kN - Dma::ch(kTx)->CNTR) & kMask; }
+inline uint32_t rxPos() { return (kN - Dma::ch(kRx)->CNTR) & kMask; }
+
+/* Frames sent so far. Call with interrupts off. The HT/TC count gives the half-ring, the counter the rest; valid
+ * while the interrupt is at most half a ring late (10 ms). */
+uint32_t txAbsLocked()
+{
+    const uint32_t base = s_txHalves * (kN / 2u);
+    return base + ((txPos() - base) & kMask);
+}
+
+/* Frames received: the TX count less the frame in flight. d > 1 = the RX DMA lost a word (slip). */
+uint32_t rxAbsLocked(uint32_t &d)
+{
+    const uint32_t tp = txPos();
+    const uint32_t rp = rxPos();
+    d                 = (tp - rp) & kMask;
+    return txAbsLocked() - d;
+}
+
+void muxSet(uint8_t ch, uint32_t field)
+{
+    /* DMAMUX field = request - 1 (SDK DMA_MuxChannelConfig); DMA1 ch n = mux index n - 1, 7 bits per byte */
+    const uint32_t idx = (uint32_t)ch - 1u;
+    const uint32_t sh  = (idx & 3u) * 8u;
+    Crit           c;
+    if (idx < 4u) {
+        DMAMUX->CFGR0_3 = (DMAMUX->CFGR0_3 & ~(0x7Fu << sh)) | ((field & 0x7Fu) << sh);
+    } else {
+        DMAMUX->CFGR4_7 = (DMAMUX->CFGR4_7 & ~(0x7Fu << sh)) | ((field & 0x7Fu) << sh);
+    }
+}
+
+uint32_t muxGet(uint8_t ch)
+{
+    const uint32_t idx = (uint32_t)ch - 1u;
+    const uint32_t sh  = (idx & 3u) * 8u;
+    return (((idx < 4u) ? DMAMUX->CFGR0_3 : DMAMUX->CFGR4_7) >> sh) & 0x7Fu;
+}
+
+inline void cnvHigh() { TIM9->CHCTLR2 = (uint16_t)((TIM9->CHCTLR2 & ~TIM_OC3M) | kOcForceH); }
+inline void cnvRun() { TIM9->CHCTLR2 = (uint16_t)((TIM9->CHCTLR2 & ~TIM_OC3M) | kOcPwm1); }
+
+/* 16-bit frames, mode 0, the acquisition SCK; stale RX word and OVR cleared (read DATAR then STATR). SPE off for
+ * the change (RM SPI CTLR1). Both DMA enables stay on: Spi2's channels are off while the bus is lent. */
+void spiAcqMode()
+{
+    SPI2->CTLR1 &= ~SPI_CTLR1_SPE;
+    SPI2->CTLR1 = (uint16_t)((SPI2->CTLR1 & ~(SPI_CTLR1_CPOL | SPI_CTLR1_CPHA | SPI_CTLR1_BR)) | SPI_CTLR1_DFF |
+                             (uint16_t)(kBr << 3));
+    (void)SPI2->DATAR;
+    (void)SPI2->STATR;
+    SPI2->CTLR1 |= SPI_CTLR1_SPE;
+}
+
+RangeCmp::Range physRange()
+{
+    if (!ChargePump::pumpOn()) {
+        return RangeCmp::Range::Low;   /* no gate drive: both bypass FETs off */
+    }
+    switch (ChargePump::rangeNow()) {
+    case ChargePump::Range::High: return RangeCmp::Range::High;
+    case ChargePump::Range::Mid:  return RangeCmp::Range::Mid;
+    case ChargePump::Range::Low:  return RangeCmp::Range::Low;
+    default:                      break;
+    }
+    switch (ChargePump::holdNow()) {
+    case ChargePump::Hold::Mid:
+    case ChargePump::Hold::Step: return RangeCmp::Range::Mid;
+    case ChargePump::Hold::High: return RangeCmp::Range::High;
+    default:                     break;
+    }
+    return RangeCmp::decided();
+}
+
+uint8_t chFor(RangeCmp::Range r)
+{
+    return r == RangeCmp::Range::Low ? CFG_ADC_CH_SHUNT_200R
+         : r == RangeCmp::Range::Mid ? CFG_ADC_CH_SHUNT_2R
+                                     : CFG_ADC_CH_SHUNT_20MR;
+}
+
+inline uint32_t uvOfCode(uint16_t code) { return (uint32_t)(((uint64_t)code * CFG_VREF_UV) >> CFG_ADC_BITS); }
+
+/* Output current of one sample, nA. 32-bit for IN0 and IN1, one 64-bit multiply for IN2. */
+int64_t naOf(uint8_t ch, uint16_t code)
+{
+    const int32_t d = (int32_t)uvOfCode(code) - (int32_t)CFG_INA_REF_UV;
+    switch (ch) {
+    case 0u: return (int64_t)(d / (int32_t)(CFG_SHUNT_200R_NV_PER_UA / 1000000u));
+    case 1u: return (int64_t)(d * (int32_t)(1000000u / CFG_SHUNT_2R_NV_PER_UA));
+    default: return (int64_t)d * (int64_t)(1000000u / CFG_SHUNT_20MR_NV_PER_UA);
+    }
+}
+
+void raiseOnce(uint16_t kind)
+{
+    if (!s_faulted) {
+        s_faulted = true;
+        Fault::raise(FAULT_ACQ, kind, faultRuntimeSeverity(FAULT_ACQ));
+    }
+}
+
+/* ---------------------------------------------------------------- plan (TX ring) */
+
+/* Plan the TX ring from the fill frontier (never closer than the guard to the DMA) to CFG_ACQ_FILL_AHEAD ahead.
+ * Interrupts off: the frame the DMA sends next cannot move past the guard while this runs. */
+void fillLocked(uint32_t tx)
+{
+    uint32_t       f  = before(s_fillTo, tx + CFG_ACQ_FILL_GUARD) ? tx + CFG_ACQ_FILL_GUARD : s_fillTo;
+    const uint32_t to = tx + CFG_ACQ_FILL_AHEAD;
+    const uint16_t wi = s_wordI;
+    for (; before(f, to); f++) {
+        s_acqTx[f & kMask] = (f & 1u) ? s_wordV : wi;
+    }
+    if (before(s_fillTo, to)) {
+        s_fillTo = to;
+    }
+}
+
+bool planned(uint8_t ch) { return ch == CFG_ADC_CH_LDO_VOLT || ch == s_iCh; }
+
+/* ---------------------------------------------------------------- hardware start and stop */
+
+void dmaRing(uint8_t n, uint32_t request, bool toPeriph, volatile void *mem, uint32_t prio, uint32_t irqBits)
+{
+    DMA_Channel_TypeDef *c = Dma::ch(n);
+    c->CFGR &= ~DMA_CFGR1_EN;
+    DMA_InitTypeDef d;
+    DMA_StructInit(&d);
+    d.DMA_PeripheralBaseAddr = (uint32_t)(uintptr_t)&SPI2->DATAR;
+    d.DMA_Memory0BaseAddr    = (uint32_t)(uintptr_t)mem;
+    d.DMA_DIR                = toPeriph ? DMA_DIR_PeripheralDST : DMA_DIR_PeripheralSRC;
+    d.DMA_BufferSize         = kN;
+    d.DMA_PeripheralInc      = DMA_PeripheralInc_Disable;
+    d.DMA_MemoryInc          = DMA_MemoryInc_Enable;
+    d.DMA_PeripheralDataSize = DMA_PeripheralDataSize_HalfWord;
+    d.DMA_MemoryDataSize     = DMA_MemoryDataSize_HalfWord;
+    d.DMA_Mode               = DMA_Mode_Circular;
+    d.DMA_Priority           = prio;
+    d.DMA_M2M                = DMA_M2M_Disable;
+    DMA_Init(c, &d);
+    muxSet(n, request - 1u);
+    DMA1->INTFCR = Dma::all(n);
+    c->CFGR |= irqBits;
+}
+
+void resetCounters()
+{
+    s_txHalves = 0u;
+    s_dmaErr   = 0u;
+    s_rd       = 0u;
+    s_fillTo   = 0u;
+    s_plan     = false;
+    s_epHead = s_epTail = 0u;
+    s_resHead = s_resTail = 0u;
+    s_epFull = s_resFull = 0u;
+    s_lastResume  = 0u;
+    s_pauses      = 0u;
+    s_pausedPeriods = 0u;
+    s_drops = s_blanks = s_overruns = s_slips = s_gapPeriods = s_aux = s_served = s_timeouts = 0u;
+    s_curSumNa = 0;
+    s_curN     = 0u;
+    s_faulted  = false;
+    s_stopReq  = false;
+    memset(s_stat, 0, sizeof(s_stat));
+}
+
+void windowReset()
+{
+    Crit c;
+    s_winUs      = micros();
+    s_winPeriods = TIM10->CNT_32;
+    s_winFrames  = txAbsLocked();
+    s_winPauses  = s_pauses;
+    s_winPaused  = s_pausedPeriods;
+    s_winGaps    = s_gapPeriods;
+    memset(s_stat, 0, sizeof(s_stat));
+}
+
+void probePlace(uint32_t at)
+{
+    s_acqTx[s_probeAt & kMask] = wordFor(CFG_ADC_CH_GND);
+    s_probeAt                  = at;
+    s_acqTx[at & kMask]        = wordFor(CFG_ADC_CH_PSU);
+}
+
+void hwStart()
+{
+    resetCounters();
+    for (uint32_t i = 0u; i < kN; i++) {
+        s_acqTx[i] = wordFor(CFG_ADC_CH_GND);   /* lag probe: GND everywhere ... */
+    }
+    s_probeAt = CFG_ACQ_PROBE_AT;
+    s_acqTx[s_probeAt] = wordFor(CFG_ADC_CH_PSU);   /* ... but one IN4 */
+    s_wordV = wordFor(CFG_ADC_CH_LDO_VOLT);
+
+    spiAcqMode();
+    dmaRing(kRx, CFG_DMAREQ_SPI2_RX, false, s_acqRx, DMA_Priority_VeryHigh, DMA_CFGR1_TEIE);
+    dmaRing(kTx, CFG_DMAREQ_TIM9_CH3, true, s_acqTx, DMA_Priority_High, DMA_CFGR1_HTIE | DMA_CFGR1_TCIE | DMA_CFGR1_TEIE);
+    Dma::ch(kRx)->CFGR |= DMA_CFGR1_EN;
+    Dma::ch(kTx)->CFGR |= DMA_CFGR1_EN;
+
+    /* TIM9: period 1.25 us, CH3 PWM1 on CNV. Loaded with CNV forced high, then the pin goes to the timer. */
+    TIM9->CTLR1     = 0u;
+    TIM9->DMAINTENR = 0u;
+    TIM10->CTLR1    = 0u;
+    TIM9->PSC       = 0u;
+    TIM9->ATRLR_32  = CFG_ACQ_PERIOD_CNT - 1u;
+    TIM9->CH3CVR_32 = CFG_ACQ_CNV_HIGH_CNT;
+    TIM9->CHCTLR2   = kOcForceH;
+    TIM9->CCER      = TIM_CC3E;                  /* active high */
+    TIM9->CTLR2     = TIM_MMS_1;                 /* TRGO = update: TIM10 counts periods */
+    TIM9->CTLR1     = TIM_ARPE;
+    TIM9->SWEVGR    = TIM_UG;                    /* PSC, ATRLR, CH3CVR loaded now */
+    TIM9->CNT_32    = 0u;
+    pinAlternate(PIN_ADC_CONVERSION, CFG_TIM9_AF, GPIO_Mode_AF_PP, GPIO_Speed_Very_High);   /* CNV stays high */
+
+    TIM10->PSC      = 0u;
+    TIM10->ATRLR_32 = 0xFFFFFFFFu;
+    TIM10->CNT_32   = 0u;
+    TIM10->SMCFGR   = TIM_TS_ITR3 | kSmsExtClk1;   /* TIM10 ITR3 = TIM9 TRGO (RM Table 15-2) */
+    TIM10->CTLR1    = TIM_CEN;
+
+    cnvRun();
+    TIM9->INTFR     = 0u;                        /* write 0 clears: no stale CC3 request */
+    TIM9->DMAINTENR = TIM_CC3DE;                 /* CC3 (CNV fall) starts each frame */
+    TIM9->CTLR1     = TIM_ARPE | TIM_CEN;
+    windowReset();
+    s_gcMs = millis();
+    s_gcP = s_gcF = s_gcPa = s_gcN = 0u;
+}
+
+/* Everything back for Adc51701 single reads and Spi2. spi = false while Spi2 owns the bus (a DAC write runs). */
+void teardown(bool spi)
+{
+    TIM9->DMAINTENR = 0u;
+    TIM9->CTLR1     = 0u;
+    TIM10->CTLR1    = 0u;
+    Dma::stop(kTx);
+    Dma::stop(kRx);
+    muxSet(kTx, CFG_DMAMUX_PARK);
+    muxSet(kRx, CFG_DMAMUX_PARK);
+    digitalWrite(PIN_ADC_CONVERSION, HIGH);   /* idle high, then back to a GPIO (chip select for single reads) */
+    pinMode(PIN_ADC_CONVERSION, OUTPUT);
+    if (spi) {
+        SPI2->CTLR1 &= ~SPI_CTLR1_SPE;
+        SPI2->CTLR1 &= ~SPI_CTLR1_DFF;
+        (void)SPI2->DATAR;
+        (void)SPI2->STATR;
+    }
+    s_plan  = false;
+    s_state = St::Off;
+    Adc51701::rearm();
+    if (s_req.active) {
+        s_req.active          = false;
+        Adc51701::DoneFn done = s_req.done;
+        if (done) {
+            done(false, s_req.ch, 0u, s_req.ctx);
+        }
+    }
+    Spi2::unlend();   /* a parked DAC write goes now */
+}
+
+void beginStop()
+{
+    Crit c;
+    TIM9->DMAINTENR = 0u;   /* no more frames, no pause interrupt */
+    cnvHigh();
+    s_state  = St::Stopping;
+    s_stopUs = micros();
+}
+
+void abortWith(uint16_t kind, const char *why)
+{
+    raiseOnce(kind);
+    Debug::printf("\r\n  ACQ STOP: %s\r\n", why);
+    const St st = s_state;
+    {
+        Crit c;
+        TIM9->DMAINTENR = 0u;
+        cnvHigh();
+    }
+    teardown(st != St::Paused);
+}
+
+/* ---------------------------------------------------------------- DAC pause (interrupt side) */
+
+void onDacDone();
+
+/* Spi2 parked a DAC write (task context). Frames off, CNV held high; the next update interrupt finishes. */
+void onPark()
+{
+    Crit     c;
+    const St st = s_state;
+    if (st != St::Probe && st != St::Run) {
+        return;   /* stopping: Spi2::unlend() sends it */
+    }
+    TIM9->DMAINTENR = 0u;
+    cnvHigh();
+    s_pauseFrom = st;
+    s_pauseP0   = TIM10->CNT_32;
+    s_pauseUs   = micros();
+    s_state     = St::PauseReq;
+    TIM9->INTFR     = (uint16_t)~TIM_UIF;
+    TIM9->DMAINTENR = TIM_UIE;
+}
+
+/* The DAC frame is done (Spi2's DMA interrupt): 16-bit mode back, RX DMA request back, frames on. */
+void onDacDone()
+{
+    if (s_state != St::Paused) {
+        return;   /* stopped meanwhile */
+    }
+    spiAcqMode();
+    muxSet(kRx, CFG_DMAREQ_SPI2_RX - 1u);
+    {
+        Crit           c;
+        const uint32_t at = txAbsLocked();
+        if (s_resHead - s_resTail < CFG_ACQ_RESUMES) {
+            s_res[s_resHead & (CFG_ACQ_RESUMES - 1u)] = at;
+            s_resHead                                 = s_resHead + 1u;
+        } else {
+            s_resFull++;
+        }
+        s_lastResume    = at;
+        s_pausedPeriods = s_pausedPeriods + (TIM10->CNT_32 - s_pauseP0);
+        s_pauses        = s_pauses + 1u;
+        s_state         = s_pauseFrom;
+        cnvRun();
+        TIM9->INTFR     = (uint16_t)~TIM_CC3IF;
+        TIM9->DMAINTENR = TIM_CC3DE;
+    }
+}
+
+/* ---------------------------------------------------------------- reader */
+
+void serve(uint8_t ch, uint16_t code)
+{
+    s_req.active          = false;
+    Adc51701::DoneFn done = s_req.done;
+    s_served++;
+    if (done) {
+        done(true, ch, code, s_req.ctx);
+    }
+}
+
+void statAdd(Stat &s, uint16_t code)
+{
+    if (s.n == 0u) {
+        s.ref = s.mn = s.mx = code;
+    }
+    const int32_t d = (int32_t)code - (int32_t)s.ref;
+    s.sum += d;
+    s.sum2 += (uint64_t)((int64_t)d * d);
+    if (code < s.mn) s.mn = code;
+    if (code > s.mx) s.mx = code;
+    s.n++;
+}
+
+void process(uint32_t i)
+{
+    const uint16_t code = s_acqRx[i & kMask];
+    const uint8_t  ch   = chOf(s_acqTx[(i - s_lag) & kMask]);
+    uint8_t        st   = kValid;
+    if (before(i, s_validFrom)) {
+        st = kDrop;
+    } else {
+        while (s_resTail != s_resHead && !before(i, s_res[s_resTail & (CFG_ACQ_RESUMES - 1u)] + CFG_ACQ_RESUME_DROP)) {
+            s_resTail++;
+        }
+        if (s_resTail != s_resHead && !before(i, s_res[s_resTail & (CFG_ACQ_RESUMES - 1u)])) {
+            st = kDrop;
+        }
+    }
+    if (st == kValid && ch <= CFG_ADC_CH_SHUNT_20MR) {
+        const uint32_t q = i - 1u;   /* frame i reads the conversion started one period earlier */
+        while (s_epTail != s_epHead && !before(q, s_ep[s_epTail & (CFG_ACQ_EPOCHS - 1u)].frame)) {
+            s_epCur = s_ep[s_epTail & (CFG_ACQ_EPOCHS - 1u)];
+            s_epTail++;
+        }
+        /* IN0 reads only in low, IN1 in low and mid, IN2 always (a bypassed shunt reads near 0) */
+        if (ch < chFor(s_epCur.range) || before(q, s_epCur.frame + CFG_ACQ_RANGE_SETTLE) || code >= CFG_ACQ_SAT_CODE) {
+            st = kBlank;
+        }
+    }
+    s_acqFlags[i & kMask] = (uint8_t)(ch | (st << 4));
+    if (st == kDrop) {
+        s_drops++;
+        return;
+    }
+    if (s_req.active && ch == s_req.ch && !before(i, s_req.after)) {
+        serve(ch, code);   /* a raw reading, as a single read gives */
+    }
+    if (st == kBlank) {
+        s_blanks++;
+        return;
+    }
+    statAdd(s_stat[ch], code);
+    if (ch <= CFG_ADC_CH_SHUNT_20MR) {
+        s_curSumNa += naOf(ch, code);
+        s_curN++;
+    }
+}
+
+/* Probe: the IN4 word went out at s_probeAt; the frame it comes back in gives the lag. */
+void probeCheck(uint32_t rx)
+{
+    if (before(rx, s_probeAt + CFG_ACQ_LAG_MAX + 1u)) {
+        return;
+    }
+    if (!before(s_lastResume + CFG_ACQ_RESUME_DROP + CFG_ACQ_LAG_MAX, s_probeAt) && s_pauses != 0u) {
+        Crit c;   /* a DAC pause hit the probe: again, further on */
+        probePlace(txAbsLocked() + CFG_ACQ_PROBE_AT);
+        return;
+    }
+    uint8_t hits = 0u, lag = CFG_ACQ_LAG;
+    for (uint8_t k = 1u; k <= CFG_ACQ_LAG_MAX; k++) {
+        if (s_acqRx[(s_probeAt + k) & kMask] >= CFG_ACQ_PROBE_MIN_CODE) {
+            hits++;
+            lag = k;
+        }
+    }
+    if (hits > 1u) {
+        abortWith(6u, "lag probe: IN4 in more than one frame, data not clean");
+        return;
+    }
+    {
+        Crit           c;
+        const uint32_t tx = txAbsLocked();
+        if (s_state != St::Probe) {
+            return;   /* a pause began: next pass */
+        }
+        s_lag         = lag;
+        s_lagMeasured = (hits == 1u);
+        s_range       = physRange();   /* with interrupts off: no range edge between this and s_plan */
+        s_iCh         = chFor(s_range);
+        s_wordI       = wordFor(s_iCh);
+        s_fillTo = tx + CFG_ACQ_FILL_GUARD;
+        fillLocked(tx);
+        s_validFrom    = tx + CFG_ACQ_FILL_GUARD + s_lag + 1u;   /* the first frame planned, after its lag */
+        s_epCur.frame  = s_validFrom - CFG_ACQ_RANGE_SETTLE;
+        s_epCur.range  = s_range;
+        s_epHead = s_epTail = 0u;
+        s_plan         = true;
+        s_state        = St::Run;
+    }
+    s_rd = rx;   /* probe frames are not data */
+    windowReset();
+    Debug::printf("  acq running: %lu SPS, IN3 + IN%u (%s), lag %u %s\r\n", (unsigned long)CFG_ACQ_SPS, s_iCh,
+                  RangeCmp::name(s_range), s_lag, s_lagMeasured ? "measured" : "default (no IN4 code)");
+}
+
+void consume()
+{
+    uint32_t d, rx;
+    {
+        Crit c;
+        rx = rxAbsLocked(d);
+    }
+    if (d > 1u) {
+        s_slips++;
+        abortWith(1u, "TX and RX DMA out of step (lost frame)");
+        return;
+    }
+    if (!s_plan) {
+        if (s_state == St::Probe) {
+            probeCheck(rx);   /* during a pause in the probe: wait */
+        }
+        return;
+    }
+    if (rx - s_rd > kN - CFG_ACQ_FILL_AHEAD - CFG_ACQ_LAG_MAX - CFG_ACQ_LOG_MAX) {
+        const uint32_t keep = kN / 4u;   /* fell behind: skip to a quarter ring back, count what was lost */
+        s_overruns++;
+        s_drops += (rx - s_rd) - keep;
+        s_rd = rx - keep;
+        raiseOnce(4u);
+    }
+    uint32_t end = rx;
+    if (end - s_rd > CFG_ACQ_PASS_MAX) {
+        end = s_rd + CFG_ACQ_PASS_MAX;
+    }
+    for (uint32_t i = s_rd; i != end; i++) {
+        process(i);
+    }
+    s_rd = end;
+}
+
+/* ---------------------------------------------------------------- producer and checks (task) */
+
+void produce()
+{
+    Acq::rangeChanged();   /* safety net: ChargePump and the comparator edge call it at once */
+    Crit           c;
+    const uint32_t tx = txAbsLocked();
+    fillLocked(tx);
+    if (s_req.active && !planned(s_req.ch)) {
+        if (s_req.auxPlaced && before(s_req.auxAt + s_lag + CFG_ACQ_RESUME_DROP + 1u, s_rd)) {
+            s_req.auxPlaced = false;   /* its sample was dropped (a pause): place it again */
+        }
+        if (!s_req.auxPlaced) {
+            uint32_t f = tx + CFG_ACQ_FILL_GUARD;
+            f |= 1u;   /* an odd (IN3) frame */
+            s_acqTx[f & kMask] = wordFor(s_req.ch);
+            s_req.auxPlaced    = true;
+            s_req.auxAt        = f;
+            s_aux++;
+        }
+    }
+}
+
+void checks()
+{
+    const St st = s_state;
+    if (s_dmaErr) {
+        abortWith(3u, "DMA transfer error");
+        return;
+    }
+    if ((st == St::Run || st == St::Probe) && (SPI2->STATR & SPI_STATR_OVR)) {
+        abortWith(2u, "SPI2 overrun (a word was lost)");
+        return;
+    }
+    if ((st == St::PauseReq || st == St::Paused) && (uint32_t)(micros() - s_pauseUs) > CFG_ACQ_PAUSE_MAX_US) {
+        abortWith(5u, "DAC pause too long, bus handed back");
+        return;
+    }
+    if (st == St::Run && (uint32_t)(millis() - s_gcMs) >= CFG_ACQ_GAP_CHECK_MS) {
+        uint32_t p, f, pa, pn;
+        {
+            Crit c;
+            p  = TIM10->CNT_32;
+            f  = txAbsLocked();
+            pa = s_pausedPeriods;
+            pn = s_pauses;
+        }
+        if (s_gcMs != 0u && (s_gcP | s_gcF) != 0u) {
+            const int32_t missing = (int32_t)((p - s_gcP) - (f - s_gcF) - (pa - s_gcPa));
+            const int32_t tol     = (int32_t)(pn - s_gcN) + 2;
+            if (missing > tol) {
+                s_gapPeriods += (uint32_t)missing;
+                raiseOnce(7u);
+            }
+        }
+        s_gcMs = millis();
+        s_gcP  = p;
+        s_gcF  = f;
+        s_gcPa = pa;
+        s_gcN  = pn;
+    }
+}
+
+void requestTimeout()
+{
+    if (s_req.active && (uint32_t)(micros() - s_req.t0) > CFG_ACQ_READ_TIMEOUT_US) {
+        s_req.active          = false;
+        s_timeouts++;
+        Adc51701::DoneFn done = s_req.done;
+        if (done) {
+            done(false, s_req.ch, 0u, s_req.ctx);
+        }
+    }
+}
+
+/* ---------------------------------------------------------------- console */
+
+uint64_t isqrt64(uint64_t v)
+{
+    uint64_t res = 0u, one = 1ull << 62;
+    for (uint8_t k = 0u; k < 32u; k++) {
+        if (v >= res + one) {
+            v -= res + one;
+            res = (res >> 1) + one;
+        } else {
+            res >>= 1;
+        }
+        one >>= 2;
+    }
+    return res;
+}
+
+inline int64_t nvOfMilli(int64_t mc) { return mc * 9765625 / 256000; }   /* milli-codes to nV: x 2.5 V / 65536 */
+
+/* The quantity a channel stands for, from pin nV (abs) or a pin nV spread (abs = false). */
+void physical(char *out, size_t n, uint8_t ch, int64_t nv, bool abs)
+{
+    char b[CFG_FIXED_WIDTH + 4];
+    if (ch <= CFG_ADC_CH_SHUNT_20MR) {
+        const int64_t d  = abs ? nv - (int64_t)CFG_INA_REF_UV * 1000 : nv;
+        const int64_t na = ch == 0u ? d * 1000 / CFG_SHUNT_200R_NV_PER_UA
+                         : ch == 1u ? d * 1000 / CFG_SHUNT_2R_NV_PER_UA
+                                    : d * 1000 / CFG_SHUNT_20MR_NV_PER_UA;
+        if (ch == 0u) {
+            Fmt::format(out, n, "%s uA", Debug::fixed(b, sizeof(b), (int32_t)na, 3));
+        } else if (ch == 1u) {
+            Fmt::format(out, n, "%s mA", Debug::fixed(b, sizeof(b), (int32_t)na, 6));
+        } else {
+            Fmt::format(out, n, "%s mA", Debug::fixed(b, sizeof(b), (int32_t)(na / 1000), 3));
+        }
+    } else if (ch == CFG_ADC_CH_LDO_VOLT || ch == CFG_ADC_CH_PSU) {
+        const uint32_t ppm = ch == CFG_ADC_CH_LDO_VOLT ? CFG_DIV_LDO_VOLT_PPM : CFG_DIV_PSU_PPM;
+        Fmt::format(out, n, "%s V", Debug::fixed(b, sizeof(b), (int32_t)(nv * 10 / (int64_t)ppm), 4));
+    } else {
+        out[0] = '\0';
+    }
+}
+
+const char *physName(uint8_t ch)
+{
+    return ch <= CFG_ADC_CH_SHUNT_20MR ? "I" : ch == CFG_ADC_CH_LDO_VOLT ? "OUT+" : ch == CFG_ADC_CH_PSU ? "24 V in" : "";
+}
+
+void cmdStatus()
+{
+    uint32_t d, rx, tx;
+    {
+        Crit c;
+        rx = rxAbsLocked(d);
+        tx = txAbsLocked();
+    }
+    const St st = s_state;
+    Debug::printf("  acq %s, %lu SPS, SCK %lu MHz, lag %u %s", kStName[(uint8_t)st], (unsigned long)CFG_ACQ_SPS,
+                  (unsigned long)(kSckHz / 1000000u), s_lag, s_lagMeasured ? "(measured)" : "(default)");
+    if (st == St::Off) {
+        Debug::printf(", last run %lu frames\r\n", (unsigned long)s_rd);
+        return;
+    }
+    Debug::printf(", IN3 + IN%u (%s), frames %lu, reader behind %lu\r\n", s_iCh, RangeCmp::name(s_range),
+                  (unsigned long)tx, (unsigned long)(rx - s_rd));
+    Debug::printf("  pauses %lu (%lu periods), drops %lu, blanks %lu, gaps %lu, overruns %lu, slips %lu\r\n",
+                  (unsigned long)s_pauses, (unsigned long)s_pausedPeriods, (unsigned long)s_drops,
+                  (unsigned long)s_blanks, (unsigned long)s_gapPeriods, (unsigned long)s_overruns,
+                  (unsigned long)s_slips);
+    Debug::printf("  reads %lu, aux %lu, timeouts %lu, range queue full %lu, pause queue full %lu\r\n",
+                  (unsigned long)s_served, (unsigned long)s_aux, (unsigned long)s_timeouts,
+                  (unsigned long)s_epFull, (unsigned long)s_resFull);
+}
+
+void cmdStats()
+{
+    if (s_state == St::Off && s_rd == 0u) {
+        Debug::printf("  no data: 'acq start'\r\n");
+        return;
+    }
+    uint32_t p, f;
+    {
+        Crit c;
+        p = TIM10->CNT_32;
+        f = txAbsLocked();
+    }
+    const uint32_t us = (uint32_t)(micros() - s_winUs);
+    if (us == 0u) {
+        return;
+    }
+    const uint32_t dp  = p - s_winPeriods;
+    const uint32_t df  = f - s_winFrames;
+    char           a[CFG_FIXED_WIDTH], b[CFG_FIXED_WIDTH], c2[CFG_FIXED_WIDTH], e[CFG_FIXED_WIDTH];
+    const uint32_t set = CFG_ACQ_TIM_HZ / ((uint32_t)TIM9->PSC + 1u) / (TIM9->ATRLR_32 + 1u);
+    Debug::printf("  window %s s: TIM9 set %lu Hz, counted %lu /s, frames %lu /s, pauses %lu (%lu periods), gaps %lu\r\n",
+                  Debug::fixed(a, sizeof(a), (int32_t)(us / 1000u), 3), (unsigned long)set,
+                  (unsigned long)((uint64_t)dp * 1000000u / us), (unsigned long)((uint64_t)df * 1000000u / us),
+                  (unsigned long)(s_pauses - s_winPauses), (unsigned long)(s_pausedPeriods - s_winPaused),
+                  (unsigned long)(s_gapPeriods - s_winGaps));
+    for (uint8_t ch = 0u; ch < CFG_ADC_CHANNELS; ch++) {
+        const Stat &s = s_stat[ch];
+        if (s.n == 0u) {
+            continue;
+        }
+        const int64_t  meanD = s.sum * 1000 / (int64_t)s.n;                       /* milli-codes from ref */
+        const int64_t  mc    = (int64_t)s.ref * 1000 + meanD;
+        const uint64_t e2    = (s.sum2 / s.n) * 1000000u + (s.sum2 % s.n) * 1000000u / s.n;
+        const int64_t  var   = (int64_t)e2 - meanD * meanD;
+        const int64_t  rmsMc = (int64_t)isqrt64(var > 0 ? (uint64_t)var : 0u);
+        const int64_t  nvMean = nvOfMilli(mc), nvMin = nvOfMilli((int64_t)s.mn * 1000), nvMax = nvOfMilli((int64_t)s.mx * 1000);
+        const int64_t  nvRms  = nvOfMilli(rmsMc);
+        Debug::printf("  IN%u %-11s n %lu (%lu /s)  mean %s V  min %s  max %s  rms %s V\r\n", ch, kNet[ch],
+                      (unsigned long)s.n, (unsigned long)((uint64_t)s.n * 1000000u / us),
+                      Debug::fixed(a, sizeof(a), (int32_t)(nvMean / 1000), 6),
+                      Debug::fixed(b, sizeof(b), (int32_t)(nvMin / 1000), 6),
+                      Debug::fixed(c2, sizeof(c2), (int32_t)(nvMax / 1000), 6),
+                      Debug::fixed(e, sizeof(e), (int32_t)(nvRms / 1000), 6));
+        if (physName(ch)[0] != '\0') {
+            char m[24], lo[24], hi[24], r[24];
+            physical(m, sizeof(m), ch, nvMean, true);
+            physical(lo, sizeof(lo), ch, nvMin, true);
+            physical(hi, sizeof(hi), ch, nvMax, true);
+            physical(r, sizeof(r), ch, nvRms, false);
+            Debug::printf("      %s mean %s  min %s  max %s  rms %s\r\n", physName(ch), m, lo, hi, r);
+        }
+    }
+    windowReset();
+}
+
+void cmdAcq(uint8_t argc, char **argv)
+{
+    if (argc < 2 || strcmp(argv[1], "status") == 0) {
+        cmdStatus();
+    } else if (strcmp(argv[1], "start") == 0) {
+        if (!Adc51701::up()) {
+            Debug::printf("  TPC51701 down: 'check' for why\r\n");
+        } else if (!Acq::start()) {
+            Debug::printf("  already %s\r\n", kStName[(uint8_t)s_state]);
+        } else {
+            Debug::printf("  acq starting\r\n");
+        }
+    } else if (strcmp(argv[1], "stop") == 0) {
+        Acq::stop();
+        Debug::printf("  acq stopping\r\n");
+    } else if (strcmp(argv[1], "stats") == 0) {
+        cmdStats();
+    } else {
+        Debug::printf("  acq start|stop|status|stats\r\n");
+    }
+}
+
+void cmdLog(uint8_t argc, char **argv)
+{
+    char         *end = nullptr;
+    const unsigned long n = argc >= 2 ? strtoul(argv[1], &end, 0) : 0u;
+    if (argc < 2 || end == argv[1] || *end != '\0' || n == 0u || n > CFG_ACQ_LOG_MAX) {
+        Debug::printf("  usage: log <1..%u>\r\n", (unsigned)CFG_ACQ_LOG_MAX);
+        return;
+    }
+    if (s_logN != 0u) {
+        Debug::printf("  log busy\r\n");
+        return;
+    }
+    uint32_t take = (uint32_t)n;
+    if (take > s_rd) {
+        take = s_rd;
+    }
+    if (take == 0u) {
+        Debug::printf("  no samples: 'acq start'\r\n");
+        return;
+    }
+    const uint32_t from = s_rd - take;   /* read already, and still in the ring */
+    for (uint32_t k = 0u; k < take; k++) {
+        const uint32_t i = from + k;
+        s_acqLog[k]      = (uint32_t)s_acqRx[i & kMask] | ((uint32_t)s_acqFlags[i & kMask] << 16);
+    }
+    s_logPos = 0u;
+    s_logN   = take;
+    Debug::printf("  log %lu samples, oldest first, %lu ns per frame\r\n", (unsigned long)take, (unsigned long)kFrameNs);
+}
+
+void logTask()
+{
+    uint8_t lines = 0u;
+    while (s_logN != 0u && lines < CFG_ACQ_LOG_LINES_PASS && DbgUart::room() > CFG_DEBUG_LINE_MAX) {
+        const uint32_t w    = s_acqLog[s_logPos];
+        const uint16_t code = (uint16_t)w;
+        const uint8_t  fl   = (uint8_t)(w >> 16);
+        const uint8_t  ch   = fl & 7u;
+        const uint8_t  st   = (uint8_t)((fl >> 4) & 3u);
+        char           t[CFG_FIXED_WIDTH], v[CFG_FIXED_WIDTH], q[24];
+        const uint32_t uv = uvOfCode(code);
+        if (st == kDrop) {
+            Fmt::format(q, sizeof(q), "drop");
+        } else if (st == kBlank) {
+            Fmt::format(q, sizeof(q), "blank");
+        } else {
+            char p[24];
+            physical(p, sizeof(p), ch, (int64_t)uv * 1000, true);
+            Fmt::format(q, sizeof(q), "%s", p);
+        }
+        Debug::printf("  %4lu %10s us  IN%u %5u  %s V  %s\r\n", (unsigned long)s_logPos,
+                      Debug::fixed(t, sizeof(t), (int32_t)(s_logPos * kFrameNs), 3), ch, code,
+                      Debug::fixed(v, sizeof(v), (int32_t)uv, 6), q);
+        lines++;
+        if (++s_logPos >= s_logN) {
+            s_logN = 0u;
+            Debug::printf("  log end\r\n");
+        }
+    }
+}
+
+}  // namespace
+
+/* ---------------------------------------------------------------- interrupts */
+
+/* TX DMA (DMA1 ch7): half-ring count for the absolute frame number; error stops the acquisition from task(). */
+extern "C" void DMA1_Channel7_IRQHandler(void) __attribute__((interrupt("WCH-Interrupt-fast")));
+extern "C" void DMA1_Channel7_IRQHandler(void)
+{
+    const uint32_t f  = DMA1->INTFR;
+    const uint32_t ht = 4u << ((kTx - 1u) * 4u);
+    DMA1->INTFCR      = f & Dma::all(kTx);
+    if (f & (ht | Dma::tcif(kTx))) {
+        s_txHalves = s_txHalves + ((f & ht) ? 1u : 0u) + ((f & Dma::tcif(kTx)) ? 1u : 0u);
+    }
+    if (f & Dma::teif(kTx)) {
+        s_dmaErr = 1u;
+    }
+}
+
+/* RX DMA (DMA1 ch8): only its error. */
+extern "C" void DMA1_Channel8_IRQHandler(void) __attribute__((interrupt("WCH-Interrupt-fast")));
+extern "C" void DMA1_Channel8_IRQHandler(void)
+{
+    const uint32_t f = DMA1->INTFR;
+    DMA1->INTFCR     = f & Dma::all(kRx);
+    if (f & Dma::teif(kRx)) {
+        s_dmaErr = 2u;
+    }
+}
+
+/* TIM9 update, only while a DAC write waits: one period after the frames stopped, the last frame is done. */
+extern "C" void TIM9_IRQHandler(void) __attribute__((interrupt("WCH-Interrupt-fast")));
+extern "C" void TIM9_IRQHandler(void)
+{
+    TIM9->INTFR = (uint16_t)~TIM_UIF;
+    if (s_state != St::PauseReq) {
+        TIM9->DMAINTENR &= (uint16_t)~TIM_UIE;
+        return;
+    }
+    if (txPos() != rxPos() || (SPI2->STATR & SPI_STATR_BSY)) {
+        return;   /* a frame still in flight (late interrupt): next period */
+    }
+    TIM9->DMAINTENR &= (uint16_t)~TIM_UIE;
+    muxSet(kRx, CFG_DMAMUX_PARK);   /* the DAC frame's RX bytes go to Spi2's own channel */
+    s_state = St::Paused;
+    Spi2::runParked(onDacDone);
+}
+
+/* ---------------------------------------------------------------- public */
+
+namespace Acq {
+
+Ladder::Status begin()
+{
+    RCC_HB2PeriphClockCmd(RCC_HB2Periph_TIM9 | RCC_HB2Periph_TIM10, ENABLE);
+    RCC_HBPeriphClockCmd(RCC_HBPeriph_DMA1, ENABLE);
+    TIM9->CTLR1     = 0u;
+    TIM9->DMAINTENR = 0u;
+    TIM10->CTLR1    = 0u;
+    Dma::stop(kTx);
+    Dma::stop(kRx);
+    muxSet(kTx, CFG_DMAMUX_PARK);
+    muxSet(kRx, CFG_DMAMUX_PARK);
+    DMA1->INTFCR = Dma::all(kTx) | Dma::all(kRx);
+    NVIC_EnableIRQ(TIM9_IRQn);
+    NVIC_EnableIRQ(Dma::irq(kTx));
+    NVIC_EnableIRQ(Dma::irq(kRx));
+    s_state = St::Off;
+    return Ladder::OK;
+}
+
+Ladder::Status verify(char *detail, size_t n)
+{
+    const bool clk = (RCC->HB2PCENR & (RCC_HB2Periph_TIM9 | RCC_HB2Periph_TIM10)) == (RCC_HB2Periph_TIM9 | RCC_HB2Periph_TIM10);
+    if (!clk || (RCC->CFGR0 & CFG_RCC_PPRE2_DIV_BIT) != 0u) {
+        Fmt::format(detail, n, "TIM9/TIM10 clk %u, PPRE2 %s", clk, (RCC->CFGR0 & CFG_RCC_PPRE2_DIV_BIT) ? "divides" : "ok");
+        return Ladder::FAIL;
+    }
+    if (s_state == St::Off) {
+        if (muxGet(kTx) != CFG_DMAMUX_PARK || muxGet(kRx) != CFG_DMAMUX_PARK) {
+            Fmt::format(detail, n, "DMA1 ch%u/ch%u mux not parked", kTx, kRx);
+            return Ladder::FAIL;
+        }
+        Fmt::format(detail, n, "idle, %lu SPS on TIM9, DMA1 ch%u/ch%u", (unsigned long)CFG_ACQ_SPS, kTx, kRx);
+        return Ladder::OK;
+    }
+    Fmt::format(detail, n, "%s, %lu frames, lag %u", kStName[(uint8_t)s_state], (unsigned long)s_rd, s_lag);
+    return s_faulted ? Ladder::WARN : Ladder::OK;
+}
+
+void task()
+{
+    switch (s_state) {
+    case St::Wait:
+        if ((uint32_t)(millis() - s_startMs) > CFG_ACQ_START_TIMEOUT_MS) {
+            s_state = St::Off;
+            Debug::printf("  acq not started: SPI2 or the TPC51701 stayed busy\r\n");
+        } else if (Adc51701::idle() && Spi2::lend(onPark, PIN_ADC_CONVERSION)) {
+            hwStart();
+            s_state = St::Probe;
+        }
+        break;
+    case St::Probe:
+    case St::Run:
+    case St::PauseReq:
+    case St::Paused:
+        checks();
+        if (s_state == St::Off) {
+            break;
+        }
+        if (s_state == St::Probe && (uint32_t)(millis() - s_startMs) > CFG_ACQ_START_TIMEOUT_MS * 2u) {
+            abortWith(6u, "lag probe got no data");
+            break;
+        }
+        if (s_plan) {
+            produce();
+        }
+        consume();
+        if (s_state == St::Off) {
+            break;
+        }
+        requestTimeout();
+        if (s_stopReq && s_state == St::Run) {
+            s_stopReq = false;
+            beginStop();
+        }
+        break;
+    case St::Stopping: {
+        const bool drained = txPos() == rxPos() && !(SPI2->STATR & SPI_STATR_BSY);
+        if (drained || (uint32_t)(micros() - s_stopUs) > CFG_ACQ_PAUSE_MAX_US) {
+            uint32_t d;
+            uint32_t rx;
+            {
+                Crit c;
+                rx = rxAbsLocked(d);
+            }
+            if (d <= 1u && s_plan) {
+                const uint32_t end = rx;
+                for (uint32_t i = s_rd; i != end && end - i <= CFG_ACQ_PASS_MAX; i++) {
+                    process(i);   /* the last frames, for 'acq stats' and 'log' */
+                }
+                s_rd = rx;
+            }
+            teardown(true);
+            Debug::printf("  acq stopped\r\n");
+        }
+        break;
+    }
+    default:
+        break;
+    }
+    logTask();
+}
+
+bool start()
+{
+    if (s_state != St::Off || !Adc51701::up()) {
+        return false;
+    }
+    s_startMs = millis();
+    s_state   = St::Wait;
+    return true;
+}
+
+void stop()
+{
+    const St st = s_state;
+    if (st == St::Wait) {
+        s_state = St::Off;
+    } else if (st == St::Probe) {
+        beginStop();
+    } else if (st != St::Off && st != St::Stopping) {
+        s_stopReq = true;   /* from Run, after a pause in progress */
+    }
+}
+
+bool running()
+{
+    const St st = s_state;
+    return st == St::Probe || st == St::Run || st == St::PauseReq || st == St::Paused;
+}
+
+bool owns() { return s_state != St::Off; }
+
+bool read(uint8_t ch, Adc51701::DoneFn done, void *ctx)
+{
+    if (!running() || s_req.active || ch >= CFG_ADC_CHANNELS) {
+        return false;
+    }
+    uint32_t tx;
+    {
+        Crit c;
+        tx = txAbsLocked();
+    }
+    s_req.ch        = ch;
+    s_req.done      = done;
+    s_req.ctx       = ctx;
+    s_req.after     = tx + 1u;   /* converted after this call */
+    s_req.t0        = micros();
+    s_req.auxPlaced = false;
+    s_req.active    = true;
+    return true;
+}
+
+bool readBusy() { return s_req.active || !running(); }
+
+bool takeCurrent(int32_t &ua)
+{
+    if (s_curN == 0u) {
+        return false;
+    }
+    ua         = (int32_t)(s_curSumNa / (int64_t)s_curN / 1000);
+    s_curSumNa = 0;
+    s_curN     = 0u;
+    return true;
+}
+
+void rangeChanged()
+{
+    if (!s_plan) {
+        return;
+    }
+    const RangeCmp::Range r = physRange();
+    Crit                  c;
+    if (!s_plan || r == s_range) {
+        return;
+    }
+    s_range           = r;
+    const uint32_t tx = txAbsLocked();
+    const uint32_t h  = s_epHead;
+    if (h - s_epTail < CFG_ACQ_EPOCHS) {
+        s_ep[h & (CFG_ACQ_EPOCHS - 1u)] = {tx, r};
+        s_epHead                         = h + 1u;
+    } else {
+        s_ep[(h - 1u) & (CFG_ACQ_EPOCHS - 1u)] = {tx, r};   /* full: the newest wins */
+        s_epFull++;
+    }
+    const uint8_t ch = chFor(r);
+    if (ch != s_iCh) {
+        s_iCh   = ch;
+        s_wordI = wordFor(ch);
+        for (uint32_t f = (tx + CFG_ACQ_FILL_GUARD + 1u) & ~1u; before(f, s_fillTo); f += 2u) {
+            s_acqTx[f & kMask] = s_wordI;   /* the unsent even frames: the new channel */
+        }
+    }
+}
+
+const Console::Cmd cmds[] = {
+    {"acq", "acq start|stop|status|stats: TPC51701 at 800 kSPS, IN3 + the range's current channel", cmdAcq},
+    {"log", "log <n>: the last n acquisition samples", cmdLog},
+};
+const uint8_t kCmdCount = (uint8_t)(sizeof(cmds) / sizeof(cmds[0]));
+
+}  // namespace Acq

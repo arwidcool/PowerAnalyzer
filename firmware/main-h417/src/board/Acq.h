@@ -1,0 +1,64 @@
+/*
+ * board/Acq.h - S12 / F14: continuous TPC51701 acquisition, 800 kSPS aggregate, 400 kSPS per channel.
+ *
+ * Hardware-timed, no CPU per sample:
+ *   TIM9_CH3 drives CNV (ADC_CONVERSION, PB12 AF8): high at count 0 (conversion N starts), low at
+ *   CFG_ACQ_CNV_HIGH_CNT. The CC3 event on that fall is a DMA request: DMA1 ch7 writes the next 16-bit CFG word
+ *   from the TX ring to SPI2 DATAR, which clocks one 16-bit frame (mode 0, 25 MHz): data of N-1 out, CFG for N+1 in
+ *   (read during conversion). DMA1 ch8 moves each received word into the RX ring. Both rings are CFG_ACQ_RING
+ *   frames, circular, in DTCM, index = frame number. TIM10 counts TIM9 periods (TRGO = update, ITR3).
+ * Channels: the TX ring is the plan. Odd frames IN3 (LDO_VOLT, OUT+), even frames the current channel of the range
+ *   now in force: low IN0, mid IN1, high IN2. task() writes the plan CFG_ACQ_FILL_GUARD..CFG_ACQ_FILL_AHEAD frames
+ *   ahead of the DMA. A range change (ChargePump pin change or a comparator edge, rangeChanged()) rewrites the
+ *   unsent even frames at once and queues the frame it took effect at.
+ * Lag: the data in frame i belongs to the CFG word sent in frame i - lag (lag 2: write applies to N+1, data read
+ *   during N+2). The reader tags every sample with the channel read back from the TX ring at i - lag, so a channel
+ *   change never shifts the data. The lag is measured at start: one IN4 (PSU_VMON, 2.0 V) word among IN5 (GND).
+ * SPI2 sharing (VSET DAC8551, mode 1): the bus is lent to Acq (Spi2::lend). A DAC write parks in Spi2 and calls
+ *   onPark(): TIM9's DMA request is turned off and CNV is forced high (TPC51701 deselected), the next TIM9 update
+ *   interrupt (the last frame is done by then) parks the RX DMA's request and sends the DAC frame on Spi2's own
+ *   DMA; its completion interrupt restores the 16-bit mode and turns the frames back on. About 4 us, 2-3 samples
+ *   per channel, counted as pauses. The first CFG_ACQ_RESUME_DROP frames after it are dropped.
+ * Single reads (Adc51701::read) are served from the stream while it runs: IN3 and the active current channel
+ *   with the next sample, any other channel by one CFG word put in an odd (IN3) frame. OVP, the supply watch, the
+ *   range holds and 'adc' keep working. OutCurrent feeds the F21 fold guard with the stream's current
+ *   (takeCurrent), in every range.
+ * Checks: TX and RX DMA in step (slip), SPI2 overrun, DMA error, reader too far behind (overrun), TIM10 periods
+ *   vs frames (gap), a DAC pause too long. FAULT_ACQ with the kind; slip, overrun of SPI2, DMA error and a long
+ *   pause stop the acquisition, and every user falls back to single reads.
+ * Never waits: start and stop are state machines run from task().
+ */
+#pragma once
+
+#include <stddef.h>
+#include <stdint.h>
+
+#include "board/Adc51701.h"
+#include "system/Console.h"
+#include "system/Ladder.h"
+
+namespace Acq {
+
+Ladder::Status begin();
+Ladder::Status verify(char *detail, size_t n);
+void           task();
+
+bool start();      /* false = already on or the converter is down */
+void stop();
+bool running();    /* the stream runs: Adc51701 reads are served from it */
+bool owns();       /* starting, running or stopping: Adc51701 routes reads here */
+
+/** Adc51701::read while owned. Runs done() from task(). false = busy, or not accepting (starting or stopping). */
+bool read(uint8_t ch, Adc51701::DoneFn done, void *ctx);
+bool readBusy();
+
+/** Mean output current of every valid current sample since the last call, uA. false = none. */
+bool takeCurrent(int32_t &ua);
+
+/** ISR-safe: the range pins or the comparators may have changed. */
+void rangeChanged();
+
+extern const Console::Cmd cmds[];
+extern const uint8_t      kCmdCount;
+
+}  // namespace Acq

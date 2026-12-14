@@ -213,6 +213,7 @@ void release()
 
 uint32_t dropped() { return s_dropped; }
 uint32_t sent() { return s_sent; }
+size_t   room() { return (size_t)(CFG_DBG_TX_RING - (s_head - s_tail)); }
 
 }  // namespace DbgUart
 

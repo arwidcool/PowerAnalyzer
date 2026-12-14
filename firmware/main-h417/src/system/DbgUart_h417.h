@@ -23,6 +23,7 @@ int      available();
 int      read();
 uint32_t dropped();
 uint32_t sent();
+size_t   room();                            /* free bytes in the TX ring (S12 'log' streams by it) */
 
 /* Raw frames (F24 shot): the port for one binary frame, text held back meanwhile so nothing lands inside it.
  * claim() succeeds only with the ring empty and no DMA running; while claimed, write() still queues text in the

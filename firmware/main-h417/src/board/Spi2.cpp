@@ -32,6 +32,14 @@ uint32_t          s_limitUs;      /* frame time at this SCK plus CFG_SPI2_MARGIN
 uint8_t           s_tries;        /* restarts of the current transfer */
 uint32_t          s_recovered;    /* stalled attempts restarted (overrun or timeout) */
 bool              s_faulted;      /* FAULT_SPI2 raised for the current transfer */
+uint16_t          s_mode;         /* CTLR1 CPOL, CPHA, BR of the loaded transfer */
+
+/* S12: lent to the acquisition */
+volatile bool     s_lent;
+volatile bool     s_parked;       /* a transfer is loaded and waits for the lender to free the bus */
+uint8_t           s_lenderCs;
+Spi2::Hook        s_onPark;
+Spi2::Hook volatile s_afterDone;  /* the lender's hook after a parked transfer completes */
 
 /* One attempt of the loaded transfer: SPE off, stale RX byte and OVR cleared (read DATAR then STATR, RM SPI),
  * both channels reloaded, chip select down, SPE on. Called with the bus ours (s_busy). */
@@ -49,6 +57,18 @@ void kick()
     SPI2->CTLR1 |= SPI_CTLR1_SPE;                      /* the TX request starts the clock */
 }
 
+/* Mode, clock and 8-bit frames for the loaded transfer, then the first attempt. SPE off first: CTLR1 changes only
+ * then (RM SPI CTLR1). DFF cleared and both DMA requests on: the acquisition uses 16-bit frames and RX DMA only. */
+void go()
+{
+    SPI2->CTLR1 &= ~SPI_CTLR1_SPE;
+    SPI2->CTLR1 = (uint16_t)((SPI2->CTLR1 & ~(SPI_CTLR1_CPOL | SPI_CTLR1_CPHA | SPI_CTLR1_BR | SPI_CTLR1_DFF)) | s_mode);
+    SPI2->CTLR2 |= SPI_CTLR2_TXDMAEN | SPI_CTLR2_RXDMAEN;
+    s_tries   = 0u;
+    s_faulted = false;
+    kick();
+}
+
 /* SPI2 kernel clock = HCLK: RM 3.3.1 Figure 3-2, every peripheral runs on HCLK after FPRE, whichever core drives
  * it. Not SystemCoreClock: that is the V5F core clock, 400 MHz. BR n gives HCLK / 2^(n+1) (RM SPI_CTLR1 BR[2:0]).
  * Smallest n at or under maxHz. */
@@ -64,8 +84,9 @@ uint16_t brFor(uint32_t maxHz)
 
 void cmdSpi(uint8_t, char **)
 {
-    Debug::printf("  SPI2  %s  transfers %lu  errors %lu  recovered %lu\r\n", s_busy ? "busy" : "idle",
-                  (unsigned long)s_transfers, (unsigned long)s_errors, (unsigned long)s_recovered);
+    Debug::printf("  SPI2  %s%s  transfers %lu  errors %lu  recovered %lu\r\n", s_busy ? "busy" : "idle",
+                  s_lent ? ", lent to acq" : "", (unsigned long)s_transfers, (unsigned long)s_errors,
+                  (unsigned long)s_recovered);
 }
 
 }  // namespace
@@ -87,6 +108,11 @@ extern "C" void DMA1_Channel4_IRQHandler(void)
         s_busy = false;
         if (s_done) {
             s_done(s_rxb, s_n, s_ctx);
+        }
+        Spi2::Hook after = s_afterDone;   /* S12: a parked transfer is done, the lender takes the bus back */
+        s_afterDone      = nullptr;
+        if (after) {
+            after();
         }
     }
 }
@@ -155,22 +181,69 @@ bool start(const Device &dev, const uint8_t *tx, uint8_t n, DoneFn done, void *c
             return false;
         }
     }
+    if (s_lent && dev.cs == s_lenderCs) {
+        s_busy = false;   /* the lender's own device: it reads through the lender while lent */
+        return false;
+    }
     memcpy(s_txb, tx, n);
     s_n    = n;
     s_cs   = dev.cs;
     s_done = done;
     s_ctx  = ctx;
-
-    /* Mode and clock may only change with SPE off (RM SPI CTLR1). The bus is idle here. */
-    SPI2->CTLR1 &= ~SPI_CTLR1_SPE;
-    uint16_t c = SPI2->CTLR1 & ~(SPI_CTLR1_CPOL | SPI_CTLR1_CPHA | SPI_CTLR1_BR);
-    c |= (dev.cpol ? SPI_CTLR1_CPOL : 0u) | (dev.cpha ? SPI_CTLR1_CPHA : 0u) | (uint16_t)(brFor(dev.maxHz) << 3);
-    SPI2->CTLR1 = c;
+    s_mode = (uint16_t)((dev.cpol ? SPI_CTLR1_CPOL : 0u) | (dev.cpha ? SPI_CTLR1_CPHA : 0u) |
+                        (uint16_t)(brFor(dev.maxHz) << 3));
     s_limitUs = (uint32_t)n * 8u * 1000000u / sckHz(dev.maxHz) + CFG_SPI2_MARGIN_US;
-    s_tries   = 0u;
-    s_faulted = false;
-    kick();
+    if (s_lent) {
+        s_parked = true;   /* S12: the lender frees the bus at a frame boundary, then runParked() */
+        if (s_onPark) {
+            s_onPark();
+        }
+        return true;
+    }
+    go();
     return true;
+}
+
+bool lend(Hook onPark, uint8_t lenderCs)
+{
+    if (!s_up) {
+        return false;
+    }
+    uint32_t gie;
+    __asm volatile("csrr %0, 0x800" : "=r"(gie));
+    __disable_irq();
+    const bool ok = !s_busy && !s_lent;
+    if (ok) {
+        s_onPark   = onPark;
+        s_lenderCs = lenderCs;
+        s_parked   = false;
+        s_lent     = true;
+    }
+    __asm volatile("csrw 0x800, %0" : : "r"(gie));
+    return ok;
+}
+
+void unlend()
+{
+    s_lent   = false;
+    s_onPark = nullptr;
+    if (s_parked) {
+        s_parked = false;
+        go();   /* the lender has stopped its frames: the parked transfer goes now */
+    }
+}
+
+bool lent() { return s_lent; }
+bool parked() { return s_parked; }
+
+void runParked(Hook onDone)
+{
+    if (!s_parked) {
+        return;
+    }
+    s_parked    = false;
+    s_afterDone = onDone;
+    go();
 }
 
 /* F27: a lost RX byte (SPI2 overrun, seen 12-14 after a flash: RX DMA one byte short, OVR set) left the bus busy
@@ -179,8 +252,8 @@ bool start(const Device &dev, const uint8_t *tx, uint8_t n, DoneFn done, void *c
  * keeps retrying, so a stall is never silent. No wait: a check of two flags and a time. */
 void task()
 {
-    if (!s_busy) {
-        return;
+    if (!s_busy || s_parked) {
+        return;   /* parked: not started yet, the lender starts it */
     }
     const bool ovr  = (SPI2->STATR & SPI_STATR_OVR) != 0u;
     const bool late = (uint32_t)(micros() - s_startUs) > s_limitUs;
