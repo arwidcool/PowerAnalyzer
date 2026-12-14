@@ -9,15 +9,15 @@ BD="$(sed -n 's/^build_dir *= *//p' "$HERE/../platformio.ini" | tr -d '\r')"
 # "build" first runs pio (builds both cores, fw_rules gate), so the images are always the current source.
 if [ "${1:-}" = "" ] || [ "${1:-}" = "build" ]; then
   (cd "$HERE/.." && pio run -e main_v3f 2>&1 | tail -4) | grep -q "main_v3f *SUCCESS" || { echo "REFUSED: build failed" >&2; exit 3; }
-  set -- "$BD/main_v5f/firmware.elf" "$BD/main_v3f/firmware.elf" "${2:-8}" "${3:-COM17}"; fi
+  set -- "$BD/main_v5f/firmware.elf" "$BD/main_v3f/firmware.elf" "${2:-8}" "${3:-COM17}"; BUILT=1; fi
 # "debug": the default clock with the test screens ('lcd screen bars', 'anim'): main_v3f_debug + main_v5f
 if [ "${1:-}" = "debug" ]; then
   (cd "$HERE/.." && pio run -e main_v3f_debug 2>&1 | tail -4) | grep -q "main_v3f_debug *SUCCESS" || { echo "REFUSED: build failed" >&2; exit 3; }
-  set -- "$BD/main_v5f/firmware.elf" "$BD/main_v3f_debug/firmware.elf" "${2:-8}" "${3:-COM17}"; fi
+  set -- "$BD/main_v5f/firmware.elf" "$BD/main_v3f_debug/firmware.elf" "${2:-8}" "${3:-COM17}"; BUILT=1; fi
 # "build100": the 400/100 MHz fallback clock (main_v3f_100 + main_v5f_100)
 if [ "${1:-}" = "build100" ]; then
   (cd "$HERE/.." && pio run -e main_v3f_100 2>&1 | tail -4) | grep -q "main_v3f_100 *SUCCESS" || { echo "REFUSED: build failed" >&2; exit 3; }
-  set -- "$BD/main_v5f_100/firmware.elf" "$BD/main_v3f_100/firmware.elf" "${2:-8}" "${3:-COM17}"; fi
+  set -- "$BD/main_v5f_100/firmware.elf" "$BD/main_v3f_100/firmware.elf" "${2:-8}" "${3:-COM17}"; BUILT=1; fi
 # "prev" / "known-good": flash a saved image pair from D:/pio-build/known-good (rollback), no path or age check.
 KG=D:/pio-build/known-good; SAVED=0
 if [ "${1:-}" = "prev" ]; then set -- "$KG/prev/main_v5f.elf" "$KG/prev/main_v3f.elf" "${2:-8}" "${3:-COM17}"; SAVED=1; fi
@@ -31,6 +31,7 @@ for E in "$V5F" "$V3F"; do
     *) echo "REFUSED: $E is not in the build folder $BD (platformio.ini build_dir). Flash with: tools/flash_run.sh build" >&2; exit 3;;
   esac
   [ "$E" = "$V5F" ] && continue   # V5F relinks only when its own sources change
+  [ "${BUILT:-0}" = 1 ] && continue   # pio just built it: current, even when a V5F-only change left the V3F ELF as it was
   NEWER="$(find "$HERE/../src" "$HERE/../include" "$HERE/../platformio.ini" -newer "$E" -type f 2>/dev/null | head -3)"
   if [ -n "$NEWER" ]; then echo "REFUSED: $E is older than: $NEWER. Build first: pio run -e main_v3f" >&2; exit 3; fi
 done

@@ -58,6 +58,10 @@ callbacks). None per frame, none from an interrupt.
 
 ## I-cache decision: on, flash range only
 
+**Superseded on the bench (F28, 12-15):** both CSRs below trap as illegal instructions on the V5F (mcause 2,
+mtval 0xbd079073 then 0xbc279073), which locked the core up and reset the chip in a loop. `icacheOn()` is removed;
+cold code runs from flash uncached. Boot 23 rungs PASS in 38.9 ms at 400/200. The table below is history.
+
 | Fact | Source |
 |---|---|
 | CSR 0xBC2 CACHE_STRTG_CTLR, reset 0x0F000003: bit 1 `ic_disable` = 1 (off), bits 27:24 range enables | RM 4.2.3.9 [V] |

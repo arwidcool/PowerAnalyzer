@@ -14,7 +14,7 @@ Captures and graphs: [FIGURES.md](FIGURES.md). How this was rebuilt and what sta
 
 | Stage | What | Status | Run log | Open |
 |---|---|---|---|---|
-| S0 | MCU bring-up: clock, cores, flash, rescue | Done 12-13 | [below](#s0-mcu-bring-up-2026-12-12-to-12-13) | 2 h soak, hot/cold; main firmware 400/200 from 12-15 (owner), not flashed yet |
+| S0 | MCU bring-up: clock, cores, flash, rescue | Done 12-13 | [below](#s0-mcu-bring-up-2026-12-12-to-12-13) | 2 h soak, hot/cold; main firmware 400/200 from 12-15 (owner), boots (F28) |
 | S1 | Reference, VSET DAC, ISET DAC | Done 12-13 | [S1-run-log.md](S1-run-log.md) | |
 | S2 | Output buck (VPRE) | Done 12-13 | [S2-run-log.md](S2-run-log.md) | |
 | S3 | LDO on at zero | Done 12-13 | [S3-run-log.md](S3-run-log.md) | |
@@ -25,7 +25,8 @@ Captures and graphs: [FIGURES.md](FIGURES.md). How this was rebuilt and what sta
 | S8 | Hardware auto-range | Done 12-14 | [S8-run-log.md](S8-run-log.md) | full up-range time (parked) |
 | S9 | CC limit | Done 12-14 | [S9-run-log.md](S9-run-log.md) | 9.2 1 A, 9.3 2.9 A, 9.4 handover, 9.5 range edge PASS; 9.6 FAIL thermal at 3 V / 3 A (96 °C in 40 s, no heatsink); with heatsink PASS, 83 °C settled at 5.3 W; 0 V / 3 A needs an LDO power limit (F22, 5 W) (KP CR mode fights the CC loop: use CC/CV modes); 9.1 CC offset +2.3-2.9 mA at low limits (S14); supply drop logs no fault; low limits not held in a hard short (foldback ~67 mA) |
 | F27 | V5F main core firmware, first flash | 12-14, in progress: SPI2 stall after flash fixed (display DMA on DMA2, SPI2 restart), 2 flashes PASS, CV 1/5/10 V PASS on the Keithley; ramp follows the current limit, no trip at 20 mA; current limit holds at 100 / 50 / 20 mA with the KP in CV (20 mA is ~22.3 mA real, S9 offset) | [F27-run-log.md](F27-run-log.md) | no panel yet (TE, screen, shot wait); fonts with card not run |
-| S10-S19 | | Not started | | |
+| F28 | Merged S11-S18 firmware, first flash, 400/200 | 12-15 00:00: memory pass locked the V5F up (cache CSRs 0xBC2 / 0xBD0 do not exist, illegal instruction); fixed. BOOT PASS 23 rungs at 400/200, console, `acq` 800 kSPS no gaps or slips | [F28-run-log.md](F28-run-log.md) | IN4 reads 0 V in the stream (S12 lag); LCD at 200 MHz waits for the panel |
+| S10-S19 | | Not started on the bench (firmware merged, boots: F28) | | |
 
 ## S0 MCU bring-up, 2026-12-12 to 12-13
 
@@ -310,6 +311,6 @@ Low/mid falls with voltage because of the INA240 input bias step above ~3.5 V. M
 10. 15.4 V ripple not read in AC.
 11. Hold release point (~24 mA) and hold timing uncalibrated.
 12. ADS1115 and zero-load calibration (S14).
-13. 2 h soak and hot/cold run (S0); main firmware clock. 12-15: owner made 400/200 the default (full-screen animation needs it for 30 fps: model 17-20 ms per frame at 200 MHz, 30-38 ms at 100 MHz). Not flashed yet. Bench checks open: LCD data hold 5 ns vs panel 10 ns (waits for the panel: not connected on 12-15) (`bash tools/flash_run.sh debug`, then `lcd screen bars` and `anim`), I2C, USB3 and PD at 200 MHz, the 2 h hot/cold soak. Steps in `firmware/main-h417/reports/CLK-200-report.md`. Fallback 400/100: `bash tools/flash_run.sh build100`.
-14. S10-S19 not started on the bench (S9 done 12-14). All firmware for S11-S18 written and merged into main 12-15 (last 761103e), both cores build, no warnings, host tests PASS, none flashed. Bench steps per stage in `firmware/main-h417/reports/`: `S11-discharge-report.md`, `S12-acq-report.md`, `S13-S15-sense-rails-report.md`, `S14-cal-store-report.md`, `S15-usbpd-report.md`, `S16-usb3-report.md`, `S17-S18-panel-logic-report.md`. Memory pass (`OPT-V5F-memory-report.md`, `OPT-V3F-display-report.md`): V5F code RAM 33.1 %, data RAM 44.9 %, shared RAM 26.3 %; first flash must check boot, `ver` after a second flash (I-cache), console speed, `acq stats`, LCD bus 50 ns, `anim` MAX.
+13. 2 h soak and hot/cold run (S0); main firmware clock. 12-15: owner made 400/200 the default (full-screen animation needs it for 30 fps: model 17-20 ms per frame at 200 MHz, 30-38 ms at 100 MHz). Flashed 12-15 (F28): boots, console and `acq` fine at 400/200. Bench checks open: LCD data hold 5 ns vs panel 10 ns (waits for the panel: not connected on 12-15) (`bash tools/flash_run.sh debug`, then `lcd screen bars` and `anim`), full I2C checks, USB3 and PD at 200 MHz, the 2 h hot/cold soak. Steps in `firmware/main-h417/reports/CLK-200-report.md`. Fallback 400/100: `bash tools/flash_run.sh build100`.
+14. S10-S19 not started on the bench (S9 done 12-14). All firmware for S11-S18 written and merged into main 12-15 (last 761103e), both cores build, no warnings, host tests PASS, flashed 12-15 (F28): BOOT PASS 23 rungs after the cache fix. Bench steps per stage in `firmware/main-h417/reports/`: `S11-discharge-report.md`, `S12-acq-report.md`, `S13-S15-sense-rails-report.md`, `S14-cal-store-report.md`, `S15-usbpd-report.md`, `S16-usb3-report.md`, `S17-S18-panel-logic-report.md`. Memory pass (`OPT-V5F-memory-report.md`, `OPT-V3F-display-report.md`): V5F code RAM 33.1 %, data RAM 44.9 %, shared RAM 26.3 %; cold code runs from flash uncached (the V5F has no cache CSRs, F28). Open: LCD bus 50 ns and `anim` MAX (panel), IN4 lag in the stream (F28 28.9).
 15. Board rework (10 changes, rework guide) parked to the end by the owner 12-14: not blocking; S14 calibration after it.

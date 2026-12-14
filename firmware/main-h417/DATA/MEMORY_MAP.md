@@ -21,12 +21,11 @@ Facts that decide placement:
 - **Flash is slow.** At 400 MHz a V5F fetch from flash without the cache waits about 16 cycles. So code is copied
   from flash into ITCM (V5F) or shared SRAM (V3F) at boot by the WCH startup and runs from there. [V] (RM 1.2.1,
   `startup_ch32h417_v5f.S` "Load highcode")
-- **Flash can still run code** (CODE region is RWX, RM Table 4-1) and the V5F I-cache covers 0x00000000-0x1FFFFFFF
-  (`ic_code_strtg`, RM 4.2.3.9). The cache is off at reset (`ic_disable` = 1, CSR 0xBC2 reset 0x0F000003) and the
-  WCH startup never writes CSR 0xBC2 [V, startup source]. <!-- opt5 --> **Our V5F `main()` turns it on** for the
-  flash range only (CSR 0xBC2 = 0x01000000, after an index invalidate through CSR 0xBD0, RM 4.2.3.15), so the cold
-  code in `.flashcode` runs through it (opt5, `reports/OPT-V5F-memory-report.md`). [V build, HW not yet] The V3F has
-  no cache.
+- **Flash can still run code** (CODE region is RWX, RM Table 4-1). <!-- opt5 --> The cold code in `.flashcode` runs
+  from flash, uncached (opt5, `reports/OPT-V5F-memory-report.md`). **The V5F has no cache CSRs:** CACHE_STRTG_CTLR
+  (0xBC2) and OPCACHE_CTLR (0xBD0), listed in RM 4.2.3, trap as illegal instructions (F28 12-15: core lock-up, chip
+  reset loop) [V]. Never write them. Boot with cold code from flash: 38.9 ms at 400/200 (F28) [V]. The V3F has no
+  cache.
 - **Flash wait states** are the V3F's: its SystemInit sets `FLASH_ACTLR.SCK_CFG` = 01 (HCLK/2) for HCLK 100 MHz,
   RM 46.4.1 "HCLK <= 150 MHz" [V, SDK source]. The 400/200 default (`PA_HCLK_200` = 1, owner 12-15; fallback env `main_v3f_100`) sets 10
   (HCLK/4) before FPRE goes to 2: the flash clock stays 50 MHz, and `Clock::verify` checks SCK_CFG
