@@ -68,6 +68,7 @@ display) and RDY_AD (PA9, line 9, ADC), so V5F owns it and counts TE into `g_mai
 | `live` | V5F, every 50 ms | output, current, setpoint, limit, input, faults, range. Seqlock |
 | `req` | V5F | display requests from the console (`lcd`, `shot`) |
 | `disp` | V3F | beat, font status, SD state, panel state, frame buffer address, screen list, request ack |
+| `keys` | V5F | S17: panel link state and a ring of 8 key, encoder and power-key events (`wr` counts up, V3F keeps its own read count). Layout version "PA55" |
 
 **Seqlock.** V5F writes `seq` odd, fence, the fields, fence, `seq` even. V3F copies once per frame and keeps the copy
 only if `seq` was even and unchanged. A torn copy is dropped; the next frame reads again. No retry loop.

@@ -27,6 +27,8 @@
 #include "system/Hal.h"
 #include "system/Ladder.h"
 #include "v5f/DisplayLink.h"
+#include "board/Logic.h"       /* S18 */
+#include "board/PanelLink.h"   /* S17 */
 
 /* Board identity, for the report header and `ver`. Declared extern by system/Hal.h. */
 namespace Board {
@@ -69,6 +71,8 @@ void begin(uint64_t faults)
     Console::add(Acq::cmds, Acq::kCmdCount);   /* S12 */
     Console::add(Sense::cmds, Sense::kCmdCount);     /* S13 */
     Console::add(RailMon::cmds, RailMon::kCmdCount);   /* S15 */
+    Console::add(PanelLink::cmds, PanelLink::kCmdCount);   /* S17 */
+    Console::add(Logic::cmds, Logic::kCmdCount);           /* S18 */
     DisplayLink::begin();   /* V3F runs the display; this side publishes values and forwards 'lcd', 'shot' */
     Console::add(DisplayLink::cmds, DisplayLink::kCmdCount);
 }
@@ -93,6 +97,8 @@ void task()
     Relay::task();
     RangeCmp::task();
     DisplayLink::task();
+    PanelLink::task();   /* S17 */
+    Logic::task();       /* S18 */
 }
 
 void haltSafe()

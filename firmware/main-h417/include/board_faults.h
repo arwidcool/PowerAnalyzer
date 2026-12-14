@@ -23,6 +23,9 @@ enum FaultCode : uint8_t {
     /* S13 */
     FAULT_SENSE       = 42,   /* remote sense fell back to local: arg 1 leads off or drop over max, 2 ADS stream lost, 3 pin at full scale */
     FAULT_RAILS       = 43,   /* S15 rail monitor: arg 1 PA6 ADC down, 2 PA6 and TPC51701 IN4 disagree (arg2 mV in 'rails') */
+    /* S17/S18: codes 50-51 */
+    FAULT_PANEL       = 50,   /* S17 panel link lost after it was up; arg = seconds without a frame */
+    FAULT_TRIG        = 51,   /* S18 trigger capture lost edges (TIM10 CH4 overcapture); arg = count */
 };
 
 /** A code's declared severity - the single source of truth, so a raise() site does not repeat it. */

@@ -30,6 +30,8 @@
 #include "board/SourceEnable.h"
 #include "board/Spi2.h"
 #include "board/Vio.h"
+#include "board/Logic.h"       /* S18 */
+#include "board/PanelLink.h"   /* S17 */
 
 /* Append only - see the note above. */
 enum class Rung : uint8_t {
@@ -52,6 +54,8 @@ enum class Rung : uint8_t {
     RangeCmp,
     Acq,
     RailMon,   /* S15 */
+    Panel,   /* S17 */
+    Logic,   /* S18 */
     Count,
     None = Ladder::kNoRung
 };
@@ -95,6 +99,9 @@ constexpr L::Step L::kSteps[] = {
   { r(Rung::Acq),       Phase::Core,  "acq",         L::Degraded, r(Rung::Adc51701), 10, Acq::begin,  Acq::verify,       nullptr,            nullptr           },
 /* --- S15: PSU_VMON on ADC2 (VREFP = +2.5_VREF), PSU_OK, USB_DET, PD_OK. Degraded: 'rails' says no reading ---------- */
   { r(Rung::RailMon),   Phase::Core,  "rail mon",    L::Degraded, r(Rung::Setpoints), CFG_RAILS_BOOT_BUDGET_MS, RailMon::begin, RailMon::verify, nullptr, nullptr },
+/* --- S17 front-panel UART (USART2, DMA2 ch2/ch3) and S18 logic port + trigger (TIM10 CH4, DMA2 ch4). Degraded: both optional ---- */
+  { r(Rung::Panel),     Phase::Comms, "panel link",  L::Degraded, r(Rung::Pins),    10, PanelLink::begin, PanelLink::verify, nullptr, nullptr },
+  { r(Rung::Logic),     Phase::Comms, "logic port",  L::Degraded, r(Rung::Pins),    10, Logic::begin,     Logic::verify,     nullptr, nullptr },
 };
 /* clang-format on */
 

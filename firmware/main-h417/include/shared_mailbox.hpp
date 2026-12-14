@@ -33,6 +33,21 @@ enum LiveFlag : uint32_t {
     kVinValid = 1u << 6,
 };
 
+/* S17 panel key events, one u16 each: kind 15:13, id 12:8, value 7:0 (signed for the encoder). Ids and kinds:
+ * DATA/PANEL_LINK.md. */
+enum KeyKind : uint8_t {
+    kKeyDown = 1, kKeyUp = 2, kKeyLong = 3, kKeyRepeat = 4,
+    kEnc = 5,     /* value = detents, signed */
+    kPower = 6,   /* value 1 press, 2 long, 3 release */
+};
+static inline uint16_t keyPack(uint8_t kind, uint8_t id, int8_t val)
+{
+    return (uint16_t)(((uint16_t)kind << 13) | ((uint16_t)(id & 31u) << 8) | (uint8_t)val);
+}
+static inline uint8_t keyKind(uint16_t e) { return (uint8_t)(e >> 13); }
+static inline uint8_t keyId(uint16_t e) { return (uint8_t)((e >> 8) & 31u); }
+static inline int8_t  keyVal(uint16_t e) { return (int8_t)(e & 0xFFu); }
+
 enum Req : uint8_t {
     kReqNone   = 0,
     kReqScreen = 1,   /* arg_s = screen name: show it ("home" = the live screen) */
@@ -95,6 +110,14 @@ struct SharedDisp {
     volatile char     screens[96];/* the screens this image has, space separated */
 };
 
+/* V5F -> V3F: panel link state and key events (S17). Ring of 8: V5F writes ev[wr & 7] then fences then wr++. V3F keeps
+ * its own read count and takes (uint8_t)(wr - rd) events once per tick; more than 8 means events were lost. */
+struct SharedKeys {
+    volatile uint8_t  wr;
+    volatile uint8_t  link;       /* 0 down, 1 hello sent, 2 up */
+    volatile uint16_t ev[8];
+};
+
 struct SharedMailbox {
     /* written by V3F before the wake */
     volatile uint32_t magic;        /* CFG_MBOX_MAGIC: V5F refuses a mailbox it does not know */
@@ -108,6 +131,8 @@ struct SharedMailbox {
     SharedLive live;
     SharedReq  req;
     SharedDisp disp;
+
+    SharedKeys keys;                /* S17, written by V5F */
 };
 
 static_assert(sizeof(SharedMailbox) <= 256u, "MAILBOX in both linker scripts is 256 bytes");

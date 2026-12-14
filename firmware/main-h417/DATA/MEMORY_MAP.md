@@ -59,6 +59,20 @@ PlatformIO's "RAM" bar adds code and data together: V3F 75.7 %, V5F 17.3 %.
 Smaller rings cost samples on a slow pass: the reader must stay within 16384 - 512 - 4 - 2048 frames (about
 17 ms) of the DMA or it skips ahead (FAULT_ACQ 4). Halving both rings saves 32 KB and leaves about 7 ms.
 
+### S17 panel link and S18 logic/trigger (V5F, added 12-14, build 3)
+
+| Item | Where | Bytes | Note |
+|---|---|---|---|
+| S17 + S18 code, strings, `Dma2::setup` | ITCM today | +6572 B (67664 to 74236, 51.6 % to 56.6 %) | measured against the build before S17; all `PA_COLD` except the USART2 interrupt (48 B) |
+| USART2 RX ring, TX frame, state | DTCM | 256 + 36 B + state | RX ring circular on DMA2 ch3 |
+| Trigger capture ring | DTCM | 128 B | 32 x u32, DMA2 ch4. All S17 + S18 data: +584 B DTCM |
+| Mailbox `keys` block | shared SRAM | 18 B of 256 (2 B left) | layout version "PA55" |
+
+`PA_COLD` (`include/pa_cold.h`, section `.text.cold`) marks code that is not an interrupt or per-frame work. The V5F
+linker script has no flash output section for it yet, so it still lands in ITCM through `*(.text.*)`. A
+`.text.cold` output in FLASH (open item 2, needs the I-cache) moves it with no source change.
+DMA2 ch1 display (V3F), ch2/ch3 panel UART, ch4 trigger; ch5-ch8 free. DMA1 ch1-ch8 are all taken.
+
 ## 3. Placement rules (every agent, every change)
 
 1. **V5F hot code** (interrupts, control, protection, measurement, DSP, USB data path): ITCM. Default.
