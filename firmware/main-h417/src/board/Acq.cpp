@@ -16,6 +16,7 @@
 #include "board_config.h"
 #include "board_faults.h"
 #include "board_pins.h"
+#include "pa_cold.h"
 
 namespace {
 
@@ -869,7 +870,7 @@ void cmdStats()
     windowReset();
 }
 
-void cmdAcq(uint8_t argc, char **argv)
+PA_COLD void cmdAcq(uint8_t argc, char **argv)
 {
     if (argc < 2 || strcmp(argv[1], "status") == 0) {
         cmdStatus();
@@ -891,7 +892,7 @@ void cmdAcq(uint8_t argc, char **argv)
     }
 }
 
-void cmdLog(uint8_t argc, char **argv)
+PA_COLD void cmdLog(uint8_t argc, char **argv)
 {
     char         *end = nullptr;
     const unsigned long n = argc >= 2 ? strtoul(argv[1], &end, 0) : 0u;
@@ -1004,7 +1005,7 @@ extern "C" void TIM9_IRQHandler(void)
 
 namespace Acq {
 
-Ladder::Status begin()
+PA_COLD Ladder::Status begin()
 {
     RCC_HB2PeriphClockCmd(RCC_HB2Periph_TIM9 | RCC_HB2Periph_TIM10, ENABLE);
     RCC_HBPeriphClockCmd(RCC_HBPeriph_DMA1, ENABLE);
@@ -1023,7 +1024,7 @@ Ladder::Status begin()
     return Ladder::OK;
 }
 
-Ladder::Status verify(char *detail, size_t n)
+PA_COLD Ladder::Status verify(char *detail, size_t n)
 {
     const bool clk = (RCC->HB2PCENR & (RCC_HB2Periph_TIM9 | RCC_HB2Periph_TIM10)) == (RCC_HB2Periph_TIM9 | RCC_HB2Periph_TIM10);
     if (!clk || (RCC->CFGR0 & CFG_RCC_PPRE2_DIV_BIT) != 0u) {
@@ -1199,8 +1200,8 @@ void rangeChanged()
     }
 }
 
-const Console::Cmd cmds[] = {
-    {"acq", "acq start|stop|status|stats: TPC51701 at 800 kSPS, IN3 + the range's current channel", cmdAcq},
+PA_COLD_DATA const Console::Cmd cmds[] = {
+    {"acq", "acq start|stop|status|stats: TPC51701 stream", cmdAcq},
     {"log", "log <n>: the last n acquisition samples", cmdLog},
 };
 const uint8_t kCmdCount = (uint8_t)(sizeof(cmds) / sizeof(cmds[0]));

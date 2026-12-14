@@ -5,6 +5,7 @@
 
 #include "system/Fmt.h"
 #include "system/Hal.h"
+#include "pa_cold.h"
 
 namespace Debug {
 
@@ -12,7 +13,7 @@ namespace Debug {
  * detail column is free-form and that is true on the CIE too. */
 static const uint8_t kRuleLen = 73;
 
-void begin()
+PA_COLD void begin()
 {
     /* The debugger's reset burst is waited out by the driver: TX is held for CFG_CONSOLE_SETTLE_MS
      * (measured, FIELD_UNIT_FIRMWARE.md 10.6), never by a delay here. Blank lines first so anything

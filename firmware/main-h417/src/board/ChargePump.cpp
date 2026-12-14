@@ -14,6 +14,7 @@
 
 #include "board_config.h"
 #include "board_pins.h"
+#include "pa_cold.h"
 
 namespace {
 
@@ -38,7 +39,7 @@ const char *rangeName(ChargePump::Range r)
     }
 }
 
-void report()
+PA_COLD void report()
 {
     Debug::printf("  pump %s, range %s%s", s_pump ? "on (250 kHz, 15 %)" : "off", rangeName(s_range),
                   s_hold == ChargePump::Hold::Mid    ? ", held mid (chatter)"
@@ -63,7 +64,7 @@ void report()
     Debug::printf("\r\n");
 }
 
-void cmdPump(uint8_t argc, char **argv)
+PA_COLD void cmdPump(uint8_t argc, char **argv)
 {
     if (argc >= 2) {
         if (strcmp(argv[1], "1") == 0) {
@@ -82,7 +83,7 @@ void cmdPump(uint8_t argc, char **argv)
     report();
 }
 
-void cmdRange(uint8_t argc, char **argv)
+PA_COLD void cmdRange(uint8_t argc, char **argv)
 {
     if (argc >= 2) {
         if (strcmp(argv[1], "auto") == 0) {
@@ -239,7 +240,7 @@ void ChargePump::safe()
     range(Range::Auto);
 }
 
-Ladder::Status ChargePump::begin()
+PA_COLD Ladder::Status ChargePump::begin()
 {
     RCC_HB2PeriphClockCmd(RCC_HB2Periph_TIM11, ENABLE);
     TIM11->CTLR1     = 0u;
@@ -259,7 +260,7 @@ Ladder::Status ChargePump::begin()
     return Ladder::OK;
 }
 
-Ladder::Status ChargePump::verify(char *detail, size_t n)
+PA_COLD Ladder::Status ChargePump::verify(char *detail, size_t n)
 {
     const bool clk = (RCC->HB2PCENR & RCC_HB2Periph_TIM11) != 0u;
     const bool run = (TIM11->CTLR1 & TIM_CEN) != 0u && TIM11->ATRLR_32 == kTop - 1u;
@@ -291,7 +292,7 @@ Ladder::Status ChargePump::verify(char *detail, size_t n)
     return Ladder::OK;
 }
 
-const Console::Cmd ChargePump::cmds[] = {
+PA_COLD_DATA const Console::Cmd ChargePump::cmds[] = {
     {"pump", "pump [0|1]: range-FET gate supply and CHR_PMP_VCC", cmdPump},
     {"range", "range auto|high|mid|low: shunt bypass FETs", cmdRange},
 };

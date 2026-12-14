@@ -11,6 +11,7 @@
 #include "board_faults.h"
 #include "board_pins.h"
 #include "system/Fault.h"
+#include "pa_cold.h"
 
 namespace {
 
@@ -82,7 +83,7 @@ uint16_t brFor(uint32_t maxHz)
     return br;
 }
 
-void cmdSpi(uint8_t, char **)
+PA_COLD void cmdSpi(uint8_t, char **)
 {
     Debug::printf("  SPI2  %s%s  transfers %lu  errors %lu  recovered %lu\r\n", s_busy ? "busy" : "idle",
                   s_lent ? ", lent to acq" : "", (unsigned long)s_transfers, (unsigned long)s_errors,
@@ -119,7 +120,7 @@ extern "C" void DMA1_Channel4_IRQHandler(void)
 
 namespace Spi2 {
 
-Ladder::Status begin()
+PA_COLD Ladder::Status begin()
 {
     RCC_HB1PeriphClockCmd(RCC_HB1Periph_SPI2, ENABLE);
     pinAlternate(PIN_SCK, CFG_SPI2_AF, GPIO_Mode_AF_PP, GPIO_Speed_Very_High);
@@ -148,7 +149,7 @@ Ladder::Status begin()
     return Ladder::OK;
 }
 
-Ladder::Status verify(char *detail, size_t n)
+PA_COLD Ladder::Status verify(char *detail, size_t n)
 {
     const bool clk  = (RCC->HB1PCENR & RCC_HB1Periph_SPI2) != 0u;
     const bool mstr = (SPI2->CTLR1 & SPI_CTLR1_MSTR) != 0u;
@@ -281,7 +282,7 @@ uint32_t recovered() { return s_recovered; }
 uint32_t errors() { return s_errors; }
 uint32_t sckHz(uint32_t maxHz) { return CFG_HCLK_HZ >> (brFor(maxHz) + 1u); }
 
-const Console::Cmd cmds[] = {
+PA_COLD_DATA const Console::Cmd cmds[] = {
     {"spi", "SPI2 bus: state, transfers, errors", cmdSpi},
 };
 const uint8_t kCmdCount = (uint8_t)(sizeof(cmds) / sizeof(cmds[0]));

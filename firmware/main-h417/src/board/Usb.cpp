@@ -16,7 +16,7 @@
 #include "board_config.h"
 #include "board_faults.h"
 #include "board_info.h"
-#include "sections.h"
+#include "pa_cold.h"
 #include "system/Arduino_h417.h"
 #include "system/Debug.h"
 #include "system/Fault.h"

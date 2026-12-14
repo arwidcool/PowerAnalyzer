@@ -8,6 +8,7 @@
 #include "board_pins.h"
 #include "system/Arduino_h417.h"
 #include "system/Dma_h417.h"
+#include "pa_cold.h"
 
 static_assert((CFG_DBG_TX_RING & (CFG_DBG_TX_RING - 1u)) == 0u, "TX ring must be a power of 2");
 static_assert((CFG_DBG_RX_RING & (CFG_DBG_RX_RING - 1u)) == 0u, "RX ring must be a power of 2");
@@ -83,7 +84,7 @@ extern "C" void DMA1_Channel1_IRQHandler(void)
 
 namespace DbgUart {
 
-void begin(uint32_t baud, uint32_t settle_ms)
+PA_COLD void begin(uint32_t baud, uint32_t settle_ms)
 {
     RCC_HB1PeriphClockCmd(RCC_HB1Periph_USART7, ENABLE);
     pinAlternate(PIN_DBG_TX, DBG_AF, GPIO_Mode_AF_PP, GPIO_Speed_High);

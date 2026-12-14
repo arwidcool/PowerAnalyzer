@@ -12,6 +12,7 @@
 #include "board_config.h"
 #include "board_pins.h"
 #include "shared_mailbox.hpp"
+#include "pa_cold.h"
 
 namespace {
 
@@ -270,7 +271,7 @@ void issue()
     }
 }
 
-void printUv(int32_t uv)
+PA_COLD void printUv(int32_t uv)
 {
     char b[16];
     Debug::printf("%10s V", Debug::fixed(b, sizeof(b), uv, 6));
@@ -299,7 +300,7 @@ void cmdDone(bool ok, void *)
                   Debug::fixed(p, sizeof(p), (int32_t)Fix::ratio((uint32_t)d, (uint32_t)m, 5u), 3), (unsigned long)s_rdyMiss);
 }
 
-void cmdAds(uint8_t, char **)
+PA_COLD void cmdAds(uint8_t, char **)
 {
     if (!s_up) {
         Debug::printf("  ADS1115 down: 'check' for why\r\n");
@@ -330,7 +331,7 @@ extern "C" void EXTI15_8_IRQHandler(void)
 
 namespace Ads1115 {
 
-Ladder::Status begin()
+PA_COLD Ladder::Status begin()
 {
     pinMode(PIN_RDY_AD, INPUT);                         /* open drain on the ADS1115, pull-up on the board */
     RCC_HB2PeriphClockCmd(RCC_HB2Periph_AFIO, ENABLE);
@@ -351,7 +352,7 @@ Ladder::Status begin()
     return Ladder::WAIT;
 }
 
-Ladder::Status verify(char *detail, size_t n)
+PA_COLD Ladder::Status verify(char *detail, size_t n)
 {
     I2c4::task();
     task();
@@ -444,7 +445,7 @@ uint32_t ageMs(uint8_t ch)
     return (s_valid & (1u << ch)) ? (uint32_t)(millis() - s_tMs[ch]) : UINT32_MAX;
 }
 
-const Console::Cmd cmds[] = {
+PA_COLD_DATA const Console::Cmd cmds[] = {
     {"ads", "ads: ADS1115 AIN0-AIN3, OUT+ and SENSE+ from the taps", cmdAds},
 };
 const uint8_t kCmdCount = (uint8_t)(sizeof(cmds) / sizeof(cmds[0]));

@@ -9,6 +9,7 @@
 
 #include "board_config.h"
 #include "board_pins.h"
+#include "pa_cold.h"
 
 namespace {
 
@@ -85,7 +86,7 @@ void finish(bool ok)
 
 void probeDone(bool ok, const uint8_t *, uint8_t, void *) { s_probeAck = ok ? 1u : 2u; }
 
-void cmdI2c(uint8_t, char **)
+PA_COLD void cmdI2c(uint8_t, char **)
 {
     Debug::printf("  I2C4  %s  transfers %lu  errors %lu  NACK %lu  timeouts %lu\r\n",
                   s_busy ? "busy" : "idle", (unsigned long)s_transfers, (unsigned long)s_errors,
@@ -177,7 +178,7 @@ extern "C" void DMA1_Channel6_IRQHandler(void)
 
 namespace I2c4 {
 
-Ladder::Status begin()
+PA_COLD Ladder::Status begin()
 {
     RCC_HB2PeriphClockCmd(RCC_HB2Periph_I2C4, ENABLE);
     pinAlternate(PIN_SCL, CFG_I2C4_AF, GPIO_Mode_AF_OD, GPIO_Speed_High);   /* 2.2 k pull-ups on the board */
@@ -194,7 +195,7 @@ Ladder::Status begin()
     return Ladder::OK;
 }
 
-Ladder::Status verify(char *detail, size_t n)
+PA_COLD Ladder::Status verify(char *detail, size_t n)
 {
     const bool clk  = (RCC->HB2PCENR & RCC_HB2Periph_I2C4) != 0u;
     const bool pe   = (I2C4->CTLR1 & I2C_CTLR1_PE) != 0u;
@@ -287,7 +288,7 @@ void task()
 uint32_t transfers() { return s_transfers; }
 uint32_t errors() { return s_errors; }
 
-const Console::Cmd cmds[] = {
+PA_COLD_DATA const Console::Cmd cmds[] = {
     {"i2c", "I2C4 bus: state, then ACK from 0x48 and 0x50", cmdI2c},
 };
 const uint8_t kCmdCount = (uint8_t)(sizeof(cmds) / sizeof(cmds[0]));

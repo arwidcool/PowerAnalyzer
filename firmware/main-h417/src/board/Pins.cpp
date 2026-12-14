@@ -6,6 +6,7 @@
 #include "system/Debug.h"
 
 #include "board_pins.h"
+#include "pa_cold.h"
 
 namespace {
 
@@ -33,7 +34,7 @@ const char *pinName(uint8_t pin, char *buf, size_t n)
     return buf;
 }
 
-void cmdPins(uint8_t, char **)
+PA_COLD void cmdPins(uint8_t, char **)
 {
     char p[6];
     for (uint8_t i = 0; i < kRowCount; i++) {
@@ -45,13 +46,13 @@ void cmdPins(uint8_t, char **)
 
 }  // namespace
 
-Ladder::Status Pins::begin()
+PA_COLD Ladder::Status Pins::begin()
 {
     safeAll();
     return Ladder::OK;
 }
 
-Ladder::Status Pins::verify(char *detail, size_t n)
+PA_COLD Ladder::Status Pins::verify(char *detail, size_t n)
 {
     for (uint8_t i = 0; i < kRowCount; i++) {
         const Row &r = kRows[i];
@@ -77,7 +78,7 @@ void Pins::safeAll()
     }
 }
 
-const Console::Cmd Pins::cmds[] = {
+PA_COLD_DATA const Console::Cmd Pins::cmds[] = {
     {"pins", "held-low controls: mode and level", cmdPins},
 };
 const uint8_t Pins::kCmdCount = (uint8_t)(sizeof(Pins::cmds) / sizeof(Pins::cmds[0]));
