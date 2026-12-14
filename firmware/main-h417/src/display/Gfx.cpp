@@ -29,9 +29,9 @@ LCD_CODE void span(uint16_t *p, uint32_t n, uint16_t v)
 }
 
 // x / 15 for x < 4096, exact (test/gfx_test.cpp checks every value): no divide instruction.
-LCD_CODE inline uint32_t div15(uint32_t x) { return (x * 0x8889u) >> 19; }
+LCD_CODE GFX_INLINE uint32_t div15(uint32_t x) { return (x * 0x8889u) >> 19; }
 
-LCD_CODE inline uint16_t bswap(uint16_t v) { return (uint16_t)((v >> 8) | (v << 8)); }
+LCD_CODE GFX_INLINE uint16_t bswap(uint16_t v) { return (uint16_t)((v >> 8) | (v << 8)); }
 
 }  // namespace
 
@@ -99,24 +99,37 @@ LCD_CODE bool Gfx::clip(int &x, int &y, int &w, int &h) const
     return w > 0 && h > 0;
 }
 
+LCD_CODE bool Gfx::cut(int &x, int &y, int &w, int &h) const { return clip(x, y, w, h); }
+
 LCD_CODE void Gfx::fill(int x, int y, int w, int h, uint16_t c)
 {
     if (!buf_ || !clip(x, y, w, h)) {
         return;
     }
     const uint16_t v = st(c);
-    if (sx_ == 1 || sx_ == -1) {                   // screen rows are contiguous in memory
+    // Runs along the contiguous direction, two pixels per store. A run shorter than 4 (a line across it) goes
+    // pixel by pixel along the other direction instead: one call per line, not per pixel.
+    const bool colsC = sy_ == 1 || sy_ == -1, rowsC = sx_ == 1 || sx_ == -1;
+    if (rowsC && w >= 4) {
         for (int j = 0; j < h; j++) {
             span(sx_ > 0 ? ptr(x, y + j) : ptr(x + w - 1, y + j), (uint32_t)w, v);
         }
-    } else if (sy_ == 1 || sy_ == -1) {            // screen columns are (panel scan order, landscape)
+    } else if (colsC && h >= 4) {
         for (int i = 0; i < w; i++) {
             span(sy_ > 0 ? ptr(x + i, y) : ptr(x + i, y + h - 1), (uint32_t)h, v);
         }
-    } else {
+    } else if (w >= h) {
         for (int j = 0; j < h; j++) {
-            for (int i = 0; i < w; i++) {
-                *ptr(x + i, y + j) = v;
+            uint16_t *p = ptr(x, y + j);
+            for (int i = 0; i < w; i++, p += sx_) {
+                *p = v;
+            }
+        }
+    } else {
+        for (int i = 0; i < w; i++) {
+            uint16_t *p = ptr(x + i, y);
+            for (int j = 0; j < h; j++, p += sy_) {
+                *p = v;
             }
         }
     }
@@ -218,6 +231,12 @@ LCD_CODE uint32_t nextCp(const char *&s)
 
 LCD_CODE const Fonts::Glyph *glyphOf(const Fonts::Font &f, uint32_t cp)
 {
+    if (f.count == 0u) {
+        return nullptr;
+    }
+    if (cp >= 32u && cp < 128u && f.ascii[cp - 32u] != 0xFFu) {   // the common case: a table, no search
+        return &f.glyph[f.ascii[cp - 32u]];
+    }
     for (int pass = 0; pass < 2; pass++) {
         int lo = 0, hi = (int)f.count - 1;
         while (lo <= hi) {
@@ -300,12 +319,14 @@ LCD_CODE int Gfx::draw(int x, int y, const char *s, const Fonts::Font &f, uint16
             }
             continue;
         }
-        const bool inside = gx >= cx0_ && gy >= cy0_ && gx + gw - 1 <= cx1_ && gy + gh - 1 <= cy1_;
+        // Visible columns of the glyph, and per run only the part inside them is touched.
+        const int  vc0 = gx >= cx0_ ? 0 : cx0_ - gx;
+        const int  vc1 = gx + gw - 1 <= cx1_ ? gw - 1 : cx1_ - gx;
         int32_t    rowOff = o0_ + (int32_t)gx * sx_ + (int32_t)gy * sy_;
-        int32_t    off    = rowOff;
         int        col = 0, row = 0;
-        bool       rowIn = inside || (gy >= cy0_ && gy <= cy1_);
-        for (uint32_t pos = 0; pos < all;) {
+        bool       rowIn = gy >= cy0_ && gy <= cy1_;
+        const int  lastRow = cy1_ - gy;   // rows past this are below the clip: stop decoding
+        for (uint32_t pos = 0; pos < all && row <= lastRow;) {
             const uint8_t  t = *tok++;
             const uint32_t a = t >> 4;
             uint32_t       left = (uint32_t)(t & 15u) + 1u;
@@ -314,36 +335,42 @@ LCD_CODE int Gfx::draw(int x, int y, const char *s, const Fonts::Font &f, uint16
             }
             pos += left;
             while (left != 0u) {
-                uint32_t k = (uint32_t)(gw - col);
-                if (k > left) {
-                    k = left;
+                int k = gw - col;
+                if (k > (int)left) {
+                    k = (int)left;
                 }
                 if (a != 0u && rowIn) {
-                    int32_t o = off;
-                    for (uint32_t i = 0; i < k; i++, o += sx_) {
-                        if (!inside) {
-                            const int px = gx + col + (int)i;
-                            if (px < cx0_ || px > cx1_) {
-                                continue;
-                            }
-                        }
-                        uint16_t *d = buf_ + o;
+                    const int i0 = col > vc0 ? col : vc0;
+                    const int i1 = col + k - 1 < vc1 ? col + k - 1 : vc1;
+                    if (i0 <= i1) {
+                        uint16_t *d = buf_ + rowOff + (int32_t)i0 * sx_;
+                        int       n = i1 - i0 + 1;
                         if (a >= 15u) {
-                            *d = fgv;
+                            for (; n > 0; n--, d += sx_) {
+                                *d = fgv;
+                            }
                         } else {
-                            *d = st(mix(fg, swap_ ? bswap(*d) : *d, a));
+                            // a/15 of fg over what is there: the fg part once per run (Gfx::mix, inlined)
+                            const uint32_t b  = 15u - a;
+                            const uint32_t fr = ((fg >> 11) & 31u) * a + 7u, fgg = ((fg >> 5) & 63u) * a + 7u;
+                            const uint32_t fb = (fg & 31u) * a + 7u;
+                            for (; n > 0; n--, d += sx_) {
+                                const uint16_t o = swap_ ? bswap(*d) : *d;
+                                const uint16_t m = (uint16_t)((div15(fr + ((o >> 11) & 31u) * b) << 11) |
+                                                              (div15(fgg + ((o >> 5) & 63u) * b) << 5) |
+                                                              div15(fb + (o & 31u) * b));
+                                *d = swap_ ? bswap(m) : m;
+                            }
                         }
                     }
                 }
-                col += (int)k;
-                left -= k;
-                off += (int32_t)k * sx_;
+                col += k;
+                left -= (uint32_t)k;
                 if (col == gw) {
                     col = 0;
                     row++;
                     rowOff += sy_;
-                    off   = rowOff;
-                    rowIn = inside || (gy + row >= cy0_ && gy + row <= cy1_);
+                    rowIn = gy + row >= cy0_ && gy + row <= cy1_;
                 }
             }
         }

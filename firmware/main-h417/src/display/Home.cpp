@@ -34,15 +34,57 @@ LCD_CODE uint8_t capCover(int px, int py, int x, int y, int w, int h, int r8)
     return (uint8_t)n;
 }
 
+// Ring cover of one pixel, outer minus inner.
+LCD_CODE int ring(int px, int py, int x, int y, int w, int h)
+{
+    return capCover(px, py, x, y, w, h, h * 4) - capCover(px, py, x, y, w, h, h * 4 - 8);
+}
+
+// Pixel covers of a ring of height h (h <= kCapH), worked out once: the left end cap (columns 0 .. h / 2 - 1 from the
+// left edge, the right cap is its mirror: the sample offsets 1, 3, 5, 7 are symmetric) and the straight middle
+// (column kCapW). Same numbers as ring() per pixel, for any pill at least h + 1 wide.
+constexpr int kCapH = 32, kCapW = kCapH / 2;
+struct CapTable {
+    int     h;
+    uint8_t a[kCapH][kCapW + 1];
+};
+CapTable s_cap;
+
+LCD_CODE const CapTable &capTable(int h)
+{
+    if (s_cap.h != h) {
+        const int w = h + 2;
+        for (int j = 0; j < h; j++) {
+            for (int k = 0; k < h / 2; k++) {
+                s_cap.a[j][k] = (uint8_t)ring(k, j, 0, 0, w, h);
+            }
+            s_cap.a[j][kCapW] = (uint8_t)ring(h / 2, j, 0, 0, w, h);
+        }
+        s_cap.h = h;
+    }
+    return s_cap;
+}
+
 }  // namespace
 
+// Only the pixels inside the clip (a band) are worked out, from the table.
 LCD_CODE void capsule(Gfx &g, int x, int y, int w, int h, uint16_t c)
 {
-    for (int py = y; py < y + h; py++) {
-        for (int px = x; px < x + w; px++) {
-            const int o = capCover(px, py, x, y, w, h, h * 4);
-            const int i = capCover(px, py, x, y, w, h, h * 4 - 8);
-            const int a = o - i;
+    int cx = x, cy = y, cw = w, ch = h;
+    if (!g.cut(cx, cy, cw, ch)) {
+        return;
+    }
+    const bool      tab = h <= kCapH && (h & 1) == 0 && w > h;
+    const CapTable *t   = tab ? &capTable(h) : nullptr;
+    for (int py = cy; py < cy + ch; py++) {
+        for (int px = cx; px < cx + cw; px++) {
+            int a;
+            if (t != nullptr) {
+                const int l = px - x, r = x + w - 1 - px;
+                a = t->a[py - y][l < h / 2 ? l : (r < h / 2 ? r : kCapW)];
+            } else {
+                a = ring(px, py, x, y, w, h);
+            }
             if (a > 0) {
                 g.pixelA(px, py, c, (uint8_t)(a >= 16 ? 15 : a));
             }
@@ -52,8 +94,12 @@ LCD_CODE void capsule(Gfx &g, int x, int y, int w, int h, uint16_t c)
 
 LCD_CODE void disc(Gfx &g, int x, int y, uint16_t c)       // 7 px dot
 {
-    for (int py = y; py < y + 7; py++) {
-        for (int px = x; px < x + 7; px++) {
+    int cx = x, cy = y, cw = 7, ch = 7;
+    if (!g.cut(cx, cy, cw, ch)) {
+        return;
+    }
+    for (int py = cy; py < cy + ch; py++) {
+        for (int px = cx; px < cx + cw; px++) {
             int n = 0;
             for (int j = 0; j < 4; j++) {
                 for (int i = 0; i < 4; i++) {

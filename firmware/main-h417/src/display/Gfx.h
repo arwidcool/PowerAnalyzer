@@ -15,6 +15,12 @@
 
 #include "Fonts.h"
 
+#if defined(__GNUC__)
+#define GFX_INLINE __attribute__((always_inline)) inline   // -Os would call them per pixel
+#else
+#define GFX_INLINE inline
+#endif
+
 class Gfx {
 public:
     static constexpr uint16_t kNone = 0x0001u;   // "no background": glyph pixels only (a dark blue no screen uses)
@@ -37,6 +43,7 @@ public:
     uint32_t        bytes() const { return (uint32_t)w_ * h_ * 2u; }
     bool            visible(int x, int y, int w, int h) const; // any part of the rectangle inside the clip
     uint16_t        at(int x, int y) const;                    // the stored pixel (RGB565), 0 outside the clip
+    bool            cut(int &x, int &y, int &w, int &h) const;  // the rectangle cut to the clip; false: nothing left
 
     void clear(uint16_t c) { fill(0, 0, (int)w_, (int)h_, c); }
     void fill(int x, int y, int w, int h, uint16_t c);
@@ -60,9 +67,9 @@ public:
 
 private:
     int  draw(int x, int y, const char *s, const Fonts::Font &f, uint16_t fg, uint16_t bg, uint8_t scale);
-    bool clip(int &x, int &y, int &w, int &h) const;
-    uint16_t *ptr(int x, int y) const { return buf_ + (o0_ + (int32_t)x * sx_ + (int32_t)y * sy_); }
-    uint16_t  st(uint16_t c) const { return swap_ ? (uint16_t)((c >> 8) | (c << 8)) : c; }
+    GFX_INLINE bool clip(int &x, int &y, int &w, int &h) const;
+    GFX_INLINE uint16_t *ptr(int x, int y) const { return buf_ + (o0_ + (int32_t)x * sx_ + (int32_t)y * sy_); }
+    GFX_INLINE uint16_t st(uint16_t c) const { return swap_ ? (uint16_t)((c >> 8) | (c << 8)) : c; }
 
     uint16_t *buf_ = nullptr;
     uint16_t  w_ = 0, h_ = 0;

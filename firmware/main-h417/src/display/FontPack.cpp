@@ -20,13 +20,13 @@
 namespace Fonts {
 
 // Unloaded: count 0, so a lookup finds nothing and no glyph is drawn. Names stay for logs.
-Font kXL     = {"xl", nullptr, nullptr, nullptr, 0u, 0u, 0u, 0u, 0u, 0u, 0u};
-Font kValue  = {"value", nullptr, nullptr, nullptr, 0u, 0u, 0u, 0u, 0u, 0u, 0u};
-Font kLabel  = {"label", nullptr, nullptr, nullptr, 0u, 0u, 0u, 0u, 0u, 0u, 0u};
-Font kSmall  = {"small", nullptr, nullptr, nullptr, 0u, 0u, 0u, 0u, 0u, 0u, 0u};
-Font kSmallT = {"small", nullptr, nullptr, nullptr, 0u, 0u, 0u, 0u, 0u, 0u, 1u};
-Font kTiny   = {"tiny", nullptr, nullptr, nullptr, 0u, 0u, 0u, 0u, 0u, 0u, 0u};
-Font kMono   = {"mono", nullptr, nullptr, nullptr, 0u, 0u, 0u, 0u, 0u, 0u, 0u};
+Font kXL     = {"xl", nullptr, nullptr, nullptr, 0u, 0u, 0u, 0u, 0u, 0u, 0u, {}};
+Font kValue  = {"value", nullptr, nullptr, nullptr, 0u, 0u, 0u, 0u, 0u, 0u, 0u, {}};
+Font kLabel  = {"label", nullptr, nullptr, nullptr, 0u, 0u, 0u, 0u, 0u, 0u, 0u, {}};
+Font kSmall  = {"small", nullptr, nullptr, nullptr, 0u, 0u, 0u, 0u, 0u, 0u, 0u, {}};
+Font kSmallT = {"small", nullptr, nullptr, nullptr, 0u, 0u, 0u, 0u, 0u, 0u, 1u, {}};
+Font kTiny   = {"tiny", nullptr, nullptr, nullptr, 0u, 0u, 0u, 0u, 0u, 0u, 0u, {}};
+Font kMono   = {"mono", nullptr, nullptr, nullptr, 0u, 0u, 0u, 0u, 0u, 0u, 0u, {}};
 
 Font *const   kAll[]    = {&kXL, &kValue, &kLabel, &kSmall, &kTiny, &kMono};
 const uint8_t kAllCount = 6u;
@@ -172,6 +172,14 @@ Status load(const uint8_t *buf, uint32_t n)
         f.cap      = hit[13];
         f.digitAdv = hit[14];
         f.track    = hit[15];
+        for (uint8_t c = 0; c < 96u; c++) {
+            f.ascii[c] = 0xFFu;
+        }
+        for (uint16_t i = 0; i < f.count && f.cp[i] < 128u; i++) {   /* cp ascending: ASCII first, index < 96 */
+            if (f.cp[i] >= 32u) {
+                f.ascii[f.cp[i] - 32u] = (uint8_t)i;
+            }
+        }
     }
     const uint8_t track = Fonts::kSmallT.track;   /* the alias keeps its own tracking */
     Fonts::kSmallT       = Fonts::kSmall;
