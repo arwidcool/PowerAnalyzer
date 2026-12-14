@@ -15,23 +15,43 @@ The whole project lives in this repository: firmware, docs, and later the hardwa
   `SMU/tools/fw_rules_hook.py` after every edit. A waiver needs `fw-rules: allow(<rule>) <reason>` on the line
   or the line above, and the owner's OK. Test images in `src/test/` and WCH startup code are not checked.
 
+## Flash and code RAM budget (owner, 2026-12-14)
+
+- **Images hold code and safety data only**: protection limits, calibration, defaults, faults. Fonts, images,
+  help text and the like live on the SD card (`firmware/main-h417/sdcard/`, card root, FAT32). With no card the
+  unit still sources, measures and protects; the display shows the fault colour.
+- **No const table over 1 KB** without an allow-list entry and a reason in `tools/size_budget.py`.
+- **No printf family**: the console uses `system/Fmt` and `Debug::fixed`.
+- **No 64-bit division** where 32 bits fit: `include/fixmath.h` (exact, proven by `test/fixmath_test.cpp`).
+- **Test screens and debug-only code behind a build flag**: `PA_TEST_SCREENS` (env `main_v3f_debug`).
+- Enforced by `tools/size_budget.py` after every main build: per core code RAM, data RAM, flash and the 10 biggest
+  symbols. The build fails over 85 % code RAM or flash on either core.
+- Host tests: `test/host_tests.bat` (MSVC) after any change to `fixmath.h`, `Fmt`, `Fat32`, `FontPack` or `ProtectLogic`.
+
 ## Layout
 
 Same structure as the Water Meter firmware projects:
 
 | Path (per firmware project) | What |
 |---|---|
-| `src/system/` | shared layer: Ladder, LadderRunner, Debug, Fault, Console, Hal.h. Copied from the Water Meter CH32X035 project |
-| `src/system/*_h417.*` | the H417 backend: Arduino-style GPIO and tick, Hal |
-| `src/board/` | one module per rung: `begin()`, `verify()` that reads the hardware back, console commands |
-| `src/v3f/Ladder.cpp` | THE ORDER: the boot rungs on one screen. Append only |
+| `src/system/` | V5F shared layer: Ladder, LadderRunner, Debug, Fmt, Fault, Console, Hal.h. Copied from the Water Meter CH32X035 project |
+| `src/system/*_h417.*` | the V5F H417 backend: tick, Hal, DMA, debug UART |
+| `src/board/` | V5F: one module per rung: `begin()`, `verify()` that reads the hardware back, console commands |
+| `src/v5f/` | V5F, the main core: `main.cpp`, `App`, `DisplayLink` (mailbox side), `board_faults.cpp` |
+| `src/v5f/Ladder.cpp` | THE ORDER: the boot rungs on one screen. Append only |
+| `src/v3f/` | V3F: boot, wake V5F, then the display (`Panel`, `LcdBus_h417`) and the SD font load (`SdCard`, `Fat32`, `SdFonts`) |
+| `src/display/` | portable display code (also built by `pc/`): Gfx, Ili9488, FontPack, Home, TestScreens |
+| `src/shared/` | in both images: the mailbox, GPIO helpers |
+| `include/shared_mailbox.hpp` | the cross-core interface. `DATA/DUAL_CORE.md` section 0 |
+| `sdcard/FONTS.BIN` | the font pack for the SD card root, from `tools/gen_lcd_font.py` |
 | `include/board_config.h` | every constant. A number in a .cpp is a bug |
 | `include/board_pins.h` | GENERATED: `PIN_<NET>` for every MCU net |
 | `include/board_pinmap.h` | GENERATED: every GPIO, its QFN pin, net and expected level. Both from `python tools/gen_board_pins.py DATA/<netlist>.tel` after every new netlist |
 | `DATA/pin_expect.json` | expected level per net for the first-contact test, with the reason |
 | `src/test/min_v3f.cpp` | first-contact test, env `test_min`: V3F only, UART7 report, full pin table |
 | `DATA/` | datasheet and reference manual (Markdown), dual-core notes |
-| `ldscripts/` | per-core linker scripts. V3F flash 0x00000, V5F flash 0x20000, mailbox 0x2017FF00 |
+| `ldscripts/` | per-core linker scripts. V3F flash 0x00000, V5F flash 0x20000, RETAIN 0x2017FD00, mailbox 0x2017FF00 |
+| `test/` | host tests: `host_tests.bat` |
 
 ## Rules
 
@@ -48,16 +68,19 @@ Same structure as the Water Meter firmware projects:
   `tools/serlive.py PORT SECONDS FILE` (writes each line as it arrives) and the log is read at every report
   interval. A dead or silent board is reported at once, never discovered at the end of the run. The hook
   `SMU/tools/hw_run_guard.py` refuses end-only serial captures over 30 s.
+- **V5F is the main core (owner, 2026-12-14).** V3F boots, wakes V5F and runs the display only. Never put
+  protection, measurement or the console on V3F. Rules for shared registers, IRQs and the mailbox:
+  `DATA/DUAL_CORE.md` section 0.
 - Both cores are built and flashed together. V3F wakes V5F at `Core_V5F_StartAddr` (0x00020000).
   The default env `main_v3f` builds `main_v5f` too and its upload writes both images in one OpenOCD session
   (`tools/dual_core_upload.py`), so PIO's Upload and Upload and Monitor are all it takes.
-- `main()` calls `__libc_init_array()` first. WCH's startup is C only and never runs C++ global constructors:
+- Both `main()`s call `__libc_init_array()` first. WCH's startup is C only and never runs C++ global constructors:
   without the call every global object (DebugSerial) is zero and the firmware hangs silently.
 - After any reset that is not power-on, V5F starts at address 0, in the V3F image. `src/boot/reset_v3f.S` parks
   every hart but 0 until V3F writes its start address. Keep it in every V3F env (`+<boot/>`).
 - Memory map follows WCH's EVT `Link_v3f.ld` (code 64 KB at 0x20100000, data from 0x20110100) plus the mailbox.
   `firmware/evt-dualcore` is WCH's own dual-core example on our console: flash it to prove the toolchain.
-- VIO18 is set in `main()` before any pin. The board hard-ties VIO18 to VDDIO, so the LDO goes off (111b).
+- VIO18 is set in the V3F `main()` before any pin. The board hard-ties VIO18 to VDDIO, so the LDO goes off (111b).
 - `MOS_CTR1` (PA12) and `MOS_CTR2` (PA10) have no pull resistor: held low by the `pins safe` rung.
 - The two 0 R links from USB 2.0 to SWD (PB8, PB9) are not fitted, so USB-B and SWD can be used together.
 - Cite nets, not designators. Designators get renumbered.

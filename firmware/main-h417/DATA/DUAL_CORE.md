@@ -34,6 +34,57 @@ RCC claims below are instead cited directly against the RM and against the
 still-installed PlatformIO framework package, which is what actually gets
 compiled anyway.
 
+## 0. How this project uses the cores (owner, 2026-12-14)
+
+The rest of this guide is the general study of the chip. This section is what the PowerAnalyzer firmware does.
+
+| Core | Clock | Image | Owns |
+|---|---|---|---|
+| V5F, main | 400 MHz (SYSCLK through HPRE) | `src/v5f/`, `src/board/`, `src/system/`, flash 0x20000, code in ITCM | boot ladder, every board module, protection, OVP, setpoints, source enable, ranges, ADC, DAC, charge pump, pump monitor, faults, console (UART7), Retain, SelfTest |
+| V3F | 100 MHz (HCLK, FPRE /4) | `src/v3f/`, `src/display/`, flash 0x00000, code at 0x20100000 | SystemInit and the clock tree, VIO18, the wake, then the display (Panel, LcdBus FMC DMA) and the SD font load (SdCard, Fat32, SdFonts) |
+
+All peripherals and DMA run on HCLK 100 MHz (RM 3.3.1 Figure 3-2). On V5F `SystemCoreClock` is 400 MHz, so every
+peripheral divider uses `CFG_HCLK_HZ`, never `SystemCoreClock`. The `clock` rung fails if either is wrong.
+
+**Boot order.** V3F: `__libc_init_array`, `SystemInit`, VIO18, mailbox cleared, TIM7 tick, panel and SD pins,
+`magic`, `NVIC_WakeUp_V5F`. Then V3F starts the panel and the font load and runs its display loop, one pass per
+1 ms tick with `__WFI()` between. V5F: its tick (SysTick0 at HCLK), console, then the ladder. The `v3f` rung checks
+the mailbox magic and that the V3F beat moves.
+
+**Shared registers.** RCC, GPIO CFGxR, AFIO and EXTI are read-modify-write registers both cores can reach. V3F
+does all its writes to them before the wake. After the wake V3F writes only its own peripherals (FMC, SDMMC, TIM7,
+DMA1 channel 7) and atomic registers (BSHR, BCR, write-1-to-clear flags).
+
+**Interrupts.** The first core that enables a line owns it (PFIC_IALLOCR, section 3.3). V3F enables TIM7,
+DMA1_Channel7 and SDMMC, all before the wake. V5F enables everything else. EXTI15_8 carries both TE (PD8, line 8,
+display) and RDY_AD (PA9, line 9, ADC), so V5F owns it and counts TE into `g_mailbox.te`.
+
+**Mailbox** (`include/shared_mailbox.hpp`, 256 B at 0x2017FF00, NOLOAD in both scripts). Every field has one writer.
+
+| Part | Writer | What |
+|---|---|---|
+| `magic`, `v3f_wake_ms` | V3F, before the wake | V5F refuses a mailbox without `CFG_MBOX_MAGIC` |
+| `v5f_ready`, `v5f_hclk_hz`, `te` | V5F | ready flag, clock, TE edge count |
+| `live` | V5F, every 50 ms | output, current, setpoint, limit, input, faults, range. Seqlock |
+| `req` | V5F | display requests from the console (`lcd`, `shot`) |
+| `disp` | V3F | beat, font status, SD state, panel state, frame buffer address, screen list, request ack |
+
+**Seqlock.** V5F writes `seq` odd, fence, the fields, fence, `seq` even. V3F copies once per frame and keeps the copy
+only if `seq` was even and unchanged. A torn copy is dropped; the next frame reads again. No retry loop.
+
+**Requests.** V5F writes the request, fences, then bumps `req.seq`. V3F answers with `ack` then `ack_seq = seq`.
+V5F checks the ack on its task pass and gives up after `CFG_REQ_TIMEOUT_MS`.
+
+**No waits on shared SRAM.** Neither core polls the mailbox in a loop. V3F reads it once per tick, V5F at most every
+`CFG_DISPLAY_POLL_MS`. A tight poll here starved the other core and the debugger once.
+
+**Lost core.** V5F raises `FAULT_V3F_LOST` when the beat stops for `CFG_V3F_LOST_MS`, and `FAULT_FONTS` when the
+font load fails. The output keeps working: protection never depends on V3F.
+
+**Memory.** No D-cache on V5F (RM 4.2.3.9), so the fence is all the ordering needed. RETAIN (0x2017FD00, 512 B) is
+`.noinit` in the V5F script and reserved in the V3F script. The V3F frame buffer and the 64 KB font buffer are in
+V3F data RAM, which DMA reaches.
+
 ## 1. Can V5F be made the master and V3F the slave?
 
 **Short answer: not for who boots first - that's fixed in silicon. But yes

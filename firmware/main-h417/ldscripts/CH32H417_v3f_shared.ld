@@ -3,29 +3,10 @@
  *
  * Based on the vendor/PlatformIO Link_CH32H417_v3f.ld, with two changes:
  *
- * 1. FLASH is widened from the vendor example's 64K to 128K, AND RAM_CODE
- *    is widened from 64K to 128K to match. Both matter: RM §1.2.1
- *    describes the whole 960KB Code FLASH user area as ONE region shared by
- *    both cores - it gives per-block sizing guidance for SRAM (ITCM/DTCM/
- *    shared, "recommended... 128KB increments") but never partitions flash
- *    per core, and neither startup_ch32h417_v3f.S nor system_ch32h417.c set
- *    up any PMP fencing to enforce one, so the 0x0/0x10000, 64K/128K vendor
- *    example split was just that vendor example's convention, not a
- *    hardware boundary. BUT: widening FLASH alone would have been cosmetic.
- *    The .highcode output section below (.vector/.text/.rodata - i.e.
- *    nearly all code and constant data) is placed with its LMA in FLASH
- *    but its VMA in RAM_CODE: the startup code copies it out of flash into
- *    zero-wait SRAM before running it, because flash itself is NOT
- *    zero-wait on this chip (RM §1.2.1: "960K-byte NON-zero-wait program
- *    flash", ~25MHz equivalent access speed at DBMODE=1). So RAM_CODE, not
- *    FLASH length, is what actually caps how much code+rodata this core
- *    can run - see DUAL_CORE.md section 2 for the full derivation.
- *    RAM_CODE's extra 64K here is taken out of this core's own 512KB
- *    shared-SRAM budget (one of RM's suggested 128KB increments), so RAM
- *    below shrinks by the same 64K to compensate - nothing is double
- *    counted. RAM_LOAD's origin, hardcoded at 0x20110000 in the vendor
- *    script (only valid for a 64K RAM_CODE), is recomputed below relative
- *    to the new RAM_CODE size so it can't silently overlap it.
+ * 1. FLASH is widened from the vendor example's 64K to 128K (RM 1.2.1: one code flash area, no per-core split).
+ *    RAM_CODE stays at the WCH EVT 64K: .highcode (.vector/.text/.rodata) has its LMA in FLASH and its VMA in
+ *    RAM_CODE, copied out at startup because flash is not zero-wait. RAM_CODE is what caps this core's code;
+ *    tools/size_budget.py fails the build over 85 %. RAM below leaves room for RETAIN and MAILBOX.
  *
  * 2. The last 256 bytes of the 512KB cross-core shared SRAM
  *    (0x20100000-0x2017FFFF) are carved out into a fixed-address MAILBOX
