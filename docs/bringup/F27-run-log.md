@@ -26,3 +26,9 @@ Script: `F27-data/outtest.py`.
 | 27.17 | flash the fix (LOCK-UP reset, boot #6) | BOOT PASS 17/17; `spi` idle, 22251 transfers, 0 errors, 0 recovered; `supply` 23.942 V | stall gone | PASS [V] | 17:50 |
 | 27.18 | flash again (LOCK-UP reset, boot #7), console checks | BOOT PASS 17/17; `cores` OK; `spi` 50283 transfers, 0 errors, 0 recovered; `supply` 23.939 V; I2C4 ADS + EEPROM ACK | stall gone on a second flash | PASS [V] | 18:00 |
 | 27.19 | output test, limit 100 mA, Keithley DCV on the posts | Keithley 1.0111 / 5.0135 / 10.0097 V; ADS OUT+ 1.0125 / 5.0090 / 9.9970 V; no fault; off after: 0.059 V; SPI2 428908 transfers, 0 errors, 0 recovered | 1/5/10 V (uncalibrated) | PASS [V] | 18:02 |
+| 27.20 | ramp fix: the VSET ramp slows so the output caps (47 uF [I]) charge at 75 % of the current limit; 1 V/ms when the limit allows. Flashed, boot #8 PASS 17/17 | | | | 18:40 |
+| 27.21 | limit 20 mA, no load: 0->10, 10->1, 1->10, 10->0 V | ramp 0.301 V/ms; Keithley 10.0101 / 1.0113 / 10.0103 / 0.077 V; no trip | the 27.12 trip case | PASS [V] | 18:45 |
+| 27.22 | limit 100 mA, no load: 0->10->0 V | ramp 1.000 V/ms; Keithley 10.0096 / 0.077 V; no trip | full rate | PASS [V] | 18:46 |
+| 27.23 | limit 20 mA, KP184 CC 10 mA on: 0->5->10->0 V | Keithley 5.0138 / 10.0104 / 0.000 V; no trip; fold armed, 116487 reads, max gap 292 us, 0 trips. The KP184 read 0.0 A throughout, so its current is not confirmed (output fell to 0.000 V at 0 V, so the load is connected) | | PASS for the ramp [V]; load current [HW] | 18:47 |
+
+Script: `F27-data/ramptest.py`, output `F27-data/ramptest-1.txt`.

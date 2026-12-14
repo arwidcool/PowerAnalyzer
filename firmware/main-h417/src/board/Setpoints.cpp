@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "board/ProtectLogic.h"
 #include "board/Spi2.h"
 #include "system/Arduino_h417.h"
 #include "system/Debug.h"
@@ -44,6 +45,18 @@ void vsetTry()
     if (Spi2::start(kDac8551, frame, sizeof(frame), vsetDone, (void *)(uintptr_t)s_vsetWant)) {
         s_vsetPending = false;
     }
+}
+
+/* F27: VSET codes per ramp tick so the output caps charge at CFG_VSET_RAMP_LIMIT_PCT of the current limit:
+ * dV/dt = I / C. Full rate (1 V/ms) once the limit allows it. Not armed: full rate (ISET 0 sources nothing). */
+uint32_t rampStep()
+{
+    if (!s_isetArmed) {
+        return CFG_VSET_RAMP_STEP_CODES;
+    }
+    const uint32_t ma   = ProtectLogic::maForIsetCode(s_iset);
+    const uint32_t step = CFG_VSET_RAMP_STEP_CODES * ma * CFG_VSET_RAMP_LIMIT_PCT / (100u * CFG_OUT_CAP_UF);
+    return step == 0u ? 1u : (step > CFG_VSET_RAMP_STEP_CODES ? CFG_VSET_RAMP_STEP_CODES : step);
 }
 
 /* micro-volts for a code on a 2.5 V full scale */
@@ -135,8 +148,10 @@ void cmdVout(uint8_t argc, char **argv)
     const uint32_t c = Setpoints::codeForMv(mv);
     Setpoints::vsetRaw((uint16_t)c);
     Setpoints::task();
-    Debug::printf("  vout %lu.%03lu V -> VSET code %lu, ramps at 1 V/ms (uncalibrated)\r\n", (unsigned long)(mv / 1000u),
-                  (unsigned long)(mv % 1000u), (unsigned long)c);
+    const uint32_t rate = rampStep() * 1000u / CFG_VSET_RAMP_STEP_CODES;   /* mV/ms at OUT+ */
+    Debug::printf("  vout %lu.%03lu V -> VSET code %lu, ramps at %lu.%03lu V/ms (uncalibrated)\r\n",
+                  (unsigned long)(mv / 1000u), (unsigned long)(mv % 1000u), (unsigned long)c,
+                  (unsigned long)(rate / 1000u), (unsigned long)(rate % 1000u));
 }
 
 void cmdIset(uint8_t argc, char **argv)
@@ -210,7 +225,7 @@ void Setpoints::task()
         return;
     }
     s_rampUs = micros();
-    const uint32_t step = CFG_VSET_RAMP_STEP_CODES;
+    const uint32_t step = rampStep();
     if (s_vsetTarget > s_vsetWant) {
         s_vsetWant = (uint16_t)(((uint32_t)(s_vsetTarget - s_vsetWant) > step) ? s_vsetWant + step : s_vsetTarget);
     } else {
