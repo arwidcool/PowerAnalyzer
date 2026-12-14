@@ -100,3 +100,11 @@ Same structure as the Water Meter firmware projects:
 - No warnings from our own code: `build_src_flags = -Wall -Wextra` stays.
 - Say what was not verified: `[V]` verified, `[I]` inferred, `[HW]` needs a board measurement.
 - Never rename or move the GitHub repository: its URL is printed as a QR code on the boards.
+
+## Past work first (owner, 2026-12-14)
+
+- Before any test, fix or conclusion: read `docs/bringup/RESULTS.md` and the run log of the topic (`*-run-log.md`).
+  Past runs record the right method and the known traps (S9: the KP184 in CR mode fights the CC loop, use CC or CV).
+- When a result shows a problem, look it up in the past runs before deciding its cause or the next test.
+- Enforced by `SMU/tools/past_work_hook.py`: matching past rows on every request and every problem output, and a
+  block before the first bench action of a session until a run log was read.
