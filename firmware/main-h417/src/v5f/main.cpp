@@ -1,39 +1,43 @@
 /*
- * main.cpp - the V5F image. Held in reset until V3F wakes it (board/Cores.cpp).
+ * main.cpp - the V3F entry point, and deliberately the whole of it. Same file as on the Water Meter boards.
  *
- * Sleeps in WFI and works on interrupts only. TIM7 (set up by V3F before the wake: V3F owns RCC and the timers'
- * clocks) interrupts it every 1 ms and it counts the heartbeat in the shared mailbox. One write per tick:
- * nothing polls or hammers shared SRAM, which starves V3F (memory h417-shared-sram-spin-starves).
- * Measurement and control (source chain, ADC, ranges) land here from M4, on their own DMA interrupts.
+ * Cold boot, V3F:
+ *   1. system/Arduino_h417.cpp main(): SystemInit() (HSE + PLL), VIO18 LDO off, 1 ms tick, then setup() below
+ *        Ladder::start() opens the console and prints the header
+ *   2. loop(): Ladder::task() walks src/v3f/Ladder.cpp one step per pass, then App::begin()
+ *      (or App::haltSafe() if a Critical rung is down), then App::task() forever
+ * The "v5f" rung wakes the other core. Its image is src/v5f/main.cpp.
  */
-#include <ch32h417.h>
+#include "App.h"
+#include "system/Arduino_h417.h"
+#include "system/Fault.h"
+#include "system/Hal.h"
+#include "system/Ladder.h"
 
-#include "board_config.h"
-#include "shared_mailbox.hpp"
-
-extern "C" void TIM7_IRQHandler(void) __attribute__((interrupt("WCH-Interrupt-fast")));
-extern "C" void TIM7_IRQHandler(void)
-{
-    TIM7->INTFR = (uint16_t)~TIM_IT_Update;   /* write-0-to-clear, no read-modify-write */
-    g_mailbox.v5f_beat = g_mailbox.v5f_beat + 1u;
+namespace {
+bool s_up;   /* the boot walk is over and the app has started */
 }
 
-int main(void)
+void setup()
 {
-    SystemAndCoreClockUpdate();
+    Ladder::start();
+}
 
-    /* A mailbox V3F did not set up (wrong image pair, cold RAM): sleep for good, touch nothing. */
-    if (g_mailbox.magic != CFG_MBOX_MAGIC) {
-        for (;;) {
-            __WFI();
-        }
+/* Never waits: the boot walk advances one step per pass (a rung that is still coming up returns WAIT and is
+ * looked at again next pass), then the app runs. */
+void loop()
+{
+    if (s_up) {
+        App::task();
+        return;
     }
-
-    g_mailbox.v5f_hclk_hz = SystemCoreClock;
-    g_mailbox.v5f_ready   = CFG_MBOX_MAGIC;
-    NVIC_EnableIRQ(TIM7_IRQn);   /* enabling it here gives the line to V5F (RM 4.7, PFIC_IALLOCR) */
-
-    for (;;) {
-        __WFI();
+    Hal::dbgPoll();
+    if (!Ladder::task()) {
+        return;
     }
+    s_up = true;
+    if (Ladder::verdict() == Ladder::Verdict::Failed) {
+        App::haltSafe();   /* does not return: it runs the console loop */
+    }
+    App::begin(Fault::live());
 }
