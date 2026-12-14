@@ -1,0 +1,18 @@
+KP mode CR set 100
+EN_LMR high (buck on), PG_LMR high, EN_COS high (LDO on)
+no load: OUT+ 10.015
+R   10 ohm: I    944.4 mA  OUT+ 10.016  KP 9.505 V  | HIGH_CMP low, MID_CMP low: range high
+R    8 ohm: I   1164.2 mA  OUT+ 10.015  KP 9.341 V  | HIGH_CMP low, MID_CMP low: range high
+R    6 ohm: I   1523.8 mA  OUT+ 10.016  KP 9.162 V  | HIGH_CMP low, MID_CMP low: range high
+R  5.5 ohm: I   1651.6 mA  OUT+ 10.016  KP 9.114 V  | HIGH_CMP low, MID_CMP low: range high
+R  5.2 ohm: I   1738.4 mA  OUT+ 10.016  KP 9.062 V  | HIGH_CMP low, MID_CMP low: range high
+R  5.0 ohm: I   1811.8 mA  OUT+ 10.017  KP 9.049 V  | HIGH_CMP low, MID_CMP low: range high
+R  4.9 ohm: I   1842.3 mA  OUT+ 10.016  KP 9.026 V  | HIGH_CMP low, MID_CMP low: range high
+R  4.8 ohm: I   1870.4 mA  OUT+ 10.017  KP 9.006 V  | HIGH_CMP low, MID_CMP low: range high
+R  4.6 ohm: I   1949.1 mA  OUT+ 10.015  KP 8.97 V  | HIGH_CMP low, MID_CMP low: range high
+R  4.4 ohm: I   1998.8 mA  OUT+ 10.013  KP 4.06 V  | HIGH_CMP low, MID_CMP low: range high
+R  4.2 ohm: I   1998.8 mA  OUT+ 1.101  KP 3.885 V  | HIGH_CMP low, MID_CMP low: range high
+R  4.0 ohm: I   1998.6 mA  OUT+ 1.168  KP 4.296 V  | HIGH_CMP low, MID_CMP low: range high
+live   : none | counts : none | log    : 0 entries
+load off: false
+output off: K1 open (RELAY_CTRL low), discharge off, setpoint 0.000 V, OUT+ 0.040 V

@@ -1,0 +1,21 @@
+##### 2026-12-13T22:41:39.778Z UTC
+$ cd "C:/Users/CIA/Documents/Lab Interface"; S=C:/Users/CIA/AppData/Local/Temp/claude/9f86ede73636c5f1/1cc4ab75-e707-4fb5-8e28-0cc2cc8c84c0/scratchpad; cat > $S/s79.py <<'EOF'
+import asyncio, sys, time, re, statistics as st, serial
+from pathlib import Path
+sys.path.insert(0, "tools")
+import labctl, websockets
+ser = serial.Serial("COM17", 115200, timeout=0.02)
+def cmd(c, w=0.35):
+    ser.reset_input_buffer(); ser.write((c + "\r").encode()); time.sleep(w); return ser.read(2048).decode("ascii","replace")
+def in2(n=20):
+    v = [float(m.group(1)) for _ in range(n) if (m := re.search(r"IN2 \S+\s+code
+['  pump on (250 kHz, 15 %), range high (both bypasses on, 20 mR)']
+['  vout 5.000 V -> VSET code 21171, ramps at 1 V/ms (uncalibrated)']
+['  ISET code 388  expect ISET 0.236816 V  CC_REF 0.130130 V  (DAC reads 388)']
+['K1 closed (RELAY_CTRL high), discharge off, setpoint 4.999 V, OUT+ 5.013 V']
+load off: posts 5.0144 V  IN2 50.67 mV
+load on : posts 5.0133 V  KP184 0.096 A  IN2 89.53 mV (expect 90.1)  board ['K1 closed (RELAY_CTRL high), discharge off, setpoint 4.999 V, OUT+ 5.013 V']
+IN2 step 38.86 mV = 97.2 mA
+load off again: False ['  ISET code 173  expect ISET 0.105590 V  CC_REF 0.058021 V  (DAC reads 173)']
+Shell cwd was reset to G:\Other computers\Main PC\Sebbe Module\SMU
+

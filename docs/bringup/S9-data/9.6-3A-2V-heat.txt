@@ -1,0 +1,12 @@
+Keithley range 3.1 A
+EN_LMR high (buck on), PG_LMR high, EN_COS high (LDO on)
+3 A ON
+    0 s  I  2993.2 mA  OUT+ 3.047 V  VLDO 3.047 V  KP 2.026 V  faults none  LDO on
+   10 s  I  2992.4 mA  OUT+ 3.110 V  VLDO 3.110 V  KP 2.036 V  faults none  LDO on
+   20 s  I  2991.9 mA  OUT+ 3.055 V  VLDO 3.055 V  KP 2.04 V  faults none  LDO on
+   30 s  I  2991.5 mA  OUT+ 3.050 V  VLDO 3.051 V  KP 2.034 V  faults none  LDO on
+   42 s  I    -0.0 mA  OUT+ ? V  VLDO ? V  KP 0.0 V  faults ?  LDO ?
+STOP: 
+
+load off: false
+output off: 

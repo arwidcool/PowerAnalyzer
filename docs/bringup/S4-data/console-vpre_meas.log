@@ -1,0 +1,299 @@
+##### 2026-12-13T04:05:48.267Z UTC
+$ S=C:/Users/CIA/AppData/Local/Temp/claude/9f86ede73636c5f1/1cc4ab75-e707-4fb5-8e28-0cc2cc8c84c0/scratchpad; cd "/g/Other computers/Main PC/Sebbe Module/SMU/PowerAnalyzer/firmware/main-h417" && timeout 20 python tools/sercmd.py COM17 "vout 5" 2>&1 | tail -2; timeout 20 python $S/scope.py $S/vldo_2ms.png ":CHAN1:SCAL 0.5" ":CHAN1:OFFS -5" ":TIM:MAIN:SCAL 0.002" ":TRIG:EDGE:LEV 5.3" ":TRIG:SWE AUTO" ":RUN"; timeout 15 python $S/vpre_meas.py meas; timeout 20 python tools/sercmd.py COM17 "vout 1" 2>&1 | tail -1
+  vout 5.000 V -> VSET code 21171, ramps at 1 V/ms (uncalibrated)
+> 
+ok C:/Users/CIA/AppData/Local/Temp/claude/9f86ede73636c5f1/1cc4ab75-e707-4fb5-8e28-0cc2cc8c84c0/scratchpad/vldo_2ms.png
+VAVG 9.9000E+37
+VMAX 9.9000E+37
+VMIN 9.9000E+37
+VPP 9.9000E+37
+>
+
+##### 2026-12-13T04:06:08.485Z UTC
+$ S=C:/Users/CIA/AppData/Local/Temp/claude/9f86ede73636c5f1/1cc4ab75-e707-4fb5-8e28-0cc2cc8c84c0/scratchpad; cd "/g/Other computers/Main PC/Sebbe Module/SMU/PowerAnalyzer/firmware/main-h417" && timeout 30 python tools/sercmd.py COM17 "vset raw 0" "iset raw 173" "en lmr 1" 2>&1 | tail -1; sleep 1; timeout 30 python tools/sercmd.py COM17 "en cos 1" "vout 5" 2>&1 | tail -3; timeout 20 python $S/scope.py $S/vldo_2ms.png ":RUN"; timeout 15 python $S/vpre_meas.py meas; timeout 20 python tools/sercmd.py COM17 "vout 1" 2>&1 | tail -1
+  PG_LMR LOW, 4303 ms after EN_LMR went high
+
+ok C:/Users/CIA/AppData/Local/Temp/claude/9f86ede73636c5f1/1cc4ab75-e707-4fb5-8e28-0cc2cc8c84c0/scratchpad/vldo_2ms.png
+VAVG 4.6900E+00
+VMAX 6.0647E+00
+VMIN 3.6800E+00
+VPP 2.3847E+00
+
+##### 2026-12-13T04:06:33.032Z UTC
+$ S=C:/Users/CIA/AppData/Local/Temp/claude/9f86ede73636c5f1/1cc4ab75-e707-4fb5-8e28-0cc2cc8c84c0/scratchpad; cd "/g/Other computers/Main PC/Sebbe Module/SMU/PowerAnalyzer/firmware/main-h417" && timeout 20 python tools/sercmd.py COM17 "vout 5" 2>&1 | grep vout; timeout 20 python $S/scope.py $S/vldo_2ms.png ":CHAN1:PROB 10" ":CHAN1:SCAL 0.5" ":CHAN1:OFFS -5" ":TIM:MAIN:SCAL 0.002" ":TRIG:EDGE:SOUR CHAN1" ":TRIG:EDGE:LEV 5.3" ":TRIG:SWE AUTO" ":RUN"; timeout 15 python $S/vpre_meas.py meas; timeout 20 python tools/sercmd.py COM17 "vout 1" 2>&1 | grep vout
+vout 5
+  vout 5.000 V -> VSET code 21171, ramps at 1 V/ms (uncalibrated)
+ok C:/Users/CIA/AppData/Local/Temp/claude/9f86ede73636c5f1/1cc4ab75-e707-4fb5-8e28-0cc2cc8c84c0/scratchpad/vldo_2ms.png
+VAVG 4.7741E+00
+VMAX 5.9457E+00
+VMIN 3.9907E+00
+VPP 1.9550E+00
+vout 1
+  vout 1.000 V -> VSET code 4413, ramps at 1 V/ms (uncalibrated)
+
+##### 2026-12-13T04:07:07.967Z UTC
+$ S=C:/Users/CIA/AppData/Local/Temp/claude/9f86ede73636c5f1/1cc4ab75-e707-4fb5-8e28-0cc2cc8c84c0/scratchpad; cd "/g/Other computers/Main PC/Sebbe Module/SMU/PowerAnalyzer/firmware/main-h417" && timeout 20 python tools/sercmd.py COM17 "iset ma 200" "vout 5" 2>&1 | grep -E "iset|vout"; timeout 20 python $S/scope.py $S/vldo_iset200.png ":RUN"; timeout 15 python $S/vpre_meas.py meas; timeout 20 python tools/sercmd.py COM17 "vout 1" "iset raw 173" 2>&1 | grep -E "vout|iset"
+iset ma 200
+> vout 5
+  vout 5.000 V -> VSET code 21171, ramps at 1 V/ms (uncalibrated)
+ok C:/Users/CIA/AppData/Local/Temp/claude/9f86ede73636c5f1/1cc4ab75-e707-4fb5-8e28-0cc2cc8c84c0/scratchpad/vldo_iset200.png
+VAVG 4.7749E+00
+VMAX 5.9401E+00
+VMIN 3.9964E+00
+VPP 1.9437E+00
+vout 1
+  vout 1.000 V -> VSET code 4413, ramps at 1 V/ms (uncalibrated)
+iset raw 173
+
+##### 2026-12-13T04:07:40.706Z UTC
+$ S=C:/Users/CIA/AppData/Local/Temp/claude/9f86ede73636c5f1/1cc4ab75-e707-4fb5-8e28-0cc2cc8c84c0/scratchpad; cd "/g/Other computers/Main PC/Sebbe Module/SMU/PowerAnalyzer/firmware/main-h417" && timeout 20 python $S/scope.py $S/u16_1v.png ":CHAN1:DISP 1" ":CHAN1:PROB 10" ":CHAN1:COUP DC" ":CHAN1:SCAL 0.5" ":CHAN1:OFFS -1.5" ":TIM:MAIN:SCAL 0.002" ":TRIG:EDGE:SOUR CHAN1" ":TRIG:EDGE:SLOP POS" ":TRIG:EDGE:LEV 1.2" ":TRIG:SWE AUTO" ":RUN"; timeout 15 python $S/vpre_meas.py meas
+ok C:/Users/CIA/AppData/Local/Temp/claude/9f86ede73636c5f1/1cc4ab75-e707-4fb5-8e28-0cc2cc8c84c0/scratchpad/u16_1v.png
+VAVG 9.2060E-01
+VMAX 1.6467E+00
+VMIN 3.9553E-01
+VPP 1.2546E+00
+
+##### 2026-12-13T04:09:12.751Z UTC
+$ S=C:/Users/CIA/AppData/Local/Temp/claude/9f86ede73636c5f1/1cc4ab75-e707-4fb5-8e28-0cc2cc8c84c0/scratchpad; cd "/g/Other computers/Main PC/Sebbe Module/SMU/PowerAnalyzer/firmware/main-h417" && timeout 20 python $S/scope.py $S/c45_1v.png ":CHAN1:SCAL 0.5" ":CHAN1:OFFS -2" ":TIM:MAIN:SCAL 0.002" ":TRIG:EDGE:LEV 0.4" ":TRIG:SWE AUTO" ":RUN"; timeout 15 python $S/vpre_meas.py meas; timeout 20 python tools/sercmd.py COM17 "vout 5" 2>&1 | grep "vout 5.000"; timeout 20 python $S/scope.py $S/c45_5v.png ":RUN"; timeout 15 python $S/vpre_meas.py meas; timeout 20 python tools/sercmd.py COM17 "vout 1" 2>&1
+ok C:/Users/CIA/AppData/Local/Temp/claude/9f86ede73636c5f1/1cc4ab75-e707-4fb5-8e28-0cc2cc8c84c0/scratchpad/c45_1v.png
+VAVG -1.3267E-02
+VMAX 2.0600E-02
+VMIN -4.7400E-02
+VPP 6.8000E-02
+  vout 5.000 V -> VSET code 21171, ramps at 1 V/ms (uncalibrated)
+ok C:/Users/CIA/AppData/Local/Temp/claude/9f86ede73636c5f1/1cc4ab75-e707-4fb5-8e28-0cc2cc8c84c0/scratchpad/c45_5v.png
+VAVG -1.3133E-02
+VMAX 2.1733E-02
+VMIN -4.4000E-02
+VPP 6.2333E-02
+  vout 1.000 V -> VSET code 4413, ramps at 1 V/ms (uncalibrated)
+
+##### 2026-12-13T04:11:50.373Z UTC
+$ S=C:/Users/CIA/AppData/Local/Temp/claude/9f86ede73636c5f1/1cc4ab75-e707-4fb5-8e28-0cc2cc8c84c0/scratchpad; cd "/g/Other computers/Main PC/Sebbe Module/SMU/PowerAnalyzer/firmware/main-h417" && timeout 20 python $S/scope.py $S/vldo_q10_1v.png ":CHAN1:SCAL 0.2" ":CHAN1:OFFS -1" ":TIM:MAIN:SCAL 0.002" ":TRIG:EDGE:LEV 1.1" ":TRIG:SWE AUTO" ":RUN"; timeout 15 python $S/vpre_meas.py meas; timeout 20 python tools/sercmd.py COM17 "vout 5" 2>&1 | grep "vout 5.000"; timeout 20 python $S/scope.py $S/vldo_q10_5v.png ":CHAN1:SCAL 0.5" ":CHAN1:OFFS -5" ":TRIG:EDGE:LEV 5.3" ":RUN"; timeout 15 python $S/vpre_m
+ok C:/Users/CIA/AppData/Local/Temp/claude/9f86ede73636c5f1/1cc4ab75-e707-4fb5-8e28-0cc2cc8c84c0/scratchpad/vldo_q10_1v.png
+VAVG 9.3120E-01
+VMAX 1.6506E+00
+VMIN 4.1864E-01
+VPP 1.2319E+00
+  vout 5.000 V -> VSET code 21171, ramps at 1 V/ms (uncalibrated)
+ok C:/Users/CIA/AppData/Local/Temp/claude/9f86ede73636c5f1/1cc4ab75-e707-4fb5-8e28-0cc2cc8c84c0/scratchpad/vldo_q10_5v.png
+VAVG 4.7759E+00
+VMAX 5.9253E+00
+VMIN 4.0055E+00
+VPP 1.9199E+00
+  vout 1.000 V -> VSET code 4413, ramps at 1 V/ms (uncalibrated)
+
+##### 2026-12-13T04:12:51.694Z UTC
+$ S=C:/Users/CIA/AppData/Local/Temp/claude/9f86ede73636c5f1/1cc4ab75-e707-4fb5-8e28-0cc2cc8c84c0/scratchpad; cd "/g/Other computers/Main PC/Sebbe Module/SMU/PowerAnalyzer/firmware/main-h417" && timeout 20 python $S/scope.py $S/adj_1v.png ":CHAN1:SCAL 0.2" ":CHAN1:OFFS -1.2" ":TIM:MAIN:SCAL 0.002" ":TRIG:EDGE:LEV 1.25" ":TRIG:SWE AUTO" ":RUN"; timeout 15 python $S/vpre_meas.py meas; timeout 20 python tools/sercmd.py COM17 "vout 5" 2>&1 | grep "vout 5.000"; timeout 20 python $S/scope.py $S/adj_5v.png ":RUN"; timeout 15 python $S/vpre_meas.py meas; timeout 20 python tools/sercmd.py COM17 "vout 1" 2
+ok C:/Users/CIA/AppData/Local/Temp/claude/9f86ede73636c5f1/1cc4ab75-e707-4fb5-8e28-0cc2cc8c84c0/scratchpad/adj_1v.png
+VAVG 1.3194E+00
+VMAX 1.3872E+00
+VMIN 1.2018E+00
+VPP 1.8232E-01
+  vout 5.000 V -> VSET code 21171, ramps at 1 V/ms (uncalibrated)
+ok C:/Users/CIA/AppData/Local/Temp/claude/9f86ede73636c5f1/1cc4ab75-e707-4fb5-8e28-0cc2cc8c84c0/scratchpad/adj_5v.png
+VAVG 1.5168E+00
+VMAX 1.6218E+00
+VMIN 1.1850E+00
+VPP 4.3675E-01
+  vout 1.000 V -> VSET code 4413, ramps at 1 V/ms (uncalibrated)
+
+##### 2026-12-13T04:14:59.973Z UTC
+$ S=C:/Users/CIA/AppData/Local/Temp/claude/9f86ede73636c5f1/1cc4ab75-e707-4fb5-8e28-0cc2cc8c84c0/scratchpad; cd "/g/Other computers/Main PC/Sebbe Module/SMU/PowerAnalyzer/firmware/main-h417" && timeout 20 python $S/scope.py $S/cv_1v.png ":RUN"; timeout 15 python $S/vpre_meas.py meas; timeout 20 python tools/sercmd.py COM17 "vout 5" 2>&1 | grep "vout 5.000"; timeout 20 python $S/scope.py $S/cv_5v.png ":RUN"; timeout 15 python $S/vpre_meas.py meas; timeout 20 python tools/sercmd.py COM17 "vout 1" 2>&1 | grep "vout 1.000"
+ok C:/Users/CIA/AppData/Local/Temp/claude/9f86ede73636c5f1/1cc4ab75-e707-4fb5-8e28-0cc2cc8c84c0/scratchpad/cv_1v.png
+VAVG 4.8361E+00
+VMAX 4.9712E+00
+VMIN 4.2931E+00
+VPP 6.7813E-01
+  vout 5.000 V -> VSET code 21171, ramps at 1 V/ms (uncalibrated)
+ok C:/Users/CIA/AppData/Local/Temp/claude/9f86ede73636c5f1/1cc4ab75-e707-4fb5-8e28-0cc2cc8c84c0/scratchpad/cv_5v.png
+VAVG 4.7479E+00
+VMAX 4.9787E+00
+VMIN 3.4763E+00
+VPP 1.4949E+00
+  vout 1.000 V -> VSET code 4413, ramps at 1 V/ms (uncalibrated)
+
+##### 2026-12-13T04:15:59.203Z UTC
+$ S=C:/Users/CIA/AppData/Local/Temp/claude/9f86ede73636c5f1/1cc4ab75-e707-4fb5-8e28-0cc2cc8c84c0/scratchpad; cd "/g/Other computers/Main PC/Sebbe Module/SMU/PowerAnalyzer/firmware/main-h417" && timeout 20 python tools/sercmd.py COM17 "en" 2>&1 | tail -2; timeout 20 python $S/scope.py $S/now.png ":RUN"; timeout 15 python $S/vpre_meas.py meas
+  EN_LMR high (buck on), PG_LMR high, EN_COS high (LDO on)
+> 
+ok C:/Users/CIA/AppData/Local/Temp/claude/9f86ede73636c5f1/1cc4ab75-e707-4fb5-8e28-0cc2cc8c84c0/scratchpad/now.png
+VAVG 4.8369E+00
+VMAX 4.9663E+00
+VMIN 4.2856E+00
+VPP 6.8067E-01
+
+##### 2026-12-13T04:21:20.644Z UTC
+$ S=C:/Users/CIA/AppData/Local/Temp/claude/9f86ede73636c5f1/1cc4ab75-e707-4fb5-8e28-0cc2cc8c84c0/scratchpad; cd "/g/Other computers/Main PC/Sebbe Module/SMU/PowerAnalyzer/firmware/main-h417" && timeout 30 python tools/sercmd.py COM17 "vset raw 0" "iset raw 173" "en lmr 1" 2>&1 | grep -E "EN_LMR|refused" ; sleep 1; timeout 30 python tools/sercmd.py COM17 "en cos 1" "vout 1" 2>&1 | grep -E "EN_COS|refused|vout 1.000"; timeout 20 python $S/scope.py $S/fix_1v.png ":CHAN1:SCAL 0.2" ":CHAN1:OFFS -1" ":TIM:MAIN:SCAL 0.002" ":TRIG:EDGE:LEV 1.1" ":TRIG:SWE AUTO" ":RUN"; timeout 15 python $S/vpre_meas.py 
+  EN_LMR high (buck on), PG_LMR low, EN_COS low (LDO off)
+  PG_LMR HIGH, 9 ms after EN_LMR went high
+  EN_LMR high (buck on), PG_LMR high, EN_COS high (LDO on)
+  vout 1.000 V -> VSET code 4413, ramps at 1 V/ms (uncalibrated)
+ok C:/Users/CIA/AppData/Local/Temp/claude/9f86ede73636c5f1/1cc4ab75-e707-4fb5-8e28-0cc2cc8c84c0/scratchpad/fix_1v.png
+VAVG 9.9587E-01
+VMAX 1.0138E+00
+VMIN 9.7880E-01
+VPP 3.4960E-02
+
+##### 2026-12-13T04:21:33.370Z UTC
+$ S=C:/Users/CIA/AppData/Local/Temp/claude/9f86ede73636c5f1/1cc4ab75-e707-4fb5-8e28-0cc2cc8c84c0/scratchpad; cd "/g/Other computers/Main PC/Sebbe Module/SMU/PowerAnalyzer/firmware/main-h417" && timeout 20 python tools/sercmd.py COM17 "vout 5" 2>&1 | grep "vout 5.000"; timeout 20 python $S/scope.py $S/fix_5v.png ":CHAN1:SCAL 0.5" ":CHAN1:OFFS -5" ":TRIG:EDGE:LEV 5.3" ":RUN"; timeout 15 python $S/vpre_meas.py meas
+  vout 5.000 V -> VSET code 21171, ramps at 1 V/ms (uncalibrated)
+ok C:/Users/CIA/AppData/Local/Temp/claude/9f86ede73636c5f1/1cc4ab75-e707-4fb5-8e28-0cc2cc8c84c0/scratchpad/fix_5v.png
+VAVG 4.9598E+00
+VMAX 4.9813E+00
+VMIN 4.9359E+00
+VPP 4.5333E-02
+
+##### 2026-12-13T04:21:46.516Z UTC
+$ S=C:/Users/CIA/AppData/Local/Temp/claude/9f86ede73636c5f1/1cc4ab75-e707-4fb5-8e28-0cc2cc8c84c0/scratchpad; cd "/g/Other computers/Main PC/Sebbe Module/SMU/PowerAnalyzer/firmware/main-h417" && timeout 20 python tools/sercmd.py COM17 "range low" 2>&1 | grep "range low"; timeout 20 python $S/scope.py $S/fix_5v_low.png ":RUN"; timeout 15 python $S/vpre_meas.py meas; timeout 20 python tools/sercmd.py COM17 "range high" "vout 1" 2>&1 | grep -E "range high|vout 1.000"
+range low
+  pump on (250 kHz, 15 %), range low (both bypasses off, 202 R)
+ok C:/Users/CIA/AppData/Local/Temp/claude/9f86ede73636c5f1/1cc4ab75-e707-4fb5-8e28-0cc2cc8c84c0/scratchpad/fix_5v_low.png
+VAVG 4.7235E+00
+VMAX 9.9000E+37
+VMIN 3.9685E+00
+VPP 9.9000E+37
+range high
+  pump on (250 kHz, 15 %), range high (both bypasses on, 20 mR)
+  vout 1.000 V -> VSET code 4413, ramps at 1 V/ms (uncalibrated)
+
+##### 2026-12-13T04:23:57.920Z UTC
+$ S=C:/Users/CIA/AppData/Local/Temp/claude/9f86ede73636c5f1/1cc4ab75-e707-4fb5-8e28-0cc2cc8c84c0/scratchpad; cd "/g/Other computers/Main PC/Sebbe Module/SMU/PowerAnalyzer/firmware/main-h417" && timeout 20 python tools/sercmd.py COM17 "range auto" 2>&1 | grep "range auto"; timeout 20 python $S/scope.py $S/auto_5v.png ":RUN"; timeout 15 python $S/vpre_meas.py meas; timeout 20 python tools/sercmd.py COM17 "range high" 2>&1 | grep "range high"
+range auto
+  pump on (250 kHz, 15 %), range auto (comparators)
+ok C:/Users/CIA/AppData/Local/Temp/claude/9f86ede73636c5f1/1cc4ab75-e707-4fb5-8e28-0cc2cc8c84c0/scratchpad/auto_5v.png
+VAVG -5.8933E-05
+VMAX 2.1472E-03
+VMIN -2.1533E-03
+VPP 4.3005E-03
+range high
+  pump on (250 kHz, 15 %), range high (both bypasses on, 20 mR)
+
+##### 2026-12-13T04:24:09.152Z UTC
+$ S=C:/Users/CIA/AppData/Local/Temp/claude/9f86ede73636c5f1/1cc4ab75-e707-4fb5-8e28-0cc2cc8c84c0/scratchpad; cd "/g/Other computers/Main PC/Sebbe Module/SMU/PowerAnalyzer/firmware/main-h417" && timeout 15 python $S/vpre_meas.py meas; timeout 20 python tools/sercmd.py COM17 "en" 2>&1 | tail -2
+VAVG -6.5867E-05
+VMAX 2.1320E-03
+VMIN -2.2776E-03
+VPP 4.4096E-03
+  EN_LMR high (buck on), PG_LMR high, EN_COS high (LDO on)
+>
+
+##### 2026-12-13T04:24:54.038Z UTC
+$ S=C:/Users/CIA/AppData/Local/Temp/claude/9f86ede73636c5f1/1cc4ab75-e707-4fb5-8e28-0cc2cc8c84c0/scratchpad; timeout 20 python $S/scope.py $S/now_high.png ":CHAN1:DISP ON" ":CHAN1:COUP DC" ":CHAN1:SCAL 0.5" ":CHAN1:OFFS -5" ":TIM:MAIN:SCAL 0.002" ":TRIG:EDGE:SOUR CHAN1" ":TRIG:EDGE:LEV 5.3" ":TRIG:SWE AUTO" ":RUN"; timeout 15 python $S/vpre_meas.py meas
+ok C:/Users/CIA/AppData/Local/Temp/claude/9f86ede73636c5f1/1cc4ab75-e707-4fb5-8e28-0cc2cc8c84c0/scratchpad/now_high.png
+VAVG 4.9601E+00
+VMAX 4.9813E+00
+VMIN 4.9348E+00
+VPP 4.6467E-02
+
+##### 2026-12-13T04:25:09.317Z UTC
+$ S=C:/Users/CIA/AppData/Local/Temp/claude/9f86ede73636c5f1/1cc4ab75-e707-4fb5-8e28-0cc2cc8c84c0/scratchpad; cd "/g/Other computers/Main PC/Sebbe Module/SMU/PowerAnalyzer/firmware/main-h417"; for r in low auto high; do timeout 20 python tools/sercmd.py COM17 "range $r" 2>&1 | grep "  pump"; sleep 1; timeout 20 python $S/scope.py $S/rng_$r.png ":RUN" >/dev/null; echo "== $r"; timeout 15 python $S/vpre_meas.py meas; done
+  pump on (250 kHz, 15 %), range low (both bypasses off, 202 R)
+== low
+VAVG 4.7504E+00
+VMAX 5.9457E+00
+VMIN 3.9579E+00
+VPP 1.9879E+00
+  pump on (250 kHz, 15 %), range auto (comparators)
+== auto
+VAVG 5.0979E+00
+VMAX 5.7746E+00
+VMIN 4.7682E+00
+VPP 1.0064E+00
+  pump on (250 kHz, 15 %), range high (both bypasses on, 20 mR)
+== high
+VAVG 4.9602E+00
+VMAX 4.9824E+00
+VMIN 4.9371E+00
+VPP 4.5333E-02
+
+##### 2026-12-13T04:29:59.585Z UTC
+$ S=C:/Users/CIA/AppData/Local/Temp/claude/9f86ede73636c5f1/1cc4ab75-e707-4fb5-8e28-0cc2cc8c84c0/scratchpad; cd "/g/Other computers/Main PC/Sebbe Module/SMU/PowerAnalyzer/firmware/main-h417"; for r in low auto high; do timeout 20 python tools/sercmd.py COM17 "range $r" 2>&1 | grep "  pump"; sleep 1; timeout 20 python $S/scope.py $S/out_$r.png ":TRIG:EDGE:LEV 4.9" ":RUN" >/dev/null; echo "== $r"; timeout 15 python $S/vpre_meas.py meas; done
+  pump on (250 kHz, 15 %), range low (both bypasses off, 202 R)
+== low
+VAVG 9.9000E+37
+VMAX 9.9000E+37
+VMIN 9.9000E+37
+VPP 9.9000E+37
+  pump on (250 kHz, 15 %), range auto (comparators)
+== auto
+VAVG 9.9000E+37
+VMAX 9.9000E+37
+VMIN 9.9000E+37
+VPP 9.9000E+37
+  pump on (250 kHz, 15 %), range high (both bypasses on, 20 mR)
+== high
+VAVG 9.9000E+37
+VMAX 9.9000E+37
+VMIN 9.9000E+37
+VPP 9.9000E+37
+
+##### 2026-12-13T04:30:26.943Z UTC
+$ S=C:/Users/CIA/AppData/Local/Temp/claude/9f86ede73636c5f1/1cc4ab75-e707-4fb5-8e28-0cc2cc8c84c0/scratchpad; cd "/g/Other computers/Main PC/Sebbe Module/SMU/PowerAnalyzer/firmware/main-h417"; timeout 20 python $S/scope.py $S/out_wide.png ":CHAN1:SCAL 1" ":CHAN1:OFFS -3" ":TRIG:EDGE:LEV 2.5" ":RUN" >/dev/null; timeout 15 python $S/vpre_meas.py meas
+VAVG 9.9000E+37
+VMAX 9.9000E+37
+VMIN 9.9000E+37
+VPP 9.9000E+37
+
+##### 2026-12-13T04:32:08.542Z UTC
+$ S=C:/Users/CIA/AppData/Local/Temp/claude/9f86ede73636c5f1/1cc4ab75-e707-4fb5-8e28-0cc2cc8c84c0/scratchpad; cd "/g/Other computers/Main PC/Sebbe Module/SMU/PowerAnalyzer/firmware/main-h417"; timeout 20 python $S/scope.py $S/x.png ":CHAN1:SCAL 0.5" ":CHAN1:OFFS -5" ":TRIG:EDGE:LEV 4.9" ":RUN" >/dev/null; echo "== high"; timeout 15 python $S/vpre_meas.py meas; for r in low auto; do timeout 20 python tools/sercmd.py COM17 "range $r" 2>&1 | grep "  pump"; sleep 1; timeout 20 python $S/scope.py $S/out_$r.png ":RUN" >/dev/null; echo "== $r"; timeout 15 python $S/vpre_meas.py meas; done; timeout 20 py
+== high
+VAVG 9.9000E+37
+VMAX 9.9000E+37
+VMIN 9.9000E+37
+VPP 9.9000E+37
+  pump on (250 kHz, 15 %), range low (both bypasses off, 202 R)
+== low
+VAVG 2.8158E+00
+VMAX 3.7822E+00
+VMIN 9.9000E+37
+VPP 9.9000E+37
+  pump on (250 kHz, 15 %), range auto (comparators)
+== auto
+VAVG 9.9000E+37
+VMAX 9.9000E+37
+VMIN 9.9000E+37
+VPP 9.9000E+37
+  pump on (250 kHz, 15 %), range high (both bypasses on, 20 mR)
+
+##### 2026-12-13T04:32:34.549Z UTC
+$ S=C:/Users/CIA/AppData/Local/Temp/claude/9f86ede73636c5f1/1cc4ab75-e707-4fb5-8e28-0cc2cc8c84c0/scratchpad; timeout 20 python $S/scope.py $S/x2.png ":CHAN1:SCAL 2" ":CHAN1:OFFS -6" ":TRIG:EDGE:LEV 2" ":RUN" >/dev/null; timeout 15 python $S/vpre_meas.py meas
+VAVG -6.0000E-02
+VMAX 1.8373E+00
+VMIN -1.5971E+00
+VPP 3.4344E+00
+
+##### 2026-12-13T04:32:51.419Z UTC
+$ S=C:/Users/CIA/AppData/Local/Temp/claude/9f86ede73636c5f1/1cc4ab75-e707-4fb5-8e28-0cc2cc8c84c0/scratchpad; for i in $(seq 1 40); do v=$(timeout 10 python $S/vpre_meas.py meas 2>/dev/null | awk '/VAVG/{print $2}'); echo "$i $v"; python -c "import sys; v=float('$v' or 0); sys.exit(0 if 4.5<v<5.5 else 1)" && { echo FOUND; break; }; sleep 1; done
+1 3.2507E+00
+2 4.9264E+00
+FOUND
+
+##### 2026-12-13T04:33:01.095Z UTC
+$ S=C:/Users/CIA/AppData/Local/Temp/claude/9f86ede73636c5f1/1cc4ab75-e707-4fb5-8e28-0cc2cc8c84c0/scratchpad; cd "/g/Other computers/Main PC/Sebbe Module/SMU/PowerAnalyzer/firmware/main-h417"; timeout 20 python $S/scope.py $S/out_high.png ":CHAN1:SCAL 0.5" ":CHAN1:OFFS -5" ":TRIG:EDGE:LEV 4.9" ":RUN" >/dev/null; echo "== high"; timeout 15 python $S/vpre_meas.py meas; for r in low auto; do timeout 20 python tools/sercmd.py COM17 "range $r" 2>&1 | grep "  pump"; sleep 1; timeout 20 python $S/scope.py $S/out_$r.png ":RUN" >/dev/null; echo "== $r"; timeout 15 python $S/vpre_meas.py meas; done; timeou
+== high
+VAVG 9.9000E+37
+VMAX 9.9000E+37
+VMIN 9.9000E+37
+VPP 9.9000E+37
+  pump on (250 kHz, 15 %), range low (both bypasses off, 202 R)
+== low
+VAVG 5.0914E+00
+VMAX 5.2159E+00
+VMIN 4.8283E+00
+VPP 3.8760E-01
+  pump on (250 kHz, 15 %), range auto (comparators)
+== auto
+VAVG 5.1275E+00
+VMAX 5.4879E+00
+VMIN 4.8033E+00
+VPP 6.8453E-01
+  pump on (250 kHz, 15 %), range high (both bypasses on, 20 mR)
+
+##### 2026-12-13T04:33:24.857Z UTC
+$ S=C:/Users/CIA/AppData/Local/Temp/claude/9f86ede73636c5f1/1cc4ab75-e707-4fb5-8e28-0cc2cc8c84c0/scratchpad; sleep 1; timeout 20 python $S/scope.py $S/out_high.png ":RUN" >/dev/null; timeout 15 python $S/vpre_meas.py meas
+VAVG 9.9000E+37
+VMAX 9.9000E+37
+VMIN 9.9000E+37
+VPP 9.9000E+37
+

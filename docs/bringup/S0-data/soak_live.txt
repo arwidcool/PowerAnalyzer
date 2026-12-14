@@ -1,0 +1,2 @@
+
+===== PowerAnalyzer dual-core soak =====

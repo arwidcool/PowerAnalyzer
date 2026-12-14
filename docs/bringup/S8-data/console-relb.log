@@ -1,0 +1,30 @@
+##### 2026-12-14T01:09:08.552Z UTC
+$ S="C:/Users/CIA/AppData/Local/Temp/claude/9f86ede73636c5f1/1cc4ab75-e707-4fb5-8e28-0cc2cc8c84c0/scratchpad"; python - "$S/relb.py" <<'EOF'
+import sys; p=sys.argv[1]; s=open(p).read()
+old='''cmd("iset ma 20"); cmd("range auto"); cmd("vout 3.22", 1.0); t0 = time.time()
+while time.time() - t0 < 10:
+    s = state(); print(f"3.22 V {time.time()-t0:4.1f} s  {s}", flush=True)
+    if "HELD MID" in s: break'''
+new='''cmd("iset ma 20"); cmd("range auto"); s = ""
+for mv in range(3000, 3601, 20):
+    cmd(f"vout {mv/1000:.3f}", 0.3); cmd("cmp clear", 0.2); time.sleep(0.8)
+    e = [l for l in cmd("cmp", 0.3
+3.00 V  HIGH_CMP high, MID_CMP high: range low | edges 0 / 0, lost 0  || auto  pump on (250 kHz, 15 %), range auto (comparators) || low/mid:  not held | on none, off none | count 0, retry 250 ms, IN1 avg none mV
+3.02 V  HIGH_CMP high, MID_CMP high: range low | edges 0 / 0, lost 0  || auto  pump on (250 kHz, 15 %), range auto (comparators) || low/mid:  not held | on none, off none | count 0, retry 250 ms, IN1 avg none mV
+3.04 V  HIGH_CMP high, MID_CMP high: range low | edges 8 / 0, lost 0  || auto  pump on (250 kHz, 15 %), range auto (comparators) || low/mid:  not held | on none, off none | count 0, retry 250 ms, IN1 avg none mV
+3.06 V  HIGH_CMP high, MID_CMP high: range low | edges 0 / 0, lost 0  || auto  pump on (250 kHz, 15 %), range auto (comparators) || low/mid:  not held | on none, off none | count 0, retry 250 ms, IN1 avg none mV
+3.08 V  HIGH_CMP high, MID_CMP high: range low | edges 0 / 0, lost 0  || auto  pump on (250 kHz, 15 %), range auto (comparators) || low/mid:  not held | on none, off none | count 0, retry 250 ms, IN1 avg none mV
+3.10 V  HIGH_CMP high, MID_CMP high: range low | edges 0 / 0, lost 0  || auto  pump on (250 kHz, 15 %), range auto (comparators) || low/mid:  not held | on chatter, off retry | count 2, retry 500 ms, IN1 avg 66.331 mV
+3.12 V  HIGH_CMP high, MID_CMP high: range low | edges 6 / 0, lost 0  || HELD MID  pump on (250 kHz, 15 %), range auto (comparators), held mid (chatter) || low/mid:  held mid | on chatter, off retry | count 5, retry 2000 ms, IN1 avg 66.618 mV
+vout 0.5 V (sleep, ~55 uA)
+0.5 V   0.0 s  auto  pump on (250 kHz, 15 %), range auto (comparators) || low/mid:  not held | on chatter, off IN1 fast | count 5, retry 2000 ms, IN1 avg 66.028 mV
+0.5 V   0.5 s  auto  pump on (250 kHz, 15 %), range auto (comparators) || low/mid:  not held | on chatter, off IN1 fast | count 5, retry 2000 ms, IN1 avg 66.028 mV
+0.5 V   1.1 s  auto  pump on (250 kHz, 15 %), range auto (comparators) || low/mid:  not held | on chatter, off IN1 fast | count 5, retry 2000 ms, IN1 avg 66.028 mV
+0.5 V   1.6 s  auto  pump on (250 kHz, 15 %), range auto (comparators) || low/mid:  not held | on chatter, off IN1 fast | count 5, retry 2000 ms, IN1 avg 66.028 mV
+0.5 V   2.2 s  auto  pump on (250 kHz, 15 %), range auto (comparators) || low/mid:  not held | on chatter, off IN1 fast | count 5, retry 250 ms, IN1 avg 66.028 mV
+0.5 V   2.7 s  auto  pump on (250 kHz, 15 %), range auto (comparators) || low/mid:  not held | on chatter, off IN1 fast | count 5, retry 250 ms, IN1 avg 66.028 mV
+  low/mid:  not held | on chatter, off IN1 fast | count 5, retry 250 ms, IN1 avg 66.028 mV
+  mid/high: not held | on chatter, off IN2 fast | count 3, retry 250 ms, IN2 avg 26.852 mA, now 0 mA
+faults: ['  live   : none']
+left at 3.0 V
+

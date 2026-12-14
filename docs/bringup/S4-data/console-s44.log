@@ -1,0 +1,49 @@
+##### 2026-12-13T20:35:30.853Z UTC
+$ cd "C:/Users/CIA/Documents/Lab Interface"; S=C:/Users/CIA/AppData/Local/Temp/claude/9f86ede73636c5f1/1cc4ab75-e707-4fb5-8e28-0cc2cc8c84c0/scratchpad; cat > $S/s44.py <<'EOF'
+import asyncio, sys, time, serial
+from pathlib import Path
+sys.path.insert(0, "tools")
+import labctl, websockets
+ser = serial.Serial("COM17", 115200, timeout=0.05)
+def cmd(c):
+    ser.reset_input_buffer(); ser.write((c + "\r").encode()); b, t0 = b"", time.time()
+    while time.time() - t0 < 1.0:
+        b += ser.read(512)
+        if b.rstrip().endswith(b">") and len(b) > len(c) + 2: break
+    return b.decode("ascii", "repl
+  0.0    0.07057
+  0.5    0.51047
+  1.0    1.01140
+  1.5    1.51191
+  2.0    2.01176
+  2.5    2.51195
+  3.0    3.01265
+  3.5    3.51351
+  4.0    4.01440
+  4.5    4.51483
+  5.0    5.01556
+  5.5    5.51575
+  6.0    6.01516
+  6.5    6.51484
+  7.0    7.01505
+  7.5    7.51518
+  8.0    8.01531
+  8.5    8.51548
+  9.0    9.01563
+  9.5    9.51518
+ 10.0   10.01411
+ 10.5   10.51377
+ 11.0   11.01322
+ 11.5   11.51295
+ 12.0   12.01181
+ 12.5   12.51139
+ 13.0   13.01075
+ 13.5   13.50954
+ 14.0   14.00785
+ 14.5   14.50664
+ 15.0   15.00576
+fit 1-15 V: gain 0.999686  offset 15.38 mV  max residual 4.91 mV
+4.5 code 65535: 15.5935 V
+4.6 vout 0: 70.09 mV
+Shell cwd was reset to G:\Other computers\Main PC\Sebbe Module\SMU
+

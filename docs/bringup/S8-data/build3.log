@@ -1,0 +1,101 @@
+Processing main_v3f (board: genericCH32H417QEU6_V3F; platform: ch32v; framework: noneos-sdk)
+--------------------------------------------------------------------------------
+Verbose mode can be enabled via `-v, --verbose` option
+fw_rules: clean
+GIT_HASH 1d53b95-dirty
+CONFIGURATION: https://docs.platformio.org/page/boards/ch32v/genericCH32H417QEU6_V3F.html
+PLATFORM: WCH CH32V (1.1.0+sha.0dbf478) > Generic CH32H417QEU6 (V3F Master)
+HARDWARE: CH32H417QEU6 400MHz, 511.75KB RAM, 128KB Flash
+DEBUG: Current (wch-link) On-board (wch-link) External (minichlink)
+PACKAGES: 
+ - framework-wch-noneos-sdk @ 2.30000.0+sha.50a7766 
+ - tool-openocd-riscv-wch @ 2.1100.260118 (11.0) 
+ - tool-wlink @ 0.23.241116+sha.f44158e 
+ - toolchain-riscv @ 1.120200.220829+sha.d283639
+Clock configuration:
+  Source: hse+pll
+  Frequency: 400000000 Hz
+  Macro: SYSCLK_400M_CoreCLK_V5F_400M_V3F_100M_HSE
+LDF: Library Dependency Finder -> https://bit.ly/configure-pio-ldf
+LDF Modes: Finder ~ chain, Compatibility ~ soft
+Found 0 compatible libraries
+Scanning dependencies...
+No dependencies
+Building in release mode
+Compiling D:\pio-build\PowerAnalyzer-main-h417\main_v3f\src\board\Adc51701.o
+Compiling D:\pio-build\PowerAnalyzer-main-h417\main_v3f\src\board\Ads1115.o
+Compiling D:\pio-build\PowerAnalyzer-main-h417\main_v3f\src\board\ChargePump.o
+Compiling D:\pio-build\PowerAnalyzer-main-h417\main_v3f\src\board\Clock.o
+Compiling D:\pio-build\PowerAnalyzer-main-h417\main_v3f\src\board\Cores.o
+Compiling D:\pio-build\PowerAnalyzer-main-h417\main_v3f\src\board\DebugUart.o
+Compiling D:\pio-build\PowerAnalyzer-main-h417\main_v3f\src\board\I2c4.o
+Compiling D:\pio-build\PowerAnalyzer-main-h417\main_v3f\src\board\OutCurrent.o
+Compiling D:\pio-build\PowerAnalyzer-main-h417\main_v3f\src\board\Ovp.o
+Compiling D:\pio-build\PowerAnalyzer-main-h417\main_v3f\src\board\Pins.o
+Compiling D:\pio-build\PowerAnalyzer-main-h417\main_v3f\src\board\PumpMon.o
+Compiling D:\pio-build\PowerAnalyzer-main-h417\main_v3f\src\board\RangeCmp.o
+Compiling D:\pio-build\PowerAnalyzer-main-h417\main_v3f\src\board\Relay.o
+Compiling D:\pio-build\PowerAnalyzer-main-h417\main_v3f\src\board\Retain.o
+Compiling D:\pio-build\PowerAnalyzer-main-h417\main_v3f\src\board\SelfTest.o
+Compiling D:\pio-build\PowerAnalyzer-main-h417\main_v3f\src\board\Setpoints.o
+Compiling D:\pio-build\PowerAnalyzer-main-h417\main_v3f\src\board\SourceEnable.o
+Compiling D:\pio-build\PowerAnalyzer-main-h417\main_v3f\src\board\Spi2.o
+Compiling D:\pio-build\PowerAnalyzer-main-h417\main_v3f\src\board\Vio.o
+Compiling D:\pio-build\PowerAnalyzer-main-h417\main_v3f\src\system\Arduino_h417.o
+Compiling D:\pio-build\PowerAnalyzer-main-h417\main_v3f\src\system\Console.o
+Compiling D:\pio-build\PowerAnalyzer-main-h417\main_v3f\src\system\DbgUart_h417.o
+Compiling D:\pio-build\PowerAnalyzer-main-h417\main_v3f\src\system\Debug.o
+Compiling D:\pio-build\PowerAnalyzer-main-h417\main_v3f\src\system\Fault.o
+Compiling D:\pio-build\PowerAnalyzer-main-h417\main_v3f\src\system\LadderRunner.o
+Compiling D:\pio-build\PowerAnalyzer-main-h417\main_v3f\src\v3f\App.o
+Compiling D:\pio-build\PowerAnalyzer-main-h417\main_v3f\src\v3f\Ladder.o
+Compiling D:\pio-build\PowerAnalyzer-main-h417\main_v3f\src\v3f\board_faults.o
+Compiling D:\pio-build\PowerAnalyzer-main-h417\main_v3f\src\v3f\main.o
+Linking D:\pio-build\PowerAnalyzer-main-h417\main_v3f\firmware.elf
+Building D:\pio-build\PowerAnalyzer-main-h417\main_v3f/firmware.lst
+Building D:\pio-build\PowerAnalyzer-main-h417\main_v3f/firmware.debug.lst
+Checking size D:\pio-build\PowerAnalyzer-main-h417\main_v3f\firmware.elf
+Advanced Memory Usage is available via "PlatformIO Home > Project Inspect"
+RAM:   [=         ]  12.5% (used 65300 bytes from 524032 bytes)
+Flash: [====      ]  39.3% (used 51560 bytes from 131072 bytes)
+build_v5f(["checkprogsize"], ["D:\pio-build\PowerAnalyzer-main-h417\main_v3f\firmware.elf"])
+Building main_v5f for the dual-core image
+Processing main_v5f (board: genericCH32H417QEU6_V5F; platform: ch32v; framework: noneos-sdk)
+--------------------------------------------------------------------------------
+Verbose mode can be enabled via `-v, --verbose` option
+fw_rules: clean
+GIT_HASH 1d53b95-dirty
+CONFIGURATION: https://docs.platformio.org/page/boards/ch32v/genericCH32H417QEU6_V5F.html
+PLATFORM: WCH CH32V (1.1.0+sha.0dbf478) > Generic CH32H417QEU6 (V5F Slave)
+HARDWARE: CH32H417QEU6 400MHz, 383.50KB RAM, 256KB Flash
+DEBUG: Current (wch-link) On-board (wch-link) External (minichlink)
+PACKAGES: 
+ - framework-wch-noneos-sdk @ 2.30000.0+sha.50a7766 
+ - tool-openocd-riscv-wch @ 2.1100.260118 (11.0) 
+ - tool-wlink @ 0.23.241116+sha.f44158e 
+ - toolchain-riscv @ 1.120200.220829+sha.d283639
+Skipping clock macro configuration for CPU core v5f.
+LDF: Library Dependency Finder -> https://bit.ly/configure-pio-ldf
+LDF Modes: Finder ~ chain, Compatibility ~ soft
+Found 0 compatible libraries
+Scanning dependencies...
+No dependencies
+Building in release mode
+Compiling D:\pio-build\PowerAnalyzer-main-h417\main_v5f\src\v5f\main.o
+Checking size D:\pio-build\PowerAnalyzer-main-h417\main_v5f\firmware.elf
+Advanced Memory Usage is available via "PlatformIO Home > Project Inspect"
+RAM:   [          ]   0.9% (used 3436 bytes from 392704 bytes)
+Flash: [          ]   0.6% (used 1468 bytes from 262144 bytes)
+========================= [SUCCESS] Took 4.08 seconds =========================
+
+Environment    Status    Duration
+-------------  --------  ------------
+main_v5f       SUCCESS   00:00:04.080
+========================= 1 succeeded in 00:00:04.080 =========================
+Building D:\pio-build\PowerAnalyzer-main-h417\main_v3f\firmware.bin
+========================= [SUCCESS] Took 12.42 seconds =========================
+
+Environment    Status    Duration
+-------------  --------  ------------
+main_v3f       SUCCESS   00:00:12.422
+========================= 1 succeeded in 00:00:12.422 =========================

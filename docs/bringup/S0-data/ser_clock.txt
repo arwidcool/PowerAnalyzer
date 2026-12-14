@@ -1,0 +1,20 @@
+
+===== PowerAnalyzer clock stability test (V3F only) =====
+reference at V3F 100 MHz: crc FE224C06  fpu 43D28500  SYS_CFGR0 C006D93A
+
+VDDK    PLL MHz  V3F MHz  passes  us/pass  errors
+rated       300.0      150.00     133    30207       0 ok
+rated       312.5      156.25     138    28998       0 ok
+rated       325.0      162.50     144    27883       0 ok
+rated       350.0      175.00     155    25891       0 ok
+rated       375.0      187.50     166    24165       0 ok
+rated       400.0      200.00     177    22655       0 ok
+perf        300.0      150.00     133    30207       0 ok
+perf        312.5      156.25     138    28998       0 ok
+perf        325.0      162.50     144    27883       0 ok
+perf        350.0      175.00     155    25891       0 ok
+perf        375.0      187.50     166    24165       0 ok
+perf        400.0      200.00     177    22655       0 ok
+sweep done. V3F back at 150 MHz, rated voltage. Send r to run again.
+
+BYTES 966

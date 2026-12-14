@@ -1,0 +1,116 @@
+##### 2026-12-13T23:06:28.305Z UTC
+$ K=D:/pio-build/known-good; B=D:/pio-build/PowerAnalyzer-main-h417; cp $K/main_v3f.elf $K/prev/ && cp $K/main_v5f.elf $K/prev/ && cp $B/main_v3f/firmware.elf $K/main_v3f.elf && cp $B/main_v5f/firmware.elf $K/main_v5f.elf; S=C:/Users/CIA/AppData/Local/Temp/claude/9f86ede73636c5f1/1cc4ab75-e707-4fb5-8e28-0cc2cc8c84c0/scratchpad; cat > $S/sw.py <<'EOF'
+import sys, time, serial
+a, b, us, wait = sys.argv[1], sys.argv[2], sys.argv[3], float(sys.argv[4])
+ser = serial.Serial("COM17", 115200, timeout=0.02)
+def cmd(c, w=0.3):
+    ser.reset_input_buffer(); ser.write((c + "\r").encode()); time.sleep(w)
+   
+<persisted-output>
+Output too large (37.8KB). Full output saved to: C:\Users\CIA\.claude\projects\G--Other-computers-Main-PC-Sebbe-Module-SMU\1cc4ab75-e707-4fb5-8e28-0cc2cc8c84c0\tool-results\bq8moeh7i.txt
+
+Preview (first 2KB):
+['self-test PASS, LDO on']
+['K1 closed (RELAY_CTRL high), discharge off, setpoint 0.000 V, OUT+ 0.038 V']
+['sweep codes 12792 -> 14468 -> 12792, 4000 us per code, 6704 ms each way']
+HIGH_CMP high, MID_CMP high: range low | edges 0 / 0, lost 0
+HIGH_CMP high, MID_CMP high: range low | edges 0 / 0, lost 0
+HIGH_CMP low, MID_CMP high: range mid | edges 637 / 0, lost 381
+20445076 us  +20441271 us  HIGH_CMP falls  code 13721   3.221 V
+20445441 us  +     365 us  HIGH_CMP rises  code 13721   3.221 V
+20445607 us  +     166 us  HIGH_CMP falls  code 13721   3.221 V
+20446683 us  +    1076 us  HIGH_CMP rises  code 13721   3.221 V
+20451985 us  +    5302 us  HIGH_CMP falls  code 13723   3.222 V
+20452385 us  +     400 us  HIGH_CMP rises  code 13723   3.222 V
+20452565 us  +     180 us  HIGH_CMP falls  code 13723   3.222 V
+20453710 us  +    1145 us  HIGH_CMP rises  code 13723   3.222 V
+20453952 us  +     242 us  HIGH_CMP falls  code 13723   3.222 V
+20454213 us  +     261 us  HIGH_CMP rises  code 13723   3.222 V
+20459421 us  +    5208 us  HIGH_CMP falls  code 13724   3.222 V
+20459821 us  +     400 us  HIGH_CMP rises  code 13725   3.222 V
+20460005 us  +     184 us  HIGH_CMP falls  code 13725   3.222 V
+20461178 us  +    1173 us  HIGH_CMP rises  code 13725   3.222 V
+20466447 us  +    5269 us  HIGH_CMP falls  code 13726   3.222 V
+20466843 us  +     396 us  HIGH_CMP rises  code 13726   3.222 V
+20467022 us  +     179 us  HIGH_CMP falls  code 13726   3.222 V
+20468883 us  +    1861 us  HIGH_CMP rises  code 13727   3.223 V
+20474138 us  +    5255 us  HIGH_CMP falls  code 13728   3.223 V
+20474537 us  +     399 us  HIGH_CMP rises  code 13728   3.223 V
+20474716 us  +     179 us  HIGH_CMP falls  code 13728   3.223 V
+20476733 us  +    2017 us  HIGH_CMP rises  code 13729   3.223 V
+20481985 us  +    5252 us  HIGH_CMP falls  code 13730   3.223 V
+20482386 us  +     401 us  HIGH_CMP rises  code 13730   3.223 V
+20482569 us  +     183 us  HIGH_CMP falls  code 13730   3.223 V
+...
+</persisted-output>
+
+##### 2026-12-14T00:09:27.241Z UTC
+$ cd "G:/Other computers/Main PC/Sebbe Module/SMU/PowerAnalyzer/firmware/main-h417"; S=C:/Users/CIA/AppData/Local/Temp/claude/9f86ede73636c5f1/1cc4ab75-e707-4fb5-8e28-0cc2cc8c84c0/scratchpad; timeout 10 python tools/sercmd.py COM17 "retain" "en" < /dev/null | grep -E 'boot|EN_'; timeout 45 python $S/sw.py 3.0 3.4 4000 20 up < /dev/null > $S/sw100n.txt; head -4 $S/sw100n.txt; grep -c 'HIGH_CMP falls\|HIGH_CMP rises' $S/sw100n.txt; grep -E 'edges|sweep' $S/sw100n.txt | tail -2; grep -E 'HIGH_CMP (falls|rises)' $S/sw100n.txt | head -20
+  boot 1, reset SOFTWARE, block 308 of 512 B, fresh (power-on or new layout)
+  EN_LMR low (buck off), PG_LMR low, EN_COS low (LDO off)
+['self-test PASS, LDO on']
+['K1 closed (RELAY_CTRL high), discharge off, setpoint 0.000 V, OUT+ 0.037 V']
+['sweep codes 12792 -> 14468 -> 12792, 4000 us per code, 6704 ms each way']
+HIGH_CMP high, MID_CMP high: range low | edges 0 / 0, lost 0
+512
+HIGH_CMP high, MID_CMP high: range low | edges 846 / 0, lost 334
+HIGH_CMP high, MID_CMP high: range low | edges 846 / 0, lost 334
+43264479 us  +43260656 us  HIGH_CMP falls  code 13713   3.219 V
+43264986 us  +     507 us  HIGH_CMP rises  code 13713   3.219 V
+43265006 us  +      20 us  HIGH_CMP falls  code 13713   3.219 V
+43267108 us  +    2102 us  HIGH_CMP rises  code 13714   3.220 V
+43272497 us  +    5389 us  HIGH_CMP falls  code 13715   3.220 V
+43273085 us  +     588 us  HIGH_CMP rises  code 13715   3.220 V
+43273116 us  +      31 us  HIGH_CMP falls  code 13715   3.220 V
+43277496 us  +    4380 us  HIGH_CMP rises  code 13716   3.220 V
+43282877 us  +    5381 us  HIGH_CMP falls  code 13718   3.221 V
+43283463 us  +     586 us  HIGH_CMP rises  code 13718   3.221 V
+43283494 us  +      31 us  HIGH_CMP falls  code 13718   3.221 V
+43286615 us  +    3121 us  HIGH_CMP rises  code 13718   3.221 V
+43291968 us  +    5353 us  HIGH_CMP falls  code 13720   3.221 V
+43292557 us  +     589 us  HIGH_CMP rises  code 13720   3.221 V
+43292587 us  +      30 us  HIGH_CMP falls  code 13720   3.221 V
+43299315 us  +    6728 us  HIGH_CMP rises  code 13722   3.221 V
+43304675 us  +    5360 us  HIGH_CMP falls  code 13723   3.222 V
+43305262 us  +     587 us  HIGH_CMP rises  code 13723   3.222 V
+43305295 us  +      33 us  HIGH_CMP falls  code 13723   3.222 V
+43309886 us  +    4591 us  HIGH_CMP rises  code 13724   3.222 V
+
+##### 2026-12-14T00:26:47.980Z UTC
+$ S="C:/Users/CIA/AppData/Local/Temp/claude/9f86ede73636c5f1/1cc4ab75-e707-4fb5-8e28-0cc2cc8c84c0/scratchpad"; cd "G:/Other computers/Main PC/Sebbe Module/SMU/PowerAnalyzer/firmware/main-h417"; timeout 60 python -u $S/sw.py 3.0 3.4 4000 12 up < /dev/null 2>&1 | tail -30; timeout 10 python tools/sercmd.py COM17 hold "range" < /dev/null
+HIGH_CMP high, MID_CMP high: range low | edges 34 / 0, lost 0
+124861511 us  + 3803128 us  HIGH_CMP rises  code 13975   3.282 V
+124866720 us  +    5209 us  HIGH_CMP falls  code 13974   3.282 V
+124886194 us  +   19474 us  HIGH_CMP rises  code 13969   3.280 V
+124891399 us  +    5205 us  HIGH_CMP falls  code 13968   3.280 V
+124899138 us  +    7739 us  HIGH_CMP rises  code 13966   3.280 V
+124904323 us  +    5185 us  HIGH_CMP falls  code 13965   3.279 V
+124915675 us  +   11352 us  HIGH_CMP rises  code 13962   3.279 V
+125159339 us  +  243664 us  HIGH_CMP falls  code 13901   3.264 V
+125163369 us  +    4030 us  HIGH_CMP rises  code 13900   3.264 V
+125168663 us  +    5294 us  HIGH_CMP falls  code 13899   3.264 V
+125172920 us  +    4257 us  HIGH_CMP rises  code 13897   3.263 V
+125178243 us  +    5323 us  HIGH_CMP falls  code 13896   3.263 V
+125185690 us  +    7447 us  HIGH_CMP rises  code 13894   3.263 V
+HIGH_CMP high, MID_CMP high: range low | edges 46 / 0, lost 0
+125690631 us  +  504941 us  HIGH_CMP falls  code 13768   3.232 V
+125694456 us  +    3825 us  HIGH_CMP rises  code 13767   3.232 V
+125700028 us  +    5572 us  HIGH_CMP falls  code 13766   3.232 V
+125703613 us  +    3585 us  HIGH_CMP rises  code 13765   3.232 V
+125709174 us  +    5561 us  HIGH_CMP falls  code 13764   3.232 V
+125712917 us  +    3743 us  HIGH_CMP rises  code 13763   3.231 V
+126718036 us  + 1005119 us  HIGH_CMP falls  code 13512   3.171 V
+126718586 us  +     550 us  HIGH_CMP rises  code 13512   3.171 V
+126718592 us  +       6 us  HIGH_CMP falls  code 13512   3.171 V
+126720835 us  +    2243 us  HIGH_CMP rises  code 13511   3.171 V
+126726910 us  +    6075 us  HIGH_CMP falls  code 13509   3.171 V
+126729748 us  +    2838 us  HIGH_CMP rises  code 13509   3.171 V
+HIGH_CMP high, MID_CMP high: range low | edges 46 / 0, lost 0
+HIGH_CMP high, MID_CMP high: range low | edges 46 / 0, lost 0
+>   sweep done
+hold
+  hold on, not held | on: chatter, off: retry | count 8, retry 2000 ms, IN1 avg 66.045 mV
+> range
+  pump on (250 kHz, 15 %), range auto (comparators) | HIGH_CMP high, MID_CMP high: low, CHR_PMP_VCC 12.373 V (OUT+ + 9.359 V)
+>
+

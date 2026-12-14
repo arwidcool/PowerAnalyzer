@@ -1,0 +1,14 @@
+##### 2026-12-14T01:45:50.379Z UTC
+$ S="C:/Users/CIA/AppData/Local/Temp/claude/9f86ede73636c5f1/1cc4ab75-e707-4fb5-8e28-0cc2cc8c84c0/scratchpad"; python - "$S/lowmid2.py" <<'EOF'
+import sys; p=sys.argv[1]; s=open(p).read()
+s=s.replace('print(cmd(f"sweep {VLO} {VHI} {US}", 0.3)','cmd("cmp clear", 0.2); print(cmd(f"sweep {VLO} {VHI} {US}", 0.3)')
+s=s.replace('            print("faults:"','            print("edge log:\\n" + cmd("cmp", 0.5), flush=True)\n            print("faults:"')
+open(p,"w").write(s)
+EOF
+cd "C:/Users/CIA/Documents/Lab Interface"; timeout 150 .venv/Scripts/python.exe -u "$S/lowmid2.py" 39313.7 6.0 12.0 1000 < /dev
+start 6.0 V: HIGH_CMP high  posts 6.0138 V
+sweep 6.0 -> 12.0 V and back, ~25405 codes each way, ~51 s
+['  sweep codes 25361 -> 50499 -> 25361, 1000 us per code, 25138 ms each way']
+  0.2 s up   posts  6.1246 V  I 0.1558 mA  HIGH_CMP high (low)
+Shell cwd was reset to G:\Other computers\Main PC\Sebbe Module\SMU
+

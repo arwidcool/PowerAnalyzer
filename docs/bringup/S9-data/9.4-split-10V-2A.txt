@@ -1,0 +1,28 @@
+Keithley range 3.1 A
+EN_LMR high (buck on), PG_LMR high, EN_COS high (LDO on)
+
+a) KP CC, board CV 10 V
+  KP CC 0.5 A: I    497.0 mA  OUT+ 10.017  KP 9.843 V  range high
+  KP CC 1.0 A: I    996.2 mA  OUT+ 10.017  KP 9.645 V  range high
+  KP CC 1.5 A: I   1495.6 mA  OUT+ 10.018  KP 9.425 V  range high
+  KP CC 1.8 A: I   1797.2 mA    KP 9.319 V  >   IN3 LDO_VOLT    code 40435  1.542472 V  OUT+ 10.017 Vcmp
+  KP CC 1.9 A: I   1896.1 mA  OUT+ 10.017  KP 9.282 V  range high
+
+b) KP CV, board CC 2 A
+  KP CV 8 V: I   1998.2 mA    KP 8.013 V  >   IN3 LDO_VOLT    code 35088  1.338500 V  OUT+ 8.692 V
+  KP CV 6 V: I   1998.1 mA    KP 6.013 V  >   IN3 LDO_VOLT    code 27000  1.029968 V  OUT+ 6.689 V
+  KP CV 4 V: I   1998.1 mA    KP 4.024 V  >   IN3 LDO_VOLT    code 18940  0.722503 V  OUT+ 4.692 V
+  KP CV 2 V: I   1998.4 mA    KP 2.029 V  >   IN3 LDO_VOLT    code 10841  0.413551 V  OUT+ 2.685 V
+
+c) KP CV 8 V, board 6 -> 10 V one code at a time (500 us/code)
+  start: I 0.0 mA  
+  >   IN3 LDO_VOLT    code 24273  0.925941 V  OUT+ 6.013 V | sweep 6 10 500 | sweep codes 25361 -> 42120 -> 25361, 500 us per code, 8379 ms each way
+   0.0 s  I      0.0 mA  
+   2.3 s  I      0.0 mA  OUT+ 6.152
+   4.6 s  I    775.1 mA  OUT+ 7.244
+   6.9 s  I   1997.9 mA  OUT+ 8.324
+   9.2 s  I   1997.9 mA  OUT+ 8.692
+  >   IN3 LDO_VOLT    code 35087  1.338462 V  OUT+ 8.692 V
+live   : none | counts : none | log    : 0 entries
+load off: false
+output off: K1 open (RELAY_CTRL low), discharge off, setpoint 0.000 V, OUT+ 0.041 V

@@ -1,0 +1,19 @@
+##### 2026-12-13T22:21:27.827Z UTC
+$ S=C:/Users/CIA/AppData/Local/Temp/claude/9f86ede73636c5f1/1cc4ab75-e707-4fb5-8e28-0cc2cc8c84c0/scratchpad; timeout 25 python $S/hand.py $S/pmp72h.png 10 2 14 0.000002 < /dev/null
+set: probe 10 V/div 2.000000E+00 offset -1.400000E+01
+VAVG 9.9000E+37
+VMAX 9.9000E+37
+VMIN 9.9000E+37
+VPP 9.9000E+37
+FREQ 9.9000E+37
+ok C:/Users/CIA/AppData/Local/Temp/claude/9f86ede73636c5f1/1cc4ab75-e707-4fb5-8e28-0cc2cc8c84c0/scratchpad/pmp72h.png
+
+##### 2026-12-13T22:21:38.587Z UTC
+$ S=C:/Users/CIA/AppData/Local/Temp/claude/9f86ede73636c5f1/1cc4ab75-e707-4fb5-8e28-0cc2cc8c84c0/scratchpad; timeout 25 python $S/hand.py $S/pmp72w.png 10 5 0 0.000002 < /dev/null | grep -v '^ok'
+set: probe 10 V/div 5.000000E+00 offset 0.000000E+00
+VAVG -2.0133E-01
+VMAX 9.5333E-02
+VMIN -5.6333E-01
+VPP 5.9067E-01
+FREQ 9.9000E+37
+

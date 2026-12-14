@@ -1,0 +1,81 @@
+##### 2026-12-13T23:03:34.356Z UTC
+$ cd "C:/Users/CIA/Documents/Lab Interface"; S=C:/Users/CIA/AppData/Local/Temp/claude/9f86ede73636c5f1/1cc4ab75-e707-4fb5-8e28-0cc2cc8c84c0/scratchpad; cat > $S/s81.py <<'EOF'
+import sys, time, re, serial
+R = float(sys.argv[1]); vmax = float(sys.argv[2]); step = float(sys.argv[3])
+ser = serial.Serial("COM17", 115200, timeout=0.02)
+def cmd(c, w=0.2):
+    ser.reset_input_buffer(); ser.write((c + "\r").encode()); time.sleep(w); return ser.read(4096).decode("ascii","replace")
+for c in ("en lmr 1", "iset ma 20", "pump 1", "range auto", "vout 0"): cmd(c, 0.4)
+print([l.strip() for l in cmd("en cos 1", 
+['self-test PASS, LDO on']
+['K1 closed (RELAY_CTRL high), discharge off, setpoint 0.000 V, OUT+ 0.038 V']
+up   vout   0.00 V  I_load     0.0 uA  HIGH_CMP high MID_CMP high -> low
+up   vout   3.20 V  I_load   352.8 uA  HIGH_CMP low  MID_CMP high -> mid
+down vout   3.20 V  I_load   352.8 uA  HIGH_CMP high MID_CMP high -> low
+  HIGH_CMP low, MID_CMP high: range mid | edges 671 / 4, lost 611
+    384005437 us  +384001633 us  HIGH_CMP falls
+    384006162 us  +     725 us  HIGH_CMP rises
+    384010132 us  +    3970 us  HIGH_CMP falls
+    384010721 us  +     589 us  HIGH_CMP rises
+    384315221 us  +  304500 us  HIGH_CMP falls
+    384315856 us  +     635 us  HIGH_CMP rises
+    384317897 us  +    2041 us  HIGH_CMP falls
+    384320216 us  +    2319 us  HIGH_CMP rises
+    384627405 us  +  307189 us  HIGH_CMP falls
+    384628025 us  +     620 us  HIGH_CMP rises
+    384629289 us  +    1264 us  HIGH_CMP falls
+    384631976 us  +    2687 us  HIGH_CMP rises
+    384940083 us  +  308107 us  HIGH_CMP falls
+    384940690 us  +     607 us  HIGH_CMP rises
+    384941539 us  +     849 us  HIGH_CMP falls
+    384944546 us  +    3007 us  HIGH_CMP rises
+    385252163 us  +  307617 us  HIGH_CMP falls
+    385252763 us  +     600 us  HIGH_CMP rises
+    385253364 us  +     601 us  HIGH_CMP falls
+    385256622 us  +    3258 us  HIGH_CMP rises
+    385563776 us  +  307154 us  HIGH_CMP falls
+    385564371 us  +     595 us  HIGH_CMP rises
+    385564821 us  +     450 us  HIGH_CMP falls
+    385568450 us  +    3629 us  HIGH_CMP rises
+    385875334 us  +  306884 us  HIGH_CMP falls
+    385875925 us  +     591 us  HIGH_CMP rises
+    385876302 us  +     377 us  HIGH_CMP falls
+    385879590 us  +    3288 us  HIGH_CMP rises
+    386187322 us  +  307732 us  HIGH_CMP falls
+    386187912 us  +     590 us  HIGH_CMP rises
+    386188267 us  +     355 us  HIGH_CMP falls
+    386191750 us  +    3483 us  HIGH_CMP rises
+    386500186 us  +  308436 us  HIGH_CMP falls
+    386500775 us  +     589 us  HIGH_CMP rises
+    386501127 us  +     352 us  HIGH_CMP falls
+    386504882 us  +    3755 us  HIGH_CMP rises
+    386812724 us  +  307842 us  HIGH_CMP falls
+    386813313 us  +     589 us  HIGH_CMP rises
+    386813656 us  +     343 us  HIGH_CMP falls
+    386817547 us  +    3891 us  HIGH_CMP rises
+    387124563 us  +  307016 us  HIGH_CMP falls
+    387125151 us  +     588 us  HIGH_CMP rises
+    387125488 us  +     337 us  HIGH_CMP falls
+    387129787 us  +    4299 us  HIGH_CMP rises
+    387436512 us  +  306725 us  HIGH_CMP falls
+    387437099 us  +     587 us  HIGH_CMP rises
+    387437430 us  +     331 us  HIGH_CMP falls
+    387441655 us  +    4225 us  HIGH_CMP rises
+    387748978 us  +  307323 us  HIGH_CMP falls
+    387749562 us  +     584 us  HIGH_CMP rises
+    387749884 us  +     322 us  HIGH_CMP falls
+    387754156 us  +    4272 us  HIGH_CMP rises
+    388061026 us  +  306870 us  HIGH_CMP falls
+    388061611 us  +     585 us  HIGH_CMP rises
+    388061931 us  +     320 us  HIGH_CMP falls
+    388066439 us  +    4508 us  HIGH_CMP rises
+    388373262 us  +  306823 us  HIGH_CMP falls
+    388373845 us  +     583 us  HIGH_CMP rises
+    388374156 us  +     311 us  HIGH_CMP falls
+    388379070 us  +    4914 us  HIGH_CMP rises
+    388684105 us  +  305035 us  HIGH_CMP falls
+    388684688 us  +     583 us  HIGH_CMP rises
+    388684996 us  +     308 us  HIGH_CMP falls
+    388690059 us  +    5063 us  HIGH_CMP rises
+Shell cwd was reset to G:\Other computers\Main PC\Sebbe Module\SMU
+

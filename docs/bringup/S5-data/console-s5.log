@@ -1,0 +1,70 @@
+##### 2026-12-13T21:11:28.238Z UTC
+$ S=C:/Users/CIA/AppData/Local/Temp/claude/9f86ede73636c5f1/1cc4ab75-e707-4fb5-8e28-0cc2cc8c84c0/scratchpad; cat > $S/s5.py <<'EOF'
+import serial, time
+ser = serial.Serial("COM17", 115200, timeout=0.05)
+def cmd(c, wait=1.0):
+    ser.reset_input_buffer(); ser.write((c + "\r").encode()); b, t0 = b"", time.time()
+    while time.time() - t0 < wait: b += ser.read(1024)
+    print(b.decode("ascii", "replace").replace("\r", "").rstrip(), flush=True)
+for c, w in [("en lmr 1", 1), ("iset ma 20", .5), ("range high", .5), ("en cos 1", 2.5), ("vout 5", 1.5),
+             ("ads", 1), ("cal 1", 0.5), ("ads", 1
+en lmr 1
+  EN_LMR high (buck on), PG_LMR low, EN_COS low (LDO off)
+> 
+  PG_LMR HIGH, 9 ms after EN_LMR went high
+iset ma 20
+  ISET code 173  expect ISET 0.105590 V  CC_REF 0.058021 V  (DAC reads 173)
+>
+range high
+  pump off, range high (both bypasses on, 20 mR)
+>
+en cos 1
+  self-test first, LDO on if it passes
+>   LDO on at VSET 0, checking the OUT+ buffer
+
+  self-test PASS, LDO on
+vout 5
+  vout 5.000 V -> VSET code 21171, ramps at 1 V/ms (uncalibrated)
+>
+ads
+>   AIN0 SENSE_DIV  0.625937 V  SENSE+  5.007496 V
+  AIN1 OUT_DIV    0.626437 V  OUT+    5.011496 V
+  AIN2 SENSE-     1.645250 V
+  AIN3 +2.5_VREF  2.498375 V
+  SENSE_DIV - OUT_DIV 0.079 %  (RDY misses 0)
+cal 1
+  CAL_VOLT_MOS high (OUT+ to SENSE+ closed)
+>
+ads
+>   AIN0 SENSE_DIV  0.626250 V  SENSE+  5.010000 V
+  AIN1 OUT_DIV    0.626437 V  OUT+    5.011496 V
+  AIN2 SENSE-     1.643000 V
+  AIN3 +2.5_VREF  2.498375 V
+  SENSE_DIV - OUT_DIV 0.029 %  (RDY misses 0)
+adc 3
+>   IN3 LDO_VOLT    code 20243  0.772209 V  OUT+ 5.015 V
+selftest
+  cal 1, 46 ms settle, then SENSE_DIV vs OUT_DIV
+>   selftest PASS  SENSE+ 5.010 V  OUT+ 5.011 V  diff 0.001 V  limit 0.025 V
+cal 0
+  CAL_VOLT_MOS low (open)
+>
+ovp 6
+  OVP limit 6.000 V, window setpoint + 0.500 V + 3 %, OUT+ 5.015 V, trips 0
+>
+vout 7
+  vout 7.000 V -> VSET code 29551, ramps at 1 V/ms (uncalibrated)
+> 
+  OVP TRIP: setpoint over limit, 7.000 V, limit 6.000 V. EN_COS low, K1 open, VSET 0
+faults
+  live   : ovp_trip 
+  counts : none
+  log    : 0 entries
+>
+en
+  EN_LMR high (buck on), PG_LMR high, EN_COS low (LDO off)
+>
+ovp
+  OVP limit 6.000 V, window setpoint + 0.500 V + 3 %, OUT+ 0.078 V, trips 1
+>
+

@@ -1,0 +1,76 @@
+##### 2026-12-13T15:14:54.173Z UTC
+$ S=C:/Users/CIA/AppData/Local/Temp/claude/9f86ede73636c5f1/1cc4ab75-e707-4fb5-8e28-0cc2cc8c84c0/scratchpad; timeout 25 python $S/meas.py $S/ao_high.png ":CHAN1:SCAL 0.5" ":CHAN1:OFFS -5" ":TIM:SCAL 0.002" ":TRIG:EDGE:LEV 5.2" < /dev/null
+VMAX 9.9000E+37  VMIN 9.9000E+37  VPP 9.9000E+37  VAVG 9.9000E+37  FREQ 9.9000E+37
+ok C:/Users/CIA/AppData/Local/Temp/claude/9f86ede73636c5f1/1cc4ab75-e707-4fb5-8e28-0cc2cc8c84c0/scratchpad/ao_high.png
+
+##### 2026-12-13T15:15:11.077Z UTC
+$ S=C:/Users/CIA/AppData/Local/Temp/claude/9f86ede73636c5f1/1cc4ab75-e707-4fb5-8e28-0cc2cc8c84c0/scratchpad; timeout 25 python $S/meas.py $S/ao_wide.png ":RUN" ":TRIG:SWE AUTO" ":CHAN1:DISP ON" ":CHAN1:COUP DC" ":CHAN1:SCAL 2" ":CHAN1:OFFS -6" ":TIM:SCAL 0.002" ":TRIG:EDGE:SOUR CHAN1" ":TRIG:EDGE:LEV 5" ":MEAS:ITEM VMAX,CHAN1" ":MEAS:ITEM VMIN,CHAN1" ":MEAS:ITEM VPP,CHAN1" < /dev/null
+VMAX 4.9371E+00  VMIN 4.8123E+00  VPP 1.2480E-01  VAVG 4.8760E+00  FREQ 9.9000E+37
+ok C:/Users/CIA/AppData/Local/Temp/claude/9f86ede73636c5f1/1cc4ab75-e707-4fb5-8e28-0cc2cc8c84c0/scratchpad/ao_wide.png
+
+##### 2026-12-13T15:15:23.101Z UTC
+$ S=C:/Users/CIA/AppData/Local/Temp/claude/9f86ede73636c5f1/1cc4ab75-e707-4fb5-8e28-0cc2cc8c84c0/scratchpad; timeout 25 python $S/meas.py $S/ao_high_zoom.png ":CHAN1:SCAL 0.02" ":CHAN1:OFFS -4.88" ":TIM:SCAL 0.000002" ":TRIG:EDGE:LEV 4.88" < /dev/null
+VMAX 9.9000E+37  VMIN 9.9000E+37  VPP 9.9000E+37  VAVG 9.9000E+37  FREQ 9.9000E+37
+ok C:/Users/CIA/AppData/Local/Temp/claude/9f86ede73636c5f1/1cc4ab75-e707-4fb5-8e28-0cc2cc8c84c0/scratchpad/ao_high_zoom.png
+
+##### 2026-12-13T15:15:36.335Z UTC
+$ S=C:/Users/CIA/AppData/Local/Temp/claude/9f86ede73636c5f1/1cc4ab75-e707-4fb5-8e28-0cc2cc8c84c0/scratchpad; timeout 25 python $S/meas.py $S/ao_high_mid.png ":TIM:OFFS 0" ":CHAN1:SCAL 0.2" ":CHAN1:OFFS -4.9" ":TIM:SCAL 0.002" ":TRIG:EDGE:LEV 4.9" < /dev/null
+VMAX 4.9837E+00  VMIN 4.9615E+00  VPP 1.9893E-02  VAVG 4.9722E+00  FREQ 9.9000E+37
+ok C:/Users/CIA/AppData/Local/Temp/claude/9f86ede73636c5f1/1cc4ab75-e707-4fb5-8e28-0cc2cc8c84c0/scratchpad/ao_high_mid.png
+
+##### 2026-12-13T15:15:45.702Z UTC
+$ cd "G:/Other computers/Main PC/Sebbe Module/SMU/PowerAnalyzer/firmware/main-h417" && timeout 10 python tools/sercmd.py COM17 "range auto" < /dev/null 2>&1 | tail -3; S=C:/Users/CIA/AppData/Local/Temp/claude/9f86ede73636c5f1/1cc4ab75-e707-4fb5-8e28-0cc2cc8c84c0/scratchpad; timeout 25 python $S/meas.py $S/ao_auto.png ":CHAN1:SCAL 0.5" ":CHAN1:OFFS -5" ":TIM:SCAL 0.002" ":TRIG:EDGE:LEV 5" < /dev/null
+  PG_LMR LOW, 58775 ms after EN_LMR went high
+
+VMAX 5.7599E+00  VMIN 4.7761E+00  VPP 9.8033E-01  VAVG 5.1275E+00  FREQ 2.0121E+02
+ok C:/Users/CIA/AppData/Local/Temp/claude/9f86ede73636c5f1/1cc4ab75-e707-4fb5-8e28-0cc2cc8c84c0/scratchpad/ao_auto.png
+
+##### 2026-12-13T15:15:59.083Z UTC
+$ cd "G:/Other computers/Main PC/Sebbe Module/SMU/PowerAnalyzer/firmware/main-h417" && timeout 10 python tools/sercmd.py COM17 "range low" < /dev/null 2>&1 | tail -3; S=C:/Users/CIA/AppData/Local/Temp/claude/9f86ede73636c5f1/1cc4ab75-e707-4fb5-8e28-0cc2cc8c84c0/scratchpad; timeout 25 python $S/meas.py $S/ao_low.png ":CHAN1:SCAL 0.5" ":CHAN1:OFFS -5" ":TIM:SCAL 0.002" ":TRIG:EDGE:LEV 5" < /dev/null
+range low
+  pump on (250 kHz, 15 %), range low (both bypasses off, 202 R)
+> 
+VMAX 5.9276E+00  VMIN 3.9692E+00  VPP 1.9584E+00  VAVG 4.7411E+00  FREQ 1.2849E+02
+ok C:/Users/CIA/AppData/Local/Temp/claude/9f86ede73636c5f1/1cc4ab75-e707-4fb5-8e28-0cc2cc8c84c0/scratchpad/ao_low.png
+
+##### 2026-12-13T15:24:17.450Z UTC
+$ S=C:/Users/CIA/AppData/Local/Temp/claude/9f86ede73636c5f1/1cc4ab75-e707-4fb5-8e28-0cc2cc8c84c0/scratchpad; F="G:/Other computers/Main PC/Sebbe Module/SMU/PowerAnalyzer/firmware/main-h417"; cd "$F"
+for v in 1 10 15; do
+  timeout 10 python tools/sercmd.py COM17 "range high" "vout $v" < /dev/null > /dev/null; sleep 1
+  for r in high auto low; do
+    timeout 10 python tools/sercmd.py COM17 "range $r" < /dev/null > /dev/null
+    echo "== ${v}V $r"; timeout 25 python $S/meas.py $S/fix1_${v}v_$r.png ":RUN" ":TRIG:SWE AUTO" ":TIM:OFFS 0" ":CHAN1:SCAL 0.5" ":CHAN1:OFFS -$v" ":TIM:SCAL 0.002" ":TRIG:EDG
+== 1V high
+VMAX 9.9260E-01  VMIN 9.6427E-01  VPP 2.8333E-02  VAVG 9.7847E-01  FREQ 9.9000E+37
+== 1V auto
+VMAX 9.9147E-01  VMIN 9.6200E-01  VPP 3.1733E-02  VAVG 9.7787E-01  FREQ 9.9000E+37
+== 1V low
+VMAX 9.9033E-01  VMIN 9.6200E-01  VPP 3.0600E-02  VAVG 9.7773E-01  FREQ 9.9000E+37
+== 10V high
+VMAX 1.0021E+01  VMIN 9.9110E+00  VPP 1.1107E-01  VAVG 9.9533E+00  FREQ 9.9000E+37
+== 10V auto
+VMAX 1.0267E+01  VMIN 9.8532E+00  VPP 4.0120E-01  VAVG 9.9541E+00  FREQ 1.1735E+02
+== 10V low
+VMAX 1.0278E+01  VMIN 9.8113E+00  VPP 4.3973E-01  VAVG 9.9693E+00  FREQ 6.5879E+01
+== 15V high
+VMAX 9.9000E+37  VMIN 9.9000E+37  VPP 9.9000E+37  VAVG 9.9000E+37  FREQ 9.9000E+37
+== 15V auto
+VMAX 9.9000E+37  VMIN 9.9000E+37  VPP 9.9000E+37  VAVG 9.9000E+37  FREQ 9.9000E+37
+== 15V low
+VMAX 9.9000E+37  VMIN 9.9000E+37  VPP 9.9000E+37  VAVG 9.9000E+37  FREQ 9.9000E+37
+
+##### 2026-12-13T15:25:20.310Z UTC
+$ S=C:/Users/CIA/AppData/Local/Temp/claude/9f86ede73636c5f1/1cc4ab75-e707-4fb5-8e28-0cc2cc8c84c0/scratchpad; cd "G:/Other computers/Main PC/Sebbe Module/SMU/PowerAnalyzer/firmware/main-h417"
+timeout 10 python tools/sercmd.py COM17 "range high" "vout 15" < /dev/null > /dev/null; sleep 1
+for r in high auto low; do
+  timeout 10 python tools/sercmd.py COM17 "range $r" < /dev/null > /dev/null
+  echo "== 15V $r"; timeout 25 python $S/meas.py $S/fix1_15v_$r.png ":RUN" ":TRIG:SWE AUTO" ":TIM:OFFS 0" ":CHAN1:SCAL 1" ":CHAN1:OFFS -15" ":TIM:SCAL 0.002" ":TRIG:EDGE:LEV 15" < /dev/null | head -1
+done
+timeou
+== 15V high
+VMAX 1.5021E+01  VMIN 1.4850E+01  VPP 1.7080E-01  VAVG 1.4917E+01  FREQ 9.9000E+37
+== 15V auto
+VMAX 1.5427E+01  VMIN 1.4721E+01  VPP 7.4493E-01  VAVG 1.4922E+01  FREQ 8.6577E+01
+== 15V low
+VMAX 1.5182E+01  VMIN 1.4739E+01  VPP 4.5053E-01  VAVG 1.4935E+01  FREQ 1.2050E+03
+

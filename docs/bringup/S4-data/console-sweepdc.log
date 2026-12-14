@@ -1,0 +1,38 @@
+##### 2026-12-13T19:50:30.078Z UTC
+$ S=C:/Users/CIA/AppData/Local/Temp/claude/9f86ede73636c5f1/1cc4ab75-e707-4fb5-8e28-0cc2cc8c84c0/scratchpad; tail -3 $S/sweepdc.py | head -1 >/dev/null && timeout 110 python $S/sweepdc.py $S < /dev/null
+CH1 0.01 V/div offset -1.004 V | VAVG 1.0049 V  VMAX 1.0134 V  VMIN 0.9970 V  VPP 16.4 mV  FREQ 980390.0 Hz
+   1 V high  avg   1.0049 V  pp    15.9 mV   537630 Hz
+   1 V auto  avg   1.0046 V  pp    21.4 mV       59 Hz
+   1 V low   avg   1.0047 V  pp    21.0 mV      224 Hz
+CH1 0.01 V/div offset -4.980 V | VAVG 4.9797 V  VMAX 4.9877 V  VMIN 4.9712 V  VPP 16.5 mV  FREQ 980390.0 Hz
+   5 V high  avg   4.9798 V  pp    16.1 mV   505050 Hz
+   5 V auto  avg   4.9941 V  pp    24.6 mV      408 Hz
+   5 V low   avg   4.9943 V  pp    23.8 mV     1096 Hz
+CH1 0.01 V/div offset -9.976 V | VAVG 9.9759 V  VMAX 9.9841 V  VMIN 9.9666 V  VPP 17.6 mV  FREQ 233640.0 Hz
+  10 V high  avg   9.9760 V  pp    17.4 mV   442480 Hz
+  10 V auto  avg   9.9924 V  pp    27.6 mV     1276 Hz
+  10 V low   avg   9.9923 V  pp    28.1 mV     3165 Hz
+CH1 1 V/div offset -14.922 V | VAVG 14.9210 V  VMAX 14.9950 V  VMIN 14.8560 V  VPP 138.7 mV  FREQ none
+  15 V high  avg  14.9210 V  pp   138.5 mV        none
+  15 V auto  avg  14.9400 V  pp   141.1 mV        none
+  15 V low   avg  14.9410 V  pp   136.1 mV        none
+
+##### 2026-12-13T20:28:28.642Z UTC
+$ S=C:/Users/CIA/AppData/Local/Temp/claude/9f86ede73636c5f1/1cc4ab75-e707-4fb5-8e28-0cc2cc8c84c0/scratchpad; grep -q 'en lmr 1' $S/sweepdc.py || sed -i 's/^for v in (1, 5, 10, 15):$/for c in ("en lmr 1", "iset ma 20", "en cos 1", "pump 1", "range high"): cmd(c)\ntime.sleep(1.0)\nfor v in (1, 5, 10, 15):/' $S/sweepdc.py; timeout 110 python $S/sweepdc.py $S < /dev/null
+CH1 0.01 V/div offset -1.005 V | VAVG 1.0045 V  VMAX 1.0138 V  VMIN 0.9963 V  VPP 17.4 mV  FREQ 191570.0 Hz
+   1 V high  avg   1.0046 V  pp    18.6 mV   253810 Hz
+   1 V auto  avg   1.0042 V  pp    24.3 mV       94 Hz
+   1 V low   avg   1.0042 V  pp    23.9 mV   250000 Hz
+CH1 0.01 V/div offset -4.983 V | VAVG 4.9827 V  VMAX 4.9916 V  VMIN 4.9739 V  VPP 17.6 mV  FREQ 877190.0 Hz
+   5 V high  avg   4.9827 V  pp    17.3 mV  1063800 Hz
+   5 V auto  avg   4.9973 V  pp    26.4 mV      856 Hz
+   5 V low   avg   4.9973 V  pp    26.4 mV   199200 Hz
+CH1 0.01 V/div offset -9.983 V | VAVG 9.9834 V  VMAX 9.9922 V  VMIN 9.9748 V  VPP 17.3 mV  FREQ 209210.0 Hz
+  10 V high  avg   9.9834 V  pp    18.7 mV  16667000 Hz
+  10 V auto  avg  10.0000 V  pp    30.0 mV       61 Hz
+  10 V low   avg   9.9998 V  pp    29.3 mV   250000 Hz
+CH1 1 V/div offset -14.939 V | VAVG 14.9380 V  VMAX 15.0090 V  VMIN 14.8660 V  VPP 143.5 mV  FREQ none
+  15 V high  avg  14.9370 V  pp   141.1 mV        none
+  15 V auto  avg  14.9560 V  pp   148.5 mV        none
+  15 V low   avg  14.9560 V  pp   146.0 mV        none
+

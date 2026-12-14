@@ -1,0 +1,30 @@
+##### 2026-12-13T22:01:17.701Z UTC
+$ cd "C:/Users/CIA/Documents/Lab Interface"; S=C:/Users/CIA/AppData/Local/Temp/claude/9f86ede73636c5f1/1cc4ab75-e707-4fb5-8e28-0cc2cc8c84c0/scratchpad; cat > $S/iload.py <<'EOF'
+import asyncio, sys, time, re, statistics as st, serial
+from pathlib import Path
+sys.path.insert(0, "tools")
+import labctl, websockets
+R = float(sys.argv[1]); CH = int(sys.argv[2]); TZ = float(sys.argv[3]); N = int(sys.argv[4])
+ser = serial.Serial("COM17", 115200, timeout=0.02)
+def cmd(c):
+    ser.reset_input_buffer(); ser.write((c + "\r").encode()); t0=time.time(); b=b""
+    while time.time()-t0 < 0.6:
+        b += ser.
+posts (Keithley) 5.01431 V, OUT+ (board) 5.013 V, IN0 2279 mV
+K1 closed: IN1   79.238 mV +-0.135
+K1 open  : IN1   59.181 mV +-0.144
+K1 closed: IN1   79.126 mV +-0.125
+K1 open  : IN1   59.295 mV +-0.130
+board 498.60 +-3.34 uA   expected 511.66 uA (5.0143 V / 9800 ohm)
+Shell cwd was reset to G:\Other computers\Main PC\Sebbe Module\SMU
+
+##### 2026-12-13T22:04:47.414Z UTC
+$ cd "C:/Users/CIA/Documents/Lab Interface"; S=C:/Users/CIA/AppData/Local/Temp/claude/9f86ede73636c5f1/1cc4ab75-e707-4fb5-8e28-0cc2cc8c84c0/scratchpad; timeout 100 .venv/Scripts/python.exe $S/iload.py 991 1 40 20 < /dev/null
+posts (Keithley) 5.01430 V, OUT+ (board) 5.013 V, IN0 2500 mV
+K1 closed: IN1  261.684 mV +-0.345
+K1 open  : IN1   58.929 mV +-0.110
+K1 closed: IN1  261.646 mV +-0.438
+K1 open  : IN1   59.137 mV +-0.087
+board 5065.80 +-7.19 uA   expected 5059.84 uA (5.0143 V / 991 ohm)
+Shell cwd was reset to G:\Other computers\Main PC\Sebbe Module\SMU
+

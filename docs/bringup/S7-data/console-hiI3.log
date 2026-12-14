@@ -1,0 +1,10 @@
+##### 2026-12-13T22:56:29.574Z UTC
+$ cd "C:/Users/CIA/Documents/Lab Interface"; S=C:/Users/CIA/AppData/Local/Temp/claude/9f86ede73636c5f1/1cc4ab75-e707-4fb5-8e28-0cc2cc8c84c0/scratchpad; sed -e 's/for r in (2.5, 2.0, 1.67):/for r in (2.0, 1.6):/' -e 's/if r == 2.5:/if r == 2.0:/' $S/hiI3.py > $S/hiI4.py; timeout 60 .venv/Scripts/python.exe $S/hiI4.py < /dev/null
+['K1 closed (RELAY_CTRL high), discharge off, setpoint 4.999 V, OUT+ 5.013 V']
+['  ISET code 3966  expect ISET 2.420654 V  CC_REF 1.330149 V  (DAC reads 3966)']
+no load: IN2 50.58 mV
+2.00 ohm: posts 4.9876 V  KP184 2.460 A  board  2466.5 mA  VLDO(adc) 5.015 V
+1.60 ohm: posts 4.9809 V  KP184 3.065 A  board  3070.8 mA  VLDO(adc) 5.016 V
+load off: False ['  ISET code 173  expect ISET 0.105590 V  CC_REF 0.058021 V  (DAC reads 173)']
+Shell cwd was reset to G:\Other computers\Main PC\Sebbe Module\SMU
+

@@ -1,0 +1,20 @@
+##### 2026-12-13T22:30:50.197Z UTC
+$ cd "C:/Users/CIA/Documents/Lab Interface"; S=C:/Users/CIA/AppData/Local/Temp/claude/9f86ede73636c5f1/1cc4ab75-e707-4fb5-8e28-0cc2cc8c84c0/scratchpad; cat > $S/inv.py <<'EOF'
+import asyncio, sys, time, re, statistics as st, serial
+from pathlib import Path
+sys.path.insert(0, "tools")
+import labctl, websockets
+ser = serial.Serial("COM17", 115200, timeout=0.02)
+def cmd(c, w=0.35):
+    ser.reset_input_buffer(); ser.write((c + "\r").encode()); time.sleep(w); return ser.read(2048).decode("ascii","replace")
+def in1(n=10):
+    v = [float(m.group(1)) for _ in range(n) if (m := re.search(r"IN1 \S+\s+code
+low, K1 closed, pump on    drop   517.071 mV   IN1  261.74 mV
+low, K1 open               drop  5029.102 mV   IN1   59.33 mV
+low, K1 closed again       drop   516.966 mV   IN1  261.70 mV
+mid, K1 closed             drop    10.728 mV   IN1  261.63 mV
+high, K1 closed            drop     0.182 mV   IN1   50.47 mV
+low, pump OFF              drop   516.882 mV   IN1  261.05 mV
+low, pump on again         drop   516.830 mV   IN1  261.87 mV
+Shell cwd was reset to G:\Other computers\Main PC\Sebbe Module\SMU
+

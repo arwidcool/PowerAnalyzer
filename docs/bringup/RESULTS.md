@@ -1,0 +1,313 @@
+# PowerAnalyzer bring-up: master results
+
+One record of every bring-up result, S0 to S8. Rebuilt 2026-12-14 from the run logs, the bench scripts' console
+output and the session transcript. Plan: `../TEST-PLAN.md`. Board and firmware changes: [CHANGES.md](CHANGES.md).
+Captures and graphs: [FIGURES.md](FIGURES.md). How this was rebuilt and what stays unsure: [REBUILD-REPORT.md](REBUILD-REPORT.md).
+
+- `[V]` measured, `[I]` inferred, `[M]` model.
+- Times are local (UTC+2). Board = main board V1.0, uncalibrated unless stated.
+- **LATEST** marks the reading that stands. A superseded row names what replaced it.
+- Circuits are named by net. A designator appears only in brackets beside its net; designators get renumbered.
+- Update this file the same turn a test runs.
+
+## Stage status
+
+| Stage | What | Status | Run log | Open |
+|---|---|---|---|---|
+| S0 | MCU bring-up: clock, cores, flash, rescue | Done 12-13 | [below](#s0-mcu-bring-up-2026-12-12-to-12-13) | 2 h soak, hot/cold; main firmware still 400/100 MHz |
+| S1 | Reference, VSET DAC, ISET DAC | Done 12-13 | [S1-run-log.md](S1-run-log.md) | |
+| S2 | Output buck (VPRE) | Done 12-13 | [S2-run-log.md](S2-run-log.md) | |
+| S3 | LDO on at zero | Done 12-13 | [S3-run-log.md](S3-run-log.md) | |
+| S4 | CV, no load | Done 12-13 | [S4-run-log.md](S4-run-log.md), [fix report](S4-cv-range-fix-report.md) | 4.6 minimum output 70 mV (parked) |
+| S5 | Sense, ADS1115, self-test, OVP, fault log | Done 12-13 | [S5-run-log.md](S5-run-log.md) | |
+| S6 | Relay K1 and current measurement | Done 12-14 | [S6-run-log.md](S6-run-log.md) | 6.4a -2.6 % |
+| S7 | Charge pump and range FETs | Done 12-14 | [S7-run-log.md](S7-run-log.md) | 7.8 -3.9 %; pump 8.46 V above VLDO at 15 V (accepted) |
+| S8 | Hardware auto-range | Done 12-14 | [S8-run-log.md](S8-run-log.md) | full up-range time (parked) |
+| S9 | CC limit | Done 12-14 | [S9-run-log.md](S9-run-log.md) | 9.2 1 A, 9.3 2.9 A, 9.4 handover, 9.5 range edge PASS; 9.6 FAIL thermal at 3 V / 3 A (96 °C in 40 s, no heatsink); with heatsink PASS, 83 °C settled at 5.3 W; 0 V / 3 A needs an LDO power limit (F22, 5 W) (KP CR mode fights the CC loop: use CC/CV modes); 9.1 CC offset +2.3-2.9 mA at low limits (S14); supply drop logs no fault; low limits not held in a hard short (foldback ~67 mA) |
+| S10-S19 | | Not started | | |
+
+## S0 MCU bring-up, 2026-12-12 to 12-13
+
+No separate run log. Data: `S0-data/`.
+
+| Step | Setup | Measured | Expected | Verdict | Date | Status |
+|---|---|---|---|---|---|---|
+| UART | `test_min`, COM17 | clean text at 115200 | readable | PASS [V] | 12-13 00:09 | LATEST |
+| HSE | `test_min` | 25 MHz crystal starts in 2 ms | starts | PASS [V] | 12-13 00:09 | LATEST |
+| Boot clock | `test_min`, no SystemInit | 70 MHz (boot ROM clock) | 25 MHz (wrong label) | label fixed [V] | 12-13 00:09 | LATEST |
+| Pins safe | `test_min` | 30 control nets at safe levels. `PG_LMR` reads 1 with the buck unpowered (10 k pull-up), `PSU_OK` 0 below ~15 V in | all safe | PASS, two expectations corrected [V] | 12-13 00:09-00:37 | LATEST |
+| Dual-core boot | main firmware | banner printed twice, interleaved: both cores ran the V3F image | one banner | FAIL, fixed in linker map [V] | 12-13 00:40 | superseded by next row |
+| Dual-core boot | linker map fixed, C++ constructors called | BOOT PASS, V5F 400 MHz, V3F 100 MHz | PASS | PASS [V] | 12-13 01:24 | LATEST |
+| Clock steps | `test_clock`, rated core voltage | 0 errors at V5F/V3F 300/150, 312.5/156, 325/162.5, 350/175, 375/187.5, 400/200 MHz | 0 errors | PASS [V] | 12-13 01:14 | LATEST |
+| Soak lock-up | soak image | LOCK-UP reset loop, debugger locked out; rail `+1.23V` clean on the scope | runs | FAIL, cause: V5F tight poll on shared SRAM starved V3F [V] | 12-13 01:21-02:03 | superseded by next row |
+| Soak 10 min | 400/200 MHz, both cores loaded | 0 errors: V3F 33,758 passes, V5F 124,119, DMA 101,275 copies, 30.0 M timer interrupts, 777,082 blocks V5F to V3F | 0 errors | PASS [V] | 12-13 02:16 | LATEST |
+| Margin | soak at 425/212, 450/225, 500/250 MHz | 0 errors (45 s, 30 s, 30 s); pass counts scale 1.063 / 1.126 / 1.251 | 0 errors | PASS [V] | 12-13 02:26 | LATEST |
+| Reset torture | 20 reset-pin resets at 400/200 | 20 / 20 reach full load | 20 / 20 | PASS [V] | 12-13 02:26 | LATEST |
+| Lock-out rescue | `tools/h417_rescue.sh` (erase through reset pin, flash known-good) | board back in 18 s, BOOT PASS | recovers | PASS [V] | 12-13 01:46 | LATEST |
+| 2 h soak, hot/cold | | not run | | OPEN | | |
+
+- The main firmware still runs 400/100 MHz. 400/200 is past the 160 MHz V3F rating; not decided [V].
+- Main-rule gate (no blocking, no bit-banging) and DMA console in place before S1; BOOT 7/7 [V], 12-13 02:40.
+
+## S1 reference and DACs (detail: S1-run-log.md)
+
+| Step | Setup | Measured | Expected | Verdict | Date | Status |
+|---|---|---|---|---|---|---|
+| 1.1 | `+2.5_VREF` | 2.49950 V | 2.5000 V ±1.25 mV | PASS [V] | 12-13 | LATEST |
+| 1.1b | `+2.5_VREF` read by the ADS1115 (S5) | 2.498375 V | 2.5 V | consistent [V] | 12-13 23:11 | LATEST (cross-check) |
+| 1.2 | `INA_REF`, COM far away | 51.107 mV | 50.07 mV ±0.3 | ground drop [V] | 12-13 | superseded by 1.2a/1.2b |
+| 1.2a | `INA_REF` divider tap | 50.06 mV | 50.07 mV | PASS [V] | 12-13 | LATEST |
+| 1.2b | `INA_REF`, local ground | 50.4 mV | 50.07 mV | PASS, +0.33 mV buffer offset [V] | 12-13 | LATEST |
+| 1.2c | `INA_REF`, scope | ~1 mV peaks at 140 MHz | stable | PASS, pickup [V] | 12-13 | LATEST |
+| 1.3 | `VSET`, `vset raw 0` | 2.2 mV | 0-12 mV | PASS [V] | 12-13 | LATEST |
+| 1.4 | `VSET`, code 32768 | 1.252 V | 1.24975 V ±12.5 mV | PASS [V] | 12-13 | LATEST |
+| 1.5 | `VSET`, code 63067 | 2.407 V | 2.4054 V ±13 mV | PASS [V] | 12-13 | LATEST |
+| 1.6 | `VSET`, code 65535 | 2.501 V | 2.4995 V ±12.5 mV | PASS [V] | 12-13 | LATEST |
+| 1.7 | `VSET` linearity, 4 points | offset +2 mV, gain error < 0.03 % | monotonic | PASS [V]. Rigol sweep script abandoned (owner: no long sweeps) | 12-13 | LATEST |
+| 1.8 | `ISET`, code 173 | 111.25 mV | 105.57 mV | +5.7 mV offset [V] | 12-13 | LATEST |
+| 1.9a | `ISET`, code 0 | 5.5 mV | 0 | PASS, offset +5.5 mV, gain +0.17 % [V] | 12-13 | LATEST |
+| 1.9b | `ISET`, code 4095 | 2.495 V | 2.4989 V ±1 % | PASS, gain -0.37 % [V]; CC full scale ~3.3 A [I] | 12-13 | LATEST |
+| 1.9c | `CC_REF`, code 4095, `EN_COS` floating | 0.492 V | ~1.0 V | FAIL: `EN_COS` floated at 0.436 V [V] | 12-13 03:13 | superseded by 1.9e |
+| 1.9d | `EN_COS` after fix | 1.6 mV | ~0 V | PASS [V] | 12-13 03:18 | LATEST |
+| 1.9e | `CC_REF`, code 4095 | 1.126 V | 0.9-1.4 V | PASS [V] | 12-13 03:18 | LATEST |
+
+## S2 output buck, VPRE (detail: S2-run-log.md)
+
+| Step | Setup | Measured | Expected | Verdict | Date | Status |
+|---|---|---|---|---|---|---|
+| 2.0 | `PG_LMR` after `en lmr 1` | high after 9 ms | high | PASS [V] | 12-13 | LATEST |
+| 2.1 | `VPRE`, LDO off | 4.809 V | 4.75-4.85 V | PASS [V] | 12-13 | LATEST |
+| 2.2 | `PG_LMR` | 3.3 V | high | PASS [V] | 12-13 | LATEST |
+| 2.3 | buck switch node | 1.01 MHz | 0.99-1.21 MHz | PASS, low edge (-8 %), RT 13 k [V] | 12-13 | LATEST |
+| 2.3b | buck switch node, scope (S4) | 1.008 MHz continuous | | consistent [V] | 12-13 05:56 | LATEST (cross-check) |
+| 2.4 | 24 V input current, buck on | +25 to 38 mA | few mA | NOTED: forced PWM cost [V] | 12-13 | LATEST |
+| 2.4a | `VLDO`, LDO off | 75 mV | ~0 | PASS, min-load sink [V] | 12-13 | LATEST |
+| 2.5 | enable cycles x10 | PG up 9-10 ms every time | clean | PASS 10/10 [V] | 12-13 | LATEST |
+
+## S3 LDO on at zero (detail: S3-run-log.md)
+
+| Step | Setup | Measured | Expected | Verdict | Date | Status |
+|---|---|---|---|---|---|---|
+| 3.0 | interlocks | refused: buck off, ISET unset, VSET not 0 | refuse | PASS [V] | 12-13 | LATEST |
+| 3.2 | `VLDO`, meter | 75 mV | < 60 mV [I], no jump | NOTE [V] | 12-13 | superseded by 3.2b |
+| 3.2b | `VLDO`, scope single trigger 150 mV | 73.1 mV off, 73.2 mV on, 85 mV peak, no trigger | no spike | PASS [V] | 12-13 | LATEST |
+| 3.3 | CV control node (C39 junction) | 4.662 V | 4.4-4.8 V | PASS [V] | 12-13 | LATEST |
+| 3.4 | foldback node (C45) | 0.639 V | 0.6-0.8 V | PASS [V] | 12-13 | LATEST |
+| 3.5 | `CC_REF` | 78 mV | 50-100 mV | PASS [V] | 12-13 | LATEST |
+| 3.6 | foldback node, `en cos 0`/`1` | 0.170 V / 0.638 V | resets, re-trips | PASS [V] | 12-13 | LATEST |
+
+## S4 CV, no load, K1 open (detail: S4-run-log.md)
+
+| Step | Setup | Measured | Expected | Verdict | Date | Status |
+|---|---|---|---|---|---|---|
+| 4.1 | `vout 1`, meter on OUT+ | 1.065 V | 1.000 V ±0.15 | PASS [V] | 12-13 ~04:00 | superseded by 4.4 (Keithley) |
+| 4.2a | `vout 5`, first try | 67 mV | 5 V | firmware PG rule turned the LDO off [V] | 12-13 | superseded by 4.2 |
+| 4.2 | `vout 5`, meter | 5.138 V | 5.000 V ±0.15 | PASS [V] | 12-13 | superseded by 4.4 (Keithley) |
+| 4.3 | `VPRE`, scope, `vout 5`, range FETs off | sawtooth 5.15-6.45 V at 124-127 Hz | ~5.4 V steady | FAIL [V] | 12-13 04:22 | superseded by 4.3k |
+| 4.3 | `VPRE`, meter | 5.65 V, then 5.4 V | | readings during the cycle [V] | 12-13 | superseded |
+| 4.3a | buck switch node | ~210 µs bursts at 1.05 MHz every ~8 ms | continuous | buck stops between bursts [V] | 12-13 04:28 | historic |
+| 4.3b | `FB_LM` | ~0.79 V in burst, then 1.056 V | 0.8 V | overvoltage stop [V] | 12-13 04:31 | historic |
+| 4.3c | 91 µF electrolytic on `VPRE` | still 132 Hz, 4.75-6.3 V; buck switches 1.008 MHz throughout | steady | no fix, removed [V] | 12-13 05:54 | historic |
+| 4.3d | `VLDO`, ISET 200 mA | 4.0-5.94 V, 125 Hz | steady | same, not the CC limit [V] | 12-13 06:07 | historic |
+| 4.3e | foldback node (C45) at 1 V and 5 V | flat ~0 V | | foldback ruled out [V] | 12-13 06:09 | historic |
+| 4.3f | `VLDO` at 1 V / 5 V, range FETs off | 0.42-1.65 V at 150 Hz / 4.0-5.93 V at 125 Hz | steady | **root cause: VLDO itself cycles** [V] | 12-13 06:11 | historic |
+| 4.3g | `COS_ADJ` at 5 V | 1.55-1.62 V, dips to ~1.2 V | | holds the LDO off ~8 ms per cycle [V] | 12-13 06:12 | historic |
+| 4.3h | `CV_OUT` (U15.1) | at 4.97 V rail, dips to 4.3 V at 1 V out, to 3.5 V at 5 V out (150 Hz) | | loop saturated [V] | 12-13 06:15 | historic |
+| 4.3i | pump on, `range high` | 1 V: 0.996 V, 35 mV pp. 5 V: 4.960 V, 45-46 mV pp | flat | **proof: range shunts × 47 µF in the CV loop** [V] | 12-13 06:21-06:24 | superseded by later ripple rows |
+| 4.3j | pump on, `range low` / `range auto`, 5 V | low 3.96-5.95 V (also logged 3.97-5.1 V, 130 Hz); auto 4.75-5.5 V at 200-203 Hz | flat | FAIL [V] | 12-13 06:25 | superseded by fix rows |
+| fix-a | pump FET (Q19) AO3400A, 5 V | high 4.972 V, 20 mV pp. Auto 4.78-5.76 V at 201 Hz. Low 3.97-5.93 V at 128 Hz | flat | high cleaner, no fix [V] | 12-13 17:15 | superseded by fix-b |
+| fix-b | + 1 nF CV integrator (C39) + 3.3 nF C0G on the VSENSE resistor (R45), 5 V | high 4.956 V 27 mV pp; auto 4.970 V 34 mV pp; low 4.970 V 34 mV pp, flat | flat | PASS at 5 V [V] | 12-13 17:23 | superseded by fix-c |
+| fix-b | same, 1 V | high/auto/low 28 / 32 / 31 mV pp, flat | flat | PASS [V] | 12-13 17:24 | superseded by fix-c |
+| fix-b | same, 10 V | high 111-114 mV pp (1 kHz); auto 0.40-0.457 V pp at 117-145 Hz; low 0.44 V pp at ~66-206 Hz | flat | FAIL [V] | 12-13 17:24 | superseded by fix-c |
+| fix-b | same, 15 V | high 171 mV pp; auto 0.74 V pp at 87 Hz; low 0.45 V pp | flat | FAIL [V] | 12-13 17:25 | superseded by fix-c |
+| fix-b | same, 5 V, 10 mV/div | low 22-26 mV pp at 250 kHz (pump); high 31, auto 36, low 26 mV pp | | PASS [V] | 12-13 17:31-17:34 | superseded by fix-c |
+| fix-c | + 91 µF 0.35 Ω electrolytic + 2 × 22 µF ceramic on `VPRE`, 10 V | high 19, auto 29, low 29 mV pp | flat | PASS [V] | 12-13 21:38 | superseded by ripple sweep |
+| fix-c | same, 15 V, AC 1x | high 11, auto 26, low 26 mV pp at 250 kHz | flat | PASS [V] | 12-13 21:45 | superseded by ripple sweep |
+| ripple AC | AC 1x, mV pp high/auto/low | 1 V 13/17/18; 5 V 13/20/21; 10 V 12/21/21; 15 V 12/27/27 | no cycle | PASS [V] | 12-13 21:46 | superseded by MCU-swap rescope |
+| step | low and auto, 10 → 9 V and 15 → 13.5 V | no cycling; 20-26 mV pp after 1 s | settles | PASS [V] | 12-13 21:47 | LATEST |
+| ripple DC | DC 10x, mV pp high/auto/low, avg | 1 V 16/21/21 at 1.005 V; 5 V 16/25/24 at 4.980-4.994 V; 10 V 17/28/28 at 9.976-9.992 V; 15 V ~138/141/136 (scope floor) at 14.921-14.941 V | | PASS [V] | 12-13 21:50 | superseded by next row |
+| ripple DC | same, after MCU replaced | 1 V 19/24/24 at 1.0046/1.0042/1.0042 V; 5 V 17/26/26 at 4.9827/4.9973/4.9973 V; 10 V 19/30/29 at 9.9834/10.0000/9.9998 V; 15 V 141/149/146 (scope floor) at 14.937/14.956/14.956 V | | PASS [V] | 12-13 22:28 | LATEST |
+| 15.4 V | `vout 15.4`, scope DC avg | 15.324 / 15.344 / 15.344 V (high/auto/low) | 15.4 V | PASS [V], AC ripple not read (would not fit) | 12-13 21:54 | LATEST |
+| 15.4 V | `vset raw 64950` | 15.373 / 15.391 / 15.393 V | | [V] | 12-13 21:55 | LATEST |
+| 4.3k | `VLDO` − `VPRE`, Keithley, 0-15 V in 0.5 V | 0-4 V: -4.73 to -0.79 V (VPRE floor ~4.80 V). 4.5-15 V: -0.3976 to -0.3994 V | -0.4 V | PASS [V] | 12-13 22:40 | LATEST |
+| 4.4 | `VLDO`, Keithley, high range, 0-15 V | fit 1-15 V: gain 0.999686, offset +15.38 mV, max residual 4.91 mV. Bows to ~+15 mV mid-range, +6 mV at 15 V | ≤ 5 mV | PASS, just [V] | 12-13 22:36 | LATEST |
+| 4.5 | `vset raw 65535` | 15.5935 V | 15.31-15.71 V | PASS [V] | 12-13 22:36 | LATEST |
+| 4.6 | `vout 0` | 70.09 mV (sweep start 70.57 mV) | ≤ 30 mV | FAIL, parked by owner [V] | 12-13 22:36 | LATEST |
+| 4.7 | `VPRE` ripple at 15 V, AC 1x | 7.7 mV pp at 1 µs/div (4 mV triangle ~1.1 MHz); 12.7 mV pp at 2 ms/div | small | PASS [V] | 12-13 22:42 | LATEST |
+| scope | Keithley vs scope DC at 15 V | 15.006 V vs 14.94 V: scope DC ~60 mV low | | use Keithley for DC [V] | 12-13 22:36 | LATEST |
+
+- Inductor squeal heard at 10 V and 15 V after fix-b; gone with fix-c [I] (not reported again).
+- Model fix (overnight 12-13): stable all ranges 1-15 V, DUT 0-1000 µF [M]. See [fix report](S4-cv-range-fix-report.md).
+
+## S5 sense, ADS1115, self-test, OVP (detail: S5-run-log.md)
+
+| Step | Setup | Measured | Expected | Verdict | Date | Status |
+|---|---|---|---|---|---|---|
+| boot | S5 build | 14 rungs pass; I2C 396 kHz | PASS | PASS [V] | 12-13 23:10 | superseded by later builds (17 rungs) |
+| 5.0 | `PSU_VMON` | 23.9 V vs KORAD 24.0 V | | PASS [V] | 12-13 23:10 | LATEST |
+| 5.0b | output off | OUT+ tap 79 mV vs `LDO_VOLT` 77 mV; taps 0.62 % apart | | [V] | 12-13 23:10 | LATEST |
+| 5.1 | 5 V high range, K1 open: `SENSE+` vs OUT+ | 5.010 vs 5.011 V | equal | PASS [V] | 12-13 23:11 | LATEST |
+| 5.2 | divider taps | 0.6263 / 0.6264 V, 0.029 % apart (0.079 % photo-MOS open) | close | PASS [V] | 12-13 23:11 | LATEST |
+| 5.3 | `LDO_VOLT` | 0.7722 V (OUT+ 5.015 V) | | PASS [V] | 12-13 23:12 | LATEST |
+| 5.4 | `selftest` | PASS, 1 mV apart | ≤ 25 mV | PASS [V] | 12-13 23:12 | LATEST |
+| 5.6 | `ovp 6` then `vout 7` | trip | trip | PASS [V] | 12-13 23:13 | LATEST |
+| 5.6b | fault log | not logged: `Fault::begin` never called | logged | FAIL, fixed [V] | 12-13 23:14 | superseded by 5.7 |
+| 5.7 | Retain build, OVP trip, `reboot` | `ovp_trip=1`, 1999 mV, at 25 s; kept after reboot (boot 2) | kept | PASS [V] | 12-13 ~23:25 | LATEST |
+
+## S6 relay and current (detail: S6-run-log.md)
+
+| Step | Setup | Measured | Expected | Verdict | Date | Status |
+|---|---|---|---|---|---|---|
+| 6.0 | `k1 1` with LDO off | refused | refuse | PASS [V] | 12-13 23:38 | LATEST |
+| 6.1 | K1 closed at 0 V | OUT+ 0.077 V | ~0 | PASS [V] | 12-13 23:39 | LATEST |
+| 6.1b | K1 toggled 10× at 5 V | OUT+ 5.014-5.015 V, clicks heard | clean | PASS [V] | 12-13 23:39 | LATEST |
+| 6.2 | posts vs board, 5 V | 5.0144 V vs 5.013 V | | PASS [V] | 12-13 23:4x | LATEST |
+| 6.3 | 1.007 MΩ, low range | posts 5.0144 V; `INA_IN_HIGH` step 5.29 ±0.44 µA | 4.980 µA | PASS (+6 %) [V] | 12-13 23:5x | LATEST |
+| 6.3b | zero load, K1 closed vs open | `INA_IN_HIGH` 350.6 / 348.9 mV closed, 330.9 mV open; ~71 µA above pedestal | ~0 | calibration item [V] | 12-13 23:49 | LATEST |
+| 6.4a | 9.80 kΩ | posts 5.0143 V; `INA_IN_MID` 498.6 ±3.3 µA; `INA_IN_HIGH` clipped 2279 mV | 511.7 µA | -2.6 % [V] | 12-14 00:0x | LATEST |
+| 6.4b | 991 Ω | posts 5.0143 V; `INA_IN_MID` 5065.8 ±7.2 µA | 5059.8 µA | PASS (+0.12 %) [V] | 12-14 00:0x | LATEST |
+| 6.5 | 991 Ω at 10 V | posts 10.0113 V, OUT+ 10.014 V; `INA_IN_MID` 10092 ±12 µA | 10102 µA | PASS (-0.10 %) [V] | 12-14 00:0x | LATEST |
+| 6.6 | `vout 0` from 10 V, then `k1 0` | 10.0106 V → 64 mV at 0.6 s → 0.00 mV after `k1 0` | discharges | PASS [V] | 12-14 00:07 | LATEST |
+
+## S7 charge pump and range FETs (detail: S7-run-log.md)
+
+| Step | Setup | Measured | Expected | Verdict | Date | Status |
+|---|---|---|---|---|---|---|
+| 7.1 | `CHRG_PWM` | 250.00 kHz, ~15 %, 0-3.29 V | 250 kHz 15 % | PASS [V] | 12-14 00:15 | LATEST |
+| 7.2 | `CHR_PMP_VCC`, 5 V | scope 14.35 V (probe ratio corrected); Keithley ~14 V; ~9.0-9.34 V above VLDO | > VLDO + 8.6 V | PASS [V] | 12-14 00:19 | superseded by 7.4 |
+| 7.4 | `CHR_PMP_VCC`, Keithley | 0 V: 9.91 V (+9.87). 5 V: 14.43 V (+9.41). 15 V: 23.49 V, VLDO 15.020 V (+8.46-8.47) | ≥ +8.6 V | below at 15 V; owner accepted [V] | 12-14 00:2x | LATEST |
+| 7.3 | board `pump vmon` vs Keithley | low range 14.14 V vs 14.43 V (-2 %); high range reads 15.49 V | | PASS [V] | 12-14 00:42 | LATEST |
+| 7.3b | board reading, 5 V, high range, ISET 200 mA, K1 closed | 15.475 V (OUT+ +10.46 V); pump off 3.93 V | | [V] | 12-14 00:43 | LATEST |
+| 7.5 | gates at 15 V | 2 Ω bypass FET 25.02 V on / 14.95 V off; 200 Ω bypass FET 25.01 V; Vgs ~10.0 V | ~10 V | PASS [V] | 12-14 00:2x | LATEST |
+| 7.6 | 991 Ω, 5.06 mA, VLDO − posts | high 0.171-0.18 mV (34-36 mΩ); mid 10.7 mV (2.12 Ω); low 517-518 mV (~102 Ω, body diode of the 200 Ω bypass FET clamps) | | PASS, harmless [V] | 12-14 00:30 | LATEST |
+| 7.7 | mid, `INA_IN_MID` | 261.6 mV | 0.250 V | PASS [V] | 12-14 00:3x | LATEST |
+| 7.8 | 100.4 kΩ | posts 5.0144 V; `INA_IN_HIGH` step 191.9 mV = 47.98 ±0.48 µA; absolute 527 mV | 49.94 µA | -3.9 % [V] | 12-14 00:3x | LATEST |
+| 7.9 | KP184 CR 50 Ω, high range | `INA_IN_LOW` 89.53 mV (expect 90.1); step 38.86 mV = 97.2 mA; KP184 0.096 A; posts 5.0144 → 5.0133 V | 100.3 mA | PASS [V] | 12-14 00:41 | LATEST |
+| 7.10 | `pump 0` guard | refused at 95 mA ("max 20"); accepted at ~0 mA, posts 5.014 V | refuse > 20 mA | PASS [V] | 12-14 00:43 | LATEST |
+
+### High-current check, 5 V, high range, KP184 CR (S7 extra, 12-14 00:52-00:56)
+
+| Load | KP184 | Board `INA_IN_LOW` | Posts | Status |
+|---|---|---|---|---|
+| 20 Ω | 0.248 A | 246.1 mA | 5.0119 V | LATEST |
+| 10 Ω | 0.498 A | 498.4 mA | 5.0091 V | LATEST |
+| 5 Ω | 0.999 / 0.993 A | 999.1 / 997.3 mA | 5.0037 / 5.0039 V | LATEST (repeat) |
+| 3.33 Ω | 1.508 A | 1504.3 mA | 4.9982 V | LATEST |
+| 2.5 Ω | 1.979 / 1.977 A | 1981.1 / 1982.9 mA | 4.9930 V | LATEST |
+| 2.0 Ω | 2.455 / 2.460 A | 2462.3 / 2466.5 mA | 4.9879 / 4.9876 V | LATEST |
+| 1.67 Ω | 2.880 A | 2891.5 mA | 4.9831 V | LATEST |
+| 1.6 Ω | 3.065 A | 3070.8 mA | 4.9809 V, VLDO 5.016 V | LATEST |
+
+- VLDO held 5.014-5.016 V; posts sag ~10.6-10.7 mΩ × I (relay and wiring) [V]. First try stopped at 1 A: Riden limit 200 mA [V].
+
+## S8 auto-range
+
+All rows live in [S8-run-log.md](S8-run-log.md) (8.1-8.5, chatter, INA240 bias step). Summary rows:
+
+| Step | Measured | Verdict | Date | Status |
+|---|---|---|---|---|
+| 8.1 low/mid, 9.07 kΩ, 47 nF filter | first edge 3.221 V; band 3.136-3.283 V; 3012 edges, bursts every 7.5 ms | chatters [V] | 12-14 01:03 | superseded |
+| 8.1 with 100 nF filter (C101) | 846 edges, cycle 9-12 ms | not cured [V] | 12-14 02:09 | superseded |
+| 8.1 with firmware hold | 46 edges, hold 8×, `INA_IN_MID` 66.0 mV while held | PASS [V] | 12-14 ~02:45 | LATEST |
+| 8.1 hold, load step KP184 20 Ω 161 mA | hold released by `MID_CMP`, posts 3.2329 → 3.2284 V | PASS [V] | 12-14 ~02:50 | LATEST |
+| 8.2 mid/high at 3.22 V | up 27.5-33 mA, down 32.5-28.5 mA | band [V] | 12-14 | LATEST |
+| 8.2 30 mA parked at 5 V, 12 s | ~800 `MID_CMP` edges (~65/s, 285 lost) | chatters [V] | 12-14 | superseded by hold rows |
+| hold build 1 (mid/high) | swung low ↔ high; `INA_IN_LOW` read 6.3 mA | FAIL, reverted to low/mid-only (519536 B) [V] | 12-14 | superseded |
+| hold, forced mid 5 ms | VLDO 5.014-5.017 V, posts 5.0145 V ±0.3 mV, hold avg 26-27 mA at 30 mA | PASS [V] | 12-14 | superseded by fast release |
+| fast release A | high hold, load off: released "IN2 fast" within 1.4 s, posts 5.0150 V | PASS [V] | 12-14 ~03:06 | LATEST |
+| fast release B | mid hold, 3.12 → 0.5 V: released "IN1 fast"; KP on shifts band to 3.10-3.12 V, chatter from 3.04 V | PASS [V] | 12-14 ~03:06 | LATEST |
+| 8.3 mid/high 1 V, 10 V, 15 V | 24-35 / 25-35 / 25-35 mA (KP184); board noisy 14-25 mA at 1 V | no shift [V] | 12-14 03:19-03:22 | LATEST |
+| 8.3 low/mid, pot 39.31 kΩ | up 8.17 V = 0.208 mA; down 7.62 V = 0.194 mA | shift = INA240 bias [V] | 12-14 03:42-03:45 | LATEST |
+| 8.4 gate timing | `MID_CMP` falling to 2 Ω bypass gate 0.6 / 1.8 / 4.75 µs (10/50/90 %) | [V] | 12-14 02:34 | LATEST |
+| 8.5 output steps, 5 V AC | no load 15.7, 20 mA 16.6, toggle mid/high 15.9, low/mid 18.0 mV pp; mid→high +19.3 mV ~0.2 ms (ends -0.6 mV); others < 5 mV | PASS [V] | 12-14 03:25-03:30 | LATEST |
+| 8.5 DC check | scope CH2 4.96 V vs Keithley 5.0145 V | scope DC low [V] | 12-14 03:29 | LATEST |
+| probe pickup | OUT+ ~80 mV pp spikes; shorted tip 33-45 mV pp | pickup [V] | 12-14 03:33 | LATEST |
+
+## Cross-stage: switching points
+
+DUT current at the posts. Bands, because the comparators chatter without the firmware hold.
+
+| Boundary | OUT+ | Up | Down | How | Source |
+|---|---|---|---|---|---|
+| Low/mid | ~3.1-3.3 V | 0.33-0.36 mA band | | 9.07 kΩ, sweep | S8.1 [V] |
+| Low/mid | 1.3-1.4 V | 0.460 mA (1.44 V) | 0.424 mA (1.33 V) | pot 3.131 kΩ, sweep | S8.3 [V] 12-14 |
+| Low/mid | 7.6-8.2 V | 0.208 mA (8.17 V) | 0.194 mA (7.62 V) | pot 39.31 kΩ | S8.3 [V] |
+| Low/mid | 12.9-14.0 V | 0.175 mA (14.00 V) | 0.160 mA (12.86 V) | pot 80.04 kΩ, sweep | S8.3 [V] 12-14 |
+| Mid/high | 1 V | 24-35 mA band | | KP184 CC | S8.3 [V] |
+| Mid/high | 3.22 V | 27.5-33 mA | 32.5-28.5 mA | KP184 CC | S8.2 [V] |
+| Mid/high | 10 V, 15 V | 25-35 mA band | | KP184 CC | S8.3 [V] |
+| Hold release | 5 V | firmware release ~24 mA | | firmware constant, uncalibrated | [I] |
+| Model | any | low/mid 0.444 mA, mid/high 30.0-30.5 mA | | BetterSPICE | [M] |
+
+Low/mid falls with voltage because of the INA240 input bias step above ~3.5 V. Mid/high does not move.
+
+## Cross-stage: timing and steps
+
+| Item | Value | Source |
+|---|---|---|
+| `PG_LMR` after `en lmr 1` | 9-10 ms | S2 [V] |
+| VSET ramp | 1 V/ms at OUT+ (firmware) | S3 [V] |
+| `MID_CMP` falling to 2 Ω bypass gate 10/50/90 % | 0.6 / 1.8 / 4.75 µs | S8 [V] |
+| Output step mid → high | +19.3 mV, ~0.2 ms | S8.5 [V] |
+| Output step low→mid, mid→low, high→mid | < 5 mV | S8.5 [V] |
+| Range-change step | +31 / -5 mV (was 46/48 mV) | [M] |
+| 2.9 A load step | 55 mV / 37 µs (was 157 mV) | [M] |
+| VSET step settling after fix | ~15 ms | [M] |
+| HIGH_CMP filter | 221 → 470 µs (47 → 100 nF) | [M] |
+| Down-ranging | ~0.9 / 1.8 ms | [M] |
+| 5 mA step | -47 → -64 mV, 257 → 330 µs | [M] |
+| 100 mA step | -87 → -91 mV, 46 → 50 µs | [M] |
+| Return to low | 0.63 → 1.25 ms | [M] |
+| Full up-range time | 12.1 µs | [M], bench OPEN |
+| Hold release | within first poll, 0.5-1.4 s on the bench; firmware ~4 ms | S8 [V], [I] |
+| `vout 0` from 10 V, K1 closed | 64 mV at 0.6 s | S6.6 [V] |
+
+## Cross-stage: accuracy and offsets (uncalibrated)
+
+| Quantity | Value | Source |
+|---|---|---|
+| `+2.5_VREF` | 2.49950 V (-0.5 mV) | S1 [V] |
+| `INA_REF` | 50.06 mV tap, 50.4 mV buffered | S1 [V] |
+| VSET DAC | offset +2 mV, gain < 0.03 % | S1 [V] |
+| ISET DAC | offset +5.5 mV, gain -0.37 % end to end | S1 [V] |
+| VLDO vs setpoint, 1-15 V | gain 0.999686, offset +15.38 mV, max residual 4.91 mV | S4.4 [V] |
+| Minimum output | 70 mV at `vout 0` | S4.6 [V] |
+| VPRE headroom | 0.398-0.399 V above VLDO, floor ~4.80 V | S4.3k [V] |
+| SENSE+ vs OUT+ | 1 mV at 5 V | S5 [V] |
+| 200 Ω range | +6 % at 5 µA (6.3); -3.9 % at 50 µA (7.8) | [V] |
+| 2 Ω range | -2.6 % at 0.51 mA; +0.12 % at 5.06 mA; -0.10 % at 10.1 mA | [V] |
+| 20 mΩ range | -3.1 % at 100 mA; -0.8 % at 248 mA; +0.0-0.4 % at 0.5-3 A | [V] |
+| Pump reading | -2 % vs Keithley | S7.3 [V] |
+| Scope DC | ~50-60 mV low at 5-15 V; use the Keithley | S4, S8 [V] |
+| Post sag | ~10.6-10.7 mΩ × I | S7 extra [V] |
+
+## Calibration items for S14
+
+| Item | Found | Size | Plan |
+|---|---|---|---|
+| INA240 bias step above ~3.5 V OUT+ | S8.3 | ~200 µA on the 2 Ω amp, ~35 µA on the 200 Ω amp, no load | TEST-PLAN 14.7 |
+| INA pedestal | S6 | 50.08 mV nominal; `INA_IN_LOW` ~3 mA low at 30 mA | 14.3 |
+| Zero-load offset, 200 Ω range | S6.3b | ~71 µA at 5 V | 14.4 / 14.7 |
+| 200 Ω and 2 Ω range gain | S6.4a, S7.8 | -2.6 %, -3.9 % at the bottom of range | 14 |
+| VSET law | S4.4 | +15.4 mV offset, bowed ±5 mV | 14 |
+| ISET offset | S1.9 | +5.5 mV | 14 |
+| Pump monitor | S7.3 | -2 % | 14 |
+| ADS1115 channels | S5 | taps 0.029 % apart | 14 |
+| Hold release point | S8 | ~24 mA constant, uncalibrated | 14 |
+
+## Open items
+
+1. 4.6 minimum output 70 mV at `vout 0` (parked by owner, limit 30 mV).
+2. (closed 12-14) 8.3 low/mid trip measured at 1.4, 3, 8 and 14 V.
+3. Full up-range time with a fast load step.
+4. `INA_IN_LOW` ~3 mA low at 30 mA (pedestal; S14).
+5. 6.4a -2.6 % and 7.8 -3.9 % offsets (S14).
+6. Pump 8.46 V above VLDO at 15 V, below the 8.6 V minimum (owner accepted).
+7. Model parts not fitted: R42 1 k, C43 220 pF, R61 82 k, C99 10 nF, C101 → 1 nF, 3.3 nF on R50.
+8. The owner's "1 resistor change" is not identified.
+9. 15.4 V on every unit (tolerance of the VSET divider) not proven.
+10. 15.4 V ripple not read in AC.
+11. Hold release point (~24 mA) and hold timing uncalibrated.
+12. ADS1115 and zero-load calibration (S14).
+13. 2 h soak and hot/cold run (S0); main firmware clock choice (400/100 vs 400/200).
+14. S9-S19 not started.

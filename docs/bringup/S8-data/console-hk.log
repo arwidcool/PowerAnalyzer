@@ -1,0 +1,32 @@
+##### 2026-12-14T01:00:19.030Z UTC
+$ S="C:/Users/CIA/AppData/Local/Temp/claude/9f86ede73636c5f1/1cc4ab75-e707-4fb5-8e28-0cc2cc8c84c0/scratchpad"; python - "$S/hk.py" <<'EOF'
+import sys; p=sys.argv[1]; s=open(p).read()
+s=s.replace('import asyncio, sys, time, serial','import asyncio, re, sys, time, serial')
+s=s.replace('''                r = [l.strip() for l in cmd("range").splitlines() if "pump" in l]
+                print(f"{time.time()-t0:4.1f} s  posts {v:.4f} V  | {r[0] if r else '?'}", flush=True)''',
+'''                r = [l.strip() for l in cmd("range").splitlines() if "pump" in l]
+                m = re.search(r"IN3 \\S+\
+no load: posts 5.0148 V
+ 0.5 s  posts 5.0148 V  VLDO 5.016 V  auto  pins: pump on (250 kHz, 15 %), range auto (comparators)
+ 1.0 s  posts 5.0148 V  VLDO 5.016 V  auto  pins: pump on (250 kHz, 15 %), range auto (comparators)
+ 1.5 s  posts 5.0145 V  VLDO 5.016 V  HELD  pins: pump on (250 kHz, 15 %), range auto (comparators), held high (chatter)
+ 2.0 s  posts 5.0144 V  VLDO 5.016 V  HELD  pins: pump on (250 kHz, 15 %), range auto (comparators), held high (chatter)
+ 2.5 s  posts 5.0145 V  VLDO 5.016 V  HELD  pins: pump on (250 kHz, 15 %), range auto (comparators), held high (chatter)
+ 3.0 s  posts 5.0145 V  VLDO 5.014 V  HELD  pins: pump on (250 kHz, 15 %), range auto (comparators), held high (chatter)
+ 3.4 s  posts 5.0148 V  VLDO 5.015 V  HELD  pins: pump on (250 kHz, 15 %), range auto (comparators), held high (chatter)
+ 3.9 s  posts 5.0144 V  VLDO 5.014 V  HELD  pins: pump on (250 kHz, 15 %), range auto (comparators), held high (chatter)
+ 4.4 s  posts 5.0145 V  VLDO 5.015 V  HELD  pins: pump on (250 kHz, 15 %), range auto (comparators), held high (chatter)
+ 4.9 s  posts 5.0144 V  VLDO 5.015 V  HELD  pins: pump on (250 kHz, 15 %), range auto (comparators), held high (chatter)
+ 5.4 s  posts 5.0145 V  VLDO 5.016 V  HELD  pins: pump on (250 kHz, 15 %), range auto (comparators), held high, leaving via mid
+ 5.9 s  posts 5.0144 V  VLDO 5.014 V  HELD  pins: pump on (250 kHz, 15 %), range auto (comparators), held high (chatter)
+ 6.4 s  posts 5.0145 V  VLDO 5.017 V  HELD  pins: pump on (250 kHz, 15 %), range auto (comparators), held high (chatter)
+ 6.9 s  posts 5.0144 V  VLDO 5.015 V  HELD  pins: pump on (250 kHz, 15 %), range auto (comparators), held high (chatter)
+ 7.4 s  posts 5.0144 V  VLDO 5.015 V  HELD  pins: pump on (250 kHz, 15 %), range auto (comparators), held high (chatter)
+ 7.9 s  posts 5.0145 V  VLDO 5.016 V  HELD  pins: pump on (250 kHz, 15 %), range auto (comparators), held high (chatter)
+ 8.4 s  posts 5.0144 V  VLDO 5.015 V  HELD  pins: pump on (250 kHz, 15 %), range auto (comparators), held high (chatter)
+  low/mid:  not held | on none, off none | count 0, retry 250 ms, IN1 avg none mV
+  mid/high: held high | on chatter, off retry | count 17, retry 4000 ms, IN2 avg 26.997 mA, now 29 mA
+faults: ['  live   : none']
+load off: False ['  ISET code 173  expect ISET 0.105590 V  CC_REF 0.058021 V  (DAC reads 173)']
+Shell cwd was reset to G:\Other computers\Main PC\Sebbe Module\SMU
+

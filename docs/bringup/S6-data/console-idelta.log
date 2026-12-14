@@ -1,0 +1,17 @@
+##### 2026-12-13T21:49:46.251Z UTC
+$ S=C:/Users/CIA/AppData/Local/Temp/claude/9f86ede73636c5f1/1cc4ab75-e707-4fb5-8e28-0cc2cc8c84c0/scratchpad; cat > $S/idelta.py <<'EOF'
+import serial, time, re, statistics as st
+ser = serial.Serial("COM17", 115200, timeout=0.05)
+def cmd(c, w=0.25):
+    ser.reset_input_buffer(); ser.write((c + "\r").encode()); time.sleep(w); return ser.read(2048).decode("ascii","replace")
+def rd(ch, n=8):
+    v = []
+    for _ in range(n):
+        m = re.search(r"code\s+(-?\d+)\s+(-?[\d.]+) V", cmd(f"adc {ch}"))
+        if m: v.append(float(m.group(2)))
+    return st.mean(v), (max(v)-min(v)) if v else 0
+for state 
+K1 closed: IN0  350.627 mV (pp 30.59)  IN1   58.965 mV (pp 1.64)  IN2   50.444 mV (pp 1.26)
+K1 open  : IN0  330.939 mV (pp 30.98)  IN1   58.979 mV (pp 2.21)  IN2   50.930 mV (pp 1.11)
+K1 closed: IN0  348.935 mV (pp 22.05)  IN1   58.941 mV (pp 0.80)  IN2   50.835 mV (pp 1.79)
+

@@ -1,0 +1,39 @@
+##### 2026-12-13T20:40:10.681Z UTC
+$ cd "C:/Users/CIA/Documents/Lab Interface"; S=C:/Users/CIA/AppData/Local/Temp/claude/9f86ede73636c5f1/1cc4ab75-e707-4fb5-8e28-0cc2cc8c84c0/scratchpad
+sed -e '/^        n = len(pts) - 2/,/^        cmd("vout 0")/d' -e 's/print(f"{v:5.1f} {m:10.5f}", flush=True)/print(f"{v:5.1f}  VLDO-VPRE {m:9.4f} V", flush=True)/' $S/s44.py > $S/s43.py
+echo '        cmd("vout 0")' > /dev/null
+grep -n 'vset raw\|fit\|VLDO-VPRE' $S/s43.py; timeout 120 .venv/Scripts/python.exe $S/s43.py < /dev/null
+25:            m = await rd(); pts.append((v, m)); print(f"{v:5.1f}  VLDO-VPRE {m:9.4f} V", flush=True)
+  0.0  VLDO-VPRE   -4.7308 V
+  0.5  VLDO-VPRE   -4.2903 V
+  1.0  VLDO-VPRE   -3.7894 V
+  1.5  VLDO-VPRE   -3.2889 V
+  2.0  VLDO-VPRE   -2.7890 V
+  2.5  VLDO-VPRE   -2.2890 V
+  3.0  VLDO-VPRE   -1.7882 V
+  3.5  VLDO-VPRE   -1.2874 V
+  4.0  VLDO-VPRE   -0.7865 V
+  4.5  VLDO-VPRE   -0.3976 V
+  5.0  VLDO-VPRE   -0.3977 V
+  5.5  VLDO-VPRE   -0.3978 V
+  6.0  VLDO-VPRE   -0.3979 V
+  6.5  VLDO-VPRE   -0.3980 V
+  7.0  VLDO-VPRE   -0.3981 V
+  7.5  VLDO-VPRE   -0.3982 V
+  8.0  VLDO-VPRE   -0.3983 V
+  8.5  VLDO-VPRE   -0.3984 V
+  9.0  VLDO-VPRE   -0.3984 V
+  9.5  VLDO-VPRE   -0.3985 V
+ 10.0  VLDO-VPRE   -0.3986 V
+ 10.5  VLDO-VPRE   -0.3987 V
+ 11.0  VLDO-VPRE   -0.3988 V
+ 11.5  VLDO-VPRE   -0.3989 V
+ 12.0  VLDO-VPRE   -0.3990 V
+ 12.5  VLDO-VPRE   -0.3991 V
+ 13.0  VLDO-VPRE   -0.3992 V
+ 13.5  VLDO-VPRE   -0.3993 V
+ 14.0  VLDO-VPRE   -0.3994 V
+ 14.5  VLDO-VPRE   -0.3993 V
+ 15.0  VLDO-VPRE   -0.3981 V
+Shell cwd was reset to G:\Other computers\Main PC\Sebbe Module\SMU
+
