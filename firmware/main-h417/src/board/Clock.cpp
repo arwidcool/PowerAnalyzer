@@ -1,6 +1,6 @@
 #include "board/Clock.h"
+#include "system/Fmt.h"
 
-#include <stdio.h>
 
 #include "system/Arduino_h417.h"
 #include "system/Debug.h"
@@ -27,22 +27,22 @@ Ladder::Status Clock::verify(char *detail, size_t n)
     Debug::fixed(bus, sizeof(bus), (int32_t)(c.HCLK_Frequency / 1000u), 3);     /* HCLK: bus, peripherals, V3F */
 
     if (!hse || !pll || !sws || !tick) {
-        snprintf(detail, n, "HSE %s PLL %s src %s tick %s  SYS %s MHz", hse ? "ok" : "DOWN", pll ? "ok" : "DOWN",
+        Fmt::format(detail, n, "HSE %s PLL %s src %s tick %s  SYS %s MHz", hse ? "ok" : "DOWN", pll ? "ok" : "DOWN",
                  sws ? "pll" : "NOT PLL", tick ? "ok" : "OFF", sys);
         return hse ? Ladder::FAIL : Ladder::WARN;            /* no HSE: still running on HSI */
     }
     /* Every peripheral constant (I2C, SPI, ADC, FMC, timers) is derived from CFG_HCLK_HZ: a different HCLK is a FAIL. */
     if (c.SYSCLK_Frequency != CFG_SYSCLK_HZ || SystemCoreClock != CFG_V5F_HZ || c.HCLK_Frequency != CFG_HCLK_HZ) {
-        snprintf(detail, n, "SYS %s V5F %s HCLK %s MHz, want %lu %lu %lu", sys, core, bus,
+        Fmt::format(detail, n, "SYS %s V5F %s HCLK %s MHz, want %lu %lu %lu", sys, core, bus,
                  (unsigned long)(CFG_SYSCLK_HZ / 1000000u), (unsigned long)(CFG_V5F_HZ / 1000000u),
                  (unsigned long)(CFG_HCLK_HZ / 1000000u));
         return Ladder::FAIL;
     }
     if (polled > 1u) {
-        snprintf(detail, n, "tick interrupt not taken (%lu of %lu ms counted by polling)", (unsigned long)polled,
+        Fmt::format(detail, n, "tick interrupt not taken (%lu of %lu ms counted by polling)", (unsigned long)polled,
                  (unsigned long)up);
         return Ladder::WARN;
     }
-    snprintf(detail, n, "HSE 25 MHz  SYS %s  V5F %s  HCLK %s MHz", sys, core, bus);
+    Fmt::format(detail, n, "HSE 25 MHz  SYS %s  V5F %s  HCLK %s MHz", sys, core, bus);
     return Ladder::OK;
 }

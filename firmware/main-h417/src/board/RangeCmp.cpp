@@ -1,6 +1,6 @@
 #include "board/RangeCmp.h"
+#include "system/Fmt.h"
 
-#include <stdio.h>
 #include <string.h>
 
 #include "board/Adc51701.h"
@@ -469,9 +469,9 @@ void cmdHold(uint8_t argc, char **argv)
     uint32_t ma;
     char     m[CFG_FIXED_WIDTH];
     if (OutCurrent::ma(ma, CFG_IOUT_MAX_AGE_MS)) {
-        snprintf(m, sizeof(m), "%lu", (unsigned long)ma);
+        Fmt::format(m, sizeof(m), "%lu", (unsigned long)ma);
     } else {
-        snprintf(m, sizeof(m), "none");
+        Fmt::format(m, sizeof(m), "none");
     }
     Debug::printf("  mid/high: %s | on %s, off %s | count %lu, retry %lu ms, IN2 avg %s mA, now %s mA\r\n",
                   !s_hEnabled ? "hold off" : s_gStep ? "leaving via mid" : s_gHeld ? "held high" : "not held",
@@ -648,14 +648,14 @@ Ladder::Status RangeCmp::verify(char *detail, size_t n)
 {
     const uint32_t both = kHighLine | kMidLine;
     if ((EXTI->INTENR & both) != both || (EXTI->RTENR & both) != both || (EXTI->FTENR & both) != both) {
-        snprintf(detail, n, "comparator interrupts not armed");
+        Fmt::format(detail, n, "comparator interrupts not armed");
         return Ladder::FAIL;
     }
     if (pinModeRead(PIN_HIGH_CMP) != INPUT || pinModeRead(PIN_MID_CMP) != INPUT) {
-        snprintf(detail, n, "comparator pins not inputs");
+        Fmt::format(detail, n, "comparator pins not inputs");
         return Ladder::FAIL;
     }
-    snprintf(detail, n, "HIGH_CMP %s, MID_CMP %s: %s, %lu edges%s", highCmp() ? "high" : "low",
+    Fmt::format(detail, n, "HIGH_CMP %s, MID_CMP %s: %s, %lu edges%s", highCmp() ? "high" : "low",
              midCmp() ? "high" : "low", name(decided()), (unsigned long)(s_edges[0] + s_edges[1]),
              ChargePump::held() ? ", held mid" : ChargePump::heldHigh() ? ", held high" : "");
     return Ladder::OK;

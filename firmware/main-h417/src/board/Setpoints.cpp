@@ -1,6 +1,6 @@
 #include "board/Setpoints.h"
+#include "system/Fmt.h"
 
-#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -251,19 +251,19 @@ Ladder::Status Setpoints::begin()
 Ladder::Status Setpoints::verify(char *detail, size_t n)
 {
     if (digitalRead(PIN_EN_VREF) != HIGH || pinModeRead(PIN_DAC_SYNCH) != OUTPUT) {
-        snprintf(detail, n, "EN_VREF %s, DAC_SYNCH not driven", digitalRead(PIN_EN_VREF) ? "high" : "LOW");
+        Fmt::format(detail, n, "EN_VREF %s, DAC_SYNCH not driven", digitalRead(PIN_EN_VREF) ? "high" : "LOW");
         return Ladder::FAIL;
     }
     if (DAC_GetDataOutputValue(DAC_Channel_1) != s_iset) {
-        snprintf(detail, n, "ISET DAC reads %u, set %u", (unsigned)DAC_GetDataOutputValue(DAC_Channel_1),
+        Fmt::format(detail, n, "ISET DAC reads %u, set %u", (unsigned)DAC_GetDataOutputValue(DAC_Channel_1),
                  (unsigned)s_iset);
         return Ladder::FAIL;
     }
     if (s_vsetPending || Spi2::busy() || s_vsetWrites == 0u) {
-        snprintf(detail, n, "VSET write not clocked out on SPI2");
+        Fmt::format(detail, n, "VSET write not clocked out on SPI2");
         return Ladder::WAIT;
     }
-    snprintf(detail, n, "VREF on, VSET %u (no readback), ISET %u", (unsigned)s_vsetSent, (unsigned)s_iset);
+    Fmt::format(detail, n, "VREF on, VSET %u (no readback), ISET %u", (unsigned)s_vsetSent, (unsigned)s_iset);
     return Ladder::OK;
 }
 

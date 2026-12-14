@@ -1,6 +1,6 @@
 #include "board/Ads1115.h"
+#include "system/Fmt.h"
 
-#include <stdio.h>
 #include <string.h>
 
 #include "board/I2c4.h"
@@ -288,22 +288,22 @@ Ladder::Status verify(char *detail, size_t n)
     I2c4::task();
     task();
     if (!s_bootDone) {
-        snprintf(detail, n, "reading thresholds back");
+        Fmt::format(detail, n, "reading thresholds back");
         return Ladder::WAIT;
     }
     if (s_initFail) {
-        snprintf(detail, n, "no ACK from 0x%02X", CFG_ADS_ADDR);
+        Fmt::format(detail, n, "no ACK from 0x%02X", CFG_ADS_ADDR);
         return Ladder::FAIL;
     }
     if (!s_up) {
-        snprintf(detail, n, "thresholds read 0x%04X/0x%04X, want RDY mode", s_readBack[1], s_readBack[2]);
+        Fmt::format(detail, n, "thresholds read 0x%04X/0x%04X, want RDY mode", s_readBack[1], s_readBack[2]);
         return Ladder::FAIL;
     }
     if ((EXTI->INTENR & kRdyLine) == 0u || (EXTI->FTENR & kRdyLine) == 0u) {
-        snprintf(detail, n, "RDY_AD interrupt not armed");
+        Fmt::format(detail, n, "RDY_AD interrupt not armed");
         return Ladder::FAIL;
     }
-    snprintf(detail, n, "0x%02X, RDY mode, cfg 0x%04X, %lu scans, %lu RDY misses", CFG_ADS_ADDR, s_readBack[0],
+    Fmt::format(detail, n, "0x%02X, RDY mode, cfg 0x%04X, %lu scans, %lu RDY misses", CFG_ADS_ADDR, s_readBack[0],
              (unsigned long)s_scans, (unsigned long)s_rdyMiss);
     return (s_rdyMiss || s_scanFails) ? Ladder::WARN : Ladder::OK;
 }

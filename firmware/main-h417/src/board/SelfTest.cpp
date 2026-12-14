@@ -1,6 +1,6 @@
 #include "board/SelfTest.h"
+#include "system/Fmt.h"
 
-#include <stdio.h>
 #include <string.h>
 
 #include "board/Ads1115.h"
@@ -270,10 +270,10 @@ Ladder::Status SelfTest::begin()
 Ladder::Status SelfTest::verify(char *detail, size_t n)
 {
     if (pinModeRead(PIN_CAL_VOLT_MOS) != OUTPUT || (digitalRead(PIN_CAL_VOLT_MOS) != 0) != s_calOn) {
-        snprintf(detail, n, "CAL_VOLT_MOS not driven %s", s_calOn ? "high" : "low");
+        Fmt::format(detail, n, "CAL_VOLT_MOS not driven %s", s_calOn ? "high" : "low");
         return Ladder::FAIL;
     }
-    snprintf(detail, n, "CAL_VOLT_MOS %s, %lu runs %lu fails%s", s_calOn ? "high" : "low", (unsigned long)s_runs,
+    Fmt::format(detail, n, "CAL_VOLT_MOS %s, %lu runs %lu fails%s", s_calOn ? "high" : "low", (unsigned long)s_runs,
              (unsigned long)s_fails, s_runs ? (s_lastPass ? ", last PASS" : ", last FAIL") : "");
     return (s_runs && !s_lastPass) ? Ladder::WARN : Ladder::OK;
 }

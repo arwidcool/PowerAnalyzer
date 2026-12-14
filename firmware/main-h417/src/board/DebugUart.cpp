@@ -1,6 +1,6 @@
 #include "board/DebugUart.h"
+#include "system/Fmt.h"
 
-#include <stdio.h>
 
 #include "system/Arduino_h417.h"
 #include "system/Debug.h"
@@ -17,11 +17,11 @@ Ladder::Status DebugUart::verify(char *detail, size_t n)
     const bool     tx   = pinModeRead(PIN_DBG_TX) == ALTERNATE;
 
     if (!en || !txrx || brr == 0u || !tx) {
-        snprintf(detail, n, "USART7 down  UE%u TE/RE%u BRR %lu TX %s", en ? 1u : 0u, txrx ? 1u : 0u,
+        Fmt::format(detail, n, "USART7 down  UE%u TE/RE%u BRR %lu TX %s", en ? 1u : 0u, txrx ? 1u : 0u,
                  (unsigned long)brr, pinModeName(pinModeRead(PIN_DBG_TX)));
         return Ladder::FAIL;
     }
-    snprintf(detail, n, "USART7 PB6/PB5  BRR %lu", (unsigned long)brr);
+    Fmt::format(detail, n, "USART7 PB6/PB5  BRR %lu", (unsigned long)brr);
     return Ladder::OK;
 }
 

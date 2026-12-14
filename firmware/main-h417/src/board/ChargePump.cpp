@@ -1,6 +1,6 @@
 #include "board/ChargePump.h"
+#include "system/Fmt.h"
 
-#include <stdio.h>
 #include <string.h>
 
 #include "board/OutCurrent.h"
@@ -125,7 +125,7 @@ const char *ChargePump::pumpOff()
             return "K1 closed, no current reading";
         }
         if (ma > CFG_PUMP_OFF_MAX_MA) {
-            snprintf(why, sizeof(why), "K1 closed, %lu mA out (max %u)", (unsigned long)ma, (unsigned)CFG_PUMP_OFF_MAX_MA);
+            Fmt::format(why, sizeof(why), "K1 closed, %lu mA out (max %u)", (unsigned long)ma, (unsigned)CFG_PUMP_OFF_MAX_MA);
             return why;
         }
     }
@@ -252,11 +252,11 @@ Ladder::Status ChargePump::verify(char *detail, size_t n)
     const bool clk = (RCC->HB2PCENR & RCC_HB2Periph_TIM11) != 0u;
     const bool run = (TIM11->CTLR1 & TIM_CEN) != 0u && TIM11->ATRLR_32 == kTop - 1u;
     if (!clk || !run) {
-        snprintf(detail, n, "TIM11 clk %u running %u", clk, run);
+        Fmt::format(detail, n, "TIM11 clk %u running %u", clk, run);
         return Ladder::FAIL;
     }
     if (pinModeRead(PIN_CHRG_PWM) != ALTERNATE || TIM11->CH1CVR_32 != (s_pump ? kHigh : 0u)) {
-        snprintf(detail, n, "CHRG_PWM not on TIM11 at %s", s_pump ? "15 %" : "duty 0");
+        Fmt::format(detail, n, "CHRG_PWM not on TIM11 at %s", s_pump ? "15 %" : "duty 0");
         return Ladder::FAIL;
     }
     const Hold heldA  = s_hold;
@@ -264,10 +264,10 @@ Ladder::Status ChargePump::verify(char *detail, size_t n)
     const Hold heldB  = s_hold;   /* changed in between = released by the EXTI handler: skip the level check */
     const bool want   = s_range != Range::Auto || heldA != Hold::None;
     if (pinModeRead(PIN_MCU_OVERWRITE_MOS) != OUTPUT || (heldA == heldB && forced != want)) {
-        snprintf(detail, n, "MCU_OVERWRITE_MOS not driven %s", want ? "high" : "low");
+        Fmt::format(detail, n, "MCU_OVERWRITE_MOS not driven %s", want ? "high" : "low");
         return Ladder::FAIL;
     }
-    snprintf(detail, n, "pump %s, range %s%s", s_pump ? "on" : "off",
+    Fmt::format(detail, n, "pump %s, range %s%s", s_pump ? "on" : "off",
              s_range == Range::Auto ? "auto"
              : s_range == Range::High ? "high"
              : s_range == Range::Mid  ? "mid"

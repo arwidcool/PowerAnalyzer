@@ -1,6 +1,6 @@
 #include "board/Pins.h"
+#include "system/Fmt.h"
 
-#include <stdio.h>
 
 #include "system/Arduino_h417.h"
 #include "system/Debug.h"
@@ -29,7 +29,7 @@ constexpr uint8_t kRowCount = sizeof(kRows) / sizeof(kRows[0]);
 
 const char *pinName(uint8_t pin, char *buf, size_t n)
 {
-    snprintf(buf, n, "P%c%u", 'A' + (pin >> 4), (unsigned)(pin & 15u));
+    Fmt::format(buf, n, "P%c%u", 'A' + (pin >> 4), (unsigned)(pin & 15u));
     return buf;
 }
 
@@ -60,11 +60,11 @@ Ladder::Status Pins::verify(char *detail, size_t n)
         }
         if (pinModeRead(r.pin) != OUTPUT || (uint8_t)digitalRead(r.pin) != r.level) {
             char p[6];
-            snprintf(detail, n, "%s %s not held %s", pinName(r.pin, p, sizeof(p)), r.net, r.level ? "high" : "low");
+            Fmt::format(detail, n, "%s %s not held %s", pinName(r.pin, p, sizeof(p)), r.net, r.level ? "high" : "low");
             return Ladder::FAIL;
         }
     }
-    snprintf(detail, n, "%u controls driven", kRowCount);
+    Fmt::format(detail, n, "%u controls driven", kRowCount);
     return Ladder::OK;
 }
 

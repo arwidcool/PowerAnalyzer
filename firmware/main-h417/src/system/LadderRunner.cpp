@@ -1,6 +1,6 @@
 #include "system/Ladder.h"
+#include "system/Fmt.h"
 
-#include <stdio.h>
 #include <string.h>
 
 #include "system/Debug.h"
@@ -54,16 +54,16 @@ Ladder::Status finish(const Ladder::Step &s, Ladder::Status st, uint32_t t0us, u
         st = Ladder::WARN;
         const size_t n = strlen(s_detail);
         if (n == 0u) {
-            snprintf(s_detail, sizeof(s_detail), "OVER BUDGET");
+            Fmt::format(s_detail, sizeof(s_detail), "OVER BUDGET");
         } else if (n + 13u < sizeof(s_detail)) {
-            snprintf(s_detail + n, sizeof(s_detail) - n, " OVER BUDGET");
+            Fmt::format(s_detail + n, sizeof(s_detail) - n, " OVER BUDGET");
         }
     }
 
     /* A FAIL that does not say why is a defect in the check, not a diagnosis.
      * Say so rather than printing a blank column (ADR-001 5.6). */
     if (st == Ladder::FAIL && s_detail[0] == '\0') {
-        snprintf(s_detail, sizeof(s_detail), "no detail");
+        Fmt::format(s_detail, sizeof(s_detail), "no detail");
     }
     return st;
 }
@@ -168,7 +168,7 @@ void printFooter(const uint8_t *tally, uint32_t total01)
                                                                      : "FAILED";
 
     char t[12];
-    snprintf(t, sizeof(t), "%lu.%lu", (unsigned long)(total01 / 10u),
+    Fmt::format(t, sizeof(t), "%lu.%lu", (unsigned long)(total01 / 10u),
              (unsigned long)(total01 % 10u));
 
     Debug::rule('-');
@@ -277,7 +277,7 @@ bool Ladder::task()
         if (need == FAIL || need == SKIP) {
             st  = SKIP;
             t01 = Debug::kNoTime;   /* it did not run; "--", not "0.0 ms" */
-            snprintf(s_detail, sizeof(s_detail), "requires: %s", rungName(s.needs));
+            Fmt::format(s_detail, sizeof(s_detail), "requires: %s", rungName(s.needs));
         } else {
             s_t0us  = Hal::micros();
             s_t0ms  = Hal::millis();

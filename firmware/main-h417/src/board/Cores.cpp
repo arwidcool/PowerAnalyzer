@@ -1,6 +1,6 @@
 #include "board/Cores.h"
+#include "system/Fmt.h"
 
-#include <stdio.h>
 
 #include "shared_mailbox.hpp"
 #include "system/Arduino_h417.h"
@@ -39,12 +39,12 @@ Ladder::Status Cores::verify(char *detail, size_t n)
     static bool     s_seen;
 
     if (g_mailbox.magic != CFG_MBOX_MAGIC) {
-        snprintf(detail, n, "mailbox %08lX, want %08lX: V3F image from another build", (unsigned long)g_mailbox.magic,
+        Fmt::format(detail, n, "mailbox %08lX, want %08lX: V3F image from another build", (unsigned long)g_mailbox.magic,
                  (unsigned long)CFG_MBOX_MAGIC);
         return Ladder::FAIL;
     }
     if (g_mailbox.disp.magic != CFG_MBOX_MAGIC) {
-        snprintf(detail, n, "V3F display loop silent");
+        Fmt::format(detail, n, "V3F display loop silent");
         return Ladder::WAIT;
     }
     const uint32_t b   = g_mailbox.disp.beat;
@@ -55,12 +55,12 @@ Ladder::Status Cores::verify(char *detail, size_t n)
             s_beat = b;
             s_at   = now;
         }
-        snprintf(detail, n, "V3F beat stuck at %lu", (unsigned long)b);
+        Fmt::format(detail, n, "V3F beat stuck at %lu", (unsigned long)b);
         return (now - s_at < CFG_V3F_BEAT_MS) ? Ladder::WAIT : Ladder::FAIL;
     }
     s_beat = b;
     s_at   = now;
-    snprintf(detail, n, "V3F display up at %lu MHz, beating", (unsigned long)(g_mailbox.disp.v3f_hz / 1000000u));
+    Fmt::format(detail, n, "V3F display up at %lu MHz, beating", (unsigned long)(g_mailbox.disp.v3f_hz / 1000000u));
     return Ladder::OK;
 }
 

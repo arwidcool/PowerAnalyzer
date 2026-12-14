@@ -1,0 +1,162 @@
+#include "system/Fmt.h"
+
+#include <stdint.h>
+
+namespace {
+
+struct Out {
+    char  *buf;
+    size_t n;
+    size_t len;
+
+    void put(char c)
+    {
+        if (len + 1u < n) {
+            buf[len] = c;
+        }
+        len++;
+    }
+    void pad(char c, int k)
+    {
+        while (k-- > 0) {   /* width padding: bounded by the format's width, not a wait */
+            put(c);
+        }
+    }
+};
+
+int readNum(const char *&f, va_list &ap)
+{
+    if (*f == '*') {
+        f++;
+        return va_arg(ap, int);
+    }
+    int v = 0;
+    while (*f >= '0' && *f <= '9') {
+        v = v * 10 + (*f++ - '0');
+    }
+    return v;
+}
+
+}  // namespace
+
+namespace Fmt {
+
+int vformat(char *buf, size_t n, const char *fmt, va_list apIn)
+{
+    va_list ap;
+    va_copy(ap, apIn);
+    Out o{buf, n, 0u};
+    for (const char *f = fmt; *f; f++) {
+        if (*f != '%') {
+            o.put(*f);
+            continue;
+        }
+        f++;
+        bool left = false, zero = false, space = false, plus = false;
+        for (;; f++) {
+            if (*f == '-') left = true;
+            else if (*f == '0') zero = true;
+            else if (*f == ' ') space = true;
+            else if (*f == '+') plus = true;
+            else break;
+        }
+        int width = readNum(f, ap);
+        if (width < 0) {
+            left  = true;
+            width = -width;
+        }
+        int prec = -1;
+        if (*f == '.') {
+            f++;
+            prec = readNum(f, ap);
+        }
+        char len = 0;
+        while (*f == 'h' || *f == 'l' || *f == 'z') {
+            len = *f++;
+        }
+        const char conv = *f;
+        if (conv == '\0') {
+            break;
+        }
+        if (conv == '%') {
+            o.put('%');
+            continue;
+        }
+        if (conv == 's' || conv == 'c') {
+            char        ch = 0;
+            const char *s;
+            int         sl = 0;
+            if (conv == 'c') {
+                ch = (char)va_arg(ap, int);
+                s  = &ch;
+                sl = 1;
+            } else {
+                s = va_arg(ap, const char *);
+                if (!s) {
+                    s = "(null)";
+                }
+                while (s[sl] && (prec < 0 || sl < prec)) {
+                    sl++;
+                }
+            }
+            if (!left) o.pad(' ', width - sl);
+            for (int i = 0; i < sl; i++) o.put(s[i]);
+            if (left) o.pad(' ', width - sl);
+            continue;
+        }
+        uint32_t v;
+        char     sign = 0;
+        if (conv == 'd' || conv == 'i') {
+            const long sv = len == 'l' ? va_arg(ap, long) : (long)va_arg(ap, int);
+            const long sh = len == 'h' ? (long)(short)sv : sv;
+            v             = sh < 0 ? 0u - (uint32_t)sh : (uint32_t)sh;
+            sign          = sh < 0 ? '-' : plus ? '+' : space ? ' ' : 0;
+        } else if (conv == 'u' || conv == 'x' || conv == 'X') {
+            v = len == 'l' ? (uint32_t)va_arg(ap, unsigned long) : len == 'z' ? (uint32_t)va_arg(ap, size_t)
+                                                                               : (uint32_t)va_arg(ap, unsigned);
+            if (len == 'h') {
+                v &= 0xFFFFu;
+            }
+        } else {   /* unknown conversion: print it as written */
+            o.put('%');
+            o.put(conv);
+            continue;
+        }
+        const uint32_t base = conv == 'x' || conv == 'X' ? 16u : 10u;
+        const char    *dig  = conv == 'X' ? "0123456789ABCDEF" : "0123456789abcdef";
+        char           t[10];
+        int            tl = 0;
+        while (v != 0u) {
+            t[tl++] = dig[v % base];
+            v /= base;
+        }
+        if (prec < 0 && tl == 0) {
+            t[tl++] = '0';
+        }
+        const int digits = tl > prec ? tl : prec;
+        const int body   = digits + (sign ? 1 : 0);
+        const bool zpad  = zero && !left && prec < 0;
+        if (!left && !zpad) o.pad(' ', width - body);
+        if (sign) o.put(sign);
+        if (zpad) o.pad('0', width - body);
+        o.pad('0', digits - tl);
+        for (int i = tl - 1; i >= 0; i--) o.put(t[i]);
+        if (left) o.pad(' ', width - body);
+    }
+    if (n != 0u) {
+        buf[o.len < n ? o.len : n - 1u] = '\0';
+    }
+    va_end(ap);
+    return (int)o.len;
+}
+
+int format(char *buf, size_t n, const char *fmt, ...)
+{
+    va_list ap;
+    va_start(ap, fmt);
+    const int r = vformat(buf, n, fmt, ap);
+    va_end(ap);
+    return r;
+}
+
+}  // namespace Fmt

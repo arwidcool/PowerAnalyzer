@@ -1,6 +1,6 @@
 #include "board/Relay.h"
+#include "system/Fmt.h"
 
-#include <stdio.h>
 #include <string.h>
 
 #include "board/Ovp.h"
@@ -111,19 +111,19 @@ Ladder::Status Relay::verify(char *detail, size_t n)
     const char   *names[3] = {"RELAY_CTRL", "RELAY_CTRL_FET", "RLY_FET"};
     for (uint8_t i = 0; i < 3u; i++) {
         if (pinModeRead(pins[i]) != OUTPUT) {
-            snprintf(detail, n, "%s not driven", names[i]);
+            Fmt::format(detail, n, "%s not driven", names[i]);
             return Ladder::FAIL;
         }
     }
     if ((digitalRead(PIN_RELAY_CTRL) != 0) != s_closed) {
-        snprintf(detail, n, "RELAY_CTRL level does not match K1 state");
+        Fmt::format(detail, n, "RELAY_CTRL level does not match K1 state");
         return Ladder::FAIL;
     }
     if (digitalRead(PIN_RELAY_CTRL_FET) || digitalRead(PIN_RLY_FET)) {
-        snprintf(detail, n, "discharge path not off");
+        Fmt::format(detail, n, "discharge path not off");
         return Ladder::FAIL;
     }
-    snprintf(detail, n, "K1 %s, RLY1 and RLY_FET off", s_closed ? "closed" : "open");
+    Fmt::format(detail, n, "K1 %s, RLY1 and RLY_FET off", s_closed ? "closed" : "open");
     return Ladder::OK;
 }
 

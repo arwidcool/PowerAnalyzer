@@ -1,6 +1,6 @@
 #include "board/I2c4.h"
+#include "system/Fmt.h"
 
-#include <stdio.h>
 #include <string.h>
 
 #include "system/Arduino_h417.h"
@@ -201,14 +201,14 @@ Ladder::Status verify(char *detail, size_t n)
     const bool ck   = I2C4->CKCFGR == kCkcfgr && (I2C4->CTLR2 & I2C_CTLR2_FREQ) == CFG_I2C_FREQ_MHZ;
     const bool pins = pinModeRead(PIN_SCL) == ALTERNATE && pinModeRead(PIN_SDA) == ALTERNATE;
     if (!clk || !pe || !ck || !pins) {
-        snprintf(detail, n, "I2C4 clk %u PE %u clock regs %u pins %s", clk, pe, ck, pins ? "AF" : "NOT AF");
+        Fmt::format(detail, n, "I2C4 clk %u PE %u clock regs %u pins %s", clk, pe, ck, pins ? "AF" : "NOT AF");
         return Ladder::FAIL;
     }
     if (!s_busy && (I2C4->STAR2 & I2C_STAR2_BUSY)) {
-        snprintf(detail, n, "bus held low: SCL or SDA stuck");
+        Fmt::format(detail, n, "bus held low: SCL or SDA stuck");
         return Ladder::FAIL;
     }
-    snprintf(detail, n, "%lu kHz, DMA1 ch%u/ch%u, %lu transfers %lu errors",
+    Fmt::format(detail, n, "%lu kHz, DMA1 ch%u/ch%u, %lu transfers %lu errors",
              (unsigned long)(CFG_HCLK_HZ / (3u * CFG_I2C_CCR) / 1000u), kTx, kRx, (unsigned long)s_transfers,
              (unsigned long)s_errors);
     return s_errors ? Ladder::WARN : Ladder::OK;

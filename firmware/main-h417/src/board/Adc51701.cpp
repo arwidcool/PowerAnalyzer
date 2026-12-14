@@ -1,6 +1,6 @@
 #include "board/Adc51701.h"
+#include "system/Fmt.h"
 
-#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -133,20 +133,20 @@ Ladder::Status verify(char *detail, size_t n)
 {
     task();
     if (pinModeRead(PIN_ADC_CONVERSION) != OUTPUT) {
-        snprintf(detail, n, "ADC_CONVERSION not driven");
+        Fmt::format(detail, n, "ADC_CONVERSION not driven");
         return Ladder::FAIL;
     }
     if (!s_bootDone) {
-        snprintf(detail, n, "reading IN4");
+        Fmt::format(detail, n, "reading IN4");
         return Ladder::WAIT;
     }
     if (!s_bootOk) {
-        snprintf(detail, n, "CFG read back 0x%04X, want 0x%04X", s_lastRb,
+        Fmt::format(detail, n, "CFG read back 0x%04X, want 0x%04X", s_lastRb,
                  (unsigned)(cfgFor(CFG_ADC_CH_PSU) & CFG_ADC_RB_MASK));
         return Ladder::FAIL;
     }
     char b[16];
-    snprintf(detail, n, "PSU_VMON %s V in, CFG read back, %lu reads %lu errors",
+    Fmt::format(detail, n, "PSU_VMON %s V in, CFG read back, %lu reads %lu errors",
              Debug::fixed(b, sizeof(b), (int32_t)Fix::mulDiv<10u, CFG_DIV_PSU_PPM, CFG_VREF_UV>(uvOf(s_bootCode)), 1),
              (unsigned long)s_reads, (unsigned long)s_rbErrors);
     return s_rbErrors ? Ladder::WARN : Ladder::OK;

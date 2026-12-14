@@ -1,6 +1,6 @@
 #include "board/PumpMon.h"
+#include "system/Fmt.h"
 
-#include <stdio.h>
 
 #include "system/Arduino_h417.h"
 #include "system/Debug.h"
@@ -137,23 +137,23 @@ Ladder::Status PumpMon::verify(char *detail, size_t n)
 {
     task();
     if (s_st == St::Down || s_st == St::Off) {
-        snprintf(detail, n, "ADC1 %s", s_why);
+        Fmt::format(detail, n, "ADC1 %s", s_why);
         return Ladder::FAIL;
     }
     if (!s_have) {
-        snprintf(detail, n, s_st == St::Stab || s_st == St::RstCal || s_st == St::Cal ? "ADC1 calibrating"
+        Fmt::format(detail, n, s_st == St::Stab || s_st == St::RstCal || s_st == St::Cal ? "ADC1 calibrating"
                                                                                        : "first reading");
         return Ladder::WAIT;
     }
     const bool clk = (RCC->HB2PCENR & RCC_HB2Periph_ADC1) != 0u;
     const bool on  = (ADC1->CTLR2 & ADC_ADON) != 0u;
     if (!clk || !on || pinModeRead(PIN_CHR_PMP_VMON) != INPUT_ANALOG) {
-        snprintf(detail, n, "ADC1 clk %u on %u, CHR_PMP_VMON analog %u", clk, on,
+        Fmt::format(detail, n, "ADC1 clk %u on %u, CHR_PMP_VMON analog %u", clk, on,
                  pinModeRead(PIN_CHR_PMP_VMON) == INPUT_ANALOG);
         return Ladder::FAIL;
     }
     char b[CFG_FIXED_WIDTH];
-    snprintf(detail, n, "CHR_PMP_VCC %s V, cal %u, %lu reads %lu timeouts",
+    Fmt::format(detail, n, "CHR_PMP_VCC %s V, cal %u, %lu reads %lu timeouts",
              Debug::fixed(b, sizeof(b), (int32_t)mvOf(s_code), 3), (unsigned)s_calCode, (unsigned long)s_convs,
              (unsigned long)s_timeouts);
     return s_timeouts ? Ladder::WARN : Ladder::OK;

@@ -1,6 +1,6 @@
 #include "board/Ovp.h"
+#include "system/Fmt.h"
 
-#include <stdio.h>
 #include <string.h>
 
 #include "board/Adc51701.h"
@@ -203,10 +203,10 @@ Ladder::Status Ovp::verify(char *detail, size_t n)
 {
     char a[12];
     if (!ready()) {
-        snprintf(detail, n, "TPC51701 down: OVP blind, 'en cos 1' refused");
+        Fmt::format(detail, n, "TPC51701 down: OVP blind, 'en cos 1' refused");
         return Ladder::FAIL;
     }
-    snprintf(detail, n, "limit %s V, K1 open, %lu samples %lu trips", Debug::fixed(a, sizeof(a), (int32_t)s_limitMv, 3),
+    Fmt::format(detail, n, "limit %s V, K1 open, %lu samples %lu trips", Debug::fixed(a, sizeof(a), (int32_t)s_limitMv, 3),
              (unsigned long)s_samples, (unsigned long)s_trips);
     return Ladder::OK;
 }

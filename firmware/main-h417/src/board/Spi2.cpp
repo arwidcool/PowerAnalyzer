@@ -1,6 +1,6 @@
 #include "board/Spi2.h"
+#include "system/Fmt.h"
 
-#include <stdio.h>
 #include <string.h>
 
 #include "system/Arduino_h417.h"
@@ -106,10 +106,10 @@ Ladder::Status verify(char *detail, size_t n)
     const bool dma  = (SPI2->CTLR2 & (SPI_CTLR2_TXDMAEN | SPI_CTLR2_RXDMAEN)) == (SPI_CTLR2_TXDMAEN | SPI_CTLR2_RXDMAEN);
     const bool sck  = pinModeRead(PIN_SCK) == ALTERNATE && pinModeRead(PIN_MOSI) == ALTERNATE;
     if (!clk || !mstr || !dma || !sck) {
-        snprintf(detail, n, "SPI2 clk %u master %u dma %u pins %s", clk, mstr, dma, sck ? "AF" : "NOT AF");
+        Fmt::format(detail, n, "SPI2 clk %u master %u dma %u pins %s", clk, mstr, dma, sck ? "AF" : "NOT AF");
         return Ladder::FAIL;
     }
-    snprintf(detail, n, "master, DMA1 ch%u/ch%u, %lu transfers %lu errors", kTx, kRx,
+    Fmt::format(detail, n, "master, DMA1 ch%u/ch%u, %lu transfers %lu errors", kTx, kRx,
              (unsigned long)s_transfers, (unsigned long)s_errors);
     return s_errors ? Ladder::WARN : Ladder::OK;
 }

@@ -1,6 +1,6 @@
 #include "board/SourceEnable.h"
+#include "system/Fmt.h"
 
-#include <stdio.h>
 #include <string.h>
 
 #include "system/Arduino_h417.h"
@@ -132,22 +132,22 @@ Ladder::Status SourceEnable::begin()
 Ladder::Status SourceEnable::verify(char *detail, size_t n)
 {
     if (pinModeRead(PIN_EN_LMR) != OUTPUT || (digitalRead(PIN_EN_LMR) != 0) != s_on) {
-        snprintf(detail, n, "EN_LMR not driven %s", s_on ? "high" : "low");
+        Fmt::format(detail, n, "EN_LMR not driven %s", s_on ? "high" : "low");
         return Ladder::FAIL;
     }
     if (pinModeRead(PIN_EN_COS) != OUTPUT || (digitalRead(PIN_EN_COS) != 0) != s_cos) {
-        snprintf(detail, n, "EN_COS not driven %s", s_cos ? "high" : "low");
+        Fmt::format(detail, n, "EN_COS not driven %s", s_cos ? "high" : "low");
         return Ladder::FAIL;
     }
     if (s_cos && !s_on) {
-        snprintf(detail, n, "EN_COS high with the buck off");
+        Fmt::format(detail, n, "EN_COS high with the buck off");
         return Ladder::FAIL;
     }
     if (!s_on && lmrGood()) {
-        snprintf(detail, n, "PG_LMR high with the buck off");
+        Fmt::format(detail, n, "PG_LMR high with the buck off");
         return Ladder::FAIL;
     }
-    snprintf(detail, n, "EN_LMR %s, PG_LMR %s, EN_COS %s", s_on ? "high" : "low", lmrGood() ? "high" : "low",
+    Fmt::format(detail, n, "EN_LMR %s, PG_LMR %s, EN_COS %s", s_on ? "high" : "low", lmrGood() ? "high" : "low",
              s_cos ? "high" : "low");
     return Ladder::OK;
 }

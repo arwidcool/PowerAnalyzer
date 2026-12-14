@@ -1,9 +1,9 @@
 #include "system/Debug.h"
 
 #include <stdarg.h>
-#include <stdio.h>
 #include <string.h>
 
+#include "system/Fmt.h"
 #include "system/Hal.h"
 
 namespace Debug {
@@ -37,7 +37,7 @@ void writeLine(const char *s)
 static void emit(const char *fmt, va_list ap)
 {
     char      b[CFG_DEBUG_LINE_MAX];
-    const int len = vsnprintf(b, sizeof(b), fmt, ap);
+    const int len = Fmt::vformat(b, sizeof(b), fmt, ap);
 
     if (len <= 0) {
         return;
@@ -83,7 +83,7 @@ void row(const char *phase, const char *name, const char *status,
         Debug::printf("[%-5s] %-17s%-4s%10s", phase, name, status, "--");
     } else {
         char t[12];
-        snprintf(t, sizeof(t), "%lu.%lu", (unsigned long)(time01ms / 10u),
+        Fmt::format(t, sizeof(t), "%lu.%lu", (unsigned long)(time01ms / 10u),
                  (unsigned long)(time01ms % 10u));
         Debug::printf("[%-5s] %-17s%-4s%7s ms", phase, name, status, t);
     }
@@ -115,9 +115,9 @@ char *fixed(char *buf, size_t n, int32_t value, uint8_t decimals)
     const uint32_t mag = neg ? (uint32_t)(-(int64_t)value) : (uint32_t)value;
 
     if (decimals == 0u) {
-        snprintf(buf, n, "%s%lu", neg ? "-" : "", (unsigned long)mag);
+        Fmt::format(buf, n, "%s%lu", neg ? "-" : "", (unsigned long)mag);
     } else {
-        snprintf(buf, n, "%s%lu.%0*lu", neg ? "-" : "",
+        Fmt::format(buf, n, "%s%lu.%0*lu", neg ? "-" : "",
                  (unsigned long)(mag / scale), (int)decimals,
                  (unsigned long)(mag % scale));
     }
