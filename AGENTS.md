@@ -108,3 +108,16 @@ Same structure as the Water Meter firmware projects:
 - When a result shows a problem, look it up in the past runs before deciding its cause or the next test.
 - Enforced by `SMU/tools/past_work_hook.py`: matching past rows on every request and every problem output, and a
   block before the first bench action of a session until a run log was read.
+
+## One master record, no stale notes (owner, 2026-12-14)
+
+- The master record of what is done, open and fixed: `docs/bringup/RESULTS.md`, the run logs (`*-run-log.md`)
+  and `SMU/WORKLOG.md`. Memory notes, `SMU/notes/`, reports and plans are history and must agree with it.
+- Every fix or result goes into the master the same turn, and every other note on that topic is updated in the
+  same turn: memory notes and their MEMORY.md line, notes, plans, the run log's own "Open" lines.
+- Every status, progress or next-steps answer comes from the master only. Check each item called open against
+  its run log row first.
+- A line that is really still open while the master looks closed gets `status-ok` on it.
+- Enforced by `SMU/tools/status_sync.py`: on every status question it injects the master and any stale notes; on
+  the first prompt of a session it runs the audit; at Stop it blocks once when the master changed and a note on
+  the same topic still says open. Audit by hand: `python tools/status_sync.py audit` (run from SMU).

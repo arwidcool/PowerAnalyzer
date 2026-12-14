@@ -31,7 +31,7 @@ Proof (new ChargePump module: TIM11 PWM on CHRG_PWM, 250 kHz 15 %; `pump`, `rang
 | `range high` (both bypasses on) | 0.996 V, 35 mV pp | 4.960 V, 45 mV pp |
 | `range low` (both off, pump on) | | 3.97-5.1 V, 130 Hz again |
 
-Open [I]: the low range (light loads, auto range) still oscillates. Needs a CV-loop fix valid with 202 R in series.
+Open [I] at the time: the low range (light loads, auto range) still oscillated. FIXED on the bench 12-13 by the CV-loop and VPRE caps: RESULTS.md S4 fix-b and the sweeps below.
 
 ## 4.4 Fix found in the model (2026-12-13, overnight)
 
