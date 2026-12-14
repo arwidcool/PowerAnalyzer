@@ -24,7 +24,7 @@ Captures and graphs: [FIGURES.md](FIGURES.md). How this was rebuilt and what sta
 | S7 | Charge pump and range FETs | Done 12-14 | [S7-run-log.md](S7-run-log.md) | 7.8 -3.9 %; pump 8.46 V above VLDO at 15 V (accepted) |
 | S8 | Hardware auto-range | Done 12-14 | [S8-run-log.md](S8-run-log.md) | full up-range time (parked) |
 | S9 | CC limit | Done 12-14 | [S9-run-log.md](S9-run-log.md) | 9.2 1 A, 9.3 2.9 A, 9.4 handover, 9.5 range edge PASS; 9.6 FAIL thermal at 3 V / 3 A (96 °C in 40 s, no heatsink); with heatsink PASS, 83 °C settled at 5.3 W; 0 V / 3 A needs an LDO power limit (F22, 5 W) (KP CR mode fights the CC loop: use CC/CV modes); 9.1 CC offset +2.3-2.9 mA at low limits (S14); supply drop logs no fault; low limits not held in a hard short (foldback ~67 mA) |
-| F27 | V5F main core firmware, first flash | 12-14, in progress: SPI2 stall after flash fixed (display DMA on DMA2, SPI2 restart), 2 flashes PASS, CV 1/5/10 V PASS on the Keithley; ramp follows the current limit, no trip at 20 mA | [F27-run-log.md](F27-run-log.md) | no panel yet (TE, screen, shot wait); fonts with card not run |
+| F27 | V5F main core firmware, first flash | 12-14, in progress: SPI2 stall after flash fixed (display DMA on DMA2, SPI2 restart), 2 flashes PASS, CV 1/5/10 V PASS on the Keithley; ramp follows the current limit, no trip at 20 mA; current limit holds at 100 / 50 / 20 mA with the KP in CV (20 mA is ~22.3 mA real, S9 offset) | [F27-run-log.md](F27-run-log.md) | no panel yet (TE, screen, shot wait); fonts with card not run |
 | S10-S19 | | Not started | | |
 
 ## S0 MCU bring-up, 2026-12-12 to 12-13
@@ -311,4 +311,5 @@ Low/mid falls with voltage because of the INA240 input bias step above ~3.5 V. M
 11. Hold release point (~24 mA) and hold timing uncalibrated.
 12. ADS1115 and zero-load calibration (S14).
 13. 2 h soak and hot/cold run (S0); main firmware clock choice (400/100 vs 400/200).
-14. S9-S19 not started.
+14. S10-S19 not started (S9 done 12-14).
+15. Board rework (10 changes, rework guide) parked to the end by the owner 12-14: not blocking; S14 calibration after it.
