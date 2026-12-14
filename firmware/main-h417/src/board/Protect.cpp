@@ -2,6 +2,7 @@
 
 #include "board/Adc51701.h"
 #include "board/ProtectLogic.h"
+#include "board/RailMon.h"
 #include "board/Relay.h"
 #include "board/Setpoints.h"
 #include "board/SourceEnable.h"
@@ -149,6 +150,13 @@ void Protect::task()
     if (!s_reqOpen && (uint32_t)(now - s_reqMs) >= CFG_SUPPLY_PERIOD_MS && Adc51701::read(CFG_ADC_CH_PSU, onVin, nullptr)) {
         s_reqOpen = true;
         s_reqMs   = now;
+    }
+    uint32_t pa6;
+    if ((!s_haveVin || (uint32_t)(now - s_vinMs) > CFG_SUPPLY_MAX_AGE_MS) && RailMon::vinMv(pa6, CFG_RAILS_MAX_AGE_MS)) {
+        s_vinMv   = pa6;   /* S15: the TPC51701 reading is missing: the MCU's own PSU_VMON reading stands in */
+        s_vinMs   = now;
+        s_haveVin = true;
+        s_low.update(pa6);
     }
     if (!SourceEnable::lmrOn()) {
         s_latched = false;

@@ -25,7 +25,7 @@ static_assert((PIN_TE & 15u) >= 8u && (PIN_TE & 15u) != kRdyBit, "TE shares EXTI
 const uint8_t     kPga[4]  = {CFG_ADS_PGA_AIN0, CFG_ADS_PGA_AIN1, CFG_ADS_PGA_AIN2, CFG_ADS_PGA_AIN3};
 const char *const kNet[4]  = {"SENSE_DIV", "OUT_DIV", "SENSE-", "+2.5_VREF"};
 
-enum class St : uint8_t { Off, Init, Idle, Next, Cfg, Conv, Read };
+enum class St : uint8_t { Off, Init, Idle, Next, Cfg, Conv, Read, SCfg, SCfgW, Stream, SRead, Stop, StopW, StopWait };
 
 /* boot: RDY mode, then read Config, Lo_thresh, Hi_thresh back */
 struct Op {
@@ -66,6 +66,10 @@ Ads1115::ScanFn   s_scanFn;
 void             *s_scanCtx;
 uint32_t          s_scans;
 uint32_t          s_scanFails;
+bool              s_want;           /* S13: stream AIN0 whenever no scan runs */
+uint32_t          s_tStream;        /* last RDY edge seen or stream start */
+uint32_t          s_streamN;
+uint32_t          s_streamLost;
 
 int16_t           s_code[4];
 uint32_t          s_tMs[4];
@@ -100,7 +104,7 @@ uint16_t cfgFor(uint8_t ch)
 
 void scanEnd(bool ok)
 {
-    s_st      = St::Idle;
+    s_st      = s_want ? St::SCfg : St::Idle;
     s_pending = 0u;
     if (!ok) {
         s_scanFails++;
@@ -156,6 +160,28 @@ void after(bool ok)
             s_st = St::Next;
         }
         return;
+    case St::SCfgW:
+        if (!ok) {
+            s_want = false;
+            s_st   = St::Idle;
+            return;
+        }
+        s_tStream = millis();
+        s_st      = St::Stream;
+        return;
+    case St::SRead:
+        if (ok) {
+            s_code[0] = (int16_t)((s_opRx[0] << 8) | s_opRx[1]);
+            s_tMs[0]  = millis();
+            s_valid   = (uint8_t)(s_valid | 1u);
+            s_streamN++;
+        }
+        s_st = St::Stream;
+        return;
+    case St::StopW:
+        s_tStream = millis();                           /* stop time */
+        s_st      = ok ? St::StopWait : St::Idle;
+        return;
     default:
         return;
     }
@@ -183,6 +209,47 @@ void issue()
         }
         return;
     }
+    case St::Idle:
+        if (s_want && s_up) {
+            s_st = St::SCfg;
+        }
+        return;
+    case St::SCfg:
+        if (!s_want) {
+            s_st = St::Idle;
+        } else if (startWrite(CFG_ADS_REG_CFG, CFG_ADS_STREAM_CFG)) {
+            s_rdy      = false;
+            s_inFlight = true;
+            s_st       = St::SCfgW;
+        }
+        return;
+    case St::Stream:
+        if (!s_want || s_pending) {                     /* off, or a scan wants the chip */
+            s_st = St::Stop;
+        } else if (s_rdy) {
+            if (startRead(CFG_ADS_REG_CONV)) {
+                s_rdy      = false;
+                s_tStream  = millis();
+                s_inFlight = true;
+                s_st       = St::SRead;
+            }
+        } else if ((uint32_t)(millis() - s_tStream) > CFG_ADS_STREAM_TIMEOUT_MS) {
+            s_streamLost++;
+            s_want = false;
+            s_st   = St::Stop;
+        }
+        return;
+    case St::Stop:                                      /* power down: the next conversion is the scan's own */
+        if (startWrite(CFG_ADS_REG_CFG, (uint16_t)(CFG_ADS_STREAM_CFG | CFG_ADS_MODE_SINGLE))) {
+            s_inFlight = true;
+            s_st       = St::StopW;
+        }
+        return;
+    case St::StopWait:
+        if ((uint32_t)(millis() - s_tStream) >= CFG_ADS_STOP_MS) {
+            s_st = s_pending ? St::Next : St::Idle;
+        }
+        return;
     case St::Conv: {
         const bool late = (uint32_t)(millis() - s_t0) >= CFG_ADS_CONV_TIMEOUT_MS;
         if (!s_rdy && !late) {
@@ -321,7 +388,7 @@ void task()
         s_opDone   = false;
         after(s_opOk);
     }
-    if ((s_st == St::Next || s_st == St::Conv) && (uint32_t)(millis() - s_scanT0) > CFG_ADS_SCAN_TIMEOUT_MS) {
+    if (s_pending && (s_st == St::Next || s_st == St::Conv || s_st == St::Stop || s_st == St::StopWait) && (uint32_t)(millis() - s_scanT0) > CFG_ADS_SCAN_TIMEOUT_MS) {
         scanEnd(false);                                 /* bus never free */
         return;
     }
@@ -331,18 +398,35 @@ void task()
 bool scan(uint8_t mask, ScanFn done, void *ctx)
 {
     mask &= 0x0Fu;
-    if (!s_up || s_st != St::Idle || mask == 0u) {
+    if (!s_up || (s_st != St::Idle && s_st != St::Stream) || mask == 0u) {
         return false;
     }
     s_pending = mask;
     s_scanFn  = done;
     s_scanCtx = ctx;
     s_scanT0  = millis();
-    s_st      = St::Next;
+    s_st      = s_st == St::Stream ? St::Stop : St::Next;   /* a running stream stops first */
     return true;
 }
 
-bool busy() { return s_st != St::Idle; }
+bool busy() { return s_st != St::Idle && s_st != St::Stream && s_st != St::SRead && s_st != St::SCfg && s_st != St::SCfgW; }
+
+bool streamStart()
+{
+    if (!s_up) {
+        return false;
+    }
+    s_want = true;
+    if (s_st == St::Idle) {
+        s_st = St::SCfg;
+    }
+    return true;
+}
+
+void streamStop() { s_want = false; }
+bool streaming() { return s_want && (s_st == St::Stream || s_st == St::SRead || s_st == St::SCfgW); }
+uint32_t streamCount() { return s_streamN; }
+uint32_t streamLost() { return s_streamLost; }
 bool up() { return s_up; }
 
 int32_t uv(uint8_t ch)

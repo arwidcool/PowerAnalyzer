@@ -27,7 +27,15 @@ const Spi2::Device kDac8551 = {PIN_DAC_SYNCH, 0u, 1u, CFG_DAC8551_MAX_HZ};
 volatile uint16_t s_vsetSent;      /* last code fully clocked into the DAC */
 volatile uint32_t s_vsetWrites;
 uint16_t          s_vsetWant;      /* the code being written now (a ramp step) */
-uint16_t          s_vsetTarget;    /* where the ramp is going */
+uint16_t          s_vsetTarget;    /* where the ramp is going: user code + sense trim */
+uint16_t          s_vsetUser;      /* S13: the code the console asked for */
+int32_t           s_trim;          /* S13: remote-sense trim, DAC codes */
+
+void applyTarget()
+{
+    const int32_t t = (int32_t)s_vsetUser + s_trim;
+    s_vsetTarget    = s_vsetUser == 0u ? 0u : (uint16_t)(t < 1 ? 1 : (t > 65535 ? 65535 : t));
+}
 uint32_t          s_rampUs;        /* micros() of the last ramp step */
 bool              s_vsetPending;
 bool              s_isetArmed;     /* ISET set from the console since power-up */
@@ -197,11 +205,22 @@ uint16_t Setpoints::codeForMv(uint32_t mv)
 
 void Setpoints::vsetRaw(uint16_t code)
 {
-    s_vsetTarget = code;   /* task() ramps s_vsetWant to it */
+    s_vsetUser = code;   /* task() ramps s_vsetWant to it */
+    applyTarget();
 }
+
+void Setpoints::vsetTrim(int32_t codes)
+{
+    s_trim = codes;
+    applyTarget();
+}
+
+uint16_t Setpoints::vsetUserCode() { return s_vsetUser; }
 
 void Setpoints::vsetNow0()
 {
+    s_vsetUser    = 0u;
+    s_trim        = 0;
     s_vsetTarget  = 0u;
     s_vsetWant    = 0u;
     s_vsetPending = true;

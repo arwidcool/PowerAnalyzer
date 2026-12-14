@@ -22,6 +22,7 @@
 #include "board/Ovp.h"
 #include "board/Pins.h"
 #include "board/PumpMon.h"
+#include "board/RailMon.h"
 #include "board/RangeCmp.h"
 #include "board/Relay.h"
 #include "board/SelfTest.h"
@@ -50,6 +51,7 @@ enum class Rung : uint8_t {
     PumpMon,
     RangeCmp,
     Acq,
+    RailMon,   /* S15 */
     Count,
     None = Ladder::kNoRung
 };
@@ -91,6 +93,8 @@ constexpr L::Step L::kSteps[] = {
   { r(Rung::RangeCmp),  Phase::Core,  "range cmp",   L::Degraded, r(Rung::Pins),    10, RangeCmp::begin, RangeCmp::verify, nullptr,         nullptr           },
 /* --- test stage S12: TPC51701 acquisition, TIM9 CNV + DMA1 ch7/ch8. Idle until 'acq start'. Degraded: single reads stay -- */
   { r(Rung::Acq),       Phase::Core,  "acq",         L::Degraded, r(Rung::Adc51701), 10, Acq::begin,  Acq::verify,       nullptr,            nullptr           },
+/* --- S15: PSU_VMON on ADC2 (VREFP = +2.5_VREF), PSU_OK, USB_DET, PD_OK. Degraded: 'rails' says no reading ---------- */
+  { r(Rung::RailMon),   Phase::Core,  "rail mon",    L::Degraded, r(Rung::Setpoints), CFG_RAILS_BOOT_BUDGET_MS, RailMon::begin, RailMon::verify, nullptr, nullptr },
 };
 /* clang-format on */
 

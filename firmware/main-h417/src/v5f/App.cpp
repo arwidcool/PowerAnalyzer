@@ -9,6 +9,8 @@
 #include "board/Ovp.h"
 #include "board/Protect.h"
 #include "board/PumpMon.h"
+#include "board/RailMon.h"
+#include "board/Sense.h"
 #include "board/RangeCmp.h"
 #include "board/Relay.h"
 #include "board/SelfTest.h"
@@ -65,6 +67,8 @@ void begin(uint64_t faults)
     Console::add(Fault::cmds, Fault::kCmdCount);
     Console::add(Protect::cmds, Protect::kCmdCount);
     Console::add(Acq::cmds, Acq::kCmdCount);   /* S12 */
+    Console::add(Sense::cmds, Sense::kCmdCount);     /* S13 */
+    Console::add(RailMon::cmds, RailMon::kCmdCount);   /* S15 */
     DisplayLink::begin();   /* V3F runs the display; this side publishes values and forwards 'lcd', 'shot' */
     Console::add(DisplayLink::cmds, DisplayLink::kCmdCount);
 }
@@ -83,6 +87,8 @@ void task()
     OutCurrent::task();   /* after Ovp: a due OVP sample goes first */
     Protect::task();      /* F21 rides on OutCurrent reads; supply-drop watch */
     PumpMon::task();
+    RailMon::task();   /* S15 */
+    Sense::task();     /* S13: after Ovp, so its limit check sees this pass */
     SelfTest::task();
     Relay::task();
     RangeCmp::task();

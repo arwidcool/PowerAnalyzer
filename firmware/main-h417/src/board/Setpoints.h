@@ -23,6 +23,8 @@ public:
 
     static void     vsetRaw(uint16_t code);   /* ramps at CFG_VSET_RAMP_* (firmware req #22) */
     static void     vsetNow0();               /* jump to 0: safe state only, EN_COS off first */
+    static void     vsetTrim(int32_t codes);  /* S13: remote-sense trim added to the console code, 0 when it is 0 */
+    static uint16_t vsetUserCode();           /* S13: the console code without the trim */
     static bool     vsetAtZero();             /* target 0 and 0 clocked into the DAC */
     static bool     isetArmed();              /* ISET set from the console since power-up */
     static void     isetRaw(uint16_t code);
