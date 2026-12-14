@@ -1,11 +1,15 @@
 #pragma once
-// Gfx - the framebuffer and its drawing calls (F23/F24). PORTABLE (board and PC).
+// Gfx - the drawing calls (F23/F24, OPT-V3F 12-15). PORTABLE (board and PC).
 //
-// The frame lives in RAM as RGB565, one uint16_t per pixel, row-major, in the logical (rotated) size, little-endian
-// in memory. Drawing only writes RAM and grows one dirty rectangle. task() flushes that rectangle: CASET/PASET/RAMWR
-// through Ili9488, then RGB565 -> RGB666 (3 bytes, colour in D7:D2) into two line buffers in turn, each sent with
-// LcdBus::data() (DMA on the board) while the other is filled. Never waits: one step per call when the bus is busy.
-// With TE alive (frames_te() moving) a flush starts only on a new TE edge, so small updates do not tear.
+// Gfx draws the logical (rotated) screen, w x h, into a target window: pixel (x, y) is stored at
+// buf[o0 + x * sx + y * sy] when (x, y) is inside the clip rectangle, and nowhere else. One call to target() sets it:
+//   - a whole-screen frame buffer (begin(): sx 1, sy w, clip = the screen), used by the PC and the screenshot;
+//   - one band of the panel (display/Frame): a few panel rows, strides that follow the panel's own scan order, RGB565
+//     big-endian so the DMA sends it to the bus as it is.
+// Screens are drawn by a scene function that draws everything every time; Frame calls it once per band with the
+// clip set to that band, so only the band's pixels are written. Drawing outside the clip costs a bounds test; a glyph
+// outside it is skipped without decoding.
+// Pixels: RGB565, one uint16_t each. swap = big-endian in memory (high byte first on an 8-bit bus).
 
 #include <stdint.h>
 
@@ -20,13 +24,19 @@ public:
         return (uint16_t)(((r & 0xF8u) << 8) | ((g & 0xFCu) << 3) | (b >> 3));
     }
 
-    // fb: w * h pixels. buf: two line buffers, bytes >= 2 * 3 * px, 4-byte aligned. order 0 = R,G,B on the bus.
-    void begin(uint16_t *fb, uint16_t w, uint16_t h, uint8_t *buf, uint32_t bufBytes, uint8_t order);
+    // Whole-screen frame buffer: w * h pixels, row-major, little-endian.
+    void begin(uint16_t *fb, uint16_t w, uint16_t h);
+    // Any window: screen w x h, pixel (x, y) at buf[o0 + x * sx + y * sy], drawn only inside x0..x1, y0..y1
+    // (inclusive, already inside the screen). swap: store big-endian.
+    void target(uint16_t *buf, uint16_t w, uint16_t h, int32_t o0, int32_t sx, int32_t sy, int x0, int y0, int x1,
+                int y1, bool swap);
 
     uint16_t        w() const { return w_; }
     uint16_t        h() const { return h_; }
-    const uint16_t *fb() const { return fb_; }
+    const uint16_t *fb() const { return buf_; }               // begin() mode: the frame buffer
     uint32_t        bytes() const { return (uint32_t)w_ * h_ * 2u; }
+    bool            visible(int x, int y, int w, int h) const; // any part of the rectangle inside the clip
+    uint16_t        at(int x, int y) const;                    // the stored pixel (RGB565), 0 outside the clip
 
     void clear(uint16_t c) { fill(0, 0, (int)w_, (int)h_, c); }
     void fill(int x, int y, int w, int h, uint16_t c);
@@ -38,7 +48,7 @@ public:
     void line(int x0, int y0, int x1, int y1, uint16_t c);       // Bresenham
     void blit(int x, int y, int w, int h, const uint16_t *src);  // RGB565 image, row-major
 
-    // Text: UTF-8, 4-bit anti-aliased glyphs blended over the frame buffer (Fonts.h). y = top of the line box
+    // Text: UTF-8, 4-bit anti-aliased glyphs blended over what is there (Fonts.h). y = top of the line box
     // (Font::asc above the baseline, Font::desc below). Returns the x after the text. bg = kNone: nothing behind it.
     int num(int x, int y, const char *s, const Fonts::Font &f, uint16_t fg, uint16_t bg = kNone);
     static int numW(const char *s, const Fonts::Font &f);
@@ -46,30 +56,17 @@ public:
     int text(int x, int y, const char *s, uint16_t fg, uint16_t bg = kNone, uint8_t scale = 1);
     static int textW(const char *s, uint8_t scale = 1);
 
-    void markAll() { mark(0, 0, (int)w_, (int)h_); }
-    bool dirty() const { return dx1_ >= dx0_; }
-    bool flushing() const { return st_ != 0; }
-    void task();                                   // flush step; call every loop pass
-    uint32_t frames() const { return frames_; }    // flushes completed
-    uint32_t pixelsSent() const { return pxSent_; }
+    static uint16_t mix(uint16_t fg, uint16_t bg, uint32_t a);   // a/15 of fg over bg, a 1..14, exact rounding
 
 private:
-    void mark(int x, int y, int w, int h);
     int  draw(int x, int y, const char *s, const Fonts::Font &f, uint16_t fg, uint16_t bg, uint8_t scale);
     bool clip(int &x, int &y, int &w, int &h) const;
-    void convert(uint8_t k);
+    uint16_t *ptr(int x, int y) const { return buf_ + (o0_ + (int32_t)x * sx_ + (int32_t)y * sy_); }
+    uint16_t  st(uint16_t c) const { return swap_ ? (uint16_t)((c >> 8) | (c << 8)) : c; }
 
-    uint16_t *fb_ = nullptr;
+    uint16_t *buf_ = nullptr;
     uint16_t  w_ = 0, h_ = 0;
-    uint8_t  *buf_[2] = {nullptr, nullptr};
-    uint16_t  chunk_ = 0;                          // pixels per buffer
-    uint8_t   order_ = 0;
-    int       dx0_ = 0, dy0_ = 0, dx1_ = -1, dy1_ = -1;   // dirty, inclusive; empty when dx1 < dx0
-
-    uint8_t   st_ = 0;                             // 0 idle, 1 window, 2 stream
-    uint16_t  fx0_ = 0, fx1_ = 0, cx_ = 0, cy_ = 0;   // flush rect and cursor
-    uint32_t  left_ = 0;                           // pixels not yet converted
-    uint16_t  len_[2] = {0, 0};                    // bytes ready in each buffer; 0 = free
-    uint8_t   prep_ = 0, send_ = 0, inflight_ = 0xFF;
-    uint32_t  lastTe_ = 0, frames_ = 0, pxSent_ = 0;
+    int32_t   o0_ = 0, sx_ = 1, sy_ = 0;
+    int       cx0_ = 0, cy0_ = 0, cx1_ = -1, cy1_ = -1;   // clip, inclusive
+    bool      swap_ = false;
 };

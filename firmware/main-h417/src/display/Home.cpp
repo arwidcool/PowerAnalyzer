@@ -1,6 +1,8 @@
 #include "Place.h"
 #include "Home.h"
 
+#include <string.h>
+
 #include "Ui.h"
 
 // Ui helpers, shared with the test screens.
@@ -184,6 +186,47 @@ LCD_CODE void draw(Gfx &g, const View &v)
         }
         putC(g, bx + 46, 312, kBot[i], Fonts::kSmallT, i == 0 ? kText : kMuted);
     }
+}
+
+namespace {
+LCD_CODE bool diff(const char *a, const char *b) { return strcmp(a, b) != 0; }
+LCD_CODE bool diffP(const char *a, const char *b) { return diff(a ? a : "", b ? b : ""); }
+}  // namespace
+
+// Boxes from draw() above: status bar y 0-23, readouts 402 x 84 at y 28 and 116 split at the divider x 255, tiles
+// 199 x 82 at y 204, soft keys 66 wide at x 410.
+LCD_CODE uint8_t changed(const View &a, const View &b, Frame::Rect *out)
+{
+    uint8_t n = 0;
+    if (diff(a.out, b.out) || a.outOn != b.outOn || diff(a.mode, b.mode) || diffP(a.pills[0], b.pills[0]) ||
+        diffP(a.pills[1], b.pills[1]) || diffP(a.pills[2], b.pills[2])) {
+        out[n++] = Frame::Rect{0, 0, 480, 24};
+    }
+    if (diff(a.v, b.v)) {
+        out[n++] = Frame::Rect{4, 28, 251, 84};
+    }
+    if (diff(a.vset, b.vset)) {
+        out[n++] = Frame::Rect{256, 28, 150, 84};
+    }
+    if (diff(a.i, b.i) || diff(a.iUnit, b.iUnit)) {
+        out[n++] = Frame::Rect{4, 116, 251, 84};
+    }
+    if (diff(a.lim, b.lim) || diff(a.limUnit, b.limUnit)) {
+        out[n++] = Frame::Rect{256, 116, 150, 84};
+    }
+    if (diff(a.p, b.p) || diff(a.pUnit, b.pUnit) || diff(a.pNote, b.pNote)) {
+        out[n++] = Frame::Rect{4, 204, 199, 82};
+    }
+    if (diff(a.e, b.e) || diff(a.eUnit, b.eUnit) || diff(a.eNote, b.eNote)) {
+        out[n++] = Frame::Rect{207, 204, 199, 82};
+    }
+    if (diff(a.rangeMode, b.rangeMode) || diff(a.range, b.range)) {
+        out[n++] = Frame::Rect{410, 28, 66, 84};
+    }
+    if (a.hold != b.hold) {
+        out[n++] = Frame::Rect{410, 204, 66, 82};
+    }
+    return n;
 }
 
 }  // namespace Home

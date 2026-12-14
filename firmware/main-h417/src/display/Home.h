@@ -5,6 +5,7 @@
 
 #include <stdint.h>
 
+#include "Frame.h"
 #include "Gfx.h"
 
 namespace Home {
@@ -30,5 +31,11 @@ struct View {
 extern const View kMockup;
 
 void draw(Gfx &g, const View &v);
+
+// The screen parts whose text differs between a and b (status bar, each half of a readout card, a tile, a soft key).
+// Returns how many rectangles it wrote to out (at most kParts). Drawing only these with draw() gives the same picture
+// as drawing everything.
+constexpr uint8_t kParts = 9;
+uint8_t changed(const View &a, const View &b, Frame::Rect *out);
 
 }  // namespace Home

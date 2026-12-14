@@ -7,6 +7,7 @@
 
 #include "LcdBus.h"
 #include "display/FontPack.h"
+#include "display/Frame.h"
 #include "display/Gfx.h"
 #include "display/Home.h"
 #include "display/Ili9488.h"
@@ -25,14 +26,15 @@ namespace {
 constexpr uint16_t kW = (CFG_LCD_ROTATION & 1u) ? CFG_LCD_H : CFG_LCD_W;   /* logical, after rotation */
 constexpr uint16_t kH = (CFG_LCD_ROTATION & 1u) ? CFG_LCD_W : CFG_LCD_H;
 
-/* Framebuffer: RGB565, 307200 B in V3F .bss = the 512 KB shared SRAM (DATA/DUAL_CORE.md 2): the LCD DMA and the
- * V5F console DMA ('shot') both reach it. */
-uint16_t s_fb[(uint32_t)CFG_LCD_W * CFG_LCD_H] __attribute__((aligned(4)));
-uint8_t  s_line[2u * 3u * CFG_LCD_FLUSH_PX] __attribute__((aligned(4)));
-Gfx      s_gfx;
+/* No frame buffer (OPT-V3F 12-15): display/Frame draws each frame in bands into these two buffers and the DMA sends
+ * one while the next is drawn. V3F .bss = the 512 KB shared SRAM: the LCD DMA and the V5F console DMA ('shot') reach
+ * it. A shot draws its rows here too (Frame::shot). */
+uint16_t s_band[2u * CFG_LCD_BAND_PX] __attribute__((aligned(4)));
+static_assert(CFG_LCD_BAND_PX >= 2u * (kW > kH ? kW : kH), "a band holds at least two panel rows");
 
-const Ili9488::Config kCfg = {CFG_LCD_W, CFG_LCD_H, CFG_LCD_ROTATION, CFG_LCD_BGR, CFG_LCD_INVERT, CFG_LCD_FRMCTR1,
-                              CFG_LCD_RTNA, CFG_LCD_RESET_LOW_MS, CFG_LCD_RESET_WAIT_MS, CFG_LCD_SLPOUT_WAIT_MS};
+const Ili9488::Config kCfg = {CFG_LCD_W, CFG_LCD_H, CFG_LCD_ROTATION, CFG_LCD_SCAN_ORDER, CFG_LCD_BGR, CFG_LCD_INVERT,
+                              CFG_LCD_FRMCTR1, CFG_LCD_RTNA, CFG_LCD_RESET_LOW_MS, CFG_LCD_RESET_WAIT_MS,
+                              CFG_LCD_SLPOUT_WAIT_MS};
 
 enum class Show : uint8_t { Boot, Fault, Live, Static };
 
@@ -42,6 +44,15 @@ uint32_t    s_reqSeq;
 uint32_t    s_drawnAt;
 Home::View  s_view, s_shown;
 const char *s_screen = "boot";
+uint16_t    s_shotY;          /* first row of the next shot band; 0 = no shot sequence running */
+uint32_t    s_shotAt;
+
+/* ---- scenes: the whole screen, drawn again for every band ---- */
+
+void sceneGround(Gfx &g, const void *) { g.clear(Ui::kGround); }
+void sceneFault(Gfx &g, const void *) { g.clear(CFG_LCD_FAULT_RGB565); }   /* no font in flash: a plain colour */
+void sceneHome(Gfx &g, const void *v) { Home::draw(g, *static_cast<const Home::View *>(v)); }
+void sceneTest(Gfx &g, const void *s) { static_cast<const TestScreens::Screen *>(s)->draw(g); }
 
 /* ---- small formatter: no printf on this core ---- */
 
@@ -157,8 +168,6 @@ void viewFrom(const Live &l, Home::View &v)
     copy(v.range, sizeof(v.range), kRange[l.range < 4u ? l.range : 0u]);
 }
 
-bool sameView(const Home::View &a, const Home::View &b) { return memcmp(&a, &b, sizeof(Home::View)) == 0; }
-
 void publishScreen(const char *name)
 {
     s_screen = name;
@@ -169,6 +178,30 @@ void publishScreen(const char *name)
         }
     }
     g_mailbox.disp.screen[sizeof(g_mailbox.disp.screen) - 1u] = '\0';
+}
+
+void showLive()
+{
+    s_show    = Show::Live;
+    s_drawnAt = millis() - CFG_LCD_FRAME_MS;
+    Live l;
+    if (!readLive(l)) {
+        memset(&l, 0, sizeof(l));
+    }
+    viewFrom(l, s_view);
+    s_shown = s_view;
+    Frame::animate(false);
+    Frame::show(sceneHome, &s_shown);
+}
+
+/* Shot band: V5F sends what fb_addr / fb_bytes / fb_w / fb_h say when it gets the ack (v5f/DisplayLink). */
+void publishShot(const uint8_t *p, uint16_t rows, uint32_t bytes)
+{
+    SharedDisp &d = g_mailbox.disp;
+    d.fb_addr  = (uint32_t)(uintptr_t)p;
+    d.fb_bytes = bytes;
+    d.fb_w     = kW;
+    d.fb_h     = rows;
 }
 
 /* One request from V5F, if a new one is posted: read once, answered once. */
@@ -192,38 +225,53 @@ void request()
         const TestScreens::Screen *s = TestScreens::find(name);
         if (s == nullptr) {
             ack = Mbox::kAckUnknown;
-        } else if (s_held) {
+        } else if (s_held || s_shotY != 0u) {
             ack = Mbox::kAckBusy;
         } else if (strcmp(s->name, "home") == 0) {
-            s_show    = Show::Live;
-            s_drawnAt = millis() - CFG_LCD_FRAME_MS;
-            memset(&s_shown, 0xFF, sizeof(s_shown));   /* forces a redraw */
+            showLive();
             publishScreen(s->name);
         } else {
-            s->draw(s_gfx);
+            Frame::show(sceneTest, s);
+            Frame::animate(s->animated);
+            if (s->animated) {
+                Frame::clearStats();
+            }
             s_show = Show::Static;
             publishScreen(s->name);
         }
         break;
     }
     case Mbox::kReqInit:
-        if (s_gfx.flushing() || LcdBus::busy()) {
+        if (Frame::busy() || LcdBus::busy() || s_held) {
             ack = Mbox::kAckBusy;
         } else {
             Ili9488::begin(kCfg, millis());
-            s_gfx.markAll();
+            Frame::dirtyAll();
         }
         break;
     case Mbox::kReqBl:
-        ack = Ili9488::brightness(arg) ? Mbox::kAckOk : Mbox::kAckNoPanel;
+        ack = (!Frame::busy() && Ili9488::brightness(arg)) ? Mbox::kAckOk : Mbox::kAckNoPanel;
         break;
     case Mbox::kReqHold:
-        if (arg != 0u && s_gfx.flushing()) {
-            ack = Mbox::kAckBusy;   /* V5F asks again: the frame is frozen only between flushes */
-        } else {
-            s_held = arg != 0u;
-            g_mailbox.disp.held = s_held ? 1u : 0u;
+        /* 'shot': one band of rows per request, the next band at the next request; the screen stays frozen until
+         * the last band or CFG_SHOT_SEQ_MS without a request (tools/shot_rx.py asks for every band). */
+        if (arg != 0u) {
+            uint16_t       rows  = 0;
+            uint32_t       bytes = 0;
+            const uint8_t *p     = Frame::busy() ? nullptr : Frame::shot(s_shotY, rows, bytes);
+            if (p == nullptr) {
+                ack = Mbox::kAckBusy;   /* V5F asks again: a frame is going out */
+            } else {
+                publishShot(p, rows, bytes);
+                s_held = true;
+            }
+        } else if (s_held) {
+            s_held   = false;
+            s_shotY  = (uint16_t)(s_shotY + g_mailbox.disp.fb_h);
+            s_shotY  = s_shotY >= kH ? 0u : s_shotY;
+            s_shotAt = millis();
         }
+        g_mailbox.disp.held = s_held ? 1u : 0u;
         break;
     default:
         ack = Mbox::kAckUnknown;
@@ -245,21 +293,20 @@ void fonts()
     d.fonts_bytes = SdFonts::bytes();
     d.sd_blocks   = SdFonts::volumeBlocks();
     if (SdFonts::status() != FontPack::Status::Ok) {
-        s_gfx.clear(CFG_LCD_FAULT_RGB565);   /* no font in flash: a plain colour says "fault", V5F logs why */
+        Frame::show(sceneFault, nullptr);   /* V5F logs why */
         s_show = Show::Fault;
         publishScreen("fault");
         return;
     }
-    s_show    = Show::Live;
-    s_drawnAt = millis() - CFG_LCD_FRAME_MS;
-    memset(&s_shown, 0xFF, sizeof(s_shown));
+    showLive();
     publishScreen("home");
 }
 
+/* The live home screen: every CFG_LCD_FRAME_MS, only the parts whose text changed go out. */
 void live()
 {
-    if (s_show != Show::Live || s_held || s_gfx.flushing()) {
-        return;
+    if (s_show != Show::Live || s_held || s_shotY != 0u || Frame::busy()) {
+        return;   /* s_shown is the scene's data: never changed while a frame or a shot draws it */
     }
     const uint32_t now = millis();
     if (now - s_drawnAt < CFG_LCD_FRAME_MS) {
@@ -271,22 +318,23 @@ void live()
     }
     viewFrom(l, s_view);
     s_drawnAt = now;
-    if (sameView(s_view, s_shown)) {
+    Frame::Rect r[Home::kParts];
+    const uint8_t n = Home::changed(s_shown, s_view, r);
+    if (n == 0u) {
         return;
     }
-    Home::draw(s_gfx, s_view);
     s_shown = s_view;
+    for (uint8_t i = 0; i < n; i++) {
+        Frame::dirty(r[i]);
+    }
 }
 
 void publishStatic()
 {
     SharedDisp &d = g_mailbox.disp;
-    d.fb_addr  = (uint32_t)(uintptr_t)s_fb;
-    d.fb_bytes = s_gfx.bytes();
-    d.fb_w     = kW;
-    d.fb_h     = kH;
-    d.v3f_hz   = SystemCoreClock;
-    uint8_t o  = 0;
+    publishShot(reinterpret_cast<const uint8_t *>(s_band), Frame::shotRows(), (uint32_t)kW * Frame::shotRows() * 2u);
+    d.v3f_hz  = SystemCoreClock;
+    uint8_t o = 0;
     for (uint8_t i = 0; i < TestScreens::kCount; i++) {
         const char *n = TestScreens::kScreens[i].name;
         const size_t len = strlen(n);
@@ -309,8 +357,8 @@ namespace Panel {
 
 void pinsBeforeWake()
 {
-    s_gfx.begin(s_fb, kW, kH, s_line, sizeof(s_line), CFG_LCD_BYTE_ORDER);
-    s_gfx.clear(Ui::kGround);
+    Frame::begin(s_band, sizeof(s_band) / 2u, kW, kH, CFG_LCD_ROTATION, CFG_LCD_SCAN_ORDER != 0u, micros);
+    Frame::show(sceneGround, nullptr);   /* the boot frame goes out once the panel is up */
     LcdBus::begin();   /* FSMC, DMA2 ch1 interrupt, TE line, OE_BUF: shared RCC/GPIO/AFIO/EXTI writes */
 }
 
@@ -319,20 +367,24 @@ void start()
     publishStatic();
     publishScreen(s_screen);
     Ili9488::begin(kCfg, millis());
-    s_gfx.markAll();   /* the boot frame goes out once the panel is up */
 }
 
 void task()
 {
     const uint32_t now = millis();
     Ili9488::task(now);
-    s_gfx.task();
     request();
+    if (s_shotY != 0u && !s_held && now - s_shotAt > CFG_SHOT_SEQ_MS) {
+        s_shotY = 0u;   /* shot sequence abandoned: the screen runs again */
+    }
     fonts();
     live();
+    if (!s_held) {
+        Frame::task();   /* the band memory is the shot's while V5F sends it */
+    }
     SharedDisp &d = g_mailbox.disp;
     d.panel       = (uint8_t)Ili9488::state();
-    d.flushes     = s_gfx.frames();
+    d.flushes     = Frame::stats().frames;
     d.live        = s_show == Show::Live ? 1u : 0u;
 }
 

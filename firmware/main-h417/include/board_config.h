@@ -327,12 +327,22 @@
 #define CFG_LCD_BGR                 1u   /* MADCTL D3: panel colour filter order [I] bench check: 'lcd screen bars' */
 #define CFG_LCD_INVERT              0u   /* 1 = INVON (21h) [I] bench check: 'bars' white must read white */
 #define CFG_LCD_BYTE_ORDER          0u   /* bytes per pixel on the bus: 0 = R,G,B (ILI9488 4.7.3.2), 1 = B,G,R [I] */
-#define CFG_LCD_FRMCTR1          0x10u   /* B1h p1: FRS 0001, DIVA 00 = 30.38 Hz, 29.17 Hz with TE on (ILI9488 5.3.2) */
+/* OPT-V3F: the panel refresh is the frame clock (one frame per TE edge), so it must be at least 30 Hz. FRS 0001 gave
+ * 29.17 Hz with TE (F23 note): under 30 fps. FRS 0010 = 32.17 Hz nominal, about 30.9 Hz with TE [I] (ILI9488 5.3.2).
+ * [HW] 'lcd te' must read >= 30.0 Hz; if not, 0x30 (34.29 Hz nominal). */
+#define CFG_LCD_FRMCTR1          0x20u   /* B1h p1: FRS 0010, DIVA 00 */
 #define CFG_LCD_RTNA             0x11u   /* B1h p2: default */
 #define CFG_LCD_RESET_LOW_MS        1u   /* tRW >= 10 us (ILI9488 13.4) */
 #define CFG_LCD_RESET_WAIT_MS     120u   /* tRT <= 120 ms (ILI9488 13.4) */
 #define CFG_LCD_SLPOUT_WAIT_MS    120u   /* 5 ms min before the next command (ILI9488 5.2.13); 120 ms before DISPON */
-#define CFG_LCD_FLUSH_PX          480u   /* pixels converted per DMA piece (one landscape line), two buffers */
+/* ---- OPT-V3F display (12-15): band drawing, no frame buffer. src/display/Frame.h, reports/OPT-V3F-display-report.md */
+#define CFG_LCD_BAND_PX         7680u   /* pixels per band buffer, two buffers (30 KB): 24 panel rows of 320 */
+#define CFG_LCD_SCAN_ORDER         1u   /* 1 = bands in the panel's refresh order (MADCTL without MV): no tearing.
+                                           0 = logical rows with the rotation in MADCTL (F23) [HW] */
+#define CFG_LCD_FRAME_BUDGET_US 25000u  /* owner: 30 fps with >= 20 % margin. Frames over it are counted */
+#define CFG_LCD_TE_FALLBACK_US  33333u  /* no TE edges seen: one frame per this */
+#define CFG_SHOT_SEQ_MS         3000u   /* 'shot' bands: no next request for this long ends the sequence */
+/* ---- end OPT-V3F band drawing ---- */
 
 /* FSMC bank 1 NE1 = CSX (PD7), NWE = WRX (PD5), A19 = D/CX (PE3), D0-D7. All AF12 (DS0 AF table). RD is tied high. */
 #define CFG_LCD_FSMC_AF            12u
