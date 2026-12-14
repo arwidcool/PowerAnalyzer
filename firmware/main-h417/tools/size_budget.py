@@ -29,7 +29,7 @@ ALLOW = {
 RAM_MAX = 16 * 1024
 ALLOW_RAM = {
     "(anonymous namespace)::s_band": "V3F LCD band buffers, two (display/Frame): replaced the 300 KB screen copy (OPT-V3F)",
-    "(anonymous namespace)::s_pack": "V3F font pack from the SD card; MEMORY_MAP open item 5 (sized 64 KB for a 46 KB file)",
+    "(anonymous namespace)::s_pack": "V3F font pack from the SD card: 48 KB for the 46.6 KB FONTS.BIN (OPT-V3F, was 64 KB)",
     "(anonymous namespace)::s_acqRx": "V5F S12 acquisition RX DMA ring, 16384 frames = 20 ms at 800 kSPS (DTCM)",
     "(anonymous namespace)::s_acqTx": "V5F S12 acquisition CFG word DMA ring, one per RX frame (DTCM)",
 }

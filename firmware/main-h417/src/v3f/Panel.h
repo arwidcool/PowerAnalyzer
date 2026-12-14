@@ -1,5 +1,5 @@
 /*
- * v3f/Panel.h - the display, run by the V3F core (owner 2026-12-14): framebuffer, panel, live home screen.
+ * v3f/Panel.h - the display, run by the V3F core (owner 2026-12-14): band drawing (no frame buffer), panel, live home screen.
  *
  * Boot: pinsBeforeWake() (FSMC bus, TE line, buffer enable: shared registers), then start() after the wake starts the
  * panel reset and init script. Until the fonts are in (v3f/SdFonts) the panel shows the ground colour; with no

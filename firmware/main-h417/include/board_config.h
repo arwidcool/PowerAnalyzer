@@ -318,7 +318,7 @@
 
 /* ============================================================ */
 /*  F23/F24 display: ILI9488 (ER-TFT035-6) on FSMC bank 1,       */
-/*  8080 8-bit, RGB666. board/LcdBus_h417, board/Display,        */
+/*  8080 8-bit, RGB565. board/LcdBus_h417, board/Display,        */
 /*  src/display (portable). reports/F23-F24-board-report.md       */
 /* ============================================================ */
 #define CFG_LCD_W                 320u   /* panel native width (portrait) */
@@ -336,7 +336,8 @@
 #define CFG_LCD_RESET_WAIT_MS     120u   /* tRT <= 120 ms (ILI9488 13.4) */
 #define CFG_LCD_SLPOUT_WAIT_MS    120u   /* 5 ms min before the next command (ILI9488 5.2.13); 120 ms before DISPON */
 /* ---- OPT-V3F display (12-15): band drawing, no frame buffer. src/display/Frame.h, reports/OPT-V3F-display-report.md */
-#define CFG_LCD_BAND_PX         7680u   /* pixels per band buffer, two buffers (30 KB): 24 panel rows of 320 */
+#define CFG_LCD_BAND_PX        15360u   /* pixels per band buffer, two buffers (60 KB): 48 panel rows of 320. Bench
+                                           (tools/rv32cycles): full redraw 14-20 ms at 200 MHz, 24 rows 15-22 ms */
 #define CFG_LCD_SCAN_ORDER         1u   /* 1 = bands in the panel's refresh order (MADCTL without MV): no tearing.
                                            0 = logical rows with the rotation in MADCTL (F23) [HW] */
 #define CFG_LCD_FRAME_BUDGET_US 25000u  /* owner: 30 fps with >= 20 % margin. Frames over it are counted */
@@ -411,7 +412,8 @@
 #define CFG_SD_ACMD41_RETRY_MS     10u
 #define CFG_SD_READ_TIMEOUT_MS   1500u   /* one read command, all its blocks */
 #define CFG_SD_MAX_BLOCKS         128u   /* blocks per read command: 64 KB */
-#define CFG_FONT_PACK_MAX       65536u   /* V3F RAM for FONTS.BIN (46.6 KB today), a multiple of 512 */
+#define CFG_FONT_PACK_MAX       49152u   /* V3F RAM for FONTS.BIN (46,631 B today), a multiple of 512. OPT-V3F: 64 -> 48 KB;
+                                           a bigger pack loads as "file too big": raise this with it */
 #define CFG_FONT_FILE_NAME   "FONTS   BIN" /* 8.3 directory name in the root */
 
 
