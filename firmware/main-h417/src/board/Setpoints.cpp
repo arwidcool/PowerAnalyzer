@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "board/ProtectLogic.h"
+#include "board/Relay.h"
 #include "board/Spi2.h"
 #include "system/Arduino_h417.h"
 #include "system/Debug.h"
@@ -143,6 +144,10 @@ void cmdVout(uint8_t argc, char **argv)
     if (argc < 2 || !parseMilli(argv[1], mv) || mv > CFG_VOUT_MAX_MV) {
         Debug::printf("  usage: vout <0..%u.%03u> V\r\n", (unsigned)(CFG_VOUT_MAX_MV / 1000u),
                       (unsigned)(CFG_VOUT_MAX_MV % 1000u));
+        return;
+    }
+    if (mv != 0u && Relay::discharging()) {
+        Debug::print("  refused: discharge on: 'dis 0' first\r\n");
         return;
     }
     const uint32_t c = Setpoints::codeForMv(mv);

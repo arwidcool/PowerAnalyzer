@@ -4,7 +4,10 @@
  *   RELAY_CTRL (PD9)       K1 coil low side: closes OUT+ to PWR_OUT, the output posts.
  *   RELAY_CTRL_FET (PA8)   RLY1 coil low side: PWR_OUT to 2 x 47 R in series to the RLY_FET drain.
  *   RLY_FET (PD11)         the discharge FET: with RLY1 closed, PWR_OUT sees about 94 R to GND.
- * RLY1 and RLY_FET are held off: no test stage uses the discharge path yet.
+ * RLY1 and RLY_FET are off at boot. 'dis 1' (test stage S11) turns the discharge path on: RLY1 coil, settle
+ * CFG_DISCHARGE_RLY1_MS, RLY_FET. Off: RLY_FET first, then RLY1. Refused while EN_COS is high, VSET is not 0 or
+ * K1 is closed. Stops by itself below CFG_DISCHARGE_STOP_MV on SENSE+ (ADS1115 AIN0) and at the hard time-out
+ * CFG_DISCHARGE_MAX_MS (fault discharge_timeout). EN_COS, 'k1' and 'vout' are refused while it is on.
  *
  * 'k1 1' is refused unless EN_COS is high, the last self-test passed and none is running, and OUT+ (LDO_VOLT,
  * fresh) is within CFG_RELAY_WINDOW_MV of the setpoint. K1 opens by itself when EN_COS goes low.
@@ -28,6 +31,10 @@ public:
     static void        openK1();
     static const char *closeK1();   /* nullptr = closed, else why refused */
     static bool        k1Closed();
+
+    static const char *dischargeOn();    /* nullptr = started, else why refused */
+    static void        dischargeOff();   /* RLY_FET low, then RLY1 */
+    static bool        discharging();    /* any part of the path is on or going off */
 
     static const Console::Cmd cmds[];
     static const uint8_t      kCmdCount;

@@ -3,18 +3,61 @@
 
 #include <string.h>
 
+#include "board/Ads1115.h"
 #include "board/Ovp.h"
 #include "board/SelfTest.h"
+#include "board/Setpoints.h"
 #include "board/SourceEnable.h"
 #include "system/Arduino_h417.h"
 #include "system/Debug.h"
 
+#include "fixmath.h"
 #include "board_config.h"
+#include "board_faults.h"
 #include "board_pins.h"
 
 namespace {
 
 bool s_closed;
+
+enum class Dis : uint8_t { Idle, Settle, On, Release };
+
+Dis         s_dis;
+uint32_t    s_disMs;        /* entry of the current state */
+uint32_t    s_onMs;         /* RLY_FET on */
+bool        s_scanBusy;
+bool        s_haveSense;
+int32_t     s_senseMv;      /* last SENSE+ reading during this pulse */
+const char *s_why;          /* why this pulse ended */
+uint32_t    s_pulseMs;
+uint32_t    s_runs;
+
+constexpr uint32_t kAdsMaxUv = CFG_ADS_FSR_UV(0u);   /* the largest ADS1115 full scale: bound for include/fixmath.h */
+
+/* SENSE+ in mV from the ADS1115 AIN0 reading (SENSE+ / 8). */
+int32_t senseMv() { return Fix::mulDivS<1000u, CFG_DIV_OUT_PPM, kAdsMaxUv>(Ads1115::uv(0u)); }
+
+void startRelease(const char *why)
+{
+    digitalWrite(PIN_RLY_FET, LOW);   /* FET first */
+    s_pulseMs = s_dis == Dis::On ? millis() - s_onMs : 0u;
+    s_why     = why;
+    s_dis     = Dis::Release;
+    s_disMs   = millis();
+}
+
+void onSense(bool ok, void *)
+{
+    s_scanBusy = false;
+    if (!ok || s_dis != Dis::On) {
+        return;
+    }
+    s_senseMv   = senseMv();
+    s_haveSense = true;
+    if (s_senseMv < (int32_t)CFG_DISCHARGE_STOP_MV) {
+        startRelease("below 0.5 V");
+    }
+}
 
 void drive(uint8_t pin, bool high)
 {
@@ -26,6 +69,10 @@ void drive(uint8_t pin, bool high)
 void cmdK1(uint8_t argc, char **argv)
 {
     char a[12], b[12];
+    if (argc >= 2 && Relay::discharging()) {
+        Debug::print("  refused: discharge on: 'dis 0' first\r\n");
+        return;
+    }
     if (argc >= 2) {
         if (strcmp(argv[1], "1") == 0) {
             const char *why = Relay::closeK1();
@@ -42,8 +89,8 @@ void cmdK1(uint8_t argc, char **argv)
     }
     uint32_t out;
     const bool have = Ovp::outMv(out, CFG_RELAY_SAMPLE_MAX_MS);
-    Debug::printf("  K1 %s (RELAY_CTRL %s), discharge off, setpoint %s V", s_closed ? "closed" : "open",
-                  digitalRead(PIN_RELAY_CTRL) ? "high" : "low",
+    Debug::printf("  K1 %s (RELAY_CTRL %s), discharge %s, setpoint %s V", s_closed ? "closed" : "open",
+                  digitalRead(PIN_RELAY_CTRL) ? "high" : "low", Relay::discharging() ? "on" : "off",
                   Debug::fixed(a, sizeof(a), (int32_t)Ovp::targetMv(), 3));
     if (have) {
         Debug::printf(", OUT+ %s V", Debug::fixed(b, sizeof(b), (int32_t)out, 3));
@@ -51,7 +98,71 @@ void cmdK1(uint8_t argc, char **argv)
     Debug::print("\r\n");
 }
 
+void cmdDis(uint8_t argc, char **argv)
+{
+    if (argc >= 2) {
+        if (strcmp(argv[1], "1") == 0) {
+            if (const char *why = Relay::dischargeOn()) {
+                Debug::printf("  refused: %s\r\n", why);
+                return;
+            }
+            Debug::printf("  discharge on: RLY1, FET in %lu ms, stop below 0.5 V or at %lu ms\r\n",
+                          (unsigned long)CFG_DISCHARGE_RLY1_MS, (unsigned long)CFG_DISCHARGE_MAX_MS);
+            return;
+        }
+        if (strcmp(argv[1], "0") == 0) {
+            Relay::dischargeOff();
+        } else {
+            Debug::print("  usage: dis [0|1]\r\n");
+            return;
+        }
+    }
+    static const char *const kName[4] = {"off", "RLY1 settling", "on", "going off"};
+    char                     a[12];
+    Debug::printf("  discharge %s (RELAY_CTRL_FET %s, RLY_FET %s)", kName[(unsigned)s_dis],
+                  digitalRead(PIN_RELAY_CTRL_FET) ? "high" : "low", digitalRead(PIN_RLY_FET) ? "high" : "low");
+    if (s_dis == Dis::On && s_haveSense) {
+        Debug::printf(", SENSE+ %s V", Debug::fixed(a, sizeof(a), s_senseMv, 3));
+    }
+    if (s_runs != 0u) {
+        Debug::printf(", last: %s, %lu ms", s_why, (unsigned long)s_pulseMs);
+    }
+    Debug::print("\r\n");
+}
+
 }  // namespace
+
+const char *Relay::dischargeOn()
+{
+    if (s_dis != Dis::Idle) {
+        return s_dis == Dis::Release ? "going off: wait" : nullptr;   /* already on is not an error */
+    }
+    if (SourceEnable::cosOn() || SelfTest::running()) {
+        return "LDO on: 'en cos 0' first";
+    }
+    if (!Setpoints::vsetAtZero()) {
+        return "VSET not 0: 'vout 0' first";
+    }
+    if (s_closed) {
+        return "K1 closed: 'k1 0' first";
+    }
+    s_haveSense = false;
+    s_scanBusy  = false;
+    digitalWrite(PIN_RELAY_CTRL_FET, HIGH);   /* RLY1 coil */
+    s_dis   = Dis::Settle;
+    s_disMs = millis();
+    s_runs++;
+    return nullptr;
+}
+
+void Relay::dischargeOff()
+{
+    if (s_dis == Dis::Settle || s_dis == Dis::On) {
+        startRelease("stopped");
+    }
+}
+
+bool Relay::discharging() { return s_dis != Dis::Idle; }
 
 void Relay::openK1()
 {
@@ -61,6 +172,9 @@ void Relay::openK1()
 
 const char *Relay::closeK1()
 {
+    if (discharging()) {
+        return "discharge on: 'dis 0' first";
+    }
     if (!SourceEnable::cosOn()) {
         return "LDO off: 'en cos 1' first";
     }
@@ -89,6 +203,47 @@ void Relay::task()
         openK1();
         Debug::print("\r\n  K1 open: LDO off\r\n");
     }
+    if (s_dis == Dis::Idle) {
+        return;
+    }
+    const uint32_t now = millis();
+    if (s_dis != Dis::Release && (SourceEnable::cosOn() || !Setpoints::vsetAtZero())) {
+        startRelease("interlock");   /* backstop: EN_COS or VSET came up with the path on */
+        Debug::print("\r\n  discharge off: LDO or VSET changed\r\n");
+    }
+    switch (s_dis) {
+    case Dis::Settle:
+        if (now - s_disMs >= CFG_DISCHARGE_RLY1_MS) {
+            digitalWrite(PIN_RLY_FET, HIGH);
+            s_dis   = Dis::On;
+            s_onMs  = now;
+            s_disMs = now;
+        }
+        break;
+    case Dis::On:
+        if (now - s_onMs >= CFG_DISCHARGE_MAX_MS) {
+            startRelease("time-out");
+            Fault::raise(FAULT_DISCHARGE, (uint16_t)(s_haveSense && s_senseMv > 0 ? s_senseMv : 0),
+                         faultRuntimeSeverity(FAULT_DISCHARGE));
+        } else if (!s_scanBusy && Ads1115::up() && !Ads1115::busy()) {
+            s_scanBusy = Ads1115::scan(0x01u, onSense, nullptr);   /* SENSE+ only */
+        }
+        break;
+    case Dis::Release:
+        if (now - s_disMs >= CFG_DISCHARGE_FET_OFF_MS) {
+            digitalWrite(PIN_RELAY_CTRL_FET, LOW);   /* RLY1 after the FET */
+            s_dis = Dis::Idle;
+            char a[12];
+            Debug::printf("\r\n  discharge off: %s, %lu ms", s_why, (unsigned long)s_pulseMs);
+            if (s_haveSense) {
+                Debug::printf(", SENSE+ %s V", Debug::fixed(a, sizeof(a), s_senseMv, 3));
+            }
+            Debug::print("\r\n");
+        }
+        break;
+    default:
+        break;
+    }
 }
 
 void Relay::safe()
@@ -97,6 +252,7 @@ void Relay::safe()
     drive(PIN_RELAY_CTRL_FET, false);
     drive(PIN_RLY_FET, false);
     s_closed = false;
+    s_dis    = Dis::Idle;
 }
 
 Ladder::Status Relay::begin()
@@ -119,15 +275,17 @@ Ladder::Status Relay::verify(char *detail, size_t n)
         Fmt::format(detail, n, "RELAY_CTRL level does not match K1 state");
         return Ladder::FAIL;
     }
-    if (digitalRead(PIN_RELAY_CTRL_FET) || digitalRead(PIN_RLY_FET)) {
-        Fmt::format(detail, n, "discharge path not off");
+    const bool coil = s_dis != Dis::Idle, fet = s_dis == Dis::On;   /* at boot Idle: both must be low */
+    if ((digitalRead(PIN_RELAY_CTRL_FET) != 0) != coil || (digitalRead(PIN_RLY_FET) != 0) != fet) {
+        Fmt::format(detail, n, "discharge path level does not match its state");
         return Ladder::FAIL;
     }
-    Fmt::format(detail, n, "K1 %s, RLY1 and RLY_FET off", s_closed ? "closed" : "open");
+    Fmt::format(detail, n, "K1 %s, discharge %s", s_closed ? "closed" : "open", s_dis == Dis::Idle ? "off" : "on");
     return Ladder::OK;
 }
 
 const Console::Cmd Relay::cmds[] = {
     {"k1", "k1 [0|1]: output relay, OUT+ to the posts", cmdK1},
+    {"dis", "dis [0|1]: discharge the posts through 94 R", cmdDis},
 };
 const uint8_t Relay::kCmdCount = (uint8_t)(sizeof(Relay::cmds) / sizeof(Relay::cmds[0]));

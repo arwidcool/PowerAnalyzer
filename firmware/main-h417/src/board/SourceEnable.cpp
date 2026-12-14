@@ -6,6 +6,7 @@
 #include "system/Arduino_h417.h"
 #include "system/Debug.h"
 
+#include "board/Relay.h"
 #include "board/SelfTest.h"
 #include "board/Setpoints.h"
 
@@ -65,6 +66,7 @@ namespace {
 
 const char *cosGate()
 {
+    if (Relay::discharging()) return "discharge on: dis 0 first";
     if (!s_on) return "buck off: en lmr 1 first";
     if (!SourceEnable::lmrGood()) return "PG_LMR low";
     if (!Setpoints::isetArmed()) return "ISET not set since power-up: iset raw <code> first";
