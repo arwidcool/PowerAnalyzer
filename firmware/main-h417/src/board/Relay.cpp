@@ -31,6 +31,10 @@ int32_t     s_senseMv;      /* last SENSE+ reading during this pulse */
 const char *s_why;          /* why this pulse ended */
 uint32_t    s_pulseMs;
 uint32_t    s_runs;
+bool        s_auto;         /* setting: discharge on every EN_COS fall */
+bool        s_prevCos;
+bool        s_autoPend;     /* EN_COS fell: waiting for the interlocks to allow the discharge */
+uint32_t    s_autoMs;
 
 constexpr uint32_t kAdsMaxUv = CFG_ADS_FSR_UV(0u);   /* the largest ADS1115 full scale: bound for include/fixmath.h */
 
@@ -100,7 +104,13 @@ void cmdK1(uint8_t argc, char **argv)
 
 void cmdDis(uint8_t argc, char **argv)
 {
-    if (argc >= 2) {
+    if (argc >= 2 && strcmp(argv[1], "auto") == 0) {
+        if (argc < 3 || (strcmp(argv[2], "1") != 0 && strcmp(argv[2], "0") != 0)) {
+            Debug::print("  usage: dis auto 1|0\r\n");
+            return;
+        }
+        Relay::setAutoDischarge(argv[2][0] == '1');
+    } else if (argc >= 2) {
         if (strcmp(argv[1], "1") == 0) {
             if (const char *why = Relay::dischargeOn()) {
                 Debug::printf("  refused: %s\r\n", why);
@@ -114,13 +124,13 @@ void cmdDis(uint8_t argc, char **argv)
         if (strcmp(argv[1], "0") == 0) {
             Relay::dischargeOff();
         } else {
-            Debug::print("  usage: dis [0|1]\r\n");
+            Debug::print("  usage: dis [0|1|auto 1|0]\r\n");
             return;
         }
     }
     static const char *const kName[4] = {"off", "RLY1 settling", "on", "going off"};
     char                     a[12];
-    Debug::printf("  discharge %s (RELAY_CTRL_FET %s, RLY_FET %s)", kName[(unsigned)s_dis],
+    Debug::printf("  discharge %s, auto %s (RELAY_CTRL_FET %s, RLY_FET %s)", kName[(unsigned)s_dis], s_auto ? "on" : "off",
                   digitalRead(PIN_RELAY_CTRL_FET) ? "high" : "low", digitalRead(PIN_RLY_FET) ? "high" : "low");
     if (s_dis == Dis::On && s_haveSense) {
         Debug::printf(", SENSE+ %s V", Debug::fixed(a, sizeof(a), s_senseMv, 3));
@@ -165,6 +175,16 @@ void Relay::dischargeOff()
 
 bool Relay::discharging() { return s_dis != Dis::Idle; }
 
+void Relay::setAutoDischarge(bool on)
+{
+    s_auto = on;
+    if (!on) {
+        s_autoPend = false;
+    }
+}
+
+bool Relay::autoDischarge() { return s_auto; }
+
 void Relay::openK1()
 {
     digitalWrite(PIN_RELAY_CTRL, LOW);
@@ -204,10 +224,30 @@ void Relay::task()
         openK1();
         Debug::print("\r\n  K1 open: LDO off\r\n");
     }
+    const uint32_t now = millis();
+    const bool     cos = SourceEnable::cosOn();
+    if (s_auto && s_prevCos && !cos) {
+        s_autoPend = true;   /* the hook: EN_COS fell, whatever the cause */
+        s_autoMs   = now;
+    }
+    s_prevCos = cos;
+    if (cos) {
+        s_autoPend = false;
+    }
+    if (s_autoPend && s_dis == Dis::Idle) {
+        if (const char *why = dischargeOn()) {
+            if (now - s_autoMs >= CFG_DISCHARGE_AUTO_WAIT_MS) {
+                s_autoPend = false;
+                Debug::printf("\r\n  auto discharge skipped: %s\r\n", why);
+            }
+        } else {
+            s_autoPend = false;
+            Debug::print("\r\n  auto discharge on\r\n");
+        }
+    }
     if (s_dis == Dis::Idle) {
         return;
     }
-    const uint32_t now = millis();
     if (s_dis != Dis::Release && (SourceEnable::cosOn() || !Setpoints::vsetAtZero())) {
         startRelease("interlock");   /* backstop: EN_COS or VSET came up with the path on */
         Debug::print("\r\n  discharge off: LDO or VSET changed\r\n");
@@ -254,6 +294,7 @@ void Relay::safe()
     drive(PIN_RLY_FET, false);
     s_closed = false;
     s_dis    = Dis::Idle;
+    s_autoPend = false;
 }
 
 Ladder::Status Relay::begin()
@@ -287,6 +328,6 @@ Ladder::Status Relay::verify(char *detail, size_t n)
 
 const Console::Cmd Relay::cmds[] = {
     {"k1", "k1 [0|1]: output relay, OUT+ to the posts", cmdK1},
-    {"dis", "dis [0|1]: discharge the posts through 94 R", cmdDis},
+    {"dis", "dis [0|1|auto 1|0]: discharge the posts through 94 R", cmdDis},
 };
 const uint8_t Relay::kCmdCount = (uint8_t)(sizeof(Relay::cmds) / sizeof(Relay::cmds[0]));

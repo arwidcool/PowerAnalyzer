@@ -338,7 +338,7 @@ CC law [V CS §2, NL]: ISET = (0.05008 + 0.4 × I) / 0.5495. 839 µA per ISET co
 | 11.2 | `dis 1`: `RELAY_CTRL_FET` (PA8) high, then `RLY_FET` (PD11) high | `PWR_OUT` falls with τ = 94 ms | RLY1 contact + 47 Ω + 47 Ω + power FET [V NL] |
 | 11.3 | `dis 0` after `PWR_OUT` < 0.5 V | both low | [I] |
 
-**Firmware:** `Relay` adds `dis`. Refuse while `EN_COS` is high. Runs at least `CFG_DISCHARGE_MIN_MS` 1 s, then stops below 0.5 V on SENSE+ (needs the sense lead on the cap; without it the fixed 1 s); guard time-out `CFG_DISCHARGE_MAX_MS` 10 s (fault `discharge_timeout`).
+**Firmware:** `Relay` adds `dis`. Refuse while `EN_COS` is high. Runs at least `CFG_DISCHARGE_MIN_MS` 1 s, then stops below 0.5 V on SENSE+ (needs the sense lead on the cap; without it the fixed 1 s); guard time-out `CFG_DISCHARGE_MAX_MS` 10 s (fault `discharge_timeout`). Option `dis auto 1|0` (default off, `Relay::setAutoDischarge`): discharge starts on every EN_COS fall.
 
 **Pass:** τ within ±20 %. **Fail:** no discharge: check both commands, RLY1 coil from +12V.
 

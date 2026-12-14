@@ -240,6 +240,7 @@
 /* Minimum run: about 10 tau of 1000 uF on 94 R, so 15 V falls below 1 mV. Without the sense lead on the cap SENSE+
  * reads about 0 and the 0.5 V check proves nothing: the path then runs this fixed time. R73/R74 are rated continuous. */
 #define CFG_DISCHARGE_MIN_MS    1000u
+#define CFG_DISCHARGE_AUTO_WAIT_MS 2000u  /* auto discharge waits this long for K1 open, VSET 0 and no self-test, then gives up [I] */
 #define CFG_DISCHARGE_STOP_MV     500u  /* early stop: SENSE+ below this (TEST-PLAN 11.3) */
 
 /* ============================================================ */

@@ -15,6 +15,14 @@ Marks: [V] verified, [I] inferred, [HW] needs the bench. Code built only, never 
 | Stop | After `CFG_DISCHARGE_MIN_MS` = 1000 ms: SENSE+ (ADS1115 AIN0, non-blocking `Ads1115::scan`) below `CFG_DISCHARGE_STOP_MV` = 500 mV: off, prints the time. |
 | `dis` | Status: state, pin levels, SENSE+ while on, last result (reason, ms). |
 
+Auto discharge (owner 12-14: a user option from the PC app or the panel):
+- `dis auto 1|0` sets it, `dis` shows it. API: `Relay::setAutoDischarge(bool)`, `Relay::autoDischarge()`. Default off.
+- Not saved yet: RAM only, off at every boot. It goes into the settings store with S14/F16, and the USB protocol (S16) and the display call the API.
+- The one hook is the falling edge of EN_COS, seen in `Relay::task()`. Every way EN_COS ends passes it: `en cos 0`, OVP, fold trip, supply drop, PG_LMR loss. The fault of a trip is raised before and is never hidden or cleared.
+- On the edge it waits for the interlocks (K1 open, VSET 0, no self-test) up to `CFG_DISCHARGE_AUTO_WAIT_MS` = 2 s [I], then starts the same discharge: 1 s minimum, 10 s guard. If the interlocks never allow it: `auto discharge skipped: <why>`.
+- EN_COS going high again cancels a pending start. `dis auto 0` cancels it too. Manual `dis 1|0` works as before.
+- After a supply drop the +12V RLY1 coil may be dead; the path then does nothing [I].
+
 Interlocks:
 - `en cos 1` and the EN_COS apply after the self-test are refused while the path is on (`SourceEnable` gate).
 - `k1 0|1` and `Relay::closeK1()` are refused while the path is on.
@@ -56,6 +64,7 @@ Setup [HW]. Supply 24 V, limit 0.5 A. Scope on `PWR_OUT` (red post), long ground
 | 11.3 | Stop on the 1000 uF cap | Pulse ends at 1.0 s (minimum run; 0.5 V is reached at about 320 ms): console `discharge off: below 0.5 V, <n> ms`, n about 1000 to 1050, SENSE+ below 0.5 V. Needs the sense lead on the cap: without it the run is also 1.0 s but the 0.5 V reading proves nothing, so check `PWR_OUT` on the scope. No fault. Both pins low (`dis`). |
 | 11.4 | Guard time-out. Hold the posts with the KP184 in CV at 5 V (or a bench supply at 5 V), no cap. `dis 1` | SENSE+ stays at 5 V, no early stop. After 10 s: `discharge off: time-out, 10000 ms, SENSE+ 5.0 V`. `faults` shows `discharge_timeout`. Both pins low. The source sees about 53 mA for the 10 s. |
 | 11.5 | `dis 1` then `dis 0` at once, and `dis 0` mid-fall on the 1000 uF cap | `discharge off: stopped, <n> ms`. Pins low in `dis`. Fall stops on the scope. | Also a small cap (100 uF): also ends at 1.0 s with SENSE+ below 0.5 V.
+| 11.5b | Auto. Cap 1000 uF at 15 V as in 11.1 but stay with EN_COS high, K1 closed. `dis auto 1`, then `en cos 0` (also try once `vout 0` first) | Console `auto discharge on`, then the same fall as 11.2 and `discharge off: below 0.5 V, <n> ms` at about 1.0 s. `dis` shows `auto on`. With `dis auto 0` the same `en cos 0` leaves `PWR_OUT` holding. A trip (for example `ovp 6`, `vout 7`) leaves its fault in `faults` and the discharge runs after it. After a reset `dis` shows `auto off`. |
 | 11.6 | `dis 1`, then `en cos 1` and `vout 5` while it runs | Both refused. (Backstop: only reachable by a path that skips the console.) |
 | 11.7 | Reset the board mid-discharge is not needed. Power up: `dis`, `boot` | `relay` rung PASS, path off [V by code]. |
 

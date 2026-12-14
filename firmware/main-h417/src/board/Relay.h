@@ -13,6 +13,9 @@
  * 'k1 1' is refused unless EN_COS is high, the last self-test passed and none is running, and OUT+ (LDO_VOLT,
  * fresh) is within CFG_RELAY_WINDOW_MV of the setpoint. K1 opens by itself when EN_COS goes low.
  * OVP and a failed self-test open it through openK1(). Never waits.
+ * Auto discharge (setAutoDischarge, 'dis auto 1|0', default off): the one hook is the falling edge of EN_COS seen in
+ * Relay::task(). Every way EN_COS ends (en cos 0, OVP, fold, supply drop) passes it, and the fault of a trip is
+ * raised before and never hidden. It then starts the same discharge with the same interlocks, minimum and guard.
  */
 #pragma once
 
@@ -36,6 +39,8 @@ public:
     static const char *dischargeOn();    /* nullptr = started, else why refused */
     static void        dischargeOff();   /* RLY_FET low, then RLY1 */
     static bool        discharging();    /* any part of the path is on or going off */
+    static void        setAutoDischarge(bool on);   /* setting for the PC app and the panel; RAM only, off at boot */
+    static bool        autoDischarge();
 
     static const Console::Cmd cmds[];
     static const uint8_t      kCmdCount;
