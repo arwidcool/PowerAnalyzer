@@ -230,6 +230,13 @@
 #define CFG_RELAY_WINDOW_MV       500u  /* 'k1 1' needs OUT+ within this of the setpoint (TEST-PLAN S6) */
 #define CFG_RELAY_SAMPLE_MAX_MS     5u  /* the OUT+ reading used for that check is no older than this */
 
+/* S11 discharge path: RLY1 (Omron G5NB-1A, coil from +12V, low side RELAY_CTRL_FET) then RLY_FET.
+ * PWR_OUT -> RLY1 contact -> 2 x 47 R -> RLY_FET -> GND: 94 R, 160 mA and 2.4 W at 15 V (TEST-PLAN S11). */
+#define CFG_DISCHARGE_MAX_MS      200u  /* hard time-out of one pulse, counted from RLY_FET on (TEST-PLAN S11 safety) */
+#define CFG_DISCHARGE_RLY1_MS      10u  /* RLY1 coil on to RLY_FET on: G5NB operate 7 ms max + margin [I: from memory, no datasheet in the repo] */
+#define CFG_DISCHARGE_FET_OFF_MS    1u  /* RLY_FET low to RLY1 coil low, so the contact opens with no current [I] */
+#define CFG_DISCHARGE_STOP_MV     500u  /* early stop: SENSE+ below this (TEST-PLAN 11.3) */
+
 /* ============================================================ */
 /*  S7 - board/PumpMon: CHR_PMP_VMON (PC5 = ADC_IN15) on ADC1   */
 /*  board/OutCurrent: output current from TPC51701 IN2          */
