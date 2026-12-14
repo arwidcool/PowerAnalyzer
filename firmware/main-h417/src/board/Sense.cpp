@@ -33,6 +33,7 @@ int32_t  s_retMv;
 bool     s_haveLead;
 bool     s_started;
 uint32_t s_lostBase;
+uint32_t s_startMs;       /* stream (re)start: no sample since then is not 'lost' before the ADS's own timeout */
 uint32_t s_changeMs;      /* last VSET change: the sample must be taken CFG_ADS_SETTLE_MS after it */
 uint32_t s_stepMs;
 uint32_t s_fallMs;
@@ -158,8 +159,12 @@ void Sense::task()
     }
     if (!s_started && (s_mode != Mode::Local || (uint32_t)(now - s_fallMs) >= CFG_SENSE_RETRY_MS) && Ads1115::streamStart()) {
         s_started = true;
+        s_startMs = now;
     }
-    const uint32_t age = Ads1115::ageMs(0);
+    uint32_t age = Ads1115::ageMs(0);
+    if (age != UINT32_MAX && age > (uint32_t)(now - s_startMs)) {
+        age = (uint32_t)(now - s_startMs);              /* F28 28.31: AIN0 from an old scan is not a lost stream */
+    }
     if (!s_started || age == UINT32_MAX) {
         return;
     }

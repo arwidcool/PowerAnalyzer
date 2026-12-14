@@ -238,13 +238,19 @@ void Relay::task()
     }
     const uint32_t now = millis();
     const bool     cos = SourceEnable::cosOn();
-    if (s_auto && s_prevCos && !cos) {
-        s_autoPend = true;   /* the hook: EN_COS fell, whatever the cause */
-        s_autoMs   = now;
+    if (s_prevCos && !cos) {
+        ChargePump::pump(false);   /* F28 28.32: output off is the safe state, the range FETs need no gate drive with K1 open */
+        if (s_auto) {
+            s_autoPend = true;     /* the hook: EN_COS fell, whatever the cause */
+            s_autoMs   = now;
+        }
     }
     s_prevCos = cos;
     if (cos) {
         s_autoPend = false;
+    }
+    if (s_autoPend && !cos && !Setpoints::vsetAtZero()) {
+        Setpoints::vsetNow0();     /* F28 28.32: output off at a setpoint; EN_COS is low, so VSET 0 is safe and 'en cos 1' wants it anyway */
     }
     if (s_autoPend && s_dis == Dis::Idle) {
         if (const char *why = dischargeOn()) {
