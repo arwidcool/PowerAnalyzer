@@ -137,7 +137,7 @@ PA_COLD bool save(Rec &r, DoneFn done)
 
 bool busy() { return s_op; }
 
-PA_COLD void task()
+void task()   /* hot: every main-loop pass */
 {
     if (!s_op) {
         return;

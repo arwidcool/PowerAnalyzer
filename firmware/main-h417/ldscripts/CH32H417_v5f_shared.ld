@@ -96,6 +96,24 @@ SECTIONS
 		PROVIDE(_loadcode_vma_end = .);
 	}>RAM_LOAD AT>FLASH
 
+	/* ==== opt5 (V5F memory pass): cold code and its const data run and stay in flash (MEMORY_MAP rule 2) ====
+	   Must come before .highcode: ld gives an input section to the first statement that matches it.
+	   include/pa_cold.h: PA_COLD -> .text.cold (its strings and switch tables -> .rodata.cold.*),
+	   PA_COLD_DATA -> .rodata.cold.data. GCC's own cold functions -> .text.unlikely.*.
+	   Run through the V5F I-cache, turned on in Arduino_h417.cpp icacheOn() (CSR 0xBC2, RM 4.2.3.9).
+	   Never: interrupt handlers, task() bodies, per-frame code (those stay in .highcode = ITCM). */
+	.flashcode :
+	{
+		. = ALIGN(4);
+		PROVIDE(_flashcode_start = .);
+		*(.text.cold .text.cold.*)
+		*(.text.unlikely .text.unlikely.*)
+		*(.rodata.cold .rodata.cold.*)
+		. = ALIGN(4);
+		PROVIDE(_flashcode_end = .);
+	} >FLASH AT>FLASH
+	/* ==== end opt5 ==== */
+
     .highcodelalign :
     {
         . = ALIGN(4);
@@ -124,11 +142,6 @@ SECTIONS
 	{
 		. = ALIGN(4);
 		KEEP(*(SORT_NONE(.handle_reset)))
-		. = ALIGN(4);
-		/* S16: cold code and const data that run and stay in flash, never copied to ITCM (MEMORY_MAP rule 2).
-		   include/sections.h: PA_COLD, PA_COLD_DATA. Slow (I-cache off): init, enumeration, console only. */
-		*(.flashtext .flashtext.*)
-		*(.flashrodata .flashrodata.*)
 		. = ALIGN(4);
 	} >FLASH AT>FLASH
 

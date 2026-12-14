@@ -142,7 +142,7 @@ void adsCb(bool ok, void *)
     }
 }
 
-PA_COLD void capTask()
+void capTask()
 {
     if (!s_cap.on || s_cap.wait) {
         return;

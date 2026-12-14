@@ -33,6 +33,29 @@ void tickInit()
     NVIC_EnableIRQ(SysTick0_IRQn);
 }
 
+/* ==== opt5: V5F instruction cache for the code that runs from flash (ldscripts .flashcode, MEMORY_MAP rule 2) ====
+ * RM 4.2.3.9 CACHE_STRTG_CTLR, CSR 0xBC2, reset 0x0F000003: caching allowed in all four ranges, ic_disable (bit 1)
+ * = 1, so the cache is off; WCH's startup never writes it. We allow only ic_code_strtg (bit 24, 0x00000000-0x1FFFFFFF:
+ * the flash) and clear ic_disable. ITCM, DTCM and the shared SRAM (0x2xxxxxxx) stay uncached, so nothing that DMA or
+ * the V3F writes can go stale. The flash is never written while the image runs (no erase or program in the V5F or V3F
+ * images; settings and calibration are in the I2C EEPROM). No D-cache (RM 4.2.3.9), PMP unused (CACHE_PMP_OVR 0).
+ * Before turning it on, every line is invalidated by index through OPCACHE_CTLR (CSR 0xBD0, RM 4.2.3.15, opcode
+ * 00 = invalidate, Idx_mode 0): 32 KB, 2 ways (MEMINFO, RM 4.2.3.16), so 16 KB of index range, one write per
+ * 32-byte step (the register holds the address from bit 5). fence.i after, so no fetch is from before the switch. */
+constexpr uint32_t kIcCodeOnly = 1u << 24;   /* ic_code_strtg = 1, ic_disable = 0, other ranges 0 */
+constexpr uint32_t kIcIndexSpan = 16u * 1024u;
+constexpr uint32_t kIcStep      = 32u;
+
+void icacheOn()
+{
+    for (uint32_t a = 0u; a < kIcIndexSpan; a += kIcStep) {
+        __asm volatile("csrw 0xBD0, %0" : : "r"(a));   /* opcode 00, Idx_mode 0: invalidate this index */
+    }
+    __asm volatile("csrw 0xBC2, %0" : : "r"(kIcCodeOnly));
+    __asm volatile("fence.i" ::: "memory");
+}
+/* ==== end opt5 ==== */
+
 }  // namespace
 
 extern "C" void SysTick0_Handler(void) __attribute__((interrupt("WCH-Interrupt-fast")));
@@ -50,6 +73,8 @@ extern "C" void __libc_init_array(void);
  * SystemInit(): the clocks are V3F's. */
 int main(void)
 {
+    icacheOn();   /* first: cold code (init, console) runs from flash */
+
     /* C++ global constructors (DebugSerial and the rest). WCH's startup is C-only and never calls this:
      * without it every global object is zero, so the console wrote to a null USART. */
     __libc_init_array();

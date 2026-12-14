@@ -206,7 +206,7 @@ PA_COLD Ladder::Status verify(char *detail, size_t n)
     return Ladder::OK;
 }
 
-PA_COLD void task()
+void task()   /* hot: every main-loop pass */
 {
     if (s_mode == Trig::In) {
         const uint8_t wr = (uint8_t)((CFG_TRIG_RING - Dma2::ch(kCh)->CNTR) & (CFG_TRIG_RING - 1u));
