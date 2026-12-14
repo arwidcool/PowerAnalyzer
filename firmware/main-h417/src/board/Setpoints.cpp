@@ -329,7 +329,7 @@ PA_COLD Ladder::Status Setpoints::verify(char *detail, size_t n)
 PA_COLD_DATA const Console::Cmd Setpoints::cmds[] = {
     {"vref", "vref [0|1]: 2.5 V reference enable", cmdVref},
     {"vset", "vset raw <code>: VSET DAC8551, 0..65535", cmdVset},
-    {"iset", "iset raw <code> | iset ma <mA>: ISET DAC (CC limit, uncalibrated)", cmdIset},
-    {"vout", "vout <V>: output setpoint, ramped (1 V/ms, slower at low limits)", cmdVout},
+    {"iset", "iset raw <code> | iset ma <mA>: CC limit DAC, uncalibrated", cmdIset},
+    {"vout", "vout <V>: output setpoint, ramped", cmdVout},
 };
 const uint8_t Setpoints::kCmdCount = (uint8_t)(sizeof(Setpoints::cmds) / sizeof(Setpoints::cmds[0]));

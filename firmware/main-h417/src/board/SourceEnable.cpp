@@ -158,6 +158,6 @@ PA_COLD Ladder::Status SourceEnable::verify(char *detail, size_t n)
 }
 
 PA_COLD_DATA const Console::Cmd SourceEnable::cmds[] = {
-    {"en", "en lmr|cos [0|1]: output buck, output LDO (interlocked)", cmdEn},
+    {"en", "en lmr|cos [0|1]: output buck or LDO, interlocked", cmdEn},
 };
 const uint8_t SourceEnable::kCmdCount = (uint8_t)(sizeof(SourceEnable::cmds) / sizeof(SourceEnable::cmds[0]));

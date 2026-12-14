@@ -1201,7 +1201,7 @@ void rangeChanged()
 }
 
 PA_COLD_DATA const Console::Cmd cmds[] = {
-    {"acq", "acq start|stop|status|stats: TPC51701 at 800 kSPS, IN3 + the range's current channel", cmdAcq},
+    {"acq", "acq start|stop|status|stats: TPC51701 stream", cmdAcq},
     {"log", "log <n>: the last n acquisition samples", cmdLog},
 };
 const uint8_t kCmdCount = (uint8_t)(sizeof(cmds) / sizeof(cmds[0]));
