@@ -12,6 +12,7 @@
 #include "board_config.h"
 
 #include "board/Acq.h"
+#include "board/Cal.h"
 #include "board/Ads1115.h"
 #include "board/Adc51701.h"
 #include "board/Clock.h"
@@ -50,6 +51,7 @@ enum class Rung : uint8_t {
     PumpMon,
     RangeCmp,
     Acq,
+    Cal,   /* S14 */
     Count,
     None = Ladder::kNoRung
 };
@@ -91,6 +93,8 @@ constexpr L::Step L::kSteps[] = {
   { r(Rung::RangeCmp),  Phase::Core,  "range cmp",   L::Degraded, r(Rung::Pins),    10, RangeCmp::begin, RangeCmp::verify, nullptr,         nullptr           },
 /* --- test stage S12: TPC51701 acquisition, TIM9 CNV + DMA1 ch7/ch8. Idle until 'acq start'. Degraded: single reads stay -- */
   { r(Rung::Acq),       Phase::Core,  "acq",         L::Degraded, r(Rung::Adc51701), 10, Acq::begin,  Acq::verify,       nullptr,            nullptr           },
+/* --- S14 F16: calibration and settings from the EEPROM. Optional: a bad record means defaults and a fault, the unit works -- */
+  { r(Rung::Cal),       Phase::Core,  "cal",         L::Optional, r(Rung::I2c4),    CFG_CAL_BOOT_BUDGET_MS, Cal::begin, Cal::verify, nullptr, nullptr },
 };
 /* clang-format on */
 

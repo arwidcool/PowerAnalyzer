@@ -1,6 +1,7 @@
 #include "App.h"
 
 #include "board/Acq.h"
+#include "board/Cal.h"
 #include "board/Ads1115.h"
 #include "board/Adc51701.h"
 #include "board/Cores.h"
@@ -65,6 +66,7 @@ void begin(uint64_t faults)
     Console::add(Fault::cmds, Fault::kCmdCount);
     Console::add(Protect::cmds, Protect::kCmdCount);
     Console::add(Acq::cmds, Acq::kCmdCount);   /* S12 */
+    Console::add(Cal::cmds, Cal::kCmdCount);   /* S14 */
     DisplayLink::begin();   /* V3F runs the display; this side publishes values and forwards 'lcd', 'shot' */
     Console::add(DisplayLink::cmds, DisplayLink::kCmdCount);
 }
@@ -78,6 +80,7 @@ void task()
     I2c4::task();
     Ads1115::task();
     Acq::task();        /* S12: before the readers, so a served read lands this pass */
+    Cal::task();        /* S14: EEPROM, store, guided-cal capture */
     Adc51701::task();   /* before Ovp: a console 'adc' read goes first */
     Ovp::task();
     OutCurrent::task();   /* after Ovp: a due OVP sample goes first */

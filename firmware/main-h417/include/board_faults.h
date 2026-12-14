@@ -20,6 +20,9 @@ enum FaultCode : uint8_t {
     FAULT_SPI2        = 39,   /* SPI2 transfer stalled past CFG_SPI2_RETRIES restarts (ADC, VSET, ISET); arg 1 overrun, 2 late */
     FAULT_DISCHARGE   = 40,   /* S11: discharge pulse hit CFG_DISCHARGE_MAX_MS; arg = SENSE+ mV at the end (0 = no reading) */
     FAULT_ACQ         = 41,   /* S12 acquisition: arg 1 slip, 2 SPI overrun, 3 DMA error, 4 reader overrun, 5 pause, 6 probe, 7 gap */
+    /* S14 (42 and 43 belong to the S13 agent) */
+    FAULT_CAL         = 44,   /* S14: calibration not loaded, defaults in use; arg 1 bad CRC, 2 EEPROM I/O, 4 save failed */
+    FAULT_SETTINGS    = 45,   /* S14: settings not loaded, defaults in use; arg 1 bad CRC, 2 EEPROM I/O */
 };
 
 /** A code's declared severity - the single source of truth, so a raise() site does not repeat it. */

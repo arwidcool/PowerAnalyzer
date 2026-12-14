@@ -1,0 +1,39 @@
+/*
+ * board/Cal.h - F16: the calibration record (EEPROM, two copies, CRC32) and the one small API that applies it.
+ *
+ * Every map is a line  y = x * g + o  (g in Q24, 1.0 = 1 << 24). The defaults are the identity and a zero table,
+ * so with no cal saved every reading and setpoint is what the constants alone give.
+ *   vset      OUT+ wanted (uV) -> OUT+ to ask the VSET law for (uV). Fitted from measured -> asked.
+ *   ldo       LDO_VOLT pin (uV) -> true pin uV.            ads[4]  ADS1115 pin (uV) -> true pin uV.
+ *   cur[3]    current of range low / mid / high -> true. Units: nA for low and mid, uA for high.
+ *   iset[5]   measured uA when ISET was asked for 1 mA, 10 mA, 100 mA, 1 A, 3 A: piecewise line.
+ *   zl        zero-load current per range at OUT+ points (S14.7), subtracted after the line.
+ * Commands: 'cal show|save|load|default|set <field> <value>|step ...|dmm <value>|zl ...' and 'eeprom'.
+ */
+#pragma once
+
+#include <stddef.h>
+#include <stdint.h>
+
+#include "system/Console.h"
+#include "system/Ladder.h"
+
+namespace Cal {
+
+enum Rng : uint8_t { Low, Mid, High };
+
+Ladder::Status begin();   /* WAIT: loads the calibration, then the settings */
+Ladder::Status verify(char *detail, size_t n);
+void           task();    /* EEPROM, store and guided-cal capture */
+
+int32_t  vsetReqUv(int32_t wantUv);                          /* setpoint: what to ask the VSET law for */
+int32_t  vsetTrueUv(int32_t askedUv);                        /* inverse: OUT+ a VSET law value gives */
+int32_t  ldoUv(int32_t pinUv);
+int32_t  adsUv(uint8_t ch, int32_t pinUv);
+uint32_t isetReqUa(uint32_t wantUa);                         /* what to ask the ISET law for */
+int32_t  current(Rng r, int32_t raw, uint32_t outMv);        /* line, then minus the zero-load current at OUT+ */
+
+extern const Console::Cmd cmds[];
+extern const uint8_t      kCmdCount;
+
+}  // namespace Cal

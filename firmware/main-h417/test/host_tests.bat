@@ -4,6 +4,7 @@ rem   fixmath_test  every 32-bit conversion = the 64-bit expression it replaced
 rem   fat32_test    FONTS.BIN through v3f/Fat32 and display/FontPack on FAT32 images
 rem   fmt_test      system/Fmt = C snprintf for every form the firmware uses
 rem   protect_test  F21 short guard and supply-drop logic
+rem   cal_test      S14 calibration arithmetic (board/CalMath.h)
 setlocal
 set VS=C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools
 call "%VS%\VC\Auxiliary\Build\vcvars64.bat" >nul
@@ -14,6 +15,7 @@ cl %CF% test\fixmath_test.cpp /Fe:%OUT%\fixmath_test.exe || exit /b 1
 cl %CF% test\fat32_test.cpp src\v3f\Fat32.cpp src\display\FontPack.cpp src\display\Shot.cpp /Fe:%OUT%\fat32_test.exe || exit /b 1
 cl %CF% test\fmt_test.cpp src\system\Fmt.cpp /Fe:%OUT%\fmt_test.exe || exit /b 1
 cl %CF% test\protect_test.cpp /Fe:%OUT%\protect_test.exe || exit /b 1
+cl %CF% test\cal_test.cpp /Fe:%OUT%\cal_test.exe || exit /b 1
 %OUT%\fixmath_test.exe || exit /b 1
 %OUT%\fat32_test.exe sdcard\FONTS.BIN || exit /b 1
 %OUT%\fmt_test.exe || exit /b 1

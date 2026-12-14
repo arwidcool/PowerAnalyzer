@@ -29,7 +29,8 @@ bool scan(uint8_t mask, ScanFn done, void *ctx);
 bool busy();
 bool up();
 
-int32_t  uv(uint8_t ch);      /* last reading at the pin, microvolts */
+int32_t  uv(uint8_t ch);      /* last reading at the pin, microvolts, through the S14 calibration */
+int32_t  rawUv(uint8_t ch);   /* the same, uncalibrated */
 uint32_t ageMs(uint8_t ch);   /* since that reading */
 
 extern const Console::Cmd cmds[];

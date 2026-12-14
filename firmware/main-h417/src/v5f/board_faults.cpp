@@ -22,6 +22,11 @@ const Info kTable[] = {
     { "spi2_stall", Fault::Error }, /* 39 */
     { "discharge_timeout", Fault::Error }, /* 40 */
     { "acq", Fault::Warn }, /* 41 */
+    /* S14: 42 and 43 are the S13 agent's; placeholders keep the index = code - 32 */
+    { "reserved", Fault::Warn }, /* 42 */
+    { "reserved", Fault::Warn }, /* 43 */
+    { "cal", Fault::Warn }, /* 44 */
+    { "settings", Fault::Warn }, /* 45 */
 };
 const uint8_t kTableCount = (uint8_t)(sizeof(kTable) / sizeof(kTable[0]));
 

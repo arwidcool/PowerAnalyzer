@@ -1,4 +1,5 @@
 #include "board/Adc51701.h"
+#include "board/Cal.h"
 #include "system/Fmt.h"
 
 #include <stdlib.h>
@@ -80,7 +81,7 @@ void printReading(uint8_t ch, uint16_t code)
     const uint32_t uv = Adc51701::uvOf(code);
     Debug::printf("  IN%u %-11s code %5u  %s V", ch, kNet[ch], code, Debug::fixed(b, sizeof(b), (int32_t)uv, 6));
     if (ch == CFG_ADC_CH_LDO_VOLT) {
-        Debug::printf("  OUT+ %s V", Debug::fixed(c, sizeof(c), (int32_t)Fix::mulDiv<1000u, CFG_DIV_LDO_VOLT_PPM, CFG_VREF_UV>(uv), 3));
+        Debug::printf("  OUT+ %s V", Debug::fixed(c, sizeof(c), (int32_t)Fix::mulDiv<1000u, CFG_DIV_LDO_VOLT_PPM, CFG_VREF_UV>((uint32_t)Cal::ldoUv((int32_t)uv)), 3));
     } else if (ch == CFG_ADC_CH_PSU) {
         Debug::printf("  24 V in %s V", Debug::fixed(c, sizeof(c), (int32_t)Fix::mulDiv<1000u, CFG_DIV_PSU_PPM, CFG_VREF_UV>(uv), 3));
     }

@@ -3,6 +3,7 @@
 
 #include <string.h>
 
+#include "board/Cal.h"
 #include "board/I2c4.h"
 #include "system/Arduino_h417.h"
 #include "system/Debug.h"
@@ -345,11 +346,13 @@ bool scan(uint8_t mask, ScanFn done, void *ctx)
 bool busy() { return s_st != St::Idle; }
 bool up() { return s_up; }
 
-int32_t uv(uint8_t ch)
+int32_t rawUv(uint8_t ch)
 {
     ch &= 3u;
     return (int32_t)((int64_t)s_code[ch] * CFG_ADS_FSR_UV(kPga[ch]) / 32768);
 }
+
+int32_t uv(uint8_t ch) { return Cal::adsUv(ch, rawUv(ch)); }
 
 uint32_t ageMs(uint8_t ch)
 {
