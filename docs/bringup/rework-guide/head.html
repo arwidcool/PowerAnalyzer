@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rework guide, main board V1.0</title>
+<style>
+/*FONTS*/
+:root{--ground:#0D0D0D;--surface:#1A1A1A;--rule:#2A2A2A;--muted:#888;--text:#E8E8E8;--accent:#FF6B00;--pass:#3DBE6B}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--text);font:16px/1.5 Barlow,system-ui,sans-serif}
+main{max-width:1000px;margin:0 auto;padding:36px 24px 80px}
+h1{font-weight:700;font-size:34px;margin:0 0 4px}
+h2{font-weight:600;font-size:24px;margin:46px 0 12px;padding-top:18px;border-top:1px solid var(--rule)}
+h3{font-weight:600;font-size:20px;margin:36px 0 8px;color:var(--accent);page-break-before:always}
+h4{font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin:20px 0 6px}
+.sub{color:var(--muted)}
+code,.mono{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:.88em}
+table{width:100%;border-collapse:collapse;margin:8px 0 16px;font-size:15px}
+th,td{text-align:left;vertical-align:top;padding:6px 9px;border-bottom:1px solid var(--rule)}
+th{color:var(--muted);font-weight:600;font-size:12px;text-transform:uppercase}
+td.blank{min-width:90px;border-bottom:1px dashed var(--muted)}
+.card{background:var(--surface);border:1px solid var(--rule);padding:10px 16px;margin:10px 0}
+.k{color:var(--muted);font-size:12px;text-transform:uppercase}
+.tag{display:inline-block;padding:1px 8px;border-radius:999px;font-size:12px;background:rgba(255,107,0,.15);color:var(--accent);vertical-align:middle}
+figure{margin:12px 0 18px}
+figure svg,figure img{width:100%;height:auto;display:block;border:1px solid var(--rule)}
+figure.ovw svg{max-width:300px}
+figure.flat img{max-width:420px}
+figcaption{color:var(--muted);font-size:14px;margin-top:4px}
+.steps{list-style:none;padding:0}
+.steps li{margin:6px 0}
+label{cursor:pointer}
+input[type=checkbox]{width:18px;height:18px;margin-right:10px;vertical-align:-3px;accent-color:var(--accent)}
+.cl label{display:block;margin:3px 0;font-size:14px}
+.foot{color:var(--muted);font-size:13px;margin-top:50px}
+@media print{body{background:#fff;color:#000}}
+</style></head><body><main>

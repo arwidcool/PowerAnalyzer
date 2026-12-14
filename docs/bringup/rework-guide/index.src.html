@@ -1,0 +1,779 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rework guide, main board V1.0</title>
+<style>
+/*FONTS*/
+:root{--ground:#0D0D0D;--surface:#1A1A1A;--rule:#2A2A2A;--muted:#888;--text:#E8E8E8;--accent:#FF6B00;--pass:#3DBE6B}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--text);font:16px/1.5 Barlow,system-ui,sans-serif}
+main{max-width:1000px;margin:0 auto;padding:36px 24px 80px}
+h1{font-weight:700;font-size:34px;margin:0 0 4px}
+h2{font-weight:600;font-size:24px;margin:46px 0 12px;padding-top:18px;border-top:1px solid var(--rule)}
+h3{font-weight:600;font-size:20px;margin:36px 0 8px;color:var(--accent);page-break-before:always}
+h4{font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin:20px 0 6px}
+.sub{color:var(--muted)}
+code,.mono{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:.88em}
+table{width:100%;border-collapse:collapse;margin:8px 0 16px;font-size:15px}
+th,td{text-align:left;vertical-align:top;padding:6px 9px;border-bottom:1px solid var(--rule)}
+th{color:var(--muted);font-weight:600;font-size:12px;text-transform:uppercase}
+td.blank{min-width:90px;border-bottom:1px dashed var(--muted)}
+.card{background:var(--surface);border:1px solid var(--rule);padding:10px 16px;margin:10px 0}
+.k{color:var(--muted);font-size:12px;text-transform:uppercase}
+.tag{display:inline-block;padding:1px 8px;border-radius:999px;font-size:12px;background:rgba(255,107,0,.15);color:var(--accent);vertical-align:middle}
+figure{margin:12px 0 18px}
+figure svg,figure img{width:100%;height:auto;display:block;border:1px solid var(--rule)}
+figure.ovw svg{max-width:300px}
+figure.flat img{max-width:420px}
+figcaption{color:var(--muted);font-size:14px;margin-top:4px}
+.steps{list-style:none;padding:0}
+.steps li{margin:6px 0}
+label{cursor:pointer}
+input[type=checkbox]{width:18px;height:18px;margin-right:10px;vertical-align:-3px;accent-color:var(--accent)}
+.cl label{display:block;margin:3px 0;font-size:14px}
+.foot{color:var(--muted);font-size:13px;margin-top:50px}
+@media print{body{background:#fff;color:#000}}
+</style></head><body><main>
+
+<h1>Rework guide, main board V1.0</h1><p class="sub">10 hand changes in 3 stages. Top side, board top edge up. Tick each step.</p>
+<h2>Tools and parts</h2><p>Hot air or two irons, flux, braid, fine tweezers, needle, loupe, kapton, cyanoacrylate glue, meter.</p><table class="parts"><tr><th>Part</th><th>Value, package</th><th>LCSC</th><th>Qty</th></tr><tr><td>Resistor 634 R 0.1%</td><td>R0402</td><td class="mono">C853505</td><td>1</td></tr><tr><td>Resistor 20 k</td><td>R0402</td><td class="mono">C705630</td><td>1</td></tr><tr><td>Capacitor 470 nF</td><td>C0402</td><td class="mono">C5448876</td><td>1</td></tr><tr><td>Resistor 4.02 R 1%</td><td>R0402</td><td class="mono">C830255</td><td>1 + 1 spare</td></tr><tr><td>Resistor 1.00 k</td><td>R0402</td><td class="mono">C106235</td><td>1</td></tr><tr><td>Capacitor 220 nF</td><td>C0402</td><td class="mono">C50767368</td><td>1</td></tr><tr><td>Resistor 1 M</td><td>R0402</td><td class="mono">C138033</td><td>1</td></tr><tr><td>Resistor 22 R</td><td>R0402</td><td class="mono">C2929994</td><td>1</td></tr><tr><td>2N7002K</td><td>SOT-23</td><td class="mono">C3008053</td><td>3</td></tr><tr><td>Wire 30 AWG insulated (Kynar wire-wrap)</td><td>about 1 m</td><td class="mono">n/a</td><td>1</td></tr></table>
+<h2>Safety</h2><ul><li>Board unpowered, USB and 24 V out.</li><li>Output off: <code>vout 0</code>, <code>k1 0</code>.</li><li>ESD wrist strap.</li><li>These checks use the meter and Keithley, no scope. If a scope is used: ground clip on the output negative post, fitted with the output off. Never clip on an 0402 pad.</li></ul>
+<h2>Fitting order</h2><ol><li>Stage 1: changes 1 to 4, then bench check 1.</li><li>Stage 2: changes 5 to 9, then bench check 2.</li><li>Stage 3: change 10, then bench check 3.</li></ol>
+<h2>Stage 1: range switch and offset</h2><section id="c1"><h3>Change 1: Threshold divider R128 649 R to 634 R <span class="tag todo">Fix 1: range switch</span></h3><p>Sets the LOW to MID trip (<code>HIGH_CMP</code>) to 0.41 mA. Swap one resistor on the threshold node.</p><figure class="ovw"><svg class="ov" viewBox="-330 -260 4330 4560" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Where on the board (top side, top edge up). Box = change 1." font-family="Barlow, sans-serif"><use href="#img-board"/><rect x="1860" y="2650" width="540" height="450" fill="none" stroke="#FF2FA0" stroke-width="54.1"/><rect x="1832.9375" y="2622.9375" width="594.125" height="504.125" fill="none" stroke="#fff" stroke-width="16.2"/></svg><figcaption>Where on the board (top side, top edge up). Box = change 1.</figcaption></figure><figure><svg class="fig" viewBox="1950 2740 360 270" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="R126, R127, R128 before" font-family="Barlow, sans-serif"><use href="#img-A"/><rect x="2109.3" y="2821.8" width="21.3" height="22.3" fill="#7EE0C3" fill-opacity=".28" stroke="#7EE0C3" stroke-width="1.48"/>
+<polyline points="2120.0,2833.0 2035.0,2788.0" fill="none" stroke="#7EE0C3" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="2120.0" cy="2833.0" r="2.33" fill="#7EE0C3"/>
+<rect x="2003.0" y="2774.8" width="63.9" height="26.5" rx="2.2" fill="#0D0D0D" fill-opacity=".88" stroke="#7EE0C3" stroke-width="1.06"/>
+<text x="2035.0" y="2787.9" font-size="9.00" text-anchor="middle" fill="#7EE0C3" font-weight="700">R127 pad 1</text>
+<text x="2035.0" y="2798.7" font-size="9.00" text-anchor="middle" fill="#E8E8E8" >HIGH_CMP</text>
+<rect x="2109.3" y="2855.8" width="21.3" height="22.3" fill="#B8E986" fill-opacity=".28" stroke="#B8E986" stroke-width="1.48"/>
+<polyline points="2120.0,2867.0 2035.0,2843.0" fill="none" stroke="#B8E986" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="2120.0" cy="2867.0" r="2.33" fill="#B8E986"/>
+<rect x="1991.9" y="2829.8" width="86.2" height="26.5" rx="2.2" fill="#0D0D0D" fill-opacity=".88" stroke="#B8E986" stroke-width="1.06"/>
+<text x="2035.0" y="2842.9" font-size="9.00" text-anchor="middle" fill="#B8E986" font-weight="700">R127 pad 2</text>
+<text x="2035.0" y="2853.7" font-size="9.00" text-anchor="middle" fill="#E8E8E8" >threshold node</text>
+<rect x="2109.2" y="2905.3" width="21.3" height="22.3" fill="#B8E986" fill-opacity=".28" stroke="#B8E986" stroke-width="1.48"/>
+<polyline points="2119.8,2916.5 2034.8,2924.5" fill="none" stroke="#B8E986" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="2119.8" cy="2916.5" r="2.33" fill="#B8E986"/>
+<rect x="1991.7" y="2911.3" width="86.2" height="26.5" rx="2.2" fill="#0D0D0D" fill-opacity=".88" stroke="#B8E986" stroke-width="1.06"/>
+<text x="2034.8" y="2924.4" font-size="9.00" text-anchor="middle" fill="#B8E986" font-weight="700">R128 pad 2</text>
+<text x="2034.8" y="2935.2" font-size="9.00" text-anchor="middle" fill="#E8E8E8" >threshold node</text>
+<rect x="2109.2" y="2939.4" width="21.3" height="22.3" fill="#3DBE6B" fill-opacity=".28" stroke="#3DBE6B" stroke-width="1.48"/>
+<polyline points="2119.8,2950.6 2034.8,2992.6" fill="none" stroke="#3DBE6B" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="2119.8" cy="2950.6" r="2.33" fill="#3DBE6B"/>
+<rect x="2002.9" y="2979.4" width="63.9" height="26.5" rx="2.2" fill="#0D0D0D" fill-opacity=".88" stroke="#3DBE6B" stroke-width="1.06"/>
+<text x="2034.8" y="2992.5" font-size="9.00" text-anchor="middle" fill="#3DBE6B" font-weight="700">R128 pad 1</text>
+<text x="2034.8" y="3003.3" font-size="9.00" text-anchor="middle" fill="#E8E8E8" >GND</text>
+<rect x="2156.8" y="2904.3" width="22.3" height="21.3" fill="#B8E986" fill-opacity=".28" stroke="#B8E986" stroke-width="1.48"/>
+<polyline points="2168.0,2915.0 2190.0,2977.0" fill="none" stroke="#B8E986" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="2168.0" cy="2915.0" r="2.33" fill="#B8E986"/>
+<rect x="2146.9" y="2963.8" width="86.2" height="26.5" rx="2.2" fill="#0D0D0D" fill-opacity=".88" stroke="#B8E986" stroke-width="1.06"/>
+<text x="2190.0" y="2976.9" font-size="9.00" text-anchor="middle" fill="#B8E986" font-weight="700">R126 pad 1</text>
+<text x="2190.0" y="2987.7" font-size="9.00" text-anchor="middle" fill="#E8E8E8" >threshold node</text>
+<rect x="2190.8" y="2904.3" width="22.3" height="21.3" fill="#BBBBBB" fill-opacity=".28" stroke="#BBBBBB" stroke-width="1.48"/>
+<polyline points="2202.0,2915.0 2272.0,2945.0" fill="none" stroke="#BBBBBB" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="2202.0" cy="2915.0" r="2.33" fill="#BBBBBB"/>
+<rect x="2240.1" y="2931.8" width="63.9" height="26.5" rx="2.2" fill="#0D0D0D" fill-opacity=".88" stroke="#BBBBBB" stroke-width="1.06"/>
+<text x="2272.0" y="2944.9" font-size="9.00" text-anchor="middle" fill="#BBBBBB" font-weight="700">R126 pad 2</text>
+<text x="2272.0" y="2955.7" font-size="9.00" text-anchor="middle" fill="#E8E8E8" >+2.5_VREF</text></svg><figcaption>Before. R128 pad 2 is the threshold node, pad 1 is GND.</figcaption></figure><figure class="flat"><img src="img/A-flat.png" alt="Layout: pad numbers and traces."><figcaption>Layout: pad numbers and traces.</figcaption></figure><figure><svg class="fig" viewBox="1950 2740 360 270" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="R128 swap" font-family="Barlow, sans-serif"><use href="#img-A"/><rect x="2109.2" y="2939.4" width="21.3" height="22.3" fill="#3DBE6B" fill-opacity=".28" stroke="#3DBE6B" stroke-width="1.48"/>
+<rect x="2109.2" y="2905.3" width="21.3" height="22.3" fill="#B8E986" fill-opacity=".28" stroke="#B8E986" stroke-width="1.48"/>
+<rect x="2102.8" y="2899.6" width="34.0" height="68.0" fill="none" fill-opacity="1" stroke="#FF2FA0" stroke-width="1.48" stroke-dasharray="5 3" transform="rotate(0 2119.8 2933.6)"/>
+<polyline points="2102.0,2933.0 2040.0,2933.0" fill="none" stroke="#FF2FA0" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="2102.0" cy="2933.0" r="2.33" fill="#FF2FA0"/>
+<rect x="1999.7" y="2919.8" width="80.6" height="26.5" rx="2.2" fill="#0D0D0D" fill-opacity=".88" stroke="#FF2FA0" stroke-width="1.06"/>
+<text x="2040.0" y="2932.9" font-size="9.00" text-anchor="middle" fill="#FF2FA0" font-weight="700">R128 (649 R)</text>
+<text x="2040.0" y="2943.7" font-size="9.00" text-anchor="middle" fill="#E8E8E8" >out, 634 R in</text>
+<rect x="2109.3" y="2821.8" width="21.3" height="22.3" fill="#7EE0C3" fill-opacity=".28" stroke="#7EE0C3" stroke-width="1.48"/>
+<rect x="2109.3" y="2855.8" width="21.3" height="22.3" fill="#B8E986" fill-opacity=".28" stroke="#B8E986" stroke-width="1.48"/>
+<rect x="2156.8" y="2904.3" width="22.3" height="21.3" fill="#B8E986" fill-opacity=".28" stroke="#B8E986" stroke-width="1.48"/></svg><figcaption>After. Same footprint, new value.</figcaption></figure><h4>Parts</h4><table class="parts"><tr><th>Part</th><th>Value, package</th><th>LCSC</th><th>Qty</th></tr><tr><td>R128 (net GND to threshold node)</td><td>634 R 0.1%, R0402</td><td class="mono">C853505</td><td>1</td></tr></table><h4>Steps</h4><ol class="steps">
+<li><label><input type="checkbox" data-id="c1s1"><span>Remove R128 (649 R, R0402). Hot air or two irons.</span></label></li>
+<li><label><input type="checkbox" data-id="c1s2"><span>Clean both pads with braid and flux.</span></label></li>
+<li><label><input type="checkbox" data-id="c1s3"><span>Fit 634 R. Marking 6340.</span></label></li>
+<li><label><input type="checkbox" data-id="c1s4"><span>Look: no solder bridge to R127, R126.</span></label></li>
+</ol><h4>Check, board unpowered</h4><table class="chk"><tr><th>Meter</th><th>Between</th><th>Expect</th><th>Read</th></tr>
+<tr><td>Pad 1 to pad 2 of R128</td><td>R128 pad 1 (GND) and pad 2</td><td>624 to 640 R in circuit [I], 634 R alone</td><td class="blank"></td></tr>
+<tr><td>Pad 1 to GND</td><td>R128 pad 1 and any GND</td><td>under 1 R</td><td class="blank"></td></tr>
+<tr><td>No short</td><td>R128 pad 2 and R126 pad 2 (+2.5_VREF)</td><td>not under 1 R</td><td class="blank"></td></tr>
+</table></section><section id="c2"><h3>Change 2: Kick RC: 20 k plus 470 nF across R127 <span class="tag todo">Fix 1: range switch</span></h3><p>Pushes the <code>HIGH_CMP</code> threshold away after each range change. Stops the chatter. Series 20 k and 470 nF, stacked over R127.</p><figure class="ovw"><svg class="ov" viewBox="-330 -260 4330 4560" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Where on the board (top side, top edge up). Box = change 2." font-family="Barlow, sans-serif"><use href="#img-board"/><rect x="1860" y="2650" width="540" height="450" fill="none" stroke="#FF2FA0" stroke-width="54.1"/><rect x="1832.9375" y="2622.9375" width="594.125" height="504.125" fill="none" stroke="#fff" stroke-width="16.2"/></svg><figcaption>Where on the board (top side, top edge up). Box = change 2.</figcaption></figure><figure><svg class="fig" viewBox="1950 2740 360 270" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="R126, R127, R128 before" font-family="Barlow, sans-serif"><use href="#img-A"/><rect x="2109.3" y="2821.8" width="21.3" height="22.3" fill="#7EE0C3" fill-opacity=".28" stroke="#7EE0C3" stroke-width="1.48"/>
+<polyline points="2120.0,2833.0 2035.0,2788.0" fill="none" stroke="#7EE0C3" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="2120.0" cy="2833.0" r="2.33" fill="#7EE0C3"/>
+<rect x="2003.0" y="2774.8" width="63.9" height="26.5" rx="2.2" fill="#0D0D0D" fill-opacity=".88" stroke="#7EE0C3" stroke-width="1.06"/>
+<text x="2035.0" y="2787.9" font-size="9.00" text-anchor="middle" fill="#7EE0C3" font-weight="700">R127 pad 1</text>
+<text x="2035.0" y="2798.7" font-size="9.00" text-anchor="middle" fill="#E8E8E8" >HIGH_CMP</text>
+<rect x="2109.3" y="2855.8" width="21.3" height="22.3" fill="#B8E986" fill-opacity=".28" stroke="#B8E986" stroke-width="1.48"/>
+<polyline points="2120.0,2867.0 2035.0,2843.0" fill="none" stroke="#B8E986" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="2120.0" cy="2867.0" r="2.33" fill="#B8E986"/>
+<rect x="1991.9" y="2829.8" width="86.2" height="26.5" rx="2.2" fill="#0D0D0D" fill-opacity=".88" stroke="#B8E986" stroke-width="1.06"/>
+<text x="2035.0" y="2842.9" font-size="9.00" text-anchor="middle" fill="#B8E986" font-weight="700">R127 pad 2</text>
+<text x="2035.0" y="2853.7" font-size="9.00" text-anchor="middle" fill="#E8E8E8" >threshold node</text>
+<rect x="2109.2" y="2905.3" width="21.3" height="22.3" fill="#B8E986" fill-opacity=".28" stroke="#B8E986" stroke-width="1.48"/>
+<polyline points="2119.8,2916.5 2034.8,2924.5" fill="none" stroke="#B8E986" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="2119.8" cy="2916.5" r="2.33" fill="#B8E986"/>
+<rect x="1991.7" y="2911.3" width="86.2" height="26.5" rx="2.2" fill="#0D0D0D" fill-opacity=".88" stroke="#B8E986" stroke-width="1.06"/>
+<text x="2034.8" y="2924.4" font-size="9.00" text-anchor="middle" fill="#B8E986" font-weight="700">R128 pad 2</text>
+<text x="2034.8" y="2935.2" font-size="9.00" text-anchor="middle" fill="#E8E8E8" >threshold node</text>
+<rect x="2109.2" y="2939.4" width="21.3" height="22.3" fill="#3DBE6B" fill-opacity=".28" stroke="#3DBE6B" stroke-width="1.48"/>
+<polyline points="2119.8,2950.6 2034.8,2992.6" fill="none" stroke="#3DBE6B" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="2119.8" cy="2950.6" r="2.33" fill="#3DBE6B"/>
+<rect x="2002.9" y="2979.4" width="63.9" height="26.5" rx="2.2" fill="#0D0D0D" fill-opacity=".88" stroke="#3DBE6B" stroke-width="1.06"/>
+<text x="2034.8" y="2992.5" font-size="9.00" text-anchor="middle" fill="#3DBE6B" font-weight="700">R128 pad 1</text>
+<text x="2034.8" y="3003.3" font-size="9.00" text-anchor="middle" fill="#E8E8E8" >GND</text>
+<rect x="2156.8" y="2904.3" width="22.3" height="21.3" fill="#B8E986" fill-opacity=".28" stroke="#B8E986" stroke-width="1.48"/>
+<polyline points="2168.0,2915.0 2190.0,2977.0" fill="none" stroke="#B8E986" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="2168.0" cy="2915.0" r="2.33" fill="#B8E986"/>
+<rect x="2146.9" y="2963.8" width="86.2" height="26.5" rx="2.2" fill="#0D0D0D" fill-opacity=".88" stroke="#B8E986" stroke-width="1.06"/>
+<text x="2190.0" y="2976.9" font-size="9.00" text-anchor="middle" fill="#B8E986" font-weight="700">R126 pad 1</text>
+<text x="2190.0" y="2987.7" font-size="9.00" text-anchor="middle" fill="#E8E8E8" >threshold node</text>
+<rect x="2190.8" y="2904.3" width="22.3" height="21.3" fill="#BBBBBB" fill-opacity=".28" stroke="#BBBBBB" stroke-width="1.48"/>
+<polyline points="2202.0,2915.0 2272.0,2945.0" fill="none" stroke="#BBBBBB" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="2202.0" cy="2915.0" r="2.33" fill="#BBBBBB"/>
+<rect x="2240.1" y="2931.8" width="63.9" height="26.5" rx="2.2" fill="#0D0D0D" fill-opacity=".88" stroke="#BBBBBB" stroke-width="1.06"/>
+<text x="2272.0" y="2944.9" font-size="9.00" text-anchor="middle" fill="#BBBBBB" font-weight="700">R126 pad 2</text>
+<text x="2272.0" y="2955.7" font-size="9.00" text-anchor="middle" fill="#E8E8E8" >+2.5_VREF</text></svg><figcaption>Before. R127 pad 1 is HIGH_CMP, pad 2 is the threshold node.</figcaption></figure><figure><svg class="fig" viewBox="1950 2740 360 270" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="R127 stack" font-family="Barlow, sans-serif"><use href="#img-A"/><rect x="2109.3" y="2821.8" width="21.3" height="22.3" fill="#7EE0C3" fill-opacity=".28" stroke="#7EE0C3" stroke-width="1.48"/>
+<rect x="2109.3" y="2855.8" width="21.3" height="22.3" fill="#B8E986" fill-opacity=".28" stroke="#B8E986" stroke-width="1.48"/>
+<rect x="2108.0" y="2822.0" width="24.0" height="56.0" fill="none" fill-opacity="1" stroke="#9A9A9A" stroke-width="1.06" stroke-dasharray="4 3" transform="rotate(0 2120.0 2850.0)"/>
+<rect x="2103.0" y="2826.0" width="16.0" height="40.0" fill="#FF2FA0" fill-opacity="0.35" stroke="#FF2FA0" stroke-width="1.48" transform="rotate(0 2111.0 2846.0)"/>
+<rect x="2121.0" y="2834.0" width="16.0" height="40.0" fill="#FFB020" fill-opacity="0.35" stroke="#FFB020" stroke-width="1.48" transform="rotate(0 2129.0 2854.0)"/>
+<circle cx="2120.0" cy="2850.0" r="3.71" fill="#FFFFFF"/>
+<polyline points="2108.0,2831.0 2045.0,2800.0" fill="none" stroke="#FF2FA0" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="2108.0" cy="2831.0" r="2.33" fill="#FF2FA0"/>
+<rect x="1982.4" y="2786.8" width="125.3" height="26.5" rx="2.2" fill="#0D0D0D" fill-opacity=".88" stroke="#FF2FA0" stroke-width="1.06"/>
+<text x="2045.0" y="2799.9" font-size="9.00" text-anchor="middle" fill="#FF2FA0" font-weight="700">20 k (new): end on</text>
+<text x="2045.0" y="2810.7" font-size="9.00" text-anchor="middle" fill="#E8E8E8" >R127 pad 1 (HIGH_CMP)</text>
+<polyline points="2133.0,2868.0 2200.0,2895.0" fill="none" stroke="#FFB020" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="2133.0" cy="2868.0" r="2.33" fill="#FFB020"/>
+<rect x="2140.2" y="2881.8" width="119.7" height="26.5" rx="2.2" fill="#0D0D0D" fill-opacity=".88" stroke="#FFB020" stroke-width="1.06"/>
+<text x="2200.0" y="2894.9" font-size="9.00" text-anchor="middle" fill="#FFB020" font-weight="700">470 nF (new): end on</text>
+<text x="2200.0" y="2905.7" font-size="9.00" text-anchor="middle" fill="#E8E8E8" >R127 pad 2</text>
+<polyline points="2122.0,2849.0 2205.0,2808.0" fill="none" stroke="#FFFFFF" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="2122.0" cy="2849.0" r="2.33" fill="#FFFFFF"/>
+<rect x="2153.5" y="2794.8" width="103.0" height="26.5" rx="2.2" fill="#0D0D0D" fill-opacity=".88" stroke="#FFFFFF" stroke-width="1.06"/>
+<text x="2205.0" y="2807.9" font-size="9.00" text-anchor="middle" fill="#FFFFFF" font-weight="700">free ends meet</text>
+<text x="2205.0" y="2818.7" font-size="9.00" text-anchor="middle" fill="#E8E8E8" >over R127: solder</text>
+<polyline points="2110.0,2867.0 2040.0,2880.0" fill="none" stroke="#B8E986" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="2110.0" cy="2867.0" r="2.33" fill="#B8E986"/>
+<rect x="1996.9" y="2866.8" width="86.2" height="26.5" rx="2.2" fill="#0D0D0D" fill-opacity=".88" stroke="#B8E986" stroke-width="1.06"/>
+<text x="2040.0" y="2879.9" font-size="9.00" text-anchor="middle" fill="#B8E986" font-weight="700">R127 pad 2</text>
+<text x="2040.0" y="2890.7" font-size="9.00" text-anchor="middle" fill="#E8E8E8" >threshold node</text></svg><figcaption>After. 20 k on pad 1, 470 nF on pad 2, free ends meet over R127.</figcaption></figure><h4>Parts</h4><table class="parts"><tr><th>Part</th><th>Value, package</th><th>LCSC</th><th>Qty</th></tr><tr><td>Resistor</td><td>20 k, R0402</td><td class="mono">C705630</td><td>1</td></tr><tr><td>Capacitor</td><td>470 nF, C0402</td><td class="mono">C5448876</td><td>1</td></tr></table><h4>Steps</h4><ol class="steps">
+<li><label><input type="checkbox" data-id="c2s1"><span>Tin R127 pad 1 and pad 2 lightly.</span></label></li>
+<li><label><input type="checkbox" data-id="c2s2"><span>Put the 20 k on pad 1, one end only. Free end points over the body of R127.</span></label></li>
+<li><label><input type="checkbox" data-id="c2s3"><span>Put the 470 nF on pad 2, one end only. Free end points over the body.</span></label></li>
+<li><label><input type="checkbox" data-id="c2s4"><span>Hold the two free ends together and solder them. Do not touch R127 body.</span></label></li>
+<li><label><input type="checkbox" data-id="c2s5"><span>Look: the new pair makes no contact with R128 or U34 pads.</span></label></li>
+</ol><h4>Check, board unpowered</h4><table class="chk"><tr><th>Meter</th><th>Between</th><th>Expect</th><th>Read</th></tr>
+<tr><td>R127 pad 1 to pad 2</td><td>R127 pads</td><td>about 845 k, the 470 nF blocks DC [I]</td><td class="blank"></td></tr>
+<tr><td>Joint to R127 pad 1</td><td>free-end joint and pad 1</td><td>about 20 k</td><td class="blank"></td></tr>
+<tr><td>No short</td><td>joint and R128 pads</td><td>open</td><td class="blank"></td></tr>
+</table></section><section id="c3"><h3>Change 3: Lift U30 pin 1 and wire it to OUT+_BUF <span class="tag todo">Fix 1: offset</span></h3><p>The 200 R current amp reads OUT+_BUF instead of OUT+. Pin 1 of U30 is lifted and wired to R42 pad 1.</p><figure class="ovw"><svg class="ov" viewBox="-330 -260 4330 4560" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Where on the board (top side, top edge up). Box = change 3." font-family="Barlow, sans-serif"><use href="#img-board"/><rect x="3240" y="2790" width="550" height="530" fill="none" stroke="#FF2FA0" stroke-width="54.1"/><rect x="3212.9375" y="2762.9375" width="604.125" height="584.125" fill="none" stroke="#fff" stroke-width="16.2"/></svg><figcaption>Where on the board (top side, top edge up). Box = change 3.</figcaption></figure><figure><svg class="fig" viewBox="3330 2880 370 350" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="U30 before" font-family="Barlow, sans-serif"><use href="#img-B1"/><rect x="3437.6" y="3100.9" width="22.4" height="76.8" rx="11.2" fill="#FF8A2A" fill-opacity=".28" stroke="#FF8A2A" stroke-width="1.52"/>
+<polyline points="3448.8,3139.3 3388.8,3189.3" fill="none" stroke="#FF8A2A" stroke-width="1.09" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="3448.8" cy="3139.3" r="2.39" fill="#FF8A2A"/>
+<rect x="3358.8" y="3175.7" width="59.9" height="27.2" rx="2.3" fill="#0D0D0D" fill-opacity=".88" stroke="#FF8A2A" stroke-width="1.09"/>
+<text x="3388.8" y="3189.2" font-size="9.25" text-anchor="middle" fill="#FF8A2A" font-weight="700">U30 pad 1</text>
+<text x="3388.8" y="3200.3" font-size="9.25" text-anchor="middle" fill="#E8E8E8" >OUT+</text>
+<rect x="3487.6" y="3100.9" width="22.4" height="76.8" rx="11.2" fill="#3DBE6B" fill-opacity=".28" stroke="#3DBE6B" stroke-width="1.52"/>
+<polyline points="3498.8,3139.3 3498.8,3201.3" fill="none" stroke="#3DBE6B" stroke-width="1.09" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="3498.8" cy="3139.3" r="2.39" fill="#3DBE6B"/>
+<rect x="3468.8" y="3187.7" width="59.9" height="27.2" rx="2.3" fill="#0D0D0D" fill-opacity=".88" stroke="#3DBE6B" stroke-width="1.09"/>
+<text x="3498.8" y="3201.2" font-size="9.25" text-anchor="middle" fill="#3DBE6B" font-weight="700">U30 pad 2</text>
+<text x="3498.8" y="3212.3" font-size="9.25" text-anchor="middle" fill="#E8E8E8" >GND</text>
+<rect x="3537.6" y="3100.9" width="22.4" height="76.8" rx="11.2" fill="#FF6B6B" fill-opacity=".28" stroke="#FF6B6B" stroke-width="1.52"/>
+<polyline points="3548.8,3139.3 3618.8,3201.3" fill="none" stroke="#FF6B6B" stroke-width="1.09" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="3548.8" cy="3139.3" r="2.39" fill="#FF6B6B"/>
+<rect x="3588.8" y="3187.7" width="59.9" height="27.2" rx="2.3" fill="#0D0D0D" fill-opacity=".88" stroke="#FF6B6B" stroke-width="1.09"/>
+<text x="3618.8" y="3201.2" font-size="9.25" text-anchor="middle" fill="#FF6B6B" font-weight="700">U30 pad 3</text>
+<text x="3618.8" y="3212.3" font-size="9.25" text-anchor="middle" fill="#E8E8E8" >INA_REF</text>
+<rect x="3437.6" y="2887.9" width="22.4" height="76.8" rx="11.2" fill="#FFB74D" fill-opacity=".28" stroke="#FFB74D" stroke-width="1.52"/>
+<polyline points="3448.8,2926.3 3388.8,2878.3" fill="none" stroke="#FFB74D" stroke-width="1.09" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="3448.8" cy="2926.3" r="2.39" fill="#FFB74D"/>
+<rect x="3358.8" y="2864.7" width="59.9" height="27.2" rx="2.3" fill="#0D0D0D" fill-opacity=".88" stroke="#FFB74D" stroke-width="1.09"/>
+<text x="3388.8" y="2878.2" font-size="9.25" text-anchor="middle" fill="#FFB74D" font-weight="700">U30 pad 8</text>
+<text x="3388.8" y="2889.3" font-size="9.25" text-anchor="middle" fill="#E8E8E8" >2R_OUT</text></svg><figcaption>Before. U30 pin 1 is OUT+.</figcaption></figure><figure><svg class="fig" viewBox="2900 2190 200 170" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="R42 before" font-family="Barlow, sans-serif"><use href="#img-R42"/><rect x="3001.8" y="2262.4" width="22.3" height="21.3" fill="#4FC3F7" fill-opacity=".28" stroke="#4FC3F7" stroke-width="0.82"/>
+<polyline points="3013.0,2273.1 3058.0,2223.1" fill="none" stroke="#4FC3F7" stroke-width="0.59" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="3013.0" cy="2273.1" r="1.29" fill="#4FC3F7"/>
+<rect x="3031.3" y="2211.0" width="53.4" height="24.2" rx="2.1" fill="#0D0D0D" fill-opacity=".88" stroke="#4FC3F7" stroke-width="0.59"/>
+<text x="3058.0" y="2223.0" font-size="8.24" text-anchor="middle" fill="#4FC3F7" font-weight="700">R42 pad 1</text>
+<text x="3058.0" y="2232.9" font-size="8.24" text-anchor="middle" fill="#E8E8E8" >OUT+_BUF</text>
+<rect x="2967.8" y="2262.4" width="22.3" height="21.3" fill="#BBBBBB" fill-opacity=".28" stroke="#BBBBBB" stroke-width="0.82"/>
+<polyline points="2979.0,2273.1 2934.0,2223.1" fill="none" stroke="#BBBBBB" stroke-width="0.59" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="2979.0" cy="2273.1" r="1.29" fill="#BBBBBB"/>
+<rect x="2907.3" y="2211.0" width="53.4" height="24.2" rx="2.1" fill="#0D0D0D" fill-opacity=".88" stroke="#BBBBBB" stroke-width="0.59"/>
+<text x="2934.0" y="2223.0" font-size="8.24" text-anchor="middle" fill="#BBBBBB" font-weight="700">R42 pad 2</text>
+<text x="2934.0" y="2232.9" font-size="8.24" text-anchor="middle" fill="#E8E8E8" >$5N24170</text></svg><figcaption>R42 pad 1 is OUT+_BUF. Pad 2 stays.</figcaption></figure><figure class="flat"><img src="img/B1-flat.png" alt="Layout: U30 pads."><figcaption>Layout: U30 pads.</figcaption></figure><figure><svg class="fig" viewBox="3330 2880 370 350" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="U30 after" font-family="Barlow, sans-serif"><use href="#img-B1"/><rect x="3437.6" y="3100.9" width="22.4" height="76.8" rx="11.2" fill="#9A9A9A" fill-opacity=".28" stroke="#9A9A9A" stroke-width="1.52"/>
+<rect x="3428.8" y="3093.3" width="40.0" height="84.0" fill="#FFD54F" fill-opacity="0.32" stroke="#FFD54F" stroke-width="1.09" stroke-dasharray="4 3" transform="rotate(0 3448.8 3135.3)"/>
+<path d="M3439.0,3123.5 L3458.6,3143.1 M3439.0,3143.1 L3458.6,3123.5" stroke="#FF4D4D" stroke-width="2.72" stroke-linecap="round"/>
+<polyline points="3434.8,3161.3 3395.0,3200.0" fill="none" stroke="#FFD54F" stroke-width="1.09" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="3434.8" cy="3161.3" r="2.39" fill="#FFD54F"/>
+<rect x="3330.6" y="3186.4" width="128.8" height="27.2" rx="2.3" fill="#0D0D0D" fill-opacity=".88" stroke="#FFD54F" stroke-width="1.09"/>
+<text x="3395.0" y="3199.9" font-size="9.25" text-anchor="middle" fill="#FFD54F" font-weight="700">kapton on pad 1</text>
+<text x="3395.0" y="3211.0" font-size="9.25" text-anchor="middle" fill="#E8E8E8" >under the lifted foot</text>
+<polyline points="3448.8,3117.3 3412.8,3069.3 3390.0,3040.0 3350.0,2960.0" fill="none" stroke="#FF2FA0" stroke-width="3.81" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="1" marker-end="url(#arr)"/>
+<rect x="3469.8" y="3056.4" width="180.4" height="27.2" rx="2.3" fill="#0D0D0D" fill-opacity=".88" stroke="#FF2FA0" stroke-width="1.09"/>
+<text x="3560.0" y="3069.9" font-size="9.25" text-anchor="middle" fill="#FF2FA0" font-weight="700">30 AWG wire on the lifted foot</text>
+<text x="3560.0" y="3081.0" font-size="9.25" text-anchor="middle" fill="#E8E8E8" >to R42 pad 1 (OUT+_BUF)</text>
+<polyline points="3456.8,3109.3 3520.0,3000.0" fill="none" stroke="#FF4D4D" stroke-width="1.09" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="3456.8" cy="3109.3" r="2.39" fill="#FF4D4D"/>
+<rect x="3429.8" y="2986.4" width="180.4" height="27.2" rx="2.3" fill="#0D0D0D" fill-opacity=".88" stroke="#FF4D4D" stroke-width="1.09"/>
+<text x="3520.0" y="2999.9" font-size="9.25" text-anchor="middle" fill="#FF4D4D" font-weight="700">foot of pin 1 bent up, free of</text>
+<text x="3520.0" y="3011.0" font-size="9.25" text-anchor="middle" fill="#E8E8E8" >the pad (pad stays on OUT+)</text></svg><figcaption>After. Foot lifted, kapton under it, wire on the foot.</figcaption></figure><figure><svg class="fig" viewBox="2900 2190 200 170" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="R42 after" font-family="Barlow, sans-serif"><use href="#img-R42"/><rect x="3001.8" y="2262.4" width="22.3" height="21.3" fill="#4FC3F7" fill-opacity=".28" stroke="#4FC3F7" stroke-width="0.82"/>
+<rect x="2967.8" y="2262.4" width="22.3" height="21.3" fill="#BBBBBB" fill-opacity=".28" stroke="#BBBBBB" stroke-width="0.82"/>
+<circle cx="3019.0" cy="2273.1" r="4.71" fill="#FF2FA0"/>
+<polyline points="3019.0,2273.1 3053.0,2243.1 3093.0,2203.1" fill="none" stroke="#FF2FA0" stroke-width="2.65" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="1" marker-end="url(#arr)"/>
+<polyline points="3019.0,2273.1 3040.0,2330.0" fill="none" stroke="#FF2FA0" stroke-width="0.59" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="3019.0" cy="2273.1" r="1.29" fill="#FF2FA0"/>
+<rect x="2987.8" y="2317.9" width="104.4" height="24.2" rx="2.1" fill="#0D0D0D" fill-opacity=".88" stroke="#FF2FA0" stroke-width="0.59"/>
+<text x="3040.0" y="2329.9" font-size="8.24" text-anchor="middle" fill="#FF2FA0" font-weight="700">wire end on the R42</text>
+<text x="3040.0" y="2339.8" font-size="8.24" text-anchor="middle" fill="#E8E8E8" >terminal at pad 1</text></svg><figcaption>Wire end on R42 pad 1.</figcaption></figure><figure><svg class="fig" viewBox="2940 2200 620 1000" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="F1 wire route" font-family="Barlow, sans-serif"><use href="#img-Bw"/><polyline points="3448.8,3139.3 3013.0,2273.1" fill="none" stroke="#FF2FA0" stroke-width="5.11" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="1"/>
+<circle cx="3448.8" cy="3139.3" r="9.12" fill="#FF4D4D"/>
+<circle cx="3013.0" cy="2273.1" r="9.12" fill="#FF2FA0"/>
+<polyline points="3448.8,3139.3 3350.0,3170.0" fill="none" stroke="#FF8A2A" stroke-width="1.82" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="3448.8" cy="3139.3" r="4.01" fill="#FF8A2A"/>
+<rect x="3239.4" y="3148.6" width="221.2" height="42.9" rx="3.6" fill="#0D0D0D" fill-opacity=".88" stroke="#FF8A2A" stroke-width="1.82"/>
+<text x="3350.0" y="3169.9" font-size="14.59" text-anchor="middle" fill="#FF8A2A" font-weight="700">U30 pad 1 (lifted foot)</text>
+<text x="3350.0" y="3187.4" font-size="14.59" text-anchor="middle" fill="#E8E8E8" >OUT+</text>
+<polyline points="3013.0,2273.1 3200.0,2240.0" fill="none" stroke="#4FC3F7" stroke-width="1.82" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="3013.0" cy="2273.1" r="4.01" fill="#4FC3F7"/>
+<rect x="3152.7" y="2218.6" width="94.5" height="42.9" rx="3.6" fill="#0D0D0D" fill-opacity=".88" stroke="#4FC3F7" stroke-width="1.82"/>
+<text x="3200.0" y="2239.9" font-size="14.59" text-anchor="middle" fill="#4FC3F7" font-weight="700">R42 pad 1</text>
+<text x="3200.0" y="2257.4" font-size="14.59" text-anchor="middle" fill="#E8E8E8" >OUT+_BUF</text>
+<rect x="3237.5" y="2680.8" width="185.0" height="78.5" rx="3.6" fill="#0D0D0D" fill-opacity=".88" stroke="#FF2FA0" stroke-width="1.82"/>
+<text x="3330.0" y="2702.1" font-size="14.59" text-anchor="middle" fill="#FF2FA0" font-weight="700">30 AWG wire</text>
+<text x="3330.0" y="2719.6" font-size="14.59" text-anchor="middle" fill="#E8E8E8" >straight line 25 mm</text>
+<text x="3330.0" y="2737.1" font-size="14.59" text-anchor="middle" fill="#E8E8E8" >cut it 35 mm</text>
+<text x="3330.0" y="2754.6" font-size="14.59" text-anchor="middle" fill="#E8E8E8" >route by eye</text></svg><figcaption>Route. About 25 mm in a line.</figcaption></figure><h4>Parts</h4><table class="parts"><tr><th>Part</th><th>Value, package</th><th>LCSC</th><th>Qty</th></tr><tr><td>Wire</td><td>30 AWG insulated, cut 35 mm</td><td class="mono">n/a</td><td>1</td></tr><tr><td>Kapton tape</td><td>small piece</td><td class="mono">n/a</td><td>1</td></tr></table><div class="card"><div class="k">U30 INA240A1DR (SOIC-8)</div><p class="mono">Pin 1 OUT+ side input (lift this one). Pin 8 is opposite.</p></div><h4>Steps</h4><ol class="steps">
+<li><label><input type="checkbox" data-id="c3s1"><span>Cut 35 mm of 30 AWG. Strip and tin 1 mm each end.</span></label></li>
+<li><label><input type="checkbox" data-id="c3s2"><span>Slide kapton under pin 1 of U30 (OUT+ pad).</span></label></li>
+<li><label><input type="checkbox" data-id="c3s3"><span>Heat the foot and lift it with a needle. Bend it up 0.5 mm. It must touch no pad.</span></label></li>
+<li><label><input type="checkbox" data-id="c3s4"><span>Solder the wire to the lifted foot.</span></label></li>
+<li><label><input type="checkbox" data-id="c3s5"><span>Solder the other end to R42 pad 1 (OUT+_BUF), on the terminal.</span></label></li>
+<li><label><input type="checkbox" data-id="c3s6"><span>Tape the wire down away from the IC pins.</span></label></li>
+</ol><h4>Check, board unpowered</h4><table class="chk"><tr><th>Meter</th><th>Between</th><th>Expect</th><th>Read</th></tr>
+<tr><td>U30 pad 1 pad to R42 pad 1</td><td>U30 pad 1 pad and R42 pad 1</td><td>not under 1 k</td><td class="blank"></td></tr>
+<tr><td>Foot to R42 pad 1</td><td>lifted foot and R42 pad 1</td><td>under 1 R</td><td class="blank"></td></tr>
+<tr><td>Foot to GND</td><td>lifted foot and GND</td><td>not under 1 R</td><td class="blank"></td></tr>
+<tr><td>Foot to U30 pad 2</td><td>foot and U30 pad 2 (GND)</td><td>open</td><td class="blank"></td></tr>
+<tr><td>No short</td><td>foot and U30 pad 8</td><td>open</td><td class="blank"></td></tr>
+</table></section><section id="c4"><h3>Change 4: Lift U29 pin 8 and add 4.02 R <span class="tag todo">Fix 1: range switch and offset</span></h3><p>A 4.02 R is added in series with U29 pin 8 (<code>20mR_OUT</code>). Its drop cancels the bias of the two <code>2R_OUT</code> pins.</p><figure class="ovw"><svg class="ov" viewBox="-330 -260 4330 4560" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Where on the board (top side, top edge up). Box = change 4." font-family="Barlow, sans-serif"><use href="#img-board"/><rect x="3240" y="2350" width="550" height="520" fill="none" stroke="#FF2FA0" stroke-width="54.1"/><rect x="3212.9375" y="2322.9375" width="604.125" height="574.125" fill="none" stroke="#fff" stroke-width="16.2"/></svg><figcaption>Where on the board (top side, top edge up). Box = change 4.</figcaption></figure><figure><svg class="fig" viewBox="3330 2440 370 340" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="U29 before" font-family="Barlow, sans-serif"><use href="#img-B2"/><rect x="3437.6" y="2462.1" width="22.4" height="76.8" rx="11.2" fill="#F48FB1" fill-opacity=".28" stroke="#F48FB1" stroke-width="1.52"/>
+<polyline points="3448.8,2500.5 3386.8,2512.5" fill="none" stroke="#F48FB1" stroke-width="1.09" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="3448.8" cy="2500.5" r="2.39" fill="#F48FB1"/>
+<rect x="3356.8" y="2498.9" width="59.9" height="27.2" rx="2.3" fill="#0D0D0D" fill-opacity=".88" stroke="#F48FB1" stroke-width="1.09"/>
+<text x="3386.8" y="2512.4" font-size="9.25" text-anchor="middle" fill="#F48FB1" font-weight="700">U29 pad 8</text>
+<text x="3386.8" y="2523.5" font-size="9.25" text-anchor="middle" fill="#E8E8E8" >20mR_OUT</text>
+<rect x="3487.6" y="2462.1" width="22.4" height="76.8" rx="11.2" fill="#FF6B6B" fill-opacity=".28" stroke="#FF6B6B" stroke-width="1.52"/>
+<polyline points="3498.8,2500.5 3508.8,2570.5" fill="none" stroke="#FF6B6B" stroke-width="1.09" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="3498.8" cy="2500.5" r="2.39" fill="#FF6B6B"/>
+<rect x="3478.8" y="2556.9" width="59.9" height="27.2" rx="2.3" fill="#0D0D0D" fill-opacity=".88" stroke="#FF6B6B" stroke-width="1.09"/>
+<text x="3508.8" y="2570.4" font-size="9.25" text-anchor="middle" fill="#FF6B6B" font-weight="700">U29 pad 7</text>
+<text x="3508.8" y="2581.5" font-size="9.25" text-anchor="middle" fill="#E8E8E8" >INA_REF</text>
+<rect x="3437.6" y="2675.1" width="22.4" height="76.8" rx="11.2" fill="#FFB74D" fill-opacity=".28" stroke="#FFB74D" stroke-width="1.52"/>
+<polyline points="3448.8,2713.5 3386.8,2723.5" fill="none" stroke="#FFB74D" stroke-width="1.09" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="3448.8" cy="2713.5" r="2.39" fill="#FFB74D"/>
+<rect x="3356.8" y="2709.9" width="59.9" height="27.2" rx="2.3" fill="#0D0D0D" fill-opacity=".88" stroke="#FFB74D" stroke-width="1.09"/>
+<text x="3386.8" y="2723.4" font-size="9.25" text-anchor="middle" fill="#FFB74D" font-weight="700">U29 pad 1</text>
+<text x="3386.8" y="2734.5" font-size="9.25" text-anchor="middle" fill="#E8E8E8" >2R_OUT</text></svg><figcaption>Before. Pin 8 is 20mR_OUT.</figcaption></figure><figure class="flat"><img src="img/B2-flat.png" alt="Layout: U29 pads."><figcaption>Layout: U29 pads.</figcaption></figure><figure><svg class="fig" viewBox="3330 2440 370 340" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="U29 after" font-family="Barlow, sans-serif"><use href="#img-B2"/><rect x="3437.6" y="2462.1" width="22.4" height="76.8" rx="11.2" fill="#9A9A9A" fill-opacity=".28" stroke="#9A9A9A" stroke-width="1.52"/>
+<rect x="3436.8" y="2495.5" width="24.0" height="44.0" fill="#FFD54F" fill-opacity="0.3" stroke="#FFD54F" stroke-width="1.09" stroke-dasharray="4 3" transform="rotate(0 3448.8 2517.5)"/>
+<rect x="3438.8" y="2463.5" width="20.0" height="40.0" fill="#FF2FA0" fill-opacity="0.5" stroke="#FF2FA0" stroke-width="1.52" transform="rotate(0 3448.8 2483.5)"/>
+<path d="M3441.2,2500.9 L3456.4,2516.1 M3441.2,2516.1 L3456.4,2500.9" stroke="#FF4D4D" stroke-width="2.72" stroke-linecap="round"/>
+<polyline points="3440.8,2480.5 3432.0,2468.0" fill="none" stroke="#FF2FA0" stroke-width="1.09" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="3440.8" cy="2480.5" r="2.39" fill="#FF2FA0"/>
+<rect x="3393.4" y="2454.4" width="77.1" height="27.2" rx="2.3" fill="#0D0D0D" fill-opacity=".88" stroke="#FF2FA0" stroke-width="1.09"/>
+<text x="3432.0" y="2467.9" font-size="9.25" text-anchor="middle" fill="#FF2FA0" font-weight="700">4.02 R (new)</text>
+<text x="3432.0" y="2479.0" font-size="9.25" text-anchor="middle" fill="#E8E8E8" >pad to foot</text>
+<polyline points="3442.8,2508.5 3480.0,2575.0" fill="none" stroke="#FF4D4D" stroke-width="1.09" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="3442.8" cy="2508.5" r="2.39" fill="#FF4D4D"/>
+<rect x="3412.8" y="2561.4" width="134.5" height="27.2" rx="2.3" fill="#0D0D0D" fill-opacity=".88" stroke="#FF4D4D" stroke-width="1.09"/>
+<text x="3480.0" y="2574.9" font-size="9.25" text-anchor="middle" fill="#FF4D4D" font-weight="700">pin 8 foot lifted,</text>
+<text x="3480.0" y="2586.0" font-size="9.25" text-anchor="middle" fill="#E8E8E8" >bent onto the resistor</text>
+<polyline points="3458.8,2528.5 3560.0,2470.0" fill="none" stroke="#FFD54F" stroke-width="1.09" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="3458.8" cy="2528.5" r="2.39" fill="#FFD54F"/>
+<rect x="3507.1" y="2462.0" width="105.8" height="15.9" rx="2.3" fill="#0D0D0D" fill-opacity=".88" stroke="#FFD54F" stroke-width="1.09"/>
+<text x="3560.0" y="2475.6" font-size="9.25" text-anchor="middle" fill="#FFD54F" font-weight="700">kapton on the pad</text></svg><figcaption>After. 4.02 R from the pad to the lifted foot.</figcaption></figure><h4>Parts</h4><table class="parts"><tr><th>Part</th><th>Value, package</th><th>LCSC</th><th>Qty</th></tr><tr><td>Resistor</td><td>4.02 R 1%, R0402</td><td class="mono">C830255 (unconfirmed)</td><td>1</td></tr><tr><td>Kapton</td><td>small piece</td><td class="mono">n/a</td><td>1</td></tr></table><h4>Steps</h4><ol class="steps">
+<li><label><input type="checkbox" data-id="c4s1"><span>Lift pin 8 of U29 (20mR_OUT). Bend it up 0.5 mm.</span></label></li>
+<li><label><input type="checkbox" data-id="c4s2"><span>Put the 4.02 R on pad 8, one end on the pad.</span></label></li>
+<li><label><input type="checkbox" data-id="c4s3"><span>Bend the foot down onto the free end of the 4.02 R. Solder.</span></label></li>
+<li><label><input type="checkbox" data-id="c4s4"><span>Kapton keeps the foot off the pad.</span></label></li>
+</ol><h4>Check, board unpowered</h4><table class="chk"><tr><th>Meter</th><th>Between</th><th>Expect</th><th>Read</th></tr>
+<tr><td>Pad 8 to lifted foot</td><td>U29 pad 8 pad and foot</td><td>4.0 R</td><td class="blank"></td></tr>
+<tr><td>Foot to U29 pad 7</td><td>foot and pad 7 (INA_REF)</td><td>open</td><td class="blank"></td></tr>
+<tr><td>Pad 8 to 2R_OUT</td><td>pad 8 and U29 pad 1</td><td>about 2 R [I]</td><td class="blank"></td></tr>
+</table></section><section id="b1"><h2>Bench check 1: range switch and offset</h2><ol class="steps">
+<li><label><input type="checkbox" data-id="cB1s1"><span>Output off. K1 off, LOW forced, no load.</span></label></li>
+<li><label><input type="checkbox" data-id="cB1s2"><span>Read <code>INA_200R_OUT</code> at <code>OUT+</code> 1, 5, 10, 15 V. All four within 2 mV (was +290 mV step).</span></label></li>
+<li><label><input type="checkbox" data-id="cB1s3"><span>K1 on, AUTO, pot load. Sweep slowly at 1.4, 8, 14 V. LOW to MID trip 0.38 to 0.44 mA, release 0.32 to 0.38 mA. No <code>HIGH_CMP</code> toggling.</span></label></li>
+<li><label><input type="checkbox" data-id="cB1s4"><span>At 5 V in AUTO, raise the load from 20 to 40 mA. MID to HIGH changes at 25 to 35 mA (model 27.6).</span></label></li>
+<li><label><input type="checkbox" data-id="cB1s5"><span><code>vout 0</code> and <code>k1 0</code>.</span></label></li>
+</ol></section>
+<h2>Stage 2: short circuit</h2><section id="c5"><h3>Change 5: R72 100 R to 1.00 k <span class="tag todo">Fix 2: short circuit</span></h3><p>R72 sits between INA_REF and the Q13 emitter.</p><figure class="ovw"><svg class="ov" viewBox="-330 -260 4330 4560" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Where on the board (top side, top edge up). Box = change 5." font-family="Barlow, sans-serif"><use href="#img-board"/><rect x="3510" y="2010" width="510" height="450" fill="none" stroke="#FF2FA0" stroke-width="54.1"/><rect x="3482.9375" y="1982.9375" width="564.125" height="504.125" fill="none" stroke="#fff" stroke-width="16.2"/></svg><figcaption>Where on the board (top side, top edge up). Box = change 5.</figcaption></figure><figure><svg class="fig" viewBox="3600 2100 330 270" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Q13 area before" font-family="Barlow, sans-serif"><use href="#img-C1"/><rect x="3709.3" y="2131.8" width="21.3" height="22.3" fill="#FF6B6B" fill-opacity=".28" stroke="#FF6B6B" stroke-width="1.36"/>
+<polyline points="3720.0,2143.0 3670.0,2155.0" fill="none" stroke="#FF6B6B" stroke-width="0.97" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="3720.0" cy="2143.0" r="2.14" fill="#FF6B6B"/>
+<rect x="3643.3" y="2142.9" width="53.5" height="24.3" rx="2.1" fill="#0D0D0D" fill-opacity=".88" stroke="#FF6B6B" stroke-width="0.97"/>
+<text x="3670.0" y="2154.9" font-size="8.25" text-anchor="middle" fill="#FF6B6B" font-weight="700">R72 pad 1</text>
+<text x="3670.0" y="2164.8" font-size="8.25" text-anchor="middle" fill="#E8E8E8" >INA_REF</text>
+<rect x="3709.3" y="2165.8" width="21.3" height="22.3" fill="#E0E0E0" fill-opacity=".28" stroke="#E0E0E0" stroke-width="1.36"/>
+<polyline points="3720.0,2177.0 3672.0,2211.0" fill="none" stroke="#E0E0E0" stroke-width="0.97" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="3720.0" cy="2177.0" r="2.14" fill="#E0E0E0"/>
+<rect x="3645.3" y="2198.9" width="53.5" height="24.3" rx="2.1" fill="#0D0D0D" fill-opacity=".88" stroke="#E0E0E0" stroke-width="0.97"/>
+<text x="3672.0" y="2210.9" font-size="8.25" text-anchor="middle" fill="#E0E0E0" font-weight="700">R72 pad 2</text>
+<text x="3672.0" y="2220.8" font-size="8.25" text-anchor="middle" fill="#E8E8E8" >$5N24144</text>
+<rect x="3789.5" y="2173.8" width="19.7" height="21.3" fill="#3DBE6B" fill-opacity=".28" stroke="#3DBE6B" stroke-width="1.36"/>
+<polyline points="3799.3,2184.4 3881.3,2170.4" fill="none" stroke="#3DBE6B" stroke-width="0.97" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="3799.3" cy="2184.4" r="2.14" fill="#3DBE6B"/>
+<rect x="3854.6" y="2158.3" width="53.5" height="24.3" rx="2.1" fill="#0D0D0D" fill-opacity=".88" stroke="#3DBE6B" stroke-width="0.97"/>
+<text x="3881.3" y="2170.3" font-size="8.25" text-anchor="middle" fill="#3DBE6B" font-weight="700">C45 pad 2</text>
+<text x="3881.3" y="2180.2" font-size="8.25" text-anchor="middle" fill="#E8E8E8" >GND</text>
+<rect x="3756.3" y="2173.8" width="19.7" height="21.3" fill="#F2D13A" fill-opacity=".28" stroke="#F2D13A" stroke-width="1.36"/>
+<polyline points="3766.2,2184.4 3836.2,2214.4" fill="none" stroke="#F2D13A" stroke-width="0.97" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="3766.2" cy="2184.4" r="2.14" fill="#F2D13A"/>
+<rect x="3809.5" y="2202.3" width="53.5" height="24.3" rx="2.1" fill="#0D0D0D" fill-opacity=".88" stroke="#F2D13A" stroke-width="0.97"/>
+<text x="3836.2" y="2214.3" font-size="8.25" text-anchor="middle" fill="#F2D13A" font-weight="700">C45 pad 1</text>
+<text x="3836.2" y="2224.2" font-size="8.25" text-anchor="middle" fill="#E8E8E8" >fold node</text>
+<rect x="3735.6" y="2215.3" width="23.6" height="42.1" fill="#F2D13A" fill-opacity=".28" stroke="#F2D13A" stroke-width="1.36"/>
+<polyline points="3747.4,2236.4 3807.4,2292.4" fill="none" stroke="#F2D13A" stroke-width="0.97" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="3747.4" cy="2236.4" r="2.14" fill="#F2D13A"/>
+<rect x="3780.7" y="2280.3" width="53.5" height="24.3" rx="2.1" fill="#0D0D0D" fill-opacity=".88" stroke="#F2D13A" stroke-width="0.97"/>
+<text x="3807.4" y="2292.3" font-size="8.25" text-anchor="middle" fill="#F2D13A" font-weight="700">Q13 pad 1</text>
+<text x="3807.4" y="2302.2" font-size="8.25" text-anchor="middle" fill="#E8E8E8" >fold node</text>
+<rect x="3660.8" y="2215.3" width="23.6" height="42.1" fill="#E0E0E0" fill-opacity=".28" stroke="#E0E0E0" stroke-width="1.36"/>
+<polyline points="3672.6,2236.4 3622.6,2276.4" fill="none" stroke="#E0E0E0" stroke-width="0.97" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="3672.6" cy="2236.4" r="2.14" fill="#E0E0E0"/>
+<rect x="3595.9" y="2264.3" width="53.5" height="24.3" rx="2.1" fill="#0D0D0D" fill-opacity=".88" stroke="#E0E0E0" stroke-width="0.97"/>
+<text x="3622.6" y="2276.3" font-size="8.25" text-anchor="middle" fill="#E0E0E0" font-weight="700">Q13 pad 2</text>
+<text x="3622.6" y="2286.2" font-size="8.25" text-anchor="middle" fill="#E8E8E8" >$5N24144</text>
+<rect x="3698.2" y="2312.5" width="23.6" height="42.1" fill="#C792EA" fill-opacity=".28" stroke="#C792EA" stroke-width="1.36"/>
+<polyline points="3710.0,2333.6 3770.0,2313.6" fill="none" stroke="#C792EA" stroke-width="0.97" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="3710.0" cy="2333.6" r="2.14" fill="#C792EA"/>
+<rect x="3743.3" y="2301.5" width="53.5" height="24.3" rx="2.1" fill="#0D0D0D" fill-opacity=".88" stroke="#C792EA" stroke-width="0.97"/>
+<text x="3770.0" y="2313.5" font-size="8.25" text-anchor="middle" fill="#C792EA" font-weight="700">Q13 pad 3</text>
+<text x="3770.0" y="2323.4" font-size="8.25" text-anchor="middle" fill="#E8E8E8" >CC_REF</text></svg><figcaption>Before. Q13 pad 1 and C45 pad 1 are the fold node.</figcaption></figure><figure class="flat"><img src="img/C1-flat.png" alt="Layout: Q13, R72, C45 pads."><figcaption>Layout: Q13, R72, C45 pads.</figcaption></figure><figure><svg class="fig" viewBox="3600 2100 330 270" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="R72 swap" font-family="Barlow, sans-serif"><use href="#img-C1"/><rect x="3709.3" y="2131.8" width="21.3" height="22.3" fill="#FF6B6B" fill-opacity=".28" stroke="#FF6B6B" stroke-width="1.36"/>
+<rect x="3709.3" y="2165.8" width="21.3" height="22.3" fill="#E0E0E0" fill-opacity=".28" stroke="#E0E0E0" stroke-width="1.36"/>
+<rect x="3703.0" y="2123.0" width="34.0" height="74.0" fill="none" fill-opacity="1" stroke="#FF2FA0" stroke-width="1.36" stroke-dasharray="5 3" transform="rotate(0 3720.0 2160.0)"/>
+<polyline points="3705.0,2150.0 3650.0,2128.0" fill="none" stroke="#FF2FA0" stroke-width="0.97" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="3705.0" cy="2150.0" r="2.14" fill="#FF2FA0"/>
+<rect x="3610.5" y="2115.9" width="79.0" height="24.3" rx="2.1" fill="#0D0D0D" fill-opacity=".88" stroke="#FF2FA0" stroke-width="0.97"/>
+<text x="3650.0" y="2127.9" font-size="8.25" text-anchor="middle" fill="#FF2FA0" font-weight="700">R72: 100 R out</text>
+<text x="3650.0" y="2137.8" font-size="8.25" text-anchor="middle" fill="#E8E8E8" >1.00 k in</text></svg><figcaption>After. Same footprint.</figcaption></figure><h4>Parts</h4><table class="parts"><tr><th>Part</th><th>Value, package</th><th>LCSC</th><th>Qty</th></tr><tr><td>R72</td><td>1.00 k 1%, R0402</td><td class="mono">C106235</td><td>1</td></tr></table><h4>Steps</h4><ol class="steps">
+<li><label><input type="checkbox" data-id="c5s1"><span>Remove R72 (100 R).</span></label></li>
+<li><label><input type="checkbox" data-id="c5s2"><span>Clean the pads.</span></label></li>
+<li><label><input type="checkbox" data-id="c5s3"><span>Fit 1.00 k. Marking 1001.</span></label></li>
+</ol><h4>Check, board unpowered</h4><table class="chk"><tr><th>Meter</th><th>Between</th><th>Expect</th><th>Read</th></tr>
+<tr><td>R72 pad 1 to pad 2</td><td>R72 pads</td><td>1.00 k in circuit [I]</td><td class="blank"></td></tr>
+<tr><td>No short</td><td>R72 pad 2 and C45 pad 1</td><td>not under 1 R</td><td class="blank"></td></tr>
+</table></section><section id="c6"><h3>Change 6: C45 470 nF to 220 nF <span class="tag todo">Fix 2: short circuit</span></h3><p>C45 is on the fold node, pad 2 is GND.</p><figure class="ovw"><svg class="ov" viewBox="-330 -260 4330 4560" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Where on the board (top side, top edge up). Box = change 6." font-family="Barlow, sans-serif"><use href="#img-board"/><rect x="3510" y="2010" width="510" height="450" fill="none" stroke="#FF2FA0" stroke-width="54.1"/><rect x="3482.9375" y="1982.9375" width="564.125" height="504.125" fill="none" stroke="#fff" stroke-width="16.2"/></svg><figcaption>Where on the board (top side, top edge up). Box = change 6.</figcaption></figure><figure><svg class="fig" viewBox="3600 2100 330 270" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Q13 area before" font-family="Barlow, sans-serif"><use href="#img-C1"/><rect x="3709.3" y="2131.8" width="21.3" height="22.3" fill="#FF6B6B" fill-opacity=".28" stroke="#FF6B6B" stroke-width="1.36"/>
+<polyline points="3720.0,2143.0 3670.0,2155.0" fill="none" stroke="#FF6B6B" stroke-width="0.97" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="3720.0" cy="2143.0" r="2.14" fill="#FF6B6B"/>
+<rect x="3643.3" y="2142.9" width="53.5" height="24.3" rx="2.1" fill="#0D0D0D" fill-opacity=".88" stroke="#FF6B6B" stroke-width="0.97"/>
+<text x="3670.0" y="2154.9" font-size="8.25" text-anchor="middle" fill="#FF6B6B" font-weight="700">R72 pad 1</text>
+<text x="3670.0" y="2164.8" font-size="8.25" text-anchor="middle" fill="#E8E8E8" >INA_REF</text>
+<rect x="3709.3" y="2165.8" width="21.3" height="22.3" fill="#E0E0E0" fill-opacity=".28" stroke="#E0E0E0" stroke-width="1.36"/>
+<polyline points="3720.0,2177.0 3672.0,2211.0" fill="none" stroke="#E0E0E0" stroke-width="0.97" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="3720.0" cy="2177.0" r="2.14" fill="#E0E0E0"/>
+<rect x="3645.3" y="2198.9" width="53.5" height="24.3" rx="2.1" fill="#0D0D0D" fill-opacity=".88" stroke="#E0E0E0" stroke-width="0.97"/>
+<text x="3672.0" y="2210.9" font-size="8.25" text-anchor="middle" fill="#E0E0E0" font-weight="700">R72 pad 2</text>
+<text x="3672.0" y="2220.8" font-size="8.25" text-anchor="middle" fill="#E8E8E8" >$5N24144</text>
+<rect x="3789.5" y="2173.8" width="19.7" height="21.3" fill="#3DBE6B" fill-opacity=".28" stroke="#3DBE6B" stroke-width="1.36"/>
+<polyline points="3799.3,2184.4 3881.3,2170.4" fill="none" stroke="#3DBE6B" stroke-width="0.97" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="3799.3" cy="2184.4" r="2.14" fill="#3DBE6B"/>
+<rect x="3854.6" y="2158.3" width="53.5" height="24.3" rx="2.1" fill="#0D0D0D" fill-opacity=".88" stroke="#3DBE6B" stroke-width="0.97"/>
+<text x="3881.3" y="2170.3" font-size="8.25" text-anchor="middle" fill="#3DBE6B" font-weight="700">C45 pad 2</text>
+<text x="3881.3" y="2180.2" font-size="8.25" text-anchor="middle" fill="#E8E8E8" >GND</text>
+<rect x="3756.3" y="2173.8" width="19.7" height="21.3" fill="#F2D13A" fill-opacity=".28" stroke="#F2D13A" stroke-width="1.36"/>
+<polyline points="3766.2,2184.4 3836.2,2214.4" fill="none" stroke="#F2D13A" stroke-width="0.97" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="3766.2" cy="2184.4" r="2.14" fill="#F2D13A"/>
+<rect x="3809.5" y="2202.3" width="53.5" height="24.3" rx="2.1" fill="#0D0D0D" fill-opacity=".88" stroke="#F2D13A" stroke-width="0.97"/>
+<text x="3836.2" y="2214.3" font-size="8.25" text-anchor="middle" fill="#F2D13A" font-weight="700">C45 pad 1</text>
+<text x="3836.2" y="2224.2" font-size="8.25" text-anchor="middle" fill="#E8E8E8" >fold node</text>
+<rect x="3735.6" y="2215.3" width="23.6" height="42.1" fill="#F2D13A" fill-opacity=".28" stroke="#F2D13A" stroke-width="1.36"/>
+<polyline points="3747.4,2236.4 3807.4,2292.4" fill="none" stroke="#F2D13A" stroke-width="0.97" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="3747.4" cy="2236.4" r="2.14" fill="#F2D13A"/>
+<rect x="3780.7" y="2280.3" width="53.5" height="24.3" rx="2.1" fill="#0D0D0D" fill-opacity=".88" stroke="#F2D13A" stroke-width="0.97"/>
+<text x="3807.4" y="2292.3" font-size="8.25" text-anchor="middle" fill="#F2D13A" font-weight="700">Q13 pad 1</text>
+<text x="3807.4" y="2302.2" font-size="8.25" text-anchor="middle" fill="#E8E8E8" >fold node</text>
+<rect x="3660.8" y="2215.3" width="23.6" height="42.1" fill="#E0E0E0" fill-opacity=".28" stroke="#E0E0E0" stroke-width="1.36"/>
+<polyline points="3672.6,2236.4 3622.6,2276.4" fill="none" stroke="#E0E0E0" stroke-width="0.97" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="3672.6" cy="2236.4" r="2.14" fill="#E0E0E0"/>
+<rect x="3595.9" y="2264.3" width="53.5" height="24.3" rx="2.1" fill="#0D0D0D" fill-opacity=".88" stroke="#E0E0E0" stroke-width="0.97"/>
+<text x="3622.6" y="2276.3" font-size="8.25" text-anchor="middle" fill="#E0E0E0" font-weight="700">Q13 pad 2</text>
+<text x="3622.6" y="2286.2" font-size="8.25" text-anchor="middle" fill="#E8E8E8" >$5N24144</text>
+<rect x="3698.2" y="2312.5" width="23.6" height="42.1" fill="#C792EA" fill-opacity=".28" stroke="#C792EA" stroke-width="1.36"/>
+<polyline points="3710.0,2333.6 3770.0,2313.6" fill="none" stroke="#C792EA" stroke-width="0.97" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="3710.0" cy="2333.6" r="2.14" fill="#C792EA"/>
+<rect x="3743.3" y="2301.5" width="53.5" height="24.3" rx="2.1" fill="#0D0D0D" fill-opacity=".88" stroke="#C792EA" stroke-width="0.97"/>
+<text x="3770.0" y="2313.5" font-size="8.25" text-anchor="middle" fill="#C792EA" font-weight="700">Q13 pad 3</text>
+<text x="3770.0" y="2323.4" font-size="8.25" text-anchor="middle" fill="#E8E8E8" >CC_REF</text></svg><figcaption>Before.</figcaption></figure><figure><svg class="fig" viewBox="3600 2100 330 270" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="C45 swap" font-family="Barlow, sans-serif"><use href="#img-C1"/><rect x="3756.3" y="2173.8" width="19.7" height="21.3" fill="#F2D13A" fill-opacity=".28" stroke="#F2D13A" stroke-width="1.36"/>
+<rect x="3789.5" y="2173.8" width="19.7" height="21.3" fill="#3DBE6B" fill-opacity=".28" stroke="#3DBE6B" stroke-width="1.36"/>
+<rect x="3750.8" y="2167.4" width="64.0" height="34.0" fill="none" fill-opacity="1" stroke="#FF2FA0" stroke-width="1.36" stroke-dasharray="5 3" transform="rotate(0 3782.8 2184.4)"/>
+<polyline points="3800.0,2196.0 3855.0,2222.0" fill="none" stroke="#FF2FA0" stroke-width="0.97" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="3800.0" cy="2196.0" r="2.14" fill="#FF2FA0"/>
+<rect x="3812.9" y="2209.9" width="84.1" height="24.3" rx="2.1" fill="#0D0D0D" fill-opacity=".88" stroke="#FF2FA0" stroke-width="0.97"/>
+<text x="3855.0" y="2221.9" font-size="8.25" text-anchor="middle" fill="#FF2FA0" font-weight="700">C45: 470 nF out</text>
+<text x="3855.0" y="2231.8" font-size="8.25" text-anchor="middle" fill="#E8E8E8" >220 nF in</text></svg><figcaption>After. Same footprint.</figcaption></figure><h4>Parts</h4><table class="parts"><tr><th>Part</th><th>Value, package</th><th>LCSC</th><th>Qty</th></tr><tr><td>C45</td><td>220 nF X5R, C0402</td><td class="mono">C50767368</td><td>1</td></tr></table><h4>Steps</h4><ol class="steps">
+<li><label><input type="checkbox" data-id="c6s1"><span>Remove C45 (470 nF).</span></label></li>
+<li><label><input type="checkbox" data-id="c6s2"><span>Clean the pads.</span></label></li>
+<li><label><input type="checkbox" data-id="c6s3"><span>Fit 220 nF.</span></label></li>
+</ol><h4>Check, board unpowered</h4><table class="chk"><tr><th>Meter</th><th>Between</th><th>Expect</th><th>Read</th></tr>
+<tr><td>C45 pad 2 to GND</td><td>C45 pad 2 and GND</td><td>under 1 R</td><td class="blank"></td></tr>
+<tr><td>No short</td><td>C45 pad 1 and pad 2</td><td>meter charges the cap, no steady short</td><td class="blank"></td></tr>
+</table></section><section id="c7"><h3>Change 7: Q13 MMBT3904 replaced by 2N7002K, gate leg up <span class="tag todo">Fix 2: short circuit</span></h3><p>The fold clamp becomes a FET. Drain on pad 3, source on pad 2, gate leg bent up and kept off pad 1.</p><figure class="ovw"><svg class="ov" viewBox="-330 -260 4330 4560" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Where on the board (top side, top edge up). Box = change 7." font-family="Barlow, sans-serif"><use href="#img-board"/><rect x="3510" y="2010" width="510" height="450" fill="none" stroke="#FF2FA0" stroke-width="54.1"/><rect x="3482.9375" y="1982.9375" width="564.125" height="504.125" fill="none" stroke="#fff" stroke-width="16.2"/></svg><figcaption>Where on the board (top side, top edge up). Box = change 7.</figcaption></figure><figure><svg class="fig" viewBox="3600 2100 330 270" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Q13 area before" font-family="Barlow, sans-serif"><use href="#img-C1"/><rect x="3709.3" y="2131.8" width="21.3" height="22.3" fill="#FF6B6B" fill-opacity=".28" stroke="#FF6B6B" stroke-width="1.36"/>
+<polyline points="3720.0,2143.0 3670.0,2155.0" fill="none" stroke="#FF6B6B" stroke-width="0.97" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="3720.0" cy="2143.0" r="2.14" fill="#FF6B6B"/>
+<rect x="3643.3" y="2142.9" width="53.5" height="24.3" rx="2.1" fill="#0D0D0D" fill-opacity=".88" stroke="#FF6B6B" stroke-width="0.97"/>
+<text x="3670.0" y="2154.9" font-size="8.25" text-anchor="middle" fill="#FF6B6B" font-weight="700">R72 pad 1</text>
+<text x="3670.0" y="2164.8" font-size="8.25" text-anchor="middle" fill="#E8E8E8" >INA_REF</text>
+<rect x="3709.3" y="2165.8" width="21.3" height="22.3" fill="#E0E0E0" fill-opacity=".28" stroke="#E0E0E0" stroke-width="1.36"/>
+<polyline points="3720.0,2177.0 3672.0,2211.0" fill="none" stroke="#E0E0E0" stroke-width="0.97" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="3720.0" cy="2177.0" r="2.14" fill="#E0E0E0"/>
+<rect x="3645.3" y="2198.9" width="53.5" height="24.3" rx="2.1" fill="#0D0D0D" fill-opacity=".88" stroke="#E0E0E0" stroke-width="0.97"/>
+<text x="3672.0" y="2210.9" font-size="8.25" text-anchor="middle" fill="#E0E0E0" font-weight="700">R72 pad 2</text>
+<text x="3672.0" y="2220.8" font-size="8.25" text-anchor="middle" fill="#E8E8E8" >$5N24144</text>
+<rect x="3789.5" y="2173.8" width="19.7" height="21.3" fill="#3DBE6B" fill-opacity=".28" stroke="#3DBE6B" stroke-width="1.36"/>
+<polyline points="3799.3,2184.4 3881.3,2170.4" fill="none" stroke="#3DBE6B" stroke-width="0.97" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="3799.3" cy="2184.4" r="2.14" fill="#3DBE6B"/>
+<rect x="3854.6" y="2158.3" width="53.5" height="24.3" rx="2.1" fill="#0D0D0D" fill-opacity=".88" stroke="#3DBE6B" stroke-width="0.97"/>
+<text x="3881.3" y="2170.3" font-size="8.25" text-anchor="middle" fill="#3DBE6B" font-weight="700">C45 pad 2</text>
+<text x="3881.3" y="2180.2" font-size="8.25" text-anchor="middle" fill="#E8E8E8" >GND</text>
+<rect x="3756.3" y="2173.8" width="19.7" height="21.3" fill="#F2D13A" fill-opacity=".28" stroke="#F2D13A" stroke-width="1.36"/>
+<polyline points="3766.2,2184.4 3836.2,2214.4" fill="none" stroke="#F2D13A" stroke-width="0.97" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="3766.2" cy="2184.4" r="2.14" fill="#F2D13A"/>
+<rect x="3809.5" y="2202.3" width="53.5" height="24.3" rx="2.1" fill="#0D0D0D" fill-opacity=".88" stroke="#F2D13A" stroke-width="0.97"/>
+<text x="3836.2" y="2214.3" font-size="8.25" text-anchor="middle" fill="#F2D13A" font-weight="700">C45 pad 1</text>
+<text x="3836.2" y="2224.2" font-size="8.25" text-anchor="middle" fill="#E8E8E8" >fold node</text>
+<rect x="3735.6" y="2215.3" width="23.6" height="42.1" fill="#F2D13A" fill-opacity=".28" stroke="#F2D13A" stroke-width="1.36"/>
+<polyline points="3747.4,2236.4 3807.4,2292.4" fill="none" stroke="#F2D13A" stroke-width="0.97" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="3747.4" cy="2236.4" r="2.14" fill="#F2D13A"/>
+<rect x="3780.7" y="2280.3" width="53.5" height="24.3" rx="2.1" fill="#0D0D0D" fill-opacity=".88" stroke="#F2D13A" stroke-width="0.97"/>
+<text x="3807.4" y="2292.3" font-size="8.25" text-anchor="middle" fill="#F2D13A" font-weight="700">Q13 pad 1</text>
+<text x="3807.4" y="2302.2" font-size="8.25" text-anchor="middle" fill="#E8E8E8" >fold node</text>
+<rect x="3660.8" y="2215.3" width="23.6" height="42.1" fill="#E0E0E0" fill-opacity=".28" stroke="#E0E0E0" stroke-width="1.36"/>
+<polyline points="3672.6,2236.4 3622.6,2276.4" fill="none" stroke="#E0E0E0" stroke-width="0.97" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="3672.6" cy="2236.4" r="2.14" fill="#E0E0E0"/>
+<rect x="3595.9" y="2264.3" width="53.5" height="24.3" rx="2.1" fill="#0D0D0D" fill-opacity=".88" stroke="#E0E0E0" stroke-width="0.97"/>
+<text x="3622.6" y="2276.3" font-size="8.25" text-anchor="middle" fill="#E0E0E0" font-weight="700">Q13 pad 2</text>
+<text x="3622.6" y="2286.2" font-size="8.25" text-anchor="middle" fill="#E8E8E8" >$5N24144</text>
+<rect x="3698.2" y="2312.5" width="23.6" height="42.1" fill="#C792EA" fill-opacity=".28" stroke="#C792EA" stroke-width="1.36"/>
+<polyline points="3710.0,2333.6 3770.0,2313.6" fill="none" stroke="#C792EA" stroke-width="0.97" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="3710.0" cy="2333.6" r="2.14" fill="#C792EA"/>
+<rect x="3743.3" y="2301.5" width="53.5" height="24.3" rx="2.1" fill="#0D0D0D" fill-opacity=".88" stroke="#C792EA" stroke-width="0.97"/>
+<text x="3770.0" y="2313.5" font-size="8.25" text-anchor="middle" fill="#C792EA" font-weight="700">Q13 pad 3</text>
+<text x="3770.0" y="2323.4" font-size="8.25" text-anchor="middle" fill="#E8E8E8" >CC_REF</text></svg><figcaption>Before. Q13 MMBT3904.</figcaption></figure><figure><svg class="fig" viewBox="3600 2100 330 270" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Q13 swap" font-family="Barlow, sans-serif"><use href="#img-C1"/><rect x="3735.6" y="2215.3" width="23.6" height="42.1" fill="#F2D13A" fill-opacity=".28" stroke="#F2D13A" stroke-width="1.36"/>
+<rect x="3660.8" y="2215.3" width="23.6" height="42.1" fill="#E0E0E0" fill-opacity=".28" stroke="#E0E0E0" stroke-width="1.36"/>
+<rect x="3698.2" y="2312.5" width="23.6" height="42.1" fill="#C792EA" fill-opacity=".28" stroke="#C792EA" stroke-width="1.36"/>
+<rect x="3654.0" y="2232.0" width="112.0" height="100.0" fill="none" fill-opacity="1" stroke="#FF2FA0" stroke-width="1.36" stroke-dasharray="5 3" transform="rotate(0 3710.0 2282.0)"/>
+<polyline points="3710.0,2335.0 3735.0,2358.0" fill="none" stroke="#C792EA" stroke-width="0.97" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="3710.0" cy="2335.0" r="2.14" fill="#C792EA"/>
+<rect x="3695.5" y="2345.9" width="79.0" height="24.3" rx="2.1" fill="#0D0D0D" fill-opacity=".88" stroke="#C792EA" stroke-width="0.97"/>
+<text x="3735.0" y="2357.9" font-size="8.25" text-anchor="middle" fill="#C792EA" font-weight="700">pin 3 DRAIN on</text>
+<text x="3735.0" y="2367.8" font-size="8.25" text-anchor="middle" fill="#E8E8E8" >pad 3 (CC_REF)</text>
+<polyline points="3672.0,2236.0 3640.0,2200.0" fill="none" stroke="#E0E0E0" stroke-width="0.97" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="3672.0" cy="2236.0" r="2.14" fill="#E0E0E0"/>
+<rect x="3605.6" y="2187.9" width="68.8" height="24.3" rx="2.1" fill="#0D0D0D" fill-opacity=".88" stroke="#E0E0E0" stroke-width="0.97"/>
+<text x="3640.0" y="2199.9" font-size="8.25" text-anchor="middle" fill="#E0E0E0" font-weight="700">pin 2 SOURCE</text>
+<text x="3640.0" y="2209.8" font-size="8.25" text-anchor="middle" fill="#E8E8E8" >on pad 2</text>
+<polyline points="3750.0,2240.0 3845.0,2262.0" fill="none" stroke="#FF4D4D" stroke-width="0.97" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="3750.0" cy="2240.0" r="2.14" fill="#FF4D4D"/>
+<rect x="3790.1" y="2249.9" width="109.7" height="24.3" rx="2.1" fill="#0D0D0D" fill-opacity=".88" stroke="#FF4D4D" stroke-width="0.97"/>
+<text x="3845.0" y="2261.9" font-size="8.25" text-anchor="middle" fill="#FF4D4D" font-weight="700">pin 1 GATE: bent up,</text>
+<text x="3845.0" y="2271.8" font-size="8.25" text-anchor="middle" fill="#E8E8E8" >NOT on pad 1</text>
+<path d="M3739.6,2228.6 L3755.2,2244.2 M3739.6,2244.2 L3755.2,2228.6" stroke="#FF4D4D" stroke-width="2.43" stroke-linecap="round"/></svg><figcaption>After. Pin 3 on pad 3, pin 2 on pad 2, pin 1 bent up.</figcaption></figure><h4>Parts</h4><table class="parts"><tr><th>Part</th><th>Value, package</th><th>LCSC</th><th>Qty</th></tr><tr><td>Q13</td><td>2N7002K, SOT-23</td><td class="mono">C3008053</td><td>1</td></tr></table><p><b>On this board Q13 is turned: pin 3 points down, pin 1 is top right. Follow the picture.</b></p><div class="card"><div class="k">2N7002K (SOT-23)</div><p class="mono">Markings up: pin 1 G bottom left, pin 2 S bottom right, pin 3 D top.</p><p>G gate. S source. D drain. Dead-bug: flip the part top to bottom, legs up. Then pin 3 is south, pin 1 north-west, pin 2 north-east.</p></div><h4>Steps</h4><ol class="steps">
+<li><label><input type="checkbox" data-id="c7s1"><span>Remove Q13 (MMBT3904).</span></label></li>
+<li><label><input type="checkbox" data-id="c7s2"><span>Clean pads 1, 2, 3.</span></label></li>
+<li><label><input type="checkbox" data-id="c7s3"><span>Bend pin 1 of the 2N7002K up 1 mm.</span></label></li>
+<li><label><input type="checkbox" data-id="c7s4"><span>Solder pin 3 (D) on pad 3 (CC_REF) and pin 2 (S) on pad 2.</span></label></li>
+<li><label><input type="checkbox" data-id="c7s5"><span>Check: pin 1 touches nothing.</span></label></li>
+</ol><h4>Check, board unpowered</h4><table class="chk"><tr><th>Meter</th><th>Between</th><th>Expect</th><th>Read</th></tr>
+<tr><td>Pin 3 to CC_REF</td><td>pad 3 and R65 pad 2</td><td>under 1 R</td><td class="blank"></td></tr>
+<tr><td>Source to drain, red on S</td><td>pad 2 and pad 3</td><td>about 0.5 V diode drop</td><td class="blank"></td></tr>
+<tr><td>Reverse</td><td>black on S</td><td>open</td><td class="blank"></td></tr>
+<tr><td>Gate leg to pad 1</td><td>bent leg and pad 1</td><td>open</td><td class="blank"></td></tr>
+</table></section><section id="c8"><h3>Change 8: 1 M gate resistor on pad 1 <span class="tag todo">Fix 2: short circuit</span></h3><p>A 1 M ties the gate node to the fold node. The gate leg meets the top end of the 1 M. This point is the G node.</p><figure class="ovw"><svg class="ov" viewBox="-330 -260 4330 4560" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Where on the board (top side, top edge up). Box = change 8." font-family="Barlow, sans-serif"><use href="#img-board"/><rect x="3510" y="2010" width="510" height="450" fill="none" stroke="#FF2FA0" stroke-width="54.1"/><rect x="3482.9375" y="1982.9375" width="564.125" height="504.125" fill="none" stroke="#fff" stroke-width="16.2"/></svg><figcaption>Where on the board (top side, top edge up). Box = change 8.</figcaption></figure><figure><svg class="fig" viewBox="3600 2100 330 270" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Q13 swap" font-family="Barlow, sans-serif"><use href="#img-C1"/><rect x="3735.6" y="2215.3" width="23.6" height="42.1" fill="#F2D13A" fill-opacity=".28" stroke="#F2D13A" stroke-width="1.36"/>
+<rect x="3660.8" y="2215.3" width="23.6" height="42.1" fill="#E0E0E0" fill-opacity=".28" stroke="#E0E0E0" stroke-width="1.36"/>
+<rect x="3698.2" y="2312.5" width="23.6" height="42.1" fill="#C792EA" fill-opacity=".28" stroke="#C792EA" stroke-width="1.36"/>
+<rect x="3654.0" y="2232.0" width="112.0" height="100.0" fill="none" fill-opacity="1" stroke="#FF2FA0" stroke-width="1.36" stroke-dasharray="5 3" transform="rotate(0 3710.0 2282.0)"/>
+<polyline points="3710.0,2335.0 3735.0,2358.0" fill="none" stroke="#C792EA" stroke-width="0.97" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="3710.0" cy="2335.0" r="2.14" fill="#C792EA"/>
+<rect x="3695.5" y="2345.9" width="79.0" height="24.3" rx="2.1" fill="#0D0D0D" fill-opacity=".88" stroke="#C792EA" stroke-width="0.97"/>
+<text x="3735.0" y="2357.9" font-size="8.25" text-anchor="middle" fill="#C792EA" font-weight="700">pin 3 DRAIN on</text>
+<text x="3735.0" y="2367.8" font-size="8.25" text-anchor="middle" fill="#E8E8E8" >pad 3 (CC_REF)</text>
+<polyline points="3672.0,2236.0 3640.0,2200.0" fill="none" stroke="#E0E0E0" stroke-width="0.97" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="3672.0" cy="2236.0" r="2.14" fill="#E0E0E0"/>
+<rect x="3605.6" y="2187.9" width="68.8" height="24.3" rx="2.1" fill="#0D0D0D" fill-opacity=".88" stroke="#E0E0E0" stroke-width="0.97"/>
+<text x="3640.0" y="2199.9" font-size="8.25" text-anchor="middle" fill="#E0E0E0" font-weight="700">pin 2 SOURCE</text>
+<text x="3640.0" y="2209.8" font-size="8.25" text-anchor="middle" fill="#E8E8E8" >on pad 2</text>
+<polyline points="3750.0,2240.0 3845.0,2262.0" fill="none" stroke="#FF4D4D" stroke-width="0.97" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="3750.0" cy="2240.0" r="2.14" fill="#FF4D4D"/>
+<rect x="3790.1" y="2249.9" width="109.7" height="24.3" rx="2.1" fill="#0D0D0D" fill-opacity=".88" stroke="#FF4D4D" stroke-width="0.97"/>
+<text x="3845.0" y="2261.9" font-size="8.25" text-anchor="middle" fill="#FF4D4D" font-weight="700">pin 1 GATE: bent up,</text>
+<text x="3845.0" y="2271.8" font-size="8.25" text-anchor="middle" fill="#E8E8E8" >NOT on pad 1</text>
+<path d="M3739.6,2228.6 L3755.2,2244.2 M3739.6,2244.2 L3755.2,2228.6" stroke="#FF4D4D" stroke-width="2.43" stroke-linecap="round"/></svg><figcaption>Before this change.</figcaption></figure><figure><svg class="fig" viewBox="3600 2100 330 270" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="1 M gate resistor" font-family="Barlow, sans-serif"><use href="#img-C1"/><rect x="3735.6" y="2215.3" width="23.6" height="42.1" fill="#F2D13A" fill-opacity=".28" stroke="#F2D13A" stroke-width="1.36"/>
+<rect x="3660.8" y="2215.3" width="23.6" height="42.1" fill="#E0E0E0" fill-opacity=".28" stroke="#E0E0E0" stroke-width="1.36"/>
+<rect x="3698.2" y="2312.5" width="23.6" height="42.1" fill="#C792EA" fill-opacity=".28" stroke="#C792EA" stroke-width="1.36"/>
+<rect x="3736.4" y="2225.4" width="22.0" height="22.0" fill="#FF2FA0" fill-opacity="0.55" stroke="#FF2FA0" stroke-width="1.36" transform="rotate(0 3747.4 2236.4)"/>
+<circle cx="3747.4" cy="2236.4" r="4.37" fill="#FFFFFF"/>
+<polyline points="3753.4,2240.4 3850.0,2175.0" fill="none" stroke="#FF2FA0" stroke-width="0.97" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="3753.4" cy="2240.4" r="2.14" fill="#FF2FA0"/>
+<rect x="3774.7" y="2162.9" width="150.6" height="24.3" rx="2.1" fill="#0D0D0D" fill-opacity=".88" stroke="#FF2FA0" stroke-width="0.97"/>
+<text x="3850.0" y="2174.9" font-size="8.25" text-anchor="middle" fill="#FF2FA0" font-weight="700">1 M (new): upright on pad 1,</text>
+<text x="3850.0" y="2184.8" font-size="8.25" text-anchor="middle" fill="#E8E8E8" >top end = G node</text>
+<polyline points="3751.4,2230.4 3850.0,2292.0" fill="none" stroke="#FF4D4D" stroke-width="0.97" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="3751.4" cy="2230.4" r="2.14" fill="#FF4D4D"/>
+<rect x="3790.0" y="2279.9" width="120.0" height="24.3" rx="2.1" fill="#0D0D0D" fill-opacity=".88" stroke="#FF4D4D" stroke-width="0.97"/>
+<text x="3850.0" y="2291.9" font-size="8.25" text-anchor="middle" fill="#FF4D4D" font-weight="700">gate leg bent onto</text>
+<text x="3850.0" y="2301.8" font-size="8.25" text-anchor="middle" fill="#E8E8E8" >the top end of the 1 M</text></svg><figcaption>After. 1 M upright on pad 1, gate leg on its top end.</figcaption></figure><h4>Parts</h4><table class="parts"><tr><th>Part</th><th>Value, package</th><th>LCSC</th><th>Qty</th></tr><tr><td>R</td><td>1 M 1%, R0402</td><td class="mono">C138033</td><td>1</td></tr></table><h4>Steps</h4><ol class="steps">
+<li><label><input type="checkbox" data-id="c8s1"><span>Stand the 1 M upright on Q13 pad 1. One end soldered to the pad.</span></label></li>
+<li><label><input type="checkbox" data-id="c8s2"><span>Bend the Q13 gate leg onto the top end of the 1 M. Solder.</span></label></li>
+<li><label><input type="checkbox" data-id="c8s3"><span>Look: no contact with D15 or C45.</span></label></li>
+</ol><h4>Check, board unpowered</h4><table class="chk"><tr><th>Meter</th><th>Between</th><th>Expect</th><th>Read</th></tr>
+<tr><td>Pad 1 to G node</td><td>pad 1 and joint</td><td>about 1 M</td><td class="blank"></td></tr>
+<tr><td>Gate to GND</td><td>joint and GND</td><td>above 1 M</td><td class="blank"></td></tr>
+<tr><td>No short</td><td>joint and D15 pad 1, joint and C45 pad 2</td><td>not under 1 R</td><td class="blank"></td></tr>
+</table></section><section id="c9"><h3>Change 9: Hold-off 2N7002K (QH), dead-bug <span class="tag todo">Fix 2: short circuit</span></h3><p>QH holds the G node low while <code>CV_OUT</code> is HIGH (voltage mode). When current limit takes over, <code>CV_OUT</code> drops to 0 V and the fold can act. Dead-bug: legs up, glued on park zone P2.</p><figure class="ovw"><svg class="ov" viewBox="-330 -260 4330 4560" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Where on the board (top side, top edge up). Box = change 9." font-family="Barlow, sans-serif"><use href="#img-board"/><rect x="3500" y="2250" width="527" height="540" fill="none" stroke="#FF2FA0" stroke-width="54.1"/><rect x="3472.9375" y="2222.9375" width="581.125" height="594.125" fill="none" stroke="#fff" stroke-width="16.2"/></svg><figcaption>Where on the board (top side, top edge up). Box = change 9.</figcaption></figure><figure><svg class="fig" viewBox="3590 2340 347 360" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Park zones" font-family="Barlow, sans-serif"><use href="#img-C2"/><rect x="3753.7" y="2468.0" width="23.6" height="42.1" fill="#DDDDDD" fill-opacity=".28" stroke="#DDDDDD" stroke-width="1.43"/>
+<polyline points="3765.5,2489.1 3735.5,2531.1" fill="none" stroke="#DDDDDD" stroke-width="1.02" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="3765.5" cy="2489.1" r="2.25" fill="#DDDDDD"/>
+<rect x="3707.4" y="2518.3" width="56.2" height="25.5" rx="2.2" fill="#0D0D0D" fill-opacity=".88" stroke="#DDDDDD" stroke-width="1.02"/>
+<text x="3735.5" y="2531.0" font-size="8.67" text-anchor="middle" fill="#DDDDDD" font-weight="700">Q12 pad 1</text>
+<text x="3735.5" y="2541.4" font-size="8.67" text-anchor="middle" fill="#E8E8E8" >$5N24131</text>
+<rect x="3828.5" y="2468.0" width="23.6" height="42.1" fill="#3DBE6B" fill-opacity=".28" stroke="#3DBE6B" stroke-width="1.43"/>
+<polyline points="3840.3,2489.1 3892.3,2524.1" fill="none" stroke="#3DBE6B" stroke-width="1.02" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="3840.3" cy="2489.1" r="2.25" fill="#3DBE6B"/>
+<rect x="3864.2" y="2511.3" width="56.2" height="25.5" rx="2.2" fill="#0D0D0D" fill-opacity=".88" stroke="#3DBE6B" stroke-width="1.02"/>
+<text x="3892.3" y="2524.0" font-size="8.67" text-anchor="middle" fill="#3DBE6B" font-weight="700">Q12 pad 2</text>
+<text x="3892.3" y="2534.4" font-size="8.67" text-anchor="middle" fill="#E8E8E8" >GND</text>
+<rect x="3791.1" y="2370.8" width="23.6" height="42.1" fill="#F2D13A" fill-opacity=".28" stroke="#F2D13A" stroke-width="1.43"/>
+<polyline points="3802.9,2391.8 3872.9,2376.8" fill="none" stroke="#F2D13A" stroke-width="1.02" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="3802.9" cy="2391.8" r="2.25" fill="#F2D13A"/>
+<rect x="3844.8" y="2364.0" width="56.2" height="25.5" rx="2.2" fill="#0D0D0D" fill-opacity=".88" stroke="#F2D13A" stroke-width="1.02"/>
+<text x="3872.9" y="2376.7" font-size="8.67" text-anchor="middle" fill="#F2D13A" font-weight="700">Q12 pad 3</text>
+<text x="3872.9" y="2387.1" font-size="8.67" text-anchor="middle" fill="#E8E8E8" >fold node</text>
+<rect x="3699.3" y="2445.8" width="21.3" height="22.3" fill="#DDDDDD" fill-opacity=".28" stroke="#DDDDDD" stroke-width="1.43"/>
+<polyline points="3710.0,2457.0 3655.0,2462.0" fill="none" stroke="#DDDDDD" stroke-width="1.02" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="3710.0" cy="2457.0" r="2.25" fill="#DDDDDD"/>
+<rect x="3626.9" y="2449.2" width="56.2" height="25.5" rx="2.2" fill="#0D0D0D" fill-opacity=".88" stroke="#DDDDDD" stroke-width="1.02"/>
+<text x="3655.0" y="2461.9" font-size="8.67" text-anchor="middle" fill="#DDDDDD" font-weight="700">R70 pad 1</text>
+<text x="3655.0" y="2472.3" font-size="8.67" text-anchor="middle" fill="#E8E8E8" >$5N24131</text>
+<rect x="3699.3" y="2411.8" width="21.3" height="22.3" fill="#FF9ECF" fill-opacity=".28" stroke="#FF9ECF" stroke-width="1.43"/>
+<polyline points="3710.0,2423.0 3655.0,2398.0" fill="none" stroke="#FF9ECF" stroke-width="1.02" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="3710.0" cy="2423.0" r="2.25" fill="#FF9ECF"/>
+<rect x="3626.9" y="2385.2" width="56.2" height="25.5" rx="2.2" fill="#0D0D0D" fill-opacity=".88" stroke="#FF9ECF" stroke-width="1.02"/>
+<text x="3655.0" y="2397.9" font-size="8.67" text-anchor="middle" fill="#FF9ECF" font-weight="700">R70 pad 2</text>
+<text x="3655.0" y="2408.3" font-size="8.67" text-anchor="middle" fill="#E8E8E8" >VLDO</text>
+<rect x="3620.0" y="2493.0" width="124.0" height="116.0" fill="none" fill-opacity="1" stroke="#FFFFFF" stroke-width="1.43" stroke-dasharray="6 4" transform="rotate(0 3682.0 2551.0)"/>
+<rect x="3645.8" y="2610.5" width="72.3" height="14.9" rx="2.2" fill="#0D0D0D" fill-opacity=".88" stroke="#FFFFFF" stroke-width="1.02"/>
+<text x="3682.0" y="2623.2" font-size="8.67" text-anchor="middle" fill="#FFFFFF" font-weight="700">park zone P2</text>
+<rect x="3798.0" y="2555.0" width="124.0" height="116.0" fill="none" fill-opacity="1" stroke="#FFFFFF" stroke-width="1.43" stroke-dasharray="6 4" transform="rotate(0 3860.0 2613.0)"/>
+<rect x="3823.8" y="2672.5" width="72.3" height="14.9" rx="2.2" fill="#0D0D0D" fill-opacity=".88" stroke="#FFFFFF" stroke-width="1.02"/>
+<text x="3860.0" y="2685.2" font-size="8.67" text-anchor="middle" fill="#FFFFFF" font-weight="700">park zone P1</text></svg><figcaption>Park zones. P2 left, P1 right.</figcaption></figure><figure class="flat"><img src="img/C2-flat.png" alt="Layout: Q12, R70 pads."><figcaption>Layout: Q12, R70 pads.</figcaption></figure><figure><svg class="fig" viewBox="3590 2340 347 360" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Hold-off FET" font-family="Barlow, sans-serif"><use href="#img-C2"/><rect x="3828.5" y="2468.0" width="23.6" height="42.1" fill="#3DBE6B" fill-opacity=".28" stroke="#3DBE6B" stroke-width="1.43"/>
+<rect x="3699.3" y="2445.8" width="21.3" height="22.3" fill="#DDDDDD" fill-opacity=".28" stroke="#DDDDDD" stroke-width="1.43"/>
+<rect x="3625.0" y="2523.0" width="114.0" height="50.0" fill="#FF2FA0" fill-opacity="0.18" stroke="#FF2FA0" stroke-width="1.43" transform="rotate(0 3682.0 2548.0)"/>
+<rect x="3636.6" y="2502.0" width="16.0" height="28.0" fill="#FF2FA0" fill-opacity="0.55" stroke="#FF2FA0" stroke-width="1.43" transform="rotate(0 3644.6 2516.0)"/>
+<text x="3644.6" y="2519.6" font-size="10.72" text-anchor="middle" font-weight="700" fill="#fff">1</text>
+<rect x="3711.4" y="2502.0" width="16.0" height="28.0" fill="#FF2FA0" fill-opacity="0.55" stroke="#FF2FA0" stroke-width="1.43" transform="rotate(0 3719.4 2516.0)"/>
+<text x="3719.4" y="2519.6" font-size="10.72" text-anchor="middle" font-weight="700" fill="#fff">2</text>
+<rect x="3674.0" y="2566.0" width="16.0" height="28.0" fill="#FF2FA0" fill-opacity="0.55" stroke="#FF2FA0" stroke-width="1.43" transform="rotate(0 3682.0 2580.0)"/>
+<text x="3682.0" y="2583.6" font-size="10.72" text-anchor="middle" font-weight="700" fill="#fff">3</text>
+<text x="3682.0" y="2551.6" font-size="9.70" text-anchor="middle" fill="#FF2FA0" font-weight="700">QH</text>
+<polyline points="3719.4,2516.0 3744.4,2528.0 3830.0,2522.0 3840.3,2501.1 3840.3,2489.1" fill="none" stroke="#3DBE6B" stroke-width="3.06" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="1"/>
+<polyline points="3682.0,2580.0 3750.0,2580.0 3750.0,2400.0 3750.0,2342.0" fill="none" stroke="#FF4D4D" stroke-width="3.06" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="1" marker-end="url(#arr)"/>
+<polyline points="3644.6,2516.0 3612.0,2500.0 3606.0,2420.0 3606.0,2346.0" fill="none" stroke="#64B5F6" stroke-width="3.06" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="1" marker-end="url(#arr)"/>
+<polyline points="3846.3,2481.1 3880.0,2395.0" fill="none" stroke="#3DBE6B" stroke-width="1.02" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="3846.3" cy="2481.1" r="2.25" fill="#3DBE6B"/>
+<rect x="3827.7" y="2382.2" width="104.6" height="25.5" rx="2.2" fill="#0D0D0D" fill-opacity=".88" stroke="#3DBE6B" stroke-width="1.02"/>
+<text x="3880.0" y="2394.9" font-size="8.67" text-anchor="middle" fill="#3DBE6B" font-weight="700">QH pin 2 SOURCE</text>
+<text x="3880.0" y="2405.3" font-size="8.67" text-anchor="middle" fill="#E8E8E8" >to Q12 pad 2 (GND)</text>
+<polyline points="3682.0,2580.0 3830.0,2660.0" fill="none" stroke="#FF4D4D" stroke-width="1.02" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="3682.0" cy="2580.0" r="2.25" fill="#FF4D4D"/>
+<rect x="3764.2" y="2647.2" width="131.5" height="25.5" rx="2.2" fill="#0D0D0D" fill-opacity=".88" stroke="#FF4D4D" stroke-width="1.02"/>
+<text x="3830.0" y="2659.9" font-size="8.67" text-anchor="middle" fill="#FF4D4D" font-weight="700">QH pin 3 DRAIN: wire to</text>
+<text x="3830.0" y="2670.3" font-size="8.67" text-anchor="middle" fill="#E8E8E8" >the G node (change 8)</text>
+<polyline points="3644.6,2516.0 3650.0,2615.0" fill="none" stroke="#64B5F6" stroke-width="1.02" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="3644.6" cy="2516.0" r="2.25" fill="#64B5F6"/>
+<rect x="3586.9" y="2602.2" width="126.1" height="25.5" rx="2.2" fill="#0D0D0D" fill-opacity=".88" stroke="#64B5F6" stroke-width="1.02"/>
+<text x="3650.0" y="2614.9" font-size="8.67" text-anchor="middle" fill="#64B5F6" font-weight="700">QH pin 1 GATE: wire to</text>
+<text x="3650.0" y="2625.3" font-size="8.67" text-anchor="middle" fill="#E8E8E8" >D12 pad 2 (CV_OUT)</text></svg><figcaption>After. Gate to D12 pad 2, source to Q12 pad 2, drain to the G node.</figcaption></figure><figure><svg class="fig" viewBox="3100 1930 700 720" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="CV_OUT wire" font-family="Barlow, sans-serif"><use href="#img-Dw"/><polyline points="3173.7,1994.5 3644.6,2516.0" fill="none" stroke="#64B5F6" stroke-width="6.18" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="1"/>
+<circle cx="3173.7" cy="1994.5" r="10.29" fill="#64B5F6"/>
+<circle cx="3644.6" cy="2516.0" r="10.29" fill="#64B5F6"/>
+<polyline points="3173.7,1994.5 3300.0,1990.0" fill="none" stroke="#64B5F6" stroke-width="2.06" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="3173.7" cy="1994.5" r="4.53" fill="#64B5F6"/>
+<rect x="3246.6" y="1965.8" width="106.7" height="48.4" rx="4.1" fill="#0D0D0D" fill-opacity=".88" stroke="#64B5F6" stroke-width="2.06"/>
+<text x="3300.0" y="1989.8" font-size="16.47" text-anchor="middle" fill="#64B5F6" font-weight="700">D12 pad 2</text>
+<text x="3300.0" y="2009.6" font-size="16.47" text-anchor="middle" fill="#E8E8E8" >CV_OUT</text>
+<polyline points="3644.6,2516.0 3560.0,2610.0" fill="none" stroke="#64B5F6" stroke-width="2.06" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="3644.6" cy="2516.0" r="4.53" fill="#64B5F6"/>
+<rect x="3476.0" y="2585.8" width="168.0" height="48.4" rx="4.1" fill="#0D0D0D" fill-opacity=".88" stroke="#64B5F6" stroke-width="2.06"/>
+<text x="3560.0" y="2609.8" font-size="16.47" text-anchor="middle" fill="#64B5F6" font-weight="700">QH pin 1 (gate)</text>
+<text x="3560.0" y="2629.6" font-size="16.47" text-anchor="middle" fill="#E8E8E8" >park zone P2</text>
+<rect x="3225.6" y="2355.7" width="208.8" height="88.6" rx="4.1" fill="#0D0D0D" fill-opacity=".88" stroke="#64B5F6" stroke-width="2.06"/>
+<text x="3330.0" y="2379.7" font-size="16.47" text-anchor="middle" fill="#64B5F6" font-weight="700">30 AWG wire</text>
+<text x="3330.0" y="2399.5" font-size="16.47" text-anchor="middle" fill="#E8E8E8" >straight line 18 mm</text>
+<text x="3330.0" y="2419.3" font-size="16.47" text-anchor="middle" fill="#E8E8E8" >cut it 30 mm</text>
+<text x="3330.0" y="2439.0" font-size="16.47" text-anchor="middle" fill="#E8E8E8" >route by eye</text></svg><figcaption>Gate wire route. About 18 mm.</figcaption></figure><h4>Parts</h4><table class="parts"><tr><th>Part</th><th>Value, package</th><th>LCSC</th><th>Qty</th></tr><tr><td>QH</td><td>2N7002K, SOT-23</td><td class="mono">C3008053</td><td>1</td></tr><tr><td>Wire</td><td>30 AWG, 3 pieces</td><td class="mono">n/a</td><td>3</td></tr><tr><td>Kapton</td><td>under QH body</td><td class="mono">n/a</td><td>1</td></tr></table><div class="card"><div class="k">2N7002K (SOT-23)</div><p class="mono">Markings up: pin 1 G bottom left, pin 2 S bottom right, pin 3 D top.</p><p>G gate. S source. D drain. Dead-bug: flip the part top to bottom, legs up. Then pin 3 is south, pin 1 north-west, pin 2 north-east.</p></div><h4>Steps</h4><ol class="steps">
+<li><label><input type="checkbox" data-id="c9s1"><span>Kapton on park zone P2. Glue QH on it, markings down, legs up.</span></label></li>
+<li><label><input type="checkbox" data-id="c9s2"><span>Gate wire: pin 1 to D12 pad 2 (CV_OUT), cut 30 mm.</span></label></li>
+<li><label><input type="checkbox" data-id="c9s3"><span>Source wire: pin 2 to Q12 pad 2 (GND).</span></label></li>
+<li><label><input type="checkbox" data-id="c9s4"><span>Drain wire: pin 3 to the G node.</span></label></li>
+<li><label><input type="checkbox" data-id="c9s5"><span>Tape wires down.</span></label></li>
+</ol><h4>Check, board unpowered</h4><table class="chk"><tr><th>Meter</th><th>Between</th><th>Expect</th><th>Read</th></tr>
+<tr><td>Source to GND</td><td>QH pin 2 and GND</td><td>under 1 R</td><td class="blank"></td></tr>
+<tr><td>Gate to CV_OUT</td><td>QH pin 1 and D12 pad 2</td><td>under 1 R</td><td class="blank"></td></tr>
+<tr><td>Drain to G node</td><td>QH pin 3 and gate leg joint</td><td>under 1 R</td><td class="blank"></td></tr>
+<tr><td>Gate to drain</td><td>QH pin 1 and pin 3</td><td>open</td><td class="blank"></td></tr>
+<tr><td>Body diode</td><td>S to D</td><td>about 0.5 V</td><td class="blank"></td></tr>
+</table></section><section id="b2"><h2>Bench check 2: short circuit</h2><ol class="steps">
+<li><label><input type="checkbox" data-id="cB2s1"><span>Keithley DC. Output off after each test.</span></label></li>
+<li><label><input type="checkbox" data-id="cB2s2"><span>1 R power resistor, limit 1 A, <code>k1 1</code>, <code>vout 0.3</code>. Expect 0.300 V and 300 mA after 1 s.</span></label></li>
+<li><label><input type="checkbox" data-id="cB2s3"><span>Short the posts, Keithley in series, <code>vout 5</code>, <code>k1 1</code>. Limit 10 mA: about 9 mA then about 1.3 mA after 10 ms, no F21 trip. Limit 100 mA: 99 then about 2 mA. Limit 1 A: 999 then about 22 mA (was 67 mA).</span></label></li>
+<li><label><input type="checkbox" data-id="cB2s4"><span>Hard short at 3 A with thick wire at the posts. 3 A then about 65 mA, steady.</span></label></li>
+<li><label><input type="checkbox" data-id="cB2s5"><span><code>vout 0</code> and <code>k1 0</code>.</span></label></li>
+</ol></section>
+<h2>Stage 3: minimum output</h2><section id="c10"><h3>Change 10: Pull-down 2N7002K (QP) and 22 R <span class="tag todo">Fix 3: minimum output</span></h3><p>When the fold node is high (output at <code>vout 0</code> or folded), QP pulls <code>VLDO</code> to GND through 22 R. Gate on the fold node, drain via 22 R to <code>VLDO</code>, source GND. Dead-bug on P1.</p><figure class="ovw"><svg class="ov" viewBox="-330 -260 4330 4560" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Where on the board (top side, top edge up). Box = change 10." font-family="Barlow, sans-serif"><use href="#img-board"/><rect x="3500" y="2250" width="527" height="540" fill="none" stroke="#FF2FA0" stroke-width="54.1"/><rect x="3472.9375" y="2222.9375" width="581.125" height="594.125" fill="none" stroke="#fff" stroke-width="16.2"/></svg><figcaption>Where on the board (top side, top edge up). Box = change 10.</figcaption></figure><figure><svg class="fig" viewBox="3590 2340 347 360" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Park zones" font-family="Barlow, sans-serif"><use href="#img-C2"/><rect x="3753.7" y="2468.0" width="23.6" height="42.1" fill="#DDDDDD" fill-opacity=".28" stroke="#DDDDDD" stroke-width="1.43"/>
+<polyline points="3765.5,2489.1 3735.5,2531.1" fill="none" stroke="#DDDDDD" stroke-width="1.02" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="3765.5" cy="2489.1" r="2.25" fill="#DDDDDD"/>
+<rect x="3707.4" y="2518.3" width="56.2" height="25.5" rx="2.2" fill="#0D0D0D" fill-opacity=".88" stroke="#DDDDDD" stroke-width="1.02"/>
+<text x="3735.5" y="2531.0" font-size="8.67" text-anchor="middle" fill="#DDDDDD" font-weight="700">Q12 pad 1</text>
+<text x="3735.5" y="2541.4" font-size="8.67" text-anchor="middle" fill="#E8E8E8" >$5N24131</text>
+<rect x="3828.5" y="2468.0" width="23.6" height="42.1" fill="#3DBE6B" fill-opacity=".28" stroke="#3DBE6B" stroke-width="1.43"/>
+<polyline points="3840.3,2489.1 3892.3,2524.1" fill="none" stroke="#3DBE6B" stroke-width="1.02" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="3840.3" cy="2489.1" r="2.25" fill="#3DBE6B"/>
+<rect x="3864.2" y="2511.3" width="56.2" height="25.5" rx="2.2" fill="#0D0D0D" fill-opacity=".88" stroke="#3DBE6B" stroke-width="1.02"/>
+<text x="3892.3" y="2524.0" font-size="8.67" text-anchor="middle" fill="#3DBE6B" font-weight="700">Q12 pad 2</text>
+<text x="3892.3" y="2534.4" font-size="8.67" text-anchor="middle" fill="#E8E8E8" >GND</text>
+<rect x="3791.1" y="2370.8" width="23.6" height="42.1" fill="#F2D13A" fill-opacity=".28" stroke="#F2D13A" stroke-width="1.43"/>
+<polyline points="3802.9,2391.8 3872.9,2376.8" fill="none" stroke="#F2D13A" stroke-width="1.02" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="3802.9" cy="2391.8" r="2.25" fill="#F2D13A"/>
+<rect x="3844.8" y="2364.0" width="56.2" height="25.5" rx="2.2" fill="#0D0D0D" fill-opacity=".88" stroke="#F2D13A" stroke-width="1.02"/>
+<text x="3872.9" y="2376.7" font-size="8.67" text-anchor="middle" fill="#F2D13A" font-weight="700">Q12 pad 3</text>
+<text x="3872.9" y="2387.1" font-size="8.67" text-anchor="middle" fill="#E8E8E8" >fold node</text>
+<rect x="3699.3" y="2445.8" width="21.3" height="22.3" fill="#DDDDDD" fill-opacity=".28" stroke="#DDDDDD" stroke-width="1.43"/>
+<polyline points="3710.0,2457.0 3655.0,2462.0" fill="none" stroke="#DDDDDD" stroke-width="1.02" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="3710.0" cy="2457.0" r="2.25" fill="#DDDDDD"/>
+<rect x="3626.9" y="2449.2" width="56.2" height="25.5" rx="2.2" fill="#0D0D0D" fill-opacity=".88" stroke="#DDDDDD" stroke-width="1.02"/>
+<text x="3655.0" y="2461.9" font-size="8.67" text-anchor="middle" fill="#DDDDDD" font-weight="700">R70 pad 1</text>
+<text x="3655.0" y="2472.3" font-size="8.67" text-anchor="middle" fill="#E8E8E8" >$5N24131</text>
+<rect x="3699.3" y="2411.8" width="21.3" height="22.3" fill="#FF9ECF" fill-opacity=".28" stroke="#FF9ECF" stroke-width="1.43"/>
+<polyline points="3710.0,2423.0 3655.0,2398.0" fill="none" stroke="#FF9ECF" stroke-width="1.02" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="3710.0" cy="2423.0" r="2.25" fill="#FF9ECF"/>
+<rect x="3626.9" y="2385.2" width="56.2" height="25.5" rx="2.2" fill="#0D0D0D" fill-opacity=".88" stroke="#FF9ECF" stroke-width="1.02"/>
+<text x="3655.0" y="2397.9" font-size="8.67" text-anchor="middle" fill="#FF9ECF" font-weight="700">R70 pad 2</text>
+<text x="3655.0" y="2408.3" font-size="8.67" text-anchor="middle" fill="#E8E8E8" >VLDO</text>
+<rect x="3620.0" y="2493.0" width="124.0" height="116.0" fill="none" fill-opacity="1" stroke="#FFFFFF" stroke-width="1.43" stroke-dasharray="6 4" transform="rotate(0 3682.0 2551.0)"/>
+<rect x="3645.8" y="2610.5" width="72.3" height="14.9" rx="2.2" fill="#0D0D0D" fill-opacity=".88" stroke="#FFFFFF" stroke-width="1.02"/>
+<text x="3682.0" y="2623.2" font-size="8.67" text-anchor="middle" fill="#FFFFFF" font-weight="700">park zone P2</text>
+<rect x="3798.0" y="2555.0" width="124.0" height="116.0" fill="none" fill-opacity="1" stroke="#FFFFFF" stroke-width="1.43" stroke-dasharray="6 4" transform="rotate(0 3860.0 2613.0)"/>
+<rect x="3823.8" y="2672.5" width="72.3" height="14.9" rx="2.2" fill="#0D0D0D" fill-opacity=".88" stroke="#FFFFFF" stroke-width="1.02"/>
+<text x="3860.0" y="2685.2" font-size="8.67" text-anchor="middle" fill="#FFFFFF" font-weight="700">park zone P1</text></svg><figcaption>Park zones.</figcaption></figure><figure><svg class="fig" viewBox="3590 2340 347 360" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Pull-down FET and 22 R" font-family="Barlow, sans-serif"><use href="#img-C2"/><rect x="3828.5" y="2468.0" width="23.6" height="42.1" fill="#3DBE6B" fill-opacity=".28" stroke="#3DBE6B" stroke-width="1.43"/>
+<rect x="3791.1" y="2370.8" width="23.6" height="42.1" fill="#F2D13A" fill-opacity=".28" stroke="#F2D13A" stroke-width="1.43"/>
+<rect x="3699.3" y="2411.8" width="21.3" height="22.3" fill="#FF9ECF" fill-opacity=".28" stroke="#FF9ECF" stroke-width="1.43"/>
+<rect x="3803.0" y="2585.0" width="114.0" height="50.0" fill="#FF2FA0" fill-opacity="0.18" stroke="#FF2FA0" stroke-width="1.43" transform="rotate(0 3860.0 2610.0)"/>
+<rect x="3814.6" y="2564.0" width="16.0" height="28.0" fill="#FF2FA0" fill-opacity="0.55" stroke="#FF2FA0" stroke-width="1.43" transform="rotate(0 3822.6 2578.0)"/>
+<text x="3822.6" y="2581.6" font-size="10.72" text-anchor="middle" font-weight="700" fill="#fff">1</text>
+<rect x="3889.4" y="2564.0" width="16.0" height="28.0" fill="#FF2FA0" fill-opacity="0.55" stroke="#FF2FA0" stroke-width="1.43" transform="rotate(0 3897.4 2578.0)"/>
+<text x="3897.4" y="2581.6" font-size="10.72" text-anchor="middle" font-weight="700" fill="#fff">2</text>
+<rect x="3852.0" y="2628.0" width="16.0" height="28.0" fill="#FF2FA0" fill-opacity="0.55" stroke="#FF2FA0" stroke-width="1.43" transform="rotate(0 3860.0 2642.0)"/>
+<text x="3860.0" y="2645.6" font-size="10.72" text-anchor="middle" font-weight="700" fill="#fff">3</text>
+<text x="3860.0" y="2613.6" font-size="9.70" text-anchor="middle" fill="#FF2FA0" font-weight="700">QP</text>
+<polyline points="3822.6,2578.0 3803.0,2552.0 3803.0,2440.0 3802.9,2391.8" fill="none" stroke="#F2D13A" stroke-width="3.06" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="1"/>
+<polyline points="3897.4,2578.0 3900.0,2520.0 3862.0,2500.0 3840.3,2489.1" fill="none" stroke="#3DBE6B" stroke-width="3.06" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="1"/>
+<rect x="3700.0" y="2383.0" width="20.0" height="40.0" fill="#FF2FA0" fill-opacity="0.5" stroke="#FF2FA0" stroke-width="1.43" transform="rotate(0 3710.0 2403.0)"/>
+<polyline points="3860.0,2642.0 3800.0,2672.0 3745.0,2640.0 3745.0,2420.0 3714.0,2383.0" fill="none" stroke="#FF2FA0" stroke-width="3.06" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="1"/>
+<polyline points="3706.0,2401.0 3640.0,2395.0" fill="none" stroke="#FF2FA0" stroke-width="1.02" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="3706.0" cy="2401.0" r="2.25" fill="#FF2FA0"/>
+<rect x="3585.0" y="2382.2" width="110.0" height="25.5" rx="2.2" fill="#0D0D0D" fill-opacity=".88" stroke="#FF2FA0" stroke-width="1.02"/>
+<text x="3640.0" y="2394.9" font-size="8.67" text-anchor="middle" fill="#FF2FA0" font-weight="700">22 R (new): one end</text>
+<text x="3640.0" y="2405.3" font-size="8.67" text-anchor="middle" fill="#E8E8E8" >on R70 pad 2</text>
+<polyline points="3812.9,2393.8 3860.0,2375.0" fill="none" stroke="#F2D13A" stroke-width="1.02" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="3812.9" cy="2393.8" r="2.25" fill="#F2D13A"/>
+<rect x="3799.6" y="2362.2" width="120.8" height="25.5" rx="2.2" fill="#0D0D0D" fill-opacity=".88" stroke="#F2D13A" stroke-width="1.02"/>
+<text x="3860.0" y="2374.9" font-size="8.67" text-anchor="middle" fill="#F2D13A" font-weight="700">QP pin 1 GATE to</text>
+<text x="3860.0" y="2385.3" font-size="8.67" text-anchor="middle" fill="#E8E8E8" >Q12 pad 3 (fold node)</text>
+<polyline points="3846.3,2481.1 3883.0,2462.0" fill="none" stroke="#3DBE6B" stroke-width="1.02" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="3846.3" cy="2481.1" r="2.25" fill="#3DBE6B"/>
+<rect x="3830.7" y="2449.2" width="104.6" height="25.5" rx="2.2" fill="#0D0D0D" fill-opacity=".88" stroke="#3DBE6B" stroke-width="1.02"/>
+<text x="3883.0" y="2461.9" font-size="8.67" text-anchor="middle" fill="#3DBE6B" font-weight="700">QP pin 2 SOURCE</text>
+<text x="3883.0" y="2472.3" font-size="8.67" text-anchor="middle" fill="#E8E8E8" >to Q12 pad 2 (GND)</text>
+<polyline points="3860.0,2642.0 3780.0,2692.0" fill="none" stroke="#FF2FA0" stroke-width="1.02" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="3860.0" cy="2642.0" r="2.25" fill="#FF2FA0"/>
+<rect x="3711.6" y="2679.2" width="136.9" height="25.5" rx="2.2" fill="#0D0D0D" fill-opacity=".88" stroke="#FF2FA0" stroke-width="1.02"/>
+<text x="3780.0" y="2691.9" font-size="8.67" text-anchor="middle" fill="#FF2FA0" font-weight="700">QP pin 3 DRAIN: wire to</text>
+<text x="3780.0" y="2702.3" font-size="8.67" text-anchor="middle" fill="#E8E8E8" >the free end of the 22 R</text></svg><figcaption>After. Gate to Q12 pad 3, source to Q12 pad 2, drain through the 22 R.</figcaption></figure><h4>Parts</h4><table class="parts"><tr><th>Part</th><th>Value, package</th><th>LCSC</th><th>Qty</th></tr><tr><td>QP</td><td>2N7002K, SOT-23</td><td class="mono">C3008053</td><td>1</td></tr><tr><td>R</td><td>22 R 1%, R0402</td><td class="mono">C2929994</td><td>1</td></tr><tr><td>Wire</td><td>30 AWG, 3 pieces</td><td class="mono">n/a</td><td>3</td></tr></table><div class="card"><div class="k">2N7002K (SOT-23)</div><p class="mono">Markings up: pin 1 G bottom left, pin 2 S bottom right, pin 3 D top.</p><p>G gate. S source. D drain. Dead-bug: flip the part top to bottom, legs up. Then pin 3 is south, pin 1 north-west, pin 2 north-east.</p></div><h4>Steps</h4><ol class="steps">
+<li><label><input type="checkbox" data-id="c10s1"><span>Kapton on P1. Glue QP legs up.</span></label></li>
+<li><label><input type="checkbox" data-id="c10s2"><span>Gate wire, about 10 mm: pin 1 to Q12 pad 3 (fold node).</span></label></li>
+<li><label><input type="checkbox" data-id="c10s3"><span>Source wire, about 10 mm: pin 2 to Q12 pad 2 (GND).</span></label></li>
+<li><label><input type="checkbox" data-id="c10s4"><span>Stack the 22 R on R70 pad 2 (VLDO).</span></label></li>
+<li><label><input type="checkbox" data-id="c10s5"><span>Drain wire, about 15 mm: pin 3 to the free end of the 22 R.</span></label></li>
+</ol><h4>Check, board unpowered</h4><table class="chk"><tr><th>Meter</th><th>Between</th><th>Expect</th><th>Read</th></tr>
+<tr><td>Source to GND</td><td>QP pin 2 and GND</td><td>under 1 R</td><td class="blank"></td></tr>
+<tr><td>Gate to fold node</td><td>QP pin 1 and Q12 pad 3</td><td>under 1 R</td><td class="blank"></td></tr>
+<tr><td>22 R</td><td>QP pin 3 and VLDO</td><td>about 22 R</td><td class="blank"></td></tr>
+<tr><td>No short</td><td>QP pin 3 and GND</td><td>open</td><td class="blank"></td></tr>
+</table></section><section id="b3"><h2>Bench check 3: minimum output</h2><ol class="steps">
+<li><label><input type="checkbox" data-id="cB3s1"><span>No load, <code>k1 0</code>, <code>vout 5</code>, then <code>vout 0</code>.</span></label></li>
+<li><label><input type="checkbox" data-id="cB3s2"><span>Read <code>OUT+</code> after 1 s. Expect 22 to 25 mV (was 70 mV).</span></label></li>
+<li><label><input type="checkbox" data-id="cB3s3"><span><code>vout 0</code> and <code>k1 0</code>.</span></label></li>
+</ol></section>
+<h2 id="checklist">Checklist</h2><div class="cl">
+<h4>Change 1</h4>
+<label><input type="checkbox" data-id="c1s1"><span>1.1 Remove R128 (649 R, R0402). Hot air or two irons.</span></label>
+<label><input type="checkbox" data-id="c1s2"><span>1.2 Clean both pads with braid and flux.</span></label>
+<label><input type="checkbox" data-id="c1s3"><span>1.3 Fit 634 R. Marking 6340.</span></label>
+<label><input type="checkbox" data-id="c1s4"><span>1.4 Look: no solder bridge to R127, R126.</span></label>
+<h4>Change 2</h4>
+<label><input type="checkbox" data-id="c2s1"><span>2.1 Tin R127 pad 1 and pad 2 lightly.</span></label>
+<label><input type="checkbox" data-id="c2s2"><span>2.2 Put the 20 k on pad 1, one end only. Free end points over the body of R127.</span></label>
+<label><input type="checkbox" data-id="c2s3"><span>2.3 Put the 470 nF on pad 2, one end only. Free end points over the body.</span></label>
+<label><input type="checkbox" data-id="c2s4"><span>2.4 Hold the two free ends together and solder them. Do not touch R127 body.</span></label>
+<label><input type="checkbox" data-id="c2s5"><span>2.5 Look: the new pair makes no contact with R128 or U34 pads.</span></label>
+<h4>Change 3</h4>
+<label><input type="checkbox" data-id="c3s1"><span>3.1 Cut 35 mm of 30 AWG. Strip and tin 1 mm each end.</span></label>
+<label><input type="checkbox" data-id="c3s2"><span>3.2 Slide kapton under pin 1 of U30 (OUT+ pad).</span></label>
+<label><input type="checkbox" data-id="c3s3"><span>3.3 Heat the foot and lift it with a needle. Bend it up 0.5 mm. It must touch no pad.</span></label>
+<label><input type="checkbox" data-id="c3s4"><span>3.4 Solder the wire to the lifted foot.</span></label>
+<label><input type="checkbox" data-id="c3s5"><span>3.5 Solder the other end to R42 pad 1 (OUT+_BUF), on the terminal.</span></label>
+<label><input type="checkbox" data-id="c3s6"><span>3.6 Tape the wire down away from the IC pins.</span></label>
+<h4>Change 4</h4>
+<label><input type="checkbox" data-id="c4s1"><span>4.1 Lift pin 8 of U29 (20mR_OUT). Bend it up 0.5 mm.</span></label>
+<label><input type="checkbox" data-id="c4s2"><span>4.2 Put the 4.02 R on pad 8, one end on the pad.</span></label>
+<label><input type="checkbox" data-id="c4s3"><span>4.3 Bend the foot down onto the free end of the 4.02 R. Solder.</span></label>
+<label><input type="checkbox" data-id="c4s4"><span>4.4 Kapton keeps the foot off the pad.</span></label>
+<h4>Change 5</h4>
+<label><input type="checkbox" data-id="c5s1"><span>5.1 Remove R72 (100 R).</span></label>
+<label><input type="checkbox" data-id="c5s2"><span>5.2 Clean the pads.</span></label>
+<label><input type="checkbox" data-id="c5s3"><span>5.3 Fit 1.00 k. Marking 1001.</span></label>
+<h4>Change 6</h4>
+<label><input type="checkbox" data-id="c6s1"><span>6.1 Remove C45 (470 nF).</span></label>
+<label><input type="checkbox" data-id="c6s2"><span>6.2 Clean the pads.</span></label>
+<label><input type="checkbox" data-id="c6s3"><span>6.3 Fit 220 nF.</span></label>
+<h4>Change 7</h4>
+<label><input type="checkbox" data-id="c7s1"><span>7.1 Remove Q13 (MMBT3904).</span></label>
+<label><input type="checkbox" data-id="c7s2"><span>7.2 Clean pads 1, 2, 3.</span></label>
+<label><input type="checkbox" data-id="c7s3"><span>7.3 Bend pin 1 of the 2N7002K up 1 mm.</span></label>
+<label><input type="checkbox" data-id="c7s4"><span>7.4 Solder pin 3 (D) on pad 3 (CC_REF) and pin 2 (S) on pad 2.</span></label>
+<label><input type="checkbox" data-id="c7s5"><span>7.5 Check: pin 1 touches nothing.</span></label>
+<h4>Change 8</h4>
+<label><input type="checkbox" data-id="c8s1"><span>8.1 Stand the 1 M upright on Q13 pad 1. One end soldered to the pad.</span></label>
+<label><input type="checkbox" data-id="c8s2"><span>8.2 Bend the Q13 gate leg onto the top end of the 1 M. Solder.</span></label>
+<label><input type="checkbox" data-id="c8s3"><span>8.3 Look: no contact with D15 or C45.</span></label>
+<h4>Change 9</h4>
+<label><input type="checkbox" data-id="c9s1"><span>9.1 Kapton on park zone P2. Glue QH on it, markings down, legs up.</span></label>
+<label><input type="checkbox" data-id="c9s2"><span>9.2 Gate wire: pin 1 to D12 pad 2 (CV_OUT), cut 30 mm.</span></label>
+<label><input type="checkbox" data-id="c9s3"><span>9.3 Source wire: pin 2 to Q12 pad 2 (GND).</span></label>
+<label><input type="checkbox" data-id="c9s4"><span>9.4 Drain wire: pin 3 to the G node.</span></label>
+<label><input type="checkbox" data-id="c9s5"><span>9.5 Tape wires down.</span></label>
+<h4>Change 10</h4>
+<label><input type="checkbox" data-id="c10s1"><span>10.1 Kapton on P1. Glue QP legs up.</span></label>
+<label><input type="checkbox" data-id="c10s2"><span>10.2 Gate wire, about 10 mm: pin 1 to Q12 pad 3 (fold node).</span></label>
+<label><input type="checkbox" data-id="c10s3"><span>10.3 Source wire, about 10 mm: pin 2 to Q12 pad 2 (GND).</span></label>
+<label><input type="checkbox" data-id="c10s4"><span>10.4 Stack the 22 R on R70 pad 2 (VLDO).</span></label>
+<label><input type="checkbox" data-id="c10s5"><span>10.5 Drain wire, about 15 mm: pin 3 to the free end of the 22 R.</span></label>
+<h4>Bench check 1</h4>
+<label><input type="checkbox" data-id="cB1s1"><span>B1.1 Output off. K1 off, LOW forced, no load.</span></label>
+<label><input type="checkbox" data-id="cB1s2"><span>B1.2 Read <code>INA_200R_OUT</code> at <code>OUT+</code> 1, 5, 10, 15 V. All four within 2 mV (was +290 mV step).</span></label>
+<label><input type="checkbox" data-id="cB1s3"><span>B1.3 K1 on, AUTO, pot load. Sweep slowly at 1.4, 8, 14 V. LOW to MID trip 0.38 to 0.44 mA, release 0.32 to 0.38 mA. No <code>HIGH_CMP</code> toggling.</span></label>
+<label><input type="checkbox" data-id="cB1s4"><span>B1.4 At 5 V in AUTO, raise the load from 20 to 40 mA. MID to HIGH changes at 25 to 35 mA (model 27.6).</span></label>
+<label><input type="checkbox" data-id="cB1s5"><span>B1.5 <code>vout 0</code> and <code>k1 0</code>.</span></label>
+<h4>Bench check 2</h4>
+<label><input type="checkbox" data-id="cB2s1"><span>B2.1 Keithley DC. Output off after each test.</span></label>
+<label><input type="checkbox" data-id="cB2s2"><span>B2.2 1 R power resistor, limit 1 A, <code>k1 1</code>, <code>vout 0.3</code>. Expect 0.300 V and 300 mA after 1 s.</span></label>
+<label><input type="checkbox" data-id="cB2s3"><span>B2.3 Short the posts, Keithley in series, <code>vout 5</code>, <code>k1 1</code>. Limit 10 mA: about 9 mA then about 1.3 mA after 10 ms, no F21 trip. Limit 100 mA: 99 then about 2 mA. Limit 1 A: 999 then about 22 mA (was 67 mA).</span></label>
+<label><input type="checkbox" data-id="cB2s4"><span>B2.4 Hard short at 3 A with thick wire at the posts. 3 A then about 65 mA, steady.</span></label>
+<label><input type="checkbox" data-id="cB2s5"><span>B2.5 <code>vout 0</code> and <code>k1 0</code>.</span></label>
+<h4>Bench check 3</h4>
+<label><input type="checkbox" data-id="cB3s1"><span>B3.1 No load, <code>k1 0</code>, <code>vout 5</code>, then <code>vout 0</code>.</span></label>
+<label><input type="checkbox" data-id="cB3s2"><span>B3.2 Read <code>OUT+</code> after 1 s. Expect 22 to 25 mV (was 70 mV).</span></label>
+<label><input type="checkbox" data-id="cB3s3"><span>B3.3 <code>vout 0</code> and <code>k1 0</code>.</span></label>
+</div>
+<p class="foot">Pictures: 3D render of the board (2026-11-25) with overlays from the live PCB. Pad data read from EasyEDA, nets from the 2026-12-14 netlist.</p></main><script>document.querySelectorAll("input[data-id]").forEach(function(c){var k="rw:"+c.dataset.id;try{c.checked=localStorage.getItem(k)=="1"}catch(e){}c.addEventListener("change",function(){document.querySelectorAll('input[data-id="'+c.dataset.id+'"]').forEach(function(o){o.checked=c.checked});try{localStorage.setItem(k,c.checked?"1":"0")}catch(e){}})})</script></body></html>
