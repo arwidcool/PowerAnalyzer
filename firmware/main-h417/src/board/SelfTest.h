@@ -10,7 +10,10 @@
  *   A  LDO off: the test runs; FAIL = enable refused.
  *   B  A passed: EN_COS high at VSET 0, test again after the settle; FAIL = EN_COS low, VSET 0, K1 open.
  *      A dead buffer shows here: OUT+ runs up, SENSE+ follows it, OUT_DIV stays at 0.
- * While the LDO is on it re-runs every CFG_SELFTEST_PERIOD_MS, same action on FAIL. Never waits.
+ * While the LDO is on and K1 closed it re-runs every CFG_SELFTEST_PERIOD_MS, same action on FAIL. Never waits.
+ * Charged posts (S11): with K1 open the limit allows the drop across the cal switch, and SENSE+ is read every
+ * CFG_SELFTEST_POSTS_MS with the switch open, so 'k1 1' knows the voltage on the posts.
+ * The switch closes onto the posts only within CFG_SELFTEST_POSTS_MAX_MV of OUT+: the posts are read first.
  */
 #pragma once
 
@@ -32,6 +35,7 @@ public:
     static const char *requestEnable();   /* nullptr = test started, EN_COS follows if it passes */
     static void        cancelEnable();    /* 'en cos 0' before phase A ended: EN_COS stays low */
     static bool        running();
+    static uint32_t    postsMv();         /* SENSE+ at the last reading with K1 open, UINT32_MAX = none yet */
     static bool        passed();          /* the last run with the LDO on passed */
 
     static const Console::Cmd cmds[];

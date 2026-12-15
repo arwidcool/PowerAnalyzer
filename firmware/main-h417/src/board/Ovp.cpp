@@ -5,7 +5,10 @@
 
 #include "board/Adc51701.h"
 #include "board/Cal.h"
+#include "board/OutCurrent.h"
+#include "board/ProtectLogic.h"
 #include "board/Relay.h"
+#include "board/SelfTest.h"
 #include "board/Setpoints.h"
 #include "board/SourceEnable.h"
 #include "system/Arduino_h417.h"
@@ -53,6 +56,14 @@ uint32_t sentMv()
     return c == 0xFFFFu ? 0u : codeToMv(c);   /* 0xFFFF = nothing written yet */
 }
 
+/* S11: OUT+ can stay up after the setpoint went down because the DUT side holds it (K1, or the cal switch in the
+ * self-test). Then the LDO sources nothing. A current over CFG_OVP_HOLD_MA means the LDO does it: no hold. */
+bool dutHolds()
+{
+    uint32_t ma;
+    return (Relay::k1Closed() || SelfTest::calOn()) && OutCurrent::avgMa(ma, CFG_OVP_HOLD_AGE_MS) && ma <= CFG_OVP_HOLD_MA;
+}
+
 void trip(uint32_t mv, const char *why, bool passElement)
 {
     SourceEnable::cos(false);
@@ -96,13 +107,11 @@ void onSample(bool ok, uint8_t, uint16_t code, void *)
     s_haveSample      = true;
 
     const uint32_t dt    = s_lastMs - s_envMs;
-    const uint32_t decay = dt * CFG_OVP_FALL_MV_PER_MS;
     s_envMs              = s_lastMs;
-    s_envMv              = s_envMv > decay ? s_envMv - decay : 0u;
-    const uint32_t sent  = sentMv();
-    if (sent > s_envMv) {
-        s_envMv = sent;
+    if (!cos && SelfTest::calOn()) {
+        s_envMv = mv;   /* LDO off, cal switch closed: OUT+ is the charge on the posts (SelfTest checked OUT+ first) */
     }
+    s_envMv = ProtectLogic::ovpEnvelope(s_envMv, dt, sentMv(), mv, dutHolds());
     const uint32_t win = s_envMv + CFG_OVP_MARGIN_MV + Fix::mulDiv<CFG_OVP_MARGIN_PPM, 1000000u, kEnvMaxMv>(s_envMv);
 
     const bool overLimit  = mv > s_limitMv;
@@ -112,6 +121,9 @@ void onSample(bool ok, uint8_t, uint16_t code, void *)
         return;
     }
     if (++s_over >= CFG_OVP_TRIP_COUNT) {
+        char w[12], e[12];
+        Debug::printf("\r\n  OVP window %s V (envelope %s V, VSET code %u)", Debug::fixed(w, sizeof(w), (int32_t)win, 3),
+                      Debug::fixed(e, sizeof(e), (int32_t)s_envMv, 3), (unsigned)Setpoints::vsetCode());
         trip(mv, overLimit ? "OUT+ over limit" : "OUT+ over setpoint window", !cos);
     }
 }

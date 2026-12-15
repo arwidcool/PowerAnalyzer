@@ -147,7 +147,8 @@
 #define CFG_CV_GAIN_PPM         159824u   /* VSET / OUT+ (TEST-PLAN F6, CFG_CV_GAIN 0.159824) */
 #define CFG_VSET_RAMP_UV_PER_MS 1000000u  /* at OUT+ */
 #define CFG_CV_OFFSET_UV           8501u  /* VSENSE = gain x OUT+ + 8.501 mV (CS 3) */
-#define CFG_VOUT_MAX_MV           15400u  /* product spec 0-15 V, settable to 15.4 V (owner, 2026-12-13) */
+#define CFG_VOUT_MAX_MV           15200u  /* settable to 15.2 V: holds at 3 A to ~15.25 V, the rest is lead-drop headroom
+                                             (owner, 2026-12-15, S10 sag sweep at 24 V in; was 15.4 V) */
 /* CC law (CS 2): ISET = (V_zero + 0.4 V/A x I) / 0.5495, senses the 20 mOhm range only. Uncalibrated. */
 #define CFG_CC_ZERO_UV            50080u
 #define CFG_CC_UV_PER_MA            400u
@@ -159,6 +160,22 @@
 #define CFG_VSET_RAMP_LIMIT_PCT      75u  /* charge current, % of the limit (the margin) */
 #define CFG_VSET_RAMP_STEP_CODES  ((uint32_t)(((uint64_t)CFG_VSET_RAMP_UV_PER_MS * CFG_CV_GAIN_PPM / 1000000u \
                                    * 65536u / CFG_VREF_UV) * CFG_VSET_RAMP_TICK_US / 1000u))  /* 418 */
+/* S11 12-15: a DUT capacitor draws C x dV/dt on top. While the setpoint rises, a reading over the limit by
+ * CFG_RAMP_OVER_MA (2 in a row) or CFG_RAMP_OVER_FAST_MA (1) puts the setpoint CFG_RAMP_CUT_MV under the measured OUT+
+ * until the current is back at the limit; then the ramp goes on from OUT+, slower. Over the CC loop's own +3 mA
+ * offset, under the guard's 15 mA, so a load held in CC does not stop it. Proven on a model: test/ramp_test.cpp. */
+#define CFG_RAMP_OVER_MA              8u
+#define CFG_RAMP_OVER_FAST_MA        30u
+#define CFG_RAMP_START_Q12          512u  /* a ramp starts at 1/8 rate and speeds up while the current stays low: the first
+                                           * surge into a big capacitor is too fast to pull back */
+#define CFG_RAMP_GROW_LOW             8u  /* per current reading: + 1/8 under half the limit, + 1/128 over it */
+#define CFG_RAMP_GROW_HIGH          128u
+#define CFG_RAMP_CUT_MV             300u  /* under the OVP window's 500 mV */
+#define CFG_RAMP_OUT_MAX_MS           5u  /* OUT+ reading no older than this */
+/* S10.7 12-15: VSET shaping in MID and HIGH. 3.3 nF across the 1 M of the OUT+ divider makes a 3.3 ms closed-loop
+ * pole; this is its inverse (S10-7-slow-pole-report.md: r 6.26, tp = 3.3 ms / r = 0.527 ms). Rising setpoints only. */
+#define CFG_VSET_SHAPE_GAIN_Q8     1347u  /* (r - 1) x 256 */
+#define CFG_VSET_SHAPE_TAU_US      3300u  /* 1 M x 3.3 nF */
 #define CFG_ISET_DAC_BITS            12u  /* MCU DAC1 on PA4, VREF+ = +2.5_VREF */
 #define CFG_ISET_DIV_PPM         549500u  /* CC_REF = 0.5495 x ISET (82 k / 100 k + buffer) */
 
@@ -228,6 +245,10 @@
 /* SelfTest: CAL_VOLT_MOS closes the photo-MOS across OUT+ and SENSE+; SENSE_DIV and OUT_DIV must agree. */
 #define CFG_SELFTEST_TOL_PPM     5000u  /* 0.5 % (TEST-PLAN 5.2) */
 #define CFG_SELFTEST_FLOOR_UV    2500u  /* at the divider: 20 mV at OUT+, ADS offsets near 0 V */
+#define CFG_SELFTEST_POSTS_UV   12500u  /* K1 open, posts charged: up to 100 mV at OUT+ across the cal switch (its
+                                         * on-resistance x the ~10 mA minimum-load sinks; 42 mV on the bench, S11 11.5a) */
+#define CFG_SELFTEST_POSTS_MAX_MV 2500u  /* most volts the cal switch closes onto: ~4 Ohm, 200 mA part, into 47 uF */
+#define CFG_SELFTEST_POSTS_MS    1000u  /* SENSE+ read period with K1 open: is the DUT side charged */
 #define CFG_SELFTEST_PERIOD_MS  10000u  /* re-run while the LDO is on (CS 3aa: at start and periodically) */
 #define CFG_SELFTEST_TIMEOUT_MS   200u  /* settle + scan; longer = FAIL */
 
@@ -238,6 +259,8 @@
 #define CFG_OVP_MARGIN_MV         500u  /* window above the setpoint: + 0.5 V + 3 %, uncalibrated */
 #define CFG_OVP_MARGIN_PPM      30000u
 #define CFG_OVP_FALL_MV_PER_MS     50u  /* setpoint envelope decay, under the 72.5 V/s no-load fall */
+#define CFG_OVP_HOLD_MA             5u  /* sourcing no more than this: OUT+ is held up by the DUT, not by the LDO */
+#define CFG_OVP_HOLD_AGE_MS        10u
 #define CFG_OVP_PERIOD_US         100u
 #define CFG_OVP_TRIP_COUNT          2u  /* samples in a row over the window */
 #define CFG_OVP_BAD_MAX             8u  /* failed reads in a row with the source on: trip */

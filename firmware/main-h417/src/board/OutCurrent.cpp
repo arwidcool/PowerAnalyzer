@@ -7,6 +7,7 @@
 #include "board/Ovp.h"
 #include "board/RangeCmp.h"
 #include "board/Protect.h"
+#include "board/Setpoints.h"
 #include "system/Arduino_h417.h"
 
 #include "board_config.h"
@@ -18,6 +19,7 @@ uint32_t s_reqUs;
 bool     s_have;
 uint32_t s_ma;
 uint32_t s_ms;
+uint32_t s_avgQ4;   /* running mean over 16 readings, mA x 16 */
 
 uint32_t calUa(Cal::Rng r, uint32_t ua);   /* S14, below */
 
@@ -32,6 +34,7 @@ void onSample(bool ok, uint8_t, uint16_t code, void *)
     s_ma   = (calUa(Cal::High, s_ma * 1000u) + 500u) / 1000u;   /* S14: the 20 mR channel is the High line */
     s_ms   = millis();
     s_have = true;
+    s_avgQ4 += s_ma - s_avgQ4 / 16u;
     Protect::foldSample(micros(), s_ma);   /* F21: the guard uses this same reading */
 }
 
@@ -70,13 +73,26 @@ uint32_t calUa(Cal::Rng r, uint32_t ua)
     return c > 0 ? ((uint32_t)c + 500u) / 1000u : 0u;
 }
 
+bool fastReads() { return Protect::foldArmed() || Setpoints::rising(); }
+
 }  // namespace
+
+bool OutCurrent::inLow() { return rangeInForce() == Cal::Low; }
+
+bool OutCurrent::avgMa(uint32_t &ma, uint32_t maxAgeMs)
+{
+    if (!s_have || (uint32_t)(millis() - s_ms) > maxAgeMs) {
+        return false;
+    }
+    ma = s_avgQ4 / 16u;
+    return true;
+}
 
 void OutCurrent::task()
 {
     if (Acq::running()) {
         /* S12: from the stream, every range. No sample since the last pass: no update, the reading ages out. */
-        const uint32_t period = Protect::foldArmed() ? CFG_ILIM_SAMPLE_US : CFG_IOUT_PERIOD_MS * 1000u;
+        const uint32_t period = fastReads() ? CFG_ILIM_SAMPLE_US : CFG_IOUT_PERIOD_MS * 1000u;
         int32_t        ua;
         if ((uint32_t)(micros() - s_reqUs) < period || !Acq::takeCurrent(ua)) {
             return;
@@ -85,11 +101,12 @@ void OutCurrent::task()
         s_ma    = ua > 0 ? (calUa(rangeInForce(), (uint32_t)ua) + 500u) / 1000u : 0u;
         s_ms    = millis();
         s_have  = true;
+        s_avgQ4 += s_ma - s_avgQ4 / 16u;
         Protect::foldSample(s_reqUs, s_ma);
         return;
     }
     if (s_reqOpen || !Adc51701::up() || Adc51701::busy() ||
-        (uint32_t)(micros() - s_reqUs) < (Protect::foldArmed() ? CFG_ILIM_SAMPLE_US : CFG_IOUT_PERIOD_MS * 1000u)) {
+        (uint32_t)(micros() - s_reqUs) < (fastReads() ? CFG_ILIM_SAMPLE_US : CFG_IOUT_PERIOD_MS * 1000u)) {
         return;
     }
     if (Adc51701::read(CFG_ADC_CH_SHUNT_20MR, onSample, nullptr)) {

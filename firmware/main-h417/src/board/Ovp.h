@@ -5,7 +5,8 @@
  * CFG_OVP_PERIOD_US and checks each sample:
  *   LDO on   OUT+ over the limit ('ovp <V>'), or over the setpoint window: envelope + CFG_OVP_MARGIN_MV
  *            + CFG_OVP_MARGIN_PPM. The envelope follows the VSET code in the DAC up at once and down at
- *            CFG_OVP_FALL_MV_PER_MS. A setpoint over the limit trips before the output gets there.
+ *            CFG_OVP_FALL_MV_PER_MS, but not below an OUT+ that the DUT side holds up (K1 or the cal switch closed,
+ *            the LDO sourcing nothing). A setpoint over the limit trips before the output gets there.
  *   LDO off  OUT+ over the limit: a shorted pass element. EN_LMR goes low too.
  * Trip: EN_COS low, VSET 0, K1 open (RELAY_CTRL low), FAULT_OVP. CFG_OVP_TRIP_COUNT samples in a row.
  * Relay is mechanical: milliseconds. A dead OUT+ buffer is invisible here: SelfTest covers it.

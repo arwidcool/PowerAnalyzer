@@ -5,6 +5,8 @@
 #include <string.h>
 
 #include "board/Cal.h"
+#include "board/OutCurrent.h"
+#include "board/Ovp.h"
 #include "board/ProtectLogic.h"
 #include "board/Relay.h"
 #include "board/Spi2.h"
@@ -26,9 +28,14 @@ constexpr uint32_t kVoutMaxMv  = 16000u;
 /* DAC8551: SPI mode 1 (data taken on the falling edge), 24-bit frame: 6 don't care, PD1 PD0 = 00, 16 data. */
 const Spi2::Device kDac8551 = {PIN_DAC_SYNCH, 0u, 1u, CFG_DAC8551_MAX_HZ};
 
-volatile uint16_t s_vsetSent;      /* last code fully clocked into the DAC */
+volatile uint16_t s_vsetSent;      /* last setpoint code fully clocked into the DAC, without the shaping */
 volatile uint32_t s_vsetWrites;
-uint16_t          s_vsetWant;      /* the code being written now (a ramp step) */
+uint16_t          s_vsetWant;      /* the setpoint being written now (a ramp step) */
+uint16_t          s_vsetDac;       /* the DAC code for it: shaped */
+uint16_t          s_rampFrom;      /* setpoint when the target last changed: the ramp limiter goes at most CFG_RAMP_CUT_MV under it */
+ProtectLogic::VsetShape s_shape;
+ProtectLogic::RampLimit s_rampLimit;
+uint32_t          s_rampBacks;     /* times the ramp limiter took the setpoint back */
 uint16_t          s_vsetTarget;    /* where the ramp is going: user code + sense trim */
 uint16_t          s_vsetUser;      /* S13: the code the console asked for */
 int32_t           s_trim;          /* S13: remote-sense trim, DAC codes */
@@ -37,6 +44,7 @@ void applyTarget()
 {
     const int32_t t = (int32_t)s_vsetUser + s_trim;
     s_vsetTarget    = s_vsetUser == 0u ? 0u : (uint16_t)(t < 1 ? 1 : (t > 65535 ? 65535 : t));
+    s_rampFrom      = s_vsetWant;
 }
 uint32_t          s_rampUs;        /* micros() of the last ramp step */
 bool              s_vsetPending;
@@ -46,14 +54,15 @@ bool              s_vrefOn;
 
 void vsetDone(const uint8_t *, uint8_t, void *ctx)
 {
-    s_vsetSent = (uint16_t)(uintptr_t)ctx;
+    s_vsetSent = (uint16_t)((uintptr_t)ctx >> 16);
     s_vsetWrites++;
 }
 
 void vsetTry()
 {
-    const uint8_t frame[3] = {0x00u, (uint8_t)(s_vsetWant >> 8), (uint8_t)s_vsetWant};
-    if (Spi2::start(kDac8551, frame, sizeof(frame), vsetDone, (void *)(uintptr_t)s_vsetWant)) {
+    const uint8_t frame[3] = {0x00u, (uint8_t)(s_vsetDac >> 8), (uint8_t)s_vsetDac};
+    if (Spi2::start(kDac8551, frame, sizeof(frame), vsetDone,
+                    (void *)(uintptr_t)(((uint32_t)s_vsetWant << 16) | s_vsetDac))) {
         s_vsetPending = false;
     }
 }
@@ -115,7 +124,8 @@ PA_COLD void cmdVset(uint8_t argc, char **argv)
         Debug::printf("  VSET code %u %s  expect", (unsigned)s_vsetTarget, Spi2::busy() ? "sending" : "sent");
     }
     printUv("", codeUv(s_vsetTarget, CFG_DAC8551_BITS));
-    Debug::printf("  (writes %lu, SCK %lu kHz)\r\n", (unsigned long)s_vsetWrites,
+    Debug::printf("  (writes %lu, ramp held back %lu times, SCK %lu kHz)\r\n", (unsigned long)s_vsetWrites,
+                  (unsigned long)s_rampBacks,
                   (unsigned long)(Spi2::sckHz(CFG_DAC8551_MAX_HZ) / 1000u));
 }
 
@@ -243,6 +253,10 @@ void Setpoints::vsetNow0()
     s_trim        = 0;
     s_vsetTarget  = 0u;
     s_vsetWant    = 0u;
+    s_vsetDac     = 0u;
+    s_rampFrom    = 0u;
+    s_shape.reset(0u);
+    s_rampLimit.stop();
     s_vsetPending = true;
     vsetTry();
 }
@@ -254,6 +268,38 @@ void Setpoints::isetRaw(uint16_t code)
 }
 
 uint16_t Setpoints::vsetCode() { return s_vsetSent; }
+bool     Setpoints::rising() { return s_vsetTarget > s_vsetWant; }
+
+/* S11: every current reading with the LDO on. The setpoint goes at most CFG_RAMP_CUT_MV under where the ramp started, so
+ * a short during a ramp from a live output still keeps its current and trips the guard. */
+void Setpoints::rampCurrent(uint32_t ma, uint32_t limitMa)
+{
+    if (!rising()) {
+        s_rampLimit.stop();
+        return;
+    }
+    const ProtectLogic::RampLimit::Act act = s_rampLimit.sample(ma, limitMa);
+    uint32_t                           mv;
+    if (act == ProtectLogic::RampLimit::Act::None || !Ovp::outMv(mv, CFG_RAMP_OUT_MAX_MS)) {
+        return;
+    }
+    if (act == ProtectLogic::RampLimit::Act::Resume) {
+        const uint16_t c = codeForMv(mv);
+        if (c > s_vsetWant) {
+            s_vsetWant = c < s_vsetTarget ? c : s_vsetTarget;
+        }
+        return;
+    }
+    const uint32_t cutCodes = CFG_VSET_RAMP_STEP_CODES * CFG_RAMP_CUT_MV / (CFG_VSET_RAMP_UV_PER_MS / 1000u * CFG_VSET_RAMP_TICK_US / 1000u);
+    const uint32_t out      = codeForMv(mv);
+    const uint32_t top      = out > s_rampFrom ? out : s_rampFrom;
+    const uint16_t c        = (uint16_t)(top > cutCodes ? top - cutCodes : 0u);
+    if (c < s_vsetWant) {
+        s_vsetWant = c;
+        s_rampBacks++;
+    }
+}
+
 uint16_t Setpoints::vsetTargetCode() { return s_vsetTarget; }
 bool     Setpoints::vsetAtZero() { return s_vsetTarget == 0u && s_vsetWant == 0u && !s_vsetPending && s_vsetSent == 0u; }
 bool     Setpoints::isetArmed() { return s_isetArmed; }
@@ -265,16 +311,21 @@ void Setpoints::task()
         vsetTry();
         return;
     }
-    if (s_vsetWant == s_vsetTarget || Spi2::busy() || (uint32_t)(micros() - s_rampUs) < CFG_VSET_RAMP_TICK_US) {
+    if ((s_vsetWant == s_vsetTarget && s_vsetDac == s_vsetWant && s_shape.settled(s_vsetWant)) || Spi2::busy() ||
+        (uint32_t)(micros() - s_rampUs) < CFG_VSET_RAMP_TICK_US) {
         return;
     }
-    s_rampUs = micros();
-    const uint32_t step = rampStep();
+    const uint32_t nowUs = micros();
+    const uint32_t dtUs  = nowUs - s_rampUs;
+    s_rampUs             = nowUs;
+    uint32_t step        = rampStep();
     if (s_vsetTarget > s_vsetWant) {
+        step       = s_rampLimit.step(step);
         s_vsetWant = (uint16_t)(((uint32_t)(s_vsetTarget - s_vsetWant) > step) ? s_vsetWant + step : s_vsetTarget);
     } else {
         s_vsetWant = (uint16_t)(((uint32_t)(s_vsetWant - s_vsetTarget) > step) ? s_vsetWant - step : s_vsetTarget);
     }
+    s_vsetDac     = s_shape.update(s_vsetWant, !OutCurrent::inLow(), dtUs, s_rampLimit.cut);
     s_vsetPending = true;
     vsetTry();
 }

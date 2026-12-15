@@ -18,5 +18,7 @@ public:
     static void task();
 
     /** Output current in mA, if a reading is no older than maxAgeMs. */
+    static bool inLow();   /* the low range is in force */
+    static bool avgMa(uint32_t &ma, uint32_t maxAgeMs);   /* mean of the last ~16 readings */
     static bool ma(uint32_t &ma, uint32_t maxAgeMs);
 };

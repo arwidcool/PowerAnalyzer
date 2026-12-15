@@ -52,6 +52,12 @@ int main()
     // held-for debounce (PG_LMR 30 ms: a 9 ms tracking dip does not trip)
     { HeldFor h = {}; CHECK(!h.update(0, true, 30)); CHECK(!h.update(9, true, 30)); CHECK(!h.update(10, false, 30));
       CHECK(!h.update(11, true, 30)); CHECK(!h.update(40, true, 30)); CHECK(h.update(41, true, 30)); }
+    // OVP envelope: follows a held OUT+ down, never up; no hold = 50 mV/ms
+    { uint32_t e = 15000; for (uint32_t i = 0, o = 14980; i < 2000; i++, o -= o > 5 ? 5 : 0) { e = ovpEnvelope(e, 1, 0, o, true); CHECK(o <= e + CFG_OVP_MARGIN_MV); CHECK(e <= 15000); }
+      CHECK(ovpEnvelope(5000, 1, 0, 9000, true) == 5000); CHECK(ovpEnvelope(5000, 10, 0, 5000, false) == 4500); CHECK(ovpEnvelope(5000, 1000, 3000, 2000, true) == 3000); }
+    // self-test: S11 11.5a passes with K1 open, not with K1 closed; a dead buffer (reads 0) always fails
+    { CHECK(5250u <= selfTestLimitUv(217500u, 1087u, true)); CHECK(5250u > selfTestLimitUv(217500u, 1087u, false));
+      for (uint32_t a = 2501; a < 2000000u; a += 997u) CHECK(a > selfTestLimitUv(a, a / 200u, true)); }
     printf(fails ? "FAILED %d\n" : "ALL PASS\n", fails);
     return fails != 0;
 }

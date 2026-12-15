@@ -5,6 +5,8 @@
 
 #include "board/Ads1115.h"
 #include "board/Ovp.h"
+#include "board/ProtectLogic.h"
+#include "board/Relay.h"
 #include "board/Setpoints.h"
 #include "board/SourceEnable.h"
 #include "system/Arduino_h417.h"
@@ -21,10 +23,11 @@ namespace {
 
 constexpr uint32_t kAdsMaxUv = CFG_ADS_FSR_UV(0u);   /* the largest ADS1115 full scale: bound for include/fixmath.h */
 
-enum class Kind : uint8_t { None, Command, EnableA, EnableB, Periodic };
+enum class Kind : uint8_t { None, Command, EnableA, EnableB, Periodic, Posts };   /* Posts: SENSE+ only, cal switch open */
 enum class St : uint8_t { Idle, Settle, Scan };
 
 Kind     s_kind = Kind::None;
+Kind     s_next = Kind::None;   /* after a Posts reading: the run that waits for it */
 St       s_st   = St::Idle;
 bool     s_calOn;
 bool     s_calUser;        /* the console's cal state, put back after a run */
@@ -36,6 +39,7 @@ bool     s_scanDone;
 bool     s_scanOk;
 bool     s_passed;
 bool     s_lastPass;
+uint32_t s_postsMv = UINT32_MAX;   /* SENSE+ at the last reading with K1 open, UINT32_MAX = none since K1 opened */
 uint32_t s_runs;
 uint32_t s_fails;
 
@@ -48,15 +52,29 @@ void scanDone(bool ok, void *)
 void start(Kind k)
 {
     s_calUser  = s_calOn;
-    SelfTest::cal(true);
+    if (k != Kind::Posts) {
+        SelfTest::cal(true);
+    }
     s_kind     = k;
     s_st       = St::Settle;
     s_t0       = millis();
     s_scanDone = false;
 }
 
+/* Cal switch open and K1 open: read the posts before the switch ties them to OUT+. */
+void startChecked(Kind k)
+{
+    if (s_calOn || Relay::k1Closed()) {
+        start(k);
+        return;
+    }
+    start(Kind::Posts);
+    s_next = k;
+}
+
 void end()
 {
+    s_next   = Kind::None;
     SelfTest::cal(s_calUser);
     s_st     = St::Idle;
     s_kind   = Kind::None;
@@ -84,13 +102,36 @@ void shutDown(int32_t a, int32_t b, uint16_t diffMv)
 void evaluate(bool ok)
 {
     const int32_t  a    = Ads1115::uv(0);   /* SENSE_DIV */
+    const bool     open = !Relay::k1Closed();
+    if (ok && open) {
+        s_postsMv = a > 0 ? Fix::mulDiv<1000u, CFG_DIV_OUT_PPM, kAdsMaxUv>((uint32_t)a) : 0u;
+    }
+    if (s_kind == Kind::Posts) {
+        const Kind next = s_next;
+        end();
+        if (next == Kind::None) {
+            return;
+        }
+        uint32_t out = 0u;
+        Ovp::outMv(out, CFG_RELAY_SAMPLE_MAX_MS);   /* buck off: no reading, OUT+ is at 0 */
+        char p[12];
+        if (!ok) {
+            Debug::printf("  refused: ADS1115 read failed, no self-test\r\n");
+        } else if ((s_postsMv > out ? s_postsMv - out : out - s_postsMv) > CFG_SELFTEST_POSTS_MAX_MV) {
+            Debug::printf("  refused: posts at %s V, too far from OUT+ for the self-test: 'dis 1' first\r\n",
+                          Debug::fixed(p, sizeof(p), (int32_t)s_postsMv, 3));
+        } else {
+            start(next);
+        }
+        return;
+    }
     const int32_t  b    = Ads1115::uv(1);   /* OUT_DIV */
     const uint32_t aa   = (uint32_t)(a < 0 ? -a : a);
     const uint32_t bb   = (uint32_t)(b < 0 ? -b : b);
     const uint32_t d    = (uint32_t)(a > b ? a - b : b - a);
     const uint32_t m    = aa > bb ? aa : bb;
     const uint32_t tol  = Fix::mulDiv<CFG_SELFTEST_TOL_PPM, 1000000u, kAdsMaxUv>(m);
-    const uint32_t lim  = tol > CFG_SELFTEST_FLOOR_UV ? tol : CFG_SELFTEST_FLOOR_UV;
+    const uint32_t lim  = ProtectLogic::selfTestLimitUv(aa, tol, open);
     const bool     pass = ok && d <= lim;
     const uint32_t dMv  = Fix::mulDiv<1000u, CFG_DIV_OUT_PPM, 2u * kAdsMaxUv>(d);
     const uint16_t arg  = (uint16_t)(dMv > 65535u ? 65535u : dMv);
@@ -183,7 +224,7 @@ PA_COLD void cmdSelftest(uint8_t, char **)
         Debug::printf("  ADS1115 down: 'check' for why\r\n");
         return;
     }
-    start(Kind::Command);
+    startChecked(Kind::Command);
     Debug::printf("  cal 1, %u ms settle, then SENSE_DIV vs OUT_DIV\r\n", (unsigned)CFG_ADS_SETTLE_MS);
 }
 
@@ -199,21 +240,25 @@ void SelfTest::cal(bool on)
 }
 
 bool SelfTest::calOn() { return s_calOn; }
-bool SelfTest::running() { return s_st != St::Idle; }
+bool SelfTest::running() { return s_st != St::Idle && (s_kind != Kind::Posts || s_next != Kind::None); }
 bool SelfTest::passed() { return s_passed; }
+uint32_t SelfTest::postsMv() { return s_postsMv; }
 
 const char *SelfTest::requestEnable()
 {
     if (s_st != St::Idle) return "self-test running, try again";
     if (!Ads1115::up()) return "ADS1115 down: no self-test";
     if (!Ovp::ready()) return "TPC51701 down: no OVP";
-    start(Kind::EnableA);
+    uint32_t mv;
+    if (!Ovp::outMv(mv, CFG_RELAY_SAMPLE_MAX_MS)) return "no fresh OUT+ reading";
+    if (mv > CFG_OVP_MARGIN_MV) return "OUT+ not at 0 with the LDO off: wait, or 'calsw 0'";   /* else a shorted pass element */
+    startChecked(Kind::EnableA);
     return nullptr;
 }
 
 void SelfTest::cancelEnable()
 {
-    if (s_kind == Kind::EnableA) {
+    if (s_kind == Kind::EnableA || s_next == Kind::EnableA) {
         end();
     }
 }
@@ -221,23 +266,30 @@ void SelfTest::cancelEnable()
 void SelfTest::task()
 {
     const uint32_t now = millis();
+    if (Relay::k1Closed()) {
+        s_postsMv = UINT32_MAX;
+    }
     if (s_st == St::Idle) {
-        if (SourceEnable::cosOn() && Ads1115::up() && (uint32_t)(now - s_lastMs) >= CFG_SELFTEST_PERIOD_MS) {
-            start(Kind::Periodic);
+        /* K1 open: the cal switch would tie charged posts to OUT+, so only read them */
+        const bool posts = !Relay::k1Closed() && !s_calOn;
+        if (SourceEnable::cosOn() && Ads1115::up() &&
+            ((posts && s_postsMv == UINT32_MAX) || (uint32_t)(now - s_lastMs) >= (posts ? CFG_SELFTEST_POSTS_MS : CFG_SELFTEST_PERIOD_MS))) {
+            start(posts ? Kind::Posts : Kind::Periodic);
         }
         if (!SourceEnable::cosOn()) {
             s_passed = false;
         }
         return;
     }
-    if ((s_kind == Kind::EnableB || s_kind == Kind::Periodic) && !SourceEnable::cosOn()) {
+    if ((s_kind == Kind::EnableB || s_kind == Kind::Periodic || (s_kind == Kind::Posts && s_next == Kind::None)) &&
+        !SourceEnable::cosOn()) {
         end();   /* LDO turned off meanwhile: nothing left to guard */
         return;
     }
     if (s_st == St::Settle) {
         const bool settled = (uint32_t)(now - s_calMs) >= CFG_ADS_SETTLE_MS &&
                              (s_kind != Kind::EnableB || (uint32_t)(now - s_enMs) >= CFG_ADS_SETTLE_MS);
-        if (settled && Ads1115::scan(0x03u, scanDone, nullptr)) {
+        if (settled && Ads1115::scan(s_kind == Kind::Posts ? 0x01u : 0x03u, scanDone, nullptr)) {
             s_st = St::Scan;
         } else if ((uint32_t)(now - s_t0) > CFG_SELFTEST_TIMEOUT_MS) {
             evaluate(false);   /* ADS1115 never free */
@@ -254,6 +306,7 @@ void SelfTest::safe()
 {
     s_st   = St::Idle;
     s_kind = Kind::None;
+    s_next = Kind::None;
     cal(false);
     s_calUser = false;
 }

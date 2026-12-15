@@ -186,6 +186,11 @@ void Sense::task()
     s_stepMs = now;
     const int32_t uv   = Ads1115::uv(0);
     s_senseMv          = Fix::mulDivS<1000u, CFG_DIV_OUT_PPM, kAdsMaxUv>(uv);
+    uint32_t      heldMv;
+    if (Ovp::outMv(heldMv, 50u) && (int32_t)heldMv > s_targetMv + s_trimMv + (int32_t)CFG_OVP_MARGIN_MV) {
+        s_changeMs = now;                                /* S11: the DUT side holds OUT+ up: not a lead fault, no trim */
+        return;
+    }
     const int32_t err  = s_targetMv - s_senseMv;
     const bool    full = uv >= kSatUv;
     if (full || err > (int32_t)kTrimMaxMv || err < -(int32_t)kTrimMaxMv) {

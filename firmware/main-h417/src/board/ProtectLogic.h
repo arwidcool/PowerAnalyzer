@@ -1,5 +1,6 @@
 /*
- * board/ProtectLogic.h - pure logic for the F21 short guard and the supply-drop fault. No hardware, no clock:
+ * board/ProtectLogic.h - pure logic for the F21 short guard, the supply-drop fault, the setpoint ramp and shaping,
+ * the OVP envelope and the self-test limit. No hardware, no clock:
  * the caller passes the time. Header only, so the host test builds it with a plain C++ compiler.
  */
 #pragma once
@@ -62,6 +63,111 @@ struct FoldTrip {
         return (uint32_t)(nowUs - firstUs) >= CFG_ILIM_TRIP_MS * 1000u;
     }
 };
+
+/** S11: ramp rate that fits the DUT capacitor. rateQ12 scales the ramp step, 4096 = full rate. */
+struct RampLimit {
+    enum class Act : uint8_t { None, Cut, Resume };
+    uint32_t rateQ12 = CFG_RAMP_START_Q12;
+    uint8_t  over   = 0u;
+    bool     cut    = false;
+
+    /** One current reading while the setpoint rises. Cut: setpoint under the measured OUT+. Resume: back to it. */
+    Act sample(uint32_t ma, uint32_t limitMa)
+    {
+        if (cut) {
+            if (ma > limitMa) {
+                return Act::Cut;
+            }
+            cut  = false;
+            over = 0u;
+            return Act::Resume;
+        }
+        if (ma <= limitMa + CFG_RAMP_OVER_MA) {
+            over   = 0u;
+            rateQ12 = rateQ12 + rateQ12 / (ma < limitMa / 2u ? CFG_RAMP_GROW_LOW : CFG_RAMP_GROW_HIGH) + 1u;
+            rateQ12 = rateQ12 > 4096u ? 4096u : rateQ12;
+            return Act::None;
+        }
+        if (++over < 2u && ma <= limitMa + CFG_RAMP_OVER_FAST_MA) {
+            return Act::None;
+        }
+        cut    = true;
+        rateQ12 = rateQ12 * (limitMa * CFG_VSET_RAMP_LIMIT_PCT / 100u) / ma;
+        rateQ12 = rateQ12 == 0u ? 1u : rateQ12;
+        return Act::Cut;
+    }
+    void stop()   /* the setpoint does not rise: the next ramp starts slow again */
+    {
+        cut    = false;
+        over   = 0u;
+        rateQ12 = rateQ12 > CFG_RAMP_START_Q12 ? CFG_RAMP_START_Q12 : rateQ12;
+    }
+    uint32_t step(uint32_t full) const
+    {
+        const uint32_t s = (full * rateQ12) >> 12;
+        return cut ? 0u : (s == 0u ? 1u : s);
+    }
+};
+
+/** S10.7: DAC code for a setpoint code, one call per ramp tick, dtUs since the last one. yQ8 follows the pole of the
+ *  OUT+ divider from the codes really sent, so a code clipped at 0 or full scale does not upset it. */
+struct VsetShape {
+    uint32_t yQ8   = 0u;
+    uint16_t xPrev = 0u;
+    uint16_t sent  = 0u;
+
+    void reset(uint16_t x) { yQ8 = (uint32_t)x << 8; xPrev = x; sent = x; }
+    bool settled(uint16_t x) const { return sent == x && yQ8 == (uint32_t)x << 8; }
+
+    /** on: shape a rising setpoint. cut: shape downwards too, so the output really goes to x (the ramp limiter). */
+    uint16_t update(uint16_t x, bool on, uint32_t dtUs, bool cut = false)
+    {
+        const uint32_t dt = dtUs > 250u ? 250u : dtUs;   /* keeps the product in 32 bits */
+        const uint32_t sq = (uint32_t)sent << 8;
+        const uint32_t e  = sq > yQ8 ? sq - yQ8 : yQ8 - sq;
+        const uint32_t s  = e * dt / CFG_VSET_SHAPE_TAU_US;
+        yQ8               = s == 0u ? sq : (sq > yQ8 ? yQ8 + s : yQ8 - s);
+        if (!on && !cut && x > xPrev) {
+            yQ8 += (uint32_t)(x - xPrev) << 8;    /* LOW range: no new boost, one already out still fades */
+        }
+        xPrev             = x;
+        const uint32_t xq = (uint32_t)x << 8;
+        sent              = x;
+        if (xq > yQ8) {
+            const uint32_t code = x + ((((xq - yQ8) >> 4) * CFG_VSET_SHAPE_GAIN_Q8) >> 12);
+            sent                = (uint16_t)(code > 65535u ? 65535u : code);
+        } else if (cut) {
+            const uint32_t down = (((yQ8 - xq) >> 4) * CFG_VSET_SHAPE_GAIN_Q8) >> 12;
+            sent                = (uint16_t)(down > x ? 0u : x - down);
+        }
+        return sent;
+    }
+};
+
+/** OVP envelope in mV. hold: the DUT side may be keeping OUT+ up, so the envelope stops at the measured OUT+.
+ *  It never goes up with the output: a rise over the margin still trips. */
+inline uint32_t ovpEnvelope(uint32_t env, uint32_t dtMs, uint32_t sentMv, uint32_t outMv, bool hold)
+{
+    const uint32_t fall = dtMs * CFG_OVP_FALL_MV_PER_MS;
+    uint32_t       e    = env > fall ? env - fall : 0u;
+    if (hold) {
+        const uint32_t keep = env < outMv ? env : outMv;
+        e = e < keep ? keep : e;
+    }
+    return e < sentMv ? sentMv : e;
+}
+
+/** Self-test limit in uV at the dividers. A dead buffer reads 0, so the difference is all of SENSE+: always over. */
+inline uint32_t selfTestLimitUv(uint32_t senseUv, uint32_t tolUv, bool k1Open)
+{
+    uint32_t lim = tolUv > CFG_SELFTEST_FLOOR_UV ? tolUv : CFG_SELFTEST_FLOOR_UV;
+    if (k1Open) {
+        const uint32_t q = senseUv / 4u;
+        const uint32_t p = q < CFG_SELFTEST_POSTS_UV ? q : CFG_SELFTEST_POSTS_UV;
+        lim = p > lim ? p : lim;
+    }
+    return lim;
+}
 
 /** Input voltage under CFG_SUPPLY_LOW_MV is low; it stays low until LOW + HYST. */
 struct SupplyLow {

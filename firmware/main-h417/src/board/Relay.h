@@ -11,7 +11,7 @@
  * time-out CFG_DISCHARGE_MAX_MS (fault discharge_timeout). EN_COS, 'k1' and 'vout' are refused while it is on.
  *
  * 'k1 1' is refused unless EN_COS is high, the last self-test passed and none is running, and OUT+ (LDO_VOLT,
- * fresh) is within CFG_RELAY_WINDOW_MV of the setpoint. K1 opens by itself when EN_COS goes low.
+ * fresh) is within CFG_RELAY_WINDOW_MV of the setpoint and the posts are not charged above it (S11). K1 opens by itself when EN_COS goes low.
  * OVP and a failed self-test open it through openK1(). Never waits.
  * Auto discharge (setAutoDischarge, 'dis auto 1|0', default off): the one hook is the falling edge of EN_COS seen in
  * Relay::task(). Every way EN_COS ends (en cos 0, OVP, fold, supply drop) passes it, and the fault of a trip is

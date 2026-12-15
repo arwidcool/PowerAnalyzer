@@ -5,6 +5,8 @@
  * Boot state: reference on, VSET code 0, ISET code 0. Nothing here can raise the output: EN_COS stays low.
  * Never waits: a VSET write goes out over SPI2 DMA; if the bus is busy it goes out on the next task() pass.
  * VSET changes ramp at most 1 V/ms at OUT+, one step per CFG_VSET_RAMP_TICK_US (CURRENT-SPEC req #22).
+ * Rising: slower when the DUT capacitor draws more than the limit (ProtectLogic::RampLimit), and shaped in MID and
+ * HIGH so OUT+ follows at once (ProtectLogic::VsetShape). vsetCode() is the setpoint sent, without the shaping.
  */
 #pragma once
 
@@ -31,7 +33,9 @@ public:
     static bool     parseMilli(const char *s, uint32_t &out);   /* "12.345" -> 12345, no float */
     static uint16_t codeForMv(uint32_t mv, bool cal = true);   /* VSET code for an OUT+ in mV: the vout law, through Cal unless cal is false */
     static void     isetSetUa(uint32_t ua, bool cal = true);   /* S14: ISET for a limit in uA, through Cal unless cal is false; arms ISET */
-    static uint16_t vsetCode();   /* last code the DAC8551 received */
+    static uint16_t vsetCode();   /* last setpoint code that went out, without the shaping */
+    static bool     rising();     /* the ramp is going up: wants fast current reads */
+    static void     rampCurrent(uint32_t ma, uint32_t limitMa);   /* every current reading with the LDO on */
     static uint16_t vsetTargetCode();   /* where the ramp is going */
     static uint16_t isetCode();
 

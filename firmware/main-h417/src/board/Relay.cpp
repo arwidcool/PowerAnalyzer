@@ -214,6 +214,12 @@ const char *Relay::closeK1()
     if (diff > CFG_RELAY_WINDOW_MV) {
         return "OUT+ not at the setpoint yet";
     }
+    if (SelfTest::postsMv() == UINT32_MAX) {
+        return "posts not read yet, try again";
+    }
+    if (SelfTest::postsMv() > tgt + CFG_OVP_MARGIN_MV) {   /* S11: the charge would go into the board through K1 */
+        return "posts charged above the setpoint: 'vout' up to it, or 'en cos 0' and 'dis 1'";
+    }
     /* F28 12-15: K1 closed with the pump off left the range FETs off at 1 A (TEST-PLAN hazard 1). */
     uint32_t pmv;
     bool     sat;
