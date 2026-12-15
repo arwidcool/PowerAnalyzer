@@ -48,7 +48,7 @@ Images: main `46d6b23` + the I-cache fix (commit after it). Data: `F28-data/`.
 - 28.22 stream zeros: high -22 mA (gain +1.0 %), mid +0.9 mA at 15 mA, low +79 uA at 10 V: S14 calibration (zero vs VOUT), after the rework.
 - 28.15 HSE lost once after a software reboot (1 of 17), cause unknown; watch in place (28.17). Scope the crystal if it recurs.
 - LCD bus at 200 MHz (5 ns data hold): waits for the panel.
-- 28.29-28.36 low-range noise 3.2 uA rms vs 0.111 uA (12.6): inside the board before K1; CV loop noise on VLDO into the 47 uF on OUT+ [I]. Next: find the loop source in the model and a stacked-part fix (filter on VSET, noise cap on the sense divider).
+- 28.29-28.36 low-range noise 3.2 uA rms vs 0.111 uA (12.6): inside the board before K1; CV loop noise on VLDO into the 47 uF on OUT+ [I]. Next: find the loop source in the model and a stacked-part fix (filter on VSET, noise cap on the sense divider). 12-15: source found, the LDO reference noise; fix HW-26 solved in sim, not fitted ([report](HW-26-noise-report.md)).
 - 28.31 sense trims +24 mV until the S14 ads cal (the fault is fixed, 28.34).
 - Needs rewiring: 12.4 scope on ADC_CONVERSION, 11.2-11.5 with 1000 uF, 11.4 time-out with a supply, 13.3-13.5 sense leads at 1 A, 15.1 DMM on 24 V, S14 step 8.
 - I2C at 200 MHz: ADS1115 rung OK at boot; full checks open. USB3 and PD at 200 MHz need a host and a PD charger.

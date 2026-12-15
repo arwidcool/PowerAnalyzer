@@ -5,6 +5,7 @@ rem   fat32_test    FONTS.BIN through v3f/Fat32 and display/FontPack on FAT32 im
 rem   fmt_test      system/Fmt = C snprintf for every form the firmware uses
 rem   protect_test  F21 short guard and supply-drop logic
 rem   ramp_test     setpoint ramp, shaping and short guard on a model of the output (S10.7, S11)
+rem                 and again for the HW-26 board (CFG_HW_NOISE_FIX=1)
 rem   cal_test      S14 calibration arithmetic (board/CalMath.h)
 rem   gfx_test      display/Gfx blend without a divide, band canvas = frame buffer
 rem   clock_test    every HCLK-derived constant and its limit, at 100 and at 200 MHz (PA_HCLK_200)
@@ -26,6 +27,8 @@ cl %CF% /I src\display test\gfx_test.cpp src\display\Gfx.cpp src\display\FontPac
 %OUT%\fmt_test.exe || exit /b 1
 %OUT%\protect_test.exe || exit /b 1
 %OUT%\ramp_test.exe || exit /b 1
+cl %CF% /DCFG_HW_NOISE_FIX=1 test\ramp_test.cpp /Fe:%OUT%\ramp_test_hw26.exe || exit /b 1
+%OUT%\ramp_test_hw26.exe || exit /b 1
 %OUT%\cal_test.exe || exit /b 1
 cl %CF% test\clock_test.cpp /Fe:%OUT%\clock_test.exe || exit /b 1
 cl %CF% /DPA_HCLK_200=0 test\clock_test.cpp /Fe:%OUT%\clock_test_100.exe || exit /b 1

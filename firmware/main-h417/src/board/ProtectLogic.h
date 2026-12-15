@@ -116,7 +116,8 @@ struct ChargeWatch {
 
 /** S10.7: DAC code for a setpoint code, one call per ramp tick, dtUs since the last one. yQ8 follows the pole of the
  *  OUT+ divider from the codes really sent, so a code clipped at 0 or full scale does not upset it. */
-struct VsetShape {
+template <uint32_t GAIN_Q8, uint32_t TAU_US, bool BOTH = false>
+struct LeadStage {
     uint32_t yQ8   = 0u;
     uint16_t xPrev = 0u;
     uint16_t sent  = 0u;
@@ -130,7 +131,7 @@ struct VsetShape {
         const uint32_t dt = dtUs > 250u ? 250u : dtUs;   /* keeps the product in 32 bits */
         const uint32_t sq = (uint32_t)sent << 8;
         const uint32_t e  = sq > yQ8 ? sq - yQ8 : yQ8 - sq;
-        const uint32_t s  = e * dt / CFG_VSET_SHAPE_TAU_US;
+        const uint32_t s  = e * dt / TAU_US;
         yQ8               = s == 0u ? sq : (sq > yQ8 ? yQ8 + s : yQ8 - s);
         if (!on && x > xPrev) {
             yQ8 += (uint32_t)(x - xPrev) << 8;    /* LOW range: no new boost, one already out still fades */
@@ -139,12 +140,43 @@ struct VsetShape {
         const uint32_t xq = (uint32_t)x << 8;
         sent              = x;
         if (xq > yQ8) {
-            const uint32_t code = x + ((((xq - yQ8) >> 4) * CFG_VSET_SHAPE_GAIN_Q8) >> 12);
+            const uint32_t code = x + ((((xq - yQ8) >> 4) * GAIN_Q8) >> 12);
             sent                = (uint16_t)(code > 65535u ? 65535u : code);
+        }
+        if constexpr (BOTH) {                 /* second stage: goes under x as the first one's boost fades */
+            if (xq < yQ8 && on) {
+                const uint32_t cut = (((yQ8 - xq) >> 4) * GAIN_Q8) >> 12;
+                sent               = (uint16_t)(cut > x ? 0u : x - cut);
+            }
         }
         return sent;
     }
 };
+
+/** The shaping of the fitted board. HW-26 adds a second slow pole, so it gets two stages, in every range. */
+#if CFG_HW_NOISE_FIX
+struct VsetShape {
+    LeadStage<CFG_VSET_LEAD1_GAIN_Q8, CFG_VSET_LEAD1_TAU_US> a;
+    LeadStage<CFG_VSET_LEAD2_GAIN_Q8, CFG_VSET_LEAD2_TAU_US, true> b;
+    uint16_t last = 0u;
+    bool     up   = false;   /* the setpoint went up last: shape. A fall goes out as it is */
+
+    void reset(uint16_t x) { a.reset(x); b.reset(x); last = x; up = false; }
+    bool settled(uint16_t x) const { return a.settled(x) && b.settled(x); }
+    uint16_t update(uint16_t x, bool, uint32_t dtUs)
+    {
+        up   = x == last ? up : x > last;
+        last = x;
+        if (!up) {
+            reset(x);
+            return x;
+        }
+        return b.update(a.update(x, true, dtUs), true, dtUs);
+    }
+};
+#else
+using VsetShape = LeadStage<CFG_VSET_SHAPE_GAIN_Q8, CFG_VSET_SHAPE_TAU_US>;
+#endif
 
 /** OVP envelope in mV. hold: the DUT side may be keeping OUT+ up, so the envelope stops at the measured OUT+.
  *  It never goes up with the output: a rise over the margin still trips. */

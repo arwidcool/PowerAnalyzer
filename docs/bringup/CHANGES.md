@@ -29,13 +29,13 @@ Flash only with `bash tools/flash_run.sh build|debug|build100|prev|known-good`; 
 ## Hardware suggestions: every one, and its state
 
 The one list of proposed board changes (updated 2026-12-15). Add or change a row the same turn; the Stop hook checks it.
-**Final set (12-15, [full resimulation](HW-FINAL-report.md)): fit HW-1, 2, 3, 4, 12, 22, 23.** None is fitted yet except the bench heatsink. Fitting is parked to the end (owner 12-14); S14 calibration comes after it.
+**Set (owner scope 12-15: noise and range trip): fit HW-26, 24, 1, 3, 4, and the heatsink HW-12.** [Report](HW-26-noise-report.md). Optional: HW-22 + 23 (current in a dead short, owner decides), HW-2 (the firmware hold already cures the chatter). None is fitted yet except the bench heatsink. All reversible, ordinary values.
 Steps and pictures: [rework-guide/rework-guide.html](rework-guide/rework-guide.html).
 
 | # | Change (net, function, part) | Fixes | Type | State | Source |
 |---|---|---|---|---|---|
 | HW-1 | `HIGH_CMP` threshold node to GND (R128): 5.1 k stacked on 649 R = 576 R, C54920691 | low/mid trip moves with OUT+ | stacked | **Fit**, PASS [M]: trip 0.264 to 0.267 mA at every voltage. Replaces the 634 R plan (0.41 to 0.46 mA, slower small steps) | [final report](HW-FINAL-report.md) |
-| HW-2 | 20 k + 470 nF in series across the `HIGH_CMP` hysteresis resistor (R127), C705630 + C5448876 | range chatter | stacked | **Fit**, PASS [M]: 50 range changes to 2 at 1.4 V, 1000 uF | [final report](HW-FINAL-report.md) |
+| HW-2 | 20 k + 470 nF in series across the `HIGH_CMP` hysteresis resistor (R127), C705630 + C5448876 | range chatter | stacked | Optional, PASS [M]: 50 range changes to 2 at 1.4 V, 1000 uF | [final report](HW-FINAL-report.md) |
 | HW-3 | 200 R amp IN- (U30 pin 1) lifted from `OUT+`, wired to `OUT+_BUF` (R42 pad 1) | low-range zero offset | lifted pin | **Fit**, PASS [M] | [final report](HW-FINAL-report.md) |
 | HW-4 | 2 R amp IN+ (U29 pin 8) lifted, 10 R + 10 R + 22 R in parallel (4.07 R) from the pin to its pad, C22859 x2 + C2929994 | trip and mid-range zero step | lifted pin | **Fit**, PASS [M] | [final report](HW-FINAL-report.md) |
 | HW-5 | Fold transistor on `CC_REF` (Q13) MMBT3904 -> 2N7002K, gate leg lifted, C3008053 | short holds ~67 mA at any limit | swap | Rejected 12-15: 1 A into 0.3 ohm gives 22 mA (as built 76 mA). Replaced by HW-22 and HW-23 | [final report](HW-FINAL-report.md) |
@@ -55,10 +55,11 @@ Steps and pictures: [rework-guide/rework-guide.html](rework-guide/rework-guide.h
 | HW-19 | R42 1 k, C43 220 pF, R61 82 k, C99 10 nF, C101 1 nF, 3.3 nF on R50 | extra loop margin | value | Not fitted, not needed: flat at 1-15 V as built [V] | S4 run log |
 | HW-20 | Hysteresis 1.18 M -> 270 k with 10 k on 590 R, low/mid 470 k | range chatter | value | Rejected; firmware hold + HW-2 | S8 |
 | HW-21 | INA240 supply `+3.3V` -> `+5V` | bias step | 3 lifted pads | Rejected: only moves the step to ~4.8 V | S8 report 6 |
-| HW-22 | BAV99 in series with the fold transistor collector: Q13 pin 3 lifted, BAV99 pin 1 to the `CC_REF` pad, pin 3 to the lifted pin, C7420336 | short holds ~67 mA at any limit, CV collapse at 0.1-0.5 V | lifted pin | **Fit**, PASS [M]: 1 A limit holds 0.81 A, 3 A holds 1.13 A, 5.2 W. A diode, already on the BOM | [final report](HW-FINAL-report.md) |
-| HW-23 | Fold node: R71 (`+5V`) 100 k -> 470 k C2906944, C45 (GND) 470 -> 100 nF C960916 | low limits with HW-22 | value | **Fit**, PASS [M]: 10 / 20 / 100 mA limits hold 9.0 / 19.0 / 98.8 mA (13.1 mA at 20 mA hot) | [final report](HW-FINAL-report.md) |
-| HW-24 | `VPRE` tracking loop cap (C43) 47 -> 100 pF, C48891836 | `VPRE` rings with ~100 uF low ESR at the posts and 2.9 A, as built too [M] | value | Only if bench test 1 shows it. Never seen on the bench. Cost: 0-0.3 A at 5 V 0.53 -> 0.79 ms | [final report](HW-FINAL-report.md) |
+| HW-22 | BAV99 in series with the fold transistor collector: Q13 pin 3 lifted, BAV99 pin 1 to the `CC_REF` pad, pin 3 to the lifted pin, C7420336 | short holds ~67 mA at any limit, CV collapse at 0.1-0.5 V | lifted pin | Optional, owner decides, PASS [M]: 1 A limit holds 0.81 A, 3 A holds 1.13 A, 5.2 W. A diode, already on the BOM | [final report](HW-FINAL-report.md) |
+| HW-23 | Fold node: R71 (`+5V`) 100 k -> 470 k C2906944, C45 (GND) 470 -> 100 nF C960916 | low limits with HW-22 | value | Optional, owner decides, PASS [M]: 10 / 20 / 100 mA limits hold 9.0 / 19.0 / 98.8 mA (13.1 mA at 20 mA hot) | [final report](HW-FINAL-report.md) |
+| HW-24 | `VPRE` tracking loop cap (C43) 47 -> 100 pF, C48891836 | `VPRE` rings with ~100 uF low ESR at the posts and 2.9 A, as built too [M] | value | **Fit** with HW-26: 47 pF stacked (C60137), 94 pF. Without it HW-26 rings at 2.9 A with 100 uF [M]. As built: Never seen on the bench. Cost: 0-0.3 A at 5 V 0.53 -> 0.79 ms | [final report](HW-FINAL-report.md) |
 | HW-25 | CC loop cap (C40) 4.7 -> 10 nF, C696856 | 40 kHz current pulses in a short [M] | value | Only if bench test 2 shows it. Never seen on the bench | [final report](HW-FINAL-report.md) |
+| HW-26 | RC across the LDO divider top R58, `VLDO` to `COS_ADJ` (100 R + 100 R + 470 nF); R55 10 k to 100 k; 47 pF CV amp in- to N2; 3 k + 47 nF in- to GND; BAT54 + 100 R `CC_OUT` to `COS_ADJ`; 100 nF + BAV99 + 100 R `CV_OUT` to `COS_ADJ` | low-range noise 3.1 uA -> 0.39 uA at 400 kSPS | 1 value, rest added | **Fit** with HW-24, PASS [M], worst corner 0.44 uA. Needs firmware `CFG_HW_NOISE_FIX` 1. Cost: range-crossing load steps take up to 6 ms to 10 mV | [HW-26 report](HW-26-noise-report.md) |
 
 Accepted as built: pump 8.46 V above `VLDO` at 15 V (8.6 V wanted). Pre-power hand work (fan tach, `LDO_IN` cap): `SMU/MASTER.md` 6.1.
 

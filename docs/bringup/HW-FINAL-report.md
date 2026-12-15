@@ -1,5 +1,7 @@
 # Final hardware changes for the main board
 
+**Superseded 12-15 for the set to fit: [HW-26 report](HW-26-noise-report.md).** Low-range noise is solved there (0.39 uA). HW-2, 22 and 23 are optional. The rest below stays valid.
+
 Status 12-15. Marks: [V] measured on the bench, [M] simulated with BetterSPICE, [I] inferred.
 Nothing in the change list is fitted or bench-tested yet.
 Run files: `D:/BetterSPICE-temp/agents/hwfinal/o/`. Model: `hwgen.py` in the folder above, sets in `sets.py`.
@@ -459,6 +461,8 @@ Gap: longest time between new highest readings of `OUT+`. The runs stop at 150 m
 Known limit as built: a 0.05 ohm short at a 20 mA limit during a 1000 uF charge holds 72 mA, 0.36 W, and does not trip. The 25 us pulses line up with the 250 us readings. With the final set the same case holds 18.99 mA and needs no trip.
 
 ## Rejected: low-range noise fix
+
+These variants stay rejected. The one that works is HW-26.
 
 Low range stays 3.06 to 3.16 uA rms at 400 kSPS [V]. Averaging gives 2.7 uA at 10 kSPS, 0.83 uA at 390 SPS and 48 nA at 18 SPS [V].
 

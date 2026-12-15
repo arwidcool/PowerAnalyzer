@@ -146,8 +146,95 @@ def figC1_diode():
     f.label(3845, -2205, ['BAV99 pin 2', 'stays open'], '#E0E0E0', anchor=legs[2], size=SZ)
     return f
 
+# ---------------- noise fix: areas N1 (U15, R49, R55, C39, D12, R58, R59) and N2 (C43)
+BL = '#4FC3F7'; YE = '#FFB020'
+def figN1_before():
+    f = Fig('N1', 'Noise fix area before')
+    f.pad('R58', 2, dx=-95, dy=32, text=['R58 pad 2', 'VLDO'], size=SZ)
+    f.pad('R58', 1, dx=8, dy=36, text=['R58 pad 1', 'COS_ADJ'], size=SZ)
+    f.pad('R55', 2, dx=12, dy=-72, text=['R55 pad 2', 'CV amp in-'], size=SZ)
+    f.pad('C39', 2, dx=72, dy=32, text=['C39 pad 2', 'node N2'], size=SZ)
+    f.pad('D12', 1, dx=-62, dy=-42, text=['D12 pad 1', 'CC_OUT'], size=SZ)
+    f.pad('D12', 2, dx=8, dy=-48, text=['D12 pad 2', 'CV_OUT'], size=SZ)
+    f.pad('U15', 4, dx=62, dy=-34, text=['U15 pin 4', 'GND'], size=SZ)
+    return f
+
+def chain(f, pts, parts, color):
+    """parts in series along pts (n+1 points for n parts): body boxes with joints"""
+    for i, p in enumerate(parts):
+        (x0, y0), (x1, y1) = pts[i], pts[i + 1]
+        f.line([(x0, y0), (x1, y1)], color, sw=f.fs * .9, op=.75)
+        f.dot(x0, y0, '#FFFFFF', r=f.fs * .28); f.dot(x1, y1, '#FFFFFF', r=f.fs * .28)
+
+def figN1_a():
+    f = Fig('N1', 'RC across R58')
+    f.pad('R58', 1, mark=False); f.pad('R58', 2, mark=False)
+    a, b = P_('R58', 2), P_('R58', 1)
+    chain(f, [a, (3095, -1795), (3150, -1780), b], '123', NEW)
+    f.label(2960, -1812, ['100 R + 100 R + 470 nF', 'in series, R58 pad to pad'], NEW, anchor=(3110, -1791), size=SZ)
+    return f
+
+def figN1_b():
+    f = Fig('N1', 'R55 and 47 pF')
+    for n in (1, 2): f.pad('R55', n, mark=False); f.pad('C39', n, mark=False)
+    x, y = 2870, -2132.5
+    f.rect(x, y, 64, 30, NEW, dash='5 3')
+    p, q = P_('C39', 2), P_('R55', 2)
+    f.rect((p[0] + q[0]) / 2 + 6, (p[1] + q[1]) / 2, 22, 42, BL, fill=BL, op=.5)
+    f.label(2905, -2195, ['R55: 10 k out', '100 k in'], NEW, anchor=(x, y - 14), size=SZ)
+    f.label(3000, -2060, ['47 pF: C39 pad 2', 'to R55 pad 2'], BL, anchor=(2900, -2108), size=SZ)
+    return f
+
+def figN1_c():
+    f = Fig('N1', '3 k and 47 nF to GND')
+    f.pad('R55', 2, mark=False); f.pad('U15', 4, mark=False)
+    chain(f, [P_('R55', 2), (2908, -2168), (2936, -2187)], '12', NEW)
+    f.label(2900, -2060, ['3 k: end on', 'R55 pad 2'], NEW, anchor=(2896, -2149), size=SZ)
+    f.label(3010, -2215, ['47 nF: end on', 'U15 pin 4 (GND)'], YE, anchor=(2926, -2180), size=SZ)
+    return f
+
+def figN1_d():
+    f = Fig('N1', 'BAT54 and 100 R')
+    f.pad('D12', 1, mark=False); f.pad('R59', 1, mark=False)
+    legs = f.sot23(3000, -1880, 'BAT54', NEW, tag='BAT54')
+    f.line([legs[1], (2945, -1860), (2945, -1975), P_('D12', 1)], '#C792EA', sw=f.fs * .35)
+    b = P_('R59', 1)
+    f.line([legs[3], (3000, -1930), (3085, -1905)], NEW, sw=f.fs * .35)
+    f.line([(3085, -1905), (3125, -1897)], YE, sw=f.fs * .9, op=.8)
+    f.line([(3125, -1897), (3172, -1890), b], NEW, sw=f.fs * .35)
+    f.label(2895, -1945, ['pin 1: wire to', 'D12 pad 1 (CC_OUT)'], '#C792EA', anchor=(2945, -1950), size=SZ)
+    f.label(3105, -1945, ['pin 3: 100 R to', 'R59 pad 1 (COS_ADJ)'], YE, anchor=(3105, -1901), size=SZ)
+    f.label(3105, -1825, ['pin 2', 'stays open'], '#E0E0E0', anchor=legs[2], size=SZ)
+    return f
+
+def figN1_e():
+    f = Fig('N1', 'Boost')
+    f.pad('D12', 2, mark=False); f.pad('R58', 1, mark=False)
+    legs = f.sot23(3010, -1890, 'BAV99', NEW, tag='BAV99')
+    f.line([legs[1], (3010, -1846), legs[2]], '#FFFFFF', sw=f.fs * .35)
+    f.line([legs[2], (3075, -1835)], NEW, sw=f.fs * .35)
+    f.line([(3075, -1835), (3115, -1835)], YE, sw=f.fs * .9, op=.8)
+    f.line([(3115, -1835), (3150, -1843), P_('R58', 1)], NEW, sw=f.fs * .35)
+    c = P_('D12', 2)
+    f.line([legs[3], (3010, -1950)], NEW, sw=f.fs * .35)
+    f.line([(3010, -1950), (3010, -1990)], BL, sw=f.fs * .9, op=.8)
+    f.line([(3010, -1990), (3030, -2035), (3150, -2035), c], NEW, sw=f.fs * .35)
+    f.label(2925, -1840, ['pins 1 and 2', 'joined'], '#FFFFFF', anchor=(3000, -1848), size=SZ)
+    f.label(3080, -1795, ['100 R to R58', 'pad 1 (COS_ADJ)'], YE, anchor=(3095, -1833), size=SZ)
+    f.label(2915, -1975, ['100 nF', 'on pin 3'], BL, anchor=(3006, -1970), size=SZ)
+    f.label(3120, -2075, ['wire to D12', 'pad 2 (CV_OUT)'], NEW, anchor=(3150, -2035), size=SZ)
+    return f
+
+def figN2():
+    f = Fig('N2', 'C43 stack')
+    f.pad('C43', 1, mark=False); f.pad('C43', 2, mark=False)
+    f.rect(3230, -1065, 56, 24, NEW, fill=NEW, op=.45)
+    f.label(3290, -1110, ['47 pF (new)', 'on top of C43'], NEW, anchor=(3236, -1067), size=1.1)
+    return f
+
 def all_figs():
     return {
+     'N1_before': figN1_before(), 'N1_a': figN1_a(), 'N1_b': figN1_b(), 'N1_c': figN1_c(), 'N1_d': figN1_d(), 'N1_e': figN1_e(), 'N2': figN2(),
      'A_before': figA_before(), 'A_c1': figA_c1(), 'A_c2': figA_c2(),
      'B1_before': figB1_before(), 'B1_after': figB1_after(),
      'R42_before': figR42_before(), 'R42_after': figR42_after(), 'Bw': figBw(),

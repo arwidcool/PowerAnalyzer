@@ -14,7 +14,10 @@ static int fails;
 #define CHECK(c) do { if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); fails++; } } while (0)
 
 struct Case { double limitMa, cDutUf, rLoad, kp; uint32_t fromMv, toMv; bool fix; double shortAtMs; double esr = 0.1; double rShort = 0.05; double ripUs = 7000; };
-struct Out { double tripMs = -1, peakMa = 0, doneMs = -1, t63Ms = -1, overMv = 0, endMa = 0; int backs = 0; };
+#if CFG_HW_NOISE_FIX
+static double z;   // second slow pole
+#endif
+struct Out { double tripMs = -1, peakMa = 0, doneMs = -1, t63Ms = -1, overMv = 0, endMa = 0, refMv = 0; int backs = 0; };
 static const double kMvPerCode = 1000.0 * CFG_VSET_RAMP_TICK_US / 1000.0 / CFG_VSET_RAMP_STEP_CODES;
 
 static Out sim(const Case &c, double maxMs, bool instant = false)
@@ -51,7 +54,15 @@ static Out sim(const Case &c, double maxMs, bool instant = false)
             if (f.sample(t, charging && ma > lim ? lim : ma, lim) && o.tripMs < 0) { o.tripMs = t / 1000.0; return o; }
         }
         v = dac * kMvPerCode / 1000.0; y += (v - y) * dt / 3.3e-3;
+#if CFG_HW_NOISE_FIX
+        if (t == 1) z = y;
+        // HW-26: the two slow poles of the fitted board, nothing passes at once (full model: 63 % at 8.3 ms)
+        z += (y - z) * dt / 5.2e-3;
+        const double T = z, e = T - vb;
+#else
         const double T = v / 6.26 + y * (1 - 1 / 6.26), e = T - vb;
+#endif
+        if (T * 1000 - c.toMv > o.refMv) o.refMv = T * 1000 - c.toMv;
         const double iWas = i;
         integ += ki * e * dt; integ = integ < 0 ? 0 : integ > 5 ? 5 : integ;
         i = kp * e + integ; i = i < 0 ? 0 : i > 5 ? 5 : i;
@@ -108,7 +119,14 @@ int main()
         printf("kp %.1f 100 mV step: 63 %% at %.2f ms as built, %.2f ms shaped, overshoot %.1f mV\n", kp, n.t63Ms, w.t63Ms, w.overMv);
         const Out q = sim({3000, 0, 0, kp, 5000, 5100, true, -1}, 60);
         printf("kp %.1f 100 mV step with the ramp: 63 %% at %.2f ms, overshoot %.1f mV\n", kp, q.t63Ms, q.overMv);
+#if !CFG_HW_NOISE_FIX
         CHECK(w.t63Ms < 1.0 && n.t63Ms > 2.0 && q.t63Ms < 1.5);
+#else
+        CHECK(w.t63Ms < 4.0 && n.t63Ms > 7.0 && q.t63Ms < 4.0);   // poles left: 1.1 + 1.7 ms. Full model 8.3 plain, 2.2 shaped
+        // the loop above overshoots by itself (with the single stage too): check what the shaping asks it for
+        printf("kp %.1f two stages: reference over the target %.2f mV, with the ramp %.2f mV\n", kp, w.refMv, q.refMv);
+        CHECK(w.refMv < 2.0 && q.refMv < 2.0);
+#endif
     }
     printf(fails ? "FAILED %d\n" : "ALL PASS\n", fails);
     return fails != 0;

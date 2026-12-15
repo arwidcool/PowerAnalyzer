@@ -177,6 +177,15 @@
  * pole; this is its inverse (S10-7-slow-pole-report.md: r 6.26, tp = 3.3 ms / r = 0.527 ms). Rising setpoints only. */
 #define CFG_VSET_SHAPE_GAIN_Q8     1347u  /* (r - 1) x 256 */
 #define CFG_VSET_SHAPE_TAU_US      3300u  /* 1 M x 3.3 nF */
+/* HW-26 low-noise parts fitted: set to 1. They add a 4.7 ms pole (100 k x 47 nF): two stages, r 3 each, every range.
+ * Model: LOW 5 to 5.1 V settles to 1 % in 6.5 ms, as built 14 ms. */
+#ifndef CFG_HW_NOISE_FIX
+#define CFG_HW_NOISE_FIX              0
+#endif
+#define CFG_VSET_LEAD1_GAIN_Q8      512u  /* (r - 1) x 256 */
+#define CFG_VSET_LEAD1_TAU_US      3300u
+#define CFG_VSET_LEAD2_GAIN_Q8      512u
+#define CFG_VSET_LEAD2_TAU_US      5200u
 #define CFG_ISET_DAC_BITS            12u  /* MCU DAC1 on PA4, VREF+ = +2.5_VREF */
 #define CFG_ISET_DIV_PPM         549500u  /* CC_REF = 0.5495 x ISET (82 k / 100 k + buffer) */
 

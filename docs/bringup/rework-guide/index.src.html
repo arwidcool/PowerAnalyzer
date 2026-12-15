@@ -40,88 +40,214 @@ input[type=checkbox]{width:18px;height:18px;margin-right:10px;vertical-align:-3p
 @media(max-width:600px){main{padding:20px 16px 60px}table{font-size:14px}th,td{padding:6px 5px}}
 </style></head><body><main>
 
-<h1>Final hardware changes, main board V1.0</h1>
-<p class="sub">15 December 2026. Every open item simulated as one set in BetterSPICE. Nothing is fitted yet.</p>
-<div class="lead"><p><b>Do 6 board changes: 9 small parts, 2 wires, 3 lifted pins. Add a heatsink.</b> No IC is swapped. Every soldered part is on the main board BOM.</p>
-<p>They fix the range chatter, a trip point that moves with voltage, and the current limit that collapses in a short.</p></div>
-<nav class="links"><a href="#list">Change list</a><a href="#parts">Parts</a><a href="#gain">What you get</a><a href="#cost">What it costs</a><a href="#not">Not fixable</a><a href="#heat">Your decision: heat</a><a href="#bench1">Bench first</a><a href="#steps">Steps</a><a href="#bench2">Bench after</a></nav>
-<h2 id="list">Change list</h2><div class="scroll"><table class=""><tr><th>#</th><th>Where</th><th>Change</th><th>Fixes</th></tr><tr><td>1</td><td>Across R127, <code>HIGH_CMP</code> to threshold node</td><td>Add 20 k + 470 nF in series</td><td>Range chatter: 50 range changes become 2</td></tr><tr><td>2</td><td>R128, threshold node to <code>GND</code></td><td>Stack 5.1 k on the 649 R</td><td>Puts the LOW to MID trip at 0.27 mA</td></tr><tr><td>3</td><td>U30 pin 1</td><td>Lift it, wire to <code>OUT+_BUF</code> at R42 pad 1</td><td>Trip and LOW zero stop moving with voltage</td></tr><tr><td>4</td><td>U29 pin 8</td><td>Lift it, 10 R + 10 R + 22 R in parallel to its pad</td><td>Trip and MID zero stop moving with voltage</td></tr><tr><td>5</td><td>Q13 pin 3</td><td>Lift it, BAV99 in series to <code>CC_REF</code></td><td>Current limit collapses to about 67 mA in a short</td></tr><tr><td>6</td><td>R71 and C45, fold node</td><td>100 k to 470 k, 470 nF to 100 nF</td><td>Low limits hold in a short</td></tr><tr><td>7</td><td>Under the board at the LDO (U13)</td><td>Fixed heatsink</td><td>96 C in 40 s without one [V]</td></tr></table></div><p>Leave the 100 nF on <code>HIGH_CMP</code> (C101) as it is. It works the same as 47 nF with change 1.</p>
-<h2 id="parts">Parts to pull</h2><table class="parts"><tr><th>Part</th><th>Value, package</th><th>LCSC</th><th>Qty</th></tr><tr><td>20 k</td><td>0402, change 1</td><td class="mono">C705630</td><td>1</td></tr><tr><td>470 nF</td><td>0402, change 1. The one removed from C45 fits</td><td class="mono">C5448876</td><td>1</td></tr><tr><td>5.1 k</td><td>0402, change 2</td><td class="mono">C54920691</td><td>1</td></tr><tr><td>10 R</td><td>0603, change 4</td><td class="mono">C22859</td><td>2</td></tr><tr><td>22 R</td><td>0402, change 4</td><td class="mono">C2929994</td><td>1</td></tr><tr><td>BAV99</td><td>SOT-23, change 5</td><td class="mono">C7420336</td><td>1</td></tr><tr><td>470 k</td><td>0402, change 6</td><td class="mono">C2906944</td><td>1</td></tr><tr><td>100 nF</td><td>0402, change 6</td><td class="mono">C960916</td><td>1</td></tr><tr><td>100 pF</td><td>0402, only if bench test 1 fails</td><td class="mono">C48891836</td><td>1</td></tr><tr><td>10 nF</td><td>0402, only if bench test 2 fails</td><td class="mono">C696856</td><td>1</td></tr><tr><td>Heatsink</td><td>change 7, not on the BOM</td><td class="mono"></td><td>1</td></tr><tr><td>Wire 30 AWG, kapton, glue</td><td>changes 3, 4 and 5</td><td class="mono"></td><td></td></tr></table><p>The BAV99 is a diode, so it is outside "resistors, capacitors and FETs". It is already on this board twice. Nothing else tested held the limit as well.</p>
-<h2 id="gain">What you get</h2><p>All simulated unless marked [V], measured on the bench.</p><div class="scroll"><table class=""><tr><th></th><th>Today</th><th>After</th></tr><tr><td>Range changes, slow sweep at 1.4 V with 1000 uF</td><td>50</td><td>2</td></tr><tr><td>LOW to MID trip at 1.4 V / 5 V / 15 V</td><td>0.45 / 0.23 mA / never returns to LOW</td><td>0.26 / 0.27 / 0.27 mA</td></tr><tr><td>Short at a 10 mA limit</td><td>66 mA</td><td>9 mA</td></tr><tr><td>Short at a 20 mA limit</td><td>66 mA</td><td>19 mA</td></tr><tr><td>Short at a 100 mA limit</td><td>67 mA [V]</td><td>99 mA</td></tr><tr><td>Short at a 1 A limit</td><td>76 mA</td><td>0.81 A</td></tr><tr><td>Short at a 3 A limit</td><td>93 mA</td><td>1.13 A, 5.2 W</td></tr><tr><td>0.3 V set, 1 A load</td><td>Collapses to 11 mV</td><td>Holds 0.3 V</td></tr><tr><td>5 ohm load after a 40 ms short at 5 V</td><td>Stuck at 0.46 V</td><td>Back in 15 ms</td></tr><tr><td>0 to 2.9 A step at 5 V</td><td>764 mV dip, 0.38 ms</td><td>705 mV dip, 0.37 ms</td></tr><tr><td>0 to 1 mA step at 1.4 V</td><td>36 mV dip, 2.0 ms</td><td>24 mV dip, 1.4 ms</td></tr><tr><td>Loop speed and setpoint steps</td><td></td><td>Unchanged</td></tr></table></div><p>Step times are back within 10 mV. A hot board folds a short lower: at 85 C a 20 mA limit holds 13 mA. The changes never raise a limit.</p>
-<h2 id="cost">What it costs</h2><ul><li>The LOW range ends at 0.27 mA. Today it ends between 0.17 and 0.45 mA, depending on voltage.</li><li>In AUTO, 37 of 60 load steps are as fast as today or faster and 23 are slower. The worst is 0.16 ms later to 10 mV: 2.9 A at 15.2 V. Most of the 23 are small steps at 12 V and above.</li><li>The last millivolt after a 2.9 A step at 5 or 12 V takes about 1 ms longer.</li><li>A 3 A short puts 5.2 W in the LDO instead of 0.5 W. With the heatsink it stays under 110 C in a 40 C room.</li></ul>
-<h2 id="not">Not fixable with the allowed parts</h2><ul><li><b>Low-range noise stays at 3.1 uA at 400 kSPS [V].</b> 450 nA is not reached. Every version that got there slowed the LOW range or the output, upset the output in a short, or needed a new IC. Averaged it is 0.83 uA at 390 SPS and 48 nA at 18 SPS [V].</li><li><b>Minimum output stays at 70 mV [V].</b> The old pull-down fix does not work with the rest of the set.</li></ul>
-<h2 id="heat">Your decision: heat below 3 V</h2><p>3 A below about 3 V out is too much for the LDO, today and after these changes. Only its own thermal shutdown at 125 C stops it. With the heatsink, at 3 A:</p><div class="scroll"><table class=""><tr><th>Output</th><th>LDO power</th><th>Time to 125 C [I]</th></tr><tr><td>0.5 to 0.8 V</td><td>12 to 13 W</td><td>35 to 100 s</td></tr><tr><td>1.5 V</td><td>9.6 W</td><td>1 to 2 min</td></tr><tr><td>2 V</td><td>8.1 W</td><td>Minutes</td></tr><tr><td>3 V</td><td>5.1 W</td><td>Never, 25 C room</td></tr></table></div><p>Highest steady current that keeps it at 110 C:</p><div class="scroll"><table class=""><tr><th>Room</th><th>0 V</th><th>0.5 V</th><th>1 V</th><th>1.5 V</th><th>2 V</th><th>2.5 V</th><th>3 V and up</th></tr><tr><td>25 C</td><td>1.4 A</td><td>1.5 A</td><td>1.8 A</td><td>2.0 A</td><td>2.4 A</td><td>3.0 A</td><td>3 A</td></tr><tr><td>40 C</td><td>1.1 A</td><td>1.3 A</td><td>1.4 A</td><td>1.7 A</td><td>2.0 A</td><td>2.4 A</td><td>3 A</td></tr></table></div><div class="scroll"><table class=""><tr><th>Option</th><th>Result</th></tr><tr><td><b>Firmware power limit (recommended)</b></td><td>Lowers the current limit by the table above. Covers every case, no parts. You dropped it on 14 December, so it is not built.</td></tr><tr><td>R60 from 20 k to 21.5 k</td><td>Saves 0.84 W at 3 A. Does not cover 1 V at 3 A and leaves the LDO almost no input margin.</td></tr><tr><td>Leave it</td><td>The thermal shutdown is the only protection.</td></tr></table></div>
-<h2 id="bench1">Bench first, before any soldering</h2><p>The model shows two oscillations that the bench has never seen. Both would be there today. Neither part is in the set.</p><div class="scroll"><table class=""><tr><th>Test</th><th>Setup</th><th>Pass: change nothing</th><th>Fail: fit this</th></tr><tr><td>1. <code>VPRE</code> ringing</td><td>12 V, 3.1 A limit, AUTO. 100 uF polymer, 20 mohm or less, right at the posts. Load 0 to 2.9 A, 5 times, 10 s each. Scope on <code>OUT+</code>, AC, 20 mV/div, 20 us/div</td><td>Under 10 mV pp</td><td>70 to 90 mV pp at 20 to 50 kHz. C43 47 pF to 100 pF. Cost: 0 to 0.3 A at 5 V settles in 0.79 ms, not 0.53</td></tr><tr><td>2. Current limit pulses</td><td>5 V, 20 mA limit, short guard off. Short the posts through a 0.05 ohm shunt. Scope on the shunt, 5 mV/div, 20 us/div. Repeat at 100 mA after change 6</td><td>Flat, under 1 mV pp</td><td>7 mV pp or more every 20 to 26 us. C40 4.7 nF to 10 nF</td></tr></table></div><p>Test 1 needs a 100 uF, 25 V polymer capacitor. A normal electrolytic hides the fault.</p>
-<h2 id="steps">Steps</h2><ul><li>Output off: <code>vout 0</code>, <code>k1 0</code>. Then USB and 24 V out.</li><li>ESD wrist strap.</li><li>Order: changes 1 to 4, bench check A, changes 5 and 6, bench check B.</li></ul><section id="c1"><h3>Change 1: Kick network across R127 <span class="tag">HW-2</span></h3><p>20 k and 470 nF in series from <code>HIGH_CMP</code> to the threshold node. Stops the range chatter.</p><figure class="ovw"><svg class="ov" viewBox="-330 -260 4330 4560" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Where on the board. Top side, top edge up." font-family="Barlow, sans-serif"><use href="#img-board"/><rect x="1860" y="2650" width="540" height="450" fill="none" stroke="#FF2FA0" stroke-width="54.1"/><rect x="1832.9375" y="2622.9375" width="594.125" height="504.125" fill="none" stroke="#fff" stroke-width="16.2"/></svg><figcaption>Where on the board. Top side, top edge up.</figcaption></figure><div class="two"><figure><svg class="fig" viewBox="1950 2740 360 270" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="R126, R127, R128 before" font-family="Barlow, sans-serif"><use href="#img-A"/><rect x="2109.3" y="2821.8" width="21.3" height="22.3" fill="#7EE0C3" fill-opacity=".28" stroke="#7EE0C3" stroke-width="1.48"/>
-<polyline points="2120.0,2833.0 2035.0,2788.0" fill="none" stroke="#7EE0C3" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
-<circle cx="2120.0" cy="2833.0" r="2.33" fill="#7EE0C3"/>
-<rect x="2003.0" y="2774.8" width="63.9" height="26.5" rx="2.2" fill="#0D0D0D" fill-opacity=".88" stroke="#7EE0C3" stroke-width="1.06"/>
-<text x="2035.0" y="2787.9" font-size="9.00" text-anchor="middle" fill="#7EE0C3" font-weight="700">R127 pad 1</text>
-<text x="2035.0" y="2798.7" font-size="9.00" text-anchor="middle" fill="#E8E8E8" >HIGH_CMP</text>
-<rect x="2109.3" y="2855.8" width="21.3" height="22.3" fill="#B8E986" fill-opacity=".28" stroke="#B8E986" stroke-width="1.48"/>
-<polyline points="2120.0,2867.0 2035.0,2843.0" fill="none" stroke="#B8E986" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
-<circle cx="2120.0" cy="2867.0" r="2.33" fill="#B8E986"/>
-<rect x="1991.9" y="2829.8" width="86.2" height="26.5" rx="2.2" fill="#0D0D0D" fill-opacity=".88" stroke="#B8E986" stroke-width="1.06"/>
-<text x="2035.0" y="2842.9" font-size="9.00" text-anchor="middle" fill="#B8E986" font-weight="700">R127 pad 2</text>
-<text x="2035.0" y="2853.7" font-size="9.00" text-anchor="middle" fill="#E8E8E8" >threshold node</text>
-<rect x="2109.2" y="2905.3" width="21.3" height="22.3" fill="#B8E986" fill-opacity=".28" stroke="#B8E986" stroke-width="1.48"/>
-<polyline points="2119.8,2916.5 2034.8,2924.5" fill="none" stroke="#B8E986" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
-<circle cx="2119.8" cy="2916.5" r="2.33" fill="#B8E986"/>
-<rect x="1991.7" y="2911.3" width="86.2" height="26.5" rx="2.2" fill="#0D0D0D" fill-opacity=".88" stroke="#B8E986" stroke-width="1.06"/>
-<text x="2034.8" y="2924.4" font-size="9.00" text-anchor="middle" fill="#B8E986" font-weight="700">R128 pad 2</text>
-<text x="2034.8" y="2935.2" font-size="9.00" text-anchor="middle" fill="#E8E8E8" >threshold node</text>
-<rect x="2109.2" y="2939.4" width="21.3" height="22.3" fill="#3DBE6B" fill-opacity=".28" stroke="#3DBE6B" stroke-width="1.48"/>
-<polyline points="2119.8,2950.6 2034.8,2992.6" fill="none" stroke="#3DBE6B" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
-<circle cx="2119.8" cy="2950.6" r="2.33" fill="#3DBE6B"/>
-<rect x="2002.9" y="2979.4" width="63.9" height="26.5" rx="2.2" fill="#0D0D0D" fill-opacity=".88" stroke="#3DBE6B" stroke-width="1.06"/>
-<text x="2034.8" y="2992.5" font-size="9.00" text-anchor="middle" fill="#3DBE6B" font-weight="700">R128 pad 1</text>
-<text x="2034.8" y="3003.3" font-size="9.00" text-anchor="middle" fill="#E8E8E8" >GND</text>
-<rect x="2156.8" y="2904.3" width="22.3" height="21.3" fill="#B8E986" fill-opacity=".28" stroke="#B8E986" stroke-width="1.48"/>
-<polyline points="2168.0,2915.0 2190.0,2977.0" fill="none" stroke="#B8E986" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
-<circle cx="2168.0" cy="2915.0" r="2.33" fill="#B8E986"/>
-<rect x="2146.9" y="2963.8" width="86.2" height="26.5" rx="2.2" fill="#0D0D0D" fill-opacity=".88" stroke="#B8E986" stroke-width="1.06"/>
-<text x="2190.0" y="2976.9" font-size="9.00" text-anchor="middle" fill="#B8E986" font-weight="700">R126 pad 1</text>
-<text x="2190.0" y="2987.7" font-size="9.00" text-anchor="middle" fill="#E8E8E8" >threshold node</text>
-<rect x="2190.8" y="2904.3" width="22.3" height="21.3" fill="#BBBBBB" fill-opacity=".28" stroke="#BBBBBB" stroke-width="1.48"/>
-<polyline points="2202.0,2915.0 2272.0,2945.0" fill="none" stroke="#BBBBBB" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
-<circle cx="2202.0" cy="2915.0" r="2.33" fill="#BBBBBB"/>
-<rect x="2240.1" y="2931.8" width="63.9" height="26.5" rx="2.2" fill="#0D0D0D" fill-opacity=".88" stroke="#BBBBBB" stroke-width="1.06"/>
-<text x="2272.0" y="2944.9" font-size="9.00" text-anchor="middle" fill="#BBBBBB" font-weight="700">R126 pad 2</text>
-<text x="2272.0" y="2955.7" font-size="9.00" text-anchor="middle" fill="#E8E8E8" >+2.5_VREF</text></svg><figcaption>Before.</figcaption></figure><figure><svg class="fig" viewBox="1950 2740 360 270" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="R127 stack" font-family="Barlow, sans-serif"><use href="#img-A"/><rect x="2109.3" y="2821.8" width="21.3" height="22.3" fill="#7EE0C3" fill-opacity=".28" stroke="#7EE0C3" stroke-width="1.48"/>
-<rect x="2109.3" y="2855.8" width="21.3" height="22.3" fill="#B8E986" fill-opacity=".28" stroke="#B8E986" stroke-width="1.48"/>
-<rect x="2108.0" y="2822.0" width="24.0" height="56.0" fill="none" fill-opacity="1" stroke="#9A9A9A" stroke-width="1.06" stroke-dasharray="4 3" transform="rotate(0 2120.0 2850.0)"/>
-<rect x="2103.0" y="2826.0" width="16.0" height="40.0" fill="#FF2FA0" fill-opacity="0.35" stroke="#FF2FA0" stroke-width="1.48" transform="rotate(0 2111.0 2846.0)"/>
-<rect x="2121.0" y="2834.0" width="16.0" height="40.0" fill="#FFB020" fill-opacity="0.35" stroke="#FFB020" stroke-width="1.48" transform="rotate(0 2129.0 2854.0)"/>
-<circle cx="2120.0" cy="2850.0" r="3.71" fill="#FFFFFF"/>
-<polyline points="2108.0,2831.0 2045.0,2800.0" fill="none" stroke="#FF2FA0" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
-<circle cx="2108.0" cy="2831.0" r="2.33" fill="#FF2FA0"/>
-<rect x="1982.4" y="2786.8" width="125.3" height="26.5" rx="2.2" fill="#0D0D0D" fill-opacity=".88" stroke="#FF2FA0" stroke-width="1.06"/>
-<text x="2045.0" y="2799.9" font-size="9.00" text-anchor="middle" fill="#FF2FA0" font-weight="700">20 k (new): end on</text>
-<text x="2045.0" y="2810.7" font-size="9.00" text-anchor="middle" fill="#E8E8E8" >R127 pad 1 (HIGH_CMP)</text>
-<polyline points="2133.0,2868.0 2200.0,2895.0" fill="none" stroke="#FFB020" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
-<circle cx="2133.0" cy="2868.0" r="2.33" fill="#FFB020"/>
-<rect x="2140.2" y="2881.8" width="119.7" height="26.5" rx="2.2" fill="#0D0D0D" fill-opacity=".88" stroke="#FFB020" stroke-width="1.06"/>
-<text x="2200.0" y="2894.9" font-size="9.00" text-anchor="middle" fill="#FFB020" font-weight="700">470 nF (new): end on</text>
-<text x="2200.0" y="2905.7" font-size="9.00" text-anchor="middle" fill="#E8E8E8" >R127 pad 2</text>
-<polyline points="2122.0,2849.0 2205.0,2808.0" fill="none" stroke="#FFFFFF" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
-<circle cx="2122.0" cy="2849.0" r="2.33" fill="#FFFFFF"/>
-<rect x="2153.5" y="2794.8" width="103.0" height="26.5" rx="2.2" fill="#0D0D0D" fill-opacity=".88" stroke="#FFFFFF" stroke-width="1.06"/>
-<text x="2205.0" y="2807.9" font-size="9.00" text-anchor="middle" fill="#FFFFFF" font-weight="700">free ends meet</text>
-<text x="2205.0" y="2818.7" font-size="9.00" text-anchor="middle" fill="#E8E8E8" >over R127: solder</text>
-<polyline points="2110.0,2867.0 2040.0,2880.0" fill="none" stroke="#B8E986" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
-<circle cx="2110.0" cy="2867.0" r="2.33" fill="#B8E986"/>
-<rect x="1996.9" y="2866.8" width="86.2" height="26.5" rx="2.2" fill="#0D0D0D" fill-opacity=".88" stroke="#B8E986" stroke-width="1.06"/>
-<text x="2040.0" y="2879.9" font-size="9.00" text-anchor="middle" fill="#B8E986" font-weight="700">R127 pad 2</text>
-<text x="2040.0" y="2890.7" font-size="9.00" text-anchor="middle" fill="#E8E8E8" >threshold node</text></svg><figcaption>After. The free ends meet over R127.</figcaption></figure></div><h4>Steps</h4><ol class="steps">
-<li><label><input type="checkbox" data-id="c1s1"><span>Tin both pads of R127.</span></label></li>
-<li><label><input type="checkbox" data-id="c1s2"><span>Solder one end of the 20 k to R127 pad 1 (<code>HIGH_CMP</code>).</span></label></li>
-<li><label><input type="checkbox" data-id="c1s3"><span>Solder one end of the 470 nF to R127 pad 2 (threshold node).</span></label></li>
-<li><label><input type="checkbox" data-id="c1s4"><span>Solder the two free ends together. Keep them off R127 and R128.</span></label></li>
+<h1>Noise and range trip fix, main board V1.0</h1>
+<p class="sub">15 December 2026. Simulated as one set in BetterSPICE. Nothing is fitted yet.</p>
+<div class="lead"><p><b>Two fixes: 13 parts for the noise, 4 parts and 2 lifted pins for the range trip.</b> Every part is an ordinary value from the main board BOM. Every change can be undone.</p>
+<p>LOW range noise goes from 3.1 uA to about 0.39 uA at 400 kSPS. The range trip stays at 0.27 mA from 1.4 to 15 V.</p></div>
+<nav class="links"><a href="#list">Change list</a><a href="#parts">Parts</a><a href="#gain">What you get</a><a href="#cost">What it costs</a><a href="#opt">Your decision: shorts</a><a href="#steps">Steps</a><a href="#bench2">Bench after</a></nav>
+<h2 id="list">Change list</h2><div class="scroll"><table class=""><tr><th>#</th><th>Where</th><th>Change</th></tr><tr><td><b>A. Noise</b></td><td></td><td></td></tr><tr><td>1</td><td>Across R58, <code>VLDO</code> to <code>COS_ADJ</code></td><td>Add 100 R + 100 R + 470 nF in series</td></tr><tr><td>2</td><td>R55, and C39 pad 2 to R55 pad 2</td><td>10 k to 100 k, and add 47 pF</td></tr><tr><td>3</td><td>R55 pad 2 to <code>GND</code></td><td>Add 3 k + 47 nF in series</td></tr><tr><td>4</td><td><code>CC_OUT</code> to <code>COS_ADJ</code></td><td>Add BAT54 + 100 R</td></tr><tr><td>5</td><td><code>CV_OUT</code> to <code>COS_ADJ</code></td><td>Add 100 nF + BAV99 + 100 R</td></tr><tr><td>6</td><td>C43</td><td>Stack 47 pF on it</td></tr><tr><td><b>B. Range trip</b></td><td></td><td></td></tr><tr><td>7</td><td>R128, threshold node to <code>GND</code></td><td>Stack 5.1 k on the 649 R</td></tr><tr><td>8</td><td>U30 pin 1</td><td>Lift it, wire to <code>OUT+_BUF</code> at R42 pad 1</td></tr><tr><td>9</td><td>U29 pin 8</td><td>Lift it, 10 R + 10 R + 22 R in parallel to its pad</td></tr><tr><td><b>C. Optional</b></td><td></td><td></td></tr><tr><td>10, 11</td><td>Q13 pin 3, R71, C45</td><td>Higher current in a dead short. See Your decision</td></tr><tr><td>12</td><td>Across R127</td><td>20 k + 470 nF. Range chatter. The firmware hold already cures it</td></tr></table></div><p>The heatsink under the LDO stays on the list: 96 C in 40 s at 3 V and 3 A without it [V].</p>
+<h2 id="parts">Parts to pull</h2><p>5 % resistors are fine.</p><table class="parts"><tr><th>Part</th><th>Value, package</th><th>LCSC</th><th>Qty</th></tr><tr><td>100 R</td><td>0402, changes 1, 4 and 5. A single 200 R or 220 R also works in change 1</td><td class="mono">C2906860</td><td>4</td></tr><tr><td>470 nF</td><td>0402, change 1</td><td class="mono">C5448876</td><td>1</td></tr><tr><td>100 k</td><td>0402, change 2</td><td class="mono">C55205171</td><td>1</td></tr><tr><td>47 pF</td><td>0402 C0G, changes 2 and 6</td><td class="mono">C60137</td><td>2</td></tr><tr><td>3 k</td><td>0402, change 3</td><td class="mono">C453635</td><td>1</td></tr><tr><td>47 nF</td><td>0402, change 3</td><td class="mono">C466239</td><td>1</td></tr><tr><td>BAT54</td><td>SOT-23, change 4</td><td class="mono">C53207106</td><td>1</td></tr><tr><td>100 nF</td><td>0402, change 5</td><td class="mono">C960916</td><td>1</td></tr><tr><td>BAV99</td><td>SOT-23, change 5</td><td class="mono">C7420336</td><td>1</td></tr><tr><td>5.1 k</td><td>0402, change 7</td><td class="mono">C54920691</td><td>1</td></tr><tr><td>10 R</td><td>0603, change 9</td><td class="mono">C22859</td><td>2</td></tr><tr><td>22 R</td><td>0402, change 9</td><td class="mono">C2929994</td><td>1</td></tr><tr><td>Wire 30 AWG, kapton, glue</td><td>changes 4, 5, 8 and 9</td><td class="mono"></td><td></td></tr></table><p>Optional: BAV99, 470 k (C2906944) and 100 nF for 10 and 11. 20 k (C705630) and 470 nF for 12.</p>
+<h2 id="gain">What you get</h2><p>All simulated unless marked [V], measured on the bench.</p><div class="scroll"><table class=""><tr><th></th><th>Today</th><th>After</th></tr><tr><td>LOW noise, 400 kSPS</td><td>3.1 uA [V]</td><td><b>0.39 uA</b>, worst case 0.44</td></tr><tr><td>LOW noise, 10 kSPS</td><td>2.7 uA [V]</td><td>0.33 uA</td></tr><tr><td>MID noise, 400 kSPS</td><td>70 uA</td><td>16 uA</td></tr><tr><td>HIGH noise, 400 kSPS</td><td>0.92 mA</td><td>0.90 mA</td></tr><tr><td>LOW to MID trip at 1.4 / 5 / 15 V</td><td>0.45 / 0.23 / 0.18 mA</td><td><b>0.27 / 0.27 / 0.28 mA</b></td></tr><tr><td>Back to LOW at 1.4 / 5 / 15 V</td><td>0.38 / 0.16 / 0.10 mA</td><td>0.21 / 0.21 / 0.21 mA</td></tr><tr><td>Dip, 0 to 10 mA at 3.3 V</td><td>64 mV</td><td>30 mV</td></tr><tr><td>Dip, 0 to 300 mA at 3.3 V</td><td>116 mV</td><td>69 mV</td></tr><tr><td>Dip, 0 to 2.9 A at 5 V</td><td>764 mV</td><td>796 mV</td></tr><tr><td>3 A limit into 2 ohm</td><td>106 mA ripple</td><td>No ripple</td></tr></table></div><p>LOW noise is the model times 1.07, the ratio between bench and model today. Worst case: 5 % resistors, 20 % capacitors.</p>
+<h2 id="cost">What it costs</h2><ul><li><b>The last few millivolts take longer after a load step that changes range.</b> 0 to 300 mA at 3.3 V: within 10 mV in 2.9 ms, today 0.13 ms. 0 to 2.9 A at 5 V: 1.8 ms, today 0.4 ms.</li><li><b>HIGH noise hardly changes.</b> It comes from the current amplifier itself.</li><li>Setpoint steps take 2.2 ms to 63 %, today 3 ms [V]. The new firmware without this rework would do 0.1 ms in MID and HIGH.</li><li>The firmware must be switched to the new board before the output is turned on. With the old setting a setpoint step overshoots by 84 %.</li></ul>
+<h2 id="opt">Your decision: current in a dead short</h2><p>Constant current already works into a load. 20 mA, 100 mA, 1 A and 3 A limits hold to 0.2 %. Only a dead short is different: the board folds back to about 67 mA to protect the LDO.</p><div class="scroll"><table class=""><tr><th>Limit</th><th>Today, in a short</th><th>With changes 10 and 11</th></tr><tr><td>20 mA</td><td>66 mA</td><td>19 mA</td></tr><tr><td>100 mA</td><td>67 mA [V]</td><td>99 mA</td></tr><tr><td>1 A</td><td>76 mA</td><td>0.81 A</td></tr><tr><td>3 A</td><td>93 mA</td><td>1.13 A, 5.2 W in the LDO</td></tr></table></div><p>Recommended. Holding the full 3 A in a short puts 13 to 14 W in the LDO, which overheats it.</p>
+<h2 id="steps">Steps</h2><ul><li>Output off: <code>vout 0</code>, <code>k1 0</code>. Then USB and 24 V out.</li><li>ESD wrist strap.</li><li>Order: A, then firmware, then bench check A. B, then bench check B.</li></ul><h3 class="nb">A. Noise</h3><p>Changes 1 to 5 work together. Fit all five before turning the output on.</p><section id="c1"><h3>Change 1: RC across R58 <span class="tag">HW-26</span></h3><p>100 R, 100 R and 470 nF in series, on top of R58. Cuts the LDO noise.</p><figure class="ovw"><svg class="ov" viewBox="-330 -260 4330 4560" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Where on the board. Top side, top edge up." font-family="Barlow, sans-serif"><use href="#img-board"/><rect x="2710" y="1680" width="610" height="650" fill="none" stroke="#FF2FA0" stroke-width="54.1"/><rect x="2682.9375" y="1652.9375" width="664.125" height="704.125" fill="none" stroke="#fff" stroke-width="16.2"/></svg><figcaption>Where on the board. Top side, top edge up.</figcaption></figure><div class="two"><figure><svg class="fig" viewBox="2800 1770 430 470" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Noise fix area before" font-family="Barlow, sans-serif"><use href="#img-N1"/><rect x="3124.5" y="1812.3" width="22.3" height="21.3" fill="#FF9ECF" fill-opacity=".28" stroke="#FF9ECF" stroke-width="1.77"/>
+<polyline points="3135.7,1823.0 3040.7,1791.0" fill="none" stroke="#FF9ECF" stroke-width="1.26" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="3135.7" cy="1823.0" r="2.78" fill="#FF9ECF"/>
+<rect x="3005.9" y="1775.2" width="69.7" height="31.6" rx="2.7" fill="#0D0D0D" fill-opacity=".88" stroke="#FF9ECF" stroke-width="1.26"/>
+<text x="3040.7" y="1790.9" font-size="10.75" text-anchor="middle" fill="#FF9ECF" font-weight="700">R58 pad 2</text>
+<text x="3040.7" y="1803.8" font-size="10.75" text-anchor="middle" fill="#E8E8E8" >VLDO</text>
+<rect x="3158.7" y="1812.3" width="22.3" height="21.3" fill="#F2D13A" fill-opacity=".28" stroke="#F2D13A" stroke-width="1.77"/>
+<polyline points="3169.8,1823.0 3177.8,1787.0" fill="none" stroke="#F2D13A" stroke-width="1.26" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="3169.8" cy="1823.0" r="2.78" fill="#F2D13A"/>
+<rect x="3143.0" y="1771.2" width="69.7" height="31.6" rx="2.7" fill="#0D0D0D" fill-opacity=".88" stroke="#F2D13A" stroke-width="1.26"/>
+<text x="3177.8" y="1786.9" font-size="10.75" text-anchor="middle" fill="#F2D13A" font-weight="700">R58 pad 1</text>
+<text x="3177.8" y="1799.8" font-size="10.75" text-anchor="middle" fill="#E8E8E8" >COS_ADJ</text>
+<rect x="2875.8" y="2121.8" width="22.3" height="21.3" fill="#B8E986" fill-opacity=".28" stroke="#B8E986" stroke-width="1.77"/>
+<polyline points="2887.0,2132.5 2899.0,2204.5" fill="none" stroke="#B8E986" stroke-width="1.26" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="2887.0" cy="2132.5" r="2.78" fill="#B8E986"/>
+<rect x="2860.8" y="2188.7" width="76.3" height="31.6" rx="2.7" fill="#0D0D0D" fill-opacity=".88" stroke="#B8E986" stroke-width="1.26"/>
+<text x="2899.0" y="2204.4" font-size="10.75" text-anchor="middle" fill="#B8E986" font-weight="700">R55 pad 2</text>
+<text x="2899.0" y="2217.3" font-size="10.75" text-anchor="middle" fill="#E8E8E8" >CV amp in-</text>
+<rect x="2876.7" y="2074.3" width="19.7" height="21.3" fill="#FFB74D" fill-opacity=".28" stroke="#FFB74D" stroke-width="1.77"/>
+<polyline points="2886.5,2085.0 2958.5,2053.0" fill="none" stroke="#FFB74D" stroke-width="1.26" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="2886.5" cy="2085.0" r="2.78" fill="#FFB74D"/>
+<rect x="2923.7" y="2037.2" width="69.7" height="31.6" rx="2.7" fill="#0D0D0D" fill-opacity=".88" stroke="#FFB74D" stroke-width="1.26"/>
+<text x="2958.5" y="2052.9" font-size="10.75" text-anchor="middle" fill="#FFB74D" font-weight="700">C39 pad 2</text>
+<text x="2958.5" y="2065.8" font-size="10.75" text-anchor="middle" fill="#E8E8E8" >node N2</text>
+<rect x="3086.1" y="1974.8" width="25.6" height="39.4" fill="#C792EA" fill-opacity=".28" stroke="#C792EA" stroke-width="1.77"/>
+<polyline points="3098.9,1994.5 3036.9,2036.5" fill="none" stroke="#C792EA" stroke-width="1.26" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="3098.9" cy="1994.5" r="2.78" fill="#C792EA"/>
+<rect x="3002.1" y="2020.7" width="69.7" height="31.6" rx="2.7" fill="#0D0D0D" fill-opacity=".88" stroke="#C792EA" stroke-width="1.26"/>
+<text x="3036.9" y="2036.4" font-size="10.75" text-anchor="middle" fill="#C792EA" font-weight="700">D12 pad 1</text>
+<text x="3036.9" y="2049.3" font-size="10.75" text-anchor="middle" fill="#E8E8E8" >CC_OUT</text>
+<rect x="3160.9" y="1974.8" width="25.6" height="39.4" fill="#64B5F6" fill-opacity=".28" stroke="#64B5F6" stroke-width="1.77"/>
+<polyline points="3173.7,1994.5 3181.7,2042.5" fill="none" stroke="#64B5F6" stroke-width="1.26" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="3173.7" cy="1994.5" r="2.78" fill="#64B5F6"/>
+<rect x="3146.9" y="2026.7" width="69.7" height="31.6" rx="2.7" fill="#0D0D0D" fill-opacity=".88" stroke="#64B5F6" stroke-width="1.26"/>
+<text x="3181.7" y="2042.4" font-size="10.75" text-anchor="middle" fill="#64B5F6" font-weight="700">D12 pad 2</text>
+<text x="3181.7" y="2055.3" font-size="10.75" text-anchor="middle" fill="#E8E8E8" >CV_OUT</text>
+<rect x="2913.9" y="2176.9" width="57.1" height="15.0" rx="7.5" fill="#3DBE6B" fill-opacity=".28" stroke="#3DBE6B" stroke-width="1.77"/>
+<polyline points="2942.5,2184.4 3004.5,2218.4" fill="none" stroke="#3DBE6B" stroke-width="1.26" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="2942.5" cy="2184.4" r="2.78" fill="#3DBE6B"/>
+<rect x="2969.7" y="2202.6" width="69.7" height="31.6" rx="2.7" fill="#0D0D0D" fill-opacity=".88" stroke="#3DBE6B" stroke-width="1.26"/>
+<text x="3004.5" y="2218.3" font-size="10.75" text-anchor="middle" fill="#3DBE6B" font-weight="700">U15 pin 4</text>
+<text x="3004.5" y="2231.2" font-size="10.75" text-anchor="middle" fill="#E8E8E8" >GND</text></svg><figcaption>Before.</figcaption></figure><figure><svg class="fig" viewBox="2800 1770 430 470" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="RC across R58" font-family="Barlow, sans-serif"><use href="#img-N1"/><rect x="3158.7" y="1812.3" width="22.3" height="21.3" fill="#F2D13A" fill-opacity=".28" stroke="#F2D13A" stroke-width="1.77"/>
+<rect x="3124.5" y="1812.3" width="22.3" height="21.3" fill="#FF9ECF" fill-opacity=".28" stroke="#FF9ECF" stroke-width="1.77"/>
+<polyline points="3135.7,1823.0 3095.0,1795.0" fill="none" stroke="#FF2FA0" stroke-width="11.38" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.75"/>
+<circle cx="3135.7" cy="1823.0" r="3.54" fill="#FFFFFF"/>
+<circle cx="3095.0" cy="1795.0" r="3.54" fill="#FFFFFF"/>
+<polyline points="3095.0,1795.0 3150.0,1780.0" fill="none" stroke="#FF2FA0" stroke-width="11.38" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.75"/>
+<circle cx="3095.0" cy="1795.0" r="3.54" fill="#FFFFFF"/>
+<circle cx="3150.0" cy="1780.0" r="3.54" fill="#FFFFFF"/>
+<polyline points="3150.0,1780.0 3169.8,1823.0" fill="none" stroke="#FF2FA0" stroke-width="11.38" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.75"/>
+<circle cx="3150.0" cy="1780.0" r="3.54" fill="#FFFFFF"/>
+<circle cx="3169.8" cy="1823.0" r="3.54" fill="#FFFFFF"/>
+<polyline points="3110.0,1791.0 2960.0,1812.0" fill="none" stroke="#FF2FA0" stroke-width="1.26" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="3110.0" cy="1791.0" r="2.78" fill="#FF2FA0"/>
+<rect x="2871.8" y="1796.2" width="176.3" height="31.6" rx="2.7" fill="#0D0D0D" fill-opacity=".88" stroke="#FF2FA0" stroke-width="1.26"/>
+<text x="2960.0" y="1811.9" font-size="10.75" text-anchor="middle" fill="#FF2FA0" font-weight="700">100 R + 100 R + 470 nF</text>
+<text x="2960.0" y="1824.8" font-size="10.75" text-anchor="middle" fill="#E8E8E8" >in series, R58 pad to pad</text></svg><figcaption>After. The order of the three parts does not matter.</figcaption></figure></div><h4>Steps</h4><ol class="steps">
+<li><label><input type="checkbox" data-id="c1s1"><span>Solder the two 100 R end to end, then the 470 nF. Measure the two resistors: 200 R.</span></label></li>
+<li><label><input type="checkbox" data-id="c1s2"><span>Solder one end to R58 pad 2 (<code>VLDO</code>), the side away from R62.</span></label></li>
+<li><label><input type="checkbox" data-id="c1s3"><span>Solder the other end to R58 pad 1 (<code>COS_ADJ</code>).</span></label></li>
 </ol><h4>Check, board unpowered</h4><table class="chk"><tr><th>Meter</th><th>Between</th><th>Expect</th><th>Read</th></tr>
-<tr><td>R127 stays</td><td>R127 pad 1 and pad 2</td><td>about 845 k [I]</td><td class="blank"></td></tr>
-<tr><td>20 k</td><td>R127 pad 1 and the joint</td><td>about 20 k</td><td class="blank"></td></tr>
-<tr><td>No short</td><td>the joint and GND</td><td>open</td><td class="blank"></td></tr>
-</table></section><section id="c2"><h3>Change 2: 5.1 k on top of R128 <span class="tag">HW-1</span></h3><p>649 R becomes 576 R, threshold node to <code>GND</code>. Sets the LOW to MID trip to 0.27 mA.</p><figure class="ovw"><svg class="ov" viewBox="-330 -260 4330 4560" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Where on the board. Top side, top edge up." font-family="Barlow, sans-serif"><use href="#img-board"/><rect x="1860" y="2650" width="540" height="450" fill="none" stroke="#FF2FA0" stroke-width="54.1"/><rect x="1832.9375" y="2622.9375" width="594.125" height="504.125" fill="none" stroke="#fff" stroke-width="16.2"/></svg><figcaption>Where on the board. Top side, top edge up.</figcaption></figure><figure><svg class="fig" viewBox="1950 2740 360 270" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="R128 stack" font-family="Barlow, sans-serif"><use href="#img-A"/><rect x="2109.2" y="2939.4" width="21.3" height="22.3" fill="#3DBE6B" fill-opacity=".28" stroke="#3DBE6B" stroke-width="1.48"/>
+<tr><td>No short</td><td>R58 pad 1 and pad 2</td><td>not under 500 R</td><td class="blank"></td></tr>
+</table><p><b>Undo:</b> Remove the chain.</p></section><section id="c2"><h3>Change 2: R55 to 100 k, 47 pF beside it <span class="tag">HW-26</span></h3><p>Gives the loop back the speed that change 1 takes.</p><figure class="ovw"><svg class="ov" viewBox="-330 -260 4330 4560" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Where on the board. Top side, top edge up." font-family="Barlow, sans-serif"><use href="#img-board"/><rect x="2710" y="1680" width="610" height="650" fill="none" stroke="#FF2FA0" stroke-width="54.1"/><rect x="2682.9375" y="1652.9375" width="664.125" height="704.125" fill="none" stroke="#fff" stroke-width="16.2"/></svg><figcaption>Where on the board. Top side, top edge up.</figcaption></figure><figure><svg class="fig" viewBox="2800 1770 430 470" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="R55 and 47 pF" font-family="Barlow, sans-serif"><use href="#img-N1"/><rect x="2841.8" y="2121.8" width="22.3" height="21.3" fill="#DDDDDD" fill-opacity=".28" stroke="#DDDDDD" stroke-width="1.77"/>
+<rect x="2843.7" y="2074.3" width="19.7" height="21.3" fill="#DDDDDD" fill-opacity=".28" stroke="#DDDDDD" stroke-width="1.77"/>
+<rect x="2875.8" y="2121.8" width="22.3" height="21.3" fill="#B8E986" fill-opacity=".28" stroke="#B8E986" stroke-width="1.77"/>
+<rect x="2876.7" y="2074.3" width="19.7" height="21.3" fill="#FFB74D" fill-opacity=".28" stroke="#FFB74D" stroke-width="1.77"/>
+<rect x="2838.0" y="2117.5" width="64.0" height="30.0" fill="none" fill-opacity="1" stroke="#FF2FA0" stroke-width="1.77" stroke-dasharray="5 3" transform="rotate(0 2870.0 2132.5)"/>
+<rect x="2881.8" y="2087.8" width="22.0" height="42.0" fill="#4FC3F7" fill-opacity="0.5" stroke="#4FC3F7" stroke-width="1.77" transform="rotate(0 2892.8 2108.8)"/>
+<polyline points="2870.0,2146.5 2905.0,2195.0" fill="none" stroke="#FF2FA0" stroke-width="1.26" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="2870.0" cy="2146.5" r="2.78" fill="#FF2FA0"/>
+<rect x="2856.8" y="2179.2" width="96.3" height="31.6" rx="2.7" fill="#0D0D0D" fill-opacity=".88" stroke="#FF2FA0" stroke-width="1.26"/>
+<text x="2905.0" y="2194.9" font-size="10.75" text-anchor="middle" fill="#FF2FA0" font-weight="700">R55: 10 k out</text>
+<text x="2905.0" y="2207.8" font-size="10.75" text-anchor="middle" fill="#E8E8E8" >100 k in</text>
+<polyline points="2900.0,2108.0 3000.0,2060.0" fill="none" stroke="#4FC3F7" stroke-width="1.26" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="2900.0" cy="2108.0" r="2.78" fill="#4FC3F7"/>
+<rect x="2941.8" y="2044.2" width="116.3" height="31.6" rx="2.7" fill="#0D0D0D" fill-opacity=".88" stroke="#4FC3F7" stroke-width="1.26"/>
+<text x="3000.0" y="2059.9" font-size="10.75" text-anchor="middle" fill="#4FC3F7" font-weight="700">47 pF: C39 pad 2</text>
+<text x="3000.0" y="2072.8" font-size="10.75" text-anchor="middle" fill="#E8E8E8" >to R55 pad 2</text></svg><figcaption>After.</figcaption></figure><h4>Steps</h4><ol class="steps">
+<li><label><input type="checkbox" data-id="c2s1"><span>Remove R55 (10 k). Keep it. Fit 100 k.</span></label></li>
+<li><label><input type="checkbox" data-id="c2s2"><span>Solder 47 pF from C39 pad 2 to R55 pad 2. They are 1.2 mm apart, one above the other.</span></label></li>
+</ol><h4>Check, board unpowered</h4><table class="chk"><tr><th>Meter</th><th>Between</th><th>Expect</th><th>Read</th></tr>
+<tr><td>47 pF</td><td>C39 pad 2 and R55 pad 2</td><td>open, no short</td><td class="blank"></td></tr>
+</table><p><b>Undo:</b> Put the 10 k back, remove the 47 pF.</p></section><section id="c3"><h3>Change 3: 3 k and 47 nF to GND <span class="tag">HW-26</span></h3><p>In series from the CV amp input to <code>GND</code>. Works with change 2.</p><figure class="ovw"><svg class="ov" viewBox="-330 -260 4330 4560" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Where on the board. Top side, top edge up." font-family="Barlow, sans-serif"><use href="#img-board"/><rect x="2710" y="1680" width="610" height="650" fill="none" stroke="#FF2FA0" stroke-width="54.1"/><rect x="2682.9375" y="1652.9375" width="664.125" height="704.125" fill="none" stroke="#fff" stroke-width="16.2"/></svg><figcaption>Where on the board. Top side, top edge up.</figcaption></figure><figure><svg class="fig" viewBox="2800 1770 430 470" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="3 k and 47 nF to GND" font-family="Barlow, sans-serif"><use href="#img-N1"/><rect x="2875.8" y="2121.8" width="22.3" height="21.3" fill="#B8E986" fill-opacity=".28" stroke="#B8E986" stroke-width="1.77"/>
+<rect x="2913.9" y="2176.9" width="57.1" height="15.0" rx="7.5" fill="#3DBE6B" fill-opacity=".28" stroke="#3DBE6B" stroke-width="1.77"/>
+<polyline points="2887.0,2132.5 2908.0,2168.0" fill="none" stroke="#FF2FA0" stroke-width="11.38" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.75"/>
+<circle cx="2887.0" cy="2132.5" r="3.54" fill="#FFFFFF"/>
+<circle cx="2908.0" cy="2168.0" r="3.54" fill="#FFFFFF"/>
+<polyline points="2908.0,2168.0 2936.0,2187.0" fill="none" stroke="#FF2FA0" stroke-width="11.38" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.75"/>
+<circle cx="2908.0" cy="2168.0" r="3.54" fill="#FFFFFF"/>
+<circle cx="2936.0" cy="2187.0" r="3.54" fill="#FFFFFF"/>
+<polyline points="2896.0,2149.0 2900.0,2060.0" fill="none" stroke="#FF2FA0" stroke-width="1.26" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="2896.0" cy="2149.0" r="2.78" fill="#FF2FA0"/>
+<rect x="2858.5" y="2044.2" width="83.0" height="31.6" rx="2.7" fill="#0D0D0D" fill-opacity=".88" stroke="#FF2FA0" stroke-width="1.26"/>
+<text x="2900.0" y="2059.9" font-size="10.75" text-anchor="middle" fill="#FF2FA0" font-weight="700">3 k: end on</text>
+<text x="2900.0" y="2072.8" font-size="10.75" text-anchor="middle" fill="#E8E8E8" >R55 pad 2</text>
+<polyline points="2926.0,2180.0 3010.0,2215.0" fill="none" stroke="#FFB020" stroke-width="1.26" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="2926.0" cy="2180.0" r="2.78" fill="#FFB020"/>
+<rect x="2955.2" y="2199.2" width="109.6" height="31.6" rx="2.7" fill="#0D0D0D" fill-opacity=".88" stroke="#FFB020" stroke-width="1.26"/>
+<text x="3010.0" y="2214.9" font-size="10.75" text-anchor="middle" fill="#FFB020" font-weight="700">47 nF: end on</text>
+<text x="3010.0" y="2227.8" font-size="10.75" text-anchor="middle" fill="#E8E8E8" >U15 pin 4 (GND)</text></svg><figcaption>After.</figcaption></figure><h4>Steps</h4><ol class="steps">
+<li><label><input type="checkbox" data-id="c3s1"><span>Solder the 3 k and the 47 nF end to end.</span></label></li>
+<li><label><input type="checkbox" data-id="c3s2"><span>Solder the 3 k end to R55 pad 2.</span></label></li>
+<li><label><input type="checkbox" data-id="c3s3"><span>Solder the 47 nF end to U15 pin 4 (<code>GND</code>). Keep clear of pin 3.</span></label></li>
+</ol><h4>Check, board unpowered</h4><table class="chk"><tr><th>Meter</th><th>Between</th><th>Expect</th><th>Read</th></tr>
+<tr><td>No short</td><td>R55 pad 2 and <code>GND</code></td><td>open once charged</td><td class="blank"></td></tr>
+<tr><td>Pin 3 free</td><td>U15 pin 3 and pin 4</td><td>no short</td><td class="blank"></td></tr>
+</table><p><b>Undo:</b> Remove both parts.</p></section><section id="c4"><h3>Change 4: BAT54 for shorts <span class="tag">HW-26</span></h3><p>BAT54 and 100 R in series from <code>CC_OUT</code> to <code>COS_ADJ</code>. Keeps the current limit fast. Do not leave it out.</p><figure class="ovw"><svg class="ov" viewBox="-330 -260 4330 4560" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Where on the board. Top side, top edge up." font-family="Barlow, sans-serif"><use href="#img-board"/><rect x="2710" y="1680" width="610" height="650" fill="none" stroke="#FF2FA0" stroke-width="54.1"/><rect x="2682.9375" y="1652.9375" width="664.125" height="704.125" fill="none" stroke="#fff" stroke-width="16.2"/></svg><figcaption>Where on the board. Top side, top edge up.</figcaption></figure><figure><svg class="fig" viewBox="2800 1770 430 470" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="BAT54 and 100 R" font-family="Barlow, sans-serif"><use href="#img-N1"/><rect x="3086.1" y="1974.8" width="25.6" height="39.4" fill="#C792EA" fill-opacity=".28" stroke="#C792EA" stroke-width="1.77"/>
+<rect x="3158.7" y="1858.4" width="22.3" height="21.3" fill="#F2D13A" fill-opacity=".28" stroke="#F2D13A" stroke-width="1.77"/>
+<rect x="2943.0" y="1855.0" width="114.0" height="50.0" fill="#FF2FA0" fill-opacity="0.18" stroke="#FF2FA0" stroke-width="1.77" transform="rotate(0 3000.0 1880.0)"/>
+<rect x="2954.6" y="1834.0" width="16.0" height="28.0" fill="#FF2FA0" fill-opacity="0.55" stroke="#FF2FA0" stroke-width="1.77" transform="rotate(0 2962.6 1848.0)"/>
+<text x="2962.6" y="1852.4" font-size="13.28" text-anchor="middle" font-weight="700" fill="#fff">1</text>
+<rect x="3029.4" y="1834.0" width="16.0" height="28.0" fill="#FF2FA0" fill-opacity="0.55" stroke="#FF2FA0" stroke-width="1.77" transform="rotate(0 3037.4 1848.0)"/>
+<text x="3037.4" y="1852.4" font-size="13.28" text-anchor="middle" font-weight="700" fill="#fff">2</text>
+<rect x="2992.0" y="1898.0" width="16.0" height="28.0" fill="#FF2FA0" fill-opacity="0.55" stroke="#FF2FA0" stroke-width="1.77" transform="rotate(0 3000.0 1912.0)"/>
+<text x="3000.0" y="1916.4" font-size="13.28" text-anchor="middle" font-weight="700" fill="#fff">3</text>
+<text x="3000.0" y="1884.4" font-size="12.01" text-anchor="middle" fill="#FF2FA0" font-weight="700">BAT54</text>
+<polyline points="2962.6,1848.0 2945.0,1860.0 2945.0,1975.0 3098.9,1994.5" fill="none" stroke="#C792EA" stroke-width="4.43" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="1"/>
+<polyline points="3000.0,1912.0 3000.0,1930.0 3085.0,1905.0" fill="none" stroke="#FF2FA0" stroke-width="4.43" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="1"/>
+<polyline points="3085.0,1905.0 3125.0,1897.0" fill="none" stroke="#FFB020" stroke-width="11.38" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.8"/>
+<polyline points="3125.0,1897.0 3172.0,1890.0 3169.8,1869.1" fill="none" stroke="#FF2FA0" stroke-width="4.43" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="1"/>
+<polyline points="2945.0,1950.0 2895.0,1945.0" fill="none" stroke="#C792EA" stroke-width="1.26" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="2945.0" cy="1950.0" r="2.78" fill="#C792EA"/>
+<rect x="2830.2" y="1929.2" width="129.6" height="31.6" rx="2.7" fill="#0D0D0D" fill-opacity=".88" stroke="#C792EA" stroke-width="1.26"/>
+<text x="2895.0" y="1944.9" font-size="10.75" text-anchor="middle" fill="#C792EA" font-weight="700">pin 1: wire to</text>
+<text x="2895.0" y="1957.8" font-size="10.75" text-anchor="middle" fill="#E8E8E8" >D12 pad 1 (CC_OUT)</text>
+<polyline points="3105.0,1901.0 3105.0,1945.0" fill="none" stroke="#FFB020" stroke-width="1.26" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="3105.0" cy="1901.0" r="2.78" fill="#FFB020"/>
+<rect x="3036.8" y="1929.2" width="136.3" height="31.6" rx="2.7" fill="#0D0D0D" fill-opacity=".88" stroke="#FFB020" stroke-width="1.26"/>
+<text x="3105.0" y="1944.9" font-size="10.75" text-anchor="middle" fill="#FFB020" font-weight="700">pin 3: 100 R to</text>
+<text x="3105.0" y="1957.8" font-size="10.75" text-anchor="middle" fill="#E8E8E8" >R59 pad 1 (COS_ADJ)</text>
+<polyline points="3037.4,1848.0 3105.0,1825.0" fill="none" stroke="#E0E0E0" stroke-width="1.26" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="3037.4" cy="1848.0" r="2.78" fill="#E0E0E0"/>
+<rect x="3066.8" y="1809.2" width="76.3" height="31.6" rx="2.7" fill="#0D0D0D" fill-opacity=".88" stroke="#E0E0E0" stroke-width="1.26"/>
+<text x="3105.0" y="1824.9" font-size="10.75" text-anchor="middle" fill="#E0E0E0" font-weight="700">pin 2</text>
+<text x="3105.0" y="1837.8" font-size="10.75" text-anchor="middle" fill="#E8E8E8" >stays open</text></svg><figcaption>After. BAT54 glued upside down, legs up.</figcaption></figure><h4>Steps</h4><ol class="steps">
+<li><label><input type="checkbox" data-id="c4s1"><span>Glue the BAT54 on the free area, legs up.</span></label></li>
+<li><label><input type="checkbox" data-id="c4s2"><span>Wire pin 1 (anode) to D12 pad 1 (<code>CC_OUT</code>).</span></label></li>
+<li><label><input type="checkbox" data-id="c4s3"><span>Solder 100 R to pin 3 (cathode). Wire its other end to R59 pad 1 (<code>COS_ADJ</code>).</span></label></li>
+<li><label><input type="checkbox" data-id="c4s4"><span>Leave pin 2 open.</span></label></li>
+</ol><h4>Check, board unpowered</h4><table class="chk"><tr><th>Meter</th><th>Between</th><th>Expect</th><th>Read</th></tr>
+<tr><td>Diode forward</td><td>red on D12 pad 1, black on the joint of pin 3 and 100 R</td><td>0.2 to 0.35 V, diode range</td><td class="blank"></td></tr>
+<tr><td>100 R</td><td>BAT54 pin 3 and R59 pad 1</td><td>about 100 R</td><td class="blank"></td></tr>
+</table><p><b>Undo:</b> Remove the BAT54 and the 100 R.</p></section><section id="c5"><h3>Change 5: BAV99 for load steps <span class="tag">HW-26</span></h3><p>100 nF, BAV99 and 100 R in series from <code>CV_OUT</code> to <code>COS_ADJ</code>. Cuts the dip when a load wakes up.</p><figure class="ovw"><svg class="ov" viewBox="-330 -260 4330 4560" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Where on the board. Top side, top edge up." font-family="Barlow, sans-serif"><use href="#img-board"/><rect x="2710" y="1680" width="610" height="650" fill="none" stroke="#FF2FA0" stroke-width="54.1"/><rect x="2682.9375" y="1652.9375" width="664.125" height="704.125" fill="none" stroke="#fff" stroke-width="16.2"/></svg><figcaption>Where on the board. Top side, top edge up.</figcaption></figure><figure><svg class="fig" viewBox="2800 1770 430 470" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Boost" font-family="Barlow, sans-serif"><use href="#img-N1"/><rect x="3160.9" y="1974.8" width="25.6" height="39.4" fill="#64B5F6" fill-opacity=".28" stroke="#64B5F6" stroke-width="1.77"/>
+<rect x="3158.7" y="1812.3" width="22.3" height="21.3" fill="#F2D13A" fill-opacity=".28" stroke="#F2D13A" stroke-width="1.77"/>
+<rect x="2953.0" y="1865.0" width="114.0" height="50.0" fill="#FF2FA0" fill-opacity="0.18" stroke="#FF2FA0" stroke-width="1.77" transform="rotate(0 3010.0 1890.0)"/>
+<rect x="2964.6" y="1844.0" width="16.0" height="28.0" fill="#FF2FA0" fill-opacity="0.55" stroke="#FF2FA0" stroke-width="1.77" transform="rotate(0 2972.6 1858.0)"/>
+<text x="2972.6" y="1862.4" font-size="13.28" text-anchor="middle" font-weight="700" fill="#fff">1</text>
+<rect x="3039.4" y="1844.0" width="16.0" height="28.0" fill="#FF2FA0" fill-opacity="0.55" stroke="#FF2FA0" stroke-width="1.77" transform="rotate(0 3047.4 1858.0)"/>
+<text x="3047.4" y="1862.4" font-size="13.28" text-anchor="middle" font-weight="700" fill="#fff">2</text>
+<rect x="3002.0" y="1908.0" width="16.0" height="28.0" fill="#FF2FA0" fill-opacity="0.55" stroke="#FF2FA0" stroke-width="1.77" transform="rotate(0 3010.0 1922.0)"/>
+<text x="3010.0" y="1926.4" font-size="13.28" text-anchor="middle" font-weight="700" fill="#fff">3</text>
+<text x="3010.0" y="1894.4" font-size="12.01" text-anchor="middle" fill="#FF2FA0" font-weight="700">BAV99</text>
+<polyline points="2972.6,1858.0 3010.0,1846.0 3047.4,1858.0" fill="none" stroke="#FFFFFF" stroke-width="4.43" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="1"/>
+<polyline points="3047.4,1858.0 3075.0,1835.0" fill="none" stroke="#FF2FA0" stroke-width="4.43" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="1"/>
+<polyline points="3075.0,1835.0 3115.0,1835.0" fill="none" stroke="#FFB020" stroke-width="11.38" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.8"/>
+<polyline points="3115.0,1835.0 3150.0,1843.0 3169.8,1823.0" fill="none" stroke="#FF2FA0" stroke-width="4.43" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="1"/>
+<polyline points="3010.0,1922.0 3010.0,1950.0" fill="none" stroke="#FF2FA0" stroke-width="4.43" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="1"/>
+<polyline points="3010.0,1950.0 3010.0,1990.0" fill="none" stroke="#4FC3F7" stroke-width="11.38" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.8"/>
+<polyline points="3010.0,1990.0 3030.0,2035.0 3150.0,2035.0 3173.7,1994.5" fill="none" stroke="#FF2FA0" stroke-width="4.43" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="1"/>
+<polyline points="3000.0,1848.0 2925.0,1840.0" fill="none" stroke="#FFFFFF" stroke-width="1.26" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="3000.0" cy="1848.0" r="2.78" fill="#FFFFFF"/>
+<rect x="2880.2" y="1824.2" width="89.7" height="31.6" rx="2.7" fill="#0D0D0D" fill-opacity=".88" stroke="#FFFFFF" stroke-width="1.26"/>
+<text x="2925.0" y="1839.9" font-size="10.75" text-anchor="middle" fill="#FFFFFF" font-weight="700">pins 1 and 2</text>
+<text x="2925.0" y="1852.8" font-size="10.75" text-anchor="middle" fill="#E8E8E8" >joined</text>
+<polyline points="3095.0,1833.0 3080.0,1795.0" fill="none" stroke="#FFB020" stroke-width="1.26" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="3095.0" cy="1833.0" r="2.78" fill="#FFB020"/>
+<rect x="3025.2" y="1779.2" width="109.6" height="31.6" rx="2.7" fill="#0D0D0D" fill-opacity=".88" stroke="#FFB020" stroke-width="1.26"/>
+<text x="3080.0" y="1794.9" font-size="10.75" text-anchor="middle" fill="#FFB020" font-weight="700">100 R to R58</text>
+<text x="3080.0" y="1807.8" font-size="10.75" text-anchor="middle" fill="#E8E8E8" >pad 1 (COS_ADJ)</text>
+<polyline points="3006.0,1970.0 2915.0,1975.0" fill="none" stroke="#4FC3F7" stroke-width="1.26" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="3006.0" cy="1970.0" r="2.78" fill="#4FC3F7"/>
+<rect x="2883.5" y="1959.2" width="63.0" height="31.6" rx="2.7" fill="#0D0D0D" fill-opacity=".88" stroke="#4FC3F7" stroke-width="1.26"/>
+<text x="2915.0" y="1974.9" font-size="10.75" text-anchor="middle" fill="#4FC3F7" font-weight="700">100 nF</text>
+<text x="2915.0" y="1987.8" font-size="10.75" text-anchor="middle" fill="#E8E8E8" >on pin 3</text>
+<polyline points="3150.0,2035.0 3120.0,2075.0" fill="none" stroke="#FF2FA0" stroke-width="1.26" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="3150.0" cy="2035.0" r="2.78" fill="#FF2FA0"/>
+<rect x="3068.5" y="2059.2" width="103.0" height="31.6" rx="2.7" fill="#0D0D0D" fill-opacity=".88" stroke="#FF2FA0" stroke-width="1.26"/>
+<text x="3120.0" y="2074.9" font-size="10.75" text-anchor="middle" fill="#FF2FA0" font-weight="700">wire to D12</text>
+<text x="3120.0" y="2087.8" font-size="10.75" text-anchor="middle" fill="#E8E8E8" >pad 2 (CV_OUT)</text></svg><figcaption>After. BAV99 pins 1 and 2 joined. It sits beside the BAT54, drawn here alone.</figcaption></figure><h4>Steps</h4><ol class="steps">
+<li><label><input type="checkbox" data-id="c5s1"><span>Join BAV99 pins 1 and 2. Glue it beside the BAT54, legs up.</span></label></li>
+<li><label><input type="checkbox" data-id="c5s2"><span>Solder 100 R to the joined pins. Wire its other end to R58 pad 1 (<code>COS_ADJ</code>).</span></label></li>
+<li><label><input type="checkbox" data-id="c5s3"><span>Solder 100 nF to pin 3. Wire its other end to D12 pad 2 (<code>CV_OUT</code>).</span></label></li>
+</ol><h4>Check, board unpowered</h4><table class="chk"><tr><th>Meter</th><th>Between</th><th>Expect</th><th>Read</th></tr>
+<tr><td>Both ways</td><td>BAV99 pin 3 and the joined pins, both directions</td><td>0.5 to 0.8 V, diode range</td><td class="blank"></td></tr>
+<tr><td>Cap blocks</td><td>D12 pad 2 and BAV99 pin 3</td><td>open, no short</td><td class="blank"></td></tr>
+</table><p><b>Undo:</b> Remove the three parts.</p></section><section id="c6"><h3>Change 6: 47 pF on top of C43 <span class="tag">HW-24</span></h3><p>C43 becomes 94 pF. Stops ringing with 100 uF at 2.9 A.</p><figure class="ovw"><svg class="ov" viewBox="-330 -260 4330 4560" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Where on the board. Top side, top edge up." font-family="Barlow, sans-serif"><use href="#img-board"/><rect x="3020" y="880" width="420" height="370" fill="none" stroke="#FF2FA0" stroke-width="54.1"/><rect x="2992.9375" y="852.9375" width="474.125" height="424.125" fill="none" stroke="#fff" stroke-width="16.2"/></svg><figcaption>Where on the board. Top side, top edge up.</figcaption></figure><figure><svg class="fig" viewBox="3110 970 240 190" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="C43 stack" font-family="Barlow, sans-serif"><use href="#img-N2"/><rect x="3236.7" y="1054.3" width="19.7" height="21.3" fill="#DDDDDD" fill-opacity=".28" stroke="#DDDDDD" stroke-width="0.99"/>
+<rect x="3203.7" y="1054.3" width="19.7" height="21.3" fill="#DDDDDD" fill-opacity=".28" stroke="#DDDDDD" stroke-width="0.99"/>
+<rect x="3202.0" y="1053.0" width="56.0" height="24.0" fill="#FF2FA0" fill-opacity="0.45" stroke="#FF2FA0" stroke-width="0.99" transform="rotate(0 3230.0 1065.0)"/>
+<polyline points="3236.0,1067.0 3290.0,1110.0" fill="none" stroke="#FF2FA0" stroke-width="0.71" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="3236.0" cy="1067.0" r="1.55" fill="#FF2FA0"/>
+<rect x="3255.2" y="1098.6" width="69.6" height="22.8" rx="1.9" fill="#0D0D0D" fill-opacity=".88" stroke="#FF2FA0" stroke-width="0.71"/>
+<text x="3290.0" y="1109.9" font-size="7.76" text-anchor="middle" fill="#FF2FA0" font-weight="700">47 pF (new)</text>
+<text x="3290.0" y="1119.2" font-size="7.76" text-anchor="middle" fill="#E8E8E8" >on top of C43</text></svg><figcaption>After. C43 stays in place.</figcaption></figure><h4>Steps</h4><ol class="steps">
+<li><label><input type="checkbox" data-id="c6s1"><span>Lay the 47 pF on C43.</span></label></li>
+<li><label><input type="checkbox" data-id="c6s2"><span>Solder both ends.</span></label></li>
+</ol><h4>Check, board unpowered</h4><table class="chk"><tr><th>Meter</th><th>Between</th><th>Expect</th><th>Read</th></tr>
+<tr><td>No short</td><td>C43 pad 1 and pad 2</td><td>open</td><td class="blank"></td></tr>
+</table><p><b>Undo:</b> Remove the top capacitor.</p></section><h3 class="nb">B. Range trip</h3><section id="c7"><h3>Change 7: 5.1 k on top of R128 <span class="tag">HW-1</span></h3><p>649 R becomes 576 R, threshold node to <code>GND</code>. Sets the LOW to MID trip to 0.27 mA.</p><figure class="ovw"><svg class="ov" viewBox="-330 -260 4330 4560" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Where on the board. Top side, top edge up." font-family="Barlow, sans-serif"><use href="#img-board"/><rect x="1860" y="2650" width="540" height="450" fill="none" stroke="#FF2FA0" stroke-width="54.1"/><rect x="1832.9375" y="2622.9375" width="594.125" height="504.125" fill="none" stroke="#fff" stroke-width="16.2"/></svg><figcaption>Where on the board. Top side, top edge up.</figcaption></figure><figure><svg class="fig" viewBox="1950 2740 360 270" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="R128 stack" font-family="Barlow, sans-serif"><use href="#img-A"/><rect x="2109.2" y="2939.4" width="21.3" height="22.3" fill="#3DBE6B" fill-opacity=".28" stroke="#3DBE6B" stroke-width="1.48"/>
 <rect x="2109.2" y="2905.3" width="21.3" height="22.3" fill="#B8E986" fill-opacity=".28" stroke="#B8E986" stroke-width="1.48"/>
 <rect x="2108.8" y="2905.6" width="22.0" height="56.0" fill="#FF2FA0" fill-opacity="0.45" stroke="#FF2FA0" stroke-width="1.48" transform="rotate(0 2119.8 2933.6)"/>
 <polyline points="2112.0,2933.0 2030.0,2933.0" fill="none" stroke="#FF2FA0" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
@@ -129,11 +255,11 @@ input[type=checkbox]{width:18px;height:18px;margin-right:10px;vertical-align:-3p
 <rect x="1986.9" y="2919.8" width="86.2" height="26.5" rx="2.2" fill="#0D0D0D" fill-opacity=".88" stroke="#FF2FA0" stroke-width="1.06"/>
 <text x="2030.0" y="2932.9" font-size="9.00" text-anchor="middle" fill="#FF2FA0" font-weight="700">5.1 k (new)</text>
 <text x="2030.0" y="2943.7" font-size="9.00" text-anchor="middle" fill="#E8E8E8" >on top of R128</text></svg><figcaption>After. R128 stays in place.</figcaption></figure><h4>Steps</h4><ol class="steps">
-<li><label><input type="checkbox" data-id="c2s1"><span>Lay the 5.1 k on R128.</span></label></li>
-<li><label><input type="checkbox" data-id="c2s2"><span>Solder both ends.</span></label></li>
+<li><label><input type="checkbox" data-id="c7s1"><span>Lay the 5.1 k on R128.</span></label></li>
+<li><label><input type="checkbox" data-id="c7s2"><span>Solder both ends.</span></label></li>
 </ol><h4>Check, board unpowered</h4><table class="chk"><tr><th>Meter</th><th>Between</th><th>Expect</th><th>Read</th></tr>
 <tr><td>R128 with the 5.1 k</td><td>R128 pad 1 and pad 2</td><td>565 to 580 R [I]</td><td class="blank"></td></tr>
-</table></section><section id="c3"><h3>Change 3: U30 pin 1 to OUT+_BUF <span class="tag">HW-3</span></h3><p>The 200 R current amp reads <code>OUT+_BUF</code> instead of <code>OUT+</code>. The trip and the LOW zero stop moving with voltage.</p><figure class="ovw"><svg class="ov" viewBox="-330 -260 4330 4560" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Where on the board. Top side, top edge up." font-family="Barlow, sans-serif"><use href="#img-board"/><rect x="3240" y="2790" width="550" height="530" fill="none" stroke="#FF2FA0" stroke-width="54.1"/><rect x="3212.9375" y="2762.9375" width="604.125" height="584.125" fill="none" stroke="#fff" stroke-width="16.2"/></svg><figcaption>Where on the board. Top side, top edge up.</figcaption></figure><div class="two"><figure><svg class="fig" viewBox="3330 2880 370 350" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="U30 before" font-family="Barlow, sans-serif"><use href="#img-B1"/><rect x="3437.6" y="3100.9" width="22.4" height="76.8" rx="11.2" fill="#FF8A2A" fill-opacity=".28" stroke="#FF8A2A" stroke-width="1.52"/>
+</table><p><b>Undo:</b> Remove the 5.1 k.</p></section><section id="c8"><h3>Change 8: U30 pin 1 to OUT+_BUF <span class="tag">HW-3</span></h3><p>The 200 R current amp reads <code>OUT+_BUF</code> instead of <code>OUT+</code>. The trip and the LOW zero stop moving with voltage.</p><figure class="ovw"><svg class="ov" viewBox="-330 -260 4330 4560" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Where on the board. Top side, top edge up." font-family="Barlow, sans-serif"><use href="#img-board"/><rect x="3240" y="2790" width="550" height="530" fill="none" stroke="#FF2FA0" stroke-width="54.1"/><rect x="3212.9375" y="2762.9375" width="604.125" height="584.125" fill="none" stroke="#fff" stroke-width="16.2"/></svg><figcaption>Where on the board. Top side, top edge up.</figcaption></figure><div class="two"><figure><svg class="fig" viewBox="3330 2880 370 350" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="U30 before" font-family="Barlow, sans-serif"><use href="#img-B1"/><rect x="3437.6" y="3100.9" width="22.4" height="76.8" rx="11.2" fill="#FF8A2A" fill-opacity=".28" stroke="#FF8A2A" stroke-width="1.52"/>
 <polyline points="3448.8,3139.3 3388.8,3189.3" fill="none" stroke="#FF8A2A" stroke-width="1.09" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
 <circle cx="3448.8" cy="3139.3" r="2.39" fill="#FF8A2A"/>
 <rect x="3358.8" y="3175.7" width="59.9" height="27.2" rx="2.3" fill="#0D0D0D" fill-opacity=".88" stroke="#FF8A2A" stroke-width="1.09"/>
@@ -209,17 +335,17 @@ input[type=checkbox]{width:18px;height:18px;margin-right:10px;vertical-align:-3p
 <text x="3330.0" y="2719.6" font-size="14.59" text-anchor="middle" fill="#E8E8E8" >straight line 25 mm</text>
 <text x="3330.0" y="2737.1" font-size="14.59" text-anchor="middle" fill="#E8E8E8" >cut it 35 mm</text>
 <text x="3330.0" y="2754.6" font-size="14.59" text-anchor="middle" fill="#E8E8E8" >route by eye</text></svg><figcaption>Wire route, about 25 mm.</figcaption></figure><h4>Steps</h4><ol class="steps">
-<li><label><input type="checkbox" data-id="c3s1"><span>Heat U30 pin 1 and lift it 0.5 mm with a needle.</span></label></li>
-<li><label><input type="checkbox" data-id="c3s2"><span>Slide kapton under the foot.</span></label></li>
-<li><label><input type="checkbox" data-id="c3s3"><span>Cut 35 mm of 30 AWG wire. Tin 1 mm at each end.</span></label></li>
-<li><label><input type="checkbox" data-id="c3s4"><span>Solder one end to the lifted foot.</span></label></li>
-<li><label><input type="checkbox" data-id="c3s5"><span>Solder the other end to R42 pad 1 (<code>OUT+_BUF</code>).</span></label></li>
-<li><label><input type="checkbox" data-id="c3s6"><span>Tape the wire down.</span></label></li>
+<li><label><input type="checkbox" data-id="c8s1"><span>Heat U30 pin 1 and lift it 0.5 mm with a needle.</span></label></li>
+<li><label><input type="checkbox" data-id="c8s2"><span>Slide kapton under the foot.</span></label></li>
+<li><label><input type="checkbox" data-id="c8s3"><span>Cut 35 mm of 30 AWG wire. Tin 1 mm at each end.</span></label></li>
+<li><label><input type="checkbox" data-id="c8s4"><span>Solder one end to the lifted foot.</span></label></li>
+<li><label><input type="checkbox" data-id="c8s5"><span>Solder the other end to R42 pad 1 (<code>OUT+_BUF</code>).</span></label></li>
+<li><label><input type="checkbox" data-id="c8s6"><span>Tape the wire down.</span></label></li>
 </ol><h4>Check, board unpowered</h4><table class="chk"><tr><th>Meter</th><th>Between</th><th>Expect</th><th>Read</th></tr>
 <tr><td>Wire</td><td>lifted foot and R42 pad 1</td><td>under 1 R</td><td class="blank"></td></tr>
 <tr><td>Foot is free</td><td>lifted foot and U30 pad 1 (<code>OUT+</code>)</td><td>not under 1 k</td><td class="blank"></td></tr>
 <tr><td>No short</td><td>lifted foot and U30 pin 2 (<code>GND</code>)</td><td>open</td><td class="blank"></td></tr>
-</table></section><section id="c4"><h3>Change 4: 4.07 R at U29 pin 8 <span class="tag">HW-4</span></h3><p>10 R, 10 R and 22 R in parallel, between <code>20mR_OUT</code> and the lifted pin. The trip and the MID zero stop moving with voltage.</p><figure class="ovw"><svg class="ov" viewBox="-330 -260 4330 4560" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Where on the board. Top side, top edge up." font-family="Barlow, sans-serif"><use href="#img-board"/><rect x="3240" y="2350" width="550" height="520" fill="none" stroke="#FF2FA0" stroke-width="54.1"/><rect x="3212.9375" y="2322.9375" width="604.125" height="574.125" fill="none" stroke="#fff" stroke-width="16.2"/></svg><figcaption>Where on the board. Top side, top edge up.</figcaption></figure><div class="two"><figure><svg class="fig" viewBox="3330 2440 370 340" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="U29 before" font-family="Barlow, sans-serif"><use href="#img-B2"/><rect x="3437.6" y="2462.1" width="22.4" height="76.8" rx="11.2" fill="#F48FB1" fill-opacity=".28" stroke="#F48FB1" stroke-width="1.52"/>
+</table><p><b>Undo:</b> Remove the wire and the kapton, press the pin back on its pad, solder.</p></section><section id="c9"><h3>Change 9: 4.07 R at U29 pin 8 <span class="tag">HW-4</span></h3><p>10 R, 10 R and 22 R in parallel, between <code>20mR_OUT</code> and the lifted pin. The trip and the MID zero stop moving with voltage.</p><figure class="ovw"><svg class="ov" viewBox="-330 -260 4330 4560" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Where on the board. Top side, top edge up." font-family="Barlow, sans-serif"><use href="#img-board"/><rect x="3240" y="2350" width="550" height="520" fill="none" stroke="#FF2FA0" stroke-width="54.1"/><rect x="3212.9375" y="2322.9375" width="604.125" height="574.125" fill="none" stroke="#fff" stroke-width="16.2"/></svg><figcaption>Where on the board. Top side, top edge up.</figcaption></figure><div class="two"><figure><svg class="fig" viewBox="3330 2440 370 340" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="U29 before" font-family="Barlow, sans-serif"><use href="#img-B2"/><rect x="3437.6" y="2462.1" width="22.4" height="76.8" rx="11.2" fill="#F48FB1" fill-opacity=".28" stroke="#F48FB1" stroke-width="1.52"/>
 <polyline points="3448.8,2500.5 3386.8,2512.5" fill="none" stroke="#F48FB1" stroke-width="1.09" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
 <circle cx="3448.8" cy="2500.5" r="2.39" fill="#F48FB1"/>
 <rect x="3356.8" y="2498.9" width="59.9" height="27.2" rx="2.3" fill="#0D0D0D" fill-opacity=".88" stroke="#F48FB1" stroke-width="1.09"/>
@@ -254,16 +380,16 @@ input[type=checkbox]{width:18px;height:18px;margin-right:10px;vertical-align:-3p
 <circle cx="3458.8" cy="2528.5" r="2.39" fill="#FFD54F"/>
 <rect x="3507.1" y="2462.0" width="105.8" height="15.9" rx="2.3" fill="#0D0D0D" fill-opacity=".88" stroke="#FFD54F" stroke-width="1.09"/>
 <text x="3560.0" y="2475.6" font-size="9.25" text-anchor="middle" fill="#FFD54F" font-weight="700">kapton on the pad</text></svg><figcaption>After. Bundle from the pad to the foot.</figcaption></figure></div><h4>Steps</h4><ol class="steps">
-<li><label><input type="checkbox" data-id="c4s1"><span>Stack the two 10 R (0603). Solder both ends together.</span></label></li>
-<li><label><input type="checkbox" data-id="c4s2"><span>Lay the 22 R (0402) on top. Bridge its ends to the stack with solder.</span></label></li>
-<li><label><input type="checkbox" data-id="c4s3"><span>Measure the bundle: 4.0 to 4.2 R.</span></label></li>
-<li><label><input type="checkbox" data-id="c4s4"><span>Heat U29 pin 8 and lift it 0.5 mm. Slide kapton under it.</span></label></li>
-<li><label><input type="checkbox" data-id="c4s5"><span>Solder one end of the bundle to pad 8 (<code>20mR_OUT</code>).</span></label></li>
-<li><label><input type="checkbox" data-id="c4s6"><span>Solder the lifted foot to the other end.</span></label></li>
+<li><label><input type="checkbox" data-id="c9s1"><span>Stack the two 10 R (0603). Solder both ends together.</span></label></li>
+<li><label><input type="checkbox" data-id="c9s2"><span>Lay the 22 R (0402) on top. Bridge its ends to the stack with solder.</span></label></li>
+<li><label><input type="checkbox" data-id="c9s3"><span>Measure the bundle: 4.0 to 4.2 R.</span></label></li>
+<li><label><input type="checkbox" data-id="c9s4"><span>Heat U29 pin 8 and lift it 0.5 mm. Slide kapton under it.</span></label></li>
+<li><label><input type="checkbox" data-id="c9s5"><span>Solder one end of the bundle to pad 8 (<code>20mR_OUT</code>).</span></label></li>
+<li><label><input type="checkbox" data-id="c9s6"><span>Solder the lifted foot to the other end.</span></label></li>
 </ol><h4>Check, board unpowered</h4><table class="chk"><tr><th>Meter</th><th>Between</th><th>Expect</th><th>Read</th></tr>
 <tr><td>Bundle fitted</td><td>pad 8 and lifted foot</td><td>4.0 to 4.2 R plus leads</td><td class="blank"></td></tr>
 <tr><td>No short</td><td>lifted foot and U29 pin 7 (<code>INA_REF</code>)</td><td>open</td><td class="blank"></td></tr>
-</table></section><section id="c5"><h3>Change 5: BAV99 in series with Q13 pin 3 <span class="tag">HW-22</span></h3><p>The diode stops the foldback from pulling <code>CC_REF</code> to zero. The current limit then holds in a short.</p><figure class="ovw"><svg class="ov" viewBox="-330 -260 4330 4560" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Where on the board. Top side, top edge up." font-family="Barlow, sans-serif"><use href="#img-board"/><rect x="3510" y="2010" width="510" height="450" fill="none" stroke="#FF2FA0" stroke-width="54.1"/><rect x="3482.9375" y="1982.9375" width="564.125" height="504.125" fill="none" stroke="#fff" stroke-width="16.2"/></svg><figcaption>Where on the board. Top side, top edge up.</figcaption></figure><div class="two"><figure><svg class="fig" viewBox="3600 2100 330 270" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Q13 area before" font-family="Barlow, sans-serif"><use href="#img-C1"/><rect x="3709.3" y="2131.8" width="21.3" height="22.3" fill="#FF6B6B" fill-opacity=".28" stroke="#FF6B6B" stroke-width="1.36"/>
+</table><p><b>Undo:</b> Remove the bundle and the kapton, press the pin back on its pad, solder.</p></section><h3 class="nb">C. Optional</h3><section id="c10"><h3>Change 10: BAV99 in series with Q13 pin 3 <span class="tag">HW-22</span></h3><p>The diode stops the foldback from pulling <code>CC_REF</code> to zero. The current limit then holds in a short.</p><figure class="ovw"><svg class="ov" viewBox="-330 -260 4330 4560" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Where on the board. Top side, top edge up." font-family="Barlow, sans-serif"><use href="#img-board"/><rect x="3510" y="2010" width="510" height="450" fill="none" stroke="#FF2FA0" stroke-width="54.1"/><rect x="3482.9375" y="1982.9375" width="564.125" height="504.125" fill="none" stroke="#fff" stroke-width="16.2"/></svg><figcaption>Where on the board. Top side, top edge up.</figcaption></figure><div class="two"><figure><svg class="fig" viewBox="3600 2100 330 270" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Q13 area before" font-family="Barlow, sans-serif"><use href="#img-C1"/><rect x="3709.3" y="2131.8" width="21.3" height="22.3" fill="#FF6B6B" fill-opacity=".28" stroke="#FF6B6B" stroke-width="1.36"/>
 <polyline points="3720.0,2143.0 3670.0,2155.0" fill="none" stroke="#FF6B6B" stroke-width="0.97" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
 <circle cx="3720.0" cy="2143.0" r="2.14" fill="#FF6B6B"/>
 <rect x="3643.3" y="2142.9" width="53.5" height="24.3" rx="2.1" fill="#0D0D0D" fill-opacity=".88" stroke="#FF6B6B" stroke-width="0.97"/>
@@ -333,16 +459,16 @@ input[type=checkbox]{width:18px;height:18px;margin-right:10px;vertical-align:-3p
 <rect x="3813.2" y="2192.9" width="63.7" height="24.3" rx="2.1" fill="#0D0D0D" fill-opacity=".88" stroke="#E0E0E0" stroke-width="0.97"/>
 <text x="3845.0" y="2204.9" font-size="8.25" text-anchor="middle" fill="#E0E0E0" font-weight="700">BAV99 pin 2</text>
 <text x="3845.0" y="2214.8" font-size="8.25" text-anchor="middle" fill="#E8E8E8" >stays open</text></svg><figcaption>After. BAV99 glued upside down on Q13, legs up.</figcaption></figure></div><h4>Steps</h4><ol class="steps">
-<li><label><input type="checkbox" data-id="c5s1"><span>Heat Q13 pin 3 and lift it 0.5 mm. Slide kapton under it.</span></label></li>
-<li><label><input type="checkbox" data-id="c5s2"><span>Flip the BAV99 top to bottom, legs up. Glue it on Q13 with pin 3 towards the lifted pin.</span></label></li>
-<li><label><input type="checkbox" data-id="c5s3"><span>Solder BAV99 pin 3 to the lifted Q13 pin 3.</span></label></li>
-<li><label><input type="checkbox" data-id="c5s4"><span>Wire BAV99 pin 1 to Q13 pad 3 (<code>CC_REF</code>), about 5 mm.</span></label></li>
-<li><label><input type="checkbox" data-id="c5s5"><span>Leave BAV99 pin 2 open.</span></label></li>
+<li><label><input type="checkbox" data-id="c10s1"><span>Heat Q13 pin 3 and lift it 0.5 mm. Slide kapton under it.</span></label></li>
+<li><label><input type="checkbox" data-id="c10s2"><span>Flip the BAV99 top to bottom, legs up. Glue it on Q13 with pin 3 towards the lifted pin.</span></label></li>
+<li><label><input type="checkbox" data-id="c10s3"><span>Solder BAV99 pin 3 to the lifted Q13 pin 3.</span></label></li>
+<li><label><input type="checkbox" data-id="c10s4"><span>Wire BAV99 pin 1 to Q13 pad 3 (<code>CC_REF</code>), about 5 mm.</span></label></li>
+<li><label><input type="checkbox" data-id="c10s5"><span>Leave BAV99 pin 2 open.</span></label></li>
 </ol><h4>Check, board unpowered</h4><table class="chk"><tr><th>Meter</th><th>Between</th><th>Expect</th><th>Read</th></tr>
 <tr><td>Diode forward</td><td>red on pad 3 (<code>CC_REF</code>), black on the lifted pin</td><td>0.5 to 0.8 V, diode range</td><td class="blank"></td></tr>
 <tr><td>Pin is free</td><td>pad 3 and lifted pin</td><td>not under 1 k</td><td class="blank"></td></tr>
 <tr><td>Pin 2 open</td><td>BAV99 pin 2 and <code>CC_REF</code></td><td>no short</td><td class="blank"></td></tr>
-</table></section><section id="c6"><h3>Change 6: R71 to 470 k and C45 to 100 nF <span class="tag">HW-23</span></h3><p>Both on the fold node. The diode then holds low limits too, with the fold as fast as today.</p><figure class="ovw"><svg class="ov" viewBox="-330 -260 4330 4560" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Where on the board. Top side, top edge up." font-family="Barlow, sans-serif"><use href="#img-board"/><rect x="3510" y="2010" width="510" height="450" fill="none" stroke="#FF2FA0" stroke-width="54.1"/><rect x="3482.9375" y="1982.9375" width="564.125" height="504.125" fill="none" stroke="#fff" stroke-width="16.2"/></svg><figcaption>Where on the board. Top side, top edge up.</figcaption></figure><figure><svg class="fig" viewBox="3600 2100 330 270" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="R71 and C45 swap" font-family="Barlow, sans-serif"><use href="#img-C1"/><rect x="3789.5" y="2127.5" width="22.3" height="21.3" fill="#F2D13A" fill-opacity=".28" stroke="#F2D13A" stroke-width="1.36"/>
+</table><p><b>Undo:</b> Remove the BAV99, press the pin back on its pad, solder.</p></section><section id="c11"><h3>Change 11: R71 to 470 k and C45 to 100 nF <span class="tag">HW-23</span></h3><p>Both on the fold node. The diode then holds low limits too, with the fold as fast as today.</p><figure class="ovw"><svg class="ov" viewBox="-330 -260 4330 4560" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Where on the board. Top side, top edge up." font-family="Barlow, sans-serif"><use href="#img-board"/><rect x="3510" y="2010" width="510" height="450" fill="none" stroke="#FF2FA0" stroke-width="54.1"/><rect x="3482.9375" y="1982.9375" width="564.125" height="504.125" fill="none" stroke="#fff" stroke-width="16.2"/></svg><figcaption>Where on the board. Top side, top edge up.</figcaption></figure><figure><svg class="fig" viewBox="3600 2100 330 270" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="R71 and C45 swap" font-family="Barlow, sans-serif"><use href="#img-C1"/><rect x="3789.5" y="2127.5" width="22.3" height="21.3" fill="#F2D13A" fill-opacity=".28" stroke="#F2D13A" stroke-width="1.36"/>
 <rect x="3755.5" y="2127.5" width="22.3" height="21.3" fill="#DDDDDD" fill-opacity=".28" stroke="#DDDDDD" stroke-width="1.36"/>
 <rect x="3756.3" y="2173.8" width="19.7" height="21.3" fill="#F2D13A" fill-opacity=".28" stroke="#F2D13A" stroke-width="1.36"/>
 <rect x="3789.5" y="2173.8" width="19.7" height="21.3" fill="#3DBE6B" fill-opacity=".28" stroke="#3DBE6B" stroke-width="1.36"/>
@@ -358,44 +484,136 @@ input[type=checkbox]{width:18px;height:18px;margin-right:10px;vertical-align:-3p
 <rect x="3827.9" y="2202.9" width="84.1" height="24.3" rx="2.1" fill="#0D0D0D" fill-opacity=".88" stroke="#FF2FA0" stroke-width="0.97"/>
 <text x="3870.0" y="2214.9" font-size="8.25" text-anchor="middle" fill="#FF2FA0" font-weight="700">C45: 470 nF out</text>
 <text x="3870.0" y="2224.8" font-size="8.25" text-anchor="middle" fill="#E8E8E8" >100 nF in</text></svg><figcaption>After. Same footprints.</figcaption></figure><h4>Steps</h4><ol class="steps">
-<li><label><input type="checkbox" data-id="c6s1"><span>Remove R71 (100 k). Fit 470 k.</span></label></li>
-<li><label><input type="checkbox" data-id="c6s2"><span>Remove C45 (470 nF). Fit 100 nF.</span></label></li>
+<li><label><input type="checkbox" data-id="c11s1"><span>Remove R71 (100 k). Fit 470 k.</span></label></li>
+<li><label><input type="checkbox" data-id="c11s2"><span>Remove C45 (470 nF). Fit 100 nF.</span></label></li>
 </ol><h4>Check, board unpowered</h4><table class="chk"><tr><th>Meter</th><th>Between</th><th>Expect</th><th>Read</th></tr>
 <tr><td>No short</td><td>C45 pad 1 and pad 2</td><td>not under 1 k</td><td class="blank"></td></tr>
 <tr><td>C45 ground</td><td>C45 pad 2 and <code>GND</code></td><td>under 1 R</td><td class="blank"></td></tr>
-</table></section>
-<h2 id="bench2">Bench after</h2><p>DC on the Keithley. Output off before any rewiring.</p><h3 class="nb">Check A, after changes 1 to 4</h3><div class="scroll"><table class=""><tr><th>Test</th><th>Setup</th><th>Today</th><th>Pass</th></tr><tr><td>Chatter</td><td>1.4 V, 1000 uF, 100 k pot, AUTO. Sweep 0.1 to 0.5 mA and back</td><td>Tens of range changes</td><td>2 range changes</td></tr><tr><td>Trip point</td><td>Same sweep at 1.4, 5 and 15 V</td><td>0.46 / 0.23 mA / no return</td><td>Up 0.21 to 0.32 mA, down 0.15 to 0.26 mA, at every voltage</td></tr><tr><td>Zero</td><td>No load, 1 to 15 V, read <code>INA_200R_OUT</code></td><td>290 mV step near 3.3 V</td><td>No step</td></tr></table></div><h3 class="nb">Check B, after changes 5 and 6</h3><div class="scroll"><table class=""><tr><th>Test</th><th>Setup</th><th>Today</th><th>Pass</th></tr><tr><td>Short, low limits</td><td>5 V, posts shorted through the Keithley, limits 10, 20, 100 mA</td><td>66 to 67 mA</td><td>8 to 10, 18 to 20, 97 to 100 mA</td></tr><tr><td>Short, 3 A</td><td>5 V, 3 A limit, short guard off, under 2 s</td><td>About 93 mA</td><td>0.95 to 1.25 A</td></tr><tr><td>Low voltage</td><td>0.3 V set, 1 A load</td><td>Collapses</td><td>0.300 V</td></tr><tr><td>Release</td><td>5 V, 5 ohm load, 40 ms short</td><td>Stuck near 0.46 V</td><td>Back to 5 V</td></tr><tr><td>Heat</td><td>3 V, 3 A, 10 min, heatsink</td><td>83 C [V]</td><td>85 C or less, 25 C room</td></tr></table></div><p>Run the zero and gain calibration after the rework, not before.</p>
+</table><p><b>Undo:</b> Put the 100 k and the 470 nF back.</p></section><section id="c12"><h3>Change 12: Kick network across R127 <span class="tag">HW-2</span></h3><p>20 k and 470 nF in series from <code>HIGH_CMP</code> to the threshold node. Stops the range chatter.</p><figure class="ovw"><svg class="ov" viewBox="-330 -260 4330 4560" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Where on the board. Top side, top edge up." font-family="Barlow, sans-serif"><use href="#img-board"/><rect x="1860" y="2650" width="540" height="450" fill="none" stroke="#FF2FA0" stroke-width="54.1"/><rect x="1832.9375" y="2622.9375" width="594.125" height="504.125" fill="none" stroke="#fff" stroke-width="16.2"/></svg><figcaption>Where on the board. Top side, top edge up.</figcaption></figure><div class="two"><figure><svg class="fig" viewBox="1950 2740 360 270" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="R126, R127, R128 before" font-family="Barlow, sans-serif"><use href="#img-A"/><rect x="2109.3" y="2821.8" width="21.3" height="22.3" fill="#7EE0C3" fill-opacity=".28" stroke="#7EE0C3" stroke-width="1.48"/>
+<polyline points="2120.0,2833.0 2035.0,2788.0" fill="none" stroke="#7EE0C3" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="2120.0" cy="2833.0" r="2.33" fill="#7EE0C3"/>
+<rect x="2003.0" y="2774.8" width="63.9" height="26.5" rx="2.2" fill="#0D0D0D" fill-opacity=".88" stroke="#7EE0C3" stroke-width="1.06"/>
+<text x="2035.0" y="2787.9" font-size="9.00" text-anchor="middle" fill="#7EE0C3" font-weight="700">R127 pad 1</text>
+<text x="2035.0" y="2798.7" font-size="9.00" text-anchor="middle" fill="#E8E8E8" >HIGH_CMP</text>
+<rect x="2109.3" y="2855.8" width="21.3" height="22.3" fill="#B8E986" fill-opacity=".28" stroke="#B8E986" stroke-width="1.48"/>
+<polyline points="2120.0,2867.0 2035.0,2843.0" fill="none" stroke="#B8E986" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="2120.0" cy="2867.0" r="2.33" fill="#B8E986"/>
+<rect x="1991.9" y="2829.8" width="86.2" height="26.5" rx="2.2" fill="#0D0D0D" fill-opacity=".88" stroke="#B8E986" stroke-width="1.06"/>
+<text x="2035.0" y="2842.9" font-size="9.00" text-anchor="middle" fill="#B8E986" font-weight="700">R127 pad 2</text>
+<text x="2035.0" y="2853.7" font-size="9.00" text-anchor="middle" fill="#E8E8E8" >threshold node</text>
+<rect x="2109.2" y="2905.3" width="21.3" height="22.3" fill="#B8E986" fill-opacity=".28" stroke="#B8E986" stroke-width="1.48"/>
+<polyline points="2119.8,2916.5 2034.8,2924.5" fill="none" stroke="#B8E986" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="2119.8" cy="2916.5" r="2.33" fill="#B8E986"/>
+<rect x="1991.7" y="2911.3" width="86.2" height="26.5" rx="2.2" fill="#0D0D0D" fill-opacity=".88" stroke="#B8E986" stroke-width="1.06"/>
+<text x="2034.8" y="2924.4" font-size="9.00" text-anchor="middle" fill="#B8E986" font-weight="700">R128 pad 2</text>
+<text x="2034.8" y="2935.2" font-size="9.00" text-anchor="middle" fill="#E8E8E8" >threshold node</text>
+<rect x="2109.2" y="2939.4" width="21.3" height="22.3" fill="#3DBE6B" fill-opacity=".28" stroke="#3DBE6B" stroke-width="1.48"/>
+<polyline points="2119.8,2950.6 2034.8,2992.6" fill="none" stroke="#3DBE6B" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="2119.8" cy="2950.6" r="2.33" fill="#3DBE6B"/>
+<rect x="2002.9" y="2979.4" width="63.9" height="26.5" rx="2.2" fill="#0D0D0D" fill-opacity=".88" stroke="#3DBE6B" stroke-width="1.06"/>
+<text x="2034.8" y="2992.5" font-size="9.00" text-anchor="middle" fill="#3DBE6B" font-weight="700">R128 pad 1</text>
+<text x="2034.8" y="3003.3" font-size="9.00" text-anchor="middle" fill="#E8E8E8" >GND</text>
+<rect x="2156.8" y="2904.3" width="22.3" height="21.3" fill="#B8E986" fill-opacity=".28" stroke="#B8E986" stroke-width="1.48"/>
+<polyline points="2168.0,2915.0 2190.0,2977.0" fill="none" stroke="#B8E986" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="2168.0" cy="2915.0" r="2.33" fill="#B8E986"/>
+<rect x="2146.9" y="2963.8" width="86.2" height="26.5" rx="2.2" fill="#0D0D0D" fill-opacity=".88" stroke="#B8E986" stroke-width="1.06"/>
+<text x="2190.0" y="2976.9" font-size="9.00" text-anchor="middle" fill="#B8E986" font-weight="700">R126 pad 1</text>
+<text x="2190.0" y="2987.7" font-size="9.00" text-anchor="middle" fill="#E8E8E8" >threshold node</text>
+<rect x="2190.8" y="2904.3" width="22.3" height="21.3" fill="#BBBBBB" fill-opacity=".28" stroke="#BBBBBB" stroke-width="1.48"/>
+<polyline points="2202.0,2915.0 2272.0,2945.0" fill="none" stroke="#BBBBBB" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="2202.0" cy="2915.0" r="2.33" fill="#BBBBBB"/>
+<rect x="2240.1" y="2931.8" width="63.9" height="26.5" rx="2.2" fill="#0D0D0D" fill-opacity=".88" stroke="#BBBBBB" stroke-width="1.06"/>
+<text x="2272.0" y="2944.9" font-size="9.00" text-anchor="middle" fill="#BBBBBB" font-weight="700">R126 pad 2</text>
+<text x="2272.0" y="2955.7" font-size="9.00" text-anchor="middle" fill="#E8E8E8" >+2.5_VREF</text></svg><figcaption>Before.</figcaption></figure><figure><svg class="fig" viewBox="1950 2740 360 270" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="R127 stack" font-family="Barlow, sans-serif"><use href="#img-A"/><rect x="2109.3" y="2821.8" width="21.3" height="22.3" fill="#7EE0C3" fill-opacity=".28" stroke="#7EE0C3" stroke-width="1.48"/>
+<rect x="2109.3" y="2855.8" width="21.3" height="22.3" fill="#B8E986" fill-opacity=".28" stroke="#B8E986" stroke-width="1.48"/>
+<rect x="2108.0" y="2822.0" width="24.0" height="56.0" fill="none" fill-opacity="1" stroke="#9A9A9A" stroke-width="1.06" stroke-dasharray="4 3" transform="rotate(0 2120.0 2850.0)"/>
+<rect x="2103.0" y="2826.0" width="16.0" height="40.0" fill="#FF2FA0" fill-opacity="0.35" stroke="#FF2FA0" stroke-width="1.48" transform="rotate(0 2111.0 2846.0)"/>
+<rect x="2121.0" y="2834.0" width="16.0" height="40.0" fill="#FFB020" fill-opacity="0.35" stroke="#FFB020" stroke-width="1.48" transform="rotate(0 2129.0 2854.0)"/>
+<circle cx="2120.0" cy="2850.0" r="3.71" fill="#FFFFFF"/>
+<polyline points="2108.0,2831.0 2045.0,2800.0" fill="none" stroke="#FF2FA0" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="2108.0" cy="2831.0" r="2.33" fill="#FF2FA0"/>
+<rect x="1982.4" y="2786.8" width="125.3" height="26.5" rx="2.2" fill="#0D0D0D" fill-opacity=".88" stroke="#FF2FA0" stroke-width="1.06"/>
+<text x="2045.0" y="2799.9" font-size="9.00" text-anchor="middle" fill="#FF2FA0" font-weight="700">20 k (new): end on</text>
+<text x="2045.0" y="2810.7" font-size="9.00" text-anchor="middle" fill="#E8E8E8" >R127 pad 1 (HIGH_CMP)</text>
+<polyline points="2133.0,2868.0 2200.0,2895.0" fill="none" stroke="#FFB020" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="2133.0" cy="2868.0" r="2.33" fill="#FFB020"/>
+<rect x="2140.2" y="2881.8" width="119.7" height="26.5" rx="2.2" fill="#0D0D0D" fill-opacity=".88" stroke="#FFB020" stroke-width="1.06"/>
+<text x="2200.0" y="2894.9" font-size="9.00" text-anchor="middle" fill="#FFB020" font-weight="700">470 nF (new): end on</text>
+<text x="2200.0" y="2905.7" font-size="9.00" text-anchor="middle" fill="#E8E8E8" >R127 pad 2</text>
+<polyline points="2122.0,2849.0 2205.0,2808.0" fill="none" stroke="#FFFFFF" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="2122.0" cy="2849.0" r="2.33" fill="#FFFFFF"/>
+<rect x="2153.5" y="2794.8" width="103.0" height="26.5" rx="2.2" fill="#0D0D0D" fill-opacity=".88" stroke="#FFFFFF" stroke-width="1.06"/>
+<text x="2205.0" y="2807.9" font-size="9.00" text-anchor="middle" fill="#FFFFFF" font-weight="700">free ends meet</text>
+<text x="2205.0" y="2818.7" font-size="9.00" text-anchor="middle" fill="#E8E8E8" >over R127: solder</text>
+<polyline points="2110.0,2867.0 2040.0,2880.0" fill="none" stroke="#B8E986" stroke-width="1.06" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+<circle cx="2110.0" cy="2867.0" r="2.33" fill="#B8E986"/>
+<rect x="1996.9" y="2866.8" width="86.2" height="26.5" rx="2.2" fill="#0D0D0D" fill-opacity=".88" stroke="#B8E986" stroke-width="1.06"/>
+<text x="2040.0" y="2879.9" font-size="9.00" text-anchor="middle" fill="#B8E986" font-weight="700">R127 pad 2</text>
+<text x="2040.0" y="2890.7" font-size="9.00" text-anchor="middle" fill="#E8E8E8" >threshold node</text></svg><figcaption>After. The free ends meet over R127.</figcaption></figure></div><h4>Steps</h4><ol class="steps">
+<li><label><input type="checkbox" data-id="c12s1"><span>Tin both pads of R127.</span></label></li>
+<li><label><input type="checkbox" data-id="c12s2"><span>Solder one end of the 20 k to R127 pad 1 (<code>HIGH_CMP</code>).</span></label></li>
+<li><label><input type="checkbox" data-id="c12s3"><span>Solder one end of the 470 nF to R127 pad 2 (threshold node).</span></label></li>
+<li><label><input type="checkbox" data-id="c12s4"><span>Solder the two free ends together. Keep them off R127 and R128.</span></label></li>
+</ol><h4>Check, board unpowered</h4><table class="chk"><tr><th>Meter</th><th>Between</th><th>Expect</th><th>Read</th></tr>
+<tr><td>R127 stays</td><td>R127 pad 1 and pad 2</td><td>about 845 k [I]</td><td class="blank"></td></tr>
+<tr><td>20 k</td><td>R127 pad 1 and the joint</td><td>about 20 k</td><td class="blank"></td></tr>
+<tr><td>No short</td><td>the joint and GND</td><td>open</td><td class="blank"></td></tr>
+</table><p><b>Undo:</b> Remove both parts.</p></section>
+<h2 id="bench2">Bench after</h2><p><b>First flash the firmware built for the new board (<code>CFG_HW_NOISE_FIX</code> 1).</b> DC on the Keithley. Output off before any rewiring.</p><h3 class="nb">Check A, after changes 1 to 6</h3><div class="scroll"><table class=""><tr><th>Test</th><th>Setup</th><th>Today</th><th>Pass</th></tr><tr><td>LOW noise</td><td>5 V, 100 k pot, LOW range, 400 kSPS stream</td><td>3.1 uA rms [V]</td><td>0.45 uA rms or less</td></tr><tr><td>Setpoint step</td><td>5.0 to 5.1 V, no load, scope on <code>OUT+</code></td><td>3 ms to 63 % [V]</td><td>2 to 3 ms, overshoot under 3 mV</td></tr><tr><td>Ringing</td><td>5 V and 12 V, 100 uF low-ESR at the posts, 0 to 2.9 A</td><td></td><td>No ringing</td></tr><tr><td>Short</td><td>5 V, 100 mA limit, posts shorted through the Keithley</td><td>67 mA [V]</td><td>60 to 75 mA, no trip</td></tr></table></div><h3 class="nb">Check B, after changes 7 to 9</h3><div class="scroll"><table class=""><tr><th>Test</th><th>Setup</th><th>Today</th><th>Pass</th></tr><tr><td>Trip point</td><td>100 k pot, AUTO. Sweep 0.1 to 0.5 mA and back at 1.4, 5 and 15 V</td><td>0.46 / 0.23 / 0.18 mA</td><td>Up 0.21 to 0.32 mA, down 0.15 to 0.26 mA, at every voltage</td></tr><tr><td>Zero</td><td>No load, 1 to 15 V, read <code>INA_200R_OUT</code></td><td>290 mV step near 3.3 V</td><td>No step</td></tr></table></div><h3 class="nb">Check C, after changes 10 and 11</h3><div class="scroll"><table class=""><tr><th>Test</th><th>Setup</th><th>Today</th><th>Pass</th></tr><tr><td>Short, low limits</td><td>5 V, posts shorted through the Keithley, limits 20 and 100 mA</td><td>66 to 67 mA</td><td>18 to 20, 97 to 100 mA</td></tr><tr><td>Short, 3 A</td><td>5 V, 3 A limit, short guard off, under 2 s</td><td>About 93 mA</td><td>0.95 to 1.25 A</td></tr></table></div><p>Run the zero and gain calibration after the rework, not before.</p>
 <h2 id="checklist">Checklist</h2><div class="cl">
 <h4>Change 1</h4>
-<label><input type="checkbox" data-id="c1s1"><span>1.1 Tin both pads of R127.</span></label>
-<label><input type="checkbox" data-id="c1s2"><span>1.2 Solder one end of the 20 k to R127 pad 1 (<code>HIGH_CMP</code>).</span></label>
-<label><input type="checkbox" data-id="c1s3"><span>1.3 Solder one end of the 470 nF to R127 pad 2 (threshold node).</span></label>
-<label><input type="checkbox" data-id="c1s4"><span>1.4 Solder the two free ends together. Keep them off R127 and R128.</span></label>
+<label><input type="checkbox" data-id="c1s1"><span>1.1 Solder the two 100 R end to end, then the 470 nF. Measure the two resistors: 200 R.</span></label>
+<label><input type="checkbox" data-id="c1s2"><span>1.2 Solder one end to R58 pad 2 (<code>VLDO</code>), the side away from R62.</span></label>
+<label><input type="checkbox" data-id="c1s3"><span>1.3 Solder the other end to R58 pad 1 (<code>COS_ADJ</code>).</span></label>
 <h4>Change 2</h4>
-<label><input type="checkbox" data-id="c2s1"><span>2.1 Lay the 5.1 k on R128.</span></label>
-<label><input type="checkbox" data-id="c2s2"><span>2.2 Solder both ends.</span></label>
+<label><input type="checkbox" data-id="c2s1"><span>2.1 Remove R55 (10 k). Keep it. Fit 100 k.</span></label>
+<label><input type="checkbox" data-id="c2s2"><span>2.2 Solder 47 pF from C39 pad 2 to R55 pad 2. They are 1.2 mm apart, one above the other.</span></label>
 <h4>Change 3</h4>
-<label><input type="checkbox" data-id="c3s1"><span>3.1 Heat U30 pin 1 and lift it 0.5 mm with a needle.</span></label>
-<label><input type="checkbox" data-id="c3s2"><span>3.2 Slide kapton under the foot.</span></label>
-<label><input type="checkbox" data-id="c3s3"><span>3.3 Cut 35 mm of 30 AWG wire. Tin 1 mm at each end.</span></label>
-<label><input type="checkbox" data-id="c3s4"><span>3.4 Solder one end to the lifted foot.</span></label>
-<label><input type="checkbox" data-id="c3s5"><span>3.5 Solder the other end to R42 pad 1 (<code>OUT+_BUF</code>).</span></label>
-<label><input type="checkbox" data-id="c3s6"><span>3.6 Tape the wire down.</span></label>
+<label><input type="checkbox" data-id="c3s1"><span>3.1 Solder the 3 k and the 47 nF end to end.</span></label>
+<label><input type="checkbox" data-id="c3s2"><span>3.2 Solder the 3 k end to R55 pad 2.</span></label>
+<label><input type="checkbox" data-id="c3s3"><span>3.3 Solder the 47 nF end to U15 pin 4 (<code>GND</code>). Keep clear of pin 3.</span></label>
 <h4>Change 4</h4>
-<label><input type="checkbox" data-id="c4s1"><span>4.1 Stack the two 10 R (0603). Solder both ends together.</span></label>
-<label><input type="checkbox" data-id="c4s2"><span>4.2 Lay the 22 R (0402) on top. Bridge its ends to the stack with solder.</span></label>
-<label><input type="checkbox" data-id="c4s3"><span>4.3 Measure the bundle: 4.0 to 4.2 R.</span></label>
-<label><input type="checkbox" data-id="c4s4"><span>4.4 Heat U29 pin 8 and lift it 0.5 mm. Slide kapton under it.</span></label>
-<label><input type="checkbox" data-id="c4s5"><span>4.5 Solder one end of the bundle to pad 8 (<code>20mR_OUT</code>).</span></label>
-<label><input type="checkbox" data-id="c4s6"><span>4.6 Solder the lifted foot to the other end.</span></label>
+<label><input type="checkbox" data-id="c4s1"><span>4.1 Glue the BAT54 on the free area, legs up.</span></label>
+<label><input type="checkbox" data-id="c4s2"><span>4.2 Wire pin 1 (anode) to D12 pad 1 (<code>CC_OUT</code>).</span></label>
+<label><input type="checkbox" data-id="c4s3"><span>4.3 Solder 100 R to pin 3 (cathode). Wire its other end to R59 pad 1 (<code>COS_ADJ</code>).</span></label>
+<label><input type="checkbox" data-id="c4s4"><span>4.4 Leave pin 2 open.</span></label>
 <h4>Change 5</h4>
-<label><input type="checkbox" data-id="c5s1"><span>5.1 Heat Q13 pin 3 and lift it 0.5 mm. Slide kapton under it.</span></label>
-<label><input type="checkbox" data-id="c5s2"><span>5.2 Flip the BAV99 top to bottom, legs up. Glue it on Q13 with pin 3 towards the lifted pin.</span></label>
-<label><input type="checkbox" data-id="c5s3"><span>5.3 Solder BAV99 pin 3 to the lifted Q13 pin 3.</span></label>
-<label><input type="checkbox" data-id="c5s4"><span>5.4 Wire BAV99 pin 1 to Q13 pad 3 (<code>CC_REF</code>), about 5 mm.</span></label>
-<label><input type="checkbox" data-id="c5s5"><span>5.5 Leave BAV99 pin 2 open.</span></label>
+<label><input type="checkbox" data-id="c5s1"><span>5.1 Join BAV99 pins 1 and 2. Glue it beside the BAT54, legs up.</span></label>
+<label><input type="checkbox" data-id="c5s2"><span>5.2 Solder 100 R to the joined pins. Wire its other end to R58 pad 1 (<code>COS_ADJ</code>).</span></label>
+<label><input type="checkbox" data-id="c5s3"><span>5.3 Solder 100 nF to pin 3. Wire its other end to D12 pad 2 (<code>CV_OUT</code>).</span></label>
 <h4>Change 6</h4>
-<label><input type="checkbox" data-id="c6s1"><span>6.1 Remove R71 (100 k). Fit 470 k.</span></label>
-<label><input type="checkbox" data-id="c6s2"><span>6.2 Remove C45 (470 nF). Fit 100 nF.</span></label>
+<label><input type="checkbox" data-id="c6s1"><span>6.1 Lay the 47 pF on C43.</span></label>
+<label><input type="checkbox" data-id="c6s2"><span>6.2 Solder both ends.</span></label>
+<h4>Change 7</h4>
+<label><input type="checkbox" data-id="c7s1"><span>7.1 Lay the 5.1 k on R128.</span></label>
+<label><input type="checkbox" data-id="c7s2"><span>7.2 Solder both ends.</span></label>
+<h4>Change 8</h4>
+<label><input type="checkbox" data-id="c8s1"><span>8.1 Heat U30 pin 1 and lift it 0.5 mm with a needle.</span></label>
+<label><input type="checkbox" data-id="c8s2"><span>8.2 Slide kapton under the foot.</span></label>
+<label><input type="checkbox" data-id="c8s3"><span>8.3 Cut 35 mm of 30 AWG wire. Tin 1 mm at each end.</span></label>
+<label><input type="checkbox" data-id="c8s4"><span>8.4 Solder one end to the lifted foot.</span></label>
+<label><input type="checkbox" data-id="c8s5"><span>8.5 Solder the other end to R42 pad 1 (<code>OUT+_BUF</code>).</span></label>
+<label><input type="checkbox" data-id="c8s6"><span>8.6 Tape the wire down.</span></label>
+<h4>Change 9</h4>
+<label><input type="checkbox" data-id="c9s1"><span>9.1 Stack the two 10 R (0603). Solder both ends together.</span></label>
+<label><input type="checkbox" data-id="c9s2"><span>9.2 Lay the 22 R (0402) on top. Bridge its ends to the stack with solder.</span></label>
+<label><input type="checkbox" data-id="c9s3"><span>9.3 Measure the bundle: 4.0 to 4.2 R.</span></label>
+<label><input type="checkbox" data-id="c9s4"><span>9.4 Heat U29 pin 8 and lift it 0.5 mm. Slide kapton under it.</span></label>
+<label><input type="checkbox" data-id="c9s5"><span>9.5 Solder one end of the bundle to pad 8 (<code>20mR_OUT</code>).</span></label>
+<label><input type="checkbox" data-id="c9s6"><span>9.6 Solder the lifted foot to the other end.</span></label>
+<h4>Change 10</h4>
+<label><input type="checkbox" data-id="c10s1"><span>10.1 Heat Q13 pin 3 and lift it 0.5 mm. Slide kapton under it.</span></label>
+<label><input type="checkbox" data-id="c10s2"><span>10.2 Flip the BAV99 top to bottom, legs up. Glue it on Q13 with pin 3 towards the lifted pin.</span></label>
+<label><input type="checkbox" data-id="c10s3"><span>10.3 Solder BAV99 pin 3 to the lifted Q13 pin 3.</span></label>
+<label><input type="checkbox" data-id="c10s4"><span>10.4 Wire BAV99 pin 1 to Q13 pad 3 (<code>CC_REF</code>), about 5 mm.</span></label>
+<label><input type="checkbox" data-id="c10s5"><span>10.5 Leave BAV99 pin 2 open.</span></label>
+<h4>Change 11</h4>
+<label><input type="checkbox" data-id="c11s1"><span>11.1 Remove R71 (100 k). Fit 470 k.</span></label>
+<label><input type="checkbox" data-id="c11s2"><span>11.2 Remove C45 (470 nF). Fit 100 nF.</span></label>
+<h4>Change 12</h4>
+<label><input type="checkbox" data-id="c12s1"><span>12.1 Tin both pads of R127.</span></label>
+<label><input type="checkbox" data-id="c12s2"><span>12.2 Solder one end of the 20 k to R127 pad 1 (<code>HIGH_CMP</code>).</span></label>
+<label><input type="checkbox" data-id="c12s3"><span>12.3 Solder one end of the 470 nF to R127 pad 2 (threshold node).</span></label>
+<label><input type="checkbox" data-id="c12s4"><span>12.4 Solder the two free ends together. Keep them off R127 and R128.</span></label>
 </div>
-<p class="foot">Pictures: 3D render of the board (2026-11-25) with overlays from the live PCB. Pad data read from EasyEDA, nets from the 2026-12-15 netlist. Full record: HW-FINAL-report.md.</p></main><script>document.querySelectorAll("input[data-id]").forEach(function(c){var k="rw2:"+c.dataset.id;try{c.checked=localStorage.getItem(k)=="1"}catch(e){}c.addEventListener("change",function(){document.querySelectorAll('input[data-id="'+c.dataset.id+'"]').forEach(function(o){o.checked=c.checked});try{localStorage.setItem(k,c.checked?"1":"0")}catch(e){}})})</script></body></html>
+<p class="foot">Pictures: 3D render of the board (2026-11-25) with overlays from the live PCB. Pad data read from EasyEDA, nets from the 2026-12-15 netlist. Full record: HW-26-noise-report.md.</p></main><script>document.querySelectorAll("input[data-id]").forEach(function(c){var k="rw3:"+c.dataset.id;try{c.checked=localStorage.getItem(k)=="1"}catch(e){}c.addEventListener("change",function(){document.querySelectorAll('input[data-id="'+c.dataset.id+'"]').forEach(function(o){o.checked=c.checked});try{localStorage.setItem(k,c.checked?"1":"0")}catch(e){}})})</script></body></html>
