@@ -127,9 +127,7 @@ bool Protect::vinMv(uint32_t &mv, uint32_t maxAgeMs)
 void Protect::foldSample(uint32_t nowUs, uint32_t ma)
 {
     const uint32_t limit = ProtectLogic::maForIsetCode(Setpoints::isetCode());
-    if (SourceEnable::cosOn()) {
-        Setpoints::rampCurrent(ma, limit);   /* guard on or off */
-    }
+    const bool charging = SourceEnable::cosOn() && Setpoints::rampCurrent(nowUs, ma, limit);   /* guard on or off */
     if (!foldArmed()) {
         s_fold.reset();
         s_foldLastUs = 0u;
@@ -144,7 +142,7 @@ void Protect::foldSample(uint32_t nowUs, uint32_t ma)
     s_foldLastUs = nowUs;
     s_foldSamples++;
     s_foldLastMa = ma;
-    if (s_fold.sample(nowUs, ma, limit)) {
+    if (s_fold.sample(nowUs, charging && ma > limit ? limit : ma, limit)) {
         foldTrip(ma, limit);
     }
 }

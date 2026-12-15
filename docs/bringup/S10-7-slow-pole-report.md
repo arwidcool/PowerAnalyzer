@@ -13,7 +13,7 @@ Sim only, BetterSPICE (`bspice tran` / `ac`, headless). Model: the low-range noi
 | Hardware-only fix | None meets both. Moving the lead out of the divider makes LOW ring (+78 % to +145 %) [V]. Cff 1 nF gives t63 1.07 ms [V] |
 | Loop | Unchanged by the fix. HIGH 257 kHz, 72 deg, GM 22.7 dB. MID 8.9 kHz, 99 deg. LOW 311 Hz, 54 deg [V] |
 | 10.2 slow climb | Not reproduced. Model tail after 2.86 A is 2.1 mV at 1 ms, 0.2 mV at 10 ms. Not the CV loop [I] |
-| Noise, no side effects | 250 nA not reachable. Best: U13 swap to LT1764AEQ, about 780 nA at 400 kSPS [I] (section 7) |
+| Noise, no side effects | 250 nA not reachable. Best: U13 swap to LT1764AEQ, about 780 nA at 400 kSPS [I] (section 7). Swap rejected (owner, 12-15) |
 | Ct + Cff58 option | Rejected: LOW settles in 145 ms to 1.7 s, 2.9 A recovery 1.7 ms (section 6) [V] |
 
 ## 2. Cause
@@ -139,7 +139,7 @@ Model, LOW 5 V, 100 k load, nA rms at 400 kSPS / 10 kSPS / 1 kSPS (AC injection,
 | As built | | 2844 | 2596 | 1068 | ref | ref | bench 3060 |
 | A: 220 nF across R58 + 22 nF with 1 k in series across R49 | 3 stacked | 567 | 552 | 389 | as built: LOW 14.2 ms, MID / HIGH 15.5 ms, LOW 1000 uF 72 ms | HIGH 7.0 kHz, 69 deg. MID 3.5 kHz, 19 deg, GM 13 dB. 2.9 A back in 497 us | fails: loop cost |
 | A with 470 nF + 47 nF, 1 uF + 100 nF | 3 stacked | LDO term 363, 248 | | | not run | worse than A [I] | fails [I] |
-| B: U13 to LT1764AEQ | 1 swap | 784 [I] | 644 [I] | 322 [I] | as built [I] | as built [I] | best with no cost |
+| B: U13 to LT1764AEQ | 1 swap | 784 [I] | 644 [I] | 322 [I] | as built [I] | as built [I] | best with no cost; rejected (owner, 12-15) |
 | B + A | 4 | 405 [I] | 391 [I] | 283 [I] | as A | as A | fails |
 
 - Floor with no LDO noise at all: DAC8551 294, OPA990 335, TLV9062 180, INA240 86 nA at 400 kSPS, 485 nA together [V]. These sit inside the CV loop band. Only a slower loop or the Ct blend cuts them.
@@ -153,7 +153,7 @@ Model, LOW 5 V, 100 k load, nA rms at 400 kSPS / 10 kSPS / 1 kSPS (AC injection,
 1. MID or HIGH, 5 V, no load: VSET 5.000 to 5.050 V with pre-emphasis. Expect 90 % in 0.3 ms, no overshoot [HW].
 2. Same at 0.30 V and 15 V [HW].
 3. 10.2 again with the Keithley on the posts and sense trim off: find the 10 ms climb [HW].
-4. LT1764AEQ: confirm pinout and stability on the bench before any swap [HW].
+4. LT1764AEQ: not needed, swap rejected (owner, 12-15).
 
 ## 9. Not verified
 

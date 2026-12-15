@@ -65,47 +65,52 @@ struct FoldTrip {
 };
 
 /** S11: ramp rate that fits the DUT capacitor. rateQ12 scales the ramp step, 4096 = full rate. */
-struct RampLimit {
-    enum class Act : uint8_t { None, Cut, Resume };
+struct RampRate {
     uint32_t rateQ12 = CFG_RAMP_START_Q12;
-    uint8_t  over   = 0u;
-    bool     cut    = false;
 
-    /** One current reading while the setpoint rises. Cut: setpoint under the measured OUT+. Resume: back to it. */
-    Act sample(uint32_t ma, uint32_t limitMa)
+    /** One current reading while the setpoint rises. True: near the limit, hold the setpoint close to OUT+. */
+    bool sample(uint32_t ma, uint32_t limitMa)
     {
-        if (cut) {
-            if (ma > limitMa) {
-                return Act::Cut;
-            }
-            cut  = false;
-            over = 0u;
-            return Act::Resume;
-        }
-        if (ma <= limitMa + CFG_RAMP_OVER_MA) {
-            over   = 0u;
-            rateQ12 = rateQ12 + rateQ12 / (ma < limitMa / 2u ? CFG_RAMP_GROW_LOW : CFG_RAMP_GROW_HIGH) + 1u;
+        if (ma > limitMa) {
+            rateQ12 -= rateQ12 / 4u;
+            rateQ12 = rateQ12 < CFG_RAMP_MIN_Q12 ? CFG_RAMP_MIN_Q12 : rateQ12;
+        } else {
+            rateQ12 += rateQ12 / (ma < limitMa / 2u ? CFG_RAMP_GROW_LOW : CFG_RAMP_GROW_HIGH) + 1u;
             rateQ12 = rateQ12 > 4096u ? 4096u : rateQ12;
-            return Act::None;
         }
-        if (++over < 2u && ma <= limitMa + CFG_RAMP_OVER_FAST_MA) {
-            return Act::None;
-        }
-        cut    = true;
-        rateQ12 = rateQ12 * (limitMa * CFG_VSET_RAMP_LIMIT_PCT / 100u) / ma;
-        rateQ12 = rateQ12 == 0u ? 1u : rateQ12;
-        return Act::Cut;
+        return ma >= limitMa * CFG_VSET_RAMP_LIMIT_PCT / 100u;
     }
-    void stop()   /* the setpoint does not rise: the next ramp starts slow again */
-    {
-        cut    = false;
-        over   = 0u;
-        rateQ12 = rateQ12 > CFG_RAMP_START_Q12 ? CFG_RAMP_START_Q12 : rateQ12;
-    }
+    void stop() { rateQ12 = rateQ12 > CFG_RAMP_START_Q12 ? CFG_RAMP_START_Q12 : rateQ12; }   /* the next ramp starts slow */
     uint32_t step(uint32_t full) const
     {
         const uint32_t s = (full * rateQ12) >> 12;
-        return cut ? 0u : (s == 0u ? 1u : s);
+        return s == 0u ? 1u : s;
+    }
+};
+
+/** S11: OUT+ still reaching new highs after a raised setpoint: the current charges a capacitor, it is not a short.
+ *  Only a new high counts: current ripple in a short moves OUT+ up and down, but cannot keep raising its highest. */
+struct ChargeWatch {
+    bool     on    = false;
+    uint32_t refMv = 0u;
+    uint32_t gainUs = 0u;
+
+    void start(uint32_t nowUs, uint32_t outMv) { on = true; refMv = outMv; gainUs = nowUs; }
+    /** done: OUT+ is at the target, the watch ends. False while OUT+ makes no new high. */
+    bool update(uint32_t nowUs, uint32_t outMv, bool done)
+    {
+        if (!on) {
+            return false;
+        }
+        if (outMv >= refMv + CFG_RAMP_GAIN_MV) {
+            refMv  = outMv;
+            gainUs = nowUs;
+        }
+        if (done) {
+            on = false;
+            return false;
+        }
+        return (uint32_t)(nowUs - gainUs) <= CFG_RAMP_GAIN_US;
     }
 };
 
@@ -119,15 +124,15 @@ struct VsetShape {
     void reset(uint16_t x) { yQ8 = (uint32_t)x << 8; xPrev = x; sent = x; }
     bool settled(uint16_t x) const { return sent == x && yQ8 == (uint32_t)x << 8; }
 
-    /** on: shape a rising setpoint. cut: shape downwards too, so the output really goes to x (the ramp limiter). */
-    uint16_t update(uint16_t x, bool on, uint32_t dtUs, bool cut = false)
+    /** on: shape a rising setpoint. */
+    uint16_t update(uint16_t x, bool on, uint32_t dtUs)
     {
         const uint32_t dt = dtUs > 250u ? 250u : dtUs;   /* keeps the product in 32 bits */
         const uint32_t sq = (uint32_t)sent << 8;
         const uint32_t e  = sq > yQ8 ? sq - yQ8 : yQ8 - sq;
         const uint32_t s  = e * dt / CFG_VSET_SHAPE_TAU_US;
         yQ8               = s == 0u ? sq : (sq > yQ8 ? yQ8 + s : yQ8 - s);
-        if (!on && !cut && x > xPrev) {
+        if (!on && x > xPrev) {
             yQ8 += (uint32_t)(x - xPrev) << 8;    /* LOW range: no new boost, one already out still fades */
         }
         xPrev             = x;
@@ -136,9 +141,6 @@ struct VsetShape {
         if (xq > yQ8) {
             const uint32_t code = x + ((((xq - yQ8) >> 4) * CFG_VSET_SHAPE_GAIN_Q8) >> 12);
             sent                = (uint16_t)(code > 65535u ? 65535u : code);
-        } else if (cut) {
-            const uint32_t down = (((yQ8 - xq) >> 4) * CFG_VSET_SHAPE_GAIN_Q8) >> 12;
-            sent                = (uint16_t)(down > x ? 0u : x - down);
         }
         return sent;
     }

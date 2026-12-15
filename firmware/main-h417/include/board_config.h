@@ -160,18 +160,19 @@
 #define CFG_VSET_RAMP_LIMIT_PCT      75u  /* charge current, % of the limit (the margin) */
 #define CFG_VSET_RAMP_STEP_CODES  ((uint32_t)(((uint64_t)CFG_VSET_RAMP_UV_PER_MS * CFG_CV_GAIN_PPM / 1000000u \
                                    * 65536u / CFG_VREF_UV) * CFG_VSET_RAMP_TICK_US / 1000u))  /* 418 */
-/* S11 12-15: a DUT capacitor draws C x dV/dt on top. While the setpoint rises, a reading over the limit by
- * CFG_RAMP_OVER_MA (2 in a row) or CFG_RAMP_OVER_FAST_MA (1) puts the setpoint CFG_RAMP_CUT_MV under the measured OUT+
- * until the current is back at the limit; then the ramp goes on from OUT+, slower. Over the CC loop's own +3 mA
- * offset, under the guard's 15 mA, so a load held in CC does not stop it. Proven on a model: test/ramp_test.cpp. */
-#define CFG_RAMP_OVER_MA              8u
-#define CFG_RAMP_OVER_FAST_MA        30u
-#define CFG_RAMP_START_Q12          512u  /* a ramp starts at 1/8 rate and speeds up while the current stays low: the first
-                                           * surge into a big capacitor is too fast to pull back */
+/* S11 12-15: a DUT capacitor draws C x dV/dt on top. The ramp starts slow and speeds up while the current is low. Near
+ * the limit the setpoint stays at most CFG_RAMP_LEAD_MV over the measured OUT+ and the CC loop charges the capacitor.
+ * The short guard waits while OUT+ goes CFG_RAMP_GAIN_MV over its highest at least once per CFG_RAMP_GAIN_US.
+ * Proven on a model: test/ramp_test.cpp. */
+#define CFG_RAMP_START_Q12          512u  /* 1/8 rate */
+#define CFG_RAMP_MIN_Q12             64u  /* 1/64 rate: the slowest after readings over the limit */
 #define CFG_RAMP_GROW_LOW             8u  /* per current reading: + 1/8 under half the limit, + 1/128 over it */
 #define CFG_RAMP_GROW_HIGH          128u
-#define CFG_RAMP_CUT_MV             300u  /* under the OVP window's 500 mV */
+#define CFG_RAMP_LEAD_MV            400u  /* under the OVP window's 500 mV */
 #define CFG_RAMP_OUT_MAX_MS           5u  /* OUT+ reading no older than this */
+#define CFG_RAMP_GAIN_MV              4u
+#define CFG_RAMP_GAIN_US          40000u  /* twice the longest gap between highs on the full board model: 19 ms, 1000 uF at 20 mA */
+#define CFG_RAMP_DONE_MV             50u  /* OUT+ this close to the target: charged */
 /* S10.7 12-15: VSET shaping in MID and HIGH. 3.3 nF across the 1 M of the OUT+ divider makes a 3.3 ms closed-loop
  * pole; this is its inverse (S10-7-slow-pole-report.md: r 6.26, tp = 3.3 ms / r = 0.527 ms). Rising setpoints only. */
 #define CFG_VSET_SHAPE_GAIN_Q8     1347u  /* (r - 1) x 256 */

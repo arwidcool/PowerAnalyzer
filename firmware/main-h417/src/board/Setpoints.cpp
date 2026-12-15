@@ -32,12 +32,15 @@ volatile uint16_t s_vsetSent;      /* last setpoint code fully clocked into the 
 volatile uint32_t s_vsetWrites;
 uint16_t          s_vsetWant;      /* the setpoint being written now (a ramp step) */
 uint16_t          s_vsetDac;       /* the DAC code for it: shaped */
-uint16_t          s_rampFrom;      /* setpoint when the target last changed: the ramp limiter goes at most CFG_RAMP_CUT_MV under it */
+uint16_t          s_rampFrom;      /* setpoint when the target last changed: the ramp never goes back under it */
 ProtectLogic::VsetShape s_shape;
-ProtectLogic::RampLimit s_rampLimit;
-uint32_t          s_rampBacks;     /* times the ramp limiter took the setpoint back */
+ProtectLogic::RampRate  s_rampRate;
+ProtectLogic::ChargeWatch s_charge;
+bool              s_raised;        /* the target went up: start the charge watch at the next current reading */
+uint32_t          s_rampHolds;     /* times the setpoint was held near OUT+ */
 uint16_t          s_vsetTarget;    /* where the ramp is going: user code + sense trim */
 uint16_t          s_vsetUser;      /* S13: the code the console asked for */
+uint16_t          s_userLast;
 int32_t           s_trim;          /* S13: remote-sense trim, DAC codes */
 
 void applyTarget()
@@ -45,6 +48,8 @@ void applyTarget()
     const int32_t t = (int32_t)s_vsetUser + s_trim;
     s_vsetTarget    = s_vsetUser == 0u ? 0u : (uint16_t)(t < 1 ? 1 : (t > 65535 ? 65535 : t));
     s_rampFrom      = s_vsetWant;
+    s_raised        = s_raised || s_vsetUser > s_userLast;   /* not for a sense trim step */
+    s_userLast      = s_vsetUser;
 }
 uint32_t          s_rampUs;        /* micros() of the last ramp step */
 bool              s_vsetPending;
@@ -124,8 +129,8 @@ PA_COLD void cmdVset(uint8_t argc, char **argv)
         Debug::printf("  VSET code %u %s  expect", (unsigned)s_vsetTarget, Spi2::busy() ? "sending" : "sent");
     }
     printUv("", codeUv(s_vsetTarget, CFG_DAC8551_BITS));
-    Debug::printf("  (writes %lu, ramp held back %lu times, SCK %lu kHz)\r\n", (unsigned long)s_vsetWrites,
-                  (unsigned long)s_rampBacks,
+    Debug::printf("  (writes %lu, held near OUT+ %lu times, SCK %lu kHz)\r\n", (unsigned long)s_vsetWrites,
+                  (unsigned long)s_rampHolds,
                   (unsigned long)(Spi2::sckHz(CFG_DAC8551_MAX_HZ) / 1000u));
 }
 
@@ -250,13 +255,16 @@ uint16_t Setpoints::vsetUserCode() { return s_vsetUser; }
 void Setpoints::vsetNow0()
 {
     s_vsetUser    = 0u;
+    s_userLast    = 0u;
     s_trim        = 0;
     s_vsetTarget  = 0u;
     s_vsetWant    = 0u;
     s_vsetDac     = 0u;
     s_rampFrom    = 0u;
     s_shape.reset(0u);
-    s_rampLimit.stop();
+    s_rampRate.stop();
+    s_charge.on   = false;
+    s_raised      = false;
     s_vsetPending = true;
     vsetTry();
 }
@@ -270,34 +278,32 @@ void Setpoints::isetRaw(uint16_t code)
 uint16_t Setpoints::vsetCode() { return s_vsetSent; }
 bool     Setpoints::rising() { return s_vsetTarget > s_vsetWant; }
 
-/* S11: every current reading with the LDO on. The setpoint goes at most CFG_RAMP_CUT_MV under where the ramp started, so
- * a short during a ramp from a live output still keeps its current and trips the guard. */
-void Setpoints::rampCurrent(uint32_t ma, uint32_t limitMa)
+/* S11: every current reading with the LDO on. Near the limit the setpoint stays close to OUT+: the CC loop charges the DUT
+ * capacitor and the CV loop takes over with a small step. True: a capacitor is charging, the short guard waits. */
+bool Setpoints::rampCurrent(uint32_t nowUs, uint32_t ma, uint32_t limitMa)
 {
-    if (!rising()) {
-        s_rampLimit.stop();
-        return;
+    uint32_t   mv;
+    const bool haveOut = Ovp::outMv(mv, CFG_RAMP_OUT_MAX_MS);
+    if (!haveOut) {
+        s_charge.on = false;
+        return false;
     }
-    const ProtectLogic::RampLimit::Act act = s_rampLimit.sample(ma, limitMa);
-    uint32_t                           mv;
-    if (act == ProtectLogic::RampLimit::Act::None || !Ovp::outMv(mv, CFG_RAMP_OUT_MAX_MS)) {
-        return;
+    if (s_raised) {
+        s_raised = false;
+        s_charge.start(nowUs, mv);
     }
-    if (act == ProtectLogic::RampLimit::Act::Resume) {
-        const uint16_t c = codeForMv(mv);
-        if (c > s_vsetWant) {
-            s_vsetWant = c < s_vsetTarget ? c : s_vsetTarget;
+    const uint32_t codesPerV = CFG_VSET_RAMP_STEP_CODES * 1000u / (CFG_VSET_RAMP_UV_PER_MS / 1000u * CFG_VSET_RAMP_TICK_US / 1000u);
+    const uint32_t out       = codeForMv(mv);
+    if (rising()) {
+        const uint32_t top = out + codesPerV * CFG_RAMP_LEAD_MV / 1000u;
+        if (s_rampRate.sample(ma, limitMa) && top < s_vsetWant && s_vsetWant > s_rampFrom) {
+            s_vsetWant = (uint16_t)(top > s_rampFrom ? top : s_rampFrom);
+            s_rampHolds++;
         }
-        return;
+    } else {
+        s_rampRate.stop();
     }
-    const uint32_t cutCodes = CFG_VSET_RAMP_STEP_CODES * CFG_RAMP_CUT_MV / (CFG_VSET_RAMP_UV_PER_MS / 1000u * CFG_VSET_RAMP_TICK_US / 1000u);
-    const uint32_t out      = codeForMv(mv);
-    const uint32_t top      = out > s_rampFrom ? out : s_rampFrom;
-    const uint16_t c        = (uint16_t)(top > cutCodes ? top - cutCodes : 0u);
-    if (c < s_vsetWant) {
-        s_vsetWant = c;
-        s_rampBacks++;
-    }
+    return s_charge.update(nowUs, mv, out + codesPerV * CFG_RAMP_DONE_MV / 1000u >= s_vsetTarget);
 }
 
 uint16_t Setpoints::vsetTargetCode() { return s_vsetTarget; }
@@ -320,12 +326,12 @@ void Setpoints::task()
     s_rampUs             = nowUs;
     uint32_t step        = rampStep();
     if (s_vsetTarget > s_vsetWant) {
-        step       = s_rampLimit.step(step);
+        step       = s_rampRate.step(step);
         s_vsetWant = (uint16_t)(((uint32_t)(s_vsetTarget - s_vsetWant) > step) ? s_vsetWant + step : s_vsetTarget);
     } else {
         s_vsetWant = (uint16_t)(((uint32_t)(s_vsetWant - s_vsetTarget) > step) ? s_vsetWant - step : s_vsetTarget);
     }
-    s_vsetDac     = s_shape.update(s_vsetWant, !OutCurrent::inLow(), dtUs, s_rampLimit.cut);
+    s_vsetDac     = s_shape.update(s_vsetWant, !OutCurrent::inLow(), dtUs);
     s_vsetPending = true;
     vsetTry();
 }

@@ -47,7 +47,7 @@ Steps and pictures: [rework-guide/rework-guide.html](rework-guide/rework-guide.h
 | HW-11 | `HIGH_CMP` filter cap (C101): 100 nF is fitted, HW-1 to HW-4 were proven with 47 nF | | value | **OPEN: go back to 47 nF, or rerun the sim at 100 nF.** Not in the rework guide | S8.1, S8 report row 3 |
 | HW-12 | Heatsink under the board at the LDO (U13) | 96 C in 40 s bare at 3 V / 3 A | added | Used on the bench, PASS 83 C at 5.3 W [V]. The finished unit needs one [I]. 0 V / 3 A is ~14 W, ~180 C [I]: not covered | S9 9.6, 9.6b |
 | HW-13 | Lower buck floor on `VPRE` (now ~4.8 V) | same heat | value | Owner tries it on the bench (12-14). No value chosen | S9 run log |
-| HW-14 | LDO (U13) COS29752 -> LT1764AEQ | low-range noise 3.1 uA -> ~0.78 uA at 400 kSPS [I] | swap | Not decided. Pinout and loop unchecked; `VLDO` ceiling ~15.2 V [I] | [slow-pole report](S10-7-slow-pole-report.md) 7 |
+| HW-14 | LDO (U13) COS29752 -> LT1764AEQ | low-range noise 3.1 uA -> ~0.78 uA at 400 kSPS [I] | swap | Rejected (owner, 12-15): the LDO is not swapped | [slow-pole report](S10-7-slow-pole-report.md) 7 |
 | HW-15 | 4.7 uF `20mR_OUT` to the OUT+ buffer input (U40 in+) + 470 uF `2R_OUT` to GND | low-range noise -> 100 nA [M] | added | Rejected: LOW settles in 150-250 ms, more output capacitance (owner rule: no side effects) | [LR noise report](LR-noise-report.md) |
 | HW-16 | HW-15 with 1000 uF + 220 nF across the `VLDO` divider top (R58) | -> 93 nA [M] | added | Rejected, same reason | same |
 | HW-17 | 220 nF across R58 + 22 nF with 1 k across the CV integrator input (R49) | -> 567 nA [M] | added | Rejected: HIGH loop 257 -> 7 kHz, 2.9 A recovery 497 us | slow-pole report 7 |
