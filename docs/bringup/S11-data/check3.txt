@@ -1,0 +1,4 @@
+KP load_on: false  i: 0.0
+> vout 0.300 |   vout 0.300 V -> VSET code 1480, ramps at 1.000 V/ms (uncalibrated) | >
+> k1 |   K1 open (RELAY_CTRL low), discharge off, setpoint 0.300 V, OUT+ 0.311 V | >
+> vout 0 |   vout 0.000 V -> VSET code 0, ramps at 1.000 V/ms (uncalibrated) | >

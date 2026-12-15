@@ -2,16 +2,16 @@
 
 Every change made during bring-up, oldest first. Rebuilt 2026-12-14 from the run logs and the session transcript.
 Times local (UTC+2); `~` = time taken from the transcript, within a few minutes. `[V]` measured, `[I]` inferred, `[M]` model.
-Results: [RESULTS.md](RESULTS.md).
+Results: [RESULTS.md](RESULTS.md). Proposed board changes: [the table below](#hardware-suggestions-every-one-and-its-state).
 
 ## Firmware on the board
 
 | | Build | What |
 |---|---|---|
-| **On the board, known-good** | 2026-12-14 04:01 | console 921600 baud on top of the 03:03 build. BOOT PASS 17/17, both cores verified [V] |
-| Previous (`flash_run.sh prev`) | 2026-12-14 03:03 | chatter holds at both boundaries + fast release, console 115200 baud |
+| **On the board** | 2026-12-15 | S11-S18 firmware, 400/200 MHz, max setpoint 15.2 V, OVP trip print. BOOT PASS 23 rungs [V] (S10 10.6d). `board_config.h` and `Ovp.cpp` not committed |
+| Known-good (`flash_run.sh known-good`) | `9d3259f` | BOOT PASS 17 rungs [V] (F28 28.3) |
 
-Flash only with `bash tools/flash_run.sh build|prev|known-good`; images in `D:/pio-build` (flash_guard hook).
+Flash only with `bash tools/flash_run.sh build|debug|build100|prev|known-good`; images in `D:/pio-build` (flash_guard hook).
 
 ## Board changes
 
@@ -23,10 +23,40 @@ Flash only with `bash tools/flash_run.sh build|prev|known-good`; images in `D:/p
 | 12-13 ~21:38 | 91 µF 0.35 Ω electrolytic + 2 × 22 µF ceramic stacked on the `VPRE` caps (C36/C37, 10 µF 25 V 1206) | leftover oscillation at 10-15 V | S4 fix-b | 12-27 mV pp all ranges 1-15 V, no cycle [V] |
 | 12-13 ? | "1 resistor change" (owner's words) | | | NOT IDENTIFIED: the evidence does not say which resistor |
 | 12-13 ~22:25 | MCU replaced (killed by accident), latest build reflashed | | | ripple and DC re-measured, same as before [V] |
-| 12-14 ~02:09 | HIGH_CMP filter cap (C101) 47 → 100 nF | low/mid chatter; model predicted 94 nF cures it | S8.1 | edges 3012 → 846, cycle 9-12 ms; not cured [V] |
+| 12-14 ~02:09 | HIGH_CMP filter cap (C101) 47 → 100 nF | low/mid chatter; model predicted 94 nF cures it | S8.1 | edges 3012 → 846, cycle 9-12 ms; not cured [V]. **Still fitted: see HW-11** |
+| 12-14 | Heatsink under the board at the LDO (U13) | 96 °C in 40 s at 3 V / 3 A | S9 9.6 | 83 °C after 5 min at 5.3 W [V] |
 
-Planned in the model, not fitted [M]: R42 1 k, C43 220 pF, R61 82 k (owner asked "will 82K work"; model yes), C99 10 nF,
-C101 → 1 nF, 3.3 nF on R50. Hysteresis change (1.18 M → 270 k, 10 k on 590 Ω, low/mid 470 k) simulated, not adopted.
+## Hardware suggestions: every one, and its state
+
+The one list of proposed board changes (updated 2026-12-15). Add or change a row the same turn; the Stop hook checks it.
+None of HW-1 to HW-10 is fitted. Fitting is parked to the end (owner 12-14); S14 calibration comes after it.
+Steps and pictures: [rework-guide/rework-guide.html](rework-guide/rework-guide.html).
+
+| # | Change (net, function, part) | Fixes | Type | State | Source |
+|---|---|---|---|---|---|
+| HW-1 | `HIGH_CMP` threshold node to GND (R128) 649 R -> 634 R 0.25 %, C853505 | low/mid trip moves with OUT+ | value | Planned, sim PASS [M] | [S8 report](S8-lowtrip-fix-report.md) |
+| HW-2 | 20 k + 470 nF in series across the `HIGH_CMP` hysteresis resistor (R127), C705630 + C5448876 | range chatter | stacked | Planned, sim PASS [M]. **See HW-11 first** | same |
+| HW-3 | 200 R amp IN- (U30 pin 1) lifted from `OUT+`, wired to `OUT+_BUF` (R42 pad 1) | low-range zero offset | lifted pin | Planned, sim PASS [M] | same |
+| HW-4 | 2 R amp IN+ (U29 pin 8) lifted, 4.02 R from the pin to its pad, C830255 | trip and mid-range zero step | lifted pin | Planned, sim PASS [M] | same |
+| HW-5 | Fold transistor on `CC_REF` (Q13) MMBT3904 -> 2N7002K, gate leg lifted, C3008053 | short holds ~67 mA at any limit | swap | Planned, sim PASS [M] | [overnight 2 report](S-overnight2-report.md) |
+| HW-6 | 1 M from the Q13 gate leg to the fold node, C138033 | same | stacked | Planned, sim PASS [M] | same |
+| HW-7 | Second 2N7002K: drain on the Q13 gate leg, source GND, gate wired to `CV_OUT` (~15 mm) | same, and CV sag at 0.1-0.5 V | stacked + wire | Planned, sim PASS [M] | same |
+| HW-8 | Fold resistor to `INA_REF` (R72) 100 R -> 1.00 k, C106235 | same | value | Planned, sim PASS [M] | same |
+| HW-9 | Fold blanking cap, fold node to GND (C45) 470 -> 220 nF, C50767368 | same | value | Planned, sim PASS [M] | same |
+| HW-10 | 2N7002K + 22 R from `VLDO` to GND, gate on the fold node, C3008053 + C2929994 | minimum output 70 mV -> 22-25 mV | stacked | Planned, sim PASS [M] | same |
+| HW-11 | `HIGH_CMP` filter cap (C101): 100 nF is fitted, HW-1 to HW-4 were proven with 47 nF | | value | **OPEN: go back to 47 nF, or rerun the sim at 100 nF.** Not in the rework guide | S8.1, S8 report row 3 |
+| HW-12 | Heatsink under the board at the LDO (U13) | 96 C in 40 s bare at 3 V / 3 A | added | Used on the bench, PASS 83 C at 5.3 W [V]. The finished unit needs one [I]. 0 V / 3 A is ~14 W, ~180 C [I]: not covered | S9 9.6, 9.6b |
+| HW-13 | Lower buck floor on `VPRE` (now ~4.8 V) | same heat | value | Owner tries it on the bench (12-14). No value chosen | S9 run log |
+| HW-14 | LDO (U13) COS29752 -> LT1764AEQ | low-range noise 3.1 uA -> ~0.78 uA at 400 kSPS [I] | swap | Not decided. Pinout and loop unchecked; `VLDO` ceiling ~15.2 V [I] | [slow-pole report](S10-7-slow-pole-report.md) 7 |
+| HW-15 | 4.7 uF `20mR_OUT` to the OUT+ buffer input (U40 in+) + 470 uF `2R_OUT` to GND | low-range noise -> 100 nA [M] | added | Rejected: LOW settles in 150-250 ms, more output capacitance (owner rule: no side effects) | [LR noise report](LR-noise-report.md) |
+| HW-16 | HW-15 with 1000 uF + 220 nF across the `VLDO` divider top (R58) | -> 93 nA [M] | added | Rejected, same reason | same |
+| HW-17 | 220 nF across R58 + 22 nF with 1 k across the CV integrator input (R49) | -> 567 nA [M] | added | Rejected: HIGH loop 257 -> 7 kHz, 2.9 A recovery 497 us | slow-pole report 7 |
+| HW-18 | Feedback lead cap on the VSENSE resistor (R45) 3.3 -> 1 nF, or moved to the forward path | slow setpoint, 3.3 ms | value | Rejected: still over 1 ms, or LOW rings +78 to +145 %. Firmware VSET shaping instead | slow-pole report 4 |
+| HW-19 | R42 1 k, C43 220 pF, R61 82 k, C99 10 nF, C101 1 nF, 3.3 nF on R50 | extra loop margin | value | Not fitted, not needed: flat at 1-15 V as built [V] | S4 run log |
+| HW-20 | Hysteresis 1.18 M -> 270 k with 10 k on 590 R, low/mid 470 k | range chatter | value | Rejected; firmware hold + HW-2 | S8 |
+| HW-21 | INA240 supply `+3.3V` -> `+5V` | bias step | 3 lifted pads | Rejected: only moves the step to ~4.8 V | S8 report 6 |
+
+Accepted as built: pump 8.46 V above `VLDO` at 15 V (8.6 V wanted). Pre-power hand work (fan tach, `LDO_IN` cap): `SMU/MASTER.md` 6.1.
 
 ## Firmware changes
 
@@ -56,7 +86,10 @@ C101 → 1 nF, 3.3 nF on R50. Hysteresis change (1.18 M → 270 k, 10 k on 590 �
 | 12-14 ~02:5x | mid/high hold (6 `MID_CMP` edges in 150 ms → hold HIGH) | 30 mA chatter | S8.2 | swung low ↔ high, IN2 6.3 mA: reverted to low/mid-only fallback (519536 B) [V] |
 | 12-14 ~03:0x | mid/high hold with forced MID for 5 ms on release | fix of the above | | VLDO 5.014-5.017 V held [V] |
 | 12-14 03:03 | fast release on both holds ("IN1 fast", "IN2 fast") | slow release | S8 | tests A and B pass [V], known-good |
-| 12-14 04:01 | console USART7 115200 → 921600 baud (`CFG_DEBUG_BAUD`, BRR 108, ~+0.5 % error); `sercmd`, `serlive`, `s1_vset_sweep` read `SMU_BAUD`, default 921600 | faster bench tests: 3 commands round trip 0.28 s | | both cores verified, BOOT PASS 17/17 [V]. **Known-good**; prev = 03:03 build |
+| 12-14 04:01 | console USART7 115200 → 921600 baud (`CFG_DEBUG_BAUD`, BRR 108, ~+0.5 % error); `sercmd`, `serlive`, `s1_vset_sweep` read `SMU_BAUD`, default 921600 | faster bench tests: 3 commands round trip 0.28 s | | both cores verified, BOOT PASS 17/17 [V] |
+| 12-14 to 12-15 | V5F main core, S11-S18, 400/200 MHz, memory passes | | | per change: `git log`, [F27](F27-run-log.md), [F28](F28-run-log.md) |
+| 12-15 | `CFG_VOUT_MAX_MV` 15.4 → 15.5 → 15.2 V; OVP trip prints window, envelope, code | output sags above 15.25 V at 2.9 A | S10 10.6 | `vout 15.3` refused, 15.2 V holds [V] |
+| 12-15 | VSET shaping in MID/HIGH; short guard, OVP and self-test with a charged DUT cap | S10.7, S11 findings | S10, S11 | both cores build, host tests PASS, not flashed (unit disconnected). [Report](../../firmware/main-h417/reports/S10-S11-firmware-fixes-report.md) |
 
 ## Tool and hook changes
 

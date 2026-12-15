@@ -1,0 +1,56 @@
+=== 11.5b auto on en cos 0
+> vout 0 |   vout 0.000 V -> VSET code 0, ramps at 1.000 V/ms (uncalibrated) | >
+> clear |   live faults and log cleared; counters kept | >
+> en cos 1 |   self-test first, LDO on if it passes | >   LDO on at VSET 0, checking the OUT+ buffer |  |   self-test PASS, LDO on
+> fold 0 |   fold off, trip over limit + 15 mA for 1 ms, trips 1, reads 24791591, max gap 816 us | >
+> vout 0.300 |   vout 0.300 V -> VSET code 1480, ramps at 1.000 V/ms (uncalibrated) | >
+> k1 1 |   K1 closed (RELAY_CTRL high), discharge off, setpoint 0.300 V, OUT+ 0.311 V | >
+> vout 15 |   vout 15.000 V -> VSET code 63068, ramps at 1.000 V/ms (uncalibrated) | >
+> fold 1 |   fold on, trip over limit + 15 mA for 1 ms, trips 1, reads 24791591, max gap 816 us, armed | >
+charged keithley 15.0029747
+> dis auto 1 |   discharge off, auto on (RELAY_CTRL_FET low, RLY_FET low), last: below 0.5 V, 1000 ms | >
+> dis |   discharge off, auto on (RELAY_CTRL_FET low, RLY_FET low), last: below 0.5 V, 1000 ms | >
+> en cos 0 |   EN_LMR high (buck on), PG_LMR high, EN_COS low (LDO off) | >  |   K1 open: LDO off |  |   auto discharge on
+> dis |   discharge off, auto on (RELAY_CTRL_FET low, RLY_FET low), last: below 0.5 V, 1000 ms | >
+> ads | >   AIN0 SENSE_DIV  0.017375 V  SENSE+  0.139000 V |   AIN1 OUT_DIV    0.010000 V  OUT+    0.080000 V |   AIN2 SENSE-     0.001062 V |   AIN3 +2.5_VREF  2.498375 V |   SENSE_DIV - OUT_DIV 42.446 %  (RDY misses 0)
+after auto keithley 0.169681349
+> faults |   live   : none |   counts : ovp_trip=2 selftest=3 ilim_trip=4 fonts=33 sense=1 usb_link=1  |   log    : 0 entries | >
+=== 11.5b auto after an OVP trip
+> vout 0 |   vout 0.000 V -> VSET code 0, ramps at 1.000 V/ms (uncalibrated) | >
+> clear |   live faults and log cleared; counters kept | >
+> en cos 1 |   self-test first, LDO on if it passes | >   LDO on at VSET 0, checking the OUT+ buffer |  |   self-test PASS, LDO on
+> fold 0 |   fold off, trip over limit + 15 mA for 1 ms, trips 1, reads 24798336, max gap 816 us | >
+> vout 0.300 |   vout 0.300 V -> VSET code 1480, ramps at 1.000 V/ms (uncalibrated) | >
+> k1 1 |   K1 closed (RELAY_CTRL high), discharge off, setpoint 0.300 V, OUT+ 0.310 V | >
+> vout 15 |   vout 15.000 V -> VSET code 63068, ramps at 1.000 V/ms (uncalibrated) | >
+> fold 1 |   fold on, trip over limit + 15 mA for 1 ms, trips 1, reads 24798336, max gap 816 us, armed | >
+charged keithley 15.0032122
+> ovp |   OVP limit 16.000 V, window setpoint + 0.500 V + 3 %, OUT+ 15.026 V, trips 1 | >
+> ovp 6 |   OVP limit 6.000 V, window setpoint + 0.500 V + 3 %, OUT+ 15.025 V, trips 1 | >  |   OVP TRIP: setpoint over limit, 14.999 V, limit 6.000 V. EN_COS low, K1 open, VSET 0 |  |   auto discharge on |  |   OVP window 15.897 V (envelope 14.949 V, VSET code 0) |   OVP TRIP: OUT+ over limit, 15.022 V, limit 6.000 V. EN_COS low, EN_LMR low, K1 open, VSET 0 |  |   PG_LMR LOW, 0 ms after EN_LMR went low
+> e
+> n |   EN_LMR low (buck off), PG_LMR low, EN_COS low (LDO off) | > dis |   discharge off, auto on (RELAY_CTRL_FET low, RLY_FET low), last: below 0.5 V, 1000 ms | >
+> ads | >   AIN0 SENSE_DIV  0.021187 V  SENSE+  0.169496 V |   AIN1 OUT_DIV    0.010062 V  OUT+    0.080496 V |   AIN2 SENSE-     0.001062 V |   AIN3 +2.5_VREF  2.498500 V |   SENSE_DIV - OUT_DIV 52.508 %  (RDY misses 0)
+after trip keithley 0.191401336
+> faults |   live   : ovp_trip  |   counts : ovp_trip=4 selftest=3 ilrip=4 fonts=33 sense=1 usb_link=1  |   log    : 2 entries |    1  ovp_trip         error arg 15022  t 7921s |    2  ovp_trip         error arg 14999  t 7921s | >
+> ovp 16 |   OVP limit 16.000 V, window setpoint + 0.500 V + 3 %, OUT+ 15.022 V, trips 3 | >
+> ovp |   OVP limit 16.000 V, window setpoint + 0.500 V + 3 %, OUT+ 15.022 V, trips 3 | >
+=== auto off: en cos 0 leaves it charged
+> vout 0 |   vout 0.000 V -> VSET code 0, ramps at 1.000 V/ms (uncalibrated) | >
+> clear |   live faults and log cleared; counters kept | >
+> en cos 1 |   refused: buck off: en lmr 1 first |   EN_LMR low (buck off), PG_LMR low, EN_COS low (LDO off) | >
+> fold 0 |   fold off, trip over limit + 15 mA for 1 ms, trips 1, reads 24802815, max gap 816 us | >
+> vout 0.300 |   vout 0.300 V -> VSET code 1480, ramps at 1.000 V/ms (uncalibrated) | >
+> k1 1 |   refused: LDO off: 'en cos 1' first | >
+> vout 15 |   vout 15.000 V -> VSET code 63068, ramps at 1.000 V/ms (uncalibrated) | >
+> fold 1 |   fold on, trip over limit + 15 mA for 1 ms, trips 1, reads 24802815, max gap 816 us | >
+charged keithley 0.290814026
+> dis auto 0 |   discharge off, auto off (RELAY_CTRL_FET low, RLY_FET low), last: below 0.5 V, 1000 ms | >
+> en cos 0 |   EN_LMR low (buck off), PG_LMR low, EN_COS low (LDO off) | >
+> vout 0 |   vout 0.000 V -> VSET code 0, ramps at 1.000 V/ms (uncalibrated) | >
+> dis |   discharge off, auto off (RELAY_CTRL_FET low, RLY_FET low), last: below 0.5 V, 1000 ms | >
+> ads | >   AIN0 SENSE_DIV  0.038375 V  SENSE+  0.307000 V |   AIN1 OUT_DIV    0.009937 V  OUT+    0.079496 V |   AIN2 SENSE-     0.001062 V |   AIN3 +2.5_VREF  2.498375 V |   SENSE_DIV - OUT_DIV 74.105 %  (RDY misses 0)
+auto off keithley 0.306729842
+> dis 1 |   discharge on: RLY1, FET in 10 ms, stop below 0.5 V after 1 s, at most 10 s | >
+> dis |   discharge off, auto off (RELAY_CTRL_FET low, RLY_FET low), last: below 0.5 V, 1000 ms | >
+final keithley 0.0105234676
+> faults |   live   : none |   counts : ovp_trip=4 selftest=3 ilim_trip=4 fonts=33 sense=1 usb_link=1  |   log    : 0 entries | >

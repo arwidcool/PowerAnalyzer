@@ -1,0 +1,9 @@
+> sense 0 |   sense off  load 0.000 V  set 0.000  trim 0.000  max 1 V  steps 0  falls 0 | >
+> clear |   live faults and log cleared; counters kept | >
+> en lmr 1 |   EN_LMR high (buck on), PG_LMR high, EN_COS high (LDO on) | >
+> iset ma 3000 |   ISET code 3727  expect ISET 2.274780 V  CC_REF 1.249991 V  (DAC reads 3727) | >
+> en cos 1 |   EN_LMR high (buck on), PG_LMR high, EN_COS high (LDO on) | >
+> k1 1 |   K1 closed (RELAY_CTRL high), discharge off, setpoint 0.300 V, OUT+ 0.310 V | >
+> range high |   pump on (250 kHz, 15 %), range high (both bypasses on, 20 mR) | HIGH_CMP high, MID_CMP high: low, CHR_PMP_VCC 10.863 V (OUT+ + 10.551 V) | >
+ripple run, probe; V  I_set  keithley  scope
+> vout 1.000 |   vout 1.000 V -> VSET code 4413, ramps at 1.000 V/ms (uncalibrated) | >

@@ -1,0 +1,39 @@
+> vout 0 |   vout 0.000 V -> VSET code 0, ramps at 1.000 V/ms (uncalibrated) | >
+> en cos 0 |   EN_LMR high (buck on), PG_LMR high, EN_COS low (LDO off) | >
+> k1 |   K1 open (RELAY_CTRL low), discharge off, setpoint 0.000 V, OUT+ 0.078 V | >
+> dis |   discharge off, auto off (RELAY_CTRL_FET low, RLY_FET low), last: below 0.5 V, 1000 ms | >
+> clear |   live faults and log cleared; counters kept | >
+before riden false 0.0 V 0.0 A
+set output false {"code": "link", "message": "Riden RD6030: COM4: no Modbus reply (0 bytes). Check the cable, then press Connect again"}
+set vset 5 {"code": "confirm", "message": "Set voltage to 5 V on Riden RD6030? The bench rule asks for the owner's OK on every value.", "prompt": "Set voltage to 5 V on Riden RD6030? The bench rule asks for the owner's OK on every value.", "cmd": "vset", "value": 5.0}
+set iset 0.1 {"code": "confirm", "message": "Set Current limit to 0.1 A on Riden RD6030? The bench rule asks for the owner's OK on every value.", "prompt": "Set Current limit to 0.1 A on Riden RD6030? The bench rule asks for the owner's OK on every value.", "cmd": "iset", "value": 0.1}
+set ovp_level 6 {"code": "confirm", "message": "Set OVP level to 6 V on Riden RD6030? The bench rule asks for the owner's OK on every value.", "prompt": "Set OVP level to 6 V on Riden RD6030? The bench rule asks for the owner's OK on every value.", "cmd": "ovp_level", "value": 6.0}
+set ocp_level 0.2 {"code": "confirm", "message": "Set OCP level to 0.2 A on Riden RD6030? The bench rule asks for the owner's OK on every value.", "prompt": "Set OCP level to 0.2 A on Riden RD6030? The bench rule asks for the owner's OK on every value.", "cmd": "ocp_level", "value": 0.2}
+read vset 5.0
+read iset 0.5
+read ovp_level 15.5
+read ocp_level 0.5
+set output true true
+on riden true 4.99 V 0.0 A
+> ads | >   AIN0 SENSE_DIV  0.624312 V  SENSE+  4.994496 V |   AIN1 OUT_DIV    0.009937 V  OUT+    0.079496 V |   AIN2 SENSE-     0.001062 V |   AIN3 +2.5_VREF  2.498250 V |   SENSE_DIV - OUT_DIV 98.408 %  (RDY misses 0)
+keithley 5.00002692
+> dis 1 |   discharge on: RLY1, FET in 10 ms, stop below 0.5 V after 1 s, at most 10 s | >
+t   1.3 s
+   riden true 4.99 V 0.02 A
+> dis |   discharge on, auto off (RELAY_CTRL_FET high, RLY_FET high), SENSE+ 4.970 V, last: below 0.5 V, 1000 ms | >
+t   4.2 s
+   riden true 4.99 V 0.02 A
+> dis |   discharge on, auto off (RELAY_CTRL_FET high, RLY_FET high), SENSE+ 4.970 V, last: below 0.5 V, 1000 ms | >
+t   7.1 s
+   riden true 4.99 V 0.02 A
+> dis |   discharge on, auto off (RELAY_CTRL_FET high, RLY_FET high), SENSE+ 4.970 V, last: below 0.5 V, 1000 ms | >
+t   9.6 s
+   riden true 4.99 V 0.0 A
+> dis |   discharge off, auto off (RELAY_CTRL_FET low, RLY_FET low), last: time-out, 10000 ms | >
+t  12.6 s
+   riden true 4.99 V 0.0 A
+> dis |   discharge off, auto off (RELAY_CTRL_FET low, RLY_FET low), last: time-out, 10000 ms | >
+> faults |   live   : discharge_timeout  |   counts : ovp_trip=4 selftest=3 ilim_trip=4 fonts=33 discharge_timeout=1 sense=1 usb_link=1  |   log    : 1 entry |    1  discharge_timeout error arg 4970  t 8391s | >
+set output false false
+end riden false 0.0 V 0.0 A
+> dis |   discharge off, auto off (RELAY_CTRL_FET low, RLY_FET low), last: time-out, 10000 ms | >

@@ -1,0 +1,26 @@
+KP off: false
+KP CR: "CR" 5.1
+> clear |   live faults and log cleared; counters kept | >
+> en lmr 1 |   EN_LMR high (buck on), PG_LMR low, EN_COS low (LDO off) | >  |   PG_LMR HIGH, 9 ms after EN_LMR went high
+> iset ma 3000 |   ISET code 3727  expect ISET 2.274780 V  CC_REF 1.249991 V  (DAC reads 3727) | >
+> en cos 1 |   self-test first, LDO on if it passes | >   LDO on at VSET 0, checking the OUT+ buffer |  |   self-test PASS, LDO on
+> k1 1 |   K1 closed (RELAY_CTRL high), discharge off, setpoint 0.000 V, OUT+ 0.071 V | >
+> range high |   pump on (250 kHz, 15 %), range high (both bypasses on, 20 mR) | HIGH_CMP high, MID_CMP high: low, CHR_PMP_VCC 10.587 V (OUT+ + 10.516 V) | >
+> v(uncalibrated) | >
+no load: keithley 15.0011 V
+> faults |   live   : none |   counts : selftest=1 fonts=31 sense=1 usb_link=1  |   log    : 0 entries | >
+scope: CH1 0.05 V/div offset 0.013 V before the step
+scope: armed
+KP on: true
+loaded: keithley 14.9717 V  KP 14.832 V 2.907 A  (2.2 s on)
+KP off: false
+scope: single STOP
+scope: CH1 0.05 V/div offset 0.013 V | VAVG 0.0074 V  VMAX 0.0693 V  VMIN -0.0462 V  VPP 115.5 mV  FREQ 833330.0 Hz
+scope: ok G:/Other computers/Main PC/Sebbe Module/SMU/PowerAnalyzer/docs/bringup/S10-data/s10_1_15v_c.png
+after: keithley 15.0008 V
+> faults |   live   : none |   counts : selftest=1 fonts=31 sense=1 usb_link=1  |   log    : 0 entries | >
+load off: false
+> vout 0 |   vout 0.000 V -> VSET code 0, ramps at 1.000 V/ms (uncalibrated) | >
+> k1 0 |   K1 open (RELAY_CTRL low), discharge off, setpoint 0.000 V, OUT+ 0.076 V | >
+> en cos 0 |   EN_LMR high (buck on), PG_LMR high, EN_COS low (LDO off) | >
+> en lmr 0 |   EN_LMR low (buck off), PG_LMR low, EN_COS low (LDO off) | >  |   PG_LMR LOW, 0 ms after EN_LMR went low

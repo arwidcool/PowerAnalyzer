@@ -1,5 +1,11 @@
 # F27 ramp test: the VSET ramp follows the current limit, no fold trip. Keithley DCV on the posts, KP184 load.
 import serial, time, subprocess
+if hasattr(subprocess, "CREATE_NO_WINDOW"):  # owner 12-15: no console windows popping up, every child runs headless
+    _P = subprocess.Popen.__init__
+    def _np(self, *a, **k):
+        k["creationflags"] = k.get("creationflags", 0) | subprocess.CREATE_NO_WINDOW
+        _P(self, *a, **k)
+    subprocess.Popen.__init__ = _np
 L = "C:/Users/CIA/Documents/Lab Interface"
 PY = L + "/.venv/Scripts/python.exe"
 def lab(*a):
