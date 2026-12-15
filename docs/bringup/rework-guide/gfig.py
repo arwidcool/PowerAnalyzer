@@ -48,10 +48,10 @@ def padsize(p):
     return t, w, h
 
 class Fig:
-    def __init__(s, key, tag, flat=False):
+    def __init__(s, key, tag, flat=False, view=None):
         s.key = key
         s.imgid = key + ('-flat' if flat else '')
-        s.xa, s.xb, s.yt, s.yb = REG[key]
+        s.xa, s.xb, s.yt, s.yb = view or REG[key]
         s.W = s.xb - s.xa
         s.H = s.yt - s.yb
         s.fs = s.W / 34.0
@@ -94,7 +94,7 @@ class Fig:
             s.dot(anchor[0], anchor[1], color, r=s.fs * 0.22)
         s.add(f'<rect x="{x-w/2:.1f}" y="{-y-h/2:.1f}" width="{w:.1f}" height="{h:.1f}" rx="{fs*.25:.1f}" fill="{fill}" fill-opacity=".88" stroke="{color}" stroke-width="{s.fs*0.1:.2f}"/>')
         for i, t in enumerate(lines):
-            ty = -y - h / 2 + fs * 0.5 + fs * 1.2 * (i + 0.8)
+            ty = -y - h / 2 + fs * 0.5 + fs * 1.2 * (i + 0.68)
             wt = 'font-weight="700"' if i == 0 else ''
             s.add(f'<text x="{x:.1f}" y="{ty:.1f}" font-size="{fs:.2f}" text-anchor="middle" fill="{color if i==0 else "#E8E8E8"}" {wt}>{html.escape(t)}</text>')
 
@@ -126,16 +126,34 @@ class Fig:
     def sot23(s, cx, cy, kind, color, rot=0, tag=''):
         """Dead-bug SOT-23 seen from above, legs up: pin 3 south, pin 1 NW, pin 2 NE (rot 0)."""
         bw, bh = 114, 50
-        s.rect(cx, cy, bw, bh, color, fill=color, op=.18)
+        s.rect(cx, cy, bw, bh, color, fill=color, op=.8, rot=rot)
         legs = {1: (-37.4, 32), 2: (37.4, 32), 3: (0, -32)}
+        out = {}
         for n, (lx, ly) in legs.items():
             a = math.radians(rot)
             x = cx + lx * math.cos(a) - ly * math.sin(a)
             y = cy + lx * math.sin(a) + ly * math.cos(a)
-            s.rect(x, y, 16, 28, color, fill=color, op=.55, rot=rot)
-            s.add(f'<text x="{x:.1f}" y="{-y+s.fs*0.35:.1f}" font-size="{s.fs*1.05:.2f}" text-anchor="middle" font-weight="700" fill="#fff">{n}</text>')
-        s.add(f'<text x="{cx:.1f}" y="{-cy+s.fs*0.35:.1f}" font-size="{s.fs*0.95:.2f}" text-anchor="middle" fill="{color}" font-weight="700">{html.escape(tag)}</text>')
-        return {1: (cx - 37.4, cy + 32), 2: (cx + 37.4, cy + 32), 3: (cx, cy - 32)}
+            out[n] = (x, y)
+            s.rect(x, y, 20, 28, '#0D0D0D', fill='#E8E8E8', op=1, rot=rot)
+            s.add(f'<text x="{x:.1f}" y="{-y+6:.1f}" font-size="17" text-anchor="middle" font-weight="700" fill="#0D0D0D">{n}</text>')
+        s.add(f'<text x="{cx:.1f}" y="{-cy+7:.1f}" font-size="20" text-anchor="middle" fill="#0D0D0D" font-weight="700">{html.escape(tag)}</text>')
+        return out
+
+    def mark(s, x, y, letter, r=None):
+        """Yellow lettered solder point"""
+        r = r or s.fs * 0.8
+        s.add(f'<circle cx="{x:.1f}" cy="{-y:.1f}" r="{r:.1f}" fill="#FFD54F" stroke="#0D0D0D" stroke-width="{r*.16:.1f}"/>'
+              f'<text x="{x:.1f}" y="{-y+r*.46:.1f}" font-size="{r*1.35:.1f}" text-anchor="middle" font-weight="700" fill="#0D0D0D">{letter}</text>')
+
+    def part(s, a, b, text, w=20):
+        """0402 drawn from a to b: pink body, silver ends, value on it"""
+        L = math.hypot(b[0]-a[0], b[1]-a[1]); ang = math.degrees(math.atan2(-(b[1]-a[1]), b[0]-a[0]))
+        cx, cy = (a[0]+b[0])/2, -(a[1]+b[1])/2
+        t = ang if -90 < ang <= 90 else ang - 180
+        f = min(w*.62, L*.62/max(1, len(text))*1.75)
+        s.add(f'<g transform="translate({cx:.1f} {cy:.1f})"><g transform="rotate({ang:.1f})"><rect x="{-L/2:.1f}" y="{-w/2}" width="{L:.1f}" height="{w}" rx="2" fill="#E8E8E8" stroke="#0D0D0D" stroke-width="1"/>'
+              f'<rect x="{-L/2+L*.17:.1f}" y="{-w/2}" width="{L*.66:.1f}" height="{w}" fill="{NEW}"/></g>'
+              f'<text transform="rotate({t:.1f})" y="{f*.36:.1f}" font-size="{f:.1f}" text-anchor="middle" font-weight="700" fill="#0D0D0D">{html.escape(text)}</text></g>')
 
     def svg(s, extra_id=''):
         body = '\n'.join(s.e)
