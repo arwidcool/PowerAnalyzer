@@ -29,24 +29,24 @@ Flash only with `bash tools/flash_run.sh build|debug|build100|prev|known-good`; 
 ## Hardware suggestions: every one, and its state
 
 The one list of proposed board changes (updated 2026-12-15). Add or change a row the same turn; the Stop hook checks it.
-None of HW-1 to HW-10 is fitted. Fitting is parked to the end (owner 12-14); S14 calibration comes after it.
+**Final set (12-15, [full resimulation](HW-FINAL-report.md)): fit HW-1, 2, 3, 4, 12, 22, 23.** None is fitted yet except the bench heatsink. Fitting is parked to the end (owner 12-14); S14 calibration comes after it.
 Steps and pictures: [rework-guide/rework-guide.html](rework-guide/rework-guide.html).
 
 | # | Change (net, function, part) | Fixes | Type | State | Source |
 |---|---|---|---|---|---|
-| HW-1 | `HIGH_CMP` threshold node to GND (R128) 649 R -> 634 R 0.25 %, C853505 | low/mid trip moves with OUT+ | value | Planned, sim PASS [M] | [S8 report](S8-lowtrip-fix-report.md) |
-| HW-2 | 20 k + 470 nF in series across the `HIGH_CMP` hysteresis resistor (R127), C705630 + C5448876 | range chatter | stacked | Planned, sim PASS [M]. **See HW-11 first** | same |
-| HW-3 | 200 R amp IN- (U30 pin 1) lifted from `OUT+`, wired to `OUT+_BUF` (R42 pad 1) | low-range zero offset | lifted pin | Planned, sim PASS [M] | same |
-| HW-4 | 2 R amp IN+ (U29 pin 8) lifted, 4.02 R from the pin to its pad, C830255 | trip and mid-range zero step | lifted pin | Planned, sim PASS [M] | same |
-| HW-5 | Fold transistor on `CC_REF` (Q13) MMBT3904 -> 2N7002K, gate leg lifted, C3008053 | short holds ~67 mA at any limit | swap | Planned, sim PASS [M] | [overnight 2 report](S-overnight2-report.md) |
-| HW-6 | 1 M from the Q13 gate leg to the fold node, C138033 | same | stacked | Planned, sim PASS [M] | same |
-| HW-7 | Second 2N7002K: drain on the Q13 gate leg, source GND, gate wired to `CV_OUT` (~15 mm) | same, and CV sag at 0.1-0.5 V | stacked + wire | Planned, sim PASS [M] | same |
-| HW-8 | Fold resistor to `INA_REF` (R72) 100 R -> 1.00 k, C106235 | same | value | Planned, sim PASS [M] | same |
-| HW-9 | Fold blanking cap, fold node to GND (C45) 470 -> 220 nF, C50767368 | same | value | Planned, sim PASS [M] | same |
-| HW-10 | 2N7002K + 22 R from `VLDO` to GND, gate on the fold node, C3008053 + C2929994 | minimum output 70 mV -> 22-25 mV | stacked | Planned, sim PASS [M] | same |
-| HW-11 | `HIGH_CMP` filter cap (C101): 100 nF is fitted, HW-1 to HW-4 were proven with 47 nF | | value | **OPEN: go back to 47 nF, or rerun the sim at 100 nF.** Not in the rework guide | S8.1, S8 report row 3 |
-| HW-12 | Heatsink under the board at the LDO (U13) | 96 C in 40 s bare at 3 V / 3 A | added | Used on the bench, PASS 83 C at 5.3 W [V]. The finished unit needs one [I]. 0 V / 3 A is ~14 W, ~180 C [I]: not covered | S9 9.6, 9.6b |
-| HW-13 | Lower buck floor on `VPRE` (now ~4.8 V) | same heat | value | Owner tries it on the bench (12-14). No value chosen | S9 run log |
+| HW-1 | `HIGH_CMP` threshold node to GND (R128): 5.1 k stacked on 649 R = 576 R, C54920691 | low/mid trip moves with OUT+ | stacked | **Fit**, PASS [M]: trip 0.264 to 0.267 mA at every voltage. Replaces the 634 R plan (0.41 to 0.46 mA, slower small steps) | [final report](HW-FINAL-report.md) |
+| HW-2 | 20 k + 470 nF in series across the `HIGH_CMP` hysteresis resistor (R127), C705630 + C5448876 | range chatter | stacked | **Fit**, PASS [M]: 50 range changes to 2 at 1.4 V, 1000 uF | [final report](HW-FINAL-report.md) |
+| HW-3 | 200 R amp IN- (U30 pin 1) lifted from `OUT+`, wired to `OUT+_BUF` (R42 pad 1) | low-range zero offset | lifted pin | **Fit**, PASS [M] | [final report](HW-FINAL-report.md) |
+| HW-4 | 2 R amp IN+ (U29 pin 8) lifted, 10 R + 10 R + 22 R in parallel (4.07 R) from the pin to its pad, C22859 x2 + C2929994 | trip and mid-range zero step | lifted pin | **Fit**, PASS [M] | [final report](HW-FINAL-report.md) |
+| HW-5 | Fold transistor on `CC_REF` (Q13) MMBT3904 -> 2N7002K, gate leg lifted, C3008053 | short holds ~67 mA at any limit | swap | Rejected 12-15: 1 A into 0.3 ohm gives 22 mA (as built 76 mA). Replaced by HW-22 and HW-23 | [final report](HW-FINAL-report.md) |
+| HW-6 | 1 M from the Q13 gate leg to the fold node, C138033 | same | stacked | Rejected 12-15: 1 A into 0.3 ohm gives 22 mA (as built 76 mA). Replaced by HW-22 and HW-23 | [final report](HW-FINAL-report.md) |
+| HW-7 | Second 2N7002K: drain on the Q13 gate leg, source GND, gate wired to `CV_OUT` (~15 mm) | same, and CV sag at 0.1-0.5 V | stacked + wire | Rejected 12-15: 1 A into 0.3 ohm gives 22 mA (as built 76 mA). Replaced by HW-22 and HW-23 | [final report](HW-FINAL-report.md) |
+| HW-8 | Fold resistor to `INA_REF` (R72) 100 R -> 1.00 k, C106235 | same | value | Rejected 12-15: 1 A into 0.3 ohm gives 22 mA (as built 76 mA). Replaced by HW-22 and HW-23 | [final report](HW-FINAL-report.md) |
+| HW-9 | Fold blanking cap, fold node to GND (C45) 470 -> 220 nF, C50767368 | same | value | Rejected 12-15: 1 A into 0.3 ohm gives 22 mA (as built 76 mA). Replaced by HW-22 and HW-23 | [final report](HW-FINAL-report.md) |
+| HW-10 | 2N7002K + 22 R from `VLDO` to GND, gate on the fold node, C3008053 + C2929994 | minimum output 70 mV -> 22-25 mV | stacked | Rejected 12-15: its gate stays at 0.7 V with the final set, and the version that turns on collapses at a 2.9 A step. Minimum output stays 70 mV [V] | [final report](HW-FINAL-report.md) |
+| HW-11 | `HIGH_CMP` filter cap (C101): 100 nF is fitted, HW-1 to HW-4 were proven with 47 nF |  | value | Closed 12-15: keep 100 nF. 2 range changes with 47 or 100 nF [M] | [final report](HW-FINAL-report.md) |
+| HW-12 | Heatsink under the board at the LDO (U13) | 96 C in 40 s bare at 3 V / 3 A | added | **Fit** a fixed one. Bench: 83 C at 5.3 W [V]. 3 A below 3 V out is still not covered, see HW-13 | [final report](HW-FINAL-report.md) |
+| HW-13 | Lower buck floor on `VPRE` (now ~4.8 V) | same heat | value | Not in the set, owner's choice: R60 20 k to 21.5 k, floor 4.52 V, saves 0.84 W at 3 A [M]. Does not cover 1 V at 3 A. Recommended instead: firmware power limit F22 (dropped by the owner 12-14) | [final report](HW-FINAL-report.md) |
 | HW-14 | LDO (U13) COS29752 -> LT1764AEQ | low-range noise 3.1 uA -> ~0.78 uA at 400 kSPS [I] | swap | Rejected (owner, 12-15): the LDO is not swapped | [slow-pole report](S10-7-slow-pole-report.md) 7 |
 | HW-15 | 4.7 uF `20mR_OUT` to the OUT+ buffer input (U40 in+) + 470 uF `2R_OUT` to GND | low-range noise -> 100 nA [M] | added | Rejected: LOW settles in 150-250 ms, more output capacitance (owner rule: no side effects) | [LR noise report](LR-noise-report.md) |
 | HW-16 | HW-15 with 1000 uF + 220 nF across the `VLDO` divider top (R58) | -> 93 nA [M] | added | Rejected, same reason | same |
@@ -55,6 +55,10 @@ Steps and pictures: [rework-guide/rework-guide.html](rework-guide/rework-guide.h
 | HW-19 | R42 1 k, C43 220 pF, R61 82 k, C99 10 nF, C101 1 nF, 3.3 nF on R50 | extra loop margin | value | Not fitted, not needed: flat at 1-15 V as built [V] | S4 run log |
 | HW-20 | Hysteresis 1.18 M -> 270 k with 10 k on 590 R, low/mid 470 k | range chatter | value | Rejected; firmware hold + HW-2 | S8 |
 | HW-21 | INA240 supply `+3.3V` -> `+5V` | bias step | 3 lifted pads | Rejected: only moves the step to ~4.8 V | S8 report 6 |
+| HW-22 | BAV99 in series with the fold transistor collector: Q13 pin 3 lifted, BAV99 pin 1 to the `CC_REF` pad, pin 3 to the lifted pin, C7420336 | short holds ~67 mA at any limit, CV collapse at 0.1-0.5 V | lifted pin | **Fit**, PASS [M]: 1 A limit holds 0.81 A, 3 A holds 1.13 A, 5.2 W. A diode, already on the BOM | [final report](HW-FINAL-report.md) |
+| HW-23 | Fold node: R71 (`+5V`) 100 k -> 470 k C2906944, C45 (GND) 470 -> 100 nF C960916 | low limits with HW-22 | value | **Fit**, PASS [M]: 10 / 20 / 100 mA limits hold 9.0 / 19.0 / 98.8 mA (13.1 mA at 20 mA hot) | [final report](HW-FINAL-report.md) |
+| HW-24 | `VPRE` tracking loop cap (C43) 47 -> 100 pF, C48891836 | `VPRE` rings with ~100 uF low ESR at the posts and 2.9 A, as built too [M] | value | Only if bench test 1 shows it. Never seen on the bench. Cost: 0-0.3 A at 5 V 0.53 -> 0.79 ms | [final report](HW-FINAL-report.md) |
+| HW-25 | CC loop cap (C40) 4.7 -> 10 nF, C696856 | 40 kHz current pulses in a short [M] | value | Only if bench test 2 shows it. Never seen on the bench | [final report](HW-FINAL-report.md) |
 
 Accepted as built: pump 8.46 V above `VLDO` at 15 V (8.6 V wanted). Pre-power hand work (fan tach, `LDO_IN` cap): `SMU/MASTER.md` 6.1.
 

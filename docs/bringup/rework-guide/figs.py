@@ -20,14 +20,11 @@ def figA_before():
     return f
 
 def figA_c1():
-    f = Fig('A', 'R128 swap')
-    for n in (1, 2):
-        f.pad('R128', n, mark=False)
-    f.rect(2119.8, -2933.6, 34, 68, NEW, dash='5 3')
-    f.label(2040, -2933, ['R128 (649 R)', 'out, 634 R in'], NEW, anchor=(2102, -2933), size=SZ)
-    f.pad('R127', 1, mark=False)
-    f.pad('R127', 2, mark=False)
-    f.pad('R126', 1, mark=False)
+    f = Fig('A', 'R128 stack')
+    f.pad('R128', 1, mark=False)
+    f.pad('R128', 2, mark=False)
+    f.rect(2119.8, -2933.6, 22, 56, NEW, fill=NEW, op=.45)
+    f.label(2030, -2933, ['5.1 k (new)', 'on top of R128'], NEW, anchor=(2112, -2933), size=SZ)
     return f
 
 def figA_c2():
@@ -107,8 +104,8 @@ def figB2_after():
     f.rect(p['x'], p['y'] - 17, 24, 44, '#FFD54F', fill='#FFD54F', op=.3, dash='4 3', sw=f.fs * .1)
     f.rect(p['x'], p['y'] + 17, 20, 40, NEW, fill=NEW, op=.5)
     f.cross(p['x'], p['y'] - 8, '#FF4D4D', r=f.fs * .7)
-    f.label(3432, -2468, ['4.02 R (new)', 'pad to foot'], NEW, anchor=(p['x'] - 8, p['y'] + 20), size=SZ)
-    f.label(3480, -2575, ['pin 8 foot lifted,', 'bent onto the resistor'], '#FF4D4D', anchor=(p['x'] - 6, p['y'] - 8), size=SZ)
+    f.label(3432, -2468, ['10 R + 10 R + 22 R', 'bundle, pad to foot'], NEW, anchor=(p['x'] - 8, p['y'] + 20), size=SZ)
+    f.label(3480, -2575, ['pin 8 foot lifted,', 'bent onto the bundle'], '#FF4D4D', anchor=(p['x'] - 6, p['y'] - 8), size=SZ)
     f.label(3560, -2470, ['kapton on the pad'], '#FFD54F', anchor=(p['x'] + 10, p['y'] - 28), size=SZ)
     return f
 
@@ -124,106 +121,29 @@ def figC1_before():
     f.pad('Q13', 3, dx=60, dy=20, text=['Q13 pad 3', 'CC_REF'], size=SZ)
     return f
 
-def figC1_c5():
-    f = Fig('C1', 'R72 swap')
-    f.pad('R72', 1, mark=False)
-    f.pad('R72', 2, mark=False)
-    f.rect(3720, -2160, 34, 74, NEW, dash='5 3')
-    f.label(3650, -2128, ['R72: 100 R out', '1.00 k in'], NEW, anchor=(3705, -2150), size=SZ)
+def figC1_vals():
+    f = Fig('C1', 'R71 and C45 swap')
+    f.pad('R71', 1, mark=False); f.pad('R71', 2, mark=False)
+    f.pad('C45', 1, mark=False); f.pad('C45', 2, mark=False)
+    f.rect(3784, -2138, 66, 32, NEW, dash='5 3')
+    f.rect(3782.8, -2184.4, 64, 32, NEW, dash='5 3')
+    f.label(3680, -2122, ['R71: 100 k out', '470 k in'], NEW, anchor=(3752, -2138), size=SZ)
+    f.label(3870, -2215, ['C45: 470 nF out', '100 nF in'], NEW, anchor=(3812, -2192), size=SZ)
     return f
 
-def figC1_c6():
-    f = Fig('C1', 'C45 swap')
-    f.pad('C45', 1, mark=False)
-    f.pad('C45', 2, mark=False)
-    f.rect(3782.8, -2184.4, 64, 34, NEW, dash='5 3')
-    f.label(3855, -2222, ['C45: 470 nF out', '220 nF in'], NEW, anchor=(3800, -2196), size=SZ)
-    return f
-
-def figC1_c7():
-    f = Fig('C1', 'Q13 swap')
-    f.pad('Q13', 1, mark=False)
-    f.pad('Q13', 2, mark=False)
+def figC1_diode():
+    f = Fig('C1', 'BAV99 on Q13')
+    x3, y3 = P_('Q13', 3)
     f.pad('Q13', 3, mark=False)
-    f.rect(3710, -2282, 112, 100, NEW, dash='5 3')
-    f.label(3735, -2358, ['pin 3 DRAIN on', 'pad 3 (CC_REF)'], '#C792EA', anchor=(3710, -2335), size=SZ)
-    f.label(3640, -2200, ['pin 2 SOURCE', 'on pad 2'], '#E0E0E0', anchor=(3672, -2236), size=SZ)
-    f.label(3845, -2262, ['pin 1 GATE: bent up,', 'NOT on pad 1'], '#FF4D4D', anchor=(3750, -2240), size=SZ)
-    f.cross(3747.4, -2236.4, '#FF4D4D', r=f.fs * .8)
-    return f
-
-def figC1_c8():
-    f = Fig('C1', '1 M gate resistor')
-    f.pad('Q13', 1, mark=False)
-    f.pad('Q13', 2, mark=False)
-    f.pad('Q13', 3, mark=False)
-    x, y = P_('Q13', 1)
-    f.rect(x, y, 22, 22, NEW, fill=NEW, op=.55)
-    f.dot(x, y, '#FFFFFF', r=f.fs * .45)
-    f.label(3850, -2175, ['1 M (new): upright on pad 1,', 'top end = G node'], NEW, anchor=(x + 6, y - 4), size=SZ)
-    f.label(3850, -2292, ['gate leg bent onto', 'the top end of the 1 M'], '#FF4D4D', anchor=(x + 4, y + 6), size=SZ)
-    return f
-
-# ---------------- changes 9, 10 : dead-bug FETs
-QH = (3682, -2548)   # hold-off FET, park zone P2
-QP = (3860, -2610)   # pull-down FET, park zone P1
-
-def figC2_before():
-    f = Fig('C2', 'Park zones')
-    f.pad('Q12', 1, dx=-30, dy=-42, text=['Q12 pad 1', '$5N24131'], size=SZ)
-    f.pad('Q12', 2, dx=52, dy=-35, text=['Q12 pad 2', 'GND'], size=SZ)
-    f.pad('Q12', 3, dx=70, dy=15, text=['Q12 pad 3', 'fold node'], size=SZ)
-    f.pad('R70', 1, dx=-55, dy=-5, text=['R70 pad 1', '$5N24131'], size=SZ)
-    f.pad('R70', 2, dx=-55, dy=25, text=['R70 pad 2', 'VLDO'], size=SZ)
-    f.rect(QH[0], QH[1] - 3, 124, 116, '#FFFFFF', dash='6 4', sw=f.fs * .14)
-    f.label(QH[0], QH[1] - 70, ['park zone P2'], '#FFFFFF', size=SZ)
-    f.rect(QP[0], QP[1] - 3, 124, 116, '#FFFFFF', dash='6 4', sw=f.fs * .14)
-    f.label(QP[0], QP[1] - 70, ['park zone P1'], '#FFFFFF', size=SZ)
-    return f
-
-def figC2_c9():
-    f = Fig('C2', 'Hold-off FET')
-    f.pad('Q12', 2, mark=False)
-    f.pad('R70', 1, mark=False)
-    legs = f.sot23(QH[0], QH[1], '2N7002K', NEW, tag='QH')
-    q12_2 = P_('Q12', 2)
-    f.line([legs[2], (legs[2][0] + 25, legs[2][1] - 12), (3830, -2522), (q12_2[0], q12_2[1] - 12), q12_2], '#3DBE6B', sw=f.fs * .3)
-    f.line([legs[3], (3750, legs[3][1]), (3750, -2400), (3750, -2342)], '#FF4D4D', sw=f.fs * .3, arrow=True)
-    f.line([legs[1], (3612, -2500), (3606, -2420), (3606, -2346)], '#64B5F6', sw=f.fs * .3, arrow=True)
-    f.label(3880, -2395, ['QH pin 2 SOURCE', 'to Q12 pad 2 (GND)'], '#3DBE6B', anchor=(q12_2[0] + 6, q12_2[1] + 8), size=SZ)
-    f.label(3830, -2660, ['QH pin 3 DRAIN: wire to', 'the G node (change 8)'], '#FF4D4D', anchor=legs[3], size=SZ)
-    f.label(3650, -2615, ['QH pin 1 GATE: wire to', 'D12 pad 2 (CV_OUT)'], '#64B5F6', anchor=legs[1], size=SZ)
-    return f
-
-def figC2_c10():
-    f = Fig('C2', 'Pull-down FET and 22 R')
-    f.pad('Q12', 2, mark=False)
-    f.pad('Q12', 3, mark=False)
-    f.pad('R70', 2, mark=False)
-    legs = f.sot23(QP[0], QP[1], '2N7002K', NEW, tag='QP')
-    q12_2 = P_('Q12', 2); q12_3 = P_('Q12', 3)
-    f.line([legs[1], (3803, -2552), (3803, -2440), q12_3], '#F2D13A', sw=f.fs * .3)
-    f.line([legs[2], (3900, -2520), (3862, -2500), q12_2], '#3DBE6B', sw=f.fs * .3)
-    # 22 R stacked on R70 pad 2, running north
-    r70_2 = P_('R70', 2)
-    f.rect(r70_2[0], r70_2[1] + 20, 20, 40, NEW, fill=NEW, op=.5)
-    f.line([legs[3], (3800, -2672), (3745, -2640), (3745, -2420), (r70_2[0] + 4, r70_2[1] + 40)], NEW, sw=f.fs * .3)
-    f.label(3640, -2395, ['22 R (new): one end', 'on R70 pad 2'], NEW, anchor=(r70_2[0] - 4, r70_2[1] + 22), size=SZ)
-    f.label(3860, -2375, ['QP pin 1 GATE to', 'Q12 pad 3 (fold node)'], '#F2D13A', anchor=(q12_3[0] + 10, q12_3[1] - 2), size=SZ)
-    f.label(3883, -2462, ['QP pin 2 SOURCE', 'to Q12 pad 2 (GND)'], '#3DBE6B', anchor=(q12_2[0] + 6, q12_2[1] + 8), size=SZ)
-    f.label(3780, -2692, ['QP pin 3 DRAIN: wire to', 'the free end of the 22 R'], NEW, anchor=legs[3], size=SZ)
-    return f
-
-def figD():
-    f = Fig('Dw', 'CV_OUT wire')
-    d = P_('D12', 2)
-    g = (QH[0] - 37.4, QH[1] + 32)
-    f.line([d, g], '#64B5F6', sw=f.fs * .3)
-    f.dot(d[0], d[1], '#64B5F6', r=f.fs * .5)
-    f.dot(g[0], g[1], '#64B5F6', r=f.fs * .5)
-    f.label(3300, -1990, ['D12 pad 2', 'CV_OUT'], '#64B5F6', anchor=d, size=.8)
-    f.label(3560, -2610, ['QH pin 1 (gate)', 'park zone P2'], '#64B5F6', anchor=g, size=.8)
-    f.label(3330, -2400, ['30 AWG wire', 'straight line 18 mm', 'cut it 30 mm', 'route by eye'], '#64B5F6', size=.8)
+    f.rect(x3, y3 - 2, 34, 22, '#FFD54F', fill='#FFD54F', op=.35, dash='4 3', sw=f.fs * .1)
+    legs = f.sot23(3710, -2270, 'BAV99', NEW, tag='BAV99')
+    f.line([legs[3], (3710, -2318)], '#FF4D4D', sw=f.fs * .4)
+    f.dot(3710, -2316, '#FF4D4D', r=f.fs * .45)
+    f.line([legs[1], (3640, -2240), (3640, -2350), (x3 - 14, y3 - 14)], '#C792EA', sw=f.fs * .35)
+    f.dot(x3 - 12, y3 - 14, '#C792EA', r=f.fs * .4)
+    f.label(3845, -2318, ['BAV99 pin 3 to the', 'lifted Q13 pin 3'], '#FF4D4D', anchor=(3714, -2316), size=SZ)
+    f.label(3668, -2185, ['BAV99 pin 1: wire', 'to pad 3 (CC_REF)'], '#C792EA', anchor=legs[1], size=SZ)
+    f.label(3845, -2205, ['BAV99 pin 2', 'stays open'], '#E0E0E0', anchor=legs[2], size=SZ)
     return f
 
 def all_figs():
@@ -232,6 +152,5 @@ def all_figs():
      'B1_before': figB1_before(), 'B1_after': figB1_after(),
      'R42_before': figR42_before(), 'R42_after': figR42_after(), 'Bw': figBw(),
      'B2_before': figB2_before(), 'B2_after': figB2_after(),
-     'C1_before': figC1_before(), 'C1_c5': figC1_c5(), 'C1_c6': figC1_c6(), 'C1_c7': figC1_c7(), 'C1_c8': figC1_c8(),
-     'C2_before': figC2_before(), 'C2_c9': figC2_c9(), 'C2_c10': figC2_c10(), 'D': figD(),
+     'C1_before': figC1_before(), 'C1_vals': figC1_vals(), 'C1_diode': figC1_diode(),
     }
