@@ -103,7 +103,7 @@ def fig8w():
 def fig9():
     f = Fig('B2', 'Job 9'); p = pad('U29', 8); x = p['x']
     f.rect(x, p['y'] - 16, 34, 40, KAP, fill=KAP, op=.75)
-    f.part((x, p['y'] - 18), (x, p['y'] + 42), '4 R', w=32)
+    f.part((x, p['y'] - 18), (x, p['y'] + 42), '3.9 R', w=32)
     f.mark(x - 25, p['y'] + 32, 'A', 11); f.mark(x - 25, p['y'] - 12, 'B', 11)
     f.label(3560, -2462, ['A: bare pad, B: lifted leg'], '#FFD54F', size=1.1)
     f.label(3590, -2555, ['kapton under the leg'], KAP, anchor=(x + 15, p['y'] - 30), size=1.1)

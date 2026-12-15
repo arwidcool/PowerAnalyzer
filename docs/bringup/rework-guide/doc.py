@@ -76,12 +76,12 @@ job(8, 'Lift one leg of U30 and wire it to R42', 'Jobs 8 and 9 keep the switch p
  pair(fig('8a', 'U30. The dot on the chip is next to the leg to lift.'), fig('8b', 'R42.')) + '<details><summary>Show the wire route</summary>' + fig('8w', 'About 25 mm in a straight line.') + '</details>',
  ['Heat the bottom left leg of U30 and lift it about 0.5 mm with a needle.', 'Slide a bit of kapton under the leg.', 'Solder the wire to the lifted leg.', 'Solder the other end to B.', 'Tape the wire down.'],
  [('A and B', 'Beep', 'No beep: bad joint'), ('A and the pad under it', NB, 'Beep: the leg still touches the pad'), ('A and the leg next to it', NB, BR)], 'take the wire and the kapton off, press the leg down and solder it.'),
-job(9, 'Lift one leg of U29 and add 4 R', 'Works together with job 8.', '2 x 10 R, 1 x 22 R, kapton tape',
- ['A', ('r', '4 R'), 'B'],
+job(9, 'Lift one leg of U29 and add 3.9 R', 'Works together with job 8.', '1 x 3.9 R, kapton tape',
+ ['A', ('r', '3.9 R'), 'B'],
  [('A', 'the pad under the top left leg of U29 (<code>20mR_OUT</code>)'), ('B', 'that leg, lifted off the board')], 'B2',
- fig('9', 'U29. The 4 R is the three resistors stacked into one.'),
- ['Stack the 10 R, 10 R and 22 R on top of each other.', 'Solder all left ends together, then all right ends together.', 'Measure the stack: 4.0 to 4.2 R.', 'Heat the top left leg of U29 and lift it about 0.5 mm.', 'Slide a bit of kapton under the leg.', 'Solder one end of the stack to the pad (A).', 'Solder the other end to the lifted leg (B).'],
- [('A and B', '4.0 to 4.5 R', 'Near 0: the leg still touches the pad'), ('B and the leg next to it', NB, BR)], 'take the stack and the kapton off, press the leg down and solder it.'),
+ fig('9', 'U29. The 3.9 R sits between the pad and the lifted leg.'),
+ ['Heat the top left leg of U29 and lift it about 0.5 mm.', 'Slide a bit of kapton under the leg.', 'Solder one end of the 3.9 R to the pad (A).', 'Solder the other end to the lifted leg (B).'],
+ [('A and B', '3.7 to 4.4 R', 'Near 0: the leg still touches the pad'), ('B and the leg next to it', NB, BR)], 'take the 3.9 R and the kapton off, press the leg down and solder it.'),
 ]
 opt = [
 job(10, 'BAV99 at Q13', 'Only together with job 11.', '1 x BAV99, 5 mm thin wire, kapton tape, glue',
@@ -114,10 +114,10 @@ doc.append('<h2 id="get">What you get</h2>' + tbl(['', 'Now', 'After'], [
  ['Current where LOW switches to MID', '0.45 mA at 1.4 V, 0.18 mA at 15 V', '<b>About 0.27 mA at every voltage</b>']])
  + '<p><b>The downside:</b> after a load step that changes range, the last 10 mV takes up to 6 ms to settle.</p>')
 doc.append('<h2 id="parts">Parts to get</h2><p>Normal 5 % resistors are fine. Size 0402 unless it says otherwise.</p>' + tbl(['Part', 'How many', 'For job', 'LCSC'], [[a, b, c, f'<span class="mono">{d}</span>'] for a, b, c, d in [
- ('100 R', 4, '1, 4, 5', 'C2906860'), ('100 k', 1, '2', 'C55205171'), ('3 k', 1, '3', 'C453635'), ('5.1 k', 1, '7', 'C54920691'), ('10 R, size 0603', 2, '9', 'C22859'), ('22 R', 1, '9', 'C2929994'),
+ ('100 R', 4, '1, 4, 5', 'C2906860'), ('100 k', 1, '2', 'C55205171'), ('3 k', 1, '3', 'C453635'), ('5.1 k', 1, '7', 'C54920691'), ('3.9 R', 1, '9', 'yours'),
  ('47 pF', 2, '2, 6', 'C60137'), ('47 nF', 1, '3', 'C466239'), ('100 nF', 1, '5', 'C960916'), ('470 nF', 1, '1', 'C5448876'),
  ('BAT54 diode', 1, '4', 'C53207106'), ('BAV99 diode', 1, '5', 'C7420336')]])
- + '<p>Also: 30 AWG wire, kapton tape, glue, tweezers, a needle.</p><p>In job 1 one 200 R or 220 R can replace the two 100 R.</p>')
+ + '<p>Also: 30 AWG wire, kapton tape, glue, tweezers, a needle.</p><p>In job 1 one 200 R or 220 R can replace the two 100 R.</p><p>No 3.9 R? Stack 10 R, 10 R and 22 R for job 9.</p>')
 doc.append('<h2 id="read">How to read the pictures</h2><ul class="pts"><li><b class="pt">A</b> <b class="pt">B</b> Yellow letters are the spots you solder to. The same letters are in the picture, the sketch and the steps.</li>'
  '<li><i class="sw" style="background:#FF2FA0"></i> Pink is new: the parts and wires you add.</li><li><i class="sw" style="background:#FF8A2A"></i> Orange is kapton tape.</li></ul>'
  '<p>Hold the board with the black and red output posts towards you. Left, right, top and bottom then match the pictures.</p>'
