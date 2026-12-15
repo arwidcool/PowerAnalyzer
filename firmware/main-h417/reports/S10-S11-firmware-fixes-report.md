@@ -18,7 +18,9 @@
 
 - Posts above 2.5 V still need `dis 1` before `en cos 1`.
 - An unloaded ramp to 15 V takes 22 ms in the model (15 ms before): the cost of the soft start.
-- The model has no CC loop, and its loop gains come from BetterSPICE (MID 8.9 kHz, HIGH 257 kHz). Below about 1 kHz crossover 4700 uF can still trip; only LOW is that slow and it cannot carry these currents.
+- The model has no CC loop. Loop gains run are 1, 3 and 20 A/V. BetterSPICE gives about 2.6 in MID and 75 in HIGH, so HIGH at full speed is not covered: the time step cannot run it.
+- The first sweep used 0.3 A/V as the slowest loop. With 4700 uF it still tripped in 4 to 8 of 120 cases. It was replaced by 1 A/V because it is slower than MID in BetterSPICE; LOW is that slow but cannot carry these currents. The 120 of 120 result is for the new range only.
+- Charging pulses go over the limit for a few readings: up to 272 mA at a 20 mA limit and 304 mA at 100 mA (4700 uF, 20 A/V). The guard does not trip on them.
 
 ## Bench checks after the flash
 
