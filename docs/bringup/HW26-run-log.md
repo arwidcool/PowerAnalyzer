@@ -27,6 +27,10 @@ Board: main board V1.0 with HW-26 (18 nF in the `CV_OUT` branch) and HW-24 fitte
 | 26.20 | fix: TIM1 counts down from the limit, TIM3 reloads it every 40 ns; boot fails on a bad trip test (`noise_table.txt`) | BOOT PASS 25; IN0 0.380 V in LOW, 0.051 in MID, 0.050 in HIGH | PASS [V] | 12-16 |
 | 26.21 | noise, K1 open, MID and HIGH, 1 s each (`noise_table.txt`) | table below. LOW in this file is INVALID: 0.15 s rest, OUT+ still charging through 202 R | [V] | 12-16 |
 | 26.22 | LOW again, 2.5 s rest (`low_settle.txt`, `noise_low.txt`) | table below; 5 V 0.643 uA at 400 kSPS | FAIL against 0.45 uA [V]; rises with voltage, mostly under 1 kHz | 12-16 |
+| 26.23 | LOW noise spectrum, settled, raw logs (`low_spec.txt`) | 15 V: wave of about 0.8-0.9 kHz, 818 nA rms in 0.7-1.5 kHz; the same band is 186 nA at 1 V, 235 at 5 V. Other bands grow far less | the part that grows with OUT+ is one slow wave, not broadband noise [V] | 12-16 |
+| 26.24 | pump on / off / on at 15 V (`pump15.txt`) | 1716 / 1565 / 1457 nA at 400 kSPS: drifts down, does not follow the pump | not the pump [V] | 12-16 |
+| 26.25 | suspects checked on paper | buck bursts: no, S2 2.3 shows forced PWM at no load. 47 uF losing value with voltage: unlikely, the part is a can electrolytic. The noise model has no `VPRE` noise and no source that grows with OUT+ | candidates [I]: slow `VPRE` ripple through the LDO (0.4 V headroom from 4.5 V up, S4 4.3k; 12.7 mV pp at 2 ms/div at 15 V, S4 4.7), or setpoint noise raised by the CV loop. Next: scope on `VPRE` at 1, 5, 15 V | 12-16 |
+| 26.26 | `log 2048` sent 2.5-3 ms into a 0 to 14 V ramp, K1 open (`cout*.txt`, `upramp.txt`) | OVP trip every time (9 of 9), OUT+ 1.55-1.67 V, in HIGH and AUTO, limit 100 mA and 1 A, rested or not. The same ramp with no `log` passes | FAIL [V], firmware, open: cause not found. The OVP switched off as it should | 12-16 |
 
 Noise, uA rms, K1 open, pump synced, 12-16 (26.21, 26.22) [V]:
 
@@ -48,4 +52,4 @@ Noise, uA rms, K1 open, pump synced, 12-16 (26.21, 26.22) [V]:
 | HIGH | 10 V | 2689 | 1972 | 717 | 281 | 86 | 27.5 |
 | HIGH | 15 V | 3492 | 2566 | 869 | 318 | 96.6 | 27.5 |
 
-Switch-on trip solved (26.9), 1-15 V PASS (26.12). Open: LOW noise 0.64 uA at 5 V against 0.45 (26.22); voltage step; ringing with 100 uF; load steps; shorts; range hold after S14 calibration.
+Switch-on trip solved (26.9), 1-15 V PASS (26.12). Open: LOW noise 0.64 uA at 5 V against 0.45 (26.22), source search 26.23-26.25, next the scope on `VPRE`; OVP trip when `log` runs during a ramp (26.26); voltage step; ringing with 100 uF; load steps; shorts; range hold after S14 calibration.
