@@ -1,6 +1,7 @@
 #include "board/Protect.h"
 
 #include "board/Adc51701.h"
+#include "board/Acq.h"
 #include "board/ChargePump.h"
 #include "board/Ovp.h"
 #include "board/ProtectLogic.h"
@@ -57,6 +58,7 @@ void safeOrder()
 void foldTrip(uint32_t ma, uint32_t limitMa)
 {
     safeOrder();
+    Acq::keepTrip();
     s_foldTrips++;
     s_fold.reset();
     Fault::raise(FAULT_ILIM_TRIP, (uint16_t)(ma > 65535u ? 65535u : ma), faultRuntimeSeverity(FAULT_ILIM_TRIP));

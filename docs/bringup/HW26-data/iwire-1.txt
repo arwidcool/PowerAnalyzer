@@ -1,0 +1,13 @@
+KP off false mode "CC" set 0.1 0.1
+Keithley "DCV" ['range_dci=3.1', 'autorange_dci=false', 'filter_dci=false', 'filter_dcv=false']
+k1 1 K1 closed (RELAY_CTRL high), discharge off, setpoint 0.000 V, OUT+ 0.070 V >
+no load, 2 V asked: Keithley 1.99984 V, KP 2.043 V
+"DCI" zero 0.0040 mA
+KP set 0.1 A: Keithley 97.863 mA, KP 100.0 mA 2.003 V
+   swapped to volts under load: 1.99542 V, KP 100.0 mA 2.008 V
+   back to amps: 96.188 mA
+KP set 0.3 A: Keithley 297.370 mA, KP 300.0 mA 1.934 V
+   swapped to volts under load: 1.98635 V, KP 299.0 mA 1.938 V
+   back to amps: 296.908 mA
+KP off false
+faults live : fonts counts : fonts=1 log : 1 entry 1 fonts warn arg 2 t 0s >

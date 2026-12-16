@@ -618,6 +618,7 @@
 #define CFG_ACQ_NOISE_MIN_MS        100u
 #define CFG_ACQ_NOISE_MAX_MS      20000u
 #define CFG_ACQ_LOG_MAX            2048u  /* 'log' snapshot, 4 B a sample */
+#define CFG_ACQ_TRIP_STRIDE          7u  /* guard trip trace: every 7th frame, 2048 in 17.9 ms. Odd, so both channels are in it */
 #define CFG_ACQ_LOG_LINES_PASS        1u  /* 'log' lines queued per task() pass at most: 8 held the loop over 0.64 ms */
 #define CFG_DMA_ACQ_TX_CH             7u  /* DMA1 ch7: CFG words to SPI2 DATAR, on TIM4 CC1 */
 #define CFG_DMA_ACQ_RX_CH             8u  /* DMA1 ch8: SPI2 DATAR to the ring, circular */

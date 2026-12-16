@@ -65,7 +65,7 @@ PlatformIO's "RAM" bar adds code and data together. <!-- opt-v3f --> Shared SRAM
 | `s_acqRx` | 32 KB | DMA1 ch8 (SPI2 RX) | 16384 frames, 20 ms at 800 kSPS, circular; ALLOW_RAM |
 | `s_acqTx` | 32 KB | V5F (plan), read by DMA1 ch7 (TIM4 CC1) | one CFG word per frame, circular; ALLOW_RAM |
 | `s_acqFlags` | 16 KB | V5F reader | channel and valid/drop/blank per frame, for `log` |
-| `s_acqLog` | 8 KB | V5F, `log <n>` | 2048-sample snapshot, printed line by line |
+| `s_acqLog` | 8 KB | V5F, `log <n>`, `log trip` | 2048-sample snapshot, printed line by line. A short guard trip keeps every 7th frame of the last 18 ms here |
 
 Smaller rings cost samples on a slow pass: the reader must stay within 16384 - 512 - 4 - 2048 frames (about
 17 ms) of the DMA or it skips ahead (FAULT_ACQ 4). Halving both rings saves 32 KB and leaves about 7 ms.

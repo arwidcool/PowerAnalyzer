@@ -207,7 +207,7 @@ uint16_t s_outPrev, s_outHi, s_outLast;
 uint32_t s_outN;
 
 /* log streaming */
-uint32_t s_logN, s_logPos;
+uint32_t s_logN, s_logPos, s_logStep = 1u, s_tripN;
 
 /* ---------------------------------------------------------------- small helpers */
 
@@ -782,6 +782,7 @@ void process(uint32_t i)
     const uint16_t code = s_acqRx[i & kMask];
     const uint8_t  ch   = chOf(s_acqTx[(i - s_lag) & kMask]);
     uint8_t        st   = kValid;
+    bool           sat  = false;
     if (before(i, s_validFrom)) {
         st = kDrop;
     } else {
@@ -799,8 +800,11 @@ void process(uint32_t i)
             s_epTail++;
         }
         /* IN0 reads only in low, IN1 in low and mid, IN2 always (a bypassed shunt reads near 0) */
-        if (ch < chFor(s_epCur.range) || (ch != CFG_ADC_CH_SHUNT_20MR && before(q, s_epCur.frame + CFG_ACQ_RANGE_SETTLE)) || code >= CFG_ACQ_SAT_CODE) {
+        if (ch < chFor(s_epCur.range) || (ch != CFG_ADC_CH_SHUNT_20MR && before(q, s_epCur.frame + CFG_ACQ_RANGE_SETTLE))) {
             st = kBlank;
+        } else if (code >= CFG_ACQ_SAT_CODE) {
+            st  = kBlank;   /* no measurement, but the current is at least this: the short guard must see it */
+            sat = true;
         }
     }
     s_acqFlags[i & kMask] = (uint8_t)(ch | (st << 4));
@@ -813,6 +817,10 @@ void process(uint32_t i)
     }
     if (st == kBlank) {
         s_blanks++;
+        if (sat) {
+            s_curSumNa += naOf(ch, code);
+            s_curN++;
+        }
         return;
     }
     statAdd(s_stat[ch], code);
@@ -1205,6 +1213,16 @@ PA_COLD void cmdAcq(uint8_t argc, char **argv)
 
 PA_COLD void cmdLog(uint8_t argc, char **argv)
 {
+    if (argc >= 2 && strcmp(argv[1], "trip") == 0) {
+        if (s_logN != 0u || s_tripN == 0u) {
+            Debug::printf(s_logN != 0u ? "  log busy\r\n" : "  no trip kept\r\n");
+            return;
+        }
+        s_logPos  = 0u;
+        s_logStep = CFG_ACQ_TRIP_STRIDE;
+        s_logN    = s_tripN;
+        return;
+    }
     char         *end = nullptr;
     const unsigned long n = argc >= 2 ? strtoul(argv[1], &end, 0) : 0u;
     if (argc < 2 || end == argv[1] || *end != '\0' || n == 0u || n > CFG_ACQ_LOG_MAX) {
@@ -1228,8 +1246,10 @@ PA_COLD void cmdLog(uint8_t argc, char **argv)
         const uint32_t i = from + k;
         s_acqLog[k]      = (uint32_t)s_acqRx[i & kMask] | ((uint32_t)s_acqFlags[i & kMask] << 16);
     }
-    s_logPos = 0u;
-    s_logN   = take;
+    s_logPos  = 0u;
+    s_logStep = 1u;
+    s_tripN   = 0u;   /* the same buffer */
+    s_logN    = take;
     Debug::printf("  log %lu samples, oldest first, %lu ns per frame\r\n", (unsigned long)take, (unsigned long)kFrameNs);
 }
 
@@ -1257,7 +1277,7 @@ void logTask()
             Fmt::format(q, sizeof(q), "%s", p);
         }
         Debug::printf("  %4lu %10s us  IN%u %5u  %s V  %s\r\n", (unsigned long)s_logPos,
-                      Debug::fixed(t, sizeof(t), (int32_t)(s_logPos * kFrameNs), 3), ch, code,
+                      Debug::fixed(t, sizeof(t), (int32_t)(s_logPos * s_logStep * kFrameNs), 3), ch, code,
                       Debug::fixed(v, sizeof(v), (int32_t)uv, 6), q);
         lines++;
         if (++s_logPos >= s_logN) {
@@ -1596,6 +1616,19 @@ bool read(uint8_t ch, Adc51701::DoneFn done, void *ctx)
     return true;
 }
 
+PA_COLD void keepTrip()
+{
+    if (!running() || s_logN != 0u || s_rd < CFG_ACQ_LOG_MAX * CFG_ACQ_TRIP_STRIDE) {
+        return;
+    }
+    const uint32_t from = s_rd - CFG_ACQ_LOG_MAX * CFG_ACQ_TRIP_STRIDE;
+    for (uint32_t k = 0u; k < CFG_ACQ_LOG_MAX; k++) {
+        const uint32_t i = (from + k * CFG_ACQ_TRIP_STRIDE) & kMask;
+        s_acqLog[k]      = (uint32_t)s_acqRx[i] | ((uint32_t)s_acqFlags[i] << 16);
+    }
+    s_tripN = CFG_ACQ_LOG_MAX;
+}
+
 bool readBusy() { return s_req.active || !running(); }
 
 bool takeCurrent(int32_t &ua)
@@ -1729,7 +1762,7 @@ void rangeChanged()
 
 PA_COLD_DATA const Console::Cmd cmds[] = {
     {"acq", "acq start|stop|status|stats|noise <ms>: TPC51701 stream", cmdAcq},
-    {"log", "log <n>: the last n acquisition samples", cmdLog},
+    {"log", "log <n> | trip: the last n samples, or the 18 ms before the last guard trip", cmdLog},
 };
 const uint8_t kCmdCount = (uint8_t)(sizeof(cmds) / sizeof(cmds[0]));
 

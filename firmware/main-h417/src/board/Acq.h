@@ -54,6 +54,8 @@ bool readBusy();
 
 /** Mean output current of every valid current sample since the last call, uA. false = none. */
 bool takeCurrent(int32_t &ua);
+/** Short guard trip: keep the last 18 ms of samples, printed by 'log trip'. */
+void keepTrip();
 /** OUT+ since the last call, every sample counted: high = the highest code two neighbouring samples both reached. */
 bool takeOut(uint16_t &high, uint16_t &last);
 
