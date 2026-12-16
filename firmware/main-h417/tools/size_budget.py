@@ -17,7 +17,7 @@ CONST_MAX = 1024
 
 # Regions from ldscripts/CH32H417_*_shared.ld: (start, length)
 CORES = {
-    "v3f": {"code": (0x20100000, 64 * 1024), "flash": (0x00000000, 128 * 1024), "data": (0x20110100, 448 * 1024 - 1024)},
+    "v3f": {"code": (0x20100000, 64 * 1024), "flash": (0x00002100, 128 * 1024 - 0x2100), "data": (0x20110100, 448 * 1024 - 1024)},
     "v5f": {"code": (0x200A0000, 128 * 1024), "flash": (0x00020000, 256 * 1024), "data": (0x200C0300, 256 * 1024 - 768)},
 }
 
@@ -110,6 +110,12 @@ def row(label, size, used, limit=None, note=""):
         (DIM + "  " + note + END) if note else ""))
 
 
+def loader_bytes(v3f_elf):
+    """flash bytes of loader.elf beside the V3F ELF (tools/image_pack.py builds it on every build)"""
+    elf = os.path.join(os.path.dirname(v3f_elf), "loader.elf")
+    return used_in(sections(elf), (0, 8 * 1024), True) if os.path.exists(elf) else 0
+
+
 def chip_summary(v3f_elf, v5f_elf):
     """Whole chip after both images are built: every block, both cores, used and free."""
     a, b = sections(v3f_elf), sections(v5f_elf)
@@ -121,6 +127,7 @@ def chip_summary(v3f_elf, v5f_elf):
     fl = (0x00000000, 960 * 1024)
     row("Flash", 960 * 1024, used_in(a, fl, True) + used_in(b, fl, True),
         note="slow, storage; 0x60000-0xEFFFF unassigned")
+    row("Update loader", 8 * 1024, loader_bytes(v3f_elf), LIMIT_PCT, "USB 2.0, src/loader, runs before both images")
     total = 896 * 1024
     ram = sum(used_in(x, r) for x, r in ((b, (0x200A0000, 128 * 1024)), (b, (0x200C0000, 256 * 1024)),
                                           (a, sh), (b, sh)))

@@ -71,11 +71,20 @@ void cmdStay(uint8_t, char **)   { conbatStayCommand(); }
 
 /* `reboot` is carried out by task() once the reply has left the TX ring, or after CFG_REBOOT_DRAIN_MS. */
 bool     s_rebootPending;
+bool     s_toLoader;        /* `update`: the reset goes to the USB update loader */
 uint32_t s_rebootAt;
 
 PA_COLD void cmdReboot(uint8_t, char **)
 {
     Debug::print("  rebooting\r\n");
+    s_rebootPending = true;
+    s_rebootAt      = Hal::millis() + CFG_REBOOT_DRAIN_MS;
+}
+
+PA_COLD void cmdUpdate(uint8_t, char **)
+{
+    s_toLoader = true;
+    Debug::print("  update loader: run tools/usb_update.py\r\n");
     s_rebootPending = true;
     s_rebootAt      = Hal::millis() + CFG_REBOOT_DRAIN_MS;
 }
@@ -125,6 +134,7 @@ const Cmd kBuiltins[] = {
     { "sleep",  "sleep now; 'sleep off' = no wake source", cmdSleep  },
     { "stay",   "cancel the service idle timer",          cmdStay   },
     { "reboot", "reset the MCU",                          cmdReboot },
+    { "update", "reset into the USB update loader",       cmdUpdate },
     { "ver",    "build id and uid",                       cmdVer    },
 };
 
@@ -233,6 +243,9 @@ void task()
 {
     Hal::dbgPoll();
     if (s_rebootPending && (Hal::dbgTxIdle() || (int32_t)(Hal::millis() - s_rebootAt) >= 0)) {
+        if (s_toLoader) {
+            Hal::rebootToLoader();
+        }
         Hal::reboot();
     }
     while (Hal::dbgAvailable() > 0) {

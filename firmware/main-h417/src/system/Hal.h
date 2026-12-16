@@ -46,6 +46,7 @@ void uid(uint32_t out[3]);
 uint32_t irqDisable();            /* returns the previous mask */
 void     irqRestore(uint32_t saved);
 void     reboot();
+void     rebootToLoader();   /* reset into the USB update loader (src/loader) */
 
 /*
  * Called from HardFault_Handler (Hal_arduino.cpp) with the faulting frame

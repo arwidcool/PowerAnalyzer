@@ -42,7 +42,7 @@
  *    so this is a pure addition with no risk of overlapping V5F's own
  *    memory.
  *
- * 3. RETAIN at 0x2017FD00 (512 B, shared SRAM, NOLOAD .noinit): board/Retain (fault log, boot table), kept over
+ * 3. RETAIN at 0x2017FD00 (496 B, shared SRAM, NOLOAD .noinit): board/Retain (fault log, boot table), kept over
  *    every reset but power-on. Same address as the region the V3F script reserves, so V3F data never overlaps it.
  *    V5F is the main core since 2026-12-14 and owns it.
  *
@@ -66,7 +66,7 @@ MEMORY
 	RAM_CODE (xrw) : ORIGIN = 0x200A0000, LENGTH = 128K                /*ITCM RAM for running code - fixed at ITCM's hardware max, see header comment*/
 	RAM (xrw) : ORIGIN = (0x200C0000+512+256), LENGTH = (256K-512-256) /*DTCM RAM for .data .bss section and other*/
 	RAM_LOAD (xrw) : ORIGIN = (0x200C0000+512), LENGTH = 256           /* RAM for .load section*/
-	RETAIN (xrw) : ORIGIN = 0x2017FD00, LENGTH = 512                   /* board/Retain: kept over every reset but power-on, never zeroed */
+	RETAIN (xrw) : ORIGIN = 0x2017FD00, LENGTH = 496                   /* board/Retain: kept over every reset but power-on, never zeroed */
 	MAILBOX (xrw) : ORIGIN = 0x2017FF00, LENGTH = 256                  /* fixed-address cross-core mailbox, shared with the V3F image */
 }
 

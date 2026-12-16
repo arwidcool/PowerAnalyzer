@@ -12,7 +12,7 @@ MCU built around **two independent RISC-V cores on one die**:
 | `mhartid` | `0` | `1` |
 | Interrupt nesting | 2 levels | 8 levels |
 | Private tightly-coupled RAM | none (uses shared SRAM) | 128 KB ITCM + 256 KB DTCM |
-| Own flash region | `0x00000000` - `0x0001FFFF` (128 KB) | `0x00020000` - `0x0005FFFF` (256 KB) |
+| Own flash region | `0x00002100` - `0x0001FFFF` (update loader and image record below it) | `0x00020000` - `0x0005FFFF` (256 KB) |
 | Zero-wait code+rodata ceiling | 128 KB (`RAM_CODE`, carved from its own SRAM share) | 128 KB (`RAM_CODE` = ITCM, physical hardware max) |
 
 Both cores run **completely separate firmware images** built from **separate
@@ -82,9 +82,13 @@ V5F checks the ack on its task pass and gives up after `CFG_REQ_TIMEOUT_MS`.
 **Lost core.** V5F raises `FAULT_V3F_LOST` when the beat stops for `CFG_V3F_LOST_MS`, and `FAULT_FONTS` when the
 font load fails. The output keeps working: protection never depends on V3F.
 
-**Memory.** No D-cache on V5F (RM 4.2.3.9), so the fence is all the ordering needed. RETAIN (0x2017FD00, 512 B) is
+**Memory.** No D-cache on V5F (RM 4.2.3.9), so the fence is all the ordering needed. RETAIN (0x2017FD00, 496 B) is
 `.noinit` in the V5F script and reserved in the V3F script. The V3F frame buffer and the 64 KB font buffer are in
 V3F data RAM, which DMA reaches.
+
+**Update loader.** The chip boots `src/loader` at flash 0. It checks both images against the record at 0x2000 and
+jumps to the V3F image at 0x2100 (`include/boot_map.h`). V5F waits in an ITCM loop until V3F wakes it at 0x20000.
+Report: `reports/USB2-loader-report.md`.
 
 ## 1. Can V5F be made the master and V3F the slave?
 

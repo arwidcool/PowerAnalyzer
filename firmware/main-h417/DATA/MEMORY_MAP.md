@@ -42,14 +42,17 @@ Facts that decide placement:
 
 | Region | Linker region | Size | Used | Free | Biggest users |
 |---|---|---|---|---|---|
-| Flash, V3F image | 0x00000-0x1FFFF | 128 KB | 21 KB (16.7 %) | 107 KB | <!-- opt-v3f --> |
+| Flash, update loader | 0x00000-0x01FFF | 8 KB | 3.5 KB (43.8 %) | 4.5 KB | `src/loader`, written only by the programmer, runs from shared SRAM 0x20100000 |
+| Flash, image record | 0x02000-0x020FF | 256 B | 64 B | | sizes, CRCs and version of both images (`include/boot_map.h`) |
+| Flash, V3F image | 0x02100-0x1FFFF | 119.75 KB | 21.5 KB (17.9 %) | 98 KB | <!-- opt-v3f --> |
 | Flash, V5F image | 0x20000-0x5FFFF | 256 KB | 100 KB (39 %) | 156 KB | of it 57 KB cold code and all strings that run and stay there (`.flashcode`, opt5) |
 | Flash, unassigned | 0x60000-0xEFFFF | 576 KB | 0 | 576 KB | free for calibration, settings, logs |
 | ITCM, V5F code | RAM_CODE (v5f) | 128 KB | 42 KB (33.1 %) | 86 KB | hot only: Acq, RangeCmp, UsbPd, Ads1115, Fmt, DisplayLink, ISRs (opt5, 12-15) |
 | DTCM, V5F data | RAM (v5f) | 255 KB | 115 KB (44.9 %) | 141 KB | S12 acquisition 88 KB (below), debug UART TX 8 KB, USB 6.5 KB, fault log 2 KB, stack 2 KB |
 | Shared, V3F code | RAM_CODE (v3f) | 64 KB | 20 KB (31.0 %) | 44 KB | <!-- opt-v3f --> Frame, Gfx, Home, Panel, SdCard |
 | Shared, V3F data | RAM (v3f) | 447 KB | 114 KB (25.5 %) | 333 KB | <!-- opt-v3f 12-15 --> band buffers 60 KB (no screen copy), font pack 48 KB |
-| Shared, RETAIN | 0x2017FD00 | 512 B | 308 B | | kept over resets |
+| Shared, RETAIN | 0x2017FD00 | 496 B | 308 B | | kept over resets |
+| Shared, loader request | 0x2017FEF0 | 16 B | 8 B | | `update` asks the loader to stay; survives a reset |
 | Shared, MAILBOX | 0x2017FF00 | 256 B | 236 B | | cross-core interface |
 
 PlatformIO's "RAM" bar adds code and data together. <!-- opt-v3f --> Shared SRAM in all: 26.3 % (137,900 B), was
@@ -148,7 +151,7 @@ Build 12-14 S16 against the S12 base: ITCM +2512 B, DTCM +6844 B, V5F flash imag
 | # | What | Why it matters |
 |---|---|---|
 | 1 | <!-- opt-v3f --> Done in code 12-15: band drawing, two 30 KB buffers, no screen copy (`display/Frame`). [HW] `lcd screen anim`, `shot` | Frees 240 KB. `shot` sends one band per request; `tools/shot_rx.py` stitches |
-| 2 | <!-- opt5 --> Done in code 12-15 (opt5): I-cache on for flash, cold code in `.flashcode`. [HW] check after the first flash: boot, `ver`, console speed, `acq stats` unchanged | No flash erase in either image (settings are in the EEPROM), so nothing stalls flash code. A future flash log must stop calls into flash code during an erase |
-| 3 | DBMODE not read | Sets flash size (960 or 480 KB), speed and erase page size |
+| 2 | <!-- opt5 --> Done in code 12-15 (opt5): I-cache on for flash, cold code in `.flashcode`. [HW] check after the first flash: boot, `ver`, console speed, `acq stats` unchanged | No flash erase in either image (settings are in the EEPROM), so nothing stalls flash code. Only the update loader erases flash, from RAM, before any image runs. A future flash log must stop calls into flash code during an erase |
+| 3 | DBMODE not read. The loader reads it itself and `usb_update.py info` prints the erase page | Sets flash size (960 or 480 KB), speed and erase page size |
 | 4 | Stacks are 2 KB per core, never measured | A stack overflow corrupts data silently. Needs a high-water check |
 | 5 | <!-- opt-v3f --> Done 12-15: font pack 48 KB for the 46.6 KB file | A bigger FONTS.BIN loads as "file too big": raise `CFG_FONT_PACK_MAX` with it |

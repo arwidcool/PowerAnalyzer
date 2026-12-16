@@ -63,7 +63,8 @@ Same structure as the Water Meter firmware projects:
 | `DATA/pin_expect.json` | expected level per net for the first-contact test, with the reason |
 | `src/test/min_v3f.cpp` | first-contact test, env `test_min`: V3F only, UART7 report, full pin table |
 | `DATA/` | datasheet and reference manual (Markdown), dual-core notes |
-| `ldscripts/` | per-core linker scripts. V3F flash 0x00000, V5F flash 0x20000, RETAIN 0x2017FD00, mailbox 0x2017FF00 |
+| `src/loader/` | the USB 2.0 update loader at flash 0: runs first, checks and starts the images. PC side `tools/usb_update.py`, numbers `include/boot_map.h` |
+| `ldscripts/` | per-core linker scripts. V3F flash 0x02100, V5F flash 0x20000, RETAIN 0x2017FD00, mailbox 0x2017FF00 |
 | `test/` | host tests: `host_tests.bat` |
 
 ## Rules
@@ -87,15 +88,21 @@ Same structure as the Water Meter firmware projects:
 - Both cores are built and flashed together. V3F wakes V5F at `Core_V5F_StartAddr` (0x00020000).
   The default env `main_v3f` builds `main_v5f` too and its upload writes both images in one OpenOCD session
   (`tools/dual_core_upload.py`), so PIO's Upload and Upload and Monitor are all it takes.
+- **Update loader** (`src/loader`, report `firmware/main-h417/reports/USB2-loader-report.md`): every build packs loader, record
+  and both images (`tools/image_pack.py`). Never flash one image alone: the record no longer matches and the
+  loader stays, output off. The same happens after F5 in the debugger. A normal flash repairs it.
+  After any change to `src/loader` or `include/boot_map.h`: `bash tools/loader_test.sh`.
+- While the loader runs with the USB-B cable in, the debug port is off. To use the programmer: unplug USB-B (the loader resets itself).
 - Both `main()`s call `__libc_init_array()` first. WCH's startup is C only and never runs C++ global constructors:
   without the call every global object (DebugSerial) is zero and the firmware hangs silently.
-- After any reset that is not power-on, V5F starts at address 0, in the V3F image. `src/boot/reset_v3f.S` parks
+- After any reset that is not power-on, V5F starts at address 0. The loader (`src/loader/start.S`) and `src/boot/reset_v3f.S` park
   every hart but 0 until V3F writes its start address. Keep it in every V3F env (`+<boot/>`).
 - Memory map follows WCH's EVT `Link_v3f.ld` (code 64 KB at 0x20100000, data from 0x20110100) plus the mailbox.
   `firmware/evt-dualcore` is WCH's own dual-core example on our console: flash it to prove the toolchain.
 - VIO18 is set in the V3F `main()` before any pin. The board hard-ties VIO18 to VDDIO, so the LDO goes off (111b).
 - `MOS_CTR1` (PA12) and `MOS_CTR2` (PA10) have no pull resistor: held low by the `pins safe` rung.
-- The two 0 R links from USB 2.0 to SWD (PB8, PB9) are not fitted, so USB-B and SWD can be used together.
+- The two 0 R links from USB 2.0 to SWD (PB8, PB9) are not fitted yet (HW-27: fitted last). Once fitted, unplug USB-B
+  to use SWD.
 - Cite nets, not designators. Designators get renumbered.
 - No warnings from our own code: `build_src_flags = -Wall -Wextra` stays.
 - Say what was not verified: `[V]` verified, `[I]` inferred, `[HW]` needs a board measurement.

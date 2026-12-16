@@ -6,6 +6,7 @@
 #if defined(CH32H417) && defined(Core_V5F)
 
 #include "board_pins.h"
+#include "boot_map.h"
 #include "system/Arduino_h417.h"
 #include "system/DbgUart_h417.h"
 #include "system/Hal.h"
@@ -45,9 +46,10 @@ Reset resetCause()
         if      (f & RCC_LOCKUPRSTF) s_cause = Reset::LowPower;
         else if (f & RCC_WWDGRSTF)   s_cause = Reset::Watchdog;
         else if (f & RCC_IWDGRSTF)   s_cause = Reset::Watchdog;
+        /* Before SFTRSTF: the update loader resets once more after a power-up with the USB-B cable in. */
+        else if (f & RCC_PORRSTF)    s_cause = Reset::PowerOn;
         else if (f & RCC_SFTRSTF)    s_cause = Reset::Software;
         else if (f & RCC_PINRSTF)    s_cause = Reset::Pin;
-        else if (f & RCC_PORRSTF)    s_cause = Reset::PowerOn;
         else                         s_cause = Reset::Unknown;
 
         RCC->RSTSCKR |= RCC_RMVF;
@@ -89,6 +91,15 @@ uint32_t irqDisable()
 void irqRestore(uint32_t saved) { __asm volatile("csrw 0x800, %0" : : "r"(saved)); }
 
 void reboot() { NVIC_SystemReset(); }
+
+void rebootToLoader()   /* src/loader reads the pair after the reset: include/boot_map.h */
+{
+    volatile uint32_t *const req = (volatile uint32_t *)BOOT_REQ_ADDR;
+    req[0] = BOOT_REQ_UPDATE;
+    req[1] = ~BOOT_REQ_UPDATE;
+    __asm volatile("fence");
+    NVIC_SystemReset();
+}
 
 __attribute__((weak)) void onFault(uint32_t, uint32_t, uint32_t, uint32_t, uint32_t) {}
 

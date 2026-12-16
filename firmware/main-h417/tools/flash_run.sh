@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Flash a V5F + V3F image pair, open serial, reset, print what the board says in the first SECONDS.
+# Flash a V5F + V3F image pair with the USB update loader in front (tools/image_pack.py), open serial, reset, print what the board says in the first SECONDS.
 # Usage: tools/flash_run.sh build|debug|build100|prev|known-good [SECONDS=8] [COMPORT=COM17]   (flashes the current build; explicit ELF paths must be in build_dir)
 set -u
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -36,11 +36,15 @@ for E in "$V5F" "$V3F"; do
   if [ -n "$NEWER" ]; then echo "REFUSED: $E is older than: $NEWER. Build first: pio run -e main_v3f" >&2; exit 3; fi
 done
 echo "image: $V5F ($(date -r "$V5F" '+%F %T')), $V3F ($(date -r "$V3F" '+%F %T'))"
+PACK="$(python "$HERE/image_pack.py" "$V3F" "$V5F" "$BD/flash")" || { echo "REFUSED: image_pack failed" >&2; exit 3; }
+W5="$(echo "$PACK" | tr -d '\r' | sed -n 1p)"; W3="$(echo "$PACK" | tr -d '\r' | sed -n 2p)"
+[ -f "$W5" ] && [ -f "$W3" ] || { echo "REFUSED: image_pack made no files" >&2; exit 3; }
+echo "writes: $W5, $W3"
 [ "${FLASH_CHECK_ONLY:-}" = 1 ] && exit 0
 B=~/.platformio/packages/tool-openocd-riscv-wch
 OCD() { "$B/bin/openocd.exe" -c "debug_level 1" -s "$B/bin" -s "$B/scripts" -f wch-dual-core.cfg \
         -c "gdb_port disabled; tcl_port disabled; telnet_port disabled" -c init "$@" -c shutdown < /dev/null 2>&1; }
-OCD -c halt -c "program $V5F verify" -c "program $V3F verify" | grep -E "Verified|Error"
+OCD -c halt -c "program $W5 verify" -c "program $W3 verify" | grep -E "Verified|Error"
 LOG="${TEMP:-/tmp}/flash_run.txt"; rm -f "$LOG"
 python "$HERE/serlive.py" "$PORT" "$SEC" "$LOG" > /dev/null 2>&1 & SP=$!; sleep 1
 OCD -c "reset run" | grep -E "Error"; wait $SP

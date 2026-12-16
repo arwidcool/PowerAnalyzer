@@ -691,3 +691,4 @@
 #define CFG_USB_LAP_MARGIN          512u  /* frame counted bad if sent later than its overwrite less this */
 #define CFG_USB_MAGIC        0x31534150u  /* "PAS1" */
 #define CFG_USB_PROTO                1u
+                                                     

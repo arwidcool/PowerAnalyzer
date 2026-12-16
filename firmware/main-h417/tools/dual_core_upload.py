@@ -1,15 +1,20 @@
 """main_v3f (and test_soak, via custom_v5f_env): Build also builds main_v5f, and Upload writes BOTH images in one OpenOCD session.
 
 Why: PIO runs `monitor` straight after each env's upload, so "Upload and Monitor" over two envs stops in the
-monitor before the second core is flashed. Here one upload writes V5F (0x20000) and V3F (0x00000), verifies
-both, then resets once, so V3F boots with its V5F image already in place.
+monitor before the second core is flashed. Here one upload writes V5F (0x20000), then update loader + record + V3F
+(0x00000) from tools/image_pack.py, verifies both, then resets once. The build also makes firmware.pau for
+tools/usb_update.py.
 """
 import os
 import subprocess
+import sys
 
 Import("env")
 
 V5F_ENV = env.GetProjectOption("custom_v5f_env", "main_v5f")   # the V5F env this V3F env pairs with
+sys.path.insert(0, os.path.join(env.subst("$PROJECT_DIR"), "tools"))
+import image_pack  # noqa: E402
+
 v5f_elf = env.subst("$PROJECT_BUILD_DIR/%s/${PROGNAME}.elf" % V5F_ENV).replace("\\", "/")
 
 
@@ -22,13 +27,20 @@ def build_v5f(*_args, **_kwargs):
         env.Exit(1)
 
 
+def pack(*_args, **_kwargs):
+    print(image_pack.pack(env.subst("$BUILD_DIR/${PROGNAME}.elf"), v5f_elf, env.subst("$BUILD_DIR"))[1])
+
+
 env.AddPostAction("checkprogsize", build_v5f)   # runs on every build, even when V3F is up to date
+env.AddPostAction("checkprogsize", pack)
 env.AddPreAction("upload", build_v5f)
+env.AddPreAction("upload", pack)
 
 flags = list(env["UPLOADERFLAGS"])
 one = "program {$SOURCE} verify reset"
 if one not in flags:
     raise SystemExit("dual_core_upload.py: the ch32v platform's upload command changed; update this script")
 i = flags.index(one)
-flags[i:i + 1] = ["program {%s} verify" % v5f_elf, "-c", one]
+hexes = [env.subst("$BUILD_DIR/" + n).replace("\\", "/") for n in ("flash_v5f.hex", "flash_v3f.hex")]
+flags[i:i + 1] = ["program {%s} verify" % hexes[0], "-c", "program {%s} verify reset" % hexes[1]]
 env.Replace(UPLOADERFLAGS=flags)
