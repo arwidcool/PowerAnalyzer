@@ -1,0 +1,32 @@
+## auto 100 mA to    1 V: OUT+ None V, closest to a trip 0.462 V, ok
+## auto 100 mA to    5 V: OUT+ None V, closest to a trip 0.517 V, ok
+## auto 100 mA to    0 V: OUT+ None V, closest to a trip 0.432 V, ok
+## auto 100 mA to   10 V: OUT+ None V, closest to a trip 0.462 V, ok
+## auto 100 mA to   15 V: OUT+ 15.018 V, closest to a trip 0.785 V, ok
+## auto 100 mA to    0 V: OUT+ None V, closest to a trip 0.450 V, ok
+## auto 100 mA to   14 V: OUT+ None V, closest to a trip 0.461 V, ok
+## auto 100 mA to    0 V: OUT+ None V, closest to a trip 0.450 V, ok
+## high 1000 mA to    1 V: OUT+ None V, closest to a trip 0.428 V, ok
+## high 1000 mA to    5 V: OUT+ None V, closest to a trip 0.517 V, ok
+## high 1000 mA to    0 V: OUT+ None V, closest to a trip 0.422 V, ok
+## high 1000 mA to   10 V: OUT+ 10.011 V, closest to a trip 0.428 V, ok
+## high 1000 mA to   15 V: OUT+ 15.019 V, closest to a trip 0.785 V, ok
+## high 1000 mA to    0 V: OUT+ None V, closest to a trip 0.423 V, ok
+## high 1000 mA to   14 V: OUT+ 14.011 V, closest to a trip 0.428 V, ok
+## high 1000 mA to    0 V: OUT+ None V, closest to a trip 0.423 V, ok
+## auto 20 mA to    1 V: OUT+ None V, closest to a trip 0.462 V, ok
+## auto 20 mA to    5 V: OUT+ None V, closest to a trip 0.517 V, ok
+## auto 20 mA to    0 V: OUT+ None V, closest to a trip 0.430 V, ok
+## auto 20 mA to   10 V: OUT+ 10.012 V, closest to a trip 0.462 V, ok
+## auto 20 mA to   15 V: OUT+ None V, closest to a trip 0.785 V, ok
+## auto 20 mA to    0 V: OUT+ None V, closest to a trip 0.450 V, ok
+## auto 20 mA to   14 V: OUT+ 14.017 V, closest to a trip 0.461 V, ok
+## auto 20 mA to    0 V: OUT+ None V, closest to a trip 0.450 V, ok
+## k1 1 K1 closed (RELAY_CTRL high), discharge off, setpoint 0.000 V, OUT+ 0.037 V >
+## K1 closed to    1 V: OUT+ None V, closest to a trip 0.461 V, ok, Keithley 1.01131491
+## K1 closed to    5 V: OUT+ None V, closest to a trip 0.516 V, ok, Keithley 5.01579785
+## K1 closed to   10 V: OUT+ 10.014 V, closest to a trip 0.632 V, ok, Keithley 10.0153548
+## K1 closed to   15 V: OUT+ None V, closest to a trip 0.782 V, ok, Keithley 15.0084315
+## K1 closed to    5 V: OUT+ None V, closest to a trip 0.645 V, ok, Keithley 5.01612214
+## K1 closed to    0 V: OUT+ None V, closest to a trip 0.498 V, ok, Keithley 0.0366004041
+## e | n EN_LMR low (buck off), PG_LMR low, EN_COS low (LDO off) > faults live : none counts : fonts=1 log : 0 entrie

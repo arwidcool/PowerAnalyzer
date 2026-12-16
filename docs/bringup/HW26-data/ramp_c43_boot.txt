@@ -1,0 +1,57 @@
+## LDO not on 
+## LDO not on 
+## LDO not on  PowerAnalyzer SMU                    HW  Main board V1.0
+ FW 0.1.0+f1a0ab8-dirty   built Dec 16 2026 07:01:04
+ MCU CH32H417QEU6  UID 50030078-A4E7546C-E339E339
+ IMG 275080 B  CRC 6CC1C713
+> faults
+  live   : fonts 
+  counts : fonts=1 
+  log    : 1 entry
+   1  fonts            warn  arg 2  t 0s
+> clear
+  live faults and log cleared; counters kept
+> vout 0
+  vout 0.000 V -> VSET code 0, ramps at 1.000 V/ms (uncalibrated)
+> range high
+  pump off, range high (both bypasses on, 20 mR) | HIGH_CMP high, MID_CMP high: low, CHR_PMP_VCC no reading
+> en lmr 1
+  EN_LMR high (buck on), PG_LMR low, EN_COS low (LDO off)
+> iset ma 100
+  ISET code 269  expect ISET 0.164184 V  CC_REF 0.090219 V  (DAC reads 269)
+> en cos 1
+  refused: PG_LMR low
+  EN_LMR high (buck on), PG_LMR low, EN_COS low (LDO off)
+> clear
+  live faults and log cleared; counters kept
+> vout 0
+  vout 0.000 V -> VSET code 0, ramps at 1.000 V/ms (uncalibrated)
+> range auto
+  pump off, range auto (comparators) | HIGH_CMP high, MID_CMP high: low, CHR_PMP_VCC no reading
+> en lmr 1
+  EN_LMR high (buck on), PG_LMR low, EN_COS low (LDO off)
+> iset ma 100
+  ISET code 269  expect ISET 0.164184 V  CC_REF 0.090219 V  (DAC reads 269)
+> en cos 1
+  refused: PG_LMR low
+  EN_LMR high (buck on), PG_LMR low, EN_COS low (LDO off)
+> clear
+  live faults and log cleared; counters kept
+> vout 0
+  vout 0.000 V -> VSET code 0, ramps at 1.000 V/ms (uncalibrated)
+> range high
+  pump off, range high (both bypasses on, 20 mR) | HIGH_CMP high, MID_CMP high: low, CHR_PMP_VCC no reading
+> en lmr 1
+  EN_LMR high (buck on), PG_LMR low, EN_COS low (LDO off)
+> iset ma 100
+  ISET code 269  expect ISET 0.164184 V  CC_REF 0.090219 V  (DAC reads 269)
+> en cos 1
+  refused: PG_LMR low
+  EN_LMR high (buck on), PG_LMR low, EN_COS low (LDO off)
+> 
+  PG_LMR HIGH, 7 ms after EN_LMR went high
+
+## auto 0 to 14 V, limit 1000 mA: 7:1.09 10:2.95 13:5.26 18:8.14 20:11.57 20:12.59 26:13.34 26:13.70 31:13.80 36:13.89 36:13.95 38:13.96 41:13.98 43:13.98 50:13.99 50:13.99 54:13.99 58:14.00 66:14.00 68:14.00 75:14.01 75:14.00 77:14.01 79:14.01 83:14.01 86:14.01 88:14.01 93:14.01 95:14.01 98:14.01 103:14.01 114:14.01 114:14.01 117:14.01 119:14.01 122:14.01 124:14.01 128:14.01 138:14.01 140:14.01 145:14.01 147:14.01 152:14.01 155:14.01 155:14.01 157:14.01 160:14.01 165:14.01 168:14.01 171:14.01 174:14.01 180:14.01 183:14.01 183:14.01 185:14.01 187:14.01 193:14.01 198:14.01 198:14.01 200:14.01 203:14.01 206:14.01 208:14.01 214:14.01 216:14.01 220:14.01 220:14.01 228:14.01 228:14.01 230:14.01 233:14.01 236:14.01 238:14.01 243:14.01 245:14.01 248:14.01 253:14.01 280:14.01 311:14.01 340:14.01 370:14.01 401:14.01 433:14.01 460:14.01 490:14.01 522:14.02 582:14.01 612:14.02 612:14.01 641:14.01 671:14.01 730:14.01 730:14.01 760:14.01 790:14.02 820:14.02 882:14.01 882:14.01 912:14.01 940:14.01 970:14.01 1001:14.01 1031:14.01 1061:14.02 1090:14.01 1120:14.01 1150:14.01
+    dc 3 > IN3 LDO_VOLT code 56572 2.158050 V OUT+ 14.015 V vset VSET code 58879 sent expect 2.246055 V (writes 402, held near OUT+ 0 times, SCK 12500 kHz) > | faults live : none counts : fonts=1 log : 0 entries >
+## cores: cores V5F 400 MHz V3F 200 MHz display up beat 40452 mailbox ok >
+## off
