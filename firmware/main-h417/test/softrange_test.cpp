@@ -125,6 +125,15 @@ int main()
         printf("  %.0f uF, asleep to over 50 mA: HIGH %.1f us after the first sample over the limit at most\n", cx * 1e6, worst);
         CHECK(worst <= 12.5, "too slow");
     }
+    int most = 0;   /* a plain resistor right at the 40 mA limit, 0.5 s each, from asleep and from 1 A */
+    for (int k = 0; k <= 160; k++) {
+        const double i = 36e-3 + .05e-3 * k;
+        Sim q; q.r = (k & 1) ? 2 : 0; q.v = ((k & 1) ? 1. : 5e-6) * kR[q.r]; q.run((k & 1) ? 1. : 5e-6, 100.);
+        q.run(i, 500000.);
+        CHECK(q.r != 0 && q.ups <= 4, "%.2f mA steady: range %d, %d ups in 0.5 s", i * 1e3, q.r, q.ups);
+        most = q.ups > most ? q.ups : most;
+    }
+    printf("  36 to 44 mA steady, 161 loads: at most %d ups in 0.5 s\n", most);
     Sim p;   /* a load that wakes every 5 ms */
     for (int k = 0; k < 200; k++) { p.run(5e-6, 5000.); CHECK(p.r == 0, "pulse %d: not in LOW", k); p.run(.05, 300.); }
     printf(fails ? "SOFTRANGE FAIL: %d\n" : "SOFTRANGE PASS\n", fails);

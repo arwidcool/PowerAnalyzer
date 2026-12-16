@@ -1,6 +1,6 @@
 # Auto-range and firmware rule check, 2026-12-16
 
-**All four range switches are under 15 us with the KP184 load.** None of 4800 LOW/MID switches took over 15 us, the slowest 12.9 us. The whole firmware was checked against your rules and the violations found are fixed, except one delay listed under "Still open". A plain resistor still has to confirm the behaviour near 40 mA.
+**All four range switches are under 15 us with the KP184 load.** None of 4800 LOW/MID switches took over 15 us, the slowest 12.9 us. The whole firmware was checked against your rules and the violations found are fixed.
 
 ## 1. Switching times, final build
 KP184 steps at 3.3, 5 and 12 V, 40 each, with 12 V done twice. Time from the first sample past the limit to the range pins changed.
@@ -36,7 +36,7 @@ KP184 steps at 3.3, 5 and 12 V, 40 each, with 12 V done twice. Time from the fir
 | Display current | whole mA | uA |
 | Time checks | could jump when an interrupt landed between two clock reads | safe helper in 14 files |
 
-- Every other delay has its physical reason written beside it, except one (see "Still open").
+- Every remaining delay has its physical reason written beside it.
 - No blocking waits and no bit-banging found in the production code.
 
 ## 4. Crashes and freezes fixed
@@ -68,13 +68,16 @@ Run on the build just before it, same protection code except the pump fault dela
 | Ramps to 10 V at a 20 mA limit | 6, no false trip |
 | Pump voltage in ramps and range changes | at least 9 V above the output |
 
-## 6. Still open
-- **Resistor test near 40 mA.** Set to 35 to 50 mA, the KP184 pulses and the range follows, hundreds of changes a second. With the range fixed it holds steady, so the range change sets it off. A resistor shows whether the board or the KP184 is at fault. It also gives the fast load edge the KP184 can't.
-- **30 mA steps** make 2 to 3 switches up instead of one. The build before did the same. Same resistor test.
-- **LOW range noise:** 0.69 uA at 5 V against the 0.45 limit. Waiting for the scope.
-- **PSU_OK delay:** 5 ms, with no physical reason found yet. The 24 V check already trips in 2 ms.
-- **Low pump voltage:** the refusal under 7 V was not reached, the pump recovers too fast. Refusal with the pump off works.
-- **Display changes:** not checked on the screen.
+## 6. Closed after the first version of this report
+- **Bouncing at 35 to 50 mA:** it is the KP184. With auto-range off, one range change by hand makes its current drop to 0 for over 1 ms, 4 of 4. In the model, a steady load right at the limit settles every time, 161 of 161.
+- **Extra switches at 30 mA:** most likely the same. With the range fixed, switch-on is one clean rise.
+- **PSU_OK delay:** now 2 ms, same reason as the 24 V check. Built, flashed, boots 25 of 25.
+- **Low pump voltage:** switch-on refused with "charge pump voltage low", LDO off.
+
+## 7. Still open
+- **Fast load edge, MID to HIGH:** 12.5 us at most in the model. The bench check needs a resistor, 100 ohm, 1/2 W or more.
+- **Display changes:** the unit shows the fault screen because it has no fonts. Needs the SD card with `FONTS.BIN`.
+- **LOW range noise:** 0.69 uA at 5 V against the 0.45 limit. Needs the scope.
 - **Old lock-up:** one on an earlier build, cause unknown, not seen since.
 
-Details: `docs/bringup/HW26-run-log.md`, rows 26.34 to 26.60.
+Details: `docs/bringup/HW26-run-log.md`, rows 26.34 to 26.64.

@@ -524,7 +524,7 @@
 #define CFG_SUPPLY_PERIOD_MS       10u   /* TPC51701 read: each one takes an OUT+ sample from OVP. PA6 (RailMon) watches all the time */
 #define CFG_SUPPLY_RAIL_MS          2u   /* PA6 under CFG_SUPPLY_LOW_MV this long: fault. Over the dip of a load step [I] */
 #define CFG_SUPPLY_MAX_AGE_MS     100u   /* a reading older than this is not used */
-#define CFG_SUPPLY_OK_MS            5u   /* PSU_OK low this long: fault */
+#define CFG_SUPPLY_OK_MS            CFG_SUPPLY_RAIL_MS   /* PSU_OK low this long: fault. Same 24 V input as PA6, same load step dip */
 #define CFG_SUPPLY_PG_MS           30u   /* PG_LMR low this long after it was high: fault (tracking dip is 9 ms, S4) */
 
 /* ============================================================ */
