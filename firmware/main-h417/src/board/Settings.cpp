@@ -51,6 +51,8 @@ const Field kFields[] = {
     {"range", &s_d.rangeMode, 3},
     {"disp", &s_d.display, 255},
     {"log", &s_d.logging, 1},
+    {"limlow", &s_d.limLow, CFG_RLIM_LOW_MAX_UA / 10},
+    {"limmid", &s_d.limMid, CFG_RLIM_MID_MAX_MA},
 };
 
 }  // namespace
@@ -75,6 +77,16 @@ PA_COLD bool setNet(uint32_t ip, uint32_t mask)
     }
     s_d.ip   = ip;
     s_d.mask = mask;
+    return Store::save(s_rec, onSave);
+}
+
+PA_COLD bool setRange(uint8_t low10Ua, uint8_t midMa)
+{
+    if (Store::busy()) {
+        return false;
+    }
+    s_d.limLow = low10Ua;
+    s_d.limMid = midMa;
     return Store::save(s_rec, onSave);
 }
 

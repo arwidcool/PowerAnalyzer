@@ -137,7 +137,7 @@ def chip_summary(v3f_elf, v5f_elf):
 
 
 # ==== opt5: names that must never run from flash: interrupt handlers and task() bodies (MEMORY_MAP rule 2) ====
-HOT_NAME = re.compile(r"(IRQHandler|_Handler|^(.*::)?task\(\))$")
+HOT_NAME = re.compile(r"(IRQHandler|_Handler|^(.*::)?(?!coldTask)\w*[tT]ask\(.*\))$")   # coldTask: on events only
 
 
 def hot_in_flash(elf, region):
@@ -149,6 +149,18 @@ def hot_in_flash(elf, region):
             out.append(p[2])
     return out
 # ==== end opt5 ====
+
+
+def divides(elf):
+    """functions holding a hardware divide. The V5F must have none: src/system/SoftDiv.h"""
+    out, name = [], "?"
+    for line in run([tool("objdump"), "-d", elf]).splitlines():
+        m = re.match(r"[0-9a-f]+ <(.+)>:$", line)
+        if m:
+            name = m.group(1)
+        elif re.search(r"\t(divu?|remu?|fdiv\.s|fsqrt\.s)\t", line) and name not in out:
+            out.append(name)
+    return out
 
 
 def check(elf, core=None):
@@ -176,6 +188,9 @@ def check(elf, core=None):
         for name in hot_in_flash(elf, reg["flash"]):
             bad.append("hot code %s is in flash (.flashcode): remove PA_COLD from it" % name)
     # ==== end opt5 ====
+    if core == "v5f":
+        for name in divides(elf):
+            bad.append("hardware divide in %s: an interrupt during it stops the V5F (src/system/SoftDiv.h)" % name)
     other = used_in(secs, (0x2017FD00, 768))
     if other:
         row("Mailbox + retain", 768, other, None, "fixed addresses")

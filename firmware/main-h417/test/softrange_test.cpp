@@ -1,0 +1,112 @@
+/* softrange_test.cpp - host test of board/SoftRange.h on a model of the output: 47 uF on OUT+ after the shunts, noise as
+ * measured at 15 V (HW-26 26.21), one current sample every 2.5 us, the trip 3 us after the sample, 7.5 us blind after a
+ * change. Checks: never more than one range per change, no bouncing on any steady load, and the time down. */
+#include <initializer_list>
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+#include "board/SoftRange.h"
+
+static int fails;
+#define CHECK(c, ...) do { if (!(c)) { fails++; printf("FAIL line %d: ", __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
+
+static const double kR[3] = {202., 2.02, .022}, kNoise[3] = {2e-6, 45e-6, 3.5e-3};
+static const double kLsb[3] = {2.5 / 65536 / 4000., 2.5 / 65536 / 40., 2.5 / 65536 / .4};   /* A per code */
+static const double kZero = 2621.;   /* 100 mV pedestal */
+static double gauss() { double s = 0; for (int i = 0; i < 12; i++) s += rand() / (double)RAND_MAX; return s - 6.; }
+
+struct Sim {
+    SoftRange s;
+    int       r = 2, ups = 0, downs = 0, blind = 0, n = 0;
+    double    v = 0., c = 47e-6, t = 0., tr = 0., limLow = 400e-6, limMid = 40e-3, tLow = -1., tMid = -1.;
+    uint16_t  w[4] = {};
+    static uint16_t code(int rg, double i) { const double k = kZero + i / kLsb[rg]; return (uint16_t)(k < 1. ? 1. : k > 65535. ? 65535. : k); }
+    SoftRange::Lim lim(int rg) const
+    {
+        const double l = rg == 1 ? limLow : limMid, m = rg == 1 ? CFG_SOFT_FAST_LOW_UA * 1e-6 : CFG_SOFT_FAST_MID_UA * 1e-6;
+        const double f = fmin(l * CFG_SOFT_FAST_PCT / 100., l - m);
+        return {code(rg, 0.), code(rg, f), code(rg, l * CFG_FINE_IN_PCT / 100.),
+                code(rg, fmin(l * CFG_SOFT_QUICK_PCT / 100., l - CFG_SOFT_QUICK_LOW_UA * 1e-6))};
+    }
+    void go(int to, bool down)
+    {
+        CHECK(abs(to - r) == 1, "skipped a range");
+        s.enter(down && r == 2 ? SoftRange::From::High : SoftRange::From::Other);
+        r = to; tr = t; blind = 3; n = 0; w[0] = w[1] = w[2] = w[3] = 0;
+        if (down) { downs++; if (to == 0) tLow = t; else tMid = t; } else ups++;
+    }
+    void run(double load, double us)
+    {
+        for (const double end = t + us; t < end; t += 2.5) {
+            const double vf = load * kR[r];
+            v = vf + (v - vf) * exp(-2.5e-6 / (kR[r] * c));
+            if (blind) { blind--; continue; }
+            const double i = v / kR[r] + kNoise[r] * gauss();
+            const double up = r == 0 ? limLow : r == 1 ? (t - tr < 2000. ? 58e-3 : limMid) : 1e9;
+            if (i > up) { go(r + 1, false); continue; }
+            w[n & 3] = code(r, i);
+            n++;
+            if (r != 0 && (n & 1) == 0 && s.step(w, (n & 3) == 0, r == 1, lim(r))) go(r - 1, true);
+        }
+    }
+};
+
+int main()
+{
+    for (int c = 0; c < 3; c++) {
+        const double ll = c == 1 ? 200e-6 : c == 2 ? 450e-6 : 400e-6, lm = c == 1 ? 20e-3 : c == 2 ? 50e-3 : 40e-3;
+        for (double i = 1e-6; i < .2; i *= 1.07) {
+            Sim q; q.limLow = ll; q.limMid = lm;
+            q.run(1., 200.); q.run(i, 200000.);   /* 1 A, then a steady load */
+            const int want = i < ll * .85 ? 0 : i > ll * 1.05 && i < lm * .85 ? 1 : i > lm * 1.05 ? 2 : -1;
+            CHECK(want < 0 || q.r == want, "%.4g mA, limits %.0f uA %.0f mA: range %d, wanted %d", i * 1e3, ll * 1e6, lm * 1e3, q.r, want);
+            CHECK(q.ups <= 2, "%.4g mA, limits %.0f uA %.0f mA: %d ups, bounces", i * 1e3, ll * 1e6, lm * 1e3, q.ups);
+        }
+    }
+    double sumM = 0, maxM = 0, sumL = 0, maxL = 0;
+    for (int k = 0; k < 500; k++) {   /* 100 mA for 200 us, then asleep at 5 uA */
+        Sim q; q.run(.1, 200.);
+        const double t0 = q.t;
+        q.run(5e-6, 3000.);
+        CHECK(q.r == 0 && q.ups == 0, "sleep: range %d, %d ups", q.r, q.ups);
+        sumM += q.tMid - t0; maxM = fmax(maxM, q.tMid - t0); sumL += q.tLow - t0; maxL = fmax(maxL, q.tLow - t0);
+    }
+    printf("  100 mA to 5 uA: MID after %.1f us (worst %.1f), LOW after %.1f us (worst %.1f)\n", sumM / 500, maxM, sumL / 500, maxL);
+    CHECK(maxM <= 15. && maxL <= 80., "too slow");
+    for (double cx : {30e-6, 150e-6, 500e-6}) {   /* more or less capacitance, the DUT's own */
+        for (double i : {.6e-3, 1e-3, 3e-3, 10e-3}) {
+            Sim q; q.c = cx; q.run(.2, 500.); q.run(i, 300000.);
+            CHECK(q.r == 1 && q.ups <= 2, "%.0f uF, %.1f mA: range %d, %d ups", cx * 1e6, i * 1e3, q.r, q.ups);
+        }
+    }
+    maxL = 0;
+    for (int k = 0; k < 500; k++) {   /* MID to LOW: 5 mA, then asleep at 5 uA; a DAC write hides 5 us around the drop */
+        Sim q; q.r = 1; q.tr = -5000.; q.v = 5e-3 * kR[1]; q.run(5e-3, 3000. + 2.5 * (k & 7)); const double t0 = q.t;
+        if (k & 1) { q.blind = 2; q.w[0] = q.w[1] = q.w[2] = q.w[3] = 0; }
+        q.v = 5e-6 * kR[1]; q.run(5e-6, 100.);
+        CHECK(q.r == 0 && q.ups == 0, "5 mA to sleep: range %d, %d ups", q.r, q.ups);
+        maxL = fmax(maxL, q.tLow - t0);
+    }
+    printf("  5 mA to 5 uA, step: LOW after %.1f us at most\n", maxL);
+    CHECK(maxL <= 12.5, "too slow");
+    for (double i : {.43e-3, .6e-3}) {   /* just over the limit for 60 s: never down */
+        Sim q; q.r = 1; q.tr = -5000.; q.v = i * kR[1]; q.run(i, 6e7);
+        CHECK(q.downs == 0, "%.2f mA: %d downs in 60 s", i * 1e3, q.downs);
+    }
+    {   /* the first two samples after a DAC pause, 10 million pauses (17 minutes of ramp) */
+        Sim q; const SoftRange::Lim l = q.lim(1); int low = 0;
+        for (int k = 0; k < 10000000; k++) {
+            const uint16_t a = Sim::code(1, .43e-3 + kNoise[1] * gauss()), b = Sim::code(1, .43e-3 + kNoise[1] * gauss());
+            low += q.s.afterPause(0u, a, true, l) || q.s.afterPause(a, b, true, l);
+        }
+        CHECK(low == 0, "0.43 mA after a DAC pause: %d downs", low);
+        CHECK(q.s.afterPause(0u, Sim::code(1, 5e-6), true, l), "sleep after a DAC pause: not down on the first sample");
+        CHECK(q.s.afterPause(Sim::code(1, .2e-3), Sim::code(1, .2e-3), true, l), "0.2 mA after a DAC pause: not down on two");
+        CHECK(!q.s.afterPause(0u, 0u, true, l), "no sample: down");
+    }
+    Sim p;   /* a load that wakes every 5 ms */
+    for (int k = 0; k < 200; k++) { p.run(5e-6, 5000.); CHECK(p.r == 0, "pulse %d: not in LOW", k); p.run(.05, 300.); }
+    printf(fails ? "SOFTRANGE FAIL: %d\n" : "SOFTRANGE PASS\n", fails);
+    return fails != 0;
+}

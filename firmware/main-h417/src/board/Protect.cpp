@@ -18,6 +18,7 @@
 #include "board_faults.h"
 #include "board_pins.h"
 #include "pa_cold.h"
+#include "pa_age.h"
 
 namespace {
 
@@ -139,7 +140,7 @@ bool Protect::foldArmed() { return s_foldOn && SourceEnable::cosOn() && Relay::k
 
 bool Protect::vinMv(uint32_t &mv, uint32_t maxAgeMs)
 {
-    if (!s_haveVin || (uint32_t)(millis() - s_vinMs) > maxAgeMs) {
+    if (!s_haveVin || msSince(s_vinMs) > maxAgeMs) {
         return false;
     }
     mv = s_vinMv;
@@ -188,7 +189,7 @@ void Protect::task()
         s_reqMs   = now;
     }
     uint32_t pa6;
-    if ((!s_haveVin || (uint32_t)(now - s_vinMs) > CFG_SUPPLY_MAX_AGE_MS) && RailMon::vinMv(pa6, CFG_RAILS_MAX_AGE_MS)) {
+    if ((!s_haveVin || msSince(s_vinMs) > CFG_SUPPLY_MAX_AGE_MS) && RailMon::vinMv(pa6, CFG_RAILS_MAX_AGE_MS)) {
         s_vinMv   = pa6;   /* S15: the TPC51701 reading is missing: the MCU's own PSU_VMON reading stands in */
         s_vinMs   = now;
         s_haveVin = true;

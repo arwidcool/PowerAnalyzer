@@ -18,6 +18,7 @@
 #include "board_faults.h"
 #include "board_pins.h"
 #include "pa_cold.h"
+#include "pa_age.h"
 
 namespace {
 
@@ -278,7 +279,7 @@ void Relay::task()
     }
     switch (s_dis) {
     case Dis::Settle:
-        if (now - s_disMs >= CFG_DISCHARGE_RLY1_MS) {
+        if (msSince(s_disMs) >= CFG_DISCHARGE_RLY1_MS) {
             digitalWrite(PIN_RLY_FET, HIGH);
             s_dis   = Dis::On;
             s_onMs  = now;
@@ -286,7 +287,7 @@ void Relay::task()
         }
         break;
     case Dis::On:
-        if (now - s_onMs >= CFG_DISCHARGE_MAX_MS) {
+        if (msSince(s_onMs) >= CFG_DISCHARGE_MAX_MS) {
             startRelease("time-out");
             Fault::raise(FAULT_DISCHARGE, (uint16_t)(s_haveSense && s_senseMv > 0 ? s_senseMv : 0),
                          faultRuntimeSeverity(FAULT_DISCHARGE));
@@ -295,7 +296,7 @@ void Relay::task()
         }
         break;
     case Dis::Release:
-        if (now - s_disMs >= CFG_DISCHARGE_FET_OFF_MS) {
+        if (msSince(s_disMs) >= CFG_DISCHARGE_FET_OFF_MS) {
             digitalWrite(PIN_RELAY_CTRL_FET, LOW);   /* RLY1 after the FET */
             s_dis = Dis::Idle;
             char a[12];

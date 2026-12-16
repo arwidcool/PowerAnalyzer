@@ -1,5 +1,7 @@
 # F20: the finest range that fits, held by firmware
 
+**Replaced 12-16 by the software range: [auto-range report](F20b-overnight-report.md). The text below is history.**
+
 Written 12-16. Three variants build, no warnings, host tests PASS, not flashed. [V] measured, [M] BetterSPICE, [I] calculated, [HW] bench check open.
 Replaces board changes HW-1, HW-3 and HW-4 (owner, 12-16: the current sensing is not rewired).
 

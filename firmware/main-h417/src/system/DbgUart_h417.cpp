@@ -1,5 +1,6 @@
 #if defined(CH32H417) && defined(Core_V5F)
 
+#include "pa_irq.h"
 #include "system/DbgUart_h417.h"
 
 #include <string.h>
@@ -67,7 +68,7 @@ void irqOn(uint32_t gie) { __asm volatile("csrw 0x800, %0" : : "r"(gie)); }
 
 }  // namespace
 
-extern "C" void DMA1_Channel1_IRQHandler(void) __attribute__((interrupt("WCH-Interrupt-fast")));
+extern "C" void DMA1_Channel1_IRQHandler(void) PA_IRQ;
 extern "C" void DMA1_Channel1_IRQHandler(void)
 {
     static_assert(CFG_DMA_DBG_TX_CH == 1u, "handler name follows the TX channel");
@@ -133,18 +134,26 @@ void end()
 
 size_t write(const char *s, size_t n)
 {
-    const uint32_t g    = irqOff();
-    const uint32_t free = CFG_DBG_TX_RING - (s_head - s_tail);
-    size_t         take = n < free ? n : free;
-    s_dropped += (uint32_t)(n - take);
-    uint32_t at = s_head & (CFG_DBG_TX_RING - 1u);
-    const size_t first = (CFG_DBG_TX_RING - at) < take ? (CFG_DBG_TX_RING - at) : take;
-    memcpy(&s_tx[at], s, first);
-    memcpy(&s_tx[0], s + first, take - first);
-    s_head += (uint32_t)take;
-    kick();
-    irqOn(g);
-    return take;
+    size_t i = 0u;
+    for (size_t take; i < n; i += take) {   /* a few bytes at a time: the text can be in slow flash, and interrupts wait for the copy */
+        const size_t   left = n - i;
+        const uint32_t g    = irqOff();
+        const uint32_t free = CFG_DBG_TX_RING - (s_head - s_tail);
+        const uint32_t at   = s_head & (CFG_DBG_TX_RING - 1u);
+        take = left < CFG_DBG_COPY_MAX ? left : CFG_DBG_COPY_MAX;
+        take = take < free ? take : free;
+        take = take < CFG_DBG_TX_RING - at ? take : CFG_DBG_TX_RING - at;
+        if (take == 0u) {
+            s_dropped += (uint32_t)left;
+            irqOn(g);
+            break;
+        }
+        memcpy(&s_tx[at], s + i, take);
+        s_head += (uint32_t)take;
+        kick();
+        irqOn(g);
+    }
+    return i;
 }
 
 void poll()

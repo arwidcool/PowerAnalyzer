@@ -1,0 +1,15 @@
+   3.54 acq stop acq stopping > acq stopped
+  43.20 100 ramps, alive
+  82.86 200 ramps, alive
+ 122.53 300 ramps, alive
+ 162.19 400 ramps, alive
+ 201.83 500 ramps, alive
+ 241.49 600 ramps, alive
+ 241.49 DONE 600 ramps, alive
+ 241.89 [acq] acq acq off, 800000 SPS, SCK 50 MHz, lag 2 (measured), last run 882017 frames >
+ 242.20 [spi] spi SPI2 idle transfers 3293389 errors 0 recovered 0 >
+ 242.70 [vout 0] vout 0 vout 0.000 V -> VSET code 0, ramps at 1.000 V/ms (uncalibrated) >
+ 242.90 [en cos 0] en cos 0 EN_LMR high (buck on), PG_LMR high, EN_COS low (LDO off) >
+ 243.11 [en lmr 0] en lmr 0 EN_LMR low (buck off), PG_LMR low, EN_COS low (LDO off) > PG_LMR LOW, 0 ms after EN_LMR went low
+ 243.41 [faults] faults live : none counts : fonts=126 acq=4 log : 0 entries >
+ 243.82 [retain] retain boot 126, reset PIN, block 328 of 496 B, kept from the last boot trap in boot 81: pc 200A58BE ra 200A5836 cause 6 value 6967CF1D >

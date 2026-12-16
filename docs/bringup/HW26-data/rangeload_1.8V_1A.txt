@@ -1,0 +1,59 @@
+load off: false | CC: "CC" "CC"
+VOUT 1.8
+no load: range extend software range: low | OUT+ 1810 mV | 3370 up, 3364 down low: up to 400 uA mid: up to 40000 uA > | keithley 1.81158276
+KP 30 mA: 0.03
+range time: up, IN0, limit 43586, frame +185 counts, first -1, DAC -3210978, pause 4
+  -7:43270 -5:43378 -3:43463 -1:43627 1:43752 
+  -5:43378/0 -3:43463/0 -1:43627/0 1:43752/0 3:1579/0 5:37407/1 7:35818/1 9:33869/1 11:31794/1 13:30028/1 15:28393/1 17:26780/1 19:25332/1 21:23882/1 
+
+range time: down, IN1, limit 1544, frame +234 counts, first -5, DAC -3680118, pause 4
+  -11:2174 -9:1817 -7:1563 -5:1271 -3:1060 
+  -5:1271/1 -3:1060/1 -1:817/1 1:633/1 3:483/1 5:1281/0 7:1281/0 9:1271/0 11:1287/0 13:1272/0 15:1319/0 17:1285/0 19:1254/0 21:1271/0 
+
+KP 30 mA, load on                  out of LOW  n  15  min   2.15  median   2.17  max   3.29 us  over 15 us: 0  {'up'}
+  no DAC write near the crossing   n 15  median 2.17  max 3.29 us
+KP 30 mA, load off                 out of MID  n  15  min   4.88  median   7.41  max   7.44 us  over 15 us: 0  {'down'}
+  no DAC write near the crossing   n 15  median 7.41  max 7.44 us
+range extend software range: low | OUT+ 1812 mV | 3402 up, 3396 down low: up to 400 uA mid: up to 40000 uA >
+KP 1000 mA: 1.0
+range time: up, IN1, limit 43236, frame +181 counts, first -31, DAC -30705024, pause 4
+  -37:46235 -35:54017 -33:14679 -31:54975 -29:54012 
+  -5:57884/1 -3:60123/1 -1:62520/1 1:65203/1 3:14789/1 5:4841/2 7:3117/2 9:2328/2 11:2026/2 13:1868/2 15:1811/2 17:1769/2 19:1820/2 21:1812/2 
+
+range time: down, IN2, limit 1494, frame +158 counts, first -6, DAC -31340681, pause 4
+  -12:1742 -10:1699 -8:1629 -6:1417 -4:1323 
+  -4:1323/2 -2:1273/2 0:1240/2 2:1244/2 4:1278/2 6:1302/1 8:1256/1 10:1252/1 12:1301/1 14:1280/1 16:1277/1 18:1279/1 20:1297/1 22:1266/1 
+
+KP 1000 mA, load on, up to HIGH    out of MID  n  15  min  37.16  median  39.66  max  42.20 us  over 15 us: 15  {'up'}
+range time: up, IN1, limit 43236, frame +181 counts, first -31, DAC -30705024, pause 4
+  -37:46235 -35:54017 -33:14679 -31:54975 -29:54012 
+  -5:57884/1 -3:60123/1 -1:62520/1 1:65203/1 3:14789/1 5:4841/2 7:3117/2 9:2328/2 11:2026/2 13:1868/2 15:1811/2 17:1769/2 19:1820/2 21:1812/2 
+
+range time: up, IN1, limit 43236, frame +189 counts, first -33, DAC -31986428, pause 4
+  -39:47318 -37:55219 -35:14592 -33:55637 -31:53650 
+  -5:59445/1 -3:61817/1 -1:64412/1 1:65535/1 3:21952/1 5:5152/2 7:3392/2 9:2442/2 11:2031/2 13:1872/2 15:1832/2 17:1802/2 19:1818/2 21:1822/2 
+
+range time: up, IN1, limit 43236, frame +187 counts, first -29, DAC -33201416, pause 4
+  -35:50660 -33:59887 -31:17932 -29:59929 -27:57324 
+  -5:58050/1 -3:59957/1 -1:62313/1 1:64923/1 3:18270/1 5:5083/2 7:3206/2 9:2340/2 11:1978/2 13:1858/2 15:1842/2 17:1813/2 19:1781/2 21:1803/2 
+
+  no DAC write near the crossing   n 15  median 39.66  max 42.20 us
+KP 1000 mA, load off               out of HIGH n  15  min   5.67  median   8.16  max   9.47 us  over 15 us: 0  {'down'}
+  no DAC write near the crossing   n 15  median 8.16  max 9.47 us
+range extend software range: low | OUT+ 1812 mV | 3434 up, 3428 down low: up to 400 uA mid: up to 40000 uA >
+steady load, range changes in 2 s:
+     0 mA: (3434, 3428) -> None | software range: low | OUT+ 1811 mV | 3434 up, 3 | V 1.81145815 | window 232.196 s: TIM9 set 800000 Hz, counted 799999 /s, frames 798283 /s, pauses 94890 (398454 periods), gaps 0 IN0 INA_IN_HIGH n 83245881 (358515 /s) mean 0.2
+    20 mA: (3434, 3428) -> None | software range: mid | OUT+ 1813 mV | 3437 up, 3 | V 1.81138506 | window 7.139 s: TIM9 set 800000 Hz, counted 799999 /s, frames 799999 /s, pauses 0 (0 periods), gaps 0 IN0 INA_IN_HIGH n 1728232 (242078 /s) mean 0.072739 V min 
+    60 mA: None -> (3440, 3432) | software range: high | OUT+ 1813 mV | 3440 up,  | V 1.81090246 | window 7.028 s: TIM9 set 800000 Hz, counted 799999 /s, frames 799999 /s, pauses 0 (0 periods), gaps 0 IN0 INA_IN_HIGH n 1584 (225 /s) mean 0.125106 V min 0.0485
+   100 mA: (3440, 3432) -> (3440, 3432) | software range: high | OUT+ 1810 mV | 3440 up,  | V 1.81045083 | window 6.660 s: TIM9 set 800000 Hz, counted 799999 /s, frames 799999 /s, pauses 0 (0 periods), gaps 0 IN2 INA_IN_LOW n 2665746 (400242 /s) mean 0.083361 V min 0
+   500 mA: None -> (3440, 342) | software range: high | OUT+ 1813 mV | 3440 up,  | V 1.80616708 | window 6.590 s: TIM9 set 800000 Hz, counted 799999 /s, frames 799999 /s, pauses 0 (0 periods), gaps 0 IN2 INA_IN_LOW n 2637344 (400156 /s) mean 0.205784 V min 0
+  1000 mA: (3440, 3432) -> (3440, 3432) | software range: high | OUT+ 1812 mV | 3440 up,  | V 1.80073084 | window 6.997 s: TIM9 set 800000 Hz, counted 799999 /s, frames 799999 /s, pauses 0 (0 periods), gaps 0 IN2 INA_IN_LOW n 2800167 (400142 /s) mean 0.392285 V min 0
+load off: false false
+[acq] acq acq running, 800000 SPS, SCK 50 MHz, lag 2 (measured), IN3 IN0 (low), frames 214769024, reader behind 98 longest DAC pause 8 periods, 0 over 8, 0 out of step pauses 94890 (398454 periods), drops 284682, blanks 17791, gaps 0, overruns 0, slips 0 reads 26897, aux 26921, timeouts 0, range queue full 0, pause queue full 0 >
+[range extend] range extend software range: low | OUT+ 1809 mV | 3440 up, 3434 down low: up to 400 uA mid: up to 40000 uA >
+[vout 0] vout 0 vout 0.000 V -> VSET code 0, ramps at 1.000 V/ms (uncalibrated) >
+[k1 0] k1 0 K1 open (RELAY_CTRL low), discharge off, setpoint 0.000 V, OUT+ 0.037 V >
+[acq stop] acq stop acq stopping > acq stopped
+[en cos 0] en cos 0 EN_LMR high (buck on), PG_LMR high, EN_COS low (LDO off) >
+[en lmr 0] en lmr 0 EN_LMR low (buck off), PG_LMR low, EN_COS low (LDO off) > PG_LMR LOW, 0 ms after EN_LMR went low
+[faults] faults live : none counts : fonts=135 acq=6 log : 0 entries >

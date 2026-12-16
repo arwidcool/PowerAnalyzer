@@ -1,3 +1,4 @@
+#include "pa_irq.h"
 #include "board/Ads1115.h"
 #include "system/Fmt.h"
 
@@ -14,6 +15,7 @@
 #include "board_pins.h"
 #include "shared_mailbox.hpp"
 #include "pa_cold.h"
+#include "pa_age.h"
 
 namespace {
 
@@ -238,7 +240,7 @@ void issue()
                 s_inFlight = true;
                 s_st       = St::SRead;
             }
-        } else if ((uint32_t)(millis() - s_tStream) > CFG_ADS_STREAM_TIMEOUT_MS) {
+        } else if (msSince(s_tStream) > CFG_ADS_STREAM_TIMEOUT_MS) {
             s_streamLost++;
             s_want = false;
             s_st   = St::Stop;
@@ -251,12 +253,12 @@ void issue()
         }
         return;
     case St::StopWait:
-        if ((uint32_t)(millis() - s_tStream) >= CFG_ADS_STOP_MS) {
+        if (msSince(s_tStream) >= CFG_ADS_STOP_MS) {
             s_st = s_pending ? St::Next : St::Idle;
         }
         return;
     case St::Conv: {
-        const bool late = (uint32_t)(millis() - s_t0) >= CFG_ADS_CONV_TIMEOUT_MS;
+        const bool late = msSince(s_t0) >= CFG_ADS_CONV_TIMEOUT_MS;
         if (!s_rdy && !late) {
             return;
         }
@@ -316,7 +318,7 @@ PA_COLD void cmdAds(uint8_t, char **)
 
 }  // namespace
 
-extern "C" void EXTI15_8_IRQHandler(void) __attribute__((interrupt("WCH-Interrupt-fast")));
+extern "C" void EXTI15_8_IRQHandler(void) PA_IRQ;
 extern "C" void EXTI15_8_IRQHandler(void)
 {
     if (EXTI->INTFR & kTripLine) {   /* F20: TIM1 took MCU_OVERWRITE_MOS low (or we did: then nothing is armed) */
@@ -449,7 +451,7 @@ int32_t uv(uint8_t ch) { return Cal::adsUv(ch, rawUv(ch)); }
 uint32_t ageMs(uint8_t ch)
 {
     ch &= 3u;
-    return (s_valid & (1u << ch)) ? (uint32_t)(millis() - s_tMs[ch]) : UINT32_MAX;
+    return (s_valid & (1u << ch)) ? msSince(s_tMs[ch]) : UINT32_MAX;
 }
 
 PA_COLD_DATA const Console::Cmd cmds[] = {

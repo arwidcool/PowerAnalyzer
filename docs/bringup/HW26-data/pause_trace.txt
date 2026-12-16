@@ -1,0 +1,33 @@
+  17.23 50 each way, worst 14.24 us, over 15: 0
+  17.23 DONE 100 switches, worst 14.24 us, over 15: 0, sorted top [12.74, 12.76, 12.8, 12.81, 12.81, 14.24]
+  17.63 [acq] acq acq DAC write, 800000 SPS, SCK 50 MHz, lag 2 (measured), IN3 + IN0 (low), frames 12107721, reader behind 122 longest DAC pause 22 periods (DAC done at 4, 9 tries), 261 over 8 6:134 9:216 11:156 13:96 15:37 16:231 18:174 20:114 22:50 pauses 9500 (42396 periods), drops 28488, blanks 1620, gaps 0, overruns 0, slips 0 reads 1520, aux 1524, timeouts 0, range queue full 0, pause queue full 0 >
+  18.23 [acq stats] acq stats window 15.588 s: TIM9 set 800000 Hz, counted 799999 frames 797246 /s, pauses 9629 (42922 periods), gaps 0 IN0 INA_IN_HIGH n 6190251 (397093 /s) mean 0.260490 V min 0.000000 max 2.040634 rms 0.150920 V I mean 52.602 uA min -12.520 uA max 497.638 uA rms 37.730 uA IN1 INA_IN_MID n 8612 (552 /s) mean 0.636055 V min 0.015830 max 2.286796 rms 0.496246 V I mean 14.649378 mA min -0.856225 mA max 55.917914 mA rms 12.406167 mA IN2 INA_IN_LOW n 9 (0 /s) mean 0.063332 V min 0.047836 max 0.125198 rms 0.024220 V I mean 33.131 mA min -5.609 mA max 187.795 mA rms 60.550 mA IN3 LDO_VOLT n 6197048 (397529 /s) mean 0.753477 V min 0.004463 max 0.834693 rms 0.138632 V OUT+ mean 4.8934 V min 0.0289 V ma
+  18.54 [spi] spi SPI2 idle, lent to acq transfers 35439 errors 0 recovered 0 >
+  18.94 [range extend] range extend software range: low | OUT+ 5414 mV | 205 up, 205 down low: up to 400 uA mid: up to 40000 uA >
+  19.45 [vout 0] vout 0 vout 0.000 V -> VSET code 0, ramps at 1.000 V/ms (uncalibrated) >
+  19.75 [acq stop] acq stop acq stopping > acq stopped
+  19.96 [en cos 0] en cos 0 EN_LMR high (buck on), PG_LMR high, EN_COS low (LDO off) >
+  20.16 [en lmr 0] en lmr 0 EN_LMR low (buck off), PG_LMR low, EN_COS low (LDO off) > PG_LMR LOW, 0 ms after EN_LMR went low
+  20.46 [faults] faults live : none counts : fonts=127 acq=4 log : 0 entries >
+  17.23 50 each way, worst 13.34 us, over 15: 0
+  17.23 DONE 100 switches, worst 13.34 us, over 15: 0, sorted top [12.72, 12.73, 12.78, 12.87, 12.9, 13.34]
+  17.63 [acq] acq acq running, 800000 SPS, SCK 50 MHz, lag 2 (measured), IN3 + IN0 (low), frames 12111263, reader behind 115 longest DAC pause 22 periods (DAC done at 4, 8 tries), 260 over 8 6:138 11:145 13:83 15:29 16:223 18:163 20:99 22:35 pauses 9668 (42988 periods), drops 28992, blanks 1614, gaps 0, overruns 0, slips 0 reads 1520, aux 1520, timeouts 0, range queue full 0, pause queue full 0 >
+  18.23 [acq stats] acq stats window 15.594 s: TIM9 set 800000 Hz, counted 799999 , frames 797211 /s, pauses 9787 (43478 periods), gaps 0 IN0 INA_IN_HIGH n 6192346 (397094 /s) mean 0.259762 V min 0.000000 max 2.052803 rms 0.150429 V I mean 52.420 uA min -12.520 uA max 500.680 uA rms 37.607 uA IN1 INA_IN_MID n 8581 (550 /s) mean 0.625080 V min 0.001106 max 2.231597 rms 0.483880 V I mean 14.375017 mA min -1.224343 mA max 54.537947 mA rms 12.097007 mA IN2 INA_IN_LOW n 8 (0 /s) mean 0.065999 V min 0.048217 max 0.126495 rms 0.025720 V I mean 39.797 mA min -4.655 mA max 191.038 mA rms 64.300 mA IN3 LDO_VOLT n 6198185 (397468 /s) mean 0.753641 V min 0.004348 max 0.834770 rms 0.138366 V OUT+ mean 4.8945 V min 0.0282 V 
+  18.53 [spi] spi SPI2 idle, lent to acq transfers 71861 errors 0 recovered 0 >
+  18.94 [range extend] range extend software range: low | OUT+ 5413 mV | 411 up, 410 down low: up to 400 uA mid: up to 40000 uA >
+  19.44 [vout 0] vout 0 vout 0.000 V -> VSET code 0, ramps at 1.000 V/ms (uncalibrated) >
+  19.74 [acq stop] acq stop acq stopping > acq stopped
+  19.94 [en cos 0] en cos 0 EN_LMR high (buck on), PG_LMR high, EN_COS low (LDO off) >
+  20.14 [en lmr 0] en lmr 0 EN_LMR low (buck off), PG_LMR low, EN_COS low (LDO off) > PG_LMR LOW, 0 ms after EN_LMR went low
+  20.44 [faults] faults live : none counts : fonts=127 acq=4 log : 0 entries >
+  17.06 50 each way, worst 12.79 us, over 15: 0
+  17.06 DONE 100 switches, worst 12.79 us, over 15: 0, sorted top [12.62, 12.62, 12.78, 12.79, 12.79, 12.79]
+  17.46 [acq] acq acq running, 800000 SPS, SCK 50 MHz, lag 2 (measured), IN3 + IN0 (low), frames 11978270, reader behind 117 longest DAC pause 28 periods (DAC done at 3, 13 tries), 266 over 8 5:123 7:69 9:17 10:212 12:152 14:88 17:183 19:123 21:59 22:2 24:195 26:135 28:71 pauses 8967 (40460 periods), drops 26882, blanks 1603, gaps 0, overruns 0, slips 0 reads 1503, aux 1503, timeouts 0, range queue full 0, pause queue full 0 >
+  18.06 [acq stats] acq stats window 15.425 s: TIM9 set 800000 Hz, counted 799999 /s, frames 797342 /s, pauses 9093 (40990 periods), gaps 0 IN0 INA_IN_HIGH n 6127133 (397220 /s) mean 0.259493 V min 0.000000 max 2.033386 rms 0.149967 V I mean 52.353 uA min -12.520 uA max 495.826 uA rms 37.491 uA IN1 INA_IN_MID n 8469 (549 /s) mean 0.620334 V min 0.000000 max 2.284584 rms 0.483337 V I mean 14.256369 mA min -1.252000 mA max 55.862601 mA rms 12.083437 mA IN2 INA_IN_LOW n 11 (0 /s) mean 0.061652 V min 0.047187 max 0.131340 rms 0.024943 V I mean 28.931 mA min -7.230 mA max 203.150 mA rms 62.359 mA IN3 LDO_VOLT n 6132822 (397589 /s) mean 0.753189 V min 0.004386 max 0.834732 rms 0.139053 V OUT+ mean 4.8916 V min 0.0284
+  18.37 [spi] spi SPI2 idle, lent to acq transfers 107574 errors 0 recovered 0 >
+  18.77 [range extend] range extend software range: low | OUT+ 5415 mV | 618 up, 616 n low: up to 400 uA mid: up to 40000 uA >
+  19.27 [vout 0] vout 0 vout 0.000 V -> VSET code 0, ramps at 1.000 V/ms (uncalibrated) >
+  19.58 [acq stop] acq stop acq stopping > acq stopped
+  19.78 [en cos 0] en cos 0 EN_LMR high (buck on), PG_LMR high, EN_COS low (LDO off) >
+  19.98 [en lmr 0] en lmr 0 EN_LMR low (buck off), PG_LMR low, EN_COS low (LDO off) > PG_LMR LOW, 1 ms after EN_LMR went low
+  20.29 [faults] faults live : none counts : fonts=127 acq=4 log : 0 entries >

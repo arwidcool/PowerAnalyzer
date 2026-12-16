@@ -41,7 +41,7 @@ struct Data {
     uint16_t zlN;
     uint16_t pad;
     uint16_t zlV[CFG_CAL_ZL_MAX];           /* OUT+ of each point, 10 mV */
-    int16_t  zl[3][CFG_CAL_ZL_MAX];         /* CFG_CAL_ZL_UNIT_NA each */
+    int16_t  zl[3][CFG_CAL_ZL_MAX];         /* CFG_CAL_ZL_UNIT_NA, high CFG_CAL_ZL_UNIT_HI_NA */
 };
 static_assert(sizeof(Data) + 16u <= CFG_STORE_BUF, "cal record outgrew the store buffer");
 
@@ -61,19 +61,21 @@ PA_COLD void derive()
 PA_COLD void setDefaults()
 {
     memset(&s_d, 0, sizeof(s_d));
-    /* zero-load points: 0.5 V steps to 3 V, 0.1 V over 3 to 4.5 V (the INA240 bias step), 0.5 V to 15 V, 15.4 V */
+    /* zero-load points: 0.5 V steps to 3 V, 0.1 V over 3 to 4.5 V (the INA240 bias step), 0.5 V to 15 V, the highest setpoint */
     uint16_t n = 0u;
     for (uint16_t v = 0u; v <= 300u; v += 50u) s_d.zlV[n++] = v;
     for (uint16_t v = 310u; v <= 450u; v += 10u) s_d.zlV[n++] = v;
     for (uint16_t v = 500u; v <= 1500u; v += 50u) s_d.zlV[n++] = v;
-    s_d.zlV[n++] = 1540u;
+    s_d.zlV[n++] = CFG_VOUT_MAX_MV / 10u;
     s_d.zlN      = n;
     derive();
 }
 
+constexpr int32_t zlUnit(uint8_t r) { return r == 2u ? CFG_CAL_ZL_UNIT_HI_NA : CFG_CAL_ZL_UNIT_NA; }
+
 int32_t zeroLoadNa(uint8_t r, uint32_t mv)
 {
-    return CalMath::zeroLoad(s_d.zlV, s_d.zl[r], s_d.zlN > CFG_CAL_ZL_MAX ? 0u : s_d.zlN, mv) * (int32_t)CFG_CAL_ZL_UNIT_NA;
+    return CalMath::zeroLoad(s_d.zlV, s_d.zl[r], s_d.zlN > CFG_CAL_ZL_MAX ? 0u : s_d.zlN, mv) * zlUnit(r);
 }
 
 PA_COLD void onCal(Store::Rec &r)
@@ -97,7 +99,7 @@ struct Cap {
     bool     on;
     bool     wait;
     uint8_t  src;     /* 0..2 range channel IN0..IN2, 3 LDO_VOLT IN3, 4..5 ADS1115 AIN0, AIN1 */
-    uint8_t  n;
+    uint16_t n;
     uint8_t  fails;
     uint32_t sum;
     void   (*done)(bool ok, int32_t uv);
@@ -147,7 +149,7 @@ void capTask()
     if (!s_cap.on || s_cap.wait) {
         return;
     }
-    const uint8_t need = s_cap.src >= kSrcAds0 ? 1u : CFG_CAL_CAP_N;
+    const uint16_t need = s_cap.src >= kSrcAds0 ? 1u : CFG_CAL_CAP_N;
     if (s_cap.n >= need || s_cap.fails > 8u) {
         capFinish(s_cap.n >= need);
         return;
@@ -174,11 +176,13 @@ bool capStart(uint8_t src, void (*done)(bool, int32_t))
 /* raw current of range r from the INx pin uV: nA for low and mid, uA for high */
 int32_t rawCur(uint8_t r, uint32_t uv)
 {
-    const uint32_t d = uv > CFG_INA_REF_UV ? uv - CFG_INA_REF_UV : 0u;
+    const bool     neg = uv < CFG_INA_REF_UV;   /* an amplifier offset under the pedestal */
+    const uint32_t d   = neg ? CFG_INA_REF_UV - uv : uv - CFG_INA_REF_UV;
+    const int32_t  s   = neg ? -1 : 1;
     switch (r) {
-    case 0:  return (int32_t)Fix::mulDiv<1000000u, CFG_SHUNT_200R_NV_PER_UA, CFG_VREF_UV>(d);
-    case 1:  return (int32_t)Fix::mulDiv<1000000u, CFG_SHUNT_2R_NV_PER_UA, CFG_VREF_UV>(d);
-    default: return (int32_t)Fix::mulDiv<1000u, CFG_SHUNT_20MR_NV_PER_UA, CFG_VREF_UV>(d);
+    case 0:  return s * (int32_t)Fix::mulDiv<1000000u, CFG_SHUNT_200R_NV_PER_UA, CFG_VREF_UV>(d);
+    case 1:  return s * (int32_t)Fix::mulDiv<1000000u, CFG_SHUNT_2R_NV_PER_UA, CFG_VREF_UV>(d);
+    default: return s * (int32_t)Fix::mulDiv<1000u, CFG_SHUNT_20MR_NV_PER_UA, CFG_VREF_UV>(d);
     }
 }
 
@@ -253,8 +257,8 @@ PA_COLD void showZl()
     Debug::printf("  zero-load nA at OUT+: V low mid high\r\n");
     for (uint16_t k = 0; k < s_d.zlN; k++) {
         Debug::printf("  %2u %2u.%02u %6ld %6ld %6ld\r\n", (unsigned)k, (unsigned)(s_d.zlV[k] / 100u),
-                      (unsigned)(s_d.zlV[k] % 100u), (long)s_d.zl[0][k] * (long)CFG_CAL_ZL_UNIT_NA,
-                      (long)s_d.zl[1][k] * (long)CFG_CAL_ZL_UNIT_NA, (long)s_d.zl[2][k] * (long)CFG_CAL_ZL_UNIT_NA);
+                      (unsigned)(s_d.zlV[k] % 100u), (long)s_d.zl[0][k] * zlUnit(0u),
+                      (long)s_d.zl[1][k] * zlUnit(1u), (long)s_d.zl[2][k] * zlUnit(2u));
     }
 }
 
@@ -335,10 +339,13 @@ PA_COLD void onZl(bool ok, int32_t uv)
     if (r == 2u) {
         na *= 1000;   /* high range is in uA */
     }
-    int32_t u = (na + (na < 0 ? -(int32_t)(CFG_CAL_ZL_UNIT_NA / 2u) : (int32_t)(CFG_CAL_ZL_UNIT_NA / 2u))) / (int32_t)CFG_CAL_ZL_UNIT_NA;
-    u = u > 32767 ? 32767 : (u < -32768 ? -32768 : u);
+    int32_t u = (na + (na < 0 ? -zlUnit(r) / 2 : zlUnit(r) / 2)) / zlUnit(r);
+    if (u > INT16_MAX || u < INT16_MIN) {
+        Debug::printf("  zl %s [%u] failed: %ld nA does not fit the table\r\n", kRng[r], (unsigned)k, (long)na);
+        return;
+    }
     s_d.zl[r][k] = (int16_t)u;
-    Debug::printf("  zl %s [%u] %ld nA at %lu mV\r\n", kRng[r], (unsigned)k, (long)(u * (long)CFG_CAL_ZL_UNIT_NA), (unsigned long)mv);
+    Debug::printf("  zl %s [%u] %ld nA at %lu mV\r\n", kRng[r], (unsigned)k, (long)(u * zlUnit(r)), (unsigned long)mv);
 }
 
 PA_COLD void cmdDmm(uint8_t argc, char **argv)

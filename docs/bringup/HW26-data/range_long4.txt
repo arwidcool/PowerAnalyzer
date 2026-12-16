@@ -1,0 +1,59 @@
+  19.05 50 each way, worst 11.96 us, over 15: 0
+  35.02 100 each way, worst 11.96 us, over 15: 0
+  49.76 150 each way, worst 11.96 us, over 15: 0
+  64.56 200 each way, worst 11.96 us, over 15: 0
+  78.99 250 each way, worst 11.96 us, over 15: 0
+  94.46 300 each way, worst 11.96 us, over 15: 0
+ 109.37 350 each way, worst 11.96 us, over 15: 0
+ 123.79 400 each way, worst 11.96 us, over 15: 0
+ 138.52 450 each way, worst 11.96 us, over 15: 0
+ 154.19 500 each way, worst 11.96 us, over 15: 0
+ 170.31 550 each way, worst 11.96 us, over 15: 0
+ 186.90 600 each way, worst 11.96 us, over 15: 0
+ 202.63 650 each way, worst 11.96 us, over 15: 0
+ 218.16 700 each way, worst 11.96 us, over 15: 0
+ 234.82 750 each way, worst 11.96 us, over 15: 0
+ 250.04 800 each way, worst 11.96 us, over 15: 0
+ 264.58 850 each way, worst 11.96 us, over 15: 0
+ 278.70 900 each way, worst 11.96 us, over 15: 0
+ 295.46 950 each way, worst 11.96 us, over 15: 0
+ 309.84 1000 each way, worst 11.96 us, over 15: 0
+ 323.51 1045 range time no mark ':51147 \r\n  -5:50320/0 -3:50720/0 -1:51147/0 1:1000/0 3:2222/0 5:42588/1 7:40128/1 9:37690/1 11:35596/1 13:28123/1 15:26442/1 17:24879/1 19:23518/1 21:22044/1 \r\n'
+ 324.77 1050 each way, worst 11.96 us, over 15: 0
+ 340.76 1100 each way, worst 11.96 us, over 15: 0
+ 358.63 1150 each way, worst 11.96 us, over 15: 0
+ 373.06 1200 each way, worst 11.96 us, over 15: 0
+ 389.35 1250 each way, worst 11.96 us, over 15: 0
+ 405.27 1300 each way, worst 11.96 us, over 15: 0
+ 419.67 1350 each way, worst 11.96 us, over 15: 0
+ 434.57 1400 each way, worst 11.96 us, over 15: 0
+ 450.50 1450 each way, worst 11.96 us, over 15: 0
+ 466.77 1500 each way, worst 11.96 us, over 15: 0
+ 482.00 1550 each way, worst 12.46 us, over 15: 0
+ 499.77 1600 each way, worst 12.46 us, over 15: 0
+ 515.79 1650 each way, worst 12.46 us, over 15: 0
+ 530.69 1700 each way, worst 12.46 us, over 15: 0
+ 546.62 1750 each way, worst 12.46 us, over 15: 0
+ 562.98 1800 each way, worst 12.46 us, over 15: 0
+ 578.55 1850 each way, worst 12.46 us, over 15: 0
+ 593.27 1900 each way, worst 12.46 us, over 15: 0
+ 608.31 1950 each way, worst 12.46 us, over 15: 0
+ 623.15 2000 each way, worst 12.46 us, over 15: 0
+ 637.99 2050 each way, worst 12.46 us, over 15: 0
+ 653.28 2100 each way, worst 12.46 us, over 15: 0
+ 668.67 2150 each way, worst 12.46 us, over 15: 0
+ 684.21 2200 each way, worst 12.46 us, over 15: 0
+ 699.87 2250 each way, worst 12.46 us, over 15: 0
+ 715.35 2300 each way, worst 12.46 us, over 15: 0
+ 730.42 2350 each way, worst 12.46 us, over 15: 0
+ 745.51 2400 each way, worst 12.46 us, over 15: 0
+ 745.51 DONE 4799 switches timed, 1 damaged lines, switches, worst 12.46 us, over 15: 0, sorted top [10.7, 10.71, 10.84, 10.96, 11.96, 12.46]
+ 745.92 [acq] acq acq running, 800000 SPS, SCK 50 MHz, lag 2 (measured), IN3N0 (low), frames 592933618, reader behind 142 longest DAC pause 8 periods, 0 over 8, 0 out of step pauses 441984 (1855044 periods), drops 1325948, blanks 73961, gaps 0, overruns 0, slips 0 reads 74345, aux 74478, timeouts 0, range queue full 0, pause queue full 0 >
+ 746.52 [acq stats] acq stats window 743.891 s: TIM9 set 800000 Hz, counted 799999 /s, frames 797503 /s, pauses 442142 (1855692 periods), gaps 0 IN0 INA_IN_HIGH n 295609777 (397383 /s) mean 0.265482 V min 0.000000 max 2.061386 rms 0.140396 V I mean 53.850 uA min -12.520 uA max 502.826 uA rms 35.099 uA IN1 INA_IN_MID n 361375 (485 /s) mean 0.536489 V min 0.000000 max 2.247657 rms 0.409118 V I mean 12.160245 mA min -1.252000 mA max 54.939444 mA rms 10.227965 mA IN2 INA_IN_LOW n 9 (0 /s) mean 0.060585 V min 0.047378 max 0.112228 rms 0.020073 V I mean 26.264 mA min -6.753 mA max 155.370 mA rms 50.184 mA IN3 LDO_VOLT n 295809882 (397652 /s) mean 0.782202 V min 0.004310 max 0.835189 rms 0.029482 V OUT+ mean 5.0800 V 
+ 746.82 [spi] spi SPI2 idle, lent to acq transfers 467120 errors 0 recovered 0 >
+ 747.22 [range extend] range extend software range: low | OUT+ 5412 mV | 9607 up, 9607 down low: up to 400 uA mid: up to 40000 uA >
+ 747.73 [vout 0] vout 0 vout 0.000 V -> VSET code 0, ramps at 1.000 V/ms (uncalibrated) >
+ 748.03 [acq stop] acq stop acq stopping > acq stopped
+ 748.23 [en cos 0] en cos 0 EN_LMR high (buck on), PG_LMR high, EN_COS low (LDO off) >
+ 748.43 [en lmr 0] en lmr 0 EN_LMR low (buck off), PG_LMR low, EN_COS low (LDO off) > PG_LMR LOW, 0 ms after EN_LMR went low
+ 748.74 [faults] faults live : none counts : fonts=141 acq=6 log : 0 entries >

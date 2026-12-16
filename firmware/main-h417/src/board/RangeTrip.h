@@ -25,6 +25,7 @@ bool forcedOrHigh();           /* pin level */
 void arm();                    /* compare mode, blanked: the pin stays high. Only from force(true) */
 void limit(uint16_t code);     /* ISR-safe: trip over this code. 0xFFFF = blanked */
 void clearSample();            /* compare register 0: under any limit */
+void           sample(uint16_t code);   /* one sample by hand */
 volatile void *sampleReg();    /* the DMA's destination */
 bool onTimer();                /* the pin is on the timer (verify) */
 

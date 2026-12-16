@@ -5,13 +5,14 @@
 #include <stdio.h>
 #include <stdint.h>
 #include "board/SampleStep.h"
+#include "board_config.h"
 
 static int fails;
 #define CHECK(c, ...) do { if (!(c)) { if (fails++ < 10) { printf("FAIL line %d: ", __LINE__); printf(__VA_ARGS__); printf("\n"); } } } while (0)
 
 int main()
 {
-    const uint32_t kMin = 100u;
+    const uint32_t kMin = CFG_TRIP_ARM_NS / 5u;   /* counts at 200 MHz */
     uint32_t tried = 0u, worst = 0u;
     for (uint32_t P = 125u; P <= 250u; P += 125u)
         for (uint32_t start0 = 20u; start0 <= 60u; start0 += 20u)
@@ -26,6 +27,7 @@ int main()
                         const uint32_t there = p.frame * P + land;           /* the frame landed */
                         CHECK((p.frame & 1u) == 0u, "odd frame");
                         CHECK(p.wait >= kMin, "too soon: %u", p.wait);
+                        CHECK(p.wait <= 2u * P, "over one TIM12 round: %u", p.wait);
                         CHECK(at >= there, "P %u start %u land %u n %u c %u: copy before the data", P, start0, land, n, c);
                         CHECK(at % P == 0u, "not at a period start");
                         CHECK(at - there <= P, "stale by %u", at - there);

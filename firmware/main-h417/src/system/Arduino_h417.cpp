@@ -6,6 +6,7 @@
  */
 #if defined(CH32H417) && defined(Core_V5F)
 
+#include "pa_irq.h"
 #include "system/Arduino_h417.h"
 
 #include "board_config.h"
@@ -39,7 +40,7 @@ void tickInit()
 
 }  // namespace
 
-extern "C" void SysTick0_Handler(void) __attribute__((interrupt("WCH-Interrupt-fast")));
+extern "C" void SysTick0_Handler(void) PA_IRQ;
 extern "C" void SysTick0_Handler(void)
 {
     if (SysTick0->ISR & 1u) {   /* millis() may have counted this tick already */
@@ -54,6 +55,8 @@ extern "C" void __libc_init_array(void);
  * SystemInit(): the clocks are V3F's. */
 int main(void)
 {
+    __asm volatile(".global pa_runctl_ecall\npa_runctl_ecall: ecall" : : : "t0", "t1", "memory");   /* v5f/runctl_v5f.S: branch prediction off, before the first interrupt */
+    PA_IRQ_SETUP();   /* before the first interrupt */
     /* C++ global constructors (DebugSerial and the rest). WCH's startup is C-only and never calls this:
      * without it every global object is zero, so the console wrote to a null USART. */
     __libc_init_array();

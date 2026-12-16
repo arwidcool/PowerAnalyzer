@@ -3,7 +3,7 @@
  *
  * Hardware-timed, no CPU per sample:
  *   TIM9_CH3 drives CNV (ADC_CONVERSION, PB12 AF8): high at count 0 (conversion N starts), low at
- *   CFG_ACQ_CNV_HIGH_CNT. The CC3 event on that fall is a DMA request: DMA1 ch7 writes the next 16-bit CFG word
+ *   CFG_ACQ_CNV_HIGH_CNT. TIM4 CC1, in step with that fall, is the DMA request: DMA1 ch7 writes the next 16-bit CFG word
  *   from the TX ring to SPI2 DATAR, which clocks one 16-bit frame (mode 0, 25 MHz): data of N-1 out, CFG for N+1 in
  *   (read during conversion). DMA1 ch8 moves each received word into the RX ring. Both rings are CFG_ACQ_RING
  *   frames, circular, in DTCM, index = frame number. TIM10 counts TIM9 periods (TRGO = update, ITR3).
@@ -63,11 +63,23 @@ void rangeChanged();
 /** F20: from now on every current sample is compared with limit in hardware (RangeTrip): one over it takes
  * MCU_OVERWRITE_MOS low with no code in between, then its interrupt runs over(). So does the stream stopping.
  * MCU_OVERWRITE_MOS is high and the range set before the call. false = stream not running, or the trip is not usable. */
-bool watch(uint16_t limit, void (*over)());
+/* pair: runs in the DMA interrupt each time 2 more current samples are in w[4] (half 1: the upper half), and for
+ * the first samples after a DAC pause (kAfterPause: w[0] older or 0, w[1] newest). due: this sample asks for a range down. */
+constexpr uint8_t kAfterPause = 2u;
+constexpr uint16_t kNoTrip = 0xFFFFu;   /* watch() limit of the top range: the pin stays forced */
+bool watch(uint16_t limit, void (*over)(), void (*pair)(const uint16_t *w, uint8_t half), bool (*due)(uint16_t code));
 void watchLimit(uint16_t limit);
 void unwatch();
 void pumpPhase(uint32_t ns);   /* where in the pump period the current is sampled */
 void tripped();   /* the EXTI handler: MCU_OVERWRITE_MOS fell */
+
+/** 'range time': now as a place in the stream. frame's conversion started cnt TIM9 counts ago. */
+struct Mark { uint32_t frame, cnt, resume, pause; };   /* resume: the first frame after the last DAC write; pause: its periods without a frame */
+void     markPins();   /* the range pins switched: now */
+Mark     mark();       /* when they last did */
+uint16_t codeAt(uint32_t frame);      /* frames up to doneTo(), at most a ring back */
+uint8_t  channelAt(uint32_t frame);
+uint32_t doneTo();
 
 extern const Console::Cmd cmds[];
 extern const uint8_t      kCmdCount;

@@ -47,6 +47,9 @@ static void busClock()
 {
 #if PA_HCLK_200
     if ((RCC->CFGR0 & RCC_SWS) == RCC_SWS_PLL) {
+        /* Core voltage first: DS Table 3-2 allows HCLK 200 MHz only at LDO_VDDK 101 (160 MHz at 011) */
+        volatile uint32_t *const sys = (volatile uint32_t *)CFG_SYS_CFGR0_ADDR;
+        *sys = (*sys & ~CFG_LDO_VDDK_MASK) | CFG_LDO_VDDK_PERF;
         FLASH->ACTLR = (FLASH->ACTLR & ~3u) | FLASH_ACTLR_LATENCY_HCLK_DIV4;
         RCC->CFGR0   = (RCC->CFGR0 & ~RCC_FPRE) | RCC_FPRE_DIV2;
     }

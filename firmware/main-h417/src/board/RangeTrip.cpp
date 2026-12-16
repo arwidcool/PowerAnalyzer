@@ -79,6 +79,8 @@ PA_COLD void begin()
         good &= levelFor((uint16_t)(lim - 1u)) && levelFor(lim) && !levelFor((uint16_t)(lim + kSpan + 1u)) && levelFor(lim) &&
                 !levelFor(kBlank) && levelFor(0u);
     }
+    force(true);
+    good &= levelFor(kBlank) && levelFor(0u);   /* forced: not even a full-scale sample trips */
     force(false);
     good &= !levelAfterWrite();
     s_ok = good;
@@ -109,6 +111,8 @@ void arm()
 void limit(uint16_t code) { TIM1->ATRLR = code > kBlank - kSpan ? kBlank : (uint16_t)(code + kSpan); }
 
 void clearSample() { TIM1->CH4CVR = 0u; }
+
+void sample(uint16_t code) { TIM1->CH4CVR = code; }
 
 volatile void *sampleReg() { return &TIM1->CH4CVR; }
 

@@ -1,0 +1,21 @@
+KP 20 mA, range mid : changes (1329, 1329) -> (1329, 1329) | IN1 mean 16.532893 mA min 9.641821 mA max 24.683173 mA rms 2.820286 mA
+KP 20 mA, range high: changes (1329, 1329) -> None | IN2 mean 7.736 mA min -22.584 mA max 35.970 mA rms 4.375 mA
+KP 20 mA, range auto: changes (1330, 1329) -> (1330, 1329) | IN1 mean 16.551913 mA min 9.608443 mA max 24.673636 mA rms 2.833356 mA
+KP 35 mA, range mid : changes (1711, 110) -> (1711, 1710) | IN1 mean 31.784577 mA min 23.705656 mA max 41.879828 mA rms 3.015494 mA
+KP 35 mA, range high: changes (1711, 1710) -> (1711, 1710) | IN2 mean 22.584 mA min -4.274 mA max 54.472 mA rms 4.517 mA
+KP 35 mA, range auto: changes (1988, 1988) -> (2537, 2537) | IN0 mean 23.864 uA min -3.345 uA max 476.934 uA rms 78.359 uA; IN1 mean 31.602833 mA min -0.291649 mA max 60.671027 mA rms 3.527187 mA; IN2 mean 48.317 mA min -11.045 mA max 317.972 mA rms 77.019 mA
+KP 45 mA, range mid : changes (3466, 3467) -> (3466, 3467) | IN1 mean 41.806214 mA min 32.887633 mA max 52.598173 mA rms 3.085302 mA
+KP 45 mA, range high: changes (3466, 3467) -> (3466, 367) | IN2 mean 32.365 mA min 4.881 mA max 62.864 mA rms 4.599 mA
+KP 45 mA, range auto: changes (4030, 4033) -> (5128, 5131) | IN0 mean 24.345 uA min -2.878 uA max 606.242 uA rms 78.759 uA; IN1 mean 18.934038 mA min -0.244919 mA max 46.147520 mA rms 19.309153 mA; IN2 mean 47.706 mA min -10.568 mA max 865.381 mA rms 80.814 mA
+KP 60 mA, range mid : changes None -> (5732, 53) | IN1 mean 56.320324 mA min 46.279127 mA max 60.735876 mA rms 2.685412 mA
+KP 60 mA, range high: changes (5732, 5733) -> (5732, 5733) | IN2 mean 47.398 mA min 13.178 mA max 77.646 mA rms 4.672 mA
+KP 60 mA, range auto: changes (5732, 5733) -> (5732, 5733) | IN2 mean 47.377 mA min 14.894 mA max 77.837 mA rms 4.674 mA
+load off: false
+[range auto] range auto pump on (400 kHz, 16 %), range auto (comparators) | HIGH_CMP high, MID_CMP high: low, CHR_PMP_VCC 14.354 V (OUT+ + 9.349 V) >
+[range extend] range extend software range: low | OUT+ 5014 mV | 5732 up, 5735 down low: up to 400 uA mid: up to 40000 uA >
+[vout 0] vout 0 vout 0.000 V -> VSET code 0, ramps at 1.000 V/ms (uncalated) >
+[k1 0] k1 0 K1 open (RELAY_CTRL low), discharge off, setpoint 0.000 V, OUT+ 0.034 V >
+[acq stop] acq stop acq stopping > acq stopped
+[en cos 0] en cos 0 EN_LMR high (buck on), PG_LMR high, EN_COS low (LDO off) >
+[en lmr 0] en lmr 0 EN_LMR low (buck off), PG_LMR low, EN_COS low (LDO off) > PG_LMR LOW, 0 ms after EN_LMR went low
+[faults] faults live : none counts : fonts=133 acq=6 log : 0 entries >

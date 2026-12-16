@@ -21,6 +21,7 @@
 #include "board_faults.h"
 #include "board_pins.h"
 #include "pa_cold.h"
+#include "pa_age.h"
 
 namespace {
 
@@ -211,7 +212,7 @@ uint32_t Ovp::codeMv(uint16_t code) { return codeToMv(code); }
 uint32_t Ovp::targetMv() { return codeToMv(Setpoints::vsetTargetCode()); }
 bool     Ovp::outMv(uint32_t &mv, uint32_t maxAgeMs)
 {
-    if (!s_haveSample || (uint32_t)(millis() - s_lastMs) > maxAgeMs) {
+    if (!s_haveSample || msSince(s_lastMs) > maxAgeMs) {
         return false;
     }
     mv = s_lastMv;

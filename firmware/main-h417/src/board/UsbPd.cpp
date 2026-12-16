@@ -11,6 +11,7 @@
  * PA_COLD (include/pa_cold.h) marks code that is not hot (policy, parsing, console, init): it runs from flash
  * through the V5F I-cache (MEMORY_MAP rule 2). The interrupt side, pump(), timers() and task() stay in ITCM.
  */
+#include "pa_irq.h"
 #include "board/UsbPd.h"
 
 #include <string.h>
@@ -24,6 +25,7 @@
 #include "board_faults.h"
 #include "board_pins.h"
 #include "pa_cold.h"
+#include "pa_age.h"
 
 
 namespace {
@@ -199,7 +201,7 @@ void onRx(uint8_t aux, uint16_t n)
 
 }  // namespace
 
-extern "C" void TIM6_IRQHandler(void) __attribute__((interrupt("WCH-Interrupt-fast")));
+extern "C" void TIM6_IRQHandler(void) PA_IRQ;
 extern "C" void TIM6_IRQHandler(void)
 {
     TIM6->INTFR = (uint16_t)~TIM_UIF;   /* write 0 to clear */
@@ -210,7 +212,7 @@ extern "C" void TIM6_IRQHandler(void)
     }
 }
 
-extern "C" void USBPD_IRQHandler(void) __attribute__((interrupt("WCH-Interrupt-fast")));
+extern "C" void USBPD_IRQHandler(void) PA_IRQ;
 extern "C" void USBPD_IRQHandler(void)
 {
     const uint8_t st = USBPD->STATUS;   /* RM 24.2.12: flags are write-1-to-clear, BMC_AUX read only */
@@ -255,7 +257,7 @@ void pump()
         uint32_t gie;
         __asm volatile("csrr %0, 0x800" : "=r"(gie));
         __disable_irq();
-        const bool free = !s_phyTx && !s_gcArmed && !s_awaitGc && (uint32_t)(micros() - s_busUs) >= CFG_PD_IFG_US;
+        const bool free = !s_phyTx && !s_gcArmed && !s_awaitGc && usSince(s_busUs) >= CFG_PD_IFG_US;
         if (free) {
             s_gotGc     = false;
             s_txIsOurs  = true;
@@ -275,7 +277,7 @@ void pump()
         s_out   = Out::Done;
         return;
     }
-    if (s_phyTx && s_txIsOurs && (uint32_t)(micros() - s_txStartUs) > CFG_PD_TX_MAX_US) {
+    if (s_phyTx && s_txIsOurs && usSince(s_txStartUs) > CFG_PD_TX_MAX_US) {
         uint32_t gie;   /* no TX_END: the PHY back to receive, counted as a failed try */
         __asm volatile("csrr %0, 0x800" : "=r"(gie));
         __disable_irq();
@@ -288,7 +290,7 @@ void pump()
         s_awaitGc = true;
         s_txEndUs = micros() - CFG_PD_GC_WAIT_US - 1u;
     }
-    if (s_awaitGc && (uint32_t)(micros() - s_txEndUs) > CFG_PD_GC_WAIT_US) {
+    if (s_awaitGc && usSince(s_txEndUs) > CFG_PD_GC_WAIT_US) {
         s_awaitGc = false;
         if (s_outTries < CFG_PD_RETRIES) {
             s_outTries++;
@@ -599,7 +601,7 @@ void ccPoll(uint32_t now)
         return;
     }
     /* Attached: move the comparator only on a quiet bus, so a level read is not a BMC edge. */
-    const bool quiet = !s_phyTx && !s_gcArmed && (uint32_t)(micros() - s_busUs) >= CFG_PD_CC_QUIET_MS * 1000u;
+    const bool quiet = !s_phyTx && !s_gcArmed && usSince(s_busUs) >= CFG_PD_CC_QUIET_MS * 1000u;
     const bool hi    = (port(s_cc) & PA_CC_AI) != 0u;
     if (s_cmpPhase == 0u && (hi || !quiet)) {
         s_ccSinceMs = now;   /* BMC traffic counts as present */
@@ -630,7 +632,7 @@ void ccPoll(uint32_t now)
     __asm volatile("csrw 0x800, %0" : : "r"(gie));
 }
 
-void timers(uint32_t now)
+void timers()
 {
     if (s_out == Out::Failed) {
         s_out = Out::Idle;
@@ -641,7 +643,7 @@ void timers(uint32_t now)
         recover(W_TX_FAIL);
         return;
     }
-    if (s_timeoutMs == 0u || (uint32_t)(now - s_stateMs) < s_timeoutMs) {
+    if (s_timeoutMs == 0u || msSince(s_stateMs) < s_timeoutMs) {
         return;
     }
     switch (s_st) {
@@ -671,7 +673,7 @@ void ppsKeepAlive(uint32_t now)
     if (s_st != St::Ready || !s_ok || !s_pickPps || s_out == Out::Queued || s_out == Out::Sent) {
         return;
     }
-    if ((uint32_t)(now - s_ppsMs) < CFG_PD_PPS_REFRESH_MS) {
+    if (msSince(s_ppsMs) < CFG_PD_PPS_REFRESH_MS) {
         s_ppsDeferMs = now;
         return;
     }
@@ -790,7 +792,7 @@ void UsbPd::task()
             s_qTail = (uint8_t)(s_qTail + 1u);
         }
         pump();
-        timers(now);
+        timers();
         ppsKeepAlive(now);
     }
 

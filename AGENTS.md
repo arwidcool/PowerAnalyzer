@@ -12,6 +12,9 @@ The whole project lives in this repository: firmware, docs, and later the hardwa
 - **Hardware registers and DMA wherever possible.** DMA for every multi-byte transfer and every stream.
 - **Data is used the moment it lands (owner, 2026-12-16).** DMA moves it and hardware or its completion event acts on it.
   No check interval on data that is already in RAM, for anything. A slower rate needs a physical reason written beside it.
+- **Nothing that runs on every loop pass is `PA_COLD`.** Flash code holds interrupts back up to 2.5 us [V]. The build checks `...task()`.
+- **Ages use `include/pa_age.h`.** It reads the stamp first, then the clock. The other order gives a huge age when an interrupt lands between.
+- **A current sample of 65535 always fires the range trip**, whatever the limit. Force the pin (`RangeTrip::force`) while blanked or in HIGH.
 - **Highest quality, no shortcuts.** No stopgap "until the real driver exists": write the real driver first.
 - Enforced by `tools/fw_rules.py`: a pre-build step (the build fails), and the hook
   `SMU/tools/fw_rules_hook.py` after every edit. A waiver needs `fw-rules: allow(<rule>) <reason>` on the line

@@ -52,7 +52,7 @@ PA_COLD void cmdCheck(uint8_t argc, char **argv)
      * given by number because that is also its fault code. */
     int16_t which = -1;
     if (argc > 1u) {
-        which = (int16_t)atoi(argv[1]);
+        which = (int16_t)strtol(argv[1], nullptr, 10);
     }
     Ladder::recheck(which);
 }
@@ -110,6 +110,10 @@ void imageInfo(uint32_t &len, uint32_t &crc)
     crc = s_crc;
 }
 
+#if defined(Core_V5F)
+extern "C" uint32_t pa_runctl_readback;
+#endif
+
 PA_COLD void cmdVer(uint8_t, char **)
 {
     uint32_t id[3], img_len, img_crc;
@@ -122,6 +126,9 @@ PA_COLD void cmdVer(uint8_t, char **)
                   (unsigned long)id[0], (unsigned long)id[1],
                   (unsigned long)id[2]);
     Debug::printf(" IMG %lu B  CRC %08lX\r\n", (unsigned long)img_len, (unsigned long)img_crc);
+#if defined(Core_V5F)
+    Debug::printf(" RUNCTL %08lX\r\n", (unsigned long)pa_runctl_readback);   /* CSR 0xBC0 as read back: v5f/runctl_v5f.S */
+#endif
 }
 
 const Cmd kBuiltins[] = {

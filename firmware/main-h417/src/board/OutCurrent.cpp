@@ -11,6 +11,7 @@
 #include "system/Arduino_h417.h"
 
 #include "board_config.h"
+#include "pa_age.h"
 
 namespace {
 
@@ -22,7 +23,7 @@ uint32_t s_ms;
 uint32_t s_ua, s_seq;   /* F20: the same reading in uA, stream only */
 uint32_t s_avgQ4;   /* running mean over 16 readings, mA x 16 */
 
-uint32_t calUa(Cal::Rng r, uint32_t ua);   /* S14, below */
+uint32_t calUa(Cal::Rng r, int32_t ua);   /* S14, below */
 
 void onSample(bool ok, uint8_t, uint16_t code, void *)
 {
@@ -32,7 +33,7 @@ void onSample(bool ok, uint8_t, uint16_t code, void *)
     }
     const uint32_t uv = Adc51701::uvOf(code);
     s_ma   = uv > CFG_INA_REF_UV ? (uv - CFG_INA_REF_UV) / CFG_SHUNT_20MR_UV_PER_MA : 0u;
-    s_ma   = (calUa(Cal::High, s_ma * 1000u) + 500u) / 1000u;   /* S14: the 20 mR channel is the High line */
+    s_ma   = (calUa(Cal::High, (int32_t)(s_ma * 1000u)) + 500u) / 1000u;   /* S14: the 20 mR channel is the High line */
     s_ms   = millis();
     s_have = true;
     s_avgQ4 += s_ma - s_avgQ4 / 16u;
@@ -55,6 +56,7 @@ Cal::Rng rangeInForce()
     case ChargePump::Hold::Mid:
     case ChargePump::Hold::Fine:
     case ChargePump::Hold::Step: return Cal::Mid;
+    case ChargePump::Hold::Top:
     case ChargePump::Hold::High: return Cal::High;
     case ChargePump::Hold::Low:  return Cal::Low;
     default:                     break;
@@ -64,7 +66,7 @@ Cal::Rng rangeInForce()
 }
 
 /* uA of the range channel in force -> uA through the S14 line and zero-load table (identity until a cal is saved) */
-uint32_t calUa(Cal::Rng r, uint32_t ua)
+uint32_t calUa(Cal::Rng r, int32_t ua)
 {
     uint32_t mv = 0u;
     Ovp::outMv(mv, 500u);
@@ -91,7 +93,7 @@ bool OutCurrent::inLow() { return rangeInForce() == Cal::Low; }
 
 bool OutCurrent::avgMa(uint32_t &ma, uint32_t maxAgeMs)
 {
-    if (!s_have || (uint32_t)(millis() - s_ms) > maxAgeMs) {
+    if (!s_have || msSince(s_ms) > maxAgeMs) {
         return false;
     }
     ma = s_avgQ4 / 16u;
@@ -108,7 +110,7 @@ void OutCurrent::task()
             return;
         }
         s_reqUs = micros();
-        s_ua    = ua > 0 ? calUa(rangeInForce(), (uint32_t)ua) : 0u;
+        s_ua    = calUa(rangeInForce(), ua);   /* signed: an offset may take a small load under 0 */
         s_seq++;
         s_ma    = (s_ua + 500u) / 1000u;
         s_ms    = millis();
@@ -129,7 +131,7 @@ void OutCurrent::task()
 
 bool OutCurrent::ma(uint32_t &ma, uint32_t maxAgeMs)
 {
-    if (!s_have || (uint32_t)(millis() - s_ms) > maxAgeMs) {
+    if (!s_have || msSince(s_ms) > maxAgeMs) {
         return false;
     }
     ma = s_ma;

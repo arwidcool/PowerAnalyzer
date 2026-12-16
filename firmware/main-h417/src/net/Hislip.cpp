@@ -397,7 +397,7 @@ PA_COLD bool input(uint8_t ch)
     return true;
 }
 
-PA_COLD void sessTask(Sess &s)
+void sessTask(Sess &s)
 {
     Scpi::task(s.scpi);
     if (s.scpi.ready && !s.clearing &&

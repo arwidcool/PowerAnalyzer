@@ -63,7 +63,7 @@ PlatformIO's "RAM" bar adds code and data together. <!-- opt-v3f --> Shared SRAM
 | Buffer | Size | Who writes | Note |
 |---|---|---|---|
 | `s_acqRx` | 32 KB | DMA1 ch8 (SPI2 RX) | 16384 frames, 20 ms at 800 kSPS, circular; ALLOW_RAM |
-| `s_acqTx` | 32 KB | V5F (plan), read by DMA1 ch7 (TIM9_CH3) | one CFG word per frame, circular; ALLOW_RAM |
+| `s_acqTx` | 32 KB | V5F (plan), read by DMA1 ch7 (TIM4 CC1) | one CFG word per frame, circular; ALLOW_RAM |
 | `s_acqFlags` | 16 KB | V5F reader | channel and valid/drop/blank per frame, for `log` |
 | `s_acqLog` | 8 KB | V5F, `log <n>` | 2048-sample snapshot, printed line by line |
 
@@ -146,7 +146,9 @@ Build 12-14 S16 against the S12 base: ITCM +2512 B, DTCM +6844 B, V5F flash imag
    `.highcode`) takes `.text.cold*`, `.text.unlikely*`, `.rodata.cold*` (the strings and switch tables of `PA_COLD`
    functions), every string literal, and a few library objects only the console calls. Never `PA_COLD`: an interrupt
    handler, a `task()` body, anything an interrupt or every main-loop pass calls, per-frame work. The build fails if
-   an IRQ handler or a `task()` lands in flash (`tools/size_budget.py`). Strings are read from flash uncached (about
+   an IRQ handler, a `task()` or a `...Task()` lands in flash (`tools/size_budget.py`; `coldTask()` runs on events only).
+   An interrupt waits for a running flash fetch, up to 2.5 us [V] (HW-26 26.52): `phyTask` and `slowTask` (Ethernet),
+   `tee` (USB), `crc16` and `send` (panel), `sessTask` (HiSLIP) are in ITCM since 12-16, +1.6 KB. Strings are read from flash uncached (about
    16 cycles a word): fine for printing, never for a timed loop.
 3. **V5F data, DMA buffers, capture rings**: DTCM. Zero wait for the core, DMA can reach it.
 4. **V3F code and data**: the shared 512 KB. The V3F only runs the display.

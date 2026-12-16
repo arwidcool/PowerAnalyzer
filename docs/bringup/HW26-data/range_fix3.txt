@@ -1,0 +1,22 @@
+  17.13 50 each way, worst 9.62 us, over 15: 0
+  31.08 100 each way, worst 10.51 us, over 15: 0
+  45.15 150 each way, worst 10.51 us, over 15: 0
+  59.07 200 each way, worst 10.51 us, over 15: 0
+  73.00 250 each way, worst 10.51 us, over 15: 0
+  86.93 300 each way, worst 10.51 us, over 15: 0
+ 100.95 350 each way, worst 10.51 us, over 15: 0
+ 115.01 400 each way, worst 10.51 us, over 15: 0
+ 128.93 450 each way, worst 10.51 us, over 15: 0
+ 142.88 500 each way, worst 10.51 us, over 15: 0
+ 156.82 550 each way, worst 10.51 us, over 15: 0
+ 170.92 600 each way, worst 10.51 us, over 15: 0
+ 170.92 DONE 1200 switches, worst 10.51 us, over 15: 0, sorted top [8.54, 8.62, 8.64, 9.43, 9.62, 10.51]
+ 171.32 [acq] acq acq running, 800000 SPS, SCK 50 MHz, lag 2 (measured), IN3 + IN0 (low), frames 134668509, reader behind 119 longest DAC pause 8 periods, 0 over 8, 0 out of step pauses 105523 (442572 periods), drops 316569, blanks 18287, gaps 0, overruns 0, slips 0 reads 16890, aux 16931, timeouts 0, range queue full 0, pause queue full 0 >
+ 171.92 [acq stats] acq stats window 169.293 s: TIM9 set 800000 Hz, counted 799999/s, frames 797380 /s, pauses 105697 (443282 periods), gaps 0 IN0 INA_IN_HIGH n 67255004 (397268 /s) mean 0.258298 V min 0.000000 max 2.141151 rms 0.147414 V I mean 52.054 uA min -12.520 uA max 522.767 uA rms 36.853 uA IN1 INA_IN_MID n 91056 (537 /s) mean 0.557268 V min 0.000000 max 2.253913 rms 0.423851 V I mean 12.679718 mA min -1.252000 mA max 55.095846 mA rms 10.596289 mA IN2 INA_IN_LOW n 8 (0 /s) mean 0.061330 V min 0.047416 max 0.108451 rms 0.019509 V I mean 28.126 mA min -6.658 mA max 145.929 mA rms 48.774 mA IN3 LDO_VOLT n 67292985 (397492 /s) mean 0.775376 V min 0.004272 max 0.834922 rms 0.044773 V OUT+ mean 5.0356 V min 0
+ 172.23 [spi] spi SPI2 idle, lent to acq transfers 129359 errors 0 recovered 0 >
+ 172.63 [range extend] range extend software range: low | OUT+ 5414 mV | 2392 up, 2392 down low: up to 400 uA mid: up to 40000 uA >
+ 173.13 [vout 0] vout 0 vout 0.000 V -> VSET code 0, ramps at 1.000 V/ms (uncalibrated) >
+ 173.43 [acq stop] acq stop acq stopping > acq stopped
+ 173.64 [en cos 0] en cos 0 EN_LMR high (buck on), PG_LMR high, EN_COS low (LDO off) >
+ 173.84 [en lmr 0] en lmr 0 EN_LMR low (buck off), PG_LMR low, EN_COS low (LDO off) > PG_LMR LOW, 0 ms after EN_LMR went low
+ 174.14 [faults] faults live : none counts : fonts=131 acq=4 log : 0 entries >

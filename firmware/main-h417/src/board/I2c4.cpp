@@ -1,3 +1,4 @@
+#include "pa_irq.h"
 #include "board/I2c4.h"
 #include "system/Fmt.h"
 
@@ -10,6 +11,7 @@
 #include "board_config.h"
 #include "board_pins.h"
 #include "pa_cold.h"
+#include "pa_age.h"
 
 namespace {
 
@@ -100,7 +102,7 @@ PA_COLD void cmdI2c(uint8_t, char **)
 
 }  // namespace
 
-extern "C" void I2C4_EV_IRQHandler(void) __attribute__((interrupt("WCH-Interrupt-fast")));
+extern "C" void I2C4_EV_IRQHandler(void) PA_IRQ;
 extern "C" void I2C4_EV_IRQHandler(void)
 {
     const uint16_t s1 = I2C4->STAR1;
@@ -142,7 +144,7 @@ extern "C" void I2C4_EV_IRQHandler(void)
     }
 }
 
-extern "C" void I2C4_ER_IRQHandler(void) __attribute__((interrupt("WCH-Interrupt-fast")));
+extern "C" void I2C4_ER_IRQHandler(void) PA_IRQ;
 extern "C" void I2C4_ER_IRQHandler(void)
 {
     const uint16_t err = I2C4->STAR1 & kErr;
@@ -162,7 +164,7 @@ extern "C" void I2C4_ER_IRQHandler(void)
     finish(false);
 }
 
-extern "C" void DMA1_Channel6_IRQHandler(void) __attribute__((interrupt("WCH-Interrupt-fast")));
+extern "C" void DMA1_Channel6_IRQHandler(void) PA_IRQ;
 extern "C" void DMA1_Channel6_IRQHandler(void)
 {
     static_assert(CFG_DMA_I2C4_RX_CH == 6u, "handler name follows the RX channel");
@@ -252,7 +254,7 @@ void task()
     if (!s_up) {
         return;
     }
-    if (s_busy && (uint32_t)(millis() - s_t0) > CFG_I2C_TIMEOUT_MS) {
+    if (s_busy && msSince(s_t0) > CFG_I2C_TIMEOUT_MS) {
         const uint32_t gie = irqSave();
         const bool     open = s_phase != Phase::Idle;
         if (open) {

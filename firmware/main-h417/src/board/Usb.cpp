@@ -8,6 +8,7 @@
  * Control transfers use SETUP flow control (USB_CONTROL SETUP_FLOW, RM 27.2.1.1): the device answers NRDY until
  * it sends ERDY, so the interrupt only latches the SETUP packet and the request is served from task(), in flash.
  */
+#include "pa_irq.h"
 #include "board/Usb.h"
 
 #include <string.h>
@@ -22,6 +23,7 @@
 #include "system/Fault.h"
 #include "system/Fmt.h"
 #include "system/Hal.h"
+#include "pa_age.h"
 
 namespace {
 
@@ -427,9 +429,9 @@ void streamTask()
 
 }  // namespace
 
-extern "C" void USBSS_IRQHandler(void) __attribute__((interrupt("WCH-Interrupt-fast")));
+extern "C" void USBSS_IRQHandler(void) PA_IRQ;
 extern "C" void USBSS_IRQHandler(void) { usbIsr(); }
-extern "C" void USBSS_LINK_IRQHandler(void) __attribute__((interrupt("WCH-Interrupt-fast")));
+extern "C" void USBSS_LINK_IRQHandler(void) PA_IRQ;
 extern "C" void USBSS_LINK_IRQHandler(void) { linkIsr(); }
 
 /* ================================================================ cold: flash (PA_COLD) */
@@ -790,7 +792,7 @@ PA_COLD void coldTask()
     if (ev & kEvSetup) {
         serveSetup();
     }
-    if ((ev & kEvRecovery) && (uint32_t)(micros() - s_recovUs) >= CFG_USB_RECOVERY_US) {
+    if ((ev & kEvRecovery) && usSince(s_recovUs) >= CFG_USB_RECOVERY_US) {
         {
             Crit c;
             s_ev &= ~kEvRecovery;
@@ -852,13 +854,13 @@ PA_COLD void coldTask()
 }
 
 /* Hal::dbgTee: every console byte while configured. Full buffer = dropped and counted, never waits. */
-PA_COLD void tee(const char *s, size_t n)
+void tee(const char *s, size_t n)
 {
     if (!s_cfg) {
         return;
     }
-    Crit c;
     while (n != 0u) {
+        Crit     c;   /* a few bytes at a time, as DbgUart::write() */
         uint32_t b = s_wq % CFG_USB_REPLY_BUFS;
         if (s_rlen[b] >= CFG_USB_PKT - 1u) {   /* full: the next buffer, if the queue has one free */
             if (s_wq + 1u - s_rq + (s_replyBusy ? 1u : 0u) >= CFG_USB_REPLY_BUFS) {
@@ -870,7 +872,8 @@ PA_COLD void tee(const char *s, size_t n)
             s_rlen[b] = 0u;
         }
         const size_t room = CFG_USB_PKT - 1u - s_rlen[b];
-        const size_t take = n < room ? n : room;
+        const size_t part = n < CFG_DBG_COPY_MAX ? n : CFG_DBG_COPY_MAX;
+        const size_t take = part < room ? part : room;
         memcpy(&s_reply[b][s_rlen[b]], s, take);
         s_rlen[b] = (uint16_t)(s_rlen[b] + take);
         s += take;

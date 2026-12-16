@@ -5,6 +5,7 @@
  */
 #if defined(CH32H417) && defined(Core_V5F)
 
+#include "pa_irq.h"
 #include "board_pins.h"
 #include "boot_map.h"
 #include "system/Arduino_h417.h"
@@ -111,7 +112,7 @@ __attribute__((weak)) void onFault(uint32_t, uint32_t, uint32_t, uint32_t, uint3
  * HardFault_Handler - the startup's weak vector, made strong. MEPC is the faulting PC, MCAUSE the cause,
  * MTVAL the bad address. Passed into Hal::onFault(), then reset. Nothing here may assume the stack or console.
  */
-extern "C" void HardFault_Handler(void) __attribute__((interrupt("WCH-Interrupt-fast")));
+extern "C" void HardFault_Handler(void) PA_IRQ;
 extern "C" void HardFault_Handler(void)
 {
     uint32_t pc, cause, tval, ra;
@@ -123,5 +124,11 @@ extern "C" void HardFault_Handler(void)
     Hal::reboot();
     for (;;) {}   /* fw-rules: allow(spin) unreachable: the reset request above never returns */
 }
+
+/* The other traps: logged and rebooted the same way. WCH's startup leaves them in an endless loop, output still on. */
+extern "C" void NMI_Handler(void) __attribute__((alias("HardFault_Handler")));
+extern "C" void Ecall_M_Mode_Handler(void) __attribute__((alias("HardFault_Handler")));
+/* Ecall_U_Mode_Handler: v5f/runctl_v5f.S. It serves the one ecall in main() and sends every other one to HardFault_Handler. */
+extern "C" void Break_Point_Handler(void) __attribute__((alias("HardFault_Handler")));
 
 #endif  /* CH32H417 && Core_V5F */

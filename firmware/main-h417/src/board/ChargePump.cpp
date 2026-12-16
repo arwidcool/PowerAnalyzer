@@ -123,8 +123,17 @@ PA_COLD void cmdRange(uint8_t argc, char **argv)
             }
             RangeCmp::extendReport();
             return;
+        } else if (strcmp(argv[1], "time") == 0) {
+            RangeCmp::timeNext(argc >= 3 && strcmp(argv[2], "down") == 0, argc >= 3 && strcmp(argv[2], "high") == 0);
+            return;
+        } else if (strcmp(argv[1], "limit") == 0) {
+            if (argc >= 4) {
+                RangeCmp::limit(strcmp(argv[2], "low") == 0, (uint32_t)strtoul(argv[3], nullptr, 0));
+            }
+            RangeCmp::extendReport();
+            return;
         } else {
-            Debug::printf("  range auto|high|mid|low|extend 0|1\r\n");
+            Debug::printf("  range auto|high|mid|low|extend 0|1|time [down|high]|limit low <uA>|limit mid <mA>\r\n");
             return;
         }
     }
@@ -294,13 +303,14 @@ bool ChargePump::holdHigh(bool on)
 
 bool ChargePump::holdFine(Hold h)
 {
-    if (s_range != Range::Auto || (h != Hold::Low && h != Hold::Fine)) {
+    if (s_range != Range::Auto || (h != Hold::Low && h != Hold::Fine && h != Hold::Top)) {
         return false;   /* a range the user selected wins */
     }
     s_hold = h;   /* first: an interrupt from here on finds the hold and releases it */
-    digitalWrite(PIN_MOS_CTR1, HIGH);                          /* 2 R bypass off in both */
+    digitalWrite(PIN_MOS_CTR1, h == Hold::Top ? LOW : HIGH);   /* 2 R bypass on in high only */
     digitalWrite(PIN_MOS_CTR2, h == Hold::Low ? HIGH : LOW);   /* 200 R bypass off in low only */
     RangeTrip::force(true);
+    Acq::markPins();   /* 'range time': the pins have the range now */
     if (s_hold != h) {
         RangeTrip::force(false);   /* an interrupt released it between the lines */
         Acq::rangeChanged();
@@ -312,7 +322,7 @@ bool ChargePump::holdFine(Hold h)
 
 void ChargePump::releaseFine()
 {
-    if (s_hold != Hold::Low && s_hold != Hold::Fine && s_hold != Hold::None) {
+    if (!heldFine() && s_hold != Hold::None) {
         return;   /* another hold took over; None = the trip released it: tidy the controls */
     }
     RangeTrip::force(s_range != Range::Auto);   /* comparators back first */
@@ -325,7 +335,7 @@ void ChargePump::releaseFine()
 }
 
 bool ChargePump::heldLow() { return s_hold == Hold::Low; }
-bool ChargePump::heldFine() { return s_hold == Hold::Low || s_hold == Hold::Fine; }
+bool ChargePump::heldFine() { return s_hold == Hold::Low || s_hold == Hold::Fine || s_hold == Hold::Top; }
 
 bool ChargePump::stepMid()
 {
@@ -410,12 +420,13 @@ PA_COLD Ladder::Status ChargePump::verify(char *detail, size_t n)
              : heldB == Hold::Step ? ", held high, leaving via mid"
              : heldB == Hold::Low  ? ", low, trip armed"
              : heldB == Hold::Fine ? ", mid, trip armed"
+             : heldB == Hold::Top  ? ", high by software"
                                    : "");
     return Ladder::OK;
 }
 
 PA_COLD_DATA const Console::Cmd ChargePump::cmds[] = {
     {"pump", "pump [0|1]: range-FET gate supply and CHR_PMP_VCC", cmdPump},
-    {"range", "range auto|high|mid|low | extend 0|1: shunt bypass FETs, finest range that fits", cmdRange},
+    {"range", "range auto|high|mid|low | extend 0|1 | limit low <uA> | limit mid <mA> | time [down|high]: current range, software auto-range", cmdRange},
 };
 const uint8_t ChargePump::kCmdCount = (uint8_t)(sizeof(ChargePump::cmds) / sizeof(ChargePump::cmds[0]));

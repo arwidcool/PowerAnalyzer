@@ -19,7 +19,7 @@
  * From a mid hold it goes straight to high. The EXTI handler never releases it. Same clearing rules.
  * stepMid(): the high hold's release step, MOS_CTR1 high with MCU_OVERWRITE_MOS still high (forced MID), so the
  * 2 R amp and its HIGH_CMP filter see the load before the comparators take over.
- * Fine holds (F20, FineHold): LOW or MID held over the comparators while the load fits, range auto only. They replace
+ * Fine holds (software auto-range): LOW or MID held over the comparators while the load fits, range auto only. They replace
  * any chatter hold. TIM1 drives MCU_OVERWRITE_MOS (RangeTrip): one sample over the limit takes it low in hardware.
  * Boot: pump off, range auto. Never waits.
  * S12: every pin change calls Acq::rangeChanged() so the acquisition switches its current channel at once.
@@ -35,7 +35,7 @@
 class ChargePump {
 public:
     enum class Range : uint8_t { Auto, High, Mid, Low };
-    enum class Hold : uint8_t { None, Mid, High, Step, Low, Fine };   /* Step: a high hold leaving through forced MID. Fine: F20 in MID */
+    enum class Hold : uint8_t { None, Mid, High, Step, Low, Fine, Top };   /* Step: a high hold leaving through forced MID. Low, Fine (MID), Top (HIGH): software auto-range */
 
     static Ladder::Status begin();
     static Ladder::Status verify(char *detail, size_t n);
@@ -55,10 +55,10 @@ public:
     static bool holdMid(bool on);     /* on: true = held (range auto only); off: releases a mid hold */
     static bool held();               /* mid hold */
     static bool holdHigh(bool on);    /* on: true = held (range auto only); off: releases a high hold or step */
-    static bool holdFine(Hold h);     /* F20: Low or Fine; true = held (range auto only) */
+    static bool holdFine(Hold h);     /* Low, Fine or Top; true = held (range auto only). ISR-safe */
     static void releaseFine();
     static bool heldLow();
-    static bool heldFine();           /* Low or Fine */
+    static bool heldFine();           /* Low, Fine or Top: the software has the range */
     static bool stepMid();            /* high hold -> forced MID (Step); true = done */
     static bool heldHigh();           /* high hold or its step */
     static void releaseHoldIsr();     /* ISR-safe: MCU_OVERWRITE_MOS low, flag cleared */

@@ -1,10 +1,10 @@
+#include "pa_irq.h"
 #include "board/Setpoints.h"
 #include "system/Fmt.h"
 
 #include <stdlib.h>
 #include <string.h>
 
-#include "board/RangeCmp.h"
 #include "board/Cal.h"
 #include "board/OutCurrent.h"
 #include "board/Ovp.h"
@@ -98,9 +98,15 @@ uint32_t rampStep()
     if (!s_isetArmed) {
         return CFG_VSET_RAMP_STEP_CODES;
     }
-    const uint32_t ma   = ProtectLogic::maForIsetCode(s_iset);
-    const uint32_t step = CFG_VSET_RAMP_STEP_CODES * ma * CFG_VSET_RAMP_LIMIT_PCT / (100u * CFG_OUT_CAP_UF);
-    return step == 0u ? 1u : (step > CFG_VSET_RAMP_STEP_CODES ? CFG_VSET_RAMP_STEP_CODES : step);
+    static uint16_t forIset;
+    static uint32_t ready;   /* 0 = not worked out yet. Once per ISET: two divides in an interrupt hold a range change back */
+    if (ready == 0u || forIset != s_iset) {
+        const uint32_t ma   = ProtectLogic::maForIsetCode(s_iset);
+        const uint32_t step = CFG_VSET_RAMP_STEP_CODES * ma * CFG_VSET_RAMP_LIMIT_PCT / (100u * CFG_OUT_CAP_UF);
+        ready   = step == 0u ? 1u : (step > CFG_VSET_RAMP_STEP_CODES ? CFG_VSET_RAMP_STEP_CODES : step);
+        forIset = s_iset;
+    }
+    return ready;
 }
 
 /* micro-volts for a code on a 2.5 V full scale */
@@ -257,9 +263,6 @@ void Setpoints::isetSetUa(uint32_t ua, bool cal)
 
 void Setpoints::vsetRaw(uint16_t code)
 {
-    if (code != s_vsetUser) {
-        RangeCmp::letGo();   /* F20: before OUT+ moves */
-    }
     s_vsetUser = code;   /* task() ramps s_vsetWant to it */
     applyTarget();
 }
@@ -274,7 +277,6 @@ uint16_t Setpoints::vsetUserCode() { return s_vsetUser; }
 
 void Setpoints::vsetNow0()
 {
-    RangeCmp::letGo();
     Lock l;
     s_vsetUser    = 0u;
     s_userLast    = 0u;
@@ -349,7 +351,7 @@ void Setpoints::task()
 
 /* One ramp step per CFG_VSET_RAMP_TICK_US. In an interrupt, because the shaping sends more than the setpoint while it
  * rises: a step late in the main loop left that boost on the DAC and OUT+ ran over the OVP window (HW-26 26.26). */
-extern "C" void TIM2_IRQHandler(void) __attribute__((interrupt("WCH-Interrupt-fast")));
+extern "C" void TIM2_IRQHandler(void) PA_IRQ;
 extern "C" void TIM2_IRQHandler(void)
 {
     TIM2->INTFR = (uint16_t)~TIM_UIF;   /* write 0 to clear */

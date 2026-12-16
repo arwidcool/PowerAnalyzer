@@ -1,0 +1,81 @@
+cal show
+  cal ok #4 date 0
+  vset +0 ppm  +0
+  ldo  +0 ppm  +0
+  ads0 +0 ppm  +0
+  ads1 +0 ppm  +0
+  ads2 +0 ppm  +0
+  ads3 +0 ppm  +0
+  low  +0 ppm  +0
+  mid  +0 ppm  +0
+  high +0 ppm  +0
+  iset uA 1000 10000 100000 1000000 3000000
+> 
+cal show zl
+  cal ok #4 date 0
+  vset +0 ppm  +0
+  ldo  +0 ppm  +0
+  ads0 +0 ppm  +0
+  ads1 +0 ppm  +0
+  ads2 +0 ppm  +0
+  ads3 +0 ppm  +0
+  low  +0 ppm  +0
+  mid  +0 ppm  +0
+  high +0 ppm  +0
+  iset uA 1000 10000 100000 1000000 3000000
+  zero-load nA at OUT+: V low mid high
+   0  0.00      0      0      0
+   1  0.50      0      0      0
+   2  1.00      0      0      0
+   3  1.50      0      0      0
+   4  2.00      0      0      0
+   5  2.50      0      0      0
+   6  3.00      0      0      0
+   7  3.10      0      0      0
+   8  3.20      0      0      0
+   9  3.30      0      0      0
+  10  3.40      0      0      0
+  11  3.50      0      0      0
+  12  3.60      0      0      0
+  13  3.70      0      0      0
+  14  3.80      0      0      0
+  15  3.90      0      0      0
+  16  4.00      0      0      0
+  17  4.10      0      0      0
+  18  4.20      0      0      0
+  19  4.30      0      0      0
+  20  4.40      0      0      0
+  21  4.50      0      0      0
+  22  5.00      0      0      0
+  23  5.50      0      0      0
+  24  6.00      0      0      0
+  25  6.50      0      0      0
+  26  7.00      0      0      0
+  27  7.50      0      0      0
+  28  8.00      0      0      0
+  29  8.50      0      0      0
+  30  9.00      0      0      0
+  31  9.50      0      0      0
+  32 10.00      0      0      0
+  33 10.50      0      0      0
+  34 11.00      0      0      0
+  35 11.50      0      0      0
+  36 12.00      0      0      0
+  37 12.50      0      0      0
+  38 13.00      0      0      0
+  39 13.50      0      0      0
+  40 14.00      0      0      0
+  41 14.50      0      0      0
+  42 15.00      0      0      0
+  43 15.40      0      0      0
+> 
+range extend
+  software range: waits for 'cal step zl' | OUT+ 0 mV | 0 up, 0 down
+  low: up to 400 uA
+  mid: up to 40000 uA
+> 
+range limit
+  software range: waits for 'cal step zl' | OUT+ 0 mV | 0 up, 0 down
+  low: up to 400 uA
+  mid: up to 40000 uA
+> 

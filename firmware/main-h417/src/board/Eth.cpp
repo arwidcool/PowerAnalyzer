@@ -145,7 +145,7 @@ PA_COLD void macAddr(uint8_t mac[6])   /* factory address in ROM, last byte firs
     mac[0] = (uint8_t)(mac[0] & 0xFEu);   /* never a group address */
 }
 
-PA_COLD void mii(uint8_t reg, bool write, uint16_t v)
+void mii(uint8_t reg, bool write, uint16_t v)
 {
     ETH->MACMIIDR = v;
     ETH->MACMIIAR = ((uint32_t)CFG_ETH_PHY_ADDR << 11) | ((uint32_t)reg << 6) | (write ? 2u : 0u) | 1u;   /* HCLK / 42 */
@@ -188,7 +188,7 @@ PA_COLD void macLink()
     ETH->DMAOMR |= 0x2000u | 0x2u;            /* both DMA sides */
 }
 
-PA_COLD void linkDown()
+void linkDown()
 {
     if (s_link) {
         s_link = false;
@@ -224,7 +224,8 @@ PA_COLD void linkDown()
         }                                      \
     } while (0)
 
-PA_COLD void phyTask()
+/* In RAM: it runs on every pass, and an interrupt waits for a flash fetch, up to 2.5 us (HW-26 26.52). */
+void phyTask()
 {
     if (ETH->MACMIIAR & 1u) {   /* transfer still running */
         if ((uint32_t)(micros() - s_miiUs) > CFG_ETH_MII_TIMEOUT_US) {
@@ -409,7 +410,7 @@ PA_COLD void stopped()   /* a dead MDIO bus or a DMA bus error: the unit goes on
     s_st = St::Dead;
 }
 
-PA_COLD void slowTask()
+void slowTask()
 {
     if (!s_ipSet && Settings::done()) {
         applyIp();

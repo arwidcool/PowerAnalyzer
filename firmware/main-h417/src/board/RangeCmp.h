@@ -36,8 +36,9 @@ public:
     static bool  midCmp();
     static Range decided();   /* the range the two levels select */
     static const char *name(Range r);
-    static void  extend(bool on);   /* F20: the finest range that fits, held by the firmware (FineHold) */
-    static void  letGo();           /* the setpoint changes: the comparators have the range at once */
+    static void  timeNext(bool down, bool high);   /* 'range time': the next software change, sample by sample */
+    static void  limit(bool low, uint32_t v);   /* highest load current of LOW (uA) or MID (mA), saved */
+    static void  extend(bool on);   /* software auto-range: the finest range that fits */
     static void  extendReport();
 
     static const Console::Cmd cmds[];

@@ -62,9 +62,12 @@
 #endif
 #define CFG_HCLK_HZ           (CFG_SYSCLK_HZ / CFG_FPRE_DIV)  /* bus and peripheral clock, = V3F core clock */
 #define CFG_V3F_HZ            CFG_HCLK_HZ
-/* DS Table 3-2: F_HCLK max 160 MHz at LDO_VDDK 011 (rated), 200 MHz at 101 (performance). 200 at rated passed the
- * S0 soak, margin to 250 MHz [V]; past the DS rating. RM 46.4.1 SCK_CFG: flash read at 75 MHz per clock at most. */
+/* DS Table 3-2: F_HCLK max 160 MHz at LDO_VDDK 011 (rated), 200 MHz at 101 (performance). V3F sets 101 at boot.
+ * RM 46.4.1 SCK_CFG: flash read at 75 MHz per clock at most. */
 #define CFG_HCLK_MAX_HZ       200000000u
+#define CFG_SYS_CFGR0_ADDR   0x5003C000u  /* RM 2.4.3: LDO_VDDK [6:4], every other bit kept */
+#define CFG_LDO_VDDK_MASK          0x70u
+#define CFG_LDO_VDDK_PERF          0x50u  /* 101: for TA up to 70 C */
 #define CFG_FLASH_MAX_HZ       75000000u
 #define CFG_SDMMC_SRC_HZ      CFG_SYSCLK_HZ  /* RM Figure 3-2: SYSPLL_SEL feeds the SDMMC, before HPRE */
 #define CFG_UART_BAUD_TOL_PCT         2u
@@ -114,6 +117,7 @@
 /*  system/DbgUart - USART7 console on DMA, never blocks          */
 /* ============================================================ */
 #define CFG_DBG_TX_RING          8192u  /* power of 2; full = bytes dropped and counted, never a wait */
+#define CFG_DBG_COPY_MAX             16u   /* console bytes copied at a time with interrupts off */
 #define CFG_DBG_RX_RING           256u  /* power of 2; DMA circular */
 #define CFG_REBOOT_DRAIN_MS        20u  /* `reboot`: wait this long at most for the TX ring to drain */
 
@@ -390,26 +394,35 @@
 #define CFG_HOLD_MID_FAST_N        8u    /* mid hold fast release: running average of the last this many IN1 reads [I] */
 #define CFG_HOLD_MID_FAST_UV   56000u    /* ... below this (~0.15 mA on INA_IN_MID): load dropped, release at once [I] */
 
-/* F20 finest range that fits (board/FineHold.h): the firmware holds LOW, or MID, over the comparators while the settled
- * load is under the limit. Off until the zero-load tables are calibrated. The release is hardware: RangeTrip. */
-#define CFG_FINE_LOW_UA             400   /* load current held in LOW at most, at every voltage */
-#define CFG_FINE_LOW_SUM_UA         450   /* load + zero-load current in the 200 R at most: 90 mV */
-#define CFG_FINE_LOW_SPREAD_UA       40   /* settled: readings this close [I] */
-#define CFG_FINE_LOW_SETTLE_MS      15u   /* 47 uF x 200 R = 9.4 ms: OUT+ recovers after engaging, wide limit meanwhile [M] */
+/* Limits of the software auto-range. Off until the zero-load tables are calibrated ('cal step zl'). */
+#define CFG_FINE_LOW_UA             400   /* default limit of LOW (owner 12-16): 80 mV over the 200 R */
+#define CFG_FINE_LOW_SUM_UA         550   /* load + zero-load current in the 200 R at most: under full scale */
 #define CFG_FINE_LOW_WIDE_NA  575000u     /* wide limit, raw reading: just under full scale (0.61 mA) */
-#define CFG_FINE_MID_UA           50000   /* load current held in MID at most: 100 mV over the 2 R, 5 mW */
+#define CFG_FINE_MID_UA           40000   /* default limit of MID (owner 12-16): 80 mV over the 2 R */
 #define CFG_FINE_MID_SUM_UA       52000
-#define CFG_FINE_MID_SPREAD_UA     3000   /* [I] */
-#define CFG_FINE_MID_SETTLE_MS       2u   /* 47 uF x 2 R = 0.1 ms, and one full reading */
+#define CFG_FINE_MID_SETTLE_MS       2u   /* 47 uF x 2 R = 0.1 ms: OUT+ recovers after LOW, wide limit meanwhile */
 #define CFG_FINE_MID_WIDE_NA  58000000u   /* full scale 61 mA */
 #define CFG_FINE_IN_PCT              90   /* engage under this much of the limit: no back and forth at the edge */
-#define CFG_FINE_N                   4u   /* settled readings in a row to engage (each the mean of 2 ms of samples) */
-#define CFG_FINE_BACK_MS            10u   /* the comparators want this range or a finer one this long: hand back */
 #define CFG_FINE_STALE_MS            10u   /* no new reading this long: no hold */
-#define CFG_FINE_SHORT_MS         1000u   /* a hold the load ended sooner than this doubles the rest time */
-#define CFG_FINE_REST_MS            10u   /* no new hold this long after a release: OUT+ recovers from the step */
-#define CFG_FINE_REST_MAX_MS       250u   /* a pulsing load: at most this long in the coarser range */
-#define CFG_FINE_MOVING_CODES        8u   /* the VSET DAC further than this from its target: moving. A sense trim is not */
+
+/* Software auto-range (board/SoftRange.h, RangeCmp): up by the range trip, down by the newest samples */
+#define CFG_SOFT_SLOW_HALVES        128u  /* near the limit: mean over this many pairs of samples, 0.64 ms */
+#define CFG_SOFT_MID_HALVES           3u  /* out of HIGH: the 2 R is read for 15 us at least before LOW */
+#define CFG_SOFT_DECAY_Q16        62141u  /* exp(-5 us / 94 us) x 65536: 47 uF and 2 R, per pair of samples */
+#define CFG_SOFT_FAST_PCT            60   /* fast way down: under this much of the limit ... */
+#define CFG_SOFT_FAST_LOW_UA        160   /* ... and at least this far under it, 5 times the MID noise */
+#define CFG_SOFT_QUICK_PCT           40   /* quick way out of MID, on 1 or 2 samples: under this much of the limit ... */
+#define CFG_SOFT_QUICK_LOW_UA       240   /* ... and at least this far under it, 5 times the MID noise of one sample */
+#define CFG_SOFT_FAST_MID_UA      20000   /* ... the same for HIGH to MID, 6 times the HIGH noise at 15 V */
+#define CFG_SOFT_WINDOW_NS          200u  /* the sample goes on to the window this long after it reached TIM1 */
+#define CFG_DMA2_WINDOW_CH            6u  /* DMA2 ch6: TIM1 CH4CVR to the window of 4 samples, circular */
+#define CFG_DMAREQ_TIM12_CH2         58u  /* RM Table 10-2 */
+#define CFG_RLIM_LOW_MIN_UA         200   /* settable limits ('range limit'); the ceiling is the ADC full scale */
+#define CFG_RLIM_LOW_MAX_UA         450
+#define CFG_RLIM_MID_MIN_MA          20
+#define CFG_RLIM_MID_MAX_MA          50
+#define CFG_RTIME_BACK             1000u  /* 'range time': samples searched back for the first one over the limit (2.5 ms) */
+#define CFG_RTIME_AFTER              12u  /* ... and shown after the switch */
 
 /* F20 range trip (board/RangeTrip.h): every current sample goes by DMA into TIM1's compare, TIM1 drives the pin */
 #define CFG_TIM1_AF                   1u  /* PA11 = TIM1_CH4 AF1 (DS pin table) [V] */
@@ -420,7 +433,8 @@
 #define CFG_TRIP_TEST_HI          40000u
 #define CFG_DMA2_TRIP_CH              5u  /* DMA2 ch5: current sample to TIM1 CH4CVR */
 #define CFG_DMAREQ_TIM12_CH1         57u  /* RM Table 10-2 */
-#define CFG_TRIP_ARM_NS             500u  /* the first copy is planned at least this far ahead */
+#define CFG_TRIP_ARM_NS               0u  /* the next sample, however near: its copy can run late, never early. More than 0 can ask
+                                          for over one TIM12 round, then it copied 20 ms old samples [V] 12-16 */
 
 /* ============================================================ */
 /*  F23/F24 display: ILI9488 (ER-TFT035-6) on FSMC bank 1,       */
@@ -546,8 +560,8 @@
 
 /* ============================================================ */
 /*  S12 / F14 board/Acq - TPC51701 continuous acquisition        */
-/*  TIM9_CH3 drives CNV on ADC_CONVERSION (PB12, AF8). Its CC3   */
-/*  DMA request writes the next CFG word to SPI2 (DMA1 ch7); the */
+/*  TIM9_CH3 drives CNV on ADC_CONVERSION (PB12, AF8). TIM4 CC1, */
+/*  in step with it, writes the next CFG word (DMA1 ch7); the    */
 /*  SPI2 RX DMA (DMA1 ch8) fills a ring in DTCM. TIM10 counts    */
 /*  TIM9 periods. reports/S12-acq-report.md                      */
 /* ============================================================ */
@@ -557,8 +571,8 @@
 #define CFG_ACQ_PERIOD_CNT  (CFG_ACQ_TIM_HZ / CFG_ACQ_SPS)   /* 125 counts = 1.25 us (250 at 200 MHz) */
 #define CFG_ACQ_NS_CNT(ns)  (((ns) * (CFG_ACQ_TIM_HZ / 1000000u) + 999u) / 1000u)   /* ns to timer counts, rounded up */
 /* Read after conversion (TPC51701 ds Fig 7, no busy indicator): CNV rises at count 0 (conversion N starts) and stays
- * high past tCONV max, so the busy indicator is off; its fall puts the MSB of N on SDO (tEN 20 ns) and its CC3 DMA
- * request starts the 16-clock frame that reads N and writes the CFG for N+1. Read during conversion fails: the frame
+ * high past tCONV max, so the busy indicator is off; its fall puts the MSB of N on SDO (tEN 20 ns) and the TIM4 CC1
+ * DMA request starts the 16-clock frame that reads N and writes the CFG for N+1. Read during conversion fails: the frame
  * must end within tDATA 263 ns of the CNV rise (F28 12-15: every code read ~0). */
 #define CFG_ACQ_CNV_HIGH_NS         680u  /* CNV high: tCONV 668 ns max + 12 (TPC51701 ds timing table) */
 #define CFG_ACQ_CNV_HIGH_CNT  CFG_ACQ_NS_CNT(CFG_ACQ_CNV_HIGH_NS)   /* 3 / 6 */
@@ -569,11 +583,13 @@
 #define CFG_ACQ_DMA_LAT_NS          200u  /* CC3 to first SCK, DMA + SPI start, budget [I] */
 #define CFG_ACQ_QUIET_NS             40u  /* last SCK to the next CNV rise: tQUIET 40 ns min (TPC51701 ds) */
 #define CFG_ACQ_DMA_LAT_CNT   CFG_ACQ_NS_CNT(CFG_ACQ_DMA_LAT_NS)   /* 20 / 40 */
+#define CFG_ACQ_REQ_GUARD_CNT CFG_ACQ_NS_CNT(100u)   /* a DAC pause starts and ends at least this long before the CNV fall */
 #define CFG_ACQ_QUIET_CNT     CFG_ACQ_NS_CNT(CFG_ACQ_QUIET_NS)     /* 20 / 40 */
 #define CFG_ACQ_CFG_RB                1u  /* CFG bit 0: 1 = no read-back */
 #define CFG_ADC_CH_GND                5u  /* IN5 on GND: the lag probe's zero */
 #define CFG_ACQ_RING              16384u  /* frames per ring, power of 2: 20.5 ms at 800 kSPS */
 #define CFG_ACQ_FILL_GUARD            8u  /* CFG words are written at least this many frames ahead of the DMA */
+#define CFG_ACQ_FILL_STEP            16u  /* ... this many at a time with interrupts off: a range change never waits for more */
 #define CFG_ACQ_FILL_AHEAD          512u  /* ... and at most this many (0.64 ms) */
 #define CFG_ACQ_PASS_MAX           8192u  /* frames the reader takes per task() pass */
 #define CFG_ACQ_LAG                   2u  /* frames from a CFG word to its data: 2 measured (F28, read after conversion); the probe measures it */
@@ -581,6 +597,9 @@
 #define CFG_ACQ_PROBE_AT             16u  /* lag probe: one IN4 word at this frame, IN5 (GND) in the others */
 #define CFG_ACQ_PROBE_MIN_CODE    16384u  /* IN4 at 24 V in = 2.0 V = 52 k codes; GND reads near 0 */
 #define CFG_ACQ_RESUME_DROP           3u  /* frames dropped after a start or a DAC pause: the pipeline refills */
+#define CFG_ACQ_PAUSE_LONG            8u  /* periods: a DAC pause is 4 to 6, longer ones are counted ('acq') */
+#define CFG_ACQ_DUE_WAIT             12u  /* a DAC write waits this many frames at most while a range change is due: 15 us */
+#define CFG_ACQ_SWITCH_GUARD          2u  /* range change: the new channel's words go in this many frames ahead of the DMA */
 #define CFG_ACQ_RANGE_SETTLE          8u  /* current samples dropped after a range change (10 us) [I] */
 #define CFG_ACQ_SAT_CODE          65000u  /* a current code at or over this is out of range */
 #define CFG_ACQ_EPOCHS              128u  /* range changes queued for the reader, power of 2 */
@@ -594,9 +613,9 @@
 #define CFG_ACQ_NOISE_MAX_MS      20000u
 #define CFG_ACQ_LOG_MAX            2048u  /* 'log' snapshot, 4 B a sample */
 #define CFG_ACQ_LOG_LINES_PASS        1u  /* 'log' lines queued per task() pass at most: 8 held the loop over 0.64 ms */
-#define CFG_DMA_ACQ_TX_CH             7u  /* DMA1 ch7: CFG words to SPI2 DATAR, on TIM9_CH3 */
+#define CFG_DMA_ACQ_TX_CH             7u  /* DMA1 ch7: CFG words to SPI2 DATAR, on TIM4 CC1 */
 #define CFG_DMA_ACQ_RX_CH             8u  /* DMA1 ch8: SPI2 DATAR to the ring, circular */
-#define CFG_DMAREQ_TIM9_CH3          41u  /* RM Table 10-2 */
+#define CFG_DMAREQ_TIM4_CH1          20u  /* RM Table 10-2 */
 #define CFG_DMAMUX_PARK            0x7Fu  /* mux field value with no request behind it (RM Table 10-2 ends at 123) [I] */
 /* Current from each INA240A1 (x 20): pin nV per uA. IN0 INA_IN_HIGH = 200 R, IN1 INA_IN_MID = 2 R, IN2 = 20 mR. */
 #define CFG_ADC_CH_SHUNT_200R         0u
@@ -716,9 +735,10 @@
 #define CFG_STORE_BUF               640u  /* one record image: 16 B header + payload */
 #define CFG_CAL_BOOT_BUDGET_MS      150u  /* two copies of each record read at boot */
 #define CFG_CAL_ZL_MAX               64u  /* zero-load table points per range */
-#define CFG_CAL_ZL_UNIT_NA           16u  /* zero-load table unit */
+#define CFG_CAL_ZL_UNIT_NA           16   /* zero-load table unit, LOW and MID */
+#define CFG_CAL_ZL_UNIT_HI_NA      1024   /* ... HIGH: the offset is milliamps, past -8.4 mA above 5.5 V [V]. Holds +-33 mA */
 #define CFG_CAL_ZL_TOL_MV           150u  /* 'cal zl' refuses when OUT+ is farther than this from the point */
-#define CFG_CAL_CAP_N                16u  /* reads averaged per guided-cal point */
+#define CFG_CAL_CAP_N              1024u  /* reads averaged per guided-cal point: HIGH noise 3.5 mA to 0.1 mA */
 /* ============================================================ */
 /*  S16 board/Usb - USB 3.0 SuperSpeed vendor device (USBSS)     */
 /*  RM chapter 27; WCH EVT USBSS/DEVICE/CH372Device V1.0.4       */

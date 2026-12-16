@@ -1,3 +1,4 @@
+#include "pa_irq.h"
 #include "board/Acq.h"
 
 #include <stdlib.h>
@@ -132,7 +133,7 @@ volatile uint32_t s_resHead;
 uint32_t          s_resTail;
 uint32_t          s_resFull;
 volatile uint32_t s_lastResume;
-volatile bool     s_resume;             /* the DAC frame is done: the next update on the right half of the pump starts frames */
+uint32_t          s_phaseBad;   /* starts after a pause that were not in step with TIM9 */
 uint32_t          s_pumpPhase = CFG_ACQ_NS_CNT(CFG_PUMP_PHASE_NS);
 
 /* probe */
@@ -183,9 +184,20 @@ struct Req {
 
 /* F20 range trip: every current sample goes ring -> DMA2 ch5 -> TIM1 CH4CVR, which drives MCU_OVERWRITE_MOS */
 volatile bool     s_wOn;
+volatile bool     s_parkWait;  /* a DAC write waits for a range change that is due (TIM10 CH1 ends the wait) */
+uint32_t          s_wFirst;    /* after a DAC pause: the first current sample that counts ... */
+bool              s_wSecond;   /* ... TIM10 CH1 fires again for the one after it */
+uint32_t          s_wNew;      /* the first frame that can hold the range set last */
+uint32_t          s_lastPause; /* periods without a frame in the last DAC pause */
+uint32_t          s_pauseMax, s_pauseLong;   /* the longest one, and how many over CFG_ACQ_PAUSE_LONG */
+bool              s_pauseNow;  /* this DAC write has waited once: no second wait */
+bool (*s_wDue)(uint16_t);      /* this sample asks for a range down */
 volatile bool     s_wBlank;   /* the limit waits for the first samples of the new range, or after a DAC pause */
 volatile uint16_t s_wLimit;
 void (*s_wOver)();
+void (*s_wPair)(const uint16_t *w, uint8_t);   /* the window's next 2 samples are in */
+volatile uint16_t s_window[4];   /* software auto-range: the last 4 current samples */
+constexpr uint8_t kWindow = CFG_DMA2_WINDOW_CH;
 
 /* OUT+ for the OVP window: the highest level two neighbouring samples both reached since takeOut() */
 uint16_t s_outPrev, s_outHi, s_outLast;
@@ -249,6 +261,15 @@ uint32_t muxGet(uint8_t ch)
 }
 
 inline void cnvHigh() { TIM9->CHCTLR2 = (uint16_t)((TIM9->CHCTLR2 & ~TIM_OC3M) | kOcForceH); }
+/* The frame requests come from TIM4, on TIM9's clock and in step with it: CC1 = the CNV fall. A DAC pause stops TIM4
+ * between two requests, so no request is cut off half way: only early in a period. */
+inline bool earlyInPeriod() { return TIM9->CNT_32 + CFG_ACQ_REQ_GUARD_CNT < CFG_ACQ_CNV_HIGH_CNT; }
+inline void framesOff() { TIM4->CTLR1 = 0u; }
+inline void framesOn()
+{
+    TIM4->CNT_32 = TIM9->CNT_32;   /* a few counts late: the write time, inside the CNV margin */
+    TIM4->CTLR1  = TIM_CEN;
+}
 inline void cnvRun() { TIM9->CHCTLR2 = (uint16_t)((TIM9->CHCTLR2 & ~TIM_OC3M) | kOcPwm1); }
 
 /* 16-bit frames, mode 0, the acquisition SCK; stale RX word and OVR cleared (read DATAR then STATR). SPE off for
@@ -264,11 +285,10 @@ void spiAcqMode()
     SPI2->CTLR1 |= SPI_CTLR1_SPE;
 }
 
+/* No more copies: only the asking timer stops. The channel itself stays on: copyStart() sets it up again, idle. */
 void copyStop()
 {
-    TIM12->CTLR1     = 0u;
-    TIM12->DMAINTENR = 0u;
-    Dma2::stop(kTrip);
+    TIM12->CTLR1 = 0u;
 }
 
 /* Copies from the next current sample on, to the end of the ring; the transfer-complete interrupt starts the next
@@ -285,7 +305,7 @@ void copyStart()
     const uint32_t at = p.frame & kMask;
     Dma2::go(kTrip, &s_acqRx[at], (uint16_t)((kN - at) / 2u));
     TIM12->INTFR     = 0u;
-    TIM12->DMAINTENR = TIM_CC1DE;
+    TIM12->DMAINTENR = TIM_CC1DE | TIM_CC2DE;
     uint32_t gone = TIM9->CNT_32 + CFG_ACQ_PERIOD_CNT - cnt;   /* counts spent here: well under one period */
     gone          = gone >= CFG_ACQ_PERIOD_CNT ? gone - CFG_ACQ_PERIOD_CNT : gone;
     const uint32_t at0 = kPair - 1u - (p.wait > kPair - 1u ? kPair - 1u : p.wait) + gone;
@@ -293,11 +313,21 @@ void copyStart()
     TIM12->CTLR1  = TIM_CEN;
 }
 
-/* The limit counts once 'frames' more frames are in: TIM10 CH1 fires then (it counts frame periods). */
+/* An empty window: the range changed, or samples are missing. 0 = not filled: the sample register reads 0 until the
+ * first new sample. Its DMA channel runs for good and is never stopped here. */
+void windowStart()
+{
+    s_window[0] = s_window[1] = s_window[2] = s_window[3] = 0u;
+}
+
+bool s_wAfter;   /* this blank follows a DAC pause */
+
+/* The limit counts once 'frames' more frames are in: TIM10 CH1 fires then (it counts frame periods). Until then the pin
+ * is forced: a full-scale sample of the range just left trips at any limit (HW-26 26.51). */
 void blankFor(uint32_t frames)
 {
     s_wBlank = true;
-    RangeTrip::limit(0xFFFFu);
+    RangeTrip::force(true);
     RangeTrip::clearSample();
     TIM10->CH1CVR_32 = TIM10->CNT_32 + frames;
     TIM10->INTFR     = (uint16_t)~TIM_CC1IF;
@@ -330,6 +360,7 @@ RangeCmp::Range physRange()
     case ChargePump::Hold::Mid:
     case ChargePump::Hold::Fine:
     case ChargePump::Hold::Step: return RangeCmp::Range::Mid;
+    case ChargePump::Hold::Top:
     case ChargePump::Hold::High: return RangeCmp::Range::High;
     case ChargePump::Hold::Low:  return RangeCmp::Range::Low;
     default:                     break;
@@ -369,10 +400,11 @@ void raiseOnce(uint16_t kind)
 
 /* Plan the TX ring from the fill frontier (never closer than the guard to the DMA) to CFG_ACQ_FILL_AHEAD ahead.
  * Interrupts off: the frame the DMA sends next cannot move past the guard while this runs. */
-void fillLocked(uint32_t tx)
+void fillLocked(uint32_t tx, uint32_t most = CFG_ACQ_FILL_AHEAD)
 {
     uint32_t       f  = before(s_fillTo, tx + CFG_ACQ_FILL_GUARD) ? tx + CFG_ACQ_FILL_GUARD : s_fillTo;
-    const uint32_t to = tx + CFG_ACQ_FILL_AHEAD;
+    const uint32_t all = tx + CFG_ACQ_FILL_AHEAD;
+    const uint32_t to  = before(f + most, all) ? f + most : all;
     const uint16_t wi = s_wordI;
     for (; before(f, to); f++) {
         s_acqTx[f & kMask] = (f & 1u) ? s_wordV : wi;
@@ -421,6 +453,9 @@ void resetCounters()
     s_epFull = s_resFull = 0u;
     s_lastResume  = 0u;
     s_pauses      = 0u;
+    s_pauseMax    = 0u;
+    s_pauseLong   = 0u;
+    s_phaseBad    = 0u;
     s_pausedPeriods = 0u;
     s_drops = s_blanks = s_overruns = s_slips = s_gapPeriods = s_aux = s_served = s_timeouts = 0u;
     s_curSumNa = 0;
@@ -477,7 +512,7 @@ void hwStart()
 
     spiAcqMode();
     dmaRing(kRx, CFG_DMAREQ_SPI2_RX, false, s_acqRx, DMA_Priority_VeryHigh, DMA_CFGR1_TEIE);
-    dmaRing(kTx, CFG_DMAREQ_TIM9_CH3, true, s_acqTx, DMA_Priority_High, DMA_CFGR1_HTIE | DMA_CFGR1_TCIE | DMA_CFGR1_TEIE);
+    dmaRing(kTx, CFG_DMAREQ_TIM4_CH1, true, s_acqTx, DMA_Priority_High, DMA_CFGR1_HTIE | DMA_CFGR1_TCIE | DMA_CFGR1_TEIE);
     Dma::ch(kRx)->CFGR |= DMA_CFGR1_EN;
     Dma::ch(kTx)->CFGR |= DMA_CFGR1_EN;
 
@@ -503,10 +538,16 @@ void hwStart()
     TIM10->CTLR1    = TIM_CEN;
 
     cnvRun();
-    TIM9->INTFR     = 0u;                        /* write 0 clears: no stale CC3 request */
-    TIM9->DMAINTENR = TIM_CC3DE;                 /* CC3 (CNV fall) starts each frame */
+    TIM4->CTLR1     = 0u;
+    TIM4->PSC       = 0u;
+    TIM4->ATRLR_32  = CFG_ACQ_PERIOD_CNT - 1u;
+    TIM4->CH1CVR_32 = CFG_ACQ_CNV_HIGH_CNT;
+    TIM4->SWEVGR    = TIM_UG;
+    TIM4->INTFR     = 0u;                        /* write 0 clears: no stale request */
+    TIM4->DMAINTENR = TIM_CC1DE;                 /* CC1 (CNV fall) starts each frame */
+    TIM9->INTFR     = 0u;
     TIM9->CTLR1     = TIM_ARPE | TIM_CEN;
-    s_resume = false;
+    framesOn();
     lockPump();
     windowReset();
     s_gcMs = millis();
@@ -516,10 +557,12 @@ void hwStart()
 /* Everything back for Adc51701 single reads and Spi2. spi = false while Spi2 owns the bus (a DAC write runs). */
 void teardown(bool spi)
 {
-    watchEnd(true);   /* F20: no samples, no hold */
+    framesOff();   /* first: a request is never taken back while it can fire */
+    watchEnd(true);     /* F20: no samples, no hold */
     copyStop();
     TIM9->DMAINTENR = 0u;
     TIM9->CTLR1     = 0u;
+    TIM4->DMAINTENR = 0u;
     TIM10->CTLR1    = 0u;
     Dma::stop(kTx);
     Dma::stop(kRx);
@@ -534,8 +577,11 @@ void teardown(bool spi)
         (void)SPI2->DATAR;
         (void)SPI2->STATR;
     }
-    s_plan  = false;
-    s_state = St::Off;
+    s_plan     = false;
+    s_state    = St::Off;
+    s_parkWait = false;   /* TIM10 is off: left set, the next run paused for a DAC write that was gone (26.49) */
+    s_wSecond  = false;
+    s_wAfter   = false;
     Adc51701::rearm();
     if (s_req.active) {
         s_req.active          = false;
@@ -551,8 +597,8 @@ void beginStop()
 {
     watchEnd(true);
     Crit c;
-    TIM9->DMAINTENR = 0u;   /* no more frames, no pause interrupt */
-    cnvHigh();
+    framesOff();            /* CNV runs on: the frame in flight reads right, teardown() holds it high */
+    TIM9->DMAINTENR = 0u;   /* no pause interrupt */
     s_state  = St::Stopping;
     s_stopUs = micros();
 }
@@ -561,9 +607,11 @@ void abortWith(uint16_t kind, const char *why)
 {
     raiseOnce(kind);
     Debug::printf("\r\n  ACQ STOP: %s\r\n", why);
-    const St st = s_state;
+    St st;
     {
         Crit c;
+        st = s_state;
+        framesOff();   /* teardown() takes the request off once all is still */
         TIM9->DMAINTENR = 0u;
         cnvHigh();
         s_state = St::Stopping;   /* a DAC write parked from here on goes out in Spi2::unlend() */
@@ -575,83 +623,107 @@ void abortWith(uint16_t kind, const char *why)
 
 void onDacDone();
 
-/* Spi2 parked a DAC write (task context). No new frames; the update interrupt holds CNV high once the frame in
- * flight is done. Never CNV high here: a frame reads from CNV fall to about 1050 ns, and CNV high puts SDO in high
+/* Spi2 parked a DAC write. The update interrupt stops new frames, then holds CNV high once the frame in flight is
+ * done. Never CNV high here: a frame reads from CNV fall to about 1050 ns, and CNV high puts SDO in high
  * impedance, so that frame would read zeros (F28 12-15: one code-0 sample per DAC write). */
-void onPark()
+void pauseStart()
 {
-    Crit     c;
     const St st = s_state;
+    s_parkWait  = false;
     if (st != St::Probe && st != St::Run) {
         return;   /* stopping: Spi2::unlend() sends it. Paused (frames not back yet): the update interrupt sends it */
     }
-    TIM9->DMAINTENR = 0u;
     s_pauseFrom = st;
-    s_pauseP0   = TIM10->CNT_32;
     s_pauseUs   = micros();
-    s_state     = St::PauseReq;
-    if (s_wOn) {
-        copyStop();   /* no samples while the DAC has the bus; onDacDone() starts it again */
-        s_wBlank = true;
-        RangeTrip::limit(0xFFFFu);
-    }
+    s_state     = St::PauseReq;   /* the trip stays armed until the frames stop */
     TIM9->INTFR     = (uint16_t)~TIM_UIF;
     TIM9->DMAINTENR = TIM_UIE;
 }
 
-/* The DAC frame is done (Spi2's DMA interrupt). The TIM9 update interrupt starts the frames, at most 2 periods later. */
+/* The newest current sample asks for another range: a pause now would hold that back by 10 us. */
+bool changeDue()
+{
+    if (!s_wOn || s_wBlank) {
+        return false;
+    }
+    uint32_t       d;
+    const uint16_t code = s_acqRx[(rxAbsLocked(d) - 1u) & kMask & ~1u];
+    return code > s_wLimit || (s_wDue && s_wDue(code));
+}
+
+/* watch() starts the pause with the new range, TIM10 CH1 at the latest. */
+void parkWait()
+{
+    s_pauseNow       = true;
+    s_parkWait       = true;
+    s_wSecond        = false;
+    TIM10->CH1CVR_32 = TIM10->CNT_32 + CFG_ACQ_DUE_WAIT;
+    TIM10->INTFR     = (uint16_t)~TIM_CC1IF;
+}
+
+void onPark()
+{
+    Crit c;
+    s_pauseNow = false;
+    if (s_state == St::Run && changeDue()) {
+        parkWait();
+        return;
+    }
+    pauseStart();
+}
+
+/* The DAC frame is done (Spi2's DMA interrupt): frames on at the next period on the right half of the pump. Even frames
+ * stay in even periods, so every current sample keeps its place in the pump period (lockPump).
+ * TIM4 starts with a count of so many whole periods under zero: it reaches 0 with TIM9, so the moment of this code does
+ * not matter and nothing is tried again (RM 15.4.10: TIM4 has 16 bits, 65535 goes on to 0). */
 void onDacDone()
 {
     if (s_state != St::Paused) {
         return;   /* stopped meanwhile */
     }
-    spiAcqMode();
-    muxSet(kRx, CFG_DMAREQ_SPI2_RX - 1u);
-    s_resume        = true;
-    TIM9->INTFR     = (uint16_t)~TIM_UIF;
-    TIM9->DMAINTENR = TIM_UIE;
-}
-
-/* TIM9 update after a DAC frame: frames on. Even frames stay in even periods,
- * so every current sample keeps its place in the pump period (lockPump). */
-void resumeFrames()
-{
     if (Spi2::parked()) {   /* another DAC write came first */
-        s_resume        = false;
-        s_pauseUs       = micros();
-        TIM9->DMAINTENR = 0u;
-        muxSet(kRx, CFG_DMAMUX_PARK);
+        s_pauseUs = micros();
         Spi2::runParked(onDacDone);
         return;
     }
-    {
-        Crit           c;
-        const uint32_t at = txAbsLocked();
-        const uint32_t a  = TIM9->CNT_32;
-        const uint32_t p  = TIM10->CNT_32;
-        const uint32_t b  = TIM9->CNT_32;
-        const bool     early = b + CFG_ACQ_DMA_LAT_CNT <= CFG_ACQ_CNV_HIGH_CNT;     /* first frame in this period */
-        const bool     late  = b > CFG_ACQ_CNV_HIGH_CNT && b + CFG_ACQ_DMA_LAT_CNT <= CFG_ACQ_PERIOD_CNT;   /* in the next */
-        if (b < a || (!early && !late) || ((p + (late ? 1u : 0u)) ^ at) & 1u) {
-            return;   /* too close to the CNV fall, or the other half of the pump: next update */
-        }
-        s_resume = false;
-        if (s_resHead - s_resTail < CFG_ACQ_RESUMES) {
-            s_res[s_resHead & (CFG_ACQ_RESUMES - 1u)] = at;
-            s_resHead                                 = s_resHead + 1u;
-        } else {
-            s_resFull++;
-        }
-        s_lastResume    = at;
-        s_pausedPeriods = s_pausedPeriods + (TIM10->CNT_32 - s_pauseP0);
-        s_pauses        = s_pauses + 1u;
-        s_state         = s_pauseFrom;
-        cnvRun();
-        TIM9->INTFR     = (uint16_t)~TIM_CC3IF;
-        TIM9->DMAINTENR = TIM_CC3DE;
-        if (s_wOn) {
-            blankFor(CFG_ACQ_RESUME_DROP + 1u);   /* the first frames after a pause are not current samples */
-        }
+    spiAcqMode();
+    muxSet(kRx, CFG_DMAREQ_SPI2_RX - 1u);
+    Crit           c;
+    const uint32_t at  = txAbsLocked();
+    const uint32_t old = TIM9->CNT_32;
+    uint32_t       now = TIM10->CNT_32;
+    const uint32_t cnt = TIM9->CNT_32;
+    if (cnt < old) {
+        now = TIM10->CNT_32;   /* a new period began between the two */
+    }
+    const uint32_t first = now + (((now ^ at) & 1u) ? 1u : 2u);   /* the period of the first frame */
+    cnvRun();   /* CNV pulses without a clock until then: conversions nobody reads */
+    uint32_t pos = TIM9->CNT_32;
+    uint32_t ago = (first - now) * CFG_ACQ_PERIOD_CNT;
+    if (pos < cnt) {
+        ago -= CFG_ACQ_PERIOD_CNT;   /* TIM9 went round since 'cnt' */
+    }
+    TIM4->CNT_32 = (uint16_t)(pos - ago);
+    TIM4->CTLR1  = TIM_CEN;
+    if (s_resHead - s_resTail < CFG_ACQ_RESUMES) {
+        s_res[s_resHead & (CFG_ACQ_RESUMES - 1u)] = at;
+        s_resHead                                 = s_resHead + 1u;
+    } else {
+        s_resFull++;
+    }
+    s_lastResume    = at;
+    s_lastPause     = first - s_pauseP0;
+    s_pausedPeriods = s_pausedPeriods + s_lastPause;
+    s_pauseMax      = s_lastPause > s_pauseMax ? s_lastPause : s_pauseMax;
+    s_pauseLong += s_lastPause > CFG_ACQ_PAUSE_LONG ? 1u : 0u;
+    s_pauses        = s_pauses + 1u;
+    s_state         = s_pauseFrom;
+    if (s_wOn) {
+        /* the first frames after a pause are not current samples, nor those of a range left just before it */
+        const uint32_t ok = at + CFG_ACQ_RESUME_DROP;
+        s_wFirst          = ((before(ok, s_wNew) ? s_wNew : ok) + 1u) & ~1u;
+        s_wAfter          = true;
+        blankFor(s_wFirst + 1u - at + (first - TIM10->CNT_32));   /* the period after it: it is in */
     }
 }
 
@@ -724,7 +796,7 @@ void process(uint32_t i)
             s_epTail++;
         }
         /* IN0 reads only in low, IN1 in low and mid, IN2 always (a bypassed shunt reads near 0) */
-        if (ch < chFor(s_epCur.range) || before(q, s_epCur.frame + CFG_ACQ_RANGE_SETTLE) || code >= CFG_ACQ_SAT_CODE) {
+        if (ch < chFor(s_epCur.range) || (ch != CFG_ADC_CH_SHUNT_20MR && before(q, s_epCur.frame + CFG_ACQ_RANGE_SETTLE)) || code >= CFG_ACQ_SAT_CODE) {
             st = kBlank;
         }
     }
@@ -847,6 +919,14 @@ void consume()
 void produce()
 {
     Acq::rangeChanged();   /* safety net: ChargePump and the comparator edge call it at once */
+    for (uint32_t k = 0u; k < CFG_ACQ_FILL_AHEAD / CFG_ACQ_FILL_STEP; k++) {
+        Crit s;   /* one step, then the interrupts get their turn */
+        const uint32_t t = txAbsLocked();
+        fillLocked(t, CFG_ACQ_FILL_STEP);
+        if (!before(s_fillTo, t + CFG_ACQ_FILL_AHEAD)) {
+            break;
+        }
+    }
     Crit           c;
     const uint32_t tx = txAbsLocked();
     fillLocked(tx);
@@ -867,6 +947,14 @@ void produce()
     }
 }
 
+/* How long this DAC pause has taken, us; 0 = none. One read: with interrupts on, a pause that starts after the clock
+ * was read looks 2^32 us old (HW-26 26.41). */
+uint32_t pauseAge()
+{
+    Crit c;
+    return s_state == St::PauseReq || s_state == St::Paused ? (uint32_t)(micros() - s_pauseUs) : 0u;
+}
+
 void checks()
 {
     const St st = s_state;
@@ -878,7 +966,7 @@ void checks()
         abortWith(2u, "SPI2 overrun (a word was lost)");
         return;
     }
-    if ((st == St::PauseReq || st == St::Paused) && (uint32_t)(micros() - s_pauseUs) > CFG_ACQ_PAUSE_MAX_US) {
+    if (pauseAge() > CFG_ACQ_PAUSE_MAX_US) {
         abortWith(5u, "DAC pause too long, bus handed back");
         return;
     }
@@ -984,6 +1072,8 @@ void cmdStatus()
     }
     Debug::printf(", IN3 + IN%u (%s), frames %lu, reader behind %lu\r\n", s_iCh, RangeCmp::name(s_range),
                   (unsigned long)tx, (unsigned long)(rx - s_rd));
+    Debug::printf("  longest DAC pause %lu periods, %lu over %u, %lu out of step\r\n", (unsigned long)s_pauseMax,
+                  (unsigned long)s_pauseLong, (unsigned)CFG_ACQ_PAUSE_LONG, (unsigned long)s_phaseBad);
     Debug::printf("  pauses %lu (%lu periods), drops %lu, blanks %lu, gaps %lu, overruns %lu, slips %lu\r\n",
                   (unsigned long)s_pauses, (unsigned long)s_pausedPeriods, (unsigned long)s_drops,
                   (unsigned long)s_blanks, (unsigned long)s_gapPeriods, (unsigned long)s_overruns,
@@ -1179,7 +1269,7 @@ void logTask()
 /* ---------------------------------------------------------------- interrupts */
 
 /* TX DMA (DMA1 ch7): half-ring count for the absolute frame number; error stops the acquisition from task(). */
-extern "C" void DMA1_Channel7_IRQHandler(void) __attribute__((interrupt("WCH-Interrupt-fast")));
+extern "C" void DMA1_Channel7_IRQHandler(void) PA_IRQ;
 extern "C" void DMA1_Channel7_IRQHandler(void)
 {
     const uint32_t f  = DMA1->INTFR;
@@ -1194,7 +1284,7 @@ extern "C" void DMA1_Channel7_IRQHandler(void)
 }
 
 /* RX DMA (DMA1 ch8): only its error. */
-extern "C" void DMA1_Channel8_IRQHandler(void) __attribute__((interrupt("WCH-Interrupt-fast")));
+extern "C" void DMA1_Channel8_IRQHandler(void) PA_IRQ;
 extern "C" void DMA1_Channel8_IRQHandler(void)
 {
     const uint32_t f = DMA1->INTFR;
@@ -1205,20 +1295,56 @@ extern "C" void DMA1_Channel8_IRQHandler(void)
 }
 
 /* TIM10 CH1: the samples of the new range are in (blankFor): the copy starts and the limit counts. */
-extern "C" void TIM10_IRQHandler(void) __attribute__((interrupt("WCH-Interrupt-fast")));
+extern "C" void TIM10_IRQHandler(void) PA_IRQ;
 extern "C" void TIM10_IRQHandler(void)
 {
     TIM10->INTFR = (uint16_t)~TIM_CC1IF;
+    if (s_parkWait) {
+        pauseStart();   /* no range change came: the DAC write goes now */
+        return;
+    }
+    if (s_wSecond) {   /* the second current sample after a DAC pause */
+        s_wSecond = false;
+        if (s_wOn && !s_wBlank && s_wPair) {
+            const uint16_t w[4] = {s_acqRx[s_wFirst & kMask], s_acqRx[(s_wFirst + 2u) & kMask], 0u, 0u};
+            s_wPair(w, Acq::kAfterPause);
+        }
+        return;
+    }
     if (!s_wOn || !s_wBlank || (s_state != St::Run && s_state != St::Probe)) {
         return;   /* in a DAC pause: onDacDone() blanks again */
     }
+    if (s_wAfter) {
+        const uint32_t d = (TIM9->CNT_32 + CFG_ACQ_PERIOD_CNT - TIM4->CNT_32) % CFG_ACQ_PERIOD_CNT;
+        s_phaseBad += d > CFG_ACQ_REQ_GUARD_CNT && d < CFG_ACQ_PERIOD_CNT - CFG_ACQ_REQ_GUARD_CNT ? 1u : 0u;
+    }
     s_wBlank = false;
+    windowStart();
+    RangeTrip::clearSample();   /* a last copy can land after copyStop() */
+    if (s_wLimit != Acq::kNoTrip) {
+        RangeTrip::arm();
+    }
     copyStart();
-    RangeTrip::limit(s_wLimit);
+    if (s_wLimit != Acq::kNoTrip) {
+        RangeTrip::limit(s_wLimit);
+    }
+    uint32_t d;
+    if (s_wAfter && before(s_wFirst, rxAbsLocked(d))) {   /* the first sample is in: used now, not with the next one */
+        const uint16_t code = s_acqRx[s_wFirst & kMask];
+        if (code > s_wLimit) {
+            RangeTrip::sample(code);
+        } else if (s_wPair) {
+            s_wSecond           = true;
+            TIM10->CH1CVR_32    = TIM10->CNT_32 + 2u;
+            const uint16_t w[4] = {0u, code, 0u, 0u};
+            s_wPair(w, Acq::kAfterPause);   /* may change the range: watch() then sets TIM10 CH1 anew */
+        }
+    }
+    s_wAfter = false;
 }
 
 /* The copy reached the end of the ring: the next round starts at the beginning. */
-extern "C" void DMA2_Channel5_IRQHandler(void) __attribute__((interrupt("WCH-Interrupt-fast")));
+extern "C" void DMA2_Channel5_IRQHandler(void) PA_IRQ;
 extern "C" void DMA2_Channel5_IRQHandler(void)
 {
     DMA2->INTFCR = Dma2::all(kTrip);
@@ -1227,26 +1353,56 @@ extern "C" void DMA2_Channel5_IRQHandler(void)
     }
 }
 
+/* Two more current samples are in the window: the way down is decided here, nothing polls it. */
+extern "C" void DMA2_Channel6_IRQHandler(void) PA_IRQ;
+extern "C" void DMA2_Channel6_IRQHandler(void)
+{
+    const uint32_t f = DMA2->INTFR;
+    DMA2->INTFCR     = f & Dma2::all(kWindow);
+    if (s_wOn && !s_wBlank && s_wPair) {
+        const uint16_t w[4] = {s_window[0], s_window[1], s_window[2], s_window[3]};
+        s_wPair(w, (f & Dma2::tcif(kWindow)) != 0u ? 1u : 0u);
+    }
+}
+
 /* TIM9 update, only while a DAC write waits: one period after the frames stopped, the last frame is done. */
-extern "C" void TIM9_IRQHandler(void) __attribute__((interrupt("WCH-Interrupt-fast")));
+extern "C" void TIM9_IRQHandler(void) PA_IRQ;
 extern "C" void TIM9_IRQHandler(void)
 {
     TIM9->INTFR = (uint16_t)~TIM_UIF;
-    if (s_state == St::Paused && s_resume) {
-        resumeFrames();
-        return;
-    }
     if (s_state != St::PauseReq) {
         TIM9->DMAINTENR &= (uint16_t)~TIM_UIE;
         return;
+    }
+    if (TIM4->CTLR1 & TIM_CEN) {
+        if (!s_pauseNow && s_pauseFrom == St::Run && changeDue()) {   /* the last sample before the pause asks for it */
+            TIM9->DMAINTENR &= (uint16_t)~TIM_UIE;
+            s_state = St::Run;
+            parkWait();
+            return;
+        }
+        if (!earlyInPeriod()) {   /* right before framesOff(): the guard is 100 ns, nothing fits between them */
+            return;
+        }
+        framesOff();   /* no frame in this period */
+        if (s_wOn && !s_wBlank && RangeTrip::forcedOrHigh()) {   /* low: a trip is in, its interrupt comes next */
+            copyStop();   /* no samples while the DAC has the bus; onDacDone() starts it again */
+            s_wBlank = true;
+            RangeTrip::force(true);
+        }
+        cnvHigh();     /* the last one ended before this update: TPC51701 deselected, SDO off, for the DAC frame */
+        s_pauseP0 = TIM10->CNT_32;
     }
     if (txPos() != rxPos() || (SPI2->STATR & SPI_STATR_BSY)) {
         return;   /* a frame still in flight (late interrupt): next period */
     }
     TIM9->DMAINTENR &= (uint16_t)~TIM_UIE;
-    cnvHigh();   /* the last frame is done: TPC51701 deselected, SDO off, for the DAC frame */
     muxSet(kRx, CFG_DMAMUX_PARK);   /* the DAC frame's RX bytes go to Spi2's own channel */
     s_state = St::Paused;
+    if (!Spi2::parked()) {
+        onDacDone();   /* nothing to send: frames on again */
+        return;
+    }
     Spi2::runParked(onDacDone);
 }
 
@@ -1257,6 +1413,7 @@ namespace Acq {
 PA_COLD Ladder::Status begin()
 {
     RCC_HB2PeriphClockCmd(RCC_HB2Periph_TIM9 | RCC_HB2Periph_TIM10, ENABLE);
+    RCC_HB1PeriphClockCmd(RCC_HB1Periph_TIM4, ENABLE);
     RCC_HBPeriphClockCmd(RCC_HBPeriph_DMA1, ENABLE);
     TIM9->CTLR1     = 0u;
     TIM9->DMAINTENR = 0u;
@@ -1279,6 +1436,11 @@ PA_COLD Ladder::Status begin()
     Dma2::setup(kTrip, CFG_DMAREQ_TIM12_CH1, RangeTrip::sampleReg(), true, false, 2u, DMA_Priority_VeryHigh);
     Dma2::ch(kTrip)->CFGR = (Dma2::ch(kTrip)->CFGR & ~DMA_CFGR1_MSIZE) | DMA_CFGR1_MSIZE_1 | DMA_CFGR1_TCIE;
     NVIC_EnableIRQ(DMA2_Channel5_IRQn);
+    TIM12->CH2CVR_32 = CFG_ACQ_NS_CNT(CFG_SOFT_WINDOW_NS);
+    Dma2::setup(kWindow, CFG_DMAREQ_TIM12_CH2, RangeTrip::sampleReg(), false, true, 2u, DMA_Priority_High);
+    Dma2::ch(kWindow)->CFGR |= DMA_CFGR1_TCIE | DMA_CFGR1_HTIE;
+    Dma2::go(kWindow, s_window, 4u);   /* asked by TIM12 only while copies run */
+    NVIC_EnableIRQ(DMA2_Channel6_IRQn);
     /* CC1 stays enabled for good: Logic rewrites this register in task(), a change from an interrupt could be lost */
     TIM10->DMAINTENR = (uint16_t)(TIM10->DMAINTENR | TIM_CC1IE);
     NVIC_EnableIRQ(TIM10_IRQn);
@@ -1449,7 +1611,7 @@ bool takeOut(uint16_t &high, uint16_t &last)
     return true;
 }
 
-bool watch(uint16_t limit, void (*over)())
+bool watch(uint16_t limit, void (*over)(), void (*pair)(const uint16_t *, uint8_t), bool (*due)(uint16_t))
 {
     if (!s_plan || s_state == St::Stopping || (s_lag & 1u) != 0u || !RangeTrip::ok()) {
         return false;   /* an odd lag would put the current samples in the odd frames */
@@ -1457,10 +1619,17 @@ bool watch(uint16_t limit, void (*over)())
     Crit c;
     copyStop();
     s_wOver  = over;
+    s_wPair  = pair;
+    s_wDue   = due;
+    s_wSecond = false;
+    s_wAfter  = false;
+    s_wNew    = txAbsLocked() + CFG_ACQ_SWITCH_GUARD + s_lag + 1u;
     s_wLimit = limit;
     s_wOn    = true;
-    RangeTrip::arm();
-    blankFor(CFG_ACQ_FILL_GUARD + s_lag + 2u);   /* until then the ring still holds the old channel */
+    blankFor(CFG_ACQ_SWITCH_GUARD + s_lag + 2u);   /* until then the ring still holds the old channel */
+    if (s_parkWait) {
+        pauseStart();   /* the DAC write that waited for this; onDacDone() blanks again */
+    }
     return true;
 }
 
@@ -1483,7 +1652,32 @@ PA_COLD void pumpPhase(uint32_t ns)
     }
 }
 
-void tripped() { watchEnd(true); }
+void tripped()
+{
+    if (s_wOn && !RangeTrip::forcedOrHigh()) {   /* high again: an edge from before the range was set anew */
+        watchEnd(true);
+    }
+}
+
+Mark s_pinMark;
+
+void markPins()
+{
+    uint32_t d;
+    Mark    &m = s_pinMark;
+    Crit     c;
+    m.cnt    = TIM9->CNT_32;
+    m.resume = s_lastResume;
+    m.pause  = s_lastPause;
+    m.frame = rxAbsLocked(d);
+    if (m.cnt >= CFG_ACQ_CNV_HIGH_CNT + CFG_ACQ_DMA_LAT_CNT + kFrameCnt / 2u && d == 0u) {
+        m.frame--;   /* this period's frame is in already */
+    }
+}
+Mark mark() { return s_pinMark; }
+uint16_t codeAt(uint32_t frame) { return s_acqRx[frame & kMask]; }
+uint8_t  channelAt(uint32_t frame) { return s_acqFlags[frame & kMask] & 7u; }
+uint32_t doneTo() { return s_rd; }
 
 void rangeChanged()
 {
@@ -1509,7 +1703,7 @@ void rangeChanged()
     if (ch != s_iCh) {
         s_iCh   = ch;
         s_wordI = wordFor(ch);
-        for (uint32_t f = (tx + CFG_ACQ_FILL_GUARD + 1u) & ~1u; before(f, s_fillTo); f += 2u) {
+        for (uint32_t f = (tx + CFG_ACQ_SWITCH_GUARD + 1u) & ~1u; before(f, s_fillTo); f += 2u) {
             s_acqTx[f & kMask] = s_wordI;   /* the unsent even frames: the new channel */
         }
     }

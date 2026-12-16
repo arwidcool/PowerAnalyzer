@@ -1,3 +1,4 @@
+#include "pa_irq.h"
 #include "board/Spi2.h"
 #include "system/Fmt.h"
 
@@ -102,7 +103,7 @@ PA_COLD void cmdSpi(uint8_t, char **)
 
 }  // namespace
 
-extern "C" void DMA1_Channel4_IRQHandler(void) __attribute__((interrupt("WCH-Interrupt-fast")));
+extern "C" void DMA1_Channel4_IRQHandler(void) PA_IRQ;
 extern "C" void DMA1_Channel4_IRQHandler(void)
 {
     static_assert(CFG_DMA_SPI2_RX_CH == 4u, "handler name follows the RX channel");

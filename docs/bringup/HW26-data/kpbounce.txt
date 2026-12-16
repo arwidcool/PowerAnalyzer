@@ -1,0 +1,57 @@
+capture 7 {0: 958, 1: 6, 2: 11}
+    2.50 us  LOW      0.450 mA   OUT+ 4.994
+   17.50 us  LOW      0.474 mA   OUT+ 5.005
+   40.00 us  HIGH   279.632 mA   OUT+ 5.007
+   42.50 us  HIGH   133.150 mA   OUT+ 5.006
+   45.00 us  HIGH    68.490 mA   OUT+ 5.017
+   52.50 us  HIGH     5.832 mA   OUT+ 5.023
+   72.50 us  MID     -0.026 mA   OUT+ 5.109
+   75.00 us  MID     -0.028 mA   OUT+ 5.093
+   77.50 us  MID     -0.015 mA   OUT+ 5.073
+   97.50 us  LOW     -0.001 mA   OUT+ 5.071
+  100.00 us  LOW     -0.001 mA   OUT+ 5.071
+  102.50 us  LOW     -0.001 mA   OUT+ 5.070
+  112.50 us  LOW     -0.000 mA   OUT+ 5.062
+  127.50 us  LOW     -0.001 mA   OUT+ 5.053
+  142.50 us  LOW     -0.001 mA   OUT+ 5.054
+  157.50 us  LOW     -0.001 mA   OUT+ 5.056
+  172.50 us  LOW     -0.001 mA   OUT+ 5.049
+  187.50 us  LOW     -0.001 mA   OUT+ 5.013
+  202.50 us  LOW     -0.001 mA   OUT+ 5.017
+  217.50 us  LOW     -0.000 mA   OUT+ 5.014
+  232.50 us  LOW     -0.001 mA   OUT+ 5.013
+  247.50 us  LOW     -0.001 mA   OUT+ 5.011
+  262.50 us  LOW     -0.001 mA   OUT+ 5.008
+  277.50 us  LOW     -0.000 mA   OUT+ 5.007
+  292.50 us  LOW     -0.001 mA   OUT+ 5.017
+  307.50 us  LOW     -0.001 mA   OUT+ 5.024
+  322.50 us  LOW     -0.001 mA   OUT+ 5.026
+  337.50 us  LOW     -0.001 mA   OUT+ 4.997
+  352.50 us  LOW     -0.001 mA   OUT+ 5.009
+  367.50 us  LOW     -0.001 mA   OUT+ 5.014
+  382.50 us  LOW     -0.001 mA   OUT+ 5.016
+  397.50 us  LOW     -0.001 mA   OUT+ 5.016
+  412.50 us  LOW     -0.001 mA   OUT+ 5.013
+  427.50 us  LOW     -0.001 mA   OUT+ 5.012
+  442.50 us  LOW     -0.001 mA   OUT+ 5.018
+  457.50 us  LOW     -0.001 mA   OUT+ 5.026
+  472.50 us  LOW     -0.001 mA   OUT+ 5.030
+  487.50 us  LOW     -0.000 mA   OUT+ 5.025
+  502.50 us  LOW     -0.001 mA   OUT+ 5.007
+  517.50 us  LOW     -0.001 mA   OUT+ 5.013
+  532.50 us  LOW     -0.001 mA   OUT+ 5.017
+  547.50 us  LOW     -0.001 mA   OUT+ 5.018
+  562.50 us  LOW     -0.001 mA   OUT+ 5.016
+  577.50 us  LOW     -0.000 mA   OUT+ 5.012
+  592.50 us  LOW     -0.001 mA   OUT+ 5.014
+  607.50 us  LOW     -0.002 mA   OUT+ 5.027
+capture 8 {0: 798, 1: 183, 2: 0}
+capture 9 {0: 959, 1: 9, 2: 11}
+load off: false
+[range extend] range extend software range: low | OUT+ 5013 mV | 8238 up, 8240 down low: up to 400 uA mid: up to 40000 uA >
+[vout 0] vout 0 vout 0.000 V -> VSET code 0, ramps at 1.000 V/ms (uncalibrated) >
+[k1 0] k1 0 K1 open (RELAY_CTRL low), discharge off, setpoint 0.000 V, OUT+ 0.034 V >
+[acq stop] acq stop acq stopping > acq stopped
+[en cos 0] en cos 0 EN_LMR high (buck on), PG_LMR high, EN_COS low (LDO off) >
+[en lmr 0] en lmr 0 EN_LMR low (buck off), PG_LMR low, EN_COS low (LDO off) > PG_LMR LOW, 0 ms after EN_LMR went low
+[faults] faults live : none counts : fonts=133 acq=6 log : 0 entries >

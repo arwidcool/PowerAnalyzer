@@ -1,3 +1,4 @@
+#include "pa_irq.h"
 #include "board/PanelLink.h"
 
 #include <stdlib.h>
@@ -66,7 +67,7 @@ uint32_t s_nRx, s_nBad, s_nTx, s_nKey;
 uint8_t  s_lastKind, s_lastId;
 int8_t   s_lastVal;
 
-PA_COLD uint16_t crc16(const uint8_t *p, uint32_t n, uint16_t c = 0xFFFFu)   /* CCITT, poly 0x1021, init 0xFFFF */
+uint16_t crc16(const uint8_t *p, uint32_t n, uint16_t c = 0xFFFFu)   /* CCITT, poly 0x1021, init 0xFFFF */
 {
     for (uint32_t i = 0; i < n; i++) {
         c ^= (uint16_t)((uint16_t)p[i] << 8);
@@ -201,7 +202,7 @@ bool txIdle()
     return !s_txBusy;
 }
 
-PA_COLD void send(uint8_t type, const uint8_t *p, uint8_t n)
+void send(uint8_t type, const uint8_t *p, uint8_t n)
 {
     s_tx[0] = kSof;
     s_tx[1] = (uint8_t)(n + 1u);
@@ -350,7 +351,7 @@ PA_COLD void cmdPanel(uint8_t argc, char **argv)
 
 /* The idle-line interrupt: reading STATR then DATAR clears IDLE and the error flags. The line was idle, so the DMA
  * has taken the last byte already and the dummy DATAR read takes nothing. */
-extern "C" void USART2_IRQHandler(void) __attribute__((interrupt("WCH-Interrupt-fast")));
+extern "C" void USART2_IRQHandler(void) PA_IRQ;
 extern "C" void USART2_IRQHandler(void)
 {
     const uint16_t st = USART2->STATR;
