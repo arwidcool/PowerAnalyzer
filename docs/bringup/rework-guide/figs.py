@@ -32,7 +32,7 @@ def put5(f):
     wire(f, [(l[1][0], l[1][1] + 13), (l[2][0], l[2][1] + 13)])
     wire(f, [(l[2][0], l[2][1] + 13), (2955, -1822)]); f.part((2952, -1822), (2990, -1806), '100 R')
     wire(f, [(2988, -1806), (3040, -1782), (3105, -1776), (3196, -1778), (3200, -1812), P_('R58', 1)])
-    f.part((2905, -1924), (2905, -1964), '100 nF')
+    f.part((2905, -1924), (2905, -1964), '18 nF')
     wire(f, [(2905, -1964), (2930, -2012), (3060, -2036), (3165, -2034), P_('D12', 2)])
     return l
 
@@ -74,44 +74,9 @@ def fig6():
     return f
 
 # ---- range trip
-def fig7():
-    f = Fig('A', 'Job 7', view=(1990, 2260, -2800, -2990))
-    f.part((2120, -2906), (2120, -2961), '5.1 k', w=23)
-    f.mark(2101, -2911, 'A', 8); f.mark(2101, -2956, 'B', 8)
-    f.label(2040, -2850, ['R127: leave it'], '#E8E8E8', anchor=(2112, -2850), size=1.0)
-    f.label(2215, -2960, ['on top of R128'], NEW, anchor=(2132, -2935), size=1.0)
-    return f
-def fig8a():
-    f = Fig('B1', 'Job 8, lifted leg'); p = pad('U30', 1)
-    f.rect(p['x'], p['y'], 40, 70, KAP, fill=KAP, op=.75)
-    f.mark(p['x'], p['y'] + 6, 'A', 12)
-    wire(f, [(p['x'] - 8, p['y'] + 12), (3410, -3080), (3385, -2990), (3350, -2890)])
-    f.label(3565, -3205, ['kapton under the lifted leg'], KAP, anchor=(p['x'] + 8, p['y'] - 28), size=1.1)
-    f.label(3430, -2905, ['wire to B'], NEW, anchor=(3362, -2920), size=1.1)
-    return f
-def fig8b():
-    f = Fig('R42', 'Job 8, R42 end'); p = pad('R42', 1)
-    wire(f, [(p['x'] + 3, p['y']), (3045, -2300), (3065, -2358)], 3)
-    f.mark(p['x'] + 3, p['y'], 'B', 7)
-    f.label(2950, -2325, ['R42'], '#E8E8E8', anchor=(2994, -2276), size=1.3)
-    f.label(3065, -2235, ['wire from A'], NEW, anchor=(3045, -2298), size=1.3)
-    return f
-def fig8w():
-    f = Fig('Bw', 'Job 8, wire route'); p1, p2 = P_('U30', 1), P_('R42', 1)
-    wire(f, [p1, p2], 7); f.mark(*p1, 'A', 20); f.mark(*p2, 'B', 20)
-    return f
-def fig9():
-    f = Fig('B2', 'Job 9'); p = pad('U29', 8); x = p['x']
-    f.rect(x, p['y'] - 16, 34, 40, KAP, fill=KAP, op=.75)
-    f.part((x, p['y'] - 18), (x, p['y'] + 42), '3.9 R', w=32)
-    f.mark(x - 25, p['y'] + 32, 'A', 11); f.mark(x - 25, p['y'] - 12, 'B', 11)
-    f.label(3560, -2462, ['A: bare pad, B: lifted leg'], '#FFD54F', size=1.1)
-    f.label(3590, -2555, ['kapton under the leg'], KAP, anchor=(x + 15, p['y'] - 30), size=1.1)
-    return f
-
 # ---- optional
-def fig10():
-    f = Fig('C1', 'Job 10'); x3, y3 = P_('Q13', 3)
+def fig7():
+    f = Fig('C1', 'Job 7'); x3, y3 = P_('Q13', 3)
     f.rect(x3, y3 + 8, 34, 22, KAP, fill=KAP, op=.75)
     l = f.sot23(3710, -2270, 'BAV99', NEW, tag='BAV99')
     wire(f, [(l[1][0] - 8, l[1][1] + 6), (3640, -2240), (3640, -2350), (x3, y3 - 12)])
@@ -119,20 +84,12 @@ def fig10():
     f.label(3845, -2335, ['A: bare pad', 'B: lifted leg'], '#FFD54F', size=1)
     f.label(3850, -2215, ['leg 2 stays free'], '#E8E8E8', anchor=l[2], size=1)
     return f
-def fig11():
-    f = Fig('C1', 'Job 11')
+def fig8():
+    f = Fig('C1', 'Job 8')
     f.part((3757, -2138), (3811, -2138), '470 k', w=23); f.part((3756, -2184), (3809, -2184), '100 nF', w=23)
     return f
-def fig12():
-    f = Fig('A', 'Job 12', view=(1990, 2260, -2780, -2970)); a, b = P_('R127', 1), P_('R127', 2)
-    f.part(a, (2088, -2846), '20 k', w=15); f.part((2088, -2852), b, '470 nF', w=15)
-    f.mark(a[0] + 3, a[1] + 4, 'A', 7); f.mark(b[0] + 3, b[1] - 4, 'B', 7)
-    f.label(2205, -2800, ['R127'], '#E8E8E8', anchor=(2126, -2850), size=1.1)
-    return f
-
 def all_figs():
-    return {'1': fig1(), '2': fig2(), '3': fig3(), '4': fig4(), '5': fig5(), 'all': figall(), '6': fig6(), '7': fig7(),
-            '8a': fig8a(), '8b': fig8b(), '8w': fig8w(), '9': fig9(), '10': fig10(), '11': fig11(), '12': fig12()}
+    return {'1': fig1(), '2': fig2(), '3': fig3(), '4': fig4(), '5': fig5(), 'all': figall(), '6': fig6(), '7': fig7(), '8': fig8()}
 
 # ---- wiring sketch: what is joined to what, in order
 def strip(items):

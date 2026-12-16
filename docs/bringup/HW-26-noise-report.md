@@ -15,7 +15,7 @@ The current sensing stays as built (owner, 12-16). Firmware F20 holds the finest
 | CV amp in- to node N2 (C39 pad 2) | 47 pF | C60137 |
 | CV amp in- to `GND` | 3 k + 47 nF in series | C453635, C466239 |
 | `CC_OUT` to `COS_ADJ` | BAT54 (anode at `CC_OUT`) + 100 R | C53207106, C2906860 |
-| `CV_OUT` to `COS_ADJ` | 100 nF + BAV99 with pins 1 and 2 joined + 100 R | C960916, C7420336, C2906860 |
+| `CV_OUT` to `COS_ADJ` | 18 nF (was 100 nF, fitted 12-16, to be swapped) + BAV99 with pins 1 and 2 joined + 100 R | in hand, C7420336, C2906860 |
 | `VPRE` tracking cap C43 | 47 pF stacked, 94 pF (HW-24) | C60137 |
 
 Cause of the noise: the LDO reference, 1.24 V, gained by 17.4 on `VLDO`, drives current through 202 ohm into 47 uF on `OUT+`.
@@ -83,4 +83,4 @@ As built, unshaped: 2.9 to 3.0 ms to 63 %, 14 to 15 ms to 1 %. Host tests PASS f
 | Two BAT54 in place of the BAV99 | 61 mV instead of 69, one part more |
 | HW-1, HW-3, HW-4 | Rewire the current sensing. Owner, 12-16: no |
 
-STATUS: noise solved in simulation. OPEN 12-16: overshoot when a load switches on is larger than as built (3.3 V, 0.1 to 100 mA: 292 against 165 mV [M], `o/q38.txt`). Fitted 12-16; 22 nF instead of 100 nF in job 5 is being checked. Bench check after fitting: rework guide, checks A and B.
+STATUS: noise solved in simulation. OPEN 12-16: overshoot when a load switches on is larger than as built (3.3 V, 0.1 to 100 mA: 292 against 165 mV [M], `o/q38.txt`). Fitted 12-16. Change: 18 nF instead of 100 nF in job 5. Overshoot then 174 mV to 100 mA, 288 to 300 mA (as built 180), 223 to 1 A (180); 15 V to 1 A dips 567 mV (401). Noise, loops, ringing, shorts, current limit, charging and corners PASS [M], full check at 22 nF with +-20 % (`o/q44.txt`, `q45.txt`, `q46.txt`). Bench check after fitting: rework guide, checks A and B.

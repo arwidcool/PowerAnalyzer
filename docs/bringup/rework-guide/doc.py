@@ -51,11 +51,11 @@ job(4, 'BAT54 diode', 'This keeps the current limit fast in a short. <b>Do not s
  fig('4', 'The BAT54 lies on its back, legs up. Leg 3 is the one alone on its side. With leg 3 at the top, leg 1 is bottom right.'),
  ['Glue the BAT54 on its back left of R59, with leg 3 at the top.', 'Wire from leg 1 to A.', 'Solder the 100 R to leg 3.', 'Wire from the other end of the 100 R to B.', 'Leave leg 2 free.'],
  [('Diode mode: red on A, black on leg 3', '0.2 to 0.35 V', 'OL or 0: wrong leg or bridge'), ('Leg 3 and B', 'About 100 R', 'Over 200 R: bad joint')], 'take the diode, the resistor and the wires off.'),
-job(5, 'BAV99 diode', 'This makes the voltage dip smaller when a load switches on.', '1 x BAV99, 1 x 100 nF, 1 x 100 R, thin wire, glue',
- ['A', ('c', '100 nF'), ('p', 'BAV99', 'leg 3', 'legs 1+2'), ('r', '100 R'), 'B'],
+job(5, 'BAV99 diode', 'This makes the voltage dip smaller when a load switches on.', '1 x BAV99, 1 x 18 nF, 1 x 100 R, thin wire, glue',
+ ['A', ('c', '18 nF'), ('p', 'BAV99', 'leg 3', 'legs 1+2'), ('r', '100 R'), 'B'],
  [('A', 'bottom right leg of D12 (<code>CV_OUT</code>)'), ('B', 'right end of R58 (<code>COS_ADJ</code>)')], 'N1',
  fig('5', 'The BAV99 lies on its back too, legs up. With leg 3 at the bottom, leg 1 is top left.'),
- ['Join legs 1 and 2 of the BAV99 with solder or a bit of wire.', 'Glue it on its back left of the BAT54, with leg 3 at the bottom.', 'Solder the 100 R to legs 1 and 2.', 'Wire from the other end of the 100 R to B.', 'Solder the 100 nF to leg 3.', 'Wire from the other end of the 100 nF to A.'],
+ ['Join legs 1 and 2 of the BAV99 with solder or a bit of wire.', 'Glue it on its back left of the BAT54, with leg 3 at the bottom.', 'Solder the 100 R to legs 1 and 2.', 'Wire from the other end of the 100 R to B.', 'Solder the 18 nF to leg 3.', 'Wire from the other end of the 18 nF to A.'],
  [('Diode mode: leg 3 and legs 1+2', '0.5 to 0.8 V, both ways round', 'OL one way: legs 1 and 2 are not joined'), ('A and leg 3', NB, BR)], 'take the three parts and the wires off.')
  + fig('all', 'Jobs 1 to 5 together. It should look like this.'),
 job(6, '47 pF on top of C43', 'This stops the output ringing with a big capacitor and a heavy load.', '1 x 47 pF',
@@ -64,66 +64,41 @@ job(6, '47 pF on top of C43', 'This stops the output ringing with a big capacito
  ['Lay the 47 pF on top of C43.', 'Solder both ends to the ends of C43.'],
  [('A and B', NB, BR)], 'take the top part off.'),
 ]
-trip = [
-job(7, '5.1 k on top of R128', 'This sets the current where LOW switches to MID.', '1 x 5.1 k',
- None, [('A', 'top end of R128'), ('B', 'bottom end of R128 (<code>GND</code>)')], 'A',
- fig('7', 'R128 stays on the board.'),
- ['Lay the 5.1 k on top of R128.', 'Solder both ends to the ends of R128.'],
- [('A and B', '565 to 580 R', 'About 649 R: the new part has no contact')], 'take the top part off.'),
-job(8, 'Lift one leg of U30 and wire it to R42', 'Jobs 8 and 9 keep the switch point the same at every voltage.', '35 mm thin wire (30 AWG), kapton tape',
- ['A', ('w', 'wire'), 'B'],
- [('A', 'bottom left leg of U30, lifted off the board'), ('B', 'right end of R42 (<code>OUT+_BUF</code>)')], 'Bw',
- pair(fig('8a', 'U30. The dot on the chip is next to the leg to lift.'), fig('8b', 'R42.')) + '<details><summary>Show the wire route</summary>' + fig('8w', 'About 25 mm in a straight line.') + '</details>',
- ['Heat the bottom left leg of U30 and lift it about 0.5 mm with a needle.', 'Slide a bit of kapton under the leg.', 'Solder the wire to the lifted leg.', 'Solder the other end to B.', 'Tape the wire down.'],
- [('A and B', 'Beep', 'No beep: bad joint'), ('A and the pad under it', NB, 'Beep: the leg still touches the pad'), ('A and the leg next to it', NB, BR)], 'take the wire and the kapton off, press the leg down and solder it.'),
-job(9, 'Lift one leg of U29 and add 3.9 R', 'Works together with job 8.', '1 x 3.9 R, kapton tape',
- ['A', ('r', '3.9 R'), 'B'],
- [('A', 'the pad under the top left leg of U29 (<code>20mR_OUT</code>)'), ('B', 'that leg, lifted off the board')], 'B2',
- fig('9', 'U29. The 3.9 R sits between the pad and the lifted leg.'),
- ['Heat the top left leg of U29 and lift it about 0.5 mm.', 'Slide a bit of kapton under the leg.', 'Solder one end of the 3.9 R to the pad (A).', 'Solder the other end to the lifted leg (B).'],
- [('A and B', '3.7 to 4.4 R', 'Near 0: the leg still touches the pad'), ('B and the leg next to it', NB, BR)], 'take the 3.9 R and the kapton off, press the leg down and solder it.'),
-]
 opt = [
-job(10, 'BAV99 at Q13', 'Only together with job 11.', '1 x BAV99, 5 mm thin wire, kapton tape, glue',
+job(7, 'BAV99 at Q13', 'Only together with job 8.', '1 x BAV99, 5 mm thin wire, kapton tape, glue',
  ['A', ('d', 'BAV99', 'leg 1', 'leg 3'), 'B'],
  [('A', 'the pad under the bottom leg of Q13 (<code>CC_REF</code>)'), ('B', 'that leg, lifted off the board')], 'C1',
- fig('10', 'The BAV99 lies on its back on top of Q13, legs up. With leg 3 at the bottom, leg 1 is top left.'),
+ fig('7', 'The BAV99 lies on its back on top of Q13, legs up. With leg 3 at the bottom, leg 1 is top left.'),
  ['Heat the bottom leg of Q13 and lift it about 0.5 mm.', 'Slide a bit of kapton under the leg.', 'Glue the BAV99 on its back on Q13, with leg 3 at the bottom.', 'Solder leg 3 to the lifted leg (B).', 'Wire from leg 1 to the pad (A).', 'Leave leg 2 free.'],
  [('Diode mode: red on A, black on B', '0.5 to 0.8 V', 'Near 0: the leg still touches the pad')], 'take the BAV99 off, press the leg down and solder it.'),
-job(11, 'New R71 and C45', 'Only together with job 10.', '1 x 470 k, 1 x 100 nF',
- None, None, 'C1', fig('11', 'R71 and C45 are swapped for new values.'),
+job(8, 'New R71 and C45', 'Only together with job 7.', '1 x 470 k, 1 x 100 nF',
+ None, None, 'C1', fig('8', 'R71 and C45 are swapped for new values.'),
  ['Take R71 (100 k) off. Solder the 470 k in its place.', 'Take C45 (470 nF) off. Solder the 100 nF in its place.'],
  [('Both ends of C45', NB, BR)], 'put the old parts back.'),
-job(12, 'Two parts across R127', 'Not needed now. Only if the ranges still flip back and forth.', '1 x 20 k, 1 x 470 nF',
- ['A', ('r', '20 k'), ('c', '470 nF'), 'B'],
- [('A', 'top end of R127 (<code>HIGH_CMP</code>)'), ('B', 'bottom end of R127')], 'A',
- fig('12', 'R127 stays on the board.'),
- ['Solder the 20 k and the 470 nF together in a row.', 'Solder the 20 k end to A.', 'Solder the 470 nF end to B.'],
- [('A and B', NB, BR)], 'take both parts off.'),
 ]
 
 doc = [open(os.path.join(HERE, 'head.html'), encoding='utf-8').read()]
-doc.append('''<h1>Noise and range fix: how to fit it</h1>
-<p class="sub">PowerAnalyzer main board V1.0. 15 December 2026. Simulated, not tested on the board yet.</p>
-<div class="lead"><p><b>Nine small solder jobs.</b> Jobs 1 to 6 fix the noise. Jobs 7 to 9 fix the range switching. Everything can be undone.</p></div>
-<nav class="links"><a href="#get">What you get</a><a href="#parts">Parts</a><a href="#read">How to read the pictures</a><a href="#noise">Noise, jobs 1 to 6</a><a href="#trip">Range, jobs 7 to 9</a><a href="#after">When you are done</a><a href="#opt">Optional</a><a href="#more">All numbers</a></nav>''')
-doc.append('<h2 id="get">What you get</h2>' + tbl(['', 'Now', 'After'], [
- ['Noise in LOW, at 400 kSPS', '3.1 uA', '<b>About 0.4 uA</b>'],
+doc.append('''<h1>Noise fix: how to fit it</h1>
+<p class="sub">PowerAnalyzer main board V1.0. 16 December 2026. Simulated, not tested on the board yet.</p>
+<div class="lead"><p><b>Six small solder jobs fix the noise.</b> The current sensing is not touched. Everything can be undone.</p><p><b>Already fitted 100 nF in job 5?</b> Swap that one for 18 nF. Nothing else changes.</p></div>
+<nav class="links"><a href="#get">What you get</a><a href="#parts">Parts</a><a href="#read">How to read the pictures</a><a href="#noise">Noise, jobs 1 to 6</a><a href="#after">When you are done</a><a href="#opt">Optional</a><a href="#more">All numbers</a></nav>''')
+doc.append('<h2 id="get">What you get</h2>' + tbl(['', 'Original board', 'After'], [
+ ['Noise in LOW, at 400 kSPS', '3.1 uA', '<b>0.35 uA</b>'],
  ['Noise in MID', '70 uA', '16 uA'],
  ['Noise in HIGH', '0.92 mA', '0.90 mA, almost the same'],
- ['Current where LOW switches to MID', '0.45 mA at 1.4 V, 0.18 mA at 15 V', '<b>About 0.27 mA at every voltage</b>']])
- + '<p><b>The downside:</b> after a load step that changes range, the last 10 mV takes up to 6 ms to settle.</p>')
+ ['LOW range, settled load up to', '0.45 mA at 1.4 V, 0.18 mA at 15 V', '<b>At least 0.36 mA, 0.32 mA at 15 V</b>, by firmware'],
+ ['MID range, settled load up to', '30 mA', '<b>45 mA</b>, by firmware']])
+ + '<p><b>The downside:</b> after a load step that changes range, the last 10 mV takes up to 7 ms to settle. Some steps also overshoot or dip more than before, see <a href="#more">All numbers</a>.</p>')
 doc.append('<h2 id="parts">Parts to get</h2><p>Normal 5 % resistors are fine. Size 0402 unless it says otherwise.</p>' + tbl(['Part', 'How many', 'For job', 'LCSC'], [[a, b, c, f'<span class="mono">{d}</span>'] for a, b, c, d in [
- ('100 R', 4, '1, 4, 5', 'C2906860'), ('100 k', 1, '2', 'C55205171'), ('3 k', 1, '3', 'C453635'), ('5.1 k', 1, '7', 'C54920691'), ('3.9 R', 1, '9', 'yours'),
- ('47 pF', 2, '2, 6', 'C60137'), ('47 nF', 1, '3', 'C466239'), ('100 nF', 1, '5', 'C960916'), ('470 nF', 1, '1', 'C5448876'),
+ ('100 R', 4, '1, 4, 5', 'C2906860'), ('100 k', 1, '2', 'C55205171'), ('3 k', 1, '3', 'C453635'),
+ ('47 pF', 2, '2, 6', 'C60137'), ('47 nF', 1, '3', 'C466239'), ('18 nF', 1, '5', 'in hand'), ('470 nF', 1, '1', 'C5448876'),
  ('BAT54 diode', 1, '4', 'C53207106'), ('BAV99 diode', 1, '5', 'C7420336')]])
- + '<p>Also: 30 AWG wire, kapton tape, glue, tweezers, a needle.</p><p>In job 1 one 200 R or 220 R can replace the two 100 R.</p><p>No 3.9 R? Stack 10 R, 10 R and 22 R for job 9.</p>')
+ + '<p>Also: 30 AWG wire, glue, tweezers.</p><p>In job 1 one 200 R or 220 R can replace the two 100 R.</p>')
 doc.append('<h2 id="read">How to read the pictures</h2><ul class="pts"><li><b class="pt">A</b> <b class="pt">B</b> Yellow letters are the spots you solder to. The same letters are in the picture, the sketch and the steps.</li>'
- '<li><i class="sw" style="background:#FF2FA0"></i> Pink is new: the parts and wires you add.</li><li><i class="sw" style="background:#FF8A2A"></i> Orange is kapton tape.</li></ul>'
+ '<li><i class="sw" style="background:#FF2FA0"></i> Pink is new: the parts and wires you add.</li><li><i class="sw" style="background:#FF8A2A"></i> Orange is kapton tape, job 7 only.</li></ul>'
  '<p>Hold the board with the black and red output posts towards you. Left, right, top and bottom then match the pictures.</p>'
  '<h4>Before you solder</h4><ul><li>Output off, then unplug 24 V and USB.</li><li>Wear the ESD strap.</li></ul>')
 doc.append('<h2 id="noise">Noise: jobs 1 to 6</h2><p><b>Do all six before you power the board.</b></p>' + ''.join(noise))
-doc.append('<h2 id="trip">Range switching: jobs 7 to 9</h2><p><b>Do all three together.</b></p>' + ''.join(trip))
 doc.append('''<h2 id="after">When you are done</h2><ol class="big"><li>Plug in USB and 24 V. <b>Leave the output off.</b></li>
 <li>Tell me. I flash the firmware made for the changed board. The old firmware makes the voltage overshoot.</li>
 <li>We test it together. I tell you what to connect.</li></ol>''' + tbl(['Test', 'How', 'Good'], [
@@ -131,23 +106,28 @@ doc.append('''<h2 id="after">When you are done</h2><ol class="big"><li>Plug in U
  ['Voltage step', '5.0 to 5.1 V, no load, scope on the output', 'Smooth, no overshoot above 3 mV'],
  ['Ringing', '5 V and 12 V, 100 uF on the output, load 0 to 2.9 A', 'No ringing'],
  ['Short', '5 V, 100 mA limit, output shorted through the Keithley', '60 to 75 mA, no fault'],
- ['Range switching', '100 k pot, 0.1 to 0.5 mA and back, at 1.4, 5 and 15 V', 'To MID at 0.21 to 0.32 mA, back to LOW at 0.15 to 0.26 mA']])
- + '<p>Calibrate after this, not before.</p>')
-doc.append('<h2 id="opt">Optional: more current in a dead short</h2><p>The current limit already works into a load. In a dead short the board drops to about 67 to 93 mA, whatever limit you set. Jobs 10 and 11 raise that. <b>I recommend them.</b></p>'
- + tbl(['Limit you set', 'In a short now', 'With jobs 10 and 11'], [['20 mA', '66 mA', '19 mA'], ['100 mA', '67 mA', '99 mA'], ['1 A', '76 mA', '0.81 A'], ['3 A', '93 mA', '1.13 A']])
- + '<p>Parts: BAV99 (C7420336), 470 k (C2906944), 100 nF (C960916). For job 12: 20 k (C705630), 470 nF (C5448876).</p>'
+ ['Range hold', 'After calibration. 100 k pot, 0.1 to 0.5 mA and back, at 1.4, 5 and 15 V', 'LOW up to the value above, then MID, no flipping']])
+ + '<p>Calibrate after the soldering. The range hold starts working once the zero table is in.</p>')
+doc.append('<h2 id="opt">Optional: more current in a dead short</h2><p>The current limit already works into a load. In a dead short the board drops to about 67 to 93 mA, whatever limit you set. Jobs 7 and 8 raise that. <b>I recommend them.</b></p>'
+ + tbl(['Limit you set', 'In a short now', 'With jobs 7 and 8'], [['20 mA', '66 mA', '19 mA'], ['100 mA', '67 mA', '99 mA'], ['1 A', '76 mA', '0.81 A'], ['3 A', '93 mA', '1.13 A']])
+ + '<p>Parts: BAV99 (C7420336), 470 k (C2906944), 100 nF (C960916). Also kapton tape and a needle.</p>'
  + ''.join(opt))
-doc.append('<h2 id="more">All numbers</h2><p>From simulation, except those marked (bench).</p>' + tbl(['', 'Now', 'After'], [
- ['LOW noise at 400 kSPS', '3.1 uA (bench)', '0.39 uA, worst case 0.44'],
- ['LOW noise at 10 kSPS', '2.7 uA (bench)', '0.33 uA'],
- ['LOW to MID at 1.4 / 5 / 15 V', '0.45 / 0.23 / 0.18 mA', '0.27 / 0.27 / 0.28 mA'],
- ['Back to LOW at 1.4 / 5 / 15 V', '0.38 / 0.16 / 0.10 mA', '0.21 / 0.21 / 0.21 mA'],
- ['Dip at 3.3 V, 0 to 10 mA', '64 mV', '30 mV'],
- ['Dip at 3.3 V, 0 to 300 mA', '116 mV, within 10 mV in 0.13 ms', '69 mV, within 10 mV in 2.9 ms'],
- ['Dip at 5 V, 0 to 2.9 A', '764 mV, within 10 mV in 0.4 ms', '796 mV, within 10 mV in 1.8 ms'],
+doc.append('<h2 id="more">All numbers</h2><p>From simulation, except those marked (bench).</p>' + tbl(['', 'Original board', 'After'], [
+ ['LOW noise at 400 kSPS', '3.1 uA (bench)', '0.35 uA, worst case 0.39'],
+ ['LOW noise at 10 kSPS', '2.7 uA (bench)', '0.31 uA'],
+ ['Hardware switch to MID at 1.4 / 5 / 15 V', '0.45 / 0.23 / 0.18 mA', 'The same'],
+ ['Hardware switch back to LOW', '0.38 / 0.16 / 0.10 mA', 'The same'],
+ ['Dip at 3.3 V, 0 to 10 mA', '64 mV', '39 mV'],
+ ['Dip at 3.3 V, 0 to 300 mA', '116 mV, within 10 mV in 0.13 ms', '75 mV, within 10 mV in 2.5 ms'],
+ ['Dip at 5 V, 0 to 2.9 A', '764 mV, within 10 mV in 0.4 ms', '773 mV, within 10 mV in 1.7 ms'],
+ ['Overshoot at 3.3 V, 0.1 to 100 mA', '165 mV', '174 mV'],
+ ['Overshoot at 3.3 V, 0.1 to 300 mA', '180 mV', '288 mV'],
+ ['Overshoot at 3.3 V, 0.1 mA to 1 A', '180 mV', '223 mV'],
+ ['Overshoot at 15 V, 0.1 to 100 mA', '150 mV', '76 mV'],
+ ['Dip at 15 V, 0.1 mA to 1 A', '401 mV', '567 mV'],
  ['3 A limit into 2 ohm', '106 mA ripple', 'No ripple']])
  + '<p>The LDO heatsink stays. Without it the LDO reached 96 C in 40 s at 3 V and 3 A (bench).</p>')
-doc.append('<p class="foot">Pictures: 3D render of the board. Solder points from the live PCB and the 15 December netlist. Full record: HW-26-noise-report.md. Jobs 1 to 5 are HW-26, 6 is HW-24, 7 is HW-1, 8 is HW-3, 9 is HW-4, 10 is HW-22, 11 is HW-23, 12 is HW-2.</p></main>'
- '<script>document.querySelectorAll("input[data-id]").forEach(function(c){var k="rw4:"+c.dataset.id;try{c.checked=localStorage.getItem(k)=="1"}catch(e){}c.addEventListener("change",function(){try{localStorage.setItem(k,c.checked?"1":"0")}catch(e){}})})</script></body></html>')
+doc.append('<p class="foot">Pictures: 3D render of the board. Solder points from the live PCB and the 15 December netlist. Full record: HW-26-noise-report.md. Jobs 1 to 5 are HW-26, 6 is HW-24, 7 is HW-22, 8 is HW-23.</p></main>'
+ '<script>document.querySelectorAll("input[data-id]").forEach(function(c){var k="rw5:"+c.dataset.id;try{c.checked=localStorage.getItem(k)=="1"}catch(e){}c.addEventListener("change",function(){try{localStorage.setItem(k,c.checked?"1":"0")}catch(e){}})})</script></body></html>')
 open(os.path.join(HERE, 'index.src.html'), 'w', encoding='utf-8').write('\n'.join(doc))
 print('ok', len(gfig.CHECKLIST), 'steps')
