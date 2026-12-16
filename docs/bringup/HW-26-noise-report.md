@@ -15,7 +15,7 @@ The current sensing stays as built (owner, 12-16). Firmware F20 holds the finest
 | CV amp in- to node N2 (C39 pad 2) | 47 pF | C60137 |
 | CV amp in- to `GND` | 3 k + 47 nF in series | C453635, C466239 |
 | `CC_OUT` to `COS_ADJ` | BAT54 (anode at `CC_OUT`) + 100 R | C53207106, C2906860 |
-| `CV_OUT` to `COS_ADJ` | 18 nF (was 100 nF, fitted 12-16, to be swapped) + BAV99 with pins 1 and 2 joined + 100 R | in hand, C7420336, C2906860 |
+| `CV_OUT` to `COS_ADJ` | 18 nF (was 100 nF, swapped 12-16) + BAV99 with pins 1 and 2 joined + 100 R | in hand, C7420336, C2906860 |
 | `VPRE` tracking cap C43 | 47 pF stacked, 94 pF (HW-24) | C60137 |
 
 Cause of the noise: the LDO reference, 1.24 V, gained by 17.4 on `VLDO`, drives current through 202 ohm into 47 uF on `OUT+`.
