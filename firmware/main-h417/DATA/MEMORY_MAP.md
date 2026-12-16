@@ -133,6 +133,8 @@ USBPD master reaches DTCM is [I] (RM: the DMA bus reaches the TCMs), check at S1
 | 0xFD0-0xFFF | 48 B | S19 test area (`eeprom test`) |
 
 RAM: `s_buf` 640 B (one record image), `Cal::s_d` 612 B, `Cal::s_vt` 514 B, `Eeprom` and `Store` state about 200 B: DTCM about 1.5 KB.
+Zero-load points: 43 of 64, closer from 2.4 to 5 V, 3.28 and 3.30 V on each side of the LOW jump (`zlPoints`, `cal pts`, 42 B cold table).
+
 Code: about 2 KB hot (line maths, zero-load lookup, EEPROM and store steps) and about 8 KB cold (console, guided
 steps, report text, boot load), marked `PA_COLD` (`include/pa_cold.h`): in flash since opt5 (rule 2).
 ### V5F: S16 USB 3.0 (board/Usb)

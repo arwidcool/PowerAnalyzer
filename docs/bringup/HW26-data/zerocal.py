@@ -1,3 +1,4 @@
+raise SystemExit("replaced by zero2.py: this one starts with 'cal default' and wipes the calibration")
 # Zero-load table, K1 open: every OUT+ point of 'cal show zl' in LOW, MID and HIGH. 'cal save' at the end if all points took. 12-16
 import re, time, serial
 s = serial.Serial("COM17", 921600, timeout=0.01)

@@ -1,0 +1,24 @@
+R before 14485.35 ohm, spread 0.61
+k1 1 K1 closed (RELAY_CTRL high), discharge off, setpoint 0.000 V, OUT+ 0.036 V >
+ 0.25 V  true   17.266 uA  raw   14.655  zero  -2.688  reads   17.343  error  +0.077 uA  spread 0.218
+ 0.70 V  true   48.342 uA  raw   45.532  zero  -2.182  reads   47.714  error  -0.628 uA  spread 0.200
+ 1.25 V  true   86.311 uA  raw   84.871  zero  -0.407  reads   85.278  error  -1.033 uA  spread 0.145
+ 2.20 V  true  151.903 uA  raw  158.738  zero   7.700  reads  151.038  error  -0.865 uA  spread 0.102
+ 2.80 V  true  193.310 uA  raw  204.719  zero  13.111  reads  191.608  error  -1.702 uA  spread 0.199
+ 3.15 V  true  217.470 uA  raw  232.856  zero  15.825  reads  217.031  error  -0.439 uA  spread 0.226
+ 3.45 V  true  238.174 uA  raw  301.104  zero  63.480  reads  237.624  error  -0.550 uA  spread 0.172
+ 3.80 V  true  262.335 uA  raw  327.129  zero  65.184  reads  261.945  error  -0.390 uA  spread 0.309
+ 4.70 V  true  324.474 uA  raw  394.144  zero  69.905  reads  324.239  error  -0.235 uA  spread 0.133
+ 5.30 V  true  365.896 uA  raw  438.898  zero  73.764  reads  365.134  error  -0.762 uA  spread 0.300
+zero at 3.18 V: raw 13.971 uA
+zero at 3.20 V: raw 14.794 uA
+zero at 3.22 V: raw 15.262 uA
+zero at 3.24 V: raw 15.572 uA
+zero at 3.26 V: raw 15.584 uA
+zero at 3.28 V: raw 15.592 uA
+zero at 3.30 V: raw 15.615 uA
+zero at 3.32 V: raw 15.658 uA
+zero at 3.25 V: raw 15.789 uA
+zero at 3.20 V: raw 15.188 uA
+faults live : fonts counts : fonts=1 log : 1 entry 1 fonts warn arg 2 t 0s >
+R after 14483.15 ohm, spread 0.67

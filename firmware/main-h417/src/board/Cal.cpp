@@ -90,18 +90,26 @@ PA_COLD void derive()
     s_atOn = s_at.n == CFG_ATAB_N;
 }
 
+/* Zero-load points. The INA240 input current bends from 2.4 V and jumps 45 uA in LOW at 3.29 V, where OUT+ passes
+ * their +3.3 V supply, the same up and down [V]: close points there, one on each side of the jump. */
+PA_COLD void zlPoints()
+{
+    static PA_COLD_DATA const uint16_t kV[] = {0u, 50u, 100u, 150u, 200u, 240u, 250u, 260u, 270u, 280u, 290u, 300u, 310u, 320u,
+                                               328u, 330u, 340u, 360u, 400u, 450u, 480u};
+    memset(s_d.zl, 0, sizeof(s_d.zl));
+    uint16_t n = 0u;
+    for (const uint16_t v : kV) s_d.zlV[n++] = v;
+    for (uint16_t v = 500u; v <= 1500u; v += 50u) s_d.zlV[n++] = v;
+    s_d.zlV[n++] = CFG_VOUT_MAX_MV / 10u;
+    s_d.zlN      = n;
+}
+
 PA_COLD void setDefaults()
 {
     memset(&s_d, 0, sizeof(s_d));
     memset(&s_vt, 0, sizeof(s_vt));
     memset(&s_at, 0, sizeof(s_at));
-    /* zero-load points: 0.5 V steps to 3 V, 0.1 V over 3 to 4.5 V (the INA240 bias step), 0.5 V to 15 V, the highest setpoint */
-    uint16_t n = 0u;
-    for (uint16_t v = 0u; v <= 300u; v += 50u) s_d.zlV[n++] = v;
-    for (uint16_t v = 310u; v <= 450u; v += 10u) s_d.zlV[n++] = v;
-    for (uint16_t v = 500u; v <= 1500u; v += 50u) s_d.zlV[n++] = v;
-    s_d.zlV[n++] = CFG_VOUT_MAX_MV / 10u;
-    s_d.zlN      = n;
+    zlPoints();
     derive();
 }
 
@@ -639,6 +647,9 @@ PA_COLD void cmdCal(uint8_t argc, char **argv)
     } else if (strcmp(a, "default") == 0) {
         setDefaults();
         Debug::print("  defaults, not saved\r\n");
+    } else if (strcmp(a, "pts") == 0) {
+        zlPoints();
+        Debug::printf("  %u zero-load points, all 0, not saved\r\n", (unsigned)s_d.zlN);
     } else if (strcmp(a, "set") == 0) {
         cmdSet(argc, argv);
     } else if (strcmp(a, "vt") == 0) {
@@ -650,7 +661,7 @@ PA_COLD void cmdCal(uint8_t argc, char **argv)
     } else if (strcmp(a, "dmm") == 0) {
         cmdDmm(argc, argv);
     } else {
-        Debug::print("  show [zl] | save | load | default | set | step | dmm | vt | at\r\n");
+        Debug::print("  show [zl] | save | load | default | pts | set | step | dmm | vt | at\r\n");
     }
 }
 
