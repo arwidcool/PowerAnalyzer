@@ -25,6 +25,9 @@ public:
     static void           safe();                        /* VSET 0, ISET 0 */
 
     static void     vsetRaw(uint16_t code);   /* ramps at CFG_VSET_RAMP_* (firmware req #22) */
+    static void     vsetMv(uint32_t mv);      /* a voltage asked for by the user: board/Sense holds OUT+ on it */
+    static uint32_t goalMv();                 /* that voltage, 0 after vsetRaw (tests, calibration): no correction */
+    static int32_t  vsetTrimNow();
     static void     vsetNow0();               /* jump to 0: safe state only, EN_COS off first */
     static void     vsetTrim(int32_t codes);  /* S13: remote-sense trim added to the console code, 0 when it is 0 */
     static uint16_t vsetUserCode();           /* S13: the console code without the trim */

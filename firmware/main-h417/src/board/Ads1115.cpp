@@ -73,7 +73,18 @@ Ads1115::ScanFn   s_scanFn;
 void             *s_scanCtx;
 uint32_t          s_scans;
 uint32_t          s_scanFails;
-bool              s_want;           /* S13: stream AIN0 whenever no scan runs */
+bool              s_want;           /* stream s_wantCh whenever no scan runs */
+uint8_t           s_wantCh;
+uint32_t          s_streamT0;
+uint8_t           s_sCh;            /* streaming now */
+bool              s_cap;            /* guided calibration has the stream */
+uint8_t           s_capCh;
+struct MeanAcc {
+    int32_t  sum;
+    uint32_t n;
+};
+MeanAcc           s_mean[2];
+constexpr uint32_t kMeanMax = 60000u;   /* codes are 15 bit: the sum stays in 31 bits */
 uint32_t          s_tStream;        /* last RDY edge seen or stream start */
 uint32_t          s_streamN;
 uint32_t          s_streamLost;
@@ -81,6 +92,7 @@ uint32_t          s_streamLost;
 int16_t           s_code[4];
 uint32_t          s_tMs[4];
 uint8_t           s_valid;
+uint8_t           s_streamed;       /* channels whose last reading came from the stream: another line */
 
 void opDone(bool ok, const uint8_t *rx, uint8_t nr, void *)
 {
@@ -104,6 +116,9 @@ bool startRead(uint8_t reg)
     return I2c4::start(CFG_ADS_ADDR, tx, 1u, 2u, opDone, nullptr);
 }
 
+bool    streamOn() { return s_want || s_cap; }
+uint8_t chWanted() { return s_cap ? s_capCh : s_wantCh; }
+
 uint16_t cfgFor(uint8_t ch)
 {
     return (uint16_t)(CFG_ADS_CFG_SINGLE | ((CFG_ADS_MUX_SE + ch) << 12) | ((uint16_t)kPga[ch] << 9));
@@ -111,7 +126,7 @@ uint16_t cfgFor(uint8_t ch)
 
 void scanEnd(bool ok)
 {
-    s_st      = s_want ? St::SCfg : St::Idle;
+    s_st      = streamOn() ? St::SCfg : St::Idle;
     s_pending = 0u;
     if (!ok) {
         s_scanFails++;
@@ -159,6 +174,7 @@ void after(bool ok)
         s_code[s_ch] = (int16_t)((s_opRx[0] << 8) | s_opRx[1]);
         s_tMs[s_ch]  = millis();
         s_valid      = (uint8_t)(s_valid | (1u << s_ch));
+        s_streamed   = (uint8_t)(s_streamed & ~(1u << s_ch));
         s_pending    = (uint8_t)(s_pending & ~(1u << s_ch));
         if (s_pending == 0u) {
             s_scans++;
@@ -169,18 +185,26 @@ void after(bool ok)
         return;
     case St::SCfgW:
         if (!ok) {
-            s_want = false;
+            s_want = s_cap = false;
             s_st   = St::Idle;
             return;
         }
-        s_tStream = millis();
-        s_st      = St::Stream;
+        s_tStream  = millis();
+        s_streamT0 = s_tStream;
+        s_st       = St::Stream;
         return;
     case St::SRead:
         if (ok) {
-            s_code[0] = (int16_t)((s_opRx[0] << 8) | s_opRx[1]);
-            s_tMs[0]  = millis();
-            s_valid   = (uint8_t)(s_valid | 1u);
+            s_code[s_sCh] = (int16_t)((s_opRx[0] << 8) | s_opRx[1]);
+            s_tMs[s_sCh]  = millis();
+            s_valid       = (uint8_t)(s_valid | (1u << s_sCh));
+            s_streamed    = (uint8_t)(s_streamed | (1u << s_sCh));
+            for (MeanAcc &m : s_mean) {
+                if (m.n < kMeanMax) {
+                    m.sum += s_code[s_sCh];
+                    m.n++;
+                }
+            }
             s_streamN++;
         }
         s_st = St::Stream;
@@ -217,21 +241,25 @@ void issue()
         return;
     }
     case St::Idle:
-        if (s_want && s_up) {
+        if (streamOn() && s_up) {
             s_st = St::SCfg;
         }
         return;
     case St::SCfg:
-        if (!s_want) {
+        if (!streamOn()) {
             s_st = St::Idle;
-        } else if (startWrite(CFG_ADS_REG_CFG, CFG_ADS_STREAM_CFG)) {
+        } else if (startWrite(CFG_ADS_REG_CFG, CFG_ADS_STREAM_CFG(chWanted()))) {
+            if (s_sCh != chWanted()) {
+                s_sCh     = chWanted();
+                s_mean[0] = s_mean[1] = {};
+            }
             s_rdy      = false;
             s_inFlight = true;
             s_st       = St::SCfgW;
         }
         return;
     case St::Stream:
-        if (!s_want || s_pending) {                     /* off, or a scan wants the chip */
+        if (!streamOn() || s_pending || s_sCh != chWanted()) {   /* off, a scan wants the chip, or the other channel */
             s_st = St::Stop;
         } else if (s_rdy) {
             if (startRead(CFG_ADS_REG_CONV)) {
@@ -242,12 +270,12 @@ void issue()
             }
         } else if (msSince(s_tStream) > CFG_ADS_STREAM_TIMEOUT_MS) {
             s_streamLost++;
-            s_want = false;
+            s_want = s_cap = false;
             s_st   = St::Stop;
         }
         return;
     case St::Stop:                                      /* power down: the next conversion is the scan's own */
-        if (startWrite(CFG_ADS_REG_CFG, (uint16_t)(CFG_ADS_STREAM_CFG | CFG_ADS_MODE_SINGLE))) {
+        if (startWrite(CFG_ADS_REG_CFG, (uint16_t)(CFG_ADS_STREAM_CFG(s_sCh) | CFG_ADS_MODE_SINGLE))) {
             s_inFlight = true;
             s_st       = St::StopW;
         }
@@ -422,12 +450,13 @@ bool scan(uint8_t mask, ScanFn done, void *ctx)
 
 bool busy() { return s_st != St::Idle && s_st != St::Stream && s_st != St::SRead && s_st != St::SCfg && s_st != St::SCfgW; }
 
-bool streamStart()
+bool streamStart(uint8_t ch)
 {
     if (!s_up) {
         return false;
     }
-    s_want = true;
+    s_want   = true;
+    s_wantCh = ch & 1u;
     if (s_st == St::Idle) {
         s_st = St::SCfg;
     }
@@ -435,6 +464,27 @@ bool streamStart()
 }
 
 void streamStop() { s_want = false; }
+
+void     meanReset(Mean m) { s_mean[(uint8_t)m] = {}; }
+uint32_t meanN(Mean m) { return s_mean[(uint8_t)m].n; }
+int32_t  meanOutUv(Mean m)
+{
+    static_assert((uint64_t)CFG_ADS_FSR_UV(CFG_ADS_PGA_AIN0) * 1000000u == (uint64_t)CFG_ADS_OUT_UV_STEP * 32768u * CFG_DIV_OUT_PPM, "step at OUT+");
+    static_assert(CFG_ADS_PGA_AIN0 == CFG_ADS_PGA_AIN1, "one range for both taps");
+    const MeanAcc &a = s_mean[(uint8_t)m];
+    const int32_t  n = a.n == 0u ? 1 : (int32_t)a.n;
+    return a.sum / n * CFG_ADS_OUT_UV_STEP + a.sum % n * CFG_ADS_OUT_UV_STEP / n;
+}
+uint8_t  streamCh() { return s_sCh; }
+uint32_t streamMs() { return s_st == St::Stream || s_st == St::SRead ? msSince(s_streamT0) : 0u; }
+
+PA_COLD void captureStart(uint8_t ch)
+{
+    s_capCh = ch & 1u;
+    s_cap   = s_up;
+    meanReset(Mean::Cal);
+}
+PA_COLD void captureEnd() { s_cap = false; }
 bool streaming() { return s_want && (s_st == St::Stream || s_st == St::SRead || s_st == St::SCfgW); }
 uint32_t streamCount() { return s_streamN; }
 uint32_t streamLost() { return s_streamLost; }
@@ -446,7 +496,7 @@ int32_t rawUv(uint8_t ch)
     return (int32_t)((int64_t)s_code[ch] * CFG_ADS_FSR_UV(kPga[ch]) / 32768);
 }
 
-int32_t uv(uint8_t ch) { return Cal::adsUv(ch, rawUv(ch)); }
+int32_t uv(uint8_t ch) { return (s_streamed & (1u << (ch & 3u))) != 0u ? Cal::tapUv(ch, rawUv(ch) * 8) / 8 : Cal::adsUv(ch, rawUv(ch)); }
 
 uint32_t ageMs(uint8_t ch)
 {

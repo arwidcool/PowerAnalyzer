@@ -75,6 +75,7 @@ void applyTarget()
 volatile bool     s_vsetPending;
 bool              s_isetArmed;     /* ISET set from the console since power-up */
 uint16_t          s_iset;
+uint32_t          s_goalMv;        /* what the user asked for, 0 = a raw code */
 bool              s_vrefOn;
 
 void vsetDone(const uint8_t *, uint8_t, void *ctx)
@@ -201,8 +202,8 @@ PA_COLD void cmdVout(uint8_t argc, char **argv)
         Debug::print("  refused: discharge on: 'dis 0' first\r\n");
         return;
     }
-    const uint32_t c = Setpoints::codeUpMv(mv);
-    Setpoints::vsetRaw((uint16_t)c);
+    Setpoints::vsetMv(mv);
+    const uint32_t c    = Setpoints::vsetUserCode();
     const uint32_t rate = rampStep() * 1000u / CFG_VSET_RAMP_STEP_CODES;   /* mV/ms at OUT+ */
     Debug::printf("  vout %lu.%03lu V -> VSET code %lu, ramps at %lu.%03lu V/ms\r\n",
                   (unsigned long)(mv / 1000u), (unsigned long)(mv % 1000u), (unsigned long)c,
@@ -281,8 +282,18 @@ void Setpoints::isetSetUa(uint32_t ua, bool cal)
     s_isetArmed = true;
 }
 
+void Setpoints::vsetMv(uint32_t mv)
+{
+    vsetRaw(codeUpMv(mv));
+    s_goalMv = mv;
+}
+
+uint32_t Setpoints::goalMv() { return s_goalMv; }
+int32_t  Setpoints::vsetTrimNow() { return s_trim; }
+
 void Setpoints::vsetRaw(uint16_t code)
 {
+    s_goalMv   = 0u;
     s_vsetUser = code;   /* task() ramps s_vsetWant to it */
     applyTarget();
 }
@@ -300,6 +311,7 @@ void Setpoints::vsetNow0()
     Lock l;
     s_vsetUser    = 0u;
     s_userLast    = 0u;
+    s_goalMv      = 0u;
     s_trim        = 0;
     s_vsetTarget  = 0u;
     s_vsetWant    = 0u;

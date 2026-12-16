@@ -98,6 +98,25 @@ int main()
     }
     CHECK(codeTab(vt, 251, 8, 65535) == vt[250], "table past the end");
 
+    /* readback table: 2^18 uV apart, largest steps do not overflow */
+    int16_t at[64];
+    for (int k = 0; k < 64; k++) at[k] = (int16_t)(k & 1 ? 3900 : -3900);
+    for (uint32_t uv = 0; uv < 16384000; uv += 997) {
+        const double f = (uv % 262144) / 262144.0, w = (uv >> 18) & 1 ? 3900 - 7800 * f : -3900 + 7800 * f;
+        CHECK(fabs(codeTab(at, 64, 18, uv) - w) <= 1.0, "at %u: %d want %f", uv, codeTab(at, 64, 18, uv), w);
+    }
+
+    /* output correction: from any start it ends inside 0.1 to 0.4 mV in two steps and stays */
+    for (int32_t start = -60000; start <= 60000; start += 37) {
+        double e = start;
+        for (int i = 0; i < 6; i++) {
+            const int32_t d = trimCodes((int32_t)e, 250, 110, 390, 238);
+            CHECK(i < 3 || d == 0, "trim hunts from %d", start);
+            e += d * 238.68;
+        }
+        CHECK(e >= 110 && e < 391, "trim from %d ends at %f", start, e);
+    }
+
     printf(fails ? "cal_test FAILED %d\n" : "cal_test PASS\n", fails);
     return fails ? 1 : 0;
 }

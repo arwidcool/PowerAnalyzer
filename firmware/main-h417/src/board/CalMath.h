@@ -133,4 +133,14 @@ inline uint32_t codeUp(F out, int32_t want, uint32_t near, int32_t stepUv, uint3
     return (uint32_t)c;
 }
 
+/* output correction: DAC codes to move for a mean err uV from the asked voltage. 0 between lo and hi. */
+inline int32_t trimCodes(int32_t err, int32_t aim, int32_t lo, int32_t hi, int32_t codeUv)
+{
+    if (err >= lo && err <= hi) {
+        return 0;
+    }
+    const int32_t d = aim - err;
+    return (d + (d < 0 ? -codeUv / 2 : codeUv / 2)) / codeUv;
+}
+
 }  // namespace CalMath

@@ -1,6 +1,9 @@
 # S14.1 + 14.2: output voltage, LDO_VOLT, ADS AIN0/AIN1 against the Keithley on the posts, no load. K1 closed, range high, 100 mA limit.
 #   python -u calvolt.py wire | cal | check
-import re, serial, subprocess, sys, time
+import _thread, os, re, serial, subprocess, sys, threading, time
+# Owner, 12-16: 5 minutes at most per test. At the limit the run stops through its finally block: output off.
+def _limit(): print("STOPPED: 5 minute test limit", flush=True); _thread.interrupt_main()
+_lim = threading.Timer(float(os.environ.get("BENCH_MAX_S", "300")), _limit); _lim.daemon = True; _lim.start()
 L = "C:/Users/CIA/Documents/Lab Interface"; MODE = sys.argv[1] if len(sys.argv) > 1 else "wire"
 def lab(*a):
     r = subprocess.run([L + "/.venv/Scripts/python.exe", "tools/labctl.py", *a], cwd=L, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=20, creationflags=subprocess.CREATE_NO_WINDOW)

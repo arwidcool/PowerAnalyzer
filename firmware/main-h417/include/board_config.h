@@ -631,15 +631,29 @@
 
 /* S13 remote sense (board/Sense) and ADS1115 continuous mode (board/Ads1115), S15 RailMon (board/RailMon) ------ */
 #define CFG_ADS_MODE_SINGLE        0x0100u  /* Config bit 8: power-down single-shot mode */
-#define CFG_ADS_DR_STREAM              4u   /* DR 100 = 128 SPS: 7.8 ms a sample, less noise than 860 SPS [V DS] */
-#define CFG_ADS_STREAM_CFG   ((uint16_t)((CFG_ADS_MUX_SE << 12) | ((uint16_t)CFG_ADS_PGA_AIN0 << 9) | (CFG_ADS_DR_STREAM << 5)))
+#define CFG_ADS_DR_STREAM              7u   /* DR 111 = 860 SPS: about 0.3 step rms of its own noise [V DS], so a mean resolves far under one step */
+#define CFG_ADS_STREAM_CFG(ch) ((uint16_t)(((CFG_ADS_MUX_SE + (ch)) << 12) | ((uint16_t)CFG_ADS_PGA_AIN0 << 9) | (CFG_ADS_DR_STREAM << 5)))   /* AIN0, AIN1: same range */
+#define CFG_ADS_OUT_UV_STEP          500   /* one code at OUT+ or SENSE+: 62.5 uV x 8 */
 #define CFG_ADS_STOP_MS               10u   /* after the stop write: the running conversion ends (7.8 ms + margin) [I] */
 #define CFG_ADS_STREAM_TIMEOUT_MS     50u   /* no RDY_AD edge this long: stream lost */
 #define CFG_SENSE_MAX_DROP_V           1u   /* most the loop adds to VSET, V at OUT+ [I]; more = leads off */
 #define CFG_SENSE_MAX_DROP_MV   (CFG_SENSE_MAX_DROP_V * 1000u)
-#define CFG_SENSE_PERIOD_MS  CFG_ADS_SETTLE_MS   /* one correction per tap settling time (46 ms) */
 #define CFG_SENSE_GAIN_PCT            50u   /* each step removes this % of the error [I] */
-#define CFG_SENSE_DEADBAND_MV          1u   /* error under this: no step */
+#define CFG_VTRIM_N                  512u   /* local: readings behind the one nudge after a new set voltage, 0.6 s. Slow ADC step 0.5 mV */
+#define CFG_VTRIM_REMOTE_N           128u   /* remote: per correction, the lead drop follows the load */
+#define CFG_VTRIM_FIRST_MS          1000u   /* from the end of the ramp to the first reading: the tap capacitor creeps, after 0.3 s it was up to 0.9 mV out [V] */
+#define CFG_VTRIM_FIRST_MS_PER_V     200u   /* and this much more per volt stepped: the creep follows the step, 11 V down left 0.35 mV after 1 s [V] */
+#define CFG_VTRIM_HOLD_N            1024u   /* locked: mean of 1.2 s */
+#define CFG_VTRIM_RELEASE_UV        1000   /* owner 12-16: one nudge, then keep it. Moved again only when OUT+ is 1 mV or more off the set voltage */
+#define CFG_VTRIM_RELEASE_TIMES        2u   /* local: that many means in a row */
+#define CFG_VTRIM_AIM_UV             150   /* aim on the readback; the Keithley then reads about +0.25 mV (owner 12-16: 0 to +0.5 mV) */
+#define CFG_VTRIM_LO_UV               10   /* no step while the mean is between LO and HI: one DAC code is 239 uV, so no hunting */
+#define CFG_VTRIM_HI_UV              290
+#define CFG_VTRIM_MIN_MV             100u  /* under this OUT+ is near its 70 mV floor */
+#define CFG_VTRIM_MAX_MV              60   /* most the loop moves OUT+ without sense leads; a larger error is a limit or a fault, not drift */
+#define CFG_VTRIM_KEEP_PPM           400   /* most of the learned correction carried to the next setpoint: warm-up drift is 200 ppm [V] */
+#define CFG_VTRIM_FULL_CODES          20   /* remote: corrections up to 5 mV go in one step, larger ones by CFG_SENSE_GAIN_PCT */
+#define CFG_VTRIM_LEARN_MV          2000u  /* drift learned from here up: one DAC code is 120 ppm of 2 V */
 #define CFG_SENSE_OVP_GUARD_MV       500u   /* OUT+ never trimmed above the OVP limit minus this */
 #define CFG_SENSE_MIN_OUT_MV         500u   /* setpoint under this: no correction */
 #define CFG_SENSE_MAX_AGE_MS         100u   /* stream sample older than this: ADS lost */
@@ -738,7 +752,15 @@
 #define CFG_VTAB_VER                  1u
 #define CFG_VTAB_N                  251u  /* one point per 256 DAC codes, to code 64000 (15.2 V is 63907) */
 #define CFG_VTAB_SHIFT                8u
-#define CFG_VSET_UP_UV              300   /* aim this much over the asked voltage: noise 0.1 mV rms and 0.3 mV warm-up drift never read below it [V] */
+#define CFG_VTRIM_CC_DIV              16u  /* current within 1/16 of the limit: the current loop has the output, no correction */
+#define CFG_VSET_UP_UV              100   /* first guess, before the correction loop: this much over the asked voltage */
+#define CFG_ATAB_ADDR_A          0x0E40u  /* OUT_DIV readback table copies, 160 B each */
+#define CFG_ATAB_ADDR_B          0x0EE0u
+#define CFG_ATAB_MAGIC       0x41544231u  /* "ATB1" */
+#define CFG_ATAB_N                   64u  /* one point per 2^18 uV at OUT+, to 16.5 V */
+#define CFG_ATAB_SHIFT               18u
+#define CFG_CAL_ADS_N               256u  /* slow ADC readings averaged per guided-cal point: 0.3 s */
+#define CFG_CAL_ADS_TIMEOUT_MS     2000u
 #define CFG_CAL_MAGIC        0x43414C31u  /* "CAL1" */
 #define CFG_SET_MAGIC        0x53455431u  /* "SET1" */
 #define CFG_CAL_VER                   1u

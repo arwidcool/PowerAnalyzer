@@ -1,11 +1,17 @@
 /*
- * board/Sense.h - F15 remote sense (test stage S13): the load voltage at the sense leads matches the setpoint.
+ * board/Sense.h - puts the output on the asked voltage (owner 12-16: 0 to +0.5 mV over it) with one nudge, then keeps it.
  *
- * Off at boot ('sense 1' turns it on). On: Ads1115 streams AIN0 SENSE_DIV (SENSE+ / 8) on the RDY_AD interrupt.
- * Every CFG_SENSE_PERIOD_MS (the tap settling time) with a settled sample, the error (setpoint - SENSE+) moves
- * a trim that Setpoints adds to VSET. The trim stays within +-CFG_SENSE_MAX_DROP_V and under the OVP limit
- * minus CFG_SENSE_OVP_GUARD_MV. An error past the max (leads open or off), a pin at full scale or a lost
- * stream: trim 0 (local sense), fault SENSE, retry after CFG_SENSE_RETRY_MS. Never waits.
+ * The slow ADC (Ads1115, 860 SPS) streams OUT_DIV (OUT+ / 8), or with 'sense 1' SENSE_DIV (SENSE+ / 8, at the load).
+ * It is the reading that stays put with temperature [V]; the fast ADC and the setpoint path both drift about
+ * 200 ppm while the board warms up (HW26-run-log). After a new set voltage one mean of CFG_VTRIM_N settled readings
+ * gives one nudge, a trim that Setpoints adds to VSET in whole DAC codes. Then it is locked: only means
+ * CFG_VTRIM_RELEASE_UV or more off the set voltage, CFG_VTRIM_RELEASE_TIMES in a row, give one more nudge (warm-up, a load).
+ * Remote corrects until it is inside the band, then locks the same way.
+ * Nothing is corrected while VSET ramps, in current limit, with the DUT holding OUT+ up, or for a raw VSET code.
+ * The learned drift is carried to the next setpoint.
+ * Remote: the trim stays within +-CFG_SENSE_MAX_DROP_V and under the OVP limit minus CFG_SENSE_OVP_GUARD_MV. An error past
+ * the max (leads open or off), a pin at full scale or a lost stream: fault SENSE, back to OUT_DIV, retry after
+ * CFG_SENSE_RETRY_MS. Never waits.
  */
 #pragma once
 
@@ -16,9 +22,9 @@
 class Sense {
 public:
     static void task();
-    static bool on();
+    static bool on();                          /* remote sense asked for */
     static bool enable(bool on);               /* false = the ADS1115 is down */
-    static bool remote();                      /* trimming from the sense leads now */
+    static bool remote();                      /* correcting from the sense leads now */
     static bool dropMv(int32_t &mv);           /* OUT+ - SENSE+ from the last scan, if there is one */
 
     static const Console::Cmd cmds[];

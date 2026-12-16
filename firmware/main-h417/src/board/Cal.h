@@ -5,6 +5,7 @@
  * so with no cal saved every reading and setpoint is what the constants alone give.
  *   vset      OUT+ wanted (uV) -> OUT+ to ask the VSET law for (uV). Fitted from measured -> asked.
  *   vt        OUT+ of every 256th DAC code minus the vset line (uV), from the Keithley sweep. Off when the vset line changed.
+ *   at        OUT_DIV while the slow ADC streams: own line, and what it misses per 2^18 uV at OUT+ (uV): the readback board/Sense corrects OUT+ with.
  *   ldo       LDO_VOLT pin (uV) -> true pin uV.            ads[4]  ADS1115 pin (uV) -> true pin uV.
  *   cur[3]    current of range low / mid / high -> true. Units: nA for low and mid, uA for high.
  *   iset[5]   measured uA when ISET was asked for 1 mA, 10 mA, 100 mA, 1 A, 3 A: piecewise line.
@@ -30,6 +31,8 @@ void           task();    /* EEPROM, store and guided-cal capture */
 int32_t  vsetReqUv(int32_t wantUv);                          /* setpoint: what to ask the VSET law for */
 int32_t  vsetTrueUv(int32_t askedUv);                        /* inverse: OUT+ a VSET law value gives */
 int32_t  outUvOf(uint32_t code, int32_t lawUv);               /* OUT+ a VSET code really gives: the table, else the line */
+bool     tapKnown();                                          /* the streaming readback was calibrated */
+int32_t  tapUv(uint8_t ch, int32_t outUv);                   /* SENSE+ (0) or OUT+ (1) from the slow ADC mean, 8 x pin uV */
 int32_t  ldoUv(int32_t pinUv);
 int32_t  adsUv(uint8_t ch, int32_t pinUv);
 uint32_t isetReqUa(uint32_t wantUa);                         /* what to ask the ISET law for */

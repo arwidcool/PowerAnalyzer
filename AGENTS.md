@@ -85,6 +85,8 @@ Same structure as the Water Meter firmware projects:
   Copy every new good main build to `D:/pio-build/known-good/`.
 - **Lock-up watch (owner, 2026-12-16).** One unexplained lock-up (run 26.35), not seen since. Every bench run stops at the first silence and logs
   the build, the last commands and the last output, and reads the V5F PC if the debugger attaches, before any reset or rescue.
+- **Tests: 5 minutes at most (owner, 2026-12-16).** 10 only if really needed. Longer ones (drift, soak) wait for the wrap-up, when all
+  other work is done. Enforced by `SMU/tools/hw_run_guard.py` and the stop in `docs/bringup/HW26-data/calvolt.py`.
 - **No blind waits on the board (owner rule).** After every flash or reset, read the first serial lines within
   15 s and confirm the image started before waiting on anything longer. Long captures use
   `tools/serlive.py PORT SECONDS FILE` (writes each line as it arrives) and the log is read at every report

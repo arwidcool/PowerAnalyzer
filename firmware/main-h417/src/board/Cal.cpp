@@ -15,12 +15,14 @@
 #include "board/Settings.h"
 #include "board/Store.h"
 #include "board_faults.h"
+#include "system/Arduino_h417.h"
 #include "system/Debug.h"
 #include "system/Fault.h"
 #include "system/Fmt.h"
 
 #include "fixmath.h"
 #include "board_config.h"
+#include "pa_age.h"
 #include "pa_cold.h"
 
 namespace {
@@ -55,14 +57,28 @@ struct VTab {
 static_assert(sizeof(VTab) + 16u <= CFG_VTAB_ADDR_B - CFG_VTAB_ADDR_A, "voltage table copies overlap");
 static_assert(CFG_VTAB_ADDR_B + sizeof(VTab) + 16u <= CFG_EEPROM_SCRATCH, "voltage table runs into the test area");
 
+struct ATab {
+    Lin      of;                            /* line of the streaming slow ADC: it loads the divider, 1 % under single readings [V] */
+    uint16_t n;
+    uint16_t pad;
+    int16_t  uv[CFG_ATAB_N];
+};
+static_assert(sizeof(ATab) + 16u <= CFG_ATAB_ADDR_B - CFG_ATAB_ADDR_A, "readback table copies overlap");
+static_assert(CFG_VTAB_ADDR_B + sizeof(VTab) + 16u <= CFG_ATAB_ADDR_A, "tables overlap");
+static_assert(CFG_ATAB_ADDR_B + sizeof(ATab) + 16u <= CFG_EEPROM_SCRATCH, "readback table runs into the test area");
+
 Data        s_d;
 VTab        s_vt;
+ATab        s_at;
+bool        s_atOn;                         /* derived */
 bool        s_vtOn;                         /* derived */
 Lin         s_vinv;                         /* derived: inverse of s_d.vset */
 int32_t     s_isetG[4];                     /* derived: Q24 slope minus 1.0 of each ISET segment, asked per measured */
 Store::Rec  s_rec = {{CFG_CAL_ADDR_A, CFG_CAL_ADDR_B}, CFG_CAL_MAGIC, CFG_CAL_VER, sizeof(Data), (uint8_t *)&s_d, 0u, 0u,
                      Store::None};
 Store::Rec  s_vrec = {{CFG_VTAB_ADDR_A, CFG_VTAB_ADDR_B}, CFG_VTAB_MAGIC, CFG_VTAB_VER, sizeof(VTab), (uint8_t *)&s_vt, 0u, 0u,
+                      Store::None};
+Store::Rec  s_arec = {{CFG_ATAB_ADDR_A, CFG_ATAB_ADDR_B}, CFG_ATAB_MAGIC, CFG_VTAB_VER, sizeof(ATab), (uint8_t *)&s_at, 0u, 0u,
                       Store::None};
 bool        s_calDone;
 
@@ -71,12 +87,14 @@ PA_COLD void derive()
     s_vinv = CalMath::inverse(s_d.vset);
     CalMath::isetSegments(kIsetUa, s_d.iset, s_isetG);
     s_vtOn = s_vt.n == CFG_VTAB_N && s_vt.of.dg == s_d.vset.dg && s_vt.of.o == s_d.vset.o;
+    s_atOn = s_at.n == CFG_ATAB_N;
 }
 
 PA_COLD void setDefaults()
 {
     memset(&s_d, 0, sizeof(s_d));
     memset(&s_vt, 0, sizeof(s_vt));
+    memset(&s_at, 0, sizeof(s_at));
     /* zero-load points: 0.5 V steps to 3 V, 0.1 V over 3 to 4.5 V (the INA240 bias step), 0.5 V to 15 V, the highest setpoint */
     uint16_t n = 0u;
     for (uint16_t v = 0u; v <= 300u; v += 50u) s_d.zlV[n++] = v;
@@ -94,15 +112,24 @@ int32_t zeroLoadNa(uint8_t r, uint32_t mv)
     return CalMath::zeroLoad(s_d.zlV, s_d.zl[r], s_d.zlN > CFG_CAL_ZL_MAX ? 0u : s_d.zlN, mv) * zlUnit(r);
 }
 
+PA_COLD void onAtab(Store::Rec &r)
+{
+    if (r.res == Store::Bad || r.res == Store::Fail) {
+        s_at.n = 0u;
+        Fault::raise(FAULT_CAL, r.res == Store::Bad ? 7u : 8u, faultRuntimeSeverity(FAULT_CAL));
+    }
+    derive();
+    s_calDone = true;
+    Settings::load(nullptr);
+}
+
 PA_COLD void onVtab(Store::Rec &r)
 {
     if (r.res == Store::Bad || r.res == Store::Fail) {
         s_vt.n = 0u;
         Fault::raise(FAULT_CAL, r.res == Store::Bad ? 5u : 6u, faultRuntimeSeverity(FAULT_CAL));
     }
-    derive();
-    s_calDone = true;
-    Settings::load(nullptr);
+    Store::load(s_arec, onAtab);
 }
 
 PA_COLD void onCal(Store::Rec &r)
@@ -128,6 +155,7 @@ struct Cap {
     uint16_t n;
     uint8_t  fails;
     uint32_t sum;
+    uint32_t t0;
     void   (*done)(bool ok, int32_t uv);
 } s_cap;
 
@@ -159,32 +187,30 @@ void adcCb(bool ok, uint8_t, uint16_t code, void *)
     }
 }
 
-void adsCb(bool ok, void *)
-{
-    s_cap.wait = false;
-    if (ok) {
-        s_cap.sum = (uint32_t)Ads1115::rawUv(s_cap.src == kSrcAds0 ? 0u : 1u);
-        s_cap.n   = 1;
-    } else {
-        s_cap.fails = 9;
-    }
-}
-
 void capTask()
 {
     if (!s_cap.on || s_cap.wait) {
         return;
     }
-    const uint16_t need = s_cap.src >= kSrcAds0 ? 1u : CFG_CAL_CAP_N;
+    if (s_cap.src >= kSrcAds0) {
+        if (Ads1115::streamMs() < CFG_ADS_SETTLE_MS) {
+            Ads1115::meanReset(Ads1115::Mean::Cal);
+        }
+        const bool done = Ads1115::streamCh() == s_cap.src - kSrcAds0 && Ads1115::meanN(Ads1115::Mean::Cal) >= CFG_CAL_ADS_N;
+        if (done || msSince(s_cap.t0) > CFG_CAL_ADS_TIMEOUT_MS) {
+            s_cap.sum = (uint32_t)(Ads1115::meanOutUv(Ads1115::Mean::Cal) / 8);   /* at the pin */
+            s_cap.n   = 1u;
+            Ads1115::captureEnd();
+            capFinish(done);
+        }
+        return;
+    }
+    const uint16_t need = CFG_CAL_CAP_N;
     if (s_cap.n >= need || s_cap.fails > 8u) {
         capFinish(s_cap.n >= need);
         return;
     }
-    if (s_cap.src >= kSrcAds0) {
-        s_cap.wait = Ads1115::scan((uint8_t)(1u << (s_cap.src - kSrcAds0)), adsCb, nullptr);
-    } else {
-        s_cap.wait = Adc51701::read(s_cap.src, adcCb, nullptr);
-    }
+    s_cap.wait = Adc51701::read(s_cap.src, adcCb, nullptr);
 }
 
 bool capStart(uint8_t src, void (*done)(bool, int32_t))
@@ -196,6 +222,10 @@ bool capStart(uint8_t src, void (*done)(bool, int32_t))
     s_cap.on   = true;
     s_cap.src  = src;
     s_cap.done = done;
+    s_cap.t0   = millis();
+    if (src >= kSrcAds0) {
+        Ads1115::captureStart((uint8_t)(src - kSrcAds0));
+    }
     return true;
 }
 
@@ -275,7 +305,8 @@ PA_COLD void show()
     for (uint8_t i = 0; i < 3u; i++) printLin(kRng[i], s_d.cur[i]);
     Debug::print("  iset uA");
     for (uint8_t i = 0; i < 5u; i++) Debug::printf(" %ld", (long)(s_d.iset[i] + (int32_t)kIsetUa[i]));
-    Debug::printf("\r\n  vt %s #%lu\r\n", s_vtOn ? "on" : "off", (unsigned long)s_vrec.seq);
+    Debug::printf("\r\n  vt %s #%lu  at %s #%lu\r\n", s_vtOn ? "on" : "off", (unsigned long)s_vrec.seq, s_atOn ? "on" : "off",
+                  (unsigned long)s_arec.seq);
 }
 
 PA_COLD void showZl()
@@ -288,14 +319,34 @@ PA_COLD void showZl()
     }
 }
 
-PA_COLD void onSaveV(Store::Rec &r)
+PA_COLD void onSaveA(Store::Rec &r)
 {
     if (r.res == Store::Ok) {
-        Debug::printf("  vt saved #%lu\r\n", (unsigned long)r.seq);
+        Debug::printf("  at saved #%lu\r\n", (unsigned long)r.seq);
     } else {
         Debug::print("  save FAILED\r\n");
         Fault::raise(FAULT_CAL, 4u, faultRuntimeSeverity(FAULT_CAL));
     }
+}
+
+PA_COLD void onSaveV(Store::Rec &r)
+{
+    if (r.res == Store::Ok) {
+        Debug::printf("  vt saved #%lu\r\n", (unsigned long)r.seq);
+        Store::save(s_arec, onSaveA);
+    } else {
+        Debug::print("  save FAILED\r\n");
+        Fault::raise(FAULT_CAL, 4u, faultRuntimeSeverity(FAULT_CAL));
+    }
+}
+
+PA_COLD void onReloadA(Store::Rec &r)
+{
+    if (r.res != Store::Ok && r.res != Store::Part) {
+        s_at.n = 0u;
+    }
+    derive();
+    Debug::printf("  at %s #%lu\r\n", s_atOn ? "on" : "off", (unsigned long)r.seq);
 }
 
 PA_COLD void onReloadV(Store::Rec &r)
@@ -305,6 +356,7 @@ PA_COLD void onReloadV(Store::Rec &r)
     }
     derive();
     Debug::printf("  vt %s #%lu\r\n", s_vtOn ? "on" : "off", (unsigned long)r.seq);
+    Store::load(s_arec, onReloadA);
 }
 
 PA_COLD void onSave(Store::Rec &r)
@@ -546,28 +598,28 @@ PA_COLD void cmdSet(uint8_t argc, char **argv)
     Debug::print("  ?\r\n");
 }
 
-/* cal vt <k> <uV> | on | off | sum */
-PA_COLD void cmdVt(uint8_t argc, char **argv)
+/* cal vt|at <k> <uV> | on | off; cal at on <ppm> <pin uV> */
+PA_COLD void cmdTab(uint8_t argc, char **argv, Lin &of, const Lin &line, uint16_t &n, int16_t *uv, uint16_t size, const bool &live)
 {
     const char *a = argc >= 3 ? argv[2] : "";
     if (strcmp(a, "on") == 0 || strcmp(a, "off") == 0) {
-        s_vt.of = s_d.vset;
-        s_vt.n  = a[1] == 'n' ? CFG_VTAB_N : 0u;
+        of = argc >= 5 ? Lin{Fix::mulDivS<262144u, 15625u, 100000u>(strtol(argv[3], nullptr, 10)), (int32_t)strtol(argv[4], nullptr, 10)} : line;
+        n  = a[1] == 'n' ? size : 0u;
         derive();
     } else if (argc >= 4) {
         char               *e1 = nullptr, *e2 = nullptr;
         const unsigned long k = strtoul(a, &e1, 10);
         const long          v = strtol(argv[3], &e2, 10);
-        if (*e1 != '\0' || *e2 != '\0' || k >= CFG_VTAB_N || v < -32767 || v > 32767) {
-            Debug::printf("  vt <0..%u> <uV>\r\n", (unsigned)CFG_VTAB_N - 1u);
+        if (*e1 != '\0' || *e2 != '\0' || k >= size || v < -32767 || v > 32767) {
+            Debug::printf("  %s <0..%u> <uV>\r\n", argv[1], (unsigned)size - 1u);
             return;
         }
-        s_vt.uv[k] = (int16_t)v;
-        Debug::printf("  vt %lu = %ld\r\n", k, v);
+        uv[k] = (int16_t)v;
+        Debug::printf("  %s %lu = %ld\r\n", argv[1], k, v);
         return;
     }
-    Debug::printf("  vt %s crc %08lX\r\n", s_vtOn ? "on" : "off",
-                  (unsigned long)Store::crc32((const uint8_t *)s_vt.uv, sizeof(s_vt.uv)));
+    Debug::printf("  %s %s crc %08lX\r\n", argv[1], live ? "on" : "off",
+                  (unsigned long)Store::crc32((const uint8_t *)uv, size * sizeof(uv[0])));
 }
 
 PA_COLD void cmdCal(uint8_t argc, char **argv)
@@ -590,13 +642,15 @@ PA_COLD void cmdCal(uint8_t argc, char **argv)
     } else if (strcmp(a, "set") == 0) {
         cmdSet(argc, argv);
     } else if (strcmp(a, "vt") == 0) {
-        cmdVt(argc, argv);
+        cmdTab(argc, argv, s_vt.of, s_d.vset, s_vt.n, s_vt.uv, CFG_VTAB_N, s_vtOn);
+    } else if (strcmp(a, "at") == 0) {
+        cmdTab(argc, argv, s_at.of, s_at.of, s_at.n, s_at.uv, CFG_ATAB_N, s_atOn);
     } else if (strcmp(a, "step") == 0) {
         cmdStep(argc, argv);
     } else if (strcmp(a, "dmm") == 0) {
         cmdDmm(argc, argv);
     } else {
-        Debug::print("  show [zl] | save | load | default | set | step | dmm | vt\r\n");
+        Debug::print("  show [zl] | save | load | default | set | step | dmm | vt | at\r\n");
     }
 }
 
@@ -610,6 +664,18 @@ int32_t outUvOf(uint32_t code, int32_t lawUv)
 {
     const int32_t v = lin(s_vinv, lawUv);
     return s_vtOn ? v + CalMath::codeTab(s_vt.uv, CFG_VTAB_N, CFG_VTAB_SHIFT, code) : v;
+}
+
+bool tapKnown() { return s_atOn; }
+
+int32_t tapUv(uint8_t ch, int32_t outUv)
+{
+    const Lin l = {s_at.of.dg, s_at.of.o * 8};
+    int32_t   v = lin(l, outUv);
+    if (s_atOn && outUv > 0) {
+        v += CalMath::codeTab(s_at.uv, CFG_ATAB_N, CFG_ATAB_SHIFT, (uint32_t)outUv);
+    }
+    return ch == 0u ? v + 8 * (adsUv(0u, outUv / 8) - adsUv(1u, outUv / 8)) : v;   /* same divider: the two differ as in single readings */
 }
 
 int32_t ldoUv(int32_t pinUv) { return lin(s_d.ldo, pinUv); }
@@ -666,7 +732,7 @@ PA_COLD Ladder::Status verify(char *detail, size_t n)
 }
 
 PA_COLD_DATA const Console::Cmd cmds[] = {
-    {"cal", "cal show|save|load|default|set|step|dmm|vt", cmdCal},
+    {"cal", "cal show|save|load|default|set|step|dmm|vt|at", cmdCal},
     {"set", "set [save|load|default|<name> <n>]", Settings::cmd},
     {"eeprom", "eeprom [test]", Eeprom::cmd},
 };

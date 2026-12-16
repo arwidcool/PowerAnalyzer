@@ -28,14 +28,25 @@ void           task();
 bool scan(uint8_t mask, ScanFn done, void *ctx);
 bool busy();
 
-/** S13: AIN0 in continuous mode, one RDY_AD edge per sample (128 SPS), read in task(). A scan() stops it,
- *  runs, and the stream restarts by itself. Samples land in uv(0) / ageMs(0). Off at boot. */
-bool     streamStart();
+/** AIN0 or AIN1 in continuous mode, one RDY_AD edge per sample (860 SPS), read in task(). A scan() stops it,
+ *  runs, and the stream restarts by itself. Samples land in uv(ch) and in both means. Off at boot. */
+bool     streamStart(uint8_t ch);
 void     streamStop();
 bool     streaming();       /* running, not paused by a scan */
 uint32_t streamCount();
 uint32_t streamLost();      /* RDY_AD silent for CFG_ADS_STREAM_TIMEOUT_MS: stream dropped */
 bool up();
+
+/** Running means of the stream. A channel change empties them. */
+enum class Mean : uint8_t { Loop, Cal };
+void     meanReset(Mean m);
+uint32_t meanN(Mean m);
+int32_t  meanOutUv(Mean m);   /* at OUT+ or SENSE+ (8 x the pin), uncalibrated; only with meanN > 0 */
+uint8_t  streamCh();
+uint32_t streamMs();          /* since the stream (re)started: its input current moves the tap 1 % over CFG_ADS_SETTLE_MS [V] */
+/** Guided calibration takes the stream for ch until captureEnd(). */
+void     captureStart(uint8_t ch);
+void     captureEnd();
 
 int32_t  uv(uint8_t ch);      /* last reading at the pin, microvolts, through the S14 calibration */
 int32_t  rawUv(uint8_t ch);   /* the same, uncalibrated */

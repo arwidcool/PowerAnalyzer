@@ -1,0 +1,13 @@
+ 11.500 V: Keithley -0.505 -0.524 -0.413 mV | loop +0.169 mV, trim -0.714, steps 163 | range 100.0
+ 11.900 V: Keithley -0.155 +0.023 -0.020 mV | loop +0.409 mV, trim -1.190, steps 172 | range 100.0
+ 12.000 V: Keithley +0.035 -0.249 -0.138 mV | loop sense sense local reads 12.000178 V set 12.000 trim -0.952 kept -79 ppm max 1 V steps 179 falls 0 > | range 100.0
+ 12.100 V: Keithley +0.036 -0.019 -0.025 mV | loop +0.164 mV, trim -1.190, steps 186 | range 100.0
+ 13.354 V: Keithley +0.266 +0.432 +0.488 mV | loop sense sense local reads 13.354384 V set 13.354 trim -0.714 ept -53 ppm max 1 V steps 193 falls 0 > | range 100.0
+ 13.354 V: Keithley +0.119 +0.236 +0.287 mV | loop sense sense local reads 13.354270 V set 13.354 trim -0.952 ept -71 ppm max 1 V steps 196 falls 0 > | range 100.0
+ 13.400 V: Keithley +0.159 +0.239 +0.363 mV | loop +0.103 mV, trim -0.952, steps 203 | range 100.0
+ 12.000 V: Keithley -0.093 -0.136 -0.284 mV | loop sense sense local reads 12.000246 V set 12.000 trim -1.190 kept -99 ppm max 1 V steps 211 falls 0 > | range 100.0
+ 11.900 V: Keithley -0.387 -0.571 -0.368 mV | loop +0.221 mV, trim -1.428, steps 215 | range 100.0
+ 11.500 V: Keithley -0.625 -0.570 -0.650 mV | loop +0.300 mV, trim -0.952, steps 222 | range 100.0
+  9.500 V: Keithley +0.393 +0.048 +0.356 mV | loop +0.313 mV, trim -0.714, steps 231 | range 10.0
+ 12.000 V: Keithley +0.058 -0.040 -0.108 mV | loop +0.281 mV, trim -0.952, steps 234 | range 100.0
+ 13.354 V: Keithley +0.374 +0.416 +0.163 mV | loop +0.119 mV, trim -0.952, steps 240 | range 100.0

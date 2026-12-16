@@ -33,8 +33,8 @@ PA_COLD void drop(const char *why)
 
 PA_COLD void send()
 {
-    s_code = Setpoints::codeUpMv(s_mv);
-    Setpoints::vsetRaw(s_code);
+    Setpoints::vsetMv(s_mv);
+    s_code  = Setpoints::vsetUserCode();
     s_setMs = millis();
 }
 
@@ -159,7 +159,7 @@ PA_COLD uint32_t mv()
     if (s_st == St::On && Setpoints::vsetUserCode() != s_code) {   /* 'vout' on the console */
         s_code          = Setpoints::vsetUserCode();
         const int32_t t = Setpoints::outUv(s_code);
-        s_mv            = t > 0 ? (uint32_t)t / 1000u : 0u;   /* codes are rounded up: down gives the asked mV */
+        s_mv            = Setpoints::goalMv() != 0u ? Setpoints::goalMv() : (t > 0 ? (uint32_t)t / 1000u : 0u);
     }
     return s_mv;
 }
