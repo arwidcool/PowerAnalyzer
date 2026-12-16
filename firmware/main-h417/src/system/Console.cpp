@@ -1,5 +1,7 @@
 #include "system/Console.h"
 
+#include "boot_map.h"
+
 #include <stdlib.h>
 #include <string.h>
 
@@ -22,7 +24,6 @@ extern "C" __attribute__((weak)) void conbatStayCommand(void)
     Debug::print("  stay: not built yet - WP2 (service idle timer)\r\n");
 }
 
-extern "C" uint32_t _data_lma, _data_vma, _edata;     /* the linker script: where the image ends */
 
 namespace Console {
 
@@ -89,26 +90,9 @@ PA_COLD void cmdUpdate(uint8_t, char **)
     s_rebootAt      = Hal::millis() + CFG_REBOOT_DRAIN_MS;
 }
 
-/* The image as its .bin file holds it: the size and CRC-32 (zlib's) the Flash Tool compares with a file, without
- * reading the chip back. From the vector table to the end of .data's flash copy (linked at 0, read at its real address). Worked out at the first `ver`, ~20 ms, then kept. */
-void imageInfo(uint32_t &len, uint32_t &crc)
-{
-    static uint32_t s_len, s_crc;
-    if (s_len == 0) {
-        const uint8_t *p = reinterpret_cast<const uint8_t *>(0x08000000u);
-        const uint32_t n = (uint32_t)&_data_lma + ((uint32_t)&_edata - (uint32_t)&_data_vma);
-        uint32_t c = 0xFFFFFFFFu;
-        for (uint32_t i = 0; i < n; i++) {
-            c ^= p[i];
-            for (uint8_t b = 0; b < 8; b++)
-                c = (c >> 1) ^ (0xEDB88320u & (0u - (c & 1u)));
-        }
-        s_len = n;
-        s_crc = ~c;
-    }
-    len = s_len;
-    crc = s_crc;
-}
+/* Length and CRC of both images, as tools/image_pack.py stored them and the loader checked them before this boot.
+ * Never worked out here: that held the main loop for 6.8 s [V]. */
+const uint32_t *imageRecord() { return reinterpret_cast<const uint32_t *>(0x08000000u + BOOT_REC_ADDR); }
 
 #if defined(Core_V5F)
 extern "C" uint32_t pa_runctl_readback;
@@ -116,16 +100,17 @@ extern "C" uint32_t pa_runctl_readback;
 
 PA_COLD void cmdVer(uint8_t, char **)
 {
-    uint32_t id[3], img_len, img_crc;
+    uint32_t        id[3];
+    const uint32_t *r = imageRecord();
     Hal::uid(id);
-    imageInfo(img_len, img_crc);
     Debug::printf(" %-36s HW  %s %s\r\n", Board::kProduct,
                   Board::kHwName, Board::kHwRev);
     Debug::printf(" FW %s   built %s\r\n", Board::kFwVersion, Board::kBuilt);
     Debug::printf(" MCU %s  UID %08lX-%08lX-%08lX\r\n", Board::kMcu,
                   (unsigned long)id[0], (unsigned long)id[1],
                   (unsigned long)id[2]);
-    Debug::printf(" IMG %lu B  CRC %08lX\r\n", (unsigned long)img_len, (unsigned long)img_crc);
+    Debug::printf(" V3F %lu B  CRC %08lX  V5F %lu B  CRC %08lX\r\n", (unsigned long)r[1], (unsigned long)r[2],
+                  (unsigned long)r[3], (unsigned long)r[4]);
 #if defined(Core_V5F)
     Debug::printf(" RUNCTL %08lX\r\n", (unsigned long)pa_runctl_readback);   /* CSR 0xBC0 as read back: v5f/runctl_v5f.S */
 #endif

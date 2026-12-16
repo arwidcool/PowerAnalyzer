@@ -69,6 +69,9 @@ Board: main board V1.0 with HW-26 (18 nF in the `CV_OUT` branch) and HW-24 fitte
 | 26.62 | `PSU_OK` low delay 5 ms to 2 ms, same reason as PA6; build flashed | host tests, boot 25 of 25, KP184 8 steps each of 30 mA and 1 A at 5 V: 0 of 32 over 15 us, worst 7.5 | PASS [V]; the `PSU_OK` trip itself not exercised | 12-16 |
 | 26.63 | LDO switch-on with the pump switched back on just before the check, 0.1 ms steps (`pumplow2.py`) | 49.3 ms: refused, "charge pump voltage low", LDO off. Others: refused "charge pump off" or LDO on | PASS [V], the low-voltage refusal works | 12-16 |
 | 26.64 | display check tried: `lcd` | up, panel ready, screen "fault", TE 0, 1 flush; fault `fonts` (no font pack read from the SD card) | open: needs the SD card with `FONTS.BIN`. All outputs, KP184 load and KORAD off, read back | 12-16 |
+| 26.65 | board silent after `ver`, power off and on (`coldboot.py`), state read by debugger before any reset | V5F in its main loop, all answers queued and sent late: the first `ver` after a start worked out a CRC over 279 kB in flash, 6.765 s in one loop. Every check that runs in the main loop waits that long | FAIL, main rule (no blocking). Not shown to be the lock-up of 26.35 | 12-16 |
+| 26.66 | `ver` prints the sizes and CRCs stored by `image_pack.py`; build 22:20 flashed | boot 25 of 25, `ver` 4 ms after a cold start, all commands answer | PASS [V] | 12-16 |
+| 26.67 | crystal: 15 s idle with `faults`, then debugger halt and resume | no loss on its own; `HSE LOST` trip and wrong baud after the debugger attached, 2 of 2. Trip text: K1 open, EN_COS low | the debugger attach does it [I], same sign as F28 28.15. Power cycle after every debugger attach | 12-16 |
 
 Noise, uA rms, K1 open, pump synced, 12-16 (26.21, 26.22) [V]:
 
