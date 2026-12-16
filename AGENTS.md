@@ -83,6 +83,8 @@ Same structure as the Water Meter firmware projects:
   same as WCH-LinkUtility "Clear All Code Flash-By Pin NRST"), flashes `D:/pio-build/known-good/main_*.elf` and checks
   for `BOOT  PASS`. Connect-under-reset and retry loops do not recover it. Never wrap OpenOCD in `timeout`.
   Copy every new good main build to `D:/pio-build/known-good/`.
+- **Lock-up watch (owner, 2026-12-16).** One unexplained lock-up (run 26.35), not seen since. Every bench run stops at the first silence and logs
+  the build, the last commands and the last output, and reads the V5F PC if the debugger attaches, before any reset or rescue.
 - **No blind waits on the board (owner rule).** After every flash or reset, read the first serial lines within
   15 s and confirm the image started before waiting on anything longer. Long captures use
   `tools/serlive.py PORT SECONDS FILE` (writes each line as it arrives) and the log is read at every report

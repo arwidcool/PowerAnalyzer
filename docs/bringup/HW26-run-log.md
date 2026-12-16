@@ -90,4 +90,4 @@ Noise, uA rms, K1 open, pump synced, 12-16 (26.21, 26.22) [V]:
 | HIGH | 10 V | 2689 | 1972 | 717 | 281 | 86 | 27.5 |
 | HIGH | 15 V | 3492 | 2566 | 869 | 318 | 96.6 | 27.5 |
 
-Switch-on trip solved (26.9), 1-15 V PASS (26.12). Software auto-range PASS for all four switches with the KP184, 0 of 4800 over 15 us (26.58). Bouncing near 40 mA: the KP184 (26.61). Open: MID to HIGH on a fast edge, needs a resistor (26.55); display on the screen, needs the SD card (26.64); LOW noise 0.69 uA at 5 V against 0.45 (26.57), scope on `VPRE`; the silence after the lock-up at 26.35, not seen again; voltage step; ringing with 100 uF; load steps; shorts; range hold after S14 calibration.
+Switch-on trip solved (26.9), 1-15 V PASS (26.12). Software auto-range PASS for all four switches with the KP184, 0 of 4800 over 15 us (26.58). Bouncing near 40 mA: the KP184 (26.61). Accepted by the owner 12-16: MID to HIGH 12.5 us at most in the model, LOW noise 0.69 uA at 5 V. Open: display on the screen, needs the SD card (26.64); on watch: the lock-up of 26.35, not seen again; voltage step; ringing with 100 uF; load steps; shorts; range hold after S14 calibration.

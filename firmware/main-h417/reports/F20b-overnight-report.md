@@ -74,10 +74,12 @@ Run on the build just before it, same protection code except the pump fault dela
 - **PSU_OK delay:** now 2 ms, same reason as the 24 V check. Built, flashed, boots 25 of 25.
 - **Low pump voltage:** switch-on refused with "charge pump voltage low", LDO off.
 
-## 7. Still open
-- **Fast load edge, MID to HIGH:** 12.5 us at most in the model. The bench check needs a resistor, 100 ohm, 1/2 W or more.
-- **Display changes:** the unit shows the fault screen because it has no fonts. Needs the SD card with `FONTS.BIN`.
-- **LOW range noise:** 0.69 uA at 5 V against the 0.45 limit. Needs the scope.
-- **Old lock-up:** one on an earlier build, cause unknown, not seen since.
+## 7. Accepted by you, 12-16
+- MID to HIGH on a fast load edge: 12.5 us at most in the model.
+- LOW range noise: 0.69 uA at 5 V.
+
+## 8. Still open
+- **Display changes:** to check once the SD card with `FONTS.BIN` is in.
+- **Old lock-up:** one on an earlier build, cause unknown, not seen since. On watch in every bench run.
 
 Details: `docs/bringup/HW26-run-log.md`, rows 26.34 to 26.64.
