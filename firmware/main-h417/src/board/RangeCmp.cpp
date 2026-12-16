@@ -5,6 +5,8 @@
 #include <string.h>
 
 #include "board/Adc51701.h"
+#include "board/Cal.h"
+#include "board/LowExtend.h"
 #include "board/ChargePump.h"
 #include "board/OutCurrent.h"
 #include "board/Ovp.h"
@@ -51,7 +53,7 @@ uint32_t          s_lastUs;   /* time of the last printed edge */
 /* mid hold: HIGH_CMP chatter holds MID until IN1 (INA_IN_MID) is clearly out of the band, or a retry */
 enum class Why : uint8_t {
     None, Chatter, BandLow, BandHigh, Retry, MidCmp, LdoOff, PumpOff, RangeSet, Disabled, ToHigh, In2Low, In2Fast,
-    In1Fast
+    In1Fast, ToLow
 };
 static_assert(CFG_HOLD_EDGES >= 2u, "chatter needs at least two edges");
 
@@ -129,6 +131,7 @@ const char *whyName(Why w)
     case Why::In2Low:   return "IN2 low";
     case Why::In2Fast:  return "IN2 fast";
     case Why::In1Fast:  return "IN1 fast";
+    case Why::ToLow:    return "to low";
     default:            return "none";
     }
 }
@@ -247,7 +250,8 @@ void hTask()
         s_hRetryMs   = CFG_HOLD_RETRY_MS;
     }
     if (!s_hEnabled || !SourceEnable::cosOn() || !ChargePump::pumpOn() ||
-        ChargePump::rangeNow() != ChargePump::Range::Auto || !RangeCmp::midCmp() || ChargePump::heldHigh()) {
+        ChargePump::rangeNow() != ChargePump::Range::Auto || !RangeCmp::midCmp() || ChargePump::heldHigh() ||
+        ChargePump::heldLow()) {
         hRearm();   /* edges seen while not eligible never count */
         return;
     }
@@ -443,6 +447,76 @@ void gTask()
     s_gFastCnt   = 0u;
 }
 
+/* F20 low extend: LowExtend decides, the sample watch in Acq releases within microseconds */
+LowExtend     s_low;
+bool          s_lowEn = true;
+uint32_t      s_lowSeq;
+
+void lowOver() { ChargePump::releaseHoldIsr(); }   /* TIM10 interrupt: the comparators decide again */
+
+/* ADC code of a raw LOW reading in nA: 4 uV per nA on the INA_REF pedestal */
+uint16_t lowCode(uint32_t rawNa)
+{
+    const uint32_t uv = CFG_INA_REF_UV + rawNa * (CFG_SHUNT_200R_NV_PER_UA / 1000000u);
+    return (uint16_t)Fix::mulDiv<2048u, 78125u, CFG_VREF_UV - 100u>(uv);   /* 65536 / 2.5 V */
+}
+static_assert(CFG_VREF_UV == 2500000u && CFG_ADC_BITS == 16u, "lowCode scale");
+
+/* Raw code where the corrected current reaches the limit at this OUT+: the limit plus what the calibration takes off. */
+uint16_t lowLimitCode(int32_t limitUa, uint32_t outMv)
+{
+    const int32_t na  = limitUa * 1000;
+    const int32_t raw = 2 * na - Cal::current(Cal::Low, na, outMv);
+    return lowCode(raw <= 0 ? 0u : raw > (int32_t)CFG_LOW_EXTEND_SETTLE_NA ? CFG_LOW_EXTEND_SETTLE_NA : (uint32_t)raw);
+}
+
+void lTask()
+{
+    uint32_t mv = 0u, seq = 0u;
+    const bool outOk = Ovp::outMv(mv, CFG_LOW_EXTEND_BACK_MS);
+    LowExtend::In in;
+    in.nowMs  = millis();
+    in.ua     = (int32_t)OutCurrent::ua(seq);
+    in.fresh  = seq != s_lowSeq;
+    s_lowSeq  = seq;
+    in.ok     = s_lowEn && s_hEnabled && outOk && SourceEnable::cosOn() && ChargePump::pumpOn() &&
+            ChargePump::rangeNow() == ChargePump::Range::Auto && !ChargePump::heldHigh() && Acq::running() &&
+            Cal::zeroKnown(Cal::Low) && Cal::zeroKnown(Cal::Mid);
+    in.mid    = OutCurrent::range() == (uint8_t)Cal::Mid;
+    in.held   = ChargePump::heldLow();
+    in.cmpLow = RangeCmp::decided() == RangeCmp::Range::Low;
+    in.target = Setpoints::vsetTargetCode();
+    in.moving = Setpoints::vsetCode() != in.target;
+    in.zeroUa = -Cal::current(Cal::Low, 0, mv) / 1000;
+    switch (s_low.step(in)) {
+    case LowExtend::Out::Engage: {
+        const bool fromMid = s_hHeld;
+        if (!Acq::watch(lowCode(CFG_LOW_EXTEND_SETTLE_NA), lowOver) || !ChargePump::holdLow(true)) {
+            Acq::unwatch();
+            s_low.refused();
+            ChargePump::holdLow(false);   /* tidies MOS_CTR1/2; does nothing to another hold */
+            if (fromMid && !ChargePump::held()) {
+                hReleased(Why::ToLow);
+            }
+            return;
+        }
+        if (fromMid) {
+            hReleased(Why::ToLow);   /* the mid hold is over: low replaced it */
+        }
+        return;
+    }
+    case LowExtend::Out::Release:
+        Acq::unwatch();
+        ChargePump::holdLow(false);   /* tidies MOS_CTR1/2 too when the interrupt released it */
+        return;
+    default:
+        break;
+    }
+    if (s_low.on() && in.nowMs - s_low.onMs() >= CFG_LOW_EXTEND_SETTLE_MS) {
+        Acq::watchLimit(lowLimitCode(LowExtend::limitUa(in.zeroUa), mv));   /* follows OUT+ */
+    }
+}
+
 PA_COLD void cmdHold(uint8_t argc, char **argv)
 {
     if (argc >= 2) {
@@ -557,6 +631,7 @@ PA_COLD void cmdSweep(uint8_t argc, char **argv)
 void RangeCmp::task()
 {
     gTask();   /* first: MID_CMP chatter takes a mid hold straight to high */
+    lTask();
     hTask();
     if (s_sw == Sw::Off) {
         return;
@@ -592,8 +667,8 @@ extern "C" void EXTI7_0_IRQHandler(void)
     const uint32_t f = EXTI->INTFR & (kHighLine | kMidLine);
     EXTI->INTFR = f;
     if (f & kMidLine) {
-        if (!digitalRead(PIN_MID_CMP) && ChargePump::held()) {
-            s_hIsrRel = true;
+        if (!digitalRead(PIN_MID_CMP) && (ChargePump::held() || ChargePump::heldLow())) {
+            s_hIsrRel = ChargePump::held();
             ChargePump::releaseHoldIsr();   /* load wants HIGH: the comparators take over now */
         }
     }
@@ -616,6 +691,22 @@ extern "C" void EXTI7_0_IRQHandler(void)
 
 bool RangeCmp::highCmp() { return digitalRead(PIN_HIGH_CMP) != 0; }
 bool RangeCmp::midCmp() { return digitalRead(PIN_MID_CMP) != 0; }
+
+void RangeCmp::extend(bool on) { s_lowEn = on; }   /* lTask() releases */
+
+PA_COLD void RangeCmp::extendReport()
+{
+    static const char *const kWhy[] = {"none", "load", "setpoint", "not allowed", "comparators"};
+    uint32_t mv = 0u;
+    Ovp::outMv(mv, CFG_LOW_EXTEND_BACK_MS);
+    const char *state = !s_lowEn ? "off"
+                      : !Cal::zeroKnown(Cal::Low) || !Cal::zeroKnown(Cal::Mid) ? "waits for 'cal step zl'"
+                      : !Acq::running() ? "waits for 'acq start'"
+                      : ChargePump::heldLow() ? "holds low" : "ready";
+    Debug::printf("  extend: %s | limit %ld uA at %lu mV | holds %lu, last release %s, rest %lu ms\r\n", state,
+                  (long)LowExtend::limitUa(-Cal::current(Cal::Low, 0, mv) / 1000), (unsigned long)mv,
+                  (unsigned long)s_low.count(), kWhy[(uint8_t)s_low.why()], (unsigned long)s_low.restMs());
+}
 
 RangeCmp::Range RangeCmp::decided()
 {

@@ -160,6 +160,14 @@ struct Req {
     uint32_t         t0;
 } s_req;
 
+/* F20 sample watch: armed in task(), run by TIM10 CH1 */
+volatile bool     s_wOn;
+volatile uint16_t s_wLimit;
+void (*s_wOver)();
+uint32_t          s_wAt;     /* next ring index to check */
+uint8_t           s_wIdle;
+volatile uint8_t  s_wSkip;   /* frames after a DAC pause still to ignore */
+
 /* log streaming */
 uint32_t s_logN, s_logPos;
 
@@ -233,6 +241,26 @@ void spiAcqMode()
     SPI2->CTLR1 |= SPI_CTLR1_SPE;
 }
 
+void watchEnd(bool over)
+{
+    const bool was = s_wOn;
+    s_wOn = false;
+    TIM10->DMAINTENR = (uint16_t)(TIM10->DMAINTENR & ~TIM_CC1IE);   /* lost to a task write in progress: the handler repeats it */
+    if (was && over && s_wOver) {
+        s_wOver();
+    }
+}
+
+/* Next check CFG_ACQ_WATCH_FRAMES periods on. A late write would miss the match: then at once, by software. */
+void watchNext()
+{
+    const uint32_t at = TIM10->CNT_32 + CFG_ACQ_WATCH_FRAMES;
+    TIM10->CH1CVR_32  = at;
+    if ((int32_t)(TIM10->CNT_32 - at) >= 0) {
+        TIM10->SWEVGR = TIM_CC1G;
+    }
+}
+
 RangeCmp::Range physRange()
 {
     if (!ChargePump::pumpOn()) {
@@ -248,6 +276,7 @@ RangeCmp::Range physRange()
     case ChargePump::Hold::Mid:
     case ChargePump::Hold::Step: return RangeCmp::Range::Mid;
     case ChargePump::Hold::High: return RangeCmp::Range::High;
+    case ChargePump::Hold::Low:  return RangeCmp::Range::Low;
     default:                     break;
     }
     return RangeCmp::decided();
@@ -416,6 +445,7 @@ void hwStart()
 /* Everything back for Adc51701 single reads and Spi2. spi = false while Spi2 owns the bus (a DAC write runs). */
 void teardown(bool spi)
 {
+    watchEnd(true);   /* F20: no samples, no hold */
     TIM9->DMAINTENR = 0u;
     TIM9->CTLR1     = 0u;
     TIM10->CTLR1    = 0u;
@@ -447,6 +477,7 @@ void teardown(bool spi)
 
 void beginStop()
 {
+    watchEnd(true);
     Crit c;
     TIM9->DMAINTENR = 0u;   /* no more frames, no pause interrupt */
     cnvHigh();
@@ -508,6 +539,7 @@ void onDacDone()
             s_resFull++;
         }
         s_lastResume    = at;
+        s_wSkip         = CFG_ACQ_RESUME_DROP + 1u;
         s_pausedPeriods = s_pausedPeriods + (TIM10->CNT_32 - s_pauseP0);
         s_pauses        = s_pauses + 1u;
         s_state         = s_pauseFrom;
@@ -989,6 +1021,40 @@ extern "C" void DMA1_Channel8_IRQHandler(void)
     }
 }
 
+/* TIM10 CH1: the F20 sample watch, every CFG_ACQ_WATCH_FRAMES sample periods, only while armed. */
+extern "C" void TIM10_IRQHandler(void) __attribute__((interrupt("WCH-Interrupt-fast")));
+extern "C" void TIM10_IRQHandler(void)
+{
+    TIM10->INTFR = (uint16_t)~TIM_CC1IF;
+    if (!s_wOn) {
+        watchEnd(false);
+        return;
+    }
+    watchNext();
+    const uint32_t rx = rxPos();
+    if (rx == s_wAt) {
+        if (++s_wIdle > CFG_ACQ_WATCH_IDLE) {
+            watchEnd(true);   /* no data: the comparators take over */
+        }
+        return;
+    }
+    s_wIdle = 0u;
+    const uint16_t lim  = s_wLimit;
+    const uint16_t word = wordFor(CFG_ADC_CH_SHUNT_200R);
+    bool           over = false;
+    for (uint32_t i = s_wAt; i != rx; i = (i + 1u) & kMask) {
+        if (s_wSkip != 0u) {
+            s_wSkip = s_wSkip - 1u;
+        } else if (s_acqRx[i] >= lim && s_acqTx[(i - s_lag) & kMask] == word) {
+            over = true;
+        }
+    }
+    s_wAt = rx;
+    if (over) {
+        watchEnd(true);
+    }
+}
+
 /* TIM9 update, only while a DAC write waits: one period after the frames stopped, the last frame is done. */
 extern "C" void TIM9_IRQHandler(void) __attribute__((interrupt("WCH-Interrupt-fast")));
 extern "C" void TIM9_IRQHandler(void)
@@ -1025,6 +1091,7 @@ PA_COLD Ladder::Status begin()
     muxSet(kRx, CFG_DMAMUX_PARK);
     DMA1->INTFCR = Dma::all(kTx) | Dma::all(kRx);
     NVIC_EnableIRQ(TIM9_IRQn);
+    NVIC_EnableIRQ(TIM10_IRQn);   /* F20 sample watch */
     NVIC_EnableIRQ(Dma::irq(kTx));
     NVIC_EnableIRQ(Dma::irq(kRx));
     s_state = St::Off;
@@ -1176,6 +1243,28 @@ bool takeCurrent(int32_t &ua)
     s_curN     = 0u;
     return true;
 }
+
+bool watch(uint16_t limit, void (*over)())
+{
+    if (!s_plan || s_state == St::Stopping) {
+        return false;
+    }
+    Crit c;
+    s_wOver  = over;
+    s_wLimit = limit;
+    s_wAt    = rxPos();
+    s_wIdle  = 0u;
+    s_wSkip  = 0u;
+    s_wOn    = true;
+    TIM10->INTFR     = (uint16_t)~TIM_CC1IF;
+    TIM10->DMAINTENR = (uint16_t)(TIM10->DMAINTENR | TIM_CC1IE);
+    watchNext();
+    return true;
+}
+
+void watchLimit(uint16_t limit) { s_wLimit = limit; }
+
+void unwatch() { watchEnd(false); }
 
 void rangeChanged()
 {

@@ -22,4 +22,5 @@ public:
     static uint8_t range();   /* in force: 0 low, 1 mid, 2 high */
     static bool avgMa(uint32_t &ma, uint32_t maxAgeMs);   /* mean of the last ~16 readings */
     static bool ma(uint32_t &ma, uint32_t maxAgeMs);
+    static uint32_t ua(uint32_t &seq);   /* F20: last reading from the stream, uA; seq changes with every one */
 };

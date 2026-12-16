@@ -19,6 +19,8 @@
  * From a mid hold it goes straight to high. The EXTI handler never releases it. Same clearing rules.
  * stepMid(): the high hold's release step, MOS_CTR1 high with MCU_OVERWRITE_MOS still high (forced MID), so the
  * 2 R amp and its HIGH_CMP filter see the load before the comparators take over.
+ * Low hold (F20, LowExtend): with range auto only, MOS_CTR1 and MOS_CTR2 high, then MCU_OVERWRITE_MOS high.
+ * releaseHoldIsr() clears a mid or a low hold. A high hold replaces it.
  * Boot: pump off, range auto. Never waits.
  * S12: every pin change calls Acq::rangeChanged() so the acquisition switches its current channel at once.
  */
@@ -33,7 +35,7 @@
 class ChargePump {
 public:
     enum class Range : uint8_t { Auto, High, Mid, Low };
-    enum class Hold : uint8_t { None, Mid, High, Step };   /* Step: a high hold leaving through forced MID */
+    enum class Hold : uint8_t { None, Mid, High, Step, Low };   /* Step: a high hold leaving through forced MID */
 
     static Ladder::Status begin();
     static Ladder::Status verify(char *detail, size_t n);
@@ -48,6 +50,8 @@ public:
     static bool holdMid(bool on);     /* on: true = held (range auto only); off: releases a mid hold */
     static bool held();               /* mid hold */
     static bool holdHigh(bool on);    /* on: true = held (range auto only); off: releases a high hold or step */
+    static bool holdLow(bool on);     /* F20, on: true = held (range auto, no high hold); off: releases a low hold */
+    static bool heldLow();
     static bool stepMid();            /* high hold -> forced MID (Step); true = done */
     static bool heldHigh();           /* high hold or its step */
     static void releaseHoldIsr();     /* ISR-safe: MCU_OVERWRITE_MOS low, flag cleared */

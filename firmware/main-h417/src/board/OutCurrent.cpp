@@ -19,6 +19,7 @@ uint32_t s_reqUs;
 bool     s_have;
 uint32_t s_ma;
 uint32_t s_ms;
+uint32_t s_ua, s_seq;   /* F20: the same reading in uA, stream only */
 uint32_t s_avgQ4;   /* running mean over 16 readings, mA x 16 */
 
 uint32_t calUa(Cal::Rng r, uint32_t ua);   /* S14, below */
@@ -54,6 +55,7 @@ Cal::Rng rangeInForce()
     case ChargePump::Hold::Mid:
     case ChargePump::Hold::Step: return Cal::Mid;
     case ChargePump::Hold::High: return Cal::High;
+    case ChargePump::Hold::Low:  return Cal::Low;
     default:                     break;
     }
     const RangeCmp::Range r = RangeCmp::decided();
@@ -77,6 +79,12 @@ bool fastReads() { return Protect::foldArmed() || Setpoints::rising(); }
 
 }  // namespace
 
+uint32_t OutCurrent::ua(uint32_t &seq)
+{
+    seq = s_seq;
+    return s_ua;
+}
+
 uint8_t OutCurrent::range() { return (uint8_t)rangeInForce(); }
 bool OutCurrent::inLow() { return rangeInForce() == Cal::Low; }
 
@@ -99,7 +107,9 @@ void OutCurrent::task()
             return;
         }
         s_reqUs = micros();
-        s_ma    = ua > 0 ? (calUa(rangeInForce(), (uint32_t)ua) + 500u) / 1000u : 0u;
+        s_ua    = ua > 0 ? calUa(rangeInForce(), (uint32_t)ua) : 0u;
+        s_seq++;
+        s_ma    = (s_ua + 500u) / 1000u;
         s_ms    = millis();
         s_have  = true;
         s_avgQ4 += s_ma - s_avgQ4 / 16u;

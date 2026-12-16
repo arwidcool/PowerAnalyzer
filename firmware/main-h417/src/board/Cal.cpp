@@ -537,6 +537,17 @@ int32_t current(Rng r, int32_t raw, uint32_t outMv)
     return lin(s_d.cur[r], raw) - (r == High ? (z + (z < 0 ? -500 : 500)) / 1000 : z);
 }
 
+bool zeroKnown(Rng r)
+{
+    const uint16_t n = s_d.zlN > CFG_CAL_ZL_MAX ? 0u : s_d.zlN;
+    for (uint16_t k = 0u; k < n; k++) {
+        if (s_d.zl[r][k] != 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
 PA_COLD Ladder::Status begin()
 {
     setDefaults();

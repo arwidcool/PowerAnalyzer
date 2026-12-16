@@ -58,6 +58,12 @@ bool takeCurrent(int32_t &ua);
 /** ISR-safe: the range pins or the comparators may have changed. */
 void rangeChanged();
 
+/** F20: every CFG_ACQ_WATCH_FRAMES the newest IN0 (LOW) samples are compared with limit in the TIM10 CH1 interrupt. One
+ * at or over it, no samples, or the stream stopping: over() runs there and the watch ends. false = stream not running. */
+bool watch(uint16_t limit, void (*over)());
+void watchLimit(uint16_t limit);
+void unwatch();
+
 extern const Console::Cmd cmds[];
 extern const uint8_t      kCmdCount;
 
