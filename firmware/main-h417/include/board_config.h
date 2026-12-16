@@ -161,7 +161,8 @@
 #define CFG_CC_ZERO_UV            50080u
 #define CFG_CC_UV_PER_MA            400u
 #define CFG_ISET_MAX_MA            3300u
-#define CFG_VSET_RAMP_TICK_US       100u  /* one DAC write per tick: 0.1 V steps at OUT+ */
+#define CFG_VSET_RAMP_TICK_US       100u  /* one DAC write per tick: 0.1 V steps at OUT+. TIM2 update interrupt, only while VSET moves */
+#define CFG_VSET_TIM_HZ         1000000u  /* TIM2 count rate; HB1 timers on HCLK (RM Fig 3-2) */
 /* F27: the ramp charges the output caps (I = C x dV/dt). 1 V/ms into 47 uF is 47 mA, which tripped the F21 guard
  * at a 20 mA limit. The ramp is slowed so the charge current stays at this share of the current limit. */
 #define CFG_OUT_CAP_UF               47u  /* output capacitance at OUT+ [I] */

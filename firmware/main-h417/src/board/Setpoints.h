@@ -4,6 +4,7 @@
  *
  * Boot state: reference on, VSET code 0, ISET code 0. Nothing here can raise the output: EN_COS stays low.
  * Never waits: a VSET write goes out over SPI2 DMA; if the bus is busy it goes out on the next task() pass.
+ * The ramp runs in the TIM2 interrupt, so a slow main loop pass cannot delay it. TIM2 stops once VSET is settled.
  * VSET changes ramp at most 1 V/ms at OUT+, one step per CFG_VSET_RAMP_TICK_US (CURRENT-SPEC req #22).
  * Rising: slower when the DUT capacitor draws more than the limit (ProtectLogic::RampRate), and shaped in MID and
  * HIGH so OUT+ follows at once (ProtectLogic::VsetShape). vsetCode() is the setpoint sent, without the shaping.

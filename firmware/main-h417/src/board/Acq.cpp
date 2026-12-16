@@ -566,6 +566,7 @@ void abortWith(uint16_t kind, const char *why)
         Crit c;
         TIM9->DMAINTENR = 0u;
         cnvHigh();
+        s_state = St::Stopping;   /* a DAC write parked from here on goes out in Spi2::unlend() */
     }
     teardown(st != St::Paused);
 }
@@ -1313,9 +1314,12 @@ void task()
         if ((uint32_t)(millis() - s_startMs) > CFG_ACQ_START_TIMEOUT_MS) {
             s_state = St::Off;
             Debug::printf("  acq not started: SPI2 or the TPC51701 stayed busy\r\n");
-        } else if (Adc51701::idle() && Spi2::lend(onPark, PIN_ADC_CONVERSION)) {
-            hwStart();
-            s_state = St::Probe;
+        } else if (Adc51701::idle()) {
+            Crit c;   /* a ramp step (TIM2) must not park a DAC write before the state says who sends it */
+            if (Spi2::lend(onPark, PIN_ADC_CONVERSION)) {
+                hwStart();
+                s_state = St::Probe;
+            }
         }
         break;
     case St::Probe:

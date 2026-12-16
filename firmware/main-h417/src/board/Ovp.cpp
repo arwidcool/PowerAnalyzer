@@ -38,6 +38,7 @@ uint8_t  s_over;           /* samples in a row over the window */
 uint8_t  s_bad;            /* failed reads in a row */
 uint32_t s_samples;
 uint32_t s_trips;
+int32_t  s_closestMv = INT32_MAX;   /* least room under the window with the LDO on, since the last 'ovp' */
 
 /* OUT+ for a VSET code, uncalibrated: VSET = 0.159824 x OUT+ + 8.501 mV (Setpoints vout law) */
 uint32_t codeToMv(uint16_t code)
@@ -129,6 +130,10 @@ void check(uint16_t code, uint16_t last, uint8_t seen)
     s_envMv = ProtectLogic::ovpEnvelope(s_envMv, dt, sentMv(), mv, dutHolds());
     const uint32_t win = s_envMv + CFG_OVP_MARGIN_MV + Fix::mulDiv<CFG_OVP_MARGIN_PPM, 1000000u, kEnvMaxMv>(s_envMv);
 
+    if (cos) {
+        const int32_t room = (int32_t)win - (int32_t)mv;
+        s_closestMv        = room < s_closestMv ? room : s_closestMv;
+    }
     const bool overLimit  = mv > s_limitMv;
     const bool overWindow = cos && mv > win;
     if (!overLimit && !overWindow) {
@@ -180,6 +185,10 @@ PA_COLD void cmdOvp(uint8_t argc, char **argv)
                   Debug::fixed(b, sizeof(b), CFG_OVP_MARGIN_MV, 3), (unsigned)(CFG_OVP_MARGIN_PPM / 10000u));
     if (s_haveSample) {
         Debug::printf(", OUT+ %s V", Debug::fixed(a, sizeof(a), (int32_t)s_lastMv, 3));
+    }
+    if (s_closestMv != INT32_MAX) {
+        Debug::printf(", closest %s V", Debug::fixed(a, sizeof(a), s_closestMv, 3));
+        s_closestMv = INT32_MAX;
     }
     Debug::printf(", trips %lu%s\r\n", (unsigned long)s_trips, Ovp::ready() ? "" : ", TPC51701 DOWN");
 }

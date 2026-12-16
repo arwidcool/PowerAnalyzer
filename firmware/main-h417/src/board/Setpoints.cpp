@@ -21,6 +21,17 @@
 
 namespace {
 
+/* The ramp runs in the TIM2 interrupt: its state changes with interrupts off. */
+struct Lock {
+    uint32_t g;
+    Lock()
+    {
+        __asm volatile("csrr %0, 0x800" : "=r"(g));
+        __disable_irq();
+    }
+    ~Lock() { __asm volatile("csrw 0x800, %0" : : "r"(g)); }
+};
+
 /* Bounds for the 32-bit maths (include/fixmath.h): the largest CC_REF the console can ask for, and an OUT+ past
  * full scale (16 V -> VSET above +2.5_VREF, so the code clamps at full scale exactly as before). */
 constexpr uint32_t kCcRefMaxUv = CFG_CC_ZERO_UV + CFG_ISET_MAX_MA * CFG_CC_UV_PER_MA;
@@ -31,7 +42,7 @@ const Spi2::Device kDac8551 = {PIN_DAC_SYNCH, 0u, 1u, CFG_DAC8551_MAX_HZ};
 
 volatile uint16_t s_vsetSent;      /* last setpoint code fully clocked into the DAC, without the shaping */
 volatile uint32_t s_vsetWrites;
-uint16_t          s_vsetWant;      /* the setpoint being written now (a ramp step) */
+volatile uint16_t s_vsetWant;      /* the setpoint being written now (a ramp step) */
 uint16_t          s_vsetDac;       /* the DAC code for it: shaped */
 uint16_t          s_rampFrom;      /* setpoint when the target last changed: the ramp never goes back under it */
 ProtectLogic::VsetShape s_shape;
@@ -39,21 +50,27 @@ ProtectLogic::RampRate  s_rampRate;
 ProtectLogic::ChargeWatch s_charge;
 bool              s_raised;        /* the target went up: start the charge watch at the next current reading */
 uint32_t          s_rampHolds;     /* times the setpoint was held near OUT+ */
-uint16_t          s_vsetTarget;    /* where the ramp is going: user code + sense trim */
+volatile uint16_t s_vsetTarget;    /* where the ramp is going: user code + sense trim */
 uint16_t          s_vsetUser;      /* S13: the code the console asked for */
 uint16_t          s_userLast;
 int32_t           s_trim;          /* S13: remote-sense trim, DAC codes */
 
+void tickOn()
+{
+    TIM2->CTLR1 |= TIM_CEN;
+}
+
 void applyTarget()
 {
+    Lock l;
     const int32_t t = (int32_t)s_vsetUser + s_trim;
     s_vsetTarget    = s_vsetUser == 0u ? 0u : (uint16_t)(t < 1 ? 1 : (t > 65535 ? 65535 : t));
     s_rampFrom      = s_vsetWant;
     s_raised        = s_raised || s_vsetUser > s_userLast;   /* not for a sense trim step */
     s_userLast      = s_vsetUser;
+    tickOn();
 }
-uint32_t          s_rampUs;        /* micros() of the last ramp step */
-bool              s_vsetPending;
+volatile bool     s_vsetPending;
 bool              s_isetArmed;     /* ISET set from the console since power-up */
 uint16_t          s_iset;
 bool              s_vrefOn;
@@ -64,6 +81,7 @@ void vsetDone(const uint8_t *, uint8_t, void *ctx)
     s_vsetWrites++;
 }
 
+/* Interrupts off: task() and the ramp interrupt both send. */
 void vsetTry()
 {
     const uint8_t frame[3] = {0x00u, (uint8_t)(s_vsetDac >> 8), (uint8_t)s_vsetDac};
@@ -118,7 +136,6 @@ PA_COLD void cmdVset(uint8_t argc, char **argv)
     uint32_t c;
     if (argc >= 3 && parseCode(argc, argv, 2, 65535u, c)) {
         Setpoints::vsetRaw((uint16_t)c);
-        Setpoints::task();   /* first ramp step goes out now */
     } else if (argc >= 2) {
         Debug::printf("  usage: vset raw <0..65535>\r\n");
         return;
@@ -178,7 +195,6 @@ PA_COLD void cmdVout(uint8_t argc, char **argv)
     }
     const uint32_t c = Setpoints::codeForMv(mv);
     Setpoints::vsetRaw((uint16_t)c);
-    Setpoints::task();
     const uint32_t rate = rampStep() * 1000u / CFG_VSET_RAMP_STEP_CODES;   /* mV/ms at OUT+ */
     Debug::printf("  vout %lu.%03lu V -> VSET code %lu, ramps at %lu.%03lu V/ms (uncalibrated)\r\n",
                   (unsigned long)(mv / 1000u), (unsigned long)(mv % 1000u), (unsigned long)c,
@@ -259,6 +275,7 @@ uint16_t Setpoints::vsetUserCode() { return s_vsetUser; }
 void Setpoints::vsetNow0()
 {
     RangeCmp::letGo();
+    Lock l;
     s_vsetUser    = 0u;
     s_userLast    = 0u;
     s_trim        = 0;
@@ -272,6 +289,7 @@ void Setpoints::vsetNow0()
     s_raised      = false;
     s_vsetPending = true;
     vsetTry();
+    tickOn();   /* sends it if the bus was busy */
 }
 
 void Setpoints::isetRaw(uint16_t code)
@@ -301,11 +319,13 @@ bool Setpoints::rampCurrent(uint32_t nowUs, uint32_t ma, uint32_t limitMa)
     const uint32_t out       = codeForMv(mv);
     if (rising()) {
         const uint32_t top = out + codesPerV * CFG_RAMP_LEAD_MV / 1000u;
+        Lock l;
         if (s_rampRate.sample(ma, limitMa) && top < s_vsetWant && s_vsetWant > s_rampFrom) {
             s_vsetWant = (uint16_t)(top > s_rampFrom ? top : s_rampFrom);
             s_rampHolds++;
         }
     } else {
+        Lock l;
         s_rampRate.stop();
     }
     return s_charge.update(nowUs, mv, out + codesPerV * CFG_RAMP_DONE_MV / 1000u >= s_vsetTarget);
@@ -316,27 +336,40 @@ bool     Setpoints::vsetAtZero() { return s_vsetTarget == 0u && s_vsetWant == 0u
 bool     Setpoints::isetArmed() { return s_isetArmed; }
 uint16_t Setpoints::isetCode() { return s_iset; }
 
+/* A write the bus refused goes out on the next pass, not only on the next tick. */
 void Setpoints::task()
 {
     if (s_vsetPending) {
-        vsetTry();
+        Lock l;
+        if (s_vsetPending) {
+            vsetTry();
+        }
+    }
+}
+
+/* One ramp step per CFG_VSET_RAMP_TICK_US. In an interrupt, because the shaping sends more than the setpoint while it
+ * rises: a step late in the main loop left that boost on the DAC and OUT+ ran over the OVP window (HW-26 26.26). */
+extern "C" void TIM2_IRQHandler(void) __attribute__((interrupt("WCH-Interrupt-fast")));
+extern "C" void TIM2_IRQHandler(void)
+{
+    TIM2->INTFR = (uint16_t)~TIM_UIF;   /* write 0 to clear */
+    Lock l;
+    if (s_vsetWant == s_vsetTarget && s_vsetDac == s_vsetWant && s_shape.settled(s_vsetWant)) {
+        if (s_vsetPending) {
+            vsetTry();
+        } else {
+            TIM2->CTLR1 &= (uint16_t)~TIM_CEN;   /* settled: no interrupts until the next change */
+        }
         return;
     }
-    if ((s_vsetWant == s_vsetTarget && s_vsetDac == s_vsetWant && s_shape.settled(s_vsetWant)) || Spi2::busy() ||
-        (uint32_t)(micros() - s_rampUs) < CFG_VSET_RAMP_TICK_US) {
-        return;
-    }
-    const uint32_t nowUs = micros();
-    const uint32_t dtUs  = nowUs - s_rampUs;
-    s_rampUs             = nowUs;
-    uint32_t step        = rampStep();
+    uint32_t step = rampStep();
     if (s_vsetTarget > s_vsetWant) {
         step       = s_rampRate.step(step);
         s_vsetWant = (uint16_t)(((uint32_t)(s_vsetTarget - s_vsetWant) > step) ? s_vsetWant + step : s_vsetTarget);
     } else {
         s_vsetWant = (uint16_t)(((uint32_t)(s_vsetWant - s_vsetTarget) > step) ? s_vsetWant - step : s_vsetTarget);
     }
-    s_vsetDac     = s_shape.update(s_vsetWant, !OutCurrent::inLow(), dtUs);
+    s_vsetDac     = s_shape.update(s_vsetWant, !OutCurrent::inLow(), CFG_VSET_RAMP_TICK_US);
     s_vsetPending = true;
     vsetTry();
 }
@@ -363,6 +396,16 @@ PA_COLD Ladder::Status Setpoints::begin()
     d.DAC_OutputBuffer = DAC_OutputBuffer_Enable;
     DAC_Init(DAC_Channel_1, &d);
     DAC_Cmd(DAC_Channel_1, ENABLE);
+
+    RCC_HB1PeriphClockCmd(RCC_HB1Periph_TIM2, ENABLE);
+    static_assert(CFG_HCLK_HZ % CFG_VSET_TIM_HZ == 0u && CFG_HCLK_HZ / CFG_VSET_TIM_HZ <= 65536u, "TIM2 prescaler");
+    TIM2->CTLR1     = TIM_URS;   /* only overflow interrupts */
+    TIM2->PSC       = (uint16_t)(CFG_HCLK_HZ / CFG_VSET_TIM_HZ - 1u);
+    TIM2->ATRLR     = CFG_VSET_RAMP_TICK_US * (CFG_VSET_TIM_HZ / 1000000u) - 1u;
+    TIM2->SWEVGR    = TIM_UG;    /* loads PSC */
+    TIM2->INTFR     = (uint16_t)~TIM_UIF;
+    TIM2->DMAINTENR = TIM_UIE;
+    NVIC_EnableIRQ(TIM2_IRQn);
 
     s_vsetSent = 0xFFFFu;   /* unknown until the first write lands */
     safe();

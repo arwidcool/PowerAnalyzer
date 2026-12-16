@@ -87,6 +87,12 @@ scheduling jitter would cost frames. `s_acqTx` must match the RX ring: the reade
 opt5 it runs from flash (`.flashcode`, rule 2). Logic and PanelLink `task()` and the link scheduler are hot again.
 DMA2 ch1 display (V3F), ch2/ch3 panel UART, ch4 trigger, ch5 range trip (F20); ch6-ch8 free. DMA1 ch1-ch8 are all taken.
 
+### VSET ramp (V5F, added 12-16)
+
+| Item | Where | Note |
+|---|---|---|
+| TIM2 | peripheral, update interrupt | one ramp step per 100 us, only while VSET moves. `Setpoints.cpp`, ITCM, no buffer |
+
 ### F20 range trip (V5F, added 12-16)
 
 | Item | Where | Size | Note |

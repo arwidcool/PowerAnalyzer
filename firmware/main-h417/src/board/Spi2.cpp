@@ -272,7 +272,9 @@ void task()
         return;
     }
     __disable_irq();
-    const bool done = !s_busy || (DMA1->INTFR & Dma::tcif(kRx)) != 0u;   /* completing now: the ISR has it */
+    /* completing now: the ISR has it. Or a ramp step (TIM2) started a new transfer since the check above */
+    const bool done = !s_busy || s_parked || (DMA1->INTFR & Dma::tcif(kRx)) != 0u ||
+                      (!ovr && (uint32_t)(micros() - s_startUs) <= s_limitUs);
     if (!done) {
         digitalWrite(s_cs, HIGH);                      /* end the broken frame */
         s_recovered++;
