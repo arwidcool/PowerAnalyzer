@@ -23,7 +23,7 @@ impl Rng {
 
 pub struct Chip {
     pub flash: Vec<u8>, pub shared: Vec<u8>, pub itcm: Vec<u8>, pub dtcm: Vec<u8>,
-    pub ns: u64, pub dbmode: bool, pub cable: bool, pub hse_dead: bool, pub rng: Rng,
+    pub ns: u64, pub dbmode: bool, pub cable: bool, pub hse_dead: bool, pub fs_port: bool, pub hs_bad: bool, pub rng: Rng,
     pub reset_req: bool, pub rstsckr: u32, pub wakeip1: u32,
     // flash
     ctlr: u32, f_stat: u32, actlr: u32, key: u8, mkey: u8, busy_until: u64, wr_until: u64, f_addr: u32,
@@ -44,7 +44,7 @@ impl Chip {
         flash.resize(FLASH, 0);
         let mut c = Chip {
             flash, shared: vec![0; 512 * 1024], itcm: vec![0; 128 * 1024], dtcm: vec![0; 256 * 1024], ns: 0, dbmode,
-            cable: false, hse_dead: false, rng: Rng(seed | 1), reset_req: false, rstsckr: 0, wakeip1: 0, ctlr: 0, f_stat: 0, actlr: 0,
+            cable: false, hse_dead: false, fs_port: false, hs_bad: false, rng: Rng(seed | 1), reset_req: false, rstsckr: 0, wakeip1: 0, ctlr: 0, f_stat: 0, actlr: 0,
             key: 0, mkey: 0, busy_until: 0, wr_until: 0, f_addr: 0, buf: vec![None; 64], buf_page: 0, weak_page: None, erases: 0, programs: 0,
             rcc: [0; 14], pll_at: 0, hse_at: 0, upll_at: 0, pwr: 0, afio: 0, gpio: [[0; 8]; 6], crc: 0, st_ctl: 0, st_base: 0,
             ctl: 7, base: 0, int_en: 0, dev_ad: 0, bus_rst: false, tx_en: 0, rx_en: 0, ep0_dma: 0, ep0_max: 0, rx_len: 0, tx_len: 0,
@@ -183,12 +183,14 @@ impl Chip {
     pub fn connected(&self) -> bool {
         self.cable && self.ctl & 0x3F == 0x38 && self.rcc[6] & 0x800 != 0 && self.rcc[1] & 1 << 23 != 0 && self.upll_ok() && self.afio >> 24 & 7 == 4
     }
+    /// 480 Mbit/s: the device asks for it and the port can do it.
+    pub fn high(&self) -> bool { self.base == 1 && !self.fs_port }
     fn upll_ok(&self) -> bool { self.rcc[0] & 1 << 20 != 0 && !self.hse_dead && self.ns >= self.upll_at && self.rcc[0] & 1 << 16 != 0 }
     pub fn bus_reset(&mut self) { self.bus_rst = true; self.dev_ad = 0xFF; } // 0xFF: the firmware must write 0
     fn pending(&self) -> bool { (self.txc | self.rxc) & 0x80 != 0 || self.bus_rst }
     /// One token from the host. Ok(None) = NAK or no answer.
     pub fn token(&mut self, pid: u8, addr: u8, data1: bool, data: &[u8]) -> Result<Option<Vec<u8>>, &'static str> {
-        if !self.connected() || self.pending() || self.dev_ad != addr { return Ok(None); }
+        if !self.connected() || self.high() && self.hs_bad || self.pending() || self.dev_ad != addr { return Ok(None); }
         if self.tx_en & 1 == 0 || self.rx_en & 1 == 0 || self.ep0_max != 64 { return Ok(None); }
         let at = self.ep0_dma.wrapping_sub(0x2010_0000) as usize;
         if pid == IN {
@@ -334,6 +336,7 @@ impl Chip {
     fn usb_read(&mut self, o: u32, n: usize) -> R<u32> {
         Ok(match (o, n) {
             (0x00, 1) => self.ctl as u32,
+            (0x03, 1) => self.dev_ad as u32,
             (0x08, 1) => self.bus_rst as u32 | if (self.txc | self.rxc) & 0x80 != 0 { 0x10 } else { 0 },
             (0x09, 1) => if self.last_in { 0x10 } else { 0 },
             (RX_LEN, 2) => self.rx_len as u32,
@@ -346,10 +349,13 @@ impl Chip {
         match (o, n) {
             (0x00, 1) => {
                 if v & 0x20 != 0 && !self.upll_ok() { return Err("USB device on before its PLL".into()); }
-                if v & 0x20 != 0 && self.base != 1 { return Err("USB device on before high speed was selected".into()); }
+                if v & 0x20 != 0 && self.base > 1 { return Err("USB device on at low speed".into()); }
                 self.ctl = v as u8;
             }
-            (0x01, 1) => self.base = v as u8,
+            (0x01, 1) => {
+                if self.ctl & 0x20 != 0 { return Err("USB speed changed while the device is on".into()); }
+                self.base = v as u8;
+            }
             (0x02, 1) => self.int_en = v as u8,
             (0x03, 1) => self.dev_ad = v as u8,
             (0x08, 1) => if v & 1 != 0 { self.bus_rst = false; },

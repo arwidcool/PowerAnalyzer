@@ -9,6 +9,10 @@
  * programmer (RM 11 AFIO_PCFR1 SW_CFG), and the firmware finds the chip as after any reset.
  * Cable out: USB is never switched on, so the programmer works.
  *
+ * 480 Mbit/s, and 12 Mbit/s on a full-speed port or hub: the chip settles that with the host (RM 25.2.1.2, MIS_ST
+ * HS_MOD). Endpoint 0 is 64 B and the descriptors are the same at both. Link agreed on 480 but the PC gets no address
+ * through in BOOT_LINK_MS: the loader reconnects at 12 only, and back.
+ *
  * Endpoint 0 only (include/boot_map.h): one 256 B page or one erase per request. The status stage is the answer: held
  * off (NAK) while the flash works, STALL when it failed. No interrupts, no waits: poll() does one step and returns.
  * Sources: RM V1.7 ch. 25 (USBHS), 46 (flash), 3.3.5.6 (USB clock), 5 (CRC); WCH EVT USBHS/DEVICE/CH372Device,
@@ -219,6 +223,9 @@ static_assert(sizeof(Info) == 64, "one packet");
 
 alignas(4) uint8_t s_ep0[64];
 bool           s_valid, s_stay, s_usb;
+bool           s_wasOn;    /* USB has been on: the debug port is off until a reset */
+bool           s_full;     /* 12 Mbit/s only */
+uint32_t       s_linkMs;   /* last time the PC had given an address, or USB went on or off */
 const uint8_t *s_in;       /* IN data left */
 uint16_t       s_inLen;
 uint16_t       s_outLen;   /* OUT bytes still to come, into s_page */
@@ -441,9 +448,16 @@ void usbOn()
     USBHSD->CONTROL = USBHS_UD_RST_LINK | USBHS_UD_PHY_SUSPENDM;   /* EVT USBHS_Device_Init */
     USBHSD->INT_EN  = USBHS_UDIE_BUS_RST | USBHS_UDIE_SUSPEND | USBHS_UDIE_TRANSFER | USBHS_UDIE_LINK_RDY;   /* flags only: polled */
     endpoint0();
-    USBHSD->BASE_MODE = USBHS_UD_SPEED_HIGH;
+    USBHSD->BASE_MODE = s_full ? USBHS_UD_SPEED_FULL : USBHS_UD_SPEED_HIGH;
     USBHSD->CONTROL   = USBHS_UD_DEV_EN | USBHS_UD_DMA_EN | USBHS_UD_PHY_SUSPENDM;
-    s_usb = true;
+    s_usb = s_wasOn = true;
+}
+
+void usbOff()
+{
+    USBHSD->CONTROL = USBHS_UD_CLR_ALL | USBHS_UD_RST_SIE | USBHS_UD_RST_LINK;   /* as after reset: off the bus */
+    USBHSD->DEV_AD  = 0;
+    s_usb = false;
 }
 
 void usbPoll()
@@ -527,17 +541,27 @@ extern "C" void loaderMain()
             last += 70000u;
             ms++;
         }
-        if (!s_usb) {
-            if (cableIn() && clockReady()) {
-                usbOn();
+        if (s_job == kIdle && !cableIn()) {
+            if (s_wasOn) {
+                reset(0);                          /* cable out: the debug port back, then decide again */
             }
-        } else if (!cableIn() && s_job == kIdle) {
-            reset(0);                              /* cable out: the debug port back, then decide again */
+        } else if (!s_usb) {
+            if ((!s_wasOn || ms - s_linkMs >= BOOT_DETACH_MS) && clockReady()) {
+                usbOn();
+                s_linkMs = ms;
+            }
         } else {
             const bool said = (USBHSD->INT_FG & USBHS_UDIF_TRANSFER) != 0u;
             usbPoll();
             if (said && s_stay) {
                 s_lastMs = ms;
+            }
+            if (USBHSD->DEV_AD) {
+                s_linkMs = ms;
+            } else if (s_job == kIdle && ms - s_linkMs >= BOOT_LINK_MS) {
+                s_full = !s_full;
+                usbOff();
+                s_linkMs = ms;
             }
         }
         if (s_valid && s_job == kIdle && ms - s_lastMs >= (s_stay ? BOOT_IDLE_MS : BOOT_WAIT_MS)) {

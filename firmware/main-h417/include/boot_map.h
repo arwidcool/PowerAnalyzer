@@ -38,3 +38,5 @@
 
 #define BOOT_WAIT_MS            2000u      /* power-up with the USB-B cable in: wait this long for the PC tool */
 #define BOOT_IDLE_MS           60000u      /* good firmware, no request from the PC for this long: start it */
+#define BOOT_LINK_MS     5000u   /* no address from the PC for this long: reconnect at the other speed */
+#define BOOT_DETACH_MS   200u    /* off the bus in between, so the PC sees a new device */

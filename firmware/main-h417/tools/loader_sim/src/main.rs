@@ -89,12 +89,18 @@ impl Sim {
             if self.c.ns >= self.kill_at || !self.c.connected() { return Err(Fail::Gone); }
             if self.c.ns > end { return Err(Fail::Timeout); }
             match self.c.token(pid, self.addr, d1, data) {
-                Ok(Some(d)) => return Ok(d),
+                Ok(Some(d)) => {
+                    if !self.c.high() { // 12 Mbit/s: 0.67 us a byte, and the token and handshake
+                        let t = self.c.ns + 8000 + 670 * (d.len() + data.len()) as u64;
+                        while self.c.ns < t { self.step().map_err(Fail::Model)?; }
+                    }
+                    return Ok(d);
+                }
                 Err("STALL") => return Err(Fail::Stall),
                 Err(_) => return Err(Fail::Toggle),
                 Ok(None) => {}
             }
-            let t = self.c.ns + 5000;
+            let t = self.c.ns + if self.c.high() { 5000 } else { 20_000 };
             while self.c.ns < t { self.step().map_err(Fail::Model)?; }
         }
     }
@@ -131,6 +137,7 @@ impl Sim {
     }
     fn info(&mut self) -> Result<Vec<u8>, Fail> { self.control(0xC0, 1, 0, 0, 64, &[]) }
     fn update(&mut self, p: &Pau) -> Result<(), Fail> {
+        if self.addr == 0 { self.control(0x00, 5, 9, 0, 0, &[])?; self.addr = 9; }
         let e = self.info()?;
         let e = u32at(&e, 12);
         let mut s: Vec<u32> = p.pages.iter().map(|&(a, _)| a & !(e - 1)).collect();
@@ -206,10 +213,12 @@ impl T {
     }
 
     /// One update cut short. True = the firmware started because it was whole already.
-    fn cut(&self, k: u64, power: bool, full: u64) -> R<bool> {
+    fn cut(&self, k: u64, power: bool, full: [u64; 2]) -> R<bool> {
+        let full = full[(k % 4 < 2) as usize];
         let mut rng = chip::Rng((k + 1) * if power { 0x9E37_79B9_7F4A } else { 0x5851_F42D_4C95 });
         for _ in 0..8 { rng.next(); }
         let mut s = self.requested(&self.good, k % 2 == 0, 100 + k)?;
+        s.c.fs_port = k % 4 < 2;
         s.attach()?;
         // two thirds anywhere, one third in the last moments, around the record
         let at = if k % 3 == 2 { full - full / 200 + rng.next() as u64 % (full / 100) } else { rng.next() as u64 % full };
@@ -284,6 +293,55 @@ impl T {
         self.case("empty chip, every data packet sent twice", r);
 
         let r = (|| {
+            let mut s = self.requested(&self.good, true, 40)?;
+            s.c.fs_port = true;
+            s.attach()?;
+            ok("not at 12 Mbit/s", !s.c.high())?;
+            enumerate(&mut s)?;
+            let t = s.c.ns;
+            usb(s.update(&self.pau))?;
+            let t = (s.c.ns - t) / MS;
+            self.starts(&mut s, 200 * MS)?;
+            ok("flash differs from the file", self.pau.is_in(&s.c.flash))?;
+            Ok(format!("{} ms of model time", t))
+        })();
+        self.case("port or hub with 12 Mbit/s only: enumeration and whole update", r);
+
+        let r = (|| {
+            let mut s = self.requested(&self.good, true, 41)?;
+            s.c.hs_bad = true;
+            s.attach()?;
+            ok("not at 480 Mbit/s first", s.c.high())?;
+            let t = s.c.ns;
+            ok("did not let go of the bus", s.until(6000 * MS, |s| !s.c.connected())?)?;
+            let off = s.c.ns;
+            ok("did not come back", s.until(1000 * MS, |s| s.c.connected())?)?;
+            ok("off the bus too short", s.c.ns - off >= 150 * MS && !s.c.high())?;
+            let back = (s.c.ns - t) / MS;
+            s.attach()?;
+            enumerate(&mut s)?;
+            s.until(7000 * MS, |_| false)?; // an idle PC tool: the link must stay
+            ok("link dropped while in use", s.c.connected() && !s.c.high())?;
+            usb(s.update(&self.pau))?;
+            self.starts(&mut s, 200 * MS)?;
+            ok("flash differs from the file", self.pau.is_in(&s.c.flash))?;
+            Ok(format!("back at 12 Mbit/s after {} ms, whole update", back))
+        })();
+        self.case("480 Mbit/s agreed but nothing gets through: reconnects at 12", r);
+
+        let r = (|| {
+            let mut s = self.requested(&self.loader, true, 42)?;
+            s.c.hs_bad = true;
+            s.attach()?;
+            ok("did not let go of the bus", s.until(6000 * MS, |s| !s.c.connected())?)?;
+            s.c.cable = false;
+            let n = s.resets;
+            ok("debug port not given back", s.until(50 * MS, |s| s.resets > n)?)?;
+            Ok(String::new())
+        })();
+        self.case("cable pulled between the two speeds: debug port comes back", r);
+
+        let r = (|| {
             let mut s = self.requested(&self.good, true, 7)?;
             s.attach()?;
             for (q, a, n) in [(2u8, 0u16, 0usize), (2, 0x1F, 0), (2, 0x21, 0), (2, 0x600, 0), (2, 0xFFFF, 0), (3, 0x00, 256), (3, 0x1F, 256), (3, 0x600, 256),
@@ -348,7 +406,7 @@ impl T {
         self.case("loader asked for, no PC: goes back to the firmware", r);
 
         // a cut at a random moment of the update, cable or power: never a wrong start, and the next update always works
-        let full = (|| -> R<u64> { let mut s = self.requested(&self.good, true, 20)?; s.attach()?; let t = s.c.ns; usb(s.update(&self.pau))?; Ok(s.c.ns - t) })().unwrap_or(1);
+        let full = [false, true].map(|fs| (|| -> R<u64> { let mut s = self.requested(&self.good, true, 20)?; s.c.fs_port = fs; s.attach()?; let t = s.c.ns; usb(s.update(&self.pau))?; Ok(s.c.ns - t) })().unwrap_or(1));
         for power in [false, true] {
             let me = &*self;
             let r = (|| {
@@ -362,7 +420,7 @@ impl T {
                 });
                 let (mut whole, mut blank) = (0, 0);
                 for p in parts { let p = p?; whole += p.0; blank += p.1; }
-                Ok(format!("160 cuts: {} stayed in the loader and took a second update, {} had a whole image", blank, whole))
+                Ok(format!("160 cuts, half at 12 Mbit/s: {} stayed in the loader and took a second update, {} had a whole image", blank, whole))
             })();
             self.case(if power { "power cut at a random moment of an update" } else { "cable pulled at a random moment of an update" }, r);
         }

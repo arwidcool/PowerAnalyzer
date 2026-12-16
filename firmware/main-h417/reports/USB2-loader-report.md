@@ -14,13 +14,15 @@ Firmware updates over an ordinary USB cable, no programmer. Written, tested on a
 
 ## How it works
 
-- The loader is the first 8 KB of flash (3,584 B used). It refuses to erase or write itself and the saved data from 0x60000.
+- The loader is the first 8 KB of flash (3,548 B used). It refuses to erase or write itself and the saved data from 0x60000.
 - Reset: the seven control pins go low, then both images are checked by CRC. Good: the firmware starts.
   Missing or damaged: the loader stays, output off.
 - Power-up with the cable in: waits 2 s for the PC tool. Cable out: starts at once, USB stays off.
 - The image record is erased first and written last, so a half-written update never starts.
 - Every page is read back after writing.
-- USB: WCH's USBHS block at 480 Mbit/s, endpoint 0 only, WinUSB without a driver install, no interrupts.
+- Speed: 480 Mbit/s, or 12 Mbit/s on a port or hub that only does that (the chip settles it, RM 25.2.1.2). If the PC
+  gives no address within 5 s, the loader reconnects at 12 Mbit/s, then back. The PC tool prints the speed.
+- USB: WCH's USBHS block, endpoint 0 only, WinUSB without a driver install, no interrupts.
 
 ## Sources
 
@@ -36,12 +38,15 @@ The real loader binary runs on a model of the chip's flash, clocks, USB, CRC and
 | 1-4 | Normal start, reset, power-up with the cable in, dead crystal | firmware starts; 2 s wait only with the cable in; 5.6 s with a dead crystal |
 | 5, 6 | Whole update, 8 KB and 4 KB erase pages | flash equals the file, loader and saved data untouched |
 | 7 | Empty chip, every data packet sent twice | PASS |
-| 8 | 12 bad requests | refused, no flash touched |
-| 9 | A page that reads back wrong | reported, retry works |
-| 10 | 40 single wrong bits in the firmware | never started, controls low |
-| 11, 12 | Cable pulled with the tool open; no PC for 60 s | back to the firmware |
-| 13, 14 | 160 cable pulls and 160 power cuts at random moments | no half-written image started, every second update worked |
-| 15, 16 | V5F park and start, V3F image from 0x2100 to `main()` | PASS |
+| 8 | Port with 12 Mbit/s only | enumeration and whole update PASS |
+| 9 | 480 agreed but nothing gets through | back at 12 Mbit/s after 5.1 s, whole update PASS |
+| 10 | Cable pulled between the two speeds | debug port comes back |
+| 11 | 12 bad requests | refused, no flash touched |
+| 12 | A page that reads back wrong | reported, retry works |
+| 13 | 40 single wrong bits in the firmware | never started, controls low |
+| 14, 15 | Cable pulled with the tool open; no PC for 60 s | back to the firmware |
+| 16, 17 | 160 cable pulls and 160 power cuts at random moments, half at 12 Mbit/s | no half-written image started, every second update worked |
+| 18, 19 | V5F park and start, V3F image from 0x2100 to `main()` | PASS |
 | - | The real PC tool against the model | update done, flash equals the file |
 
 The tests found two faults in the loader, both fixed: a repeated last packet hung the transfer, and a request right
@@ -52,6 +57,6 @@ Both cores build at every clock and in debug; host tests PASS.
 ## Not verified [HW]
 
 1. First flash with the new files and `BOOT  PASS`.
-2. USB on the real chip and Windows: needs R80 and R81.
+2. USB on the real chip and Windows at 480 and at 12 Mbit/s (a USB 1.1 hub or port): needs R80 and R81.
 3. Windows finding the loader inside the 2 s window. `update` on the console does not depend on it.
 4. Real flash erase and program at 70 MHz, erase page size, and read protection being off (RM 46.2.2).

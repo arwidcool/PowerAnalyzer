@@ -46,6 +46,11 @@ class Board:
         self.ct.argtypes = [ctypes.c_void_p, SetupPacket, ctypes.c_void_p, wt.ULONG, ctypes.POINTER(wt.ULONG),
                             ctypes.c_void_p]
         self.dev.timeout(0, 3000)
+        v, n = ctypes.c_ubyte(0), wt.ULONG(1)
+        q = usb.WU.WinUsb_QueryDeviceInformation
+        q.argtypes = [ctypes.c_void_p, wt.ULONG, ctypes.POINTER(wt.ULONG), ctypes.c_void_p]
+        if q(self.dev.h, 1, ctypes.byref(n), ctypes.byref(v)):   # DEVICE_SPEED: 3 = high speed
+            out("USB at %s Mbit/s" % ("480" if v.value == 3 else "12"))
 
     def control(self, typ, req, value, data=b"", length=0):
         n = wt.ULONG(0)
