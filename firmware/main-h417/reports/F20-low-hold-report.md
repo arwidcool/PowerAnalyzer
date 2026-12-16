@@ -53,7 +53,26 @@ Rule (owner, 12-16): data is used the moment it lands. `tools/fw_rules.py` now f
 | Remote sense | The sense tap settles |
 | Panel, PD attach, EEPROM, Ethernet link | The other side sets the pace |
 
-Model of the dips: being finished.
+## Load steps out of a hold [M]
+
+Board with jobs 1 to 6, no capacitor on the output, 1 us step, starting at the highest load the firmware holds. `D:/BetterSPICE-temp/agents/hwquiet/o/q38.txt`.
+
+| Step | Comparators: dip / overshoot | Held, released 4 us after the limit |
+|---|---|---|
+| 15 V, 0.32 to 1 mA | 0 / 0 mV | 1 / 30 mV |
+| 15 V, 0.32 to 10 mA | 3 / 0 mV | 4 / 18 mV |
+| 15 V, 0.32 to 100 mA | 119 / 156 mV | 118 / 142 mV |
+| 15 V, 0.32 mA to 1 A | 315 / 135 mV | 281 / 173 mV |
+| 15 V, 45 to 100 mA | 1 / 0 mV | 8 / 123 mV |
+| 15 V, 45 mA to 1 A | 19 / 12 mV | 133 / 78 mV |
+| 3.3 V, 0.36 to 100 mA | 18 / 116 mV | 15 / 129 mV |
+| 3.3 V, 0.36 mA to 1 A | 77 / 234 mV | 130 / 258 mV |
+| 3.3 V, 45 to 100 mA | 1 / 0 mV | 9 / 75 mV |
+| 3.3 V, 45 mA to 1 A | 16 / 0 mV | 74 / 238 mV |
+
+- LOW hold: about the same as the comparators.
+- MID hold: a step from just under 50 mA disturbs the output more, because the board would already have been in HIGH. Over in 0.5 ms.
+- Entering LOW: 0.549 mA peak in the 200 R, under the 0.575 mA wide limit, at 0, 10 and 100 uF.
 
 ## Needs
 
