@@ -10,6 +10,8 @@ The whole project lives in this repository: firmware, docs, and later the hardwa
 - **Zero bit-banging.** Every bus and waveform uses its peripheral: SPI, I2C, USART, timers, DAC, ADC.
   A GPIO is only a level (enable, chip select framing done by the driver, relay), never a protocol.
 - **Hardware registers and DMA wherever possible.** DMA for every multi-byte transfer and every stream.
+- **Data is used the moment it lands (owner, 2026-12-16).** DMA moves it and hardware or its completion event acts on it.
+  No check interval on data that is already in RAM, for anything. A slower rate needs a physical reason written beside it.
 - **Highest quality, no shortcuts.** No stopgap "until the real driver exists": write the real driver first.
 - Enforced by `tools/fw_rules.py`: a pre-build step (the build fails), and the hook
   `SMU/tools/fw_rules_hook.py` after every edit. A waiver needs `fw-rules: allow(<rule>) <reason>` on the line

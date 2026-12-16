@@ -6,9 +6,10 @@
 
 #include "board/Adc51701.h"
 #include "board/Cal.h"
-#include "board/LowExtend.h"
+#include "board/FineHold.h"
 #include "board/ChargePump.h"
 #include "board/OutCurrent.h"
+#include "board/RangeTrip.h"
 #include "board/Ovp.h"
 #include "board/Setpoints.h"
 #include "board/SourceEnable.h"
@@ -53,7 +54,7 @@ uint32_t          s_lastUs;   /* time of the last printed edge */
 /* mid hold: HIGH_CMP chatter holds MID until IN1 (INA_IN_MID) is clearly out of the band, or a retry */
 enum class Why : uint8_t {
     None, Chatter, BandLow, BandHigh, Retry, MidCmp, LdoOff, PumpOff, RangeSet, Disabled, ToHigh, In2Low, In2Fast,
-    In1Fast, ToLow
+    In1Fast, ToFine
 };
 static_assert(CFG_HOLD_EDGES >= 2u, "chatter needs at least two edges");
 
@@ -131,7 +132,7 @@ const char *whyName(Why w)
     case Why::In2Low:   return "IN2 low";
     case Why::In2Fast:  return "IN2 fast";
     case Why::In1Fast:  return "IN1 fast";
-    case Why::ToLow:    return "to low";
+    case Why::ToFine:   return "finer range";
     default:            return "none";
     }
 }
@@ -251,7 +252,7 @@ void hTask()
     }
     if (!s_hEnabled || !SourceEnable::cosOn() || !ChargePump::pumpOn() ||
         ChargePump::rangeNow() != ChargePump::Range::Auto || !RangeCmp::midCmp() || ChargePump::heldHigh() ||
-        ChargePump::heldLow()) {
+        ChargePump::heldFine()) {
         hRearm();   /* edges seen while not eligible never count */
         return;
     }
@@ -413,7 +414,7 @@ void gTask()
         s_gRetryMs   = CFG_HOLD_RETRY_MS;
     }
     if (!s_hEnabled || !SourceEnable::cosOn() || !ChargePump::pumpOn() ||
-        ChargePump::rangeNow() != ChargePump::Range::Auto) {
+        ChargePump::rangeNow() != ChargePump::Range::Auto || ChargePump::heldFine()) {
         gRearm();   /* edges seen while not eligible never count */
         return;
     }
@@ -447,73 +448,96 @@ void gTask()
     s_gFastCnt   = 0u;
 }
 
-/* F20 low extend: LowExtend decides, the sample watch in Acq releases within microseconds */
-LowExtend     s_low;
-bool          s_lowEn = true;
-uint32_t      s_lowSeq;
+/* F20: FineHold decides, RangeTrip releases in hardware */
+FineHold s_low({CFG_FINE_LOW_UA, CFG_FINE_LOW_SUM_UA, CFG_FINE_LOW_SPREAD_UA, CFG_FINE_LOW_SETTLE_MS});
+FineHold s_mid({CFG_FINE_MID_UA, CFG_FINE_MID_SUM_UA, CFG_FINE_MID_SPREAD_UA, CFG_FINE_MID_SETTLE_MS});
+bool     s_fineEn = true;
+uint32_t s_fineSeq;
 
-void lowOver() { ChargePump::releaseHoldIsr(); }   /* TIM10 interrupt: the comparators decide again */
+void fineOver() { ChargePump::releaseHoldIsr(); }   /* trip interrupt: the pin is low already, this keeps it there */
 
-/* ADC code of a raw LOW reading in nA: 4 uV per nA on the INA_REF pedestal */
-uint16_t lowCode(uint32_t rawNa)
+/* ADC code of a raw reading in nA on the INA_REF pedestal: LOW 4 uV per nA, MID 1 uV per 25 nA */
+uint16_t rawCode(Cal::Rng r, uint32_t na)
 {
-    const uint32_t uv = CFG_INA_REF_UV + rawNa * (CFG_SHUNT_200R_NV_PER_UA / 1000000u);
+    const uint32_t uv = CFG_INA_REF_UV + (r == Cal::Low ? na * (CFG_SHUNT_200R_NV_PER_UA / 1000000u)
+                                                        : na / (1000000u / CFG_SHUNT_2R_NV_PER_UA));
     return (uint16_t)Fix::mulDiv<2048u, 78125u, CFG_VREF_UV - 100u>(uv);   /* 65536 / 2.5 V */
 }
-static_assert(CFG_VREF_UV == 2500000u && CFG_ADC_BITS == 16u, "lowCode scale");
+static_assert(CFG_VREF_UV == 2500000u && CFG_ADC_BITS == 16u, "rawCode scale");
+static_assert(CFG_INA_REF_UV + CFG_FINE_LOW_WIDE_NA * (CFG_SHUNT_200R_NV_PER_UA / 1000000u) < CFG_VREF_UV - 100u, "LOW wide limit");
+static_assert(CFG_INA_REF_UV + CFG_FINE_MID_WIDE_NA / (1000000u / CFG_SHUNT_2R_NV_PER_UA) < CFG_VREF_UV - 100u, "MID wide limit");
+
+constexpr uint32_t wideNa(Cal::Rng r) { return r == Cal::Low ? CFG_FINE_LOW_WIDE_NA : CFG_FINE_MID_WIDE_NA; }
 
 /* Raw code where the corrected current reaches the limit at this OUT+: the limit plus what the calibration takes off. */
-uint16_t lowLimitCode(int32_t limitUa, uint32_t outMv)
+uint16_t limitCode(Cal::Rng r, int32_t limitUa, uint32_t outMv)
 {
     const int32_t na  = limitUa * 1000;
-    const int32_t raw = 2 * na - Cal::current(Cal::Low, na, outMv);
-    return lowCode(raw <= 0 ? 0u : raw > (int32_t)CFG_LOW_EXTEND_SETTLE_NA ? CFG_LOW_EXTEND_SETTLE_NA : (uint32_t)raw);
+    const int32_t raw = 2 * na - Cal::current(r, na, outMv);
+    return rawCode(r, raw <= 0 ? 0u : (uint32_t)raw > wideNa(r) ? wideNa(r) : (uint32_t)raw);
 }
 
-void lTask()
+/* One range: r = the range to hold. Ranges go in order: LOW only from MID, MID only from HIGH. */
+void fineStep(FineHold &f, Cal::Rng r, FineHold::In in, uint32_t mv)
 {
-    uint32_t mv = 0u, seq = 0u;
-    const bool outOk = Ovp::outMv(mv, CFG_LOW_EXTEND_BACK_MS);
-    LowExtend::In in;
-    in.nowMs  = millis();
-    in.ua     = (int32_t)OutCurrent::ua(seq);
-    in.fresh  = seq != s_lowSeq;
-    s_lowSeq  = seq;
-    in.ok     = s_lowEn && s_hEnabled && outOk && SourceEnable::cosOn() && ChargePump::pumpOn() &&
-            ChargePump::rangeNow() == ChargePump::Range::Auto && !ChargePump::heldHigh() && Acq::running() &&
-            Cal::zeroKnown(Cal::Low) && Cal::zeroKnown(Cal::Mid);
-    in.mid    = OutCurrent::range() == (uint8_t)Cal::Mid;
-    in.held   = ChargePump::heldLow();
-    in.cmpLow = RangeCmp::decided() == RangeCmp::Range::Low;
-    in.target = Setpoints::vsetTargetCode();
-    in.moving = Setpoints::vsetCode() != in.target;
-    in.zeroUa = -Cal::current(Cal::Low, 0, mv) / 1000;
-    switch (s_low.step(in)) {
-    case LowExtend::Out::Engage: {
-        const bool fromMid = s_hHeld;
-        if (!Acq::watch(lowCode(CFG_LOW_EXTEND_SETTLE_NA), lowOver) || !ChargePump::holdLow(true)) {
+    const ChargePump::Hold h    = r == Cal::Low ? ChargePump::Hold::Low : ChargePump::Hold::Fine;
+    const Cal::Rng         from = r == Cal::Low ? Cal::Mid : Cal::High;
+    in.ok      = in.ok && Cal::zeroKnown(r) && Cal::zeroKnown(from);
+    in.coarser = OutCurrent::range() == (uint8_t)from && !s_gStep;
+    in.held    = ChargePump::holdNow() == h;
+    in.cmpFine = r == Cal::Low ? RangeCmp::decided() == RangeCmp::Range::Low : RangeCmp::decided() != RangeCmp::Range::High;
+    in.zeroUa  = -Cal::current(r, 0, mv) / 1000;
+    switch (f.step(in)) {
+    case FineHold::Out::Engage: {
+        const bool fromMid = s_hHeld, fromHigh = s_gHeld;
+        const bool done = ChargePump::holdFine(h) && Acq::watch(rawCode(r, wideNa(r)), fineOver);
+        if (!done) {
+            f.refused();
             Acq::unwatch();
-            s_low.refused();
-            ChargePump::holdLow(false);   /* tidies MOS_CTR1/2; does nothing to another hold */
-            if (fromMid && !ChargePump::held()) {
-                hReleased(Why::ToLow);
-            }
-            return;
+            ChargePump::releaseFine();
         }
         if (fromMid) {
-            hReleased(Why::ToLow);   /* the mid hold is over: low replaced it */
+            hReleased(Why::ToFine);   /* the chatter hold is over: its pins are taken */
+        }
+        if (fromHigh) {
+            gRelease(Why::ToFine);
+        }
+        if (r == Cal::Low) {
+            s_mid.replaced();
         }
         return;
     }
-    case LowExtend::Out::Release:
+    case FineHold::Out::Release:
         Acq::unwatch();
-        ChargePump::holdLow(false);   /* tidies MOS_CTR1/2 too when the interrupt released it */
+        ChargePump::releaseFine();   /* tidies MOS_CTR1/2 too when the trip released it */
         return;
     default:
         break;
     }
-    if (s_low.on() && in.nowMs - s_low.onMs() >= CFG_LOW_EXTEND_SETTLE_MS) {
-        Acq::watchLimit(lowLimitCode(LowExtend::limitUa(in.zeroUa), mv));   /* follows OUT+ */
+    if (f.on() && f.settled(in.nowMs)) {
+        Acq::watchLimit(limitCode(r, f.limitUa(in.zeroUa), mv));   /* follows OUT+ */
+    }
+}
+
+void fineTask()
+{
+    uint32_t mv = 0u, seq = 0u;
+    const bool outOk = Ovp::outMv(mv, CFG_FINE_BACK_MS);
+    FineHold::In in = {};
+    in.nowMs  = millis();
+    in.ua     = (int32_t)OutCurrent::ua(seq);
+    in.fresh  = seq != s_fineSeq;
+    s_fineSeq = seq;
+    in.ok     = s_fineEn && s_hEnabled && outOk && RangeTrip::ok() && SourceEnable::cosOn() && ChargePump::pumpOn() &&
+            ChargePump::rangeNow() == ChargePump::Range::Auto && Acq::running();
+    in.target = Setpoints::vsetUserCode();
+    const int32_t away = (int32_t)Setpoints::vsetCode() - (int32_t)Setpoints::vsetTargetCode();
+    in.moving = away > (int32_t)CFG_FINE_MOVING_CODES || away < -(int32_t)CFG_FINE_MOVING_CODES;
+    if (!s_low.on()) {
+        fineStep(s_mid, Cal::Mid, in, mv);
+    }
+    if (!s_mid.on() || ChargePump::holdNow() == ChargePump::Hold::Fine) {
+        fineStep(s_low, Cal::Low, in, mv);
     }
 }
 
@@ -631,7 +655,7 @@ PA_COLD void cmdSweep(uint8_t argc, char **argv)
 void RangeCmp::task()
 {
     gTask();   /* first: MID_CMP chatter takes a mid hold straight to high */
-    lTask();
+    fineTask();
     hTask();
     if (s_sw == Sw::Off) {
         return;
@@ -692,20 +716,34 @@ extern "C" void EXTI7_0_IRQHandler(void)
 bool RangeCmp::highCmp() { return digitalRead(PIN_HIGH_CMP) != 0; }
 bool RangeCmp::midCmp() { return digitalRead(PIN_MID_CMP) != 0; }
 
-void RangeCmp::extend(bool on) { s_lowEn = on; }   /* lTask() releases */
+void RangeCmp::extend(bool on) { s_fineEn = on; }   /* fineTask() releases */
+
+void RangeCmp::letGo()
+{
+    if (ChargePump::heldFine()) {
+        Acq::unwatch();
+        ChargePump::releaseFine();   /* fineTask() sees the new setpoint and settles again */
+    }
+}
 
 PA_COLD void RangeCmp::extendReport()
 {
     static const char *const kWhy[] = {"none", "load", "setpoint", "not allowed", "comparators"};
     uint32_t mv = 0u;
-    Ovp::outMv(mv, CFG_LOW_EXTEND_BACK_MS);
-    const char *state = !s_lowEn ? "off"
-                      : !Cal::zeroKnown(Cal::Low) || !Cal::zeroKnown(Cal::Mid) ? "waits for 'cal step zl'"
+    Ovp::outMv(mv, CFG_IOUT_MAX_AGE_MS);
+    const char *state = !s_fineEn ? "off"
+                      : !RangeTrip::ok() ? "off, the TIM1 trip failed its boot test"
+                      : !Cal::zeroKnown(Cal::Mid) ? "waits for 'cal step zl'"
                       : !Acq::running() ? "waits for 'acq start'"
-                      : ChargePump::heldLow() ? "holds low" : "ready";
-    Debug::printf("  extend: %s | limit %ld uA at %lu mV | holds %lu, last release %s, rest %lu ms\r\n", state,
-                  (long)LowExtend::limitUa(-Cal::current(Cal::Low, 0, mv) / 1000), (unsigned long)mv,
-                  (unsigned long)s_low.count(), kWhy[(uint8_t)s_low.why()], (unsigned long)s_low.restMs());
+                      : ChargePump::heldLow() ? "holds low" : ChargePump::heldFine() ? "holds mid" : "ready";
+    Debug::printf("  extend: %s | OUT+ %lu mV\r\n", state, (unsigned long)mv);
+    for (uint8_t k = 0u; k < 2u; k++) {
+        const FineHold &f = k == 0u ? s_low : s_mid;
+        const Cal::Rng  r = k == 0u ? Cal::Low : Cal::Mid;
+        Debug::printf("  %s: limit %ld uA, holds %lu, last release %s, rest %lu ms\r\n", k == 0u ? "low" : "mid",
+                      (long)f.limitUa(-Cal::current(r, 0, mv) / 1000), (unsigned long)f.count(), kWhy[(uint8_t)f.why()],
+                      (unsigned long)f.restMs());
+    }
 }
 
 RangeCmp::Range RangeCmp::decided()

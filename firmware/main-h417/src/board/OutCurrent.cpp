@@ -53,6 +53,7 @@ Cal::Rng rangeInForce()
     }
     switch (ChargePump::holdNow()) {
     case ChargePump::Hold::Mid:
+    case ChargePump::Hold::Fine:
     case ChargePump::Hold::Step: return Cal::Mid;
     case ChargePump::Hold::High: return Cal::High;
     case ChargePump::Hold::Low:  return Cal::Low;

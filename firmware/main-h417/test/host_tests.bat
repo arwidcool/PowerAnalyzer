@@ -6,7 +6,8 @@ rem   fmt_test      system/Fmt = C snprintf for every form the firmware uses
 rem   protect_test  F21 short guard and supply-drop logic
 rem   ramp_test     setpoint ramp, shaping and short guard on a model of the output (S10.7, S11)
 rem                 and again for the HW-26 board (CFG_HW_NOISE_FIX=1)
-rem   lowext_test   F20 low range hold: limits over OUT+, settle, release, rest time
+rem   finehold_test F20 finest range that fits: LOW and MID holds in order, limits over OUT+, release, rest time
+rem   trip_test     F20 which sample the trip DMA copies first, every count of the stream
 rem   cal_test      S14 calibration arithmetic (board/CalMath.h)
 rem   gfx_test      display/Gfx blend without a divide, band canvas = frame buffer
 rem   play_test     SD clips: card to panel at 30 fps on a timed model (v3f/Play)
@@ -22,8 +23,10 @@ cl %CF% test\fat32_test.cpp src\v3f\Fat32.cpp src\display\FontPack.cpp src\displ
 cl %CF% test\fmt_test.cpp src\system\Fmt.cpp /Fe:%OUT%\fmt_test.exe || exit /b 1
 cl %CF% test\protect_test.cpp /Fe:%OUT%\protect_test.exe || exit /b 1
 cl %CF% test\ramp_test.cpp /Fe:%OUT%\ramp_test.exe || exit /b 1
-cl %CF% test\lowext_test.cpp /Fe:%OUT%\lowext_test.exe || exit /b 1
-%OUT%\lowext_test.exe || exit /b 1
+cl %CF% test\finehold_test.cpp /Fe:%OUT%\finehold_test.exe || exit /b 1
+%OUT%\finehold_test.exe || exit /b 1
+cl %CF% test\trip_test.cpp /Fe:%OUT%\trip_test.exe || exit /b 1
+%OUT%\trip_test.exe || exit /b 1
 cl %CF% test\cal_test.cpp /Fe:%OUT%\cal_test.exe || exit /b 1
 cl %CF% /I src\display test\gfx_test.cpp src\display\Gfx.cpp src\display\FontPack.cpp src\display\Shot.cpp /Fe:%OUT%\gfx_test.exe || exit /b 1
 %OUT%\fixmath_test.exe || exit /b 1

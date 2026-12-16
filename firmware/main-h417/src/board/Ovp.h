@@ -1,8 +1,8 @@
 /*
  * board/Ovp.h - test stage S5: the firmware over-voltage window (CURRENT-SPEC 3g: software + relay only).
  *
- * While the buck is on (EN_LMR high), task() reads LDO_VOLT (TPC51701 IN3, OUT+_BUF x 0.153976) every
- * CFG_OVP_PERIOD_US and checks each sample:
+ * While the buck is on (EN_LMR high), task() checks LDO_VOLT (TPC51701 IN3, OUT+_BUF x 0.153976): every sample of the
+ * running stream (400 kSPS), or one read per CFG_OVP_PERIOD_US with the stream off:
  *   LDO on   OUT+ over the limit ('ovp <V>'), or over the setpoint window: envelope + CFG_OVP_MARGIN_MV
  *            + CFG_OVP_MARGIN_PPM. The envelope follows the VSET code in the DAC up at once and down at
  *            CFG_OVP_FALL_MV_PER_MS, but not below an OUT+ that the DUT side holds up (K1 or the cal switch closed,

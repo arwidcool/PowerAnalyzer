@@ -28,6 +28,8 @@ RULES = [
     ("bitbang", re.compile(r"\b(GPIO_(Set|Reset|Write)Bits?|GPIO_ReadInputDataBit)\s*\(.*" + BUS),
      "GPIO driving a bus pin: bit-banging. Use the peripheral"),
 ]
+# data already in RAM looked through on a timer tick = polling (owner, 2026-12-16: used the moment it lands)
+TICK = re.compile(r"\bvoid\s+(SysTick\w*|TIM\w*)_(IRQ)?Handler\s*\(\s*(void)?\s*\)\s*\{?\s*$")
 LOOP = re.compile(r"\b(for|while)\s*\(")
 GPIO_IO = re.compile(r"\b(digitalWrite|digitalRead|GPIO_SetBits|GPIO_ResetBits|GPIO_WriteBit|GPIO_ReadInputDataBit)\s*\(")
 # a GPIO whose level comes from shifting data, toggling, or another pin: a hand-made waveform
@@ -49,6 +51,7 @@ def check(path):
     except OSError:
         return []
     out, in_block, loop_depth, depth, loop_stack = [], False, 0, 0, []
+    tick = None   # brace depth a timer handler's body starts at
     for i, raw in enumerate(lines):
         line = raw
         if in_block:
@@ -65,6 +68,10 @@ def check(path):
             hits.append(("bitbang", "GPIO level built from data bits or toggled: a hand-made waveform. Use the peripheral"))
         if LOOP.search(code) and GPIO_IO.search(code) and not re.search(r"\[\s*\w+\s*\]\.pin|kRows|r\.pin", code):
             hits.append(("bitbang", "GPIO read/write in a loop header: a hand-made waveform. Use the peripheral"))
+        if TICK.search(code):
+            tick = depth
+        elif tick is not None and depth > tick and LOOP.search(code):
+            hits.append(("tick", "loop over data in a timer interrupt: polling on a tick. Let the DMA drive hardware, or use its completion interrupt"))
         seen = set()
         for n, msg in hits:
             if n in waived or (n, msg) in seen:
@@ -75,6 +82,8 @@ def check(path):
         if LOOP.search(code) and "{" in code:
             loop_stack.append(depth)
         depth += code.count("{") - code.count("}")
+        if tick is not None and "}" in code and depth <= tick:
+            tick = None
         while loop_stack and depth <= loop_stack[-1]:
             loop_stack.pop()
     return out

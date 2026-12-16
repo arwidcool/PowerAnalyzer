@@ -57,7 +57,7 @@ DMA2 channel 1) and atomic registers (BSHR, BCR, write-1-to-clear flags).
 
 **Interrupts.** The first core that enables a line owns it (PFIC_IALLOCR, section 3.3). V3F enables TIM7,
 DMA2_Channel1 (the display, own controller since F27) and SDMMC, all before the wake. V5F enables everything else. EXTI15_8 carries both TE (PD8, line 8,
-display) and RDY_AD (PA9, line 9, ADC), so V5F owns it and counts TE into `g_mailbox.te`.
+display) and RDY_AD (PA9, line 9, ADC), plus the range trip on `MCU_OVERWRITE_MOS` (PA11, line 11, F20), so V5F owns it and counts TE into `g_mailbox.te`.
 
 **Mailbox** (`include/shared_mailbox.hpp`, 256 B at 0x2017FF00, NOLOAD in both scripts). Every field has one writer.
 

@@ -36,7 +36,8 @@ public:
     static bool  midCmp();
     static Range decided();   /* the range the two levels select */
     static const char *name(Range r);
-    static void  extend(bool on);   /* F20: LOW held by the firmware while the load is settled (LowExtend) */
+    static void  extend(bool on);   /* F20: the finest range that fits, held by the firmware (FineHold) */
+    static void  letGo();           /* the setpoint changes: the comparators have the range at once */
     static void  extendReport();
 
     static const Console::Cmd cmds[];

@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "board/RangeCmp.h"
 #include "board/Cal.h"
 #include "board/OutCurrent.h"
 #include "board/Ovp.h"
@@ -240,6 +241,9 @@ void Setpoints::isetSetUa(uint32_t ua, bool cal)
 
 void Setpoints::vsetRaw(uint16_t code)
 {
+    if (code != s_vsetUser) {
+        RangeCmp::letGo();   /* F20: before OUT+ moves */
+    }
     s_vsetUser = code;   /* task() ramps s_vsetWant to it */
     applyTarget();
 }
@@ -254,6 +258,7 @@ uint16_t Setpoints::vsetUserCode() { return s_vsetUser; }
 
 void Setpoints::vsetNow0()
 {
+    RangeCmp::letGo();
     s_vsetUser    = 0u;
     s_userLast    = 0u;
     s_trim        = 0;

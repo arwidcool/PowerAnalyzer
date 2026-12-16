@@ -8,6 +8,7 @@
 #include "board/Ovp.h"
 #include "board/PumpMon.h"
 #include "board/RangeCmp.h"
+#include "board/RangeTrip.h"
 #include "board/Relay.h"
 #include "system/Arduino_h417.h"
 #include "system/Debug.h"
@@ -121,7 +122,7 @@ void ChargePump::pump(bool on)
     if (!on && s_hold != Hold::None) {
         holdMid(false);   /* pump off clears the chatter hold */
         holdHigh(false);
-        holdLow(false);
+        releaseFine();
     }
     Acq::rangeChanged();   /* S12: pump off = both bypasses off = low range */
 }
@@ -154,7 +155,7 @@ void ChargePump::range(Range r)
     const bool midRange = (r == Range::Mid);
     digitalWrite(PIN_MOS_CTR1, (lowRange || midRange) ? HIGH : LOW);   /* controls first, then hand them over */
     digitalWrite(PIN_MOS_CTR2, lowRange ? HIGH : LOW);
-    digitalWrite(PIN_MCU_OVERWRITE_MOS, (r == Range::Auto) ? LOW : HIGH);
+    RangeTrip::force(r != Range::Auto);
     s_range = r;
     Acq::rangeChanged();   /* S12: the stream follows the range */
 }
@@ -164,10 +165,10 @@ ChargePump::Range ChargePump::rangeNow() { return s_range; }
 bool ChargePump::holdMid(bool on)
 {
     if (!on) {
-        if (s_hold == Hold::High || s_hold == Hold::Step || s_hold == Hold::Low) {
+        if (s_hold == Hold::High || s_hold == Hold::Step || heldFine()) {
             return false;   /* not ours: holdHigh(false) releases it */
         }
-        digitalWrite(PIN_MCU_OVERWRITE_MOS, s_range == Range::Auto ? LOW : HIGH);   /* comparators back first */
+        RangeTrip::force(s_range != Range::Auto);   /* comparators back first */
         s_hold = Hold::None;
         if (s_range == Range::Auto) {
             digitalWrite(PIN_MOS_CTR1, LOW);   /* controls back to the auto levels */
@@ -176,15 +177,15 @@ bool ChargePump::holdMid(bool on)
         Acq::rangeChanged();
         return false;
     }
-    if (s_range != Range::Auto || s_hold == Hold::High || s_hold == Hold::Step || s_hold == Hold::Low) {
+    if (s_range != Range::Auto || s_hold == Hold::High || s_hold == Hold::Step || heldFine()) {
         return false;   /* a range the user selected wins; a high or low hold wins */
     }
     digitalWrite(PIN_MOS_CTR1, HIGH);   /* mid: 2 R bypass off, 200 R bypass on, then hand them over */
     digitalWrite(PIN_MOS_CTR2, LOW);
     s_hold = Hold::Mid;
-    digitalWrite(PIN_MCU_OVERWRITE_MOS, HIGH);
+    RangeTrip::force(true);
     if (s_hold != Hold::Mid) {
-        digitalWrite(PIN_MCU_OVERWRITE_MOS, LOW);   /* the EXTI handler released it between the two lines */
+        RangeTrip::force(false);   /* the EXTI handler released it between the two lines */
         Acq::rangeChanged();
         return false;
     }
@@ -200,7 +201,7 @@ bool ChargePump::holdHigh(bool on)
         if (s_hold != Hold::High && s_hold != Hold::Step) {
             return false;
         }
-        digitalWrite(PIN_MCU_OVERWRITE_MOS, s_range == Range::Auto ? LOW : HIGH);   /* comparators back first */
+        RangeTrip::force(s_range != Range::Auto);   /* comparators back first */
         s_hold = Hold::None;
         if (s_range == Range::Auto) {
             digitalWrite(PIN_MOS_CTR1, LOW);   /* controls back to the auto levels */
@@ -215,43 +216,45 @@ bool ChargePump::holdHigh(bool on)
     s_hold = Hold::High;   /* first: the EXTI handler only releases a mid hold, so it leaves the pins alone now */
     digitalWrite(PIN_MOS_CTR1, LOW);   /* high: both bypasses on, then hand them over (from mid: straight to high) */
     digitalWrite(PIN_MOS_CTR2, LOW);
-    digitalWrite(PIN_MCU_OVERWRITE_MOS, HIGH);
+    RangeTrip::force(true);
     Acq::rangeChanged();
     return true;
 }
 
-bool ChargePump::holdLow(bool on)
+bool ChargePump::holdFine(Hold h)
 {
-    if (!on) {
-        if (s_hold != Hold::Low && s_hold != Hold::None) {
-            return false;   /* a mid or high hold took over; None = the interrupt released it: tidy the controls */
-        }
-        digitalWrite(PIN_MCU_OVERWRITE_MOS, s_range == Range::Auto ? LOW : HIGH);   /* comparators back first */
-        s_hold = Hold::None;
-        if (s_range == Range::Auto) {
-            digitalWrite(PIN_MOS_CTR1, LOW);   /* controls back to the auto levels */
-            digitalWrite(PIN_MOS_CTR2, LOW);
-        }
-        Acq::rangeChanged();
-        return false;
+    if (s_range != Range::Auto || (h != Hold::Low && h != Hold::Fine)) {
+        return false;   /* a range the user selected wins */
     }
-    if (s_range != Range::Auto || s_hold == Hold::High || s_hold == Hold::Step) {
-        return false;
-    }
-    s_hold = Hold::Low;   /* first: an interrupt from here on finds the hold and releases it */
-    digitalWrite(PIN_MOS_CTR1, HIGH);   /* low: both bypasses off */
-    digitalWrite(PIN_MOS_CTR2, HIGH);
-    digitalWrite(PIN_MCU_OVERWRITE_MOS, HIGH);
-    if (s_hold != Hold::Low) {
-        digitalWrite(PIN_MCU_OVERWRITE_MOS, LOW);   /* an interrupt released it between the lines */
+    s_hold = h;   /* first: an interrupt from here on finds the hold and releases it */
+    digitalWrite(PIN_MOS_CTR1, HIGH);                          /* 2 R bypass off in both */
+    digitalWrite(PIN_MOS_CTR2, h == Hold::Low ? HIGH : LOW);   /* 200 R bypass off in low only */
+    RangeTrip::force(true);
+    if (s_hold != h) {
+        RangeTrip::force(false);   /* an interrupt released it between the lines */
         Acq::rangeChanged();
         return false;
     }
     Acq::rangeChanged();
     return true;
+}
+
+void ChargePump::releaseFine()
+{
+    if (s_hold != Hold::Low && s_hold != Hold::Fine && s_hold != Hold::None) {
+        return;   /* another hold took over; None = the trip released it: tidy the controls */
+    }
+    RangeTrip::force(s_range != Range::Auto);   /* comparators back first */
+    s_hold = Hold::None;
+    if (s_range == Range::Auto) {
+        digitalWrite(PIN_MOS_CTR1, LOW);   /* controls back to the auto levels */
+        digitalWrite(PIN_MOS_CTR2, LOW);
+    }
+    Acq::rangeChanged();
 }
 
 bool ChargePump::heldLow() { return s_hold == Hold::Low; }
+bool ChargePump::heldFine() { return s_hold == Hold::Low || s_hold == Hold::Fine; }
 
 bool ChargePump::stepMid()
 {
@@ -270,8 +273,8 @@ ChargePump::Hold ChargePump::holdNow() { return s_hold; }
 
 void ChargePump::releaseHoldIsr()
 {
-    if ((s_hold == Hold::Mid || s_hold == Hold::Low) && s_range == Range::Auto) {
-        digitalWrite(PIN_MCU_OVERWRITE_MOS, LOW);   /* one BCR write: the comparators decide again */
+    if ((s_hold == Hold::Mid || heldFine()) && s_range == Range::Auto) {
+        RangeTrip::force(false);   /* one register write: the comparators decide again */
         s_hold = Hold::None;
         Acq::rangeChanged();
     }
@@ -297,8 +300,7 @@ PA_COLD Ladder::Status ChargePump::begin()
     /* Pins drove CHRG_PWM low as a GPIO first; from here TIM11 owns it, at duty 0 until 'pump 1'. */
     pinAlternate(PIN_CHRG_PWM, CFG_TIM11_AF, GPIO_Mode_AF_PP, GPIO_Speed_High);
 
-    digitalWrite(PIN_MCU_OVERWRITE_MOS, LOW);                       /* 10 k pull-down on the board; driven too */
-    pinMode(PIN_MCU_OVERWRITE_MOS, OUTPUT);
+    RangeTrip::begin();   /* TIM1 drives MCU_OVERWRITE_MOS from here; 10 k pull-down on the board */
     safe();
     return Ladder::OK;
 }
@@ -316,11 +318,11 @@ PA_COLD Ladder::Status ChargePump::verify(char *detail, size_t n)
         return Ladder::FAIL;
     }
     const Hold heldA  = s_hold;
-    const bool forced = digitalRead(PIN_MCU_OVERWRITE_MOS) != 0;
+    const bool forced = RangeTrip::forcedOrHigh();
     const Hold heldB  = s_hold;   /* changed in between = released by the EXTI handler: skip the level check */
     const bool want   = s_range != Range::Auto || heldA != Hold::None;
-    if (pinModeRead(PIN_MCU_OVERWRITE_MOS) != OUTPUT || (heldA == heldB && forced != want)) {
-        Fmt::format(detail, n, "MCU_OVERWRITE_MOS not driven %s", want ? "high" : "low");
+    if (!RangeTrip::onTimer() || (heldA == heldB && forced != want)) {
+        Fmt::format(detail, n, "MCU_OVERWRITE_MOS not driven %s by TIM1", want ? "high" : "low");
         return Ladder::FAIL;
     }
     Fmt::format(detail, n, "pump %s, range %s%s", s_pump ? "on" : "off",
@@ -331,13 +333,14 @@ PA_COLD Ladder::Status ChargePump::verify(char *detail, size_t n)
              heldB == Hold::Mid    ? ", held mid"
              : heldB == Hold::High ? ", held high"
              : heldB == Hold::Step ? ", held high, leaving via mid"
-             : heldB == Hold::Low  ? ", held low"
+             : heldB == Hold::Low  ? ", low, trip armed"
+             : heldB == Hold::Fine ? ", mid, trip armed"
                                    : "");
     return Ladder::OK;
 }
 
 PA_COLD_DATA const Console::Cmd ChargePump::cmds[] = {
     {"pump", "pump [0|1]: range-FET gate supply and CHR_PMP_VCC", cmdPump},
-    {"range", "range auto|high|mid|low | extend 0|1: shunt bypass FETs, LOW hold", cmdRange},
+    {"range", "range auto|high|mid|low | extend 0|1: shunt bypass FETs, finest range that fits", cmdRange},
 };
 const uint8_t ChargePump::kCmdCount = (uint8_t)(sizeof(ChargePump::cmds) / sizeof(ChargePump::cmds[0]));

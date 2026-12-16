@@ -54,15 +54,19 @@ bool readBusy();
 
 /** Mean output current of every valid current sample since the last call, uA. false = none. */
 bool takeCurrent(int32_t &ua);
+/** OUT+ since the last call, every sample counted: high = the highest code two neighbouring samples both reached. */
+bool takeOut(uint16_t &high, uint16_t &last);
 
 /** ISR-safe: the range pins or the comparators may have changed. */
 void rangeChanged();
 
-/** F20: every CFG_ACQ_WATCH_FRAMES the newest IN0 (LOW) samples are compared with limit in the TIM10 CH1 interrupt. One
- * at or over it, no samples, or the stream stopping: over() runs there and the watch ends. false = stream not running. */
+/** F20: from now on every current sample is compared with limit in hardware (RangeTrip): one over it takes
+ * MCU_OVERWRITE_MOS low with no code in between, then its interrupt runs over(). So does the stream stopping.
+ * MCU_OVERWRITE_MOS is high and the range set before the call. false = stream not running, or the trip is not usable. */
 bool watch(uint16_t limit, void (*over)());
 void watchLimit(uint16_t limit);
 void unwatch();
+void tripped();   /* the EXTI handler: MCU_OVERWRITE_MOS fell */
 
 extern const Console::Cmd cmds[];
 extern const uint8_t      kCmdCount;

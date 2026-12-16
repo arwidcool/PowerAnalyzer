@@ -85,7 +85,18 @@ scheduling jitter would cost frames. `s_acqTx` must match the RX ring: the reade
 
 `PA_COLD` (`include/pa_cold.h`, section `.text.cold`) marks code that is not an interrupt or per-frame work. Since
 opt5 it runs from flash (`.flashcode`, rule 2). Logic and PanelLink `task()` and the link scheduler are hot again.
-DMA2 ch1 display (V3F), ch2/ch3 panel UART, ch4 trigger; ch5-ch8 free. DMA1 ch1-ch8 are all taken.
+DMA2 ch1 display (V3F), ch2/ch3 panel UART, ch4 trigger, ch5 range trip (F20); ch6-ch8 free. DMA1 ch1-ch8 are all taken.
+
+### F20 range trip (V5F, added 12-16)
+
+| Item | Where | Size | Note |
+|---|---|---|---|
+| TIM1 | peripheral | CH4 only, counter stopped | drives `MCU_OVERWRITE_MOS` (PA11, AF1) from boot on. CNT = limit, CH4CVR = newest sample |
+| TIM12 | peripheral | CH1 | one DMA request per current sample (every 2 frames) |
+| DMA2 ch5 | `s_acqRx` to TIM1 CH4CVR | no own buffer | 32-bit read, 16-bit write: the current frame of each pair. One interrupt per ring (20 ms) |
+| EXTI line 11 | `EXTI15_8` | | the pin falling: latches the release |
+| code, all of F20 | ITCM | 43.1 % of 128 KB in use after it | `RangeTrip::begin` is `PA_COLD` |
+
 ### V5F: S15 USB-C PD sink (board/UsbPd)
 
 | What | Where | Size | Note |

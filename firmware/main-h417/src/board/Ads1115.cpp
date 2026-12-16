@@ -3,6 +3,7 @@
 
 #include <string.h>
 
+#include "board/Acq.h"
 #include "board/Cal.h"
 #include "board/I2c4.h"
 #include "system/Arduino_h417.h"
@@ -21,6 +22,8 @@ constexpr uint32_t kAdsMaxUv = CFG_ADS_FSR_UV(0u);   /* the largest full scale: 
 constexpr uint8_t  kRdyBit  = (uint8_t)(PIN_RDY_AD & 15u);
 constexpr uint32_t kRdyLine = 1u << kRdyBit;
 static_assert(kRdyBit >= 8u, "RDY_AD handler is EXTI15_8");
+constexpr uint32_t kTripLine = 1u << CFG_TRIP_EXTI_BIT;
+static_assert(CFG_TRIP_EXTI_BIT >= 8u && CFG_TRIP_EXTI_BIT != kRdyBit && CFG_TRIP_EXTI_BIT != (PIN_TE & 15u), "the range trip has its own line");
 constexpr uint32_t kTeLine = 1u << (PIN_TE & 15u);
 static_assert((PIN_TE & 15u) >= 8u && (PIN_TE & 15u) != kRdyBit, "TE shares EXTI15_8 with RDY_AD, on its own line");
 
@@ -316,6 +319,10 @@ PA_COLD void cmdAds(uint8_t, char **)
 extern "C" void EXTI15_8_IRQHandler(void) __attribute__((interrupt("WCH-Interrupt-fast")));
 extern "C" void EXTI15_8_IRQHandler(void)
 {
+    if (EXTI->INTFR & kTripLine) {   /* F20: TIM1 took MCU_OVERWRITE_MOS low (or we did: then nothing is armed) */
+        EXTI->INTFR = kTripLine;
+        Acq::tripped();
+    }
     if (EXTI->INTFR & kRdyLine) {
         EXTI->INTFR = kRdyLine;
         s_rdy = true;

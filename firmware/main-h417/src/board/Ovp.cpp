@@ -3,6 +3,7 @@
 
 #include <string.h>
 
+#include "board/Acq.h"
 #include "board/Adc51701.h"
 #include "board/Cal.h"
 #include "board/OutCurrent.h"
@@ -82,6 +83,15 @@ void trip(uint32_t mv, const char *why, bool passElement)
                   passElement ? ", EN_LMR low" : "");
 }
 
+uint32_t outOf(uint16_t code)
+{
+    const int32_t pin = Cal::ldoUv((int32_t)Adc51701::uvOf(code));   /* S14: LDO_VOLT line */
+    return Fix::mulDiv<1000u, CFG_DIV_LDO_VOLT_PPM, CFG_VREF_UV>(pin < 0 ? 0u : (uint32_t)pin);
+}
+
+/* code: the level to check, seen in 'seen' samples in a row. last: the newest one, the reading others use. */
+void check(uint16_t code, uint16_t last, uint8_t seen);
+
 void onSample(bool ok, uint8_t, uint16_t code, void *)
 {
     s_reqOpen = false;
@@ -98,11 +108,16 @@ void onSample(bool ok, uint8_t, uint16_t code, void *)
         }
         return;
     }
+    check(code, code, 1u);
+}
+
+void check(uint16_t code, uint16_t last, uint8_t seen)
+{
+    const bool cos = SourceEnable::cosOn();
     s_bad = 0u;
     s_samples++;
-    const int32_t  pin = Cal::ldoUv((int32_t)Adc51701::uvOf(code));   /* S14: LDO_VOLT line */
-    const uint32_t mv  = Fix::mulDiv<1000u, CFG_DIV_LDO_VOLT_PPM, CFG_VREF_UV>(pin < 0 ? 0u : (uint32_t)pin);
-    s_lastMv          = mv;
+    const uint32_t mv = outOf(code);
+    s_lastMv          = last == code ? mv : outOf(last);
     s_lastMs          = millis();
     s_haveSample      = true;
 
@@ -120,7 +135,8 @@ void onSample(bool ok, uint8_t, uint16_t code, void *)
         s_over = 0u;
         return;
     }
-    if (++s_over >= CFG_OVP_TRIP_COUNT) {
+    s_over = (uint8_t)(s_over + seen);
+    if (s_over >= CFG_OVP_TRIP_COUNT) {
         char w[12], e[12];
         Debug::printf("\r\n  OVP window %s V (envelope %s V, VSET code %u)", Debug::fixed(w, sizeof(w), (int32_t)win, 3),
                       Debug::fixed(e, sizeof(e), (int32_t)s_envMv, 3), (unsigned)Setpoints::vsetCode());
@@ -212,6 +228,12 @@ void Ovp::task()
             trip(tgt, "setpoint over limit", false);   /* refused before the output moves */
             return;
         }
+    }
+    uint16_t high, last;
+    if (Acq::takeOut(high, last)) {   /* streaming: every sample, the pass after it landed */
+        s_lastUs = micros();
+        check(high, last, CFG_OVP_TRIP_COUNT);
+        return;
     }
     if (!s_reqOpen && (uint32_t)(micros() - s_lastUs) >= CFG_OVP_PERIOD_US &&
         Adc51701::read(CFG_ADC_CH_LDO_VOLT, onSample, nullptr)) {

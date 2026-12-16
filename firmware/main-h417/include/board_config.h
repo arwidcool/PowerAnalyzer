@@ -91,7 +91,7 @@
 #define CFG_V3F_TICK_HZ            1000u  /* TIM7 update interrupt on V3F: its tick and beat. TIM7 = HCLK (RM Fig 3-2) */
 #define CFG_V3F_BEAT_MS              20u  /* the V3F beat must move within this */
 #define CFG_V3F_LOST_MS             500u  /* beat still for this long after boot: FAULT_V3F_LOST */
-#define CFG_MBOX_MAGIC        0x50413535u  /* "PA55": the mailbox layout version (S17: keys block) */
+#define CFG_MBOX_MAGIC        0x50413536u  /* "PA56": the mailbox layout version (SD clips) */
 #define CFG_LIVE_PERIOD_MS           50u  /* V5F publishes measured values to the display this often */
 #define CFG_REQ_TIMEOUT_MS          500u  /* a display request not acknowledged by then: reported */
 #define CFG_DISPLAY_POLL_MS          10u  /* V5F looks at the mailbox at most this often */
@@ -271,7 +271,7 @@
 #define CFG_OVP_FALL_MV_PER_MS     50u  /* setpoint envelope decay, under the 72.5 V/s no-load fall */
 #define CFG_OVP_HOLD_MA             5u  /* sourcing no more than this: OUT+ is held up by the DUT, not by the LDO */
 #define CFG_OVP_HOLD_AGE_MS        10u
-#define CFG_OVP_PERIOD_US         100u
+#define CFG_OVP_PERIOD_US         100u  /* stream off only: the one ADC is shared with the current and 24 V reads */
 #define CFG_OVP_TRIP_COUNT          2u  /* samples in a row over the window */
 #define CFG_OVP_BAD_MAX             8u  /* failed reads in a row with the source on: trip */
 
@@ -381,6 +381,36 @@
 #define CFG_HOLD_MID_FAST_N        8u    /* mid hold fast release: running average of the last this many IN1 reads [I] */
 #define CFG_HOLD_MID_FAST_UV   56000u    /* ... below this (~0.15 mA on INA_IN_MID): load dropped, release at once [I] */
 
+/* F20 finest range that fits (board/FineHold.h): the firmware holds LOW, or MID, over the comparators while the settled
+ * load is under the limit. Off until the zero-load tables are calibrated. The release is hardware: RangeTrip. */
+#define CFG_FINE_LOW_UA             400   /* load current held in LOW at most, at every voltage */
+#define CFG_FINE_LOW_SUM_UA         450   /* load + zero-load current in the 200 R at most: 90 mV */
+#define CFG_FINE_LOW_SPREAD_UA       40   /* settled: readings this close [I] */
+#define CFG_FINE_LOW_SETTLE_MS      15u   /* 47 uF x 200 R = 9.4 ms: OUT+ recovers after engaging, wide limit meanwhile [M] */
+#define CFG_FINE_LOW_WIDE_NA  575000u     /* wide limit, raw reading: just under full scale (0.61 mA) */
+#define CFG_FINE_MID_UA           50000   /* load current held in MID at most: 100 mV over the 2 R, 5 mW */
+#define CFG_FINE_MID_SUM_UA       52000
+#define CFG_FINE_MID_SPREAD_UA     3000   /* [I] */
+#define CFG_FINE_MID_SETTLE_MS       2u   /* 47 uF x 2 R = 0.1 ms, and one full reading */
+#define CFG_FINE_MID_WIDE_NA  58000000u   /* full scale 61 mA */
+#define CFG_FINE_IN_PCT              90   /* engage under this much of the limit: no back and forth at the edge */
+#define CFG_FINE_N                   4u   /* settled readings in a row to engage (each the mean of 2 ms of samples) */
+#define CFG_FINE_BACK_MS            10u   /* the comparators want this range or a finer one this long: hand back */
+#define CFG_FINE_STALE_MS            10u   /* no new reading this long: no hold */
+#define CFG_FINE_SHORT_MS         1000u   /* a hold the load ended sooner than this doubles the rest time */
+#define CFG_FINE_REST_MS            10u   /* no new hold this long after a release: OUT+ recovers from the step */
+#define CFG_FINE_REST_MAX_MS       250u   /* a pulsing load: at most this long in the coarser range */
+#define CFG_FINE_MOVING_CODES        8u   /* the VSET DAC further than this from its target: moving. A sense trim is not */
+
+/* F20 range trip (board/RangeTrip.h): every current sample goes by DMA into TIM1's compare, TIM1 drives the pin */
+#define CFG_TIM1_AF                   1u  /* PA11 = TIM1_CH4 AF1 (DS pin table) [V] */
+#define CFG_TRIP_EXTI_BIT            11u  /* PA11's line: the pin falling is the trip interrupt */
+#define CFG_TRIP_TEST_LO            100u  /* boot test of the compare: one code under, at and over these limits */
+#define CFG_TRIP_TEST_HI          40000u
+#define CFG_DMA2_TRIP_CH              5u  /* DMA2 ch5: current sample to TIM1 CH4CVR */
+#define CFG_DMAREQ_TIM12_CH1         57u  /* RM Table 10-2 */
+#define CFG_TRIP_ARM_NS             500u  /* the first copy is planned at least this far ahead */
+
 /* ============================================================ */
 /*  F23/F24 display: ILI9488 (ER-TFT035-6) on FSMC bank 1,       */
 /*  8080 8-bit, RGB565. board/LcdBus_h417, board/Display,        */
@@ -477,6 +507,8 @@
 #define CFG_SD_DIV_RUN             16u   /* high-speed mode: 400 MHz / 16 = 25 MHz, SD default speed */
 #define CFG_SD_INIT_MAX_HZ     400000u   /* SD 4.2 identification clock */
 #define CFG_SD_RUN_MAX_HZ    25000000u   /* SD default speed */
+#define CFG_SD_DIV_FAST             8u   /* 400 MHz / 8 = 50 MHz, SD high speed (CMD6) */
+#define CFG_SD_FAST_MAX_HZ   50000000u   /* SD high speed */
 #define CFG_SD_TOCNT               15u   /* data timeout, the longest: 15 x 4194304 clocks (RM 33.3.5), >= 157 ms on any clock; SD read access <= 100 ms */
 #define CFG_SD_POWER_MS             2u   /* 74 clocks at 390 kHz = 0.19 ms after the clock starts (SD 6.4.1) */
 #define CFG_SD_CMD_TIMEOUT_MS      20u   /* a command with no flag by then: the card is gone */
@@ -484,6 +516,18 @@
 #define CFG_SD_ACMD41_RETRY_MS     10u
 #define CFG_SD_READ_TIMEOUT_MS   1500u   /* one read command, all its blocks */
 #define CFG_SD_MAX_BLOCKS         128u   /* blocks per read command: 64 KB */
+/*  Clips from the SD card (v3f/Play): 320 x 480 RGB565 = 600 blocks a frame, 9.2 MB/s at 30 frames a second */
+#define CFG_PLAY_PIECE_BLOCKS      60u   /* one LCD DMA transfer: 48 panel rows, 1.4 ms */
+#define CFG_PLAY_PIECES             8u   /* ring = 240 KB, 27 ms of 30 fps: rides over the card's slow moments */
+#define CFG_PLAY_START_BLOCKS     420u   /* in RAM before a frame starts; the card brings the rest while it goes out */
+#define CFG_PLAY_START_SLOW       180u   /* the same on a slow panel: only its own row scan must not catch up */
+#define CFG_PLAY_SLOW_US        27000u   /* panel refresh time from which that holds: 600 blocks at 25 MHz take 28 ms */
+#define CFG_PLAY_READ_BLOCKS      120u   /* one card read: long, so the wait before it counts little */
+#define CFG_PLAY_EXTENTS          256u   /* pieces a clip may be split into on the card */
+#define CFG_PLAY_RETRIES            3u
+#define CFG_PLAY_STEPS             16u   /* panel steps a pass */
+#define CFG_PLAY_FPS100_MIN       100u
+#define CFG_PLAY_FPS100_MAX      3000u
 #define CFG_FONT_PACK_MAX       49152u   /* V3F RAM for FONTS.BIN (46,631 B today), a multiple of 512. OPT-V3F: 64 -> 48 KB;
                                            a bigger pack loads as "file too big": raise this with it */
 #define CFG_FONT_FILE_NAME   "FONTS   BIN" /* 8.3 directory name in the root */
@@ -649,12 +693,12 @@
 #define CFG_EEPROM_SCRATCH       0x0FD0u  /* S19 test area 0xFD0-0xFFF, crosses the page at 0xFE0 */
 #define CFG_CAL_ADDR_A           0x0100u  /* calibration copies: 0x400 apart */
 #define CFG_CAL_ADDR_B           0x0500u
-#define CFG_SET_ADDR_A           0x0900u  /* settings copies: 0x40 apart */
-#define CFG_SET_ADDR_B           0x0940u
+#define CFG_SET_ADDR_A           0x0980u  /* settings copies: 0x40 apart. 0x0900: version 1, no longer read */
+#define CFG_SET_ADDR_B           0x09C0u
 #define CFG_CAL_MAGIC        0x43414C31u  /* "CAL1" */
 #define CFG_SET_MAGIC        0x53455431u  /* "SET1" */
 #define CFG_CAL_VER                   1u
-#define CFG_SET_VER                   1u
+#define CFG_SET_VER                   2u   /* 2: fixed IP address */
 #define CFG_STORE_BUF               640u  /* one record image: 16 B header + payload */
 #define CFG_CAL_BOOT_BUDGET_MS      150u  /* two copies of each record read at boot */
 #define CFG_CAL_ZL_MAX               64u  /* zero-load table points per range */
@@ -700,37 +744,11 @@
 #define CFG_ETH_TX_BUFS               8u
 #define CFG_ETH_BUF_BYTES          1536u  /* a multiple of 32 (RM: receive buffer size) */
 #define CFG_ETH_HW_CSUM               1u  /* the MAC fills the checksums; 0 = the stack does [HW] */
-#define CFG_ETH_CLK_BUDGET_MS        20u  /* PLL lock, PHY out of reset, DMA soft reset, each [I] */
+#define CFG_ETH_BUDGET_MS            60u  /* PLL lock, PHY out of reset, DMA soft reset, each [I] */
 #define CFG_ETH_POLL_MS              20u  /* PHY looked at this often (EVT) */
 #define CFG_ETH_MII_TIMEOUT_US      200u  /* one MDIO frame is 64 bits at 2.4 MHz = 27 us */
 #define CFG_ETH_PN_MS               300u  /* link down with the polarity bit set this long: swap the pair (EVT) */
 #define CFG_ETH_PHY_MISS              5u  /* PHY state bad this many looks in a row: PHY reset (EVT) */
-#define CFG_ETH_PORT_SCPI          5025u  /* TCPIP::<ip>::5025::SOCKET */
-#define CFG_ETH_PORT_HISLIP        4880u  /* TCPIP::<ip>::hislip0::INSTR */
-#define CFG_ETH_PORT_CONSOLE       5024u  /* console lines, as the USB command endpoint */
-#define CFG_ETH_PORT_STREAM        5026u  /* sample stream, as the USB stream endpoint */
-#define CFG_ETH_TCP_BUF            2048u  /* receive and send ring of a command connection, power of 2 */
-#define CFG_ETH_STREAM_TX         32768u  /* stream send ring, power of 2: 13 ms at 800 kSPS */
-#define CFG_ETH_STREAM_HDR           64u  /* header bytes in a stream frame: Usb::Hdr without the packet padding */
-#define CFG_ETH_STREAM_PASS           2u  /* frames copied per task() pass at most */
-#define CFG_SCPI_LINE               256u  /* one command line */
-#define CFG_SCPI_OUT               1024u  /* one answer, every error text included */
-#define CFG_SCPI_TEXT               128u
-#define CFG_SCPI_ERRORS               8u  /* error queue */
-#define CFG_SCPI_APER_US          10000u  /* MEAS averages this long */
-#define CFG_SCPI_APER_MIN_US         10u
-#define CFG_SCPI_APER_MAX_US     100000u  /* 40000 samples: code sums stay in 32 bits */
-#define CFG_SCPI_RANGE_LOW_UA       600u  /* top of the 200 R range */
-#define CFG_SCPI_RANGE_MID_UA     60000u  /* top of the 2 R range */
-#define CFG_HISLIP_VENDOR        0x5041u  /* "PA". OWNER: VXIplug&play vendor prefixes are registered */
-#define CFG_HISLIP_MAX_MSG         1024u  /* message size we ask the client to keep to */
-/* Output on and off as one step (board/OutputSeq), for SCPI */
-#define CFG_OUTSEQ_TIMEOUT_MS      5000u  /* from OUTP ON to K1 closed [I] */
-#define CFG_OUTSEQ_SETTLE_MV         30u  /* OUT+ this near the setpoint counts as there */
-#define CFG_OUTSEQ_SETTLE_MS       2000u  /* *OPC? stops waiting for a setpoint the load holds back */
-#define CFG_MEAS_TIMEOUT_MS         500u  /* MEAS: no samples */
-#define CFG_MEAS_KEEP_MS           2000u  /* acquisition started for MEAS stays on this long after it */
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             SS              5u  /* PHY state bad this many looks in a row: PHY reset (EVT) */
 #define CFG_ETH_PORT_SCPI          5025u  /* TCPIP::<ip>::5025::SOCKET */
 #define CFG_ETH_PORT_HISLIP        4880u  /* TCPIP::<ip>::hislip0::INSTR */
 #define CFG_ETH_PORT_CONSOLE       5024u  /* console lines, as the USB command endpoint */

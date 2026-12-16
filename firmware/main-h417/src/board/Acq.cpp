@@ -5,10 +5,13 @@
 
 #include "board/ChargePump.h"
 #include "board/RangeCmp.h"
+#include "board/RangeTrip.h"
+#include "board/SampleStep.h"
 #include "board/Spi2.h"
 #include "system/Arduino_h417.h"
 #include "system/DbgUart_h417.h"
 #include "system/Debug.h"
+#include "system/Dma2_h417.h"
 #include "system/Dma_h417.h"
 #include "system/Fault.h"
 #include "system/Fmt.h"
@@ -26,6 +29,9 @@ constexpr uint32_t kN    = CFG_ACQ_RING;
 constexpr uint32_t kMask = kN - 1u;
 constexpr uint8_t  kTx   = CFG_DMA_ACQ_TX_CH;
 constexpr uint8_t  kRx   = CFG_DMA_ACQ_RX_CH;
+constexpr uint8_t  kTrip = CFG_DMA2_TRIP_CH;
+constexpr uint32_t kPair = 2u * CFG_ACQ_PERIOD_CNT;   /* one current and one voltage frame */
+static_assert(CFG_DMA2_TRIP_CH == 5u, "handler name follows the channel");
 
 static_assert((kN & kMask) == 0u && kN <= 65535u, "ring: a power of 2 the DMA counter can hold");
 static_assert(CFG_ACQ_TIM_HZ % CFG_ACQ_SPS == 0u, "sample period is not a whole number of timer counts");
@@ -160,13 +166,15 @@ struct Req {
     uint32_t         t0;
 } s_req;
 
-/* F20 sample watch: armed in task(), run by TIM10 CH1 */
+/* F20 range trip: every current sample goes ring -> DMA2 ch5 -> TIM1 CH4CVR, which drives MCU_OVERWRITE_MOS */
 volatile bool     s_wOn;
+volatile bool     s_wBlank;   /* the limit waits for the first samples of the new range, or after a DAC pause */
 volatile uint16_t s_wLimit;
 void (*s_wOver)();
-uint32_t          s_wAt;     /* next ring index to check */
-uint8_t           s_wIdle;
-volatile uint8_t  s_wSkip;   /* frames after a DAC pause still to ignore */
+
+/* OUT+ for the OVP window: the highest level two neighbouring samples both reached since takeOut() */
+uint16_t s_outPrev, s_outHi, s_outLast;
+uint32_t s_outN;
 
 /* log streaming */
 uint32_t s_logN, s_logPos;
@@ -241,23 +249,54 @@ void spiAcqMode()
     SPI2->CTLR1 |= SPI_CTLR1_SPE;
 }
 
+void copyStop()
+{
+    TIM12->CTLR1     = 0u;
+    TIM12->DMAINTENR = 0u;
+    Dma2::stop(kTrip);
+}
+
+/* Copies from the next current sample on, to the end of the ring; the transfer-complete interrupt starts the next
+ * round 2.5 us before its first sample. Only while frames run. */
+void copyStart()
+{
+    Crit c;
+    copyStop();
+    const uint32_t cnt = TIM9->CNT_32;
+    const uint32_t tx  = txPos();
+    const uint32_t rx  = rxPos();
+    const SampleStep::Plan p = SampleStep::plan(cnt, rx, tx != rx, CFG_ACQ_PERIOD_CNT,
+                                                CFG_ACQ_CNV_HIGH_CNT + CFG_ACQ_DMA_LAT_CNT, CFG_ACQ_NS_CNT(CFG_TRIP_ARM_NS));
+    const uint32_t at = p.frame & kMask;
+    Dma2::go(kTrip, &s_acqRx[at], (uint16_t)((kN - at) / 2u));
+    TIM12->INTFR     = 0u;
+    TIM12->DMAINTENR = TIM_CC1DE;
+    uint32_t gone = TIM9->CNT_32 + CFG_ACQ_PERIOD_CNT - cnt;   /* counts spent here: well under one period */
+    gone          = gone >= CFG_ACQ_PERIOD_CNT ? gone - CFG_ACQ_PERIOD_CNT : gone;
+    const uint32_t at0 = kPair - 1u - (p.wait > kPair - 1u ? kPair - 1u : p.wait) + gone;
+    TIM12->CNT_32 = at0 > kPair - 2u ? kPair - 2u : at0;   /* late: the copy runs now, its sample is in */
+    TIM12->CTLR1  = TIM_CEN;
+}
+
+/* The limit counts once 'frames' more frames are in: TIM10 CH1 fires then (it counts frame periods). */
+void blankFor(uint32_t frames)
+{
+    s_wBlank = true;
+    RangeTrip::limit(0xFFFFu);
+    RangeTrip::clearSample();
+    TIM10->CH1CVR_32 = TIM10->CNT_32 + frames;
+    TIM10->INTFR     = (uint16_t)~TIM_CC1IF;
+}
+
 void watchEnd(bool over)
 {
     const bool was = s_wOn;
     s_wOn = false;
-    TIM10->DMAINTENR = (uint16_t)(TIM10->DMAINTENR & ~TIM_CC1IE);   /* lost to a task write in progress: the handler repeats it */
-    if (was && over && s_wOver) {
-        s_wOver();
-    }
-}
-
-/* Next check CFG_ACQ_WATCH_FRAMES periods on. A late write would miss the match: then at once, by software. */
-void watchNext()
-{
-    const uint32_t at = TIM10->CNT_32 + CFG_ACQ_WATCH_FRAMES;
-    TIM10->CH1CVR_32  = at;
-    if ((int32_t)(TIM10->CNT_32 - at) >= 0) {
-        TIM10->SWEVGR = TIM_CC1G;
+    if (was) {
+        copyStop();
+        if (over && s_wOver) {
+            s_wOver();
+        }
     }
 }
 
@@ -274,6 +313,7 @@ RangeCmp::Range physRange()
     }
     switch (ChargePump::holdNow()) {
     case ChargePump::Hold::Mid:
+    case ChargePump::Hold::Fine:
     case ChargePump::Hold::Step: return RangeCmp::Range::Mid;
     case ChargePump::Hold::High: return RangeCmp::Range::High;
     case ChargePump::Hold::Low:  return RangeCmp::Range::Low;
@@ -446,6 +486,7 @@ void hwStart()
 void teardown(bool spi)
 {
     watchEnd(true);   /* F20: no samples, no hold */
+    copyStop();
     TIM9->DMAINTENR = 0u;
     TIM9->CTLR1     = 0u;
     TIM10->CTLR1    = 0u;
@@ -517,6 +558,11 @@ void onPark()
     s_pauseP0   = TIM10->CNT_32;
     s_pauseUs   = micros();
     s_state     = St::PauseReq;
+    if (s_wOn) {
+        copyStop();   /* no samples while the DAC has the bus; onDacDone() starts it again */
+        s_wBlank = true;
+        RangeTrip::limit(0xFFFFu);
+    }
     TIM9->INTFR     = (uint16_t)~TIM_UIF;
     TIM9->DMAINTENR = TIM_UIE;
 }
@@ -539,13 +585,15 @@ void onDacDone()
             s_resFull++;
         }
         s_lastResume    = at;
-        s_wSkip         = CFG_ACQ_RESUME_DROP + 1u;
         s_pausedPeriods = s_pausedPeriods + (TIM10->CNT_32 - s_pauseP0);
         s_pauses        = s_pauses + 1u;
         s_state         = s_pauseFrom;
         cnvRun();
         TIM9->INTFR     = (uint16_t)~TIM_CC3IF;
         TIM9->DMAINTENR = TIM_CC3DE;
+        if (s_wOn) {
+            blankFor(CFG_ACQ_RESUME_DROP + 1u);   /* the first frames after a pause are not current samples */
+        }
     }
 }
 
@@ -613,6 +661,13 @@ void process(uint32_t i)
         return;
     }
     statAdd(s_stat[ch], code);
+    if (ch == CFG_ADC_CH_LDO_VOLT) {
+        const uint16_t both = code < s_outPrev ? code : s_outPrev;
+        s_outHi   = both > s_outHi ? both : s_outHi;
+        s_outPrev = code;
+        s_outLast = code;
+        s_outN++;
+    }
     if (ch <= CFG_ADC_CH_SHUNT_20MR) {
         s_curSumNa += naOf(ch, code);
         s_curN++;
@@ -1021,37 +1076,26 @@ extern "C" void DMA1_Channel8_IRQHandler(void)
     }
 }
 
-/* TIM10 CH1: the F20 sample watch, every CFG_ACQ_WATCH_FRAMES sample periods, only while armed. */
+/* TIM10 CH1: the samples of the new range are in (blankFor): the copy starts and the limit counts. */
 extern "C" void TIM10_IRQHandler(void) __attribute__((interrupt("WCH-Interrupt-fast")));
 extern "C" void TIM10_IRQHandler(void)
 {
     TIM10->INTFR = (uint16_t)~TIM_CC1IF;
-    if (!s_wOn) {
-        watchEnd(false);
-        return;
+    if (!s_wOn || !s_wBlank || (s_state != St::Run && s_state != St::Probe)) {
+        return;   /* in a DAC pause: onDacDone() blanks again */
     }
-    watchNext();
-    const uint32_t rx = rxPos();
-    if (rx == s_wAt) {
-        if (++s_wIdle > CFG_ACQ_WATCH_IDLE) {
-            watchEnd(true);   /* no data: the comparators take over */
-        }
-        return;
-    }
-    s_wIdle = 0u;
-    const uint16_t lim  = s_wLimit;
-    const uint16_t word = wordFor(CFG_ADC_CH_SHUNT_200R);
-    bool           over = false;
-    for (uint32_t i = s_wAt; i != rx; i = (i + 1u) & kMask) {
-        if (s_wSkip != 0u) {
-            s_wSkip = s_wSkip - 1u;
-        } else if (s_acqRx[i] >= lim && s_acqTx[(i - s_lag) & kMask] == word) {
-            over = true;
-        }
-    }
-    s_wAt = rx;
-    if (over) {
-        watchEnd(true);
+    s_wBlank = false;
+    copyStart();
+    RangeTrip::limit(s_wLimit);
+}
+
+/* The copy reached the end of the ring: the next round starts at the beginning. */
+extern "C" void DMA2_Channel5_IRQHandler(void) __attribute__((interrupt("WCH-Interrupt-fast")));
+extern "C" void DMA2_Channel5_IRQHandler(void)
+{
+    DMA2->INTFCR = Dma2::all(kTrip);
+    if (s_wOn && !s_wBlank) {
+        copyStart();
     }
 }
 
@@ -1091,7 +1135,21 @@ PA_COLD Ladder::Status begin()
     muxSet(kRx, CFG_DMAMUX_PARK);
     DMA1->INTFCR = Dma::all(kTx) | Dma::all(kRx);
     NVIC_EnableIRQ(TIM9_IRQn);
-    NVIC_EnableIRQ(TIM10_IRQn);   /* F20 sample watch */
+    /* F20: TIM12 CH1 asks for one copy every 2 frames. MSIZE 32, PSIZE 16: the even frame of each ring pair goes out,
+     * the voltage frame beside it does not (RM Table 10-1, 32 to 16: the low half). */
+    RCC_HB2PeriphClockCmd(RCC_HB2Periph_TIM12, ENABLE);
+    TIM12->CTLR1     = 0u;
+    TIM12->DMAINTENR = 0u;
+    TIM12->PSC       = 0u;
+    TIM12->ATRLR_32  = kPair - 1u;
+    TIM12->CH1CVR_32 = kPair - 1u;
+    TIM12->SWEVGR    = TIM_UG;
+    Dma2::setup(kTrip, CFG_DMAREQ_TIM12_CH1, RangeTrip::sampleReg(), true, false, 2u, DMA_Priority_VeryHigh);
+    Dma2::ch(kTrip)->CFGR = (Dma2::ch(kTrip)->CFGR & ~DMA_CFGR1_MSIZE) | DMA_CFGR1_MSIZE_1 | DMA_CFGR1_TCIE;
+    NVIC_EnableIRQ(DMA2_Channel5_IRQn);
+    /* CC1 stays enabled for good: Logic rewrites this register in task(), a change from an interrupt could be lost */
+    TIM10->DMAINTENR = (uint16_t)(TIM10->DMAINTENR | TIM_CC1IE);
+    NVIC_EnableIRQ(TIM10_IRQn);
     NVIC_EnableIRQ(Dma::irq(kTx));
     NVIC_EnableIRQ(Dma::irq(kRx));
     s_state = St::Off;
@@ -1244,27 +1302,45 @@ bool takeCurrent(int32_t &ua)
     return true;
 }
 
-bool watch(uint16_t limit, void (*over)())
+bool takeOut(uint16_t &high, uint16_t &last)
 {
-    if (!s_plan || s_state == St::Stopping) {
+    if (s_outN == 0u) {
         return false;
     }
-    Crit c;
-    s_wOver  = over;
-    s_wLimit = limit;
-    s_wAt    = rxPos();
-    s_wIdle  = 0u;
-    s_wSkip  = 0u;
-    s_wOn    = true;
-    TIM10->INTFR     = (uint16_t)~TIM_CC1IF;
-    TIM10->DMAINTENR = (uint16_t)(TIM10->DMAINTENR | TIM_CC1IE);
-    watchNext();
+    high    = s_outHi;
+    last    = s_outLast;
+    s_outN  = 0u;
+    s_outHi = 0u;
     return true;
 }
 
-void watchLimit(uint16_t limit) { s_wLimit = limit; }
+bool watch(uint16_t limit, void (*over)())
+{
+    if (!s_plan || s_state == St::Stopping || (s_lag & 1u) != 0u || !RangeTrip::ok()) {
+        return false;   /* an odd lag would put the current samples in the odd frames */
+    }
+    Crit c;
+    copyStop();
+    s_wOver  = over;
+    s_wLimit = limit;
+    s_wOn    = true;
+    RangeTrip::arm();
+    blankFor(CFG_ACQ_FILL_GUARD + s_lag + 2u);   /* until then the ring still holds the old channel */
+    return true;
+}
+
+void watchLimit(uint16_t limit)
+{
+    Crit c;
+    s_wLimit = limit;
+    if (s_wOn && !s_wBlank) {
+        RangeTrip::limit(limit);
+    }
+}
 
 void unwatch() { watchEnd(false); }
+
+void tripped() { watchEnd(true); }
 
 void rangeChanged()
 {
