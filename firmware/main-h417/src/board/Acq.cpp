@@ -132,6 +132,8 @@ volatile uint32_t s_resHead;
 uint32_t          s_resTail;
 uint32_t          s_resFull;
 volatile uint32_t s_lastResume;
+volatile bool     s_resume;             /* the DAC frame is done: the next update on the right half of the pump starts frames */
+uint32_t          s_pumpPhase = CFG_ACQ_NS_CNT(CFG_PUMP_PHASE_NS);
 
 /* probe */
 uint32_t          s_probeAt;
@@ -151,6 +153,19 @@ uint32_t          s_contFrom;            /* S16: first frame of the unbroken str
 
 /* window for 'acq stats' */
 uint32_t          s_winUs, s_winPeriods, s_winFrames, s_winPauses, s_winPaused, s_winGaps;
+/* 'acq noise': block means of the current channel, every sample, one block length per output rate */
+struct Block {
+    int32_t  acc;
+    uint32_t k, n;    /* samples in the open block, blocks done */
+    int64_t  sum;     /* of the block sums, each from s_nzRef */
+    uint64_t sum2;
+};
+constexpr uint16_t kNzLen[] = CFG_ACQ_NOISE_LEN;
+constexpr uint8_t  kNzN     = (uint8_t)(sizeof(kNzLen) / sizeof(kNzLen[0]));
+Block             s_nz[kNzN];
+uint32_t          s_nzMs, s_nzT0;        /* window length, 0 = off */
+uint16_t          s_nzRef;
+uint8_t           s_nzCh = CFG_ADC_CHANNELS;   /* channel of the blocks, CFG_ADC_CHANNELS = none yet */
 /* gap check */
 uint32_t          s_gcMs, s_gcP, s_gcF, s_gcPa, s_gcN;
 
@@ -415,6 +430,20 @@ void resetCounters()
     memset(s_stat, 0, sizeof(s_stat));
 }
 
+/* The pump timer on the same clock as TIM9, two frames per pump period: even frames (current) always at s_pumpPhase.
+ * Set once at the start; the two timers never drift. */
+void lockPump()
+{
+    Crit           c;
+    const uint32_t a = TIM9->CNT_32;
+    uint32_t       p = TIM10->CNT_32;
+    const uint32_t b = TIM9->CNT_32;
+    if (b < a) {
+        p = TIM10->CNT_32;   /* a new period began between the two */
+    }
+    ChargePump::align(b + (p & 1u) * CFG_ACQ_PERIOD_CNT + s_pumpPhase);
+}
+
 void windowReset()
 {
     Crit c;
@@ -477,6 +506,8 @@ void hwStart()
     TIM9->INTFR     = 0u;                        /* write 0 clears: no stale CC3 request */
     TIM9->DMAINTENR = TIM_CC3DE;                 /* CC3 (CNV fall) starts each frame */
     TIM9->CTLR1     = TIM_ARPE | TIM_CEN;
+    s_resume = false;
+    lockPump();
     windowReset();
     s_gcMs = millis();
     s_gcP = s_gcF = s_gcPa = s_gcN = 0u;
@@ -551,7 +582,7 @@ void onPark()
     Crit     c;
     const St st = s_state;
     if (st != St::Probe && st != St::Run) {
-        return;   /* stopping: Spi2::unlend() sends it */
+        return;   /* stopping: Spi2::unlend() sends it. Paused (frames not back yet): the update interrupt sends it */
     }
     TIM9->DMAINTENR = 0u;
     s_pauseFrom = st;
@@ -567,7 +598,7 @@ void onPark()
     TIM9->DMAINTENR = TIM_UIE;
 }
 
-/* The DAC frame is done (Spi2's DMA interrupt): 16-bit mode back, RX DMA request back, frames on. */
+/* The DAC frame is done (Spi2's DMA interrupt). The TIM9 update interrupt starts the frames, at most 2 periods later. */
 void onDacDone()
 {
     if (s_state != St::Paused) {
@@ -575,9 +606,35 @@ void onDacDone()
     }
     spiAcqMode();
     muxSet(kRx, CFG_DMAREQ_SPI2_RX - 1u);
+    s_resume        = true;
+    TIM9->INTFR     = (uint16_t)~TIM_UIF;
+    TIM9->DMAINTENR = TIM_UIE;
+}
+
+/* TIM9 update after a DAC frame: frames on. Even frames stay in even periods,
+ * so every current sample keeps its place in the pump period (lockPump). */
+void resumeFrames()
+{
+    if (Spi2::parked()) {   /* another DAC write came first */
+        s_resume        = false;
+        s_pauseUs       = micros();
+        TIM9->DMAINTENR = 0u;
+        muxSet(kRx, CFG_DMAMUX_PARK);
+        Spi2::runParked(onDacDone);
+        return;
+    }
     {
         Crit           c;
         const uint32_t at = txAbsLocked();
+        const uint32_t a  = TIM9->CNT_32;
+        const uint32_t p  = TIM10->CNT_32;
+        const uint32_t b  = TIM9->CNT_32;
+        const bool     early = b + CFG_ACQ_DMA_LAT_CNT <= CFG_ACQ_CNV_HIGH_CNT;     /* first frame in this period */
+        const bool     late  = b > CFG_ACQ_CNV_HIGH_CNT && b + CFG_ACQ_DMA_LAT_CNT <= CFG_ACQ_PERIOD_CNT;   /* in the next */
+        if (b < a || (!early && !late) || ((p + (late ? 1u : 0u)) ^ at) & 1u) {
+            return;   /* too close to the CNV fall, or the other half of the pump: next update */
+        }
+        s_resume = false;
         if (s_resHead - s_resTail < CFG_ACQ_RESUMES) {
             s_res[s_resHead & (CFG_ACQ_RESUMES - 1u)] = at;
             s_resHead                                 = s_resHead + 1u;
@@ -620,6 +677,28 @@ void statAdd(Stat &s, uint16_t code)
     if (code < s.mn) s.mn = code;
     if (code > s.mx) s.mx = code;
     s.n++;
+}
+
+/* One current sample into every open block. A channel change starts the blocks over. */
+void noiseAdd(uint8_t ch, uint16_t code)
+{
+    if (ch != s_nzCh) {
+        memset(s_nz, 0, sizeof(s_nz));
+        s_nzCh  = ch;
+        s_nzRef = code;
+    }
+    const int32_t d = (int32_t)code - (int32_t)s_nzRef;
+    for (uint8_t j = 0u; j < kNzN; j++) {
+        Block &b = s_nz[j];
+        b.acc += d;
+        if (++b.k >= kNzLen[j]) {
+            b.sum += b.acc;
+            b.sum2 += (uint64_t)((int64_t)b.acc * b.acc);
+            b.n++;
+            b.acc = 0;
+            b.k   = 0u;
+        }
+    }
 }
 
 void process(uint32_t i)
@@ -669,6 +748,9 @@ void process(uint32_t i)
         s_outN++;
     }
     if (ch <= CFG_ADC_CH_SHUNT_20MR) {
+        if (s_nzMs != 0u) {
+            noiseAdd(ch, code);
+        }
         s_curSumNa += naOf(ch, code);
         s_curN++;
     }
@@ -772,7 +854,9 @@ void produce()
             s_req.auxPlaced = false;   /* its sample was dropped (a pause): place it again */
         }
         if (!s_req.auxPlaced) {
-            uint32_t f = tx + CFG_ACQ_FILL_GUARD;
+            /* A fresh position: after a late pass the fill above writes hundreds of words, and a frame 8 ahead of the
+             * old one may be out already. Its IN3 sample would then be tagged IN4 (HW-26 26.16: false supply drop). */
+            uint32_t f = txAbsLocked() + CFG_ACQ_FILL_GUARD;
             f |= 1u;   /* an odd (IN3) frame */
             s_acqTx[f & kMask] = wordFor(s_req.ch);
             s_req.auxPlaced    = true;
@@ -963,6 +1047,44 @@ void cmdStats()
     windowReset();
 }
 
+/* The window is over: one line per output rate, then off. */
+PA_COLD void noisePrint()
+{
+    s_nzMs = 0u;
+    if (s_nzCh >= CFG_ADC_CHANNELS) {
+        Debug::printf("  noise: no current samples\r\n");
+        return;
+    }
+    for (uint8_t j = 0u; j < kNzN; j++) {
+        const Block &b = s_nz[j];
+        if (b.n < 2u) {
+            continue;
+        }
+        const int64_t  meanM = b.sum * 1000 / (int64_t)b.n;   /* milli-codes x block length */
+        const uint64_t e2    = (b.sum2 / b.n) * 1000000u + (b.sum2 % b.n) * 1000000u / b.n;
+        const int64_t  var   = (int64_t)e2 - meanM * meanM;
+        const int64_t  nv    = nvOfMilli((int64_t)isqrt64(var > 0 ? (uint64_t)var : 0u)) / (int64_t)kNzLen[j];
+        char           r[24];
+        physical(r, sizeof(r), s_nzCh, nv, false);
+        Debug::printf("  noise IN%u %lu SPS n %lu  %lu nV rms  I rms %s\r\n", s_nzCh,
+                      (unsigned long)(CFG_ACQ_SPS / 2u / kNzLen[j]), (unsigned long)b.n, (unsigned long)nv, r);
+    }
+    Debug::printf("  noise end\r\n");
+}
+
+PA_COLD void cmdNoise(const char *arg)
+{
+    const unsigned long ms = strtoul(arg, nullptr, 10);
+    if (ms < CFG_ACQ_NOISE_MIN_MS || ms > CFG_ACQ_NOISE_MAX_MS) {
+        Debug::printf("  acq noise <%u..%u ms>\r\n", (unsigned)CFG_ACQ_NOISE_MIN_MS, (unsigned)CFG_ACQ_NOISE_MAX_MS);
+        return;
+    }
+    s_nzCh = CFG_ADC_CHANNELS;   /* the first sample starts the blocks */
+    s_nzT0 = millis();
+    s_nzMs = (uint32_t)ms;
+    Debug::printf("  noise: measuring %lu ms\r\n", ms);
+}
+
 PA_COLD void cmdAcq(uint8_t argc, char **argv)
 {
     if (argc < 2 || strcmp(argv[1], "status") == 0) {
@@ -980,8 +1102,10 @@ PA_COLD void cmdAcq(uint8_t argc, char **argv)
         Debug::printf("  acq stopping\r\n");
     } else if (strcmp(argv[1], "stats") == 0) {
         cmdStats();
+    } else if (strcmp(argv[1], "noise") == 0 && argc >= 3) {
+        cmdNoise(argv[2]);
     } else {
-        Debug::printf("  acq start|stop|status|stats\r\n");
+        Debug::printf("  acq start|stop|status|stats|noise <ms>\r\n");
     }
 }
 
@@ -1017,6 +1141,9 @@ PA_COLD void cmdLog(uint8_t argc, char **argv)
 
 void logTask()
 {
+    if (s_nzMs != 0u && (uint32_t)(millis() - s_nzT0) >= s_nzMs) {
+        noisePrint();
+    }
     uint8_t lines = 0u;
     while (s_logN != 0u && lines < CFG_ACQ_LOG_LINES_PASS && DbgUart::room() > CFG_DEBUG_LINE_MAX) {
         const uint32_t w    = s_acqLog[s_logPos];
@@ -1104,6 +1231,10 @@ extern "C" void TIM9_IRQHandler(void) __attribute__((interrupt("WCH-Interrupt-fa
 extern "C" void TIM9_IRQHandler(void)
 {
     TIM9->INTFR = (uint16_t)~TIM_UIF;
+    if (s_state == St::Paused && s_resume) {
+        resumeFrames();
+        return;
+    }
     if (s_state != St::PauseReq) {
         TIM9->DMAINTENR &= (uint16_t)~TIM_UIE;
         return;
@@ -1340,6 +1471,14 @@ void watchLimit(uint16_t limit)
 
 void unwatch() { watchEnd(false); }
 
+PA_COLD void pumpPhase(uint32_t ns)
+{
+    s_pumpPhase = CFG_ACQ_NS_CNT(ns);
+    if (running()) {
+        lockPump();
+    }
+}
+
 void tripped() { watchEnd(true); }
 
 void rangeChanged()
@@ -1373,7 +1512,7 @@ void rangeChanged()
 }
 
 PA_COLD_DATA const Console::Cmd cmds[] = {
-    {"acq", "acq start|stop|status|stats: TPC51701 stream", cmdAcq},
+    {"acq", "acq start|stop|status|stats|noise <ms>: TPC51701 stream", cmdAcq},
     {"log", "log <n>: the last n acquisition samples", cmdLog},
 };
 const uint8_t kCmdCount = (uint8_t)(sizeof(cmds) / sizeof(cmds[0]));

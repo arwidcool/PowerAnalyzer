@@ -59,9 +59,9 @@ int main()
     row("  quiet budget", CFG_ACQ_QUIET_CNT, "cnt", CFG_ACQ_QUIET_CNT * 1000u / mhz >= CFG_ACQ_QUIET_NS, ">= 200 ns");
     row("  sum", used, "cnt", used <= CFG_ACQ_PERIOD_CNT, "<= period");
     row("TIM11 pump period", CFG_HCLK_HZ / CFG_PUMP_HZ, "cnt",
-        CFG_HCLK_HZ % CFG_PUMP_HZ == 0u && CFG_HCLK_HZ / CFG_PUMP_HZ <= 65536u, "250 kHz exact");
+        CFG_HCLK_HZ % CFG_PUMP_HZ == 0u && CFG_HCLK_HZ / CFG_PUMP_HZ <= 65536u, "400 kHz exact");
     row("  pump high", CFG_HCLK_HZ / CFG_PUMP_HZ * CFG_PUMP_DUTY_PCT / 100u, "cnt",
-        (CFG_HCLK_HZ / CFG_PUMP_HZ * CFG_PUMP_DUTY_PCT) % 100u == 0u, "15 % exact");
+        (CFG_HCLK_HZ / CFG_PUMP_HZ * CFG_PUMP_DUTY_PCT) % 100u == 0u, "16 % exact");
     row("ADC1/ADC2 ADCPRE", CFG_PUMP_ADCPRE_DIV, "div", true, "");
     row("  ADCCLK", CFG_PUMP_ADCCLK_HZ / 1000000u, "MHz",
         CFG_PUMP_ADCCLK_HZ >= CFG_ADCCLK_MIN_HZ && CFG_PUMP_ADCCLK_HZ <= CFG_ADCCLK_MAX_HZ, "14..80 (DS T3-48)");

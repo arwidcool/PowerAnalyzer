@@ -2,6 +2,7 @@
 #include "board/Acq.h"
 #include "system/Fmt.h"
 
+#include <stdlib.h>
 #include <string.h>
 
 #include "board/OutCurrent.h"
@@ -10,6 +11,7 @@
 #include "board/RangeCmp.h"
 #include "board/RangeTrip.h"
 #include "board/Relay.h"
+#include "board/SourceEnable.h"
 #include "system/Arduino_h417.h"
 #include "system/Debug.h"
 
@@ -20,14 +22,19 @@
 namespace {
 
 bool              s_pump  = false;
+bool              s_test  = false;   /* 'pump test 1': by hand, until 'pump test 0' or a reset */
+enum class Up : uint8_t { Run, Pass, Fail };
+Up                s_up = Up::Run;    /* boot check */
+uint32_t          s_upMs, s_upMv, s_upTook;
 ChargePump::Range s_range = ChargePump::Range::Auto;
 volatile ChargePump::Hold s_hold = ChargePump::Hold::None;   /* chatter hold: the EXTI handler clears Mid */
 
 /* TIM11 counts HCLK, no prescaler: RM 3.3.1 Figure 3-2, TIM11 is clocked from HCLK (after FPRE) whichever core
  * programs it, so CFG_HCLK_HZ here on V5F too, not the 400 MHz V5F core clock. */
-constexpr uint32_t kTop  = CFG_HCLK_HZ / CFG_PUMP_HZ;                      /* counts per period: 400 / 800 */
-constexpr uint32_t kHigh = kTop * CFG_PUMP_DUTY_PCT / 100u;                 /* counts high: 60 / 120 */
+constexpr uint32_t kTop  = CFG_HCLK_HZ / CFG_PUMP_HZ;                      /* counts per period: 250 / 500 */
+constexpr uint32_t kHigh = kTop * CFG_PUMP_DUTY_PCT / 100u;                 /* counts high: 40 / 80 */
 static_assert(kTop <= 65536u, "pump period over the 16-bit timer");
+static_assert(kTop == 2u * CFG_ACQ_PERIOD_CNT, "pump period is not two ADC frames");
 static_assert(kTop * CFG_PUMP_DUTY_PCT % 100u == 0u, "pump duty is not a whole number of counts");
 static_assert(CFG_HCLK_HZ % CFG_PUMP_HZ == 0u, "pump period is not a whole number of timer counts");
 static_assert(kHigh > 0u && kHigh < kTop, "pump duty out of range");
@@ -44,7 +51,7 @@ const char *rangeName(ChargePump::Range r)
 
 PA_COLD void report()
 {
-    Debug::printf("  pump %s, range %s%s", s_pump ? "on (250 kHz, 15 %)" : "off", rangeName(s_range),
+    Debug::printf("  %spump %s, range %s%s", s_test ? "TEST MODE, " : "", s_pump ? "on (400 kHz, 16 %)" : "off", rangeName(s_range),
                   s_hold == ChargePump::Hold::Mid    ? ", held mid (chatter)"
                   : s_hold == ChargePump::Hold::High ? ", held high (chatter)"
                   : s_hold == ChargePump::Hold::Step ? ", held high, leaving via mid"
@@ -79,8 +86,20 @@ PA_COLD void cmdPump(uint8_t argc, char **argv)
                 Debug::printf("  refused: %s\r\n", why);
                 return;
             }
+        } else if (argc >= 3 && strcmp(argv[1], "test") == 0) {
+            s_test = strcmp(argv[2], "0") != 0;
+            if (!s_test && SourceEnable::cosOn()) {
+                ChargePump::pump(true);
+            }
+        } else if (argc >= 3 && strcmp(argv[1], "phase") == 0) {
+            const uint32_t ns = (uint32_t)strtoul(argv[2], nullptr, 0);
+            if (ns >= 1000000000u / CFG_PUMP_HZ) {
+                Debug::printf("  pump phase 0..%u ns\r\n", (unsigned)(1000000000u / CFG_PUMP_HZ - 1u));
+                return;
+            }
+            Acq::pumpPhase(ns);
         } else {
-            Debug::printf("  pump [0|1]\r\n");
+            Debug::printf("  pump [0|1|test 0|1|phase <ns>]\r\n");
             return;
         }
     }
@@ -129,10 +148,62 @@ void ChargePump::pump(bool on)
 
 bool ChargePump::pumpOn() { return s_pump; }
 
+bool ChargePump::testMode() { return s_test; }
+
+PA_COLD const char *ChargePump::notUp()
+{
+    uint32_t mv;
+    bool     sat;
+    if (s_test) {
+        return nullptr;
+    }
+    if (!s_pump) {
+        return "charge pump off";
+    }
+    if (!PumpMon::mv(mv, sat, CFG_PUMP_VMON_MAX_AGE_MS)) {
+        return "charge pump voltage not read";
+    }
+    return sat || mv >= CFG_PUMP_START_MIN_MV ? nullptr : "charge pump voltage low";
+}
+
+PA_COLD Ladder::Status ChargePump::upBegin()
+{
+    pump(true);
+    s_up   = Up::Run;
+    s_upMs = millis();
+    return Ladder::WAIT;
+}
+
+PA_COLD Ladder::Status ChargePump::upVerify(char *detail, size_t n)
+{
+    PumpMon::task();
+    if (s_up == Up::Run) {
+        const uint32_t dt  = millis() - s_upMs;
+        bool           sat = false;
+        (void)PumpMon::mv(s_upMv, sat, CFG_PUMP_VMON_MAX_AGE_MS);
+        if (!sat && s_upMv < CFG_PUMP_START_MIN_MV && dt < CFG_PUMP_TEST_MS) {
+            Fmt::format(detail, n, "pump on, waiting");
+            return Ladder::WAIT;
+        }
+        s_up     = sat || s_upMv >= CFG_PUMP_START_MIN_MV ? Up::Pass : Up::Fail;
+        s_upTook = dt;
+        pump(false);
+    }
+    char b[CFG_FIXED_WIDTH];
+    Fmt::format(detail, n, "CHR_PMP_VCC %s V in %lu ms, min %u.0 V", Debug::fixed(b, sizeof(b), (int32_t)s_upMv, 3),
+                (unsigned long)s_upTook, (unsigned)(CFG_PUMP_START_MIN_MV / 1000u));
+    return s_up == Up::Pass ? Ladder::OK : Ladder::FAIL;
+}
+
+void ChargePump::align(uint32_t cnt) { TIM11->CNT_32 = cnt % kTop; }
+
 const char *ChargePump::pumpOff()
 {
     /* Pump off drops both bypass FETs: load current is forced through the 200 R 0805 (TEST-PLAN hazard 1). */
     static char why[48];
+    if (SourceEnable::cosOn() && !s_test) {
+        return "output on: pump test 1 first";
+    }
     if (Relay::k1Closed()) {
         uint32_t ma;
         if (!OutCurrent::ma(ma, CFG_IOUT_MAX_AGE_MS)) {
@@ -314,7 +385,11 @@ PA_COLD Ladder::Status ChargePump::verify(char *detail, size_t n)
         return Ladder::FAIL;
     }
     if (pinModeRead(PIN_CHRG_PWM) != ALTERNATE || TIM11->CH1CVR_32 != (s_pump ? kHigh : 0u)) {
-        Fmt::format(detail, n, "CHRG_PWM not on TIM11 at %s", s_pump ? "15 %" : "duty 0");
+        Fmt::format(detail, n, "CHRG_PWM not on TIM11 at %s", s_pump ? "16 %" : "duty 0");
+        return Ladder::FAIL;
+    }
+    if (!RangeTrip::ok()) {
+        Fmt::format(detail, n, "range override failed its boot test");
         return Ladder::FAIL;
     }
     const Hold heldA  = s_hold;

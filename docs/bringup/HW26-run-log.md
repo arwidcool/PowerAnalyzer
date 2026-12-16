@@ -17,5 +17,35 @@ Board: main board V1.0 with HW-26 (18 nF in the `CV_OUT` branch) and HW-24 fitte
 | 26.10 | 1 to 15 V and back, K1 open, board reading (`volts_k1open.txt`) | `OUT+` +12 mV at 1 V to +31 mV at 15 V, no fault | PASS [V] | 12-16 |
 | 26.11 | K1 closed at 1 V, then K1 clicked 5 times at 2 V (`k1click.txt`) | first try read only noise: the Keithley leads were off. Then 2.0123 V on all 5 closings, no fault | K1 works [V] | 12-16 |
 | 26.12 | 1 to 15 V and back on the Keithley, K1 closed, no load, limit 100 mA (`volts.txt`; first try of 26.1 kept in `volts_26.1.txt`) | 1.0116, 2.0123, 3.3138, 5.0163, 8.0163, 10.0154, 12.0132, 15.0071; down 10.0146, 5.0164, 1.0118 V; spread 0.4 mV or less; no fault | PASS [V] | 12-16 |
+| 26.13 | false 24 V supply trip on voltage steps (`auxcatch*.txt`) | before: SUPPLY DROP, arg 9822 mV, on the first try. Cause: the stream read the supply from a stale DMA position after a DAC write. After the fix: 24 of 24 steps, 23.91-23.94 V | firmware, fixed, PASS [V] | 12-16 |
+| 26.14 | raw samples during DAC writes (`streamcheck.py`) | order strict, no zero codes, no outliers over 6 sigma, channels not correlated | the noise is not SPI data [V] | 12-16 |
+| 26.15 | LOW noise at 5 V, K1 open, pump at 250 kHz, not synced (`noise_k1open*.txt`) | 0.98-1.01 uA rms at 400 kSPS; pump off 0.644; before the rework 3.16 | better than before, over the 0.45 limit [V] | 12-16 |
+| 26.16 | pump 400 kHz, 16 %, synced to the ADC; phase sweep (`pumpsync.txt`) | 0.642-0.715 uA over the phases, best 600 ns; pump off 0.629 | pump noise gone from LOW [V] | 12-16 |
+| 26.17 | pump check at boot and before the LDO, running watch (fault 54), `pump test 0/1` | BOOT PASS 25 rungs, 9.735 V in 10 ms (min 7.0); OUT+ + 9.33 V at 15 V, + 9.37 at 5 V; `pump 0` refused with the LDO on, works in test mode | PASS [V]. LDO refusal and trip on a low pump: not tested | 12-16 |
+| 26.18 | forced ranges (`force.txt`) | `range low/mid/high`: pump voltage and IN0 do not change | FAIL [V]: forced ranges and F20 holds never reached the FETs. MID and HIGH in `noise_full.txt` and its LOW at 10 and 15 V are INVALID | 12-16 |
+| 26.19 | register test of TIM1 CH4 (OpenOCD, output off) | the pin follows as GPIO; as timer output only while the counter is clocked | cause: F20 kept the counter stopped [V] | 12-16 |
+| 26.20 | fix: TIM1 counts down from the limit, TIM3 reloads it every 40 ns; boot fails on a bad trip test (`noise_table.txt`) | BOOT PASS 25; IN0 0.380 V in LOW, 0.051 in MID, 0.050 in HIGH | PASS [V] | 12-16 |
+| 26.21 | noise, K1 open, MID and HIGH, 1 s each (`noise_table.txt`) | table below. LOW in this file is INVALID: 0.15 s rest, OUT+ still charging through 202 R | [V] | 12-16 |
+| 26.22 | LOW again, 2.5 s rest (`low_settle.txt`, `noise_low.txt`) | table below; 5 V 0.643 uA at 400 kSPS | FAIL against 0.45 uA [V]; rises with voltage, mostly under 1 kHz | 12-16 |
 
-Switch-on trip solved (26.9), 1-15 V PASS (26.12). Open: LOW noise (pass 0.45 uA or less at 400 kSPS, 5 V, 100 k pot); voltage step; ringing with 100 uF; load steps; shorts; range hold after S14 calibration.
+Noise, uA rms, K1 open, pump synced, 12-16 (26.21, 26.22) [V]:
+
+| Range | OUT+ | 400 kSPS | 200 kSPS | 50 kSPS | 10 kSPS | 1 kSPS | 100 SPS |
+|---|---|---|---|---|---|---|---|
+| LOW | 0 V | 0.172 | 0.123 | 0.06 | 0.029 | 0.009 | 0.003 |
+| LOW | 1 V | 0.496 | 0.477 | 0.448 | 0.406 | 0.296 | 0.123 |
+| LOW | 5 V | 0.643 | 0.612 | 0.579 | 0.545 | 0.401 | 0.169 |
+| LOW | 10 V | 1.03 | 0.996 | 0.963 | 0.938 | 0.706 | 0.343 |
+| LOW | 15 V | 1.66 | 1.62 | 1.59 | 1.57 | 1.24 | 0.736 |
+| MID | 0 V | 16.3 | 11.8 | 5.79 | 2.78 | 0.873 | 0.285 |
+| MID | 1 V | 27.4 | 24.3 | 18.3 | 7.56 | 1.08 | 0.279 |
+| MID | 5 V | 30.8 | 26.2 | 18.6 | 7.38 | 1.2 | 0.414 |
+| MID | 10 V | 37 | 30.5 | 20.3 | 7.62 | 1.4 | 0.577 |
+| MID | 15 V | 44.8 | 36.3 | 22.8 | 7.66 | 1.74 | 0.768 |
+| HIGH | 0 V | 1422 | 1001 | 492 | 223 | 71.7 | 22.4 |
+| HIGH | 1 V | 1408 | 997 | 485 | 220 | 68.6 | 22.7 |
+| HIGH | 5 V | 1885 | 1358 | 572 | 246 | 75.8 | 22.1 |
+| HIGH | 10 V | 2689 | 1972 | 717 | 281 | 86 | 27.5 |
+| HIGH | 15 V | 3492 | 2566 | 869 | 318 | 96.6 | 27.5 |
+
+Switch-on trip solved (26.9), 1-15 V PASS (26.12). Open: LOW noise 0.64 uA at 5 V against 0.45 (26.22); voltage step; ringing with 100 uF; load steps; shorts; range hold after S14 calibration.

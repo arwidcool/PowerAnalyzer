@@ -1,0 +1,79 @@
+## 5 V t=0.5 s 400000:1621.571 200000:1609.568 50000:1597.674 10000:1585.941 1000:1547.399 100:1492.783 uA
+## no answer to 'adc 3': 'a'
+acq stats
+  window 0.891 s: TIM9 set 800000 Hz, counted 799995 /s, frames 798463 /s, pauses 316 (1498 periods), gaps 0
+  IN0 INA_IN_HIGH n 219951 (246853 /s)  mean 0.339199 V  min 0.029258  max 0.452041  rms 0.065100 V
+      I mean 72.279 uA  min -5.205 uA  max 100.490 uA  rms 16.275 uA
+  IN2 INA_IN_LOW  n 135259 (151802 /s)  mean 0.047386 V  min 0.039939  max 0.066070  rms 0.002193 V
+      I mean -6.733 mA  min -25.350 mA  max 39.976 mA  rms 5.483 mA
+  IN3 LDO_VOLT    n 355106 (398538 /s)  mean 0.727834 V  min 0.005455  max 0.797195  rms 0.167843 V
+      OUT+ mean 4.7269 V  min 0.0354 V  max 5.1774 V  rms 1.0900 V
+  IN4 PSU_VMON    n 89 (99 /s)  mean 1.993612 V  min 1.992263  max 1.994628  rms 0.000572 V
+      24 V in mean 23.9254 V  min 23.9092 V  max 23.9376 V  rms 0.0068 V
+>  adc 0
+>   IN0 INA_IN_HIGH code  9186  0.350418 V
+ a dc 3
+>   IN3 LDO_VOLT    code 20237  0.771980 V  OUT+ 5.013 V
+range
+  pump on (400 kHz, 16 %), range low (both bypasses off, 202 R) | HIGH_CMP high, MID_CMP high: low, CHR_PMP_VCC 14.360 V (OUT+ + 9.347 V)
+> 
+## 5 V t=4.1 s 400000:632.534 200000:601.001 50000:567.484 10000:531.898 1000:394.288 100:162.377 uA
+## 5 V t=4.7 s 400000:660.667 200000:630.297 50000:598.677 10000:566.063 1000:443.543 100:212.517 uA
+## 5 V t=5.2 s 400000:659.456 200000:629.139 50000:597.486 10000:564.500 1000:431.520 100:183.510 uA
+## 5 V t=5.7 s 400000:682.678 200000:653.172 50000:622.378 10000:590.730 1000:470.926 100:220.676 uA
+## 5 V t=6.2 s 400000:634.031 200000:602.436 50000:569.137 10000:534.635 1000:404.979 100:153.885 uA
+## no answer to 'adc 3': 'a'
+acq stats
+  window 0.528 s: TIM9 set 800000 Hz, counted 799992 /frames 799992 /s, pauses 0 (0 periods), gaps 0
+  IN0 INA_IN_HIGH n 212246 (401429 /s)  mean 0.332622 V  min 0.320014  max 0.344581  rms 0.002539 V
+      I mean 70.635 uA  min 67.483 uA  max 73.625 uA  rms 0.634 uA
+  IN3 LDO_VOLT    n 212192 (401327 /s)  mean 0.772000 V  min 0.771598  max 0.772438  rms 0.000103 V
+      OUT+ mean 5.0137 V  min 5.0111 V  max 5.0166 V  rms 0.0006 V
+  IN4 PSU_VMON    n 53 (100 /s)  mean 1.993642 V  min 1.992301  max 1.994819  rms 0.000510 V
+      24 V in mean 23.9258 V  min 23.9097 V  max 23.9399 V  rms 0.0061 V
+>  adc 0
+>   IN0 INA_IN_HIGH code  8917  0.340156 V
+ a dc 3
+>   IN3 LDO_VOLT    code 20231  0.771751 V  OUT+ 5.012 V
+range
+  pump on (400 kHz, 16 %), range low (both bypasses off, 202 R) | HIGH_CMP high, MID_CMP high: low, CHR_PMP_VCC 14.300 V (OUT+ + 9.287 V)
+> 
+## 10 V t=0.5 s 400000:2801.161 200000:2788.711 50000:2777.244 10000:2768.496 1000:2701.339 100:2633.224 uA
+acq stats
+  window 3.936 s: TIM9 set 800000 Hz, counted 799998 /frames 799649 /s, pauses 315 (1519 periods), gaps 0
+  IN0 INA_IN_HIGH n 1439309 (365585 /s)  mean 0.341674 V  min 0.038642  max 0.512847  rms 0.026337 V
+      I mean 72.898 uA  min -2.859 uA  max 115.691 uA  rms 6.584 uA
+  IN2 INA_IN_LOW  n 135078 (34309 /s)  mean 0.044753 V  min 0.038528  max 0.053672  rms 0.001636 V
+      I mean -13.316 mA  min -28.878 mA  max 8.981 mA  rms 4.091 mA
+  IN3 LDO_VOLT    n 1573984 (399793 /s)  mean 0.922504 V  min 0.771484  max 1.554527  rms 0.297830 V
+      OUT+ mean 5.9912 V  min 5.0104 V  max 10.0959 V  rms 1.9342 V
+  IN4 PSU_VMON    n 394 (100 /s)  mean 1.993667 V  min 1.991920  max 1.995010  rms 0.000527 V
+      24 V in mean 23.9261 V  min 23.9051 V  max 23.9422 V  rms 0.0063 V
+>  adc 0
+>   IN0 INA_IN_HIGH code  9987  0.380973 V
+ adc 3
+>   IN3 LDO_VOLT    code 40408  1.541442 V  OUT+ 10.010 V
+ range
+  pump on (400 kHz, 16 %), range low (both bypasses off, 202 R) | HIGH_CMP low, MID_CMP high: mid, CHR_PMP_VCC 18.953 V (OUT+ + 8.942 V)
+> 
+## 10 V t=1.1 s 400000:1162.481 200000:1131.711 50000:1103.062 10000:1080.729 1000:865.206 100:627.466 uA
+## 10 V t=1.7 s 400000:1064.196 200000:1030.512 50000:998.670 10000:973.942 1000:724.353 100:363.962 uA
+## 10 V t=2.2 s 400000:1002.960 200000:967.255 50000:933.493 10000:906.939 1000:659.655 100:313.703 uA
+## 10 V t=2.7 s 400000:1031.427 200000:996.404 50000:963.047 10000:937.435 1000:714.493 100:390.319 uA
+## 10 V t=3.2 s 400000:983.305 200000:946.360 50000:911.354 10000:883.894 1000:615.448 100:283.529 uA
+acq stats
+  window 0.526 s: TIM9 set 800000 Hz, counted 799991 /s, frames 799993 /s, pauses 0 (0 periods), gaps 0
+  IN0 INA_IN_HIGH n 211244 (401423 /s)  mean 0.369922 V  min 0.349540  max 0.387535  rms 0.003916 V
+      I mean 79.960 uA  min 74.865 uA  max 84.363 uA  rms 0.979 uA
+  IN3 LDO_VOLT    n 211191 (401322 /s)  mean 1.541557 V  min 1.541061  max 1.542053  rms 0.000130 V
+      OUT+ mean 10.0116 V  min 10.0084 V  max 10.0148 V  rms 0.0008 V
+  IN4 PSU_VMON    n 53 (100 /s)  mean 1.993622 V  min 1.991996  max 1.994972  rms 0.000582 V
+      24 V in mean 23.9255 V  min 23.9060 V  max 23.9417 V  rms 0.0069 V
+>  adc 0
+>   IN0 INA_IN_HIGH code  9830  0.374984 V
+ adc 3
+>   IN3 LDO_VOLT    code 40409  1.541481 V  OUT+ 10.011 V
+ range
+  pump on (400 kHz, 16 %), range low (both bypasses off, 202 R) | HIGH_CMP low, MID_CMP high: mid, CHR_PMP_VCC 19.013 V (OUT+ + 9.003 V)
+> 
+## faults   live   : none   counts : supply_drop=3 fonts=8 acq=1 hse_lost=1    log    : 0 entries >  total 13.9 s

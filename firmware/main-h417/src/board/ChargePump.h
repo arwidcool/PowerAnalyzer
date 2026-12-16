@@ -1,7 +1,7 @@
 /*
  * board/ChargePump.h - the range-FET gate supply (CHRG_PWM, PE0) and the forced range selection.
  *
- * CHRG_PWM: TIM11 CH1 PWM, 250 kHz, 15 % high (notes/smu-autorange-comparators.md: high = delivery; the 15 % is
+ * CHRG_PWM: TIM11 CH1 PWM, 400 kHz, 16 % high, locked to the ADC frames (notes/smu-autorange-comparators.md: high = delivery; the 15 % is
  * load-bearing, a steady high burns the 470 R). Off = PE0 back to a GPIO driven low.
  * Range: MCU_OVERWRITE_MOS (PA11) high hands both bypass FETs to MOS_CTR1 (PA12) and MOS_CTR2 (PA10).
  * LOW on a control = bypass FET on [I] (same sense as the comparator outputs). The FETs only switch with the pump on.
@@ -44,6 +44,11 @@ public:
     static void  pump(bool on);        /* unconditional: safety paths */
     static const char *pumpOff();      /* console path: nullptr = off, else why refused */
     static bool  pumpOn();
+    static bool  testMode();           /* 'pump test 1': pump by hand, the output sequence leaves it alone */
+    static const char *notUp();        /* nullptr = up enough to turn the LDO on */
+    static Ladder::Status upBegin();   /* boot: pump on, voltage checked, pump off */
+    static Ladder::Status upVerify(char *detail, size_t n);
+    static void  align(uint32_t cnt);  /* the pump timer jumps to this count: Acq locks it to the samples */
     static void  range(Range r);
     static Range rangeNow();
 

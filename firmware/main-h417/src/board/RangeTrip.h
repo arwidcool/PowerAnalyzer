@@ -4,7 +4,8 @@
  * force(): the pin high or low (OC4M forced modes).
  * arm():   the pin follows a compare of the newest current sample against a limit, with no code in between:
  *   DMA2 ch5 (request TIM12 CH1, one per current sample, set up by Acq) copies the sample into TIM1 CH4CVR.
- *   TIM1's counter stands still at the limit. PWM mode 2: high while counter >= compare, so a sample over the limit
+ *   TIM1 counts down from the limit and TIM3 reloads it every CFG_TRIP_RELOAD_CNT clocks: the output only changes on a
+ *   counter clock. PWM mode 2: high while counter >= compare, so a sample over the limit
  *   takes the pin low and the comparators have the range.
  * The falling pin is its own interrupt (EXTI line 11, Ads1115's EXTI15_8 handler): it forces the pin low for good
  * before the next sample can raise it again, and tells Acq and RangeCmp.

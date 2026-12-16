@@ -130,11 +130,19 @@
 
 /* ============================================================ */
 /*  board/ChargePump - range-FET gate supply on CHRG_PWM (PE0)    */
-/*  notes/smu-autorange-comparators.md: 250 kHz, 15 % high        */
+/*  400 kHz, 16 % high, locked to the ADC stream                  */
 /* ============================================================ */
 #define CFG_TIM11_AF               13u  /* PE0 = TIM11_CH1 (DS pin table) */
-#define CFG_PUMP_HZ            250000u
-#define CFG_PUMP_DUTY_PCT          15u  /* load-bearing: R109 470 R burns at higher duty */
+/* Half the ADC rate and locked to it (owner 2026-12-16): each channel samples at one fixed point of the pump period, so
+ * the pump ripple is a constant offset, not noise. At 250 kHz it folded to 150 and 100 kHz (HW-26 26.14). */
+#define CFG_PUMP_HZ      (CFG_ACQ_SPS / 2u)
+/* 0.4 us high charges 3.3 nF through 33 R (0.11 us), 2.1 us low lifts it through 470 R (1.66 us): the most output.
+ * The 470 R takes about 115 mW of its 250 mW; a higher duty burns it. */
+#define CFG_PUMP_DUTY_PCT          16u
+#define CFG_PUMP_START_MIN_MV    7000u  /* with the LDO off: at boot and before EN_COS, the pump must reach this */
+#define CFG_PUMP_TEST_MS           50u  /* boot: up within this, a few CFG_PUMP_VMON_PERIOD_MS */
+#define CFG_PUMP_LOW_MS            25u  /* output on, under OUT+ + CFG_PUMP_K1_MIN_MV this long (two readings): output off */
+#define CFG_PUMP_PHASE_NS           600u  /* pump period time at a current sample, 200 ns after the pulse (HW-26 26.17); 'pump phase' tries others */
 
 /* ============================================================ */
 /*  board/Setpoints - S1: reference, VSET DAC8551, ISET MCU DAC1 */
@@ -405,7 +413,9 @@
 /* F20 range trip (board/RangeTrip.h): every current sample goes by DMA into TIM1's compare, TIM1 drives the pin */
 #define CFG_TIM1_AF                   1u  /* PA11 = TIM1_CH4 AF1 (DS pin table) [V] */
 #define CFG_TRIP_EXTI_BIT            11u  /* PA11's line: the pin falling is the trip interrupt */
-#define CFG_TRIP_TEST_LO            100u  /* boot test of the compare: one code under, at and over these limits */
+#define CFG_TRIP_RELOAD_CNT           8u  /* TIM3 reloads TIM1 this often: 40 ns, the limit is sharp to 8 codes (0.08 uA in LOW) */
+#define CFG_TRIP_SETTLE_READS        16u  /* pin reads after a register write in the boot test: over 2 reloads */
+#define CFG_TRIP_TEST_LO            100u  /* boot test of the compare: at and over these limits */
 #define CFG_TRIP_TEST_HI          40000u
 #define CFG_DMA2_TRIP_CH              5u  /* DMA2 ch5: current sample to TIM1 CH4CVR */
 #define CFG_DMAREQ_TIM12_CH1         57u  /* RM Table 10-2 */
@@ -578,8 +588,11 @@
 #define CFG_ACQ_PAUSE_MAX_US        200u  /* a DAC pause longer than this: fault, acquisition stops, the bus goes back */
 #define CFG_ACQ_START_TIMEOUT_MS     20u  /* the bus and the converter free within this, and the probe done */
 #define CFG_ACQ_GAP_CHECK_MS        100u  /* timer periods vs frames compared this often */
+#define CFG_ACQ_NOISE_LEN {1u, 2u, 8u, 40u, 400u, 4000u}   /* 'acq noise' block lengths: 400 k, 200 k, 50 k, 10 k, 1 k, 100 SPS */
+#define CFG_ACQ_NOISE_MIN_MS        100u
+#define CFG_ACQ_NOISE_MAX_MS      20000u
 #define CFG_ACQ_LOG_MAX            2048u  /* 'log' snapshot, 4 B a sample */
-#define CFG_ACQ_LOG_LINES_PASS        8u  /* 'log' lines queued per task() pass at most */
+#define CFG_ACQ_LOG_LINES_PASS        1u  /* 'log' lines queued per task() pass at most: 8 held the loop over 0.64 ms */
 #define CFG_DMA_ACQ_TX_CH             7u  /* DMA1 ch7: CFG words to SPI2 DATAR, on TIM9_CH3 */
 #define CFG_DMA_ACQ_RX_CH             8u  /* DMA1 ch8: SPI2 DATAR to the ring, circular */
 #define CFG_DMAREQ_TIM9_CH3          41u  /* RM Table 10-2 */

@@ -94,3 +94,10 @@ Board with jobs 1 to 6, no capacitor on the output, 1 us step, starting at the h
 4. 0.3 to 10 mA and 100 mA steps at 3.3 V and 15 V, scope on `OUT+`: compare with the table.
 5. `acq stats`: no lost frames while held.
 6. OVP trip with the stream running (S5 method).
+
+## Correction 12-16 (HW-26 run log 26.20)
+
+As first written the hold and every forced range did nothing: TIM1's counter stood still, and the CH32H417 works the
+output out again only on a counter clock, so `MCU_OVERWRITE_MOS` stayed low [V]. Now TIM1 counts down from the limit
+and TIM3 reloads it every 8 clocks (40 ns). The limit is sharp to 8 codes (0.08 uA in LOW). Boot fails when the boot
+test of the trip fails. Forced LOW, MID and HIGH reach the FETs [V]. The hold itself is not checked on the bench (S14).

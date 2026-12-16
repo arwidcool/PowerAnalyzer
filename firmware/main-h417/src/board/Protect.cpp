@@ -1,7 +1,10 @@
 #include "board/Protect.h"
 
 #include "board/Adc51701.h"
+#include "board/ChargePump.h"
+#include "board/Ovp.h"
 #include "board/ProtectLogic.h"
+#include "board/PumpMon.h"
 #include "board/RailMon.h"
 #include "board/Relay.h"
 #include "board/Setpoints.h"
@@ -29,6 +32,7 @@ uint32_t              s_foldLastMa;
 ProtectLogic::SupplyLow s_low;
 ProtectLogic::HeldFor   s_okLow;
 ProtectLogic::HeldFor   s_pgLow;
+ProtectLogic::HeldFor   s_pumpLow;
 bool                    s_pgSeen;
 bool                    s_latched;
 bool                    s_reqOpen;
@@ -67,6 +71,24 @@ void supplyTrip(const char *why)
     char a[12];
     Debug::printf("\r\n  SUPPLY DROP: %s, 24 V in %s V. K1 open, EN_COS low, VSET 0, EN_LMR low\r\n", why,
                   Debug::fixed(a, sizeof(a), (int32_t)mv, 3));
+}
+
+/* The range FETs lose their gate drive with the pump: the load would run through the 200 R shunt (hazard 1). */
+void pumpWatch(uint32_t now)
+{
+    uint32_t mv = 0u, out;
+    bool     sat = false;
+    const bool on   = SourceEnable::cosOn() && !ChargePump::testMode();
+    const bool have = on && PumpMon::mv(mv, sat, CFG_PUMP_VMON_MAX_AGE_MS);
+    const bool low  = on && (!have || (!sat && Ovp::outMv(out, CFG_PUMP_VMON_MAX_AGE_MS) && mv < out + CFG_PUMP_K1_MIN_MV));
+    if (!s_pumpLow.update(now, low, CFG_PUMP_LOW_MS)) {
+        return;
+    }
+    s_pumpLow.run = false;
+    safeOrder();
+    Fault::raise(FAULT_PUMP, (uint16_t)mv, faultRuntimeSeverity(FAULT_PUMP));
+    char a[12];
+    Debug::printf("\r\n  CHARGE PUMP LOW: %s V. K1 open, EN_COS low, VSET 0\r\n", Debug::fixed(a, sizeof(a), (int32_t)mv, 3));
 }
 
 void onVin(bool ok, uint8_t, uint16_t code, void *)
@@ -160,6 +182,7 @@ void Protect::task()
                      faultRuntimeSeverity(FAULT_HSE_LOST));
         Debug::print("\r\n  HSE LOST: clock not from the crystal. K1 open, EN_COS low, VSET 0, EN_LMR low\r\n");
     }
+    pumpWatch(now);
     if (!s_reqOpen && (uint32_t)(now - s_reqMs) >= CFG_SUPPLY_PERIOD_MS && Adc51701::read(CFG_ADC_CH_PSU, onVin, nullptr)) {
         s_reqOpen = true;
         s_reqMs   = now;

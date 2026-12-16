@@ -63,6 +63,7 @@ enum class Rung : uint8_t {
     Cal,   /* S14 */
     Usb,   /* S16 */
     Eth,
+    PumpUp,
     Count,
     None = Ladder::kNoRung
 };
@@ -100,6 +101,8 @@ PA_COLD_DATA constexpr L::Step L::kSteps[] = {   /* opt5: flash, read at boot an
   { r(Rung::Relay),     Phase::Core,  "relay",       L::Critical, r(Rung::Pins),    10, Relay::begin, Relay::verify,     nullptr,            nullptr           },
 /* --- test stage S7: CHR_PMP_VMON on ADC1 (VREFP = +2.5_VREF, so after the reference). Degraded: 'pump' says no reading -- */
   { r(Rung::PumpMon),   Phase::Core,  "pump vmon",   L::Degraded, r(Rung::Setpoints), CFG_PUMP_BOOT_BUDGET_MS, PumpMon::begin, PumpMon::verify, nullptr, nullptr },
+/* --- the pump itself: on, voltage read, off again, before anything can turn the output on (owner 2026-12-16) -------------- */
+  { r(Rung::PumpUp),    Phase::Core,  "pump up",     L::Degraded, r(Rung::PumpMon), CFG_PUMP_TEST_MS + 10u, ChargePump::upBegin, ChargePump::upVerify, nullptr, nullptr },
 /* --- test stage S8: HIGH_CMP and MID_CMP edges by interrupt. Degraded: read only, the comparators act in hardware ------- */
   { r(Rung::RangeCmp),  Phase::Core,  "range cmp",   L::Degraded, r(Rung::Pins),    10, RangeCmp::begin, RangeCmp::verify, nullptr,         nullptr           },
 /* --- test stage S12: TPC51701 acquisition, TIM9 CNV + DMA1 ch7/ch8. Idle until 'acq start'. Degraded: single reads stay -- */

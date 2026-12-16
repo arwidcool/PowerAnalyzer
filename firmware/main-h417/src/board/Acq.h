@@ -66,6 +66,7 @@ void rangeChanged();
 bool watch(uint16_t limit, void (*over)());
 void watchLimit(uint16_t limit);
 void unwatch();
+void pumpPhase(uint32_t ns);   /* where in the pump period the current is sampled */
 void tripped();   /* the EXTI handler: MCU_OVERWRITE_MOS fell */
 
 extern const Console::Cmd cmds[];

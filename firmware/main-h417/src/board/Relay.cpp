@@ -245,7 +245,7 @@ void Relay::task()
     const uint32_t now = millis();
     const bool     cos = SourceEnable::cosOn();
     if (s_prevCos && !cos) {
-        ChargePump::pump(false);   /* F28 28.32: output off is the safe state, the range FETs need no gate drive with K1 open */
+        if (!ChargePump::testMode()) ChargePump::pump(false);   /* F28 28.32: output off is the safe state, the range FETs need no gate drive with K1 open */
         if (s_auto) {
             s_autoPend = true;     /* the hook: EN_COS fell, whatever the cause */
             s_autoMs   = now;

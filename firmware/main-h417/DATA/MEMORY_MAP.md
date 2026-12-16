@@ -91,7 +91,8 @@ DMA2 ch1 display (V3F), ch2/ch3 panel UART, ch4 trigger, ch5 range trip (F20); c
 
 | Item | Where | Size | Note |
 |---|---|---|---|
-| TIM1 | peripheral | CH4 only, counter stopped | drives `MCU_OVERWRITE_MOS` (PA11, AF1) from boot on. CNT = limit, CH4CVR = newest sample |
+| TIM3 | peripheral | no channel | reloads TIM1 every 8 clocks (TRGO = update, TIM1 ITR2) |
+| TIM1 | peripheral | CH4 only, counts down from the limit |  drives `MCU_OVERWRITE_MOS` (PA11, AF1) from boot on. ATRLR = limit + 8, CH4CVR = newest sample |
 | TIM12 | peripheral | CH1 | one DMA request per current sample (every 2 frames) |
 | DMA2 ch5 | `s_acqRx` to TIM1 CH4CVR | no own buffer | 32-bit read, 16-bit write: the current frame of each pair. One interrupt per ring (20 ms) |
 | EXTI line 11 | `EXTI15_8` | | the pin falling: latches the release |

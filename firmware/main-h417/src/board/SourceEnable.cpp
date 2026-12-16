@@ -85,7 +85,7 @@ const char *SourceEnable::cos(bool on)
     if (on) {
         if (s_cos) return nullptr;                  /* already on */
         if (const char *why = cosGate()) return why;
-        ChargePump::pump(true);   /* F28: the range FETs need it before K1 closes (hazard 1); up by the self-test's end */
+        if (!ChargePump::testMode()) ChargePump::pump(true);   /* F28: the range FETs need it before K1 closes (hazard 1); up by the self-test's end */
         return SelfTest::requestEnable();           /* EN_COS follows in cosApply() if the test passes */
     }
     digitalWrite(PIN_EN_COS, LOW);
@@ -97,6 +97,7 @@ const char *SourceEnable::cos(bool on)
 const char *SourceEnable::cosApply()
 {
     if (const char *why = cosGate()) return why;
+    if (const char *why = ChargePump::notUp()) return why;   /* owner 2026-12-16: pump voltage checked before the output */
     digitalWrite(PIN_EN_COS, HIGH);
     s_cos = true;
     return nullptr;
