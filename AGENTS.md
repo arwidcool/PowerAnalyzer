@@ -52,7 +52,8 @@ Same structure as the Water Meter firmware projects:
 | `src/board/` | V5F: one module per rung: `begin()`, `verify()` that reads the hardware back, console commands |
 | `src/v5f/` | V5F, the main core: `main.cpp`, `App`, `DisplayLink` (mailbox side), `board_faults.cpp` |
 | `src/v5f/Ladder.cpp` | THE ORDER: the boot rungs on one screen. Append only |
-| `src/v3f/` | V3F: boot, wake V5F, then the display (`Panel`, `LcdBus_h417`) and the SD font load (`SdCard`, `Fat32`, `SdFonts`) |
+| `src/v3f/` | V3F: boot, wake V5F, then the display (`Panel`, `LcdBus_h417`) and the SD font load (`SdCard`, `Fat32`, `SdFonts`) and SD clips (`Play`) |
+| `src/net/` | V5F network stack, portable: TCP/IP, SCPI, HiSLIP, services. Board driver `src/board/Eth`. Test `test/net/run.sh` (WSL) after every change |
 | `src/display/` | portable display code (also built by `pc/`): Gfx, Ili9488, FontPack, Home, TestScreens |
 | `src/shared/` | in both images: the mailbox, GPIO helpers |
 | `include/shared_mailbox.hpp` | the cross-core interface. `DATA/DUAL_CORE.md` section 0 |

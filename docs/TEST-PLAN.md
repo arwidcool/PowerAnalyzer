@@ -71,7 +71,7 @@ Order: S1 to S11 the analog output, S12 to S14 measurement and calibration, S15 
 | S16 | USB 3.0 link and streaming | 24 V | 0.5 A | none |
 | S17 | Front-panel link and display | 24 V via panel | 1 A | none |
 | S18 | Logic port and trigger | 24 V | 0.5 A | signal generator |
-| S19 | EEPROM, SD, Ethernet, flash | 24 V | 0.5 A | none |
+| S19 | EEPROM, SD, Ethernet | 24 V | 0.5 A | none |
 
 Supply limits are for steady state. The rails need about 4.4 A inrush for 55-65 ms at 24 V (RC §6) [V]. Use the MAN stage 2 procedure to start, then set the stage limit.
 
@@ -421,9 +421,9 @@ UART2 `TX_TO_DISPLAY` (PA2) / `RX_FROM_DISPLAY` (PA3), 1 Mbaud hello, then key e
 
 `OE_LL` (PC0), `OE_BUF` (PF12), `TRIG_MCU` (PF7), `TRIG_DIR` (PC2). Trigger connector is a 2-pin terminal with 220 Ω and TVS [V NL], see C9. Check level translation at 1.8, 3.3 and 5 V with the signal generator.
 
-### S19. EEPROM, SD, Ethernet, external flash
+### S19. EEPROM, SD, Ethernet
 
-Read IDs and a write/read pattern on each. No analog risk.
+EEPROM: IDs and a write/read pattern. Ethernet and SD clips: the 6 checks in `firmware/main-h417/reports/S19-ethernet-sd-report.md`. No analog risk before check 5.
 
 ---
 

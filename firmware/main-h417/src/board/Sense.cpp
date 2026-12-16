@@ -85,22 +85,9 @@ void onScan(bool ok, void *)
 PA_COLD void cmdSense(uint8_t argc, char **argv)
 {
     if (argc >= 2 && (argv[1][0] == '0' || argv[1][0] == '1')) {
-        if (argv[1][0] == '1') {
-            if (!Ads1115::up()) {
-                Debug::print("  ADS1115 down\r\n");
-                return;
-            }
-            if (s_mode == Mode::Off) {
-                s_mode     = Mode::Idle;
-                s_started  = false;
-                s_lostBase = Ads1115::streamLost();
-                s_changeMs = millis();
-            }
-        } else {
-            Ads1115::streamStop();
-            setTrim(0);
-            s_mode    = Mode::Off;
-            s_started = false;
+        if (!Sense::enable(argv[1][0] == '1')) {
+            Debug::print("  ADS1115 down\r\n");
+            return;
         }
     }
     char a[12], b[12], c[12], d[12];
@@ -116,6 +103,27 @@ PA_COLD void cmdSense(uint8_t argc, char **argv)
 }
 
 }  // namespace
+
+PA_COLD bool Sense::enable(bool on)
+{
+    if (!on) {
+        Ads1115::streamStop();
+        setTrim(0);
+        s_mode    = Mode::Off;
+        s_started = false;
+        return true;
+    }
+    if (!Ads1115::up()) {
+        return false;
+    }
+    if (s_mode == Mode::Off) {
+        s_mode     = Mode::Idle;
+        s_started  = false;
+        s_lostBase = Ads1115::streamLost();
+        s_changeMs = millis();
+    }
+    return true;
+}
 
 bool Sense::on() { return s_mode != Mode::Off; }
 bool Sense::remote() { return s_mode == Mode::Remote; }

@@ -54,6 +54,7 @@ enum Req : uint8_t {
     kReqInit   = 2,   /* panel reset and init script again */
     kReqBl     = 3,   /* arg = brightness 0..100 (panel 51h) */
     kReqHold   = 4,   /* arg 1 = freeze the frame buffer for 'shot', 0 = drawing again */
+    kReqPlay   = 5,   /* arg_s = 8.3 name, 11 characters: play it. arg 1 = again and again */
 };
 
 enum Ack : uint8_t {
@@ -107,7 +108,12 @@ struct SharedDisp {
     volatile uint32_t flushes;
     volatile uint32_t v3f_hz;     /* V3F core clock */
     volatile char     screen[12]; /* the screen shown */
-    volatile char     screens[96];/* the screens this image has, space separated */
+    volatile uint32_t screens;    /* address of the screen names, space separated, in V3F's RAM; 0 = not up */
+    volatile uint8_t  play;       /* Play::State */
+    volatile uint8_t  sd_mhz;     /* SD clock */
+    volatile uint16_t play_fps100;/* measured */
+    volatile uint32_t play_frames;
+    volatile uint16_t play_late, play_torn;
 };
 
 /* V5F -> V3F: panel link state and key events (S17). Ring of 8: V5F writes ev[wr & 7] then fences then wr++. V3F keeps

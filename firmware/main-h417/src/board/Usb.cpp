@@ -927,7 +927,7 @@ PA_COLD Ladder::Status begin()
     }
     RCC->CTLR |= RCC_USBSS_PLLON;                      /* lock checked in verify(), never waited for here */
     s_st = St::PllWait;
-    Hal::dbgTee(tee);
+    Hal::dbgTee(0u, tee);
     return Ladder::WAIT;
 }
 

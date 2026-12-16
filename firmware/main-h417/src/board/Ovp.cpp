@@ -154,12 +154,11 @@ PA_COLD void cmdOvp(uint8_t argc, char **argv)
     char a[12], b[12];
     if (argc >= 2) {
         uint32_t mv;
-        if (!parseMilli(argv[1], mv) || mv < CFG_OVP_LIMIT_MIN_MV || mv > CFG_OVP_LIMIT_MAX_MV) {
+        if (!parseMilli(argv[1], mv) || !Ovp::setLimit(mv)) {
             Debug::printf("  usage: ovp <%s..%s> V\r\n", Debug::fixed(a, sizeof(a), CFG_OVP_LIMIT_MIN_MV, 3),
                           Debug::fixed(b, sizeof(b), CFG_OVP_LIMIT_MAX_MV, 3));
             return;
         }
-        s_limitMv = mv;
     }
     Debug::printf("  OVP limit %s V, window setpoint + %s V + %u %%", Debug::fixed(a, sizeof(a), (int32_t)s_limitMv, 3),
                   Debug::fixed(b, sizeof(b), CFG_OVP_MARGIN_MV, 3), (unsigned)(CFG_OVP_MARGIN_PPM / 10000u));
@@ -170,6 +169,15 @@ PA_COLD void cmdOvp(uint8_t argc, char **argv)
 }
 
 }  // namespace
+
+PA_COLD bool Ovp::setLimit(uint32_t mv)
+{
+    if (mv < CFG_OVP_LIMIT_MIN_MV || mv > CFG_OVP_LIMIT_MAX_MV) {
+        return false;
+    }
+    s_limitMv = mv;
+    return true;
+}
 
 uint32_t Ovp::limitMv() { return s_limitMv; }
 bool     Ovp::ready() { return Adc51701::up(); }

@@ -279,7 +279,7 @@
 /*  board/Retain - fault log, counts and boot table kept over   */
 /*  every reset but power-on (.noinit in RETAIN, ldscripts)     */
 /* ============================================================ */
-#define CFG_RETAIN_BYTES          512u  /* RETAIN region length in CH32H417_v3f_shared.ld */
+#define CFG_RETAIN_BYTES          496u  /* RETAIN region length in CH32H417_v3f_shared.ld; the last 16 B are the loader's request (boot_map.h) */
 #define CFG_RETAIN_MAGIC    0x52544E31u  /* "RTN1": bump when the Block layout changes */
 
 /* ============================================================ */
@@ -691,4 +691,50 @@
 #define CFG_USB_LAP_MARGIN          512u  /* frame counted bad if sent later than its overwrite less this */
 #define CFG_USB_MAGIC        0x31534150u  /* "PAS1" */
 #define CFG_USB_PROTO                1u
-                                                     
+/* ============================================================ */
+/*  Ethernet: board/Eth (MAC, PHY), net/ (IPv4, TCP, SCPI, HiSLIP, stream)  */
+/*  RM chapter 31; WCH EVT ETH/NetLib eth_driver_100M.c V1.0.0  */
+/* ============================================================ */
+#define CFG_ETH_PHY_ADDR              1u  /* the built-in 10/100 PHY */
+#define CFG_ETH_RX_BUFS               8u
+#define CFG_ETH_TX_BUFS               8u
+#define CFG_ETH_BUF_BYTES          1536u  /* a multiple of 32 (RM: receive buffer size) */
+#define CFG_ETH_HW_CSUM               1u  /* the MAC fills the checksums; 0 = the stack does [HW] */
+#define CFG_ETH_CLK_BUDGET_MS        20u  /* PLL lock, PHY out of reset, DMA soft reset, each [I] */
+#define CFG_ETH_POLL_MS              20u  /* PHY looked at this often (EVT) */
+#define CFG_ETH_MII_TIMEOUT_US      200u  /* one MDIO frame is 64 bits at 2.4 MHz = 27 us */
+#define CFG_ETH_PN_MS               300u  /* link down with the polarity bit set this long: swap the pair (EVT) */
+#define CFG_ETH_PHY_MISS              5u  /* PHY state bad this many looks in a row: PHY reset (EVT) */
+#define CFG_ETH_PORT_SCPI          5025u  /* TCPIP::<ip>::5025::SOCKET */
+#define CFG_ETH_PORT_HISLIP        4880u  /* TCPIP::<ip>::hislip0::INSTR */
+#define CFG_ETH_PORT_CONSOLE       5024u  /* console lines, as the USB command endpoint */
+#define CFG_ETH_PORT_STREAM        5026u  /* sample stream, as the USB stream endpoint */
+#define CFG_ETH_TCP_BUF            2048u  /* receive and send ring of a command connection, power of 2 */
+#define CFG_ETH_STREAM_TX         32768u  /* stream send ring, power of 2: 13 ms at 800 kSPS */
+#define CFG_ETH_STREAM_HDR           64u  /* header bytes in a stream frame: Usb::Hdr without the packet padding */
+#define CFG_ETH_STREAM_PASS           2u  /* frames copied per task() pass at most */
+#define CFG_SCPI_LINE               256u  /* one command line */
+#define CFG_SCPI_OUT               1024u  /* one answer, every error text included */
+#define CFG_SCPI_TEXT               128u
+#define CFG_SCPI_ERRORS               8u  /* error queue */
+#define CFG_SCPI_APER_US          10000u  /* MEAS averages this long */
+#define CFG_SCPI_APER_MIN_US         10u
+#define CFG_SCPI_APER_MAX_US     100000u  /* 40000 samples: code sums stay in 32 bits */
+#define CFG_SCPI_RANGE_LOW_UA       600u  /* top of the 200 R range */
+#define CFG_SCPI_RANGE_MID_UA     60000u  /* top of the 2 R range */
+#define CFG_HISLIP_VENDOR        0x5041u  /* "PA". OWNER: VXIplug&play vendor prefixes are registered */
+#define CFG_HISLIP_MAX_MSG         1024u  /* message size we ask the client to keep to */
+/* Output on and off as one step (board/OutputSeq), for SCPI */
+#define CFG_OUTSEQ_TIMEOUT_MS      5000u  /* from OUTP ON to K1 closed [I] */
+#define CFG_OUTSEQ_SETTLE_MV         30u  /* OUT+ this near the setpoint counts as there */
+#define CFG_OUTSEQ_SETTLE_MS       2000u  /* *OPC? stops waiting for a setpoint the load holds back */
+#define CFG_MEAS_TIMEOUT_MS         500u  /* MEAS: no samples */
+#define CFG_MEAS_KEEP_MS           2000u  /* acquisition started for MEAS stays on this long after it */
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             ed */
+#define CFG_HISLIP_MAX_MSG         1024u  /* message size we ask the client to keep to */
+/* Output on and off as one step (board/OutputSeq), for SCPI */
+#define CFG_OUTSEQ_TIMEOUT_MS      5000u  /* from OUTP ON to K1 closed [I] */
+#define CFG_OUTSEQ_SETTLE_MV         30u  /* OUT+ this near the setpoint counts as there */
+#define CFG_OUTSEQ_SETTLE_MS       2000u  /* *OPC? stops waiting for a setpoint the load holds back */
+#define CFG_MEAS_TIMEOUT_MS         500u  /* MEAS: no samples */
+#define CFG_MEAS_KEEP_MS           2000u  /* acquisition started for MEAS stays on this long after it */

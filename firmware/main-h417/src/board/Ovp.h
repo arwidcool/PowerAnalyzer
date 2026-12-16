@@ -30,6 +30,7 @@ public:
     static bool     ready();         /* the TPC51701 answers: the window can see OUT+ */
     static void     openK1();
     static uint32_t limitMv();
+    static bool     setLimit(uint32_t mv);                /* false = out of range */
     static uint32_t codeMv(uint16_t code);                /* OUT+ for a VSET code, uncalibrated */
     static uint32_t targetMv();                          /* OUT+ for the VSET target, uncalibrated */
     static bool     outMv(uint32_t &mv, uint32_t maxAgeMs);   /* last LDO_VOLT reading as OUT+, if fresh */

@@ -1,6 +1,6 @@
 #pragma once
 /*
- * v3f/Fat32.h - finds one file in the root of a FAT32 volume and reads it whole. Read only. PORTABLE: no hardware,
+ * v3f/Fat32.h - finds one file in the root of a FAT32 volume and reads it whole, or says where it lies. Read only. PORTABLE: no hardware,
  * so the host test (test/fat32_test.cpp) runs it on a disk image.
  *
  * Never waits. The caller owns the block device: want() says which blocks to read where, the caller reads them
@@ -13,6 +13,10 @@ namespace Fat32 {
 
 enum class Status : uint8_t { Idle, Busy, Done, NoVolume, NoFile, TooBig, IoError };
 
+struct Extent {
+    uint32_t lba, n;   // 512-byte blocks in one piece on the card
+};
+
 struct Read {
     uint32_t lba;
     uint16_t n;     // 512-byte blocks
@@ -22,6 +26,8 @@ struct Read {
 /** name83: 11 bytes, space padded ("FONTS   BIN"). dst: max bytes, a multiple of 512. sector: 512 B work buffer.
  *  Both 16-byte aligned. maxBlocks: blocks per read at most. */
 void   begin(const char *name83, uint8_t *dst, uint32_t max, uint8_t *sector, uint16_t maxBlocks);
+/** Where a file of any size lies, for a caller that streams it: max pieces at most, more = TooBig. */
+void   locate(const char *name83, Extent *ext, uint32_t max, uint8_t *sector);
 bool   want(Read &r);      // true: read r, then done()
 void   done(bool ok);
 Status status();

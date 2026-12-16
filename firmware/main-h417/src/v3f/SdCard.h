@@ -7,7 +7,8 @@
  *
  * MAIN RULE: nothing waits. begin() starts the card init, task() runs one step per call, the SDMMC interrupt collects
  * the flags. read() starts a block read by DMA and returns; readDone() reports it.
- * SD and SDHC/SDXC cards (CMD8 + ACMD41 HCS), default speed 25 MHz.
+ * SD and SDHC/SDXC cards (CMD8 + ACMD41 HCS). 50 MHz (high speed, CMD6) when the card has it, else 25 MHz. The first
+ * failed read at 50 MHz drops the clock to 25 MHz for good and is read again.
  */
 #include <stdint.h>
 
@@ -21,6 +22,7 @@ void        task();
 State       state();
 const char *stateName();
 uint32_t    errors();           // commands or reads that failed
+uint8_t     mhz();              // clock now
 bool        highCapacity();     // block addressing (SDHC/SDXC)
 
 /** n blocks of 512 B from block lba to dst (16-byte aligned, n * 512 B). false = not Ready. */

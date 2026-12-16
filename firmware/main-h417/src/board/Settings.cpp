@@ -68,6 +68,16 @@ bool        failed() { return s_rec.res == Store::Bad || s_rec.res == Store::Fai
 uint32_t    seq() { return s_rec.seq; }
 const Data &get() { return s_d; }
 
+PA_COLD bool setNet(uint32_t ip, uint32_t mask)
+{
+    if (Store::busy()) {
+        return false;
+    }
+    s_d.ip   = ip;
+    s_d.mask = mask;
+    return Store::save(s_rec, onSave);
+}
+
 const char *state()
 {
     static const char *const k[] = {"?", "ok", "one copy", "blank", "BAD CRC", "I/O FAIL"};

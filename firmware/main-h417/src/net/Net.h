@@ -1,0 +1,77 @@
+/*
+ * net/Net.h - small IPv4 stack for the Ethernet port. PORTABLE: no hardware, no waiting, also built by test/net.
+ *
+ * Server side only: every packet answers one that came in, so a reply goes to the sender's MAC and there is no ARP
+ * table, no gateway and no name lookup. ARP and ping answers, DHCP client with link-local fallback (169.254.x.x when a
+ * PC is plugged in directly), mDNS ("poweranalyzer-xxxx.local" and the services), TCP listeners with fixed slots.
+ * TCP: RFC 9293 server subset. In-order receive (a segment out of order is dropped and sent again by the peer), RTT
+ * timer, slow start and congestion avoidance, NewReno fast retransmit, zero-window probe, keepalive, blind reset and
+ * SYN checks of RFC 5961. No options but MSS, no fragments.
+ * All calls from one context (App::task). The driver owns the frames; tx frames are filled in place.
+ */
+#pragma once
+
+#include <stdint.h>
+
+namespace Net {
+
+struct Driver {
+    uint8_t *(*txBuf)();            /* a free frame buffer of kFrameMax bytes, nullptr = none now. Same one until txSend */
+    void (*txSend)(uint16_t len);   /* sends the buffer txBuf() gave last */
+    uint32_t (*ms)();
+    uint32_t (*rnd)();              /* for sequence numbers, DHCP ids */
+    bool hwCsum;                    /* the MAC fills the IP, TCP, UDP and ICMP checksums */
+};
+
+constexpr uint16_t kFrameMax = 1514u;   /* without CRC */
+constexpr uint16_t kMss      = 1460u;
+
+struct Service {   /* one DNS-SD service; names without the trailing ".local" */
+    const char *type;   /* "_hislip._tcp" */
+    uint16_t    port;
+};
+
+struct Id {
+    uint8_t            mac[6];
+    const char        *host;       /* "poweranalyzer-1a2b" */
+    const char        *instance;   /* "PowerAnalyzer 1A2B" */
+    const char *const *txt;        /* "key=value" strings for the TXT records */
+    uint8_t            txtN;
+    const Service     *svc;
+    uint8_t            svcN;
+};
+
+enum class Addr : uint8_t { None, Dhcp, LinkLocal, Static };
+
+void begin(const Driver &drv, const Id &id);
+void link(bool up);
+void input(const uint8_t *frame, uint16_t len);   /* one received frame, without CRC */
+void task();
+
+void     setStatic(uint32_t ip, uint32_t mask);   /* ip 0 = DHCP. Host byte order */
+uint32_t ip();        /* host byte order, 0 = none yet */
+uint32_t mask();
+Addr     addrKind();
+
+/* ---- TCP. A slot is one connection: fixed buffers, bound to one port. Ring sizes are powers of 2. ---- */
+typedef uint8_t Slot;
+constexpr uint8_t kSlots = 9u;
+
+void     bind(Slot s, uint16_t port, uint8_t *rx, uint32_t rxBytes, uint8_t *tx, uint32_t txBytes);
+bool     open(Slot s);      /* connected, data can go out */
+uint32_t conn(Slot s);      /* +1 for every new connection on the slot */
+uint32_t peer(Slot s);      /* host byte order, 0 = nobody */
+uint32_t avail(Slot s);     /* received, not read */
+uint32_t read(Slot s, uint8_t *d, uint32_t n);
+bool     peerDone(Slot s);  /* the peer closed its side and everything was read */
+uint32_t space(Slot s);     /* room in the send ring */
+uint32_t write(Slot s, const void *d, uint32_t n);
+void     close(Slot s);     /* after everything queued went out */
+void     abort(Slot s);
+
+struct Stats {
+    uint32_t rx, tx, rxBad, rto, fast, dropOoo, refused, resets;
+};
+const Stats &stats();
+
+}  // namespace Net

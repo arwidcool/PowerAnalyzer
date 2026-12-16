@@ -199,17 +199,42 @@ void watch(uint32_t now)
     }
 }
 
+/* "demo" or "demo.pav" to "DEMO    PAV" */
+PA_COLD bool clipName(const char *s, char out[12])
+{
+    uint8_t i = 0;
+    for (; s[i] != '\0' && s[i] != '.' && i < 8u; i++) {
+        out[i] = (char)(s[i] >= 'a' && s[i] <= 'z' ? s[i] - 32 : s[i]);
+    }
+    if (i == 0u || (s[i] != '\0' && strcmp(s + i, ".pav") != 0 && strcmp(s + i, ".PAV") != 0)) {
+        return false;
+    }
+    for (; i < 8u; i++) {
+        out[i] = ' ';
+    }
+    memcpy(out + 8, "PAV", 4);
+    return true;
+}
+
+PA_COLD void printPlay()
+{
+    static const char *const kPlay[] = {"off", "opening", "playing", "done, last frame held", "no card", "no such file",
+                                        "not a clip for this panel", "in too many pieces on the card", "read error"};   /* Play::State */
+    const SharedDisp &d = g_mailbox.disp;
+    if (d.play != 0u) {
+        Debug::printf("  clip: %s, %lu frames, %u.%02u fps, %u late, %u torn, SD %u MHz\r\n", d.play < 9u ? kPlay[d.play] : "?",
+                      (unsigned long)d.play_frames, (unsigned)(d.play_fps100 / 100u), (unsigned)(d.play_fps100 % 100u),
+                      (unsigned)d.play_late, (unsigned)d.play_torn, (unsigned)d.sd_mhz);
+    }
+}
+
 PA_COLD void cmdLcd(uint8_t argc, char **argv)
 {
     const SharedDisp &d   = g_mailbox.disp;
     const char       *sub = argc > 1 ? argv[1] : "";
     if (strcmp(sub, "list") == 0) {
-        char s[sizeof(d.screens)];
-        for (uint8_t i = 0; i < sizeof(s); i++) {
-            s[i] = d.screens[i];
-        }
-        s[sizeof(s) - 1u] = '\0';
-        Debug::printf("  %s\r\n", s[0] ? s : "(display core not up)");
+        const char *s = reinterpret_cast<const char *>((uintptr_t)d.screens);
+        Debug::printf("  %s\r\n", s ? s : "(display core not up)");
         return;
     }
     if (strcmp(sub, "te") == 0) {
@@ -226,6 +251,13 @@ PA_COLD void cmdLcd(uint8_t argc, char **argv)
             return;
         }
         posted = post(Mbox::kReqScreen, 0u, argv[2], false);
+    } else if (strcmp(sub, "play") == 0 && argc > 2) {
+        char n[12];
+        if (!clipName(argv[2], n)) {
+            Debug::printf("  name: 8 characters at most\r\n");
+            return;
+        }
+        posted = post(Mbox::kReqPlay, argc > 3 && strcmp(argv[3], "once") == 0 ? 0u : 1u, n, false);
     } else if (strcmp(sub, "bl") == 0 && argc > 2) {
         const long v = strtol(argv[2], nullptr, 10);
         if (v < 0 || v > 100) {
@@ -234,7 +266,7 @@ PA_COLD void cmdLcd(uint8_t argc, char **argv)
         }
         posted = post(Mbox::kReqBl, (uint8_t)v, nullptr, false);
     } else if (sub[0] != '\0') {
-        Debug::printf("  usage: lcd [init|list|screen <name>|bl <0-100>|te]\r\n");
+        Debug::printf("  usage: lcd [init|list|screen <name>|play <clip> [once]|bl <0-100>|te]\r\n");
         return;
     } else {
         char screen[sizeof(d.screen)];
@@ -246,6 +278,7 @@ PA_COLD void cmdLcd(uint8_t argc, char **argv)
         Debug::printf("  V3F %s  panel %s  screen %s%s  flushes %lu  TE %lu\r\n",
                       d.magic == CFG_MBOX_MAGIC ? "up" : "DOWN", d.panel < 4u ? kPanel[d.panel] : "?", screen,
                       d.held ? " (held)" : "", (unsigned long)d.flushes, (unsigned long)g_mailbox.te);
+        printPlay();
         return;
     }
     if (!posted) {
@@ -320,7 +353,7 @@ void task()
 }
 
 PA_COLD_DATA const Console::Cmd cmds[] = {
-    {"lcd", "display: lcd [init|list|screen <name>|bl <0-100>|te]", cmdLcd},
+    {"lcd", "display: lcd [init|list|screen <name>|play <clip> [once]|bl <0-100>|te]", cmdLcd},
     {"shot", "frame to the PC: shot [stop]", cmdShot},
     {"fonts", "SD card and FONTS.BIN state", cmdFonts},
 };

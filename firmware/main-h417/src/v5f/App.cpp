@@ -32,6 +32,8 @@
 #include "board/Logic.h"       /* S18 */
 #include "board/PanelLink.h"   /* S17 */
 #include "board/Usb.h"   /* S16 */
+#include "board/Eth.h"
+#include "board/ScpiBoard.h"
 #include "pa_cold.h"
 
 /* Board identity, for the report header and `ver`. Declared extern by system/Hal.h. */
@@ -85,6 +87,7 @@ PA_COLD void begin(uint64_t faults)
     Console::add(UsbPd::cmds, UsbPd::kCmdCount);
     /* S15-PD end */
     Console::add(Usb::cmds, Usb::kCmdCount);   /* S16 */
+    Console::add(Eth::cmds, Eth::kCmdCount);
 }
 
 void task()
@@ -112,6 +115,8 @@ void task()
     Logic::task();       /* S18 */
     UsbPd::task();   /* S15-PD */
     Usb::task();   /* S16: USB 3.0 stream and command channel */
+    ScpiBoard::task();   /* output sequence and MEAS */
+    Eth::task();         /* frames, TCP, SCPI, stream */
 }
 
 PA_COLD void haltSafe()   /* once, on a failed boot */

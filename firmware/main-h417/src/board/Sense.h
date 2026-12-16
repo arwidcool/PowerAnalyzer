@@ -17,6 +17,7 @@ class Sense {
 public:
     static void task();
     static bool on();
+    static bool enable(bool on);               /* false = the ADS1115 is down */
     static bool remote();                      /* trimming from the sense leads now */
     static bool dropMv(int32_t &mv);           /* OUT+ - SENSE+ from the last scan, if there is one */
 

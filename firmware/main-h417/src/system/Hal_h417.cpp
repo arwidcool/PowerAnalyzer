@@ -19,13 +19,15 @@ uint32_t millis() { return ::millis(); }
 uint32_t micros() { return ::micros(); }
 void dbgBegin(uint32_t baud, uint32_t settle_ms) { DbgUart::begin(baud, settle_ms); }
 void dbgEnd()                { DbgUart::end(); }
-static void (*s_tee)(const char *, size_t);   /* S16 */
-void dbgTee(void (*fn)(const char *, size_t)) { s_tee = fn; }
+static void (*s_tee[2])(const char *, size_t);
+void dbgTee(uint8_t slot, void (*fn)(const char *, size_t)) { s_tee[slot & 1u] = fn; }
 void dbgWrite(const char *s, size_t n)
 {
     DbgUart::write(s, n);
-    if (s_tee) {
-        s_tee(s, n);
+    for (auto fn : s_tee) {
+        if (fn) {
+            fn(s, n);
+        }
     }
 }
 void dbgPoll()               { DbgUart::poll(); }

@@ -35,6 +35,7 @@
 #include "board/Logic.h"       /* S18 */
 #include "board/PanelLink.h"   /* S17 */
 #include "board/Usb.h"   /* S16 */
+#include "board/Eth.h"
 
 /* Append only - see the note above. */
 enum class Rung : uint8_t {
@@ -61,6 +62,7 @@ enum class Rung : uint8_t {
     Logic,   /* S18 */
     Cal,   /* S14 */
     Usb,   /* S16 */
+    Eth,
     Count,
     None = Ladder::kNoRung
 };
@@ -111,6 +113,8 @@ PA_COLD_DATA constexpr L::Step L::kSteps[] = {   /* opt5: flash, read at boot an
   { r(Rung::Cal),       Phase::Core,  "cal",         L::Optional, r(Rung::I2c4),    CFG_CAL_BOOT_BUDGET_MS, Cal::begin, Cal::verify, nullptr, nullptr },
 /* --- S16: USB 3.0 SuperSpeed device (USBSS PLL, link, WinUSB). Degraded: the unit sources and measures without it ------- */
   { r(Rung::Usb),       Phase::Comms, "usb",         L::Degraded, r(Rung::Clock),  CFG_USB_PLL_BUDGET_MS, Usb::begin, Usb::verify,   nullptr,            nullptr           },
+/* --- Ethernet 10/100: the same stream, SCPI and HiSLIP. Degraded: optional, no cable is not a fault ---------------------- */
+  { r(Rung::Eth),       Phase::Comms, "ethernet",    L::Degraded, r(Rung::Clock),  CFG_ETH_BUDGET_MS, Eth::begin, Eth::verify,       nullptr,            nullptr           },
 };
 /* clang-format on */
 

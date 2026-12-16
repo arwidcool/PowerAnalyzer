@@ -44,9 +44,10 @@ constexpr uint16_t kBlock   = 512u;
 /* SDCLK from SYSPLL_SEL (CFG_SDMMC_SRC_HZ), not HCLK: the clock choice does not move it (RM 33.3.12). */
 static_assert(CFG_SDMMC_SRC_HZ / CFG_SD_DIV_INIT / 64u <= CFG_SD_INIT_MAX_HZ, "SD identification clock over 400 kHz");
 static_assert(CFG_SDMMC_SRC_HZ / CFG_SD_DIV_RUN <= CFG_SD_RUN_MAX_HZ, "SD clock over default speed");
+static_assert(CFG_SDMMC_SRC_HZ / CFG_SD_DIV_FAST <= CFG_SD_FAST_MAX_HZ, "SD clock over high speed");
 
 enum class Step : uint8_t {
-    Off, Power, Cmd0, Cmd8, Cmd55, Acmd41, Acmd41Gap, Cmd2, Cmd3, Cmd7, Cmd7Busy, Cmd55b, Acmd6, Cmd16, Ready,
+    Off, Power, Cmd0, Cmd8, Cmd55, Acmd41, Acmd41Gap, Cmd2, Cmd3, Cmd7, Cmd7Busy, Cmd55b, Acmd6, Cmd16, Cmd6, Cmd6Data, Ready,
     ReadCmd, ReadData, Cmd12, Cmd12Busy, NoCard, Failed
 };
 
@@ -59,6 +60,10 @@ bool              s_v2, s_hc;
 uint32_t          s_err;
 bool              s_readOk, s_readEnd;
 uint16_t          s_readN;
+uint32_t          s_readLba;
+uint8_t          *s_readDst;
+bool              s_fast;           /* 50 MHz */
+uint8_t           s_switch[64] __attribute__((aligned(16)));   /* CMD6 answer */
 
 void issue(uint8_t idx, uint32_t arg, uint16_t type)
 {
@@ -106,6 +111,48 @@ void fail(Step to)
 
 /* R1: response in RESPONSE3 with no error bits */
 bool r1Ok() { return (SDMMC->RESPONSE3 & kR1Err) == 0u; }
+
+/* One data read: n blocks of size bytes to dst, command idx. */
+void issueData(uint8_t idx, uint32_t arg, uint16_t size, uint16_t n, uint8_t *dst)
+{
+    SDMMC->TIMEOUT   = CFG_SD_TOCNT;
+    SDMMC->DMA_BEG1  = (uint32_t)(uintptr_t)dst;       /* 16-byte aligned (RM 33.3.9) */
+    SDMMC->BLOCK_CFG = ((uint32_t)size << 16) | n;
+    SDMMC->TRAN_MODE = SDMMC->TRAN_MODE & ~kTranOwn;   /* direction 0: SD to controller, no gap stop */
+    issue(idx, arg, kR48);
+}
+
+void issueRead()
+{
+    issueData(s_readN > 1u ? 18u : 17u, s_hc ? s_readLba : s_readLba * kBlock, kBlock, s_readN, s_readDst);
+    s_step = Step::ReadCmd;
+}
+
+/* The bus is 4 bits wide: 25 MHz, then ask a version 2 card for high speed (SD spec 4.3.10, group 1 function 1). */
+void speed()
+{
+    clock(CFG_SD_DIV_RUN, true);
+    s_fast = false;
+    if (!s_v2) {
+        s_step = Step::Ready;
+        return;
+    }
+    issueData(6u, 0x80FFFFF1u, sizeof(s_switch), 1u, s_switch);
+    s_step = Step::Cmd6;
+}
+
+/* End of a read. A failed one at 50 MHz is read again at 25 MHz: high-speed mode runs at any clock up to 50. */
+void endRead()
+{
+    if (!s_readOk && s_fast) {
+        s_fast = false;
+        clock(CFG_SD_DIV_RUN, true);
+        issueRead();
+        return;
+    }
+    s_readEnd = true;
+    s_step    = Step::Ready;
+}
 
 }  // namespace
 
@@ -281,8 +328,7 @@ void task()
         }
         SDMMC->CONTROL = (uint16_t)(SDMMC_DMAEN | SDMMC_LW_MASK_0);   /* LW 01: 4-bit */
         if (s_hc) {
-            clock(CFG_SD_DIV_RUN, true);
-            s_step = Step::Ready;
+            speed();
             return;
         }
         issue(16u, kBlock, kR48);                       /* byte-addressed card: block length 512 */
@@ -296,18 +342,39 @@ void task()
             fail(Step::Failed);
             return;
         }
-        clock(CFG_SD_DIV_RUN, true);                    /* 25 MHz, default speed */
+        speed();
+        return;
+    case Step::Cmd6:
+        if ((r = cmdResult()) == 0) {
+            return;
+        }
+        s_step = r > 0 && r1Ok() ? Step::Cmd6Data : Step::Ready;   /* refused: 25 MHz it is */
+        return;
+    case Step::Cmd6Data: {
+        const uint16_t f = (uint16_t)(s_flags | SDMMC->INT_FG);
+        if ((f & (kDataErr | SDMMC_IF_TRANDONE)) == 0u && millis() - s_t0 <= CFG_SD_READ_TIMEOUT_MS) {
+            return;
+        }
+        if ((f & SDMMC_IF_TRANDONE) != 0u && (f & kDataErr) == 0u && (s_switch[16] & 0x0Fu) == 1u) {
+            s_fast = true;                              /* status bits 379:376 = the function now in use */
+            clock(CFG_SD_DIV_FAST, true);
+        }
         s_step = Step::Ready;
         return;
+    }
     case Step::ReadCmd:
         if ((r = cmdResult()) == 0) {
             return;
         }
         if (r < 0 || !r1Ok()) {
-            s_readOk  = false;                          /* refused: no data follows, no CMD12 needed */
-            s_readEnd = true;
-            s_step    = Step::Ready;
+            s_readOk = false;
             s_err++;
+            if (s_fast) {                               /* maybe only the answer was bad and data follows: stop it */
+                issue(12u, 0u, kR1b);
+                s_step = Step::Cmd12;
+                return;
+            }
+            endRead();                                  /* refused: no data follows, no CMD12 needed */
             return;
         }
         s_step = Step::ReadData;
@@ -327,8 +394,7 @@ void task()
             s_step = Step::Cmd12;
             return;
         }
-        s_readEnd = true;
-        s_step    = Step::Ready;
+        endRead();
         return;
     }
     case Step::Cmd12:
@@ -345,8 +411,7 @@ void task()
         if ((SDMMC->STATUS & SDMMC_DAT0STA) == 0u && millis() - s_t0 <= CFG_SD_READ_TIMEOUT_MS) {
             return;
         }
-        s_readEnd = true;
-        s_step    = Step::Ready;
+        endRead();
         return;
     default:
         return;
@@ -361,16 +426,9 @@ bool read(uint32_t lba, uint16_t n, uint8_t *dst)
     s_readN   = n;
     s_readEnd = false;
     s_readOk  = false;
-    SDMMC->TIMEOUT   = CFG_SD_TOCNT;
-    SDMMC->DMA_BEG1  = (uint32_t)(uintptr_t)dst;       /* 16-byte aligned (RM 33.3.9) */
-    SDMMC->BLOCK_CFG = ((uint32_t)kBlock << 16) | n;
-    SDMMC->TRAN_MODE = SDMMC->TRAN_MODE & ~kTranOwn;   /* direction 0: SD to controller, no gap stop */
-    s_flags          = 0u;
-    SDMMC->INT_FG    = 0xFFFFu;
-    SDMMC->ARGUMENT  = s_hc ? lba : lba * kBlock;
-    SDMMC->CMD_SET   = (uint16_t)((n > 1u ? 18u : 17u) | kR48 | kChk);
-    s_t0             = millis();
-    s_step           = Step::ReadCmd;
+    s_readLba = lba;
+    s_readDst = dst;
+    issueRead();
     return true;
 }
 
@@ -383,6 +441,8 @@ bool readDone(bool &ok)
     s_readEnd = false;
     return true;
 }
+
+uint8_t mhz() { return (uint8_t)(CFG_SDMMC_SRC_HZ / (s_fast ? CFG_SD_DIV_FAST : CFG_SD_DIV_RUN) / 1000000u); }
 
 State state()
 {

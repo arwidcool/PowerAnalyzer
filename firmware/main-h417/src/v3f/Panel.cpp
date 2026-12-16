@@ -15,6 +15,8 @@
 #include "display/Ui.h"
 #include "shared_mailbox.hpp"
 #include "system/Arduino_h417.h"
+#include "v3f/Play.h"
+#include "v3f/SdCard.h"
 #include "v3f/SdFonts.h"
 
 #include "board_config.h"
@@ -36,7 +38,7 @@ const Ili9488::Config kCfg = {CFG_LCD_W, CFG_LCD_H, CFG_LCD_ROTATION, CFG_LCD_SC
                               CFG_LCD_FRMCTR1, CFG_LCD_RTNA, CFG_LCD_RESET_LOW_MS, CFG_LCD_RESET_WAIT_MS,
                               CFG_LCD_SLPOUT_WAIT_MS};
 
-enum class Show : uint8_t { Boot, Fault, Live, Static };
+enum class Show : uint8_t { Boot, Fault, Live, Static, Play };
 
 Show        s_show = Show::Boot;
 bool        s_held;
@@ -46,6 +48,7 @@ Home::View  s_view, s_shown;
 const char *s_screen = "boot";
 uint16_t    s_shotY;          /* first row of the next shot band; 0 = no shot sequence running */
 uint32_t    s_shotAt;
+char        s_names[128];     /* screen names for 'lcd list' */
 
 /* ---- scenes: the whole screen, drawn again for every band ---- */
 
@@ -194,6 +197,19 @@ void showLive()
     Frame::show(sceneHome, &s_shown);
 }
 
+/* After a clip: the home screen, or the fault colour when there are no fonts. */
+void showHome()
+{
+    if (SdFonts::status() == FontPack::Status::Ok) {
+        showLive();
+        publishScreen("home");
+        return;
+    }
+    Frame::show(sceneFault, nullptr);
+    s_show = Show::Fault;
+    publishScreen("fault");
+}
+
 /* Shot band: V5F sends what fb_addr / fb_bytes / fb_w / fb_h say when it gets the ack (v5f/DisplayLink). */
 void publishShot(const uint8_t *p, uint16_t rows, uint32_t bytes)
 {
@@ -228,9 +244,11 @@ void request()
         } else if (s_held || s_shotY != 0u) {
             ack = Mbox::kAckBusy;
         } else if (strcmp(s->name, "home") == 0) {
+            Play::stop();
             showLive();
             publishScreen(s->name);
         } else {
+            Play::stop();
             Frame::show(sceneTest, s);
             Frame::animate(s->animated);
             if (s->animated) {
@@ -241,8 +259,18 @@ void request()
         }
         break;
     }
+    case Mbox::kReqPlay:
+        if (s_held || s_shotY != 0u || !SdFonts::finished()) {
+            ack = Mbox::kAckBusy;
+        } else {
+            Frame::animate(false);
+            Play::start(name, arg != 0u, micros);
+            s_show = Show::Play;
+            publishScreen("clip");
+        }
+        break;
     case Mbox::kReqInit:
-        if (Frame::busy() || LcdBus::busy() || s_held) {
+        if (s_show == Show::Play || Frame::busy() || LcdBus::busy() || s_held) {
             ack = Mbox::kAckBusy;
         } else {
             Ili9488::begin(kCfg, millis());
@@ -250,7 +278,7 @@ void request()
         }
         break;
     case Mbox::kReqBl:
-        ack = (!Frame::busy() && Ili9488::brightness(arg)) ? Mbox::kAckOk : Mbox::kAckNoPanel;
+        ack = (!Frame::busy() && !Play::busy() && Ili9488::brightness(arg)) ? Mbox::kAckOk : Mbox::kAckNoPanel;
         break;
     case Mbox::kReqHold:
         /* 'shot': one band of rows per request, the next band at the next request; the screen stays frozen until
@@ -258,7 +286,7 @@ void request()
         if (arg != 0u) {
             uint16_t       rows  = 0;
             uint32_t       bytes = 0;
-            const uint8_t *p     = Frame::busy() ? nullptr : Frame::shot(s_shotY, rows, bytes);
+            const uint8_t *p     = Frame::busy() || s_show == Show::Play ? nullptr : Frame::shot(s_shotY, rows, bytes);
             if (p == nullptr) {
                 ack = Mbox::kAckBusy;   /* V5F asks again: a frame is going out */
             } else {
@@ -292,14 +320,20 @@ void fonts()
     d.fonts       = (uint8_t)SdFonts::status();
     d.fonts_bytes = SdFonts::bytes();
     d.sd_blocks   = SdFonts::volumeBlocks();
-    if (SdFonts::status() != FontPack::Status::Ok) {
-        Frame::show(sceneFault, nullptr);   /* V5F logs why */
-        s_show = Show::Fault;
-        publishScreen("fault");
+    showHome();   /* no fonts: V5F logs why */
+}
+
+/* A clip owns the panel once the frame before it is out. It ends by itself only on an error. */
+void play()
+{
+    if (Frame::busy()) {
+        Frame::task();
         return;
     }
-    showLive();
-    publishScreen("home");
+    Play::task();
+    if (!Play::active()) {
+        showHome();
+    }
 }
 
 /* The live home screen: every CFG_LCD_FRAME_MS, only the parts whose text changed go out. */
@@ -338,17 +372,19 @@ void publishStatic()
     for (uint8_t i = 0; i < TestScreens::kCount; i++) {
         const char *n = TestScreens::kScreens[i].name;
         const size_t len = strlen(n);
-        if (o + len + 2u > sizeof(d.screens)) {
+        if (o + len + 2u > sizeof(s_names)) {
             break;
         }
         if (o != 0u) {
-            d.screens[o++] = ' ';
+            s_names[o++] = ' ';
         }
         for (size_t k = 0; k < len; k++) {
-            d.screens[o++] = n[k];
+            s_names[o++] = n[k];
         }
     }
-    d.screens[o] = '\0';
+    s_names[o] = '\0';
+    mboxFence();
+    d.screens = (uint32_t)(uintptr_t)s_names;
 }
 
 }  // namespace
@@ -379,13 +415,22 @@ void task()
     }
     fonts();
     live();
-    if (!s_held) {
+    if (s_show == Show::Play) {
+        play();
+    } else if (!s_held) {
         Frame::task();   /* the band memory is the shot's while V5F sends it */
     }
     SharedDisp &d = g_mailbox.disp;
     d.panel       = (uint8_t)Ili9488::state();
     d.flushes     = Frame::stats().frames;
     d.live        = s_show == Show::Live ? 1u : 0u;
+    const Play::Stats &p = Play::stats();
+    d.play        = (uint8_t)Play::state();
+    d.sd_mhz      = SdCard::mhz();
+    d.play_fps100 = p.fps100;
+    d.play_frames = p.frames;
+    d.play_late   = (uint16_t)p.late;
+    d.play_torn   = (uint16_t)p.torn;
 }
 
 }  // namespace Panel

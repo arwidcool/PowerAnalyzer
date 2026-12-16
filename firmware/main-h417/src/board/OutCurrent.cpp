@@ -77,6 +77,7 @@ bool fastReads() { return Protect::foldArmed() || Setpoints::rising(); }
 
 }  // namespace
 
+uint8_t OutCurrent::range() { return (uint8_t)rangeInForce(); }
 bool OutCurrent::inLow() { return rangeInForce() == Cal::Low; }
 
 bool OutCurrent::avgMa(uint32_t &ma, uint32_t maxAgeMs)

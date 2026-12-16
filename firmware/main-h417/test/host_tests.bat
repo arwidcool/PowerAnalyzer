@@ -8,6 +8,7 @@ rem   ramp_test     setpoint ramp, shaping and short guard on a model of the out
 rem                 and again for the HW-26 board (CFG_HW_NOISE_FIX=1)
 rem   cal_test      S14 calibration arithmetic (board/CalMath.h)
 rem   gfx_test      display/Gfx blend without a divide, band canvas = frame buffer
+rem   play_test     SD clips: card to panel at 30 fps on a timed model (v3f/Play)
 rem   clock_test    every HCLK-derived constant and its limit, at 100 and at 200 MHz (PA_HCLK_200)
 setlocal
 set VS=C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools
@@ -30,6 +31,8 @@ cl %CF% /I src\display test\gfx_test.cpp src\display\Gfx.cpp src\display\FontPac
 cl %CF% /DCFG_HW_NOISE_FIX=1 test\ramp_test.cpp /Fe:%OUT%\ramp_test_hw26.exe || exit /b 1
 %OUT%\ramp_test_hw26.exe || exit /b 1
 %OUT%\cal_test.exe || exit /b 1
+cl %CF% /O2 /I src\display test\play_test.cpp src\v3f\Play.cpp src\v3f\Fat32.cpp src\display\Ili9488.cpp /Fe:%OUT%\play_test.exe || exit /b 1
+%OUT%\play_test.exe || exit /b 1
 cl %CF% test\clock_test.cpp /Fe:%OUT%\clock_test.exe || exit /b 1
 cl %CF% /DPA_HCLK_200=0 test\clock_test.cpp /Fe:%OUT%\clock_test_100.exe || exit /b 1
 %OUT%\gfx_test.exe || exit /b 1

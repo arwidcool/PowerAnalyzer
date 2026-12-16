@@ -8,7 +8,7 @@ namespace Fat32 {
 
 namespace {
 
-enum class Step : uint8_t { Idle, Mbr, Vbr, Dir, DirFat, File, FileFat, End };
+enum class Step : uint8_t { Idle, Mbr, Vbr, Dir, DirFat, File, FileFat, Map, End };
 
 constexpr uint16_t kSec      = 512u;
 constexpr uint32_t kEoc      = 0x0FFFFFF8u;   // end of chain and above
@@ -25,6 +25,8 @@ uint32_t    s_vol, s_fat, s_data, s_spc, s_clusters, s_volSectors;
 uint32_t    s_clus, s_secIdx;   // the cluster being read and the sector in it
 uint32_t    s_size, s_off;
 uint16_t    s_runN;
+Extent     *s_ext;                 // locate(): the list, its size and the pieces in it
+uint32_t    s_extMax, s_extN, s_clusLeft;
 
 uint16_t u16(const uint8_t *p) { return (uint16_t)(p[0] | (p[1] << 8)); }
 uint32_t u32(const uint8_t *p) { return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24); }
@@ -88,6 +90,42 @@ bool nextClus(Status atEnd)
     return true;
 }
 
+/* locate(): cluster c is the next one of the file; false = too many pieces */
+bool addClus(uint32_t c)
+{
+    const uint32_t lba = lbaOf(c);
+    if (s_extN != 0u && s_ext[s_extN - 1u].lba + s_ext[s_extN - 1u].n == lba) {
+        s_ext[s_extN - 1u].n += s_spc;
+    } else if (s_extN == s_extMax) {
+        finish(Status::TooBig);
+        return false;
+    } else {
+        s_ext[s_extN++] = {lba, s_spc};
+    }
+    s_clus = c;
+    return true;
+}
+
+/* locate(): follows the chain through the FAT sector in s_sec, at most its 128 entries */
+void map()
+{
+    const uint32_t sec = s_clus * 4u / kSec;
+    for (uint32_t i = 0; i < kSec / 4u && s_clusLeft != 0u && s_clus * 4u / kSec == sec; i++) {
+        const uint32_t n = u32(s_sec + (s_clus * 4u) % kSec) & kClusMask;
+        if (!clusOk(n)) {
+            finish(Status::NoVolume);   /* the chain ends before the file does */
+            return;
+        }
+        if (!addClus(n)) {
+            return;
+        }
+        s_clusLeft--;
+    }
+    if (s_clusLeft == 0u) {
+        finish(Status::Done);
+    }
+}
+
 /* one directory sector in s_sec: found -> File, end -> NoFile */
 void scanDir()
 {
@@ -103,7 +141,7 @@ void scanDir()
         }
         s_size = u32(e + 28);
         const uint32_t first = ((uint32_t)u16(e + 20) << 16) | u16(e + 26);
-        if (((uint64_t)s_size + kSec - 1u) / kSec * kSec > s_max) {
+        if (s_ext == nullptr && ((uint64_t)s_size + kSec - 1u) / kSec * kSec > s_max) {
             finish(Status::TooBig);
             return;
         }
@@ -113,6 +151,16 @@ void scanDir()
         }
         if (!clusOk(first)) {
             finish(Status::NoVolume);
+            return;
+        }
+        if (s_ext != nullptr) {
+            s_clusLeft = (s_size - 1u) / (s_spc * kSec);   /* after the first */
+            if (addClus(first)) {
+                s_step = Step::Map;
+                if (s_clusLeft == 0u) {
+                    finish(Status::Done);
+                }
+            }
             return;
         }
         s_clus   = first;
@@ -140,6 +188,15 @@ void begin(const char *name83, uint8_t *dst, uint32_t max, uint8_t *sector, uint
     s_issued    = false;
     s_status    = Status::Busy;
     s_step      = Step::Mbr;
+    s_ext       = nullptr;
+}
+
+void locate(const char *name83, Extent *ext, uint32_t max, uint8_t *sector)
+{
+    begin(name83, nullptr, 0u, sector, 1u);
+    s_ext    = ext;
+    s_extMax = max;
+    s_extN   = 0u;
 }
 
 bool want(Read &r)
@@ -152,6 +209,7 @@ bool want(Read &r)
     case Step::Vbr:     r = {s_vol, 1u, s_sec}; break;
     case Step::Dir:     r = {lbaOf(s_clus) + s_secIdx, 1u, s_sec}; break;
     case Step::DirFat:
+    case Step::Map:
     case Step::FileFat: r = {s_fat + s_clus * 4u / kSec, 1u, s_sec}; break;
     case Step::File: {
         const uint32_t left = (s_size - s_off + kSec - 1u) / kSec;
@@ -222,6 +280,9 @@ void done(bool ok)
         } else if (s_secIdx >= s_spc) {
             s_step = Step::FileFat;
         }
+        return;
+    case Step::Map:
+        map();
         return;
     case Step::FileFat:
         if (nextClus(Status::NoVolume)) {    /* chain ends before the file does: a broken volume */
