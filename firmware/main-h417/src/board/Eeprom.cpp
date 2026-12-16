@@ -7,6 +7,7 @@
 #include "system/Debug.h"
 
 #include "board_config.h"
+#include "pa_age.h"
 #include "pa_cold.h"
 
 namespace {
@@ -148,7 +149,7 @@ static void step()
         }
         return;
     case St::Wait:
-        if ((uint32_t)(millis() - s_t0) >= CFG_EEPROM_WRITE_MS) {
+        if (msSince(s_t0) >= CFG_EEPROM_WRITE_MS) {
             s_st = St::Poll;
         }
         return;
@@ -168,7 +169,7 @@ static void step()
             } else {
                 s_st = St::Issue;
             }
-        } else if (!s_probe && (uint32_t)(millis() - s_t0) < CFG_EEPROM_POLL_MS) {
+        } else if (!s_probe && msSince(s_t0) < CFG_EEPROM_POLL_MS) {
             s_st = St::Poll;   /* still in its write cycle */
         } else {
             finish(false);

@@ -47,6 +47,7 @@ uint16_t          s_vsetDac;       /* the DAC code for it: shaped */
 uint16_t          s_rampFrom;      /* setpoint when the target last changed: the ramp never goes back under it */
 ProtectLogic::VsetShape s_shape;
 ProtectLogic::RampRate  s_rampRate;
+uint32_t                s_rateUs;
 ProtectLogic::ChargeWatch s_charge;
 bool              s_raised;        /* the target went up: start the charge watch at the next current reading */
 uint32_t          s_rampHolds;     /* times the setpoint was held near OUT+ */
@@ -322,9 +323,12 @@ bool Setpoints::rampCurrent(uint32_t nowUs, uint32_t ma, uint32_t limitMa)
     if (rising()) {
         const uint32_t top = out + codesPerV * CFG_RAMP_LEAD_MV / 1000u;
         Lock l;
-        if (s_rampRate.sample(ma, limitMa) && top < s_vsetWant && s_vsetWant > s_rampFrom) {
-            s_vsetWant = (uint16_t)(top > s_rampFrom ? top : s_rampFrom);
-            s_rampHolds++;
+        if ((uint32_t)(nowUs - s_rateUs) >= CFG_RAMP_RATE_US) {
+            s_rateUs = nowUs;
+            if (s_rampRate.sample(ma, limitMa) && top < s_vsetWant && s_vsetWant > s_rampFrom) {
+                s_vsetWant = (uint16_t)(top > s_rampFrom ? top : s_rampFrom);
+                s_rampHolds++;
+            }
         }
     } else {
         Lock l;

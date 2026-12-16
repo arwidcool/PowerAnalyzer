@@ -84,6 +84,15 @@ public:
         return a == 0u ? mid && l.quick > l.zero && b < l.quick : l.fast > l.zero && a < l.fast && b < l.fast;
     }
 
+    /* Just out of LOW the 47 uF recharges through the 2 R and reads as up to 55 mA. It decays with a known time constant,
+     * so two samples give the load: newest + slope x time constant. a, b: 2.5 us apart, b the newest.
+     * true = the load itself is over the limit. No waiting time. */
+    static bool loadOver(uint16_t a, uint16_t b, uint16_t limit)
+    {
+        constexpr int32_t kTau = CFG_SOFT_RECHARGE_NS / (int32_t)(2000000000u / CFG_ACQ_SPS);   /* in current samples */
+        return (int32_t)b + kTau * ((int32_t)b - (int32_t)a) > (int32_t)limit;
+    }
+
 private:
     uint32_t m_rem = 0u, m_sum = 0u, m_n = 0u;
     uint8_t  m_age = 0u;

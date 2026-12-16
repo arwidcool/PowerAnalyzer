@@ -10,6 +10,7 @@
 #include "board/Setpoints.h"
 #include "board/SourceEnable.h"
 #include "board_config.h"
+#include "pa_age.h"
 #include "pa_cold.h"
 #include "system/Arduino_h417.h"
 
@@ -73,7 +74,7 @@ PA_COLD void step()
     default:
         break;
     }
-    if (why && (uint32_t)(millis() - s_startMs) > CFG_OUTSEQ_TIMEOUT_MS) {
+    if (why && msSince(s_startMs) > CFG_OUTSEQ_TIMEOUT_MS) {
         drop(why);
     }
 }
@@ -178,7 +179,7 @@ PA_COLD bool settled()
     uint32_t       out;
     const uint32_t tgt = Ovp::targetMv();
     return (Ovp::outMv(out, CFG_RELAY_SAMPLE_MAX_MS) && (out > tgt ? out - tgt : tgt - out) <= CFG_OUTSEQ_SETTLE_MV) ||
-           (uint32_t)(millis() - s_setMs) > CFG_OUTSEQ_SETTLE_MS;   /* the current limit holds it back */
+           msSince(s_setMs) > CFG_OUTSEQ_SETTLE_MS;   /* the current limit holds it back */
 }
 
 }  // namespace OutputSeq

@@ -9,6 +9,7 @@
 #include "system/Dma_h417.h"
 
 #include "board_config.h"
+#include "pa_age.h"
 #include "board_faults.h"
 #include "board_pins.h"
 #include "system/Fault.h"
@@ -268,14 +269,14 @@ void task()
         return;   /* parked: not started yet, the lender starts it */
     }
     const bool ovr  = (SPI2->STATR & SPI_STATR_OVR) != 0u;
-    const bool late = (uint32_t)(micros() - s_startUs) > s_limitUs;
+    const bool late = usSince(s_startUs) > s_limitUs;
     if (!ovr && !late) {
         return;
     }
     __disable_irq();
     /* completing now: the ISR has it. Or a ramp step (TIM2) started a new transfer since the check above */
     const bool done = !s_busy || s_parked || (DMA1->INTFR & Dma::tcif(kRx)) != 0u ||
-                      (!ovr && (uint32_t)(micros() - s_startUs) <= s_limitUs);
+                      (!ovr && usSince(s_startUs) <= s_limitUs);
     if (!done) {
         digitalWrite(s_cs, HIGH);                      /* end the broken frame */
         s_recovered++;

@@ -14,7 +14,7 @@ def wait(w=.4):
     t = time.perf_counter(); b = b""
     while time.perf_counter() - t < w:
         b += s.read(4096)
-        if re.search(rb"range time: .*\n.*\n.*\n", b): break
+        if re.search(rb"range time: .*\n.*\n", b): break
     return b.decode("utf-8", "replace")
 def one(setup, arm, go):
     for c in setup: cmd(c)

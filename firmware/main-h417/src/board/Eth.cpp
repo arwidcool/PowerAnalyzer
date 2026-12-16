@@ -9,6 +9,7 @@
 #include "board/Acq.h"
 #include "board/Settings.h"
 #include "board_config.h"
+#include "pa_age.h"
 #include "board_faults.h"
 #include "board_pins.h"
 #include "net/Net.h"
@@ -228,7 +229,7 @@ void linkDown()
 void phyTask()
 {
     if (ETH->MACMIIAR & 1u) {   /* transfer still running */
-        if ((uint32_t)(micros() - s_miiUs) > CFG_ETH_MII_TIMEOUT_US) {
+        if (usSince(s_miiUs) > CFG_ETH_MII_TIMEOUT_US) {
             s_miiDead = true;
         }
         return;
@@ -238,7 +239,7 @@ void phyTask()
         MII_RD(kBcr);
         MII_WR(kBcr, s_rd | kBcrReset);
         s_lookMs = millis();
-        STEP_UNTIL((uint32_t)(millis() - s_lookMs) >= 2u);
+        STEP_UNTIL(msSince(s_lookMs) >= CFG_ETH_PHY_RESET_MS);
         MII_WR(kPage, 7u);
         MII_RD(kMask7);
         MII_WR(kMask7, s_rd | 0x0200u);   /* LEDs on */
@@ -251,7 +252,7 @@ void phyTask()
         s_phyReady = true;
         for (;;) {   /* every step leaves by return */
             s_lookMs = millis();
-            STEP_UNTIL((uint32_t)(millis() - s_lookMs) >= CFG_ETH_POLL_MS);
+            STEP_UNTIL(msSince(s_lookMs) >= CFG_ETH_POLL_MS);
             MII_WR(kPage, 0u);
             MII_RD(kBsr);          /* the link bit keeps a drop until it is read */
             MII_RD(kBsr);
@@ -266,7 +267,7 @@ void phyTask()
                 } else if (!s_pnWait) {
                     s_pnWait = true;
                     s_pnMs   = millis();
-                } else if ((uint32_t)(millis() - s_pnMs) >= CFG_ETH_PN_MS) {
+                } else if (msSince(s_pnMs) >= CFG_ETH_PN_MS) {
                     s_pnWait = false;
                     MII_RD(kAner);
                     if ((s_rd & 1u) == 0u || !(s_bcr & kBcrAn)) {
@@ -309,7 +310,7 @@ void phyTask()
                 linkDown();
                 MII_WR(kBcr, kBcrReset);
                 s_lookMs = millis();
-                STEP_UNTIL((uint32_t)(millis() - s_lookMs) >= 2u);
+                STEP_UNTIL(msSince(s_lookMs) >= CFG_ETH_PHY_RESET_MS);
                 MII_WR(kBcr, s_bcr);
             }
         }

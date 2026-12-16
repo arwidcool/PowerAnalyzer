@@ -12,6 +12,7 @@
 
 #include "fixmath.h"
 #include "board_config.h"
+#include "pa_age.h"
 #include "board_pins.h"
 #include "pa_cold.h"
 
@@ -189,7 +190,7 @@ void task()
         }
         s_cmdCh = kNone;
     }
-    if ((uint32_t)(micros() - s_cnvUs) < CFG_ADC_TCYC_US) {
+    if (usSince(s_cnvUs) < CFG_ADC_TCYC_US) {
         return;   /* conversion still running: next pass */
     }
     const uint16_t f                      = (uint16_t)(cfgFor(s_ch) << 2);   /* 14 bits, MSB first */

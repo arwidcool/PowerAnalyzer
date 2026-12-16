@@ -4,7 +4,7 @@
  * Fold (F21): a short folds the current to ~67 mA whatever the limit (S9.1). Every IN2 reading (OutCurrent, the
  * existing measurement path) is checked while K1 is closed and the LDO is on: over the applied ISET limit by
  * CFG_ILIM_TRIP_MARGIN_MA for CFG_ILIM_TRIP_MS. Trip order: K1 open, EN_COS low, VSET 0, fault ILIM_TRIP.
- * While armed OutCurrent reads every CFG_ILIM_SAMPLE_US.
+ * Every reading goes in as it lands.
  *
  * Supply drop: with the buck on, a fault when PSU_VMON (TPC51701 IN4) is under CFG_SUPPLY_LOW_MV (hysteresis),
  * PSU_OK stays low, or PG_LMR falls after it was high. The hardware has already dropped the buck and LDO.
@@ -20,7 +20,7 @@
 class Protect {
 public:
     static void task();
-    static void foldSample(uint32_t nowUs, uint32_t ma);   /* from OutCurrent, task context */
+    static void foldSample(uint32_t nowUs, uint32_t ua);   /* from OutCurrent, task context */
     static bool foldArmed();                               /* wants fast current reads */
     static bool vinMv(uint32_t &mv, uint32_t maxAgeMs);
 

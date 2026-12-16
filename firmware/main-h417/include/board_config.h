@@ -95,9 +95,8 @@
 #define CFG_V3F_BEAT_MS              20u  /* the V3F beat must move within this */
 #define CFG_V3F_LOST_MS             500u  /* beat still for this long after boot: FAULT_V3F_LOST */
 #define CFG_MBOX_MAGIC        0x50413536u  /* "PA56": the mailbox layout version (SD clips) */
-#define CFG_LIVE_PERIOD_MS           50u  /* V5F publishes measured values to the display this often */
+#define CFG_LIVE_PERIOD_MS           16u  /* values to the display: twice per 30 fps frame */
 #define CFG_REQ_TIMEOUT_MS          500u  /* a display request not acknowledged by then: reported */
-#define CFG_DISPLAY_POLL_MS          10u  /* V5F looks at the mailbox at most this often */
 #define CFG_LIVE_MAX_AGE_MS         500u  /* an older reading is shown as no reading */
 
 /* ============================================================ */
@@ -144,8 +143,8 @@
  * The 470 R takes about 115 mW of its 250 mW; a higher duty burns it. */
 #define CFG_PUMP_DUTY_PCT          16u
 #define CFG_PUMP_START_MIN_MV    7000u  /* with the LDO off: at boot and before EN_COS, the pump must reach this */
-#define CFG_PUMP_TEST_MS           50u  /* boot: up within this, a few CFG_PUMP_VMON_PERIOD_MS */
-#define CFG_PUMP_LOW_MS            25u  /* output on, under OUT+ + CFG_PUMP_K1_MIN_MV this long (two readings): output off */
+#define CFG_PUMP_TEST_MS           50u  /* boot: up within this, the pump charges its capacitors */
+#define CFG_PUMP_LOW_MS             2u  /* output on, under OUT+ + CFG_PUMP_K1_MIN_MV this long: output off. It stays 9 V over in ramps and range changes [V] */
 #define CFG_PUMP_PHASE_NS           600u  /* pump period time at a current sample, 200 ns after the pulse (HW-26 26.17); 'pump phase' tries others */
 
 /* ============================================================ */
@@ -348,7 +347,6 @@
 #define CFG_PUMP_ADC_STAB_US      2u   /* tSTAB 1 us (DS Table 3-48) + 2 ADCCLK before calibration */
 #define CFG_PUMP_ADC_CAL_TIMEOUT_US 1000u  /* tCAL 2 us at 14 MHz (DS Table 3-48) */
 #define CFG_PUMP_ADC_CONV_TIMEOUT_US 100u  /* tCONV 252 cycles = 5.04 us at 50 MHz */
-#define CFG_PUMP_VMON_PERIOD_MS  10u
 #define CFG_PUMP_VMON_MAX_AGE_MS 50u   /* 'pump' prints only a reading this fresh */
 #define CFG_PUMP_BOOT_BUDGET_MS   5u
 
@@ -357,7 +355,9 @@
 #define CFG_ADC_CH_SHUNT_20MR     2u
 #define CFG_INA_REF_UV        50080u   /* INA_REF pedestal (CS 3a) */
 #define CFG_SHUNT_20MR_UV_PER_MA 400u
-#define CFG_IOUT_PERIOD_MS        2u   /* one IN2 read between OVP samples */
+#define CFG_IOUT_PERIOD_MS        2u   /* stream off only: each IN2 read takes the one ADC from OVP. Streaming: every sample, every pass */
+#define CFG_IOUT_AVG_SHIFT       12u   /* mean for the no-load checks: time constant 2^12 us = 4 ms */
+#define CFG_IOUT_SHOW_SHIFT      15u   /* mean for the display: 33 ms, one frame */
 #define CFG_IOUT_MAX_AGE_MS      10u   /* older = no reading */
 #define CFG_PUMP_OFF_MAX_MA      20u   /* 'pump 0' refused above this with K1 closed (TEST-PLAN 7.10, hazard 1) */
 #define CFG_PUMP_K1_MIN_MV     5000u   /* K1 closes only with CHR_PMP_VCC this far over OUT+ (S7 7.3b: +10.46 V up) */
@@ -370,6 +370,8 @@
 
 /* S8 mid hold: HIGH_CMP chatter at the LOW/MID boundary (about 0.35-0.43 mA) holds MID, IN1 decides the release */
 #define CFG_ADC_CH_SHUNT_2R       1u     /* TPC51701 IN1 = INA_IN_MID: 2 R shunt amplifier, 40 V/A on INA_REF */
+/* The comparator holds below run only with the sample stream stopped by hand or no calibration: the software range
+ * decides otherwise. Their times are those of the comparators' own RC filters. */
 #define CFG_HOLD_EDGES            6u     /* HIGH_CMP edges ... [I] */
 #define CFG_HOLD_WINDOW_MS       50u     /* ... within this: chatter [I] (bench: bursts every 6-12 ms, ~160 Hz) */
 #define CFG_HOLD_SETTLE_MS       10u     /* IN1 reads ignored after the hold engages: ms-long range transient [I] */
@@ -400,14 +402,14 @@
 #define CFG_FINE_LOW_WIDE_NA  575000u     /* wide limit, raw reading: just under full scale (0.61 mA) */
 #define CFG_FINE_MID_UA           40000   /* default limit of MID (owner 12-16): 80 mV over the 2 R */
 #define CFG_FINE_MID_SUM_UA       52000
-#define CFG_FINE_MID_SETTLE_MS       2u   /* 47 uF x 2 R = 0.1 ms: OUT+ recovers after LOW, wide limit meanwhile */
-#define CFG_FINE_MID_WIDE_NA  58000000u   /* full scale 61 mA */
+#define CFG_FINE_MID_WIDE_NA  58000000u   /* full scale 61 mA; hardware limit while OUT+ recharges after LOW */
+#define CFG_SOFT_RECHARGE_NS      48000   /* 47 uF nominal through the 2 R: decay of the reading after LOW [V] 26.53 */
 #define CFG_FINE_IN_PCT              90   /* engage under this much of the limit: no back and forth at the edge */
 #define CFG_FINE_STALE_MS            10u   /* no new reading this long: no hold */
 
 /* Software auto-range (board/SoftRange.h, RangeCmp): up by the range trip, down by the newest samples */
-#define CFG_SOFT_SLOW_HALVES        128u  /* near the limit: mean over this many pairs of samples, 0.64 ms */
-#define CFG_SOFT_MID_HALVES           3u  /* out of HIGH: the 2 R is read for 15 us at least before LOW */
+#define CFG_SOFT_SLOW_HALVES        128u  /* just under the limit the sample noise is wider than the room: mean over 0.64 ms, updated every 5 us */
+#define CFG_SOFT_MID_HALVES           3u  /* out of HIGH 47 uF feeds the load through the 2 R at first: 15 us of samples before LOW */
 #define CFG_SOFT_DECAY_Q16        62141u  /* exp(-5 us / 94 us) x 65536: 47 uF and 2 R, per pair of samples */
 #define CFG_SOFT_FAST_PCT            60   /* fast way down: under this much of the limit ... */
 #define CFG_SOFT_FAST_LOW_UA        160   /* ... and at least this far under it, 5 times the MID noise */
@@ -422,6 +424,7 @@
 #define CFG_RLIM_MID_MIN_MA          20
 #define CFG_RLIM_MID_MAX_MA          50
 #define CFG_RTIME_BACK             1000u  /* 'range time': samples searched back for the first one over the limit (2.5 ms) */
+#define CFG_RTIME_SHOWN             100u  /* ... and shown before it at most, in frames */
 #define CFG_RTIME_AFTER              12u  /* ... and shown after the switch */
 
 /* F20 range trip (board/RangeTrip.h): every current sample goes by DMA into TIM1's compare, TIM1 drives the pin */
@@ -497,7 +500,7 @@
 /* TE: panel tearing output on PD8, EXTI line 8, rising edge. EXTI15_8 is one interrupt line shared with RDY_AD, so it
  * belongs to V5F (board/Ads1115), which counts line 8 into the mailbox for the V3F. */
 #define CFG_LCD_TE_RATE_MS       1000u   /* 'lcd te' rate window */
-#define CFG_LCD_FRAME_MS          100u   /* V3F: the live screen is redrawn at most this often, when a value changed */
+#define CFG_LCD_FRAME_MS           33u   /* V3F: live screen at 30 fps, drawn when a value changed */
 #define CFG_LCD_FAULT_RGB565   0xB000u   /* no fonts: the whole panel this solid colour (dark red), no text */
 
 /* F24 shot: framebuffer to the PC over the console UART (USART7, DMA). Pieces of this many bytes. */
@@ -508,15 +511,18 @@
 /*  F22 was dropped by the owner 2026-12-14                      */
 /* ============================================================ */
 #define CFG_ILIM_TRIP_MARGIN_MA    15u   /* over the applied limit by more than this: counts [I] CC offset is +3 mA (S9.1b) */
-#define CFG_ILIM_TRIP_MS            1u   /* ... for this long: trip */
-#define CFG_ILIM_SAMPLE_US        250u   /* IN2 read period while the guard is armed (K1 closed, LDO on) */
+#define CFG_ILIM_TRIP_MS            1u   /* ... for this long: trip. The CC loop needs up to 1 ms to take over (S11 11.1) */
+#define CFG_ILIM_SAMPLE_US        250u   /* stream off only: IN2 read period while the guard is armed, the ADC is shared with OVP */
+#define CFG_ILIM_AVG_SHIFT         8u   /* guard filter, 256 us: CC loop ripple is no short. Every sample goes in as it lands */
+#define CFG_RAMP_RATE_US         250u   /* one ramp rate step per this: the output needs the time to answer the last one */
 #define CFG_ILIM_MAX_GAP_US       600u   /* a longer hole between reads restarts the count */
 #define CFG_ILIM_HOLDOFF_US      5000u   /* after the limit drops by the step below: the loop needs time */
 #define CFG_ILIM_HOLDOFF_STEP_MA   20u
 
 #define CFG_SUPPLY_LOW_MV       17000u   /* 24 V input under this with the buck on: fault [I] buck needs 15.8 V + dropout */
 #define CFG_SUPPLY_HYST_MV        500u   /* back above LOW + this: re-armed */
-#define CFG_SUPPLY_PERIOD_MS       10u   /* PSU_VMON read period */
+#define CFG_SUPPLY_PERIOD_MS       10u   /* TPC51701 read: each one takes an OUT+ sample from OVP. PA6 (RailMon) watches all the time */
+#define CFG_SUPPLY_RAIL_MS          2u   /* PA6 under CFG_SUPPLY_LOW_MV this long: fault. Over the dip of a load step [I] */
 #define CFG_SUPPLY_MAX_AGE_MS     100u   /* a reading older than this is not used */
 #define CFG_SUPPLY_OK_MS            5u   /* PSU_OK low this long: fault */
 #define CFG_SUPPLY_PG_MS           30u   /* PG_LMR low this long after it was high: fault (tracking dip is 9 ms, S4) */
@@ -607,7 +613,7 @@
 #define CFG_ACQ_READ_TIMEOUT_US    2000u  /* a single read is served from the stream within this, else no reading */
 #define CFG_ACQ_PAUSE_MAX_US        200u  /* a DAC pause longer than this: fault, acquisition stops, the bus goes back */
 #define CFG_ACQ_START_TIMEOUT_MS     20u  /* the bus and the converter free within this, and the probe done */
-#define CFG_ACQ_GAP_CHECK_MS        100u  /* timer periods vs frames compared this often */
+#define CFG_ACQ_GAP_CHECK_MS        100u  /* self check of two hardware counters: a gap stays counted, however late it is compared */
 #define CFG_ACQ_NOISE_LEN {1u, 2u, 8u, 40u, 400u, 4000u}   /* 'acq noise' block lengths: 400 k, 200 k, 50 k, 10 k, 1 k, 100 SPS */
 #define CFG_ACQ_NOISE_MIN_MS        100u
 #define CFG_ACQ_NOISE_MAX_MS      20000u
@@ -642,7 +648,6 @@
 #define CFG_SENSE_SAT_CODE         32700u   /* ADS code at or over this: pin at full scale (leads open) */
 #define CFG_RAILS_ADC_CH               6u   /* PA6 = ADC_IN6 on ADC2 */
 #define CFG_RAILS_SMP_SHIFT           18u   /* SMP6 in SAMPTR2 [20:18] */
-#define CFG_RAILS_PERIOD_MS           10u   /* one conversion per period, started and read in task() */
 #define CFG_RAILS_MAX_AGE_MS          50u
 #define CFG_RAILS_BOOT_BUDGET_MS       5u
 #define CFG_RAILS_DIV_PPM          83326u   /* PSU_VMON = 24 V x 100 k / 9.09 k, buffer (x0.0833) [V NL] */
@@ -662,7 +667,6 @@
 #define CFG_PANEL_HELLO_MS          500u   /* HELLO period while no panel answers */
 #define CFG_PANEL_PING_MS          1000u   /* PING period while up */
 #define CFG_PANEL_LOST_MS          3000u   /* no frame for this long: link down, FAULT_PANEL */
-#define CFG_PANEL_BATCH_MS            4u   /* bytes wait this long for an idle-line event before the parser runs anyway */
 #define CFG_PANEL_PARTIAL_MS         20u   /* a frame that stops half way is dropped after this */
 #define CFG_PANEL_LEDS               25u   /* 24 key LEDs and the POWER LED */
 
@@ -706,7 +710,7 @@
 #define CFG_PD_GC_WAIT_US          1100u  /* tReceive 0.9-1.1 ms: no GoodCRC by then, retry */
 #define CFG_PD_TX_MAX_US           5000u  /* longest SPR message is about 1.3 ms on the wire: no TX_END by then, PHY reset */
 #define CFG_PD_RETRIES                2u  /* nRetryCount (PD3) */
-#define CFG_PD_CC_POLL_MS             1u  /* CC comparators read once per ms */
+#define CFG_PD_CC_POLL_MS             1u  /* CC comparators, debounced 10 ms and more by the PD standard */
 #define CFG_PD_ATTACH_MS            150u  /* tCCDebounce 100-200 ms */
 #define CFG_PD_DETACH_MS             20u  /* tPDDebounce 10-20 ms, CC low the whole time */
 #define CFG_PD_CC_QUIET_MS            2u  /* comparator level moved only this long after bus traffic */
@@ -779,7 +783,8 @@
 #define CFG_ETH_BUF_BYTES          1536u  /* a multiple of 32 (RM: receive buffer size) */
 #define CFG_ETH_HW_CSUM               1u  /* the MAC fills the checksums; 0 = the stack does [HW] */
 #define CFG_ETH_BUDGET_MS            60u  /* PLL lock, PHY out of reset, DMA soft reset, each [I] */
-#define CFG_ETH_POLL_MS              20u  /* PHY looked at this often (EVT) */
+#define CFG_ETH_POLL_MS              20u  /* link state sits in the PHY, read over MDIO (EVT). Frames: every pass */
+#define CFG_ETH_PHY_RESET_MS          2u  /* after a PHY reset, before its registers are used (EVT) */
 #define CFG_ETH_MII_TIMEOUT_US      200u  /* one MDIO frame is 64 bits at 2.4 MHz = 27 us */
 #define CFG_ETH_PN_MS               300u  /* link down with the polarity bit set this long: swap the pair (EVT) */
 #define CFG_ETH_PHY_MISS              5u  /* PHY state bad this many looks in a row: PHY reset (EVT) */

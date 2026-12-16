@@ -8,6 +8,7 @@
 
 #include "fixmath.h"
 #include "board_config.h"
+#include "pa_age.h"
 #include "board_faults.h"
 #include "board_pins.h"
 #include "pa_cold.h"
@@ -18,7 +19,6 @@ enum class St : uint8_t { Off, Stab, RstCal, Cal, Idle, Conv, Down };
 
 St          s_st = St::Off;
 uint32_t    s_t0Us;
-uint32_t    s_lastMs;
 uint32_t    s_codeMs;
 uint16_t    s_code;
 uint32_t    s_mv;
@@ -31,7 +31,6 @@ bool        s_raised;
 
 void start()
 {
-    s_lastMs     = millis();
     ADC2->STATR  = ~(uint32_t)ADC_EOC;
     ADC2->CTLR2 |= ADC_SWSTART;
     s_t0Us       = micros();
@@ -129,10 +128,7 @@ void RailMon::task()
         }
         break;
     case St::Idle:
-        if ((uint32_t)(millis() - s_lastMs) >= CFG_RAILS_PERIOD_MS) {
-            start();
-        }
-        crossCheck(millis());
+        start();
         break;
     case St::Conv:
         if ((ADC2->STATR & ADC_EOC) != 0u) {
@@ -142,7 +138,8 @@ void RailMon::task()
             s_codeMs = millis();
             s_have   = true;
             s_convs++;
-            s_st = St::Idle;
+            crossCheck(s_codeMs);
+            start();   /* the next one at once */
         } else if (dt > CFG_PUMP_ADC_CONV_TIMEOUT_US) {
             s_timeouts++;
             s_st = St::Idle;
@@ -155,7 +152,7 @@ void RailMon::task()
 
 bool RailMon::vinMv(uint32_t &mv, uint32_t maxAgeMs)
 {
-    if (!s_have || (uint32_t)(millis() - s_codeMs) > maxAgeMs) {
+    if (!s_have || msSince(s_codeMs) > maxAgeMs) {
         return false;
     }
     mv = s_mv;

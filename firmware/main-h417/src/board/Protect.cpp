@@ -29,11 +29,14 @@ uint32_t              s_foldSamples;
 uint32_t              s_foldLastUs;
 uint32_t              s_foldMaxGapUs;
 uint32_t              s_foldLastMa;
+ProtectLogic::Mean<CFG_ILIM_AVG_SHIFT> s_foldMean;
+uint32_t              s_foldMeanUs;
 
 ProtectLogic::SupplyLow s_low;
 ProtectLogic::HeldFor   s_okLow;
 ProtectLogic::HeldFor   s_pgLow;
 ProtectLogic::HeldFor   s_pumpLow;
+ProtectLogic::HeldFor   s_railLow;
 bool                    s_pgSeen;
 bool                    s_latched;
 bool                    s_reqOpen;
@@ -147,8 +150,11 @@ bool Protect::vinMv(uint32_t &mv, uint32_t maxAgeMs)
     return true;
 }
 
-void Protect::foldSample(uint32_t nowUs, uint32_t ma)
+void Protect::foldSample(uint32_t nowUs, uint32_t ua)
 {
+    s_foldMean.add((int32_t)ua, nowUs - s_foldMeanUs);
+    s_foldMeanUs      = nowUs;
+    const uint32_t ma = (s_foldMean.ua() + 500u) / 1000u;
     const uint32_t limit = ProtectLogic::maForIsetCode(Setpoints::isetCode());
     const bool charging = SourceEnable::cosOn() && Setpoints::rampCurrent(nowUs, ma, limit);   /* guard on or off */
     if (!foldArmed()) {
@@ -188,8 +194,10 @@ void Protect::task()
         s_reqOpen = true;
         s_reqMs   = now;
     }
-    uint32_t pa6;
-    if ((!s_haveVin || msSince(s_vinMs) > CFG_SUPPLY_MAX_AGE_MS) && RailMon::vinMv(pa6, CFG_RAILS_MAX_AGE_MS)) {
+    uint32_t   pa6 = 0u;
+    const bool havePa6 = RailMon::vinMv(pa6, CFG_RAILS_MAX_AGE_MS);
+    const bool railLow = s_railLow.update(now, havePa6 && pa6 < CFG_SUPPLY_LOW_MV, CFG_SUPPLY_RAIL_MS);
+    if ((!s_haveVin || msSince(s_vinMs) > CFG_SUPPLY_MAX_AGE_MS) && havePa6) {
         s_vinMv   = pa6;   /* S15: the TPC51701 reading is missing: the MCU's own PSU_VMON reading stands in */
         s_vinMs   = now;
         s_haveVin = true;
@@ -210,7 +218,7 @@ void Protect::task()
     if (s_latched) {
         return;
     }
-    if (s_low.low && s_haveVin) {
+    if ((s_low.low && s_haveVin) || railLow) {
         s_latched = true;
         supplyTrip("24 V input low");
     } else if (okLow) {

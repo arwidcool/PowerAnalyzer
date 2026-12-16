@@ -97,8 +97,24 @@ void current(char *v, char *u, size_t un, uint32_t ma, bool spaced)
     }
 }
 
+/* Four digits: "456" uA, "4.567" mA, "45.67" mA, "456.7" mA, "1.234" A */
+void measured(char *v, char *u, size_t un, uint32_t ua)
+{
+    if (ua >= 1000000u) {
+        fixed(v, ua / 1000u, 3);
+        copy(u, un, "A");
+    } else if (ua >= 1000u) {
+        const uint8_t dec = ua >= 100000u ? 1u : ua >= 10000u ? 2u : 3u;
+        fixed(v, dec == 1u ? ua / 100u : dec == 2u ? ua / 10u : ua, dec);
+        copy(u, un, "mA");
+    } else {
+        fixed(v, ua, 0);
+        copy(u, un, "\xC2\xB5" "A");
+    }
+}
+
 struct Live {
-    uint32_t flags, out_mv, out_ma, set_mv, lim_ma, faults;
+    uint32_t flags, out_mv, out_ua, set_mv, lim_ma, faults;
     uint8_t  range, range_auto;
 };
 
@@ -113,7 +129,7 @@ bool readLive(Live &l)
     mboxFence();
     l.flags      = s.flags;
     l.out_mv     = s.out_mv;
-    l.out_ma     = s.out_ma;
+    l.out_ua     = s.out_ua;
     l.set_mv     = s.set_mv;
     l.lim_ma     = s.lim_ma;
     l.faults     = s.faults_lo | s.faults_hi;
@@ -131,7 +147,7 @@ void viewFrom(const Live &l, Home::View &v)
     v.outOn = on;
     if (on) {
         const bool cc = (l.flags & Mbox::kIsetArm) != 0u && (l.flags & Mbox::kCurValid) != 0u &&
-                        l.out_ma + CFG_ILIM_TRIP_MARGIN_MA >= l.lim_ma;
+                        l.out_ua / 1000u + CFG_ILIM_TRIP_MARGIN_MA >= l.lim_ma;
         copy(v.mode, sizeof(v.mode), cc ? "CC" : "CV");
     }
     v.pills[0] = l.faults != 0u ? "FAULT" : nullptr;
@@ -142,7 +158,7 @@ void viewFrom(const Live &l, Home::View &v)
     }
     fixed(v.vset, l.set_mv, 3);
     if (l.flags & Mbox::kCurValid) {
-        current(v.i, v.iUnit, sizeof(v.iUnit), l.out_ma, false);
+        measured(v.i, v.iUnit, sizeof(v.iUnit), l.out_ua);
     } else {
         copy(v.i, sizeof(v.i), "--");
         copy(v.iUnit, sizeof(v.iUnit), "mA");
@@ -153,7 +169,7 @@ void viewFrom(const Live &l, Home::View &v)
         copy(v.lim, sizeof(v.lim), "--");
     }
     if ((l.flags & Mbox::kOutValid) && (l.flags & Mbox::kCurValid)) {
-        const uint32_t uw = l.out_mv * l.out_ma;   /* mV x mA = uW; 15000 x 3300 fits 32 bits */
+        const uint32_t uw = l.out_mv * (l.out_ua / 1000u) + l.out_mv * (l.out_ua % 1000u) / 1000u;   /* uW, 32 bits */
         if (uw >= 1000000u) {
             fixed(v.p, uw / 1000u, 3);
             copy(v.pUnit, sizeof(v.pUnit), " W");

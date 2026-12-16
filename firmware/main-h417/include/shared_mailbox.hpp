@@ -70,14 +70,14 @@ struct SharedLive {
     volatile uint32_t seq;
     volatile uint32_t flags;      /* Mbox::LiveFlag */
     volatile uint32_t out_mv;     /* OUT+ (LDO_VOLT) */
-    volatile uint32_t out_ma;     /* output current, 20 mOhm shunt */
+    volatile uint32_t out_ua;     /* output current, the range in force */
     volatile uint32_t set_mv;     /* VSET target as OUT+ */
     volatile uint32_t lim_ma;     /* current limit from ISET */
     volatile uint32_t vin_mv;     /* 24 V input */
     volatile uint32_t faults_lo;  /* Fault::live() */
     volatile uint32_t faults_hi;
     volatile uint8_t  range;      /* ChargePump::Range now */
-    volatile uint8_t  range_auto; /* 1 = comparators decide */
+    volatile uint8_t  range_auto; /* 1 = auto */
     volatile uint8_t  pad[2];
 };
 

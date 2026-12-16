@@ -245,7 +245,7 @@ void Ovp::task()
         check(high, last, CFG_OVP_TRIP_COUNT);
         return;
     }
-    if (!s_reqOpen && (uint32_t)(micros() - s_lastUs) >= CFG_OVP_PERIOD_US &&
+    if (!s_reqOpen && usSince(s_lastUs) >= CFG_OVP_PERIOD_US &&
         Adc51701::read(CFG_ADC_CH_LDO_VOLT, onSample, nullptr)) {
         s_reqOpen = true;
         s_lastUs  = micros();

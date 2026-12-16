@@ -217,6 +217,21 @@ struct SupplyLow {
     }
 };
 
+/** Running mean of readings that come at any pace. Time constant 2^shift us. */
+template <uint8_t SHIFT>
+struct Mean {
+    int64_t q16 = 0;
+    bool    have = false;
+
+    void add(int32_t ua, uint32_t dtUs)
+    {
+        const int64_t x = (int64_t)ua * 65536;
+        q16  = !have || (dtUs >> SHIFT) != 0u ? x : q16 + (((x - q16) * (int64_t)dtUs) >> SHIFT);
+        have = true;
+    }
+    uint32_t ua() const { return q16 > 0 ? (uint32_t)(q16 >> 16) : 0u; }
+};
+
 /** A condition held for minMs in a row. */
 struct HeldFor {
     bool     run;

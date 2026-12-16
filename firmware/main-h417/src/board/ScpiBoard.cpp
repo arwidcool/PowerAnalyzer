@@ -13,6 +13,7 @@
 #include "board/Sense.h"
 #include "board/SourceEnable.h"
 #include "board_config.h"
+#include "pa_age.h"
 #include "board_faults.h"
 #include "fixmath.h"
 #include "net/Scpi.h"
@@ -143,9 +144,11 @@ void task()
     if (s_m == M::Wait || s_m == M::Run) {
         measTask();
         s_lastMs = millis();
-    } else if (s_mine && (uint32_t)(millis() - s_lastMs) > CFG_MEAS_KEEP_MS) {
+    } else if (s_mine && msSince(s_lastMs) > CFG_MEAS_KEEP_MS) {
         s_mine = false;
-        Acq::stop();
+        if (!SourceEnable::cosOn()) {
+            Acq::stop();
+        }
     }
 }
 
@@ -260,7 +263,7 @@ PA_COLD bool measStart(uint32_t us)
     if (s_m == M::Wait || s_m == M::Run) {
         return false;
     }
-    if (s_m == M::Done && (uint32_t)(millis() - s_lastMs) < CFG_MEAS_TIMEOUT_MS) {
+    if (s_m == M::Done && msSince(s_lastMs) < CFG_MEAS_TIMEOUT_MS) {
         return false;   /* another connection has not taken its result yet */
     }
     s_frames = us / 10u * (CFG_ACQ_SPS / 100000u);

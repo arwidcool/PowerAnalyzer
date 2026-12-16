@@ -39,9 +39,8 @@ uint8_t           s_rx[CFG_PANEL_RX_RING];
 uint8_t           s_rd;                 /* ring read index */
 uint8_t           s_tx[CFG_PANEL_PAYLOAD_MAX + 4u];
 bool              s_txBusy;
-volatile bool     s_idle;               /* idle-line interrupt: a frame just ended */
 volatile uint32_t s_uartErr;            /* framing, noise, overrun, counted by the interrupt */
-uint32_t          s_pendAt;             /* when unparsed bytes were first seen */
+uint8_t           s_seen;               /* ring write index at the last parse */
 uint32_t          s_partialAt;
 bool              s_open;
 
@@ -143,7 +142,7 @@ PA_COLD void gotFrame(uint8_t type, const uint8_t *p, uint8_t n, uint32_t now)
 }
 
 /* One pass over the ring: every complete frame is handled. Resync by dropping one byte at a time. */
-PA_COLD void parse(uint32_t now)
+void parse(uint32_t now)
 {
     const uint8_t wr = (uint8_t)(CFG_PANEL_RX_RING - Dma2::ch(kRxCh)->CNTR);
     for (;;) {
@@ -359,9 +358,6 @@ extern "C" void USART2_IRQHandler(void)
     if (st & (USART_STATR_PE | USART_STATR_FE | USART_STATR_NE | USART_STATR_ORE)) {
         s_uartErr = s_uartErr + 1u;
     }
-    if (st & USART_STATR_IDLE) {
-        s_idle = true;
-    }
 }
 
 namespace PanelLink {
@@ -417,15 +413,9 @@ void task()   /* hot: every main-loop pass, with schedule() and txIdle() */
     }
     const uint32_t now = millis();
     const uint8_t  wr  = (uint8_t)(CFG_PANEL_RX_RING - Dma2::ch(kRxCh)->CNTR);
-    if (wr != s_rd) {
-        if (s_pendAt == 0u) {
-            s_pendAt = now | 1u;
-        }
-        if (s_idle || now - s_pendAt >= CFG_PANEL_BATCH_MS) {
-            s_idle   = false;
-            s_pendAt = 0u;
-            parse(now);
-        }
+    if (wr != s_seen || (s_partialAt != 0u && now - s_partialAt > CFG_PANEL_PARTIAL_MS)) {
+        s_seen = wr;
+        parse(now);   /* bytes are used as they land; a frame that stopped half way is dropped */
     }
     schedule(now);
     if (s_link == Link::Up && now - s_lastRx > CFG_PANEL_LOST_MS) {

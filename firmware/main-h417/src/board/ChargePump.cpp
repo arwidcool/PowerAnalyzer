@@ -72,6 +72,7 @@ PA_COLD void report()
         const int32_t d = (int32_t)mv - (int32_t)out;
         Debug::printf(" (OUT+ %s%s V)", d >= 0 ? "+ " : "- ", Debug::fixed(a, sizeof(a), d >= 0 ? d : -d, 3));
     }
+    Debug::printf(", lowest %s V", Debug::fixed(a, sizeof(a), (int32_t)PumpMon::minMv(), 3));
     Debug::printf("\r\n");
 }
 

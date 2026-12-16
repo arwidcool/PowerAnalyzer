@@ -37,7 +37,6 @@ uint32_t s_postAt;
 bool     s_quiet;          /* the request came from 'shot': no console line for it */
 
 Shoot    s_shoot = Shoot::Idle;
-uint32_t s_pollAt, s_liveAt;
 uint32_t s_beat, s_beatAt;
 bool     s_lostRaised, s_fontsRaised;
 uint32_t s_teT0, s_teN0, s_teMilliHz;
@@ -70,6 +69,8 @@ bool post(uint8_t kind, uint8_t arg, const char *name, bool quiet)
     s_postAt  = millis();
     return true;
 }
+
+uint32_t s_liveAt;   /* last publish() */
 
 const char *ackName(uint8_t a)
 {
@@ -137,21 +138,20 @@ void shoot()
 
 void publish()
 {
-    uint32_t flags = 0u, mv = 0u, ma = 0u, vin = 0u;
+    uint32_t flags = 0u, mv = 0u, ua = 0u, vin = 0u;
     if (SourceEnable::lmrOn()) flags |= Mbox::kLmrOn;
     if (SourceEnable::cosOn()) flags |= Mbox::kCosOn;
     if (Relay::k1Closed()) flags |= Mbox::kK1;
     if (Setpoints::isetArmed()) flags |= Mbox::kIsetArm;
     if (Ovp::outMv(mv, CFG_LIVE_MAX_AGE_MS)) flags |= Mbox::kOutValid;
-    if (OutCurrent::ma(ma, CFG_LIVE_MAX_AGE_MS)) flags |= Mbox::kCurValid;
+    if (OutCurrent::showUa(ua, CFG_LIVE_MAX_AGE_MS)) flags |= Mbox::kCurValid;
     if (Protect::vinMv(vin, CFG_LIVE_MAX_AGE_MS)) flags |= Mbox::kVinValid;
     const ChargePump::Range r    = ChargePump::rangeNow();
     const bool              autoR = r == ChargePump::Range::Auto;
     uint8_t                 range = (uint8_t)r;
     if (autoR) {
-        const RangeCmp::Range d = RangeCmp::decided();
-        range = (uint8_t)(d == RangeCmp::Range::High ? ChargePump::Range::High
-                          : d == RangeCmp::Range::Mid ? ChargePump::Range::Mid : ChargePump::Range::Low);
+        static const ChargePump::Range kR[3] = {ChargePump::Range::Low, ChargePump::Range::Mid, ChargePump::Range::High};
+        range = (uint8_t)kR[OutCurrent::range()];   /* the range in force, by Cal::Rng */
     }
     const uint64_t faults = Fault::live();
 
@@ -161,7 +161,7 @@ void publish()
     mboxFence();
     l.flags      = flags;
     l.out_mv     = mv;
-    l.out_ma     = ma;
+    l.out_ua     = ua;
     l.set_mv     = Ovp::targetMv();
     l.lim_ma     = ProtectLogic::maForIsetCode(Setpoints::isetCode());
     l.vin_mv     = vin;
@@ -339,10 +339,6 @@ void task()
 {
     Shot::task();
     const uint32_t now = millis();
-    if (now - s_pollAt < CFG_DISPLAY_POLL_MS) {
-        return;
-    }
-    s_pollAt = now;
     answer(now);
     shoot();
     watch(now);

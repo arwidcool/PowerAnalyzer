@@ -7,6 +7,7 @@
 
 #include "fixmath.h"
 #include "board_config.h"
+#include "pa_age.h"
 #include "board_pins.h"
 #include "pa_cold.h"
 
@@ -19,10 +20,10 @@ static_assert((CFG_PUMP_ADCPRE_BITS & ~RCC_ADCPRE) == 0u, "ADCPRE field");
 
 St          s_st = St::Off;
 uint32_t    s_t0Us;              /* micros() at the start of the current step */
-uint32_t    s_lastMs;            /* millis() at the last conversion start */
 const char *s_why = "not started";
 uint16_t    s_calCode;
 uint16_t    s_code;
+uint16_t    s_min = 0xFFFFu;   /* lowest since the last minMv() */
 uint32_t    s_codeMs;
 bool        s_have;
 uint32_t    s_convs;
@@ -42,7 +43,6 @@ void down(const char *why)
 
 void start()
 {
-    s_lastMs     = millis();
     ADC1->STATR  = ~(uint32_t)ADC_EOC;             /* RW0: writing 0 clears EOC only */
     ADC1->CTLR2 |= ADC_SWSTART;                    /* another bit changes: ADON rewrite starts nothing (RM 11.3.3) */
     s_t0Us       = micros();
@@ -104,9 +104,7 @@ void PumpMon::task()
         }
         break;
     case St::Idle:
-        if ((uint32_t)(millis() - s_lastMs) >= CFG_PUMP_VMON_PERIOD_MS) {
-            start();
-        }
+        start();
         break;
     case St::Conv:
         if ((ADC1->STATR & ADC_EOC) != 0u) {
@@ -114,7 +112,8 @@ void PumpMon::task()
             s_codeMs = millis();
             s_have   = true;
             s_convs++;
-            s_st = St::Idle;
+            s_min    = s_code < s_min ? s_code : s_min;
+            start();   /* the next one at once */
         } else if (dt > CFG_PUMP_ADC_CONV_TIMEOUT_US) {
             s_timeouts++;
             s_st = St::Idle;
@@ -125,9 +124,16 @@ void PumpMon::task()
     }
 }
 
+PA_COLD uint32_t PumpMon::minMv()
+{
+    const uint16_t c = s_min;
+    s_min            = 0xFFFFu;
+    return c == 0xFFFFu ? 0u : mvOf(c);
+}
+
 bool PumpMon::mv(uint32_t &mv, bool &sat, uint32_t maxAgeMs)
 {
-    if (!s_have || (uint32_t)(millis() - s_codeMs) > maxAgeMs) {
+    if (!s_have || msSince(s_codeMs) > maxAgeMs) {
         return false;
     }
     mv  = mvOf(s_code);

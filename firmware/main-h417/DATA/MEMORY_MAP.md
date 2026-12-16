@@ -104,6 +104,14 @@ DMA2 ch1 display (V3F), ch2/ch3 panel UART, ch4 trigger, ch5 range trip (F20); c
 | EXTI line 11 | `EXTI15_8` | | the pin falling: latches the release |
 | code, all of F20 | ITCM | 43.1 % of 128 KB in use after it | `RangeTrip::begin` is `PA_COLD` |
 
+### Rule check and MID to HIGH fix (12-16)
+
+| Item | Where | Size | Note |
+|---|---|---|---|
+| whole V5F after it | ITCM | 49.2 % of 128 KB | `PanelLink::parse` and the per-sample current path moved to RAM: they run every pass |
+| whole V5F after it | DTCM | 83.2 % of 256 KB | running means and range state only, no new buffer |
+| `SharedLive.out_ua` | mailbox | 4 B | output current in uA for the display |
+
 ### V5F: S15 USB-C PD sink (board/UsbPd)
 
 | What | Where | Size | Note |

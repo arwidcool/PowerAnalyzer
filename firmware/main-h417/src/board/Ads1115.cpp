@@ -399,7 +399,7 @@ void task()
         s_opDone   = false;
         after(s_opOk);
     }
-    if (s_pending && (s_st == St::Next || s_st == St::Conv || s_st == St::Stop || s_st == St::StopWait) && (uint32_t)(millis() - s_scanT0) > CFG_ADS_SCAN_TIMEOUT_MS) {
+    if (s_pending && (s_st == St::Next || s_st == St::Conv || s_st == St::Stop || s_st == St::StopWait) && msSince(s_scanT0) > CFG_ADS_SCAN_TIMEOUT_MS) {
         scanEnd(false);                                 /* bus never free */
         return;
     }

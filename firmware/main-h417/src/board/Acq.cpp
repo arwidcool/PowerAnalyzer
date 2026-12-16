@@ -17,7 +17,9 @@
 #include "system/Fault.h"
 #include "system/Fmt.h"
 
+#include "board/SourceEnable.h"
 #include "board_config.h"
+#include "pa_age.h"
 #include "board_faults.h"
 #include "board_pins.h"
 #include "pa_cold.h"
@@ -105,6 +107,7 @@ uint32_t s_acqLog[CFG_ACQ_LOG_MAX];      /* 'log' snapshot: code | flags << 16 *
 volatile St       s_state;
 St                s_pauseFrom;
 bool              s_stopReq;
+bool              s_cosSeen;
 uint32_t          s_startMs;
 uint32_t          s_stopUs;
 volatile uint32_t s_txHalves;            /* TX DMA half-rings done (HT and TC interrupts) */
@@ -952,7 +955,7 @@ void produce()
 uint32_t pauseAge()
 {
     Crit c;
-    return s_state == St::PauseReq || s_state == St::Paused ? (uint32_t)(micros() - s_pauseUs) : 0u;
+    return s_state == St::PauseReq || s_state == St::Paused ? usSince(s_pauseUs) : 0u;
 }
 
 void checks()
@@ -970,7 +973,7 @@ void checks()
         abortWith(5u, "DAC pause too long, bus handed back");
         return;
     }
-    if (st == St::Run && (uint32_t)(millis() - s_gcMs) >= CFG_ACQ_GAP_CHECK_MS) {
+    if (st == St::Run && msSince(s_gcMs) >= CFG_ACQ_GAP_CHECK_MS) {
         uint32_t p, f, pa, pn;
         {
             Crit c;
@@ -1095,7 +1098,7 @@ void cmdStats()
         p = TIM10->CNT_32;
         f = txAbsLocked();
     }
-    const uint32_t us = (uint32_t)(micros() - s_winUs);
+    const uint32_t us = usSince(s_winUs);
     if (us == 0u) {
         return;
     }
@@ -1232,7 +1235,7 @@ PA_COLD void cmdLog(uint8_t argc, char **argv)
 
 void logTask()
 {
-    if (s_nzMs != 0u && (uint32_t)(millis() - s_nzT0) >= s_nzMs) {
+    if (s_nzMs != 0u && msSince(s_nzT0) >= s_nzMs) {
         noisePrint();
     }
     uint8_t lines = 0u;
@@ -1471,9 +1474,16 @@ PA_COLD Ladder::Status verify(char *detail, size_t n)
 
 void task()
 {
+    const bool on = SourceEnable::cosOn();
+    if (on != s_cosSeen) {   /* LDO on: every sample counts for the range, OVP and the short guard from here */
+        s_cosSeen = on;
+        if (on) {
+            (void)start();
+        }
+    }
     switch (s_state) {
     case St::Wait:
-        if ((uint32_t)(millis() - s_startMs) > CFG_ACQ_START_TIMEOUT_MS) {
+        if (msSince(s_startMs) > CFG_ACQ_START_TIMEOUT_MS) {
             s_state = St::Off;
             Debug::printf("  acq not started: SPI2 or the TPC51701 stayed busy\r\n");
         } else if (Adc51701::idle()) {
@@ -1492,7 +1502,7 @@ void task()
         if (s_state == St::Off) {
             break;
         }
-        if (s_state == St::Probe && (uint32_t)(millis() - s_startMs) > CFG_ACQ_START_TIMEOUT_MS * 2u) {
+        if (s_state == St::Probe && msSince(s_startMs) > CFG_ACQ_START_TIMEOUT_MS * 2u) {
             abortWith(6u, "lag probe got no data");
             break;
         }
@@ -1511,7 +1521,7 @@ void task()
         break;
     case St::Stopping: {
         const bool drained = txPos() == rxPos() && !(SPI2->STATR & SPI_STATR_BSY);
-        if (drained || (uint32_t)(micros() - s_stopUs) > CFG_ACQ_PAUSE_MAX_US) {
+        if (drained || usSince(s_stopUs) > CFG_ACQ_PAUSE_MAX_US) {
             uint32_t d;
             uint32_t rx;
             {
@@ -1593,7 +1603,15 @@ bool takeCurrent(int32_t &ua)
     if (s_curN == 0u) {
         return false;
     }
-    ua         = (int32_t)(s_curSumNa / (int64_t)s_curN / 1000);
+    /* every pass: 32-bit division only */
+    uint64_t mag = (uint64_t)(s_curSumNa < 0 ? -s_curSumNa : s_curSumNa);
+    uint32_t sh  = 0u;
+    while ((mag >> 32) != 0u) {
+        mag >>= 4;
+        sh += 4u;
+    }
+    const int32_t v = (int32_t)((((uint32_t)mag / s_curN) << sh) / 1000u);
+    ua         = s_curSumNa < 0 ? -v : v;
     s_curSumNa = 0;
     s_curN     = 0u;
     return true;

@@ -389,7 +389,7 @@ void streamTask()
     Acq::view(v);
     if (!v.on) {
         s_haveRun = false;
-        if ((uint32_t)(millis() - s_idleMs) >= CFG_USB_IDLE_MS) {
+        if (msSince(s_idleMs) >= CFG_USB_IDLE_MS) {
             s_idleMs = millis();
             sendFrame(v, 0u, 0u, (uint16_t)CFG_USB_IDLE_BYTES);
         }
@@ -779,7 +779,7 @@ PA_COLD void coldTask()
 {
     const uint32_t ev = s_ev;
     if (s_st == St::ResetHold) {
-        if ((uint32_t)(micros() - s_t0) >= CFG_USB_RESET_US) {
+        if (usSince(s_t0) >= CFG_USB_RESET_US) {
             USBSSD->USB_CONTROL &= ~USBSS_FORCE_RST;
             USBSSD->LINK_CFG &= ~(LINK_PHY_RESET | U3_LINK_RESET);
             linkInit();
@@ -803,7 +803,7 @@ PA_COLD void coldTask()
         if (!s_restartDue) {
             s_restartDue = true;
             s_restartMs  = millis();
-        } else if ((uint32_t)(millis() - s_restartMs) >= CFG_USB_RETRY_MS) {
+        } else if (msSince(s_restartMs) >= CFG_USB_RETRY_MS) {
             s_restartDue = false;
             {
                 Crit c;

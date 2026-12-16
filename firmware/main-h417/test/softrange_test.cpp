@@ -19,7 +19,8 @@ static double gauss() { double s = 0; for (int i = 0; i < 12; i++) s += rand() /
 struct Sim {
     SoftRange s;
     int       r = 2, ups = 0, downs = 0, blind = 0, n = 0;
-    double    v = 0., c = 47e-6, t = 0., tr = 0., limLow = 400e-6, limMid = 40e-3, tLow = -1., tMid = -1.;
+    double    v = 0., c = 47e-6, t = 0., tr = 0., limLow = 400e-6, limMid = 40e-3, tLow = -1., tMid = -1., tHigh = -1., tOver = -1.;
+    bool      fresh = false;   /* MID just out of LOW, as s_midNew in RangeCmp */
     uint16_t  w[4] = {};
     static uint16_t code(int rg, double i) { const double k = kZero + i / kLsb[rg]; return (uint16_t)(k < 1. ? 1. : k > 65535. ? 65535. : k); }
     SoftRange::Lim lim(int rg) const
@@ -34,7 +35,8 @@ struct Sim {
         CHECK(abs(to - r) == 1, "skipped a range");
         s.enter(down && r == 2 ? SoftRange::From::High : SoftRange::From::Other);
         r = to; tr = t; blind = 3; n = 0; w[0] = w[1] = w[2] = w[3] = 0;
-        if (down) { downs++; if (to == 0) tLow = t; else tMid = t; } else ups++;
+        if (down) { downs++; if (to == 0) tLow = t; else tMid = t; } else { ups++; if (to == 2) tHigh = t; }
+        fresh = !down && to == 1;
     }
     void run(double load, double us)
     {
@@ -43,10 +45,16 @@ struct Sim {
             v = vf + (v - vf) * exp(-2.5e-6 / (kR[r] * c));
             if (blind) { blind--; continue; }
             const double i = v / kR[r] + kNoise[r] * gauss();
-            const double up = r == 0 ? limLow : r == 1 ? (t - tr < 2000. ? 58e-3 : limMid) : 1e9;
+            const double up = r == 0 ? limLow : r == 1 ? (fresh ? 58e-3 : limMid) : 1e9;
+            if (r == 1 && load > limMid && tOver < 0. && i > limMid) tOver = t;
             if (i > up) { go(r + 1, false); continue; }
             w[n & 3] = code(r, i);
             n++;
+            if (fresh && (n & 1) == 0) {
+                const uint16_t a = w[(n - 2) & 3], b = w[(n - 1) & 3], l = code(1, limMid);
+                if (b > l) { if (SoftRange::loadOver(a, b, l)) go(2, false); continue; }
+                fresh = false;
+            }
             if (r != 0 && (n & 1) == 0 && s.step(w, (n & 3) == 0, r == 1, lim(r))) go(r - 1, true);
         }
     }
@@ -104,6 +112,18 @@ int main()
         CHECK(q.s.afterPause(0u, Sim::code(1, 5e-6), true, l), "sleep after a DAC pause: not down on the first sample");
         CHECK(q.s.afterPause(Sim::code(1, .2e-3), Sim::code(1, .2e-3), true, l), "0.2 mA after a DAC pause: not down on two");
         CHECK(!q.s.afterPause(0u, 0u, true, l), "no sample: down");
+    }
+    for (double cx : {18e-6, 24e-6, 47e-6}) {   /* asleep, then awake: HIGH only if the load needs it, and then at once */
+        double worst = 0.;
+        for (int k = 0; k < 3000; k++) {
+            const double i = k % 3 == 0 ? 1e-3 * (1 + k % 30) : k % 3 == 1 ? 50e-3 + 1e-3 * (k % 60) : .2 + 1e-3 * k;
+            Sim q; q.c = cx; q.r = 0; q.v = 5e-6 * kR[0]; q.run(5e-6, 100. + 2.5 * (k & 3));
+            q.run(i, i < 35e-3 ? 20000. : 400.);   /* LOW takes ms to show a small load: 202 R x C */
+            if (i < 35e-3) CHECK(q.ups == 1 && q.r == 1, "%.0f uF, awake at %.0f mA: range %d, %d ups", cx * 1e6, i * 1e3, q.r, q.ups);
+            else { CHECK(q.r == 2, "%.0f uF, awake at %.0f mA: range %d", cx * 1e6, i * 1e3, q.r); worst = fmax(worst, q.tHigh - q.tOver); }
+        }
+        printf("  %.0f uF, asleep to over 50 mA: HIGH %.1f us after the first sample over the limit at most\n", cx * 1e6, worst);
+        CHECK(worst <= 12.5, "too slow");
     }
     Sim p;   /* a load that wakes every 5 ms */
     for (int k = 0; k < 200; k++) { p.run(5e-6, 5000.); CHECK(p.r == 0, "pulse %d: not in LOW", k); p.run(.05, 300.); }

@@ -7,6 +7,7 @@
 #include "board/Ovp.h"
 #include "board/RangeCmp.h"
 #include "board/Protect.h"
+#include "board/ProtectLogic.h"
 #include "board/Setpoints.h"
 #include "system/Arduino_h417.h"
 
@@ -21,9 +22,25 @@ bool     s_have;
 uint32_t s_ma;
 uint32_t s_ms;
 uint32_t s_ua, s_seq;   /* F20: the same reading in uA, stream only */
-uint32_t s_avgQ4;   /* running mean over 16 readings, mA x 16 */
+ProtectLogic::Mean<CFG_IOUT_AVG_SHIFT>  s_avg;    /* no-load checks */
+ProtectLogic::Mean<CFG_IOUT_SHOW_SHIFT> s_show;   /* display */
+uint32_t s_lastUs;
 
 uint32_t calUa(Cal::Rng r, int32_t ua);   /* S14, below */
+
+/* One reading, the moment it is there: kept, averaged, and checked by the short guard. */
+void take(uint32_t ua)
+{
+    const uint32_t now = micros(), dt = now - s_lastUs;
+    s_lastUs = now;
+    s_ua     = ua;
+    s_ma     = (ua + 500u) / 1000u;
+    s_ms     = millis();
+    s_have   = true;
+    s_avg.add((int32_t)ua, dt);
+    s_show.add((int32_t)ua, dt);
+    Protect::foldSample(now, ua);
+}
 
 void onSample(bool ok, uint8_t, uint16_t code, void *)
 {
@@ -32,12 +49,8 @@ void onSample(bool ok, uint8_t, uint16_t code, void *)
         return;   /* no update: the reading ages out, and the guard refuses */
     }
     const uint32_t uv = Adc51701::uvOf(code);
-    s_ma   = uv > CFG_INA_REF_UV ? (uv - CFG_INA_REF_UV) / CFG_SHUNT_20MR_UV_PER_MA : 0u;
-    s_ma   = (calUa(Cal::High, (int32_t)(s_ma * 1000u)) + 500u) / 1000u;   /* S14: the 20 mR channel is the High line */
-    s_ms   = millis();
-    s_have = true;
-    s_avgQ4 += s_ma - s_avgQ4 / 16u;
-    Protect::foldSample(micros(), s_ma);   /* F21: the guard uses this same reading */
+    const uint32_t ma = uv > CFG_INA_REF_UV ? (uv - CFG_INA_REF_UV) / CFG_SHUNT_20MR_UV_PER_MA : 0u;
+    take(calUa(Cal::High, (int32_t)(ma * 1000u)));   /* S14: the 20 mR channel is the High line */
 }
 
 /* S14: the range the stream is reading (the same choice as Acq::physRange), for the Cal line and zero-load table */
@@ -96,31 +109,31 @@ bool OutCurrent::avgMa(uint32_t &ma, uint32_t maxAgeMs)
     if (!s_have || msSince(s_ms) > maxAgeMs) {
         return false;
     }
-    ma = s_avgQ4 / 16u;
+    ma = (s_avg.ua() + 500u) / 1000u;
+    return true;
+}
+
+bool OutCurrent::showUa(uint32_t &ua, uint32_t maxAgeMs)
+{
+    if (!s_have || msSince(s_ms) > maxAgeMs) {
+        return false;
+    }
+    ua = s_show.ua();
     return true;
 }
 
 void OutCurrent::task()
 {
     if (Acq::running()) {
-        /* S12: from the stream, every range. No sample since the last pass: no update, the reading ages out. */
-        const uint32_t period = fastReads() ? CFG_ILIM_SAMPLE_US : CFG_IOUT_PERIOD_MS * 1000u;
-        int32_t        ua;
-        if ((uint32_t)(micros() - s_reqUs) < period || !Acq::takeCurrent(ua)) {
-            return;
+        int32_t ua;   /* the stream, every range: the mean of all samples since the last pass */
+        if (Acq::takeCurrent(ua)) {
+            s_seq++;
+            take(calUa(rangeInForce(), ua));   /* signed: an offset may take a small load under 0 */
         }
-        s_reqUs = micros();
-        s_ua    = calUa(rangeInForce(), ua);   /* signed: an offset may take a small load under 0 */
-        s_seq++;
-        s_ma    = (s_ua + 500u) / 1000u;
-        s_ms    = millis();
-        s_have  = true;
-        s_avgQ4 += s_ma - s_avgQ4 / 16u;
-        Protect::foldSample(s_reqUs, s_ma);
         return;
     }
     if (s_reqOpen || !Adc51701::up() || Adc51701::busy() ||
-        (uint32_t)(micros() - s_reqUs) < (fastReads() ? CFG_ILIM_SAMPLE_US : CFG_IOUT_PERIOD_MS * 1000u)) {
+        usSince(s_reqUs) < (fastReads() ? CFG_ILIM_SAMPLE_US : CFG_IOUT_PERIOD_MS * 1000u)) {
         return;
     }
     if (Adc51701::read(CFG_ADC_CH_SHUNT_20MR, onSample, nullptr)) {

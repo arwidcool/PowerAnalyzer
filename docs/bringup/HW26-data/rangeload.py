@@ -11,7 +11,19 @@ def step(arm, on):
     cmd(arm); s.reset_input_buffer(); kp("load_on", "true" if on else "false"); r = wait(1.0)
     if "PowerAnalyzer SMU" in r: raise SystemExit("RESET")
     m = re.search(r"range time: (\S+), IN(\d), limit (\d+), frame \+(\d+) counts, first (-?\d+), DAC (-?\d+), pause (\d+)", r)
-    return (m.group(1), int(m.group(2)), -int(m.group(5)) * 1.25 + int(m.group(4)) / 200, r, int(m.group(5)) - int(m.group(6))) if m else None
+    if not m: return None
+    first = int(m.group(5)); real = over(r, int(m.group(3))) if arm.endswith("high") else None
+    return (m.group(1), int(m.group(2)), -(real if real is not None else first) * 1.25 + int(m.group(4)) / 200, r, first - int(m.group(6)))
+def over(r, limit):
+    """Frame of the first MID sample where the load itself (reading + 48 us x slope: 47 uF recharging after LOW) is over the limit."""
+    p = [(int(f), int(c)) for f, c, ch in re.findall(r"(-?\d+):(\d+)/(\d)", r) if ch == "1" and c != "0"]
+    e = [(fb, b + 19 * (b - a) > limit) for (fa, a), (fb, b) in zip(p, p[1:]) if fb - fa == 2 and fb <= 1]
+    k = len(e)
+    while k > 0 and e[k - 1][1]: k -= 1   # the crossing that led to the switch: over from there to the end
+    early = [f for f, hi in e[:k] if hi]
+    if early: print("  over and back under before the switch, at frames", early, flush=True)   # seen: the first two samples, amplifier settling
+    if k < len(e): return e[k][0]
+    return 0 if p else None
 def ext(): return " ".join(cmd("range extend", .5, None).split())[:150]
 def moves(): m = re.search(r"(\d+) up, (\d+) down", ext()); return (int(m.group(1)), int(m.group(2))) if m else None
 try:
