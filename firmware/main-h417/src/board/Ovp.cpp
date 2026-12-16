@@ -41,15 +41,10 @@ uint32_t s_samples;
 uint32_t s_trips;
 int32_t  s_closestMv = INT32_MAX;   /* least room under the window with the LDO on, since the last 'ovp' */
 
-/* OUT+ for a VSET code, uncalibrated: VSET = 0.159824 x OUT+ + 8.501 mV (Setpoints vout law) */
+/* OUT+ for a VSET code, calibrated */
 uint32_t codeToMv(uint16_t code)
 {
-    const uint64_t uv = ((uint64_t)code * CFG_VREF_UV) >> CFG_DAC8551_BITS;
-    if (uv <= CFG_CV_OFFSET_UV) {
-        return 0u;
-    }
-    /* the VSET law's answer in uV at OUT+, then S14: the OUT+ that setpoint really gives */
-    const int32_t t = Cal::vsetTrueUv((int32_t)Fix::mulDiv<1000000u, CFG_CV_GAIN_PPM, CFG_VREF_UV>((uint32_t)uv - CFG_CV_OFFSET_UV));
+    const int32_t t = Setpoints::outUv(code);
     return t < 0 ? 0u : (uint32_t)t / 1000u;
 }
 

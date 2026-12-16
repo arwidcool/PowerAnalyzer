@@ -99,4 +99,38 @@ inline int32_t zeroLoad(const uint16_t *axis, const int16_t *val, uint16_t n, ui
     return z0 + ((int32_t)val[i + 1u] - z0) * (int32_t)(mv - a0) / span;
 }
 
+/* table over the DAC code, one point per 2^shift codes: linear between points, flat past the end */
+inline int32_t codeTab(const int16_t *t, uint32_t n, uint32_t shift, uint32_t code)
+{
+    const uint32_t k = code >> shift;
+    if (k + 1u >= n) {
+        return t[n - 1u];
+    }
+    const int32_t f = (int32_t)(code & ((1u << shift) - 1u));
+    return t[k] + ((((int32_t)t[k + 1u] - t[k]) * f + (1 << (shift - 1u))) >> shift);
+}
+
+/* the lowest code whose output is not under want. out(code) rises with the code; near is a first guess; stepUv = one code.
+ * At most 4 coarse and 16 single steps. */
+template <typename F>
+inline uint32_t codeUp(F out, int32_t want, uint32_t near, int32_t stepUv, uint32_t maxCode)
+{
+    int32_t c = (int32_t)near;
+    for (uint8_t i = 0u; i < 4u; i++) {
+        const int32_t d = (want - out((uint32_t)c)) / stepUv;
+        if (d == 0) {
+            break;
+        }
+        c += d;
+        c = c < 0 ? 0 : (c > (int32_t)maxCode ? (int32_t)maxCode : c);
+    }
+    for (uint8_t i = 0u; i < 8u && c > 0 && out((uint32_t)c - 1u) >= want; i++) {
+        c--;
+    }
+    for (uint8_t i = 0u; i < 8u && c < (int32_t)maxCode && out((uint32_t)c) < want; i++) {
+        c++;
+    }
+    return (uint32_t)c;
+}
+
 }  // namespace CalMath

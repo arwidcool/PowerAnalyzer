@@ -82,6 +82,22 @@ int main()
     CHECK(zeroLoad(ax, v, 5, 20000) == 410, "zl past the end");
     CHECK(zeroLoad(ax, v, 0, 5000) == 0, "zl empty");
 
+    /* output voltage table: every mV from 0.1 to 15.2 V gets the lowest code that is not under it */
+    static int16_t vt[251];
+    for (int k = 0; k < 251; k++) {
+        vt[k] = (int16_t)(4000.0 * sin(k / 60.0) - 7000.0 + (k * 7919 % 300));
+    }
+    auto out = [&](uint32_t c) -> int32_t {
+        return (int32_t)((c * 2500000.0 / 65536.0 - 8501.0) / 0.159824) + 12000 + codeTab(vt, 251, 8, c);
+    };
+    for (uint32_t mv = 100; mv <= 15200; mv++) {
+        const int32_t  want = (int32_t)mv * 1000;
+        const uint32_t near = (uint32_t)((want * 0.159824 + 8501.0) * 65536.0 / 2500000.0);
+        const uint32_t c    = codeUp(out, want, near, 239, 65535);
+        CHECK(out(c) >= want && out(c - 1) < want, "codeUp %u mV: code %u gives %d, one less %d", mv, c, out(c), out(c - 1));
+    }
+    CHECK(codeTab(vt, 251, 8, 65535) == vt[250], "table past the end");
+
     printf(fails ? "cal_test FAILED %d\n" : "cal_test PASS\n", fails);
     return fails ? 1 : 0;
 }

@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "board/Cal.h"
+#include "board/CalMath.h"
 #include "board/OutCurrent.h"
 #include "board/Ovp.h"
 #include "board/ProtectLogic.h"
@@ -200,10 +201,10 @@ PA_COLD void cmdVout(uint8_t argc, char **argv)
         Debug::print("  refused: discharge on: 'dis 0' first\r\n");
         return;
     }
-    const uint32_t c = Setpoints::codeForMv(mv);
+    const uint32_t c = Setpoints::codeUpMv(mv);
     Setpoints::vsetRaw((uint16_t)c);
     const uint32_t rate = rampStep() * 1000u / CFG_VSET_RAMP_STEP_CODES;   /* mV/ms at OUT+ */
-    Debug::printf("  vout %lu.%03lu V -> VSET code %lu, ramps at %lu.%03lu V/ms (uncalibrated)\r\n",
+    Debug::printf("  vout %lu.%03lu V -> VSET code %lu, ramps at %lu.%03lu V/ms\r\n",
                   (unsigned long)(mv / 1000u), (unsigned long)(mv % 1000u), (unsigned long)c,
                   (unsigned long)(rate / 1000u), (unsigned long)(rate % 1000u));
 }
@@ -235,6 +236,24 @@ PA_COLD void cmdIset(uint8_t argc, char **argv)
 }  // namespace
 
 bool Setpoints::parseMilli(const char *s, uint32_t &out) { return ::parseMilli(s, out); }
+
+int32_t Setpoints::outUv(uint32_t code)
+{
+    const uint32_t uv = codeUv(code, CFG_DAC8551_BITS);
+    if (uv <= CFG_CV_OFFSET_UV) {
+        return 0;
+    }
+    return Cal::outUvOf(code, (int32_t)Fix::mulDiv<1000000u, CFG_CV_GAIN_PPM, CFG_VREF_UV>(uv - CFG_CV_OFFSET_UV));
+}
+
+uint16_t Setpoints::codeUpMv(uint32_t mv)
+{
+    if (mv == 0u) {
+        return 0u;
+    }
+    constexpr int32_t kCodeUv = (int32_t)((uint64_t)CFG_VREF_UV * 1000000u / CFG_CV_GAIN_PPM >> CFG_DAC8551_BITS);
+    return (uint16_t)CalMath::codeUp(outUv, (int32_t)(mv * 1000u) + CFG_VSET_UP_UV, codeForMv(mv), kCodeUv, 65535u);
+}
 
 uint16_t Setpoints::codeForMv(uint32_t mv, bool cal)
 {

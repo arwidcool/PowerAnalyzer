@@ -732,6 +732,13 @@
 #define CFG_CAL_ADDR_B           0x0500u
 #define CFG_SET_ADDR_A           0x0980u  /* settings copies: 0x40 apart. 0x0900: version 1, no longer read */
 #define CFG_SET_ADDR_B           0x09C0u
+#define CFG_VTAB_ADDR_A          0x0A00u  /* output voltage table copies, 534 B each */
+#define CFG_VTAB_ADDR_B          0x0C20u
+#define CFG_VTAB_MAGIC       0x56544231u  /* "VTB1" */
+#define CFG_VTAB_VER                  1u
+#define CFG_VTAB_N                  251u  /* one point per 256 DAC codes, to code 64000 (15.2 V is 63907) */
+#define CFG_VTAB_SHIFT                8u
+#define CFG_VSET_UP_UV              300   /* aim this much over the asked voltage: noise 0.1 mV rms and 0.3 mV warm-up drift never read below it [V] */
 #define CFG_CAL_MAGIC        0x43414C31u  /* "CAL1" */
 #define CFG_SET_MAGIC        0x53455431u  /* "SET1" */
 #define CFG_CAL_VER                   1u
