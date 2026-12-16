@@ -1,0 +1,28 @@
+> clear |   live faults and log cleared; counters kept | >
+> vout 0 |   vout 0.000 V -> VSET code 0, ramps at 1.000 V/ms (uncalibrated) | >
+> en lmr 1 |   EN_LMR high (buck on), PG_LMR low, EN_COS low (LDO off) | >  |   PG_LMR HIGH, 9 ms after EN_LMR went high
+> iset ma 100 |   ISET code 269  expect ISET 0.164184 V  CC_REF 0.090219 V  (DAC reads 269) | >
+scope: scope: trace would not fit the screen
+> vout 0 |   vout 0.000 V -> VSET code 0, ramps at 1.000 V/ms (uncal) | >
+> k1 0 |   K1 open (RELAY_CTRL low), discharge off, setpoint 0.000 V, OUT+ 0.076 V | >
+> en cos 0 |   EN_LMR high (buck on), PG_LMR high, EN_COS low (LDO off) | >
+> en lmr 0 |   EN_LMR low (buck off), PG_LMR low, EN_COS low (LDO off) | >  |   PG_LMR LOW, 0 ms after EN_LMR went low
+> clear |   live faults and log cleared; counters kept | >
+> vout 0 |   vout 0.000 V -> VSET code 0, ramps at 1.000 V/ms (uncalibrated) | >
+> en lmr 1 |   EN_LMR high (buck on), PG_LMR low, EN_COS low (LDO off) | >  |   PG_LMR HIGH, 9 ms after EN_LMR went high
+> iset ma 100 |   ISET code 269  expect ISET 0.164184 V  CC_REF 0.090219 V  (DAC reads 269) | >
+scope: CH1 0.5 V/div offset -1.387 V before the step
+scope: armed
+> en cos 1 |   self-test first, LDO on if it passes | >   LDO on at VSET 0, checking the OUT+ buffer |  |   self-test PASS, LDO on
+scope: single WAIT
+scope: CH1 0.5 V/div offset -1.387 V | VAVG 1.0267 V  VMAX 1.1912 V  VMIN 0.8663 V  VPP 324.9 mV  VRMS 1026.900 mV  ACRMS 78.507 mV  FREQ 884.0 Hz
+scope: ok G:/Other computers/Main PC/Sebbe Module/SMU/PowerAnalyzer/docs/bringup/HW26-data/cosadj_rise.png
+> vout 0 |   vout 0.000 V -> VSET code 0, ramps at 1.000 V/ms (uncalibrated) | >
+> k1 0 |   K1 open (RELAY_CTRL low), discharge off, setpoint 0.000 V, OUT+ 0.163 V | >
+> en cos 0 |   EN_LMR high (buck on), PG_LMR high, EN_COS low (LDO off) | >
+> en lmr 0 |   EN_LMR low (buck off), PG_LMR low, EN_COS low (LDO off) | >  |   PG_LMR LOW, 0 ms after EN_LMR went low
+> vout 0 |   vout 0.000 V -> VSET code 0, ramps at 1.000 V/ms (uncalibrated) | >
+> k1 0 |   K1 open (RELAY_CTRL low), discharge off, setpoint 0.000 V | >
+> en cos 0 |   EN_LMR low (buck off), PG_LMR low, EN_COS low (LDO off) | >
+> en lmr 0 |   EN_LMR low (buck off), PG_LMR low, EN_COS low (LDO off) | >
+> faults |   live   : none |   counts : fonts=1  |   log    : 0 entries | >
