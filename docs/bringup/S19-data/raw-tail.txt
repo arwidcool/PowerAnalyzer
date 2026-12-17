@@ -1,0 +1,14 @@
+# long soak tail: K1 open, 0 V 20 s, 0 -> 12 V held 200 s, back to 0 V held 50 s. Every raw sample.
+0 scpi CURR 0.1
+0.2 scpi VOLT 0
+0.4 scpi OUTP ON
+2 scpi OUTP OFF
+3 con k1 0
+3.2 con en lmr 1
+4 con en cos 1
+4.5 con vout 0
+25 con vout 12
+225 con vout 0
+275 con en cos 0
+275.5 con en lmr 0
+276 con k1 0
