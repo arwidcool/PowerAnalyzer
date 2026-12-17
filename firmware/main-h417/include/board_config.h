@@ -825,7 +825,7 @@
 #define CFG_CAL_ZL_BAND_DOWN_UV    7000u  /* always on its low side 7 mV below the lower point (3.283 V) [V] 26.134 */
 #define CFG_CAL_ZL_STILL_UV        3000u  /* OUT+ reading this close to its smoothed value: settled (single readings scatter about 2 mV) */
 #define CFG_CAL_ZL_UV_SMOOTH          4   /* smoothing of OUT+ for that, 2^n steps */
-#define CFG_CAL_ZL_SETTLE_STEPS      20u  /* settled 1 ms steps in LOW before the reading counts (capacitor tail done) */
+#define CFG_CAL_ZL_SETTLE_STEPS       2u  /* settled 1 ms steps in LOW before the reading counts: the capacitor current is already taken off, its rest is far under the 45 uA jump */
 #define CFG_CAL_ZL_JUMP_TOL_DIV       8   /* in the band a LOW step within 1/8 of the jump is the INA flipping */
 #define CFG_CAL_ZL_TOL_MV           150u  /* 'cal zl' refuses when OUT+ is farther than this from the point */
 /* HIGH reads lower with a load as OUT+ rises, which the no-load zero table does not hold. 6 to 12 V, straight, repeats to 0.1 mA [V] 26.97 */

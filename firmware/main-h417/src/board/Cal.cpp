@@ -227,10 +227,11 @@ int32_t zeroLoadNa(uint8_t r, uint32_t mv)
     if (r == Cal::Low && s_zlJ != 0xFFFFu) {
         const uint32_t a0 = s_d.zlV[s_zlJ];
         const uint32_t a1 = s_d.zlV[s_zlJ + 1u];
-        if (s_zlHi && mv < a1) {
+        /* only inside the band: outside it the INA has one side, so the table holds at once (no 45 uA spike while settling) */
+        if (s_zlHi && mv < a1 && mv * 1000u + CFG_CAL_ZL_BAND_DOWN_UV >= a0 * 1000u) {
             return s_d.zl[Cal::Low][s_zlJ + 1u] * CFG_CAL_ZL_UNIT_NA;
         }
-        if (!s_zlHi && mv > a0) {
+        if (!s_zlHi && mv > a0 && mv * 1000u < a1 * 1000u + CFG_CAL_ZL_BAND_UP_UV) {
             return s_d.zl[Cal::Low][s_zlJ] * CFG_CAL_ZL_UNIT_NA;
         }
     }
