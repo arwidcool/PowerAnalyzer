@@ -797,7 +797,7 @@
 #define CFG_ZTAB_MAGIC       0x5A544231u  /* "ZTB1" */
 #define CFG_CAL_ZF_N                 52u  /* fine points: one per zero-load point, 1 nA each (the table is 16 nA) */
 #define CFG_ZLIVE_SHIFT              13u  /* live zero: learns with 8.2 s per point (1 ms steps), 400 nA per ms noise -> about 3 nA [V] 26.137 */
-#define CFG_ZLIVE_HOLD_US       5000000u  /* learns only 5 s after the last move: the soak is then under 50 nA of model error [V] 26.139 */
+#define CFG_ZLIVE_HOLD_US      20000000u  /* learns only 20 s after the last move: at 5 s the soak model error (up to 150 nA) was learned into the zero [V] 26.151 */
 #define CFG_ZLIVE_MAX_NA        2000000   /* one step's error is clipped to this before it is learned (HIGH reads 2 mA idle) [V] 26.109 */
 #define CFG_CAP_OUT_AGE_US          20000u  /* OUT+ of the capacitor model's last step is fresh this long (steps every 1 ms) */
 #define CFG_POST_NA_PER_KV              0u  /* pA per V. The 96.9 nA/V of raw-5 was the Keithley DCV input on the posts (10 MOhm), a real load: shown. The board itself adds +5 to +20 nA at 1-8 V [V] zkr-1 */

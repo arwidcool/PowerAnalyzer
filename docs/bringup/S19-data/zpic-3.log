@@ -1,0 +1,45 @@
+faults before: 0,"No fault"
+>
+open1   5 s:  +242.3 nA
+open1  10 s:  +146.7 nA
+open1  15 s:   +79.2 nA
+open1  20 s:   +52.2 nA
+closed1   5 s:   +34.4 nA
+closed1  10 s:   +34.2 nA
+closed1  15 s:   +35.0 nA
+open3   5 s:  +279.8 nA
+open3  10 s:  +166.7 nA
+open3  15 s:   +99.5 nA
+open3  20 s:   +70.5 nA
+closed3   5 s:   +44.5 nA
+closed3  10 s:   +49.7 nA
+closed3  15 s:   +46.9 nA
+open5   5 s:  +252.8 nA
+open5  10 s:  +157.2 nA
+open5  15 s:   +82.6 nA
+open5  20 s:   +59.8 nA
+closed5   5 s:   +38.6 nA
+closed5  10 s:   +34.3 nA
+closed5  15 s:   +34.2 nA
+open8   5 s:  +206.5 nA
+open8  10 s:  +117.1 nA
+open8  15 s:   +58.0 nA
+open8  20 s:   +32.2 nA
+closed8   5 s:   +12.9 nA
+closed8  10 s:   +30.8 nA
+closed8  15 s:   +23.8 nA
+open12   5 s:  +189.8 nA
+open12  10 s:  +117.4 nA
+open12  15 s:   +55.8 nA
+open12  20 s:   +26.4 nA
+closed12   5 s:   +21.0 nA
+closed12  10 s:   +17.0 nA
+closed12  15 s:   +24.0 nA
+open15   5 s:  +169.1 nA
+open15  10 s:  +125.8 nA
+open15  15 s:   +62.4 nA
+open15  20 s:   +23.2 nA
+closed15   5 s:   +19.0 nA
+closed15  10 s:    +9.4 nA
+closed15  15 s:    -5.5 nA
+fault 0,"No fault"
