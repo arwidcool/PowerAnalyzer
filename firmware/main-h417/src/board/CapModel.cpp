@@ -6,6 +6,7 @@
 
 #include "board/Cal.h"
 #include "board/CapLogic.h"
+#include "board/Relay.h"
 #include "board/Setpoints.h"
 #include "board/SourceEnable.h"
 #include "board_config.h"
@@ -115,8 +116,17 @@ void CapModel::task()
 
 void CapModel::mark(Mark &m) { m = {s_c.q, s_dut, s_us, s_ramp}; }
 
+namespace {
+/* LDO off and relay open: nothing reaches the posts. LOW sits on its floor while the 47 uF empties, so its reading is
+ * a constant, not a current [V] zscan-1: -20.0 nA, sd 0, in every off state */
+bool dead() { return !SourceEnable::cosOn() && !Relay::k1Closed(); }
+}  // namespace
+
 int32_t CapModel::clean(const Mark &m, int32_t na, bool floor)
 {
+    if (dead()) {
+        return 0;
+    }
     if (Cal::capNf() == nullptr) {
         return na;
     }
@@ -129,6 +139,9 @@ int32_t CapModel::clean(const Mark &m, int32_t na, bool floor)
 
 int32_t CapModel::cleanNow(int32_t na, bool floor)
 {
+    if (dead()) {
+        return 0;
+    }
     if (Cal::capNf() == nullptr) {
         return na;
     }
