@@ -822,7 +822,7 @@
 #define CFG_CAL_ZL_JUMP_NA        20000   /* LOW zero-load step bigger than this between close points = the INA bias jump [V] 26.134 */
 #define CFG_CAL_ZL_JUMP_SPAN_MV      20u  /* ... when the two points are at most this far apart */
 #define CFG_CAL_ZL_BAND_UP_UV      1000u  /* INA always on its high side 1 mV above the upper point (3.296 V) [V] 26.134 */
-#define CFG_CAL_ZL_BAND_DOWN_UV    6000u  /* always on its low side 6 mV below the lower point (3.284 V) [V] 26.134 */
+#define CFG_CAL_ZL_BAND_DOWN_UV    7000u  /* always on its low side 7 mV below the lower point (3.283 V) [V] 26.134 */
 #define CFG_CAL_ZL_STILL_UV        3000u  /* OUT+ reading this close to its smoothed value: settled (single readings scatter about 2 mV) */
 #define CFG_CAL_ZL_UV_SMOOTH          4   /* smoothing of OUT+ for that, 2^n steps */
 #define CFG_CAL_ZL_SETTLE_STEPS      20u  /* settled 1 ms steps in LOW before the reading counts (capacitor tail done) */

@@ -159,6 +159,8 @@ int32_t  s_zlRef;            /* LOW current when last settled, nA */
 bool     s_zlRefOk;
 uint32_t s_zlUv;             /* OUT+, smoothed over the 1 ms steps */
 uint16_t s_zlQuiet;          /* settled LOW steps in a row */
+int32_t  s_zlD;              /* last in-band change against the reference, nA */
+uint16_t s_zlFlips;          /* flips read, for 'cal show zl' */
 uint32_t s_zlSeen[3];        /* steps seen, in LOW, settled: for 'cal show zl' */
 
 PA_COLD void zlJumpFind()
@@ -194,20 +196,28 @@ void zlJumpSeeIn(int32_t na, uint32_t uv, bool low)
         return;
     }
     s_zlSeen[2]++;
-    if (uv >= a1 + CFG_CAL_ZL_BAND_UP_UV || uv + CFG_CAL_ZL_BAND_DOWN_UV < a0) {
-        s_zlHi    = uv >= a1;   /* settled outside the band: one side only */
+    const int32_t j = ((int32_t)s_d.zl[Cal::Low][s_zlJ + 1u] - s_d.zl[Cal::Low][s_zlJ]) * CFG_CAL_ZL_UNIT_NA;
+    const uint32_t us = s_zlUv;   /* smoothed: single readings scatter 2 mV, enough to cross the band edge [V] 26.134 */
+    if (us >= a1 + CFG_CAL_ZL_BAND_UP_UV || us + CFG_CAL_ZL_BAND_DOWN_UV < a0) {
+        const bool hi = us >= a1;   /* settled outside the band: one side only */
+        if (hi != s_zlHi) {
+            na += hi ? -j : j;   /* this reading still used the old side */
+            s_zlHi = hi;
+        }
         s_zlRef   = na;
         s_zlRefOk = true;
         return;
     }
     /* in the band the reference stays from before: the INA may flip during a step or seconds later [V] 26.134 */
     if (s_zlRefOk) {
-        const int32_t j = ((int32_t)s_d.zl[Cal::Low][s_zlJ + 1u] - s_d.zl[Cal::Low][s_zlJ]) * CFG_CAL_ZL_UNIT_NA;
         const int32_t d = na - s_zlRef, t = j / CFG_CAL_ZL_JUMP_TOL_DIV;
+        s_zlD = d;
         if (!s_zlHi && d > j - t && d < j + t) {
             s_zlHi = true;
+            s_zlFlips++;
         } else if (s_zlHi && d < -j + t && d > -j - t) {
             s_zlHi = false;
+            s_zlFlips++;
         }
     }
 }
@@ -604,8 +614,8 @@ PA_COLD void showZl()
                       (unsigned)(s_d.zlV[k] % 1000u), (long)s_d.zl[0][k] * zlUnit(0u),
                       (long)s_d.zl[1][k] * zlUnit(1u), (long)s_d.zl[2][k] * zlUnit(2u));
     }
-    Debug::printf("  jump seg %u hi %u ref %ld ok %u quiet %u uv %lu seen %lu low %lu settled %lu\r\n", (unsigned)s_zlJ,
-                  (unsigned)s_zlHi, (long)s_zlRef, (unsigned)s_zlRefOk, (unsigned)s_zlQuiet, (unsigned long)s_zlUv,
+    Debug::printf("  jump seg %u hi %u ref %ld d %ld flips %u ok %u quiet %u uv %lu seen %lu low %lu settled %lu\r\n", (unsigned)s_zlJ,
+                  (unsigned)s_zlHi, (long)s_zlRef, (long)s_zlD, (unsigned)s_zlFlips, (unsigned)s_zlRefOk, (unsigned)s_zlQuiet, (unsigned long)s_zlUv,
                   (unsigned long)s_zlSeen[0], (unsigned long)s_zlSeen[1], (unsigned long)s_zlSeen[2]);
 }
 
