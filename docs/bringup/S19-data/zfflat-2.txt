@@ -1,0 +1,50 @@
+ref -197.1 (mean of 0.5-5.0 V, zfall-1)
+k 1 add +10 | zf [1] 139 nA at 500 mV
+k 2 add +10 | zf [2] 176 nA at 1000 mV
+k 3 add +7 | zf [3] 84 nA at 1500 mV
+k 4 add +6 | zf [4] 51 nA at 2000 mV
+k 5 add +0 | zf [5] 101 nA at 2400 mV
+k 6 add +6 | zf [6] 144 nA at 2500 mV
+k 7 add +3 | zf [7] 153 nA at 2600 mV
+k 8 add +1 | zf [8] 174 nA at 2700 mV
+k 9 add +10 | zf [9] 149 nA at 2800 mV
+k 10 add -1 | zf [10] 195 nA at 2900 mV
+k 11 add -4 | zf [11] 188 nA at 3000 mV
+k 12 add +1 | zf [12] 191 nA at 3100 mV
+k 13 add -3 | zf [13] 185 nA at 3200 mV
+k 14 add +2 | zf [14] 270 nA at 3250 mV
+k 23 add -2 | zf [23] 266 nA at 3350 mV
+k 24 add -4 | zf [24] 171 nA at 3400 mV
+k 25 add -14 | zf [25] 212 nA at 3600 mV
+k 26 add -5 | zf [26] 185 nA at 4000 mV
+k 27 add -5 | zf [27] 158 nA at 4500 mV
+k 28 add +1 | zf [28] 176 nA at 4800 mV
+k 29 add -19 | zf [29] 191 nA at 5000 mV
+k 30 add +86 | zf [30] 126 nA at 5500 mV
+k 31 add +85 | zf [31] 20 nA at 6000 mV
+k 32 add +85 | zf [32] 66 nA at 6500 mV
+k 33 add +91 | zf [33] 113 nA at 7000 mV
+k 34 add +95 | zf [34] -17 nA at 7500 mV
+k 35 add +99 | zf [35] -11 nA at 8000 mV
+k 36 add +102 | zf [36] -87 nA at 8500 mV
+k 37 add +106 | zf [37] 65 nA at 9000 mV
+k 38 add +107 | zf [38] 57 nA at 9500 mV
+k 39 add +103 | zf [39] 34 nA at 10000 mV
+k 40 add +106 | zf [40] -105 nA at 10500 mV
+k 41 add +110 | zf [41] 87 nA at 11000 mV
+k 42 add +117 | zf [42] -60 nA at 11500 mV
+k 43 add +119 | zf [43] -61 nA at 12000 mV
+k 44 add +110 | zf [44] -85 nA at 12500 mV
+k 45 add +97 | zf [45] -69 nA at 13000 mV
+k 46 add +91 | zf [46] -157 nA at 13500 mV
+k 47 add +87 | zf [47] -122 nA at 14000 mV
+k 48 add +83 | zf [48] -31 nA at 14500 mV
+k 49 add +81 | zf [49] -56 nA at 15000 mV
+k 50 add +89 | zf [50] 17 nA at 15200 mV
+cal save
+>   saved #39
+  vt saved #31
+  at saved #30
+  lt saved #22
+  cap saved #6
+  zf saved #7

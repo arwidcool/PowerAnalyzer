@@ -101,29 +101,13 @@ CTab        s_ct;                           /* the output capacitor */
 ZTab        s_zf;                           /* LOW zero, fine */
 bool        s_zfOn;
 /* Live zero (LOW): what the board itself still draws after the tables, learned while K1 is open, when nothing can
- * reach the posts, so the true current is 0. nA x 256 per zero-load point, RAM only: the draw drifts 40-130 nA in
- * 25 min [V] 26.140, so a saved value would be stale. */
+ * reach the posts, so the true current is 0. One value per range for every voltage, nA x 256, RAM only: the draw moves
+ * 40-200 nA as a whole between power-ups and over minutes, while its shape over 0.5-15 V stays (flat within 20 nA after
+ * the fine table) [V] 26.140, zfcal-4/5. Per voltage point it held the soak of whatever step came last (12 V +200) [V] 26.157. */
 uint32_t    s_zliveN;   /* steps learned, for 'cal show zl' */
-int32_t     s_zlive[3][CFG_CAL_ZF_N];   /* per range, nA x 256 (zeroLoadNa is nA in every range) */
+int32_t     s_zlive[3];   /* per range, nA x 256 (zeroLoadNa is nA in every range) */
 
-int32_t zeroLiveNa(uint8_t r, uint32_t mv)
-{
-    const int32_t *z = s_zlive[r];
-    const uint16_t n = s_d.zlN > CFG_CAL_ZF_N ? 0u : s_d.zlN;
-    if (n == 0u) {
-        return 0;
-    }
-    uint16_t i = 0u;
-    while (i + 1u < n && mv >= (uint32_t)s_d.zlV[i + 1u]) {
-        i++;
-    }
-    if (i + 1u >= n || mv <= s_d.zlV[i]) {
-        return z[i] / 256;
-    }
-    const int32_t span = (int32_t)(s_d.zlV[i + 1u] - s_d.zlV[i]), d = (int32_t)(mv - s_d.zlV[i]);
-    const int64_t q    = (int64_t)z[i] * (span - d) + (int64_t)z[i + 1u] * d;
-    return (int32_t)(q / span / 256);   /* fw-rules: allow(div64) once per reading, span varies */
-}
+int32_t zeroLiveNa(uint8_t r, uint32_t) { return s_zlive[r] / 256; }
 bool        s_ctOn;                         /* derived */
 bool        s_ltOn;                         /* derived */
 bool        s_atOn;                         /* derived */
@@ -275,10 +259,10 @@ int32_t zeroLoadNa(uint8_t r, uint32_t mv)
         const uint32_t a1 = s_d.zlV[s_zlJ + 1u];
         /* only inside the band: outside it the INA has one side, so the table holds at once (no 45 uA spike while settling) */
         if (s_zlHi && mv < a1 && mv * 1000u + CFG_CAL_ZL_BAND_DOWN_UV >= a0 * 1000u) {
-            return s_d.zl[Cal::Low][s_zlJ + 1u] * CFG_CAL_ZL_UNIT_NA + fb + s_zlive[Cal::Low][s_zlJ + 1u] / 256;
+            return s_d.zl[Cal::Low][s_zlJ + 1u] * CFG_CAL_ZL_UNIT_NA + fb + s_zlive[Cal::Low] / 256;
         }
         if (!s_zlHi && mv > a0 && mv * 1000u < a1 * 1000u + CFG_CAL_ZL_BAND_UP_UV) {
-            return s_d.zl[Cal::Low][s_zlJ] * CFG_CAL_ZL_UNIT_NA + fa + s_zlive[Cal::Low][s_zlJ] / 256;
+            return s_d.zl[Cal::Low][s_zlJ] * CFG_CAL_ZL_UNIT_NA + fa + s_zlive[Cal::Low] / 256;
         }
     }
     /* K1 closed: the post side's own load, 0 now [V] zkr-1 */
@@ -669,14 +653,12 @@ PA_COLD void show()
 
 PA_COLD void showZl()
 {
-    Debug::printf("  zero-load nA at OUT+: V low mid high fine | live low mid high (learned %lu)\r\n", (unsigned long)s_zliveN);
+    Debug::printf("  zero-load nA at OUT+: V low mid high fine | live low %ld mid %ld high %ld (learned %lu)\r\n", (long)(s_zlive[0] / 256),
+                  (long)(s_zlive[1] / 256), (long)(s_zlive[2] / 256), (unsigned long)s_zliveN);
     for (uint16_t k = 0; k < s_d.zlN; k++) {
         Debug::printf("  %2u %2u.%03u %6ld %6ld %6ld %5d\r\n", (unsigned)k, (unsigned)(s_d.zlV[k] / 1000u),
                       (unsigned)(s_d.zlV[k] % 1000u), (long)s_d.zl[0][k] * zlUnit(0u),
                       (long)s_d.zl[1][k] * zlUnit(1u), (long)s_d.zl[2][k] * zlUnit(2u), k < CFG_CAL_ZF_N ? (int)s_zf.f[k] : 0);
-        if (k < CFG_CAL_ZF_N) {
-            Debug::printf("     live %6ld %6ld %6ld\r\n", (long)(s_zlive[0][k] / 256), (long)(s_zlive[1][k] / 256), (long)(s_zlive[2][k] / 256));
-        }
     }
     Debug::printf("  jump seg %u hi %u ref %ld d %ld flips %u ok %u quiet %u uv %lu seen %lu low %lu settled %lu\r\n", (unsigned)s_zlJ,
                   (unsigned)s_zlHi, (long)s_zlRef, (long)s_zlD, (unsigned)s_zlFlips, (unsigned)s_zlRefOk, (unsigned)s_zlQuiet, (unsigned long)s_zlUv,
@@ -1122,6 +1104,9 @@ PA_COLD void cmdCal(uint8_t argc, char **argv)
     } else if (strcmp(a, "dead") == 0) {   /* 1: show the relay-open reading, not saved */
         if (argc > 2) CapModel::g_showDead = (uint8_t)strtol(argv[2], nullptr, 10);
         Debug::printf("  dead show %u\r\n", (unsigned)CapModel::g_showDead);
+    } else if (strcmp(a, "learn") == 0) {   /* 0: the live zero stops learning, not saved */
+        if (argc > 2) CapModel::g_learn = (uint8_t)strtol(argv[2], nullptr, 10);
+        Debug::printf("  learn %u\r\n", (unsigned)CapModel::g_learn);
     } else if (strcmp(a, "terms") == 0) {   /* the capacitor model terms of the shown current */
         CapModel::show();
     } else if (strcmp(a, "still") == 0) {   /* nF of the standing-still capacitor term, not saved */
@@ -1217,20 +1202,12 @@ void zeroLearn(uint8_t r, int32_t errNa, uint32_t mv)
         return;
     }
     const int64_t e = errNa > CFG_ZLIVE_MAX_NA ? CFG_ZLIVE_MAX_NA : (errNa < -CFG_ZLIVE_MAX_NA ? -CFG_ZLIVE_MAX_NA : errNa);
-    uint16_t      i = 0u;
-    while (i + 2u < n && mv >= (uint32_t)s_d.zlV[i + 1u]) {
-        i++;
-    }
-    const uint32_t a0 = s_d.zlV[i], a1 = s_d.zlV[i + 1u];
-    const uint32_t m  = mv < a0 ? a0 : (mv > a1 ? a1 : mv);
-    const int64_t  u  = (int64_t)(((m - a0) << 16) / (a1 - a0));   /* 0..65536 */
-    /* nA x 256 x weight / 65536 / 2^shift */
     s_zliveN++;
-    /* rounded to nearest: the shift alone rounds down, so the learning stopped at a mean error of +16 nA [V] zdrift-2 */
-    constexpr uint32_t kSh = 16u - 8u + CFG_ZLIVE_SHIFT;
+    /* nA x 256 / 2^shift, rounded to nearest: the shift alone rounds down, so the learning stopped at a mean error of
+     * +16 nA [V] zdrift-2 */
+    constexpr uint32_t kSh = CFG_ZLIVE_SHIFT - 8u;
     constexpr int64_t  kHalf = (int64_t)1 << (kSh - 1u);
-    s_zlive[r][i] += (int32_t)((e * (65536 - u) + kHalf) >> kSh);
-    s_zlive[r][i + 1u] += (int32_t)((e * u + kHalf) >> kSh);
+    s_zlive[r] += (int32_t)((e + kHalf) >> kSh);
 }
 
 void zeroStep(int32_t na, bool low)

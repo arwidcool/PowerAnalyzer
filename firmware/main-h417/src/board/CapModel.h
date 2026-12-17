@@ -17,6 +17,7 @@ struct Mark {
 };
 
 inline uint8_t g_showDead = 0u;   /* 'cal dead 1': show the relay-open reading (bench check of the live zero) */
+inline uint8_t g_learn = 1u;   /* 'cal learn 0': the live zero stops learning (calibration sweeps), not saved */
 void     task();
 void     show();   /* 'cal terms' */
 bool     outMvNow(uint32_t &mv);   /* OUT+ of the last step (fast ADC), the voltage the zero is learned at; false if stale */

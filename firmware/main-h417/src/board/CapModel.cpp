@@ -27,6 +27,9 @@ int32_t         s_lastNa;  /* 'cal terms': the last step's current, zero taken o
 bool            s_busy;    /* the last step was inside a ramp or its allowance */
 uint8_t         s_top;     /* coarsest range in the step before */
 uint32_t        s_stillUs; /* since the last move or ramp */
+int32_t         s_fromUv;  /* OUT+ where the last move started */
+uint32_t        s_holdUs = CFG_ZLIVE_HOLD_US;   /* still this long before the zero learns: grows with the move */
+bool            s_moved;
 
 /* Mean of a channel, nanovolts at the pin. */
 uint32_t meanNv(const Acq::Sum &s)
@@ -119,8 +122,21 @@ void CapModel::task()
     s_ramp += s_busy ? 1u : 0u;
     /* still: no move and the model's step tail is over (the soak itself is in the model, so busy does not stop it) */
     s_stillUs = moving || s_c.tailUs != 0u ? 0u : (s_stillUs > 0xF0000000u ? s_stillUs : s_stillUs + dt);
+    /* the soak left after a step scales with its size: 0.5 V leaves about 1 nA at 7 s, 12 V up to 50 nA at 20-45 s [V] raw-8 */
+    if (!source) {
+        s_fromUv = (int32_t)uv;
+        s_moved  = false;
+    } else if (s_stillUs == 0u) {
+        s_moved = true;
+    } else if (s_moved) {
+        const uint32_t mv = (uint32_t)((int32_t)uv > s_fromUv ? (int32_t)uv - s_fromUv : s_fromUv - (int32_t)uv) / 1000u;
+        const uint32_t h  = CFG_ZLIVE_HOLD_MIN_US + (mv < 15000u ? mv : 15000u) * CFG_ZLIVE_HOLD_US_PER_MV;
+        s_holdUs = h < CFG_ZLIVE_HOLD_US ? h : CFG_ZLIVE_HOLD_US;
+        s_fromUv = (int32_t)uv;
+        s_moved  = false;
+    }
     /* K1 open: nothing reaches the posts, so what is left after the tables and the model is the board's own draw */
-    if (source && have && !mixed && !Relay::k1Closed() && s_stillUs >= CFG_ZLIVE_HOLD_US) {
+    if (source && have && !mixed && !Relay::k1Closed() && !s_moved && s_stillUs >= s_holdUs && g_learn != 0u) {
         Cal::zeroLearn(top, na - s_c.na, uv / 1000u);
     }
 }
@@ -131,8 +147,8 @@ PA_COLD void CapModel::show()
     for (const int32_t v : s_d.slack) {
         allow += v;
     }
-    Debug::printf("  cap: na %ld  model %ld  dut %ld  allow %ld  busy %u  still %lu ms  out %ld uV  k1 %u\r\n", (long)s_lastNa,
-                  (long)s_c.na, (long)s_d.na, (long)allow, (unsigned)s_busy, (unsigned long)(s_stillUs / 1000u), (long)s_c.lastUv,
+    Debug::printf("  cap: na %ld  model %ld  dut %ld  allow %ld  busy %u  still %lu ms  hold %lu ms  out %ld uV  k1 %u\r\n", (long)s_lastNa,
+                  (long)s_c.na, (long)s_d.na, (long)allow, (unsigned)s_busy, (unsigned long)(s_stillUs / 1000u), (unsigned long)(s_holdUs / 1000u), (long)s_c.lastUv,
                   (unsigned)Relay::k1Closed());
 }
 

@@ -1,0 +1,23 @@
+faults before: 0,"No fault"
+  5.5 V  mean   -93.0  sd  27.2  n 30  | dry
+  6.0 V  mean  -114.2  sd  25.8  n 30  | dry
+  6.5 V  mean  -106.6  sd  22.6  n 30  | dry
+  7.0 V  mean  -111.9  sd  26.4  n 30  | dry
+  7.5 V  mean  -118.5  sd  25.2  n 30  | dry
+  8.0 V  mean  -112.5  sd  33.8  n 30  | dry
+  8.5 V  mean   -93.3  sd  27.7  n 30  | dry
+  9.0 V  mean  -136.0  sd  37.5  n 30  | dry
+  9.5 V  mean  -128.9  sd  32.3  n 30  | dry
+ 10.0 V  mean  -131.8  sd  28.4  n 30  | dry
+ 10.5 V  mean  -134.7  sd  40.8  n 30  | dry
+ 11.0 V  mean  -140.1  sd  35.6  n 30  | dry
+ 11.5 V  mean  -147.2  sd  34.2  n 30  | dry
+ 12.0 V  mean  -152.2  sd  47.8  n 30  | dry
+ 12.5 V  mean  -150.3  sd  38.8  n 30  | dry
+ 13.0 V  mean  -140.6  sd  52.8  n 30  | dry
+ 13.5 V  mean  -135.1  sd  54.4  n 30  | dry
+ 14.0 V  mean  -154.6  sd  49.1  n 30  | dry
+ 14.5 V  mean -1499.5  sd 1688.3  n 30  | dry
+ 15.0 V  mean  -442.0  sd  63.8  n 30  | dry
+ 15.2 V  mean    -0.1  sd   1.1  n 30  | dry
+fault 36,"supply_drop"
