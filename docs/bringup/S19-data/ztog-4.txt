@@ -1,0 +1,422 @@
+faults before: 0,"No fault"
+>
+open12V 0.11 0.0
+open12V 0.31 -76.0
+open12V 0.51 -111.0
+open12V 0.72 -217.0
+open12V 0.92 -258.0
+open12V 1.12 -238.0
+open12V   1 s:  -132.4 nA
+open12V 1.33 -262.0
+open12V 1.53 -193.0
+open12V 1.73 -256.0
+open12V 1.94 -295.0
+open12V 2.14 -241.0
+open12V   2 s:  -248.8 nA
+open12V 2.34 -216.0
+open12V 2.55 -228.0
+open12V 2.75 -224.0
+open12V 2.95 -202.0
+open12V 3.16 -189.0
+open12V   3 s:  -222.2 nA
+open12V 3.36 -160.0
+open12V 3.56 -248.0
+open12V 3.77 -230.0
+open12V 3.97 -176.0
+open12V 4.17 -208.0
+open12V   4 s:  -200.6 nA
+open12V 4.38 -116.0
+open12V 4.58 -135.0
+open12V 4.78 -132.0
+open12V 4.99 -225.0
+open12V 5.19 -151.0
+open12V   5 s:  -163.2 nA
+open12V 5.39 -137.0
+open12V 5.60 -117.0
+open12V 5.80 -120.0
+open12V 6.00 -116.0
+open12V   6 s:  -131.2 nA
+open12V 6.21 -91.0
+open12V 6.41 -139.0
+open12V 6.61 -67.0
+open12V 6.82 -95.0
+open12V 7.02 -92.0
+open12V   7 s:  -101.6 nA
+open12V 7.22 -126.0
+open12V 7.43 -98.0
+open12V 7.63 -100.0
+open12V 7.83 -111.0
+open12V 8.04 -68.0
+open12V   8 s:  -105.4 nA
+open12V 8.24 -76.0
+open12V 8.45 -54.0
+open12V 8.65 -92.0
+open12V 8.85 -87.0
+open12V 9.06 -31.0
+open12V   9 s:   -75.4 nA
+open12V 9.26 -72.0
+open12V 9.46 -77.0
+open12V 9.66 -53.0
+open12V 9.87 -90.0
+open12V 10.07 -65.0
+open12V  10 s:   -64.6 nA
+open12V 10.28 -90.0
+open12V 10.48 -99.0
+open12V 10.68 -98.0
+open12V 10.89 -25.0
+open12V 11.09 -40.0
+open12V  11 s:   -75.4 nA
+open12V 11.29 -70.0
+open12V 11.50 -42.0
+open12V 11.70 -14.0
+open12V 11.90 -47.0
+open12V 12.11 -61.0
+open12V  12 s:   -42.6 nA
+open12V 12.31 5.0
+open12V 12.51 -59.0
+open12V 12.72 -26.0
+open12V 12.92 -18.0
+open12V 13.12 -65.0
+open12V  13 s:   -31.8 nA
+open12V 13.33 -68.0
+open12V 13.53 -7.0
+open12V 13.73 1.0
+open12V 13.94 -47.0
+open12V 14.14 -47.0
+open12V  14 s:   -37.2 nA
+open12V 14.34 -40.0
+open12V 14.55 -60.0
+open12V 14.75 33.0
+open12V 14.95 -8.0
+open12V 15.16 -44.0
+open12V  15 s:   -24.4 nA
+open12V 15.36 -5.0
+open12V 15.56 -51.0
+open12V 15.77 -23.0
+open12V 15.97 -9.0
+open12V 16.17 -33.0
+open12V  16 s:   -26.4 nA
+open12V 16.38 -5.0
+open12V 16.58 -48.0
+open12V 16.78 -23.0
+open12V 16.99 48.0
+open12V 17.19 -20.0
+open12V  17 s:   -12.2 nA
+open12V 17.39 -4.0
+open12V 17.60 -23.0
+open12V 17.80 -27.0
+open12V 18.00 31.0
+open12V  18 s:   -18.5 nA
+open12V 18.21 -5.0
+open12V 18.41 38.0
+open12V 18.61 -18.0
+open12V 18.82 -7.0
+open12V 19.02 -10.0
+open12V  19 s:    +7.8 nA
+open12V 19.22 5.0
+open12V 19.43 20.0
+open12V 19.63 44.0
+open12V 19.83 -38.0
+open12V 20.04 81.0
+open12V  20 s:    +4.2 nA
+open12V 20.24 68.0
+open12V 20.44 -7.0
+open12V 20.65 17.0
+open12V 20.85 31.0
+open12V 21.05 0.0
+open12V  21 s:   +38.0 nA
+open12V 21.26 57.0
+open12V 21.46 -4.0
+open12V 21.66 -11.0
+open12V 21.87 28.0
+open12V 22.07 -14.0
+open12V  22 s:   +14.0 nA
+open12V 22.27 -13.0
+open12V 22.48 13.0
+open12V 22.68 23.0
+open12V 22.88 -6.0
+open12V 23.09 27.0
+open12V  23 s:    +0.6 nA
+open12V 23.29 50.0
+open12V 23.49 2.0
+open12V 23.70 42.0
+open12V 23.90 34.0
+open12V 24.10 41.0
+open12V  24 s:   +31.0 nA
+open12V 24.31 31.0
+open12V 24.51 45.0
+open12V 24.71 10.0
+open12V 24.92 55.0
+open12V 25.12 81.0
+open12V  25 s:   +36.4 nA
+open12V 25.32 16.0
+open12V 25.53 29.0
+open12V 25.73 50.0
+open12V 25.93 -32.0
+open12V 26.14 7.0
+open12V  26 s:   +28.8 nA
+open12V 26.34 -8.0
+open12V 26.54 48.0
+open12V 26.75 13.0
+open12V 26.95 71.0
+open12V 27.15 33.0
+open12V  27 s:   +26.2 nA
+open12V 27.36 48.0
+open12V 27.56 53.0
+open12V 27.76 41.0
+open12V 27.97 46.0
+open12V 28.17 53.0
+open12V  28 s:   +44.2 nA
+open12V 28.37 33.0
+open12V 28.58 21.0
+open12V 28.78 67.0
+open12V 28.98 48.0
+open12V 29.19 57.0
+open12V  29 s:   +44.4 nA
+open12V 29.39 13.0
+open12V 29.59 -18.0
+open12V 29.80 10.0
+open12V 30.00 31.0
+open12V 30.20 29.0
+open12V  30 s:   +18.6 nA
+closed0 0.18 -73.0
+closed0 0.38 -200.0
+closed0 0.59 -231.0
+closed0 0.79 -173.0
+closed0 0.99 -144.0
+closed0 1.20 -149.0
+closed0   1 s:  -164.2 nA
+closed0 1.40 -158.0
+closed0 1.61 -115.0
+closed0 1.81 -86.0
+closed0 2.01 -186.0
+closed0   2 s:  -127.0 nA
+closed0 2.21 -184.0
+closed0 2.42 -156.0
+closed0 2.62 -201.0
+closed0 2.82 -212.0
+closed0 3.03 -185.0
+closed0   3 s:  -187.8 nA
+closed0 3.23 -143.0
+closed0 3.43 -164.0
+closed0 3.64 -171.0
+closed0 3.84 -103.0
+closed0 4.04 -60.0
+closed0   4 s:  -153.2 nA
+closed0 4.25 -169.0
+closed0 4.45 -184.0
+closed0 4.66 -116.0
+closed0 4.86 -87.0
+closed0 5.06 -86.0
+closed0   5 s:  -123.2 nA
+closed0 5.26 -197.0
+closed0 5.47 -175.0
+closed0 5.67 -66.0
+closed0 5.88 -63.0
+closed0 6.08 -137.0
+closed0   6 s:  -117.4 nA
+closed0 6.28 -135.0
+closed0 6.48 -128.0
+closed0 6.69 -135.0
+closed0 6.89 -68.0
+closed0 7.09 -154.0
+closed0   7 s:  -120.6 nA
+closed0 7.30 -121.0
+closed0 7.50 -149.0
+closed0 7.71 -130.0
+closed0 7.91 -134.0
+closed0 8.11 -183.0
+closed0   8 s:  -137.6 nA
+closed0 8.32 -137.0
+closed0 8.52 -126.0
+closed0 8.72 -145.0
+closed0 8.93 -186.0
+closed0 9.13 -161.0
+closed0   9 s:  -155.4 nA
+closed0 9.33 -161.0
+closed0 9.54 -121.0
+closed0 9.74 -122.0
+closed0 9.94 -150.0
+closed0 10.15 -163.0
+closed0  10 s:  -143.0 nA
+open0 0.18 38.0
+open0 0.38 59.0
+open0 0.59 35.0
+open0 0.79 79.0
+open0 0.99 27.0
+open0 1.20 0.0
+open0   1 s:   +47.6 nA
+open0 1.40 55.0
+open0 1.60 51.0
+open0 1.81 91.0
+open0 2.01 31.0
+open0   2 s:   +49.2 nA
+open0 2.21 12.0
+open0 2.42 -17.0
+open0 2.62 48.0
+open0 2.82 32.0
+open0 3.03 46.0
+open0   3 s:   +21.2 nA
+open0 3.23 134.0
+open0 3.43 35.0
+open0 3.64 13.0
+open0 3.84 4.0
+open0 4.04 35.0
+open0   4 s:   +46.4 nA
+open0 4.25 56.0
+open0 4.45 29.0
+open0 4.65 24.0
+open0 4.86 24.0
+open0 5.06 57.0
+open0   5 s:   +33.6 nA
+open0 5.26 44.0
+open0 5.47 -8.0
+open0 5.67 49.0
+open0 5.87 1.0
+open0 6.08 53.0
+open0   6 s:   +28.6 nA
+open0 6.28 61.0
+open0 6.48 75.0
+open0 6.69 21.0
+open0 6.89 59.0
+open0 7.09 7.0
+open0   7 s:   +53.8 nA
+open0 7.30 16.0
+open0 7.50 -11.0
+open0 7.70 48.0
+open0 7.91 20.0
+open0 8.11 45.0
+open0   8 s:   +16.0 nA
+open0 8.31 23.0
+open0 8.52 31.0
+open0 8.72 -12.0
+open0 8.92 23.0
+open0 9.13 21.0
+open0   9 s:   +22.0 nA
+open0 9.33 51.0
+open0 9.53 3.0
+open0 9.74 5.0
+open0 9.94 23.0
+open0 10.14 9.0
+open0  10 s:   +20.6 nA
+closed1 0.18 -57.0
+closed1 0.38 -159.0
+closed1 0.59 -149.0
+closed1 0.79 -177.0
+closed1 0.99 -238.0
+closed1 1.20 -186.0
+closed1   1 s:  -156.0 nA
+closed1 1.40 -148.0
+closed1 1.60 -173.0
+closed1 1.81 -167.0
+closed1 2.01 -164.0
+closed1   2 s:  -168.5 nA
+closed1 2.21 -232.0
+closed1 2.42 -1171.0
+closed1 2.62 -1200.0
+closed1 2.82 -1200.0
+closed1 3.02 -1200.0
+closed1   3 s:  -793.4 nA
+closed1 3.23 -1200.0
+closed1 3.43 -5220.0
+closed1 3.63 -6675.0
+closed1 3.83 -5786.0
+closed1 4.03 -5133.0
+closed1   4 s: -4016.2 nA
+closed1 4.23 -4632.0
+closed1 4.44 -4237.0
+closed1 4.64 -3918.0
+closed1 4.84 -3657.0
+closed1 5.04 -3439.0
+closed1   5 s: -4315.4 nA
+closed1 5.24 -3256.0
+closed1 5.45 -3097.0
+closed1 5.65 -2959.0
+closed1 5.85 -2840.0
+closed1 6.05 -2735.0
+closed1   6 s: -3118.2 nA
+closed1 6.25 -2640.0
+closed1 6.45 -2556.0
+closed1 6.66 -2481.0
+closed1 6.86 -2415.0
+closed1 7.06 -2352.0
+closed1   7 s: -2565.4 nA
+closed1 7.26 -2295.0
+closed1 7.46 -2246.0
+closed1 7.67 -2199.0
+closed1 7.87 -2154.0
+closed1 8.07 -2113.0
+closed1   8 s: -2249.2 nA
+closed1 8.27 -2077.0
+closed1 8.47 -2043.0
+closed1 8.67 -2010.0
+closed1 8.88 -1979.0
+closed1 9.08 -1951.0
+closed1   9 s: -2044.4 nA
+closed1 9.28 -1925.0
+closed1 9.48 -1899.0
+closed1 9.68 -1877.0
+closed1 9.89 -1856.0
+closed1 10.09 -1833.0
+closed1  10 s: -1901.6 nA
+open1 0.18 -583.0
+open1 0.38 -567.0
+open1 0.58 -552.0
+open1 0.79 -537.0
+open1 0.99 -521.0
+open1 1.19 -506.0
+open1   1 s:  -552.0 nA
+open1 1.39 -494.0
+open1 1.59 -482.0
+open1 1.79 -470.0
+open1 2.00 -458.0
+open1 2.20 -448.0
+open1   2 s:  -482.0 nA
+open1 2.40 -436.0
+open1 2.60 -426.0
+open1 2.80 -415.0
+open1 3.01 -407.0
+open1   3 s:  -431.2 nA
+open1 3.21 -399.0
+open1 3.41 -390.0
+open1 3.61 -381.0
+open1 3.81 -372.0
+open1 4.02 -364.0
+open1   4 s:  -389.8 nA
+open1 4.22 -356.0
+open1 4.42 -350.0
+open1 4.62 -343.0
+open1 4.82 -340.0
+open1 5.02 -334.0
+open1   5 s:  -350.6 nA
+open1 5.23 -330.0
+open1 5.43 -325.0
+open1 5.63 -319.0
+open1 5.83 -310.0
+open1 6.03 -305.0
+open1   6 s:  -323.6 nA
+open1 6.24 -298.0
+open1 6.44 -291.0
+open1 6.64 -285.0
+open1 6.84 -279.0
+open1 7.04 -276.0
+open1   7 s:  -291.6 nA
+open1 7.25 -271.0
+open1 7.45 -264.0
+open1 7.65 -261.0
+open1 7.85 -256.0
+open1 8.05 -252.0
+open1   8 s:  -265.6 nA
+open1 8.25 -249.0
+open1 8.46 -245.0
+open1 8.66 -241.0
+open1 8.86 -238.0
+open1 9.06 -234.0
+open1   9 s:  -245.0 nA
+open1 9.26 -230.0
+open1 9.47 -226.0
+open1 9.67 -222.0
+open1 9.87 -218.0
+open1 10.07 -216.0
+open1  10 s:  -226.0 nA
+fault 36,"supply_drop"
