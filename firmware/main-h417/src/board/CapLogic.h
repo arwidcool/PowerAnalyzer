@@ -126,6 +126,7 @@ struct Clean {
     int32_t  recent;            /* the last clean readings, 16 ms */
     int32_t  ref;               /* ... when the step began, and OUT+ then, mV */
     uint32_t refMv;
+    uint32_t prevMv;            /* OUT+ of the last step, mV */
     bool     was;               /* the setpoint was moving */
 
     /* Most loads take less at a lower voltage: while OUT+ falls LOW is at its floor, so the current follows OUT+ down [V] 26.133. */
@@ -146,16 +147,17 @@ struct Clean {
         const int32_t old = mag(lastCap), is = mag(m.na), acc = mag(m.na - lastCap);
         lastCap = m.na;
         const uint32_t mv = (uint32_t)(m.lastUv > 0 ? m.lastUv : 0) / 1000u;
-        if (moving && !was) {
+        if (moving && !was) {   /* OUT+ of the step before: in this one it may already have moved */
             ref   = recent;
-            refMv = mv;
+            refMv = prevMv != 0u ? prevMv : mv;
             hold  = ref;
         }
-        was = moving;
-        if (m.moveUv != 0) {
+        was    = moving;
+        prevMv = mv;
+        const bool clip = have && low && (iNa <= b.floorNa + 1500 || (ramp && hold + m.na - acc < b.floorNa));
+        if (clip && m.moveUv != 0) {   /* only while LOW cannot read: a reading is never overridden */
             follow(mv);
         }
-        const bool clip = have && low && (iNa <= b.floorNa + 1500 || (ramp && hold + m.na - acc < b.floorNa));
         after = clip ? b.recover : (after != 0u ? after - 1u : 0u);
         int32_t allow = 0;
         const uint32_t dt = dtUs < 5000u ? dtUs : 5000u;

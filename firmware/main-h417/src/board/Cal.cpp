@@ -47,7 +47,7 @@ struct Data {
     int32_t  iset[5];                       /* measured uA minus kIsetUa */
     uint16_t zlN;
     uint16_t pad;
-    uint16_t zlV[CFG_CAL_ZL_MAX];           /* OUT+ of each point, 10 mV */
+    uint16_t zlV[CFG_CAL_ZL_MAX];           /* OUT+ of each point, mV */
     int16_t  zl[3][CFG_CAL_ZL_MAX];         /* CFG_CAL_ZL_UNIT_NA, high CFG_CAL_ZL_UNIT_HI_NA */
 };
 static_assert(sizeof(Data) + 16u <= CFG_STORE_BUF, "cal record outgrew the store buffer");
@@ -108,8 +108,11 @@ Store::Rec  s_crec = {{CFG_CTAB_ADDR_A, CFG_CTAB_ADDR_B}, CFG_CTAB_MAGIC, CFG_VT
 bool        s_calDone;
 int32_t     s_az[3];                        /* auto-zero: moves the zero-load curve. nA, high uA */
 
+void zlJumpFind();
+
 PA_COLD void derive()
 {
+    zlJumpFind();
     s_vinv = CalMath::inverse(s_d.vset);
     CalMath::isetSegments(kIsetUa, s_d.iset, s_isetG);
     s_vtOn = s_vt.n == CFG_VTAB_N && s_vt.of.dg == s_d.vset.dg && s_vt.of.o == s_d.vset.o;
@@ -118,17 +121,18 @@ PA_COLD void derive()
     s_ctOn = s_ct.n == CapLogic::kN + 1u;
 }
 
-/* Zero-load points. The INA240 input current bends from 2.4 V and jumps 45 uA in LOW at 3.29 V, where OUT+ passes
- * their +3.3 V supply, the same up and down [V]: close points there, one on each side of the jump. */
+/* Zero-load points, mV. The INA240 input current bends from 2.4 V and jumps 45 uA in LOW near 3.284 V, where OUT+ passes
+ * their +3.3 V supply, then falls back 7 uA by 3.31 V [V] 26.132: points 3 to 5 mV apart there. */
 PA_COLD void zlPoints()
 {
-    static PA_COLD_DATA const uint16_t kV[] = {0u, 50u, 100u, 150u, 200u, 240u, 250u, 260u, 270u, 280u, 290u, 300u, 310u, 320u,
-                                               328u, 330u, 340u, 360u, 400u, 450u, 480u};
+    static PA_COLD_DATA const uint16_t kV[] = {0u, 500u, 1000u, 1500u, 2000u, 2400u, 2500u, 2600u, 2700u, 2800u, 2900u, 3000u,
+                                               3100u, 3200u, 3250u, 3280u, 3283u, 3286u, 3290u, 3295u, 3300u, 3310u, 3320u,
+                                               3350u, 3400u, 3600u, 4000u, 4500u, 4800u};
     memset(s_d.zl, 0, sizeof(s_d.zl));
     uint16_t n = 0u;
     for (const uint16_t v : kV) s_d.zlV[n++] = v;
-    for (uint16_t v = 500u; v <= 1500u; v += 50u) s_d.zlV[n++] = v;
-    s_d.zlV[n++] = CFG_VOUT_MAX_MV / 10u;
+    for (uint16_t v = 5000u; v <= 15000u; v += 500u) s_d.zlV[n++] = v;
+    s_d.zlV[n++] = CFG_VOUT_MAX_MV;
     s_d.zlN      = n;
 }
 
@@ -146,8 +150,80 @@ PA_COLD void setDefaults()
 
 constexpr int32_t zlUnit(uint8_t r) { return r == 2u ? CFG_CAL_ZL_UNIT_HI_NA : CFG_CAL_ZL_UNIT_NA; }
 
+/* LOW's bias jumps 45 uA when OUT+ passes the INA's supply. Between about 3.284 and 3.296 V either state holds, and which
+ * one depends on how OUT+ got there (a step's overshoot flips it) [V] 26.134. The table holds both sides; the state is
+ * read from the current: in the band a step of the jump's size in LOW is the INA, not the load. */
+uint16_t s_zlJ = 0xFFFFu;   /* LOW table segment with the jump, 0xFFFF none */
+bool     s_zlHi;            /* the INA is on the high side of the jump */
+int32_t  s_zlRef;            /* LOW current when last settled, nA */
+bool     s_zlRefOk;
+uint32_t s_zlUv;             /* OUT+, smoothed over the 1 ms steps */
+uint16_t s_zlQuiet;          /* settled LOW steps in a row */
+uint32_t s_zlSeen[3];        /* steps seen, in LOW, settled: for 'cal show zl' */
+
+PA_COLD void zlJumpFind()
+{
+    s_zlJ = 0xFFFFu;
+    const uint16_t n = s_d.zlN > CFG_CAL_ZL_MAX ? 0u : s_d.zlN;
+    for (uint16_t j = 0u; j + 1u < n; j++) {
+        const int32_t d = ((int32_t)s_d.zl[Cal::Low][j + 1u] - s_d.zl[Cal::Low][j]) * CFG_CAL_ZL_UNIT_NA;
+        if (d > CFG_CAL_ZL_JUMP_NA && (uint32_t)(s_d.zlV[j + 1u] - s_d.zlV[j]) <= CFG_CAL_ZL_JUMP_SPAN_MV) {
+            s_zlJ = j;
+            return;
+        }
+    }
+}
+
+/* every 1 ms step: OUT+ mean and LOW's current (all samples in LOW) */
+void zlJumpSeeIn(int32_t na, uint32_t uv, bool low)
+{
+    s_zlSeen[0]++;
+    if (s_zlJ == 0xFFFFu) {
+        return;
+    }
+    const uint32_t a0 = s_d.zlV[s_zlJ] * 1000u, a1 = s_d.zlV[s_zlJ + 1u] * 1000u;
+    s_zlSeen[1] += low ? 1u : 0u;
+    s_zlUv = s_zlUv == 0u ? uv : (uint32_t)((int32_t)s_zlUv + (((int32_t)uv - (int32_t)s_zlUv) >> CFG_CAL_ZL_UV_SMOOTH));
+    const uint32_t du = uv > s_zlUv ? uv - s_zlUv : s_zlUv - uv;   /* 1 ms means near 3.3 V scatter more than 0.5 mV */
+    if (!low || du > CFG_CAL_ZL_STILL_UV) {
+        s_zlQuiet = 0u;   /* moving or out of LOW: an overshoot alone does not say which side the INA took */
+        return;
+    }
+    if (s_zlQuiet < CFG_CAL_ZL_SETTLE_STEPS) {
+        s_zlQuiet++;
+        return;
+    }
+    s_zlSeen[2]++;
+    if (uv >= a1 + CFG_CAL_ZL_BAND_UP_UV || uv + CFG_CAL_ZL_BAND_DOWN_UV < a0) {
+        s_zlHi    = uv >= a1;   /* settled outside the band: one side only */
+        s_zlRef   = na;
+        s_zlRefOk = true;
+        return;
+    }
+    /* in the band the reference stays from before: the INA may flip during a step or seconds later [V] 26.134 */
+    if (s_zlRefOk) {
+        const int32_t j = ((int32_t)s_d.zl[Cal::Low][s_zlJ + 1u] - s_d.zl[Cal::Low][s_zlJ]) * CFG_CAL_ZL_UNIT_NA;
+        const int32_t d = na - s_zlRef, t = j / CFG_CAL_ZL_JUMP_TOL_DIV;
+        if (!s_zlHi && d > j - t && d < j + t) {
+            s_zlHi = true;
+        } else if (s_zlHi && d < -j + t && d > -j - t) {
+            s_zlHi = false;
+        }
+    }
+}
+
 int32_t zeroLoadNa(uint8_t r, uint32_t mv)
 {
+    if (r == Cal::Low && s_zlJ != 0xFFFFu) {
+        const uint32_t a0 = s_d.zlV[s_zlJ];
+        const uint32_t a1 = s_d.zlV[s_zlJ + 1u];
+        if (s_zlHi && mv < a1) {
+            return s_d.zl[Cal::Low][s_zlJ + 1u] * CFG_CAL_ZL_UNIT_NA;
+        }
+        if (!s_zlHi && mv > a0) {
+            return s_d.zl[Cal::Low][s_zlJ] * CFG_CAL_ZL_UNIT_NA;
+        }
+    }
     return CalMath::zeroLoad(s_d.zlV, s_d.zl[r], s_d.zlN > CFG_CAL_ZL_MAX ? 0u : s_d.zlN, mv) * zlUnit(r);
 }
 
@@ -524,10 +600,13 @@ PA_COLD void showZl()
 {
     Debug::printf("  zero-load nA at OUT+: V low mid high\r\n");
     for (uint16_t k = 0; k < s_d.zlN; k++) {
-        Debug::printf("  %2u %2u.%02u %6ld %6ld %6ld\r\n", (unsigned)k, (unsigned)(s_d.zlV[k] / 100u),
-                      (unsigned)(s_d.zlV[k] % 100u), (long)s_d.zl[0][k] * zlUnit(0u),
+        Debug::printf("  %2u %2u.%03u %6ld %6ld %6ld\r\n", (unsigned)k, (unsigned)(s_d.zlV[k] / 1000u),
+                      (unsigned)(s_d.zlV[k] % 1000u), (long)s_d.zl[0][k] * zlUnit(0u),
                       (long)s_d.zl[1][k] * zlUnit(1u), (long)s_d.zl[2][k] * zlUnit(2u));
     }
+    Debug::printf("  jump seg %u hi %u ref %ld ok %u quiet %u uv %lu seen %lu low %lu settled %lu\r\n", (unsigned)s_zlJ,
+                  (unsigned)s_zlHi, (long)s_zlRef, (unsigned)s_zlRefOk, (unsigned)s_zlQuiet, (unsigned long)s_zlUv,
+                  (unsigned long)s_zlSeen[0], (unsigned long)s_zlSeen[1], (unsigned long)s_zlSeen[2]);
 }
 
 PA_COLD void onSaveC(Store::Rec &r)
@@ -682,7 +761,7 @@ PA_COLD void onZl(bool ok, int32_t uv)
         Debug::print("  no OUT+ reading\r\n");
         return;
     }
-    const uint32_t want = (uint32_t)s_d.zlV[k] * 10u;
+    const uint32_t want = s_d.zlV[k];
     if ((mv > want ? mv - want : want - mv) > CFG_CAL_ZL_TOL_MV) {
         Debug::printf("  OUT+ %lu mV, point is %lu mV: vout first\r\n", (unsigned long)mv, (unsigned long)want);
         return;
@@ -986,6 +1065,8 @@ PA_COLD void autoZero()
 }
 
 bool zeroing() { return s_azSt != Az::Off; }
+
+void zlJumpSee(int32_t na, uint32_t uv, bool low) { zlJumpSeeIn(na, uv, low); }
 
 void zeroStep(int32_t na, bool low)
 {

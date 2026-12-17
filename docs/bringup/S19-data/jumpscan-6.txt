@@ -1,0 +1,17 @@
+open    3.270 V:    +0.01 uA sd 0.00, OUT+ 3.269
+open    3.286 V:   +45.28 uA sd 0.02, OUT+ 3.286
+open    3.290 V:   +45.22 uA sd 0.03, OUT+ 3.290
+open    3.293 V:   +45.17 uA sd 0.04, OUT+ 3.293
+open    3.296 V:   +45.18 uA sd 0.04, OUT+ 3.296
+open    3.310 V:    -0.29 uA sd 0.04, OUT+ 3.310
+open    3.296 V:    -0.32 uA sd 0.03, OUT+ 3.295
+open    3.290 V:    -0.34 uA sd 0.02, OUT+ 3.289
+open    3.286 V:   +45.37 uA sd 0.01, OUT+ 3.286
+open    3.284 V:    -0.30 uA sd 0.01, OUT+ 3.284
+open    3.270 V:    -0.29 uA sd 0.02, OUT+ 3.269
+open    3.288 V:    -0.31 uA sd 0.02, OUT+ 3.287
+open    3.292 V:    -0.33 uA sd 0.04, OUT+ 3.292
+open    3.300 V:    -0.34 uA sd 0.02, OUT+ 3.300
+open    3.288 V:    -0.35 uA sd 0.02, OUT+ 3.287
+open    3.282 V:    -0.30 uA sd 0.02, OUT+ 3.281
+fault 0,"No fault"

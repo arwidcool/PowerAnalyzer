@@ -1,0 +1,30 @@
+| set | tep | dmm | vt | at | lt | cap >
+51 points
+0 0.000 V -2928 nA at 35 mV
+1 0.500 V -3040 nA at 498 mV
+2 1.000 V -2064 nA at 998 mV
+3 1.500 V 144 nA at 1498 mV
+4 2.000 V 4672 nA at 1999 mV
+5 2.400 V 9008 nA at 2399 mV
+6 2.500 V 10096 nA at 2498 mV
+7 2.600 V 10672 nA at 2599 mV
+8 2.700 V 10912 nA at 2700 mV
+9 2.800 V 11408 nA at 2800 mV
+10 2.900 V 12288 nA at 2899 mV
+11 3.000 V 13408 nA at 3000 mV
+12 3.100 V 14640 nA at 3102 mV
+13 3.200 V 15856 nA at 3200 mV
+14 3.250 V 16416 nA at 3248 mV
+15 3.280 V 16800 nA at 3280 mV
+16 3.283 V 16848 nA at 3281 mV
+17 3.286 V 16864 nA at 3285 mV
+18 3.290 V 16928 nA at 3290 mV
+19 3.295 V 62400 nA at 3294 mV
+20 3.300 V 62416 nA at 3300 mV
+21 3.310 V 62432 nA at 3308 mV
+22 3.320 V 62528 nA at 3320 mV
+23 3.350 V 62624 nA at 3351 mV
+24 3.400 V 62832 nA at 3400 mV
+25 3.600 V 63760 nA at 3599 mV
+failed: []
+cal save > saved #29 vt saved #21 at saved #20

@@ -794,6 +794,7 @@
 #define CFG_CTAB_MAGIC       0x43544232u  /* "CTB2": with hysteresis */
 #define CFG_CAP_STEP_US            1000u  /* capacitor model step: the fastest branch takes 20 ms */
 #define CFG_CAP_MOVE_UV            1000   /* OUT+ moves by more than this in one step: it charges the 47 uF. Under it is noise */
+#define CFG_CAP_STILL_UV           3000   /* ... while the setpoint stands still: OUT+ reads 0.65 mV rms per ms at 15 V, so 1 mV was noise [V] 26.132 */
 #define CFG_CAP_TAIL_US          200000u  /* ... and for this long after: the slow end of a ramp */
 #define CFG_CAP_LAG_US               60   /* series resistance x 47 uF, from 800 kSPS ramps [V] 26.126 */
 #define CFG_CAP_BAND_PM             100   /* while it charges: a load change under this much of the charging current cannot be told from it, 1/1000 ... */
@@ -818,6 +819,14 @@
 #define CFG_CAL_ZL_MAX               64u  /* zero-load table points per range */
 #define CFG_CAL_ZL_UNIT_NA           16   /* zero-load table unit, LOW and MID */
 #define CFG_CAL_ZL_UNIT_HI_NA      1024   /* ... HIGH: the offset is milliamps, past -8.4 mA above 5.5 V [V]. Holds +-33 mA */
+#define CFG_CAL_ZL_JUMP_NA        20000   /* LOW zero-load step bigger than this between close points = the INA bias jump [V] 26.134 */
+#define CFG_CAL_ZL_JUMP_SPAN_MV      20u  /* ... when the two points are at most this far apart */
+#define CFG_CAL_ZL_BAND_UP_UV      1000u  /* INA always on its high side 1 mV above the upper point (3.296 V) [V] 26.134 */
+#define CFG_CAL_ZL_BAND_DOWN_UV    6000u  /* always on its low side 6 mV below the lower point (3.284 V) [V] 26.134 */
+#define CFG_CAL_ZL_STILL_UV        3000u  /* OUT+ reading this close to its smoothed value: settled (single readings scatter about 2 mV) */
+#define CFG_CAL_ZL_UV_SMOOTH          4   /* smoothing of OUT+ for that, 2^n steps */
+#define CFG_CAL_ZL_SETTLE_STEPS      20u  /* settled 1 ms steps in LOW before the reading counts (capacitor tail done) */
+#define CFG_CAL_ZL_JUMP_TOL_DIV       8   /* in the band a LOW step within 1/8 of the jump is the INA flipping */
 #define CFG_CAL_ZL_TOL_MV           150u  /* 'cal zl' refuses when OUT+ is farther than this from the point */
 /* HIGH reads lower with a load as OUT+ rises, which the no-load zero table does not hold. 6 to 12 V, straight, repeats to 0.1 mA [V] 26.97 */
 #define CFG_CAL_HI_UA_PER_V         540   /* added per volt over CFG_CAL_HI_REF_MV */

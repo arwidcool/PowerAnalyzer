@@ -1,6 +1,7 @@
 /*
  * board/CapModel.cpp - see CapModel.h.
  */
+#include "Ovp.h"
 #include "board/CapModel.h"
 
 #include "board/Cal.h"
@@ -81,13 +82,17 @@ void CapModel::task()
     bool           floor = false;
     const int32_t  na   = have ? currentNa(s, uv / 1000u, floor) : 0;
     const bool     low  = s[0].n != 0u && s[1].n + s[2].n == 0u;
+    uint32_t shuntMv = 0u;   /* the INA sits on the LDO side: with K1 open the posts read about 0 [V] 26.134 */
+    if (Ovp::outMv(shuntMv, CFG_IOUT_MAX_AGE_MS)) {
+        Cal::zlJumpSee(na, shuntMv * 1000u, low);
+    }
     Cal::zeroStep(na, low);
     const int16_t *nf = Cal::capNf();
     if (nf == nullptr) {
         return;
     }
     const bool source = SourceEnable::cosOn(), moving = source && Setpoints::moving();
-    s_c.step(nf, (int32_t)uv, dt, source, moving, CFG_CAP_MOVE_UV, CFG_CAP_TAIL_US, CFG_CAP_LAG_US);
+    s_c.step(nf, (int32_t)uv, dt, source, moving, moving ? CFG_CAP_MOVE_UV : CFG_CAP_STILL_UV, CFG_CAP_TAIL_US, CFG_CAP_LAG_US);
     static const int32_t kBand[3] = {CFG_CAP_BAND_NA, CFG_CAP_BAND_MID_NA, CFG_CAP_BAND_HIGH_NA};
     const uint8_t        top      = s[2].n != 0u ? 2u : s[1].n != 0u ? 1u : 0u;
     const bool           mixed    = (s[0].n != 0u) + (s[1].n != 0u) + (s[2].n != 0u) > 1;

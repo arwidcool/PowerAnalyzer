@@ -25,7 +25,7 @@ int main(int argc, char **argv)
             while (j + 1 < e.size() && i >= e[j + 1]) j++;
             const int add = load && i > e[j] + 5 && i >= e[0] ? load : 0;
             const int l = d[2][i], mi = d[3][i], hi = d[4][i], top = hi ? 2 : mi ? 1 : 0;
-            m.step(nf, d[0][i], 1000u, true, d[6][i] != 0, CFG_CAP_MOVE_UV, CFG_CAP_TAIL_US, CFG_CAP_LAG_US);
+            m.step(nf, d[0][i], 1000u, true, d[6][i] != 0, d[6][i] != 0 ? CFG_CAP_MOVE_UV : CFG_CAP_STILL_UV, CFG_CAP_TAIL_US, CFG_CAP_LAG_US);
             c.step(d[1][i] + add, l + mi + hi != 0, l && !mi && !hi, (l != 0) + (mi != 0) + (hi != 0) > 1, d[6][i] != 0, m,
                    {kB[top > top0 ? top : top0], CFG_CAP_BAND_PM, CFG_CAP_BAND_ACC_PM, {sl[0], sl[1], sl[2]}, CFG_CAP_ARM_NA, d[5][i], CFG_CAP_QUIET_NA, CFG_CAP_RECOVER}, 1000u);
             top0 = top; o[i] = (c.na - add) * 1e-3;

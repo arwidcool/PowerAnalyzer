@@ -1,0 +1,55 @@
+cal pts 51 zero-load points, all 0, not saved >
+51 points [0.0, 0.5, 1.0, 1.5, 2.0, 2.4, 2.5, 2.6, 2.7, 2.8, 2.9, 3.0, 3.1, 3.2, 3.25, 3.28, 3.283, 3.286, 3.29, 3.295, 3.3, 3.31, 3.32, 3.35, 3.4, 3.6, 4.0, 4.5, 4.8, 5.0, 5.5, 6.0, 6.5, 7.0, 7.5, 8.0, 8.5, 9.0, 9.5, 10.0, 10.5, 11.0, 11.5, 12.0, 12.5, 13.0, 13.5, 14.0, 14.5, 15.0, 15.2]
+0 0.000 V high 2854912 nA  mid 16384 nA
+1 0.500 V high 2140160 nA  mid 4176 nA
+2 1.000 V high 1165312 nA  mid -3136 nA
+3 1.500 V high 114688 nA  mid -5792 nA
+4 2.000 V high -900096 nA  mid -1808 nA
+5 2.400 V high -1508352 nA  mid 3552 nA
+6 2.500 V high -1616896 nA  mid 5728 nA
+7 2.600 V high -1892352 nA  mid 3184 nA
+8 2.700 V high -2043904 nA  mid 5136 nA
+9 2.800 V high -2307072 nA  mid 5264 nA
+10 2.900 V high -2462720 nA  mid 6224 nA
+11 3.000 V high -2662400 nA  mid 9712 nA
+12 3.100 V high -2813952 nA  mid 10592 nA
+13 3.200 V high -3018752 nA  mid 13312 nA
+14 3.250 V high -3053568 nA  mid 14128 nA
+15 3.280 V high -3140608 nA  mid 15664 nA
+16 3.283 V high -3227648 nA  mid 15360 nA
+17 3.286 V high -3227648 nA  mid 16304 nA
+18 3.290 V high -3103744 nA  mid 14752 nA
+19 3.295 V high -3213312 nA  mid 14960 nA
+20 3.300 V high -2913280 nA  mid 105392 nA
+21 3.310 V high -3004416 nA  mid 146528 nA
+22 3.320 V high -3121152 nA  mid 146832 nA
+23 3.350 V high -3008512 nA  mid 149168 nA
+24 3.400 V high -3106816 nA  mid 147104 nA
+25 3.600 V high -3585024 nA  mid 146464 nA
+26 4.000 V high -4283392 nA  mid 145248 nA
+27 4.500 V high -5092352 nA  mid 138704 nA
+28 4.800 V high -5624832 nA  mid 144240 nA
+29 5.000 V high -5996544 nA  mid 144496 nA
+30 5.500 V high -6841344 nA  mid 139600 nA
+31 6.000 V high -7667712 nA  mid 132512 nA
+32 6.500 V high -8419328 nA  mid 126528 nA
+33 7.000 V high -9311232 nA  mid 120416 nA
+34 7.500 V high -10130432 nA  mid 113344 nA
+35 8.000 V high -10881024 nA  mid 107824 nA
+36 8.500 V high -11616256 nA  mid 99840 nA
+37 9.000 V high -12412928 nA  mid 94624 nA
+38 9.500 V high -13073408 nA  mid 89984 nA
+39 10.000 V high -13779968 nA  mid 82480 nA
+40 10.500 V high -14527488 nA  mid 74352 nA
+41 11.000 V high -15296512 nA  mid 70368 nA
+42 11.500 V high -15978496 nA  mid 64288 nA
+43 12.000 V high -16773120 nA  mid 57360 nA
+44 12.500 V high -17386496 nA  mid 52384 nA
+45 13.000 V high -18014208 nA  mid 48400 nA
+46 13.500 V high -18917376 nA  mid 40240 nA
+47 14.000 V high -19184640 nA  mid 33952 nA
+48 14.500 V high -20017152 nA  mid 26880 nA
+49 15.000 V high -20585472 nA  mid 22000 nA
+50 15.200 V high -20838400 nA  mid 23184 nA
+failed: []
+cal save > saved #28 vt saved #20 at saved #19

@@ -80,22 +80,22 @@ inline uint32_t isetReq(const uint32_t *nominal, const int32_t *dev, const int32
     return req < 0 ? 0u : (uint32_t)req;
 }
 
-/* zero-load table: axis in 10 mV, values in units; linear between points, flat outside; returns units */
+/* zero-load table: axis in mV, values in units; linear between points, flat outside; returns units */
 inline int32_t zeroLoad(const uint16_t *axis, const int16_t *val, uint16_t n, uint32_t mv)
 {
     if (n == 0u) {
         return 0;
     }
     uint16_t i = 0u;
-    while (i + 1u < n && mv >= (uint32_t)axis[i + 1u] * 10u) {
+    while (i + 1u < n && mv >= (uint32_t)axis[i + 1u]) {
         i++;
     }
     const int32_t  z0 = val[i];
-    const uint32_t a0 = (uint32_t)axis[i] * 10u;
+    const uint32_t a0 = axis[i];
     if (i + 1u >= n || mv <= a0) {
         return z0;
     }
-    const int32_t span = (int32_t)((uint32_t)axis[i + 1u] * 10u - a0);
+    const int32_t span = (int32_t)((uint32_t)axis[i + 1u] - a0);
     return z0 + ((int32_t)val[i + 1u] - z0) * (int32_t)(mv - a0) / span;
 }
 
