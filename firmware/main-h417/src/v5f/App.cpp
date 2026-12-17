@@ -49,6 +49,8 @@ const uint32_t    kDebugBaud = CFG_DEBUG_BAUD;
 
 namespace App {
 
+extern const Console::Cmd kLoop[1];
+
 PA_COLD void begin(uint64_t faults)
 {
     if (Ladder::verdict() == Ladder::Verdict::Degraded) {
@@ -88,35 +90,62 @@ PA_COLD void begin(uint64_t faults)
     /* S15-PD end */
     Console::add(Usb::cmds, Usb::kCmdCount);   /* S16 */
     Console::add(Eth::cmds, Eth::kCmdCount);
+    Console::add(kLoop, 1u);
 }
+
+/* Main loop time: protection runs once a pass, so a long pass delays it. Read and cleared by 'loop'. */
+static uint32_t    s_pass, s_lap, s_worst, s_worstTask;
+static const char *s_worstName = "";
+
+inline void lap(const char *name)
+{
+    const uint32_t now = micros(), us = now - s_lap;
+    s_lap = now;
+    if (us > s_worstTask) {
+        s_worstTask = us;
+        s_worstName = name;
+    }
+}
+
+PA_COLD static void cmdLoop(uint8_t, char **)
+{
+    Debug::printf("  longest pass %lu us, longest task %s %lu us, since the last 'loop'\r\n", (unsigned long)s_worst,
+                  s_worstName, (unsigned long)s_worstTask);
+    s_worst = s_worstTask = 0u;
+}
+
+PA_COLD_DATA const Console::Cmd kLoop[1] = {{"loop", "longest main loop pass", cmdLoop}};
 
 void task()
 {
-    Console::task();
-    Spi2::task();
-    Setpoints::task();
-    SourceEnable::task();
-    I2c4::task();
-    Ads1115::task();
-    Acq::task();        /* S12: before the readers, so a served read lands this pass */
-    Cal::task();        /* S14: EEPROM, store, guided-cal capture */
-    Adc51701::task();   /* before Ovp: a console 'adc' read goes first */
-    Ovp::task();
-    OutCurrent::task();   /* after Ovp: a due OVP sample goes first */
-    Protect::task();      /* F21 rides on OutCurrent reads; supply-drop watch */
-    PumpMon::task();
-    RailMon::task();   /* S15 */
-    Sense::task();     /* S13: after Ovp, so its limit check sees this pass */
-    SelfTest::task();
-    Relay::task();
-    RangeCmp::task();
-    DisplayLink::task();
-    PanelLink::task();   /* S17 */
-    Logic::task();       /* S18 */
-    UsbPd::task();   /* S15-PD */
-    Usb::task();   /* S16: USB 3.0 stream and command channel */
-    ScpiBoard::task();   /* output sequence and MEAS */
-    Eth::task();         /* frames, TCP, SCPI, stream */
+    s_pass = s_lap = micros();
+    Console::task(); lap("Console");
+    Spi2::task(); lap("Spi2");
+    Setpoints::task(); lap("Setpoints");
+    SourceEnable::task(); lap("SourceEnable");
+    I2c4::task(); lap("I2c4");
+    Ads1115::task(); lap("Ads1115");
+    Acq::task(); lap("Acq");        /* S12: before the readers, so a served read lands this pass */
+    Cal::task(); lap("Cal");        /* S14: EEPROM, store, guided-cal capture */
+    Adc51701::task(); lap("Adc51701");   /* before Ovp: a console 'adc' read goes first */
+    Ovp::task(); lap("Ovp");
+    OutCurrent::task(); lap("OutCurrent");   /* after Ovp: a due OVP sample goes first */
+    Protect::task(); lap("Protect");      /* F21 rides on OutCurrent reads; supply-drop watch */
+    PumpMon::task(); lap("PumpMon");
+    RailMon::task(); lap("RailMon");   /* S15 */
+    Sense::task(); lap("Sense");     /* S13: after Ovp, so its limit check sees this pass */
+    SelfTest::task(); lap("SelfTest");
+    Relay::task(); lap("Relay");
+    RangeCmp::task(); lap("RangeCmp");
+    DisplayLink::task(); lap("DisplayLink");
+    PanelLink::task(); lap("PanelLink");   /* S17 */
+    Logic::task(); lap("Logic");       /* S18 */
+    UsbPd::task(); lap("UsbPd");   /* S15-PD */
+    Usb::task(); lap("Usb");   /* S16: USB 3.0 stream and command channel */
+    ScpiBoard::task(); lap("ScpiBoard");   /* output sequence and MEAS */
+    Eth::task(); lap("Eth");         /* frames, TCP, SCPI, stream */
+    const uint32_t us = s_lap - s_pass;
+    s_worst = us > s_worst ? us : s_worst;
 }
 
 PA_COLD void haltSafe()   /* once, on a failed boot */

@@ -98,7 +98,7 @@ uint32_t          s_inflightB;
 uint32_t          s_deadline;      /* us: past this the frame's first sample was overwritten */
 uint32_t          s_cur;           /* next acquisition frame to send */
 uint32_t          s_run;
-bool              s_haveRun;
+bool              s_haveRun, s_new;
 uint32_t          s_seq, s_lostGap, s_lostTotal, s_idleMs;
 bool              s_prevBad;
 uint32_t          s_frames, s_samples, s_bad, s_idles;
@@ -400,6 +400,10 @@ void streamTask()
         s_haveRun = true;
         s_run     = v.run;
         s_cur     = from;
+        if (s_new && (int32_t)(from + kN - v.dma) < (int32_t)CFG_USB_FRESH_FRAMES) {
+            s_cur = (v.done & ~(kF - 1u)) - kF;   /* opened in the middle of a run: from now on, nothing is lost */
+        }
+        s_new = false;
     }
     if (before(s_cur, from)) {   /* Acq skipped ahead: those frames were never processed */
         s_lostGap += from - s_cur;
@@ -585,6 +589,7 @@ PA_COLD void configured(bool on)
         epClear(0x81u);
         epClear(0x82u);
         epClear(0x02u);   /* arms the command OUT */
+        s_new = true;
         s_haveRun = false;
         s_prevBad = false;
         s_seq = s_lostGap = s_lostTotal = 0u;

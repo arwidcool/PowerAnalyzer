@@ -1,7 +1,7 @@
 /*
  * board/OutputSeq.h - the output on and off as one step, for SCPI: the console's 'en lmr 1', 'iset', 'en cos 1', 'vout',
  * 'k1 1' in that order, each with its own interlocks. Off: K1, EN_COS, VSET 0, EN_LMR, at once. Never waits.
- * The setpoints are kept here while the output is off and follow the console while it is on.
+ * The setpoints here are the last ones set, over SCPI or by the console's 'vout' and 'iset ma'.
  */
 #pragma once
 

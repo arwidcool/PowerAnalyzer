@@ -146,7 +146,8 @@ PA_COLD void cmdRange(uint8_t argc, char **argv)
 void ChargePump::pump(bool on)
 {
     TIM11->CH1CVR_32 = on ? kHigh : 0u;                            /* duty 0: the timer holds the pin low */
-    TIM11->SWEVGR    = TIM_UG;                                     /* apply now, not at the next period */
+    /* Taken at the next period, 2.5 us at most. No TIM_UG: it zeroes the counter, the pump loses its place against the
+     * samples (Acq lockPump) and the current zero moves, up to 40 uA in MID from one start to the next [V] S19. */
     s_pump = on;
     if (!on && s_hold != Hold::None) {
         holdMid(false);   /* pump off clears the chatter hold */

@@ -41,7 +41,7 @@ char     s_line[CFG_CONSOLE_LINE_MAX + 1u];
 uint16_t s_lineN;
 
 uint32_t s_strConn, s_seq, s_run, s_cur, s_lostGap, s_lostTotal, s_idleMs;
-bool     s_haveRun;
+bool     s_haveRun, s_new;
 
 inline bool before(uint32_t a, uint32_t b) { return (int32_t)(a - b) < 0; }
 
@@ -96,6 +96,10 @@ bool streamFrame()
         s_haveRun = true;
         s_run     = v.run;
         s_cur     = from;
+        if (s_new && (int32_t)(from + kN - v.dma) < (int32_t)CFG_USB_FRESH_FRAMES) {
+            s_cur = (v.done & ~(kF - 1u)) - kF;   /* opened in the middle of a run: from now on, nothing is lost */
+        }
+        s_new = false;
     }
     if (before(s_cur, from)) {
         lose(from - s_cur);
@@ -136,6 +140,7 @@ void streamTask()
         s_strConn = Net::conn(kStream);
         s_seq = s_lostGap = s_lostTotal = 0u;
         s_haveRun = false;
+        s_new     = true;
         s_idleMs  = s_src.ms() - CFG_USB_IDLE_MS;
     }
     uint8_t b[16];

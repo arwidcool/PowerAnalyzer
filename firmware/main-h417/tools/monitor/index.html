@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PowerAnalyzer live</title>
+<style>
+@font-face{font-family:Barlow;font-weight:500;src:url(fonts/barlow-latin-500-normal.woff2) format("woff2")}
+@font-face{font-family:Barlow;font-weight:600;src:url(fonts/barlow-latin-600-normal.woff2) format("woff2")}
+@font-face{font-family:"JetBrains Mono";font-weight:400;src:url(fonts/jetbrains-mono-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:"JetBrains Mono";font-weight:500;src:url(fonts/jetbrains-mono-latin-500-normal.woff2) format("woff2")}
+:root{--bg:#0D0D0D;--panel:#161616;--line:#2A2A2A;--text:#F2F2F2;--dim:#A3A3A3;--accent:#FF6B00;--ok:#22C55E;--warn:#F59E0B;--danger:#EF4444;--cur:#5B9BFF}
+*{box-sizing:border-box}body{margin:0;height:100vh;display:flex;flex-direction:column;gap:12px;padding:16px;background:var(--bg);color:var(--text);font:500 15px Barlow,sans-serif}
+header{display:flex;gap:12px;align-items:center;flex-wrap:wrap}h1{font-size:18px;font-weight:600;margin:0}.dim{color:var(--dim)}
+#note{color:var(--accent);font-weight:600;margin-left:auto}
+.pill{border:1px solid var(--line);border-radius:99px;padding:3px 12px;font-weight:600;font-size:13px;color:var(--dim)}
+.pill.ok{color:var(--ok);border-color:var(--ok)}.pill.warn{color:var(--warn);border-color:var(--warn)}.pill.bad{color:var(--danger);border-color:var(--danger)}
+.row{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.card{background:var(--panel);border:1px solid var(--line);padding:12px 16px;min-width:0}
+.big{font:500 44px/1.1 "JetBrains Mono",monospace;font-variant-numeric:tabular-nums;white-space:nowrap}.big small{font-size:20px;color:var(--dim)}
+.main{flex:1;min-height:0;display:grid;grid-template-columns:3fr 2fr;gap:12px}.col{display:flex;flex-direction:column;min-height:0}
+canvas{flex:1;min-height:0;width:100%}button{background:none;border:1px solid var(--line);color:var(--dim);font:600 13px Barlow;padding:4px 12px;cursor:pointer}button.on{color:var(--accent);border-color:var(--accent)}
+.bar{display:flex;gap:8px;align-items:center;margin-bottom:8px}.bar span:first-child{margin-right:auto;font-weight:600}
+#log{flex:1;min-height:0;overflow:auto;margin:0;font:400 12.5px/1.5 "JetBrains Mono",monospace;white-space:pre-wrap;overflow-wrap:anywhere;color:#D4D4D4}#log i{font-style:normal;color:#8A8A8A}#log .f{color:var(--warn)}
+body.off .big{color:#6B6B6B}
+@media(max-width:800px){body{height:auto}.big{font-size:30px}.row,.main{grid-template-columns:1fr}canvas{height:340px;flex:none}#log{height:340px;flex:none}#note{margin-left:0}}
+</style></head><body class="off">
+<header><h1>PowerAnalyzer live</h1><span id="link" class="pill bad">No connection</span><span id="out" class="pill"></span><span id="mode" class="pill" hidden></span><span id="rng" class="pill"></span><span id="flt" class="pill" hidden></span><span id="note"></span></header>
+<div class="row">
+<div class="card"><div class="dim">Voltage</div><div class="big" id="v">--</div><div class="dim" id="vs">&nbsp;</div></div>
+<div class="card"><div class="dim">Current</div><div class="big" id="i">--</div><div class="dim" id="is">&nbsp;</div></div>
+<div class="card"><div class="dim">Power</div><div class="big" id="p">--</div><div class="dim" id="fw">&nbsp;</div></div></div>
+<div class="main"><div class="card col"><div class="bar"><span id="tip">History</span><button data-s="30">30 s</button><button data-s="120" class="on">2 min</button><button data-s="600">10 min</button></div><canvas id="c" role="img" aria-label="Voltage and current over time"></canvas></div>
+<div class="card col"><div class="bar"><span>Board log</span></div><pre id="log"></pre></div></div>
+<script>
+const $=q=>document.getElementById(q);let H=[],span=120,skew=0,mx=null,st={},last=0;
+function si(x,u){const a=Math.abs(x);return a>=1?[x.toFixed(4),u]:a>=1e-3?[(x*1e3).toFixed(3),"m"+u]:[(x*1e6).toFixed(2),"\u00B5"+u]}
+function big(id,n,u){const e=$(id);e.textContent=n+" ";const s=document.createElement("small");s.textContent=u;e.append(s)}
+function pill(id,t,c){const e=$(id);e.hidden=!t;e.textContent=t||"";e.className="pill "+(c||"")}
+function show(s){st=s;document.body.className=s.link?"":"off";pill("link",s.link?"Connected "+s.ip:"No connection",s.link?"ok":"bad");if(s.v===undefined)return;
+ big("v",s.v.toFixed(4),"V");big("i",...si(s.a,"A"));big("p",...si(s.w,"W"));
+ $("vs").textContent="Set "+s.vset.toFixed(3)+" V";$("is").textContent="Limit "+si(s.aset,"A").join(" ");$("fw").textContent="Firmware "+s.id;
+ pill("out",s.out?"Output on":"Output off",s.out?"ok":"");pill("mode",s.ques&8?"Power limit":"","warn");
+ pill("rng","Range "+(s.range<.01?"low":s.range<.2?"mid":"high")+(s.auto?", auto":""));
+ const f=(s.faults.match(/"([^"]+)"/g)||[]).map(x=>x.slice(1,-1)).filter(x=>!/^no /i.test(x));pill("flt",f.length?"Fault: "+f.join(", "):"",f.length==1&&f[0]=="fonts"?"warn":"bad")}
+function addLog(l){const b=$("log"),end=b.scrollHeight-b.scrollTop-b.clientHeight<40;for(const[n,t,x]of l){const d=document.createElement("div"),i=document.createElement("i");i.textContent=new Date(t*1e3).toLocaleTimeString("en-GB")+"  ";d.append(i,x);if(/\bfail\b|_trip|refused:|connection lost|\b(warn|error|fatal) +arg/i.test(x))d.className="f";b.append(d)}while(b.childElementCount>800)b.firstChild.remove();if(end)b.scrollTop=b.scrollHeight}
+function draw(){const c=$("c"),r=devicePixelRatio||1,W=c.clientWidth,Ht=c.clientHeight;if(c.width!=W*r||c.height!=Ht*r){c.width=W*r;c.height=Ht*r}const g=c.getContext("2d");g.setTransform(r,0,0,r,0,0);g.clearRect(0,0,W,Ht);
+ const now=Date.now()/1e3-skew,t0=now-span,L=78,R=W-8,X=t=>L+(t-t0)/span*(R-L),D=H.filter(h=>h[0]>=t0),ph=(Ht-44)/2;g.font='12px "JetBrains Mono"';
+ [[1,"V","#FF6B00",8],[2,"A","#5B9BFF",20+ph]].forEach(([k,u,col,y0])=>{let lo=Infinity,hi=-Infinity;for(const h of D){lo=Math.min(lo,h[k]);hi=Math.max(hi,h[k])}if(lo>hi)lo=0,hi=1;const min=k==1?.002:2e-6;if(hi-lo<min){const m=(hi+lo)/2;lo=m-min/2;hi=m+min/2}const pad=(hi-lo)*.08;lo-=pad;hi+=pad;
+  const Y=v=>y0+ph-(v-lo)/(hi-lo)*ph;g.lineWidth=1;for(let q=0;q<5;q++){const v=lo+(hi-lo)*q/4,y=Math.round(Y(v))+.5;g.strokeStyle="#2A2A2A";g.beginPath();g.moveTo(L,y);g.lineTo(R,y);g.stroke();g.fillStyle="#A3A3A3";g.textAlign="right";const m=k==2&&Math.max(Math.abs(lo),Math.abs(hi));const[sc,un,dg]=k==1?[1,"V",hi-lo<.1?4:2]:m>=1?[1,"A",3]:m>=1e-3?[1e3,"mA",2]:[1e6,"\u00B5A",2];if(q<4||1)g.fillText((v*sc).toFixed(dg)+(q==4?un:""),L-6,Math.min(Math.max(y+4,y0+10),y0+ph))}
+  g.strokeStyle=col;g.lineWidth=1.5;g.beginPath();let p=0;for(const h of D){h[0]-p>1?g.moveTo(X(h[0]),Y(h[k])):g.lineTo(X(h[0]),Y(h[k]));p=h[0]}g.stroke()});
+ g.fillStyle="#A3A3A3";g.textAlign="center";for(let q=0;q<=4;q++){const x=L+(R-L)*q/4;g.textAlign=q==4?"right":"center";g.fillText(q==4?"now":"-"+(span*(4-q)/4>=120?span*(4-q)/240+" min":span*(4-q)/4+" s"),x,Ht-4)}
+ if(mx!==null&&mx>L&&D.length){const t=t0+(mx-L)/(R-L)*span;let b=D[0];for(const h of D)if(Math.abs(h[0]-t)<Math.abs(b[0]-t))b=h;g.strokeStyle="#6B6B6B";g.lineWidth=1;g.beginPath();g.moveTo(X(b[0]),8);g.lineTo(X(b[0]),Ht-20);g.stroke();$("tip").textContent=new Date(b[0]*1e3).toLocaleTimeString("en-GB")+"   "+b[1].toFixed(4)+" V   "+si(b[2],"A").join(" ")}else $("tip").textContent="History";
+ requestAnimationFrame(draw)}
+$("c").onmousemove=e=>mx=e.offsetX;$("c").onmouseleave=()=>mx=null;
+document.querySelectorAll("button").forEach(b=>b.onclick=()=>{span=+b.dataset.s;document.querySelectorAll("button").forEach(x=>x.classList.toggle("on",x==b))});
+const es=new EventSource("live");es.onopen=()=>{H=[];$("log").textContent=""};
+es.onmessage=e=>{const m=JSON.parse(e.data);skew=Date.now()/1e3-m.now;for(const h of m.h)H.push(h);while(H.length>6200)H.shift();addLog(m.l);show(m.s);$("note").textContent=m.note};
+es.onerror=()=>{document.body.className="off";pill("link","Monitor stopped","bad")};draw();
+</script></body></html>

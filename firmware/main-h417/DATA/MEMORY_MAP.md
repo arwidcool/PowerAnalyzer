@@ -83,6 +83,8 @@ scheduling jitter would cost frames. `s_acqTx` must match the RX ring: the reade
 | Trigger capture ring | DTCM | 128 B | 32 x u32, DMA2 ch4. All S17 + S18 data: +584 B DTCM |
 | Mailbox `keys` block | shared SRAM | 18 B of 256 (2 B left) | layout version "PA55" |
 
+SCPI lookup (12-17): `kCmds` with its texts and `find`, `match`, `node`, `split`, `ScpiDev::fault` are `PA_HOT`, in RAM. From flash one query held the main loop up to 10 ms [V].
+
 `PA_COLD` (`include/pa_cold.h`, section `.text.cold`) marks code that is not an interrupt or per-frame work. Since
 opt5 it runs from flash (`.flashcode`, rule 2). Logic and PanelLink `task()` and the link scheduler are hot again.
 DMA2 ch1 display (V3F), ch2/ch3 panel UART, ch4 trigger, ch5 range trip (F20); ch6-ch8 free. DMA1 ch1-ch8 are all taken.

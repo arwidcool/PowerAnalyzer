@@ -86,7 +86,7 @@ void view(Services::View &v)
     v = {};
     v.run  = s_run;
     v.done = v.dma = s_done;
-    v.from = s_done > CFG_ACQ_RING - 4096u ? s_done - (CFG_ACQ_RING - 4096u) : 0u;
+    v.from = 0u;   /* the real Acq gives the start of the run, not the oldest sample still there */
     v.on   = s_acq;
     v.lag  = 2u;
 }

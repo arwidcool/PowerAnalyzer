@@ -1,0 +1,200 @@
+#!/usr/bin/env python3
+"""pa_monitor.py - live view of the unit over Ethernet, in the browser. Reads only, never changes a setting.
+
+  python -u tools/monitor/pa_monitor.py [--ip ADDRESS] [--port 5320] [--note FILE]
+
+Readings: SCPI port 5025, ten a second. Log: console port 5024, everything the unit prints.
+--note FILE: its first line shows at the top of the page. The page is served to this PC only.
+"""
+import argparse
+import collections
+import json
+import os
+import socket
+import sys
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(HERE))
+from eth_test import find  # noqa: E402
+
+ASK = ("MEAS?", "VOLT?", "CURR?", "OUTP?", "SENS:CURR:RANG?", "SENS:CURR:RANG:AUTO?", "STAT:OPER:COND?", "STAT:QUES:COND?")
+PERIOD = 0.1
+lock = threading.Condition()
+hist = collections.deque(maxlen=6000)      # [time, V, A]: 10 minutes
+log = collections.deque(maxlen=400)        # [number, time, text]
+state = {"link": False, "ip": "", "id": "", "faults": "", "n": 0}
+logn = 0
+
+
+def add_log(text):
+    global logn
+    with lock:
+        logn += 1
+        log.append([logn, time.time(), text])
+        lock.notify_all()
+
+
+def ask(s, f, lines):
+    s.sendall(("\n".join(lines) + "\n").encode())
+    r = [f.readline() for _ in lines]
+    if not all(r):
+        raise OSError("closed")
+    return [x.decode("utf-8", "replace").strip() for x in r]
+
+
+def locate(ip):
+    if ip:
+        return ip
+    u = find(1.0)
+    return u[0][0] if u else None
+
+
+def readings(fixed):
+    while True:
+        s = None
+        try:
+            ip = locate(fixed)
+            if not ip:
+                time.sleep(1)
+                continue
+            s = socket.create_connection((ip, 5025), 2)
+            s.settimeout(2)
+            s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+            f = s.makefile("rb")
+            idn = ask(s, f, ["*IDN?"])[0].split(",")
+            with lock:
+                state.update(ip=ip, id=idn[-1], link=True)
+            add_log("-- connected to " + ip)
+            k = 0
+            while True:
+                t = time.monotonic()
+                r = ask(s, f, ASK)
+                v, a, w = (float(x) for x in r[0].split(","))
+                flt = ask(s, f, ["SYST:FAUL?"])[0] if k % 10 == 0 else None
+                k += 1
+                with lock:
+                    now = time.time()
+                    hist.append([now, v, a])
+                    state.update(t=now, v=v, a=a, w=w, vset=float(r[1]), aset=float(r[2]), out=r[3] == "1", range=float(r[4]),
+                                 auto=r[5] == "1", acq=bool(int(r[6]) & 512), oper=int(r[6]), ques=int(r[7]), n=state["n"] + 1)
+                    if flt is not None:
+                        state["faults"] = flt
+                    lock.notify_all()
+                time.sleep(max(0.0, PERIOD - (time.monotonic() - t)))
+        except (OSError, ValueError, IndexError) as e:
+            with lock:
+                was, state["link"] = state["link"], False
+                lock.notify_all()
+            if was:
+                add_log(f"-- connection lost: {e or type(e).__name__}")
+            time.sleep(1)
+        finally:
+            if s:
+                s.close()
+
+
+def console():
+    while True:
+        with lock:
+            lock.wait_for(lambda: state["link"], 1)
+            ip = state["ip"] if state["link"] else ""
+        if not ip:
+            continue
+        try:
+            with socket.create_connection((ip, 5024), 2) as s:
+                s.settimeout(0.5)
+                buf = b""
+                while True:
+                    try:
+                        d = s.recv(4096)
+                    except socket.timeout:
+                        if not state["link"]:
+                            break
+                        continue
+                    if not d:
+                        break
+                    buf += d
+                    *done, buf = buf.replace(b"\r", b"").split(b"\n")
+                    for x in done:
+                        x = x.decode("utf-8", "replace").rstrip()
+                        if x.strip(" >"):
+                            add_log(x)
+        except OSError:
+            pass
+        time.sleep(1)
+
+
+class Page(BaseHTTPRequestHandler):
+    note = None
+    protocol_version = "HTTP/1.1"
+    types = {".html": "text/html; charset=utf-8", ".woff2": "font/woff2"}
+
+    def log_message(self, *a):
+        pass
+
+    def do_GET(self):
+        if self.headers.get("Host", "").split(":")[0] not in ("localhost", "127.0.0.1"):
+            return self.send_error(403)
+        if self.path == "/live":
+            return self.live()
+        name = "index.html" if self.path == "/" else self.path.lstrip("/")
+        if name != "index.html" and name not in {"fonts/" + x for x in os.listdir(os.path.join(HERE, "fonts"))}:
+            return self.send_error(404)
+        with open(os.path.join(HERE, name), "rb") as f:
+            d = f.read()
+        self.send_response(200)
+        self.send_header("Content-Type", self.types[os.path.splitext(name)[1]])
+        self.send_header("Content-Length", str(len(d)))
+        self.send_header("Cache-Control", "no-cache")
+        self.end_headers()
+        self.wfile.write(d)
+
+    def live(self):
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("Connection", "close")
+        self.end_headers()
+        self.close_connection = True
+        t_seen, l_seen = 0.0, 0
+        try:
+            while True:
+                with lock:
+                    lock.wait(1.0)
+                    m = {"s": dict(state), "h": [x for x in hist if x[0] > t_seen] if not hist or hist[-1][0] > t_seen else [],
+                         "l": [x for x in log if x[0] > l_seen], "now": time.time()}
+                if m["h"]:
+                    t_seen = m["h"][-1][0]
+                if m["l"]:
+                    l_seen = m["l"][-1][0]
+                try:
+                    with open(self.note, encoding="utf-8") as f:
+                        m["note"] = f.readline().strip()[:200]
+                except (OSError, TypeError):
+                    m["note"] = ""
+                self.wfile.write(b"data: " + json.dumps(m).encode() + b"\n\n")
+                self.wfile.flush()
+        except OSError:
+            pass
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Live view of the PowerAnalyzer over Ethernet")
+    ap.add_argument("--ip")
+    ap.add_argument("--port", type=int, default=5320)
+    ap.add_argument("--note")
+    a = ap.parse_args()
+    Page.note = a.note
+    for fn, arg in ((readings, (a.ip,)), (console, ())):
+        threading.Thread(target=fn, args=arg, daemon=True).start()
+    srv = ThreadingHTTPServer(("127.0.0.1", a.port), Page)
+    srv.daemon_threads = True
+    print(f"http://localhost:{a.port}/", flush=True)
+    srv.serve_forever()
+
+
+if __name__ == "__main__":
+    main()

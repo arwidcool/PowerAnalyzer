@@ -8,6 +8,7 @@
 #include "board/Cal.h"
 #include "board/CalMath.h"
 #include "board/OutCurrent.h"
+#include "board/OutputSeq.h"
 #include "board/Ovp.h"
 #include "board/ProtectLogic.h"
 #include "board/Relay.h"
@@ -226,6 +227,9 @@ PA_COLD void cmdVout(uint8_t argc, char **argv)
         return;
     }
     Setpoints::vsetMv(mv);
+    if (OutputSeq::state() == OutputSeq::St::Off) {
+        (void)OutputSeq::setMv(mv);   /* VOLT? and OUTP ON, as for the limit */
+    }
     const uint32_t c    = Setpoints::vsetUserCode();
     const uint32_t rate = rampStep() * 1000u / CFG_VSET_RAMP_STEP_CODES;   /* mV/ms at OUT+ */
     Debug::printf("  vout %lu.%03lu V -> VSET code %lu, ramps at %lu.%03lu V/ms\r\n",
@@ -243,6 +247,7 @@ PA_COLD void cmdIset(uint8_t argc, char **argv)
             return;
         }
         Setpoints::isetSetUa(ma1000);
+        OutputSeq::setUa(ma1000);   /* CURR? and OUTP ON use the last one set, here or over SCPI */
     } else if (argc >= 3 && parseCode(argc, argv, 2, (1u << CFG_ISET_DAC_BITS) - 1u, c)) {
         Setpoints::isetRaw((uint16_t)c);
         s_isetArmed = true;

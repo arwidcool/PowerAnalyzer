@@ -23,6 +23,7 @@ CORES = {
 
 # Const objects over 1 KB allowed in an image, each with its reason. Nothing else may pass.
 ALLOW = {
+    "(anonymous namespace)::kCmds": "V5F network command table with its texts: searched from flash it held the main loop and the guards up to 10 ms [V]",
 }
 
 # RAM buffers (.bss/.data) over RAM_MAX allowed, each with its reason (DATA/MEMORY_MAP.md rule 8).

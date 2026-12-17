@@ -1,0 +1,15 @@
+idle + the loop command    233 us, longest task Eth 216 us
+*IDN?                      553 us, longest task Eth 536 us
+MEAS?                      514 us, longest task Eth 398 us
+VOLT?                      339 us, longest task Eth 306 us
+CURR?                      334 us, longest task Eth 303 us
+OUTP?                      265 us, longest task Eth 229 us
+SENS:CURR:RANG?            484 us, longest task Eth 453 us
+SENS:CURR:RANG:AUTO?       475 us, longest task Eth 445 us
+STAT:OPER:COND?            440 us, longest task Eth 405 us
+STAT:QUES:COND?            437 us, longest task Eth 405 us
+SYST:FAUL?                 1026 us, longest task Eth 994 us
+SYST:ERR?                  473 us, longest task Eth 442 us
+BAD:CMD?;:SYST:ERR?        517 us, longest task Eth 498 us
+VOLT 0                     387 us, longest task Eth 370 us
+CURR 0.02                  417 us, longest task Eth 401 us

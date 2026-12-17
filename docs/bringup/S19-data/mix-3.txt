@@ -1,0 +1,9 @@
+[b'1\n', b'38,"fonts"\n']
+stream alone                         801416 /s  lost        0  drop 0  asks 0, slowest 0.0 ms
++ console port open                  799518 /s  lost        0  drop 0  asks 0, slowest 0.0 ms
++ SYST:ERR? 10/s                     801492 /s  lost        0  drop 0  asks 40, slowest 1.7 ms
++ 8 set queries 10/s                 799882 /s  lost        0  drop 0  asks 40, slowest 29.0 ms
++ MEAS? 10/s                         799928 /s  lost        0  drop 0  asks 40, slowest 14.4 ms
++ MEAS? nonstop                      799825 /s  lost        0  drop 0  asks 335, slowest 13.2 ms
+stream alone again                   801749 /s  lost        0  drop 0  asks 0, slowest 0.0 ms
+[b'38,"fonts"\n']

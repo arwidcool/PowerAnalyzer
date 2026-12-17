@@ -1,6 +1,6 @@
 # S19: Ethernet and SD card clips (12-16)
 
-Written, both cores build, PC tests PASS. **Not flashed.** Everything marked [HW] needs the board.
+Written, both cores build, PC tests PASS. **Flashed 12-17, Ethernet works on the bench (RESULTS.md S16-S19).** Everything marked [HW] needs the board.
 
 ## Ethernet
 

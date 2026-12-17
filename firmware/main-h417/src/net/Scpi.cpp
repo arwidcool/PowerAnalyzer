@@ -27,12 +27,13 @@ enum Id : uint8_t {
 enum : uint8_t { kSet = 1u, kQry = 2u, kArg = 4u /* the set form needs a value */ };
 
 struct Cmd {
-    const char *pat;   /* capitals = short form, [..] = may be left out */
+    char        pat[51];   /* capitals = short form, [..] = may be left out. In the table: a literal would stay in flash */
     Id          id;
     uint8_t     f;
 };
 
-PA_COLD_DATA const Cmd kCmds[] = {
+/* The table and its search run from RAM: from flash one query held the main loop, and the guards in it, up to 10 ms [V]. */
+const Cmd kCmds[] = {
     {"*IDN", cIdn, kQry},
     {"*RST", cRst, kSet},
     {"*CLS", cCls, kSet},
@@ -105,7 +106,7 @@ PA_COLD_DATA const ErrText kErrText[] = {
     {-430, "Query DEADLOCKED"},
 };
 
-PA_COLD char up(char c) { return c >= 'a' && c <= 'z' ? (char)(c - 32) : c; }
+inline char up(char c) { return c >= 'a' && c <= 'z' ? (char)(c - 32) : c; }
 inline bool  space(char c) { return c == ' ' || c == '\t' || c == '\r'; }
 
 PA_COLD bool word(const char *a, const char *b)   /* b in capitals */
@@ -125,7 +126,7 @@ struct Node {
     bool        opt;
 };
 
-PA_COLD uint8_t split(const char *p, Node *v, uint8_t max)
+PA_HOT uint8_t split(const char *p, Node *v, uint8_t max)
 {
     uint8_t k = 0u;
     bool    opt = false;
@@ -146,7 +147,7 @@ PA_COLD uint8_t split(const char *p, Node *v, uint8_t max)
     return *p ? (uint8_t)0xFFu : k;
 }
 
-PA_COLD bool node(const Node &pat, const Node &h)   /* short or long form, a trailing 1 allowed */
+PA_HOT bool node(const Node &pat, const Node &h)   /* short or long form, a trailing 1 allowed */
 {
     uint8_t sh = 0u;
     while (sh < pat.n && !(pat.s[sh] >= 'a' && pat.s[sh] <= 'z')) {
@@ -164,7 +165,7 @@ PA_COLD bool node(const Node &pat, const Node &h)   /* short or long form, a tra
     return true;
 }
 
-PA_COLD bool match(const Node *p, uint8_t pn, const Node *h, uint8_t hn)
+PA_HOT bool match(const Node *p, uint8_t pn, const Node *h, uint8_t hn)
 {
     for (;;) {
         if (pn == 0u) {
@@ -183,14 +184,18 @@ PA_COLD bool match(const Node *p, uint8_t pn, const Node *h, uint8_t hn)
     }
 }
 
-PA_COLD const Cmd *find(const char *hdr)
+PA_HOT const Cmd *find(const char *hdr)
 {
     Node h[6], p[6];
     const uint8_t hn = split(hdr, h, 6u);
     if (hn == 0u || hn == 0xFFu) {
         return nullptr;
     }
+    const char first = up(*h[0].s);
     for (const Cmd &c : kCmds) {
+        if (first != c.pat[c.pat[0] == '[' ? 1 : 0] && (c.pat[0] != '[' || first != strchr(c.pat, ']')[2])) {
+            continue;   /* most of the table ends here */
+        }
         const uint8_t pn = split(c.pat, p, 6u);
         if (match(p, pn, h, hn)) {
             return &c;

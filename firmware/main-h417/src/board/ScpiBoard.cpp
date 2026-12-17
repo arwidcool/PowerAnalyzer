@@ -285,7 +285,7 @@ PA_COLD bool measDone(bool &ok, Meas &m)
     return true;
 }
 
-PA_COLD uint8_t fault(uint8_t i, const char *&name)
+PA_HOT uint8_t fault(uint8_t i, const char *&name)
 {
     const uint64_t live = Fault::live();
     for (uint8_t c = 0u; c < 64u; c++) {

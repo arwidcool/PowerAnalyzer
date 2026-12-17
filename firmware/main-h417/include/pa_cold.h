@@ -12,7 +12,9 @@
 #if defined(__GNUC__)
 #define PA_COLD      __attribute__((noinline, cold, section(".text.cold")))
 #define PA_COLD_DATA __attribute__((section(".rodata.cold.data")))
+#define PA_HOT       __attribute__((hot))   /* stays in RAM though only PA_COLD code calls it */
 #else
 #define PA_COLD
 #define PA_COLD_DATA
+#define PA_HOT
 #endif
