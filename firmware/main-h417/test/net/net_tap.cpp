@@ -195,6 +195,12 @@ uint8_t fault(uint8_t i, const char *&name)
     return i < 2u ? (uint8_t)(33u + i) : (uint8_t)0u;
 }
 void     clearFaults() {}
+uint32_t hardware(uint32_t &vin, uint32_t &pump)
+{
+    vin  = 24000u;
+    pump = 8400u;
+    return 5u;
+}
 uint16_t questionable() { return 0u; }
 }  // namespace ScpiDev
 

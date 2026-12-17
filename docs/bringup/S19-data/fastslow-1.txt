@@ -1,0 +1,20 @@
+set  1  slow 1.000627  fast 0.99962  fast-slow -1.01 mV  spread 0.07 mV
+set  2  slow 2.000496  fast 1.99828  fast-slow -2.22 mV  spread 0.09 mV
+set  3  slow 3.000108  fast 2.99725  fast-slow -2.86 mV  spread 0.12 mV
+set  4  slow 3.999959  fast 3.99691  fast-slow -3.05 mV  spread 0.21 mV
+set  5  slow 5.000212  fast 4.99625  fast-slow -3.96 mV  spread 0.12 mV
+set  6  slow 5.999934  fast 5.99576  fast-slow -4.17 mV  spread 0.12 mV
+set  7  slow 6.999887  fast 6.99539  fast-slow -4.49 mV  spread 0.21 mV
+set  8  slow 8.000005  fast 7.99521  fast-slow -4.79 mV  spread 0.20 mV
+set  9  slow 8.999736  fast 8.99492  fast-slow -4.82 mV  spread 0.23 mV
+set 10  slow 10.000227  fast 9.99411  fast-slow -6.11 mV  spread 0.34 mV
+set 11  slow 11.000110  fast 10.99336  fast-slow -6.75 mV  spread 0.42 mV
+set 12  slow 11.999970  fast 11.99426  fast-slow -5.71 mV  spread 0.32 mV
+set 13  slow 12.999330  fast 12.99464  fast-slow -4.69 mV  spread 0.29 mV
+set 14  slow 14.000560  fast 14.00185  fast-slow +1.29 mV  spread 0.37 mV
+set 15  slow 14.999969  fast 15.00998  fast-slow +10.01 mV  spread 0.27 mV
+set 12  slow 12.000473  fast 11.99412  fast-slow -6.35 mV  spread 0.36 mV
+set  8  slow 8.000557  fast 7.99479  fast-slow -5.77 mV  spread 0.14 mV
+set  5  slow 5.000267  fast 4.99610  fast-slow -4.17 mV  spread 0.16 mV
+0,"No fault"
+OUTP 0

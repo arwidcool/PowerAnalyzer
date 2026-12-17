@@ -83,7 +83,9 @@ void trip(uint32_t mv, const char *why, bool passElement)
 uint32_t outOf(uint16_t code)
 {
     const int32_t pin = Cal::ldoUv((int32_t)Adc51701::uvOf(code));   /* S14: LDO_VOLT line */
-    return Fix::mulDiv<1000u, CFG_DIV_LDO_VOLT_PPM, CFG_VREF_UV>(pin < 0 ? 0u : (uint32_t)pin);
+    const int32_t mv  = (int32_t)Fix::mulDiv<1000u, CFG_DIV_LDO_VOLT_PPM, CFG_VREF_UV>(pin < 0 ? 0u : (uint32_t)pin);
+    const int32_t fix = Cal::fastFixUv((uint32_t)mv * 1000u), out = mv + (fix + (fix < 0 ? -500 : 500)) / 1000;
+    return out < 0 ? 0u : (uint32_t)out;
 }
 
 /* code: the level to check, seen in 'seen' samples in a row. last: the newest one, the reading others use. */

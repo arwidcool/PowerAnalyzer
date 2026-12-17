@@ -36,6 +36,7 @@ uint8_t  s_why;           /* FAULT_SENSE arg of the last fallback */
 int32_t  s_keepPpm;       /* learned drift, for the next setpoint */
 int32_t  s_outUv;         /* last mean */
 uint32_t s_goalMv;
+uint32_t s_means, s_epoch;
 int32_t  s_leadMv;
 int32_t  s_retMv;
 bool     s_haveLead;
@@ -53,6 +54,7 @@ uint8_t  s_offRow;        /* means outside the release band in a row */
 void changed()
 {
     s_changeMs = millis();
+    s_epoch++;
     Ads1115::meanReset(Mean::Loop);
 }
 
@@ -148,6 +150,13 @@ PA_COLD bool Sense::enable(bool on)
 
 bool Sense::on() { return s_ask; }
 bool Sense::remote() { return s_remote; }
+bool Sense::slowUv(int32_t &uv, uint32_t &means, uint32_t &epoch)
+{
+    uv    = s_outUv;
+    means = s_means;
+    epoch = s_epoch;
+    return !s_remote && s_goalMv >= CFG_FAST_DRIFT_MIN_MV;
+}
 bool Sense::dropMv(int32_t &mv)
 {
     mv = s_leadMv;
@@ -204,6 +213,7 @@ void Sense::task()
     const bool    full = Ads1115::rawUv(ch) >= kSatUv;
     Ads1115::meanReset(Mean::Loop);
     s_outUv = err + (int32_t)goal * 1000;
+    s_means++;
     const int32_t trim = Setpoints::vsetTrimNow();
     uint32_t      outMv;
     const bool    haveOut = Ovp::outMv(outMv, 50u);

@@ -134,9 +134,10 @@ USBPD master reaches DTCM is [I] (RM: the DMA bus reaches the TCMs), check at S1
 | 0x980 and 0x9C0 | 8 B + 16 B header each | user settings, copy 0 and copy 1 (`board/Settings`) |
 | 0xA00 and 0xC20 | 514 B + 16 B header each | output voltage table, one point per 256 DAC codes (`Cal::s_vt`, `cal vt`) |
 | 0xE40 and 0xEE0 | 140 B + 16 B header each | slow ADC readback line and table, one point per 0.262 V (`Cal::s_at`, `cal at`) |
+| 0x400 and 0x800 | 140 B + 16 B header each | fast ADC readback table, one point per 0.262 V (`Cal::s_lt`, `cal lt`) |
 | 0xFD0-0xFFF | 48 B | S19 test area (`eeprom test`) |
 
-RAM: `s_buf` 640 B (one record image), `Cal::s_d` 612 B, `Cal::s_vt` 514 B, `Eeprom` and `Store` state about 200 B: DTCM about 1.5 KB.
+RAM: `s_buf` 640 B (one record image), `Cal::s_d` 612 B, `Cal::s_vt` 514 B, `Cal::s_at` and `s_lt` 140 B each, `Eeprom` and `Store` state about 200 B: DTCM about 1.5 KB.
 Zero-load points: 43 of 64, closer from 2.4 to 5 V, 3.28 and 3.30 V on each side of the LOW jump (`zlPoints`, `cal pts`, 42 B cold table).
 
 Code: about 2 KB hot (line maths, zero-load lookup, EEPROM and store steps) and about 8 KB cold (console, guided

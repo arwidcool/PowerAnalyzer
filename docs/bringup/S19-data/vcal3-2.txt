@@ -1,0 +1,20 @@
+   4s set  0.70  Keithley   0.70008  out-set +0.08  slow-K +0.30  fast-K -0.03 mV
+   9s set  1.50  Keithley   1.50023  out-set +0.23  slow-K +0.07  fast-K +0.06 mV
+  13s set  2.50  Keithley   2.50017  out-set +0.17  slow-K -0.34  fast-K +0.26 mV
+  18s set  3.60  Keithley   3.60006  out-set +0.06  slow-K +0.13  fast-K +0.13 mV
+  23s set  5.00  Keithley   5.00018  out-set +0.18  slow-K -0.04  fast-K -0.12 mV
+  28s set  6.50  Keithley   6.50012  out-set +0.12  slow-K +0.26  fast-K -0.01 mV
+  32s set  8.00  Keithley   8.00023  out-set +0.23  slow-K -0.04  fast-K +0.18 mV
+  37s set  9.50  Keithley   9.50046  out-set +0.46  slow-K -0.71  fast-K -0.13 mV
+  42s set 11.00  Keithley  11.00038  out-set +0.38  slow-K -0.18  fast-K +0.14 mV
+  47s set 11.50  Keithley  11.50074  out-set +0.74  slow-K -0.23  fast-K -0.58 mV
+  52s set 12.60  Keithley  12.60041  out-set +0.41  slow-K -0.33  fast-K -0.45 mV
+  56s set 13.20  Keithley  13.20090  out-set +0.90  slow-K -0.54  fast-K -0.78 mV
+  61s set 13.80  Keithley  13.80011  out-set +0.11  slow-K +0.42  fast-K -0.17 mV
+  66s set 14.20  Keithley  14.20024  out-set +0.24  slow-K -0.09  fast-K +0.04 mV
+  70s set 14.70  Keithley  14.70048  out-set +0.48  slow-K -0.41  fast-K -0.34 mV
+  75s set 15.00  Keithley  15.00047  out-set +0.47  slow-K -0.46  fast-K -0.30 mV
+  80s set 12.00  Keithley  11.99975  out-set -0.25  slow-K +0.85  fast-K -0.25 mV
+  85s set  5.00  Keithley   5.00006  out-set +0.06  slow-K +0.65  fast-K +0.13 mV
+worst mV: out-set 0.90  slow-K 0.85  fast-K 0.78 0,"No fault"
+OUTP 0

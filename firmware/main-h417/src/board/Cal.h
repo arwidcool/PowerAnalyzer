@@ -34,6 +34,7 @@ int32_t  outUvOf(uint32_t code, int32_t lawUv);               /* OUT+ a VSET cod
 bool     tapKnown();                                          /* the streaming readback was calibrated */
 int32_t  tapUv(uint8_t ch, int32_t outUv);                   /* SENSE+ (0) or OUT+ (1) from the slow ADC mean, 8 x pin uV */
 int32_t  ldoUv(int32_t pinUv);
+int32_t  fastFixUv(uint32_t outUv);                           /* to add to OUT+ worked out from ldoUv */
 int32_t  adsUv(uint8_t ch, int32_t pinUv);
 uint32_t isetReqUa(uint32_t wantUa);                         /* what to ask the ISET law for */
 int32_t  current(Rng r, int32_t raw, uint32_t outMv);        /* line, then minus the zero-load current at OUT+ */

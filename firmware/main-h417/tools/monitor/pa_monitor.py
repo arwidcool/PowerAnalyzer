@@ -68,12 +68,15 @@ def readings(fixed):
             with lock:
                 state.update(ip=ip, id=idn[-1], link=True)
             add_log("-- connected to " + ip)
+            s.sendall(b"SYST:HARD?;:SYST:VERS?\n")   # older firmware answers the version only
+            has = f.readline().count(b",") == 2
             k = 0
             while True:
                 t = time.monotonic()
                 r = ask(s, f, ASK)
                 v, a, w = (float(x) for x in r[0].split(","))
                 flt = ask(s, f, ["SYST:FAUL?"])[0] if k % 10 == 0 else None
+                hw = ask(s, f, ["SYST:HARD?"])[0] if has and k % 3 == 0 else None
                 k += 1
                 with lock:
                     now = time.time()
@@ -82,6 +85,8 @@ def readings(fixed):
                                  auto=r[5] == "1", acq=bool(int(r[6]) & 512), oper=int(r[6]), ques=int(r[7]), n=state["n"] + 1)
                     if flt is not None:
                         state["faults"] = flt
+                    if hw is not None:
+                        state["hw"] = [int(x) for x in hw.split(",")]
                     lock.notify_all()
                 time.sleep(max(0.0, PERIOD - (time.monotonic() - t)))
         except (OSError, ValueError, IndexError) as e:

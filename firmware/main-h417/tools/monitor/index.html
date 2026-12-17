@@ -15,7 +15,7 @@ header{display:flex;gap:12px;align-items:center;flex-wrap:wrap}h1{font-size:18px
 .big{font:500 44px/1.1 "JetBrains Mono",monospace;font-variant-numeric:tabular-nums;white-space:nowrap}.big small{font-size:20px;color:var(--dim)}
 .main{flex:1;min-height:0;display:grid;grid-template-columns:3fr 2fr;gap:12px}.col{display:flex;flex-direction:column;min-height:0}
 canvas{flex:1;min-height:0;width:100%}button{background:none;border:1px solid var(--line);color:var(--dim);font:600 13px Barlow;padding:4px 12px;cursor:pointer}button.on{color:var(--accent);border-color:var(--accent)}
-.bar{display:flex;gap:8px;align-items:center;margin-bottom:8px}.bar span:first-child{margin-right:auto;font-weight:600}
+.hw{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:2px 24px;padding:10px 16px;font-size:13px}.hw[hidden]{display:none}.hw div{display:flex;justify-content:space-between;color:var(--dim)}.hw b{font-weight:600;color:#8A8A8A}.hw b.on{color:var(--ok)}.hw b.v{color:var(--text)}.bar{display:flex;gap:8px;align-items:center;margin-bottom:8px}.bar span:first-child{margin-right:auto;font-weight:600}
 #log{flex:1;min-height:0;overflow:auto;margin:0;font:400 12.5px/1.5 "JetBrains Mono",monospace;white-space:pre-wrap;overflow-wrap:anywhere;color:#D4D4D4}#log i{font-style:normal;color:#8A8A8A}#log .f{color:var(--warn)}
 body.off .big{color:#6B6B6B}
 @media(max-width:800px){body{height:auto}.big{font-size:30px}.row,.main{grid-template-columns:1fr}canvas{height:340px;flex:none}#log{height:340px;flex:none}#note{margin-left:0}}
@@ -25,6 +25,7 @@ body.off .big{color:#6B6B6B}
 <div class="card"><div class="dim">Voltage</div><div class="big" id="v">--</div><div class="dim" id="vs">&nbsp;</div></div>
 <div class="card"><div class="dim">Current, <span id="irng">--</span> range</div><div class="big" id="i">--</div><div class="dim" id="is">&nbsp;</div></div>
 <div class="card"><div class="dim">Power</div><div class="big" id="p">--</div><div class="dim" id="fw">&nbsp;</div></div></div>
+<div class="card hw" id="hw" hidden></div>
 <div class="main"><div class="card col"><div class="bar"><span id="tip">History</span><button data-s="30">30 s</button><button data-s="120" class="on">2 min</button><button data-s="600">10 min</button></div><canvas id="c" role="img" aria-label="Voltage and current over time"></canvas></div>
 <div class="card col"><div class="bar"><span>Board log</span></div><pre id="log"></pre></div></div>
 <script>
@@ -32,12 +33,15 @@ const $=q=>document.getElementById(q);let H=[],span=120,skew=0,mx=null,st={},las
 function si(x,u){const a=Math.abs(x);return a>=1?[x.toFixed(4),u]:a>=1e-3?[(x*1e3).toFixed(3),"m"+u]:[(x*1e6).toFixed(3),"\u00B5"+u]}
 function big(id,n,u){const e=$(id);e.textContent=n+" ";const s=document.createElement("small");s.textContent=u;e.append(s)}
 function pill(id,t,c){const e=$(id);e.hidden=!t;e.textContent=t||"";e.className="pill "+(c||"")}
-function show(s){st=s;document.body.className=s.link?"":"off";pill("link",s.link?"Connected "+s.ip:"No connection",s.link?"ok":"bad");if(s.v===undefined)return;
+function show(s){st=s;hw(s.link&&s.hw);document.body.className=s.link?"":"off";pill("link",s.link?"Connected "+s.ip:"No connection",s.link?"ok":"bad");if(s.v===undefined)return;
  big("v",s.v.toFixed(4),"V");big("i",...si(s.a,"A"));big("p",...si(s.w,"W"));
  $("vs").textContent="Set "+s.vset.toFixed(3)+" V";$("is").textContent="Limit "+si(s.aset,"A").join(" ");$("fw").textContent="Firmware "+s.id;
  pill("out",s.out?"Output on":"Output off",s.out?"ok":"");pill("mode",s.ques&8?"Power limit":"","warn");
  document.getElementById("irng").textContent=(s.range<.01?"LOW":s.range<.2?"MID":"HIGH");pill("rng","Range "+(s.range<.01?"low":s.range<.2?"mid":"high")+(s.auto?", auto":""));
  const f=(s.faults.match(/"([^"]+)"/g)||[]).map(x=>x.slice(1,-1)).filter(x=>!/^no /i.test(x));pill("flt",f.length?"Fault: "+f.join(", "):"",f.length==1&&f[0]=="fonts"?"warn":"bad")}
+const HW=["Buck, EN_LMR","Buck good, PG_LMR","LDO, EN_COS","Output relay, K1","Discharge relay","Discharge FET","Range forced by MCU","2.5 V reference","24 V good","USB-C PD good","USB-B cable","Charge pump","200 \u03A9 bypass FET","2 \u03A9 bypass FET","Current limit set","Power limit","Remote sense on","Sense leads used","Auto discharge","Sampling"];
+function hw(h){const e=$("hw");e.hidden=!h;if(!h)return;const R=HW.map((n,i)=>h[0]>>>i&1?[n,"ON","on"]:[n,"OFF",""]);R.push(["24 V input",(h[1]/1e3).toFixed(2)+" V","v"],["Pump voltage",(h[2]/1e3).toFixed(2)+" V","v"]);
+ while(e.childElementCount<R.length){const d=document.createElement("div");d.append(document.createElement("span"),document.createElement("b"));e.append(d)}R.forEach(([n,t,c],i)=>{const[a,b]=e.children[i].children;a.textContent=n;b.textContent=t;b.className=c})}
 function addLog(l){const b=$("log"),end=b.scrollHeight-b.scrollTop-b.clientHeight<40;for(const[n,t,x]of l){const d=document.createElement("div"),i=document.createElement("i");i.textContent=new Date(t*1e3).toLocaleTimeString("en-GB")+"  ";d.append(i,x);if(/\bfail\b|_trip|refused:|connection lost|\b(warn|error|fatal) +arg/i.test(x))d.className="f";b.append(d)}while(b.childElementCount>800)b.firstChild.remove();if(end)b.scrollTop=b.scrollHeight}
 function draw(){const c=$("c"),r=devicePixelRatio||1,W=c.clientWidth,Ht=c.clientHeight;if(c.width!=W*r||c.height!=Ht*r){c.width=W*r;c.height=Ht*r}const g=c.getContext("2d");g.setTransform(r,0,0,r,0,0);g.clearRect(0,0,W,Ht);
  const now=Date.now()/1e3-skew,t0=now-span,L=78,R=W-8,X=t=>L+(t-t0)/span*(R-L),D=H.filter(h=>h[0]>=t0),ph=(Ht-44)/2;g.font='12px "JetBrains Mono"';

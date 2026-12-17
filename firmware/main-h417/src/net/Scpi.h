@@ -47,6 +47,7 @@ bool        measStart(uint32_t us);    /* false = one is running, or it cannot n
 bool        measDone(bool &ok, Meas &m);
 uint8_t     fault(uint8_t i, const char *&name);   /* i-th live fault: its code, 0 = no more */
 void        clearFaults();
+uint32_t    hardware(uint32_t &vinMv, uint32_t &pumpMv);   /* SYST:HARD?: switches and checks, bits in ScpiBoard.cpp; 0 mV = no reading */
 uint16_t    questionable();            /* STAT:QUES:COND: 1 voltage, 2 current, 512 any other fault */
 
 }  // namespace ScpiDev

@@ -10,12 +10,15 @@
 #include "board/OutputSeq.h"
 #include "board/Ovp.h"
 #include "board/Protect.h"
+#include "board/PumpMon.h"
 #include "board/Relay.h"
 #include "board/Sense.h"
+#include "board/Setpoints.h"
 #include "board/SourceEnable.h"
 #include "board_config.h"
 #include "pa_age.h"
 #include "board_faults.h"
+#include "board_pins.h"
 #include "fixmath.h"
 #include "net/Scpi.h"
 #include "pa_cold.h"
@@ -46,14 +49,51 @@ PA_COLD uint32_t meanNv(const Sum &s)
     return (uint32_t)(((uint64_t)q8 * (CFG_VREF_UV * 1000ull)) >> 24);
 }
 
+/* MEAS volts: the fast ADC's table, then its warm-up drift, learned from the slow ADC that sets the output. The mean of
+ * the MEAS readings behind one slow mean against that mean, only while the output stood still. */
+PA_COLD uint32_t fixVolts(uint32_t rawUv)
+{
+    static int32_t  ppm;
+    static uint32_t n, means, epoch;
+    static int32_t  sum;    /* readings minus the slow mean before them */
+    const int32_t   v = (int32_t)rawUv + Cal::fastFixUv(rawUv);
+    if (v < 0) {
+        return 0u;
+    }
+    int32_t  slow;
+    uint32_t m, e;
+    if (!Sense::slowUv(slow, m, e) || e != epoch) {
+        epoch = e;
+        means = m;
+        n     = 0u;
+    } else if (m != means) {
+        means = m;
+        if (n >= 2u && slow > 0) {
+            const int32_t d = -sum / (int32_t)n;   /* sum: against this same set voltage */
+            const int32_t w = (d + (slow - (int32_t)(Setpoints::goalMv() * 1000u))) * 1000 / (slow / 1000);
+            ppm = w > CFG_FAST_DRIFT_PPM ? CFG_FAST_DRIFT_PPM : (w < -CFG_FAST_DRIFT_PPM ? -CFG_FAST_DRIFT_PPM : w);
+        }
+        n = 0u;
+    }
+    if (n == 0u) {
+        sum = 0;
+    }
+    const int32_t off = v - (int32_t)(Setpoints::goalMv() * 1000u);
+    if (off < 100000 && off > -100000 && n < 1000u) {   /* 1000 x 0.1 V fits */
+        sum += off;
+        n++;
+    }
+    return (uint32_t)(v + v / 1000 * ppm / 1000);
+}
+
 PA_COLD void result()
 {
     const int32_t  pin = Cal::ldoUv((int32_t)(meanNv(s_sum[CFG_ADC_CH_LDO_VOLT]) / 1000u));
     const uint32_t p   = pin < 0 ? 0u : (uint32_t)pin;
     /* OUT+ in uV = pin x 1000000 / ppm, by long division in 32 bits */
     const uint32_t r  = (p % CFG_DIV_LDO_VOLT_PPM) * 1000u;
-    const uint32_t uv = p / CFG_DIV_LDO_VOLT_PPM * 1000000u + r / CFG_DIV_LDO_VOLT_PPM * 1000u +
-                        r % CFG_DIV_LDO_VOLT_PPM * 1000u / CFG_DIV_LDO_VOLT_PPM;
+    const uint32_t uv = fixVolts(p / CFG_DIV_LDO_VOLT_PPM * 1000000u + r / CFG_DIV_LDO_VOLT_PPM * 1000u +
+                        r % CFG_DIV_LDO_VOLT_PPM * 1000u / CFG_DIV_LDO_VOLT_PPM);
     int32_t drop = 0;
     s_res.uv     = (int32_t)uv;
     if (Sense::remote() && Sense::dropMv(drop)) {
@@ -299,6 +339,31 @@ PA_HOT uint8_t fault(uint8_t i, const char *&name)
 }
 
 PA_COLD void clearFaults() { Fault::clearAll(); }
+
+/* One bit each, in this order; tools/monitor/index.html has the names. Pins are read back, not what was asked for. */
+PA_COLD uint32_t hardware(uint32_t &vinMv, uint32_t &pumpMv)
+{
+    const uint8_t pin[] = {PIN_EN_LMR, PIN_PG_LMR, PIN_EN_COS, PIN_RELAY_CTRL, PIN_RELAY_CTRL_FET, PIN_RLY_FET,
+                           PIN_MCU_OVERWRITE_MOS, PIN_EN_VREF, PIN_PSU_OK, PIN_PD_OK, PIN_USB_DET};   /* bits 0 to 10 */
+    uint32_t b = 0u;
+    for (uint8_t i = 0u; i < sizeof(pin); i++) {
+        b |= digitalRead(pin[i]) != 0 ? 1ul << i : 0u;
+    }
+    const uint8_t r    = OutCurrent::range();   /* the bypass FETs follow from the range in force */
+    const bool    on[] = {ChargePump::pumpOn(), r >= 1u, r >= 2u, Setpoints::isetArmed(), Protect::powerLimited(),
+                          Sense::on(), Sense::remote(), Relay::autoDischarge(), Acq::running()};      /* bits 11 to 19 */
+    for (uint8_t i = 0u; i < sizeof(on); i++) {
+        b |= on[i] ? 1ul << (11u + i) : 0u;
+    }
+    bool sat = false;
+    if (!Protect::vinMv(vinMv, CFG_LIVE_MAX_AGE_MS)) {
+        vinMv = 0u;
+    }
+    if (!PumpMon::mv(pumpMv, sat, CFG_LIVE_MAX_AGE_MS)) {
+        pumpMv = 0u;
+    }
+    return b;
+}
 
 PA_COLD uint16_t questionable()
 {

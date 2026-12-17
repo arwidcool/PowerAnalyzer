@@ -1,0 +1,26 @@
+   5s set  0.50  Keithley   0.49995  out-set -0.05  slow-K +0.28  fast-K +0.63 mV
+   9s set  1.00  Keithley   0.99979  out-set -0.21  slow-K +0.23  fast-K -0.29 mV
+  14s set  2.00  Keithley   1.99992  out-set -0.08  slow-K +0.23  fast-K -1.78 mV
+  19s set  3.00  Keithley   3.00002  out-set +0.02  slow-K +0.07  fast-K -2.92 mV
+  23s set  4.00  Keithley   4.00009  out-set +0.09  slow-K -0.44  fast-K -3.34 mV
+  28s set  5.00  Keithley   5.00029  out-set +0.29  slow-K +0.01  fast-K -4.02 mV
+  33s set  6.00  Keithley   6.00030  out-set +0.30  slow-K -0.00  fast-K -4.55 mV
+  38s set  7.00  Keithley   7.00035  out-set +0.35  slow-K -0.03  fast-K -4.92 mV
+  42s set  8.00  Keithley   8.00010  out-set +0.10  slow-K -0.04  fast-K -5.09 mV
+  47s set  9.00  Keithley   9.00018  out-set +0.18  slow-K +0.11  fast-K -5.32 mV
+  52s set 10.00  Keithley  10.00018  out-set +0.18  slow-K -0.32  fast-K -6.31 mV
+  57s set 11.00  Keithley  11.00058  out-set +0.58  slow-K -0.23  fast-K -7.11 mV
+  61s set 12.00  Keithley  12.00007  out-set +0.07  slow-K +0.18  fast-K -5.99 mV
+  66s set 12.50  Keithley  12.50047  out-set +0.47  slow-K -0.06  fast-K -5.29 mV
+  71s set 12.80  Keithley  12.80066  out-set +0.66  slow-K -0.33  fast-K -5.74 mV
+  75s set 13.10  Keithley  13.10053  out-set +0.53  slow-K -0.25  fast-K -6.58 mV
+  80s set 13.40  Keithley  13.40002  out-set +0.02  slow-K +0.05  fast-K -5.24 mV
+  84s set 13.70  Keithley  13.70047  out-set +0.47  slow-K -0.16  fast-K -2.29 mV
+  88s set 14.00  Keithley  13.99992  out-set -0.08  slow-K +0.08  fast-K +1.94 mV
+  93s set 14.30  Keithley  14.30032  out-set +0.32  slow-K -0.14  fast-K +5.14 mV
+  98s set 14.60  Keithley  14.60036  out-set +0.36  slow-K -0.28  fast-K +7.30 mV
+ 102s set 14.90  Keithley  14.90026  out-set +0.26  slow-K +0.03  fast-K +9.07 mV
+ 107s set 15.20  Keithley  15.20045  out-set +0.45  slow-K -0.25  fast-K +9.68 mV
+ 113s set  5.00  Keithley   4.99992  out-set -0.08  slow-K +0.88  fast-K -4.14 mV
+worst mV: out-set 0.66  slow-K 0.88  fast-K 9.68 0,"No fault"
+OUTP 0

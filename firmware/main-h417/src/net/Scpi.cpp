@@ -19,7 +19,7 @@ enum : uint16_t { kOperOn = 256u, kOperMeas = 16u, kOperAcq = 512u };
 
 enum Id : uint8_t {
     cIdn, cRst, cCls, cEse, cEsr, cSre, cStb, cOpc, cWai, cTst, cTrg,
-    cErr, cErrCount, cErrAll, cVers, cFault, cFaultClear, cIpAddr, cRemote, cPreset,
+    cErr, cErrCount, cErrAll, cVers, cFault, cFaultClear, cHard, cIpAddr, cRemote, cPreset,
     cOut, cDischarge, cVolt, cCurr, cOvp, cSense, cRange, cRangeAuto,
     cMeas, cMeasV, cMeasI, cMeasP, cAper, cAcq, cAcqRate, cAcqPort,
     cOperEv, cOperCond, cOperEn, cQuesEv, cQuesCond, cQuesEn,
@@ -51,6 +51,7 @@ const Cmd kCmds[] = {
     {"SYSTem:VERSion", cVers, kQry},
     {"SYSTem:FAULt[:LIST]", cFault, kQry},
     {"SYSTem:FAULt:CLEar", cFaultClear, kSet},
+    {"SYSTem:HARDware", cHard, kQry},
     {"SYSTem:COMMunicate:LAN:ADDRess", cIpAddr, kQry},
     {"SYSTem:REMote", cRemote, kSet},
     {"SYSTem:LOCal", cRemote, kSet},
@@ -541,6 +542,13 @@ PA_COLD void run(Session &s, const Cmd &c, bool q, char *arg)
     case cFaultClear:
         ScpiDev::clearFaults();
         break;
+    case cHard: {
+        uint32_t       vin = 0u, pump = 0u;
+        const uint32_t bits = ScpiDev::hardware(vin, pump);
+        Fmt::format(b, sizeof(b), "%lu,%lu,%lu", (unsigned long)bits, (unsigned long)vin, (unsigned long)pump);
+        put(s, b);
+        break;
+    }
     case cIpAddr: {
         const uint32_t ip = Net::ip();
         Fmt::format(b, sizeof(b), "\"%u.%u.%u.%u\"", (unsigned)(ip >> 24), (unsigned)(ip >> 16 & 255u),

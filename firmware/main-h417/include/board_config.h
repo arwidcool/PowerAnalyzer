@@ -777,6 +777,11 @@
 #define CFG_ATAB_SHIFT               18u
 #define CFG_CAL_ADS_N               256u  /* slow ADC readings averaged per guided-cal point: 0.3 s */
 #define CFG_CAL_ADS_TIMEOUT_MS     2000u
+#define CFG_LTAB_ADDR_A          0x0400u  /* LDO_VOLT readback table copies, 156 B each, behind the calibration copies */
+#define CFG_LTAB_ADDR_B          0x0800u
+#define CFG_LTAB_MAGIC       0x4C544231u  /* "LTB1" */
+#define CFG_FAST_DRIFT_PPM           500  /* most the slow ADC moves the MEAS voltage: the fast ADC drifts 170 ppm while it warms up [V] */
+#define CFG_FAST_DRIFT_MIN_MV       1000u  /* learned from here up */
 #define CFG_CAL_MAGIC        0x43414C31u  /* "CAL1" */
 #define CFG_SET_MAGIC        0x53455431u  /* "SET1" */
 #define CFG_CAL_VER                   1u

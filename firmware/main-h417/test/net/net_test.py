@@ -202,6 +202,7 @@ def t_scpi(ip):
     eq("SENS:CURR:RANG 0.0005;RANG?;:CURR:RANG:AUTO?", "0.000600;0")
     eq("CURR:RANG:AUTO ON;AUTO?", "1")
     eq("SYST:FAUL?", '33,"OVP",34,"fonts"')
+    eq("SYST:HARD?", "5,24000,8400")
     eq("SENS:APER 0.02;APER?", "0.020000")
     eq("*ESE 255;*SRE 32;*ESE?;*SRE?", "255;32")
     r.w("X" * 1000)
