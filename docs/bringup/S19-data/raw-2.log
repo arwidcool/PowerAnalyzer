@@ -1,0 +1,109 @@
+  0.304 s     0.92 MB  con k1 0
+  0.601 s     1.63 MB  con en lmr 1
+  1.501 s     3.82 MB  con en cos 1
+  2.000 s     5.03 MB  con vout 0
+  5.002 s    12.31 MB  con vout 0.500
+  7.803 s    19.10 MB  con vout 1.000
+ 10.603 s    25.88 MB  con vout 1.500
+ 13.404 s    32.67 MB  con vout 2.000
+ 16.203 s    39.45 MB  con vout 2.400
+ 19.000 s    46.24 MB  con vout 2.500
+ 21.805 s    53.03 MB  con vout 2.600
+ 24.602 s    59.81 MB  con vout 2.700
+ 27.403 s    66.61 MB  con vout 2.800
+ 30.203 s    73.39 MB  con vout 2.900
+ 33.004 s    80.18 MB  con vout 3.000
+ 35.800 s    86.96 MB  con vout 3.100
+ 38.605 s    93.76 MB  con vout 3.200
+ 41.400 s   100.53 MB  con vout 3.250
+ 44.205 s   107.33 MB  con vout 3.280
+ 47.005 s   114.12 MB  con vout 3.283
+ 49.804 s   120.90 MB  con vout 3.286
+ 52.604 s   127.69 MB  con vout 3.290
+ 55.403 s   134.48 MB  con vout 3.295
+ 58.205 s   141.26 MB  con vout 3.300
+ 61.003 s   148.05 MB  con vout 3.310
+ 63.803 s   154.84 MB  con vout 3.320
+ 66.604 s   161.63 MB  con vout 3.350
+ 69.402 s   168.41 MB  con vout 3.400
+ 72.202 s   175.20 MB  con vout 3.600
+ 75.002 s   181.99 MB  con vout 4.000
+ 77.800 s   188.77 MB  con vout 4.500
+ 80.600 s   195.55 MB  con vout 4.800
+ 83.402 s   202.34 MB  con vout 5.000
+ 86.201 s   209.13 MB  con vout 5.500
+ 89.003 s   215.92 MB  con vout 6.000
+ 91.802 s   222.71 MB  con vout 6.500
+ 94.602 s   229.49 MB  con vout 7.000
+ 97.401 s   236.27 MB  con vout 7.500
+100.200 s   243.06 MB  con vout 8.000
+103.004 s   249.85 MB  con vout 8.500
+105.805 s   256.64 MB  con vout 9.000
+108.602 s   263.42 MB  con vout 9.500
+111.402 s   270.21 MB  con vout 10.000
+114.201 s   276.99 MB  con vout 10.500
+117.002 s   283.78 MB  con vout 11.000
+119.804 s   290.57 MB  con vout 11.500
+122.605 s   297.36 MB  con vout 12.000
+125.401 s   304.14 MB  con vout 12.500
+128.205 s   310.93 MB  con vout 13.000
+131.002 s   317.71 MB  con vout 13.500
+133.802 s   324.50 MB  con vout 14.000
+136.603 s   331.28 MB  con vout 14.500
+139.401 s   338.07 MB  con vout 15.000
+142.205 s   344.86 MB  con vout 15.200
+145.001 s   351.64 MB  con vout 15.200
+147.801 s   358.43 MB  con vout 15.000
+150.604 s   365.23 MB  con vout 14.500
+153.401 s   372.01 MB  con vout 14.000
+156.202 s   378.81 MB  con vout 13.500
+159.005 s   385.60 MB  con vout 13.000
+161.801 s   392.38 MB  con vout 12.500
+164.605 s   399.17 MB  con vout 12.000
+167.402 s   405.97 MB  con vout 11.500
+170.201 s   412.75 MB  con vout 11.000
+173.003 s   419.54 MB  con vout 10.500
+175.802 s   426.33 MB  con vout 10.000
+178.603 s   433.13 MB  con vout 9.500
+181.404 s   439.92 MB  con vout 9.000
+184.201 s   446.70 MB  con vout 8.500
+187.006 s   453.50 MB  con vout 8.000
+189.803 s   460.29 MB  con vout 7.500
+192.603 s   467.07 MB  con vout 7.000
+195.400 s   473.86 MB  con vout 6.500
+198.201 s   480.65 MB  con vout 6.000
+201.005 s   487.45 MB  con vout 5.500
+203.805 s   494.24 MB  con vout 5.000
+206.601 s   501.02 MB  con vout 4.800
+209.404 s   507.82 MB  con vout 4.500
+212.201 s   514.60 MB  con vout 4.000
+215.002 s   521.39 MB  con vout 3.600
+217.802 s   528.18 MB  con vout 3.400
+220.601 s   534.97 MB  con vout 3.350
+223.403 s   541.76 MB  con vout 3.320
+226.202 s   548.55 MB  con vout 3.310
+229.001 s   555.34 MB  con vout 3.300
+231.801 s   562.12 MB  con vout 3.295
+234.604 s   568.92 MB  con vout 3.290
+237.400 s   575.70 MB  con vout 3.286
+240.204 s   582.50 MB  con vout 3.283
+243.004 s   589.29 MB  con vout 3.280
+245.805 s   596.08 MB  con vout 3.250
+248.604 s   602.87 MB  con vout 3.200
+251.403 s   609.65 MB  con vout 3.100
+254.200 s   616.44 MB  con vout 3.000
+257.001 s   623.23 MB  con vout 2.900
+259.803 s   630.02 MB  con vout 2.800
+262.601 s   636.80 MB  con vout 2.700
+265.402 s   643.60 MB  con vout 2.600
+268.201 s   650.39 MB  con vout 2.500
+271.005 s   657.19 MB  con vout 2.400
+273.804 s   663.97 MB  con vout 2.000
+276.603 s   670.76 MB  con vout 1.500
+279.402 s   677.55 MB  con vout 1.000
+282.200 s   684.33 MB  con vout 0.500
+285.004 s   691.13 MB  con vout 0.000
+287.805 s   697.92 MB  con vout 0
+289.803 s   702.77 MB  con en cos 0
+290.804 s   705.20 MB  con en lmr 0
+bytes 705203968 fault 0,"No fault"
