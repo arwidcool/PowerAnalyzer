@@ -31,6 +31,7 @@ enum LiveFlag : uint32_t {
     kCurValid = 1u << 4,   /* out_ma is a fresh reading */
     kIsetArm  = 1u << 5,   /* a current limit was set */
     kVinValid = 1u << 6,
+    kPwrLim   = 1u << 7,   /* F22: the LDO power limit holds the current under the set limit */
 };
 
 /* S17 panel key events, one u16 each: kind 15:13, id 12:8, value 7:0 (signed for the encoder). Ids and kinds:

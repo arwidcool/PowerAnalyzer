@@ -48,7 +48,7 @@ job(3, '3 k and 47 nF to ground', 'Works together with job 2.', '1 x 3 k, 1 x 47
 job(4, 'BAT54 diode', 'This keeps the current limit fast in a short. <b>Do not skip it.</b>', '1 x BAT54, 1 x 100 R, thin wire, glue',
  ['A', ('d', 'BAT54', 'leg 1', 'leg 3'), ('r', '100 R'), 'B'],
  [('A', 'bottom left leg of D12 (<code>CC_OUT</code>)'), ('B', 'right end of R59 (<code>COS_ADJ</code>)')], 'N1',
- fig('4', 'The BAT54 lies on its back, legs up. Leg 3 is the one alone on its side. With leg 3 at the top, leg 1 is bottom right.'),
+ fig('4', '<b>Drawn upside down, legs up.</b> Leg 3 is the one alone on its side. With leg 3 at the top, leg 1 is bottom right. If the marking faces you, leg 1 is bottom left.'),
  ['Glue the BAT54 on its back left of R59, with leg 3 at the top.', 'Wire from leg 1 to A.', 'Solder the 100 R to leg 3.', 'Wire from the other end of the 100 R to B.', 'Leave leg 2 free.'],
  [('Diode mode: red on A, black on leg 3', '0.2 to 0.35 V', 'OL or 0: wrong leg or bridge'), ('Leg 3 and B', 'About 100 R', 'Over 200 R: bad joint')], 'take the diode, the resistor and the wires off.'),
 job(5, 'BAV99 diode', 'This makes the voltage dip smaller when a load switches on.', '1 x BAV99, 1 x 18 nF, 1 x 100 R, thin wire, glue',

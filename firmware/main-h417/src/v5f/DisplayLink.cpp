@@ -146,6 +146,7 @@ void publish()
     if (Ovp::outMv(mv, CFG_LIVE_MAX_AGE_MS)) flags |= Mbox::kOutValid;
     if (OutCurrent::showUa(ua, CFG_LIVE_MAX_AGE_MS)) flags |= Mbox::kCurValid;
     if (Protect::vinMv(vin, CFG_LIVE_MAX_AGE_MS)) flags |= Mbox::kVinValid;
+    if (Protect::powerLimited()) flags |= Mbox::kPwrLim;
     const ChargePump::Range r    = ChargePump::rangeNow();
     const bool              autoR = r == ChargePump::Range::Auto;
     uint8_t                 range = (uint8_t)r;

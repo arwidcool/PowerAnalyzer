@@ -148,7 +148,7 @@ void viewFrom(const Live &l, Home::View &v)
     if (on) {
         const bool cc = (l.flags & Mbox::kIsetArm) != 0u && (l.flags & Mbox::kCurValid) != 0u &&
                         l.out_ua / 1000u + CFG_ILIM_TRIP_MARGIN_MA >= l.lim_ma;
-        copy(v.mode, sizeof(v.mode), cc ? "CC" : "CV");
+        copy(v.mode, sizeof(v.mode), (l.flags & Mbox::kPwrLim) != 0u ? "CP" : (cc ? "CC" : "CV"));
     }
     v.pills[0] = l.faults != 0u ? "FAULT" : nullptr;
     if (l.flags & Mbox::kOutValid) {

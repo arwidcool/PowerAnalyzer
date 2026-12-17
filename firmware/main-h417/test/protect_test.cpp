@@ -71,6 +71,30 @@ int main()
     // self-test: S11 11.5a passes with K1 open, not with K1 closed; a dead buffer (reads 0) always fails
     { CHECK(5250u <= selfTestLimitUv(217500u, 1087u, true)); CHECK(5250u > selfTestLimitUv(217500u, 1087u, false));
       for (uint32_t a = 2501; a < 2000000u; a += 997u) CHECK(a > selfTestLimitUv(a, a / 200u, true)); }
+    // F22: LDO power limit. Resistor, constant voltage and constant current loads, 100 us steps, set 3 A
+    { auto sim = [](int kind, double x, double setV, uint32_t setMa, uint32_t ms, double *peakT, double *outV) {
+          PowerLimit p; p.reset(); double i = 0, v = 0, e = 0; uint32_t cap = PowerLimit::kNone; if (peakT) *peakT = -1;
+          for (uint32_t k = 0; k < ms * 10u; k++) {
+              double lim = (cap < setMa ? cap : setMa) / 1000.0;
+              if (kind == 0) { i = setV / x < lim ? setV / x : lim; v = i * x; }        // x ohm
+              if (kind == 1) { i = setV > x ? lim : 0; v = setV > x ? x : setV; }          // held at x volt
+              if (kind == 2) { i = x < lim ? x : lim; v = x < lim ? setV : 0.6; }           // draws x ampere
+              cap = p.sample(100, (uint32_t)(i * 1000), (uint32_t)(v * 1000), setMa, CFG_LDO_P_MAX_MW);
+              if (peakT && *peakT < 0 && cap != PowerLimit::kNone) *peakT = k / 10.0;
+          }
+          (void)e; if (outV) *outV = v; return i; };
+      double t, v;
+      for (double hold : {0.6, 1.0, 1.5, 2.0, 2.5, 3.0}) { double i = sim(1, hold, 10, 3000, 3000, &t, &v); double w = i * (4.8 - hold);
+          printf("held at %.1f V: %.3f A, %.2f W, after %.0f ms\n", hold, i, w, t); CHECK(w < 5.05 && w > 4.9); CHECK(t > 20); }
+      for (double hold : {3.2, 4.0, 5.0, 10.0}) { double i = sim(1, hold, 15, 3000, 3000, &t, nullptr); CHECK(i > 2.999 && t < 0); }
+      for (double r = 0.2; r < 6; r += 0.05) { double i = sim(0, r, 15, 3000, 5000, nullptr, &v); double d = 4.8 - v < .4 ? .4 : 4.8 - v; CHECK(i * d < 5.05); }
+      CHECK(sim(2, 2.9, 5, 3000, 3000, &t, nullptr) > 2.89 && t < 0);      // normal load, not touched
+      // a start through 0 V at 3 A in 40 ms is not cut
+      PowerLimit p; p.reset(); for (uint32_t k = 0; k < 400; k++) CHECK(p.sample(100, 3000, k * 12, 3000, CFG_LDO_P_MAX_MW) == PowerLimit::kNone);
+      // load gone: the set limit is back. A lower set limit than the cap wins
+      p.reset(); for (uint32_t k = 0; k < 5000; k++) p.sample(100, 1300, 1000, 1300, 3000); CHECK(p.capMa < 1300);
+      for (uint32_t k = 0; k < 3000; k++) p.sample(100, 0, 1000, 3000, 3000); CHECK(p.capMa == PowerLimit::kNone);
+      p.reset(); for (uint32_t k = 0; k < 9000; k++) CHECK(p.sample(100, 900, 1000, 900, CFG_LDO_P_MAX_MW) == PowerLimit::kNone); }
     printf(fails ? "FAILED %d\n" : "ALL PASS\n", fails);
     return fails != 0;
 }

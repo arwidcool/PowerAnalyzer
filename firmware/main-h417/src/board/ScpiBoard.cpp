@@ -9,6 +9,7 @@
 #include "board/OutCurrent.h"
 #include "board/OutputSeq.h"
 #include "board/Ovp.h"
+#include "board/Protect.h"
 #include "board/Relay.h"
 #include "board/Sense.h"
 #include "board/SourceEnable.h"
@@ -303,7 +304,7 @@ PA_COLD uint16_t questionable()
 {
     const uint64_t live = Fault::live();
     const uint64_t v = 1ull << FAULT_OVP, c = 1ull << FAULT_ILIM_TRIP;
-    return (uint16_t)((live & v ? 1u : 0u) | (live & c ? 2u : 0u) | (live & ~(v | c) ? 512u : 0u));
+    return (uint16_t)((live & v ? 1u : 0u) | (live & c ? 2u : 0u) | (Protect::powerLimited() ? 8u : 0u) | (live & ~(v | c) ? 512u : 0u));
 }
 
 }  // namespace ScpiDev

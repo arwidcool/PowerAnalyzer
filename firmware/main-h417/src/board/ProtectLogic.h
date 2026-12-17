@@ -243,6 +243,46 @@ struct Mean {
     uint32_t ua() const { return q16 > 0 ? (uint32_t)(q16 >> 16) : 0u; }
 };
 
+/** F22: current limit that keeps the LDO at maxMw. Off until the mean power is over it, then maxMw / drop, until the set
+ *  limit fits again or the power is under half. */
+struct PowerLimit {
+    static constexpr uint32_t kNone = 0xFFFFFFFFu;
+    Mean<CFG_LDO_P_AVG_SHIFT> mw, drop;
+    uint32_t capMa = kNone;
+
+    PowerLimit() { reset(); }
+    static uint32_t dropMv(uint32_t ldoMv)
+    {
+        return ldoMv + CFG_LDO_DROP_MIN_MV >= CFG_VPRE_FLOOR_MV ? CFG_LDO_DROP_MIN_MV : CFG_VPRE_FLOOR_MV - ldoMv;
+    }
+    void reset()
+    {
+        mw.q16 = 0;
+        mw.have = true;      /* starts from no heat, not from the first reading */
+        drop.have = false;
+        capMa = kNone;
+    }
+    /** One reading. The limit in mA that holds the power, kNone: not needed. */
+    uint32_t sample(uint32_t dtUs, uint32_t ma, uint32_t ldoMv, uint32_t setMa, uint32_t maxMw)
+    {
+        const uint32_t dt = dtUs > CFG_LDO_P_DT_MAX_US ? CFG_LDO_P_DT_MAX_US : dtUs;
+        const uint32_t d  = dropMv(ldoMv);
+        mw.add((int32_t)(d * ma / 1000u), dt);
+        drop.add((int32_t)d, dt);
+        if (capMa == kNone ? mw.ua() <= maxMw : mw.ua() < maxMw / 2u) {
+            capMa = kNone;
+            return capMa;
+        }
+        const uint32_t cap = maxMw * 1000u / drop.ua();
+        if (cap >= setMa) {
+            capMa = kNone;
+        } else if (capMa == kNone || (cap > capMa ? cap - capMa : capMa - cap) >= CFG_LDO_P_STEP_MA) {
+            capMa = cap;
+        }
+        return capMa;
+    }
+};
+
 /** A condition held for minMs in a row. */
 struct HeldFor {
     bool     run;

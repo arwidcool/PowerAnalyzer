@@ -508,7 +508,7 @@
 
 /* ============================================================ */
 /*  F21 Fold short guard, supply-drop fault (board/Protect)     */
-/*  F22 was dropped by the owner 2026-12-14                      */
+/*  F22 LDO power limit (owner 2026-12-17)                        */
 /* ============================================================ */
 #define CFG_ILIM_TRIP_MARGIN_MA    15u   /* over the applied limit by more than this: counts [I] CC offset is +3 mA (S9.1b) */
 #define CFG_ILIM_TRIP_SLOW_US    5000u   /* ... for this long: trip. A load that snaps on overshoots the limit for over 1 ms (26.92). Owner 12-17 */
@@ -520,6 +520,17 @@
 #define CFG_ILIM_MAX_GAP_US       600u   /* a longer hole between reads restarts the count */
 #define CFG_ILIM_HOLDOFF_US      5000u   /* after the limit drops by the step below: the loop needs time */
 #define CFG_ILIM_HOLDOFF_STEP_MA   20u
+
+/* F22: the LDO gets VPRE - VLDO times the current. VPRE follows VLDO down to its floor, so under about 3 V out the heat
+ * at 3 A goes over what the heatsink takes (83 C settled at 5.3 W, S9 9.6). */
+#define CFG_LDO_P_MAX_MW         5000u   /* owner 12-17 */
+#define CFG_LDO_P_MIN_MW         1000u   /* lowest the console takes */
+#define CFG_LDO_P_AVG_SHIFT        17u   /* mean over 131 ms: a load that starts or a capacitor that charges is no heat. Every
+                                            sample goes in as it lands, the LDO and heatsink take seconds to warm up */
+#define CFG_LDO_P_DT_MAX_US      2000u   /* a longer hole between readings counts as this */
+#define CFG_LDO_P_STEP_MA           4u   /* the limit moves in steps of at least this: 5 codes of the ISET DAC */
+#define CFG_VPRE_FLOOR_MV        4800u   /* R103 to R105 (CURRENT-SPEC) */
+#define CFG_LDO_DROP_MIN_MV       400u   /* VPRE over VLDO when it tracks */
 
 #define CFG_SUPPLY_LOW_MV       17000u   /* 24 V input under this with the buck on: fault [I] buck needs 15.8 V + dropout */
 #define CFG_SUPPLY_HYST_MV        500u   /* back above LOW + this: re-armed */

@@ -1,6 +1,6 @@
 # F21 short guard and supply-drop fault
 
-F22 dropped by owner 12-14 (he tries a lower buck minimum voltage on the bench). No F22 code or constants exist.
+F22 (LDO power limit, 5 W) was dropped 12-14 and approved by the owner 12-17. Written: `ProtectLogic::PowerLimit`, `Setpoints::isetCap`, console `power`, screen mode CP, SCPI questionable bit 3. Result: HW26 26.103. The rest of this report is about F21.
 
 ## What was built
 - **Changed 12-17 (owner, HW26 26.99)**: 5 ms over the limit + 15 mA (`CFG_ILIM_TRIP_SLOW_US`), 1 ms over the limit + 0.5 A (`CFG_ILIM_FAST_MA`). The limit is the calibrated one. The 1 ms figures below are the first version.
@@ -13,7 +13,7 @@ F22 dropped by owner 12-14 (he tries a lower buck minimum voltage on the bench).
 ## Behaviour
 - F21: current over the applied ISET limit (code to mA by the CC law, so it follows the console limit) by 15 mA for 1 ms in a row. A gap over 600 us restarts the count. A limit drop over 20 mA gives a 5 ms hold-off. Trip order: K1 open, EN_COS low, VSET 0, fault. Only the foldback case (limit under ~50 mA) can trip: a short at a higher limit folds below it.
 - Supply drop, only with the buck on: 24 V input (PSU_VMON, TPC51701 IN4) under 17.0 V (re-arm at 17.5 V), PSU_OK low 5 ms, or PG_LMR low 30 ms after it was high (the 9 ms tracking dip does not count). Hardware has already dropped buck, LDO and pump. Firmware order: K1 open, EN_COS low, VSET 0, EN_LMR low, then the fault with the input mV and uptime. The pump is left to the hardware (`pump 0` under load is the S7.10 hazard). Output stays off until `en lmr 1`.
-- No `status` command exists in the firmware; none added (it was only for F22).
+- No `status` command exists in the firmware; none added.
 - [I] 17 V threshold and 15 mA margin are inferred; tune on the bench.
 
 ## Check

@@ -74,8 +74,12 @@ void applyTarget()
 }
 volatile bool     s_vsetPending;
 bool              s_isetArmed;     /* ISET set from the console since power-up */
-uint16_t          s_iset;
+uint16_t          s_iset;          /* code in the DAC */
 uint32_t          s_limitMa;       /* the limit that code gives, calibrated */
+uint16_t          s_setCode;       /* asked for, without the cap */
+uint32_t          s_setMa;
+uint32_t          s_capMa = ProtectLogic::PowerLimit::kNone;
+uint16_t          s_capCode;
 uint32_t          s_goalMv;        /* what the user asked for, 0 = a raw code */
 bool              s_vrefOn;
 
@@ -104,8 +108,8 @@ uint32_t rampStep()
     }
     static uint32_t forMa;
     static uint32_t ready;   /* 0 = not worked out yet. Once per ISET: two divides in an interrupt hold a range change back */
-    if (ready == 0u || forMa != s_limitMa) {
-        const uint32_t ma   = s_limitMa;
+    if (ready == 0u || forMa != s_setMa) {
+        const uint32_t ma   = s_setMa;
         const uint32_t step = CFG_VSET_RAMP_STEP_CODES * ma * CFG_VSET_RAMP_LIMIT_PCT / (100u * CFG_OUT_CAP_UF);
         ready   = step == 0u ? 1u : (step > CFG_VSET_RAMP_STEP_CODES ? CFG_VSET_RAMP_STEP_CODES : step);
         forMa   = ma;
@@ -191,6 +195,24 @@ uint32_t uvToCode(uint32_t uv)
     return c > (1u << BITS) - 1u ? (1u << BITS) - 1u : c;
 }
 
+uint16_t isetCodeFor(uint32_t ua, bool cal)
+{
+    if (cal) {
+        ua = Cal::isetReqUa(ua);
+        ua = ua > CFG_ISET_MAX_MA * 1000u ? CFG_ISET_MAX_MA * 1000u : ua;
+    }
+    const uint32_t ccRefUv = CFG_CC_ZERO_UV + Fix::mulDiv<CFG_CC_UV_PER_MA, 1000u, CFG_ISET_MAX_MA * 1000u>(ua);
+    return (uint16_t)uvToCode<CFG_ISET_DAC_BITS>(Fix::mulDiv<1000000u, CFG_ISET_DIV_PPM, kCcRefMaxUv>(ccRefUv));
+}
+
+void isetApply()
+{
+    const bool capped = s_capMa < s_setMa && s_capCode < s_setCode;
+    s_iset    = capped ? s_capCode : s_setCode;
+    s_limitMa = capped ? s_capMa : s_setMa;
+    DAC_SetChannel1Data(DAC_Align_12b_R, s_iset);   /* DHR12R1: no trigger, the output follows at once */
+}
+
 PA_COLD void cmdVout(uint8_t argc, char **argv)
 {
     uint32_t mv;
@@ -274,14 +296,9 @@ uint16_t Setpoints::codeForMv(uint32_t mv, bool cal)
 void Setpoints::isetSetUa(uint32_t ua, bool cal)
 {
     ua = ua > CFG_ISET_MAX_MA * 1000u ? CFG_ISET_MAX_MA * 1000u : ua;
-    const uint32_t askedUa = ua;
-    if (cal) {
-        ua = Cal::isetReqUa(ua);
-        ua = ua > CFG_ISET_MAX_MA * 1000u ? CFG_ISET_MAX_MA * 1000u : ua;
-    }
-    const uint32_t ccRefUv = CFG_CC_ZERO_UV + Fix::mulDiv<CFG_CC_UV_PER_MA, 1000u, CFG_ISET_MAX_MA * 1000u>(ua);
-    isetRaw((uint16_t)uvToCode<CFG_ISET_DAC_BITS>(Fix::mulDiv<1000000u, CFG_ISET_DIV_PPM, kCcRefMaxUv>(ccRefUv)));
-    s_limitMa   = (askedUa + 500u) / 1000u;
+    s_setCode = isetCodeFor(ua, cal);
+    s_setMa   = (ua + 500u) / 1000u;
+    isetApply();
     s_isetArmed = true;
 }
 
@@ -331,9 +348,19 @@ void Setpoints::vsetNow0()
 
 void Setpoints::isetRaw(uint16_t code)
 {
-    DAC_SetChannel1Data(DAC_Align_12b_R, code);   /* DHR12R1: no trigger, the output follows at once */
-    s_iset    = code;
-    s_limitMa = ProtectLogic::maForIsetCode(code);
+    s_setCode = code;
+    s_setMa   = ProtectLogic::maForIsetCode(code);
+    isetApply();
+}
+
+void Setpoints::isetCap(uint32_t ma)
+{
+    if (ma == s_capMa) {
+        return;
+    }
+    s_capMa   = ma;
+    s_capCode = ma >= CFG_ISET_MAX_MA ? 0xFFFFu : isetCodeFor(ma * 1000u, true);
+    isetApply();
 }
 
 uint16_t Setpoints::vsetCode() { return s_vsetSent; }
@@ -377,6 +404,7 @@ bool     Setpoints::vsetAtZero() { return s_vsetTarget == 0u && s_vsetWant == 0u
 bool     Setpoints::isetArmed() { return s_isetArmed; }
 uint16_t Setpoints::isetCode() { return s_iset; }
 uint32_t Setpoints::limitMa() { return s_limitMa; }
+uint32_t Setpoints::setLimitMa() { return s_setMa; }
 
 /* A write the bus refused goes out on the next pass, not only on the next tick. */
 void Setpoints::task()

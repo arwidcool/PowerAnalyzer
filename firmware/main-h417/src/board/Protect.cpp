@@ -33,6 +33,10 @@ uint32_t              s_foldLastMa;
 ProtectLogic::Mean<CFG_ILIM_AVG_SHIFT> s_foldMean;
 uint32_t              s_foldMeanUs;
 
+ProtectLogic::PowerLimit s_power;
+uint32_t              s_powerMw = CFG_LDO_P_MAX_MW;
+uint32_t              s_powerHits;
+
 ProtectLogic::SupplyLow s_low;
 ProtectLogic::HeldFor   s_okLow;
 ProtectLogic::HeldFor   s_pgLow;
@@ -127,6 +131,48 @@ PA_COLD void cmdFold(uint8_t argc, char **argv)
                   Protect::foldArmed() ? ", armed" : "");
 }
 
+void powerOff()
+{
+    s_power.reset();
+    Setpoints::isetCap(ProtectLogic::PowerLimit::kNone);
+}
+
+/* Every current reading with the LDO on. No fresh voltage: the cap stays, OVP switches off a blind output. */
+void powerSample(uint32_t dtUs, uint32_t ma)
+{
+    uint32_t mv;
+    if (!SourceEnable::cosOn()) {
+        powerOff();
+        return;
+    }
+    if (!Ovp::outMv(mv, CFG_RAMP_OUT_MAX_MS)) {
+        return;
+    }
+    const bool     was = Protect::powerLimited();
+    const uint32_t cap = s_power.sample(dtUs, ma, mv, Setpoints::setLimitMa(), s_powerMw);
+    Setpoints::isetCap(cap);
+    if (!was && Protect::powerLimited()) {
+        s_powerHits++;
+    }
+}
+
+PA_COLD void cmdPower(uint8_t argc, char **argv)
+{
+    uint32_t mw;
+    if (argc >= 2) {
+        if (!Setpoints::parseMilli(argv[1], mw) || mw < CFG_LDO_P_MIN_MW || mw > CFG_LDO_P_MAX_MW) {
+            Debug::printf("  usage: power <%u..%u> W\r\n", (unsigned)(CFG_LDO_P_MIN_MW / 1000u), (unsigned)(CFG_LDO_P_MAX_MW / 1000u));
+            return;
+        }
+        s_powerMw = mw;
+    }
+    char a[12], b[12];
+    Debug::printf("  LDO %s W, limit %s W, current limit %lu of %lu mA%s, active %lu times\r\n",
+                  Debug::fixed(a, sizeof(a), (int32_t)s_power.mw.ua(), 3), Debug::fixed(b, sizeof(b), (int32_t)s_powerMw, 3),
+                  (unsigned long)Setpoints::limitMa(), (unsigned long)Setpoints::setLimitMa(),
+                  Protect::powerLimited() ? ", POWER LIMIT" : "", (unsigned long)s_powerHits);
+}
+
 PA_COLD void cmdSupply(uint8_t, char **)
 {
     char a[12];
@@ -145,6 +191,8 @@ PA_COLD void cmdSupply(uint8_t, char **)
 
 bool Protect::foldArmed() { return s_foldOn && SourceEnable::cosOn() && Relay::k1Closed(); }
 
+bool Protect::powerLimited() { return s_power.capMa != ProtectLogic::PowerLimit::kNone; }
+
 bool Protect::vinMv(uint32_t &mv, uint32_t maxAgeMs)
 {
     if (!s_haveVin || msSince(s_vinMs) > maxAgeMs) {
@@ -156,9 +204,11 @@ bool Protect::vinMv(uint32_t &mv, uint32_t maxAgeMs)
 
 void Protect::foldSample(uint32_t nowUs, uint32_t ua)
 {
-    s_foldMean.add((int32_t)ua, nowUs - s_foldMeanUs);
+    const uint32_t dt = nowUs - s_foldMeanUs;
+    s_foldMean.add((int32_t)ua, dt);
     s_foldMeanUs      = nowUs;
     const uint32_t ma = (s_foldMean.ua() + 500u) / 1000u;
+    powerSample(dt, ma);
     const uint32_t limit = Setpoints::limitMa();
     const bool charging = SourceEnable::cosOn() && Setpoints::rampCurrent(nowUs, ma, limit);   /* guard on or off */
     if (!foldArmed()) {
@@ -194,6 +244,9 @@ void Protect::task()
         Debug::print("\r\n  HSE LOST: clock not from the crystal. K1 open, EN_COS low, VSET 0, EN_LMR low\r\n");
     }
     pumpWatch(now);
+    if (Protect::powerLimited() && !SourceEnable::cosOn()) {
+        powerOff();
+    }
     if (!s_reqOpen && (uint32_t)(now - s_reqMs) >= CFG_SUPPLY_PERIOD_MS && Adc51701::read(CFG_ADC_CH_PSU, onVin, nullptr)) {
         s_reqOpen = true;
         s_reqMs   = now;
@@ -237,6 +290,7 @@ void Protect::task()
 
 PA_COLD_DATA const Console::Cmd Protect::cmds[] = {
     {"fold", "fold [0|1]: short guard, trips K1 and EN_COS", cmdFold},
+    {"power", "power [W]: LDO power limit, lowers the current limit", cmdPower},
     {"supply", "supply: 24 V input and the supply-drop fault", cmdSupply},
 };
 const uint8_t Protect::kCmdCount = (uint8_t)(sizeof(Protect::cmds) / sizeof(Protect::cmds[0]));

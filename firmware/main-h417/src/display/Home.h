@@ -13,7 +13,7 @@ namespace Home {
 struct View {
     char        out[10];       // status pill: "OUT ON" / "OUT OFF"
     bool        outOn;         // pill dot green, else grey
-    char        mode[4];       // "CV", "CC" or empty
+    char        mode[4];       // "CV", "CC", "CP" (LDO power limit) or empty
     const char *pills[3];      // right status pills, the first with a red dot; nullptr or "" = none
     char        v[10];         // VOLTAGE readout, V
     char        vset[10];      // SET, V
