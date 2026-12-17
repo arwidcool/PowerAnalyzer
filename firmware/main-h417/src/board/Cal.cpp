@@ -1226,8 +1226,11 @@ void zeroLearn(uint8_t r, int32_t errNa, uint32_t mv)
     const int64_t  u  = (int64_t)(((m - a0) << 16) / (a1 - a0));   /* 0..65536 */
     /* nA x 256 x weight / 65536 / 2^shift */
     s_zliveN++;
-    s_zlive[r][i] += (int32_t)((e * (65536 - u)) >> (16u - 8u + CFG_ZLIVE_SHIFT));
-    s_zlive[r][i + 1u] += (int32_t)((e * u) >> (16u - 8u + CFG_ZLIVE_SHIFT));
+    /* rounded to nearest: the shift alone rounds down, so the learning stopped at a mean error of +16 nA [V] zdrift-2 */
+    constexpr uint32_t kSh = 16u - 8u + CFG_ZLIVE_SHIFT;
+    constexpr int64_t  kHalf = (int64_t)1 << (kSh - 1u);
+    s_zlive[r][i] += (int32_t)((e * (65536 - u) + kHalf) >> kSh);
+    s_zlive[r][i + 1u] += (int32_t)((e * u + kHalf) >> kSh);
 }
 
 void zeroStep(int32_t na, bool low)
