@@ -792,6 +792,10 @@
 #define CFG_CTAB_ADDR_A          0x04A0u  /* output capacitor model copies, 48 B each, behind the fast readback table */
 #define CFG_CTAB_ADDR_B          0x08A0u
 #define CFG_CTAB_MAGIC       0x43544232u  /* "CTB2": with hysteresis */
+#define CFG_ZTAB_ADDR_A          0x0380u  /* LOW zero fine table copies, 122 B each: behind calibration copy A */
+#define CFG_ZTAB_ADDR_B          0x0780u  /* ... behind calibration copy B */
+#define CFG_ZTAB_MAGIC       0x5A544231u  /* "ZTB1" */
+#define CFG_CAL_ZF_N                 52u  /* fine points: one per zero-load point, 1 nA each (the table is 16 nA) */
 #define CFG_CAP_STEP_US            1000u  /* capacitor model step: the fastest branch takes 20 ms */
 #define CFG_CAP_MOVE_UV            1000   /* OUT+ moves by more than this in one step: it charges the 47 uF. Under it is noise */
 #define CFG_CAP_STILL_UV           3000   /* ... while the setpoint stands still: OUT+ reads 0.65 mV rms per ms at 15 V, so 1 mV was noise [V] 26.132 */
