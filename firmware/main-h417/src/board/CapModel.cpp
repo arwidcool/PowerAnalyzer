@@ -23,6 +23,7 @@ int64_t         s_dut;     /* the DUT's charge, fC */
 uint32_t        s_ramp;    /* steps while charging */
 bool            s_busy;    /* the last step was inside a ramp or its allowance */
 uint8_t         s_top;     /* coarsest range in the step before */
+uint32_t        s_stillUs; /* since the last move or ramp */
 
 /* Mean of a channel, nanovolts at the pin. */
 uint32_t meanNv(const Acq::Sum &s)
@@ -112,14 +113,20 @@ void CapModel::task()
     }
     s_busy = s_c.tailUs != 0u || allow >= CFG_CAP_QUIET_NA || (!source && uv > CFG_CAP_EMPTY_UV);
     s_ramp += s_busy ? 1u : 0u;
+    /* still: no move and the model's step tail is over (the soak itself is in the model, so busy does not stop it) */
+    s_stillUs = moving || s_c.tailUs != 0u ? 0u : (s_stillUs > 0xF0000000u ? s_stillUs : s_stillUs + dt);
+    /* K1 open: nothing reaches the posts, so what is left after the tables and the model is the board's own draw */
+    if (source && have && !mixed && !Relay::k1Closed() && s_stillUs >= CFG_ZLIVE_HOLD_US) {
+        Cal::zeroLearn(top, na - s_c.na, uv / 1000u);
+    }
 }
 
 void CapModel::mark(Mark &m) { m = {s_c.q, s_dut, s_us, s_ramp}; }
 
 namespace {
-/* LDO off and relay open: nothing reaches the posts. LOW sits on its floor while the 47 uF empties, so its reading is
- * a constant, not a current [V] zscan-1: -20.0 nA, sd 0, in every off state */
-bool dead() { return !SourceEnable::cosOn() && !Relay::k1Closed(); }
+/* Relay open: nothing reaches the posts, so the true current is 0; everything the shunt sees is the board's own draw,
+ * which is compensated and never shown (owner 12-17). It is learned meanwhile (Cal::zeroLearn) for when K1 closes. */
+bool dead() { return !Relay::k1Closed(); }
 }  // namespace
 
 int32_t CapModel::clean(const Mark &m, int32_t na, bool floor)

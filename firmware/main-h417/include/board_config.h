@@ -796,6 +796,12 @@
 #define CFG_ZTAB_ADDR_B          0x0780u  /* ... behind calibration copy B */
 #define CFG_ZTAB_MAGIC       0x5A544231u  /* "ZTB1" */
 #define CFG_CAL_ZF_N                 52u  /* fine points: one per zero-load point, 1 nA each (the table is 16 nA) */
+#define CFG_ZLIVE_SHIFT              13u  /* live zero: learns with 8.2 s per point (1 ms steps), 400 nA per ms noise -> about 3 nA [V] 26.137 */
+#define CFG_ZLIVE_HOLD_US       5000000u  /* learns only 5 s after the last move: the soak is then under 50 nA of model error [V] 26.139 */
+#define CFG_ZLIVE_MAX_NA        2000000   /* one step's error is clipped to this before it is learned (HIGH reads 2 mA idle) [V] 26.109 */
+#define CFG_POST_NA_PER_KV          96900u  /* pA per V. K1 closed, posts open: 96.9 nA/V more (10.3 MOhm), settled in 1 s, 0.5-15.2 V within 4 nA [V] raw-5 */
+#define CFG_ZLIVE_BAND_LO_MV       3265u  /* no learning near the INA240 jump (3.283-3.296 V) [V] 26.136 */
+#define CFG_ZLIVE_BAND_HI_MV       3335u
 #define CFG_CAP_STEP_US            1000u  /* capacitor model step: the fastest branch takes 20 ms */
 #define CFG_CAP_MOVE_UV            1000   /* OUT+ moves by more than this in one step: it charges the 47 uF. Under it is noise */
 #define CFG_CAP_STILL_UV           3000   /* ... while the setpoint stands still: OUT+ reads 0.65 mV rms per ms at 15 V, so 1 mV was noise [V] 26.132 */

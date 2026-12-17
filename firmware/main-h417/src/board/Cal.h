@@ -43,6 +43,7 @@ int32_t  current(Rng r, int32_t raw, uint32_t outMv);        /* line, then minus
 void     autoZero();                                         /* starts it: measure the zero of every range, output off */
 bool zeroing();   /* it runs: the sample stream must stay on */
 void zlJumpSee(int32_t na, uint32_t uv, bool low);   /* each CapModel step: reads the INA's state near 3.29 V from LOW */
+void zeroLearn(uint8_t r, int32_t errNa, uint32_t mv);   /* each quiet CapModel step with K1 open, one range only: the error, true current 0 */
 void zeroStep(int32_t na, bool low);   /* each CapModel step: the mean of all its samples; low: only LOW ones */
 bool     zeroKnown(Rng r);                                   /* the zero-load table of this range was measured */
 

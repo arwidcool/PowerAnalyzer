@@ -99,6 +99,30 @@ ATab        s_lt;                           /* fast ADC, LDO_VOLT: what its line
 CTab        s_ct;                           /* the output capacitor */
 ZTab        s_zf;                           /* LOW zero, fine */
 bool        s_zfOn;
+/* Live zero (LOW): what the board itself still draws after the tables, learned while K1 is open, when nothing can
+ * reach the posts, so the true current is 0. nA x 256 per zero-load point, RAM only: the draw drifts 40-130 nA in
+ * 25 min [V] 26.140, so a saved value would be stale. */
+uint32_t    s_zliveN;   /* steps learned, for 'cal show zl' */
+int32_t     s_zlive[3][CFG_CAL_ZF_N];   /* per range, nA x 256 (zeroLoadNa is nA in every range) */
+
+int32_t zeroLiveNa(uint8_t r, uint32_t mv)
+{
+    const int32_t *z = s_zlive[r];
+    const uint16_t n = s_d.zlN > CFG_CAL_ZF_N ? 0u : s_d.zlN;
+    if (n == 0u) {
+        return 0;
+    }
+    uint16_t i = 0u;
+    while (i + 1u < n && mv >= (uint32_t)s_d.zlV[i + 1u]) {
+        i++;
+    }
+    if (i + 1u >= n || mv <= s_d.zlV[i]) {
+        return z[i] / 256;
+    }
+    const int32_t span = (int32_t)(s_d.zlV[i + 1u] - s_d.zlV[i]), d = (int32_t)(mv - s_d.zlV[i]);
+    const int64_t q    = (int64_t)z[i] * (span - d) + (int64_t)z[i + 1u] * d;
+    return (int32_t)(q / span / 256);   /* fw-rules: allow(div64) once per reading, span varies */
+}
 bool        s_ctOn;                         /* derived */
 bool        s_ltOn;                         /* derived */
 bool        s_atOn;                         /* derived */
@@ -158,6 +182,7 @@ PA_COLD void setDefaults()
     memset(&s_lt, 0, sizeof(s_lt));
     memset(&s_ct, 0, sizeof(s_ct));
     memset(&s_zf, 0, sizeof(s_zf));
+    memset(s_zlive, 0, sizeof(s_zlive));
     zlPoints();
     derive();
 }
@@ -249,13 +274,16 @@ int32_t zeroLoadNa(uint8_t r, uint32_t mv)
         const uint32_t a1 = s_d.zlV[s_zlJ + 1u];
         /* only inside the band: outside it the INA has one side, so the table holds at once (no 45 uA spike while settling) */
         if (s_zlHi && mv < a1 && mv * 1000u + CFG_CAL_ZL_BAND_DOWN_UV >= a0 * 1000u) {
-            return s_d.zl[Cal::Low][s_zlJ + 1u] * CFG_CAL_ZL_UNIT_NA + fb;
+            return s_d.zl[Cal::Low][s_zlJ + 1u] * CFG_CAL_ZL_UNIT_NA + fb + s_zlive[Cal::Low][s_zlJ + 1u] / 256;
         }
         if (!s_zlHi && mv > a0 && mv * 1000u < a1 * 1000u + CFG_CAL_ZL_BAND_UP_UV) {
-            return s_d.zl[Cal::Low][s_zlJ] * CFG_CAL_ZL_UNIT_NA + fa;
+            return s_d.zl[Cal::Low][s_zlJ] * CFG_CAL_ZL_UNIT_NA + fa + s_zlive[Cal::Low][s_zlJ] / 256;
         }
     }
-    return CalMath::zeroLoad(s_d.zlV, s_d.zl[r], s_d.zlN > CFG_CAL_ZL_MAX ? 0u : s_d.zlN, mv) * zlUnit(r) + zeroFineNa(r, mv);
+    /* K1 closed: the post side's own resistive load (sense divider) adds its current [V] raw-5 */
+    const int32_t post = Relay::k1Closed() ? (int32_t)((mv * CFG_POST_NA_PER_KV) / 1000000u) : 0;
+    return CalMath::zeroLoad(s_d.zlV, s_d.zl[r], s_d.zlN > CFG_CAL_ZL_MAX ? 0u : s_d.zlN, mv) * zlUnit(r) + zeroFineNa(r, mv) +
+           zeroLiveNa(r, mv) + post;
 }
 
 PA_COLD void onZtab(Store::Rec &r)
@@ -640,11 +668,14 @@ PA_COLD void show()
 
 PA_COLD void showZl()
 {
-    Debug::printf("  zero-load nA at OUT+: V low mid high fine\r\n");
+    Debug::printf("  zero-load nA at OUT+: V low mid high fine | live low mid high (learned %lu)\r\n", (unsigned long)s_zliveN);
     for (uint16_t k = 0; k < s_d.zlN; k++) {
         Debug::printf("  %2u %2u.%03u %6ld %6ld %6ld %5d\r\n", (unsigned)k, (unsigned)(s_d.zlV[k] / 1000u),
                       (unsigned)(s_d.zlV[k] % 1000u), (long)s_d.zl[0][k] * zlUnit(0u),
                       (long)s_d.zl[1][k] * zlUnit(1u), (long)s_d.zl[2][k] * zlUnit(2u), k < CFG_CAL_ZF_N ? (int)s_zf.f[k] : 0);
+        if (k < CFG_CAL_ZF_N) {
+            Debug::printf("     live %6ld %6ld %6ld\r\n", (long)(s_zlive[0][k] / 256), (long)(s_zlive[1][k] / 256), (long)(s_zlive[2][k] / 256));
+        }
     }
     Debug::printf("  jump seg %u hi %u ref %ld d %ld flips %u ok %u quiet %u uv %lu seen %lu low %lu settled %lu\r\n", (unsigned)s_zlJ,
                   (unsigned)s_zlHi, (long)s_zlRef, (long)s_zlD, (unsigned)s_zlFlips, (unsigned)s_zlRefOk, (unsigned)s_zlQuiet, (unsigned long)s_zlUv,
@@ -1026,6 +1057,7 @@ PA_COLD void cmdZf(uint8_t argc, char **argv)
 {
     if (argc >= 3 && strcmp(argv[2], "clear") == 0) {
         memset(&s_zf, 0, sizeof(s_zf));
+    memset(s_zlive, 0, sizeof(s_zlive));
         derive();
         Debug::print("  zf cleared, not saved\r\n");
         return;
@@ -1068,6 +1100,7 @@ PA_COLD void cmdCal(uint8_t argc, char **argv)
     } else if (strcmp(a, "pts") == 0) {
         zlPoints();
         memset(&s_zf, 0, sizeof(s_zf));
+    memset(s_zlive, 0, sizeof(s_zlive));
         derive();
         Debug::printf("  %u zero-load points, all 0, not saved\r\n", (unsigned)s_d.zlN);
     } else if (strcmp(a, "zero") == 0) {   /* 'cal zero ref' then 'cal save': last step of a calibration */
@@ -1164,6 +1197,29 @@ PA_COLD void autoZero()
 bool zeroing() { return s_azSt != Az::Off; }
 
 void zlJumpSee(int32_t na, uint32_t uv, bool low) { zlJumpSeeIn(na, uv, low); }
+
+void zeroLearn(uint8_t r, int32_t errNa, uint32_t mv)
+{
+    if (r > 2u) {
+        return;
+    }
+    const uint16_t n = s_d.zlN > CFG_CAL_ZF_N ? 0u : s_d.zlN;
+    if (n < 2u || (mv > CFG_ZLIVE_BAND_LO_MV && mv < CFG_ZLIVE_BAND_HI_MV)) {
+        return;
+    }
+    const int64_t e = errNa > CFG_ZLIVE_MAX_NA ? CFG_ZLIVE_MAX_NA : (errNa < -CFG_ZLIVE_MAX_NA ? -CFG_ZLIVE_MAX_NA : errNa);
+    uint16_t      i = 0u;
+    while (i + 2u < n && mv >= (uint32_t)s_d.zlV[i + 1u]) {
+        i++;
+    }
+    const uint32_t a0 = s_d.zlV[i], a1 = s_d.zlV[i + 1u];
+    const uint32_t m  = mv < a0 ? a0 : (mv > a1 ? a1 : mv);
+    const int64_t  u  = (int64_t)(((m - a0) << 16) / (a1 - a0));   /* 0..65536 */
+    /* nA x 256 x weight / 65536 / 2^shift */
+    s_zliveN++;
+    s_zlive[r][i] += (int32_t)((e * (65536 - u)) >> (16u - 8u + CFG_ZLIVE_SHIFT));
+    s_zlive[r][i + 1u] += (int32_t)((e * u) >> (16u - 8u + CFG_ZLIVE_SHIFT));
+}
 
 void zeroStep(int32_t na, bool low)
 {

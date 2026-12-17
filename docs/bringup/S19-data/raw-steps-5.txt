@@ -1,0 +1,32 @@
+# relay closed vs open at 8 voltages, nothing on the posts: the post-side draw
+0.3 con k1 0
+0.6 con en lmr 1
+1.5 con en cos 1
+2.0 con vout 0
+4.0 con vout 0.5
+24.0 con k1 1
+44.0 con k1 0
+52.0 con vout 1
+72.0 con k1 1
+92.0 con k1 0
+100.0 con vout 2
+120.0 con k1 1
+140.0 con k1 0
+148.0 con vout 3
+168.0 con k1 1
+188.0 con k1 0
+196.0 con vout 5
+216.0 con k1 1
+236.0 con k1 0
+244.0 con vout 8
+264.0 con k1 1
+284.0 con k1 0
+292.0 con vout 12
+312.0 con k1 1
+332.0 con k1 0
+340.0 con vout 15.2
+360.0 con k1 1
+380.0 con k1 0
+388.0 con vout 0
+390.0 con en cos 0
+391.0 con en lmr 0

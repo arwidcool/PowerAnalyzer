@@ -1,0 +1,1318 @@
+1 V relay open, learning 0.17 1.00011 0.0
+1 V relay open, learning 0.38 1.00016 0.0
+1 V relay open, learning 0.58 1.00019 0.0
+1 V relay open, learning 0.78 1.00019 0.0
+1 V relay open, learning 0.99 1.00019 0.0
+1 V relay open, learning 1.19 1.00014 0.0
+1 V relay open, learning 1.39 1.00013 0.0
+1 V relay open, learning 1.59 1.00018 0.0
+1 V relay open, learning 1.80 1.00013 0.0
+1 V relay open, learning 2.00 1.00010 0.0
+1 V relay open, learning 2.20 1.00016 0.0
+1 V relay open, learning 2.41 1.00012 0.0
+1 V relay open, learning 2.61 1.00019 0.0
+1 V relay open, learning 2.81 1.00014 0.0
+1 V relay open, learning 3.02 1.00013 0.0
+1 V relay open, learning 3.22 1.00018 0.0
+1 V relay open, learning 3.42 1.00020 0.0
+1 V relay open, learning 3.62 1.00020 0.0
+1 V relay open, learning 3.83 1.00013 0.0
+1 V relay open, learning 4.03 1.00019 0.0
+1 V relay open, learning 4.23 1.00024 0.0
+1 V relay open, learning 4.44 1.00019 0.0
+1 V relay open, learning 4.64 1.00023 0.0
+1 V relay open, learning 4.84 1.00015 0.0
+1 V relay open, learning 5.04 1.00017 0.0
+1 V relay open, learning 5.25 1.00019 0.0
+1 V relay open, learning 5.45 1.00024 0.0
+1 V relay open, learning 5.65 1.00019 0.0
+1 V relay open, learning 5.86 1.00020 0.0
+1 V relay open, learning 6.06 1.00026 0.0
+1 V relay open, learning 6.26 1.00022 0.0
+1 V relay open, learning 6.47 1.00018 0.0
+1 V relay open, learning 6.67 1.00015 0.0
+1 V relay open, learning 6.87 1.00018 0.0
+1 V relay open, learning 7.08 1.00025 0.0
+1 V relay open, learning 7.28 1.00015 0.0
+1 V relay open, learning 7.48 1.00017 0.0
+1 V relay open, learning 7.69 1.00015 0.0
+1 V relay open, learning 7.89 1.00019 0.0
+1 V relay open, learning 8.09 1.00019 0.0
+1 V relay open, learning 8.29 1.00015 0.0
+1 V relay open, learning 8.50 1.00015 0.0
+1 V relay open, learning 8.70 1.00013 0.0
+1 V relay open, learning 8.90 1.00009 0.0
+1 V relay open, learning 9.11 1.00010 0.0
+1 V relay open, learning 9.31 1.00013 0.0
+1 V relay open, learning 9.51 1.00015 0.0
+1 V relay open, learning 9.72 1.00015 0.0
+1 V relay open, learning 9.92 1.00013 0.0
+1 V relay open, learning 10.12 1.00011 0.0
+1 V relay open, learning 10.32 1.00011 0.0
+1 V relay open, learning 10.53 1.00015 0.0
+1 V relay open, learning 10.73 1.00012 0.0
+1 V relay open, learning 10.93 1.00012 0.0
+1 V relay open, learning 11.14 1.00018 0.0
+1 V relay open, learning 11.34 1.00018 0.0
+1 V relay open, learning 11.54 1.00018 0.0
+1 V relay open, learning 11.75 1.00020 0.0
+1 V relay open, learning 11.95 1.00011 0.0
+1 V relay open, learning 12.15 1.00012 0.0
+1 V relay open, learning 12.36 1.00018 0.0
+1 V relay open, learning 12.56 1.00014 0.0
+1 V relay open, learning 12.76 1.00010 0.0
+1 V relay open, learning 12.96 1.00010 0.0
+1 V relay open, learning 13.17 1.00013 0.0
+1 V relay open, learning 13.37 1.00013 0.0
+1 V relay open, learning 13.57 1.00014 0.0
+1 V relay open, learning 13.78 1.00014 0.0
+1 V relay open, learning 13.98 1.00014 0.0
+1 V relay open, learning 14.18 1.00013 0.0
+1 V relay open, learning 14.39 1.00015 0.0
+1 V relay open, learning 14.59 1.00019 0.0
+1 V relay open, learning 14.79 1.00020 0.0
+1 V relay open, learning 14.99 1.00020 0.0
+1 V relay open, learning 15.20 1.00015 0.0
+1 V relay open, learning 15.40 1.00010 0.0
+1 V relay open, learning 15.60 1.00015 0.0
+1 V relay open, learning 15.81 1.00006 0.0
+1 V relay open, learning 16.01 1.00011 0.0
+1 V relay open, learning 16.21 1.00007 0.0
+1 V relay open, learning 16.42 1.00006 0.0
+1 V relay open, learning 16.62 1.00010 0.0
+1 V relay open, learning 16.82 1.00012 0.0
+1 V relay open, learning 17.03 1.00013 0.0
+1 V relay open, learning 17.23 1.00012 0.0
+1 V relay open, learning 17.43 1.00012 0.0
+1 V relay open, learning 17.63 1.00012 0.0
+1 V relay open, learning 17.84 1.00006 0.0
+1 V relay open, learning 18.04 1.00005 0.0
+1 V relay open, learning 18.24 1.00008 0.0
+1 V relay open, learning 18.45 1.00008 0.0
+1 V relay open, learning 18.65 1.00014 0.0
+1 V relay open, learning 18.85 1.00013 0.0
+1 V relay open, learning 19.06 1.00012 0.0
+1 V relay open, learning 19.26 1.00015 0.0
+1 V relay open, learning 19.46 1.00014 0.0
+1 V relay open, learning 19.67 1.00011 0.0
+1 V relay open, learning 19.87 1.00009 0.0
+1 V relay open, learning 20.07 1.00012 0.0
+1 V relay open, learning 20.28 1.00014 0.0
+1 V relay open, learning 20.48 1.00015 0.0
+1 V relay open, learning 20.68 1.00008 0.0
+1 V relay open, learning 20.89 1.00015 0.0
+1 V relay open, learning 21.09 1.00013 0.0
+1 V relay open, learning 21.29 1.00013 0.0
+1 V relay open, learning 21.49 1.00016 0.0
+1 V relay open, learning 21.70 1.00010 0.0
+1 V relay open, learning 21.90 1.00010 0.0
+1 V relay open, learning 22.10 1.00012 0.0
+1 V relay open, learning 22.31 1.00013 0.0
+1 V relay open, learning 22.51 1.00014 0.0
+1 V relay open, learning 22.71 1.00013 0.0
+1 V relay open, learning 22.91 1.00014 0.0
+1 V relay open, learning 23.12 1.00013 0.0
+1 V relay open, learning 23.32 1.00010 0.0
+1 V relay open, learning 23.52 1.00012 0.0
+1 V relay open, learning 23.73 1.00010 0.0
+1 V relay open, learning 23.93 1.00009 0.0
+1 V relay open, learning 24.13 1.00008 0.0
+1 V relay open, learning 24.34 1.00010 0.0
+1 V relay open, learning 24.54 1.00011 0.0
+1 V relay open, learning 24.74 1.00010 0.0
+1 V relay open, learning 24.94 1.00007 0.0
+1 V relay open, learning 25.15 1.00005 0.0
+1 V relay open, learning 25.35 1.00010 0.0
+1 V relay open, learning 25.55 1.00012 0.0
+1 V relay open, learning 25.76 1.00009 0.0
+1 V relay open, learning 25.96 1.00012 0.0
+1 V relay open, learning 26.16 1.00008 0.0
+1 V relay open, learning 26.37 1.00016 0.0
+1 V relay open, learning 26.57 1.00014 0.0
+1 V relay open, learning 26.77 1.00015 0.0
+1 V relay open, learning 26.98 1.00013 0.0
+1 V relay open, learning 27.18 1.00018 0.0
+1 V relay open, learning 27.38 1.00018 0.0
+1 V relay open, learning 27.59 1.00018 0.0
+1 V relay open, learning 27.79 1.00013 0.0
+1 V relay open, learning 27.99 1.00013 0.0
+1 V relay open, learning 28.19 1.00012 0.0
+1 V relay open, learning 28.40 1.00015 0.0
+1 V relay open, learning 28.60 1.00012 0.0
+1 V relay open, learning 28.80 1.00013 0.0
+1 V relay open, learning 29.01 1.00013 0.0
+1 V relay open, learning 29.21 1.00007 0.0
+1 V relay open, learning 29.41 1.00010 0.0
+1 V relay open, learning 29.62 1.00011 0.0
+1 V relay open, learning 29.82 1.00011 0.0
+1 V relay open, learning 30.02 1.00013 0.0
+1 V relay open, learning 30.23 1.00011 0.0
+1 V relay open, learning 30.43 1.00008 0.0
+1 V relay open, learning 30.63 1.00008 0.0
+1 V relay open, learning 30.84 1.00013 0.0
+1 V relay open, learning 31.04 1.00015 0.0
+1 V relay open, learning 31.24 1.00014 0.0
+1 V relay open, learning 31.44 1.00013 0.0
+1 V relay open, learning 31.65 1.00015 0.0
+1 V relay open, learning 31.85 1.00012 0.0
+1 V relay open, learning 32.05 1.00014 0.0
+1 V relay open, learning 32.26 1.00020 0.0
+1 V relay open, learning 32.46 1.00015 0.0
+1 V relay open, learning 32.66 1.00015 0.0
+1 V relay open, learning 32.87 1.00012 0.0
+1 V relay open, learning 33.07 1.00020 0.0
+1 V relay open, learning 33.27 1.00015 0.0
+1 V relay open, learning 33.48 1.00013 0.0
+1 V relay open, learning 33.68 1.00013 0.0
+1 V relay open, learning 33.88 1.00013 0.0
+1 V relay open, learning 34.08 1.00011 0.0
+1 V relay open, learning 34.29 1.00014 0.0
+1 V relay open, learning 34.49 1.00015 0.0
+1 V relay open, learning 34.70 1.00015 0.0
+1 V relay open, learning 34.90 1.00012 0.0
+1 V relay open, learning 35.10 1.00016 0.0
+1 V relay open, learning 35.30 1.00011 0.0
+1 V relay open, learning 35.51 1.00012 0.0
+1 V relay open, learning 35.71 1.00010 0.0
+1 V relay open, learning 35.91 1.00009 0.0
+1 V relay open, learning 36.11 1.00008 0.0
+1 V relay open, learning 36.32 1.00014 0.0
+1 V relay open, learning 36.52 1.00013 0.0
+1 V relay open, learning 36.72 1.00010 0.0
+1 V relay open, learning 36.93 1.00010 0.0
+1 V relay open, learning 37.13 1.00012 0.0
+1 V relay open, learning 37.33 1.00010 0.0
+1 V relay open, learning 37.54 1.00011 0.0
+1 V relay open, learning 37.74 1.00010 0.0
+1 V relay open, learning 37.94 1.00010 0.0
+1 V relay open, learning 38.15 1.00012 0.0
+1 V relay open, learning 38.35 1.00016 0.0
+1 V relay open, learning 38.55 1.00011 0.0
+1 V relay open, learning 38.75 1.00014 0.0
+1 V relay open, learning 38.96 1.00014 0.0
+1 V relay open, learning 39.16 1.00014 0.0
+1 V relay open, learning 39.36 1.00016 0.0
+1 V relay open, learning 39.57 1.00014 0.0
+1 V relay open, learning 39.77 1.00014 0.0
+1 V relay open, learning 39.97 1.00015 0.0
+1 V relay open, learning 40.18 1.00020 0.0
+1 V relay open, learning     V 1.0002  last 2 s     +0.0 nA  min     +0.0 max     +0.0  n 198
+out 1
+  vout 1.000 V -> VSET code 4367, ramps at 1.000 V/ms
+> cal show zl
+  cal ok #33 date 20261216
+  vset +0 ppm  -12000
+  ldo  -685 ppm  -71
+  ads0 +1585 ppm  -261
+  ads1 +1399 ppm  -356
+  ads2 +0 ppm  +0
+  ads3 +0 ppm  +0
+  low  +24357 ppm  +128
+  mid  -7071 ppm  +15439
+  high -7311 ppm  +2120
+  iset uA 4015 12324 102779 999522 2994447
+  vt on #25  at on #24  lt on #16  cap on #13  zf off #1
+  auto-zero: low -6 nA  mid -1489 nA  high -127 uA, all ranges 1207 ms, settled 4402 ms after start
+  zero-load nA at OUT+: V low mid high fine | live low mid high (learned 28887)
+   0  0.000  -2832  14224 2994176     0
+     live      0      0      0
+   1  0.500  -2976   3504 2164736     0
+     live    -54      0      0
+   2  1.000  -2064  -5456 1260544     0
+     live    -22      0      0
+   3  1.500    224  -6832 193536     0
+     live      0      0      0
+   4  2.000   4784  -4416 -734208     0
+     live      0      0      0
+   5  2.400   9072   1472 -1505280     0
+     live      0      0      0
+   6  2.500  10128   3200 -1607680     0
+     live      0      0      0
+   7  2.600  10656   2336 -1843200     0
+     live      0      0      0
+   8  2.700  10896   3648 -2043904     0
+     live      0      0      0
+   9  2.800  11392   2432 -2214912     0
+     live      0      0      0
+  10  2.900  12272   1968 -2413568     0
+     live      0      0      0
+  11  3.000  13408   6256 -2545664     0
+     live      0      0      0
+  12  3.100  14608   9632 -2810880     0
+     live      0      0      0
+  13  3.200  15840  11216 -2963456     0
+     live      0      0      0
+  14  3.250  16368  11376 -2905088     0
+     live      0      0      0
+  15  3.280  16768  12880 -3084288     0
+     live      0      0      0
+  16  3.283  16832  14352 -3079168     0
+     live      0      0      0
+  17  3.286  16864  12592 -3044352     0
+     live      0      0      0
+  18  3.290  16880  14624 -3053568     0
+     live      0      0      0
+  19  3.295  16912  14544 -3023872     0
+     live      0      0      0
+  20  3.300  62400 148016 -2755584     0
+     live      0      0      0
+  21  3.310  62416 144800 -2989056     0
+     live      0      0      0
+  22  3.320  62416 144912 -2860032     0
+     live      0      0      0
+  23  3.350  62528 145712 -2960384     0
+     live      0      0      0
+  24  3.400  62784 144576 -3023872     0
+     live      0      0      0
+  25  3.600  63648 142512 -3421184     0
+     live      0      0      0
+  26  4.000  65888 143904 -4125696     0
+     live      0      0      0
+  27  4.500  67456 135312 -5079040     0
+     live      0      0      0
+  28  4.800  70544 143152 -5572608     0
+     live      0      0      0
+  29  5.000  72128 141120 -5938176     0
+     live      0      0      0
+  30  5.500  73520 137104 -6705152     0
+     live      0      0      0
+  31  6.000  74464 127664 -7648256     0
+     live      0      0      0
+  32  6.500  75248 123168 -8363008     0
+     live      0      0      0
+  33  7.000  76032 115856 -9111552     0
+     live      0      0      0
+  34  7.500  76976 111984 -9980928     0
+     live      0      0      0
+  35  8.000  77808 103216 -10749952     0
+     live      0      0      0
+  36  8.500  78704  97200 -11614208     0
+     live      0      0      0
+  37  9.000  79376  92112 -12270592     0
+     live      0      0      0
+  38  9.500  80208  85216 -13039616     0
+     live      0      0      0
+  39 10.000  81056  81536 -13879296     0
+     live      0      0      0
+  40 10.500  82016  74288 -14522368     0
+     live      0      0      0
+  41 11.000  82656  67104 -15163392     0
+     live      0      0      0
+  42 11.500  83632  58976 -15964160     0
+     live      0      0      0
+  43 12.000  84464  55280 -16659456     0
+     live      0      0      0
+  44 12.500  85296  49552 -17182720     0
+     live      0      0      0
+  45 13.000  86128  41280 -17911808     0
+     live      0      0      0
+  46 13.500  87040  36736 -18512896     0
+     live      0      0      0
+  47 14.000  87792  32720 -19060736     0
+     live      0      0      0
+  48 14.500  88560  25536 -19799040     0
+     live      0      0      0
+  49 15.000  89424  21664 -20364288     0
+     live      0      0      0
+  50 15.200  89664  18224 -20716544     0
+     live      0      0      0
+  jump seg 19 hi 0 ref -48 d 0 flips 0 ok 1 quiet 2 uv 999154 seen 35295 low 35281 settled 34999
+> ['  zero-load nA at OUT+: V low mid high fine | live low mid high (learned 28887)']
+1 V relay CLOSED 0.19 1.00015 -4.0
+1 V relay CLOSED 0.39 1.00023 -17.0
+1 V relay CLOSED 0.59 1.00020 20.0
+1 V relay CLOSED 0.80 1.00025 3.0
+1 V relay CLOSED 1.00 1.00021 41.0
+1 V relay CLOSED 1.20 1.00018 41.0
+1 V relay CLOSED 1.40 1.00018 6.0
+1 V relay CLOSED 1.61 1.00014 39.0
+1 V relay CLOSED 1.81 1.00015 55.0
+1 V relay CLOSED 2.01 1.00023 12.0
+1 V relay CLOSED 2.22 1.00016 -18.0
+1 V relay CLOSED 2.42 1.00015 42.0
+1 V relay CLOSED 2.62 1.00015 -7.0
+1 V relay CLOSED 2.83 1.00020 -1.0
+1 V relay CLOSED 3.03 1.00016 28.0
+1 V relay CLOSED 3.23 1.00015 52.0
+1 V relay CLOSED 3.44 1.00013 58.0
+1 V relay CLOSED 3.64 1.00013 24.0
+1 V relay CLOSED 3.84 1.00015 31.0
+1 V relay CLOSED 4.05 1.00014 60.0
+1 V relay CLOSED 4.25 1.00016 33.0
+1 V relay CLOSED 4.45 1.00015 27.0
+1 V relay CLOSED 4.65 1.00018 -10.0
+1 V relay CLOSED 4.86 1.00018 16.0
+1 V relay CLOSED 5.06 1.00019 22.0
+1 V relay CLOSED 5.26 1.00018 35.0
+1 V relay CLOSED 5.47 1.00021 6.0
+1 V relay CLOSED 5.67 1.00019 17.0
+1 V relay CLOSED 5.87 1.00018 33.0
+1 V relay CLOSED 6.08 1.00022 29.0
+1 V relay CLOSED 6.28 1.00017 40.0
+1 V relay CLOSED 6.48 1.00014 4.0
+1 V relay CLOSED 6.69 1.00022 44.0
+1 V relay CLOSED 6.89 1.00019 9.0
+1 V relay CLOSED 7.09 1.00022 -7.0
+1 V relay CLOSED 7.29 1.00022 21.0
+1 V relay CLOSED 7.50 1.00023 19.0
+1 V relay CLOSED 7.70 1.00025 25.0
+1 V relay CLOSED 7.90 1.00026 3.0
+1 V relay CLOSED 8.11 1.00022 7.0
+1 V relay CLOSED 8.31 1.00022 47.0
+1 V relay CLOSED 8.51 1.00020 19.0
+1 V relay CLOSED 8.72 1.00025 11.0
+1 V relay CLOSED 8.92 1.00024 34.0
+1 V relay CLOSED 9.12 1.00027 21.0
+1 V relay CLOSED 9.33 1.00025 44.0
+1 V relay CLOSED 9.53 1.00026 5.0
+1 V relay CLOSED 9.73 1.00026 32.0
+1 V relay CLOSED 9.94 1.00021 -10.0
+1 V relay CLOSED 10.14 1.00024 19.0
+1 V relay CLOSED 10.34 1.00022 16.0
+1 V relay CLOSED 10.55 1.00017 39.0
+1 V relay CLOSED 10.75 1.00024 17.0
+1 V relay CLOSED 10.95 1.00018 -8.0
+1 V relay CLOSED 11.15 1.00018 52.0
+1 V relay CLOSED 11.36 1.00020 9.0
+1 V relay CLOSED 11.56 1.00026 79.0
+1 V relay CLOSED 11.76 1.00022 46.0
+1 V relay CLOSED 11.97 1.00028 52.0
+1 V relay CLOSED 12.17 1.00022 50.0
+1 V relay CLOSED 12.37 1.00026 32.0
+1 V relay CLOSED 12.58 1.00022 20.0
+1 V relay CLOSED 12.78 1.00014 -3.0
+1 V relay CLOSED 12.98 1.00015 59.0
+1 V relay CLOSED 13.18 1.00023 18.0
+1 V relay CLOSED 13.39 1.00019 35.0
+1 V relay CLOSED 13.59 1.00020 5.0
+1 V relay CLOSED 13.79 1.00016 22.0
+1 V relay CLOSED 14.00 1.00020 15.0
+1 V relay CLOSED 14.20 1.00019 45.0
+1 V relay CLOSED 14.40 1.00021 37.0
+1 V relay CLOSED 14.61 1.00023 51.0
+1 V relay CLOSED 14.81 1.00023 20.0
+1 V relay CLOSED 15.01 1.00022 1.0
+1 V relay CLOSED 15.22 1.00011 54.0
+1 V relay CLOSED 15.42 1.00016 18.0
+1 V relay CLOSED 15.62 1.00018 36.0
+1 V relay CLOSED 15.83 1.00017 10.0
+1 V relay CLOSED 16.03 1.00024 34.0
+1 V relay CLOSED 16.23 1.00026 24.0
+1 V relay CLOSED 16.43 1.00024 0.0
+1 V relay CLOSED 16.64 1.00021 37.0
+1 V relay CLOSED 16.84 1.00017 41.0
+1 V relay CLOSED 17.04 1.00016 37.0
+1 V relay CLOSED 17.25 1.00016 49.0
+1 V relay CLOSED 17.45 1.00020 18.0
+1 V relay CLOSED 17.65 1.00022 42.0
+1 V relay CLOSED 17.86 1.00022 29.0
+1 V relay CLOSED 18.06 1.00020 -12.0
+1 V relay CLOSED 18.26 1.00012 27.0
+1 V relay CLOSED 18.47 1.00018 49.0
+1 V relay CLOSED 18.67 1.00023 18.0
+1 V relay CLOSED 18.87 1.00021 31.0
+1 V relay CLOSED 19.08 1.00025 37.0
+1 V relay CLOSED 19.28 1.00021 38.0
+1 V relay CLOSED 19.48 1.00023 40.0
+1 V relay CLOSED 19.69 1.00022 10.0
+1 V relay CLOSED 19.89 1.00021 31.0
+1 V relay CLOSED 20.09 1.00018 37.0
+1 V relay CLOSED             V 1.0002  last 2 s    +27.8 nA  min    -18.0 max    +79.0  n 99
+1 V relay open again 0.18 1.00024 0.0
+1 V relay open again 0.38 1.00023 0.0
+1 V relay open again 0.58 1.00022 0.0
+1 V relay open again 0.79 1.00019 0.0
+1 V relay open again 0.99 1.00019 0.0
+1 V relay open again 1.19 1.00021 0.0
+1 V relay open again 1.40 1.00022 0.0
+1 V relay open again 1.60 1.00019 0.0
+1 V relay open again 1.80 1.00018 0.0
+1 V relay open again 2.01 1.00016 0.0
+1 V relay open again 2.21 1.00017 0.0
+1 V relay open again 2.41 1.00019 0.0
+1 V relay open again 2.62 1.00019 0.0
+1 V relay open again 2.82 1.00021 0.0
+1 V relay open again 3.02 1.00021 0.0
+1 V relay open again 3.22 1.00019 0.0
+1 V relay open again 3.43 1.00015 0.0
+1 V relay open again 3.63 1.00022 0.0
+1 V relay open again 3.83 1.00024 0.0
+1 V relay open again 4.04 1.00021 0.0
+1 V relay open again         V 1.0002  last 2 s     +0.0 nA  min     +0.0 max     +0.0  n 20
+5 V relay open, learning 0.18 5.00022 0.0
+5 V relay open, learning 0.39 5.00025 0.0
+5 V relay open, learning 0.59 5.00029 0.0
+5 V relay open, learning 0.79 5.00030 0.0
+5 V relay open, learning 1.00 5.00042 0.0
+5 V relay open, learning 1.20 5.00038 0.0
+5 V relay open, learning 1.40 5.00035 0.0
+5 V relay open, learning 1.60 5.00035 0.0
+5 V relay open, learning 1.81 5.00035 0.0
+5 V relay open, learning 2.01 5.00042 0.0
+5 V relay open, learning 2.21 5.00012 0.0
+5 V relay open, learning 2.42 5.00010 0.0
+5 V relay open, learning 2.62 5.00016 0.0
+5 V relay open, learning 2.82 5.00016 0.0
+5 V relay open, learning 3.03 5.00023 0.0
+5 V relay open, learning 3.23 5.00015 0.0
+5 V relay open, learning 3.43 5.00013 0.0
+5 V relay open, learning 3.64 5.00018 0.0
+5 V relay open, learning 3.84 5.00027 0.0
+5 V relay open, learning 4.04 5.00014 0.0
+5 V relay open, learning 4.24 5.00010 0.0
+5 V relay open, learning 4.45 5.00021 0.0
+5 V relay open, learning 4.65 5.00031 0.0
+5 V relay open, learning 4.85 5.00023 0.0
+5 V relay open, learning 5.06 5.00016 0.0
+5 V relay open, learning 5.26 5.00018 0.0
+5 V relay open, learning 5.46 5.00026 0.0
+5 V relay open, learning 5.67 5.00020 0.0
+5 V relay open, learning 5.87 5.00022 0.0
+5 V relay open, learning 6.07 5.00029 0.0
+5 V relay open, learning 6.28 5.00028 0.0
+5 V relay open, learning 6.48 5.00006 0.0
+5 V relay open, learning 6.68 5.00016 0.0
+5 V relay open, learning 6.89 5.00019 0.0
+5 V relay open, learning 7.09 5.00020 0.0
+5 V relay open, learning 7.29 5.00016 0.0
+5 V relay open, learning 7.49 5.00018 0.0
+5 V relay open, learning 7.70 5.00026 0.0
+5 V relay open, learning 7.90 5.00022 0.0
+5 V relay open, learning 8.10 5.00006 0.0
+5 V relay open, learning 8.31 5.00010 0.0
+5 V relay open, learning 8.51 5.00004 0.0
+5 V relay open, learning 8.71 5.00010 0.0
+5 V relay open, learning 8.92 5.00009 0.0
+5 V relay open, learning 9.12 5.00004 0.0
+5 V relay open, learning 9.32 5.00005 0.0
+5 V relay open, learning 9.53 5.00014 0.0
+5 V relay open, learning 9.73 5.00009 0.0
+5 V relay open, learning 9.93 5.00014 0.0
+5 V relay open, learning 10.14 5.00013 0.0
+5 V relay open, learning 10.34 5.00015 0.0
+5 V relay open, learning 10.54 5.00012 0.0
+5 V relay open, learning 10.75 5.00022 0.0
+5 V relay open, learning 10.95 5.00014 0.0
+5 V relay open, learning 11.15 5.00010 0.0
+5 V relay open, learning 11.36 5.00009 0.0
+5 V relay open, learning 11.56 5.00010 0.0
+5 V relay open, learning 11.76 5.00007 0.0
+5 V relay open, learning 11.97 5.00005 0.0
+5 V relay open, learning 12.17 5.00011 0.0
+5 V relay open, learning 12.37 5.00009 0.0
+5 V relay open, learning 12.58 5.00005 0.0
+5 V relay open, learning 12.78 5.00010 0.0
+5 V relay open, learning 12.98 4.99999 0.0
+5 V relay open, learning 13.19 5.00001 0.0
+5 V relay open, learning 13.39 5.00004 0.0
+5 V relay open, learning 13.59 5.00001 0.0
+5 V relay open, learning 13.79 4.99998 0.0
+5 V relay open, learning 14.00 5.00008 0.0
+5 V relay open, learning 14.20 5.00012 0.0
+5 V relay open, learning 14.41 5.00013 0.0
+5 V relay open, learning 14.61 5.00010 0.0
+5 V relay open, learning 14.81 5.00014 0.0
+5 V relay open, learning 15.01 5.00014 0.0
+5 V relay open, learning 15.22 5.00014 0.0
+5 V relay open, learning 15.42 5.00015 0.0
+5 V relay open, learning 15.62 5.00012 0.0
+5 V relay open, learning 15.83 5.00011 0.0
+5 V relay open, learning 16.03 5.00007 0.0
+5 V relay open, learning 16.23 5.00007 0.0
+5 V relay open, learning 16.44 5.00007 0.0
+5 V relay open, learning 16.64 5.00009 0.0
+5 V relay open, learning 16.84 5.00001 0.0
+5 V relay open, learning 17.05 4.99999 0.0
+5 V relay open, learning 17.25 5.00004 0.0
+5 V relay open, learning 17.45 5.00010 0.0
+5 V relay open, learning 17.66 5.00010 0.0
+5 V relay open, learning 17.86 5.00010 0.0
+5 V relay open, learning 18.06 5.00013 0.0
+5 V relay open, learning 18.27 5.00008 0.0
+5 V relay open, learning 18.47 5.00009 0.0
+5 V relay open, learning 18.67 5.00005 0.0
+5 V relay open, learning 18.88 5.00006 0.0
+5 V relay open, learning 19.08 5.00007 0.0
+5 V relay open, learning 19.28 5.00006 0.0
+5 V relay open, learning 19.49 5.00009 0.0
+5 V relay open, learning 19.69 5.00001 0.0
+5 V relay open, learning 19.89 5.00003 0.0
+5 V relay open, learning 20.09 5.00010 0.0
+5 V relay open, learning 20.30 5.00008 0.0
+5 V relay open, learning 20.50 5.00005 0.0
+5 V relay open, learning 20.70 5.00006 0.0
+5 V relay open, learning 20.91 5.00007 0.0
+5 V relay open, learning 21.11 5.00011 0.0
+5 V relay open, learning 21.31 5.00014 0.0
+5 V relay open, learning 21.52 5.00008 0.0
+5 V relay open, learning 21.72 5.00015 0.0
+5 V relay open, learning 21.92 5.00018 0.0
+5 V relay open, learning 22.13 5.00015 0.0
+5 V relay open, learning 22.33 5.00010 0.0
+5 V relay open, learning 22.53 5.00009 0.0
+5 V relay open, learning 22.74 5.00007 0.0
+5 V relay open, learning 22.94 5.00009 0.0
+5 V relay open, learning 23.14 5.00012 0.0
+5 V relay open, learning 23.35 5.00014 0.0
+5 V relay open, learning 23.55 5.00007 0.0
+5 V relay open, learning 23.75 5.00009 0.0
+5 V relay open, learning 23.96 5.00011 0.0
+5 V relay open, learning 24.16 5.00002 0.0
+5 V relay open, learning 24.36 5.00015 0.0
+5 V relay open, learning 24.57 5.00010 0.0
+5 V relay open, learning 24.77 5.00010 0.0
+5 V relay open, learning 24.97 5.00011 0.0
+5 V relay open, learning 25.17 5.00012 0.0
+5 V relay open, learning 25.38 5.00004 0.0
+5 V relay open, learning 25.58 5.00004 0.0
+5 V relay open, learning 25.78 5.00010 0.0
+5 V relay open, learning 25.99 5.00020 0.0
+5 V relay open, learning 26.19 5.00012 0.0
+5 V relay open, learning 26.39 5.00014 0.0
+5 V relay open, learning 26.60 5.00014 0.0
+5 V relay open, learning 26.80 5.00022 0.0
+5 V relay open, learning 27.00 5.00020 0.0
+5 V relay open, learning 27.21 5.00015 0.0
+5 V relay open, learning 27.41 5.00018 0.0
+5 V relay open, learning 27.61 5.00016 0.0
+5 V relay open, learning 27.82 5.00010 0.0
+5 V relay open, learning 28.02 5.00012 0.0
+5 V relay open, learning 28.22 5.00012 0.0
+5 V relay open, learning 28.43 5.00010 0.0
+5 V relay open, learning 28.63 5.00007 0.0
+5 V relay open, learning 28.83 5.00009 0.0
+5 V relay open, learning 29.04 5.00014 0.0
+5 V relay open, learning 29.24 5.00010 0.0
+5 V relay open, learning 29.44 5.00012 0.0
+5 V relay open, learning 29.64 5.00007 0.0
+5 V relay open, learning 29.85 5.00007 0.0
+5 V relay open, learning 30.05 5.00009 0.0
+5 V relay open, learning 30.25 5.00005 0.0
+5 V relay open, learning 30.46 5.00011 0.0
+5 V relay open, learning 30.66 5.00009 0.0
+5 V relay open, learning 30.86 5.00007 0.0
+5 V relay open, learning 31.07 5.00012 0.0
+5 V relay open, learning 31.27 5.00018 0.0
+5 V relay open, learning 31.47 5.00017 0.0
+5 V relay open, learning 31.68 5.00016 0.0
+5 V relay open, learning 31.88 5.00011 0.0
+5 V relay open, learning 32.08 5.00010 0.0
+5 V relay open, learning 32.29 5.00012 0.0
+5 V relay open, learning 32.49 5.00017 0.0
+5 V relay open, learning 32.69 5.00007 0.0
+5 V relay open, learning 32.90 5.00005 0.0
+5 V relay open, learning 33.10 5.00007 0.0
+5 V relay open, learning 33.30 5.00009 0.0
+5 V relay open, learning 33.51 5.00009 0.0
+5 V relay open, learning 33.71 5.00011 0.0
+5 V relay open, learning 33.91 5.00017 0.0
+5 V relay open, learning 34.11 5.00003 0.0
+5 V relay open, learning 34.32 5.00010 0.0
+5 V relay open, learning 34.52 5.00007 0.0
+5 V relay open, learning 34.72 5.00021 0.0
+5 V relay open, learning 34.93 5.00016 0.0
+5 V relay open, learning 35.13 5.00027 0.0
+5 V relay open, learning 35.33 5.00018 0.0
+5 V relay open, learning 35.54 5.00001 0.0
+5 V relay open, learning 35.74 5.00010 0.0
+5 V relay open, learning 35.94 5.00009 0.0
+5 V relay open, learning 36.15 5.00022 0.0
+5 V relay open, learning 36.35 5.00015 0.0
+5 V relay open, learning 36.55 5.00020 0.0
+5 V relay open, learning 36.76 5.00016 0.0
+5 V relay open, learning 36.96 5.00020 0.0
+5 V relay open, learning 37.16 5.00015 0.0
+5 V relay open, learning 37.37 5.00020 0.0
+5 V relay open, learning 37.57 5.00023 0.0
+5 V relay open, learning 37.77 5.00027 0.0
+5 V relay open, learning 37.98 5.00019 0.0
+5 V relay open, learning 38.18 5.00023 0.0
+5 V relay open, learning 38.38 5.00019 0.0
+5 V relay open, learning 38.59 5.00023 0.0
+5 V relay open, learning 38.79 5.00017 0.0
+5 V relay open, learning 38.99 5.00020 0.0
+5 V relay open, learning 39.20 5.00023 0.0
+5 V relay open, learning 39.40 5.00016 0.0
+5 V relay open, learning 39.60 5.00021 0.0
+5 V relay open, learning 39.80 5.00022 0.0
+5 V relay open, learning 40.01 5.00023 0.0
+5 V relay open, learning     V 5.0002  last 2 s     +0.0 nA  min     +0.0 max     +0.0  n 197
+cal show zl
+  cal ok #33 date 20261216
+  vset +0 ppm  -12000
+  ldo  -685 ppm  -71
+  ads0 +1585 ppm  -261
+  ads1 +1399 ppm  -356
+  ads2 +0 ppm  +0
+  ads3 +0 ppm  +0
+  low  +24357 ppm  +128
+  mid  -7071 ppm  +15439
+  high -7311 ppm  +2120
+  iset uA 4015 12324 102779 999522 2994447
+  vt on #25  at on #24  lt on #16  cap on #13  zf off #1
+  auto-zero: low -6 nA  mid -1489 nA  high -127 uA, all ranges 1207 ms, settled 4402 ms after start
+  zero-load nA at OUT+: V low mid high fine | live low mid high (learned 65545)
+   0  0.000  -2832  14224 2994176     0
+     live      0      0      0
+   1  0.500  -2976   3504 2164736     0
+     live    -63      0      0
+   2  1.000  -2064  -5456 1260544     0
+     live    -22      0      0
+   3  1.500    224  -6832 193536     0
+     live      0      0      0
+   4  2.000   4784  -4416 -734208     0
+     live      0      0      0
+   5  2.400   9072   1472 -1505280     0
+     live      0      0      0
+   6  2.500  10128   3200 -1607680     0
+     live      0      0      0
+   7  2.600  10656   2336 -1843200     0
+     live      0      0      0
+   8  2.700  10896   3648 -2043904     0
+     live      0      0      0
+   9  2.800  11392   2432 -2214912     0
+     live      0      0      0
+  10  2.900  12272   1968 -2413568     0
+     live      0      0      0
+  11  3.000  13408   6256 -2545664     0
+     live      0      0      0
+  12  3.100  14608   9632 -2810880     0
+     live      0      0      0
+  13  3.200  15840  11216 -2963456     0
+     live      0      0      0
+  14  3.250  16368  11376 -2905088     0
+     live      0      0      0
+  15  3.280  16768  12880 -3084288     0
+     live      0      0      0
+  16  3.283  16832  14352 -3079168     0
+     live      0      0      0
+  17  3.286  16864  12592 -3044352     0
+     live      0      0      0
+  18  3.290  16880  14624 -3053568     0
+     live      0      0      0
+  19  3.295  16912  14544 -3023872     0
+     live      0      0      0
+  20  3.300  62400 148016 -2755584     0
+     live      0      0      0
+  21  3.310  62416 144800 -2989056     0
+     live      0      0      0
+  22  3.320  62416 144912 -2860032     0
+     live      0      0      0
+  23  3.350  62528 145712 -2960384     0
+     live      0      0      0
+  24  3.400  62784 144576 -3023872     0
+     live      0      0      0
+  25  3.600  63648 142512 -3421184     0
+     live      0      0      0
+  26  4.000  65888 143904 -4125696     0
+     live      0      0      0
+  27  4.500  67456 135312 -5079040     0
+     live      0      0      0
+  28  4.800  70544 143152 -5572608     0
+     live    -58      0      0
+  29  5.000  72128 141120 -5938176     0
+     live     53      0      0
+  30  5.500  73520 137104 -6705152     0
+     live      0      0      0
+  31  6.000  74464 127664 -7648256     0
+     live      0      0      0
+  32  6.500  75248 123168 -8363008     0
+     live      0      0      0
+  33  7.000  76032 115856 -9111552     0
+     live      0      0      0
+  34  7.500  76976 111984 -9980928     0
+     live      0      0      0
+  35  8.000  77808 103216 -10749952     0
+     live      0      0      0
+  36  8.500  78704  97200 -11614208     0
+     live      0      0      0
+  37  9.000  79376  92112 -12270592     0
+     live      0      0      0
+  38  9.500  80208  85216 -13039616     0
+     live      0      0      0
+  39 10.000  81056  81536 -13879296     0
+     live      0      0      0
+  40 10.500  82016  74288 -14522368     0
+     live      0      0      0
+  41 11.000  82656  67104 -15163392     0
+     live      0      0      0
+  42 11.500  83632  58976 -15964160     0
+     live      0      0      0
+  43 12.000  84464  55280 -16659456     0
+     live      0      0      0
+  44 12.500  85296  49552 -17182720     0
+     live      0      0      0
+  45 13.000  86128  41280 -17911808     0
+     live      0      0      0
+  46 13.500  87040  36736 -18512896     0
+     live      0      0      0
+  47 14.000  87792  32720 -19060736     0
+     live      0      0      0
+  48 14.500  88560  25536 -19799040     0
+     live      0      0      0
+  49 15.000  89424  21664 -20364288     0
+     live      0      0      0
+  50 15.200  89664  18224 -20716544     0
+     live      0      0      0
+  jump seg 19 hi 1 ref 202 d 0 flips 0 ok 1 quiet 2 uv 4999727 seen 92864 low 92822 settled 92398
+> ['  zero-load nA at OUT+: V low mid high fine | live low mid high (learned 65545)']
+5 V relay CLOSED 0.19 5.00022 12.0
+5 V relay CLOSED 0.40 5.00024 23.0
+5 V relay CLOSED 0.60 5.00043 17.0
+5 V relay CLOSED 0.80 5.00027 21.0
+5 V relay CLOSED 1.01 5.00029 -11.0
+5 V relay CLOSED 1.21 5.00024 28.0
+5 V relay CLOSED 1.41 5.00016 30.0
+5 V relay CLOSED 1.61 5.00021 16.0
+5 V relay CLOSED 1.82 5.00024 -5.0
+5 V relay CLOSED 2.02 5.00015 42.0
+5 V relay CLOSED 2.22 5.00019 48.0
+5 V relay CLOSED 2.43 5.00030 12.0
+5 V relay CLOSED 2.63 5.00032 64.0
+5 V relay CLOSED 2.83 5.00038 16.0
+5 V relay CLOSED 3.04 5.00037 41.0
+5 V relay CLOSED 3.24 5.00035 -7.0
+5 V relay CLOSED 3.44 5.00039 39.0
+5 V relay CLOSED 3.65 5.00038 43.0
+5 V relay CLOSED 3.85 5.00037 -3.0
+5 V relay CLOSED 4.05 5.00024 6.0
+5 V relay CLOSED 4.26 5.00016 33.0
+5 V relay CLOSED 4.46 5.00025 30.0
+5 V relay CLOSED 4.66 5.00021 3.0
+5 V relay CLOSED 4.87 5.00021 47.0
+5 V relay CLOSED 5.07 5.00017 -19.0
+5 V relay CLOSED 5.27 5.00029 68.0
+5 V relay CLOSED 5.48 5.00023 14.0
+5 V relay CLOSED 5.68 5.00033 7.0
+5 V relay CLOSED 5.88 5.00029 -48.0
+5 V relay CLOSED 6.09 5.00030 15.0
+5 V relay CLOSED 6.29 5.00026 26.0
+5 V relay CLOSED 6.49 5.00026 29.0
+5 V relay CLOSED 6.70 5.00033 -3.0
+5 V relay CLOSED 6.90 5.00023 2.0
+5 V relay CLOSED 7.10 5.00017 13.0
+5 V relay CLOSED 7.31 5.00019 7.0
+5 V relay CLOSED 7.51 5.00024 63.0
+5 V relay CLOSED 7.71 5.00023 16.0
+5 V relay CLOSED 7.92 5.00009 4.0
+5 V relay CLOSED 8.12 5.00017 39.0
+5 V relay CLOSED 8.32 5.00020 -4.0
+5 V relay CLOSED 8.53 5.00015 -2.0
+5 V relay CLOSED 8.73 5.00019 9.0
+5 V relay CLOSED 8.93 5.00012 -17.0
+5 V relay CLOSED 9.14 5.00018 7.0
+5 V relay CLOSED 9.34 5.00018 35.0
+5 V relay CLOSED 9.54 5.00020 21.0
+5 V relay CLOSED 9.75 5.00016 48.0
+5 V relay CLOSED 9.95 5.00014 29.0
+5 V relay CLOSED 10.15 5.00024 -7.0
+5 V relay CLOSED 10.36 5.00020 51.0
+5 V relay CLOSED 10.56 5.00018 17.0
+5 V relay CLOSED 10.76 5.00028 4.0
+5 V relay CLOSED 10.97 5.00028 38.0
+5 V relay CLOSED 11.17 5.00019 13.0
+5 V relay CLOSED 11.37 5.00024 14.0
+5 V relay CLOSED 11.57 5.00029 46.0
+5 V relay CLOSED 11.78 5.00022 -25.0
+5 V relay CLOSED 11.98 5.00026 -40.0
+5 V relay CLOSED 12.18 5.00016 34.0
+5 V relay CLOSED 12.39 5.00029 0.0
+5 V relay CLOSED 12.59 5.00024 -5.0
+5 V relay CLOSED 12.79 5.00018 21.0
+5 V relay CLOSED 13.00 5.00026 1.0
+5 V relay CLOSED 13.20 5.00023 57.0
+5 V relay CLOSED 13.40 5.00031 15.0
+5 V relay CLOSED 13.61 5.00031 42.0
+5 V relay CLOSED 13.81 5.00020 37.0
+5 V relay CLOSED 14.01 5.00025 -20.0
+5 V relay CLOSED 14.22 5.00024 11.0
+5 V relay CLOSED 14.42 5.00026 -34.0
+5 V relay CLOSED 14.62 5.00019 37.0
+5 V relay CLOSED 14.83 5.00019 -4.0
+5 V relay CLOSED 15.03 5.00019 33.0
+5 V relay CLOSED 15.23 5.00019 2.0
+5 V relay CLOSED 15.44 5.00027 25.0
+5 V relay CLOSED 15.64 5.00023 5.0
+5 V relay CLOSED 15.84 5.00025 70.0
+5 V relay CLOSED 16.05 5.00015 67.0
+5 V relay CLOSED 16.25 5.00030 -18.0
+5 V relay CLOSED 16.45 5.00021 -2.0
+5 V relay CLOSED 16.66 5.00023 -13.0
+5 V relay CLOSED 16.86 5.00023 -8.0
+5 V relay CLOSED 17.06 5.00028 -12.0
+5 V relay CLOSED 17.27 5.00033 1.0
+5 V relay CLOSED 17.47 5.00024 -26.0
+5 V relay CLOSED 17.67 5.00022 7.0
+5 V relay CLOSED 17.88 5.00024 2.0
+5 V relay CLOSED 18.08 5.00028 27.0
+5 V relay CLOSED 18.28 5.00021 13.0
+5 V relay CLOSED 18.49 5.00021 -1.0
+5 V relay CLOSED 18.69 5.00022 2.0
+5 V relay CLOSED 18.89 5.00021 -8.0
+5 V relay CLOSED 19.10 5.00027 -3.0
+5 V relay CLOSED 19.30 5.00023 2.0
+5 V relay CLOSED 19.50 5.00020 27.0
+5 V relay CLOSED 19.71 5.00016 53.0
+5 V relay CLOSED 19.91 5.00026 35.0
+5 V relay CLOSED 20.11 5.00019 10.0
+5 V relay CLOSED             V 5.0002  last 2 s    +14.3 nA  min    -48.0 max    +70.0  n 99
+5 V relay open again 0.18 5.00025 0.0
+5 V relay open again 0.38 5.00027 0.0
+5 V relay open again 0.59 5.00017 0.0
+5 V relay open again 0.79 5.00015 0.0
+5 V relay open again 0.99 5.00017 0.0
+5 V relay open again 1.20 5.00022 0.0
+5 V relay open again 1.40 5.00014 0.0
+5 V relay open again 1.60 5.00020 0.0
+5 V relay open again 1.80 5.00020 0.0
+5 V relay open again 2.01 5.00026 0.0
+5 V relay open again 2.21 5.00020 0.0
+5 V relay open again 2.41 5.00007 0.0
+5 V relay open again 2.62 5.00014 0.0
+5 V relay open again 2.82 5.00027 0.0
+5 V relay open again 3.02 5.00018 0.0
+5 V relay open again 3.23 5.00015 0.0
+5 V relay open again 3.43 5.00018 0.0
+5 V relay open again 3.63 5.00014 0.0
+5 V relay open again 3.84 5.00016 0.0
+5 V relay open again 4.04 5.00022 0.0
+5 V relay open again         V 5.0002  last 2 s     +0.0 nA  min     +0.0 max     +0.0  n 20
+12 V relay open, learning 0.18 11.99935 0.0
+12 V relay open, learning 0.39 11.99952 0.0
+12 V relay open, learning 0.59 11.99954 0.0
+12 V relay open, learning 0.79 11.99954 0.0
+12 V relay open, learning 1.00 11.99955 0.0
+12 V relay open, learning 1.20 11.99958 0.0
+12 V relay open, learning 1.40 11.99967 0.0
+12 V relay open, learning 1.61 11.99966 0.0
+12 V relay open, learning 1.81 11.99954 0.0
+12 V relay open, learning 2.01 11.99953 0.0
+12 V relay open, learning 2.22 11.99955 0.0
+12 V relay open, learning 2.42 11.99954 0.0
+12 V relay open, learning 2.62 11.99947 0.0
+12 V relay open, learning 2.83 11.99947 0.0
+12 V relay open, learning 3.03 11.99954 0.0
+12 V relay open, learning 3.23 11.99980 0.0
+12 V relay open, learning 3.44 11.99989 0.0
+12 V relay open, learning 3.64 11.99987 0.0
+12 V relay open, learning 3.84 11.99984 0.0
+12 V relay open, learning 4.05 11.99979 0.0
+12 V relay open, learning 4.25 11.99987 0.0
+12 V relay open, learning 4.45 11.99981 0.0
+12 V relay open, learning 4.66 11.99974 0.0
+12 V relay open, learning 4.86 11.99966 0.0
+12 V relay open, learning 5.06 11.99979 0.0
+12 V relay open, learning 5.27 11.99962 0.0
+12 V relay open, learning 5.47 11.99978 0.0
+12 V relay open, learning 5.67 11.99980 0.0
+12 V relay open, learning 5.88 11.99975 0.0
+12 V relay open, learning 6.08 11.99974 0.0
+12 V relay open, learning 6.28 11.99974 0.0
+12 V relay open, learning 6.49 11.99963 0.0
+12 V relay open, learning 6.69 11.99967 0.0
+12 V relay open, learning 6.89 11.99974 0.0
+12 V relay open, learning 7.10 11.99993 0.0
+12 V relay open, learning 7.30 11.99974 0.0
+12 V relay open, learning 7.50 11.99982 0.0
+12 V relay open, learning 7.71 11.99982 0.0
+12 V relay open, learning 7.91 11.99977 0.0
+12 V relay open, learning 8.11 11.99980 0.0
+12 V relay open, learning 8.32 11.99980 0.0
+12 V relay open, learning 8.52 11.99957 0.0
+12 V relay open, learning 8.72 11.99975 0.0
+12 V relay open, learning 8.93 11.99964 0.0
+12 V relay open, learning 9.13 11.99963 0.0
+12 V relay open, learning 9.33 11.99971 0.0
+12 V relay open, learning 9.54 11.99966 0.0
+12 V relay open, learning 9.74 11.99952 0.0
+12 V relay open, learning 9.94 11.99968 0.0
+12 V relay open, learning 10.15 11.99961 0.0
+12 V relay open, learning 10.35 11.99959 0.0
+12 V relay open, learning 10.55 11.99960 0.0
+12 V relay open, learning 10.76 11.99962 0.0
+12 V relay open, learning 10.96 11.99971 0.0
+12 V relay open, learning 11.16 11.99975 0.0
+12 V relay open, learning 11.37 11.99963 0.0
+12 V relay open, learning 11.57 11.99954 0.0
+12 V relay open, learning 11.77 11.99967 0.0
+12 V relay open, learning 11.97 11.99970 0.0
+12 V relay open, learning 12.18 11.99975 0.0
+12 V relay open, learning 12.38 11.99960 0.0
+12 V relay open, learning 12.59 11.99938 0.0
+12 V relay open, learning 12.79 11.99972 0.0
+12 V relay open, learning 12.99 11.99977 0.0
+12 V relay open, learning 13.19 11.99965 0.0
+12 V relay open, learning 13.40 11.99974 0.0
+12 V relay open, learning 13.60 11.99982 0.0
+12 V relay open, learning 13.81 11.99982 0.0
+12 V relay open, learning 14.01 11.99971 0.0
+12 V relay open, learning 14.21 11.99957 0.0
+12 V relay open, learning 14.41 11.99977 0.0
+12 V relay open, learning 14.62 11.99984 0.0
+12 V relay open, learning 14.82 11.99980 0.0
+12 V relay open, learning 15.02 11.99971 0.0
+12 V relay open, learning 15.23 11.99969 0.0
+12 V relay open, learning 15.43 11.99962 0.0
+12 V relay open, learning 15.63 11.99986 0.0
+12 V relay open, learning 15.84 11.99970 0.0
+12 V relay open, learning 16.04 11.99965 0.0
+12 V relay open, learning 16.24 11.99967 0.0
+12 V relay open, learning 16.45 11.99958 0.0
+12 V relay open, learning 16.65 11.99962 0.0
+12 V relay open, learning 16.85 11.99971 0.0
+12 V relay open, learning 17.06 11.99960 0.0
+12 V relay open, learning 17.26 11.99958 0.0
+12 V relay open, learning 17.47 11.99941 0.0
+12 V relay open, learning 17.67 11.99950 0.0
+12 V relay open, learning 17.87 11.99949 0.0
+12 V relay open, learning 18.07 11.99952 0.0
+12 V relay open, learning 18.28 11.99956 0.0
+12 V relay open, learning 18.48 11.99949 0.0
+12 V relay open, learning 18.68 11.99960 0.0
+12 V relay open, learning 18.89 11.99963 0.0
+12 V relay open, learning 19.09 11.99942 0.0
+12 V relay open, learning 19.29 11.99947 0.0
+12 V relay open, learning 19.50 11.99943 0.0
+12 V relay open, learning 19.70 11.99942 0.0
+12 V relay open, learning 19.90 11.99947 0.0
+12 V relay open, learning 20.11 11.99944 0.0
+12 V relay open, learning 20.31 11.99952 0.0
+12 V relay open, learning 20.51 11.99952 0.0
+12 V relay open, learning 20.72 11.99947 0.0
+12 V relay open, learning 20.92 11.99957 0.0
+12 V relay open, learning 21.12 11.99958 0.0
+12 V relay open, learning 21.33 11.99958 0.0
+12 V relay open, learning 21.53 11.99947 0.0
+12 V relay open, learning 21.73 11.99965 0.0
+12 V relay open, learning 21.94 11.99954 0.0
+12 V relay open, learning 22.14 11.99951 0.0
+12 V relay open, learning 22.34 11.99962 0.0
+12 V relay open, learning 22.55 11.99965 0.0
+12 V relay open, learning 22.75 11.99955 0.0
+12 V relay open, learning 22.95 11.99963 0.0
+12 V relay open, learning 23.16 11.99969 0.0
+12 V relay open, learning 23.36 11.99965 0.0
+12 V relay open, learning 23.56 11.99953 0.0
+12 V relay open, learning 23.77 11.99957 0.0
+12 V relay open, learning 23.97 11.99937 0.0
+12 V relay open, learning 24.17 11.99932 0.0
+12 V relay open, learning 24.38 11.99945 0.0
+12 V relay open, learning 24.58 11.99965 0.0
+12 V relay open, learning 24.78 11.99958 0.0
+12 V relay open, learning 24.99 11.99953 0.0
+12 V relay open, learning 25.19 11.99941 0.0
+12 V relay open, learning 25.39 11.99961 0.0
+12 V relay open, learning 25.60 11.99951 0.0
+12 V relay open, learning 25.80 11.99963 0.0
+12 V relay open, learning 26.00 11.99962 0.0
+12 V relay open, learning 26.21 11.99967 0.0
+12 V relay open, learning 26.41 11.99963 0.0
+12 V relay open, learning 26.61 11.99965 0.0
+12 V relay open, learning 26.82 11.99979 0.0
+12 V relay open, learning 27.02 11.99965 0.0
+12 V relay open, learning 27.22 11.99939 0.0
+12 V relay open, learning 27.43 11.99935 0.0
+12 V relay open, learning 27.63 11.99936 0.0
+12 V relay open, learning 27.83 11.99934 0.0
+12 V relay open, learning 28.04 11.99924 0.0
+12 V relay open, learning 28.24 11.99946 0.0
+12 V relay open, learning 28.44 11.99956 0.0
+12 V relay open, learning 28.65 11.99957 0.0
+12 V relay open, learning 28.85 11.99961 0.0
+12 V relay open, learning 29.05 11.99971 0.0
+12 V relay open, learning 29.26 11.99955 0.0
+12 V relay open, learning 29.46 11.99965 0.0
+12 V relay open, learning 29.66 11.99949 0.0
+12 V relay open, learning 29.86 11.99968 0.0
+12 V relay open, learning 30.07 11.99952 0.0
+12 V relay open, learning 30.27 11.99947 0.0
+12 V relay open, learning 30.48 11.99948 0.0
+12 V relay open, learning 30.68 11.99944 0.0
+12 V relay open, learning 30.88 11.99954 0.0
+12 V relay open, learning 31.08 11.99957 0.0
+12 V relay open, learning 31.29 11.99960 0.0
+12 V relay open, learning 31.49 11.99955 0.0
+12 V relay open, learning 31.69 11.99955 0.0
+12 V relay open, learning 31.90 11.99953 0.0
+12 V relay open, learning 32.10 11.99963 0.0
+12 V relay open, learning 32.30 11.99956 0.0
+12 V relay open, learning 32.51 11.99944 0.0
+12 V relay open, learning 32.71 11.99946 0.0
+12 V relay open, learning 32.92 11.99959 0.0
+12 V relay open, learning 33.12 11.99963 0.0
+12 V relay open, learning 33.32 11.99954 0.0
+12 V relay open, learning 33.52 11.99949 0.0
+12 V relay open, learning 33.73 11.99945 0.0
+12 V relay open, learning 33.93 11.99934 0.0
+12 V relay open, learning 34.13 11.99943 0.0
+12 V relay open, learning 34.34 11.99928 0.0
+12 V relay open, learning 34.54 11.99956 0.0
+12 V relay open, learning 34.74 11.99960 0.0
+12 V relay open, learning 34.95 11.99967 0.0
+12 V relay open, learning 35.15 11.99963 0.0
+12 V relay open, learning 35.35 11.99955 0.0
+12 V relay open, learning 35.56 11.99956 0.0
+12 V relay open, learning 35.76 11.99962 0.0
+12 V relay open, learning 35.96 11.99956 0.0
+12 V relay open, learning 36.17 11.99949 0.0
+12 V relay open, learning 36.37 11.99961 0.0
+12 V relay open, learning 36.57 11.99951 0.0
+12 V relay open, learning 36.78 11.99971 0.0
+12 V relay open, learning 36.98 11.99954 0.0
+12 V relay open, learning 37.18 11.99968 0.0
+12 V relay open, learning 37.39 11.99940 0.0
+12 V relay open, learning 37.59 11.99955 0.0
+12 V relay open, learning 37.79 11.99963 0.0
+12 V relay open, learning 38.00 11.99965 0.0
+12 V relay open, learning 38.20 11.99966 0.0
+12 V relay open, learning 38.40 11.99962 0.0
+12 V relay open, learning 38.61 11.99967 0.0
+12 V relay open, learning 38.81 11.99953 0.0
+12 V relay open, learning 39.01 11.99945 0.0
+12 V relay open, learning 39.22 11.99954 0.0
+12 V relay open, learning 39.42 11.99956 0.0
+12 V relay open, learning 39.62 11.99951 0.0
+12 V relay open, learning 39.83 11.99960 0.0
+12 V relay open, learning 40.03 11.99957 0.0
+12 V relay open, learning    V 11.9996  last 2 s     +0.0 nA  min     +0.0 max     +0.0  n 197
+cal show zl
+  cal ok #33 date 20261216
+  vset +0 ppm  -12000
+  ldo  -685 ppm  -71
+  ads0 +1585 ppm  -261
+  ads1 +1399 ppm  -356
+  ads2 +0 ppm  +0
+  ads3 +0 ppm  +0
+  low  +24357 ppm  +128
+  mid  -7071 ppm  +15439
+  high -7311 ppm  +2120
+  iset uA 4015 12324 102779 999522 2994447
+  vt on #25  at on #24  lt on #16  cap on #13  zf off #1
+  auto-zero: low -6 nA  mid -1489 nA  high -127 uA, all ranges 1207 ms, settled 4402 ms after start
+  zero-load nA at OUT+: V low mid high fine | live low mid high (learned 102933)
+   0  0.000  -2832  14224 2994176     0
+     live      0      0      0
+   1  0.500  -2976   3504 2164736     0
+     live    -63      0      0
+   2  1.000  -2064  -5456 1260544     0
+     live    -22      0      0
+   3  1.500    224  -6832 193536     0
+     live      0      0      0
+   4  2.000   4784  -4416 -734208     0
+     live      0      0      0
+   5  2.400   9072   1472 -1505280     0
+     live      0      0      0
+   6  2.500  10128   3200 -1607680     0
+     live      0      0      0
+   7  2.600  10656   2336 -1843200     0
+     live      0      0      0
+   8  2.700  10896   3648 -2043904     0
+     live      0      0      0
+   9  2.800  11392   2432 -2214912     0
+     live      0      0      0
+  10  2.900  12272   1968 -2413568     0
+     live      0      0      0
+  11  3.000  13408   6256 -2545664     0
+     live      0      0      0
+  12  3.100  14608   9632 -2810880     0
+     live      0      0      0
+  13  3.200  15840  11216 -2963456     0
+     live      0      0      0
+  14  3.250  16368  11376 -2905088     0
+     live      0      0      0
+  15  3.280  16768  12880 -3084288     0
+     live      0      0      0
+  16  3.283  16832  14352 -3079168     0
+     live      0      0      0
+  17  3.286  16864  12592 -3044352     0
+     live      0      0      0
+  18  3.290  16880  14624 -3053568     0
+     live      0      0      0
+  19  3.295  16912  14544 -3023872     0
+     live      0      0      0
+  20  3.300  62400 148016 -2755584     0
+     live      0      0      0
+  21  3.310  62416 144800 -2989056     0
+     live      0      0      0
+  22  3.320  62416 144912 -2860032     0
+     live      0      0      0
+  23  3.350  62528 145712 -2960384     0
+     live      0      0      0
+  24  3.400  62784 144576 -3023872     0
+     live      0      0      0
+  25  3.600  63648 142512 -3421184     0
+     live      0      0      0
+  26  4.000  65888 143904 -4125696     0
+     live      0      0      0
+  27  4.500  67456 135312 -5079040     0
+     live      0      0      0
+  28  4.800  70544 143152 -5572608     0
+     live    -68      0      0
+  29  5.000  72128 141120 -5938176     0
+     live     39      0      0
+  30  5.500  73520 137104 -6705152     0
+     live      0      0      0
+  31  6.000  74464 127664 -7648256     0
+     live      0      0      0
+  32  6.500  75248 123168 -8363008     0
+     live      0      0      0
+  33  7.000  76032 115856 -9111552     0
+     live      0      0      0
+  34  7.500  76976 111984 -9980928     0
+     live      0      0      0
+  35  8.000  77808 103216 -10749952     0
+     live      0      0      0
+  36  8.500  78704  97200 -11614208     0
+     live      0      0      0
+  37  9.000  79376  92112 -12270592     0
+     live      0      0      0
+  38  9.500  80208  85216 -13039616     0
+     live      0      0      0
+  39 10.000  81056  81536 -13879296     0
+     live      0      0      0
+  40 10.500  82016  74288 -14522368     0
+     live      0      0      0
+  41 11.000  82656  67104 -15163392     0
+     live      0      0      0
+  42 11.500  83632  58976 -15964160     0
+     live    -65      0      0
+  43 12.000  84464  55280 -16659456     0
+     live   -186      0      0
+  44 12.500  85296  49552 -17182720     0
+     live      0      0      0
+  45 13.000  86128  41280 -17911808     0
+     live      0      0      0
+  46 13.500  87040  36736 -18512896     0
+     live      0      0      0
+  47 14.000  87792  32720 -19060736     0
+     live      0      0      0
+  48 14.500  88560  25536 -19799040     0
+     live      0      0      0
+  49 15.000  89424  21664 -20364288     0
+     live      0      0      0
+  50 15.200  89664  18224 -20716544     0
+     live      0      0      0
+  jump seg 19 hi 1 ref -475 d 0 flips 0 ok 1 quiet 2 uv 11998730 seen 154375 low 154302 settled 146858
+> ['  zero-load nA at OUT+: V low mid high fine | live low mid high (learned 102933)']
+12 V relay CLOSED 0.20 11.99943 -159.0
+12 V relay CLOSED 0.40 11.99945 -17.0
+12 V relay CLOSED 0.60 12.00011 -1.0
+12 V relay CLOSED 0.81 12.00001 19.0
+12 V relay CLOSED 1.01 12.00013 -63.0
+12 V relay CLOSED 1.22 12.00014 10.0
+12 V relay CLOSED 1.42 12.00009 -116.0
+12 V relay CLOSED 1.62 11.99995 -1.0
+12 V relay CLOSED 1.82 12.00032 0.0
+12 V relay CLOSED 2.03 12.00033 0.0
+12 V relay CLOSED 2.23 12.00029 -93.0
+12 V relay CLOSED 2.44 12.00032 -60.0
+12 V relay CLOSED 2.64 12.00038 -31.0
+12 V relay CLOSED 2.84 12.00036 -10.0
+12 V relay CLOSED 3.05 12.00023 99.0
+12 V relay CLOSED 3.25 12.00027 -86.0
+12 V relay CLOSED 3.45 12.00018 51.0
+12 V relay CLOSED 3.66 12.00021 21.0
+12 V relay CLOSED 3.86 12.00029 34.0
+12 V relay CLOSED 4.06 12.00012 -21.0
+12 V relay CLOSED 4.27 12.00026 -107.0
+12 V relay CLOSED 4.47 12.00036 -94.0
+12 V relay CLOSED 4.67 12.00037 -62.0
+12 V relay CLOSED 4.88 12.00008 -95.0
+12 V relay CLOSED 5.08 12.00019 -32.0
+12 V relay CLOSED 5.28 12.00015 -87.0
+12 V relay CLOSED 5.49 12.00018 -42.0
+12 V relay CLOSED 5.69 12.00006 -20.0
+12 V relay CLOSED 5.89 12.00022 -60.0
+12 V relay CLOSED 6.10 12.00022 78.0
+12 V relay CLOSED 6.30 12.00026 -77.0
+12 V relay CLOSED 6.50 12.00018 7.0
+12 V relay CLOSED 6.71 12.00027 -113.0
+12 V relay CLOSED 6.91 12.00035 -84.0
+12 V relay CLOSED 7.11 12.00025 41.0
+12 V relay CLOSED 7.32 12.00025 -119.0
+12 V relay CLOSED 7.52 12.00013 -28.0
+12 V relay CLOSED 7.72 12.00013 -49.0
+12 V relay CLOSED 7.93 12.00015 -154.0
+12 V relay CLOSED 8.13 12.00020 -18.0
+12 V relay CLOSED 8.33 12.00032 -16.0
+12 V relay CLOSED 8.54 12.00014 -62.0
+12 V relay CLOSED 8.74 12.00021 5.0
+12 V relay CLOSED 8.94 12.00006 99.0
+12 V relay CLOSED 9.15 12.00013 -69.0
+12 V relay CLOSED 9.35 12.00012 -130.0
+12 V relay CLOSED 9.55 12.00019 -8.0
+12 V relay CLOSED 9.76 12.00008 82.0
+12 V relay CLOSED 9.96 12.00026 -6.0
+12 V relay CLOSED 10.16 12.00024 -90.0
+12 V relay CLOSED 10.37 12.00017 -147.0
+12 V relay CLOSED 10.57 12.00020 -14.0
+12 V relay CLOSED 10.77 12.00033 129.0
+12 V relay CLOSED 10.98 12.00018 -70.0
+12 V relay CLOSED 11.18 12.00026 4.0
+12 V relay CLOSED 11.38 12.00033 -88.0
+12 V relay CLOSED 11.59 12.00023 58.0
+12 V relay CLOSED 11.79 11.99994 -19.0
+12 V relay CLOSED 11.99 12.00010 -178.0
+12 V relay CLOSED 12.20 12.00021 -2.0
+12 V relay CLOSED 12.40 12.00021 -83.0
+12 V relay CLOSED 12.60 12.00017 -163.0
+12 V relay CLOSED 12.81 12.00006 -4.0
+12 V relay CLOSED 13.01 12.00011 45.0
+12 V relay CLOSED 13.22 12.00013 -67.0
+12 V relay CLOSED 13.42 12.00003 -41.0
+12 V relay CLOSED 13.62 12.00017 -42.0
+12 V relay CLOSED 13.83 12.00018 52.0
+12 V relay CLOSED 14.03 12.00000 -34.0
+12 V relay CLOSED 14.23 12.00029 34.0
+12 V relay CLOSED 14.43 12.00027 -66.0
+12 V relay CLOSED 14.64 12.00021 -158.0
+12 V relay CLOSED 14.84 12.00016 25.0
+12 V relay CLOSED 15.05 12.00012 -155.0
+12 V relay CLOSED 15.25 12.00015 74.0
+12 V relay CLOSED 15.45 12.00013 -18.0
+12 V relay CLOSED 15.65 12.00010 -6.0
+12 V relay CLOSED 15.86 12.00004 -84.0
+12 V relay CLOSED 16.06 11.99995 -168.0
+12 V relay CLOSED 16.27 12.00006 -113.0
+12 V relay CLOSED 16.47 12.00013 -89.0
+12 V relay CLOSED 16.67 12.00004 -31.0
+12 V relay CLOSED 16.88 12.00018 52.0
+12 V relay CLOSED 17.08 12.00033 -20.0
+12 V relay CLOSED 17.28 12.00013 -110.0
+12 V relay CLOSED 17.49 12.00014 -86.0
+12 V relay CLOSED 17.69 12.00019 -37.0
+12 V relay CLOSED 17.89 12.00000 -57.0
+12 V relay CLOSED 18.10 12.00025 -87.0
+12 V relay CLOSED 18.30 12.00019 -2.0
+12 V relay CLOSED 18.50 12.00008 -134.0
+12 V relay CLOSED 18.71 12.00020 -53.0
+12 V relay CLOSED 18.91 12.00017 -93.0
+12 V relay CLOSED 19.11 12.00017 -167.0
+12 V relay CLOSED 19.32 12.00021 -212.0
+12 V relay CLOSED 19.52 12.00013 1.0
+12 V relay CLOSED 19.72 12.00017 -2.0
+12 V relay CLOSED 19.93 12.00001 -31.0
+12 V relay CLOSED 20.13 12.00020 -36.0
+12 V relay CLOSED            V 12.0002  last 2 s    -74.2 nA  min   -212.0 max   +129.0  n 99
+12 V relay open again 0.18 12.00021 0.0
+12 V relay open again 0.38 12.00022 0.0
+12 V relay open again 0.59 12.00006 0.0
+12 V relay open again 0.79 12.00019 0.0
+12 V relay open again 0.99 12.00023 0.0
+12 V relay open again 1.20 12.00017 0.0
+12 V relay open again 1.40 12.00011 0.0
+12 V relay open again 1.60 12.00005 0.0
+12 V relay open again 1.81 12.00019 0.0
+12 V relay open again 2.01 12.00026 0.0
+12 V relay open again 2.21 12.00023 0.0
+12 V relay open again 2.42 12.00019 0.0
+12 V relay open again 2.62 12.00020 0.0
+12 V relay open again 2.82 12.00022 0.0
+12 V relay open again 3.03 12.00011 0.0
+12 V relay open again 3.23 12.00010 0.0
+12 V relay open again 3.43 12.00028 0.0
+12 V relay open again 3.64 12.00033 0.0
+12 V relay open again 3.84 12.00026 0.0
+12 V relay open again 4.04 12.00014 0.0
+12 V relay open again        V 12.0001  last 2 s     +0.0 nA  min     +0.0 max     +0.0  n 20
+fault 0,"No fault"
