@@ -1,6 +1,6 @@
 # F21 short guard and supply-drop fault
 
-F22 (LDO power limit, 5 W) was dropped 12-14 and approved by the owner 12-17. Written: `ProtectLogic::PowerLimit`, `Setpoints::isetCap`, console `power`, screen mode CP, SCPI questionable bit 3. Result: HW26 26.103. The rest of this report is about F21.
+F22 (LDO power limit, 5 W) was dropped 12-14 and approved by the owner 12-17. Written: `ProtectLogic::PowerLimit`, `Setpoints::isetCap`, console `power`, screen mode CP, SCPI questionable bit 3. Bench: PASS, HW26 26.104. The rest of this report is about F21.
 
 ## What was built
 - **Changed 12-17 (owner, HW26 26.99)**: 5 ms over the limit + 15 mA (`CFG_ILIM_TRIP_SLOW_US`), 1 ms over the limit + 0.5 A (`CFG_ILIM_FAST_MA`). The limit is the calibrated one. The 1 ms figures below are the first version.

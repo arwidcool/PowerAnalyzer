@@ -9,7 +9,7 @@ try:
     for c in ("vout 0", "k1 0", "sense 0", "range auto"): cmd(c)
     up(); cmd(f"iset ma {SET}"); t = trips()
     for v in map(float, A[2:]):
-        KP("cv_set", v); cmd(f"vout {v + 1:.2f}"); time.sleep(.5); KP("load_on", "true"); time.sleep(3)
+        KP("cv_set", v); cmd(f"vout {v + 2.5:.2f}"); time.sleep(.5); KP("load_on", "true"); time.sleep(3)
         a = amps(); o = one(cmd("ads", .5, None)); p = one(cmd("power", .4, None)); t2 = trips()
         m = re.search(r"current limit (\d+) of", p); lim = int(m[1]) if m else -1; ok = t2 == t and abs(a - lim) < 10 + lim * .01; n += 1; good += ok
         print(f"KP {v} V: Keithley {a:8.1f} mA", "ok" if ok else "FAIL", "|", p[:150], "|", o[:120], flush=True)

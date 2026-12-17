@@ -1,0 +1,48 @@
+  1.1 s  5.852 W  limit 1499 mA  count 5  Keithley    -0.0 mA, KORAD 0.386 A
+  1.4 s  5.020 W  limit 1295 mA  count 5  
+  1.7 s  5.007 W  limit 1291 mA  count 5  
+  2.0 s  5.005 W  limit 1291 mA  count 5  
+  2.3 s  5.005 W  limit 1291 mA  count 5  
+  2.6 s  5.005 W  limit 1291 mA  count 5  
+  3.6 s  5.004 W  limit 1291 mA  count 5  Keithley  1291.6 mA, KORAD 0.385 A
+  3.9 s  5.005 W  limit 1291 mA  count 5  
+  4.2 s  5.004 W  limit 1291 mA  count 5  
+  4.5 s  ? W  limit ? mA  count 5  
+  4.8 s  5.004 W  limit 1291 mA  count 5  
+  5.1 s  5.004 W  limit 1291 mA  count 5  
+  6.1 s  5.004 W  limit 1291 mA  count 5  Keithley  1291.6 mA, KORAD 0.385 A
+  6.4 s  5.005 W  limit 1291 mA  count 5  
+  6.7 s  ? W  limit ? mA  count 5  
+  7.0 s  5.005 W  limit 1291 mA  count 5  
+  7.3 s  5.004 W  limit 1291 mA  count 5  
+  7.6 s  5.005 W  limit 1291 mA  count 5  
+  8.6 s  5.005 W  limit 1291 mA  count 5  Keithley  1291.6 mA, KORAD 0.384 A
+  8.9 s  5.005 W  limit 1291 mA  count 5  
+  9.2 s  ? W  limit ? mA  count 5  
+  9.5 s  5.005 W  limit 1291 mA  count 5  
+  9.8 s  ? W  limit ? mA  count 5  
+ 10.2 s  5.005 W  limit 1291 mA  count 5  
+ 11.2 s  5.005 W  limit 1291 mA  count 5  Keithley  1291.6 mA, KORAD 0.385 A
+ 11.5 s  5.005 W  limit 1291 mA  count 5  
+ 11.8 s  5.005 W  limit 1291 mA  count 5  
+ 12.1 s  5.005 W  limit 1291 mA  count 5  
+ 12.4 s  5.005 W  limit 1291 mA  count 5  
+ 12.7 s  5.005 W  limit 1291 mA  count 5  
+ 13.8 s  5.004 W  limit 1291 mA  count 5  Keithley  1291.5 mA, KORAD 0.384 A
+ 14.1 s  5.005 W  limit 1291 mA  count 5  
+ 14.4 s  5.004 W  limit 1291 mA  count 5  
+ 14.7 s  5.004 W  limit 1291 mA  count 5  
+ 15.0 s  5.005 W  limit 1291 mA  count 5  
+ 15.3 s  5.005 W  limit 1291 mA  count 5  
+ 16.3 s  5.004 W  limit 1291 mA  count 5  Keithley  1291.5 mA, KORAD 0.384 A
+ 16.6 s  5.004 W  limit 1291 mA  count 5  
+ 16.9 s  5.005 W  limit 1291 mA  count 5  
+ 17.2 s  5.005 W  limit 1291 mA  count 5  
+ 17.5 s  5.005 W  limit 1291 mA  count 5  
+ 17.8 s  5.004 W  limit 1291 mA  count 5  
+ 18.9 s  5.005 W  limit 1291 mA  count 5  Keithley  1291.4 mA, KORAD 0.384 A
+ 19.2 s  5.004 W  limit 1291 mA  count 5  
+ 19.5 s  5.004 W  limit 1291 mA  count 5  
+ 19.8 s  5.004 W  limit 1291 mA  count 5  
+ 20.1 s  5.004 W  limit 1291 mA  count 5  
+trips 0 | ads > AIN0 SENSE_DIV 0.115923 V SENSE+ 0.927384 V AIN1 OUT_DIV 0.115806 V OUT+ 0.926448 V AIN2 SENSE- 1.637812 V AIN3 +2.5_VREF 2.
