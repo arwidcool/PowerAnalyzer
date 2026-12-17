@@ -17,6 +17,10 @@ def rx():
         fo.write(d); nb[0]+=len(d)
 th=threading.Thread(target=rx,daemon=True)
 sc.sendall(b"ACQ ON\n"); time.sleep(.3); th.start(); t0=time.time()
+time.sleep(1.0)
+if nb[0]==0:
+    stop[0]=True; print("NO STREAM DATA in 1 s: stopped before any step",flush=True); sys.exit(1)
+t0=time.time()
 try:
     for t,kind,txt in steps:
         while time.time()-t0<t: time.sleep(.005)
