@@ -20,16 +20,16 @@ inline uint32_t maForIsetCode(uint32_t code)
     return ccUv > CFG_CC_ZERO_UV ? (ccUv - CFG_CC_ZERO_UV) / CFG_CC_UV_PER_MA : 0u;
 }
 
-/** F21: over the limit by the margin for CFG_ILIM_TRIP_MS in a row. */
+/** F21: over the limit by the margin for CFG_ILIM_TRIP_SLOW_US in a row, or by CFG_ILIM_FAST_MA for CFG_ILIM_TRIP_MS. */
 struct FoldTrip {
-    bool     over;
-    uint32_t firstUs, lastUs;
+    bool     over, fast;
+    uint32_t firstUs, fastUs, lastUs;
     bool     hold;
     uint32_t holdUntilUs;
     bool     haveRef;
     uint32_t refMa;
 
-    void reset() { over = false; hold = false; haveRef = false; }
+    void reset() { over = false; fast = false; hold = false; haveRef = false; }
 
     /** One current reading. True when the guard trips. */
     bool sample(uint32_t nowUs, uint32_t ma, uint32_t limitMa)
@@ -39,28 +39,39 @@ struct FoldTrip {
             holdUntilUs = nowUs + CFG_ILIM_HOLDOFF_US;
             refMa       = limitMa;
             over        = false;
+            fast        = false;
         } else if (!haveRef || limitMa > refMa) {
             refMa   = limitMa;
             haveRef = true;
         }
         if (hold && (int32_t)(nowUs - holdUntilUs) < 0) {
             over = false;
+            fast = false;
             return false;
         }
         hold = false;
         if (ma <= limitMa + CFG_ILIM_TRIP_MARGIN_MA) {
             over = false;
+            fast = false;
             return false;
         }
         if (over && (uint32_t)(nowUs - lastUs) > CFG_ILIM_MAX_GAP_US) {
             over = false;
+            fast = false;
         }
         if (!over) {
             over    = true;
             firstUs = nowUs;
         }
         lastUs = nowUs;
-        return (uint32_t)(nowUs - firstUs) >= CFG_ILIM_TRIP_MS * 1000u;
+        if (ma <= limitMa + CFG_ILIM_FAST_MA) {
+            fast = false;
+        } else if (!fast) {
+            fast   = true;
+            fastUs = nowUs;
+        }
+        return (uint32_t)(nowUs - firstUs) >= CFG_ILIM_TRIP_SLOW_US ||
+               (fast && (uint32_t)(nowUs - fastUs) >= CFG_ILIM_TRIP_MS * 1000u);
     }
 };
 

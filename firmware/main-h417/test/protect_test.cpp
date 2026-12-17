@@ -24,28 +24,41 @@ int main()
         printf("code %u -> %u mA (want %u)\n", c, v, ma);
         CHECK(v + 2u >= ma && v <= ma + 2u);
     }
+    const int kSlow = (int)CFG_ILIM_TRIP_SLOW_US;
     // trip timing, 100 us and 250 us sampling
     for (uint32_t per : {100u, 250u}) {
         FoldTrip f; f.reset(); uint32_t t = 5000;
-        int r = run(f, t, per, 3000, 67, 1);                       // short: 67 mA on a 1 mA limit
+        int r = run(f, t, per, 8000, 67, 1);                       // small overload: 67 mA on a 1 mA limit
         printf("period %u: trip at %d us\n", per, r);
+        CHECK(r >= kSlow && r < kSlow + (int)per);
+        f.reset(); t = 5000;
+        r = run(f, t, per, 8000, 502, 1);                          // over by more than 0.5 A: 1 ms
         CHECK(r >= 1000 && r < (int)(1000 + per));
         f.reset(); t = 5000;
-        CHECK(run(f, t, per, 500, 67, 1) == -1);                    // 0.5 ms spike
+        r = run(f, t, per, 8000, 501, 1);                          // just 0.5 A over: the long time
+        CHECK(r >= kSlow && r < kSlow + (int)per);
+        f.reset(); t = 5000;                                       // hard 0.5 ms, small 3 ms, then hard: 1 ms from there
+        CHECK(run(f, t, per, 500, 3000, 50) == -1); CHECK(run(f, t, per, 3000, 190, 50) == -1);
+        r = run(f, t, per, 8000, 3000, 50); CHECK(r >= 1000 && r < (int)(1000 + per));
+        f.reset(); t = 5000;                                       // 26.92: spike, gap, 2 ms overshoot: no trip
+        CHECK(run(f, t, per, 500, 3000, 50) == -1); CHECK(run(f, t, per, 4500, 9, 50) == -1); CHECK(run(f, t, per, 2000, 190, 50) == -1);
+        CHECK(run(f, t, per, 5000, 50, 50) == -1);
+        f.reset(); t = 5000;
+        CHECK(run(f, t, per, 4000, 67, 1) == -1);                   // 4 ms spike
         CHECK(run(f, t, per, 2000, 5, 1) == -1);                    // back under: reset
-        CHECK(run(f, t, per, 500, 67, 1) == -1);                    // second 0.5 ms spike, no accumulation
+        CHECK(run(f, t, per, 4000, 67, 1) == -1);                   // second 4 ms spike, no accumulation
         f.reset();
         CHECK(run(f, t, per, 5000, 16, 1) == -1);                   // margin 15 mA: 16 mA over 1 = at margin edge
         CHECK(run(f, t, per, 5000, 15, 1) == -1);                   // under the margin
-        CHECK(run(f, t, per, 3000, 17, 1) >= 1000);                 // just over: trips
+        CHECK(run(f, t, per, 8000, 17, 1) >= kSlow);                 // just over: trips
     }
     // gap restarts the count
-    { FoldTrip f; f.reset(); uint32_t t = 0; f.sample(t, 67, 1); t += 900; CHECK(!f.sample(t, 67, 1)); t += 1000; CHECK(!f.sample(t, 67, 1)); }
+    { FoldTrip f; f.reset(); uint32_t t = 0; f.sample(t, 967, 1); t += 900; CHECK(!f.sample(t, 967, 1)); t += 1000; CHECK(!f.sample(t, 967, 1)); }
     // limit lowered: hold-off, then trips
     { FoldTrip f; f.reset(); uint32_t t = 0; CHECK(run(f, t, 250, 100, 500, 3000) == -1);
       int r = run(f, t, 250, 20000, 500, 100); printf("limit drop: trip at %d us\n", r); CHECK(r >= (int)CFG_ILIM_HOLDOFF_US + 1000 - 250); }
     // wrap of the microsecond counter
-    { FoldTrip f; f.reset(); uint32_t t = 0xFFFFFC00u; int r = run(f, t, 250, 3000, 67, 1); CHECK(r >= 1000 && r < 1250); }
+    { FoldTrip f; f.reset(); uint32_t t = 0xFFFFFC00u; int r = run(f, t, 250, 8000, 67, 1); CHECK(r >= kSlow && r < kSlow + 250); }
     // supply threshold with hysteresis
     { SupplyLow s = {}; CHECK(!s.update(24000)); CHECK(!s.update(17000)); CHECK(s.update(16999)); CHECK(s.update(17400));
       CHECK(s.update(17499)); CHECK(!s.update(17500)); CHECK(!s.update(17100)); CHECK(s.update(16000)); }

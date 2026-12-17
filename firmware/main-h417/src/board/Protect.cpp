@@ -69,6 +69,7 @@ void foldTrip(uint32_t ma, uint32_t limitMa)
 void supplyTrip(const char *why)
 {
     safeOrder();
+    Acq::keepTrip();
     SourceEnable::lmr(false);
     s_supplyTrips++;
     s_latched = false;
@@ -119,8 +120,9 @@ PA_COLD void cmdFold(uint8_t argc, char **argv)
         s_foldOn = argv[1][0] == '1';
         s_fold.reset();
     }
-    Debug::printf("  fold %s, trip over limit + %u mA for %u ms, trips %lu, reads %lu, max gap %lu us%s\r\n",
-                  s_foldOn ? "on" : "off", (unsigned)CFG_ILIM_TRIP_MARGIN_MA, (unsigned)CFG_ILIM_TRIP_MS,
+    Debug::printf("  fold %s, trip over limit + %u mA for %u ms, + %u mA for %u ms, trips %lu, reads %lu, max gap %lu us%s\r\n",
+                  s_foldOn ? "on" : "off", (unsigned)CFG_ILIM_TRIP_MARGIN_MA, (unsigned)(CFG_ILIM_TRIP_SLOW_US / 1000u),
+                  (unsigned)CFG_ILIM_FAST_MA, (unsigned)CFG_ILIM_TRIP_MS,
                   (unsigned long)s_foldTrips, (unsigned long)s_foldSamples, (unsigned long)s_foldMaxGapUs,
                   Protect::foldArmed() ? ", armed" : "");
 }
@@ -157,7 +159,7 @@ void Protect::foldSample(uint32_t nowUs, uint32_t ua)
     s_foldMean.add((int32_t)ua, nowUs - s_foldMeanUs);
     s_foldMeanUs      = nowUs;
     const uint32_t ma = (s_foldMean.ua() + 500u) / 1000u;
-    const uint32_t limit = ProtectLogic::maForIsetCode(Setpoints::isetCode());
+    const uint32_t limit = Setpoints::limitMa();
     const bool charging = SourceEnable::cosOn() && Setpoints::rampCurrent(nowUs, ma, limit);   /* guard on or off */
     if (!foldArmed()) {
         s_fold.reset();

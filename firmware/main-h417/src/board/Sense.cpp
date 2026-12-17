@@ -104,7 +104,7 @@ void onScan(bool ok, void *)
 bool limiting()
 {
     uint32_t       ma;
-    const uint32_t lim = ProtectLogic::maForIsetCode(Setpoints::isetCode());
+    const uint32_t lim = Setpoints::limitMa();
     return OutCurrent::avgMa(ma, 50u) && ma != 0u && ma + lim / CFG_VTRIM_CC_DIV >= lim;
 }
 

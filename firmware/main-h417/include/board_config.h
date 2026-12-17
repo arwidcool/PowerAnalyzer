@@ -511,7 +511,9 @@
 /*  F22 was dropped by the owner 2026-12-14                      */
 /* ============================================================ */
 #define CFG_ILIM_TRIP_MARGIN_MA    15u   /* over the applied limit by more than this: counts [I] CC offset is +3 mA (S9.1b) */
-#define CFG_ILIM_TRIP_MS            1u   /* ... for this long: trip. The CC loop needs up to 1 ms to take over (S11 11.1) */
+#define CFG_ILIM_TRIP_SLOW_US    5000u   /* ... for this long: trip. A load that snaps on overshoots the limit for over 1 ms (26.92). Owner 12-17 */
+#define CFG_ILIM_FAST_MA          500u   /* over the limit by more than this: a hard overload */
+#define CFG_ILIM_TRIP_MS            1u   /* ... trips after this. The CC loop needs up to 1 ms to take over (S11 11.1) */
 #define CFG_ILIM_SAMPLE_US        250u   /* stream off only: IN2 read period while the guard is armed, the ADC is shared with OVP */
 #define CFG_ILIM_AVG_SHIFT         8u   /* guard filter, 256 us: CC loop ripple is no short. Every sample goes in as it lands */
 #define CFG_RAMP_RATE_US         250u   /* one ramp rate step per this: the output needs the time to answer the last one */

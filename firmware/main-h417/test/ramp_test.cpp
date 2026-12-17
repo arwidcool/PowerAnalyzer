@@ -90,8 +90,8 @@ int main()
 {
     for (double kp : {1.0, 3.0, 20.0}) {
         Out b = sim({100, 1000, 0, kp, 300, 15000, false, -1}, 60);
-        printf("kp %.1f  as built, 1000 uF, 100 mA: trip %.2f ms, peak %.0f mA (bench: trip, 371 mA)\n", kp, b.tripMs, b.peakMa);
-        CHECK(b.tripMs > 0);
+        printf("kp %.1f  as built, 1000 uF, 100 mA: trip %.2f ms, peak %.0f mA (bench, 1 ms guard: trip, 371 mA)\n", kp, b.tripMs, b.peakMa);
+        CHECK(b.tripMs < 0 && b.peakMa > 150);       // overshoots, but under 5 ms and 0.5 A over: the guard holds since 26.99
         for (double lim : {20., 100., 500., 3000.}) for (double cd : {0., 10., 100., 1000., 4700.}) for (double ld : {0., 0.5}) {
             const double r = ld > 0 ? 15.0 / (lim / 1000 * ld) : 0;
             const double ideal = (cd + 47) * 1e-6 * 14.7 / (lim / 1000 * (1 - ld)) * 1000;

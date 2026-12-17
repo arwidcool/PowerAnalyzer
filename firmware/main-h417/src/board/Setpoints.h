@@ -44,6 +44,7 @@ public:
     static bool     rampCurrent(uint32_t nowUs, uint32_t ma, uint32_t limitMa);   /* every reading with the LDO on. True: charging a capacitor */
     static uint16_t vsetTargetCode();   /* where the ramp is going */
     static uint16_t isetCode();
+    static uint32_t limitMa();    /* the current limit in real mA: what was asked for, or the law for a raw code */
 
     static const Console::Cmd cmds[];
     static const uint8_t      kCmdCount;

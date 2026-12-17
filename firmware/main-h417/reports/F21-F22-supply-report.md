@@ -3,6 +3,7 @@
 F22 dropped by owner 12-14 (he tries a lower buck minimum voltage on the bench). No F22 code or constants exist.
 
 ## What was built
+- **Changed 12-17 (owner, HW26 26.99)**: 5 ms over the limit + 15 mA (`CFG_ILIM_TRIP_SLOW_US`), 1 ms over the limit + 0.5 A (`CFG_ILIM_FAST_MA`). The limit is the calibrated one. The 1 ms figures below are the first version.
 - `include/board_config.h`: `CFG_ILIM_TRIP_MARGIN_MA` 15, `CFG_ILIM_TRIP_MS` 1, `CFG_ILIM_SAMPLE_US` 250, `CFG_ILIM_MAX_GAP_US`, `CFG_ILIM_HOLDOFF_US/_STEP_MA`, `CFG_SUPPLY_*` (LOW 17000 mV, HYST 500, PERIOD 10 ms, OK 5 ms, PG 30 ms). `CFG_CONSOLE_TABLES_MAX` 16 to 20 (the table was full).
 - `include/board_faults.h`, `src/v3f/board_faults.cpp`: `FAULT_ILIM_TRIP` 35 (arg mA), `FAULT_SUPPLY_DROP` 36 (arg 24 V input mV). Retained like the OVP trip: `Fault::raise` writes the retained store; `faults` shows both.
 - `src/board/ProtectLogic.h`: pure logic (host-testable). `src/board/Protect.h/.cpp`: console `fold [0|1]` (default on), `supply`.
