@@ -7,6 +7,7 @@
 #include "board/Cores.h"
 #include "board/I2c4.h"
 #include "board/OutCurrent.h"
+#include "board/CapModel.h"
 #include "board/Ovp.h"
 #include "board/Protect.h"
 #include "board/PumpMon.h"
@@ -130,6 +131,7 @@ void task()
     Cal::task(); lap("Cal");        /* S14: EEPROM, store, guided-cal capture */
     Adc51701::task(); lap("Adc51701");   /* before Ovp: a console 'adc' read goes first */
     Ovp::task(); lap("Ovp");
+    CapModel::task(); lap("CapModel");   /* after Ovp: its OUT+ */
     OutCurrent::task(); lap("OutCurrent");   /* after Ovp: a due OVP sample goes first */
     Protect::task(); lap("Protect");      /* F21 rides on OutCurrent reads; supply-drop watch */
     PumpMon::task(); lap("PumpMon");

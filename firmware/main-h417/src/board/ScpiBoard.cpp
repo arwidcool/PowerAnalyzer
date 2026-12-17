@@ -5,6 +5,8 @@
 
 #include "board/Acq.h"
 #include "board/Cal.h"
+#include "board/CapLogic.h"
+#include "board/CapModel.h"
 #include "board/ChargePump.h"
 #include "board/OutCurrent.h"
 #include "board/OutputSeq.h"
@@ -31,23 +33,14 @@ namespace {
 
 enum class M : uint8_t { Idle, Wait, Run, Done };
 
-struct Sum {
-    uint32_t n, sum;   /* codes of one channel: CFG_SCPI_APER_MAX_US of them fit 32 bits */
-};
 static_assert(CFG_SCPI_APER_MAX_US / 10u * (CFG_ACQ_SPS / 100000u) / 2u <= 65536u, "code sums in 32 bits");
 
 M             s_m = M::Idle;
 bool          s_mine, s_ok, s_over;
 uint32_t      s_measMs, s_lastMs, s_run, s_cur, s_end, s_frames;
-Sum           s_sum[4];   /* IN0..IN3 */
+Acq::Sum      s_sum[4];   /* IN0..IN3 */
+CapModel::Mark s_cap;     /* at the start of the aperture */
 ScpiDev::Meas s_res;
-
-/* Mean of a channel, nanovolts at the pin. */
-PA_COLD uint32_t meanNv(const Sum &s)
-{
-    const uint32_t q8 = ((s.sum / s.n) << 8) + ((s.sum % s.n) << 8) / s.n;   /* code with 8 more bits */
-    return (uint32_t)(((uint64_t)q8 * (CFG_VREF_UV * 1000ull)) >> 24);
-}
 
 /* MEAS volts: the fast ADC's table, then its warm-up drift, learned from the slow ADC that sets the output. The mean of
  * the MEAS readings behind one slow mean against that mean, only while the output stood still. */
@@ -88,33 +81,15 @@ PA_COLD uint32_t fixVolts(uint32_t rawUv)
 
 PA_COLD void result()
 {
-    const int32_t  pin = Cal::ldoUv((int32_t)(meanNv(s_sum[CFG_ADC_CH_LDO_VOLT]) / 1000u));
-    const uint32_t p   = pin < 0 ? 0u : (uint32_t)pin;
-    /* OUT+ in uV = pin x 1000000 / ppm, by long division in 32 bits */
-    const uint32_t r  = (p % CFG_DIV_LDO_VOLT_PPM) * 1000u;
-    const uint32_t uv = fixVolts(p / CFG_DIV_LDO_VOLT_PPM * 1000000u + r / CFG_DIV_LDO_VOLT_PPM * 1000u +
-                        r % CFG_DIV_LDO_VOLT_PPM * 1000u / CFG_DIV_LDO_VOLT_PPM);
+    const uint32_t uv = fixVolts(CapModel::outUv(s_sum[CFG_ADC_CH_LDO_VOLT]));
     int32_t drop = 0;
     s_res.uv     = (int32_t)uv;
     if (Sense::remote() && Sense::dropMv(drop)) {
         s_res.uv -= drop * 1000;   /* at the sense leads */
     }
-    /* each range with its share of the samples: a range change inside the aperture is right too */
-    static const uint32_t kDiv[3] = {CFG_SHUNT_200R_NV_PER_UA / 1000u, CFG_SHUNT_2R_NV_PER_UA / 1000u, CFG_SHUNT_20MR_NV_PER_UA};
-    const uint32_t total = s_sum[0].n + s_sum[1].n + s_sum[2].n;
-    int64_t        na    = 0;
-    for (uint8_t i = 0; i < 3u; i++) {
-        if (s_sum[i].n == 0u) {
-            continue;
-        }
-        const int64_t  d   = (int64_t)meanNv(s_sum[i]) - (int64_t)(CFG_INA_REF_UV * 1000u);
-        const uint32_t mag = (uint32_t)(d < 0 ? -d : d) / kDiv[i];   /* nA in low and mid, uA in high */
-        const int32_t  c   = Cal::current((Cal::Rng)i, d < 0 ? -(int32_t)mag : (int32_t)mag, uv / 1000u);
-        const int64_t  v   = i == 2u ? (int64_t)c * 1000 : (int64_t)c;
-        const uint32_t w   = ((s_sum[i].n << 12) + total / 2u) / total;   /* share x 4096 */
-        na += w == 4096u ? v : (v * (int64_t)w) >> 12;
-    }
-    s_res.na   = na;
+    bool          floor;
+    const int32_t na = CapModel::currentNa(s_sum, uv / 1000u, floor);
+    s_res.na   = CapModel::clean(s_cap, na, floor);
     s_res.over = s_over;
 }
 
@@ -136,10 +111,11 @@ void measTask()
         return;
     }
     if (s_m == M::Wait || v.run != s_run || (int32_t)(s_cur - v.from) < 0) {   /* from now on, unbroken */
-        for (Sum &s : s_sum) {
+        for (Acq::Sum &s : s_sum) {
             s = {0u, 0u};
         }
         s_over = false;
+        CapModel::mark(s_cap);
         s_run  = v.run;
         s_cur  = v.done;
         s_end  = s_cur + s_frames;
@@ -158,7 +134,7 @@ void measTask()
         if ((f & 0x30u) || (f & 7u) > CFG_ADC_CH_LDO_VOLT) {
             continue;   /* dropped, blanked, or another reader's channel */
         }
-        Sum &s = s_sum[f & 7u];
+        Acq::Sum &s = s_sum[f & 7u];
         s.n++;
         s.sum += codes[i];
         s_over = s_over || ((f & 7u) != CFG_ADC_CH_LDO_VOLT && codes[i] >= CFG_ACQ_SAT_CODE);

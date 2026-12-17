@@ -135,6 +135,7 @@ USBPD master reaches DTCM is [I] (RM: the DMA bus reaches the TCMs), check at S1
 | 0xA00 and 0xC20 | 514 B + 16 B header each | output voltage table, one point per 256 DAC codes (`Cal::s_vt`, `cal vt`) |
 | 0xE40 and 0xEE0 | 140 B + 16 B header each | slow ADC readback line and table, one point per 0.262 V (`Cal::s_at`, `cal at`) |
 | 0x400 and 0x800 | 140 B + 16 B header each | fast ADC readback table, one point per 0.262 V (`Cal::s_lt`, `cal lt`) |
+| 0x4A0 and 0x8A0 | 28 B + 16 B header each | output capacitor model: 7 soaking branches in nF and the capacitor in 10 nF (`Cal::s_ct`, `cal cap`) |
 | 0xFD0-0xFFF | 48 B | S19 test area (`eeprom test`) |
 
 RAM: `s_buf` 640 B (one record image), `Cal::s_d` 612 B, `Cal::s_vt` 514 B, `Cal::s_at` and `s_lt` 140 B each, `Eeprom` and `Store` state about 200 B: DTCM about 1.5 KB.

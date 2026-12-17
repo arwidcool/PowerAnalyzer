@@ -3,6 +3,8 @@
 #include "board/Acq.h"
 #include "board/Adc51701.h"
 #include "board/Cal.h"
+#include "board/CapLogic.h"
+#include "board/CapModel.h"
 #include "board/ChargePump.h"
 #include "board/Ovp.h"
 #include "board/RangeCmp.h"
@@ -40,7 +42,7 @@ void take(uint32_t ua)
     s_ms     = millis();
     s_have   = true;
     s_avg.add((int32_t)ua, dt);
-    s_show.add((int32_t)ua, dt);
+    s_show.add(CapModel::cleanNow(ua > 2100000u ? 2100000000 : (int32_t)ua * 1000, false) / 1000 + (ua > 2100000u ? (int32_t)ua - 2100000 : 0), dt);   /* the DUT alone, as s_showNa */
     Protect::foldSample(now, ua);
 }
 
@@ -55,9 +57,13 @@ void onSample(bool ok, uint8_t, uint16_t code, void *)
     take(calUa(Cal::High, (int32_t)(ma * 1000u)));   /* S14: the 20 mR channel is the High line */
 }
 
-/* S14: the range the stream is reading (the same choice as Acq::physRange), for the Cal line and zero-load table */
+/* S14: the range the stream is reading, for the Cal line and zero-load table. No stream: what the pins ask for. */
 Cal::Rng rangeInForce()
 {
+    uint8_t read;
+    if (Acq::rangeRead(read)) {
+        return (Cal::Rng)read;
+    }
     if (!ChargePump::pumpOn()) {
         return Cal::Low;
     }
@@ -146,7 +152,7 @@ void OutCurrent::task()
                 s_showNa.have = false;   /* from high: start at this reading */
             }
             s_fine = true;
-            s_showNa.add(c, micros() - s_lastUs);
+            s_showNa.add(CapModel::cleanNow(c, r == Cal::Low && na < -CFG_CAP_FLOOR_NA), micros() - s_lastUs);
             take(c > 0 ? ((uint32_t)c + 500u) / 1000u : 0u);
         }
         return;

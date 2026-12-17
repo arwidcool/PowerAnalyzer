@@ -273,6 +273,8 @@
 #define CFG_SELFTEST_POSTS_MS    1000u  /* SENSE+ read period with K1 open: is the DUT side charged */
 #define CFG_SELFTEST_PERIOD_MS  10000u  /* re-run while the LDO is on (CS 3aa: at start and periodically) */
 #define CFG_SELFTEST_TIMEOUT_MS   200u  /* settle + scan; longer = FAIL */
+#define CFG_SELFTEST_MOVE_MV       10u  /* OUT+ moved by more during the scan: its two readings cannot be compared */
+#define CFG_SELFTEST_MOVED_MS     100u  /* ... so again after this */
 
 /* Ovp: firmware window on LDO_VOLT, then EN_COS low, K1 open, VSET 0 (CS 3g). */
 #define CFG_OVP_LIMIT_MIN_MV      100u
@@ -416,6 +418,12 @@
 #define CFG_SOFT_QUICK_PCT           40   /* quick way out of MID, on 1 or 2 samples: under this much of the limit ... */
 #define CFG_SOFT_QUICK_LOW_UA       240   /* ... and at least this far under it, 5 times the MID noise of one sample */
 #define CFG_SOFT_FAST_MID_UA      20000   /* ... the same for HIGH to MID, 6 times the HIGH noise at 15 V */
+/* A bypass FET turns off slowly: its gate empties through 470 k (200 R) or 220 k (2 R) [V] 26.124: 3.7 ms after the pins
+ * said LOW the 200 R still read 0. Until then the coarser shunt is read: it carries the whole current all the time. */
+#define CFG_GATE_OFF_LOW_US        6000u
+#define CFG_GATE_OFF_MID_US        3000u
+#define CFG_SETTLE_LOW_UA           300   /* trip while the gate empties: the limit plus 6 times the noise of one MID sample */
+#define CFG_SETTLE_MID_UA         20000   /* ... the same with HIGH samples */
 #define CFG_SOFT_WINDOW_NS          200u  /* the sample goes on to the window this long after it reached TIM1 */
 #define CFG_DMA2_WINDOW_CH            6u  /* DMA2 ch6: TIM1 CH4CVR to the window of 4 samples, circular */
 #define CFG_DMAREQ_TIM12_CH2         58u  /* RM Table 10-2 */
@@ -611,7 +619,8 @@
 #define CFG_ACQ_RING              16384u  /* frames per ring, power of 2: 20.5 ms at 800 kSPS */
 #define CFG_ACQ_FILL_GUARD            8u  /* CFG words are written at least this many frames ahead of the DMA */
 #define CFG_ACQ_FILL_STEP            16u  /* ... this many at a time with interrupts off: a range change never waits for more */
-#define CFG_ACQ_FILL_AHEAD          512u  /* ... and at most this many (0.64 ms) */
+#define CFG_ACQ_FILL_AHEAD         4096u  /* ... and at most this many (5.1 ms). A late pass leaves the plan of the last lap: wrong channel [V] 26.125 */
+#define CFG_ACQ_FILL_NEAR           512u  /* a range change rewrites this many at once, task() the rest */
 #define CFG_ACQ_PASS_MAX           8192u  /* frames the reader takes per task() pass */
 #define CFG_ACQ_LAG                   2u  /* frames from a CFG word to its data: 2 measured (F28, read after conversion); the probe measures it */
 #define CFG_ACQ_LAG_MAX               4u
@@ -780,6 +789,20 @@
 #define CFG_LTAB_ADDR_A          0x0400u  /* LDO_VOLT readback table copies, 156 B each, behind the calibration copies */
 #define CFG_LTAB_ADDR_B          0x0800u
 #define CFG_LTAB_MAGIC       0x4C544231u  /* "LTB1" */
+#define CFG_CTAB_ADDR_A          0x04A0u  /* output capacitor model copies, 48 B each, behind the fast readback table */
+#define CFG_CTAB_ADDR_B          0x08A0u
+#define CFG_CTAB_MAGIC       0x43544231u  /* "CTB1" */
+#define CFG_CAP_STEP_US            1000u  /* capacitor model step: the fastest branch takes 20 ms */
+#define CFG_CAP_MOVE_UV            1000   /* OUT+ moves by more than this in one step: it charges the 47 uF. Under it is noise */
+#define CFG_CAP_TAIL_US          200000u  /* ... and for this long after: the slow end of a ramp */
+#define CFG_CAP_LAG_US               60   /* series resistance x 47 uF, from 800 kSPS ramps [V] 26.126 */
+#define CFG_CAP_BAND_PM             100   /* while it charges: a load change under this much of the charging current cannot be told from it, 1/1000 ... */
+#define CFG_CAP_BAND_NA            2000   /* ... plus this in LOW */
+#define CFG_CAP_BAND_MID_NA       20000   /* ... in MID: its zero at small currents, 26.119 */
+#define CFG_CAP_BAND_HIGH_NA    2000000   /* ... in HIGH */
+#define CFG_CAP_BAND_ACC_PM         300   /* ... plus this much of the change of the charging current since the last step */
+#define CFG_CAP_BAND_STEPS            2u  /* a load change lasts this many steps, 2 ms: one step alone is the ramp's own jerk [V] 26.130 */
+#define CFG_CAP_FLOOR_NA          11000   /* LOW reads no lower than INA_REF / (200 R x 20) = -12.5 uA before its line */
 #define CFG_FAST_DRIFT_PPM           500  /* most the slow ADC moves the MEAS voltage: the fast ADC drifts 170 ppm while it warms up [V] */
 #define CFG_FAST_DRIFT_MIN_MV       1000u  /* learned from here up */
 #define CFG_CAL_MAGIC        0x43414C31u  /* "CAL1" */
@@ -803,6 +826,8 @@
 #define CFG_CAL_AZ_APART             40   /* means, 2 s: after power-up LOW goes 115, 70, 57 nA at 1.6, 3.5, 9 s [V] 26.113 */
 #define CFG_CAL_AZ_ROUNDS             8   /* x CFG_CAL_CAP_N reads, MID and HIGH */
 #define CFG_CAL_AZ_TIMEOUT_MS     30000u
+#define CFG_CAL_AZ_REST_MS        20000u  /* output off this long before the zero is followed: the 47 uF gives its charge back first */
+#define CFG_CAL_AZ_IDLE_MS         2000u  /* pause between two idle zeros: MID and HIGH take samples from LOW */
 #define CFG_CAL_AZ_LOW_NA         10000   /* a larger move is a fault, not drift */
 #define CFG_CAL_AZ_MID_NA        100000
 #define CFG_CAL_AZ_HIGH_UA         3000

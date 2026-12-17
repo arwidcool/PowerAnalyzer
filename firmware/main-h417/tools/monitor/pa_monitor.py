@@ -68,6 +68,7 @@ def readings(fixed):
             with lock:
                 state.update(ip=ip, id=idn[-1], link=True)
             add_log("-- connected to " + ip)
+            s.sendall(b"SENS:APER 0.1\n")   # each reading = the mean of every sample since the last one
             s.sendall(b"SYST:HARD?;:SYST:VERS?\n")   # older firmware answers the version only
             has = f.readline().count(b",") == 2
             k = 0

@@ -1,0 +1,117 @@
+/*
+ * board/CapModel.cpp - see CapModel.h.
+ */
+#include "board/CapModel.h"
+
+#include "board/Cal.h"
+#include "board/CapLogic.h"
+#include "board/SourceEnable.h"
+#include "board_config.h"
+#include "fixmath.h"
+#include "pa_age.h"
+#include "system/Arduino_h417.h"
+
+namespace {
+
+CapLogic::Model s_c;
+CapLogic::Clean s_d;
+uint32_t        s_us;      /* last step */
+int64_t         s_dut;     /* the DUT's charge, fC */
+uint32_t        s_ramp;    /* steps while charging */
+uint8_t         s_top;     /* coarsest range in the step before */
+
+/* Mean of a channel, nanovolts at the pin. */
+uint32_t meanNv(const Acq::Sum &s)
+{
+    const uint32_t q8 = ((s.sum / s.n) << 8) + ((s.sum % s.n) << 8) / s.n;   /* code with 8 more bits */
+    return (uint32_t)(((uint64_t)q8 * (CFG_VREF_UV * 1000ull)) >> 24);
+}
+
+}  // namespace
+
+uint32_t CapModel::outUv(const Acq::Sum &s)
+{
+    const int32_t  pin = Cal::ldoUv((int32_t)(meanNv(s) / 1000u));
+    const uint32_t p   = pin < 0 ? 0u : (uint32_t)pin;
+    /* pin x 1000000 / ppm, by long division in 32 bits */
+    const uint32_t r = (p % CFG_DIV_LDO_VOLT_PPM) * 1000u;
+    return p / CFG_DIV_LDO_VOLT_PPM * 1000000u + r / CFG_DIV_LDO_VOLT_PPM * 1000u +
+           r % CFG_DIV_LDO_VOLT_PPM * 1000u / CFG_DIV_LDO_VOLT_PPM;
+}
+
+int32_t CapModel::currentNa(const Acq::Sum (&s)[4], uint32_t outMv, bool &floor)
+{
+    static const uint32_t kDiv[3] = {CFG_SHUNT_200R_NV_PER_UA / 1000u, CFG_SHUNT_2R_NV_PER_UA / 1000u, CFG_SHUNT_20MR_NV_PER_UA};
+    const uint32_t total = s[0].n + s[1].n + s[2].n;
+    int64_t        na    = 0;
+    floor                = false;
+    for (uint8_t i = 0; i < 3u; i++) {
+        if (s[i].n == 0u) {
+            continue;
+        }
+        const int64_t  d   = (int64_t)meanNv(s[i]) - (int64_t)(CFG_INA_REF_UV * 1000u);
+        const uint32_t mag = (uint32_t)(d < 0 ? -d : d) / kDiv[i];   /* nA in low and mid, uA in high */
+        floor = floor || (i == 0u && d < 0 && mag > CFG_CAP_FLOOR_NA);
+        const int32_t  c   = Cal::current((Cal::Rng)i, d < 0 ? -(int32_t)mag : (int32_t)mag, outMv);
+        const int64_t  v   = i == 2u ? (int64_t)c * 1000 : (int64_t)c;
+        const uint32_t w   = ((s[i].n << 12) + total / 2u) / total;   /* share x 4096 */
+        na += w == 4096u ? v : (v * (int64_t)w) >> 12;
+    }
+    return na > INT32_MAX ? INT32_MAX : (na < INT32_MIN ? INT32_MIN : (int32_t)na);
+}
+
+/* One step per CFG_CAP_STEP_US, over every sample since the last: the fastest branch takes 20 ms, and the mean keeps the
+ * noise of single samples out. */
+void CapModel::task()
+{
+    const uint32_t dt = usSince(s_us);
+    if (dt < CFG_CAP_STEP_US) {
+        return;
+    }
+    s_us += dt;
+    Acq::Sum s[4];
+    Acq::takeStep(s);
+    if (s[3].n == 0u || dt > 50000u) {   /* no stream, or longer than the sums hold */
+        return;   /* the next step covers the gap */
+    }
+    const uint32_t uv   = outUv(s[3]);
+    const bool     have = s[0].n + s[1].n + s[2].n != 0u;
+    bool           floor = false;
+    const int32_t  na   = have ? currentNa(s, uv / 1000u, floor) : 0;
+    const bool     low  = s[0].n != 0u && s[1].n + s[2].n == 0u;
+    Cal::zeroStep(na, low);
+    const int16_t *nf = Cal::capNf();
+    if (nf == nullptr) {
+        return;
+    }
+    s_c.step(nf, (int32_t)uv, dt, SourceEnable::cosOn(), CFG_CAP_MOVE_UV, CFG_CAP_TAIL_US, CFG_CAP_LAG_US);
+    static const int32_t kBand[3] = {CFG_CAP_BAND_NA, CFG_CAP_BAND_MID_NA, CFG_CAP_BAND_HIGH_NA};
+    const uint8_t        top      = s[2].n != 0u ? 2u : s[1].n != 0u ? 1u : 0u;
+    s_d.step(na, have, floor, low, s_c,
+             {kBand[top > s_top ? top : s_top], CFG_CAP_BAND_PM, CFG_CAP_BAND_ACC_PM, CFG_CAP_BAND_STEPS});
+    s_top = top;
+    s_dut += (int64_t)s_d.na * dt;
+    s_ramp += s_c.tailUs != 0u ? 1u : 0u;
+}
+
+void CapModel::mark(Mark &m) { m = {s_c.q, s_dut, s_us, s_ramp}; }
+
+int32_t CapModel::clean(const Mark &m, int32_t na, bool floor)
+{
+    if (Cal::capNf() == nullptr) {
+        return na;
+    }
+    const uint32_t d = s_us - m.us;
+    if (m.ramp == s_ramp && s_c.tailUs == 0u) {   /* standing still: the aperture to the sample, less the soaking */
+        return CapLogic::clean(na, d == 0u ? s_c.na : CapLogic::Model::meanNa(s_c.q - m.q, d), floor);
+    }
+    return d == 0u ? s_d.na : CapLogic::Model::meanNa(s_dut - m.dut, d);
+}
+
+int32_t CapModel::cleanNow(int32_t na, bool floor)
+{
+    if (Cal::capNf() == nullptr) {
+        return na;
+    }
+    return s_c.tailUs != 0u ? s_d.na : CapLogic::clean(na, s_c.na, floor);
+}

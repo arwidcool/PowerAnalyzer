@@ -9,6 +9,7 @@
  *   ldo       LDO_VOLT pin (uV) -> true pin uV.            ads[4]  ADS1115 pin (uV) -> true pin uV.
  *   cur[3]    current of range low / mid / high -> true. Units: nA for low and mid, uA for high.
  *   iset[5]   measured uA when ISET was asked for 1 mA, 10 mA, 100 mA, 1 A, 3 A: piecewise line.
+ *   cap       the output capacitor's soaking, nF per time constant, and its size (board/CapLogic.h), off MEAS and the display.
  *   zl        zero-load current per range at OUT+ points (S14.7), subtracted after the line.
  * Commands: 'cal show|save|load|default|set <field> <value>|step ...|dmm <value>|zl ...' and 'eeprom'.
  */
@@ -36,10 +37,12 @@ int32_t  tapUv(uint8_t ch, int32_t outUv);                   /* SENSE+ (0) or OU
 int32_t  ldoUv(int32_t pinUv);
 int32_t  fastFixUv(uint32_t outUv);                           /* to add to OUT+ worked out from ldoUv */
 int32_t  adsUv(uint8_t ch, int32_t pinUv);
+const int16_t *capNf();                                       /* CapLogic::kN branches in nF, then the capacitor in 10 nF; null = off */
 uint32_t isetReqUa(uint32_t wantUa);                         /* what to ask the ISET law for */
 int32_t  current(Rng r, int32_t raw, uint32_t outMv);        /* line, then minus the zero-load current at OUT+ */
 void     autoZero();                                         /* starts it: measure the zero of every range, output off */
 bool zeroing();   /* it runs: the sample stream must stay on */
+void zeroStep(int32_t na, bool low);   /* each CapModel step: the mean of all its samples; low: only LOW ones */
 bool     zeroKnown(Rng r);                                   /* the zero-load table of this range was measured */
 
 extern const Console::Cmd cmds[];

@@ -4,6 +4,7 @@
 #include <stdlib.h>
 
 #include "board/CalMath.h"
+#include "board/CapLogic.h"
 
 using namespace CalMath;
 
@@ -115,6 +116,63 @@ int main()
             e += d * 238.68;
         }
         CHECK(e >= 110 && e < 391, "trim from %d ends at %f", start, e);
+    }
+
+    /* output capacitor: steps against the exact curve, 1 ms steps and one long gap */
+    {
+        static const int16_t nf[8] = {538, 533, 802, 694, 761, 471, 807, 4700};
+        for (int gap = 0; gap < 2; gap++) {
+            CapLogic::Model m{};
+            double q = 0;
+            m.step(nf, 5000000, 1000, true, 20000, 1u, 0);   /* jump: 5 V x 47 uF */
+            CHECK(fabs(m.na - 5e6 * 47000 / 1000.0) < 5e6 * 47000 / 1000.0 * 0.01, "charging %d", m.na);
+            const double t0 = 1e-3;
+            for (int i = 1; i <= 30000; i++) {
+                if (gap && i == 1000) { m.step(nf, 5000000, 3000000, true, 20000, 1u, 0); i += 3000; continue; }
+                m.step(nf, 5000000, 1000, true, 20000, 1u, 0);
+                const double t = t0 + i * 1e-3 - 0.5e-3;
+                q = 0;
+                for (int k = 0; k < 7; k++) q += nf[k] * 1e-9 * (5 + 25e12 / 33554432 * 1e-6) / (CapLogic::kTauUs[k] * 1e-6) * exp(-t / (CapLogic::kTauUs[k] * 1e-6));
+                CHECK(fabs(m.na - q * 1e9) < 6 + q * 1e9 * 0.02, "soak gap %d at %d ms: %d want %f", gap, i, m.na, q * 1e9);
+            }
+        }
+        CapLogic::Model d{};
+        for (int i = 0; i < 100; i++) d.step(nf, 5000000, 1000, false, 20000, 1u, 0);
+        CHECK(d.q == 0 && d.na == 0, "LDO off: nothing through the shunt");
+        CHECK(CapLogic::clean(-10600, -30000, true) == 0 && CapLogic::clean(2000, 1500, false) == 500, "floor");
+
+        /* 6 to 12 V at up to 1 V/ms and back, a DUT of 150 uA, the capacitor behind 1.3 R: the DUT's current stays */
+        for (int off = 0; off < 3; off++) {
+            CapLogic::Model m2{};
+            CapLogic::Clean c{};
+            const double C = 46e-6, tau = 60e-6, h = 1e-5;
+            double vo = 0, vc = 0, dut = 150e-6, worst = 0;
+            static const int16_t only[8] = {0, 0, 0, 0, 0, 0, 0, 4600};
+            for (int ms = 0; ms < 3000; ms++) {
+                double sv = 0, si = 0;
+                for (int k = 0; k < 100; k++) {
+                    const double goal = ms < 1000 ? 6 : ms < 2000 ? 12 : off == 2 ? 3 : 9, dv = goal - vo, lim = ms < 1000 ? 1 : 0.8;
+                    vo += fmin(fmax(dv * 0.004, -lim * 0.01), lim * 0.01);
+                    const double i = (vo - vc) / tau * C;
+                    vc += i / C * h;
+                    const double all = i + dut, fl = -100e-6;   /* 2: from 12 to 3 V in LOW, which reads no lower */
+                    sv += vo; si += off == 2 && ms >= 2000 && all < fl ? fl : all;
+                }
+                if (off && ms == 1005) dut = 8e-3;   /* a load that comes in the middle of the ramp is seen */
+                const double want = dut * 1e9;
+                m2.step(only, (int32_t)(sv * 1e4), 1000, true, 1000, 200000u, 60);
+                c.step((int32_t)(si * 1e7), true, false, off == 2 && ms >= 2000, m2, {2000, 100, 300, 2});
+                if (ms > 800 && !(off && ms > 1003 && ms < 1030)) worst = fmax(worst, fabs(c.na - want));
+            }
+            CHECK(worst < (off == 1 ? 900000 : 5000), "ramp %d: worst %.0f nA", off, worst);
+            printf("  ramp %d: worst %.0f nA\n", off, worst);
+        }
+        CapLogic::Model z{};
+        CapLogic::Clean f{};
+        for (int i = 0; i < 100; i++) f.step(5000, true, false, true, z, {2000, 100, 300, 2});
+        z.tailUs = 1000; z.na = -7000000;
+        f.step(-12000, true, true, true, z, {2000, 100, 300, 2});
+        CHECK(abs(f.na - 5000) < 20, "falling: the last reading stays, %d", f.na);
     }
 
     printf(fails ? "cal_test FAILED %d\n" : "cal_test PASS\n", fails);

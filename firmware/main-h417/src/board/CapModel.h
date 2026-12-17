@@ -1,0 +1,26 @@
+/*
+ * board/CapModel.h - the output capacitor's own current (board/CapLogic.h), from OUT+ and the current as they are sampled.
+ * Values from the calibration ('cal cap'), off without them. Taken off MEAS and the display, never off the raw stream,
+ * the limits or the protection: those act on the current that really flows.
+ */
+#pragma once
+
+#include <stdint.h>
+
+#include "board/Acq.h"
+
+namespace CapModel {
+
+struct Mark {
+    int64_t  q, dut;   /* charge so far: capacitor, DUT */
+    uint32_t us, ramp;
+};
+
+void     task();
+void     mark(Mark &m);
+int32_t  clean(const Mark &m, int32_t na, bool floor);   /* the DUT's share of a mean of na since the mark */
+int32_t  cleanNow(int32_t na, bool floor);               /* ... of the newest reading */
+uint32_t outUv(const Acq::Sum &s);                       /* OUT+ from IN3 samples, before the fast-reading table */
+int32_t  currentNa(const Acq::Sum (&s)[4], uint32_t outMv, bool &floor);   /* each range with its share of the samples */
+
+}  // namespace CapModel

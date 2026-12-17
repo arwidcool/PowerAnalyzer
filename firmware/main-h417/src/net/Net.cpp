@@ -389,7 +389,7 @@ constexpr uint16_t kA = 1u, kPtr = 12u, kTxt = 16u, kSrv = 33u, kAny = 255u;
 struct Wr {   /* bounded writer */
     uint8_t *p, *e;
     bool     ok;
-    PA_COLD void b(uint8_t v)
+    void b(uint8_t v)
     {
         if (p < e) {
             *p++ = v;
@@ -399,7 +399,8 @@ struct Wr {   /* bounded writer */
     }
     void w(uint16_t v) { b((uint8_t)(v >> 8)); b((uint8_t)v); }
     void d(uint32_t v) { w((uint16_t)(v >> 16)); w((uint16_t)v); }
-    PA_COLD void label(const char *s, size_t n)
+    /* b, label, name, mdnsSend, readName, same: in RAM. From flash one answer held the loop for 10 ms [V] 26.127 */
+    void label(const char *s, size_t n)
     {
         b((uint8_t)n);
         while (n--) {
@@ -407,7 +408,7 @@ struct Wr {   /* bounded writer */
         }
     }
     /* [inst .] dotted . local, e.g. "PowerAnalyzer 1A2B" + "_hislip._tcp" */
-    PA_COLD void name(const char *inst, const char *s)
+    void name(const char *inst, const char *s)
     {
         if (inst) {
             label(inst, strlen(inst));
@@ -432,7 +433,7 @@ struct Wr {   /* bounded writer */
 };
 
 /* Reads a (compressed) name at off into out as lower-case labels "a.b.c"; returns the offset after it, 0 = bad */
-PA_COLD uint16_t readName(const uint8_t *m, uint16_t n, uint16_t off, char *out, uint16_t max)
+uint16_t readName(const uint8_t *m, uint16_t n, uint16_t off, char *out, uint16_t max)
 {
     uint16_t end = 0u, o = 0u;
     uint8_t  jumps = 0u;
@@ -475,7 +476,7 @@ PA_COLD uint16_t readName(const uint8_t *m, uint16_t n, uint16_t off, char *out,
 }
 
 /* q == [inst .] dotted . local, q already in lower case */
-PA_COLD bool same(const char *q, const char *inst, const char *dotted)
+bool same(const char *q, const char *inst, const char *dotted)
 {
     const char *parts[3] = {inst ? inst : dotted, inst ? dotted : "local", inst ? "local" : nullptr};
     for (uint8_t i = 0; i < 3u && parts[i]; i++) {
@@ -492,7 +493,7 @@ PA_COLD bool same(const char *q, const char *inst, const char *dotted)
 }
 
 /* One answer with every record we have. q: a plain DNS client asked (RFC 6762 6.7), its id and question go back. */
-PA_COLD bool mdnsSend(const uint8_t *dmac, uint32_t dip, uint16_t dport, uint16_t id, const uint8_t *q, uint16_t qn)
+bool mdnsSend(const uint8_t *dmac, uint32_t dip, uint16_t dport, uint16_t id, const uint8_t *q, uint16_t qn)
 {
     uint8_t *f = s_d.txBuf();
     if (!f) {

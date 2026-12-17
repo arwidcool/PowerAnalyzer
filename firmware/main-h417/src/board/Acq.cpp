@@ -38,7 +38,7 @@ static_assert(CFG_DMA2_TRIP_CH == 5u, "handler name follows the channel");
 
 static_assert((kN & kMask) == 0u && kN <= 65535u, "ring: a power of 2 the DMA counter can hold");
 static_assert(CFG_ACQ_TIM_HZ % CFG_ACQ_SPS == 0u, "sample period is not a whole number of timer counts");
-static_assert(CFG_ACQ_FILL_AHEAD < kN / 4u && CFG_ACQ_FILL_GUARD < CFG_ACQ_FILL_AHEAD, "fill window");
+static_assert(CFG_ACQ_FILL_AHEAD <= kN / 4u && CFG_ACQ_FILL_NEAR < CFG_ACQ_FILL_AHEAD && CFG_ACQ_FILL_GUARD < CFG_ACQ_FILL_AHEAD, "fill window");
 static_assert((CFG_ACQ_EPOCHS & (CFG_ACQ_EPOCHS - 1u)) == 0u && (CFG_ACQ_RESUMES & (CFG_ACQ_RESUMES - 1u)) == 0u,
               "queues: powers of 2");
 static_assert(CFG_DMA_ACQ_TX_CH == 7u && CFG_DMA_ACQ_RX_CH == 8u, "handler names follow the channels");
@@ -115,6 +115,7 @@ volatile uint8_t  s_dmaErr;
 
 /* plan (producer) */
 uint32_t          s_fillTo;              /* TX ring planned up to this frame */
+uint32_t          s_late;     /* frames sent before they were planned */
 volatile uint16_t s_wordI;
 uint16_t          s_wordV;
 volatile uint8_t  s_iCh;
@@ -371,6 +372,9 @@ RangeCmp::Range physRange()
     return RangeCmp::decided();
 }
 
+RangeCmp::Range   s_aim;     /* the range the pins ask for; s_range is the one read */
+volatile uint32_t s_aimUs;
+
 uint8_t chFor(RangeCmp::Range r)
 {
     return r == RangeCmp::Range::Low ? CFG_ADC_CH_SHUNT_200R
@@ -403,9 +407,13 @@ void raiseOnce(uint16_t kind)
 
 /* Plan the TX ring from the fill frontier (never closer than the guard to the DMA) to CFG_ACQ_FILL_AHEAD ahead.
  * Interrupts off: the frame the DMA sends next cannot move past the guard while this runs. */
-void fillLocked(uint32_t tx, uint32_t most = CFG_ACQ_FILL_AHEAD)
+void fillLocked(uint32_t tx, uint32_t most)
 {
-    uint32_t       f  = before(s_fillTo, tx + CFG_ACQ_FILL_GUARD) ? tx + CFG_ACQ_FILL_GUARD : s_fillTo;
+    uint32_t       f  = s_fillTo;
+    if (before(f, tx + CFG_ACQ_FILL_GUARD)) {
+        s_late += before(f, tx) ? tx - f : 0u;   /* sent with the plan of the last lap */
+        f = tx + CFG_ACQ_FILL_GUARD;
+    }
     const uint32_t all = tx + CFG_ACQ_FILL_AHEAD;
     const uint32_t to  = before(f + most, all) ? f + most : all;
     const uint16_t wi = s_wordI;
@@ -417,7 +425,8 @@ void fillLocked(uint32_t tx, uint32_t most = CFG_ACQ_FILL_AHEAD)
     }
 }
 
-bool s_auxEven;
+bool      s_auxEven;
+Acq::Sum s_step[4];   /* since takeStep() */
 bool planned(uint8_t ch) { return ch == CFG_ADC_CH_LDO_VOLT || ch == s_iCh; }
 
 /* ---------------------------------------------------------------- hardware start and stop */
@@ -830,6 +839,10 @@ void process(uint32_t i)
         return;
     }
     statAdd(s_stat[ch], code);
+    if (ch <= CFG_ADC_CH_LDO_VOLT) {
+        s_step[ch].n++;
+        s_step[ch].sum += code;
+    }
     if (ch == CFG_ADC_CH_LDO_VOLT) {
         const uint16_t both = code < s_outPrev ? code : s_outPrev;
         s_outHi   = both > s_outHi ? both : s_outHi;
@@ -877,10 +890,11 @@ void probeCheck(uint32_t rx)
         s_lag         = lag;
         s_lagMeasured = (hits == 1u);
         s_range       = physRange();   /* with interrupts off: no range edge between this and s_plan */
+        s_aim         = s_range;
         s_iCh         = chFor(s_range);
         s_wordI       = wordFor(s_iCh);
         s_fillTo = tx + CFG_ACQ_FILL_GUARD;
-        fillLocked(tx);
+        fillLocked(tx, CFG_ACQ_FILL_NEAR);
         s_validFrom    = tx + CFG_ACQ_FILL_GUARD + s_lag + 1u;   /* the first frame planned, after its lag */
         s_epCur.frame  = s_validFrom - CFG_ACQ_RANGE_SETTLE;
         s_epCur.range  = s_range;
@@ -945,8 +959,7 @@ void produce()
         }
     }
     Crit           c;
-    const uint32_t tx = txAbsLocked();
-    fillLocked(tx);
+    fillLocked(txAbsLocked(), CFG_ACQ_FILL_STEP);
     if (s_req.active && !planned(s_req.ch)) {
         if (s_req.auxPlaced && before(s_req.auxAt + s_lag + CFG_ACQ_RESUME_DROP + 1u, s_rd)) {
             s_req.auxPlaced = false;   /* its sample was dropped (a pause): place it again */
@@ -1095,9 +1108,9 @@ void cmdStatus()
                   (unsigned long)s_pauses, (unsigned long)s_pausedPeriods, (unsigned long)s_drops,
                   (unsigned long)s_blanks, (unsigned long)s_gapPeriods, (unsigned long)s_overruns,
                   (unsigned long)s_slips);
-    Debug::printf("  reads %lu, aux %lu, timeouts %lu, range queue full %lu, pause queue full %lu\r\n",
+    Debug::printf("  reads %lu, aux %lu, timeouts %lu, range queue full %lu, pause queue full %lu, late plan %lu\r\n",
                   (unsigned long)s_served, (unsigned long)s_aux, (unsigned long)s_timeouts,
-                  (unsigned long)s_epFull, (unsigned long)s_resFull);
+                  (unsigned long)s_epFull, (unsigned long)s_resFull, (unsigned long)s_late);
 }
 
 void cmdStats()
@@ -1324,6 +1337,21 @@ extern "C" void DMA1_Channel8_IRQHandler(void)
 }
 
 /* TIM10 CH1: the samples of the new range are in (blankFor): the copy starts and the limit counts. */
+/* The plan after a range change, one step each time, so the other interrupts get their turn between. */
+extern "C" void SW_Handler(void) PA_IRQ;
+extern "C" void SW_Handler(void)
+{
+    Crit c;
+    if (!s_plan) {
+        return;
+    }
+    const uint32_t t = txAbsLocked();
+    fillLocked(t, CFG_ACQ_FILL_STEP);
+    if (before(s_fillTo, t + CFG_ACQ_FILL_AHEAD)) {
+        NVIC_SetPendingIRQ(Software_IRQn);
+    }
+}
+
 extern "C" void TIM10_IRQHandler(void) PA_IRQ;
 extern "C" void TIM10_IRQHandler(void)
 {
@@ -1473,6 +1501,8 @@ PA_COLD Ladder::Status begin()
     /* CC1 stays enabled for good: Logic rewrites this register in task(), a change from an interrupt could be lost */
     TIM10->DMAINTENR = (uint16_t)(TIM10->DMAINTENR | TIM_CC1IE);
     NVIC_EnableIRQ(TIM10_IRQn);
+    NVIC_SetPriority(Software_IRQn, 0xE0u);   /* after every other one */
+    NVIC_EnableIRQ(Software_IRQn);
     NVIC_EnableIRQ(Dma::irq(kTx));
     NVIC_EnableIRQ(Dma::irq(kRx));
     s_state = St::Off;
@@ -1639,6 +1669,12 @@ bool readBusy() { return s_req.active || !running(); }
 
 void auxInCurrentSlot(bool on) { s_auxEven = on; }
 
+void takeStep(Sum (&s)[4])
+{
+    memcpy(s, s_step, sizeof(s_step));
+    memset(s_step, 0, sizeof(s_step));
+}
+
 bool takeCurrent(int32_t &ua, int32_t &na)
 {
     if (s_curN == 0u) {
@@ -1740,15 +1776,32 @@ uint16_t codeAt(uint32_t frame) { return s_acqRx[frame & kMask]; }
 uint8_t  channelAt(uint32_t frame) { return s_acqFlags[frame & kMask] & 7u; }
 uint32_t doneTo() { return s_rd; }
 
+bool rangeRead(uint8_t &r)
+{
+    r = (uint8_t)s_range;
+    return s_plan;
+}
+
+bool settling() { return s_plan && chFor(s_aim) < chFor(s_range); }
+
+bool gateOff() { return usSince(s_aimUs) >= (s_aim == RangeCmp::Range::Low ? CFG_GATE_OFF_LOW_US : CFG_GATE_OFF_MID_US); }
+
 void rangeChanged()
 {
     if (!s_plan) {
         return;
     }
+    Crit                  c;   /* first: a trip between the pins and here would leave the old range */
     const RangeCmp::Range r = physRange();
-    Crit                  c;
-    if (!s_plan || r == s_range) {
+    if (!s_plan) {
         return;
+    }
+    if (r != s_aim) {
+        s_aim   = r;
+        s_aimUs = micros();
+    }
+    if (r == s_range || (settling() && (s_wOn || !gateOff()))) {
+        return;   /* a finer shunt still bypassed: the coarser one is read. With a trip armed RangeCmp makes the change */
     }
     s_range           = r;
     const uint32_t tx = txAbsLocked();
@@ -1764,6 +1817,10 @@ void rangeChanged()
     if (ch != s_iCh) {
         s_iCh   = ch;
         s_wordI = wordFor(ch);
+        if (before(tx + CFG_ACQ_FILL_NEAR, s_fillTo)) {
+            s_fillTo = tx + CFG_ACQ_FILL_NEAR;   /* SW_Handler plans the rest anew: a loop pass may come too late [V] 26.129 */
+            NVIC_SetPendingIRQ(Software_IRQn);
+        }
         for (uint32_t f = (tx + CFG_ACQ_SWITCH_GUARD + 1u) & ~1u; before(f, s_fillTo); f += 2u) {
             s_acqTx[f & kMask] = s_wordI;   /* the unsent even frames: the new channel */
         }

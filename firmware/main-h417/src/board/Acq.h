@@ -54,6 +54,10 @@ bool readBusy();
 void     auxInCurrentSlot(bool on);   /* extra reads take the current's slot, not the voltage's: same pump phase (auto-zero) */
 
 /** Mean output current of every valid current sample since the last call, uA. false = none. */
+struct Sum {
+    uint32_t n, sum;   /* codes */
+};
+void takeStep(Sum (&s)[4]);   /* IN0..IN3: every good sample since the last call. For CapModel, under 60 ms apart */
 bool takeCurrent(int32_t &ua, int32_t &na);   /* na: held at +-2.1 A */
 /** Short guard trip: keep the last 18 ms of samples, printed by 'log trip'. */
 void keepTrip();
@@ -62,6 +66,9 @@ bool takeOut(uint16_t &high, uint16_t &last);
 
 /** ISR-safe: the range pins or the comparators may have changed. */
 void rangeChanged();
+bool settling();              /* the pins ask for a finer range whose bypass FET is not off yet: the coarser one is read */
+bool gateOff();               /* ... and now it is off */
+bool rangeRead(uint8_t &r);   /* the range being read, 0 LOW 1 MID 2 HIGH; false = no stream */
 
 /** F20: from now on every current sample is compared with limit in hardware (RangeTrip): one over it takes
  * MCU_OVERWRITE_MOS low with no code in between, then its interrupt runs over(). So does the stream stopping.

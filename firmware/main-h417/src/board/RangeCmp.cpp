@@ -457,6 +457,7 @@ SoftRange s_soft;
 bool      s_fineEn = true;
 volatile uint32_t s_ups, s_downs;
 volatile bool     s_midNew;   /* MID just out of LOW: over the limit can be the recharge of OUT+ */
+volatile uint16_t s_lateCode[2];  /* into LOW, MID while its shunt is still bypassed: codes of the range above */
 volatile uint16_t s_upCode[2];   /* LOW, MID: the trip limit */
 SoftRange::Lim    s_dn[2];       /* out of MID, out of HIGH */
 volatile bool     s_dnOk;
@@ -496,13 +497,13 @@ void softUp()
     if (h != ChargePump::Hold::Low && h != ChargePump::Hold::Fine) {
         return;   /* something else took the range */
     }
-    const bool mid = h == ChargePump::Hold::Low;
-    s_midNew = mid;
+    const bool mid = h == ChargePump::Hold::Low, early = Acq::settling();   /* early: the shunt never came in, no recharge */
+    s_midNew = mid && !early;
     (void)ChargePump::holdFine(mid ? ChargePump::Hold::Fine : ChargePump::Hold::Top);
     timeMark(mid ? 0u : 3u, mid ? s_upCode[0] : s_upCode[1]);
     s_soft.enter(SoftRange::From::Other);
     s_ups  = s_ups + 1u;
-    (void)Acq::watch(mid ? rawCode(Cal::Mid, wideNa(Cal::Mid)) : kNoTrip, softUp, softPair, softDue);
+    (void)Acq::watch(!mid ? kNoTrip : early ? (uint16_t)s_upCode[1] : rawCode(Cal::Mid, wideNa(Cal::Mid)), softUp, softPair, softDue);
 }
 
 /* ADC code of a pin this far over INA_REF, uV; an offset can be under it */
@@ -589,11 +590,13 @@ bool softEnter(Cal::Rng r, SoftRange::From from)
     __asm volatile("csrr %0, 0x800" : "=r"(irq));
     __disable_irq();
     Acq::unwatch();
-    const uint16_t lim = r == Cal::High ? kNoTrip : r == Cal::Low ? (uint16_t)s_upCode[0]
-                       : from == SoftRange::From::High ? (uint16_t)s_upCode[1] : rawCode(r, wideNa(r));
-    const bool     ok  = ChargePump::holdFine(kHold[r]) && Acq::watch(lim, softUp, softPair, softDue);
+    bool           ok   = ChargePump::holdFine(kHold[r]);
+    const bool     late = Acq::settling();
+    const uint16_t lim  = r == Cal::High ? kNoTrip : late ? (uint16_t)s_lateCode[r] : r == Cal::Low ? (uint16_t)s_upCode[0]
+                        : from == SoftRange::From::High ? (uint16_t)s_upCode[1] : rawCode(r, wideNa(r));
+    ok = ok && Acq::watch(lim, softUp, softPair, softDue);
     s_soft.enter(from);
-    s_midNew = r == Cal::Mid && from == SoftRange::From::Other;
+    s_midNew = r == Cal::Mid && from == SoftRange::From::Other && !late;
     if (!ok) {
         softOff();
     }
@@ -601,12 +604,30 @@ bool softEnter(Cal::Rng r, SoftRange::From from)
     return ok;
 }
 
+/* The gate is empty: the finer shunt carries the current, read it with its own limit. */
+void softSettled()
+{
+    uint32_t irq;
+    __asm volatile("csrr %0, 0x800" : "=r"(irq));
+    __disable_irq();
+    const ChargePump::Hold h = ChargePump::holdNow();
+    if (Acq::settling() && Acq::gateOff() && (h == ChargePump::Hold::Low || h == ChargePump::Hold::Fine)) {
+        Acq::unwatch();
+        Acq::rangeChanged();
+        s_soft.enter(SoftRange::From::Other);
+        if (!Acq::watch(h == ChargePump::Hold::Low ? s_upCode[0] : s_upCode[1], softUp, softPair, softDue)) {
+            softOff();
+        }
+    }
+    __asm volatile("csrw 0x800, %0" : : "r"(irq));
+}
+
 /* The window's DMA interrupt: two new current samples. One range down as soon as the load fits it. */
 void softPair(const uint16_t *w, uint8_t half)
 {
     const ChargePump::Hold h   = ChargePump::holdNow();
     const bool             mid = h == ChargePump::Hold::Fine;
-    if ((!mid && h != ChargePump::Hold::Top) || !s_dnOk) {
+    if ((!mid && h != ChargePump::Hold::Top) || !s_dnOk || Acq::settling()) {
         return;
     }
     if (mid && s_midNew) {
@@ -637,7 +658,7 @@ bool softDue(uint16_t code)
 {
     const ChargePump::Hold h = ChargePump::holdNow();
     const bool           mid = h == ChargePump::Hold::Fine;
-    return (mid || h == ChargePump::Hold::Top) && s_dnOk && code < s_dn[mid ? 0 : 1].fast;
+    return (mid || h == ChargePump::Hold::Top) && s_dnOk && !Acq::settling() && code < s_dn[mid ? 0 : 1].fast;
 }
 
 /* Keeps the limits on OUT+ and starts or stops the software range. No range is decided here. */
@@ -653,6 +674,8 @@ void fineTask()
     }
     const SoftRange::Lim fromMid = downLim(Cal::Mid, mv), fromHigh = downLim(Cal::High, mv);
     const uint16_t upLow = limitCode(Cal::Low, fitUa(Cal::Low, mv), mv), upMid = limitCode(Cal::Mid, fitUa(Cal::Mid, mv), mv);
+    const uint16_t lateLow = loadCode(Cal::Mid, fitUa(Cal::Low, mv) + CFG_SETTLE_LOW_UA, mv);
+    const uint16_t lateMid = loadCode(Cal::High, fitUa(Cal::Mid, mv) + CFG_SETTLE_MID_UA, mv);
     uint32_t       irq;
     __asm volatile("csrr %0, 0x800" : "=r"(irq));
     __disable_irq();   /* one set of limits for the interrupts */
@@ -660,15 +683,18 @@ void fineTask()
     s_dn[1]     = fromHigh;
     s_upCode[0] = upLow;
     s_upCode[1] = upMid;
+    s_lateCode[Cal::Low] = lateLow;
+    s_lateCode[Cal::Mid] = lateMid;
     s_dnOk      = true;
     const ChargePump::Hold h = ChargePump::holdNow();
     if (h == ChargePump::Hold::Low) {
-        Acq::watchLimit(upLow);
+        Acq::watchLimit(Acq::settling() ? lateLow : upLow);
     } else if (h == ChargePump::Hold::Fine && !s_midNew) {
-        Acq::watchLimit(upMid);
+        Acq::watchLimit(Acq::settling() ? lateMid : upMid);
     }
     __asm volatile("csrw 0x800, %0" : : "r"(irq));
     if (ChargePump::heldFine()) {
+        softSettled();
         return;
     }
     const bool wasMid = s_hHeld, wasHigh = s_gHeld;   /* start in the range the board is in */

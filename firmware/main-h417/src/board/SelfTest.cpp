@@ -40,6 +40,8 @@ bool     s_scanOk;
 bool     s_passed;
 bool     s_lastPass;
 uint32_t s_postsMv = UINT32_MAX;   /* SENSE+ at the last reading with K1 open, UINT32_MAX = none since K1 opened */
+uint32_t s_scanMv;                 /* OUT+ when the scan began */
+bool     s_again;                  /* this is the second look after a failed one */
 uint32_t s_runs;
 uint32_t s_fails;
 
@@ -52,6 +54,7 @@ void scanDone(bool ok, void *)
 void start(Kind k)
 {
     s_calUser  = s_calOn;
+    s_again    = false;
     if (k != Kind::Posts) {
         SelfTest::cal(true);
     }
@@ -135,6 +138,28 @@ void evaluate(bool ok)
     const bool     pass = ok && d <= lim;
     const uint32_t dMv  = Fix::mulDiv<1000u, CFG_DIV_OUT_PPM, 2u * kAdsMaxUv>(d);
     const uint16_t arg  = (uint16_t)(dMv > 65535u ? 65535u : dMv);
+    if (ok && !pass && SourceEnable::cosOn() && (s_kind == Kind::Periodic || s_kind == Kind::Command)) {
+        /* the two readings are taken one after the other: a voltage step between them is no fault [V] 26.128 */
+        uint32_t   mv    = s_scanMv;
+        const bool fresh = Ovp::outMv(mv, CFG_RELAY_SAMPLE_MAX_MS);
+        if (fresh && (mv > s_scanMv ? mv - s_scanMv : s_scanMv - mv) > CFG_SELFTEST_MOVE_MV) {
+            if (s_kind == Kind::Command) {
+                Debug::printf("  selftest: OUT+ is moving, again in a moment\r\n");
+            }
+            end();
+            s_again  = false;
+            s_lastMs = millis() - (CFG_SELFTEST_PERIOD_MS - CFG_SELFTEST_MOVED_MS);
+            return;
+        }
+        if (!s_again) {
+            s_again    = true;
+            s_st       = St::Settle;   /* the cal switch stays closed: a second look at once */
+            s_t0       = millis();
+            s_scanDone = false;
+            return;
+        }
+    }
+    s_again = false;
     s_runs++;
     s_lastPass = pass;
     if (!pass) {
@@ -291,6 +316,8 @@ void SelfTest::task()
                              (s_kind != Kind::EnableB || (uint32_t)(now - s_enMs) >= CFG_ADS_SETTLE_MS);
         if (settled && Ads1115::scan(s_kind == Kind::Posts ? 0x01u : 0x03u, scanDone, nullptr)) {
             s_st = St::Scan;
+            s_scanMv = 0u;
+            Ovp::outMv(s_scanMv, CFG_RELAY_SAMPLE_MAX_MS);
         } else if ((uint32_t)(now - s_t0) > CFG_SELFTEST_TIMEOUT_MS) {
             evaluate(false);   /* ADS1115 never free */
         }

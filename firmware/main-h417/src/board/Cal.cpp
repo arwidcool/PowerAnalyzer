@@ -7,6 +7,7 @@
 #include "board/Acq.h"
 #include "board/Adc51701.h"
 #include "board/CalMath.h"
+#include "board/CapLogic.h"
 #include "board/Ads1115.h"
 #include "board/Eeprom.h"
 #include "board/I2c4.h"
@@ -74,10 +75,21 @@ static_assert(CFG_ATAB_ADDR_B + sizeof(ATab) + 16u <= CFG_EEPROM_SCRATCH, "readb
 static_assert(CFG_CAL_ADDR_A + CFG_STORE_BUF <= CFG_LTAB_ADDR_A && CFG_LTAB_ADDR_A + sizeof(ATab) + 16u <= CFG_CAL_ADDR_B, "fast readback table A");
 static_assert(CFG_CAL_ADDR_B + CFG_STORE_BUF <= CFG_LTAB_ADDR_B && CFG_LTAB_ADDR_B + sizeof(ATab) + 16u <= CFG_SET_ADDR_A, "fast readback table B");
 
+struct CTab {
+    Lin      of;                            /* not used: same head as the others, for cmdTab */
+    uint16_t n;
+    uint16_t pad;
+    int16_t  nf[CapLogic::kN + 1u];
+};
+static_assert(CFG_LTAB_ADDR_A + sizeof(ATab) + 16u <= CFG_CTAB_ADDR_A && CFG_CTAB_ADDR_A + sizeof(CTab) + 16u <= CFG_CAL_ADDR_B, "capacitor model A");
+static_assert(CFG_LTAB_ADDR_B + sizeof(ATab) + 16u <= CFG_CTAB_ADDR_B && CFG_CTAB_ADDR_B + sizeof(CTab) + 16u <= CFG_SET_ADDR_A, "capacitor model B");
+
 Data        s_d;
 VTab        s_vt;
 ATab        s_at;
 ATab        s_lt;                           /* fast ADC, LDO_VOLT: what its line leaves, at OUT+. of: the ldo line it was made on */
+CTab        s_ct;                           /* the output capacitor */
+bool        s_ctOn;                         /* derived */
 bool        s_ltOn;                         /* derived */
 bool        s_atOn;                         /* derived */
 bool        s_vtOn;                         /* derived */
@@ -91,6 +103,8 @@ Store::Rec  s_arec = {{CFG_ATAB_ADDR_A, CFG_ATAB_ADDR_B}, CFG_ATAB_MAGIC, CFG_VT
                       Store::None};
 Store::Rec  s_lrec = {{CFG_LTAB_ADDR_A, CFG_LTAB_ADDR_B}, CFG_LTAB_MAGIC, CFG_VTAB_VER, sizeof(ATab), (uint8_t *)&s_lt, 0u, 0u,
                       Store::None};
+Store::Rec  s_crec = {{CFG_CTAB_ADDR_A, CFG_CTAB_ADDR_B}, CFG_CTAB_MAGIC, CFG_VTAB_VER, sizeof(CTab), (uint8_t *)&s_ct, 0u, 0u,
+                      Store::None};
 bool        s_calDone;
 int32_t     s_az[3];                        /* auto-zero: moves the zero-load curve. nA, high uA */
 
@@ -101,6 +115,7 @@ PA_COLD void derive()
     s_vtOn = s_vt.n == CFG_VTAB_N && s_vt.of.dg == s_d.vset.dg && s_vt.of.o == s_d.vset.o;
     s_atOn = s_at.n == CFG_ATAB_N;
     s_ltOn = s_lt.n == CFG_ATAB_N && s_lt.of.dg == s_d.ldo.dg && s_lt.of.o == s_d.ldo.o;
+    s_ctOn = s_ct.n == CapLogic::kN + 1u;
 }
 
 /* Zero-load points. The INA240 input current bends from 2.4 V and jumps 45 uA in LOW at 3.29 V, where OUT+ passes
@@ -124,6 +139,7 @@ PA_COLD void setDefaults()
     memset(&s_vt, 0, sizeof(s_vt));
     memset(&s_at, 0, sizeof(s_at));
     memset(&s_lt, 0, sizeof(s_lt));
+    memset(&s_ct, 0, sizeof(s_ct));
     zlPoints();
     derive();
 }
@@ -135,15 +151,24 @@ int32_t zeroLoadNa(uint8_t r, uint32_t mv)
     return CalMath::zeroLoad(s_d.zlV, s_d.zl[r], s_d.zlN > CFG_CAL_ZL_MAX ? 0u : s_d.zlN, mv) * zlUnit(r);
 }
 
+PA_COLD void onCtab(Store::Rec &r)
+{
+    if (r.res == Store::Bad || r.res == Store::Fail) {
+        s_ct.n = 0u;
+        Fault::raise(FAULT_CAL, r.res == Store::Bad ? 11u : 12u, faultRuntimeSeverity(FAULT_CAL));
+    }
+    derive();
+    s_calDone = true;
+    Settings::load(nullptr);
+}
+
 PA_COLD void onLtab(Store::Rec &r)
 {
     if (r.res == Store::Bad || r.res == Store::Fail) {
         s_lt.n = 0u;
         Fault::raise(FAULT_CAL, r.res == Store::Bad ? 9u : 10u, faultRuntimeSeverity(FAULT_CAL));
     }
-    derive();
-    s_calDone = true;
-    Settings::load(nullptr);
+    Store::load(s_crec, onCtab);
 }
 
 PA_COLD void onAtab(Store::Rec &r)
@@ -332,6 +357,9 @@ int32_t     s_azLast, s_azSum;
 uint8_t     s_azN;
 bool        s_azSay, s_azSetRef, s_azFirst;   /* first: one quick pass of all three ranges, then LOW is followed */
 const char *s_azWhy = "not run";
+bool        s_azIdle, s_azHave;       /* idle: the zero followed while the output is off */
+uint32_t    s_azQuietMs, s_azEndMs, s_azSteps;
+int64_t     s_azAcc;                  /* LOW, every sample of CFG_CAL_AZ_APER_US */
 
 PA_COLD void azShow()
 {
@@ -347,16 +375,21 @@ PA_COLD void azShow()
 PA_COLD void azEnd(const char *why)
 {
     s_azSt     = Az::Off;
+    s_azEndMs  = millis();
     Acq::auxInCurrentSlot(false);
+    if (s_azIdle) {
+        s_azIdle = false;   /* stopped half way: the last one stays in use */
+        return;
+    }
     s_azWhy    = why;
-    s_azMs     = millis();
+    s_azMs     = s_azEndMs;
     s_azSetRef = false;
     if (s_azSay) {
         azShow();
     }
 }
 
-PA_COLD bool azQuiet() { return !SourceEnable::cosOn() && !Relay::k1Closed(); }
+bool azQuiet() { return !SourceEnable::cosOn() && !SourceEnable::lmrOn() && !Relay::k1Closed(); }
 
 PA_COLD bool azTooFar(uint8_t r, int32_t v)
 {
@@ -364,8 +397,11 @@ PA_COLD bool azTooFar(uint8_t r, int32_t v)
     if (v <= kMax[r] && v >= -kMax[r]) {
         return false;
     }
+    const bool idle = s_azIdle;
     azEnd("zero too far off");
-    Fault::raise(FAULT_CAL, 9u, faultRuntimeSeverity(FAULT_CAL));
+    if (!idle) {
+        Fault::raise(FAULT_CAL, 9u, faultRuntimeSeverity(FAULT_CAL));
+    }
     return true;
 }
 
@@ -417,24 +453,25 @@ PA_COLD void azLow()
         return;
     }
     if (s_azSt == Az::LowStart) {
-        if (ScpiDev::measStart(CFG_CAL_AZ_APER_US)) {
-            s_azSt = Az::Low;
+        if (Acq::running()) {
+            s_azAcc   = 0;
+            s_azSteps = 0u;
+            s_azHave  = false;
+            s_azSt    = Az::Low;
         } else if (msSince(s_azT0) > CFG_CAL_AZ_TIMEOUT_MS) {
             azEnd("ADC busy");
+        } else if (!Acq::owns()) {
+            (void)Acq::start();
         }
         return;
     }
-    bool          ok;
-    ScpiDev::Meas m;
-    if (!ScpiDev::measDone(ok, m)) {
+    if (!s_azHave) {
+        if (msSince(s_azT0) > CFG_CAL_AZ_TIMEOUT_MS) {
+            azEnd("no reading");
+        }
         return;
     }
-    if (!ok) {
-        s_azN  = 0u;
-        s_azSt = Az::LowStart;
-        return;
-    }
-    const int32_t v = s_az[0] + (int32_t)m.na;
+    const int32_t v = s_az[0] + (int32_t)(s_azAcc / (int32_t)s_azSteps);
     if (azTooFar(0u, v)) {
         return;
     }
@@ -477,8 +514,9 @@ PA_COLD void show()
     for (uint8_t i = 0; i < 3u; i++) printLin(kRng[i], s_d.cur[i]);
     Debug::print("  iset uA");
     for (uint8_t i = 0; i < 5u; i++) Debug::printf(" %ld", (long)(s_d.iset[i] + (int32_t)kIsetUa[i]));
-    Debug::printf("\r\n  vt %s #%lu  at %s #%lu  lt %s #%lu\r\n", s_vtOn ? "on" : "off", (unsigned long)s_vrec.seq, s_atOn ? "on" : "off",
-                  (unsigned long)s_arec.seq, s_ltOn ? "on" : "off", (unsigned long)s_lrec.seq);
+    Debug::printf("\r\n  vt %s #%lu  at %s #%lu  lt %s #%lu  cap %s #%lu\r\n", s_vtOn ? "on" : "off", (unsigned long)s_vrec.seq, s_atOn ? "on" : "off",
+                  (unsigned long)s_arec.seq, s_ltOn ? "on" : "off", (unsigned long)s_lrec.seq, s_ctOn ? "on" : "off",
+                  (unsigned long)s_crec.seq);
     azShow();
 }
 
@@ -492,10 +530,21 @@ PA_COLD void showZl()
     }
 }
 
+PA_COLD void onSaveC(Store::Rec &r)
+{
+    if (r.res == Store::Ok) {
+        Debug::printf("  cap saved #%lu\r\n", (unsigned long)r.seq);
+    } else {
+        Debug::print("  save FAILED\r\n");
+        Fault::raise(FAULT_CAL, 4u, faultRuntimeSeverity(FAULT_CAL));
+    }
+}
+
 PA_COLD void onSaveL(Store::Rec &r)
 {
     if (r.res == Store::Ok) {
         Debug::printf("  lt saved #%lu\r\n", (unsigned long)r.seq);
+        Store::save(s_crec, onSaveC);
     } else {
         Debug::print("  save FAILED\r\n");
         Fault::raise(FAULT_CAL, 4u, faultRuntimeSeverity(FAULT_CAL));
@@ -524,6 +573,15 @@ PA_COLD void onSaveV(Store::Rec &r)
     }
 }
 
+PA_COLD void onReloadC(Store::Rec &r)
+{
+    if (r.res != Store::Ok && r.res != Store::Part) {
+        s_ct.n = 0u;
+    }
+    derive();
+    Debug::printf("  cap %s #%lu\r\n", s_ctOn ? "on" : "off", (unsigned long)r.seq);
+}
+
 PA_COLD void onReloadL(Store::Rec &r)
 {
     if (r.res != Store::Ok && r.res != Store::Part) {
@@ -531,6 +589,7 @@ PA_COLD void onReloadL(Store::Rec &r)
     }
     derive();
     Debug::printf("  lt %s #%lu\r\n", s_ltOn ? "on" : "off", (unsigned long)r.seq);
+    Store::load(s_crec, onReloadC);
 }
 
 PA_COLD void onReloadA(Store::Rec &r)
@@ -793,7 +852,7 @@ PA_COLD void cmdSet(uint8_t argc, char **argv)
     Debug::print("  ?\r\n");
 }
 
-/* cal vt|at|lt <k> <uV> | on | off; cal at on <ppm> <pin uV> */
+/* cal vt|at|lt <k> <uV> | on | off; cal cap <k> <nF>, the last one the capacitor in 10 nF; cal at on <ppm> <pin uV> */
 PA_COLD void cmdTab(uint8_t argc, char **argv, Lin &of, const Lin &line, uint16_t &n, int16_t *uv, uint16_t size, const bool &live)
 {
     const char *a = argc >= 3 ? argv[2] : "";
@@ -806,7 +865,7 @@ PA_COLD void cmdTab(uint8_t argc, char **argv, Lin &of, const Lin &line, uint16_
         const unsigned long k = strtoul(a, &e1, 10);
         const long          v = strtol(argv[3], &e2, 10);
         if (*e1 != '\0' || *e2 != '\0' || k >= size || v < -32767 || v > 32767) {
-            Debug::printf("  %s <0..%u> <uV>\r\n", argv[1], (unsigned)size - 1u);
+            Debug::printf("  %s <0..%u> <value>\r\n", argv[1], (unsigned)size - 1u);
             return;
         }
         uv[k] = (int16_t)v;
@@ -850,12 +909,14 @@ PA_COLD void cmdCal(uint8_t argc, char **argv)
         cmdTab(argc, argv, s_at.of, s_at.of, s_at.n, s_at.uv, CFG_ATAB_N, s_atOn);
     } else if (strcmp(a, "lt") == 0) {
         cmdTab(argc, argv, s_lt.of, s_d.ldo, s_lt.n, s_lt.uv, CFG_ATAB_N, s_ltOn);
+    } else if (strcmp(a, "cap") == 0) {
+        cmdTab(argc, argv, s_ct.of, s_ct.of, s_ct.n, s_ct.nf, CapLogic::kN + 1u, s_ctOn);
     } else if (strcmp(a, "step") == 0) {
         cmdStep(argc, argv);
     } else if (strcmp(a, "dmm") == 0) {
         cmdDmm(argc, argv);
     } else {
-        Debug::print("  show [zl] | zero | save | load | default | pts | set | step | dmm | vt | at | lt\r\n");
+        Debug::print("  show [zl] | zero | save | load | default | pts | set | step | dmm | vt | at | lt | cap\r\n");
     }
 }
 
@@ -885,6 +946,7 @@ int32_t tapUv(uint8_t ch, int32_t outUv)
 
 int32_t ldoUv(int32_t pinUv) { return lin(s_d.ldo, pinUv); }
 int32_t fastFixUv(uint32_t outUv) { return s_ltOn ? CalMath::codeTab(s_lt.uv, CFG_ATAB_N, CFG_ATAB_SHIFT, outUv) : 0; }
+const int16_t *capNf() { return s_ctOn ? s_ct.nf : nullptr; }
 int32_t adsUv(uint8_t ch, int32_t pinUv) { return lin(s_d.ads[ch & 3u], pinUv); }
 
 uint32_t isetReqUa(uint32_t wantUa) { return CalMath::isetReq(kIsetUa, s_d.iset, s_isetG, wantUa); }
@@ -903,11 +965,17 @@ int32_t current(Rng r, int32_t raw, uint32_t outMv)
 
 PA_COLD void autoZero()
 {
-    if (s_azSt != Az::Off) {
+    if (s_azSt != Az::Off && s_azIdle && s_azSt != Az::LowStart && s_azSt != Az::Low) {
+        s_azIdle  = false;   /* a read is under way: finish this round, then the full one */
+        s_azFirst = true;
         return;
     }
-    s_azSay = false;
-    s_azT0  = millis();
+    if (s_azSt != Az::Off && !s_azIdle) {
+        return;
+    }
+    s_azSay  = false;
+    s_azIdle = false;
+    s_azT0   = millis();
     s_azN   = 0u;
     if (!azQuiet()) {
         s_azWhy = "output is on";   /* the last one stays in use */
@@ -918,6 +986,20 @@ PA_COLD void autoZero()
 }
 
 bool zeroing() { return s_azSt != Az::Off; }
+
+void zeroStep(int32_t na, bool low)
+{
+    if (s_azSt != Az::Low || s_azHave) {
+        return;
+    }
+    if (!low) {
+        s_azAcc   = 0;
+        s_azSteps = 0u;
+        return;
+    }
+    s_azAcc += na;
+    s_azHave = ++s_azSteps >= CFG_CAL_AZ_APER_US / CFG_CAP_STEP_US;
+}
 
 bool zeroKnown(Rng r)
 {
@@ -945,6 +1027,16 @@ void task()
     capTask();
     if (s_azSt == Az::LowStart || s_azSt == Az::Low) {
         azLow();
+    }
+    if (!azQuiet()) {
+        s_azQuietMs = millis();
+    } else if (s_azSt == Az::Off && msSince(s_azQuietMs) > CFG_CAL_AZ_REST_MS && msSince(s_azEndMs) > CFG_CAL_AZ_IDLE_MS) {
+        s_azIdle  = true;   /* it drifts as the board cools: followed, so the next reading starts at 0 */
+        s_azFirst = false;
+        s_azSay   = false;
+        s_azT0    = millis();
+        s_azN     = 0u;
+        s_azSt    = Az::LowStart;
     }
 }
 
