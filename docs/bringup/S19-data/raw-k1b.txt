@@ -1,0 +1,20 @@
+# K1 toggles at 5 V, Keithley fixed 100 V range, with measpoll.py reading MEAS? alongside
+0 scpi CURR 0.1
+0.2 scpi VOLT 0
+0.4 scpi OUTP ON
+2 scpi OUTP OFF
+2.5 scpi SENS:APER 0.1
+3 con en lmr 1
+3.5 con en cos 1
+4 con vout 5
+4.5 con cal dead 1
+40 con k1 1
+55 con k1 0
+70 con k1 1
+85 con k1 0
+100 con k1 1
+115 con k1 0
+116 con cal dead 0
+117 con vout 0
+118 con en cos 0
+118.5 con en lmr 0

@@ -1,0 +1,14 @@
+faults before: 0,"No fault"
+learn     1 V open: last 2 s    +0.0 nA
+learn     5 V open: last 2 s    +0.0 nA
+learn    12 V open: last 2 s    +0.0 nA
+learn    15 V open: last 2 s    +0.0 nA
+closed     1 V net of 10 MOhm: 3-5 s   -83.8  8-10 s   -80.8  13-15 s   -79.5 nA
+closed     3 V net of 10 MOhm: 3-5 s  -132.7  8-10 s  -136.9  13-15 s  -149.0 nA
+closed     5 V net of 10 MOhm: 3-5 s  -124.5  8-10 s  -126.8  13-15 s  -120.0 nA
+closed     8 V net of 10 MOhm: 3-5 s  -330.1  8-10 s  -325.6  13-15 s  -343.6 nA
+closed    12 V net of 10 MOhm: 3-5 s  -309.0  8-10 s  -271.4  13-15 s  -276.0 nA
+closed    15 V net of 10 MOhm: 3-5 s  -197.2  8-10 s  -221.7  13-15 s  -205.8 nA
+closed     5 V net of 10 MOhm: 3-5 s    +2.6  8-10 s   -15.0  13-15 s    +2.7 nA
+closed     1 V net of 10 MOhm: 3-5 s   -40.8  8-10 s   -19.8  13-15 s   -20.1 nA
+fault 0,"No fault"

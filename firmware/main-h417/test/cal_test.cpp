@@ -120,7 +120,7 @@ int main()
 
     /* output capacitor: steps against the exact curve, 1 ms steps and one long gap */
     {
-        static const int16_t nf[11] = {538, 533, 802, 694, 761, 471, 0, 0, 0, 0, 4700};
+        static const int16_t nf[CapLogic::kNf] = {538, 538, 533, 533, 802, 802, 694, 694, 761, 761, 471, 471, 0, 0, 0, 0, 4700};   /* up = down */
         for (int gap = 0; gap < 2; gap++) {
             CapLogic::Model m{};
             double q = 0;
@@ -132,7 +132,7 @@ int main()
                 m.step(nf, 5000000, 1000, true, false, 20000, 1u, 0);
                 const double t = t0 + i * 1e-3 - 0.5e-3;
                 q = 0;
-                for (int k = 0; k < 6; k++) q += nf[k] * 1e-9 * (5 + 25e12 / 33554432 * 1e-6) / (CapLogic::kTauUs[k] * 1e-6) * exp(-t / (CapLogic::kTauUs[k] * 1e-6));
+                for (int k = 0; k < 6; k++) q += nf[2 * k] * 1e-9 * (5 + 25e12 / 33554432 * 1e-6) / (CapLogic::kTauUs[k] * 1e-6) * exp(-t / (CapLogic::kTauUs[k] * 1e-6));
                 CHECK(fabs(m.na - q * 1e9) < 6 + q * 1e9 * 0.02, "soak gap %d at %d ms: %d want %f", gap, i, m.na, q * 1e9);
             }
         }
@@ -148,7 +148,7 @@ int main()
             CapLogic::Clean c{};
             const double C = 46e-6, tau = 60e-6, h = 1e-5;
             double vo = 0, vc = 0, dut = 150e-6, worst = 0;
-            static const int16_t only[11] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4600};
+            static const int16_t only[CapLogic::kNf] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4600};
             for (int ms = 0; ms < 3000; ms++) {
                 double sv = 0, si = 0; bool mov = false; double sd = 0;
                 for (int k = 0; k < 100; k++) {

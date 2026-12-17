@@ -5,7 +5,7 @@
 #include <vector>
 #include "board/CapLogic.h"
 #include "board_config.h"
-static const int16_t nf[11] = {117, 516, 370, 512, 369, 628, 351, 0, 203, 30, 4650};
+static const int16_t nf[CapLogic::kNf] = {413, 1511, 419, -660, 542, 597, 485, 453, 594, 441, 653, 523, -699, -1230, 4442, 9157, 4650};
 int main(int argc, char **argv)
 {
     FILE *f = fopen(argv[1], "rb");

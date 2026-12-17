@@ -16,7 +16,9 @@ struct Mark {
     uint32_t us, ramp;
 };
 
+inline uint8_t g_showDead = 0u;   /* 'cal dead 1': show the relay-open reading (bench check of the live zero) */
 void     task();
+bool     outMvNow(uint32_t &mv);   /* OUT+ of the last step (fast ADC), the voltage the zero is learned at; false if stale */
 void     mark(Mark &m);
 int32_t  clean(const Mark &m, int32_t na, bool floor);   /* the DUT's share of a mean of na since the mark */
 int32_t  cleanNow(int32_t na, bool floor);               /* ... of the newest reading */

@@ -90,7 +90,7 @@ Cal::Rng rangeInForce()
 uint32_t calUa(Cal::Rng r, int32_t ua)
 {
     uint32_t mv = 0u;
-    Ovp::outMv(mv, 500u);
+    if (!CapModel::outMvNow(mv)) Ovp::outMv(mv, 500u);   /* the zero at the voltage it was learned at [V] ztog-1 */
     if (r == Cal::High) {
         const int32_t c = Cal::current(r, (int32_t)ua, mv);
         return c > 0 ? (uint32_t)c : 0u;
@@ -146,7 +146,7 @@ void OutCurrent::task()
             }
             /* low and mid: in nA all the way; signed: an offset may take a small load under 0 */
             uint32_t mv = 0u;
-            Ovp::outMv(mv, 500u);
+            if (!CapModel::outMvNow(mv)) Ovp::outMv(mv, 500u);   /* the zero at the voltage it was learned at [V] ztog-1 */
             const int32_t c = Cal::current(r, na, mv);
             if (!s_fine) {
                 s_showNa.have = false;   /* from high: start at this reading */

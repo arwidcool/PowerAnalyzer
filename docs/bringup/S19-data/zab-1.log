@@ -1,0 +1,26 @@
+faults before: 0,"No fault"
+>
+1 V still 40000: mean   -84.3 rms  10.6 step-rms  14.0 nA
+>
+1 V still     0: mean   -84.4 rms  20.9 step-rms  28.8 nA
+>
+1 V still 40000: mean   -87.2 rms  10.8 step-rms  15.7 nA
+>
+1 V still     0: mean   -86.9 rms  20.7 step-rms  29.4 nA
+>
+1 V still 40000: mean   -88.4 rms  11.4 step-rms  15.2 nA
+>
+1 V still     0: mean   -85.2 rms  17.6 step-rms  27.5 nA
+>
+5 V still 40000: mean  -299.0 rms  17.9 step-rms  24.8 nA
+>
+5 V still     0: mean  -292.8 rms  27.1 step-rms  40.1 nA
+>
+5 V still 40000: mean  -301.3 rms  18.7 step-rms  29.1 nA
+>
+5 V still     0: mean  -313.1 rms  30.2 step-rms  46.9 nA
+>
+5 V still 40000: mean  -309.2 rms  24.9 step-rms  35.3 nA
+>
+5 V still     0: mean  -307.8 rms  36.8 step-rms  46.5 nA
+fault 0,"No fault"

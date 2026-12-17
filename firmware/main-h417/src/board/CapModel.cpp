@@ -121,12 +121,21 @@ void CapModel::task()
     }
 }
 
+bool CapModel::outMvNow(uint32_t &mv)
+{
+    if (s_us == 0u || usSince(s_us) > CFG_CAP_OUT_AGE_US || s_c.lastUv <= 0) {
+        return false;
+    }
+    mv = (uint32_t)s_c.lastUv / 1000u;
+    return true;
+}
+
 void CapModel::mark(Mark &m) { m = {s_c.q, s_dut, s_us, s_ramp}; }
 
 namespace {
 /* Relay open: nothing reaches the posts, so the true current is 0; everything the shunt sees is the board's own draw,
  * which is compensated and never shown (owner 12-17). It is learned meanwhile (Cal::zeroLearn) for when K1 closes. */
-bool dead() { return !Relay::k1Closed(); }
+bool dead() { return !Relay::k1Closed() && CapModel::g_showDead == 0u; }
 }  // namespace
 
 int32_t CapModel::clean(const Mark &m, int32_t na, bool floor)

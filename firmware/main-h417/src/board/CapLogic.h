@@ -2,12 +2,12 @@
  * board/CapLogic.h - the current the board's own output capacitor takes, so a reading can be the DUT's alone.
  *
  * The 47 uF sits on OUT+ behind the shunts. Two parts:
- *   soaking   an electrolytic takes charge for a minute after a step: kN branches, each nf[k] through a time constant.
- *             Branch k holds nf[k] x v[k], and v[k] follows OUT+ with tau k.
- *   charging  nf[kN] x 10 nF x the move of OUT+, only while it really moves: noise on OUT+ would read as current.
+ *   soaking   an electrolytic takes charge for over a minute after a step: kN branches, 20 ms to 30 s. Branch k follows
+ *             OUT+ with tau k and takes nf[2k] x its change while it rises, nf[2k + 1] while it falls (a step back
+ *             soaks differently) [V] raw-3/4/5 fit, `S19-data/f3c.nf.txt`.
+ *   charging  nf[2 kN] x 10 nF x the move of OUT+, only while it really moves: noise on OUT+ would read as current.
  * Both are kept as a charge, so the mean over any aperture is the charge at its end minus the charge at its start.
- * The branches follow u = V + V^2 x 0.03: an electrolytic soaks more at a higher voltage. The last four follow OUT+ with
- * kPlayUv of play: the capacitor has hysteresis, a step back takes less than a step on [V] 26.131.
+ * The branches follow u = V + V^2 x 0.03: an electrolytic soaks more at a higher voltage.
  * While it charges, up to 45 mA have to come out to a few uA, so every step is corrected on its own (Clean): current and
  * OUT+ from the same samples.
  * Pure: also built by test/cal_test.cpp.
@@ -18,19 +18,26 @@
 
 namespace CapLogic {
 
-constexpr uint8_t  kS = 6u;    /* straight branches */
-constexpr uint8_t  kN = 10u;   /* and the ones with play */
-constexpr int32_t  kPlayUv = 3000000;
-constexpr uint32_t kTauUs[kN] = {20000u, 60000u, 200000u, 600000u, 2000000u, 6000000u, 20000u, 60000u, 200000u, 600000u};
+constexpr uint8_t  kN  = 8u;            /* branches */
+constexpr uint8_t  kNf = 2u * kN + 1u;  /* up and down per branch, then the capacitor */
+constexpr uint32_t kTauUs[kN] = {20000u, 60000u, 200000u, 600000u, 2000000u, 6000000u, 12000000u, 30000000u};   /* 30 s: spare, nf 0 (a free fit of it is ill-conditioned) */
 /* 2^32 / tau: the share of the way per microsecond */
-constexpr uint32_t kPerUs[kN] = {214748u, 71583u, 21475u, 7158u, 2147u, 716u, 214748u, 71583u, 21475u, 7158u};
+/* Standing still, OUT+ still wanders 30-100 uV and the capacitor takes C x dV/dt through the shunt: 20-50 nA rms per
+ * 100 ms, the jagged line. Taken out with OUT+ through an 8 ms low-pass (single 1 ms means are too noisy): 40 uF fits
+ * best, 20.7 -> 10.7 nA at 1 V, 22.6 -> 15 at 5 V [V] raw-4 */
+constexpr int32_t  kStillNf = 40000;
+constexpr uint32_t kStillShift = 13u;   /* 8.2 ms */
+inline int32_t     g_stillNf = kStillNf;   /* 'cal still <nF>' for A/B on the bench */
+constexpr uint32_t kPerUs[kN] = {214748u, 71583u, 21475u, 7158u, 2147u, 716u, 358u, 143u};
 
 struct Model {
     int32_t v[kN];      /* branch voltages, uV x 64 */
-    int32_t play;       /* OUT+ with play, uV */
     int32_t lastUv;
     int32_t moveUv;     /* of OUT+ over the last step, 0 = standing still */
     int32_t lastVc;     /* on the capacitor itself, behind its series resistance */
+    int32_t vf;         /* OUT+ through the 8 ms low-pass, uV */
+    int32_t lastVf;
+    bool    vfOk;
     uint32_t tailUs;    /* over 0: charging */
     int64_t q;          /* charge that went through the shunt, nF x uV = fC */
     int32_t na;         /* over the last step */
@@ -41,11 +48,10 @@ struct Model {
      * way, so the current starts before OUT+ shows it. */
     void step(const int16_t *nf, int32_t outUv, uint32_t dtUs, bool source, bool moving, int32_t minUv, uint32_t tail, int32_t lagUs)
     {
-        play = play < outUv - kPlayUv ? outUv - kPlayUv : play > outUv + kPlayUv ? outUv + kPlayUv : play;
-        const int32_t xs = curve(outUv), xp = curve(play);
+        const int32_t xs = curve(outUv);
         int64_t       dq = 0;
         for (uint8_t k = 0u; k < kN; k++) {
-            const int32_t x = k < kS ? xs : xp;
+            const int32_t x = xs;
             uint32_t sub = dtUs, n = 1u;
             while (sub > kTauUs[k] / 4u && n < 16u) {   /* a gap in the samples: in parts, so the curve stays right */
                 sub >>= 1;
@@ -61,7 +67,7 @@ struct Model {
                     v[k] += (int32_t)(((int64_t)(x - v[k]) * (int64_t)s) >> 32);
                 }
             }
-            dq += (int64_t)(v[k] - v0) * nf[k];
+            dq += (int64_t)(v[k] - v0) * nf[2u * k + (v[k] < v0 ? 1u : 0u)];
         }
         dq >>= 6;
         const int32_t d = outUv - lastUv;
@@ -74,9 +80,18 @@ struct Model {
         }
         const int32_t vc = outUv - (int32_t)((int64_t)d * lagUs / (int32_t)(dtUs > 100u ? dtUs : 100u));
         if (tailUs != 0u) {
-            dq += (int64_t)(vc - lastVc) * ((int32_t)nf[kN] * 10);
+            dq += (int64_t)(vc - lastVc) * ((int32_t)nf[2u * kN] * 10);
         }
         lastVc = vc;
+        if (!vfOk) {
+            vf = lastVf = outUv;
+            vfOk = true;
+        }
+        vf += (int32_t)(((int64_t)(outUv - vf) * (dtUs < (1u << kStillShift) ? dtUs : (1u << kStillShift))) >> kStillShift);
+        if (tailUs == 0u) {
+            dq += (int64_t)(vf - lastVf) * g_stillNf;
+        }
+        lastVf = vf;
         if (!source) {
             dq = 0;
         }

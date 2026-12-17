@@ -8,6 +8,7 @@
 #include "board/Adc51701.h"
 #include "board/CalMath.h"
 #include "board/CapLogic.h"
+#include "board/CapModel.h"
 #include "board/Ads1115.h"
 #include "board/Eeprom.h"
 #include "board/I2c4.h"
@@ -79,7 +80,7 @@ struct CTab {
     Lin      of;                            /* not used: same head as the others, for cmdTab */
     uint16_t n;
     uint16_t pad;
-    int16_t  nf[CapLogic::kN + 1u];
+    int16_t  nf[CapLogic::kNf];
 };
 static_assert(CFG_LTAB_ADDR_A + sizeof(ATab) + 16u <= CFG_CTAB_ADDR_A && CFG_CTAB_ADDR_A + sizeof(CTab) + 16u <= CFG_CAL_ADDR_B, "capacitor model A");
 /* LOW zero fine table: what the shown current still reads at each zero-load point with nothing connected, measured
@@ -154,7 +155,7 @@ PA_COLD void derive()
     s_vtOn = s_vt.n == CFG_VTAB_N && s_vt.of.dg == s_d.vset.dg && s_vt.of.o == s_d.vset.o;
     s_atOn = s_at.n == CFG_ATAB_N;
     s_ltOn = s_lt.n == CFG_ATAB_N && s_lt.of.dg == s_d.ldo.dg && s_lt.of.o == s_d.ldo.o;
-    s_ctOn = s_ct.n == CapLogic::kN + 1u;
+    s_ctOn = s_ct.n == CapLogic::kNf;
     s_zfOn = s_zf.n == s_d.zlN && s_d.zlN <= CFG_CAL_ZF_N;
 }
 
@@ -280,7 +281,7 @@ int32_t zeroLoadNa(uint8_t r, uint32_t mv)
             return s_d.zl[Cal::Low][s_zlJ] * CFG_CAL_ZL_UNIT_NA + fa + s_zlive[Cal::Low][s_zlJ] / 256;
         }
     }
-    /* K1 closed: the post side's own resistive load (sense divider) adds its current [V] raw-5 */
+    /* K1 closed: the post side's own load, 0 now [V] zkr-1 */
     const int32_t post = Relay::k1Closed() ? (int32_t)((mv * CFG_POST_NA_PER_KV) / 1000000u) : 0;
     return CalMath::zeroLoad(s_d.zlV, s_d.zl[r], s_d.zlN > CFG_CAL_ZL_MAX ? 0u : s_d.zlN, mv) * zlUnit(r) + zeroFineNa(r, mv) +
            zeroLiveNa(r, mv) + post;
@@ -1057,7 +1058,7 @@ PA_COLD void cmdZf(uint8_t argc, char **argv)
 {
     if (argc >= 3 && strcmp(argv[2], "clear") == 0) {
         memset(&s_zf, 0, sizeof(s_zf));
-    memset(s_zlive, 0, sizeof(s_zlive));
+        memset(s_zlive, 0, sizeof(s_zlive));
         derive();
         Debug::print("  zf cleared, not saved\r\n");
         return;
@@ -1100,7 +1101,7 @@ PA_COLD void cmdCal(uint8_t argc, char **argv)
     } else if (strcmp(a, "pts") == 0) {
         zlPoints();
         memset(&s_zf, 0, sizeof(s_zf));
-    memset(s_zlive, 0, sizeof(s_zlive));
+        memset(s_zlive, 0, sizeof(s_zlive));
         derive();
         Debug::printf("  %u zero-load points, all 0, not saved\r\n", (unsigned)s_d.zlN);
     } else if (strcmp(a, "zero") == 0) {   /* 'cal zero ref' then 'cal save': last step of a calibration */
@@ -1117,7 +1118,13 @@ PA_COLD void cmdCal(uint8_t argc, char **argv)
     } else if (strcmp(a, "lt") == 0) {
         cmdTab(argc, argv, s_lt.of, s_d.ldo, s_lt.n, s_lt.uv, CFG_ATAB_N, s_ltOn);
     } else if (strcmp(a, "cap") == 0) {
-        cmdTab(argc, argv, s_ct.of, s_ct.of, s_ct.n, s_ct.nf, CapLogic::kN + 1u, s_ctOn);
+        cmdTab(argc, argv, s_ct.of, s_ct.of, s_ct.n, s_ct.nf, CapLogic::kNf, s_ctOn);
+    } else if (strcmp(a, "dead") == 0) {   /* 1: show the relay-open reading, not saved */
+        if (argc > 2) CapModel::g_showDead = (uint8_t)strtol(argv[2], nullptr, 10);
+        Debug::printf("  dead show %u\r\n", (unsigned)CapModel::g_showDead);
+    } else if (strcmp(a, "still") == 0) {   /* nF of the standing-still capacitor term, not saved */
+        if (argc > 2) CapLogic::g_stillNf = (int32_t)strtol(argv[2], nullptr, 10);
+        Debug::printf("  still %ld nF\r\n", (long)CapLogic::g_stillNf);
     } else if (strcmp(a, "zf") == 0) {
         cmdZf(argc, argv);
     } else if (strcmp(a, "step") == 0) {
