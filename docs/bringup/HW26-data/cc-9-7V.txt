@@ -1,0 +1,17 @@
+k1 1 K1 closed (RELAY_CTRL high), discharge off, setpoint 0.000 V, OUT+ 0.052 V >
+KP on at 0 V true -0.00119 mA
+500 mA limit: 500.7593 mA faults live : fonts counts : ilim_trip=1 fonts=2 log : 1 entry 1 fonts warn arg 
+   down to 200 mA: 200.205 mA
+   down to 100 mA: 99.563 mA
+   down to 60 mA: 60.243 mA
+   down to 40 mA: 58.771 mA
+set     10 mA  mid   K 100mA  true     9.8518 (moved +0.0086)  raw    10.0204  zero  +0.1081  reads     9.9124  error  +0.0606 mA  limit error  -0.1482 mA  OUT 6.998 V KP 7.032  spread 0.025
+   ads: ads > AIN0 SENSE_DIV 0.874937 V SENSE+ 6.999496 V AIN1 OUT_DIV 0.874742 V OUT+ 6.997936 V AIN2 SENSE- 1.643312 V AIN3 +2.5_VREF 2.498875 V SENSE_DIV - OUT_DIV 0
+set     30 mA  mid   K 100mA  true    30.0169 (moved +0.0370)  raw    30.3268  zero  +0.1080  reads    30.2188  error  +0.2019 mA  limit error  +0.0169 mA  OUT 7.002 V KP 7.027  spread 0.040
+set     60 mA  high  K 100mA  true    60.2921 (moved +0.0417)  raw    47.4652  zero -11.3388  reads    58.8040  error  -1.4881 mA  limit error  +0.2921 mA  OUT 7.012 V KP 7.023  spread 0.298
+set    100 mA  high  K 100mA  true    99.5971 (moved +0.0299)  raw    86.3211  zero -11.3566  reads    97.6777  error  -1.9194 mA  limit error  -0.4029 mA  OUT 7.023 V KP 7.019  spread 0.260
+set    500 mA  high  K 1000mA true   500.6956 (moved +0.0533)  raw   489.6480  zero -11.5653  reads   501.2133  error  +0.5177 mA  limit error  +0.6956 mA  OUT 7.159 V KP 7.020  spread 0.223
+set   1200 mA  high  K 3000mA true  1200.2869 (moved +0.0510)  raw  1194.0987  zero -11.9272  reads  1206.0259  error  +5.7390 mA  limit error  +0.2869 mA  OUT 7.393 V KP 7.018  spread 0.185
+set   2000 mA  high  K 3000mA true  2000.5311 (moved +0.0318)  raw  1999.8389  zero -12.3217  reads  2012.1606  error +11.6296 mA  limit error  +0.5311 mA  OUT 7.667 V KP 7.012  spread 0.180
+KP off false
+faults live : fonts counts : ilim_trip=1 fonts=2 log : 1 entry 1 fonts warn arg 2 t 0s >

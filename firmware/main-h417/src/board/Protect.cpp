@@ -216,7 +216,8 @@ void Protect::task()
         s_pgSeen = true;
     }
     const bool okLow = s_okLow.update(now, digitalRead(PIN_PSU_OK) == 0, CFG_SUPPLY_OK_MS);
-    const bool pgLow = s_pgLow.update(now, s_pgSeen && !SourceEnable::lmrGood(), CFG_SUPPLY_PG_MS);
+    /* LDO off: VPRE falls back slowly after a trip and PG_LMR reads low, no supply fault (26.93) */
+    const bool pgLow = s_pgLow.update(now, s_pgSeen && SourceEnable::cosOn() && !SourceEnable::lmrGood(), CFG_SUPPLY_PG_MS);
     if (s_latched) {
         return;
     }

@@ -772,6 +772,11 @@
 #define CFG_CAL_ZL_UNIT_NA           16   /* zero-load table unit, LOW and MID */
 #define CFG_CAL_ZL_UNIT_HI_NA      1024   /* ... HIGH: the offset is milliamps, past -8.4 mA above 5.5 V [V]. Holds +-33 mA */
 #define CFG_CAL_ZL_TOL_MV           150u  /* 'cal zl' refuses when OUT+ is farther than this from the point */
+/* HIGH reads lower with a load as OUT+ rises, which the no-load zero table does not hold. 6 to 12 V, straight, repeats to 0.1 mA [V] 26.97 */
+#define CFG_CAL_HI_UA_PER_V         540   /* added per volt over CFG_CAL_HI_REF_MV */
+#define CFG_CAL_HI_REF_MV          5400
+#define CFG_CAL_HI_MIN_MV          4500   /* not measured below: held */
+#define CFG_CAL_HI_KNEE_UA       250000   /* full from here up, in proportion below, none at zero load */
 #define CFG_CAL_CAP_N              1024u  /* reads averaged per guided-cal point: HIGH noise 3.5 mA to 0.1 mA */
 /* ============================================================ */
 /*  S16 board/Usb - USB 3.0 SuperSpeed vendor device (USBSS)     */

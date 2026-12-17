@@ -1,0 +1,22 @@
+k1 1 K1 closed (RELAY_CTRL high), discharge off, setpoint 0.000 V, OUT+ 0.050 V >
+KP on at 0 V true -0.00033 mA
+500 mA limit: 502.3958 mA faults live : ilim_trip supply_drop counts : ilim_trip=4 supply_drop=3 fonts=1 l
+   down to 200 mA: 202.878 mA
+   down to 100 mA: 102.945 mA
+   down to 60 mA: 62.869 mA
+   down to 40 mA: 42.746 mA
+set     50 mA  high  K 100mA  true    52.7019 (moved +0.2379)  raw    47.1721  zero  -7.2445  reads    54.4166  error  +1.7147 mA  limit error  +2.7019 mA  OUT 4.515 V KP 4.527  spread 11.615
+   ads: ads > AIN0 SENSE_DIV 0.564508 V SENSE+ 4.516064 V AIN1 OUT_DIV 0.564434 V OUT+ 4.515472 V AIN2 SENSE- 1.644500 V AIN3 +2.5_VREF 2.498625 V SENSE_DIV - OUT_DIV 0
+set    100 mA  high  K 100mA  true   102.9698 (moved +0.7122)  raw    94.1859  zero  -7.2538  reads   101.4397  error  -1.5301 mA  limit error  +2.9698 mA  OUT 4.522 V KP 4.524  spread 7.732
+set    200 mA  high  K 1000mA true   202.8633 (moved +0.5541)  raw   196.6949  zero  -7.3055  reads   204.0004  error  +1.1371 mA  limit error  +2.8633 mA  OUT 4.558 V KP 4.526  spread 6.628
+set    300 mA  high  K 1000mA true   302.7771 (moved +0.4367)  raw   293.5648  zero  -7.3643  reads   300.9291  error  -1.8480 mA  limit error  +2.7771 mA  OUT 4.599 V KP 4.524  spread 8.345
+set    500 mA  high  K 1000mA true   502.5069 (moved +0.4150)  raw   497.6294  zero  -7.4526  reads   505.0820  error  +2.5752 mA  limit error  +2.5069 mA  OUT 4.661 V KP 4.524  spread 13.578
+set    750 mA  high  K 1000mA true   749.8740 (moved +0.2773)  raw   743.8291  zero  -7.5703  reads   751.3994  error  +1.5255 mA  limit error  -0.1260 mA  OUT 4.743 V KP 4.525  spread 13.885
+set   1000 mA  high  K 1000mA true   999.5861 (moved +0.0495)  raw   997.4429  zero  -7.6850  reads  1005.1279  error  +5.5418 mA  limit error  -0.4139 mA  OUT 4.824 V KP 4.517  spread 0.227
+set   1500 mA  high  K 3000mA true  1498.9108 (moved +0.0681)  raw  1500.0813  zero  -7.9145  reads  1507.9958  error  +9.0850 mA  limit error  -1.0892 mA  OUT 4.996 V KP 4.517  spread 0.195
+set   2000 mA  high  K 3000mA true  1998.0855 (moved +0.0731)  raw  2002.8824  zero  -8.2288  reads  2011.1112  error +13.0257 mA  limit error  -1.9145 mA  OUT 5.170 V KP 4.520  spread 0.277
+set   2500 mA  high  K 3000mA true  2496.1280 (moved +0.0754)  raw  2504.7893  zero  +0.8512  reads  2503.9381  error  +7.8101 mA  limit error  -3.8720 mA  OUT 0.085 V KP 1.104  spread 0.213
+set   2800 mA  high  K 3000mA true    -0.0017 (moved +0.0019)  raw     0.4840  zero  +0.8659  reads    -0.3819  error  -0.3802 mA  limit error -2800.0017 mA  OUT 0.077 V KP 0.000  spread 0.110
+KP off false
+faults live : ilim_trip supply_drop counts : ilim_trip=5 supply_drop=3 fonts=1 log : 4 entries 1 ilim_trip error arg 2516 t 583s 2 ilim_trip error arg 2119 t 350s 3 suppl
+current far under the limit

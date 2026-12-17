@@ -1,0 +1,14 @@
+6 V, no load                       Keithley 6.00027 V  board 5.99754 V
+load 0.1 A                         Keithley 5.99625 V  board 5.99804 V
+load 0.1 A, 3 s later              Keithley 5.99622 V  board 5.99854 V
+load off                           Keithley 6.00039 V  board 5.99804 V
+load 0.3 A                         Keithley 5.98781 V  board 5.99804 V
+load 0.3 A, 3 s later              Keithley 5.98782 V  board 5.99804 V
+load off                           Keithley 6.00037 V  board 5.99754 V
+load 1.0 A                         Keithley 5.95828 V  board 5.99804 V
+load 1.0 A, 3 s later              Keithley 5.95840 V  board 5.99804 V
+load off                           Keithley 6.00038 V  board 5.99804 V
+limit 200 mA, load 0.4 A           Keithley -0.00004 V  board 0.07676 V
+load off, 0.3 s                    Keithley -0.00831 V  board 0.07626 V
+load off, 3 s                      Keithley 0.00063 V  board 0.07676 V
+faults live : ilim_trip counts : ilim_trip=1 fonts=1 log : 1 entry 1 ilim_trip error arg 279 t 159s >

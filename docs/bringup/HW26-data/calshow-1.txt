@@ -1,0 +1,14 @@
+cal show
+  cal ok #15 date 20261216
+  vset +0 ppm  -12000
+  ldo  -685 ppm  -71
+  ads0 +1585 ppm  -261
+  ads1 +1399 ppm  -356
+  ads2 +0 ppm  +0
+  ads3 +0 ppm  +0
+  low  +24357 ppm  +128
+  mid  -7071 ppm  +15439
+  high -7311 ppm  +2120
+  iset uA 4015 12324 102779 999522 2994447
+  vt on #7  at on #6
+> 

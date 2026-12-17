@@ -1,0 +1,13 @@
+k1 1 K1 closed (RELAY_CTRL high), discharge off, setpoint 0.000 V, OUT+ 0.052 V >
+KP on at 0 V true 0.00090 mA
+500 mA limit: 500.8625 mA faults live : none counts : ilim_trip=1 fonts=1 log : 0 entries >
+   down to 200 mA: 200.340 mA
+   down to 100 mA: 99.518 mA
+   down to 60 mA: 60.266 mA
+   down to 40 mA: 47.815 mA
+set    300 mA  high  K 1000mA true   301.0600 (moved +0.0709)  raw   282.1046  zero -15.9712  reads   298.0758  error  -2.9842 mA  limit error  +1.0600 mA  OUT 10.090 V KP 10.007  spread 0.378
+   ads: ads > AIN0 SENSE_DIV 1.261862 V SENSE+ 10.094896 V AIN1 OUT_DIV 1.261220 V OUT+ 10.089760 V AIN2 SENSE- 1.644312 V AIN3 +2.5_VREF 2.498750 V SENSE_DIV - OUT_DIV
+set   1000 mA  high  K 1000mA true  1000.2870 (moved +0.0530)  raw   986.9288  zero -16.3069  reads  1003.2357  error  +2.9486 mA  limit error  +0.2870 mA  OUT 10.324 V KP 10.004  spread 0.310
+set   1500 mA  high  K 3000mA true  1500.3924 (moved +0.0259)  raw  1490.1307  zero -16.5513  reads  1506.6820  error  +6.2896 mA  limit error  +0.3924 mA  OUT 10.494 V KP 10.009  spread 0.283
+KP off false
+faults live : none counts : ilim_trip=1 fonts=1 log : 0 entries >

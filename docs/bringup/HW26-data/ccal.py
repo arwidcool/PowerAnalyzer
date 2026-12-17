@@ -23,22 +23,37 @@ def zero(g, v):
         if a <= v <= b: return p + (q - p) * (v - a) / (b - a)
 def outv():
     m = re.search(r"raw (-?\d+) uV", "") ; r = one(cmd("adc 4", .3)); return r
+def kr(a):   # smallest Keithley range that holds a mA (each reads to 120 %), read back
+    w = next((q for q in (.01, .1, 1, 3) if a * 1.08 + 2 <= q * 1150), 3)
+    for _ in range(3):
+        lab("set", "keithley_2000", "range_dci", str(w)); g = float(lab("get", "keithley_2000", "range_dci"))
+        if abs(g - w) < w * .2: return f"{w*1e3:g}mA"
+    raise SystemExit(f"Keithley range {g}, wanted {w}")
 n = 0
 try:
     KP("load_on", "false"); KP("mode", "CV"); KP("cv_set", VK)
-    lab("set", "keithley_2000", "function", "DCI"); lab("set", "keithley_2000", "filter_dci", "false"); lab("set", "keithley_2000", "autorange_dci", "true"); lab("set", "keithley_2000", "nplc_dci", "1"); time.sleep(1)
+    lab("set", "keithley_2000", "function", "DCI"); lab("set", "keithley_2000", "filter_dci", "false"); lab("set", "keithley_2000", "autorange_dci", "false"); lab("set", "keithley_2000", "range_dci", "3"); lab("set", "keithley_2000", "nplc_dci", "10"); time.sleep(1)
     if lab("get", "korad_ka3005ps", "output") != "true": lab("set", "korad_ka3005ps", "output", "true", "--confirmed"); time.sleep(5)
     for c in ("vout 0", "k1 0", "sense 0", "range mid", "iset ma 1"): cmd(c)
     zeros(); cmd("en lmr 1", .7, None); r = one(cmd("en cos 1", 1, None)); cmd("acq start", .5, None)
     if "refused" in r: raise SystemExit(r)
     print(one(cmd("k1 1", .5, None))[:100], flush=True); print("KP on at 0 V", KP("load_on", "true"), f"{keith()*1e3:.5f} mA", flush=True)   # load first: switched on into a charged output it trips the guard
-    cmd("range high"); cmd("iset ma 500"); cmd(f"vout {VK + .8:.2f}"); time.sleep(2.5); print(f"500 mA limit: {keith()*1e3:.4f} mA", one(cmd("faults", .4, None))[:80], flush=True)
+    cmd("range high"); cmd("iset ma 500"); cmd(f"vout {VK + 1.5:.2f}"); time.sleep(2.5); print(f"500 mA limit: {keith()*1e3:.4f} mA", one(cmd("faults", .4, None))[:80], flush=True)
     for a in (200, 100, 60, 40): cmd(f"iset ma {a}"); time.sleep(.3); print(f"   down to {a} mA: {keith()*1e3:.3f} mA", flush=True)
+    last = 40
     for a in L_:
-        g = "mid" if a <= 40 else "high"; cmd("range " + g); cmd(f"iset ma {a:g}"); time.sleep(1.2)
-        k1 = keith(); q = [raw(g) for _ in range(5)]; k2 = keith(); ma = one(cmd("ads", .5, None)); v = float(lab("get", "kunkin_kp184", "v_meas")); m = re.search(r"OUT\+? *(\d+\.\d+) V", ma); vo = float(m[1]) if m else v
-        t = (k1 + k2) / 2 * 1e9; x = sum(q) / 5; z = zero(g, vo)
-        print(f"set {a:6g} mA  {g:4}  true {t/1e6:10.4f} (moved {(k2-k1)*1e3:+.4f})  raw {x/1e6:10.4f}  zero {z/1e6:+8.4f}  reads {(x-z)/1e6:10.4f}  error {(x-z-t)/1e6:+8.4f} mA  limit error {t/1e6-a:+8.4f} mA  OUT {vo:.3f} V KP {v:.3f}", flush=True)
+        g = "mid" if a <= 40 else "high"; cmd("range " + g); cmd(f"iset ma {a:g}") if a < last else None; K_ = kr(a); 
+        while last + 50 < a: last += 50; cmd(f"iset ma {last:g}", .06, None)   # a big step up overshoots and trips the guard
+        cmd(f"iset ma {a:g}"); last = a; time.sleep(1.6)
+        ks = [float(lab("get", "keithley_2000", "fetch"))]; q = []
+        for _ in range(10 if g == "high" else 5): q.append(raw(g)); time.sleep(.1 if g == "high" else .25); ks.append(float(lab("get", "keithley_2000", "fetch")))
+        k1 = min(ks); k2 = max(ks); ma = one(cmd("ads", .5, None))
+        for _ in range(5):
+            if "busy" not in ma: break
+            time.sleep(.3); ma = one(cmd("ads", .5, None))
+        v = float(lab("get", "kunkin_kp184", "v_meas")); m = re.search(r"OUT\+? *(\d+\.\d+) V", ma); vo = float(m[1]) if m else v
+        t = sum(ks) / len(ks) * 1e9; x = sum(q) / len(q); z = zero(g, vo)
+        print(f"set {a:6g} mA  {g:4}  K {K_:6} true {t/1e6:10.4f} (moved {(k2-k1)*1e3:+.4f})  raw {x/1e6:10.4f}  zero {z/1e6:+8.4f}  reads {(x-z)/1e6:10.4f}  error {(x-z-t)/1e6:+8.4f} mA  limit error {t/1e6-a:+8.4f} mA  OUT {vo:.3f} V KP {v:.3f}  spread {(max(q)-min(q))/1e6:.3f}", flush=True)
         if n == 0: print("   ads:", ma[:160], flush=True)
         open(A[1], "a" if n else "w").write(f"{a},{g},{t:.0f},{x:.0f},{z:.0f},{vo}\n"); n += 1
         if t < a * 1e6 * .5: raise SystemExit("current far under the limit")

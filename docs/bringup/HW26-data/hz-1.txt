@@ -1,0 +1,11 @@
+ 1.00 V   mid: raw  -0.0145  line   0.0010  table  -0.0189  reads +0.0200 mA  spread 0.002   high: raw  -0.8587  line   1.2676  table  -0.9523  reads +2.2199 mA  spread 0.180
+ 3.20 V   mid: raw   0.0078  line   0.0232  table  -0.0012  reads +0.0244 mA  spread 0.001   high: raw  -4.8820  line  -2.7263  table  -5.0196  reads +2.2933 mA  spread 0.150
+ 3.40 V   mid: raw   0.1421  line   0.1565  table   0.1347  reads +0.0218 mA  spread 0.001   high: raw  -4.9649  line  -2.8086  table  -5.1149  reads +2.3063 mA  spread 0.130
+ 5.00 V   mid: raw   0.1434  line   0.1579  table   0.1310  reads +0.0269 mA  spread 0.001   high: raw  -7.7317  line  -5.5552  table  -7.9196  reads +2.3644 mA  spread 0.147
+ 6.00 V   mid: raw   0.1330  line   0.1475  table   0.1202  reads +0.0273 mA  spread 0.002   high: raw  -9.4266  line  -7.2377  table  -9.6246  reads +2.3869 mA  spread 0.260
+ 8.00 V   mid: raw   0.1105  line   0.1251  table   0.0955  reads +0.0296 mA  spread 0.002   high: raw -12.5173  line -10.3058  table -12.7795  reads +2.4737 mA  spread 0.205
+10.00 V   mid: raw   0.0916  line   0.1064  table   0.0693  reads +0.0370 mA  spread 0.003   high: raw -15.5279  line -13.2944  table -15.8423  reads +2.5479 mA  spread 0.270
+12.00 V   mid: raw   0.0685  line   0.0835  table   0.0454  reads +0.0381 mA  spread 0.001   high: raw -18.3488  line -16.0947  table -18.5375  reads +2.4428 mA  spread 0.265
+15.00 V   mid: raw   0.0394  line   0.0546  table   0.0132  reads +0.0414 mA  spread 0.003   high: raw -22.1748  line -19.8927  table -22.6468  reads +2.7541 mA  spread 0.423
+ 5.00 V   mid: raw   0.1408  line   0.1552  table   0.1310  reads +0.0242 mA  spread 0.002   high: raw  -7.7342  line  -5.5577  table  -7.9196  reads +2.3620 mA  spread 0.152
+10.00 V   mid: raw   0.0902  line   0.1050  table   0.0693  reads +0.0356 mA  spread 0.001   high: raw -15.5367  line -13.3031  table -15.8423  reads +2.5392 mA  spread 0.305

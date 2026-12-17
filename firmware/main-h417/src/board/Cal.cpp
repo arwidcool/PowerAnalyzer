@@ -697,7 +697,13 @@ uint32_t isetReqUa(uint32_t wantUa) { return CalMath::isetReq(kIsetUa, s_d.iset,
 int32_t current(Rng r, int32_t raw, uint32_t outMv)
 {
     const int32_t z = zeroLoadNa(r, outMv);
-    return lin(s_d.cur[r], raw) - (r == High ? (z + (z < 0 ? -500 : 500)) / 1000 : z);
+    if (r != High) {
+        return lin(s_d.cur[r], raw) - z;
+    }
+    const int32_t c  = lin(s_d.cur[r], raw) - (z + (z < 0 ? -500 : 500)) / 1000;
+    const int32_t mv = outMv < CFG_CAL_HI_MIN_MV ? CFG_CAL_HI_MIN_MV : (outMv > CFG_VOUT_MAX_MV ? CFG_VOUT_MAX_MV : (int32_t)outMv);
+    const int32_t k  = c < 0 ? 0 : (c > CFG_CAL_HI_KNEE_UA ? CFG_CAL_HI_KNEE_UA : c);
+    return c + CFG_CAL_HI_UA_PER_V * (mv - CFG_CAL_HI_REF_MV) / 1000 * (k / 250) / (CFG_CAL_HI_KNEE_UA / 250);
 }
 
 bool zeroKnown(Rng r)
