@@ -1,0 +1,36 @@
+  9.5 V, Keithley 9.50020
+    3s out -0.11 slow-K -0.65 fast-K +0.44
+    5s out +0.41 slow-K -1.17 fast-K +0.03
+    7s out +0.20 slow-K -0.08 fast-K -0.18
+    9s out +0.31 slow-K -0.10 fast-K -0.08
+   11s out +0.21 slow-K -0.03 fast-K -0.09
+   13s out +0.20 slow-K -0.02 fast-K +0.07
+ 11.5 V, Keithley 11.50073
+    3s out +0.74 slow-K -1.21 fast-K -0.62
+    5s out +0.71 slow-K -0.08 fast-K -0.19
+    7s out +0.82 slow-K -0.11 fast-K -0.24
+    9s out +0.93 slow-K -0.29 fast-K -0.33
+   11s out +0.52 slow-K +0.10 fast-K -0.02
+   13s out +0.73 slow-K -0.22 fast-K -0.23
+ 13.2 V, Keithley 13.20050
+    3s out +0.60 slow-K -0.73 fast-K +0.46
+    5s out +0.42 slow-K -0.19 fast-K -0.11
+    7s out +0.63 slow-K -0.51 fast-K -0.50
+    9s out +0.44 slow-K -0.34 fast-K -0.30
+   11s out +0.55 slow-K -0.51 fast-K -0.45
+   13s out +0.51 slow-K -0.36 fast-K -0.28
+   15 V, Keithley 15.00065
+    3s out +0.49 slow-K -0.63 fast-K +0.03
+    5s out +0.44 slow-K -0.18 fast-K -0.23
+    7s out +0.49 slow-K -0.17 fast-K -0.24
+    9s out +0.70 slow-K -0.35 fast-K -0.38
+   11s out +0.60 slow-K -0.28 fast-K -0.26
+   13s out +0.65 slow-K -0.30 fast-K -0.29
+   12 V, Keithley 11.99986
+    3s out -0.19 slow-K +0.88 fast-K -0.17
+    5s out -0.09 slow-K +0.15 fast-K +0.14
+    7s out -0.20 slow-K +0.33 fast-K +0.29
+    9s out -0.18 slow-K +0.23 fast-K +0.30
+   11s out -0.27 slow-K +0.35 fast-K +0.22
+   13s out -0.14 slow-K +0.21 fast-K +0.27
+OUTP 0 0,"No fault"
