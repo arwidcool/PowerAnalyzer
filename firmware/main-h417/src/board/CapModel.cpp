@@ -13,6 +13,8 @@
 #include "fixmath.h"
 #include "pa_age.h"
 #include "system/Arduino_h417.h"
+#include "system/Debug.h"
+#include "pa_cold.h"
 
 namespace {
 
@@ -21,6 +23,7 @@ CapLogic::Clean s_d;
 uint32_t        s_us;      /* last step */
 int64_t         s_dut;     /* the DUT's charge, fC */
 uint32_t        s_ramp;    /* steps while charging */
+int32_t         s_lastNa;  /* 'cal terms': the last step's current, zero taken off */
 bool            s_busy;    /* the last step was inside a ramp or its allowance */
 uint8_t         s_top;     /* coarsest range in the step before */
 uint32_t        s_stillUs; /* since the last move or ramp */
@@ -83,6 +86,7 @@ void CapModel::task()
     const bool     have = s[0].n + s[1].n + s[2].n != 0u;
     bool           floor = false;
     const int32_t  na   = have ? currentNa(s, uv / 1000u, floor) : 0;
+    s_lastNa = na;
     const bool     low  = s[0].n != 0u && s[1].n + s[2].n == 0u;
     uint32_t shuntMv = 0u;   /* the INA sits on the LDO side: with K1 open the posts read about 0 [V] 26.134 */
     if (Ovp::outMv(shuntMv, CFG_IOUT_MAX_AGE_MS)) {
@@ -119,6 +123,17 @@ void CapModel::task()
     if (source && have && !mixed && !Relay::k1Closed() && s_stillUs >= CFG_ZLIVE_HOLD_US) {
         Cal::zeroLearn(top, na - s_c.na, uv / 1000u);
     }
+}
+
+PA_COLD void CapModel::show()
+{
+    int32_t allow = 0;
+    for (const int32_t v : s_d.slack) {
+        allow += v;
+    }
+    Debug::printf("  cap: na %ld  model %ld  dut %ld  allow %ld  busy %u  still %lu ms  out %ld uV  k1 %u\r\n", (long)s_lastNa,
+                  (long)s_c.na, (long)s_d.na, (long)allow, (unsigned)s_busy, (unsigned long)(s_stillUs / 1000u), (long)s_c.lastUv,
+                  (unsigned)Relay::k1Closed());
 }
 
 bool CapModel::outMvNow(uint32_t &mv)

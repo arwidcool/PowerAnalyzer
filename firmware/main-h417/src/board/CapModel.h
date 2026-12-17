@@ -1,6 +1,6 @@
 /*
  * board/CapModel.h - the output capacitor's own current (board/CapLogic.h), from OUT+ and the current as they are sampled.
- * Values from the calibration ('cal cap'), off without them. Taken off MEAS and the display, never off the raw stream,
+ * Values from the calibration ('cal terms'), off without them. Taken off MEAS and the display, never off the raw stream,
  * the limits or the protection: those act on the current that really flows.
  */
 #pragma once
@@ -18,6 +18,7 @@ struct Mark {
 
 inline uint8_t g_showDead = 0u;   /* 'cal dead 1': show the relay-open reading (bench check of the live zero) */
 void     task();
+void     show();   /* 'cal terms' */
 bool     outMvNow(uint32_t &mv);   /* OUT+ of the last step (fast ADC), the voltage the zero is learned at; false if stale */
 void     mark(Mark &m);
 int32_t  clean(const Mark &m, int32_t na, bool floor);   /* the DUT's share of a mean of na since the mark */

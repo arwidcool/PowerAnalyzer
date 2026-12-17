@@ -1,0 +1,30 @@
+faults before: 0,"No fault"
+open   0.5 meas   +472.0 | ?
+open   2.4 meas    -36.0 | ?
+open   4.3 meas    -37.0 | ?
+open   6.2 meas    -67.0 | ?
+open   8.0 meas    -65.0 | ?
+open   9.9 meas   -111.0 | ?
+open  11.8 meas    -68.0 | ?
+open  13.6 meas    -68.0 | ?
+open  15.5 meas    -76.0 | ?
+open  17.3 meas    -61.0 | ?
+open  19.2 meas    -73.0 | ?
+open  21.0 meas    -50.0 | ?
+open  22.9 meas    -78.0 | ?
+closed   0.5 meas   +285.0 | ?
+closed   2.4 meas   +233.0 | ?
+closed   4.3 meas   +282.0 | ?
+closed   6.1 meas   +313.0 | ?
+closed   8.0 meas   +231.0 | ?
+closed   9.8 meas   +270.0 | ?
+closed  11.7 meas   +260.0 | ?
+closed  13.5 meas   +267.0 | ?
+closed  15.4 meas   +289.0 | ?
+open2   0.5 meas    -66.0 | ?
+open2   2.4 meas    -64.0 | ?
+open2   4.2 meas    -57.0 | ?
+open2   6.1 meas    -68.0 | ?
+open2   8.0 meas    -73.0 | ?
+open2   9.9 meas    -85.0 | ?
+fault 0,"No fault"

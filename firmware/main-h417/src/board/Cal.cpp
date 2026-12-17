@@ -1122,6 +1122,8 @@ PA_COLD void cmdCal(uint8_t argc, char **argv)
     } else if (strcmp(a, "dead") == 0) {   /* 1: show the relay-open reading, not saved */
         if (argc > 2) CapModel::g_showDead = (uint8_t)strtol(argv[2], nullptr, 10);
         Debug::printf("  dead show %u\r\n", (unsigned)CapModel::g_showDead);
+    } else if (strcmp(a, "terms") == 0) {   /* the capacitor model terms of the shown current */
+        CapModel::show();
     } else if (strcmp(a, "still") == 0) {   /* nF of the standing-still capacitor term, not saved */
         if (argc > 2) CapLogic::g_stillNf = (int32_t)strtol(argv[2], nullptr, 10);
         Debug::printf("  still %ld nF\r\n", (long)CapLogic::g_stillNf);

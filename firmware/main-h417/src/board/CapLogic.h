@@ -178,7 +178,9 @@ struct Clean {
         const uint32_t dt = dtUs < 5000u ? dtUs : 5000u;
         for (uint8_t k = 0u; k < kSlack; k++) {
             if (!clip || m.moveUv != 0) {   /* at the floor nothing is learned, so nothing fades */
-                slack[k] -= (int32_t)((uint32_t)slack[k] * dt / kSlackUs[k]);
+                /* rounded up: rounded down, 500 nA x 1 ms / 900 ms is 0 and the allowance never ends, so the reading
+                 * stayed on the step tracker for good (170 nA low with K1 closed) [V] zcap-2 */
+                slack[k] -= (int32_t)(((uint32_t)slack[k] * dt + kSlackUs[k] - 1u) / kSlackUs[k]);
             }
             slack[k] += mag(m.moveUv) / 1000 * b.perV[k] / 1000;
             allow += slack[k];
