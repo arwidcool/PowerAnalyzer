@@ -75,21 +75,50 @@ def fig6():
 
 # ---- range trip
 # ---- optional
-def fig7():
-    f = Fig('C1', 'Job 7'); x3, y3 = P_('Q13', 3)
-    f.rect(x3, y3 + 8, 34, 22, KAP, fill=KAP, op=.75)
-    l = f.sot23(3710, -2270, 'BAV99', NEW, tag='BAV99')
-    wire(f, [(l[1][0] - 8, l[1][1] + 6), (3640, -2240), (3640, -2350), (x3, y3 - 12)])
-    f.mark(x3, y3 - 14, 'A', 8); f.mark(x3, y3 + 10, 'B', 8)
-    f.label(3845, -2335, ['A: bare pad', 'B: lifted leg'], '#FFD54F', size=1)
-    f.label(3850, -2215, ['leg 2 stays free'], '#E8E8E8', anchor=l[2], size=1)
+V7 = (3601, 3930, -2185, -2368)
+def fig7a():
+    f = Fig('C1', 'Job 7, the leg to lift', view=V7); x3, y3 = P_('Q13', 3)
+    f.rect(x3, y3 + 2, 30, 44, '#FFD54F', sw=3)
+    f.label(3850, -2330, ['Lift this leg', 'the one on its own'], '#FFD54F', anchor=(x3 + 15, y3), size=1)
+    for n in (1, 2): x, y = P_('Q13', n); f.rect(x, y, 30, 44, '#E8E8E8', sw=2)
+    f.label(3850, -2205, ['These two stay'], '#E8E8E8', anchor=(P_('Q13', 2)[0] + 15, P_('Q13', 2)[1]), size=1)
+    f.label(3710, -2268, ['Q13'], '#E8E8E8', size=1.2)
     return f
+def fig7():
+    f = Fig('C1', 'Job 7, the wires', view=V7); x3, y3 = P_('Q13', 3)
+    f.rect(x3, y3 + 8, 34, 22, KAP, fill=KAP, op=.75)
+    l = f.sot23(3710, -2262, 'BAV99', NEW, tag='BAV99')
+    wire(f, [(l[1][0] - 8, l[1][1] + 6), (3640, -2240), (3640, -2350), (x3, y3 - 12)])
+    wire(f, [(l[3][0], l[3][1] - 10), (x3, y3 + 12)])
+    f.mark(x3, y3 - 14, 'A', 8); f.mark(x3, y3 + 10, 'B', 8)
+    f.label(3850, -2335, ['A: bare pad', 'B: lifted leg'], '#FFD54F', size=1)
+    f.label(3850, -2270, ['wire 1: leg 3 to B'], NEW, anchor=(l[3][0] + 2, l[3][1] - 14), size=1)
+    f.label(3850, -2300, ['wire 2: leg 1 to A'], NEW, size=1)
+    f.label(3850, -2205, ['leg 2 stays free'], '#E8E8E8', anchor=l[2], size=1)
+    return f
+def side7():
+    """Side view: what lies on what"""
+    T = lambda x, y, t, c='#E8E8E8', a='start': f'<text x="{x}" y="{y}" font-size="17" text-anchor="{a}" fill="{c}">{t}</text>'
+    L = lambda p, c='#E8E8E8', w=1.2: f'<polyline points="{p}" fill="none" stroke="{c}" stroke-width="{w}" stroke-linecap="round" stroke-linejoin="round"/>'
+    M = lambda x, y, t: f'<circle cx="{x}" cy="{y}" r="13" fill="#FFD54F" stroke="#0D0D0D" stroke-width="2"/><text x="{x}" y="{y+6}" font-size="17" font-weight="700" text-anchor="middle" fill="#0D0D0D">{t}</text>'
+    o = ['<rect x="40" y="250" width="600" height="26" fill="#2F7D55"/>', T(52, 269, 'board'),
+         '<rect x="178" y="243" width="56" height="7" fill="#C9CDD2"/><rect x="420" y="243" width="72" height="7" fill="#C9CDD2"/>',
+         '<rect x="250" y="160" width="140" height="76" fill="#6E6E6E"/>', T(320, 205, 'Q13', '#FFFFFF', 'middle'),
+         L('250,205 226,205 214,239 184,239', '#E8E8E8', 8), L('390,198 418,198 434,214 466,214', '#E8E8E8', 8),
+         f'<rect x="408" y="226" width="60" height="8" fill="{KAP}"/>',
+         f'<rect x="250" y="84" width="140" height="70" fill="{NEW}"/>', T(320, 126, 'BAV99', '#0D0D0D', 'middle'),
+         L('250,112 226,112 214,76 186,76', '#E8E8E8', 8), L('390,112 414,112 426,76 454,76', '#E8E8E8', 8),
+         L('452,76 474,110 468,204', '#0D0D0D', 8), L('452,76 474,110 468,204', NEW, 5),
+         L('188,76 150,60 320,30 560,44 560,226 486,242', '#0D0D0D', 8), L('188,76 150,60 320,30 560,44 560,226 486,242', NEW, 5),
+         M(456, 206, 'B'), M(492, 240, 'A'), T(180, 102, 'leg 1', '#FFD54F', 'end'), T(436, 66, 'leg 3', '#FFD54F'),
+         T(484, 150, 'wire 1', NEW), T(572, 150, 'wire 2', NEW), T(402, 296, 'kapton under the lifted leg', KAP, 'middle'), L('436,281 436,236', KAP, 1.5)]
+    return f'<svg class="strip" viewBox="0 10 680 296" style="max-width:680px;width:100%" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Job 7 from the side" font-family="Barlow, sans-serif">{"".join(o)}</svg>'
 def fig8():
     f = Fig('C1', 'Job 8')
     f.part((3757, -2138), (3811, -2138), '470 k', w=23); f.part((3756, -2184), (3809, -2184), '100 nF', w=23)
     return f
 def all_figs():
-    return {'1': fig1(), '2': fig2(), '3': fig3(), '4': fig4(), '5': fig5(), 'all': figall(), '6': fig6(), '7': fig7(), '8': fig8()}
+    return {'1': fig1(), '2': fig2(), '3': fig3(), '4': fig4(), '5': fig5(), 'all': figall(), '6': fig6(), '7a': fig7a(), '7': fig7(), '8': fig8()}
 
 # ---- wiring sketch: what is joined to what, in order
 def strip(items):

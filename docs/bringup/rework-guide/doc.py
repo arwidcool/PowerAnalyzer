@@ -65,12 +65,14 @@ job(6, '47 pF on top of C43', 'This stops the output ringing with a big capacito
  [('A and B', NB, BR)], 'take the top part off.'),
 ]
 opt = [
-job(7, 'BAV99 at Q13', 'Only together with job 8.', '1 x BAV99, 5 mm thin wire, kapton tape, glue',
+job(7, 'BAV99 at Q13', 'One leg of Q13 comes off its pad. The BAV99 goes in between. Only together with job 8.', '1 x BAV99, 2 thin wires of about 5 and 10 mm, kapton tape, glue',
  ['A', ('d', 'BAV99', 'leg 1', 'leg 3'), 'B'],
- [('A', 'the pad under the bottom leg of Q13 (<code>CC_REF</code>)'), ('B', 'that leg, lifted off the board')], 'C1',
- fig('7', 'The BAV99 lies on its back on top of Q13, legs up. With leg 3 at the bottom, leg 1 is top left.'),
- ['Heat the bottom leg of Q13 and lift it about 0.5 mm.', 'Slide a bit of kapton under the leg.', 'Glue the BAV99 on its back on Q13, with leg 3 at the bottom.', 'Solder leg 3 to the lifted leg (B).', 'Wire from leg 1 to the pad (A).', 'Leave leg 2 free.'],
- [('Diode mode: red on A, black on B', '0.5 to 0.8 V', 'Near 0: the leg still touches the pad')], 'take the BAV99 off, press the leg down and solder it.'),
+ [('A', 'the bare pad, after the leg is lifted (<code>CC_REF</code>)'), ('B', 'the lifted leg of Q13')], 'C1',
+ fig('7a', '1. Only this leg of Q13 comes off the board.')
+ + f'<figure>{figs.side7()}<figcaption>2. From the side. The BAV99 lies on its back on Q13, legs up.</figcaption></figure>'
+ + fig('7', '3. From above, finished. Leg 3 is at the bottom, so leg 1 is top left.'),
+ ['Heat the bottom leg of Q13, the one on its own. Lift it about 0.5 mm off its pad. The other two legs stay soldered.', 'Slide a bit of kapton between the leg and the pad. Leave the outer end of the pad bare.', 'Turn the BAV99 on its back, marking down, legs up. Glue it on top of Q13 with leg 3 at the bottom.', 'Wire 1: from leg 3 to the lifted leg (B).', 'Wire 2: from leg 1, top left, to the bare pad (A).', 'Leg 2, top right, gets nothing.'],
+ [('Diode mode: red on A, black on B', '0.5 to 0.8 V', 'Near 0: the leg still touches the pad. Open: wire on the wrong leg')], 'take the BAV99 and wires off, press the leg down and solder it.'),
 job(8, 'New R71 and C45', 'Only together with job 7.', '1 x 470 k, 1 x 100 nF',
  None, None, 'C1', fig('8', 'R71 and C45 are swapped for new values.'),
  ['Take R71 (100 k) off. Solder the 470 k in its place.', 'Take C45 (470 nF) off. Solder the 100 nF in its place.'],
