@@ -791,17 +791,21 @@
 #define CFG_LTAB_MAGIC       0x4C544231u  /* "LTB1" */
 #define CFG_CTAB_ADDR_A          0x04A0u  /* output capacitor model copies, 48 B each, behind the fast readback table */
 #define CFG_CTAB_ADDR_B          0x08A0u
-#define CFG_CTAB_MAGIC       0x43544231u  /* "CTB1" */
+#define CFG_CTAB_MAGIC       0x43544232u  /* "CTB2": with hysteresis */
 #define CFG_CAP_STEP_US            1000u  /* capacitor model step: the fastest branch takes 20 ms */
 #define CFG_CAP_MOVE_UV            1000   /* OUT+ moves by more than this in one step: it charges the 47 uF. Under it is noise */
 #define CFG_CAP_TAIL_US          200000u  /* ... and for this long after: the slow end of a ramp */
 #define CFG_CAP_LAG_US               60   /* series resistance x 47 uF, from 800 kSPS ramps [V] 26.126 */
 #define CFG_CAP_BAND_PM             100   /* while it charges: a load change under this much of the charging current cannot be told from it, 1/1000 ... */
-#define CFG_CAP_BAND_NA            2000   /* ... plus this in LOW */
-#define CFG_CAP_BAND_MID_NA       20000   /* ... in MID: its zero at small currents, 26.119 */
+#define CFG_CAP_BAND_NA               0   /* ... plus this in LOW */
+#define CFG_CAP_BAND_MID_NA      100000   /* ... in MID: up to 70 uA off just after HIGH [V] 26.132 */
 #define CFG_CAP_BAND_HIGH_NA    2000000   /* ... in HIGH */
 #define CFG_CAP_BAND_ACC_PM         300   /* ... plus this much of the change of the charging current since the last step */
-#define CFG_CAP_BAND_STEPS            2u  /* a load change lasts this many steps, 2 ms: one step alone is the ramp's own jerk [V] 26.130 */
+#define CFG_CAP_SLACK_NA_V   20000, 3000, 100   /* allowance after a step, nA per volt, fading with 12, 60, 900 ms [V] 26.132 */
+#define CFG_CAP_ARM_NA            60000   /* ... from the moment the setpoint starts to move */
+#define CFG_CAP_QUIET_NA             30   /* ... under this it is over */
+#define CFG_CAP_EMPTY_UV         250000u  /* LDO off and OUT+ over this: the 47 uF is still emptying. It stands at 94 mV with all off [V] */
+#define CFG_CAP_RECOVER               6u  /* steps of 1 ms the LOW amplifier needs to leave its floor [V] 26.132 */
 #define CFG_CAP_FLOOR_NA          11000   /* LOW reads no lower than INA_REF / (200 R x 20) = -12.5 uA before its line */
 #define CFG_FAST_DRIFT_PPM           500  /* most the slow ADC moves the MEAS voltage: the fast ADC drifts 170 ppm while it warms up [V] */
 #define CFG_FAST_DRIFT_MIN_MV       1000u  /* learned from here up */

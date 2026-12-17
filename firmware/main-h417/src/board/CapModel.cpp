@@ -5,6 +5,7 @@
 
 #include "board/Cal.h"
 #include "board/CapLogic.h"
+#include "board/Setpoints.h"
 #include "board/SourceEnable.h"
 #include "board_config.h"
 #include "fixmath.h"
@@ -18,6 +19,7 @@ CapLogic::Clean s_d;
 uint32_t        s_us;      /* last step */
 int64_t         s_dut;     /* the DUT's charge, fC */
 uint32_t        s_ramp;    /* steps while charging */
+bool            s_busy;    /* the last step was inside a ramp or its allowance */
 uint8_t         s_top;     /* coarsest range in the step before */
 
 /* Mean of a channel, nanovolts at the pin. */
@@ -84,14 +86,26 @@ void CapModel::task()
     if (nf == nullptr) {
         return;
     }
-    s_c.step(nf, (int32_t)uv, dt, SourceEnable::cosOn(), CFG_CAP_MOVE_UV, CFG_CAP_TAIL_US, CFG_CAP_LAG_US);
+    const bool source = SourceEnable::cosOn(), moving = source && Setpoints::moving();
+    s_c.step(nf, (int32_t)uv, dt, source, moving, CFG_CAP_MOVE_UV, CFG_CAP_TAIL_US, CFG_CAP_LAG_US);
     static const int32_t kBand[3] = {CFG_CAP_BAND_NA, CFG_CAP_BAND_MID_NA, CFG_CAP_BAND_HIGH_NA};
     const uint8_t        top      = s[2].n != 0u ? 2u : s[1].n != 0u ? 1u : 0u;
-    s_d.step(na, have, floor, low, s_c,
-             {kBand[top > s_top ? top : s_top], CFG_CAP_BAND_PM, CFG_CAP_BAND_ACC_PM, CFG_CAP_BAND_STEPS});
+    const bool           mixed    = (s[0].n != 0u) + (s[1].n != 0u) + (s[2].n != 0u) > 1;
+    if (!source && uv > CFG_CAP_EMPTY_UV) {   /* LDO off, the capacitor still full: nothing can reach the DUT */
+        s_d = {};
+    } else {
+        s_d.step(na, have, low, mixed, moving, s_c,
+                 {kBand[top > s_top ? top : s_top], CFG_CAP_BAND_PM, CFG_CAP_BAND_ACC_PM, {CFG_CAP_SLACK_NA_V}, CFG_CAP_ARM_NA,
+                  Cal::current(Cal::Rng::Low, -CFG_CAP_FLOOR_NA, uv / 1000u), CFG_CAP_QUIET_NA, CFG_CAP_RECOVER}, dt);
+    }
     s_top = top;
     s_dut += (int64_t)s_d.na * dt;
-    s_ramp += s_c.tailUs != 0u ? 1u : 0u;
+    int32_t allow = 0;
+    for (const int32_t v : s_d.slack) {
+        allow += v;
+    }
+    s_busy = s_c.tailUs != 0u || allow >= CFG_CAP_QUIET_NA || (!source && uv > CFG_CAP_EMPTY_UV);
+    s_ramp += s_busy ? 1u : 0u;
 }
 
 void CapModel::mark(Mark &m) { m = {s_c.q, s_dut, s_us, s_ramp}; }
@@ -102,7 +116,7 @@ int32_t CapModel::clean(const Mark &m, int32_t na, bool floor)
         return na;
     }
     const uint32_t d = s_us - m.us;
-    if (m.ramp == s_ramp && s_c.tailUs == 0u) {   /* standing still: the aperture to the sample, less the soaking */
+    if (m.ramp == s_ramp && !s_busy) {   /* standing still: the aperture to the sample, less the soaking */
         return CapLogic::clean(na, d == 0u ? s_c.na : CapLogic::Model::meanNa(s_c.q - m.q, d), floor);
     }
     return d == 0u ? s_d.na : CapLogic::Model::meanNa(s_dut - m.dut, d);
@@ -113,5 +127,5 @@ int32_t CapModel::cleanNow(int32_t na, bool floor)
     if (Cal::capNf() == nullptr) {
         return na;
     }
-    return s_c.tailUs != 0u ? s_d.na : CapLogic::clean(na, s_c.na, floor);
+    return s_busy ? s_d.na : CapLogic::clean(na, s_c.na, floor);
 }

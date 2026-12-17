@@ -41,6 +41,7 @@ public:
     static void     isetSetUa(uint32_t ua, bool cal = true);   /* S14: ISET for a limit in uA, through Cal unless cal is false; arms ISET */
     static uint16_t vsetCode();   /* last setpoint code that went out, without the shaping */
     static bool     rising();     /* the ramp is going up: wants fast current reads */
+    static bool moving();   /* the setpoint is on its way to its target */
     static bool     rampCurrent(uint32_t nowUs, uint32_t ma, uint32_t limitMa);   /* every reading with the LDO on. True: charging a capacitor */
     static uint16_t vsetTargetCode();   /* where the ramp is going */
     static uint16_t isetCode();

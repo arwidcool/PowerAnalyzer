@@ -373,6 +373,8 @@ bool     Setpoints::rising() { return s_vsetTarget > s_vsetWant; }
 
 /* S11: every current reading with the LDO on. Near the limit the setpoint stays close to OUT+: the CC loop charges the DUT
  * capacitor and the CV loop takes over with a small step. True: a capacitor is charging, the short guard waits. */
+bool Setpoints::moving() { return s_vsetWant != s_vsetTarget; }
+
 bool Setpoints::rampCurrent(uint32_t nowUs, uint32_t ma, uint32_t limitMa)
 {
     uint32_t   mv;
