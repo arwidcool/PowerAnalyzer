@@ -51,9 +51,10 @@ bool owns();       /* starting, running or stopping: Adc51701 routes reads here 
 /** Adc51701::read while owned. Runs done() from task(). false = busy, or not accepting (starting or stopping). */
 bool read(uint8_t ch, Adc51701::DoneFn done, void *ctx);
 bool readBusy();
+void     auxInCurrentSlot(bool on);   /* extra reads take the current's slot, not the voltage's: same pump phase (auto-zero) */
 
 /** Mean output current of every valid current sample since the last call, uA. false = none. */
-bool takeCurrent(int32_t &ua);
+bool takeCurrent(int32_t &ua, int32_t &na);   /* na: held at +-2.1 A */
 /** Short guard trip: keep the last 18 ms of samples, printed by 'log trip'. */
 void keepTrip();
 /** OUT+ since the last call, every sample counted: high = the highest code two neighbouring samples both reached. */

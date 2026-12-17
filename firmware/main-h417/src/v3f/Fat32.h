@@ -32,6 +32,7 @@ bool   want(Read &r);      // true: read r, then done()
 void   done(bool ok);
 Status status();
 uint32_t size();           // file bytes, once Done
+uint32_t volumeStart();    // its first sector on the card
 uint32_t volumeSectors();  // FAT32 volume size, 512 B sectors
 
 }  // namespace Fat32

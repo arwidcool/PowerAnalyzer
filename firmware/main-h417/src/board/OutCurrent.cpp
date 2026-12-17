@@ -23,7 +23,9 @@ uint32_t s_ma;
 uint32_t s_ms;
 uint32_t s_ua, s_seq;   /* F20: the same reading in uA, stream only */
 ProtectLogic::Mean<CFG_IOUT_AVG_SHIFT>  s_avg;    /* no-load checks */
-ProtectLogic::Mean<CFG_IOUT_SHOW_SHIFT> s_show;   /* display */
+ProtectLogic::Mean<CFG_IOUT_SHOW_SHIFT> s_show;   /* display, uA */
+ProtectLogic::Mean<CFG_IOUT_SHOW_SHIFT> s_showNa; /* display, nA, low and mid */
+bool s_fine;   /* s_showNa is the one to show */
 uint32_t s_lastUs;
 
 uint32_t calUa(Cal::Rng r, int32_t ua);   /* S14, below */
@@ -113,22 +115,39 @@ bool OutCurrent::avgMa(uint32_t &ma, uint32_t maxAgeMs)
     return true;
 }
 
-bool OutCurrent::showUa(uint32_t &ua, uint32_t maxAgeMs)
+bool OutCurrent::showUa(uint32_t &ua, uint16_t &nano, uint32_t maxAgeMs)
 {
     if (!s_have || msSince(s_ms) > maxAgeMs) {
         return false;
     }
-    ua = s_show.ua();
+    const uint32_t na = s_showNa.ua();
+    ua   = s_fine ? na / 1000u : s_show.ua();
+    nano = s_fine ? (uint16_t)(na % 1000u) : 0u;
     return true;
 }
 
 void OutCurrent::task()
 {
     if (Acq::running()) {
-        int32_t ua;   /* the stream, every range: the mean of all samples since the last pass */
-        if (Acq::takeCurrent(ua)) {
+        int32_t ua, na;   /* the stream, every range: the mean of all samples since the last pass */
+        if (Acq::takeCurrent(ua, na)) {
             s_seq++;
-            take(calUa(rangeInForce(), ua));   /* signed: an offset may take a small load under 0 */
+            const Cal::Rng r = rangeInForce();
+            if (r == Cal::High) {
+                s_fine = false;
+                take(calUa(r, ua));
+                return;
+            }
+            /* low and mid: in nA all the way; signed: an offset may take a small load under 0 */
+            uint32_t mv = 0u;
+            Ovp::outMv(mv, 500u);
+            const int32_t c = Cal::current(r, na, mv);
+            if (!s_fine) {
+                s_showNa.have = false;   /* from high: start at this reading */
+            }
+            s_fine = true;
+            s_showNa.add(c, micros() - s_lastUs);
+            take(c > 0 ? ((uint32_t)c + 500u) / 1000u : 0u);
         }
         return;
     }

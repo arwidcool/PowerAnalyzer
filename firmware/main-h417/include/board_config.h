@@ -559,6 +559,8 @@
 #define CFG_SD_ACMD41_MS         1000u   /* the card leaves busy within this (SD spec: 1 s) */
 #define CFG_SD_ACMD41_RETRY_MS     10u
 #define CFG_SD_READ_TIMEOUT_MS   1500u   /* one read command, all its blocks */
+#define CFG_SDT_READ_BLOCKS     16800u   /* 'fonts test': 8.6 MB read */
+#define CFG_SDT_REGIONS            16u   /* ... and 16 x 60 KB written, twice each */
 #define CFG_SD_MAX_BLOCKS         128u   /* blocks per read command: 64 KB */
 /*  Clips from the SD card (v3f/Play): 320 x 480 RGB565 = 600 blocks a frame, 9.2 MB/s at 30 frames a second */
 #define CFG_PLAY_PIECE_BLOCKS      60u   /* one LCD DMA transfer: 48 panel rows, 1.4 ms */
@@ -790,6 +792,15 @@
 #define CFG_CAL_HI_REF_MV          5400
 #define CFG_CAL_HI_MIN_MV          4500   /* not measured below: held */
 #define CFG_CAL_HI_KNEE_UA       250000   /* full from here up, in proportion below, none at zero load */
+/* Auto-zero: every range once at start, output off (Cal.cpp). */
+#define CFG_CAL_AZ_APER_US        50000u  /* one LOW mean, 20000 samples */
+#define CFG_CAL_AZ_SETTLED_NA         3   /* two means CFG_CAL_AZ_APART apart this close: settled. They repeat within 1.5 nA [V] S19 */
+#define CFG_CAL_AZ_APART             40   /* means, 2 s: after power-up LOW goes 115, 70, 57 nA at 1.6, 3.5, 9 s [V] 26.113 */
+#define CFG_CAL_AZ_ROUNDS             8   /* x CFG_CAL_CAP_N reads, MID and HIGH */
+#define CFG_CAL_AZ_TIMEOUT_MS     30000u
+#define CFG_CAL_AZ_LOW_NA         10000   /* a larger move is a fault, not drift */
+#define CFG_CAL_AZ_MID_NA        100000
+#define CFG_CAL_AZ_HIGH_UA         3000
 #define CFG_CAL_CAP_N              1024u  /* reads averaged per guided-cal point: HIGH noise 3.5 mA to 0.1 mA */
 /* ============================================================ */
 /*  S16 board/Usb - USB 3.0 SuperSpeed vendor device (USBSS)     */

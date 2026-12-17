@@ -323,5 +323,6 @@ State        state() { return s_state; }
 bool         active() { return s_state == State::Opening || s_state == State::Playing || s_state == State::Held; }
 bool         busy() { return s_state == State::Playing && s_out != Out::Wait; }
 const Stats &stats() { return s_stats; }
+uint8_t *ring() { return s_playRing; }
 
 }  // namespace Play

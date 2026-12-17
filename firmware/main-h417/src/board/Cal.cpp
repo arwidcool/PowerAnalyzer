@@ -4,17 +4,21 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "board/Acq.h"
 #include "board/Adc51701.h"
 #include "board/CalMath.h"
 #include "board/Ads1115.h"
 #include "board/Eeprom.h"
 #include "board/I2c4.h"
 #include "board/Ovp.h"
+#include "board/Relay.h"
 #include "board/Setpoints.h"
 #include "board/SelfTest.h"
 #include "board/Settings.h"
+#include "board/SourceEnable.h"
 #include "board/Store.h"
 #include "board_faults.h"
+#include "net/Scpi.h"
 #include "system/Arduino_h417.h"
 #include "system/Debug.h"
 #include "system/Fault.h"
@@ -81,6 +85,7 @@ Store::Rec  s_vrec = {{CFG_VTAB_ADDR_A, CFG_VTAB_ADDR_B}, CFG_VTAB_MAGIC, CFG_VT
 Store::Rec  s_arec = {{CFG_ATAB_ADDR_A, CFG_ATAB_ADDR_B}, CFG_ATAB_MAGIC, CFG_VTAB_VER, sizeof(ATab), (uint8_t *)&s_at, 0u, 0u,
                       Store::None};
 bool        s_calDone;
+int32_t     s_az[3];                        /* auto-zero: moves the zero-load curve. nA, high uA */
 
 PA_COLD void derive()
 {
@@ -106,6 +111,7 @@ PA_COLD void zlPoints()
 
 PA_COLD void setDefaults()
 {
+    memset(s_az, 0, sizeof(s_az));
     memset(&s_d, 0, sizeof(s_d));
     memset(&s_vt, 0, sizeof(s_vt));
     memset(&s_at, 0, sizeof(s_at));
@@ -298,6 +304,146 @@ const Field kFields[] = {
 
 int32_t ppmOf(int32_t dg) { return Fix::mulDivS<15625u, 262144u, (1u << 27)>(dg); }
 
+/* ---- auto-zero, once at start, output off. LOW: the mean of the stream, the one MEAS gives, must be 0. MID and HIGH: their
+ * no-load reading holds the offset the load calibration put there, so only what moved since kAzRef was taken goes. */
+enum class Az : uint8_t { Off, LowStart, Low, Mid, High };
+constexpr uint16_t kAzRef = CFG_CAL_ZL_MAX - 1u;   /* zl[mid], zl[high] here: no-load reading at calibration, 0 = not taken */
+Az          s_azSt = Az::Off;
+uint32_t    s_azT0, s_azMs, s_azFirstMs;
+int32_t     s_azLast, s_azSum;
+uint8_t     s_azN;
+bool        s_azSay, s_azSetRef, s_azFirst;   /* first: one quick pass of all three ranges, then LOW is followed */
+const char *s_azWhy = "not run";
+
+PA_COLD void azShow()
+{
+    if (s_azWhy) {
+        Debug::printf("  auto-zero: %s\r\n", s_azWhy);
+    } else {
+        Debug::printf("  auto-zero: low %ld nA  mid %ld nA%s  high %ld uA%s, all ranges %lu ms, settled %lu ms after start\r\n", (long)s_az[0], (long)s_az[1],
+                      s_d.zl[1][kAzRef] ? "" : " (no reference)", (long)s_az[2], s_d.zl[2][kAzRef] ? "" : " (no reference)",
+                      (unsigned long)s_azFirstMs, (unsigned long)s_azMs);
+    }
+}
+
+PA_COLD void azEnd(const char *why)
+{
+    s_azSt     = Az::Off;
+    Acq::auxInCurrentSlot(false);
+    s_azWhy    = why;
+    s_azMs     = millis();
+    s_azSetRef = false;
+    if (s_azSay) {
+        azShow();
+    }
+}
+
+PA_COLD bool azQuiet() { return !SourceEnable::cosOn() && !Relay::k1Closed(); }
+
+PA_COLD bool azTooFar(uint8_t r, int32_t v)
+{
+    static constexpr int32_t kMax[3] = {CFG_CAL_AZ_LOW_NA, CFG_CAL_AZ_MID_NA, CFG_CAL_AZ_HIGH_UA};
+    if (v <= kMax[r] && v >= -kMax[r]) {
+        return false;
+    }
+    azEnd("zero too far off");
+    Fault::raise(FAULT_CAL, 9u, faultRuntimeSeverity(FAULT_CAL));
+    return true;
+}
+
+PA_COLD void onAz(bool ok, int32_t uv)
+{
+    const uint8_t r = s_azSt == Az::Mid ? 1u : 2u;
+    if (!ok || !azQuiet()) {
+        azEnd(ok ? "output came on" : "no reading");
+        return;
+    }
+    s_azSum += lin(s_d.cur[r], rawCur(r, (uint32_t)uv));
+    if (++s_azN < CFG_CAL_AZ_ROUNDS) {
+        if (!capStart(r, onAz)) azEnd("ADC busy");
+        return;
+    }
+    const int32_t v = s_azSum / (int32_t)CFG_CAL_AZ_ROUNDS, unit = r == 1u ? zlUnit(1u) : 1;   /* high: uA, close to its 1.024 uA unit */
+    if (s_azSetRef) {
+        s_d.zl[r][kAzRef] = (int16_t)(v / unit);
+        s_az[r]           = 0;
+    } else if (s_d.zl[r][kAzRef] != 0) {
+        const int32_t d = v - s_d.zl[r][kAzRef] * unit;
+        if (azTooFar(r, d)) {
+            return;
+        }
+        s_az[r] = d;
+    }
+    if (r == 2u) {
+        if (!s_azFirst) {
+            azEnd(nullptr);
+            return;
+        }
+        s_azFirst = false;
+        s_azFirstMs = millis();
+        s_azN     = 0u;
+        s_azSt    = Az::LowStart;
+        return;
+    }
+    s_azSt  = Az::High;
+    s_azSum = 0;
+    s_azN   = 0u;
+    if (!capStart(2u, onAz)) azEnd("ADC busy");
+}
+
+/* LOW: every 50 ms mean is the new zero until two CFG_CAL_AZ_APART apart agree. */
+PA_COLD void azLow()
+{
+    if (!azQuiet()) {
+        azEnd("output came on");
+        return;
+    }
+    if (s_azSt == Az::LowStart) {
+        if (ScpiDev::measStart(CFG_CAL_AZ_APER_US)) {
+            s_azSt = Az::Low;
+        } else if (msSince(s_azT0) > CFG_CAL_AZ_TIMEOUT_MS) {
+            azEnd("ADC busy");
+        }
+        return;
+    }
+    bool          ok;
+    ScpiDev::Meas m;
+    if (!ScpiDev::measDone(ok, m)) {
+        return;
+    }
+    if (!ok) {
+        s_azN  = 0u;
+        s_azSt = Az::LowStart;
+        return;
+    }
+    const int32_t v = s_az[0] + (int32_t)m.na;
+    if (azTooFar(0u, v)) {
+        return;
+    }
+    s_az[0] = v;   /* at once: the reading is 0 while the rest of the settling is followed */
+    if (s_azN == 0u) {
+        s_azLast = v;
+    }
+    if (!s_azFirst && s_azN++ < CFG_CAL_AZ_APART) {
+        s_azSt = Az::LowStart;
+        return;
+    }
+    const int32_t d = v - s_azLast;
+    if (!s_azFirst && (d > CFG_CAL_AZ_SETTLED_NA || d < -CFG_CAL_AZ_SETTLED_NA)) {
+        s_azN  = 0u;
+        s_azSt = Az::LowStart;
+        if (msSince(s_azT0) > CFG_CAL_AZ_TIMEOUT_MS) {
+            azEnd("not settled");
+        }
+        return;
+    }
+    s_azSt  = Az::Mid;
+    Acq::auxInCurrentSlot(true);
+    s_azSum = 0;
+    s_azN   = 0u;
+    if (!capStart(1u, onAz)) azEnd("ADC busy");
+}
+
 PA_COLD void printLin(const char *n, const Lin &l)
 {
     Debug::printf("  %-4s %+ld ppm  %+ld\r\n", n, (long)ppmOf(l.dg), (long)l.o);
@@ -315,6 +461,7 @@ PA_COLD void show()
     for (uint8_t i = 0; i < 5u; i++) Debug::printf(" %ld", (long)(s_d.iset[i] + (int32_t)kIsetUa[i]));
     Debug::printf("\r\n  vt %s #%lu  at %s #%lu\r\n", s_vtOn ? "on" : "off", (unsigned long)s_vrec.seq, s_atOn ? "on" : "off",
                   (unsigned long)s_arec.seq);
+    azShow();
 }
 
 PA_COLD void showZl()
@@ -452,6 +599,7 @@ PA_COLD void onZl(bool ok, int32_t uv)
         return;
     }
     s_d.zl[r][k] = (int16_t)u;
+    s_az[r]      = 0;   /* the curve is new */
     Debug::printf("  zl %s [%u] %ld nA at %lu mV\r\n", kRng[r], (unsigned)k, (long)(u * zlUnit(r)), (unsigned long)mv);
 }
 
@@ -650,6 +798,11 @@ PA_COLD void cmdCal(uint8_t argc, char **argv)
     } else if (strcmp(a, "pts") == 0) {
         zlPoints();
         Debug::printf("  %u zero-load points, all 0, not saved\r\n", (unsigned)s_d.zlN);
+    } else if (strcmp(a, "zero") == 0) {   /* 'cal zero ref' then 'cal save': last step of a calibration */
+        Cal::autoZero();
+        s_azSay    = true;
+        s_azSetRef = argc > 2 && strcmp(argv[2], "ref") == 0;
+        if (s_azSt == Az::Off) azShow();
     } else if (strcmp(a, "set") == 0) {
         cmdSet(argc, argv);
     } else if (strcmp(a, "vt") == 0) {
@@ -661,7 +814,7 @@ PA_COLD void cmdCal(uint8_t argc, char **argv)
     } else if (strcmp(a, "dmm") == 0) {
         cmdDmm(argc, argv);
     } else {
-        Debug::print("  show [zl] | save | load | default | pts | set | step | dmm | vt | at\r\n");
+        Debug::print("  show [zl] | zero | save | load | default | pts | set | step | dmm | vt | at\r\n");
     }
 }
 
@@ -698,13 +851,31 @@ int32_t current(Rng r, int32_t raw, uint32_t outMv)
 {
     const int32_t z = zeroLoadNa(r, outMv);
     if (r != High) {
-        return lin(s_d.cur[r], raw) - z;
+        return lin(s_d.cur[r], raw) - z - s_az[r];
     }
-    const int32_t c  = lin(s_d.cur[r], raw) - (z + (z < 0 ? -500 : 500)) / 1000;
+    const int32_t c  = lin(s_d.cur[r], raw) - (z + (z < 0 ? -500 : 500)) / 1000 - s_az[r];
     const int32_t mv = outMv < CFG_CAL_HI_MIN_MV ? CFG_CAL_HI_MIN_MV : (outMv > CFG_VOUT_MAX_MV ? CFG_VOUT_MAX_MV : (int32_t)outMv);
     const int32_t k  = c < 0 ? 0 : (c > CFG_CAL_HI_KNEE_UA ? CFG_CAL_HI_KNEE_UA : c);
     return c + CFG_CAL_HI_UA_PER_V * (mv - CFG_CAL_HI_REF_MV) / 1000 * (k / 250) / (CFG_CAL_HI_KNEE_UA / 250);
 }
+
+PA_COLD void autoZero()
+{
+    if (s_azSt != Az::Off) {
+        return;
+    }
+    s_azSay = false;
+    s_azT0  = millis();
+    s_azN   = 0u;
+    if (!azQuiet()) {
+        s_azWhy = "output is on";   /* the last one stays in use */
+        return;
+    }
+    s_azFirst = true;
+    s_azSt    = Az::LowStart;
+}
+
+bool zeroing() { return s_azSt != Az::Off; }
 
 bool zeroKnown(Rng r)
 {
@@ -730,6 +901,9 @@ void task()
     Eeprom::task();
     Store::task();
     capTask();
+    if (s_azSt == Az::LowStart || s_azSt == Az::Low) {
+        azLow();
+    }
 }
 
 PA_COLD Ladder::Status verify(char *detail, size_t n)
@@ -749,7 +923,7 @@ PA_COLD Ladder::Status verify(char *detail, size_t n)
 }
 
 PA_COLD_DATA const Console::Cmd cmds[] = {
-    {"cal", "cal show|save|load|default|set|step|dmm|vt|at", cmdCal},
+    {"cal", "cal show|zero|save|load|default|set|step|dmm|vt|at", cmdCal},
     {"set", "set [save|load|default|<name> <n>]", Settings::cmd},
     {"eeprom", "eeprom [test]", Eeprom::cmd},
 };

@@ -417,6 +417,7 @@ void fillLocked(uint32_t tx, uint32_t most = CFG_ACQ_FILL_AHEAD)
     }
 }
 
+bool s_auxEven;
 bool planned(uint8_t ch) { return ch == CFG_ADC_CH_LDO_VOLT || ch == s_iCh; }
 
 /* ---------------------------------------------------------------- hardware start and stop */
@@ -807,6 +808,11 @@ void process(uint32_t i)
             sat = true;
         }
     }
+    /* an extra read of another range's amplifier: for its reader only, never part of the measured current (26.114) */
+    const bool aux = s_req.active && s_req.auxPlaced && ch == s_req.ch && i == s_req.auxAt + s_lag && ch <= CFG_ADC_CH_SHUNT_20MR;
+    if (aux && st == kValid) {
+        st = kBlank;
+    }
     s_acqFlags[i & kMask] = (uint8_t)(ch | (st << 4));
     if (st == kDrop) {
         s_drops++;
@@ -949,7 +955,7 @@ void produce()
             /* A fresh position: after a late pass the fill above writes hundreds of words, and a frame 8 ahead of the
              * old one may be out already. Its IN3 sample would then be tagged IN4 (HW-26 26.16: false supply drop). */
             uint32_t f = txAbsLocked() + CFG_ACQ_FILL_GUARD;
-            f |= 1u;   /* an odd (IN3) frame */
+            f += (f & 1u) == (s_auxEven ? 1u : 0u) ? 1u : 0u;   /* an IN3 frame (odd), or the current's */
             s_acqTx[f & kMask] = wordFor(s_req.ch);
             s_req.auxPlaced    = true;
             s_req.auxAt        = f;
@@ -1631,7 +1637,9 @@ PA_COLD void keepTrip()
 
 bool readBusy() { return s_req.active || !running(); }
 
-bool takeCurrent(int32_t &ua)
+void auxInCurrentSlot(bool on) { s_auxEven = on; }
+
+bool takeCurrent(int32_t &ua, int32_t &na)
 {
     if (s_curN == 0u) {
         return false;
@@ -1643,8 +1651,10 @@ bool takeCurrent(int32_t &ua)
         mag >>= 4;
         sh += 4u;
     }
-    const int32_t v = (int32_t)((((uint32_t)mag / s_curN) << sh) / 1000u);
+    const uint32_t m = ((uint32_t)mag / s_curN) << sh;
+    const int32_t  v = (int32_t)(m / 1000u), w = m > 2147483647u ? 2147483647 : (int32_t)m;
     ua         = s_curSumNa < 0 ? -v : v;
+    na         = s_curSumNa < 0 ? -w : w;
     s_curSumNa = 0;
     s_curN     = 0u;
     return true;

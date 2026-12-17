@@ -1,5 +1,5 @@
 /*
- * v3f/SdCard.cpp - SDMMC host, read only (RM chapter 33; SD Physical Layer Simplified Specification 4.1.2).
+ * v3f/SdCard.cpp - SDMMC host (RM chapter 33; SD Physical Layer Simplified Specification 4.1.2).
  *
  * Registers (SDK ch32h417.h SDMMC_TypeDef, RM 33.3):
  *   CMD_SET: index [5:0], response type [9:8] (00 none, 01 136-bit, 10 48-bit, 11 48-bit busy), CKCRC, CKIDX.
@@ -9,6 +9,8 @@
  *   Read (RM 33.2.3): CONTROL bus width + DMAEN, TIMEOUT, DMA_BEG1 = destination, BLOCK_CFG = size and count,
  *            TRAN_MODE direction "SD to controller", then CMD17/18. TRANDONE when the last block is in RAM.
  *   CLK_DIV: DIV [4:0], CLKOE (clock out on SD_CLK), CLKMode 1 = SYSPLL_SEL / DIV, 0 = SYSPLL_SEL / DIV / 64.
+ *   Write (RM 33.2.4): CMD24/25 first, then BLOCK_CFG, then DMA_BEG1 starts block 1. After each block (BKGAP) the
+ *            controller stops until WRITE_CONT is written: the interrupt does that (RM 33.3.9 note).
  * Every step is one call of task(): a command is sent, then its flags are looked at on later passes.
  */
 #if defined(CH32H417) && defined(Core_V3F)
@@ -19,6 +21,7 @@
 
 #include "board_config.h"
 #include "board_pins.h"
+#include "shared_mailbox.hpp"
 
 namespace {
 
@@ -26,8 +29,10 @@ using SdCard::State;
 
 /* CMD_SET response types (SDK ch32h417_sdmmc.h SDMMC_Resp_*) and checks */
 constexpr uint16_t kNone = 0x0000u, kR2 = 0x0100u, kR48 = 0x0200u, kR1b = 0x0300u;
-constexpr uint16_t kChk  = SDMMC_CKCRC | SDMMC_CKIDX;
-constexpr uint16_t kCmdErr  = SDMMC_IF_RE_TMOUT | SDMMC_IF_RECRC_WR | SDMMC_IF_REIDX_ER;
+/* No index check (CKIDX): in the 390 kHz mode it flags good answers, CMD3, 7, 16 and 55 with the right data and CRC
+ * [V] 12-17. One command runs at a time, so an answer with a good CRC is its answer. */
+constexpr uint16_t kChk  = SDMMC_CKCRC;
+constexpr uint16_t kCmdErr  = SDMMC_IF_RE_TMOUT | SDMMC_IF_RECRC_WR;
 constexpr uint16_t kDataErr = SDMMC_IF_DATTMO | SDMMC_IF_TRANERR;
 constexpr uint16_t kIrqs    = kCmdErr | SDMMC_IF_CMDDONE | kDataErr | SDMMC_IF_TRANDONE;
 /* TRAN_MODE: bits this driver owns (direction, gap stop, auto gap stop, dual DMA); the rest keep their reset value.
@@ -48,7 +53,7 @@ static_assert(CFG_SDMMC_SRC_HZ / CFG_SD_DIV_FAST <= CFG_SD_FAST_MAX_HZ, "SD cloc
 
 enum class Step : uint8_t {
     Off, Power, Cmd0, Cmd8, Cmd55, Acmd41, Acmd41Gap, Cmd2, Cmd3, Cmd7, Cmd7Busy, Cmd55b, Acmd6, Cmd16, Cmd6, Cmd6Data, Ready,
-    ReadCmd, ReadData, Cmd12, Cmd12Busy, NoCard, Failed
+    ReadCmd, ReadData, WriteCmd, WriteData, Cmd12, Cmd12Busy, NoCard, Failed
 };
 
 Step              s_step = Step::Off;
@@ -62,6 +67,8 @@ bool              s_readOk, s_readEnd;
 uint16_t          s_readN;
 uint32_t          s_readLba;
 uint8_t          *s_readDst;
+bool              s_wr;             /* this transfer is a write */
+volatile uint16_t s_wrLeft;         /* its blocks not handed over yet */
 bool              s_fast;           /* 50 MHz */
 uint8_t           s_switch[64] __attribute__((aligned(16)));   /* CMD6 answer */
 
@@ -85,10 +92,25 @@ void issueR3(uint8_t idx, uint32_t arg)
     s_t0            = millis();
 }
 
+uint8_t s_traced;
+
+/* The first four answers, for the 'fonts' command: a card that does not start says why. */
+void trace(uint16_t f)
+{
+    if (s_traced < 4u) {
+        g_mailbox.disp.sd_rsp[s_traced] = SDMMC->RESPONSE3;
+        g_mailbox.disp.sd_fg[s_traced]  = f;
+        s_traced++;
+    }
+}
+
 /* 0 = still going, 1 = response in, -1 = no response or a bad one */
 int cmdResult()
 {
     const uint16_t f = (uint16_t)(s_flags | SDMMC->INT_FG);
+    if ((f & (kCmdErr | SDMMC_IF_CMDDONE)) != 0u || millis() - s_t0 > CFG_SD_CMD_TIMEOUT_MS) {
+        trace(f);
+    }
     if (f & kCmdErr) {
         return -1;
     }
@@ -128,6 +150,12 @@ void issueRead()
     s_step = Step::ReadCmd;
 }
 
+void issueWrite()
+{
+    issue(s_readN > 1u ? 25u : 24u, s_hc ? s_readLba : s_readLba * kBlock, kR48);
+    s_step = Step::WriteCmd;
+}
+
 /* The bus is 4 bits wide: 25 MHz, then ask a version 2 card for high speed (SD spec 4.3.10, group 1 function 1). */
 void speed()
 {
@@ -147,7 +175,7 @@ void endRead()
     if (!s_readOk && s_fast) {
         s_fast = false;
         clock(CFG_SD_DIV_RUN, true);
-        issueRead();
+        s_wr ? issueWrite() : issueRead();
         return;
     }
     s_readEnd = true;
@@ -161,6 +189,9 @@ extern "C" void SDMMC_IRQHandler(void)
 {
     const uint16_t f = SDMMC->INT_FG;
     SDMMC->INT_FG    = f;   /* write 1 to clear */
+    if ((f & SDMMC_IF_BKGAP) != 0u && s_wrLeft != 0u && --s_wrLeft != 0u) {
+        SDMMC->WRITE_CONT = 0u;   /* the next block goes out */
+    }
     s_flags          = (uint16_t)(s_flags | f);
 }
 
@@ -210,6 +241,7 @@ void task()
     switch (s_step) {
     case Step::Power:                                   /* 74 clocks before CMD0 (SD spec 6.4.1) */
         if (millis() - s_t0 >= CFG_SD_POWER_MS) {
+            g_mailbox.disp.sd_lines = (uint16_t)(((GPIOC->INDR >> 8) & 0x1Fu) | (((GPIOD->INDR >> 2) & 1u) << 5));
             issue(0u, 0u, kNone);
             s_step = Step::Cmd0;
         }
@@ -397,6 +429,46 @@ void task()
         endRead();
         return;
     }
+    case Step::WriteCmd:
+        if ((r = cmdResult()) == 0) {
+            return;
+        }
+        if (r < 0 || !r1Ok()) {
+            s_readOk = false;
+            s_err++;
+            issue(12u, 0u, kR1b);
+            s_step = Step::Cmd12;
+            return;
+        }
+        s_flags          = 0u;
+        s_wrLeft         = s_readN;
+        s_t0             = millis();
+        SDMMC->INT_EN    = kIrqs | SDMMC_IF_BKGAP;   /* bit 7 in both registers (RM 33.3.7, 33.3.8) */
+        SDMMC->TRAN_MODE = (SDMMC->TRAN_MODE & ~kTranOwn) | SDMMC_DMA_DIR;
+        SDMMC->BLOCK_CFG = ((uint32_t)kBlock << 16) | s_readN;
+        SDMMC->DMA_BEG1  = (uint32_t)(uintptr_t)s_readDst;
+        s_step           = Step::WriteData;
+        return;
+    case Step::WriteData: {
+        const uint16_t f = (uint16_t)(s_flags | SDMMC->INT_FG);
+        if ((f & (kDataErr | SDMMC_IF_TRANDONE)) == 0u && millis() - s_t0 <= CFG_SD_READ_TIMEOUT_MS) {
+            return;
+        }
+        s_wrLeft      = 0u;
+        SDMMC->INT_EN = kIrqs;
+        s_readOk      = (f & SDMMC_IF_TRANDONE) != 0u && (f & kDataErr) == 0u;
+        if (!s_readOk) {
+            s_err++;
+        }
+        if (s_readN > 1u || !s_readOk) {
+            issue(12u, 0u, kR1b);
+            s_step = Step::Cmd12;
+        } else {
+            s_t0   = millis();
+            s_step = Step::Cmd12Busy;   /* one block: the card still stores it */
+        }
+        return;
+    }
     case Step::Cmd12:
         if ((r = cmdResult()) == 0) {
             return;
@@ -428,7 +500,23 @@ bool read(uint32_t lba, uint16_t n, uint8_t *dst)
     s_readOk  = false;
     s_readLba = lba;
     s_readDst = dst;
+    s_wr      = false;
     issueRead();
+    return true;
+}
+
+bool write(uint32_t lba, uint16_t n, const uint8_t *src)
+{
+    if (s_step != Step::Ready || n == 0u || n > CFG_SD_MAX_BLOCKS || ((uintptr_t)src & 15u) != 0u) {
+        return false;
+    }
+    s_readN   = n;
+    s_readEnd = false;
+    s_readOk  = false;
+    s_readLba = lba;
+    s_readDst = const_cast<uint8_t *>(src);
+    s_wr      = true;
+    issueWrite();
     return true;
 }
 
@@ -451,6 +539,8 @@ State state()
     case Step::Ready:   return State::Ready;
     case Step::ReadCmd:
     case Step::ReadData:
+    case Step::WriteCmd:
+    case Step::WriteData:
     case Step::Cmd12:
     case Step::Cmd12Busy: return State::Reading;
     case Step::NoCard:  return State::NoCard;

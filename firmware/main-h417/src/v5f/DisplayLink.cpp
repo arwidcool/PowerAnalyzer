@@ -144,7 +144,8 @@ void publish()
     if (Relay::k1Closed()) flags |= Mbox::kK1;
     if (Setpoints::isetArmed()) flags |= Mbox::kIsetArm;
     if (Ovp::outMv(mv, CFG_LIVE_MAX_AGE_MS)) flags |= Mbox::kOutValid;
-    if (OutCurrent::showUa(ua, CFG_LIVE_MAX_AGE_MS)) flags |= Mbox::kCurValid;
+    uint16_t nano = 0u;
+    if (OutCurrent::showUa(ua, nano, CFG_LIVE_MAX_AGE_MS)) flags |= Mbox::kCurValid;
     if (Protect::vinMv(vin, CFG_LIVE_MAX_AGE_MS)) flags |= Mbox::kVinValid;
     if (Protect::powerLimited()) flags |= Mbox::kPwrLim;
     const ChargePump::Range r    = ChargePump::rangeNow();
@@ -163,6 +164,7 @@ void publish()
     l.flags      = flags;
     l.out_mv     = mv;
     l.out_ua     = ua;
+    l.out_frac   = nano;
     l.set_mv     = Ovp::targetMv();
     l.lim_ma     = ProtectLogic::maForIsetCode(Setpoints::isetCode());
     l.vin_mv     = vin;
@@ -311,14 +313,39 @@ PA_COLD void cmdShot(uint8_t argc, char **argv)
     s_shoot = Shoot::Hold;
 }
 
-PA_COLD void cmdFonts(uint8_t, char **)
+/* KB/s of 512 B blocks in us, in 32 bits */
+PA_COLD uint32_t kbps(uint32_t blk, uint32_t us) { return us < 1000u ? 0u : blk * 512u / (us / 1000u); }
+
+PA_COLD void printSdTest(const SdTestRes &t)
+{
+    static const char *const kT[] = {"not run", "running", "done", "card not ready", "stopped, a transfer failed"};
+    Debug::printf("  test %s at %lu MHz, %lu errors\r\n", t.state < 5u ? kT[t.state] : "?", (unsigned long)t.mhz, (unsigned long)t.errors);
+    Debug::printf("  read  %lu blocks  %lu kB/s  longest %lu us\r\n", (unsigned long)t.rdBlk, (unsigned long)kbps(t.rdBlk, t.rdUs),
+                  (unsigned long)t.rdWorst);
+    Debug::printf("  write %lu blocks  %lu kB/s  longest %lu us  %lu wrong  %lu not restored\r\n", (unsigned long)t.wrBlk,
+                  (unsigned long)kbps(t.wrBlk, t.wrUs), (unsigned long)t.wrWorst, (unsigned long)t.bad, (unsigned long)t.notBack);
+}
+
+PA_COLD void cmdFonts(uint8_t argc, char **argv)
 {
     const SharedDisp &d = g_mailbox.disp;
+    if (argc > 1 && strcmp(argv[1], "test") == 0) {
+        Debug::printf("  %s\r\n", post(Mbox::kReqSdTest, 0u, nullptr, false) ? "test started, result: fonts" : "busy");
+        return;
+    }
+    if (d.sd_test != 0u) {
+        printSdTest(*reinterpret_cast<const SdTestRes *>((uintptr_t)d.sd_test));
+    }
     static const char *const kSd[] = {"off", "init", "ready", "reading", "no card", "failed"};   /* SdCard::State */
     Debug::printf("  SD %s  errors %u  volume %lu blocks\r\n", d.sd < 6u ? kSd[d.sd] : "?", (unsigned)d.sd_errors,
                   (unsigned long)d.sd_blocks);
     Debug::printf("  FONTS.BIN %s  %lu B\r\n", FontPack::statusName((FontPack::Status)d.fonts),
                   (unsigned long)d.fonts_bytes);
+    Debug::printf("  card lines %x", (unsigned)d.sd_lines);
+    for (uint8_t i = 0; i < 4u; i++) {
+        Debug::printf("  [%x %lx]", (unsigned)d.sd_fg[i], (unsigned long)d.sd_rsp[i]);
+    }
+    Debug::printf("\r\n");
 }
 
 }  // namespace

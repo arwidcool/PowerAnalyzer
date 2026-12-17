@@ -18,6 +18,7 @@
 #include "v3f/Play.h"
 #include "v3f/SdCard.h"
 #include "v3f/SdFonts.h"
+#include "v3f/SdTest.h"
 
 #include "board_config.h"
 
@@ -97,8 +98,8 @@ void current(char *v, char *u, size_t un, uint32_t ma, bool spaced)
     }
 }
 
-/* Four digits: "456" uA, "4.567" mA, "45.67" mA, "456.7" mA, "1.234" A */
-void measured(char *v, char *u, size_t un, uint32_t ua)
+/* Four digits: "0.123", "12.34", "456.7" uA, "4.567" mA, "45.67" mA, "456.7" mA, "1.234" A */
+void measured(char *v, char *u, size_t un, uint32_t ua, uint32_t nano)
 {
     if (ua >= 1000000u) {
         fixed(v, ua / 1000u, 3);
@@ -108,13 +109,15 @@ void measured(char *v, char *u, size_t un, uint32_t ua)
         fixed(v, dec == 1u ? ua / 100u : dec == 2u ? ua / 10u : ua, dec);
         copy(u, un, "mA");
     } else {
-        fixed(v, ua, 0);
+        const uint32_t na  = ua * 1000u + nano;
+        const uint8_t  dec = ua >= 100u ? 1u : ua >= 10u ? 2u : 3u;
+        fixed(v, dec == 1u ? na / 100u : dec == 2u ? na / 10u : na, dec);
         copy(u, un, "\xC2\xB5" "A");
     }
 }
 
 struct Live {
-    uint32_t flags, out_mv, out_ua, set_mv, lim_ma, faults;
+    uint32_t flags, out_mv, out_ua, out_frac, set_mv, lim_ma, faults;
     uint8_t  range, range_auto;
 };
 
@@ -130,6 +133,7 @@ bool readLive(Live &l)
     l.flags      = s.flags;
     l.out_mv     = s.out_mv;
     l.out_ua     = s.out_ua;
+    l.out_frac   = s.out_frac;
     l.set_mv     = s.set_mv;
     l.lim_ma     = s.lim_ma;
     l.faults     = s.faults_lo | s.faults_hi;
@@ -158,7 +162,7 @@ void viewFrom(const Live &l, Home::View &v)
     }
     fixed(v.vset, l.set_mv, 3);
     if (l.flags & Mbox::kCurValid) {
-        measured(v.i, v.iUnit, sizeof(v.iUnit), l.out_ua);
+        measured(v.i, v.iUnit, sizeof(v.iUnit), l.out_ua, l.out_frac);
     } else {
         copy(v.i, sizeof(v.i), "--");
         copy(v.iUnit, sizeof(v.iUnit), "mA");
@@ -285,6 +289,11 @@ void request()
             publishScreen("clip");
         }
         break;
+#if PA_TEST_SCREENS
+    case Mbox::kReqSdTest:
+        ack = SdFonts::finished() && SdTest::start() ? Mbox::kAckOk : Mbox::kAckBusy;
+        break;
+#endif
     case Mbox::kReqInit:
         if (s_show == Show::Play || Frame::busy() || LcdBus::busy() || s_held) {
             ack = Mbox::kAckBusy;

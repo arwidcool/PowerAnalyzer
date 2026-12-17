@@ -55,6 +55,7 @@ enum Req : uint8_t {
     kReqInit   = 2,   /* panel reset and init script again */
     kReqBl     = 3,   /* arg = brightness 0..100 (panel 51h) */
     kReqHold   = 4,   /* arg 1 = freeze the frame buffer for 'shot', 0 = drawing again */
+    kReqSdTest = 6,   /* debug image: SD card speed test */
     kReqPlay   = 5,   /* arg_s = 8.3 name, 11 characters: play it. arg 1 = again and again */
 };
 
@@ -79,7 +80,7 @@ struct SharedLive {
     volatile uint32_t faults_hi;
     volatile uint8_t  range;      /* ChargePump::Range now */
     volatile uint8_t  range_auto; /* 1 = auto */
-    volatile uint8_t  pad[2];
+    volatile uint16_t out_frac;   /* out_ua's fraction, nA 0 to 999 */
 };
 
 struct SharedReq {
@@ -115,6 +116,21 @@ struct SharedDisp {
     volatile uint16_t play_fps100;/* measured */
     volatile uint32_t play_frames;
     volatile uint16_t play_late, play_torn;
+    volatile uint32_t sd_rsp[4];  /* card start: the first four commands (CMD0, 8, 55, ACMD41), their answers */
+    volatile uint16_t sd_fg[4];   /* and flags (SDMMC INT_FG); 0 = no flag, timed out */
+    volatile uint16_t sd_lines;   /* line levels before CMD0: bit 0-3 D0-D3, 4 CLK, 5 CMD */
+    volatile uint16_t sd_pad;
+    volatile uint32_t sd_test;    /* address of the SdTestRes in V3F's RAM; 0 = not in this image */
+};
+
+/* 'fonts test' (debug image). Times in us, blocks of 512 B. */
+struct SdTestRes {
+    volatile uint32_t state;      /* 0 not run, 1 running, 2 done, 3 card not ready, 4 stopped: transfer failed */
+    volatile uint32_t mhz;
+    volatile uint32_t rdBlk, rdUs, rdWorst;
+    volatile uint32_t wrBlk, wrUs, wrWorst;
+    volatile uint32_t bad, notBack;   /* words: read back wrong; the old content not restored */
+    volatile uint32_t errors;
 };
 
 /* V5F -> V3F: panel link state and key events (S17). Ring of 8: V5F writes ev[wr & 7] then fences then wr++. V3F keeps

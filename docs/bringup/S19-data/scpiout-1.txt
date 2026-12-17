@@ -1,0 +1,7 @@
+PowerAnalyzer,SMU V1.0,A4E7546C50030078,0.1.0+b545de0-dirty | err 0,"No error"
+keithley ['"DCI"'] autorange ['true'] filter ['false']
+on: 1 volt 5.994999 no load mA 0.01156 keithley ['1.00593932e-05'] err 0,"No error"
+set 0.03 A  board mA 26.2373 keithley ['1.005956e-05'] volt 5.997194
+set 0.1 A  board mA 96.2852 keithley ['0.0966479055'] volt 5.995181
+set 0.4 A  board mA 395.3753 keithley ['0.396354959'] volt 5.995888
+off: 0 volt 0.078271 faults 0,"No fault" err 0,"No error"

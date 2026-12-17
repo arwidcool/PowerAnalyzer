@@ -23,20 +23,20 @@ body.off .big{color:#6B6B6B}
 <header><h1>PowerAnalyzer live</h1><span id="link" class="pill bad">No connection</span><span id="out" class="pill"></span><span id="mode" class="pill" hidden></span><span id="rng" class="pill"></span><span id="flt" class="pill" hidden></span><span id="note"></span></header>
 <div class="row">
 <div class="card"><div class="dim">Voltage</div><div class="big" id="v">--</div><div class="dim" id="vs">&nbsp;</div></div>
-<div class="card"><div class="dim">Current</div><div class="big" id="i">--</div><div class="dim" id="is">&nbsp;</div></div>
+<div class="card"><div class="dim">Current, <span id="irng">--</span> range</div><div class="big" id="i">--</div><div class="dim" id="is">&nbsp;</div></div>
 <div class="card"><div class="dim">Power</div><div class="big" id="p">--</div><div class="dim" id="fw">&nbsp;</div></div></div>
 <div class="main"><div class="card col"><div class="bar"><span id="tip">History</span><button data-s="30">30 s</button><button data-s="120" class="on">2 min</button><button data-s="600">10 min</button></div><canvas id="c" role="img" aria-label="Voltage and current over time"></canvas></div>
 <div class="card col"><div class="bar"><span>Board log</span></div><pre id="log"></pre></div></div>
 <script>
 const $=q=>document.getElementById(q);let H=[],span=120,skew=0,mx=null,st={},last=0;
-function si(x,u){const a=Math.abs(x);return a>=1?[x.toFixed(4),u]:a>=1e-3?[(x*1e3).toFixed(3),"m"+u]:[(x*1e6).toFixed(2),"\u00B5"+u]}
+function si(x,u){const a=Math.abs(x);return a>=1?[x.toFixed(4),u]:a>=1e-3?[(x*1e3).toFixed(3),"m"+u]:[(x*1e6).toFixed(3),"\u00B5"+u]}
 function big(id,n,u){const e=$(id);e.textContent=n+" ";const s=document.createElement("small");s.textContent=u;e.append(s)}
 function pill(id,t,c){const e=$(id);e.hidden=!t;e.textContent=t||"";e.className="pill "+(c||"")}
 function show(s){st=s;document.body.className=s.link?"":"off";pill("link",s.link?"Connected "+s.ip:"No connection",s.link?"ok":"bad");if(s.v===undefined)return;
  big("v",s.v.toFixed(4),"V");big("i",...si(s.a,"A"));big("p",...si(s.w,"W"));
  $("vs").textContent="Set "+s.vset.toFixed(3)+" V";$("is").textContent="Limit "+si(s.aset,"A").join(" ");$("fw").textContent="Firmware "+s.id;
  pill("out",s.out?"Output on":"Output off",s.out?"ok":"");pill("mode",s.ques&8?"Power limit":"","warn");
- pill("rng","Range "+(s.range<.01?"low":s.range<.2?"mid":"high")+(s.auto?", auto":""));
+ document.getElementById("irng").textContent=(s.range<.01?"LOW":s.range<.2?"MID":"HIGH");pill("rng","Range "+(s.range<.01?"low":s.range<.2?"mid":"high")+(s.auto?", auto":""));
  const f=(s.faults.match(/"([^"]+)"/g)||[]).map(x=>x.slice(1,-1)).filter(x=>!/^no /i.test(x));pill("flt",f.length?"Fault: "+f.join(", "):"",f.length==1&&f[0]=="fonts"?"warn":"bad")}
 function addLog(l){const b=$("log"),end=b.scrollHeight-b.scrollTop-b.clientHeight<40;for(const[n,t,x]of l){const d=document.createElement("div"),i=document.createElement("i");i.textContent=new Date(t*1e3).toLocaleTimeString("en-GB")+"  ";d.append(i,x);if(/\bfail\b|_trip|refused:|connection lost|\b(warn|error|fatal) +arg/i.test(x))d.className="f";b.append(d)}while(b.childElementCount>800)b.firstChild.remove();if(end)b.scrollTop=b.scrollHeight}
 function draw(){const c=$("c"),r=devicePixelRatio||1,W=c.clientWidth,Ht=c.clientHeight;if(c.width!=W*r||c.height!=Ht*r){c.width=W*r;c.height=Ht*r}const g=c.getContext("2d");g.setTransform(r,0,0,r,0,0);g.clearRect(0,0,W,Ht);

@@ -145,7 +145,7 @@ void task()
     if (s_m == M::Wait || s_m == M::Run) {
         measTask();
         s_lastMs = millis();
-    } else if (s_mine && msSince(s_lastMs) > CFG_MEAS_KEEP_MS) {
+    } else if (s_mine && !Cal::zeroing() && msSince(s_lastMs) > CFG_MEAS_KEEP_MS) {
         s_mine = false;
         if (!SourceEnable::cosOn()) {
             Acq::stop();

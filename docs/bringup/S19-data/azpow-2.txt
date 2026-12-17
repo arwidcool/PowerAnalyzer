@@ -1,0 +1,5 @@
+power 1 8s -0.1 9s -2.0 11s -3.0 13s -3.9 15s -5.6 16s -4.0 | auto-zero: low 64 nA  mid -542 nA  high -45 uA, all ranges 1069 ms, settled 11627 ms after start
+power 2 7s 0.7 9s 1.0 11s 0.8 13s -0.4 15s -0.8 16s -1.6 | auto-zero: low 60 nA  mid -505 nA  high -76 uA, all ranges 1299 ms, settled 12313 ms after start
+power 3 8s 0.7 9s 3.3 11s 1.7 13s -0.5 15s 0.7 16s -0.1 | auto-zero: low 59 nA  mid -753 nA  high -38 uA, all ranges 1069 ms, settled 11867 ms after start
+again auto-zero: low 60 nA  mid -704 nA  high -46 uA, all ranges 21100 ms, settled 11867 ms after start
+again auto-zero: low 60 nA  mid -704 nA  high -32 uA, all ranges 21100 ms, settled 28787 ms after start

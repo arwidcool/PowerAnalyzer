@@ -34,7 +34,7 @@ enum FaultCode : uint8_t {
     FAULT_PD_LOST     = 47,   /* S15 21 V contract gone with the output on from USB-C: output off; arg = reason */
     /* S15-PD end */
     /* S14 (42 and 43 belong to the S13 agent) */
-    FAULT_CAL         = 44,   /* S14: calibration not loaded, defaults in use; arg 1 bad CRC, 2 EEPROM I/O, 4 save failed */
+    FAULT_CAL         = 44,   /* S14: calibration not loaded, defaults in use; arg 1 bad CRC, 2 EEPROM I/O, 4 save failed, 9 auto-zero too far off */
     FAULT_SETTINGS    = 45,   /* S14: settings not loaded, defaults in use; arg 1 bad CRC, 2 EEPROM I/O */
     /* S16 USB 3.0: codes 48-49 */
     FAULT_USB         = 48,   /* S16: arg 1 PLL not locked, 2 FIFO overflow, 3 SETUP lost */

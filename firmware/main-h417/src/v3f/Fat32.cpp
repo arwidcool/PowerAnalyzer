@@ -296,6 +296,7 @@ void done(bool ok)
 
 Status   status() { return s_status; }
 uint32_t size() { return s_status == Status::Done ? s_size : 0u; }
+uint32_t volumeStart() { return s_vol; }
 uint32_t volumeSectors() { return s_volSectors; }
 
 }  // namespace Fat32

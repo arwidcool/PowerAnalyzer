@@ -37,6 +37,8 @@ int32_t  ldoUv(int32_t pinUv);
 int32_t  adsUv(uint8_t ch, int32_t pinUv);
 uint32_t isetReqUa(uint32_t wantUa);                         /* what to ask the ISET law for */
 int32_t  current(Rng r, int32_t raw, uint32_t outMv);        /* line, then minus the zero-load current at OUT+ */
+void     autoZero();                                         /* starts it: measure the zero of every range, output off */
+bool zeroing();   /* it runs: the sample stream must stay on */
 bool     zeroKnown(Rng r);                                   /* the zero-load table of this range was measured */
 
 extern const Console::Cmd cmds[];

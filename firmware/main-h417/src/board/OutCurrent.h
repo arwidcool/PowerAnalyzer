@@ -21,7 +21,7 @@ public:
     static bool inLow();   /* the low range is in force */
     static uint8_t range();   /* in force: 0 low, 1 mid, 2 high */
     static bool avgMa(uint32_t &ma, uint32_t maxAgeMs);   /* 4 ms mean */
-    static bool showUa(uint32_t &ua, uint32_t maxAgeMs);   /* 33 ms mean, for the display */
+    static bool showUa(uint32_t &ua, uint16_t &nano, uint32_t maxAgeMs);   /* 33 ms mean, for the display */
     static bool ma(uint32_t &ma, uint32_t maxAgeMs);
     static uint32_t ua(uint32_t &seq);   /* F20: last reading from the stream, uA; seq changes with every one */
 };

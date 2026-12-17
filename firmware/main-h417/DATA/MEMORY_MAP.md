@@ -85,6 +85,8 @@ scheduling jitter would cost frames. `s_acqTx` must match the RX ring: the reade
 
 SCPI lookup (12-17): `kCmds` with its texts and `find`, `match`, `node`, `split`, `ScpiDev::fault` are `PA_HOT`, in RAM. From flash one query held the main loop up to 10 ms [V].
 
+Auto-zero and SD test (12-17): `SharedDisp` holds the card's start log (`sd_rsp`, `sd_fg`, `sd_lines`) and `sd_test`, the address of the debug image's `SdTestRes` in V3F RAM; `SharedLive.out_frac` is the current's nA part. `zl[1][63]` and `zl[2][63]` of the calibration record hold the MID and HIGH no-load reference. The SD test uses the clip player's 240 KB ring, no buffer of its own.
+
 `PA_COLD` (`include/pa_cold.h`, section `.text.cold`) marks code that is not an interrupt or per-frame work. Since
 opt5 it runs from flash (`.flashcode`, rule 2). Logic and PanelLink `task()` and the link scheduler are hot again.
 DMA2 ch1 display (V3F), ch2/ch3 panel UART, ch4 trigger, ch5 range trip (F20); ch6-ch8 free. DMA1 ch1-ch8 are all taken.

@@ -20,6 +20,7 @@
 #include "v3f/Panel.h"
 #include "v3f/SdCard.h"
 #include "v3f/SdFonts.h"
+#include "v3f/SdTest.h"
 #include "v3f/Tick_v3f.h"
 
 #include "board_config.h"
@@ -84,6 +85,9 @@ int main(void)
     for (;;) {
         Panel::task();
         SdFonts::task();
+#if PA_TEST_SCREENS
+        SdTest::task();
+#endif
         SharedDisp &d = g_mailbox.disp;
         d.sd          = (uint8_t)SdCard::state();
         d.sd_errors   = (uint16_t)SdCard::errors();

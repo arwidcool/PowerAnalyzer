@@ -91,6 +91,7 @@ PA_COLD void begin(uint64_t faults)
     Console::add(Usb::cmds, Usb::kCmdCount);   /* S16 */
     Console::add(Eth::cmds, Eth::kCmdCount);
     Console::add(kLoop, 1u);
+    Cal::autoZero();
 }
 
 /* Main loop time: protection runs once a pass, so a long pass delays it. Read and cleared by 'loop'. */

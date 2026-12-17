@@ -29,5 +29,6 @@ State        state();
 bool         active();     // Opening, Playing or Held: the screen is the player's
 bool         busy();       // a frame is going out
 const Stats &stats();
+uint8_t     *ring();       // 240 KB, free while not active(): the SD test's buffer
 
 }  // namespace Play
