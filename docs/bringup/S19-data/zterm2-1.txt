@@ -1,0 +1,96 @@
+faults before: 0,"No fault"
+v8   0.5 meas   +627.0 | cap: na 9263  model 8646  dut 480  allow 294  busy 1  still 311 ms  hold 36824 ms  out 7995096 uV  k1 0
+v8   1.2 meas   +134.0 | cap: na 4113  model 3933  dut 180  allow 0  busy 0  still 952 ms  hold 36824 ms  out 7995012 uV  k1 0
+v8   1.8 meas     +8.0 | cap: na 2166  model 2528  dut -362  allow 0  busy 0 till 1595 ms  hold 36824 ms  out 7995142 uV  k1 0
+v8   2.5 meas   -115.0 | cap: na 2319  model 2016  dut 303  allow 0  busy 0  still 2237 ms  hold 36824 ms  out 7995349 uV  k1 0
+v8   3.1 meas   -169.0 | cap: na 1494  model 759  dut 735  allow 0  busy 0  still 2881 ms  hold 36824 ms  out 7995135 uV  k1 0
+v8   3.8 meas   -104.0 | cap: na 1112  model 1205  dut -93  allow 0  busy 0  till 3524 ms  hold 36824 ms  out 7995161 uV  k1 0
+v8   4.4 meas    -58.0 | cap: na 1682  model 985  dut 697  allow 0  busy 0  sill 4165 ms  hold 36824 ms  out 7995018 uV  k1 0
+v8   5.0 meas    -63.0 | cap: na 1397  model 1018  dut 379  allow 0  busy 0  still 4807 ms  hold 36824 ms  out 7994973 uV  k1 0
+v8   5.7 meas   -116.0 | cap: na 80  model 235  dut -155  allow 0  busy 0  still 5453 ms  hold 36824 ms  out 7994758 uV  k1 0
+v8   6.3 meas    -42.0 | cap: na 1846  model 775  dut 1071  allow 0  busy 0  l 6097 ms  hold 36824 ms  out 7994609 uV  k1 0
+v8   7.0 meas    -72.0 | cap: na 505  model 42  dut 463  allow 0  busy 0  still 6740 ms  hold 36824 ms  out 7994869 uV  k1 0
+v8   7.6 meas    -77.0 | cap: na 312  model 611  dut -299  allow 0  busy 0  sl 7383 ms  hold 36824 ms  out 7994979 uV  k1 0
+v8   8.3 meas    -22.0 | cap: na 1602  model 961  dut 641  allow 0  busy 0  s 8026 ms  hold 36824 ms  out 7994953 uV  k1 0
+v8   8.9 meas    -49.0 | cap: na 1411  model 223  dut 1188  allow 0  busy 0  l 8668 ms  hold 36824 ms  out 7994771 uV  k1 0
+v8   9.5 meas    -72.0 | cap: na 309  model 48  dut 261  allow 0  busy 0  stil 9314 ms  hold 36824 ms  out 7994960 uV  k1 0
+v8  10.2 meas    -34.0 | cap: na 2407  model 1185  dut 1222  allow 0  busy 0  still 9957 ms  hold 36824 ms  out 7995077 uV  k1 0
+v8  10.8 meas    -73.0 | cap: na 486  model 330  dut 156  allow 0  busy 0  still 10601 ms  hold 36824 ms  out 7994953 uV  k1 0
+v8  11.5 meas    -73.0 | cap: na 518  model 191  dut 327  allow 0  busy 0  st 11245 ms  hold 36824 ms  out 7994986 uV  k1 0
+v8  12.1 meas    -69.0 | cap: na -332  model 201  dut -533  allow 0  busy 0  still 11888 ms  hold 36824 ms  out 7994739 uV  k1 0
+v8  12.8 meas    -81.0 | cap: na 426  model 541  dut -115  allow 0  busy 0  sill 12530 ms  hold 36824 ms  out 7995038 uV  k1 0
+v8  13.4 meas    -49.0 | cap: na 776  model 298  dut 478  allow 0  busy 0  st3176 ms  hold 36824 ms  out 7994914 uV  k1 0
+v8  14.0 meas    -74.0 | cap: na 551  model 364  dut 187  allow 0  busy 0  still 13819 ms  hold 36824 ms  out 7994973 uV  k1 0
+v8  14.7 meas   -114.0 | cap: na 0  model 312  dut -312  allow 0  busy 0  still 14461 ms  hold 36824 ms  out 7995005 uV  k1 0
+v8  15.3 meas   -111.0 | cap: na -343  model -264  dut -79  allow 0  busy 0   15105 ms  hold 36824 ms  out 7994843 uV  k1 0
+v8  16.0 meas    -57.0 | cap: na 763  model 59  dut 704  allow 0  busy 0  still 15750 ms  hold 36824 ms  out 7994947 uV  k1 0
+v8  16.6 meas    -39.0 | cap: na 167  model 287  dut -120  allow 0  busy 0  sill 16394 ms  hold 36824 ms  out 7995038 uV  k1 0
+v8  17.3 meas    -74.0 | cap: na -1281  model -295  dut -986  allow 0  busy 0  still 17037 ms  hold 36824 ms  out 7994765 uV  k1 0
+v8  17.9 meas    -73.0 | cap: na 40  model 477  dut -437  allow 0  busy 0  still 17682 ms  hold 36824 ms  out 7994823 uV  k1 0
+v8  18.6 meas    -32.0 | ?
+v8  19.2 meas    -49.0 | cap: na -167  model 189  dut -356  allow 0  busy 0  still 18969 ms  hold 36824 ms  out 7994953 uV  k1 0
+v8  19.8 meas    -77.0 | cap: na 1157  model -121  dut 1278  allow 0  busy 0 ll 19612 ms  hold 36824 ms  out 7994700 uV  k1 0
+v8  20.5 meas    -63.0 | cap: na 444  model -137  dut 581  allow 0  busy 0  sl 20254 ms  hold 36824 ms  out 7994804 uV  k1 0
+v8  21.1 meas    -58.0 | cap: na -193  model 221  dut -414  allow 0  busy 0  till 20900 ms  hold 36824 ms  out 7994849 uV  k1 0
+v8  21.8 meas    -33.0 | cap: na 121  model 297  dut -176  allow 0  busy 0  still 21542 ms  hold 36824 ms  out 7994862 uV  k1 0
+v8  22.4 meas    -59.0 | cap: na -250  model -37  dut -213  allow 0  busy 0  ll 22185 ms  hold 36824 ms  out 7994570 uV  k1 0
+v8  23.1 meas    -78.0 | cap: na 304  model 150  dut 154  allow 0  busy 0  still 22829 ms  hold 36824 ms  out 7994817 uV  k1 0
+v8  23.7 meas   -100.0 | cap: na -233  model 139  dut -372  allow 0  busy 0  still 23473 ms  hold 36824 ms  out 7994661 uV  k1 0
+v8  24.3 meas    -15.0 | cap: na 887  model -82  dut 969  allow 0  busy 0  st4116 ms  hold 36824 ms  out 7994674 uV  k1 0
+v8  25.0 meas   -128.0 | cap: na -1571  model -541  dut -1030  allow 0  busy 0  still 24759 ms  hold 36824 ms  out 7994791 uV  k1 0
+v8  25.6 meas    -39.0 | cap: na 22  model 725  dut -703  allow 0  busy 0  st25401 ms  hold 36824 ms  out 7994973 uV  k1 0
+v8  26.3 meas    -20.0 | cap: na 653  model 685  dut -32  allow 0  busy 0  stll 26043 ms  hold 36824 ms  out 7994927 uV  k1 0
+v8  26.9 meas    +18.0 | cap: na -89  model -118  dut 29  allow 0  busy 0  stl 26687 ms  hold 36824 ms  out 7994849 uV  k1 0
+v8  27.6 meas   -101.0 | cap: na -597  model -497  dut -100  allow 0  busy 0 ll 27331 ms  hold 36824 ms  out 7994648 uV  k1 0
+v8  28.2 meas    -45.0 | cap: na 221  model 458  dut -237  allow 0  busy 0  still 27974 ms  hold 36824 ms  out 7994934 uV  k1 0
+v8  28.8 meas    -50.0 | cap: na 846  model 483  dut 363  allow 0  busy 0  still 28619 ms  hold 36824 ms  out 7994882 uV  k1 0
+v8  29.5 meas    -90.0 | cap: na -114  model 4  dut -118  allow 0  busy 0  st29262 ms  hold 36824 ms  out 7994901 uV  k1 0
+v8  30.1 meas    -46.0 | cap: na -565  model 67  dut -632  allow 0  busy 0  sill 29906 ms  hold 36824 ms  out 7995031 uV  k1 0
+v12   0.5 meas    +69.0 | cap: na 5462  model 6721  dut -1259  allow 0  busy 0  still 295 ms  hold 20992 ms  out 11993830 uV  k1 0
+v12   1.2 meas   +157.0 | cap: na 2808  model 2270  dut 538  allow 0  busy 0  ll 938 ms  hold 20992 ms  out 11993576 uV  k1 0
+v12   1.8 meas    +51.0 | cap: na 1644  model 1105  dut 539  allow 0  busy 0  still 1579 ms  hold 20992 ms  out 11993349 uV  k1 0
+v12   2.5 meas    +84.0 | cap: na 1373  model 555  dut 818  allow 0  busy 0  still 2225 ms  hold 20992 ms  out 11993323 uV  k1 0
+v12   3.1 meas    +30.0 | cap: na 1762  model 1095  dut 667  allow 0  busy 0  still 2868 ms  hold 20992 ms  out 11993284 uV  k1 0
+v12   3.7 meas    +25.0 | cap: na 928  model 943  dut -15  allow 0  busy 0  stll 3511 ms  hold 20992 ms  out 11993206 uV  k1 0
+v12   4.4 meas     +3.0 | cap: na 737  model 426  dut 311  allow 0  busy 0  still 4160 ms  hold 20992 ms  out 11993037 uV  k1 0
+v12   5.0 meas     +5.0 | cap: na 615  model 30  dut 585  allow 0  busy 0  still 4803 ms  hold 20992 ms  out 11993239 uV  k1 0
+v12   5.7 meas    +49.0 | cap: na 1002  model 446  dut 556  allow 0  busy 0  s 5447 ms  hold 20992 ms  out 11993278 uV  k1 0
+v12   6.3 meas    +27.0 | cap: na 3066  model 770  dut 2296  allow 0  busy 0  till 6091 ms  hold 20992 ms  out 11993252 uV  k1 0
+v12   7.0 meas    +36.0 | ?
+v12   7.6 meas    +53.0 | cap: na 1180  model 439  dut 741  allow 0  busy 0  s7375 ms  hold 20992 ms  out 11993550 uV  k1 0
+v12   8.2 meas    +51.0 | cap: na 2549  model 294  dut 2255  allow 0  busy 0  ll 8017 ms  hold 20992 ms  out 11993148 uV  k1 0
+v12   8.9 meas    -48.0 | cap: na -715  model -448  dut -267  allow 0  busy 0 ll 8660 ms  hold 20992 ms  out 11993485 uV  k1 0
+v12   9.5 meas    -21.0 | cap: na -439  model 241  dut -680  allow 0  busy 0  ll 9304 ms  hold 20992 ms  out 11993687 uV  k1 0
+v12  10.2 meas    +33.0 | cap: na 962  model 9  dut 953  allow 0  busy 0  stil9948 ms  hold 20992 ms  out 11993323 uV  k1 0
+v12  10.8 meas    -25.0 | cap: na 1874  model -163  dut 2037  allow 0  busy 0  still 10589 ms  hold 20992 ms  out 11993336 uV  k1 0
+v12  11.5 meas    -73.0 | ?
+v12  12.1 meas    -19.0 | cap: na 7  model -20  dut 27  allow 0  busy 0  still11876 ms  hold 20992 ms  out 11993180 uV  k1 0
+v12  12.8 meas    -57.0 | cap: na -136  model 0  dut -136  allow 0  busy 0  still 12521 ms  hold 20992 ms  out 11993083 uV  k1 0
+v12  13.4 meas    -75.0 | cap: na -506  model -983  dut 477  allow 0  busy 0  still 13162 ms  hold 20992 ms  out 11992882 uV  k1 0
+v12  14.0 meas    -75.0 | cap: na 2708  model 91  dut 2617  allow 0  busy 0  sll 13807 ms  hold 20992 ms  out 11993109 uV  k1 0
+v12  14.7 meas    +13.0 | cap: na 11  model 455  dut -444  allow 0  busy 0  still 14455 ms  hold 20992 ms  out 11993401 uV  k1 0
+v12  15.3 meas    -39.0 | cap: na 689  model 859  dut -170  allow 0  busy 0  still 15098 ms  hold 20992 ms  out 11993284 uV  k1 0
+v12  16.0 meas    +17.0 | cap: na 817  model -318  dut 1135  allow 0  busy 0  till 15740 ms  hold 20992 ms  out 11993154 uV  k1 0
+v12  16.6 meas    -50.0 | cap: na -1484  model -116  dut -1368  allow 0  busy 0  still 16383 ms  hold 20992 ms  out 11993154 uV  k1 0
+v12  17.3 meas     -1.0 | ?
+v12  17.9 meas    -66.0 | cap: na -388  model 244  dut -632  allow 0  busy 0   17671 ms  hold 20992 ms  out 11993252 uV  k1 0
+v12  18.5 meas    +37.0 | cap: na 2486  model 313  dut 2173  allow 0  busy 0  l 18313 ms  hold 20992 ms  out 11993258 uV  k1 0
+v12  19.2 meas    +11.0 | cap: na 816  model 229  dut 587  allow 0  busy 0  still 18957 ms  hold 20992 ms  out 11993258 uV  k1 0
+v12  19.8 meas     +7.0 | ?
+v12  20.5 meas    -94.0 | cap: na 320  model -306  dut 626  allow 0  busy 0  still 20242 ms  hold 20992 ms  out 11992946 uV  k1 0
+v12  21.1 meas    -89.0 | cap: na -189  model 492  dut -681  allow 0  busy 0  ill 20884 ms  hold 20992 ms  out 11993193 uV  k1 0
+v12  21.8 meas    +60.0 | cap: na 1469  model 1102  dut 367  allow 0  busy 0  till 21535 ms  hold 20992 ms  out 11993148 uV  k1 0
+v12  22.4 meas     -4.0 | cap: na 266  model 264  dut 2  allow 0  busy 0  stil2177 ms  hold 20992 ms  out 11993271 uV  k1 0
+v12  23.1 meas    +37.0 | cap: na -345  model 634  dut -979  allow 0  busy 0  still 22822 ms  hold 20992 ms  out 11993343 uV  k1 0
+v12  23.7 meas    -36.0 | cap: na 1270  model 641  dut 629  allow 0  busy 0  still 23465 ms  hold 20992 ms  out 11993115 uV  k1 0
+v12  24.3 meas    -75.0 | cap: na 657  model 248  dut 409  allow 0  busy 0  stl 24108 ms  hold 20992 ms  out 11993024 uV  k1 0
+v12  25.0 meas    -44.0 | cap: na 1  model -74  dut 75  allow 0  busy 0  still 24750 ms  hold 20992 ms  out 11992966 uV  k1 0
+v12  25.6 meas    -51.0 | cap: na -321  model -244  dut -77  allow 0  busy 0  still 25395 ms  hold 20992 ms  out 11993213 uV  k1 0
+v12  26.3 meas    -20.0 | cap: na 311  model 197  dut 114  allow 0  busy 0  stll 26038 ms  hold 20992 ms  out 11993128 uV  k1 0
+v12  26.9 meas    -33.0 | cap: na -303  model -176  dut -127  allow 0  busy 0  still 26680 ms  hold 20992 ms  out 11993252 uV  k1 0
+v12  27.6 meas    -64.0 | cap: na 1032  model 539  dut 493  allow 0  busy 0  sill 27323 ms  hold 20992 ms  out 11993349 uV  k1 0
+v12  28.2 meas    +25.0 | cap: na 301  model -291  dut 592  allow 0  busy 0  sll 27966 ms  hold 20992 ms  out 11993252 uV  k1 0
+v12  28.8 meas   -106.0 | cap: na 7  model -87  dut 94  allow 0  busy 0  still 28608 ms  hold 20992 ms  out 11993057 uV  k1 0
+v12  29.5 meas    +30.0 | cap: na 302  model 557  dut -255  allow 0  busy 0  still 29253 ms  hold 20992 ms  out 11993388 uV  k1 0
+v12  30.1 meas    -88.0 | cap: na -300  model -634  dut 334  allow 0  busy 0  still 29894 ms  hold 20992 ms  out 11993089 uV  k1 0
+fault 0,"No fault"

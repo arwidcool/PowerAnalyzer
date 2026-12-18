@@ -1,0 +1,27 @@
+zpic-13: 5-15 V settled -26..-48 nA: zfall read each point 5 s after a 0.5 V step up, ~+40 nA soak in it. Points 29-50 (5.0-15.2 V) -40, 26-28 (4.0-4.8 V) -20
+k 26 -20 |  26 -20 zf [26] -16 nA at 4000 mV >
+k 27 -20 |  27 -20 zf [27] -43 nA at 4500 mV >
+k 28 -20 |  28 -20 zf [28] -31 nA at 4800 mV >
+k 29 -40 |  29 -40 zf [29] -18 nA at 5000 mV >
+k 30 -40 |  30 -40 zf [30] -95 nA at 5500 mV >
+k 31 -40 | 31 -40 zf [31] -187 nA at 6000 mV >
+k 32 -40 | 32 -40 zf [32] -160 nA at 6500 mV >
+k 33 -40 | 33 -40 zf [33] -115 nA at 7000 mV >
+k 34 -40 | 34 -40 zf [34] -233 nA at 7500 mV >
+k 35 -40 | 35 -40 zf [35] -225 nA at 8000 mV >
+k 36 -40 | 36 -40 zf [36] -304 nA at 8500 mV >
+k 37 -40 | 37 -40 zf [37] -172 nA at 9000 mV >
+k 38 -40 | 38 -40 zf [38] -170 nA at 9500 mV >
+k 39 -40 | 9 -40 zf [39] -184 nA at 10000 mV >
+k 40 -40 | 0 -40 zf [40] -267 nA at 10500 mV >
+k 41 -40 | 41 -40 zf [41] -91 nA at 11000 mV >
+k 42 -40 | 2 -40 zf [42] -228 nA at 11500 mV >
+k 43 -40 | 3 -40 zf [43] -249 nA at 12000 mV >
+k 44 -40 | 4 -40 zf [44] -254 nA at 12500 mV >
+k 45 -40 | 5 -40 zf [45] -251 nA at 13000 mV >
+k 46 -40 | 6 -40 zf [46] -335 nA at 13500 mV >
+k 47 -40 | 7 -40 zf [47] -271 nA at 14000 mV >
+k 48 -40 | 8 -40 zf [48] -215 nA at 14500 mV >
+k 49 -40 | 9 -40 zf [49] -231 nA at 15000 mV >
+k 50 -40 | 0 -40 zf [50] -148 nA at 15200 mV >
+cal save > saved #44 vt saved #36 at saved #35 lt saved #27 cap saved #11 zf saved #12
