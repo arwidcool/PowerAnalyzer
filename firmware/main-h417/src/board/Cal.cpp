@@ -490,7 +490,10 @@ bool        s_azSay, s_azSetRef, s_azFirst;   /* first: one quick pass of all th
 const char *s_azWhy = "not run";
 bool        s_azIdle, s_azHave;       /* idle: the zero followed while the output is off */
 uint32_t    s_azQuietMs, s_azEndMs, s_azSteps;
-int64_t     s_azAcc;                  /* LOW, every sample of CFG_CAL_AZ_APER_US */
+int64_t     s_azAcc, s_azUv;          /* LOW and OUT+, every sample of CFG_CAL_AZ_APER_US */
+bool        s_azCalm = true;          /* the capacitor gives nothing back (CapModel) */
+int32_t     s_azRestUv;               /* OUT+ at the last zero */
+uint32_t    s_azMoveMs;               /* when it last moved */
 
 PA_COLD void azShow()
 {
@@ -586,6 +589,7 @@ PA_COLD void azLow()
     if (s_azSt == Az::LowStart) {
         if (Acq::running()) {
             s_azAcc   = 0;
+            s_azUv    = 0;
             s_azSteps = 0u;
             s_azHave  = false;
             s_azSt    = Az::Low;
@@ -602,7 +606,20 @@ PA_COLD void azLow()
         }
         return;
     }
-    const int32_t v = s_az[0] + (int32_t)(s_azAcc / (int32_t)s_azSteps);
+    const int32_t rest = (int32_t)(s_azUv / (int64_t)s_azSteps), moved = rest - s_azRestUv;
+    if (moved > CFG_CAL_AZ_IDLE_MOVE_UV || moved < -CFG_CAL_AZ_IDLE_MOVE_UV) {
+        s_azRestUv = rest;
+        s_azMoveMs = millis();
+    }
+    if (!s_azFirst && msSince(s_azMoveMs) < CFG_CAL_AZ_IDLE_MOVE_MS) {
+        s_azSt = Az::LowStart;   /* the first pass takes it as it is: every range within 1.5 s */
+        if (msSince(s_azT0) > CFG_CAL_AZ_TIMEOUT_MS) {
+            azEnd("not settled");
+        }
+        return;
+    }
+    const int32_t v = s_az[0] + (int32_t)(s_azAcc / (int32_t)s_azSteps) -
+                      (int32_t)(((int64_t)(rest - CFG_CAL_AZ_IDLE_UV) * CFG_CAL_AZ_IDLE_NA_V) / 1000000);
     if (azTooFar(0u, v)) {
         return;
     }
@@ -1210,17 +1227,20 @@ void zeroLearn(uint8_t r, int32_t errNa, uint32_t mv)
     s_zlive[r] += (int32_t)((e + kHalf) >> kSh);
 }
 
-void zeroStep(int32_t na, bool low)
+void zeroStep(int32_t na, bool low, uint32_t uv, bool calm)
 {
+    s_azCalm = calm;
     if (s_azSt != Az::Low || s_azHave) {
         return;
     }
-    if (!low) {
+    if (!low || (s_azIdle && !calm)) {
         s_azAcc   = 0;
+        s_azUv    = 0;
         s_azSteps = 0u;
         return;
     }
     s_azAcc += na;
+    s_azUv  += uv;
     s_azHave = ++s_azSteps >= CFG_CAL_AZ_APER_US / CFG_CAP_STEP_US;
 }
 
@@ -1253,8 +1273,8 @@ void task()
     }
     if (!azQuiet()) {
         s_azQuietMs = millis();
-    } else if (s_azSt == Az::Off && msSince(s_azQuietMs) > CFG_CAL_AZ_REST_MS && msSince(s_azEndMs) > CFG_CAL_AZ_IDLE_MS) {
-        s_azIdle  = true;   /* it drifts as the board cools: followed, so the next reading starts at 0 */
+    } else if (s_azSt == Az::Off && s_azCalm && msSince(s_azQuietMs) > CFG_CAL_AZ_REST_MS && msSince(s_azEndMs) > CFG_CAL_AZ_IDLE_MS) {
+        s_azIdle  = true;   /* followed once the capacitor has given its charge back, so the next reading starts at 0 */
         s_azFirst = false;
         s_azSay   = false;
         s_azT0    = millis();

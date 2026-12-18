@@ -2,9 +2,9 @@
  * board/CapLogic.h - the current the board's own output capacitor takes, so a reading can be the DUT's alone.
  *
  * The 47 uF sits on OUT+ behind the shunts. Two parts:
- *   soaking   an electrolytic takes charge for over a minute after a step: kN branches, 20 ms to 30 s. Branch k follows
- *             OUT+ with tau k and takes nf[2k] x its change while it rises, nf[2k + 1] while it falls (a step back
- *             soaks differently) [V] raw-3/4/5 fit, `S19-data/f3c.nf.txt`.
+ *   soaking   an electrolytic takes charge for minutes after a step: kN branches, 20 ms to 30 s, then the tail row. Branch
+ *             k follows OUT+ with tau k and takes nf[2k] x its change while it rises, nf[2k + 1] while it falls (a step
+ *             back soaks differently) [V] raw-3/4/5 fit, `S19-data/f3c.nf.txt`.
  *   charging  nf[2 kN] x 10 nF x the move of OUT+, only while it really moves: noise on OUT+ would read as current.
  * Both are kept as a charge, so the mean over any aperture is the charge at its end minus the charge at its start.
  * The branches follow u = V + V^2 x 0.03: an electrolytic soaks more at a higher voltage.
@@ -29,9 +29,17 @@ constexpr int32_t  kStillNf = 40000;
 constexpr uint32_t kStillShift = 13u;   /* 8.2 ms */
 inline int32_t     g_stillNf = kStillNf;   /* 'cal still <nF>' for A/B on the bench */
 constexpr uint32_t kPerUs[kN] = {214748u, 71583u, 21475u, 7158u, 2147u, 716u, 358u, 143u};
+/* The soak has no last time constant: it falls as 1 / t^1.1 for minutes. After an 11 V step 250 nA are left at 20 s, 76 at
+ * 60 s, 20 at 200 s [V] 26.182, raw-10. So the last branch (30 s) is the first of a row, each 3 x slower, up to 40 minutes.
+ * Its weight nf[2 kN - 2], nf[2 kN - 1] is the row's: the others take kTailQ8 / 256 of it, 3^-0.1 per place (that law). */
+constexpr uint8_t  kTail = 4u;
+constexpr uint32_t kTailUs[kTail]    = {90000000u, 270000000u, 810000000u, 2430000000u};
+constexpr uint32_t kTailPerQ8[kTail] = {12217u, 4072u, 1357u, 452u};   /* 2^40 / tau */
+constexpr int32_t  kTailQ8[kTail]    = {229, 205, 184, 165};
 
 struct Model {
     int32_t v[kN];      /* branch voltages, uV x 64 */
+    int32_t vt[kTail];  /* the tail row */
     int32_t lastUv;
     int32_t moveUv;     /* of OUT+ over the last step, 0 = standing still */
     int32_t lastVc;     /* on the capacitor itself, behind its series resistance */
@@ -41,6 +49,7 @@ struct Model {
     uint32_t tailUs;    /* over 0: charging */
     int64_t q;          /* charge that went through the shunt, nF x uV = fC */
     int32_t na;         /* over the last step */
+    int32_t back;       /* the branches alone over the last step, LDO on or off: with it off the capacitor still gives back */
 
     static int32_t curve(int32_t uv) { return (uv + (int32_t)(((int64_t)uv * uv) >> 25)) * 64; }   /* 15.2 V: 1.42e9 */
 
@@ -69,7 +78,26 @@ struct Model {
             }
             dq += (int64_t)(v[k] - v0) * nf[2u * k + (v[k] < v0 ? 1u : 0u)];
         }
+        for (uint8_t j = 0u; j < kTail; j++) {
+            uint32_t sub = dtUs, n = 1u;
+            while (sub > kTailUs[j] / 4u && n < 16u) {
+                sub >>= 1;
+                n <<= 1;
+            }
+            const int32_t v0 = vt[j];
+            if (sub > kTailUs[j] / 4u) {
+                vt[j] = xs;
+            } else {
+                const uint32_t a = (uint32_t)(((uint64_t)kTailPerQ8[j] * sub) >> 8);   /* at most a quarter: under 2^30 */
+                const uint32_t s = a - (uint32_t)(((uint64_t)a * a) >> 33);
+                for (; n != 0u; n--) {
+                    vt[j] += (int32_t)(((int64_t)(xs - vt[j]) * (int64_t)s) >> 32);
+                }
+            }
+            dq += (int64_t)(vt[j] - v0) * ((nf[2u * kN - (vt[j] < v0 ? 1u : 2u)] * kTailQ8[j]) >> 8);
+        }
         dq >>= 6;
+        back = meanNa(dq, dtUs);
         const int32_t d = outUv - lastUv;
         lastUv = outUv;
         moveUv = d > minUv || d < -minUv ? d : 0;
@@ -97,6 +125,20 @@ struct Model {
         }
         q += dq;
         na = meanNa(dq, dtUs);
+    }
+
+    /* Start: at rest at the voltage found. A restart does not empty the capacitor. */
+    void rest(int32_t outUv)
+    {
+        const int32_t xs = curve(outUv);
+        for (int32_t &x : v) {
+            x = xs;
+        }
+        for (int32_t &x : vt) {
+            x = xs;
+        }
+        lastUv = lastVc = vf = lastVf = outUv;
+        vfOk   = true;
     }
 
     /* fC over microseconds is nA. At most 15.2 V x 48 uF, so 32 bits hold it in units of 1024 fC. */

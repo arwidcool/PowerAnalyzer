@@ -854,6 +854,13 @@
 #define CFG_CAL_AZ_TIMEOUT_MS     30000u
 #define CFG_CAL_AZ_REST_MS        20000u  /* output off this long before the zero is followed: the 47 uF gives its charge back first */
 #define CFG_CAL_AZ_IDLE_MS         2000u  /* pause between two idle zeros: MID and HIGH take samples from LOW */
+/* Output off, OUT+ rests where the VSET DAC leaves it: 76.9 mV at code 0, 68.4 mV at any other code, 94 mV before the
+ * first write. The LOW reading follows it: 74 nA at 76.9 mV, 54.5 nA at 68.4 mV, 4 times each [V] 26.192. */
+#define CFG_CAL_AZ_IDLE_UV        76900   /* the zero is taken to this rest voltage */
+#define CFG_CAL_AZ_IDLE_NA_V       2290   /* nA per volt of rest voltage, the zero table's first step included */
+#define CFG_CAL_AZ_IDLE_MOVE_UV     500   /* the rest voltage moved: the capacitor follows through the shunt, the zero waits */
+#define CFG_CAL_AZ_IDLE_MOVE_MS    3000u  /* 45 nA at 0.5 s, 21 nA at 0.75 s after a setpoint change with the output off [V] 26.192 */
+#define CFG_CAL_AZ_BACK_NA           10   /* idle zero only while the capacitor gives back less (model): -87 nA at 20 s, -35 at 60 s, -11 at 150 s after a 15 V walk [V] 26.192 */
 #define CFG_CAL_AZ_LOW_NA         10000   /* a larger move is a fault, not drift */
 #define CFG_CAL_AZ_MID_NA        100000
 #define CFG_CAL_AZ_HIGH_UA         3000

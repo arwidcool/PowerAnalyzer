@@ -136,9 +136,39 @@ int main()
                 CHECK(fabs(m.na - q * 1e9) < 6 + q * 1e9 * 0.02, "soak gap %d at %d ms: %d want %f", gap, i, m.na, q * 1e9);
             }
         }
+        /* the tail row: 30 s and four more, each 3 x slower, against the exact curve to 10 minutes; up and down weights apart */
+        {
+            static const int16_t tail[CapLogic::kNf] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 330, 200, 0};
+            CapLogic::Model m{};
+            const double u = 5 + 25e12 / 33554432 * 1e-6;
+            for (int dir = 0; dir < 2; dir++) {
+                for (int i = 0; i < 12000; i++) {
+                    m.step(tail, dir ? 0 : 5000000, 50000, true, false, 20000, 1u, 0);
+                    const double t = (i + 0.5) * 50e-3;
+                    double       want = tail[14 + dir] * u / 30 * exp(-t / 30);
+                    for (int j = 0; j < CapLogic::kTail; j++) {
+                        const double tau = CapLogic::kTailUs[j] * 1e-6;
+                        want += (tail[14 + dir] * CapLogic::kTailQ8[j] / 256) * u / tau * exp(-t / tau);
+                    }
+                    if (dir) {   /* falling from where 10 minutes of rising left the branches */
+                        want = -tail[15] * u * (1 - exp(-600.0 / 30)) / 30 * exp(-t / 30);
+                        for (int j = 0; j < CapLogic::kTail; j++) {
+                            const double tau = CapLogic::kTailUs[j] * 1e-6;
+                            want -= (tail[15] * CapLogic::kTailQ8[j] / 256) * u * (1 - exp(-600.0 / tau)) / tau * exp(-t / tau);
+                        }
+                    }
+                    CHECK(fabs(m.na - want) < 1.5 + fabs(want) * 0.02, "tail dir %d at %d: %d want %f", dir, i, m.na, want);
+                }
+            }
+        }
         CapLogic::Model d{};
         for (int i = 0; i < 100; i++) d.step(nf, 5000000, 1000, false, false, 20000, 1u, 0);
         CHECK(d.q == 0 && d.na == 0, "LDO off: nothing through the shunt");
+        CHECK(d.back > 0, "LDO off: the branches still move, %d", d.back);
+        CapLogic::Model r{};
+        r.rest(5000000);
+        for (int i = 0; i < 100; i++) r.step(nf, 5000000, 1000, true, false, 20000, 1u, 0);
+        CHECK(r.na == 0 && r.back == 0 && r.q == 0, "started at rest at 5 V: nothing flows, %d %d", r.na, r.back);
         CHECK(CapLogic::clean(-10600, -30000, true) == 0 && CapLogic::clean(2000, 1500, false) == 500, "floor");
 
         /* 6 to 12 V at up to 1 V/ms and back, a DUT of 150 uA, the capacitor behind 1.3 R: the DUT's current stays */

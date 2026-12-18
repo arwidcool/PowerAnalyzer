@@ -28,6 +28,7 @@ bool            s_busy;    /* the last step was inside a ramp or its allowance *
 uint8_t         s_top;     /* coarsest range in the step before */
 uint32_t        s_stillUs; /* since the last move or ramp */
 int32_t         s_fromUv;  /* OUT+ where the last move started */
+bool            s_rested;  /* the model started at the voltage found */
 uint32_t        s_holdUs = CFG_ZLIVE_HOLD_US;   /* still this long before the zero learns: grows with the move */
 bool            s_moved;
 
@@ -95,13 +96,20 @@ void CapModel::task()
     if (Ovp::outMv(shuntMv, CFG_IOUT_MAX_AGE_MS)) {
         Cal::zlJumpSee(na, shuntMv * 1000u, low);
     }
-    Cal::zeroStep(na, low);
     const int16_t *nf = Cal::capNf();
     if (nf == nullptr) {
+        Cal::zeroStep(na, low, uv, true);
         return;
     }
     const bool source = SourceEnable::cosOn(), moving = source && Setpoints::moving();
+    if (!s_rested) {
+        s_c.rest((int32_t)uv);
+        s_rested = true;
+    }
     s_c.step(nf, (int32_t)uv, dt, source, moving, moving ? CFG_CAP_MOVE_UV : CFG_CAP_STILL_UV, CFG_CAP_TAIL_US, CFG_CAP_LAG_US);
+    /* Output off: what the capacitor still gives back flows through the shunt too, -418 nA at 2 s and -89 nA at 18 s after
+     * a 15 V walk [V] 26.192. The zero is taken without it, and not at all while it is large. */
+    Cal::zeroStep(na - s_c.back, low, uv, s_c.back < CFG_CAL_AZ_BACK_NA && s_c.back > -CFG_CAL_AZ_BACK_NA);
     static const int32_t kBand[3] = {CFG_CAP_BAND_NA, CFG_CAP_BAND_MID_NA, CFG_CAP_BAND_HIGH_NA};
     const uint8_t        top      = s[2].n != 0u ? 2u : s[1].n != 0u ? 1u : 0u;
     const bool           mixed    = (s[0].n != 0u) + (s[1].n != 0u) + (s[2].n != 0u) > 1;
@@ -147,9 +155,9 @@ PA_COLD void CapModel::show()
     for (const int32_t v : s_d.slack) {
         allow += v;
     }
-    Debug::printf("  cap: na %ld  model %ld  dut %ld  allow %ld  busy %u  still %lu ms  hold %lu ms  out %ld uV  k1 %u\r\n", (long)s_lastNa,
+    Debug::printf("  cap: na %ld  model %ld  dut %ld  allow %ld  busy %u  still %lu ms  hold %lu ms  out %ld uV  k1 %u  back %ld\r\n", (long)s_lastNa,
                   (long)s_c.na, (long)s_d.na, (long)allow, (unsigned)s_busy, (unsigned long)(s_stillUs / 1000u), (unsigned long)(s_holdUs / 1000u), (long)s_c.lastUv,
-                  (unsigned)Relay::k1Closed());
+                  (unsigned)Relay::k1Closed(), (long)s_c.back);
 }
 
 bool CapModel::outMvNow(uint32_t &mv)

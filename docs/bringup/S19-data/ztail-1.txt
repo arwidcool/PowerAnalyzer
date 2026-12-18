@@ -1,0 +1,56 @@
+faults before: 0,"No fault"
+PG_LMR HIGH, 9 ms after EN_LMR went high LDO on at VSET 0, checking the OUT+ buffer self-test PASS, LDO on PG_LMR LOW, 0 ms after EN_LMR went low dead show 1 >
+learn 0 >
+open1   5 s:   +74.4 nA
+open1  10 s:   +75.4 nA
+open1  15 s:   +67.6 nA
+open1  20 s:   +64.5 nA
+open1  25 s:   +62.1 nA
+open1  30 s:   +61.9 nA
+PHASE open1: 31 s after the voltage step: mean after 5 s   +66.2 (n 246, sd 13.8), last 5 s   +61.7 nA, live zero 0
+open12   5 s:  -369.8 nA
+open12  10 s:  -117.2 nA
+open12  15 s:  -124.9 nA
+open12  20 s:  -132.1 nA
+open12  25 s:  -124.4 nA
+open12  30 s:  -113.3 nA
+open12  35 s:  -102.7 nA
+open12  40 s:  -103.7 nA
+open12  45 s:  -100.6 nA
+open12  50 s:  -100.5 nA
+open12  55 s:   -99.7 nA
+open12  60 s:   -92.3 nA
+open12  65 s:  -100.6 nA
+open12  70 s:   -94.7 nA
+open12  75 s:  -100.1 nA
+open12  80 s:   -98.7 nA
+open12  85 s:  -104.6 nA
+open12  90 s:  -103.3 nA
+open12  95 s:  -104.8 nA
+open12 100 s:  -104.5 nA
+open12 105 s:  -101.8 nA
+open12 110 s:  -102.5 nA
+open12 115 s:  -101.8 nA
+open12 120 s:  -106.2 nA
+PHASE open12: 121 s after the voltage step: mean after 5 s  -105.9 (n 1126, sd 43.0), last 5 s  -106.5 nA, live zero 0
+open1   5 s:   +60.8 nA
+open1  10 s:   +38.3 nA
+open1  15 s:   +76.3 nA
+open1  20 s:   +86.8 nA
+open1  25 s:   +85.4 nA
+open1  30 s:   +80.4 nA
+open1  35 s:   +72.4 nA
+open1  40 s:   +66.2 nA
+open1  45 s:   +61.6 nA
+open1  50 s:   +60.7 nA
+open1  55 s:   +58.0 nA
+open1  60 s:   +57.9 nA
+open1  65 s:   +56.5 nA
+open1  70 s:   +53.7 nA
+open1  75 s:   +54.7 nA
+open1  80 s:   +54.2 nA
+open1  85 s:   +53.8 nA
+open1  90 s:   +53.4 nA
+PHASE open1: 91 s after the voltage step: mean after 5 s   +63.0 (n 834, sd 17.2), last 5 s   +53.5 nA, live zero 0
+cap: na -356 model -183 dut -173 allow 0 busy 0 still 90896 ms hold 48980 ms out 999473 uV k1 0 >
+fault 0,"No fault"  OUTP? 0
