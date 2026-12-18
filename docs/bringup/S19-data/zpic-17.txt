@@ -1,0 +1,80 @@
+faults before: 0,"No fault"
+PG_LMR HIGH, 10 ms after EN_LMR went high LDO on at VSET 0, checking the OUT+ buffer self-test PASS, LDO on PG_LMR LOW, 0 ms after EN_LMR went low dead show 1 >
+learn 1 >
+open0.5   5 s:  +315.8 nA
+open0.5  10 s:  +250.7 nA
+open0.5  15 s:  +132.4 nA
+open0.5  20 s:   +65.7 nA
+open0.5  25 s:   +32.0 nA
+open0.5  30 s:   +14.2 nA
+open0.5  35 s:    +7.6 nA
+open0.5  40 s:    +1.7 nA
+open0.5  45 s:    -0.1 nA
+k1: ge off, setpoint 0.499 V, OUT+ 0.497 V >
+closed0.5   5 s:    -2.0 nA
+closed0.5  10 s:    -4.0 nA
+SETTLED 0.5 V: open    -0.4 (sd 11.8)  closed    -4.5 (sd 13.7) nA  live 449  [last 5 s of 25 s open, 10 s closed]
+open1   5 s:    -9.2 nA
+open1  10 s:   -16.5 nA
+open1  15 s:   -11.6 nA
+open1  20 s:    -7.0 nA
+open1  25 s:    -4.7 nA
+k1: ge off, setpoint 0.999 V, OUT+ 0.999 V >
+closed1   5 s:    -1.7 nA
+closed1  10 s:    -2.7 nA
+SETTLED 1 V: open    -4.6 (sd 12.5)  closed    -2.9 (sd 11.1) nA  live 431  [last 5 s of 25 s open, 10 s closed]
+open1.5   5 s:    -8.5 nA
+open1.5  10 s:   -10.2 nA
+open1.5  15 s:    -8.2 nA
+open1.5  20 s:    -5.3 nA
+open1.5  25 s:    -3.5 nA
+k1: ge off, setpoint 1.500 V, OUT+ 1.501 V >
+closed1.5   5 s:    -4.5 nA
+closed1.5  10 s:    -3.3 nA
+SETTLED 1.5 V: open    -3.5 (sd 11.8)  closed    -3.4 (sd 12.7) nA  live 416  [last 5 s of 25 s open, 10 s closed]
+open2   5 s:   -16.0 nA
+open2  10 s:   -12.3 nA
+open2  15 s:   -11.8 nA
+open2  20 s:    -8.0 nA
+open2  25 s:    -6.1 nA
+k1: ge off, setpoint 2.000 V, OUT+ 1.999 V >
+closed2   5 s:    -3.5 nA
+closed2  10 s:    -5.2 nA
+SETTLED 2 V: open    -5.9 (sd 14.2)  closed    -5.2 (sd 13.8) nA  live 397  [last 5 s of 25 s open, 10 s closed]
+open2.5   5 s:   -18.4 nA
+open2.5  10 s:   -13.7 nA
+open2.5  15 s:   -11.9 nA
+open2.5  20 s:    -9.2 nA
+open2.5  25 s:    -7.0 nA
+k1: ge off, setpoint 2.500 V, OUT+ 2.498 V >
+closed2.5   5 s:    -4.7 nA
+closed2.5  10 s:    -6.7 nA
+SETTLED 2.5 V: open    -6.7 (sd 12.9)  closed    -6.3 (sd 12.4) nA  live 378  [last 5 s of 25 s open, 10 s closed]
+open3   5 s:    -7.4 nA
+open3  10 s:    -2.3 nA
+open3  15 s:    -4.1 nA
+open3  20 s:    -2.1 nA
+open3  25 s:    -2.4 nA
+k1: ge off, setpoint 3.000 V, OUT+ 3.000 V >
+closed3   5 s:    -2.6 nA
+closed3  10 s:    -4.8 nA
+SETTLED 3 V: open    -2.7 (sd 13.8)  closed    -4.6 (sd 11.5) nA  live 371  [last 5 s of 25 s open, 10 s closed]
+open3.6   5 s:   +38.3 nA
+open3.6  10 s:   +42.2 nA
+open3.6  15 s:   +24.6 nA
+open3.6  20 s:   +13.5 nA
+open3.6  25 s:    +7.0 nA
+k1: ge off, setpoint 3.599 V, OUT+ 3.600 V >
+closed3.6   5 s:    +3.8 nA
+closed3.6  10 s:    +2.7 nA
+SETTLED 3.6 V: open    +6.9 (sd 17.9)  closed    +2.0 (sd 17.9) nA  live 406  [last 5 s of 25 s open, 10 s closed]
+open4   5 s:    -2.9 nA
+open4  10 s:    +5.2 nA
+open4  15 s:    +4.1 nA
+open4  20 s:    +1.3 nA
+open4  25 s:    +2.5 nA
+k1: ge off, setpoint 3.999 V, OUT+ 3.999 V >
+closed4   5 s:    +0.1 nA
+closed4  10 s:    -4.7 nA
+SETTLED 4 V: open    +2.3 (sd 15.0)  closed    -4.9 (sd 18.2) nA  live 410  [last 5 s of 25 s open, 10 s closed]
+fault 0,"No fault"  OUTP? 0

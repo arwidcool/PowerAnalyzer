@@ -1,0 +1,58 @@
+faults before: 0,"No fault"
+PG_LMR HIGH, 10 ms after EN_LMR went high LDO on at VSET 0, checking the OUT+ buffer self-test PASS, LDO on PG_LMR LOW, 0 ms after EN_LMR went low dead show 1 >
+learn 1 >
+open1   5 s:  +179.4 nA
+open1  10 s:  +160.7 nA
+open1  15 s:  +101.7 nA
+open1  20 s:   +55.0 nA
+open1  25 s:   +32.1 nA
+open1  30 s:   +18.6 nA
+open1  35 s:    +8.7 nA
+open1  40 s:    +7.8 nA
+open1  45 s:    +4.5 nA
+open1  50 s:    +2.8 nA
+open1  55 s:    +1.4 nA
+open1  60 s:    +0.3 nA
+k1: ge off, setpoint 0.999 V, OUT+ 0.999 V >
+closed1   5 s:    +1.3 nA
+closed1  10 s:    +3.4 nA
+closed1  15 s:    +2.7 nA
+SETTLED 1 V: open    +0.1 (sd 12.0)  closed    +2.8 (sd 10.1) nA  [last 5 s of 60 s open, 15 s closed]
+cap: na 341 model 119 dut 222 allow 0 busy 0 still 75875 ms hold 8844 ms out 999733 uV k1 0 >
+open3   5 s:   -34.1 nA
+open3  10 s:   -40.6 nA
+open3  15 s:   -48.0 nA
+open3  20 s:   -32.1 nA
+open3  25 s:   -19.0 nA
+open3  30 s:   -12.1 nA
+open3  35 s:    -6.7 nA
+open3  40 s:    -2.6 nA
+open3  45 s:    -4.3 nA
+open3  50 s:    -2.1 nA
+open3  55 s:    -2.1 nA
+open3  60 s:    -2.3 nA
+k1: ge off, setpoint 3.000 V, OUT+ 2.998 V >
+closed3   5 s:    -5.3 nA
+closed3  10 s:    -5.3 nA
+closed3  15 s:    -4.3 nA
+SETTLED 3 V: open    -2.4 (sd 15.1)  closed    -4.1 (sd 13.5) nA  [last 5 s of 60 s open, 15 s closed]
+cap: na -376 model 153 dut -529 allow 0 busy 0 still 75712 ms hold 12988 ms out 2997207 uV k1 0 >
+open5   5 s:   +26.1 nA
+open5  10 s:   +53.8 nA
+open5  15 s:   +38.8 nA
+open5  20 s:   +24.8 nA
+open5  25 s:   +11.2 nA
+open5  30 s:   +10.3 nA
+open5  35 s:    +2.2 nA
+open5  40 s:    +1.3 nA
+open5  45 s:    +1.1 nA
+open5  50 s:    -1.2 nA
+open5  55 s:    -5.5 nA
+open5  60 s:    -0.7 nA
+k1: ge off, setpoint 5.000 V, OUT+ 5.000 V >
+closed5   5 s:    -4.2 nA
+closed5  10 s:    -0.4 nA
+closed5  15 s:    +0.4 nA
+SETTLED 5 V: open    -0.6 (sd 19.9)  closed    +0.9 (sd 21.7) nA  [last 5 s of 60 s open, 15 s closed]
+cap: na -61 model 235 dut -296 allow 0 busy 0 still 75761 ms hold 12992 ms out 4996057 uV k1 0 >
+fault 0,"No fault"  OUTP? 0

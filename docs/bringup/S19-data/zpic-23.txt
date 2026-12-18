@@ -1,0 +1,61 @@
+faults before: 0,"No fault"
+PG_LMR HIGH, 9 ms after EN_LMR went high LDO on at VSET 0, checking the OUT+ buffer self-test PASS, LDO on PG_LMR LOW, 0 ms after EN_LMR went low dead show 1 >
+learn 1 >
+open8   5 s:  -100.6 nA
+open8  10 s:   +82.2 nA
+open8  15 s:   +65.0 nA
+open8  20 s:   +52.4 nA
+open8  25 s:   +46.2 nA
+open8  30 s:   +40.4 nA
+open8  35 s:   +39.3 nA
+open8  40 s:   +35.4 nA
+open8  45 s:   +24.0 nA
+open8  50 s:   +14.7 nA
+open8  55 s:    +4.9 nA
+open8  60 s:    +3.2 nA
+open8  65 s:    +4.1 nA
+open8  70 s:    +2.1 nA
+open8  75 s:    +0.6 nA
+open8  80 s:    -3.4 nA
+open8  85 s:    -5.2 nA
+open8  90 s:    -3.4 nA
+open8  95 s:    -3.0 nA
+open8 100 s:    +2.0 nA
+open8 105 s:    -5.3 nA
+open8 110 s:    +1.6 nA
+open8 115 s:    -4.2 nA
+open8 120 s:    +0.1 nA
+open8 125 s:    -3.9 nA
+open8 130 s:    -2.1 nA
+k1: ge off, setpoint 7.999 V, OUT+ 7.999 V >
+closed8   5 s:    +4.2 nA
+closed8  10 s:    -1.1 nA
+SETTLED 8 V: open    -2.1 (sd 34.9)  closed    -1.4 (sd 40.5) nA  live 5  [last 5 s of 25 s open, 10 s closed]
+open7   5 s:   -11.6 nA
+open7  10 s:    +3.6 nA
+open7  15 s:   +13.4 nA
+open7  20 s:   +10.6 nA
+open7  25 s:    +5.3 nA
+k1: ge off, setpoint 6.999 V, OUT+ 6.999 V >
+closed7   5 s:    +2.4 nA
+closed7  10 s:    +3.9 nA
+SETTLED 7 V: open    +5.2 (sd 29.4)  closed    +2.5 (sd 24.7) nA  live 22  [last 5 s of 25 s open, 10 s closed]
+open6   5 s:   -40.1 nA
+open6  10 s:    -7.0 nA
+open6  15 s:    +5.3 nA
+open6  20 s:    +1.4 nA
+open6  25 s:    +4.4 nA
+k1: ge off, setpoint 5.999 V, OUT+ 6.001 V >
+closed6   5 s:    +7.4 nA
+closed6  10 s:    +6.4 nA
+SETTLED 6 V: open    +5.1 (sd 23.9)  closed    +6.5 (sd 20.1) nA  live 28  [last 5 s of 25 s open, 10 s closed]
+open5   5 s:   -38.6 nA
+open5  10 s:    +1.0 nA
+open5  15 s:    +9.8 nA
+open5  20 s:   +15.3 nA
+open5  25 s:    +7.9 nA
+k1: ge off, setpoint 4.999 V, OUT+ 5.000 V >
+closed5   5 s:   +11.9 nA
+closed5  10 s:    +8.3 nA
+SETTLED 5 V: open    +7.6 (sd 19.5)  closed    +8.7 (sd 24.9) nA  live 48  [last 5 s of 25 s open, 10 s closed]
+fault 0,"No fault"  OUTP? 0

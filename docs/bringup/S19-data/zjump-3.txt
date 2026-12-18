@@ -1,0 +1,9 @@
+faults before: 0,"No fault"
+live zero 46, learning off
+start 1:   +139.0 nA (sd 12.3, n 41)  
+start 2:   +148.2 nA (sd 11.9, n 41) acq 2453620 bytes 
+start 3:   +143.5 nA (sd 15.3, n 41)  
+start 4:   +141.6 nA (sd 11.3, n 41) acq 2458368 bytes 
+start 5:   +136.2 nA (sd 10.4, n 41)  
+start 6:   +142.8 nA (sd 12.0, n 41) acq 2455080 bytes 
+fault 0,"No fault"  OUTP? 0

@@ -1,0 +1,11 @@
+faults before: 0,"No fault"
+live zero 46, learning off
+start 1:   +135.0 nA (sd 13.6, n 41)  
+start 2:   +134.1 nA (sd 13.4, n 41)  
+start 3:   +133.7 nA (sd 9.6, n 41)  
+start 4:   +135.6 nA (sd 12.0, n 41)  
+start 5:   +133.7 nA (sd 13.9, n 41)  
+start 6:   +133.9 nA (sd 10.4, n 41)  
+start 7:   +135.1 nA (sd 12.4, n 41)  
+start 8:   +135.3 nA (sd 11.1, n 41)  
+fault 0,"No fault"  OUTP? 0
