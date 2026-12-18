@@ -1,0 +1,11 @@
+faults before: 0,"No fault"
+>
+fault 0,"No fault"
+Traceback (most recent call last):
+  File "G:\Other computers\Main PC\Sebbe Module\SMU\PowerAnalyzer\docs\bringup\S19-data\ztogs.py", line 29, in <module>
+    con("vout 5"); run("open5V",30)
+                   ^^^^^^^^^^^^^^^^
+  File "G:\Other computers\Main PC\Sebbe Module\SMU\PowerAnalyzer\docs\bringup\S19-data\ztogs.py", line 21, in run
+    v=q("MEAS?").split(","); t=time.time()-t0; r.append((t,float(v[1])*1e9-off)); o.write(f"{name} {t:.2f} {r[-1][1]:.1f}\n")
+                                                                 ~^^^
+IndexError: list index out of range

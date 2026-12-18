@@ -83,6 +83,39 @@ int main()
     CHECK(zeroLoad(ax, v, 5, 20000) == 410, "zl past the end");
     CHECK(zeroLoad(ax, v, 0, 5000) == 0, "zl empty");
 
+    /* LOW's zero in uV and nA: exact at the points, within 0.6 nA of the line between them, no 16 nA steps, no line
+     * across the jump segment (26.199) */
+    {
+        const uint16_t za[6] = {0, 500, 4500, 4800, 4805, 15200};
+        const int16_t  zv[6] = {-177, -186, 4216, 4409, 7252, 4863};   /* x 16 nA */
+        const int16_t  zf[6] = {0, -81, -69, -57, 12, -267};
+        for (int k = 0; k < 6; k++) {
+            CHECK(zeroLoadNaUv(za, zv, zf, 16, 6, 0xFFFFu, za[k] * 1000u) == zv[k] * 16 + zf[k], "zl uV point %d", k);
+            CHECK(zeroLoadNaUv(za, zv, nullptr, 16, 6, 0xFFFFu, za[k] * 1000u) == zv[k] * 16, "zl uV point %d, no fine table", k);
+        }
+        int32_t last = zeroLoadNaUv(za, zv, zf, 16, 6, 0xFFFFu, 4500000u);
+        for (uint32_t uv = 0; uv <= 15300000u; uv += 37u) {
+            int k = 0;
+            while (k + 1 < 6 && uv / 1000u >= za[k + 1]) {
+                k++;
+            }
+            const double z0 = zv[k] * 16.0 + zf[k], z1 = k + 1 < 6 ? zv[k + 1] * 16.0 + zf[k + 1] : z0;
+            const double a0 = za[k] * 1000.0, a1 = k + 1 < 6 ? za[k + 1] * 1000.0 : a0 + 1.0;
+            const double want = uv <= a0 || k + 1 >= 6 ? z0 : z0 + (z1 - z0) * (uv - a0) / (a1 - a0);
+            const int32_t got = zeroLoadNaUv(za, zv, zf, 16, 6, 0xFFFFu, uv);
+            CHECK(fabs(got - want) <= 0.6, "zl uV %u: %d, line %.2f", uv, got, want);
+            if (uv > 4500000u && uv < 4800000u) {
+                CHECK(got - last >= 0 && got - last <= 1, "zl uV %u: step %d nA in 37 uV", uv, got - last);   /* 10.4 nA per mV */
+                last = got;
+            }
+        }
+        CHECK(zeroLoadNaUv(za, zv, zf, 16, 6, 3u, 4802500u) == zv[3] * 16 + zf[3], "zl uV: the jump segment holds its lower point");
+        CHECK(zeroLoadNaUv(za, zv, zf, 16, 6, 3u, 4805000u) == zv[4] * 16 + zf[4], "zl uV: upper point of the jump");
+        CHECK(zeroLoadNaUv(za, zv, zf, 16, 0, 0xFFFFu, 5000000u) == 0, "zl uV empty");
+        CHECK(lerpRound(-45488, 2500u, 5000u) == -22744 && lerpRound(1000000, 32500000u, 65000000u) == 500000, "lerp halves");
+        CHECK(lerpRound(7, 1u, 2u) == 4 && lerpRound(-7, 1u, 2u) == -4 && lerpRound(5, 0u, 9u) == 0, "lerp rounding");
+    }
+
     /* output voltage table: every mV from 0.1 to 15.2 V gets the lowest code that is not under it */
     static int16_t vt[251];
     for (int k = 0; k < 251; k++) {

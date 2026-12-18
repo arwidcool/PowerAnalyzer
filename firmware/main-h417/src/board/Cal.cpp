@@ -246,13 +246,10 @@ void zlJumpSeeIn(int32_t na, uint32_t uv, bool low)
     }
 }
 
-int32_t zeroFineNa(uint8_t r, uint32_t mv)
+/* OUT+ in uV: LOW's own draw is up to 10 nA per mV, so its table is read in uV and nA (CalMath::zeroLoadNaUv) */
+int32_t zeroLoadNa(uint8_t r, uint32_t uv)
 {
-    return r == Cal::Low && s_zfOn ? CalMath::zeroLoad(s_d.zlV, s_zf.f, s_d.zlN, mv) : 0;
-}
-
-int32_t zeroLoadNa(uint8_t r, uint32_t mv)
-{
+    const uint32_t mv = uv / 1000u;
     if (r == Cal::Low && s_zlJ != 0xFFFFu) {
         const int32_t fa = s_zfOn ? s_zf.f[s_zlJ] : 0, fb = s_zfOn ? s_zf.f[s_zlJ + 1u] : 0;
         const uint32_t a0 = s_d.zlV[s_zlJ];
@@ -267,8 +264,11 @@ int32_t zeroLoadNa(uint8_t r, uint32_t mv)
     }
     /* K1 closed: the post side's own load, 0 now [V] zkr-1 */
     const int32_t post = Relay::k1Closed() ? (int32_t)((mv * CFG_POST_NA_PER_KV) / 1000000u) : 0;
-    return CalMath::zeroLoad(s_d.zlV, s_d.zl[r], s_d.zlN > CFG_CAL_ZL_MAX ? 0u : s_d.zlN, mv) * zlUnit(r) + zeroFineNa(r, mv) +
-           zeroLiveNa(r, mv) + post;
+    const uint16_t n = s_d.zlN > CFG_CAL_ZL_MAX ? 0u : s_d.zlN;
+    if (r == Cal::Low) {
+        return CalMath::zeroLoadNaUv(s_d.zlV, s_d.zl[r], s_zfOn ? s_zf.f : nullptr, CFG_CAL_ZL_UNIT_NA, n, s_zlJ, uv) + zeroLiveNa(r, mv) + post;
+    }
+    return CalMath::zeroLoad(s_d.zlV, s_d.zl[r], n, mv) * zlUnit(r) + zeroLiveNa(r, mv) + post;
 }
 
 PA_COLD void onZtab(Store::Rec &r)
@@ -618,8 +618,13 @@ PA_COLD void azLow()
         }
         return;
     }
-    const int32_t v = s_az[0] + (int32_t)(s_azAcc / (int32_t)s_azSteps) -
-                      (int32_t)(((int64_t)(rest - CFG_CAL_AZ_IDLE_UV) * CFG_CAL_AZ_IDLE_NA_V) / 1000000);
+    /* The rest voltage sets the idle current: the OUT+ divider through the shunt, 1.82 nA per mV under the reference and
+     * 2.23 above [V] 26.192, 26.194. The table is taken at the reference voltage, so a change to its first points no
+     * longer changes this correction (26.199). */
+    const int32_t off = rest - CFG_CAL_AZ_IDLE_UV;
+    const int32_t tab = zeroLoadNa(0u, (uint32_t)(rest > 0 ? rest : 0)) - zeroLoadNa(0u, (uint32_t)CFG_CAL_AZ_IDLE_UV);
+    const int32_t v   = s_az[0] + (int32_t)(s_azAcc / (int32_t)s_azSteps) + tab -
+                        (int32_t)(((int64_t)off * (off > 0 ? CFG_CAL_AZ_IDLE_NA_V : CFG_CAL_AZ_IDLE_NA_V_LOW)) / 1000000);
     if (azTooFar(0u, v)) {
         return;
     }
@@ -1171,9 +1176,12 @@ int32_t adsUv(uint8_t ch, int32_t pinUv) { return lin(s_d.ads[ch & 3u], pinUv); 
 
 uint32_t isetReqUa(uint32_t wantUa) { return CalMath::isetReq(kIsetUa, s_d.iset, s_isetG, wantUa); }
 
-int32_t current(Rng r, int32_t raw, uint32_t outMv)
+int32_t current(Rng r, int32_t raw, uint32_t outMv) { return currentUv(r, raw, outMv * 1000u); }
+
+int32_t currentUv(Rng r, int32_t raw, uint32_t outUv)
 {
-    const int32_t z = zeroLoadNa(r, outMv);
+    const int32_t  z     = zeroLoadNa(r, outUv);
+    const uint32_t outMv = outUv / 1000u;
     if (r != High) {
         return lin(s_d.cur[r], raw) - z - s_az[r];
     }

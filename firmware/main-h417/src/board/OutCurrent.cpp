@@ -86,16 +86,27 @@ Cal::Rng rangeInForce()
     return r == RangeCmp::Range::Low ? Cal::Low : (r == RangeCmp::Range::Mid ? Cal::Mid : Cal::High);
 }
 
+/* OUT+ for the zero, uV: the voltage it was learned at [V] ztog-1 */
+uint32_t zeroUv()
+{
+    uint32_t uv = 0u;
+    if (!CapModel::outUvNow(uv)) {
+        uint32_t mv = 0u;
+        Ovp::outMv(mv, 500u);
+        uv = mv * 1000u;
+    }
+    return uv;
+}
+
 /* uA of the range channel in force -> uA through the S14 line and zero-load table (identity until a cal is saved) */
 uint32_t calUa(Cal::Rng r, int32_t ua)
 {
-    uint32_t mv = 0u;
-    if (!CapModel::outMvNow(mv)) Ovp::outMv(mv, 500u);   /* the zero at the voltage it was learned at [V] ztog-1 */
+    const uint32_t uv = zeroUv();
     if (r == Cal::High) {
-        const int32_t c = Cal::current(r, (int32_t)ua, mv);
+        const int32_t c = Cal::currentUv(r, (int32_t)ua, uv);
         return c > 0 ? (uint32_t)c : 0u;
     }
-    const int32_t c = Cal::current(r, (int32_t)ua * 1000, mv);   /* nA */
+    const int32_t c = Cal::currentUv(r, (int32_t)ua * 1000, uv);   /* nA */
     return c > 0 ? ((uint32_t)c + 500u) / 1000u : 0u;
 }
 
@@ -145,9 +156,7 @@ void OutCurrent::task()
                 return;
             }
             /* low and mid: in nA all the way; signed: an offset may take a small load under 0 */
-            uint32_t mv = 0u;
-            if (!CapModel::outMvNow(mv)) Ovp::outMv(mv, 500u);   /* the zero at the voltage it was learned at [V] ztog-1 */
-            const int32_t c = Cal::current(r, na, mv);
+            const int32_t c = Cal::currentUv(r, na, zeroUv());
             if (!s_fine) {
                 s_showNa.have = false;   /* from high: start at this reading */
             }

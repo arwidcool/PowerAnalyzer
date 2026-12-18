@@ -1,0 +1,21 @@
+faults before: 0,"No fault"
+auto-zero: low 56 nA mid -71 nA high 19 uA, all ranges 1291 ms, settled 7648 ms after start >
+  OS low (LDO off) > PG_LMR HIGH, 10 ms after EN_LMR went high
+  n at VSET 0, checking the OUT+ buffer self-test PASS, LDO on
+2.0 V LOW :   2000.04 mV       -5.3 nA sd 14.9 n 30
+  CMP high: low, CHR_PMP_VCC 11.567 V (OUT+ + 9.566 V), lowest 0.000 V >
+2.0 V MID :   1999.92 mV    +3467.2 nA sd 90.2 n 30
+  MP high: low, CHR_PMP_VCC 11.977 V (OUT+ + 9.976 V), lowest 11.574 V >
+2.0 V LOW2:   2000.00 mV      -25.5 nA sd 10.4 n 20
+2.8 V LOW :   2800.24 mV       -1.5 nA sd 13.5 n 30
+  MP high: low, CHR_PMP_VCC 12.326 V (OUT+ + 9.526 V), lowest 11.453 V >
+2.8 V MID :   2800.08 mV    +3131.6 nA sd 92.6 n 30
+  MP high: low, CHR_PMP_VCC 12.776 V (OUT+ + 9.977 V), lowest 12.326 V >
+2.8 V LOW2:   2800.20 mV      -12.3 nA sd 17.1 n 20
+3.0 V LOW :   3000.24 mV      -32.9 nA sd 15.0 n 30
+  MP high: low, CHR_PMP_VCC 12.487 V (OUT+ + 9.489 V), lowest 12.192 V >
+3.0 V MID :   3000.06 mV    +3855.0 nA sd 95.5 n 30
+  MP high: low, CHR_PMP_VCC 12.830 V (OUT+ + 9.830 V), lowest 12.454 V >
+3.0 V LOW2:   3000.26 mV      -37.0 nA sd 15.3 n 20
+cal ok #51 date 20261216 vset +0 ppm -12000 ldo -685 ppm -71 ads0 +1585 ppm -261 ads1 +1399 ppm -356 ads2 +0 ppm +0 ads3 +0 ppm +0 low +24357 ppm +128 mid -7071 ppm +15439 high -7311 ppm +2120 iset uA 4015 12324 102779 999522 2994
+fault 0,"No fault"  OUTP? 0

@@ -1,0 +1,17 @@
+faults before: 0,"No fault"  01:08:02
+learn 1 >
+auto-zero:low 60 nA | live low 0 | acq running, 800000 SPS, SCK 50 MHz, lag 2 (measured), IN3 + IN0 (low), frames 2370812851, reader behind 137 l
+open    1.000 V 40 s: first 5 s   +34.3 nA, last 10 s    -1.4 nA sd  11.3 | live low 14
+k1: ge off, setpoint 0.999 V, OUT+ 0.996 V >
+closed  1.000 V:    -2.2 nA  sd  13.7  n  79  halves   -2.5   -1.9  5 s before   -4.2  out   1000.11 mV  at    64 s
+closed  2.000 V:   +15.9 nA  sd  14.3  n  79  halves  +18.6  +13.3  5 s before  +21.5  out   2000.08 mV  at    86 s
+closed  3.000 V:   +30.6 nA  sd  13.6  n  79  halves  +32.2  +29.0  5 s before  +38.0  out   3000.26 mV  at   107 s
+closed  3.400 V:   +18.1 nA  sd  19.7  n  79  halves  +18.8  +17.4  5 s before  +22.6  out   3400.14 mV  at   128 s
+closed  4.000 V:   +14.3 nA  sd  17.8  n  79  halves  +14.8  +13.8  5 s before  +23.3  out   4000.14 mV  at   150 s
+closed  5.000 V:   +11.7 nA  sd  27.3  n  79  halves  +15.6   +7.9  5 s before  +23.9  out   5000.09 mV  at   171 s
+closed  6.000 V:   +14.0 nA  sd  23.4  n  79  halves  +15.3  +12.7  5 s before  +24.3  out   6000.06 mV  at   193 s
+closed  9.000 V:   +26.8 nA  sd  34.8  n  79  halves  +33.4  +20.4  5 s before  +57.3  out   9000.24 mV  at   214 s
+closed 12.000 V:   +30.2 nA  sd  50.3  n  79  halves  +34.7  +25.7  5 s before  +75.1  out  12000.38 mV  at   235 s
+closed 15.000 V:   +47.6 nA  sd  65.3  n  79  halves  +56.1  +39.2  5 s before +105.6  out  15000.12 mV  at   257 s
+live low 15 | cap: na 162 model -280 dut 442 allow 0 busy 0 still 21751 ms hold 17060 ms out 15008819 uV k1 1 back 142 >
+fault 0,"No fault"  OUTP? 0  01:12:26

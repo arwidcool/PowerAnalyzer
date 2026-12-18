@@ -89,7 +89,7 @@ PA_COLD void result()
     }
     bool          floor;
     /* the zero at OUT+ before the fast-reading table: the voltage the live zero is learned at [V] measpoll-1 */
-    const int32_t na = CapModel::currentNa(s_sum, CapModel::outUv(s_sum[CFG_ADC_CH_LDO_VOLT]) / 1000u, floor);
+    const int32_t na = CapModel::currentNa(s_sum, CapModel::outUv(s_sum[CFG_ADC_CH_LDO_VOLT]), floor);
     s_res.na   = CapModel::clean(s_cap, na, floor);
     s_res.over = s_over;
 }

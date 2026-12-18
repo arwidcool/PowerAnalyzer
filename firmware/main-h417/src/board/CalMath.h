@@ -3,10 +3,13 @@
  *
  * A map is y = x + x * dg / 2^24 + o  (dg = gain minus 1.0 in Q24, so all zero is the identity).
  * 64-bit products, no 64-bit division: a product is shifted, a quotient uses divQ24 (32-bit shift and subtract).
+ * One exception, lerpRound(): the zero table's line in uV, by SoftDiv's shift and subtract.
  */
 #pragma once
 
 #include <stdint.h>
+
+#include "system/SoftDiv.h"
 
 namespace CalMath {
 
@@ -97,6 +100,43 @@ inline int32_t zeroLoad(const uint16_t *axis, const int16_t *val, uint16_t n, ui
     }
     const int32_t span = (int32_t)((uint32_t)axis[i + 1u] - a0);
     return z0 + ((int32_t)val[i + 1u] - z0) * (int32_t)(mv - a0) / span;
+}
+
+/* dz * d / span, rounded, for d <= span. The product needs 64 bits (4.5 uA across 0.5 V in uV); divided without the
+ * divide instruction (SoftDiv.h), about 12 steps. */
+inline int32_t lerpRound(int32_t dz, uint32_t d, uint32_t span)
+{
+    if (span == 0u) {
+        return 0;
+    }
+    uint64_t       rest;
+    const uint64_t m = (uint64_t)(uint32_t)(dz < 0 ? -dz : dz) * d + span / 2u;
+    const int32_t  q = (int32_t)SoftDiv::divMod64(m, span, rest);
+    return dz < 0 ? -q : q;
+}
+
+/* LOW's zero in nA at OUT+ in uV: coarse table (val x unit) and fine table (nA, may be nullptr) as one line between the
+ * points, rounded. zeroLoad() cuts OUT+ to whole mV and the result to whole units: 16 nA steps and up to 10 nA per mV
+ * where the board's own draw is steep, so the zero jumped with the last mV [V] 26.199. No line across segment 'jump'
+ * (0xFFFF: none): its lower point holds, as before. */
+inline int32_t zeroLoadNaUv(const uint16_t *axis, const int16_t *val, const int16_t *fine, int32_t unit, uint16_t n, uint16_t jump,
+                            uint32_t uv)
+{
+    if (n == 0u) {
+        return 0;
+    }
+    const uint32_t mv = uv / 1000u;
+    uint16_t       i  = 0u;
+    while (i + 1u < n && mv >= (uint32_t)axis[i + 1u]) {
+        i++;
+    }
+    const int32_t  z0 = (int32_t)val[i] * unit + (fine ? fine[i] : 0);
+    const uint32_t a0 = (uint32_t)axis[i] * 1000u;
+    if (i + 1u >= n || uv <= a0 || i == jump) {
+        return z0;
+    }
+    const int32_t z1 = (int32_t)val[i + 1u] * unit + (fine ? fine[i + 1u] : 0);
+    return z0 + lerpRound(z1 - z0, uv - a0, ((uint32_t)axis[i + 1u] - axis[i]) * 1000u);
 }
 
 /* table over the DAC code, one point per 2^shift codes: linear between points, flat past the end */

@@ -51,7 +51,7 @@ uint32_t CapModel::outUv(const Acq::Sum &s)
            r % CFG_DIV_LDO_VOLT_PPM * 1000u / CFG_DIV_LDO_VOLT_PPM;
 }
 
-int32_t CapModel::currentNa(const Acq::Sum (&s)[4], uint32_t outMv, bool &floor)
+int32_t CapModel::currentNa(const Acq::Sum (&s)[4], uint32_t uvOut, bool &floor)
 {
     static const uint32_t kDiv[3] = {CFG_SHUNT_200R_NV_PER_UA / 1000u, CFG_SHUNT_2R_NV_PER_UA / 1000u, CFG_SHUNT_20MR_NV_PER_UA};
     const uint32_t total = s[0].n + s[1].n + s[2].n;
@@ -64,7 +64,7 @@ int32_t CapModel::currentNa(const Acq::Sum (&s)[4], uint32_t outMv, bool &floor)
         const int64_t  d   = (int64_t)meanNv(s[i]) - (int64_t)(CFG_INA_REF_UV * 1000u);
         const uint32_t mag = (uint32_t)(d < 0 ? -d : d) / kDiv[i];   /* nA in low and mid, uA in high */
         floor = floor || (i == 0u && d < 0 && mag > CFG_CAP_FLOOR_NA);
-        const int32_t  c   = Cal::current((Cal::Rng)i, d < 0 ? -(int32_t)mag : (int32_t)mag, outMv);
+        const int32_t  c   = Cal::currentUv((Cal::Rng)i, d < 0 ? -(int32_t)mag : (int32_t)mag, uvOut);
         const int64_t  v   = i == 2u ? (int64_t)c * 1000 : (int64_t)c;
         const uint32_t w   = ((s[i].n << 12) + total / 2u) / total;   /* share x 4096 */
         na += w == 4096u ? v : (v * (int64_t)w) >> 12;
@@ -89,7 +89,7 @@ void CapModel::task()
     const uint32_t uv   = outUv(s[3]);
     const bool     have = s[0].n + s[1].n + s[2].n != 0u;
     bool           floor = false;
-    const int32_t  na   = have ? currentNa(s, uv / 1000u, floor) : 0;
+    const int32_t  na   = have ? currentNa(s, uv, floor) : 0;
     s_lastNa = na;
     const bool     low  = s[0].n != 0u && s[1].n + s[2].n == 0u;
     uint32_t shuntMv = 0u;   /* the INA sits on the LDO side: with K1 open the posts read about 0 [V] 26.134 */
@@ -118,7 +118,7 @@ void CapModel::task()
     } else {
         s_d.step(na, have, low, mixed, moving, s_c,
                  {kBand[top > s_top ? top : s_top], CFG_CAP_BAND_PM, CFG_CAP_BAND_ACC_PM, {CFG_CAP_SLACK_NA_V}, CFG_CAP_ARM_NA,
-                  Cal::current(Cal::Rng::Low, -CFG_CAP_FLOOR_NA, uv / 1000u), CFG_CAP_QUIET_NA, CFG_CAP_RECOVER}, dt);
+                  Cal::currentUv(Cal::Rng::Low, -CFG_CAP_FLOOR_NA, uv), CFG_CAP_QUIET_NA, CFG_CAP_RECOVER}, dt);
     }
     s_top = top;
     s_dut += (int64_t)s_d.na * dt;
@@ -160,12 +160,12 @@ PA_COLD void CapModel::show()
                   (unsigned)Relay::k1Closed(), (long)s_c.back);
 }
 
-bool CapModel::outMvNow(uint32_t &mv)
+bool CapModel::outUvNow(uint32_t &uv)
 {
     if (s_us == 0u || usSince(s_us) > CFG_CAP_OUT_AGE_US || s_c.lastUv <= 0) {
         return false;
     }
-    mv = (uint32_t)s_c.lastUv / 1000u;
+    uv = (uint32_t)s_c.lastUv;
     return true;
 }
 

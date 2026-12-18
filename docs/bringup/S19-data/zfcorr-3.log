@@ -1,0 +1,19 @@
+# 26.197 zero table correction 3: error from zver-3. 3.4 and 3.6 V balanced against 3.5 V, which lies between two table points (line between them is 25 nA off there)
+k 1 -3 | zf [1] -81 nA at 500 mV >
+k 2 -3 | zf [2] -35 nA at 1000 mV >
+k 3 -2 | zf [3] -135 nA at 1500 mV >
+k 4 -2 | zf [4] -175 nA at 2000 mV >
+k 14 8 | zf [14] 89 nA at 3250 mV >
+k 15 8 | zf [15] -226 nA at 3280 mV >
+k 16 8 | zf [16] -226 nA at 3283 mV >
+k 17 8 | zf [17] -226 nA at 3286 mV >
+k 18 8 | zf [18] -226 nA at 3290 mV >
+k 19 8 | zf [19] -226 nA at 3295 mV >
+k 20 8 | zf [20] -226 nA at 3300 mV >
+k 21 8 | zf [21] -226 nA at 3310 mV >
+k 22 8 | zf [22] -226 nA at 3320 mV >
+k 23 15 | zf [23] 41 nA at 3350 mV >
+k 24 15 | zf [24] -69 nA at 3400 mV >
+k 25 -15 | zf [25] -36 nA at 3600 mV >
+k 27 -21 | zf [27] -69 nA at 4500 mV >
+k 28 -8 | zf [28] -31 nA at 4800 mV >

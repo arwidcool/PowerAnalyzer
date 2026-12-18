@@ -1,0 +1,19 @@
+faults before: 0,"No fault"
+auto-zero: low 191 nA mid 575 nA high 56 uA, all ranges 1291 ms, settled 7608 ms after start >
+2.0 V LOW :   1999.98 mV     +128.7 nA sd 13.2 n 30
+  CMP high: low, CHR_PMP_VCC 11.554 V (OUT+ + 9.544 V), lowest 0.000 V >
+2.0 V MID :   1999.89 mV    +3708.9 nA sd 103.3 n 30
+  MP high: low, CHR_PMP_VCC 11.917 V (OUT+ + 9.921 V), lowest 11.521 V >
+2.0 V LOW2:   1999.99 mV     +104.7 nA sd 11.0 n 20
+2.8 V LOW :   2800.28 mV    +1376.4 nA sd 16.0 n 30
+  MP high: low, CHR_PMP_VCC 12.326 V (OUT+ + 9.530 V), lowest 11.427 V >
+2.8 V MID :   2800.09 mV    +8203.7 nA sd 85.8 n 30
+  MP high: low, CHR_PMP_VCC 12.689 V (OUT+ + 9.892 V), lowest 12.232 V >
+2.8 V LOW2:   2800.28 mV    +1368.2 nA sd 19.9 n 20
+3.0 V LOW :   3000.43 mV   +12582.3 nA sd 46.6 n 30
+  MP high: low, CHR_PMP_VCC 12.460 V (OUT+ + 9.471 V), lowest 12.165 V >
+3.0 V MID :   3000.05 mV   +39603.2 nA sd 236.4 n 30
+  MP high: low, CHR_PMP_VCC 12.951 V (OUT+ + 9.956 V), lowest 12.420 V >
+3.0 V LOW2:   3000.41 mV   +12525.9 nA sd 30.7 n 20
+cal ok #51 date 20261216 vset +0 ppm -12000 ldo -685 ppm -71 ads0 +1585 ppm -261 ads1 +1399 ppm -356 ads2 +0 ppm +0 ads3 +0 ppm +0 low +24357 ppm +128 mid -7071 ppm +15439 high -7311 ppm +2120 iset uA 4015 12324 102779 999522 2994
+fault 0,"No fault"  OUTP? 0

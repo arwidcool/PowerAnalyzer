@@ -1,0 +1,29 @@
+live : none counts : none log : 0 entries >
+--- 3.0 V
+  window 3.806 s: TIM9 set 800000 Hz, counted 799997 /s, frames 799998 /s, pauses 0 (0 periods), gaps 0
+  IN0 INA_IN_HIGH n 1523866 (400324 /s)  mean 0.102558 V  min 0.087051  max 0.114784  rms 0.002353 V
+      I mean 13.119 uA  min 9.242 uA  max 16.176 uA  rms 0.588 uA
+  IN3 LDO_VOLT    n 1523485 (400224 /s)  mean 0.461904 V  min 0.461349  max 0.462455  rms 0.000153 V
+      OUT+ mean 2.9998 V  min 2.9962 V  max 3.0034 V  rms 0.0009 V
+HIGH_CMP high, MID_CMP high: range low | edges 8 / 2, lost 0 111407492 us +111401916 us HIGH_CMP falls code 734 0.131 V 111420847 us + 13355 us HIGH_C
+low/mid: not held | on none, off none | count 0, retry 250 ms, IN1 avg none mV mid/high: not held | on none, off none | count 0, retry 250 ms, IN2 avg none mA, now 0 mA >
+pump on (400 kHz, 16 %), range auto (comparators), held low (settled) | HIGH_CMP high, MID_CMP high: low, CHR_PMP_VCC 12.454 V (OUT+ + 9.456 V), lowest 0.000 V 
+--- 5.0 V
+  window 3.805 s: TIM9 set 800000 Hz, counted 799998 /s, frames 799998 /s, pauses 0 (0 periods), gaps 0
+  IN0 INA_IN_HIGH n 1523573 (400327 /s)  mean 0.332132 V  min 0.317268  max 0.346717  rms 0.002716 V
+      I mean 70.513 uA  min 66.797 uA  max 74.159 uA  rms 0.679 uA
+  IN3 LDO_VOLT    n 1523193 (400228 /s)  mean 0.769931 V  min 0.769348  max 0.770568  rms 0.000159 V
+      OUT+ mean 5.0003 V  min 4.9965 V  max 5.0044 V  rms 0.0010 V
+HIGH_CMP high, MID_CMP high: range low | edges 10 / 2, lost 0 238919324 us +12824338 us HIGH_CMP falls code 13011 3.064 V 242539309 us + 3619985 us HI
+low/mid: not held | on none, off none | count 0, retry 250 ms, IN1 avg none mV mid/high: not held | on none, off none | count 0, retry 250 ms, IN2 avg none mA, now 0 mA >
+pump on (400 kHz, 16 %), range auto (comparators), held low (settled) | HIGH_CMP high, MID_CMP high: low, CHR_PMP_VCC 14.367 V (OUT+ + 9.368 V), lowest 12.387 V
+--- 1.0 V
+  window 3.803 s: TIM9 set 800000 Hz, counted 799998 /s, frames 799998 /s, pauses 0 (0 periods), gaps 0
+  IN0 INA_IN_HIGH n 1522535 (400250 /s)  mean 0.040786 V  min 0.027313  max 0.051994  rms 0.002104 V
+      I mean -2.323 uA  min -5.691 uA  max 0.478 uA  rms 0.526 uA
+  IN3 LDO_VOLT    n 1522156 (400150 /s)  mean 0.154095 V  min 0.153579  max 0.154724  rms 0.000148 V
+      OUT+ mean 1.0007 V  min 0.9974 V  max 1.0048 V  rms 0.0009 V
+HIGH_CMP high, MID_CMP high: range low | edges 10 / 2, lost 0 >
+low/mid: not held | on none, off none | count 0, retry 250 ms, IN1 avg none mV mid/high: not held | on none, off none | count 0, retry 250 ms, IN2 avg none mA, now 0 mA >
+pump on (400 kHz, 16 %), range auto (comparators), held low (settled) | HIGH_CMP high, MID_CMP high: low, CHR_PMP_VCC 10.641 V (OUT+ + 9.643 V), lowest 9.990 V 
+live : none counts : none log : 0 entries >

@@ -1,0 +1,9 @@
+# 26.198 zero table correction 4: error from zver-4, taking the learned zero held by the idle zero into account (+2 nA). 3.4 / 3.6 V balanced against 3.5 V again
+24 -3
+25 -9
+26 -12
+27 -8
+28 -26
+29 -3
+30 -8
+31 -13

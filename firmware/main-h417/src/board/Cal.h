@@ -40,6 +40,7 @@ int32_t  adsUv(uint8_t ch, int32_t pinUv);
 const int16_t *capNf();                                       /* CapLogic::kN branches in nF, then the capacitor in 10 nF; null = off */
 uint32_t isetReqUa(uint32_t wantUa);                         /* what to ask the ISET law for */
 int32_t  current(Rng r, int32_t raw, uint32_t outMv);        /* line, then minus the zero-load current at OUT+ */
+int32_t  currentUv(Rng r, int32_t raw, uint32_t outUv);      /* the same, OUT+ in uV: LOW's zero moves up to 10 nA per mV */
 void     autoZero();                                         /* starts it: measure the zero of every range, output off */
 bool zeroing();   /* it runs: the sample stream must stay on */
 void zlJumpSee(int32_t na, uint32_t uv, bool low);   /* each CapModel step: reads the INA's state near 3.29 V from LOW */

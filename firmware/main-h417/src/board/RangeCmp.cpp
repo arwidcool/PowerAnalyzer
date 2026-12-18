@@ -65,6 +65,7 @@ bool              s_hEnabled = true;
 bool              s_hHeld;          /* our view; ChargePump::held() is the pin truth */
 volatile bool     s_hIsrRel;        /* the EXTI handler released it (MID_CMP fell) */
 uint32_t          s_hiUs[CFG_HOLD_EDGES];   /* last HIGH_CMP edge times, written by the ISR */
+volatile uint32_t s_hiMs;                   /* millis() at the newest one: micros() wraps after 71.6 min and an old edge then reads as new (26.199) */
 volatile uint32_t s_hiIdx;          /* next slot = the oldest of the last CFG_HOLD_EDGES */
 uint32_t          s_hArm;           /* s_edges[0] when the detector was armed */
 Why               s_hWhyOn  = Why::None;
@@ -96,6 +97,7 @@ static_assert(CFG_HOLD_HI_FAST_MA < CFG_HOLD_HI_REL_MA, "fast release must sit b
 
 bool              s_gHeld;          /* our view; ChargePump::heldHigh() is the pin truth */
 uint32_t          s_moUs[CFG_HOLD_EDGES];   /* last MID_CMP edge times, written by the ISR */
+volatile uint32_t s_moMs;                   /* millis() at the newest one */
 volatile uint32_t s_moIdx;          /* next slot = the oldest of the last CFG_HOLD_EDGES */
 uint32_t          s_gArm;           /* s_edges[1] when the detector was armed */
 Why               s_gWhyOn  = Why::None;
@@ -194,7 +196,7 @@ bool hChatter()
     if (s_hiIdx != i) {
         return false;   /* an edge came in between: decide on the next pass */
     }
-    return (uint32_t)(micros() - us) <= CFG_HOLD_WINDOW_MS * 1000u;
+    return (uint32_t)(micros() - us) <= CFG_HOLD_WINDOW_MS * 1000u && msSince(s_hiMs) <= CFG_HOLD_WINDOW_MS + 1u;
 }
 
 void hTask()
@@ -353,7 +355,7 @@ bool gChatter()
     if (s_moIdx != i) {
         return false;   /* an edge came in between: decide on the next pass */
     }
-    return (uint32_t)(micros() - us) <= CFG_HOLD_HI_WINDOW_MS * 1000u;
+    return (uint32_t)(micros() - us) <= CFG_HOLD_HI_WINDOW_MS * 1000u && msSince(s_moMs) <= CFG_HOLD_HI_WINDOW_MS + 1u;
 }
 
 /* high hold: MID_CMP chatter -> HIGH (the lowest resistance, safe for any load); a mid hold goes straight to it */
@@ -900,6 +902,7 @@ extern "C" void EXTI7_0_IRQHandler(void)
         }
         const uint32_t i = s_hiIdx;
         s_hiUs[i] = micros();
+        s_hiMs    = millis();
         s_hiIdx   = (i + 1u == CFG_HOLD_EDGES) ? 0u : i + 1u;
         s_edges[0] = s_edges[0] + 1u;
         push(0u, (uint8_t)(digitalRead(PIN_HIGH_CMP) != 0));
@@ -907,6 +910,7 @@ extern "C" void EXTI7_0_IRQHandler(void)
     if (f & kMidLine) {
         const uint32_t i = s_moIdx;
         s_moUs[i] = micros();
+        s_moMs    = millis();
         s_moIdx   = (i + 1u == CFG_HOLD_EDGES) ? 0u : i + 1u;
         s_edges[1] = s_edges[1] + 1u;
         push(1u, (uint8_t)(digitalRead(PIN_MID_CMP) != 0));

@@ -1,0 +1,69 @@
+faults before: 0,"No fault"
+PG_LMR HIGH, 9 ms after EN_LMR went high LDO on at VSET 0, checking the OUT+ buffer self-test PASS, LDO on PG_LMR LOW, 0 ms after EN_LMR went low dead show 1 >
+learn 1 >
+open1   5 s:  +158.9 nA
+open1  10 s:  +147.4 nA
+open1  15 s:   +90.2 nA
+open1  20 s:   +47.4 nA
+open1  25 s:   +26.4 nA
+open1  30 s:   +12.9 nA
+open1  35 s:    +6.7 nA
+open1  40 s:    +2.0 nA
+PHASE open1: 41 s after the voltage step: mean after 5 s   +47.6 (n 344, sd 51.3), last 5 s    +2.7 nA, live zero 141
+k1: ge off, setpoint 0.999 V, OUT+ 0.998 V >
+closed1   5 s:    +1.2 nA
+closed1  10 s:    -0.2 nA
+closed1  15 s:    -1.1 nA
+PHASE closed1: 57 s after the voltage step: mean after 5 s    -0.5 (n 99, sd 13.4), last 5 s    -0.9 nA, live zero 141
+open5   5 s:   +42.9 nA
+open5  10 s:   +18.5 nA
+open5  15 s:   -10.6 nA
+open5  20 s:   -25.0 nA
+open5  25 s:   -26.8 nA
+open5  30 s:   -13.6 nA
+open5  35 s:    -8.2 nA
+open5  40 s:    -2.8 nA
+PHASE open5: 41 s after the voltage step: mean after 5 s    -9.9 (n 344, sd 23.1), last 5 s    -3.6 nA, live zero 115
+k1: ge off, setpoint 4.999 V, OUT+ 4.999 V >
+closed5   5 s:   -10.3 nA
+closed5  10 s:    -9.3 nA
+closed5  15 s:    -9.2 nA
+PHASE closed5: 57 s after the voltage step: mean after 5 s    -9.6 (n 99, sd 19.0), last 5 s    -9.9 nA, live zero 115
+open12   5 s:  -180.6 nA
+open12  10 s:   -50.8 nA
+open12  15 s:   -74.6 nA
+open12  20 s:   -83.3 nA
+open12  25 s:   -88.7 nA
+open12  30 s:   -83.1 nA
+open12  35 s:   -71.2 nA
+open12  40 s:   -42.4 nA
+open12  45 s:   -26.1 nA
+open12  50 s:   -17.8 nA
+open12  55 s:    -9.5 nA
+open12  60 s:    -7.3 nA
+PHASE open12: 61 s after the voltage step: mean after 5 s   -50.4 (n 540, sd 48.1), last 5 s    -7.8 nA, live zero 39
+k1:  off, setpoint 11.998 V, OUT+ 12.000 V >
+closed12   5 s:    -4.1 nA
+closed12  10 s:    -6.1 nA
+closed12  15 s:    -3.8 nA
+PHASE closed12: 77 s after the voltage step: mean after 5 s    -5.0 (n 99, sd 34.7), last 5 s    -3.8 nA, live zero 39
+open15   5 s:   -56.6 nA
+open15  10 s:   +47.4 nA
+open15  15 s:   +17.6 nA
+open15  20 s:    -2.7 nA
+open15  25 s:   -13.2 nA
+open15  30 s:   -13.1 nA
+open15  35 s:    -5.6 nA
+open15  40 s:   -12.1 nA
+open15  45 s:   -10.2 nA
+open15  50 s:    -4.8 nA
+open15  55 s:    -4.2 nA
+open15  60 s:    -8.8 nA
+PHASE open15: 61 s after the voltage step: mean after 5 s    -1.0 (n 539, sd 51.2), last 5 s    -9.7 nA, live zero 3
+k1:  off, setpoint 14.998 V, OUT+ 14.998 V >
+closed15   5 s:    -7.1 nA
+closed15  10 s:   -10.7 nA
+closed15  15 s:   -13.1 nA
+PHASE closed15: 77 s after the voltage step: mean after 5 s   -11.5 (n 99, sd 65.4), last 5 s   -12.3 nA, live zero 2
+cap: na 735 model -187 dut 922 allow 0 busy 0 still 76733 ms hold 17064 ms out 15010579 uV k1 1 back 34 >
+fault 0,"No fault"  OUTP? 0

@@ -1,0 +1,17 @@
+faults before: 0,"No fault"  01:00:44
+learn 0 >
+auto-zero:low 69 nA | live low 0 | acq running, 800000 SPS, SCK 50 MHz, lag 2 (measured), IN3 + IN0 (low), frames 2020944828, reader behind 139 longest DAC pause 8 periods, 0 over 8, 0 
+k  2  1000 mV: T   +11.1 nA  sd   9.8  n  99  halves  +12.2  +10.1  5 s before  +15.2  out    999.92 mV  at    28 s
+k  4  2000 mV: T   +18.9 nA  sd  12.3  n  99  halves  +20.0  +17.8  5 s before  +26.4  out   1999.87 mV  at    53 s
+k  6  2500 mV: T   +16.5 nA  sd  16.0  n  99  halves  +17.8  +15.2  5 s before  +18.7  out   2500.08 mV  at    78 s
+k  9  2800 mV: T   +20.0 nA  sd  14.2  n  99  halves  +22.2  +17.8  5 s before  +23.2  out   2800.30 mV  at   103 s
+k 11  3000 mV: T   +20.0 nA  sd  16.8  n  99  halves  +20.8  +19.3  5 s before  +22.7  out   2999.91 mV  at   129 s
+k 13  3200 mV: T   +10.4 nA  sd  16.1  n  99  halves   +9.7  +11.0  5 s before  +11.3  out   3200.27 mV  at   154 s
+k 24  3400 mV: T   +17.0 nA  sd  16.0  n  99  halves  +18.5  +15.4  5 s before  +20.9  out   3400.57 mV  at   179 s
+k 26  4000 mV: T   +18.7 nA  sd  19.7  n  99  halves  +20.1  +17.2  5 s before  +19.5  out   4000.05 mV  at   205 s
+k 28  4800 mV: T   +20.3 nA  sd  21.5  n  99  halves  +22.1  +18.5  5 s before  +24.3  out   4799.84 mV  at   230 s
+k 29  5000 mV: T   +14.4 nA  sd  20.0  n  99  halves  +15.8  +13.0  5 s before  +16.1  out   5000.27 mV  at   255 s
+k 31  6000 mV: T   +16.3 nA  sd  23.8  n  99  halves  +16.6  +15.9  5 s before  +23.1  out   6000.04 mV  at   281 s
+cap: na 91 model -90 dut 181 allow 0 busy 0 still 25118 ms hold 8996 ms out 5995746 uV k1 0 back 27 >
+live low 0 | acq running, 800000 SPS, SCK 50 MHz, lag 2 (measured), IN3 + IN0 (low), frames 2253911524, reader behind 124 longest DAC pause 8 periods, 0 over 8, 0 
+fault 0,"No fault"  OUTP? 0  01:05:38

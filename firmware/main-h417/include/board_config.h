@@ -634,6 +634,7 @@
 #define CFG_ACQ_SAT_CODE          65000u  /* a current code at or over this is out of range */
 #define CFG_ACQ_EPOCHS              128u  /* range changes queued for the reader, power of 2 */
 #define CFG_ACQ_RESUMES              64u  /* DAC pauses queued for the reader, power of 2 */
+#define CFG_ACQ_CONT_MAX     0x40000000u  /* longest unbroken stretch reported, frames (22 min). Frame numbers are compared in 31 bits */
 #define CFG_ACQ_READ_TIMEOUT_US    2000u  /* a single read is served from the stream within this, else no reading */
 #define CFG_ACQ_PAUSE_MAX_US        200u  /* a DAC pause longer than this: fault, acquisition stops, the bus goes back */
 #define CFG_ACQ_START_TIMEOUT_MS     20u  /* the bus and the converter free within this, and the probe done */
@@ -857,7 +858,8 @@
 /* Output off, OUT+ rests where the VSET DAC leaves it: 76.9 mV at code 0, 68.4 mV at any other code, 94 mV before the
  * first write. The LOW reading follows it: 74 nA at 76.9 mV, 54.5 nA at 68.4 mV, 4 times each [V] 26.192. */
 #define CFG_CAL_AZ_IDLE_UV        76900   /* the zero is taken to this rest voltage */
-#define CFG_CAL_AZ_IDLE_NA_V       2290   /* nA per volt of rest voltage, the zero table's first step included */
+#define CFG_CAL_AZ_IDLE_NA_V       2230   /* nA per volt of rest voltage above it (94 mV after a restart), the table taken out */
+#define CFG_CAL_AZ_IDLE_NA_V_LOW   1820   /* and under it (68 mV with a setpoint) */
 #define CFG_CAL_AZ_IDLE_MOVE_UV     500   /* the rest voltage moved: the capacitor follows through the shunt, the zero waits */
 #define CFG_CAL_AZ_IDLE_MOVE_MS    3000u  /* 45 nA at 0.5 s, 21 nA at 0.75 s after a setpoint change with the output off [V] 26.192 */
 #define CFG_CAL_AZ_BACK_NA           10   /* idle zero only while the capacitor gives back less (model): -87 nA at 20 s, -35 at 60 s, -11 at 150 s after a 15 V walk [V] 26.192 */

@@ -125,6 +125,7 @@ Epoch             s_ep[CFG_ACQ_EPOCHS];
 volatile uint32_t s_epHead;
 uint32_t          s_epTail;
 Epoch             s_epCur;
+bool              s_epSettle;            /* s_epCur is inside its settle frames. Cleared once passed, for the same reason */
 uint32_t          s_epFull;
 
 /* pauses for the DAC */
@@ -148,6 +149,7 @@ bool              s_lagMeasured;
 /* reader */
 uint32_t          s_rd;                  /* next frame to read */
 uint32_t          s_validFrom;
+bool              s_validWait;           /* frames before s_validFrom still come. Once passed it is not compared again: 2^31 frames on it reads as ahead (26.199) */
 Stat              s_stat[CFG_ADC_CHANNELS];
 int64_t           s_curSumNa;
 uint32_t          s_curN;
@@ -793,9 +795,10 @@ void process(uint32_t i)
     const uint8_t  ch   = chOf(s_acqTx[(i - s_lag) & kMask]);
     uint8_t        st   = kValid;
     bool           sat  = false;
-    if (before(i, s_validFrom)) {
+    if (s_validWait && before(i, s_validFrom)) {
         st = kDrop;
     } else {
+        s_validWait = false;
         while (s_resTail != s_resHead && !before(i, s_res[s_resTail & (CFG_ACQ_RESUMES - 1u)] + CFG_ACQ_RESUME_DROP)) {
             s_resTail++;
         }
@@ -808,9 +811,13 @@ void process(uint32_t i)
         while (s_epTail != s_epHead && !before(q, s_ep[s_epTail & (CFG_ACQ_EPOCHS - 1u)].frame)) {
             s_epCur = s_ep[s_epTail & (CFG_ACQ_EPOCHS - 1u)];
             s_epTail++;
+            s_epSettle = true;
+        }
+        if (s_epSettle && !before(q, s_epCur.frame + CFG_ACQ_RANGE_SETTLE)) {
+            s_epSettle = false;
         }
         /* IN0 reads only in low, IN1 in low and mid, IN2 always (a bypassed shunt reads near 0) */
-        if (ch < chFor(s_epCur.range) || (ch != CFG_ADC_CH_SHUNT_20MR && before(q, s_epCur.frame + CFG_ACQ_RANGE_SETTLE))) {
+        if (ch < chFor(s_epCur.range) || (ch != CFG_ADC_CH_SHUNT_20MR && s_epSettle)) {
             st = kBlank;
         } else if (code >= CFG_ACQ_SAT_CODE) {
             st  = kBlank;   /* no measurement, but the current is at least this: the short guard must see it */
@@ -898,6 +905,8 @@ void probeCheck(uint32_t rx)
         s_validFrom    = tx + CFG_ACQ_FILL_GUARD + s_lag + 1u;   /* the first frame planned, after its lag */
         s_epCur.frame  = s_validFrom - CFG_ACQ_RANGE_SETTLE;
         s_epCur.range  = s_range;
+        s_validWait    = true;
+        s_epSettle     = false;   /* settled from the first valid frame on */
         s_epHead = s_epTail = 0u;
         s_plan         = true;
         s_state        = St::Run;
@@ -943,6 +952,9 @@ void consume()
         process(i);
     }
     s_rd = end;
+    if (s_rd - s_contFrom > CFG_ACQ_CONT_MAX) {
+        s_contFrom = s_rd - CFG_ACQ_CONT_MAX;   /* S16: readers compare frame numbers in 31 bits (26.199) */
+    }
 }
 
 /* ---------------------------------------------------------------- producer and checks (task) */
