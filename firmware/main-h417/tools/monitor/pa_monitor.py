@@ -9,6 +9,7 @@ Readings: SCPI port 5025, ten a second. Log: console port 5024, everything the u
 import argparse
 import collections
 import json
+import re
 import os
 import socket
 import sys
@@ -52,6 +53,10 @@ def locate(ip):
     return u[0][0] if u else None
 
 
+cmdq = []          # SCPI lines from the page, sent by the readings thread
+con_sock = [None]  # console socket (port 5024), for relay lines
+
+
 def readings(fixed):
     while True:
         s = None
@@ -74,7 +79,15 @@ def readings(fixed):
             k = 0
             while True:
                 t = time.monotonic()
+                with lock:
+                    todo, cmdq[:] = cmdq[:], []
+                for c in todo:
+                    s.sendall((c + "\n").encode())
+                    add_log("-- page: " + c)
                 r = ask(s, f, ASK)
+                if r[0].startswith("9.91E+37"):   # no reading yet: skip, keep the link
+                    time.sleep(PERIOD)
+                    continue
                 v, a, w = (float(x) for x in r[0].split(","))
                 flt = ask(s, f, ["SYST:FAUL?"])[0] if k % 10 == 0 else None
                 hw = ask(s, f, ["SYST:HARD?"])[0] if has and k % 3 == 0 else None
@@ -112,6 +125,7 @@ def console():
         try:
             with socket.create_connection((ip, 5024), 2) as s:
                 s.settimeout(0.5)
+                con_sock[0] = s
                 buf = b""
                 while True:
                     try:
@@ -140,6 +154,26 @@ class Page(BaseHTTPRequestHandler):
 
     def log_message(self, *a):
         pass
+
+    def do_POST(self):
+        if self.headers.get("Host", "").split(":")[0] not in ("localhost", "127.0.0.1") or self.path != "/cmd":
+            return self.send_error(403)
+        m = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0)) or 0) or b"{}")
+        ok = True
+        if m.get("scpi") in ("OUTP ON", "OUTP OFF") or re.fullmatch(r"(VOLT|CURR) [0-9.]+", m.get("scpi", "")):
+            with lock:
+                cmdq.append(m["scpi"])
+        elif m.get("con") in ("k1 1", "k1 0") and con_sock[0]:
+            try:
+                con_sock[0].sendall((m["con"] + "\r").encode())
+                add_log("-- page: " + m["con"])
+            except OSError:
+                ok = False
+        else:
+            ok = False
+        self.send_response(200 if ok else 400)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
 
     def do_GET(self):
         if self.headers.get("Host", "").split(":")[0] not in ("localhost", "127.0.0.1"):
