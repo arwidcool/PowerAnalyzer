@@ -1,0 +1,21 @@
+zero between table points, relay CLOSED, normal display path, band off, learning off; 7 s settle + 3 s mean; 09:51:13
+4.50 V   -106 nA
+4.70 V    +24 nA
+4.90 V   +114 nA
+5.00 V     +3 nA
+5.05 V   +118 nA
+5.10 V   +172 nA
+5.15 V   +208 nA
+5.20 V   +207 nA
+5.25 V   +178 nA
+5.30 V   +162 nA
+5.40 V    +87 nA
+5.50 V     +1 nA
+5.75 V    +10 nA
+6.00 V    +11 nA
+5.50 V    -10 nA
+5.20 V   +195 nA
+5.10 V   +168 nA
+5.00 V     -4 nA
+4.50 V    +29 nA
+fault after: SYST:FAUL? -> 0,"No fault"  09:54:51

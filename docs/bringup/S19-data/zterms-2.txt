@@ -1,0 +1,4 @@
+unfiltered term (dut = reading - model) against the page and the held value, 150 single steps each, mean +- standard error; band ON (350 900), learning on; 09:45:29
+start at 5.09 V, 20 to 74 s after switch-on: page +149 nA; {'na': '+240 +-36', 'model': '+32 +-19', 'dut': '+193 +-38', 'held': '+0 +-0'} (n 150)
+start at 4.60 V, 20 to 74 s after switch-on: page -11 nA; {'na': '+50 +-36', 'model': '+29 +-19', 'dut': '+28 +-36', 'held': '+0 +-0'} (n 150)
+fault after: SYST:FAUL? -> 0,"No fault"  09:48:49
