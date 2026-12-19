@@ -68,6 +68,7 @@ constexpr int32_t  kCalmNa      = 100;   /* the newest readings within this and 
 constexpr uint32_t kJumpLoMv = 3200u;   /* the INA bias jump (3.283 to 3.296 V) with room for OUT+ on its way */
 constexpr uint32_t kJumpHiMv = 3400u;
 constexpr uint32_t kJumpHoldUs = 300000u;   /* OUT+ smoothed over 16 steps, then settled steps: the side is read well inside this */
+constexpr int32_t  kPushNa = 200000;   /* half the LOW range's upper limit (400 uA) */
 constexpr uint32_t kLowShift = 21u;   /* 2.097 V */
 constexpr int32_t  kLowUv    = 330000;   /* off -> 2 V: +225 nA at 0.5 to 1 s without it, about +20 with [V] zon-5, 26.222 */
 inline int32_t     g_lowUv   = kLowUv;   /* 'cal low <uV>' on the bench, not saved */
@@ -360,7 +361,10 @@ struct Clean {
         if (clip && m.moveUv != 0) {   /* only while LOW cannot read: a reading is never overridden */
             follow(mv);
         }
-        after = clip ? b.recover : (after != 0u ? after - 1u : 0u);
+        /* the 47 uF's own charge current pushed the range above LOW: mA taken off to nA cannot be read, a jump up from
+         * 0 V showed +60 to +100 uA for one reading [V] zreplay-2 and -3. A DUT load in MID with a small step is still read */
+        const bool pushed = ramp && have && !low && (is > kPushNa || old > kPushNa);
+        after = clip || pushed ? b.recover : (after != 0u ? after - 1u : 0u);
         int32_t allow = 0;
         const uint32_t dt = dtUs < 5000u ? dtUs : 5000u;
         for (uint8_t k = 0u; k < kSlack; k++) {
@@ -385,7 +389,7 @@ struct Clean {
             jumpUs = 0u;
         }
         const bool jump = jumpUs != 0u;
-        if (!have || clip || jump || (ramp && (after != 0u || mixed))) {
+        if (!have || clip || pushed || jump || (ramp && (after != 0u || mixed))) {
             na     = hold;
             lastNa = have && !clip ? iNa : hold + m.na;   /* what went through the shunt */
             return;
