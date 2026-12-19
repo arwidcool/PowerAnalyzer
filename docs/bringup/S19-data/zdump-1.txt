@@ -1,0 +1,198 @@
+disturbed|ver|  acq      acq start|stop|status|stats|noise <ms>: TPC51701 stre PowerAnalyzer SMU                    HW  Main board V1.0
+disturbed|ver| FW 0.1.0+6771006-dirty   built Dec 19 2026 02:59:21
+disturbed|ver| MCU CH32H417QEU6  UID 50030078-A4E7546C-E339E339
+disturbed|ver| V3F 25088 B  CRC 31C919F1  V5F 170496 B  CRC 340F2687
+disturbed|ver| RUNCTL 123703E0
+disturbed|cores|  V5F 400 MHz  V3F 200 MHz  display up  beat 1012980  mailbox ok
+disturbed|retain|  boot 8, reset SOFTWARE, block 328 of 496 B, kept from the last boot
+disturbed|boot|-------------------------------------------------------------------------
+disturbed|boot|[CORE ] clock            OK      0.2 ms
+disturbed|boot|[CORE ] vio18            OK      0.0 ms
+disturbed|boot|[CORE ] debug uart       OK      0.0 ms
+disturbed|boot|[CORE ] pins safe        OK      0.1 ms
+disturbed|boot|[CORE ] v3f              OK      0.1 ms
+disturbed|boot|[CORE ] spi2             OK      0.1 ms
+disturbed|boot|[CORE ] setpoints        OK      0.1 ms
+disturbed|boot|[CORE ] source en        OK      0.1 ms
+disturbed|boot|[CORE ] charge pump      OK      1.3 ms
+disturbed|boot|[CORE ] i2c4             OK      0.1 ms
+disturbed|boot|[CORE ] ads1115          OK      0.7 ms
+disturbed|boot|[CORE ] tpc51701         OK      0.2 ms
+disturbed|boot|[CORE ] self-test        OK      0.1 ms
+disturbed|boot|[CORE ] ovp              OK      0.1 ms
+disturbed|boot|[CORE ] relay            OK      0.1 ms
+disturbed|boot|[CORE ] pump vmon        OK      0.2 ms
+disturbed|boot|[CORE ] pump up          OK      0.4 ms
+disturbed|boot|[CORE ] range cmp        OK      0.1 ms
+disturbed|boot|[CORE ] acq              OK      0.1 ms
+disturbed|boot|[CORE ] rail mon         OK      0.1 ms
+disturbed|boot|[COMMS] panel link       OK      0.1 ms
+disturbed|boot|[COMMS] logic port       OK      0.2 ms
+disturbed|boot|[CORE ] cal              OK     93.5 ms
+disturbed|boot|[COMMS] usb              OK      0.2 ms
+disturbed|boot|[COMMS] ethernet         OK      1.9 ms
+disturbed|boot| retained from the last boot - 'check' re-reads the hardware
+disturbed|boot|-------------------------------------------------------------------------
+disturbed|faults|  live   : none
+disturbed|faults|  counts : rails=2
+disturbed|faults|  log    : 0 entries
+disturbed|pins|  PA12  MOS_CTR1     OUTPUT     low
+disturbed|pins|  PA10  MOS_CTR2     OUTPUT     low
+disturbed|pins|  PE0   CHRG_PWM     AF         low
+disturbed|pins|  PF3   EN_COS       OUTPUT     low
+disturbed|pins|  PD9   RELAY_CTRL   OUTPUT     low
+disturbed|pins|  PA8   RELAY_CTRL_FET OUTPUT     low
+disturbed|pins|  PD11  RLY_FET      OUTPUT     low
+disturbed|pump|  pump off, range auto (comparators) | HIGH_CMP high, MID_CMP high: low, CHR_PMP_VCC 0.000 V, lowest 0.000 V
+disturbed|range|  pump off, range auto (comparators) | HIGH_CMP high, MID_CMP high: low, CHR_PMP_VCC 0.000 V, lowest 0.000 V
+disturbed|hold|  low/mid:  not held | on none, off none | count 0, retry 250 ms, IN1 avg none mV
+disturbed|hold|  mid/high: not held | on none, off none | count 0, retry 250 ms, IN2 avg none mA, now 0 mA
+disturbed|cmp|  HIGH_CMP high, MID_CMP high: range low | edges 0 / 0, lost 0
+disturbed|spi|  SPI2  idle, lent to acq  transfers 6  errors 0  recovered 0
+disturbed|i2c|  I2C4  idle  transfers 1359  errors 0  NACK 0  timeouts 0
+disturbed|i2c|  0x48 ADS1115  ACK
+disturbed|i2c|  0x50 EEPROM   ACK
+disturbed|ads|  AIN0 SENSE_DIV  0.012071 V  SENSE+  0.096568 V
+disturbed|ads|  AIN1 OUT_DIV    0.011661 V  OUT+    0.093288 V
+disturbed|ads|  AIN2 SENSE-     1.578187 V
+disturbed|ads|  AIN3 +2.5_VREF  2.498375 V
+disturbed|ads|  SENSE_DIV - OUT_DIV 3.396 %  (RDY misses 0)
+disturbed|power|  LDO 0.000 W, limit 5.000 W, current limit 0 of 0 mA, active 0 times
+disturbed|supply|  24 V in 23.946 V, fault under 17000 mV, PSU_OK high, PG_LMR low, trips 0
+disturbed|rails|  24 V in 23.593 V (TPC 23.608 V)  PSU_OK 1  USB_DET 0  PD_OK 0
+disturbed|eth|  link 100M full duplex, address 192.168.0.104 (DHCP), poweranalyzer-0078.local
+disturbed|eth|  MAC 54:6C:50:03:00:78, SCPI clients 1, stream off
+disturbed|eth|  frames in 58001, out 98509, bad 2, errors 0
+disturbed|eth|  resent 0 slow, 0 fast; refused 2, resets 0; links 1, PHY resets 0
+disturbed|eth|  stream 1870 frames, 3829760 samples, lost 188416
+disturbed|acq status|  acq running, 800000 SPS, SCK 50 MHz, lag 2 (measured), IN3 + IN0 (low), frames 828697215, reader behind 146
+disturbed|acq status|  longest DAC pause 4 periods, 0 over 8, 0 out of step
+disturbed|acq status|  pauses 2 (8 periods), drops 18, blanks 1341597, gaps 0, overruns 0, slips 0
+disturbed|acq status|  reads 1419585, aux 1419588, timeouts 3, range queue full 0, pause queue full 0, late plan 0
+disturbed|ovp|  OVP limit 16.000 V, window setpoint + 0.500 V + 3 %, trips 0
+disturbed|fold|  fold on, trip over limit + 15 mA for 5 ms, + 500 mA for 1 ms, trips 0, reads 0, max gap 0 us
+disturbed|check|[CORE ] clock            OK      0.2 ms  HSE 25 MHz  SYS 400.000  V5F 400.000  HCLK 200.000 MHz
+disturbed|check|[CORE ] vio18            OK      0.0 ms  VIO18 on VDDIO, LDO off (vsel 7)
+disturbed|check|[CORE ] debug uart       OK      0.0 ms  USART7 PB6/PB5  BRR 217
+disturbed|check|[CORE ] pins safe        OK      0.1 ms  7 controls driven
+disturbed|check|[CORE ] v3f              OK      0.0 ms  V3F display up at 200 MHz, beating
+disturbed|check|[CORE ] spi2             OK      0.1 ms  master, DMA1 ch3/ch4, 6 transfers 0 errors
+disturbed|check|[CORE ] setpoints        OK      0.1 ms  VREF on, VSET 0 (no readback), ISET 0
+disturbed|check|[CORE ] source en        OK      0.1 ms  EN_LMR low, PG_LMR low, EN_COS low
+disturbed|check|[CORE ] charge pump      OK      0.1 ms  pump off, range auto
+disturbed|check|[CORE ] i2c4             OK      0.1 ms  399 kHz, DMA1 ch5/ch6, 1369 transfers 0 errors
+disturbed|check|[CORE ] ads1115          OK      0.1 ms  0x48, RDY mode, cfg 0xF3E0, 617 scans, 0 RDY misses
+disturbed|check|[CORE ] tpc51701         OK      0.0 ms  acquisition owns it, 1 reads 0 errors
+disturbed|check|[CORE ] self-test        OK      0.1 ms  CAL_VOLT_MOS low, 1 runs 0 fails, last PASS
+disturbed|check|[CORE ] ovp              OK      0.1 ms  limit 16.000 V, K1 open, 0 samples 0 trips
+disturbed|check|[CORE ] relay            OK      0.1 ms  K1 open, discharge off
+disturbed|check|[CORE ] pump vmon        OK      0.1 ms  CHR_PMP_VCC 0.000 V, cal 1280, 9591575 reads 0 timeouts
+disturbed|check|[CORE ] pump up          OK      0.1 ms  CHR_PMP_VCC 7.183 V in 1 ms, min 7.0 V
+disturbed|check|[CORE ] range cmp        OK      0.1 ms  HIGH_CMP high, MID_CMP high: low, 0 edges
+disturbed|check|[CORE ] acq              OK      0.1 ms  running, 831843579 frames, lag 2
+disturbed|check|[CORE ] rail mon         OK      0.1 ms  24 V in 23.578 V, 9591560 reads 0 timeouts
+disturbed|check|[COMMS] panel link       OK      0.1 ms  1000000 baud, no panel yet
+disturbed|check|[COMMS] logic port       OK      0.2 ms  port off, IO 0x10, trigger off
+disturbed|check|[CORE ] cal              OK      0.1 ms  cal ok #52, settings ok #76
+disturbed|check|[COMMS] usb              OK      0.1 ms  SuperSpeed 5G, not configured, chip v2
+disturbed|check|[COMMS] ethernet         OK      0.0 ms  PHY answers, link up
+disturbed|state|pin rms mV: OUT+ 1.333, 24 V 2.056, LOW 1.830 (mean 39.27) -> DISTURBED
+normal|ver| PowerAnalyzer SMU                    HW  Main board V1.0
+normal|ver| FW 0.1.0+6771006-dirty   built Dec 19 2026 02:59:21
+normal|ver| MCU CH32H417QEU6  UID 50030078-A4E7546C-E339E339
+normal|ver| V3F 25088 B  CRC 31C919F1  V5F 170496 B  CRC 340F2687
+normal|ver| RUNCTL 123703E0
+normal|cores|  V5F 400 MHz  V3F 200 MHz  display up  beat 15433  mailbox ok
+normal|retain|  boot 1, reset POWER-ON, block 328 of 496 B, fresh (power-on or new layout)
+normal|boot|-------------------------------------------------------------------------
+normal|boot|[CORE ] clock            OK      0.2 ms
+normal|boot|[CORE ] vio18            OK      0.0 ms
+normal|boot|[CORE ] debug uart       OK      0.0 ms
+normal|boot|[CORE ] pins safe        OK      0.1 ms
+normal|boot|[CORE ] v3f              OK      0.1 ms
+normal|boot|[CORE ] spi2             OK      0.1 ms
+normal|boot|[CORE ] setpoints        OK      0.1 ms
+normal|boot|[CORE ] source en        OK      0.1 ms
+normal|boot|[CORE ] charge pump      OK      1.3 ms
+normal|boot|[CORE ] i2c4             OK      0.1 ms
+normal|boot|[CORE ] ads1115          OK      0.7 ms
+normal|boot|[CORE ] tpc51701         OK      0.2 ms
+normal|boot|[CORE ] self-test        OK      0.1 ms
+normal|boot|[CORE ] ovp              OK      0.1 ms
+normal|boot|[CORE ] relay            OK      0.1 ms
+normal|boot|[CORE ] pump vmon        OK      0.2 ms
+normal|boot|[CORE ] pump up          OK      0.4 ms
+normal|boot|[CORE ] range cmp        OK      0.1 ms
+normal|boot|[CORE ] acq              OK      0.1 ms
+normal|boot|[CORE ] rail mon         OK      0.1 ms
+normal|boot|[COMMS] panel link       OK      0.1 ms
+normal|boot|[COMMS] logic port       OK      0.2 ms
+normal|boot|[CORE ] cal              OK     93.5 ms
+normal|boot|[COMMS] usb              OK      0.2 ms
+normal|boot|[COMMS] ethernet         OK      1.9 ms
+normal|boot| retained from the last boot - 'check' re-reads the hardware
+normal|boot|-------------------------------------------------------------------------
+normal|faults|  live   : none
+normal|faults|  counts : none
+normal|faults|  log    : 0 entries
+normal|pins|  PA12  MOS_CTR1     OUTPUT     low
+normal|pins|  PA10  MOS_CTR2     OUTPUT     low
+normal|pins|  PE0   CHRG_PWM     AF         low
+normal|pins|  PF3   EN_COS       OUTPUT     low
+normal|pins|  PD9   RELAY_CTRL   OUTPUT     low
+normal|pins|  PA8   RELAY_CTRL_FET OUTPUT     low
+normal|pins|  PD11  RLY_FET      OUTPUT     low
+normal|pump|  pump off, range auto (comparators) | HIGH_CMP high, MID_CMP high: low, CHR_PMP_VCC 0.000 V, lowest 0.000 V
+normal|range|  pump off, range auto (comparators) | HIGH_CMP high, MID_CMP high: low, CHR_PMP_VCC 0.000 V, lowest 0.000 V
+normal|hold|  low/mid:  not held | on none, off none | count 0, retry 250 ms, IN1 avg none mV
+normal|hold|  mid/high: not held | on none, off none | count 0, retry 250 ms, IN2 avg none mA, now 0 mA
+normal|cmp|  HIGH_CMP high, MID_CMP high: range low | edges 0 / 0, lost 0
+normal|spi|  SPI2  idle, lent to acq  transfers 4  errors 0  recovered 0
+normal|i2c|  I2C4  idle  transfers 113  errors 0  NACK 0  timeouts 0
+normal|i2c|  0x48 ADS1115  ACK
+normal|i2c|  0x50 EEPROM   ACK
+normal|ads|  AIN0 SENSE_DIV  0.011945 V  SENSE+  0.095560 V
+normal|ads|  AIN1 OUT_DIV    0.011661 V  OUT+    0.093288 V
+normal|ads|  AIN2 SENSE-     1.645812 V
+normal|ads|  AIN3 +2.5_VREF  2.498500 V
+normal|ads|  SENSE_DIV - OUT_DIV 2.377 %  (RDY misses 0)
+normal|power|  LDO 0.000 W, limit 5.000 W, current limit 0 of 0 mA, active 0 times
+normal|supply|  24 V in 23.928 V, fault under 17000 mV, PSU_OK high, PG_LMR low, trips 0
+normal|rails|  24 V in 23.578 V (TPC 23.933 V)  PSU_OK 1  USB_DET 0  PD_OK 0
+normal|eth|  link 100M full duplex, address 192.168.0.104 (DHCP), poweranalyzer-0078.local
+normal|eth|  MAC 54:6C:50:03:00:78, SCPI clients 1, stream off
+normal|eth|  frames in 1699, out 2746, bad 0, errors 0
+normal|eth|  resent 0 slow, 0 fast; refused 2, resets 0; links 1, PHY resets 0
+normal|eth|  stream 0 frames, 0 samples, lost 0
+normal|acq status|  acq running, 800000 SPS, SCK 50 MHz, lag 2 (measured), IN3 + IN0 (low), frames 30714682, reader behind 144
+normal|acq status|  longest DAC pause 0 periods, 0 over 8, 0 out of step
+normal|acq status|  pauses 0 (0 periods), drops 12, blanks 72323, gaps 0, overruns 0, slips 0
+normal|acq status|  reads 74991, aux 74992, timeouts 1, range queue full 0, pause queue full 0, late plan 0
+normal|ovp|  OVP limit 16.000 V, window setpoint + 0.500 V + 3 %, trips 0
+normal|fold|  fold on, trip over limit + 15 mA for 5 ms, + 500 mA for 1 ms, trips 0, reads 0, max gap 0 us
+normal|check|[CORE ] clock            OK      0.2 ms  HSE 25 MHz  SYS 400.000  V5F 400.000  HCLK 200.000 MHz
+normal|check|[CORE ] vio18            OK      0.0 ms  VIO18 on VDDIO, LDO off (vsel 7)
+normal|check|[CORE ] debug uart       OK      0.0 ms  USART7 PB6/PB5  BRR 217
+normal|check|[CORE ] pins safe        OK      0.1 ms  7 controls driven
+normal|check|[CORE ] v3f              OK      0.0 ms  V3F display up at 200 MHz, beating
+normal|check|[CORE ] spi2             OK      0.1 ms  master, DMA1 ch3/ch4, 4 transfers 0 errors
+normal|check|[CORE ] setpoints        OK      0.1 ms  VREF on, VSET 0 (no readback), ISET 0
+normal|check|[CORE ] source en        OK      0.1 ms  EN_LMR low, PG_LMR low, EN_COS low
+normal|check|[CORE ] charge pump      OK      0.1 ms  pump off, range auto
+normal|check|[CORE ] i2c4             OK      0.1 ms  399 kHz, DMA1 ch5/ch6, 123 transfers 0 errors
+normal|check|[CORE ] ads1115          OK      0.1 ms  0x48, RDY mode, cfg 0x8583, 1 scans, 0 RDY misses
+normal|check|[CORE ] tpc51701         OK      0.0 ms  acquisition owns it, 1 reads 0 errors
+normal|check|[CORE ] self-test        OK      0.1 ms  CAL_VOLT_MOS low, 0 runs 0 fails
+normal|check|[CORE ] ovp              OK      0.1 ms  limit 16.000 V, K1 open, 0 samples 0 trips
+normal|check|[CORE ] relay            OK      0.1 ms  K1 open, discharge off
+normal|check|[CORE ] pump vmon        OK      0.1 ms  CHR_PMP_VCC 0.000 V, cal 1280, 480049 reads 0 timeouts
+normal|check|[CORE ] pump up          OK      0.1 ms  CHR_PMP_VCC 7.163 V in 1 ms, min 7.0 V
+normal|check|[CORE ] range cmp        OK      0.1 ms  HIGH_CMP high, MID_CMP high: low, 0 edges
+normal|check|[CORE ] acq              OK      0.1 ms  running, 33858403 frames, lag 2
+normal|check|[CORE ] rail mon         OK      0.1 ms  24 V in 23.593 V, 480034 reads 0 timeouts
+normal|check|[COMMS] panel link       OK      0.1 ms  1000000 baud, no panel yet
+normal|check|[COMMS] logic port       OK      0.2 ms  port off, IO 0x10, trigger off
+normal|check|[CORE ] cal              OK      0.1 ms  cal ok #52, settings ok #76
+normal|check|[COMMS] usb              OK      0.1 ms  SuperSpeed 5G, not configured, chip v2
+normal|check|[COMMS] ethernet         OK      0.0 ms  PHY answers, link up
+normal|state|pin rms mV: OUT+ 0.142, 24 V 0.513, LOW 0.788 (mean 38.77) -> normal

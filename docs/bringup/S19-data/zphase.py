@@ -1,52 +1,33 @@
-# zphase.py out.txt "step;step;...": network console (TCP 5024) + SCPI, nothing on the posts, 'cal dead 1' (hidden reading shown).
-# steps: v<V> set voltage | o<s> relay open for s seconds | c<s> relay closed for s | l0 / l1 live zero learning off / on.
-# Every MEAS? (SENS:APER 0.1) to out.log; per phase: 5 s means, then mean of the whole phase after its first 5 s and of its last 5 s.
-import socket,time,sys,statistics as S
-o=open(sys.argv[1],"w"); lg=open(sys.argv[1].replace(".txt",".log"),"w")
-def P(s): print(s,flush=True); o.write(s+"\n"); o.flush()
-sc=socket.create_connection(("192.168.0.104",5025),3); sc.settimeout(4); fs=sc.makefile("rb")
-def q(x): sc.sendall((x+"\n").encode()); return fs.readline().decode().strip()
-cs=socket.create_connection(("192.168.0.104",5024),3); cs.settimeout(.05)
-def con(x,w=.3):
-    cs.sendall((x+"\r").encode()); b=b""; t=time.time()
-    while time.time()-t<w:
-        try: b+=cs.recv(4096)
-        except socket.timeout: pass
-    return " ".join(b.decode("ascii","replace").split())
-f0=q("SYST:FAUL?")
-if not f0.startswith("0"): P("FAULT BEFORE TEST, stopped: "+f0); raise SystemExit(1)
-P("faults before: "+f0)
-for x in ["CURR 0.1","VOLT 0","OUTP ON"]: sc.sendall((x+"\n").encode()); time.sleep(.2)
-time.sleep(1.5); sc.sendall(b"OUTP OFF\n"); time.sleep(.5); sc.sendall(b"SENS:APER 0.1\n"); time.sleep(.2)
-T0=time.time(); V=[0.0]; TV=[time.time()]
-def run(name,secs):
-    t0=time.time(); r=[]; nxt=5
-    while time.time()-t0<secs:
-        v=q("MEAS?").split(",")
-        if len(v)<3 or v[0].startswith("9.91E+37"): P("MEAS? gave "+",".join(v)); time.sleep(.2); continue
-        t=time.time()-t0; r.append((t,float(v[1])*1e9)); lg.write(f"{time.time()-T0:.2f} {name} {t:.2f} {float(v[0]):.5f} {r[-1][1]:.1f}\n"); lg.flush()
-        if t>=nxt:
-            x=[i for tt,i in r if nxt-5<=tt<nxt]; P(f"{name} {nxt:3} s: {S.mean(x):+7.1f} nA"); nxt+=5
-    a=[i for tt,i in r if tt>=min(5,secs/2)]; e=[i for tt,i in r if tt>=secs-5]
-    zl=con("cal show zl",.5); i=zl.find("live low"); live=zl[i+9:].split()[0] if i>=0 else "?"
-    P(f"PHASE {name}: {time.time()-TV[0]:.0f} s after the voltage step: mean after 5 s {S.mean(a):+7.1f} (n {len(a)}, sd {S.pstdev(a):.1f}), last 5 s {S.mean(e):+7.1f} nA, live zero {live}")
-    f=q("SYST:FAUL?")
-    if not f.startswith("0"): P("FAULT, readings from here invalid: "+f); return False
-    return True
-try:
-    P(con("cal dead 1")); con("k1 0"); con("en lmr 1",1.0); con("en cos 1",.6)
-    for s in sys.argv[2].split(";"):
-        k,a=s[0],s[1:]
-        if k=="v": con(f"vout {a}"); V[0]=float(a); TV[0]=time.time()
-        elif k=="l": P(con(f"cal learn {a}"))
-        elif k=="o":
-            con("k1 0")
-            if not run(f"open{V[0]:g}",float(a)): break
-        elif k=="c":
-            P("k1: "+con("k1 1")[-40:])
-            if not run(f"closed{V[0]:g}",float(a)): break
-    P(con("cal terms")[:200])
-finally:
-    con("cal dead 0"); con("cal learn 1")
-    for x in ["vout 0","en cos 0","en lmr 0","k1 0"]: con(x)
-    P("fault "+q("SYST:FAUL?")+"  OUTP? "+q("OUTP?"))
+# zphase.py OUT.txt : does a wrong charge pump phase give the disturbed state? 3.0 V, nothing on the posts.
+# Per pump phase: raw OUT+ sample spread and the raw LOW mean from 'acq stats'. Ends with a KORAD power cycle,
+# so the board starts again with its own phase.
+import os, re, sys, time
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import zdist as z
+z.OUT.close(); z.OUT = open(sys.argv[1], "a", encoding="utf-8")
+def num(pat, txt):
+    m = re.search(pat, txt); return m.group(1) if m else "?"
+def row(tag):
+    z.ask("acq stats"); time.sleep(2.5); r = z.ask("acq stats")
+    o = [l for l in r.splitlines() if "OUT+" in l][:1]; i = [l for l in r.splitlines() if "I mean" in l][:1]
+    o = o[0] if o else ""; i = i[0] if i else ""
+    z.say("%-16s OUT+ rms %s V min %s max %s | LOW mean %s uA rms %s uA" % (tag, num(r"rms ([\d.]+) V", o), num(r"min ([\d.]+) V", o),
+          num(r"max ([\d.]+) V", o), num(r"I mean ([-\d.]+) uA", i), num(r"rms ([\d.]+) uA", i)))
+f = z.scpi("SYST:FAUL?")[0]; z.say("fault", f, z.scpi("*IDN?")[0][-22:])
+if not f.startswith("0"): sys.exit(1)
+z.say("pump ->", z.ask("pump").replace("\r", "").replace("\n", " / ")[:300])
+z.scpi("CURR 0.1", "VOLT 3.0", "OUTP ON"); time.sleep(8)
+row("as started")
+for ns in (0, 250, 500, 750, 1000, 1250, 1500, 1750, 2000, 2250):
+    a = z.ask("pump phase %d" % ns).replace("\r", "").replace("\n", " ")[:70]; time.sleep(0.8)
+    row("phase %4d ns" % ns)
+    if ns == 0: z.say("   answer:", a)
+z.scpi("OUTP OFF", "VOLT 0"); z.ask("k1 0"); z.say("off, fault", z.scpi("SYST:FAUL?")[0])
+if z.korad("false"):
+    time.sleep(4); z.korad("true"); t0 = time.time()
+    while time.time() - t0 < 40:
+        try:
+            if z.scpi("*IDN?")[0]: z.say("board answers %.1f s after power on" % (time.time() - t0)); break
+        except OSError: time.sleep(0.5)
+    while time.time() - t0 < 20: time.sleep(0.5)
+    z.scpi("CURR 0.1", "VOLT 3.0", "OUTP ON"); time.sleep(8); row("after power on"); z.scpi("OUTP OFF", "VOLT 0"); z.say("off, fault", z.scpi("SYST:FAUL?")[0])

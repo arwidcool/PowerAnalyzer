@@ -1,0 +1,12 @@
+03:47:14 fault 0,"No fault" 78,0.1.0+6771006-dirty output 0
+03:47:15 vref ->   EN_VREF high (reference on)
+03:47:20 start                  24 V rms   6.2 mV | OUT+  0.0774 V rms  0.90 mV | LOW pin 0.0386 V,  -2.858 uA rms 0.198 | normal  fault 0,"No fault"
+03:47:29 ref off 0.05 s, on     24 V rms   6.0 mV | OUT+  0.0776 V rms  0.90 mV | LOW pin 0.0386 V,  -2.859 uA rms 0.198 | normal  fault 0,"No fault"
+03:47:38 ref off 0.20 s, on     24 V rms   6.2 mV | OUT+  0.0776 V rms  0.90 mV | LOW pin 0.0386 V,  -2.859 uA rms 0.199 | normal  fault 43,"rails"
+03:47:48 ref off 1.00 s, on     24 V rms   5.9 mV | OUT+  0.0776 V rms  0.90 mV | LOW pin 0.0386 V,  -2.859 uA rms 0.198 | normal  fault 43,"rails"
+03:48:00 ref off 3.00 s, on     24 V rms   6.4 mV | OUT+  0.0776 V rms  0.90 mV | LOW pin 0.0386 V,  -2.859 uA rms 0.198 | normal  fault 43,"rails"
+03:48:09 ref off 0.05 s, on     24 V rms   6.5 mV | OUT+  0.0776 V rms  0.90 mV | LOW pin 0.0386 V,  -2.859 uA rms 0.198 | normal  fault 43,"rails"
+03:48:18 ref off 0.50 s, on     24 V rms   6.3 mV | OUT+  0.0776 V rms  0.90 mV | LOW pin 0.0386 V,  -2.859 uA rms 0.198 | normal  fault 43,"rails"
+03:48:29 ref off 2.00 s, on     24 V rms   6.2 mV | OUT+  0.0776 V rms  0.90 mV | LOW pin 0.0386 V,  -2.860 uA rms 0.198 | normal  fault 43,"rails"
+03:48:43 ref off 5.00 s, on     24 V rms   6.4 mV | OUT+  0.0776 V rms  0.90 mV | LOW pin 0.0386 V,  -2.860 uA rms 0.198 | normal  fault 43,"rails"
+03:48:44 end: vref ->  | fault 43,"rails"

@@ -1,0 +1,42 @@
+04:04:09 baseline         pin rms mV: OUT+ 0.150, 24 V 0.527, LOW 0.789 (mean 38.64) -> normal | fault 0,"No fault"
+04:04:12    KORAD 24.0 V 0.08 0.08 0.08 0.08 A
+04:04:27    24 V by the MCU's ADC: mean 23.598 sd 6.2 mV (n 25, 23.586 to 23.608) | by the fast ADC: mean 23.806 sd 158.2 mV (n 25, 23.586 to 23.932)
+04:04:28    ads: >   AIN0 SENSE_DIV  0.009817 V  SENSE+  0.078536 V / AIN1 OUT_DIV    0.009533 V  OUT+    0.076264 V / AIN2 SENSE-     1.644937 V / AIN3 +2.5_VREF  2.498625 V / SENSE_DIV - OUT_DIV 2.892 %  (RDY misses 0)
+04:04:30    eth: link 100M full duplex, address 192.168.0.104 (DHCP), poweranalyzer-0078.local / MAC 54:6C:50:03:00:78, SCPI clients 1, stream off / frames in 80960, out 134800, bad 0, errors 0 / resent 0 slow, 0 fast; refused 2, resets 0; links 1, PHY resets 0 / stream 0 frames, 0 samples, lost 0
+04:04:31    cores: V5F 400 MHz  V3F 200 MHz  display up  beat 1562456  mailbox ok
+04:04:33    supply: 24 V in 23.926 V, fault under 17000 mV, PSU_OK high, PG_LMR low, trips 0
+04:04:34    spi: SPI2  idle, lent to acq  transfers 5196  errors 0  recovered 0
+04:04:36    cmp: HIGH_CMP high, MID_CMP high: range low | edges 26 / 14, lost 0 / 20543297 us  +20537891 us  HIGH_CMP falls  code   734   0.131 V / 20560573 us  +   17276 us  HIGH_CMP rises  code 12743   3.000 V / 768532566 us  +747971993 us  HIGH_CMP falls  code   814   0.150 V / 768545111 us  +   12545 us  HIGH_CMP rises  code  8554   1.999 V 
+04:04:48 reboot 1  back after  4.4 s  pin rms mV: OUT+ 0.142, 24 V 0.500, LOW 0.790 (mean 38.77) -> normal
+04:04:59 reboot 2  back after  4.4 s  pin rms mV: OUT+ 0.142, 24 V 0.528, LOW 0.798 (mean 38.76) -> normal
+04:05:11 reboot 3  back after  4.4 s  pin rms mV: OUT+ 0.142, 24 V 0.534, LOW 0.798 (mean 38.76) -> normal
+04:05:22 reboot 4  back after  4.4 s  pin rms mV: OUT+ 0.142, 24 V 0.528, LOW 0.799 (mean 38.76) -> normal
+04:05:34 reboot 5  back after  4.4 s  pin rms mV: OUT+ 0.143, 24 V 0.559, LOW 0.788 (mean 38.76) -> normal
+04:05:45 reboot 6  back after  4.4 s  pin rms mV: OUT+ 1.328, 24 V 2.079, LOW 1.824 (mean 39.27) -> DISTURBED
+04:05:50 reboot 6 CAUGHT  pin rms mV: OUT+ 1.329, 24 V 1.967, LOW 1.830 (mean 39.27) -> DISTURBED | fault 0,"No fault"
+04:05:52    KORAD 24.0 V 0.079 0.079 0.079 0.079 A
+04:06:07    24 V by the MCU's ADC: mean 23.570 sd 19.9 mV (n 25, 23.527 to 23.600) | by the fast ADC: mean 23.915 sd 24.9 mV (n 25, 23.876 to 23.955)
+04:06:09    ads: >   AIN0 SENSE_DIV  0.011758 V  SENSE+  0.094064 V / AIN1 OUT_DIV    0.011661 V  OUT+    0.093288 V / AIN2 SENSE-     1.577437 V / AIN3 +2.5_VREF  2.498500 V / SENSE_DIV - OUT_DIV 0.824 %  (RDY misses 0)
+04:06:10    eth: link 100M full duplex, address 192.168.0.104 (DHCP), poweranalyzer-0078.local / MAC 54:6C:50:03:00:78, SCPI clients 1, stream off / frames in 1597, out 2553, bad 0, errors 0 / resent 0 slow, 0 fast; refused 2, resets 0; links 1, PHY resets 0 / stream 0 frames, 0 samples, lost 0
+04:06:12    cores: V5F 400 MHz  V3F 200 MHz  display up  beat 36583  mailbox ok
+04:06:13    supply: 24 V in 23.957 V, fault under 17000 mV, PSU_OK high, PG_LMR low, trips 0
+04:06:15    spi: SPI2  idle, lent to acq  transfers 4  errors 0  recovered 0
+04:06:16    cmp: HIGH_CMP high, MID_CMP high: range low | edges 0 / 0, lost 0
+04:06:24    after reference restart:     pin rms mV: OUT+ 1.330, 24 V 1.963, LOW 1.831 (mean 39.26) -> DISTURBED
+04:06:33    after pump off and on:       pin rms mV: OUT+ 1.348, 24 V 2.111, LOW 1.856 (mean 39.48) -> DISTURBED
+04:06:41    after stream stop and start: pin rms mV: OUT+ 1.346, 24 V 2.087, LOW 1.853 (mean 39.38) -> DISTURBED
+04:06:48    back after 4.4 s
+04:06:53    after MCU reset:             pin rms mV: OUT+ 1.330, 24 V 2.031, LOW 1.827 (mean 39.28) -> DISTURBED
+04:15:56 start: pin rms mV: OUT+ 1.332, 24 V 1.964, LOW 1.831 (mean 39.27) -> DISTURBED | SENSE- 1.5765 V, ref 2.4986 V | fault 0,"No fault"
+04:16:03    pump prints: 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000  (line:   pump off, range auto (comparators) | HIGH_CMP high, MID_CMP high: low, CHR_PMP_VCC 0.000 V, lowest 0.000 V)
+04:16:18 output on at 5 V       during: pin rms mV: OUT+ 1.333, 24 V 2.016, LOW 1.832 (mean 39.27) -> DISTURBED
+04:16:18 output on at 5 V       after:  pin rms mV: OUT+ 1.330, 24 V 2.102, LOW 1.832 (mean 39.27) -> DISTURBED
+04:16:25 calsw                  after:  pin rms mV: OUT+ 1.331, 24 V 1.955, LOW 1.830 (mean 39.27) -> DISTURBED
+04:16:32 dis                    after:  pin rms mV: OUT+ 1.330, 24 V 2.065, LOW 1.834 (mean 39.27) -> DISTURBED
+04:16:38 self-test              after:  pin rms mV: OUT+ 1.333, 24 V 2.170, LOW 1.832 (mean 39.27) -> DISTURBED
+04:16:40 end: SENSE- 1.5765 V, ref 2.4985 V | fault 0,"No fault" | OUTP? 0
+04:24:08 KORAD off 4 s (power cycle to leave the disturbed state)
+04:24:08 korad output false -> false
+04:24:12 korad output true -> true
+04:24:19 back after 6.3 s
+04:24:26 after the power cycle: pin rms mV: OUT+ 0.141, 24 V 0.520, LOW 0.796 (mean 38.77) -> normal | fault 0,"No fault"

@@ -29,6 +29,7 @@ uint8_t         s_top;     /* coarsest range in the step before */
 uint32_t        s_stillUs; /* since the last move or ramp */
 int32_t         s_fromUv;  /* OUT+ where the last move started */
 bool            s_rested;  /* the model started at the voltage found */
+uint8_t         s_fromHigh; /* steps left of a range's settling after HIGH */
 uint32_t        s_holdUs = CFG_ZLIVE_HOLD_US;   /* still this long before the zero learns: grows with the move */
 bool            s_moved;
 
@@ -113,10 +114,17 @@ void CapModel::task()
     static const int32_t kBand[3] = {CFG_CAP_BAND_NA, CFG_CAP_BAND_MID_NA, CFG_CAP_BAND_HIGH_NA};
     const uint8_t        top      = s[2].n != 0u ? 2u : s[1].n != 0u ? 1u : 0u;
     const bool           mixed    = (s[0].n != 0u) + (s[1].n != 0u) + (s[2].n != 0u) > 1;
+    /* HIGH because the 47 uF charges (a step of 6 V and more): the reading there is mA off the model, and a 10 V step
+     * left -52 uA in the 0.1 s reading that held its ramp [V] 26.212. Held, like a step of two ranges. */
+    const bool           charge   = top == 2u && (s_c.na > CFG_CAP_HIGH_CHARGE_NA || s_c.na < -CFG_CAP_HIGH_CHARGE_NA);
+    /* ... and so are the first steps of the range below it: its first reading after HIGH was mA under the model, and one
+     * 10 V step in three still left -2.9 uA [V] 26.214. Only in a ramp: the step tracker holds nothing outside one. */
+    const bool           settle   = top != 2u && s_fromHigh != 0u;
+    s_fromHigh                    = top == 2u ? (uint8_t)CFG_CAP_RECOVER : (uint8_t)(s_fromHigh != 0u ? s_fromHigh - 1u : 0u);
     if (!source && uv > CFG_CAP_EMPTY_UV) {   /* LDO off, the capacitor still full: nothing can reach the DUT */
         s_d = {};
     } else {
-        s_d.step(na, have, low, mixed, moving, s_c,
+        s_d.step(na, have, low, mixed || charge || settle, moving, s_c,
                  {kBand[top > s_top ? top : s_top], CFG_CAP_BAND_PM, CFG_CAP_BAND_ACC_PM, {CFG_CAP_SLACK_NA_V}, CFG_CAP_ARM_NA,
                   Cal::currentUv(Cal::Rng::Low, -CFG_CAP_FLOOR_NA, uv), CFG_CAP_QUIET_NA, CFG_CAP_RECOVER}, dt);
     }
@@ -126,7 +134,8 @@ void CapModel::task()
     for (const int32_t v : s_d.slack) {
         allow += v;
     }
-    s_busy = s_c.tailUs != 0u || allow >= CFG_CAP_QUIET_NA || (!source && uv > CFG_CAP_EMPTY_UV);
+    /* the soak band open: the reading is the step tracker's, less the drift inside the band */
+    s_busy = s_c.tailUs != 0u || allow >= CFG_CAP_QUIET_NA || s_d.soak != 0 || (!source && uv > CFG_CAP_EMPTY_UV);
     s_ramp += s_busy ? 1u : 0u;
     /* still: no move and the model's step tail is over (the soak itself is in the model, so busy does not stop it) */
     s_stillUs = moving || s_c.tailUs != 0u ? 0u : (s_stillUs > 0xF0000000u ? s_stillUs : s_stillUs + dt);
@@ -155,9 +164,11 @@ PA_COLD void CapModel::show()
     for (const int32_t v : s_d.slack) {
         allow += v;
     }
-    Debug::printf("  cap: na %ld  model %ld  dut %ld  allow %ld  busy %u  still %lu ms  hold %lu ms  out %ld uV  k1 %u  back %ld\r\n", (long)s_lastNa,
+    Debug::printf("  cap: na %ld  model %ld  dut %ld  allow %ld  busy %u  still %lu ms  hold %lu ms  out %ld uV  k1 %u  back %ld", (long)s_lastNa,
                   (long)s_c.na, (long)s_d.na, (long)allow, (unsigned)s_busy, (unsigned long)(s_stillUs / 1000u), (unsigned long)(s_holdUs / 1000u), (long)s_c.lastUv,
                   (unsigned)Relay::k1Closed(), (long)s_c.back);
+    Debug::printf("  soak up %ld down %ld  band %ld  drift %ld  held %ld  jitter %ld%s\r\n", (long)s_c.up, (long)s_c.down, (long)s_d.soak, (long)s_d.drift(),
+                  (long)s_d.hold, (long)s_d.jit(), s_d.fine ? "  fine" : "");
 }
 
 bool CapModel::outUvNow(uint32_t &uv)

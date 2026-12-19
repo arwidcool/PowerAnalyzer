@@ -1,0 +1,50 @@
+faults before: 0,"No fault"  04:30:01  PowerAnalyzer,SMU V1.0,A4E7546C50030078,0.1.0+6771006-dirty
+open1   5 s:   +86.5 nA
+open1  10 s:   +32.7 nA
+open1  15 s:   +16.7 nA
+open1  20 s:    +3.8 nA
+closed1   5 s:    +6.6 nA
+closed1  10 s:    +1.7 nA
+closed1  15 s:    -0.6 nA
+SETTLED 1 V: open    +2.3 (sd 9.0)  closed    -0.3 (sd 8.7) nA  [last 5 s of 22 s open, 15 s closed]
+open3   5 s:    +7.8 nA
+open3  10 s:   +37.6 nA
+open3  15 s:   +25.2 nA
+open3  20 s:   +18.0 nA
+closed3   5 s:   +12.6 nA
+closed3  10 s:   +13.8 nA
+closed3  15 s:   +12.8 nA
+SETTLED 3 V: open   +16.2 (sd 18.7)  closed   +13.2 (sd 12.7) nA  [last 5 s of 22 s open, 15 s closed]
+open5   5 s:   +15.2 nA
+open5  10 s:   +18.8 nA
+open5  15 s:    -0.4 nA
+open5  20 s:    +0.1 nA
+closed5   5 s:    -4.6 nA
+closed5  10 s:    -9.0 nA
+closed5  15 s:   -16.2 nA
+SETTLED 5 V: open    +0.8 (sd 22.9)  closed   -17.3 (sd 15.6) nA  [last 5 s of 22 s open, 15 s closed]
+open8   5 s:   -10.0 nA
+open8  10 s:   -13.4 nA
+open8  15 s:    -5.6 nA
+open8  20 s:   -12.0 nA
+closed8   5 s:    -5.3 nA
+closed8  10 s:   -11.8 nA
+closed8  15 s:   -19.4 nA
+SETTLED 8 V: open   -14.6 (sd 17.8)  closed   -17.7 (sd 23.9) nA  [last 5 s of 22 s open, 15 s closed]
+open12   5 s:   -12.2 nA
+open12  10 s:    +4.1 nA
+open12  15 s:    +0.2 nA
+open12  20 s:    -3.1 nA
+closed12   5 s:    -9.2 nA
+closed12  10 s:    -8.2 nA
+closed12  15 s:    -3.7 nA
+SETTLED 12 V: open    +1.1 (sd 42.7)  closed    -2.7 (sd 58.0) nA  [last 5 s of 22 s open, 15 s closed]
+open15   5 s:    +5.0 nA
+open15  10 s:   +51.0 nA
+open15  15 s:   +30.9 nA
+open15  20 s:   +27.2 nA
+closed15   5 s:    +6.4 nA
+closed15  10 s:   -22.8 nA
+closed15  15 s:   +10.1 nA
+SETTLED 15 V: open   +27.2 (sd 88.0)  closed   +14.0 (sd 60.5) nA  [last 5 s of 22 s open, 15 s closed]
+fault 0,"No fault"  OUTP? 0  04:33:57

@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
-"""pa_monitor.py - live view of the unit over Ethernet, in the browser. Reads only, never changes a setting.
+"""pa_monitor.py - live view of the unit over Ethernet, in the browser.
 
-  python -u tools/monitor/pa_monitor.py [--ip ADDRESS] [--port 5320] [--note FILE]
+  python -u tools/monitor/pa_monitor.py [--ip ADDRESS] [--port 5320] [--note FILE] [--spool FOLDER]
 
 Readings: SCPI port 5025, ten a second. Log: console port 5024, everything the unit prints.
 --note FILE: its first line shows at the top of the page. The page is served to this PC only.
+--spool FOLDER: bench scripts work through the page, so it stays up (the console takes one connection). Every line of a
+  file NAME.scpi or NAME.con put there is sent and the file removed. readings.log gets every reading "time V nA" and every
+  line sent "time E text"; console.log gets every line the unit prints.
 """
 import argparse
 import collections
@@ -55,6 +58,32 @@ def locate(ip):
 
 cmdq = []          # SCPI lines from the page, sent by the readings thread
 con_sock = [None]  # console socket (port 5024), for relay lines
+SPOOL = [None, None, None]   # folder, readings.log, console.log
+
+
+def spool_take(ext):
+    """Lines of every spool file with this ending, oldest name first. The files are removed."""
+    out = []
+    if not SPOOL[0]:
+        return out
+    try:
+        names = sorted(n for n in os.listdir(SPOOL[0]) if n.endswith(ext))
+    except OSError:
+        return out
+    for n in names:
+        p = os.path.join(SPOOL[0], n)
+        try:
+            with open(p, encoding="utf-8") as f:
+                out += [x.strip() for x in f if x.strip()]
+            os.remove(p)
+        except OSError:
+            pass
+    return out
+
+
+def spool_log(i, text):
+    if SPOOL[i]:
+        SPOOL[i].write(f"{time.time():.3f} {text}\n")
 
 
 def readings(fixed):
@@ -84,11 +113,16 @@ def readings(fixed):
                 for c in todo:
                     s.sendall((c + "\n").encode())
                     add_log("-- page: " + c)
+                    spool_log(1, "E " + c)
+                for c in spool_take(".scpi"):
+                    s.sendall((c + "\n").encode())
+                    spool_log(1, "E " + c)
                 r = ask(s, f, ASK)
                 if r[0].startswith("9.91E+37"):   # no reading yet: skip, keep the link
                     time.sleep(PERIOD)
                     continue
                 v, a, w = (float(x) for x in r[0].split(","))
+                spool_log(1, f"{v:.6f} {a * 1e9:.2f}")
                 flt = ask(s, f, ["SYST:FAUL?"])[0] if k % 10 == 0 else None
                 hw = ask(s, f, ["SYST:HARD?"])[0] if has and k % 3 == 0 else None
                 k += 1
@@ -124,10 +158,13 @@ def console():
             continue
         try:
             with socket.create_connection((ip, 5024), 2) as s:
-                s.settimeout(0.5)
+                s.settimeout(0.1)
                 con_sock[0] = s
                 buf = b""
                 while True:
+                    for c in spool_take(".con"):
+                        s.sendall((c + "\r").encode())
+                        spool_log(2, "> " + c)
                     try:
                         d = s.recv(4096)
                     except socket.timeout:
@@ -142,6 +179,7 @@ def console():
                         x = x.decode("utf-8", "replace").rstrip()
                         if x.strip(" >"):
                             add_log(x)
+                            spool_log(2, x)
         except OSError:
             pass
         time.sleep(1)
@@ -226,8 +264,12 @@ def main():
     ap.add_argument("--ip")
     ap.add_argument("--port", type=int, default=5320)
     ap.add_argument("--note")
+    ap.add_argument("--spool")
     a = ap.parse_args()
     Page.note = a.note
+    if a.spool:
+        os.makedirs(a.spool, exist_ok=True)
+        SPOOL[:] = [a.spool] + [open(os.path.join(a.spool, n), "a", buffering=1, encoding="utf-8") for n in ("readings.log", "console.log")]
     for fn, arg in ((readings, (a.ip,)), (console, ())):
         threading.Thread(target=fn, args=arg, daemon=True).start()
     srv = ThreadingHTTPServer(("127.0.0.1", a.port), Page)

@@ -237,6 +237,98 @@ int main()
         z.tailUs = 1000; z.na = -7000000; z.moveUv = -100000;
         f.step(-100000, true, true, false, false, z, band, 1000u);
         CHECK(abs(f.na - 5000) < 20, "falling: the last reading stays, %d", f.na);
+
+        /* Soak band. The real capacitor soaks more than the model says: a quarter more where it rises, 60 % more where it
+         * falls (the board's table, [V] capraw on raw-9 to raw-12). Nothing is on the posts, the reading before the step is
+         * 7 nA. Passes:
+         *   0  2 to 7 V                 1  the band off: the miss shows, so the test would see it
+         *   2  2 to 7 V, 2 uA from 20 s after the step: shows at once      3  four steps of 1 V, 5 s apart
+         *   4  7 to 2 V                 5  2 to 7 V with the noise of 15 V (700 nA rms per ms)
+         *   6  2 to 7 V, 2 uA from the step on: shows within 2 s           7  2 to 2.2 V: the band shuts again
+         *   8  15 V standing, OUT+ read with ten times its own noise (0.65 mV rms per ms): the band stays shut. Only
+         *      that is checked: the table's up and down weights differ, so the model itself turns that noise into +20 nA
+         *      (2 nA at the real 0.075 mV, inside the zero table) */
+        static const int16_t tabNf[CapLogic::kNf] = {417, 1551, 414, -677, 554, 620, 453, 405, 850, 667, 60, 25, 680, 474, 330, 330, 0};
+        int16_t moreNf[CapLogic::kNf];
+        for (int i = 0; i < CapLogic::kNf; i++) moreNf[i] = (int16_t)(i % 2 ? tabNf[i] * 8 / 5 : tabNf[i] * 5 / 4);
+        const int32_t savedStill = CapLogic::g_stillNf;
+        /* LOW reads all of it here: at its floor the held value follows OUT+ down (a load takes less), not this test's point */
+        static const CapLogic::Band soakBand = {0, 100, 300, {20000, 8000, 500}, 60000, -100000000, 30, 6u};
+        for (int pass = 0; pass < 9; pass++) {
+            CapLogic::g_soakPm[0] = pass == 1 ? 0 : CapLogic::kSoakUpPm;
+            CapLogic::g_soakPm[1] = pass == 1 ? 0 : CapLogic::kSoakDownPm;
+            CapLogic::g_stillNf   = 0;   /* the test's capacitor has no 47 uF */
+            const int32_t v0 = pass == 4 ? 7000000 : pass == 8 ? 15000000 : 2000000;
+            CapLogic::Model mm{}, real{};
+            CapLogic::Clean c{};
+            c.calmQ = (int64_t)7 * 4096;   /* it has stood at 7 nA for long */
+            mm.rest(v0);
+            real.rest(v0);
+            unsigned rng = 12345u;
+            double   worst = 0, worst01 = 0, sum = 0, sum01 = 0, at6 = 0, load = 0, load2 = 0, before = 0;
+            int32_t  bandAt20 = 0, open = 0, shutAt = -1;
+            int32_t  uv = v0;
+            for (int ms = 0; ms < 90000; ms++) {
+                int32_t goal = pass == 4 ? (ms < 5000 ? 7000000 : 2000000) : pass == 7 ? (ms < 5000 ? 2000000 : 2200000) : pass == 8 ? 15000000 : (ms < 5000 ? 2000000 : 7000000);
+                if (pass == 3) goal = 2000000 + 1000000 * (ms < 5000 ? 0 : ms < 10000 ? 1 : ms < 15000 ? 2 : ms < 20000 ? 3 : 4);
+                const bool mov = uv != goal;   /* the setpoint walks 1 V per ms */
+                uv += goal > uv ? (goal - uv > 1000000 ? 1000000 : goal - uv) : (uv - goal > 1000000 ? -1000000 : goal - uv);
+                rng = rng * 1664525u + 1013904223u;
+                const int32_t u1 = (int32_t)((rng >> 16) % 121u) - 60;   /* 35 nA rms per ms */
+                rng = rng * 1664525u + 1013904223u;
+                const int32_t u2 = (int32_t)((rng >> 16) % 2251u) - 1125;   /* 650 uV rms per ms */
+                const int32_t seen = uv + (pass == 8 ? u2 : 0);   /* what the ADC reads of OUT+ */
+                mm.step(tabNf, seen, 1000, true, mov, mov ? 1000 : 3000, 200000u, 0);
+                real.step(moreNf, uv, 1000, true, mov, mov ? 1000 : 3000, 200000u, 0);
+                const int32_t noise = pass == 5 ? u1 * 20 : u1;
+                const int32_t dut   = (pass == 2 && ms >= 25000) || (pass == 6 && ms >= 5000) ? 2000 : 0;
+                c.step(real.na + 7 + noise + dut, true, true, false, mov, mm, soakBand, 1000u);
+                sum += c.na;
+                sum01 += c.na;
+                if (ms == 25000 - 1) bandAt20 = c.soak;
+                if (ms > 6000 && c.soak != 0) open++;
+                if (ms > 5300 && c.soak == 0 && shutAt < 0) shutAt = ms - 5000;
+                if (ms % 100 == 99) {
+                    const double m01 = sum01 / 100;
+                    sum01 = 0;
+                    if (ms > 5300 && dut == 0) worst01 = fmax(worst01, fabs(m01 - 7));
+                    if (ms == 25099) load = m01;
+                }
+                if (ms % 1000 == 999) {   /* means of 1 s */
+                    const double m1 = sum / 1000;
+                    sum = 0;
+                    if (ms < 5000 && ms > 3000) before = m1;
+                    if (ms == 10999) at6 = m1;
+                    if (ms == 6999) load2 = m1;
+                    if (ms > 3000 && dut == 0) worst = fmax(worst, fabs(m1 - 7));
+                }
+            }
+            printf("  soak band %d: worst 1 s mean %.1f nA off, worst 0.1 s %.1f, 6 s after the step %+.1f, band at 20 s %d nA, shut after %d ms, open %d ms\n", pass,
+                   worst, worst01, at6 - 7, bandAt20, shutAt, open);
+            if (pass != 8) CHECK(fabs(before - 7) < (pass == 5 ? 60 : 3), "soak band %d: at rest the reading is its own, %.1f", pass, before);
+            if (pass == 8) {
+                CHECK(open < 100, "soak band: OUT+ noise alone opens it for %d ms of 84 s", open);
+            } else if (pass == 1) {
+                CHECK(at6 - 7 > 60, "soak band off: the model's miss shows, %.1f", at6 - 7);
+            } else if (pass == 5) {
+                CHECK(worst < 70, "soak band %d: nothing on the posts, worst 1 s mean %.1f nA off in 700 nA of noise", pass, worst);
+            } else if (pass != 6) {
+                CHECK(worst < 5, "soak band %d: nothing on the posts, worst 1 s mean %.1f nA off", pass, worst);
+                CHECK(worst01 < 15, "soak band %d: nothing on the posts, worst 0.1 s mean %.1f nA off", pass, worst01);
+            }
+            if (pass == 2) {
+                CHECK(fabs(load - 2007) < 60, "soak band: a 2 uA load shows whole in its first 0.1 s, %.0f", load);
+            }
+            if (pass == 6) {
+                CHECK(fabs(load2 - 2007) < 200, "soak band: 2 uA from the step on shows within 2 s, %.0f", load2);
+            }
+            if (pass == 7) {
+                CHECK(shutAt > 0 && shutAt < 40000, "soak band: shut again %d ms after a 0.2 V step", shutAt);
+            }
+        }
+        CapLogic::g_soakPm[0] = CapLogic::kSoakUpPm;
+        CapLogic::g_soakPm[1] = CapLogic::kSoakDownPm;
+        CapLogic::g_stillNf   = savedStill;
     }
 
     printf(fails ? "cal_test FAILED %d\n" : "cal_test PASS\n", fails);

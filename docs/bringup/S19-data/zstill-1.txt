@@ -23,3 +23,17 @@ cap 16: cal cap 16 cap on crc 85EBA200 >
 12.0 V still  80000 nF: mean  +274.3  sd   89.5  n 60
 12.0 V still  40000 nF: mean  +289.5  sd   48.9  n 60
 fault 0,"No fault"
+faults before: 0,"No fault"  04:35:34  15 V, relay open
+round 1 still      0 nF: noise  131.0 nA per 0.1 s reading, mean   -96.9, n 50
+round 1 still  20000 nF: noise   91.5 nA per 0.1 s reading, mean   -72.5, n 50
+round 1 still  40000 nF: noise   67.4 nA per 0.1 s reading, mean   -52.6, n 50
+round 1 still  47000 nF: noise   62.9 nA per 0.1 s reading, mean   -41.5, n 50
+round 1 still  60000 nF: noise   84.7 nA per 0.1 s reading, mean   -39.8, n 50
+round 1 still  80000 nF: noise   89.1 nA per 0.1 s reading, mean   -47.1, n 50
+round 2 still      0 nF: noise  110.4 nA per 0.1 s reading, mean   -73.9, n 50
+round 2 still  20000 nF: noise   86.0 nA per 0.1 s reading, mean   -50.0, n 50
+round 2 still  40000 nF: noise   85.1 nA per 0.1 s reading, mean   -48.6, n 50
+round 2 still  47000 nF: noise   87.1 nA per 0.1 s reading, mean   -57.1, n 50
+round 2 still  60000 nF: noise   65.8 nA per 0.1 s reading, mean   -24.9, n 50
+round 2 still  80000 nF: noise  121.1 nA per 0.1 s reading, mean   -56.6, n 50
+fault 0,"No fault"  OUTP? 0  04:38:15

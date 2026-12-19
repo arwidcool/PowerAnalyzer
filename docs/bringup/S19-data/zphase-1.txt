@@ -66,3 +66,23 @@ PHASE closed15: 272 s after the voltage step: mean after 5 s   -23.5 (n 246, sd 
 cap: na -180 model -663 dut 483 allow 0 busy 0 still 272138 ms hold 60000 ms out 15008494 uV k1 1 >
 cal ok #47 date 20261216 vset +0 ppm -12000 ldo -685 ppm -71 ads0 +1585 ppm -261 ads1 +1399 ppm -356 ads2 +0 ppm +0 ads3
 fault 0,"No fault"  OUTP? 0
+03:36:57 fault 0,"No fault" 78,0.1.0+6771006-dirty
+03:36:58 pump -> 
+03:37:12 as started       OUT+ rms 0.0009 V min 2.9957 max 3.0036 | LOW mean 13.139 uA rms 0.587 uA
+03:37:19 phase    0 ns    OUT+ rms 0.0009 V min 2.9959 max 3.0036 | LOW mean 13.435 uA rms 0.599 uA
+03:37:19    answer: 
+03:37:26 phase  250 ns    OUT+ rms 0.0009 V min 2.9959 max 3.0036 | LOW mean 13.359 uA rms 0.586 uA
+03:37:32 phase  500 ns    OUT+ rms 0.0010 V min 2.9959 max 3.0036 | LOW mean 13.167 uA rms 0.589 uA
+03:37:39 phase  750 ns    OUT+ rms 0.0009 V min 2.9957 max 3.0041 | LOW mean 12.751 uA rms 0.592 uA
+03:37:46 phase 1000 ns    OUT+ rms 0.0009 V min 2.9962 max 3.0039 | LOW mean 12.347 uA rms 0.614 uA
+03:37:53 phase 1250 ns    OUT+ rms 0.0009 V min 2.9959 max 3.0036 | LOW mean 12.241 uA rms 0.622 uA
+03:38:00 phase 1500 ns    OUT+ rms 0.0009 V min 2.9952 max 3.0029 | LOW mean 12.408 uA rms 0.614 uA
+03:38:07 phase 1750 ns    OUT+ rms 0.0009 V min 2.9954 max 3.0034 | LOW mean 12.754 uA rms 0.605 uA
+03:38:14 phase 2000 ns    OUT+ rms 0.0009 V min 2.9959 max 3.0034 | LOW mean 13.078 uA rms 0.605 uA
+03:38:21 phase 2250 ns    OUT+ rms 0.0009 V min 2.9959 max 3.0036 | LOW mean 13.288 uA rms 0.609 uA
+03:38:23 off, fault 0,"No fault"
+03:38:23 korad output false -> false
+03:38:28 korad output true -> true
+03:38:31 board answers 3.0 s after power on
+03:39:01 after power on   OUT+ rms 0.0009 V min 2.9957 max 3.0039 | LOW mean 13.118 uA rms 0.587 uA
+03:39:01 off, fault 0,"No fault"

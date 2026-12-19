@@ -36,6 +36,33 @@ constexpr uint8_t  kTail = 4u;
 constexpr uint32_t kTailUs[kTail]    = {90000000u, 270000000u, 810000000u, 2430000000u};
 constexpr uint32_t kTailPerQ8[kTail] = {12217u, 4072u, 1357u, 452u};   /* 2^40 / tau */
 constexpr int32_t  kTailQ8[kTail]    = {229, 205, 184, 165};
+/* The soak is modelled within a share of itself and no closer: it is not proportional to the step (small steps soak 10
+ * to 30 % more per volt than big ones), steps down give back up to 68 % more than modelled at a low voltage, steps up
+ * are within 26 % [V] capraw on raw-9 to raw-12 (26.209). After a 5 V step it is 30 uA at 0.1 s, 3 uA at 1 s, 250 nA at
+ * 10 s, 35 nA at 30 s, so the miss is uA in the first second (the spikes at every step) and tens of nA for half a minute.
+ * Whatever the reading does inside that share of the branches' gross current cannot be told from the capacitor, so it is
+ * the capacitor's: the reading stays at the value from before the step. A change over the share is shown nearly whole
+ * (d - b^2 / d, the step allowance's law), so a load that changes still shows. The cost: a change of the DUT smaller
+ * than the band shows only when the band has shrunk to it (after a 2 V step up: 160 nA at 1 s, 60 at 4 s, 15 at 20 s). */
+constexpr int32_t  kSoakUpPm    = 350;   /* 1/1000 of the gross soak current of the branches that rise ... */
+constexpr int32_t  kSoakDownPm  = 900;   /* ... and of those that fall: a step down at a low voltage gives back up to 68 % more than modelled */
+constexpr int32_t  kSoakQuietNa = 2;     /* a band under this is none */
+/* OUT+ is never still: its 1 ms means differ 0.05 mV rms at 1 V and 0.11 at 15 V [V] raw-10, and a DUT's own load steps
+ * move it by mV. The fast branches follow all of that, a few nA at rest: counted, the band would hover at its threshold
+ * and never shut. A branch nearer to OUT+ than this is at rest for the band: 2 mV at 15 V, 3.7 mV at 1 V. What it leaves
+ * out is under 3 nA per branch from 0.6 s on, while the slower ones still carry far more. */
+constexpr int32_t  kGrossDead   = 250000;   /* curve units */
+/* A band well over the reading's noise is applied to every 1 ms reading on its own, so the line stands still. Under that
+ * the noise would carry a drift through it: the drift is then a mean, long enough to tell it from the noise
+ * (2 x (jitter / band)^2 ms), and only the drift is taken off. */
+constexpr int32_t  kLawJit      = 3;     /* band over this many times the jitter of two readings: each reading on its own */
+constexpr uint32_t kDriftMin    = 14u;   /* 16 ms: the drift mean at its shortest. 8 ms halves what is left after a small step down (+10 nA for
+                                           * 0.5 s) but its own noise then crosses the band: 30 nA instead of 16 at 2 s [V] capraw, 26.210 */
+constexpr uint32_t kDriftMax    = 20u;   /* 1 s: at its longest */
+constexpr int32_t  kOutBands    = 8;     /* a drift is followed up to this many bands: over it it is a load */
+constexpr uint32_t kCalmShift   = 21u;   /* 2.1 s: the calm mean */
+constexpr int32_t  kCalmNa      = 100;   /* the newest readings within this and the jitter of the calm mean: the DUT stood still */
+inline int32_t     g_soakPm[2] = {kSoakUpPm, kSoakDownPm};   /* 'cal soak <up> <down>' on the bench, 0 = off, not saved */
 
 struct Model {
     int32_t v[kN];      /* branch voltages, uV x 64 */
@@ -50,6 +77,9 @@ struct Model {
     int64_t q;          /* charge that went through the shunt, nF x uV = fC */
     int32_t na;         /* over the last step */
     int32_t back;       /* the branches alone over the last step, LDO on or off: with it off the capacitor still gives back */
+    int32_t up, down;   /* every branch and the tail row off its rest, each one's size added: those rising, those falling.
+                         * Two steps that cancel still count */
+    int32_t chg;        /* the charging part alone over the last step */
 
     static int32_t curve(int32_t uv) { return (uv + (int32_t)(((int64_t)uv * uv) >> 25)) * 64; }   /* 15.2 V: 1.42e9 */
 
@@ -58,7 +88,7 @@ struct Model {
     void step(const int16_t *nf, int32_t outUv, uint32_t dtUs, bool source, bool moving, int32_t minUv, uint32_t tail, int32_t lagUs)
     {
         const int32_t xs = curve(outUv);
-        int64_t       dq = 0;
+        int64_t       dq = 0, dg[2] = {0, 0};
         for (uint8_t k = 0u; k < kN; k++) {
             const int32_t x = xs;
             uint32_t sub = dtUs, n = 1u;
@@ -67,16 +97,21 @@ struct Model {
                 n <<= 1;
             }
             const int32_t v0 = v[k];
+            int32_t       rest = kGrossDead;   /* what the rest zone alone moves in this step */
             if (sub > kTauUs[k] / 4u) {
                 v[k] = x;
             } else {
                 const uint32_t a = kPerUs[k] * sub;
                 const uint32_t s = a - (uint32_t)(((uint64_t)a * a) >> 33);   /* 1 - e^-a */
+                rest = (int32_t)(((int64_t)kGrossDead * (int64_t)s) >> 32) * (int32_t)n;
                 for (; n != 0u; n--) {
                     v[k] += (int32_t)(((int64_t)(x - v[k]) * (int64_t)s) >> 32);
                 }
             }
-            dq += (int64_t)(v[k] - v0) * nf[2u * k + (v[k] < v0 ? 1u : 0u)];
+            const int16_t w  = nf[2u * k + (v[k] < v0 ? 1u : 0u)];
+            const int32_t dv = v[k] < v0 ? v0 - v[k] : v[k] - v0;
+            dq += (int64_t)(v[k] - v0) * w;
+            dg[v[k] < v0 ? 1 : 0] += (int64_t)(dv > rest ? dv - rest : 0) * (w < 0 ? -w : w);
         }
         for (uint8_t j = 0u; j < kTail; j++) {
             uint32_t sub = dtUs, n = 1u;
@@ -85,19 +120,26 @@ struct Model {
                 n <<= 1;
             }
             const int32_t v0 = vt[j];
+            int32_t       rest = kGrossDead;
             if (sub > kTailUs[j] / 4u) {
                 vt[j] = xs;
             } else {
                 const uint32_t a = (uint32_t)(((uint64_t)kTailPerQ8[j] * sub) >> 8);   /* at most a quarter: under 2^30 */
                 const uint32_t s = a - (uint32_t)(((uint64_t)a * a) >> 33);
+                rest = (int32_t)(((int64_t)kGrossDead * (int64_t)s) >> 32) * (int32_t)n;
                 for (; n != 0u; n--) {
                     vt[j] += (int32_t)(((int64_t)(xs - vt[j]) * (int64_t)s) >> 32);
                 }
             }
-            dq += (int64_t)(vt[j] - v0) * ((nf[2u * kN - (vt[j] < v0 ? 1u : 2u)] * kTailQ8[j]) >> 8);
+            const int32_t w  = (nf[2u * kN - (vt[j] < v0 ? 1u : 2u)] * kTailQ8[j]) >> 8;
+            const int32_t dv = vt[j] < v0 ? v0 - vt[j] : vt[j] - v0;
+            dq += (int64_t)(vt[j] - v0) * w;
+            dg[vt[j] < v0 ? 1 : 0] += (int64_t)(dv > rest ? dv - rest : 0) * (w < 0 ? -w : w);
         }
         dq >>= 6;
         back = meanNa(dq, dtUs);
+        up   = meanNa(dg[0] >> 6, dtUs);
+        down = meanNa(dg[1] >> 6, dtUs);
         const int32_t d = outUv - lastUv;
         lastUv = outUv;
         moveUv = d > minUv || d < -minUv ? d : 0;
@@ -107,8 +149,11 @@ struct Model {
             tailUs = tailUs > dtUs ? tailUs - dtUs : 0u;
         }
         const int32_t vc = outUv - (int32_t)((int64_t)d * lagUs / (int32_t)(dtUs > 100u ? dtUs : 100u));
+        chg = 0;
         if (tailUs != 0u) {
-            dq += (int64_t)(vc - lastVc) * ((int32_t)nf[2u * kN] * 10);
+            const int64_t c = (int64_t)(vc - lastVc) * ((int32_t)nf[2u * kN] * 10);
+            dq += c;
+            chg = meanNa(c, dtUs);
         }
         lastVc = vc;
         if (!vfOk) {
@@ -174,7 +219,7 @@ struct Band {
 
 struct Clean {
     int32_t  lastNa;
-    int32_t  hold;              /* the DUT's current before the step */
+    int32_t  hold;              /* the DUT's current before the step: stands while the band is open */
     int32_t  na;
     int32_t  lastCap;
     int32_t  slack[kSlack];
@@ -185,6 +230,83 @@ struct Clean {
     uint32_t refMv;
     uint32_t prevMv;            /* OUT+ of the last step, mV */
     bool     was;               /* the setpoint was moving */
+    int64_t  calmQ;             /* what was shown, over 2 s, nA x 4096 */
+    int64_t  ratQ;              /* the reading's drift from the held value as a share of the band, x 2^24: the soak fades fast,
+                                 * its share of the band slowly, so the share is what the mean is taken of */
+    int32_t  soak;              /* the band now, nA: 0 = shut */
+    int32_t  lastQ;             /* the reading less the model, one step back */
+    int32_t  jitQ8;             /* how far two such readings in a row differ, nA x 256, over 0.26 s */
+    bool     fine;              /* the band is down in the noise: the drift is taken off, not each reading */
+    bool     held;              /* the band has its value to hold on to */
+
+    int32_t calmNa() const { return (int32_t)(calmQ >> 12); }
+    int32_t jit() const { return jitQ8 >> 8; }
+    int32_t drift() const { return (int32_t)((ratQ * soak) >> 24); }
+
+    /* The share of the gross soak current nothing can be told inside. */
+    static int32_t share(const Model &m)
+    {
+        int32_t b = 0;
+        for (uint8_t i = 0u; i < 2u; i++) {
+            const int32_t v  = i == 0u ? m.up : m.down;
+            const int32_t g  = v > (1 << 20) ? (1 << 20) : (v < 0 ? 0 : v);   /* 1 mA: far over any soak */
+            const int32_t pm = g_soakPm[i] < 0 ? 0 : (g_soakPm[i] > 1000 ? 1000 : g_soakPm[i]);
+            b += g / 1000 * pm + g % 1000 * pm / 1000;
+        }
+        return b;
+    }
+
+    /* The DUT's current now, for the band to hold on to. 16 ms alone carry the noise of single readings, and the band
+     * holds that for minutes: the calm mean when the two agree within the noise. */
+    void anchor()
+    {
+        const int32_t calm = calmNa();
+        ref  = mag(recent - calm) <= kCalmNa + jit() ? calm : recent;
+        hold = ref;
+        held = true;
+        /* the ratio belongs to the band and the held value before: both are new. Kept, it met a band of tens of uA at the
+         * first reading after a fall (LOW at its floor past the tail): +0.9 uA in one 0.1 s reading [V] 26.213 */
+        ratQ = 0;
+    }
+
+    /* q less its drift from the held value, inside the band b. */
+    int32_t soaked(int32_t q, int32_t b, uint32_t dtUs)
+    {
+        if (b < kSoakQuietNa) {
+            soak = 0;
+            ratQ = 0;
+            held = false;
+            return q;
+        }
+        soak = b;
+        uint32_t       sh = kDriftMin;
+        const uint64_t bb = (uint64_t)(uint32_t)b * (uint32_t)b, jj = (uint64_t)(uint32_t)jit() * (uint32_t)jit();
+        while (sh < kDriftMax && (bb << (sh - 11u)) < jj) {
+            sh++;
+        }
+        const int32_t lim = kOutBands * (b < (1 << 24) ? b : (1 << 24));
+        int32_t       e = q - hold, w = b;
+        e = e > lim ? lim : (e < -lim ? -lim : e);
+        while (w >= 32768) {   /* e x 4096 has to fit 32 bits */
+            w /= 2;
+            e /= 2;
+        }
+        const int32_t part = e * 4096 / w;
+        ratQ += ((((int64_t)part << 12) - ratQ) * (int64_t)(dtUs < (1u << sh) ? dtUs : (1u << sh))) >> sh;
+        const int64_t  dv = (ratQ * b) >> 24;
+        const uint32_t d  = (uint32_t)(dv < 0 ? -dv : dv);
+        if (d <= (uint32_t)b) {
+            return q - (int32_t)dv;
+        }
+        uint32_t off;
+        if (b < 46341) {   /* b^2 fits 32 bits */
+            off = (uint32_t)b * (uint32_t)b / d;
+        } else {
+            const uint32_t r = ((uint32_t)b << 4) / ((d >> 4) + 1u);   /* b / d x 256 */
+            off = ((uint32_t)b >> 8) * r + ((((uint32_t)b & 255u) * r) >> 8);
+        }
+        return dv < 0 ? q + (int32_t)off : q - (int32_t)off;
+    }
 
     /* Most loads take less at a lower voltage: while OUT+ falls LOW is at its floor, so the current follows OUT+ down [V] 26.133. */
     void follow(uint32_t mv)
@@ -200,14 +322,19 @@ struct Clean {
      * step holds a range change. */
     void step(int32_t iNa, bool have, bool low, bool mixed, bool moving, const Model &m, const Band &b, uint32_t dtUs)
     {
+        run(iNa, have, low, mixed, moving, m, b, dtUs);
+        calmQ += (((int64_t)na * 4096 - calmQ) * (int64_t)(dtUs < (1u << kCalmShift) ? dtUs : (1u << kCalmShift))) >> kCalmShift;
+    }
+
+    void run(int32_t iNa, bool have, bool low, bool mixed, bool moving, const Model &m, const Band &b, uint32_t dtUs)
+    {
         const bool    ramp = m.tailUs != 0u;
         const int32_t old = mag(lastCap), is = mag(m.na), acc = mag(m.na - lastCap);
         lastCap = m.na;
         const uint32_t mv = (uint32_t)(m.lastUv > 0 ? m.lastUv : 0) / 1000u;
         if (moving && !was) {   /* OUT+ of the step before: in this one it may already have moved */
-            ref   = recent;
+            anchor();
             refMv = prevMv != 0u ? prevMv : mv;
-            hold  = ref;
         }
         was    = moving;
         prevMv = mv;
@@ -239,28 +366,51 @@ struct Clean {
         const int32_t mean = ramp ? iNa / 2 + lastNa / 2 : iNa;   /* the same centre as a difference of two OUT+ means */
         lastNa = iNa;
         const int32_t q = mean - m.na;
-        if (!moving && m.moveUv == 0 && slack[0] < 1000) {
-            recent += (q - recent) / 16;
+        if (!ramp) {   /* one reading far off (a load step) counts as a few times the usual */
+            const int32_t j = mag(q - lastQ), top = 4 * jit() + 100;
+            jitQ8 += ((j < top ? j : top) * 256 - jitQ8) / 256;
         }
-        if (!ramp && allow < b.quietNa) {
-            na = q;
-            hold = recent;
-            n  = 0u;
+        lastQ = q;
+        /* the band: the step allowance and the share of the soak */
+        const int32_t open = (allow >= b.quietNa ? allow : 0) + share(m);
+        if (open >= kSoakQuietNa && !held) {   /* it opens with no step of the setpoint: OUT+ moved by itself */
+            anchor();
+        }
+        const int32_t qs = soaked(q, open, dtUs);   /* the drift is followed from the first reading on */
+        /* the drift near the band's edge: single readings would cross it, their mean does not */
+        const int32_t room = open - mag(drift());
+        if (open >= (kLawJit + 1) * jit() && room >= 2 * jit()) {
+            fine = false;
+        } else if (open < kLawJit * jit() || room < jit()) {
+            fine = true;
+        }
+        if (!ramp && (soak == 0 || fine)) {
+            na = qs;
+            recent += (na - recent) / 16;   /* what is shown: the next step holds on to it */
+            if (soak == 0) {
+                hold = recent;   /* the band open: the value from before the step stands */
+            }
+            n = 0u;
             return;
         }
-        const int32_t band = allow + (ramp ? b.na + (is > old ? is : old) / 1000 * b.pm + acc / 1000 * b.accPm : 0);
+        /* OUT+ standing still in the tail of a ramp: its noise times the 47 uF is in the model and not in the reading */
+        const int32_t band = open + (ramp ? b.na + (is > old ? is : old) / 1000 * b.pm + acc / 1000 * b.accPm + (m.moveUv == 0 ? mag(m.chg) : 0) : 0);
         const int32_t e = q - hold, d = mag(e);
         n = d <= band ? 0u : n + 1u;
         if (n == 0u || (ramp && n < 2u)) {   /* a load change lasts 2 ms: one step alone is the ramp's own jerk [V] 26.130 */
             na = hold;
-            return;
+        } else {
+            const int32_t r   = (int32_t)(((uint32_t)band << 4) / ((uint32_t)(d >> 4) + 1u));   /* band / d x 256, band under 2^28 */
+            const int32_t off = (band >> 8) * r + (((band & 255) * r) >> 8);
+            na = hold + (e < 0 ? -(d - off) : d - off);
+            if (ramp && d > 8 * band) {   /* a load far over it: the new level to hold */
+                hold = ref = recent = q;
+                refMv = mv;
+                ratQ  = 0;
+            }
         }
-        const int32_t r   = (int32_t)(((uint32_t)band << 4) / ((uint32_t)(d >> 4) + 1u));   /* band / d x 256, band under 2^28 */
-        const int32_t off = (band >> 8) * r + (((band & 255) * r) >> 8);
-        na = hold + (e < 0 ? -(d - off) : d - off);
-        if (ramp && d > 8 * band) {   /* a load far over it: the new level to hold */
-            hold = ref = recent = q;
-            refMv = mv;
+        if (!ramp) {
+            recent += (na - recent) / 16;
         }
     }
 

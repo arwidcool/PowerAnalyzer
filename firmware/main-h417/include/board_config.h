@@ -815,6 +815,7 @@
 #define CFG_CAP_BAND_NA               0   /* ... plus this in LOW */
 #define CFG_CAP_BAND_MID_NA      100000   /* ... in MID: up to 70 uA off just after HIGH [V] 26.132 */
 #define CFG_CAP_BAND_HIGH_NA    2000000   /* ... in HIGH */
+#define CFG_CAP_HIGH_CHARGE_NA 10000000   /* in HIGH while the 47 uF takes more than this: the reading is held [V] 26.212 */
 #define CFG_CAP_BAND_ACC_PM         300   /* ... plus this much of the change of the charging current since the last step */
 #define CFG_CAP_SLACK_NA_V   20000, 3000, 100   /* allowance after a step, nA per volt, fading with 12, 60, 900 ms [V] 26.132 */
 #define CFG_CAP_ARM_NA            60000   /* ... from the moment the setpoint starts to move */

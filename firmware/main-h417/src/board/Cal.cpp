@@ -1134,6 +1134,10 @@ PA_COLD void cmdCal(uint8_t argc, char **argv)
     } else if (strcmp(a, "still") == 0) {   /* nF of the standing-still capacitor term, not saved */
         if (argc > 2) CapLogic::g_stillNf = (int32_t)strtol(argv[2], nullptr, 10);
         Debug::printf("  still %ld nF\r\n", (long)CapLogic::g_stillNf);
+    } else if (strcmp(a, "soak") == 0) {   /* 1/1000 of the soak current nothing is told inside: rising, falling. 0 = off, not saved */
+        if (argc > 2) CapLogic::g_soakPm[0] = CapLogic::g_soakPm[1] = (int32_t)strtol(argv[2], nullptr, 10);
+        if (argc > 3) CapLogic::g_soakPm[1] = (int32_t)strtol(argv[3], nullptr, 10);
+        Debug::printf("  soak band %ld up, %ld down / 1000\r\n", (long)CapLogic::g_soakPm[0], (long)CapLogic::g_soakPm[1]);
     } else if (strcmp(a, "zf") == 0) {
         cmdZf(argc, argv);
     } else if (strcmp(a, "step") == 0) {

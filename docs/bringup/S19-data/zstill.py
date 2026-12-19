@@ -1,26 +1,27 @@
-# zstill.py out.txt V: K1 open, 'cal dead 1', learning off, 0.1 s MEAS? rms for several 'cal still' nF values at one voltage
-import socket,time,serial,sys,statistics as S
-o=open(sys.argv[1],"w"); V=float(sys.argv[2])
+# zstill.py OUT.txt V nf,nf,...: noise of 0.1 s readings at V volts, relay open ('cal dead 1'), per 'cal still <nF>' setting.
+# Noise = sd of the difference of neighbouring readings / sqrt(2), so the slow soak drift does not count. Two rounds.
+import os,socket,time,sys,statistics as S
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import pspool
+o=open(sys.argv[1],"a"); V=float(sys.argv[2]); NF=sys.argv[3].split(",")
 def P(s): print(s,flush=True); o.write(s+"\n"); o.flush()
 sc=socket.create_connection(("192.168.0.104",5025),3); sc.settimeout(4); fs=sc.makefile("rb")
 def q(x): sc.sendall((x+"\n").encode()); return fs.readline().decode().strip()
-sp=serial.Serial("COM17",921600,timeout=.05)
-def con(x): sp.write((x+"\r").encode()); time.sleep(.3); return sp.read(4000).decode(errors="replace")
+def con(x,w=.3): pspool.con(x); time.sleep(w)
 f0=q("SYST:FAUL?")
 if not f0.startswith("0"): P("FAULT BEFORE TEST, stopped: "+f0); raise SystemExit(1)
-P("faults before: "+f0)
-for k in range(17): P(f"cap {k}: "+" ".join(con(f"cal cap {k}").split())[:80])
-for x in ["CURR 0.1","VOLT 0","OUTP ON"]: sc.sendall((x+"\n").encode()); time.sleep(.2)
-time.sleep(1.5); sc.sendall(b"OUTP OFF\n"); time.sleep(.5); sc.sendall(b"SENS:APER 0.1\n"); time.sleep(.2)
+P("faults before: "+f0+"  "+time.strftime("%H:%M:%S")+f"  {V:g} V, relay open")
+sc.sendall(b"SENS:APER 0.1\n"); time.sleep(.2)
 try:
-    con("cal learn 0"); con("cal dead 1"); con("k1 0"); con("en lmr 1"); time.sleep(1); con("en cos 1"); con(f"vout {V}"); time.sleep(25)
-    for nf in [40000,0,20000,60000,80000,40000]:
-        con(f"cal still {nf}"); time.sleep(1); x=[]; t0=time.time()
-        while time.time()-t0<12:
-            r=q("MEAS?").split(",")
-            if len(r)>1: x.append(float(r[1])*1e9)
-        P(f"{V} V still {nf:6d} nF: mean {S.mean(x):+7.1f}  sd {S.pstdev(x):6.1f}  n {len(x)}")
+    con("cal dead 1"); con("cal learn 0"); con("k1 0"); con("en lmr 1",1.0); con("en cos 1",.6); con(f"vout {V:g}"); time.sleep(25)
+    for rnd in (1,2):
+        for nf in NF:
+            con(f"cal still {nf}",.8); r=[]; t0=time.time()
+            while time.time()-t0<10:
+                v=q("MEAS?").split(",")
+                if len(v)>=3 and not v[0].startswith("9.91"): r.append(float(v[1])*1e9)
+            d=[b-a for a,b in zip(r,r[1:])]
+            P(f"round {rnd} still {nf:>6} nF: noise {S.pstdev(d)/1.414:6.1f} nA per 0.1 s reading, mean {S.mean(r):+7.1f}, n {len(r)}")
 finally:
     con("cal still 40000"); con("cal dead 0"); con("cal learn 1")
-    for c in ["vout 0","en cos 0","en lmr 0","k1 0"]: con(c)
-    P("fault "+q("SYST:FAUL?"))
+    for x in ["vout 0","en cos 0","en lmr 0","k1 0"]: con(x)
+    time.sleep(.5); P("fault "+q("SYST:FAUL?")+"  OUTP? "+q("OUTP?")+"  "+time.strftime("%H:%M:%S"))
