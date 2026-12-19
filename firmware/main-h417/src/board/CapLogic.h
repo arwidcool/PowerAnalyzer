@@ -329,7 +329,9 @@ struct Clean {
         /* the band of the step before is still open: what was shown differs from the held value by soak that is on its
          * way out, not by the DUT. Taken as the new value it stepped the level up 30 to 60 nA at every visit to 0 V
          * [V] 26.238, zreplay-9, -15. A change larger than the band is the DUT's and is taken */
-        if (held && soak != 0 && mag(now - ref) <= soak) {
+        /* ... and up to the bands a drift is followed over: at the first rest after 11 s of movement the capacitor gave back
+         * +228 to +245 nA, over the band, and the next move held +137 to +174 nA as a load for the rest of the sweep [V] 26.255 */
+        if (held && soak != 0 && mag(now - ref) <= kOutBands * (soak < (1 << 24) ? soak : (1 << 24))) {
             now = ref;
         }
         ref  = now;
