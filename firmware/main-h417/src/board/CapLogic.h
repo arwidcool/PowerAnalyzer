@@ -70,6 +70,8 @@ constexpr int32_t  kCalmNa      = 100;   /* the newest readings within this and 
 constexpr uint32_t kJumpLoMv = 3200u;   /* the INA bias jump (3.283 to 3.296 V) with room for OUT+ on its way */
 constexpr uint32_t kJumpHiMv = 3400u;
 constexpr uint32_t kJumpHoldUs = 300000u;   /* OUT+ smoothed over 16 steps, then settled steps: the side is read well inside this */
+constexpr uint32_t kJumpTailUs = 30000u;    /* ... and this long after OUT+ has left the zone: a stop at 3.45 or 3.60 V reached fast from 2 V showed -1.35 uA
+                                             * in one reading on every repeat (45 uA for 3 ms, the side still being read) [V] 26.286 */
 constexpr int32_t  kPushNa = 200000;   /* half the LOW range's upper limit (400 uA) */
 constexpr int32_t  kLowTopNa = 500000;   /* over the LOW range's upper limit (400 uA) with margin */
 constexpr uint32_t kLowShift = 21u;   /* 2.097 V */
@@ -444,7 +446,8 @@ struct Clean {
                                                     * next step held it as the DUT's current [V] zsweep-2 */
             jumpUs = ramp || m.moveUv != 0 ? kJumpHoldUs : (jumpUs > dtUs ? jumpUs - dtUs : 0u);
         } else {
-            jumpUs = 0u;
+            jumpUs = jumpUs > kJumpTailUs ? kJumpTailUs : jumpUs;
+            jumpUs = jumpUs > dtUs ? jumpUs - dtUs : 0u;
         }
         const bool jump = jumpUs != 0u;
         if (!have || clip || pushed || jump || (ramp && (after != 0u || mixed))) {

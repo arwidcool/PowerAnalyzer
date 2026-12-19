@@ -1,0 +1,20 @@
+fault before: 0,"No fault"
+   9.3 s    3.396 V      -808 nA
+  19.8 s    3.394 V      -843 nA
+  21.9 s    3.391 V      -788 nA
+  23.9 s    3.402 V      -818 nA
+  26.0 s    3.398 V      -778 nA
+  30.3 s    3.391 V     -1311 nA
+  32.3 s    3.401 V     -1350 nA
+  36.5 s    3.394 V     -1315 nA
+  38.6 s    3.391 V      -813 nA
+  42.8 s    3.397 V      -783 nA
+  47.0 s    3.390 V      -410 nA
+  49.0 s    3.400 V      -780 nA
+  51.1 s    3.397 V      -813 nA
+  57.4 s    3.401 V      -809 nA
+  59.5 s    3.397 V     -1303 nA
+  61.6 s    3.392 V      -781 nA
+  63.6 s    3.403 V      -315 nA
+readings 685, over 200 nA: 17, over 1.5 uA: 0, worst -1350 nA
+fault after: 0,"No fault"  20:57:57

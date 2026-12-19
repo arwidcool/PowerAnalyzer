@@ -98,3 +98,7 @@
 17:56:20 b1810            pin rms mV: OUT+ 0.142, 24 V 0.534, LOW 0.796 (mean 38.73) -> normal | 78,0.1.0+910ae11-dirty
 18:31:01 b1930            back after 3.4 s
 18:31:06 b1930            pin rms mV: OUT+ 0.148, 24 V 0.544, LOW 0.788 (mean 38.41) -> normal | 78,0.1.0+972e4e9-dirty
+20:04:20 AFTER-FLASH-0045 back after 0.8 s
+20:04:24 AFTER-FLASH-0045 pin rms mV: OUT+ 0.143, 24 V 0.491, LOW 0.790 (mean 38.73) -> normal | 78,0.1.0+67311e4-dirty
+21:06:29 AFTER-FLASH-2120 back after 2.1 s
+21:06:33 AFTER-FLASH-2120 pin rms mV: OUT+ 0.143, 24 V 0.489, LOW 0.791 (mean 38.71) -> normal | 78,0.1.0+69e634d-dirty
