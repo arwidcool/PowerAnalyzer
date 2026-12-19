@@ -1,0 +1,29 @@
+learned zero at rest, 5.0 V, relay open, learning on; 20:24:48; 0,"No fault"
+      1 s  live low -85 nA  steps 22028
+     10 s  live low -85 nA  steps 22028
+     20 s  live low -93 nA  steps 22959
+     30 s  live low -132 nA  steps 31411
+     40 s  live low -146 nA  steps 39781
+     50 s  live low -148 nA  steps 48248
+     60 s  live low -151 nA  steps 56626
+     70 s  live low -151 nA  steps 65092
+     80 s  live low -153 nA  steps 73461
+     90 s  live low -153 nA  steps 81915
+    100 s  live low -152 nA  steps 90293
+    110 s  live low -154 nA  steps 98757
+    119 s  live low -156 nA  steps 107209
+    129 s  live low -157 nA  steps 115583
+    139 s  live low -157 nA  steps 124049
+    149 s  live low -158 nA  steps 132424
+    159 s  live low -161 nA  steps 140888
+    169 s  live low -166 nA  steps 149350
+    179 s  live low -163 nA  steps 157725
+    189 s  live low -162 nA  steps 166192
+    199 s  live low -163 nA  steps 174584
+    209 s  live low -165 nA  steps 183048
+    219 s  live low -165 nA  steps 191431
+    229 s  live low -163 nA  steps 199894
+    238 s  live low -160 nA  steps 208361
+    248 s  live low -160 nA  steps 216742
+    258 s  live low -161 nA  steps 225215
+0,"No fault"
