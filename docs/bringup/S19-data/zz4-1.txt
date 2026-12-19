@@ -1,0 +1,35 @@
+zero by voltage, relay closed, filter on, learning on; 19:34:53; PowerAnalyzer,SMU V1.0,A4E7546C50030078,0.1.0+972e4e9-dirty; 0,"No fault"
+    0.5 V  mean  +15.3  worst reading  +32.0 nA  n 18
+    1.0 V  mean   +5.9  worst reading  +17.0 nA  n 18
+    2.0 V  mean   -2.9  worst reading  -41.0 nA  n 18
+    3.0 V  mean   +6.1  worst reading  +26.0 nA  n 18
+    4.0 V  mean   +2.7  worst reading  +34.0 nA  n 18
+    5.0 V  mean   -3.7  worst reading  -56.0 nA  n 18
+    6.0 V  mean   +2.1  worst reading  +49.0 nA  n 18
+    7.0 V  mean   -6.8  worst reading  -47.0 nA  n 18
+    8.0 V  mean   +5.7  worst reading  +57.0 nA  n 18
+    9.0 V  mean   +5.4  worst reading  +66.0 nA  n 18
+   10.0 V  mean   -5.3  worst reading  -83.0 nA  n 18
+   11.0 V  mean   -1.9  worst reading  -33.0 nA  n 18
+   12.0 V  mean  -12.3  worst reading  -52.0 nA  n 18
+   13.0 V  mean   +0.3  worst reading  +45.0 nA  n 18
+   14.0 V  mean   -0.3  worst reading  +93.0 nA  n 18
+   15.0 V  mean   +8.5  worst reading  +78.0 nA  n 18
+   15.2 V  mean  -13.4  worst reading  -67.0 nA  n 18
+   15.0 V  mean  -19.3  worst reading  -85.0 nA  n 18
+   14.0 V  mean  -46.2  worst reading  -85.0 nA  n 18
+   13.0 V  mean  -57.9  worst reading -147.0 nA  n 18
+   12.0 V  mean  -40.6  worst reading -104.0 nA  n 18
+   11.0 V  mean  -40.7  worst reading  -87.0 nA  n 18
+   10.0 V  mean  -25.4  worst reading  -89.0 nA  n 18
+    9.0 V  mean  -14.0  worst reading  -48.0 nA  n 18
+    8.0 V  mean  -20.7  worst reading  -70.0 nA  n 18
+    7.0 V  mean  -20.4  worst reading  -55.0 nA  n 18
+    6.0 V  mean  -11.7  worst reading  -59.0 nA  n 18
+    5.0 V  mean  -39.9  worst reading  -70.0 nA  n 18
+    4.0 V  mean  -38.2  worst reading  -59.0 nA  n 18
+    3.0 V  mean  -22.7  worst reading  -50.0 nA  n 18
+    2.0 V  mean  -35.8  worst reading  -63.0 nA  n 18
+    1.0 V  mean  -13.2  worst reading  -28.0 nA  n 18
+    0.5 V  mean   -7.4  worst reading  -29.0 nA  n 19
+points 33, worst 2 s mean -57.9 nA; 0,"No fault"
