@@ -1,7 +1,9 @@
+# zz4.py OUT [open | down <s>]: 'down <s>' = only the way down, after <s> at 15.2 V.
 # zz4.py OUT [open]: checklist Z4 (relay closed) or Z3 (open, hidden reading shown). 0.5, 1 to 15 in 1 V steps, 15.2 V, up then
 # down, 6.5 s per point, mean and worst of the page readings over the last 2 s. Firmware as it is: filter on, learning on.
 import sys, time, socket, statistics
 out = sys.argv[1]; opn = len(sys.argv) > 2 and sys.argv[2] == "open"
+down = len(sys.argv) > 2 and sys.argv[2] == "down"; dwell = float(sys.argv[3]) if len(sys.argv) > 3 else 60.0
 sys.argv = ['x', 'zcatch-1.txt', 'none', '0']
 import zcatch
 S = socket.create_connection(("192.168.0.104", 5025), 3); S.settimeout(4); F = S.makefile("rb")
@@ -23,7 +25,9 @@ cmd("CURR 0.1"); cmd("VOLT 0.5"); cmd("OUTP ON"); time.sleep(1)
 if opn: zcatch.cout("k1 0", 0.2); zcatch.cout("cal dead 1", 0.2)
 T0 = time.time(); worst = 0.0; n = 0
 try:
-    for v in G + G[::-1][1:]:
+    if down:   # a long stay at the top first
+        cmd("VOLT 15.2"); time.sleep(dwell)
+    for v in (G[::-1][1:] if down else G + G[::-1][1:]):
         if time.time() - T0 > 265: say("  time limit"); break
         cmd(f"VOLT {v}"); time.sleep(6.5); te = time.time(); x = rows(te - 2, te)
         m = statistics.mean(x); n += 1
