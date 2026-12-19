@@ -1,0 +1,22 @@
+zero error between table points, relay open, learning off, band off, 6 s settle + 3 s mean; learned zero -11 nA; 09:05:59
+fault before: SYST:FAUL? -> 0,"No fault"
+4.60 V     -4 nA  (n 27)
+4.70 V     +6 nA  (n 27)
+4.80 V     -1 nA  (n 27)
+4.90 V     +8 nA  (n 28)
+5.00 V     +9 nA  (n 28)
+5.05 V     +5 nA  (n 28)
+5.10 V     -0 nA  (n 28)
+5.15 V     +3 nA  (n 27)
+5.20 V     -5 nA  (n 27)
+5.30 V     +2 nA  (n 27)
+5.40 V     -5 nA  (n 27)
+5.50 V     +0 nA  (n 27)
+5.60 V     -8 nA  (n 27)
+5.75 V     -5 nA  (n 28)
+6.00 V     -3 nA  (n 28)
+6.25 V     -6 nA  (n 28)
+6.50 V    -10 nA  (n 27)
+5.10 V     +2 nA  (n 27)
+4.60 V     -3 nA  (n 27)
+fault after: SYST:FAUL? -> 0,"No fault"  09:09:15

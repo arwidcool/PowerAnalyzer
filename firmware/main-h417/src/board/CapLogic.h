@@ -71,12 +71,25 @@ constexpr uint32_t kJumpLoMv = 3200u;   /* the INA bias jump (3.283 to 3.296 V) 
 constexpr uint32_t kJumpHiMv = 3400u;
 constexpr uint32_t kJumpHoldUs = 300000u;   /* OUT+ smoothed over 16 steps, then settled steps: the side is read well inside this */
 constexpr int32_t  kPushNa = 200000;   /* half the LOW range's upper limit (400 uA) */
+constexpr int32_t  kLowTopNa = 500000;   /* over the LOW range's upper limit (400 uA) with margin */
 constexpr uint32_t kLowShift = 21u;   /* 2.097 V */
 constexpr int32_t  kLowUv    = 330000;   /* off -> 2 V: +225 nA at 0.5 to 1 s without it, about +20 with [V] zon-5, 26.222 */
 inline int32_t     g_lowUv   = kLowUv;   /* 'cal low <uV>' on the bench, not saved */
 /* ... and how much of it each branch takes, 1/256: after 3 s at 0 V the return to 5 V read -41 nA at 1 to 2 s and +47 nA at
  * 4 to 15 s with one share for all [V] 26.246, zdeep-1 */
 inline int16_t     g_lowQ8[kN] = {256, 256, 256, 256, 256, 256, 256, 256};   /* 'cal lowb <branch> <1/256>' on the bench, not saved */
+/* Near 0 V the capacitor gives up what it soaked far faster than its branches say: 13.2 V -> 5 V leaves under 12 nA
+ * after 4 s, the same with 3 s at 0 V between +1416 nA at 0.2 s and +140 at 8 to 15 s [V] 26.247, zdeep-13to5. Under
+ * kEmptyUv every branch and the tail row run this many times faster; that charge does not pass the shunt, so it is not
+ * counted as current. It grows with the square of what the branch holds (1.2 x at 13.2 V, 0.12 x at 5 V): the same from
+ * 5 V needs none, a plain factor read -260 nA there [V] zdeep-x1-z3-from5 */
+constexpr int32_t  kEmptyUv = 200000;
+inline uint16_t    g_emptyX = 0u;   /* 'cal empty <times>' on the bench, not saved; 0 = off */
+/* ... and the slow branches (6 s on) and the tail row this many times faster whatever they hold: after 30 s off the
+ * reading at 5 V rose to +110 nA in 14 s and stood at +150 after the next visits [V] 26.247, zreplay-40; the fast ones
+ * must not, they read -260 nA with it [V] zdeep-x1-z3-from5 */
+constexpr uint8_t  kEmptySlow = 5u;
+inline uint16_t    g_emptyS = 0u;   /* 'cal empty <square> <slow>' on the bench, not saved; 0 = off */
 inline int32_t     g_soakPm[2] = {kSoakUpPm, kSoakDownPm};   /* 'cal soak <up> <down>' on the bench, 0 = off, not saved */
 
 struct Model {
@@ -164,6 +177,22 @@ struct Model {
             const int32_t dv = vt[j] < v0 ? v0 - vt[j] : vt[j] - v0;
             dq += (int64_t)(vt[j] - v0) * w;
             dg[vt[j] < v0 ? 1 : 0] += (int64_t)(dv > rest ? dv - rest : 0) * (w < 0 ? -w : w);
+        }
+        if ((g_emptyX != 0u || g_emptyS != 0u) && outUv < kEmptyUv) {
+            for (uint8_t k = 0u; k < kN; k++) {
+                const int64_t  h = v[k] >> 16;
+                const uint64_t a = (((uint64_t)kPerUs[k] * dtUs * g_emptyX) >> 8) * (uint64_t)((h * h) >> 20) +
+                                   (k >= kEmptySlow ? (uint64_t)kPerUs[k] * dtUs * g_emptyS : 0u);
+                const uint32_t f = a > 0xFFFFFFFFu ? 0xFFFFFFFFu : (uint32_t)a;
+                v[k] += (int32_t)(((int64_t)(xs - v[k]) * (int64_t)f) >> 32);
+            }
+            for (uint8_t j = 0u; j < kTail; j++) {
+                const int64_t  h = vt[j] >> 16;
+                const uint64_t a = (((((uint64_t)kTailPerQ8[j] * dtUs) >> 8) * g_emptyX) >> 8) * (uint64_t)((h * h) >> 20) +
+                                   (((uint64_t)kTailPerQ8[j] * dtUs) >> 8) * g_emptyS;
+                const uint32_t f = a > 0xFFFFFFFFu ? 0xFFFFFFFFu : (uint32_t)a;
+                vt[j] += (int32_t)(((int64_t)(xs - vt[j]) * (int64_t)f) >> 32);
+            }
         }
         dq >>= 6;
         back = meanNa(dq, dtUs);
@@ -386,7 +415,9 @@ struct Clean {
          * 0 V showed +60 to +100 uA for one reading [V] zreplay-2 and -3. A DUT load in MID with a small step is still read */
         /* ... and the first step of a move, before the tail has begun: the model's charge current of that step (9.5 mA)
          * was shown whole, -95 uA in one 0.1 s reading on steps up from rest at 4.8 V [V] 26.235, 26.245, zreplay-28 */
-        const bool pushed = have && (is > kPushNa || old > kPushNa) && (!low || !ramp);
+        /* ... and in LOW on a ramp when the model's charge current is more than LOW can read at all: the two are not of the
+         * same step. -110 uA and -36 uA in one reading at 4.9 and 4.6 V on the way 2.45 -> 5.09 V [V] 26.247, zreplay-42, -21 */
+        const bool pushed = have && (is > kPushNa || old > kPushNa) && (!low || !ramp || is > kLowTopNa || old > kLowTopNa);
         after = clip || pushed ? b.recover : (after != 0u ? after - 1u : 0u);
         int32_t allow = 0;
         const uint32_t dt = dtUs < 5000u ? dtUs : 5000u;

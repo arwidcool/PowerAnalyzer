@@ -1,0 +1,9 @@
+fault before: SYST:FAUL? -> 0,"No fault"
+rest before at 5.0 V: -48 nA (46 readings)
+  0.2-  0.5 s:      85 nA  (min 27 max 143, n 2)
+  0.5-  1.0 s:     -14 nA  (min -58 max 38, n 5)
+  1.0-  2.0 s:     -99 nA  (min -121 max -79, n 9)
+  2.0-  4.0 s:     -66 nA  (min -101 max -19, n 18)
+  4.0-  8.0 s:     -11 nA  (min -46 max 40, n 36)
+  8.0- 15.0 s:     -15 nA  (min -63 max 36, n 64)
+fault after: SYST:FAUL? -> 0,"No fault"  08:42:27

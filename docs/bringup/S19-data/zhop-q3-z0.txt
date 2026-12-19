@@ -1,0 +1,9 @@
+fault before: SYST:FAUL? -> 0,"No fault"
+rest before at 5 V: 2 nA
+  0.2-  0.5 s:     606 nA, against the rest before  +605
+  0.5-  1.0 s:      66 nA, against the rest before   +64
+  1.0-  2.0 s:    -117 nA, against the rest before  -119
+  2.0-  4.0 s:    -127 nA, against the rest before  -129
+  4.0-  8.0 s:    -118 nA, against the rest before  -120
+  8.0- 15.0 s:     -70 nA, against the rest before   -72
+fault after: SYST:FAUL? -> 0,"No fault"  08:50:21

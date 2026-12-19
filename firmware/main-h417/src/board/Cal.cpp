@@ -1135,6 +1135,10 @@ PA_COLD void cmdCal(uint8_t argc, char **argv)
         Debug::printf("  learn %u\r\n", (unsigned)CapModel::g_learn);
     } else if (strcmp(a, "terms") == 0) {   /* the capacitor model terms of the shown current */
         CapModel::show();
+    } else if (strcmp(a, "empty") == 0) {   /* near 0 V the soak branches run this many times faster, not saved */
+        if (argc > 2) CapLogic::g_emptyX = (uint16_t)strtol(argv[2], nullptr, 10);
+        if (argc > 3) CapLogic::g_emptyS = (uint16_t)strtol(argv[3], nullptr, 10);
+        Debug::printf("  empty %u %u\r\n", (unsigned)CapLogic::g_emptyX, (unsigned)CapLogic::g_emptyS);
     } else if (strcmp(a, "lowb") == 0) {   /* share of the low soak part per branch, 1/256, not saved */
         if (argc > 3) {
             const long k = strtol(argv[2], nullptr, 10);
