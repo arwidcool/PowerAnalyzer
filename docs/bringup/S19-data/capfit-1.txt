@@ -1,0 +1,14 @@
+weights, nF up/down per branch: now -> fitted
+  tau     0.02 s  up    417 ->    365   down   1551 ->   1546
+  tau     0.06 s  up    414 ->    325   down   -677 ->   -673
+  tau     0.20 s  up    554 ->    365   down    620 ->    532
+  tau     0.60 s  up    453 ->    695   down    405 ->    543
+  tau     2.00 s  up    850 ->    298   down    667 ->    725
+  tau     6.00 s  up     60 ->   1689   down     25 ->   -123
+  tau    12.00 s  up    680 ->  -2148   down    474 ->    846
+  tau    30.00 s  up    330 ->   1322   down    330 ->    344
+nf: 365,1546,325,-673,365,532,695,543,298,725,1689,-123,-2148,846,1322,344,4650
+fit-zsweep-55.txt            rest readings   233  rms  246.6 ->  137.9 nA  worst   914 ->   636  over 100 nA  146 ->   84
+fit-zreplay-59.txt           rest readings   233  rms  345.6 ->  123.2 nA  worst   840 ->   396  over 100 nA  170 ->   72
+fit-zsweep-56.txt            rest readings   266  rms  290.6 ->  231.1 nA  worst   900 ->  1067  over 100 nA  198 ->  165
+fit-zreplay-58.txt           rest readings   710  rms  194.4 ->  166.2 nA  worst   900 ->  1026  over 100 nA  253 ->  245
