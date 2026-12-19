@@ -46,6 +46,8 @@ constexpr int32_t  kTailQ8[kTail]    = {229, 205, 184, 165};
  * than the band shows only when the band has shrunk to it (after a 2 V step up: 160 nA at 1 s, 60 at 4 s, 15 at 20 s). */
 constexpr int32_t  kSoakUpPm    = 350;   /* 1/1000 of the gross soak current of the branches that rise ... */
 constexpr int32_t  kSoakDownPm  = 900;   /* ... and of those that fall: a step down at a low voltage gives back up to 68 % more than modelled */
+constexpr int32_t  kSoakDeepPm  = 800;   /* ... of both after OUT+ was taken to 0 V and back: +0.5 to +0.8 uA over the curve for 10 s [V] 26.236, zreplay-5, -6 */
+constexpr uint32_t kDeepMv      = 200u;  /* under this the capacitor counts as emptied */
 constexpr int32_t  kSoakQuietNa = 2;     /* a band under this is none */
 /* OUT+ is never still: its 1 ms means differ 0.05 mV rms at 1 V and 0.11 at 15 V [V] raw-10, and a DUT's own load steps
  * move it by mV. The fast branches follow all of that, a few nA at rest: counted, the band would hover at its threshold
@@ -257,19 +259,21 @@ struct Clean {
     int32_t  jitQ8;             /* how far two such readings in a row differ, nA x 256, over 0.26 s */
     bool     fine;              /* the band is down in the noise: the drift is taken off, not each reading */
     bool     held;              /* the band has its value to hold on to */
+    bool     deep;              /* OUT+ went under kDeepMv on this move: the soak back up is larger than the curve */
 
     int32_t calmNa() const { return (int32_t)(calmQ >> 12); }
     int32_t jit() const { return jitQ8 >> 8; }
     int32_t drift() const { return (int32_t)((ratQ * soak) >> 24); }
 
     /* The share of the gross soak current nothing can be told inside. */
-    static int32_t share(const Model &m)
+    static int32_t share(const Model &m, bool deep)
     {
         int32_t b = 0;
         for (uint8_t i = 0u; i < 2u; i++) {
             const int32_t v  = i == 0u ? m.up : m.down;
             const int32_t g  = v > (1 << 20) ? (1 << 20) : (v < 0 ? 0 : v);   /* 1 mA: far over any soak */
-            const int32_t pm = g_soakPm[i] < 0 ? 0 : (g_soakPm[i] > 1000 ? 1000 : g_soakPm[i]);
+            const int32_t set = deep && g_soakPm[i] != 0 && g_soakPm[i] < kSoakDeepPm ? kSoakDeepPm : g_soakPm[i];
+            const int32_t pm  = set < 0 ? 0 : (set > 1000 ? 1000 : set);
             b += g / 1000 * pm + g % 1000 * pm / 1000;
         }
         return b;
@@ -403,7 +407,13 @@ struct Clean {
         }
         lastQ = q;
         /* the band: the step allowance and the share of the soak */
-        const int32_t open = (allow >= b.quietNa ? allow : 0) + share(m);
+        if (mv < kDeepMv) {
+            deep = true;
+        }
+        const int32_t open = (allow >= b.quietNa ? allow : 0) + share(m, deep);
+        if (open < kSoakQuietNa && mv >= kDeepMv) {   /* the band shut above 0 V: the capacitor has soaked back */
+            deep = false;
+        }
         if (open >= kSoakQuietNa && !held) {   /* it opens with no step of the setpoint: OUT+ moved by itself */
             anchor();
         }
