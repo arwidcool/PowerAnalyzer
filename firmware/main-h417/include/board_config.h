@@ -808,9 +808,9 @@
 #define CFG_ZLIVE_HOLD_MIN_US   5000000u  /* and at least 5 s */
 #define CFG_ZLIVE_HOLD_US_PER_MV   4000u  /* 4 s per volt moved: 0.5 V 7 s, 5 V 25 s, 12 V 53 s [V] raw-8 */
 #define CFG_ZLIVE_MAX_NA        2000000   /* one step's error is clipped to this before it is learned (HIGH reads 2 mA idle) [V] 26.109 */
-#define CFG_UZ_SHIFT                 11u  /* manual zero (cal uz, the Zero button): mean of 2048 steps of 1 ms; 512 left 30 nA of noise in it at 12 V [V] 26.287 */
+#define CFG_UZ_BLOCK_SHIFT            7u  /* manual zero (cal uz, the Zero button): a running mean kept in blocks of 128 steps of 1 ms ... */
+#define CFG_UZ_BLOCKS                16u  /* ... the last 16 of them, 2 s: a click applies it at once. 0.5 s left 30 nA of noise at 12 V [V] 26.287 */
 #define CFG_UZ_CLIP_NA            1000000  /* one step is clipped to this: 2048 of them fit 32 bits */
-#define CFG_UZ_TIMEOUT_US        5000000u  /* given up after this with too few clean steps */
 #define CFG_CAP_OUT_AGE_US          20000u  /* OUT+ of the capacitor model's last step is fresh this long (steps every 1 ms) */
 #define CFG_POST_NA_PER_KV              0u  /* pA per V. The 96.9 nA/V of raw-5 was the Keithley DCV input on the posts (10 MOhm), a real load: shown. The board itself adds +5 to +20 nA at 1-8 V [V] zkr-1 */
 #define CFG_ZLIVE_BAND_LO_MV       3265u  /* no learning near the INA240 jump (3.283-3.296 V) [V] 26.136 */

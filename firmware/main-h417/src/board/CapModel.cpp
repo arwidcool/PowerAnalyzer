@@ -32,10 +32,29 @@ bool            s_rested;  /* the model started at the voltage found */
 uint8_t         s_fromHigh; /* steps left of a range's settling after HIGH */
 uint32_t        s_holdUs = CFG_ZLIVE_HOLD_US;   /* still this long before the zero learns: grows with the move */
 bool            s_moved;
-uint32_t        s_uzLeft;   /* manual zero running: us left */
-int32_t         s_uzSum;
-uint32_t        s_uzN;
+int32_t         s_uzBlk[CFG_UZ_BLOCKS];   /* manual zero: sums of the last blocks of what is left (reading less model) */
+int32_t         s_uzAcc;    /* the block being filled */
+uint8_t         s_uzAccN;
+uint8_t         s_uzI;      /* next block to write */
+uint8_t         s_uzK;      /* full blocks held */
 uint8_t         s_uzTop;
+bool            s_uzPend;   /* clicked with no full block yet (just after a move): applied with the first one */
+
+/* the mean of the blocks held goes into the live zero; the blocks then read 0 */
+PA_COLD void uzApply()
+{
+    int32_t tot = 0;
+    for (uint8_t k = 0u; k < s_uzK; k++) {
+        tot += s_uzBlk[k];
+    }
+    const int32_t mean = tot / (int32_t)((uint32_t)s_uzK << CFG_UZ_BLOCK_SHIFT);
+    Cal::zeroAdd(s_uzTop, mean);
+    for (uint8_t k = 0u; k < s_uzK; k++) {
+        s_uzBlk[k] -= mean << CFG_UZ_BLOCK_SHIFT;
+    }
+    s_uzAcc -= mean * (int32_t)s_uzAccN;
+    s_uzPend = false;
+}
 
 /* Mean of a channel, nanovolts at the pin. */
 uint32_t meanNv(const Acq::Sum &s)
@@ -161,24 +180,26 @@ void CapModel::task()
         s_fromUv = (int32_t)uv;
         s_moved  = false;
     }
-    /* manual zero ('cal uz', the page's Zero button): the mean of what is left over 2048 clean steps (2 s) goes into the live zero
-     * of the range in use, relay open or closed */
-    if (s_uzLeft != 0u) {
-        if (top != s_uzTop) {
-            s_uzTop = top;
-            s_uzSum = 0;
-            s_uzN   = 0u;
-        }
-        if (have && !mixed) {
-            const int32_t e = na - s_c.na;
-            s_uzSum += e > CFG_UZ_CLIP_NA ? CFG_UZ_CLIP_NA : (e < -CFG_UZ_CLIP_NA ? -CFG_UZ_CLIP_NA : e);
-            s_uzN++;
-        }
-        if (s_uzN >= (1u << CFG_UZ_SHIFT)) {
-            Cal::zeroAdd(top, (s_uzSum + (1 << (CFG_UZ_SHIFT - 1u))) >> CFG_UZ_SHIFT);
-            s_uzLeft = 0u;
-        } else {
-            s_uzLeft = s_uzLeft > dt ? s_uzLeft - dt : 0u;
+    /* manual zero ('cal uz', the page's Zero button): a running mean of what is left, kept while OUT+ stands still in one
+     * range, relay open or closed; a click puts it into the live zero at once */
+    if (top != s_uzTop || s_stillUs == 0u) {
+        s_uzTop  = top;
+        s_uzK    = 0u;
+        s_uzI    = 0u;
+        s_uzAcc  = 0;
+        s_uzAccN = 0u;
+    } else if (have && !mixed) {
+        const int32_t e = na - s_c.na;
+        s_uzAcc += e > CFG_UZ_CLIP_NA ? CFG_UZ_CLIP_NA : (e < -CFG_UZ_CLIP_NA ? -CFG_UZ_CLIP_NA : e);
+        if (++s_uzAccN == (1u << CFG_UZ_BLOCK_SHIFT)) {
+            s_uzBlk[s_uzI] = s_uzAcc;
+            s_uzI          = (uint8_t)((s_uzI + 1u) & (CFG_UZ_BLOCKS - 1u));
+            s_uzK          = s_uzK < CFG_UZ_BLOCKS ? (uint8_t)(s_uzK + 1u) : s_uzK;
+            s_uzAcc        = 0;
+            s_uzAccN       = 0u;
+            if (s_uzPend) {
+                uzApply();
+            }
         }
     }
     /* K1 open: nothing reaches the posts, so what is left after the tables and the model is the board's own draw */
@@ -189,10 +210,11 @@ void CapModel::task()
 
 PA_COLD void CapModel::userZero()
 {
-    s_uzSum  = 0;
-    s_uzN    = 0u;
-    s_uzTop  = s_top;
-    s_uzLeft = CFG_UZ_TIMEOUT_US;
+    if (s_uzK != 0u) {
+        uzApply();
+    } else {
+        s_uzPend = true;
+    }
 }
 
 PA_COLD void CapModel::show()
