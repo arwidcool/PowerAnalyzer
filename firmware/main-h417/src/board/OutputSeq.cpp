@@ -141,6 +141,15 @@ PA_COLD const char *setMv(uint32_t mv)
     s_setMs = millis();
     if (s_st == St::Ramp || s_st == St::On) {
         send();
+    } else if (s_st == St::Off && SourceEnable::cosOn()) {
+        /* 26.276: K1 opened by the console or the page put us Off with the LDO still on. The value was stored
+         * and never sent. Send it, and take the output back once K1 is closed again. */
+        send();
+        if (Relay::k1Closed() && s_ua != 0u) {
+            Setpoints::isetSetUa(s_ua);
+            s_why = nullptr;
+            s_st  = St::On;
+        }
     }
     return nullptr;
 }
