@@ -62,6 +62,11 @@ constexpr uint32_t kDriftMax    = 20u;   /* 1 s: at its longest */
 constexpr int32_t  kOutBands    = 8;     /* a drift is followed up to this many bands: over it it is a load */
 constexpr uint32_t kCalmShift   = 21u;   /* 2.1 s: the calm mean */
 constexpr int32_t  kCalmNa      = 100;   /* the newest readings within this and the jitter of the calm mean: the DUT stood still */
+/* Under about 2 V the capacitor soaks more per volt than the curve says, up and down: off -> 2 V leaves +57 nA at 3 to 5 s
+ * and +27 at 8 to 12 s, 2 -> 0.5 V -74 and -22, the same after 40 s or 12 min off [V] zon-1, 26.221. So the curve gets a
+ * part that rises g_lowUv over the first 2.1 V (a parabola, flat from there on) and none above: steps over 2.1 V stay as fitted. */
+constexpr uint32_t kLowShift = 21u;   /* 2.097 V */
+inline int32_t     g_lowUv   = 0;     /* 'cal low <uV>' on the bench, 0 = off, not saved */
 inline int32_t     g_soakPm[2] = {kSoakUpPm, kSoakDownPm};   /* 'cal soak <up> <down>' on the bench, 0 = off, not saved */
 
 struct Model {
@@ -81,7 +86,15 @@ struct Model {
                          * Two steps that cancel still count */
     int32_t chg;        /* the charging part alone over the last step */
 
-    static int32_t curve(int32_t uv) { return (uv + (int32_t)(((int64_t)uv * uv) >> 25)) * 64; }   /* 15.2 V: 1.42e9 */
+    static int32_t curve(int32_t uv)   /* 15.2 V: 1.42e9, the low part at most 1 V more: under 2^31 */
+    {
+        int32_t low = g_lowUv;
+        if (uv < (1 << kLowShift)) {
+            const int32_t t = uv > 0 ? (1 << kLowShift) - uv : (1 << kLowShift);
+            low -= (int32_t)(((((int64_t)t * t) >> kLowShift) * g_lowUv) >> kLowShift);
+        }
+        return (uv + (int32_t)(((int64_t)uv * uv) >> 25) + low) * 64;
+    }
 
     /* OUT+ over the last dtUs. source: the LDO is on, so the charge comes through the shunt. moving: the setpoint is on its
      * way, so the current starts before OUT+ shows it. */

@@ -1131,6 +1131,12 @@ PA_COLD void cmdCal(uint8_t argc, char **argv)
         Debug::printf("  learn %u\r\n", (unsigned)CapModel::g_learn);
     } else if (strcmp(a, "terms") == 0) {   /* the capacitor model terms of the shown current */
         CapModel::show();
+    } else if (strcmp(a, "low") == 0) {   /* uV the soak curve rises more over the first 2.1 V, not saved */
+        if (argc > 2) {
+            const int32_t v = (int32_t)strtol(argv[2], nullptr, 10);
+            CapLogic::g_lowUv = v < 0 ? 0 : (v > 1000000 ? 1000000 : v);
+        }
+        Debug::printf("  low %ld uV\r\n", (long)CapLogic::g_lowUv);
     } else if (strcmp(a, "still") == 0) {   /* nF of the standing-still capacitor term, not saved */
         if (argc > 2) CapLogic::g_stillNf = (int32_t)strtol(argv[2], nullptr, 10);
         Debug::printf("  still %ld nF\r\n", (long)CapLogic::g_stillNf);
