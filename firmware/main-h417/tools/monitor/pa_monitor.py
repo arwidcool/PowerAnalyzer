@@ -114,6 +114,11 @@ def readings(fixed):
                     s.sendall((c + "\n").encode())
                     add_log("-- page: " + c)
                     spool_log(1, "E " + c)
+                if todo:   # a refused command says why on the page
+                    e = ask(s, f, ["SYST:ERR?"])[0]
+                    if not e.startswith("0"):
+                        why = e.split(",", 1)[-1].strip().strip('"').split(";")[-1]
+                        add_log("-- refused: " + ("set the current limit first" if "CURR" in why else why))
                 for c in spool_take(".scpi"):
                     s.sendall((c + "\n").encode())
                     spool_log(1, "E " + c)
