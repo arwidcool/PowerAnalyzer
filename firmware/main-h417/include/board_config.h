@@ -294,7 +294,7 @@
 /*  every reset but power-on (.noinit in RETAIN, ldscripts)     */
 /* ============================================================ */
 #define CFG_RETAIN_BYTES          496u  /* RETAIN region length in CH32H417_v3f_shared.ld; the last 16 B are the loader's request (boot_map.h) */
-#define CFG_RETAIN_MAGIC    0x52544E32u  /* "RTN2": bump when the Block layout changes */
+#define CFG_RETAIN_MAGIC    0x52544E33u  /* "RTN3": bump when the Block layout changes or a kept value must go */
 
 /* ============================================================ */
 /*  board/Relay - test stage S6: K1 (OUT+ to PWR_OUT)           */

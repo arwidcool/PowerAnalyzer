@@ -374,7 +374,9 @@ struct Clean {
         }
         /* the 47 uF's own charge current pushed the range above LOW: mA taken off to nA cannot be read, a jump up from
          * 0 V showed +60 to +100 uA for one reading [V] zreplay-2 and -3. A DUT load in MID with a small step is still read */
-        const bool pushed = ramp && have && !low && (is > kPushNa || old > kPushNa);
+        /* ... and the first step of a move, before the tail has begun: the model's charge current of that step (9.5 mA)
+         * was shown whole, -95 uA in one 0.1 s reading on steps up from rest at 4.8 V [V] 26.235, 26.245, zreplay-28 */
+        const bool pushed = have && (is > kPushNa || old > kPushNa) && (!low || !ramp);
         after = clip || pushed ? b.recover : (after != 0u ? after - 1u : 0u);
         int32_t allow = 0;
         const uint32_t dt = dtUs < 5000u ? dtUs : 5000u;

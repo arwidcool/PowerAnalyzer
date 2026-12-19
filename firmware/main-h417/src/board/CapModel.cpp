@@ -138,7 +138,9 @@ void CapModel::task()
     s_busy = s_c.tailUs != 0u || allow >= CFG_CAP_QUIET_NA || s_d.soak != 0 || (!source && uv > CFG_CAP_EMPTY_UV);
     s_ramp += s_busy ? 1u : 0u;
     /* still: no move and the model's step tail is over (the soak itself is in the model, so busy does not stop it) */
-    s_stillUs = moving || s_c.tailUs != 0u ? 0u : (s_stillUs > 0xF0000000u ? s_stillUs : s_stillUs + dt);
+    /* output off is not still: counted on while off, the zero learned from the first step after switch-on, before K1
+     * closed, and 80 such steps left +1005 nA in it (every reading -0.9 to -1.0 uA) [V] 26.244 */
+    s_stillUs = !source || moving || s_c.tailUs != 0u ? 0u : (s_stillUs > 0xF0000000u ? s_stillUs : s_stillUs + dt);
     /* the soak left after a step scales with its size: 0.5 V leaves about 1 nA at 7 s, 12 V up to 50 nA at 20-45 s [V] raw-8 */
     if (!source) {
         s_fromUv = (int32_t)uv;
