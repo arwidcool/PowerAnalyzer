@@ -99,8 +99,22 @@ def files(args):
     return found
 
 
+def no_hiding():
+    """Owner rule 12-19: a fix never hides the error. The shown current is never held to cover a model error,
+    so the step filter's band must start at 0 (bench: 'cal soak'). Run log 26.289."""
+    p = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src", "board", "CapLogic.h")
+    try:
+        t = open(p, encoding="utf-8").read()
+    except OSError:
+        return []
+    if "g_soakPm[2] = {0, 0};" in t:
+        return []
+    return ["src/board/CapLogic.h: g_soakPm must start at {0, 0}: the reading is never held to cover a model error "
+            "(owner 12-19, a fix never hides the error). Fix the model, score it on the raw reading."]
+
+
 def main(argv):
-    bad = [v for f in files(argv) for v in check(f)]
+    bad = [v for f in files(argv) for v in check(f)] + no_hiding()
     if bad:
         print("fw_rules: MAIN RULE broken (zero blocking, zero bit-banging, peripherals + DMA). AGENTS.md:")
         print("\n".join(bad))

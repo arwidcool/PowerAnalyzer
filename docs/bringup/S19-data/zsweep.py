@@ -2,6 +2,7 @@
 0.1 to 1.3 V apart, 0.3 to 15.2 V, rests now and then, some rests at 3.30 V). Relay closed, nothing on the posts.
 Readings from the page spool. Prints every reading over 200 nA as it comes, then the counts."""
 import sys, time, random, socket
+import rawgate; rawgate.check()
 out = sys.argv[1]; secs = float(sys.argv[2]); SP = 'D:/pio-build/tmp/spool/readings.log'
 def sq(c, ans=False):
     s = socket.create_connection(('192.168.0.104', 5025), 3); s.sendall((c + '\n').encode())

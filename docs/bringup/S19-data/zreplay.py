@@ -2,6 +2,7 @@
 its own timing, relay closed, and score the 0.1 s readings of the page spool. The regression test for sweeps:
 run before and after every change to the step tracker or the soak model."""
 import sys, time, socket
+import rawgate; rawgate.check()
 seq = [l.split() for l in open(sys.argv[1]) if l.strip()]
 SP = 'D:/pio-build/tmp/spool/readings.log'
 s = socket.create_connection(('192.168.0.104', 5025), 3)
