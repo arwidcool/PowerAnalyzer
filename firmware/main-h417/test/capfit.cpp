@@ -1,6 +1,7 @@
 /* capfit: refit of the soak branch weights of the capacitor model (board/CapLogic.h) on page readings taken with the
  * band off and nothing on the posts, where every reading at rest should be 0.
  *   capfit <nf: 17 numbers, comma separated> <ridge> <fit rows: s V nA> [more fit files] [-- test files]
+ * A huge ridge (1e30) keeps the weights: the 'now' column then shows the model as it is. LOWUV in the environment = 'cal low'.
  * The model is linear in the weights: one run per weight gives its share, least squares gives the change.
  * Only readings with OUT+ standing still count, so the charging current of the ramps drops out. */
 #include <stdio.h>
@@ -47,11 +48,12 @@ static bool rest(const std::vector<Row> &r, size_t i)
     return true;
 }
 struct Set { std::vector<Row> r; std::vector<double> m0; std::vector<std::vector<double>> b; };
-static void stats(const char *name, const Set &s, const double *d)
+static double g_split = 1e30;   /* SPLIT in the environment: rows before it are fitted, rows after it only checked */
+static void stats(const char *name, const Set &s, const double *d, double t0, double t1)
 {
     double a = 0, b = 0, wa = 0, wb = 0; int n = 0, oa = 0, ob = 0;
     for (size_t i = 0; i < s.r.size(); i++) {
-        if (!rest(s.r, i)) continue;
+        if (!rest(s.r, i) || s.r[i].t < t0 || s.r[i].t >= t1) continue;
         double e = s.r[i].na, f = e;
         for (int j = 0; j < kP; j++) f -= d[j] * s.b[j][i];
         a += e * e; b += f * f; n++;
@@ -69,12 +71,21 @@ int main(int argc, char **argv)
     int16_t nf[CapLogic::kNf];
     { char *p = argv[1]; for (int i = 0; i < CapLogic::kNf; i++) { nf[i] = (int16_t)strtol(p, &p, 10); if (*p == ',') p++; } }
     const double ridge = atof(argv[2]);
+    if (getenv("SPLIT")) g_split = atof(getenv("SPLIT"));
+    const int lowAlt = getenv("LOWUV") ? atoi(getenv("LOWUV")) : CapLogic::kLowUv;   /* the low part, as 'cal low' */
     std::vector<Set> S; std::vector<const char *> N; int nfit = 0; bool test = false;
     for (int a = 3; a < argc; a++) {
         if (strcmp(argv[a], "--") == 0) { test = true; continue; }
         Set s; s.r = load(argv[a]);
         if (s.r.size() < 10) { printf("no rows in %s\n", argv[a]); return 1; }
+        CapLogic::g_lowUv = CapLogic::kLowUv;   /* as the board took the record */
         s.m0 = run(s.r, nf);
+        if (lowAlt != CapLogic::kLowUv) {       /* the readings as the other setting would have shown them */
+            CapLogic::g_lowUv = lowAlt;
+            const std::vector<double> m1 = run(s.r, nf);
+            for (size_t i = 0; i < m1.size(); i++) s.r[i].na -= m1[i] - s.m0[i];
+            s.m0 = m1;
+        }
         for (int j = 0; j < kP; j++) {
             int16_t t[CapLogic::kNf]; memcpy(t, nf, sizeof(t)); t[j] = (int16_t)(t[j] + 200);
             std::vector<double> m = run(s.r, t);
@@ -89,7 +100,7 @@ int main(int argc, char **argv)
     for (int q = 0; q < nfit; q++) {
         const Set &s = S[q];
         for (size_t i = 0; i < s.r.size(); i++) {
-            if (!rest(s.r, i)) continue;
+            if (!rest(s.r, i) || s.r[i].t >= g_split) continue;
             for (int j = 0; j < kP; j++) {
                 for (int k = 0; k < kP; k++) A[j][k] += s.b[j][i] * s.b[k][i];
                 A[j][kP] += s.b[j][i] * s.r[i].na;   /* shown = reading - model: more model takes the reading down */
@@ -117,6 +128,13 @@ int main(int argc, char **argv)
     printf("nf:");
     for (int j = 0; j < CapLogic::kNf; j++) printf("%s%d", j ? "," : " ", j < kP ? (int)(nf[j] + d[j]) : nf[j]);
     printf("\n");
-    for (size_t q = 0; q < S.size(); q++) stats(N[q], S[q], d);
+    for (size_t q = 0; q < S.size(); q++) {
+        if (g_split < 1e29) {
+            stats("fitted part", S[q], d, -1e30, g_split);
+            stats("checked part", S[q], d, g_split, 1e30);
+        } else {
+            stats(N[q], S[q], d, -1e30, 1e30);
+        }
+    }
     return 0;
 }
