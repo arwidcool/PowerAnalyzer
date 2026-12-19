@@ -1,0 +1,62 @@
+/*
+ * board_config.h - EVERY constant for the front panel firmware (CH32V203C8T6).
+ *
+ * A number in a .cpp is a bug (AGENTS.md). Append in your own group's section; never reorder.
+ */
+#pragma once
+
+/* ============================================================ */
+/*  core - Debug, Console, Ladder, Fault sizing                  */
+/*  (same meaning as main-h417 and the Water Meter projects)     */
+/* ============================================================ */
+#define CFG_DEBUG_BAUD           115200u   /* bring-up plan P1: debug UART at 115200 */
+
+#define CFG_DEBUG_LINE_MAX          160u
+#define CFG_FIXED_SLOTS               4u
+#define CFG_FIXED_WIDTH              12u
+
+/* 32 rungs = fault codes 0..31. Runtime faults are 32..63 (include/board_faults.h). */
+#define CFG_LADDER_MAX_RUNGS         32u
+#define CFG_LADDER_DETAIL_MAX        64u
+
+#define CFG_FAULT_LOG_ENTRIES        16u
+#define CFG_FAULT_MIRROR_QUEUE        4u
+
+#define CFG_CONSOLE_LINE_MAX         64u
+#define CFG_CONSOLE_ARGS_MAX          6u
+#define CFG_CONSOLE_TABLES_MAX       16u
+
+#ifndef CFG_CONSOLE_SETTLE_MS
+#define CFG_CONSOLE_SETTLE_MS        50u
+#endif
+#define CFG_WDG_PERIOD_MS          1000u  /* no watchdog yet (FIRMWARE-LIST item 16); named for Console.h */
+#define CFG_REBOOT_DRAIN_MS          20u  /* `reboot`: wait this long at most for the TX ring to drain */
+
+/* ============================================================ */
+/*  clock - board/Clock.cpp, system/Arduino_v203.cpp             */
+/* ============================================================ */
+#define CFG_HSI_HZ             8000000u   /* reset clock: SystemInit leaves HSI on, HCLK = PCLK1 = PCLK2 */
+#define CFG_HSE_HZ            25000000u   /* panel crystal on PD0/PD1 (netlist XI, XO) */
+#define CFG_PLL_MUL                  5u   /* RM CFGR0 PLLMUL 0011b = x5 (CH32V20x_D6) */
+#define CFG_HCLK_HZ  (CFG_HSE_HZ * CFG_PLL_MUL)   /* 125 MHz, under the 144 MHz limit */
+#define CFG_PCLK1_DIV                2u   /* PCLK1 = 62.5 MHz: UART4 (debug), TIM2-4 */
+#define CFG_PCLK2_DIV                1u   /* PCLK2 = 125 MHz: USART1 (link, 1 Mbaud = BRR 125 exact), TIM1, ADC */
+#define CFG_HSE_BUDGET_MS           50u   /* clock rung: HSE and PLL lock, and the console drained */
+#define CFG_TICK_HZ               1000u   /* SysTick: millis() resolution */
+
+/* ============================================================ */
+/*  debug console - system/DbgUart_v203.cpp                      */
+/*  UART4 remapped: TX PA5 (H3 pin 5), RX PB5 (H3 pin 7)         */
+/*  DMA1 ch1 TX, ch8 RX: RM Table 11-5, CH32V20x_D6 [V by RM]    */
+/* ============================================================ */
+#define CFG_DBG_TX_RING          2048u   /* power of 2; full = bytes dropped and counted, never a wait */
+#define CFG_DBG_COPY_MAX           16u   /* console bytes copied at a time with interrupts off */
+#define CFG_DBG_RX_RING           128u   /* power of 2; DMA circular */
+#define CFG_DMA_DBG_TX_CH            1u
+#define CFG_DMA_DBG_RX_CH            8u
+#define CFG_AFIO_PCFR2_USART4_RM0 (1u << 16)   /* RM AFIO_PCFR2 bit 16: TX PA5, RX PB5 (CK PA6, CTS PA7, RTS PA15 stay off) */
+
+/* ============================================================ */
+/*  power state kept over a non-power-on reset (board/Pins.cpp)  */
+/* ============================================================ */
+#define CFG_BKP_POWER_MAGIC      0xA5u   /* BKP DATAR1 high byte; low byte = PWR_HOLD level */

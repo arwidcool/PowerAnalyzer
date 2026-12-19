@@ -73,6 +73,14 @@ Same structure as the Water Meter firmware projects:
 | `ldscripts/` | per-core linker scripts. V3F flash 0x02100, V5F flash 0x20000, RETAIN 0x2017FD00, mailbox 0x2017FF00 |
 | `test/` | host tests: `host_tests.bat` |
 
+## Front panel firmware: `firmware/front-panel-v203` (owner, 2026-12-19)
+
+- CH32V203C8T6, one core, env `panel_v203`. Same layout and rules as main-h417: `src/system` shared layer,
+  `src/board` rung modules, `src/panel` main/App/Ladder, every constant in `include/board_config.h`.
+- Same gates: `tools/fw_rules.py` before the build, `tools/size_budget.py` after (64 KB / 20 KB, fail over 92 %).
+  Read `DATA/MEMORY_MAP.md` there before adding code or buffers.
+- Plan and order: `FIRMWARE-LIST.md`. Flash only with the owner's OK: `bash tools/flash_run.sh build COMx`.
+
 ## Rules
 
 - **Never flash without the owner's OK.** Build only, unless told.

@@ -1,0 +1,142 @@
+#include "board/Pins.h"
+
+#include "board_config.h"
+#include "board_pins.h"
+#include "pa_cold.h"
+#include "system/Arduino_v203.h"
+#include "system/Debug.h"
+#include "system/Fmt.h"
+#include "system/Hal.h"
+
+namespace {
+
+struct Pin {
+    uint8_t     pin;
+    const char *net;
+    uint8_t     mode;
+    uint8_t     level;   /* outputs: the safe level; inputs: unused */
+};
+
+/* Nets from the panel netlist 2026-11-26b. Pins owned by a module (debug UART) or the chip (SWD, crystals, BOOT1)
+ * are not here. PWR_HOLD is first and handled by begin(). */
+PA_COLD_DATA const Pin kPins[] = {
+    {PIN_PWR_HOLD,      "PWR_HOLD",      OUTPUT,            LOW },
+    {PIN_TX_TO_BOARD,   "TX_TO_BOARD",   OUTPUT,            LOW },   /* low until the H417's HELLO */
+    {PIN_RX_FROM_BOARD, "RX_FROM_BOARD", INPUT,             LOW },   /* 100 k pull-down on the panel */
+    {PIN_INT_CH,        "INT_CH",        INPUT,             LOW },   /* high-Z until the H417 is up */
+    {PIN_LED_MCU,       "LED_MCU",       OUTPUT,            LOW },   /* LED data low = dark */
+    {PIN_LED_PWR,       "LED_PWR",       OUTPUT,            LOW },
+    {PIN_PWM_BACKLIGHT, "PWM_BACKLIGHT", OUTPUT,            LOW },   /* backlight off */
+    {PIN_FAN_PWM,       "FAN_PWM",       OUTPUT,            LOW },   /* fan stopped */
+    {PIN_BUZZER_PWM,    "BUZZER_PWM",    OUTPUT,            LOW },
+    {PIN_KEY_ROW1,      "KEY_ROW1",      OUTPUT_OPEN_DRAIN, HIGH},   /* rows released */
+    {PIN_KEY_ROW2,      "KEY_ROW2",      OUTPUT_OPEN_DRAIN, HIGH},
+    {PIN_KEY_ROW3,      "KEY_ROW3",      OUTPUT_OPEN_DRAIN, HIGH},
+    {PIN_KEY_ROW4,      "KEY_ROW4",      OUTPUT_OPEN_DRAIN, HIGH},
+    {PIN_KEY_ROW5,      "KEY_ROW5",      OUTPUT_OPEN_DRAIN, HIGH},
+    {PIN_KEY_COL1,      "KEY_COL1",      INPUT_PULLUP,      LOW },
+    {PIN_KEY_COL2,      "KEY_COL2",      INPUT_PULLUP,      LOW },
+    {PIN_KEY_COL3,      "KEY_COL3",      INPUT_PULLUP,      LOW },
+    {PIN_KEY_COL4,      "KEY_COL4",      INPUT_PULLUP,      LOW },
+    {PIN_KEY_COL5,      "KEY_COL5",      INPUT_PULLUP,      LOW },
+    {PIN_PWR_KEY,       "PWR_KEY",       INPUT,             LOW },   /* 100 k pull-down on the panel */
+    {PIN_ENC_A,         "ENC_A",         INPUT,             LOW },   /* pull-ups on the panel */
+    {PIN_ENC_B,         "ENC_B",         INPUT,             LOW },
+    {PIN_FAN_TACH,      "FAN_TACH",      INPUT,             LOW },
+    {PIN_IN_PSU_V,      "IN_PSU_V",      INPUT_ANALOG,      LOW },
+    {PIN_OUT_PSU_V,     "OUT_PSU_V",     INPUT_ANALOG,      LOW },
+    {PIN_NTC,           "NTC",           INPUT_ANALOG,      LOW },
+    {PIN_SPARE_PC13,    "PC13 (no net)", INPUT_PULLDOWN,    LOW },
+    {PIN_SPARE_PA12,    "PA12 (no net)", INPUT_PULLDOWN,    LOW },
+};
+constexpr uint8_t kCount = sizeof(kPins) / sizeof(kPins[0]);
+
+uint8_t s_holdLevel;   /* what PWR_HOLD should read back */
+
+bool isOutput(uint8_t mode) { return mode == OUTPUT || mode == OUTPUT_OPEN_DRAIN; }
+
+void apply(const Pin &p, uint8_t level)
+{
+    if (isOutput(p.mode)) {
+        digitalWrite(p.pin, level);   /* level first: the pin comes up at it */
+    }
+    pinMode(p.pin, p.mode);
+}
+
+void bkpOpen()
+{
+    RCC_APB1PeriphClockCmd(RCC_APB1Periph_PWR | RCC_APB1Periph_BKP, ENABLE);
+    PWR->CTLR |= PWR_CTLR_DBP;   /* backup-domain write access; no backup-domain reset here (it would wipe the RTC) */
+}
+
+/* The level saved before a non-power-on reset, or LOW. */
+uint8_t savedHold()
+{
+    const Hal::Reset why = Hal::resetCause();
+    if (why != Hal::Reset::Watchdog && why != Hal::Reset::Software) {
+        return LOW;
+    }
+    const uint16_t v = BKP->DATAR1;
+    return ((v >> 8) == CFG_BKP_POWER_MAGIC && (v & 1u)) ? HIGH : LOW;
+}
+
+}  // namespace
+
+PA_COLD Ladder::Status Pins::begin()
+{
+    bkpOpen();
+    setPowerHold(savedHold() == HIGH);
+    for (uint8_t i = 1u; i < kCount; i++) {
+        apply(kPins[i], kPins[i].level);
+    }
+    return Ladder::OK;
+}
+
+void Pins::setPowerHold(bool on)
+{
+    s_holdLevel  = on ? HIGH : LOW;
+    digitalWrite(PIN_PWR_HOLD, s_holdLevel);
+    pinMode(PIN_PWR_HOLD, OUTPUT);
+    BKP->DATAR1 = (uint16_t)((CFG_BKP_POWER_MAGIC << 8) | s_holdLevel);
+}
+
+PA_COLD Ladder::Status Pins::verify(char *detail, size_t n)
+{
+    for (uint8_t i = 0u; i < kCount; i++) {
+        const Pin &p = kPins[i];
+        if (pinModeRead(p.pin) != p.mode) {
+            Fmt::format(detail, n, "%s mode %s", p.net, pinModeName(pinModeRead(p.pin)));
+            return Ladder::FAIL;
+        }
+        const uint8_t want = (i == 0u) ? s_holdLevel : p.level;
+        if (p.mode == OUTPUT && digitalRead(p.pin) != want) {
+            Fmt::format(detail, n, "%s reads %d", p.net, digitalRead(p.pin));
+            return Ladder::FAIL;
+        }
+    }
+    Fmt::format(detail, n, "%u pins, PWR_HOLD %s (%s reset)", (unsigned)kCount, s_holdLevel ? "on" : "off",
+                Hal::resetName(Hal::resetCause()));
+    return Ladder::OK;
+}
+
+void Pins::safeAll()
+{
+    setPowerHold(false);
+    for (uint8_t i = 1u; i < kCount; i++) {
+        apply(kPins[i], kPins[i].level);
+    }
+}
+
+PA_COLD static void cmdPins(uint8_t, char **)
+{
+    for (uint8_t i = 0u; i < kCount; i++) {
+        const Pin &p = kPins[i];
+        Debug::printf("  %-14s P%c%-2u %-7s %d\r\n", p.net, (char)('A' + (p.pin >> 4)), (unsigned)(p.pin & 15u),
+                      pinModeName(pinModeRead(p.pin)), digitalRead(p.pin));
+    }
+}
+
+PA_COLD_DATA const Console::Cmd Pins::cmds[] = {
+    {"pins", "every panel pin: net, mode, level", cmdPins},
+};
+const uint8_t Pins::kCmdCount = sizeof(Pins::cmds) / sizeof(Pins::cmds[0]);

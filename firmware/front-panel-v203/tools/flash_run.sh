@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# flash_run.sh - build check, flash and first serial lines of the FRONT PANEL (CH32V203C8T6). Owner's OK first.
+#
+#   bash tools/flash_run.sh build [PORT] [SECONDS]
+#
+# Same steps as main-h417's flash_run.sh, one core: the image must be the current build (newer than src, include
+# and platformio.ini), OpenOCD programs and verifies it over the WCH-LinkE on [H3], serlive.py starts reading the
+# debug UART (UART4 on H3 pins 5/7, 115200) BEFORE the reset, so the boot table is caught from its first line.
+set -u
+cd "$(dirname "$0")/.."
+
+MODE=${1:-}
+PORT=${2:-${SMU_PANEL_PORT:-}}
+SEC=${3:-15}
+ELF=D:/pio-build/PowerAnalyzer-front-panel-v203/panel_v203/firmware.elf
+LOG=D:/pio-build/PowerAnalyzer-front-panel-v203/flash-$(date +%Y%m%d-%H%M%S).log
+
+if [ "$MODE" != "build" ]; then
+    echo "usage: bash tools/flash_run.sh build [PORT] [SECONDS]"; exit 2
+fi
+if [ -z "$PORT" ]; then
+    echo "no debug port: give PORT or set SMU_PANEL_PORT (the USB-serial on H3 pins 5/7)"; exit 2
+fi
+if [ ! -f "$ELF" ]; then
+    echo "no build: pio run -e panel_v203"; exit 1
+fi
+NEWER=$(find src include platformio.ini -newer "$ELF" -type f 2>/dev/null | head -1)
+if [ -n "$NEWER" ]; then
+    echo "build is older than $NEWER: pio run -e panel_v203 first"; exit 1
+fi
+
+OCD=$HOME/.platformio/packages/tool-openocd-riscv-wch
+"$OCD/bin/openocd" -c "debug_level 1" -s "$OCD/bin" -s "$OCD/scripts" -f wch-riscv.cfg \
+    -c "gdb_port disabled; tcl_port disabled; telnet_port disabled" -c init -c halt \
+    -c "program $ELF verify" -c shutdown < /dev/null || { echo "FLASH FAILED"; exit 1; }
+
+SMU_BAUD=115200 python -u tools/serlive.py "$PORT" "$SEC" "$LOG" &
+LIVE=$!
+sleep 1   # serlive opens the port before the reset
+"$OCD/bin/openocd" -c "debug_level 1" -s "$OCD/bin" -s "$OCD/scripts" -f wch-riscv.cfg \
+    -c "gdb_port disabled; tcl_port disabled; telnet_port disabled" -c init -c "reset run" -c shutdown < /dev/null
+wait "$LIVE"
+cat "$LOG"
+grep -q "BOOT" "$LOG" && echo "image started" || echo "NO BOOT LINE: board silent"
