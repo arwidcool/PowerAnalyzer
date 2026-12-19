@@ -93,6 +93,17 @@ inline uint16_t    g_emptyX = 3u;   /* 'cal empty <times>' on the bench, not sav
  * must not, they read -260 nA with it [V] zdeep-x1-z3-from5 */
 constexpr uint8_t  kEmptySlow = 5u;
 inline uint16_t    g_emptyS = 0u;   /* 'cal empty <square> <slow>' on the bench, not saved; 0 = off */
+/* The first second after a step (owner 12-19, run log 26.293): the branches of 20 ms to 0.6 s and the charging term left 3 to
+ * 10 uA in the first 0.1 s on raw records they were not fitted on. In their place kLin plain branches, 3 ms to 1.4 s, on OUT+
+ * itself (no curve), one weight each; the branches from g_linFrom on, the tail row and the standing-still
+ * term stay as they are. 'cal lin 0|1' on the bench, not saved. */
+constexpr uint8_t  kLin     = 9u;
+inline uint8_t     g_linFrom = 2u;   /* the branches from 0.2 s on stay; 'cal lin 1 <from>' on the bench */
+constexpr uint32_t kLinTauUs[kLin] = {3000u, 6500u, 14000u, 30000u, 65000u, 140000u, 300000u, 650000u, 1400000u};
+constexpr uint32_t kLinPerUs[kLin] = {1431656u, 660764u, 306783u, 143166u, 66076u, 30678u, 14317u, 6608u, 3068u};   /* 2^32 / tau */
+inline int32_t     g_linW[kLin] = {-1106069, 205887, -24620, 26711, 5359, 0, 0, 0, 0};   /* nA per V a branch is behind OUT+; 'cal linw <branch> <nA/V>'. Fitted on 8 raw records, rows at rest [V] 26.294 */
+/* ^ signed: the two fastest stand for the last of the charging current, not for soak */
+inline uint8_t     g_lin = 0u;
 inline int32_t     g_soakPm[2] = {0, 0};   /* off (owner 12-19: the reading is never held to cover a model error); 'cal soak <up> <down>' on the bench, not saved */
 
 struct Model {
@@ -111,6 +122,9 @@ struct Model {
     int32_t up, down;   /* every branch and the tail row off its rest, each one's size added: those rising, those falling.
                          * Two steps that cancel still count */
     int32_t chg;        /* the charging part alone over the last step */
+    int32_t lv[kLin];   /* the plain branches, uV x 64 */
+    int32_t slow;       /* branches from g_linFrom on, tail row and standing-still term over the last step */
+    int32_t lin;        /* the plain branches over the last step */
 
     static int32_t curve(int32_t uv)   /* 15.2 V: 1.42e9, the low part at most 1 V more: under 2^31 */
     {
@@ -133,7 +147,7 @@ struct Model {
     {
         const int32_t xs = curve(outUv);
         const int32_t lp = lowPart(outUv);
-        int64_t       dq = 0, dg[2] = {0, 0};
+        int64_t       dq = 0, dqs = 0, dg[2] = {0, 0};
         for (uint8_t k = 0u; k < kN; k++) {
             const int32_t x = xs + (int32_t)(((int64_t)lp * (g_lowQ8[k] - 256)) >> 8);
             uint32_t sub = dtUs, n = 1u;
@@ -156,6 +170,9 @@ struct Model {
             const int16_t w  = nf[2u * k + (v[k] < v0 ? 1u : 0u)];
             const int32_t dv = v[k] < v0 ? v0 - v[k] : v[k] - v0;
             dq += (int64_t)(v[k] - v0) * w;
+            if (k >= g_linFrom) {
+                dqs += (int64_t)(v[k] - v0) * w;
+            }
             dg[v[k] < v0 ? 1 : 0] += (int64_t)(dv > rest ? dv - rest : 0) * (w < 0 ? -w : w);
         }
         for (uint8_t j = 0u; j < kTail; j++) {
@@ -179,6 +196,7 @@ struct Model {
             const int32_t w  = (nf[2u * kN - (vt[j] < v0 ? 1u : 2u)] * kTailQ8[j]) >> 8;
             const int32_t dv = vt[j] < v0 ? v0 - vt[j] : vt[j] - v0;
             dq += (int64_t)(vt[j] - v0) * w;
+            dqs += (int64_t)(vt[j] - v0) * w;
             dg[vt[j] < v0 ? 1 : 0] += (int64_t)(dv > rest ? dv - rest : 0) * (w < 0 ? -w : w);
         }
         if (!source && (g_emptyX != 0u || g_emptyS != 0u) && outUv < kEmptyUv) {   /* only with the LDO off: with it on the full-scale
@@ -199,6 +217,7 @@ struct Model {
             }
         }
         dq >>= 6;
+        dqs >>= 6;
         back = meanNa(dq, dtUs);
         up   = meanNa(dg[0] >> 6, dtUs);
         down = meanNa(dg[1] >> 6, dtUs);
@@ -225,13 +244,39 @@ struct Model {
         vf += (int32_t)(((int64_t)(outUv - vf) * (dtUs < (1u << kStillShift) ? dtUs : (1u << kStillShift))) >> kStillShift);
         if (tailUs == 0u) {
             dq += (int64_t)(vf - lastVf) * g_stillNf;
+            dqs += (int64_t)(vf - lastVf) * g_stillNf;
         }
         lastVf = vf;
         if (!source) {
             dq = 0;
+            dqs = 0;
         }
         q += dq;
         na = meanNa(dq, dtUs);
+        slow = meanNa(dqs, dtUs);
+        const int32_t xl = outUv * 64;
+        int64_t       acc = 0;
+        for (uint8_t k = 0u; k < kLin; k++) {
+            uint32_t sub = dtUs, n = 1u;
+            while (sub > kLinTauUs[k] / 4u && n < 16u) {
+                sub >>= 1;
+                n <<= 1;
+            }
+            if (sub > kLinTauUs[k] / 4u) {
+                lv[k] = xl;
+            } else {
+                const uint32_t a = kLinPerUs[k] * sub;
+                const uint32_t f = a - (uint32_t)(((uint64_t)a * a) >> 33);
+                for (; n != 0u; n--) {
+                    lv[k] += (int32_t)(((int64_t)(xl - lv[k]) * (int64_t)f) >> 32);
+                }
+            }
+            acc += (int64_t)((xl - lv[k]) >> 6) * g_linW[k];   /* uV x nA/V: 1.5e7 x 1e7 x 9 fits */
+        }
+        lin = source ? (int32_t)((acc * 4295) >> 32) : 0;   /* / 1e6 */
+        if (g_lin != 0u) {
+            na = slow + lin;
+        }
     }
 
     /* Start: at rest at the voltage found. A restart does not empty the capacitor. */
@@ -247,6 +292,9 @@ struct Model {
         }
         lastUv = lastVc = vf = lastVf = outUv;
         vfOk   = true;
+        for (int32_t &x : lv) {
+            x = outUv * 64;
+        }
     }
 
     /* fC over microseconds is nA. At most 15.2 V x 48 uF, so 32 bits hold it in units of 1024 fC. */

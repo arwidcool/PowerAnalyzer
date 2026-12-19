@@ -74,7 +74,7 @@ static bool load(Cap &c)
     return !c.steps.empty();
 }
 
-struct Run { std::vector<int> shown, plain, gross, na; };
+struct Run { std::vector<int> shown, plain, gross, na, slow; };
 
 /* pass 1: the model alone, for the dwell levels. pass 2: all of it. */
 static void run(Cap &c, const int16_t *nf, Run &r, int showStep, int showMs, int showEvery, int loadNa, int loadStep, int loadMs)
@@ -85,7 +85,7 @@ static void run(Cap &c, const int16_t *nf, Run &r, int showStep, int showMs, int
         CapLogic::Model m{}; CapLogic::Clean cl{};
         static const int32_t kB[3] = {CFG_CAP_BAND_NA, CFG_CAP_BAND_MID_NA, CFG_CAP_BAND_HIGH_NA};
         int top0 = 0; size_t s = 0;
-        if (pass == 2) { r.shown.assign(N, 0); r.plain.assign(N, 0); r.gross.assign(N, 0); r.na.assign(N, 0); }
+        if (pass == 2) { r.shown.assign(N, 0); r.plain.assign(N, 0); r.gross.assign(N, 0); r.na.assign(N, 0); r.slow.assign(N, 0); }
         m.rest(c.uv[0]);
         for (int i = 0; i < c.offMs && i < N; i++) {
             while (s + 1 < c.steps.size() && i >= c.steps[s + 1].t0) s++;
@@ -118,7 +118,7 @@ static void run(Cap &c, const int16_t *nf, Run &r, int showStep, int showMs, int
             top0 = top;
             int allow = 0; for (const int32_t v : cl.slack) allow += v;
             const bool busy = m.tailUs != 0u || allow >= CFG_CAP_QUIET_NA || cl.soak != 0;
-            r.plain[i] = iNa - m.na; r.gross[i] = m.up + m.down; r.na[i] = m.na; r.shown[i] = busy ? cl.na : r.plain[i];
+            r.plain[i] = iNa - m.na; r.gross[i] = m.up + m.down; r.na[i] = m.na; r.slow[i] = m.slow; r.shown[i] = busy ? cl.na : r.plain[i];
             if ((int)s == showStep && source && i >= x.t0 - 20 && i < x.t0 + showMs && (i - x.t0 < 80 || (i - x.t0) % showEvery == 0))
                 printf("%6d out %8.1f r%d i %8d model %8d gross %7d plain %7d allow %6d soak %6d jit %5d hold %6d base %6d dev %6d shown %7d %s%s%s%s\n", i - x.t0, c.uv[i] / 1000.0, g,
                        iNa, m.na, m.up + m.down, r.plain[i], allow, cl.soak, cl.jit(), cl.hold, cl.hold, cl.drift(), r.shown[i], moving ? "M" : "", m.tailUs ? "T" : "", cl.fine ? "f" : "", busy ? "" : "q");
@@ -151,6 +151,11 @@ int main(int argc, char **argv)
     int16_t nf[CapLogic::kNf] = {};
     { int k = 0; for (char *p = strtok(argv[1], ","); p && k < CapLogic::kNf; p = strtok(nullptr, ",")) nf[k++] = (int16_t)atoi(p);
       if (k != CapLogic::kNf) { printf("nf: %d values, need %d\n", k, (int)CapLogic::kNf); return 2; } }
+    if (const char *lf = getenv("CAPRAW_LINFROM")) CapLogic::g_linFrom = (uint8_t)atoi(lf);
+    if (const char *lw = getenv("CAPRAW_LIN")) {   /* the plain branches on, with these weights: w0,w1,.. nA per V */
+        std::string t = lw; int k = 0; CapLogic::g_lin = 1u;
+        for (char *q = strtok(&t[0], ","); q && k < CapLogic::kLin; q = strtok(nullptr, ",")) CapLogic::g_linW[k++] = atoi(q);
+    }
     { const char *c = strchr(argv[2], ','); CapLogic::g_soakPm[0] = atoi(argv[2]); CapLogic::g_soakPm[1] = c ? atoi(c + 1) : CapLogic::g_soakPm[0]; }
     std::vector<Cap> caps; int showStep = -1, showMs = 600, showEvery = 1, loadNa = 0, loadStep = 0, loadMs = 0;
     for (int a = 3; a < argc; a++) {
@@ -164,7 +169,7 @@ int main(int argc, char **argv)
         Run r; run(c, nf, r, showStep, showMs, showEvery, loadNa, loadStep, loadMs);
         if (getenv("CAPRAW_DUMP")) {   /* the model's current per ms beside the record: <cap.bin>.model.csv, 'uV,nA' */
             FILE *d = fopen((c.bin + ".model.csv").c_str(), "w");
-            if (d) { for (int i = 0; i < c.N; i++) fprintf(d, "%d,%d\n", c.uv[i], r.na[i]); fclose(d); }
+            if (d) { for (int i = 0; i < c.N; i++) fprintf(d, "%d,%d,%d\n", c.uv[i], r.na[i], r.slow[i]); fclose(d); }
         }
         if (showStep >= 0) continue;
         printf("%s  soak %d,%d/1000  steps %d\n", c.bin.c_str(), CapLogic::g_soakPm[0], CapLogic::g_soakPm[1], (int)c.steps.size());

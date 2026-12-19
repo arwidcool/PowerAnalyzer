@@ -1280,6 +1280,15 @@ PA_COLD void cmdCal(uint8_t argc, char **argv)
     } else if (strcmp(a, "still") == 0) {   /* nF of the standing-still capacitor term, not saved */
         if (argc > 2) CapLogic::g_stillNf = (int32_t)strtol(argv[2], nullptr, 10);
         Debug::printf("  still %ld nF\r\n", (long)CapLogic::g_stillNf);
+    } else if (strcmp(a, "lin") == 0) {   /* plain fast branches in place of the 20 and 60 ms ones: 0|1, then the first branch kept; not saved */
+        if (argc > 2) CapLogic::g_lin = (uint8_t)(strtol(argv[2], nullptr, 10) != 0 ? 1 : 0);
+        if (argc > 3) CapLogic::g_linFrom = (uint8_t)strtol(argv[3], nullptr, 10);
+        Debug::printf("  lin %u from %u\r\n", (unsigned)CapLogic::g_lin, (unsigned)CapLogic::g_linFrom);
+    } else if (strcmp(a, "linw") == 0) {   /* weight of one plain branch, nA per V, not saved */
+        if (argc > 3 && strtol(argv[2], nullptr, 10) >= 0 && strtol(argv[2], nullptr, 10) < (long)CapLogic::kLin) {
+            CapLogic::g_linW[strtol(argv[2], nullptr, 10)] = (int32_t)strtol(argv[3], nullptr, 10);
+        }
+        for (uint8_t k = 0u; k < CapLogic::kLin; k++) Debug::printf("  linw %u %ld\r\n", (unsigned)k, (long)CapLogic::g_linW[k]);
     } else if (strcmp(a, "soak") == 0) {   /* 1/1000 of the soak current nothing is told inside: rising, falling. 0 = off, not saved */
         if (argc > 2) CapLogic::g_soakPm[0] = CapLogic::g_soakPm[1] = (int32_t)strtol(argv[2], nullptr, 10);
         if (argc > 3) CapLogic::g_soakPm[1] = (int32_t)strtol(argv[3], nullptr, 10);

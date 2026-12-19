@@ -108,3 +108,22 @@
 21:30:55 AFTER-FLASH-2128 pin rms mV: OUT+ 0.155, 24 V 0.506, LOW 4.114 (mean 29.46) -> normal | 78,0.1.0+35b1aeb-dirty
 21:31:05 CHECK-2131       back after 0.8 s
 21:31:10 CHECK-2131       pin rms mV: OUT+ 0.149, 24 V 0.510, LOW 0.796 (mean 37.65) -> normal | 78,0.1.0+35b1aeb-dirty
+21:39:54 AFTER-FLASH-INSTANT back after 0.8 s
+21:39:59 AFTER-FLASH-INSTANT pin rms mV: OUT+ 1.362, 24 V 1.910, LOW 4.751 (mean 29.58) -> DISTURBED | 78,0.1.0+1f86995-dirty
+21:40:03 AFTER-FLASH-INSTANT CAUGHT pin rms mV: OUT+ 1.367, 24 V 1.854, LOW 1.846 (mean 36.32) -> DISTURBED | fault 0,"No fault"
+21:40:05    KORAD 24.0 V 0.078 0.078 0.078 0.078 A
+21:40:20    24 V by the MCU's ADC: mean 23.585 sd 20.6 mV (n 25, 23.549 to 23.630) | by the fast ADC: mean 23.922 sd 21.7 mV (n 25, 23.868 to 23.955)
+21:40:22    ads: >   AIN0 SENSE_DIV  0.009817 V  SENSE+  0.078536 V / AIN1 OUT_DIV    0.009470 V  OUT+    0.075760 V / AIN2 SENSE-     1.572500 V / AIN3 +2.5_VREF  2.498625 V / SENSE_DIV - OUT_DIV 3.534 %  (RDY misses 0)
+21:40:23    eth: link 100M full duplex, address 192.168.0.104 (DHCP), poweranalyzer-0078.local / MAC 54:6C:50:03:00:78, SCPI clients 1, stream off / frames in 6838, out 11233, bad 0, errors 0 / resent 0 slow, 0 fast; refused 1, resets 0; links 1, PHY resets 0 / stream 0 frames, 0 samples, lost 0
+21:40:25    cores: V5F 400 MHz  V3F 200 MHz  display up  beat 136375  mailbox ok
+21:40:27    supply: 24 V in 23.925 V, fault under 17000 mV, PSU_OK high, PG_LMR low, trips 0
+21:40:28    spi: SPI2  idle, lent to acq  transfers 1334  errors 0  recovered 0
+21:40:30    cmp: HIGH_CMP high, MID_CMP high: range low | edges 8 / 2, lost 0 / 3625777 us  + 3620423 us  HIGH_CMP falls  code   788   0.144 V / 3638619 us  +   12842 us  HIGH_CMP rises  code  8555   2.000 V / 31454451 us  +27815832 us  HIGH_CMP falls  code  8826   2.064 V / 33655415 us  + 2200964 us  HIGH_CMP rises  code 21108   4.999 V / 56067
+21:40:59 AFTER-PCYCLE     back after 0.8 s
+21:41:03 AFTER-PCYCLE     pin rms mV: OUT+ 0.141, 24 V 0.490, LOW 0.788 (mean 38.58) -> normal | 78,0.1.0+1f86995-dirty
+21:42:54 AFTER-ZUZ3       back after 0.8 s
+21:42:59 AFTER-ZUZ3       pin rms mV: OUT+ 0.152, 24 V 0.504, LOW 3.745 (mean 29.95) -> normal | 78,0.1.0+1f86995-dirty
+21:49:51 AFTER-FLASH-HOLDOFF back after 2.1 s
+21:49:56 AFTER-FLASH-HOLDOFF pin rms mV: OUT+ 0.142, 24 V 0.527, LOW 0.790 (mean 38.75) -> normal | 78,0.1.0+4a86422-dirty
+22:49:11 LIN1             back after 3.5 s
+22:49:15 LIN1             pin rms mV: OUT+ 0.143, 24 V 0.508, LOW 0.791 (mean 38.77) -> normal | 78,0.1.0+6390313-dirty
