@@ -1,0 +1,10 @@
+switch-on at 6 V after different off times, band off, learning on, build 10:00; mean 6 to 9 s after switch-on; 10:21:01
+off  2 s (+0.8):   +64 nA   before on ['auto-zero: no reading']   after ['auto-zero: no reading', 'zero-load nA at OUT+: V low mid high fine | live low -12 mid 0 high 0 (learned 0)']
+off  5 s (+0.8):   -65 nA   before on ['auto-zero: no reading']   after ['auto-zero: no reading', 'zero-load nA at OUT+: V low mid high fine | live low -12 mid 0 high 0 (learned 0)']
+off  8 s (+0.8):   +64 nA   before on ['auto-zero: no reading']   after ['auto-zero: no reading', 'zero-load nA at OUT+: V low mid high fine | live low -12 mid 0 high 0 (learned 0)']
+off 12 s (+0.8):   +46 nA   before on ['auto-zero: no reading']   after ['auto-zero: no reading', 'zero-load nA at OUT+: V low mid high fine | live low -12 mid 0 high 0 (learned 0)']
+off 16 s (+0.8):   +42 nA   before on ['auto-zero: no reading']   after ['auto-zero: no reading', 'zero-load nA at OUT+: V low mid high fine | live low -12 mid 0 high 0 (learned 0)']
+off 22 s (+0.8):   +39 nA   before on ['auto-zero: no reading']   after ['auto-zero: no reading', 'zero-load nA at OUT+: V low mid high fine | live low -12 mid 0 high 0 (learned 0)']
+off  5 s (+0.8):   +53 nA   before on ['auto-zero: no reading']   after ['auto-zero: no reading', 'zero-load nA at OUT+: V low mid high fine | live low -12 mid 0 high 0 (learned 0)']
+off  2 s (+0.8):   +76 nA   before on ['auto-zero: no reading']   after ['auto-zero: no reading', 'zero-load nA at OUT+: V low mid high fine | live low -12 mid 0 high 0 (learned 0)']
+fault after: SYST:FAUL? -> 0,"No fault"

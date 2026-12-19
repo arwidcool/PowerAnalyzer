@@ -1089,6 +1089,49 @@ PA_COLD void cmdZf(uint8_t argc, char **argv)
     Debug::printf("  zf [%u] %ld nA at %lu mV\r\n", k, v, (unsigned long)s_d.zlV[k]);
 }
 
+/* One more zero-load point at its interpolated value: nothing reads differently until it is corrected with 'cal zf'.
+ * The own draw is curved between the points at 4.8, 5.0 and 5.5 V: +208 nA at 5.2 V, 0 on the points [V] 26.249, zgap-2 */
+PA_COLD void cmdZlIns(uint8_t argc, char **argv)
+{
+    char          *e = nullptr;
+    const unsigned mv = argc >= 3 ? (unsigned)strtoul(argv[2], &e, 0) : 0u;
+    const uint16_t n  = s_d.zlN;
+    uint16_t       k  = 1u;
+    while (k < n && s_d.zlV[k] < mv) k++;
+    if (argc < 3 || *e != '\0' || n >= CFG_CAL_ZL_MAX || n >= CFG_CAL_ZF_N || s_zf.n != n || k >= n || s_d.zlV[k] == mv ||
+        s_d.zlV[k - 1u] >= mv) {
+        Debug::print("  zlins <mV>: between two points, table and fine table loaded, room left\r\n");
+        return;
+    }
+    const int32_t span = (int32_t)s_d.zlV[k] - (int32_t)s_d.zlV[k - 1u], at = (int32_t)mv - (int32_t)s_d.zlV[k - 1u];
+    int32_t       v[3], fine = 0;
+    for (uint8_t r = 0u; r < 3u; r++) {
+        const int32_t u = r == 0u ? CFG_CAL_ZL_UNIT_NA : 1;   /* LOW in nA with its fine part, the others in table units */
+        const int32_t a = (int32_t)s_d.zl[r][k - 1u] * u + (r == 0u ? s_zf.f[k - 1u] : 0);
+        const int32_t b = (int32_t)s_d.zl[r][k] * u + (r == 0u ? s_zf.f[k] : 0);
+        const int32_t t = a + (int32_t)(((int64_t)(b - a) * at) / span);
+        if (r == 0u) {
+            v[0] = t >= 0 ? (t + CFG_CAL_ZL_UNIT_NA / 2) / CFG_CAL_ZL_UNIT_NA : -((-t + CFG_CAL_ZL_UNIT_NA / 2) / CFG_CAL_ZL_UNIT_NA);
+            fine = t - v[0] * CFG_CAL_ZL_UNIT_NA;
+        } else {
+            v[r] = t;
+        }
+    }
+    for (uint16_t i = n; i > k; i--) {
+        s_d.zlV[i] = s_d.zlV[i - 1u];
+        s_zf.f[i]  = s_zf.f[i - 1u];
+        for (uint8_t r = 0u; r < 3u; r++) s_d.zl[r][i] = s_d.zl[r][i - 1u];
+    }
+    s_d.zlV[k] = (uint16_t)mv;
+    s_zf.f[k]  = (int16_t)fine;
+    for (uint8_t r = 0u; r < 3u; r++) s_d.zl[r][k] = (int16_t)v[r];
+    s_d.zlN = (uint16_t)(n + 1u);
+    s_zf.n  = s_d.zlN;
+    derive();
+    Debug::printf("  point %u at %u mV: low %ld nA, fine %ld, %u points, not saved\r\n", (unsigned)k, mv,
+                  (long)v[0] * CFG_CAL_ZL_UNIT_NA, (long)fine, (unsigned)s_d.zlN);
+}
+
 PA_COLD void cmdCal(uint8_t argc, char **argv)
 {
     const char *a = argc >= 2 ? argv[1] : "show";
@@ -1158,6 +1201,8 @@ PA_COLD void cmdCal(uint8_t argc, char **argv)
         if (argc > 2) CapLogic::g_soakPm[0] = CapLogic::g_soakPm[1] = (int32_t)strtol(argv[2], nullptr, 10);
         if (argc > 3) CapLogic::g_soakPm[1] = (int32_t)strtol(argv[3], nullptr, 10);
         Debug::printf("  soak band %ld up, %ld down / 1000\r\n", (long)CapLogic::g_soakPm[0], (long)CapLogic::g_soakPm[1]);
+    } else if (strcmp(a, "zlins") == 0) {
+        cmdZlIns(argc, argv);
     } else if (strcmp(a, "zf") == 0) {
         cmdZf(argc, argv);
     } else if (strcmp(a, "step") == 0) {

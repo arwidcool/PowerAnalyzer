@@ -793,10 +793,10 @@
 #define CFG_CTAB_ADDR_A          0x04A0u  /* output capacitor model copies, 48 B each, behind the fast readback table */
 #define CFG_CTAB_ADDR_B          0x08A0u
 #define CFG_CTAB_MAGIC       0x43544232u  /* "CTB2": with hysteresis */
-#define CFG_ZTAB_ADDR_A          0x0380u  /* LOW zero fine table copies, 122 B each: behind calibration copy A */
+#define CFG_ZTAB_ADDR_A          0x0380u  /* LOW zero fine table copies, 128 B each (55 points: the slot is full): behind calibration copy A */
 #define CFG_ZTAB_ADDR_B          0x0780u  /* ... behind calibration copy B */
 #define CFG_ZTAB_MAGIC       0x5A544231u  /* "ZTB1" */
-#define CFG_CAL_ZF_N                 52u  /* fine points: one per zero-load point, 1 nA each (the table is 16 nA) */
+#define CFG_CAL_ZF_N                 55u  /* fine points: one per zero-load point, 1 nA each (the table is 16 nA) */
 #define CFG_ZLIVE_SHIFT              13u  /* live zero: learns with 8.2 s per point (1 ms steps), 400 nA per ms noise -> about 3 nA [V] 26.137 */
 #define CFG_ZLIVE_FAST_N           8192u  /* the first steps after power-on are a plain mean (8.2 s: 400 nA / sqrt(8192) = 4.4 nA); the 8.2 s filter alone took 45 s from +300 nA [V] 26.227 */
 #define CFG_ZLIVE_HOLD_US      60000000u  /* learns at most 60 s after the last move: at 5 s the soak error (150 nA) and at 20 s (up to 200 nA, 12 V read +200 later) were learned into the zero [V] 26.151, 26.159 */

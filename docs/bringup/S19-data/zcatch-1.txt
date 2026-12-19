@@ -40,3 +40,53 @@
 04:24:12 korad output true -> true
 04:24:19 back after 6.3 s
 04:24:26 after the power cycle: pin rms mV: OUT+ 0.141, 24 V 0.520, LOW 0.796 (mean 38.77) -> normal | fault 0,"No fault"
+04:48:50 after flash low term back after 4.5 s
+04:48:55 after flash low term pin rms mV: OUT+ 0.142, 24 V 0.644, LOW 0.789 (mean 38.75) -> normal | 78,0.1.0+7742c3f-dirty
+05:07:07 after flash low default back after 3.2 s
+05:07:11 after flash low default pin rms mV: OUT+ 0.148, 24 V 0.518, LOW 0.786 (mean 37.96) -> normal | 78,0.1.0+8d39e05-dirty
+05:12:15 after flash fast learn back after 0.8 s
+05:12:19 after flash fast learn pin rms mV: OUT+ 0.148, 24 V 0.523, LOW 0.785 (mean 38.25) -> normal | 78,0.1.0+c7a1f91-dirty
+05:17:13 after flash jump hold back after 3.8 s
+05:17:18 after flash jump hold pin rms mV: OUT+ 0.147, 24 V 0.513, LOW 0.785 (mean 38.37) -> normal | 78,0.1.0+c7a1f91-dirty
+05:22:01 after flash jump timer back after 3.5 s
+05:22:06 after flash jump timer pin rms mV: OUT+ 0.142, 24 V 0.544, LOW 0.789 (mean 38.73) -> normal | 78,0.1.0+51a7203-dirty
+05:24:09 reboot 1  back after  4.4 s  pin rms mV: OUT+ 0.147, 24 V 0.521, LOW 0.787 (mean 38.30) -> normal
+05:48:15 after flash pushed back after 4.0 s
+05:48:20 after flash pushed pin rms mV: OUT+ 0.141, 24 V 0.520, LOW 0.788 (mean 38.73) -> normal | 78,0.1.0+48a3be1-dirty
+06:10:48 N0610            back after 0.8 s
+06:10:52 N0610            pin rms mV: OUT+ 0.141, 24 V 0.517, LOW 0.797 (mean 38.72) -> normal | 78,0.1.0+8b34492-dirty
+06:24:27 N0626            back after 0.8 s
+06:24:32 N0626            pin rms mV: OUT+ 0.141, 24 V 0.555, LOW 0.789 (mean 38.63) -> normal | 78,0.1.0+9873838-dirty
+06:40:28 reboot 1  back after  4.4 s  pin rms mV: OUT+ 0.148, 24 V 0.520, LOW 0.787 (mean 38.29) -> normal
+06:42:59 N0645            back after 0.8 s
+06:43:04 N0645            pin rms mV: OUT+ 0.141, 24 V 0.504, LOW 0.794 (mean 38.65) -> normal | 78,0.1.0+9873838-dirty
+06:47:22 N0650            back after 2.1 s
+06:47:26 N0650            pin rms mV: OUT+ 0.142, 24 V 0.507, LOW 0.789 (mean 38.74) -> normal | 78,0.1.0+83f71cb-dirty
+07:08:00 N0708            back after 2.1 s
+07:08:05 N0708            pin rms mV: OUT+ 0.142, 24 V 0.530, LOW 0.788 (mean 38.73) -> normal | 78,0.1.0+4495bf4-dirty
+07:12:13 N0714            back after 3.4 s
+07:12:17 N0714            pin rms mV: OUT+ 0.142, 24 V 0.506, LOW 0.790 (mean 38.63) -> normal | 78,0.1.0+4495bf4-dirty
+07:16:48 N0719            back after 2.1 s
+07:16:52 N0719            pin rms mV: OUT+ 0.142, 24 V 0.519, LOW 0.789 (mean 38.74) -> normal | 78,0.1.0+fe4f5fb-dirty
+07:20:16 N0724            back after 0.8 s
+07:20:20 N0724            pin rms mV: OUT+ 0.142, 24 V 0.524, LOW 0.795 (mean 38.63) -> normal | 78,0.1.0+fe4f5fb-dirty
+07:29:26 N0733            back after 3.4 s
+07:29:31 N0733            pin rms mV: OUT+ 0.141, 24 V 0.563, LOW 0.789 (mean 38.73) -> normal | 78,0.1.0+11384dd-dirty
+07:41:06 N0742            back after 0.8 s
+07:41:10 N0742            pin rms mV: OUT+ 0.142, 24 V 0.546, LOW 0.789 (mean 38.72) -> normal | 78,0.1.0+11384dd-dirty
+08:01:24 N0805            back after 0.8 s
+08:01:29 N0805            pin rms mV: OUT+ 0.148, 24 V 0.514, LOW 0.787 (mean 38.28) -> normal | 78,0.1.0+30362bb-dirty
+08:24:17 N0826            back after 2.1 s
+08:24:21 N0826            pin rms mV: OUT+ 0.147, 24 V 0.525, LOW 0.788 (mean 38.70) -> normal | 78,0.1.0+9a1ad93-dirty
+08:35:46 N0838            back after 0.8 s
+08:35:50 N0838            pin rms mV: OUT+ 0.148, 24 V 0.512, LOW 0.786 (mean 38.68) -> normal | 78,0.1.0+9a1ad93-dirty
+08:56:25 N0858            back after 2.1 s
+08:56:30 N0858            pin rms mV: OUT+ 0.143, 24 V 0.537, LOW 0.788 (mean 38.72) -> normal | 78,0.1.0+9a1ad93-dirty
+09:18:16 N0920            back after 2.1 s
+09:18:20 N0920            pin rms mV: OUT+ 0.146, 24 V 0.523, LOW 0.789 (mean 38.71) -> normal | 78,0.1.0+9a1ad93-dirty
+10:01:03 N1005            back after 0.8 s
+10:01:08 N1005            pin rms mV: OUT+ 0.143, 24 V 0.463, LOW 0.789 (mean 38.75) -> normal | 78,0.1.0+af8dd8a-dirty
+10:02:13 reboot 1  back after  4.4 s  pin rms mV: OUT+ 0.141, 24 V 0.510, LOW 0.800 (mean 38.75) -> normal
+10:07:55 reboot 1  back after  4.4 s  pin rms mV: OUT+ 0.148, 24 V 0.527, LOW 0.788 (mean 38.18) -> normal
+10:13:01 N1014            back after 0.8 s
+10:13:05 N1014            pin rms mV: OUT+ 0.150, 24 V 0.542, LOW 0.794 (mean 37.99) -> normal | 78,0.1.0+af8dd8a-dirty
