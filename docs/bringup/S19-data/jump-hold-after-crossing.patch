@@ -1,0 +1,30 @@
+diff --git a/firmware/main-h417/src/board/CapLogic.h b/firmware/main-h417/src/board/CapLogic.h
+index a7e7156..de3cb59 100644
+--- a/firmware/main-h417/src/board/CapLogic.h
++++ b/firmware/main-h417/src/board/CapLogic.h
+@@ -366,6 +366,7 @@ struct Clean {
+             anchor();
+             refMv = prevMv != 0u ? prevMv : mv;
+         }
++        const uint32_t lastMv = prevMv;
+         was    = moving;
+         prevMv = mv;
+         const bool clip = have && low && (iNa <= b.floorNa + 1500 || (ramp && hold + m.na - acc < b.floorNa));
+@@ -393,11 +394,14 @@ struct Clean {
+         }
+         /* near 3.29 V the INA's bias jumps 45 uA and its side is only known once OUT+ stands still: a setpoint resting
+          * 0.1 s in the band read +30 uA, and the tracker then held +1.4 uA as a load for the whole sweep [V] 26.228 */
+-        if (mv > kJumpLoMv && mv < kJumpHiMv) {   /* resting there the ramp ends before the side is read: -10 uA shown, and the
+-                                                    * next step held it as the DUT's current [V] zsweep-2 */
++        if (mv > kJumpLoMv && mv < kJumpHiMv) {
+             jumpUs = ramp || m.moveUv != 0 ? kJumpHoldUs : (jumpUs > dtUs ? jumpUs - dtUs : 0u);
++        } else if (lastMv != 0u && (lastMv <= kJumpLoMv) != (mv <= kJumpLoMv)) {
++            jumpUs = kJumpHoldUs;   /* passed in one step */
+         } else {
+-            jumpUs = 0u;
++            /* past the band the side is still unread for a while: the hold ended on leaving it and a ramp 2.45 -> 5.09 V
++             * showed -36 uA in one reading at 4.58 V [V] 26.242, zreplay-21 */
++            jumpUs = jumpUs > dtUs ? jumpUs - dtUs : 0u;
+         }
+         const bool jump = jumpUs != 0u;
+         if (!have || clip || pushed || jump || (ramp && (after != 0u || mixed))) {
