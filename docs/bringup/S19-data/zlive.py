@@ -1,27 +1,31 @@
-# zlive.py T0 [T1]: page spool between two epochs. Splits readings into moving (OUT+ changed over 2 mV in the last
-# 0.25 s), just settled (up to 1 s after the last move) and at rest; per group the share over 40 and 200 nA, and how long
-# after a move the value stays frozen (same value as the reading before).
-import sys
-t0 = float(sys.argv[1]); t1 = float(sys.argv[2]) if len(sys.argv) > 2 else 9e18
-R = []
-for l in open("D:/pio-build/tmp/spool/readings.log"):
-    p = l.split()
-    if len(p) == 3 and p[1] != "E":
-        t = float(p[0])
-        if t0 <= t <= t1: R.append((t, float(p[1]), float(p[2])))
-g = {"moving": [], "0-1 s after": [], "1-3 s after": [], "rest >3 s": []}
-last = -1e9; frozen = []; fr0 = None
-for i in range(3, len(R)):
-    t, v, na = R[i]
-    if v < 0.3: last = t; continue
-    if max(abs(v - R[j][1]) for j in (i - 1, i - 2)) > 0.002: last = t; fr0 = t
-    d = t - last
-    k = "moving" if d == 0 else "0-1 s after" if d < 1 else "1-3 s after" if d < 3 else "rest >3 s"
-    g[k].append(na)
-    if fr0 is not None and d > 0 and na != R[i - 1][2]: frozen.append(t - fr0); fr0 = None
-for k, a in g.items():
-    if not a: continue
-    b = sorted(abs(x) for x in a); n = len(b)
-    print(f"{k:12s} n {n:5d}  median {b[n//2]:5.0f}  90 % {b[int(n*0.9)]:5.0f}  worst {b[-1]:6.0f} nA  over 40 nA {100*sum(x>40 for x in b)/n:4.1f} %  over 200 nA {100*sum(x>200 for x in b)/n:4.1f} %  exactly 0: {100*sum(x==0 for x in b)/n:4.1f} %", flush=True)
-if frozen:
-    f = sorted(frozen); print(f"frozen after the last move: median {f[len(f)//2]:.2f} s, 90 % {f[int(len(f)*0.9)]:.2f} s, longest {f[-1]:.2f} s, n {len(f)}")
+# zlive.py OUT: does the live zero learn from step tails. Relay open, learning on (as shipped), band as shipped.
+# 1 V 20 s, 15.2 V 40 s, 1 V 30 s, 8 V 30 s; the learned LOW value ('cal show zl', first line) every 2.5 s.
+import sys, time, socket, re
+out = sys.argv[1]
+sys.argv = ['x', 'zcatch-1.txt', 'none', '0']
+import zcatch
+S = socket.create_connection(("192.168.0.104", 5025), 3); S.settimeout(4); F = S.makefile("rb")
+def cmd(c): S.sendall((c + "\n").encode()); time.sleep(0.05)
+def ask(c): S.sendall((c + "\n").encode()); return F.readline().decode().strip()
+f = open(out, "a")
+def say(s): print(s, flush=True); f.write(s + "\n"); f.flush()
+def live():
+    for l in zcatch.cout("cal show zl", 0.5):
+        m = re.search(r"live low (-?\d+).*learned (\d+)", l)
+        if m: return int(m.group(1)), int(m.group(2))
+    return None, None
+fa = ask("SYST:FAUL?")
+say(f"live zero against steps, relay open, learning on; {time.strftime('%H:%M:%S')}; {fa}")
+if not fa.startswith("0"): sys.exit(1)
+cmd("CURR 0.1"); cmd("VOLT 1"); cmd("OUTP ON"); time.sleep(6); zcatch.cout("k1 0", 0.3)
+T0 = time.time()
+try:
+    for v, d in ((1, 20), (15.2, 40), (1, 30), (8, 30)):
+        cmd(f"VOLT {v}"); t = time.time(); row = []
+        while time.time() - t < d:
+            a, n = live(); row.append(f"{time.time() - t:.0f}s {a}")
+            time.sleep(1.9)
+        say(f"  {v:5.1f} V  live low nA: " + " | ".join(row) + f"   (steps {n})")
+finally:
+    cmd("OUTP OFF"); cmd("VOLT 0"); time.sleep(0.3)
+    say(ask("SYST:FAUL?"))
