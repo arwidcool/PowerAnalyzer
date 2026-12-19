@@ -1,0 +1,22 @@
+fault before: 0,"No fault"
+  16.5 s    6.502 V (set  6.502)        283 nA
+  16.6 s    6.502 V (set  6.502)        254 nA
+  16.7 s    6.502 V (set  6.502)        347 nA
+  16.8 s    6.502 V (set  6.502)        359 nA
+  16.9 s    6.502 V (set  6.502)        352 nA
+  17.1 s    6.502 V (set  6.502)        379 nA
+  17.2 s    6.502 V (set  6.502)        347 nA
+  17.3 s    6.502 V (set  6.502)        264 nA
+  17.4 s    6.502 V (set  6.502)        356 nA
+  17.5 s    6.502 V (set  6.502)        336 nA
+  17.6 s    6.502 V (set  6.502)        299 nA
+  17.7 s    6.502 V (set  6.502)        291 nA
+  17.8 s    6.502 V (set  6.502)        285 nA
+  17.9 s    6.502 V (set  6.502)        234 nA
+  18.0 s    6.502 V (set  6.502)        253 nA
+  18.2 s    6.502 V (set  6.502)        256 nA
+  18.3 s    6.502 V (set  6.502)        228 nA
+  18.6 s    6.502 V (set  6.502)        219 nA
+  18.8 s    6.502 V (set  6.502)        202 nA
+readings 541, over 200 nA: 19, over 1.5 uA: 0, worst 379 nA
+fault after: 0,"No fault"  08:12:11

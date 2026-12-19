@@ -74,6 +74,9 @@ constexpr int32_t  kPushNa = 200000;   /* half the LOW range's upper limit (400 
 constexpr uint32_t kLowShift = 21u;   /* 2.097 V */
 constexpr int32_t  kLowUv    = 330000;   /* off -> 2 V: +225 nA at 0.5 to 1 s without it, about +20 with [V] zon-5, 26.222 */
 inline int32_t     g_lowUv   = kLowUv;   /* 'cal low <uV>' on the bench, not saved */
+/* ... and how much of it each branch takes, 1/256: after 3 s at 0 V the return to 5 V read -41 nA at 1 to 2 s and +47 nA at
+ * 4 to 15 s with one share for all [V] 26.246, zdeep-1 */
+inline int16_t     g_lowQ8[kN] = {256, 256, 256, 256, 256, 256, 256, 256};   /* 'cal lowb <branch> <1/256>' on the bench, not saved */
 inline int32_t     g_soakPm[2] = {kSoakUpPm, kSoakDownPm};   /* 'cal soak <up> <down>' on the bench, 0 = off, not saved */
 
 struct Model {
@@ -95,12 +98,17 @@ struct Model {
 
     static int32_t curve(int32_t uv)   /* 15.2 V: 1.42e9, the low part at most 1 V more: under 2^31 */
     {
+        return (uv + (int32_t)(((int64_t)uv * uv) >> 25)) * 64 + lowPart(uv);
+    }
+
+    static int32_t lowPart(int32_t uv)   /* the low part alone, same unit */
+    {
         int32_t low = g_lowUv;
         if (uv < (1 << kLowShift)) {
             const int32_t t = uv > 0 ? (1 << kLowShift) - uv : (1 << kLowShift);
             low -= (int32_t)(((((int64_t)t * t) >> kLowShift) * g_lowUv) >> kLowShift);
         }
-        return (uv + (int32_t)(((int64_t)uv * uv) >> 25) + low) * 64;
+        return low * 64;
     }
 
     /* OUT+ over the last dtUs. source: the LDO is on, so the charge comes through the shunt. moving: the setpoint is on its
@@ -108,9 +116,10 @@ struct Model {
     void step(const int16_t *nf, int32_t outUv, uint32_t dtUs, bool source, bool moving, int32_t minUv, uint32_t tail, int32_t lagUs)
     {
         const int32_t xs = curve(outUv);
+        const int32_t lp = lowPart(outUv);
         int64_t       dq = 0, dg[2] = {0, 0};
         for (uint8_t k = 0u; k < kN; k++) {
-            const int32_t x = xs;
+            const int32_t x = xs + (int32_t)(((int64_t)lp * (g_lowQ8[k] - 256)) >> 8);
             uint32_t sub = dtUs, n = 1u;
             while (sub > kTauUs[k] / 4u && n < 16u) {   /* a gap in the samples: in parts, so the curve stays right */
                 sub >>= 1;
@@ -196,8 +205,9 @@ struct Model {
     void rest(int32_t outUv)
     {
         const int32_t xs = curve(outUv);
-        for (int32_t &x : v) {
-            x = xs;
+        const int32_t lp = lowPart(outUv);
+        for (uint8_t k = 0u; k < kN; k++) {
+            v[k] = xs + (int32_t)(((int64_t)lp * (g_lowQ8[k] - 256)) >> 8);
         }
         for (int32_t &x : vt) {
             x = xs;

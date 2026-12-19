@@ -1135,6 +1135,12 @@ PA_COLD void cmdCal(uint8_t argc, char **argv)
         Debug::printf("  learn %u\r\n", (unsigned)CapModel::g_learn);
     } else if (strcmp(a, "terms") == 0) {   /* the capacitor model terms of the shown current */
         CapModel::show();
+    } else if (strcmp(a, "lowb") == 0) {   /* share of the low soak part per branch, 1/256, not saved */
+        if (argc > 3) {
+            const long k = strtol(argv[2], nullptr, 10);
+            if (k >= 0 && k < (long)CapLogic::kN) CapLogic::g_lowQ8[k] = (int16_t)strtol(argv[3], nullptr, 10);
+        }
+        for (uint8_t k = 0u; k < CapLogic::kN; k++) Debug::printf("  lowb %u %d\r\n", (unsigned)k, (int)CapLogic::g_lowQ8[k]);
     } else if (strcmp(a, "low") == 0) {   /* uV the soak curve rises more over the first 2.1 V, not saved */
         if (argc > 2) {
             const int32_t v = (int32_t)strtol(argv[2], nullptr, 10);
