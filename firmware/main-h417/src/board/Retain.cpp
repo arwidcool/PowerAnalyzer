@@ -22,6 +22,8 @@ struct Block {
     uint16_t     ladderTime01[CFG_LADDER_MAX_RUNGS];
     uint32_t     trap[4];    /* the last trap: PC, return address, MCAUSE, MTVAL. PC 0 = none since power-on */
     uint32_t     trapBoot;   /* the boot it ended */
+    int32_t      zlive[3];   /* the learned live zero per range, nA x 256 */
+    uint32_t     zliveN[3];  /* its steps */
 };
 
 /* NO INITIALISER: an initialised variable lands in .data and is rewritten on every boot. */
@@ -65,6 +67,18 @@ void Hal::onFault(uint32_t pc, uint32_t ra, uint32_t cause, uint32_t tval, uint3
     s_block.trap[2]  = cause;
     s_block.trap[3]  = tval;
     s_block.trapBoot = s_block.bootCount;
+}
+
+int32_t *Retain::zlive()
+{
+    ensure();
+    return s_block.zlive;
+}
+
+uint32_t *Retain::zliveN()
+{
+    ensure();
+    return s_block.zliveN;
 }
 
 extern "C" uint32_t conbatBootCount(void)

@@ -14,6 +14,7 @@
 #include "board/I2c4.h"
 #include "board/Ovp.h"
 #include "board/Relay.h"
+#include "board/Retain.h"
 #include "board/Setpoints.h"
 #include "board/SelfTest.h"
 #include "board/Settings.h"
@@ -106,6 +107,9 @@ bool        s_zfOn;
  * the fine table) [V] 26.140, zfcal-4/5. Per voltage point it held the soak of whatever step came last (12 V +200) [V] 26.157. */
 uint32_t    s_zliveN;   /* steps learned, for 'cal show zl' */
 int32_t     s_zlive[3];   /* per range, nA x 256 (zeroLoadNa is nA in every range) */
+uint32_t    s_zlN[3];     /* steps per range, up to CFG_ZLIVE_FAST_N: a plain mean until then */
+int32_t    *s_zlKeep;     /* the retain block's copy, with its steps */
+uint32_t   *s_zlKeepN;
 
 int32_t zeroLiveNa(uint8_t r, uint32_t) { return s_zlive[r] / 256; }
 bool        s_ctOn;                         /* derived */
@@ -1242,7 +1246,16 @@ void zeroLearn(uint8_t r, int32_t errNa, uint32_t mv)
      * +16 nA [V] zdrift-2 */
     constexpr uint32_t kSh = CFG_ZLIVE_SHIFT - 8u;
     constexpr int64_t  kHalf = (int64_t)1 << (kSh - 1u);
-    s_zlive[r] += (int32_t)((e + kHalf) >> kSh);
+    if (s_zlN[r] < CFG_ZLIVE_FAST_N) {   /* the mean of all steps so far: e is what the value still misses */
+        s_zlN[r]++;
+        s_zlive[r] += (int32_t)e * 256 / (int32_t)s_zlN[r];   /* 2 mA x 256 fits 32 bits */
+    } else {
+        s_zlive[r] += (int32_t)((e + kHalf) >> kSh);
+    }
+    if (s_zlKeep != nullptr) {
+        s_zlKeep[r]  = s_zlive[r];
+        s_zlKeepN[r] = s_zlN[r];
+    }
 }
 
 void zeroStep(int32_t na, bool low, uint32_t uv, bool calm)
@@ -1275,6 +1288,14 @@ bool zeroKnown(Rng r)
 
 PA_COLD Ladder::Status begin()
 {
+    if (s_zlKeep == nullptr) {   /* the live zero of before the reset */
+        s_zlKeep  = Retain::zlive();
+        s_zlKeepN = Retain::zliveN();
+        for (uint8_t r = 0u; r < 3u; r++) {
+            s_zlive[r] = s_zlKeep[r];
+            s_zlN[r]   = s_zlKeepN[r] > CFG_ZLIVE_FAST_N ? CFG_ZLIVE_FAST_N : s_zlKeepN[r];
+        }
+    }
     setDefaults();
     s_calDone = false;
     Store::load(s_rec, onCal);

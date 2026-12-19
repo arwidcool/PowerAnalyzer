@@ -294,7 +294,7 @@
 /*  every reset but power-on (.noinit in RETAIN, ldscripts)     */
 /* ============================================================ */
 #define CFG_RETAIN_BYTES          496u  /* RETAIN region length in CH32H417_v3f_shared.ld; the last 16 B are the loader's request (boot_map.h) */
-#define CFG_RETAIN_MAGIC    0x52544E31u  /* "RTN1": bump when the Block layout changes */
+#define CFG_RETAIN_MAGIC    0x52544E32u  /* "RTN2": bump when the Block layout changes */
 
 /* ============================================================ */
 /*  board/Relay - test stage S6: K1 (OUT+ to PWR_OUT)           */
@@ -798,6 +798,7 @@
 #define CFG_ZTAB_MAGIC       0x5A544231u  /* "ZTB1" */
 #define CFG_CAL_ZF_N                 52u  /* fine points: one per zero-load point, 1 nA each (the table is 16 nA) */
 #define CFG_ZLIVE_SHIFT              13u  /* live zero: learns with 8.2 s per point (1 ms steps), 400 nA per ms noise -> about 3 nA [V] 26.137 */
+#define CFG_ZLIVE_FAST_N           8192u  /* the first steps after power-on are a plain mean (8.2 s: 400 nA / sqrt(8192) = 4.4 nA); the 8.2 s filter alone took 45 s from +300 nA [V] 26.227 */
 #define CFG_ZLIVE_HOLD_US      60000000u  /* learns at most 60 s after the last move: at 5 s the soak error (150 nA) and at 20 s (up to 200 nA, 12 V read +200 later) were learned into the zero [V] 26.151, 26.159 */
 #define CFG_ZLIVE_HOLD_MIN_US   5000000u  /* and at least 5 s */
 #define CFG_ZLIVE_HOLD_US_PER_MV   4000u  /* 4 s per volt moved: 0.5 V 7 s, 5 V 25 s, 12 V 53 s [V] raw-8 */
