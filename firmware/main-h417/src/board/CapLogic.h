@@ -101,9 +101,8 @@ constexpr uint8_t  kLin     = 9u;
 inline uint8_t     g_linFrom = 2u;   /* the branches from 0.2 s on stay; 'cal lin 1 <from>' on the bench */
 constexpr uint32_t kLinTauUs[kLin] = {3000u, 6500u, 14000u, 30000u, 65000u, 140000u, 300000u, 650000u, 1400000u};
 constexpr uint32_t kLinPerUs[kLin] = {1431656u, 660764u, 306783u, 143166u, 66076u, 30678u, 14317u, 6608u, 3068u};   /* 2^32 / tau */
-inline int32_t     g_linW[kLin] = {-1106069, 205887, -24620, 26711, 5359, 0, 0, 0, 0};   /* nA per V a branch is behind OUT+; 'cal linw <branch> <nA/V>'. Fitted on 8 raw records, rows at rest [V] 26.294 */
-/* ^ signed: the two fastest stand for the last of the charging current, not for soak */
-inline uint8_t     g_lin = 0u;
+inline int32_t     g_linW[kLin] = {0, 0, 19482, 6460, 12668, -1818, 0, 0, 0};   /* nA per V a branch is behind OUT+; 'cal linw <branch> <nA/V>'. 14 to 140 ms, fitted on 8 raw records (26.298) */
+inline uint8_t     g_lin = 1u;   /* plain branches on: better on all four step tests and on raw records [V] 26.298, 26.299 */
 inline int32_t     g_soakPm[2] = {0, 0};   /* off (owner 12-19: the reading is never held to cover a model error); 'cal soak <up> <down>' on the bench, not saved */
 
 struct Model {
@@ -234,6 +233,7 @@ struct Model {
         if (tailUs != 0u) {
             const int64_t c = (int64_t)(vc - lastVc) * ((int32_t)nf[2u * kN] * 10);
             dq += c;
+            dqs += c;   /* the charging current stays with the plain branches (26.294: without it the ramp read 200 uA and more) */
             chg = meanNa(c, dtUs);
         }
         lastVc = vc;

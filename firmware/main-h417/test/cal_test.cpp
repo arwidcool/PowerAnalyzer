@@ -161,6 +161,23 @@ int main()
         CHECK(e >= 110 && e < 391, "trim from %d ends at %f", start, e);
     }
 
+    /* the plain branches (board default since 26.299): each a low-pass on OUT+, its weight in nA per V behind */
+    {
+        static const int16_t none[CapLogic::kNf] = {0};
+        const uint8_t was = CapLogic::g_lin;
+        CapLogic::g_lin = 1u;
+        CapLogic::Model m{};
+        for (int i = 1; i <= 2000; i++) {
+            m.step(none, 5000000, 1000, true, false, 20000, 1u, 0);
+            double q = 0;
+            for (int k = 0; k < CapLogic::kLin; k++) q += CapLogic::g_linW[k] * 5.0 * exp(-i * 1e-3 / (CapLogic::kLinTauUs[k] * 1e-6));
+            CHECK(fabs(m.na - q) < 30 + fabs(q) * 0.02, "plain branches at %d ms: %d want %f", i, m.na, q);
+        }
+        CHECK(m.na > -5 && m.na < 5, "plain branches at rest: %d", m.na);
+        CapLogic::g_lin = was;
+    }
+
+    CapLogic::g_lin = 0u;   /* from here the old fast branches' own curves are checked: they are still the model from 0.2 s on */
     /* output capacitor: steps against the exact curve, 1 ms steps and one long gap */
     {
         CapLogic::g_emptyX = 0u;   /* the plain branches: the faster loss under 0.2 V is the board's default, not this curve */

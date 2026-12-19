@@ -1,0 +1,114 @@
+=== a 0,0,19482,6460,12668,-1818
+-- casesA  ALL: worst spike -1732248 nA, shown under 1 s -1734208, from 1 s -1180 || ALL: worst spike -1702063 nA, shown under 1 s -1702878, from 1 s -1177
+  30-60 ms  n 166 | median    5945 ->    3358 | 90 %  1110200 ->  1082753 | worst  6813881 ->  66769
+  60-100    n 157 | median   31444 ->   34284 | 90 %   848798 ->   836902 | worst  5727230 ->  56704
+  100-200   n  44 | median    1373 ->     832 | 90 %    28122 ->    40244 | worst  4136162 ->  40883
+  200-400   n  36 | median     466 ->     659 | 90 %     6356 ->     9360 | worst   872302 ->   8685
+  400-700   n  36 | median     204 ->     182 | 90 %      893 ->     1085 | worst     6261 ->     57
+  0.7-1 s   n  36 | median     107 ->     126 | 90 %      655 ->      688 | worst     2107 ->     20
+-- casesB  ALL: worst spike -13014 nA, shown under 1 s -12540, from 1 s 770; wors || ALL: worst spike 4086 nA, shown under 1 s 3479, from 1 s -818; worst p
+  30-60 ms  n  77 | median   17082 ->    8399 | 90 %  6412404 ->  6299977 | worst  6833629 ->  66956
+  60-100    n  76 | median    5041 ->    2667 | 90 %  4393892 ->  4344248 | worst  5746611 ->  56891
+  100-200   n  75 | median    3208 ->    2027 | 90 %    23648 ->    60528 | worst  2207407 ->  21770
+  200-400   n  75 | median    1248 ->     809 | 90 %     4844 ->     8785 | worst   850302 ->   8426
+  400-700   n  64 | median     451 ->     488 | 90 %     1964 ->     2143 | worst     2524 ->     28
+  0.7-1 s   n  64 | median     243 ->     246 | 90 %     1129 ->     1140 | worst     1668 ->     17
+-- casesR  ALL: worst spike -10915 nA, shown under 1 s -9770, from 1 s -632; wors || ALL: worst spike -1641 nA, shown under 1 s -1469, from 1 s -621; worst
+  30-60 ms  n  35 | median  186330 ->  182158 | 90 %  6503263 ->  6387960 | worst  6515677 ->  63992
+  60-100    n  35 | median   13433 ->    2464 | 90 %  4905197 ->  4862895 | worst  4981458 ->  49379
+  100-200   n  35 | median    3141 ->    1162 | 90 %    43718 ->    83203 | worst    47861 ->    872
+  200-400   n  35 | median     869 ->     245 | 90 %    12599 ->    17945 | worst    12787 ->    180
+  400-700   n  35 | median     439 ->     273 | 90 %     3289 ->     2823 | worst     3372 ->     29
+  0.7-1 s   n  35 | median     217 ->     196 | 90 %     1205 ->     1140 | worst     1237 ->     11
+-- spike1  ALL: worst spike -1733 nA, shown under 1 s -4225, from 1 s -210; worst || ALL: worst spike -1543 nA, shown under 1 s 1163, from 1 s -169; worst 
+  30-60 ms  n  81 | median    2489 ->    2906 | 90 %  6590110 ->  6468702 | worst  6613435 ->  64908
+  60-100    n  81 | median    2111 ->    2652 | 90 %  1091383 ->  1087643 | worst  5300581 ->  52518
+  100-200   n  71 | median    1047 ->    1849 | 90 %    14926 ->    12916 | worst   738566 ->   7724
+  200-400   n  44 | median     485 ->     342 | 90 %     1110 ->      557 | worst    20216 ->    279
+  400-700   n   2 | median    6039 ->    5567 | 90 %     6039 ->     5567 | worst     6039 ->     55
+  0.7-1 s   n   2 | median     291 ->     266 | 90 %      291 ->      266 | worst      291 ->      2
+-- 9  ALL: worst spike -10996 nA, shown under 1 s -10733, from 1 s -1064; wo || ALL: worst spike 1126 nA, shown under 1 s -1086, from 1 s -1063; worst
+  30-60 ms  n  17 | median    7282 ->    3339 | 90 %   498742 ->   452728 | worst  3056215 ->  30113
+  60-100    n  17 | median    2871 ->    1903 | 90 %    16717 ->     7894 | worst    23648 ->    416
+  100-200   n  17 | median    1385 ->     450 | 90 %     8007 ->     2664 | worst    10873 ->    124
+  200-400   n  17 | median     423 ->     189 | 90 %     1322 ->     1126 | worst     1323 ->     11
+  400-700   n  17 | median     101 ->     137 | 90 %      692 ->      763 | worst     1123 ->     11
+  0.7-1 s   n  17 | median     126 ->     117 | 90 %      591 ->      601 | worst     1137 ->     11
+-- 10  ALL: worst spike -19453 nA, shown under 1 s -16955, from 1 s -999; wor || ALL: worst spike -1245 nA, shown under 1 s -1149, from 1 s -997; worst
+  30-60 ms  n   6 | median 2529421 -> 2491215 | 90 %  6835123 ->  6697283 | worst  6835123 ->  66972
+  60-100    n   6 | median   22486 ->   38661 | 90 %  3957674 ->  3925394 | worst  3957674 ->  39253
+  100-200   n   6 | median    1651 ->    1864 | 90 %    38384 ->    62071 | worst    38384 ->    620
+  200-400   n   6 | median    1591 ->     671 | 90 %    11611 ->    16040 | worst    11611 ->    160
+  400-700   n   6 | median    1467 ->     997 | 90 %     2817 ->     2391 | worst     2817 ->     23
+  0.7-1 s   n   6 | median     543 ->     506 | 90 %     1231 ->     1174 | worst     1231 ->     11
+-- 11  ALL: worst spike -951 nA, shown under 1 s -685, from 1 s -78; worst pl || ALL: worst spike -348 nA, shown under 1 s 258, from 1 s -77; worst pla
+  30-60 ms  n  60 | median    1350 ->     743 | 90 %     3058 ->     1693 | worst    19687 ->    177
+  60-100    n  60 | median    1594 ->     666 | 90 %     2215 ->      894 | worst     2610 ->     10
+  100-200   n  60 | median     690 ->     258 | 90 %     1177 ->      461 | worst     1417 ->      7
+  200-400   n  60 | median     137 ->      99 | 90 %      313 ->      255 | worst      351 ->      2
+  400-700   n  60 | median      56 ->      52 | 90 %      155 ->      175 | worst      195 ->      2
+  0.7-1 s   n  60 | median      32 ->      32 | 90 %      130 ->      132 | worst      156 ->      1
+-- 12  ALL: worst spike -11529 nA, shown under 1 s -10141, from 1 s 1144; wor || ALL: worst spike 1352 nA, shown under 1 s 1158, from 1 s 1144; worst p
+  30-60 ms  n  17 | median    5273 ->    2424 | 90 %   558149 ->   511286 | worst  3008611 ->  29644
+  60-100    n  17 | median    2102 ->    1107 | 90 %    17887 ->     7822 | worst    22987 ->    411
+  100-200   n  17 | median    1268 ->     387 | 90 %     8427 ->     2299 | worst    11364 ->    123
+  200-400   n  17 | median     614 ->     374 | 90 %     1416 ->     1155 | worst     1435 ->     13
+  400-700   n  17 | median     134 ->     235 | 90 %     1077 ->     1097 | worst     1142 ->     11
+  0.7-1 s   n  17 | median     129 ->     134 | 90 %     1075 ->     1077 | worst     1133 ->     11
+=== b 0,0,0,11798,11321,-1603
+-- casesA  ALL: worst spike -1732248 nA, shown under 1 s -1734208, from 1 s -1180 || ALL: worst spike -1695991 nA, shown under 1 s -1696761, from 1 s -1177
+  30-60 ms  n 166 | median    5945 ->    5543 | 90 %  1110200 ->  1076590 | worst  6813881 ->  66528
+  60-100    n 157 | median   31444 ->   33369 | 90 %   848798 ->   834102 | worst  5727230 ->  56498
+  100-200   n  44 | median    1373 ->     764 | 90 %    28122 ->    39995 | worst  4136162 ->  40712
+  200-400   n  36 | median     466 ->     638 | 90 %     6356 ->     9399 | worst   872302 ->   8608
+  400-700   n  36 | median     204 ->     215 | 90 %      893 ->     1056 | worst     6261 ->     58
+  0.7-1 s   n  36 | median     107 ->     124 | 90 %      655 ->      684 | worst     2107 ->     20
+-- casesB  ALL: worst spike -13014 nA, shown under 1 s -12540, from 1 s 770; wors || ALL: worst spike 4046 nA, shown under 1 s 3436, from 1 s -815; worst p
+  30-60 ms  n  77 | median   17082 ->   12216 | 90 %  6412404 ->  6277263 | worst  6833629 ->  66714
+  60-100    n  76 | median    5041 ->    2889 | 90 %  4393892 ->  4325605 | worst  5746611 ->  56683
+  100-200   n  75 | median    3208 ->    1844 | 90 %    23648 ->    59578 | worst  2207407 ->  21622
+  200-400   n  75 | median    1248 ->     799 | 90 %     4844 ->     8732 | worst   850302 ->   8316
+  400-700   n  64 | median     451 ->     457 | 90 %     1964 ->     2157 | worst     2524 ->     27
+  0.7-1 s   n  64 | median     243 ->     254 | 90 %     1129 ->     1139 | worst     1668 ->     16
+-- casesR  ALL: worst spike -10915 nA, shown under 1 s -9770, from 1 s -632; wors || ALL: worst spike -1715 nA, shown under 1 s -1534, from 1 s -621; worst
+  30-60 ms  n  35 | median  186330 ->  180668 | 90 %  6503263 ->  6364929 | worst  6515677 ->  63762
+  60-100    n  35 | median   13433 ->    2617 | 90 %  4905197 ->  4843858 | worst  4981458 ->  49187
+  100-200   n  35 | median    3141 ->    1085 | 90 %    43718 ->    81993 | worst    47861 ->    859
+  200-400   n  35 | median     869 ->     279 | 90 %    12599 ->    17982 | worst    12787 ->    180
+  400-700   n  35 | median     439 ->     292 | 90 %     3289 ->     2893 | worst     3372 ->     29
+  0.7-1 s   n  35 | median     217 ->     198 | 90 %     1205 ->     1148 | worst     1237 ->     11
+-- spike1  ALL: worst spike -1733 nA, shown under 1 s -4225, from 1 s -210; worst || ALL: worst spike -1550 nA, shown under 1 s 1768, from 1 s -164; worst 
+  30-60 ms  n  81 | median    2489 ->    4105 | 90 %  6590110 ->  6445155 | worst  6613435 ->  64672
+  60-100    n  81 | median    2111 ->    2703 | 90 %  1091383 ->  1079224 | worst  5300581 ->  52327
+  100-200   n  71 | median    1047 ->    2163 | 90 %    14926 ->    19286 | worst   738566 ->   7684
+  200-400   n  44 | median     485 ->     295 | 90 %     1110 ->      564 | worst    20216 ->    279
+  400-700   n   2 | median    6039 ->    5642 | 90 %     6039 ->     5642 | worst     6039 ->     56
+  0.7-1 s   n   2 | median     291 ->     268 | 90 %      291 ->      268 | worst      291 ->      2
+-- 9  ALL: worst spike -10996 nA, shown under 1 s -10733, from 1 s -1064; wo || ALL: worst spike 1120 nA, shown under 1 s -1084, from 1 s -1064; worst
+  30-60 ms  n  17 | median    7282 ->    2620 | 90 %   498742 ->   444158 | worst  3056215 ->  29963
+  60-100    n  17 | median    2871 ->    2089 | 90 %    16717 ->     7931 | worst    23648 ->    406
+  100-200   n  17 | median    1385 ->     439 | 90 %     8007 ->     2610 | worst    10873 ->    124
+  200-400   n  17 | median     423 ->     155 | 90 %     1322 ->     1114 | worst     1323 ->     11
+  400-700   n  17 | median     101 ->     120 | 90 %      692 ->      754 | worst     1123 ->     11
+  0.7-1 s   n  17 | median     126 ->     117 | 90 %      591 ->      599 | worst     1137 ->     11
+-- 10  ALL: worst spike -19453 nA, shown under 1 s -16955, from 1 s -999; wor || ALL: worst spike -1239 nA, shown under 1 s -1147, from 1 s -997; worst
+  30-60 ms  n   6 | median 2529421 -> 2478103 | 90 %  6835123 ->  6673022 | worst  6835123 ->  66730
+  60-100    n   6 | median   22486 ->   37820 | 90 %  3957674 ->  3908383 | worst  3957674 ->  39083
+  100-200   n   6 | median    1651 ->    2068 | 90 %    38384 ->    61461 | worst    38384 ->    614
+  200-400   n   6 | median    1591 ->     641 | 90 %    11611 ->    16079 | worst    11611 ->    160
+  400-700   n   6 | median    1467 ->    1050 | 90 %     2817 ->     2454 | worst     2817 ->     24
+  0.7-1 s   n   6 | median     543 ->     510 | 90 %     1231 ->     1178 | worst     1231 ->     11
+-- 11  ALL: worst spike -951 nA, shown under 1 s -685, from 1 s -78; worst pl || ALL: worst spike -354 nA, shown under 1 s 262, from 1 s -78; worst pla
+  30-60 ms  n  60 | median    1350 ->     592 | 90 %     3058 ->     1242 | worst    19687 ->    175
+  60-100    n  60 | median    1594 ->     681 | 90 %     2215 ->      910 | worst     2610 ->     10
+  100-200   n  60 | median     690 ->     248 | 90 %     1177 ->      451 | worst     1417 ->      6
+  200-400   n  60 | median     137 ->     103 | 90 %      313 ->      251 | worst      351 ->      2
+  400-700   n  60 | median      56 ->      50 | 90 %      155 ->      172 | worst      195 ->      2
+  0.7-1 s   n  60 | median      32 ->      32 | 90 %      130 ->      132 | worst      156 ->      1
+-- 12  ALL: worst spike -11529 nA, shown under 1 s -10141, from 1 s 1144; wor || ALL: worst spike 1306 nA, shown under 1 s 1156, from 1 s 1144; worst p
+  30-60 ms  n  17 | median    5273 ->    3381 | 90 %   558149 ->   502566 | worst  3008611 ->  29495
+  60-100    n  17 | median    2102 ->    1244 | 90 %    17887 ->     7858 | worst    22987 ->    401
+  100-200   n  17 | median    1268 ->     425 | 90 %     8427 ->     2245 | worst    11364 ->    123
+  200-400   n  17 | median     614 ->     363 | 90 %     1416 ->     1139 | worst     1435 ->     12
+  400-700   n  17 | median     134 ->     237 | 90 %     1077 ->     1095 | worst     1142 ->     11
+  0.7-1 s   n  17 | median     129 ->     133 | 90 %     1075 ->     1077 | worst     1133 ->     11
