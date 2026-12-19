@@ -93,7 +93,7 @@ inline uint16_t    g_emptyX = 3u;   /* 'cal empty <times>' on the bench, not sav
  * must not, they read -260 nA with it [V] zdeep-x1-z3-from5 */
 constexpr uint8_t  kEmptySlow = 5u;
 inline uint16_t    g_emptyS = 0u;   /* 'cal empty <square> <slow>' on the bench, not saved; 0 = off */
-inline int32_t     g_soakPm[2] = {kSoakUpPm, kSoakDownPm};   /* 'cal soak <up> <down>' on the bench, 0 = off, not saved */
+inline int32_t     g_soakPm[2] = {0, 0};   /* off (owner 12-19: the reading is never held to cover a model error); 'cal soak <up> <down>' on the bench, not saved */
 
 struct Model {
     int32_t v[kN];      /* branch voltages, uV x 64 */
