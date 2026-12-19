@@ -1288,6 +1288,7 @@ bool zeroKnown(Rng r)
 
 PA_COLD Ladder::Status begin()
 {
+    setDefaults();   /* clears the live zero: before it is taken back */
     if (s_zlKeep == nullptr) {   /* the live zero of before the reset */
         s_zlKeep  = Retain::zlive();
         s_zlKeepN = Retain::zliveN();
@@ -1296,7 +1297,6 @@ PA_COLD Ladder::Status begin()
             s_zlN[r]   = s_zlKeepN[r] > CFG_ZLIVE_FAST_N ? CFG_ZLIVE_FAST_N : s_zlKeepN[r];
         }
     }
-    setDefaults();
     s_calDone = false;
     Store::load(s_rec, onCal);
     return Ladder::WAIT;

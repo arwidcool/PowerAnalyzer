@@ -67,6 +67,7 @@ constexpr int32_t  kCalmNa      = 100;   /* the newest readings within this and 
  * part that rises g_lowUv over the first 2.1 V (a parabola, flat from there on) and none above: steps over 2.1 V stay as fitted. */
 constexpr uint32_t kJumpLoMv = 3200u;   /* the INA bias jump (3.283 to 3.296 V) with room for OUT+ on its way */
 constexpr uint32_t kJumpHiMv = 3400u;
+constexpr uint32_t kJumpHoldUs = 300000u;   /* OUT+ smoothed over 16 steps, then settled steps: the side is read well inside this */
 constexpr uint32_t kLowShift = 21u;   /* 2.097 V */
 constexpr int32_t  kLowUv    = 330000;   /* off -> 2 V: +225 nA at 0.5 to 1 s without it, about +20 with [V] zon-5, 26.222 */
 inline int32_t     g_lowUv   = kLowUv;   /* 'cal low <uV>' on the bench, not saved */
@@ -241,6 +242,7 @@ struct Clean {
     int32_t  slack[kSlack];
     uint32_t n;                 /* steps outside the band */
     uint32_t after;
+    uint32_t jumpUs;            /* near 3.29 V: time left until the INA's side is read */
     int32_t  recent;            /* the last clean readings, 16 ms */
     int32_t  ref;               /* ... when the step began, and OUT+ then, mV */
     uint32_t refMv;
@@ -376,7 +378,13 @@ struct Clean {
         }
         /* near 3.29 V the INA's bias jumps 45 uA and its side is only known once OUT+ stands still: a setpoint resting
          * 0.1 s in the band read +30 uA, and the tracker then held +1.4 uA as a load for the whole sweep [V] 26.228 */
-        const bool jump = ramp && mv > kJumpLoMv && mv < kJumpHiMv;
+        if (mv > kJumpLoMv && mv < kJumpHiMv) {   /* resting there the ramp ends before the side is read: -10 uA shown, and the
+                                                    * next step held it as the DUT's current [V] zsweep-2 */
+            jumpUs = ramp || m.moveUv != 0 ? kJumpHoldUs : (jumpUs > dtUs ? jumpUs - dtUs : 0u);
+        } else {
+            jumpUs = 0u;
+        }
+        const bool jump = jumpUs != 0u;
         if (!have || clip || jump || (ramp && (after != 0u || mixed))) {
             na     = hold;
             lastNa = have && !clip ? iNa : hold + m.na;   /* what went through the shunt */

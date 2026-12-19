@@ -51,7 +51,7 @@ Facts that decide placement:
 | DTCM, V5F data | RAM (v5f) | 255 KB | 212 KB (83.2 %) | 43 KB | S12 acquisition 88 KB (below), Ethernet 12-16: stream send ring 32 KB (`s_netStreamTx`), frame buffers 24 KB, connections; debug UART TX 8 KB, USB 6.5 KB |
 | Shared, V3F code | RAM_CODE (v3f) | 64 KB | 22 KB (34.9 %) | 42 KB | Frame, Gfx, Home, Panel, SdCard, Play |
 | Shared, V3F data | RAM (v3f) | 447 KB | 357 KB (79.8 %) | 90 KB | SD clip ring 240 KB (`s_playRing`, 12-16, 27 ms of 30 fps), band buffers 60 KB, font pack 48 KB |
-| Shared, RETAIN | 0x2017FD00 | 496 B | 308 B | | kept over resets |
+| Shared, RETAIN | 0x2017FD00 | 496 B | 332 B | | kept over resets |
 | Shared, loader request | 0x2017FEF0 | 16 B | 8 B | | `update` asks the loader to stay; survives a reset |
 | Shared, MAILBOX | 0x2017FF00 | 256 B | 236 B | | cross-core interface |
 
