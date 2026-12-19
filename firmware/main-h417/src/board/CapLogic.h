@@ -284,7 +284,14 @@ struct Clean {
     void anchor()
     {
         const int32_t calm = calmNa();
-        ref  = mag(recent - calm) <= kCalmNa + jit() ? calm : recent;
+        int32_t now = mag(recent - calm) <= kCalmNa + jit() ? calm : recent;
+        /* the band of the step before is still open: what was shown differs from the held value by soak that is on its
+         * way out, not by the DUT. Taken as the new value it stepped the level up 30 to 60 nA at every visit to 0 V
+         * [V] 26.238, zreplay-9, -15. A change larger than the band is the DUT's and is taken */
+        if (held && soak != 0 && mag(now - ref) <= soak) {
+            now = ref;
+        }
+        ref  = now;
         hold = ref;
         held = true;
         /* the ratio belongs to the band and the held value before: both are new. Kept, it met a band of tens of uA at the
