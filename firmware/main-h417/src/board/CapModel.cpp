@@ -121,8 +121,11 @@ void CapModel::task()
      * 10 V step in three still left -2.9 uA [V] 26.214. Only in a ramp: the step tracker holds nothing outside one. */
     const bool           settle   = top != 2u && s_fromHigh != 0u;
     s_fromHigh                    = top == 2u ? (uint8_t)CFG_CAP_RECOVER : (uint8_t)(s_fromHigh != 0u ? s_fromHigh - 1u : 0u);
-    if (!source && uv > CFG_CAP_EMPTY_UV) {   /* LDO off, the capacitor still full: nothing can reach the DUT */
-        s_d = {};
+    if (!source) {   /* LDO off: nothing can reach the DUT, so its current is 0 and the next switch-on starts from 0. Stepped
+                      * on what the capacitor gives back, the tracker took that as the DUT's current before the step [V] 26.252 */
+        const int32_t jit = s_d.jitQ8;   /* the noise of the readings stays known */
+        s_d       = {};
+        s_d.jitQ8 = jit;
     } else {
         s_d.step(na, have, low, mixed || charge || settle, moving, s_c,
                  {kBand[top > s_top ? top : s_top], CFG_CAP_BAND_PM, CFG_CAP_BAND_ACC_PM, {CFG_CAP_SLACK_NA_V}, CFG_CAP_ARM_NA,

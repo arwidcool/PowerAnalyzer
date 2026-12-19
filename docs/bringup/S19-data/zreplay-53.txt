@@ -1,0 +1,5 @@
+fault before: 0,"No fault"
+  83.8 s    4.350 V      -214 nA
+  83.9 s    4.350 V      -202 nA
+readings 1059, over 200 nA: 2, over 1.5 uA: 0, worst -214 nA
+fault after: 0,"No fault"  17:39:58

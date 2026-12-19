@@ -90,3 +90,7 @@
 10:07:55 reboot 1  back after  4.4 s  pin rms mV: OUT+ 0.148, 24 V 0.527, LOW 0.788 (mean 38.18) -> normal
 10:13:01 N1014            back after 0.8 s
 10:13:05 N1014            pin rms mV: OUT+ 0.150, 24 V 0.542, LOW 0.794 (mean 37.99) -> normal | 78,0.1.0+af8dd8a-dirty
+17:16:24 b1717            back after 0.8 s
+17:16:28 b1717            pin rms mV: OUT+ 0.142, 24 V 0.528, LOW 0.798 (mean 38.75) -> normal | 78,0.1.0+1fe19f1-dirty
+17:32:36 b1735            back after 3.4 s
+17:32:40 b1735            pin rms mV: OUT+ 0.142, 24 V 0.571, LOW 0.791 (mean 38.71) -> normal | 78,0.1.0+1fe19f1-dirty

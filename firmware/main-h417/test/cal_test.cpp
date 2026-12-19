@@ -154,6 +154,7 @@ int main()
 
     /* output capacitor: steps against the exact curve, 1 ms steps and one long gap */
     {
+        CapLogic::g_emptyX = 0u;   /* the plain branches: the faster loss under 0.2 V is the board's default, not this curve */
         static const int16_t nf[CapLogic::kNf] = {538, 538, 533, 533, 802, 802, 694, 694, 761, 761, 471, 471, 0, 0, 0, 0, 4700};   /* up = down */
         for (int gap = 0; gap < 2; gap++) {
             CapLogic::Model m{};

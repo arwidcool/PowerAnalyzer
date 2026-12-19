@@ -84,7 +84,8 @@ inline int16_t     g_lowQ8[kN] = {256, 256, 256, 256, 256, 256, 256, 256};   /* 
  * counted as current. It grows with the square of what the branch holds (1.2 x at 13.2 V, 0.12 x at 5 V): the same from
  * 5 V needs none, a plain factor read -260 nA there [V] zdeep-x1-z3-from5 */
 constexpr int32_t  kEmptyUv = 200000;
-inline uint16_t    g_emptyX = 0u;   /* 'cal empty <times>' on the bench, not saved; 0 = off */
+inline uint16_t    g_emptyX = 3u;   /* 'cal empty <times>' on the bench, not saved; 0 = off. 3: 11.4 V, 2 s off, on at 5 V reads -15 to +14 nA
+                                    * from 1 s on, +237 to +510 without [V] 26.253, zrestart-1 and -3 */
 /* ... and the slow branches (6 s on) and the tail row this many times faster whatever they hold: after 30 s off the
  * reading at 5 V rose to +110 nA in 14 s and stood at +150 after the next visits [V] 26.247, zreplay-40; the fast ones
  * must not, they read -260 nA with it [V] zdeep-x1-z3-from5 */
@@ -178,7 +179,8 @@ struct Model {
             dq += (int64_t)(vt[j] - v0) * w;
             dg[vt[j] < v0 ? 1 : 0] += (int64_t)(dv > rest ? dv - rest : 0) * (w < 0 ? -w : w);
         }
-        if ((g_emptyX != 0u || g_emptyS != 0u) && outUv < kEmptyUv) {
+        if (!source && (g_emptyX != 0u || g_emptyS != 0u) && outUv < kEmptyUv) {   /* only with the LDO off: with it on the full-scale
+                                                                                      * test read 6 and 7 of 1056 over 200 nA, 4 without [V] 26.253 */
             for (uint8_t k = 0u; k < kN; k++) {
                 const int64_t  h = v[k] >> 16;
                 const uint64_t a = (((uint64_t)kPerUs[k] * dtUs * g_emptyX) >> 8) * (uint64_t)((h * h) >> 20) +
