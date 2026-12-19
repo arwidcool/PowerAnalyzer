@@ -5,6 +5,7 @@
  * a dwell under 8 s takes it from the long dwells around its voltage. Between two dwells along OUT+.
  * Per step: the worst 0.1 s mean shown in the first 1.5 s, then by time after the step what is shown, the plain reading
  * (less the model, no step tracker) and the plain one as a share of the model's gross soak current.
+ * CAPRAW_DUMP set: the model's current per ms goes to <cap.bin>.model.csv.
  * load: a made-up DUT current from <ms> after step <step> on, to see that it shows. */
 #include <math.h>
 #include <stdio.h>
@@ -161,6 +162,10 @@ int main(int argc, char **argv)
     double tW[32] = {}, tS[32] = {}, tSpike = 0; int tN[32] = {}, tSteps = 0;   /* steps between two dwells of 15 s or more: their levels can be trusted */
     for (Cap &c : caps) {
         Run r; run(c, nf, r, showStep, showMs, showEvery, loadNa, loadStep, loadMs);
+        if (getenv("CAPRAW_DUMP")) {   /* the model's current per ms beside the record: <cap.bin>.model.csv, 'uV,nA' */
+            FILE *d = fopen((c.bin + ".model.csv").c_str(), "w");
+            if (d) { for (int i = 0; i < c.N; i++) fprintf(d, "%d,%d\n", c.uv[i], r.na[i]); fclose(d); }
+        }
         if (showStep >= 0) continue;
         printf("%s  soak %d,%d/1000  steps %d\n", c.bin.c_str(), CapLogic::g_soakPm[0], CapLogic::g_soakPm[1], (int)c.steps.size());
         printf("step              spike at ms | from ms:");
