@@ -66,7 +66,8 @@ constexpr int32_t  kCalmNa      = 100;   /* the newest readings within this and 
  * and +27 at 8 to 12 s, 2 -> 0.5 V -74 and -22, the same after 40 s or 12 min off [V] zon-1, 26.221. So the curve gets a
  * part that rises g_lowUv over the first 2.1 V (a parabola, flat from there on) and none above: steps over 2.1 V stay as fitted. */
 constexpr uint32_t kLowShift = 21u;   /* 2.097 V */
-inline int32_t     g_lowUv   = 0;     /* 'cal low <uV>' on the bench, 0 = off, not saved */
+constexpr int32_t  kLowUv    = 330000;   /* off -> 2 V: +225 nA at 0.5 to 1 s without it, about +20 with [V] zon-5, 26.222 */
+inline int32_t     g_lowUv   = kLowUv;   /* 'cal low <uV>' on the bench, not saved */
 inline int32_t     g_soakPm[2] = {kSoakUpPm, kSoakDownPm};   /* 'cal soak <up> <down>' on the bench, 0 = off, not saved */
 
 struct Model {

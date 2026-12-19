@@ -13,6 +13,7 @@ static int fails;
 
 int main()
 {
+    CapLogic::g_lowUv = 0;   /* the references here are the fitted model without the low-voltage part (bench: zon-5, 26.222) */
     /* identity: all-zero map returns x exactly, over the whole range */
     const Lin id = {0, 0};
     for (int32_t x = -3000000; x <= 70000000; x += 12347) {
