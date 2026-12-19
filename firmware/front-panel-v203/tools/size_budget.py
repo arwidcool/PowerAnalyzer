@@ -96,8 +96,8 @@ if __name__ == "__main__" and len(sys.argv) > 1 and sys.argv[1].endswith(".elf")
 try:
     Import("env")  # noqa: F821 - PlatformIO SCons
 
-    def _after(source, target, env):  # noqa: ARG001
-        if not check(str(source[0])):
+    def _after(target, source, env):  # noqa: ARG001 - SCons: target is the ELF, source its objects
+        if not check(str(target[0])):
             env.Exit(1)
 
     env.AddPostAction("$BUILD_DIR/${PROGNAME}.elf", _after)  # noqa: F821

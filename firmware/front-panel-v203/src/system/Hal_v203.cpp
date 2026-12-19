@@ -111,4 +111,4 @@ extern "C" void HardFault_Handler(void)
     for (;;) {}   /* fw-rules: allow(spin) unreachable: the reset request above never returns */
 }
 
-extern "C" void NMI_Handler(void) __attribute__((alias("HardFault_Handler")));
+/* NMI_Handler is in board/Clock.cpp: the clock security system. */

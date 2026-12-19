@@ -3,6 +3,7 @@
 #include "board_config.h"
 #include "board_faults.h"
 #include "pa_cold.h"
+#include "pa_irq.h"
 #include "system/Arduino_v203.h"
 #include "system/DbgUart_v203.h"
 #include "system/Debug.h"
@@ -19,8 +20,9 @@ namespace {
 enum class State : uint8_t { Idle, WaitHse, WaitPll, WaitTx, Done, Failed };
 
 State    s_state = State::Idle;
-bool     s_onPll;
-bool     s_hseLost;
+volatile bool s_onPll;
+volatile bool s_hseLost;   /* set by the NMI: the clock security system moved SYSCLK back to HSI */
+bool          s_hseRaised;
 
 bool onPll() { return (RCC->CFGR0 & RCC_SWS) == RCC_SWS_PLL; }
 
@@ -36,18 +38,35 @@ void switchToPll()
     DbgUart::rebaud(CFG_HCLK_HZ / CFG_PCLK1_DIV);
     tickRetune(CFG_HCLK_HZ);
     s_onPll = true;
+    RCC->CTLR |= RCC_CSSON;   /* RM clock security system: on an HSE failure the hardware falls back to HSI and raises the NMI below */
     __asm volatile("csrw 0x800, %0" : : "r"(g));
 }
 
 }  // namespace
 
+/*
+ * NMI_Handler - the clock security system (RM, RCC chapter): the crystal stopped, the hardware has already switched SYSCLK to
+ * HSI and turned HSE and the PLL off. Bus dividers back to /1 so every clock is HSI 8 MHz, the console divider and the
+ * tick follow, and task() logs the fault. Any other NMI is a fault: reset, as a HardFault.
+ */
+extern "C" void NMI_Handler(void) PA_IRQ;
+extern "C" void NMI_Handler(void)
+{
+    if (RCC->INTR & RCC_CSSF) {
+        RCC->INTR |= RCC_CSSC;
+        RCC->CFGR0 &= ~(RCC_HPRE | RCC_PPRE1 | RCC_PPRE2);
+        DbgUart::rebaud(CFG_HSI_HZ);
+        tickRetune(CFG_HSI_HZ);
+        s_onPll   = false;
+        s_hseLost = true;
+        return;
+    }
+    NVIC_SystemReset();
+}
+
 PA_COLD Ladder::Status Clock::begin()
 {
-    if (onPll()) {   /* a warm restart that kept the PLL: nothing to do */
-        s_state = State::Done;
-        s_onPll = true;
-        return Ladder::OK;
-    }
+    /* SystemInit() has put SYSCLK on HSI and turned HSE, the PLL and CSS off on every reset, warm or cold. */
     RCC->CTLR |= RCC_HSEON;
     s_state = State::WaitHse;
     return Ladder::WAIT;
@@ -96,8 +115,8 @@ PA_COLD Ladder::Status Clock::verify(char *detail, size_t n)
 
 void Clock::task()
 {
-    if (s_onPll && !s_hseLost && (RCC->CTLR & RCC_HSERDY) == 0u) {
-        s_hseLost = true;
+    if (s_hseLost && !s_hseRaised) {
+        s_hseRaised = true;
         Fault::raise(FAULT_HSE_LOST, (uint16_t)(millis() / 1000u));
     }
 }
@@ -108,9 +127,9 @@ uint32_t Clock::pclk2Hz() { return s_onPll ? CFG_HCLK_HZ / CFG_PCLK2_DIV : CFG_H
 
 PA_COLD static void cmdClock(uint8_t, char **)
 {
-    Debug::printf("  SYSCLK %lu Hz  PCLK1 %lu  PCLK2 %lu  HSE %s  PLL %s  tick polled %lu\r\n",
+    Debug::printf("  SYSCLK %lu Hz  PCLK1 %lu  PCLK2 %lu  HSE %s  PLL %s  CSS %s  tick polled %lu\r\n",
                   (unsigned long)Clock::hclkHz(), (unsigned long)Clock::pclk1Hz(), (unsigned long)Clock::pclk2Hz(),
-                  (RCC->CTLR & RCC_HSERDY) ? "ready" : "off", (RCC->CTLR & RCC_PLLRDY) ? "locked" : "off",
+                  (RCC->CTLR & RCC_HSERDY) ? "ready" : "off", (RCC->CTLR & RCC_PLLRDY) ? "locked" : "off", (RCC->CTLR & RCC_CSSON) ? "on" : "off",
                   (unsigned long)tickPolled());
 }
 

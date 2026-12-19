@@ -7,5 +7,5 @@
 #include <stdint.h>
 
 enum FaultCode : uint8_t {
-    FAULT_HSE_LOST = 32,   /* HSE ready flag dropped at run time; arg = seconds up */
+    FAULT_HSE_LOST = 32,   /* crystal stopped: CSS moved every clock to HSI 8 MHz; arg = seconds up */
 };
