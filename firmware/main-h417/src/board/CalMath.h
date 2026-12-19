@@ -119,8 +119,18 @@ inline int32_t lerpRound(int32_t dz, uint32_t d, uint32_t span)
  * points, rounded. zeroLoad() cuts OUT+ to whole mV and the result to whole units: 16 nA steps and up to 10 nA per mV
  * where the board's own draw is steep, so the zero jumped with the last mV [V] 26.199. No line across segment 'jump'
  * (0xFFFF: none): its lower point holds, as before. */
+/* What the line between two points leaves: sag at the middle, skew leaning it to the lower (+) or upper (-) point.
+ * 0 on both points. d of span along the segment. */
+inline int32_t archNa(int32_t sag, int32_t skew, uint32_t d, uint32_t span)
+{
+    const int32_t t = lerpRound(4096, d, span);            /* 0 to 4096 */
+    const int32_t p = (4 * t * (4096 - t) + 2048) >> 12;   /* 4096 at the middle */
+    return (sag * p + (((skew * p) >> 6) * (4096 - 2 * t) >> 6) + 2048) >> 12;
+}
+
+/* arch: sag and skew of each segment, in archUnit nA, or nullptr. */
 inline int32_t zeroLoadNaUv(const uint16_t *axis, const int16_t *val, const int16_t *fine, int32_t unit, uint16_t n, uint16_t jump,
-                            uint32_t uv)
+                            uint32_t uv, const int8_t *arch = nullptr, int32_t archUnit = 0)
 {
     if (n == 0u) {
         return 0;
@@ -136,7 +146,9 @@ inline int32_t zeroLoadNaUv(const uint16_t *axis, const int16_t *val, const int1
         return z0;
     }
     const int32_t z1 = (int32_t)val[i + 1u] * unit + (fine ? fine[i + 1u] : 0);
-    return z0 + lerpRound(z1 - z0, uv - a0, ((uint32_t)axis[i + 1u] - axis[i]) * 1000u);
+    const uint32_t span = ((uint32_t)axis[i + 1u] - axis[i]) * 1000u;
+    return z0 + lerpRound(z1 - z0, uv - a0, span) +
+           (arch ? archNa(arch[2u * i] * archUnit, arch[2u * i + 1u] * archUnit, uv - a0, span) : 0);
 }
 
 /* table over the DAC code, one point per 2^shift codes: linear between points, flat past the end */

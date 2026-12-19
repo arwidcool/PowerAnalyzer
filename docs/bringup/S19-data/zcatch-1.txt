@@ -96,3 +96,5 @@
 17:32:40 b1735            pin rms mV: OUT+ 0.142, 24 V 0.571, LOW 0.791 (mean 38.71) -> normal | 78,0.1.0+1fe19f1-dirty
 17:56:16 b1810            back after 0.8 s
 17:56:20 b1810            pin rms mV: OUT+ 0.142, 24 V 0.534, LOW 0.796 (mean 38.73) -> normal | 78,0.1.0+910ae11-dirty
+18:31:01 b1930            back after 3.4 s
+18:31:06 b1930            pin rms mV: OUT+ 0.148, 24 V 0.544, LOW 0.788 (mean 38.41) -> normal | 78,0.1.0+972e4e9-dirty

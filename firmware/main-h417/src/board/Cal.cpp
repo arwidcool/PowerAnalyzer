@@ -90,6 +90,12 @@ struct ZTab {
     uint16_t n;
     int16_t  f[CFG_CAL_ZF_N];
 };
+/* LOW zero arch table: what the line between two zero-load points leaves, per segment (sag, skew), CFG_CAL_ZARC_UNIT_NA */
+struct ZArc {
+    uint16_t n;
+    int8_t   a[2u * CFG_CAL_ZF_N];
+};
+static_assert(CFG_ZARC_ADDR_A + sizeof(ZArc) + 16u <= CFG_ZARC_ADDR_B && CFG_ZARC_ADDR_B + sizeof(ZArc) + 16u <= CFG_CAL_ADDR_A, "arch");
 static_assert(CFG_CAL_ADDR_A + sizeof(Data) + 16u <= CFG_ZTAB_ADDR_A && CFG_ZTAB_ADDR_A + sizeof(ZTab) + 16u <= CFG_LTAB_ADDR_A, "fine A");
 static_assert(CFG_CAL_ADDR_B + sizeof(Data) + 16u <= CFG_ZTAB_ADDR_B && CFG_ZTAB_ADDR_B + sizeof(ZTab) + 16u <= CFG_LTAB_ADDR_B, "fine B");
 static_assert(CFG_LTAB_ADDR_B + sizeof(ATab) + 16u <= CFG_CTAB_ADDR_B && CFG_CTAB_ADDR_B + sizeof(CTab) + 16u <= CFG_SET_ADDR_A, "capacitor model B");
@@ -101,6 +107,8 @@ ATab        s_lt;                           /* fast ADC, LDO_VOLT: what its line
 CTab        s_ct;                           /* the output capacitor */
 ZTab        s_zf;                           /* LOW zero, fine */
 bool        s_zfOn;
+ZArc        s_za;                           /* LOW zero, arches between the points */
+bool        s_zaOn;
 /* Live zero (LOW): what the board itself still draws after the tables, learned while K1 is open, when nothing can
  * reach the posts, so the true current is 0. One value per range for every voltage, nA x 256, RAM only: the draw moves
  * 40-200 nA as a whole between power-ups and over minutes, while its shape over 0.5-15 V stays (flat within 20 nA after
@@ -130,6 +138,8 @@ Store::Rec  s_crec = {{CFG_CTAB_ADDR_A, CFG_CTAB_ADDR_B}, CFG_CTAB_MAGIC, CFG_VT
                       Store::None};
 Store::Rec  s_zrec = {{CFG_ZTAB_ADDR_A, CFG_ZTAB_ADDR_B}, CFG_ZTAB_MAGIC, CFG_VTAB_VER, sizeof(ZTab), (uint8_t *)&s_zf, 0u, 0u,
                       Store::None};
+Store::Rec  s_zarec = {{CFG_ZARC_ADDR_A, CFG_ZARC_ADDR_B}, CFG_ZARC_MAGIC, CFG_VTAB_VER, sizeof(ZArc), (uint8_t *)&s_za, 0u, 0u,
+                       Store::None};
 bool        s_calDone;
 int32_t     s_az[3];                        /* auto-zero: moves the zero-load curve. nA, high uA */
 
@@ -145,6 +155,7 @@ PA_COLD void derive()
     s_ltOn = s_lt.n == CFG_ATAB_N && s_lt.of.dg == s_d.ldo.dg && s_lt.of.o == s_d.ldo.o;
     s_ctOn = s_ct.n == CapLogic::kNf;
     s_zfOn = s_zf.n == s_d.zlN && s_d.zlN <= CFG_CAL_ZF_N;
+    s_zaOn = s_zfOn && s_za.n == s_d.zlN;
 }
 
 /* Zero-load points, mV. The INA240 input current bends from 2.4 V and jumps 45 uA in LOW near 3.284 V, where OUT+ passes
@@ -270,9 +281,21 @@ int32_t zeroLoadNa(uint8_t r, uint32_t uv)
     const int32_t post = Relay::k1Closed() ? (int32_t)((mv * CFG_POST_NA_PER_KV) / 1000000u) : 0;
     const uint16_t n = s_d.zlN > CFG_CAL_ZL_MAX ? 0u : s_d.zlN;
     if (r == Cal::Low) {
-        return CalMath::zeroLoadNaUv(s_d.zlV, s_d.zl[r], s_zfOn ? s_zf.f : nullptr, CFG_CAL_ZL_UNIT_NA, n, s_zlJ, uv) + zeroLiveNa(r, mv) + post;
+        return CalMath::zeroLoadNaUv(s_d.zlV, s_d.zl[r], s_zfOn ? s_zf.f : nullptr, CFG_CAL_ZL_UNIT_NA, n, s_zlJ, uv,
+                                     s_zaOn ? s_za.a : nullptr, CFG_CAL_ZARC_UNIT_NA) +
+               zeroLiveNa(r, mv) + post;
     }
     return CalMath::zeroLoad(s_d.zlV, s_d.zl[r], n, mv) * zlUnit(r) + zeroLiveNa(r, mv) + post;
+}
+
+PA_COLD void onZarc(Store::Rec &r)
+{
+    if (r.res != Store::Ok && r.res != Store::Part) {   /* none taken yet: the line alone, as before */
+        s_za.n = 0u;
+    }
+    derive();
+    s_calDone = true;
+    Settings::load(nullptr);
 }
 
 PA_COLD void onZtab(Store::Rec &r)
@@ -283,9 +306,7 @@ PA_COLD void onZtab(Store::Rec &r)
     } else if (r.res == Store::Blank) {
         s_zf.n = 0u;
     }
-    derive();
-    s_calDone = true;
-    Settings::load(nullptr);
+    Store::load(s_zarec, onZarc);
 }
 
 PA_COLD void onCtab(Store::Rec &r)
@@ -691,10 +712,21 @@ PA_COLD void showZl()
                   (unsigned long)s_zlSeen[0], (unsigned long)s_zlSeen[1], (unsigned long)s_zlSeen[2]);
 }
 
+PA_COLD void onSaveArc(Store::Rec &r)
+{
+    if (r.res == Store::Ok) {
+        Debug::printf("  za saved #%lu\r\n", (unsigned long)r.seq);
+    } else {
+        Debug::print("  save FAILED\r\n");
+        Fault::raise(FAULT_CAL, 4u, faultRuntimeSeverity(FAULT_CAL));
+    }
+}
+
 PA_COLD void onSaveZ(Store::Rec &r)
 {
     if (r.res == Store::Ok) {
         Debug::printf("  zf saved #%lu\r\n", (unsigned long)r.seq);
+        Store::save(s_zarec, onSaveArc);
     } else {
         Debug::print("  save FAILED\r\n");
         Fault::raise(FAULT_CAL, 4u, faultRuntimeSeverity(FAULT_CAL));
@@ -745,6 +777,15 @@ PA_COLD void onSaveV(Store::Rec &r)
     }
 }
 
+PA_COLD void onReloadArc(Store::Rec &r)
+{
+    if (r.res != Store::Ok && r.res != Store::Part) {
+        s_za.n = 0u;
+    }
+    derive();
+    Debug::printf("  za %s #%lu\r\n", s_zaOn ? "on" : "off", (unsigned long)r.seq);
+}
+
 PA_COLD void onReloadZ(Store::Rec &r)
 {
     if (r.res != Store::Ok && r.res != Store::Part) {
@@ -752,6 +793,7 @@ PA_COLD void onReloadZ(Store::Rec &r)
     }
     derive();
     Debug::printf("  zf %s #%lu\r\n", s_zfOn ? "on" : "off", (unsigned long)r.seq);
+    Store::load(s_zarec, onReloadArc);
 }
 
 PA_COLD void onReloadC(Store::Rec &r)
@@ -1089,6 +1131,39 @@ PA_COLD void cmdZf(uint8_t argc, char **argv)
     Debug::printf("  zf [%u] %ld nA at %lu mV\r\n", k, v, (unsigned long)s_d.zlV[k]);
 }
 
+/* 'cal za <k> <sag nA> <skew nA>': the arch of the segment from point k up. 'cal za': the ones set. 'cal za clear'. */
+PA_COLD void cmdZa(uint8_t argc, char **argv)
+{
+    if (argc == 3 && strcmp(argv[2], "clear") == 0) {
+        memset(&s_za, 0, sizeof(s_za));
+        derive();
+        Debug::print("  za cleared, not saved\r\n");
+        return;
+    }
+    if (argc < 5) {
+        for (uint16_t k = 0u; s_zaOn && k + 1u < s_d.zlN; k++) {
+            if (s_za.a[2u * k] != 0 || s_za.a[2u * k + 1u] != 0) {
+                Debug::printf("  za [%u] %u mV: sag %d, skew %d nA\r\n", (unsigned)k, (unsigned)s_d.zlV[k],
+                              s_za.a[2u * k] * CFG_CAL_ZARC_UNIT_NA, s_za.a[2u * k + 1u] * CFG_CAL_ZARC_UNIT_NA);
+            }
+        }
+        Debug::printf("  za %s. za <k> <sag nA> <skew nA> | clear\r\n", s_zaOn ? "on" : "off");
+        return;
+    }
+    char          *e1 = nullptr, *e2 = nullptr, *e3 = nullptr;
+    const unsigned k  = (unsigned)strtoul(argv[2], &e1, 0);
+    const long     g  = strtol(argv[3], &e2, 0) / CFG_CAL_ZARC_UNIT_NA, w = strtol(argv[4], &e3, 0) / CFG_CAL_ZARC_UNIT_NA;
+    if (*e1 != '\0' || *e2 != '\0' || *e3 != '\0' || !s_zfOn || k + 1u >= s_d.zlN || g > 127 || g < -127 || w > 127 || w < -127) {
+        Debug::print("  bad segment or value\r\n");
+        return;
+    }
+    s_za.a[2u * k]      = (int8_t)g;
+    s_za.a[2u * k + 1u] = (int8_t)w;
+    s_za.n              = s_d.zlN;
+    derive();
+    Debug::printf("  za [%u] %u mV: sag %ld, skew %ld nA\r\n", k, (unsigned)s_d.zlV[k], g * CFG_CAL_ZARC_UNIT_NA, w * CFG_CAL_ZARC_UNIT_NA);
+}
+
 /* One more zero-load point at its interpolated value: nothing reads differently until it is corrected with 'cal zf'.
  * The own draw is curved between the points at 4.8, 5.0 and 5.5 V: +208 nA at 5.2 V, 0 on the points [V] 26.249, zgap-2 */
 PA_COLD void cmdZlIns(uint8_t argc, char **argv)
@@ -1127,6 +1202,7 @@ PA_COLD void cmdZlIns(uint8_t argc, char **argv)
     for (uint8_t r = 0u; r < 3u; r++) s_d.zl[r][k] = (int16_t)v[r];
     s_d.zlN = (uint16_t)(n + 1u);
     s_zf.n  = s_d.zlN;
+    memset(&s_za, 0, sizeof(s_za));   /* the segments moved: the arches are measured again */
     derive();
     Debug::printf("  point %u at %u mV: low %ld nA, fine %ld, %u points, not saved\r\n", (unsigned)k, mv,
                   (long)v[0] * CFG_CAL_ZL_UNIT_NA, (long)fine, (unsigned)s_d.zlN);
@@ -1205,6 +1281,8 @@ PA_COLD void cmdCal(uint8_t argc, char **argv)
         cmdZlIns(argc, argv);
     } else if (strcmp(a, "zf") == 0) {
         cmdZf(argc, argv);
+    } else if (strcmp(a, "za") == 0) {
+        cmdZa(argc, argv);
     } else if (strcmp(a, "step") == 0) {
         cmdStep(argc, argv);
     } else if (strcmp(a, "dmm") == 0) {

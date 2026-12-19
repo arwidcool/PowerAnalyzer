@@ -1,0 +1,20 @@
+zero by voltage, band off, learn 0, 14 s a point, last 5 s; 18:09:57; SYST:FAUL? -> 0,"No fault"
+  0.5 V     +36 nA  spread   50
+  0.8 V     -71 nA  spread   58
+  1.0 V     +24 nA  spread   53
+  1.2 V    -288 nA  spread   54
+  1.5 V     +60 nA  spread   50
+  2.0 V     +54 nA  spread   75
+  2.5 V     +29 nA  spread   60
+  3.0 V     +78 nA  spread   71
+  4.0 V     +46 nA  spread   81
+  5.0 V      +0 nA  spread   84
+  6.5 V      -4 nA  spread   88
+  8.0 V     -19 nA  spread  139
+ 10.0 V      -7 nA  spread  153
+ 12.0 V     -23 nA  spread  261
+ 15.2 V      -5 nA  spread  278
+ 12.0 V    -130 nA  spread  216
+ 10.0 V     -92 nA  spread  163
+  8.0 V    -100 nA  spread  146
+SYST:FAUL? -> 0,"No fault"

@@ -113,6 +113,15 @@ int main()
         CHECK(zeroLoadNaUv(za, zv, zf, 16, 6, 3u, 4802500u) == zv[3] * 16 + zf[3], "zl uV: the jump segment holds its lower point");
         CHECK(zeroLoadNaUv(za, zv, zf, 16, 6, 3u, 4805000u) == zv[4] * 16 + zf[4], "zl uV: upper point of the jump");
         CHECK(zeroLoadNaUv(za, zv, zf, 16, 0, 0xFFFFu, 5000000u) == 0, "zl uV empty");
+        CHECK(archNa(-300, 0, 0u, 500000u) == 0 && archNa(-300, 0, 500000u, 500000u) == 0 && archNa(-300, 0, 250000u, 500000u) == -300, "arch: 0 on the points, sag at the middle");
+        CHECK(archNa(-300, 0, 125000u, 500000u) == -225 && archNa(0, 100, 250000u, 500000u) == 0, "arch: parabola, skew 0 at the middle");
+        CHECK(archNa(0, 100, 125000u, 500000u) > 30 && archNa(0, 100, 375000u, 500000u) + archNa(0, 100, 125000u, 500000u) <= 1 && archNa(0, 100, 375000u, 500000u) < -30, "arch: skew leans");
+        {
+            const int8_t ar[12] = {0, 0, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+            const uint32_t mid = ((uint32_t)za[1] + za[2]) * 500u;
+            CHECK(zeroLoadNaUv(za, zv, zf, 16, 6, 0xFFFFu, mid, ar, 4) == zeroLoadNaUv(za, zv, zf, 16, 6, 0xFFFFu, mid) + 40, "zl uV with an arch");
+            CHECK(zeroLoadNaUv(za, zv, zf, 16, 6, 0xFFFFu, za[2] * 1000u, ar, 4) == zv[2] * 16 + zf[2], "zl uV arch: the point itself");
+        }
         CHECK(lerpRound(-45488, 2500u, 5000u) == -22744 && lerpRound(1000000, 32500000u, 65000000u) == 500000, "lerp halves");
         CHECK(lerpRound(7, 1u, 2u) == 4 && lerpRound(-7, 1u, 2u) == -4 && lerpRound(5, 0u, 9u) == 0, "lerp rounding");
     }
