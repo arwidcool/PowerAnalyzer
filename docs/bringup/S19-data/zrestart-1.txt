@@ -1,0 +1,5 @@
+11.4 V for 10 s, off for N s, on at 5 V: reading by time after switch-on, band off, relay closed, build 10:00; 10:37:06
+off  2 s: 1-2 s   +452, 2-4 s   +237, 4-6 s   +145, 6-10 s    +98, 10-15 s    +75 nA
+off  2 s: 1-2 s   +510, 2-4 s   +286, 4-6 s   +188, 6-10 s   +127, 10-15 s    +90 nA
+off 20 s: 1-2 s    +79, 2-4 s    +40, 4-6 s    +81, 6-10 s    +86, 10-15 s    +55 nA
+fault after: SYST:FAUL? -> 0,"No fault"
