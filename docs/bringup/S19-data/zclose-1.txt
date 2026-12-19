@@ -1,0 +1,7 @@
+SYST:FAUL? -> 0,"No fault"
+  2.0 V close: 0-0.5 s  -914 | 0.5-1 s  -921 | 1-2 s  -921 | 2-4 s  -925 | 4-8 s  -919 nA, top -888
+  6.5 V close: 0-0.5 s    -4 | 0.5-1 s     1 | 1-2 s    -6 | 2-4 s    -4 | 4-8 s    -5 nA, top 28
+ 12.0 V close: 0-0.5 s    -5 | 0.5-1 s    -2 | 1-2 s    -6 | 2-4 s    -7 | 4-8 s    -2 nA, top 24
+  6.5 V close: 0-0.5 s    -5 | 0.5-1 s     4 | 1-2 s    -8 | 2-4 s    -6 | 4-8 s    -1 nA, top 30
+  2.0 V close: 0-0.5 s    -1 | 0.5-1 s    -3 | 1-2 s    -0 | 2-4 s    -5 | 4-8 s     1 nA, top 22
+end SYST:FAUL? -> 0,"No fault" 06:58:28
