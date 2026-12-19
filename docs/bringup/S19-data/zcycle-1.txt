@@ -1,0 +1,6 @@
+SYST:FAUL? -> 0,"No fault"
+06:25:27 cycle 1 on 40 s: zero-load nA at OUT+: V low mid high fine | live low -27 mid 0 high 0 (learned 12860)
+06:26:39 cycle 2 on 40 s: zero-load nA at OUT+: V low mid high fine | live low -27 mid 0 high 0 (learned 26475)
+06:27:51 cycle 3 on 40 s: zero-load nA at OUT+: V low mid high fine | live low -27 mid 0 high 0 (learned 40200)
+06:29:03 cycle 4 on 40 s: zero-load nA at OUT+: V low mid high fine | live low -25 mid 0 high 0 (learned 53952)
+end SYST:FAUL? -> 0,"No fault"

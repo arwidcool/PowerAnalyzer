@@ -1,0 +1,29 @@
+diff --git a/firmware/main-h417/include/board_config.h b/firmware/main-h417/include/board_config.h
+index 0a00f70..6947eda 100644
+--- a/firmware/main-h417/include/board_config.h
++++ b/firmware/main-h417/include/board_config.h
+@@ -294,7 +294,7 @@
+ /*  every reset but power-on (.noinit in RETAIN, ldscripts)     */
+ /* ============================================================ */
+ #define CFG_RETAIN_BYTES          496u  /* RETAIN region length in CH32H417_v3f_shared.ld; the last 16 B are the loader's request (boot_map.h) */
+-#define CFG_RETAIN_MAGIC    0x52544E32u  /* "RTN2": bump when the Block layout changes */
++#define CFG_RETAIN_MAGIC    0x52544E33u  /* "RTN3": bump when the Block layout changes */
+ 
+ /* ============================================================ */
+ /*  board/Relay - test stage S6: K1 (OUT+ to PWR_OUT)           */
+diff --git a/firmware/main-h417/src/board/Cal.cpp b/firmware/main-h417/src/board/Cal.cpp
+index ce088a7..aac50ce 100644
+--- a/firmware/main-h417/src/board/Cal.cpp
++++ b/firmware/main-h417/src/board/Cal.cpp
+@@ -628,7 +628,10 @@ PA_COLD void azLow()
+     const int32_t off = rest - CFG_CAL_AZ_IDLE_UV;
+     const int32_t tab = zeroLoadNa(0u, (uint32_t)(rest > 0 ? rest : 0)) - zeroLoadNa(0u, (uint32_t)CFG_CAL_AZ_IDLE_UV);
+     const int32_t v   = s_az[0] + (int32_t)(s_azAcc / (int32_t)s_azSteps) + tab -
+-                        (int32_t)(((int64_t)off * (off > 0 ? CFG_CAL_AZ_IDLE_NA_V : CFG_CAL_AZ_IDLE_NA_V_LOW)) / 1000000);
++                        (int32_t)(((int64_t)off * (off > 0 ? CFG_CAL_AZ_IDLE_NA_V : CFG_CAL_AZ_IDLE_NA_V_LOW)) / 1000000) +
++                        /* the readings summed had the learned zero taken off: without this the idle zero took it back out at
++                         * every output-off, the learned zero was learned again and climbed 26 -> 199 nA in 20 min [V] 26.232 */
++                        s_zlive[0] / 256;
+     if (azTooFar(0u, v)) {
+         return;
+     }
