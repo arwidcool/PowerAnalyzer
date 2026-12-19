@@ -74,6 +74,8 @@ int main(int argc, char **argv)
     if (getenv("SPLIT")) g_split = atof(getenv("SPLIT"));
     const int lowAlt = getenv("LOWUV") ? atoi(getenv("LOWUV")) : CapLogic::kLowUv;   /* the low part, as 'cal low' */
     std::vector<Set> S; std::vector<const char *> N; int nfit = 0; bool test = false;
+    const bool sym = getenv("SYM") != nullptr;   /* SYM in the environment: one weight per branch, fitted from nothing;
+                                                    * the 'now' column is then the reading with no branches at all */
     for (int a = 3; a < argc; a++) {
         if (strcmp(argv[a], "--") == 0) { test = true; continue; }
         Set s; s.r = load(argv[a]);
@@ -86,6 +88,24 @@ int main(int argc, char **argv)
             for (size_t i = 0; i < m1.size(); i++) s.r[i].na -= m1[i] - s.m0[i];
             s.m0 = m1;
         }
+        if (sym) {   /* one weight per branch, from nothing: the reading with the board's branches put back */
+            int16_t z[CapLogic::kNf] = {}; z[kP] = nf[kP];
+            const int keep = getenv("KEEP") ? atoi(getenv("KEEP")) : 0;   /* the slowest KEEP branches stay at the board's mean */
+            for (int k = kP / 2 - keep; k < kP / 2; k++) z[2 * k] = z[2 * k + 1] = (int16_t)((nf[2 * k] + nf[2 * k + 1]) / 2);
+            const int fast = getenv("FAST") ? atoi(getenv("FAST")) : 0;   /* the fastest FAST branches stay as the board has them, up and down apart */
+            for (int k = 0; k < fast; k++) { z[2 * k] = nf[2 * k]; z[2 * k + 1] = nf[2 * k + 1]; }
+            if (getenv("SLOWASIS")) for (int k = kP / 2 - keep; k < kP / 2; k++) { z[2 * k] = nf[2 * k]; z[2 * k + 1] = nf[2 * k + 1]; }
+            const std::vector<double> r0 = run(s.r, z);
+            for (size_t i = 0; i < r0.size(); i++) s.r[i].na += s.m0[i] - r0[i];
+            for (int k = 0; k < kP / 2; k++) {
+                if (k >= kP / 2 - keep || k < fast) { s.b.push_back(std::vector<double>(s.r.size(), 0.0)); continue; }
+                int16_t t[CapLogic::kNf]; memcpy(t, z, sizeof(t)); t[2 * k] = t[2 * k + 1] = 200;
+                std::vector<double> m = run(s.r, t);
+                for (size_t i = 0; i < m.size(); i++) m[i] = (m[i] - r0[i]) / 200.0;
+                s.b.push_back(m);
+            }
+            for (int k = kP / 2; k < kP; k++) s.b.push_back(std::vector<double>(s.r.size(), 0.0));
+        } else
         for (int j = 0; j < kP; j++) {
             int16_t t[CapLogic::kNf]; memcpy(t, nf, sizeof(t)); t[j] = (int16_t)(t[j] + 200);
             std::vector<double> m = run(s.r, t);
@@ -123,6 +143,7 @@ int main(int argc, char **argv)
     for (int j = 0; j < kP; j++) {
         d[j] = A[j][j] != 0 ? A[j][kP] / A[j][j] : 0;
         d[j] = floor(d[j] + 0.5);
+        if (sym) { if (j < kP / 2) printf("  tau %8.2f s  weight %6.0f\n", CapLogic::kTauUs[j] / 1e6, d[j]); continue; }
         if (j % 2 == 1) printf("  tau %8.2f s  up %6d -> %6.0f   down %6d -> %6.0f\n", CapLogic::kTauUs[j / 2] / 1e6, nf[j - 1], nf[j - 1] + d[j - 1], nf[j], nf[j] + d[j]);
     }
     printf("nf:");
