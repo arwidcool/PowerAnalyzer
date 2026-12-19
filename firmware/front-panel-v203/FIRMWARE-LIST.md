@@ -65,8 +65,8 @@ Each item: module, what it does, how it is proven with the panel alone.
 | 9 | `KeyLeds` | 24 SK6812 via TIM1 + DMA, modes off/steady/blink 1 Hz/4 Hz/pulse, 8 colours, chain current cap 0.5 A, dark in standby | Light index 0..23 in turn, write down key per index |
 | 10 | `Buzzer` | TIM2_CH3 tones | Beep |
 | 11 | `Backlight` | TIM4_CH1 25 kHz, percent to duty, off at reset | Scope PB6 / `LCD_LEDK`; display backlight dims |
-| 12 | `Fan` | TIM4_CH2 PWM, 200 ms kick from stop, lowest duty about 20 %, tach EXTI9 median of 4, 500 ms stall time-out | rpm at 25 / 50 / 100 % |
-| 13 | `Ntc` | B-equation 10 k B3950, median of 5, open/short fault, AUTO curve 35-60 C | About room temperature |
+| 12 | `Fan` (**later, owner 12-19**) | TIM4_CH2 PWM, 200 ms kick from stop, lowest duty about 20 %, tach EXTI9 median of 4, 500 ms stall time-out | rpm at 25 / 50 / 100 % |
+| 13 | `Ntc` (**later, owner 12-19**) | B-equation 10 k B3950, median of 5, open/short fault, AUTO curve 35-60 C | About room temperature |
 | 14 | `Rtc` | LSE RTC, valid flag in BKP, no backup-domain reset that wipes the power state | Time holds over a power cycle with the cell in |
 | 15 | `Link` + `Crc16` | USART1 1 Mbaud, frame `A5 len type payload crc16`, CCITT 0x1021 init FFFF, low byte first; answer every H417 HELLO (even when up), PONG, LED, BACKLIGHT, RTC_SET/GET, STATE; TX low until first HELLO; 3 s watchdog dims LEDs | USB-serial script sends the H417 frames; spec examples `A5 03 01 01 00 1D 1B` and `A5 05 81 01 01 00 01 35 94` as test vectors |
 | 16 | `Iwdg` | Watchdog fed once per verified pass | Forced reset keeps `PWR_HOLD` state |

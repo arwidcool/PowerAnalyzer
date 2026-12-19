@@ -1,0 +1,56 @@
+# FP run log: front panel (CH32V203C8T6) alone on power
+
+Firmware: `firmware/front-panel-v203` (plan and modules: `FIRMWARE-LIST.md`, document checks: `DATA/V203-CHECK.md`).
+Panel alone: no main board, nothing on `OUT_PWR`, CN1 or the FFC. Fan and NTC later (owner 12-19).
+
+Rules for every step:
+
+- The owner connects; the step starts only on the owner's go. Supply off before any rewiring.
+- Pass values are written here before the step runs. A miss is FAIL, fixed before the next step.
+- Each test 5 minutes at most. After every flash or reset: first serial lines within 15 s, stop at the first silence.
+- Flash only with the owner's OK: `bash tools/flash_run.sh build COMx` in the panel folder.
+- Results into this log, RESULTS.md, WORKLOG and NUMBERS the same turn.
+- `[V]` measured, `[I]` inferred, `[HW]` needs a board measurement.
+
+## Bench setup
+
+| Item | Setting |
+|---|---|
+| Supply | + to the `IN PWR` tab, - to panel GND (H3.2). No reverse-polarity protection: check twice. Which supply: owner (the KORAD is on the main board) |
+| Start | 12 V, 50 mA limit. 21 V from step FP.4. 0.3 A only for the key LEDs (FP.9) |
+| WCH-LinkE | H3: SWDIO 1, GND 2, SWCLK 3, RST 6. **Never H3.4** (the panel's own 3.3 V) |
+| Debug UART | LinkE RX to H3.5 (`DEBUG_TX`), LinkE TX to H3.7 (`DEBUG_RX`), 115200. COM port: owner |
+| Meter | Keithley 2000, DC volts, filter off |
+| Before power | `LCD_IM2/IM1/IM0` links = 0 1 1 only (both links of a pair short 3.3 V) |
+
+## Plan
+
+| Step | What | Probe / command | Expect | Result |
+|---|---|---|---|---|
+| FP.1a | Input current, no firmware | supply reading, 12 V | under 50 mA, steady [I] | |
+| FP.1b | `+3.3V_AON` | Keithley | 3.30 V +-3 % [I] | |
+| FP.1c | `PWR_HOLD`, switched output | Keithley on PA3 and on `OUT_PWR` | low, output 0 V | |
+| FP.2 | Debugger contact, read only | OpenOCD `init`, read the chip ID, no flash | a CH32V203 answers | |
+| FP.3a | First flash (owner's OK) | `flash_run.sh build COMx` | boot table within 15 s, `pins safe` PASS, `clock` PASS | |
+| FP.3b | Clock | `clock` | SYSCLK 125 MHz, HSE ready, PLL locked, CSS on. Clean text at 115200 proves the clock | |
+| FP.3c | Safe pins | `pins` + Keithley on `PWR_HOLD`, `TX_TO_BOARD` | every pin as its table row; both low | |
+| FP.3d | Resets | power cycle; `reboot`; LinkE reset | power cycle: off. `reboot`: `PWR_HOLD` kept. Pin reset: off | |
+| FP.4 | Sense | ADC on `IN_PSU_V`, `OUT_PSU_V` vs Keithley, 12 V then 21 V | reading = input x 0.0909, within 1 % [I] | |
+| FP.5 | POWER key | short press on, long press 4 s off | `PWR_HOLD` high, `OUT_PWR` follows the input; off after 4 s | |
+| FP.6 | POWER LED | input 5 V / 12 V / 21 V, on and off | yellow 5 V, red out of window, blue good and off, green on | |
+| FP.7 | Key matrix | press every key | each key id once, no phantom keys | |
+| FP.8 | Encoder | turn both ways, push | signed detents, push event | |
+| FP.9 | Key LEDs | light 0..23 in turn, 0.3 A limit | each LED in its place, right colour, chain current under 0.5 A | |
+| FP.10 | Buzzer | `beep` | tone | |
+| FP.11 | Backlight | PWM on `PWM_BACKLIGHT`, scope | 25 kHz, duty follows the percent; off at reset | |
+| FP.12 | RTC | set time, power cycle with the cell in | time kept | |
+| FP.13 | Link | 3.3 V USB-serial at 1 Mbaud on CN1.4 / CN1.5 as the H417 | HELLO answered, PING / PONG, CRC good | |
+| FP.14 | Watchdog, saved settings | forced reset; setting change, reset | `PWR_HOLD` kept; setting kept | |
+
+Later (owner 12-19): fan and tach, NTC.
+
+## Results
+
+| Step | Measured | Result | Date |
+|---|---|---|---|
+| | Nothing run yet. Firmware built (commit d26e8b1), not flashed | | 12-19 |
