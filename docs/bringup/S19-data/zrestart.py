@@ -40,5 +40,5 @@ try:
         scpi("OUTP OFF", "VOLT 11.4"); time.sleep(3.3); scpi("OUTP ON")
 finally:
     scpi("OUTP OFF", "VOLT 0")
-    zcatch.cout("cal soak 350 900", 0.4); zcatch.cout("cal learn 1", 0.4); zcatch.cout("cal empty 0 0", 0.4)
+    zcatch.cout("cal soak 350 900", 0.4); zcatch.cout("cal learn 1", 0.4); zcatch.cout("cal empty 3 0", 0.4)
     say("fault after: " + str(scpi("SYST:FAUL?")))
