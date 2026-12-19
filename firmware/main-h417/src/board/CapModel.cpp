@@ -32,6 +32,10 @@ bool            s_rested;  /* the model started at the voltage found */
 uint8_t         s_fromHigh; /* steps left of a range's settling after HIGH */
 uint32_t        s_holdUs = CFG_ZLIVE_HOLD_US;   /* still this long before the zero learns: grows with the move */
 bool            s_moved;
+uint32_t        s_uzLeft;   /* manual zero running: us left */
+int32_t         s_uzSum;
+uint32_t        s_uzN;
+uint8_t         s_uzTop;
 
 /* Mean of a channel, nanovolts at the pin. */
 uint32_t meanNv(const Acq::Sum &s)
@@ -157,10 +161,38 @@ void CapModel::task()
         s_fromUv = (int32_t)uv;
         s_moved  = false;
     }
+    /* manual zero ('cal uz', the page's Zero button): the mean of what is left over 2048 clean steps (2 s) goes into the live zero
+     * of the range in use, relay open or closed */
+    if (s_uzLeft != 0u) {
+        if (top != s_uzTop) {
+            s_uzTop = top;
+            s_uzSum = 0;
+            s_uzN   = 0u;
+        }
+        if (have && !mixed) {
+            const int32_t e = na - s_c.na;
+            s_uzSum += e > CFG_UZ_CLIP_NA ? CFG_UZ_CLIP_NA : (e < -CFG_UZ_CLIP_NA ? -CFG_UZ_CLIP_NA : e);
+            s_uzN++;
+        }
+        if (s_uzN >= (1u << CFG_UZ_SHIFT)) {
+            Cal::zeroAdd(top, (s_uzSum + (1 << (CFG_UZ_SHIFT - 1u))) >> CFG_UZ_SHIFT);
+            s_uzLeft = 0u;
+        } else {
+            s_uzLeft = s_uzLeft > dt ? s_uzLeft - dt : 0u;
+        }
+    }
     /* K1 open: nothing reaches the posts, so what is left after the tables and the model is the board's own draw */
     if (source && have && !mixed && !Relay::k1Closed() && !s_moved && s_stillUs >= s_holdUs && g_learn != 0u) {
         Cal::zeroLearn(top, na - s_c.na, uv / 1000u);
     }
+}
+
+PA_COLD void CapModel::userZero()
+{
+    s_uzSum  = 0;
+    s_uzN    = 0u;
+    s_uzTop  = s_top;
+    s_uzLeft = CFG_UZ_TIMEOUT_US;
 }
 
 PA_COLD void CapModel::show()

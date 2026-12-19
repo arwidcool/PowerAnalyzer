@@ -201,7 +201,7 @@ class Page(BaseHTTPRequestHandler):
         if m.get("scpi") in ("OUTP ON", "OUTP OFF") or re.fullmatch(r"(VOLT|CURR) [0-9.]+", m.get("scpi", "")):
             with lock:
                 cmdq.append(m["scpi"])
-        elif m.get("con") in ("k1 1", "k1 0") and con_sock[0]:
+        elif m.get("con") in ("k1 1", "k1 0", "cal uz") and con_sock[0]:
             try:
                 con_sock[0].sendall((m["con"] + "\r").encode())
                 add_log("-- page: " + m["con"])

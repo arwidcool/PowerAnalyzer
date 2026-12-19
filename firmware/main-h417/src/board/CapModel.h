@@ -20,6 +20,7 @@ inline uint8_t g_showDead = 0u;   /* 'cal dead 1': show the relay-open reading (
 inline uint8_t g_learn = 1u;   /* 'cal learn 0': the live zero stops learning (calibration sweeps), not saved */
 void     task();
 void     show();   /* 'cal terms' */
+void     userZero();   /* 'cal uz', the Zero button: what is shown now becomes 0 (the mean of 2 s goes into the live zero) */
 bool     outUvNow(uint32_t &uv);   /* OUT+ of the last step (fast ADC), uV: the voltage the zero is learned at; false if stale */
 void     mark(Mark &m);
 int32_t  clean(const Mark &m, int32_t na, bool floor);   /* the DUT's share of a mean of na since the mark */

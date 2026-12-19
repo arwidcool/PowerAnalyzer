@@ -1,0 +1,8 @@
+manual zero check, relay closed; 12-19 21:23:20; SYST:FAUL? -> 0,"No fault"
+V  2.00  before     0.6 nA (sd  11.5, n 28)  zero http 200  after    -0.3 nA (sd   9.6, n 27)
+V  5.00  before     2.1 nA (sd  17.0, n 28)  zero http 200  after    -2.0 nA (sd  20.1, n 27)
+V  9.00  before     5.0 nA (sd  24.2, n 27)  zero http 200  after    -9.4 nA (sd  27.5, n 27)
+V 12.00  before     2.0 nA (sd  38.7, n 27)  zero http 200  after   -11.6 nA (sd  48.1, n 27)
+V 15.00  before     3.5 nA (sd  54.4, n 27)  zero http 200  after     4.0 nA (sd  47.3, n 28)
+V  5.00  before    -2.9 nA (sd  16.8, n 28)  zero http 200  after    -7.1 nA (sd  16.8, n 28)
+OUTP? -> 0 | SYST:FAUL? -> 0,"No fault"

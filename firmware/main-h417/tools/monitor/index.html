@@ -28,7 +28,7 @@ body.off .big{color:#6B6B6B}
 <div class="card hw" id="hw" hidden></div>
 <div class="card ctl"><div class="bar" style="flex-wrap:wrap;margin:0"><span>Control</span>
 <button onclick="cmd({scpi:'OUTP ON'})">Output on</button><button onclick="cmd({scpi:'OUTP OFF'})">Output off</button>
-<button onclick="cmd({con:'k1 1'})">Relay on</button><button onclick="cmd({con:'k1 0'})">Relay off</button>
+<button onclick="cmd({con:'k1 1'})">Relay on</button><button onclick="cmd({con:'k1 0'})">Relay off</button><button onclick="cmd({con:'cal uz'})">Zero</button>
 <label>Voltage <input id="vin" type="number" min="0" max="15.2" step="0.001" value="0" style="width:6em"></label>
 <input id="vsl" type="range" min="0" max="15.2" step="0.01" value="0" style="width:28em">
 <label>Current limit, mA <input id="iin" type="number" min="0" max="3000" step="0.1" value="100" style="width:6em"></label><button onclick="cmd({scpi:'CURR '+($('iin').value/1000)})">Set</button></div></div>

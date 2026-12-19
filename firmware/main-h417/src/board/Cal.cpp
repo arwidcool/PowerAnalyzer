@@ -1246,6 +1246,13 @@ PA_COLD void cmdCal(uint8_t argc, char **argv)
         cmdTab(argc, argv, s_lt.of, s_d.ldo, s_lt.n, s_lt.uv, CFG_ATAB_N, s_ltOn);
     } else if (strcmp(a, "cap") == 0) {
         cmdTab(argc, argv, s_ct.of, s_ct.of, s_ct.n, s_ct.nf, CapLogic::kNf, s_ctOn);
+    } else if (strcmp(a, "uz") == 0) {   /* manual zero: what is shown now becomes 0, not saved */
+        if (argc > 2) {   /* bench check: this many nA more taken off in LOW */
+            zeroAdd(Cal::Low, (int32_t)strtol(argv[2], nullptr, 10));
+        } else {
+            CapModel::userZero();
+        }
+        Debug::printf("  zero\r\n");
     } else if (strcmp(a, "dead") == 0) {   /* 1: show the relay-open reading, not saved */
         if (argc > 2) CapModel::g_showDead = (uint8_t)strtol(argv[2], nullptr, 10);
         Debug::printf("  dead show %u\r\n", (unsigned)CapModel::g_showDead);
@@ -1363,6 +1370,17 @@ PA_COLD void autoZero()
 bool zeroing() { return s_azSt != Az::Off; }
 
 void zlJumpSee(int32_t na, uint32_t uv, bool low) { zlJumpSeeIn(na, uv, low); }
+
+void zeroAdd(uint8_t r, int32_t na)
+{
+    if (r > 2u) {
+        return;
+    }
+    s_zlive[r] += na * 256;   /* clipped to 2 mA by the caller: fits 32 bits */
+    if (s_zlKeep != nullptr) {
+        s_zlKeep[r] = s_zlive[r];
+    }
+}
 
 void zeroLearn(uint8_t r, int32_t errNa, uint32_t mv)
 {

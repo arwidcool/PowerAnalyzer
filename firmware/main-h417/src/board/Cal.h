@@ -45,6 +45,7 @@ void     autoZero();                                         /* starts it: measu
 bool zeroing();   /* it runs: the sample stream must stay on */
 void zlJumpSee(int32_t na, uint32_t uv, bool low);   /* each CapModel step: reads the INA's state near 3.29 V from LOW */
 void zeroLearn(uint8_t r, int32_t errNa, uint32_t mv);   /* each quiet CapModel step with K1 open, one range only: the error, true current 0 */
+void zeroAdd(uint8_t r, int32_t na);   /* manual zero: this much more is taken off in range r from now on */
 /* each CapModel step: the mean of all its samples; low: only LOW ones; uv: OUT+; calm: the capacitor gives nothing back */
 void zeroStep(int32_t na, bool low, uint32_t uv, bool calm);
 bool     zeroKnown(Rng r);                                   /* the zero-load table of this range was measured */
