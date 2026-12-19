@@ -1,46 +1,32 @@
-# zjump.py out.txt N [V] [act]: does the LOW zero level repeat from one output start to the next? Network console + SCPI.
-# N times: output on at V (default 1) with the relay open, learning off, hidden reading shown; mean of MEAS? from 6 to 10 s; output off 4 s.
-# act (optional, done before every 2nd start): scpi = SCPI OUTP ON / OFF at 0 V; acq = raw stream ACQ ON 1 s / OFF on port 5026.
-import socket,time,sys,statistics as S
-o=open(sys.argv[1],"w"); N=int(sys.argv[2]); V=sys.argv[3] if len(sys.argv)>3 else "1"; ACT=sys.argv[4] if len(sys.argv)>4 else ""
+# zjump.py OUT.txt: the owner's spike of 04:57:54 (26.224). Relay closed, band on. Fast steps 1.05 -> 4.19 -> 5.6 -> 7.77 V,
+# a pause, then 7.77 -> 11.98 V. Per jump: every reading of the first 0.8 s. Stops if a fault shows or the output is not on.
+import socket,time,sys,threading
+o=open(sys.argv[1],"w"); lg=open(sys.argv[1].replace(".txt",".log"),"w")
 def P(s): print(s,flush=True); o.write(s+"\n"); o.flush()
-sc=socket.create_connection(("192.168.0.104",5025),3); sc.settimeout(4); fs=sc.makefile("rb")
+def mk():
+    s=socket.create_connection(("192.168.0.104",5025),3); s.settimeout(4); return s,s.makefile("rb")
+sc,fs=mk(); cs,_=mk()
 def q(x): sc.sendall((x+"\n").encode()); return fs.readline().decode().strip()
-cs=socket.create_connection(("192.168.0.104",5024),3); cs.settimeout(.05)
-def con(x,w=.3):
-    cs.sendall((x+"\r").encode()); b=b""; t=time.time()
-    while time.time()-t<w:
-        try: b+=cs.recv(4096)
-        except socket.timeout: pass
-    return " ".join(b.decode("ascii","replace").split())
+def cmd(x): cs.sendall((x+"\n").encode())
 f0=q("SYST:FAUL?")
 if not f0.startswith("0"): P("FAULT BEFORE TEST, stopped: "+f0); raise SystemExit(1)
-P("faults before: "+f0); sc.sendall(b"CURR 0.1\n"); time.sleep(.2); sc.sendall(b"SENS:APER 0.1\n"); time.sleep(.2)
+P("faults before: "+f0+"  "+time.strftime("%H:%M:%S")); sc.sendall(b"SENS:APER 0.1\n")
+cmd("CURR 0.1"); cmd("VOLT 1.05"); cmd("OUTP ON"); time.sleep(4)
+v=q("MEAS?").split(",")
+if float(v[0])<0.8: P("OUTPUT NOT ON, stopped: "+",".join(v)); cmd("OUTP OFF"); raise SystemExit(2)
+def watch(secs,tag):
+    t0=time.time(); r=[]
+    while time.time()-t0<secs:
+        v=q("MEAS?").split(",")
+        if len(v)<3 or v[0].startswith("9.91"): continue
+        r.append((time.time()-t0,float(v[0]),float(v[1])*1e9)); lg.write(f"{tag} {r[-1][0]:.2f} {r[-1][1]:.4f} {r[-1][2]:.0f}\n"); lg.flush()
+    return r
 try:
-    con("cal dead 1"); con("cal learn 0"); zl=con("cal show zl",.5); i=zl.find("live low"); P("live zero "+(zl[i+9:].split()[0] if i>=0 else "?")+", learning off")
-    for k in range(N):
-        act=""
-        if ACT and k%2==1:
-            act=ACT
-            if ACT=="scpi":
-                for x in ["VOLT 0","OUTP ON"]: sc.sendall((x+"\n").encode()); time.sleep(.2)
-                time.sleep(1.5); sc.sendall(b"OUTP OFF\n"); time.sleep(1.5)
-            if ACT=="acq":
-                a=socket.create_connection(("192.168.0.104",5026),3); a.settimeout(.5); sc.sendall(b"ACQ ON\n"); t=time.time(); n=0
-                while time.time()-t<1.0:
-                    try: n+=len(a.recv(65536))
-                    except socket.timeout: pass
-                sc.sendall(b"ACQ OFF\n"); time.sleep(.5); a.close(); act+=f" {n} bytes"; time.sleep(1.0)
-        con("k1 0"); con("en lmr 1",1.0); con("en cos 1",.6); con(f"vout {V}"); t0=time.time(); r=[]
-        while time.time()-t0<10:
-            v=q("MEAS?").split(",")
-            if len(v)>=3 and not v[0].startswith("9.91E+37") and time.time()-t0>=6: r.append(float(v[1])*1e9)
-        f=q("SYST:FAUL?")
-        P(f"start {k+1}: {S.mean(r) if r else float('nan'):+8.1f} nA (sd {S.pstdev(r) if r else 0:.1f}, n {len(r)}) {act} {'' if f.startswith('0') else 'FAULT '+f}")
-        for x in ["vout 0","en cos 0","en lmr 0"]: con(x)
-        if not f.startswith("0"): break
-        time.sleep(4)
+    for n,pause in enumerate([1.5,1.5,0.3,0.8,3.0,1.5,6.0,1.5]):
+        cmd("VOLT 1.05"); watch(2.5,"rest")
+        for vv,w in [(4.19,.6),(5.6,.2),(7.77,pause)]: cmd(f"VOLT {vv}"); watch(w,"pre")
+        cmd("VOLT 11.98"); r=watch(1.2,f"jump{n}")
+        w=max(r,key=lambda x:abs(x[2]))
+        P(f"jump {n}, pause {pause:3.1f} s: "+" ".join(f"{i:+.0f}@{v:.2f}V" for t,v,i in r[:5])+f" | worst {w[2]:+.0f} nA at {w[0]:.2f} s")
 finally:
-    con("cal dead 0"); con("cal learn 1")
-    for x in ["vout 0","en cos 0","en lmr 0","k1 0"]: con(x)
-    P("fault "+q("SYST:FAUL?")+"  OUTP? "+q("OUTP?"))
+    cmd("OUTP OFF"); cmd("VOLT 0"); time.sleep(.6); P("fault "+q("SYST:FAUL?")+"  OUTP? "+q("OUTP?")+"  "+time.strftime("%H:%M:%S"))

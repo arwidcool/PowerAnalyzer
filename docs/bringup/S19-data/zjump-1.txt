@@ -1,11 +1,10 @@
-faults before: 0,"No fault"
-live zero 46, learning off
-start 1:   +135.0 nA (sd 13.6, n 41)  
-start 2:   +134.1 nA (sd 13.4, n 41)  
-start 3:   +133.7 nA (sd 9.6, n 41)  
-start 4:   +135.6 nA (sd 12.0, n 41)  
-start 5:   +133.7 nA (sd 13.9, n 41)  
-start 6:   +133.9 nA (sd 10.4, n 41)  
-start 7:   +135.1 nA (sd 12.4, n 41)  
-start 8:   +135.3 nA (sd 11.1, n 41)  
-fault 0,"No fault"  OUTP? 0
+faults before: 0,"No fault"  04:59:43
+jump 0, pause 1.5 s: -8@11.98V -8@11.98V -8@11.98V +20@11.98V -50@11.98V | worst -50 nA at 1.02 s
+jump 1, pause 1.5 s: -3@11.98V -3@11.98V -3@11.98V -25@11.98V +0@11.98V | worst -25 nA at 0.81 s
+jump 2, pause 0.3 s: +0@11.98V +0@11.98V +0@11.98V +0@11.98V -11@11.98V | worst -11 nA at 1.02 s
+jump 3, pause 0.8 s: +0@11.98V +0@11.98V +0@11.98V +6@11.98V -19@11.98V | worst -22 nA at 1.22 s
+jump 4, pause 3.0 s: -1@11.98V -1@11.98V -1@11.98V +9@11.98V -14@11.98V | worst -39 nA at 1.22 s
+jump 5, pause 1.5 s: +0@11.98V +0@11.98V +0@11.98V +0@11.98V -18@11.98V | worst -18 nA at 1.02 s
+jump 6, pause 6.0 s: +0@11.98V +0@11.98V +0@11.98V -17@11.98V -7@11.98V | worst -17 nA at 0.81 s
+jump 7, pause 1.5 s: +0@11.98V +0@11.98V +0@11.98V -21@11.98V +4@11.98V | worst -21 nA at 0.81 s
+fault 0,"No fault"  OUTP? 0  05:00:42
