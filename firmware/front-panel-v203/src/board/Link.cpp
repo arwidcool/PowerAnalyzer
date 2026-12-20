@@ -211,7 +211,7 @@ void apply(uint8_t type, const uint8_t *p, uint8_t n)
             break;
         }
         case kTheme:   /* id, or 0xFF + fx, A rgb, B rgb, period u16 */
-            if (n >= 11u && p[0] == 0xFFu) {
+            if (n >= 10u && p[0] == 0xFFu)   /* 0xFF, fx, A 3 B, B 3 B, period 2 B */ {
                 (void)KeyLeds::custom(p[1], rgb(&p[2]), rgb(&p[5]), u16(&p[8]));
             } else if (n >= 1u && p[0] != 0xFFu) {
                 (void)KeyLeds::theme(p[0]);

@@ -11,8 +11,8 @@ Panel side: `../front-panel-v203` (`src/board/Link.cpp`, `src/loader`, `include/
 | Link v1 (HELLO, LED, BACKLIGHT, RTC, STATE, PING, keys, encoder, POWER) | written 12-14, `src/board/PanelLink.*`, loopback only | on the board, proven by console inject [V] |
 | Real wire between the two | never run | never run |
 | Panel update relay (UPDATE + loader frames) | **not written** | loader on the board, 8.0 s for 33 KB over the console [V] |
-| Settings (theme, LED brightness, buzzer, fan) from the H417 EEPROM | **not written** | v2 frames written 12-21, builds, not run on the board yet |
-| Panel status (input voltage, fan, NTC) to the H417 | **not written** | STATUS frame written 12-21, not run on the board yet |
+| Settings (theme, LED brightness, buzzer, fan) from the H417 EEPROM | **not written** | v2 frames on the board, PASS by console inject 12-21 [V] |
+| Panel status (input voltage, fan, NTC) to the H417 | **not written** | STATUS frame on the board, PASS by console inject 12-21 [V] |
 
 The panel side of v2 (section 3) is written. Use the frame numbers below as they are.
 
