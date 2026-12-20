@@ -5,7 +5,8 @@
  * release it, drive the next. A full scan every 5 ms is debounced in the same hook (2 equal scans), with long press,
  * auto-repeat and the no-diode phantom rule. Events go into a ring; task() takes them out and reports them.
  * Key ids are PANEL_LINK.md's (main-h417/DATA): SOFT1..5 = 0..4, SIDE1..3 = 5..7, ENC push = 8, OUTPUT = 9,
- * '.' = 10, DEL = 11, ENTER = 12, digit d = 16 + d.
+ * '.' = 10, DEL = 11, ENTER = 12, digit d = 16 + d. The POWER key (PA0, own pin) is read on the same tick, id
+ * CFG_KEY_POWER_ID: down, up and long, no repeat.
  */
 #pragma once
 

@@ -61,6 +61,7 @@
 #define CFG_KEY_REPEAT_MS           50u   /* D6 */
 #define CFG_KEY_EVENTS              32u   /* power of 2; full = event dropped and counted */
 #define CFG_KEY_NONE              0xFFu   /* matrix position with no key */
+#define CFG_KEY_POWER_ID          0x40u   /* POWER key on its own pin (PA0); the link sends it as a POWER frame, not KEY */
 
 /* ============================================================ */
 /*  encoder - board/Encoder.cpp, TIM3 encoder mode, PA6/PA7      */

@@ -8,6 +8,7 @@
 #include "system/Fmt.h"
 
 static_assert(CFG_KEY_ROWS == 5u && CFG_KEY_COLS == 5u, "kIds and kRows below are 5 x 5");
+static_assert(PIN_PWR_KEY == PA0, "POWER key read from GPIOA");
 static_assert(PIN_KEY_COL1 == PB10 && PIN_KEY_COL5 == PB14, "columns are one GPIOB read from CFG_KEY_COL_SHIFT");
 static_assert((CFG_KEY_EVENTS & (CFG_KEY_EVENTS - 1u)) == 0u, "event ring must be a power of 2");
 
@@ -42,6 +43,9 @@ uint16_t          s_ev[CFG_KEY_EVENTS];     /* kind << 8 | id */
 volatile uint32_t s_wr, s_rd;
 volatile uint32_t s_dropped, s_ghost, s_scans;
 bool              s_on;
+bool              s_pwrRaw, s_pwrStable, s_pwrLong;   /* POWER key, PA0, own pin, high = pressed */
+uint8_t           s_pwrSame;
+uint32_t          s_pwrAt;
 
 void push(uint8_t id, uint8_t kind)
 {
@@ -73,6 +77,19 @@ void scanDone(uint32_t ms)
     const bool ghost = rawDown > CFG_KEY_GHOST_MAX;   /* no diodes: a phantom may be in this scan */
     if (ghost) {
         s_ghost++;
+    }
+    if (s_pwrRaw == s_pwrStable) {   /* POWER key: same debounce, long press, no repeat */
+        s_pwrSame = 0u;
+    } else if (++s_pwrSame >= CFG_KEY_DEBOUNCE_SCANS) {
+        s_pwrSame   = 0u;
+        s_pwrStable = s_pwrRaw;
+        push(CFG_KEY_POWER_ID, s_pwrStable ? Matrix::Down : Matrix::Up);
+        s_pwrAt   = ms;
+        s_pwrLong = false;
+    }
+    if (s_pwrStable && !s_pwrLong && ms - s_pwrAt >= CFG_KEY_LONG_MS) {
+        s_pwrLong = true;
+        push(CFG_KEY_POWER_ID, Matrix::Long);
     }
     for (uint8_t r = 0u; r < CFG_KEY_ROWS; r++) {
         for (uint8_t c = 0u; c < CFG_KEY_COLS; c++) {
@@ -115,6 +132,7 @@ void tick(uint32_t ms)
 {
     const uint32_t cols = ~(uint32_t)GPIOB->INDR >> CFG_KEY_COL_SHIFT;   /* low = down */
     s_raw[s_row]        = (uint8_t)(cols & kColMask);
+    s_pwrRaw            = (GPIOA->INDR & pinMask(PIN_PWR_KEY)) != 0u;   /* sampled every 1 ms, debounced per scan */
     s_rows[s_row].port->BSHR = s_rows[s_row].mask;   /* release: open-drain high = off */
     if (++s_row >= CFG_KEY_ROWS) {
         s_row = 0u;
@@ -136,6 +154,9 @@ const char *Matrix::name(uint8_t id)
 {
     if (id < kNamed) {
         return kNames[id];
+    }
+    if (id == CFG_KEY_POWER_ID) {
+        return "POWER";
     }
     if (id >= 16u && id <= 16u + 9u) {
         return kDigits[id - 16u];
@@ -196,6 +217,7 @@ PA_COLD static void cmdKeys(uint8_t, char **)
 {
     Debug::printf("  scans %lu  ghost scans %lu  dropped %lu  events %lu\r\n", (unsigned long)s_scans,
                   (unsigned long)s_ghost, (unsigned long)s_dropped, (unsigned long)s_wr);
+    Debug::printf("  POWER %s\r\n", s_pwrStable ? "down" : "up");
     for (uint8_t r = 0u; r < CFG_KEY_ROWS; r++) {
         Debug::printf("  ROW%u ", (unsigned)(r + 1u));
         for (uint8_t c = 0u; c < CFG_KEY_COLS; c++) {
@@ -207,6 +229,6 @@ PA_COLD static void cmdKeys(uint8_t, char **)
 }
 
 PA_COLD_DATA const Console::Cmd Matrix::cmds[] = {
-    {"keys", "key matrix: counts, keys down (*)", cmdKeys},
+    {"keys", "keys: counts, keys down (*), POWER", cmdKeys},
 };
 const uint8_t Matrix::kCmdCount = sizeof(Matrix::cmds) / sizeof(Matrix::cmds[0]);
