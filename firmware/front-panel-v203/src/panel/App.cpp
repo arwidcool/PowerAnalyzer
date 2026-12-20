@@ -4,6 +4,7 @@
 #include "App.h"
 
 #include "board/Clock.h"
+#include "board/Buzzer.h"
 #include "board/Encoder.h"
 #include "board/Matrix.h"
 #include "board/Pins.h"
@@ -38,6 +39,7 @@ PA_COLD void addCommands()
     Console::add(Pins::cmds, Pins::kCmdCount);
     Console::add(Matrix::cmds, Matrix::kCmdCount);
     Console::add(Encoder::cmds, Encoder::kCmdCount);
+    Console::add(Buzzer::cmds, Buzzer::kCmdCount);
     Console::add(Fault::cmds, Fault::kCmdCount);
 }
 

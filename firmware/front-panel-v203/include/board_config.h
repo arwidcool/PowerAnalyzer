@@ -64,6 +64,15 @@
 #define CFG_KEY_READ_EIGHTHS         7u   /* columns read at 7/8 of the step: 324 us after the rows changed */
 #define CFG_DMA_KEY_ROWS_CH          2u   /* TIM1_CH1, RM Table 11-5 (also the LED data channel) */
 #define CFG_DMA_KEY_COLS_CH          3u   /* TIM1_CH2 */
+/* Buzzer (item 10, owner 12-20: TIM2 is the buzzer's alone). TIM2 CH3 PWM; CC4 fires a DMA burst (ch7) each period
+ * that loads ATRLR (pitch) and CH3CVR (volume as duty). PSC 3: 31.25 MHz count, periods from 500 Hz up. */
+#define CFG_BUZ_PSC                  3u
+#define CFG_DMA_BUZ_CH               7u   /* TIM2_CH4, RM Table 11-5 */
+#define CFG_BUZ_HALF_PERIODS        48u   /* periods per half buffer: 12-48 ms of sound per refill */
+#define CFG_BUZ_MIN_HZ             500u
+#define CFG_BUZ_MAX_HZ            8000u
+#define CFG_BUZ_VOLUME             255u   /* 0-255, scales the duty */
+
 #define CFG_KEY_DEBOUNCE_SCANS       5u   /* 5 steps = 1.85 ms a scan; 5 equal scans = 9.3 ms (plan 5-10 ms) */
 #define CFG_KEY_GHOST_MAX            2u   /* no diodes: 3 or more keys down can show a phantom, new presses ignored */
 #define CFG_KEY_LONG_MS            600u   /* owner decision D6 (proposed) */

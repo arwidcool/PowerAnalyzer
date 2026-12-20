@@ -1,0 +1,366 @@
+#include "board/Buzzer.h"
+
+#include <stddef.h>
+#include <stdlib.h>
+
+#include "board_config.h"
+#include "board_pins.h"
+#include "pa_cold.h"
+#include "pa_irq.h"
+#include "system/Arduino_v203.h"
+#include "system/Debug.h"
+#include "system/Dma_v203.h"
+#include "system/Fmt.h"
+
+#include "board/Clock.h"
+
+static_assert(PIN_BUZZER_PWM == PA2, "TIM2 CH3 = PA2 (no remap)");
+static_assert(CFG_DMA_BUZ_CH == 7u, "TIM2_CH4 is DMA ch7 (RM Table 11-5)");
+/* The burst writes ATRLR, RPTCR, CH1CVR, CH2CVR, CH3CVR (DBA 11, 5 transfers). CH1/CH2 have no output on TIM2. */
+static_assert(offsetof(TIM_TypeDef, ATRLR) == 0x2Cu && offsetof(TIM_TypeDef, CH3CVR) == 0x3Cu, "TIM2 register layout");
+
+namespace {
+
+constexpr uint8_t  kDba      = 0x2Cu / 4u;   /* ATRLR */
+constexpr uint8_t  kWords    = 5u;           /* ATRLR .. CH3CVR */
+constexpr uint8_t  kIdxArr   = 0u;
+constexpr uint8_t  kIdxDuty  = 4u;
+constexpr uint16_t kHalf     = CFG_BUZ_HALF_PERIODS;
+constexpr uint16_t kBufWords = 2u * kHalf * kWords;
+constexpr uint16_t kOc3Pwm1  = 0x0060u;      /* OC3M = 110, CHCTLR2 bits 4-6 */
+constexpr uint32_t kHtie     = 1u << 2;
+constexpr uint32_t kP16      = 1u << 8, kM16 = 1u << 10;
+constexpr uint16_t kIdleArr  = 3124u;        /* 100 us at 31.25 MHz: the silent lead-in period */
+
+volatile uint16_t s_buf[kBufWords];
+
+/* Score state, only touched by the DMA interrupt while playing. */
+const Buzzer::Note *s_notes;
+uint8_t             s_count;
+uint8_t             s_idx;
+uint32_t            s_t;         /* timer counts into the current note */
+uint32_t            s_fromHz;    /* glide start */
+uint32_t            s_lastHz;    /* last frequency sent */
+uint8_t             s_silentFills;
+volatile bool       s_playing;
+volatile uint32_t   s_periods, s_fills;
+uint32_t            s_timHz;     /* TIM2 count rate */
+uint8_t             s_volume = CFG_BUZ_VOLUME;
+Buzzer::Note        s_tone;
+
+/* duty (Q16 of the period) that gives a fundamental of amplitude k/16: asin(k/16) / pi. 50 % is the loudest. */
+const uint16_t kDutyLut[17] = {0,     1305,  2614,  3935,  5271,  6630,  8019,  9447, 10923,
+                               12461, 14084, 15817, 17691, 19775, 22226, 25309, 32768};
+
+uint32_t ticks(uint32_t ms) { return ms * (s_timHz / 1000u); }
+
+/* min(t, d) / d in Q12; both halved until d fits so the product stays in 32 bits. */
+uint32_t ratio(uint32_t t, uint32_t d)
+{
+    if (d == 0u || t >= d) {
+        return 4096u;
+    }
+    while (d >= (1u << 20)) {
+        t >>= 1;
+        d >>= 1;
+    }
+    return (t << 12) / d;
+}
+
+uint32_t easeOut(uint32_t x)   /* 1 - (1 - x)^3, Q12 */
+{
+    const uint32_t y = 4096u - x;
+    return 4096u - ((((y * y) >> 12) * y) >> 12);
+}
+
+/* Envelope 0-255 at time t into note n. */
+uint32_t envelope(const Buzzer::Note &n, uint32_t t)
+{
+    const uint32_t dur = ticks(n.ms);
+    const uint32_t att = ticks(n.attackMs);
+    const uint32_t rel = ticks(n.releaseMs) < dur ? ticks(n.releaseMs) : dur;
+    const uint32_t relStart = dur - rel;
+    const uint32_t holdEnd  = (uint32_t)n.peak * n.hold / 255u;
+    if (t < att && t < relStart) {
+        return (uint32_t)n.peak * ratio(t, att) >> 12;
+    }
+    if (t < relStart) {
+        const uint32_t x = ratio(t - att, relStart > att ? relStart - att : 1u);
+        return n.peak - (((uint32_t)n.peak - holdEnd) * x >> 12);
+    }
+    const uint32_t start = relStart > att ? holdEnd : n.peak;
+    return start * (4096u - ratio(t - relStart, rel)) >> 12;
+}
+
+uint16_t dutyFor(uint32_t arr, uint32_t env)
+{
+    uint32_t a = env * env / 255u;                 /* squared: fades sound even to the ear */
+    a          = a * s_volume / 255u;              /* 0-255 */
+    const uint32_t k = a >> 4, f = a & 15u;        /* LUT index and 1/16 step */
+    const uint32_t q = kDutyLut[k] + (k < 16u ? ((uint32_t)(kDutyLut[k + 1u] - kDutyLut[k]) * f >> 4) : 0u);
+    return (uint16_t)(((arr + 1u) * q) >> 16);
+}
+
+/* One period: pitch and duty for the score position, then advance the time by that period. */
+void nextPeriod(volatile uint16_t *w)
+{
+    while (s_idx < s_count && s_t >= ticks(s_notes[s_idx].ms)) {
+        s_t -= ticks(s_notes[s_idx].ms);
+        s_fromHz = s_lastHz;
+        s_idx++;
+    }
+    uint32_t arr = kIdleArr, duty = 0u;
+    if (s_idx < s_count && s_notes[s_idx].hz != 0u) {
+        const Buzzer::Note &n = s_notes[s_idx];
+        uint32_t hz = n.hz;
+        if (s_fromHz != 0u && n.glideMs != 0u) {
+            const int32_t e = (int32_t)easeOut(ratio(s_t, ticks(n.glideMs)));
+            hz = (uint32_t)((int32_t)s_fromHz + (((int32_t)n.hz - (int32_t)s_fromHz) * e >> 12));
+        }
+        hz       = hz < CFG_BUZ_MIN_HZ ? CFG_BUZ_MIN_HZ : hz > CFG_BUZ_MAX_HZ ? CFG_BUZ_MAX_HZ : hz;
+        arr      = s_timHz / hz - 1u;
+        duty     = dutyFor(arr, envelope(n, s_t));
+        s_lastHz = hz;
+    } else if (s_idx < s_count) {
+        s_lastHz = 0u;   /* rest: the next note starts clean */
+    }
+    w[kIdxArr]  = (uint16_t)arr;
+    w[1]        = 0u;
+    w[2]        = 0u;
+    w[3]        = 0u;
+    w[kIdxDuty] = (uint16_t)duty;
+    s_t += arr + 1u;
+    s_periods++;
+}
+
+void fill(uint8_t half)
+{
+    s_fills++;
+    const bool done = s_idx >= s_count;
+    volatile uint16_t *w = &s_buf[half * kHalf * kWords];
+    for (uint16_t i = 0u; i < kHalf; i++, w += kWords) {
+        nextPeriod(w);
+    }
+    s_silentFills = done ? (uint8_t)(s_silentFills + 1u) : 0u;
+}
+
+void halt()
+{
+    TIM2->DMAINTENR = 0u;
+    Dma::stop(CFG_DMA_BUZ_CH);
+    TIM2->CTLR1  = 0u;
+    TIM2->CH3CVR = 0u;   /* PWM1 with compare 0: CH3 low, FET off */
+    TIM2->CNT    = 0u;
+    s_playing    = false;
+}
+
+}  // namespace
+
+/* Half of the buffer has gone to the timer: compute its next contents. Score over and both halves silent: stop. */
+extern "C" void DMA1_Channel7_IRQHandler(void) PA_IRQ;
+extern "C" void DMA1_Channel7_IRQHandler(void)
+{
+    const uint32_t f = DMA1->INTFR;
+    DMA1->INTFCR     = Dma::all(CFG_DMA_BUZ_CH);
+    const uint8_t sh = (uint8_t)((CFG_DMA_BUZ_CH - 1u) * 4u);
+    if (s_silentFills >= 2u) {
+        halt();
+        return;
+    }
+    if (f & (4u << sh)) {        /* HTIF: first half done */
+        fill(0u);
+    }
+    if (f & (2u << sh)) {        /* TCIF: second half done */
+        fill(1u);
+    }
+}
+
+PA_COLD Ladder::Status Buzzer::begin()
+{
+    RCC_APB1PeriphClockCmd(RCC_APB1Periph_TIM2, ENABLE);
+    RCC_AHBPeriphClockCmd(RCC_AHBPeriph_DMA1, ENABLE);
+    const uint32_t p = Clock::pclk1Hz();
+    s_timHz          = (p == SystemCoreClock ? p : 2u * p) / (CFG_BUZ_PSC + 1u);   /* APB1 timer clock / PSC */
+    TIM2->CTLR1      = 0u;
+    TIM2->DMAINTENR  = 0u;
+    TIM2->CHCTLR2    = kOc3Pwm1 | TIM_OC3PE;   /* CH3 PWM, preloaded; CH4 frozen compare (DMA trigger only) */
+    TIM2->CCER       = TIM_CC3E;
+    TIM2->PSC        = CFG_BUZ_PSC;
+    TIM2->ATRLR      = kIdleArr;
+    TIM2->CH3CVR     = 0u;
+    TIM2->CH4CVR     = 1u;
+    TIM2->SWEVGR     = TIM_UG;                 /* loads PSC */
+    TIM2->INTFR      = 0u;
+    TIM2->DMACFGR    = (uint16_t)(((kWords - 1u) << 8) | kDba);
+    pinAlternate(PIN_BUZZER_PWM, true);        /* timer drives it now: low while stopped (compare 0) */
+
+    DMA_Channel_TypeDef *c = Dma::ch(CFG_DMA_BUZ_CH);
+    c->CFGR  = 0u;
+    c->PADDR = (uint32_t)(uintptr_t)&TIM2->DMAADR;
+    c->MADDR = (uint32_t)(uintptr_t)s_buf;
+    c->CNTR  = kBufWords;
+    c->CFGR  = Dma::kMinc | Dma::kDir | Dma::kCirc | Dma::kPlLow | kP16 | kM16 | kHtie | Dma::kTcie;
+    NVIC_EnableIRQ(DMA1_Channel7_IRQn);
+    return Ladder::OK;
+}
+
+/* Reads the timer back: CH3 PWM with preload, output on, burst aimed at ATRLR..CH3CVR, idle and low. */
+PA_COLD Ladder::Status Buzzer::verify(char *detail, size_t n)
+{
+    const bool ok = (TIM2->CHCTLR2 & (TIM_OC3M | TIM_OC3PE)) == (kOc3Pwm1 | TIM_OC3PE) && (TIM2->CCER & TIM_CC3E) &&
+                    TIM2->PSC == CFG_BUZ_PSC && TIM2->DMACFGR == (uint16_t)(((kWords - 1u) << 8) | kDba) &&
+                    TIM2->CH3CVR == 0u;
+    if (!ok) {
+        Fmt::format(detail, n, "TIM2 CHCTLR2 0x%04x CCER 0x%04x PSC %u DMACFGR 0x%04x", (unsigned)TIM2->CHCTLR2,
+                    (unsigned)TIM2->CCER, (unsigned)TIM2->PSC, (unsigned)TIM2->DMACFGR);
+        return Ladder::FAIL;
+    }
+    Fmt::format(detail, n, "TIM2 CH3 PWM, DMA ch%u burst, %lu Hz count", (unsigned)CFG_DMA_BUZ_CH,
+                (unsigned long)s_timHz);
+    return Ladder::OK;
+}
+
+PA_COLD void Buzzer::stop()
+{
+    const uint32_t g = [] {
+        uint32_t v;
+        __asm volatile("csrr %0, 0x800" : "=r"(v));
+        __disable_irq();
+        return v;
+    }();
+    halt();
+    __asm volatile("csrw 0x800, %0" : : "r"(g));
+}
+
+PA_COLD void Buzzer::play(const Note *notes, uint8_t count)
+{
+    stop();
+    s_notes       = notes;
+    s_count       = count;
+    s_idx         = 0u;
+    s_t           = 0u;
+    s_fromHz      = 0u;
+    s_lastHz      = 0u;
+    s_silentFills = 0u;
+    fill(0u);
+    fill(1u);
+    TIM2->ATRLR  = kIdleArr;   /* one silent period, then the first buffered one */
+    TIM2->CH3CVR = 0u;
+    TIM2->CNT    = 0u;
+    TIM2->SWEVGR = TIM_UG;
+    TIM2->INTFR  = 0u;
+    DMA_Channel_TypeDef *c = Dma::ch(CFG_DMA_BUZ_CH);
+    c->CFGR &= ~Dma::kEn;
+    DMA1->INTFCR = Dma::all(CFG_DMA_BUZ_CH);
+    c->MADDR     = (uint32_t)(uintptr_t)s_buf;
+    c->CNTR      = kBufWords;
+    c->CFGR |= Dma::kEn;
+    s_playing       = true;
+    TIM2->DMAINTENR = TIM_CC4DE;
+    TIM2->CTLR1     = TIM_ARPE | TIM_CEN;
+}
+
+PA_COLD void Buzzer::tone(uint16_t hz, uint16_t ms)
+{
+    s_tone = Note{hz, ms, 0u, 5u, (uint16_t)(ms > 60u ? 30u : ms / 2u), 255u, 255u};
+    play(&s_tone, 1u);
+}
+
+bool Buzzer::playing() { return s_playing; }
+
+/* ---- jingle candidates, timed to the boot animation (marketing/boot-animation/REPORT.md):
+ *      letters slide in 0.06-1.6 s, light sweep 1.15-2.45 s, accent line 2.05-3.35 s. E major, the loud notes
+ *      near the 2.7 kHz resonance (E7 2637 Hz). ---- */
+namespace {
+
+/* hz,   ms, glide, attack, release, peak, hold */
+const Buzzer::Note kJ1[] = {   /* 1 Arpeggio: E6 G#6 B6 rising with the letters, E7 rings out as they settle */
+    {0,      60,   0,  0,   0,   0,   0},
+    {1319,  130,  25, 12,   0, 150, 220},
+    {1661,  130,  25, 10,   0, 175, 220},
+    {1976,  130,  25, 10,   0, 200, 220},
+    {2637, 1200,  30, 10, 900, 255, 180},
+};
+const Buzzer::Note kJ2[] = {   /* 2 Chime: B6 then E7, a rising fourth, long ring */
+    {0,      60,   0,  0,   0,   0,   0},
+    {1976,  180,   0, 10,  40, 230, 200},
+    {2637, 1300,  20,  8, 1000, 255, 170},
+};
+const Buzzer::Note kJ3[] = {   /* 3 Glide: one voice eases up B6 -> E7 like the letters, a soft B7 sparkle with the sweep, lands on E7 with the line */
+    {0,      60,   0,  0,   0,   0,   0},
+    {1976,   80,   0, 70,   0, 200, 255},
+    {2637, 1010, 900,  0,   0, 220, 255},
+    {3951,  450,  60,  20, 250, 140, 160},
+    {0,     450,   0,  0,   0,   0,   0},
+    {2637, 1300,   0,  10, 1000, 230, 170},
+};
+const Buzzer::Note kJ4[] = {   /* 4 Full timeline: arpeggio, sweep glide E7 -> B7 and back, landing E7 with the accent line */
+    {0,      60,   0,  0,   0,   0,   0},
+    {1319,  130,  25, 12,   0, 150, 220},
+    {1661,  130,  25, 10,   0, 175, 220},
+    {1976,  130,  25, 10,   0, 200, 220},
+    {2637,  700,  30, 10,   0, 255, 150},
+    {3322,  450, 300,  0,   0, 150, 120},
+    {2637,  450, 350,  0, 200, 130,  90},
+    {2637, 1300,   0, 10, 1050, 230, 170},
+};
+struct Jingle { const Buzzer::Note *n; uint8_t count; const char *name; };
+const Jingle kJingles[] = {
+    {kJ1, sizeof(kJ1) / sizeof(kJ1[0]), "arpeggio  E6 G#6 B6 E7, 1.6 s"},
+    {kJ2, sizeof(kJ2) / sizeof(kJ2[0]), "chime     B6 E7, 1.5 s"},
+    {kJ3, sizeof(kJ3) / sizeof(kJ3[0]), "glide     B6~E7, B7 sparkle, E7 lands, 3.4 s"},
+    {kJ4, sizeof(kJ4) / sizeof(kJ4[0]), "timeline  arpeggio, sweep, landing, 3.4 s"},
+};
+constexpr uint8_t kJingleCount = sizeof(kJingles) / sizeof(kJingles[0]);
+
+}  // namespace
+
+PA_COLD static void cmdTone(uint8_t argc, char **argv)
+{
+    if (argc < 2u) {
+        Debug::printf("  tone <Hz %u-%u> [ms]\r\n", (unsigned)CFG_BUZ_MIN_HZ, (unsigned)CFG_BUZ_MAX_HZ);
+        return;
+    }
+    const long hz = strtol(argv[1], nullptr, 10);
+    const long ms = argc > 2u ? strtol(argv[2], nullptr, 10) : 300;
+    if (hz < (long)CFG_BUZ_MIN_HZ || hz > (long)CFG_BUZ_MAX_HZ || ms < 10 || ms > 5000) {
+        Debug::printf("  out of range\r\n");
+        return;
+    }
+    Buzzer::tone((uint16_t)hz, (uint16_t)ms);
+}
+
+PA_COLD static void cmdJingle(uint8_t argc, char **argv)
+{
+    const long i = argc > 1u ? strtol(argv[1], nullptr, 10) : 0;
+    if (i < 1 || i > (long)kJingleCount) {
+        for (uint8_t k = 0u; k < kJingleCount; k++) {
+            Debug::printf("  jingle %u  %s\r\n", (unsigned)(k + 1u), kJingles[k].name);
+        }
+        return;
+    }
+    Buzzer::play(kJingles[i - 1].n, kJingles[i - 1].count);
+}
+
+PA_COLD static void cmdBuz(uint8_t argc, char **argv)
+{
+    if (argc > 1u) {
+        const long v = strtol(argv[1], nullptr, 10);
+        if (v >= 0 && v <= 255) {
+            s_volume = (uint8_t)v;
+        }
+    }
+    Debug::printf("  %s  volume %u  periods %lu  fills %lu  ARR %u  CH3 %u  timer %lu Hz\r\n",
+                  s_playing ? "playing" : "idle", (unsigned)s_volume, (unsigned long)s_periods,
+                  (unsigned long)s_fills, (unsigned)TIM2->ATRLR, (unsigned)TIM2->CH3CVR, (unsigned long)s_timHz);
+}
+
+PA_COLD static void cmdQuiet(uint8_t, char **) { Buzzer::stop(); }
+
+PA_COLD_DATA const Console::Cmd Buzzer::cmds[] = {
+    {"tone", "buzzer: tone <Hz> [ms]", cmdTone},
+    {"jingle", "buzzer: jingle <n>, no n lists them", cmdJingle},
+    {"buz", "buzzer: state; buz <0-255> sets the volume", cmdBuz},
+    {"quiet", "buzzer: stop", cmdQuiet},
+};
+const uint8_t Buzzer::kCmdCount = sizeof(Buzzer::cmds) / sizeof(Buzzer::cmds[0]);

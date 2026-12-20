@@ -8,6 +8,7 @@
 #include "board_config.h"
 #include "pa_cold.h"
 
+#include "board/Buzzer.h"
 #include "board/Clock.h"
 #include "board/Encoder.h"
 #include "board/Matrix.h"
@@ -19,6 +20,7 @@ enum class Rung : uint8_t {
     Clock,
     Matrix,  /* item 7 */
     Encoder, /* item 8 */
+    Buzzer,  /* item 10 */
     Count,
     None = Ladder::kNoRung
 };
@@ -34,6 +36,7 @@ PA_COLD_DATA const L::Step L::kSteps[] = {
   { r(Rung::Clock),     Phase::Core,  "clock",       L::Critical, r(Rung::None),     CFG_CLOCK_BUDGET_MS, Clock::begin, Clock::verify, nullptr, nullptr },
   { r(Rung::Matrix),    Phase::App,   "keys",        L::Degraded, r(Rung::Clock),    10,                 Matrix::begin, Matrix::verify, nullptr, nullptr },
   { r(Rung::Encoder),   Phase::App,   "encoder",     L::Degraded, r(Rung::Clock),    10,                 Encoder::begin, Encoder::verify, nullptr, nullptr },
+  { r(Rung::Buzzer),    Phase::App,   "buzzer",      L::Degraded, r(Rung::Clock),    10,                 Buzzer::begin, Buzzer::verify, nullptr, nullptr },
 };
 /* clang-format on */
 
