@@ -52,6 +52,20 @@ Buzzer::Note        s_tone;
 const uint16_t kDutyLut[17] = {0,     1305,  2614,  3935,  5271,  6630,  8019,  9447, 10923,
                                12461, 14084, 15817, 17691, 19775, 22226, 25309, 32768};
 
+/* 2^(n/12) in Q16, n = 0..24: chord intervals */
+const uint32_t kSemi[25] = {65536,  69433,  73562,  77936,  82570,  87480,  92682,  98193,  104032,
+                            110218, 116772, 123715, 131072, 138866, 147123, 155872, 165140, 174960,
+                            185364, 196386, 208064, 220436, 233544, 247431, 262144};
+/* sin over a quarter turn, 17 points, Q7 */
+const uint8_t kSinQ[17] = {0, 12, 25, 37, 49, 60, 71, 81, 90, 98, 106, 112, 117, 122, 125, 126, 127};
+
+int32_t sinQ7(uint32_t ph)   /* phase 0-255 = one turn, -127..127 */
+{
+    const uint32_t q = ph & 63u, i = (ph & 64u) ? 64u - q : q;   /* 0..64 within the quarter */
+    const int32_t  v = (int32_t)kSinQ[i >> 2] + (int32_t)((kSinQ[(i >> 2) + (i < 64u ? 1u : 0u)] - kSinQ[i >> 2]) * (int32_t)(i & 3u) >> 2);
+    return (ph & 128u) ? -v : v;
+}
+
 uint32_t ticks(uint32_t ms) { return ms * (s_timHz / 1000u); }
 
 /* min(t, d) / d in Q12; both halved until d fits so the product stays in 32 bits. */
@@ -112,14 +126,33 @@ void nextPeriod(volatile uint16_t *w)
     uint32_t arr = kIdleArr, duty = 0u;
     if (s_idx < s_count && s_notes[s_idx].hz != 0u) {
         const Buzzer::Note &n = s_notes[s_idx];
-        uint32_t hz = n.hz;
-        if (s_fromHz != 0u && n.glideMs != 0u) {
+        const uint32_t tms  = s_t / (s_timHz / 1000u);
+        const uint32_t from = s_fromHz != 0u ? s_fromHz : n.fromHz;
+        uint32_t       hz   = n.hz;
+        if (n.chordMs != 0u) {   /* chord cycling: root, +semi1, +semi2 in turn */
+            const uint8_t voices = n.semi2 != 0u ? 3u : n.semi1 != 0u ? 2u : 1u;
+            const uint8_t v      = (uint8_t)((tms / n.chordMs) % voices);
+            const uint8_t semi   = v == 1u ? n.semi1 : v == 2u ? n.semi2 : 0u;
+            hz                   = hz * kSemi[semi < 25u ? semi : 24u] >> 16;   /* 8000 x 262144 fits 32 bits */
+        }
+        if (from != 0u && n.glideMs != 0u) {
             const int32_t e = (int32_t)easeOut(ratio(s_t, ticks(n.glideMs)));
-            hz = (uint32_t)((int32_t)s_fromHz + (((int32_t)n.hz - (int32_t)s_fromHz) * e >> 12));
+            hz = (uint32_t)((int32_t)from + (((int32_t)hz - (int32_t)from) * e >> 12));
+        }
+        if (n.vibCents != 0u && tms > n.vibDelayMs) {   /* vibrato, faded in over CFG_BUZ_VIB_RAMP_MS */
+            const uint32_t ph   = (tms - n.vibDelayMs) * n.vibRateX10 * 256u / 10000u;
+            const uint32_t ramp = ratio(tms - n.vibDelayMs, CFG_BUZ_VIB_RAMP_MS);           /* Q12 */
+            const int32_t  c    = (int32_t)n.vibCents * sinQ7(ph) * (int32_t)ramp >> 12;    /* cents x 127 */
+            hz = (uint32_t)((int32_t)hz + (int32_t)hz * c / (127 * 1731));                  /* 1 cent = 1/1731 */
         }
         hz       = hz < CFG_BUZ_MIN_HZ ? CFG_BUZ_MIN_HZ : hz > CFG_BUZ_MAX_HZ ? CFG_BUZ_MAX_HZ : hz;
         arr      = s_timHz / hz - 1u;
         duty     = dutyFor(arr, envelope(n, s_t));
+        if (n.width0 != 0u || n.width1 != 0u) {   /* pulse width sweep: timbre, and level with it */
+            const uint32_t w0 = n.width0 ? n.width0 : 255u, w1 = n.width1 ? n.width1 : w0;
+            const uint32_t w  = w0 + (((int32_t)w1 - (int32_t)w0) * (int32_t)ratio(s_t, ticks(n.ms)) >> 12);
+            duty              = duty * w / 255u;
+        }
         s_lastHz = hz;
     } else if (s_idx < s_count) {
         s_lastHz = 0u;   /* rest: the next note starts clean */
@@ -322,6 +355,60 @@ const Buzzer::Note kJ6[] = {   /* 6 Arpeggio, slowest: longer glides, longer rin
     {1976,  320, 260,  0,    0, 210, 230},
     {2637, 1900, 300,  0, 1400, 255, 170},
 };
+/* ---- F# minor set (owner 12-21: "the best possible, creative, F# minor"), research/D-buzzer-sound.md techniques.
+ * Tonic F#7 2960 Hz sits just above the 2.7 kHz resonance, so it rings loudest. Notes near the resonance get a lower
+ * peak, notes far from it the full 255, so the line sounds even. Hz: C#6 1109, F#6 1480, A6 1760, B6 1976, C#7 2217,
+ * D7 2349, E#7 2794, F#7 2960, A7 3520, F#5 740.
+ * Fields: hz, ms, glide, att, rel, peak, hold, fromHz, vibCents, vibRateX10, vibDelay, chordMs, semi1, semi2, w0, w1 */
+const Buzzer::Note kJ7[] = {   /* 7 Nocturne: scoop from silence into the minor arpeggio, F#7 sings (late vibrato) and thins as it dies, one echo */
+    {0,      40,   0, 0,   0,   0,   0},
+    {1480,  180,  90, 8,   0, 240, 230, 1109},
+    {1760,  170,  25, 0,   0, 245, 230},
+    {2217,  170,  25, 0,   0, 215, 230},
+    {2960, 1100,  30, 0, 800, 220, 170, 0, 14, 55, 350, 0, 0, 0, 255, 90},
+    {0,      80,   0, 0,   0,   0,   0},
+    {2960,  260,   0, 4, 200, 120, 255, 0,  0,  0,   0, 0, 0, 0, 140, 60},
+};
+const Buzzer::Note kJ8[] = {   /* 8 Minor bloom: A6, C#7, then an F#m chord struck (C#7 F#7 A7 cycled 14 ms) that resolves to F#7 alone */
+    {0,      40,   0, 0,   0,   0,   0},
+    {1760,  110,   0, 5,  30, 230, 255},
+    {2217,  110,   0, 4,  30, 200, 255},
+    {2217,  650,   0, 2,   0, 230, 140, 0,  0,  0,   0, 14, 5, 8},
+    {2960, 1000,  40, 0, 800, 200, 170, 0, 12, 55, 200},
+};
+const Buzzer::Note kJ9[] = {   /* 9 Leading tone: two thin ticks, then A6 C#7 E#7 (harmonic minor) up to F#7, which opens from thin to full */
+    {0,      40,   0, 0,   0,   0,   0},
+    {2217,   50,   0, 3,  20, 230, 255, 0,  0,  0,   0, 0, 0, 0, 96, 96},
+    {0,      90,   0, 0,   0,   0,   0},
+    {2217,   50,   0, 3,  20, 230, 255, 0,  0,  0,   0, 0, 0, 0, 96, 96},
+    {0,      90,   0, 0,   0,   0,   0},
+    {1760,  140,   0, 5,  20, 245, 240},
+    {2217,  140,  20, 0,  20, 215, 240},
+    {2794,  160,  20, 0,  20, 205, 240},
+    {2960, 1100,  25, 0, 800, 215, 170, 0, 10, 60, 400, 0, 0, 0, 90, 255},
+};
+const Buzzer::Note kJ10[] = {  /* 10 Sweep and shimmer: F#5 swoosh up two octaves while the tone opens, an F#m shimmer, F#7 with two echoes */
+    {0,      30,   0,  0,   0,   0,   0},
+    {2960,  550, 550, 40,   0, 210, 255, 740, 0, 0, 0, 0, 0, 0, 60, 255},
+    {2217,  500,   0,  3,   0, 200, 150, 0,  0, 0, 0, 16, 5, 8, 255, 140},
+    {2960,  220,  30,  0, 150, 190, 255},
+    {0,      70,   0,  0,   0,   0,   0},
+    {2960,  180,   0,  3, 140, 130, 255, 0,  0, 0, 0, 0, 0, 0, 120, 120},
+    {0,      70,   0,  0,   0,   0,   0},
+    {2960,  260,   0,  3, 230,  80, 255, 0,  0, 0, 0, 0, 0, 0, 90, 90},
+};
+const Buzzer::Note kJ11[] = {  /* 11 Theme: a short F# minor tune, C#7 B6 A6 B6 C#7, the D7 colour, up to F#7, a faint F#m chord tail */
+    {0,      40,   0, 0,   0,   0,   0},
+    {2217,  150,   0, 4,  15, 210, 240},
+    {1976,  150,  30, 0,  15, 230, 240},
+    {1760,  150,  30, 0,  15, 245, 240},
+    {1976,  150,  30, 0,  15, 230, 240},
+    {2217,  300,  30, 0,  40, 210, 220, 0,  8, 60, 150},
+    {2349,  120,   0, 3,  15, 205, 240},
+    {2217,  120,  25, 0,  15, 210, 240},
+    {2960,  900,  60, 0, 700, 215, 170, 0, 12, 55, 300, 0, 0, 0, 255, 110},
+    {2960,  350,   0, 3, 330, 110, 200, 0,  0,  0,   0, 14, 3, 7},
+};
 struct Jingle { const Buzzer::Note *n; uint8_t count; const char *name; };
 const Jingle kJingles[] = {
     {kJ1, sizeof(kJ1) / sizeof(kJ1[0]), "arpeggio  E6 G#6 B6 E7, 1.6 s"},
@@ -330,6 +417,11 @@ const Jingle kJingles[] = {
     {kJ4, sizeof(kJ4) / sizeof(kJ4[0]), "timeline  arpeggio, sweep, landing, 3.4 s"},
     {kJ5, sizeof(kJ5) / sizeof(kJ5[0]), "arpeggio slow   gliding, 2.4 s"},
     {kJ6, sizeof(kJ6) / sizeof(kJ6[0]), "arpeggio slower gliding, 3.1 s"},
+    {kJ7, sizeof(kJ7) / sizeof(kJ7[0]), "F#m nocturne   scoop, arpeggio, vibrato, echo, 2.0 s"},
+    {kJ8, sizeof(kJ8) / sizeof(kJ8[0]), "F#m bloom      chord strike resolves to F#7, 1.9 s"},
+    {kJ9, sizeof(kJ9) / sizeof(kJ9[0]), "F#m lead tone  ticks, A C# E# F#, tone opens, 1.9 s"},
+    {kJ10, sizeof(kJ10) / sizeof(kJ10[0]), "F#m sweep      swoosh, chord shimmer, echoes, 1.9 s"},
+    {kJ11, sizeof(kJ11) / sizeof(kJ11[0]), "F#m theme      short tune, chord tail, 2.4 s"},
 };
 constexpr uint8_t kJingleCount = sizeof(kJingles) / sizeof(kJingles[0]);
 

@@ -153,6 +153,7 @@
 #define CFG_BUZ_TONE_MIN_MS        10u   /* one tone, console and link SOUND */
 #define CFG_BUZ_TONE_MAX_MS      5000u
 #define CFG_BUZ_VOLUME             255u   /* 0-255, scales the duty */
+#define CFG_BUZ_VIB_RAMP_MS        250u   /* vibrato fades in over this after its delay */
 
 #define CFG_KEY_DEBOUNCE_SCANS       5u   /* 5 steps = 1.85 ms a scan; 5 equal scans = 9.3 ms (plan 5-10 ms) */
 #define CFG_KEY_GHOST_MAX            2u   /* no diodes: 3 or more keys down can show a phantom, new presses ignored */

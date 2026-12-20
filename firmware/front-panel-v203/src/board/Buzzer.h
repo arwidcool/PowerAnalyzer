@@ -17,7 +17,13 @@
 class Buzzer {
 public:
     /** One note. hz 0 is a rest. Pitch glides from the last note over glideMs (cubic ease-out). Volume rises over
-     *  attackMs to peak, falls to `hold` (share of peak, 0-255) by the start of the release, then to 0 over releaseMs. */
+     *  attackMs to peak, falls to `hold` (share of peak, 0-255) by the start of the release, then to 0 over releaseMs.
+     *  The fields after `hold` are optional (0 = off), research/D-buzzer-sound.md:
+     *  fromHz      glide start after a rest (a scoop from silence)
+     *  vibCents    vibrato depth, +- cents; vibRateX10 its rate in 0.1 Hz; vibDelayMs before it fades in
+     *  chordMs     chord cycling: the note, then +semi1, then +semi2 semitones, chordMs each (fuses to a chord)
+     *  width0/1    pulse width, 255 = 50 % (full, hollow) .. 32 = 6 % (thin, nasal), swept across the note.
+     *              Narrower is also quieter: the drive's level is its duty. 0 = 255. */
     struct Note {
         uint16_t hz;
         uint16_t ms;
@@ -26,6 +32,15 @@ public:
         uint16_t releaseMs;
         uint8_t  peak;
         uint8_t  hold;
+        uint16_t fromHz = 0u;
+        uint8_t  vibCents = 0u;
+        uint8_t  vibRateX10 = 0u;
+        uint16_t vibDelayMs = 0u;
+        uint8_t  chordMs = 0u;
+        uint8_t  semi1 = 0u;
+        uint8_t  semi2 = 0u;
+        uint8_t  width0 = 0u;
+        uint8_t  width1 = 0u;
     };
 
     static Ladder::Status begin();
