@@ -304,12 +304,30 @@ const Buzzer::Note kJ4[] = {   /* 4 Full timeline: arpeggio, sweep glide E7 -> B
     {2637,  450, 350,  0, 200, 130,  90},
     {2637, 1300,   0, 10, 1050, 230, 170},
 };
+const Buzzer::Note kJ5[] = {   /* 5 Arpeggio, slower: each note glides most of its length into the next */
+    {0,      60,   0,  0,    0,   0,   0},
+    {988,    60,   0, 40,    0, 120, 255},
+    {1319,  240, 180, 30,    0, 160, 230},
+    {1661,  240, 180,  0,    0, 185, 230},
+    {1976,  240, 180,  0,    0, 210, 230},
+    {2637, 1600, 220,  0, 1200, 255, 170},
+};
+const Buzzer::Note kJ6[] = {   /* 6 Arpeggio, slowest: longer glides, longer ring */
+    {0,      60,   0,  0,    0,   0,   0},
+    {988,    80,   0, 60,    0, 120, 255},
+    {1319,  320, 260, 30,    0, 160, 230},
+    {1661,  320, 260,  0,    0, 185, 230},
+    {1976,  320, 260,  0,    0, 210, 230},
+    {2637, 1900, 300,  0, 1400, 255, 170},
+};
 struct Jingle { const Buzzer::Note *n; uint8_t count; const char *name; };
 const Jingle kJingles[] = {
     {kJ1, sizeof(kJ1) / sizeof(kJ1[0]), "arpeggio  E6 G#6 B6 E7, 1.6 s"},
     {kJ2, sizeof(kJ2) / sizeof(kJ2[0]), "chime     B6 E7, 1.5 s"},
     {kJ3, sizeof(kJ3) / sizeof(kJ3[0]), "glide     B6~E7, B7 sparkle, E7 lands, 3.4 s"},
     {kJ4, sizeof(kJ4) / sizeof(kJ4[0]), "timeline  arpeggio, sweep, landing, 3.4 s"},
+    {kJ5, sizeof(kJ5) / sizeof(kJ5[0]), "arpeggio slow   gliding, 2.4 s"},
+    {kJ6, sizeof(kJ6) / sizeof(kJ6[0]), "arpeggio slower gliding, 3.1 s"},
 };
 constexpr uint8_t kJingleCount = sizeof(kJingles) / sizeof(kJingles[0]);
 
