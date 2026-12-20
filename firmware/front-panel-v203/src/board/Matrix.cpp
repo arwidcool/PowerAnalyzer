@@ -50,6 +50,8 @@ constexpr uint8_t  kPwrCh      = CFG_DMA_PWR_LED_CH;
 
 volatile bool     s_inFrame;
 volatile uint32_t s_frames;
+uint32_t          s_frameAt;               /* micros() at the frame start */
+volatile uint32_t s_frameUs, s_pwrLeft;   /* last frame: length, POWER LED bytes not sent when it ended */
 
 /* Netlist 11-26b (research/B-netlist.md 2.1), ids from PANEL_LINK.md. Row r, column c. */
 PA_COLD_DATA const uint8_t kIds[CFG_KEY_ROWS][CFG_KEY_COLS] = {
@@ -207,6 +209,8 @@ void scanMode()
     TIM1->CH4CVR       = (uint16_t)(arr / 2u);               /* ADC sample point, away from the row change */
     TIM1->CNT          = 0u;
 
+    /* Old flags cleared before any interrupt enable: a TC or HT flag left set would fire at once. */
+    DMA1->INTFCR            = Dma::all(kRowCh) | Dma::all(kColCh);
     DMA_Channel_TypeDef *rc = Dma::ch(kRowCh);
     rc->CFGR                = 0u;
     rc->PADDR               = (uint32_t)(uintptr_t)&GPIOB->BSHR;
@@ -219,7 +223,6 @@ void scanMode()
     cc->MADDR               = (uint32_t)(uintptr_t)s_cols;
     cc->CNTR                = 2u * kSteps;
     cc->CFGR                = Dma::kMinc | Dma::kCirc | Dma::kPlHigh | kP16 | kM16 | kHtie | Dma::kTcie;
-    DMA1->INTFCR            = Dma::all(kRowCh) | Dma::all(kColCh);
     rc->CFGR |= Dma::kEn;
     cc->CFGR |= Dma::kEn;
     TIM1->INTFR     = 0u;
@@ -246,6 +249,9 @@ void startFrame(const uint8_t *keys, uint16_t nKeys, const uint8_t *pwr, uint16_
     TIM1->CNT     = 0u;
     TIM1->SWEVGR  = TIM_UG;                                  /* compare 0 into both: low first period */
 
+    /* Clear the flags before TCIE goes on: ch2 runs the scan in circular mode, so its TC flag is always set here.
+     * Cleared after TCIE, it fired at once and ended every frame after 1 us (bench 12-20: no LED lit). */
+    DMA1->INTFCR            = Dma::all(kRowCh) | Dma::all(kPwrCh);
     DMA_Channel_TypeDef *kc = Dma::ch(kRowCh);
     kc->CFGR                = 0u;
     kc->PADDR               = (uint32_t)(uintptr_t)&TIM1->CH1CVR;
@@ -258,11 +264,11 @@ void startFrame(const uint8_t *keys, uint16_t nKeys, const uint8_t *pwr, uint16_
     pc->MADDR               = (uint32_t)(uintptr_t)pwr;
     pc->CNTR                = nPwr;
     pc->CFGR                = Dma::kMinc | Dma::kDir | Dma::kPlHigh | kP16 | kM8;
-    DMA1->INTFCR            = Dma::all(kRowCh) | Dma::all(kPwrCh);
     kc->CFGR |= Dma::kEn;
     pc->CFGR |= Dma::kEn;
     TIM1->INTFR     = 0u;
     TIM1->DMAINTENR = TIM_CC1DE | TIM_CC3DE;
+    s_frameAt       = micros();
     TIM1->CTLR1     = TIM_CEN;
 }
 
@@ -295,6 +301,8 @@ extern "C" void DMA1_Channel2_IRQHandler(void)
     DMA1->INTFCR    = Dma::all(kRowCh);
     TIM1->CTLR1     = 0u;
     TIM1->DMAINTENR = 0u;
+    s_frameUs       = micros() - s_frameAt;
+    s_pwrLeft       = Dma::ch(kPwrCh)->CNTR;
     Dma::stop(kRowCh);
     Dma::stop(kPwrCh);
     scanMode();
@@ -442,6 +450,8 @@ PA_COLD static void cmdKeys(uint8_t, char **)
     Debug::printf("  scans %lu  ghost scans %lu  dropped %lu  events %lu  POWER %s (edges %lu)  LED frames %lu\r\n",
                   (unsigned long)s_scans, (unsigned long)s_ghost, (unsigned long)s_dropped, (unsigned long)s_wr,
                   s_pwrStable ? "down" : "up", (unsigned long)s_pwrEdges, (unsigned long)s_frames);
+    Debug::printf("  last LED frame %lu us (key bits 578 x 1.25 us = 722)  POWER LED bytes left %lu of 26\r\n",
+                  (unsigned long)s_frameUs, (unsigned long)s_pwrLeft);
     for (uint8_t r = 0u; r < CFG_KEY_ROWS; r++) {
         Debug::printf("  ROW%u ", (unsigned)(r + 1u));
         for (uint8_t c = 0u; c < CFG_KEY_COLS; c++) {
