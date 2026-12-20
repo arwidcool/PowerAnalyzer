@@ -53,4 +53,8 @@ Later (owner 12-19): fan and tach, NTC.
 
 | Step | Measured | Result | Date |
 |---|---|---|---|
-| | Nothing run yet. Firmware built (commit d26e8b1), not flashed | | 12-19 |
+| | Firmware built (commit d26e8b1), not flashed | | 12-19 |
+| FP.2 try 1 | Panel powered from LinkE 2's 3.3 V, no 24 V or 5 V. LinkEs: H417 = 818B8F060626 (COM17, bus 3 port 3-2), panel = 66428F06EBDF (COM7, bus 4 port 2-2-1-3), by PnP parent. OpenOCD `wlink_set_index 0`, `init`, `exit`: WCH-LinkE RV 2.18, **2 harts, misa 0x40901127 = the H417**, not the panel | VOID: wrong probe. OpenOCD's index order is not libusb's list order. No reset, halt or flash sent | 12-19 23:31 |
+| FP.2 | Only the panel LinkE plugged in (owner). OpenOCD `init`: WCH-LinkE RV 2.18, 1 hart, misa 0x40901105 (RV32IMAC, no FPU = QingKe V4B). Read with halt / resume: chip ID 0x1FFFF704 = 0x20310500 (SDK `ch32v20x_dbgmcu.c`: CH32V203C8T6 = 0x203105x0), flash size 0x1FFFF7E0 = 0x0040 (64 KB), UID 9B80ABCD 060CBEBF, flash at 0 = 0xE339E339 (erased, RM) | **PASS** [V]: the V203 answers, right part, blank | 12-20 |
+
+Rule from FP.2: with both LinkEs on the PC, WCH OpenOCD's `wlink_set_index` order is unknown (index 0 was the H417). Panel work needs the H417 LinkE unplugged, or a proven index.
