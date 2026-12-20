@@ -102,6 +102,17 @@ inline uint8_t     g_linFrom = 2u;   /* the branches from 0.2 s on stay; 'cal li
 constexpr uint32_t kLinTauUs[kLin] = {3000u, 6500u, 14000u, 30000u, 65000u, 140000u, 300000u, 650000u, 1400000u};
 constexpr uint32_t kLinPerUs[kLin] = {1431656u, 660764u, 306783u, 143166u, 66076u, 30678u, 14317u, 6608u, 3068u};   /* 2^32 / tau */
 inline int32_t     g_linW[kLin] = {0, 0, 19482, 6460, 12668, -1818, 0, 0, 0};   /* nA per V a branch is behind OUT+; 'cal linw <branch> <nA/V>'. 14 to 140 ms, fitted on 8 raw records (26.298) */
+/* Turning-point term (26.303): the ceramic's fast response grows with the distance OUT+ has travelled since it last
+ * changed direction (single steps from rest read low, a staircase the same way reads high). The same plain branches,
+ * driven by the signed square of that distance: q = q at the turn +- (OUT+ - turning point)^2, in uV^2 / 2^20. A turn
+ * counts once OUT+ has come back kHysDbUv from its extreme. The turning point fades: it follows OUT+ with 3 s, so long
+ * stops count as rest (long-dwell staircases read wrong without it, 26.303). 'cal hys 0|1' on the bench, not saved;
+ * with it on the plain branches take g_linWh. */
+constexpr uint32_t kHysFadeQ32 = 1432u;   /* 2^32 / 3 s in us */
+constexpr int32_t  kHysDbUv = 20000;
+inline uint8_t     g_hys = 0u;
+inline int32_t     g_linWh[kLin] = {0, 0, 33147, 7010, 5114, 308, 0, 0, 0};   /* nA per V, fitted with the term on 12 raw records */
+inline int32_t     g_hysW[kLin]  = {0, 0, 2140, -1175, 1132, -256, 0, 0, 0};       /* nA per V^2; 'cal hysw <branch> <nA/V2>' */
 inline uint8_t     g_lin = 1u;   /* plain branches on: better on all four step tests and on raw records [V] 26.298, 26.299 */
 inline int32_t     g_soakPm[2] = {0, 0};   /* off (owner 12-19: the reading is never held to cover a model error); 'cal soak <up> <down>' on the bench, not saved */
 
@@ -124,6 +135,11 @@ struct Model {
     int32_t lv[kLin];   /* the plain branches, uV x 64 */
     int32_t slow;       /* branches from g_linFrom on, tail row and standing-still term over the last step */
     int32_t lin;        /* the plain branches over the last step */
+    int64_t hv[kLin];   /* the turning-point term's branches, uV^2 / 2^20 */
+    int64_t hq0;        /* q less the present branch's own square */
+    int32_t hT, hEx;    /* last turning point and the extreme since, uV */
+    int32_t hDir;       /* +1 rising, -1 falling */
+    int32_t hys;        /* the turning-point term over the last step */
 
     static int32_t curve(int32_t uv)   /* 15.2 V: 1.42e9, the low part at most 1 V more: under 2^31 */
     {
@@ -255,7 +271,26 @@ struct Model {
         na = meanNa(dq, dtUs);
         slow = meanNa(dqs, dtUs);
         const int32_t xl = outUv * 64;
-        int64_t       acc = 0;
+        int64_t       acc = 0, acch = 0;
+        if ((outUv - hEx) * hDir > 0) {
+            hEx = outUv;
+        } else if ((hEx - outUv) * hDir > kHysDbUv) {
+            const int64_t hdt = hEx - hT;
+            hq0 += hDir * ((hdt * hdt) >> 20);
+            hT   = hEx;
+            hDir = -hDir;
+            hEx  = outUv;
+        }
+        {   /* the fade: the turning point moves towards OUT+, q stays where it is */
+            const int64_t d0 = hEx - hT;
+            const uint32_t fq = (dtUs < 100000u ? dtUs : 100000u) * kHysFadeQ32;
+            hT += (int32_t)((d0 * (int64_t)fq) >> 32);
+            const int64_t d1 = hEx - hT;
+            hq0 += hDir * (((d0 * d0) >> 20) - ((d1 * d1) >> 20));
+        }
+        const int64_t hd = hEx - hT;
+        const int64_t hq = hq0 + hDir * ((hd * hd) >> 20);
+        const int32_t *const lw = g_hys != 0u ? g_linWh : g_linW;
         for (uint8_t k = 0u; k < kLin; k++) {
             uint32_t sub = dtUs, n = 1u;
             while (sub > kLinTauUs[k] / 4u && n < 16u) {
@@ -264,18 +299,22 @@ struct Model {
             }
             if (sub > kLinTauUs[k] / 4u) {
                 lv[k] = xl;
+                hv[k] = hq;
             } else {
                 const uint32_t a = kLinPerUs[k] * sub;
                 const uint32_t f = a - (uint32_t)(((uint64_t)a * a) >> 33);
                 for (; n != 0u; n--) {
                     lv[k] += (int32_t)(((int64_t)(xl - lv[k]) * (int64_t)f) >> 32);
+                    hv[k] += ((hq - hv[k]) * (int64_t)f) >> 32;   /* under 2.2e8 behind: fits */
                 }
             }
-            acc += (int64_t)((xl - lv[k]) >> 6) * g_linW[k];   /* uV x nA/V: 1.5e7 x 1e7 x 9 fits */
+            acc  += (int64_t)((xl - lv[k]) >> 6) * lw[k];   /* uV x nA/V: 1.5e7 x 1e7 x 9 fits */
+            acch += (hq - hv[k]) * g_hysW[k];               /* uV^2 / 2^20 x nA/V^2 */
         }
         lin = source ? (int32_t)((acc * 4295) >> 32) : 0;   /* / 1e6 */
+        hys = (source && g_hys != 0u) ? (int32_t)((acch * 4504) >> 32) : 0;   /* x 2^20 / 1e12 */
         if (g_lin != 0u) {
-            na = slow + lin;
+            na = slow + lin + hys;
         }
     }
 
@@ -295,6 +334,13 @@ struct Model {
         for (int32_t &x : lv) {
             x = outUv * 64;
         }
+        for (int64_t &x : hv) {
+            x = 0;
+        }
+        hq0  = 0;
+        hT   = hEx = outUv;
+        hDir = 1;
+        hys  = 0;
     }
 
     /* fC over microseconds is nA. At most 15.2 V x 48 uF, so 32 bits hold it in units of 1024 fC. */

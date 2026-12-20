@@ -1,0 +1,17 @@
+round 1 hys 0 spike: readings 682, over 200 nA: 66, over 1.5 uA: 4, worst 3187 nA
+round 1 hys 0 zero-visit: readings 606, over 200 nA: 78, over 1.5 uA: 3, worst -3019 nA
+round 1 hys 0 big: readings 1054, over 200 nA: 421, over 1.5 uA: 0, worst -1118 nA
+round 1 hys 0 sweep: readings 540, over 200 nA: 177, over 1.5 uA: 3, worst 2271 nA
+round 1 hys 1 spike: readings 683, over 200 nA: 564, over 1.5 uA: 0, worst 1345 nA
+round 1 hys 1 zero-visit: readings 606, over 200 nA: 84, over 1.5 uA: 2, worst -2201 nA
+round 1 hys 1 big: readings 1054, over 200 nA: 353, over 1.5 uA: 0, worst -946 nA
+round 1 hys 1 sweep: readings 539, over 200 nA: 174, over 1.5 uA: 2, worst 2623 nA
+round 2 hys 0 spike: readings 683, over 200 nA: 527, over 1.5 uA: 2, worst 1585 nA
+round 2 hys 0 zero-visit: readings 606, over 200 nA: 83, over 1.5 uA: 3, worst -2751 nA
+round 2 hys 0 big: readings 1054, over 200 nA: 412, over 1.5 uA: 0, worst -1199 nA
+round 2 hys 0 sweep: readings 539, over 200 nA: 188, over 1.5 uA: 3, worst 2018 nA
+round 2 hys 1 spike: readings 683, over 200 nA: 555, over 1.5 uA: 0, worst 1167 nA
+round 2 hys 1 zero-visit: readings 607, over 200 nA: 85, over 1.5 uA: 1, worst -2380 nA
+round 2 hys 1 big: readings 1053, over 200 nA: 359, over 1.5 uA: 0, worst -981 nA
+round 2 hys 1 sweep: readings 539, over 200 nA: 187, over 1.5 uA: 4, worst 2612 nA
+done 03:13:25 SYST:FAUL? -> 0,"No fault"

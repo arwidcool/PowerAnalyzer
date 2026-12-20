@@ -156,6 +156,14 @@ int main(int argc, char **argv)
         std::string t = lw; int k = 0; CapLogic::g_lin = 1u;
         for (char *q = strtok(&t[0], ","); q && k < CapLogic::kLin; q = strtok(nullptr, ",")) CapLogic::g_linW[k++] = atoi(q);
     }
+    if (const char *hw = getenv("CAPRAW_HYS")) {   /* the turning-point term on; "q0,q1,..;l0,l1,.." replaces its weights */
+        CapLogic::g_hys = 1u; CapLogic::g_lin = 1u; std::string t = hw; size_t sc = t.find(';');
+        if (sc != std::string::npos) {
+            std::string tq = t.substr(0, sc), tl = t.substr(sc + 1); int k = 0;
+            for (char *q = strtok(&tq[0], ","); q && k < CapLogic::kLin; q = strtok(nullptr, ",")) CapLogic::g_hysW[k++] = atoi(q);
+            k = 0; for (char *q = strtok(&tl[0], ","); q && k < CapLogic::kLin; q = strtok(nullptr, ",")) CapLogic::g_linWh[k++] = atoi(q);
+        }
+    }
     { const char *c = strchr(argv[2], ','); CapLogic::g_soakPm[0] = atoi(argv[2]); CapLogic::g_soakPm[1] = c ? atoi(c + 1) : CapLogic::g_soakPm[0]; }
     std::vector<Cap> caps; int showStep = -1, showMs = 600, showEvery = 1, loadNa = 0, loadStep = 0, loadMs = 0;
     for (int a = 3; a < argc; a++) {

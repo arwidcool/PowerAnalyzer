@@ -1284,6 +1284,15 @@ PA_COLD void cmdCal(uint8_t argc, char **argv)
         if (argc > 2) CapLogic::g_lin = (uint8_t)(strtol(argv[2], nullptr, 10) != 0 ? 1 : 0);
         if (argc > 3) CapLogic::g_linFrom = (uint8_t)strtol(argv[3], nullptr, 10);
         Debug::printf("  lin %u from %u\r\n", (unsigned)CapLogic::g_lin, (unsigned)CapLogic::g_linFrom);
+    } else if (strcmp(a, "hys") == 0) {   /* turning-point term of the capacitor model: 0|1, not saved */
+        if (argc > 2) CapLogic::g_hys = (uint8_t)(strtol(argv[2], nullptr, 10) != 0 ? 1 : 0);
+        Debug::printf("  hys %u\r\n", (unsigned)CapLogic::g_hys);
+    } else if (strcmp(a, "hysw") == 0) {   /* weight of one branch of it, nA per V^2, then of its plain branch, nA per V; not saved */
+        if (argc > 3 && strtol(argv[2], nullptr, 10) >= 0 && strtol(argv[2], nullptr, 10) < (long)CapLogic::kLin) {
+            CapLogic::g_hysW[strtol(argv[2], nullptr, 10)] = (int32_t)strtol(argv[3], nullptr, 10);
+            if (argc > 4) CapLogic::g_linWh[strtol(argv[2], nullptr, 10)] = (int32_t)strtol(argv[4], nullptr, 10);
+        }
+        for (uint8_t k = 0u; k < CapLogic::kLin; k++) Debug::printf("  hysw %u %ld %ld\r\n", (unsigned)k, (long)CapLogic::g_hysW[k], (long)CapLogic::g_linWh[k]);
     } else if (strcmp(a, "linw") == 0) {   /* weight of one plain branch, nA per V, not saved */
         if (argc > 3 && strtol(argv[2], nullptr, 10) >= 0 && strtol(argv[2], nullptr, 10) < (long)CapLogic::kLin) {
             CapLogic::g_linW[strtol(argv[2], nullptr, 10)] = (int32_t)strtol(argv[3], nullptr, 10);

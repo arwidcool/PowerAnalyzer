@@ -1,0 +1,72 @@
+MEM 3
+raw-12.bin.m: 14 stops, train 400 stops; rms/worst nA of the per-stop window means by ms after LOW came back: 2-5, 5-15, 15-30, 30-60, 60-100, 100-200, 200-400 ms
+mode 5 ridge 0.001             n/a        1051/  2119   1727/  5567    690/  1908    451/   919    436/   946    349/   681
+   weights: 33204,7002,5120,300,2141,-1178,1133,-256
+MEM 3
+raw-9.bin.ms: 14 stops, train 400 stops; rms/worst nA of the per-stop window means by ms after LOW came back: 2-5, 5-15, 15-30, 30-60, 60-100, 100-200, 200-400 ms
+mode 5 ridge 0.001             n/a        1877/  3624   1524/  2721    626/  1355    495/  1002    457/  1174    312/   703
+   weights: 33180,7021,5123,304,2149,-1180,1132,-256
+MEM 3
+raw-Z1.bin.m: 69 stops, train 345 stops; rms/worst nA of the per-stop window means by ms after LOW came back: 2-5, 5-15, 15-30, 30-60, 60-100, 100-200, 200-400 ms
+mode 5 ridge 0.001             n/a        3064/  6457   2654/  5837   2379/  5674   2418/  5220   1433/  3360    679/  1866
+   weights: 30137,6284,5650,835,3256,-1539,1231,-322
+MEM 3
+raw-V1.bin.m: 21 stops, train 393 stops; rms/worst nA of the per-stop window means by ms after LOW came back: 2-5, 5-15, 15-30, 30-60, 60-100, 100-200, 200-400 ms
+mode 5 ridge 0.001             n/a        2455/  7781   4717/ 18682   3801/ 14960   3862/  9960   2411/  8478    761/  1952
+   weights: 31776,8599,4713,67,1994,-1097,1096,-226
+MEM 3
+raw-Y1.bin.m: 64 stops, train 350 stops; rms/worst nA of the per-stop window means by ms after LOW came back: 2-5, 5-15, 15-30, 30-60, 60-100, 100-200, 200-400 ms
+mode 5 ridge 0.001             n/a        1450/  5581    571/  1591    381/  1515    382/  1196    377/   945    270/   850
+   weights: 32545,6548,5189,372,2266,-1119,1113,-260
+MEM 3
+raw-casesA.b: 30 stops, train 384 stops; rms/worst nA of the per-stop window means by ms after LOW came back: 2-5, 5-15, 15-30, 30-60, 60-100, 100-200, 200-400 ms
+mode 5 ridge 0.001             n/a         993/  3227   1169/  4127   1320/  4496   1967/  9839    912/  3061    741/  2229
+   weights: 33086,6964,5243,215,2082,-1147,1112,-248
+MEM 10
+raw-12.bin.m: 14 stops, train 400 stops; rms/worst nA of the per-stop window means by ms after LOW came back: 2-5, 5-15, 15-30, 30-60, 60-100, 100-200, 200-400 ms
+mode 5 ridge 0.001             n/a        1310/  2983   1660/  5072    678/  1616    498/   944    465/   987    361/   662
+   weights: 33562,7504,6376,-400,1749,-1213,942,-167
+MEM 10
+raw-9.bin.ms: 14 stops, train 400 stops; rms/worst nA of the per-stop window means by ms after LOW came back: 2-5, 5-15, 15-30, 30-60, 60-100, 100-200, 200-400 ms
+mode 5 ridge 0.001             n/a        2110/  4468   1566/  2671    698/  1237    509/   996    427/   986    311/   578
+   weights: 33562,7520,6377,-396,1753,-1215,942,-168
+MEM 10
+raw-Z1.bin.m: 69 stops, train 345 stops; rms/worst nA of the per-stop window means by ms after LOW came back: 2-5, 5-15, 15-30, 30-60, 60-100, 100-200, 200-400 ms
+mode 5 ridge 0.001             n/a        3325/  6915   2565/  5739   2142/  5402   2284/  4992   1361/  3321    741/  1939
+   weights: 30030,7647,6002,397,2908,-1668,1161,-263
+MEM 10
+raw-V1.bin.m: 21 stops, train 393 stops; rms/worst nA of the per-stop window means by ms after LOW came back: 2-5, 5-15, 15-30, 30-60, 60-100, 100-200, 200-400 ms
+mode 5 ridge 0.001             n/a        2197/  6156   4643/ 18283   3828/ 14941   3678/  9194   2416/  8194    822/  2325
+   weights: 33790,8001,6185,-527,1349,-971,859,-146
+MEM 10
+raw-Y1.bin.m: 64 stops, train 350 stops; rms/worst nA of the per-stop window means by ms after LOW came back: 2-5, 5-15, 15-30, 30-60, 60-100, 100-200, 200-400 ms
+mode 5 ridge 0.001             n/a        1374/  4864    600/  1210    382/  1445    354/  1224    314/  1010    256/   907
+   weights: 33520,7276,6431,-364,1755,-1181,929,-169
+MEM 10
+raw-casesA.b: 30 stops, train 384 stops; rms/worst nA of the per-stop window means by ms after LOW came back: 2-5, 5-15, 15-30, 30-60, 60-100, 100-200, 200-400 ms
+mode 5 ridge 0.001             n/a        1925/  4011   1692/  5050   1588/  5135   2002/  9459   1005/  3054    831/  2353
+   weights: 33239,7488,6493,-494,1711,-1179,922,-159
+MEM 30
+raw-12.bin.m: 14 stops, train 400 stops; rms/worst nA of the per-stop window means by ms after LOW came back: 2-5, 5-15, 15-30, 30-60, 60-100, 100-200, 200-400 ms
+mode 5 ridge 0.001             n/a        1785/  4077   1427/  3045    804/  1652    756/  1894    532/  1171    381/   752
+   weights: 33047,7772,7185,-822,1618,-1190,822,-119
+MEM 30
+raw-9.bin.ms: 14 stops, train 400 stops; rms/worst nA of the per-stop window means by ms after LOW came back: 2-5, 5-15, 15-30, 30-60, 60-100, 100-200, 200-400 ms
+mode 5 ridge 0.001             n/a        2423/  5542   1692/  3829   1024/  2014    843/  1956    498/  1178    323/   619
+   weights: 33059,7782,7186,-818,1621,-1191,822,-120
+MEM 30
+raw-Z1.bin.m: 69 stops, train 345 stops; rms/worst nA of the per-stop window means by ms after LOW came back: 2-5, 5-15, 15-30, 30-60, 60-100, 100-200, 200-400 ms
+mode 5 ridge 0.001             n/a        3195/  6522   2492/  5571   2061/  5258   2176/  4744   1246/  3146    709/  1970
+   weights: 29775,8190,6903,-168,2658,-1671,1035,-199
+MEM 30
+raw-V1.bin.m: 21 stops, train 393 stops; rms/worst nA of the per-stop window means by ms after LOW came back: 2-5, 5-15, 15-30, 30-60, 60-100, 100-200, 200-400 ms
+mode 5 ridge 0.001             n/a        2148/  5704   4553/ 17858   3780/ 14694   3226/  9185   2376/  8152    848/  2449
+   weights: 34743,7393,6959,-756,1103,-879,745,-116
+MEM 30
+raw-Y1.bin.m: 64 stops, train 350 stops; rms/worst nA of the per-stop window means by ms after LOW came back: 2-5, 5-15, 15-30, 30-60, 60-100, 100-200, 200-400 ms
+mode 5 ridge 0.001             n/a        1380/  4589    653/  1394    394/  1401    345/  1235    291/  1047    255/   934
+   weights: 33014,7656,7239,-803,1619,-1172,812,-119
+MEM 30
+raw-casesA.b: 30 stops, train 384 stops; rms/worst nA of the per-stop window means by ms after LOW came back: 2-5, 5-15, 15-30, 30-60, 60-100, 100-200, 200-400 ms
+mode 5 ridge 0.001             n/a        2363/  5016   1935/  5283   1762/  5449   2013/  8924   1077/  2945    883/  2528
+   weights: 32473,7806,7277,-915,1618,-1160,806,-112
