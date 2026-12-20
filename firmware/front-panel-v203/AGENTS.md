@@ -23,7 +23,8 @@ Enforced by `tools/fw_rules.py`: before every build (the build fails) and after 
 
 Read `FIRMWARE-LIST.md` (timers, DMA channels, pins never to enable) and `DATA/MEMORY_MAP.md` before adding a
 module. A new DMA request or timer use is checked against the DMA1 request table (`DATA/CH32FV2x_V3xRM.md`, DMA
-section) and written into FIRMWARE-LIST.md the same turn.
+section) and written into FIRMWARE-LIST.md the same turn. One timer, one job unless the owner agrees: TIM2 is the
+buzzer's alone; TIM1 is shared by the key scan and the LED frames by taking turns (owner 12-20).
 
 ## Bench
 

@@ -14,7 +14,8 @@ static_assert(CFG_KEY_ROWS == 5u && CFG_KEY_COLS == 5u, "kIds and the step table
 static_assert(PIN_KEY_COL1 == PB10 && PIN_KEY_COL5 == PB14, "columns are one GPIOB read from CFG_KEY_COL_SHIFT");
 static_assert(PIN_KEY_ROW1 == PA11, "ROW1 is the GPIOA row held low; ROW2-5 are on GPIOB");
 static_assert(PIN_PWR_KEY == PA0, "POWER key on EXTI0, port A");
-static_assert(CFG_DMA_KEY_ROWS_CH == 2u && CFG_DMA_KEY_COLS_CH == 7u, "TIM2_UP is DMA ch2, TIM2_CH4 is ch7 (RM Table 11-5)");
+static_assert(CFG_DMA_KEY_ROWS_CH == 2u && CFG_DMA_KEY_COLS_CH == 3u, "TIM1_CH1 is DMA ch2, TIM1_CH2 is ch3 (RM Table 11-5)");
+static_assert(PIN_LED_MCU == PA8 && PIN_LED_PWR == PB15, "LED pins are GPIO while TIM1 scans: no TIM1 output reaches them");
 static_assert((CFG_KEY_EVENTS & (CFG_KEY_EVENTS - 1u)) == 0u, "event ring must be a power of 2");
 
 namespace {
@@ -40,10 +41,9 @@ PA_COLD_DATA const uint8_t kIds[CFG_KEY_ROWS][CFG_KEY_COLS] = {
     {10u, 16u + 0u, 11u, 12u, CFG_KEY_NONE},             /* ROW5: . 0 DEL ENTER spare */
 };
 
-/* GPIOB BSHR word per step, written by DMA at each TIM2 update. Entry k sets up step k + 1 (entry 4: step 0), because
- * the timer starts in step 0 with every GPIOB row released (rung `pins safe`). */
+/* GPIOB BSHR word per step, written by DMA at TIM1 CC1, the start of each step. Entry k is step k. */
 uint32_t          s_rowTab[kSteps];
-volatile uint16_t s_cols[2u * kSteps];   /* GPIOB INDR per step, by DMA at TIM2 CC4; one scan per half */
+volatile uint16_t s_cols[2u * kSteps];   /* GPIOB INDR per step, by DMA at TIM1 CC2; one scan per half */
 
 uint8_t           s_stable[CFG_KEY_ROWS];   /* debounced, bit c = column c down */
 uint8_t           s_raw[CFG_KEY_ROWS];      /* last scan */
@@ -165,17 +165,17 @@ constexpr uint8_t kNamed = sizeof(kNames) / sizeof(kNames[0]);
 PA_COLD_DATA const char *const kDigits[] = {"0", "1", "2", "3", "4", "5", "6", "7", "8", "9"};
 PA_COLD_DATA const char *const kKinds[]  = {"", "down", "up", "long", "repeat"};
 
-uint32_t timClockHz()   /* APB1 timer clock: PCLK1, doubled when APB1 is divided (RM, RCC clock tree) */
+uint32_t timClockHz()   /* APB2 timer clock: PCLK2, doubled when APB2 is divided (RM, RCC clock tree) */
 {
-    const uint32_t p = Clock::pclk1Hz();
+    const uint32_t p = Clock::pclk2Hz();
     return p == Clock::hclkHz() ? p : 2u * p;
 }
 
 }  // namespace
 
 /* Half the column buffer full = one scan. Runs the moment the DMA has it. */
-extern "C" void DMA1_Channel7_IRQHandler(void) PA_IRQ;
-extern "C" void DMA1_Channel7_IRQHandler(void)
+extern "C" void DMA1_Channel3_IRQHandler(void) PA_IRQ;
+extern "C" void DMA1_Channel3_IRQHandler(void)
 {
     const uint32_t f  = DMA1->INTFR;
     DMA1->INTFCR      = Dma::all(kColCh);
@@ -220,7 +220,7 @@ const char *Matrix::name(uint8_t id)
 }
 
 /* Rows are released (rung `pins safe`), so no column may read low: a low one is a short or a key held at power-on.
- * Then ROW1 goes low as a level, and TIM2 + DMA take over the scan. */
+ * Then ROW1 goes low as a level, and TIM1 + DMA take over the scan. */
 PA_COLD Ladder::Status Matrix::begin()
 {
     const uint8_t cols[CFG_KEY_COLS] = {PIN_KEY_COL1, PIN_KEY_COL2, PIN_KEY_COL3, PIN_KEY_COL4, PIN_KEY_COL5};
@@ -239,10 +239,10 @@ PA_COLD Ladder::Status Matrix::begin()
     for (uint8_t i = 0u; i < CFG_KEY_ROWS - 1u; i++) {
         all |= pinMask(rows[i]);
     }
+    s_rowTab[0] = all;   /* step 0: no GPIOB row */
     for (uint8_t i = 0u; i < CFG_KEY_ROWS - 1u; i++) {
-        s_rowTab[i] = ((uint32_t)pinMask(rows[i]) << 16) | (all & ~(uint32_t)pinMask(rows[i]));
+        s_rowTab[i + 1u] = ((uint32_t)pinMask(rows[i]) << 16) | (all & ~(uint32_t)pinMask(rows[i]));
     }
-    s_rowTab[kSteps - 1u] = all;   /* step 0: no GPIOB row */
 
     digitalWrite(PIN_KEY_ROW1, LOW);   /* ROW1 held low: the level the SOFT keys are read against */
 
@@ -273,41 +273,47 @@ PA_COLD Ladder::Status Matrix::begin()
     DMA1->INTFCR            = Dma::all(kRowCh) | Dma::all(kColCh);
     rc->CFGR |= Dma::kEn;
     cc->CFGR |= Dma::kEn;
-    NVIC_EnableIRQ(DMA1_Channel7_IRQn);
+    NVIC_EnableIRQ(DMA1_Channel3_IRQn);
 
-    /* TIM2: one step per period, update -> row DMA, CC4 (frozen compare, no output) -> column DMA. PSC 0 and no
-     * preload, so no update event is needed to load them and the first step is step 0. */
-    RCC_APB1PeriphClockCmd(RCC_APB1Periph_TIM2, ENABLE);
+    /* TIM1: one step per period. CC1 at count 1 -> row DMA, CC2 late -> column DMA. Frozen compares, no output enabled
+     * and MOE off: TIM1 drives no pin. PSC 0 and no preload, so no update event is needed to load them. */
+    RCC_APB2PeriphClockCmd(RCC_APB2Periph_TIM1, ENABLE);
     const uint32_t arr = timClockHz() / CFG_KEY_STEP_HZ - 1u;
-    TIM2->CTLR1        = 0u;
-    TIM2->PSC          = 0u;
-    TIM2->ATRLR        = (uint16_t)arr;
-    TIM2->CH4CVR       = (uint16_t)(arr / 8u * CFG_KEY_READ_EIGHTHS);
-    TIM2->CNT          = 0u;
-    TIM2->INTFR        = 0u;
-    TIM2->DMAINTENR    = TIM_UDE | TIM_CC4DE;
-    TIM2->CTLR1        = TIM_CEN;
+    TIM1->CTLR1        = 0u;
+    TIM1->BDTR         = 0u;
+    TIM1->CCER         = 0u;
+    TIM1->CHCTLR1      = 0u;
+    TIM1->PSC          = 0u;
+    TIM1->RPTCR        = 0u;
+    TIM1->ATRLR        = (uint16_t)arr;
+    TIM1->CH1CVR       = 1u;
+    TIM1->CH2CVR       = (uint16_t)(arr / 8u * CFG_KEY_READ_EIGHTHS);
+    TIM1->CNT          = 0u;
+    TIM1->INTFR        = 0u;
+    TIM1->DMAINTENR    = TIM_CC1DE | TIM_CC2DE;
+    TIM1->CTLR1        = TIM_CEN;
     return Ladder::OK;
 }
 
-/* Reads the hardware back: TIM2 running with both DMA requests, both channels on. */
+/* Reads the hardware back: TIM1 running with both DMA requests and no output, both channels on. */
 PA_COLD Ladder::Status Matrix::verify(char *detail, size_t n)
 {
     if (s_lowAtBoot != 0u) {
         Fmt::format(detail, n, "column bits 0x%02x low with no row driven", (unsigned)s_lowAtBoot);
         return Ladder::FAIL;
     }
-    const uint16_t req   = TIM_UDE | TIM_CC4DE;
-    const bool     timOk = (TIM2->CTLR1 & TIM_CEN) != 0u && (TIM2->DMAINTENR & req) == req;
+    const uint16_t req   = TIM_CC1DE | TIM_CC2DE;
+    const bool     timOk = (TIM1->CTLR1 & TIM_CEN) != 0u && (TIM1->DMAINTENR & req) == req &&
+                       TIM1->CCER == 0u && (TIM1->BDTR & TIM_MOE) == 0u;   /* no TIM1 output on a pin */
     const bool     rowOn = (Dma::ch(kRowCh)->CFGR & Dma::kEn) != 0u;
     const bool     colOn = (Dma::ch(kColCh)->CFGR & Dma::kEn) != 0u;
     if (!timOk || !rowOn || !colOn) {
-        Fmt::format(detail, n, "TIM2 CTLR1 0x%04x DMAINTENR 0x%04x, DMA ch%u %s ch%u %s", (unsigned)TIM2->CTLR1,
-                    (unsigned)TIM2->DMAINTENR, (unsigned)kRowCh, rowOn ? "on" : "off", (unsigned)kColCh,
+        Fmt::format(detail, n, "TIM1 CTLR1 0x%04x DMAINTENR 0x%04x, DMA ch%u %s ch%u %s", (unsigned)TIM1->CTLR1,
+                    (unsigned)TIM1->DMAINTENR, (unsigned)kRowCh, rowOn ? "on" : "off", (unsigned)kColCh,
                     colOn ? "on" : "off");
         return Ladder::FAIL;
     }
-    Fmt::format(detail, n, "TIM2 + DMA ch%u/ch%u, %u steps/s, ROW1 held low", (unsigned)kRowCh, (unsigned)kColCh,
+    Fmt::format(detail, n, "TIM1 + DMA ch%u/ch%u, %u steps/s, ROW1 held low", (unsigned)kRowCh, (unsigned)kColCh,
                 (unsigned)CFG_KEY_STEP_HZ);
     return Ladder::OK;
 }

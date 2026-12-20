@@ -54,15 +54,16 @@
 #define CFG_KEY_ROWS                 5u
 #define CFG_KEY_COLS                 5u
 #define CFG_KEY_COL_SHIFT           10u   /* KEY_COL1..5 = PB10..PB14, one read of GPIOB */
-/* Hardware scan (owner 12-20): TIM2 steps at CFG_KEY_STEP_HZ; DMA ch2 on TIM2 update writes the GPIOB rows to BSHR,
- * DMA ch7 on TIM2 CC4 reads GPIOB INDR (columns) late in the same step. ROW1 (PA11, the only row on GPIOA) is held
- * low as a level: a third DMA transfer per step has no free channel (FIRMWARE-LIST DMA plan). Step 0 drives no GPIOB
- * row and reads the SOFT keys; steps 1-4 drive ROW2-ROW5. While a SOFT key is held, keys below it in its column
- * cannot be read. */
-#define CFG_KEY_STEP_HZ           2700u   /* = the 2.7 kHz buzzer: TIM2 is shared, the buzzer uses CC3 only */
+/* Hardware scan (owner 12-20): TIM1 steps at CFG_KEY_STEP_HZ; DMA ch2 on TIM1 CC1 (start of the step) writes the GPIOB
+ * rows to BSHR, DMA ch3 on TIM1 CC2 (late in the step) reads GPIOB INDR (columns). TIM1 is also the LED timer: an LED
+ * frame (about 0.8 ms) takes TIM1 and ch2, then hands them back (owner 12-20: TIM2 stays the buzzer's alone).
+ * ROW1 (PA11, the only row on GPIOA) is held low as a level: a third DMA transfer per step has no free channel. Step 0
+ * drives no GPIOB row and reads the SOFT keys; steps 1-4 drive ROW2-ROW5. While a SOFT key is held, keys below it in
+ * its column cannot be read. */
+#define CFG_KEY_STEP_HZ           2700u   /* 370 us a step, 1.85 ms a scan */
 #define CFG_KEY_READ_EIGHTHS         7u   /* columns read at 7/8 of the step: 324 us after the rows changed */
-#define CFG_DMA_KEY_ROWS_CH          2u   /* TIM2_UP, RM Table 11-5 */
-#define CFG_DMA_KEY_COLS_CH          7u   /* TIM2_CH4 */
+#define CFG_DMA_KEY_ROWS_CH          2u   /* TIM1_CH1, RM Table 11-5 (also the LED data channel) */
+#define CFG_DMA_KEY_COLS_CH          3u   /* TIM1_CH2 */
 #define CFG_KEY_DEBOUNCE_SCANS       5u   /* 5 steps = 1.85 ms a scan; 5 equal scans = 9.3 ms (plan 5-10 ms) */
 #define CFG_KEY_GHOST_MAX            2u   /* no diodes: 3 or more keys down can show a phantom, new presses ignored */
 #define CFG_KEY_LONG_MS            600u   /* owner decision D6 (proposed) */

@@ -1,8 +1,8 @@
 /*
  * board/Matrix.h - the 5 x 5 key matrix (FIRMWARE-LIST item 7).
  *
- * Hardware scan: TIM2 steps at 2.7 kHz. DMA on its update writes the GPIOB rows (BSHR), DMA on its CC4 reads the
- * columns (GPIOB INDR); the DMA half/complete interrupt debounces each scan the moment it lands. ROW1 (PA11) is held
+ * Hardware scan: TIM1 steps at 2.7 kHz. DMA on its CC1 writes the GPIOB rows (BSHR), DMA on its CC2 reads the
+ * columns (GPIOB INDR); an LED frame borrows TIM1 for about 0.8 ms; the DMA half/complete interrupt debounces each scan the moment it lands. ROW1 (PA11) is held
  * low as a level (no third DMA channel is free), so step 0 reads the SOFT keys. The POWER key (PA0) is on EXTI0.
  * Key ids are PANEL_LINK.md's (main-h417/DATA): SOFT1..5 = 0..4, SIDE1..3 = 5..7, ENC push = 8, OUTPUT = 9,
  * '.' = 10, DEL = 11, ENTER = 12, digit d = 16 + d, POWER = CFG_KEY_POWER_ID (down, up, long, no repeat).
