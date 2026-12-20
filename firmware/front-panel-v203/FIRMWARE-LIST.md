@@ -74,7 +74,7 @@ Each item: module, what it does, how it is proven with the panel alone.
 | 14 | `Rtc` | LSE RTC, valid flag in BKP, no backup-domain reset that wipes the power state | Time holds over a power cycle with the cell in |
 | 15 | `Link` + `Crc16` | USART1 1 Mbaud, frame `A5 len type payload crc16`, CCITT 0x1021 init FFFF, low byte first; answer every H417 HELLO (even when up), PONG, LED, BACKLIGHT, RTC_SET/GET, STATE; TX low until first HELLO; 3 s watchdog dims LEDs | USB-serial script sends the H417 frames; spec examples `A5 03 01 01 00 1D 1B` and `A5 05 81 01 01 00 01 35 94` as test vectors |
 | 16 | `Iwdg` | Watchdog fed once per verified pass | Forced reset keeps `PWR_HOLD` state |
-| 17 | `Settings` | Repeat times, LED brightness cap, fan curve in a flash page | Survives reset |
+| 17 | `Settings` | **Dropped (owner 12-20):** settings live in the H417 EEPROM; the H417 sends them over the link at boot | |
 | 18 | IAP loader | Own update loader that restores `PWR_HOLD` first; never the ROM loader while on | Later; LinkE only until then |
 
 Host tests (`test/`): CRC16, frame parser, debounce, LED bit encoder.

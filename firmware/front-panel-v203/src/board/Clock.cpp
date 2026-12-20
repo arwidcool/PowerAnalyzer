@@ -11,7 +11,7 @@
 #include "system/Fmt.h"
 
 static_assert(CFG_HCLK_HZ <= 144000000u, "V203 SYSCLK limit");
-static_assert(CFG_PLL_MUL == 5u, "RCC_PLLMULL5 below: change both together");
+static_assert(CFG_PLL_MUL == 4u, "RCC_PLLMULL4 below: change both together");
 static_assert(CFG_PCLK1_DIV == 2u && CFG_PCLK2_DIV == 1u, "RCC_PPRE1_DIV2 / RCC_PPRE2_DIV1 below: change both together");
 static_assert((CFG_HCLK_HZ / CFG_PCLK2_DIV) % 1000000u == 0u, "PCLK2 a whole MHz: the 1 Mbaud link divider is exact");
 
@@ -91,7 +91,7 @@ PA_COLD Ladder::Status Clock::verify(char *detail, size_t n)
             }
             s_hseMs = millis() - s_t0;
             /* PLL from HSE undivided, x5. The bus dividers stay as they are until the switch. */
-            RCC->CFGR0 = (RCC->CFGR0 & ~(RCC_PLLSRC | RCC_PLLXTPRE | RCC_PLLMULL)) | RCC_PLLSRC_HSE | RCC_PLLMULL5;
+            RCC->CFGR0 = (RCC->CFGR0 & ~(RCC_PLLSRC | RCC_PLLXTPRE | RCC_PLLMULL)) | RCC_PLLSRC_HSE | RCC_PLLMULL4;
             RCC->CTLR |= RCC_PLLON;
             s_state = State::WaitPll;
             return Ladder::WAIT;

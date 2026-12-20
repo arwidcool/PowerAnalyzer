@@ -100,6 +100,8 @@ void Pins::setPowerHold(bool on)
     BKP->DATAR1 = (uint16_t)((CFG_BKP_POWER_MAGIC << 8) | s_holdLevel);
 }
 
+bool Pins::powerHold() { return s_holdLevel == HIGH; }
+
 PA_COLD Ladder::Status Pins::verify(char *detail, size_t n)
 {
     for (uint8_t i = 0u; i < kCount; i++) {

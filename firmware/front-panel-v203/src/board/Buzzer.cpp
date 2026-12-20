@@ -30,7 +30,7 @@ constexpr uint16_t kBufWords = 2u * kHalf * kWords;
 constexpr uint16_t kOc3Pwm1  = 0x0060u;      /* OC3M = 110, CHCTLR2 bits 4-6 */
 constexpr uint32_t kHtie     = 1u << 2;
 constexpr uint32_t kP16      = 1u << 8, kM16 = 1u << 10;
-constexpr uint16_t kIdleArr  = 3124u;        /* 100 us at 31.25 MHz: the silent lead-in period */
+constexpr uint16_t kIdleArr  = 2499u;        /* 100 us at 25 MHz: the silent lead-in period */
 
 volatile uint16_t s_buf[kBufWords];
 

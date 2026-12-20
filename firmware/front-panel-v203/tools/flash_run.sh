@@ -31,7 +31,7 @@ fi
 
 OCD=$HOME/.platformio/packages/tool-openocd-riscv-wch
 "$OCD/bin/openocd" -c "debug_level 1" -s "$OCD/bin" -s "$OCD/scripts" -f wch-riscv.cfg \
-    -c "gdb_port disabled; tcl_port disabled; telnet_port disabled" -c init -c halt \
+    -c "gdb_port disabled; tcl_port disabled; telnet_port disabled" -c init -c "reset halt" \
     -c "program $ELF verify" -c shutdown < /dev/null || { echo "FLASH FAILED"; exit 1; }
 
 SMU_BAUD=115200 python -u tools/serlive.py "$PORT" "$SEC" "$LOG" &

@@ -1,6 +1,8 @@
 #include "board/Matrix.h"
 
 #include "board/Clock.h"
+#include "board/KeyLeds.h"
+#include "board/Power.h"
 #include "board_config.h"
 #include "board_pins.h"
 #include "pa_cold.h"
@@ -15,7 +17,8 @@ static_assert(PIN_KEY_COL1 == PB10 && PIN_KEY_COL5 == PB14, "columns are one GPI
 static_assert(PIN_KEY_ROW1 == PA11, "ROW1 is the GPIOA row held low; ROW2-5 are on GPIOB");
 static_assert(PIN_PWR_KEY == PA0, "POWER key on EXTI0, port A");
 static_assert(CFG_DMA_KEY_ROWS_CH == 2u && CFG_DMA_KEY_COLS_CH == 3u, "TIM1_CH1 is DMA ch2, TIM1_CH2 is ch3 (RM Table 11-5)");
-static_assert(PIN_LED_MCU == PA8 && PIN_LED_PWR == PB15, "LED pins are GPIO while TIM1 scans: no TIM1 output reaches them");
+static_assert(PIN_LED_MCU == PA8 && PIN_LED_PWR == PB15, "LED data: TIM1 CH1 (PA8) and CH3N (PB15), default map");
+static_assert(CFG_DMA_PWR_LED_CH == 6u, "TIM1_CH3 is DMA ch6 (RM Table 11-5)");
 static_assert((CFG_KEY_EVENTS & (CFG_KEY_EVENTS - 1u)) == 0u, "event ring must be a power of 2");
 
 namespace {
@@ -31,6 +34,21 @@ constexpr uint32_t kHtie = 1u << 2;
 constexpr uint32_t kP32 = 2u << 8, kM32 = 2u << 10;
 constexpr uint32_t kP16 = 1u << 8, kM16 = 1u << 10;
 inline uint32_t    htif(uint8_t n) { return 4u << ((n - 1u) * 4u); }
+constexpr uint32_t kM8  = 0u << 10;
+
+/* TIM1 output modes (CHCTLRx, low byte channel 1/3, high byte 2/4): 100 force low, 110 PWM1. Between frames both
+ * LED outputs are forced low (data idle); the compares keep firing the scan DMA requests. */
+constexpr uint16_t kOcForceLow = 0x0040u;
+constexpr uint16_t kOcPwm1     = 0x0060u;
+constexpr uint16_t kOcPe       = 0x0008u;
+constexpr uint16_t kOc4Pwm2    = 0x7000u;   /* OC4M 111, CC4E stays 0: CH4 is PA11 (ROW1), no output */
+constexpr uint16_t kCcerLeds   = TIM_CC1E | TIM_CC3NE | TIM_CC4E;   /* CH1 on PA8, CH3N on PB15 (follows OC3REF).
+ * CC4E: the ADC trigger needs it [bench 12-20: no group with it off]. CH4 is PA11 (ROW1), a GPIO output, so the
+ * timer output never reaches the pin (no AF mode on it). */
+constexpr uint8_t  kPwrCh      = CFG_DMA_PWR_LED_CH;
+
+volatile bool     s_inFrame;
+volatile uint32_t s_frames;
 
 /* Netlist 11-26b (research/B-netlist.md 2.1), ids from PANEL_LINK.md. Row r, column c. */
 PA_COLD_DATA const uint8_t kIds[CFG_KEY_ROWS][CFG_KEY_COLS] = {
@@ -171,6 +189,82 @@ uint32_t timClockHz()   /* APB2 timer clock: PCLK2, doubled when APB2 is divided
     return p == Clock::hclkHz() ? p : 2u * p;
 }
 
+uint16_t scanArr() { return (uint16_t)(timClockHz() / CFG_KEY_STEP_HZ - 1u); }
+
+/* TIM1 as the key scan: CC1 at count 1 -> row DMA, CC2 late -> column DMA, CC4 mid-step -> ADC injected trigger.
+ * Both LED outputs forced low. Both scan DMA channels restart at step 0. Called with TIM1 stopped. */
+void scanMode()
+{
+    const uint16_t arr = scanArr();
+    TIM1->CHCTLR1      = (uint16_t)(kOcForceLow);            /* OC1 forced low, OC2 frozen compare */
+    TIM1->CHCTLR2      = (uint16_t)(kOcForceLow | kOc4Pwm2); /* OC3 forced low; OC4REF rises at CC4: the ADC
+                                                                 * trigger is that edge, so frozen mode never fires */
+    TIM1->ATRLR        = arr;
+    TIM1->CH1CVR       = 1u;
+    TIM1->CH2CVR       = (uint16_t)(arr / 8u * CFG_KEY_READ_EIGHTHS);
+    TIM1->CH3CVR       = 0u;
+    TIM1->CH4CVR       = (uint16_t)(arr / 2u);               /* ADC sample point, away from the row change */
+    TIM1->CNT          = 0u;
+
+    DMA_Channel_TypeDef *rc = Dma::ch(kRowCh);
+    rc->CFGR                = 0u;
+    rc->PADDR               = (uint32_t)(uintptr_t)&GPIOB->BSHR;
+    rc->MADDR               = (uint32_t)(uintptr_t)s_rowTab;
+    rc->CNTR                = kSteps;
+    rc->CFGR                = Dma::kMinc | Dma::kDir | Dma::kCirc | Dma::kPlHigh | kP32 | kM32;
+    DMA_Channel_TypeDef *cc = Dma::ch(kColCh);
+    cc->CFGR                = 0u;
+    cc->PADDR               = (uint32_t)(uintptr_t)&GPIOB->INDR;
+    cc->MADDR               = (uint32_t)(uintptr_t)s_cols;
+    cc->CNTR                = 2u * kSteps;
+    cc->CFGR                = Dma::kMinc | Dma::kCirc | Dma::kPlHigh | kP16 | kM16 | kHtie | Dma::kTcie;
+    DMA1->INTFCR            = Dma::all(kRowCh) | Dma::all(kColCh);
+    rc->CFGR |= Dma::kEn;
+    cc->CFGR |= Dma::kEn;
+    TIM1->INTFR     = 0u;
+    TIM1->DMAINTENR = TIM_CC1DE | TIM_CC2DE;
+    TIM1->CTLR1     = TIM_CEN;
+}
+
+/* An LED frame: TIM1 at 800 kHz PWM, DMA ch2 feeds CH1 (key LEDs) and ch6 feeds CH3 (POWER LED) one compare value
+ * per bit; the buffers end in two 0 periods so the line is low when ch2 completes. The scan stops for the frame. */
+void startFrame(const uint8_t *keys, uint16_t nKeys, const uint8_t *pwr, uint16_t nPwr)
+{
+    TIM1->CTLR1     = 0u;
+    TIM1->DMAINTENR = 0u;
+    Dma::stop(kRowCh);
+    Dma::stop(kColCh);
+    s_inFrame = true;
+
+    TIM1->ATRLR   = (uint16_t)(timClockHz() / CFG_LED_BIT_HZ - 1u);
+    TIM1->CH1CVR  = 0u;
+    TIM1->CH3CVR  = 0u;
+    TIM1->CH4CVR  = 0xFFFFu;                                 /* no ADC trigger during the frame */
+    TIM1->CHCTLR1 = (uint16_t)(kOcPwm1 | kOcPe);
+    TIM1->CHCTLR2 = (uint16_t)(kOcPwm1 | kOcPe);
+    TIM1->CNT     = 0u;
+    TIM1->SWEVGR  = TIM_UG;                                  /* compare 0 into both: low first period */
+
+    DMA_Channel_TypeDef *kc = Dma::ch(kRowCh);
+    kc->CFGR                = 0u;
+    kc->PADDR               = (uint32_t)(uintptr_t)&TIM1->CH1CVR;
+    kc->MADDR               = (uint32_t)(uintptr_t)keys;
+    kc->CNTR                = nKeys;
+    kc->CFGR                = Dma::kMinc | Dma::kDir | Dma::kPlHigh | kP16 | kM8 | Dma::kTcie;
+    DMA_Channel_TypeDef *pc = Dma::ch(kPwrCh);
+    pc->CFGR                = 0u;
+    pc->PADDR               = (uint32_t)(uintptr_t)&TIM1->CH3CVR;
+    pc->MADDR               = (uint32_t)(uintptr_t)pwr;
+    pc->CNTR                = nPwr;
+    pc->CFGR                = Dma::kMinc | Dma::kDir | Dma::kPlHigh | kP16 | kM8;
+    DMA1->INTFCR            = Dma::all(kRowCh) | Dma::all(kPwrCh);
+    kc->CFGR |= Dma::kEn;
+    pc->CFGR |= Dma::kEn;
+    TIM1->INTFR     = 0u;
+    TIM1->DMAINTENR = TIM_CC1DE | TIM_CC3DE;
+    TIM1->CTLR1     = TIM_CEN;
+}
+
 }  // namespace
 
 /* Half the column buffer full = one scan. Runs the moment the DMA has it. */
@@ -186,6 +280,25 @@ extern "C" void DMA1_Channel3_IRQHandler(void)
     if (f & Dma::tcif(kColCh)) {
         scanDone(&s_cols[kSteps], ms);
     }
+    const uint8_t *keys, *pwr;
+    uint16_t       nKeys, nPwr;
+    if (!s_inFrame && KeyLeds::frameDue(ms, keys, nKeys, pwr, nPwr)) {
+        startFrame(keys, nKeys, pwr, nPwr);
+    }
+}
+
+/* The key LED data has gone out (the line is low): TIM1 back to the key scan. */
+extern "C" void DMA1_Channel2_IRQHandler(void) PA_IRQ;
+extern "C" void DMA1_Channel2_IRQHandler(void)
+{
+    DMA1->INTFCR    = Dma::all(kRowCh);
+    TIM1->CTLR1     = 0u;
+    TIM1->DMAINTENR = 0u;
+    Dma::stop(kRowCh);
+    Dma::stop(kPwrCh);
+    scanMode();
+    s_inFrame = false;
+    s_frames++;
 }
 
 /* POWER key edge. EXTI watches one edge at a time, so the edge that fired is the new level. */
@@ -256,46 +369,25 @@ PA_COLD Ladder::Status Matrix::begin()
     EXTI->INTENR |= 1u;
     NVIC_EnableIRQ(EXTI0_IRQn);
 
-    /* DMA: rows memory -> GPIOB BSHR (32 bit), columns GPIOB INDR -> memory (16 bit), both circular */
+    /* TIM1 drives both LED data pins (forced low between frames), and its compares pace the scan DMA. MOE on, no
+     * break, no other output: CH1N/CH2N/CH4 and CH2/CH3 land on matrix, link and ROW1 pins (FIRMWARE-LIST). */
     RCC_AHBPeriphClockCmd(RCC_AHBPeriph_DMA1, ENABLE);
-    DMA_Channel_TypeDef *rc = Dma::ch(kRowCh);
-    rc->CFGR                = 0u;
-    rc->PADDR               = (uint32_t)(uintptr_t)&GPIOB->BSHR;
-    rc->MADDR               = (uint32_t)(uintptr_t)s_rowTab;
-    rc->CNTR                = kSteps;
-    rc->CFGR                = Dma::kMinc | Dma::kDir | Dma::kCirc | Dma::kPlHigh | kP32 | kM32;
-    DMA_Channel_TypeDef *cc = Dma::ch(kColCh);
-    cc->CFGR                = 0u;
-    cc->PADDR               = (uint32_t)(uintptr_t)&GPIOB->INDR;
-    cc->MADDR               = (uint32_t)(uintptr_t)s_cols;
-    cc->CNTR                = 2u * kSteps;
-    cc->CFGR                = Dma::kMinc | Dma::kCirc | Dma::kPlHigh | kP16 | kM16 | kHtie | Dma::kTcie;
-    DMA1->INTFCR            = Dma::all(kRowCh) | Dma::all(kColCh);
-    rc->CFGR |= Dma::kEn;
-    cc->CFGR |= Dma::kEn;
-    NVIC_EnableIRQ(DMA1_Channel3_IRQn);
-
-    /* TIM1: one step per period. CC1 at count 1 -> row DMA, CC2 late -> column DMA. Frozen compares, no output enabled
-     * and MOE off: TIM1 drives no pin. PSC 0 and no preload, so no update event is needed to load them. */
     RCC_APB2PeriphClockCmd(RCC_APB2Periph_TIM1, ENABLE);
-    const uint32_t arr = timClockHz() / CFG_KEY_STEP_HZ - 1u;
-    TIM1->CTLR1        = 0u;
-    TIM1->BDTR         = 0u;
-    TIM1->CCER         = 0u;
-    TIM1->CHCTLR1      = 0u;
-    TIM1->PSC          = 0u;
-    TIM1->RPTCR        = 0u;
-    TIM1->ATRLR        = (uint16_t)arr;
-    TIM1->CH1CVR       = 1u;
-    TIM1->CH2CVR       = (uint16_t)(arr / 8u * CFG_KEY_READ_EIGHTHS);
-    TIM1->CNT          = 0u;
-    TIM1->INTFR        = 0u;
-    TIM1->DMAINTENR    = TIM_CC1DE | TIM_CC2DE;
-    TIM1->CTLR1        = TIM_CEN;
+    TIM1->CTLR1     = 0u;
+    TIM1->DMAINTENR = 0u;
+    TIM1->PSC       = 0u;
+    TIM1->RPTCR     = 0u;
+    TIM1->CCER      = kCcerLeds;
+    TIM1->BDTR      = TIM_MOE;
+    pinAlternate(PIN_LED_MCU, true);
+    pinAlternate(PIN_LED_PWR, true);
+    NVIC_EnableIRQ(DMA1_Channel3_IRQn);
+    NVIC_EnableIRQ(DMA1_Channel2_IRQn);
+    scanMode();
     return Ladder::OK;
 }
 
-/* Reads the hardware back: TIM1 running with both DMA requests and no output, both channels on. */
+/* Reads the hardware back: TIM1 scanning with both DMA requests, only the LED outputs on, both channels on. */
 PA_COLD Ladder::Status Matrix::verify(char *detail, size_t n)
 {
     if (s_lowAtBoot != 0u) {
@@ -304,7 +396,7 @@ PA_COLD Ladder::Status Matrix::verify(char *detail, size_t n)
     }
     const uint16_t req   = TIM_CC1DE | TIM_CC2DE;
     const bool     timOk = (TIM1->CTLR1 & TIM_CEN) != 0u && (TIM1->DMAINTENR & req) == req &&
-                       TIM1->CCER == 0u && (TIM1->BDTR & TIM_MOE) == 0u;   /* no TIM1 output on a pin */
+                       TIM1->CCER == kCcerLeds;   /* only the two LED data outputs */
     const bool     rowOn = (Dma::ch(kRowCh)->CFGR & Dma::kEn) != 0u;
     const bool     colOn = (Dma::ch(kColCh)->CFGR & Dma::kEn) != 0u;
     if (!timOk || !rowOn || !colOn) {
@@ -335,15 +427,18 @@ void Matrix::task()
 {
     uint8_t id, kind;
     while (take(id, kind)) {
+        if (id == CFG_KEY_POWER_ID) {
+            Power::key(kind, millis());
+        }
         Debug::line("KEY  ", "%-6s id %2u  %s", name(id), (unsigned)id, kKinds[kind]);
     }
 }
 
 PA_COLD static void cmdKeys(uint8_t, char **)
 {
-    Debug::printf("  scans %lu  ghost scans %lu  dropped %lu  events %lu  POWER %s (edges %lu)\r\n",
+    Debug::printf("  scans %lu  ghost scans %lu  dropped %lu  events %lu  POWER %s (edges %lu)  LED frames %lu\r\n",
                   (unsigned long)s_scans, (unsigned long)s_ghost, (unsigned long)s_dropped, (unsigned long)s_wr,
-                  s_pwrStable ? "down" : "up", (unsigned long)s_pwrEdges);
+                  s_pwrStable ? "down" : "up", (unsigned long)s_pwrEdges, (unsigned long)s_frames);
     for (uint8_t r = 0u; r < CFG_KEY_ROWS; r++) {
         Debug::printf("  ROW%u ", (unsigned)(r + 1u));
         for (uint8_t c = 0u; c < CFG_KEY_COLS; c++) {

@@ -4,6 +4,12 @@
 #include "App.h"
 
 #include "board/Clock.h"
+#include "board/Backlight.h"
+#include "board/KeyLeds.h"
+#include "board/Sense.h"
+#include "board/Power.h"
+#include "board/Rtc.h"
+#include "board/Iwdg.h"
 #include "board/Buzzer.h"
 #include "board/Encoder.h"
 #include "board/Matrix.h"
@@ -40,6 +46,12 @@ PA_COLD void addCommands()
     Console::add(Matrix::cmds, Matrix::kCmdCount);
     Console::add(Encoder::cmds, Encoder::kCmdCount);
     Console::add(Buzzer::cmds, Buzzer::kCmdCount);
+    Console::add(Iwdg::cmds, Iwdg::kCmdCount);
+    Console::add(Rtc::cmds, Rtc::kCmdCount);
+    Console::add(Power::cmds, Power::kCmdCount);
+    Console::add(Sense::cmds, Sense::kCmdCount);
+    Console::add(KeyLeds::cmds, KeyLeds::kCmdCount);
+    Console::add(Backlight::cmds, Backlight::kCmdCount);
     Console::add(Fault::cmds, Fault::kCmdCount);
 }
 
@@ -64,6 +76,10 @@ void task()
     Clock::task();
     Matrix::task();
     Encoder::task();
+    Sense::task();
+    Power::task();
+    Rtc::task();
+    Iwdg::task();
 }
 
 PA_COLD void haltSafe()   /* once, on a failed boot */

@@ -23,6 +23,7 @@ public:
 
     /** PWR_HOLD and its copy in BKP DATAR1 (kept over a watchdog or software reset). */
     static void setPowerHold(bool on);
+    static bool powerHold();
 
     static const Console::Cmd cmds[];
     static const uint8_t      kCmdCount;

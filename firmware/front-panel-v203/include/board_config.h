@@ -37,10 +37,11 @@
 /* ============================================================ */
 #define CFG_HSI_HZ             8000000u   /* reset clock: SystemInit leaves HSI on, HCLK = PCLK1 = PCLK2 */
 #define CFG_HSE_HZ            25000000u   /* panel crystal on PD0/PD1 (netlist XI, XO) */
-#define CFG_PLL_MUL                  5u   /* RM CFGR0 PLLMUL 0011b = x5 (CH32V20x_D6) */
-#define CFG_HCLK_HZ  (CFG_HSE_HZ * CFG_PLL_MUL)   /* 125 MHz, under the 144 MHz limit */
-#define CFG_PCLK1_DIV                2u   /* PCLK1 = 62.5 MHz: UART4 (debug), TIM2-4 */
-#define CFG_PCLK2_DIV                1u   /* PCLK2 = 125 MHz: USART1 (link, 1 Mbaud = BRR 125 exact), TIM1, ADC */
+#define CFG_PLL_MUL                  4u   /* RM CFGR0 PLLMUL 0010b = x4. 12-20: 100 MHz, not 125: ADC clock under 14 MHz
+                                           * (PCLK2/8 = 12.5) with the 1 Mbaud link divider still exact (BRR 100) */
+#define CFG_HCLK_HZ  (CFG_HSE_HZ * CFG_PLL_MUL)   /* 100 MHz, under the 144 MHz limit */
+#define CFG_PCLK1_DIV                2u   /* PCLK1 = 50 MHz: UART4 (debug); TIM2-4 count at 100 MHz */
+#define CFG_PCLK2_DIV                1u   /* PCLK2 = 100 MHz: USART1 (link, 1 Mbaud = BRR 100 exact), TIM1, ADC (/8 = 12.5 MHz) */
 #define CFG_HSE_BUDGET_MS           50u   /* HSE start and PLL lock (DS: HSE start 2.5 ms typical); checked in Clock::verify */
 /* The switch holds the console DMA and waits only for the bytes already in the USART (DbgUart::pauseTx). FP.3 12-20:
  * waiting for the whole boot banner to drain cost ~80 ms. */
@@ -64,8 +65,52 @@
 #define CFG_KEY_READ_EIGHTHS         7u   /* columns read at 7/8 of the step: 324 us after the rows changed */
 #define CFG_DMA_KEY_ROWS_CH          2u   /* TIM1_CH1, RM Table 11-5 (also the LED data channel) */
 #define CFG_DMA_KEY_COLS_CH          3u   /* TIM1_CH2 */
+/* Key LEDs + POWER LED (items 9, 6): SK6812MINI-EA, frames on TIM1 between key scans. Bit times: SK6812 class
+ * values (T0H 0.3 us, T1H 0.6 us, 1.25 us bit) [I: datasheet to check, FIRMWARE-LIST 'Not verified']. */
+#define CFG_DMA_PWR_LED_CH           6u   /* TIM1_CH3, RM Table 11-5 */
+#define CFG_LED_BIT_HZ          800000u
+#define CFG_LED_T0H_NS             300u
+#define CFG_LED_T1H_NS             600u
+#define CFG_LED_BRIGHT_DEFAULT      64u   /* 0-255 */
+#define CFG_LED_CHAIN_MA           500u   /* key chain current cap (FIRMWARE-LIST item 9) */
+#define CFG_LED_MA_PER_CH           12u   /* one colour channel at full [I] */
+#define CFG_LED_ANIM_MS             33u   /* frame period while a LED blinks or pulses: 30 fps */
+#define CFG_LED_PULSE_MS          2000u
+#define CFG_LED_WALK_MS            500u
+
+/* Sense (items 4, 13): ADC1 injected group on TIM1 CC4, one group per key-scan step. Windows: research/A-docs.md F3/F5. */
+#define CFG_SENSE_DIV               11u   /* IN_PSU_V and OUT_PSU_V are the rail / 11 (netlist) */
+#define CFG_VREFINT_MV            1200u   /* datasheet typ 1.17-1.23 V */
+#define CFG_SENSE_FILTER_SHIFT       4u   /* 1/16 per group: about 6 ms at 2.7 kHz */
+#define CFG_SENSE_HOLD_MS          100u   /* input class must hold this long before it counts */
+#define CFG_IN_PRESENT_MV         2000u
+#define CFG_IN_5V_MIN_MV          4500u
+#define CFG_IN_5V_MAX_MV          5500u
+#define CFG_IN_GOOD_MIN_MV       19500u
+#define CFG_IN_GOOD_MAX_MV       25500u
+
+/* POWER key and LED (items 5, 6): research/A-docs.md F3, F5 */
+#define CFG_PWR_FORCE_OFF_MS      4000u   /* hold while on: off at once */
+#define CFG_PWR_ACK_MS            3000u   /* short press while on: wait this long for the H417, then off */
+#define CFG_PD_TIMEOUT_MS         3000u   /* on, still 5 V after this: PD failed (pulsing yellow) */
+#define CFG_PWR_LED_BRIGHT          48u   /* 0-255 */
+
+/* Watchdog (item 15): IWDG on LSI 40 kHz [I: datasheet typ, 30-60 kHz], /32, reload 625 = 0.5 s typ (0.33-0.67 s).
+ * Fed once per App::task pass. Not stopped for the debugger: writing DBGMCU_CR (CSR 0x7C0) from the firmware left the
+ * board silent (bench 12-20), so tools/flash_run.sh resets into halt before it programs. */
+#define CFG_IWDG_PR                  3u   /* /32 */
+#define CFG_IWDG_RELOAD            625u
+
+/* RTC (item 14): LSE 32.768 kHz, 1 s count. BKP DATAR2 = CFG_BKP_RTC_VALID once the H417 or console set the time. */
+#define CFG_RTC_LSE_MS            4000u   /* LSE start limit; LSE datasheet start time up to about 2 s [I] */
+#define CFG_RTC_PRESCALE         32767u
+#define CFG_BKP_RTC_VALID       0x5A17u
+
+/* TIM4: backlight CH1 (item 11) and fan CH2 (item 12), one period. Netlist research B 4.1: PWM 20-25 kHz. */
+#define CFG_TIM4_HZ              25000u
+
 /* Buzzer (item 10, owner 12-20: TIM2 is the buzzer's alone). TIM2 CH3 PWM; CC4 fires a DMA burst (ch7) each period
- * that loads ATRLR (pitch) and CH3CVR (volume as duty). PSC 3: 31.25 MHz count, periods from 500 Hz up. */
+ * that loads ATRLR (pitch) and CH3CVR (volume as duty). PSC 3: 25 MHz count, periods from 400 Hz up. */
 #define CFG_BUZ_PSC                  3u
 #define CFG_DMA_BUZ_CH               7u   /* TIM2_CH4, RM Table 11-5 */
 #define CFG_BUZ_HALF_PERIODS        48u   /* periods per half buffer: 12-48 ms of sound per refill */
@@ -87,7 +132,7 @@
 /* ============================================================ */
 #define CFG_ENC_COUNTS_PER_DETENT    4u   /* EC11: one full quadrature cycle a detent [I], `enc` shows the raw count */
 #define CFG_ENC_DIR                 (-1)  /* A on CH2, B on CH1 (swapped): sign so clockwise is positive [I] */
-#define CFG_ENC_FILTER             0xFu   /* ICxF: fDTS/32, N = 8 = 2 us at 125 MHz; the 10 k / 10 nF RC does the debounce */
+#define CFG_ENC_FILTER             0xFu   /* ICxF: fDTS/32, N = 8 = 2.6 us at 100 MHz; the 10 k / 10 nF RC does the debounce */
 #define CFG_ENC_ACC_X4_MS           15u   /* detent sooner than this after the last: counts 4 (D6, proposed) */
 #define CFG_ENC_ACC_X2_MS           40u   /* sooner than this: counts 2 */
 #define CFG_ENC_SEND_MS              5u   /* PANEL_LINK.md: ENC frame at most every 5 ms */

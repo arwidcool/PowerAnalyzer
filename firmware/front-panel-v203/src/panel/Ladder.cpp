@@ -8,6 +8,12 @@
 #include "board_config.h"
 #include "pa_cold.h"
 
+#include "board/Backlight.h"
+#include "board/KeyLeds.h"
+#include "board/Sense.h"
+#include "board/Power.h"
+#include "board/Rtc.h"
+#include "board/Iwdg.h"
 #include "board/Buzzer.h"
 #include "board/Clock.h"
 #include "board/Encoder.h"
@@ -21,6 +27,12 @@ enum class Rung : uint8_t {
     Matrix,  /* item 7 */
     Encoder, /* item 8 */
     Buzzer,  /* item 10 */
+    Backlight, /* item 11 */
+    KeyLeds, /* item 9 */
+    Sense,   /* item 4 */
+    Power,   /* item 5 */
+    Rtc,     /* item 14 */
+    Iwdg,    /* item 15 */
     Count,
     None = Ladder::kNoRung
 };
@@ -37,6 +49,12 @@ PA_COLD_DATA const L::Step L::kSteps[] = {
   { r(Rung::Matrix),    Phase::App,   "keys",        L::Degraded, r(Rung::Clock),    10,                 Matrix::begin, Matrix::verify, nullptr, nullptr },
   { r(Rung::Encoder),   Phase::App,   "encoder",     L::Degraded, r(Rung::Clock),    10,                 Encoder::begin, Encoder::verify, nullptr, nullptr },
   { r(Rung::Buzzer),    Phase::App,   "buzzer",      L::Degraded, r(Rung::Clock),    10,                 Buzzer::begin, Buzzer::verify, nullptr, nullptr },
+  { r(Rung::Backlight), Phase::App,   "backlight",   L::Degraded, r(Rung::Clock),    10,                 Backlight::begin, Backlight::verify, nullptr, nullptr },
+  { r(Rung::KeyLeds),   Phase::App,   "leds",        L::Degraded, r(Rung::Clock),    10,                 KeyLeds::begin, KeyLeds::verify, nullptr, nullptr },
+  { r(Rung::Sense),     Phase::App,   "sense",       L::Degraded, r(Rung::Clock),    10,                 Sense::begin, Sense::verify, nullptr, nullptr },
+  { r(Rung::Power),     Phase::App,   "power",       L::Degraded, r(Rung::Clock),    10,                 Power::begin, Power::verify, nullptr, nullptr },
+  { r(Rung::Rtc),       Phase::App,   "rtc",         L::Degraded, r(Rung::Clock),    10,                 Rtc::begin, Rtc::verify, nullptr, nullptr },
+  { r(Rung::Iwdg),      Phase::App,   "watchdog",    L::Degraded, r(Rung::Clock),    10,                 Iwdg::begin, Iwdg::verify, nullptr, nullptr },
 };
 /* clang-format on */
 
