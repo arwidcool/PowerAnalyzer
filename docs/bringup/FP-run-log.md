@@ -63,5 +63,6 @@ Later (owner 12-19): fan and tach, NTC.
 | FP.3b | `clock` | **PASS** [V]: SYSCLK 125 MHz, PCLK1 62.5, PCLK2 125, HSE ready, PLL locked, CSS on, tick polled 0; faults none | 12-20 |
 | FP.3c | `pins` | 28 pins in their table modes; outputs 0; columns pulled up read 1; released rows (open-drain high = off) float: ROW2 reads 1, others 0 [I], checked in FP.7. Keithley spot checks on `PWR_HOLD`, `TX_TO_BOARD` not done yet | PASS by firmware, meter check open | 12-20 |
 | FP.3d | `reboot` x9: reset SOFTWARE, `PWR_HOLD` off kept (was off). OpenOCD reset: SOFTWARE. Power cycle and the LinkE RST pin not tried yet | partial | 12-20 |
+| FP.3d power cycle | LinkE 3.3 V off (OpenOCD `pow3v3 off` + `init`: examine failed, panel dead), 2 s, on (`pow3v3 on`): `reset POWER-ON`, `pins safe` OK 1.2 ms, PWR_HOLD off (POWER-ON reset), clock OK 4.7 ms (HSE ready 4 ms), **BOOT PASS 5.9 ms**, faults none (`serlive` capture) | **PASS** [V]. Cold HSE start 4 ms, warm 2 ms | 12-20 |
 
 Rule from FP.2: with both LinkEs on the PC, WCH OpenOCD's `wlink_set_index` order is unknown (index 0 was the H417). Panel work needs the H417 LinkE unplugged, or a proven index.
