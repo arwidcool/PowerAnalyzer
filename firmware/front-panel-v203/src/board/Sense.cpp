@@ -127,7 +127,7 @@ bool           Sense::running() { return s_cal == Cal::Done && s_primed; }
 uint32_t       Sense::inMv() { return pinMv(kIn) * CFG_SENSE_DIV; }
 uint32_t       Sense::outMv() { return pinMv(kOut) * CFG_SENSE_DIV; }
 uint32_t       Sense::vddaMv() { return vdda(); }
-uint32_t       Sense::ntcQ16() { return s_f[kNtc] * 16u / 4095u; }
+uint32_t       Sense::ntcQ16() { return s_f[kNtc] * 256u / 4095u; }   /* s_f = raw << 8 */
 Sense::Input   Sense::input() { return s_input; }
 
 PA_COLD static void cmdSense(uint8_t, char **)

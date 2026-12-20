@@ -14,6 +14,6 @@ Rules
 - A const table over 1 KB needs `ALLOW` with a reason, a RAM buffer over 4 KB needs `ALLOW_RAM`.
 - Saved settings (later): the last flash pages, whole erase pages. Not assigned yet.
 
-Now (build 12-20 16:48, keys on TIM1, encoder, buzzer): flash 19.8 KB (30 %), RAM 6.4 KB (31 %) with the 2 KB stack. Biggest: debug TX ring 2 KB, buzzer DMA buffer 960 B (2 x 48 periods x 5 half-words). Keys: event ring 64 B, per-key times 225 B.
+Now (build 12-20 17:40, all modules but the update loader): flash 33.1 KB (50.5 %), RAM 7.8 KB (38.1 %) with the 2 KB stack. Biggest: debug TX ring 2 KB, buzzer DMA buffer 960 B, key LED frame 578 B + POWER LED 26 B, link TX ring 256 B + RX 64 B, NTC table 126 B (flash). Keys: event ring 64 B, per-key times 225 B.
 
 Documents: `CH32V203DS0.md`, `CH32FV2x_V3xRM.md`, `QingKeV4_Processor_Manual.md` in this folder; checks in `V203-CHECK.md`.

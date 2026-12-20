@@ -1,0 +1,394 @@
+#include "board/Link.h"
+
+#include <string.h>
+
+#include "board/Backlight.h"
+#include "board/Clock.h"
+#include "board/KeyLeds.h"
+#include "board/Power.h"
+#include "board/Rtc.h"
+#include "board_config.h"
+#include "board_pins.h"
+#include "pa_age.h"
+#include "pa_cold.h"
+#include "pa_irq.h"
+#include "system/Arduino_v203.h"
+#include "system/Debug.h"
+#include "system/Dma_v203.h"
+#include "system/Fmt.h"
+#include "system/Hal.h"
+
+static_assert(PIN_TX_TO_BOARD == PA9 && PIN_RX_FROM_BOARD == PA10, "USART1 default pins");
+static_assert(CFG_DMA_LINK_TX_CH == 4u && CFG_DMA_LINK_RX_CH == 5u, "USART1 DMA is fixed: TX ch4, RX ch5");
+static_assert((CFG_LINK_TX_BUF & (CFG_LINK_TX_BUF - 1u)) == 0u, "TX ring must be a power of 2");
+
+namespace {
+
+constexpr uint8_t  kTx = CFG_DMA_LINK_TX_CH, kRx = CFG_DMA_LINK_RX_CH;
+constexpr uint8_t  kSof = 0xA5u, kMaxLen = 32u;
+constexpr uint32_t kHtie = 1u << 2;
+
+enum Type : uint8_t {
+    kHello = 0x01, kLed = 0x02, kBacklight = 0x03, kRtcSet = 0x04, kRtcGet = 0x05, kState = 0x06, kPing = 0x07,
+    kPHello = 0x81, kPKey = 0x82, kPEnc = 0x83, kPPower = 0x84, kPRtc = 0x85, kPPong = 0x87,
+};
+
+uint8_t           s_rx[CFG_LINK_RX_BUF];
+uint32_t          s_rxPos;                /* next byte of s_rx to parse */
+uint8_t           s_tx[CFG_LINK_TX_BUF];
+volatile uint32_t s_txHead, s_txTail, s_txChunk;
+
+/* parser */
+uint8_t  s_f[kMaxLen + 4u];   /* len, type, payload, crc lo, crc hi */
+uint8_t  s_fn;                /* bytes in s_f; 0 = hunting the start byte */
+bool     s_inFrame;
+uint32_t s_frameMs;
+
+volatile bool     s_up;
+bool              s_test;   /* `link inject`: frames from the console, replies kept for `link tx`, pin stays low */
+volatile uint32_t s_lastRxMs;
+volatile uint32_t s_frames, s_crcErr, s_lenErr, s_stale, s_txDrop, s_bytes;
+
+PA_COLD_DATA const uint32_t kColours[8] = {0xFFFFFFu, 0xFF0000u, 0x00FF00u, 0x0000FFu,
+                                           0xFFB000u, 0x00FFFFu, 0xFF00FFu, 0xFF6B00u};
+
+uint16_t crc16(const uint8_t *p, uint32_t n)
+{
+    uint16_t c = 0xFFFFu;
+    while (n--) {
+        c = (uint16_t)(c ^ (*p++ << 8));
+        for (uint8_t b = 0u; b < 8u; b++) {
+            c = (c & 0x8000u) ? (uint16_t)((c << 1) ^ 0x1021u) : (uint16_t)(c << 1);
+        }
+    }
+    return c;
+}
+
+void kick()   /* starts the next contiguous piece of the TX ring; interrupts off or from the TX interrupt */
+{
+    if (s_txChunk != 0u || s_txHead == s_txTail || s_test) {
+        return;
+    }
+    const uint32_t t = s_txTail & (CFG_LINK_TX_BUF - 1u);
+    uint32_t       n = s_txHead - s_txTail;
+    if (n > CFG_LINK_TX_BUF - t) {
+        n = CFG_LINK_TX_BUF - t;
+    }
+    s_txChunk = n;
+    Dma::go(kTx, &s_tx[t], (uint16_t)n);
+}
+
+void send(uint8_t type, const uint8_t *payload, uint8_t n)
+{
+    if (!s_up) {
+        return;
+    }
+    uint8_t f[kMaxLen + 4u];
+    f[0] = kSof;
+    f[1] = (uint8_t)(n + 1u);
+    f[2] = type;
+    if (n) {
+        memcpy(&f[3], payload, n);
+    }
+    const uint16_t c = crc16(&f[1], n + 2u);
+    f[3 + n]         = (uint8_t)(c & 0xFFu);
+    f[4 + n]         = (uint8_t)(c >> 8);
+    const uint32_t len = n + 5u;
+
+    const uint32_t m = Hal::irqDisable();
+    if (CFG_LINK_TX_BUF - (s_txHead - s_txTail) < len) {
+        s_txDrop++;
+    } else {
+        for (uint32_t i = 0u; i < len; i++) {
+            s_tx[(s_txHead + i) & (CFG_LINK_TX_BUF - 1u)] = f[i];
+        }
+        s_txHead += len;
+        kick();
+    }
+    Hal::irqRestore(m);
+}
+
+void linkUp()
+{
+    if (!s_up) {
+        if (!s_test) {
+            pinAlternate(PIN_TX_TO_BOARD, true);   /* the H417 is powered: TX may drive the line now */
+        }
+        s_up = true;
+    }
+}
+
+void linkDown()
+{
+    s_up = false;
+    digitalWrite(PIN_TX_TO_BOARD, LOW);
+    pinMode(PIN_TX_TO_BOARD, OUTPUT);   /* no drive into an unpowered H417 */
+    Power::host(Power::Host::None);
+}
+
+void sendHello()
+{
+    const uint8_t p[4] = {CFG_LINK_PROTO_VER, CFG_FW_MAJOR, CFG_FW_MINOR, (uint8_t)(Rtc::valid() ? 1u : 0u)};
+    send(kPHello, p, 4u);
+}
+
+void apply(uint8_t type, const uint8_t *p, uint8_t n)
+{
+    s_frames++;
+    switch (type) {
+        case kHello:
+            linkUp();
+            sendHello();
+            break;
+        case kLed:
+            if (n >= 2u) {
+                const uint8_t start = p[0], cnt = p[1];
+                for (uint8_t i = 0u; i < cnt && 2u + i < n; i++) {
+                    const uint8_t idx = (uint8_t)(start + i), st = p[2u + i];
+                    if (idx >= KeyLeds::kCount) {
+                        continue;   /* 24 = POWER LED: the panel owns it */
+                    }
+                    const uint8_t mode = st >> 4;
+                    KeyLeds::set(idx, mode ? kColours[st & 7u] : 0u,
+                                 mode <= KeyLeds::Pulse ? (KeyLeds::Mode)mode : KeyLeds::Steady);
+                }
+            }
+            break;
+        case kBacklight:
+            if (n >= 1u) {
+                Backlight::set(p[0] > 100u ? 100u : p[0]);
+            }
+            break;
+        case kRtcSet:
+            if (n >= 4u) {
+                Rtc::set((uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24));
+            }
+            break;
+        case kRtcGet: {
+            const uint32_t e    = Rtc::epoch();
+            const uint8_t  r[5] = {(uint8_t)(Rtc::valid() ? 1u : 0u), (uint8_t)e, (uint8_t)(e >> 8), (uint8_t)(e >> 16),
+                                   (uint8_t)(e >> 24)};
+            send(kPRtc, r, 5u);
+            break;
+        }
+        case kState:
+            if (n >= 1u && p[0] >= 1u && p[0] <= 3u) {
+                Power::host((Power::Host)p[0]);
+            }
+            break;
+        case kPing: {
+            const uint32_t t    = millis();
+            const uint8_t  r[4] = {(uint8_t)t, (uint8_t)(t >> 8), (uint8_t)(t >> 16), (uint8_t)(t >> 24)};
+            send(kPPong, r, 4u);
+            break;
+        }
+        default: break;
+    }
+}
+
+void feed(uint8_t b, uint32_t ms);
+
+/* A start byte proved wrong: drop it and look for the next one in what was already taken. */
+void resync(uint32_t ms)
+{
+    uint8_t keep[sizeof(s_f)];
+    const uint8_t k = s_fn;
+    memcpy(keep, s_f, k);
+    s_fn      = 0u;
+    s_inFrame = false;
+    for (uint8_t i = 0u; i < k; i++) {
+        feed(keep[i], ms);
+    }
+}
+
+void feed(uint8_t b, uint32_t ms)
+{
+    if (s_inFrame && ms - s_frameMs > CFG_LINK_FRAME_MS) {
+        s_stale++;
+        s_inFrame = false;
+        s_fn      = 0u;
+    }
+    if (!s_inFrame) {
+        if (b == kSof) {
+            s_inFrame = true;
+            s_fn      = 0u;
+            s_frameMs = ms;
+        }
+        return;
+    }
+    s_f[s_fn++] = b;
+    const uint8_t len = s_f[0];
+    if (len == 0u || len > kMaxLen) {
+        s_lenErr++;
+        resync(ms);
+        return;
+    }
+    if (s_fn < len + 3u) {
+        return;
+    }
+    const uint16_t c = crc16(s_f, len + 1u);
+    if ((uint8_t)(c & 0xFFu) != s_f[len + 1u] || (uint8_t)(c >> 8) != s_f[len + 2u]) {
+        s_crcErr++;
+        resync(ms);
+        return;
+    }
+    s_inFrame  = false;
+    s_fn       = 0u;
+    s_lastRxMs = ms;
+    apply(s_f[1], &s_f[2], (uint8_t)(len - 1u));
+}
+
+/* Everything the RX DMA has written since the last call. */
+void drain()
+{
+    const uint32_t w  = CFG_LINK_RX_BUF - Dma::ch(kRx)->CNTR;
+    const uint32_t ms = millis();
+    while (s_rxPos != w) {
+        feed(s_rx[s_rxPos], ms);
+        s_bytes++;
+        s_rxPos = (s_rxPos + 1u) % CFG_LINK_RX_BUF;
+    }
+}
+
+}  // namespace
+
+extern "C" void DMA1_Channel5_IRQHandler(void) PA_IRQ;
+extern "C" void DMA1_Channel5_IRQHandler(void)
+{
+    DMA1->INTFCR = Dma::all(kRx);
+    drain();
+}
+
+extern "C" void USART1_IRQHandler(void) PA_IRQ;
+extern "C" void USART1_IRQHandler(void)
+{
+    if (USART1->STATR & USART_STATR_IDLE) {
+        (void)USART1->DATAR;   /* STATR then DATAR clears IDLE */
+        drain();
+    }
+}
+
+extern "C" void DMA1_Channel4_IRQHandler(void) PA_IRQ;
+extern "C" void DMA1_Channel4_IRQHandler(void)
+{
+    DMA1->INTFCR = Dma::all(kTx);
+    s_txTail += s_txChunk;
+    s_txChunk = 0u;
+    kick();
+}
+
+PA_COLD Ladder::Status Link::begin()
+{
+    RCC_APB2PeriphClockCmd(RCC_APB2Periph_USART1, ENABLE);
+    RCC_AHBPeriphClockCmd(RCC_AHBPeriph_DMA1, ENABLE);
+    USART1->CTLR1 = 0u;
+    USART1->BRR   = (uint16_t)(Clock::pclk2Hz() / CFG_LINK_BAUD);
+    USART1->CTLR2 = 0u;
+    USART1->CTLR3 = USART_CTLR3_DMAT | USART_CTLR3_DMAR;
+
+    Dma::setup(kRx, &USART1->DATAR, false, true, Dma::kPlMedium, true);
+    Dma::ch(kRx)->CFGR |= kHtie;
+    Dma::go(kRx, s_rx, CFG_LINK_RX_BUF);
+    Dma::setup(kTx, &USART1->DATAR, true, false, Dma::kPlMedium, true);
+    s_rxPos = 0u;
+
+    USART1->CTLR1 = USART_CTLR1_UE | USART_CTLR1_TE | USART_CTLR1_RE | USART_CTLR1_IDLEIE;
+    NVIC_EnableIRQ(DMA1_Channel5_IRQn);
+    NVIC_EnableIRQ(DMA1_Channel4_IRQn);
+    NVIC_EnableIRQ(USART1_IRQn);
+    /* TX_TO_BOARD stays the low GPIO the pins rung left it: the H417 may be unpowered */
+    return Ladder::OK;
+}
+
+void Link::task()
+{
+    if (s_up && msSince(s_lastRxMs) >= CFG_LINK_TIMEOUT_MS) {
+        linkDown();
+    }
+    const uint8_t k = Power::takeNotice();
+    if (k != 0u) {
+        power(k);
+    }
+}
+
+PA_COLD Ladder::Status Link::verify(char *detail, size_t n)
+{
+    const bool on = (USART1->CTLR1 & USART_CTLR1_UE) && (Dma::ch(kRx)->CFGR & Dma::kEn);
+    if (!on) {
+        Fmt::format(detail, n, "USART1 CTLR1 0x%04x, RX DMA %s", (unsigned)USART1->CTLR1,
+                    (Dma::ch(kRx)->CFGR & Dma::kEn) ? "on" : "off");
+        return Ladder::FAIL;
+    }
+    Fmt::format(detail, n, "USART1 %lu baud, DMA ch%u/ch%u, waiting for HELLO",
+                (unsigned long)(Clock::pclk2Hz() / USART1->BRR), (unsigned)kTx, (unsigned)kRx);
+    return Ladder::OK;
+}
+
+bool Link::up() { return s_up; }
+
+void Link::key(uint8_t id, uint8_t kind)
+{
+    const uint8_t p[2] = {id, kind};
+    send(kPKey, p, 2u);
+}
+
+void Link::enc(int32_t d)
+{
+    const int8_t v = (int8_t)(d > 127 ? 127 : d < -127 ? -127 : d);
+    send(kPEnc, (const uint8_t *)&v, 1u);
+}
+
+void Link::power(uint8_t kind) { send(kPPower, &kind, 1u); }
+
+PA_COLD static uint8_t hexNib(char c)
+{
+    return (uint8_t)(c <= '9' ? c - '0' : (c | 0x20) - 'a' + 10);
+}
+
+/* link inject A5 03 01 01 00 1D 1B   (bytes as hex, spaces optional): fed to the parser as if received.
+ * link tx: prints and clears what the panel queued to send. link test off: back to the real line. */
+PA_COLD static void cmdLink(uint8_t argc, char **argv)
+{
+    if (argc >= 2u && strcmp(argv[1], "inject") == 0) {
+        if (!s_up) {
+            s_test = true;
+        }
+        if (!s_test) {
+            Debug::printf("  link is up on the real line: no inject\r\n");
+            return;
+        }
+        const uint32_t ms = millis();
+        for (uint8_t a = 2u; a < argc; a++) {
+            for (const char *c = argv[a]; c[0] && c[1]; c += 2) {
+                feed((uint8_t)(hexNib(c[0]) << 4 | hexNib(c[1])), ms);
+            }
+        }
+        return;
+    }
+    if (argc >= 2u && strcmp(argv[1], "tx") == 0) {
+        Debug::printf("  tx:");
+        while (s_txTail != s_txHead) {
+            Debug::printf(" %02X", (unsigned)s_tx[s_txTail & (CFG_LINK_TX_BUF - 1u)]);
+            s_txTail++;
+        }
+        Debug::printf("\r\n");
+        return;
+    }
+    if (argc >= 3u && strcmp(argv[1], "test") == 0) {
+        if (s_up) {
+            linkDown();
+        }
+        s_test = false;
+        s_txTail = s_txHead;
+        return;
+    }
+    Debug::printf("  %s%s  frames %lu  bytes %lu  crc err %lu  len err %lu  stale %lu  tx drop %lu  last rx %lu ms ago\r\n",
+                  s_up ? "up" : "down", s_test ? " (test)" : "", (unsigned long)s_frames, (unsigned long)s_bytes, (unsigned long)s_crcErr,
+                  (unsigned long)s_lenErr, (unsigned long)s_stale, (unsigned long)s_txDrop,
+                  (unsigned long)msSince(s_lastRxMs));
+}
+
+PA_COLD_DATA const Console::Cmd Link::cmds[] = {
+    {"link", "H417 link: state; link inject <hex>, link tx, link test off", cmdLink},
+};
+const uint8_t Link::kCmdCount = sizeof(Link::cmds) / sizeof(Link::cmds[0]);

@@ -6,21 +6,21 @@ a status changes. Status: To do, Coding, Built, On board, Verified (bench proof 
 | # | Module | Status | Proof on the bench | Needs | Notes |
 |---|---|---|---|---|---|
 | 0 | Project, gates | Verified | clean build, fw_rules, size report | | |
-| 1 | Clock | Verified | console at 115200, BOOT PASS | | 125 MHz from HSE |
+| 1 | Clock | Verified | console at 115200, BOOT PASS | | 100 MHz from HSE 25 x4 (12-20 17:10: ADC 12.5 MHz, 1 Mbaud exact) |
 | 2 | Pins + Boot | Verified | BOOT PASS, PWR_HOLD kept over reset | | |
 | 3 | Debug console | Verified | console on COM7 | | |
 | 7 | Matrix (keys) | On board | each key shows its id | owner presses keys | TIM1 + DMA, ROW1 held low |
 | 8 | Encoder | On board | turn and push print detents | owner turns it | |
 | 10 | Buzzer | On board | tones, jingles heard | owner picks jingle 5 or 6 | TIM2 + DMA burst |
-| 11 | Backlight | To do | PB6 duty, display dims | display on FPC1 | TIM4 CH1 25 kHz, off until set |
-| 9 | KeyLeds + POWER LED | To do | index 0-23 lights in turn | 5 V for the LEDs | TIM1 frame between scans, ch2 + ch6 |
-| 4 | Sense | To do | IN_PSU_V vs DMM | input power | ADC injected, VREFINT |
-| 5 | PowerKey on/off | To do | PWR_HOLD high on press, off at 4 s | input power | press detection already in Matrix |
-| 6 | PowerLed colours | To do | colours at 5 / 12 / 24 V | items 4, 9 | |
-| 14 | Rtc | To do | time holds over a power cycle | coin cell | LSE, BKP valid flag |
-| 16 | Iwdg | To do | forced reset keeps PWR_HOLD | | |
+| 11 | Backlight | On board | `bl 50` = duty 1000 of 4000 [V]; display dims | display on FPC1 | TIM4 CH1 25 kHz, squared curve |
+| 9 | KeyLeds + POWER LED | On board | 30.0 frames/s while animating, 0 idle [V]; LEDs light: not seen | 5 V for the LEDs, owner looks | TIM1 frame between scans, ch2 + ch6; `led walk` lights index 0-23 in turn |
+| 4 | Sense | On board | 2.7 k groups/s, VDDA 3240 mV [V]; IN_PSU_V vs DMM open | input power, DMM | ADC injected on TIM1 CC4 (needs CC4E), VREFINT |
+| 5 | PowerKey on/off | Built | PWR_HOLD high on press, off at 4 s | input power, owner presses | short press needs input 19.5-25.5 V or 4.5-5.5 V |
+| 6 | PowerLed colours | On board | red with the panel's 2.46 V input reading [V]; colours at 5 / 24 V open | input power | yellow, pulsing yellow, red, blue, green |
+| 14 | Rtc | Verified (no cell test) | set by console and link, counts, kept over a watchdog reset [V] | coin cell, power cycle | LSE, BKP DATAR2 valid flag, never a backup reset |
+| 16 | Iwdg | Verified | `wdt hang`: WATCHDOG reset, boot PASS, RTC kept [V]; PWR_HOLD kept: needs it on | | 0.5 s; not debug-stopped (CSR 0x7C0 write silenced the board), flash resets into halt |
 | 17 | Settings | Dropped (owner 12-20) | | | settings live in the H417 EEPROM; the H417 sends them over the link at boot (item 15) |
-| 15 | Link + CRC16 | To do | spec test vectors, USB-serial as the H417 | 1 Mbaud adapter on CN1 | USART1, DMA ch4/ch5; takes the settings from the H417 at boot |
-| 12 | Fan | To do | rpm at 25 / 50 / 100 % | fan on H1 | TIM4 CH2, tach EXTI9 |
-| 13 | Ntc | To do | room temperature | NTC on H2 | ADC injected |
+| 15 | Link + CRC16 | On board | console inject: HELLO answer byte-exact to the spec, LED/BACKLIGHT/STATE/RTC applied, RTC_GET and PONG CRC good, junk + bad CRC resynced [V] | H417 on CN1 | USART1 DMA ch4/ch5, 3 s link watchdog; settings from the H417 are its LED/BACKLIGHT frames |
+| 12 | Fan | Built | rpm at 25 / 50 / 100 % | fan on H1, instrument on | TIM4 CH2, 200 ms kick, tach EXTI9 median of 4; tach input counts noise while unpowered (296 edges) |
+| 13 | Ntc | Waiting (hardware) | reads 73 k = -14 C as 10 k B3950 | which NTC is fitted (silk says 100K) | table 10 k B3950, AUTO 35-60 C |
 | 18 | Update loader | To do | update over the link | Link done | last |

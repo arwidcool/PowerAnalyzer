@@ -2,6 +2,7 @@
 
 #include "board/Clock.h"
 #include "board/KeyLeds.h"
+#include "board/Link.h"
 #include "board/Power.h"
 #include "board_config.h"
 #include "board_pins.h"
@@ -428,7 +429,9 @@ void Matrix::task()
     uint8_t id, kind;
     while (take(id, kind)) {
         if (id == CFG_KEY_POWER_ID) {
-            Power::key(kind, millis());
+            Power::key(kind, millis());   /* POWER goes to the H417 as a POWER frame, from Power */
+        } else {
+            Link::key(id, kind);
         }
         Debug::line("KEY  ", "%-6s id %2u  %s", name(id), (unsigned)id, kKinds[kind]);
     }

@@ -10,6 +10,8 @@
 #include "board/Power.h"
 #include "board/Rtc.h"
 #include "board/Iwdg.h"
+#include "board/Link.h"
+#include "board/Fan.h"
 #include "board/Buzzer.h"
 #include "board/Encoder.h"
 #include "board/Matrix.h"
@@ -46,6 +48,8 @@ PA_COLD void addCommands()
     Console::add(Matrix::cmds, Matrix::kCmdCount);
     Console::add(Encoder::cmds, Encoder::kCmdCount);
     Console::add(Buzzer::cmds, Buzzer::kCmdCount);
+    Console::add(Fan::cmds, Fan::kCmdCount);
+    Console::add(Link::cmds, Link::kCmdCount);
     Console::add(Iwdg::cmds, Iwdg::kCmdCount);
     Console::add(Rtc::cmds, Rtc::kCmdCount);
     Console::add(Power::cmds, Power::kCmdCount);
@@ -79,6 +83,8 @@ void task()
     Sense::task();
     Power::task();
     Rtc::task();
+    Link::task();
+    Fan::task();
     Iwdg::task();
 }
 

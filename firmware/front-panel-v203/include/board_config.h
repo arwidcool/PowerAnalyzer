@@ -106,6 +106,28 @@
 #define CFG_RTC_PRESCALE         32767u
 #define CFG_BKP_RTC_VALID       0x5A17u
 
+/* H417 link (items 16, 18): USART1 PA9/PA10, frames in research/A-docs.md 2.2-2.5 (PANEL_LINK.md). */
+#define CFG_LINK_BAUD          1000000u   /* PCLK2 100 MHz / 100 exact */
+#define CFG_DMA_LINK_TX_CH           4u   /* USART1_TX, RM Table 11-5 */
+#define CFG_DMA_LINK_RX_CH           5u   /* USART1_RX */
+#define CFG_LINK_RX_BUF             64u   /* circular, bytes; HT/TC/IDLE interrupts take each piece as it lands */
+#define CFG_LINK_TX_BUF            256u   /* power of 2 */
+#define CFG_LINK_TIMEOUT_MS       3000u   /* no frame from the H417 this long: link down (rule 4) */
+#define CFG_LINK_FRAME_MS           20u   /* a frame that stops half way this long is dropped */
+#define CFG_LINK_PROTO_VER           1u
+#define CFG_FW_MAJOR                 0u
+#define CFG_FW_MINOR                 1u
+
+/* Fan + NTC (items 12, 13): research/A-docs.md F12-F14. Start values; the real fan is not measured yet. */
+#define CFG_FAN_KICK_MS            200u   /* 100 % from a stop */
+#define CFG_FAN_MIN_PCT             20u   /* lowest running duty [model] */
+#define CFG_FAN_TACH_PER_REV         4u   /* dips per revolution, default */
+#define CFG_FAN_TACH_TIMEOUT_MS    500u   /* no tach edge this long: 0 rpm */
+#define CFG_FAN_TACH_MIN_US       1000u   /* 15000 rpm x 4: closer edges are noise */
+#define CFG_FAN_STALL_MS          1500u   /* driven, no tach this long after the kick: stalled */
+#define CFG_NTC_OFF_C10            350    /* AUTO: below 35.0 C off */
+#define CFG_NTC_FULL_C10           600    /* AUTO: 60.0 C and above 100 % */
+
 /* TIM4: backlight CH1 (item 11) and fan CH2 (item 12), one period. Netlist research B 4.1: PWM 20-25 kHz. */
 #define CFG_TIM4_HZ              25000u
 

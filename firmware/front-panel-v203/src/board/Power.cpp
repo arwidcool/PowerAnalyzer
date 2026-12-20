@@ -100,10 +100,11 @@ void Power::key(uint8_t kind, uint32_t ms)
         return;
     }
     s_held = false;
-    s_notice = 3u;
     if (msSince(s_downAt) >= CFG_PWR_FORCE_OFF_MS) {
-        return;   /* already switched off while held */
+        s_notice = 3u;   /* release after the long press */
+        return;          /* already switched off while held */
     }
+    s_notice = 1u;       /* short press */
     if (s_st == St::Off) {
         const Sense::Input in = Sense::input();
         if (in == Sense::Input::Good || in == Sense::Input::Usb5V) {
@@ -112,9 +113,8 @@ void Power::key(uint8_t kind, uint32_t ms)
             s_onAt = ms;
         }
     } else if (s_st == St::On) {
-        s_st     = St::Going;
-        s_goAt   = ms;
-        s_notice = 1u;
+        s_st   = St::Going;
+        s_goAt = ms;
     }
 }
 

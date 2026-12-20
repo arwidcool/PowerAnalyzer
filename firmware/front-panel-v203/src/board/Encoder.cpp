@@ -1,4 +1,5 @@
 #include "board/Encoder.h"
+#include "board/Link.h"
 
 #include "board_config.h"
 #include "board_pins.h"
@@ -106,6 +107,7 @@ void Encoder::task()
     }
     s_sentMs        = millis();
     const int32_t d = take();
+    Link::enc(d);
     Debug::line("ENC  ", "%+ld  (count %u, detents %ld)", (long)d, (unsigned)TIM3->CNT, (long)s_detents);
 }
 

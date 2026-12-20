@@ -14,6 +14,8 @@
 #include "board/Power.h"
 #include "board/Rtc.h"
 #include "board/Iwdg.h"
+#include "board/Link.h"
+#include "board/Fan.h"
 #include "board/Buzzer.h"
 #include "board/Clock.h"
 #include "board/Encoder.h"
@@ -33,6 +35,8 @@ enum class Rung : uint8_t {
     Power,   /* item 5 */
     Rtc,     /* item 14 */
     Iwdg,    /* item 15 */
+    Link,    /* item 16 */
+    Fan,     /* item 12 */
     Count,
     None = Ladder::kNoRung
 };
@@ -55,6 +59,8 @@ PA_COLD_DATA const L::Step L::kSteps[] = {
   { r(Rung::Power),     Phase::App,   "power",       L::Degraded, r(Rung::Clock),    10,                 Power::begin, Power::verify, nullptr, nullptr },
   { r(Rung::Rtc),       Phase::App,   "rtc",         L::Degraded, r(Rung::Clock),    10,                 Rtc::begin, Rtc::verify, nullptr, nullptr },
   { r(Rung::Iwdg),      Phase::App,   "watchdog",    L::Degraded, r(Rung::Clock),    10,                 Iwdg::begin, Iwdg::verify, nullptr, nullptr },
+  { r(Rung::Link),      Phase::App,   "link",        L::Degraded, r(Rung::Clock),    10,                 Link::begin, Link::verify, nullptr, nullptr },
+  { r(Rung::Fan),       Phase::App,   "fan",         L::Degraded, r(Rung::Clock),    10,                 Fan::begin, Fan::verify, nullptr, nullptr },
 };
 /* clang-format on */
 

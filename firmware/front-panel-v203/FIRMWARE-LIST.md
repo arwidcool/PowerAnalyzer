@@ -32,7 +32,7 @@ Nothing here has run on hardware. Marks: [N] netlist, [D] docs, [H417] H417 code
 |---|---|---|---|
 | Key LED chain (24 x SK6812) | PA8 | TIM1_CH1 PWM 800 kHz, only for a frame (about 0.8 ms); TIM1 scans keys the rest of the time | ch2 (borrowed from the key scan for the frame) |
 | POWER LED (1 x SK6812) | PB15 | TIM1_CH3N, same TIM1, same frame | ch6 |
-| Link to H417, 1 Mbaud 8N1 | PA9 TX / PA10 RX | USART1 | TX ch4, RX ch5 circular + IDLE |
+| Link to H417, 1 Mbaud 8N1 | PA9 TX / PA10 RX | USART1 | TX ch4, RX ch5 circular + IDLE (half, full and idle interrupts parse) |
 | Sense: `IN_PSU_V`, `OUT_PSU_V`, `NTC`, VREFINT | PA1, PA4, PB0 | ADC1 injected group (4 data registers), timer trigger, 239.5 cycles | none: ch1 is the debug TX |
 | Backlight 25 kHz | PB6 | TIM4_CH1 | none |
 | Fan 25 kHz | PB7 | TIM4_CH2 | none |
@@ -49,7 +49,7 @@ DMA1 (8 channels, fixed request map, RM Table 11-5): ch1 debug TX, ch2 key rows 
 
 LED module (item 9): a frame stops the scan DMA, switches TIM1 to 800 kHz and ch2 to CCR1, and in its complete interrupt puts TIM1 and ch2 back and restarts the scan at step 0 (DMA counters reloaded). The scan loses about 0.8 ms per frame.
 
-Never enable: TIM1 BKE / CH1N / CH2N / CH4 (land on matrix pins), TIM4 CH3 (PB8 row), USART4 CK/CTS/RTS (PA6/PA7/PA15), USART1 CTS/RTS, USB.
+Never enable: TIM1 BKE / CH1N / CH2N (land on matrix pins), TIM1 CH4 as a pin output (CC4E is on, 12-20: the ADC trigger needs it; PA11 stays a GPIO output, so the timer never drives it), TIM4 CH3 (PB8 row), USART4 CK/CTS/RTS (PA6/PA7/PA15), USART1 CTS/RTS, USB.
 
 ## The firmware list, in bring-up order
 
@@ -58,7 +58,7 @@ Each item: module, what it does, how it is proven with the panel alone.
 | # | Module | Does | Proof on the bench |
 |---|---|---|---|
 | 0 | Project | `platformio.ini` (`ch32v`, `genericCH32V203C8T6`, build_dir `D:/pio-build/PowerAnalyzer-front-panel-v203`), H417 layout, `fw_rules.py` copied in, `size_budget.py` for 64 KB / 20 KB, `MEMORY_MAP.md`, `flash_run.sh` (build, image-age check, OpenOCD `wch-riscv.cfg`, live serial) | Clean build, fw_rules clean, size report |
-| 1 | `Clock` | HSE 25 MHz, PLL x5 = 125 MHz, own code (SDK assumes 8 MHz), ready flags checked per pass, no spin | Debug UART at exact 115200; 25.000 MHz on `XO` |
+| 1 | `Clock` | HSE 25 MHz, PLL x4 = 100 MHz (12-20: ADC clock at most 14 MHz, 1 Mbaud exact), own code (SDK assumes 8 MHz), ready flags checked per pass, no spin | Debug UART at exact 115200; 25.000 MHz on `XO` |
 | 2 | `Pins` + `Boot` | Safe states first: `PWR_HOLD` low on power-on reset, PA9 GPIO low, PA15 high-Z, LED data low, rows released; reset cause from RCC flags; restore `PWR_HOLD` from BKP after IWDG/software reset | `OUT_PWR` 0 V at power-up; CN1.5 low |
 | 3 | `DbgUart` + `Console` | USART4 remap, TX ring, RX DMA; hello line once a second; console commands per module | Hello within 15 s of reset |
 | 4 | `Sense` | ADC1 scan + DMA, VREFINT correction, input windows 19.5-25.5 V and 4.5-5.5 V | `IN_PSU_V` = 0.0909 x input vs DMM |
@@ -90,7 +90,7 @@ Host tests (`test/`): CRC16, frame parser, debounce, LED bit encoder.
 | # | Question | Proposed |
 |---|---|---|
 | D1 | POWER LED on TIM1_CH3N + DMA ch6 (spec's own fallback) so link RX gets DMA ch5 | Yes: the spec's SPI2 plan forces link RX onto interrupts, against the DMA rule |
-| D2 | Awake clock: spec says 125 MHz, power spec says 72 MHz or less (LDO heat). 25 MHz HSE gives 50, 75 or 125, never 72 | 125 MHz awake, HSI 8 MHz in standby |
+| D2 | Awake clock: spec says 125 MHz, power spec says 72 MHz or less (LDO heat). 25 MHz HSE gives 50, 75, 100 or 125, never 72 | 100 MHz awake since 12-20 (ADC /8 = 12.5 MHz, USART1 BRR 100); standby clock not built yet |
 | D3 | V203 flash script needs `flash_guard.py` to know the V203 folder | Extend the guard to the V203 `flash_run.sh build` only |
 | D4 | Backlight with no link | Off until a BACKLIGHT frame; console command for bench |
 | D5 | Key to LED index map: firmware table on the V203, or the H417 sends per key id | V203 table, filled from the item 9 bench walk |
