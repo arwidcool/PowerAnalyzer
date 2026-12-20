@@ -18,6 +18,11 @@ namespace DisplayLink {
 void begin();   // after the ladder: owns EXTI15_8 (TE count), starts the beat watch
 void task();
 
+/** One request to V3F (Mbox::Req), for another V5F module. false = one is still waiting for its answer: ask again. */
+bool request(uint8_t kind, uint8_t arg, const char *name);
+/** No request is waiting for V3F's answer. */
+bool idle();
+
 extern const Console::Cmd cmds[];
 extern const uint8_t      kCmdCount;
 

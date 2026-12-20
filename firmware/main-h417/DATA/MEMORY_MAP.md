@@ -53,7 +53,7 @@ Facts that decide placement:
 | Shared, V3F data | RAM (v3f) | 447 KB | 357 KB (79.8 %) | 90 KB | SD clip ring 240 KB (`s_playRing`, 12-16, 27 ms of 30 fps), band buffers 60 KB, font pack 48 KB |
 | Shared, RETAIN | 0x2017FD00 | 496 B | 332 B | | kept over resets |
 | Shared, loader request | 0x2017FEF0 | 16 B | 8 B | | `update` asks the loader to stay; survives a reset |
-| Shared, MAILBOX | 0x2017FF00 | 256 B | 236 B | | cross-core interface |
+| Shared, MAILBOX | 0x2017FF00 | 256 B | 232 B | | cross-core interface, layout "PA57" (12-21: panel status 16 B, SD file 8 B) |
 
 PlatformIO's "RAM" bar adds code and data together. <!-- opt-v3f --> Shared SRAM in all 12-16: 74.2 % (388,984 B), of it 240 KB the clip ring. Before it 26.3 %, and
 75.8 % before the V3F display pass (`reports/OPT-V3F-display-report.md`).
@@ -81,7 +81,12 @@ scheduling jitter would cost frames. `s_acqTx` must match the RX ring: the reade
 | S17 + S18 code, strings, `Dma2::setup` | ITCM today | +6572 B (67664 to 74236, 51.6 % to 56.6 %) | measured against the build before S17; all `PA_COLD` except the USART2 interrupt (48 B) |
 | USART2 RX ring, TX frame, state | DTCM | 256 + 36 B + state | RX ring circular on DMA2 ch3 |
 | Trigger capture ring | DTCM | 128 B | 32 x u32, DMA2 ch4. All S17 + S18 data: +584 B DTCM |
-| Mailbox `keys` block | shared SRAM | 18 B of 256 (2 B left) | layout version "PA55" |
+| Mailbox `keys` block | shared SRAM | 18 B | |
+| Link v2 and panel update (12-21) | ITCM | `PanelLink::task` 2120 B with the update steps and the CRC32 inlined | runs every pass; frame handling, console and settings are `PA_COLD` |
+| Link TX frame | DTCM | 137 B (was 36) | one update DATA frame: 128 B + offset |
+| Panel image for the update | V3F clip ring (`Play::ring()`), shared SRAM | up to 56 KB of the 240 KB, no buffer of its own | `v3f/SdFile`: held from `panel update` to its end; V5F reads it in place |
+| `SdFile` sector buffer | V3F data | 512 B | |
+| Whole build 12-21 | | ITCM 64.1 %, DTCM 84.3 %, V5F flash 69.7 %, V3F code 36.6 %, V3F data 79.9 % | `size_budget` PASS |
 
 SCPI lookup (12-17): `kCmds` with its texts and `find`, `match`, `node`, `split`, `ScpiDev::fault` are `PA_HOT`, in RAM. From flash one query held the main loop up to 10 ms [V].
 
@@ -132,6 +137,7 @@ USBPD master reaches DTCM is [I] (RM: the DMA bus reaches the TCMs), check at S1
 |---|---|---|
 | 0x100 and 0x500 | 612 B + 16 B header each | calibration, copy 0 and copy 1 (`board/Cal`, `Store`) |
 | 0x980 and 0x9C0 | 8 B + 16 B header each | user settings, copy 0 and copy 1 (`board/Settings`) |
+| 0x900 and 0x940 | 16 B + 16 B header each | panel settings: theme, LED brightness, buzzer, fan (`board/PanelLink`, 12-21) |
 | 0xA00 and 0xC20 | 514 B + 16 B header each | output voltage table, one point per 256 DAC codes (`Cal::s_vt`, `cal vt`) |
 | 0xE40 and 0xEE0 | 140 B + 16 B header each | slow ADC readback line and table, one point per 0.262 V (`Cal::s_at`, `cal at`) |
 | 0x400 and 0x800 | 140 B + 16 B header each | fast ADC readback table, one point per 0.262 V (`Cal::s_lt`, `cal lt`) |

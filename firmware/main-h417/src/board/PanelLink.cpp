@@ -5,12 +5,16 @@
 #include <string.h>
 
 #include "pa_cold.h"
+#include "panel_crc.h"
 #include "shared_mailbox.hpp"
+#include "board/Settings.h"
+#include "board/Store.h"
 #include "system/Arduino_h417.h"
 #include "system/Debug.h"
 #include "system/Dma2_h417.h"
 #include "system/Fault.h"
 #include "system/Fmt.h"
+#include "v5f/DisplayLink.h"
 
 #include "board_config.h"
 #include "board_faults.h"
@@ -18,6 +22,9 @@
 
 static_assert((CFG_PANEL_RX_RING & (CFG_PANEL_RX_RING - 1u)) == 0u, "RX ring must be a power of 2");
 static_assert(CFG_UART_BAUD_OK(CFG_PANEL_BAUD), "panel baud: BRR or error out of range at this HCLK");
+static_assert(CFG_PANEL_UPD_DATA % 4u == 0u && 256u % CFG_PANEL_UPD_DATA == 0u, "DATA frames fill whole 256 B loader pages");
+static_assert(CFG_PANEL_TX_MAX <= 251u, "the length byte and the frame size are 8 bits");
+static_assert(CFG_PANEL_IMG_MAX % 512u == 0u, "V3F reads the file in whole card blocks");
 
 namespace {
 
@@ -27,17 +34,44 @@ constexpr uint8_t kTxCh    = CFG_DMA2_PANEL_TX_CH;
 constexpr uint8_t kRingMsk = (uint8_t)(CFG_PANEL_RX_RING - 1u);
 
 /* H417 to panel */
-enum : uint8_t { THello = 1, TLed = 2, TBl = 3, TRtcSet = 4, TRtcGet = 5, TState = 6, TPing = 7 };
+enum : uint8_t {
+    THello = 1, TLed = 2, TBl = 3, TRtcSet = 4, TRtcGet = 5, TState = 6, TPing = 7,
+    TUpdate = 8,                                                                 /* the panel answers 0x88 and resets into its loader */
+    TTheme = 9, TLedBright = 0x0A, TBuzzer = 0x0B, TSound = 0x0C, TFan = 0x0D,   /* link v2 */
+};
 /* panel to H417 */
-enum : uint8_t { PHello = 0x81, PKey = 0x82, PEnc = 0x83, PPower = 0x84, PRtc = 0x85, PPong = 0x87 };
+enum : uint8_t { PHello = 0x81, PKey = 0x82, PEnc = 0x83, PPower = 0x84, PRtc = 0x85, PStatus = 0x86, PPong = 0x87, PUpdate = 0x88 };
+/* the panel's update loader (front-panel-v203/include/boot_map.h): same framing, answer = type | 0x80 */
+enum : uint8_t { LReady = 0xC0, LStart = 0x41, LData = 0x42, LEnd = 0x43, LBoot = 0x44, LInfo = 0x45, LAns = 0x80 };
+enum : uint8_t { StOk = 0, StSeq = 1, StBusy = 5, StNone = 0xFF /* ours: no answer */ };
 /* what is waiting to be sent, in this order */
-enum : uint8_t { WLed = 1, WBl = 2, WRtcSet = 4, WRtcGet = 8, WState = 16 };
+enum : uint16_t {
+    WLed = 1, WBl = 2, WRtcSet = 4, WRtcGet = 8, WState = 16, WTheme = 32, WBright = 64, WBuzzer = 128, WFan = 256, WSound = 512,
+};
 
-enum class Link : uint8_t { Down, Hello, Up };
+enum class Link : uint8_t { Down = Mbox::kLinkDown, Hello = Mbox::kLinkHello, Up = Mbox::kLinkUp, Updating = Mbox::kLinkUpdating };
+
+/* Panel update, in this order. File and Crc: the link runs as usual. Update to Boot: only update frames go out.
+ * Hello: the new firmware has to say HELLO. */
+enum class Upd : uint8_t { Off, File, Crc, Hello, Update, Ready, Info, Start, Data, Busy, End, Boot };
+
+/* Saved in the EEPROM (Store, two copies), sent again on every panel HELLO. */
+struct PSet {
+    uint8_t  theme;     /* 0 to 11, CFG_PANEL_THEME_CUSTOM = the five fields below */
+    uint8_t  fx;
+    uint8_t  a[3], b[3];
+    uint16_t periodMs;
+    uint8_t  bright;
+    uint8_t  volume;
+    uint8_t  fan;       /* 0 to 100 %, CFG_PANEL_FAN_AUTO */
+    uint8_t  volSet;    /* 0 = never set here: the panel keeps its own volume */
+    uint8_t  pad[2];
+};
+static_assert(sizeof(PSet) == 16u, "the EEPROM slot holds 16 B + the 16 B header");
 
 uint8_t           s_rx[CFG_PANEL_RX_RING];
 uint8_t           s_rd;                 /* ring read index */
-uint8_t           s_tx[CFG_PANEL_PAYLOAD_MAX + 4u];
+uint8_t           s_tx[CFG_PANEL_TX_MAX + 4u];   /* SOF, length, type + payload, CRC16 */
 bool              s_txBusy;
 volatile uint32_t s_uartErr;            /* framing, noise, overrun, counted by the interrupt */
 uint8_t           s_seen;               /* ring write index at the last parse */
@@ -47,7 +81,7 @@ bool              s_open;
 Link     s_link;
 bool     s_wasUp;                       /* the link was up once: a loss is a fault */
 uint32_t s_lastRx, s_helloAt, s_pingAt, s_upAt;
-uint8_t  s_pend;
+uint16_t s_pend;
 uint8_t  s_state = 1u;                  /* TState value: 1 good, 2 going down, 3 fault */
 uint8_t  s_led[CFG_PANEL_LEDS];         /* mode << 4 | colour */
 uint8_t  s_bl;
@@ -66,6 +100,24 @@ uint32_t s_nRx, s_nBad, s_nTx, s_nKey;
 uint8_t  s_lastKind, s_lastId;
 int8_t   s_lastVal;
 
+/* link v2: settings and the panel's STATUS */
+PSet       s_set = {0u, 1u, {255u, 255u, 255u}, {0u, 0u, 0u}, 2000u, CFG_PANEL_BRIGHT_DEF, 0u, CFG_PANEL_FAN_AUTO, 0u, {0u, 0u}};
+Store::Rec s_setRec = {{CFG_PSET_ADDR_A, CFG_PSET_ADDR_B}, CFG_PSET_MAGIC, CFG_PSET_VER, sizeof(PSet), (uint8_t *)&s_set, 0u, 0u,
+                       Store::None};
+bool              s_setAsked, s_setOk, s_saveDue;
+uint8_t           s_sound[5];           /* kind, n u16, ms u16: one shot, never saved */
+PanelLink::Status s_st;
+bool              s_stOk;               /* a STATUS came since the link came up */
+
+/* panel update */
+Upd            s_upd;
+const uint8_t *s_img;                   /* PANEL.BIN in V3F's RAM (shared SRAM), padded to 4 B */
+uint32_t       s_imgLen, s_imgCrc, s_updOff, s_updAt, s_updT0, s_updLine, s_updPollAt;
+uint8_t        s_updTry, s_oldMaj, s_oldMin;
+bool           s_updWait, s_updAsked, s_fileHeld, s_relDue, s_badCrc;
+uint8_t        s_updRes;                /* 0 none yet, 1 done, 2 failed */
+uint16_t       s_updErr;                /* step << 8 | status of the last failure */
+
 uint16_t crc16(const uint8_t *p, uint32_t n, uint16_t c = 0xFFFFu)   /* CCITT, poly 0x1021, init 0xFFFF */
 {
     for (uint32_t i = 0; i < n; i++) {
@@ -81,6 +133,217 @@ PA_COLD void setLink(Link l)
 {
     s_link              = l;
     g_mailbox.keys.link = (uint8_t)l;
+    if (l != Link::Up) {
+        s_stOk                = false;
+        g_mailbox.panel.flags = 0u;
+    }
+}
+
+uint32_t get32(const uint8_t *p) { return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24); }
+void     put32(uint8_t *p, uint32_t v)
+{
+    p[0] = (uint8_t)v;
+    p[1] = (uint8_t)(v >> 8);
+    p[2] = (uint8_t)(v >> 16);
+    p[3] = (uint8_t)(v >> 24);
+}
+
+PA_COLD void publishSet()
+{
+    SharedPanel &m = g_mailbox.panel;
+    m.theme        = s_set.theme;
+    m.bright       = s_set.bright;
+    m.volume       = s_set.volume;
+    m.fan_mode     = s_set.fan;
+}
+
+PA_COLD void onSetSave(Store::Rec &r)
+{
+    if (r.res != Store::Ok) {
+        Debug::print("  panel settings: save FAILED\r\n");
+    }
+}
+
+PA_COLD void onSetLoad(Store::Rec &r)
+{
+    if (r.res == Store::Bad || r.res == Store::Fail) {   /* blank: never saved, the defaults */
+        Fault::raise(FAULT_SETTINGS, r.res == Store::Bad ? 3u : 4u, faultRuntimeSeverity(FAULT_SETTINGS));
+    }
+    if (s_set.theme >= CFG_PANEL_THEMES && s_set.theme != CFG_PANEL_THEME_CUSTOM) {
+        s_set.theme = 0u;
+    }
+    if (s_set.fan > 100u) {
+        s_set.fan = CFG_PANEL_FAN_AUTO;
+    }
+    s_setOk = true;
+    publishSet();
+    if (s_link == Link::Up) {   /* the panel said HELLO before the EEPROM was read */
+        s_pend |= (uint16_t)(WTheme | WBright | WFan | (s_set.volSet ? WBuzzer : 0));
+    }
+}
+
+/* A setting changed: to the panel now, to the EEPROM as soon as the store is free. */
+PA_COLD void changed(uint16_t what)
+{
+    s_pend |= what;
+    s_saveDue = true;
+    publishSet();
+}
+
+/* V3F gets the clip player's RAM back. */
+PA_COLD void updRelease()
+{
+    s_relDue   = !DisplayLink::request(Mbox::kReqFile, 0u, nullptr);
+    s_fileHeld = s_relDue;
+}
+
+PA_COLD void updEnd(bool ok)
+{
+    s_upd                   = Upd::Off;
+    s_updRes                = ok ? 1u : 2u;
+    s_updWait               = false;
+    s_img                   = nullptr;
+    g_mailbox.panel.upd_pct = 0u;
+    if (s_fileHeld) {
+        updRelease();
+    }
+}
+
+/* The update stopped after the panel was asked to leave its firmware: it waits in its loader (30 s with a valid
+ * firmware, for good without one). Stays visible as its own fault until an update goes through. */
+PA_COLD void updFail(const char *step, uint8_t st, uint32_t now)
+{
+    static const char *const kSt[] = {"OK", "SEQ", "LEN", "FLASH", "CRC", "BUSY", "STATE"};
+    s_updErr = (uint16_t)(((uint16_t)s_upd << 8) | st);
+    Debug::printf("  panel update FAILED at %s: %s\r\n", step, st == StNone ? "no answer" : st < 7u ? kSt[st] : "?");
+    Fault::raise(FAULT_PANEL_UPD, s_updErr, faultRuntimeSeverity(FAULT_PANEL_UPD));
+    updEnd(false);
+    setLink(Link::Down);
+    s_helloAt = now - CFG_PANEL_HELLO_MS;
+}
+
+PA_COLD void updInfoLine(const uint8_t *p, uint8_t n)
+{
+    if (n >= 28u) {
+        Debug::printf("  loader busy: op %u, flash step %u, word %u, STATR %08lx, CTLR %08lx\r\n", (unsigned)p[16], (unsigned)p[17],
+                      (unsigned)p[18], (unsigned long)get32(p + 20), (unsigned long)get32(p + 24));
+    }
+}
+
+/* A frame while the update owns the link. true = it was the update's. */
+bool updFrame(uint8_t type, const uint8_t *p, uint8_t n, uint32_t now)
+{
+    if (type != PUpdate && (type < LReady || type > (LInfo | LAns))) {
+        return false;
+    }
+    const uint8_t st = n >= 1u ? p[0] : (uint8_t)StNone;
+    switch (s_upd) {
+    case Upd::Update:
+        if (type == PUpdate) {
+            s_upd     = Upd::Ready;
+            s_updWait = false;
+            s_updAt   = now;
+        }
+        break;
+    case Upd::Ready:
+        if (type == LReady) {
+            s_upd     = Upd::Info;
+            s_updTry  = 0u;
+            s_updWait = false;
+        }
+        break;
+    case Upd::Info:
+        if (type == (LInfo | LAns) && n >= 3u) {
+            Debug::printf("  panel loader %u: firmware %s\r\n", (unsigned)p[1], (p[2] & 1u) ? "valid" : "none");
+            s_upd     = Upd::Start;
+            s_updTry  = 0u;
+            s_updWait = false;
+        }
+        break;
+    case Upd::Start:
+        if (type == (LStart | LAns)) {
+            if (st != StOk) {
+                updFail("START", st, now);
+                break;
+            }
+            s_upd     = Upd::Data;
+            s_updOff  = 0u;
+            s_updLine = 0u;
+            s_updTry  = 0u;
+            s_updWait = false;
+        }
+        break;
+    case Upd::Data:
+        if (type == (LData | LAns) && n >= 5u) {
+            const uint32_t next = get32(p + 1);
+            if (st == StBusy) {
+                s_upd     = Upd::Busy;
+                s_updTry  = 0u;
+                s_updWait = false;
+                break;
+            }
+            if ((st != StOk && st != StSeq) || next > s_imgLen || (next & 3u) != 0u) {
+                updFail("DATA", st, now);
+                break;
+            }
+            if (st == StSeq) {
+                Debug::printf("  loader expects %lu, sending from there\r\n", (unsigned long)next);
+            }
+            s_updOff  = next;
+            s_updTry  = 0u;
+            s_updWait = false;
+            if (next - s_updLine >= CFG_PANEL_UPD_LINE_BYTES || next == s_imgLen) {
+                s_updLine               = next;
+                g_mailbox.panel.upd_pct = (uint8_t)(next * 100u / s_imgLen);
+                Debug::printf("  %6lu / %lu B  %lu ms\r\n", (unsigned long)next, (unsigned long)s_imgLen, (unsigned long)(now - s_updT0));
+            }
+            if (next == s_imgLen) {
+                s_upd = Upd::End;
+            }
+        }
+        break;
+    case Upd::Busy:
+        if (type == (LInfo | LAns)) {
+            updInfoLine(p, n);
+            s_upd = Upd::Data;   /* the step that failed, for the fault */
+            updFail("DATA", StBusy, now);
+        }
+        break;
+    case Upd::End:
+        if (type == (LEnd | LAns)) {
+            if (st != StOk) {
+                if (n >= 9u) {
+                    Debug::printf("  loader CRC32 %08lx, sent %08lx\r\n", (unsigned long)get32(p + 5),
+                                  (unsigned long)(s_badCrc ? ~s_imgCrc : s_imgCrc));
+                }
+                updFail("END", st, now);
+                break;
+            }
+            Debug::printf("  END OK: CRC32 matches, record written, %lu ms for %lu B\r\n", (unsigned long)(now - s_updT0),
+                          (unsigned long)s_imgLen);
+            s_upd     = Upd::Boot;
+            s_updTry  = 0u;
+            s_updWait = false;
+        }
+        break;
+    case Upd::Boot:
+        if (type == (LBoot | LAns)) {
+            if (st != StOk) {
+                updFail("BOOT", st, now);
+                break;
+            }
+            Debug::print("  BOOT: panel firmware starting\r\n");
+            s_upd     = Upd::Hello;   /* schedule() sends HELLO again */
+            s_updAt   = now;
+            s_updWait = false;
+            setLink(Link::Down);
+            s_helloAt = now - CFG_PANEL_HELLO_MS;
+        }
+        break;
+    default:
+        break;
+    }
+    return true;
 }
 
 PA_COLD void push(uint8_t kind, uint8_t id, int8_t val)
@@ -97,6 +360,9 @@ PA_COLD void push(uint8_t kind, uint8_t id, int8_t val)
 
 PA_COLD void gotFrame(uint8_t type, const uint8_t *p, uint8_t n, uint32_t now)
 {
+    if (s_upd >= Upd::Update && updFrame(type, p, n, now)) {
+        return;
+    }
     if (type != PHello && s_link != Link::Up) {
         return;   /* events only from a panel that said HELLO */
     }
@@ -105,13 +371,26 @@ PA_COLD void gotFrame(uint8_t type, const uint8_t *p, uint8_t n, uint32_t now)
         if (n >= 4u) {
             s_info = {p[0], p[1], p[2], p[3]};
             s_upAt = now;
-            s_pend |= (uint8_t)(WState | WRtcGet | (s_ledSet ? WLed : 0) | (s_blSet ? WBl : 0));   /* a panel that restarted gets our state again */
+            if (s_upd >= Upd::Update) {
+                break;   /* a firmware HELLO in the middle of an update: the update's own answers decide */
+            }
+            /* a panel that restarted gets our state again, and its settings from the EEPROM */
+            s_pend |= (uint16_t)(WState | WRtcGet | (s_ledSet ? WLed : 0) | (s_blSet ? WBl : 0));
+            if (s_setOk) {
+                s_pend |= (uint16_t)(WTheme | WBright | WFan | (s_set.volSet ? WBuzzer : 0));
+            }
             if (s_link != Link::Up) {
                 Debug::printf("  panel up: link v%u, fw %u.%u\r\n", (unsigned)p[0], (unsigned)p[1], (unsigned)p[2]);
             }
             setLink(Link::Up);
             s_wasUp = true;
             Fault::clear(FAULT_PANEL);
+            if (s_upd == Upd::Hello) {
+                Debug::printf("  panel update done: fw %u.%u, was %u.%u, %lu ms in all\r\n", (unsigned)p[1], (unsigned)p[2],
+                              (unsigned)s_oldMaj, (unsigned)s_oldMin, (unsigned long)(now - s_updT0));
+                Fault::clear(FAULT_PANEL_UPD);
+                updEnd(true);
+            }
         }
         break;
     case PKey:
@@ -134,6 +413,24 @@ PA_COLD void gotFrame(uint8_t type, const uint8_t *p, uint8_t n, uint32_t now)
             s_epoch   = (uint32_t)p[1] | ((uint32_t)p[2] << 8) | ((uint32_t)p[3] << 16) | ((uint32_t)p[4] << 24);
             s_epochMs = now;
             s_epochOk = true;
+        }
+        break;
+    case PStatus:   /* in_mV u16, out_mV u16, fan_rpm u16, fan_pct u8, ntc_dC i16, flags u8 */
+        if (n >= 10u) {
+            s_st.inMv   = (uint16_t)(p[0] | ((uint16_t)p[1] << 8));
+            s_st.outMv  = (uint16_t)(p[2] | ((uint16_t)p[3] << 8));
+            s_st.fanRpm = (uint16_t)(p[4] | ((uint16_t)p[5] << 8));
+            s_st.fanPct = p[6];
+            s_st.ntcDc  = (int16_t)(uint16_t)(p[7] | ((uint16_t)p[8] << 8));
+            s_st.flags  = (uint8_t)(p[9] & (Mbox::kPanelInGood | Mbox::kPanelFanStall | Mbox::kPanelNtcOpen));
+            s_stOk      = true;
+            SharedPanel &m = g_mailbox.panel;
+            m.in_mv        = s_st.inMv;
+            m.out_mv       = s_st.outMv;
+            m.fan_rpm      = s_st.fanRpm;
+            m.ntc_dc       = s_st.ntcDc;
+            m.fan_pct      = s_st.fanPct;
+            m.flags        = (uint8_t)(s_st.flags | Mbox::kPanelFresh);
         }
         break;
     default:
@@ -192,6 +489,8 @@ void parse(uint32_t now)
     }
 }
 
+void updStep(uint32_t now);   /* below: it needs send() */
+
 bool txIdle()
 {
     if (s_txBusy && (DMA2->INTFR & Dma2::tcif(kTxCh)) != 0u) {
@@ -234,6 +533,10 @@ void schedule(uint32_t now)
         }
         return;
     }
+    if (s_upd >= Upd::Update) {   /* the update owns the link: no HELLO, no PING */
+        updStep(now);
+        return;
+    }
     if (s_link != Link::Up) {
         if (now - s_helloAt >= CFG_PANEL_HELLO_MS) {
             s_helloAt       = now;
@@ -246,28 +549,164 @@ void schedule(uint32_t now)
         return;
     }
     if (s_pend & WLed) {
-        s_pend &= (uint8_t)~WLed;
+        s_pend &= (uint16_t)~WLed;
         uint8_t b[CFG_PANEL_LEDS + 2u] = {0u, CFG_PANEL_LEDS};
         memcpy(&b[2], s_led, CFG_PANEL_LEDS);
         send(TLed, b, (uint8_t)(CFG_PANEL_LEDS + 2u));
     } else if (s_pend & WBl) {
-        s_pend &= (uint8_t)~WBl;
+        s_pend &= (uint16_t)~WBl;
         send(TBl, &s_bl, 1u);
     } else if (s_pend & WRtcSet) {
-        s_pend &= (uint8_t)~WRtcSet;
+        s_pend &= (uint16_t)~WRtcSet;
         const uint8_t b[4] = {(uint8_t)s_setEpoch, (uint8_t)(s_setEpoch >> 8), (uint8_t)(s_setEpoch >> 16),
                               (uint8_t)(s_setEpoch >> 24)};
         send(TRtcSet, b, 4u);
         s_pend |= WRtcGet;   /* read it back */
     } else if (s_pend & WRtcGet) {
-        s_pend &= (uint8_t)~WRtcGet;
+        s_pend &= (uint16_t)~WRtcGet;
         send(TRtcGet, nullptr, 0u);
     } else if (s_pend & WState) {
-        s_pend &= (uint8_t)~WState;
+        s_pend &= (uint16_t)~WState;
         send(TState, &s_state, 1u);
+    } else if (s_pend & WTheme) {
+        s_pend &= (uint16_t)~WTheme;
+        if (s_set.theme == CFG_PANEL_THEME_CUSTOM) {
+            const uint8_t b[10] = {CFG_PANEL_THEME_CUSTOM, s_set.fx, s_set.a[0], s_set.a[1], s_set.a[2], s_set.b[0], s_set.b[1],
+                                   s_set.b[2], (uint8_t)s_set.periodMs, (uint8_t)(s_set.periodMs >> 8)};
+            send(TTheme, b, 10u);
+        } else {
+            send(TTheme, &s_set.theme, 1u);
+        }
+    } else if (s_pend & WBright) {
+        s_pend &= (uint16_t)~WBright;
+        send(TLedBright, &s_set.bright, 1u);
+    } else if (s_pend & WBuzzer) {
+        s_pend &= (uint16_t)~WBuzzer;
+        send(TBuzzer, &s_set.volume, 1u);
+    } else if (s_pend & WFan) {
+        s_pend &= (uint16_t)~WFan;
+        send(TFan, &s_set.fan, 1u);
+    } else if (s_pend & WSound) {
+        s_pend &= (uint16_t)~WSound;
+        send(TSound, s_sound, 5u);
     } else if (now - s_pingAt >= CFG_PANEL_PING_MS) {
         s_pingAt = now;
         send(TPing, nullptr, 0u);
+    }
+}
+
+/* The update's own frames, one at a time: send, wait for the answer (updFrame), again after the time limit. */
+void updStep(uint32_t now)
+{
+    if (s_upd == Upd::Ready) {   /* the panel resets into its loader; its READY is muted until it hears us: ask anyway */
+        if (now - s_updAt >= CFG_PANEL_UPD_READY_MS) {
+            s_upd     = Upd::Info;
+            s_updTry  = 0u;
+            s_updWait = false;
+        }
+        return;
+    }
+    if (s_updWait) {
+        if (now - s_updAt < (s_upd == Upd::End ? CFG_PANEL_UPD_END_MS : CFG_PANEL_UPD_ANS_MS)) {
+            return;
+        }
+        s_updWait = false;
+        if (++s_updTry >= (s_upd == Upd::End ? 1u : CFG_PANEL_UPD_TRIES)) {
+            switch (s_upd) {
+            case Upd::Update:   /* no firmware answered: the panel may sit in its loader already */
+                s_upd    = Upd::Info;
+                s_updTry = 0u;
+                break;
+            case Upd::Info:  updFail("INFO", StNone, now); return;
+            case Upd::Start: updFail("START", StNone, now); return;
+            case Upd::Busy:
+                s_upd = Upd::Data;
+                updFail("DATA", StBusy, now);
+                return;
+            case Upd::Data: updFail("DATA", StNone, now); return;
+            case Upd::End:  updFail("END", StNone, now); return;
+            default:        updFail("BOOT", StNone, now); return;
+            }
+        }
+    }
+    uint8_t b[CFG_PANEL_UPD_DATA + 4u];
+    switch (s_upd) {
+    case Upd::Update: send(TUpdate, nullptr, 0u); break;
+    case Upd::Info:
+    case Upd::Busy:   send(LInfo, nullptr, 0u); break;
+    case Upd::Start:
+        put32(b, s_imgLen);
+        put32(b + 4, s_badCrc ? ~s_imgCrc : s_imgCrc);
+        send(LStart, b, 8u);
+        break;
+    case Upd::Data: {
+        const uint32_t left = s_imgLen - s_updOff;
+        const uint8_t  k    = (uint8_t)(left < CFG_PANEL_UPD_DATA ? left : CFG_PANEL_UPD_DATA);
+        put32(b, s_updOff);
+        memcpy(b + 4, s_img + s_updOff, k);
+        send(LData, b, (uint8_t)(k + 4u));
+        break;
+    }
+    case Upd::End:  send(LEnd, nullptr, 0u); break;
+    case Upd::Boot: send(LBoot, nullptr, 0u); break;
+    default:        return;
+    }
+    s_updWait = true;
+    s_updAt   = now;
+}
+
+/* Before the panel is touched: the file from the card (V3F reads it), then its CRC32, a piece per pass. */
+void updPrep(uint32_t now)
+{
+    if (s_upd == Upd::Crc) {
+        const uint32_t left = (s_imgLen - s_updOff) / 4u;
+        const uint32_t k    = left < CFG_PANEL_UPD_CRC_WORDS ? left : CFG_PANEL_UPD_CRC_WORDS;
+        s_imgCrc            = PanelCrc::words(s_imgCrc, s_img + s_updOff, k);
+        s_updOff += k * 4u;
+        if (s_updOff < s_imgLen) {
+            return;
+        }
+        Debug::printf("  image %lu B, CRC32 %08lx\r\n", (unsigned long)s_imgLen, (unsigned long)s_imgCrc);
+        s_oldMaj  = s_info.fwMaj;
+        s_oldMin  = s_info.fwMin;
+        s_updOff  = 0u;
+        s_updT0   = now;
+        s_updTry  = 0u;
+        s_updWait = false;
+        s_upd     = s_link == Link::Up ? Upd::Update : Upd::Info;   /* no firmware talking: ask for the loader at once */
+        setLink(Link::Updating);
+        return;
+    }
+    if (now - s_updPollAt < CFG_PANEL_UPD_POLL_MS) {   /* the mailbox is shared SRAM: never polled every pass */
+        return;
+    }
+    s_updPollAt = now;
+    if (!s_updAsked) {
+        s_updAsked = DisplayLink::request(Mbox::kReqFile, 1u, CFG_PANEL_FILE_NAME);
+        s_fileHeld = s_updAsked;
+    } else if (DisplayLink::idle()) {   /* V3F took the request: file_state is this file's */
+        static const char *const kWhy[] = {"display busy, try again", "",          "",
+                                           "no SD card",              "no PANEL.BIN on the card",
+                                           "PANEL.BIN too big",       "SD read error"};
+        const SharedDisp &d  = g_mailbox.disp;
+        const uint8_t     st = d.file_state;
+        if (st == Mbox::kFileReady && d.file_bytes != 0u && d.file_bytes <= CFG_PANEL_IMG_MAX && (d.file_bytes & 3u) == 0u) {
+            s_img    = reinterpret_cast<const uint8_t *>((uintptr_t)d.file_addr);
+            s_imgLen = d.file_bytes;
+            s_imgCrc = PanelCrc::kInit;
+            s_updOff = 0u;
+            s_upd    = Upd::Crc;
+            return;
+        }
+        if (st != Mbox::kFileLoading) {   /* the panel was not touched: no fault */
+            Debug::printf("  panel update: %s\r\n", st <= Mbox::kFileReadError && kWhy[st][0] != '\0' ? kWhy[st] : "bad file");
+            updEnd(false);
+            return;
+        }
+    }
+    if (now - s_updAt > CFG_PANEL_UPD_FILE_MS) {
+        Debug::print("  panel update: no file from the display\r\n");
+        updEnd(false);
     }
 }
 
@@ -293,6 +732,13 @@ PA_COLD bool num(const char *s, unsigned long max, unsigned long &v)
     char *end = nullptr;
     v         = strtoul(s, &end, 0);
     return end != s && *end == '\0' && v <= max;
+}
+
+PA_COLD bool hex6(const char *s, unsigned long &v)
+{
+    char *end = nullptr;
+    v         = strtoul(s, &end, 16);
+    return end == s + 6 && *end == '\0';
 }
 
 PA_COLD void cmdPanel(uint8_t argc, char **argv)
@@ -333,17 +779,120 @@ PA_COLD void cmdPanel(uint8_t argc, char **argv)
         Debug::printf("  rtc %lu  %s UTC\r\n", (unsigned long)e, t);
         return;
     }
-    if (argc >= 2u) {
-        Debug::printf("  panel [led|bl|rtc [set <unix s>]|loop]\r\n");
+    if (argc >= 2u && strcmp(argv[1], "theme") == 0) {
+        unsigned long fx = 0u, ca = 0u, cb = 0u, ms = 0u;
+        if (argc == 3u && num(argv[2], CFG_PANEL_THEMES - 1u, a)) {
+            PanelLink::setTheme((uint8_t)a);
+            return;
+        }
+        if (argc == 7u && strcmp(argv[2], "custom") == 0 && num(argv[3], CFG_PANEL_FX - 1u, fx) && hex6(argv[4], ca) &&
+            hex6(argv[5], cb) && num(argv[6], CFG_PANEL_PERIOD_MAX_MS, ms) && ms >= CFG_PANEL_PERIOD_MIN_MS) {
+            PanelLink::setThemeCustom((uint8_t)fx, (uint32_t)ca, (uint32_t)cb, (uint16_t)ms);
+            return;
+        }
+        Debug::printf("  panel theme <0-%u>\r\n  panel theme custom <fx 0-%u> <rrggbb> <rrggbb> <ms %u-%u>\r\n",
+                      (unsigned)(CFG_PANEL_THEMES - 1u), (unsigned)(CFG_PANEL_FX - 1u), (unsigned)CFG_PANEL_PERIOD_MIN_MS,
+                      (unsigned)CFG_PANEL_PERIOD_MAX_MS);
         return;
     }
-    static const char *const kLink[] = {"down", "hello sent", "up"};
+    if (argc >= 2u && strcmp(argv[1], "bright") == 0) {
+        if (argc == 3u && num(argv[2], 255u, a)) {
+            PanelLink::setLedBright((uint8_t)a);
+            return;
+        }
+        Debug::printf("  panel bright <0-255>\r\n");
+        return;
+    }
+    if (argc >= 2u && strcmp(argv[1], "vol") == 0) {
+        if (argc == 3u && num(argv[2], 255u, a)) {
+            PanelLink::setVolume((uint8_t)a);
+            return;
+        }
+        Debug::printf("  panel vol <0-255>\r\n");
+        return;
+    }
+    if (argc >= 2u && strcmp(argv[1], "fan") == 0) {
+        if (argc == 3u && strcmp(argv[2], "auto") == 0) {
+            PanelLink::setFan(CFG_PANEL_FAN_AUTO);
+            return;
+        }
+        if (argc == 3u && num(argv[2], 100u, a)) {
+            PanelLink::setFan((uint8_t)a);
+            return;
+        }
+        Debug::printf("  panel fan <0-100|auto>\r\n");
+        return;
+    }
+    if (argc >= 2u && strcmp(argv[1], "sound") == 0) {
+        if (argc == 5u && strcmp(argv[2], "tone") == 0 && num(argv[3], 65535u, a) && num(argv[4], 65535u, b)) {
+            PanelLink::sound(0u, (uint16_t)a, (uint16_t)b);
+            return;
+        }
+        if (argc == 4u && strcmp(argv[2], "jingle") == 0 && num(argv[3], 65535u, a)) {
+            PanelLink::sound(1u, (uint16_t)a, 0u);
+            return;
+        }
+        Debug::printf("  panel sound tone <Hz> <ms>\r\n  panel sound jingle <n>\r\n");
+        return;
+    }
+    if (argc >= 2u && strcmp(argv[1], "update") == 0) {   /* 'update badcrc': test, the loader must refuse it at END */
+        const bool bad = argc == 3u && strcmp(argv[2], "badcrc") == 0;
+        if (argc == 2u || bad) {
+            Debug::printf("  %s\r\n", PanelLink::update(bad) ? "panel update: reading PANEL.BIN" : "update running");
+            return;
+        }
+        Debug::printf("  panel update\r\n");
+        return;
+    }
+    if (argc >= 2u) {
+        Debug::printf("  panel [led|bl|rtc|theme|bright|vol|fan|sound|update|loop]\r\n");
+        return;
+    }
+    static const char *const kLink[] = {"down", "hello sent", "up", "updating"};
     Debug::printf("  link %s  panel v%u fw %u.%u flags %02x  up %lu ms ago\r\n", kLink[(uint8_t)s_link],
                   (unsigned)s_info.ver, (unsigned)s_info.fwMaj, (unsigned)s_info.fwMin, (unsigned)s_info.flags,
                   (unsigned long)(s_link == Link::Up ? millis() - s_upAt : 0u));
     Debug::printf("  rx %lu bad %lu uart %lu  tx %lu  keys %lu  last %u/%u/%d\r\n", (unsigned long)s_nRx,
                   (unsigned long)s_nBad, (unsigned long)s_uartErr, (unsigned long)s_nTx, (unsigned long)s_nKey,
                   (unsigned)s_lastKind, (unsigned)s_lastId, (int)s_lastVal);
+    if (s_set.theme == CFG_PANEL_THEME_CUSTOM) {
+        Debug::printf("  theme custom fx %u %02x%02x%02x %02x%02x%02x %u ms", (unsigned)s_set.fx, (unsigned)s_set.a[0],
+                      (unsigned)s_set.a[1], (unsigned)s_set.a[2], (unsigned)s_set.b[0], (unsigned)s_set.b[1], (unsigned)s_set.b[2],
+                      (unsigned)s_set.periodMs);
+    } else {
+        Debug::printf("  theme %u", (unsigned)s_set.theme);
+    }
+    Debug::printf("  bright %u  vol ", (unsigned)s_set.bright);
+    if (s_set.volSet) {
+        Debug::printf("%u", (unsigned)s_set.volume);
+    } else {
+        Debug::print("panel's own");
+    }
+    if (s_set.fan == CFG_PANEL_FAN_AUTO) {
+        Debug::print("  fan auto");
+    } else {
+        Debug::printf("  fan %u %%", (unsigned)s_set.fan);
+    }
+    Debug::printf("  saved #%lu%s\r\n", (unsigned long)s_setRec.seq, s_setOk ? "" : ", not read yet");
+    if (!s_stOk) {
+        Debug::print("  status: none\r\n");
+    } else {
+        Debug::printf("  status: in %u mV%s, out %u mV, fan %u rpm %u %%%s, ntc ", (unsigned)s_st.inMv,
+                      (s_st.flags & Mbox::kPanelInGood) ? "" : " NOT GOOD", (unsigned)s_st.outMv, (unsigned)s_st.fanRpm,
+                      (unsigned)s_st.fanPct, (s_st.flags & Mbox::kPanelFanStall) ? " STALLED" : "");
+        if (s_st.ntcDc == CFG_PANEL_NTC_NONE || (s_st.flags & Mbox::kPanelNtcOpen)) {
+            Debug::print("none\r\n");
+        } else {
+            Debug::printf("%d.%u C\r\n", (int)(s_st.ntcDc / 10), (unsigned)(abs(s_st.ntcDc) % 10));
+        }
+    }
+    if (s_upd != Upd::Off) {
+        Debug::printf("  update: step %u, %lu / %lu B\r\n", (unsigned)s_upd, (unsigned long)s_updOff, (unsigned long)s_imgLen);
+    } else if (s_updRes == 2u) {
+        Debug::printf("  update: FAILED, step %u status %u\r\n", (unsigned)(s_updErr >> 8), (unsigned)(s_updErr & 255u));
+    } else if (s_updRes == 1u) {
+        Debug::print("  update: done\r\n");
+    }
 }
 
 }  // namespace
@@ -417,6 +966,20 @@ void task()   /* hot: every main-loop pass, with schedule() and txIdle() */
         s_seen = wr;
         parse(now);   /* bytes are used as they land; a frame that stopped half way is dropped */
     }
+    if (s_upd == Upd::File || s_upd == Upd::Crc) {
+        updPrep(now);
+    } else if (s_upd == Upd::Hello && now - s_updAt > CFG_PANEL_UPD_HELLO_MS) {
+        s_upd = Upd::Boot;   /* the step it never came back from */
+        updFail("HELLO", StNone, now);
+    }
+    if (!s_setAsked) {   /* after the boot loads of Cal and Settings: the store takes one record at a time */
+        s_setAsked = Settings::done() && Store::load(s_setRec, onSetLoad);
+    } else if (s_saveDue && s_setOk && Store::save(s_setRec, onSetSave)) {
+        s_saveDue = false;
+    }
+    if (s_relDue) {
+        updRelease();
+    }
     schedule(now);
     if (s_link == Link::Up && now - s_lastRx > CFG_PANEL_LOST_MS) {
         setLink(Link::Down);
@@ -460,8 +1023,83 @@ PA_COLD void setLed(uint8_t idx, uint8_t mode, uint8_t colour)
     }
 }
 
+PA_COLD void setTheme(uint8_t id)
+{
+    if (id < CFG_PANEL_THEMES) {
+        s_set.theme = id;
+        changed(WTheme);
+    }
+}
+
+PA_COLD void setThemeCustom(uint8_t fx, uint32_t rgbA, uint32_t rgbB, uint16_t periodMs)
+{
+    if (fx >= CFG_PANEL_FX || periodMs < CFG_PANEL_PERIOD_MIN_MS || periodMs > CFG_PANEL_PERIOD_MAX_MS) {
+        return;
+    }
+    s_set.theme    = CFG_PANEL_THEME_CUSTOM;
+    s_set.fx       = fx;
+    s_set.periodMs = periodMs;
+    for (uint8_t i = 0; i < 3u; i++) {
+        s_set.a[i] = (uint8_t)(rgbA >> (16u - 8u * i));
+        s_set.b[i] = (uint8_t)(rgbB >> (16u - 8u * i));
+    }
+    changed(WTheme);
+}
+
+PA_COLD void setLedBright(uint8_t level)
+{
+    s_set.bright = level;
+    changed(WBright);
+}
+
+PA_COLD void setVolume(uint8_t volume)
+{
+    s_set.volume = volume;
+    s_set.volSet = 1u;
+    changed(WBuzzer);
+}
+
+PA_COLD void setFan(uint8_t mode)
+{
+    s_set.fan = mode > 100u ? (uint8_t)CFG_PANEL_FAN_AUTO : mode;
+    changed(WFan);
+}
+
+PA_COLD void sound(uint8_t kind, uint16_t n, uint16_t ms)
+{
+    s_sound[0] = kind;
+    s_sound[1] = (uint8_t)n;
+    s_sound[2] = (uint8_t)(n >> 8);
+    s_sound[3] = (uint8_t)ms;
+    s_sound[4] = (uint8_t)(ms >> 8);
+    s_pend |= WSound;
+}
+
+PA_COLD bool status(Status &s)
+{
+    s = s_st;
+    return s_stOk;
+}
+
+PA_COLD bool update(bool badCrc)
+{
+    if (!s_open || s_upd != Upd::Off) {
+        return false;
+    }
+    s_badCrc    = badCrc;
+    s_updAsked  = false;
+    s_updAt     = millis();
+    s_updPollAt = s_updAt - CFG_PANEL_UPD_POLL_MS;
+    s_updOff = s_imgLen = 0u;
+    s_img               = nullptr;
+    s_upd               = Upd::File;
+    return true;
+}
+
+PA_COLD bool updating() { return s_upd != Upd::Off; }
+
 PA_COLD_DATA const Console::Cmd cmds[] = {
-    {"panel", "panel [led|bl|rtc|loop]: front-panel link", cmdPanel},
+    {"panel", "panel [led|bl|rtc|theme|bright|vol|fan|sound|update|loop]: front panel", cmdPanel},
 };
 const uint8_t kCmdCount = (uint8_t)(sizeof(cmds) / sizeof(cmds[0]));
 

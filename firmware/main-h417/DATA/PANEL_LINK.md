@@ -1,6 +1,7 @@
-# Panel link: H417 to front-panel V203 (protocol v1)
+# Panel link: H417 to front-panel V203 (protocol v2)
 
-Spec for the V203 firmware. H417 side: `src/board/PanelLink.*`. Status: written 12-14, not run against a panel.
+Spec for the V203 firmware. H417 side: `src/board/PanelLink.*`. Status: v1 written 12-14, v2 and the update relay
+written 12-21 (sections 9 and 10), builds clean, not flashed, never run on a real wire.
 `[V]` verified, `[I]` inferred, `[HW]` needs the boards.
 
 ## 1. Wires
@@ -20,7 +21,7 @@ H417 HELLO arrives (power spec, rev 5.4). The H417 receiver sees that as a break
 0xA5 | len | type | payload (len-1 bytes) | crc_lo | crc_hi
 ```
 
-- `len` = 1 + payload bytes, 1 to 32. `0xA5` may appear inside a frame: only the CRC proves a frame.
+- `len` = 1 + payload bytes, 1 to 32. Update DATA frames from the H417 are longer: up to 133. `0xA5` may appear inside a frame: only the CRC proves a frame.
 - CRC16 CCITT (poly 0x1021, init 0xFFFF, MSB first, no final xor) over `len`, `type` and the payload. Little endian.
 - Resync: on a bad length or CRC drop one byte and hunt the next `0xA5`. A frame that stops half way for 20 ms is dropped.
 - Multi-byte values are little endian. No acknowledgements: loss is covered by state replay (section 5).
@@ -29,7 +30,7 @@ H417 HELLO arrives (power spec, rev 5.4). The H417 receiver sees that as a break
 
 | Type | Name | Payload | Meaning |
 |---|---|---|---|
-| 0x01 | HELLO | ver, flags | Sent every 500 ms until the panel answers. `ver` = 1 |
+| 0x01 | HELLO | ver, flags | Sent every 500 ms until the panel answers. `ver` = 2 |
 | 0x02 | LED | start, n, n x state | LED states from index `start`. The H417 sends all 25 (start 0, n 25) |
 | 0x03 | BACKLIGHT | percent 0..100 | `PWM_BACKLIGHT` duty. Linear in percent |
 | 0x04 | RTC_SET | epoch u32 | Unix seconds UTC. Panel sets its RTC, no reply needed (H417 follows with RTC_GET) |
@@ -60,8 +61,9 @@ The H417 accepts events only from a panel that sent HELLO since the last link lo
 ## 5. Link rules
 
 1. After power-up the H417 sends HELLO every 500 ms. The panel answers HELLO: link up.
-2. On every panel HELLO the H417 sends LED (if set), BACKLIGHT (if set), STATE (1 = good), RTC_GET. A panel that
-   resets is brought back to the same state by its own new HELLO.
+2. On every panel HELLO the H417 sends LED (if set), BACKLIGHT (if set), STATE (1 = good), RTC_GET, then THEME,
+   LED_BRIGHT, FAN and BUZZER (if a volume was set) from the EEPROM. A panel that resets is brought back to the same
+   state by its own new HELLO.
 3. The H417 sets its time base from the RTC answer (boot sync). The PC sets it later with RTC_SET.
 4. While up the H417 sends PING every 1 s. Any valid frame counts as life. No frame for 3 s: link down, fault
    `panel` (code 50), HELLO again. The panel does the same for the H417 (no PING for 3 s: dim LEDs, keep the RTC).
@@ -69,15 +71,17 @@ The H417 accepts events only from a panel that sent HELLO since the last link lo
 
 ## 6. Mailbox to the UI (V3F)
 
-`g_mailbox.keys` (`include/shared_mailbox.hpp`, layout version "PA55"): `link` (0 down, 1 HELLO sent, 2 up) and a ring
+`g_mailbox.keys` (`include/shared_mailbox.hpp`, layout version "PA57"): `link` (0 down, 1 HELLO sent, 2 up, 3 updating) and a ring
 of 8 events, `wr` counts up. Event u16: kind 15:13, id 12:8, value 7:0. Kinds: 1 down, 2 up, 3 long, 4 repeat,
 5 encoder (value = signed detents), 6 power (value = POWER kind). V3F keeps its own read count and takes
 `(uint8_t)(wr - rd)` events per tick; more than 8 means lost events.
 
 ## 7. Console (H417)
 
-`panel` link, counters, last event. `panel led <0-24> <mode> <colour>`, `panel bl <0-100>`, `panel rtc`,
-`panel rtc set <unix s>`.
+`panel` link, counters, last event, settings, status, update. `panel led <0-24> <mode> <colour>`, `panel bl <0-100>`,
+`panel rtc`, `panel rtc set <unix s>`, `panel theme <0-11>`, `panel theme custom <fx> <rrggbb> <rrggbb> <ms>`,
+`panel bright <0-255>`, `panel vol <0-255>`, `panel fan <0-100|auto>`, `panel sound tone <Hz> <ms>`,
+`panel sound jingle <n>`, `panel update`.
 
 ## 8. Test without the panel
 
@@ -85,3 +89,37 @@ Jumper PA2 to PA3. The H417 then receives its own HELLO frames (type 0x01, unkno
 shows `rx` rising, `bad 0`, link `hello sent`. `panel loop` makes the H417 send three frames as if it were the panel:
 HELLO (v1, fw 1.0, RTC valid), key 3 down, encoder +2. Expect `link up`, `keys 2`, and `last 5/0/2` (the encoder).
 The same bytes by hand: HELLO `A5 05 81 01 01 00 01 35 94`; the H417's own HELLO is `A5 03 01 01 00 1D 1B`.
+
+## 9. Protocol v2 (12-21)
+
+Frames: `PANEL-H417-BRIEF.md` section 3. THEME 0x09 (id, or 0xFF + fx + two colours + period: 10 bytes), LED_BRIGHT 0x0A,
+BUZZER 0x0B, SOUND 0x0C, FAN 0x0D to the panel; STATUS 0x86 from it after every PONG.
+
+- Settings record: EEPROM 0x900 and 0x940, 16 B + 16 B header, own magic "PST1" (`CFG_PSET_*`). The user settings
+  record is not touched. Read after the boot loads of Cal and Settings. Blank: brand, 32, fan auto, the panel's own volume.
+- A change goes to the panel at once and to the EEPROM when the store is free. SOUND is never saved.
+- STATUS is kept in `PanelLink::status()`, on the console (`panel`), in SCPI `SYST:PAN?` and in `g_mailbox.panel` for
+  the display. `SYST:PAN?` answers link, in mV, out mV, fan rpm, fan %, NTC in 0.1 C (32767 = none), flags
+  (1 input good, 2 fan stalled, 4 NTC open, 128 a STATUS came since the link came up).
+- Not written: the display's settings page (mockups first) and the path from it to V5F.
+
+## 10. Panel update relay (12-21)
+
+`panel update` on the console. `PANEL.BIN` in the SD card root is the panel build's `panel_app.bin`.
+
+1. V5F asks V3F for the file (`Mbox::kReqFile`). V3F reads it whole into the clip player's RAM, pads it to 4 bytes
+   with 0xFF and gives address and length in `disp.file_*` (`src/v3f/SdFile`). No clip or SD test while it is held.
+2. V5F takes the CRC32 (`include/panel_crc.h`, 64 words a pass). Until here the link runs as usual and the panel is
+   not touched: no card, no file or a file over 56 KB ends the update with a line, no fault.
+3. UPDATE (0x08). Answer 0x88, then INFO after READY or 500 ms. No answer to UPDATE three times: INFO anyway (a panel
+   already in its loader). Link down at the start: INFO at once.
+4. START, DATA 128 B at a time, END, BOOT. One frame out, its answer (type | 0x80) within 1 s, 3 tries; END 5 s, 1 try.
+   SEQ: on from the loader's offset. BUSY: INFO, its job state printed, then failed.
+5. HELLO from the new firmware within 5 s: done, both versions and the total time printed.
+
+While steps 3 to 5 run: no HELLO, no PING, link state 3 (updating), fault 50 never raised. A failure in them raises
+fault 55 `panel_update` (arg = step << 8 | status, 0xFF = no answer) and stays until an update goes through. The
+panel then waits in its loader: run `panel update` again. `panel update badcrc` sends a wrong CRC32 in START: the
+loader must refuse it at END (test).
+
+Open: `PANEL.BIN` has no check of its own. A file damaged on the card is sent with a CRC32 that matches it.

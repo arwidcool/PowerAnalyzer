@@ -352,6 +352,10 @@ PA_COLD void cmdFonts(uint8_t argc, char **argv)
 
 namespace DisplayLink {
 
+PA_COLD bool request(uint8_t kind, uint8_t arg, const char *name) { return post(kind, arg, name, true); }
+
+bool idle() { return !s_waiting; }
+
 PA_COLD void begin()
 {
     NVIC_EnableIRQ(EXTI15_8_IRQn);   /* TE (line 8) and RDY_AD share it: V5F's (board/Ads1115.cpp counts TE) */

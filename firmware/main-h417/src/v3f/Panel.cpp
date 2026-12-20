@@ -18,6 +18,7 @@
 #include "v3f/Play.h"
 #include "v3f/SdCard.h"
 #include "v3f/SdFonts.h"
+#include "v3f/SdFile.h"
 #include "v3f/SdTest.h"
 
 #include "board_config.h"
@@ -280,7 +281,7 @@ void request()
         break;
     }
     case Mbox::kReqPlay:
-        if (s_held || s_shotY != 0u || !SdFonts::finished()) {
+        if (s_held || s_shotY != 0u || !SdFonts::finished() || SdFile::held()) {
             ack = Mbox::kAckBusy;
         } else {
             Frame::animate(false);
@@ -291,9 +292,16 @@ void request()
         break;
 #if PA_TEST_SCREENS
     case Mbox::kReqSdTest:
-        ack = SdFonts::finished() && SdTest::start() ? Mbox::kAckOk : Mbox::kAckBusy;
+        ack = SdFonts::finished() && !SdFile::held() && SdTest::start() ? Mbox::kAckOk : Mbox::kAckBusy;
         break;
 #endif
+    case Mbox::kReqFile:
+        if (arg == 0u) {
+            SdFile::release();
+        } else if (!SdFile::start(name, CFG_PANEL_IMG_MAX)) {
+            ack = Mbox::kAckBusy;
+        }
+        break;
     case Mbox::kReqInit:
         if (s_show == Show::Play || Frame::busy() || LcdBus::busy() || s_held) {
             ack = Mbox::kAckBusy;

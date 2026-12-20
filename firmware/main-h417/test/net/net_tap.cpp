@@ -195,6 +195,13 @@ uint8_t fault(uint8_t i, const char *&name)
     return i < 2u ? (uint8_t)(33u + i) : (uint8_t)0u;
 }
 void     clearFaults() {}
+void     panel(int32_t v[7])
+{
+    const int32_t k[7] = {2, 23639, 55, 1200, 40, 253, 129};
+    for (int i = 0; i < 7; i++) {
+        v[i] = k[i];
+    }
+}
 uint32_t hardware(uint32_t &vin, uint32_t &pump)
 {
     vin  = 24000u;

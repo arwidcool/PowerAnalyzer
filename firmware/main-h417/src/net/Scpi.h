@@ -48,6 +48,8 @@ bool        measDone(bool &ok, Meas &m);
 uint8_t     fault(uint8_t i, const char *&name);   /* i-th live fault: its code, 0 = no more */
 void        clearFaults();
 uint32_t    hardware(uint32_t &vinMv, uint32_t &pumpMv);   /* SYST:HARD?: switches and checks, bits in ScpiBoard.cpp; 0 mV = no reading */
+void        panel(int32_t v[7]);       /* SYST:PAN?: link (0 down, 2 up, 3 updating), in mV, out mV, fan rpm, fan %,
+                                          NTC 0.1 C (32767 none), flags (1 input good, 2 fan stalled, 4 NTC open, 128 fresh) */
 uint16_t    questionable();            /* STAT:QUES:COND: 1 voltage, 2 current, 512 any other fault */
 
 }  // namespace ScpiDev

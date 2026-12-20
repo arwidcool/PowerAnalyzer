@@ -28,6 +28,7 @@ enum FaultCode : uint8_t {
     FAULT_TRIG        = 51,   /* S18 trigger capture lost edges (TIM10 CH4 overcapture); arg = count */
     FAULT_HSE_LOST    = 52,   /* F28: HSE ready flag dropped at run time: every clock is off; output safe; arg = seconds up */
     FAULT_ETH         = 53,   /* Ethernet stopped: arg 1 the PHY does not answer, 2 DMA bus error */
+    FAULT_PANEL_UPD   = 55,   /* panel update failed or was cut: the panel waits in its loader; arg = step << 8 | answer status (0xFF none) */
     FAULT_PUMP        = 54,   /* charge pump voltage lost with the output on: output off; arg = CHR_PMP_VCC mV (0 = no reading) */
     /* S15-PD: 42-45 belong to other agents (merge order) */
     FAULT_PD_REFUSED  = 46,   /* S15 USB-C source has no 21 V 3 A: vSafe5V only, output blocked on USB; arg = reason (UsbPd kWhy) */

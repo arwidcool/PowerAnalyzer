@@ -57,6 +57,19 @@ enum Req : uint8_t {
     kReqHold   = 4,   /* arg 1 = freeze the frame buffer for 'shot', 0 = drawing again */
     kReqSdTest = 6,   /* debug image: SD card speed test */
     kReqPlay   = 5,   /* arg_s = 8.3 name, 11 characters: play it. arg 1 = again and again */
+    kReqFile   = 7,   /* arg 1: arg_s = 8.3 name, read it whole into RAM (disp.file_*). arg 0: give the RAM back */
+};
+
+/* disp.file_state */
+enum File : uint8_t { kFileNone = 0, kFileLoading = 1, kFileReady = 2, kFileNoCard = 3, kFileNoFile = 4, kFileTooBig = 5, kFileReadError = 6 };
+
+/* keys.link */
+enum Link : uint8_t { kLinkDown = 0, kLinkHello = 1, kLinkUp = 2, kLinkUpdating = 3 };
+
+/* panel.flags: the panel's STATUS flags in bits 0-2 */
+enum PanelFlag : uint8_t {
+    kPanelInGood = 1u << 0, kPanelFanStall = 1u << 1, kPanelNtcOpen = 1u << 2,
+    kPanelFresh = 1u << 7,   /* a STATUS frame came since the link came up (one a second) */
 };
 
 enum Ack : uint8_t {
@@ -119,8 +132,11 @@ struct SharedDisp {
     volatile uint32_t sd_rsp[4];  /* card start: the first four commands (CMD0, 8, 55, ACMD41), their answers */
     volatile uint16_t sd_fg[4];   /* and flags (SDMMC INT_FG); 0 = no flag, timed out */
     volatile uint16_t sd_lines;   /* line levels before CMD0: bit 0-3 D0-D3, 4 CLK, 5 CMD */
-    volatile uint16_t sd_pad;
+    volatile uint8_t  file_state; /* Mbox::File: the file asked for with kReqFile */
+    volatile uint8_t  sd_pad;
     volatile uint32_t sd_test;    /* address of the SdTestRes in V3F's RAM; 0 = not in this image */
+    volatile uint32_t file_addr;  /* the file in V3F's RAM once file_state is kFileReady, padded to 4 B with 0xFF */
+    volatile uint32_t file_bytes; /* with the padding */
 };
 
 /* 'fonts test' (debug image). Times in us, blocks of 512 B. */
@@ -137,8 +153,25 @@ struct SdTestRes {
  * its own read count and takes (uint8_t)(wr - rd) events once per tick; more than 8 means events were lost. */
 struct SharedKeys {
     volatile uint8_t  wr;
-    volatile uint8_t  link;       /* 0 down, 1 hello sent, 2 up */
+    volatile uint8_t  link;       /* Mbox::Link */
     volatile uint16_t ev[8];
+};
+
+/* V5F -> V3F: what the panel measures (its STATUS frame) and its settings, for the settings page. Plain values, one
+ * writer; a reader may see one field newer than another, never a torn field. */
+struct SharedPanel {
+    volatile uint16_t in_mv;      /* panel input voltage */
+    volatile uint16_t out_mv;     /* panel switched output */
+    volatile uint16_t fan_rpm;
+    volatile int16_t  ntc_dc;     /* 0.1 C; CFG_PANEL_NTC_NONE = no sensor */
+    volatile uint8_t  fan_pct;
+    volatile uint8_t  flags;      /* Mbox::PanelFlag */
+    volatile uint8_t  theme;      /* 0 to 11, CFG_PANEL_THEME_CUSTOM = own colours */
+    volatile uint8_t  bright;     /* key LEDs, 0 to 255 */
+    volatile uint8_t  volume;     /* buzzer, 0 to 255 */
+    volatile uint8_t  fan_mode;   /* 0 to 100 %, CFG_PANEL_FAN_AUTO */
+    volatile uint8_t  upd_pct;    /* panel update: 0 to 100 while keys.link is kLinkUpdating */
+    volatile uint8_t  pad;
 };
 
 struct SharedMailbox {
@@ -156,6 +189,7 @@ struct SharedMailbox {
     SharedDisp disp;
 
     SharedKeys keys;                /* S17, written by V5F */
+    SharedPanel panel;              /* link v2, written by V5F */
 };
 
 static_assert(sizeof(SharedMailbox) <= 256u, "MAILBOX in both linker scripts is 256 bytes");

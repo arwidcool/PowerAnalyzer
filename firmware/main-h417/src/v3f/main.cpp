@@ -20,6 +20,7 @@
 #include "v3f/Panel.h"
 #include "v3f/SdCard.h"
 #include "v3f/SdFonts.h"
+#include "v3f/SdFile.h"
 #include "v3f/SdTest.h"
 #include "v3f/Tick_v3f.h"
 
@@ -85,6 +86,7 @@ int main(void)
     for (;;) {
         Panel::task();
         SdFonts::task();
+        SdFile::task();
 #if PA_TEST_SCREENS
         SdTest::task();
 #endif

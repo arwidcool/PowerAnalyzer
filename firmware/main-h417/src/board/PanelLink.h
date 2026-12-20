@@ -4,6 +4,9 @@
  * RX: DMA2 ch3 fills a circular ring; the idle-line interrupt only marks "a frame ended". task() parses frames
  * (A5, len, type, payload, CRC16) from the ring. TX: one frame at a time on DMA2 ch2, built by task() from pending
  * flags, never queued bytes. Key, encoder and power-key events go to V3F through g_mailbox.keys.
+ * Link v2: theme, LED brightness, buzzer and fan are kept in the EEPROM and sent on every panel HELLO; the panel's
+ * STATUS (input voltage, fan, NTC) is kept for the console, SCPI and the display. update() sends PANEL.BIN from the SD
+ * card with the panel loader's own frames, one at a time, each waiting for its answer in task().
  * Nothing waits. The panel stays optional: no panel = link down, the instrument works.
  */
 #pragma once
@@ -28,6 +31,27 @@ bool epochNow(uint32_t &epoch);
 void setEpoch(uint32_t epoch);
 void setBacklight(uint8_t percent);
 void setLed(uint8_t idx, uint8_t mode, uint8_t colour);
+
+/* Link v2: kept in the EEPROM, sent to the panel now and again on its every HELLO. */
+void setTheme(uint8_t id);                                                         /* 0 to 11 */
+void setThemeCustom(uint8_t fx, uint32_t rgbA, uint32_t rgbB, uint16_t periodMs);  /* 0xRRGGBB, 200 to 60000 ms */
+void setLedBright(uint8_t level);
+void setVolume(uint8_t volume);
+void setFan(uint8_t mode);                                                         /* 0 to 100 %, CFG_PANEL_FAN_AUTO */
+void sound(uint8_t kind, uint16_t n, uint16_t ms);   /* 0 tone (n = Hz), 1 jingle (n = number); not saved */
+
+/** What the panel measures, from its STATUS frame (one a second). */
+struct Status {
+    uint16_t inMv, outMv, fanRpm;
+    int16_t  ntcDc;    /* 0.1 C, CFG_PANEL_NTC_NONE = no sensor */
+    uint8_t  fanPct;
+    uint8_t  flags;    /* Mbox::PanelFlag bits 0-2 */
+};
+bool status(Status &s);   /* false = none since the link came up */
+
+/** PANEL.BIN from the SD card to the panel through its loader. false = one is running. Progress on the console. */
+bool update(bool badCrc = false);   /* badCrc: test, START carries a wrong CRC32 and the loader must refuse it at END */
+bool updating();
 
 extern const Console::Cmd cmds[];
 extern const uint8_t      kCmdCount;

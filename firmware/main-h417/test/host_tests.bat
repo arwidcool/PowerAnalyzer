@@ -8,6 +8,7 @@ rem   ramp_test     setpoint ramp, shaping and short guard on a model of the out
 rem                 for the board as built (CFG_HW_NOISE_FIX=0) and with HW-26 (1, the default)
 rem   softrange_test software auto-range, the way down: time, no bouncing, one range at a time
 rem   softdiv_test division and strtoul without the divide instruction (V5F) = the PC's own
+rem   panel_crc_test the panel loader's CRC32 (include/panel_crc.h) = the panel build's own
 rem   trip_test     F20 which sample the trip DMA copies first, every count of the stream
 rem   cal_test      S14 calibration arithmetic (board/CalMath.h)
 rem   gfx_test      display/Gfx blend without a divide, band canvas = frame buffer
@@ -28,6 +29,8 @@ cl %CF% test\softrange_test.cpp /Fe:%OUT%\softrange_test.exe || exit /b 1
 %OUT%\softrange_test.exe || exit /b 1
 cl %CF% /O2 test\softdiv_test.cpp /Fe:%OUT%\softdiv_test.exe || exit /b 1
 %OUT%\softdiv_test.exe || exit /b 1
+cl %CF% test\panel_crc_test.cpp /Fe:%OUT%\panel_crc_test.exe || exit /b 1
+%OUT%\panel_crc_test.exe || exit /b 1
 cl %CF% test\trip_test.cpp /Fe:%OUT%\trip_test.exe || exit /b 1
 %OUT%\trip_test.exe || exit /b 1
 cl %CF% test\cal_test.cpp /Fe:%OUT%\cal_test.exe || exit /b 1

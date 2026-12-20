@@ -10,6 +10,7 @@
 #include "board/ChargePump.h"
 #include "board/OutCurrent.h"
 #include "board/OutputSeq.h"
+#include "board/PanelLink.h"
 #include "board/Ovp.h"
 #include "board/Protect.h"
 #include "board/PumpMon.h"
@@ -24,6 +25,7 @@
 #include "fixmath.h"
 #include "net/Scpi.h"
 #include "pa_cold.h"
+#include "shared_mailbox.hpp"
 #include "system/Arduino_h417.h"
 #include "system/Fault.h"
 #include "system/Fmt.h"
@@ -316,6 +318,19 @@ PA_HOT uint8_t fault(uint8_t i, const char *&name)
 }
 
 PA_COLD void clearFaults() { Fault::clearAll(); }
+
+PA_COLD void panel(int32_t v[7])
+{
+    PanelLink::Status s;
+    const bool        fresh = PanelLink::status(s);
+    v[0] = PanelLink::updating() ? Mbox::kLinkUpdating : PanelLink::up() ? Mbox::kLinkUp : Mbox::kLinkDown;
+    v[1] = fresh ? s.inMv : 0;
+    v[2] = fresh ? s.outMv : 0;
+    v[3] = fresh ? s.fanRpm : 0;
+    v[4] = fresh ? s.fanPct : 0;
+    v[5] = fresh ? s.ntcDc : CFG_PANEL_NTC_NONE;
+    v[6] = fresh ? (s.flags | Mbox::kPanelFresh) : 0;
+}
 
 /* One bit each, in this order; tools/monitor/index.html has the names. Pins are read back, not what was asked for. */
 PA_COLD uint32_t hardware(uint32_t &vinMv, uint32_t &pumpMv)

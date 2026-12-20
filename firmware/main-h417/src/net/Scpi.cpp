@@ -19,7 +19,7 @@ enum : uint16_t { kOperOn = 256u, kOperMeas = 16u, kOperAcq = 512u };
 
 enum Id : uint8_t {
     cIdn, cRst, cCls, cEse, cEsr, cSre, cStb, cOpc, cWai, cTst, cTrg,
-    cErr, cErrCount, cErrAll, cVers, cFault, cFaultClear, cHard, cIpAddr, cRemote, cPreset,
+    cErr, cErrCount, cErrAll, cVers, cFault, cFaultClear, cHard, cPanel, cIpAddr, cRemote, cPreset,
     cOut, cDischarge, cVolt, cCurr, cOvp, cSense, cRange, cRangeAuto,
     cMeas, cMeasV, cMeasI, cMeasP, cAper, cAcq, cAcqRate, cAcqPort,
     cOperEv, cOperCond, cOperEn, cQuesEv, cQuesCond, cQuesEn,
@@ -52,6 +52,7 @@ const Cmd kCmds[] = {
     {"SYSTem:FAULt[:LIST]", cFault, kQry},
     {"SYSTem:FAULt:CLEar", cFaultClear, kSet},
     {"SYSTem:HARDware", cHard, kQry},
+    {"SYSTem:PANel", cPanel, kQry},
     {"SYSTem:COMMunicate:LAN:ADDRess", cIpAddr, kQry},
     {"SYSTem:REMote", cRemote, kSet},
     {"SYSTem:LOCal", cRemote, kSet},
@@ -546,6 +547,14 @@ PA_COLD void run(Session &s, const Cmd &c, bool q, char *arg)
         uint32_t       vin = 0u, pump = 0u;
         const uint32_t bits = ScpiDev::hardware(vin, pump);
         Fmt::format(b, sizeof(b), "%lu,%lu,%lu", (unsigned long)bits, (unsigned long)vin, (unsigned long)pump);
+        put(s, b);
+        break;
+    }
+    case cPanel: {
+        int32_t v[7] = {0, 0, 0, 0, 0, 0, 0};
+        ScpiDev::panel(v);
+        Fmt::format(b, sizeof(b), "%ld,%ld,%ld,%ld,%ld,%ld,%ld", (long)v[0], (long)v[1], (long)v[2], (long)v[3], (long)v[4],
+                    (long)v[5], (long)v[6]);
         put(s, b);
         break;
     }

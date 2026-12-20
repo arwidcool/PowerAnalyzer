@@ -94,7 +94,7 @@
 #define CFG_V3F_TICK_HZ            1000u  /* TIM7 update interrupt on V3F: its tick and beat. TIM7 = HCLK (RM Fig 3-2) */
 #define CFG_V3F_BEAT_MS              20u  /* the V3F beat must move within this */
 #define CFG_V3F_LOST_MS             500u  /* beat still for this long after boot: FAULT_V3F_LOST */
-#define CFG_MBOX_MAGIC        0x50413536u  /* "PA56": the mailbox layout version (SD clips) */
+#define CFG_MBOX_MAGIC        0x50413537u  /* "PA57": the mailbox layout version (panel status, SD file) */
 #define CFG_LIVE_PERIOD_MS           16u  /* values to the display: twice per 30 fps frame */
 #define CFG_REQ_TIMEOUT_MS          500u  /* a display request not acknowledged by then: reported */
 #define CFG_LIVE_MAX_AGE_MS         500u  /* an older reading is shown as no reading */
@@ -703,7 +703,34 @@
 #define CFG_DMAREQ_USART2_RX         88u
 #define CFG_PANEL_RX_RING           256u   /* power of 2; 2.5 ms of line at 1 Mbaud */
 #define CFG_PANEL_PAYLOAD_MAX        32u   /* type + payload bytes in a frame */
-#define CFG_PANEL_VER                 1u   /* protocol version in HELLO */
+#define CFG_PANEL_VER                 2u   /* protocol version in HELLO. 2: theme, brightness, buzzer, fan, STATUS */
+/* Link v2 settings (PANEL-H417-BRIEF.md section 3). Kept in the EEPROM, sent again on every panel HELLO. */
+#define CFG_PANEL_THEMES             12u   /* theme ids 0 to 11, 0 = brand */
+#define CFG_PANEL_THEME_CUSTOM     0xFFu   /* THEME payload: own effect, two colours, period */
+#define CFG_PANEL_FX                  8u   /* effect ids 0 to 7 */
+#define CFG_PANEL_PERIOD_MIN_MS     200u
+#define CFG_PANEL_PERIOD_MAX_MS   60000u
+#define CFG_PANEL_BRIGHT_DEF         32u   /* key LED brightness 0 to 255 */
+#define CFG_PANEL_FAN_AUTO         0xFFu   /* FAN mode: the panel follows its NTC; 0 to 100 = fixed % */
+#define CFG_PANEL_NTC_NONE       0x7FFF    /* STATUS ntc_dC: no sensor */
+#define CFG_PSET_ADDR_A          0x0900u   /* panel settings copies, 16 B + 16 B header each (the old settings version 1 slot) */
+#define CFG_PSET_ADDR_B          0x0940u
+#define CFG_PSET_MAGIC       0x50535431u   /* "PST1" */
+#define CFG_PSET_VER                  1u
+/* Panel update relay (brief section 4): PANEL.BIN from the SD card, sent with the panel loader's own frames. */
+#define CFG_PANEL_FILE_NAME   "PANEL   BIN"   /* 8.3, card root: the panel build's panel_app.bin */
+#define CFG_PANEL_IMG_MAX        0xE000u   /* panel firmware range, = BOOT_APP_BYTES in front-panel-v203/include/boot_map.h */
+#define CFG_PANEL_UPD_DATA          128u   /* firmware bytes per DATA frame, = BOOT_DATA_BYTES there */
+#define CFG_PANEL_TX_MAX  (CFG_PANEL_UPD_DATA + 5u)   /* type + offset + data: the longest frame we send */
+#define CFG_PANEL_UPD_ANS_MS       1000u   /* per answer */
+#define CFG_PANEL_UPD_END_MS       5000u   /* END: the loader checks the whole CRC and writes the record */
+#define CFG_PANEL_UPD_TRIES           3u
+#define CFG_PANEL_UPD_READY_MS      500u   /* after the UPDATE answer: the panel resets into its loader */
+#define CFG_PANEL_UPD_FILE_MS      5000u   /* V3F reads the file from the card */
+#define CFG_PANEL_UPD_HELLO_MS     5000u   /* after BOOT: the new firmware says HELLO */
+#define CFG_PANEL_UPD_POLL_MS        20u   /* file state in the mailbox: shared SRAM is never polled faster */
+#define CFG_PANEL_UPD_CRC_WORDS      64u   /* image CRC32: words per main-loop pass */
+#define CFG_PANEL_UPD_LINE_BYTES   4096u   /* one progress line per this many bytes */
 #define CFG_PANEL_HELLO_MS          500u   /* HELLO period while no panel answers */
 #define CFG_PANEL_PING_MS          1000u   /* PING period while up */
 #define CFG_PANEL_LOST_MS          3000u   /* no frame for this long: link down, FAULT_PANEL */
