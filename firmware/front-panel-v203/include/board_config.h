@@ -80,6 +80,8 @@
 /* Themes and effects (owner 12-20): shown on every key LED not set on its own. */
 #define CFG_LED_FX_FLOOR            16u   /* breathe and drift never go fully dark (of 256) */
 #define CFG_LED_FX_TAIL              5u   /* comet: LEDs in the tail */
+#define CFG_LED_FX_MIN_MS          200u   /* theme period limits, console and link v2 */
+#define CFG_LED_FX_MAX_MS        60000u
 #define CFG_LED_FX_BG_SHIFT          3u   /* background colour at 1/8 */
 #define CFG_LED_FX_TWINKLE_DECAY   217u   /* twinkle: kept per frame, of 256 (about 0.4 s fade) */
 #define CFG_LED_FX_WAVE_LEDS        12u   /* wave and rainbow: LEDs per colour cycle */
@@ -122,13 +124,15 @@
 #define CFG_LINK_TX_BUF            256u   /* power of 2 */
 #define CFG_LINK_TIMEOUT_MS       3000u   /* no frame from the H417 this long: link down (rule 4) */
 #define CFG_LINK_FRAME_MS           20u   /* a frame that stops half way this long is dropped */
-#define CFG_LINK_PROTO_VER           1u
+#define CFG_LINK_PROTO_VER           2u   /* v2 12-21: THEME, LED_BRIGHT, BUZZER, SOUND, FAN, STATUS (main-h417/PANEL-H417-BRIEF.md) */
+#define CFG_LINK_NTC_NONE       0x7FFF   /* STATUS ntc_dC: no reading */
 #define CFG_FW_MAJOR                 0u
 #define CFG_FW_MINOR                 1u
 
 /* Fan + NTC (items 12, 13): research/A-docs.md F12-F14. Start values; the real fan is not measured yet. */
 #define CFG_FAN_KICK_MS            200u   /* 100 % from a stop */
 #define CFG_FAN_MIN_PCT             20u   /* lowest running duty [model] */
+#define CFG_FAN_AUTO              0xFFu   /* Fan::mode and link FAN: duty from the NTC */
 #define CFG_FAN_TACH_PER_REV         4u   /* dips per revolution, default */
 #define CFG_FAN_TACH_TIMEOUT_MS    500u   /* no tach edge this long: 0 rpm */
 #define CFG_FAN_TACH_MIN_US       1000u   /* 15000 rpm x 4: closer edges are noise */
@@ -146,6 +150,8 @@
 #define CFG_BUZ_HALF_PERIODS        48u   /* periods per half buffer: 12-48 ms of sound per refill */
 #define CFG_BUZ_MIN_HZ             500u
 #define CFG_BUZ_MAX_HZ            8000u
+#define CFG_BUZ_TONE_MIN_MS        10u   /* one tone, console and link SOUND */
+#define CFG_BUZ_TONE_MAX_MS      5000u
 #define CFG_BUZ_VOLUME             255u   /* 0-255, scales the duty */
 
 #define CFG_KEY_DEBOUNCE_SCANS       5u   /* 5 steps = 1.85 ms a scan; 5 equal scans = 9.3 ms (plan 5-10 ms) */

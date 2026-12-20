@@ -23,6 +23,8 @@ public:
     static bool     tempC10(int16_t &t);
     static uint32_t rpm();
     static bool     stalled();
+    static uint8_t  duty();                /* PWM percent now */
+    static void     mode(uint8_t m);       /* 0-100 fixed percent, CFG_FAN_AUTO = from the NTC */
 
     static const Console::Cmd cmds[];
     static const uint8_t      kCmdCount;

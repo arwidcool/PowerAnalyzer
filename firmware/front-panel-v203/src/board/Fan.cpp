@@ -174,6 +174,10 @@ PA_COLD Ladder::Status Fan::verify(char *detail, size_t n)
 }
 
 /* fan: state. fan <0-100>: fixed duty (runs only while the instrument is on). fan auto. */
+uint8_t Fan::duty() { return s_pct; }
+
+void Fan::mode(uint8_t m) { s_manual = m == CFG_FAN_AUTO ? (int8_t)-1 : (int8_t)(m > 100u ? 100u : m); }
+
 PA_COLD static void cmdFan(uint8_t argc, char **argv)
 {
     if (argc >= 2u) {

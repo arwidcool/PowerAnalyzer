@@ -28,6 +28,10 @@ public:
     static void setAll(uint32_t rgb, Mode mode);
     /** 0-255, before the current cap. */
     static void brightness(uint8_t level);
+    /** Built-in theme by number (link v2 THEME, ids in main-h417/PANEL-H417-BRIEF.md). false = no such theme. */
+    static bool theme(uint8_t id);
+    /** Own theme: effect 0-7, colours 0xRRGGBB, period 200-60000 ms. false = out of range, nothing changed. */
+    static bool custom(uint8_t fx, uint32_t a, uint32_t b, uint16_t periodMs);
     /** Dark: no key LED lights (standby). The POWER LED stays as set. */
     static void dark(bool on);
 

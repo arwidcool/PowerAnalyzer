@@ -8,6 +8,7 @@
 #include "system/Debug.h"
 #include "system/Arduino_v203.h"
 #include "system/Fmt.h"
+#include "system/Hal.h"
 
 #include "board/Clock.h"
 
@@ -331,6 +332,30 @@ void KeyLeds::brightness(uint8_t level)
     s_dirty  = true;
 }
 
+bool KeyLeds::theme(uint8_t id)
+{
+    if (id >= kThemeCount) {
+        return false;
+    }
+    const uint32_t m = Hal::irqDisable();   /* the scan interrupt renders from s_theme */
+    s_theme          = kThemes[id];
+    s_dirty          = true;
+    Hal::irqRestore(m);
+    return true;
+}
+
+bool KeyLeds::custom(uint8_t fx, uint32_t a, uint32_t b, uint16_t periodMs)
+{
+    if (fx >= FxCount || periodMs < CFG_LED_FX_MIN_MS || periodMs > CFG_LED_FX_MAX_MS) {
+        return false;
+    }
+    const uint32_t m = Hal::irqDisable();
+    s_theme          = Theme{"custom", (Fx)fx, a & 0xFFFFFFu, b & 0xFFFFFFu, periodMs};
+    s_dirty          = true;
+    Hal::irqRestore(m);
+    return true;
+}
+
 void KeyLeds::dark(bool on)
 {
     s_dark  = on;
@@ -468,8 +493,8 @@ PA_COLD static void cmdFx(uint8_t argc, char **argv)
     }
     if (argc >= 5u) {
         const unsigned long ms = strtoul(argv[4], nullptr, 10);
-        if (ms < 200u || ms > 60000u) {
-            Debug::printf("  period 200-60000 ms\r\n");
+        if (ms < CFG_LED_FX_MIN_MS || ms > CFG_LED_FX_MAX_MS) {
+            Debug::printf("  period %u-%u ms\r\n", (unsigned)CFG_LED_FX_MIN_MS, (unsigned)CFG_LED_FX_MAX_MS);
             return;
         }
         t.periodMs = (uint16_t)ms;

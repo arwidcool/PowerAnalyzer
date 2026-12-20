@@ -36,6 +36,8 @@ public:
     static void tone(uint16_t hz, uint16_t ms);
     static void stop();
     static bool playing();
+    static void volume(uint8_t v);       /* 0-255, 0 = silent */
+    static bool jingle(uint8_t n);       /* 1..count; false = no such jingle */
 
     static const Console::Cmd cmds[];
     static const uint8_t      kCmdCount;

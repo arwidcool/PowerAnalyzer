@@ -3,10 +3,13 @@
 #include <string.h>
 
 #include "board/Backlight.h"
+#include "board/Buzzer.h"
 #include "board/Clock.h"
+#include "board/Fan.h"
 #include "board/KeyLeds.h"
 #include "board/Power.h"
 #include "board/Rtc.h"
+#include "board/Sense.h"
 #include "boot_map.h"
 #include "board_config.h"
 #include "board_pins.h"
@@ -31,7 +34,9 @@ constexpr uint32_t kHtie = 1u << 2;
 
 enum Type : uint8_t {
     kHello = 0x01, kLed = 0x02, kBacklight = 0x03, kRtcSet = 0x04, kRtcGet = 0x05, kState = 0x06, kPing = 0x07, kUpdate = BOOT_T_UPDATE,
-    kPHello = 0x81, kPKey = 0x82, kPEnc = 0x83, kPPower = 0x84, kPRtc = 0x85, kPPong = 0x87, kPUpdate = BOOT_T_UPDATE | 0x80,
+    kTheme = 0x09, kBright = 0x0A, kBuzzer = 0x0B, kSound = 0x0C, kFan = 0x0D,   /* v2 */
+    kPHello = 0x81, kPKey = 0x82, kPEnc = 0x83, kPPower = 0x84, kPRtc = 0x85, kPStatus = 0x86, kPPong = 0x87,
+    kPUpdate = BOOT_T_UPDATE | 0x80,
 };
 
 uint8_t           s_rx[CFG_LINK_RX_BUF];
@@ -53,6 +58,9 @@ volatile uint32_t s_frames, s_crcErr, s_lenErr, s_stale, s_txDrop, s_bytes;
 
 PA_COLD_DATA const uint32_t kColours[8] = {0xFFFFFFu, 0xFF0000u, 0x00FF00u, 0x0000FFu,
                                            0xFFB000u, 0x00FFFFu, 0xFF00FFu, 0xFF6B00u};
+
+uint32_t rgb(const uint8_t *p) { return (uint32_t)p[0] << 16 | (uint32_t)p[1] << 8 | p[2]; }
+uint16_t u16(const uint8_t *p) { return (uint16_t)(p[0] | p[1] << 8); }
 
 uint16_t crc16(const uint8_t *p, uint32_t n)
 {
@@ -134,6 +142,23 @@ void sendHello()
     send(kPHello, p, 4u);
 }
 
+/* v2 STATUS, after every PONG: in_mV u16, out_mV u16, fan_rpm u16, fan_pct u8, ntc_dC i16, flags u8. */
+void sendStatus()
+{
+    int16_t        t;
+    const bool     ntc  = Fan::tempC10(t);
+    const uint32_t in   = Sense::inMv(), out = Sense::outMv(), rpm = Fan::rpm();
+    const uint16_t inC  = (uint16_t)(in > 0xFFFFu ? 0xFFFFu : in);
+    const uint16_t outC = (uint16_t)(out > 0xFFFFu ? 0xFFFFu : out);
+    const uint16_t rpmC = (uint16_t)(rpm > 0xFFFFu ? 0xFFFFu : rpm);
+    const uint16_t tC   = (uint16_t)(ntc ? t : (int16_t)CFG_LINK_NTC_NONE);
+    const uint8_t  fl   = (uint8_t)((Sense::input() == Sense::Input::Good ? 1u : 0u) | (Fan::stalled() ? 2u : 0u) |
+                                 (ntc ? 0u : 4u));
+    const uint8_t  r[10] = {(uint8_t)inC, (uint8_t)(inC >> 8), (uint8_t)outC, (uint8_t)(outC >> 8), (uint8_t)rpmC,
+                            (uint8_t)(rpmC >> 8), Fan::duty(), (uint8_t)tC, (uint8_t)(tC >> 8), fl};
+    send(kPStatus, r, 10u);
+}
+
 void apply(uint8_t type, const uint8_t *p, uint8_t n)
 {
     s_frames++;
@@ -182,8 +207,41 @@ void apply(uint8_t type, const uint8_t *p, uint8_t n)
             const uint32_t t    = millis();
             const uint8_t  r[4] = {(uint8_t)t, (uint8_t)(t >> 8), (uint8_t)(t >> 16), (uint8_t)(t >> 24)};
             send(kPPong, r, 4u);
+            sendStatus();
             break;
         }
+        case kTheme:   /* id, or 0xFF + fx, A rgb, B rgb, period u16 */
+            if (n >= 11u && p[0] == 0xFFu) {
+                (void)KeyLeds::custom(p[1], rgb(&p[2]), rgb(&p[5]), u16(&p[8]));
+            } else if (n >= 1u && p[0] != 0xFFu) {
+                (void)KeyLeds::theme(p[0]);
+            }
+            break;
+        case kBright:
+            if (n >= 1u) {
+                KeyLeds::brightness(p[0]);
+            }
+            break;
+        case kBuzzer:
+            if (n >= 1u) {
+                Buzzer::volume(p[0]);
+            }
+            break;
+        case kSound:   /* kind 0 tone (n = Hz), 1 jingle (n = number); ms */
+            if (n >= 5u && p[0] == 0u) {
+                const uint16_t hz = u16(&p[1]), ms = u16(&p[3]);
+                if (hz >= CFG_BUZ_MIN_HZ && hz <= CFG_BUZ_MAX_HZ && ms >= CFG_BUZ_TONE_MIN_MS && ms <= CFG_BUZ_TONE_MAX_MS) {
+                    Buzzer::tone(hz, ms);
+                }
+            } else if (n >= 3u && p[0] == 1u) {
+                (void)Buzzer::jingle((uint8_t)u16(&p[1]));
+            }
+            break;
+        case kFan:
+            if (n >= 1u) {
+                Fan::mode(p[0]);
+            }
+            break;
         case kUpdate:
             send(kPUpdate, nullptr, 0u);
             s_toLoader = true;

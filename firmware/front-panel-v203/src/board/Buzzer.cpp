@@ -268,6 +268,8 @@ PA_COLD void Buzzer::tone(uint16_t hz, uint16_t ms)
 
 bool Buzzer::playing() { return s_playing; }
 
+void Buzzer::volume(uint8_t v) { s_volume = v; }
+
 /* ---- jingle candidates, timed to the boot animation (marketing/boot-animation/REPORT.md):
  *      letters slide in 0.06-1.6 s, light sweep 1.15-2.45 s, accent line 2.05-3.35 s. E major, the loud notes
  *      near the 2.7 kHz resonance (E7 2637 Hz). ---- */
@@ -341,11 +343,20 @@ PA_COLD static void cmdTone(uint8_t argc, char **argv)
     }
     const long hz = strtol(argv[1], nullptr, 10);
     const long ms = argc > 2u ? strtol(argv[2], nullptr, 10) : 300;
-    if (hz < (long)CFG_BUZ_MIN_HZ || hz > (long)CFG_BUZ_MAX_HZ || ms < 10 || ms > 5000) {
+    if (hz < (long)CFG_BUZ_MIN_HZ || hz > (long)CFG_BUZ_MAX_HZ || ms < (long)CFG_BUZ_TONE_MIN_MS || ms > (long)CFG_BUZ_TONE_MAX_MS) {
         Debug::printf("  out of range\r\n");
         return;
     }
     Buzzer::tone((uint16_t)hz, (uint16_t)ms);
+}
+
+bool Buzzer::jingle(uint8_t n)
+{
+    if (n < 1u || n > kJingleCount) {
+        return false;
+    }
+    play(kJingles[n - 1u].n, kJingles[n - 1u].count);
+    return true;
 }
 
 PA_COLD static void cmdJingle(uint8_t argc, char **argv)
