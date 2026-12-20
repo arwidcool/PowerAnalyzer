@@ -84,6 +84,7 @@
 #define CFG_LED_FX_TWINKLE_DECAY   217u   /* twinkle: kept per frame, of 256 (about 0.4 s fade) */
 #define CFG_LED_FX_WAVE_LEDS        12u   /* wave and rainbow: LEDs per colour cycle */
 #define CFG_LED_BRAND_RGB     0xFF6B00u   /* PowerAnalyzer orange, as the display's kAccent (owner 12-20: default) */
+#define CFG_LED_GAMMA_X10           26u   /* colour curve: LED light = (value/255)^2.6, so colours match the screen */
 
 /* Sense (items 4, 13): ADC1 injected group on TIM1 CC4, one group per key-scan step. Windows: research/A-docs.md F3/F5. */
 #define CFG_SENSE_DIV               11u   /* IN_PSU_V and OUT_PSU_V are the rail / 11 (netlist) */
