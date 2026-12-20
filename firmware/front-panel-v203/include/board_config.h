@@ -41,7 +41,10 @@
 #define CFG_HCLK_HZ  (CFG_HSE_HZ * CFG_PLL_MUL)   /* 125 MHz, under the 144 MHz limit */
 #define CFG_PCLK1_DIV                2u   /* PCLK1 = 62.5 MHz: UART4 (debug), TIM2-4 */
 #define CFG_PCLK2_DIV                1u   /* PCLK2 = 125 MHz: USART1 (link, 1 Mbaud = BRR 125 exact), TIM1, ADC */
-#define CFG_HSE_BUDGET_MS           50u   /* clock rung: HSE and PLL lock, and the console drained */
+#define CFG_HSE_BUDGET_MS           50u   /* HSE start and PLL lock (DS: HSE start 2.5 ms typical); checked in Clock::verify */
+/* The switch holds the console DMA and waits only for the bytes already in the USART (DbgUart::pauseTx). FP.3 12-20:
+ * waiting for the whole boot banner to drain cost ~80 ms. */
+#define CFG_CLOCK_BUDGET_MS  (CFG_HSE_BUDGET_MS + 1u)   /* clock rung: crystal, PLL, 3 byte times at 115200 */
 #define CFG_TICK_HZ               1000u   /* SysTick: millis() resolution */
 
 /* ============================================================ */

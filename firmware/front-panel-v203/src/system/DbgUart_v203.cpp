@@ -32,6 +32,7 @@ volatile bool     s_held;
 bool              s_open;
 uint32_t          s_dropped;
 volatile uint32_t s_sent;
+uint32_t          s_pauseUs;   /* micros() at pauseTx() */
 
 /* Starts the next contiguous piece. Called with interrupts off, or from the DMA interrupt. */
 void kick()
@@ -182,7 +183,27 @@ int read()
     return b;
 }
 
-void rebaud(uint32_t pclk1_hz) { DBG_USART->BRR = brr(pclk1_hz, s_baud); }
+/* Clock switch without draining the ring: stop DMA requests, let what is already in the USART (DATAR + shift register,
+ * two bytes at most) go out, change the divider, then let the DMA go on from where it stopped. No wait loop: the caller
+ * polls txPaused() once per pass. Two byte times plus one: the ready flag is TXE and the time, not TC (TC is not cleared
+ * by DMA writes, so a stale TC would say idle with a byte still in the shift register). */
+void pauseTx()
+{
+    DBG_USART->CTLR3 &= (uint16_t)~USART_CTLR3_DMAT;
+    s_pauseUs = micros();
+}
+
+bool txPaused()
+{
+    const uint32_t needUs = (3u * 10u * 1000000u + s_baud - 1u) / s_baud;
+    return (DBG_USART->STATR & USART_STATR_TXE) != 0u && (micros() - s_pauseUs) >= needUs;
+}
+
+void rebaud(uint32_t pclk1_hz)
+{
+    DBG_USART->BRR = brr(pclk1_hz, s_baud);
+    DBG_USART->CTLR3 |= USART_CTLR3_DMAT;   /* resume: the channel still holds its place and count */
+}
 
 uint32_t baud() { return s_baud; }
 uint32_t dropped() { return s_dropped; }

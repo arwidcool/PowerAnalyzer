@@ -25,7 +25,9 @@ int      read();
 uint32_t dropped();
 uint32_t sent();
 /** New PCLK1: rewrites the divider. Call only with txIdle() true. */
-void     rebaud(uint32_t pclk1_hz);
+void     pauseTx();                         /* clock switch: stop new DMA bytes */
+bool     txPaused();                        /* bytes already in the USART are out */
+void     rebaud(uint32_t pclk1_hz);         /* new divider, DMA resumes */
 uint32_t baud();
 
 }  // namespace DbgUart

@@ -23,11 +23,13 @@ State    s_state = State::Idle;
 volatile bool s_onPll;
 volatile bool s_hseLost;   /* set by the NMI: the clock security system moved SYSCLK back to HSI */
 bool          s_hseRaised;
+uint32_t      s_t0;        /* millis() at HSEON */
+uint32_t      s_hseMs;     /* HSE ready, ms after HSEON */
 
 bool onPll() { return (RCC->CFGR0 & RCC_SWS) == RCC_SWS_PLL; }
 
 /* The one switch: dividers and SW in one store, then the console divider and the tick. Interrupts off, so nothing
- * runs at the new clock with an old divider. The PLL is locked and the console is idle before this is called. */
+ * runs at the new clock with an old divider. The PLL is locked and the console paused (DMA held, last bytes out) before this is called. */
 void switchToPll()
 {
     uint32_t g;
@@ -68,6 +70,7 @@ PA_COLD Ladder::Status Clock::begin()
 {
     /* SystemInit() has put SYSCLK on HSI and turned HSE, the PLL and CSS off on every reset, warm or cold. */
     RCC->CTLR |= RCC_HSEON;
+    s_t0    = millis();
     s_state = State::WaitHse;
     return Ladder::WAIT;
 }
@@ -78,8 +81,15 @@ PA_COLD Ladder::Status Clock::verify(char *detail, size_t n)
     switch (s_state) {
         case State::WaitHse:
             if ((RCC->CTLR & RCC_HSERDY) == 0u) {
+                if (millis() - s_t0 > CFG_HSE_BUDGET_MS) {
+                    Fmt::format(detail, n, "HSE not ready after %u ms", (unsigned)CFG_HSE_BUDGET_MS);
+                    s_state = State::Failed;
+                    return Ladder::FAIL;
+                }
+                Fmt::format(detail, n, "waiting for HSE");
                 return Ladder::WAIT;
             }
+            s_hseMs = millis() - s_t0;
             /* PLL from HSE undivided, x5. The bus dividers stay as they are until the switch. */
             RCC->CFGR0 = (RCC->CFGR0 & ~(RCC_PLLSRC | RCC_PLLXTPRE | RCC_PLLMULL)) | RCC_PLLSRC_HSE | RCC_PLLMULL5;
             RCC->CTLR |= RCC_PLLON;
@@ -87,12 +97,20 @@ PA_COLD Ladder::Status Clock::verify(char *detail, size_t n)
             return Ladder::WAIT;
         case State::WaitPll:
             if ((RCC->CTLR & RCC_PLLRDY) == 0u) {
+                if (millis() - s_t0 > CFG_HSE_BUDGET_MS) {
+                    Fmt::format(detail, n, "PLL not locked after %u ms", (unsigned)CFG_HSE_BUDGET_MS);
+                    s_state = State::Failed;
+                    return Ladder::FAIL;
+                }
+                Fmt::format(detail, n, "waiting for PLL lock");
                 return Ladder::WAIT;
             }
+            DbgUart::pauseTx();
             s_state = State::WaitTx;
             return Ladder::WAIT;
         case State::WaitTx:
-            if (!DbgUart::txIdle()) {
+            if (!DbgUart::txPaused()) {
+                Fmt::format(detail, n, "waiting for the console byte in flight");
                 return Ladder::WAIT;
             }
             switchToPll();
@@ -109,7 +127,8 @@ PA_COLD Ladder::Status Clock::verify(char *detail, size_t n)
         Fmt::format(detail, n, "SWS %lu, HSE %s", (unsigned long)((RCC->CFGR0 & RCC_SWS) >> 2), hse ? "ready" : "off");
         return Ladder::FAIL;
     }
-    Fmt::format(detail, n, "HSE 25 MHz x%u = %lu MHz", (unsigned)CFG_PLL_MUL, (unsigned long)(CFG_HCLK_HZ / 1000000u));
+    Fmt::format(detail, n, "HSE 25 MHz x%u = %lu MHz, HSE ready %lu ms", (unsigned)CFG_PLL_MUL, (unsigned long)(CFG_HCLK_HZ / 1000000u),
+                (unsigned long)s_hseMs);
     return Ladder::OK;
 }
 

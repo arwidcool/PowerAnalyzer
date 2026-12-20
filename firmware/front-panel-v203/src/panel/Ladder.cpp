@@ -27,7 +27,7 @@ static constexpr uint8_t r(Rung x) { return (uint8_t)x; }
 PA_COLD_DATA const L::Step L::kSteps[] = {
 /*  rung                phase         name           crit         needs              budget ms           begin         verify         suspend  resume */
   { r(Rung::Pins),      Phase::Core,  "pins safe",   L::Critical, r(Rung::None),     10,                 Pins::begin,  Pins::verify,  nullptr, nullptr },
-  { r(Rung::Clock),     Phase::Core,  "clock",       L::Critical, r(Rung::None),     CFG_HSE_BUDGET_MS,  Clock::begin, Clock::verify, nullptr, nullptr },
+  { r(Rung::Clock),     Phase::Core,  "clock",       L::Critical, r(Rung::None),     CFG_CLOCK_BUDGET_MS, Clock::begin, Clock::verify, nullptr, nullptr },
 };
 /* clang-format on */
 
