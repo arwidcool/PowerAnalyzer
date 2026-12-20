@@ -31,6 +31,7 @@ namespace {
 /* ------------------------------------------------------------------ pins (board_pins.h, checked in board/Update.cpp) */
 
 constexpr uint32_t kOutPp = 0x2u, kAfPp = 0xBu, kInPull = 0x8u;   /* CFGLR nibble: MODE + CNF, RM GPIO chapter */
+constexpr uint32_t kLinkLostMs = 3000u;   /* = CFG_LINK_TIMEOUT_MS */
 constexpr uint32_t kPwrHold = 3u, kLedMcu = 8u, kLinkTx = 9u, kDbgTx = 5u;   /* GPIOA */
 constexpr uint32_t kLedPwr = 15u, kDbgRx = 5u;                               /* GPIOB */
 
@@ -236,8 +237,8 @@ struct Port {
     USART_TypeDef       *u;
     DMA_Channel_TypeDef *rxCh, *txCh;
     uint8_t              txN;
-    bool                 on, busy, in;
-    uint32_t             pos, outN, frameMs;
+    bool                 on, busy, in, txOff;   /* txOff: TX pin held low, nothing queued (link: H417 not heard yet) */
+    uint32_t             pos, outN, frameMs, heardMs;
     uint16_t             fn;
     uint8_t              ring[kRing];
     uint8_t              f[262];   /* len, type, payload, crc lo, crc hi */
@@ -269,7 +270,7 @@ void portOpen(Port &p, USART_TypeDef *u, DMA_Channel_TypeDef *rxCh, DMA_Channel_
 
 void put(Port &p, const uint8_t *b, uint32_t n)
 {
-    if (!p.on || p.outN + n > kOut) {
+    if (!p.on || p.txOff || p.outN + n > kOut) {
         return;
     }
     for (uint32_t i = 0u; i < n; i++) {
@@ -302,7 +303,7 @@ void frame(Port &p, uint8_t type, const uint8_t *pl, uint32_t n)
     put(p, f, n + 5u);
 }
 
-bool txIdle(const Port &p) { return !p.on || (!p.busy && p.outN == 0u && (p.u->STATR & (1u << 6)) != 0u); }   /* TC */
+bool txIdle(const Port &p) { return !p.on || p.txOff || (!p.busy && p.outN == 0u && (p.u->STATR & (1u << 6)) != 0u); }   /* TC */
 
 void pump(Port &p)
 {
@@ -366,6 +367,9 @@ void pageClear()
 
 void handle(Port &p, uint8_t type, const uint8_t *d, uint32_t n)
 {
+    if (type < BOOT_T_START || type > BOOT_T_INFO) {
+        return;   /* HELLO, PING and other firmware frames: no answer, and they do not hold off the idle exit */
+    }
     s_lastFrameMs = ms();
     if (s_op != Op::None && type != BOOT_T_INFO) {
         answer(p, type, BOOT_ST_BUSY);
@@ -554,6 +558,32 @@ void opStep()
     }
 }
 
+void ready(Port &p)
+{
+    const uint8_t rdy[2] = {BOOT_LOADER_VER, (uint8_t)((s_valid ? 1u : 0u) | (s_hse ? 4u : 0u) | (s_request ? 8u : 0u))};
+    frame(p, BOOT_T_READY | 0x80u, rdy, 2u);
+}
+
+/* Link TX drive, as the firmware's Link (linkUp / linkDown): PA9 stays a low output until a good frame shows the H417
+ * is powered, and goes back to low after CFG_LINK_TIMEOUT_MS (3 s) without one. No drive into an unpowered H417. */
+void linkHeard(uint32_t now)
+{
+    s_link.heardMs = now;
+    if (s_link.txOff) {
+        pinCfg(GPIOA, kLinkTx, kAfPp);
+        s_link.txOff = false;
+        ready(s_link);
+    }
+}
+
+void linkSilent(uint32_t now)
+{
+    if (s_link.on && !s_link.txOff && txIdle(s_link) && now - s_link.heardMs > kLinkLostMs) {
+        pinOut(GPIOA, kLinkTx, false);
+        s_link.txOff = true;
+    }
+}
+
 void feed(Port &p, uint8_t b, uint32_t now)
 {
     if (p.in && now - p.frameMs > kFrameMs) {
@@ -579,6 +609,9 @@ void feed(Port &p, uint8_t b, uint32_t now)
     p.in             = false;
     const uint16_t c = crc16(p.f, len + 1u);
     if ((uint8_t)c == p.f[len + 1u] && (uint8_t)(c >> 8) == p.f[len + 2u]) {
+        if (&p == &s_link) {
+            linkHeard(now);
+        }
         handle(p, p.f[1], &p.f[2], len - 1u);
     }
 }
@@ -630,15 +663,14 @@ void ports(uint32_t pclk1, uint32_t pclk2)
         text(s_dbg, ", firmware valid");
     }
     if (pclk2 % 1000000u == 0u) {
-        pinCfg(GPIOA, kLinkTx, kAfPp);   /* RX PA10 stays a floating input (100 k pull-down on the panel) */
+        /* TX PA9 stays a low output (linkHeard turns it on); RX PA10 stays a floating input (100 k pull-down) */
         portOpen(s_link, USART1, DMA1_Channel5, DMA1_Channel4, 4u, pclk2, 1000000u);
+        s_link.txOff = true;
         text(s_dbg, ", link 1 Mbaud\r\n");
     } else {
         text(s_dbg, ", no HSE: console only\r\n");
     }
-    const uint8_t rdy[2] = {BOOT_LOADER_VER, (uint8_t)((s_valid ? 1u : 0u) | (s_hse ? 4u : 0u) | (s_request ? 8u : 0u))};
-    frame(s_dbg, BOOT_T_READY | 0x80u, rdy, 2u);
-    frame(s_link, BOOT_T_READY | 0x80u, rdy, 2u);
+    ready(s_dbg);   /* the link sends its READY when the H417 is first heard */
     s_lastFrameMs = ms();
 }
 
@@ -732,6 +764,7 @@ void poll()
     }
     pump(s_dbg);
     pump(s_link);
+    linkSilent(now);
     if (s_bootPending && txIdle(s_dbg) && txIdle(s_link)) {
         loaderTrap();   /* reset: the loader finds the record and starts the firmware */
     }
