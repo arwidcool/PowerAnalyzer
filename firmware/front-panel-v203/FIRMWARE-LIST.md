@@ -64,10 +64,10 @@ Each item: module, what it does, how it is proven with the panel alone.
 | 4 | `Sense` | ADC1 scan + DMA, VREFINT correction, input windows 19.5-25.5 V and 4.5-5.5 V | `IN_PSU_V` = 0.0909 x input vs DMM |
 | 5 | `PowerKey` | PA0 debounce, short press on (window checked, skipped in test builds), long press 4 s off, state in BKP | PA3 high, `OUT_PSU_V` follows input |
 | 6 | `PowerLed` | POWER LED colour from input state: yellow 5 V, pulsing yellow PD fail, red bad, blue good and off, green on and H417 good | Colours across 5 / 12 / 24 V |
-| 7 | `Matrix` | One row per tick, debounce 5-10 ms, long press 600 ms, auto-repeat, 3+ key phantom reject, key ids per `PANEL_LINK.md` | Each key pad shorted shows its id on debug |
+| 7 | `Matrix` | TIM1 + DMA scan (rows ch2, columns ch3, ROW1 held low), debounce 9 ms in the DMA interrupt, long press 600 ms, auto-repeat, 3+ key phantom reject, key ids per `PANEL_LINK.md` | Each key pad shorted shows its id on debug |
 | 8 | `Encoder` | TIM3 encoder, direction set in firmware, acceleration, detents at most every 5 ms | Turn and push print signed detents |
 | 9 | `KeyLeds` | 24 SK6812 via TIM1 + DMA, modes off/steady/blink 1 Hz/4 Hz/pulse, 8 colours, chain current cap 0.5 A, dark in standby | Light index 0..23 in turn, write down key per index |
-| 10 | `Buzzer` | TIM2_CH3 tones | Beep |
+| 10 | `Buzzer` | TIM2_CH3 PWM, DMA burst per period: tones, glides, fades; startup jingle (owner picking: 5 or 6) | Beep |
 | 11 | `Backlight` | TIM4_CH1 25 kHz, percent to duty, off at reset | Scope PB6 / `LCD_LEDK`; display backlight dims |
 | 12 | `Fan` (**later, owner 12-19**) | TIM4_CH2 PWM, 200 ms kick from stop, lowest duty about 20 %, tach EXTI9 median of 4, 500 ms stall time-out | rpm at 25 / 50 / 100 % |
 | 13 | `Ntc` (**later, owner 12-19**) | B-equation 10 k B3950, median of 5, open/short fault, AUTO curve 35-60 C | About room temperature |
