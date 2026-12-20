@@ -148,7 +148,7 @@
 #define CFG_BUZ_PSC                  3u
 #define CFG_DMA_BUZ_CH               7u   /* TIM2_CH4, RM Table 11-5 */
 #define CFG_BUZ_HALF_PERIODS        48u   /* periods per half buffer: 12-48 ms of sound per refill */
-#define CFG_BUZ_MIN_HZ             500u
+#define CFG_BUZ_MIN_HZ             400u   /* 25 MHz count, 16-bit ARR: 381 Hz is the floor */
 #define CFG_BUZ_MAX_HZ            8000u
 #define CFG_BUZ_TONE_MIN_MS        10u   /* one tone, console and link SOUND */
 #define CFG_BUZ_TONE_MAX_MS      5000u

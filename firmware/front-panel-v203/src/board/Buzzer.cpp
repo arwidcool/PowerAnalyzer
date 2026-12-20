@@ -409,6 +409,73 @@ const Buzzer::Note kJ11[] = {  /* 11 Theme: a short F# minor tune, C#7 B6 A6 B6 
     {2960,  900,  60, 0, 700, 215, 170, 0, 12, 55, 300, 0, 0, 0, 255, 110},
     {2960,  350,   0, 3, 330, 110, 200, 0,  0,  0,   0, 14, 3, 7},
 };
+/* ---- Boot set (owner 12-21: fits the intro animation and the product; then "lower pitch, not so annoying", then
+ * "a bit lower overall"). Timed to marketing/boot-animation/REPORT.md, t = 0 at its first frame: letters 0.06-0.56
+ * (42 ms stagger, "Analyzer" from 0.27), light sweep 1.15-2.45, accent line 2.05-3.35, tagline SOURCE . MEASURE .
+ * STREAM 2.75-3.75, fade 4.2. Every sound ends at 4.20 s, before the fade. F# minor, tonic F#5 740 Hz, body 415-1110 Hz,
+ * soft attacks, full (50 %) pulse width so there are no even overtones; A5 880 Hz at 1/3 duty (width 170) so its 3rd
+ * overtone (2640 Hz) does not ring on the 2.7 kHz resonance. Hz: F#4 370, G#4 415, A4 440, B4 494, C#5 554, D5 587,
+ * E5 659, E#5 698, F#5 740, G#5 831, A5 880, B5 988, C#6 1109. ---- */
+const Buzzer::Note kJ12[] = {  /* 12 Signal: a soft note per letter (harmonic minor run G#4 to C#6), the sweep as an F#m chord
+                                 *    that swells and fades, the line as a glide up, the tagline as C#5 E5 F#5 */
+    {0,      60,   0, 0,   0,   0,   0},
+    {415  , 28,   0, 4,  16, 210, 255, 0,  0,  0,   0, 0, 0, 0, 255, 255},
+    {0,      14,   0, 0,   0,   0,   0},
+    {440  , 28,   0, 4,  16, 210, 255, 0,  0,  0,   0, 0, 0, 0, 255, 255},
+    {0,      14,   0, 0,   0,   0,   0},
+    {494  , 28,   0, 4,  16, 210, 255, 0,  0,  0,   0, 0, 0, 0, 255, 255},
+    {0,      14,   0, 0,   0,   0,   0},
+    {554  , 28,   0, 4,  16, 210, 255, 0,  0,  0,   0, 0, 0, 0, 255, 255},
+    {0,      14,   0, 0,   0,   0,   0},
+    {587  , 28,   0, 4,  16, 210, 255, 0,  0,  0,   0, 0, 0, 0, 255, 255},
+    {0,      14,   0, 0,   0,   0,   0},
+    {698  , 28,   0, 4,  16, 230, 255, 0,  0,  0,   0, 0, 0, 0, 255, 255},
+    {0,      14,   0, 0,   0,   0,   0},
+    {740  , 28,   0, 4,  16, 230, 255, 0,  0,  0,   0, 0, 0, 0, 255, 255},
+    {0,      14,   0, 0,   0,   0,   0},
+    {831  , 28,   0, 4,  16, 230, 255, 0,  0,  0,   0, 0, 0, 0, 255, 255},
+    {0,      14,   0, 0,   0,   0,   0},
+    {880  , 28,   0, 4,  16, 230, 255, 0,  0,  0,   0, 0, 0, 0, 170, 170},
+    {0,      14,   0, 0,   0,   0,   0},
+    {988  , 28,   0, 4,  16, 230, 255, 0,  0,  0,   0, 0, 0, 0, 255, 255},
+    {0,      14,   0, 0,   0,   0,   0},
+    {1109 , 28,   0, 4,  16, 230, 255, 0,  0,  0,   0, 0, 0, 0, 255, 255},
+    {0,      14,   0, 0,   0,   0,   0},
+    {1109,  628,   0, 4, 600, 235, 140},
+    {740,   450,   0, 440,  0, 180, 255, 0,  0,  0,   0, 18, 3, 7},
+    {740,   450,   0, 0, 440, 180, 255, 0,  0,  0,   0, 18, 3, 7},
+    {0,      10,   0, 0,   0,   0,   0},
+    {554,   690, 680, 30,  0, 220, 255, 415},
+    {554,   230,   0, 6,  50, 240, 230},
+    {659,   230,  20, 6,  50, 240, 230},
+    {740,   990,  25, 6, 820, 245, 170, 0, 10, 50, 300},
+};
+const Buzzer::Note kJ13[] = {  /* 13 Glint: quiet until the orange "Analyzer", a low scoop under it, one soft A5 on the sweep,
+                                 *    the line rises into an F#m chord as it lands, F#5 rings */
+    {0,     270,   0, 0,   0,   0,   0},
+    {554,   880, 500, 80, 450, 220, 200, 415},
+    {0,     400,   0, 0,   0,   0,   0},
+    {880,   500,   0, 10, 470, 170, 255, 0,  8, 60,   0, 0, 0, 0, 170, 170},
+    {0,      10,   0, 0,   0,   0,   0},
+    {740,   690, 680, 30,  0, 230, 255, 415},
+    {554,   600,   0, 6,   0, 240, 150, 0,  0,  0,   0, 18, 5, 8},
+    {740,   850,  40, 0, 720, 245, 170, 0, 10, 50, 150},
+};
+const Buzzer::Note kJ14[] = {  /* 14 Source Measure Stream: C#5 and F#5 as "Power" and "Analyzer" appear, a soft chord swell on
+                                 *    the sweep, the line glides in, the tagline as C#5, E#5, then the chord turns major (F#) */
+    {0,      60,   0, 0,   0,   0,   0},
+    {554,   210,   0, 12, 80, 235, 230},
+    {740,   300,  25, 6, 220, 230, 200},
+    {0,     580,   0, 0,   0,   0,   0},
+    {554,   450,   0, 440,  0, 170, 255, 0,  0,  0,   0, 18, 5, 8},
+    {554,   450,   0, 0, 440, 170, 255, 0,  0,  0,   0, 18, 5, 8},
+    {0,      10,   0, 0,   0,   0,   0},
+    {554,   690, 680, 30,  0, 220, 255, 415},
+    {554,   230,   0, 6,  50, 240, 230},
+    {698,   230,  20, 6,  50, 240, 230},
+    {554,   400,   0, 4,   0, 240, 170, 0,  0,  0,   0, 18, 5, 9},
+    {740,   590,  30, 0, 520, 245, 170, 0, 10, 50, 100},
+};
 struct Jingle { const Buzzer::Note *n; uint8_t count; const char *name; };
 const Jingle kJingles[] = {
     {kJ1, sizeof(kJ1) / sizeof(kJ1[0]), "arpeggio  E6 G#6 B6 E7, 1.6 s"},
@@ -422,6 +489,9 @@ const Jingle kJingles[] = {
     {kJ9, sizeof(kJ9) / sizeof(kJ9[0]), "F#m lead tone  ticks, A C# E# F#, tone opens, 1.9 s"},
     {kJ10, sizeof(kJ10) / sizeof(kJ10[0]), "F#m sweep      swoosh, chord shimmer, echoes, 1.9 s"},
     {kJ11, sizeof(kJ11) / sizeof(kJ11[0]), "F#m theme      short tune, chord tail, 2.4 s"},
+    {kJ12, sizeof(kJ12) / sizeof(kJ12[0]), "boot signal    low: letter notes, chord swell, line, tagline, 4.2 s"},
+    {kJ13, sizeof(kJ13) / sizeof(kJ13[0]), "boot glint     low: scoop, soft A5, line into chord, 4.2 s"},
+    {kJ14, sizeof(kJ14) / sizeof(kJ14[0]), "boot SMS       low: two notes, swell, line, tagline turns major, 4.2 s"},
 };
 constexpr uint8_t kJingleCount = sizeof(kJingles) / sizeof(kJingles[0]);
 
