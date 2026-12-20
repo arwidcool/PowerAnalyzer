@@ -34,6 +34,13 @@ LOOP = re.compile(r"\b(for|while)\s*\(")
 GPIO_IO = re.compile(r"\b(digitalWrite|digitalRead|GPIO_SetBits|GPIO_ResetBits|GPIO_WriteBit|GPIO_ReadInputDataBit)\s*\(")
 # a GPIO whose level comes from shifting data, toggling, or another pin: a hand-made waveform
 WAVE = re.compile(r"\b(digitalWrite|GPIO_WriteBit)\s*\([^;]*(>>|<<|\^|!digitalRead|&\s*1u?\b)")
+# the CPU touching a port register: only the pin layer may (one level at a time). Scans and waveforms are timer + DMA
+# (owner 12-20: the first key matrix stepped its rows from the SysTick interrupt). `&GPIOB->BSHR` as a DMA address is fine.
+PIN_LAYER = ("src/system/Arduino_v203.cpp",)
+PORT_REG = re.compile(r"(?<!&)(?<!&\s)\b(GPIO[A-E]|\w*port\w*|\w+\.port)\s*->\s*(BSHR|BCR|OUTDR|INDR)\b")
+# a periodic callback hooked onto the tick: software timing
+TICK_HOOK = re.compile(r"\btickHook\s*\(")
+IRQ_BODY = re.compile(r"\bvoid\s+\w+_(IRQ)?Handler\s*\(\s*(void)?\s*\)\s*\{?\s*$")
 WAIVE = re.compile(r"fw-rules:\s*allow\((\w+)\)\s*\S")
 
 
@@ -52,6 +59,7 @@ def check(path):
         return []
     out, in_block, loop_depth, depth, loop_stack = [], False, 0, 0, []
     tick = None   # brace depth a timer handler's body starts at
+    irq = None    # brace depth any interrupt handler's body starts at
     for i, raw in enumerate(lines):
         line = raw
         if in_block:
@@ -68,6 +76,14 @@ def check(path):
             hits.append(("bitbang", "GPIO level built from data bits or toggled: a hand-made waveform. Use the peripheral"))
         if LOOP.search(code) and GPIO_IO.search(code) and not re.search(r"\[\s*\w+\s*\]\.pin|kRows|r\.pin", code):
             hits.append(("bitbang", "GPIO read/write in a loop header: a hand-made waveform. Use the peripheral"))
+        if PORT_REG.search(code) and rel not in PIN_LAYER:
+            hits.append(("cpu-gpio", "CPU drives or samples a GPIO port register: use a timer + DMA (scan, waveform) or the pin layer for a single level"))
+        if TICK_HOOK.search(code):
+            hits.append(("tick", "periodic callback on the tick: software timing. Use a timer + DMA and its completion interrupt"))
+        if irq is not None and depth > irq and GPIO_IO.search(code):
+            hits.append(("cpu-gpio", "GPIO read/write inside an interrupt: a software scan or waveform. Use a timer + DMA"))
+        if IRQ_BODY.search(code):
+            irq = depth
         if TICK.search(code):
             tick = depth
         elif tick is not None and depth > tick and LOOP.search(code):
@@ -84,6 +100,8 @@ def check(path):
         depth += code.count("{") - code.count("}")
         if tick is not None and "}" in code and depth <= tick:
             tick = None
+        if irq is not None and "}" in code and depth <= irq:
+            irq = None
         while loop_stack and depth <= loop_stack[-1]:
             loop_stack.pop()
     return out

@@ -14,7 +14,6 @@ namespace {
 volatile uint32_t s_ms;
 volatile uint32_t s_ms_polled;            /* ticks counted by millis() because the interrupt was not taken */
 volatile uint32_t s_tickPerUs = CFG_HSI_HZ / 1000000u;
-void (*volatile s_tickHook)(uint32_t ms);   /* board/Matrix: one key row per tick */
 
 /* SysTick CTLR (QingKe V4B manual, STK): STE bit 0, STIE bit 1, STCLK bit 2 (1 = HCLK), STRE bit 3 (reload at CMP).
  * Counts up to CMP, then 0. SR bit 0 = CNTIF. */
@@ -77,9 +76,6 @@ extern "C" void SysTick_Handler(void)
     if (SysTick->SR & 1u) {   /* millis() may have counted this tick already */
         SysTick->SR = 0u;
         s_ms++;
-        if (s_tickHook) {
-            s_tickHook(s_ms);
-        }
     }
 }
 
@@ -111,9 +107,6 @@ uint32_t millis()
             SysTick->SR = 0u;
             s_ms++;
             s_ms_polled++;
-            if (s_tickHook) {
-                s_tickHook(s_ms);   /* same tick, same work: interrupts are off here as in the handler */
-            }
         }
         irqOn(g);
     }
@@ -121,8 +114,6 @@ uint32_t millis()
 }
 
 uint32_t tickPolled() { return s_ms_polled; }
-
-void tickHook(void (*fn)(uint32_t ms)) { s_tickHook = fn; }
 
 /* One consistent read, no retry loop: interrupts off, and a tick that wrapped the counter but is not
  * counted yet is added here (the counter is then re-read past the wrap). */

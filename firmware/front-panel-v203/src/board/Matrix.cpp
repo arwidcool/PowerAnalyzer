@@ -1,51 +1,66 @@
 #include "board/Matrix.h"
 
+#include "board/Clock.h"
 #include "board_config.h"
 #include "board_pins.h"
 #include "pa_cold.h"
+#include "pa_irq.h"
 #include "system/Arduino_v203.h"
 #include "system/Debug.h"
+#include "system/Dma_v203.h"
 #include "system/Fmt.h"
 
-static_assert(CFG_KEY_ROWS == 5u && CFG_KEY_COLS == 5u, "kIds and kRows below are 5 x 5");
-static_assert(PIN_PWR_KEY == PA0, "POWER key read from GPIOA");
+static_assert(CFG_KEY_ROWS == 5u && CFG_KEY_COLS == 5u, "kIds and the step table below are 5 x 5");
 static_assert(PIN_KEY_COL1 == PB10 && PIN_KEY_COL5 == PB14, "columns are one GPIOB read from CFG_KEY_COL_SHIFT");
+static_assert(PIN_KEY_ROW1 == PA11, "ROW1 is the GPIOA row held low; ROW2-5 are on GPIOB");
+static_assert(PIN_PWR_KEY == PA0, "POWER key on EXTI0, port A");
+static_assert(CFG_DMA_KEY_ROWS_CH == 2u && CFG_DMA_KEY_COLS_CH == 7u, "TIM2_UP is DMA ch2, TIM2_CH4 is ch7 (RM Table 11-5)");
 static_assert((CFG_KEY_EVENTS & (CFG_KEY_EVENTS - 1u)) == 0u, "event ring must be a power of 2");
 
 namespace {
 
+constexpr uint8_t  kSteps   = CFG_KEY_ROWS;   /* step 0: no GPIOB row (SOFT keys via ROW1), 1-4: ROW2-ROW5 */
 constexpr uint8_t  kKeys    = CFG_KEY_ROWS * CFG_KEY_COLS;
 constexpr uint32_t kColMask = (1u << CFG_KEY_COLS) - 1u;
+constexpr uint8_t  kRowCh   = CFG_DMA_KEY_ROWS_CH;
+constexpr uint8_t  kColCh   = CFG_DMA_KEY_COLS_CH;
+
+/* DMA CFGR fields not in Dma_v203.h (RM 11.4): HTIE bit 2, PSIZE 8-9, MSIZE 10-11 (1 = 16 bit, 2 = 32 bit). */
+constexpr uint32_t kHtie = 1u << 2;
+constexpr uint32_t kP32 = 2u << 8, kM32 = 2u << 10;
+constexpr uint32_t kP16 = 1u << 8, kM16 = 1u << 10;
+inline uint32_t    htif(uint8_t n) { return 4u << ((n - 1u) * 4u); }
 
 /* Netlist 11-26b (research/B-netlist.md 2.1), ids from PANEL_LINK.md. Row r, column c. */
 PA_COLD_DATA const uint8_t kIds[CFG_KEY_ROWS][CFG_KEY_COLS] = {
-    {0u, 1u, 2u, 3u, 4u},                     /* ROW1: SOFT1..SOFT5 */
-    {16u + 7u, 16u + 8u, 16u + 9u, 5u, 6u},   /* ROW2: 7 8 9 SIDE1 SIDE2 */
-    {16u + 4u, 16u + 5u, 16u + 6u, 7u, 8u},   /* ROW3: 4 5 6 SIDE3 ENC push */
+    {0u, 1u, 2u, 3u, 4u},                                /* ROW1: SOFT1..SOFT5 */
+    {16u + 7u, 16u + 8u, 16u + 9u, 5u, 6u},              /* ROW2: 7 8 9 SIDE1 SIDE2 */
+    {16u + 4u, 16u + 5u, 16u + 6u, 7u, 8u},              /* ROW3: 4 5 6 SIDE3 ENC push */
     {16u + 1u, 16u + 2u, 16u + 3u, 9u, CFG_KEY_NONE},    /* ROW4: 1 2 3 OUTPUT spare */
     {10u, 16u + 0u, 11u, 12u, CFG_KEY_NONE},             /* ROW5: . 0 DEL ENTER spare */
 };
 
-struct Row {
-    GPIO_TypeDef *port;
-    uint16_t      mask;
-};
-Row s_rows[CFG_KEY_ROWS];   /* filled in begin() from board_pins.h */
+/* GPIOB BSHR word per step, written by DMA at each TIM2 update. Entry k sets up step k + 1 (entry 4: step 0), because
+ * the timer starts in step 0 with every GPIOB row released (rung `pins safe`). */
+uint32_t          s_rowTab[kSteps];
+volatile uint16_t s_cols[2u * kSteps];   /* GPIOB INDR per step, by DMA at TIM2 CC4; one scan per half */
 
-uint8_t           s_row;                    /* the row driven low now */
-uint8_t           s_raw[CFG_KEY_ROWS];      /* this scan: bit c = column c down */
-uint8_t           s_stable[CFG_KEY_ROWS];   /* debounced */
-uint8_t           s_same[kKeys];            /* scans the raw bit has differed from stable */
-uint32_t          s_downAt[kKeys];          /* ms of the accepted press */
-uint32_t          s_nextRep[kKeys];         /* ms of the next repeat */
+uint8_t           s_stable[CFG_KEY_ROWS];   /* debounced, bit c = column c down */
+uint8_t           s_raw[CFG_KEY_ROWS];      /* last scan */
+uint8_t           s_lowAtBoot;              /* columns low with no row driven, from begin() */
+uint8_t           s_diff[kKeys];            /* scans the raw bit has differed from stable */
+uint32_t          s_downAt[kKeys];
+uint32_t          s_nextRep[kKeys];
 bool              s_longSent[kKeys];
-uint16_t          s_ev[CFG_KEY_EVENTS];     /* kind << 8 | id */
+uint16_t          s_ev[CFG_KEY_EVENTS];     /* kind << 8 | id; written by the DMA interrupt, read by task() */
 volatile uint32_t s_wr, s_rd;
 volatile uint32_t s_dropped, s_ghost, s_scans;
-bool              s_on;
-bool              s_pwrRaw, s_pwrStable, s_pwrLong;   /* POWER key, PA0, own pin, high = pressed */
-uint8_t           s_pwrSame;
+
+volatile bool     s_pwrRaw;   /* POWER key level, from the EXTI0 edge that last fired */
+bool              s_pwrStable, s_pwrLong;
+uint8_t           s_pwrDiff;
 uint32_t          s_pwrAt;
+volatile uint32_t s_pwrEdges;
 
 void push(uint8_t id, uint8_t kind)
 {
@@ -66,24 +81,48 @@ uint8_t popcount(uint8_t v)
     return n;
 }
 
-/* A whole scan is in s_raw: debounce, phantom rule, long press, repeat. Interrupts are off (tick hook). */
-void scanDone(uint32_t ms)
+uint8_t down(uint16_t indr) { return (uint8_t)((~(uint32_t)indr >> CFG_KEY_COL_SHIFT) & kColMask); }
+
+/* One key: debounce, then long press and repeat. */
+void key(uint8_t k, uint8_t id, uint8_t r, uint8_t bit, bool raw, bool ghost, uint32_t ms)
 {
-    s_scans++;
-    uint8_t rawDown = 0u;
-    for (uint8_t r = 0u; r < CFG_KEY_ROWS; r++) {
-        rawDown = (uint8_t)(rawDown + popcount(s_raw[r]));
+    const bool was = (s_stable[r] & bit) != 0u;
+    if (raw == was) {
+        s_diff[k] = 0u;
+    } else if (++s_diff[k] >= CFG_KEY_DEBOUNCE_SCANS && !(raw && ghost)) {   /* releases always pass */
+        s_diff[k] = 0u;
+        s_stable[r] ^= bit;
+        if (id != CFG_KEY_NONE) {
+            push(id, raw ? Matrix::Down : Matrix::Up);
+        }
+        if (raw) {
+            s_downAt[k]   = ms;
+            s_nextRep[k]  = ms + CFG_KEY_REPEAT_START_MS;
+            s_longSent[k] = false;
+        }
     }
-    const bool ghost = rawDown > CFG_KEY_GHOST_MAX;   /* no diodes: a phantom may be in this scan */
-    if (ghost) {
-        s_ghost++;
+    if (id == CFG_KEY_NONE || (s_stable[r] & bit) == 0u) {
+        return;
     }
-    if (s_pwrRaw == s_pwrStable) {   /* POWER key: same debounce, long press, no repeat */
-        s_pwrSame = 0u;
-    } else if (++s_pwrSame >= CFG_KEY_DEBOUNCE_SCANS) {
-        s_pwrSame   = 0u;
-        s_pwrStable = s_pwrRaw;
-        push(CFG_KEY_POWER_ID, s_pwrStable ? Matrix::Down : Matrix::Up);
+    if (!s_longSent[k] && ms - s_downAt[k] >= CFG_KEY_LONG_MS) {
+        s_longSent[k] = true;
+        push(id, Matrix::Long);
+    }
+    if ((int32_t)(ms - s_nextRep[k]) >= 0) {
+        s_nextRep[k] += CFG_KEY_REPEAT_MS;
+        push(id, Matrix::Repeat);
+    }
+}
+
+void power(uint32_t ms)
+{
+    const bool raw = s_pwrRaw;
+    if (raw == s_pwrStable) {
+        s_pwrDiff = 0u;
+    } else if (++s_pwrDiff >= CFG_KEY_DEBOUNCE_SCANS) {
+        s_pwrDiff   = 0u;
+        s_pwrStable = raw;
+        push(CFG_KEY_POWER_ID, raw ? Matrix::Down : Matrix::Up);
         s_pwrAt   = ms;
         s_pwrLong = false;
     }
@@ -91,54 +130,32 @@ void scanDone(uint32_t ms)
         s_pwrLong = true;
         push(CFG_KEY_POWER_ID, Matrix::Long);
     }
-    for (uint8_t r = 0u; r < CFG_KEY_ROWS; r++) {
-        for (uint8_t c = 0u; c < CFG_KEY_COLS; c++) {
-            const uint8_t k   = (uint8_t)(r * CFG_KEY_COLS + c);
-            const uint8_t id  = kIds[r][c];
-            const uint8_t bit = (uint8_t)(1u << c);
-            const bool    raw = (s_raw[r] & bit) != 0u;
-            const bool    was = (s_stable[r] & bit) != 0u;
-            if (raw == was) {
-                s_same[k] = 0u;
-            } else if (++s_same[k] >= CFG_KEY_DEBOUNCE_SCANS && !(raw && ghost)) {   /* releases always pass */
-                s_same[k] = 0u;
-                s_stable[r] ^= bit;
-                if (id != CFG_KEY_NONE) {
-                    push(id, raw ? Matrix::Down : Matrix::Up);
-                }
-                if (raw) {
-                    s_downAt[k]   = ms;
-                    s_nextRep[k]  = ms + CFG_KEY_REPEAT_START_MS;
-                    s_longSent[k] = false;
-                }
-            }
-            if (id == CFG_KEY_NONE || (s_stable[r] & bit) == 0u) {
-                continue;
-            }
-            if (!s_longSent[k] && ms - s_downAt[k] >= CFG_KEY_LONG_MS) {
-                s_longSent[k] = true;
-                push(id, Matrix::Long);
-            }
-            if ((int32_t)(ms - s_nextRep[k]) >= 0) {
-                s_nextRep[k] += CFG_KEY_REPEAT_MS;
-                push(id, Matrix::Repeat);
-            }
-        }
-    }
 }
 
-/* Tick hook, every 1 ms: the row driven since the last tick has settled (about 50 k x 30 pF = 1.5 us). */
-void tick(uint32_t ms)
+/* A whole scan has landed (5 column reads). Step 0 shows the SOFT keys alone; in steps 1-4 a SOFT key that is down
+ * also pulls its column, so it is taken out. */
+void scanDone(const volatile uint16_t *s, uint32_t ms)
 {
-    const uint32_t cols = ~(uint32_t)GPIOB->INDR >> CFG_KEY_COL_SHIFT;   /* low = down */
-    s_raw[s_row]        = (uint8_t)(cols & kColMask);
-    s_pwrRaw            = (GPIOA->INDR & pinMask(PIN_PWR_KEY)) != 0u;   /* sampled every 1 ms, debounced per scan */
-    s_rows[s_row].port->BSHR = s_rows[s_row].mask;   /* release: open-drain high = off */
-    if (++s_row >= CFG_KEY_ROWS) {
-        s_row = 0u;
-        scanDone(ms);
+    s_scans++;
+    s_raw[0] = down(s[0]);
+    for (uint8_t r = 1u; r < CFG_KEY_ROWS; r++) {
+        s_raw[r] = (uint8_t)(down(s[r]) & ~s_raw[0]);
     }
-    s_rows[s_row].port->BCR = s_rows[s_row].mask;    /* drive the next row low */
+    uint8_t n = 0u;
+    for (uint8_t r = 0u; r < CFG_KEY_ROWS; r++) {
+        n = (uint8_t)(n + popcount(s_raw[r]));
+    }
+    const bool ghost = n > CFG_KEY_GHOST_MAX;   /* no diodes: a phantom may be in this scan */
+    if (ghost) {
+        s_ghost++;
+    }
+    for (uint8_t r = 0u; r < CFG_KEY_ROWS; r++) {
+        for (uint8_t c = 0u; c < CFG_KEY_COLS; c++) {
+            const uint8_t bit = (uint8_t)(1u << c);
+            key((uint8_t)(r * CFG_KEY_COLS + c), kIds[r][c], r, bit, (s_raw[r] & bit) != 0u, ghost, ms);
+        }
+    }
+    power(ms);
 }
 
 PA_COLD_DATA const char *const kNames[] = {
@@ -148,7 +165,45 @@ constexpr uint8_t kNamed = sizeof(kNames) / sizeof(kNames[0]);
 PA_COLD_DATA const char *const kDigits[] = {"0", "1", "2", "3", "4", "5", "6", "7", "8", "9"};
 PA_COLD_DATA const char *const kKinds[]  = {"", "down", "up", "long", "repeat"};
 
+uint32_t timClockHz()   /* APB1 timer clock: PCLK1, doubled when APB1 is divided (RM, RCC clock tree) */
+{
+    const uint32_t p = Clock::pclk1Hz();
+    return p == Clock::hclkHz() ? p : 2u * p;
+}
+
 }  // namespace
+
+/* Half the column buffer full = one scan. Runs the moment the DMA has it. */
+extern "C" void DMA1_Channel7_IRQHandler(void) PA_IRQ;
+extern "C" void DMA1_Channel7_IRQHandler(void)
+{
+    const uint32_t f  = DMA1->INTFR;
+    DMA1->INTFCR      = Dma::all(kColCh);
+    const uint32_t ms = millis();
+    if (f & htif(kColCh)) {
+        scanDone(&s_cols[0], ms);
+    }
+    if (f & Dma::tcif(kColCh)) {
+        scanDone(&s_cols[kSteps], ms);
+    }
+}
+
+/* POWER key edge. EXTI watches one edge at a time, so the edge that fired is the new level. */
+extern "C" void EXTI0_IRQHandler(void) PA_IRQ;
+extern "C" void EXTI0_IRQHandler(void)
+{
+    EXTI->INTFR = 1u;
+    s_pwrEdges++;
+    if (EXTI->RTENR & 1u) {   /* rising: pressed (key to +3.3V, 100 k pull-down) */
+        EXTI->RTENR &= ~1u;
+        EXTI->FTENR |= 1u;
+        s_pwrRaw = true;
+    } else {
+        EXTI->FTENR &= ~1u;
+        EXTI->RTENR |= 1u;
+        s_pwrRaw = false;
+    }
+}
 
 const char *Matrix::name(uint8_t id)
 {
@@ -164,31 +219,96 @@ const char *Matrix::name(uint8_t id)
     return "?";
 }
 
-/* Pins (rung 1) has set rows open-drain released and columns pull-up. Nothing is driven until the hook runs. */
+/* Rows are released (rung `pins safe`), so no column may read low: a low one is a short or a key held at power-on.
+ * Then ROW1 goes low as a level, and TIM2 + DMA take over the scan. */
 PA_COLD Ladder::Status Matrix::begin()
 {
-    const uint8_t pins[CFG_KEY_ROWS] = {PIN_KEY_ROW1, PIN_KEY_ROW2, PIN_KEY_ROW3, PIN_KEY_ROW4, PIN_KEY_ROW5};
-    for (uint8_t r = 0u; r < CFG_KEY_ROWS; r++) {
-        s_rows[r] = {pinPort(pins[r]), pinMask(pins[r])};
+    const uint8_t cols[CFG_KEY_COLS] = {PIN_KEY_COL1, PIN_KEY_COL2, PIN_KEY_COL3, PIN_KEY_COL4, PIN_KEY_COL5};
+    s_lowAtBoot                      = 0u;
+    for (uint8_t c = 0u; c < CFG_KEY_COLS; c++) {
+        const bool l = digitalRead(cols[c]) == LOW;
+        s_lowAtBoot  = (uint8_t)(s_lowAtBoot | (l ? 1u << c : 0u));
     }
+    if (s_lowAtBoot != 0u) {
+        return Ladder::WAIT;   /* verify() reports it */
+    }
+
+    /* row words: release every GPIOB row, then pull the one of this step */
+    const uint8_t rows[CFG_KEY_ROWS - 1u] = {PIN_KEY_ROW2, PIN_KEY_ROW3, PIN_KEY_ROW4, PIN_KEY_ROW5};
+    uint32_t      all                     = 0u;
+    for (uint8_t i = 0u; i < CFG_KEY_ROWS - 1u; i++) {
+        all |= pinMask(rows[i]);
+    }
+    for (uint8_t i = 0u; i < CFG_KEY_ROWS - 1u; i++) {
+        s_rowTab[i] = ((uint32_t)pinMask(rows[i]) << 16) | (all & ~(uint32_t)pinMask(rows[i]));
+    }
+    s_rowTab[kSteps - 1u] = all;   /* step 0: no GPIOB row */
+
+    digitalWrite(PIN_KEY_ROW1, LOW);   /* ROW1 held low: the level the SOFT keys are read against */
+
+    /* POWER key: EXTI0 on PA0, armed for the edge that comes next */
+    s_pwrRaw    = digitalRead(PIN_PWR_KEY) == HIGH;
+    s_pwrStable = s_pwrRaw;
+    AFIO->EXTICR[0] &= ~0xFu;   /* EXTI0 = port A */
+    EXTI->RTENR = (EXTI->RTENR & ~1u) | (s_pwrRaw ? 0u : 1u);
+    EXTI->FTENR = (EXTI->FTENR & ~1u) | (s_pwrRaw ? 1u : 0u);
+    EXTI->INTFR = 1u;
+    EXTI->INTENR |= 1u;
+    NVIC_EnableIRQ(EXTI0_IRQn);
+
+    /* DMA: rows memory -> GPIOB BSHR (32 bit), columns GPIOB INDR -> memory (16 bit), both circular */
+    RCC_AHBPeriphClockCmd(RCC_AHBPeriph_DMA1, ENABLE);
+    DMA_Channel_TypeDef *rc = Dma::ch(kRowCh);
+    rc->CFGR                = 0u;
+    rc->PADDR               = (uint32_t)(uintptr_t)&GPIOB->BSHR;
+    rc->MADDR               = (uint32_t)(uintptr_t)s_rowTab;
+    rc->CNTR                = kSteps;
+    rc->CFGR                = Dma::kMinc | Dma::kDir | Dma::kCirc | Dma::kPlHigh | kP32 | kM32;
+    DMA_Channel_TypeDef *cc = Dma::ch(kColCh);
+    cc->CFGR                = 0u;
+    cc->PADDR               = (uint32_t)(uintptr_t)&GPIOB->INDR;
+    cc->MADDR               = (uint32_t)(uintptr_t)s_cols;
+    cc->CNTR                = 2u * kSteps;
+    cc->CFGR                = Dma::kMinc | Dma::kCirc | Dma::kPlHigh | kP16 | kM16 | kHtie | Dma::kTcie;
+    DMA1->INTFCR            = Dma::all(kRowCh) | Dma::all(kColCh);
+    rc->CFGR |= Dma::kEn;
+    cc->CFGR |= Dma::kEn;
+    NVIC_EnableIRQ(DMA1_Channel7_IRQn);
+
+    /* TIM2: one step per period, update -> row DMA, CC4 (frozen compare, no output) -> column DMA. PSC 0 and no
+     * preload, so no update event is needed to load them and the first step is step 0. */
+    RCC_APB1PeriphClockCmd(RCC_APB1Periph_TIM2, ENABLE);
+    const uint32_t arr = timClockHz() / CFG_KEY_STEP_HZ - 1u;
+    TIM2->CTLR1        = 0u;
+    TIM2->PSC          = 0u;
+    TIM2->ATRLR        = (uint16_t)arr;
+    TIM2->CH4CVR       = (uint16_t)(arr / 8u * CFG_KEY_READ_EIGHTHS);
+    TIM2->CNT          = 0u;
+    TIM2->INTFR        = 0u;
+    TIM2->DMAINTENR    = TIM_UDE | TIM_CC4DE;
+    TIM2->CTLR1        = TIM_CEN;
     return Ladder::OK;
 }
 
-/* All rows released, so no column may read low: a low one is a short or a key held at power-on. Then scanning starts. */
+/* Reads the hardware back: TIM2 running with both DMA requests, both channels on. */
 PA_COLD Ladder::Status Matrix::verify(char *detail, size_t n)
 {
-    if (!s_on) {
-        const uint32_t low = ~(uint32_t)GPIOB->INDR >> CFG_KEY_COL_SHIFT & kColMask;
-        if (low != 0u) {
-            Fmt::format(detail, n, "column bits 0x%02lx low with no row driven", (unsigned long)low);
-            return Ladder::FAIL;
-        }
-        s_row = 0u;
-        s_rows[0].port->BCR = s_rows[0].mask;
-        tickHook(tick);
-        s_on = true;
+    if (s_lowAtBoot != 0u) {
+        Fmt::format(detail, n, "column bits 0x%02x low with no row driven", (unsigned)s_lowAtBoot);
+        return Ladder::FAIL;
     }
-    Fmt::format(detail, n, "5 x 5, row per 1 ms, debounce %u ms", (unsigned)(CFG_KEY_DEBOUNCE_SCANS * CFG_KEY_ROWS));
+    const uint16_t req   = TIM_UDE | TIM_CC4DE;
+    const bool     timOk = (TIM2->CTLR1 & TIM_CEN) != 0u && (TIM2->DMAINTENR & req) == req;
+    const bool     rowOn = (Dma::ch(kRowCh)->CFGR & Dma::kEn) != 0u;
+    const bool     colOn = (Dma::ch(kColCh)->CFGR & Dma::kEn) != 0u;
+    if (!timOk || !rowOn || !colOn) {
+        Fmt::format(detail, n, "TIM2 CTLR1 0x%04x DMAINTENR 0x%04x, DMA ch%u %s ch%u %s", (unsigned)TIM2->CTLR1,
+                    (unsigned)TIM2->DMAINTENR, (unsigned)kRowCh, rowOn ? "on" : "off", (unsigned)kColCh,
+                    colOn ? "on" : "off");
+        return Ladder::FAIL;
+    }
+    Fmt::format(detail, n, "TIM2 + DMA ch%u/ch%u, %u steps/s, ROW1 held low", (unsigned)kRowCh, (unsigned)kColCh,
+                (unsigned)CFG_KEY_STEP_HZ);
     return Ladder::OK;
 }
 
@@ -215,9 +335,9 @@ void Matrix::task()
 
 PA_COLD static void cmdKeys(uint8_t, char **)
 {
-    Debug::printf("  scans %lu  ghost scans %lu  dropped %lu  events %lu\r\n", (unsigned long)s_scans,
-                  (unsigned long)s_ghost, (unsigned long)s_dropped, (unsigned long)s_wr);
-    Debug::printf("  POWER %s\r\n", s_pwrStable ? "down" : "up");
+    Debug::printf("  scans %lu  ghost scans %lu  dropped %lu  events %lu  POWER %s (edges %lu)\r\n",
+                  (unsigned long)s_scans, (unsigned long)s_ghost, (unsigned long)s_dropped, (unsigned long)s_wr,
+                  s_pwrStable ? "down" : "up", (unsigned long)s_pwrEdges);
     for (uint8_t r = 0u; r < CFG_KEY_ROWS; r++) {
         Debug::printf("  ROW%u ", (unsigned)(r + 1u));
         for (uint8_t c = 0u; c < CFG_KEY_COLS; c++) {

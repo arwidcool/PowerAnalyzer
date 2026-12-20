@@ -46,9 +46,6 @@ uint32_t micros();
 /** The tick follows HCLK: board/Clock calls this the moment it switches SYSCLK. */
 void tickRetune(uint32_t hclk_hz);
 
-/** Called once per 1 ms tick, with interrupts off, from the tick interrupt or from millis(). Keep it short. */
-void tickHook(void (*fn)(uint32_t ms));
-
 /* Not Arduino - what a verify() needs: the mode read back from the port registers, and its name. */
 uint8_t       pinModeRead(uint8_t pin);
 const char   *pinModeName(uint8_t mode);

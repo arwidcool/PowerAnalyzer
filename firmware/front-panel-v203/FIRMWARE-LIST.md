@@ -30,20 +30,22 @@ Nothing here has run on hardware. Marks: [N] netlist, [D] docs, [H417] H417 code
 
 | Job | Pin | Peripheral | DMA |
 |---|---|---|---|
-| Key LED chain (24 x SK6812) | PA8 | TIM1_CH1 PWM 800 kHz | ch2 |
-| POWER LED (1 x SK6812) | PB15 | TIM1_CH3N, same TIM1 | ch6 |
+| Key LED chain (24 x SK6812) | PA8 | TIM1_CH1 PWM 800 kHz | ch6, TIM1 DMA burst (CCR1 + CCR3 per bit, one request) |
+| POWER LED (1 x SK6812) | PB15 | TIM1_CH3N, same TIM1 | ch6, same burst |
 | Link to H417, 1 Mbaud 8N1 | PA9 TX / PA10 RX | USART1 | TX ch4, RX ch5 circular + IDLE |
-| Sense: `IN_PSU_V`, `OUT_PSU_V`, `NTC`, VREFINT | PA1, PA4, PB0 | ADC1 scan, 239.5 cycles | ch1 circular |
+| Sense: `IN_PSU_V`, `OUT_PSU_V`, `NTC`, VREFINT | PA1, PA4, PB0 | ADC1 injected group (4 data registers), timer trigger, 239.5 cycles | none: ch1 is the debug TX |
 | Backlight 25 kHz | PB6 | TIM4_CH1 | none |
 | Fan 25 kHz | PB7 | TIM4_CH2 | none |
 | Fan tach | PB9 | EXTI9 + SysTick 64-bit stamp | none (no request) |
 | Encoder (A/B swapped) | PA6 / PA7 | TIM3 encoder mode, input filter | none |
-| Buzzer 2.7 kHz | PA2 | TIM2_CH3 | none |
-| Key matrix 5 x 5 | rows PA11 PB1 PB3 PB4 PB8 (open drain), cols PB10-PB14 (pull-up) | one row per timer tick | none |
-| POWER key / hold | PA0 in / PA3 out | GPIO | |
-| Debug UART 115200 | PA5 TX / PB5 RX | USART4 partial remap | RX ch8 |
+| Buzzer 2.7 kHz | PA2 | TIM2_CH3 on the key scan's TIM2 (period fixed at 2.7 kHz) | none |
+| Key matrix 5 x 5 | rows PA11 PB1 PB3 PB4 PB8 (open drain), cols PB10-PB14 (pull-up) | TIM2 2.7 kHz steps; ROW1 (PA11) held low (owner 12-20) | ch2 TIM2_UP rows to GPIOB BSHR, ch7 TIM2_CH4 GPIOB INDR to RAM |
+| POWER key / hold | PA0 in / PA3 out | EXTI0 (edge per press / release) / GPIO level | none |
+| Debug UART 115200 | PA5 TX / PB5 RX | USART4 partial remap | TX ch1, RX ch8 |
 | RTC | PC14 / PC15 LSE, VBAT | RTC + BKP | |
 | Unused | PC13, PA12 | input pull-down | |
+
+DMA1 (8 channels, fixed request map, RM Table 11-5): ch1 debug TX, ch2 key rows, ch3 free (only TIM1_CH2 / TIM3), ch4 link TX, ch5 link RX, ch6 LEDs, ch7 key columns, ch8 debug RX. A third key-scan transfer (ROW1 on GPIOA) has no channel: ROW1 is held low.
 
 Never enable: TIM1 BKE / CH1N / CH2N / CH4 (land on matrix pins), TIM4 CH3 (PB8 row), USART4 CK/CTS/RTS (PA6/PA7/PA15), USART1 CTS/RTS, USB.
 
