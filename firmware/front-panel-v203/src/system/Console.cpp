@@ -71,7 +71,7 @@ void cmdStay(uint8_t, char **)   { conbatStayCommand(); }
 
 /* `reboot` is carried out by task() once the reply has left the TX ring, or after CFG_REBOOT_DRAIN_MS. */
 bool     s_rebootPending;
-bool     s_toLoader;        /* `update`: the reset goes to the USB update loader */
+bool     s_toLoader;        /* `update`: the reset goes to the update loader */
 uint32_t s_rebootAt;
 
 PA_COLD void cmdReboot(uint8_t, char **)
@@ -79,6 +79,12 @@ PA_COLD void cmdReboot(uint8_t, char **)
     Debug::print("  rebooting\r\n");
     s_rebootPending = true;
     s_rebootAt      = Hal::millis() + CFG_REBOOT_DRAIN_MS;
+}
+
+PA_COLD void cmdUpdate(uint8_t, char **)
+{
+    Debug::print("  to the update loader\r\n");
+    requestUpdate();
 }
 
 PA_COLD void cmdVer(uint8_t, char **)
@@ -103,6 +109,7 @@ const Cmd kBuiltins[] = {
     { "sleep",  "sleep now; 'sleep off' = no wake source", cmdSleep  },
     { "stay",   "cancel the service idle timer",          cmdStay   },
     { "reboot", "reset the MCU",                          cmdReboot },
+    { "update", "reset into the update loader",           cmdUpdate },
         { "ver",    "build id and uid",                       cmdVer    },
 };
 
@@ -205,6 +212,13 @@ PA_COLD void help()
                           s_table[t][i].help);
         }
     }
+}
+
+void requestUpdate()
+{
+    s_toLoader      = true;
+    s_rebootPending = true;
+    s_rebootAt      = Hal::millis() + CFG_REBOOT_DRAIN_MS;
 }
 
 void task()

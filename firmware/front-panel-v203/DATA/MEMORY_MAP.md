@@ -4,15 +4,20 @@ Read before adding code, a buffer, a table or saved data. Update in the same tur
 
 | Region | Address | Size | Use |
 |---|---|---|---|
-| Flash | 0x00000000 | 64 KB | code and const data, runs in place (zero wait-state area) |
+| Flash 0x0000-0x1EFF | 0x00000000 | 7.75 KB | update loader (`src/loader`): 124 B start code in flash, the rest copied to RAM and run there; 4.8 KB used |
+| Flash 0x1F00 | 0x00001F00 | 256 B | image record: magic, length, CRC32, ~magic; written last by the loader or by `loader_pack.py` |
+| Flash 0x2000-0xFFFF | 0x00002000 | 56 KB | firmware (`ldscripts/panel_app.ld`), runs in place; the size gate counts against 56 KB |
 | RAM | 0x20000000 | 20 KB | data, bss, DMA buffers, stack 2 KB at the top |
-| BKP DATAR1 | backup domain | 16 bit | PWR_HOLD level kept over a software or watchdog reset |
+| BKP DATAR1 | backup domain | 16 bit | PWR_HOLD level kept over a software or watchdog reset (the loader restores it too) |
+| BKP DATAR2 | backup domain | 16 bit | RTC valid flag |
+| BKP DATAR3 | backup domain | 16 bit | update request 0xB007: firmware sets it and resets, the loader clears it |
+| RAM while the loader runs | 0x20000000 | 7.5 KB | loader code 4.7 KB + buffers 2.7 KB; the firmware's startup takes all RAM back |
 
 Rules
 
 - Fail over 92 % flash or RAM (`tools/size_budget.py`, every build).
 - A const table over 1 KB needs `ALLOW` with a reason, a RAM buffer over 4 KB needs `ALLOW_RAM`.
-- Saved settings (later): the last flash pages, whole erase pages. Not assigned yet.
+- Saved settings: none on the panel (owner 12-20: the H417 EEPROM holds them).
 
 Now (build 12-20 17:40, all modules but the update loader): flash 33.1 KB (50.5 %), RAM 7.8 KB (38.1 %) with the 2 KB stack. Biggest: debug TX ring 2 KB, buzzer DMA buffer 960 B, key LED frame 578 B + POWER LED 26 B, link TX ring 256 B + RX 64 B, NTC table 126 B (flash). Keys: event ring 64 B, per-key times 225 B.
 

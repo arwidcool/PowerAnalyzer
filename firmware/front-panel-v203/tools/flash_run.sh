@@ -24,15 +24,21 @@ fi
 if [ ! -f "$ELF" ]; then
     echo "no build: pio run -e panel_v203"; exit 1
 fi
-NEWER=$(find src include platformio.ini -newer "$ELF" -type f 2>/dev/null | head -1)
+NEWER=$(find src include platformio.ini -newer "$ELF" -type f -not -path "src/loader/*" 2>/dev/null | head -1)
 if [ -n "$NEWER" ]; then
     echo "build is older than $NEWER: pio run -e panel_v203 first"; exit 1
+fi
+# The set the board gets: update loader + record + firmware (tools/loader_pack.py, every build). Never the ELF alone.
+HEX=$(dirname "$ELF")/panel_full.hex
+NEWER=$(find src include platformio.ini "$ELF" -newer "$HEX" -type f 2>/dev/null | head -1)
+if [ ! -f "$HEX" ] || [ -n "$NEWER" ]; then
+    echo "panel_full.hex is missing or older than ${NEWER:-the build}: pio run -e panel_v203 first"; exit 1
 fi
 
 OCD=$HOME/.platformio/packages/tool-openocd-riscv-wch
 "$OCD/bin/openocd" -c "debug_level 1" -s "$OCD/bin" -s "$OCD/scripts" -f wch-riscv.cfg \
     -c "gdb_port disabled; tcl_port disabled; telnet_port disabled" -c init -c "reset halt" \
-    -c "program $ELF verify" -c shutdown < /dev/null || { echo "FLASH FAILED"; exit 1; }
+    -c "program $HEX verify" -c shutdown < /dev/null || { echo "FLASH FAILED"; exit 1; }
 
 SMU_BAUD=115200 python -u tools/serlive.py "$PORT" "$SEC" "$LOG" &
 LIVE=$!

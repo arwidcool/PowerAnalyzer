@@ -15,7 +15,7 @@ LIMIT_PCT = 92  # owner 12-14: fail over 92 %
 CONST_MAX = 1024
 RAM_MAX = 4 * 1024  # a fifth of the chip's RAM
 
-FLASH = (0x00000000, 64 * 1024)  # Link.ld of the ch32v20x noneos SDK
+FLASH = (0x00002000, 56 * 1024)  # ldscripts/panel_app.ld: behind the 8 KB update loader + record
 RAM = (0x20000000, 20 * 1024)
 
 ALLOW = {}

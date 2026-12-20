@@ -23,4 +23,4 @@ a status changes. Status: To do, Coding, Built, On board, Verified (bench proof 
 | 15 | Link + CRC16 | On board | console inject: HELLO answer byte-exact to the spec, LED/BACKLIGHT/STATE/RTC applied, RTC_GET and PONG CRC good, junk + bad CRC resynced [V] | H417 on CN1 | USART1 DMA ch4/ch5, 3 s link watchdog; settings from the H417 are its LED/BACKLIGHT frames |
 | 12 | Fan | Built | rpm at 25 / 50 / 100 % | fan on H1, instrument on | TIM4 CH2, 200 ms kick, tach EXTI9 median of 4; tach input counts noise while unpowered (296 edges) |
 | 13 | Ntc | Waiting (hardware) | reads 73 k = -14 C as 10 k B3950 | which NTC is fitted (silk says 100K) | table 10 k B3950, AUTO 35-60 C |
-| 18 | Update loader | To do | update over the link | Link done | last |
+| 18 | Update loader | On board | console: update A to B and back 8.0 s for 33 KB, cut + reset stays, wrong CRC refused, UPDATE link frame enters it, 30 s idle exit [V] | H417 side (sends the frames on the link), 1 Mbaud link path | `src/loader`, `tools/panel_update.py`, rescue `tools/panel_rescue.sh` |

@@ -54,6 +54,9 @@ bool sawInput();
 
 void help();
 
+/** Reset into the update loader once the console reply has left (`update`, and the link's UPDATE frame). */
+void requestUpdate();
+
 /** S16: runs one line from another channel (USB) as if typed. line is tokenised in place. */
 void exec(char *line);
 

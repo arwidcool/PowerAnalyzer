@@ -8,6 +8,13 @@
 #include "system/Fmt.h"
 #include "system/Hal.h"
 
+/* src/loader/Loader.cpp drives these by number before the firmware runs: change both together. */
+static_assert(PIN_PWR_HOLD == PA3 && PIN_LED_MCU == PA8 && PIN_TX_TO_BOARD == PA9 && PIN_LED_PWR == PB15 &&
+                  PIN_DEBUG_TX == PA5 && PIN_DEBUG_RX == PB5,
+              "loader pins");
+static_assert(CFG_BKP_POWER_MAGIC == 0xA5u && CFG_AFIO_PCFR2_USART4_RM0 == (1u << 16) && CFG_LINK_BAUD == 1000000u,
+              "loader copies of these");
+
 namespace {
 
 struct Pin {

@@ -26,6 +26,14 @@ module. A new DMA request or timer use is checked against the DMA1 request table
 section) and written into FIRMWARE-LIST.md the same turn. One timer, one job unless the owner agrees: TIM2 is the
 buzzer's alone; TIM1 is shared by the key scan and the LED frames by taking turns (owner 12-20).
 
+## Update loader (item 18, 12-20)
+
+`src/loader` sits at flash 0 and starts the firmware at 0x2000 (`include/boot_map.h`, `ldscripts/panel_app.ld`). Every
+build packs loader + record + firmware into `panel_full.hex` (`tools/loader_pack.py`); the flash script programs that
+file. Never upload the firmware image alone. Update over a serial port: `python -u tools/panel_update.py COMx` (console
+`update`, or the link frame UPDATE from the H417). Debugger locked out ("waiting for busy to go low"):
+`bash tools/panel_rescue.sh COMx` (flash erase through the RST pin, chip 0x05, then a normal flash).
+
 ## Bench
 
 Flash only with the owner's OK: `bash tools/flash_run.sh build COMx`. Only the panel's WCH-LinkE may be plugged in

@@ -3,6 +3,7 @@
  *
  * Same shape as main-h417's Hal_h417.cpp. The one system/ file that differs per board.
  */
+#include "boot_map.h"
 #include "pa_irq.h"
 #include "system/Arduino_v203.h"
 #include "system/DbgUart_v203.h"
@@ -87,8 +88,15 @@ void irqRestore(uint32_t saved) { __asm volatile("csrw 0x800, %0" : : "r"(saved)
 
 void reboot() { NVIC_SystemReset(); }
 
-/* No update loader on the panel yet (FIRMWARE-LIST item 18): a plain reset. */
-void rebootToLoader() { NVIC_SystemReset(); }
+/* The update loader (src/loader) stays in update mode when it finds the request in BKP DATAR3. PWR_HOLD is already
+ * saved in DATAR1 (board/Pins), so the loader keeps the instrument on. */
+void rebootToLoader()
+{
+    RCC->APB1PCENR |= RCC_PWREN | RCC_BKPEN;
+    PWR->CTLR |= PWR_CTLR_DBP;
+    BKP->DATAR3 = (uint16_t)BOOT_REQ_MAGIC;
+    NVIC_SystemReset();
+}
 
 __attribute__((weak)) void onFault(uint32_t, uint32_t, uint32_t, uint32_t, uint32_t) {}
 

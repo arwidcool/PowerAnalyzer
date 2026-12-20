@@ -7,6 +7,7 @@
 #include "board/KeyLeds.h"
 #include "board/Power.h"
 #include "board/Rtc.h"
+#include "boot_map.h"
 #include "board_config.h"
 #include "board_pins.h"
 #include "pa_age.h"
@@ -29,8 +30,8 @@ constexpr uint8_t  kSof = 0xA5u, kMaxLen = 32u;
 constexpr uint32_t kHtie = 1u << 2;
 
 enum Type : uint8_t {
-    kHello = 0x01, kLed = 0x02, kBacklight = 0x03, kRtcSet = 0x04, kRtcGet = 0x05, kState = 0x06, kPing = 0x07,
-    kPHello = 0x81, kPKey = 0x82, kPEnc = 0x83, kPPower = 0x84, kPRtc = 0x85, kPPong = 0x87,
+    kHello = 0x01, kLed = 0x02, kBacklight = 0x03, kRtcSet = 0x04, kRtcGet = 0x05, kState = 0x06, kPing = 0x07, kUpdate = BOOT_T_UPDATE,
+    kPHello = 0x81, kPKey = 0x82, kPEnc = 0x83, kPPower = 0x84, kPRtc = 0x85, kPPong = 0x87, kPUpdate = BOOT_T_UPDATE | 0x80,
 };
 
 uint8_t           s_rx[CFG_LINK_RX_BUF];
@@ -45,6 +46,7 @@ bool     s_inFrame;
 uint32_t s_frameMs;
 
 volatile bool     s_up;
+volatile bool     s_toLoader;   /* UPDATE frame: reset into the loader once the answer is out */
 bool              s_test;   /* `link inject`: frames from the console, replies kept for `link tx`, pin stays low */
 volatile uint32_t s_lastRxMs;
 volatile uint32_t s_frames, s_crcErr, s_lenErr, s_stale, s_txDrop, s_bytes;
@@ -182,6 +184,10 @@ void apply(uint8_t type, const uint8_t *p, uint8_t n)
             send(kPPong, r, 4u);
             break;
         }
+        case kUpdate:
+            send(kPUpdate, nullptr, 0u);
+            s_toLoader = true;
+            break;
         default: break;
     }
 }
@@ -308,6 +314,9 @@ void Link::task()
     const uint8_t k = Power::takeNotice();
     if (k != 0u) {
         power(k);
+    }
+    if (s_toLoader && s_txHead == s_txTail && s_txChunk == 0u && (s_test || (USART1->STATR & USART_STATR_TC))) {
+        Hal::rebootToLoader();   /* answer sent; the H417 now talks to the loader (include/boot_map.h) */
     }
 }
 

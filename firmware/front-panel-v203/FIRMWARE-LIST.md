@@ -75,7 +75,7 @@ Each item: module, what it does, how it is proven with the panel alone.
 | 15 | `Link` + `Crc16` | USART1 1 Mbaud, frame `A5 len type payload crc16`, CCITT 0x1021 init FFFF, low byte first; answer every H417 HELLO (even when up), PONG, LED, BACKLIGHT, RTC_SET/GET, STATE; TX low until first HELLO; 3 s watchdog dims LEDs | USB-serial script sends the H417 frames; spec examples `A5 03 01 01 00 1D 1B` and `A5 05 81 01 01 00 01 35 94` as test vectors |
 | 16 | `Iwdg` | Watchdog fed once per verified pass | Forced reset keeps `PWR_HOLD` state |
 | 17 | `Settings` | **Dropped (owner 12-20):** settings live in the H417 EEPROM; the H417 sends them over the link at boot | |
-| 18 | IAP loader | Own update loader that restores `PWR_HOLD` first; never the ROM loader while on | Later; LinkE only until then |
+| 18 | Update loader (`src/loader`) | Own loader at flash 0, run from RAM: restores `PWR_HOLD` first, checks the record and the firmware CRC32 (CRC unit by DMA), starts it at 0x2000. Update mode on request (console `update`, link frame UPDATE 0x08) or with no valid firmware: same frames on the console UART4 115200 and the link USART1 1 Mbaud (`include/boot_map.h`), 256 B fast pages read back, record written last. PC side `tools/panel_update.py` | 12-20 on the board: update A to B and back over the console 8.0 s, cut update + reset stays in the loader, wrong CRC refused, link UPDATE frame, 30 s idle exit |
 
 Host tests (`test/`): CRC16, frame parser, debounce, LED bit encoder.
 
