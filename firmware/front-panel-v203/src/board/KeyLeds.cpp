@@ -6,6 +6,7 @@
 #include "board_config.h"
 #include "pa_cold.h"
 #include "system/Debug.h"
+#include "system/Arduino_v203.h"
 #include "system/Fmt.h"
 
 #include "board/Clock.h"
@@ -32,6 +33,122 @@ uint32_t          s_lastMs, s_walkMs;
 uint8_t           s_t0, s_t1;      /* compare counts for a 0 and a 1 */
 uint32_t          s_lastSum;       /* channel sum of the last frame, after the cap */
 
+/* ---- Themes and effects. A theme is a colour pair, an effect and a period; it shows on every key LED whose own
+ * mode is Off, so per-LED states from the H417 still win. Rendered once per frame in the scan interrupt. ---- */
+enum Fx : uint8_t { FxNone = 0, FxSolid, FxBreathe, FxWave, FxRainbow, FxComet, FxTwinkle, FxDrift, FxCount };
+PA_COLD_DATA const char *const kFxNames[FxCount] = {"none", "solid", "breathe", "wave", "rainbow", "comet", "twinkle",
+                                                    "drift"};
+struct Theme {
+    const char *name;
+    Fx          fx;
+    uint32_t    a, b;       /* 0xRRGGBB: main colour, second colour */
+    uint16_t    periodMs;   /* one cycle */
+};
+PA_COLD_DATA const Theme kThemes[] = {
+    {"brand", FxSolid, CFG_LED_BRAND_RGB, 0x000000u, 1000u},   /* the default (owner 12-20) */
+    {"glow", FxBreathe, CFG_LED_BRAND_RGB, 0x000000u, 4000u},
+    {"off", FxNone, 0x000000u, 0x000000u, 1000u},      {"lab", FxSolid, 0xFFFFFFu, 0x000000u, 1000u},
+    {"pulse", FxBreathe, 0x00A0FFu, 0x000000u, 3000u}, {"ocean", FxWave, 0x0030FFu, 0x00FFB0u, 4000u},
+    {"rainbow", FxRainbow, 0, 0, 6000u},               {"scanner", FxComet, 0xFF0000u, 0x200000u, 1600u},
+    {"ember", FxTwinkle, 0xFF7000u, 0x801000u, 1200u}, {"aurora", FxDrift, 0x00FF60u, 0x7000FFu, 7000u},
+    {"sunset", FxWave, 0xFF2000u, 0xC000FFu, 5000u},   {"ice", FxTwinkle, 0xFFFFFFu, 0x0040A0u, 900u},
+};
+constexpr uint8_t kThemeCount = sizeof(kThemes) / sizeof(kThemes[0]);
+
+Theme    s_theme;                /* the active one, a copy: custom `fx` values live here too */
+uint8_t  s_spark[KeyLeds::kCount];
+uint32_t s_rng = 0x2545F491u;
+uint32_t s_buildUs;               /* last frame's render time */
+
+/* 0..255 sine over one turn (0..255), from a quarter table. */
+uint8_t sin8(uint8_t x)
+{
+    static const uint8_t q[65] = {128, 131, 134, 137, 140, 143, 146, 149, 152, 155, 158, 162, 165, 167, 170, 173, 176,
+                                  179, 182, 185, 188, 190, 193, 196, 198, 201, 203, 206, 208, 211, 213, 215, 218, 220,
+                                  222, 224, 226, 228, 230, 232, 234, 235, 237, 238, 240, 241, 243, 244, 245, 246, 248,
+                                  249, 250, 250, 251, 252, 253, 253, 254, 254, 254, 255, 255, 255, 255};
+    const uint8_t i = x & 63u;
+    switch (x >> 6) {
+        case 0: return q[i];
+        case 1: return q[64u - i];
+        case 2: return (uint8_t)(255u - q[i]);
+        default: return (uint8_t)(255u - q[64u - i]);
+    }
+}
+
+uint32_t mix(uint32_t a, uint32_t b, uint32_t f)   /* f 0..256: a to b */
+{
+    uint32_t out = 0u;
+    for (uint8_t s = 0u; s < 24u; s += 8u) {
+        const uint32_t ca = (a >> s) & 0xFFu, cb = (b >> s) & 0xFFu;
+        out |= ((ca * (256u - f) + cb * f) >> 8) << s;
+    }
+    return out;
+}
+
+uint32_t scale(uint32_t rgb, uint32_t k)   /* k 0..256 */
+{
+    return mix(0u, rgb, k);
+}
+
+uint32_t hue(uint8_t h)   /* full saturation and value, 0xRRGGBB */
+{
+    const uint32_t r = h % 43u * 6u, up = r > 255u ? 255u : r, dn = 255u - up;
+    switch (h / 43u) {
+        case 0: return 0xFF0000u | up << 8;
+        case 1: return dn << 16 | 0x00FF00u;
+        case 2: return 0x00FF00u | up;
+        case 3: return dn << 8 | 0x0000FFu;
+        case 4: return up << 16 | 0x0000FFu;
+        default: return 0xFF0000u | dn;
+    }
+}
+
+/* Phase 0..255 of the active theme at time ms. */
+uint8_t phase(uint32_t ms) { return (uint8_t)((ms % s_theme.periodMs) * 256u / s_theme.periodMs); }
+
+/* Twinkle: called once per frame. Each lit spark fades; on average one new spark per period/24. */
+void twinkleStep()
+{
+    for (uint8_t i = 0u; i < KeyLeds::kCount; i++) {
+        s_spark[i] = (uint8_t)(s_spark[i] * CFG_LED_FX_TWINKLE_DECAY >> 8);
+    }
+    s_rng = s_rng * 1664525u + 1013904223u;
+    const uint32_t chance = (uint32_t)CFG_LED_ANIM_MS * KeyLeds::kCount * 65536u / s_theme.periodMs;
+    if ((s_rng >> 16) < chance) {
+        s_spark[(s_rng >> 8) % KeyLeds::kCount] = 255u;
+    }
+}
+
+/* The theme colour of key LED i at time ms (brightness and the current cap come after). */
+uint32_t themeColour(uint8_t i, uint32_t ms)
+{
+    const uint8_t  ph   = phase(ms);
+    const uint32_t step = 256u / CFG_LED_FX_WAVE_LEDS;
+    switch (s_theme.fx) {
+        case FxSolid: return s_theme.a;
+        case FxBreathe:
+            return scale(s_theme.a, CFG_LED_FX_FLOOR + (256u - CFG_LED_FX_FLOOR) * sin8(ph) / 255u);
+        case FxWave: return mix(s_theme.a, s_theme.b, sin8((uint8_t)(ph + i * step)) + 1u);
+        case FxRainbow: return hue((uint8_t)(ph + i * (256u / KeyLeds::kCount)));
+        case FxComet: {
+            const uint32_t head = (uint32_t)ph * KeyLeds::kCount / 256u;
+            const uint32_t back = (head + KeyLeds::kCount - i) % KeyLeds::kCount;   /* LEDs behind the head */
+            if (back < CFG_LED_FX_TAIL) {
+                return scale(s_theme.a, 256u - back * 256u / CFG_LED_FX_TAIL);
+            }
+            return scale(s_theme.b, 256u >> CFG_LED_FX_BG_SHIFT);
+        }
+        case FxTwinkle: return mix(scale(s_theme.b, 256u >> CFG_LED_FX_BG_SHIFT), s_theme.a, s_spark[i] + 1u);
+        case FxDrift: {
+            const uint8_t slow = (uint8_t)(ph + i * 11u), fast = (uint8_t)(2u * ph - i * 17u);
+            return scale(mix(s_theme.a, s_theme.b, sin8(slow) + 1u),
+                         CFG_LED_FX_FLOOR * 4u + (256u - CFG_LED_FX_FLOOR * 4u) * sin8(fast) / 255u);
+        }
+        default: return 0u;
+    }
+}
+
 /* Share of full (0-256) for a mode at time ms. */
 uint32_t modeLevel(KeyLeds::Mode m, uint32_t ms)
 {
@@ -50,7 +167,7 @@ uint32_t modeLevel(KeyLeds::Mode m, uint32_t ms)
 
 bool animated()
 {
-    if (s_pwr.mode >= KeyLeds::Blink1 || s_walk >= 0) {
+    if (s_pwr.mode >= KeyLeds::Blink1 || s_walk >= 0 || s_theme.fx > FxSolid) {
         return true;
     }
     for (uint8_t i = 0u; i < KeyLeds::kCount; i++) {
@@ -82,14 +199,20 @@ void encode(uint8_t *dst, const uint32_t ch[3], uint32_t scale)   /* scale 0-256
 
 void build(uint32_t ms)
 {
+    const uint32_t t0 = micros();
     uint32_t ch[KeyLeds::kCount][3];
     uint32_t sum = 0u;
+    if (s_theme.fx == FxTwinkle) {
+        twinkleStep();
+    }
     for (uint8_t i = 0u; i < KeyLeds::kCount; i++) {
         Led l = s_led[i];
         if (s_walk >= 0) {
             l = Led{i == (uint8_t)s_walk ? 0xFFFFFFu : 0u, KeyLeds::Steady};
         } else if (s_dark) {
             l.mode = KeyLeds::Off;
+        } else if (l.mode == KeyLeds::Off && s_theme.fx != FxNone) {
+            l = Led{themeColour(i, ms), KeyLeds::Steady};
         }
         channels(l, ms, ch[i]);
         sum += ch[i][0] + ch[i][1] + ch[i][2];
@@ -104,6 +227,7 @@ void build(uint32_t ms)
     uint32_t pc[3];
     channels(s_pwr, ms, pc);
     encode(s_pwrBits, pc, 256u);
+    s_buildUs = micros() - t0;
 }
 
 uint32_t parseColour(const char *s, bool &ok)
@@ -142,6 +266,7 @@ PA_COLD Ladder::Status KeyLeds::begin()
     s_t1              = (uint8_t)((hz / 1000000u) * CFG_LED_T1H_NS / 1000u);
     memset(s_led, 0, sizeof(s_led));
     s_pwr   = Led{0u, Off};
+    s_theme = kThemes[0];   /* brand orange */
     s_dirty = true;   /* first frame: every LED dark, whatever they held */
     s_ready = true;
     return Ladder::OK;
@@ -270,7 +395,69 @@ PA_COLD static void cmdLed(uint8_t argc, char **argv)
     Debug::printf("  pwr %06lx m%u\r\n", (unsigned long)s_pwr.rgb, (unsigned)s_pwr.mode);
 }
 
+PA_COLD static bool parseRgb(const char *s, uint32_t &rgb)
+{
+    bool ok;
+    rgb = parseColour(s, ok);
+    return ok;
+}
+
+/* theme              list, and the active one
+ * theme <name>       pick one */
+PA_COLD static void cmdTheme(uint8_t argc, char **argv)
+{
+    if (argc >= 2u) {
+        for (const Theme &t : kThemes) {
+            if (strcmp(argv[1], t.name) == 0) {
+                s_theme = t;
+                s_dirty = true;
+                return;
+            }
+        }
+        Debug::printf("  no theme '%s'\r\n", argv[1]);
+    }
+    Debug::printf("  active: %s  %s  %06lx %06lx  %u ms  render %lu us\r\n ", s_theme.name, kFxNames[s_theme.fx],
+                  (unsigned long)s_theme.a, (unsigned long)s_theme.b, (unsigned)s_theme.periodMs,
+                  (unsigned long)s_buildUs);
+    for (const Theme &t : kThemes) {
+        Debug::printf(" %s", t.name);
+    }
+    Debug::printf("\r\n");
+}
+
+/* fx <effect> [colour A] [colour B] [period ms]    a custom theme */
+PA_COLD static void cmdFx(uint8_t argc, char **argv)
+{
+    uint8_t f = 0u;
+    while (argc >= 2u && f < FxCount && strcmp(argv[1], kFxNames[f]) != 0) {
+        f++;
+    }
+    if (argc < 2u || f >= FxCount) {
+        Debug::printf("  fx <none|solid|breathe|wave|rainbow|comet|twinkle|drift> [A] [B] [ms]\r\n");
+        return;
+    }
+    Theme t = s_theme;
+    t.name  = "custom";
+    t.fx    = (Fx)f;
+    if ((argc >= 3u && !parseRgb(argv[2], t.a)) || (argc >= 4u && !parseRgb(argv[3], t.b))) {
+        Debug::printf("  colour: a name or RRGGBB\r\n");
+        return;
+    }
+    if (argc >= 5u) {
+        const unsigned long ms = strtoul(argv[4], nullptr, 10);
+        if (ms < 200u || ms > 60000u) {
+            Debug::printf("  period 200-60000 ms\r\n");
+            return;
+        }
+        t.periodMs = (uint16_t)ms;
+    }
+    s_theme = t;
+    s_dirty = true;
+}
+
 PA_COLD_DATA const Console::Cmd KeyLeds::cmds[] = {
     {"led", "LEDs: led <i|all|pwr> <colour> [blink|fast|pulse], led bright <n>, led dark 0|1, led walk|stop", cmdLed},
+    {"theme", "key LED theme: theme [name]", cmdTheme},
+    {"fx", "custom effect: fx <effect> [A] [B] [ms]", cmdFx},
 };
 const uint8_t KeyLeds::kCmdCount = sizeof(KeyLeds::cmds) / sizeof(KeyLeds::cmds[0]);

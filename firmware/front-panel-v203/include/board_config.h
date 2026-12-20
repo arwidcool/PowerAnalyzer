@@ -77,6 +77,13 @@
 #define CFG_LED_ANIM_MS             33u   /* frame period while a LED blinks or pulses: 30 fps */
 #define CFG_LED_PULSE_MS          2000u
 #define CFG_LED_WALK_MS            500u
+/* Themes and effects (owner 12-20): shown on every key LED not set on its own. */
+#define CFG_LED_FX_FLOOR            16u   /* breathe and drift never go fully dark (of 256) */
+#define CFG_LED_FX_TAIL              5u   /* comet: LEDs in the tail */
+#define CFG_LED_FX_BG_SHIFT          3u   /* background colour at 1/8 */
+#define CFG_LED_FX_TWINKLE_DECAY   217u   /* twinkle: kept per frame, of 256 (about 0.4 s fade) */
+#define CFG_LED_FX_WAVE_LEDS        12u   /* wave and rainbow: LEDs per colour cycle */
+#define CFG_LED_BRAND_RGB     0xFF6B00u   /* PowerAnalyzer orange, as the display's kAccent (owner 12-20: default) */
 
 /* Sense (items 4, 13): ADC1 injected group on TIM1 CC4, one group per key-scan step. Windows: research/A-docs.md F3/F5. */
 #define CFG_SENSE_DIV               11u   /* IN_PSU_V and OUT_PSU_V are the rail / 11 (netlist) */

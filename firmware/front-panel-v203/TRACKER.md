@@ -13,7 +13,7 @@ a status changes. Status: To do, Coding, Built, On board, Verified (bench proof 
 | 8 | Encoder | On board | turn and push print detents | owner turns it | |
 | 10 | Buzzer | On board | tones, jingles heard | owner picks jingle 5 or 6 | TIM2 + DMA burst |
 | 11 | Backlight | On board | `bl 50` = duty 1000 of 4000 [V]; display dims | display on FPC1 | TIM4 CH1 25 kHz, squared curve |
-| 9 | KeyLeds + POWER LED | Verified | 30.0 frames/s; 12-20 fix: frames ended after 1 us (stale DMA flag), now 722 us, POWER LED 26 of 26 bytes [V]; owner 12-20: pattern all lit (colours, walk, POWER LED) [V] | | TIM1 frame between scans, ch2 + ch6; `led walk` lights index 0-23 in turn |
+| 9 | KeyLeds + POWER LED | Verified | 30.0 frames/s; 12-20 fix: frames ended after 1 us (stale DMA flag), now 722 us, POWER LED 26 of 26 bytes [V]; owner 12-20: pattern all lit (colours, walk, POWER LED) [V]. Themes 12-20: 12 themes, 7 effects, default brand orange FF6B00, render 121-165 us a frame [V] | owner picks favourites; H417 sets the theme (link v2) | TIM1 frame between scans, ch2 + ch6; `led walk` lights index 0-23 in turn |
 | 4 | Sense | On board | 2.7 k groups/s, VDDA 3240 mV [V]; IN_PSU_V vs DMM open | input power, DMM | ADC injected on TIM1 CC4 (needs CC4E), VREFINT |
 | 5 | PowerKey on/off | Built | PWR_HOLD high on press, off at 4 s | input power, owner presses | short press needs input 19.5-25.5 V or 4.5-5.5 V |
 | 6 | PowerLed colours | On board | red with the panel's 2.46 V input reading [V]; colours at 5 / 24 V open | input power | yellow, pulsing yellow, red, blue, green |
