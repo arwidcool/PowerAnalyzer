@@ -4,6 +4,8 @@
 #include "App.h"
 
 #include "board/Clock.h"
+#include "board/Encoder.h"
+#include "board/Matrix.h"
 #include "board/Pins.h"
 #include "board_config.h"
 #include "board_info.h"
@@ -34,6 +36,8 @@ PA_COLD void addCommands()
     Console::begin();
     Console::add(Clock::cmds, Clock::kCmdCount);
     Console::add(Pins::cmds, Pins::kCmdCount);
+    Console::add(Matrix::cmds, Matrix::kCmdCount);
+    Console::add(Encoder::cmds, Encoder::kCmdCount);
     Console::add(Fault::cmds, Fault::kCmdCount);
 }
 
@@ -56,6 +60,8 @@ void task()
     Hal::dbgPoll();
     Console::task();
     Clock::task();
+    Matrix::task();
+    Encoder::task();
 }
 
 PA_COLD void haltSafe()   /* once, on a failed boot */

@@ -14,6 +14,6 @@ Rules
 - A const table over 1 KB needs `ALLOW` with a reason, a RAM buffer over 4 KB needs `ALLOW_RAM`.
 - Saved settings (later): the last flash pages, whole erase pages. Not assigned yet.
 
-Now (build 12-19, P1): flash 13.3 KB (20 %), RAM 4.9 KB (24 %) with the 2 KB stack. Biggest: debug TX ring 2 KB.
+Now (build 12-20 05:42, keys + encoder): RAM 5.4 KB (26 %) with the 2 KB stack. Biggest: debug TX ring 2 KB. Keys: event ring 64 B, per-key times 225 B.
 
 Documents: `CH32V203DS0.md`, `CH32FV2x_V3xRM.md`, `QingKeV4_Processor_Manual.md` in this folder; checks in `V203-CHECK.md`.

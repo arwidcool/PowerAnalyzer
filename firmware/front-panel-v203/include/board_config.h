@@ -48,6 +48,31 @@
 #define CFG_TICK_HZ               1000u   /* SysTick: millis() resolution */
 
 /* ============================================================ */
+/*  key matrix - board/Matrix.cpp                                */
+/*  5 x 5, no diodes, rows open-drain, columns internal pull-up  */
+/* ============================================================ */
+#define CFG_KEY_ROWS                 5u
+#define CFG_KEY_COLS                 5u
+#define CFG_KEY_COL_SHIFT           10u   /* KEY_COL1..5 = PB10..PB14, one read of GPIOB */
+#define CFG_KEY_DEBOUNCE_SCANS       2u   /* one row per 1 ms tick = 5 ms a scan; 2 equal scans = 10 ms (plan 5-10 ms) */
+#define CFG_KEY_GHOST_MAX            2u   /* no diodes: 3 or more keys down can show a phantom, new presses ignored */
+#define CFG_KEY_LONG_MS            600u   /* owner decision D6 (proposed) */
+#define CFG_KEY_REPEAT_START_MS    400u   /* D6 */
+#define CFG_KEY_REPEAT_MS           50u   /* D6 */
+#define CFG_KEY_EVENTS              32u   /* power of 2; full = event dropped and counted */
+#define CFG_KEY_NONE              0xFFu   /* matrix position with no key */
+
+/* ============================================================ */
+/*  encoder - board/Encoder.cpp, TIM3 encoder mode, PA6/PA7      */
+/* ============================================================ */
+#define CFG_ENC_COUNTS_PER_DETENT    4u   /* EC11: one full quadrature cycle a detent [I], `enc` shows the raw count */
+#define CFG_ENC_DIR                 (-1)  /* A on CH2, B on CH1 (swapped): sign so clockwise is positive [I] */
+#define CFG_ENC_FILTER             0xFu   /* ICxF: fDTS/32, N = 8 = 2 us at 125 MHz; the 10 k / 10 nF RC does the debounce */
+#define CFG_ENC_ACC_X4_MS           15u   /* detent sooner than this after the last: counts 4 (D6, proposed) */
+#define CFG_ENC_ACC_X2_MS           40u   /* sooner than this: counts 2 */
+#define CFG_ENC_SEND_MS              5u   /* PANEL_LINK.md: ENC frame at most every 5 ms */
+
+/* ============================================================ */
 /*  debug console - system/DbgUart_v203.cpp                      */
 /*  UART4 remapped: TX PA5 (H3 pin 5), RX PB5 (H3 pin 7)         */
 /*  DMA1 ch1 TX, ch8 RX: RM Table 11-5, CH32V20x_D6 [V by RM]    */
