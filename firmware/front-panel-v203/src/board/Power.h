@@ -24,6 +24,8 @@ public:
 
     /** POWER key event from the matrix (Matrix::Kind). */
     static void key(uint8_t kind, uint32_t ms);
+    /** One short press (key or console `power on|off`); false when the input cannot switch on. */
+    static bool press(uint32_t ms);
     /** STATE from the H417; Host::None when the link is lost. */
     static void host(Host s);
     static bool on();

@@ -1,5 +1,7 @@
 #include "board/Power.h"
 
+#include <string.h>
+
 #include "board/KeyLeds.h"
 #include "board/Matrix.h"
 #include "board/Pins.h"
@@ -26,12 +28,6 @@ bool             s_keysDark = true;
 
 PA_COLD_DATA const char *const kSt[]   = {"off", "on", "going down"};
 PA_COLD_DATA const char *const kHost[] = {"none", "good", "going down", "fault"};
-
-constexpr uint32_t scale(uint32_t rgb)   /* full colour to the POWER LED level */
-{
-    return (((rgb >> 16 & 0xFFu) * CFG_PWR_LED_BRIGHT / 255u) << 16) |
-           (((rgb >> 8 & 0xFFu) * CFG_PWR_LED_BRIGHT / 255u) << 8) | ((rgb & 0xFFu) * CFG_PWR_LED_BRIGHT / 255u);
-}
 
 void switchOff()
 {
@@ -63,7 +59,7 @@ void led()
     if (rgb != s_ledRgb || mode != s_ledMode) {
         s_ledRgb  = rgb;
         s_ledMode = mode;
-        KeyLeds::set(KeyLeds::kPower, scale(rgb), mode);
+        KeyLeds::set(KeyLeds::kPower, rgb, mode);   /* full colour: KeyLeds applies the curve and CFG_PWR_LED_BRIGHT */
     }
     const bool dark = s_host != Power::Host::Good;
     if (dark != s_keysDark) {
@@ -105,17 +101,26 @@ void Power::key(uint8_t kind, uint32_t ms)
         return;          /* already switched off while held */
     }
     s_notice = 1u;       /* short press */
+    press(ms);
+}
+
+/* One short press: off -> on when the input can carry it, on -> going down (the H417 acks, or the ack time ends).
+   The POWER key and the console `power on|off` both come here. Returns false when the input cannot switch on. */
+bool Power::press(uint32_t ms)
+{
     if (s_st == St::Off) {
         const Sense::Input in = Sense::input();
-        if (in == Sense::Input::Good || in == Sense::Input::Usb5V) {
-            Pins::setPowerHold(true);
-            s_st   = St::On;
-            s_onAt = ms;
+        if (in != Sense::Input::Good && in != Sense::Input::Usb5V) {
+            return false;
         }
+        Pins::setPowerHold(true);
+        s_st   = St::On;
+        s_onAt = ms;
     } else if (s_st == St::On) {
         s_st   = St::Going;
         s_goAt = ms;
     }
+    return true;
 }
 
 void Power::host(Host s)
@@ -146,8 +151,24 @@ void Power::task()
     led();
 }
 
-PA_COLD static void cmdPower(uint8_t, char **)
+PA_COLD static void cmdPower(uint8_t argc, char **argv)
 {
+    if (argc >= 2) {
+        const bool want = !strcmp(argv[1], "on");
+        if (!want && strcmp(argv[1], "off")) {
+            Debug::printf("  power on | power off\r\n");
+            return;
+        }
+        if (want == (s_st != St::Off)) {
+            Debug::printf("  already %s\r\n", kSt[(uint8_t)s_st]);
+            return;
+        }
+        if (!Power::press(millis())) {
+            Debug::printf("  refused: input %lu mV not good\r\n", (unsigned long)Sense::inMv());
+            return;
+        }
+        s_notice = 1u;   /* the H417 hears it as a short POWER press */
+    }
     Debug::printf("  %s  host %s  PWR_HOLD %s  in %lu mV  out %lu mV  LED %06lx m%u  key LEDs %s\r\n",
                   kSt[(uint8_t)s_st], kHost[(uint8_t)s_host], Pins::powerHold() ? "high" : "low",
                   (unsigned long)Sense::inMv(), (unsigned long)Sense::outMv(), (unsigned long)s_ledRgb,
@@ -155,6 +176,6 @@ PA_COLD static void cmdPower(uint8_t, char **)
 }
 
 PA_COLD_DATA const Console::Cmd Power::cmds[] = {
-    {"power", "POWER state, host state, PWR_HOLD, LED", cmdPower},
+    {"power", "POWER state; power on|off = a short POWER press", cmdPower},
 };
 const uint8_t Power::kCmdCount = sizeof(Power::cmds) / sizeof(Power::cmds[0]);

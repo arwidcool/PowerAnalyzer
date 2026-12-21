@@ -103,7 +103,7 @@
 #define CFG_PWR_FORCE_OFF_MS      4000u   /* hold while on: off at once */
 #define CFG_PWR_ACK_MS            3000u   /* short press while on: wait this long for the H417, then off */
 #define CFG_PD_TIMEOUT_MS         3000u   /* on, still 5 V after this: PD failed (pulsing yellow) */
-#define CFG_PWR_LED_BRIGHT          48u   /* 0-255 */
+#define CFG_PWR_LED_BRIGHT          48u   /* 0-255, light level after the colour curve (12-21: was applied before it and before the key brightness, so the LED was dark) */
 
 /* Watchdog (item 15): IWDG on LSI 40 kHz [I: datasheet typ, 30-60 kHz], /32, reload 625 = 0.5 s typ (0.33-0.67 s).
  * Fed once per App::task pass. Not stopped for the debugger: writing DBGMCU_CR (CSR 0x7C0) from the firmware left the

@@ -54,7 +54,7 @@ volatile bool     s_up;
 volatile bool     s_toLoader;   /* UPDATE frame: reset into the loader once the answer is out */
 bool              s_test;   /* `link inject`: frames from the console, replies kept for `link tx`, pin stays low */
 volatile uint32_t s_lastRxMs;
-volatile uint32_t s_frames, s_crcErr, s_lenErr, s_stale, s_txDrop, s_bytes;
+volatile uint32_t s_frames, s_crcErr, s_lenErr, s_stale, s_txDrop, s_bytes, s_txQueued, s_txSent;
 
 PA_COLD_DATA const uint32_t kColours[8] = {0xFFFFFFu, 0xFF0000u, 0x00FF00u, 0x0000FFu,
                                            0xFFB000u, 0x00FFFFu, 0xFF00FFu, 0xFF6B00u};
@@ -113,6 +113,7 @@ void send(uint8_t type, const uint8_t *payload, uint8_t n)
             s_tx[(s_txHead + i) & (CFG_LINK_TX_BUF - 1u)] = f[i];
         }
         s_txHead += len;
+        s_txQueued++;
         kick();
     }
     Hal::irqRestore(m);
@@ -337,6 +338,7 @@ extern "C" void DMA1_Channel4_IRQHandler(void)
 {
     DMA1->INTFCR = Dma::all(kTx);
     s_txTail += s_txChunk;
+    s_txSent += s_txChunk;
     s_txChunk = 0u;
     kick();
 }
@@ -449,10 +451,13 @@ PA_COLD static void cmdLink(uint8_t argc, char **argv)
         s_txTail = s_txHead;
         return;
     }
-    Debug::printf("  %s%s  frames %lu  bytes %lu  crc err %lu  len err %lu  stale %lu  tx drop %lu  last rx %lu ms ago\r\n",
+    Debug::printf("  %s%s  frames %lu  bytes %lu  crc err %lu  len err %lu  stale %lu  tx drop %lu  last rx %lu ms ago\r\n"
+                  "  tx frames %lu  tx bytes sent %lu  pending %lu  USART1 STATR 0x%02x CTLR1 0x%04x CTLR3 0x%02x  ch4 CFGR 0x%04x CNTR %u\r\n",
                   s_up ? "up" : "down", s_test ? " (test)" : "", (unsigned long)s_frames, (unsigned long)s_bytes, (unsigned long)s_crcErr,
                   (unsigned long)s_lenErr, (unsigned long)s_stale, (unsigned long)s_txDrop,
-                  (unsigned long)msSince(s_lastRxMs));
+                  (unsigned long)msSince(s_lastRxMs), (unsigned long)s_txQueued, (unsigned long)s_txSent,
+                  (unsigned long)(s_txHead - s_txTail), (unsigned)USART1->STATR, (unsigned)USART1->CTLR1,
+                  (unsigned)USART1->CTLR3, (unsigned)Dma::ch(kTx)->CFGR, (unsigned)Dma::ch(kTx)->CNTR);
 }
 
 PA_COLD_DATA const Console::Cmd Link::cmds[] = {

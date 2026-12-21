@@ -203,9 +203,9 @@ const uint8_t kGamma[256] = {
     218, 220, 223, 225, 227, 230, 232, 235, 237, 240, 242, 245, 247, 250, 252, 255,
 };
 
-void channels(const Led &l, uint32_t ms, uint32_t out[3])
+void channels(const Led &l, uint32_t ms, uint32_t out[3], uint32_t bright)
 {
-    const uint32_t k = modeLevel(l.mode, ms) * s_bright;   /* 0..65536 */
+    const uint32_t k = modeLevel(l.mode, ms) * bright;   /* 0..65536 */
     out[0]           = kGamma[(l.rgb >> 8) & 0xFFu] * k >> 16;
     out[1]           = kGamma[(l.rgb >> 16) & 0xFFu] * k >> 16;
     out[2]           = kGamma[l.rgb & 0xFFu] * k >> 16;
@@ -238,7 +238,7 @@ void build(uint32_t ms)
         } else if (l.mode == KeyLeds::Off && s_theme.fx != FxNone) {
             l = Led{themeColour(i, ms), KeyLeds::Steady};
         }
-        channels(l, ms, ch[i]);
+        channels(l, ms, ch[i], s_bright);
         sum += ch[i][0] + ch[i][1] + ch[i][2];
     }
     /* Chain current cap: every channel step costs CFG_LED_MA_PER_CH / 255 mA [I: SK6812 datasheet class value]. */
@@ -249,7 +249,7 @@ void build(uint32_t ms)
         encode(&s_keyBits[i * kBits], ch[i], scale);
     }
     uint32_t pc[3];
-    channels(s_pwr, ms, pc);
+    channels(s_pwr, ms, pc, CFG_PWR_LED_BRIGHT);   /* its own level, once: not the key brightness */
     encode(s_pwrBits, pc, 256u);
     s_buildUs = micros() - t0;
 }
