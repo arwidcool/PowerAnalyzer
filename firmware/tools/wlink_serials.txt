@@ -1,0 +1,3 @@
+# board  link USB serial  core misa   OpenOCD config (check attach)
+h417   818B8F060626  0x40901127  wch-riscv.cfg
+panel  66428F06EBDF  0x40901105  wch-riscv.cfg

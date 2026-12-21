@@ -84,6 +84,11 @@ Same structure as the Water Meter firmware projects:
 ## Rules
 
 - **Never flash without the owner's OK.** Build only, unless told.
+- **Two WCH-LinkEs, both plugged in (12-21).** Every flash, rescue and reset script picks its board's link by USB
+  serial (`firmware/tools/wlink.sh`, table `firmware/tools/wlink_serials.txt`) and checks the core (misa) before
+  writing. WCH's OpenOCD ignores `wlink_set_index` past 0, so the scripts use the copy in `D:/pio-build/openocd-wlink`
+  with our `WCHLinkDll.dll` (`firmware/tools/wlink_shim/`, rebuild with its `build.bat` after a PlatformIO update).
+  Never call OpenOCD or the WCH DLL scripts by hand with a guessed index.
 - **The programmer drives reset.** Net `RST` is on H1 pin 6, so the WCH-LinkE resets the board: OpenOCD `init` + `reset run`.
   Never ask the owner to press reset.
 - **Lock-out rescue.** If OpenOCD says `WCH-Link failed to connect with riscvchip` after a flash, run

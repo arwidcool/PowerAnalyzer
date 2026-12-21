@@ -31,10 +31,27 @@ def pack(*_args, **_kwargs):
     print(image_pack.pack(env.subst("$BUILD_DIR/${PROGNAME}.elf"), v5f_elf, env.subst("$BUILD_DIR"))[1])
 
 
+WLINK_OCD = "D:/pio-build/openocd-wlink/bin/openocd.exe"   # ../../tools/wlink_shim/build.bat
+
+
+def pick_link(*_args, **_kwargs):
+    """The H417's own WCH-LinkE by its USB serial (../../tools/wlink.sh), so the panel's can stay plugged in."""
+    sh = os.path.join(env.subst("$PROJECT_DIR"), "..", "tools", "wlink.sh").replace("\\", "/")
+    r = subprocess.run(["bash", sh, "pick", "h417"], capture_output=True, text=True, stdin=subprocess.DEVNULL,
+                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    if r.returncode != 0 or not r.stdout.strip().isdigit():
+        print((r.stderr or r.stdout).strip() or "wlink: no H417 link")
+        env.Exit(1)
+    env["ENV"]["WCH_LINK_INDEX"] = r.stdout.strip()
+    print("wlink: h417 on link index %s" % r.stdout.strip())
+
+
 env.AddPostAction("checkprogsize", build_v5f)   # runs on every build, even when V3F is up to date
 env.AddPostAction("checkprogsize", pack)
 env.AddPreAction("upload", build_v5f)
 env.AddPreAction("upload", pack)
+env.AddPreAction("upload", pick_link)
+env.Replace(UPLOADER=WLINK_OCD)
 
 flags = list(env["UPLOADERFLAGS"])
 one = "program {$SOURCE} verify reset"

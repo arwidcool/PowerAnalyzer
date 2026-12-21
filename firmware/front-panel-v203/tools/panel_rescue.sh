@@ -10,10 +10,12 @@
 set -u
 cd "$(dirname "$0")/.."
 PORT=${1:-${SMU_PANEL_PORT:-COM7}}
-B=$HOME/.platformio/packages/tool-openocd-riscv-wch
+# The panel's own WCH-LinkE by its serial (no attach check: a locked-out chip fails it), ../tools/wlink.sh
+. ../tools/wlink.sh; wlink_use_serial panel || { echo "NO PANEL LINK"; exit 1; }
+B="$WLINK_OCD"
 echo "== 1 erase by RST pin"
 ( cd ../main-h417/tools && /c/Windows/SysWOW64/WindowsPowerShell/v1.0/powershell.exe -NoProfile -ExecutionPolicy Bypass \
-    -File wch_erase_rst.ps1 -Chip 5 < /dev/null ) || { echo "ERASE FAILED"; exit 1; }
+    -File wch_erase_rst.ps1 -Index "$WCH_LINK_INDEX" -Chip 5 < /dev/null ) || { echo "ERASE FAILED"; exit 1; }
 echo "== 2 attach"
 OUT=$("$B/bin/openocd" -c "debug_level 1" -s "$B/bin" -s "$B/scripts" -f wch-riscv.cfg \
     -c "gdb_port disabled; tcl_port disabled; telnet_port disabled" -c init -c halt -c "mdw 0x00000000 1" -c shutdown < /dev/null 2>&1)

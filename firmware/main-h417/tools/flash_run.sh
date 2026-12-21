@@ -41,7 +41,9 @@ W5="$(echo "$PACK" | tr -d '\r' | sed -n 1p)"; W3="$(echo "$PACK" | tr -d '\r' |
 [ -f "$W5" ] && [ -f "$W3" ] || { echo "REFUSED: image_pack made no files" >&2; exit 3; }
 echo "writes: $W5, $W3"
 [ "${FLASH_CHECK_ONLY:-}" = 1 ] && exit 0
-B=~/.platformio/packages/tool-openocd-riscv-wch
+# The H417's own WCH-LinkE by its USB serial, so the panel's can stay plugged in (../../tools/wlink.sh).
+. "$HERE/../../tools/wlink.sh"; wlink_use h417 || { echo "REFUSED: no H417 link" >&2; exit 3; }
+B="$WLINK_OCD"
 OCD() { "$B/bin/openocd.exe" -c "debug_level 1" -s "$B/bin" -s "$B/scripts" -f wch-dual-core.cfg \
         -c "gdb_port disabled; tcl_port disabled; telnet_port disabled" -c init "$@" -c shutdown < /dev/null 2>&1; }
 OCD -c halt -c "program $W5 verify" -c "program $W3 verify" | grep -E "Verified|Error"

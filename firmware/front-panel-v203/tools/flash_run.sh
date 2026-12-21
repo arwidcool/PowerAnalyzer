@@ -35,7 +35,9 @@ if [ ! -f "$HEX" ] || [ -n "$NEWER" ]; then
     echo "panel_full.hex is missing or older than ${NEWER:-the build}: pio run -e panel_v203 first"; exit 1
 fi
 
-OCD=$HOME/.platformio/packages/tool-openocd-riscv-wch
+# The panel's own WCH-LinkE by its USB serial, so the H417's can stay plugged in (../../tools/wlink.sh).
+. ../tools/wlink.sh; wlink_use panel || { echo "FLASH REFUSED: no panel link"; exit 3; }
+OCD="$WLINK_OCD"
 "$OCD/bin/openocd" -c "debug_level 1" -s "$OCD/bin" -s "$OCD/scripts" -f wch-riscv.cfg \
     -c "gdb_port disabled; tcl_port disabled; telnet_port disabled" -c init -c "reset halt" \
     -c "program $HEX verify" -c shutdown < /dev/null || { echo "FLASH FAILED"; exit 1; }

@@ -7,13 +7,15 @@
 set -u
 HERE="$(cd "$(dirname "$0")" && pwd)"
 V5F="${1:-D:/pio-build/known-good/main_v5f.elf}"; V3F="${2:-D:/pio-build/known-good/main_v3f.elf}"; PORT="${3:-COM17}"
-B=~/.platformio/packages/tool-openocd-riscv-wch
+# The H417's own WCH-LinkE by its serial (no attach check: a locked-out chip fails it), ../../tools/wlink.sh
+. "$HERE/../../tools/wlink.sh"; wlink_use_serial h417 || { echo "NO H417 LINK"; exit 1; }
+B="$WLINK_OCD"
 OCD() { "$B/bin/openocd.exe" -c "debug_level 1" -s "$B/bin" -s "$B/scripts" -f wch-dual-core.cfg \
         -c "gdb_port disabled; tcl_port disabled; telnet_port disabled" -c init "$@" -c shutdown < /dev/null 2>&1; }
 PACK="$(python "$HERE/image_pack.py" "$V3F" "$V5F" D:/pio-build/PowerAnalyzer-main-h417/flash)" || { echo "IMAGE PACK FAILED"; exit 1; }
 W5="$(echo "$PACK" | tr -d '\r' | sed -n 1p)"; W3="$(echo "$PACK" | tr -d '\r' | sed -n 2p)"
 echo "== 1 erase by RST pin"
-( cd "$HERE" && /c/Windows/SysWOW64/WindowsPowerShell/v1.0/powershell.exe -NoProfile -ExecutionPolicy Bypass -File wch_erase_rst.ps1 < /dev/null ) || { echo "ERASE FAILED"; exit 1; }
+( cd "$HERE" && /c/Windows/SysWOW64/WindowsPowerShell/v1.0/powershell.exe -NoProfile -ExecutionPolicy Bypass -File wch_erase_rst.ps1 -Index "$WCH_LINK_INDEX" < /dev/null ) || { echo "ERASE FAILED"; exit 1; }
 echo "== 2 attach"
 OUT=$(OCD -c halt -c "mdw 0x00000000 1" -c "mdw 0x00020000 1"); echo "$OUT" | grep -E "0x000|rror"
 echo "$OUT" | grep -q "e339e339" || { echo "NOT ERASED OR NO ATTACH"; exit 1; }

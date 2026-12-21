@@ -1,0 +1,7 @@
+LIBRARY WCHLinkDll
+EXPORTS
+    CH375OpenDevice
+    CH375CloseDevice
+    CH375SetTimeout
+    CH375ReadEndP
+    CH375WriteEndP

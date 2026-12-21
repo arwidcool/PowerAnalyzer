@@ -7,7 +7,7 @@ for M in "$@"; do
   L=$TEMP/margin_$M.txt; rm -f $L
   bash tools/flash_run.sh $P/test_soak_v5f/firmware.elf $P/test_soak_noguard/firmware.elf 1 > /dev/null 2>&1
   python tools/serlive.py COM17 $((RUN + 30)) $L > /dev/null 2>&1 & SP=$!; sleep 1
-  ( cd tools && /c/Windows/SysWOW64/WindowsPowerShell/v1.0/powershell.exe -NoProfile -ExecutionPolicy Bypass -File wch_rst.ps1 < /dev/null > /dev/null )
+  ( . ../tools/wlink.sh && wlink_use h417 > /dev/null && cd tools && /c/Windows/SysWOW64/WindowsPowerShell/v1.0/powershell.exe -NoProfile -ExecutionPolicy Bypass -File wch_rst.ps1 -Index "$WCH_LINK_INDEX" < /dev/null > /dev/null )
   sleep 12
   if ! grep -q "V5F load on" $L; then kill $SP 2>/dev/null; echo "$M NO START: $(grep -E 'V5F [0-9]+ MHz|stage' $L | tail -1)"; exit 1; fi
   echo "$M started: $(grep -E 'V5F [0-9]+ MHz' $L)"

@@ -36,6 +36,7 @@ file. Never upload the firmware image alone. Update over a serial port: `python 
 
 ## Bench
 
-Flash only with the owner's OK: `bash tools/flash_run.sh build COMx`. Only the panel's WCH-LinkE may be plugged in
-(OpenOCD cannot pick a LinkE by serial). Results go into `docs/bringup/FP-run-log.md`, RESULTS.md, SMU/WORKLOG.md
+Flash only with the owner's OK: `bash tools/flash_run.sh build COMx`. Both WCH-LinkEs may stay plugged in (12-21):
+the scripts pick the panel's by its USB serial (`../tools/wlink.sh`, `../tools/wlink_serials.txt`) and check the
+core before writing. Never call OpenOCD or the WCH DLL scripts by hand with a guessed index. Results go into `docs/bringup/FP-run-log.md`, RESULTS.md, SMU/WORKLOG.md
 and SMU/NUMBERS.md the same turn.
