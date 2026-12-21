@@ -144,11 +144,12 @@
 #define CFG_TIM4_HZ              25000u
 
 /* Buzzer (item 10, owner 12-20: TIM2 is the buzzer's alone). TIM2 CH3 PWM; CC4 fires a DMA burst (ch7) each period
- * that loads ATRLR (pitch) and CH3CVR (volume as duty). PSC 3: 25 MHz count, periods from 400 Hz up. */
-#define CFG_BUZ_PSC                  3u
+ * that loads ATRLR (pitch) and CH3CVR (volume as duty). PSC 7: 12.5 MHz count, periods from 200 Hz up (owner 12-21:
+ * the chosen boot jingles go down to G#3, 208 Hz). */
+#define CFG_BUZ_PSC                  7u
 #define CFG_DMA_BUZ_CH               7u   /* TIM2_CH4, RM Table 11-5 */
 #define CFG_BUZ_HALF_PERIODS        48u   /* periods per half buffer: 12-48 ms of sound per refill */
-#define CFG_BUZ_MIN_HZ             400u   /* 25 MHz count, 16-bit ARR: 381 Hz is the floor */
+#define CFG_BUZ_MIN_HZ             200u   /* 12.5 MHz count, 16-bit ARR: 191 Hz is the floor */
 #define CFG_BUZ_MAX_HZ            8000u
 #define CFG_BUZ_TONE_MIN_MS        10u   /* one tone, console and link SOUND */
 #define CFG_BUZ_TONE_MAX_MS      5000u

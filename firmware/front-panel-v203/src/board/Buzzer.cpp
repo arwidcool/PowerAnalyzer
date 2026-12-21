@@ -30,7 +30,7 @@ constexpr uint16_t kBufWords = 2u * kHalf * kWords;
 constexpr uint16_t kOc3Pwm1  = 0x0060u;      /* OC3M = 110, CHCTLR2 bits 4-6 */
 constexpr uint32_t kHtie     = 1u << 2;
 constexpr uint32_t kP16      = 1u << 8, kM16 = 1u << 10;
-constexpr uint16_t kIdleArr  = 2499u;        /* 100 us at 25 MHz: the silent lead-in period */
+constexpr uint16_t kIdleArr  = 2499u;        /* 200 us at 12.5 MHz: the silent lead-in period */
 
 volatile uint16_t s_buf[kBufWords];
 
@@ -477,6 +477,38 @@ const Buzzer::Note kJ14[] = {  /* 14 Source Measure Stream: C#5 and F#5 as "Powe
     {740,   590,  30, 0, 520, 245, 170, 0, 10, 50, 100},
 };
 struct Jingle { const Buzzer::Note *n; uint8_t count; const char *name; };
+const Buzzer::Note kJ15[] = {  /* 15 = page 47 Slow Roll (owner 12-21): 37 with the 11-note roll at half speed, chord swell,
+ * glide G#3 to C#4, B minor then F# minor (amen), 4.91 s. Notes down to 208 Hz: needs PSC 7. */
+    {0, 60, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+    {208, 52, 0, 6, 30, 200, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+    {0, 28, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+    {220, 52, 0, 6, 30, 200, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+    {0, 28, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+    {247, 52, 0, 6, 30, 200, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+    {0, 28, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+    {277, 52, 0, 6, 30, 200, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+    {0, 28, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+    {294, 52, 0, 6, 30, 200, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+    {0, 28, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+    {349, 52, 0, 6, 30, 222, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+    {0, 28, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+    {370, 52, 0, 6, 30, 222, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+    {0, 28, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+    {415, 52, 0, 6, 30, 222, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+    {0, 28, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+    {440, 52, 0, 6, 30, 222, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+    {0, 28, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+    {494, 52, 0, 6, 30, 222, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+    {0, 28, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+    {554, 290, 0, 6, 270, 225, 140, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+    {370, 450, 0, 440, 0, 140, 255, 0, 0, 0, 0, 45, 3, 7, 0, 0},
+    {370, 450, 0, 0, 440, 140, 255, 0, 0, 0, 0, 45, 3, 7, 0, 0},
+    {0, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+    {277, 1000, 980, 40, 0, 215, 255, 208, 0, 0, 0, 0, 0, 0, 0, 0},
+    {247, 700, 0, 0, 0, 215, 230, 0, 0, 0, 0, 45, 3, 7, 0, 0},
+    {277, 1150, 0, 0, 950, 194, 150, 0, 0, 0, 0, 45, 5, 8, 0, 0},
+};
+
 const Jingle kJingles[] = {
     {kJ1, sizeof(kJ1) / sizeof(kJ1[0]), "arpeggio  E6 G#6 B6 E7, 1.6 s"},
     {kJ2, sizeof(kJ2) / sizeof(kJ2[0]), "chime     B6 E7, 1.5 s"},
@@ -492,6 +524,7 @@ const Jingle kJingles[] = {
     {kJ12, sizeof(kJ12) / sizeof(kJ12[0]), "boot signal    low: letter notes, chord swell, line, tagline, 4.2 s"},
     {kJ13, sizeof(kJ13) / sizeof(kJ13[0]), "boot glint     low: scoop, soft A5, line into chord, 4.2 s"},
     {kJ14, sizeof(kJ14) / sizeof(kJ14[0]), "boot SMS       low: two notes, swell, line, tagline turns major, 4.2 s"},
+    {kJ15, sizeof(kJ15) / sizeof(kJ15[0]), "boot 47        slow roll, swell, glide, Bm to F#m amen, 4.9 s"},
 };
 constexpr uint8_t kJingleCount = sizeof(kJingles) / sizeof(kJingles[0]);
 
