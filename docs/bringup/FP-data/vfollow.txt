@@ -1,0 +1,23 @@
+> k1 0 |   K1 open (RELAY_CTRL low), discharge off, setpoint 0.000 V | >
+> vout 0 |   vout 0.000 V -> VSET code 0, ramps at 1.000 V/ms | >
+> en lmr 1 |   EN_LMR high (buck on), PG_LMR low, EN_COS low (LDO off) | >  |   PG_LMR HIGH, 10 ms after EN_LMR went high
+> iset ma 100 |   ISET code 265  expect ISET 0.161743 V  CC_REF 0.088877 V  (DAC reads 265) | >
+> a
+> dc 3 | >   IN3 LDO_VOLT    code   310  0.011825 V  OUT+ 0.076 V | adc 4 | >   IN4 PSU_VMON    code 52270  1.993942 V  24 V in 23.929
+> en cos 1 |   self-test first, LDO on if it passes | >   LDO on at VSET 0, checking the OUT+ buffer |  |   self-test PASS, LDO on
+> adc 3 | >   IN3 LDO_VOLT    code   154  0.005874 V  OUT+ 0.037 V
+> vset raw 4413 |   VSET ramping 0 -> 4413 (418 codes / 100 us)  expect 0.168342 V  (writes 1226, held near OUT+ 0 times, SCK 12500 kHz) | >
+> adc 3 | >   IN3 LDO_VOLT    code  4079  0.155601 V  OUT+ 1.009 V
+> vset raw 8602 |   VSET ramping 4413 -> 8602 (418 codes / 100 us)  expect 0.328140 V  (writes 1503, held near OUT+ 0 times, SCK 12500 kHz) | >
+> adc 3 | >   IN3 LDO_VOLT    code  8114  0.309524 V  OUT+ 2.008 V
+> vset raw 21171 |   VSET ramping 8602 -> 21171 (418 codes / 100 us)  expect 0.807609 V  (writes 1780, held near OUT+ 0 times, SCK 12500 kHz) | >
+> adc 3 | >   IN3 LDO_VOLT    code 20238  0.772018 V  OUT+ 5.009 V
+> vset raw 0 |   VSET ramping 21171 -> 0 (418 codes / 100 us)  expect 0.000000 V  (writes 2106, held near OUT+ 0 times, SCK 12500 kHz) | >
+> adc 3 | >   IN3 LDO_VOLT    code   150  0.005722 V  OUT+ 0.036 V
+> faults |   live   : none |   counts : fonts=1  |   log    : 0 entries | >
+> spi |   SPI2  idle, lent to acq  transfers 2159  errors 0  recovered 0 | >
+> vout 0 |   vout 0.000 V -> VSET code 0, ramps at 1.000 V/ms | >
+> k1 0 |   K1 open (RELAY_CTRL low), discharge off, setpoint 0.000 V, OUT+ 0.036 V | >
+> en cos 0 |   EN_LMR high (buck on), PG_LMR high, EN_COS low (LDO off) | >
+> en lmr 0 |   EN_LMR low (buck off), PG_LMR low, EN_COS low (LDO off) | >  |   PG_LMR LOW, 0 ms after EN_LMR went low
+> a

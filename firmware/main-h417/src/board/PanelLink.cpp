@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "pa_age.h"
 #include "pa_cold.h"
 #include "panel_crc.h"
 #include "shared_mailbox.hpp"
@@ -75,7 +76,8 @@ uint8_t           s_tx[CFG_PANEL_TX_MAX + 4u];   /* SOF, length, type + payload,
 bool              s_txBusy;
 volatile uint32_t s_uartErr;            /* framing, noise, overrun, counted by the interrupt */
 uint8_t           s_seen;               /* ring write index at the last parse */
-uint32_t          s_partialAt;
+uint32_t          s_partialAt;          /* when the half frame was first seen; valid while s_partial */
+bool              s_partial;
 bool              s_open;
 
 Link     s_link;
@@ -97,6 +99,13 @@ uint32_t s_epoch, s_epochMs;
 bool     s_epochOk;
 
 uint32_t s_nRx, s_nBad, s_nTx, s_nKey;
+volatile uint8_t s_idleWr[16];          /* the DMA write index at each idle-line interrupt, for `panel raw` */
+volatile uint8_t s_idleN;
+uint32_t s_nBadWhy[3];                  /* bad frames by cause: length, CRC, cut off */
+uint8_t  s_badRaw[3][24];               /* the ring from the SOF, at the last bad frame of each cause */
+uint16_t s_badGot[3], s_badWant[3];     /* CRC cause: the CRC received and the one computed */
+
+void noteBad(uint8_t why, uint8_t rd, uint16_t got, uint16_t want);   /* below, after the ring */
 uint8_t  s_lastKind, s_lastId;
 int8_t   s_lastVal;
 
@@ -442,13 +451,23 @@ PA_COLD void gotFrame(uint8_t type, const uint8_t *p, uint8_t n, uint32_t now)
 }
 
 /* One pass over the ring: every complete frame is handled. Resync by dropping one byte at a time. */
+void noteBad(uint8_t why, uint8_t rd, uint16_t got, uint16_t want)   /* a record for `panel raw`, not a mask */
+{
+    s_nBadWhy[why]++;
+    for (uint8_t i = 0u; i < sizeof s_badRaw[0]; i++) {
+        s_badRaw[why][i] = s_rx[(uint8_t)(rd + i)];
+    }
+    s_badGot[why]  = got;
+    s_badWant[why] = want;
+}
+
 void parse(uint32_t now)
 {
     const uint8_t wr = (uint8_t)(CFG_PANEL_RX_RING - Dma2::ch(kRxCh)->CNTR);
     for (;;) {
         const uint8_t have = (uint8_t)(wr - s_rd);
         if (have == 0u) {
-            s_partialAt = 0u;
+            s_partial = false;
             return;
         }
         if (s_rx[s_rd] != kSof) {
@@ -460,6 +479,7 @@ void parse(uint32_t now)
         }
         const uint8_t len = s_rx[(uint8_t)(s_rd + 1u)];   /* type + payload */
         if (len < 1u || len > CFG_PANEL_PAYLOAD_MAX) {
+            noteBad(0u, s_rd, 0u, 0u);
             s_nBad++;
             s_rd++;
             continue;
@@ -473,20 +493,26 @@ void parse(uint32_t now)
         }
         const uint16_t got = (uint16_t)(s_rx[(uint8_t)(s_rd + 2u + len)] | ((uint16_t)s_rx[(uint8_t)(s_rd + 3u + len)] << 8));
         if (crc16(f, (uint32_t)len + 1u) != got) {
+            noteBad(1u, s_rd, got, crc16(f, (uint32_t)len + 1u));
             s_nBad++;
             s_rd++;
             continue;
         }
         s_rd = (uint8_t)(s_rd + len + 4u);
+        s_partial = false;   /* the next half frame gets its own stamp */
         s_nRx++;
         s_lastRx = now;
         gotFrame(f[1], &f[2], (uint8_t)(len - 1u), now);
     }
     /* a frame is half there */
-    if (s_partialAt == 0u) {
-        s_partialAt = now | 1u;
-    } else if (now - s_partialAt > CFG_PANEL_PARTIAL_MS) {
-        s_partialAt = 0u;
+    /* 12-21: was `now | 1` as the stamp with 0 meaning none: an even `now` stored a stamp 1 ms ahead, the next pass in
+     * the same ms read an age of 2^32 - 1 and dropped every frame still landing (every STATUS, 15 bytes) as cut off. */
+    if (!s_partial) {
+        s_partial   = true;
+        s_partialAt = millis();
+    } else if (msSince(s_partialAt) > CFG_PANEL_PARTIAL_MS) {
+        s_partial = false;
+        noteBad(2u, s_rd, 0u, 0u);
         s_nBad++;
         s_rd++;
     }
@@ -851,8 +877,30 @@ PA_COLD void cmdPanel(uint8_t argc, char **argv)
         Debug::printf("  panel update\r\n");
         return;
     }
+    if (argc == 2u && strcmp(argv[1], "raw") == 0) {   /* the last bad frame of each cause, raw from the SOF */
+        static const char *const kWhy[] = {"length", "crc", "cut off"};
+        for (uint8_t w = 0u; w < 3u; w++) {
+            Debug::printf("  %s %lu  got %04x want %04x :", kWhy[w], (unsigned long)s_nBadWhy[w], (unsigned)s_badGot[w],
+                          (unsigned)s_badWant[w]);
+            for (uint8_t i = 0u; i < sizeof s_badRaw[0]; i++) {
+                Debug::printf(" %02x", (unsigned)s_badRaw[w][i]);
+            }
+            Debug::print("\r\n");
+        }
+        const uint8_t n0 = s_idleN, wr = (uint8_t)(CFG_PANEL_RX_RING - Dma2::ch(kRxCh)->CNTR);
+        Debug::printf("  wr %u, idle at:", (unsigned)wr);
+        for (uint8_t i = 16u; i > 0u; i--) {
+            Debug::printf(" %u", (unsigned)s_idleWr[(uint8_t)(n0 - i) & 15u]);
+        }
+        Debug::print("\r\n  last 64:");
+        for (uint8_t i = 64u; i > 0u; i--) {
+            Debug::printf(" %02x", (unsigned)s_rx[(uint8_t)(wr - i)]);
+        }
+        Debug::print("\r\n");
+        return;
+    }
     if (argc >= 2u) {
-        Debug::printf("  panel [led|bl|rtc|theme|bright|vol|fan|sound|update|loop]\r\n");
+        Debug::printf("  panel [led|bl|rtc|theme|bright|vol|fan|sound|update|loop|raw]\r\n");
         return;
     }
     static const char *const kLink[] = {"down", "hello sent", "up", "updating"};
@@ -913,6 +961,8 @@ extern "C" void USART2_IRQHandler(void)
 {
     const uint16_t st = USART2->STATR;
     (void)USART2->DATAR;
+    s_idleWr[s_idleN & 15u] = (uint8_t)(CFG_PANEL_RX_RING - Dma2::ch(kRxCh)->CNTR);
+    s_idleN                 = (uint8_t)(s_idleN + 1u);
     if (st & (USART_STATR_PE | USART_STATR_FE | USART_STATR_NE | USART_STATR_ORE)) {
         s_uartErr = s_uartErr + 1u;
     }
@@ -971,7 +1021,7 @@ void task()   /* hot: every main-loop pass, with schedule() and txIdle() */
     }
     const uint32_t now = millis();
     const uint8_t  wr  = (uint8_t)(CFG_PANEL_RX_RING - Dma2::ch(kRxCh)->CNTR);
-    if (wr != s_seen || (s_partialAt != 0u && now - s_partialAt > CFG_PANEL_PARTIAL_MS)) {
+    if (wr != s_seen || (s_partial && msSince(s_partialAt) > CFG_PANEL_PARTIAL_MS)) {
         s_seen = wr;
         parse(now);   /* bytes are used as they land; a frame that stopped half way is dropped */
     }
@@ -1112,7 +1162,7 @@ PA_COLD bool update(bool badCrc)
 PA_COLD bool updating() { return s_upd != Upd::Off; }
 
 PA_COLD_DATA const Console::Cmd cmds[] = {
-    {"panel", "panel [led|bl|rtc|theme|bright|vol|fan|sound|update|loop]: front panel", cmdPanel},
+    {"panel", "panel [led|bl|rtc|theme|bright|vol|fan|sound|update|loop|raw]: front panel", cmdPanel},
 };
 const uint8_t kCmdCount = (uint8_t)(sizeof(cmds) / sizeof(cmds[0]));
 

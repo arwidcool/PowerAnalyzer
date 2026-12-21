@@ -37,7 +37,13 @@ WLINK_OCD = "D:/pio-build/openocd-wlink/bin/openocd.exe"   # ../../tools/wlink_s
 def pick_link(*_args, **_kwargs):
     """The H417's own WCH-LinkE by its USB serial (../../tools/wlink.sh), so the panel's can stay plugged in."""
     sh = os.path.join(env.subst("$PROJECT_DIR"), "..", "tools", "wlink.sh").replace("\\", "/")
-    r = subprocess.run(["bash", sh, "pick", "h417"], capture_output=True, text=True, stdin=subprocess.DEVNULL,
+    # Git Bash by path: plain "bash" from VS Code is WSL's, which cannot open G: paths (owner 12-21).
+    git_bash = next((b for b in (r"C:\Program Files\Git\bin\bash.exe", r"C:\Program Files (x86)\Git\bin\bash.exe")
+                     if os.path.isfile(b)), None)
+    if git_bash is None:
+        print("wlink: Git Bash not found (C:\\Program Files\\Git\\bin\\bash.exe)")
+        env.Exit(1)
+    r = subprocess.run([git_bash, sh, "pick", "h417"], capture_output=True, text=True, stdin=subprocess.DEVNULL,
                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     if r.returncode != 0 or not r.stdout.strip().isdigit():
         print((r.stderr or r.stdout).strip() or "wlink: no H417 link")
