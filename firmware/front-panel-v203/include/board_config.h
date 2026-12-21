@@ -65,17 +65,20 @@
 #define CFG_KEY_READ_EIGHTHS         7u   /* columns read at 7/8 of the step: 324 us after the rows changed */
 #define CFG_DMA_KEY_ROWS_CH          2u   /* TIM1_CH1, RM Table 11-5 (also the LED data channel) */
 #define CFG_DMA_KEY_COLS_CH          3u   /* TIM1_CH2 */
-/* Key LEDs + POWER LED (items 9, 6): SK6812MINI-EA, frames on TIM1 between key scans. Bit times: SK6812 class
- * values (T0H 0.3 us, T1H 0.6 us, 1.25 us bit) [I: datasheet to check, FIRMWARE-LIST 'Not verified']. */
+/* Key LEDs + POWER LED (items 9, 6): SK6812MINI-EA, frames on TIM1 between key scans. Bit times from the OPSCO
+ * SK6812MINI-EA datasheet rev B/2 (LCSC C5378731) p.7: bit period 1.2 us min, T0H 0.20-0.40 us (typ 0.30),
+ * T1H 0.70-1.00 us (typ 0.90), reset low > 200 us. 12-21: T1H was 0.6 us, under the 0.70 minimum, so LEDs read
+ * some 1 bits as 0 (POWER LED: white showed green, blue showed dim red). */
 #define CFG_DMA_PWR_LED_CH           6u   /* TIM1_CH3, RM Table 11-5 */
 #define CFG_LED_BIT_HZ          800000u
 #define CFG_LED_T0H_NS             300u
-#define CFG_LED_T1H_NS             600u
+#define CFG_LED_T1H_NS             900u
 #define CFG_LED_BRIGHT_DEFAULT      32u   /* 0-255; owner 12-21: 64 too bright */
 #define CFG_LED_CHAIN_MA           500u   /* key chain current cap (FIRMWARE-LIST item 9) */
 #define CFG_LED_MA_PER_CH           12u   /* one colour channel at full [I] */
 #define CFG_LED_ANIM_MS             33u   /* frame period while a LED blinks or pulses: 30 fps */
 #define CFG_LED_PULSE_MS          2000u
+#define CFG_LED_SLOW_PULSE_MS     4000u   /* POWER LED standby, input good (owner 12-21: slow green pulse) */
 #define CFG_LED_WALK_MS            500u
 /* Themes and effects (owner 12-20): shown on every key LED not set on its own. */
 #define CFG_LED_FX_FLOOR            16u   /* breathe and drift never go fully dark (of 256) */

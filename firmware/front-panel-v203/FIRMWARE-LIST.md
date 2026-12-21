@@ -63,7 +63,7 @@ Each item: module, what it does, how it is proven with the panel alone.
 | 3 | `DbgUart` + `Console` | USART4 remap, TX ring, RX DMA; hello line once a second; console commands per module | Hello within 15 s of reset |
 | 4 | `Sense` | ADC1 scan + DMA, VREFINT correction, input windows 19.5-25.5 V and 4.5-5.5 V | `IN_PSU_V` = 0.0909 x input vs DMM |
 | 5 | `PowerKey` | PA0 debounce, short press on (window checked, skipped in test builds), long press 4 s off, state in BKP | PA3 high, `OUT_PSU_V` follows input |
-| 6 | `PowerLed` | POWER LED colour from input state: yellow 5 V, pulsing yellow PD fail, red bad, blue good and off, green on and H417 good | Colours across 5 / 12 / 24 V |
+| 6 | `PowerLed` | POWER LED colour from input state: see the POWER LED colour table below | Colours across 5 / 12 / 24 V |
 | 7 | `Matrix` | TIM1 + DMA scan (rows ch2, columns ch3, ROW1 held low), debounce 9 ms in the DMA interrupt, long press 600 ms, auto-repeat, 3+ key phantom reject, key ids per `PANEL_LINK.md` | Each key pad shorted shows its id on debug |
 | 8 | `Encoder` | TIM3 encoder, direction set in firmware, acceleration, detents at most every 5 ms | Turn and push print signed detents |
 | 9 | `KeyLeds` | 24 SK6812 via TIM1 + DMA, modes off/steady/blink 1 Hz/4 Hz/pulse, 8 colours, chain current cap 0.5 A, dark in standby | Light index 0..23 in turn, write down key per index |
@@ -105,3 +105,18 @@ Host tests (`test/`): CRC16, frame parser, debounce, LED bit encoder.
 - OpenOCD `wch-riscv.cfg` never attached to a V203 on this PC.
 - SK6812MINI-EA bit timing and byte order from its datasheet, not these notes.
 - Whether the WCH startup for the V203 runs C++ constructors.
+
+## POWER LED colours (`src/board/Power.cpp` `led()`, owner 12-21)
+
+| State | Colour | How |
+|---|---|---|
+| No input | off | dark |
+| Input bad (outside 19.5-25.5 V and 4.5-5.5 V) | red | steady |
+| USB 5 V only | amber | steady |
+| On, still 5 V after the PD timeout (PD failed) | amber | pulse, 2 s |
+| Standby (off), input good | green | slow pulse, 4 s (owner 12-21: ready to press) |
+| On, waiting for the H417 | blue | pulse, 2 s |
+| On, H417 good | green | steady |
+
+Key LEDs are dark until the H417 is good. Standby runs at the full 100 MHz clock: the low-power standby clock is not built yet (D2).
+

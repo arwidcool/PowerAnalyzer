@@ -16,7 +16,11 @@ namespace {
 
 constexpr uint8_t  kBits     = 24u;                               /* GRB, MSB first (SK6812) */
 constexpr uint16_t kKeyBytes = KeyLeds::kCount * kBits + 2u;      /* + two 0 periods: line low at the end */
-constexpr uint16_t kPwrBytes = kBits + 2u;
+/* POWER LED: one 0 slot first, then the 24 bits, then two 0 periods. DMA ch6 finishes long before the key frame, and
+ * the CC3 compares that follow leave one TIM1_CH3 request pending into the next frame; the moment ch6 is enabled it
+ * takes one value. Without the lead slot that value was bit 0 (G7), so the LED got 23 bits: colours shifted one bit
+ * and blue never latched (12-21, pin read back by `ledprobe`). A 0 slot is no pulse: the line stays low. */
+constexpr uint16_t kPwrBytes = 1u + kBits + 2u;
 
 struct Led {
     uint32_t       rgb;
@@ -29,6 +33,7 @@ Led               s_led[KeyLeds::kCount];
 Led               s_pwr;
 volatile bool     s_dirty, s_ready, s_dark;
 volatile uint8_t  s_bright = CFG_LED_BRIGHT_DEFAULT;
+volatile uint8_t  s_pwrBright = CFG_PWR_LED_BRIGHT;   /* POWER LED level after the colour curve; `led plevel` */
 volatile int16_t  s_walk   = -1;   /* LED index lit by `led walk`, -1 = off */
 uint32_t          s_lastMs, s_walkMs;
 uint8_t           s_t0, s_t1;      /* compare counts for a 0 and a 1 */
@@ -157,10 +162,12 @@ uint32_t modeLevel(KeyLeds::Mode m, uint32_t ms)
         case KeyLeds::Steady: return 256u;
         case KeyLeds::Blink1: return (ms % 1000u) < 500u ? 256u : 0u;
         case KeyLeds::Blink4: return (ms % 250u) < 125u ? 256u : 0u;
-        case KeyLeds::Pulse: {
-            const uint32_t p = ms % CFG_LED_PULSE_MS, h = CFG_LED_PULSE_MS / 2u;
-            const uint32_t t = p < h ? p : CFG_LED_PULSE_MS - p;   /* 0..h */
-            return 16u + 240u * t * t / (h * h);                    /* never quite dark, eased */
+        case KeyLeds::Pulse:
+        case KeyLeds::SlowPulse: {
+            const uint32_t per = m == KeyLeds::Pulse ? CFG_LED_PULSE_MS : CFG_LED_SLOW_PULSE_MS;
+            const uint32_t p = ms % per, h = per / 2u;
+            const uint32_t t = p < h ? p : per - p;   /* 0..h */
+            return 16u + 240u * t * t / (h * h);       /* never quite dark, eased */
         }
         default: return 0u;
     }
@@ -249,8 +256,8 @@ void build(uint32_t ms)
         encode(&s_keyBits[i * kBits], ch[i], scale);
     }
     uint32_t pc[3];
-    channels(s_pwr, ms, pc, CFG_PWR_LED_BRIGHT);   /* its own level, once: not the key brightness */
-    encode(s_pwrBits, pc, 256u);
+    channels(s_pwr, ms, pc, s_pwrBright);   /* its own level, once: not the key brightness */
+    encode(&s_pwrBits[1], pc, 256u);   /* [0] stays 0: the lead slot */
     s_buildUs = micros() - t0;
 }
 
@@ -278,6 +285,7 @@ KeyLeds::Mode parseMode(const char *s)
     if (strcmp(s, "blink") == 0) return KeyLeds::Blink1;
     if (strcmp(s, "fast") == 0) return KeyLeds::Blink4;
     if (strcmp(s, "pulse") == 0) return KeyLeds::Pulse;
+    if (strcmp(s, "slow") == 0) return KeyLeds::SlowPulse;
     return KeyLeds::Steady;
 }
 
@@ -407,6 +415,16 @@ PA_COLD static void cmdLed(uint8_t argc, char **argv)
         KeyLeds::dark(argv[2][0] == '1');
         return;
     }
+    if (argc >= 3u && strcmp(argv[1], "plevel") == 0) {   /* POWER LED level 1-255, RAM only (bench tuning) */
+        const uint32_t v = strtoul(argv[2], nullptr, 10);
+        if (v < 1u || v > 255u) {
+            Debug::printf("  led plevel <1-255>\r\n");
+            return;
+        }
+        s_pwrBright = (uint8_t)v;
+        s_dirty     = true;
+        return;
+    }
     if (argc >= 3u && strcmp(argv[1], "bright") == 0) {
         KeyLeds::brightness((uint8_t)strtoul(argv[2], nullptr, 10));
         return;
@@ -440,7 +458,7 @@ PA_COLD static void cmdLed(uint8_t argc, char **argv)
         Debug::printf("  %2u %06lx m%u%s", (unsigned)i, (unsigned long)s_led[i].rgb, (unsigned)s_led[i].mode,
                       (i % 6u) == 5u ? "\r\n" : "");
     }
-    Debug::printf("  pwr %06lx m%u\r\n", (unsigned long)s_pwr.rgb, (unsigned)s_pwr.mode);
+    Debug::printf("  pwr %06lx m%u  level %u\r\n", (unsigned long)s_pwr.rgb, (unsigned)s_pwr.mode, (unsigned)s_pwrBright);
 }
 
 PA_COLD static bool parseRgb(const char *s, uint32_t &rgb)

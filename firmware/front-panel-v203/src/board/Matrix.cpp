@@ -1,5 +1,7 @@
 #include "board/Matrix.h"
 
+#include <stdlib.h>
+
 #include "board/Clock.h"
 #include "board/KeyLeds.h"
 #include "board/Link.h"
@@ -52,6 +54,14 @@ volatile bool     s_inFrame;
 volatile uint32_t s_frames;
 uint32_t          s_frameAt;               /* micros() at the frame start */
 volatile uint32_t s_frameUs, s_pwrLeft;   /* last frame: length, POWER LED bytes not sent when it ended */
+
+/* `ledprobe`: in the next frame DMA ch3 (TIM1_CH2) reads GPIOA or GPIOB INDR once per bit period at TIM1 count
+ * s_probeAt, so the console shows the level each LED data pin really had (PA8 keys, PB15 POWER). */
+constexpr uint8_t kProbeN = 32u;
+volatile uint16_t s_probeAt;
+volatile bool     s_probeB, s_probeDone;
+volatile uint32_t s_probeLeft;
+uint16_t          s_probe[kProbeN];
 
 /* Netlist 11-26b (research/B-netlist.md 2.1), ids from PANEL_LINK.md. Row r, column c. */
 PA_COLD_DATA const uint8_t kIds[CFG_KEY_ROWS][CFG_KEY_COLS] = {
@@ -266,8 +276,20 @@ void startFrame(const uint8_t *keys, uint16_t nKeys, const uint8_t *pwr, uint16_
     pc->CFGR                = Dma::kMinc | Dma::kDir | Dma::kPlHigh | kP16 | kM8;
     kc->CFGR |= Dma::kEn;
     pc->CFGR |= Dma::kEn;
+    uint16_t dmaReq = TIM_CC1DE | TIM_CC3DE;
+    if (s_probeAt != 0u) {
+        TIM1->CH2CVR            = s_probeAt;   /* OC2 frozen (CHCTLR1 above): compare event only */
+        DMA1->INTFCR            = Dma::all(kColCh);
+        DMA_Channel_TypeDef *qc = Dma::ch(kColCh);
+        qc->CFGR                = 0u;
+        qc->PADDR               = (uint32_t)(uintptr_t)(s_probeB ? &GPIOB->INDR : &GPIOA->INDR);
+        qc->MADDR               = (uint32_t)(uintptr_t)s_probe;
+        qc->CNTR                = kProbeN;
+        qc->CFGR                = Dma::kMinc | Dma::kPlHigh | kP16 | kM16 | Dma::kEn;
+        dmaReq |= TIM_CC2DE;
+    }
     TIM1->INTFR     = 0u;
-    TIM1->DMAINTENR = TIM_CC1DE | TIM_CC3DE;
+    TIM1->DMAINTENR = dmaReq;
     s_frameAt       = micros();
     TIM1->CTLR1     = TIM_CEN;
 }
@@ -303,6 +325,11 @@ extern "C" void DMA1_Channel2_IRQHandler(void)
     TIM1->DMAINTENR = 0u;
     s_frameUs       = micros() - s_frameAt;
     s_pwrLeft       = Dma::ch(kPwrCh)->CNTR;
+    if (s_probeAt != 0u) {
+        s_probeLeft = Dma::ch(kColCh)->CNTR;
+        s_probeAt   = 0u;
+        s_probeDone = true;
+    }
     Dma::stop(kRowCh);
     Dma::stop(kPwrCh);
     scanMode();
@@ -450,7 +477,7 @@ PA_COLD static void cmdKeys(uint8_t, char **)
     Debug::printf("  scans %lu  ghost scans %lu  dropped %lu  events %lu  POWER %s (edges %lu)  LED frames %lu\r\n",
                   (unsigned long)s_scans, (unsigned long)s_ghost, (unsigned long)s_dropped, (unsigned long)s_wr,
                   s_pwrStable ? "down" : "up", (unsigned long)s_pwrEdges, (unsigned long)s_frames);
-    Debug::printf("  last LED frame %lu us (key bits 578 x 1.25 us = 722)  POWER LED bytes left %lu of 26\r\n",
+    Debug::printf("  last LED frame %lu us (key bits 578 x 1.25 us = 722)  POWER LED bytes left %lu of 27\r\n",
                   (unsigned long)s_frameUs, (unsigned long)s_pwrLeft);
     for (uint8_t r = 0u; r < CFG_KEY_ROWS; r++) {
         Debug::printf("  ROW%u ", (unsigned)(r + 1u));
@@ -462,7 +489,37 @@ PA_COLD static void cmdKeys(uint8_t, char **)
     }
 }
 
+/* ledprobe <count> a|b   arm: next LED frame samples GPIOA (PA8 keys) or GPIOB (PB15 POWER) at that TIM1 count
+ * ledprobe                show the samples: one level per bit period, period 0 first */
+PA_COLD static void cmdProbe(uint8_t argc, char **argv)
+{
+    if (argc >= 3) {
+        const uint32_t at = strtoul(argv[1], nullptr, 10);
+        if (at == 0u || at > 124u) {
+            Debug::printf("  count 1-124\r\n");
+            return;
+        }
+        s_probeDone = false;
+        s_probeB    = argv[2][0] == 'b';
+        s_probeAt   = (uint16_t)at;
+        Debug::printf("  armed: count %lu, port %c; send any led command for a frame\r\n", (unsigned long)at,
+                      s_probeB ? 'B' : 'A');
+        return;
+    }
+    if (!s_probeDone) {
+        Debug::printf("  no samples yet\r\n");
+        return;
+    }
+    const uint8_t bit = s_probeB ? 15u : 8u;
+    Debug::printf("  %s, %lu of %u not taken:", s_probeB ? "PB15" : "PA8", (unsigned long)s_probeLeft, (unsigned)kProbeN);
+    for (uint8_t i = 0u; i < kProbeN; i++) {
+        Debug::printf("%s%u", (i % 8u) == 1u ? " " : "", (unsigned)((s_probe[i] >> bit) & 1u));
+    }
+    Debug::printf("\r\n");
+}
+
 PA_COLD_DATA const Console::Cmd Matrix::cmds[] = {
     {"keys", "keys: counts, keys down (*), POWER", cmdKeys},
+    {"ledprobe", "ledprobe <count> a|b arms a pin readback of the next LED frame; ledprobe shows it", cmdProbe},
 };
 const uint8_t Matrix::kCmdCount = sizeof(Matrix::cmds) / sizeof(Matrix::cmds[0]);

@@ -16,7 +16,7 @@
 
 class KeyLeds {
 public:
-    enum Mode : uint8_t { Off = 0, Steady, Blink1, Blink4, Pulse };
+    enum Mode : uint8_t { Off = 0, Steady, Blink1, Blink4, Pulse, SlowPulse };   /* SlowPulse: POWER LED in standby */
     static constexpr uint8_t kCount = 24u;
     static constexpr uint8_t kPower = 0xFFu;   /* index of the POWER LED in set() */
 

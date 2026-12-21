@@ -53,8 +53,9 @@ void led()
             mode = KeyLeds::Pulse;   /* on, and still 5 V: the PD contract failed */
         }
     } else {
-        rgb  = 0x0000FFu;
-        mode = s_st == St::Off ? KeyLeds::Steady : KeyLeds::Pulse;   /* on, waiting for the H417 */
+        /* input good. Standby: slow green pulse, ready to press (owner 12-21). On, waiting for the H417: blue 2 s pulse */
+        rgb  = s_st == St::Off ? 0x00FF00u : 0x0000FFu;
+        mode = s_st == St::Off ? KeyLeds::SlowPulse : KeyLeds::Pulse;
     }
     if (rgb != s_ledRgb || mode != s_ledMode) {
         s_ledRgb  = rgb;
