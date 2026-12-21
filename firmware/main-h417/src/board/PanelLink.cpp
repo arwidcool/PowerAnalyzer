@@ -102,7 +102,8 @@ int8_t   s_lastVal;
 
 /* link v2: settings and the panel's STATUS */
 PSet       s_set = {0u, 1u, {255u, 255u, 255u}, {0u, 0u, 0u}, 2000u, CFG_PANEL_BRIGHT_DEF, 0u, CFG_PANEL_FAN_AUTO, 0u, {0u, 0u}};
-Store::Rec s_setRec = {{CFG_PSET_ADDR_A, CFG_PSET_ADDR_B}, CFG_PSET_MAGIC, CFG_PSET_VER, sizeof(PSet), (uint8_t *)&s_set, 0u, 0u,
+PSet       s_setImg;   /* what the store reads and writes: a change during a save never meets its read-back */
+Store::Rec s_setRec = {{CFG_PSET_ADDR_A, CFG_PSET_ADDR_B}, CFG_PSET_MAGIC, CFG_PSET_VER, sizeof(PSet), (uint8_t *)&s_setImg, 0u, 0u,
                        Store::None};
 bool              s_setAsked, s_setOk, s_saveDue;
 uint8_t           s_sound[5];           /* kind, n u16, ms u16: one shot, never saved */
@@ -115,7 +116,8 @@ const uint8_t *s_img;                   /* PANEL.BIN in V3F's RAM (shared SRAM),
 uint32_t       s_imgLen, s_imgCrc, s_updOff, s_updAt, s_updT0, s_updLine, s_updPollAt;
 uint8_t        s_updTry, s_oldMaj, s_oldMin;
 bool           s_updWait, s_updAsked, s_fileHeld, s_relDue, s_badCrc;
-uint8_t        s_updRes;                /* 0 none yet, 1 done, 2 failed */
+uint8_t        s_updRes;                /* 0 none yet, 1 done, 2 failed, 3 not started (s_updWhy) */
+const char    *s_updWhy = "";
 uint16_t       s_updErr;                /* step << 8 | status of the last failure */
 
 uint16_t crc16(const uint8_t *p, uint32_t n, uint16_t c = 0xFFFFu)   /* CCITT, poly 0x1021, init 0xFFFF */
@@ -166,6 +168,7 @@ PA_COLD void onSetSave(Store::Rec &r)
 
 PA_COLD void onSetLoad(Store::Rec &r)
 {
+    s_set = s_setImg;   /* the record, or the defaults copied in before the load */
     if (r.res == Store::Bad || r.res == Store::Fail) {   /* blank: never saved, the defaults */
         Fault::raise(FAULT_SETTINGS, r.res == Store::Bad ? 3u : 4u, faultRuntimeSeverity(FAULT_SETTINGS));
     }
@@ -699,14 +702,18 @@ void updPrep(uint32_t now)
             return;
         }
         if (st != Mbox::kFileLoading) {   /* the panel was not touched: no fault */
-            Debug::printf("  panel update: %s\r\n", st <= Mbox::kFileReadError && kWhy[st][0] != '\0' ? kWhy[st] : "bad file");
+            s_updWhy = st <= Mbox::kFileReadError && kWhy[st][0] != '\0' ? kWhy[st] : "bad file";
+            Debug::printf("  panel update: %s\r\n", s_updWhy);
             updEnd(false);
+            s_updRes = 3u;
             return;
         }
     }
     if (now - s_updAt > CFG_PANEL_UPD_FILE_MS) {
-        Debug::print("  panel update: no file from the display\r\n");
+        s_updWhy = "no file from the display";
+        Debug::printf("  panel update: %s\r\n", s_updWhy);
         updEnd(false);
+        s_updRes = 3u;
     }
 }
 
@@ -883,13 +890,15 @@ PA_COLD void cmdPanel(uint8_t argc, char **argv)
         if (s_st.ntcDc == CFG_PANEL_NTC_NONE || (s_st.flags & Mbox::kPanelNtcOpen)) {
             Debug::print("none\r\n");
         } else {
-            Debug::printf("%d.%u C\r\n", (int)(s_st.ntcDc / 10), (unsigned)(abs(s_st.ntcDc) % 10));
+            Debug::printf("%s%d.%u C\r\n", s_st.ntcDc < 0 ? "-" : "", abs(s_st.ntcDc) / 10, (unsigned)(abs(s_st.ntcDc) % 10));
         }
     }
     if (s_upd != Upd::Off) {
         Debug::printf("  update: step %u, %lu / %lu B\r\n", (unsigned)s_upd, (unsigned long)s_updOff, (unsigned long)s_imgLen);
     } else if (s_updRes == 2u) {
         Debug::printf("  update: FAILED, step %u status %u\r\n", (unsigned)(s_updErr >> 8), (unsigned)(s_updErr & 255u));
+    } else if (s_updRes == 3u) {
+        Debug::printf("  update: not started, %s\r\n", s_updWhy);
     } else if (s_updRes == 1u) {
         Debug::print("  update: done\r\n");
     }
@@ -973,9 +982,13 @@ void task()   /* hot: every main-loop pass, with schedule() and txIdle() */
         updFail("HELLO", StNone, now);
     }
     if (!s_setAsked) {   /* after the boot loads of Cal and Settings: the store takes one record at a time */
-        s_setAsked = Settings::done() && Store::load(s_setRec, onSetLoad);
-    } else if (s_saveDue && s_setOk && Store::save(s_setRec, onSetSave)) {
-        s_saveDue = false;
+        if (Settings::done() && !Store::busy()) {
+            s_setImg   = s_set;
+            s_setAsked = Store::load(s_setRec, onSetLoad);
+        }
+    } else if (s_saveDue && s_setOk && !Store::busy()) {
+        s_setImg  = s_set;
+        s_saveDue = !Store::save(s_setRec, onSetSave);
     }
     if (s_relDue) {
         updRelease();
