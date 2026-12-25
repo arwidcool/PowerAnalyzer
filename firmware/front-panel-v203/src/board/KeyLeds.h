@@ -32,6 +32,8 @@ public:
     static bool theme(uint8_t id);
     /** Own theme: effect 0-7, colours 0xRRGGBB, period 200-60000 ms. false = out of range, nothing changed. */
     static bool custom(uint8_t fx, uint32_t a, uint32_t b, uint16_t periodMs);
+    /** The clock changed (Clock::task): new bit times, and a frame. The key scan takes its step time with that frame. */
+    static void retune();
     /** Dark: no key LED lights (standby). The POWER LED stays as set. */
     static void dark(bool on);
 

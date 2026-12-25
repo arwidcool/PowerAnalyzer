@@ -51,6 +51,7 @@ bool     s_inFrame;
 uint32_t s_frameMs;
 
 volatile bool     s_up;
+volatile bool     s_blSet;     /* the H417 sent a BACKLIGHT level since the link came up or the last switch-on */
 volatile bool     s_toLoader;   /* UPDATE frame: reset into the loader once the answer is out */
 bool              s_test;   /* `link inject`: frames from the console, replies kept for `link tx`, pin stays low */
 volatile uint32_t s_lastRxMs;
@@ -129,9 +130,11 @@ void linkUp()
     }
 }
 
-void linkDown()
+void linkDown()   /* interrupts off: a frame landing in between would switch TX on again half way */
 {
-    s_up = false;
+    s_up    = false;
+    s_blSet = false;
+    Backlight::set(0u);   /* the H417 sends its backlight and settings again after the next HELLO */
     digitalWrite(PIN_TX_TO_BOARD, LOW);
     pinMode(PIN_TX_TO_BOARD, OUTPUT);   /* no drive into an unpowered H417 */
     Power::host(Power::Host::None);
@@ -163,27 +166,32 @@ void sendStatus()
 void apply(uint8_t type, const uint8_t *p, uint8_t n)
 {
     s_frames++;
+    /* Any good frame proves the H417 is powered. While the link is down here it still counts it as up when only the
+     * panel was reset: HELLO now, and it sends everything again (PANEL_LINK.md rule 2). */
+    if (type == kHello || !s_up) {
+        linkUp();
+        sendHello();
+    }
     switch (type) {
-        case kHello:
-            linkUp();
-            sendHello();
-            break;
+        case kHello: break;
         case kLed:
             if (n >= 2u) {
-                const uint8_t start = p[0], cnt = p[1];
-                for (uint8_t i = 0u; i < cnt && 2u + i < n; i++) {
-                    const uint8_t idx = (uint8_t)(start + i), st = p[2u + i];
+                const uint32_t start = p[0], cnt = p[1];
+                for (uint32_t i = 0u; i < cnt && 2u + i < n; i++) {
+                    const uint32_t idx = start + i;   /* not 8 bits: 255 + 1 is not LED 0 */
                     if (idx >= KeyLeds::kCount) {
-                        continue;   /* 24 = POWER LED: the panel owns it */
+                        break;   /* 24 = POWER LED: the panel owns it */
                     }
+                    const uint8_t st = p[2u + i];
                     const uint8_t mode = st >> 4;
-                    KeyLeds::set(idx, mode ? kColours[st & 7u] : 0u,
+                    KeyLeds::set((uint8_t)idx, mode ? kColours[st & 7u] : 0u,
                                  mode <= KeyLeds::Pulse ? (KeyLeds::Mode)mode : KeyLeds::Steady);
                 }
             }
             break;
         case kBacklight:
-            if (n >= 1u) {
+            if (n >= 1u && Power::on()) {   /* off is dark; Power asks for it again at the next switch-on */
+                s_blSet = true;
                 Backlight::set(p[0] > 100u ? 100u : p[0]);
             }
             break;
@@ -202,6 +210,10 @@ void apply(uint8_t type, const uint8_t *p, uint8_t n)
         case kState:
             if (n >= 1u && p[0] >= 1u && p[0] <= 3u) {
                 Power::host((Power::Host)p[0]);
+                /* the H417 sends BACKLIGHT, if it has a level, before STATE: none came, so the screen gets the default */
+                if (p[0] == (uint8_t)Power::Host::Good && Power::on() && !s_blSet) {
+                    Backlight::set(CFG_BL_DEFAULT);
+                }
             }
             break;
         case kPing: {
@@ -235,7 +247,10 @@ void apply(uint8_t type, const uint8_t *p, uint8_t n)
                     Buzzer::tone(hz, ms);
                 }
             } else if (n >= 3u && p[0] == 1u) {
-                (void)Buzzer::jingle((uint8_t)u16(&p[1]));
+                const uint16_t j = u16(&p[1]);
+                if (j <= 0xFFu) {
+                    (void)Buzzer::jingle((uint8_t)j);
+                }
             }
             break;
         case kFan:
@@ -369,7 +384,11 @@ PA_COLD Ladder::Status Link::begin()
 void Link::task()
 {
     if (s_up && msSince(s_lastRxMs) >= CFG_LINK_TIMEOUT_MS) {
-        linkDown();
+        const uint32_t m = Hal::irqDisable();
+        if (msSince(s_lastRxMs) >= CFG_LINK_TIMEOUT_MS) {   /* no frame since the check above */
+            linkDown();
+        }
+        Hal::irqRestore(m);
     }
     const uint8_t k = Power::takeNotice();
     if (k != 0u) {
@@ -388,12 +407,36 @@ PA_COLD Ladder::Status Link::verify(char *detail, size_t n)
                     (Dma::ch(kRx)->CFGR & Dma::kEn) ? "on" : "off");
         return Ladder::FAIL;
     }
-    Fmt::format(detail, n, "USART1 %lu baud, DMA ch%u/ch%u, waiting for HELLO",
-                (unsigned long)(Clock::pclk2Hz() / USART1->BRR), (unsigned)kTx, (unsigned)kRx);
+    Fmt::format(detail, n, "USART1 %lu baud, DMA ch%u/ch%u, %s",
+                (unsigned long)(Clock::pclk2Hz() / USART1->BRR), (unsigned)kTx, (unsigned)kRx, s_up ? "up" : "waiting for HELLO");
     return Ladder::OK;
 }
 
 bool Link::up() { return s_up; }
+
+void Link::replay()
+{
+    s_blSet = false;
+    if (s_up) {
+        sendHello();
+    }
+}
+
+/* 1 Mbaud needs a whole divider of at least 16. Without one (HSI 8 MHz, no PLL) the link stays off. */
+PA_COLD void Link::retune()
+{
+    const uint32_t p = Clock::pclk2Hz();
+    const uint32_t m = Hal::irqDisable();
+    if (p % CFG_LINK_BAUD == 0u && p / CFG_LINK_BAUD >= 16u) {
+        USART1->BRR = (uint16_t)(p / CFG_LINK_BAUD);
+    } else {
+        USART1->CTLR1 &= (uint16_t)~USART_CTLR1_UE;
+        if (s_up) {
+            linkDown();
+        }
+    }
+    Hal::irqRestore(m);
+}
 
 void Link::key(uint8_t id, uint8_t kind)
 {
@@ -445,7 +488,9 @@ PA_COLD static void cmdLink(uint8_t argc, char **argv)
     }
     if (argc >= 3u && strcmp(argv[1], "test") == 0) {
         if (s_up) {
+            const uint32_t m = Hal::irqDisable();
             linkDown();
+            Hal::irqRestore(m);
         }
         s_test = false;
         s_txTail = s_txHead;

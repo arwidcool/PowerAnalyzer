@@ -65,5 +65,3 @@ void exec(char *line);
 /* Board hooks. Weak defaults say "not built yet" so the built-in list is the
  * same on every board and does not drift with what is implemented. */
 extern "C" void conbatRetainReport(void);   /* `retain` */
-extern "C" void conbatSleepCommand(uint8_t argc, char **argv);  /* `sleep` - WP1 */
-extern "C" void conbatStayCommand(void);    /* `stay`   - WP2 */

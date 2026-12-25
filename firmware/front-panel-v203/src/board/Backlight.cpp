@@ -56,7 +56,7 @@ PA_COLD Ladder::Status Backlight::verify(char *detail, size_t n)
                     (unsigned)TIM4->CCER);
         return Ladder::FAIL;
     }
-    Fmt::format(detail, n, "TIM4 CH1 %lu Hz, off", (unsigned long)CFG_TIM4_HZ);
+    Fmt::format(detail, n, "TIM4 CH1 %lu Hz, %u %%", (unsigned long)CFG_TIM4_HZ, (unsigned)s_level);
     return Ladder::OK;
 }
 
@@ -70,6 +70,12 @@ void Backlight::set(uint8_t percent)
 }
 
 uint8_t Backlight::level() { return s_level; }
+
+void Backlight::retune()
+{
+    TIM4->ATRLR = (uint16_t)arr();
+    set(s_level);
+}
 
 PA_COLD static void cmdBl(uint8_t argc, char **argv)
 {

@@ -51,8 +51,10 @@ uint8_t autoPct()
     if (!Fan::tempC10(t)) {
         return 100u;   /* no sensor: full, fail-safe */
     }
+    /* Once running it stays on, at the lowest duty, until CFG_NTC_HYST_C10 below the start: at one threshold it would
+     * stop and kick again with every tenth of a degree. */
     if (t < CFG_NTC_OFF_C10) {
-        return 0u;
+        return s_target != 0u && t >= CFG_NTC_OFF_C10 - CFG_NTC_HYST_C10 ? CFG_FAN_MIN_PCT : 0u;
     }
     if (t >= CFG_NTC_FULL_C10) {
         return 100u;
@@ -143,6 +145,7 @@ void Fan::task()
         if (s_target == 0u && want > 0u) {
             s_kicking = true;
             s_kickAt  = millis();
+            s_runAt   = s_kickAt;   /* stall time runs from the start, not from each duty change */
             drive(100u);
         }
         s_target = want;
@@ -153,7 +156,6 @@ void Fan::task()
         } else if (!s_kicking) {
             drive(want);
         }
-        s_runAt = millis();
     }
     if (s_kicking && msSince(s_kickAt) >= CFG_FAN_KICK_MS) {
         s_kicking = false;
@@ -169,19 +171,29 @@ PA_COLD Ladder::Status Fan::verify(char *detail, size_t n)
                     (unsigned long)EXTI->INTENR);
         return Ladder::FAIL;
     }
-    Fmt::format(detail, n, "TIM4 CH2 PWM, tach EXTI9, 10 k B3950 NTC, AUTO");
+    Fmt::format(detail, n, "TIM4 CH2 PWM, tach EXTI9, 10 k B3950 NTC, %s", s_manual < 0 ? "AUTO" : "fixed");
     return Ladder::OK;
 }
 
 /* fan: state. fan <0-100>: fixed duty (runs only while the instrument is on). fan auto. */
 uint8_t Fan::duty() { return s_pct; }
 
+void Fan::retune() { drive(s_pct); }
+
 void Fan::mode(uint8_t m) { s_manual = m == CFG_FAN_AUTO ? (int8_t)-1 : (int8_t)(m > 100u ? 100u : m); }
 
 PA_COLD static void cmdFan(uint8_t argc, char **argv)
 {
     if (argc >= 2u) {
-        s_manual = strcmp(argv[1], "auto") == 0 ? (int8_t)-1 : (int8_t)(atoi(argv[1]) > 100 ? 100 : atoi(argv[1]));
+        char      *end;
+        const long v = strtol(argv[1], &end, 10);
+        if (strcmp(argv[1], "auto") == 0) {
+            s_manual = -1;
+        } else if (end != argv[1] && *end == '\0' && v >= 0 && v <= 100) {
+            s_manual = (int8_t)v;
+        } else {
+            Debug::printf("  fan <0-100> or fan auto\r\n");
+        }
         return;
     }
     int16_t    t;

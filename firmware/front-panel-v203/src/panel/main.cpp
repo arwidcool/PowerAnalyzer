@@ -8,19 +8,19 @@
  *      (or App::haltSafe() if a Critical rung is down), then App::task() forever.
  */
 #include "App.h"
+#include "board/Retain.h"
 #include "system/Arduino_v203.h"
 #include "system/Fault.h"
 #include "system/Hal.h"
 #include "system/Ladder.h"
 
 namespace {
-bool         s_up;       /* the boot walk is over and the app has started */
-Fault::Store s_faults;   /* not kept over a reset yet: FIRMWARE-LIST item 16 */
+bool s_up;   /* the boot walk is over and the app has started */
 }  // namespace
 
 void setup()
 {
-    Fault::begin(&s_faults, true);
+    (void)conbatBootCount();   /* binds the fault log and boot table kept from the last boot */
     Ladder::start();
 }
 

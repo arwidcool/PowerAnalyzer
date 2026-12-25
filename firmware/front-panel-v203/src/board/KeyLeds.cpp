@@ -37,7 +37,29 @@ volatile uint8_t  s_pwrBright = CFG_PWR_LED_BRIGHT;   /* POWER LED level after t
 volatile int16_t  s_walk   = -1;   /* LED index lit by `led walk`, -1 = off */
 uint32_t          s_lastMs, s_walkMs;
 uint8_t           s_t0, s_t1;      /* compare counts for a 0 and a 1 */
+uint32_t          s_hz;            /* the clock they are for */
 uint32_t          s_lastSum;       /* channel sum of the last frame, after the cap */
+
+/* `led log`: the last frames that something asked for, with what asked and which LEDs they light (FP.54: rows of keys
+ * dark, cause open). A LED dark on the panel but lit in the newest entry lost its colour after the frame. */
+enum Why : uint8_t { WhyBoot = 1, WhySet = 2, WhyAll = 4, WhyBright = 8, WhyTheme = 16, WhyDark = 32, WhyClock = 64, WhyWalk = 128 };
+struct FrameRec {
+    uint32_t ms, lit;   /* bit i: LED i not black */
+    uint8_t  why, bright;
+};
+constexpr uint8_t kRecs = 8u;
+FrameRec          s_rec[kRecs];
+uint32_t          s_recN, s_animN;   /* frames asked for, frames of an animation (not in the log) */
+volatile uint8_t  s_why;
+uint32_t          s_lit;
+
+void ask(uint8_t why)   /* a frame, and what for; the scan interrupt takes both */
+{
+    const uint32_t m = Hal::irqDisable();
+    s_why            = (uint8_t)(s_why | why);
+    s_dirty          = true;
+    Hal::irqRestore(m);
+}
 
 /* ---- Themes and effects. A theme is a colour pair, an effect and a period; it shows on every key LED whose own
  * mode is Off, so per-LED states from the H417 still win. Rendered once per frame in the scan interrupt. ---- */
@@ -252,8 +274,12 @@ void build(uint32_t ms)
     const uint32_t maxSum = CFG_LED_CHAIN_MA * 255u / CFG_LED_MA_PER_CH;
     const uint32_t scale  = sum > maxSum ? maxSum * 256u / sum : 256u;
     s_lastSum             = sum * scale >> 8;
+    s_lit                 = 0u;
     for (uint8_t i = 0u; i < KeyLeds::kCount; i++) {
         encode(&s_keyBits[i * kBits], ch[i], scale);
+        if (((ch[i][0] * scale | ch[i][1] * scale | ch[i][2] * scale) >> 8) != 0u) {
+            s_lit |= 1u << i;
+        }
     }
     uint32_t pc[3];
     channels(s_pwr, ms, pc, s_pwrBright);   /* its own level, once: not the key brightness */
@@ -291,15 +317,24 @@ KeyLeds::Mode parseMode(const char *s)
 
 }  // namespace
 
-PA_COLD Ladder::Status KeyLeds::begin()
+PA_COLD void KeyLeds::retune()
 {
+    const uint32_t m  = Hal::irqDisable();
     const uint32_t hz = Clock::hclkHz();   /* TIM1 counts at HCLK (APB2 /1) */
     s_t0              = (uint8_t)((hz / 1000000u) * CFG_LED_T0H_NS / 1000u);
     s_t1              = (uint8_t)((hz / 1000000u) * CFG_LED_T1H_NS / 1000u);
+    s_hz              = hz;
+    ask(WhyClock);
+    Hal::irqRestore(m);
+}
+
+PA_COLD Ladder::Status KeyLeds::begin()
+{
+    retune();
     memset(s_led, 0, sizeof(s_led));
     s_pwr   = Led{0u, Off};
     s_theme = kThemes[0];   /* brand orange */
-    s_dirty = true;   /* first frame: every LED dark, whatever they held */
+    ask(WhyBoot);   /* first frame: every LED dark, whatever they held */
     s_ready = true;
     return Ladder::OK;
 }
@@ -323,7 +358,7 @@ void KeyLeds::set(uint8_t index, uint32_t rgb, Mode mode)
     } else if (index < kCount) {
         s_led[index] = Led{rgb, rgb ? mode : Off};
     }
-    s_dirty = true;
+    ask(WhySet);
 }
 
 void KeyLeds::setAll(uint32_t rgb, Mode mode)
@@ -331,13 +366,13 @@ void KeyLeds::setAll(uint32_t rgb, Mode mode)
     for (uint8_t i = 0u; i < kCount; i++) {
         s_led[i] = Led{rgb, rgb ? mode : Off};
     }
-    s_dirty = true;
+    ask(WhyAll);
 }
 
 void KeyLeds::brightness(uint8_t level)
 {
     s_bright = level;
-    s_dirty  = true;
+    ask(WhyBright);
 }
 
 bool KeyLeds::theme(uint8_t id)
@@ -347,7 +382,7 @@ bool KeyLeds::theme(uint8_t id)
     }
     const uint32_t m = Hal::irqDisable();   /* the scan interrupt renders from s_theme */
     s_theme          = kThemes[id];
-    s_dirty          = true;
+    ask(WhyTheme);
     Hal::irqRestore(m);
     return true;
 }
@@ -359,33 +394,41 @@ bool KeyLeds::custom(uint8_t fx, uint32_t a, uint32_t b, uint16_t periodMs)
     }
     const uint32_t m = Hal::irqDisable();
     s_theme          = Theme{"custom", (Fx)fx, a & 0xFFFFFFu, b & 0xFFFFFFu, periodMs};
-    s_dirty          = true;
+    ask(WhyTheme);
     Hal::irqRestore(m);
     return true;
 }
 
 void KeyLeds::dark(bool on)
 {
-    s_dark  = on;
-    s_dirty = true;
+    s_dark = on;
+    ask(WhyDark);
 }
 
 bool KeyLeds::frameDue(uint32_t ms, const uint8_t *&keys, uint16_t &nKeys, const uint8_t *&pwr, uint16_t &nPwr)
 {
-    if (!s_ready) {
+    if (!s_ready || s_hz != Clock::hclkHz()) {   /* clock changed: no frame with the old bit times */
         return false;
     }
     if (s_walk >= 0 && ms - s_walkMs >= CFG_LED_WALK_MS) {
         s_walkMs = ms;
         s_walk   = (int16_t)((s_walk + 1) % kCount);
-        s_dirty  = true;
+        ask(WhyWalk);
     }
     if (!s_dirty && !(animated() && ms - s_lastMs >= CFG_LED_ANIM_MS)) {
         return false;
     }
+    const uint8_t why = s_why;
+    s_why    = 0u;
     s_dirty  = false;
     s_lastMs = ms;
     build(ms);
+    if (why != 0u) {
+        s_rec[s_recN % kRecs] = FrameRec{ms, s_lit, why, s_bright};
+        s_recN++;
+    } else {
+        s_animN++;
+    }
     keys  = s_keyBits;
     nKeys = kKeyBytes;
     pwr   = s_pwrBits;
@@ -395,15 +438,27 @@ bool KeyLeds::frameDue(uint32_t ms, const uint8_t *&keys, uint16_t &nKeys, const
 
 /* led                         state
  * led <i|all|pwr> <colour> [blink|fast|pulse]     colour: a name or RRGGBB hex
- * led bright <0-255>   led walk   led stop */
+ * led bright <0-255>   led walk   led stop
+ * led log                     the last frames asked for: when, why, LEDs lit */
 PA_COLD static void cmdLed(uint8_t argc, char **argv)
 {
     if (argc >= 2u && strcmp(argv[1], "walk") == 0) {
         s_walkMs = 0u;
         s_walk   = (int16_t)(KeyLeds::kCount - 1u);   /* the next step shows index 0 */
-        s_dirty  = true;
+        ask(WhyWalk);
         Debug::printf("  walking: index 0..23 lit white in turn, %u ms each; 'led stop' ends it\r\n",
                       (unsigned)CFG_LED_WALK_MS);
+        return;
+    }
+    if (argc >= 2u && strcmp(argv[1], "log") == 0) {   /* reads only: sends no frame, the LEDs stay as they are */
+        Debug::printf("  now %lu ms  frames asked for %lu, animation %lu\r\n"
+                      "  why: 01 boot 02 one LED 04 all 08 brightness 10 theme 20 dark 40 clock 80 walk\r\n",
+                      (unsigned long)millis(), (unsigned long)s_recN, (unsigned long)s_animN);
+        for (uint32_t k = s_recN > kRecs ? s_recN - kRecs : 0u; k < s_recN; k++) {
+            const FrameRec f = s_rec[k % kRecs];
+            Debug::printf("  #%lu  %lu ms  why %02x  bright %u  lit %06lx\r\n", (unsigned long)(k + 1u), (unsigned long)f.ms,
+                          (unsigned)f.why, (unsigned)f.bright, (unsigned long)f.lit);
+        }
         return;
     }
     if (argc >= 2u && strcmp(argv[1], "stop") == 0) {
@@ -422,7 +477,7 @@ PA_COLD static void cmdLed(uint8_t argc, char **argv)
             return;
         }
         s_pwrBright = (uint8_t)v;
-        s_dirty     = true;
+        ask(WhySet);
         return;
     }
     if (argc >= 3u && strcmp(argv[1], "bright") == 0) {
@@ -475,8 +530,10 @@ PA_COLD static void cmdTheme(uint8_t argc, char **argv)
     if (argc >= 2u) {
         for (const Theme &t : kThemes) {
             if (strcmp(argv[1], t.name) == 0) {
-                s_theme = t;
-                s_dirty = true;
+                const uint32_t m = Hal::irqDisable();   /* the scan interrupt renders from s_theme */
+                s_theme          = t;
+                ask(WhyTheme);
+                Hal::irqRestore(m);
                 return;
             }
         }
@@ -517,12 +574,14 @@ PA_COLD static void cmdFx(uint8_t argc, char **argv)
         }
         t.periodMs = (uint16_t)ms;
     }
-    s_theme = t;
-    s_dirty = true;
+    const uint32_t m = Hal::irqDisable();
+    s_theme          = t;
+    ask(WhyTheme);
+    Hal::irqRestore(m);
 }
 
 PA_COLD_DATA const Console::Cmd KeyLeds::cmds[] = {
-    {"led", "LEDs: led <i|all|pwr> <colour> [blink|fast|pulse], led bright <n>, led dark 0|1, led walk|stop", cmdLed},
+    {"led", "LEDs: led <i|all|pwr> <colour> [blink|fast|pulse], led bright <n>, led dark 0|1, led walk|stop, led log", cmdLed},
     {"theme", "key LED theme: theme [name]", cmdTheme},
     {"fx", "custom effect: fx <effect> [A] [B] [ms]", cmdFx},
 };

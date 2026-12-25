@@ -39,6 +39,7 @@ void dbgTee(uint8_t slot, void (*fn)(const char *s, size_t n));
  *  those bits are clear-on-read, so a second reader would find nothing
  *  (AGENTS.md 3). Cached, so calling it again is free and still true. */
 Reset       resetCause();
+uint8_t     resetFlags();   /* RCC_RSTSCKR bits 24-31 as found at the start */
 const char *resetName(Reset r);
 
 void uid(uint32_t out[3]);

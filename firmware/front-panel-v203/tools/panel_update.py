@@ -147,7 +147,7 @@ def main():
     p = ask(port, M["BOOT_T_START"], struct.pack("<II", len(img), crc), 1.0)
     if p is None or p[0] != 0:
         sys.exit("FAIL: START answer %s" % (ST.get(p[0]) if p else "none"))
-    off, step, t1 = 0, M["BOOT_DATA_BYTES"], time.time()
+    off, step, t1, bad = 0, M["BOOT_DATA_BYTES"], time.time(), 0
     while off < len(img):
         if stop is not None and off >= stop:
             print("stopped at %d B on purpose (--stop-after)" % off, flush=True)
@@ -159,6 +159,11 @@ def main():
         nxt = struct.unpack_from("<I", p, 1)[0]
         if p[0] == 1:
             print("  loader expects %d, resending from there" % nxt, flush=True)
+            off = nxt
+            continue
+        if p[0] == 3 and bad < 3:
+            bad += 1
+            print("  FLASH error %d of 3 at %d, repeating from %d" % (bad, off, nxt), flush=True)
             off = nxt
             continue
         if p[0] != 0:

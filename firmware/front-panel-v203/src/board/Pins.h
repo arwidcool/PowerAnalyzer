@@ -21,6 +21,9 @@ public:
     /** Every table pin to its safe level, PWR_HOLD included. The safe state (Ladder::safeState). */
     static void safeAll();
 
+    /** The boot walk is over: verify() now expects the timer and UART pins at their peripherals. */
+    static void handOver();
+
     /** PWR_HOLD and its copy in BKP DATAR1 (kept over a watchdog or software reset). */
     static void setPowerHold(bool on);
     static bool powerHold();

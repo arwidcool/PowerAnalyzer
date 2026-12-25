@@ -21,6 +21,7 @@ size_t   write(const char *s, size_t n);   /* bytes queued; the rest dropped and
 void     poll();                            /* releases the settle hold; cheap */
 bool     txIdle();                          /* ring empty, DMA done, last stop bit out */
 int      available();
+bool   mayRest();   /* nothing going out or coming in; the next byte wakes the core */
 int      read();
 uint32_t dropped();
 uint32_t sent();

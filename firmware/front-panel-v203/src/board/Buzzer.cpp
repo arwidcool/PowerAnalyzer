@@ -11,6 +11,7 @@
 #include "system/Debug.h"
 #include "system/Dma_v203.h"
 #include "system/Fmt.h"
+#include "system/Hal.h"
 
 #include "board/Clock.h"
 
@@ -47,6 +48,16 @@ volatile uint32_t   s_periods, s_fills;
 uint32_t            s_timHz;     /* TIM2 count rate */
 uint8_t             s_volume = CFG_BUZ_VOLUME;
 Buzzer::Note        s_tone;
+
+/* play, tone and stop only leave a request and pend the buzzer's own interrupt. Everything above is touched there
+ * alone, so a SOUND frame and a console command cannot meet in the middle of a start, and the link interrupt does not
+ * wait for the first two refills. */
+enum class Req : uint8_t { None, Play, Tone, Stop };
+volatile Req        s_req;
+const Buzzer::Note *s_reqNotes;
+uint8_t             s_reqCount;
+Buzzer::Note        s_reqTone;
+volatile uint32_t   s_fillUsMax;   /* longest interrupt with a refill or a start */
 
 /* duty (Q16 of the period) that gives a fundamental of amplitude k/16: asin(k/16) / pi. 50 % is the loudest. */
 const uint16_t kDutyLut[17] = {0,     1305,  2614,  3935,  5271,  6630,  8019,  9447, 10923,
@@ -182,20 +193,67 @@ void halt()
     TIM2->DMAINTENR = 0u;
     Dma::stop(CFG_DMA_BUZ_CH);
     TIM2->CTLR1  = 0u;
-    TIM2->CH3CVR = 0u;   /* PWM1 with compare 0: CH3 low, FET off */
-    TIM2->CNT    = 0u;
+    TIM2->CH3CVR = 0u;       /* PWM1 with compare 0: CH3 low, FET off */
+    TIM2->SWEVGR = TIM_UG;   /* CH3CVR is preloaded: without this the old duty stays in force and CH3 can stay high */
+    TIM2->INTFR  = 0u;
     s_playing    = false;
 }
 
-}  // namespace
-
-/* Half of the buffer has gone to the timer: compute its next contents. Score over and both halves silent: stop. */
-extern "C" void DMA1_Channel7_IRQHandler(void) PA_IRQ;
-extern "C" void DMA1_Channel7_IRQHandler(void)
+void start(const Buzzer::Note *notes, uint8_t count)   /* after halt(), in the buzzer interrupt */
 {
-    const uint32_t f = DMA1->INTFR;
-    DMA1->INTFCR     = Dma::all(CFG_DMA_BUZ_CH);
+    s_notes       = notes;
+    s_count       = count;
+    s_idx         = 0u;
+    s_t           = 0u;
+    s_fromHz      = 0u;
+    s_lastHz      = 0u;
+    s_silentFills = 0u;
+    fill(0u);
+    fill(1u);
+    TIM2->ATRLR  = kIdleArr;   /* one silent period, then the first buffered one */
+    TIM2->SWEVGR = TIM_UG;
+    TIM2->INTFR  = 0u;
+    DMA_Channel_TypeDef *c = Dma::ch(CFG_DMA_BUZ_CH);
+    DMA1->INTFCR = Dma::all(CFG_DMA_BUZ_CH);
+    c->MADDR     = (uint32_t)(uintptr_t)s_buf;
+    c->CNTR      = kBufWords;
+    c->CFGR |= Dma::kEn;
+    s_playing       = true;
+    TIM2->DMAINTENR = TIM_CC4DE;
+    TIM2->CTLR1     = TIM_ARPE | TIM_CEN;
+}
+
+void request(Req r, const Buzzer::Note *notes, uint8_t count, const Buzzer::Note *tone)
+{
+    const uint32_t g = Hal::irqDisable();
+    s_reqNotes       = notes;
+    s_reqCount       = count;
+    if (tone) {
+        s_reqTone = *tone;
+    }
+    s_req = r;
+    NVIC_SetPendingIRQ(DMA1_Channel7_IRQn);
+    Hal::irqRestore(g);
+}
+
+void serve(uint32_t f)
+{
+    const Req r = s_req;
+    if (r != Req::None) {
+        s_req = Req::None;
+        halt();
+        if (r == Req::Play) {
+            start(s_reqNotes, s_reqCount);
+        } else if (r == Req::Tone) {
+            s_tone = s_reqTone;
+            start(&s_tone, 1u);
+        }
+        return;
+    }
     const uint8_t sh = (uint8_t)((CFG_DMA_BUZ_CH - 1u) * 4u);
+    if ((f & (6u << sh)) == 0u || !s_playing) {
+        return;
+    }
     if (s_silentFills >= 2u) {
         halt();
         return;
@@ -208,12 +266,29 @@ extern "C" void DMA1_Channel7_IRQHandler(void)
     }
 }
 
+}  // namespace
+
+/* Half of the buffer has gone to the timer: compute its next contents. Score over and both halves silent: stop. A
+ * request from play, tone or stop pends this interrupt too. */
+extern "C" void DMA1_Channel7_IRQHandler(void) PA_IRQ;
+extern "C" void DMA1_Channel7_IRQHandler(void)
+{
+    NVIC_ClearPendingIRQ(DMA1_Channel7_IRQn);   /* before the flags and s_req are read: anything later pends it again */
+    const uint32_t f  = DMA1->INTFR;
+    DMA1->INTFCR      = Dma::all(CFG_DMA_BUZ_CH);
+    const uint32_t t0 = micros();
+    serve(f);
+    const uint32_t us = micros() - t0;
+    if (us > s_fillUsMax) {
+        s_fillUsMax = us;
+    }
+}
+
 PA_COLD Ladder::Status Buzzer::begin()
 {
     RCC_APB1PeriphClockCmd(RCC_APB1Periph_TIM2, ENABLE);
     RCC_AHBPeriphClockCmd(RCC_AHBPeriph_DMA1, ENABLE);
-    const uint32_t p = Clock::pclk1Hz();
-    s_timHz          = (p == SystemCoreClock ? p : 2u * p) / (CFG_BUZ_PSC + 1u);   /* APB1 timer clock / PSC */
+    s_timHz          = Clock::hclkHz() / (CFG_BUZ_PSC + 1u);   /* TIM2 counts at HCLK: 2 x PCLK1, or PCLK1 undivided */
     TIM2->CTLR1      = 0u;
     TIM2->DMAINTENR  = 0u;
     TIM2->CHCTLR2    = kOc3Pwm1 | TIM_OC3PE;   /* CH3 PWM, preloaded; CH4 frozen compare (DMA trigger only) */
@@ -242,7 +317,7 @@ PA_COLD Ladder::Status Buzzer::verify(char *detail, size_t n)
 {
     const bool ok = (TIM2->CHCTLR2 & (TIM_OC3M | TIM_OC3PE)) == (kOc3Pwm1 | TIM_OC3PE) && (TIM2->CCER & TIM_CC3E) &&
                     TIM2->PSC == CFG_BUZ_PSC && TIM2->DMACFGR == (uint16_t)(((kWords - 1u) << 8) | kDba) &&
-                    TIM2->CH3CVR == 0u;
+                    (Buzzer::playing() || TIM2->CH3CVR == 0u);
     if (!ok) {
         Fmt::format(detail, n, "TIM2 CHCTLR2 0x%04x CCER 0x%04x PSC %u DMACFGR 0x%04x", (unsigned)TIM2->CHCTLR2,
                     (unsigned)TIM2->CCER, (unsigned)TIM2->PSC, (unsigned)TIM2->DMACFGR);
@@ -253,53 +328,23 @@ PA_COLD Ladder::Status Buzzer::verify(char *detail, size_t n)
     return Ladder::OK;
 }
 
-PA_COLD void Buzzer::stop()
-{
-    const uint32_t g = [] {
-        uint32_t v;
-        __asm volatile("csrr %0, 0x800" : "=r"(v));
-        __disable_irq();
-        return v;
-    }();
-    halt();
-    __asm volatile("csrw 0x800, %0" : : "r"(g));
-}
+PA_COLD void Buzzer::stop() { request(Req::Stop, nullptr, 0u, nullptr); }
 
-PA_COLD void Buzzer::play(const Note *notes, uint8_t count)
-{
-    stop();
-    s_notes       = notes;
-    s_count       = count;
-    s_idx         = 0u;
-    s_t           = 0u;
-    s_fromHz      = 0u;
-    s_lastHz      = 0u;
-    s_silentFills = 0u;
-    fill(0u);
-    fill(1u);
-    TIM2->ATRLR  = kIdleArr;   /* one silent period, then the first buffered one */
-    TIM2->CH3CVR = 0u;
-    TIM2->CNT    = 0u;
-    TIM2->SWEVGR = TIM_UG;
-    TIM2->INTFR  = 0u;
-    DMA_Channel_TypeDef *c = Dma::ch(CFG_DMA_BUZ_CH);
-    c->CFGR &= ~Dma::kEn;
-    DMA1->INTFCR = Dma::all(CFG_DMA_BUZ_CH);
-    c->MADDR     = (uint32_t)(uintptr_t)s_buf;
-    c->CNTR      = kBufWords;
-    c->CFGR |= Dma::kEn;
-    s_playing       = true;
-    TIM2->DMAINTENR = TIM_CC4DE;
-    TIM2->CTLR1     = TIM_ARPE | TIM_CEN;
-}
+PA_COLD void Buzzer::play(const Note *notes, uint8_t count) { request(Req::Play, notes, count, nullptr); }
 
 PA_COLD void Buzzer::tone(uint16_t hz, uint16_t ms)
 {
-    s_tone = Note{hz, ms, 0u, 5u, (uint16_t)(ms > 60u ? 30u : ms / 2u), 255u, 255u};
-    play(&s_tone, 1u);
+    const Note n{hz, ms, 0u, 5u, (uint16_t)(ms > 60u ? 30u : ms / 2u), 255u, 255u};
+    request(Req::Tone, nullptr, 0u, &n);
 }
 
-bool Buzzer::playing() { return s_playing; }
+bool Buzzer::playing() { return s_playing || s_req != Req::None; }
+
+void Buzzer::retune()
+{
+    s_timHz = Clock::hclkHz() / (CFG_BUZ_PSC + 1u);
+    stop();   /* the note times of a running score are in counts of the old clock */
+}
 
 void Buzzer::volume(uint8_t v) { s_volume = v; }
 
@@ -574,9 +619,10 @@ PA_COLD static void cmdBuz(uint8_t argc, char **argv)
             s_volume = (uint8_t)v;
         }
     }
-    Debug::printf("  %s  volume %u  periods %lu  fills %lu  ARR %u  CH3 %u  timer %lu Hz\r\n",
+    Debug::printf("  %s  volume %u  periods %lu  fills %lu  ARR %u  CH3 %u  timer %lu Hz  longest interrupt %lu us\r\n",
                   s_playing ? "playing" : "idle", (unsigned)s_volume, (unsigned long)s_periods,
-                  (unsigned long)s_fills, (unsigned)TIM2->ATRLR, (unsigned)TIM2->CH3CVR, (unsigned long)s_timHz);
+                  (unsigned long)s_fills, (unsigned)TIM2->ATRLR, (unsigned)TIM2->CH3CVR, (unsigned long)s_timHz,
+                  (unsigned long)s_fillUsMax);
 }
 
 PA_COLD static void cmdQuiet(uint8_t, char **) { Buzzer::stop(); }

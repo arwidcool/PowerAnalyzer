@@ -3,8 +3,8 @@
  *
  * Off: a short press switches on (PWR_HOLD high) only when the input is 19.5-25.5 V or 4.5-5.5 V. On: a short press
  * tells the H417 "going down" and switches off at its STATE 2 or after CFG_PWR_ACK_MS; holding CFG_PWR_FORCE_OFF_MS
- * switches off at once. LED: yellow 5 V, pulsing yellow PD failed, red bad input, blue good and off, green H417 good.
- * Key LEDs stay dark until the H417 says good.
+ * switches off at once. LED colours: the table in FIRMWARE-LIST.md. Key LEDs stay dark until the H417 says good, and
+ * they and the backlight go dark at power off.
  */
 #pragma once
 

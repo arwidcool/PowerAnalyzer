@@ -76,12 +76,15 @@ void applyVerdict(const Ladder::Step &s, Ladder::Status st)
         return;
     }
 
+    /* A WARN works, only slowly: it never stops the boot, so it is not fatal in the log either. */
     Fault::raise(s.rung, 0u,
-                 (s.crit == Ladder::Critical) ? Fault::Fatal : Fault::Error);
+                 (st == Ladder::WARN)            ? Fault::Warn
+                 : (s.crit == Ladder::Critical) ? Fault::Fatal
+                                                : Fault::Error);
 
     if (s.crit == Ladder::Critical && (st == Ladder::FAIL || st == Ladder::SKIP)) {
         s_verdict = Ladder::Verdict::Failed;
-    } else if (s.crit == Ladder::Degraded && s_verdict == Ladder::Verdict::Ok) {
+    } else if (s.crit != Ladder::Optional && s_verdict == Ladder::Verdict::Ok) {
         s_verdict = Ladder::Verdict::Degraded;
     }
     /* Optional never changes the verdict. */
@@ -371,14 +374,14 @@ PA_COLD void Ladder::recheck(int16_t rung)   /* console 'check' only */
         const Status   st = s.verify(s_detail, sizeof(s_detail));
         const uint32_t t  = (Hal::micros() - t0 + 50u) / 100u;
 
-        setStatus(s.rung, st);
-        setTime(s.rung, (t > 0xFFFFu) ? 0xFFFFu : (uint16_t)t);
-
+        /* The boot table stays what the boot measured: `boot` prints it, and `needs` reads it. */
         if (st == OK || st == ABS) {
             Fault::clear(s.rung);
+        } else if (st == FAIL && !Fault::isLive(s.rung)) {
+            Fault::raise(s.rung, 0u, (s.crit == Critical) ? Fault::Fatal : Fault::Error);
         }
         Debug::row(kPhaseTag[(uint8_t)s.phase], s.name, statusName(st),
-                   (uint16_t)t, s_detail);
+                   (t >= Debug::kNoTime) ? (uint16_t)(Debug::kNoTime - 1u) : (uint16_t)t, s_detail);
     }
 }
 

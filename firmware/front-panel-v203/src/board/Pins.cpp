@@ -2,6 +2,7 @@
 
 #include "board_config.h"
 #include "board_pins.h"
+#include "board/Retain.h"
 #include "pa_cold.h"
 #include "system/Arduino_v203.h"
 #include "system/Debug.h"
@@ -58,7 +59,15 @@ PA_COLD_DATA const Pin kPins[] = {
 };
 constexpr uint8_t kCount = sizeof(kPins) / sizeof(kPins[0]);
 
+bool    s_handed;      /* the modules are up: a timer or the UART drives its pin now */
 uint8_t s_holdLevel;   /* what PWR_HOLD should read back */
+
+/* Push-pull pins a peripheral takes over at its rung. TX_TO_BOARD goes back and forth with the link. */
+bool taken(uint8_t pin)
+{
+    return pin == PIN_LED_MCU || pin == PIN_LED_PWR || pin == PIN_PWM_BACKLIGHT || pin == PIN_FAN_PWM ||
+           pin == PIN_BUZZER_PWM || (pin == PIN_TX_TO_BOARD && pinModeRead(pin) == ALTERNATE);
+}
 
 bool isOutput(uint8_t mode) { return mode == OUTPUT || mode == OUTPUT_OPEN_DRAIN; }
 
@@ -81,6 +90,9 @@ uint8_t savedHold()
 {
     const Hal::Reset why = Hal::resetCause();
     if (why != Hal::Reset::Watchdog && why != Hal::Reset::Software) {
+        return LOW;
+    }
+    if (why == Hal::Reset::Watchdog && !Retain::kept()) {   /* a watchdog reset leaves the RAM: power was gone */
         return LOW;
     }
     const uint16_t v = BKP->DATAR1;
@@ -113,6 +125,13 @@ PA_COLD Ladder::Status Pins::verify(char *detail, size_t n)
 {
     for (uint8_t i = 0u; i < kCount; i++) {
         const Pin &p = kPins[i];
+        if (s_handed && taken(p.pin)) {
+            if (pinModeRead(p.pin) != ALTERNATE) {
+                Fmt::format(detail, n, "%s mode %s, not af", p.net, pinModeName(pinModeRead(p.pin)));
+                return Ladder::FAIL;
+            }
+            continue;
+        }
         if (pinModeRead(p.pin) != p.mode) {
             Fmt::format(detail, n, "%s mode %s", p.net, pinModeName(pinModeRead(p.pin)));
             return Ladder::FAIL;
@@ -128,8 +147,11 @@ PA_COLD Ladder::Status Pins::verify(char *detail, size_t n)
     return Ladder::OK;
 }
 
+void Pins::handOver() { s_handed = true; }
+
 void Pins::safeAll()
 {
+    s_handed = false;
     setPowerHold(false);
     for (uint8_t i = 1u; i < kCount; i++) {
         apply(kPins[i], kPins[i].level);

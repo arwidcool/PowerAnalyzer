@@ -16,10 +16,14 @@
 #include "board/Encoder.h"
 #include "board/Matrix.h"
 #include "board/Pins.h"
+#include "board/Retain.h"
 #include "board_config.h"
 #include "board_info.h"
+#include "pa_age.h"
 #include "pa_cold.h"
+#include "system/Arduino_v203.h"
 #include "system/Console.h"
+#include "system/DbgUart_v203.h"
 #include "system/Debug.h"
 #include "system/Fault.h"
 #include "system/Hal.h"
@@ -40,6 +44,36 @@ namespace App {
 
 namespace {
 
+uint32_t s_passes, s_passT0, s_passS, s_rests, s_restS;   /* passes in the last second */
+
+/* Standby: the core sleeps until the next interrupt, 1 ms at most (the tick). DMA stands still meanwhile [V] FP.51 (an LED
+ * frame took 93 ms, the console lost bytes), so it stays awake while a light frame, a tone or the console needs it.
+ * With interrupts off it never woke, and as WFE it never slept [V]. A frame that starts right between the check and the sleep
+ * goes out wrong: `keys` counts those. */
+void rest()
+{
+    s_passes++;
+    if (msSince(s_passT0) >= 1000u) {
+        s_passT0 = millis();
+        s_passS  = s_passes;
+        s_passes = 0u;
+        s_restS  = s_rests;
+        s_rests  = 0u;
+    }
+    if (!Power::on() && !Buzzer::playing()) {
+        if (!Matrix::framing() && DbgUart::mayRest()) {
+            __WFI();
+            s_rests++;
+        }
+    }
+}
+
+PA_COLD void cmdLoop(uint8_t, char **)
+{
+    Debug::printf("  %lu passes and %lu sleeps in the last second\r\n", (unsigned long)s_passS, (unsigned long)s_restS);
+}
+PA_COLD_DATA const Console::Cmd kCmds[] = {{"loop", "main loop passes a second, standby sleep", cmdLoop}};
+
 PA_COLD void addCommands()
 {
     Console::begin();
@@ -57,6 +91,17 @@ PA_COLD void addCommands()
     Console::add(KeyLeds::cmds, KeyLeds::kCmdCount);
     Console::add(Backlight::cmds, Backlight::kCmdCount);
     Console::add(Fault::cmds, Fault::kCmdCount);
+    Console::add(kCmds, 1u);
+}
+
+/* The crystal stopped and the clock is another one now: every divider that depends on it. */
+PA_COLD void retune()
+{
+    Backlight::retune();
+    Fan::retune();
+    Buzzer::retune();
+    Link::retune();
+    KeyLeds::retune();   /* its next frame sets TIM1 and the key scan */
 }
 
 }  // namespace
@@ -70,14 +115,21 @@ PA_COLD void begin(uint64_t faults)
     } else {
         Debug::line("APP  ", "up - '?' for help");
     }
+    if (Retain::trapped()) {
+        Debug::line("APP  ", "the last boot ended in a crash:");
+        conbatRetainReport();
+    }
     addCommands();
+    Pins::handOver();
 }
 
 void task()
 {
     Hal::dbgPoll();
     Console::task();
-    Clock::task();
+    if (Clock::task()) {
+        retune();
+    }
     Matrix::task();
     Encoder::task();
     Sense::task();
@@ -86,6 +138,7 @@ void task()
     Link::task();
     Fan::task();
     Iwdg::task();
+    rest();
 }
 
 PA_COLD void haltSafe()   /* once, on a failed boot */

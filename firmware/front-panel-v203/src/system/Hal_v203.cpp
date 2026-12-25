@@ -3,6 +3,7 @@
  *
  * Same shape as main-h417's Hal_h417.cpp. The one system/ file that differs per board.
  */
+#include "reset_rule.h"
 #include "boot_map.h"
 #include "pa_irq.h"
 #include "system/Arduino_v203.h"
@@ -31,6 +32,13 @@ bool dbgTxIdle()             { return DbgUart::txIdle(); }
 int  dbgAvailable()          { return DbgUart::available(); }
 int  dbgRead()               { return DbgUart::read(); }
 
+static uint8_t s_flags;
+uint8_t resetFlags()
+{
+    (void)resetCause();
+    return s_flags;
+}
+
 Reset resetCause()
 {
     static Reset s_cause = Reset::Unknown;
@@ -39,15 +47,19 @@ Reset resetCause()
     if (!s_done) {
         s_done = true;
         const uint32_t f = RCC->RSTSCKR;
+        s_flags          = (uint8_t)(f >> 24);
 
-        /* Most specific first, as on the other boards. */
-        if      (f & RCC_LPWRRSTF) s_cause = Reset::LowPower;
-        else if (f & RCC_WWDGRSTF) s_cause = Reset::Watchdog;
-        else if (f & RCC_IWDGRSTF) s_cause = Reset::Watchdog;
-        else if (f & RCC_PORRSTF)  s_cause = Reset::PowerOn;
-        else if (f & RCC_SFTRSTF)  s_cause = Reset::Software;
-        else if (f & RCC_PINRSTF)  s_cause = Reset::Pin;
-        else                       s_cause = Reset::Unknown;
+        static_assert(ResetRule::kLpwr == RCC_LPWRRSTF && ResetRule::kWwdg == RCC_WWDGRSTF && ResetRule::kIwdg == RCC_IWDGRSTF &&
+                      ResetRule::kPor == RCC_PORRSTF && ResetRule::kSoft == RCC_SFTRSTF && ResetRule::kPin == RCC_PINRSTF,
+                      "reset_rule.h bits");
+        switch (ResetRule::cause(f)) {   /* power-on first: include/reset_rule.h */
+            case ResetRule::PowerOn:  s_cause = Reset::PowerOn; break;
+            case ResetRule::LowPower: s_cause = Reset::LowPower; break;
+            case ResetRule::Watchdog: s_cause = Reset::Watchdog; break;
+            case ResetRule::Software: s_cause = Reset::Software; break;
+            case ResetRule::Pin:      s_cause = Reset::Pin; break;
+            default:                  s_cause = Reset::Unknown; break;
+        }
 
         RCC->RSTSCKR |= RCC_RMVF;
     }

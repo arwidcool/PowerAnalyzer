@@ -38,16 +38,18 @@ Nothing here has run on hardware. Marks: [N] netlist, [D] docs, [H417] H417 code
 | Fan 25 kHz | PB7 | TIM4_CH2 | none |
 | Fan tach | PB9 | EXTI9 + SysTick 64-bit stamp | none (no request) |
 | Encoder (A/B swapped) | PA6 / PA7 | TIM3 encoder mode, input filter | none |
-| Buzzer, 2.7 kHz resonance, any note | PA2 | TIM2_CH3 PWM, TIM2 alone (owner 12-20), PSC 3 = 31.25 MHz | ch7 TIM2_CH4: burst ATRLR..CH3CVR every period (pitch + duty), refilled on half/complete |
+| Buzzer, 2.7 kHz resonance, any note | PA2 | TIM2_CH3 PWM, TIM2 alone (owner 12-20), PSC 7 = 12.5 MHz | ch7 TIM2_CH4: burst ATRLR..CH3CVR every period (pitch + duty), refilled on half/complete |
 | Key matrix 5 x 5 | rows PA11 PB1 PB3 PB4 PB8 (open drain), cols PB10-PB14 (pull-up) | TIM1 2.7 kHz steps between LED frames; ROW1 (PA11) held low (owner 12-20) | ch2 TIM1_CH1 rows to GPIOB BSHR, ch3 TIM1_CH2 GPIOB INDR to RAM |
-| POWER key / hold | PA0 in / PA3 out | EXTI0 (edge per press / release) / GPIO level | none |
+| POWER key / hold | PA0 in / PA3 out | EXTI0, both edges: the interrupt stamps the edge, the level is read 10 ms after the last one / GPIO level | none |
 | Debug UART 115200 | PA5 TX / PB5 RX | USART4 partial remap | TX ch1, RX ch8 |
 | RTC | PC14 / PC15 LSE, VBAT | RTC + BKP | |
 | Unused | PC13, PA12 | input pull-down | |
 
 DMA1 (8 channels, fixed request map, RM Table 11-5): ch1 debug TX, ch2 key rows (LED data during a frame), ch3 key columns, ch4 link TX, ch5 link RX, ch6 POWER LED, ch7 buzzer, ch8 debug RX. A third key-scan transfer (ROW1 on GPIOA) has no channel: ROW1 is held low.
 
-LED module (item 9): a frame stops the scan DMA, switches TIM1 to 800 kHz and ch2 to CCR1, and in its complete interrupt puts TIM1 and ch2 back and restarts the scan at step 0 (DMA counters reloaded). The scan loses about 0.8 ms per frame.
+LED module (item 9): a frame stops the scan DMA, switches TIM1 to 800 kHz and ch2 to CCR1, and in its complete interrupt puts TIM1 and ch2 back and restarts the scan at step 0 (DMA counters reloaded). The scan loses about 0.8 ms per frame. Before each restart ch2 and ch3 run one transfer into a dummy word with the timer stopped, so a stale CC1 or CC2 request cannot shift the rows (12-22); every scan is checked and `keys` counts stale requests and scans out of step.
+
+Crystal lost while running (12-22): hardware falls back to HSI 8 MHz, `Clock::task()` then runs HSI x12 = 96 MHz and every module takes new dividers (`retune()`); fault `hse_lost` stays up. No PLL lock: 8 MHz, link off.
 
 Never enable: TIM1 BKE / CH1N / CH2N (land on matrix pins), TIM1 CH4 as a pin output (CC4E is on, 12-20: the ADC trigger needs it; PA11 stays a GPIO output, so the timer never drives it), TIM4 CH3 (PB8 row), USART4 CK/CTS/RTS (PA6/PA7/PA15), USART1 CTS/RTS, USB.
 
@@ -69,15 +71,17 @@ Each item: module, what it does, how it is proven with the panel alone.
 | 9 | `KeyLeds` | 24 SK6812 via TIM1 + DMA, modes off/steady/blink 1 Hz/4 Hz/pulse, 8 colours, chain current cap 0.5 A, dark in standby | Light index 0..23 in turn, write down key per index |
 | 10 | `Buzzer` | TIM2_CH3 PWM, DMA burst per period: tones, glides, fades; startup jingle (owner picking: 5 or 6) | Beep |
 | 11 | `Backlight` | TIM4_CH1 25 kHz, percent to duty, off at reset | Scope PB6 / `LCD_LEDK`; display backlight dims |
-| 12 | `Fan` (**later, owner 12-19**) | TIM4_CH2 PWM, 200 ms kick from stop, lowest duty about 20 %, tach EXTI9 median of 4, 500 ms stall time-out | rpm at 25 / 50 / 100 % |
+| 12 | `Fan` (**later, owner 12-19**) | TIM4_CH2 PWM, 200 ms kick from stop, lowest duty about 20 %, tach EXTI9 median of 4, 500 ms stall time-out; AUTO starts at 35 C, stops at 32 C | rpm at 25 / 50 / 100 % |
 | 13 | `Ntc` (**later, owner 12-19**) | B-equation 10 k B3950, median of 5, open/short fault, AUTO curve 35-60 C | About room temperature |
 | 14 | `Rtc` | LSE RTC, valid flag in BKP, no backup-domain reset that wipes the power state | Time holds over a power cycle with the cell in |
-| 15 | `Link` + `Crc16` | USART1 1 Mbaud, frame `A5 len type payload crc16`, CCITT 0x1021 init FFFF, low byte first; answer every H417 HELLO (even when up), PONG, LED, BACKLIGHT, RTC_SET/GET, STATE; TX low until first HELLO; 3 s watchdog dims LEDs | USB-serial script sends the H417 frames; spec examples `A5 03 01 01 00 1D 1B` and `A5 05 81 01 01 00 01 35 94` as test vectors |
+| 15 | `Link` + `Crc16` | USART1 1 Mbaud, frame `A5 len type payload crc16`, CCITT 0x1021 init FFFF, low byte first; answer every H417 HELLO (even when up), PONG, LED, BACKLIGHT, RTC_SET/GET, STATE; TX low until the first good H417 frame, then its own HELLO (12-22); 3 s watchdog dims LEDs | USB-serial script sends the H417 frames; spec examples `A5 03 01 01 00 1D 1B` and `A5 05 81 01 01 00 01 35 94` as test vectors |
 | 16 | `Iwdg` | Watchdog fed once per verified pass | Forced reset keeps `PWR_HOLD` state |
 | 17 | `Settings` | **Dropped (owner 12-20):** settings live in the H417 EEPROM; the H417 sends them over the link at boot | |
 | 18 | Update loader (`src/loader`) | Own loader at flash 0, run from RAM: restores `PWR_HOLD` first, checks the record and the firmware CRC32 (CRC unit by DMA), starts it at 0x2000. Update mode on request (console `update`, link frame UPDATE 0x08) or with no valid firmware: same frames on the console UART4 115200 and the link USART1 1 Mbaud (`include/boot_map.h`), 256 B fast pages read back, record written last. PC side `tools/panel_update.py` | 12-20 on the board: update A to B and back over the console 8.0 s, cut update + reset stays in the loader, wrong CRC refused, link UPDATE frame, 30 s idle exit |
 
-Host tests (`test/`): CRC16, frame parser, debounce, LED bit encoder.
+Host tests (`test/host_tests.bat`, 12-22): key scan on a model of the matrix wiring, POWER key bounce, update loader on a simulated flash. Not covered: CRC16, frame parser, LED bit encoder.
+
+Crash record (12-22): `src/board/Retain.cpp` keeps boot count, fault log, boot table and the last trap over every reset but power-on; console `retain`, printed at boot after a crash.
 
 ## H417 side gaps (main-board session, not this one) [H417]
 
@@ -90,7 +94,7 @@ Host tests (`test/`): CRC16, frame parser, debounce, LED bit encoder.
 | # | Question | Proposed |
 |---|---|---|
 | D1 | POWER LED on TIM1_CH3N + DMA ch6 (spec's own fallback) so link RX gets DMA ch5 | Yes: the spec's SPI2 plan forces link RX onto interrupts, against the DMA rule |
-| D2 | Awake clock: spec says 125 MHz, power spec says 72 MHz or less (LDO heat). 25 MHz HSE gives 50, 75, 100 or 125, never 72 | 100 MHz awake since 12-20 (ADC /8 = 12.5 MHz, USART1 BRR 100); standby clock not built yet |
+| D2 | Awake clock: spec says 125 MHz, power spec says 72 MHz or less (LDO heat). 25 MHz HSE gives 50, 75, 100 or 125, never 72 | 100 MHz awake since 12-20 (ADC /8 = 12.5 MHz, USART1 BRR 100); standby sleeps between interrupts since 12-23 (FP.51), clock stays 100 MHz |
 | D3 | V203 flash script needs `flash_guard.py` to know the V203 folder | Extend the guard to the V203 `flash_run.sh build` only |
 | D4 | Backlight with no link | Off until a BACKLIGHT frame; console command for bench |
 | D5 | Key to LED index map: firmware table on the V203, or the H417 sends per key id | V203 table, filled from the item 9 bench walk |
@@ -118,5 +122,5 @@ Host tests (`test/`): CRC16, frame parser, debounce, LED bit encoder.
 | On, waiting for the H417 | blue | pulse, 2 s |
 | On, H417 good | green | steady |
 
-Key LEDs are dark until the H417 is good. Standby runs at the full 100 MHz clock: the low-power standby clock is not built yet (D2).
+Key LEDs are dark until the H417 is good. Standby sleeps between interrupts since 12-23 (FP.51) at the 100 MHz clock (D2).
 

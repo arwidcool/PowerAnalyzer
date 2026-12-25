@@ -80,7 +80,25 @@ extern "C" void DMA1_Channel1_IRQHandler(void)
     }
 }
 
+/* Standby only: DMA stands still while the core sleeps, so a byte wakes it and it stays up for the rest (App::rest). */
+volatile uint32_t s_rxAt;
+extern "C" void UART4_IRQHandler(void) PA_IRQ;
+extern "C" void UART4_IRQHandler(void)
+{
+    s_rxAt = millis();
+    DBG_USART->CTLR1 &= (uint16_t)~USART_CTLR1_RXNEIE;   /* once: DMA takes the byte */
+}
+
 namespace DbgUart {
+
+bool mayRest()
+{
+    if (!txIdle() || available() != 0 || millis() - s_rxAt < CFG_DBG_RX_AWAKE_MS) {
+        return false;
+    }
+    DBG_USART->CTLR1 |= USART_CTLR1_RXNEIE;
+    return true;
+}
 
 PA_COLD void begin(uint32_t baud, uint32_t settle_ms)
 {
@@ -104,6 +122,7 @@ PA_COLD void begin(uint32_t baud, uint32_t settle_ms)
     s_rd = 0u;
     Dma::go(kRx, s_rx, CFG_DBG_RX_RING);
     NVIC_EnableIRQ(DMA1_Channel1_IRQn);
+    NVIC_EnableIRQ(UART4_IRQn);
 
     DBG_USART->CTLR3 |= USART_CTLR3_DMAT | USART_CTLR3_DMAR;
     DBG_USART->CTLR1 |= USART_CTLR1_UE;

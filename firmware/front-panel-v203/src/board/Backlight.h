@@ -2,7 +2,7 @@
  * board/Backlight.h - the display backlight on TIM4 CH1, 25 kHz (FIRMWARE-LIST item 11).
  *
  * PWM_BACKLIGHT (PB6) drives the FET on LCD_LEDK: duty 0 = dark. Off at reset and until the H417 (BACKLIGHT frame)
- * or the console sets a level (owner D4). TIM4 also carries the fan on CH2 (item 12): timerStart() is shared.
+ * or the console sets a level (owner D4), and off again at power off and when the link is lost. TIM4 also carries the fan on CH2 (item 12): timerStart() is shared.
  */
 #pragma once
 
@@ -23,6 +23,8 @@ public:
 
     /** TIM4 at CFG_TIM4_HZ, counting. Safe to call more than once. */
     static void timerStart();
+    /** The clock changed (Clock::task): same frequency and duty at the new one. */
+    static void retune();
 
     static const Console::Cmd cmds[];
     static const uint8_t      kCmdCount;

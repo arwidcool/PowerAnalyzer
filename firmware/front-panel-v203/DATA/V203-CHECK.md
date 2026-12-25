@@ -19,8 +19,8 @@ Every row is checked against the document [V by doc]. Nothing is run on the boar
 | Global IRQ save | CSR 0x800 read, `__disable_irq`, restore | QingKe CSR table: gintenr 0x800 | OK |
 | SysTick | CTLR STE, STIE, STCLK = HCLK, STRE; CMP = HCLK/1000 - 1; SR CNTIF write 0 | QingKe SysTick chapter: STK_CTLR, STK_SR | OK |
 | HSE | 25 MHz crystal, no bypass | DS: 3-25 MHz, start-up 2.5 ms typ; budget 50 ms | OK |
-| PLL | HSE undivided x5 = 125 MHz, PLLMUL 0011 | DS PLL in 3-25, out 18-144 MHz; RM PLLMUL table for V20x_D6 | OK |
-| Bus clocks | HCLK 125, PCLK1 62.5, PCLK2 125 MHz | DS: HB, PB1, PB2 144 MHz max | OK |
+| PLL | HSE undivided x4 = 100 MHz, PLLMUL 0010 (12-20, was x5 = 125) | DS PLL in 3-25, out 18-144 MHz; RM PLLMUL table for V20x_D6 | OK |
+| Bus clocks | HCLK 100, PCLK1 50, PCLK2 100 MHz | DS: HB, PB1, PB2 144 MHz max | OK |
 | Flash wait states | none set | RM: no latency register on V20x; SDK sets none at 144 MHz | OK |
 | Clock security | **was off: a stopped crystal froze the chip** | RM RCC: CSSON falls back to HSI and raises NMI | **FIXED**: CSSON after the switch; NMI moves every clock to HSI, retunes tick and console, fault 32 |
 | Debug UART | UART4 remap x1: TX PA5, RX PB5 | RM AFIO_PCFR2 [17:16]; remap only on V203C8 | OK |

@@ -57,7 +57,7 @@ PA_COLD_DATA const L::Step L::kSteps[] = {
   { r(Rung::KeyLeds),   Phase::App,   "leds",        L::Degraded, r(Rung::Clock),    10,                 KeyLeds::begin, KeyLeds::verify, nullptr, nullptr },
   { r(Rung::Sense),     Phase::App,   "sense",       L::Degraded, r(Rung::Clock),    10,                 Sense::begin, Sense::verify, nullptr, nullptr },
   { r(Rung::Power),     Phase::App,   "power",       L::Degraded, r(Rung::Clock),    10,                 Power::begin, Power::verify, nullptr, nullptr },
-  { r(Rung::Rtc),       Phase::App,   "rtc",         L::Degraded, r(Rung::Clock),    10,                 Rtc::begin, Rtc::verify, nullptr, nullptr },
+  { r(Rung::Rtc),       Phase::App,   "rtc",         L::Degraded, r(Rung::Clock),    CFG_RTC_SYNC_MS + 10u, Rtc::begin, Rtc::verify, nullptr, nullptr },
   { r(Rung::Iwdg),      Phase::App,   "watchdog",    L::Degraded, r(Rung::Clock),    10,                 Iwdg::begin, Iwdg::verify, nullptr, nullptr },
   { r(Rung::Link),      Phase::App,   "link",        L::Degraded, r(Rung::Clock),    10,                 Link::begin, Link::verify, nullptr, nullptr },
   { r(Rung::Fan),       Phase::App,   "fan",         L::Degraded, r(Rung::Clock),    10,                 Fan::begin, Fan::verify, nullptr, nullptr },

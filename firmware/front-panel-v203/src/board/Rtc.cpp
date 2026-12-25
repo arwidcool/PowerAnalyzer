@@ -19,11 +19,27 @@ uint32_t          s_lseMs;   /* LSE start time, for the report */
 volatile bool     s_setPending;
 volatile uint32_t s_setVal;
 uint32_t          s_sets;
+uint32_t          s_lastCnt, s_lastCntMs;   /* the count moved then: it must every second */
 
 PA_COLD_DATA const char *const kSt[] = {"off", "LSE starting", "syncing", "configuring", "running", "no LSE",
                                          "RTC on another clock (needs a backup reset, not done)"};
 
 constexpr uint32_t kSelMask = 3u << 8;
+
+void run()
+{
+    s_lastCnt   = Rtc::epoch();
+    s_lastCntMs = millis();
+    s_st        = St::Run;
+}
+
+/* The clock stood still: whatever the count says is not the time. It must be set again. */
+void stopped()
+{
+    BKP->DATAR2 = 0u;
+    s_st        = St::NoLse;
+    Debug::line("RTC  ", "LSE stopped, time not valid");
+}
 
 bool rtoff() { return (RTC->CTLRL & RTC_CTLRL_RTOFF) != 0u; }
 
@@ -37,6 +53,7 @@ PA_COLD Ladder::Status Rtc::begin()
     if ((bd & RCC_RTCEN) && (bd & kSelMask) == RCC_RTCSEL_LSE) {
         RTC->CTLRL &= (uint16_t)~RTC_CTLRL_RSF;   /* already running from the cell: wait for the register sync */
         s_st = St::Sync;
+        return Ladder::WAIT;   /* some 30 us: the link must not answer "time not set" in between */
     } else if ((bd & kSelMask) != 0u && (bd & kSelMask) != RCC_RTCSEL_LSE) {
         s_st = St::WrongClock;
     } else {
@@ -54,7 +71,8 @@ void Rtc::task()
                 s_lseMs = msSince(s_startMs);
                 RCC->BDCTLR |= RCC_RTCSEL_LSE | RCC_RTCEN;
                 RTC->CTLRL &= (uint16_t)~RTC_CTLRL_RSF;
-                s_st = St::Config;
+                s_startMs = millis();
+                s_st      = St::Config;
             } else if (msSince(s_startMs) >= CFG_RTC_LSE_MS) {
                 s_st = St::NoLse;
             }
@@ -66,15 +84,27 @@ void Rtc::task()
                 RTC->PSCRL = (uint16_t)(CFG_RTC_PRESCALE & 0xFFFFu);
                 RTC->CTLRL &= (uint16_t)~RTC_CTLRL_CNF;
                 BKP->DATAR2 = 0u;
-                s_st        = St::Run;
+                run();
+            } else if (msSince(s_startMs) >= CFG_RTC_SYNC_MS) {
+                stopped();
             }
             break;
         case St::Sync:
-            if (RTC->CTLRL & RTC_CTLRL_RSF) {
-                s_st = St::Run;
+            if ((RCC->BDCTLR & RCC_LSERDY) && (RTC->CTLRL & RTC_CTLRL_RSF)) {
+                run();
+            } else if (msSince(s_startMs) >= CFG_RTC_SYNC_MS) {
+                stopped();
             }
             break;
-        case St::Run:
+        case St::Run: {
+            const uint32_t e = epoch();
+            if (e != s_lastCnt) {
+                s_lastCnt   = e;
+                s_lastCntMs = millis();
+            } else if (msSince(s_lastCntMs) >= CFG_RTC_STOP_MS) {
+                stopped();
+                break;
+            }
             if (s_setPending && rtoff()) {
                 const uint32_t v = s_setVal;
                 RTC->CTLRL |= RTC_CTLRL_CNF;
@@ -86,12 +116,20 @@ void Rtc::task()
                 s_sets++;
             }
             break;
+        }
         default: break;
     }
 }
 
 PA_COLD Ladder::Status Rtc::verify(char *detail, size_t n)
 {
+    if (s_st == St::Sync) {
+        task();
+        if (s_st == St::Sync) {
+            Fmt::format(detail, n, "waiting for the register sync");
+            return Ladder::WAIT;
+        }
+    }
     if (s_st == St::NoLse || s_st == St::WrongClock) {
         Fmt::format(detail, n, "%s", kSt[(uint8_t)s_st]);
         return Ladder::FAIL;
@@ -101,7 +139,7 @@ PA_COLD Ladder::Status Rtc::verify(char *detail, size_t n)
 }
 
 bool Rtc::running() { return s_st == St::Run; }
-bool Rtc::valid() { return BKP->DATAR2 == CFG_BKP_RTC_VALID; }
+bool Rtc::valid() { return s_st == St::Run && BKP->DATAR2 == CFG_BKP_RTC_VALID; }
 
 uint32_t Rtc::epoch()   /* high, low, high again: a carry between the two reads is caught */
 {

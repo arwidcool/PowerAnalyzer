@@ -3,7 +3,7 @@
  *
  * RX: DMA ch5 into a circular buffer; the half, full and line-idle interrupts parse each piece the moment it lands
  * and act on whole frames there. TX: frames queue in a ring, DMA ch4 sends them, its complete interrupt starts the
- * next. TX_TO_BOARD stays a low GPIO until the first H417 HELLO and goes back to low when the link is lost (3 s).
+ * next. TX_TO_BOARD stays a low GPIO until the first good H417 frame and goes back to low when the link is lost (3 s).
  */
 #pragma once
 
@@ -20,6 +20,10 @@ public:
     static void           task();
 
     static bool up();
+    /** HELLO on our own: the H417 answers with its state and every setting. */
+    static void replay();
+    /** The clock changed (Clock::task). */
+    static void retune();
     /** Event frames to the H417; dropped while the link is down. */
     static void key(uint8_t id, uint8_t kind);
     static void enc(int32_t detents);

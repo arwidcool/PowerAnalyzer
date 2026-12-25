@@ -2,7 +2,9 @@
 
 #include <string.h>
 
+#include "board/Backlight.h"
 #include "board/KeyLeds.h"
+#include "board/Link.h"
 #include "board/Matrix.h"
 #include "board/Pins.h"
 #include "board/Sense.h"
@@ -34,6 +36,7 @@ void switchOff()
     Pins::setPowerHold(false);
     s_st   = St::Off;
     s_host = Power::Host::None;
+    Backlight::set(0u);   /* LCD_LEDA is on +5V, which stays up in standby */
 }
 
 void led()
@@ -62,7 +65,7 @@ void led()
         s_ledMode = mode;
         KeyLeds::set(KeyLeds::kPower, rgb, mode);   /* full colour: KeyLeds applies the curve and CFG_PWR_LED_BRIGHT */
     }
-    const bool dark = s_host != Power::Host::Good;
+    const bool dark = s_st == St::Off || s_host != Power::Host::Good;   /* off is dark, whatever a late STATE says */
     if (dark != s_keysDark) {
         s_keysDark = dark;
         KeyLeds::dark(dark);
@@ -117,6 +120,7 @@ bool Power::press(uint32_t ms)
         Pins::setPowerHold(true);
         s_st   = St::On;
         s_onAt = ms;
+        Link::replay();   /* an H417 that never went down (bench supply) sends its state and backlight again */
     } else if (s_st == St::On) {
         s_st   = St::Going;
         s_goAt = ms;

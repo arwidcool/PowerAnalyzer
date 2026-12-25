@@ -14,14 +14,6 @@ extern "C" __attribute__((weak)) void conbatRetainReport(void)
 {
     Debug::print("  no retained block on this board\r\n");
 }
-extern "C" __attribute__((weak)) void conbatSleepCommand(uint8_t, char **)
-{
-    Debug::print("  sleep: not built yet - WP1 (board/Power)\r\n");
-}
-extern "C" __attribute__((weak)) void conbatStayCommand(void)
-{
-    Debug::print("  stay: not built yet - WP2 (service idle timer)\r\n");
-}
 
 
 namespace Console {
@@ -66,8 +58,6 @@ PA_COLD void cmdClear(uint8_t, char **)
 }
 
 void cmdRetain(uint8_t, char **) { conbatRetainReport(); }
-void cmdSleep(uint8_t argc, char **argv) { conbatSleepCommand(argc, argv); }
-void cmdStay(uint8_t, char **)   { conbatStayCommand(); }
 
 /* `reboot` is carried out by task() once the reply has left the TX ring, or after CFG_REBOOT_DRAIN_MS. */
 bool     s_rebootPending;
@@ -106,8 +96,6 @@ const Cmd kBuiltins[] = {
     { "faults", "live faults, counters, log",             cmdFaults },
     { "clear",  "clear live faults and log (not counts)", cmdClear  },
     { "retain", "retained block: boot count, last run",   cmdRetain },
-    { "sleep",  "sleep now; 'sleep off' = no wake source", cmdSleep  },
-    { "stay",   "cancel the service idle timer",          cmdStay   },
     { "reboot", "reset the MCU",                          cmdReboot },
     { "update", "reset into the update loader",           cmdUpdate },
         { "ver",    "build id and uid",                       cmdVer    },

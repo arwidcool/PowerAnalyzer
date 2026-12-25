@@ -11,6 +11,7 @@
 #include "system/Fmt.h"
 
 static_assert(CFG_HCLK_HZ <= 144000000u, "V203 SYSCLK limit");
+static_assert(CFG_HSI_PLL_MUL == 12u && CFG_HCLK_HSI_HZ / CFG_PCLK2_DIV % 1000000u == 0u, "RCC_PLLMULL12 in fallback(); link divider exact");
 static_assert(CFG_PLL_MUL == 4u, "RCC_PLLMULL4 below: change both together");
 static_assert(CFG_PCLK1_DIV == 2u && CFG_PCLK2_DIV == 1u, "RCC_PPRE1_DIV2 / RCC_PPRE2_DIV1 below: change both together");
 static_assert((CFG_HCLK_HZ / CFG_PCLK2_DIV) % 1000000u == 0u, "PCLK2 a whole MHz: the 1 Mbaud link divider is exact");
@@ -20,7 +21,11 @@ namespace {
 enum class State : uint8_t { Idle, WaitHse, WaitPll, WaitTx, Done, Failed };
 
 State    s_state = State::Idle;
-volatile bool s_onPll;
+/* Crystal lost: task() runs the PLL from HSI, so the link, the LEDs and the sound keep their rates. */
+enum class Fb : uint8_t { Idle, PllOff, PllLock, WaitTx, Done, Failed };
+Fb            s_fb;
+uint32_t      s_fbMs;
+volatile uint32_t s_hclk = CFG_HSI_HZ;
 volatile bool s_hseLost;   /* set by the NMI: the clock security system moved SYSCLK back to HSI */
 bool          s_hseRaised;
 uint32_t      s_t0;        /* millis() at HSEON */
@@ -28,20 +33,59 @@ uint32_t      s_hseMs;     /* HSE ready, ms after HSEON */
 
 bool onPll() { return (RCC->CFGR0 & RCC_SWS) == RCC_SWS_PLL; }
 
-/* The one switch: dividers and SW in one store, then the console divider and the tick. Interrupts off, so nothing
+/* The one switch to the PLL at hclk: dividers and SW in one store, then the console divider and the tick. Interrupts off, so nothing
  * runs at the new clock with an old divider. The PLL is locked and the console paused (DMA held, last bytes out) before this is called. */
-void switchToPll()
+void switchToPll(uint32_t hclk)
 {
     uint32_t g;
     __asm volatile("csrr %0, 0x800" : "=r"(g));
     __disable_irq();
     const uint32_t c = RCC->CFGR0 & ~(RCC_SW | RCC_HPRE | RCC_PPRE1 | RCC_PPRE2);
     RCC->CFGR0       = c | RCC_HPRE_DIV1 | RCC_PPRE1_DIV2 | RCC_PPRE2_DIV1 | RCC_SW_PLL;
-    DbgUart::rebaud(CFG_HCLK_HZ / CFG_PCLK1_DIV);
-    tickRetune(CFG_HCLK_HZ);
-    s_onPll = true;
-    RCC->CTLR |= RCC_CSSON;   /* RM clock security system: on an HSE failure the hardware falls back to HSI and raises the NMI below */
+    DbgUart::rebaud(hclk / CFG_PCLK1_DIV);
+    tickRetune(hclk);
+    s_hclk = hclk;
     __asm volatile("csrw 0x800, %0" : : "r"(g));
+}
+
+void watchCrystal()
+{
+    RCC->CTLR |= RCC_CSSON;   /* RM clock security system: on an HSE failure the hardware falls back to HSI and raises the NMI below */
+}
+
+/* One step per pass. True when the clock is final: the modules take their dividers again. */
+bool fallback()
+{
+    switch (s_fb) {
+        case Fb::PllOff:
+            RCC->CTLR &= ~(RCC_CSSON | RCC_PLLON | RCC_HSEON);
+            if (RCC->CTLR & RCC_PLLRDY) {
+                return false;
+            }
+            EXTEN->EXTEN_CTR |= EXTEN_PLL_HSI_PRE;   /* HSI undivided into the PLL; written with the PLL off (RM) */
+            RCC->CFGR0 = (RCC->CFGR0 & ~(RCC_PLLSRC | RCC_PLLXTPRE | RCC_PLLMULL)) | RCC_PLLMULL12;
+            RCC->CTLR |= RCC_PLLON;
+            s_fbMs = millis();
+            s_fb   = Fb::PllLock;
+            return false;
+        case Fb::PllLock:
+            if (RCC->CTLR & RCC_PLLRDY) {
+                DbgUart::pauseTx();
+                s_fb = Fb::WaitTx;
+            } else if (millis() - s_fbMs > CFG_HSE_BUDGET_MS) {
+                s_fb = Fb::Failed;   /* HSI 8 MHz it stays: no link, the panel's own jobs go on */
+                return true;
+            }
+            return false;
+        case Fb::WaitTx:
+            if (!DbgUart::txPaused()) {
+                return false;
+            }
+            switchToPll(CFG_HCLK_HSI_HZ);
+            s_fb = Fb::Done;
+            return true;
+        default: return false;
+    }
 }
 
 }  // namespace
@@ -59,7 +103,7 @@ extern "C" void NMI_Handler(void)
         RCC->CFGR0 &= ~(RCC_HPRE | RCC_PPRE1 | RCC_PPRE2);
         DbgUart::rebaud(CFG_HSI_HZ);
         tickRetune(CFG_HSI_HZ);
-        s_onPll   = false;
+        s_hclk    = CFG_HSI_HZ;
         s_hseLost = true;
         return;
     }
@@ -90,7 +134,7 @@ PA_COLD Ladder::Status Clock::verify(char *detail, size_t n)
                 return Ladder::WAIT;
             }
             s_hseMs = millis() - s_t0;
-            /* PLL from HSE undivided, x5. The bus dividers stay as they are until the switch. */
+            /* PLL from HSE undivided, x4. The bus dividers stay as they are until the switch. */
             RCC->CFGR0 = (RCC->CFGR0 & ~(RCC_PLLSRC | RCC_PLLXTPRE | RCC_PLLMULL)) | RCC_PLLSRC_HSE | RCC_PLLMULL4;
             RCC->CTLR |= RCC_PLLON;
             s_state = State::WaitPll;
@@ -113,7 +157,8 @@ PA_COLD Ladder::Status Clock::verify(char *detail, size_t n)
                 Fmt::format(detail, n, "waiting for the console byte in flight");
                 return Ladder::WAIT;
             }
-            switchToPll();
+            switchToPll(CFG_HCLK_HZ);
+            watchCrystal();
             s_state = State::Done;
             return Ladder::WAIT;   /* next pass reads SWS back */
         case State::Done:
@@ -121,6 +166,10 @@ PA_COLD Ladder::Status Clock::verify(char *detail, size_t n)
         default:
             Fmt::format(detail, n, "not started");
             return Ladder::FAIL;
+    }
+    if (s_hseLost) {
+        Fmt::format(detail, n, "crystal lost, running on HSI at %lu MHz", (unsigned long)(s_hclk / 1000000u));
+        return Ladder::FAIL;
     }
     const bool hse = (RCC->CTLR & RCC_HSERDY) != 0u;
     if (!onPll() || !hse) {
@@ -132,17 +181,19 @@ PA_COLD Ladder::Status Clock::verify(char *detail, size_t n)
     return Ladder::OK;
 }
 
-void Clock::task()
+bool Clock::task()
 {
     if (s_hseLost && !s_hseRaised) {
         s_hseRaised = true;
         Fault::raise(FAULT_HSE_LOST, (uint16_t)(millis() / 1000u));
+        s_fb = Fb::PllOff;
     }
+    return fallback();
 }
 
-uint32_t Clock::hclkHz() { return s_onPll ? CFG_HCLK_HZ : CFG_HSI_HZ; }
-uint32_t Clock::pclk1Hz() { return s_onPll ? CFG_HCLK_HZ / CFG_PCLK1_DIV : CFG_HSI_HZ; }
-uint32_t Clock::pclk2Hz() { return s_onPll ? CFG_HCLK_HZ / CFG_PCLK2_DIV : CFG_HSI_HZ; }
+uint32_t Clock::hclkHz() { return s_hclk; }
+uint32_t Clock::pclk1Hz() { return s_hclk == CFG_HSI_HZ ? s_hclk : s_hclk / CFG_PCLK1_DIV; }
+uint32_t Clock::pclk2Hz() { return s_hclk == CFG_HSI_HZ ? s_hclk : s_hclk / CFG_PCLK2_DIV; }
 
 PA_COLD static void cmdClock(uint8_t, char **)
 {

@@ -26,6 +26,7 @@ volatile uint32_t s_groups;
 volatile bool     s_primed;
 volatile Sense::Input s_input = Sense::Input::None, s_cand = Sense::Input::None;
 volatile uint32_t s_candAt;
+volatile uint32_t s_refMax, s_refMaxMs;   /* highest single VREFINT reading = lowest VDDA, and when (`sense`) */
 
 uint32_t vdda() { return s_f[kRef] ? CFG_VREFINT_MV * 4095u * 256u / s_f[kRef] : 0u; }
 uint32_t pinMv(uint8_t c) { return (uint32_t)((uint64_t)s_f[c] * vdda() / (4095u * 256u)); }
@@ -48,6 +49,10 @@ extern "C" void ADC1_2_IRQHandler(void)
                              ADC1->IDATAR4 & 0xFFFu};
     ADC1->STATR = ~(uint32_t)ADC_JEOC;
     s_groups++;
+    if (r[kRef] > s_refMax) {
+        s_refMax   = r[kRef];
+        s_refMaxMs = millis();
+    }
     for (uint8_t c = 0u; c < kCh; c++) {
         if (!s_primed) {
             s_f[c] = r[c] << 8;
@@ -130,20 +135,29 @@ uint32_t       Sense::vddaMv() { return vdda(); }
 uint32_t       Sense::ntcQ16() { return s_f[kNtc] * 256u / 4095u; }   /* s_f = raw << 8 */
 Sense::Input   Sense::input() { return s_input; }
 
-PA_COLD static void cmdSense(uint8_t, char **)
+/* sense          readings, and the lowest VDDA of any single reading
+ * sense clear    start that again */
+PA_COLD static void cmdSense(uint8_t argc, char **argv)
 {
+    if (argc >= 2u && argv[1][0] == 'c') {
+        s_refMax = 0u;
+        return;
+    }
     static const char *const kClass[] = {"none", "5 V", "good", "bad"};
     Debug::printf("  %s  groups %lu  in %lu mV (%s)  out %lu mV  VDDA %lu mV  NTC %lu/65536  raw %lu %lu %lu %lu\r\n",
                   s_cal == Cal::Done ? "running" : "calibrating", (unsigned long)s_groups,
                   (unsigned long)Sense::inMv(), kClass[(uint8_t)s_input], (unsigned long)Sense::outMv(),
                   (unsigned long)vdda(), (unsigned long)Sense::ntcQ16(), (unsigned long)(s_f[kIn] >> 8),
                   (unsigned long)(s_f[kOut] >> 8), (unsigned long)(s_f[kNtc] >> 8), (unsigned long)(s_f[kRef] >> 8));
+    const uint32_t top = s_refMax;
+    Debug::printf("  lowest VDDA %lu mV at %lu ms, now %lu ms\r\n",
+                  (unsigned long)(top ? CFG_VREFINT_MV * 4095u / top : 0u), (unsigned long)s_refMaxMs, (unsigned long)millis());
     Debug::printf("  ADC1 STATR 0x%02lx CTLR1 0x%08lx CTLR2 0x%08lx ISQR 0x%08lx  TIM1 CHCTLR2 0x%04x CH4CVR %u\r\n",
                   (unsigned long)ADC1->STATR, (unsigned long)ADC1->CTLR1, (unsigned long)ADC1->CTLR2,
                   (unsigned long)ADC1->ISQR, (unsigned)TIM1->CHCTLR2, (unsigned)TIM1->CH4CVR);
 }
 
 PA_COLD_DATA const Console::Cmd Sense::cmds[] = {
-    {"sense", "input, output, VDDA, NTC (ADC)", cmdSense},
+    {"sense", "input, output, VDDA, NTC (ADC); sense clear restarts the lowest VDDA", cmdSense},
 };
 const uint8_t Sense::kCmdCount = sizeof(Sense::cmds) / sizeof(Sense::cmds[0]);

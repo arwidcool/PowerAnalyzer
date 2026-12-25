@@ -46,11 +46,13 @@ public:
     static Ladder::Status begin();
     static Ladder::Status verify(char *detail, size_t n);
 
-    /** Starts a score (stops the one playing). The notes must stay in memory until it ends. */
+    /** Starts a score (stops the one playing). The notes must stay in memory until it ends. play, tone and stop may be
+     *  called from anywhere: the buzzer's own interrupt carries them out at once. */
     static void play(const Note *notes, uint8_t count);
     static void tone(uint16_t hz, uint16_t ms);
     static void stop();
     static bool playing();
+    static void retune();                /* the clock changed (Clock::task) */
     static void volume(uint8_t v);       /* 0-255, 0 = silent */
     static bool jingle(uint8_t n);       /* 1..count; false = no such jingle */
 

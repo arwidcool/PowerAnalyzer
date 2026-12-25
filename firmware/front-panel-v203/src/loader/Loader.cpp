@@ -3,7 +3,7 @@
  * (tools/loader_pack.py), no SDK code linked, interrupts off: poll() does one step per pass and returns.
  *
  * Reset:
- *   1. PWR_HOLD back to its saved level at once (same rule as board/Pins: watchdog or software reset only), LED data
+ *   1. PWR_HOLD back to its saved level at once (include/reset_rule.h: watchdog or software reset only), LED data
  *      lines and the link TX low.
  *   2. Record and firmware CRC32 checked (CRC unit fed by DMA from flash).
  *   3. Firmware valid and no request in BKP DATAR3: start it, chip as after reset (no clock, UART or DMA left on).
@@ -22,13 +22,14 @@
 #include "ch32v20x.h"
 
 #include "boot_map.h"
+#include "reset_rule.h"
 
 extern "C" void loaderMain();
 extern "C" void loaderTrap();   /* start.S: system reset */
 
 namespace {
 
-/* ------------------------------------------------------------------ pins (board_pins.h, checked in board/Update.cpp) */
+/* ------------------------------------------------------------------ pins (board_pins.h, checked in board/Pins.cpp) */
 
 constexpr uint32_t kOutPp = 0x2u, kAfPp = 0xBu, kInPull = 0x8u;   /* CFGLR nibble: MODE + CNF, RM GPIO chapter */
 constexpr uint32_t kLinkLostMs = 3000u;   /* = CFG_LINK_TIMEOUT_MS */
@@ -108,7 +109,9 @@ void crcStart(uint32_t addr, uint32_t bytes)
     DMA1_Channel2->CFGR   = kDmaM2m | kDmaP32 | kDmaM32 | kDmaMinc | kDmaDir | kDmaEn;
 }
 
-bool crcDone() { return (DMA1->INTFR & tcif(kCrcCh)) != 0u; }
+/* A transfer error stops the channel without tcif: that is an end too, and never a match. */
+bool crcErr() { return (DMA1->INTFR & (8u << ((kCrcCh - 1u) * 4u))) != 0u; }
+bool crcDone() { return crcErr() || (DMA1->INTFR & tcif(kCrcCh)) != 0u; }
 
 /* ------------------------------------------------------------------ record */
 
@@ -503,9 +506,10 @@ void opStep()
             }
             s_fl = Fl::Idle;
             s_op = Op::None;
-            pageClear();
-            if (!s_flOk) {
-                s_next -= s_lastN;   /* page not written: the sender repeats from here */
+            if (s_flOk) {
+                pageClear();
+            } else {
+                s_next -= s_lastN;   /* not written: the sender repeats its last frame, s_page keeps the rest of the page */
                 s_lastN = 0u;
             }
             answer(p, BOOT_T_DATA, s_flOk ? BOOT_ST_OK : BOOT_ST_FLASH);
@@ -515,9 +519,8 @@ void opStep()
                 return;
             }
             s_fl = Fl::Idle;
-            pageClear();
             if (!s_flOk) {
-                s_op = Op::None;
+                s_op = Op::None;   /* s_page is kept: END again writes it again */
                 answer(p, BOOT_T_END, BOOT_ST_FLASH);
                 return;
             }
@@ -529,11 +532,12 @@ void opStep()
                 return;
             }
             s_crcGot = CRC->DATAR;
-            if (s_crcGot != s_want) {
+            if (crcErr() || s_crcGot != s_want) {
                 s_op = Op::None;
                 answer(p, BOOT_T_END, BOOT_ST_CRC, s_crcGot, true);
                 return;
             }
+            pageClear();
             const uint32_t rec[4] = {BOOT_RECORD_MAGIC, s_total, s_want, ~BOOT_RECORD_MAGIC};
             for (uint32_t i = 0u; i < 16u; i++) {
                 s_page[i] = reinterpret_cast<const uint8_t *>(rec)[i];
@@ -662,7 +666,7 @@ void ports(uint32_t pclk1, uint32_t pclk2)
     if (s_valid) {
         text(s_dbg, ", firmware valid");
     }
-    if (pclk2 % 1000000u == 0u) {
+    if (pclk2 >= 16000000u) {   /* 1 Mbaud needs a divider of 16 or more: never from HSI 8 MHz */
         /* TX PA9 stays a low output (linkHeard turns it on); RX PA10 stays a floating input (100 k pull-down) */
         portOpen(s_link, USART1, DMA1_Channel5, DMA1_Channel4, 4u, pclk2, 1000000u);
         s_link.txOff = true;
@@ -693,6 +697,11 @@ void clockPoll()
             return;
         case Ck::Pll:
             if ((RCC->CTLR & RCC_PLLRDY) == 0u) {
+                if (ms() - s_ckT0 > 2u * BOOT_HSE_MS) {   /* no lock: as without a crystal, console only */
+                    RCC->CTLR &= ~(RCC_PLLON | RCC_HSEON);
+                    s_ck = Ck::Run;
+                    ports(8000000u, 8000000u);
+                }
                 return;
             }
             ms();
@@ -744,7 +753,7 @@ void poll()
             return;
         }
         s_op    = Op::None;
-        s_valid = CRC->DATAR == record()->crc;
+        s_valid = !crcErr() && CRC->DATAR == record()->crc;
         if (s_valid && !s_request) {
             startApp();
         }
@@ -781,9 +790,8 @@ void loaderMain()
     RCC->APB2PCENR |= RCC_IOPAEN | RCC_IOPBEN;
     RCC->APB1PCENR |= RCC_PWREN | RCC_BKPEN;
 
-    /* board/Pins savedHold(): the level is kept over a watchdog or software reset only. Flags are left for the firmware. */
-    const uint32_t f    = RCC->RSTSCKR;
-    const bool     keep = !(f & RCC_LPWRRSTF) && ((f & (RCC_WWDGRSTF | RCC_IWDGRSTF)) || (!(f & RCC_PORRSTF) && (f & RCC_SFTRSTF)));
+    /* same rule as board/Pins savedHold(). Flags are left for the firmware. */
+    const bool     keep = ResetRule::keepsPower(RCC->RSTSCKR);
     const uint16_t h    = (uint16_t)BKP->DATAR1;
     pinOut(GPIOA, kPwrHold, keep && (h >> 8) == 0xA5u && (h & 1u));   /* CFG_BKP_POWER_MAGIC */
     pinOut(GPIOA, kLedMcu, false);

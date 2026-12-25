@@ -29,7 +29,7 @@
 #ifndef CFG_CONSOLE_SETTLE_MS
 #define CFG_CONSOLE_SETTLE_MS        50u
 #endif
-#define CFG_WDG_PERIOD_MS          1000u  /* no watchdog yet (FIRMWARE-LIST item 16); named for Console.h */
+#define CFG_WDG_PERIOD_MS           330u  /* shortest IWDG period (CFG_IWDG_*, LSI at 60 kHz); named for Console.h */
 #define CFG_REBOOT_DRAIN_MS          20u  /* `reboot`: wait this long at most for the TX ring to drain */
 
 /* ============================================================ */
@@ -40,6 +40,8 @@
 #define CFG_PLL_MUL                  4u   /* RM CFGR0 PLLMUL 0010b = x4. 12-20: 100 MHz, not 125: ADC clock under 14 MHz
                                            * (PCLK2/8 = 12.5) with the 1 Mbaud link divider still exact (BRR 100) */
 #define CFG_HCLK_HZ  (CFG_HSE_HZ * CFG_PLL_MUL)   /* 100 MHz, under the 144 MHz limit */
+#define CFG_HSI_PLL_MUL             12u   /* crystal lost while running: HSI x12 = 96 MHz, link BRR 96 exact (HSI +-2.2 %) */
+#define CFG_HCLK_HSI_HZ (CFG_HSI_HZ * CFG_HSI_PLL_MUL)
 #define CFG_PCLK1_DIV                2u   /* PCLK1 = 50 MHz: UART4 (debug); TIM2-4 count at 100 MHz */
 #define CFG_PCLK2_DIV                1u   /* PCLK2 = 100 MHz: USART1 (link, 1 Mbaud = BRR 100 exact), TIM1, ADC (/8 = 12.5 MHz) */
 #define CFG_HSE_BUDGET_MS           50u   /* HSE start and PLL lock (DS: HSE start 2.5 ms typical); checked in Clock::verify */
@@ -116,6 +118,8 @@
 
 /* RTC (item 14): LSE 32.768 kHz, 1 s count. BKP DATAR2 = CFG_BKP_RTC_VALID once the H417 or console set the time. */
 #define CFG_RTC_LSE_MS            4000u   /* LSE start limit; LSE datasheet start time up to about 2 s [I] */
+#define CFG_RTC_SYNC_MS            500u   /* register sync, 3 LSE clocks; longer: the crystal is dead */
+#define CFG_RTC_STOP_MS           3000u   /* the 1 s count stands still this long: the clock has stopped */
 #define CFG_RTC_PRESCALE         32767u
 #define CFG_BKP_RTC_VALID       0x5A17u
 
@@ -123,7 +127,8 @@
 #define CFG_LINK_BAUD          1000000u   /* PCLK2 100 MHz / 100 exact */
 #define CFG_DMA_LINK_TX_CH           4u   /* USART1_TX, RM Table 11-5 */
 #define CFG_DMA_LINK_RX_CH           5u   /* USART1_RX */
-#define CFG_LINK_RX_BUF             64u   /* circular, bytes; HT/TC/IDLE interrupts take each piece as it lands */
+#define CFG_LINK_RX_BUF            256u   /* circular, bytes; HT/TC/IDLE interrupts take each piece as it lands. 128 B =
+                                           * 1.28 ms at 1 Mbaud: how long other interrupts may hold them back (12-22) */
 #define CFG_LINK_TX_BUF            256u   /* power of 2 */
 #define CFG_LINK_TIMEOUT_MS       3000u   /* no frame from the H417 this long: link down (rule 4) */
 #define CFG_LINK_FRAME_MS           20u   /* a frame that stops half way this long is dropped */
@@ -140,10 +145,12 @@
 #define CFG_FAN_TACH_TIMEOUT_MS    500u   /* no tach edge this long: 0 rpm */
 #define CFG_FAN_TACH_MIN_US       1000u   /* 15000 rpm x 4: closer edges are noise */
 #define CFG_FAN_STALL_MS          1500u   /* driven, no tach this long after the kick: stalled */
-#define CFG_NTC_OFF_C10            350    /* AUTO: below 35.0 C off */
+#define CFG_NTC_OFF_C10            350    /* AUTO: starts at 35.0 C */
+#define CFG_NTC_HYST_C10            30    /* AUTO: once running, stops 3.0 C below that */
 #define CFG_NTC_FULL_C10           600    /* AUTO: 60.0 C and above 100 % */
 
 /* TIM4: backlight CH1 (item 11) and fan CH2 (item 12), one period. Netlist research B 4.1: PWM 20-25 kHz. */
+#define CFG_BL_DEFAULT              60u   /* %, screen backlight once the H417 is good and has sent no level */
 #define CFG_TIM4_HZ              25000u
 
 /* Buzzer (item 10, owner 12-20: TIM2 is the buzzer's alone). TIM2 CH3 PWM; CC4 fires a DMA burst (ch7) each period
@@ -161,6 +168,7 @@
 
 #define CFG_KEY_DEBOUNCE_SCANS       5u   /* 5 steps = 1.85 ms a scan; 5 equal scans = 9.3 ms (plan 5-10 ms) */
 #define CFG_KEY_GHOST_MAX            2u   /* no diodes: 3 or more keys down can show a phantom, new presses ignored */
+#define CFG_PWR_DEBOUNCE_MS         10u   /* POWER key: no edge this long, then its level is read */
 #define CFG_KEY_LONG_MS            600u   /* owner decision D6 (proposed) */
 #define CFG_KEY_REPEAT_START_MS    400u   /* D6 */
 #define CFG_KEY_REPEAT_MS           50u   /* D6 */
@@ -186,6 +194,7 @@
 #define CFG_DBG_TX_RING          2048u   /* power of 2; full = bytes dropped and counted, never a wait */
 #define CFG_DBG_COPY_MAX           16u   /* console bytes copied at a time with interrupts off */
 #define CFG_DBG_RX_RING           128u   /* power of 2; DMA circular */
+#define CFG_DBG_RX_AWAKE_MS        100u   /* standby: awake this long after a console byte */
 #define CFG_DMA_DBG_TX_CH            1u
 #define CFG_DMA_DBG_RX_CH            8u
 #define CFG_AFIO_PCFR2_USART4_RM0 (1u << 16)   /* RM AFIO_PCFR2 bit 16: TX PA5, RX PB5 (CK PA6, CTS PA7, RTS PA15 stay off) */
@@ -193,4 +202,6 @@
 /* ============================================================ */
 /*  power state kept over a non-power-on reset (board/Pins.cpp)  */
 /* ============================================================ */
+#define CFG_RETAIN_MAGIC   0x314E5450u   /* "PTN1": bump when board/Retain.cpp's Block changes */
+#define CFG_RETAIN_BYTES         512u    /* .noinit in ldscripts/panel_app.ld */
 #define CFG_BKP_POWER_MAGIC      0xA5u   /* BKP DATAR1 high byte; low byte = PWR_HOLD level */

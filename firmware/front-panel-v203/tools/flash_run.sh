@@ -42,11 +42,15 @@ OCD="$WLINK_OCD"
     -c "gdb_port disabled; tcl_port disabled; telnet_port disabled" -c init -c "reset halt" \
     -c "program $HEX verify" -c shutdown < /dev/null || { echo "FLASH FAILED"; exit 1; }
 
-SMU_BAUD=115200 python -u tools/serlive.py "$PORT" "$SEC" "$LOG" &
+# The panel lets PWR_HOLD go while it is halted: the main board loses power and starts again with every flash.
+SMU_BAUD=115200 python -u tools/serlive.py "$PORT" $((SEC + 120)) "$LOG" &
 LIVE=$!
 sleep 1   # serlive opens the port before the reset
 "$OCD/bin/openocd" -c "debug_level 1" -s "$OCD/bin" -s "$OCD/scripts" -f wch-riscv.cfg \
-    -c "gdb_port disabled; tcl_port disabled; telnet_port disabled" -c init -c "reset run" -c shutdown < /dev/null
-wait "$LIVE"
+    -c "gdb_port disabled; tcl_port disabled; telnet_port disabled" -c init -c "reset run" -c shutdown < /dev/null \
+    || echo "RESET FAILED"
+bash tools/wait_boot.sh "$LOG" "$SEC"   # SEC counts from here, after the reset
+BOOTED=$?
+kill "$LIVE" 2>/dev/null; wait "$LIVE" 2>/dev/null
 cat "$LOG"
-grep -q "BOOT" "$LOG" && echo "image started" || echo "NO BOOT LINE: board silent"
+[ "$BOOTED" = 0 ] && echo "image started" || echo "NO BOOT LINE: board silent"
