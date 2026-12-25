@@ -1,0 +1,8 @@
+# Built output lives on D: (.cargo/config.toml, ui/node_modules junction). Nothing built is committed.
+/target/
+/ui/node_modules
+/ui/dist/
+/ui/dist-device/
+/ui/src/engine/wasm/pkg/
+/src-tauri/gen/
+*.log

@@ -1,0 +1,75 @@
+/* Display features (mockup screens 46, 47, 52, 53, 54): digital port, device limits, accent and trace colours, track
+ * heights, notices. Imported last. Accent and trace colours change CSS variables only. */
+
+/* ---------- accent (Settings > Display > Appearance) ---------- */
+:root[data-accent="blue"] { --accent: #4FA3FF; --accent-hi: #7BBBFF; --accent-text: #4FA3FF; --sel: #7BBBFF; }
+:root[data-accent="green"] { --accent: #3DDC97; --accent-hi: #6AE8B3; --accent-text: #3DDC97; --sel: #6AE8B3; }
+:root[data-accent="yellow"] { --accent: #F5C400; --accent-hi: #FFD633; --accent-text: #F5C400; --sel: #FFD633; }
+:root[data-accent="blue"][data-ground="light"][data-theme] { --accent-text: #1B63B8; --sel: #1B63B8; }
+:root[data-accent="green"][data-ground="light"][data-theme] { --accent-text: #0E7A4B; --sel: #0E7A4B; }
+:root[data-accent="yellow"][data-ground="light"][data-theme] { --accent-text: #8A6500; --sel: #8A6500; }
+:root[data-accent]:not([data-accent="orange"]) .seltbl tr.act td, :root[data-accent]:not([data-accent="orange"]) .logtbl tr.act td { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+
+/* ---------- trace colours: Okabe-Ito, safe for the common colour-vision types ---------- */
+:root[data-traces="safe"] { --tr1: #E69F00; --tr2: #56B4E9; --tr3: #CC79A7; --tr4: #009E73; --tr5: #F0E442; --tr6: #D55E00; }
+:root[data-traces="safe"][data-ground="light"] { --tr1: #A86F00; --tr2: #0072B2; --tr3: #AA4499; --tr4: #007A5A; --tr5: #8A7F00; --tr6: #B54A00; }
+
+/* ---------- Settings > Display ---------- */
+.swgrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 6px 0 14px; }
+.swgrid button { border: 1px solid var(--rule); background: transparent; color: var(--text); padding: 10px; font-size: 12px; display: flex; flex-direction: column; gap: 8px; text-align: left; border-radius: 2px; }
+.swgrid button.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.swgrid i { height: 26px; display: flex; } .swgrid i u { flex: 1; }
+
+/* ---------- pop-up panels (tracks, notices) ---------- */
+.apop { position: fixed; z-index: 60; background: var(--surface); border: 1px solid var(--rule); border-top: 2px solid var(--accent); box-shadow: 0 12px 40px rgba(0, 0, 0, .55); display: flex; flex-direction: column; max-height: calc(100vh - 80px); }
+.apop .hd { height: 34px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 12px; border-bottom: 1px solid var(--rule); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.apop .hd .r { margin-left: auto; display: flex; gap: 6px; align-items: center; text-transform: none; letter-spacing: 0; font-weight: 500; }
+.apop .hd kbd { text-transform: none; letter-spacing: 0; font-weight: 500; }
+.apop .body { overflow: auto; }
+
+/* notices */
+.nbtn { height: 26px; padding: 0 10px; display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; color: var(--muted); font: inherit; font-weight: 500; border-radius: 2px; white-space: nowrap; cursor: default; }
+.nbtn:hover, .nbtn.open { color: var(--text); background: var(--raised); }
+.nbtn b { background: var(--accent); color: var(--on-accent); border-radius: 9px; padding: 1px 7px; font-size: 11px; font-weight: 700; }
+.nrow { display: grid; grid-template-columns: 10px 1fr auto; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--rule); font-size: 12px; }
+.nrow .c { width: 8px; height: 8px; border-radius: 50%; margin-top: 4px; background: var(--muted); }
+.nrow.error .c { background: var(--danger); } .nrow.warn .c { background: var(--accent); } .nrow.ok .c { background: var(--ok); } .nrow.info .c { background: var(--info-text); }
+.nrow.seen { opacity: .6; }
+.nrow em { color: var(--muted); font-style: normal; font-size: 11px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.nrow .nt { overflow-wrap: anywhere; }
+.nempty { padding: 18px 14px; color: var(--muted); font-size: 12px; }
+
+/* tracks */
+.trow { display: grid; grid-template-columns: 14px 1fr 112px 40px; gap: 8px; align-items: center; padding: 0 12px; height: 32px; font-size: 12px; }
+.trow i { width: 10px; height: 2px; display: block; }
+.trow .tog { justify-self: end; }
+.trow.off { color: var(--muted); }
+.trow .seg { width: 112px; } .trow .seg button { flex: 1; padding: 0; }
+.tmin { display: flex; align-items: center; justify-content: space-between; padding: 6px 12px 10px; font-size: 12px; color: var(--muted); }
+.plot.scroll { overflow-x: hidden; overflow-y: auto; }
+.plot-in { position: relative; width: 100%; }
+.thandle { position: absolute; left: 0; right: 0; height: 9px; cursor: row-resize; z-index: 6; touch-action: none; }
+.thandle::before { content: ''; position: absolute; left: 0; right: 0; top: 4px; height: 1px; background: var(--rule); }
+.thandle::after { content: ''; position: absolute; left: 50%; top: 2px; width: 36px; height: 5px; margin-left: -18px; border-top: 1px solid var(--faint); border-bottom: 1px solid var(--faint); }
+.thandle:hover::before, .thandle.drag::before { background: var(--accent); }
+
+/* digital port and device limits (left pane) */
+.pinrow { display: grid; grid-template-columns: 26px 1fr 12px 36px; gap: 8px; align-items: center; height: 28px; font-size: 12px; }
+.pinrow > span:first-child { color: var(--muted); }
+.pinrow .fld { display: flex; width: 100%; }
+.pinrow .fld input { width: 100%; text-align: right; font-weight: 600; }
+.pinrow .pd { width: 10px; height: 10px; border-radius: 50%; background: var(--rule); justify-self: center; }
+.pinrow .pd.hi { background: var(--tr2); }
+.pinrow .lv { color: var(--muted); font-size: 11px; }
+.sec .note { color: var(--muted); font-size: 12px; margin-top: 8px; }
+.kvf { display: grid; grid-template-columns: 1fr 160px; align-items: center; gap: 8px; min-height: 30px; }
+.kvf > span:first-child { color: var(--muted); font-weight: 500; font-size: 12px; }
+.kvf .fld { width: 160px; display: flex; justify-content: space-between; }
+.kvf .fld input { flex: 1; min-width: 0; width: 100px; }
+.profrow { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.profrow .seg { max-width: 100%; flex-wrap: wrap; height: auto; }
+.profrow .seg button { height: 26px; }
+.limnote { color: var(--accent-text); margin-left: 6px; }
+.plot.scroll::-webkit-scrollbar { width: 8px; }
+.plot.scroll::-webkit-scrollbar-track { background: var(--rule); }
+.plot.scroll::-webkit-scrollbar-thumb { background: var(--faint); border-radius: 0; }

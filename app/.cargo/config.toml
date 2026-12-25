@@ -1,0 +1,7 @@
+# Build output on D:, not the cloud-synced G: drive (owner rule, same as the firmware's D:/pio-build).
+[build]
+target-dir = "D:/pio-build/PowerAnalyzer-app/target"
+
+# Same as BetterSPICE: rust-lld links faster on Windows. Left off for WASM (its target keeps the default linker).
+[target.x86_64-pc-windows-msvc]
+linker = "rust-lld"

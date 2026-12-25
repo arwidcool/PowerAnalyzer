@@ -1,0 +1,22 @@
+/* References (screen 67) and the Y scale panel (screen 71). */
+:root { --rf1: #4FA3FF; --rf2: #D57BFF; --rf3: #2DD4BF; --rf4: #FF7AA8; --rf5: #C9CDD3; }
+:root[data-ground="light"] { --rf1: #1D6FD8; --rf2: #9333EA; --rf3: #0F766E; --rf4: #BE185D; --rf5: #4B5563; }
+:root[data-traces="safe"] { --rf1: #00B487; --rf2: #F0E442; --rf3: #E8702A; --rf4: #9C8CFF; --rf5: #C9CDD3; }
+:root[data-traces="safe"][data-ground="light"] { --rf1: #00795A; --rf2: #7A6A00; --rf3: #B34700; --rf4: #5B4BD6; --rf5: #4B5563; }
+.refp .seltbl tbody tr { cursor: default; }
+.refp .seltbl .nm i.ln { width: 12px; height: 3px; margin-right: 8px; flex: none; }
+.refp .seltbl .nm span { max-width: 104px; }
+.refp .seltbl td { padding: 6px 0; } .refp .seltbl td.nm { padding: 0; height: 28px; }
+.refp .seltbl .selx { opacity: 0; } .refp .seltbl tr:hover .selx, .refp .seltbl .selx:focus-visible { opacity: 1; }
+.refp .seltbl .mut, .reft { color: var(--muted); font: inherit; font-weight: 500; }
+.reft { border: 0; background: none; padding: 0; cursor: pointer; } .refp .seltbl .mut, .reft { margin-left: 10px; } .reft:hover { color: var(--text); }
+.refchip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 130px; } .refchip em { font-style: normal; color: var(--text); font-variant-numeric: tabular-nums; }
+.ypop { width: 430px; max-width: calc(100vw - 16px); padding: 14px 16px 18px; border-top-width: 1px; border-top-color: var(--rule); overflow: auto; }
+.ypop h3 { margin: 0 0 10px; font-size: 13px; font-weight: 700; }
+.yrow { display: grid; grid-template-columns: 85px 1fr; align-items: center; row-gap: 9px; margin-bottom: 9px; font-size: 13px; color: var(--muted); }
+.yrow .seg { justify-self: start; }
+.ylim { grid-column: 2; display: flex; align-items: center; gap: 10px; }
+.ylim .fld { width: 110px; height: 30px; } .ylim .fld input { width: 100%; text-align: left; padding: 0 9px; }
+.ylim .fld.bad { border-color: var(--danger); }
+.yerr { grid-column: 2; color: var(--danger); font-size: 12px; }
+.ybtns { display: flex; gap: 10px; margin-top: 5px; }

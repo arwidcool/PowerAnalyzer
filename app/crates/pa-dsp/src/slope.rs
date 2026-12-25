@@ -1,0 +1,566 @@
+//! The current of the capacitor on OUT+, sample by sample: C times the slope of the measured voltage at the same moment.
+//!
+//! Only the subtrahend is smoothed, never the measured current (hard rule, 12-22). The voltage samples are put in bins of
+//! 20 us. The slope of a bin is that of a straight line through the bins around it, over the widest window that still
+//! agrees with the narrower ones: 100 us at an edge, 7.7 ms at rest.
+//!
+//! All of the slope counts, also at rest. OUT+ wanders by 0.5 mV, up fast and back slowly. A slope left out because it
+//! looked like noise took the way up off and not the way back: 100 nA of noise in 0.1 s readings instead of 34 [V] 26.413.
+//!
+//! While the unit moves the output, C has three parts (`FAST`, `LATE`): one C for all left up to 2.3 mA in fast rises and 0.2 mA
+//! in falls.
+//!
+//! No line goes across a change of range, but one into MID without a load, or into MID or HIGH while the unit marks a move. OUT+ jumps there by up to 6 mV in the slots the unit blanks, so no sample saw that
+//! charge: a line across it took up to 5.5 mA off samples that read 0.
+
+use crate::pair::Point;
+use std::collections::VecDeque;
+
+const BIN: u64 = 8;
+/// Bins to each side. Ahead no more than one frame, the one that waits: the same line for every point at rest.
+const HALF: [usize; 8] = [2, 4, 8, 16, 32, 64, 128, 256];
+const AHEAD: usize = 128;
+/// Windows agree within this many times their own noise. At 4 the noise at rest ended the window early [V] 26.413.
+const AGREE: f64 = 6.0;
+/// The noise is that of the bins held, 10 ms: 7 % off from one frame to the next, 17 % too low once in 100 s. A chance run of
+/// 5 times the noise then counted as 6 and drew 56 uA for 20 us at rest. So a bin that ends its window early alone
+/// in its frame must do so with the mean noise of the last 0.26 s too. When OUT+ really moves, more bins do. Not near a change
+/// of range.
+const NOISE_N: u32 = 128;
+/// Bins of the shortest line, also at a kink.
+const MIN: usize = 2 * HALF[0] + 1;
+const KEEP: u64 = HALF[7] as u64;
+/// The unit's C was fitted with a clock that left out the pauses of the ADC (`pause_before`) [V] 26.440.
+const C_TIME: f64 = 1.056;
+/// In a fall the capacitor gives back less than it took, per volt at OUT+. Fitted on 3 runs of one unit, checked on others.
+const FALL_PER_V: f64 = 0.011;
+/// Slope in V/s from which all of that counts.
+const FALL_FULL: f64 = 1.0;
+
+/// The part of C that counts at OUT+ of `v` volts and a slope of `g` V/s.
+pub(crate) fn share(v: f64, g: f64) -> f64 {
+    C_TIME * (1.0 - FALL_PER_V * v.max(0.0) * (-g / FALL_FULL).clamp(0.0, 1.0))
+}
+
+/// In a move the unit marks, all in times the C it sends. The part that follows OUT+ at once: at 0 V, and more per volt.
+/// Rises and falls take the same. Fitted on 163 steps of one record, checked on 761 of four others.
+const FAST: [f64; 2] = [1.0092, 0.00119];
+/// Two parts that follow later: time constant in s, share at 0 V and per volt. The unit takes off the ones from 20 ms on, and
+/// too much of them above 10 V: the second one gives that back.
+const LATE: [(f64, f64, f64); 2] = [(0.3e-3, 0.0964, 0.0), (10e-3, 0.01037, -0.00106)];
+/// It counts until this long after the last marked frame, bins: 0.1 s. Behind it, and for a load that moves OUT+: `share`.
+const AFTER: u64 = 5000;
+
+/// The capacitor's current over C, V/s: slope `g`, and `l` as the later parts see it.
+fn in_move(v: f64, g: f64, l: &[f64; 2]) -> f64 {
+    let v = v.max(0.0);
+    (FAST[0] + FAST[1] * v) * g + LATE.iter().zip(l).map(|(p, l)| (p.1 + p.2 * v) * l).sum::<f64>()
+}
+
+/// The capacitor in a move the unit marks.
+#[derive(Clone, Copy, Default)]
+struct Move {
+    /// First bin not counted yet, and the last one of a marked frame.
+    next: u64,
+    end: u64,
+    /// dV/dt as the two slower parts see it, V/s.
+    late: [f64; 2],
+    /// Those of the last bin counted: two frames may share it.
+    last: [f64; 2],
+}
+
+#[derive(Default)]
+pub struct Slope {
+    /// Number of the first bin, then sum and count of each.
+    at: u64,
+    bins: VecDeque<(f64, u32)>,
+    /// OUT+ has a kink at both ends of this time: no line goes through it.
+    kink: Option<(u64, u64)>,
+    /// Changes of range: bins of the last value before and the first one after, and whether it is to a coarser one.
+    cuts: Vec<(u64, u64, bool)>,
+    /// Changes to a coarser range: point of the last value before. They end the line only for the samples up to it.
+    walls: Vec<u64>,
+    /// Mean noise of one voltage sample since the last marked move, and its number of frames.
+    level: (f64, u32),
+    /// The move going on, or just over.
+    own: Option<Move>,
+}
+
+impl Slope {
+    pub fn clear(&mut self) {
+        self.bins.clear();
+        self.kink = None;
+        self.cuts.clear();
+        self.walls.clear();
+        self.own = None;
+        self.level = (0.0, 0);
+    }
+
+    pub fn kink(&mut self, from: u64, to: u64) {
+        self.kink = Some((from / BIN, (to / BIN).max(from / BIN)));
+    }
+
+    /// A change of range between these two points.
+    pub fn cut(&mut self, from: u64, to: u64, coarser: bool) {
+        self.cuts.push((from / BIN, to / BIN, coarser));
+    }
+
+    /// The changes to a coarser range with a load: the drop over the shunt that goes out of the path charges the capacitor after it.
+    /// A line across it took that charge off samples from before it: 0.4 mA read -9.5 mA.
+    pub fn walls(&mut self, from: Vec<u64>) {
+        self.walls = from;
+    }
+
+    /// A valid voltage sample at point `t`.
+    pub fn volt(&mut self, t: u64, v: f64) {
+        let b = t / BIN;
+        if self.bins.is_empty() {
+            self.at = b;
+        }
+        if b < self.at {
+            return;
+        }
+        while self.at + self.bins.len() as u64 <= b {
+            self.bins.push_back((0.0, 0));
+        }
+        let k = (b - self.at) as usize;
+        self.bins[k].0 += v;
+        self.bins[k].1 += 1;
+    }
+
+    /// Take the capacitor's current off the points, but those that are `done`: all of it is off there already. Bins too old for the points after them go.
+    pub fn take_off(&mut self, pts: &mut [Point], cap: f64, moving: bool, done: impl Fn(u64) -> bool) {
+        let (Some(first), Some(last)) = (pts.first().map(|p| p.t / BIN), pts.last().map(|p| p.t / BIN)) else { return };
+        if cap > 0.0 && !self.bins.is_empty() {
+            let noise = self.noises(moving);
+            let (s, shared) = self.slopes(first, last, moving, noise);
+            let own = self.own(first, last, moving, &s);
+            for p in pts.iter_mut().filter(|p| p.ok && !done(p.t)) {
+                // The bin of a change has points from both sides of it.
+                let g = shared.iter().find(|w| p.t <= w.0 && p.t / BIN == w.0 / BIN).map_or(s[(p.t / BIN - first) as usize], |w| w.1);
+                p.amps -= cap * match own.get((p.t / BIN - first) as usize) {
+                    Some(l) => in_move(p.volts, g, l),
+                    None => share(p.volts, g) * g,
+                };
+            }
+        }
+        while self.at + KEEP < last + 1 && self.bins.pop_front().is_some() {
+            self.at += 1;
+        }
+        let at = self.at;
+        self.cuts.retain(|z| z.1 >= at);
+    }
+
+    /// dV/dt as the slower parts of the capacitor see it, for bins `first` to `last` with the slopes `s`. Empty outside of a move.
+    fn own(&mut self, first: u64, last: u64, moving: bool, s: &[f64]) -> Vec<[f64; 2]> {
+        if moving {
+            self.own.get_or_insert(Move { next: first, ..Default::default() }).end = last;
+        }
+        let Some(m) = self.own.as_mut().filter(|m| first <= m.end + AFTER) else {
+            self.own = None;
+            return Vec::new();
+        };
+        let step = LATE.map(|p| 1.0 - (-(BIN as f64) / crate::SPS_CHANNEL as f64 / p.0).exp());
+        for (l, k) in m.late.iter_mut().zip(step) {
+            *l *= (1.0 - k).powi(first.saturating_sub(m.next).min(100_000) as i32);
+        }
+        let mut one = |(b, g): (u64, &f64)| {
+            if b >= m.next {
+                for ((l, o), k) in m.late.iter_mut().zip(&mut m.last).zip(step) {
+                    let was = *l;
+                    *l += k * (g - was);
+                    *o = (was + *l) / 2.0;
+                }
+                m.next = b + 1;
+            }
+            m.last
+        };
+        (first..=last).zip(s).map(&mut one).collect()
+    }
+
+    /// Volts per second of bins `first` to `last`, and of the part of a bin up to a change to a coarser range.
+    /// `moving`: the unit marks a move of the output. Changes to a coarser range do not count there.
+    fn slopes(&self, first: u64, last: u64, moving: bool, noise: [f64; 2]) -> (Vec<f64>, Vec<(u64, f64)>) {
+        let n = self.bins.len();
+        let v0 = self.bins.iter().find(|b| b.1 > 0).map_or(0.0, |b| b.0 / b.1 as f64);
+        // Running sums of w, w x, w y, w x x, w x y. x from the middle: small numbers.
+        let mut c = Vec::with_capacity(n + 1);
+        let mut a = [0.0f64; 5];
+        c.push(a);
+        for (k, b) in self.bins.iter().enumerate() {
+            let (x, w) = (k as f64 - n as f64 / 2.0, b.1 as f64);
+            let wy = b.0 - v0 * w;
+            for (s, d) in a.iter_mut().zip([w, w * x, wy, w * x * x, x * wy]) {
+                *s += d;
+            }
+            c.push(a);
+        }
+        let k = |b: u64| (b.saturating_sub(self.at) as usize).min(n);
+        let kink = self.kink.filter(|z| z.1 >= self.at).map(|z| (k(z.0), k(z.1)));
+        let cuts: Vec<(usize, usize, bool)> = self.cuts.iter().filter(|z| z.1 >= self.at && !(moving && z.2)).map(|z| (k(z.0), k(z.1), z.2)).collect();
+        let walls: Vec<usize> = self.walls.iter().filter(|w| !moving && *w / BIN >= self.at).map(|w| k(w / BIN)).collect();
+        // The bins around `i` without a change of range between them. The bin of the change itself holds both sides: left out.
+        let whole = |i: usize| cuts.iter().fold((0, n), |(lo, hi), &(a, b, _)| if i <= a { (lo, hi.min(a)) } else { (lo.max(b + 1).min(n), hi) });
+        // Too short for a line between two changes: the slope after them, or before them when the last one is to a coarser
+        // range. The drop over the shunt charges the capacitor after that one.
+        let part = |i: usize| {
+            let me = whole(i);
+            if me.0 > 0 && me.1 < me.0 + MIN && cuts.iter().any(|c| c.2 && c.0 == me.1) {
+                let p = whole(cuts.iter().filter(|c| c.1 < me.0).map(|c| c.0).max().unwrap_or(0));
+                return if p.1 >= p.0 + MIN { p } else { (0, 0) };
+            }
+            let next = |p: &(usize, usize)| (p.1 < n).then(|| whole(p.1 + 1)).filter(|q| q.1 > p.1);
+            std::iter::successors(Some(whole(i)), next).find(|p| p.1 >= p.0 + MIN).unwrap_or_else(|| whole(i))
+        };
+        let fit = |i: usize, h: usize, before: bool, noise: f64| {
+            let (mut l, mut r) = (i.saturating_sub(h), (i + h.min(AHEAD) + 1).min(n));
+            match kink {
+                Some((a, _)) if i < a => (r, l) = (r.min(a), l.min(r.min(a).saturating_sub(MIN))),
+                Some((_, b)) if i >= b => (l, r) = (l.max(b + 1).min(n), r.max(l.max(b + 1) + MIN).min(n)),
+                _ => {}
+            }
+            let (lo, mut hi) = part(i);
+            if let Some(w) = walls.iter().copied().filter(|&w| (i < w || before && i == w) && w >= lo + MIN).min() {
+                hi = hi.min(w);
+            }
+            if l < lo || r > hi {
+                (l, r) = (l.clamp(lo, hi.max(lo)), r.clamp(lo, hi.max(lo)));
+                (l, r) = (l.min(r.saturating_sub(MIN)).max(lo), r.max(l + MIN).min(hi).max(lo));
+            }
+            let mut d = [0.0; 5];
+            for (k, e) in d.iter_mut().enumerate() {
+                *e = c[r][k] - c[l][k];
+            }
+            let sxx = d[3] - d[1] * d[1] / d[0].max(1.0);
+            (sxx > 1.0).then(|| ((d[4] - d[1] * d[2] / d[0]) / sxx, noise / sxx.sqrt()))
+        };
+        let dt = BIN as f64 / crate::SPS_CHANNEL as f64;
+        // And whether a wider window did not agree.
+        let slope = |b: u64, before: bool, noise: f64| {
+            if b < self.at || b >= self.at + n as u64 {
+                return (0.0, false);
+            }
+            let i = (b - self.at) as usize;
+            let mut seen: Vec<(f64, f64)> = Vec::with_capacity(HALF.len());
+            let mut early = false;
+            for h in HALF {
+                let Some(s) = fit(i, h, before, noise) else { continue };
+                // Squares: a hypot here was a third of all decoding time.
+                if seen.iter().any(|u| (s.0 - u.0) * (s.0 - u.0) > AGREE * AGREE * (u.1 * u.1 + s.1 * s.1)) {
+                    early = true;
+                    break;
+                }
+                seen.push(s);
+            }
+            (seen.last().map_or(0.0, |s| s.0 / dt), early)
+        };
+        let shared = self.walls.iter().filter(|w| !moving && (first..=last).contains(&(*w / BIN))).map(|&w| (w, slope(w / BIN, true, noise[0]).0)).collect();
+        let mut s: Vec<(f64, bool)> = (first..=last).map(|b| slope(b, false, noise[0])).collect();
+        if noise[1] > noise[0] && self.cuts.is_empty() && self.walls.is_empty() && s.iter().filter(|s| s.1).count() == 1 {
+            for (b, s) in (first..).zip(&mut s).filter(|z| z.1 .1) {
+                *s = slope(b, false, noise[1]);
+            }
+        }
+        (s.into_iter().map(|s| s.0).collect(), shared)
+    }
+
+    /// Noise of one voltage sample: of the bins held, and the mean since the last marked move. In a move there is none: it
+    /// changes with OUT+.
+    fn noises(&mut self, moving: bool) -> [f64; 2] {
+        let now = self.noise();
+        if moving {
+            self.level = (0.0, 0);
+            return [now; 2];
+        }
+        let n = (self.level.1 + 1).min(NOISE_N);
+        self.level = (self.level.0 + (now - self.level.0) / n as f64, n);
+        [now, self.level.0]
+    }
+
+    /// Noise of one voltage sample, from how far each bin lies off the middle of its neighbours.
+    fn noise(&self) -> f64 {
+        let m = |k: usize| self.bins[k].0 / self.bins[k].1 as f64;
+        let mut d: Vec<f64> = (1..self.bins.len().saturating_sub(1))
+            .filter(|&k| self.bins[k - 1].1 > 0 && self.bins[k].1 > 0 && self.bins[k + 1].1 > 0)
+            .map(|k| {
+                let w = 1.0 / self.bins[k - 1].1 as f64 + 4.0 / self.bins[k].1 as f64 + 1.0 / self.bins[k + 1].1 as f64;
+                (m(k - 1) - 2.0 * m(k) + m(k + 1)).abs() / w.sqrt()
+            })
+            .collect();
+        if d.is_empty() {
+            return 1e-3;
+        }
+        let h = d.len() / 2;
+        // 1e-4 V: less than a step of the ADC, only against a voltage without any noise.
+        (*d.select_nth_unstable_by(h, f64::total_cmp).1 / 0.6745).max(1e-4)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn run(v: impl Fn(f64) -> f64, i: impl Fn(f64) -> f64, n: u64) -> Vec<f64> {
+        let mut s = Slope::default();
+        let mut r = 1u32;
+        let mut out = Vec::new();
+        let (mut held, frame) = (Vec::new(), 1024u64);
+        for f in 0..n {
+            let mut new = Vec::new();
+            for t in f * frame..(f + 1) * frame {
+                let x = t as f64 / 4e5;
+                r = r.wrapping_mul(1664525).wrapping_add(1013904223);
+                s.volt(t, v(x) + ((r >> 16) as f64 / 65536.0 - 0.5) * 2e-3);
+                new.push(Point { t, amps: i(x), volts: 0.0, range: 0, ok: true, skip: false, v_only: false, cause: Default::default(), watts: 0.0 });
+            }
+            s.take_off(&mut held, 47e-6 / C_TIME, false, |_| false);
+            out.extend(held.iter().map(|p: &Point| p.amps));
+            held = new;
+        }
+        s.take_off(&mut held, 47e-6 / C_TIME, false, |_| false);
+        out.extend(held.iter().map(|p| p.amps));
+        out
+    }
+
+    #[test]
+    fn at_rest_little_noise_comes_in() {
+        let o = run(|_| 5.0, |_| 1e-6, 40);
+        assert_eq!(o.len(), 40 * 1024);
+        let sd = (o.iter().map(|a| (a - 1e-6) * (a - 1e-6)).sum::<f64>() / o.len() as f64).sqrt();
+        assert!(sd < 0.4e-6, "{sd}");
+        let mean = o.iter().sum::<f64>() / o.len() as f64;
+        assert!((mean - 1e-6).abs() < 0.03e-6, "{mean}");
+    }
+
+    /// OUT+ goes up 0.5 mV in 1 ms and back in 40 ms, over and over: over 0.1 s nothing of it stays in the current.
+    #[test]
+    fn a_fast_way_up_and_a_slow_way_back_cancel() {
+        let v = |x: f64| {
+            let p = x % 0.05;
+            5.0 + 0.5e-3 * if p < 1e-3 { p / 1e-3 } else { (1.0 - (p - 1e-3) / 40e-3).max(0.0) }
+        };
+        let i = |x: f64| {
+            let p = x % 0.05;
+            1e-6 + 47e-6 * if p < 1e-3 { 0.5 } else if p < 41e-3 { -0.5e-3 / 40e-3 } else { 0.0 }
+        };
+        let o = run(v, i, 240);
+        for c in o[40_000..].chunks_exact(40_000) {
+            let m = c.iter().sum::<f64>() / c.len() as f64;
+            // 47 uF times the noise of the voltage put in here; the old way was 400 to 510 nA off.
+            assert!((m - 1e-6).abs() < 0.06e-6, "{m}");
+        }
+    }
+
+    /// A rise of 1 V at 400 V/s with a soft start and end, 2 mA of load through all of it.
+    #[test]
+    fn a_rise_leaves_the_load() {
+        let (a, w) = (400.0, 0.5e-3);
+        let g = |x: f64| a * w * (1.0 + ((x - 0.02) / w).exp()).ln() - a * w * (1.0 + ((x - 0.0225) / w).exp()).ln();
+        let d = |x: f64| a / (1.0 + (-(x - 0.02) / w).exp()) - a / (1.0 + (-(x - 0.0225) / w).exp());
+        let o = run(|x| 5.0 + g(x), |x| 2e-3 + 47e-6 * d(x), 20);
+        let worst = o.chunks(40).map(|c| (c.iter().sum::<f64>() / c.len() as f64 - 2e-3).abs()).fold(0.0, f64::max);
+        assert!(worst < 0.5e-3, "{worst}: the charge alone is 18 mA");
+    }
+
+    /// OUT+ jumps 5 mV while the range changes and no sample is taken: nothing comes off the samples around it. With a real
+    /// load through the change the whole of it stays, sample for sample.
+    #[test]
+    fn a_jump_in_a_range_change_is_not_in_the_samples() {
+        for load in [0.0, 300e-6] {
+            for at in [8000u64, 8003, 8007, 8180, 8195, 9210] {
+                let mut s = Slope::default();
+                let (mut held, mut out) = (Vec::new(), Vec::new());
+                for f in 0..20u64 {
+                    let mut new = Vec::new();
+                    for t in f * 1024..(f + 1) * 1024 {
+                        let ok = !(at..at + 4).contains(&t);
+                        s.volt(t, 13.49 + if t >= at + 2 { 5e-3 } else { 0.0 });
+                        if t == at + 4 {
+                            s.cut(at - 1, t, false);
+                        }
+                        new.push(Point { t, amps: load, volts: 13.49, range: (t < at) as u8, ok, skip: !ok, v_only: false, cause: Default::default(), watts: 0.0 });
+                    }
+                    s.take_off(&mut held, 47e-6, false, |_| false);
+                    out.append(&mut held);
+                    held = new;
+                }
+                s.take_off(&mut held, 47e-6, false, |_| false);
+                out.append(&mut held);
+                let worst = out.iter().filter(|p| p.ok).map(|p| (p.amps - load).abs()).fold(0.0, f64::max);
+                assert!(worst < 1e-9, "load {load}, change at {at}: {worst}");
+            }
+        }
+    }
+
+    /// In a move the unit marks, a change to a coarser range changes nothing: the same bits as without one.
+    #[test]
+    fn a_marked_move_ignores_a_coarser_range() {
+        let run = |moving: bool, change: bool| {
+            let mut s = Slope::default();
+            let mut p = Vec::new();
+            for t in 0..2048u64 {
+                s.volt(t, 5.0 + t as f64 * 1e-3 + if t >= 1000 { 25e-3 } else { 0.0 });
+                p.push(Point { t, amps: 0.0, volts: 5.0, range: (t >= 1000) as u8, ok: true, skip: false, v_only: false, cause: Default::default(), watts: 0.0 });
+            }
+            if change {
+                s.walls(vec![999]);
+                s.cut(999, 1100, true);
+            }
+            s.take_off(&mut p, 47e-6, moving, |_| false);
+            p.iter().map(|p| p.amps.to_bits()).collect::<Vec<_>>()
+        };
+        assert!(run(true, true) == run(true, false));
+        assert!(run(false, true) != run(false, false));
+    }
+
+    /// A change to a coarser range: OUT+ jumps 25 mV after it. The samples before it keep their load, also in the bin they share
+    /// with the change. Fails with a line across: 0.4 mA read -9.5 mA on the unit.
+    #[test]
+    fn samples_before_a_coarser_range_keep_their_load() {
+        for at in [8000u64, 8003, 8007, 8180, 8195, 9215] {
+            let mut s = Slope::default();
+            let (mut held, mut out) = (Vec::new(), Vec::new());
+            for f in 0..20u64 {
+                let mut new = Vec::new();
+                for t in f * 1024..(f + 1) * 1024 {
+                    let ok = !(at..at + 2).contains(&t);
+                    s.volt(t, 5.0 + if t >= at { 25e-3 * (1.0 - (-((t - at) as f64) / 40.0).exp()) } else { 0.0 });
+                    if t == at + 2 {
+                        s.walls(vec![at - 1]);
+                    }
+                    new.push(Point { t, amps: 0.4e-3, volts: 5.0, range: (t >= at) as u8, ok, skip: !ok, v_only: false, cause: Default::default(), watts: 0.0 });
+                }
+                s.take_off(&mut held, 47e-6, false, |_| false);
+                out.append(&mut held);
+                held = new;
+            }
+            let worst = out.iter().filter(|p| p.t < at).map(|p| (p.amps - 0.4e-3).abs()).fold(0.0, f64::max);
+            assert!(worst < 1e-9, "change at {at}: {worst}");
+        }
+    }
+
+    /// 10 us in MID between HIGH and HIGH: too short for a line. The charge after the second change is not taken off there.
+    #[test]
+    fn a_short_stay_before_a_coarser_range() {
+        let mut s = Slope::default();
+        let mut p = Vec::new();
+        for t in 0..1024u64 {
+            s.volt(t, 5.0 + if t >= 406 { 50e-3 - (t - 406) as f64 * 0.6e-3 } else { 0.0 });
+            p.push(Point { t, amps: 40e-3, volts: 5.0, range: if (400..405).contains(&t) { 1 } else { 2 }, ok: t != 405, skip: t == 405, v_only: false, cause: Default::default(), watts: 0.0 });
+        }
+        s.cut(399, 400, false);
+        s.walls(vec![404]);
+        s.cut(404, 406, true);
+        s.take_off(&mut p, 47e-6, false, |_| false);
+        assert!(p[..405].iter().all(|p| (p.amps - 40e-3).abs() < 1e-6));
+    }
+
+    /// Two changes 60 us apart, OUT+ rising at 20 V/s all the time: only the rise comes off, in between too.
+    #[test]
+    fn two_changes_close_together() {
+        let mut s = Slope::default();
+        let mut p = Vec::new();
+        for t in 0..1024u64 {
+            let jump = [400u64, 424].iter().filter(|&&a| t >= a).count() as f64 * 3e-3;
+            s.volt(t, 5.0 + 20.0 * t as f64 / 4e5 + jump);
+            p.push(Point { t, amps: 47e-6 * 20.0 * C_TIME, volts: 5.0, range: 0, ok: true, skip: false, v_only: false, cause: Default::default(), watts: 0.0 });
+        }
+        s.cut(399, 400, false);
+        s.cut(423, 424, false);
+        s.take_off(&mut p, 47e-6, false, |_| false);
+        assert!(p.iter().all(|p| p.amps.abs() < 1e-6), "{:?}", p.iter().map(|p| p.amps.abs()).fold(0.0, f64::max));
+    }
+
+    /// The share of C falls with the voltage in a fall only, without a jump at rest.
+    #[test]
+    fn a_fall_gives_back_less() {
+        assert_eq!(share(15.0, 100.0), C_TIME);
+        assert_eq!(share(15.0, 0.0), C_TIME);
+        assert!((share(10.0, -20.0) / C_TIME - 0.89).abs() < 1e-9);
+        assert!((share(10.0, -1e-6) - C_TIME).abs() < 1e-6);
+    }
+
+    /// A marked rise and fall of 6 V: the capacitor's current by the same parts, worked out here from the exact slope, comes off, and
+    /// 2 mA of load stays.
+    #[test]
+    fn a_marked_move_leaves_the_load() {
+        for sign in [1.0, -1.0] {
+            let g = |x: f64| sign * 600.0 / ((1.0 + (-(x - 0.02) / 1e-3).exp()) * (1.0 + ((x - 0.03) / 1e-3).exp()));
+            let (mut s, mut held, mut out) = (Slope::default(), Vec::new(), Vec::new());
+            let (mut v, mut l) = (7.0 - 3.0 * sign, [0.0; 2]);
+            for f in 0..60u64 {
+                let mut new = Vec::new();
+                for t in f * 1024..(f + 1) * 1024 {
+                    let g = g(t as f64 / 4e5);
+                    v += g / 4e5;
+                    for (l, p) in l.iter_mut().zip(LATE) {
+                        *l += (g - *l) / 4e5 / p.0;
+                    }
+                    s.volt(t, v);
+                    new.push(Point { t, amps: 2e-3 + 46e-6 * in_move(v, g, &l), volts: v, range: 1, ok: true, skip: false, v_only: false, cause: Default::default(), watts: 0.0 });
+                }
+                s.take_off(&mut held, 46e-6, (7..14).contains(&f), |_| false);
+                out.append(&mut held);
+                held = new;
+            }
+            let worst = out.chunks(400).map(|c| (c.iter().map(|p| p.amps).sum::<f64>() / c.len() as f64 - 2e-3).abs()).fold(0.0, f64::max);
+            assert!(worst < 60e-6, "{sign}: {worst}");
+        }
+    }
+
+    /// A move that is over leaves nothing behind: 0.1 s after its last marked frame the same bits as without one.
+    #[test]
+    fn after_a_move_nothing_is_left() {
+        let run = |mark: bool| {
+            let mut s = Slope::default();
+            let mut out = Vec::new();
+            for f in 0..80u64 {
+                let mut p: Vec<Point> = (f * 1024..(f + 1) * 1024)
+                    .map(|t| Point { t, amps: 0.0, volts: 5.0, range: 0, ok: true, skip: false, v_only: false, cause: Default::default(), watts: 0.0 })
+                    .collect();
+                p.iter().for_each(|p| s.volt(p.t, 5.0 + (p.t as f64 / 900.0).sin() * 1e-3));
+                s.take_off(&mut p, 46e-6, mark && f < 20, |_| false);
+                out.extend(p.iter().map(|p| p.amps.to_bits()));
+            }
+            out
+        };
+        let (a, b) = (run(true), run(false));
+        assert!(a[..20 * 1024] != b[..20 * 1024]);
+        assert!(a[60 * 1024..] == b[60 * 1024..]);
+    }
+
+    /// One frame finds its noise 20 % too low while OUT+ makes a chance run of 5 times the real one over 100 us: the wide line
+    /// stays. A move of OUT+ of 2 mV in 0.25 ms in the same frame is followed as ever.
+    #[test]
+    fn a_chance_run_in_a_quiet_frame_draws_nothing() {
+        let run = |quiet: bool, bump: f64, ramp: f64| {
+            let mut s = Slope::default();
+            let (mut held, mut out, mut r) = (Vec::new(), Vec::new(), 1u32);
+            for f in 0..100u64 {
+                let mut new = Vec::new();
+                for t in f * 1024..(f + 1) * 1024 {
+                    r = r.wrapping_mul(1664525).wrapping_add(1013904223);
+                    let size = if quiet && f > 88 { 1.6e-3 } else { 2e-3 };
+                    let at = t as f64 - 92.0 * 1024.0 - 500.0;
+                    let v = 5.0 + ((r >> 16) as f64 / 65536.0 - 0.5) * size + if at.abs() < 20.0 { -at * bump } else { 0.0 } + ramp * (at / 100.0).clamp(0.0, 1.0);
+                    s.volt(t, v);
+                    new.push(Point { t, amps: 0.0, volts: 5.0, range: 0, ok: true, skip: false, v_only: false, cause: Default::default(), watts: 0.0 });
+                }
+                s.take_off(&mut held, 46e-6, false, |_| false);
+                out.append(&mut held);
+                held = new;
+            }
+            out[20_000..98_000].iter().map(|p| p.amps.abs()).fold(0.0, f64::max)
+        };
+        let (none, chance, moved) = (run(true, 0.0, 0.0), run(true, 4.4e-5, 0.0), run(true, 0.0, 2e-3));
+        assert!(none < 3e-6 && chance < 3e-6 && moved > 200e-6, "{none} {chance} {moved}");
+    }
+
+    /// A load step moves OUT+ little: the current keeps its edge, sample for sample.
+    #[test]
+    fn a_current_edge_stays_sharp() {
+        let o = run(|_| 5.0, |x| if x < 0.0201 { 0.0 } else { 10e-3 }, 20);
+        let k = (0.0201f64 * 4e5).ceil() as usize;
+        assert!(o[k - 1].abs() < 2e-6 && (o[k] - 10e-3).abs() < 2e-6, "{} {}", o[k - 1], o[k]);
+    }
+}

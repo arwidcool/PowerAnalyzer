@@ -1,0 +1,11 @@
+.logmark.mk { border-left-color: var(--text); }
+.logmark.mk .seltag { z-index: 2; background: var(--text); color: var(--scope-bg); padding: 0 7px; height: 20px; }
+.logmark.mk .seltag input.rn { width: 130px; }
+.ev.mk span:first-child { color: var(--text); }
+.ev.mk { grid-template-columns: 84px 1fr auto; }
+.ev.mk .x { padding: 0 6px; color: var(--muted); }
+.ev.mk .x:hover { color: var(--text); }
+.ev.mk input.rn { width: 100%; min-width: 0; height: 18px; font: inherit; background: var(--field, var(--bg)); color: var(--text); border: 1px solid var(--accent); }
+.ev span { min-width: 0; overflow-wrap: anywhere; }
+/* the plot's tools go to a second row when the tabs leave no room */
+@media (max-width: 1300px) { .doctabs { height: auto; flex-wrap: wrap; } .doctabs > * { min-height: 38px; } .doctabs .tright { flex-wrap: wrap; justify-content: flex-end; } }

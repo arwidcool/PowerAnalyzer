@@ -1,0 +1,77 @@
+/* Screens 55 to 61: fold lines, selection toolbar, pulse finder, charge budget, checks. */
+.fold { border-bottom: 1px solid var(--rule); }
+.fold > .foldh { display: grid; grid-template-columns: 14px 96px 1fr; gap: 8px; align-items: center; width: 100%; min-height: 40px; padding: 0 16px; border: 0; background: none; color: var(--text); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.fold > .foldh i { font-style: normal; color: var(--muted); }
+.fold > .foldh b { font-weight: 600; }
+.fold > .foldh span { text-align: right; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fold.open > .foldh { border-bottom: 1px solid var(--rule); }
+.fold > .sec { padding-top: 10px; }
+.fold > .sec + .sec, .fold + .sec, .fold > .foldh + .sec { border-top: 0; }
+.fold > .sec > h3 { font-size: 0; letter-spacing: 0; margin: 0 0 6px; }
+.fold > .sec > h3:not(:has(.r)), .fold[data-fold="range"] > .sec > h3, .fold[data-fold="port"] > .sec > h3 { display: none; }
+.fold > .sec > h3 .r { font-size: 12px; }
+
+.selband .edge { position: absolute; top: 0; bottom: 0; width: 9px; pointer-events: auto; cursor: ew-resize; touch-action: none; }
+.selband .edge.l { left: -5px; } .selband .edge.r { right: -5px; }
+.selband .grip { position: absolute; width: 10px; height: 34px; border-radius: 3px; background: var(--c); pointer-events: none; }
+.selband .edge .grip { left: -0.5px; }
+.seltool { position: fixed; z-index: 15; background: var(--surface); border: 1px solid var(--rule); border-top: 2px solid var(--accent); box-shadow: 0 12px 40px rgba(0,0,0,.55); cursor: default; }
+.seltool .vals { display: flex; gap: 26px; padding: 12px 34px 10px 16px; position: relative; font-variant-numeric: tabular-nums; }
+.seltool .vals small { display: block; color: var(--muted); font-size: 11px; }
+.seltool .vals b { font-size: 16px; white-space: nowrap; }
+.seltool .vals .lost b { color: var(--danger); } .seltool .vals .skip b { color: var(--warn); }
+.seltool .btn2.del { margin-left: auto; color: var(--danger); } .seltool .btn2.del:hover { border-color: var(--danger); }
+.seltool .x { position: absolute; top: 4px; right: 6px; border: 0; background: none; color: var(--muted); font-size: 15px; cursor: pointer; }
+.seltool .acts { display: flex; gap: 6px; padding: 0 12px 12px; }
+.seltool .acts .btn2 { white-space: nowrap; }
+.seltool .btn2.go:not(:disabled) { border-color: var(--accent); color: var(--accent-text); }
+.lostmk { font-style: normal; font-weight: 600; color: var(--danger); margin-left: 8px; font-size: 11px; white-space: nowrap; }
+.lostmk.skip { color: var(--warn); }
+.seltbl .nm:has(.lostmk) { flex-wrap: wrap; } .seltbl .nm .lostmk { order: 1; margin-left: 18px; }
+
+.pulses, .checks { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.ptable { flex: 1; min-height: 0; overflow: auto; }
+table.dtbl { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.dtbl th { position: sticky; top: 0; background: var(--ground); text-align: right; font-weight: 500; font-size: 11px; letter-spacing: .06em; color: var(--muted); padding: 6px 14px; border-bottom: 1px solid var(--rule); }
+.dtbl td { text-align: right; padding: 7px 14px; border-bottom: 1px solid var(--rule); font-weight: 600; white-space: nowrap; }
+.dtbl th:first-child, .dtbl td:first-child { text-align: left; }
+.dtbl tbody tr { cursor: pointer; }
+.dtbl tr.on td { background: color-mix(in srgb, var(--accent) 9%, transparent); }
+.dtbl td.mut { color: var(--muted); font-weight: 500; }
+.dtbl td.bad { color: var(--danger); font-weight: 500; }
+.dtbl td.pass, .sum.pass { color: var(--tr2); }
+.dtbl td.fail, .sum.fail { color: var(--danger); }
+.dtbl td.unknown, .sum.unknown { color: var(--tr1); }
+.dtbl input.rn { width: 110px; }
+.sw3 { display: inline-block; width: 10px; height: 10px; margin-right: 9px; }
+.pfoot { display: flex; gap: 8px; padding: 8px 14px; align-items: center; font-size: 13px; flex: none; border-top: 1px solid var(--rule); }
+.pfoot .fld { width: 110px; justify-content: space-between; }
+.pfoot .mut, .checkhead .mut { color: var(--muted); }
+.checkhead { display: flex; gap: 14px; align-items: center; padding: 5px 14px; border-bottom: 1px solid var(--rule); font-size: 13px; flex: none; min-height: 39px; }
+.checkhead .sum { font-size: 18px; }
+.checkhead .sp { flex: 1; }
+.checkhead.editor { gap: 8px; }
+.checkhead select { height: 26px; background: var(--ground); color: var(--text); border: 1px solid var(--rule); border-radius: 2px; font: inherit; }
+.checks .dtbl td { padding: 6px 14px; }
+
+.plotmarks { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 3; }
+.plotmarks .pmarks { position: absolute; height: 5px; }
+.plotmarks .cline { position: absolute; height: 0; border-top: 2px dashed var(--danger); }
+.plotmarks .cline span { position: absolute; left: 8px; top: 4px; background: var(--danger); color: #111; font: 700 11px Barlow, sans-serif; padding: 2px 7px; white-space: nowrap; }
+.plotmarks .cline.min span { top: auto; bottom: 4px; }
+
+.povl { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(820px, 92vw); z-index: 70; background: var(--surface); border: 1px solid var(--rule); border-top: 2px solid var(--accent); box-shadow: 0 12px 40px rgba(0,0,0,.55); }
+.povl .hd { display: flex; gap: 12px; align-items: center; padding: 10px 14px; font-weight: 700; }
+.povl .hd .r { margin-left: auto; color: var(--muted); font-weight: 500; font-size: 12px; }
+.povl canvas { display: block; width: 100%; height: 340px; background: var(--scope-bg); }
+
+.budget .bbar { display: flex; height: 18px; margin: 4px 0 8px; }
+.budget .bbar i { display: block; }
+table.btbl { width: calc(100% + 28px); margin: 0 -14px; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.btbl td { text-align: right; padding: 8px 14px; border-bottom: 1px solid var(--rule); font-weight: 600; white-space: nowrap; }
+.btbl td:first-child { text-align: left; }
+.budget h2.wi { margin-top: 20px; }
+.budget .bdays { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; }
+.budget .bdays small { display: block; color: var(--muted); font-size: 12px; }
+.budget .bigdays.green { color: var(--tr2); }
+.budget .bigdays u { color: var(--text); }

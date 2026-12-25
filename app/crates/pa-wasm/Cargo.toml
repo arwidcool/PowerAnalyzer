@@ -1,0 +1,19 @@
+[package]
+name = "pa-wasm"
+description = "PowerAnalyzer engine as WebAssembly (browser app on the unit's SD card, and the desktop UI)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+pa-proto.workspace = true
+pa-dsp.workspace = true
+wasm-bindgen = "=0.2.129"   # EXACT pin: wasm-bindgen-cli must be the same version (scripts/build-wasm.ps1 checks)
+js-sys = "0.3"
+console_error_panic_hook = "0.1"
+
+[lints]
+workspace = true

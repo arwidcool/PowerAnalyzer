@@ -1,0 +1,23 @@
+/* Recording screens (mockups 48 to 51): popovers, key/value grids, history rows, project warning. */
+.arc-pop { position: fixed; z-index: 62; background: var(--surface); border: 1px solid var(--rule); border-top: 2px solid var(--accent); box-shadow: 0 12px 40px rgba(0,0,0,.55); max-height: calc(100vh - 24px); overflow: auto; }
+.arc-pop .hd { height: 34px; display: flex; align-items: center; gap: 8px; padding: 0 12px; border-bottom: 1px solid var(--rule);
+  font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.arc-pop .hd .r { margin-left: auto; display: flex; gap: 6px; text-transform: none; letter-spacing: 0; font-weight: 500; }
+.arc-pop .dlg-f { border-top: 1px solid var(--rule); }
+.arc-kv { display: grid; grid-template-columns: 140px 1fr; gap: 7px 14px; padding: 12px 16px; font-size: 12px; align-items: center; }
+.arc-kv.wide { padding: 4px 0 12px; }
+.arc-kv > span { color: var(--muted); }
+.arc-kv > b { font-weight: 600; font-variant-numeric: tabular-nums; min-width: 0; }
+.arc-kv > b.ok { color: var(--ok); } .arc-kv > b.err { color: var(--danger); }
+.arc-kv .fld { display: flex; } .arc-kv .fld input { width: 100%; text-align: left; }
+.arc-kv .seg { height: 26px; } .arc-kv .seg button:disabled { opacity: .4; }
+.arc-sub { color: var(--muted); font-size: 12px; font-weight: 500; margin-top: 5px; }
+.arc-warn { border-left: 3px solid var(--danger); padding: 8px 12px; background: color-mix(in srgb, var(--danger) 9%, transparent); font-size: 13px; }
+.arc-hist { max-height: 60vh; overflow: auto; }
+.arc-note { display: grid; grid-template-columns: 22px 1fr auto; gap: 10px; padding: 10px 14px; border: 0; border-bottom: 1px solid var(--rule); font-size: 12px;
+  background: none; color: var(--text); text-align: left; width: 100%; cursor: pointer; font: inherit; font-size: 12px; }
+.arc-note:hover { background: var(--raised); }
+.arc-note em { color: var(--muted); font-style: normal; font-size: 11px; white-space: nowrap; }
+.arc-note .mut { color: var(--muted); }
+.arc-note.cur > span:nth-child(2) { color: var(--accent-text); }
+.arc-note.undone { opacity: .5; }

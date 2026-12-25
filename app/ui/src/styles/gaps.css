@@ -1,0 +1,23 @@
+/* Parts added from the mockup check (docs/BUILD-GAPS-REPORT.md). */
+.fmark { position: absolute; width: 1px; background: var(--danger); }
+.fmark span { position: absolute; top: 2px; right: 5px; font-size: 11px; font-weight: 700; color: var(--danger); white-space: nowrap; background: var(--scope-bg); padding: 0 3px; }
+.ftrip { position: absolute; height: 0; border-top: 1px dashed var(--danger); }
+.ftrip span { position: absolute; right: 4px; bottom: 1px; font-size: 11px; color: var(--danger); background: var(--scope-bg); padding: 0 3px; }
+.mode.flt { color: var(--danger); border: 1px solid var(--danger); background: color-mix(in srgb, var(--danger) 10%, transparent); }
+.nrow .nt small { display: block; color: var(--muted); font-size: 11px; margin-top: 2px; }
+.evsum { flex: none; display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; padding-top: 8px; margin-top: 8px; border-top: 1px solid var(--rule); font-size: 12px; }
+.evsum span { color: var(--muted); } .evsum b { font-variant-numeric: tabular-nums; } .evsum b.err { color: var(--danger); } .evsum b.warn { color: var(--warn); }
+.seqres { margin-top: 10px; font-size: 12px; display: grid; gap: 3px; } .seqres .bad { color: var(--danger); } .seqres .good { color: var(--ok); }
+.cardtbl { width: 100%; margin-top: 14px; } .cardtbl td:nth-child(2), .cardtbl th:nth-child(2) { text-align: right; } .cardtbl td:last-child:not([colspan]) { text-align: right; }
+.cardbtns { display: flex; gap: 8px; margin: 14px 0; }
+label.btn2 { display: inline-flex; align-items: center; cursor: pointer; } label.btn2.sm.off, label.btn2.sm.off:hover { color: var(--faint); border-color: var(--rule); background: none; cursor: default; } .cardtbl td[colspan] { text-align: left; }
+.fwtbl { width: 100%; } .fwtbl .new { color: var(--accent-text); } .fwkv { margin-top: 16px; } .fwkv .err { color: var(--danger); }
+.dot2 { color: var(--warn); }
+.calbar { height: 5px; background: var(--rule); margin-top: 14px; } .calbar i { display: block; height: 100%; background: var(--accent); }
+.plot > .nologic { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-size: 13px; pointer-events: none; }
+/* What the marks at the top of the plot mean. */
+.lg.gapkey { gap: 6px; cursor: default; }
+.lg.gapkey i { width: 12px; height: 3px; background: var(--muted); }
+.lg.gapkey.k1 { color: var(--danger); font-weight: 600; } .lg.gapkey.k1 i { height: 10px; border-top: 4px solid var(--danger); background: color-mix(in srgb, var(--danger) 22%, transparent); }
+.lg.gapkey.k2 i { height: 2px; background: var(--warn); }
+.scale.off .hnd { background: var(--muted); }

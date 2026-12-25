@@ -1,0 +1,70 @@
+/* Math, Measure and Spectrum dock tabs (mockups 68, 69, 70). */
+:root { --m1: #4FA3FF; --m2: #D97BFF; --m3: #FFC24F; --m4: #3DDC97; --m5: #FF5A8A; --m6: #5AD1E6; --m7: #C6CE54; --m8: #A0A8FF; }
+:root[data-ground="light"] { --m1: #1D5FBF; --m2: #8A35C9; --m3: #9A5F00; --m4: #0B7A4B; --m5: #B8285A; --m6: #0F7285; --m7: #666B00; --m8: #4A55C8; }
+.labnote { display: flex; gap: 18px; align-items: center; min-height: 24px; padding: 0 14px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; flex: none; white-space: nowrap; overflow: hidden; }
+.labnote .warn { color: var(--warn); }
+.lab-math { flex: 1; min-width: 0; display: flex; }
+.mlist { width: 330px; flex: none; box-sizing: border-box; padding: 10px 16px 0; border-right: 1px solid var(--rule); display: flex; flex-direction: column; min-height: 0; }
+.mlist > input { height: 30px; flex: none; width: 100%; box-sizing: border-box; border: 1px solid var(--rule); background: transparent; color: var(--text); font: 600 13px Barlow, sans-serif; padding: 0 10px; outline: none; border-radius: 2px; }
+.mlist > input::placeholder { color: var(--faint); font-weight: 500; }
+.mlist > input:focus { border-color: var(--accent); }
+.mlist > input.bad { border-color: var(--danger); }
+.mhint { flex: none; font-size: 13px; color: var(--muted); padding: 5px 0 8px; min-height: 18px; line-height: 18px; }
+.mhint.bad { color: var(--danger); }
+.mrows { flex: 1; min-height: 0; overflow-y: auto; }
+.mrow { position: relative; display: flex; align-items: center; height: 32px; border-bottom: 1px solid var(--rule); font-size: 13px; font-weight: 600; }
+.mrow.on { background: color-mix(in srgb, var(--accent) 9%, transparent); }
+.msw { flex: none; border: 0; background: none; padding: 0; width: 24px; height: 100%; display: flex; align-items: center; cursor: pointer; }
+.msw i { width: 14px; height: 3px; background: var(--c); box-sizing: border-box; }
+.mrow.off .msw i { height: 5px; background: none; border: 1px solid var(--c); }
+.mrow.off .mname { color: var(--muted); }
+.mname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mval { flex: none; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-left: 10px; font-variant-numeric: tabular-nums; }
+.mval.why { color: var(--muted); font-weight: 500; } .mval.bad { color: var(--danger); }
+.macts { position: absolute; right: 0; top: 0; bottom: 0; display: flex; align-items: center; gap: 4px; padding-left: 10px; background: var(--ground); opacity: 0; pointer-events: none; }
+.mrow:hover .macts, .mrow:focus-within .macts { opacity: 1; pointer-events: auto; }
+.mright { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.mplots { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-wrap: wrap; padding: 4px 8px 14px 0; }
+.mplot { flex: 1 1 210px; min-width: 0; min-height: 120px; display: flex; flex-direction: column; }
+.mplot .plot { flex: 1; min-height: 0; position: relative; }
+.mcap { height: 16px; padding-left: 70px; padding-right: 8px; display: flex; justify-content: space-between; font-size: 11px; font-weight: 500; color: var(--muted); white-space: nowrap; flex: none; }
+.mtip { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.mnone { margin: auto; color: var(--muted); font-size: 13px; }
+.lab-meas { flex: 1; min-width: 0; display: flex; flex-direction: column; position: relative; }
+.mtabs { flex: 1; min-height: 0; overflow: auto; display: flex; align-items: flex-start; gap: 30px; }
+.mtabs .dtbl { flex: 1 1 0; width: auto; }
+.mtabs .dtbl th { text-transform: uppercase; padding-top: 7px; padding-bottom: 7px; }
+.mtabs .dtbl tbody tr { cursor: default; }
+.mtabs .dtbl td { padding-top: 6px; padding-bottom: 6px; line-height: 16px; }
+.mchoose { position: absolute; right: 14px; top: 4px; z-index: 30; width: 330px; max-height: calc(100% - 8px); overflow-y: auto; box-sizing: border-box; background: var(--surface); border: 1px solid var(--rule); border-radius: 4px; box-shadow: 0 12px 30px rgba(0, 0, 0, .5); padding: 4px 0 6px; }
+.mc2 { display: grid; grid-auto-flow: column; grid-template-rows: repeat(5, 24px); grid-template-columns: 1fr 1fr; }
+.mc2 .chk { height: 24px; }
+.mclvl { display: flex; align-items: center; gap: 10px; padding: 4px 14px 0; font-size: 12px; } .mclvl .btn2 { margin-left: auto; }
+.mclvl .fld.bad { border-color: var(--danger); }
+.lab-spec { flex: 1; min-width: 0; display: flex; position: relative; }
+.mchoose.sopts { position: fixed; inset: auto; margin: 0; width: 430px; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); color: var(--text); padding: 8px 14px; }
+.sopt { display: flex; align-items: center; gap: 10px; min-height: 30px; font-size: 12px; } .sopt > span { width: 96px; flex: none; color: var(--muted); } .sopt .btn2 { margin-left: auto; }
+.scur { color: var(--accent-text); font-weight: 600; } .scur button { border: 0; background: none; color: inherit; font: inherit; cursor: pointer; padding: 0 6px; }
+button.spk { width: 100%; padding: 0; border-width: 0 0 1px; background: none; font-family: inherit; cursor: pointer; } button.spk:hover, button.spk.on { background: color-mix(in srgb, var(--accent) 9%, transparent); }
+.sleft { flex: 1; min-width: 0; display: flex; flex-direction: column; } .sleft .plot { flex: 1; min-height: 0; position: relative; }
+.sinfo { padding-left: 70px; min-height: 20px; padding-top: 2px; box-sizing: border-box; } .sinfo .stip { margin-left: auto; color: var(--text); font-weight: 600; }
+.speaks { width: 240px; flex: none; box-sizing: border-box; border-left: 1px solid var(--rule); padding: 10px 16px 0; overflow: hidden; }
+.speaks .lab { height: 13px; }
+.spk { display: flex; justify-content: space-between; height: 32px; border-bottom: 1px solid var(--rule); align-items: center; font-size: 13px; font-weight: 500; color: var(--text); font-variant-numeric: tabular-nums; } .spk b { color: var(--text); font-weight: 600; }
+/* Narrow windows: the tab names give way to the controls. */
+@media (max-width: 1500px) { .mlist { width: 280px; } .speaks { width: 190px; } .mtabs .dtbl th, .mtabs .dtbl td { padding-left: 8px; padding-right: 8px; } }
+/* A dock too narrow for its tabs and controls puts them on more lines: before, the ones on the right were cut off. */
+.dockhead { height: auto; min-height: 38px; flex-wrap: wrap; row-gap: 0; }
+.dockhead .dtab { height: 37px; } .dockhead .dright { min-height: 37px; }
+.dockhead .dright { flex-wrap: wrap; justify-content: flex-end; }
+/* A narrow dock: one part under the other, and the panel scrolls. */
+.dockbody:has(> .lab-math, > .lab-meas, > .lab-spec) { container-type: inline-size; }
+@container (max-width: 640px) {
+  .lab-math, .lab-spec { flex-direction: column; overflow-y: auto; }
+  .mlist { width: 100%; flex: none; border-right: 0; } .mrows { flex: none; overflow: visible; }
+  .mright { flex: 1 0 auto; } .mplots { overflow: visible; flex: 1 0 auto; } .mplot { min-height: 130px; }
+  .mtabs { flex-direction: column; gap: 12px; } .mtabs .dtbl { flex: none; width: 100%; }
+  .sleft { flex: 1 0 170px; } .speaks { width: 100%; border-left: 0; flex: none; height: 190px; }
+  .labnote { white-space: normal; flex-wrap: wrap; row-gap: 0; }
+  .mchoose:not(.sopts) { left: 8px; right: 8px; width: auto; }
+}

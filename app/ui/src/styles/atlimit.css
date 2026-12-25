@@ -1,0 +1,10 @@
+/* At the limit: the row in the current limit window, and Folded in the place of CV. */
+.sw-atl { margin-top: 16px; border-top: 1px solid var(--rule); padding-top: 14px; }
+.ibar .outblk .mode.fold { font-size: 22px; }
+.minirail .mode.fold { font-size: 10px; padding: 0; letter-spacing: 0; }
+/* "Fold at" and "Off at" stay in a narrow window too. The colour square keeps its size. */
+.ibar .vblk .qlab:has(.atl) > i { flex: none; }
+.ibar .vblk .qlab .setbtn.atl { padding-left: 6px; padding-right: 6px; gap: 5px; }
+.ibar .vblk .qlab .setbtn.atl > small:first-child { display: inline; }
+@media (max-width: 1700px) { .ibar .vblk .qlab .setbtn.atl > small:not(:first-child) { display: none; } }
+@media (max-width: 1400px) { .ibar .vblk .qlab .setbtn.atl { padding: 3px 5px; gap: 4px; } .ibar .vblk .qlab .setbtn.atl .car { display: none; } .ibar .vblk .qlab:has(.atl) { gap: 5px; } }

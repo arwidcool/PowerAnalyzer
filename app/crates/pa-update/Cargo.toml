@@ -1,0 +1,40 @@
+[package]
+name = "pa-update"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Updates like BetterSPICE (bs-update copy): signed patches of the desktop app and the web app, the update check, and the web app upload to a unit's SD card"
+
+[features]
+# the update check, download and the upload to a unit (the app); pa-patch itself never goes online
+net = ["dep:ureq"]
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+zip = { version = "9.9", default-features = false, features = ["deflate"] }
+sha2 = "0.10"
+ed25519-dalek = { version = "3", default-features = false, features = ["fast"] }
+getrandom = "0.2"
+ureq = { version = "3", optional = true, default-features = false, features = ["rustls", "platform-verifier", "gzip"] }
+
+[build-dependencies]
+static_vcruntime = "3.0"
+
+[[bin]]
+name = "pa-patch"
+path = "src/bin/pa-patch.rs"
+
+# The workspace forbids unsafe code; this crate needs three small Win32 / flock calls (free disk space, the patch lock,
+# waiting for the old process at a restart), each allowed where it is. Same as bs-update.
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+unwrap_used = "warn"
+
+# The web app upload to a unit from the command line (tests, and by hand): pa-unit version <host> | push <host> <dir>
+[[bin]]
+name = "pa-unit"
+path = "src/bin/pa-unit.rs"
+required-features = ["net"]

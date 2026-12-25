@@ -1,0 +1,12 @@
+[package]
+name = "pa-link"
+description = "PowerAnalyzer link: SCPI and the raw sample stream over Ethernet (USB 3.0 later). No Tauri types."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+socket2 = "0.6.5"
+
+[lints]
+workspace = true

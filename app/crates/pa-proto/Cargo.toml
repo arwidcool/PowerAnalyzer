@@ -1,0 +1,11 @@
+[package]
+name = "pa-proto"
+description = "PowerAnalyzer PAS1 sample stream frames"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true

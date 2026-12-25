@@ -1,0 +1,80 @@
+/* Logic dock tab: Lines, Decode (mockup 80), Send. */
+.dockbody:has(> .lgwrap) { container-type: inline-size; }
+.lgwrap { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; font-size: 13px; }
+.lgwrap.row { flex-direction: row; }
+.lgwrap .mut { color: var(--muted); font-weight: 500; font-size: 12px; }
+.lgl { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.lgwrap .fld.bad { border-color: var(--danger); }
+.lgwrap .tog { flex: none; }
+.lgbar { flex: none; width: 176px; box-sizing: border-box; padding: 8px 12px 6px 16px; display: flex; flex-direction: column; gap: 6px; border-right: 1px solid var(--rule); font-size: 12px; color: var(--text); overflow-y: auto; }
+.lgbar > div:not(.lgnote) { display: flex; align-items: center; justify-content: space-between; min-height: 26px; }
+.lgbar .fld input { width: 66px; } .lgbar .lgnote { padding: 0; display: block; line-height: 16px; } .lgbar .lgnote span { display: block; }
+.lgbar .warn { color: var(--warn); }
+.lgcv { flex: 1; min-width: 0; min-height: 0; position: relative; }
+.lgnote { flex-wrap: wrap; white-space: normal; row-gap: 0; }
+.lgnote:empty { display: none; }
+/* Lines: the controls and the traces share the height, so each line is one row. */
+.lgscroll { flex: 1; min-height: 0; overflow-y: auto; }
+.lglines { display: flex; min-height: 192px; height: 100%; max-height: 500px; }
+.lgpins { flex: none; width: 520px; display: flex; flex-direction: column; border-right: 1px solid var(--rule); }
+.lgpad { flex: none; height: 20px; }
+.lgpin { flex: 1; min-height: 21px; box-sizing: border-box; padding: 0 12px 0 14px; display: grid; grid-template-columns: 24px 104px 66px 50px auto auto auto; justify-content: start; align-items: center; gap: 8px; border-bottom: 1px solid var(--rule); font-size: 12px; white-space: nowrap; }
+.lgpin .fld { width: 100%; height: 20px; } .lgpin .fld input { width: 100%; height: 18px; text-align: left; font-size: 12px; padding: 0 6px; }
+.lgpin .seg { height: 20px; } .lgpin .seg button { padding: 0 8px; } .lgpin .mini-btn { height: 20px; }
+.lgpin.out { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.lgpin .pd { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--rule); margin-right: 6px; } .lgpin .pd.hi { background: var(--tr2); }
+.lglock { grid-column: 5 / -1; color: var(--muted); }
+/* Decode and Send: set-up at the left, 330 wide as in the mockup. */
+.lgset { width: 330px; flex: none; box-sizing: border-box; padding: 7px 14px 6px 16px; border-right: 1px solid var(--rule); overflow-y: auto; }
+.lgrow { display: grid; grid-template-columns: 76px 1fr; align-items: center; min-height: 30px; }
+.lgrow > span { color: var(--muted); }
+.lgrow > div { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.lgrow .fld { height: 26px; } .lgrow .fld input { text-align: left; padding-left: 9px; width: 84px; }
+.lgrow .seg { flex: none; } .lgrow .seg button { padding: 0 9px; }
+.lgp { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: 12px; }
+.lgwrap .dd.sel { height: 26px; box-sizing: border-box; }
+.lgmid { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.lglist { width: 310px; flex: none; box-sizing: border-box; border-left: 1px solid var(--rule); display: flex; flex-direction: column; min-height: 0; }
+.lglh { flex: none; height: 32px; padding: 0 8px 0 14px; display: flex; align-items: center; gap: 4px; border-bottom: 1px solid var(--rule); font-size: 12px; color: var(--muted); white-space: nowrap; }
+.lglh > span:first-child { margin-right: auto; overflow: hidden; text-overflow: ellipsis; } .lglh.sub { height: 26px; }
+.lglh .dtool svg { width: 15px; height: 15px; }
+.lgv { flex: 1; min-height: 0; overflow-y: auto; outline: none; } .lgv:focus-visible { box-shadow: inset 0 0 0 1px var(--accent); }
+.lgit { user-select: none; height: 22px; box-sizing: border-box; padding: 0 8px 0 14px; display: grid; grid-template-columns: 82px 36px 58px 34px 1fr; gap: 4px; align-items: center; border-bottom: 1px solid var(--rule); font-size: 12px; font-variant-numeric: tabular-nums; cursor: pointer; white-space: nowrap; }
+.lgit > * { overflow: hidden; text-overflow: ellipsis; } .lgit:hover { background: var(--raised); } .lgit.on { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.lgit .bad { color: var(--danger); }
+/* Send */
+.lgwire { flex: none; padding: 5px 14px; border-bottom: 1px solid var(--warn); background: color-mix(in srgb, var(--warn) 12%, transparent); display: flex; flex-wrap: wrap; gap: 1px 16px; font-size: 12px; font-weight: 600; }
+.lgwire b { color: var(--warn); }
+.lglog { overflow-y: auto; min-height: 60px; }
+.lgent { display: grid; grid-template-columns: 92px 42px 3fr 1fr; gap: 10px; }
+.lgent .x { overflow-wrap: anywhere; } .lgent .x i { font-style: normal; color: var(--muted); margin-right: 10px; } .lgent .t { overflow-wrap: anywhere; white-space: pre-wrap; color: var(--muted); }
+.lgent.sent .d { color: var(--accent-text); } .lgent.got .d { color: var(--ok); } .lgent.err .d, .lgent.err .x, .lgent.err .x i { color: var(--danger); }
+.lgin { flex: none; min-height: 36px; padding: 4px 12px; box-sizing: border-box; border-top: 1px solid var(--rule); display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; }
+.lgin .fld input { width: 52px; } .lgin .fld input.ad { width: 34px; }
+.lgtxt { flex: 1; min-width: 120px; height: 26px; box-sizing: border-box; border: 1px solid var(--rule); border-radius: 2px; background: var(--ground); color: var(--text); font: 500 12px 'JetBrains Mono', monospace; padding: 0 9px; outline: none; }
+.lgtxt:focus { border-color: var(--accent); } .lgtxt.bad { border-color: var(--danger); }
+.lgbad { flex: none; padding: 0 12px 6px; color: var(--danger); font-size: 12px; }
+.mini-btn.lgon { border-color: var(--danger); color: var(--danger); }
+.lgsv { flex: 1; min-height: 30px; overflow-y: auto; } .lgsv > .mut { padding: 8px 14px; }
+.lgcmd { height: 30px; padding: 0 6px 0 14px; display: flex; align-items: center; gap: 4px; border-bottom: 1px solid var(--rule); }
+.lgcmd .nm { flex: 1; min-width: 0; border: 0; background: none; padding: 0; text-align: left; display: flex; gap: 8px; align-items: baseline; font-size: 12px; cursor: pointer; }
+.lgcmd .nm b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .lgcmd .nm span { color: var(--muted); font-size: 11px; }
+.lgin .nmf { flex: 1; } .lgin .nmf input { width: 100%; text-align: left; }
+.hint.warn { color: var(--warn); }
+/* Narrow docks. */
+@container (max-width: 1080px) { .lgset { width: 300px; } .lglist { width: 250px; } .lgit { grid-template-columns: 74px 32px 46px 26px 1fr; padding-left: 10px; } .lgpins { width: 494px; } .lgpin { gap: 5px; } }
+@container (max-width: 860px) {
+  .lgset { width: 286px; padding-left: 12px; padding-right: 6px; } .lgrow { grid-template-columns: 62px 1fr; } .lgrow > div { gap: 4px; }
+  /* Send stays next to the entry, the rest of the row wraps under it. */
+  .lgterm { overflow-y: auto; } .lgterm .lglog { min-height: 44px; } .lgwire { padding: 3px 10px; gap: 0 10px; font-size: 11px; position: sticky; top: 0; z-index: 1; background: color-mix(in srgb, var(--warn) 12%, var(--ground)); } .lgin { padding: 4px 8px; }
+  .lgtxt { min-width: 80px; } .lgtxt ~ * { order: 2; } .lgtxt ~ .pri { order: 1; }
+  .lgent { grid-template-columns: 84px 34px 1fr; gap: 0 6px; } .lgent .t { grid-column: 3; }
+  .lglist { width: 180px; } .lglh { padding-left: 8px; } .lgit { grid-template-columns: 70px 28px 44px 1fr; } .lgit > :nth-child(4) { display: none; }
+  .lgbar { width: 142px; padding: 8px 8px 6px 12px; } .lgbar .fld input { width: 48px; } .lgpins { width: 372px; } .lgpin { grid-template-columns: 20px 60px 56px 46px auto auto auto; gap: 4px; padding: 0 4px 0 8px; } .lgpin .mini-btn { padding: 0 5px; min-width: 0; font-size: 11px; } .lgpin .seg button { padding: 0 5px; font-size: 11px; }
+}
+@container (max-width: 640px) {
+  .lgwrap.row, .lgwrap.row:not(.lines) { display: flex; flex-direction: column; overflow-y: auto; } .lgwrap.row > * { flex: none; }
+  .lgset { width: 100%; border-right: 0; border-bottom: 1px solid var(--rule); overflow: visible; } .lgmid { height: 230px; } .lglist { height: 190px; }
+  .lgbar { width: 100%; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px 14px; border-right: 0; border-bottom: 1px solid var(--rule); overflow: visible; } .lgbar > div:not(.lgnote) { gap: 8px; }
+  .lgscroll { overflow: visible; } .lglines { flex-direction: column; height: auto; max-height: none; } .lgpins { width: 100%; border-right: 0; overflow-x: auto; } .lgpad { display: none; } .lglines .lgcv { flex: none; height: 230px; }
+}

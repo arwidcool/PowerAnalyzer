@@ -1,0 +1,78 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "PowerAnalyzer",
+  "identifier": "app.poweranalyzer.desktop",
+  "build": {
+    "devUrl": "http://localhost:5320",
+    "frontendDist": "\\\\?\\D:\\pio-build\\PowerAnalyzer-app\\ui\\dist",
+    "beforeDevCommand": {
+      "script": "node scripts/ui.mjs dev",
+      "cwd": "..",
+      "wait": false
+    },
+    "beforeBuildCommand": {
+      "script": "node scripts/ui.mjs build",
+      "cwd": ".."
+    }
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "PowerAnalyzer",
+        "width": 1600,
+        "height": 1000,
+        "minWidth": 1024,
+        "minHeight": 640,
+        "center": true,
+        "resizable": true,
+        "backgroundColor": "#0D0D0D",
+        "theme": "Dark",
+        "dragDropEnabled": false,
+        "create": false,
+        "visible": false
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; connect-src 'self' ipc: http://ipc.localhost palive: http://palive.localhost https://palive.localhost ws://127.0.0.1:* ws://localhost:*; object-src 'none'; base-uri 'self'; form-action 'none'",
+      "devCsp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "nsis"
+    ],
+    "icon": [
+      "icons/icon.ico",
+      "icons/icon.png"
+    ],
+    "shortDescription": "PowerAnalyzer source-measure unit",
+    "category": "DeveloperTool",
+    "windows": {
+      "webviewInstallMode": {
+        "type": "embedBootstrapper"
+      },
+      "nsis": {
+        "installMode": "currentUser",
+        "displayLanguageSelector": false,
+        "installerIcon": "icons/icon.ico",
+        "compression": "lzma"
+      }
+    },
+    "publisher": "PowerAnalyzer",
+    "copyright": "PowerAnalyzer",
+    "longDescription": "PowerAnalyzer: live view, recording and analysis for the PowerAnalyzer source-measure unit, with the web app for its SD card.",
+    "fileAssociations": [
+      {
+        "ext": [
+          "pacap"
+        ],
+        "name": "PowerAnalyzer recording",
+        "description": "PowerAnalyzer recording",
+        "role": "Editor",
+        "mimeType": "application/x-poweranalyzer-capture"
+      }
+    ]
+  }
+}
