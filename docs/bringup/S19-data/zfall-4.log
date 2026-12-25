@@ -1,0 +1,15 @@
+faults before: 0,"No fault"
+  9.5 V  mean   -58.5  sd  36.1  n 25  | k 38
+ 10.0 V  mean   +18.0  sd  41.9  n 25  | k 39
+ 10.5 V  mean   +74.3  sd  57.5  n 25  | k 40
+ 11.0 V  mean   +57.7  sd  42.8  n 25  | k 41
+ 11.5 V  mean   +68.4  sd  45.1  n 25  | k 42
+ 12.0 V  mean   +47.9  sd  65.5  n 25  | k 43
+ 12.5 V  mean   +67.3  sd  41.7  n 25  | k 44
+ 13.0 V  mean   +53.8  sd  55.8  n 25  | k 45
+ 13.5 V  mean   +58.4  sd  45.0  n 25  | k 46
+ 14.0 V  mean   +86.8  sd  63.6  n 25  | k 47
+ 14.5 V  mean   +51.9  sd  82.3  n 25  | k 48
+ 15.0 V  mean  +384.8  sd  67.2  n 25  | k 49
+ 15.2 V  mean   +70.8  sd  66.0  n 25  | k 50
+fault 0,"No fault"

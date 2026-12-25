@@ -1,0 +1,25 @@
+faults before: 0,"No fault"
+Traceback (most recent call last):
+  File "G:\Other computers\Main PC\Sebbe Module\SMU\PowerAnalyzer\docs\bringup\S19-data\zfall.py", line 20, in <module>
+    while time.time()-t0<5: x.append(float(q("MEAS?").split(",")[1])*1e9)
+                                           ^^^^^^^^^^
+  File "G:\Other computers\Main PC\Sebbe Module\SMU\PowerAnalyzer\docs\bringup\S19-data\zfall.py", line 7, in q
+    def q(x): sc.sendall((x+"\n").encode()); return fs.readline().decode().strip()
+                                                    ^^^^^^^^^^^^^
+  File "C:\Python312\Lib\socket.py", line 720, in readinto
+    return self._sock.recv_into(b)
+           ^^^^^^^^^^^^^^^^^^^^^^^
+TimeoutError: timed out
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "G:\Other computers\Main PC\Sebbe Module\SMU\PowerAnalyzer\docs\bringup\S19-data\zfall.py", line 26, in <module>
+    P("fault "+q("SYST:FAUL?"))
+               ^^^^^^^^^^^^^^^
+  File "G:\Other computers\Main PC\Sebbe Module\SMU\PowerAnalyzer\docs\bringup\S19-data\zfall.py", line 7, in q
+    def q(x): sc.sendall((x+"\n").encode()); return fs.readline().decode().strip()
+                                                    ^^^^^^^^^^^^^
+  File "C:\Python312\Lib\socket.py", line 717, in readinto
+    raise OSError("cannot read from timed out object")
+OSError: cannot read from timed out object

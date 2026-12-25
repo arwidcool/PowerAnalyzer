@@ -1,0 +1,13 @@
+1 V relay open, learning     V 1.0002  last 2 s     +0.0 nA  min     +0.0 max     +0.0  n 198
+['  zero-load nA at OUT+: V low mid high fine | live low mid high (learned 28887)']
+1 V relay CLOSED             V 1.0002  last 2 s    +27.8 nA  min    -18.0 max    +79.0  n 99
+1 V relay open again         V 1.0002  last 2 s     +0.0 nA  min     +0.0 max     +0.0  n 20
+5 V relay open, learning     V 5.0002  last 2 s     +0.0 nA  min     +0.0 max     +0.0  n 197
+['  zero-load nA at OUT+: V low mid high fine | live low mid high (learned 65545)']
+5 V relay CLOSED             V 5.0002  last 2 s    +14.3 nA  min    -48.0 max    +70.0  n 99
+5 V relay open again         V 5.0002  last 2 s     +0.0 nA  min     +0.0 max     +0.0  n 20
+12 V relay open, learning    V 11.9996  last 2 s     +0.0 nA  min     +0.0 max     +0.0  n 197
+['  zero-load nA at OUT+: V low mid high fine | live low mid high (learned 102933)']
+12 V relay CLOSED            V 12.0002  last 2 s    -74.2 nA  min   -212.0 max   +129.0  n 99
+12 V relay open again        V 12.0001  last 2 s     +0.0 nA  min     +0.0 max     +0.0  n 20
+fault 0,"No fault"

@@ -1,0 +1,9 @@
+ 1.00 V: board    +1.47 uA sd  0.03 (n 30, OUT+ 1.0002 sd 31 uV) | Keithley     1.72 sd 0.00 (n 19) | diff -0.25
+ 5.00 V: board    +8.16 uA sd  0.07 (n 30, OUT+ 5.0002 sd 125 uV) | Keithley     8.40 sd 0.00 (n 19) | diff -0.24
+10.00 V: board   +16.31 uA sd  0.11 (n 31, OUT+ 10.0002 sd 107 uV) | Keithley    16.75 sd 0.01 (n 20) | diff -0.44
+12.00 V: board   +19.50 uA sd  0.11 (n 30, OUT+ 12.0002 sd 102 uV) | Keithley    20.09 sd 0.01 (n 19) | diff -0.59
+13.00 V: board   +20.98 uA sd  0.08 (n 30, OUT+ 13.0003 sd 309 uV) | Keithley    21.77 sd 0.01 (n 20) | diff -0.78
+14.00 V: board   +22.63 uA sd  0.11 (n 31, OUT+ 13.9994 sd 1010 uV) | Keithley    23.45 sd 0.01 (n 20) | diff -0.81
+15.00 V: board   +24.30 uA sd  0.10 (n 30, OUT+ 15.0002 sd 112 uV) | Keithley    25.12 sd 0.01 (n 18) | diff -0.82
+15.20 V: board   +24.65 uA sd  0.12 (n 30, OUT+ 15.2002 sd 122 uV) | Keithley    25.47 sd 0.01 (n 19) | diff -0.81
+fault 0,"No fault" keithley "DCV"

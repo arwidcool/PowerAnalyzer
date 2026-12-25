@@ -79,11 +79,11 @@ Same structure as the Water Meter firmware projects:
   `src/board` rung modules, `src/panel` main/App/Ladder, every constant in `include/board_config.h`.
 - Same gates: `tools/fw_rules.py` before the build, `tools/size_budget.py` after (64 KB / 20 KB, fail over 92 %).
   Read `DATA/MEMORY_MAP.md` there before adding code or buffers.
-- Plan and order: `FIRMWARE-LIST.md`. Flash only with the owner's OK: `bash tools/flash_run.sh build COMx`.
+- Plan and order: `FIRMWARE-LIST.md`. Flash: `bash tools/flash_run.sh build COMx`.
 
 ## Rules
 
-- **Never flash without the owner's OK.** Build only, unless told.
+- **Flash without asking once the build passes its tests and the unit is idle** (owner, 2026-12-23). Say "don't touch it" before, "it's yours again" after.
 - **Two WCH-LinkEs, both plugged in (12-21).** Every flash, rescue and reset script picks its board's link by USB
   serial (`firmware/tools/wlink.sh`, table `firmware/tools/wlink_serials.txt`) and checks the core (misa) before
   writing. WCH's OpenOCD ignores `wlink_set_index` past 0, so the scripts use the copy in `D:/pio-build/openocd-wlink`
@@ -100,6 +100,12 @@ Same structure as the Water Meter firmware projects:
   the build, the last commands and the last output, and reads the V5F PC if the debugger attaches, before any reset or rescue.
 - **Tests: 5 minutes at most (owner, 2026-12-16).** 10 only if really needed. Longer ones (drift, soak) wait for the wrap-up, when all
   other work is done. Enforced by `SMU/tools/hw_run_guard.py` and the stop in `docs/bringup/HW26-data/calvolt.py`.
+- **Raw samples first (owner, 2026-12-17, again 12-22).** Every measurement, test and conclusion about noise, drift, zero or steps
+  starts from every raw sample of the Ethernet stream (400 kSPS per channel), recorded to disk (`S19-data/rawcap2.py`) and then
+  processed. `MEAS?`, the live page and `acq stats` are averages with the corrections already in: quick checks only, never the basis
+  of a result.
+- **The capacitor model only subtracts (HARD RULE, owner, 2026-12-22).** A reading is the mean of every raw sample in its own window,
+  less the zero and the capacitor's current over that window. Never a filter, delay or hold on the measured current. The stream stays raw.
 - **No blind waits on the board (owner rule).** After every flash or reset, read the first serial lines within
   15 s and confirm the image started before waiting on anything longer. Long captures use
   `tools/serlive.py PORT SECONDS FILE` (writes each line as it arrives) and the log is read at every report

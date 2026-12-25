@@ -1,0 +1,23 @@
+faults before: 0,"No fault"
+  0.5 V  mean  -194.2  sd   9.6  n 30  | dry
+  1.0 V  mean  -186.8  sd  10.6  n 31  | dry
+  1.5 V  mean  -197.0  sd  12.4  n 31  | dry
+  2.0 V  mean  -210.5  sd  13.1  n 31  | dry
+  2.4 V  mean  -205.6  sd  14.2  n 31  | dry
+  2.5 V  mean  -201.6  sd  15.1  n 31  | dry
+  2.6 V  mean  -190.7  sd  14.2  n 31  | dry
+  2.7 V  mean  -198.5  sd  15.7  n 31  | dry
+  2.8 V  mean  -212.9  sd  13.0  n 31  | dry
+  2.9 V  mean  -212.9  sd  14.6  n 31  | dry
+  3.0 V  mean  -189.7  sd  14.9  n 31  | dry
+  3.1 V  mean  -208.7  sd  13.7  n 31  | dry
+  3.2 V  mean  -201.4  sd  19.6  n 31  | dry
+  3.2 V  mean  -192.5  sd  13.8  n 31  | dry
+  3.4 V  mean  -174.2  sd  14.3  n 30  | dry
+  3.4 V  mean  -193.6  sd  15.4  n 30  | dry
+  3.6 V  mean  -197.3  sd  20.1  n 30  | dry
+  4.0 V  mean  -200.7  sd  15.9  n 30  | dry
+  4.5 V  mean  -201.5  sd  11.8  n 30  | dry
+  4.8 V  mean  -195.5  sd  21.7  n 30  | dry
+  5.0 V  mean  -163.3  sd  23.4  n 30  | dry
+fault 0,"No fault"

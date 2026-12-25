@@ -1,0 +1,19 @@
+as built               lim 3 A set 5 V: holds 92.6 mA (pp 0.0), LDO peak 28.0 A, over 1.2x after 0.3 ms: 0.00 ms, VPRE-VLDO 4.77 V, 0.44 W, energy 0.10 J (8 s)
+no Q13                 lim 3 A set 5 V: holds 3000.0 mA (pp 0.0), LDO peak 28.0 A, over 1.2x after 0.3 ms: 0.00 ms, VPRE-VLDO 4.55 V, 13.64 W, energy 0.55 J (5 s)
+no Q13                 lim 1 A set 5 V: holds 1000.0 mA (pp 0.0), LDO peak 28.0 A, over 1.2x after 0.3 ms: 0.05 ms, VPRE-VLDO 4.70 V, 4.70 W, energy 0.19 J (5 s)
+no Q13                 lim 0.1 A set 5 V: holds 100.0 mA (pp 0.0), LDO peak 28.0 A, over 1.2x after 0.3 ms: 0.09 ms, VPRE-VLDO 4.77 V, 0.48 W, energy 0.02 J (5 s)
+no Q13                 lim 0.02 A set 5 V: holds 20.0 mA (pp 0.0), LDO peak 28.0 A, over 1.2x after 0.3 ms: 0.24 ms, VPRE-VLDO 4.74 V, 0.09 W, energy 0.00 J (4 s)
+no Q13, 5 W step       lim 3 A set 5 V: holds 1040.0 mA (pp 0.0), LDO peak 28.0 A, over 1.2x after 0.3 ms: 0.00 ms, VPRE-VLDO 4.70 V, 4.89 W, energy 0.99 J (7 s)
+no Q13, release        lim 1.04 A set 5 V: holds 1040.0 mA (pp 0.0), LDO peak 28.0 A, over 1.2x after 0.3 ms: 0.04 ms, VPRE-VLDO 4.70 V, 4.89 W, energy 0.10 J | short gone: OUT max 5.004 V, within 1% after 12.41 ms, end 5.0003 V (8 s)
+no Q13, release        lim 0.1 A set 5 V: holds 100.0 mA (pp 0.0), LDO peak 28.0 A, over 1.2x after 0.3 ms: 0.09 ms, VPRE-VLDO 4.77 V, 0.48 W, energy 0.01 J | short gone: OUT max 5.005 V, within 1% after 12.67 ms, end 5.0000 V (11 s)
+no Q13, release        lim 1.04 A set 15 V: holds 1040.0 mA (pp 0.0), LDO peak 65.0 A, over 1.2x after 0.3 ms: 0.05 ms, VPRE-VLDO 4.70 V, 4.89 W, energy 0.11 J | short gone: OUT max 15.000 V, within 1% after 16.25 ms, end 15.0000 V (7 s)
+as built, release      lim 1.04 A set 5 V: holds 75.9 mA (pp 0.0), LDO peak 28.0 A, over 1.2x after 0.3 ms: 0.04 ms, VPRE-VLDO 4.77 V, 0.36 W, energy 0.03 J | short gone: OUT max 5.005 V, within 1% after 12.74 ms, end 5.0003 V (8 s)
+no Q13, 15 V           lim 3 A set 15 V: holds 3000.0 mA (pp 0.0), LDO peak 65.0 A, over 1.2x after 0.3 ms: 0.00 ms, VPRE-VLDO 4.55 V, 13.64 W, energy 0.55 J (4 s)
+DONE
+start as built  load 100 ohm: OUT 4.992 V at 50 ms after EN, end 5.000 V, 4.9 V after 36.9 ms
+start diode out load 100 ohm: OUT 4.992 V at 50 ms after EN, end 5.000 V, 4.9 V after 36.9 ms
+start Q13 out   load 100 ohm: OUT 4.992 V at 50 ms after EN, end 5.000 V, 4.9 V after 36.9 ms
+start as built  load 5 ohm: OUT 4.992 V at 50 ms after EN, end 5.000 V, 4.9 V after 36.9 ms
+start diode out load 5 ohm: OUT 4.992 V at 50 ms after EN, end 5.000 V, 4.9 V after 36.9 ms
+start Q13 out   load 5 ohm: OUT 4.992 V at 50 ms after EN, end 5.000 V, 4.9 V after 36.9 ms
+DONE2

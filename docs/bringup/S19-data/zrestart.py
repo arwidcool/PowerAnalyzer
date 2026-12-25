@@ -8,7 +8,7 @@ sys.argv = ['x', 'zcatch-1.txt', 'none', '0']
 import zcatch
 SP = "D:/pio-build/tmp/spool/readings.log"
 def scpi(*cmds):
-    s = socket.create_connection(("192.168.0.104", 5025), 3); s.settimeout(4); f = s.makefile("rb"); r = None
+    s = socket.create_connection((__import__('os').environ.get('PA_IP','192.168.0.104'), 5025), 3); s.settimeout(4); f = s.makefile("rb"); r = None
     for c in cmds:
         s.sendall((c + "\n").encode())
         if "?" in c: r = f.readline().decode().strip()

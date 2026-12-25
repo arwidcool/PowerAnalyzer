@@ -1,32 +1,35 @@
-# zjump.py OUT.txt: the owner's spike of 04:57:54 (26.224). Relay closed, band on. Fast steps 1.05 -> 4.19 -> 5.6 -> 7.77 V,
-# a pause, then 7.77 -> 11.98 V. Per jump: every reading of the first 0.8 s. Stops if a fault shows or the output is not on.
-import socket,time,sys,threading
-o=open(sys.argv[1],"w"); lg=open(sys.argv[1].replace(".txt",".log"),"w")
-def P(s): print(s,flush=True); o.write(s+"\n"); o.flush()
-def mk():
-    s=socket.create_connection(("192.168.0.104",5025),3); s.settimeout(4); return s,s.makefile("rb")
-sc,fs=mk(); cs,_=mk()
-def q(x): sc.sendall((x+"\n").encode()); return fs.readline().decode().strip()
-def cmd(x): cs.sendall((x+"\n").encode())
-f0=q("SYST:FAUL?")
-if not f0.startswith("0"): P("FAULT BEFORE TEST, stopped: "+f0); raise SystemExit(1)
-P("faults before: "+f0+"  "+time.strftime("%H:%M:%S")); sc.sendall(b"SENS:APER 0.1\n")
-cmd("CURR 0.1"); cmd("VOLT 1.05"); cmd("OUTP ON"); time.sleep(4)
-v=q("MEAS?").split(",")
-if float(v[0])<0.8: P("OUTPUT NOT ON, stopped: "+",".join(v)); cmd("OUTP OFF"); raise SystemExit(2)
-def watch(secs,tag):
-    t0=time.time(); r=[]
-    while time.time()-t0<secs:
-        v=q("MEAS?").split(",")
-        if len(v)<3 or v[0].startswith("9.91"): continue
-        r.append((time.time()-t0,float(v[0]),float(v[1])*1e9)); lg.write(f"{tag} {r[-1][0]:.2f} {r[-1][1]:.4f} {r[-1][2]:.0f}\n"); lg.flush()
-    return r
-try:
-    for n,pause in enumerate([1.5,1.5,0.3,0.8,3.0,1.5,6.0,1.5]):
-        cmd("VOLT 1.05"); watch(2.5,"rest")
-        for vv,w in [(4.19,.6),(5.6,.2),(7.77,pause)]: cmd(f"VOLT {vv}"); watch(w,"pre")
-        cmd("VOLT 11.98"); r=watch(1.2,f"jump{n}")
-        w=max(r,key=lambda x:abs(x[2]))
-        P(f"jump {n}, pause {pause:3.1f} s: "+" ".join(f"{i:+.0f}@{v:.2f}V" for t,v,i in r[:5])+f" | worst {w[2]:+.0f} nA at {w[0]:.2f} s")
-finally:
-    cmd("OUTP OFF"); cmd("VOLT 0"); time.sleep(.6); P("fault "+q("SYST:FAUL?")+"  OUTP? "+q("OUTP?")+"  "+time.strftime("%H:%M:%S"))
+# zjump.py backup.txt [write] : the bias jump's upper point from 3.295/3.300 V to 3.285 V in the board's zero table (HW-26 26.322). NOT saved: check with a sweep, then 'cal zero ref' + 'cal save'.
+# MID and HIGH of the new point are measured afterwards ('cal zl mid|high <k>' with OUT+ on it); until then they are a straight line.
+import serial,time,re,sys,os
+W={3250:16486,3280:16844,3285:62372,3300:62427,3320:62497,3350:62609,3400:62806}
+sp=serial.Serial("COM17",921600,timeout=.05); sp.reset_input_buffer()
+def cmd(c,t=.25,q=.12):
+    sp.write((c+"\r").encode()); o=b""; e=time.time()+t; l=time.time()
+    while time.time()<e+3:
+        b=sp.read(4096)
+        if b: o+=b; l=time.time()
+        elif time.time()>e and time.time()-l>q: break
+    return o.decode("utf-8","replace")
+def table():
+    r=cmd("cal show zl",1.2,.3); return [(int(a)*1000+int(b),int(lo)+int(f),int(m),int(h)) for a,b,lo,m,h,f in re.findall(r"\n +\d+ +(\d+)\.(\d+) +(-?\d+) +(-?\d+) +(-?\d+) +(-?\d+)",r)],r
+def arches(t): return {int(v):(int(s),int(w)) for v,s,w in re.findall(r"za \[\d+\] (\d+) mV: sag (-?\d+), skew (-?\d+)",t)}
+def zf(k,d):
+    r=cmd("cal zf %d %d"%(k,d),.1,.06); assert "nA at" in r,r
+cmd(""); T,txt=table(); za=cmd("cal za",1.5,.3); A=arches(za); print("points",len(T),"arches",len(A)); assert len(T)==55 and len(A)>25 and "za on" in za
+assert not os.path.exists(sys.argv[1]),"backup exists"; open(sys.argv[1],"w").write(txt+"\n"+za)
+O={v:x for v,*x in T}; assert 3295 in O and 3285 not in O and 3280 in O and 3300 in O
+if len(sys.argv)<3: sys.exit("dry run")
+ax=[v for v,*_ in T]; print(cmd("cal zldel 3295").strip()[-70:])
+k=ax.index(3280); zf(k,30000); print(cmd("cal zlins 3285").strip()[-90:]); zf(k,-30000)
+T,_=table(); ax=[v for v,*_ in T]; assert len(T)==55 and 3285 in ax,ax
+for v,w in W.items():
+    i=ax.index(v)
+    for _ in range(4):      # one step holds 16 bits only
+        d=w-T[i][1]
+        if d: zf(i,max(-15000,min(15000,d))); T[i]=(v,T[i][1]+max(-15000,min(15000,d)),*T[i][2:])
+for v,(s,w) in A.items():
+    if v in (3280,3295): continue
+    r=cmd("cal za %d %d %d"%(ax.index(v),s,w),.08,.05); assert "bad" not in r,(v,r)
+N,_=table(); B=arches(cmd("cal za",1.5,.3)); print("left",{v:n-W[v] for v,n,*_ in N if v in W})
+print("others changed",[(v,n) for v,n,m,h in N if v in O and v not in W and [n,m,h]!=O[v]],"arches the same",B=={v:a for v,a in A.items() if v not in (3280,3295)})
+print("3285:",[x for x in N if x[0]==3285])

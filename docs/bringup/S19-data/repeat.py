@@ -1,30 +1,15 @@
-# repeat.py CSV: how well does the raw LOW reading repeat after identical voltage steps? (limit of any software correction)
-import sys, numpy as np
-d = np.genfromtxt(sys.argv[1], delimiter=',', skip_header=1)
-v, rng, raw, bad = d[:,1]/1000.0, d[:,2], d[:,4], d[:,10]
-for i in range(1, len(v)):
-    if not np.isfinite(v[i]): v[i] = v[i-1]
-# steps: OUT+ moves over 1 V inside 40 ms
-mv = np.abs(v[40:] - v[:-40]) > 1.0; idx = []; i = 0
-while i < len(mv):
-    if mv[i]:
-        a, b = v[max(i-5, 0)], v[min(i+400, len(v)-1)]; mid = (a + b) / 2; j = i
-        while j < len(v)-1 and (v[j] - mid) * (a - mid) > 0: j += 1
-        idx.append((j, round(a), round(b))); i += 500
-    else: i += 1
-WIN = ((5, 30), (30, 100), (100, 300), (300, 1000), (1000, 2800))
-print('steps found', len(idx), flush=True)
-for key in sorted(set((a, b) for _, a, b in idx)):
-    js = [j for j, a, b in idx if (a, b) == key][3:]
-    if len(js) < 3: continue
-    R = np.array([raw[j-50:j+2850] for j in js]); V = np.array([v[j-50:j+2850] for j in js]); G = np.array([rng[j-50:j+2850] for j in js]); Bd = np.array([bad[j-50:j+2850] for j in js])
-    R = R - R[:, 2700:2850].mean(1, keepdims=True) + R[:, 2700:2850].mean()      # each repeat against its own end value: drift of the zero taken out
-    print('%d -> %d V, %d repeats (first 3 left out)' % (key[0], key[1], len(js)), flush=True)
-    for lo, hi in WIN:
-        a, b = lo + 50, hi + 50; n = (b - a) // 20 * 20
-        m = R[:, a:a+n].reshape(len(js), -1, 20).mean(2); mm = m.mean(0); dev = m - mm
-        dv = (V[:, a+n-1] - V[:, a]).mean() / (n / 1000.0)
-        print('  %4d-%4d ms: mean reading %9.0f..%9.0f nA | repeat spread rms %6.0f worst %6.0f nA | OUT+ slope %8.4f V/s = %8.0f nA in 47 uF | not LOW %3.0f %%, bad %3.0f %%' % (
-            lo, hi, mm.min(), mm.max(), np.sqrt((dev**2).mean()), np.abs(dev).max(), dv, dv * 47e-6 * 1e9, 100 * (G[:, a:b] != 0).mean(), 100 * (Bd[:, a:b] != 0).mean()), flush=True)
-    m = R[:, 2300:2840].reshape(len(js), -1, 20).mean(2)
-    print('  at rest 2.25-2.8 s: 20 ms means sd %.0f nA (noise floor of this check)' % (m - m.mean(1, keepdims=True)).std(), flush=True)
+# the same step list several times: how much of each stop's offset comes back? runs lined up on each other first
+import numpy as np
+D={}
+for f in("FS3","FS6","FS7"):
+    a=np.genfromtxt(f"D:/pio-build/tmp/tx-0220-{f}.csv",delimiter=","); v=a[:,1]; mv=np.flatnonzero(abs(np.diff(v))>.02)+1; mv=mv[np.r_[True,np.diff(mv)>3]]; e=np.r_[mv,len(a)]; L=[]
+    for p,q in zip(e[:-1],e[1:]):
+        s=a[p+11:q-2]
+        if len(s)>=6 and s[:,1].mean()>.3 and (s[:,4]==0).all(): L.append((a[p,0],s[:,1].mean(),s[:,2].mean()))
+    D[f]=np.array(L)
+def pairs(x,y,l): return [(p[2],r[2],p[1],p[0]) for p in D[x] for r in D[y] if abs(p[0]-r[0]-l)<.35 and abs(p[1]-r[1])<.03]
+for x,y in(("FS3","FS6"),("FS3","FS7"),("FS6","FS7")):
+    l=max(np.arange(-40,40,.1),key=lambda l:len(pairs(x,y,l))); P=np.array(pairs(x,y,l)); P=P[(abs(P[:,:2])<150).all(1)]; d=P[:,0]-P[:,1]; c=d-np.median(d)
+    print("%s %s: %d stops in both (shift %.1f s), offset median %.1f / %.1f nA | difference: level %.1f, median %.1f, worst %.1f | less the level: median %.1f, 90%% %.1f, worst %.1f nA | correlation %.2f"%(x,y,len(P),l,np.median(abs(P[:,0])),np.median(abs(P[:,1])),np.median(d),np.median(abs(d)),abs(d).max(),np.median(abs(c)),np.quantile(abs(c),.9),abs(c).max(),np.corrcoef(P[:,:2].T)[0,1]),flush=True)
+    if y=="FS7" and x=="FS6":
+        for q in P: print("   %6.1f s %6.2f V  FS6 %6.1f  FS7 %6.1f nA  diff %6.1f"%(q[3],q[2],q[0],q[1],q[0]-q[1]))

@@ -1,0 +1,45 @@
+faults before: 0,"No fault"
+>
+open1   5 s:  -153.2 nA
+open1  10 s:  -369.2 nA
+open1  15 s:  -152.6 nA
+open1  20 s:   -46.6 nA
+closed1   5 s:  -115.8 nA
+closed1  10 s:  -102.5 nA
+closed1  15 s:   -96.7 nA
+open3   5 s:    +0.2 nA
+open3  10 s:    +1.2 nA
+open3  15 s:    +2.4 nA
+open3  20 s:    +0.8 nA
+closed3   5 s:  -299.4 nA
+closed3  10 s:  -297.7 nA
+closed3  15 s:  -299.1 nA
+open5   5 s:    +1.8 nA
+open5  10 s:    +1.5 nA
+open5  15 s:    +1.5 nA
+open5  20 s:    +0.6 nA
+closed5   5 s:  -500.3 nA
+closed5  10 s:  -499.7 nA
+closed5  15 s:  -499.3 nA
+open8   5 s:    +4.1 nA
+open8  10 s:    +1.7 nA
+open8  15 s:    +2.3 nA
+open8  20 s:    +0.3 nA
+closed8   5 s:  -799.5 nA
+closed8  10 s:  -799.2 nA
+closed8  15 s:  -799.8 nA
+open12   5 s:    +2.1 nA
+open12  10 s:    +0.6 nA
+open12  15 s:    +1.1 nA
+open12  20 s:    +0.6 nA
+closed12   5 s: -1199.6 nA
+closed12  10 s: -1197.2 nA
+closed12  15 s: -1198.9 nA
+open15   5 s:    +0.6 nA
+open15  10 s:    +1.4 nA
+open15  15 s:    +2.4 nA
+open15  20 s:    +1.7 nA
+closed15   5 s: -1498.8 nA
+closed15  10 s: -1498.0 nA
+closed15  15 s: -1499.2 nA
+fault 36,"supply_drop"

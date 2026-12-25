@@ -8,7 +8,7 @@ seq=[(float(a.split(":")[0]),float(a.split(":")[1])) for a in sys.argv[2].split(
 o=open(sys.argv[1],"w"); lg=open(sys.argv[1].replace(".txt",".log"),"w")
 def P(s): print(s,flush=True); o.write(s+"\n"); o.flush()
 def q(*cmds):
-    s=socket.create_connection(("192.168.0.104",5025),3); s.settimeout(4); f=s.makefile("rb"); r=[]
+    s=socket.create_connection((__import__('os').environ.get('PA_IP','192.168.0.104'),5025),3); s.settimeout(4); f=s.makefile("rb"); r=[]
     for c in cmds:
         s.sendall((c+"\n").encode()); r.append(f.readline().decode().strip())
     s.close(); return r

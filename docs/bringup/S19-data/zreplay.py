@@ -5,7 +5,7 @@ import sys, time, socket
 import rawgate; rawgate.check()
 seq = [l.split() for l in open(sys.argv[1]) if l.strip()]
 SP = 'D:/pio-build/tmp/spool/readings.log'
-s = socket.create_connection(('192.168.0.104', 5025), 3)
+s = socket.create_connection((__import__('os').environ.get('PA_IP','192.168.0.104'), 5025), 3)
 def sq(c, ans=False):
     s.sendall((c + '\n').encode())
     return s.recv(200).decode().strip() if ans else ''

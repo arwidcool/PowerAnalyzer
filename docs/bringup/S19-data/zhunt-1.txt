@@ -1,0 +1,17 @@
+03:54:47 reboot 1  back after  1.9 s  pin rms mV: OUT+ 0.141, 24 V 0.512, LOW 0.823 (mean 38.54) -> normal
+03:54:55 reboot 2  back after  1.8 s  pin rms mV: OUT+ 0.138, 24 V 0.466, LOW 0.820 (mean 38.58) -> normal
+03:55:03 reboot 3  back after  1.8 s  pin rms mV: OUT+ 0.138, 24 V 0.515, LOW 0.820 (mean 38.60) -> normal
+03:55:11 reboot 4  back after  1.8 s  pin rms mV: OUT+ 0.138, 24 V 0.494, LOW 0.818 (mean 38.62) -> normal
+03:55:19 reboot 5  back after  1.8 s  pin rms mV: OUT+ 0.138, 24 V 0.458, LOW 0.819 (mean 38.64) -> normal
+03:55:29 reboot 6  back after  3.8 s  pin rms mV: OUT+ 0.136, 24 V 0.560, LOW 0.822 (mean 38.66) -> normal
+03:55:37 reboot 7  back after  1.8 s  pin rms mV: OUT+ 0.138, 24 V 0.493, LOW 0.819 (mean 38.66) -> normal
+03:55:45 reboot 8  back after  1.8 s  pin rms mV: OUT+ 0.138, 24 V 0.509, LOW 0.819 (mean 38.67) -> normal
+03:55:53 reboot 9  back after  1.8 s  pin rms mV: OUT+ 0.138, 24 V 0.563, LOW 0.819 (mean 38.68) -> normal
+03:56:01 reboot 10 back after  1.8 s  pin rms mV: OUT+ 0.138, 24 V 0.494, LOW 0.818 (mean 38.68) -> normal
+03:56:09 reboot 11 back after  1.8 s  pin rms mV: OUT+ 0.141, 24 V 0.520, LOW 0.819 (mean 38.69) -> normal
+03:56:17 reboot 12 back after  1.8 s  pin rms mV: OUT+ 0.138, 24 V 0.537, LOW 0.821 (mean 38.70) -> normal
+03:56:25 reboot 13 back after  1.8 s  pin rms mV: OUT+ 0.141, 24 V 0.483, LOW 0.818 (mean 38.70) -> normal
+03:56:33 reboot 14 back after  1.8 s  pin rms mV: OUT+ 0.138, 24 V 0.520, LOW 0.820 (mean 38.71) -> normal
+03:56:41 reboot 15 back after  1.8 s  pin rms mV: OUT+ 0.138, 24 V 0.544, LOW 0.820 (mean 38.71) -> normal
+03:56:49 reboot 16 back after  1.8 s  pin rms mV: OUT+ 0.138, 24 V 0.540, LOW 0.821 (mean 38.71) -> normal
+03:56:57 reboot 17 back after  1.8 s  pin rms mV: OUT+ 0.138, 24 V 0.474, LOW 0.820 (mean 38.71) -> normal

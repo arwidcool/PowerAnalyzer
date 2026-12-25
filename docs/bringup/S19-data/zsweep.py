@@ -5,7 +5,7 @@ import sys, time, random, socket
 import rawgate; rawgate.check()
 out = sys.argv[1]; secs = float(sys.argv[2]); SP = 'D:/pio-build/tmp/spool/readings.log'
 def sq(c, ans=False):
-    s = socket.create_connection(('192.168.0.104', 5025), 3); s.sendall((c + '\n').encode())
+    s = socket.create_connection((__import__('os').environ.get('PA_IP','192.168.0.104'), 5025), 3); s.sendall((c + '\n').encode())
     r = s.recv(200).decode().strip() if ans else ''; s.close(); return r
 f = open(out, 'w', encoding='utf-8')
 def P(t):

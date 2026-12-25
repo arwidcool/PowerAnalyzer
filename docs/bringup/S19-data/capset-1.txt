@@ -1,0 +1,7 @@
+zshow-2: step up +110..+330 nA fading ~10 s, step down -120..-210 nA for 20 s+. 2 s up 717->1000, 6 s up 37->120, 30 s down 0->1200
+cal cap 8 1000 cap 8 = 1000 >
+cal cap 10 120 cap 10 = 120 >
+cal cap 15 1200 cap 15 = 1200 >
+cal cap on cap on crc 317BED14 >
+cal save > saved #45 vt saved #37 at saved #36 lt saved #28 cap saved #12 zf saved #13
+expected crc 317BED14
