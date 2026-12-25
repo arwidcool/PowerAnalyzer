@@ -16,7 +16,7 @@ Built-in 100 Mbit PHY, our own stack (`src/net`), zero waits, frames by DMA (`sr
 Address: DHCP, or link-local when plugged straight into a PC. Fixed: `eth ip <address> [mask]`. Name:
 `poweranalyzer-xxxx.local`. The ports have no password, as on other lab instruments: use a trusted network.
 
-Main SCPI commands: `*IDN?`, `*RST`, `VOLT`, `CURR`, `VOLT:PROT`, `OUTP`, `OUTP:DISC`, `SENS:CURR:RANG`, `SENS:APER`,
+Main SCPI commands: `*IDN?`, `*RST`, `VOLT`, `CURR`, `VOLT:PROT`, `OUTP`, `OUTP:DISC`, `SENS:CURR:RANG`, `SENS:CURR:ZERO` (12-21: output off zeroes every range, on sets the shown current to 0; `ZERO?` 1 runs, 0 done, 2,"why" stopped), `SENS:APER`,
 `MEAS:VOLT?`, `MEAS:CURR?`, `MEAS:POW?`, `MEAS?`, `SYST:RSEN`, `SYST:FAUL?`, `SYST:ERR?`, `ACQ`. Full list:
 `src/net/Scpi.cpp`.
 

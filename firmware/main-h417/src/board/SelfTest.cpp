@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "board/Ads1115.h"
+#include "board/OutputSeq.h"
 #include "board/Ovp.h"
 #include "board/ProtectLogic.h"
 #include "board/Relay.h"
@@ -102,7 +103,8 @@ void shutDown(int32_t a, int32_t b, uint16_t diffMv)
                   volts(x, sizeof(x), a), volts(y, sizeof(y), b));
 }
 
-void evaluate(bool ok)
+/* once per self-test */
+PA_COLD void evaluate(bool ok)
 {
     const int32_t  a    = Ads1115::uv(0);   /* SENSE_DIV */
     const bool     open = !Relay::k1Closed();
@@ -268,6 +270,7 @@ bool SelfTest::calOn() { return s_calOn; }
 bool SelfTest::running() { return s_st != St::Idle && (s_kind != Kind::Posts || s_next != Kind::None); }
 bool SelfTest::passed() { return s_passed; }
 uint32_t SelfTest::postsMv() { return s_postsMv; }
+void     SelfTest::postsForget() { s_postsMv = UINT32_MAX; }
 
 const char *SelfTest::requestEnable()
 {
@@ -288,24 +291,9 @@ void SelfTest::cancelEnable()
     }
 }
 
-void SelfTest::task()
+/* A test runs: at output on, then every CFG_SELFTEST_PERIOD_MS */
+PA_COLD static void testStep(uint32_t now)
 {
-    const uint32_t now = millis();
-    if (Relay::k1Closed()) {
-        s_postsMv = UINT32_MAX;
-    }
-    if (s_st == St::Idle) {
-        /* K1 open: the cal switch would tie charged posts to OUT+, so only read them */
-        const bool posts = !Relay::k1Closed() && !s_calOn;
-        if (SourceEnable::cosOn() && Ads1115::up() &&
-            ((posts && s_postsMv == UINT32_MAX) || (uint32_t)(now - s_lastMs) >= (posts ? CFG_SELFTEST_POSTS_MS : CFG_SELFTEST_PERIOD_MS))) {
-            start(posts ? Kind::Posts : Kind::Periodic);
-        }
-        if (!SourceEnable::cosOn()) {
-            s_passed = false;
-        }
-        return;
-    }
     if ((s_kind == Kind::EnableB || s_kind == Kind::Periodic || (s_kind == Kind::Posts && s_next == Kind::None)) &&
         !SourceEnable::cosOn()) {
         end();   /* LDO turned off meanwhile: nothing left to guard */
@@ -327,6 +315,27 @@ void SelfTest::task()
         s_scanDone = false;
         evaluate(s_scanOk);
     }
+}
+
+void SelfTest::task()
+{
+    const uint32_t now = millis();
+    if (Relay::k1Closed()) {
+        s_postsMv = UINT32_MAX;
+    }
+    if (s_st == St::Idle) {
+        /* K1 open: the cal switch would tie charged posts to OUT+, so only read them */
+        const bool posts = !Relay::k1Closed() && !s_calOn;
+        if (SourceEnable::cosOn() && Ads1115::up() &&
+            ((posts && s_postsMv == UINT32_MAX) || (uint32_t)(now - s_lastMs) >= (posts ? (OutputSeq::state() == OutputSeq::St::Ramp ? CFG_OUTSEQ_POSTS_MS : CFG_SELFTEST_POSTS_MS) : CFG_SELFTEST_PERIOD_MS))) {
+            start(posts ? Kind::Posts : Kind::Periodic);
+        }
+        if (!SourceEnable::cosOn()) {
+            s_passed = false;
+        }
+        return;
+    }
+    testStep(now);
 }
 
 void SelfTest::safe()

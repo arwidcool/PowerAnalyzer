@@ -35,7 +35,7 @@ int  dbgRead();
 /** Every console byte also goes to fn: slot 0 the USB reply channel, 1 Ethernet; nullptr = off. Main context only. */
 void dbgTee(uint8_t slot, void (*fn)(const char *s, size_t n));
 
-/** Decodes the reset flags and clears them. THE ONLY READER of RCC->CSR -
+/** Decodes the reset flags and clears them. THE ONLY ONE THAT CLEARS THEM (V3F looks before it wakes V5F) -
  *  those bits are clear-on-read, so a second reader would find nothing
  *  (AGENTS.md 3). Cached, so calling it again is free and still true. */
 Reset       resetCause();

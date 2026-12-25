@@ -2,19 +2,27 @@
  * board/Eth.cpp - see Eth.h.
  */
 #include "board/Eth.h"
+#include "shared_mailbox.hpp"
 
 #include <stdlib.h>
 #include <string.h>
 
 #include "board/Acq.h"
+#include "board/CapModel.h"
+#include "board/DacSlot.h"
+#include "board/FrameTurn.h"
+#include "board/Logic.h"
 #include "board/Settings.h"
+#include "board/Spi2.h"
 #include "board_config.h"
 #include "pa_age.h"
 #include "board_faults.h"
 #include "board_pins.h"
 #include "net/Net.h"
+#include "net/RxRing.h"
 #include "net/Services.h"
 #include "pa_cold.h"
+#include "pa_irq.h"
 #include "system/Arduino_h417.h"
 #include "system/Debug.h"
 #include "system/Fault.h"
@@ -29,55 +37,118 @@ struct Desc {
     volatile uint32_t status, ctrl, buf, next;
 };
 constexpr uint32_t kOwn = 0x80000000u;
-constexpr uint32_t kTxLs = 0x20000000u, kTxFs = 0x10000000u, kTxCic = 0x00C00000u, kTxTch = 0x00100000u;
-constexpr uint32_t kRxEs = 0x8000u, kRxFs = 0x200u, kRxLs = 0x100u, kRxRch = 0x4000u;
+static_assert(kOwn == RxRing::kOwn, "RM 31.8");
+constexpr uint32_t kTxLs = 0x20000000u, kTxFs = 0x10000000u, kTxCic = 0x00C00000u, kTxTch = 0x00100000u, kTxIc = 0x40000000u;
+constexpr uint32_t kRxRch = 0x4000u;
 
 static_assert(CFG_ETH_BUF_BYTES % 32u == 0u && CFG_ETH_BUF_BYTES >= Net::kFrameMax + 4u, "frame and CRC, DMA alignment");
 
 Desc     s_txD[CFG_ETH_TX_BUFS] __attribute__((aligned(32)));
 Desc     s_rxD[CFG_ETH_RX_BUFS] __attribute__((aligned(32)));
 uint8_t  s_ethTx[CFG_ETH_TX_BUFS][CFG_ETH_BUF_BYTES] __attribute__((aligned(32)));
-uint8_t  s_ethRx[CFG_ETH_RX_BUFS][CFG_ETH_BUF_BYTES] __attribute__((aligned(32)));
-uint32_t s_txI, s_rxI, s_rxErr;
+uint8_t  s_ethRx[CFG_ETH_RX_BUFS + CFG_ETH_RX_SPARE][CFG_ETH_RX_BYTES] __attribute__((aligned(32)));
+uint32_t s_txI, s_rxI, s_rxErr, s_rxFull, s_rxLost;
+constexpr uint32_t kRxSpan = 1u + CFG_ETH_RX_SPARE;
+static_assert(kRxSpan * CFG_ETH_RX_BYTES >= Net::kFrameMax + 4u && CFG_ETH_RX_BYTES % 32u == 0u, "a frame fits in its buffers");
 
 inline void barrier() { __asm volatile("fence rw, rw"); }   /* the DMA sees the data before the OWN bit */
 
+/* Frames sent and DAC writes take turns (FrameTurn.h). All of it with interrupts off. */
+FrameTurn s_turn;
+uint32_t  s_txDone;    /* the oldest descriptor in use */
+uint32_t  s_txGive;    /* the next one for the DMA */
+uint32_t  s_txWait;    /* filled, not given yet */
+uint32_t  s_strayRow, s_again;
+struct { uint32_t stray, again, rekick; } s_txN;   /* interrupts without a sent frame, asked again, kicked again */
+bool      s_link, s_100;
+
+struct Quiet {
+    uint32_t g;
+    Quiet() : g(Hal::irqDisable()) {}
+    ~Quiet() { Hal::irqRestore(g); }
+};
+
+inline uint32_t txState() { return ETH->DMASR >> 20 & 7u; }
+
+uint32_t txEnds()
+{
+    uint32_t n = 0u;
+    while (n < s_turn.out && (s_txD[s_txDone].status & kOwn) == 0u) {
+        s_txDone = (s_txDone + 1u) % CFG_ETH_TX_BUFS;
+        n++;
+    }
+    if (n != 0u) {
+        s_turn.ended(micros(), n);
+    }
+    return n;
+}
+
+void kick()
+{
+    barrier();
+    ETH->DMASR   = ETH_DMASR_TBUS;
+    ETH->DMATPDR = 0u;
+}
+
+/* The next frame to the DMA. At once, one behind another, only with the bench switch. */
+void txGive()
+{
+    const bool all = !DacSlot::framesApart();
+    if (s_txWait == 0u || !(all || s_turn.mayGive(txState(), Spi2::inSlot()))) {
+        return;
+    }
+    do {
+        Desc &d = s_txD[s_txGive];
+        s_turn.given(micros(), FrameTurn::wireUs(d.ctrl, s_100));
+        barrier();
+        d.status = kOwn | kTxIc | kTxLs | kTxFs | kTxTch | (CFG_ETH_HW_CSUM ? kTxCic : 0u);
+        s_txGive = (s_txGive + 1u) % CFG_ETH_TX_BUFS;
+        s_txWait--;
+    } while (all && s_txWait != 0u);
+    kick();
+}
+
 uint8_t *txBuf()
 {
-    return s_txD[s_txI].status & kOwn ? nullptr : s_ethTx[s_txI];
+    Quiet q;
+    return s_txWait + s_turn.out >= CFG_ETH_TX_BUFS || (s_txD[s_txI].status & kOwn) != 0u ? nullptr : s_ethTx[s_txI];
 }
 
 void txSend(uint16_t len)
 {
-    Desc &d = s_txD[s_txI];
-    d.ctrl  = len;
-    barrier();
-    d.status = kOwn | kTxLs | kTxFs | kTxTch | (CFG_ETH_HW_CSUM ? kTxCic : 0u);
-    barrier();
-    ETH->DMASR   = ETH_DMASR_TBUS;
-    ETH->DMATPDR = 0u;
-    s_txI        = (s_txI + 1u) % CFG_ETH_TX_BUFS;
+    s_txD[s_txI].ctrl = len;
+    Quiet q;
+    s_txI = (s_txI + 1u) % CFG_ETH_TX_BUFS;
+    s_txWait++;
+    (void)txEnds();
+    txGive();
 }
 
 void rxTask()
 {
     for (uint8_t k = 0; k < CFG_ETH_RX_BUFS; k++) {
-        Desc          &d  = s_rxD[s_rxI];
-        const uint32_t st = d.status;
-        if (st & kOwn) {
+        const RxRing::Next f = RxRing::next([](uint32_t i) { return (uint32_t)s_rxD[(s_rxI + i) % CFG_ETH_RX_BUFS].status; }, kRxSpan, CFG_ETH_RX_BYTES);
+        uint32_t           m = f.bufs;   /* the buffers of this frame */
+        if (m == 0u) {
             break;
         }
         barrier();
-        const uint32_t n = (st >> 16) & 0x3FFFu;   /* with the CRC */
-        if ((st & (kRxEs | kRxFs | kRxLs)) == (kRxFs | kRxLs) && n > 18u && n <= CFG_ETH_BUF_BYTES) {
+        const uint32_t n = f.n;
+        if (n != 0u) {
+            if (s_rxI + m > CFG_ETH_RX_BUFS) {
+                memcpy(s_ethRx[CFG_ETH_RX_BUFS], s_ethRx[0], (s_rxI + m - CFG_ETH_RX_BUFS) * CFG_ETH_RX_BYTES);
+            }
             Net::input(s_ethRx[s_rxI], (uint16_t)(n - 4u));
         } else {
             s_rxErr++;
         }
-        d.status = kOwn;
-        s_rxI    = (s_rxI + 1u) % CFG_ETH_RX_BUFS;
+        for (; m != 0u; m--) {
+            s_rxD[s_rxI].status = kOwn;
+            s_rxI               = (s_rxI + 1u) % CFG_ETH_RX_BUFS;
+        }
     }
     if (ETH->DMASR & ETH_DMASR_RBUS) {
+        s_rxFull++;
         barrier();
         ETH->DMASR   = ETH_DMASR_RBUS;
         ETH->DMARPDR = 0u;
@@ -93,12 +164,13 @@ PA_COLD void descInit()
         s_txD[i].next   = (uint32_t)&s_txD[(i + 1u) % CFG_ETH_TX_BUFS];
     }
     for (uint32_t i = 0; i < CFG_ETH_RX_BUFS; i++) {
-        s_rxD[i].ctrl   = kRxRch | CFG_ETH_BUF_BYTES;
+        s_rxD[i].ctrl   = kRxRch | CFG_ETH_RX_BYTES;
         s_rxD[i].buf    = (uint32_t)s_ethRx[i];
         s_rxD[i].next   = (uint32_t)&s_rxD[(i + 1u) % CFG_ETH_RX_BUFS];
         s_rxD[i].status = kOwn;
     }
-    s_txI = s_rxI = 0u;
+    s_txI = s_rxI = s_txDone = s_txGive = s_txWait = 0u;
+    s_turn.clear();
     barrier();
     ETH->DMATDLAR = (uint32_t)s_txD;
     ETH->DMARDLAR = (uint32_t)s_rxD;
@@ -120,7 +192,7 @@ uint16_t    s_pc;                  /* where the PHY sequence goes on */
 uint16_t    s_rd;                  /* last value read */
 uint16_t    s_bcr, s_bsr;
 uint8_t     s_missed, s_esd;
-bool        s_phyReady, s_link, s_valid, s_pnWait, s_full, s_100, s_ipSet, s_miiDead;
+bool        s_phyReady, s_valid, s_pnWait, s_full, s_ipSet, s_miiDead;
 uint32_t    s_links, s_phyResets, s_rng;
 char        s_host[20], s_inst[20], s_txtSer[32], s_txtFw[40];
 const char *s_txt[5];
@@ -168,10 +240,14 @@ PA_COLD void macConfig()
     ETH->MACA0LR   = ((uint32_t)mac[3] << 24) | ((uint32_t)mac[2] << 16) | ((uint32_t)mac[1] << 8) | mac[0];
     ETH->MACA1HR   = 0x80000000u | (0xFBu << 8);   /* 01:00:5E:00:00:FB, mDNS */
     ETH->MACA1LR   = 0x005E0001u;
-    ETH->MMCTIMR   = ETH_MMCTIMR_TGFM;
-    ETH->MMCRIMR   = ETH_MMCRIMR_RGUFM | ETH_MMCRIMR_RFCEM;
-    ETH->DMAIER    = 0u;   /* polled */
+    ETH->MACIMR    = ETH_MACIMR_TSTIM | ETH_MACIMR_PMTIM;   /* the end of a sent frame is the only interrupt */
+    ETH->MMCTIMR   = ETH_MMCTIMR_TGFM | ETH_MMCTIMR_TGFMSCM | ETH_MMCTIMR_TGFSCM;
+    ETH->MMCRIMR   = ETH_MMCRIMR_RGUFM | ETH_MMCRIMR_RFAEM | ETH_MMCRIMR_RFCEM;
     descInit();
+    ETH->DMASR     = ETH_DMASR_TS | ETH_DMASR_NIS;
+    ETH->DMAIER    = ETH_DMAIER_NISE | ETH_DMAIER_TIE;
+    NVIC_SetPriority(ETH_IRQn, 0xC0u);   /* after the ADC's and the DAC slot's */
+    NVIC_EnableIRQ(ETH_IRQn);
 }
 
 PA_COLD void macLink()
@@ -359,6 +435,22 @@ PA_COLD void step()   /* bring-up until the PHY answers */
 
 /* ---------------------------------------------------------------- what the stack and the services need */
 
+/* The end of the display core's clip ring (v3f/main.cpp lendRing()). Taken only when it is still offered after ring_used
+ * is out: the display core takes it back first and then waits for ring_used, so both never have it. */
+uint8_t *loan(bool use)
+{
+    if (g_mailbox.disp.magic != CFG_MBOX_MAGIC) {
+        return nullptr;
+    }
+    const uint32_t want = use ? 1u : 0u;
+    if (g_mailbox.live.ring_used != want) {
+        mboxFence();   /* the last byte is out before the ring is given back */
+        g_mailbox.live.ring_used = want;
+        mboxFence();
+    }
+    return reinterpret_cast<uint8_t *>((uintptr_t)g_mailbox.disp.net_ring);
+}
+
 void view(Services::View &v)
 {
     Acq::View a;
@@ -411,9 +503,16 @@ PA_COLD void stopped()   /* a dead MDIO bus or a DMA bus error: the unit goes on
     s_st = St::Dead;
 }
 
+uint32_t s_newMs;     /* setNet(): when */
+bool     s_newIp;
+
 void slowTask()
 {
     if (!s_ipSet && Settings::done()) {
+        applyIp();
+    }
+    if (s_newIp && msSince(s_newMs) >= CFG_LAN_APPLY_MS) {
+        s_newIp = false;
         applyIp();
     }
     phyTask();
@@ -471,23 +570,94 @@ PA_COLD void cmdEth(uint8_t argc, char **argv)
     const Services::Stats &v = Services::stats();
     Debug::printf("  frames in %lu, out %lu, bad %lu, errors %lu\r\n", (unsigned long)n.rx, (unsigned long)n.tx,
                   (unsigned long)n.rxBad, (unsigned long)s_rxErr);
+    const uint32_t gone = ETH->DMAMFBOCR;   /* reading clears it. RM 31: dropped with the ring full, and in the MAC's own FIFO */
+    s_rxLost += (gone & 0xFFFFu) + ((gone >> 17) & 0x7FFu);
+    {
+        FrameTurn f;
+        {
+            Quiet q;
+            f = s_turn;
+        }
+        const bool any = f.lo != INT32_MAX;
+        Debug::printf("  frames sent %lu, end after the reckoned one %ld to %ld us: <0 %lu, 0-1 %lu, 2-3 %lu, 4-7 %lu, 8-15 %lu, 16-63 %lu, more %lu\r\n", (unsigned long)f.ends,
+                      (long)(any ? f.lo : 0), (long)(any ? f.hi : 0), (unsigned long)f.bin[0], (unsigned long)f.bin[1], (unsigned long)f.bin[2], (unsigned long)f.bin[3],
+                      (unsigned long)f.bin[4], (unsigned long)f.bin[5], (unsigned long)f.bin[6]);
+        Debug::printf("  end interrupt: %lu stray, %lu asked again; kicked again %lu\r\n", (unsigned long)s_txN.stray, (unsigned long)s_txN.again, (unsigned long)s_txN.rekick);
+    }
+    Debug::printf("  receive ring full %lu times, frames dropped there %lu\r\n", (unsigned long)s_rxFull, (unsigned long)s_rxLost);
     Debug::printf("  resent %lu slow, %lu fast; refused %lu, resets %lu; links %lu, PHY resets %lu\r\n", (unsigned long)n.rto,
                   (unsigned long)n.fast, (unsigned long)n.refused, (unsigned long)n.resets, (unsigned long)s_links,
                   (unsigned long)s_phyResets);
     Debug::printf("  stream %lu frames, %lu samples, lost %lu\r\n", (unsigned long)v.frames, (unsigned long)v.samples,
                   (unsigned long)v.lost);
+    Debug::printf("  frames lost: PC not reading %lu, no ACK %lu, loop late %lu, ring overrun %lu\r\n", (unsigned long)v.why[0],
+                  (unsigned long)v.why[1], (unsigned long)v.why[2], (unsigned long)v.why[3]);
+    Debug::printf("  longest wait for an ACK since the last 'eth' %lu ms. At a frame lost: ACK %lu ms, any packet %lu ms\r\n",
+                  (unsigned long)Net::quietTake(), (unsigned long)v.ackMs, (unsigned long)v.anyMs);
 }
 
 }  // namespace
 
+extern "C" void ETH_IRQHandler(void) PA_IRQ;
+extern "C" void ETH_IRQHandler(void)
+{
+    const bool sent = (ETH->DMASR & ETH_DMASR_TS) != 0u;
+    ETH->DMASR = ETH_DMASR_TS | ETH_DMASR_NIS;   /* before the look: an end after it asks again */
+    (void)ETH->DMASR;                            /* the write is through before the return, else the same request comes twice */
+    const uint32_t n = txEnds();
+    if (sent || s_again != 0u) {
+        s_strayRow = 0u;
+    } else {
+        s_txN.stray++;
+        if (++s_strayRow >= 1000u) {   /* in a row, and nothing here clears it: the main loop sees the ends then */
+            NVIC_DisableIRQ(ETH_IRQn);
+            return;
+        }
+    }
+    txGive();
+    /* the end is told before the descriptor is written back, or the DMA does not rest yet: a moment later */
+    const bool early = (sent && n == 0u && s_turn.out != 0u) || (s_txWait != 0u && s_turn.out == 0u && !Spi2::inSlot());
+    if (early && s_again < CFG_ETH_AGAIN) {
+        s_again++;
+        s_txN.again++;
+        NVIC_SetPendingIRQ(ETH_IRQn);
+    } else {
+        s_again = 0u;
+    }
+}
+
 namespace Eth {
+
+bool writeMayStart()
+{
+    if (!s_link) {
+        return true;
+    }
+    (void)txEnds();
+    /* 10 Mbit/s: a frame takes 1.2 ms, too long to wait for */
+    const FrameTurn::Rule r = DacSlot::besideFrames() || !s_100 ? FrameTurn::Rule::Clock : FrameTurn::Rule::Rest;
+    return s_turn.writeMayStart(r, micros, txState());
+}
+
+void writeOver()
+{
+    (void)txEnds();
+    txGive();
+}
+
+PA_COLD void clearTurns()
+{
+    Quiet q;
+    s_turn.clearCounts();
+    s_txN = {};
+}
 
 PA_COLD Ladder::Status begin()
 {
     Net::Id id{};
     makeId(id);
     Net::begin({txBuf, txSend, Hal::millis, rnd, CFG_ETH_HW_CSUM != 0u}, id);
-    Services::begin({view, Acq::codeRing(), Acq::flagRing(), Hal::millis, Hal::micros, Console::exec});
+    Services::begin({view, Acq::codeRing(), Acq::flagRing(), Hal::millis, Hal::micros, Console::exec, CapModel::streamCorr, loan, Logic::stream});
     Hal::dbgTee(1u, Services::text);
     RCC->CTLR |= 1u << 26;   /* Ethernet PLL; ready seen in step() */
     s_st = St::Pll;
@@ -508,17 +678,55 @@ PA_COLD Ladder::Status verify(char *detail, size_t n)
 
 bool linkUp() { return s_link; }
 
+PA_COLD void linkInfo(bool &up, bool &fast, bool &full)
+{
+    up   = s_link;
+    fast = s_100;
+    full = s_full;
+}
+
+PA_COLD bool dhcp() { return Settings::get().ip == 0u; }
+
+PA_COLD void fixed(uint32_t &ip, uint32_t &mask)
+{
+    ip   = dhcp() ? Net::ip() : Settings::get().ip;
+    mask = dhcp() ? Net::mask() : Settings::get().mask;
+}
+
+PA_COLD bool setNet(uint32_t ip, uint32_t mask)
+{
+    if (!Settings::setNet(ip, ip == 0u ? 0u : mask)) {
+        return false;
+    }
+    s_newMs = millis();
+    s_newIp = true;
+    return true;
+}
+
 /* Every main-loop pass. The frame path is in ITCM; the PHY sequence is flash code, one MDIO transfer at a time. */
 void task()
 {
     if (s_st != St::Up) {
         return;
     }
+    uint32_t t = micros();
+    {
+        Quiet q;   /* what no interrupt saw */
+        (void)txEnds();
+        txGive();
+        if (s_turn.out != 0u && !Spi2::inSlot() && FrameTurn::rests(txState()) && micros() - s_turn.startUs > CFG_ETH_REKICK_US) {
+            s_txN.rekick++;
+            kick();
+        }
+    }
     if (s_link) {
         rxTask();
+        Services::part(0u, t);
         Services::task();
+        t = micros();
     }
     Net::task();
+    Services::part(6u, t);
     if (s_miiDead || (ETH->DMASR & ETH_DMASR_FBES)) {
         stopped();
         return;
@@ -528,6 +736,7 @@ void task()
     if (s_last != now) {   /* one PHY step a millisecond */
         s_last = now;
         slowTask();
+        Services::part(7u, t);
     }
 }
 

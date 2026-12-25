@@ -39,9 +39,33 @@ bool    s_last_cr;   /* so a CRLF is one Enter, not two - see task() */
  * stack of them) is a nesting nobody has wanted yet. */
 void (*s_sink)(const char *line);
 
+bool (*s_more)();    /* the list being printed, see Console.h's more() */
+
 const Cmd *s_table[CFG_CONSOLE_TABLES_MAX];
 uint8_t    s_count[CFG_CONSOLE_TABLES_MAX];
 uint8_t    s_tables;
+/* One key per command, in the order of the tables: the names are in flash, and comparing them all took 1 ms a line [V] 12-24 */
+uint8_t    s_key[CFG_CONSOLE_KEYS_MAX];
+uint16_t   s_keys;
+
+uint8_t keyOf(const char *s)
+{
+    uint8_t k = 0u;
+    for (; *s != '\0'; s++) {
+        k = (uint8_t)(k * 31u + (uint8_t)*s);
+    }
+    return k;
+}
+
+bool same(const char *a, const char *b)
+{
+    for (; *a == *b; a++, b++) {
+        if (*a == '\0') {
+            return true;
+        }
+    }
+    return false;
+}
 
 void cmdHelp(uint8_t, char **) { help(); }
 
@@ -95,7 +119,7 @@ PA_COLD void cmdUpdate(uint8_t, char **)
 const uint32_t *imageRecord() { return reinterpret_cast<const uint32_t *>(0x08000000u + BOOT_REC_ADDR); }
 
 #if defined(Core_V5F)
-extern "C" uint32_t pa_runctl_readback;
+extern "C" uint32_t pa_runctl_readback, pa_pmp_readback;
 #endif
 
 PA_COLD void cmdVer(uint8_t, char **)
@@ -112,11 +136,12 @@ PA_COLD void cmdVer(uint8_t, char **)
     Debug::printf(" V3F %lu B  CRC %08lX  V5F %lu B  CRC %08lX\r\n", (unsigned long)r[1], (unsigned long)r[2],
                   (unsigned long)r[3], (unsigned long)r[4]);
 #if defined(Core_V5F)
-    Debug::printf(" RUNCTL %08lX\r\n", (unsigned long)pa_runctl_readback);   /* CSR 0xBC0 as read back: v5f/runctl_v5f.S */
+    Debug::printf(" RUNCTL %08lX  PMP %08lX\r\n", (unsigned long)pa_runctl_readback,
+                  (unsigned long)pa_pmp_readback);   /* CSR 0xBC0 and 0x3A0 as read back: v5f/runctl_v5f.S */
 #endif
 }
 
-const Cmd kBuiltins[] = {
+PA_COLD_DATA const Cmd kBuiltins[] = {
     { "?",      "this list",                              cmdHelp   },
     { "boot",   "reprint the retained boot table",        cmdBoot   },
     { "check",  "re-run verify() on all rungs, or one",   cmdCheck  },
@@ -130,7 +155,7 @@ const Cmd kBuiltins[] = {
     { "ver",    "build id and uid",                       cmdVer    },
 };
 
-void dispatch(char *line)
+PA_COLD void dispatch(char *line)
 {
     /* Tokenise in place. */
     char   *argv[CFG_CONSOLE_ARGS_MAX + 1u];
@@ -154,9 +179,11 @@ void dispatch(char *line)
         return;   /* bare Enter - the terminal's, not the user's */
     }
 
+    const uint8_t key = keyOf(argv[0]);
+    uint16_t      n   = 0u;
     for (uint8_t t = 0; t < s_tables; t++) {
-        for (uint8_t i = 0; i < s_count[t]; i++) {
-            if (strcmp(argv[0], s_table[t][i].name) == 0) {
+        for (uint8_t i = 0; i < s_count[t]; i++, n++) {
+            if ((n >= CFG_CONSOLE_KEYS_MAX || s_key[n] == key) && same(argv[0], s_table[t][i].name)) {
                 s_table[t][i].fn(argc, argv);
                 return;
             }
@@ -176,16 +203,19 @@ void prompt() { Debug::print("> "); }
 PA_COLD void begin()
 {
     s_tables  = 0;
+    s_keys    = 0u;
     s_len     = 0;
     s_saw     = false;
     s_last_cr = false;
     s_sink    = nullptr;
+    s_more    = nullptr;
     add(kBuiltins, (uint8_t)(sizeof(kBuiltins) / sizeof(kBuiltins[0])));
     prompt();
 }
 
 void setLineSink(void (*fn)(const char *line)) { s_sink = fn; }
 bool lineSinkActive() { return s_sink != nullptr; }
+void more(bool (*fn)()) { s_more = fn; }
 
 PA_COLD void add(const Cmd *table, uint8_t count)
 {
@@ -203,12 +233,17 @@ PA_COLD void add(const Cmd *table, uint8_t count)
     s_table[s_tables] = table;
     s_count[s_tables] = count;
     s_tables++;
+    for (uint8_t i = 0u; i < count; i++, s_keys++) {
+        if (s_keys < CFG_CONSOLE_KEYS_MAX) {
+            s_key[s_keys] = keyOf(table[i].name);
+        }
+    }
 }
 
 bool sawInput() { return s_saw; }
 
 /* S16: a line from another channel (USB). Same dispatch, same line sink; the typed line is untouched. */
-void exec(char *line)
+PA_COLD void exec(char *line)
 {
     s_saw = true;
     if (s_sink) {
@@ -216,7 +251,7 @@ void exec(char *line)
     } else {
         dispatch(line);
     }
-    if (!s_sink) {
+    if (!s_sink && !s_more) {
         prompt();
     }
 }
@@ -231,15 +266,8 @@ PA_COLD void help()
     }
 }
 
-void task()
+PA_COLD static void typed()
 {
-    Hal::dbgPoll();
-    if (s_rebootPending && (Hal::dbgTxIdle() || (int32_t)(Hal::millis() - s_rebootAt) >= 0)) {
-        if (s_toLoader) {
-            Hal::rebootToLoader();
-        }
-        Hal::reboot();
-    }
     while (Hal::dbgAvailable() > 0) {
         const int c = Hal::dbgRead();
         if (c < 0) {
@@ -270,9 +298,13 @@ void task()
                 dispatch(s_line);
             }
             s_len = 0;
+            if (s_more) {
+                return;
+            }
             if (!s_sink) {
                 prompt();
             }
+            return;   /* one line a pass, as on the network: the next one waits in the receive ring */
         } else if (c == 0x08 || c == 0x7F) {
             s_last_cr = false;
             if (s_len > 0u) {
@@ -288,6 +320,27 @@ void task()
             }
         }
         /* Everything else - the 0xEA reset burst included - is dropped. */
+    }
+}
+
+void task()
+{
+    Hal::dbgPoll();
+    if (s_rebootPending && (Hal::dbgTxIdle() || (int32_t)(Hal::millis() - s_rebootAt) >= 0)) {
+        if (s_toLoader) {
+            Hal::rebootToLoader();
+        }
+        Hal::reboot();
+    }
+    if (s_more) {                          /* typed lines wait in the receive ring */
+        if (!s_more()) {
+            s_more = nullptr;
+            prompt();
+        }
+        return;
+    }
+    if (Hal::dbgAvailable() > 0) {
+        typed();
     }
 }
 

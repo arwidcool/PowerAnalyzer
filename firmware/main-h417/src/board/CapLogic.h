@@ -16,26 +16,31 @@
 
 #include <stdint.h>
 
+#include "board/CreepLogic.h"
+
 namespace CapLogic {
 
 constexpr uint8_t  kN  = 8u;            /* branches */
 constexpr uint8_t  kNf = 2u * kN + 1u;  /* up and down per branch, then the capacitor */
-constexpr uint32_t kTauUs[kN] = {20000u, 60000u, 200000u, 600000u, 2000000u, 6000000u, 12000000u, 30000000u};   /* 30 s: spare, nf 0 (a free fit of it is ill-conditioned) */
+inline constexpr uint32_t kTauUs[kN] = {20000u, 60000u, 200000u, 600000u, 2000000u, 6000000u, 12000000u, 30000000u};   /* 30 s: spare, nf 0 (a free fit of it is ill-conditioned) */
 /* 2^32 / tau: the share of the way per microsecond */
 /* Standing still, OUT+ still wanders 30-100 uV and the capacitor takes C x dV/dt through the shunt: 20-50 nA rms per
- * 100 ms, the jagged line. Taken out with OUT+ through an 8 ms low-pass (single 1 ms means are too noisy): 40 uF fits
- * best, 20.7 -> 10.7 nA at 1 V, 22.6 -> 15 at 5 V [V] raw-4 */
-constexpr int32_t  kStillNf = 40000;
-constexpr uint32_t kStillShift = 13u;   /* 8.2 ms */
+ * 100 ms, the jagged line. Taken out with OUT+ through an 8 ms low-pass (single 1 ms means are too noisy). 44 uF: fitted
+ * with two independent readings of OUT+, so its noise does not pull the value low, 41 to 47 uF at 1 to 15 V [V] 26.311 */
+constexpr int32_t  kStillNf = 44000;
+constexpr uint32_t kStillShift = 14u;   /* 16.4 ms: OUT+ for the standing-still term only, never the current */
 inline int32_t     g_stillNf = kStillNf;   /* 'cal still <nF>' for A/B on the bench */
-constexpr uint32_t kPerUs[kN] = {214748u, 71583u, 21475u, 7158u, 2147u, 716u, 358u, 143u};
+/* The current goes behind the same low-pass (pair): the capacitor term against the current as it is left 13 to 65 nA rms in
+ * a 0.1 s reading, both 8 ms late 6 to 36 [V] 26.311. A current this many times the usual step between two 1 ms readings
+ * away (8 sigma) is a load: a reading with one in it, or within 40 ms after it, is taken as before, nothing of it late. */
+inline constexpr uint32_t kPerUs[kN] = {214748u, 71583u, 21475u, 7158u, 2147u, 716u, 358u, 143u};
 /* The soak has no last time constant: it falls as 1 / t^1.1 for minutes. After an 11 V step 250 nA are left at 20 s, 76 at
  * 60 s, 20 at 200 s [V] 26.182, raw-10. So the last branch (30 s) is the first of a row, each 3 x slower, up to 40 minutes.
  * Its weight nf[2 kN - 2], nf[2 kN - 1] is the row's: the others take kTailQ8 / 256 of it, 3^-0.1 per place (that law). */
 constexpr uint8_t  kTail = 4u;
-constexpr uint32_t kTailUs[kTail]    = {90000000u, 270000000u, 810000000u, 2430000000u};
-constexpr uint32_t kTailPerQ8[kTail] = {12217u, 4072u, 1357u, 452u};   /* 2^40 / tau */
-constexpr int32_t  kTailQ8[kTail]    = {229, 205, 184, 165};
+inline constexpr uint32_t kTailUs[kTail]    = {90000000u, 270000000u, 810000000u, 2430000000u};
+inline constexpr uint32_t kTailPerQ8[kTail] = {12217u, 4072u, 1357u, 452u};   /* 2^40 / tau */
+inline constexpr int32_t  kTailQ8[kTail]    = {229, 205, 184, 165};
 /* The soak is modelled within a share of itself and no closer: it is not proportional to the step (small steps soak 10
  * to 30 % more per volt than big ones), steps down give back up to 68 % more than modelled at a low voltage, steps up
  * are within 26 % [V] capraw on raw-9 to raw-12 (26.209). After a 5 V step it is 30 uA at 0.1 s, 3 uA at 1 s, 250 nA at
@@ -99,8 +104,8 @@ inline uint16_t    g_emptyS = 0u;   /* 'cal empty <square> <slow>' on the bench,
  * term stay as they are. 'cal lin 0|1' on the bench, not saved. */
 constexpr uint8_t  kLin     = 9u;
 inline uint8_t     g_linFrom = 2u;   /* the branches from 0.2 s on stay; 'cal lin 1 <from>' on the bench */
-constexpr uint32_t kLinTauUs[kLin] = {3000u, 6500u, 14000u, 30000u, 65000u, 140000u, 300000u, 650000u, 1400000u};
-constexpr uint32_t kLinPerUs[kLin] = {1431656u, 660764u, 306783u, 143166u, 66076u, 30678u, 14317u, 6608u, 3068u};   /* 2^32 / tau */
+inline constexpr uint32_t kLinTauUs[kLin] = {3000u, 6500u, 14000u, 30000u, 65000u, 140000u, 300000u, 650000u, 1400000u};
+inline constexpr uint32_t kLinPerUs[kLin] = {1431656u, 660764u, 306783u, 143166u, 66076u, 30678u, 14317u, 6608u, 3068u};   /* 2^32 / tau */
 inline int32_t     g_linW[kLin] = {0, 0, 19482, 6460, 12668, -1818, 0, 0, 0};   /* nA per V a branch is behind OUT+; 'cal linw <branch> <nA/V>'. 14 to 140 ms, fitted on 8 raw records (26.298) */
 /* Turning-point term (26.303): the ceramic's fast response grows with the distance OUT+ has travelled since it last
  * changed direction (single steps from rest read low, a staircase the same way reads high). The same plain branches,
@@ -114,6 +119,11 @@ inline uint8_t     g_hys = 0u;
 inline int32_t     g_linWh[kLin] = {0, 0, 33147, 7010, 5114, 308, 0, 0, 0};   /* nA per V, fitted with the term on 12 raw records */
 inline int32_t     g_hysW[kLin]  = {0, 0, 2140, -1175, 1132, -256, 0, 0, 0};       /* nA per V^2; 'cal hysw <branch> <nA/V2>' */
 inline uint8_t     g_lin = 1u;   /* plain branches on: better on all four step tests and on raw records [V] 26.298, 26.299 */
+/* Creep branches (26.304, 26.305) in place of every branch above: the soak alone, the charging term and the standing-still
+ * term stay. Settled reading 286 -> 66 nA rms on four raw records it was not fitted on. Both models run all the time, so the
+ * switch takes effect at once. 'cal creep 0|1' on the bench, not saved. Default 1 (owner 12-22). Record N1, never fitted on: 1.5-3 s
+ * after a step 276 -> 67 nA rms, 3-6 s 103 -> 29; still 0.5 to 1.1 uA just after a rise to 9-14.5 V [V] 26.307. */
+inline uint8_t     g_creep = 1u;
 inline int32_t     g_soakPm[2] = {0, 0};   /* off (owner 12-19: the reading is never held to cover a model error); 'cal soak <up> <down>' on the bench, not saved */
 
 struct Model {
@@ -140,6 +150,10 @@ struct Model {
     int32_t hT, hEx;    /* last turning point and the extreme since, uV */
     int32_t hDir;       /* +1 rising, -1 falling */
     int32_t hys;        /* the turning-point term over the last step */
+    CreepLogic::Model cr;
+    int32_t creep;      /* the creep model over the last step, charging and standing-still terms with it */
+    int32_t full;       /* the model over the last step with every move of OUT+ in it, nA */
+    int32_t br;         /* the branches alone, nA */
 
     static int32_t curve(int32_t uv)   /* 15.2 V: 1.42e9, the low part at most 1 V more: under 2^31 */
     {
@@ -163,6 +177,8 @@ struct Model {
         const int32_t xs = curve(outUv);
         const int32_t lp = lowPart(outUv);
         int64_t       dq = 0, dqs = 0, dg[2] = {0, 0};
+        int64_t       dqc = cr.step(outUv, dtUs);
+        const int64_t dqb = dqc;   /* the branches alone */
         for (uint8_t k = 0u; k < kN; k++) {
             const int32_t x = xs + (int32_t)(((int64_t)lp * (g_lowQ8[k] - 256)) >> 8);
             uint32_t sub = dtUs, n = 1u;
@@ -233,7 +249,7 @@ struct Model {
         }
         dq >>= 6;
         dqs >>= 6;
-        back = meanNa(dq, dtUs);
+        back = meanNa(g_creep != 0u ? dqb : dq, dtUs);   /* of the model in use: the auto-zero took the old branches' until 12-22 */
         up   = meanNa(dg[0] >> 6, dtUs);
         down = meanNa(dg[1] >> 6, dtUs);
         const int32_t d = outUv - lastUv;
@@ -249,6 +265,7 @@ struct Model {
         if (tailUs != 0u) {
             const int64_t c = (int64_t)(vc - lastVc) * ((int32_t)nf[2u * kN] * 10);
             dq += c;
+            dqc += c;
             dqs += c;   /* the charging current stays with the plain branches (26.294: without it the ramp read 200 uA and more) */
             chg = meanNa(c, dtUs);
         }
@@ -261,13 +278,18 @@ struct Model {
         if (tailUs == 0u) {
             dq += (int64_t)(vf - lastVf) * g_stillNf;
             dqs += (int64_t)(vf - lastVf) * g_stillNf;
+            dqc += (int64_t)(vf - lastVf) * g_stillNf;
         }
         lastVf = vf;
         if (!source) {
             dq = 0;
             dqs = 0;
+            dqc = 0;
         }
-        q += dq;
+        q += g_creep != 0u ? dqc : dq;
+        creep = meanNa(dqc, dtUs);
+        full  = source ? meanNa(dqb + (int64_t)d * g_stillNf, dtUs) : 0;
+        br    = source ? meanNa(dqb, dtUs) : 0;
         na = meanNa(dq, dtUs);
         slow = meanNa(dqs, dtUs);
         const int32_t xl = outUv * 64;
@@ -316,6 +338,9 @@ struct Model {
         if (g_lin != 0u) {
             na = slow + lin + hys;
         }
+        if (g_creep != 0u) {
+            na = creep;
+        }
     }
 
     /* Start: at rest at the voltage found. A restart does not empty the capacitor. */
@@ -331,6 +356,7 @@ struct Model {
         }
         lastUv = lastVc = vf = lastVf = outUv;
         vfOk   = true;
+        cr.rest(outUv);
         for (int32_t &x : lv) {
             x = outUv * 64;
         }
@@ -361,7 +387,7 @@ struct Model {
  * fading with kSlackUs. A reading within it is shown as the current before the step; what exceeds it is shown nearly
  * whole: e - b^2 / e. So nothing jumps when it has faded, and a real load shows at once [V] 26.132. */
 constexpr uint8_t  kSlack = 3u;
-constexpr uint32_t kSlackUs[kSlack] = {12000u, 60000u, 900000u};
+inline constexpr uint32_t kSlackUs[kSlack] = {12000u, 60000u, 900000u};
 
 struct Band {
     int32_t  na;                /* the range's own error while charging */

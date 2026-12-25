@@ -87,6 +87,15 @@ static void run(Cap &c, const int16_t *nf, Run &r, int showStep, int showMs, int
         int top0 = 0; size_t s = 0;
         if (pass == 2) { r.shown.assign(N, 0); r.plain.assign(N, 0); r.gross.assign(N, 0); r.na.assign(N, 0); r.slow.assign(N, 0); }
         m.rest(c.uv[0]);
+        if (const char *pre = getenv("CAPRAW_PRE")) {   /* OUT+ before the record: <dir>/pre-<name>.csv, V per 0.1 s */
+            const size_t a = c.bin.rfind("raw-"), b = c.bin.rfind(".bin"); double v; bool first = true;
+            FILE *p = a != std::string::npos && b > a ? fopen((std::string(pre) + "/pre-" + c.bin.substr(a + 4, b - a - 4) + ".csv").c_str(), "r") : nullptr;
+            if (!p) { printf("no history for %s\n", c.bin.c_str()); exit(1); }
+            while (fscanf(p, "%lf", &v) == 1) { const int32_t u = (int32_t)lround(v * 1e6); if (first) m.cr.rest(u); first = false; m.cr.step(u, 100000u); }
+            fclose(p);
+        }
+        FILE *rd = pass == 2 && getenv("CAPRAW_READ") ? fopen((c.bin + ".read.csv").c_str(), "w") : nullptr;   /* the 0.1 s readings: t ms, uV, by capacitor alone, by pair, 1 = both good */
+        int64_t iq = 0, q0 = 0, qx0 = 0, iq0 = 0; bool good = false;
         for (int i = 0; i < c.offMs && i < N; i++) {
             while (s + 1 < c.steps.size() && i >= c.steps[s + 1].t0) s++;
             const Step &x = c.steps[s];
@@ -109,6 +118,8 @@ static void run(Cap &c, const int16_t *nf, Run &r, int showStep, int showMs, int
             const int iNa = c.raw[i] - z + extra, g = c.rng[i];
             const bool have = c.cnt[i] > 0, low = g == 0, mixed = i > 0 && g != c.rng[i - 1] && g != 9 && c.rng[i - 1] != 9;
             const int top = g == 2 ? 2 : g == 1 ? 1 : 0;
+            m.pair(iNa, have && source && low && !mixed && !moving, 1000u);
+            iq += (int64_t)iNa * 1000;
             static int fromHigh = 0;
             const bool settle = top != 2 && fromHigh != 0;
             fromHigh = top == 2 ? (int)CFG_CAP_RECOVER : (fromHigh != 0 ? fromHigh - 1 : 0);
@@ -119,10 +130,16 @@ static void run(Cap &c, const int16_t *nf, Run &r, int showStep, int showMs, int
             int allow = 0; for (const int32_t v : cl.slack) allow += v;
             const bool busy = m.tailUs != 0u || allow >= CFG_CAP_QUIET_NA || cl.soak != 0;
             r.plain[i] = iNa - m.na; r.gross[i] = m.up + m.down; r.na[i] = m.na; r.slow[i] = m.slow; r.shown[i] = busy ? cl.na : r.plain[i];
+            good = good && have && low && !busy;
+            if (i % 100 == 99) {
+                if (rd) fprintf(rd, "%d,%d,%d,%d,%d\n", i, c.uv[i], CapLogic::Model::meanNa(iq - iq0 - (m.q - q0), 100000u), m.pairUs >= 100000u + CFG_CAP_PAIR_US ? CapLogic::Model::meanNa(m.fq - qx0, 100000u) : CapLogic::Model::meanNa(iq - iq0 - (m.q - q0), 100000u), good);
+                iq0 = iq; q0 = m.q; qx0 = m.fq; good = true;
+            }
             if ((int)s == showStep && source && i >= x.t0 - 20 && i < x.t0 + showMs && (i - x.t0 < 80 || (i - x.t0) % showEvery == 0))
                 printf("%6d out %8.1f r%d i %8d model %8d gross %7d plain %7d allow %6d soak %6d jit %5d hold %6d base %6d dev %6d shown %7d %s%s%s%s\n", i - x.t0, c.uv[i] / 1000.0, g,
                        iNa, m.na, m.up + m.down, r.plain[i], allow, cl.soak, cl.jit(), cl.hold, cl.hold, cl.drift(), r.shown[i], moving ? "M" : "", m.tailUs ? "T" : "", cl.fine ? "f" : "", busy ? "" : "q");
         }
+        if (rd) fclose(rd);
         if (pass == 2) break;
         for (Step &x : c.steps) {
             const int len = x.tEnd - x.t0, w = len / 4 < 2000 ? len / 4 : 2000;
@@ -151,6 +168,8 @@ int main(int argc, char **argv)
     int16_t nf[CapLogic::kNf] = {};
     { int k = 0; for (char *p = strtok(argv[1], ","); p && k < CapLogic::kNf; p = strtok(nullptr, ",")) nf[k++] = (int16_t)atoi(p);
       if (k != CapLogic::kNf) { printf("nf: %d values, need %d\n", k, (int)CapLogic::kNf); return 2; } }
+    if (const char *cr = getenv("CAPRAW_CREEP")) CapLogic::g_creep = (uint8_t)atoi(cr);   /* the creep model: 1 */
+    if (const char *st = getenv("CAPRAW_STILL")) CapLogic::g_stillNf = atoi(st);
     if (const char *lf = getenv("CAPRAW_LINFROM")) CapLogic::g_linFrom = (uint8_t)atoi(lf);
     if (const char *lw = getenv("CAPRAW_LIN")) {   /* the plain branches on, with these weights: w0,w1,.. nA per V */
         std::string t = lw; int k = 0; CapLogic::g_lin = 1u;

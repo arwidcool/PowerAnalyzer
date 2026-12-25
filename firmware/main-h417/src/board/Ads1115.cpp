@@ -57,6 +57,7 @@ uint8_t           s_initIdx;
 uint16_t          s_readBack[3];    /* Config, Lo_thresh, Hi_thresh */
 uint8_t           s_readIdx;
 
+volatile uint32_t s_teSpikes;       /* interrupt */
 bool              s_inFlight;
 volatile bool     s_opDone;
 volatile bool     s_opOk;
@@ -124,7 +125,7 @@ uint16_t cfgFor(uint8_t ch)
     return (uint16_t)(CFG_ADS_CFG_SINGLE | ((CFG_ADS_MUX_SE + ch) << 12) | ((uint16_t)kPga[ch] << 9));
 }
 
-void scanEnd(bool ok)
+PA_COLD void scanEnd(bool ok)
 {
     s_st      = streamOn() ? St::SCfg : St::Idle;
     s_pending = 0u;
@@ -138,8 +139,8 @@ void scanEnd(bool ok)
     }
 }
 
-/* the I2C step that just finished */
-void after(bool ok)
+/* the I2C step that just finished: a scan, the start, the way into and out of the stream */
+PA_COLD void afterRare(bool ok)
 {
     switch (s_st) {
     case St::Init:
@@ -193,6 +194,18 @@ void after(bool ok)
         s_streamT0 = s_tStream;
         s_st       = St::Stream;
         return;
+    case St::StopW:
+        s_tStream = millis();                           /* stop time */
+        s_st      = ok ? St::StopWait : St::Idle;
+        return;
+    default:
+        return;
+    }
+}
+
+void after(bool ok)
+{
+    switch (s_st) {
     case St::SRead:
         if (ok) {
             s_code[s_sCh] = (int16_t)((s_opRx[0] << 8) | s_opRx[1]);
@@ -209,17 +222,14 @@ void after(bool ok)
         }
         s_st = St::Stream;
         return;
-    case St::StopW:
-        s_tStream = millis();                           /* stop time */
-        s_st      = ok ? St::StopWait : St::Idle;
-        return;
     default:
+        afterRare(ok);
         return;
     }
 }
 
-/* start the next I2C step, if its time has come and the bus takes it */
-void issue()
+/* start the next I2C step, if its time has come and the bus takes it: the steps that come once a scan or a stream */
+PA_COLD void issueRare()
 {
     switch (s_st) {
     case St::Init: {
@@ -240,13 +250,8 @@ void issue()
         }
         return;
     }
-    case St::Idle:
-        if (streamOn() && s_up) {
-            s_st = St::SCfg;
-        }
-        return;
     case St::SCfg:
-        if (!streamOn()) {
+        if (!streamOn() || s_pending) {
             s_st = St::Idle;
         } else if (startWrite(CFG_ADS_REG_CFG, CFG_ADS_STREAM_CFG(chWanted()))) {
             if (s_sCh != chWanted()) {
@@ -256,6 +261,32 @@ void issue()
             s_rdy      = false;
             s_inFlight = true;
             s_st       = St::SCfgW;
+        }
+        return;
+    case St::Stop:                                      /* power down: the next conversion is the scan's own */
+        if (startWrite(CFG_ADS_REG_CFG, (uint16_t)(CFG_ADS_STREAM_CFG(s_sCh) | CFG_ADS_MODE_SINGLE))) {
+            s_inFlight = true;
+            s_st       = St::StopW;
+        }
+        return;
+    case St::StopWait:
+        if (msSince(s_tStream) >= CFG_ADS_STOP_MS) {
+            s_st = s_pending ? St::Next : St::Idle;
+        }
+        return;
+    default:
+        return;
+    }
+}
+
+void issue()
+{
+    switch (s_st) {
+    case St::Idle:
+        if (s_pending) {
+            s_st = St::Next;                            /* a scan asked for while the stream started or stopped */
+        } else if (streamOn() && s_up) {
+            s_st = St::SCfg;
         }
         return;
     case St::Stream:
@@ -274,17 +305,6 @@ void issue()
             s_st   = St::Stop;
         }
         return;
-    case St::Stop:                                      /* power down: the next conversion is the scan's own */
-        if (startWrite(CFG_ADS_REG_CFG, (uint16_t)(CFG_ADS_STREAM_CFG(s_sCh) | CFG_ADS_MODE_SINGLE))) {
-            s_inFlight = true;
-            s_st       = St::StopW;
-        }
-        return;
-    case St::StopWait:
-        if (msSince(s_tStream) >= CFG_ADS_STOP_MS) {
-            s_st = s_pending ? St::Next : St::Idle;
-        }
-        return;
     case St::Conv: {
         const bool late = msSince(s_t0) >= CFG_ADS_CONV_TIMEOUT_MS;
         if (!s_rdy && !late) {
@@ -300,6 +320,7 @@ void issue()
         return;
     }
     default:
+        issueRare();
         return;
     }
 }
@@ -310,7 +331,7 @@ PA_COLD void printUv(int32_t uv)
     Debug::printf("%10s V", Debug::fixed(b, sizeof(b), uv, 6));
 }
 
-void cmdDone(bool ok, void *)
+PA_COLD void cmdDone(bool ok, void *)
 {
     if (!ok) {
         Debug::printf("  ADS1115 read failed\r\n");
@@ -361,8 +382,13 @@ extern "C" void EXTI15_8_IRQHandler(void)
     /* EXTI15_8 is one interrupt for lines 8-15, and an interrupt line belongs to one core (RM 4.7, PFIC_IALLOCR):
      * this one is V5F's, so the display's TE (line 8, set up by V3F before the wake) is counted here for V3F. */
     if (EXTI->INTFR & kTeLine) {
-        EXTI->INTFR  = kTeLine;
-        g_mailbox.te = g_mailbox.te + 1u;
+        EXTI->INTFR = kTeLine;
+        /* TE stays high for the whole blank, 0.5 ms at least (ILI9488 table 36): already low again is a spike, counted apart */
+        if (GPIOD->INDR & kTeLine) {
+            g_mailbox.te = g_mailbox.te + 1u;
+        } else {
+            s_teSpikes = s_teSpikes + 1u;
+        }
     }
 }
 
@@ -427,7 +453,7 @@ void task()
         s_opDone   = false;
         after(s_opOk);
     }
-    if (s_pending && (s_st == St::Next || s_st == St::Conv || s_st == St::Stop || s_st == St::StopWait) && msSince(s_scanT0) > CFG_ADS_SCAN_TIMEOUT_MS) {
+    if (s_pending && msSince(s_scanT0) > CFG_ADS_SCAN_TIMEOUT_MS) {
         scanEnd(false);                                 /* bus never free */
         return;
     }
@@ -437,14 +463,20 @@ void task()
 bool scan(uint8_t mask, ScanFn done, void *ctx)
 {
     mask &= 0x0Fu;
-    if (!s_up || (s_st != St::Idle && s_st != St::Stream) || mask == 0u) {
+    /* Taken during a stream read too: with a loop pass longer than the ADS's 1.16 ms period the driver was always in one,
+     * and the self-test, refused for 200 ms during a fall, cut the output [V] 26.486 */
+    if (!s_up || s_pending || busy() || mask == 0u) {
         return false;
     }
     s_pending = mask;
     s_scanFn  = done;
     s_scanCtx = ctx;
     s_scanT0  = millis();
-    s_st      = s_st == St::Stream ? St::Stop : St::Next;   /* a running stream stops first */
+    if (s_st == St::Idle) {
+        s_st = St::Next;
+    } else if (s_st == St::Stream) {
+        s_st = St::Stop;                                /* a running stream stops first */
+    }                                                   /* else its transfer ends first, then issue() sees s_pending */
     return true;
 }
 
@@ -497,6 +529,8 @@ int32_t rawUv(uint8_t ch)
 }
 
 int32_t uv(uint8_t ch) { return (s_streamed & (1u << (ch & 3u))) != 0u ? Cal::tapUv(ch, rawUv(ch) * 8) / 8 : Cal::adsUv(ch, rawUv(ch)); }
+
+PA_COLD uint32_t teSpikes() { return s_teSpikes; }
 
 uint32_t ageMs(uint8_t ch)
 {

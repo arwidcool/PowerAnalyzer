@@ -1,0 +1,145 @@
+/*
+ * board/StreamCorr.h - the correction that travels beside the raw codes in a stream frame's header.
+ * The codes stay raw (HARD RULE, owner 12-22). Portable, tested by test/streamcorr_test.cpp.
+ * App side and every field: app/docs/CORRECTION-FIRMWARE-SPEC.md.
+ *
+ * corrNa, every frame: nA to add to a LOW reading, the mean of the capacitor model's 1 ms steps that overlap the frame: LOW's
+ *   offset less its zero and the capacitor's current. The capacitor is the same current in every range. kNone: the user hides
+ *   the peak (SENS:CURR:HIDE). A LOW sample at the range's lower end (raw under -11.5 uA) has no value: the PC sees it
+ *   in the code. One such millisecond took 5 ms of good samples with it [V] 26.399.
+ * kMoveFlag: a setpoint move took one of the steps. The current is measured, but rough.
+ * kSlopeFlag: the source is on, so C dV/dt of the 47 uF flows through the shunt too. It is NOT in corrNa: it changes in
+ *   microseconds, a value per frame was up to 10 mA off [V] 26.395. The PC takes it off sample by sample, with C (CapNf) and
+ *   the frame's own OUT+ samples.
+ * kAwayFlag: the LDO ran its zero behind the open relay. OUT+ in the frame is not at the posts: they have 0 V. The codes stay
+ *   raw, the PC shows 0 V as MEAS and the panel do.
+ * Ends, every frame, behind the 64 bytes: what MID and HIGH add on top of corrNa at the lowest and at the highest OUT+ of the
+ *   frame. HIGH's moves 1.3 to 2 mA per volt: in turns, every 41 ms, it was up to 14 mA off in a fall [V] 26.397. The PC
+ *   takes the value at each sample's own OUT+ between them.
+ * g24, in turns: odd frames uV to add to OUT+, even frames one of Turn. The user's reference (Zero with the output on) is in
+ *   corrNa. HIGH's knee goes by the true current: RefUa is the reference, valid when RefMark is kRefMark. Before 12-25 the two
+ *   turns were the offsets of MID and HIGH, which the ends carry.
+ */
+#pragma once
+
+#include <stdint.h>
+
+namespace StreamCorr {
+
+constexpr int32_t  kNone  = INT32_MIN;
+constexpr uint16_t kFlag  = 0x40u;    /* in Usb::Hdr.flags: the fields are valid */
+constexpr uint16_t kMoveFlag = 0x80u; /* ... and a setpoint move is in the frame */
+constexpr uint16_t kSlopeFlag = 0x08u; /* C dV/dt is still in the current */
+constexpr uint16_t kAwayFlag = 0x04u;  /* OUT+ is not at the posts */
+constexpr uint8_t  kSloped = 1u, kAway = 2u;   /* the marks of a step */
+constexpr uint32_t kShift = 11u;      /* 2048 samples in a frame */
+constexpr uint32_t kCount = 1u << kShift;
+constexpr uint32_t kRing  = 32u;      /* steps kept: 32 ms, the sample rings hold 20.5 ms */
+constexpr uint32_t kWait  = 4500u;    /* samples (4.5 ms at 1 MSPS) a frame waits for the step that covers its end */
+constexpr uint32_t kBreak = 60000u;   /* samples (60 ms at 1 MSPS) between two steps: the stream stopped or started again */
+
+enum Turn : uint8_t { GainLow, GainMid, GainHigh, OffMidNa, OffHighUa, KneeUa, KneeAtUa, CapNf, Volts,
+                      RefMark = OffMidNa, RefUa = OffHighUa };
+constexpr int32_t kRefMark = 0x7FFFFF;
+enum class Got : uint8_t { Wait, No, Yes, Move };   /* Move: valid, with a setpoint move in it */
+
+inline Turn turnOf(uint32_t seq) { return seq & 1u ? Volts : (Turn)((seq >> 1) & 7u); }
+
+inline bool fits24(int32_t v) { return v >= -(1 << 23) && v < (1 << 23); }
+
+struct Ends {
+    int32_t loUv, hiUv;       /* equal: OUT+ stands still */
+    int32_t midLo, midHi;     /* nA */
+    int32_t highLo, highHi;   /* nA */
+};
+static_assert(sizeof(Ends) == 24u, "header layout is the PC tool's");
+constexpr int32_t kStillUv = 20000;   /* less between the ends is noise: one value */
+
+struct Ring {
+    struct Step {
+        uint32_t end;   /* the first sample after it */
+        int32_t  na, uv;
+        bool     move;
+        uint8_t  marks;   /* kSloped, kAway */
+    };
+    Step     s[kRing];
+    uint32_t n;
+
+    void put(uint32_t end, int32_t na, bool move = false, uint8_t marks = 0u, int32_t uv = 0)
+    {
+        if (n != 0u && end - s[(n - 1u) % kRing].end - 1u >= kBreak) {   /* back, or a hole */
+            n = 0u;
+        }
+        s[n % kRing] = {end, na, uv, move, marks};
+        n++;
+    }
+
+    /* The kCount samples from first on. done: samples read so far, as a place in the stream. */
+    Got mean(uint32_t first, uint32_t done, int32_t &na, uint8_t *marks = nullptr, Ends *e = nullptr) const
+    {
+        if (marks != nullptr) {
+            *marks = 0u;
+        }
+        if (e != nullptr) {
+            e->loUv = INT32_MAX;
+            e->hiUv = INT32_MIN;
+        }
+        const uint32_t to = first + kCount;
+        if (n == 0u || (int32_t)(s[(n - 1u) % kRing].end - to) < 0) {   /* its last step is not there yet */
+            if ((int32_t)(done - to) < (int32_t)kWait) {
+                return Got::Wait;
+            }
+            if (n == 0u || (int32_t)(s[(n - 1u) % kRing].end - first) <= 0) {
+                return Got::No;
+            }
+        }
+        const uint32_t have = n < kRing ? n : kRing;
+        int64_t        sum  = 0;
+        uint32_t       w    = 0u;
+        int32_t        newest = 0;
+        bool           move = false, none = false;
+        for (uint32_t k = 0u; k + 1u < have; k++) {   /* the oldest one's start is not known */
+            const Step    &q  = s[(n - 1u - k) % kRing];
+            const uint32_t b  = s[(n - 2u - k) % kRing].end;
+            if ((int32_t)(q.end - first) <= 0) {
+                break;
+            }
+            if ((int32_t)(b - to) >= 0) {
+                continue;
+            }
+            if (e != nullptr) {
+                e->loUv = q.uv < e->loUv ? q.uv : e->loUv;
+                e->hiUv = q.uv > e->hiUv ? q.uv : e->hiUv;
+            }
+            none   = none || q.na == kNone;
+            newest = w == 0u ? q.na : newest;
+            move   = move || q.move;
+            if (marks != nullptr) {
+                *marks |= q.marks;
+            }
+            const uint32_t lo = (int32_t)(b - first) > 0 ? b : first, hi = (int32_t)(q.end - to) < 0 ? q.end : to;
+            sum += none ? 0 : (int64_t)q.na * (int32_t)(hi - lo);
+            w += hi - lo;
+        }
+        if (e != nullptr && w != 0u && e->hiUv - e->loUv < kStillUv) {
+            e->loUv += (e->hiUv - e->loUv) / 2;
+            e->hiUv = e->loUv;
+        }
+        if (none) {
+            na = kNone;
+            return Got::Yes;
+        }
+        if (w * 2u < kCount) {
+            return Got::No;
+        }
+        sum += (int64_t)newest * (int32_t)(kCount - w);   /* an end no step has covered in time */
+        na = (int32_t)((sum + (int32_t)(kCount / 2u)) >> kShift);
+        return move ? Got::Move : Got::Yes;
+    }
+};
+
+/* The capacitor on OUT+, nF: 44.0 uF at 7 V, 33 rises with the output relay open [V] 26.836. 46.1 (26.399) held the KP184's 2 uF at
+ * the posts: that is current of the load, and with nothing connected 1.7 mA too much came off a rise. */
+inline int32_t capNf(uint32_t uv) { return 44000 + ((int32_t)(uv / 1000u) - 7000) * 18 / 1000; }
+
+}  // namespace StreamCorr

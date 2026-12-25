@@ -18,13 +18,16 @@
 #include "shared_mailbox.hpp"
 #include "system/Arduino_h417.h"
 #include "v3f/Panel.h"
+#include "v3f/Play.h"
 #include "v3f/SdCard.h"
 #include "v3f/SdFonts.h"
+#include "v3f/SdIo.h"
 #include "v3f/SdFile.h"
 #include "v3f/SdTest.h"
 #include "v3f/Tick_v3f.h"
 
 #include "board_config.h"
+#include "reset_rule.h"
 
 extern "C" void __libc_init_array(void);
 
@@ -58,6 +61,19 @@ static void busClock()
 #endif
 }
 
+/* The end of the clip ring goes to the sample stream while no clip plays (net/Services). The panel file, the card test
+ * and the upload pages lie before it. */
+void lendRing()
+{
+    constexpr uint32_t kRing = CFG_PLAY_PIECES * CFG_PLAY_PIECE_BLOCKS * 512u;
+    static_assert(CFG_PANEL_IMG_MAX + 512u <= kRing - CFG_NET_LOAN, "the panel file and the loan");
+    const uint32_t at = (uint32_t)(uintptr_t)Play::ring() + kRing - CFG_NET_LOAN;
+    SharedDisp    &d  = g_mailbox.disp;
+    d.net_ring        = Play::ringFree() && SdIo::ringEnd() <= at ? at : 0u;
+    mboxFence();
+    Play::hold(d.net_ring != 0u || g_mailbox.live.ring_used != 0u);
+}
+
 int main(void)
 {
     /* C++ global constructors. WCH's startup is C only and never calls this (AGENTS.md). */
@@ -66,6 +82,8 @@ int main(void)
     SystemInit();
     busClock();
     SystemAndCoreClockUpdate();
+    /* Read before V5F wakes: its Hal::resetCause() clears the flags. A power-up, not a crash or watchdog restart. */
+    const bool powerOn = ResetRule::cause(RCC->RSTSCKR) == ResetRule::PowerOn;
     Vio::begin();   /* I/O LDO off before any pin is configured (board/Vio.h) */
 
     memset((void *)&g_mailbox, 0, sizeof(g_mailbox));   /* NOLOAD: whatever the last run left */
@@ -79,14 +97,17 @@ int main(void)
     mboxFence();
     NVIC_WakeUp_V5F(Core_V5F_StartAddr);
 
-    Panel::start();
+    Panel::start(powerOn);
     SdFonts::begin();
+    SdIo::begin();
     g_mailbox.disp.magic = CFG_MBOX_MAGIC;
 
     for (;;) {
+        lendRing();
         Panel::task();
         SdFonts::task();
         SdFile::task();
+        SdIo::task();
 #if PA_TEST_SCREENS
         SdTest::task();
 #endif

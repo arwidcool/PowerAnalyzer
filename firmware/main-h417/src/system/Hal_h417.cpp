@@ -6,8 +6,10 @@
 #if defined(CH32H417) && defined(Core_V5F)
 
 #include "pa_irq.h"
+#include "pa_cold.h"
 #include "board_pins.h"
 #include "boot_map.h"
+#include "reset_rule.h"
 #include "system/Arduino_h417.h"
 #include "system/DbgUart_h417.h"
 #include "system/Hal.h"
@@ -36,31 +38,32 @@ bool dbgTxIdle()             { return DbgUart::txIdle(); }
 int  dbgAvailable()          { return DbgUart::available(); }
 int  dbgRead()               { return DbgUart::read(); }
 
-Reset resetCause()
+PA_COLD Reset resetCause()
 {
     static Reset s_cause = Reset::Unknown;
     static bool  s_done  = false;
 
     if (!s_done) {
         s_done = true;
-        const uint32_t f = RCC->RSTSCKR;
-
-        /* Most specific first, as on the Water Meter boards. LOCKUPRSTF: a core lock-up. */
-        if      (f & RCC_LOCKUPRSTF) s_cause = Reset::LowPower;
-        else if (f & RCC_WWDGRSTF)   s_cause = Reset::Watchdog;
-        else if (f & RCC_IWDGRSTF)   s_cause = Reset::Watchdog;
-        /* Before SFTRSTF: the update loader resets once more after a power-up with the USB-B cable in. */
-        else if (f & RCC_PORRSTF)    s_cause = Reset::PowerOn;
-        else if (f & RCC_SFTRSTF)    s_cause = Reset::Software;
-        else if (f & RCC_PINRSTF)    s_cause = Reset::Pin;
-        else                         s_cause = Reset::Unknown;
+        /* Power-on first (reset_rule.h). Also before software: the update loader resets once more after a power-up with
+         * the USB-B cable in. */
+        static_assert(ResetRule::kLockUp == RCC_LOCKUPRSTF && ResetRule::kWwdg == RCC_WWDGRSTF && ResetRule::kIwdg == RCC_IWDGRSTF &&
+                      ResetRule::kPor == RCC_PORRSTF && ResetRule::kSoft == RCC_SFTRSTF && ResetRule::kPin == RCC_PINRSTF, "flags");
+        switch (ResetRule::cause(RCC->RSTSCKR)) {
+        case ResetRule::PowerOn:  s_cause = Reset::PowerOn; break;
+        case ResetRule::LockUp:   s_cause = Reset::LowPower; break;   /* a core lock-up */
+        case ResetRule::Watchdog: s_cause = Reset::Watchdog; break;
+        case ResetRule::Software: s_cause = Reset::Software; break;
+        case ResetRule::Pin:      s_cause = Reset::Pin; break;
+        default:                  s_cause = Reset::Unknown; break;
+        }
 
         RCC->RSTSCKR |= RCC_RMVF;
     }
     return s_cause;
 }
 
-const char *resetName(Reset r)
+PA_COLD const char *resetName(Reset r)
 {
     switch (r) {
         case Reset::PowerOn:  return "POWER-ON";
@@ -74,7 +77,7 @@ const char *resetName(Reset r)
 }
 
 /* ESIG unique ID, 96 bits at 0x1FFFF7E8/EC/F0: CH32H417 RM V1.7 chapter 39. */
-void uid(uint32_t out[3])
+PA_COLD void uid(uint32_t out[3])
 {
     const volatile uint32_t *esig = reinterpret_cast<const volatile uint32_t *>(0x1FFFF7E8u);
     out[0] = esig[0];
@@ -95,7 +98,7 @@ void irqRestore(uint32_t saved) { __asm volatile("csrw 0x800, %0" : : "r"(saved)
 
 void reboot() { NVIC_SystemReset(); }
 
-void rebootToLoader()   /* src/loader reads the pair after the reset: include/boot_map.h */
+PA_COLD void rebootToLoader()   /* src/loader reads the pair after the reset: include/boot_map.h */
 {
     volatile uint32_t *const req = (volatile uint32_t *)BOOT_REQ_ADDR;
     req[0] = BOOT_REQ_UPDATE;

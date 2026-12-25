@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Build both images (fw_rules and size gates included) and leave a stamp for flash_run.sh. Output: the build log, last line the time.
+H="$(cd "$(dirname "$0")/.." && pwd)"; BD="$(sed -n 's/^build_dir *= *//p' "$H/platformio.ini" | tr -d '\r')"; s=$(date +%s)
+PIO=/c/Users/$USERNAME/.platformio/penv/Scripts/pio.exe; [ -x "$PIO" ] || PIO=pio
+mkdir -p "$BD"; rm -f "$BD/built.stamp"; touch "$BD/built.next"
+(cd "$H" && "$PIO" run -e main_v5f -e main_v3f 2>&1); r=$?
+[ $r = 0 ] && mv "$BD/built.next" "$BD/built.stamp"
+echo "build exit $r in $(( $(date +%s)-s )) s"; exit $r

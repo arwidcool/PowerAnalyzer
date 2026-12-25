@@ -9,19 +9,23 @@
 #include "display/FontPack.h"
 #include "display/Frame.h"
 #include "display/Gfx.h"
-#include "display/Home.h"
 #include "display/Ili9488.h"
+#include "display/PanelScreen.h"
 #include "display/TestScreens.h"
 #include "display/Ui.h"
 #include "shared_mailbox.hpp"
+#include "shared_ui.hpp"
 #include "system/Arduino_h417.h"
 #include "v3f/Play.h"
 #include "v3f/SdCard.h"
 #include "v3f/SdFonts.h"
 #include "v3f/SdFile.h"
+#include "v3f/SdIo.h"
 #include "v3f/SdTest.h"
 
 #include "board_config.h"
+#include "pa_cold.h"
+#include "board_info.h"
 
 static_assert(CFG_LCD_ROTATION < 4u, "rotation 0..3");
 
@@ -43,10 +47,9 @@ const Ili9488::Config kCfg = {CFG_LCD_W, CFG_LCD_H, CFG_LCD_ROTATION, CFG_LCD_SC
 enum class Show : uint8_t { Boot, Fault, Live, Static, Play };
 
 Show        s_show = Show::Boot;
+bool        s_intro;          /* the intro is due, or running */
 bool        s_held;
 uint32_t    s_reqSeq;
-uint32_t    s_drawnAt;
-Home::View  s_view, s_shown;
 const char *s_screen = "boot";
 uint16_t    s_shotY;          /* first row of the next shot band; 0 = no shot sequence running */
 uint32_t    s_shotAt;
@@ -56,140 +59,64 @@ char        s_names[128];     /* screen names for 'lcd list' */
 
 void sceneGround(Gfx &g, const void *) { g.clear(Ui::kGround); }
 void sceneFault(Gfx &g, const void *) { g.clear(CFG_LCD_FAULT_RGB565); }   /* no font in flash: a plain colour */
-void sceneHome(Gfx &g, const void *v) { Home::draw(g, *static_cast<const Home::View *>(v)); }
 void sceneTest(Gfx &g, const void *s) { static_cast<const TestScreens::Screen *>(s)->draw(g); }
 
-/* ---- small formatter: no printf on this core ---- */
+/* ---- the front panel screens (display/PanelScreen): V5F's snapshot in, its commands out (include/shared_ui.hpp) ---- */
 
-/* v / 10^dec with dec decimals, e.g. fixed(3300, 3) = "3.300". 32-bit division only. */
-char *fixed(char *o, uint32_t v, uint8_t dec)
+SharedUi s_ui;            /* V3F .bss = shared SRAM: V5F reads and writes it at disp.ui */
+uint8_t  s_keyRd;         /* key events taken */
+uint32_t s_uiSeq, s_uiAt; /* the snapshot taken last; the last tick */
+bool     s_settings;      /* the saved settings came with it */
+bool     s_introOff;
+uint32_t s_fontsAt;       /* the fonts are in: the intro may wait CFG_UI_SETTINGS_MS for the settings */
+
+void fence() { mboxFence(); }
+
+/* Seqlock read: one copy; a torn or in-progress copy is dropped and the next pass reads again. No retry. */
+void snapshot()
 {
-    char     d[12];
-    uint8_t  n = 0;
-    uint32_t x = v;
-    do {
-        d[n++] = (char)('0' + x % 10u);
-        x /= 10u;
-    } while (x != 0u || n <= dec);
-    while (n > 0u) {
-        *o++ = d[--n];
-        if (n == dec && dec != 0u) {
-            *o++ = '.';
-        }
+    const uint32_t s1 = s_ui.seq;
+    if ((s1 & 1u) != 0u || s1 == s_uiSeq) {
+        return;
     }
-    *o = '\0';
-    return o;
-}
-
-void copy(char *dst, size_t n, const char *s)
-{
-    strncpy(dst, s, n - 1u);
-    dst[n - 1u] = '\0';
-}
-
-/* mA as "12" mA or "1.234" A */
-void current(char *v, char *u, size_t un, uint32_t ma, bool spaced)
-{
-    if (ma >= 1000u) {
-        fixed(v, ma, 3);
-        copy(u, un, spaced ? " A" : "A");
-    } else {
-        fixed(v, ma, 0);
-        copy(u, un, spaced ? " mA" : "mA");
+    mboxFence();
+    static UiShare::State    st;
+    uint32_t                *d = reinterpret_cast<uint32_t *>(&st);
+    const volatile uint32_t *s = reinterpret_cast<const volatile uint32_t *>(&s_ui.st);
+    for (uint32_t i = 0; i < sizeof(st) / 4u; i++) {
+        d[i] = s[i];
     }
-}
-
-/* Four digits: "0.123", "12.34", "456.7" uA, "4.567" mA, "45.67" mA, "456.7" mA, "1.234" A */
-void measured(char *v, char *u, size_t un, uint32_t ua, uint32_t nano)
-{
-    if (ua >= 1000000u) {
-        fixed(v, ua / 1000u, 3);
-        copy(u, un, "A");
-    } else if (ua >= 1000u) {
-        const uint8_t dec = ua >= 100000u ? 1u : ua >= 10000u ? 2u : 3u;
-        fixed(v, dec == 1u ? ua / 100u : dec == 2u ? ua / 10u : ua, dec);
-        copy(u, un, "mA");
-    } else {
-        const uint32_t na  = ua * 1000u + nano;
-        const uint8_t  dec = ua >= 100u ? 1u : ua >= 10u ? 2u : 3u;
-        fixed(v, dec == 1u ? na / 100u : dec == 2u ? na / 10u : na, dec);
-        copy(u, un, "\xC2\xB5" "A");
+    mboxFence();
+    if (s_ui.seq != s1) {
+        return;
     }
+    s_uiSeq    = s1;
+    s_settings = (st.flags & UiShare::kSettings) != 0u;
+    s_introOff = st.set.introOff != 0u;
+    PanelScreen::update(st);
 }
 
-struct Live {
-    uint32_t flags, out_mv, out_ua, out_frac, set_mv, lim_ma, faults;
-    uint8_t  range, range_auto;
-};
-
-/* Seqlock read: one copy; a torn or in-progress copy is dropped (false) and the next frame reads again. No retry. */
-bool readLive(Live &l)
+/* The keys since the last pass. On the live screens they work it; during the intro any key ends it. True: a key went down. */
+bool keys()
 {
-    const SharedLive &s  = g_mailbox.live;
-    const uint32_t    s1 = s.seq;
-    if ((s1 & 1u) != 0u) {
+    const SharedKeys &k    = g_mailbox.keys;
+    const uint8_t     wr   = k.wr;
+    bool              down = false;
+    if (wr == s_keyRd) {
         return false;
     }
     mboxFence();
-    l.flags      = s.flags;
-    l.out_mv     = s.out_mv;
-    l.out_ua     = s.out_ua;
-    l.out_frac   = s.out_frac;
-    l.set_mv     = s.set_mv;
-    l.lim_ma     = s.lim_ma;
-    l.faults     = s.faults_lo | s.faults_hi;
-    l.range      = s.range;
-    l.range_auto = s.range_auto;
-    mboxFence();
-    return s.seq == s1;
-}
-
-void viewFrom(const Live &l, Home::View &v)
-{
-    memset(&v, 0, sizeof(v));
-    const bool on = (l.flags & Mbox::kCosOn) != 0u && (l.flags & Mbox::kK1) != 0u;
-    copy(v.out, sizeof(v.out), on ? "OUT ON" : "OUT OFF");
-    v.outOn = on;
-    if (on) {
-        const bool cc = (l.flags & Mbox::kIsetArm) != 0u && (l.flags & Mbox::kCurValid) != 0u &&
-                        l.out_ua / 1000u + CFG_ILIM_TRIP_MARGIN_MA >= l.lim_ma;
-        copy(v.mode, sizeof(v.mode), (l.flags & Mbox::kPwrLim) != 0u ? "CP" : (cc ? "CC" : "CV"));
+    if ((uint8_t)(wr - s_keyRd) > 8u) {
+        s_keyRd = (uint8_t)(wr - 8u);   /* more than the ring holds came at once: the oldest are gone */
     }
-    v.pills[0] = l.faults != 0u ? "FAULT" : nullptr;
-    if (l.flags & Mbox::kOutValid) {
-        fixed(v.v, l.out_mv, 3);
-    } else {
-        copy(v.v, sizeof(v.v), "-.---");
-    }
-    fixed(v.vset, l.set_mv, 3);
-    if (l.flags & Mbox::kCurValid) {
-        measured(v.i, v.iUnit, sizeof(v.iUnit), l.out_ua, l.out_frac);
-    } else {
-        copy(v.i, sizeof(v.i), "--");
-        copy(v.iUnit, sizeof(v.iUnit), "mA");
-    }
-    if (l.flags & Mbox::kIsetArm) {
-        current(v.lim, v.limUnit, sizeof(v.limUnit), l.lim_ma, true);
-    } else {
-        copy(v.lim, sizeof(v.lim), "--");
-    }
-    if ((l.flags & Mbox::kOutValid) && (l.flags & Mbox::kCurValid)) {
-        const uint32_t uw = l.out_mv * (l.out_ua / 1000u) + l.out_mv * (l.out_ua % 1000u) / 1000u;   /* uW, 32 bits */
-        if (uw >= 1000000u) {
-            fixed(v.p, uw / 1000u, 3);
-            copy(v.pUnit, sizeof(v.pUnit), " W");
-        } else {
-            fixed(v.p, uw / 10u, 2);
-            copy(v.pUnit, sizeof(v.pUnit), " mW");
+    for (; s_keyRd != wr; s_keyRd++) {
+        const uint16_t e = k.ev[s_keyRd & 7u];
+        down |= Mbox::keyKind(e) == Mbox::kKeyDown;
+        if (s_show == Show::Live) {
+            PanelScreen::key(Mbox::keyKind(e), Mbox::keyId(e), Mbox::keyVal(e));
         }
-    } else {
-        copy(v.p, sizeof(v.p), "--");
     }
-    copy(v.pNote, sizeof(v.pNote), "NOW");
-    copy(v.e, sizeof(v.e), "--");
-    copy(v.rangeMode, sizeof(v.rangeMode), l.range_auto ? "AUTO" : "FIXED");
-    static const char *const kRange[] = {"--", "HIGH", "MID", "LOW"};   /* ChargePump::Range: Auto, High, Mid, Low */
-    copy(v.range, sizeof(v.range), kRange[l.range < 4u ? l.range : 0u]);
+    return down;
 }
 
 void publishScreen(const char *name)
@@ -206,16 +133,10 @@ void publishScreen(const char *name)
 
 void showLive()
 {
-    s_show    = Show::Live;
-    s_drawnAt = millis() - CFG_LCD_FRAME_MS;
-    Live l;
-    if (!readLive(l)) {
-        memset(&l, 0, sizeof(l));
-    }
-    viewFrom(l, s_view);
-    s_shown = s_view;
+    s_show = Show::Live;
+    (void)PanelScreen::refresh(true);
     Frame::animate(false);
-    Frame::show(sceneHome, &s_shown);
+    Frame::show(PanelScreen::scene, nullptr);
 }
 
 /* After a clip: the home screen, or the fault colour when there are no fonts. */
@@ -241,6 +162,8 @@ void publishShot(const uint8_t *p, uint16_t rows, uint32_t bytes)
     d.fb_h     = rows;
 }
 
+bool s_fileWait;   /* a panel file request waits for the web card operation running now */
+
 /* One request from V5F, if a new one is posted: read once, answered once. */
 void request()
 {
@@ -255,6 +178,12 @@ void request()
         name[i] = g_mailbox.req.arg_s[i];
     }
     name[sizeof(name) - 1u] = '\0';
+
+    if (kind == Mbox::kReqFile && arg != 0u && SdIo::busy()) {
+        s_fileWait = true;   /* a web card operation runs: the panel file is next (SdIo starts no other), no busy answer */
+        return;
+    }
+    s_fileWait = false;
 
     uint8_t ack = Mbox::kAckOk;
     switch (kind) {
@@ -284,6 +213,7 @@ void request()
         if (s_held || s_shotY != 0u || !SdFonts::finished() || SdFile::held()) {
             ack = Mbox::kAckBusy;
         } else {
+            s_intro = false;
             Frame::animate(false);
             Play::start(name, arg != 0u, micros);
             s_show = Show::Play;
@@ -303,7 +233,7 @@ void request()
         }
         break;
     case Mbox::kReqInit:
-        if (s_show == Show::Play || Frame::busy() || LcdBus::busy() || s_held) {
+        if (s_show == Show::Play || Frame::sending() || LcdBus::busy() || s_held) {
             ack = Mbox::kAckBusy;
         } else {
             Ili9488::begin(kCfg, millis());
@@ -311,7 +241,7 @@ void request()
         }
         break;
     case Mbox::kReqBl:
-        ack = (!Frame::busy() && !Play::busy() && Ili9488::brightness(arg)) ? Mbox::kAckOk : Mbox::kAckNoPanel;
+        ack = (!Frame::sending() && !Play::busy() && Ili9488::brightness(arg)) ? Mbox::kAckOk : Mbox::kAckNoPanel;
         break;
     case Mbox::kReqHold:
         /* 'shot': one band of rows per request, the next band at the next request; the screen stays frozen until
@@ -319,7 +249,7 @@ void request()
         if (arg != 0u) {
             uint16_t       rows  = 0;
             uint32_t       bytes = 0;
-            const uint8_t *p     = Frame::busy() || s_show == Show::Play ? nullptr : Frame::shot(s_shotY, rows, bytes);
+            const uint8_t *p     = Frame::sending() || s_show == Show::Play ? nullptr : Frame::shot(s_shotY, rows, bytes);
             if (p == nullptr) {
                 ack = Mbox::kAckBusy;   /* V5F asks again: a frame is going out */
             } else {
@@ -353,50 +283,51 @@ void fonts()
     d.fonts       = (uint8_t)SdFonts::status();
     d.fonts_bytes = SdFonts::bytes();
     d.sd_blocks   = SdFonts::volumeBlocks();
+    if (s_intro) {
+        const uint32_t now = millis();
+        s_fontsAt          = s_fontsAt != 0u ? s_fontsAt : now | 1u;
+        if (!s_settings && now - s_fontsAt < CFG_UI_SETTINGS_MS) {
+            return;   /* the settings say whether it plays */
+        }
+        if (s_introOff) {
+            s_intro = false;
+        }
+    }
+    if (s_intro) {
+        Play::start(CFG_INTRO_CLIP, false, micros);
+        s_show = Show::Play;
+        publishScreen("intro");
+        return;
+    }
     showHome();   /* no fonts: V5F logs why */
 }
 
-/* A clip owns the panel once the frame before it is out. It ends by itself only on an error. */
-void play()
+/* The intro ends at a key or when the output goes on. A clip owns the panel once the frame before it is out. It ends by itself when a clip played once is over, or on an error. */
+void play(bool key)
 {
-    if (Frame::busy()) {
-        Frame::task();
-        return;
-    }
     Play::task();
+    const bool outOn = (g_mailbox.live.flags & Mbox::kCosOn) != 0u;
+    if (s_intro && (outOn || key)) {
+        Play::stop();   /* the output is on: its values matter more than the intro. Or somebody wants to start */
+    }
     if (!Play::active()) {
+        s_intro = false;
         showHome();
     }
 }
 
-/* The live home screen: every CFG_LCD_FRAME_MS, only the parts whose text changed go out. */
+/* The live screens: looked at once per panel refresh, only what changed goes out. */
 void live()
 {
     if (s_show != Show::Live || s_held || s_shotY != 0u || Frame::busy()) {
-        return;   /* s_shown is the scene's data: never changed while a frame or a shot draws it */
+        return;   /* the list is the scene's data: never changed while a frame or a shot draws it */
     }
-    const uint32_t now = millis();
-    if (now - s_drawnAt < CFG_LCD_FRAME_MS) {
-        return;
-    }
-    Live l;
-    if (!readLive(l)) {
-        return;
-    }
-    viewFrom(l, s_view);
-    s_drawnAt = now;
-    Frame::Rect r[Home::kParts];
-    const uint8_t n = Home::changed(s_shown, s_view, r);
-    if (n == 0u) {
-        return;
-    }
-    s_shown = s_view;
-    for (uint8_t i = 0; i < n; i++) {
-        Frame::dirty(r[i]);
+    if (Frame::next()) {
+        (void)PanelScreen::refresh(false);
     }
 }
 
-void publishStatic()
+PA_COLD void publishStatic()
 {
     SharedDisp &d = g_mailbox.disp;
     publishShot(reinterpret_cast<const uint8_t *>(s_band), Frame::shotRows(), (uint32_t)kW * Frame::shotRows() * 2u);
@@ -424,15 +355,21 @@ void publishStatic()
 
 namespace Panel {
 
-void pinsBeforeWake()
+bool fileWaiting() { return s_fileWait; }
+
+
+PA_COLD void pinsBeforeWake()
 {
     Frame::begin(s_band, sizeof(s_band) / 2u, kW, kH, CFG_LCD_ROTATION, CFG_LCD_SCAN_ORDER != 0u, micros);
     Frame::show(sceneGround, nullptr);   /* the boot frame goes out once the panel is up */
     LcdBus::begin();   /* FSMC, DMA2 ch1 interrupt, TE line, OE_BUF: shared RCC/GPIO/AFIO/EXTI writes */
 }
 
-void start()
+PA_COLD void start(bool intro)
 {
+    s_intro = intro;
+    PanelScreen::begin(&s_ui, fence, FW_VERSION_STR);
+    g_mailbox.disp.ui = (uint32_t)(uintptr_t)&s_ui;   /* before disp.magic: V5F looks at it after that */
     publishStatic();
     publishScreen(s_screen);
     Ili9488::begin(kCfg, millis());
@@ -446,17 +383,31 @@ void task()
     if (s_shotY != 0u && !s_held && now - s_shotAt > CFG_SHOT_SEQ_MS) {
         s_shotY = 0u;   /* shot sequence abandoned: the screen runs again */
     }
+    static bool keyDown;
+    keyDown |= keys();   /* kept until play() has seen it: a frame may be on its way */
+    snapshot();
+    PanelScreen::tick(now - s_uiAt);
+    s_uiAt = now;
     fonts();
     live();
     if (s_show == Show::Play) {
-        play();
-    } else if (!s_held) {
+        if (!Frame::sending()) {
+            play(keyDown);
+            keyDown = false;
+        } else {
+            Frame::task();
+        }
+    } else if (keyDown = false; !s_held) {
         Frame::task();   /* the band memory is the shot's while V5F sends it */
     }
     SharedDisp &d = g_mailbox.disp;
     d.panel       = (uint8_t)Ili9488::state();
     d.flushes     = Frame::stats().frames;
     d.live        = s_show == Show::Live ? 1u : 0u;
+    s_ui.disp.scanUs  = Frame::stats().scanUs;
+    s_ui.disp.worstUs = Frame::stats().worstUs;
+    s_ui.disp.torn    = Frame::stats().torn;
+    s_ui.disp.teOdd   = Frame::stats().teOdd;
     const Play::Stats &p = Play::stats();
     d.play        = (uint8_t)Play::state();
     d.sd_mhz      = SdCard::mhz();

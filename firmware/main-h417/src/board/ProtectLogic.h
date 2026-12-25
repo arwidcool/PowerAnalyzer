@@ -75,27 +75,153 @@ struct FoldTrip {
     }
 };
 
-/** S11: ramp rate that fits the DUT capacitor. rateQ12 scales the ramp step, 4096 = full rate. */
-struct RampRate {
-    uint32_t rateQ12 = CFG_RAMP_START_Q12;
+/** The capacitor on the posts, from the ramp itself: current over the speed of OUT+, both through the same mean, so the loop's lag
+ *  drops out. capQ12 is the rate that needs CFG_RAMP_CHARGE_PCT of the limit. A load that draws a constant current looks like a
+ *  huge capacitor: never under CFG_RAMP_CAP_MIN_Q12, 12 V in 0.14 s. */
+struct RampFit {
+    static constexpr uint32_t kN = 8u;   /* readings the speed is taken over: 2 ms */
+    uint32_t mvQ4 = 0u, maQ4 = 0u, n = 0u;
+    uint32_t was[kN] = {};
+    uint32_t capQ12 = 4096u;
 
-    /** One current reading while the setpoint rises. True: near the limit, hold the setpoint close to OUT+. */
-    bool sample(uint32_t ma, uint32_t limitMa)
+    /** mA the board's own 47 uF takes at a rate */
+    static uint32_t own(uint32_t rateQ12) { return CFG_OUT_CAP_UF * (CFG_VSET_RAMP_UV_PER_MS / 1000u) * rateQ12 / 4096000u; }
+    void stop() { n = 0u; capQ12 = 4096u; }
+    void sample(uint32_t ma, uint32_t limitMa, uint32_t mv)
     {
+        mvQ4 = n == 0u ? mv << 4 : mvQ4 + 2u * mv - (mvQ4 >> 3);
+        maQ4 = n == 0u ? ma << 4 : maQ4 + 2u * ma - (maQ4 >> 3);
+        const uint32_t old = was[n % kN];
+        was[n % kN] = mvQ4;
+        n++;
+        if (n <= kN + 2u || mvQ4 < old + CFG_RAMP_FIT_MIN_MV * 16u) {
+            return;   /* too slow to tell */
+        }
+        const uint32_t speed = (mvQ4 - old) * 4096u / (CFG_VSET_RAMP_UV_PER_MS / 1000u * 32u);   /* a rate: kN readings are 2 ms */
+        const uint32_t ma1   = maQ4 / 16u;
+        if (ma1 < 5u * own(speed) / 2u + CFG_RAMP_LOAD_MIN_MA) {
+            capQ12 = 4096u;   /* nothing to speak of on the posts */
+            return;
+        }
+        const uint32_t cap = speed * (limitMa * CFG_RAMP_CHARGE_PCT / 100u) / ma1;
+        const uint32_t c   = cap > 4096u ? 4096u : cap < CFG_RAMP_CAP_MIN_Q12 ? CFG_RAMP_CAP_MIN_Q12 : cap;
+        capQ12 = c < capQ12 ? c : capQ12 + ((c - capQ12) >> 3);
+    }
+};
+
+/** S11: ramp rate that fits the DUT capacitor. rateQ12 scales the ramp step, 4096 = full rate.
+ *  With something on the posts the setpoint rises at one even speed: at an even speed OUT+ stays an even way behind, and the
+ *  charging current is flat. Braking by how far it was ahead, late and on a noisy OUT+, made that current swing: 105, 75, 100 mA
+ *  into 1000 uF [V] 26.872. Being far ahead brakes only near CFG_RAMP_LEAD_CAP_MV. */
+struct RampRate {
+    RampFit  fit;
+    uint32_t rateQ12 = CFG_RAMP_START_Q12;
+    bool     seen    = false;   /* something charges, for the rest of this rise */
+    bool     even    = false;   /* the even speed has the ramp */
+    uint32_t evenQ8  = 0u;      /* ... rateQ12 x 256 */
+    uint32_t topQ12  = 0u, feelN = 0u, lastQ4 = 0u;   /* small limit: fastest even speed, readings in it, current x 16 a while ago */
+    bool     mass = false, stepped = false;           /* the current went up with the speed: a capacitor; the last look went faster */
+    int32_t  ownQ8   = 0;       /* mA x 256 of the board's own 47 uF, as late as the output follows */
+    uint32_t refMv   = 0u, still = 0u;   /* OUT+ at its last gain, readings since: a short does not rise, nothing to wait for */
+
+    /** One current reading while the setpoint rises. True: near the limit, hold the setpoint close to OUT+.
+     *  aheadMv: the setpoint over OUT+. With only the board's own 47 uF the ramp stays as it was, tick for tick. */
+    bool sample(uint32_t ma, uint32_t limitMa, uint32_t mv, uint32_t aheadMv)
+    {
+        fit.sample(ma, limitMa, mv);
+        const uint32_t soft  = (limitMa < CFG_RAMP_SOFT_MIN_MA ? CFG_RAMP_SOFT_MIN_MA : limitMa) * CFG_RAMP_SOFT_X;
+        const bool     small = soft < CFG_RAMP_START_Q12;
+        if (small && fit.n == 1u && rateQ12 > soft) {
+            rateQ12 = soft;
+        }
+        const bool gain = mv >= refMv + CFG_RAMP_RISE_MV;   /* new highs only: a short wobbles */
+        still = gain ? 0u : still + 1u;
+        refMv = gain ? mv : refMv;
+        ownQ8 += ((int32_t)(RampFit::own(rateQ12 * 16u) << 4) - ownQ8) >> CFG_RAMP_OWN_SHIFT;
+        seen = seen || ma * 256u > 2u * (uint32_t)ownQ8 + CFG_RAMP_SEEN_MA * 256u;
+        const bool near = ma >= limitMa * CFG_VSET_RAMP_LIMIT_PCT / 100u;
+        if (seen && still < CFG_RAMP_STILL_N) {
+            if (!even && small) {
+                rateQ12 = rateQ12 > soft ? soft : rateQ12;
+                topQ12  = soft;
+                feelN = lastQ4 = 0u;
+                mass = stepped = false;
+            }
+            /* Slow for a capacitor only. A little faster: the current of a capacitor goes along, that of a motor or a current sink
+             * does not, and those took over 0.7 s to 12 V at 20 mA */
+            if (small && ++feelN % CFG_RAMP_FEEL_N == 0u) {
+                const bool more = fit.maQ4 * 8u >= lastQ4 * 9u;
+                mass    = mass || (stepped && more);
+                stepped = !mass && !more && ma * 8u <= limitMa * 7u;
+                topQ12 += stepped ? topQ12 / 4u : 0u;
+                lastQ4  = fit.maQ4;
+            }
+            evenQ8 = even ? evenQ8 : rateQ12 << 8;
+            even   = true;
+            constexpr uint32_t kFrom = CFG_RAMP_LEAD_CAP_MV * CFG_RAMP_EASE_PCT / 100u;
+            uint32_t goal = fit.capQ12 < CFG_RAMP_EVEN_Q12 ? fit.capQ12 : CFG_RAMP_EVEN_Q12;
+            goal = small && goal > topQ12 ? topQ12 : goal;
+            goal = aheadMv >= CFG_RAMP_LEAD_CAP_MV ? CFG_RAMP_MIN_Q12 :
+                   aheadMv > kFrom ? goal * (CFG_RAMP_LEAD_CAP_MV - aheadMv) / (CFG_RAMP_LEAD_CAP_MV - kFrom) : goal;
+            if (ma > limitMa) {
+                evenQ8 -= evenQ8 / CFG_RAMP_EVEN_CUT;   /* the hardware holds the limit: by a quarter it swung 75 to 105 mA at 0.1 A [V] 26.872 */
+            } else {
+                const int32_t d = ((int32_t)(goal << 8) - (int32_t)evenQ8) >> CFG_RAMP_EVEN_SHIFT;
+                evenQ8 = (uint32_t)((int32_t)evenQ8 + (d > (int32_t)(CFG_RAMP_EVEN_STEP << 8) ? (int32_t)(CFG_RAMP_EVEN_STEP << 8) : d));
+            }
+            rateQ12 = evenQ8 >> 8 < CFG_RAMP_MIN_Q12 ? CFG_RAMP_MIN_Q12 : evenQ8 >> 8;
+            return near;
+        }
+        even = false;
         if (ma > limitMa) {
             rateQ12 -= rateQ12 / 4u;
             rateQ12 = rateQ12 < CFG_RAMP_MIN_Q12 ? CFG_RAMP_MIN_Q12 : rateQ12;
         } else {
-            rateQ12 += rateQ12 / (ma < limitMa / 2u ? CFG_RAMP_GROW_LOW : CFG_RAMP_GROW_HIGH) + 1u;
-            rateQ12 = rateQ12 > 4096u ? 4096u : rateQ12;
+            rateQ12 += rateQ12 / (ma < limitMa / 2u ? (small ? CFG_RAMP_GROW_SOFT : CFG_RAMP_GROW_LOW) : CFG_RAMP_GROW_HIGH) + 1u;
+            rateQ12 = rateQ12 > fit.capQ12 ? fit.capQ12 : rateQ12;
         }
-        return ma >= limitMa * CFG_VSET_RAMP_LIMIT_PCT / 100u;
+        return near;
     }
-    void stop() { rateQ12 = rateQ12 > CFG_RAMP_START_Q12 ? CFG_RAMP_START_Q12 : rateQ12; }   /* the next ramp starts slow */
+    void stop() { fit.stop(); seen = even = false; ownQ8 = 0; refMv = still = 0u; rateQ12 = rateQ12 > CFG_RAMP_START_Q12 ? CFG_RAMP_START_Q12 : rateQ12; }   /* the next ramp starts slow */
     uint32_t step(uint32_t full) const
     {
         const uint32_t s = (full * rateQ12) >> 12;
         return s == 0u ? 1u : s;
+    }
+};
+
+/** The current limit holds OUT+ under the setpoint for good: the ramp rests near OUT+ instead of writing the DAC every tick.
+ *  Each write costs three samples: 4 % lost and no current from `MEAS?` in CC [V] 26.546. */
+struct RampPark {
+    bool     on = false, held = false;
+    uint32_t us = 0u, heldUs = 0u, ref = 0u, meanQ4 = 0u;
+
+    void stop(uint32_t nowUs) { on = held = false; us = nowUs; meanQ4 = 0u; }
+    /** OUT+ over 16 readings, 4 ms: a CC swing dips it by 0.24 V for 0.1 ms and still stands at one voltage [V] 26.546. */
+    uint32_t mean(uint32_t mv)
+    {
+        meanQ4 = meanQ4 == 0u ? mv << 4 : meanQ4 + mv - (meanQ4 >> 4);
+        return meanQ4 >> 4;
+    }
+    /** One look at the ramp, mv: the mean. lim: current near the limit and the setpoint ahead of OUT+. A load just under the
+     *  limit follows the setpoint closely: there the ramp must go on. */
+    bool update(uint32_t nowUs, bool lim, uint32_t mv)
+    {
+        if (lim) {
+            held   = true;
+            heldUs = nowUs;
+        } else if (held && (uint32_t)(nowUs - heldUs) >= CFG_RAMP_HELD_US) {
+            held = false;
+        }
+        const uint32_t off = mv > ref ? mv - ref : ref - mv;
+        if (!held || off > CFG_RAMP_PARK_MV) {
+            on  = false;
+            us  = nowUs;
+            ref = mv;
+        } else if ((uint32_t)(nowUs - us) >= CFG_RAMP_PARK_US) {
+            on = true;
+        }
+        return on;
     }
 };
 
@@ -161,6 +287,35 @@ struct LeadStage {
             }
         }
         return sent;
+    }
+};
+
+/** The setpoint's rise starts and stops softly. VsetShape makes 9 times as much of every sudden change of its speed, and the
+ * capacitor's current jumps by that. Slower at the limit goes at once: that protects. */
+struct RampEase {
+    uint32_t v    = 0u;   /* speed, codes x 16 a tick */
+    uint32_t part = 0u;
+    uint32_t a    = CFG_RAMP_EASE_Q4;   /* 0 = off (console: vset ease) */
+
+    void     stop() { v = part = 0u; }
+    uint32_t step(uint32_t most, uint32_t left)   /* codes this tick; left > 0 */
+    {
+        if (a == 0u) {
+            return most;
+        }
+        const uint32_t top = most << 4;
+        const uint32_t way = 2u * a * (left << 4);   /* slowing down from v takes v (v + a) / 2a */
+        if ((v + a) * (v + 2u * a) <= way) {
+            v += a;
+        } else if (v > a && v * (v + a) > way) {
+            v -= a;
+        } else if (v < a) {
+            v = a;
+        }
+        v = v > top ? top : v;
+        const uint32_t q = v + part;
+        part = q & 15u;
+        return q >> 4 == 0u ? 1u : q >> 4;
     }
 };
 
@@ -299,6 +454,59 @@ struct HeldFor {
         }
         return (uint32_t)(nowMs - sinceMs) >= minMs;
     }
+};
+
+/* PG_LMR low, supply lost or VPRE only too high? VPRE follows OUT+ down (short, load snapping on, CC) no faster than the
+ * load empties its capacitors. OUT+ from its last height down to now is that charge; once the load has drawn it, or
+ * after maxMs, a PG_LMR still low is a lost supply. nC = uA x ms = uF x mV. */
+struct VpreHigh {
+    uint32_t peakMv, peakMs, lastMs, fromMs, nC;
+    bool     low;
+    bool     explained(uint32_t now, bool pgLow, uint32_t outMv, uint32_t ua, uint32_t uF, uint32_t holdMs, uint32_t maxMs)
+    {
+        const uint32_t dt = now - lastMs;
+        lastMs = now;
+        if (outMv >= peakMv || (!pgLow && now - peakMs > holdMs)) {
+            peakMv = outMv;
+            peakMs = now;
+        }
+        if (!pgLow) {
+            low = false;
+            return false;
+        }
+        if (!low) {
+            low    = true;
+            fromMs = now;
+            nC     = 0u;
+        } else if (nC < 0x40000000u) {
+            nC += (ua > 5000000u ? 5000000u : ua) * (dt > 100u ? 100u : dt);
+        }
+        return nC < uF * (peakMv - outMv) && now - fromMs < maxMs;
+    }
+};
+
+/* How often and how long the current limit had the output. Every reading counts, none is averaged further. */
+class LimitCount {
+public:
+    void sample(bool on, uint32_t dtUs)
+    {
+        if (on) {
+            m_n += m_in ? 0u : 1u;
+            m_in   = true;
+            m_free = 0u;
+            m_us += dtUs <= CFG_LIMIT_DT_MAX_US ? dtUs : 0u;
+        } else if (m_in) {
+            m_free += dtUs;
+            m_in = m_free < CFG_LIMIT_GAP_US;
+        }
+    }
+    uint32_t n() const { return m_n; }
+    uint64_t us() const { return m_us; }
+
+private:
+    uint64_t m_us = 0u;
+    uint32_t m_n = 0u, m_free = 0u;
+    bool     m_in = false;
 };
 
 }  // namespace ProtectLogic

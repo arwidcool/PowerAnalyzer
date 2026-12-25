@@ -63,6 +63,17 @@ int main()
     { SupplyLow s = {}; CHECK(!s.update(24000)); CHECK(!s.update(17000)); CHECK(s.update(16999)); CHECK(s.update(17400));
       CHECK(s.update(17499)); CHECK(!s.update(17500)); CHECK(!s.update(17100)); CHECK(s.update(16000)); }
     // held-for debounce (PG_LMR 30 ms: a 9 ms tracking dip does not trip)
+    {   /* VPRE at 14 V, output shorted at a 7 mA limit: PG low is explained until 250 uF x 14 V has gone, then it is a fault */
+        VpreHigh h = {}; uint32_t t = 1000; for (; t < 1100; t++) CHECK(!h.explained(t, false, 14000, 1000, 250, 30, 5000));
+        uint32_t n = 0; while (h.explained(t, true, 0, 7000, 250, 30, 5000)) { t++; n++; } CHECK(n > 495 && n < 505);
+        h = {}; for (t = 0; t < 100; t++) h.explained(t, false, 5000, 0, 250, 30, 5000);
+        CHECK(!h.explained(t, true, 5000, 100000, 250, 30, 5000));                 /* output did not fall: no excuse */
+        h = {}; for (t = 0; t < 100; t++) h.explained(t, false, 5000, 0, 250, 30, 5000);
+        n = 0; while (h.explained(t, true, 0, 0, 250, 30, 5000)) { t++; n++; } CHECK(n == 5000);   /* no load: 5 s at most */
+        h = {}; for (t = 0; t < 100; t++) h.explained(t, false, 14000, 0, 250, 30, 5000);
+        for (; t < 200; t++) h.explained(t, false, 5000, 0, 250, 30, 5000);
+        CHECK(!h.explained(t, true, 5000, 0, 250, 30, 5000));                      /* an old height is forgotten */
+    }
     { HeldFor h = {}; CHECK(!h.update(0, true, 30)); CHECK(!h.update(9, true, 30)); CHECK(!h.update(10, false, 30));
       CHECK(!h.update(11, true, 30)); CHECK(!h.update(40, true, 30)); CHECK(h.update(41, true, 30)); }
     // OVP envelope: follows a held OUT+ down, never up; no hold = 50 mV/ms
@@ -96,5 +107,17 @@ int main()
       for (uint32_t k = 0; k < 3000; k++) p.sample(100, 0, 1000, 3000, 3000); CHECK(p.capMa == PowerLimit::kNone);
       p.reset(); for (uint32_t k = 0; k < 9000; k++) CHECK(p.sample(100, 900, 1000, 900, CFG_LDO_P_MAX_MW) == PowerLimit::kNone); }
     printf(fails ? "FAILED %d\n" : "ALL PASS\n", fails);
+    // limit events: every reading counts, chatter within CFG_LIMIT_GAP_US is one event
+    {
+        LimitCount c;
+        c.sample(false, 100); CHECK(c.n() == 0 && c.us() == 0);
+        c.sample(true, 100); CHECK(c.n() == 1 && c.us() == 100);
+        c.sample(false, 400); c.sample(true, 100); CHECK(c.n() == 1 && c.us() == 200);
+        c.sample(false, 600); c.sample(false, 600); c.sample(true, 100); CHECK(c.n() == 2 && c.us() == 300);
+        c.sample(true, 5000000); CHECK(c.n() == 2 && c.us() == 300);          // no readings for 5 s: not known, not counted
+        for (int i = 0; i < 100000000 / 1000; i++) c.sample(true, 1000);
+        for (int i = 0; i < 5; i++) for (int k = 0; k < 1000000; k++) c.sample(true, 1000);
+        CHECK(c.n() == 2 && c.us() == 300ull + 100000000ull + 5000000000ull);  // past 32 bits
+    }
     return fails != 0;
 }

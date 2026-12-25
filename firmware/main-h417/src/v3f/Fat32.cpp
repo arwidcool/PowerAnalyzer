@@ -4,6 +4,8 @@
 
 #include <string.h>
 
+#include "pa_cold.h"
+
 namespace Fat32 {
 
 namespace {
@@ -44,7 +46,7 @@ bool isFat32Vbr(const uint8_t *s)
     return sig(s) && (s[0] == 0xEBu || s[0] == 0xE9u) && u16(s + 11) == kSec && memcmp(s + 82, "FAT32   ", 8) == 0;
 }
 
-bool parseVbr(const uint8_t *s, uint32_t vol)
+PA_COLD bool parseVbr(const uint8_t *s, uint32_t vol)
 {
     if (!isFat32Vbr(s)) {
         return false;

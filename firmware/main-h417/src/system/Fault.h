@@ -53,6 +53,9 @@ uint8_t  count(uint8_t code);
  *  "this has happened 40 times" outlives a technician's visit. */
 void clearAll();
 
+/** The log, newest first: false = no i-th entry. before: raised before the last restart, t counts from another start. */
+bool logAt(uint8_t i, Entry &e, bool &before);
+
 /** Live faults, then counters, then the log newest-first, with names. */
 void report();
 

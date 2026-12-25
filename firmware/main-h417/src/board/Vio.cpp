@@ -1,3 +1,4 @@
+#include "pa_cold.h"
 #include "board/Vio.h"
 #include "system/Fmt.h"
 
@@ -14,7 +15,7 @@ void Vio::begin()
                 CFG_VIO_VSEL;
 }
 
-Ladder::Status Vio::verify(char *detail, size_t n)
+PA_COLD Ladder::Status Vio::verify(char *detail, size_t n)
 {
     const uint32_t c    = PWR->CTLR;
     const bool     sw   = (c & PWR_CTLR_VIO_SWCR) != 0u;

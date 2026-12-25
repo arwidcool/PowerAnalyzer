@@ -9,7 +9,7 @@
  *   Read (RM 33.2.3): CONTROL bus width + DMAEN, TIMEOUT, DMA_BEG1 = destination, BLOCK_CFG = size and count,
  *            TRAN_MODE direction "SD to controller", then CMD17/18. TRANDONE when the last block is in RAM.
  *   CLK_DIV: DIV [4:0], CLKOE (clock out on SD_CLK), CLKMode 1 = SYSPLL_SEL / DIV, 0 = SYSPLL_SEL / DIV / 64.
- *   Write (RM 33.2.4): CMD24/25 first, then BLOCK_CFG, then DMA_BEG1 starts block 1. After each block (BKGAP) the
+ *   Write (RM 33.2.4): CMD24/25 first, then DMA_BEG1 once, then BLOCK_CFG starts block 1. After each block (BKGAP) the
  *            controller stops until WRITE_CONT is written: the interrupt does that (RM 33.3.9 note).
  * Every step is one call of task(): a command is sent, then its flags are looked at on later passes.
  */
@@ -52,8 +52,8 @@ static_assert(CFG_SDMMC_SRC_HZ / CFG_SD_DIV_RUN <= CFG_SD_RUN_MAX_HZ, "SD clock 
 static_assert(CFG_SDMMC_SRC_HZ / CFG_SD_DIV_FAST <= CFG_SD_FAST_MAX_HZ, "SD clock over high speed");
 
 enum class Step : uint8_t {
-    Off, Power, Cmd0, Cmd8, Cmd55, Acmd41, Acmd41Gap, Cmd2, Cmd3, Cmd7, Cmd7Busy, Cmd55b, Acmd6, Cmd16, Cmd6, Cmd6Data, Ready,
-    ReadCmd, ReadData, WriteCmd, WriteData, Cmd12, Cmd12Busy, NoCard, Failed
+    Off, Reset, Power, Cmd0, Cmd8, Cmd55, Acmd41, Acmd41Gap, Cmd2, Cmd3, Cmd7, Cmd7Busy, Cmd55b, Acmd6, Cmd16, Cmd6, Cmd6Data, Ready,
+    ReadCmd, ReadData, WriteCmd, WriteData, Cmd12, Cmd12Busy, Cmd13, NoCard, Failed
 };
 
 Step              s_step = Step::Off;
@@ -71,6 +71,12 @@ bool              s_wr;             /* this transfer is a write */
 volatile uint16_t s_wrLeft;         /* its blocks not handed over yet */
 bool              s_fast;           /* 50 MHz */
 uint8_t           s_switch[64] __attribute__((aligned(16)));   /* CMD6 answer */
+/* Where DMA_BEG1 points between a transfer and the next write. Never the buffer of a write: write() refuses its whole
+ * 64 KB page, as in the bench run of 12-22 (26.353). A whole block: nothing behind it is hit by a stray one. */
+uint8_t           s_away[kBlock] __attribute__((aligned(16), section(".sbss.sd_away")));
+
+bool otherPage(const void *p) { return (((uintptr_t)p ^ (uintptr_t)s_away) >> 16) != 0u; }
+
 
 void issue(uint8_t idx, uint32_t arg, uint16_t type)
 {
@@ -137,10 +143,13 @@ bool r1Ok() { return (SDMMC->RESPONSE3 & kR1Err) == 0u; }
 /* One data read: n blocks of size bytes to dst, command idx. */
 void issueData(uint8_t idx, uint32_t arg, uint16_t size, uint16_t n, uint8_t *dst)
 {
+    /* Direction first, always. Writing DMA_BEG1 or a block count starts a transfer in the direction set at that moment
+     * (RM 33.3.9, 33.3.10); after a write that is still "controller to SD". Set last, an interrupt in between broke
+     * the next write: on the bench every run with a gap there failed (FP.33). */
+    SDMMC->TRAN_MODE = SDMMC->TRAN_MODE & ~kTranOwn;   /* direction 0: SD to controller, no gap stop */
     SDMMC->TIMEOUT   = CFG_SD_TOCNT;
     SDMMC->DMA_BEG1  = (uint32_t)(uintptr_t)dst;       /* 16-byte aligned (RM 33.3.9) */
     SDMMC->BLOCK_CFG = ((uint32_t)size << 16) | n;
-    SDMMC->TRAN_MODE = SDMMC->TRAN_MODE & ~kTranOwn;   /* direction 0: SD to controller, no gap stop */
     issue(idx, arg, kR48);
 }
 
@@ -152,6 +161,12 @@ void issueRead()
 
 void issueWrite()
 {
+    /* DMA_BEG1 leaves the last buffer here, before the command, in the read direction: nothing is fetched. After the
+     * command it is written once. An address the controller already holds is not loaded: 960 of 960 blocks wrong (FP.36).
+     * Two address writes one load apart after the command: the first buffer goes out, the second is loaded a block later.
+     * 480 of 480 blocks wrong, any two addresses (bench 12-22, 26.353). A longer pause hides it. Not in the RM. */
+    SDMMC->TRAN_MODE = SDMMC->TRAN_MODE & ~kTranOwn;
+    SDMMC->DMA_BEG1  = (uint32_t)(uintptr_t)s_away;
     issue(s_readN > 1u ? 25u : 24u, s_hc ? s_readLba : s_readLba * kBlock, kR48);
     s_step = Step::WriteCmd;
 }
@@ -169,13 +184,36 @@ void speed()
     s_step = Step::Cmd6;
 }
 
-/* End of a read. A failed one at 50 MHz is read again at 25 MHz: high-speed mode runs at any clock up to 50. */
+/* The command got no answer at all: no response bit came, not even a broken one */
+bool silent()
+{
+    const uint16_t f = (uint16_t)(s_flags | SDMMC->INT_FG);
+    return (f & SDMMC_IF_RE_TMOUT) != 0u || (f & (SDMMC_IF_RECRC_WR | SDMMC_IF_CMDDONE)) == 0u;
+}
+
+/* The host logic from its reset state, as at power-up: a transfer cut short leaves nothing behind. Then begin(). */
+void setupAgain()
+{
+    SDMMC->INT_EN  = 0u;
+    SDMMC->CONTROL = SDMMC_ALL_CLR | SDMMC_RST_LGC;
+    s_wrLeft = 0u;
+    s_traced = 0u;
+    s_step   = Step::Reset;
+}
+
+/* End of a read. A failed one at 50 MHz is read again at 25 MHz: high-speed mode runs at any clock up to 50.
+ * Failed for good: is the card still there? There is no card switch, so it is asked for its status (CMD13). */
 void endRead()
 {
     if (!s_readOk && s_fast) {
         s_fast = false;
         clock(CFG_SD_DIV_RUN, true);
         s_wr ? issueWrite() : issueRead();
+        return;
+    }
+    if (!s_readOk) {
+        issue(13u, s_rca, kR48);
+        s_step = Step::Cmd13;
         return;
     }
     s_readEnd = true;
@@ -239,6 +277,9 @@ void task()
 {
     int r;
     switch (s_step) {
+    case Step::Reset:
+        begin();
+        return;
     case Step::Power:                                   /* 74 clocks before CMD0 (SD spec 6.4.1) */
         if (millis() - s_t0 >= CFG_SD_POWER_MS) {
             g_mailbox.disp.sd_lines = (uint16_t)(((GPIOC->INDR >> 8) & 0x1Fu) | (((GPIOD->INDR >> 2) & 1u) << 5));
@@ -267,7 +308,7 @@ void task()
             return;
         }
         if (r < 0) {
-            fail(Step::NoCard);                         /* no card answers CMD55 */
+            fail(silent() ? Step::NoCard : Step::Failed);   /* no card answers CMD55 */
             return;
         }
         issueR3(41u, kOcrVdd | (s_v2 ? kOcrHcs : 0u));
@@ -445,8 +486,9 @@ void task()
         s_t0             = millis();
         SDMMC->INT_EN    = kIrqs | SDMMC_IF_BKGAP;   /* bit 7 in both registers (RM 33.3.7, 33.3.8) */
         SDMMC->TRAN_MODE = (SDMMC->TRAN_MODE & ~kTranOwn) | SDMMC_DMA_DIR;
-        SDMMC->BLOCK_CFG = ((uint32_t)kBlock << 16) | s_readN;
+        /* The address once (issueWrite), the count last: with the count first a pause sends the old address (FP.36). */
         SDMMC->DMA_BEG1  = (uint32_t)(uintptr_t)s_readDst;
+        SDMMC->BLOCK_CFG = ((uint32_t)kBlock << 16) | s_readN;
         s_step           = Step::WriteData;
         return;
     case Step::WriteData: {
@@ -485,9 +527,29 @@ void task()
         }
         endRead();
         return;
+    case Step::Cmd13:
+        if ((r = cmdResult()) == 0) {
+            return;
+        }
+        s_readEnd = true;                               /* the transfer failed either way */
+        if (r < 0 && silent()) {                        /* out, or another one is in: one setup tells */
+            setupAgain();
+            return;
+        }
+        s_step = Step::Ready;
+        return;
     default:
         return;
     }
+}
+
+bool again()
+{
+    if (s_step != Step::NoCard && s_step != Step::Failed) {
+        return false;
+    }
+    setupAgain();
+    return true;
 }
 
 bool read(uint32_t lba, uint16_t n, uint8_t *dst)
@@ -507,7 +569,7 @@ bool read(uint32_t lba, uint16_t n, uint8_t *dst)
 
 bool write(uint32_t lba, uint16_t n, const uint8_t *src)
 {
-    if (s_step != Step::Ready || n == 0u || n > CFG_SD_MAX_BLOCKS || ((uintptr_t)src & 15u) != 0u) {
+    if (s_step != Step::Ready || n == 0u || n > CFG_SD_MAX_BLOCKS || ((uintptr_t)src & 15u) != 0u || !otherPage(src)) {
         return false;
     }
     s_readN   = n;
@@ -542,7 +604,8 @@ State state()
     case Step::WriteCmd:
     case Step::WriteData:
     case Step::Cmd12:
-    case Step::Cmd12Busy: return State::Reading;
+    case Step::Cmd12Busy:
+    case Step::Cmd13:   return State::Reading;
     case Step::NoCard:  return State::NoCard;
     case Step::Failed:  return State::Failed;
     default:            return State::Init;

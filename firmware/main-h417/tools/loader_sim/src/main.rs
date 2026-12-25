@@ -14,6 +14,7 @@ use std::io::{BufRead, Write};
 type R<T> = Result<T, String>;
 const V3F: u32 = 0x2100;
 const MS: u64 = 1_000_000;
+const OLD_END: u32 = 0x6_0000; // BOOT_APP_END before 12-23
 
 fn u32at(d: &[u8], o: usize) -> u32 { u32::from_le_bytes([d[o], d[o + 1], d[o + 2], d[o + 3]]) }
 
@@ -43,15 +44,36 @@ fn symbol(d: &[u8], name: &str) -> u32 {
     panic!("no symbol {}", name)
 }
 
+/// The chip's CRC unit (RM 5), as tools/image_pack.py has it.
+fn crc(d: &[u8]) -> u32 {
+    d.chunks(4).fold(!0u32, |c, w| (0..32).fold(c ^ u32at(w, 0), |c, _| if c >> 31 != 0 { c << 1 ^ 0x04C1_1DB7 } else { c << 1 }))
+}
+
 struct Pau { d: Vec<u8>, pages: Vec<(u32, usize)> }
 impl Pau {
     fn read(path: &str) -> Pau {
-        let d = std::fs::read(path).expect("update file");
+        Pau::from(std::fs::read(path).expect("update file"))
+    }
+    fn from(d: Vec<u8>) -> Pau {
         let (n3, n5) = (u32at(&d, 4) as usize, u32at(&d, 12) as usize);
         assert_eq!(d.len(), 256 + n3 + n5);
         let mut pages: Vec<(u32, usize)> = (0..256 + n3).step_by(256).map(|o| (0x2000 + o as u32, o)).collect();
         pages.extend((0..n5).step_by(256).map(|o| (0x2_0000 + o as u32, 256 + n3 + o)));
         Pau { d, pages }
+    }
+    /// The same update with the V5F image filled up to flash address `end`: random bytes, right sizes and CRCs.
+    fn grown(&self, end: u32) -> Pau {
+        let mut d = self.d.clone();
+        let v5 = 256 + u32at(&d, 4) as usize;
+        let n5 = (end - 0x2_0000) as usize;
+        let mut rng = chip::Rng(0x1234_5678_9ABC);
+        while d.len() < v5 + n5 { d.push(rng.next() as u8); }
+        let c = crc(&d[v5..]);
+        d[12..16].copy_from_slice(&(n5 as u32).to_le_bytes());
+        d[16..20].copy_from_slice(&c.to_le_bytes());
+        let c = crc(&d[..60]);
+        d[60..64].copy_from_slice(&c.to_le_bytes());
+        Pau::from(d)
     }
     fn page(&self, o: usize) -> &[u8] { &self.d[o..o + 256] }
     fn put(&self, flash: &mut [u8]) { for &(a, o) in &self.pages { flash[a as usize..a as usize + 256].copy_from_slice(self.page(o)); } }
@@ -213,7 +235,7 @@ impl T {
     }
 
     /// One update cut short. True = the firmware started because it was whole already.
-    fn cut(&self, k: u64, power: bool, full: [u64; 2]) -> R<bool> {
+    fn cut(&self, k: u64, power: bool, full: [u64; 2], pau: &Pau) -> R<bool> {
         let full = full[(k % 4 < 2) as usize];
         let mut rng = chip::Rng((k + 1) * if power { 0x9E37_79B9_7F4A } else { 0x5851_F42D_4C95 });
         for _ in 0..8 { rng.next(); }
@@ -223,16 +245,16 @@ impl T {
         // two thirds anywhere, one third in the last moments, around the record
         let at = if k % 3 == 2 { full - full / 200 + rng.next() as u64 % (full / 100) } else { rng.next() as u64 % full };
         s.kill_at = s.c.ns + at;
-        match s.update(&self.pau) { Ok(()) | Err(Fail::Gone) => {} Err(e) => return Err(format!("cut {} at {} us: {:?}", k, at / 1000, e)) }
+        match s.update(pau) { Ok(()) | Err(Fail::Gone) => {} Err(e) => return Err(format!("cut {} at {} us: {:?}", k, at / 1000, e)) }
         s.kill_at = u64::MAX;
         s.c.cable = false;
         if power { s.power_cycle(); }
         s.run(100 * MS)?;
-        if s.started { ok(&format!("cut {}: started a half-written image", k), self.pau.is_in(&s.c.flash))?; return Ok(true); }
+        if s.started { ok(&format!("cut {}: started a half-written image", k), pau.is_in(&s.c.flash) || s.c.flash == self.good)?; return Ok(true); }
         s.c.check_pins()?;
         s.c.cable = true;
         s.attach()?;
-        usb(s.update(&self.pau)).map_err(|e| format!("cut {}: second update: {}", k, e))?;
+        usb(s.update(pau)).map_err(|e| format!("cut {}: second update: {}", k, e))?;
         self.starts(&mut s, 200 * MS)?;
         ok("loader changed", s.c.flash[..0x2000] == self.good[..0x2000])?;
         Ok(false)
@@ -275,11 +297,70 @@ impl T {
                 self.starts(&mut s, 200 * MS)?;
                 ok("flash differs from the file", self.pau.is_in(&s.c.flash))?;
                 ok("loader changed", s.c.flash[..0x2000] == self.good[..0x2000])?;
-                ok("saved data changed", s.c.flash[0x6_0000..] == self.good[0x6_0000..])?;
+                ok("saved data changed", s.c.flash[chip::app_end() as usize..] == self.good[chip::app_end() as usize..])?;
                 Ok(format!("{} erases, {} pages, {} ms of model time", s.c.erases, s.c.programs, t))
             })();
             self.case(if db { "whole update, 8 KB erase pages (DBMODE 1)" } else { "whole update, 4 KB erase pages (DBMODE 0)" }, r);
         }
+
+        for db in [true, false] {
+            let r = (|| {
+                let mut s = self.requested(&self.good, db, 50)?;
+                let end = s.c.end();
+                let p = self.pau.grown(end);
+                s.attach()?;
+                ok("INFO: end address", u32at(&usb(s.info())?, 20) == end)?;
+                for q in [2u8, 3] {
+                    let n = if q == 3 { 256 } else { 0 };
+                    ok("a page at the end was not refused", s.control(0x40, q, (end >> 8) as u16, 0, n as u16, &vec![0x55; n]) == Err(Fail::Stall))?;
+                }
+                usb(s.update(&p))?;
+                self.starts(&mut s, 300 * MS)?;
+                ok("flash differs from the file", p.is_in(&s.c.flash))?;
+                ok("loader or saved data changed", s.c.flash[..0x2000] == self.good[..0x2000] && s.c.flash[end as usize..] == self.good[end as usize..])?;
+                Ok(format!("V5F image of {} B, up to 0x{:X}", end - 0x2_0000, end))
+            })();
+            self.case(if db { "the largest image (DBMODE 1)" } else { "the largest image (DBMODE 0, 480 KB flash)" }, r);
+        }
+
+        let old = self.pau.grown(OLD_END);
+        let r = (|| {
+            for db in [true, false] {
+                let mut flash = self.good.clone();
+                old.put(&mut flash);
+                let mut s = Sim::new(&flash, db, 52);
+                self.starts(&mut s, 200 * MS)?;
+                ok("flash changed", s.c.flash == flash)?;
+            }
+            Ok("V5F image up to 0x60000, both flash sizes".into())
+        })();
+        self.case("an image of the map before 12-23 in flash still starts", r);
+
+        let r = (|| {
+            let mut from = self.good.clone();
+            self.pau.grown(chip::app_end()).put(&mut from);
+            let mut s = self.requested(&from, true, 53)?;
+            s.attach()?;
+            usb(s.update(&old))?;
+            self.starts(&mut s, 300 * MS)?;
+            ok("flash differs from the file", old.is_in(&s.c.flash))?;
+            Ok("over the largest new image".into())
+        })();
+        self.case("an update file of the map before 12-23 is accepted and starts", r);
+
+        let r = (|| {
+            for db in [true, false] {
+                let mut bad = self.good.clone();
+                let end = Sim::new(&bad, db, 51).c.end();
+                self.pau.grown(end + 0x2000).put(&mut bad);
+                let mut s = Sim::new(&bad, db, 51);
+                s.run(300 * MS)?;
+                ok("started", !s.started)?;
+                s.c.check_pins()?;
+            }
+            Ok("right CRCs, one erase page too long: stays in the loader, controls low".into())
+        })();
+        self.case("an image past the end is never started", r);
 
         let r = (|| {
             let mut s = self.requested(&self.loader, true, 6)?;
@@ -344,7 +425,8 @@ impl T {
         let r = (|| {
             let mut s = self.requested(&self.good, true, 7)?;
             s.attach()?;
-            for (q, a, n) in [(2u8, 0u16, 0usize), (2, 0x1F, 0), (2, 0x21, 0), (2, 0x600, 0), (2, 0xFFFF, 0), (3, 0x00, 256), (3, 0x1F, 256), (3, 0x600, 256),
+            let end = (s.c.end() >> 8) as u16;
+            for (q, a, n) in [(2u8, 0u16, 0usize), (2, 0x1F, 0), (2, 0x21, 0), (2, end, 0), (2, 0xFFFF, 0), (3, 0x00, 256), (3, 0x1F, 256), (3, end, 256),
                               (3, 0xFFFF, 256), (3, 0x21, 64), (9, 0, 0), (4, 0, 64)] {
                 ok(&format!("request {} at {:x} was not refused", q, a), s.control(0x40, q, a, 0, n as u16, &vec![0x55; n]) == Err(Fail::Stall))?;
                 usb(s.info()).map_err(|e| format!("INFO after request {} at {:x}: {}", q, a, e))?;
@@ -413,7 +495,7 @@ impl T {
                 let parts: Vec<R<(u32, u32)>> = std::thread::scope(|sc| {
                     let hs: Vec<_> = (0..8u64).map(|w| sc.spawn(move || {
                         let mut n = (0, 0);
-                        for k in (w..160).step_by(8) { if me.cut(k, power, full)? { n.0 += 1 } else { n.1 += 1 } }
+                        for k in (w..160).step_by(8) { if me.cut(k, power, full, &me.pau)? { n.0 += 1 } else { n.1 += 1 } }
                         Ok(n)
                     })).collect();
                     hs.into_iter().map(|h| h.join().unwrap()).collect()
@@ -424,6 +506,32 @@ impl T {
             })();
             self.case(if power { "power cut at a random moment of an update" } else { "cable pulled at a random moment of an update" }, r);
         }
+
+        let r = (|| {
+            let p = self.pau.grown(chip::app_end().min(480 * 1024)); // fits both flash sizes
+            let mut full = [0; 2];
+            for fs in [false, true] {
+                let mut s = self.requested(&self.good, true, 21)?;
+                s.c.fs_port = fs;
+                s.attach()?;
+                let t = s.c.ns;
+                usb(s.update(&p))?;
+                full[fs as usize] = s.c.ns - t;
+            }
+            let (me, p) = (&*self, &p);
+            let whole: Vec<R<u32>> = std::thread::scope(|sc| {
+                let hs: Vec<_> = (0..8u64).map(|w| sc.spawn(move || {
+                    let mut n = 0;
+                    for k in (w..32).step_by(8) { n += me.cut(k, k & 4 != 0, full, p)? as u32; }
+                    Ok(n)
+                })).collect();
+                hs.into_iter().map(|h| h.join().unwrap()).collect()
+            });
+            let mut n = 0;
+            for w in whole { n += w?; }
+            Ok(format!("32 cuts, cable and power: {} stayed in the loader and took a second update, {} had a whole image", 32 - n, n))
+        })();
+        self.case("a longer image over a shorter one, cut at a random moment", r);
 
         let r = (|| {
             let mut s = self.requested(&self.good, true, 30)?;
@@ -490,7 +598,7 @@ fn main() {
     if a.len() < 4 { eprintln!("usage: loader_sim test <loader.elf> <firmware.pau> <main_v3f.elf> | serve <loader.elf> <firmware.pau>"); std::process::exit(2); }
     let mut loader = vec![0xFF; 960 * 1024];
     load_elf(&a[2], &mut loader);
-    for w in loader[0x2000..0x6_0000].chunks_mut(4) { w.copy_from_slice(&0xE339_E339u32.to_le_bytes()); }
+    for w in loader[0x2000..chip::app_end() as usize].chunks_mut(4) { w.copy_from_slice(&0xE339_E339u32.to_le_bytes()); }
     let pau = Pau::read(&a[3]);
     if a[1] == "serve" {
         if let Err(e) = serve(&loader, &pau) { eprintln!("model: {}", e); std::process::exit(1); }

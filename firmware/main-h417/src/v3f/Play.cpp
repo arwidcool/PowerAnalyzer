@@ -7,8 +7,10 @@
 #include "display/Ili9488.h"
 #include "v3f/Fat32.h"
 #include "v3f/SdCard.h"
+#include "v3f/SdIo.h"
 
 #include "board_config.h"
+#include "pa_cold.h"
 
 namespace {
 
@@ -40,6 +42,7 @@ uint32_t s_frames, s_periodUs;        // of the file
 uint32_t s_extI, s_extOff;            // next block to read: extent and offset in it
 uint32_t s_leftBlk;                   // blocks of this pass through the file not read yet
 bool     s_reading;
+bool     s_asked;                     // this start had the card set up again
 uint16_t s_readN;
 uint8_t  s_retry;
 uint32_t s_wr, s_rd, s_fill;          // ring positions and level, blocks
@@ -47,10 +50,11 @@ uint32_t s_wr, s_rd, s_fill;          // ring positions and level, blocks
 uint32_t s_frame;                     // frame going out next, in the file
 uint32_t s_piece;                     // pieces of it sent
 bool     s_sending, s_torn, s_first, s_teOk;   // s_teOk: s_teUs is the time of an edge seen as it came
-uint32_t s_frameUs, s_teUs, s_scanUs;   // frame start, last TE edge, panel refresh time
+uint32_t s_frameUs, s_lagUs, s_teUs, s_scanUs;   // frame start, how long after TE, last TE edge, panel refresh time
 uint32_t s_teSeen, s_due, s_winUs, s_winN;
 
 Play::Stats s_stats;
+bool        s_hold;   // the ring is not all ours yet
 
 uint16_t u16(const uint8_t *p) { return (uint16_t)(p[0] | (p[1] << 8)); }
 uint32_t u32(const uint8_t *p) { return (uint32_t)u16(p) | ((uint32_t)u16(p + 2) << 16); }
@@ -96,10 +100,11 @@ void begin()
     s_state               = State::Playing;
 }
 
-void open()
+/* Only while a clip is being opened. */
+PA_COLD void open()
 {
     bool ok;
-    if (SdCard::state() == SdCard::State::Reading) {
+    if (s_hold || SdCard::state() == SdCard::State::Reading || SdIo::busy()) {   /* a web file operation holds the card */
         return;
     }
     switch (s_open) {
@@ -109,6 +114,10 @@ void open()
             Fat32::locate(s_name, s_ext, CFG_PLAY_EXTENTS, s_sec);
             s_open = Open::Find;
         } else if (SdCard::state() != SdCard::State::Init) {
+            if (!s_asked && SdCard::again()) {   // put back meanwhile?
+                s_asked = true;
+                return;
+            }
             s_state = State::NoCard;
         }
         return;
@@ -131,6 +140,7 @@ void open()
             return;
         case Fat32::Status::NoFile: s_state = State::NoFile; return;
         case Fat32::Status::TooBig: s_state = State::Fragmented; return;
+        case Fat32::Status::NoVolume: s_state = State::Broken; return;   /* its cluster chain ends early, or no volume */
         default:                    s_state = State::ReadError; return;
         }
     }
@@ -179,7 +189,11 @@ void readTask()
             return;
         }
     }
-    if (s_leftBlk == 0u || SdCard::state() != SdCard::State::Ready) {
+    if (s_leftBlk == 0u || SdCard::state() == SdCard::State::Reading) {
+        return;
+    }
+    if (SdCard::state() != SdCard::State::Ready) {   // out, or set up again: maybe another card, the blocks are not ours
+        s_state = State::ReadError;
         return;
     }
     /* Up to the next read boundary of the ring: one short read after a break in the file, then full ones again. */
@@ -190,6 +204,9 @@ void readTask()
     s_readN   = (uint16_t)n;
     s_reading = SdCard::read(s_ext[s_extI].lba + s_extOff, s_readN, s_playRing + s_wr * 512u);
 }
+
+/* A whole frame takes longer on the bus than the panel's scan over it. */
+bool behind() { return s_scanUs != 0u && s_scanUs < CFG_PLAY_FRAME_US; }
 
 void frameDone(uint32_t now)
 {
@@ -209,7 +226,7 @@ void frameDone(uint32_t now)
     if (++s_frame == s_frames) {
         s_frame = 0u;
         if (!s_loop) {
-            s_state = State::Held;   // the last frame stays
+            s_state = s_frames > 1u ? State::Done : State::Held;   // a clip goes home, a picture stays
         }
     }
 }
@@ -221,12 +238,19 @@ bool outStep()
     switch (s_out) {
     case Out::Wait: {
         const uint32_t te   = LcdBus::frames_te();
-        const bool     edge = te != s_teSeen || te == 0u;   // te 0: no TE line seen, paced by the clock alone
+        bool           edge = te != s_teSeen || te == 0u;   // te 0: no TE line seen, paced by the clock alone
         if (te != s_teSeen) {
             s_scanUs = s_teOk && te - s_teSeen == 1u ? now - s_teUs : s_scanUs;
             s_teUs   = now;
             s_teOk   = true;
             s_teSeen = te;
+        }
+        if (te != 0u && s_first && s_scanUs == 0u) {
+            return false;   // the refresh time says which way to go out
+        }
+        if (te != 0u && behind()) {   // the scan runs faster than the bus: go out behind it, done before it is back
+            const uint32_t t = now - s_teUs;
+            edge = s_teOk && t >= CFG_PLAY_BEHIND_US && t + CFG_PLAY_FRAME_US + CFG_PLAY_SPARE_US <= 2u * s_scanUs;
         }
         const uint32_t need = s_scanUs >= CFG_PLAY_SLOW_US ? CFG_PLAY_START_SLOW : CFG_PLAY_START_BLOCKS;
         if (!edge || s_fill < need || !Ili9488::ready() || (!s_first && (int32_t)(now - s_due) < 0)) {
@@ -244,6 +268,7 @@ bool outStep()
         s_piece   = 0u;
         s_torn    = false;
         s_frameUs = now;
+        s_lagUs   = now - s_teUs;
         s_out     = Out::Window;
         return true;
     }
@@ -273,7 +298,8 @@ bool outStep()
         if (s_fill < CFG_PLAY_PIECE_BLOCKS) {
             return false;
         }
-        if (!s_torn && s_piece != 0u && s_scanUs != 0u && now - s_frameUs > s_piece * s_scanUs / kPieces) {
+        if (!s_torn && s_piece != 0u && s_scanUs != 0u && now - s_frameUs + (behind() ? s_lagUs : 0u) >
+                                                             (behind() ? s_scanUs : 0u) + s_piece * s_scanUs / kPieces) {
             s_torn = true;   /* the scan is already past these rows */
             s_stats.torn++;
         }
@@ -296,6 +322,7 @@ void start(const char *name83, bool loop, uint32_t (*us)())
     s_us       = us;
     s_stats    = Stats{};
     s_reading  = false;
+    s_asked    = false;
     s_open     = Open::Card;
     s_state    = State::Opening;
 }
@@ -324,5 +351,7 @@ bool         active() { return s_state == State::Opening || s_state == State::Pl
 bool         busy() { return s_state == State::Playing && s_out != Out::Wait; }
 const Stats &stats() { return s_stats; }
 uint8_t *ring() { return s_playRing; }
+void         hold(bool on) { s_hold = on; }
+bool         ringFree() { return !active() && (!s_sending || !LcdBus::busy()); }
 
 }  // namespace Play

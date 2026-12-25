@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "LcdBus.h"
+#include "pa_cold.h"
 
 // Command numbers and parameters: ILI9488 datasheet V001, chapter 5 (section in each comment).
 namespace {
@@ -73,7 +74,7 @@ LCD_CODE bool late(uint32_t now) { return !s_wait || (int32_t)(now - s_until) >=
 
 namespace Ili9488 {
 
-LCD_CODE void begin(const Config &c, uint32_t now_ms)
+PA_COLD void begin(const Config &c, uint32_t now_ms)
 {
     s_cfg    = c;
     // scan: rows and columns as the panel refreshes them (no exchange, no mirror); display/Frame does the rotation

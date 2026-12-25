@@ -3,7 +3,7 @@
  *
  * Based on the vendor/PlatformIO Link_CH32H417_v5f.ld, with two changes:
  *
- * 1. FLASH is widened from the vendor example's 128K to 256K and moved to
+ * 1. FLASH is widened from the vendor example's 128K to 384K (12-23, was 256K) and moved to
  *    start at 0x00020000 (right where V3F's now-128K FLASH region in
  *    CH32H417_v3f_shared.ld ends), instead of the vendor default
  *    0x00010000. Like V3F, this only widens the non-volatile *storage*
@@ -62,10 +62,11 @@ MEMORY
 {
 	/*FLASH, RAM, and RAM-CODE can be freely configured according to project
 	requirements;Please refer to the datasheet manual for specific allocation*/
-	FLASH (rx) : ORIGIN = 0x00020000, LENGTH = 256K                    /* zero_wait flah ,and loaded into RAM_CODE for running */
+	FLASH (rx) : ORIGIN = 0x00020000, LENGTH = 384K                    /* to BOOT_APP_END, include/boot_map.h. zero_wait flah ,and loaded into RAM_CODE for running */
 	RAM_CODE (xrw) : ORIGIN = 0x200A0000, LENGTH = 128K                /*ITCM RAM for running code - fixed at ITCM's hardware max, see header comment*/
 	RAM (xrw) : ORIGIN = (0x200C0000+512+256), LENGTH = (256K-512-256) /*DTCM RAM for .data .bss section and other*/
 	RAM_LOAD (xrw) : ORIGIN = (0x200C0000+512), LENGTH = 256           /* RAM for .load section*/
+	V5FNET (xrw) : ORIGIN = 0x20175D00, LENGTH = 40K                   /* web server TCP rings in shared SRAM, CPU only, NOLOAD (DATA/MEMORY_MAP.md) */
 	RETAIN (xrw) : ORIGIN = 0x2017FD00, LENGTH = 496                   /* board/Retain: kept over every reset but power-on, never zeroed */
 	MAILBOX (xrw) : ORIGIN = 0x2017FF00, LENGTH = 256                  /* fixed-address cross-core mailbox, shared with the V3F image */
 }
@@ -109,6 +110,7 @@ SECTIONS
 		. = ALIGN(4);
 		PROVIDE(_flashcode_start = .);
 		*(.text.cold .text.cold.*)
+		*(.text.DMA_DeInit .text.DMA_MuxChannelConfig)   /* SDK, called by Dma::setup at the start only */
 		*(.text.unlikely .text.unlikely.*)
 		*(.rodata.cold .rodata.cold.*)
 		*(.rodata.str1.* .rodata.*.str1.*)   /* every string literal: only printed, never timed */
@@ -117,11 +119,19 @@ SECTIONS
 		   parsing), the clock readers (main() once, Clock::verify). __divdi3 stays in ITCM: Acq::takeCurrent. */
 		*libgcc.a:_udivdi3.o(.text .text.*)
 		*libgcc.a:_umoddi3.o(.text .text.*)
+		*libg_nano.a:lib_a-strcmp.o(.text .text.*)   /* the console's words only */
 		*libg_nano.a:lib_a-strtol.o(.text .text.*)
 		*libg_nano.a:lib_a-strtoul.o(.text .text.*)
 		*libg_nano.a:lib_a-atoi.o(.text .text.*)
 		*libg_nano.a:lib_a-ctype_.o(.rodata .rodata.*)
 		*(.text.SystemAndCoreClockUpdate .text.RCC_GetClocksFreq)
+		/* SDK setup calls: only begin() of a module calls them */
+		*(.text.SPI_Init .text.SPI_StructInit .text.SPI_NSSInternalSoftwareConfig .text.SPI_I2S_DMACmd)
+		*(.text.DAC_Init .text.DAC_StructInit .text.DAC_Cmd .text.DAC_GetDataOutputValue)
+		*(.text.GPIO_EXTILineConfig .text.DMA_DeInit .text.DMA_MuxChannelConfig .text.RCC_PIPECmd .text.RCC_UTMIcmd .text.RCC_USBSSPLLReferConfig)
+		*libg_nano.a:*strrchr.o(.text .text.*)
+		*libg_nano.a:*strstr.o(.text .text.*)
+		*(.text._ZN7SoftDiv5parse* .text._ZZN7SoftDiv5parse*)   /* strtoul, strtol: console arguments */
 		. = ALIGN(4);
 		PROVIDE(_flashcode_end = .);
 	} >FLASH AT>FLASH
@@ -141,12 +151,10 @@ SECTIONS
 		KEEP(*(SORT_NONE(.vector_handler)))
 		*(.text)
 		*(.text.*)
-		*(.rodata)
-		*(.rodata*)
-        *(.sdata2.*)
 		*(.glue_7)
 		*(.glue_7t)
 		*(.gnu.linkonce.t.*)
+		*(.itcm.const)		/* const data that is read a lot and does not fit in DTCM */
 		. = ALIGN(4);
         PROVIDE(_highcode_vma_end = .);
     } >RAM_CODE AT>FLASH
@@ -231,21 +239,59 @@ SECTIONS
       PROVIDE(_highcode_vma_end1 = .);
 	} >RAM_CODE AT>FLASH
 
-	.dalign :
+	/* Data that found no room in DTCM: the packed logic lines (board/Logic.cpp). CPU only, 32-bit writes.
+	   Not zeroed: a word is read only after it was written. */
+	.itcmdata (NOLOAD) :
 	{
 		. = ALIGN(4);
+		*(.itcmdata .itcmdata.*)
+		. = ALIGN(4);
+	} >RAM_CODE
+
+	/* At the very start of DTCM, so its address stays: kept over a reset, never zeroed (board/Retain). What V5F writes every
+	   model step lives here and not in RETAIN: it keeps a 1 ms write off the shared bus. */
+	.dtcmkeep (NOLOAD) :
+	{
+		. = ALIGN(4);
+		*(.dtcmkeep .dtcmkeep.*)
+		. = ALIGN(4);
+	} >RAM
+
+	/* Next in DTCM: keeps the small data, and with it the window of the global pointer, 16 KB away from the end of .highcode.
+	   Next to it, the linker makes addresses there gp-relative while the code is still large and moves them out of reach as it
+	   shrinks ("truncated to fit", 12-22). Not zeroed: only receive rings, which hold nothing until their connection writes. */
+	.dtcmfirst (NOLOAD) :
+	{
+		. = ALIGN(4);
+		*(.dtcmfirst .dtcmfirst.*)
+		. = ALIGN(4);
+	} >RAM
+
+	.dalign :
+	{
+		. = ALIGN(8);
 		PROVIDE(_data_vma = .);
 	} >RAM AT>FLASH
 
 	.dlalign :
 	{
-		. = ALIGN(4);
+		. = ALIGN(8);
 		PROVIDE(_data_lma = .);
 	} >FLASH AT>FLASH
 
+	/* Const data of the RAM code: zero wait in DTCM as in ITCM (RM 1.2.1, the core's data area), and ITCM is the short one.
+	   The startup copies it with .data: it must stay between .dalign and .data. */
+	.dconst :
+	{
+		. = ALIGN(8);
+		*(.rodata)
+		*(.rodata*)
+		. = ALIGN(8);
+	} >RAM AT>FLASH
+
 	.data :
 	{
-		. = ALIGN(4);
+		. = ALIGN(8);
     	*(.gnu.linkonce.r.*)
     	*(.data .data.*)
     	*(.gnu.linkonce.d.*)
@@ -288,6 +334,15 @@ SECTIONS
         . = . + __stack_size;
         PROVIDE( _eusrstack = .);
     } >RAM
+
+	/* Port 80 rings (net/Services.cpp PA_V5FNET): DTCM has no 40 KB left. Not zeroed: a ring holds nothing
+	   until its connection writes it. */
+	.v5fnet (NOLOAD) :
+	{
+		. = ALIGN(4);
+		*(.v5fnet .v5fnet.*)
+		. = ALIGN(4);
+	} >V5FNET
 
 	.noinit (NOLOAD) :
 	{

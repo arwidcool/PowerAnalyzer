@@ -46,6 +46,11 @@ bool lend(Hook onPark, uint8_t lenderCs);   /* true = bus idle, now lent */
 void unlend();                              /* bus back; a parked transfer starts now */
 bool lent();
 bool parked();
+const uint8_t *toSlot(Hook onDone);   /* the parked write goes through DacSlot: its bytes. nullptr = none. onDone at ch4's end */
+void slotBack();                      /* not sent: parked again */
+bool inSlot();                        /* a write is in DacSlot, or waits for its period there */
+bool claim();                         /* nobody starts a transfer until release(). false = one runs or waits */
+void release();
 void runParked(Hook onDone);                /* ISR-safe: send the parked transfer, onDone() after it */
 
 uint32_t transfers();

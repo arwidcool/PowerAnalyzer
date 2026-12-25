@@ -28,6 +28,9 @@ uint32_t    s_codeMs;
 bool        s_have;
 uint32_t    s_convs;
 uint32_t    s_timeouts;
+uint8_t     s_turn;              /* conversion in the round of CFG_CHIP_T_EVERY; the last two: chip temperature */
+uint16_t    s_tN;
+uint32_t    s_tSum, s_tMean, s_tMs;   /* codes; the mean x 256 and when it was complete */
 
 uint32_t mvOf(uint16_t code)
 {
@@ -43,13 +46,38 @@ void down(const char *why)
 
 void start()
 {
+    s_turn       = (uint8_t)((s_turn + 1u) % CFG_CHIP_T_EVERY);
+    ADC1->RSQR3  = s_turn < CFG_CHIP_T_EVERY - 2u ? CFG_PUMP_ADC_CH : CFG_CHIP_T_CH;
     ADC1->STATR  = ~(uint32_t)ADC_EOC;             /* RW0: writing 0 clears EOC only */
     ADC1->CTLR2 |= ADC_SWSTART;                    /* another bit changes: ADON rewrite starts nothing (RM 11.3.3) */
     s_t0Us       = micros();
     s_st         = St::Conv;
 }
 
+void chipCode(uint16_t code)
+{
+    if (s_turn != CFG_CHIP_T_EVERY - 1u) {
+        return;   /* the first of the two: the sampling capacitor still comes from the pump's voltage */
+    }
+    s_tSum += code;
+    if (++s_tN >= CFG_CHIP_T_N) {
+        s_tMean = s_tSum / (CFG_CHIP_T_N / 256u);
+        s_tSum = s_tN = 0u;
+        s_tMs  = millis();
+    }
+}
+
 }  // namespace
+
+PA_COLD bool PumpMon::chipMilliC(int32_t &mc)
+{
+    if (s_tMean == 0u || msSince(s_tMs) > CFG_LIVE_MAX_AGE_MS * 20u) {
+        return false;
+    }
+    const uint32_t uv = (uint32_t)(((uint64_t)s_tMean * CFG_VREF_UV) >> (CFG_PUMP_ADC_BITS + 8u));
+    mc = 25000 + ((int32_t)CFG_CHIP_T_V25_UV - (int32_t)uv) * 1000 / CFG_CHIP_T_UV_C;
+    return true;
+}
 
 PA_COLD Ladder::Status PumpMon::begin()
 {
@@ -63,21 +91,22 @@ PA_COLD Ladder::Status PumpMon::begin()
 
     ADC1->CTLR2   = 0u;                                          /* ADON 0: powered down while configured */
     ADC1->CTLR1   = 0u;                                          /* independent, x1 gain, no buffer, no scan */
-    ADC1->SAMPTR1 = ((uint32_t)CFG_PUMP_ADC_SMP << CFG_PUMP_ADC_SMP_SHIFT) | CFG_ADC_SAMPTR1_CALSMP;
+    ADC1->SAMPTR1 = ((uint32_t)CFG_PUMP_ADC_SMP << CFG_PUMP_ADC_SMP_SHIFT) | ((uint32_t)CFG_PUMP_ADC_SMP << CFG_CHIP_T_SMP_SHIFT) |
+                    CFG_ADC_SAMPTR1_CALSMP;
     ADC1->AUX     = 0u;                                          /* ADC_SMP_SEL15 0: 111 = 239.5 cycles */
     ADC1->RSQR1   = 0u;                                          /* L = 0: one conversion */
     ADC1->RSQR3   = CFG_PUMP_ADC_CH;                             /* SQ1 = IN15 */
     ADC1->CTLR2   = CFG_ADC_CTLR2_LP | CFG_ADC_CTLR2_CAL_AUTO | CFG_ADC_CTLR2_CAL_VOL | CFG_ADC_EXTSEL_SWSTART |
-                  ADC_EXTTRIG | ADC_ADON;                        /* power on; tSTAB before calibration */
+                  ADC_EXTTRIG | ADC_TSVREFE | ADC_ADON;          /* power on; tSTAB before calibration */
     s_t0Us = micros();
     s_have = false;
     s_st   = St::Stab;
     return Ladder::WAIT;
 }
 
-void PumpMon::task()
+/* At the start only */
+PA_COLD static void calStep(uint32_t dt)
 {
-    const uint32_t dt = micros() - s_t0Us;
     switch (s_st) {
     case St::Stab:
         if (dt >= CFG_PUMP_ADC_STAB_US) {
@@ -103,11 +132,28 @@ void PumpMon::task()
             down("CAL never cleared");
         }
         break;
+    default:
+        break;
+    }
+}
+
+void PumpMon::task()
+{
+    const uint32_t dt = micros() - s_t0Us;
+    switch (s_st) {
+    case St::Stab:
+    case St::RstCal:
+    case St::Cal:
+        calStep(dt);
+        break;
     case St::Idle:
         start();
         break;
     case St::Conv:
-        if ((ADC1->STATR & ADC_EOC) != 0u) {
+        if ((ADC1->STATR & ADC_EOC) != 0u && s_turn >= CFG_CHIP_T_EVERY - 2u) {
+            chipCode((uint16_t)(ADC1->RDATAR & CFG_PUMP_ADC_MAX_CODE));
+            start();
+        } else if ((ADC1->STATR & ADC_EOC) != 0u) {
             s_code   = (uint16_t)(ADC1->RDATAR & CFG_PUMP_ADC_MAX_CODE);   /* right aligned */
             s_codeMs = millis();
             s_have   = true;

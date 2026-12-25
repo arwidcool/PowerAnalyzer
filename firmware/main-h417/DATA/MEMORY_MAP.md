@@ -22,10 +22,9 @@ Facts that decide placement:
   from flash into ITCM (V5F) or shared SRAM (V3F) at boot by the WCH startup and runs from there. [V] (RM 1.2.1,
   `startup_ch32h417_v5f.S` "Load highcode")
 - **Flash can still run code** (CODE region is RWX, RM Table 4-1). <!-- opt5 --> The cold code in `.flashcode` runs
-  from flash, uncached (opt5, `reports/OPT-V5F-memory-report.md`). **The V5F has no cache CSRs:** CACHE_STRTG_CTLR
-  (0xBC2) and OPCACHE_CTLR (0xBD0), listed in RM 4.2.3, trap as illegal instructions (F28 12-15: core lock-up, chip
-  reset loop) [V]. Never write them. Boot with cold code from flash: 38.9 ms at 400/200 (F28) [V]. The V3F has no
-  cache.
+  from flash through the V5F's 32 KB instruction cache, on since 12-24: 20 rounds of test code 223 us without it, 1 us with
+  it [V]. CACHE_STRTG_CTLR (0xBC2) and OPCACHE_CTLR (0xBD0) are machine-only: `pa_cache_set` writes them by an ecall.
+  Written from `main()` they trap and the chip resets in a loop (F28 12-15) [V]. Tables in flash are not cached. No V3F cache.
 - **Flash wait states** are the V3F's: its SystemInit sets `FLASH_ACTLR.SCK_CFG` = 01 (HCLK/2) for HCLK 100 MHz,
   RM 46.4.1 "HCLK <= 150 MHz" [V, SDK source]. The 400/200 default (`PA_HCLK_200` = 1, owner 12-15; fallback env `main_v3f_100`) sets 10
   (HCLK/4) before FPRE goes to 2: the flash clock stays 50 MHz, and `Clock::verify` checks SCK_CFG
@@ -34,6 +33,8 @@ Facts that decide placement:
 - **V5F to shared SRAM** runs at HCLK (100 MHz; 200 MHz with `PA_HCLK_200`), so at least 4 (2) V5F cycles per access [I]. V5F hot data stays in DTCM.
 - **DMA reaches ITCM and DTCM** (`DMA_itcm_mode`, `DMA_dtcm_mode`, reset read+write, RM ~line 5971). [V on the
   board: SPI2 and I2C4 DMA buffers in DTCM, 511 495 transfers, 0 errors, F27 12-14]
+- **Who goes first in the DTCM**: `dtcm_rr_mode`, CSR 0xBC5 bits 19:18 (RM 4.2.3.12), stays at its reset value 3. 0 (DMA before the core)
+  made no difference to the DAC slot's slips [V 12-24].
 - **Flash erase**: standard mode 8 KB pages at DBMODE=1, 4 KB at DBMODE=0; fast mode 64 KB or 32 KB blocks,
   256-byte page writes (RM 46.2.1). Which DBMODE our chips have: [HW],
   read `R32_FLASH_CFGR0`.
@@ -45,15 +46,18 @@ Facts that decide placement:
 | Flash, update loader | 0x00000-0x01FFF | 8 KB | 3.5 KB (43.8 %) | 4.5 KB | `src/loader`, written only by the programmer, runs from shared SRAM 0x20100000 |
 | Flash, image record | 0x02000-0x020FF | 256 B | 64 B | | sizes, CRCs and version of both images (`include/boot_map.h`) |
 | Flash, V3F image | 0x02100-0x1FFFF | 119.75 KB | 24 KB (20.0 %) | 96 KB | |
-| Flash, V5F image | 0x20000-0x5FFFF | 256 KB | 133 KB (52.1 %) | 123 KB | of it 80 KB cold code and all strings that run and stay there (`.flashcode`, opt5) |
-| Flash, unassigned | 0x60000-0xEFFFF | 576 KB | 0 | 576 KB | free for calibration, settings, logs |
+| Flash, V5F image | 0x20000-0x7FFFF | 384 KB | 232 KB (60.5 %, 12-23) | 152 KB | end 0x60000 before 12-23; of it 123 KB cold code and all strings that run and stay there (`.flashcode`, opt5) |
+| Flash, unassigned | 0x80000-0xEFFFF | 448 KB | 0 | 448 KB | free for calibration, settings, logs |
 | ITCM, V5F code | RAM_CODE (v5f) | 128 KB | 52 KB (41.0 %) | 76 KB | hot only: Acq, RangeCmp, UsbPd, Ads1115, network stack, Fmt, DisplayLink, ISRs |
 | DTCM, V5F data | RAM (v5f) | 255 KB | 212 KB (83.2 %) | 43 KB | S12 acquisition 88 KB (below), Ethernet 12-16: stream send ring 32 KB (`s_netStreamTx`), frame buffers 24 KB, connections; debug UART TX 8 KB, USB 6.5 KB |
 | Shared, V3F code | RAM_CODE (v3f) | 64 KB | 22 KB (34.9 %) | 42 KB | Frame, Gfx, Home, Panel, SdCard, Play |
-| Shared, V3F data | RAM (v3f) | 447 KB | 357 KB (79.8 %) | 90 KB | SD clip ring 240 KB (`s_playRing`, 12-16, 27 ms of 30 fps), band buffers 60 KB, font pack 48 KB |
-| Shared, RETAIN | 0x2017FD00 | 496 B | 332 B | | kept over resets |
+| Shared, V3F data | RAM (v3f) | 407 KB (12-21: 40 KB to V5FNET) | 368 KB (90.5 %) | 39 KB | SD clip ring 240 KB (`s_playRing`, 12-16, 27 ms of 30 fps), band buffers 60 KB, font pack 48 KB, web card I/O 8.1 KB (`s_io`) + FatW 2.5 KB (`s_work`) |
+| Shared, V5FNET | 0x20175D00 | 40 KB | 40 KB (100 %) | 0 | V5F port 80 rings (12-21, NOLOAD, CPU only): 4 x 2 KB receive, 4 x 4 KB send, 16 KB `/ws/stream` send ring |
+| Shared, RETAIN | 0x2017FD00 | 496 B | 328 B | 168 B | kept over resets: boot count, faults, last trap. Written at events only, never in a rhythm |
+| DTCM, `.dtcmkeep` | 0x200C0300 | in the 255 KB | 316 B | | kept over resets, never zeroed: learned zero, capacitor model (92 B), learned voltage drift (184 B, 12-23). Written every 1 ms, so off the shared bus. V5F itself is locked out of 0x60000000 to 0xDFFFFFFF (`DUAL_CORE.md`) |
+| DTCM, `.dtcmkeep`: `s_keep` (Watchdog) | next to it | in the 255 KB | 12 B | | last main loop task and where it was held, for the start after a watchdog reset (12-24). Whole watchdog: ITCM 0.5 KB, DTCM 40 B, V5F flash 2.1 KB, V3F code 76 B |
 | Shared, loader request | 0x2017FEF0 | 16 B | 8 B | | `update` asks the loader to stay; survives a reset |
-| Shared, MAILBOX | 0x2017FF00 | 256 B | 232 B | | cross-core interface, layout "PA57" (12-21: panel status 16 B, SD file 8 B) |
+| Shared, MAILBOX | 0x2017FF00 | 256 B | 236 B | | cross-core interface, layout "PA59" (12-21: panel status 16 B, SD file 8 B, web card I/O address 4 B; PA59: `SharedSdIo` queue fields, same size) |
 
 PlatformIO's "RAM" bar adds code and data together. <!-- opt-v3f --> Shared SRAM in all 12-16: 74.2 % (388,984 B), of it 240 KB the clip ring. Before it 26.3 %, and
 75.8 % before the V3F display pass (`reports/OPT-V3F-display-report.md`).
@@ -65,7 +69,7 @@ PlatformIO's "RAM" bar adds code and data together. <!-- opt-v3f --> Shared SRAM
 | `s_acqRx` | 32 KB | DMA1 ch8 (SPI2 RX) | 16384 frames, 20 ms at 800 kSPS, circular; ALLOW_RAM |
 | `s_acqTx` | 32 KB | V5F (plan), read by DMA1 ch7 (TIM4 CC1) | one CFG word per frame, circular; ALLOW_RAM |
 | `s_acqFlags` | 16 KB | V5F reader | channel and valid/drop/blank per frame, for `log` |
-| `s_acqLog` | 8 KB | V5F, `log <n>`, `log trip` | 2048-sample snapshot, printed line by line. A short guard trip keeps every 7th frame of the last 18 ms here |
+| `s_acqLog`, `s_logFl` | 4 KB, 2 KB | V5F, `log <n>`, `log trip` | 2048-sample snapshot, printed line by line. A short guard trip keeps every 7th frame of the last 18 ms here |
 
 Smaller rings cost samples on a slow pass: the reader must stay within 16384 - 512 - 4 - 2048 frames (about
 17 ms) of the DMA or it skips ahead (FAULT_ACQ 4). Halving both rings saves 32 KB and leaves about 7 ms.
@@ -82,25 +86,27 @@ scheduling jitter would cost frames. `s_acqTx` must match the RX ring: the reade
 | USART2 RX ring, TX frame, state | DTCM | 256 + 36 B + state | RX ring circular on DMA2 ch3 |
 | Trigger capture ring | DTCM | 128 B | 32 x u32, DMA2 ch4. All S17 + S18 data: +584 B DTCM |
 | Mailbox `keys` block | shared SRAM | 18 B | |
-| Link v2 and panel update (12-21) | ITCM | `PanelLink::task` 2120 B with the update steps and the CRC32 inlined | runs every pass; frame handling, console and settings are `PA_COLD` |
+| Link v2 and panel update (12-21) | ITCM | `PanelLink::task` 0.9 KB | runs every pass; frame handling, console, settings, the update steps and what is sent on a change are `PA_COLD` (12-24) |
 | Link TX frame | DTCM | 137 B (was 36) | one update DATA frame: 128 B + offset |
 | Panel image for the update | V3F clip ring (`Play::ring()`), shared SRAM | up to 56 KB of the 240 KB, no buffer of its own | `v3f/SdFile`: held from `panel update` to its end; V5F reads it in place |
 | `SdFile` sector buffer | V3F data | 512 B | |
 | Whole build 12-21 | | ITCM 64.1 %, DTCM 84.3 %, V5F flash 69.7 %, V3F code 36.6 %, V3F data 79.9 % | `size_budget` PASS |
 
-SCPI lookup (12-17): `kCmds` with its texts and `find`, `match`, `node`, `split`, `ScpiDev::fault` are `PA_HOT`, in RAM. From flash one query held the main loop up to 10 ms [V].
+SCPI lookup (12-17): `kCmds` (96 commands, 5.0 KB since 12-22) with its texts and `find`, `match`, `node`, `split`, `ScpiDev::fault` are `PA_HOT`, in RAM. From flash one query held the main loop up to 10 ms [V].
 
 Auto-zero and SD test (12-17): `SharedDisp` holds the card's start log (`sd_rsp`, `sd_fg`, `sd_lines`) and `sd_test`, the address of the debug image's `SdTestRes` in V3F RAM; `SharedLive.out_frac` is the current's nA part. `zl[1][63]` and `zl[2][63]` of the calibration record hold the MID and HIGH no-load reference. The SD test uses the clip player's 240 KB ring, no buffer of its own.
 
 `PA_COLD` (`include/pa_cold.h`, section `.text.cold`) marks code that is not an interrupt or per-frame work. Since
 opt5 it runs from flash (`.flashcode`, rule 2). Logic and PanelLink `task()` and the link scheduler are hot again.
-DMA2 ch1 display (V3F), ch2/ch3 panel UART, ch4 trigger, ch5 range trip (F20); ch6-ch8 free. DMA1 ch1-ch8 are all taken.
+DMA2 ch1 display (V3F), ch2/ch3 panel UART, ch4 trigger, ch5 range trip (F20), ch6 its window of 4, ch7/ch8 logic lines in the
+stream (`Logic`, only while listening). None is free. DMA1 ch1-ch8 are all taken. TIM4 CC1 asks for each acquisition frame, CC2 and CC3 for the logic words.
 
 ### VSET ramp (V5F, added 12-16)
 
 | Item | Where | Note |
 |---|---|---|
 | TIM2 | peripheral, update interrupt | one ramp step per 100 us, only while VSET moves. `Setpoints.cpp`, ITCM, no buffer |
+| TIM5 | peripheral, update interrupt | every 25 us, always on: damping of CC mode (`Setpoints.cpp`, `CcDamp.h`, `Acq::outNewest`), all ITCM, no buffer, no divide (12-23) |
 
 ### F20 range trip (V5F, added 12-16)
 
@@ -131,26 +137,85 @@ DMA2 ch1 display (V3F), ch2/ch3 panel UART, ch4 trigger, ch5 range trip (F20); c
 
 The USBPD DMA address register holds 21 bits (RM 24.2.17); DTCM 0x200C0000 is inside that window. That the
 USBPD master reaches DTCM is [I] (RM: the DMA bus reaches the TCMs), check at S15.3 (`pd` rx count).
+### Capacitor creep model (V5F, `board/CreepLogic.h`, 12-22)
+
+60 fitted units since 12-22 14:44 (`CreepFit.h`, generated). State 364 B in DTCM (`CapModel` `s_c`), 92 B of it kept over a reset in `.dtcmkeep` (units of 2.5 s and slower, upper 16 bits each). `s_netRx` (16 KB, `.dtcmfirst`, not zeroed) is first in DTCM: it keeps the window of `__global_pointer$` (0x800 past .data) away from the end of `.highcode`, where the linker made addresses gp-relative and then moved them out of reach ("truncated to fit").
+
+Reader `board/CapRead.h` (12-22 06:39): ring of the last 32 model steps in DTCM (`CapModel` `s_rd`), so a reading can take OUT+ from 4 ms on both sides of its ends. No filter on the current. The low-pass and the step tracker are gone. Build: ITCM 78.5 %, DTCM 88.2 %.
+Disturbed state watch (12-23): `board/Disturb`, `s_l` in DTCM, 72 B, no buffer: it takes the difference of the running totals `Acq` already keeps per channel. `task()` runs every pass from ITCM, 0.8 KB; message and console part in flash.
+
 ### S14 calibration and settings (EEPROM BL24C32, 4 KB, I2C4 0x50)
 
 | EEPROM address | Size | What |
 |---|---|---|
 | 0x100 and 0x500 | 612 B + 16 B header each | calibration, copy 0 and copy 1 (`board/Cal`, `Store`) |
-| 0x980 and 0x9C0 | 8 B + 16 B header each | user settings, copy 0 and copy 1 (`board/Settings`) |
+| 0x980 and 0x9C0 | 16 B + 16 B header each | user settings, copy 0 and copy 1 (`board/Settings`) |
 | 0x900 and 0x940 | 16 B + 16 B header each | panel settings: theme, LED brightness, buzzer, fan (`board/PanelLink`, 12-21) |
 | 0xA00 and 0xC20 | 514 B + 16 B header each | output voltage table, one point per 256 DAC codes (`Cal::s_vt`, `cal vt`) |
 | 0xE40 and 0xEE0 | 140 B + 16 B header each | slow ADC readback line and table, one point per 0.262 V (`Cal::s_at`, `cal at`) |
 | 0x400 and 0x800 | 140 B + 16 B header each | fast ADC readback table, one point per 0.262 V (`Cal::s_lt`, `cal lt`) |
-| 0x4A0 and 0x8A0 | 28 B + 16 B header each | output capacitor model: 7 soaking branches in nF and the capacitor in 10 nF (`Cal::s_ct`, `cal cap`) |
+| 0x4A0 and 0x8A0 | 48 B + 16 B header each (to 0x4DF and 0x8DF) | output capacitor model: 8 soaking branches up and down in nF and the capacitor in 10 nF (`Cal::s_ct`, `cal cap`) |
 | 0x380 and 0x780 | 112 B + 16 B header each (55 points, the slot is full) | LOW zero fine table: 1 nA per zero-load point, from long means of the shown current up and down (`Cal::s_zf`, `cal zf`) |
 | 0x000 and 0x080 | 112 B + 16 B header each | LOW zero arch table: sag and skew of each segment between zero-load points, 4 nA units (`Cal::s_za`, `cal za`) |
-| 0xFD0-0xFFF | 48 B | S19 test area (`eeprom test`) |
+| 0x920 and 0x960 | 16 B + 16 B header each (slot full) | set at the front panel: voltage, limits, range, sense, discharge, short guard, trigger (`v5f/PanelUi` `s_sv`, 12-23) |
+| 0xF80 and 0xFC0 | 48 B + 16 B header each (slot full) | front panel sweep, 12 steps of 4 B (`v5f/PanelUi` `s_swImg`, 12-23) |
+| 0x4E0-0x4FF | 32 B, one page | S19 test area (`eeprom test`), was 0xFD0 up to 12-23: older firmware's `eeprom test` writes into the sweep. Free page of 32 B: 0x8E0 |
+| 0x9A0, 0x9E0 | 32 B each | limits set by the PC (`PanelUi` Limits: longest discharge, VOLT:MAX, CURR:MAX, CURR:PROT and its delay, software auto-range; last byte since 12-24 "at the limit" and its delay, 0 in older records = Hold), two copies, since 12-23 |
 
 RAM: `s_buf` 640 B (one record image), `Cal::s_d` 612 B, `Cal::s_vt` 514 B, `Cal::s_at` and `s_lt` 140 B each, `Cal::s_zf` 106 B, `Cal::s_za` 112 B, `Eeprom` and `Store` state about 200 B: DTCM about 1.5 KB.
 Zero-load points: 43 of 64, closer from 2.4 to 5 V, 3.28 and 3.30 V on each side of the LOW jump (`zlPoints`, `cal pts`, 42 B cold table).
 
 Code: about 2 KB hot (line maths, zero-load lookup, EEPROM and store steps) and about 8 KB cold (console, guided
 steps, report text, boot load), marked `PA_COLD` (`include/pa_cold.h`): in flash since opt5 (rule 2).
+### Web server: port 80, WebSockets, app update (net/Http, added 12-21)
+
+| What | Where | Size | Note |
+|---|---|---|---|
+| `s_webRx` | V5FNET (shared SRAM) | 8 KB | 4 x 2 KB receive rings, one per port 80 connection (`CFG_WEB_SLOTS`, `CFG_WEB_RX`) |
+| `s_webTx` | V5FNET | 16 KB | 4 x 4 KB send rings (`CFG_WEB_TX`) |
+| `s_webWsTx` | V5FNET | 16 KB | lent to the one `/ws/stream` connection (`Net::setTx`), 2 PAS1 frames with their WebSocket headers |
+| Connections, `/ws/scpi` sessions, update state | DTCM | +8.9 KB | 4 x connection (request line 128 B, frame decoder), 2 x SCPI session, WebUpdate (file list of 32, answer) |
+| `s_io` (SharedSdIo) | V3F data | 8.1 KB | the request, the result and the 8 KB data buffer of one card operation (`CFG_WEB_IO_BYTES`); V5F reads and writes it by the turn rule (DUAL_CORE.md 0) |
+| `s_work` | V3F data | 2.5 KB | FatW sector cache, 4 blocks and one zero block. On a 512 B line, so no block crosses a 64 KB line |
+| `s_back` | V3F data | 0.5 KB | SdIo: a single block just written, read back to compare |
+| lent send ring | V3F clip ring, last 64 KB (0x20155300) | 64 KB (`CFG_NET_LOAN`), borrowed | the app stream's bytes the PC has not confirmed, while no clip plays. V3F offers it in `SharedDisp.net_ring`, V5F says in `SharedLive.ring_used` that it has it; a clip waits until it is back (12-23) |
+| upload pages | V3F clip ring | 2 x 64 KB, borrowed | file data taken from V5F and not yet on the card (`SdIo`, 12-23) |
+| `s_away` | V3F data | 0.5 KB | SdCard: where the SD controller points between a transfer and a write. First in .bss. Never the buffer of a write: SdCard::write refuses its 64 KB page |
+| HTTP, WebSocket, update, SHA-256 | ITCM | +12.9 KB | hot: called every pass. SHA-1, the request routes and the update steps that run once a request: `PA_COLD` |
+| FatW, SdIo | V3F code | +9.8 KB | |
+
+Review follow-up 12-21 (build `D:/pio-build/web-agent/build4.log`): ITCM +2.0 KB (block reads, store queue, stall
+limits, card wait), DTCM +0.2 KB (per-connection wait and stall state, queue of 6), V3F code +0.2 KB, `s_io` the same
+8256 B (the new fields use its padding). No new buffer.
+
+Clip upload 12-22 (`PUT /api/file/<NAME>.PAV`): no new buffer, it streams through `s_webRx` and `s_io`. Whole image after it: ITCM
+103,048 B (78.6 %), V5F flash 210,864 B (80.4 %), V3F code unchanged. With the read-back and the SD fix (FP.33): ITCM 103,272 B (78.8 %), V5F flash 211,188 B (80.6 %), V3F code 34,188 B (52.2 %). Intro at power-on (FP.38): no new buffer, images V3F 36,096 B, V5F 211,456 B.
+
+V5FNET: the CPU only touches these rings (the Ethernet DMA reads `s_ethTx`), so the zero-wait DTCM is not needed, and
+DTCM had 41 KB left. The V3F data region lost the same 40 KB (V3F RAM now ends at 0x20175D00).
+
+### Front panel screens (v5f/PanelUi, display/PanelScreen, 12-22)
+
+| What | Where | Size | Note |
+|---|---|---|---|
+| `SharedUi` (`include/shared_ui.hpp`) | V3F data | see `size_budget` | state from V5F to the display by seqlock, commands back through a ring of 8 |
+| `s_win`, `s_full` (CapModel) | DTCM | 352 B | the 100 ms window being summed and the closed one |
+| `PanelUi`, `takeWindow` | ITCM | about 4 KB | every pass. Key actions and console: `PA_COLD` |
+| `s_fast`, `s_mid`, `s_slow` (PanelData) | V3F data | 15.4 KB | graph: 100 x 0.1 s, 300 x 0.2 s, 240 x 2.5 s, 24 B a point |
+| `s_curve`, `s_item`, `s_was`, `s_pool` | V3F data | 9.6 KB | what is drawn now, so only changes go to the display |
+| `s_fine` (PanelData) | V3F data | 4.7 KB | 10 s graph at the panel's refresh: 400 x 25 ms, lowest and highest of the 1 ms steps, 12 B a point (12-23) |
+| `s_new` (PanelScreen) | V3F data | 1.1 KB | the new graph line, compared with the drawn one (12-23) |
+| `SharedUi::ms`, `SharedUi::disp` | V3F data | 0.5 KB | 64 of the measurement's 1 ms steps from V5F, one writer; frame times back, for `lcd te` (12-23) |
+| `.flashcode` (V3F) | V3F flash | | new in the V3F script: `PA_COLD` code runs from flash without a cache, key presses and the start only |
+
+Whole build 12-22 with it: ITCM 82.5 %, DTCM 88.8 %, V5F flash 83.9 %, V3F code 84.1 %, V3F data 97.0 % (12.5 KB free),
+V3F flash 49.9 %. V3F data: the stack goes into the free space, its deepest call chain is 0.9 KB (from the code, 12-22). Need room there: `s_mid` first (7.2 KB).
+
+Whole build 12-23, display at the panel's refresh (60 Hz): ITCM 101,540 B (77.5 %, +212 B), DTCM 92.6 %, V3F code 57,040 B (87.0 %, +1.5 KB),
+V3F data 412,324 B (98.9 %, 4.4 KB free, +6.7 KB). Start-only SDK pin, bus and DMA setup code and the FAT32 volume check moved to `.flashcode`, on both cores.
+V3F code over about 58.4 KB: the link fails with "relocation truncated to fit: R_RISCV_GPREL_I", long before the 92 % limit.
+Before shortening the code is over 64 KB, so the linker takes its end for data near `gp`. Move start-only code to `PA_COLD`.
+
 ### V5F: S16 USB 3.0 (board/Usb)
 
 | What | Where | Size | Note |
@@ -162,6 +227,42 @@ steps, report text, boot load), marked `PA_COLD` (`include/pa_cold.h`): in flash
 | Stream samples | none | 0 | the USB DMA reads `s_acqRx` and `s_acqFlags` in place |
 
 Build 12-14 S16 against the S12 base: ITCM +2512 B, DTCM +6844 B, V5F flash image +6444 B.
+
+### Space pass 12-23 (build on the tree of 12-23 05:11)
+
+| Region | Before | After | Free after |
+|---|---|---|---|
+| ITCM, V5F code | 118,656 B (90.5 %) | 98,844 B (75.4 %) | 32,228 B |
+| V5F flash image | 233,884 B (89.2 %) | 229,188 B (87.4 %) | 32,956 B |
+| DTCM, V5F data | 233,876 B (89.5 %) | 241,540 B (92.4 %) | 19,836 B, the stack is in it |
+| V3F code | 56,644 B (86.4 %) | 54,324 B (82.9 %) | 11,212 B |
+| V3F data | 405,620 B (97.3 %) | the same | 11,148 B, the stack is in it |
+
+With the CC mode and range change (TIM5) and the front panel code FP.47, tree of 12-23 07:58 (alone it is over the 92 % limit):
+
+| Region | Before (CC mode, ranges) | With both | Free after |
+|---|---|---|---|
+| ITCM, V5F code | 120,784 B (92.2 %) | 101,328 B (77.3 %) | 29,744 B |
+| V5F flash image | 236,864 B (90.4 %) | 234,008 B (89.3 %) | 28,136 B |
+| DTCM, V5F data | 234,124 B (89.6 %) | 241,956 B (92.6 %) | 19,420 B, the stack is in it |
+| V3F code | 56,644 B (86.4 %) | 55,516 B (84.7 %) | 10,020 B |
+| V3F data | 405,620 B (97.3 %) | 405,644 B (97.3 %) | 11,124 B, the stack is in it |
+
+Check of the page's site (net/HttpParse, in flash) and SD card taken out (v3f/SdCard), 12-23: ITCM 101,424 B (77.4 %), V5F flash 234,960 B (89.6 %), DTCM 242,100 B (92.6 %, 19,276 B for the stack), V3F code 55,852 B (85.2 %), V3F data unchanged.
+
+Uploads written behind (v3f/SdIo, 12-23): no new buffer. Two pages of 64 KB, each a whole 64 KB of RAM, lie in the clip ring (`Play::ring()`) while no clip, panel file or card test has it. The page never holds the block `SdCard` parks its DMA on. V3F code 54,452 B (83.1 %, was 57,360 B: the FatW operations that run once per file are in flash), V3F data, ITCM and DTCM the same.
+
+### V5F: logic lines in the sample stream (board/Logic, board/LogicTap.h, 12-23)
+
+| What | Where | Size | Note |
+|---|---|---|---|
+| `s_rawA`, `s_rawB` | DTCM | 2 x 512 B | port words by DMA2 ch7, ch8: 256 frames, a half lands every 160 us |
+| `s_lines` | ITCM, new section `.itcmdata` | 4 KB | four bits a pair for the 16384 frames of the acquisition ring. CPU only, written in 32-bit words, not zeroed. DTCM and V5FNET have no room |
+| `s_logic` (`Usb`) | DTCM | 1 KB | the lines of the USB frame in flight: the USBSS DMA is only proven on DTCM |
+| Interrupt, `Logic::task`, `Logic::stream` | ITCM | about 2.3 KB | 499 instructions a half for SPI and UART, 747 for I2C, no divide: every 160 us |
+| `DIG:` commands, set-up, console | flash (`PA_COLD`) | about 0.8 KB | |
+
+Cost: ITCM 6,460 B, DTCM 60 B (`log` holds 3 B a sample instead of 4, 2,048 B less), V5F flash 3,032 B. Whole build on the tree of 12-23 11:12 with the PC app's commands: ITCM 119,208 B (90.9 %), DTCM 14,620 B free, the stack is in it, V5F flash 260,768 B (66.3 % of 384 KB).
 
 ## 3. Placement rules (every agent, every change)
 
@@ -176,13 +277,27 @@ Build 12-14 S16 against the S12 base: ITCM +2512 B, DTCM +6844 B, V5F flash imag
    An interrupt waits for a running flash fetch, up to 2.5 us [V] (HW-26 26.52): `phyTask` and `slowTask` (Ethernet),
    `tee` (USB), `crc16` and `send` (panel), `sessTask` (HiSLIP) are in ITCM since 12-16, +1.6 KB. Strings are read from flash uncached (about
    16 cycles a word): fine for printing, never for a timed loop.
+   Const data that code in ITCM reads (tables, switch tables) goes to DTCM, section `.dconst`, by itself (12-23): zero
+   wait like ITCM (RM 1.2.1), and no table takes code room. A const array in a header is `inline constexpr`: plain
+   `constexpr` gives every file that uses it a copy of its own.
+   A request that runs only now and then but waits on every pass (`net/WebUpdate`): the request `PA_COLD`, its wait
+   checked from ITCM (`waiting()`), so nothing in flash is polled (12-23).
+   A `task()` that is idle nearly always keeps its check in ITCM and calls a `PA_COLD` function for the rest (12-24): the
+   battery step, discharge, self-test, zero sweep, EEPROM and store steps, the start of the MCU's own ADCs, scans of the ADS1115,
+   screenshot, panel link set-up and update, range holds by the comparators, a new connection, its request and its end, ARP,
+   ping, UDP, and what is printed and logged after a protection has acted. Never moved: what runs with interrupts off.
+   `python tools/irq_flash.py` finds flash code an interrupt or code with interrupts off can reach.
+   `-msave-restore` (`tools/extra_flags.py`, list `SMALL`): only files without an interrupt, a sample, a range, a guard,
+   a stream, USB, Ethernet or drawing.
 3. **V5F data, DMA buffers, capture rings**: DTCM. Zero wait for the core, DMA can reach it.
+   Exception (12-21): V5F buffers only the CPU touches and that are not timed may go to V5FNET (shared SRAM, 40 KB,
+   `__attribute__((section(".v5fnet")))`), now the port 80 rings.
 4. **V3F code and data**: the shared 512 KB. The V3F only runs the display.
    <!-- opt-v3f --> No screen copy: the display draws in bands into `s_band` (`CFG_LCD_BAND_PX`) and DMA sends
    them. A new screen is a scene function for `Frame::show`, never a buffer of its own.
 5. **Data both cores touch**: the mailbox only (`include/shared_mailbox.hpp`, `DATA/DUAL_CORE.md` section 0).
 6. **Fonts, images, help text**: the SD card, never an image (AGENTS.md flash budget).
-7. **Calibration, settings, logs kept over power-off**: the unassigned flash from 0x60000, whole erase pages, never
+7. **Calibration, settings, logs kept over power-off**: the unassigned flash from 0x80000 (`BOOT_APP_END`), whole erase pages, never
    inside an image range.
    Calibration and user settings are the exception (TEST-PLAN F16, owner): the BL24C32 EEPROM, two CRC32 copies each,
    map below. Logs and anything bigger go to the flash.
@@ -201,3 +316,20 @@ Build 12-14 S16 against the S12 base: ITCM +2512 B, DTCM +6844 B, V5F flash imag
 | 3 | DBMODE not read. The loader reads it itself and `usb_update.py info` prints the erase page | Sets flash size (960 or 480 KB), speed and erase page size |
 | 4 | Stacks are 2 KB per core, never measured | A stack overflow corrupts data silently. Needs a high-water check |
 | 5 | <!-- opt-v3f --> Done 12-15: font pack 48 KB for the 46.6 KB file | A bigger FONTS.BIN loads as "file too big": raise `CFG_FONT_PACK_MAX` with it |
+
+### Battery, sequence and the PC app's commands (V5F, added 12-22)
+
+| What | Where | Size | Note |
+|---|---|---|---|
+| `s_items` (SourceMode) | DTCM | 5 KB | 256 sequence steps of 20 B (`CFG_SEQ_STEPS`), read by the ramp interrupt |
+| `SourceMode::task` 0.2 KB (its step once per ms is `PA_COLD`, 12-24), `seqTick` 0.5 KB, the setpoint, stream and guard additions | ITCM | 2.9 KB | every pass, and TIM2 every 100 us while a sequence runs |
+| `SeqLogic::kWave` | ITCM | 66 B | the sine, read in the interrupt: not cold data |
+| `kCmds` | ITCM, `.itcm.const` | 2.5 KB, 2.9 KB less in DTCM | data RAM is short; read from RAM as before |
+| SCPI line, module state | DTCM | 1.6 KB | `CFG_SCPI_LINE` 384: the 21 value curve |
+| Handlers, `kPars`, clock and calibration text | flash, cold | +13 KB | run once a command |
+| `net/CardOps`, restart, factory reset, fault log, limit count, supply (12-23) | flash, cold | +3 KB | the only parts on every pass: one test of `CardOps::active()` and of the restart flags, and `LimitCount` per current reading |
+| `CcMark`, `CcTrim`: damping and limit correction in both modes (12-23) | ITCM, DTCM | 0.3 KB, 16 B | TIM5 every 25 us |
+| Whole build 12-23, tree of 10:31 | | ITCM 85.5 %, DTCM 94.4 % (14,760 B free with the stack in it), V5F flash 65.4 % (limit 92 %) | worst single command 0.4 ms of a loop pass, a battery step 15 us once per ms [counted, not measured] |
+
+`tools/extra_flags.py`: the files in `TEXT` keep their texts without padding (`-malign-data=natural`). A byte buffer that
+DMA uses in one of them needs `alignas(4)`. The files in `SMALL` have their switches as compares (`-fno-jump-tables`).

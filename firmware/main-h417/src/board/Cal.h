@@ -18,6 +18,10 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "board_config.h"
+
+#include "board/ZeroLine.h"
+
 #include "system/Console.h"
 #include "system/Ladder.h"
 
@@ -41,14 +45,52 @@ const int16_t *capNf();                                       /* CapLogic::kN br
 uint32_t isetReqUa(uint32_t wantUa);                         /* what to ask the ISET law for */
 int32_t  current(Rng r, int32_t raw, uint32_t outMv);        /* line, then minus the zero-load current at OUT+ */
 int32_t  currentUv(Rng r, int32_t raw, uint32_t outUv);      /* the same, OUT+ in uV: LOW's zero moves up to 10 nA per mV */
-void     autoZero();                                         /* starts it: measure the zero of every range, output off */
+int32_t  streamBaseNa(uint32_t outUv);                       /* stream header: LOW's offset less its zero (StreamCorr.h) */
+int32_t  streamTurn(uint8_t turn, uint32_t outUv);           /* ... and what else takes turns there, but Volts */
+void     autoZero(bool quick = false, bool user = false);   /* starts it: measure the zero of every range, output off. quick: one pass, LOW not waited for */
+bool zeroAsked();   /* one asked for by the user runs or waits: nothing else takes the source up */
 bool zeroing();   /* it runs: the sample stream must stay on */
+bool zeroFirst();   /* all three ranges have had their first auto-zero of this start */
+/* The Zero button with the output on: a reference, taken off what is SHOWN (display, MEAS?, stream) in every range. The
+ * limits, the protection and the range choice go by the current that really flows. Gone with another set voltage. */
+int32_t     refNa();              /* 0 without one, and with K1 open */
+bool        refOn();
+void        ownSet(uint8_t r, int32_t na);   /* a small zero taken in MID or HIGH: added to what that range alone has off */
+int32_t     ownNa(uint8_t r);
+void        zeroFine(const int32_t (&mid)[CFG_ZFINE_N], const int32_t (&high)[CFG_ZFINE_N], int32_t offUv);   /* ZeroSweep: what they still miss, nA */
+int32_t     levelNa(uint8_t r);                   /* the sweep's part of a range's zero */
+void        zeroTable(uint8_t r, uint16_t k, int32_t na);   /* this much more is taken off at a point of the table */
+uint16_t    zeroPoints(const uint16_t *&mv);
+bool        saveBusy();
+void        zeroWide(uint8_t r, int32_t na);   /* ZeroSweep: MID or HIGH miss this much */
+void        refSet(int32_t na);
+void        refClear();
+const char *zeroWhy();   /* the last full auto-zero: nullptr = done, else why it stopped */
 void zlJumpSee(int32_t na, uint32_t uv, bool low);   /* each CapModel step: reads the INA's state near 3.29 V from LOW */
+int32_t zeroLineNa(uint32_t mv);             /* LOW: level and slope of the last ZeroSweep, with the live zero */
+void zeroLineSet(const ZeroLine::Line &l, uint8_t n);   /* n over 1: the mean of n lines. Takes the live zero of LOW in: starts at 0 again */
 void zeroLearn(uint8_t r, int32_t errNa, uint32_t mv);   /* each quiet CapModel step with K1 open, one range only: the error, true current 0 */
 void zeroAdd(uint8_t r, int32_t na);   /* manual zero: this much more is taken off in range r from now on */
 /* each CapModel step: the mean of all its samples; low: only LOW ones; uv: OUT+; calm: the capacitor gives nothing back */
 void zeroStep(int32_t na, bool low, uint32_t uv, bool calm);
 bool     zeroKnown(Rng r);                                   /* the zero-load table of this range was measured */
+
+/* The guided points of 'cal step' and 'cal dmm', for SCPI. nullptr = done, else why not */
+struct Guide {
+    uint8_t     state;     /* 0 idle, 1 reads, 2 waits for the meter, 3 first point in, waits for the other one */
+    const char *item;      /* "none", or a guideItem() */
+    uint8_t     point;     /* from 1 */
+    int32_t     micro;     /* what the unit reads there now, V or A x 1e6 */
+    bool        unsaved;
+    uint32_t    date;      /* yyyymmdd of the stored calibration, 0 = none */
+    uint16_t    zeros;     /* points of the zero table */
+};
+const char *guideItem(uint8_t i);                    /* 0 vset, 1 ldo, 2 ads0, 3 ads1, 4 low, 5 mid, 6 high, 7 iset; nullptr past the end */
+const char *guidePoint(uint8_t item, uint8_t n);     /* takes the unit's reading, or sets the output for it */
+const char *guideValue(uint32_t v);                  /* the meter: uV, or for a current nA */
+const char *guideSave(uint32_t date);
+const char *guideAbort();                            /* back to what is stored */
+void        guide(Guide &g);
 
 extern const Console::Cmd cmds[];
 extern const uint8_t      kCmdCount;

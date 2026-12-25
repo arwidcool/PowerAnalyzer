@@ -52,6 +52,8 @@ int32_t  uv(uint8_t ch);      /* last reading at the pin, microvolts, through th
 int32_t  rawUv(uint8_t ch);   /* the same, uncalibrated */
 uint32_t ageMs(uint8_t ch);   /* since that reading */
 
+uint32_t teSpikes();          /* TE edges too short to be the panel's: its line shares this interrupt */
+
 extern const Console::Cmd cmds[];
 extern const uint8_t      kCmdCount;
 

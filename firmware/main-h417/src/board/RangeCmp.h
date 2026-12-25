@@ -37,8 +37,19 @@ public:
     static Range decided();   /* the range the two levels select */
     static const char *name(Range r);
     static void  timeNext(bool down, bool high);   /* 'range time': the next software change, sample by sample */
-    static void  limit(bool low, uint32_t v);   /* highest load current of LOW (uA) or MID (mA), saved */
+    static bool  limit(bool low, uint32_t v);   /* highest load current of LOW (uA) or MID (mA), saved */
+    static void  startHold(bool on);   /* the output comes on: MID from the first step to the end of the ramp. LOW reads nothing under -12.5 uA,
+                                          and the 47 uF gives back more than that: 14 ms without a reading [V] 26.613 */
+    static void  moveStart(bool up, bool slow, bool more = false);   /* interrupts off: the setpoint is about to move. Takes the range that reads the whole move. more: a step of a sequence or battery */
+    static bool  moveWaits();   /* the move is still in LOW: MID comes when LOW reads next to nothing (board/MoveWait.h) */
+    static void  moveNow();     /* interrupts off: it has waited long enough */
+    static uint8_t over();       /* 1: a fixed LOW or MID carries more than it reads, or did within the last second */
+    static uint8_t left();       /* 1 LOW, 2 MID: fixed range left for HIGH, too much for its parts. Until the user sets a range */
+    static void    leftClear();
     static void  extend(bool on);   /* software auto-range: the finest range that fits */
+    static bool  extended();
+    static uint32_t limitNow(bool low);   /* LOW uA, MID mA */
+    static uint32_t worstNs();   /* longest software switch up since power-up: first sample over the limit to the pin */
     static void  extendReport();
 
     static const Console::Cmd cmds[];

@@ -1,10 +1,12 @@
 #if defined(CH32H417) && defined(Core_V5F)
 
+#include "pa_cold.h"
 #include "system/Dma_h417.h"
+#include "pa_cold.h"
 
 namespace Dma {
 
-void setup(uint8_t n, uint32_t request, volatile void *periph, bool toPeriph, bool circular, uint32_t priority,
+PA_COLD void setup(uint8_t n, uint32_t request, volatile void *periph, bool toPeriph, bool circular, uint32_t priority,
            bool tcIrq)
 {
     RCC_HBPeriphClockCmd(RCC_HBPeriph_DMA1, ENABLE);

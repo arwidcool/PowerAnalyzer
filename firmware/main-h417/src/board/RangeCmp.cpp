@@ -1,5 +1,6 @@
 #include "pa_irq.h"
 #include "board/RangeCmp.h"
+#include "board/OverRange.h"
 #include "board/Acq.h"
 #include "system/Fmt.h"
 
@@ -8,13 +9,17 @@
 #include "board/Adc51701.h"
 #include "board/Cal.h"
 #include "board/ChargePump.h"
+#include "board/MoveWait.h"
 #include "board/OutCurrent.h"
 #include "board/RangeTrip.h"
+#include "board/Relay.h"
 #include "board/Ovp.h"
 #include "board/Settings.h"
 #include "board/Setpoints.h"
+#include "board/SlotLogic.h"
 #include "board/SoftRange.h"
 #include "board/SourceEnable.h"
+#include "board/Spi2.h"
 #include "system/Arduino_h417.h"
 #include "system/Debug.h"
 
@@ -158,7 +163,7 @@ void hReleased(Why why)
     hRearm();
 }
 
-void hRelease(Why why)
+PA_COLD void hRelease(Why why)
 {
     ChargePump::holdMid(false);
     hReleased(why);
@@ -199,71 +204,58 @@ bool hChatter()
     return (uint32_t)(micros() - us) <= CFG_HOLD_WINDOW_MS * 1000u && msSince(s_hiMs) <= CFG_HOLD_WINDOW_MS + 1u;
 }
 
-void hTask()
+/* While the mid hold stands: only with the software auto-range off or not yet running */
+PA_COLD void hHeld(uint32_t now)
 {
-    const uint32_t now = millis();
-    if (s_hHeld) {
-        Why why = Why::None;
-        if (!ChargePump::held()) {   /* cleared under us: the EXTI handler, pump off or a range command */
-            why = s_hIsrRel ? Why::MidCmp : !ChargePump::pumpOn() ? Why::PumpOff : Why::RangeSet;
-        } else if (!s_hEnabled) {
-            why = Why::Disabled;
-        } else if (!SourceEnable::cosOn()) {
-            why = Why::LdoOff;
-        } else if (!ChargePump::pumpOn()) {
-            why = Why::PumpOff;
-        } else if (ChargePump::rangeNow() != ChargePump::Range::Auto) {
-            why = Why::RangeSet;
-        } else if (!RangeCmp::midCmp()) {
-            why = Why::MidCmp;   /* load wants HIGH and the edge was missed */
-        } else if ((uint32_t)(now - s_hOnMs) >= s_hRetryMs) {
-            why = Why::Retry;
-        }
-        if (why != Why::None) {
-            hRelease(why);   /* tidies MOS_CTR1/2 too when the ISR released it */
-            return;
-        }
-        /* IN1 average: after Ovp and OutCurrent in App::task(), only when the ADC is idle, rate-limited */
-        if (s_hN >= CFG_HOLD_AVG) {
-            s_hAvgUv   = s_hSum / s_hN;
-            s_hHaveAvg = true;
-            s_hSum     = 0u;
-            s_hN       = 0u;
-            if (s_hAvgUv < CFG_HOLD_REL_LO_UV) {
-                hRelease(Why::BandLow);
-                return;
-            }
-            if (s_hAvgUv > CFG_HOLD_REL_HI_UV) {
-                hRelease(Why::BandHigh);
-                return;
-            }
-        }
-        if (s_hFastCnt >= CFG_HOLD_MID_FAST_N && s_hFastSum < CFG_HOLD_MID_FAST_UV * CFG_HOLD_MID_FAST_N) {
-            hRelease(Why::In1Fast);   /* DUT asleep: no wait for the full average */
-            return;
-        }
-        if (!s_hReq && (uint32_t)(now - s_hOnMs) >= CFG_HOLD_SETTLE_MS && Adc51701::up() && !Adc51701::busy() &&
-            usSince(s_hReqUs) >= CFG_HOLD_AVG_PERIOD_US &&
-            Adc51701::read(CFG_ADC_CH_SHUNT_2R, onIn1, (void *)(uintptr_t)s_hGen)) {
-            s_hReq   = true;
-            s_hReqUs = micros();
-        }
+    Why why = Why::None;
+    if (!ChargePump::held()) {   /* cleared under us: the EXTI handler, pump off or a range command */
+        why = s_hIsrRel ? Why::MidCmp : !ChargePump::pumpOn() ? Why::PumpOff : Why::RangeSet;
+    } else if (!s_hEnabled) {
+        why = Why::Disabled;
+    } else if (!SourceEnable::cosOn()) {
+        why = Why::LdoOff;
+    } else if (!ChargePump::pumpOn()) {
+        why = Why::PumpOff;
+    } else if (ChargePump::rangeNow() != ChargePump::Range::Auto) {
+        why = Why::RangeSet;
+    } else if (!RangeCmp::midCmp()) {
+        why = Why::MidCmp;   /* load wants HIGH and the edge was missed */
+    } else if ((uint32_t)(now - s_hOnMs) >= s_hRetryMs) {
+        why = Why::Retry;
+    }
+    if (why != Why::None) {
+        hRelease(why);   /* tidies MOS_CTR1/2 too when the ISR released it */
         return;
     }
+    /* IN1 average: after Ovp and OutCurrent in App::task(), only when the ADC is idle, rate-limited */
+    if (s_hN >= CFG_HOLD_AVG) {
+        s_hAvgUv   = s_hSum / s_hN;
+        s_hHaveAvg = true;
+        s_hSum     = 0u;
+        s_hN       = 0u;
+        if (s_hAvgUv < CFG_HOLD_REL_LO_UV) {
+            hRelease(Why::BandLow);
+            return;
+        }
+        if (s_hAvgUv > CFG_HOLD_REL_HI_UV) {
+            hRelease(Why::BandHigh);
+            return;
+        }
+    }
+    if (s_hFastCnt >= CFG_HOLD_MID_FAST_N && s_hFastSum < CFG_HOLD_MID_FAST_UV * CFG_HOLD_MID_FAST_N) {
+        hRelease(Why::In1Fast);   /* DUT asleep: no wait for the full average */
+        return;
+    }
+    if (!s_hReq && (uint32_t)(now - s_hOnMs) >= CFG_HOLD_SETTLE_MS && Adc51701::up() && !Adc51701::busy() &&
+        usSince(s_hReqUs) >= CFG_HOLD_AVG_PERIOD_US &&
+        Adc51701::read(CFG_ADC_CH_SHUNT_2R, onIn1, (void *)(uintptr_t)s_hGen)) {
+        s_hReq   = true;
+        s_hReqUs = micros();
+    }
+}
 
-    if (s_hQuietWait && (uint32_t)(now - s_hOffMs) >= CFG_HOLD_QUIET_MS) {
-        s_hQuietWait = false;   /* quiet since the release: start the backoff over */
-        s_hRetryMs   = CFG_HOLD_RETRY_MS;
-    }
-    if (!s_hEnabled || !SourceEnable::cosOn() || !ChargePump::pumpOn() ||
-        ChargePump::rangeNow() != ChargePump::Range::Auto || !RangeCmp::midCmp() || ChargePump::heldHigh() ||
-        ChargePump::heldFine()) {
-        hRearm();   /* edges seen while not eligible never count */
-        return;
-    }
-    if (!hChatter()) {
-        return;
-    }
+PA_COLD void hEngage(uint32_t now)
+{
     s_hIsrRel = false;
     if (!ChargePump::holdMid(true)) {
         hRearm();
@@ -287,12 +279,36 @@ void hTask()
     s_hFastCnt  = 0u;
 }
 
+void hTask()
+{
+    const uint32_t now = millis();
+    if (s_hHeld) {
+        hHeld(now);
+        return;
+    }
+
+    if (s_hQuietWait && (uint32_t)(now - s_hOffMs) >= CFG_HOLD_QUIET_MS) {
+        s_hQuietWait = false;   /* quiet since the release: start the backoff over */
+        s_hRetryMs   = CFG_HOLD_RETRY_MS;
+    }
+    if (!s_hEnabled || !SourceEnable::cosOn() || !ChargePump::pumpOn() ||
+        ChargePump::rangeNow() != ChargePump::Range::Auto || !RangeCmp::midCmp() || ChargePump::heldHigh() ||
+        ChargePump::heldFine()) {
+        hRearm();   /* edges seen while not eligible never count */
+        return;
+    }
+    if (!hChatter()) {
+        return;
+    }
+    hEngage(now);
+}
+
 void gRearm()
 {
     s_gArm = s_edges[1];   /* fresh edges only */
 }
 
-void gRelease(Why why)
+PA_COLD void gRelease(Why why)
 {
     ChargePump::holdHigh(false);
     s_gHeld      = false;
@@ -309,7 +325,7 @@ void gRelease(Why why)
  * read no current. Handed straight to the comparators with MID_CMP high, HIGH_CMP selects LOW (202 R) for ms.
  * Forced MID first lets that filter see the load. Above CFG_HOLD_HI_MID_MAX_MA, or with no fresh IN2 reading,
  * hand over directly: MID_CMP (20 mR, never bypassed) selects HIGH there anyway. */
-void gLeave(Why why, uint32_t now)
+PA_COLD void gLeave(Why why, uint32_t now)
 {
     uint32_t ma;
     if (OutCurrent::ma(ma, CFG_IOUT_MAX_AGE_MS) && ma <= CFG_HOLD_HI_MID_MAX_MA && ChargePump::stepMid()) {
@@ -358,74 +374,60 @@ bool gChatter()
     return (uint32_t)(micros() - us) <= CFG_HOLD_HI_WINDOW_MS * 1000u && msSince(s_moMs) <= CFG_HOLD_HI_WINDOW_MS + 1u;
 }
 
-/* high hold: MID_CMP chatter -> HIGH (the lowest resistance, safe for any load); a mid hold goes straight to it */
-void gTask()
+PA_COLD void gHeld(uint32_t now)
 {
-    const uint32_t now = millis();
-    if (s_gHeld) {
-        Why why = Why::None;
-        if (!ChargePump::heldHigh()) {   /* cleared under us: pump off or a range command */
-            why = !ChargePump::pumpOn() ? Why::PumpOff : Why::RangeSet;
-        } else if (!s_hEnabled) {
-            why = Why::Disabled;
-        } else if (!SourceEnable::cosOn()) {
-            why = Why::LdoOff;
-        } else if (!ChargePump::pumpOn()) {
-            why = Why::PumpOff;
-        } else if (ChargePump::rangeNow() != ChargePump::Range::Auto) {
-            why = Why::RangeSet;
-        } else if (s_gStep) {
-            if ((uint32_t)(now - s_gStepMs) >= CFG_HOLD_HI_MID_MS) {
-                why = s_gStepWhy;   /* forced MID done: the comparators take over */
-            }
-        } else if ((uint32_t)(now - s_gOnMs) >= s_gRetryMs) {
-            gLeave(Why::Retry, now);   /* also brings LOW back when the load went to microamps */
-            return;
+    Why why = Why::None;
+    if (!ChargePump::heldHigh()) {   /* cleared under us: pump off or a range command */
+        why = !ChargePump::pumpOn() ? Why::PumpOff : Why::RangeSet;
+    } else if (!s_hEnabled) {
+        why = Why::Disabled;
+    } else if (!SourceEnable::cosOn()) {
+        why = Why::LdoOff;
+    } else if (!ChargePump::pumpOn()) {
+        why = Why::PumpOff;
+    } else if (ChargePump::rangeNow() != ChargePump::Range::Auto) {
+        why = Why::RangeSet;
+    } else if (s_gStep) {
+        if ((uint32_t)(now - s_gStepMs) >= CFG_HOLD_HI_MID_MS) {
+            why = s_gStepWhy;   /* forced MID done: the comparators take over */
         }
-        if (why != Why::None) {
-            gRelease(why);
-            return;
-        }
-        if (s_gStep) {
-            return;
-        }
-        /* IN2 average: after Ovp and OutCurrent in App::task(), only when the ADC is idle, rate-limited */
-        if (s_gN >= CFG_HOLD_AVG) {
-            const uint32_t avgUv = s_gSum / s_gN;
-            s_gAvgUa   = avgUv > CFG_INA_REF_UV ? Fix::mulDiv<1000u, CFG_SHUNT_20MR_UV_PER_MA, CFG_VREF_UV>(avgUv - CFG_INA_REF_UV) : 0u;
-            s_gHaveAvg = true;
-            s_gSum     = 0u;
-            s_gN       = 0u;
-            if (avgUv < kHiRelUv) {
-                gLeave(Why::In2Low, now);
-                return;
-            }
-        }
-        if (s_gFastCnt >= CFG_HOLD_HI_FAST_N && s_gFastSum < kHiFastSumUv) {
-            gLeave(Why::In2Fast, now);   /* DUT asleep: no wait for the full average */
-            return;
-        }
-        if (!s_gReq && (uint32_t)(now - s_gOnMs) >= CFG_HOLD_HI_SETTLE_MS && Adc51701::up() && !Adc51701::busy() &&
-            usSince(s_gReqUs) >= CFG_HOLD_AVG_PERIOD_US &&
-            Adc51701::read(CFG_ADC_CH_SHUNT_20MR, onIn2, (void *)(uintptr_t)s_gGen)) {
-            s_gReq   = true;
-            s_gReqUs = micros();
-        }
+    } else if ((uint32_t)(now - s_gOnMs) >= s_gRetryMs) {
+        gLeave(Why::Retry, now);   /* also brings LOW back when the load went to microamps */
         return;
     }
+    if (why != Why::None) {
+        gRelease(why);
+        return;
+    }
+    if (s_gStep) {
+        return;
+    }
+    /* IN2 average: after Ovp and OutCurrent in App::task(), only when the ADC is idle, rate-limited */
+    if (s_gN >= CFG_HOLD_AVG) {
+        const uint32_t avgUv = s_gSum / s_gN;
+        s_gAvgUa   = avgUv > CFG_INA_REF_UV ? Fix::mulDiv<1000u, CFG_SHUNT_20MR_UV_PER_MA, CFG_VREF_UV>(avgUv - CFG_INA_REF_UV) : 0u;
+        s_gHaveAvg = true;
+        s_gSum     = 0u;
+        s_gN       = 0u;
+        if (avgUv < kHiRelUv) {
+            gLeave(Why::In2Low, now);
+            return;
+        }
+    }
+    if (s_gFastCnt >= CFG_HOLD_HI_FAST_N && s_gFastSum < kHiFastSumUv) {
+        gLeave(Why::In2Fast, now);   /* DUT asleep: no wait for the full average */
+        return;
+    }
+    if (!s_gReq && (uint32_t)(now - s_gOnMs) >= CFG_HOLD_HI_SETTLE_MS && Adc51701::up() && !Adc51701::busy() &&
+        usSince(s_gReqUs) >= CFG_HOLD_AVG_PERIOD_US &&
+        Adc51701::read(CFG_ADC_CH_SHUNT_20MR, onIn2, (void *)(uintptr_t)s_gGen)) {
+        s_gReq   = true;
+        s_gReqUs = micros();
+    }
+}
 
-    if (s_gQuietWait && (uint32_t)(now - s_gOffMs) >= CFG_HOLD_QUIET_MS) {
-        s_gQuietWait = false;   /* quiet since the release: start the backoff over */
-        s_gRetryMs   = CFG_HOLD_RETRY_MS;
-    }
-    if (!s_hEnabled || !SourceEnable::cosOn() || !ChargePump::pumpOn() ||
-        ChargePump::rangeNow() != ChargePump::Range::Auto || ChargePump::heldFine()) {
-        gRearm();   /* edges seen while not eligible never count */
-        return;
-    }
-    if (!gChatter()) {
-        return;
-    }
+PA_COLD void gEngage(uint32_t now)
+{
     const bool fromMid = s_hHeld;
     if (!ChargePump::holdHigh(true)) {
         gRearm();
@@ -453,6 +455,30 @@ void gTask()
     s_gFastCnt   = 0u;
 }
 
+/* high hold: MID_CMP chatter -> HIGH (the lowest resistance, safe for any load); a mid hold goes straight to it */
+void gTask()
+{
+    const uint32_t now = millis();
+    if (s_gHeld) {
+        gHeld(now);
+        return;
+    }
+
+    if (s_gQuietWait && (uint32_t)(now - s_gOffMs) >= CFG_HOLD_QUIET_MS) {
+        s_gQuietWait = false;   /* quiet since the release: start the backoff over */
+        s_gRetryMs   = CFG_HOLD_RETRY_MS;
+    }
+    if (!s_hEnabled || !SourceEnable::cosOn() || !ChargePump::pumpOn() ||
+        ChargePump::rangeNow() != ChargePump::Range::Auto || ChargePump::heldFine()) {
+        gRearm();   /* edges seen while not eligible never count */
+        return;
+    }
+    if (!gChatter()) {
+        return;
+    }
+    gEngage(now);
+}
+
 /* Software auto-range. Up: RangeTrip on the first sample over the limit, softUp() in its interrupt.
  * Down: SoftRange on the newest samples, softPair() in their DMA interrupt. Always one range at a time. */
 SoftRange s_soft;
@@ -462,13 +488,31 @@ volatile bool     s_midNew;   /* MID just out of LOW: over the limit can be the 
 volatile uint16_t s_lateCode[2];  /* into LOW, MID while its shunt is still bypassed: codes of the range above */
 volatile uint16_t s_upCode[2];   /* LOW, MID: the trip limit */
 SoftRange::Lim    s_dn[2];       /* out of MID, out of HIGH */
+uint16_t             s_sure;       /* MID code LOW surely reads: for the tries after a failed one. Written with s_dn */
 volatile bool     s_dnOk;
+volatile bool     s_move;        /* a setpoint move has the range */
+volatile bool     s_moveUp;
+volatile bool     s_moveSlow;    /* a small fall, slow enough for MID */
+MoveWait          s_wait;        /* the move is still in LOW */
+volatile uint32_t s_lowN;        /* halves in a row at MID's lower end */
+volatile bool     s_start;       /* the output is coming on (startHold) */
+volatile uint32_t s_moveUs;      /* the ramp was still going */
+volatile uint32_t s_moveTail = CFG_MOVE_TAIL_US;
+volatile uint32_t s_softUs;      /* the last change down */
+volatile bool     s_back;        /* in LOW after a move: back to MID if the current is under LOW's lower end */
+volatile uint32_t s_backUs;
+volatile uint32_t s_backN;       /* times back in this move */
+volatile uint32_t s_backs;       /* since the start */
 enum : uint8_t { kTimeOff, kTimeUp, kTimeDown, kTimeHigh };   /* High: up out of MID */
 volatile uint8_t  s_tArm;        /* 'range time' */
 volatile bool     s_tHave;
 Acq::Mark s_tMark;
 uint8_t   s_tBy;
 uint16_t  s_tLimit;
+volatile bool s_wHave;           /* every switch up, one at a time: CURR:RANG:TIME? */
+Acq::Mark s_wMark;
+uint16_t  s_wLimit;
+uint32_t  s_worstNs;
 
 /* by: 0 up out of LOW, 3 up out of MID, 1 down, 2 HIGH_CMP. limit: the code the samples crossed. */
 void timeMark(uint8_t by, uint16_t limit)
@@ -482,9 +526,22 @@ void timeMark(uint8_t by, uint16_t limit)
     }
 }
 
-uint16_t rawCode(Cal::Rng r, int32_t na);
 constexpr uint32_t wideNa(Cal::Rng r) { return r == Cal::Low ? CFG_FINE_LOW_WIDE_NA : CFG_FINE_MID_WIDE_NA; }
 using Acq::kNoTrip;
+
+/* ADC code of a pin this far over INA_REF, uV; an offset can be under it */
+constexpr uint16_t pinCode(int32_t uv)
+{
+    uv += (int32_t)CFG_INA_REF_UV;
+    return (uint16_t)Fix::mulDiv<2048u, 78125u, CFG_VREF_UV - 100u>(uv > 0 ? (uint32_t)uv : 0u);   /* 65536 / 2.5 V */
+}
+
+/* ADC code of a raw reading in nA on the INA_REF pedestal: LOW 4 uV per nA, MID 1 uV per 25 nA */
+constexpr uint16_t rawCode(Cal::Rng r, int32_t na)
+{
+    return pinCode(r == Cal::Low ? na * (int32_t)(CFG_SHUNT_200R_NV_PER_UA / 1000000u)
+                                 : na / (int32_t)(1000000u / CFG_SHUNT_2R_NV_PER_UA));
+}
 void softPair(const uint16_t *w, uint8_t half);
 bool softDue(uint16_t code);
 
@@ -499,28 +556,23 @@ void softUp()
     if (h != ChargePump::Hold::Low && h != ChargePump::Hold::Fine) {
         return;   /* something else took the range */
     }
+    s_wait.on = false;
     const bool mid = h == ChargePump::Hold::Low, early = Acq::settling();   /* early: the shunt never came in, no recharge */
+    const bool charge = !mid && s_midNew;   /* over MID's limit from the recharge of OUT+ on: no switch time in that */
     s_midNew = mid && !early;
     (void)ChargePump::holdFine(mid ? ChargePump::Hold::Fine : ChargePump::Hold::Top);
     timeMark(mid ? 0u : 3u, mid ? s_upCode[0] : s_upCode[1]);
+    if (!s_wHave && !charge) {
+        s_wMark  = Acq::mark();
+        s_wLimit = mid ? s_upCode[0] : s_upCode[1];
+        s_wHave  = true;
+    }
+    s_soft.wentUp(mid, micros() - s_softUs, s_dn[0].zero, s_upCode[1]);
     s_soft.enter(SoftRange::From::Other);
     s_ups  = s_ups + 1u;
     (void)Acq::watch(!mid ? kNoTrip : early ? (uint16_t)s_upCode[1] : rawCode(Cal::Mid, wideNa(Cal::Mid)), softUp, softPair, softDue);
 }
 
-/* ADC code of a pin this far over INA_REF, uV; an offset can be under it */
-uint16_t pinCode(int32_t uv)
-{
-    uv += (int32_t)CFG_INA_REF_UV;
-    return (uint16_t)Fix::mulDiv<2048u, 78125u, CFG_VREF_UV - 100u>(uv > 0 ? (uint32_t)uv : 0u);   /* 65536 / 2.5 V */
-}
-
-/* ADC code of a raw reading in nA on the INA_REF pedestal: LOW 4 uV per nA, MID 1 uV per 25 nA */
-uint16_t rawCode(Cal::Rng r, int32_t na)
-{
-    return pinCode(r == Cal::Low ? na * (int32_t)(CFG_SHUNT_200R_NV_PER_UA / 1000000u)
-                                 : na / (int32_t)(1000000u / CFG_SHUNT_2R_NV_PER_UA));
-}
 static_assert(CFG_VREF_UV == 2500000u && CFG_ADC_BITS == 16u, "rawCode scale");
 static_assert(CFG_INA_REF_UV + CFG_FINE_LOW_WIDE_NA * (CFG_SHUNT_200R_NV_PER_UA / 1000000u) < CFG_VREF_UV - 100u, "LOW wide limit");
 static_assert(CFG_INA_REF_UV + CFG_FINE_MID_WIDE_NA / (1000000u / CFG_SHUNT_2R_NV_PER_UA) < CFG_VREF_UV - 100u, "MID wide limit");
@@ -553,27 +605,100 @@ int32_t fitUa(Cal::Rng r, uint32_t mv)
 }
 
 /* Code a load of ua gives in MID or HIGH at this OUT+ */
-uint16_t loadCode(Cal::Rng r, int32_t ua, uint32_t mv)
+uint16_t signedCode(Cal::Rng r, int32_t ua, uint32_t mv)
 {
-    if (ua < 0) {
-        ua = 0;
-    }
     if (r == Cal::Mid) {
         return rawCode(Cal::Mid, 2 * ua * 1000 - Cal::current(Cal::Mid, ua * 1000, mv));
     }
     return pinCode((2 * ua - Cal::current(Cal::High, ua, mv)) * (int32_t)CFG_SHUNT_20MR_UV_PER_MA / 1000);   /* uA */
 }
 
+uint16_t loadCode(Cal::Rng r, int32_t ua, uint32_t mv) { return signedCode(r, ua > 0 ? ua : 0, mv); }
+
 /* The way out of range 'from' (MID, HIGH) into the next finer one */
 SoftRange::Lim downLim(Cal::Rng from, uint32_t mv)
 {
     const bool    mid  = from == Cal::Mid;
     const int32_t lim  = fitUa(mid ? Cal::Low : Cal::Mid, mv);
-    const int32_t part = lim / 100 * CFG_SOFT_FAST_PCT;
-    const int32_t off  = lim - (mid ? CFG_SOFT_FAST_LOW_UA : CFG_SOFT_FAST_MID_UA);
+    /* A charge has just ended: its last current falls through LOW's limit, and as the 200 R comes in it runs over by 40 %. Lower, and
+     * not on single samples */
+    const bool    tail = mid && Setpoints::justCharged();
+    const int32_t part = lim / 100 * (tail ? CFG_SOFT_QUICK_PCT : CFG_SOFT_FAST_PCT);
+    const bool    mean = !mid && lim < 2 * CFG_SOFT_FAST_MID_UA - 4000;   /* under 36 mA two HIGH samples are too noisy */
+    const int32_t off  = lim - (mid ? CFG_SOFT_FAST_LOW_UA : mean ? CFG_SOFT_FAST_MID_UA / 3 : CFG_SOFT_FAST_MID_UA);
     const int32_t qPart = lim / 100 * CFG_SOFT_QUICK_PCT, qOff = lim - CFG_SOFT_QUICK_LOW_UA;
     return {loadCode(from, 0, mv), loadCode(from, part < off ? part : off, mv),
-            loadCode(from, lim / 100 * (int32_t)CFG_FINE_IN_PCT, mv), loadCode(from, qPart < qOff ? qPart : qOff, mv)};
+            loadCode(from, lim / 100 * (int32_t)(tail ? CFG_SOFT_TAIL_PCT : CFG_FINE_IN_PCT), mv), tail ? (uint16_t)0u : loadCode(from, qPart < qOff ? qPart : qOff, mv),
+            signedCode(from, mid ? Cal::current(Cal::Low, -(int32_t)CFG_SOFT_FLOOR_LOW_NA, mv) / 1000
+                                 : Cal::current(Cal::Mid, -(int32_t)CFG_SOFT_FLOOR_LOW_NA * 100, mv) / 1000, mv), mean};
+}
+
+/* ---- a fixed LOW or MID over its end: the next amplifier is read, the pins stay (board/OverRange.h) ---- */
+OverRange            s_over;
+OverRange::Lim       s_overTo[2];   /* overTask() writes it with interrupts off */
+volatile bool        s_overOn;
+uint32_t             s_overMs;      /* over the leave current since */
+bool                 s_overHot;
+volatile uint32_t    s_overSeen;    /* ms, the last time a coarser amplifier was read */
+volatile bool        s_overEver;
+uint8_t              s_left;        /* 1 LOW, 2 MID: left for HIGH by itself */
+
+/* The window's DMA interrupt: two new current samples. */
+void overPair(const uint16_t *w, uint8_t half)
+{
+    const bool second = half == 1u;
+    if (s_over.step(w[second ? 2 : 0], w[second ? 3 : 1], s_overTo)) {
+        Acq::unwatch();
+        Acq::readAs(s_over.read);
+        s_overSeen = millis();
+        s_overEver = true;
+        (void)Acq::watch(kNoTrip, nullptr, overPair, nullptr);
+    }
+}
+
+void overOff()
+{
+    if (s_overOn) {
+        s_overOn = false;
+        Acq::unwatch();
+        Acq::readAs(0u);
+    }
+    s_overHot = false;
+}
+
+void overTask(uint8_t base, uint32_t mv)
+{
+    const SoftRange::Lim m = downLim(Cal::Mid, mv), h = downLim(Cal::High, mv);
+    uint32_t irq;
+    __asm volatile("csrr %0, 0x800" : "=r"(irq));
+    __disable_irq();
+    s_overTo[0] = {m.slow, m.floor};
+    s_overTo[1] = {h.slow, h.floor};
+    if (!Acq::watching() || s_over.base != base) {   /* new, or the stream started again */
+        Acq::unwatch();
+        Acq::readAs(0u);
+        s_overOn = false;
+        if (!Acq::settling()) {
+            s_over.start(base);
+            s_overOn = Acq::watch(kNoTrip, nullptr, overPair, nullptr);
+        }
+    }
+    __asm volatile("csrw 0x800, %0" : : "r"(irq));
+    if (s_over.read != s_over.base) {
+        s_overSeen = millis();
+    }
+    uint32_t       ma    = 0u;
+    const uint32_t leave = s_over.read == 2u && OutCurrent::ma(ma, CFG_FINE_STALE_MS) ? overLeaveMs(ma) : 0u;
+    if (leave == 0u) {
+        s_overHot = false;
+    } else if (!s_overHot) {
+        s_overHot = true;
+        s_overMs  = millis();
+    } else if (msSince(s_overMs) >= leave && !ChargePump::going()) {
+        ChargePump::range(ChargePump::Range::High);
+        s_left = (uint8_t)(base + 1u);
+        Debug::printf("\r\n  range %s left for high: %lu mA\r\n", base == 0u ? "low" : "mid", (unsigned long)ma);
+    }
 }
 
 void softOff()
@@ -592,12 +717,14 @@ bool softEnter(Cal::Rng r, SoftRange::From from)
     __asm volatile("csrr %0, 0x800" : "=r"(irq));
     __disable_irq();
     Acq::unwatch();
+    s_wait.on = false;
     bool           ok   = ChargePump::holdFine(kHold[r]);
     const bool     late = Acq::settling();
     const uint16_t lim  = r == Cal::High ? kNoTrip : late ? (uint16_t)s_lateCode[r] : r == Cal::Low ? (uint16_t)s_upCode[0]
                         : from == SoftRange::From::High ? (uint16_t)s_upCode[1] : rawCode(r, wideNa(r));
     ok = ok && Acq::watch(lim, softUp, softPair, softDue);
     s_soft.enter(from);
+    s_softUs = micros();
     s_midNew = r == Cal::Mid && from == SoftRange::From::Other && !late;
     if (!ok) {
         softOff();
@@ -616,7 +743,7 @@ void softSettled()
     if (Acq::settling() && Acq::gateOff() && (h == ChargePump::Hold::Low || h == ChargePump::Hold::Fine)) {
         Acq::unwatch();
         Acq::rangeChanged();
-        s_soft.enter(SoftRange::From::Other);
+        s_soft.settled();
         if (!Acq::watch(h == ChargePump::Hold::Low ? s_upCode[0] : s_upCode[1], softUp, softPair, softDue)) {
             softOff();
         }
@@ -624,11 +751,55 @@ void softSettled()
     __asm volatile("csrw 0x800, %0" : : "r"(irq));
 }
 
+constexpr uint16_t kBackCode = rawCode(Cal::Low, -(int32_t)CFG_BACK_NA);
+constexpr uint16_t kWaitCode = rawCode(Cal::Low, CFG_MOVE_LOW_NA);
+
 /* The window's DMA interrupt: two new current samples. One range down as soon as the load fits it. */
 void softPair(const uint16_t *w, uint8_t half)
 {
     const ChargePump::Hold h   = ChargePump::holdNow();
     const bool             mid = h == ChargePump::Hold::Fine;
+    if (s_wait.on && h == ChargePump::Hold::Low) {
+        if (half == Acq::kAfterPause || !SlotLogic::changeMayGo(Spi2::inSlot())) {   /* a DAC write is out: the next samples, 2 us later */
+            return;
+        }
+        const uint32_t now = micros();
+        if (Setpoints::moving()) {
+            s_moveUs = now;
+        }
+        switch (s_wait.sample(w[half != 0u ? 2 : 0], w[half != 0u ? 3 : 1], kWaitCode, now - s_moveUs < s_moveTail)) {
+        case MoveWait::Go::Mid:
+            s_moveUs = now;
+            Acq::unwatch();
+            softUp();
+            break;
+        case MoveWait::Go::Over:
+            s_wait.on = false;
+            s_move    = false;
+            break;
+        default: break;
+        }
+        return;
+    }
+    if (s_back && h == ChargePump::Hold::Low) {
+        if (half == Acq::kAfterPause || Acq::settling()) {
+            return;
+        }
+        const uint32_t now = micros();
+        if (now - s_backUs > CFG_BACK_WATCH_US) {
+            s_back = false;
+        } else if (s_soft.under(w, half != 0u, kBackCode)) {
+            s_back     = false;
+            s_backN    = s_backN + 1u;
+            s_backs    = s_backs + 1u;
+            s_move     = true;
+            s_moveUs   = now;
+            s_moveTail = CFG_BACK_TAIL_US << (s_backN < 6u ? s_backN - 1u : 5u);   /* 20 ms, 40, ... 640 */
+            Acq::unwatch();
+            softUp();
+        }
+        return;
+    }
     if ((!mid && h != ChargePump::Hold::Top) || !s_dnOk || Acq::settling()) {
         return;
     }
@@ -647,7 +818,40 @@ void softPair(const uint16_t *w, uint8_t half)
         s_midNew = false;   /* recharged far enough: the trip has the normal limit from here */
         Acq::watchLimit(lim);
     }
-    const SoftRange::Lim l = s_dn[mid ? 0 : 1];
+    const SoftRange::Lim &l = s_dn[mid ? 0 : 1];   /* fineTask() writes it with interrupts off */
+    if (s_move) {
+        if (half == Acq::kAfterPause) {
+            return;
+        }
+        const uint32_t now = micros();
+        if (Setpoints::moving() || s_start) {
+            s_moveUs = now;
+        }
+        if (mid && !s_moveUp) {   /* more comes back than MID can read: on in HIGH */
+            constexpr uint16_t f = rawCode(Cal::Mid, -(int32_t)CFG_FALL_FLOOR_NA);
+            s_lowN = w[half != 0u ? 2 : 0] < f && w[half != 0u ? 3 : 1] < f ? s_lowN + 1u : 0u;
+            if (s_lowN >= CFG_FALL_FLOOR_HALVES) {
+                s_lowN     = 0u;
+                s_moveSlow = false;
+                Acq::unwatch();
+                softUp();
+                return;
+            }
+        }
+        const bool            again = mid && s_backN != 0u && s_backN < CFG_BACK_SURE_N;
+        const SoftRange::Held d     = s_soft.held(w, half != 0u, l, now - s_moveUs < s_moveTail, again, s_sure);
+        if (d == SoftRange::Held::Down) {
+            s_move   = !mid;   /* in LOW: the move is over */
+            s_back   = mid && s_backN < CFG_BACK_MAX;
+            s_backUs = now;
+            if (softEnter(mid ? Cal::Low : Cal::Mid, mid ? SoftRange::From::Other : SoftRange::From::High)) {
+                s_downs = s_downs + 1u;
+            }
+        } else if (d == SoftRange::Held::Free) {
+            s_move = false;
+        }
+        return;
+    }
     if ((half == Acq::kAfterPause ? s_soft.afterPause(w[0], w[1], mid, l) : s_soft.step(w, half != 0u, mid, l)) &&
         softEnter(mid ? Cal::Low : Cal::Mid, mid ? SoftRange::From::Other : SoftRange::From::High)) {
         timeMark(1u, l.fast);
@@ -660,21 +864,47 @@ bool softDue(uint16_t code)
 {
     const ChargePump::Hold h = ChargePump::holdNow();
     const bool           mid = h == ChargePump::Hold::Fine;
-    return (mid || h == ChargePump::Hold::Top) && s_dnOk && !Acq::settling() && code < s_dn[mid ? 0 : 1].fast;
+    return (mid || h == ChargePump::Hold::Top) && s_dnOk && !s_move && !Acq::settling() && code < s_dn[mid ? 0 : 1].fast;
+}
+
+/* Interrupts off. Up to the range of the move: MID while the output rises (the charge of the 47 uF is mA), HIGH while it
+ * falls (the 47 uF gives mA back, and only HIGH reads that far under zero). A small fall is slow and stays in MID. Before the first DAC write the 200 R carries
+ * next to nothing: changed later, the drop over it goes into the 47 uF at once, 36 mA for 0.1 ms [V] 26.395. */
+void moveRange()
+{
+    if (ChargePump::holdNow() == ChargePump::Hold::Low) {
+        Acq::unwatch();
+        softUp();
+    }
+    if (!s_moveUp && !s_moveSlow && ChargePump::holdNow() == ChargePump::Hold::Fine) {
+        Acq::unwatch();
+        softUp();
+    }
 }
 
 /* Keeps the limits on OUT+ and starts or stops the software range. No range is decided here. */
 void fineTask()
 {
     uint32_t mv = 0u;
-    if (!s_fineEn || !s_hEnabled || !Ovp::outMv(mv, CFG_FINE_STALE_MS) || !RangeTrip::ok() || !SourceEnable::cosOn() ||
-        !ChargePump::pumpOn() || ChargePump::rangeNow() != ChargePump::Range::Auto || !Acq::running() ||
+    const ChargePump::Range set = ChargePump::rangeNow();
+    if (!s_fineEn || !s_hEnabled || !Ovp::outMv(mv, CFG_FINE_STALE_MS) || !RangeTrip::ok() || !(SourceEnable::cosOn() || Relay::offTail()) ||
+        !ChargePump::pumpOn() || set != ChargePump::Range::Auto || !Acq::running() ||
         !Cal::zeroKnown(Cal::Low) || !Cal::zeroKnown(Cal::Mid) || !Cal::zeroKnown(Cal::High)) {
         s_dnOk = false;
         softOff();
+        if ((set == ChargePump::Range::Low || set == ChargePump::Range::Mid) && ChargePump::pumpOn() && Acq::running() && RangeTrip::ok() &&
+            (SourceEnable::cosOn() || Relay::offTail()) && Ovp::outMv(mv, CFG_FINE_STALE_MS)) {
+            overTask(set == ChargePump::Range::Low ? 0u : 1u, mv);
+        } else {
+            overOff();
+        }
         return;
     }
+    s_overOn   = false;   /* range() took its watch away */
+    s_overEver = false;
+    s_overHot = false;
     const SoftRange::Lim fromMid = downLim(Cal::Mid, mv), fromHigh = downLim(Cal::High, mv);
+    const uint16_t sure = signedCode(Cal::Mid, Cal::current(Cal::Low, -(int32_t)CFG_BACK_SURE_NA, mv) / 1000, mv);
     const uint16_t upLow = limitCode(Cal::Low, fitUa(Cal::Low, mv), mv), upMid = limitCode(Cal::Mid, fitUa(Cal::Mid, mv), mv);
     const uint16_t lateLow = loadCode(Cal::Mid, fitUa(Cal::Low, mv) + CFG_SETTLE_LOW_UA, mv);
     const uint16_t lateMid = loadCode(Cal::High, fitUa(Cal::Mid, mv) + CFG_SETTLE_MID_UA, mv);
@@ -682,6 +912,7 @@ void fineTask()
     __asm volatile("csrr %0, 0x800" : "=r"(irq));
     __disable_irq();   /* one set of limits for the interrupts */
     s_dn[0]     = fromMid;
+    s_sure  = sure;
     s_dn[1]     = fromHigh;
     s_upCode[0] = upLow;
     s_upCode[1] = upMid;
@@ -703,6 +934,20 @@ void fineTask()
     if (!softEnter((Cal::Rng)OutCurrent::range(), SoftRange::From::Other)) {
         return;
     }
+    if (Setpoints::moving() || s_start) {   /* the output came on with a move under way, or to come */
+        __asm volatile("csrr %0, 0x800" : "=r"(irq));
+        __disable_irq();
+        s_moveUp = s_start || Setpoints::rising();
+        s_moveSlow = Setpoints::slowFall();
+        s_lowN   = 0u;
+        s_moveUs = micros();
+        s_moveTail = CFG_MOVE_TAIL_US;
+        s_back   = false;
+        s_backN  = 0u;
+        s_move   = true;
+        moveRange();
+        __asm volatile("csrw 0x800, %0" : : "r"(irq));
+    }
     if (wasMid) {
         hReleased(Why::ToFine);   /* a chatter hold is over: its pins are taken */
     }
@@ -715,20 +960,38 @@ void fineTask()
     }
 }
 
-/* 'range time': samples around the change, oldest first. Times are frames of 1.25 us from the frame the change came in. */
-void timeTask()
+/* The way back from the switch to the first sample over the limit, in the ring */
+uint32_t firstOver(uint32_t f0, uint8_t ch, uint16_t limit, bool down)
 {
-    if (!s_tHave || (int32_t)(Acq::doneTo() - (s_tMark.frame + 2u * CFG_RTIME_AFTER)) < 0) {
+    uint32_t first = f0;
+    for (uint32_t k = 0u; k < CFG_RTIME_BACK && Acq::channelAt(first - 2u) == ch && Acq::codeAt(first - 2u) != 0u &&
+                          (Acq::codeAt(first - 2u) > limit) != down; k++) {
+        first -= 2u;
+    }
+    return first;
+}
+
+/* Every switch up: how long it took, the worst kept */
+void worstTask()
+{
+    if (!s_wHave || (int32_t)(Acq::doneTo() - (s_wMark.frame + 2u)) < 0) {
         return;
     }
+    const uint32_t f0 = s_wMark.frame & ~1u, first = firstOver(f0, Acq::channelAt(f0 - 4u), s_wLimit, false);
+    if (first != f0 && f0 - first < 2u * CFG_RTIME_BACK) {
+        const uint32_t ns = (s_wMark.frame - first) * (1000000000u / CFG_ACQ_SPS) + s_wMark.cnt * (1000000000u / CFG_ACQ_TIM_HZ);
+        s_worstNs = ns > s_worstNs ? ns : s_worstNs;
+    }
+    s_wHave = false;
+}
+
+/* 'range time': samples around the change, oldest first. Times are frames of 1.25 us from the frame the change came in. */
+PA_COLD void timeShow()
+{
     const bool     down  = s_tBy == 1u;
     const uint32_t f0    = s_tMark.frame & ~1u;
     const uint8_t  ch    = Acq::channelAt(f0 - 4u);
-    uint32_t       first = f0;
-    for (uint32_t k = 0u; k < CFG_RTIME_BACK && Acq::channelAt(first - 2u) == ch && Acq::codeAt(first - 2u) != 0u &&
-                          (Acq::codeAt(first - 2u) > s_tLimit) != down; k++) {
-        first -= 2u;
-    }
+    const uint32_t first = firstOver(f0, ch, s_tLimit, down);
     Debug::printf("  range time: %s, IN%u, limit %u, frame +%lu counts, first %ld, DAC %ld, pause %lu\r\n  ",
                   down ? "down" : s_tBy == 2u ? "HIGH_CMP" : "up", (unsigned)ch, (unsigned)s_tLimit,
                   (unsigned long)s_tMark.cnt, (long)(int32_t)(first - s_tMark.frame),
@@ -738,6 +1001,14 @@ void timeTask()
     }
     Debug::printf("\r\n");
     s_tHave = false;
+}
+
+void timeTask()
+{
+    if (!s_tHave || (int32_t)(Acq::doneTo() - (s_tMark.frame + 2u * CFG_RTIME_AFTER)) < 0) {
+        return;
+    }
+    timeShow();
 }
 
 PA_COLD void cmdHold(uint8_t argc, char **argv)
@@ -841,7 +1112,7 @@ PA_COLD void cmdSweep(uint8_t argc, char **argv)
     s_swTo     = Setpoints::codeForMv(b);
     s_swCode   = s_swFrom;
     s_swPeriod = us;
-    Setpoints::vsetRaw(s_swCode);   /* ramped there at 1 V/ms first */
+    Setpoints::vsetRaw(s_swCode);   /* ramped there first */
     s_swUs = micros();
     s_sw   = Sw::Up;
     Debug::printf("  sweep codes %u -> %u -> %u, %lu us per code, %lu ms each way\r\n", (unsigned)s_swFrom,
@@ -851,15 +1122,9 @@ PA_COLD void cmdSweep(uint8_t argc, char **argv)
 
 }  // namespace
 
-void RangeCmp::task()
+/* console 'sweep' */
+PA_COLD static void sweepStep()
 {
-    gTask();   /* first: MID_CMP chatter takes a mid hold straight to high */
-    fineTask();
-    timeTask();
-    hTask();
-    if (s_sw == Sw::Off) {
-        return;
-    }
     if (!SourceEnable::cosOn() || Setpoints::vsetTargetCode() != s_swCode) {
         s_sw = Sw::Off;   /* LDO off or someone else set VSET: give up the setpoint */
         Debug::printf("  sweep aborted at code %u\r\n", (unsigned)s_swCode);
@@ -883,6 +1148,20 @@ void RangeCmp::task()
         return;
     }
     Setpoints::vsetRaw(s_swCode);
+}
+
+void RangeCmp::task()
+{
+    ChargePump::task();
+    gTask();   /* first: MID_CMP chatter takes a mid hold straight to high */
+    fineTask();
+    timeTask();
+    worstTask();
+    hTask();
+    if (s_sw == Sw::Off) {
+        return;
+    }
+    sweepStep();
 }
 
 extern "C" void EXTI7_0_IRQHandler(void) PA_IRQ;
@@ -921,7 +1200,59 @@ extern "C" void EXTI7_0_IRQHandler(void)
 bool RangeCmp::highCmp() { return digitalRead(PIN_HIGH_CMP) != 0; }
 bool RangeCmp::midCmp() { return digitalRead(PIN_MID_CMP) != 0; }
 
+PA_COLD void RangeCmp::startHold(bool on)
+{
+    if (on) {
+        s_start = true;
+        (void)ChargePump::holdMid(true);   /* auto only; the software range takes it over once the LDO is on */
+    } else if (s_start) {
+        s_start = false;
+        (void)ChargePump::holdMid(false);   /* nothing when it did */
+    }
+}
+
+void RangeCmp::moveStart(bool up, bool slow, bool more)
+{
+    if (more && s_move && s_moveUp == up) {   /* the next step of a sequence or battery: what the move found out stays */
+        s_moveUs   = micros();
+        s_moveTail = CFG_MOVE_TAIL_US;
+        return;
+    }
+    s_moveUp = up;
+    s_moveSlow = slow;
+    s_lowN   = 0u;
+    s_moveUs = micros();
+    s_moveTail = CFG_MOVE_TAIL_US;
+    s_back   = false;
+    s_backN  = 0u;
+    s_wait.on = false;
+    s_move   = ChargePump::heldFine() && s_dnOk;
+    if (s_move) {
+        if (!more && (up || slow) && ChargePump::heldLow() && !Acq::settling()) {
+            s_wait.start(up);   /* softPair() makes the change */
+        } else {
+            moveRange();
+        }
+    }
+}
+
+bool RangeCmp::moveWaits() { return s_wait.on && ChargePump::heldLow(); }
+
+void RangeCmp::moveNow()
+{
+    if (moveWaits()) {
+        moveRange();
+    }
+}
+
+uint8_t RangeCmp::over() { return s_overOn && s_overEver && msSince(s_overSeen) < CFG_OVER_SHOW_MS ? 1u : 0u; }
+uint8_t RangeCmp::left() { return s_left; }
+void RangeCmp::leftClear() { s_left = 0u; }
+
 void RangeCmp::extend(bool on) { s_fineEn = on; }   /* fineTask() releases */
+PA_COLD bool     RangeCmp::extended() { return s_fineEn; }
+PA_COLD uint32_t RangeCmp::limitNow(bool low) { return low ? (uint32_t)limitUa(Cal::Low) : (uint32_t)limitUa(Cal::Mid) / 1000u; }
+PA_COLD uint32_t RangeCmp::worstNs() { return s_worstNs; }
 
 PA_COLD void RangeCmp::timeNext(bool down, bool high)
 {
@@ -930,17 +1261,19 @@ PA_COLD void RangeCmp::timeNext(bool down, bool high)
     Debug::printf("  waiting for the next change %s\r\n", down ? "down" : high ? "to high" : "up");
 }
 
-PA_COLD void RangeCmp::limit(bool low, uint32_t v)
+PA_COLD bool RangeCmp::limit(bool low, uint32_t v)
 {
     const uint32_t lo = low ? CFG_RLIM_LOW_MIN_UA : CFG_RLIM_MID_MIN_MA, hi = low ? CFG_RLIM_LOW_MAX_UA : CFG_RLIM_MID_MAX_MA;
     if (v < lo || v > hi) {
         Debug::printf("  %s %lu..%lu %s\r\n", low ? "low" : "mid", (unsigned long)lo, (unsigned long)hi, low ? "uA" : "mA");
-        return;
+        return false;
     }
     const Settings::Data &d = Settings::get();
     if (!Settings::setRange(low ? (uint8_t)(v / 10u) : d.limLow, low ? d.limMid : (uint8_t)v)) {
         Debug::print("  busy\r\n");
+        return false;
     }
+    return true;
 }
 
 PA_COLD void RangeCmp::extendReport()

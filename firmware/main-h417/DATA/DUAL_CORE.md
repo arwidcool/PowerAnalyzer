@@ -12,7 +12,7 @@ MCU built around **two independent RISC-V cores on one die**:
 | `mhartid` | `0` | `1` |
 | Interrupt nesting | 2 levels | 8 levels |
 | Private tightly-coupled RAM | none (uses shared SRAM) | 128 KB ITCM + 256 KB DTCM |
-| Own flash region | `0x00002100` - `0x0001FFFF` (update loader and image record below it) | `0x00020000` - `0x0005FFFF` (256 KB) |
+| Own flash region | `0x00002100` - `0x0001FFFF` (update loader and image record below it) | `0x00020000` - `0x0007FFFF` (384 KB) |
 | Zero-wait code+rodata ceiling | 128 KB (`RAM_CODE`, carved from its own SRAM share) | 128 KB (`RAM_CODE` = ITCM, physical hardware max) |
 
 Both cores run **completely separate firmware images** built from **separate
@@ -65,10 +65,11 @@ display) and RDY_AD (PA9, line 9, ADC), plus the range trip on `MCU_OVERWRITE_MO
 |---|---|---|
 | `magic`, `v3f_wake_ms` | V3F, before the wake | V5F refuses a mailbox without `CFG_MBOX_MAGIC` |
 | `v5f_ready`, `v5f_hclk_hz`, `te` | V5F | ready flag, clock, TE edge count |
-| `live` | V5F, every 50 ms | output, current, setpoint, limit, input, faults, range. Seqlock |
+| `live` | V5F, every 16 ms | output, current, setpoint, limit, input, faults, range. Seqlock |
 | `req` | V5F | display requests from the console (`lcd`, `shot`) |
 | `disp` | V3F | beat, font status, SD state, panel state, frame buffer address, screen list, request ack |
 | `keys` | V5F | S17: panel link state and a ring of 8 key, encoder and power-key events (`wr` counts up, V3F keeps its own read count). Layout version "PA55" |
+| `disp.sd_io` | V3F, at start | address of `SharedSdIo` in V3F RAM: the web server's card operations (12-21, layout "PA59": queue state, cancel, card count) |
 
 **Seqlock.** V5F writes `seq` odd, fence, the fields, fence, `seq` even. V3F copies once per frame and keeps the copy
 only if `seq` was even and unchanged. A torn copy is dropped; the next frame reads again. No retry loop.
@@ -76,11 +77,53 @@ only if `seq` was even and unchanged. A torn copy is dropped; the next frame rea
 **Requests.** V5F writes the request, fences, then bumps `req.seq`. V3F answers with `ack` then `ack_seq = seq`.
 V5F checks the ack on its task pass and gives up after `CFG_REQ_TIMEOUT_MS`.
 
+**Web card I/O** (12-21, `v3f/SdIo`, `v5f/WebCard`, `net/WebStore`). The card stays V3F's: it owns SDMMC, its
+interrupt and its DMA, the fonts, the clips and the panel file, and moving that to V5F would split one controller
+between two cores. V5F's web server posts one file operation at a time (stat, read, create, append, remove, move,
+mkdir, rmdir, list; root or `UPD`) in `SharedSdIo`. Turns: while `ack == seq` the request fields and the 8 KB `buf` are
+V5F's; it writes them, fences, bumps `seq`. Then they are V3F's until it writes `res`, `size`, `got`, fences and sets
+`ack = seq`. V3F runs the operation with `v3f/FatW` once per loop pass (a block transfer per step, the SDMMC
+interrupt wakes the loop), and only while no other card user runs (fonts loaded, no clip, no panel file, no card
+test); those refuse to start while `SdIo::busy()`, and a panel file request that comes then waits (no busy answer)
+and goes first after it. While a request waits, V3F sets `state` = queued and `why` = the card user (clip, fonts,
+panel file, test, card not ready); running: `state` = running. V5F looks at most every `CFG_WEB_IO_POLL_US` (200 us).
+Waiting is no error: V5F gives up only when V3F never even queues it (`CFG_WEB_IO_TIMEOUT_MS`, 5 s) or one operation
+runs `CFG_WEB_IO_RUN_MS` (20 s); the next request then waits for the late ack. V5F may take back a queued request
+(`cancel` = its `seq`); V3F answers it Cancelled without running it. `cards` counts card arrivals (the web update
+boot check runs again). Layout "PA59". A V3F restart clears the block; V5F takes over its `ack`.
+An append with `off` != 0 (bytes of the file still to come) may be answered before it is on the card (12-23): V3F copies it into
+a page and writes the pages in order. Any other request, and an append with `off` 0, is answered after all pages are on the
+card. A page that fails is the answer of the next append.
+
+**Front panel screens** (12-22, `include/shared_ui.hpp`, `v5f/PanelUi`, `display/PanelScreen`). `SharedUi` lies in V3F's
+RAM, its address in `disp.ui`. `st` (V5F to V3F, seqlock): readings, totals, faults, settings. `cmd` (V3F to V5F, ring of 8):
+what a key press asks for. V5F takes commands every `CFG_UI_STEP_MS` and runs them through the same `ScpiDev` functions as the
+PC, so both follow one set of limits; the reason of a refused one comes back in `st.note`. A reading is the plain mean of all
+samples of 100 ms (`CapModel::takeWindow`). V3F only averages and draws them.
+
 **No waits on shared SRAM.** Neither core polls the mailbox in a loop. V3F reads it once per tick, V5F at most every
 `CFG_DISPLAY_POLL_MS`. A tight poll here starved the other core and the debugger once.
 
+**V5F is locked out of 0x60000000 to 0xDFFFFFFF** (owner 12-22: "The display needs to always run correctly."). That range
+is the external memory controller (FMC); only V3F uses it, for the display at 0x60000000. V5F reached into it on its own while
+it ran the capacitor model, whose registers hold 0x80000000: the unused NAND bank, at its reset timing 0xFCFCFCFC (RM 40.6).
+Each hit held the display's bus for 15.8 us and took 2 bytes out of its transfer, 1 pixel per model step, so the picture leaned.
+Counted at the WRX pin [V]: 28 to 48 of 30720 pulses lost, 0 with the range blocked, the same count and stall from one
+deliberate read of 0x80000000. A read of 0xC0000000 (unused SDRAM bank) freezes the chip until a rescue [V]. How the core gets
+there, a speculative load or fetch, is not known [I]. The block is PMP, locked, set in the start-up call in
+`v5f/runctl_v5f.S`; `ver` prints it as read back (PMP 008F888F). A real access from V5F is now a logged fault. Never use FMC, QSPI
+or any other device in that range from V5F. Checked by `tools/fw_rules.py` ([pmp]).
+The model's own copy moved from RETAIN to DTCM (`.dtcmkeep`) the same day; that was not the cause. Every new V5F build still gets
+a look at the display (`lcd screen home`, straight lines, model on) before it counts as good.
+
 **Lost core.** V5F raises `FAULT_V3F_LOST` when the beat stops for `CFG_V3F_LOST_MS`, and `FAULT_FONTS` when the
 font load fails. The output keeps working: protection never depends on V3F.
+
+**Watchdog (12-24, `board/Watchdog`).** V5F alone feeds the chip's independent watchdog, once per ms at the end of a main loop
+pass. Its reset is a system reset (RM 3.2.2): both cores start in the loader, so no core ever runs the other's image. V3F never
+feeds it and is not watched by it: a held V3F leaves the output on and raises `FAULT_V3F_LOST`. V3F alone cannot be started again: its
+reset entry is the loader, which switches the output off, and the RM names no reset of one core. A `reboot` brings it back. Both cores set
+IWDG_STOP in CSR 0x7C0, so the debugger can halt either one.
 
 **Memory.** No D-cache on V5F (RM 4.2.3.9), so the fence is all the ordering needed. RETAIN (0x2017FD00, 496 B) is
 `.noinit` in the V5F script and reserved in the V3F script. The V3F frame buffer and the 64 KB font buffer are in
@@ -210,7 +253,7 @@ core:
 
 | | V3F env override | V5F env override | Derivation |
 |---|---|---|---|
-| `maximum_size` (flash) | 131072 (128 KB) | 262144 (256 KB) | matches each linker script's `FLASH` region length |
+| `maximum_size` (flash) | 122624 (119.75 KB) | 393216 (384 KB) | matches each linker script's `FLASH` region length |
 | `maximum_ram_size` | 524032 (≈512 KB) | 392704 (≈384 KB) | 512 KB shared SRAM minus the 256 B `MAILBOX` carve-out (V3F); 128 KB ITCM + 256 KB DTCM minus the vendor's 512 B reserved gap at the start of DTCM (V5F) |
 
 That's still not "896 KB" per environment, and that's correct, not another
@@ -218,8 +261,8 @@ bug: each firmware image is linked against only the slice of flash/RAM this
 project's linker scripts actually hand that core (see §2 above and §3.2 for
 why V3F, DMA, and V5F don't all default to fighting over the same TCM). The
 chip's true total (896 KB SRAM, ~1016 KB flash) is real and available -
-960 KB of flash (384 KB used by the two `FLASH` regions above, ~576 KB free
-starting at `0x00060000`) and the rest of the 896 KB of SRAM are simply
+960 KB of flash (512 KB used by the two `FLASH` regions above, 448 KB free
+starting at `0x00080000`) and the rest of the 896 KB of SRAM are simply
 headroom neither linker script currently claims.
 
 **Flash size and "how much code can actually run" are two different
@@ -258,7 +301,7 @@ sizes both together, not flash alone:
   jumps" (RM §1.2.1's own words). That's a real, opt-in tradeoff for an
   application that genuinely needs a bigger V5F program and can live
   without much heap/stack/buffer space - it isn't applied here by default.
-  `FLASH` was still widened, to 256 KB, purely for extra non-volatile
+  `FLASH` was still widened, to 384 KB (12-23), purely for extra non-volatile
   storage/initializer headroom - not because V5F can execute more than
   128 KB of it at zero-wait speed.
 
@@ -283,7 +326,7 @@ to the same value (must stay a multiple of 1024, per RM's `PFIC_WAKEIP1`
 register description) - `main_v3f_slave.cpp`'s `NVIC_WakeUp_V5F(Core_V5F_StartAddr)`
 call uses it as V5F's post-wake program counter, so a mismatch there means
 V5F wakes up executing garbage. (Verified end to end for the current
-128 KB/256 KB split: the compiled V3F firmware disassembles to `lui
+128 KB/384 KB split: the compiled V3F firmware disassembles to `lui
 a4,0x20` / `sw a4,1828(a5)` writing `0x00020000` straight into
 `PFIC_WAKEIP1` at `0xE000E724`.)
 

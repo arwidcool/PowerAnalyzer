@@ -17,31 +17,59 @@ constexpr uint32_t gcd(uint32_t a, uint32_t b) { return b == 0u ? a : gcd(b, a %
 
 constexpr uint64_t kU32 = 0xFFFFFFFFull;
 
+/* floor(a / D) for any a, D known when compiled. The build is for size and has no divide instruction, so a plain a / D
+ * calls the software divider, one step per bit: up to 1 us. This is one multiply. Granlund and Montgomery: M = floor(2^32 * (2^L - D) / D) + 1, 2^L >= D. */
+template <uint32_t D>
+constexpr uint32_t div(uint32_t a)
+{
+    static_assert(D != 0u && D <= 0x80000000u, "D");
+    if constexpr ((D & (D - 1u)) == 0u) {
+        uint32_t s = 0u;
+        while ((1u << s) != D) {
+            s++;
+        }
+        return a >> s;
+    } else {
+        constexpr uint32_t L = [] {
+            uint32_t l = 0u;
+            while ((1ull << l) < D) {
+                l++;
+            }
+            return l;
+        }();
+        constexpr uint32_t M = (uint32_t)((((1ull << L) - D) << 32) / D + 1u);
+        const uint32_t     t = (uint32_t)(((uint64_t)a * M) >> 32);
+        return (((a - t) >> 1) + t) >> (L - 1u);
+    }
+}
+
 /* floor(a * NUM / DEN) */
 template <uint32_t NUM, uint32_t DEN, uint32_t MAX>
-inline uint32_t mulDiv(uint32_t a)
+constexpr uint32_t mulDiv(uint32_t a)
 {
     constexpr uint32_t g = gcd(NUM, DEN), n = NUM / g, d = DEN / g;
     static_assert(DEN != 0u, "DEN 0");
     a = a > MAX ? MAX : a;
     if constexpr ((uint64_t)MAX * n <= kU32) {
-        return a * n / d;
+        return div<d>(a * n);
     } else {
         static_assert((uint64_t)(d - 1u) * n <= kU32, "split remainder product passes 32 bits");
         static_assert((uint64_t)(MAX / d) * n + (uint64_t)(d - 1u) * n / d <= kU32, "result passes 32 bits");
-        return (a / d) * n + (a % d) * n / d;
+        const uint32_t q = div<d>(a);
+        return q * n + div<d>((a - q * d) * n);
     }
 }
 
 /* floor(a * NUM / DEN + 1/2): rounded to nearest, halves up */
 template <uint32_t NUM, uint32_t DEN, uint32_t MAX>
-inline uint32_t mulDivRound(uint32_t a)
+constexpr uint32_t mulDivRound(uint32_t a)
 {
     constexpr uint32_t g = gcd(NUM, DEN), n = NUM / g, d = DEN / g;
     a = a > MAX ? MAX : a;
     static_assert((uint64_t)(d - 1u) * n * 2u + d <= kU32, "rounded remainder product passes 32 bits");
     static_assert((uint64_t)(MAX / d) * n + n <= kU32, "result passes 32 bits");
-    return (a / d) * n + ((a % d) * n * 2u + d) / (2u * d);
+    const uint32_t q = div<d>(a);
+    return q * n + div<2u * d>((a - q * d) * n * 2u + d);
 }
 
 /* Signed: C division, toward zero, as the int64 expression. |a| <= MAX. */

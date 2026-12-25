@@ -39,8 +39,32 @@ static uint32_t oldMaForIset(uint32_t code)
     return ccUv > CFG_CC_ZERO_UV ? (uint32_t)((ccUv - CFG_CC_ZERO_UV) / CFG_CC_UV_PER_MA) : 0u;
 }
 
+/* Fix::div: at every multiple of D and one under it, and 0xFFFFFFFF: between those the quotient cannot change unseen,
+ * because the multiply never falls as a rises. */
+template <uint32_t D>
+void divOne(uint32_t a) { SAME(Fix::div<D>(a), a / D, a); }
+
+template <uint32_t D>
+void divAll()
+{
+    for (uint64_t m = 0; m <= 0xFFFFFFFFull; m += D) {
+        divOne<D>((uint32_t)m);
+        divOne<D>(m != 0u ? (uint32_t)m - 1u : 0u);
+    }
+    divOne<D>(0xFFFFFFFFu);
+}
+
 int main()
 {
+    divAll<100u>();
+    divAll<200u>();
+    divAll<400u>();
+    divAll<641u>();
+    divAll<4096u>();
+    divAll<78125u>();
+    divAll<156250u>();
+    divAll<1000000u>();
+    divAll<0x7FFFFFFFu>();
     constexpr uint32_t kAds = 6144000u;   // CFG_ADS_FSR_UV(0): written out, MSVC warns on the macro's dead shift branch
     // ADC codes: Adc51701 console, Ovp, Protect, PumpMon (12-bit codes are a subset of 16-bit uv values)
     for (uint32_t code = 0; code < 65536u; code++) {

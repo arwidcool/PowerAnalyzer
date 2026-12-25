@@ -4,6 +4,7 @@
 #include "system/Arduino_h417.h"
 
 #include "board_config.h"
+#include "pa_cold.h"
 #include "board_pins.h"
 #include "shared_mailbox.hpp"
 
@@ -117,7 +118,7 @@ uint32_t bytes() { return s_bytes; }
 
 namespace LcdBus {
 
-void begin()
+PA_COLD void begin()
 {
     if (s_up) {
         return;
@@ -156,6 +157,9 @@ void begin()
     b.FMC_ReadWriteTimingStruct = &t;
     b.FMC_WriteTimingStruct     = &t;
     FMC_NORSRAMInit(&b);                               /* also sets FMC_EN, BTCR[0] bit 31 */
+    /* The write timing register counts even with extended mode off, against RM 40.5.6.1: its reset value, which
+     * the init above leaves, adds a 15 HCLK pause to every byte (FP.35: 142.6 -> 67.6 ns per byte). */
+    FMC_Bank1E->BWTR[0] = (CFG_LCD_DATAST << 8) | CFG_LCD_ADDSET;   /* BUSTURN 0, mode A */
     FMC_NORSRAMCmd(FMC_Bank1_NORSRAM1, ENABLE);
 
     DMA2_Channel1->CFGR = 0u;

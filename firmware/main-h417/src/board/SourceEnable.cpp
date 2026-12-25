@@ -7,10 +7,12 @@
 #include "system/Debug.h"
 
 #include "board/ChargePump.h"
+#include "board/RangeCmp.h"
 #include "board/Relay.h"
 #include "board/SelfTest.h"
 #include "board/Setpoints.h"
 #include "board/UsbPd.h"   /* S15-PD */
+#include "board/Watchdog.h"
 
 #include "board_pins.h"
 #include "pa_cold.h"
@@ -85,8 +87,16 @@ const char *SourceEnable::cos(bool on)
     if (on) {
         if (s_cos) return nullptr;                  /* already on */
         if (const char *why = cosGate()) return why;
+        Watchdog::arm();   /* checked in cosApply(), after the self-test */
         if (!ChargePump::testMode()) ChargePump::pump(true);   /* F28: the range FETs need it before K1 closes (hazard 1); up by the self-test's end */
         return SelfTest::requestEnable();           /* EN_COS follows in cosApply() if the test passes */
+    }
+    if (s_cos && !(Setpoints::vsetGentleOn() && Setpoints::vsetAtZero())) {   /* the 47 uF empties back through the shunts: the range that reads it, before it starts. After the zero sweep it is empty */
+        uint32_t irq;
+        __asm volatile("csrr %0, 0x800" : "=r"(irq));
+        __disable_irq();
+        RangeCmp::moveStart(false, false);
+        __asm volatile("csrw 0x800, %0" : : "r"(irq));
     }
     digitalWrite(PIN_EN_COS, LOW);
     s_cos = false;
@@ -98,6 +108,8 @@ const char *SourceEnable::cosApply()
 {
     if (const char *why = cosGate()) return why;
     if (const char *why = ChargePump::notUp()) return why;   /* owner 2026-12-16: pump voltage checked before the output */
+    if (const char *why = Watchdog::notReady()) return why;
+    Watchdog::powerOk();   /* counts from here */
     digitalWrite(PIN_EN_COS, HIGH);
     s_cos = true;
     return nullptr;

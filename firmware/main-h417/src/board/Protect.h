@@ -25,7 +25,16 @@ public:
     static void task();
     static void foldSample(uint32_t nowUs, uint32_t ua);   /* from OutCurrent, task context */
     static bool foldArmed();                               /* wants fast current reads */
+    static void fold(bool on);                             /* the short guard on or off, as the console's 'fold' */
+    static bool foldOn();
+    static bool powerMw(uint32_t mw);                      /* LDO power limit; false = out of range */
+    static uint32_t powerMw();
     static bool powerLimited();                            /* F22 holds the current under the set limit */
+    /* Over-current trip: over ma for delayUs without a break, the same trip as the short guard. An extra guard under the
+     * current limit, off while ma is CFG_ISET_MAX_MA. It takes nothing away from the others. */
+    static void overCurrent(uint32_t ma, uint32_t delayUs);
+    static uint32_t overMa();
+    static uint32_t overDelayUs();
     static bool vinMv(uint32_t &mv, uint32_t maxAgeMs);
 
     static const Console::Cmd cmds[];

@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "board_config.h"
+#include "net/Services.h"
 #include "pa_cold.h"
 
 namespace {
@@ -397,9 +398,22 @@ PA_COLD bool input(uint8_t ch)
     return true;
 }
 
+PA_COLD void lockLook(Sess &s)   /* a client waits for the lock */
+{
+    if (lockTry(s)) {
+        s.lockWait = false;
+        (void)send(s.async, mAsyncLockResponse, 1u, 0u);
+    } else if ((int32_t)(s_ms() - s.lockAt) >= 0) {
+        s.lockWait = false;
+        (void)send(s.async, mAsyncLockResponse, 0u, 0u);
+    }
+}
+
 void sessTask(Sess &s)
 {
-    Scpi::task(s.scpi);
+    if (!Scpi::busy(s.scpi) || Services::turn((uint8_t)(Services::kTurnHislip + (&s - s_s)))) {
+        Scpi::task(s.scpi);
+    }
     if (s.scpi.ready && !s.clearing &&
         send(s.sync, mDataEnd, 0u, s.msgId, s.scpi.out, s.scpi.outN)) {
         Scpi::taken(s.scpi);
@@ -409,13 +423,7 @@ void sessTask(Sess &s)
         return;
     }
     if (s.lockWait) {
-        if (lockTry(s)) {
-            s.lockWait = false;
-            (void)send(s.async, mAsyncLockResponse, 1u, 0u);
-        } else if ((int32_t)(s_ms() - s.lockAt) >= 0) {
-            s.lockWait = false;
-            (void)send(s.async, mAsyncLockResponse, 0u, 0u);
-        }
+        lockLook(s);
     }
     const uint8_t b = Scpi::stb(s.scpi, s.sent);
     if ((b & 64u) && !(s.stbWas & 64u)) {
@@ -440,27 +448,32 @@ PA_COLD void begin(Net::Slot first, uint32_t (*ms)())
     }
 }
 
+PA_COLD static void changed(uint8_t ch, bool up)   /* the connection of this slot came or went */
+{
+    if (s_c[ch].ses != kNone) {   /* one half gone: the session is gone */
+        Sess &s = s_s[s_c[ch].ses];
+        if (Net::conn(slot(ch)) != s_c[ch].conn && up) {   /* already someone new here: leave that one alone */
+            const uint8_t other = s_c[ch].async ? s.sync : s.async;
+            if (s.asyncOk || s_c[ch].async) {
+                Net::close(slot(other));
+                chanReset(other);
+            }
+            s.used = s.excl = s.shared = s.lockWait = false;
+            Scpi::clear(s.scpi);
+        } else {
+            sessEnd(s);
+        }
+    }
+    chanReset(ch);
+    s_c[ch].conn = Net::conn(slot(ch));
+}
+
 void task()
 {
     for (uint8_t ch = 0; ch < kSlots; ch++) {
         const bool up = Net::open(slot(ch));
         if (s_c[ch].conn != Net::conn(slot(ch)) || (!up && s_c[ch].ses != kNone)) {
-            if (s_c[ch].ses != kNone) {   /* one half gone: the session is gone */
-                Sess &s = s_s[s_c[ch].ses];
-                if (Net::conn(slot(ch)) != s_c[ch].conn && up) {   /* already someone new here: leave that one alone */
-                    const uint8_t other = s_c[ch].async ? s.sync : s.async;
-                    if (s.asyncOk || s_c[ch].async) {
-                        Net::close(slot(other));
-                        chanReset(other);
-                    }
-                    s.used = s.excl = s.shared = s.lockWait = false;
-                    Scpi::clear(s.scpi);
-                } else {
-                    sessEnd(s);
-                }
-            }
-            chanReset(ch);
-            s_c[ch].conn = Net::conn(slot(ch));
+            changed(ch, up);
         }
         if (!up) {
             continue;
@@ -492,7 +505,18 @@ bool locked()
     return false;
 }
 
-uint8_t clients()
+PA_COLD uint8_t lockOf(const Scpi::Session &s)
+{
+    uint8_t r = 0u;
+    for (const Sess &o : s_s) {
+        if (o.used && (o.excl || o.shared)) {
+            r = r == 1u || &o.scpi == &s ? 1u : 2u;
+        }
+    }
+    return r;
+}
+
+PA_COLD uint8_t clients()
 {
     uint8_t n = 0u;
     for (const Sess &s : s_s) {

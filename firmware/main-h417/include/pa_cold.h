@@ -6,15 +6,17 @@
  *   PA_COLD_DATA  a const object only cold code reads (descriptors, tables, text). V5F: flash.
  *
  * Never mark an interrupt handler, a task() body, or anything an interrupt or the per-frame path calls.
- * V3F: same sections, its script keeps them in its code RAM (*(.text.*), *(.rodata*)). Host builds: empty.
+ * V3F: same, from flash without a cache (12-22): what a key press or the start runs. Host builds: empty.
  */
 #pragma once
 #if defined(__GNUC__)
 #define PA_COLD      __attribute__((noinline, cold, section(".text.cold")))
+#define PA_COLD_INL  __attribute__((noinline, cold, section(".text.cold.inl")))   /* for inline functions in headers */
 #define PA_COLD_DATA __attribute__((section(".rodata.cold.data")))
 #define PA_HOT       __attribute__((hot))   /* stays in RAM though only PA_COLD code calls it */
 #else
 #define PA_COLD
+#define PA_COLD_INL
 #define PA_COLD_DATA
 #define PA_HOT
 #endif

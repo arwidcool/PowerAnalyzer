@@ -249,6 +249,25 @@ bool start(uint8_t addr, const uint8_t *tx, uint8_t nw, uint8_t nr, DoneFn done,
     return true;
 }
 
+/* console 'i2c' */
+PA_COLD static void probeStep()
+{
+    const uint8_t i = (uint8_t)(s_probe - 1u);
+    if (!s_probeOpen) {
+        s_probeAck = 0u;
+        if (start(kProbe[i], nullptr, 0u, 0u, probeDone, nullptr)) {
+            s_probeOpen = true;
+        }
+        return;
+    }
+    if (s_probeAck == 0u) {
+        return;
+    }
+    Debug::printf("  0x%02X %-8s %s\r\n", kProbe[i], kProbeName[i], s_probeAck == 1u ? "ACK" : "no ACK");
+    s_probeOpen = false;
+    s_probe     = (i + 1u < sizeof(kProbe)) ? (uint8_t)(s_probe + 1u) : 0u;
+}
+
 void task()
 {
     if (!s_up) {
@@ -272,20 +291,7 @@ void task()
     if (s_probe == 0u) {
         return;
     }
-    const uint8_t i = (uint8_t)(s_probe - 1u);
-    if (!s_probeOpen) {
-        s_probeAck = 0u;
-        if (start(kProbe[i], nullptr, 0u, 0u, probeDone, nullptr)) {
-            s_probeOpen = true;
-        }
-        return;
-    }
-    if (s_probeAck == 0u) {
-        return;
-    }
-    Debug::printf("  0x%02X %-8s %s\r\n", kProbe[i], kProbeName[i], s_probeAck == 1u ? "ACK" : "no ACK");
-    s_probeOpen = false;
-    s_probe     = (i + 1u < sizeof(kProbe)) ? (uint8_t)(s_probe + 1u) : 0u;
+    probeStep();
 }
 
 uint32_t transfers() { return s_transfers; }

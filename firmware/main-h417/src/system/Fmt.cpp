@@ -1,3 +1,4 @@
+#include "pa_cold.h"
 #include "system/Fmt.h"
 
 #include <stdint.h>
@@ -150,7 +151,7 @@ int vformat(char *buf, size_t n, const char *fmt, va_list apIn)
     return (int)o.len;
 }
 
-int format(char *buf, size_t n, const char *fmt, ...)
+PA_HOT int format(char *buf, size_t n, const char *fmt, ...)
 {
     va_list ap;
     va_start(ap, fmt);

@@ -6,7 +6,9 @@
  *   0x02000  image record, one 256 B program page: written last, so half an update never starts
  *   0x02100  V3F image
  *   0x20000  V5F image
- *   0x60000  end of what an update may write. Above it: saved data (DATA/MEMORY_MAP.md)
+ *   0x80000  end of what an update may write. Above it: saved data (DATA/MEMORY_MAP.md)
+ * BOOT_APP_END is the one place for that end: the loader, the PC tools and the size check read it. The V5F linker
+ * script, platformio.ini and MEMORY_MAP.md cannot, so tools/size_budget.py fails the build when one differs.
  */
 #pragma once
 
@@ -14,7 +16,8 @@
 #define BOOT_REC_ADDR          0x2000u
 #define BOOT_V3F_ADDR          0x2100u
 #define BOOT_V5F_ADDR         0x20000u
-#define BOOT_APP_END          0x60000u
+#define BOOT_APP_END          0x80000u
+#define BOOT_SINGLE_END       0x78000u     /* the end with DBMODE = 0: that flash is 480 KB (RM Table 46-2) */
 #define BOOT_PAGE_BYTES          256u      /* fast program page (RM 46.5.6) */
 
 /* Record: 16 words, the last is the CRC of the 15 before it. CRC = the chip's CRC unit (RM chapter 5). */

@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "board/OutputSeq.h"
 #include "board/Relay.h"
 #include "board/Store.h"
 #include "system/Debug.h"
@@ -18,7 +19,11 @@ Store::Rec      s_rec = {{CFG_SET_ADDR_A, CFG_SET_ADDR_B}, CFG_SET_MAGIC, CFG_SE
 Settings::DoneFn s_cb;
 bool             s_done;
 
-void apply() { Relay::setAutoDischarge(s_d.autoDischarge != 0u); }
+void apply()
+{
+    Relay::setAutoDischarge(s_d.autoDischarge != 0u);
+    OutputSeq::setChargeFirst((s_d.outAtPowerUp & Settings::kChargeFirst) != 0u);
+}
 
 void onLoad(Store::Rec &r)
 {
@@ -43,16 +48,17 @@ struct Field {
     const char *name;
     uint8_t    *p;
     uint8_t     max;
+    uint8_t     keep;   /* bits of the byte that are another setting */
 };
-const Field kFields[] = {
-    {"autodis", &s_d.autoDischarge, 1},
-    {"outon", &s_d.outAtPowerUp, 1},
-    {"sense", &s_d.senseOn, 1},
-    {"range", &s_d.rangeMode, 3},
-    {"disp", &s_d.display, 255},
-    {"log", &s_d.logging, 1},
-    {"limlow", &s_d.limLow, CFG_RLIM_LOW_MAX_UA / 10},
-    {"limmid", &s_d.limMid, CFG_RLIM_MID_MAX_MA},
+PA_COLD_DATA const Field kFields[] = {
+    {"autodis", &s_d.autoDischarge, 1, 0},
+    {"outon", &s_d.outAtPowerUp, 1, Settings::kNoStartZero | Settings::kChargeFirst},
+    {"sense", &s_d.senseOn, 1, 0},
+    {"range", &s_d.rangeMode, 3, 0},
+    {"disp", &s_d.display, 255, 0},
+    {"hide", &s_d.hide, CFG_HIDE_MAX_US / 10000u, 0},
+    {"limlow", &s_d.limLow, CFG_RLIM_LOW_MAX_UA / 10, 0},
+    {"limmid", &s_d.limMid, CFG_RLIM_MID_MAX_MA, 0},
 };
 
 }  // namespace
@@ -80,6 +86,24 @@ PA_COLD bool setNet(uint32_t ip, uint32_t mask)
     return Store::save(s_rec, onSave);
 }
 
+PA_COLD bool setDisplay(uint8_t bits)
+{
+    if (Store::busy()) {
+        return false;
+    }
+    s_d.display = bits;
+    return Store::save(s_rec, onSave);
+}
+
+PA_COLD bool setHide(uint8_t t10ms)
+{
+    if (Store::busy()) {
+        return false;
+    }
+    s_d.hide = t10ms;
+    return Store::save(s_rec, onSave);
+}
+
 PA_COLD bool setRange(uint8_t low10Ua, uint8_t midMa)
 {
     if (Store::busy()) {
@@ -87,6 +111,59 @@ PA_COLD bool setRange(uint8_t low10Ua, uint8_t midMa)
     }
     s_d.limLow = low10Ua;
     s_d.limMid = midMa;
+    return Store::save(s_rec, onSave);
+}
+
+PA_COLD bool setAutoDis(bool on)
+{
+    if (s_d.autoDischarge == (on ? 1u : 0u)) {
+        apply();
+        return true;
+    }
+    if (Store::busy()) {
+        return false;
+    }
+    s_d.autoDischarge = on ? 1u : 0u;
+    apply();
+    return Store::save(s_rec, onSave);
+}
+
+PA_COLD bool setChargeFirst(bool on)
+{
+    const uint8_t v = (uint8_t)(on ? s_d.outAtPowerUp | kChargeFirst : s_d.outAtPowerUp & ~kChargeFirst);
+    if (v == s_d.outAtPowerUp) {
+        apply();
+        return true;
+    }
+    if (Store::busy()) {
+        return false;
+    }
+    s_d.outAtPowerUp = v;
+    apply();
+    return Store::save(s_rec, onSave);
+}
+
+PA_COLD bool startZero() { return (s_d.outAtPowerUp & kNoStartZero) == 0u; }
+
+PA_COLD bool setStartZero(bool on)
+{
+    if (on == startZero()) {
+        return true;
+    }
+    if (Store::busy()) {
+        return false;
+    }
+    s_d.outAtPowerUp = (uint8_t)((s_d.outAtPowerUp & ~kNoStartZero) | (on ? 0u : kNoStartZero));
+    return Store::save(s_rec, onSave);
+}
+
+PA_COLD bool factory()
+{
+    if (Store::busy()) {
+        return false;
+    }
+    memset(&s_d, 0, sizeof(s_d));
+    apply();
     return Store::save(s_rec, onSave);
 }
 
@@ -122,14 +199,14 @@ PA_COLD void cmd(uint8_t argc, char **argv)
                     Debug::printf("  0..%u\r\n", kFields[i].max);
                     return;
                 }
-                *kFields[i].p = (uint8_t)v;
+                *kFields[i].p = (uint8_t)((*kFields[i].p & kFields[i].keep) | v);
                 apply();
             }
         }
     }
     Debug::printf("  settings %s #%lu\r\n", state(), (unsigned long)s_rec.seq);
     for (uint8_t i = 0; i < sizeof(kFields) / sizeof(kFields[0]); i++) {
-        Debug::printf("  %-8s %u\r\n", kFields[i].name, (unsigned)*kFields[i].p);
+        Debug::printf("  %-8s %u\r\n", kFields[i].name, (unsigned)(*kFields[i].p & ~kFields[i].keep));
     }
 }
 

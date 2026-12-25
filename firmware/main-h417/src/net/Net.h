@@ -6,7 +6,7 @@
  * PC is plugged in directly), mDNS ("poweranalyzer-xxxx.local" and the services), TCP listeners with fixed slots.
  * TCP: RFC 9293 server subset. In-order receive (a segment out of order is dropped and sent again by the peer), RTT
  * timer, slow start and congestion avoidance, NewReno fast retransmit, zero-window probe, keepalive, blind reset and
- * SYN checks of RFC 5961. No options but MSS, no fragments.
+ * SYN checks of RFC 5961. A quick() connection resends after its round trip + 5 ms, not 200 ms. No options but MSS, no fragments.
  * All calls from one context (App::task). The driver owns the frames; tx frames are filled in place.
  */
 #pragma once
@@ -52,10 +52,11 @@ void     setStatic(uint32_t ip, uint32_t mask);   /* ip 0 = DHCP. Host byte orde
 uint32_t ip();        /* host byte order, 0 = none yet */
 uint32_t mask();
 Addr     addrKind();
+const char *host();   /* the name it announces, without ".local" */
 
 /* ---- TCP. A slot is one connection: fixed buffers, bound to one port. Ring sizes are powers of 2. ---- */
 typedef uint8_t Slot;
-constexpr uint8_t kSlots = 9u;
+constexpr uint8_t kSlots = 13u;   /* net/Services.cpp: stream, console, 3 SCPI, 4 HiSLIP, 4 web */
 
 void     bind(Slot s, uint16_t port, uint8_t *rx, uint32_t rxBytes, uint8_t *tx, uint32_t txBytes);
 bool     open(Slot s);      /* connected, data can go out */
@@ -63,11 +64,25 @@ uint32_t conn(Slot s);      /* +1 for every new connection on the slot */
 uint32_t peer(Slot s);      /* host byte order, 0 = nobody */
 uint32_t avail(Slot s);     /* received, not read */
 uint32_t read(Slot s, uint8_t *d, uint32_t n);
+uint32_t peek(Slot s, uint8_t *d, uint32_t n);   /* like read, the bytes stay */
+void     skip(Slot s, uint32_t n);               /* drops n bytes peeked before */
 bool     peerDone(Slot s);  /* the peer closed its side and everything was read */
 uint32_t space(Slot s);     /* room in the send ring */
 uint32_t write(Slot s, const void *d, uint32_t n);
+void     unwrite(Slot s, uint32_t n);             /* takes back the last n bytes written since task() */
+void     rewrite(Slot s, uint32_t back, const void *d, uint32_t n);   /* n bytes again, back bytes before the end; written since task() */
+void     quick(Slot s);     /* this connection is a stream: a lost segment goes again within ms. Until it closes */
+/* A stream waits for the PC: ms since its oldest byte moved on, and since anything came. Both 0 with nothing on its way */
+void     waits(Slot s, uint32_t &ack, uint32_t &any);
+uint32_t quietTake();      /* the longest such wait for an ACK since the last call, ms */
+bool     shut(Slot s);      /* the peer reads nothing: it left us a window of 4 segments or less */
 void     close(Slot s);     /* after everything queued went out */
 void     abort(Slot s);
+/** Another send ring for the slot, not the one in use. What is queued or unacknowledged moves with it. false = it does not fit, or closing. */
+bool     setTx(Slot s, uint8_t *tx, uint32_t txBytes);
+/** A SYN to this port while all its slots are busy is kept and answered when one is free, oldest first. */
+void     holdSyn(uint16_t port);
+uint8_t  waiting();         /* SYNs kept that no slot is being freed for */
 
 struct Stats {
     uint32_t rx, tx, rxBad, rto, fast, dropOoo, refused, resets;

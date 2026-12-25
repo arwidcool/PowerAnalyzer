@@ -728,6 +728,31 @@ PA_COLD void cmdPd(uint8_t, char **)
                   (unsigned long)s_errCount);
 }
 
+uint32_t s_protoMs;
+
+/* A USB-C source is on: its protocol, ms apart. Without one (the 24 V jack) nothing of it runs. */
+PA_COLD void attached(uint32_t now)
+{
+    if (s_hrIn || s_hrOut) {
+        const bool in = s_hrIn;
+        s_hrIn = s_hrOut = false;
+        resetIds();
+        s_rev = kRevPd2;
+        lose(W_HARD_RESET);
+        enter(St::WaitCaps, CFG_PD_HR_RECOVER_MS);
+        if (in) {
+            Debug::printf("\r\n  PD: hard reset\r\n");
+        }
+    }
+    while (s_qTail != s_qHead) {
+        onMsg(s_q[s_qTail & (CFG_PD_RXQ - 1u)]);
+        s_qTail = (uint8_t)(s_qTail + 1u);
+    }
+    pump();
+    timers();
+    ppsKeepAlive(now);
+}
+
 }  // namespace
 
 bool UsbPd::contractOk() { return s_ok; }
@@ -775,25 +800,9 @@ void UsbPd::task()
     }
     if (s_cc == 0u) {
         s_hrIn = false;
-    } else {
-        if (s_hrIn || s_hrOut) {
-            const bool in = s_hrIn;
-            s_hrIn = s_hrOut = false;
-            resetIds();
-            s_rev = kRevPd2;
-            lose(W_HARD_RESET);
-            enter(St::WaitCaps, CFG_PD_HR_RECOVER_MS);
-            if (in) {
-                Debug::printf("\r\n  PD: hard reset\r\n");
-            }
-        }
-        while (s_qTail != s_qHead) {
-            onMsg(s_q[s_qTail & (CFG_PD_RXQ - 1u)]);
-            s_qTail = (uint8_t)(s_qTail + 1u);
-        }
-        pump();
-        timers();
-        ppsKeepAlive(now);
+    } else if (now != s_protoMs || s_hrIn || s_hrOut || s_qTail != s_qHead) {   /* its times are whole ms: not every pass, it runs from flash */
+        s_protoMs = now;
+        attached(now);
     }
 
     /* The contract went while the output runs on USB-C: everything off. */

@@ -11,10 +11,12 @@
 #include "board/Protect.h"
 #include "board/ProtectLogic.h"
 #include "board/Setpoints.h"
+#include "board/SourceEnable.h"
 #include "system/Arduino_h417.h"
 
 #include "board_config.h"
 #include "pa_age.h"
+#include "pa_cold.h"
 
 namespace {
 
@@ -30,6 +32,8 @@ ProtectLogic::Mean<CFG_IOUT_SHOW_SHIFT> s_showNa; /* display, nA, low and mid */
 bool s_fine;   /* s_showNa is the one to show */
 uint32_t s_lastUs;
 
+ProtectLogic::LimitCount s_limits;
+
 uint32_t calUa(Cal::Rng r, int32_t ua);   /* S14, below */
 
 /* One reading, the moment it is there: kept, averaged, and checked by the short guard. */
@@ -42,7 +46,12 @@ void take(uint32_t ua)
     s_ms     = millis();
     s_have   = true;
     s_avg.add((int32_t)ua, dt);
-    s_show.add(CapModel::cleanNow(ua > 2100000u ? 2100000000 : (int32_t)ua * 1000, false) / 1000 + (ua > 2100000u ? (int32_t)ua - 2100000 : 0), dt);   /* the DUT alone, as s_showNa */
+    const uint32_t lim = Setpoints::limitMa();   /* the rule of Sense::limiting(), on every reading */
+    s_limits.sample(s_ma != 0u && s_ma + lim / CFG_VTRIM_CC_DIV >= lim && SourceEnable::cosOn(), dt);
+    const int32_t dut = CapModel::cleanNow(ua > 2100000u ? 2100000000 : (int32_t)ua * 1000);
+    if (dut != CapModel::kNone) {   /* a setpoint move: no DUT current in it */
+        s_show.add(dut / 1000 + (ua > 2100000u ? (int32_t)ua - 2100000 : 0), dt);
+    }   /* the DUT alone, as s_showNa */
     Protect::foldSample(now, ua);
 }
 
@@ -143,6 +152,12 @@ bool OutCurrent::showUa(uint32_t &ua, uint16_t &nano, uint32_t maxAgeMs)
     return true;
 }
 
+PA_COLD void OutCurrent::limits(uint32_t &n, uint64_t &us)
+{
+    n  = s_limits.n();
+    us = s_limits.us();
+}
+
 void OutCurrent::task()
 {
     if (Acq::running()) {
@@ -161,7 +176,10 @@ void OutCurrent::task()
                 s_showNa.have = false;   /* from high: start at this reading */
             }
             s_fine = true;
-            s_showNa.add(CapModel::cleanNow(c, r == Cal::Low && na < -CFG_CAP_FLOOR_NA), micros() - s_lastUs);
+            const int32_t dut = CapModel::cleanNow(c);
+            if (dut != CapModel::kNone) {
+                s_showNa.add(dut, micros() - s_lastUs);
+            }
             take(c > 0 ? ((uint32_t)c + 500u) / 1000u : 0u);
         }
         return;

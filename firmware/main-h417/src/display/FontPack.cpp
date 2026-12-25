@@ -25,6 +25,7 @@ Font kValue  = {"value", nullptr, nullptr, nullptr, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 
 Font kLabel  = {"label", nullptr, nullptr, nullptr, 0u, 0u, 0u, 0u, 0u, 0u, 0u, {}};
 Font kSmall  = {"small", nullptr, nullptr, nullptr, 0u, 0u, 0u, 0u, 0u, 0u, 0u, {}};
 Font kSmallT = {"small", nullptr, nullptr, nullptr, 0u, 0u, 0u, 0u, 0u, 0u, 1u, {}};
+Font kText   = {"label", nullptr, nullptr, nullptr, 0u, 0u, 0u, 0u, 0u, 0u, 0u, {}};
 Font kTiny   = {"tiny", nullptr, nullptr, nullptr, 0u, 0u, 0u, 0u, 0u, 0u, 0u, {}};
 Font kMono   = {"mono", nullptr, nullptr, nullptr, 0u, 0u, 0u, 0u, 0u, 0u, 0u, {}};
 
@@ -128,6 +129,7 @@ void unload()
         clear(*kBind[i].font);
     }
     clear(Fonts::kSmallT);
+    clear(Fonts::kText);
 }
 
 Status load(const uint8_t *buf, uint32_t n)
@@ -184,6 +186,8 @@ Status load(const uint8_t *buf, uint32_t n)
     const uint8_t track = Fonts::kSmallT.track;   /* the alias keeps its own tracking */
     Fonts::kSmallT       = Fonts::kSmall;
     Fonts::kSmallT.track = track;
+    Fonts::kText         = Fonts::kLabel;
+    Fonts::kText.track   = 0u;
     return Status::Ok;
 }
 

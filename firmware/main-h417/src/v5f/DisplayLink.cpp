@@ -6,12 +6,14 @@
 #include "board/ChargePump.h"
 #include "board/OutCurrent.h"
 #include "board/Ovp.h"
+#include "board/PanelLink.h"
 #include "board/Protect.h"
 #include "board/ProtectLogic.h"
 #include "board/RangeCmp.h"
 #include "board/Relay.h"
 #include "board/Setpoints.h"
 #include "board/SourceEnable.h"
+#include "board/ZeroSweep.h"
 #include "display/FontPack.h"
 #include "display/Shot.h"
 #include "shared_mailbox.hpp"
@@ -19,9 +21,12 @@
 #include "system/DbgUart_h417.h"
 #include "system/Debug.h"
 #include "system/Fault.h"
+#include "system/Hal.h"
 
 #include "board_config.h"
 #include "board_faults.h"
+#include "shared_ui.hpp"
+#include "board/Ads1115.h"
 #include "pa_cold.h"
 
 static_assert(CFG_SHOT_CHUNK > 0u && CFG_SHOT_CHUNK <= 0xFFFFu, "one DMA piece: CNTR is 16-bit");
@@ -39,6 +44,10 @@ bool     s_quiet;          /* the request came from 'shot': no console line for 
 Shoot    s_shoot = Shoot::Idle;
 uint32_t s_beat, s_beatAt;
 bool     s_lostRaised, s_fontsRaised;
+enum class Jingle : uint8_t { Off, Wait, Due, Play };
+Jingle   s_jingle;         /* the intro's, once per power-on */
+uint32_t s_introAt;        /* its first frame seen */
+uint8_t  s_introKeys;      /* the key count then */
 uint32_t s_teT0, s_teN0, s_teMilliHz;
 
 /* 'shot' over the console UART: USART7 TX DMA (DMA1 ch1) straight from V3F's frame buffer in shared SRAM. */
@@ -48,7 +57,7 @@ bool uIdle() { return DbgUart::rawIdle(); }
 void uRelease() { DbgUart::release(); }
 const Shot::Transport kUart = {uClaim, uSend, uIdle, uRelease};
 
-bool post(uint8_t kind, uint8_t arg, const char *name, bool quiet)
+PA_COLD bool post(uint8_t kind, uint8_t arg, const char *name, bool quiet)
 {
     if (s_waiting) {
         return false;
@@ -83,12 +92,8 @@ const char *ackName(uint8_t a)
     }
 }
 
-/* The answer to the request, if V3F gave it. */
-void answer(uint32_t now)
+PA_COLD void answered(uint32_t now)
 {
-    if (!s_waiting) {
-        return;
-    }
     if (g_mailbox.disp.ack_seq != s_seq) {
         if (now - s_postAt > CFG_REQ_TIMEOUT_MS) {
             s_waiting = false;
@@ -126,6 +131,18 @@ void answer(uint32_t now)
     }
 }
 
+/* The answer to the request, if V3F gave it. */
+void answer(uint32_t now)
+{
+    if (!s_waiting) {
+        return;
+    }
+    if (g_mailbox.disp.ack_seq != s_seq && now - s_postAt <= CFG_REQ_TIMEOUT_MS) {
+        return;
+    }
+    answered(now);
+}
+
 void shoot()
 {
     if (s_shoot == Shoot::Send && !Shot::active()) {
@@ -139,11 +156,13 @@ void shoot()
 void publish()
 {
     uint32_t flags = 0u, mv = 0u, ua = 0u, vin = 0u;
-    if (SourceEnable::lmrOn()) flags |= Mbox::kLmrOn;
-    if (SourceEnable::cosOn()) flags |= Mbox::kCosOn;
+    const bool sweep = ZeroSweep::running();   /* the LDO is on for the zero, the posts are not connected: shown as off, 0 V */
+    if (SourceEnable::lmrOn() && !sweep) flags |= Mbox::kLmrOn;
+    if (SourceEnable::cosOn() && !sweep) flags |= Mbox::kCosOn;
     if (Relay::k1Closed()) flags |= Mbox::kK1;
     if (Setpoints::isetArmed()) flags |= Mbox::kIsetArm;
     if (Ovp::outMv(mv, CFG_LIVE_MAX_AGE_MS)) flags |= Mbox::kOutValid;
+    if (sweep) mv = 0u;
     uint16_t nano = 0u;
     if (OutCurrent::showUa(ua, nano, CFG_LIVE_MAX_AGE_MS)) flags |= Mbox::kCurValid;
     if (Protect::vinMv(vin, CFG_LIVE_MAX_AGE_MS)) flags |= Mbox::kVinValid;
@@ -164,16 +183,59 @@ void publish()
     l.flags      = flags;
     l.out_mv     = mv;
     l.out_ua     = ua;
-    l.out_frac   = nano;
-    l.set_mv     = Ovp::targetMv();
+    l.set_mv     = sweep ? 0u : Ovp::targetMv();
     l.lim_ma     = ProtectLogic::maForIsetCode(Setpoints::isetCode());
     l.vin_mv     = vin;
     l.faults_lo  = (uint32_t)faults;
     l.faults_hi  = (uint32_t)(faults >> 32);
-    l.range      = range;
-    l.range_auto = autoR ? 1u : 0u;
+    /* range, range_auto and out_frac in one full word: no byte or half-word writes to shared SRAM at 60 a second (DATA/DUAL_CORE.md) */
+    *reinterpret_cast<volatile uint32_t *>(&l.range) = (uint32_t)range | (autoR ? 0x100u : 0u) | ((uint32_t)nano << 16);
     mboxFence();
     l.seq = seq + 1u;                  /* even: done */
+}
+
+/* The intro's jingle: with its first frame. A key or the output ends the intro (v3f/Panel): the jingle ends with it. The
+ * front panel has no stop command, a new sound takes its place: the shortest, lowest tone. */
+PA_COLD void jingleStep(uint32_t now)   /* during the intro */
+{
+    const SharedDisp &d = g_mailbox.disp;
+    if (s_jingle == Jingle::Wait) {
+        if (d.live != 0u) {
+            s_jingle = Jingle::Off;   /* home already: no intro on the card */
+        } else if (d.play_frames != 0u) {
+            s_jingle  = Jingle::Due;
+            s_introAt = now;
+            s_introKeys = g_mailbox.keys.wr;
+        }
+        return;
+    }
+    if (d.live != 0u) {
+        const bool cut = g_mailbox.keys.wr != s_introKeys || (g_mailbox.live.flags & Mbox::kCosOn) != 0u;
+        if (s_jingle == Jingle::Play && cut) {
+            PanelLink::sound(0u, CFG_INTRO_CUT_HZ, CFG_INTRO_CUT_MS);
+        }
+        s_jingle = Jingle::Off;
+        return;
+    }
+    if (s_jingle == Jingle::Play) {
+        return;
+    }
+    if (PanelLink::up()) {
+        PanelLink::sound(1u, CFG_INTRO_JINGLE, 0u);
+        s_jingle = Jingle::Play;
+        Debug::printf("  intro: jingle %lu ms after its first frame\r\n", (unsigned long)(now - s_introAt));
+    } else if (now - s_introAt > CFG_INTRO_LATE_MS) {
+        s_jingle = Jingle::Off;
+        Debug::printf("  intro: no jingle, the front panel link is down\r\n");
+    }
+}
+
+void jingle(uint32_t now)
+{
+    if (s_jingle == Jingle::Off) {
+        return;
+    }
+    jingleStep(now);
 }
 
 /* V3F beat and font load: faults, raised once each. */
@@ -221,11 +283,11 @@ PA_COLD bool clipName(const char *s, char out[12])
 
 PA_COLD void printPlay()
 {
-    static const char *const kPlay[] = {"off", "opening", "playing", "done, last frame held", "no card", "no such file",
-                                        "not a clip for this panel", "in too many pieces on the card", "read error"};   /* Play::State */
+    static const char *const kPlay[] = {"off", "opening", "playing", "picture shown", "no card", "no such file",
+                                        "not a clip for this panel", "in too many pieces on the card", "read error", "file damaged on the card", "done"};   /* Play::State */
     const SharedDisp &d = g_mailbox.disp;
     if (d.play != 0u) {
-        Debug::printf("  clip: %s, %lu frames, %u.%02u fps, %u late, %u torn, SD %u MHz\r\n", d.play < 9u ? kPlay[d.play] : "?",
+        Debug::printf("  clip: %s, %lu frames, %u.%02u fps, %u late, %u torn, SD %u MHz\r\n", d.play < sizeof(kPlay) / sizeof(kPlay[0]) ? kPlay[d.play] : "?",
                       (unsigned long)d.play_frames, (unsigned)(d.play_fps100 / 100u), (unsigned)(d.play_fps100 % 100u),
                       (unsigned)d.play_late, (unsigned)d.play_torn, (unsigned)d.sd_mhz);
     }
@@ -241,8 +303,18 @@ PA_COLD void cmdLcd(uint8_t argc, char **argv)
         return;
     }
     if (strcmp(sub, "te") == 0) {
-        Debug::printf("  TE %lu edges, %lu.%03lu Hz\r\n", (unsigned long)g_mailbox.te,
-                      (unsigned long)(s_teMilliHz / 1000u), (unsigned long)(s_teMilliHz % 1000u));
+        static uint32_t s_n, s_ms;
+        const uint32_t  n = d.flushes, now = millis(), ms = now - s_ms;
+        Debug::printf("  TE %lu edges, %lu.%03lu Hz, %lu spikes\r\n", (unsigned long)g_mailbox.te,
+                      (unsigned long)(s_teMilliHz / 1000u), (unsigned long)(s_teMilliHz % 1000u), (unsigned long)Ads1115::teSpikes());
+        Debug::printf("  %lu frames in %lu ms\r\n", (unsigned long)(n - s_n), (unsigned long)ms);   /* since the last 'lcd te' */
+        s_n  = n;
+        s_ms = now;
+        if (d.magic == CFG_MBOX_MAGIC && d.ui != 0u) {
+            const volatile UiShare::DispStat &f = reinterpret_cast<const SharedUi *>((uintptr_t)d.ui)->disp;
+            Debug::printf("  refresh %lu us, longest frame %lu us, %lu torn, %lu odd edges\r\n", (unsigned long)f.scanUs, (unsigned long)f.worstUs,
+                          (unsigned long)f.torn, (unsigned long)f.teOdd);
+        }
         return;
     }
     bool posted;
@@ -341,6 +413,24 @@ PA_COLD void cmdFonts(uint8_t argc, char **argv)
                   (unsigned long)d.sd_blocks);
     Debug::printf("  FONTS.BIN %s  %lu B\r\n", FontPack::statusName((FontPack::Status)d.fonts),
                   (unsigned long)d.fonts_bytes);
+    if (d.sd_io != 0u) {
+        static const char *const kOp[] = {"none", "stat", "read", "create", "append", "remove", "move", "mkdir", "rmdir"};
+        static const char *const kRes[] = {"busy", "ok", "not found", "no volume", "full", "transfer failed", "refused", "no card", "cancelled"};
+        const SharedSdIo &w = *reinterpret_cast<const SharedSdIo *>((uintptr_t)d.sd_io);
+        Debug::printf("  web files: %lu done  %lu failed  %lu transfer errors  %lu not started\r\n", (unsigned long)w.ops,
+                      (unsigned long)w.fails, (unsigned long)w.ioErrors, (unsigned long)w.refused);
+        if (w.fails != 0u) {
+            char nm[12];
+            for (uint8_t i = 0; i < 11u; i++) {
+                nm[i] = w.failName[i];
+            }
+            nm[11] = '\0';
+            Debug::printf("  last failed: %s %s: %s  block %lu  card %s%s\r\n", w.failOp < 9u ? kOp[w.failOp] : "?", nm,
+                          w.failRes < 9u ? kRes[w.failRes] : "?", (unsigned long)w.failLba, w.failCard < 6u ? kSd[w.failCard] : "?",
+                          w.failMiss == 1u ? "  folder there on a second look" : w.failMiss == 2u ? "  folder not on the card" :
+                          w.failMiss == 3u ? "  read back differs" : "");
+        }
+    }
     Debug::printf("  card lines %x", (unsigned)d.sd_lines);
     for (uint8_t i = 0; i < 4u; i++) {
         Debug::printf("  [%x %lx]", (unsigned)d.sd_fg[i], (unsigned long)d.sd_rsp[i]);
@@ -365,6 +455,7 @@ PA_COLD void begin()
     s_teT0   = now;
     s_teN0   = g_mailbox.te;
     s_seq    = g_mailbox.req.seq;
+    s_jingle = Hal::resetCause() == Hal::Reset::PowerOn ? Jingle::Wait : Jingle::Off;
 }
 
 void task()
@@ -374,6 +465,7 @@ void task()
     answer(now);
     shoot();
     watch(now);
+    jingle(now);
     if (now - s_liveAt >= CFG_LIVE_PERIOD_MS) {
         s_liveAt = now;
         publish();

@@ -3,4 +3,5 @@
 namespace SdTest {
 bool start();   // false = clip playing
 void task();
+bool running();   // the test uses the card
 }  // namespace SdTest

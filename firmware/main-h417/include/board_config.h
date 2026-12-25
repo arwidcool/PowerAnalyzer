@@ -22,9 +22,10 @@
 #define CFG_FAULT_LOG_ENTRIES        16u
 #define CFG_FAULT_MIRROR_QUEUE        4u
 
+#define CFG_CONSOLE_KEYS_MAX        160u  /* commands with a key in RAM, 1 B each; more are compared by name */
 #define CFG_CONSOLE_LINE_MAX         64u
 #define CFG_CONSOLE_ARGS_MAX          6u
-#define CFG_CONSOLE_TABLES_MAX       32u
+#define CFG_CONSOLE_TABLES_MAX       36u
 
 #ifndef CFG_CONSOLE_SETTLE_MS
 #define CFG_CONSOLE_SETTLE_MS        50u
@@ -91,10 +92,11 @@
 /*  V3F boot + display. include/shared_mailbox.hpp              */
 /* ============================================================ */
 #define CFG_V3F_UP_TIMEOUT_MS       250u  /* V3F's display loop beats within this of V5F's start */
+#define CFG_V5F_ICACHE                1u  /* the V5F's instruction cache, for code in flash. 0 = as before 12-24 */
 #define CFG_V3F_TICK_HZ            1000u  /* TIM7 update interrupt on V3F: its tick and beat. TIM7 = HCLK (RM Fig 3-2) */
 #define CFG_V3F_BEAT_MS              20u  /* the V3F beat must move within this */
 #define CFG_V3F_LOST_MS             500u  /* beat still for this long after boot: FAULT_V3F_LOST */
-#define CFG_MBOX_MAGIC        0x50413537u  /* "PA57": the mailbox layout version (panel status, SD file) */
+#define CFG_MBOX_MAGIC        0x50413632u  /* "PA62": the mailbox layout version (SharedUi: Set::atLimit, limitMs) */
 #define CFG_LIVE_PERIOD_MS           16u  /* values to the display: twice per 30 fps frame */
 #define CFG_REQ_TIMEOUT_MS          500u  /* a display request not acknowledged by then: reported */
 #define CFG_LIVE_MAX_AGE_MS         500u  /* an older reading is shown as no reading */
@@ -128,7 +130,7 @@
 #define CFG_SPI2_MAX_BYTES         32u  /* largest single transfer */
 #define CFG_SPI2_MARGIN_US        200u  /* a transfer this long past its frame time is stalled (F27) */
 #define CFG_SPI2_RETRIES            3u  /* restarts before FAULT_SPI2 */
-#define CFG_DAC8551_MAX_HZ   20000000u  /* part max 30 MHz; SCK = HCLK / 2^(BR+1) at or under this */
+#define CFG_DAC8551_MAX_HZ   25000000u  /* over the part's 20 MHz at 3.3 V, owner's OK 12-23: a DAC write stops the ADC for less time. SCK = HCLK / 2^(BR+1) at or under this */
 #define CFG_DAC8551_PART_MAX_HZ 30000000u
 
 /* ============================================================ */
@@ -138,10 +140,10 @@
 #define CFG_TIM11_AF               13u  /* PE0 = TIM11_CH1 (DS pin table) */
 /* Half the ADC rate and locked to it (owner 2026-12-16): each channel samples at one fixed point of the pump period, so
  * the pump ripple is a constant offset, not noise. At 250 kHz it folded to 150 and 100 kHz (HW-26 26.14). */
-#define CFG_PUMP_HZ      (CFG_ACQ_SPS / 2u)
+#define CFG_PUMP_HZ      (CFG_ACQ_FIVE ? CFG_ACQ_SPS : CFG_ACQ_SPS / 2u)   /* five: every slot at the same pump phase (26.575) */
 /* 0.4 us high charges 3.3 nF through 33 R (0.11 us), 2.1 us low lifts it through 470 R (1.66 us): the most output.
  * The 470 R takes about 115 mW of its 250 mW; a higher duty burns it. */
-#define CFG_PUMP_DUTY_PCT          16u
+#define CFG_PUMP_DUTY_PCT          (CFG_ACQ_FIVE ? 32u : 16u)   /* five: the same 320 ns pulse, twice as often */
 #define CFG_PUMP_START_MIN_MV    7000u  /* with the LDO off: at boot and before EN_COS, the pump must reach this */
 #define CFG_PUMP_TEST_MS           50u  /* boot: up within this, the pump charges its capacitors */
 #define CFG_PUMP_LOW_MS             2u  /* output on, under OUT+ + CFG_PUMP_K1_MIN_MV this long: output off. It stays 9 V over in ramps and range changes [V] */
@@ -156,7 +158,27 @@
 /* VSET ramp, CURRENT-SPEC firmware req #22: at most 1 V/ms at OUT+ (a step spikes 5.3 V). Every VSET change
  * ramps, up and down; only the safe state jumps to 0 (EN_COS is off first). */
 #define CFG_CV_GAIN_PPM         159824u   /* VSET / OUT+ (TEST-PLAN F6, CFG_CV_GAIN 0.159824) */
-#define CFG_VSET_RAMP_UV_PER_MS 1000000u  /* at OUT+ */
+#define CFG_VSET_RAMP_UV_PER_MS  700000u  /* at OUT+. 47 uF draws 33 mA at this rate: with no load the rise stays in MID (12-22, was 1 V/ms) */
+#define CFG_FALL_SLOW_CODES        2095u  /* falls up to 0.5 V stay in MID, larger ones go at full speed and are read in HIGH (owner 12-25: 270 ms for 9 to 3.3 V is too slow) */
+#define CFG_FALL_SLOW_STEP            9u  /* ... codes per tick: 21 mV/ms, the 47 uF gives 1 mA back, MID reads down to -1.25 mA */
+#define CFG_FALL_LOW_CODES        14300u  /* ... under 3.4 V: the INA240 reads lower there, MID was at its lower end for 99 ms in 117 steps [V] 26.445 */
+#define CFG_FALL_LOW_STEP             7u  /* ... so 16 mV/ms, 0.8 mA */
+#define CFG_FALL_FLOOR_NA       1150000   /* ... raw, under this (a DUT with its own capacitor) it goes on in HIGH */
+#define CFG_FALL_FLOOR_HALVES        60u  /* ... for 300 us: the change out of LOW swings there for 70 us [V] 26.401 */
+#define CFG_MOVE_RANGE_CODES         42u  /* a move over 10 mV takes its range before it starts (RangeCmp::moveStart) */
+#define CFG_MOVE_LOW_NA           20000   /* raw. 10 uA is no better: rises 0.98 to 1.20 mA [V] 26.716. A move in LOW takes MID when LOW reads under this (board/MoveWait.h): least charge from the 200 R into the 47 uF [V] */
+#define CFG_DIP_STEP                 36u  /* before a rise: codes down per tick, 86 mV/ms. OUT+ itself goes down about 1 mV [simulated] */
+#define CFG_DIP_TICKS_MAX            25u  /* ... 2.5 ms at most, then MID as it is */
+#define CFG_OFF_TAIL_MS            1200u  /* output off: the range switches stay driven this long, the 47 uF gives mA back and LOW reads nothing under -12.5 uA */
+#define CFG_BACK_HALVES  (CFG_ACQ_FIVE ? 20u : 16u)  /* after a move, LOW at its lower end this long (80 us) goes back to MID */
+#define CFG_BACK_NA                11500  /* ... raw, under this: LOW reads nothing under -12.5 uA */
+#define CFG_BACK_WATCH_US        200000u  /* ... watched this long after the way into LOW */
+#define CFG_BACK_TAIL_US          20000u  /* ... and MID stays this long before the next try */
+#define CFG_BACK_LONG                8u  /* the next try: MID's mean over this many times 0.3 ms ... */
+#define CFG_BACK_SURE_NA          4000   /* ... over this, below zero. LOW reads to -12.5 uA, MID's zero is good to 2 uA */
+#define CFG_BACK_SURE_N              6u  /* after this many tries (1.3 s) as at first: MID's zero may be off */
+#define CFG_BACK_MAX                 40u  /* ... tries per move */
+#define CFG_MOVE_TAIL_US           4000u  /* no finer range this long after the ramp: OUT+ follows with 3.3 ms */
 #define CFG_CV_OFFSET_UV           8501u  /* VSENSE = gain x OUT+ + 8.501 mV (CS 3) */
 #define CFG_VOUT_MAX_MV           15200u  /* settable to 15.2 V: holds at 3 A to ~15.25 V, the rest is lead-drop headroom
                                              (owner, 2026-12-15, S10 sag sweep at 24 V in; was 15.4 V) */
@@ -165,6 +187,8 @@
 #define CFG_CC_UV_PER_MA            400u
 #define CFG_ISET_MAX_MA            3300u
 #define CFG_VSET_RAMP_TICK_US       100u  /* one DAC write per tick: 0.1 V steps at OUT+. TIM2 update interrupt, only while VSET moves */
+#define CFG_VSET_SEND_EACH            1u  /* ramp ticks per DAC write, between two frames (DacSlot) */
+#define CFG_VSET_SEND_PAUSED          2u  /* the same while a write pauses the ADC: 2 % of the samples of a ramp instead of 4 [V] 26.641 */
 #define CFG_VSET_TIM_HZ         1000000u  /* TIM2 count rate; HB1 timers on HCLK (RM Fig 3-2) */
 /* F27: the ramp charges the output caps (I = C x dV/dt). 1 V/ms into 47 uF is 47 mA, which tripped the F21 guard
  * at a 20 mA limit. The ramp is slowed so the charge current stays at this share of the current limit. */
@@ -180,10 +204,34 @@
 #define CFG_RAMP_MIN_Q12             64u  /* 1/64 rate: the slowest after readings over the limit */
 #define CFG_RAMP_GROW_LOW             8u  /* per current reading: + 1/8 under half the limit, + 1/128 over it */
 #define CFG_RAMP_GROW_HIGH          128u
+#define CFG_RAMP_EASE_Q4            100u  /* codes x 16 a tick: the rise gets faster or slower by this at most, 0.7 mA of the 47 uF. It stopped in steps of 3.3 mA [V] 26.763 */
+#define CFG_RAMP_LEAD_CAP_MV        400u  /* with a capacitor the setpoint waits this far over OUT+, under the OVP window's 500 mV */
+#define CFG_RAMP_EASE_PCT            90u  /* the last tenth of that lead brakes */
+#define CFG_RAMP_CHARGE_PCT          60u  /* a capacitor charges with this much of the limit: the ramp does not run into it */
+#define CFG_RAMP_FIT_MIN_MV          16u  /* OUT+ must rise this much in 2 ms to tell the capacitor */
+#define CFG_RAMP_CAP_MIN_Q12        512u  /* the measured rate never goes under this: 12 V in 0.14 s with any load */
+#define CFG_RAMP_RISE_MV              8u  /* OUT+ gains this much ... */
+#define CFG_RAMP_STILL_N             40u  /* ... in this many readings, 10 ms, or the setpoint waits no longer for it */
+#define CFG_RAMP_SOFT_X              3u  /* limit under 171 mA: the ramp starts and charges at this x limit (mA), rateQ12: 1000 uF take half the limit. At 50 mA it ran to 116 mA for 3 ms [V] 26.873 */
+#define CFG_RAMP_SOFT_MIN_MA        44u  /* under this limit the full rate is already less (rampStep) */
+#define CFG_RAMP_FEEL_N              48u  /* ... every 12 ms a look if it may be a quarter faster */
+#define CFG_RAMP_GROW_SOFT          16u  /* + 1/16 a reading there */
+#define CFG_RAMP_SEEN_MA              6u  /* current over twice what the 47 uF takes: something is on the posts */
+#define CFG_RAMP_OWN_SHIFT            4u  /* 4 ms: the output follows a faster setpoint this late */
+#define CFG_RAMP_EVEN_Q12           700u  /* the even speed with a capacitor: 120 V/s, 125 mA into 1000 uF, OUT+ under the lead */
+#define CFG_RAMP_EVEN_SHIFT           3u  /* to it in 2 ms ... */
+#define CFG_RAMP_EVEN_CUT            32u  /* a reading over the limit takes this part off */
+#define CFG_RAMP_EVEN_STEP           24u  /* ... and faster by this much a reading at most */
+#define CFG_RAMP_LOAD_MIN_MA         10u  /* current over what the 47 uF takes: something is on the posts */
 #define CFG_RAMP_LEAD_MV            400u  /* under the OVP window's 500 mV */
 #define CFG_RAMP_OUT_MAX_MS           5u  /* OUT+ reading no older than this */
 #define CFG_RAMP_GAIN_MV              4u
 #define CFG_RAMP_GAIN_US          40000u  /* twice the longest gap between highs on the full board model: 19 ms, 1000 uF at 20 mA */
+#define CFG_RAMP_HELD_US           5000u  /* the limit still has the output this long after its last sign: a swing's period is 0.8 ms */
+#define CFG_RAMP_AHEAD_MV           100u  /* the setpoint this far over OUT+: the limit holds it. A rise under 4 mV/ms lags 34 mV */
+#define CFG_RAMP_HELD_MV            150u  /* OUT+ rising this far on its own is no swing: out of CC */
+#define CFG_RAMP_PARK_US          20000u  /* near the limit and OUT+ still this long: the ramp rests */
+#define CFG_RAMP_PARK_MV             80u  /* ... until OUT+ has moved this much, or the current falls */
 #define CFG_RAMP_DONE_MV             50u  /* OUT+ this close to the target: charged */
 /* S10.7 12-15: VSET shaping in MID and HIGH. 3.3 nF across the 1 M of the OUT+ divider makes a 3.3 ms closed-loop
  * pole; this is its inverse (S10-7-slow-pole-report.md: r 6.26, tp = 3.3 ms / r = 0.527 ms). Rising setpoints only. */
@@ -197,8 +245,46 @@
 #define CFG_VSET_LEAD1_GAIN_Q8      512u  /* (r - 1) x 256 */
 #define CFG_VSET_LEAD1_TAU_US      3300u
 #define CFG_VSET_LEAD2_GAIN_Q8      512u
-#define CFG_VSET_LEAD2_TAU_US      5200u
+#define CFG_VSET_LEAD2_TAU_US      5040u  /* was 5200: OUT+ ran 22 mV over at the end of a rise [V] 26.857; under it is right (owner 12-25) */
 #define CFG_ISET_DAC_BITS            12u  /* MCU DAC1 on PA4, VREF+ = +2.5_VREF */
+/* CC mode (26.480): damping and the slow correction of the limit. One ISET code = 0.61 mV = 0.84 mA. */
+#define CFG_CC_TICK_US               25u  /* TIM5. The swing is 1.2 to 1.4 kHz, the DAC settles in about 4 us: faster gains nothing */
+#define CFG_CC_RAMP_TICKS            40u  /* a new limit gets there in 1 ms: peak 203 instead of 229 mA from 50 to 200 mA (model) */
+#define CFG_CC_RAMP_JUMP              6u  /* ISET codes, 5 mA: the correction and small steps go at once */
+#define CFG_CC_VOLTS  (CFG_ACQ_FIVE ? 4u : 8u)  /* newest OUT+ samples averaged: 12 to 18 us */
+#define CFG_CC_GAIN_MA_V            600u  /* the output feeds the swing with 120 to 160 mA per V [V]. 300 left 6 of 24 starts 0.1 V over the load swinging, 600 none [V] 26.559 */
+#define CFG_CC_GAIN_MAX_MA_V       1000u
+#define CFG_CC_STEEP_CODES           323   /* codes x 16: 5 mV. A swing of OUT+ over this gets more gain, the noise (0.7 mV) never */
+#define CFG_CC_STEEP_TICKS           24u  /* 0.6 ms after a rise a fall still belongs to the swing */
+#define CFG_CC_STEEP_MA_V           700u
+#define CFG_CC_LIFT_TICKS            40u  /* more current for 1 ms at most. Half a swing is 0.35 to 0.45 ms [V] */
+#define CFG_CC_WAKE_MA              300u  /* over the limit with OUT+ still up: the limit is this much lower, so the CC amplifier is there in 0.2 instead of 1.5 ms */
+#define CFG_CC_WAKE_OVER_MA           4u  /* ... from 1 % and this much over it */
+#define CFG_CC_WAKE_FALL            388   /* codes x 16: 6 mV under where OUT+ was, the limit has it */
+#define CFG_CC_WAKE_NEAR           9645u  /* codes x 16: 150 mV under the setpoint */
+#define CFG_CC_WAKE_ZERO            223u  /* VSET code of 0 V: 8.5 mV of 2.5 V */
+#define CFG_CC_WAKE_OUT_Q10       15713u  /* OUT+ codes x 16 per VSET code x 1024: 64290 a volt over 4190 */
+#define CFG_CC_WAKE_UP_SHIFT          7u  /* 3.2 ms */
+#define CFG_CC_WAKE_ARM              80u  /* calls of CFG_CC_TICK_US with the current under 96 % of the limit: 2 ms */
+#define CFG_CC_HP_SHIFT               5u  /* high-pass, 0.8 ms = 200 Hz */
+#define CFG_CC_HP2_SHIFT              3u  /* the second, 0.2 ms = 800 Hz: a steady fall is no swing. 4 and up trip the guard (ccdamp_test) */
+#define CFG_CC_HP_MAX             65535   /* codes x 16: 1 V. Keeps the product in 32 bits up to 1000 mA per V */
+#define CFG_CC_CODES_Q20             19u  /* ISET codes per (OUT+ code / 16) and mA/V, x 2^20: 0.2477 mV / 16 / 1000 / 0.8395 mA */
+#define CFG_CC_CAP_PCT              100u  /* largest term, % of the limit ... */
+#define CFG_CC_CAP_MA               300u  /* ... and in mA: under CFG_ILIM_FAST_MA */
+#define CFG_CC_OUT_UNDER_MV          50u  /* OUT+ this far under the set voltage: the limit has the output */
+#define CFG_CC_CODE16_MV_Q10      65830u  /* OUT+ codes x 16 per mV, x 1024. 66132 by the parts (0.153976 / 2500 mV x 65536 x 16); the raw samples read 0.35 % low [V], so at 12 V OUT+ sat on the mark of CC 26.856 */
+#define CFG_CC_OUT_TICKS             80u  /* over the mark for 2 ms: out of CC. A swing's period is 0.8 ms */
+#define CFG_CC_OUT_HYST            1940u  /* codes x 16: 30 mV, out again 20 mV under it */
+#define CFG_CC_TRIM_MAX_UA        12000   /* correction of the limit from the unit's own reading, at most: under CFG_ILIM_TRIP_MARGIN_MA */
+#define CFG_CC_TRIM_DEAD_UA         500   /* closer than this: left alone, one code is 0.84 mA */
+#define CFG_CC_TRIM_WIN_US        50000u  /* mean over this much, then one step */
+#define CFG_CC_TRIM_STEADY_UA      1000   /* + 0.4 % of the limit: two windows this close, or the load still moves */
+#define CFG_CC_HOLDS_TICKS          400u  /* in CC for 10 ms: OUT+ is the load's, its moves are no ramp of ours (CapModel) */
+#define CFG_CC_TRIM_WAIT_TICKS      800u  /* in CC for 20 ms first */
+#define CFG_CC_TRIM_MIN_MV         1000u  /* foldback holds the current under this, not the limit */
+#define CFG_CC_MARK_SHIFT             8u  /* battery, sequence: the mark's two low-passes, 6.4 ms each. The output's own are 3.3 and 5.2 */
+#define CFG_CC_CODE_UA_Q16           78   /* codes per uA x 65536 */
 #define CFG_ISET_DIV_PPM         549500u  /* CC_REF = 0.5495 x ISET (82 k / 100 k + buffer) */
 
 /* ============================================================ */
@@ -294,7 +380,7 @@
 /*  every reset but power-on (.noinit in RETAIN, ldscripts)     */
 /* ============================================================ */
 #define CFG_RETAIN_BYTES          496u  /* RETAIN region length in CH32H417_v3f_shared.ld; the last 16 B are the loader's request (boot_map.h) */
-#define CFG_RETAIN_MAGIC    0x52544E33u  /* "RTN3": bump when the Block layout changes or a kept value must go */
+#define CFG_RETAIN_MAGIC    0x52544E34u  /* "RTN4": bump when the Block layout changes or a kept value must go */
 
 /* ============================================================ */
 /*  board/Relay - test stage S6: K1 (OUT+ to PWR_OUT)           */
@@ -346,6 +432,12 @@
 #define CFG_PUMP_ADC_SMP          7u   /* SMPx 111 = 239.5 cycles */
 #define CFG_PUMP_ADC_SMP_SHIFT   15u   /* SMP15 in SAMPTR1 [17:15] */
 #define CFG_ADC_SAMPTR1_CALSMP  (7u << 27)  /* SDK ADC_StartCalibration writes this; RM marks [31:24] reserved */
+#define CFG_CHIP_T_CH            16u  /* chip temperature sensor = ADC_IN16 (RM 11.2.6) */
+#define CFG_CHIP_T_SMP_SHIFT     18u  /* SMP16 in SAMPTR1 [20:18] */
+#define CFG_CHIP_T_EVERY         32u  /* two of this many ADC1 conversions: the first settles (17.1 us sampling asked for, 239.5 cycles give 4.8), the second counts */
+#define CFG_CHIP_T_N           1024u  /* readings in one mean: noise far under one step of 0.14 C */
+#define CFG_CHIP_T_V25_UV   1400000   /* at 25 C, 1.34 to 1.46 V, slope -4.3 mV/C, 3.8 to 4.8 (DS Table 3-57): good for changes only */
+#define CFG_CHIP_T_UV_C        4300
 #define CFG_PUMP_ADC_STAB_US      2u   /* tSTAB 1 us (DS Table 3-48) + 2 ADCCLK before calibration */
 #define CFG_PUMP_ADC_CAL_TIMEOUT_US 1000u  /* tCAL 2 us at 14 MHz (DS Table 3-48) */
 #define CFG_PUMP_ADC_CONV_TIMEOUT_US 100u  /* tCONV 252 cycles = 5.04 us at 50 MHz */
@@ -402,7 +494,7 @@
 #define CFG_FINE_LOW_UA             400   /* default limit of LOW (owner 12-16): 80 mV over the 200 R */
 #define CFG_FINE_LOW_SUM_UA         550   /* load + zero-load current in the 200 R at most: under full scale */
 #define CFG_FINE_LOW_WIDE_NA  575000u     /* wide limit, raw reading: just under full scale (0.61 mA) */
-#define CFG_FINE_MID_UA           40000   /* default limit of MID (owner 12-16): 80 mV over the 2 R */
+#define CFG_FINE_MID_UA           20000   /* default limit of MID (owner 12-25, was 40000 of 12-16): 40 mV over the 2 R, OUT+ jumps by half of it when a load comes on */
 #define CFG_FINE_MID_SUM_UA       52000
 #define CFG_FINE_MID_WIDE_NA  58000000u   /* full scale 61 mA; hardware limit while OUT+ recharges after LOW */
 #define CFG_SOFT_RECHARGE_NS      48000   /* 47 uF nominal through the 2 R: decay of the reading after LOW [V] 26.53 */
@@ -410,9 +502,20 @@
 #define CFG_FINE_STALE_MS            10u   /* no new reading this long: no hold */
 
 /* Software auto-range (board/SoftRange.h, RangeCmp): up by the range trip, down by the newest samples */
-#define CFG_SOFT_SLOW_HALVES        128u  /* just under the limit the sample noise is wider than the room: mean over 0.64 ms, updated every 5 us */
-#define CFG_SOFT_MID_HALVES           3u  /* out of HIGH 47 uF feeds the load through the 2 R at first: 15 us of samples before LOW */
-#define CFG_SOFT_DECAY_Q16        62141u  /* exp(-5 us / 94 us) x 65536: 47 uF and 2 R, per pair of samples */
+#define CFG_SOFT_SLOW_HALVES        128u  /* just under the limit the sample noise is wider than the room: 128 pairs of samples, 0.5 ms (0.64 at 800 kSPS) */
+#define CFG_SOFT_FAIL_US        5000000u  /* back up this soon after the slow way down: noise at the edge, wait */
+#define CFG_SOFT_CALM_HALVES  (CFG_ACQ_FIVE ? 10u : 8u)  /* 40 us: the fast way while the slow way waits */
+#define CFG_SOFT_WAIT_WINS  (CFG_ACQ_FIVE ? 8200u : 6560u)  /* first wait, windows of 128 pairs of samples: 4.2 to 5.2 s. At 1.6 s two tries fell into 4 s [V] 26.710 */
+#define CFG_SOFT_EDGE_HALVES  (CFG_ACQ_FIVE ? 38u : 30u)  /* 150 to 190 us after a trip into HIGH: only a load asleep goes down */
+#define CFG_SOFT_CALM_WINS           10u  /* 3.2 ms after a trip back into MID do not end the wait */
+#define CFG_SOFT_TAIL_PCT            60   /* after a charge LOW comes under this much of its limit ... */
+#define CFG_SOFT_TAIL_MS           2000u  /* ... this long */
+#define CFG_SOFT_WAIT_MORE           16u  /* then this many times as long, up to the longest */
+#define CFG_SOFT_WAIT_MAX  (CFG_ACQ_FIVE ? 117188u : 93750u)  /* 60 s */
+#define CFG_SOFT_REF_WINS  (CFG_ACQ_FIVE ? 80u : 64u)  /* 41 ms: a real fall of the load ends the wait */
+#define CFG_SOFT_FLOOR_LOW_NA      7500   /* raw. LOW reads nothing under -12.5 uA, MID nothing under 100 times that. A move goes finer over this */
+#define CFG_SOFT_MID_HALVES  (CFG_ACQ_FIVE ? 4u : 3u)  /* out of HIGH 47 uF feeds the load through the 2 R at first: 15 us of samples before LOW */
+#define CFG_SOFT_DECAY_Q16  (CFG_ACQ_FIVE ? 62806u : 62141u)  /* exp(-4 or 5 us / 94 us) x 65536: 47 uF and 2 R, per pair of samples */
 #define CFG_SOFT_FAST_PCT            60   /* fast way down: under this much of the limit ... */
 #define CFG_SOFT_FAST_LOW_UA        160   /* ... and at least this far under it, 5 times the MID noise */
 #define CFG_SOFT_QUICK_PCT           40   /* quick way out of MID, on 1 or 2 samples: under this much of the limit ... */
@@ -424,6 +527,7 @@
 #define CFG_GATE_OFF_MID_US        3000u
 #define CFG_SETTLE_LOW_UA           300   /* trip while the gate empties: the limit plus 6 times the noise of one MID sample */
 #define CFG_SETTLE_MID_UA         20000   /* ... the same with HIGH samples */
+#define CFG_SOFT_FALL_SPAN          377u  /* HIGH codes, 36 mA: a quarter of it at once or a tenth in 41 ms is a real fall. A KP184 sways by 7 mA [V] 26.865 */
 #define CFG_SOFT_WINDOW_NS          200u  /* the sample goes on to the window this long after it reached TIM1 */
 #define CFG_DMA2_WINDOW_CH            6u  /* DMA2 ch6: TIM1 CH4CVR to the window of 4 samples, circular */
 #define CFG_DMAREQ_TIM12_CH2         58u  /* RM Table 10-2 */
@@ -458,11 +562,20 @@
 #define CFG_LCD_BGR                 1u   /* MADCTL D3: panel colour filter order [I] bench check: 'lcd screen bars' */
 #define CFG_LCD_INVERT              0u   /* 1 = INVON (21h) [I] bench check: 'bars' white must read white */
 #define CFG_LCD_BYTE_ORDER          0u   /* bytes per pixel on the bus: 0 = R,G,B (ILI9488 4.7.3.2), 1 = B,G,R [I] */
-/* OPT-V3F: the panel refresh is the frame clock (one frame per TE edge), so it must be at least 30 Hz. FRS 0001 gave
- * 29.17 Hz with TE (F23 note): under 30 fps. FRS 0010 = 32.17 Hz nominal, about 30.9 Hz with TE [I] (ILI9488 5.3.2).
- * [HW] 'lcd te' must read >= 30.0 Hz; if not, 0x30 (34.29 Hz nominal). */
-#define CFG_LCD_FRMCTR1          0x20u   /* B1h p1: FRS 0010, DIVA 00 */
-#define CFG_LCD_RTNA             0x11u   /* B1h p2: default */
+/* The panel refresh is the frame clock, one frame per TE edge (owner 12-23: 60 a second). ILI9488 5.3.2, with TE on:
+ * 18 MHz / (RTNA x 2 (CNT + 1) x 504 lines). FRS 1011 (CNT 15) and 18 clocks a line: 62.0 Hz, 16.1 ms.
+ * Before: FRS 0010, 17 clocks, 30.9 Hz. [HW] 'lcd te' must read 60 or more; if not, RTNA 0x11 (65.6 Hz nominal). */
+#define CFG_LCD_FRMCTR1          0xB0u   /* B1h p1: FRS 1011, DIVA 00 */
+#define CFG_LCD_RTNA             0x12u   /* B1h p2: 18 clocks a line */
+#define CFG_LCD_BLANK_LINES        24u   /* with TE on the panel makes VBP + VFP 24 lines (5.3.2); TE rises at their start (7.1.1) */
+/* No tearing (display/Frame): a band goes out behind the row the panel is reading and ahead of its next pass. */
+#define CFG_LCD_WRITE_PS        67600u   /* one byte on the bus at HCLK 200 MHz, measured (FP.35) */
+#define CFG_LCD_SCAN_MIN_US     10000u   /* refresh time taken as real: 100 Hz ... */
+#define CFG_LCD_SCAN_MAX_US     45000u   /* ... to 22 Hz */
+#define CFG_LCD_SCAN_EDGES         64u   /* TE edges the refresh time is measured over */
+#define CFG_LCD_SCAN_LOOK_US     1500u   /* ... from edges seen within this */
+#define CFG_LCD_SCAN_DRIFT_US      80u   /* a refresh may differ this much from the measured one */
+#define CFG_LCD_TE_LOST_US     200000u   /* no edge for this long: paced by the clock */
 #define CFG_LCD_RESET_LOW_MS        1u   /* tRW >= 10 us (ILI9488 13.4) */
 #define CFG_LCD_RESET_WAIT_MS     120u   /* tRT <= 120 ms (ILI9488 13.4) */
 #define CFG_LCD_SLPOUT_WAIT_MS    120u   /* 5 ms min before the next command (ILI9488 5.2.13); 120 ms before DISPON */
@@ -472,7 +585,7 @@
 #define CFG_LCD_SCAN_ORDER         1u   /* 1 = bands in the panel's refresh order (MADCTL without MV): no tearing.
                                            0 = logical rows with the rotation in MADCTL (F23) [HW] */
 #define CFG_LCD_FRAME_BUDGET_US 25000u  /* owner: 30 fps with >= 20 % margin. Frames over it are counted */
-#define CFG_LCD_TE_FALLBACK_US  33333u  /* no TE edges seen: one frame per this */
+#define CFG_LCD_TE_FALLBACK_US  16667u  /* no TE edges seen: one frame per this */
 #define CFG_SHOT_SEQ_MS         3000u   /* 'shot' bands: no next request for this long ends the sequence */
 /* ---- end OPT-V3F band drawing ---- */
 
@@ -497,7 +610,7 @@
 #define CFG_LCD_ADDSET     ((CFG_LCD_ADDSET_NS + CFG_LCD_HCLK_NS - 1u) / CFG_LCD_HCLK_NS)
 #define CFG_LCD_DATAST     ((CFG_LCD_DATAST_NS + CFG_LCD_HCLK_NS - 1u) / CFG_LCD_HCLK_NS)   /* RM: > 0 in mode 1 */
 #define CFG_LCD_BUSTURN             1u   /* only between different banks or read/write: never inside a stream */
-#define CFG_LCD_BYTE_NS   ((CFG_LCD_ADDSET + CFG_LCD_DATAST + 1u) * CFG_LCD_HCLK_NS)   /* 50 ns, 45 ns at 200 */
+#define CFG_LCD_BYTE_NS   ((CFG_LCD_ADDSET + CFG_LCD_DATAST + 1u) * CFG_LCD_HCLK_NS)   /* pin timing: 50 ns, 45 ns at 200. By DMA a byte takes 67.6 ns at 200 (FP.35) */
 /* ---- end OPT-V3F bus timing ---- */
 #define CFG_LCD_DMA_WORDS           1u   /* 1 = 32-bit DMA beats, FMC splits each into 4 byte writes, ascending address (RM 40.3) */
 
@@ -508,7 +621,6 @@
 /* TE: panel tearing output on PD8, EXTI line 8, rising edge. EXTI15_8 is one interrupt line shared with RDY_AD, so it
  * belongs to V5F (board/Ads1115), which counts line 8 into the mailbox for the V3F. */
 #define CFG_LCD_TE_RATE_MS       1000u   /* 'lcd te' rate window */
-#define CFG_LCD_FRAME_MS           33u   /* V3F: live screen at 30 fps, drawn when a value changed */
 #define CFG_LCD_FAULT_RGB565   0xB000u   /* no fonts: the whole panel this solid colour (dark red), no text */
 
 /* F24 shot: framebuffer to the PC over the console UART (USART7, DMA). Pieces of this many bytes. */
@@ -540,6 +652,30 @@
 #define CFG_VPRE_FLOOR_MV        4800u   /* R103 to R105 (CURRENT-SPEC) */
 #define CFG_LDO_DROP_MIN_MV       400u   /* VPRE over VLDO when it tracks */
 
+/* board/Watchdog: a held main loop or a silent power limit switches the output off. Without Q13 (HW-28) a dead short is up
+ * to 13.6 W then. From a settled 5 W the LDO has room for about 0.2 s of it [I], so everything together stays under 0.1 s.
+ * Longest pass today 1.9 to 4.4 ms, longest time without a reading 13.8 ms (26.615, 26.677, 26.740) [V]. */
+#define CFG_WDG_STALE_MS           30u   /* no pass, or no power limit step, for this long: K1 open, EN_COS low */
+#define CFG_WDG_RELOAD            525u   /* IWDG counts of LSI / 4. LSI 25 to 60 kHz, 40 typical (DS Table 3-14) */
+#define CFG_WDG_IWDG_MIN_MS   (CFG_WDG_RELOAD * 4u / 60u)   /* 35 */
+#define CFG_WDG_IWDG_MAX_MS   (CFG_WDG_RELOAD * 4u / 25u)   /* 84 */
+#define CFG_WDG_ARM_MS           2000u   /* after a start: the first passes are longer. The LDO never comes on before it */
+
+/* "At the limit" (board/LimitLogic.h). Fold back:
+ * - under 1 V is a short: a red LED needs 1.6 V, a 1 Ohm winding at 1 A gives 1 V. Set under 2 V: half the set voltage
+ * - OUT+ not rising from one 20 ms window to the next: 4 mV a window is 10 mF at 2 mA. Two windows, 40 ms, are 0.58 J in the LDO at 3 A
+ * - 100 mA: over the 67 to 92 mA Q13 leaves in a short (S9 9.1), so the short guard has nothing to see. 0.5 W in the LDO
+ * - the full limit is tried once a second for a load that takes over 100 mA near 0 V: 1.1 W mean in all at 3 A */
+#define CFG_FOLD_MV              1000u
+#define CFG_FOLD_WIN_US         20000u
+#define CFG_FOLD_MA               100u
+#define CFG_FOLD_TRY_US       1000000u
+#define CFG_FOLD_SHOW_US       200000u  /* OUT+ up for this long: no longer shown as folded. A try at a load near 1 V lasts 0.07 s */
+/* Turn off. Default 100 ms: 1000 uF to 12 V at 0.12 A, a load step (6 ms) never */
+#define CFG_LIMOFF_MS             100u
+#define CFG_LIMOFF_MIN_MS           1u
+#define CFG_LIMOFF_MAX_MS       10000u
+
 #define CFG_SUPPLY_LOW_MV       17000u   /* 24 V input under this with the buck on: fault [I] buck needs 15.8 V + dropout */
 #define CFG_SUPPLY_HYST_MV        500u   /* back above LOW + this: re-armed */
 #define CFG_SUPPLY_PERIOD_MS       10u   /* TPC51701 read: each one takes an OUT+ sample from OVP. PA6 (RailMon) watches all the time */
@@ -547,6 +683,8 @@
 #define CFG_SUPPLY_MAX_AGE_MS     100u   /* a reading older than this is not used */
 #define CFG_SUPPLY_OK_MS            CFG_SUPPLY_RAIL_MS   /* PSU_OK low this long: fault. Same 24 V input as PA6, same load step dip */
 #define CFG_SUPPLY_PG_MS           30u   /* PG_LMR low this long after it was high: fault (tracking dip is 9 ms, S4) */
+#define CFG_VPRE_UF              250u   /* VPRE capacitors at most: 91 + 44 uF added 12-13 and those on the board [I] */
+#define CFG_SUPPLY_PG_MAX_MS    5000u   /* PG_LMR low is a fault after this, whatever the load drew */
 
 /* ============================================================ */
 /*  V3F SD card (v3f/SdCard, v3f/Fat32, v3f/SdFonts): FONTS.BIN  */
@@ -576,12 +714,21 @@
 #define CFG_PLAY_START_BLOCKS     420u   /* in RAM before a frame starts; the card brings the rest while it goes out */
 #define CFG_PLAY_START_SLOW       180u   /* the same on a slow panel: only its own row scan must not catch up */
 #define CFG_PLAY_SLOW_US        27000u   /* panel refresh time from which that holds: 600 blocks at 25 MHz take 28 ms */
+#define CFG_PLAY_FRAME_US       (CFG_LCD_W * CFG_LCD_H * 2u / 1000u * CFG_LCD_WRITE_PS / 1000u)   /* a whole frame on the bus: 20.8 ms */
+#define CFG_PLAY_BEHIND_US       1800u   /* panel faster than that: start this long after TE, behind its row scan ... */
+#define CFG_PLAY_SPARE_US        3000u   /* ... and end this long before its next pass comes by */
 #define CFG_PLAY_READ_BLOCKS      120u   /* one card read: long, so the wait before it counts little */
 #define CFG_PLAY_EXTENTS          256u   /* pieces a clip may be split into on the card */
 #define CFG_PLAY_RETRIES            3u
 #define CFG_PLAY_STEPS             16u   /* panel steps a pass */
 #define CFG_PLAY_FPS100_MIN       100u
 #define CFG_PLAY_FPS100_MAX      3000u
+/*  Intro at power-on (owner 12-22): V3F plays the clip once the fonts are in, V5F sends the jingle at its first frame */
+#define CFG_INTRO_CLIP       "INTRO   PAV" /* 8.3, card root. Not there: straight to the home screen */
+#define CFG_INTRO_JINGLE           15u   /* front panel jingle number */
+#define CFG_INTRO_CUT_HZ          200u   /* intro ended by a key: this tone replaces the jingle */
+#define CFG_INTRO_CUT_MS           10u
+#define CFG_INTRO_LATE_MS         150u   /* panel link not up by then after the first frame: no jingle, it would run behind */
 #define CFG_FONT_PACK_MAX       49152u   /* V3F RAM for FONTS.BIN (46,631 B today), a multiple of 512. OPT-V3F: 64 -> 48 KB;
                                            a bigger pack loads as "file too big": raise this with it */
 #define CFG_FONT_FILE_NAME   "FONTS   BIN" /* 8.3 directory name in the root */
@@ -594,7 +741,16 @@
 /*  SPI2 RX DMA (DMA1 ch8) fills a ring in DTCM. TIM10 counts    */
 /*  TIM9 periods. reports/S12-acq-report.md                      */
 /* ============================================================ */
-#define CFG_ACQ_SPS              800000u  /* aggregate, 2-channel scan: 400 kSPS each (decided 2026-10-15) */
+#define CFG_ACQ_SPS             (PA_HCLK_200 ? 1000000u : 800000u)  /* conversions a second. 1000000: 800 k current, 200 k voltage (owner 12-22). 800000: 400 k each, the order until 12-23 */
+#define CFG_ACQ_FIVE   (CFG_ACQ_SPS == 1000000u)   /* 50 frames, OUT+ in ten odd ones 4 and 6 us apart, every even one current (board/SlotOrder.h). Else I V */
+#define CFG_ACQ_I_SPS  (CFG_ACQ_FIVE ? 800000u : CFG_ACQ_SPS / 2u)   /* current samples a second */
+#define CFG_ACQ_PAUSE_STEPS           0   /* 1 = 'acq' shows where the time of a DAC pause goes. Trial builds */
+/* What the channel before leaves in a sample at 332 ns acquisition, 1/65536 of the difference of the two channels
+ * (26.575): a voltage sample keeps some of the current before it (ChannelCarryTab.h), the first current sample after a voltage reads CARRY_1
+ * towards it, the second CARRY_2 away from it. Taken off sample by sample (Acq settle()), nothing averaged. */
+#define CFG_ACQ_CARRY_1             197
+#define CFG_ACQ_CARRY_2             190
+#define CFG_ACQ_TUNE                  0   /* 1 = bench trial build with 'acq tune', never in a build that stays */
 #define CFG_TIM9_AF                   8u  /* PB12 = TIM9_CH3 AF8 (DS alternate function table) [V] */
 #define CFG_ACQ_TIM_HZ      CFG_HCLK_HZ   /* TIM9 / TIM10 on HB2 = HCLK, PPRE2 0xx (RM RCC_CFGR0) */
 #define CFG_ACQ_PERIOD_CNT  (CFG_ACQ_TIM_HZ / CFG_ACQ_SPS)   /* 125 counts = 1.25 us (250 at 200 MHz) */
@@ -603,51 +759,117 @@
  * high past tCONV max, so the busy indicator is off; its fall puts the MSB of N on SDO (tEN 20 ns) and the TIM4 CC1
  * DMA request starts the 16-clock frame that reads N and writes the CFG for N+1. Read during conversion fails: the frame
  * must end within tDATA 263 ns of the CNV rise (F28 12-15: every code read ~0). */
-#define CFG_ACQ_CNV_HIGH_NS         680u  /* CNV high: tCONV 668 ns max + 12 (TPC51701 ds timing table) */
+#define CFG_ACQ_CNV_HIGH_NS         670u  /* CNV high: tCONV 668 ns max (TPC51701 ds timing table) */
 #define CFG_ACQ_CNV_HIGH_CNT  CFG_ACQ_NS_CNT(CFG_ACQ_CNV_HIGH_NS)   /* 3 / 6 */
-#define CFG_ACQ_SCK_MAX_HZ     50000000u  /* 16 clocks = 320 ns. tSCK >= tDSDO 15 + 2 ns (58 MHz), part max 55 MHz. Needs
+#define CFG_ACQ_SCK_MAX_HZ     66700000u  /* 16 clocks = 240 ns, over the part's 55 MHz with the owner's OK (12-23), values right on the bench [V] 26.573. tSCK >= tDSDO 15 + 2 ns (58 MHz), part max 55 MHz. Needs
                                               SPI2 HSRXEN (RM 23.4.10): mode 0 samples SDO on the rising edge, 10 ns
                                               after the falling edge at 50 MHz, under tDSDO 15 ns */
 #define CFG_ACQ_FRAME_BITS           16u  /* 16 data bits out, 14 CFG bits in, RB = 1 (no read-back) */
-#define CFG_ACQ_DMA_LAT_NS          200u  /* CC3 to first SCK, DMA + SPI start, budget [I] */
+#define CFG_ACQ_REQ_LEAD_NS          40u  /* the frame's DMA request comes this long before the CNV fall: 15 to 60 all read right [V] 26.573 */
+#define CFG_ACQ_DMA_LAT_NS           90u  /* that request to the first SCK: what is left of the period [I] */
+#define CFG_ACQ_SENT_NS             200u  /* after it the TX DMA has certainly sent the frame's word [I] */
 #define CFG_ACQ_QUIET_NS             40u  /* last SCK to the next CNV rise: tQUIET 40 ns min (TPC51701 ds) */
 #define CFG_ACQ_DMA_LAT_CNT   CFG_ACQ_NS_CNT(CFG_ACQ_DMA_LAT_NS)   /* 20 / 40 */
 #define CFG_ACQ_REQ_GUARD_CNT CFG_ACQ_NS_CNT(100u)   /* a DAC pause starts and ends at least this long before the CNV fall */
+#define CFG_ACQ_REQ_CNT       (CFG_ACQ_CNV_HIGH_CNT - CFG_ACQ_NS_CNT(CFG_ACQ_REQ_LEAD_NS))
 #define CFG_ACQ_QUIET_CNT     CFG_ACQ_NS_CNT(CFG_ACQ_QUIET_NS)     /* 20 / 40 */
 #define CFG_ACQ_CFG_RB                1u  /* CFG bit 0: 1 = no read-back */
 #define CFG_ADC_CH_GND                5u  /* IN5 on GND: the lag probe's zero */
 #define CFG_ACQ_RING              16384u  /* frames per ring, power of 2: 20.5 ms at 800 kSPS */
 #define CFG_ACQ_FILL_GUARD            8u  /* CFG words are written at least this many frames ahead of the DMA */
 #define CFG_ACQ_FILL_STEP            16u  /* ... this many at a time with interrupts off: a range change never waits for more */
-#define CFG_ACQ_FILL_AHEAD         4096u  /* ... and at most this many (5.1 ms). A late pass leaves the plan of the last lap: wrong channel [V] 26.125 */
-#define CFG_ACQ_FILL_NEAR           512u  /* a range change rewrites this many at once, task() the rest */
+#define CFG_ACQ_FILL_AHEAD         4096u  /* ... and at most this many (4.1 ms at 1 MSPS). A late pass leaves the plan of the last lap: wrong channel [V] 26.125 */
+#define CFG_ACQ_FILL_NEAR           256u  /* a range change rewrites this many at once, SW_Handler the rest */
 #define CFG_ACQ_PASS_MAX           8192u  /* frames the reader takes per task() pass */
 #define CFG_ACQ_LAG                   2u  /* frames from a CFG word to its data: 2 measured (F28, read after conversion); the probe measures it */
 #define CFG_ACQ_LAG_MAX               4u
 #define CFG_ACQ_PROBE_AT             16u  /* lag probe: one IN4 word at this frame, IN5 (GND) in the others */
 #define CFG_ACQ_PROBE_MIN_CODE    16384u  /* IN4 at 24 V in = 2.0 V = 52 k codes; GND reads near 0 */
-#define CFG_ACQ_RESUME_DROP           3u  /* frames dropped after a start or a DAC pause: the pipeline refills */
+#define CFG_ACQ_RESUME_DROP   (CFG_ACQ_FIVE ? 0u : 2u)   /* five: a pause starts between two current samples and its first frame gets its real tag: none is lost.
+                                                          * Else: */
+#define CFG_ACQ_RESUME_WATCH  (CFG_ACQ_FIVE ? 1u : CFG_ACQ_RESUME_DROP)   /* the range watch starts this many frames after a pause */
+#define CFG_ACQ_PAUSE_FLAG(n)  ((((n) & 6u) << 5) | (((n) & 1u) << 3))   /* flag bits 7, 6, 3: periods without a frame before this sample (a DAC write); over 7: the rest in the samples after it */
+/* */
+/* */                                     /* frames dropped after a start or a DAC pause: 1st garbage, 2nd 2 to 4 mV off, 3rd good [V] 26.563 */
 #define CFG_ACQ_PAUSE_LONG            8u  /* periods: a DAC pause is 4 to 6, longer ones are counted ('acq') */
-#define CFG_ACQ_DUE_WAIT             12u  /* a DAC write waits this many frames at most while a range change is due: 15 us */
+#define CFG_ACQ_DUE_WAIT  (CFG_ACQ_FIVE ? 16u : 12u)  /* a DAC write waits this many frames at most while a range change is due: 15 us */
 #define CFG_ACQ_SWITCH_GUARD          2u  /* range change: the new channel's words go in this many frames ahead of the DMA */
-#define CFG_ACQ_RANGE_SETTLE          8u  /* current samples dropped after a range change (10 us) [I] */
+#define CFG_ACQ_RANGE_SETTLE         10u  /* current samples dropped after a range change (10 us) [I] */
 #define CFG_ACQ_SAT_CODE          65000u  /* a current code at or over this is out of range */
+/* A fixed LOW or MID over its end (board/OverRange.h) */
+#define CFG_OVER_FLOOR_CODE          400u  /* 15 mV: the amplifier is at its lower end */
+#define CFG_OVER_FLOOR_N               4u  /* pairs in a row */
+#define CFG_OVER_BACK_N              128u  /* pairs that all fit the finer range before it is read again: 0.3 ms */
+#define CFG_OVER_SHOW_MS            1000u  /* "Over range" shows this long after the last sample: the page asks twice a second, a radio's pulse takes 2 ms */
+#define CFG_OVER_SOON_N            25600u  /* pairs, 64 ms: up again within this after the way down is too soon */
+#define CFG_ACQ_LAG_FIXED         0x80u  /* in the frame header's lag, for the PC: the range pins stand still, so a change of amplifier gives no recharge */
+#define CFG_OVER_TRY_N              1500u  /* times 0.32 ms: 0.5 s */
+/* A fixed LOW or MID left under load: the drop over the shunts is on the LDO's side and half of it went to the posts at once, +0.76 V
+ * at 0.3 A [V] 26.816. One shunt at a time, and the setpoint goes down by that much first */
+#define CFG_LEAVE_MIN_UA           5000u  /* under this the drop is what auto-range has too */
+#define CFG_LEAVE_LOW_MV            190u  /* LOW to MID: this ... 0.21 V at 0.06 A, 0.23 at 0.3, 0.32 at 1 [V] 26.818 */
+#define CFG_LEAVE_LOW_PCT            15u  /* ... plus mV per 100 mA ... */
+#define CFG_LEAVE_LOW_MAX_MV        400u  /* ... up to this */
+#define CFG_LEAVE_MID_PCT            88u  /* MID to HIGH: mV per 100 mA ... */
+#define CFG_LEAVE_MID_MAX_MV        420u  /* ... up to this: the FET's own diode */
+#define CFG_LEAVE_SAG_PCT           108u  /* of it asked for, so that the wait ends */
+#define CFG_SAG_STEP ((uint32_t)CFG_VSET_RAMP_STEP_CODES)   /* a ramp tick, 70 mV in 0.1 ms: the RC of VSET is worked against as in a ramp [V] 26.818 */
+#define CFG_LEAVE_NEAR_MV            20u  /* down far enough */
+#define CFG_LEAVE_WAIT_US         10000u  /* the load has not taken it down: go on */
+#define CFG_OVER_LEAVE_MA            250u  /* a fixed LOW or MID goes to HIGH over this ... The 2 R is a 0.25 W 1206: 0.35 A */
+#define CFG_OVER_LEAVE_MS           1000u  /* ... for this long */
+#define CFG_OVER_FAST_MA            1000u  /* over this the two bypass FETs take over 0.8 W each in their body diodes ... */
+#define CFG_OVER_FAST_MS             300u  /* ... for this long */
 #define CFG_ACQ_EPOCHS              128u  /* range changes queued for the reader, power of 2 */
-#define CFG_ACQ_RESUMES              64u  /* DAC pauses queued for the reader, power of 2 */
+#define CFG_ACQ_RESUMES             256u  /* DAC pauses queued for the reader, power of 2: a whole ring of ramp ticks. 64 overflowed in a 6.5 ms pass [V] 26.449 */
 #define CFG_ACQ_CONT_MAX     0x40000000u  /* longest unbroken stretch reported, frames (22 min). Frame numbers are compared in 31 bits */
-#define CFG_ACQ_READ_TIMEOUT_US    2000u  /* a single read is served from the stream within this, else no reading */
+#define CFG_ACQ_READ_TIMEOUT_US    6000u  /* two long passes: 2 ms gave up on 3 % of them [V] 26.578. a single read is served from the stream within this, else no reading */
 #define CFG_ACQ_PAUSE_MAX_US        200u  /* a DAC pause longer than this: fault, acquisition stops, the bus goes back */
 #define CFG_ACQ_START_TIMEOUT_MS     20u  /* the bus and the converter free within this, and the probe done */
 #define CFG_ACQ_GAP_CHECK_MS        100u  /* self check of two hardware counters: a gap stays counted, however late it is compared */
 #define CFG_ACQ_NOISE_LEN {1u, 2u, 8u, 40u, 400u, 4000u}   /* 'acq noise' block lengths: 400 k, 200 k, 50 k, 10 k, 1 k, 100 SPS */
 #define CFG_ACQ_NOISE_MIN_MS        100u
 #define CFG_ACQ_NOISE_MAX_MS      20000u
-#define CFG_ACQ_LOG_MAX            2048u  /* 'log' snapshot, 4 B a sample */
+#define CFG_ACQ_LOG_MAX            2048u  /* 'log' snapshot, 3 B a sample */
 #define CFG_ACQ_TRIP_STRIDE          7u  /* guard trip trace: every 7th frame, 2048 in 17.9 ms. Odd, so both channels are in it */
 #define CFG_ACQ_LOG_LINES_PASS        1u  /* 'log' lines queued per task() pass at most: 8 held the loop over 0.64 ms */
 #define CFG_DMA_ACQ_TX_CH             7u  /* DMA1 ch7: CFG words to SPI2 DATAR, on TIM4 CC1 */
 #define CFG_DMA_ACQ_RX_CH             8u  /* DMA1 ch8: SPI2 DATAR to the ring, circular */
 #define CFG_DMAREQ_TIM4_CH1          20u  /* RM Table 10-2 */
+/* board/DacSlot: the DAC write between two ADC frames, counts of 5 ns from the CNV rise */
+#define CFG_SLOT_USE                  1u
+#define CFG_DMAREQ_TIM8_CH1          32u  /* RM Table 10-2 */
+#define CFG_DMAREQ_TIM8_CH2          33u
+#define CFG_TIM9_CH4_AF               9u  /* PB11, DS alternate function table */
+#define CFG_SLOT_BR                     1u  /* HCLK / (BR + 2) with HSRXEN: 66.7 MHz, over the part on the owner's OK. 11 codes within 1 LSB of 50 MHz [V] 12-24 */
+#define CFG_SLOT_ROUNDS               5u
+#define CFG_SLOT_ROUND_CNT             28u  /* a byte takes 24. With 24 the mode comes back too soon after the last byte [V] 12-24 */
+#define CFG_SLOT_CTL_CNT              1u
+#define CFG_SLOT_BYTE_CNT             9u  /* 7 to 13 right, 5 comes before the mode write [V] 12-24 */
+#define CFG_SLOT_START_CNT            203u  /* 192 to 214 right, 190 and 217 not [V] 12-24. At 50 MHz only 192 to 196 was: one slip in about 100,000 writes */
+#define CFG_SLOT_LEAD_CNT             4u  /* from reading TIM9 to TIM8 running [I], see 'acq' phase */
+#define CFG_SLOT_SYNC_CNT             9u  /* DAC_SYNCH falls, next period */
+#define CFG_SLOT_CHECK_FROM          25u  /* the last word has come out of the SPI (frame end 192, 10 to 20 later) ... */
+#define CFG_SLOT_CHECK_TO           118u  /* ... and the next request is at 126 */
+#define CFG_SLOT_FLY_FROM           155u  /* a frame is on its way for certain (asked for at 126, snaps show it from 144 on [V] 12-24) ... */
+#define CFG_SLOT_FLY_TO             185u  /* ... and has not ended (192) */
+#define CFG_SLOT_LATE_N               3u  /* one word behind in this many periods, no right look between: lost, not late */
+#define CFG_SLOT_SLIPS                3u  /* this many slips ... */
+#define CFG_SLOT_SLIP_MS          60000u  /* ... within this: the slot goes off, a DAC write pauses the ADC again */
+#define CFG_SLOT_PHASE_MIN              -8  /* -4 to -1 seen; the window is 11 to each side */
+#define CFG_SLOT_PHASE_MAX               6  /* see above */
+#define CFG_SLOT_HW_CNT                0u  /* start by TIM4 CC4 instead of by code, TIM4 count of the first round. 0 = by code. NOT tried on the unit: 'acq slot 1 6 <count>' */
+#define CFG_SLOT_FIRE_CNT            150u  /* ... the match that starts TIM8. After CFG_SLOT_TO_CNT, before any count worth trying */
+#define CFG_SLOT_FROM_CNT            12u  /* after CFG_SLOT_SYNC_CNT: the match of this period is over */
+#define CFG_SLOT_TO_CNT             135u  /* later than this: next period */
+#define CFG_SLOT_CLEAR_US             4u  /* a write starts only this long before the earliest end of a frame being sent: 1.7 of its own, 1 for whole us, 1 spare */
+#define CFG_SLOT_HOLD_MAX           150u  /* periods a write waits for a frame at most (a full one takes 122 us), then it goes and is counted: Spi2 sends it again after 200 us */
+#define CFG_SLOT_STUCK_MS          20u   /* a DAC write that has not started by then: its sample clock is dead. Network frames wait for it [V] 26.756 */
+#define CFG_SLOT_FRAME_RULE          32u  /* 0: a write starts only with no frame out. 32: also while one is being sent, well before its end (board/FrameTurn.h) */
+#define CFG_ETH_LOAD_US              10u  /* rule 32: not this soon after a frame's start, the DMA fetches and loads it [I] */
+#define CFG_ETH_AFTER_US              2u  /* a write starts this long after an end was seen, whole us: 1 to 2 [I] */
+#define CFG_ETH_AGAIN                20u  /* the end interrupt asks for itself again while the DMA closes a frame, this often at most */
+#define CFG_ETH_REKICK_US            50u  /* a frame is out and the DMA rests this long: it is asked again */
 #define CFG_DMAMUX_PARK            0x7Fu  /* mux field value with no request behind it (RM Table 10-2 ends at 123) [I] */
 /* Current from each INA240A1 (x 20): pin nV per uA. IN0 INA_IN_HIGH = 200 R, IN1 INA_IN_MID = 2 R, IN2 = 20 mR. */
 #define CFG_ADC_CH_SHUNT_200R         0u
@@ -672,14 +894,25 @@
 #define CFG_VTRIM_HOLD_N            1024u   /* locked: mean of 1.2 s */
 #define CFG_VTRIM_RELEASE_UV        1000   /* owner 12-16: one nudge, then keep it. Moved again only when OUT+ is 1 mV or more off the set voltage */
 #define CFG_VTRIM_RELEASE_TIMES        2u   /* local: that many means in a row */
-#define CFG_VTRIM_AIM_UV             150   /* aim on the readback; the Keithley then reads about +0.25 mV (owner 12-16: 0 to +0.5 mV) */
-#define CFG_VTRIM_LO_UV               10   /* no step while the mean is between LO and HI: one DAC code is 239 uV, so no hunting */
-#define CFG_VTRIM_HI_UV              290
+#define CFG_VTRIM_AIM_UV             250   /* where the output ends: the middle of 0 to +0.5 mV (owner 12-16). The slow ADC reads within 0.14 mV of the Keithley [V] 12-24 */
+#define CFG_VTRIM_CREEP_UV          130   /* OUT+ creeps on this much after the nudge, the way it moved: 110 to 180 uV on 7 of 9 steps, 0 and 300 on two [V] 26.722 */
+#define CFG_VTRIM_CREEP_MV         4000   /* ... from a step this big, in proportion below */
+#define CFG_VTRIM_LO_UV              130   /* no step while the mean is between LO and HI: one DAC code is 239 uV, so no hunting */
+#define CFG_VTRIM_HI_UV              370
 #define CFG_VTRIM_MIN_MV             100u  /* under this OUT+ is near its 70 mV floor */
 #define CFG_VTRIM_MAX_MV              60   /* most the loop moves OUT+ without sense leads; a larger error is a limit or a fault, not drift */
 #define CFG_VTRIM_KEEP_PPM           400   /* most of the learned correction carried to the next setpoint: warm-up drift is 200 ppm [V] */
 #define CFG_VTRIM_FULL_CODES          20   /* remote: corrections up to 5 mV go in one step, larger ones by CFG_SENSE_GAIN_PCT */
-#define CFG_VTRIM_LEARN_MV          2000u  /* drift learned from here up: one DAC code is 120 ppm of 2 V */
+#define CFG_VTRIM_LEARN_MV          500u  /* drift learned from here up */
+#define CFG_DFIT_P_OFF            250000  /* DriftFit, uV^2: offset 0.5 mV at first */
+#define CFG_DFIT_P_PPM             10000  /* ppm^2: slope 100 ppm at first, warm-up is 200 ppm [V] */
+#define CFG_DFIT_P_OFF_MAX       2250000  /* the doubt grows to these and no further: x 256 stays in 31 bits */
+#define CFG_DFIT_P_PPM_MAX         20000
+#define CFG_DFIT_Q_OFF              2500  /* and 50 uV ... */
+#define CFG_DFIT_Q_PPM               100  /* ... and 10 ppm more doubt per nudge */
+#define CFG_DFIT_R                 40000  /* one voltage against the line: 0.2 mV */
+#define CFG_DFIT_OFF_MAX_UV         3000
+#define CFG_DFIT_LEFT_MAX_UV        1500
 #define CFG_SENSE_OVP_GUARD_MV       500u   /* OUT+ never trimmed above the OVP limit minus this */
 #define CFG_SENSE_MIN_OUT_MV         500u   /* setpoint under this: no correction */
 #define CFG_SENSE_MAX_AGE_MS         100u   /* stream sample older than this: ADS lost */
@@ -710,6 +943,7 @@
 #define CFG_PANEL_FX                  8u   /* effect ids 0 to 7 */
 #define CFG_PANEL_PERIOD_MIN_MS     200u
 #define CFG_PANEL_PERIOD_MAX_MS   60000u
+#define CFG_PANEL_BL_DEF             60u   /* % screen backlight, the panel's own default (its CFG_BL_DEFAULT) */
 #define CFG_PANEL_BRIGHT_DEF         32u   /* key LED brightness 0 to 255 */
 #define CFG_PANEL_FAN_AUTO         0xFFu   /* FAN mode: the panel follows its NTC; 0 to 100 = fixed % */
 #define CFG_PANEL_NTC_NONE       0x7FFF    /* STATUS ntc_dC: no sensor */
@@ -750,7 +984,19 @@
 #define CFG_TRIG_FILTER_CLKS (CFG_TRIG_FILTER == 3u ? 8u : CFG_TRIG_FILTER == 5u ? 16u : 32u)
 #define CFG_TRIG_LEAD_CNT             8u   /* a pulse starts at least this many frames ahead (10 us) */
 #define CFG_TRIG_MIN_WIDTH_CNT        2u   /* the DMA rewrites the compare value between the two edges */
+#define CFG_TRIG_WIDTH_MIN_US         3u   /* CFG_TRIG_MIN_WIDTH_CNT, in whole us */
+#define CFG_TRIG_PULSE_MAX_US    100000u   /* delay and width, as the console */
 #define CFG_TRIG_OUT_DEFAULT_US      10u
+/* The logic lines in the sample stream (board/LogicTap.h). TIM4 asks once a frame, after the frame's own request, so the
+ * acquisition's transfers go first. The lines are read 0.88 us (I2C clock) and 0.98 us after the current sample's instant. */
+#define CFG_DMA2_LOGIC_CH             7u   /* DMA2 ch7: port E, C or A, on TIM4 CC3, with the interrupt */
+#define CFG_DMA2_LOGIC2_CH            8u   /* DMA2 ch8: port B (I2C clock), on TIM4 CC2 */
+#define CFG_DMAREQ_TIM4_CH2          21u   /* RM Table 10-2 */
+#define CFG_DMAREQ_TIM4_CH3          22u
+#define CFG_LOGIC_CC2_CNT  (CFG_ACQ_REQ_CNT + CFG_ACQ_DMA_LAT_CNT)
+#define CFG_LOGIC_CC3_CNT  (CFG_LOGIC_CC2_CNT + CFG_ACQ_NS_CNT(50u))
+#define CFG_LOGIC_RAW               256u   /* frames in the raw rings, 2 B each: a half lands every 160 us */
+#define CFG_LOGIC_SLIPS               2u   /* the count is off this many looks in a row: out of step */
 
 /* ============================================================ */
 /*  S15-PD / F18 board/UsbPd - USB-C PD sink, 21 V 3 A only      */
@@ -794,7 +1040,8 @@
 #define CFG_EEPROM_BYTES           4096u
 #define CFG_EEPROM_WRITE_MS           5u  /* BL24C32 write cycle, max: the task waits it out, then polls for the ACK */
 #define CFG_EEPROM_POLL_MS           25u  /* no ACK after this: the write failed */
-#define CFG_EEPROM_SCRATCH       0x0FD0u  /* S19 test area 0xFD0-0xFFF, crosses the page at 0xFE0 */
+#define CFG_EEPROM_SCRATCH       0x0F80u  /* end of the tables; the panel's sweep copies (CFG_SWP_ADDR) follow */
+#define CFG_EEPROM_TEST          0x04E0u  /* S19 test area, the page 0x4E0-0x4FF behind capacitor model copy A */
 #define CFG_CAL_ADDR_A           0x0100u  /* calibration copies: 0x400 apart */
 #define CFG_CAL_ADDR_B           0x0500u
 #define CFG_SET_ADDR_A           0x0980u  /* settings copies: 0x40 apart. 0x0900: version 1, no longer read */
@@ -817,7 +1064,7 @@
 #define CFG_LTAB_ADDR_A          0x0400u  /* LDO_VOLT readback table copies, 156 B each, behind the calibration copies */
 #define CFG_LTAB_ADDR_B          0x0800u
 #define CFG_LTAB_MAGIC       0x4C544231u  /* "LTB1" */
-#define CFG_CTAB_ADDR_A          0x04A0u  /* output capacitor model copies, 48 B each, behind the fast readback table */
+#define CFG_CTAB_ADDR_A          0x04A0u  /* output capacitor model copies, 48 B + 16 B header each, behind the fast readback table */
 #define CFG_CTAB_ADDR_B          0x08A0u
 #define CFG_CTAB_MAGIC       0x43544232u  /* "CTB2": with hysteresis */
 #define CFG_ZTAB_ADDR_A          0x0380u  /* LOW zero fine table copies, 128 B each (55 points: the slot is full): behind calibration copy A */
@@ -828,6 +1075,7 @@
 #define CFG_ZARC_MAGIC       0x5A414331u  /* "ZAC1" */
 #define CFG_CAL_ZARC_UNIT_NA          4   /* arch table unit: +-508 nA. The own draw is curved between the points: -313 nA
                                            * at 1.25 V, -195 at 4.4 V, 0 on the points, and the tables are full [V] 26.258 */
+#define CFG_CAL_SHOW_LINES            4u    /* lines of 'cal show zl' per loop pass: the stream's send ring lasts 13 ms */
 #define CFG_CAL_ZF_N                 55u  /* fine points: one per zero-load point, 1 nA each (the table is 16 nA) */
 #define CFG_ZLIVE_SHIFT              13u  /* live zero: learns with 8.2 s per point (1 ms steps), 400 nA per ms noise -> about 3 nA [V] 26.137 */
 #define CFG_ZLIVE_FAST_N           8192u  /* the first steps after power-on are a plain mean (8.2 s: 400 nA / sqrt(8192) = 4.4 nA); the 8.2 s filter alone took 45 s from +300 nA [V] 26.227 */
@@ -837,12 +1085,104 @@
 #define CFG_ZLIVE_MAX_NA        2000000   /* one step's error is clipped to this before it is learned (HIGH reads 2 mA idle) [V] 26.109 */
 #define CFG_UZ_BLOCK_SHIFT            7u  /* manual zero (cal uz, the Zero button): a running mean kept in blocks of 128 steps of 1 ms ... */
 #define CFG_UZ_BLOCKS                16u  /* ... the last 16 of them, 2 s: a click applies it at once. 0.5 s left 30 nA of noise at 12 V [V] 26.287 */
-#define CFG_UZ_CLIP_NA            1000000  /* one step is clipped to this: 2048 of them fit 32 bits */
+#define CFG_UZ_CLIP_NA            1000000  /* relay open: the board's own zero takes no more than this */
+#define CFG_UZ_MAX_NA          2000000000  /* the largest reference: a shown current less it fits 32 bits */
+/* Calibrate current (board/CurCal.h) */
+#define CFG_CCAL_MIN_MV             500u  /* points under it take the value of this one */
+#define CFG_CCAL_WIDE_MV           1050u  /* a point is smoothed over this much on both sides */
+#define CFG_CCAL_JUMP_LO_MV        3260u  /* the zero sweep measures this part finer */
+#define CFG_CCAL_JUMP_HI_MV        3360u
+#define CFG_CCAL_ISET_UA          50000u
+#define CFG_CCAL_LOAD_NA           1000   /* LOW over this ... */
+#define CFG_CCAL_LOAD_NA_V          400   /* ... plus this a volt: something is connected. A meter on 100 V draws 0.1 uA a volt, an electronic load that is off 1.7 */
+#define CFG_CCAL_CHECK_MV          5000u  /* looked at first, before the zero sweep */
+#define CFG_CCAL_SETTLE_MS          600u
+#define CFG_CCAL_LOW_MS             150u
+#define CFG_CCAL_MID_MS             200u
+#define CFG_CCAL_HIGH_MS            700u
+#define CFG_CCAL_POINT_MS          2250u  /* for the time left: a point, the sweep */
+#define CFG_CCAL_SWEEP_MS         90000u
+/* Zero with the output on, all three ranges (board/ZeroAll.h) */
+#define CFG_ZALL_SKIP_MS            120u  /* after the change of range: the 47 uF has its charge back */
+#define CFG_ZALL_HIGH_MS            500u  /* 4 uA of noise */
+#define CFG_ZALL_MID_MS             200u
+#define CFG_ZALL_LOW_MS             100u
+#define CFG_ZALL_OWN_MID_NA      250000   /* more than MID or HIGH can be off beside the finer range */
+#define CFG_ZALL_OWN_HIGH_NA    1000000
+#define CFG_ZALL_STILL_LOW_NA      3000   /* a load that moves more than this from 10 ms to 10 ms: the ranges are not compared */
+#define CFG_ZALL_STILL_MID_NA     15000
+#define CFG_ZALL_STILL_HIGH_NA   400000
+#define CFG_ZALL_LOW_UA             330u  /* LOW is measured under this, MID under the next */
+#define CFG_ZALL_MID_UA           33000u
+#define CFG_UZ_OWN_MID_NA           3000   /* a zero this small taken in MID or HIGH is that range's own error ... */
+#define CFG_UZ_OWN_HIGH_NA        300000   /* ... and stays out of the other ranges */
 #define CFG_CAP_OUT_AGE_US          20000u  /* OUT+ of the capacitor model's last step is fresh this long (steps every 1 ms) */
 #define CFG_POST_NA_PER_KV              0u  /* pA per V. The 96.9 nA/V of raw-5 was the Keithley DCV input on the posts (10 MOhm), a real load: shown. The board itself adds +5 to +20 nA at 1-8 V [V] zkr-1 */
 #define CFG_ZLIVE_BAND_LO_MV       3265u  /* no learning near the INA240 jump (3.283-3.296 V) [V] 26.136 */
 #define CFG_ZLIVE_BAND_HI_MV       3335u
+/* Disturbed state (board/DisturbLogic.h): rms at the ADC pin, normal and disturbed [V] 326 raw records */
+#define CFG_DISTURB_BLOCK  (CFG_ACQ_FIVE ? 200u : 400u)   /* OUT+ samples, 1 ms: seven periods, and a voltage ramp is still flat */
+#define CFG_DISTURB_BLOCK_MAX  (10u * CFG_DISTURB_BLOCK)   /* a longer one (stream paused, main loop held up) is not judged */
+#define CFG_DISTURB_OUT_UV          800u   /* over it in every block. Normal at rest 120 to 400, disturbed 1260 to 1420 */
+#define CFG_DISTURB_OUT_MAX_UV     2500u   /* a step: not judged */
+#define CFG_DISTURB_IN_UV          1200u   /* the 24 V input, over the same time. Normal 500 to 800, disturbed 1700 to 2200 */
+#define CFG_DISTURB_IN_MIN           50u   /* samples of it, one every 10 ms */
+#define CFG_DISTURB_FOUND_N  (1000u * CFG_DISTURB_BLOCK)   /* OUT+ samples: 1 s */
+#define CFG_DISTURB_GONE_N  (10000u * CFG_DISTURB_BLOCK)   /* 10 s without it: the fault goes */
+/* start-up zero sweep, K1 open: level and slope of LOW's own current (board/ZeroLine.h) */
+#define CFG_ZSWEEP_N                 16u   /* stops kept */
+#define CFG_ZSWEEP_MIN_N              6u   /* with 4 or 5 one far-off stop at the edge leaves the line undecided */
+#define CFG_ZSWEEP_MIN_SPAN_MV     6000
+#define CFG_ZSWEEP_MID_MV          7000    /* the level is the value here */
+#define CFG_ZSWEEP_CLIP_NA        20000    /* the first auto-zero after a restart was 3.4 uA off, the 47 uF still gave charge back: 2000 left 1.5 uA of it in LOW [V] 12-24 26.708 */
+#define CFG_ZSWEEP_SD_NA             15    /* one stop against the line [V] 26.356 */
+#define CFG_ZSWEEP_HUBER_NA          25
+#define CFG_ZSWEEP_LEVEL_NA         150    /* sd expected before a sweep; seen: 0 to +79 */
+#define CFG_ZSWEEP_SLOPE_NA_V        20    /* seen: -2.8 to +10 */
+#define CFG_ZSWEEP_PASSES            40u
+#define CFG_ZSWEEP_MV   {1000u, 4000u, 7000u, 10000u, 13000u, 10000u, 7000u, 4000u, 1000u}   /* the same up and down: what the capacitor leaves mostly cancels */
+/* a known error per stop, taken off. None: with this order the line is 7.9 to 11.3 nA rms from the truth without one, against
+ * 12.8 to 23.3 for the order before (two 14 s records, one start-up [V] 12-23) */
+#define CFG_ZSWEEP_DEV_NA {0, 0, 0, 0, 0, 0, 0, 0, 0}
+/* the stops are run twice and only the second pass counts: after a rest the first reads 14 nA low, warm +4 [V] 26.464.
+ * The board's level does not move inside one start (+-5 nA in 70 min), so its lines are averaged */
+#define CFG_ZSWEEP_MEAN_N            4u
+#define CFG_ZSWEEP_RAMP_CODES         2u  /* DAC codes a ramp tick between stops: 4.8 V/s, the 47 uF draws 0.22 mA and LOW reads it. At full rate every stop went through MID [V] 26.657 */
+#define CFG_ZSWEEP_MOVE_MS         6000u  /* a move takes 0.63 s, from 13 V to 0 2.8 s */
+#define CFG_ZSWEEP_STOP_MS         3500u   /* per stop */
+#define CFG_ZSWEEP_SKIP_MS         1000u   /* of it not used: the capacitor model is worst just after a step */
+#define CFG_ZSWEEP_MIN_STEPS       1000u   /* 1 ms readings a stop needs */
+/* The zeros of MID and HIGH, at the first stops of the counting pass, relay open */
+#define CFG_ZSWEEP_WIDE_N              5u  /* 1, 4, 7, 10, 13 V: the ripple of HIGH over the voltage, +-15 uA, mostly cancels [V] 26.796 */
+#define CFG_ZSWEEP_WIDE_MIN_N        200u  /* 1 ms readings */
+#define CFG_ZSWEEP_WIDE_MID_NA     50000   /* one sweep moves a zero by no more than this */
+#define CFG_ZSWEEP_WIDE_HIGH_NA  1000000
+/* MID and HIGH round the amplifiers' jumps at 3.29 and 3.30 V: over 100 uA within a few mV, and they move with the 3.3 V rail
+ * [V] 26.810. Measured at the end of every sweep, on top of the table */
+#define CFG_ZFINE_N                  25u
+#define CFG_ZFINE_MV               3284u
+#define CFG_ZFINE_STEP_MV             2u
+#define CFG_ZFINE_SKIP_MS            90u
+#define CFG_ZFINE_MID_MS            200u  /* a step, the skip in it */
+#define CFG_ZFINE_HIGH_MS           400u
+#define CFG_ZFINE_MIN_N              60u
+#define CFG_ZFINE_UNIT_NA             4   /* MID, in 16 bits; HIGH 16 times that */
+#define CFG_ZSWEEP_WIDE_SKIP_MS      100u  /* after the change of range */
+#define CFG_ZSWEEP_MID_MS            400u
+#define CFG_ZSWEEP_HIGH_MS          1100u  /* 1 s of samples: 3 uA of noise a stop */
+#define CFG_ZSWEEP_QUIET_MS        1000u   /* output off this long before it starts */
+/* The first sweep after a start: its first stops are short and give a line at about 10 s, taken over by the full passes.
+ * With 4 stops 18 nA rms off the true line warm and 23 rested (20 sweeps), without a line mostly 40 to 180 nA [V] replay 12-23 */
+#define CFG_ZSWEEP_QUICK_N           4u   /* 1, 4, 7, 10 V */
+#define CFG_ZSWEEP_QUICK_MS       2000u   /* per stop: 1 to 2 s reads as 1 to 3.5 s does, 0.5 to 1.5 s is 5 nA worse [V] replay 12-23 */
+#define CFG_ZSWEEP_QUICK_STEPS     400u   /* readings such a stop needs */
+#define CFG_ZSWEEP_QUICK_NA_V        3    /* slope sd: true lines are -1.4 to +6.6 nA/V, 4 stops alone tilt more */
+#define CFG_ZSWEEP_ISET_UA       100000u
+#define CFG_ZSWEEP_AGAIN_MS     1800000u   /* older than 30 min: again once the output is off */
+#define CFG_ZSWEEP_SECOND_MS     120000u   /* the first one after a start: again after 2 min, the capacitor's past was not known (26.367) */
 #define CFG_CAP_STEP_US            1000u  /* capacitor model step: the fastest branch takes 20 ms */
+#define CFG_CAP_EDGE_US           40000u  /* readings this long and longer take OUT+ at both ends from 4 ms on each side: 20 nA of its noise in 0.1 s otherwise */
+#define CFG_CAP_CMD_US          1000000u  /* this long after a setpoint move a step may be the charge of the 47 uF */
 #define CFG_CAP_MOVE_UV            1000   /* OUT+ moves by more than this in one step: it charges the 47 uF. Under it is noise */
 #define CFG_CAP_STILL_UV           3000   /* ... while the setpoint stands still: OUT+ reads 0.65 mV rms per ms at 15 V, so 1 mV was noise [V] 26.132 */
 #define CFG_CAP_TAIL_US          200000u  /* ... and for this long after: the slow end of a ramp */
@@ -853,16 +1193,34 @@
 #define CFG_CAP_BAND_HIGH_NA    2000000   /* ... in HIGH */
 #define CFG_CAP_HIGH_CHARGE_NA 10000000   /* in HIGH while the 47 uF takes more than this: the reading is held [V] 26.212 */
 #define CFG_CAP_BAND_ACC_PM         300   /* ... plus this much of the change of the charging current since the last step */
-#define CFG_CAP_SLACK_NA_V   20000, 3000, 100   /* allowance after a step, nA per volt, fading with 12, 60, 900 ms [V] 26.132 */
+#define CFG_CAP_SLACK_NA_V   0, 0, 0   /* allowance after a step, nA per volt: none, it held the reading for seconds over a model error [V] 26.309 */
 #define CFG_CAP_ARM_NA            60000   /* ... from the moment the setpoint starts to move */
 #define CFG_CAP_QUIET_NA             30   /* ... under this it is over */
 #define CFG_CAP_EMPTY_UV         250000u  /* LDO off and OUT+ over this: the 47 uF is still emptying. It stands at 94 mV with all off [V] */
 #define CFG_CAP_RECOVER               6u  /* steps of 1 ms the LOW amplifier needs to leave its floor [V] 26.132 */
 #define CFG_CAP_FLOOR_NA          11000   /* LOW reads no lower than INA_REF / (200 R x 20) = -12.5 uA before its line */
-#define CFG_FAST_DRIFT_PPM           500  /* most the slow ADC moves the MEAS voltage: the fast ADC drifts 170 ppm while it warms up [V] */
+#define CFG_FAST_DRIFT_P_OFF     2250000  /* DriftFit of the MEAS voltage, uV^2: offset 1.5 mV at first; the fast ADC drifts 170 ppm while it warms up [V] */
+#define CFG_FAST_DRIFT_R         200000  /* one voltage against its line: 0.45 mV. Better than 0.6 and 0.2 on every list of the host tests */
+#define CFG_FAST_DRIFT_MISS_UV      300  /* a lesson its limits keep out by more than this: 'sense' says so */
+#define CFG_FAST_DRIFT_STILL_UV    10000  /* the 1 ms readings behind one slow mean stay within this, else nothing is learned from it */
+/* LoadFix.h: the fast ADC's reading of OUT+ under load against the slow one, fastJ-1335, 1345, 1412.txt. 999: not measured */
+#define CFG_LOADFIX_N                 9u  /* 0 to 16.384 V in steps of 2.048 V */
+#define CFG_LOADFIX_OFF_UV   {160, -150, -779, -355, -971, -1812, -2839, -2206, 1638}
+#define CFG_LOADFIX_SLOPE_UV {2407, 2693, 1579, 1614, 2018, 2981, 3994, 3403, -76}   /* per 1.024 A */
+#define CFG_LOADFIX_TEST_V   {0.6, 1.0, 1.4, 1.8, 3.3, 5.0, 7.0, 9.0, 10.5, 12.0, 13.5, 15.0}   /* the measured points, for the host test */
+#define CFG_LOADFIX_TEST_MV  {{0.64, 1.11, 2.3, 999}, {0.73, 1.39, 2.75, 999}, {0.59, 1.28, 2.6, 999}, {0.54, 1.16, 2.34, 3.81}, {-0.15, 0.36, 1.34, 2.4}, {-0.07, 0.26, 1.05, 1.76}, {-0.3, 0.2, 1.15, 1.94}, {-0.76, 0.05, 1.04, 2.21}, {-1.21, -0.44, 1.08, 2.6}, {-1.79, -0.75, 1.15, 2.87}, {-1.7, -0.59, 0.99, 2.96}, {-0.28, 0.03, 1.33, 2.34}}
 #define CFG_FAST_DRIFT_MIN_MV       1000u  /* learned from here up */
 #define CFG_CAL_MAGIC        0x43414C31u  /* "CAL1" */
 #define CFG_SET_MAGIC        0x53455431u  /* "SET1" */
+#define CFG_SRC_ADDR_A           0x0920u  /* front panel source, limits and trigger, 16 B + 16 B header each */
+#define CFG_SRC_ADDR_B           0x0960u
+#define CFG_SRC_MAGIC        0x53524331u  /* "SRC1" */
+#define CFG_LIM_ADDR_A           0x09A0u  /* limits set by the PC, 16 B + 16 B header each: the free pages behind the settings copies */
+#define CFG_LIM_ADDR_B           0x09E0u
+#define CFG_LIM_MAGIC        0x4C494D31u  /* "LIM1" */
+#define CFG_SWP_ADDR_A           0x0F80u  /* front panel sweep, 48 B + 16 B header each */
+#define CFG_SWP_ADDR_B           0x0FC0u
+#define CFG_SWP_MAGIC        0x53575031u  /* "SWP1" */
 #define CFG_CAL_VER                   1u
 #define CFG_SET_VER                   2u   /* 2: fixed IP address */
 #define CFG_STORE_BUF               640u  /* one record image: 16 B header + payload */
@@ -872,23 +1230,31 @@
 #define CFG_CAL_ZL_UNIT_HI_NA      1024   /* ... HIGH: the offset is milliamps, past -8.4 mA above 5.5 V [V]. Holds +-33 mA */
 #define CFG_CAL_ZL_JUMP_NA        20000   /* LOW zero-load step bigger than this between close points = the INA bias jump [V] 26.134 */
 #define CFG_CAL_ZL_JUMP_SPAN_MV      20u  /* ... when the two points are at most this far apart */
-#define CFG_CAL_ZL_BAND_UP_UV      1000u  /* INA always on its high side 1 mV above the upper point (3.296 V) [V] 26.134 */
-#define CFG_CAL_ZL_BAND_DOWN_UV    7000u  /* always on its low side 7 mV below the lower point (3.283 V) [V] 26.134 */
+/* The flip moves: 3.283 to 3.296 V on 12-17 [V] 26.134, 3.275 to 3.285 V on 12-22 [V] 26.322. The band covers both, 3.3 V is outside it */
+#define CFG_CAL_ZL_BAND_UP_UV      9000u  /* always on its high side from here above the upper point (3.285 V) */
+#define CFG_CAL_ZL_BAND_DOWN_UV   12000u  /* always on its low side from here below the lower point (3.280 V) */
 #define CFG_CAL_ZL_STILL_UV        3000u  /* OUT+ reading this close to its smoothed value: settled (single readings scatter about 2 mV) */
 #define CFG_CAL_ZL_UV_SMOOTH          4   /* smoothing of OUT+ for that, 2^n steps */
 #define CFG_CAL_ZL_SETTLE_STEPS       2u  /* settled 1 ms steps in LOW before the reading counts: the capacitor current is already taken off, its rest is far under the 45 uA jump */
 #define CFG_CAL_ZL_JUMP_TOL_DIV       8   /* in the band a LOW step within 1/8 of the jump is the INA flipping */
 #define CFG_CAL_ZL_TOL_MV           150u  /* 'cal zl' refuses when OUT+ is farther than this from the point */
 /* HIGH reads lower with a load as OUT+ rises, which the no-load zero table does not hold. 6 to 12 V, straight, repeats to 0.1 mA [V] 26.97 */
-#define CFG_CAL_HI_UA_PER_V         540   /* added per volt over CFG_CAL_HI_REF_MV */
-#define CFG_CAL_HI_REF_MV          5400
-#define CFG_CAL_HI_MIN_MV          4500   /* not measured below: held */
-#define CFG_CAL_HI_KNEE_UA       250000   /* full from here up, in proportion below, none at zero load */
+#define CFG_CAL_HI_UA_PER_V          28   /* added per volt over CFG_CAL_HI_REF_MV. The 36 Keithley points of 26.706 with the zero table of 26.772; 83 made up for the old noisy one */
+#define CFG_CAL_HI_REF_MV       (-10930)
+#define CFG_CAL_HI_KNEE_UA       100000   /* full from here up, in proportion below, none at zero load */
 /* Auto-zero: every range once at start, output off (Cal.cpp). */
 #define CFG_CAL_AZ_APER_US        50000u  /* one LOW mean, 20000 samples */
 #define CFG_CAL_AZ_SETTLED_NA         3   /* two means CFG_CAL_AZ_APART apart this close: settled. They repeat within 1.5 nA [V] S19 */
 #define CFG_CAL_AZ_APART             40   /* means, 2 s: after power-up LOW goes 115, 70, 57 nA at 1.6, 3.5, 9 s [V] 26.113 */
 #define CFG_CAL_AZ_ROUNDS             8   /* x CFG_CAL_CAP_N reads, MID and HIGH */
+#define CFG_CAL_AZ_QUICK_MID          1   /* the same for a quick zero: 1 uA of noise left in MID, 40 uA in HIGH, half a step of it */
+#define CFG_CAL_AZ_QUICK_HIGH         4
+#define CFG_CAL_AZ_USER_WAIT_MS    8000u  /* a zero asked for waits this long for the discharge and for the 47 uF: 1.2 s after OUTP OFF [V] 26.772 */
+#define CFG_CAL_AZ_USER_REST_UV   50000   /* a quick zero with more than this left on OUT+ keeps the zero of LOW: the 47 uF gave it uA [V] 26.796 */
+#define CFG_CAL_AZ_REF_ROUNDS        64   /* the reference of a calibration: 10 uA rms in HIGH */
+#define CFG_CAL_AZ_HI_MEAN           16   /* HIGH's zero: mean of this many. One is 27 uA rms, a quick one 40, and it moved by up to 0.13 mA from zero to zero [V] 26.774 */
+#define CFG_CAL_AZ_HI_SEED            4   /* the calibration's own reference counts as this many of them, also after a start */
+#define CFG_CAL_AZ_HI_JUMP_UA       250   /* farther from the mean than this: it has moved, start again */
 #define CFG_CAL_AZ_TIMEOUT_MS     30000u
 #define CFG_CAL_AZ_REST_MS        20000u  /* output off this long before the zero is followed: the 47 uF gives its charge back first */
 #define CFG_CAL_AZ_IDLE_MS         2000u  /* pause between two idle zeros: MID and HIGH take samples from LOW */
@@ -939,8 +1305,12 @@
 /*  RM chapter 31; WCH EVT ETH/NetLib eth_driver_100M.c V1.0.0  */
 /* ============================================================ */
 #define CFG_ETH_PHY_ADDR              1u  /* the built-in 10/100 PHY */
-#define CFG_ETH_RX_BUFS               8u
+#define CFG_ETH_RX_BUFS              22u  /* a small frame (an ACK) takes one, a full one three. 8 of 1536 bytes dropped ACKs in a long pass */
+#define CFG_ETH_RX_BYTES            512u
+#define CFG_ETH_RX_SPARE              2u  /* behind the ring: the rest of a frame that goes over its end is copied here */
 #define CFG_ETH_TX_BUFS               8u
+#define CFG_PASS_CMD_US            1500u  /* a main loop pass this old starts no further command of the network ... */
+#define CFG_PASS_HOLD                 3u  /* ... for this many passes at most (net/CmdTurn.h) */
 #define CFG_ETH_BUF_BYTES          1536u  /* a multiple of 32 (RM: receive buffer size) */
 #define CFG_ETH_HW_CSUM               1u  /* the MAC fills the checksums; 0 = the stack does [HW] */
 #define CFG_ETH_BUDGET_MS            60u  /* PLL lock, PHY out of reset, DMA soft reset, each [I] */
@@ -955,22 +1325,127 @@
 #define CFG_ETH_PORT_STREAM        5026u  /* sample stream, as the USB stream endpoint */
 #define CFG_ETH_TCP_BUF            2048u  /* receive and send ring of a command connection, power of 2 */
 #define CFG_ETH_STREAM_TX         32768u  /* stream send ring, power of 2: 13 ms at 800 kSPS */
-#define CFG_ETH_STREAM_HDR           64u  /* header bytes in a stream frame: Usb::Hdr without the packet padding */
+#define CFG_ETH_STREAM_HDR           88u  /* header bytes in a stream frame: Usb::Hdr without the packet padding */
+#define CFG_ETH_FRESH_FRAMES       1024u  /* a frame is copied out only with this many (1.3 ms) before its overwrite: the copy takes under 0.1 ms [I] */
+#define CFG_ETH_LATE_US            4000u  /* the stream not looked at this long: a lost frame is the loop's, not the PC's */
+#define CFG_WEB_WS_GROUP              5u  /* /ws/stream5: frames in one message. Each leaves at once as a piece of it (RFC 6455 5.4) */
+#define CFG_WEB_WS_GROUP_US       12000u  /* a message is closed this long after its first frame at the latest */
 #define CFG_ETH_STREAM_PASS           2u  /* frames copied per task() pass at most */
-#define CFG_SCPI_LINE               256u  /* one command line */
+#define CFG_SCPI_LINE               384u  /* one command line: SOUR:BATT:CURV with 21 values of 16 characters */
 #define CFG_SCPI_OUT               1024u  /* one answer, every error text included */
 #define CFG_SCPI_TEXT               128u
 #define CFG_SCPI_ERRORS               8u  /* error queue */
+#define CFG_HIDE_MAX_US         1000000u  /* SENS:CURR:HIDE: the longest time without a current reading after a voltage change */
 #define CFG_SCPI_APER_US          10000u  /* MEAS averages this long */
 #define CFG_SCPI_APER_MIN_US         10u
-#define CFG_SCPI_APER_MAX_US     100000u  /* 40000 samples: code sums stay in 32 bits */
+#define CFG_SCPI_APER_MAX_US     100000u  /* 80000 current samples: code sums under 2^33 */
+#define CFG_SCPI_LIST                20u  /* MMEM:CAT?: files in one answer */
+#define CFG_SCPI_CARD_MS           1000u  /* a card answer nobody takes this long is dropped */
 #define CFG_SCPI_RANGE_LOW_UA       600u  /* top of the 200 R range */
 #define CFG_SCPI_RANGE_MID_UA     60000u  /* top of the 2 R range */
 #define CFG_HISLIP_VENDOR        0x5041u  /* "PA". OWNER: VXIplug&play vendor prefixes are registered */
 #define CFG_HISLIP_MAX_MSG         1024u  /* message size we ask the client to keep to */
+/* Web app on the SD card: net/Http (port 80, WebSockets), net/WebUpdate, v3f/SdIo + v3f/FatW (app/docs/DEVICE-WEB.md) */
+#define CFG_WEB_PORT                 80u
+#define CFG_WEB_SLOTS                 4u  /* port 80 connections: a page, its two WebSockets and one file at a time */
+#define CFG_WEB_RX                 2048u  /* receive ring per connection, power of 2: headers and upload bodies stream through */
+#define CFG_WEB_TX                 4096u  /* send ring per connection, power of 2: 2.8 segments in flight per file */
+#define CFG_WEB_WS_TX             16384u  /* /ws/stream send ring, power of 2: 2.6 PAS1 frames, 13 ms at 400 kSPS */
+#define CFG_NET_LOAN              65536u  /* stream send ring lent from the clip ring while no clip plays, power of 2: 10 frames */
+#define CFG_WEB_WS_SCPI               2u  /* /ws/scpi sessions at once: the driver and one reader */
+#define CFG_WEB_LINE                128u  /* request and header line kept; longer header lines are skipped, not stored */
+#define CFG_WEB_NEW_MS             2000u  /* a new connection without a request makes room for another only after this */
+#define CFG_WEB_REQ_MS            10000u  /* a request's headers or body silent this long: dropped */
+#define CFG_WEB_UPD_IDLE_MS       60000u  /* an update with no request this long is let go (DEVICE-WEB.md: 60 s; the staging folder stays) */
+#define CFG_WEB_FILES_MAX            32u  /* files in one PA.VER */
+#define CFG_WEB_HASH_PASS          2048u  /* SHA-256 bytes per task() pass: about 60 us at 400 MHz [I] */
+#define CFG_WEB_PARSE_PASS            32u  /* PA.VER characters per task() pass: 2626 in one pass took 24.5 ms from flash [V], so about 0.3 ms [I] */
+#define CFG_WEB_IO_BYTES           8192u  /* card data buffer of one operation (shared SRAM, V3F data), 16 blocks */
+#define CFG_WEB_IO_POLL_US          200u  /* V5F looks for the card side's answer at most this often: a tight poll on
+                                             shared SRAM starved the other core once (DUAL_CORE.md section 0) */
+#define CFG_WEB_IO_TIMEOUT_MS      5000u  /* the card side does not even queue a request this long: V3F gone, IoError */
+#define CFG_WEB_IO_RUN_MS         20000u  /* one card operation running this long: the card does not answer, IoError */
+#define CFG_WEB_QUEUE_MS           3000u  /* a page file waiting for a clip or the panel update: 503 Retry-After with why */
+#define CFG_WEB_STORE_QUEUE           6u  /* card buffer turn places: 4 connections, the update, one spare */
+#define CFG_WEB_HDR_MS             5000u  /* a request's header lines must be complete this long after its first byte */
+#define CFG_WEB_HOLD_MS             300u  /* a file send that cannot go on this long gives the card buffer back */
+#define CFG_WEB_STALL_MS          10000u  /* a connection that takes nothing we send this long: dropped */
 /* Output on and off as one step (board/OutputSeq), for SCPI */
 #define CFG_OUTSEQ_TIMEOUT_MS      5000u  /* from OUTP ON to K1 closed [I] */
+#define CFG_OUTSEQ_DOWN_MS        15000u  /* ... when OUT+ still has a charge to lose first: 47 uF against 0.1 mA from 15 V */
+#define CFG_OUTSEQ_LOW_MV           200u  /* OUT+ under this before K1 closes; the LDO stops at 45 to 80 mV */
+#define CFG_OUTSEQ_STEADY_GAP_MS      12u  /* between the two */
+#define CFG_OUTSEQ_STEADY_MV          10u  /* two readings of the posts agree to this ... */
+#define CFG_OUTSEQ_STEADY_MS         300u  /* ... or the last one counts after this */
+#define CFG_OUTSEQ_LEND_MS            3u  /* HIGH is there and read before K1 closes */
+#define CFG_OUTSEQ_FIRST_MV         170u  /* no charge on the posts: HIGH until OUT+ is this and 30 mV up */
+#define CFG_OUTSEQ_POSTS_MV          50u  /* posts this far over the set voltage: K1 waits for them to drain ... */
+#define CFG_OUTSEQ_POSTS_MS         100u  /* SENSE+ read period while K1 waits */
+#define CFG_OUTSEQ_DRAIN_MS        1000u  /* ... this long, then as with a battery */
+#define CFG_OUTSEQ_CONTACT_MS        15u  /* K1's contacts closed and still [I], then the ramp */
+#define CFG_OUTSEQ_LIFT_MS           30u  /* the filter of VSET, 3.3 and 5.2 ms, has the setpoint at the posts' charge */
+#define CFG_OUTSEQ_FIRST_MIN_MV    1000u  /* set voltage under which K1 closes at 0 as always */
+#define CFG_OUTSEQ_DIP_MV           100u  /* OUT+ this far down after K1 closed ... */
+#define CFG_OUTSEQ_DIP_US           500u  /* ... for this long: an empty capacitor */
+#define CFG_OUTSEQ_DIP_UA         20000u  /* current meanwhile */
+#define CFG_OUTSEQ_CHARGE_MV         30u  /* OUT+ up by this as K1 closes: the posts hold a charge */
+#define CFG_OUTSEQ_HIGH_MS          200u  /* HIGH for its way back at most this long after the ramp began */
 #define CFG_OUTSEQ_SETTLE_MV         30u  /* OUT+ this near the setpoint counts as there */
 #define CFG_OUTSEQ_SETTLE_MS       2000u  /* *OPC? stops waiting for a setpoint the load holds back */
 #define CFG_MEAS_TIMEOUT_MS         500u  /* MEAS: no samples */
-#define CFG_MEAS_KEEP_MS           2000u  /* acquisition started for MEAS stays on this long after it */
+/* Front panel screens (v5f/PanelUi, display/PanelScreen; mockup SMU/mockups/front-panel) */
+#define CFG_UI_STEP_MS               10u  /* V5F takes key commands and samples the readings; they come from shared SRAM, never polled every pass */
+#define CFG_UI_READ_MS              100u  /* one reading for the screens: 10 a second (owner 12-22) */
+#define CFG_UI_DEF_MV              0u     /* after RESET ALL, and before the first reading */
+#define CFG_UI_DEF_UA            500000u  /* shown and used while no current limit was set */
+#define CFG_UI_DEF_VOL               40u   /* % */
+#define CFG_UI_CC_PERMILLE          980u  /* current at or over this part of the limit: CC */
+#define CFG_UI_SHORT_MV             300u  /* output held under this with over 1 V set, current flowing: SHORT */
+#define CFG_UI_SHORT_NA        10000000u
+#define CFG_UI_SETTLE_MS            500u  /* no SHORT while the output comes up */
+#define CFG_UI_BL_MIN                 5u  /* %: the screen never goes black */
+#define CFG_UI_SETTINGS_MS          600u  /* V3F waits this long for the saved settings before the intro starts anyway */
+#define CFG_UI_SAVE_MS             2000u  /* panel settings are saved this long after the last change: one write for a turn of the knob */
+#define CFG_UI_SAVE_FAR_MS        30000u  /* set by the page or a command: after this long without a change, a voltage sequence would wear the EEPROM */
+#define CFG_UI_SAVE_MAX_MS        10000u  /* ... and at the latest now, if the output never settles */
+#define CFG_UI_REC_MS             10000u  /* SYST:REC 1 waits this long for a sample stream */
+#define CFG_UI_DEF_TRIG_SRC           3u  /* D3 */
+#define CFG_UI_DEF_TRIG_PRE          20u  /* % */
+#define CFG_UI_TREND_N              100u  /* 100 ms readings kept: the 10 s graph */
+#define CFG_UI_FINE_N               400u  /* the 10 s graph's line: lowest and highest 1 ms step of every CFG_UI_FINE_MS */
+#define CFG_UI_FINE_MS               25u  /* a graph column is 35 to 37 ms */
+#define CFG_UI_STEP_LOST_MS         100u  /* no 1 ms steps for this long: a gap in the line */
+#define CFG_UI_STEP_OFF_MS          300u  /* ... and for this long: the line is drawn from the readings */
+#define CFG_UI_TREND_MID_N          300u  /* 0.2 s readings kept: the 60 s graph */
+#define CFG_UI_TREND_SLOW_N         240u  /* 2.5 s readings kept: the 10 min graph */
+#define CFG_UI_I_TOP_NA              60u  /* smallest current graph: 6 rows of 10 nA (owner 12-22) */
+#define CFG_UI_LOG_N                 60u  /* events */
+/* ============================================================ */
+/*  Battery emulation and sequence run: board/SourceMode, BattLogic.h, SeqLogic.h. Protection settings over SCPI  */
+/* ============================================================ */
+#define CFG_BATT_STEP_US           1000u  /* charge counted and set voltage worked out this often, from every sample since */
+#define CFG_BATT_DT_MAX_US       100000u  /* no current samples this long: the mode stops, the charge is not known */
+#define CFG_BATT_FIRST_US       1000000u  /* ... or this long after a start: the stream comes up first */
+#define CFG_BATT_TAU_MIN_US        2000u  /* low-pass of the current for the resistance term */
+#define CFG_BATT_C_UF              4750u  /* DUT capacitor it is stable with by design, the board's 47 uF included */
+#define CFG_BATT_CUT_US          100000u  /* set voltage under the cut-off this long: empty */
+#define CFG_BATT_MAX_UV        15000000u  /* never sets more */
+#define CFG_BATT_RES_MAX_MOHM    200000u
+#define CFG_BATT_CAP_MIN_UAH        100u
+#define CFG_BATT_CAP_MAX_UAH 1000000000u  /* 1000 Ah: the charge counter has 62 bits */
+#define CFG_SEQ_STEPS               256u  /* 20 B each */
+#define CFG_SEQ_TICK_US  CFG_VSET_RAMP_TICK_US   /* the sequence runs in the VSET ramp interrupt */
+#define CFG_SEQ_MIN_CODES             4u  /* 1 mV at OUT+: smaller steps of a ramp or sine wait for the next tick */
+#define CFG_SEQ_MAX_TICKS     360000000u  /* 10 h: ramp and hold of one step */
+#define CFG_SEQ_PERIOD_MIN           10u  /* sine and square: 1 ms */
+#define CFG_SEQ_FALL_SLOW          true   /* a sequence falls like any set voltage: 21 mV/ms, 16 under 3.4 V. false = up to 700 mV/ms, read in HIGH */
+#define CFG_SEQ_REPEATS           10000u
+#define CFG_OCP_DELAY_MAX_US    1000000u  /* CURR:PROT:DEL */
+#define CFG_OCP_DELAY_US           5000u
+#define CFG_LAN_MASK_DEFAULT 0xFFFFFF00u  /* a fixed address without a mask yet */
+#define CFG_RESTART_MS              500u  /* SYST:REB: output off, then this long for the answers to go out */
+#define CFG_RESTART_MAX_MS         3000u  /* ... and at most this long for a save that still runs */
+#define CFG_LIMIT_GAP_US           1000u  /* OUTP:MODE:EVEN?: under the limit this long ends an event */
+#define CFG_LIMIT_DT_MAX_US      100000u  /* ... a longer pause between two readings is no limiting time */
+#define CFG_LAN_APPLY_MS            500u  /* a new address waits this long: the answers of the line that set it go out first */
+#define CFG_CLOCK_SET_MS           3000u  /* the panel's clock answers a set within this */

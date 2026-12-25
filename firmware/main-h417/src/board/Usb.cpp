@@ -14,6 +14,8 @@
 #include <string.h>
 
 #include "board/Acq.h"
+#include "board/CapModel.h"
+#include "board/Logic.h"
 #include "board_config.h"
 #include "board_faults.h"
 #include "board_info.h"
@@ -53,6 +55,8 @@ constexpr uint32_t kF      = CFG_USB_FRAME_SAMPLES;
 constexpr uint32_t kCodesB = kF * 2u;
 constexpr uint32_t kFlagsB = kF;
 constexpr uint32_t kFrameB = CFG_USB_HDR_BYTES + kCodesB + kFlagsB;
+constexpr uint32_t kLogicB = kF / 2u;   /* the logic lines, only while listening */
+static_assert(kLogicB == CFG_USB_PKT, "one packet, the fourth and last chain of a frame (RM 27.2.3.4: 4)");
 constexpr uint32_t kNsPerFrame = 1000000000u / CFG_ACQ_SPS;
 static_assert(kN % kF == 0u && (kF & (kF - 1u)) == 0u, "frames never wrap the Acq ring");
 static_assert(kCodesB % CFG_USB_PKT == 0u && kFlagsB % CFG_USB_PKT == 0u && CFG_USB_HDR_BYTES == CFG_USB_PKT,
@@ -65,6 +69,7 @@ static_assert(kCodesB / CFG_USB_PKT <= CFG_USB_STREAM_BURST, "one chain per part
 
 uint8_t s_ep0[CFG_USB_EP0_BYTES] __attribute__((aligned(4)));
 uint8_t s_hdr[CFG_USB_HDR_BYTES] __attribute__((aligned(4)));
+uint32_t s_logic[kLogicB / 4u];   /* of the frame in flight */
 uint8_t s_cmdRx[CFG_USB_CMD_BYTES + 1u] __attribute__((aligned(4)));   /* +1: a terminator after a full packet */
 uint8_t s_reply[CFG_USB_REPLY_BUFS][CFG_USB_PKT] __attribute__((aligned(4)));   /* each holds one short packet */
 
@@ -326,24 +331,30 @@ inline void chain(const void *p, uint8_t n, uint16_t last)
     e.UEP_TX_CHAIN_EXP_NUMP = n;   /* enables the chain */
 }
 
-void sendFrame(const Acq::View &v, uint32_t first, uint32_t count, uint16_t hdrBytes)
+void sendFrame(const Acq::View &v, uint32_t first, uint32_t count, uint16_t hdrBytes, const int32_t *corr = nullptr, bool move = false, uint8_t marks = 0u, const StreamCorr::Ends &ends = {}, uint8_t lines = 0u)
 {
     Usb::Hdr &h  = *(Usb::Hdr *)s_hdr;
     h.magic      = CFG_USB_MAGIC;
     h.proto      = CFG_USB_PROTO;
     h.hdrBytes   = hdrBytes;
-    h.frameBytes = count ? kFrameB : hdrBytes;
+    h.frameBytes = count ? kFrameB + (lines ? kLogicB : 0u) : hdrBytes;
     h.seq        = s_seq++;
     h.run        = v.run;
     h.first      = first;
     h.count      = (uint16_t)count;
-    h.flags      = (uint16_t)((v.range & Usb::kRangeMask) | (v.on ? (uint32_t)Usb::kOn : 0u) | (s_prevBad ? (uint32_t)Usb::kPrevBad : 0u));
+    h.flags      = (uint16_t)((v.range & Usb::kRangeMask) | (v.on ? (uint32_t)Usb::kOn : 0u) | (s_prevBad ? (uint32_t)Usb::kPrevBad : 0u) | (uint32_t)lines << 8);
     h.lostGap    = s_lostGap;
     h.lostTotal  = s_lostTotal;
     h.acqDrops   = v.drops;
     h.sps        = CFG_ACQ_SPS;
     h.tUs        = micros();
     h.lag        = v.lag;
+    h.corrNa     = 0;
+    h.ends       = {};
+    h.g24[0] = h.g24[1] = h.g24[2] = 0u;
+    if (corr != nullptr) {
+        Usb::setCorr(h, corr[0], corr[1], move, marks, ends);
+    }
     h.codesOff   = CFG_USB_HDR_BYTES;
     h.flagsOff   = CFG_USB_HDR_BYTES + kCodesB;
     s_prevBad    = false;
@@ -357,6 +368,9 @@ void sendFrame(const Acq::View &v, uint32_t first, uint32_t count, uint16_t hdrB
         const uint32_t at = first & kMask;
         chain(Acq::codeRing() + at, (uint8_t)(kCodesB / CFG_USB_PKT), (uint16_t)CFG_USB_PKT);
         chain(Acq::flagRing() + at, (uint8_t)(kFlagsB / CFG_USB_PKT), (uint16_t)CFG_USB_PKT);
+        if (lines) {
+            chain(s_logic, 1u, (uint16_t)CFG_USB_PKT);
+        }
     }
 }
 
@@ -426,8 +440,21 @@ void streamTask()
             return;   /* the reader itself is behind: Acq counts that */
         }
     }
+    int32_t               corr[2];
+    uint8_t                  marks = 0u;
+    StreamCorr::Ends      ends{};
+    static int32_t        s_ref = StreamCorr::kNone;
+    const StreamCorr::Got got = CapModel::streamCorr(s_cur, s_seq, v.done, corr[0], corr[1], marks, ends, s_ref);
+    if (got == StreamCorr::Got::Wait) {
+        return;   /* the capacitor model's step over its end comes within 1 ms */
+    }
+    const uint32_t *logic = nullptr;
+    const uint8_t  lines = Logic::stream(v.run, s_cur, logic);
+    if (lines) {
+        LogicTap::bytes(logic, kLogicB / 8u, lines, s_logic);
+    }
     s_deadline = micros() + (room - CFG_USB_LAP_MARGIN) * kNsPerFrame / 1000u;
-    sendFrame(v, s_cur, kF, (uint16_t)CFG_USB_HDR_BYTES);
+    sendFrame(v, s_cur, kF, (uint16_t)CFG_USB_HDR_BYTES, got != StreamCorr::Got::No ? corr : nullptr, got == StreamCorr::Got::Move, marks, ends, lines);
     s_cur += kF;
 }
 

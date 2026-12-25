@@ -2,7 +2,8 @@
 // timed model of the card and of the panel bus. Every byte the panel gets is checked. Build: test/host_tests.bat.
 //
 // Timing model: card clock 25 or 50 MHz, 4 bits, 1041 clocks a block, command and stop 60 us, a wait before every read
-// (0.1 - 0.8 ms, and a long one now and then); bus 45 ns a byte; main loop on a 1 ms tick and on every DMA end.
+// (0.1 - 0.8 ms, and a long one now and then); bus 67.6 ns a byte (bench FP.35); main loop on a 1 ms tick and on every DMA end.
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -62,6 +63,7 @@ static void fill(uint32_t lba, uint8_t *d)
 
 namespace SdCard {
 State state() { return g_noCard ? State::NoCard : g_rd ? State::Reading : State::Ready; }
+bool again() { return false; }
 bool read(uint32_t lba, uint16_t n, uint8_t *dst)
 {
     if (g_rd || n == 0 || n > CFG_SD_MAX_BLOCKS || ((uintptr_t)dst & 15u)) return false;
@@ -84,9 +86,13 @@ static void cardEnd()
 // ---- panel bus
 static const uint8_t *g_p;
 static uint32_t g_torn, g_n, g_px, g_frame, g_wrong, g_wins, g_teN;
-static double   g_busAt, g_tePeriod, g_frameT0, g_worst;
+static double   g_first, g_busAt, g_tePeriod, g_frameT0, g_worst;
 static bool     g_busy, g_ram;
 static std::vector<double> g_start;
+namespace SdIo {
+bool busy() { return false; }   // no web file operation in this test
+}  // namespace SdIo
+
 namespace LcdBus {
 void begin() {}
 void reset(bool) {}
@@ -102,11 +108,16 @@ void cmd(uint8_t c)
 void data(const uint8_t *p, uint32_t n)
 {
     if (g_busy) g_wrong++;
-    if (g_ram && g_tePeriod > 0) {   // the panel scans row r at r / 480 of its refresh, after 1.5 ms of blanking
-        const double te0 = (double)(uint64_t)(g_frameT0 / g_tePeriod) * g_tePeriod, scan = 1500.0 + (g_px % 307200u) / 307200.0 * (g_tePeriod - 1500.0);
-        g_torn += g_now - te0 > scan ? 1u : 0u;
+    if (g_ram && g_tePeriod > 0) {   // the panel reads row r after 24 blank lines and r more, 504 in all
+        const uint32_t r0 = (g_px % 307200u) / 640u, r1 = r0 + n / 640u - 1u;
+        const double   line = g_tePeriod / 504.0, row = 640.0 * CFG_LCD_WRITE_PS * 1e-6;
+        for (uint32_t r : {r0, r1}) {        // the refresh that shows a new row first must be the same for every row of a frame
+            const double at = g_now + (r - r0) * row, k = ceil((at - (24.0 + r) * line) / g_tePeriod);
+            if (r == 0u) g_first = k;
+            g_torn += k != g_first ? 1u : 0u;
+        }
     }
-    g_busy = true; g_p = p; g_n = n; g_busAt = g_now + n * 0.045 + 1.0;
+    g_busy = true; g_p = p; g_n = n; g_busAt = g_now + n * CFG_LCD_WRITE_PS * 1e-6 + 1.0;
 }
 bool busy() { return g_busy; }
 uint32_t frames_te() { return g_tePeriod > 0 ? 1u + (uint32_t)(g_now / g_tePeriod) : 0u; }
@@ -159,7 +170,7 @@ static void card(uint32_t frames, uint32_t spc, uint32_t pieces, uint32_t fps100
     uint8_t *e = blk(data);
     memcpy(e, "CLIP    PAV", 11); e[11] = 0x20; p16(e + 20, chain[0] >> 16); p16(e + 26, chain[0]); p32(e + 28, broken == 2 ? size - 512u : size);
     for (uint32_t i = 0; i < n; i++) {
-        setFat(chain[i], i + 1u < n ? chain[i + 1u] : (broken == 3 ? 0u : 0x0FFFFFFFu));
+        setFat(chain[i], broken == 3 && i == n / 2u ? 0u : i + 1u < n ? chain[i + 1u] : 0x0FFFFFFFu);
         for (uint32_t s = 0; s < spc; s++) g_clip[data + (chain[i] - 2u) * spc + s] = i * spc + s;
     }
     uint8_t *h = blk(data + (chain[0] - 2u) * spc);
@@ -179,10 +190,10 @@ static std::string text(const char *what)
 
 int main()
 {
-    const Ili9488::Config c = {320, 480, CFG_LCD_ROTATION, 1, 1, 0, 0x20, 0x11, 1, 120, 120};
+    const Ili9488::Config c = {320, 480, CFG_LCD_ROTATION, 1, 1, 0, CFG_LCD_FRMCTR1, CFG_LCD_RTNA, 1, 120, 120};
     Ili9488::begin(c, 0);
     run(400);
-    const double teHz[] = {60.0, 34.0, 0.0};
+    const double teHz[] = {62.0, 60.0, 34.0, 0.0};
     for (double mhz : {50.0, 25.0}) {
         for (double te : teHz) {
             for (uint32_t pieces : {1u, 40u}) {
@@ -211,7 +222,7 @@ int main()
     Play::stop(); run(300);
     card(60, 64, 1, 3000, 0);
     Play::start("CLIP    PAV", false, us); run(3000);
-    check(Play::state() == Play::State::Held && Play::stats().frames == 60 && g_wrong == 0, text("once: ends on the last frame"));
+    check(Play::state() == Play::State::Done && !Play::active() && !Play::busy() && Play::stats().frames == 60 && g_wrong == 0, text("once: all frames, then done"));
     card(1, 64, 1, 3000, 0);
     Play::start("CLIP    PAV", false, us); run(300);
     check(Play::state() == Play::State::Held && Play::stats().frames == 1 && g_wrong == 0, text("one picture"));
@@ -229,10 +240,17 @@ int main()
     card(60, 64, 1, 3000, 0); g_failAt = 30; g_failN = 100000;
     Play::start("CLIP    PAV", true, us); run(1000);
     check(Play::state() == Play::State::ReadError, "card gone: read error");
+    Play::stop(); run(100);
+    card(60, 64, 1, 3000, 0);
+    Play::start("CLIP    PAV", true, us); run(1000);
+    if (g_rd) { g_rd = false; g_rdEnd = true; g_rdOk = false; } g_noCard = true; run(1000); g_noCard = false; run(200);   // maybe another card by now
+    check(Play::state() == Play::State::ReadError && g_wrong == 0, "card out and back in a clip: read error, not on with another card");
     card(2, 64, 1, 3000, 1); Play::start("CLIP    PAV", true, us); run(200);
     check(Play::state() == Play::State::BadFile, "wrong header: not a clip");
     card(2, 64, 1, 3000, 2); Play::start("CLIP    PAV", true, us); run(200);
     check(Play::state() == Play::State::BadFile, "cut file: not a clip");
+    card(2, 64, 1, 3000, 3); Play::start("CLIP    PAV", true, us); run(200);
+    check(Play::state() == Play::State::Broken, "chain ends early: damaged");
     card(2, 64, 1, 3000, 0); Play::start("NONE    PAV", true, us); run(200);
     check(Play::state() == Play::State::NoFile, "no such file");
     card(90, 1, 600, 3000, 0); Play::start("CLIP    PAV", true, us); run(3000);

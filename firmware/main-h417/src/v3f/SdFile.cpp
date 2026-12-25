@@ -5,11 +5,14 @@
 
 #include "v3f/SdFile.h"
 
+#include <string.h>
+
 #include "shared_mailbox.hpp"
 #include "v3f/Fat32.h"
 #include "v3f/Play.h"
 #include "v3f/SdCard.h"
 #include "v3f/SdFonts.h"
+#include "v3f/SdIo.h"
 
 #include "board_config.h"
 
@@ -17,6 +20,9 @@ namespace {
 
 alignas(16) uint8_t s_sector[512];
 bool                s_busy, s_held;
+bool                s_card;           /* waits for the card: it is set up again for this file */
+char                s_name[12];
+uint32_t            s_max;
 
 void end(Mbox::File st)
 {
@@ -45,7 +51,7 @@ bool start(const char *name83, uint32_t maxBytes)
     if (s_busy) {
         return false;
     }
-    if (Play::active() || !SdFonts::finished() || SdCard::state() == SdCard::State::Reading) {
+    if (Play::active() || !SdFonts::finished() || SdCard::state() == SdCard::State::Reading || SdIo::busy()) {
         g_mailbox.disp.file_state = Mbox::kFileNone;   /* not a result left from an earlier file */
         return false;
     }
@@ -53,13 +59,13 @@ bool start(const char *name83, uint32_t maxBytes)
     d.file_addr   = 0u;
     d.file_bytes  = 0u;
     s_held        = false;
-    if (SdCard::state() != SdCard::State::Ready) {
+    if (SdCard::state() != SdCard::State::Ready && SdCard::state() != SdCard::State::Init && !SdCard::again()) {
         end(Mbox::kFileNoCard);
         return true;
     }
-    bool ok;
-    (void)SdCard::readDone(ok);   /* a read left over from before */
-    Fat32::begin(name83, Play::ring(), (maxBytes + 511u) & ~511u, s_sector, CFG_SD_MAX_BLOCKS);
+    memcpy(s_name, name83, 11u);
+    s_max  = (maxBytes + 511u) & ~511u;
+    s_card = true;
     s_busy       = true;
     s_held       = true;
     d.file_state = Mbox::kFileLoading;
@@ -80,6 +86,19 @@ void task()
         return;
     }
     bool ok;
+    if (s_card) {
+        if (SdCard::state() == SdCard::State::Init) {
+            return;
+        }
+        s_card = false;
+        if (SdCard::state() != SdCard::State::Ready) {
+            end(SdCard::state() == SdCard::State::Failed ? Mbox::kFileReadError : Mbox::kFileNoCard);
+            return;
+        }
+        (void)SdCard::readDone(ok);   /* a read left over from before */
+        Fat32::begin(s_name, Play::ring(), s_max, s_sector, CFG_SD_MAX_BLOCKS);
+        return;
+    }
     if (SdCard::readDone(ok)) {
         Fat32::done(ok);
     }
@@ -107,6 +126,7 @@ void task()
 }
 
 bool held() { return s_held; }
+bool busy() { return s_busy; }
 
 }  // namespace SdFile
 

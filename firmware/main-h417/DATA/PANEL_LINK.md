@@ -66,7 +66,10 @@ The H417 accepts events only from a panel that sent HELLO since the last link lo
    state by its own new HELLO.
 3. The H417 sets its time base from the RTC answer (boot sync). The PC sets it later with RTC_SET.
 4. While up the H417 sends PING every 1 s. Any valid frame counts as life. No frame for 3 s: link down, fault
-   `panel` (code 50), HELLO again. The panel does the same for the H417 (no PING for 3 s: dim LEDs, keep the RTC).
+   `panel` (code 50), HELLO again. The panel does the same for the H417 (no frame for 3 s: LEDs and backlight dark, keep the RTC).
+   While its link is down the panel answers any good frame, not only HELLO, with its own HELLO first (12-22): after a
+   panel reset alone the link is back at the next PING. It also sends HELLO when it is switched on with the link up.
+   BACKLIGHT is ignored while the panel is off. When STATE good arrives and no BACKLIGHT came, the panel sets 60 %.
 5. Wall-clock time is only for the display. Acquisition time stamps never come from it.
 
 ## 6. Mailbox to the UI (V3F)
@@ -82,6 +85,9 @@ of 8 events, `wr` counts up. Event u16: kind 15:13, id 12:8, value 7:0. Kinds: 1
 `panel rtc`, `panel rtc set <unix s>`, `panel theme <0-11>`, `panel theme custom <fx> <rrggbb> <rrggbb> <ms>`,
 `panel bright <0-255>`, `panel vol <0-255>`, `panel fan <0-100|auto>`, `panel sound tone <Hz> <ms>`,
 `panel sound jingle <n>`, `panel update`.
+
+`ui`: what the panel screens show now. `ui key <0-25>` and `ui turn <-20 to 20>` press a key or turn the knob without the
+panel, on the same path as the real ones (12-22).
 
 ## 8. Test without the panel
 

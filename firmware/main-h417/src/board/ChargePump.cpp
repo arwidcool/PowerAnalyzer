@@ -1,4 +1,7 @@
 #include "board/ChargePump.h"
+#include "board/CapModel.h"
+#include "board/Setpoints.h"
+#include "pa_age.h"
 #include "board/Acq.h"
 #include "system/Fmt.h"
 
@@ -27,6 +30,11 @@ enum class Up : uint8_t { Run, Pass, Fail };
 Up                s_up = Up::Run;    /* boot check */
 uint32_t          s_upMs, s_upMv, s_upTook;
 ChargePump::Range s_range = ChargePump::Range::Auto;
+ChargePump::Range s_asked = ChargePump::Range::Auto;   /* what the user set: s_range, but for the zero sweep */
+bool              s_lent;
+bool              s_go;       /* leaves a fixed range under load */
+ChargePump::Range s_goTo;
+uint32_t          s_goUs, s_goMv;
 volatile ChargePump::Hold s_hold = ChargePump::Hold::None;   /* chatter hold: the EXTI handler clears Mid */
 
 /* TIM11 counts HCLK, no prescaler: RM 3.3.1 Figure 3-2, TIM11 is clocked from HCLK (after FPRE) whichever core
@@ -34,7 +42,7 @@ volatile ChargePump::Hold s_hold = ChargePump::Hold::None;   /* chatter hold: th
 constexpr uint32_t kTop  = CFG_HCLK_HZ / CFG_PUMP_HZ;                      /* counts per period: 250 / 500 */
 constexpr uint32_t kHigh = kTop * CFG_PUMP_DUTY_PCT / 100u;                 /* counts high: 40 / 80 */
 static_assert(kTop <= 65536u, "pump period over the 16-bit timer");
-static_assert(kTop == 2u * CFG_ACQ_PERIOD_CNT, "pump period is not two ADC frames");
+static_assert(kTop == (CFG_ACQ_FIVE ? 1u : 2u) * CFG_ACQ_PERIOD_CNT, "pump period is not one (five) or two ADC frames");
 static_assert(kTop * CFG_PUMP_DUTY_PCT % 100u == 0u, "pump duty is not a whole number of counts");
 static_assert(CFG_HCLK_HZ % CFG_PUMP_HZ == 0u, "pump period is not a whole number of timer counts");
 static_assert(kHigh > 0u && kHigh < kTop, "pump duty out of range");
@@ -51,7 +59,7 @@ const char *rangeName(ChargePump::Range r)
 
 PA_COLD void report()
 {
-    Debug::printf("  %spump %s, range %s%s", s_test ? "TEST MODE, " : "", s_pump ? "on (400 kHz, 16 %)" : "off", rangeName(s_range),
+    Debug::printf("  %spump %s, range %s%s", s_test ? "TEST MODE, " : "", s_pump ? CFG_PUMP_HZ == 1000000u ? "on (1 MHz, 32 %)" : "on (400 kHz, 16 %)" : "off", rangeName(s_range),
                   s_hold == ChargePump::Hold::Mid    ? ", held mid (chatter)"
                   : s_hold == ChargePump::Hold::High ? ", held high (chatter)"
                   : s_hold == ChargePump::Hold::Step ? ", held high, leaving via mid"
@@ -208,7 +216,7 @@ PA_COLD Ladder::Status ChargePump::upVerify(char *detail, size_t n)
 
 void ChargePump::align(uint32_t cnt) { TIM11->CNT_32 = cnt % kTop; }
 
-const char *ChargePump::pumpOff()
+PA_COLD const char *ChargePump::pumpOff()   /* console */
 {
     /* Pump off drops both bypass FETs: load current is forced through the 200 R 0805 (TEST-PLAN hazard 1). */
     static char why[48];
@@ -231,8 +239,89 @@ const char *ChargePump::pumpOff()
 
 void ChargePump::range(Range r)
 {
+    s_asked = r;
+    if (!s_lent) {
+        go(r);
+    }
+}
+
+void ChargePump::lend(Range r)
+{
+    s_lent = true;
+    go(r);
+}
+
+void ChargePump::giveBack()
+{
+    if (s_lent) {
+        s_lent = false;
+        go(s_asked);
+    }
+}
+
+ChargePump::Range ChargePump::asked() { return s_asked; }
+
+bool ChargePump::going() { return s_go; }
+
+/* How far OUT+ would jump at the next step, mV */
+static uint32_t leaveMv(bool low)
+{
+    uint32_t       seq;
+    const uint32_t ma = OutCurrent::ua(seq) / 1000u;
+    const uint32_t v  = low ? CFG_LEAVE_LOW_MV + ma * CFG_LEAVE_LOW_PCT / 100u : ma * CFG_LEAVE_MID_PCT / 100u, most = low ? CFG_LEAVE_LOW_MAX_MV : CFG_LEAVE_MID_MAX_MV;
+    return v < most ? v : most;
+}
+
+/* To another range. Out of a fixed one that carries more than it reads: by task() */
+void ChargePump::go(Range r)
+{
+    uint32_t seq;
+    s_goTo = r;
+    if (s_go) {
+        return;   /* under way: it ends there */
+    }
+    const bool fixed = s_range == Range::Low || s_range == Range::Mid;
+    if (!fixed || r == s_range || r == Range::Low || RangeCmp::over() == 0u || !SourceEnable::cosOn() || OutCurrent::ua(seq) < CFG_LEAVE_MIN_UA) {
+        apply(r);
+        return;
+    }
+    s_go   = true;
+    s_goUs = micros();
+    s_goMv = leaveMv(s_range == Range::Low);
+    Setpoints::sag(s_goMv * CFG_LEAVE_SAG_PCT / 100u);
+}
+
+void ChargePump::task()
+{
+    if (!s_go) {
+        return;
+    }
+    uint32_t       uv   = 0u;
+    const uint32_t want = Setpoints::goalMv();
+    const bool     on   = SourceEnable::cosOn();
+    const bool     down = want == 0u || !CapModel::outUvNow(uv) || uv / 1000u + s_goMv <= want + CFG_LEAVE_NEAR_MV;
+    if (on && !down && usSince(s_goUs) < CFG_LEAVE_WAIT_US) {
+        return;
+    }
+    if (on && s_range == Range::Low && s_goTo != Range::Mid) {   /* the 200 R first */
+        const uint32_t mv = leaveMv(false);
+        apply(Range::Mid);
+        s_goMv = mv;
+        s_goUs = micros();
+        Setpoints::sag(mv * CFG_LEAVE_SAG_PCT / 100u);
+        return;
+    }
+    s_go = false;
+    apply(s_goTo);
+    Setpoints::sag(0u);
+}
+
+void ChargePump::apply(Range r)
+{
     /* LOW on a control = its bypass FET on. MOS_CTR1: the 2 R bypass (Q17). MOS_CTR2: the 200 R bypass (Q18). */
     s_hold = Hold::None;   /* any range set clears the hold: first, so the EXTI handler leaves the pins alone */
+    Acq::unwatch();        /* a trip still armed keeps the coarser shunt read [V] 26.480 */
+    Acq::readAs(0u);
     const bool lowRange = (r == Range::Low);
     const bool midRange = (r == Range::Mid);
     digitalWrite(PIN_MOS_CTR1, (lowRange || midRange) ? HIGH : LOW);   /* controls first, then hand them over */
@@ -366,7 +455,10 @@ void ChargePump::releaseHoldIsr()
 void ChargePump::safe()
 {
     pump(false);
-    range(Range::Auto);
+    s_lent  = false;
+    s_go    = false;
+    s_asked = Range::Auto;
+    apply(Range::Auto);
 }
 
 PA_COLD Ladder::Status ChargePump::begin()

@@ -14,6 +14,7 @@
 #include "shared_mailbox.hpp"
 #include "v3f/Fat32.h"
 #include "v3f/Play.h"
+#include "v3f/SdIo.h"
 #include "v3f/SdCard.h"
 
 namespace {
@@ -101,7 +102,7 @@ namespace SdTest {
 bool start()
 {
     g_mailbox.disp.sd_test = (uint32_t)(uintptr_t)&s_r;
-    if (Play::active() || s_p != P::Off) {
+    if (Play::active() || s_p != P::Off || SdIo::busy()) {
         return false;
     }
     s_r.mhz = SdCard::mhz();
@@ -146,6 +147,8 @@ void task()
         end(4u);
     }
 }
+
+bool running() { return s_p != P::Off; }
 
 }  // namespace SdTest
 

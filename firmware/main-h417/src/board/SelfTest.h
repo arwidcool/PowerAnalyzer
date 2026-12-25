@@ -36,6 +36,7 @@ public:
     static void        cancelEnable();    /* 'en cos 0' before phase A ended: EN_COS stays low */
     static bool        running();
     static uint32_t    postsMv();         /* SENSE+ at the last reading with K1 open, UINT32_MAX = none yet */
+    static void        postsForget();   /* the next postsMv() is a new reading */
     static bool        passed();          /* the last run with the LDO on passed */
 
     static const Console::Cmd cmds[];

@@ -21,11 +21,13 @@
 
 class Sense {
 public:
+    static void begin();                       /* the learned drift from before a reset */
     static void task();
     static bool on();                          /* remote sense asked for */
     static bool enable(bool on);               /* false = the ADS1115 is down */
     static bool remote();                      /* correcting from the sense leads now */
     static bool slowUv(int32_t &uv, uint32_t &means, uint32_t &epoch);   /* local: the last mean of OUT+, how many so far, how often the output moved */
+    static bool limiting();                    /* the current limit has the output */
     static bool dropMv(int32_t &mv);           /* OUT+ - SENSE+ from the last scan, if there is one */
 
     static const Console::Cmd cmds[];

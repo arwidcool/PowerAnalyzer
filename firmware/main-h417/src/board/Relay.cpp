@@ -37,8 +37,11 @@ uint32_t    s_pulseMs;
 uint32_t    s_runs;
 bool        s_auto;         /* setting: discharge on every EN_COS fall */
 bool        s_prevCos;
+bool        s_tail;      /* output off, the pump still on */
+uint32_t    s_tailMs;
 bool        s_autoPend;     /* EN_COS fell: waiting for the interlocks to allow the discharge */
 uint32_t    s_autoMs;
+uint32_t    s_maxMs = CFG_DISCHARGE_MAX_MS;   /* OUTP:DISC:TIME */
 
 constexpr uint32_t kAdsMaxUv = CFG_ADS_FSR_UV(0u);   /* the largest ADS1115 full scale: bound for include/fixmath.h */
 
@@ -54,7 +57,7 @@ void startRelease(const char *why)
     s_disMs   = millis();
 }
 
-void onSense(bool ok, void *)
+PA_COLD void onSense(bool ok, void *)
 {
     s_scanBusy = false;
     if (!ok || s_dis != Dis::On) {
@@ -122,7 +125,7 @@ PA_COLD void cmdDis(uint8_t argc, char **argv)
             }
             Debug::printf("  discharge on: RLY1, FET in %lu ms, stop below 0.5 V after %lu s, at most %lu s\r\n",
                           (unsigned long)CFG_DISCHARGE_RLY1_MS, (unsigned long)(CFG_DISCHARGE_MIN_MS / 1000u),
-                          (unsigned long)(CFG_DISCHARGE_MAX_MS / 1000u));
+                          (unsigned long)(s_maxMs / 1000u));
             return;
         }
         if (strcmp(argv[1], "0") == 0) {
@@ -147,7 +150,7 @@ PA_COLD void cmdDis(uint8_t argc, char **argv)
 
 }  // namespace
 
-const char *Relay::dischargeOn()
+PA_COLD const char *Relay::dischargeOn()
 {
     if (s_dis != Dis::Idle) {
         return s_dis == Dis::Release ? "going off: wait" : nullptr;   /* already on is not an error */
@@ -189,13 +192,16 @@ void Relay::setAutoDischarge(bool on)
 
 bool Relay::autoDischarge() { return s_auto; }
 
+PA_COLD void Relay::setDischargeMs(uint32_t ms) { s_maxMs = ms > CFG_DISCHARGE_MAX_MS ? CFG_DISCHARGE_MAX_MS : ms; }
+uint32_t Relay::dischargeMs() { return s_maxMs; }
+
 void Relay::openK1()
 {
     digitalWrite(PIN_RELAY_CTRL, LOW);
     s_closed = false;
 }
 
-const char *Relay::closeK1()
+PA_COLD const char *Relay::closeK1()
 {
     if (discharging()) {
         return "discharge on: 'dis 0' first";
@@ -236,43 +242,24 @@ const char *Relay::closeK1()
 }
 
 bool Relay::k1Closed() { return s_closed; }
+bool Relay::offTail() { return s_tail; }
 
-void Relay::task()
+PA_COLD static void autoStart(uint32_t now)
 {
-    if (s_closed && !SourceEnable::cosOn()) {
-        openK1();
-        Debug::print("\r\n  K1 open: LDO off\r\n");
-    }
-    const uint32_t now = millis();
-    const bool     cos = SourceEnable::cosOn();
-    if (s_prevCos && !cos) {
-        if (!ChargePump::testMode()) ChargePump::pump(false);   /* F28 28.32: output off is the safe state, the range FETs need no gate drive with K1 open */
-        if (s_auto) {
-            s_autoPend = true;     /* the hook: EN_COS fell, whatever the cause */
-            s_autoMs   = now;
-        }
-    }
-    s_prevCos = cos;
-    if (cos) {
-        s_autoPend = false;
-    }
-    if (s_autoPend && !cos && !Setpoints::vsetAtZero()) {
-        Setpoints::vsetNow0();     /* F28 28.32: output off at a setpoint; EN_COS is low, so VSET 0 is safe and 'en cos 1' wants it anyway */
-    }
-    if (s_autoPend && s_dis == Dis::Idle) {
-        if (const char *why = dischargeOn()) {
-            if (now - s_autoMs >= CFG_DISCHARGE_AUTO_WAIT_MS) {
-                s_autoPend = false;
-                Debug::printf("\r\n  auto discharge skipped: %s\r\n", why);
-            }
-        } else {
+    if (const char *why = Relay::dischargeOn()) {
+        if (now - s_autoMs >= CFG_DISCHARGE_AUTO_WAIT_MS) {
             s_autoPend = false;
-            Debug::print("\r\n  auto discharge on\r\n");
+            Debug::printf("\r\n  auto discharge skipped: %s\r\n", why);
         }
+    } else {
+        s_autoPend = false;
+        Debug::print("\r\n  auto discharge on\r\n");
     }
-    if (s_dis == Dis::Idle) {
-        return;
-    }
+}
+
+/* While a discharge runs, steps of ms */
+PA_COLD static void disStep(uint32_t now)
+{
     if (s_dis != Dis::Release && (SourceEnable::cosOn() || !Setpoints::vsetAtZero())) {
         startRelease("interlock");   /* backstop: EN_COS or VSET came up with the path on */
         Debug::print("\r\n  discharge off: LDO or VSET changed\r\n");
@@ -287,7 +274,7 @@ void Relay::task()
         }
         break;
     case Dis::On:
-        if (msSince(s_onMs) >= CFG_DISCHARGE_MAX_MS) {
+        if (msSince(s_onMs) >= s_maxMs) {
             startRelease("time-out");
             Fault::raise(FAULT_DISCHARGE, (uint16_t)(s_haveSense && s_senseMv > 0 ? s_senseMv : 0),
                          faultRuntimeSeverity(FAULT_DISCHARGE));
@@ -310,6 +297,45 @@ void Relay::task()
     default:
         break;
     }
+}
+
+void Relay::task()
+{
+    if (s_closed && !SourceEnable::cosOn()) {
+        openK1();
+        Debug::print("\r\n  K1 open: LDO off\r\n");
+    }
+    const uint32_t now = millis();
+    const bool     cos = SourceEnable::cosOn();
+    if (s_prevCos && !cos) {
+        s_tail   = true;
+        s_tailMs = now;
+        /* F28 28.32: output off is the safe state, the range FETs need no gate drive with K1 open: off after the tail */
+        if (s_auto) {
+            s_autoPend = true;     /* the hook: EN_COS fell, whatever the cause */
+            s_autoMs   = now;
+        }
+    }
+    s_prevCos = cos;
+    if (cos) {
+        s_tail = false;
+    } else if (s_tail && now - s_tailMs >= CFG_OFF_TAIL_MS) {
+        s_tail = false;
+        if (!ChargePump::testMode() && !SelfTest::running()) ChargePump::pump(false);   /* a start under way has it */
+    }
+    if (cos) {
+        s_autoPend = false;
+    }
+    if (s_autoPend && !cos && !Setpoints::vsetAtZero()) {
+        Setpoints::vsetNow0();     /* F28 28.32: output off at a setpoint; EN_COS is low, so VSET 0 is safe and 'en cos 1' wants it anyway */
+    }
+    if (s_autoPend && s_dis == Dis::Idle) {
+        autoStart(now);
+    }
+    if (s_dis == Dis::Idle) {
+        return;
+    }
+    disStep(now);
 }
 
 void Relay::safe()

@@ -1,10 +1,19 @@
 /*
  * board/ScpiBoard.h - the instrument behind net/Scpi: ScpiDev (declared in net/Scpi.h) on the board's modules.
- * MEAS averages the acquisition's own samples over the aperture; it starts the acquisition when it is off and stops
- * it again CFG_MEAS_KEEP_MS after the last one.
+ * MEAS averages the acquisition's own samples over the aperture; it starts the acquisition when it is off. It stays on:
+ * the front panel reads from it too.
  */
 #pragma once
 
+#include <stdint.h>
+
 namespace ScpiBoard {
+void begin();                      /* the learned drift from before a reset */
 void task();
+void    tableNew();                /* 'cal lt' changed: what was learned on the old table goes */
+int32_t fixAt(uint32_t uv);        /* table and learned drift at this fast reading */
+int32_t fixMiss();                 /* what the drift's limits kept out, uV: 0 = it fits */
+void    learnUv(uint32_t rawUv);   /* one capacitor step's CapModel::outUv: the drift against the slow ADC */
+int32_t addUv(uint32_t rawUv);     /* what MEAS adds to CapModel::outUv: the fast table, the slow mean's trim, the leads */
+int32_t shownUv(uint32_t rawUv);   /* CapModel::outUv as MEAS shows it, at the sense leads; learns nothing */
 }

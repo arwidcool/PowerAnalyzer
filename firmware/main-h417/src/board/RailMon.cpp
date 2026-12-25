@@ -1,7 +1,9 @@
 #include "board/RailMon.h"
 #include "system/Fmt.h"
 
+#include "board/PanelLink.h"
 #include "board/Protect.h"
+#include "board/PumpMon.h"
 #include "system/Arduino_h417.h"
 #include "system/Debug.h"
 #include "system/Fault.h"
@@ -73,6 +75,13 @@ PA_COLD void cmdRails(uint8_t, char **)
     }
     Debug::printf("  PSU_OK %u  USB_DET %u  PD_OK %u%s\r\n", (unsigned)digitalRead(PIN_PSU_OK),
                   (unsigned)digitalRead(PIN_USB_DET), (unsigned)digitalRead(PIN_PD_OK), s_raised ? "  MISMATCH" : "");
+    int32_t           mc;
+    PanelLink::Status p;
+    const bool        ntc = PanelLink::status(p) && p.ntcDc != (int16_t)CFG_PANEL_NTC_NONE;
+    if (PumpMon::chipMilliC(mc)) {
+        Debug::printf("  chip %s C", Debug::fixed(a, sizeof(a), mc, 3));
+    }
+    Debug::printf("  panel %s C\r\n", ntc ? Debug::fixed(b, sizeof(b), p.ntcDc, 1) : "-");
 }
 
 }  // namespace
@@ -99,9 +108,9 @@ PA_COLD Ladder::Status RailMon::begin()
     return Ladder::WAIT;
 }
 
-void RailMon::task()
+/* At the start only */
+PA_COLD static void calStep(uint32_t dt)
 {
-    const uint32_t dt = micros() - s_t0Us;
     switch (s_st) {
     case St::Stab:
         if (dt >= CFG_PUMP_ADC_STAB_US) {
@@ -126,6 +135,20 @@ void RailMon::task()
         } else if (dt > CFG_PUMP_ADC_CAL_TIMEOUT_US) {
             s_st = St::Down;
         }
+        break;
+    default:
+        break;
+    }
+}
+
+void RailMon::task()
+{
+    const uint32_t dt = micros() - s_t0Us;
+    switch (s_st) {
+    case St::Stab:
+    case St::RstCal:
+    case St::Cal:
+        calStep(dt);
         break;
     case St::Idle:
         start();
@@ -177,6 +200,6 @@ PA_COLD Ladder::Status RailMon::verify(char *detail, size_t n)
 }
 
 PA_COLD_DATA const Console::Cmd RailMon::cmds[] = {
-    {"rails", "rails: 24 V in, PSU_OK, USB_DET, PD_OK", cmdRails},
+    {"rails", "rails: 24 V in, PSU_OK, USB_DET, PD_OK, temperatures", cmdRails},
 };
 const uint8_t RailMon::kCmdCount = (uint8_t)(sizeof(RailMon::cmds) / sizeof(RailMon::cmds[0]));

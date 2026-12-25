@@ -29,33 +29,49 @@
 
 #include "system/Console.h"
 #include "system/Ladder.h"
+#include "StreamCorr.h"
 
 namespace Usb {
 
-/* Stream frame header, little-endian, first 64 B of the 1024 B header packet (the rest is zero). */
+/* Stream frame header, little-endian, first 88 B of the 1024 B header packet (the rest is zero). */
 struct Hdr {
     uint32_t magic;        /* CFG_USB_MAGIC "PAS1" */
     uint16_t proto;        /* CFG_USB_PROTO */
-    uint16_t hdrBytes;     /* 1024, or 64 for an idle header */
-    uint32_t frameBytes;   /* header + codes + flags */
+    uint16_t hdrBytes;     /* 1024, or 64 for an idle header. Port 5026: 88. The ends are there from 88 on */
+    uint32_t frameBytes;   /* header + codes + flags + logic */
     uint32_t seq;          /* +1 every frame, idle ones too */
     uint32_t run;          /* Acq run: +1 every 'acq start' */
     uint32_t first;        /* acquisition frame number of the first sample in this run */
     uint16_t count;        /* samples: CFG_USB_FRAME_SAMPLES, 0 when idle */
-    uint16_t flags;        /* kRange*, kOn, kPrevBad */
+    uint16_t flags;        /* kRange*, kAway, kOn, kSlope, kPrevBad, kCorr, kMove; high byte: the logic lines that are real, 0 = no logic.
+                              Logic follows the flags at once: count / 2 bytes, one a pair of samples, D0 = bit 0 */
     uint32_t lostGap;      /* samples not sent between the previous data frame and this one */
     uint32_t lostTotal;    /* since the host configured the device */
     uint32_t acqDrops;     /* Acq's own drops (pauses, overruns) */
     uint32_t sps;          /* aggregate rate, two channels interleaved */
     uint32_t tUs;          /* board micros() when armed */
-    uint8_t  lag, rsv0, rsv1, rsv2;
+    uint8_t  lag;          /* frames from a CFG word to its sample; CFG_ACQ_LAG_FIXED: the user fixed the range */
+    uint8_t  g24[3];       /* signed, little-endian, in turns (board/StreamCorr.h) */
     uint32_t codesOff;     /* from the frame start */
     uint32_t flagsOff;
-    uint32_t rsv3;
+    int32_t  corrNa;       /* nA to add to the codes' reading (board/StreamCorr.h) */
+    StreamCorr::Ends ends; /* valid with kCorr */
 };
-static_assert(sizeof(Hdr) == 64u, "header layout is the PC tool's");
+static_assert(sizeof(Hdr) == 88u, "header layout is the PC tool's");
 
-enum : uint16_t { kRangeMask = 0x3u, kOn = 0x10u, kPrevBad = 0x20u };
+enum : uint16_t { kRangeMask = 0x3u, kAway = StreamCorr::kAwayFlag, kOn = 0x10u, kPrevBad = 0x20u, kSlope = 0x08u, kCorr = 0x40u, kMove = 0x80u };
+
+/* The correction's fields. Without one they stay 0. */
+inline void setCorr(Hdr &h, int32_t corrNa, int32_t g24, bool move, uint8_t marks, const StreamCorr::Ends &e)
+{
+    h.flags  = (uint16_t)(h.flags | kCorr | (move ? (uint32_t)kMove : 0u) | (marks & StreamCorr::kSloped ? (uint32_t)kSlope : 0u) |
+                          (marks & StreamCorr::kAway ? (uint32_t)kAway : 0u));
+    h.corrNa = corrNa;
+    h.ends   = e;
+    h.g24[0] = (uint8_t)g24;
+    h.g24[1] = (uint8_t)((uint32_t)g24 >> 8);
+    h.g24[2] = (uint8_t)((uint32_t)g24 >> 16);
+}
 
 Ladder::Status begin();
 Ladder::Status verify(char *detail, size_t n);

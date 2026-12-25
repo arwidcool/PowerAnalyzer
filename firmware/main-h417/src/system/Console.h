@@ -48,6 +48,10 @@ void task();
 void setLineSink(void (*fn)(const char *line));
 bool lineSinkActive();
 
+/** A long list, a few lines per task() pass: fn runs once per pass until it returns false, then the prompt follows.
+ *  Printed in one pass, the zero table held the main loop longer than the network stream's send ring lasts. */
+void more(bool (*fn)());
+
 /** True once any byte has been seen this power cycle - the service-mode idle
  *  timer in App keys off this. */
 bool sawInput();

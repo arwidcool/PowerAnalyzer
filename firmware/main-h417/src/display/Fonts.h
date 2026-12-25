@@ -54,12 +54,13 @@ using Prop = Font;
 extern Font       kXL;        // Barlow 700, 54 px (cap 38): V and A readouts (digits and . , : + - U+2212 degree)
 extern Font       kValue;     // Barlow 600, 32 px (cap 22, x-height 16): values and their units
 extern Font       kLabel;     // Barlow 600, 23 px (cap 16), 1 px tracking: eyebrows, small units
+extern Font       kText;      // kLabel with no tracking: running text of the front panel screens
 extern Font       kSmall;     // Barlow 600, 19 px (cap 13): pills, key names, tabs
 extern Font       kSmallT;    // kSmall with 1 px tracking (soft-key names, tabs)
 extern Font       kTiny;      // Barlow 600, 17 px (cap 12): key sub-lines
 extern Font       kMono;      // JetBrains Mono 500, 18 px cell, cap 22: console, identifiers
 
-extern Font *const kAll[];   // the six pack fonts (not kSmallT)
+extern Font *const kAll[];   // the six pack fonts (not kSmallT, kText)
 extern const uint8_t     kAllCount;
 
 }  // namespace Fonts

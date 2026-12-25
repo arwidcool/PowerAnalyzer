@@ -7,37 +7,35 @@
  */
 #if defined(CH32H417)
 
+#include "pa_cold.h"
+#include "shared/PinSet.h"
 #include "system/Arduino_h417.h"
+
+static_assert(GPIO_Mode_IPD == 0x28 && GPIO_Mode_IPU == 0x48, "PinSet::mode");
 
 namespace {
 
 uint16_t s_od[6];   /* per port: pins in OUTPUT_OPEN_DRAIN */
 
+/* Port A is bit 2 of the clock register, B to F follow (RM RCC_HB2PCENR). */
+static_assert(RCC_HB2Periph_GPIOB == RCC_HB2Periph_GPIOA << 1 && RCC_HB2Periph_GPIOC == RCC_HB2Periph_GPIOA << 2 &&
+              RCC_HB2Periph_GPIOD == RCC_HB2Periph_GPIOA << 3 && RCC_HB2Periph_GPIOE == RCC_HB2Periph_GPIOA << 4 &&
+              RCC_HB2Periph_GPIOF == RCC_HB2Periph_GPIOA << 5, "port clock bits");
+uint32_t portClock(uint8_t pin) { return RCC_HB2Periph_GPIOA << ((pin >> 4) % 6u); }
+
 void gpioInit(uint8_t pin, GPIOMode_TypeDef mode)
 {
-    static const uint32_t kClk[6] = {RCC_HB2Periph_GPIOA, RCC_HB2Periph_GPIOB, RCC_HB2Periph_GPIOC,
-                                     RCC_HB2Periph_GPIOD, RCC_HB2Periph_GPIOE, RCC_HB2Periph_GPIOF};
-    RCC_HB2PeriphClockCmd(kClk[(pin >> 4) % 6u], ENABLE);
-    GPIO_InitTypeDef g = {};
-    g.GPIO_Pin   = pinMask(pin);
-    g.GPIO_Mode  = mode;
-    g.GPIO_Speed = GPIO_Speed_Low;
-    GPIO_Init(pinPort(pin), &g);
+    RCC->HB2PCENR |= portClock(pin);
+    PinSet::mode(*pinPort(pin), pin & 15u, mode, GPIO_Speed_Low);
 }
 
 }  // namespace
 
-void pinAlternate(uint8_t pin, uint8_t af, GPIOMode_TypeDef mode, GPIOSpeed_TypeDef speed)
+PA_COLD void pinAlternate(uint8_t pin, uint8_t af, GPIOMode_TypeDef mode, GPIOSpeed_TypeDef speed)
 {
-    static const uint32_t kClk[6] = {RCC_HB2Periph_GPIOA, RCC_HB2Periph_GPIOB, RCC_HB2Periph_GPIOC,
-                                     RCC_HB2Periph_GPIOD, RCC_HB2Periph_GPIOE, RCC_HB2Periph_GPIOF};
-    RCC_HB2PeriphClockCmd(kClk[(pin >> 4) % 6u] | RCC_HB2Periph_AFIO, ENABLE);
-    GPIO_PinAFConfig(pinPort(pin), (uint8_t)(pin & 15u), af);
-    GPIO_InitTypeDef g = {};
-    g.GPIO_Pin   = pinMask(pin);
-    g.GPIO_Mode  = mode;
-    g.GPIO_Speed = speed;
-    GPIO_Init(pinPort(pin), &g);
+    RCC->HB2PCENR |= portClock(pin) | RCC_HB2Periph_AFIO;
+    PinSet::alternate(*AFIO, (pin >> 4) % 6u, pin & 15u, af);
+    PinSet::mode(*pinPort(pin), pin & 15u, mode, speed);
 }
 
 GPIO_TypeDef *pinPort(uint8_t pin)

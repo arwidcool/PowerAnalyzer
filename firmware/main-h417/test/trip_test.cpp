@@ -8,13 +8,14 @@
 #include "board_config.h"
 
 static int fails;
+static const uint32_t kPeriods[] = {125u, 200u, 250u};   /* counts of a sample: 1600, 1000 and 800 kSPS */
 #define CHECK(c, ...) do { if (!(c)) { if (fails++ < 10) { printf("FAIL line %d: ", __LINE__); printf(__VA_ARGS__); printf("\n"); } } } while (0)
 
 int main()
 {
     const uint32_t kMin = CFG_TRIP_ARM_NS / 5u;   /* counts at 200 MHz */
     uint32_t tried = 0u, worst = 0u;
-    for (uint32_t P = 125u; P <= 250u; P += 125u)
+    for (uint32_t P : kPeriods)
         for (uint32_t start0 = 20u; start0 <= 60u; start0 += 20u)
             for (uint32_t land = start0 + 10u; land < P; land += 7u)
                 for (uint32_t n = 1000u; n < 1002u; n++)

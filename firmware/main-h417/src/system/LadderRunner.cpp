@@ -267,6 +267,12 @@ bool Ladder::task()
     if (s_walk == Walk::Done || s_walk == Walk::Idle) {
         return s_walk == Walk::Done;
     }
+    return walk();
+}
+
+/* only while the unit starts */
+PA_COLD bool Ladder::walk()
+{
 
     const Step &s  = kSteps[s_i];
     Status      st = OK;

@@ -14,6 +14,7 @@ static int fails;
 int main()
 {
     CapLogic::g_lowUv = 0;   /* the references here are the fitted model without the low-voltage part (bench: zon-5, 26.222) */
+    CapLogic::g_creep = 0u;   /* these references are the branches' own curves; the creep model, the default, has creep_test.cpp */
     /* identity: all-zero map returns x exactly, over the whole range */
     const Lin id = {0, 0};
     for (int32_t x = -3000000; x <= 70000000; x += 12347) {
@@ -113,6 +114,11 @@ int main()
         CHECK(zeroLoadNaUv(za, zv, zf, 16, 6, 3u, 4802500u) == zv[3] * 16 + zf[3], "zl uV: the jump segment holds its lower point");
         CHECK(zeroLoadNaUv(za, zv, zf, 16, 6, 3u, 4805000u) == zv[4] * 16 + zf[4], "zl uV: upper point of the jump");
         CHECK(zeroLoadNaUv(za, zv, zf, 16, 0, 0xFFFFu, 5000000u) == 0, "zl uV empty");
+        /* the side the INA is still on follows its own line: the board's points of 12-22 */
+        CHECK(lineNa(3285, 62375, 3300, 62435, 3285000u) == 62375 && lineNa(3285, 62375, 3300, 62435, 3300000u) == 62435, "line on its points");
+        CHECK(lineNa(3285, 62375, 3300, 62435, 3275000u) == 62335, "high side 10 mV under its point: %d", lineNa(3285, 62375, 3300, 62435, 3275000u));
+        CHECK(lineNa(3250, 16486, 3280, 16844, 3292000u) == 16987, "low side 12 mV over its point: %d", lineNa(3250, 16486, 3280, 16844, 3292000u));
+        CHECK(lineNa(3280, 16844, 3280, 16844, 3290000u) == 16844, "line with one point");
         CHECK(archNa(-300, 0, 0u, 500000u) == 0 && archNa(-300, 0, 500000u, 500000u) == 0 && archNa(-300, 0, 250000u, 500000u) == -300, "arch: 0 on the points, sag at the middle");
         CHECK(archNa(-300, 0, 125000u, 500000u) == -225 && archNa(0, 100, 250000u, 500000u) == 0, "arch: parabola, skew 0 at the middle");
         CHECK(archNa(0, 100, 125000u, 500000u) > 30 && archNa(0, 100, 375000u, 500000u) + archNa(0, 100, 125000u, 500000u) <= 1 && archNa(0, 100, 375000u, 500000u) < -30, "arch: skew leans");

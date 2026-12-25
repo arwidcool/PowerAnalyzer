@@ -1,4 +1,5 @@
 #include "board/Cal.h"
+#include "board/StreamCorr.h"
 
 #include <stddef.h>
 #include <stdlib.h>
@@ -15,11 +16,14 @@
 #include "board/Ovp.h"
 #include "board/Relay.h"
 #include "board/Retain.h"
+#include "board/ScpiBoard.h"
 #include "board/Setpoints.h"
+#include "board/OutputSeq.h"
 #include "board/SelfTest.h"
 #include "board/Settings.h"
 #include "board/SourceEnable.h"
 #include "board/Store.h"
+#include "board/ZeroSweep.h"
 #include "board_faults.h"
 #include "net/Scpi.h"
 #include "system/Arduino_h417.h"
@@ -84,6 +88,7 @@ struct CTab {
     int16_t  nf[CapLogic::kNf];
 };
 static_assert(CFG_LTAB_ADDR_A + sizeof(ATab) + 16u <= CFG_CTAB_ADDR_A && CFG_CTAB_ADDR_A + sizeof(CTab) + 16u <= CFG_CAL_ADDR_B, "capacitor model A");
+static_assert(CFG_CTAB_ADDR_A + sizeof(CTab) + 16u <= CFG_EEPROM_TEST, "the EEPROM test area is in capacitor model A");
 /* LOW zero fine table: what the shown current still reads at each zero-load point with nothing connected, measured
  * from long means of the user's own reading, up and down. 1 nA steps: the main table holds 16 nA */
 struct ZTab {
@@ -114,12 +119,36 @@ bool        s_zaOn;
  * 40-200 nA as a whole between power-ups and over minutes, while its shape over 0.5-15 V stays (flat within 20 nA after
  * the fine table) [V] 26.140, zfcal-4/5. Per voltage point it held the soak of whatever step came last (12 V +200) [V] 26.157. */
 uint32_t    s_zliveN;   /* steps learned, for 'cal show zl' */
+int32_t     s_ref;        /* the Zero button with the output on, nA: until pressed again, another set voltage, a zero of all ranges or a reset */
+bool        s_refOn;
+int32_t     s_own[3];     /* the button in MID or HIGH near 0: only that range, nA. Gone with s_refOn */
+uint32_t    s_refMv;      /* the set voltage it was made at */
 int32_t     s_zlive[3];   /* per range, nA x 256 (zeroLoadNa is nA in every range) */
 uint32_t    s_zlN[3];     /* steps per range, up to CFG_ZLIVE_FAST_N: a plain mean until then */
 int32_t    *s_zlKeep;     /* the retain block's copy, with its steps */
 uint32_t   *s_zlKeepN;
 
-int32_t zeroLiveNa(uint8_t r, uint32_t) { return s_zlive[r] / 256; }
+ZeroLine::Line s_zLine;   /* LOW: level and slope from ZeroSweep, 0 until its first run after a start */
+
+int32_t     s_az[3];                        /* auto-zero: moves the zero-load curve. nA, high uA */
+/* The line only with the LDO on, and on top of the auto-zero it was measured with: over 5 resets the auto-zero moved 22 nA
+ * and the current with the LDO on 3 nA [V] 26.358. With the LDO off the auto-zero holds. */
+/* Before the first sweep of a start the line is flat, at the level the last sweep found (kept over a reset in s_zlKeep). The
+ * first auto-zero after a restart was 3 to 5 uA off, the 47 uF still emptied, and LOW read that until the sweep [V] 26.801 */
+bool    s_zLineOk = true;
+int32_t s_zLineAz;
+/* The same for MID and HIGH: with the LDO on the last sweep's level holds, on the auto-zero it was measured with. After a
+ * restart the first auto-zero left MID 10.8 uA off [V] 26.802 */
+int32_t s_lvAz[3];                      /* nA */
+int32_t azNa(uint8_t r) { return r == 2u ? s_az[2] * 1000 : s_az[r]; }
+/* All of a range's zero that the sweep found, nA x 256, whatever the auto-zero is */
+int32_t level(uint8_t r) { return s_zlive[r] + (r == 0u ? s_zLine.a + s_zLineAz * 256 : s_lvAz[r] * 256); }
+
+int32_t zeroLiveNa(uint8_t r, uint32_t mv)
+{
+    const int32_t sw = !SourceEnable::cosOn() ? 0 : r == 0u ? ZeroLine::at(s_zLine, mv) + s_zLineAz - s_az[0] : s_lvAz[r] - azNa(r);
+    return s_zlive[r] / 256 + Cal::ownNa(r) + sw;
+}
 bool        s_ctOn;                         /* derived */
 bool        s_ltOn;                         /* derived */
 bool        s_atOn;                         /* derived */
@@ -141,7 +170,6 @@ Store::Rec  s_zrec = {{CFG_ZTAB_ADDR_A, CFG_ZTAB_ADDR_B}, CFG_ZTAB_MAGIC, CFG_VT
 Store::Rec  s_zarec = {{CFG_ZARC_ADDR_A, CFG_ZARC_ADDR_B}, CFG_ZARC_MAGIC, CFG_VTAB_VER, sizeof(ZArc), (uint8_t *)&s_za, 0u, 0u,
                        Store::None};
 bool        s_calDone;
-int32_t     s_az[3];                        /* auto-zero: moves the zero-load curve. nA, high uA */
 
 void zlJumpFind();
 
@@ -261,20 +289,41 @@ void zlJumpSeeIn(int32_t na, uint32_t uv, bool low)
     }
 }
 
+int16_t *s_zfg;   /* Retain::zfine() */
+
+/* The fine grid of MID and HIGH round 3.3 V, on top of the table */
+int32_t zeroFineNa(uint8_t r, uint32_t uv)
+{
+    if (s_zfg == nullptr || s_zfg[2u * CFG_ZFINE_N + 1u] != 1) {
+        return 0;
+    }
+    const int32_t at = (int32_t)uv - (int32_t)CFG_ZFINE_MV * 1000 - (int32_t)s_zfg[2u * CFG_ZFINE_N] * 10;
+    if (at < 0 || at >= (int32_t)((CFG_ZFINE_N - 1u) * CFG_ZFINE_STEP_MV * 1000u)) {
+        return 0;
+    }
+    constexpr uint32_t kStep = CFG_ZFINE_STEP_MV * 1000u;
+    const int16_t     *t     = s_zfg + (r == 2u ? CFG_ZFINE_N : 0u);
+    const uint32_t     k     = (uint32_t)at / kStep;
+    const int32_t      f     = (int32_t)((uint32_t)at - k * kStep);
+    return (t[k] * CFG_ZFINE_UNIT_NA + (t[k + 1u] - t[k]) * CFG_ZFINE_UNIT_NA * f / (int32_t)kStep) * (r == 2u ? 16 : 1);
+}
+
 /* OUT+ in uV: LOW's own draw is up to 10 nA per mV, so its table is read in uV and nA (CalMath::zeroLoadNaUv) */
 int32_t zeroLoadNa(uint8_t r, uint32_t uv)
 {
     const uint32_t mv = uv / 1000u;
     if (r == Cal::Low && s_zlJ != 0xFFFFu) {
-        const int32_t fa = s_zfOn ? s_zf.f[s_zlJ] : 0, fb = s_zfOn ? s_zf.f[s_zlJ + 1u] : 0;
+        const auto at = [](uint16_t k) { return s_d.zl[Cal::Low][k] * CFG_CAL_ZL_UNIT_NA + (s_zfOn ? s_zf.f[k] : 0); };
+        const uint16_t lo = s_zlJ != 0u ? (uint16_t)(s_zlJ - 1u) : s_zlJ;
+        const uint16_t hi = (uint16_t)(s_zlJ + 1u), hi2 = hi + 1u < s_d.zlN ? (uint16_t)(hi + 1u) : hi;
         const uint32_t a0 = s_d.zlV[s_zlJ];
         const uint32_t a1 = s_d.zlV[s_zlJ + 1u];
         /* only inside the band: outside it the INA has one side, so the table holds at once (no 45 uA spike while settling) */
         if (s_zlHi && mv < a1 && mv * 1000u + CFG_CAL_ZL_BAND_DOWN_UV >= a0 * 1000u) {
-            return s_d.zl[Cal::Low][s_zlJ + 1u] * CFG_CAL_ZL_UNIT_NA + fb + s_zlive[Cal::Low] / 256;
+            return CalMath::lineNa(a1, at(hi), s_d.zlV[hi2], at(hi2), uv) + zeroLiveNa(Cal::Low, mv);
         }
         if (!s_zlHi && mv > a0 && mv * 1000u < a1 * 1000u + CFG_CAL_ZL_BAND_UP_UV) {
-            return s_d.zl[Cal::Low][s_zlJ] * CFG_CAL_ZL_UNIT_NA + fa + s_zlive[Cal::Low] / 256;
+            return CalMath::lineNa(s_d.zlV[lo], at(lo), a0, at(s_zlJ), uv) + zeroLiveNa(Cal::Low, mv);
         }
     }
     /* K1 closed: the post side's own load, 0 now [V] zkr-1 */
@@ -285,7 +334,7 @@ int32_t zeroLoadNa(uint8_t r, uint32_t uv)
                                      s_zaOn ? s_za.a : nullptr, CFG_CAL_ZARC_UNIT_NA) +
                zeroLiveNa(r, mv) + post;
     }
-    return CalMath::zeroLoad(s_d.zlV, s_d.zl[r], n, mv) * zlUnit(r) + zeroLiveNa(r, mv) + post;
+    return CalMath::zeroLoadNaUv(s_d.zlV, s_d.zl[r], nullptr, zlUnit(r), n, 0xFFFFu, uv) + zeroFineNa(r, uv) + zeroLiveNa(r, mv) + post;
 }
 
 PA_COLD void onZarc(Store::Rec &r)
@@ -400,11 +449,8 @@ void adcCb(bool ok, uint8_t, uint16_t code, void *)
     }
 }
 
-void capTask()
+PA_COLD void capStep()   /* while a calibration point or a zero is being taken */
 {
-    if (!s_cap.on || s_cap.wait) {
-        return;
-    }
     if (s_cap.src >= kSrcAds0) {
         if (Ads1115::streamMs() < CFG_ADS_SETTLE_MS) {
             Ads1115::meanReset(Ads1115::Mean::Cal);
@@ -424,6 +470,14 @@ void capTask()
         return;
     }
     s_cap.wait = Adc51701::read(s_cap.src, adcCb, nullptr);
+}
+
+void capTask()
+{
+    if (!s_cap.on || s_cap.wait) {
+        return;
+    }
+    capStep();
 }
 
 bool capStart(uint8_t src, void (*done)(bool, int32_t))
@@ -493,7 +547,7 @@ struct Field {
     uint8_t     kind;
 };
 #define LIN(n, m) {n "g", (uint16_t)offsetof(Data, m.dg), 1}, {n "o", (uint16_t)offsetof(Data, m.o), 0}
-const Field kFields[] = {
+PA_COLD_DATA const Field kFields[] = {
     LIN("v", vset), LIN("l", ldo), LIN("a0", ads[0]), LIN("a1", ads[1]), LIN("a2", ads[2]), LIN("a3", ads[3]),
     LIN("lo", cur[0]), LIN("mi", cur[1]), LIN("hi", cur[2]),
     {"i1", (uint16_t)offsetof(Data, iset[0]), 2}, {"i2", (uint16_t)offsetof(Data, iset[1]), 2},
@@ -513,11 +567,20 @@ int32_t     s_azLast, s_azSum;
 uint8_t     s_azN;
 bool        s_azSay, s_azSetRef, s_azFirst;   /* first: one quick pass of all three ranges, then LOW is followed */
 const char *s_azWhy = "not run";
+bool        s_azUser;                 /* asked for by the user: waits for the source to be down instead of giving up */
+bool        s_azQuick;                /* a zero asked for by the user: ends after the first pass */
 bool        s_azIdle, s_azHave;       /* idle: the zero followed while the output is off */
 uint32_t    s_azQuietMs, s_azEndMs, s_azSteps;
 int64_t     s_azAcc, s_azUv;          /* LOW and OUT+, every sample of CFG_CAL_AZ_APER_US */
 bool        s_azCalm = true;          /* the capacitor gives nothing back (CapModel) */
 int32_t     s_azRestUv;               /* OUT+ at the last zero */
+int32_t     s_azHi16;                 /* HIGH's zero, uA x 16, and how many are in it */
+uint8_t     s_azHiN = CFG_CAL_AZ_HI_SEED;
+void azHiSeed()
+{
+    s_azHiN  = CFG_CAL_AZ_HI_SEED;
+    s_azHi16 = 0;
+}
 uint32_t    s_azMoveMs;               /* when it last moved */
 
 PA_COLD void azShow()
@@ -533,11 +596,20 @@ PA_COLD void azShow()
 
 PA_COLD void azEnd(const char *why)
 {
+    if (s_azUser && why == nullptr) {
+        ZeroSweep::request();   /* the level with the LDO on, new too */
+    }
     s_azSt     = Az::Off;
+    s_azQuick  = false;
+    s_azUser   = false;
     s_azEndMs  = millis();
     Acq::auxInCurrentSlot(false);
     if (s_azIdle) {
         s_azIdle = false;   /* stopped half way: the last one stays in use */
+        if (why == nullptr && s_azFirstMs != 0u && s_azWhy != nullptr) {
+            s_azWhy = nullptr;   /* the zero sweep cut the settling short at the start: settled now */
+            s_azMs  = s_azEndMs;
+        }
         return;
     }
     s_azWhy    = why;
@@ -564,6 +636,20 @@ PA_COLD bool azTooFar(uint8_t r, int32_t v)
     return true;
 }
 
+/* HIGH: the running mean of its zeros. A quick one counts half. */
+PA_COLD int32_t azHigh(int32_t ua)
+{
+    const int32_t d = ua * 16 - s_azHi16;
+    if (s_azHiN == 0u || d > CFG_CAL_AZ_HI_JUMP_UA * 16 || d < -CFG_CAL_AZ_HI_JUMP_UA * 16) {
+        s_azHiN  = 1u;
+        s_azHi16 = ua * 16;
+    } else {
+        s_azHiN += s_azHiN < CFG_CAL_AZ_HI_MEAN ? 1u : 0u;
+        s_azHi16 += d / (int32_t)(s_azHiN * (s_azQuick ? 2u : 1u));
+    }
+    return (s_azHi16 + (s_azHi16 < 0 ? -8 : 8)) / 16;
+}
+
 PA_COLD void onAz(bool ok, int32_t uv)
 {
     const uint8_t r = s_azSt == Az::Mid ? 1u : 2u;
@@ -571,21 +657,24 @@ PA_COLD void onAz(bool ok, int32_t uv)
         azEnd(ok ? "output came on" : "no reading");
         return;
     }
-    s_azSum += lin(s_d.cur[r], rawCur(r, (uint32_t)uv));
-    if (++s_azN < CFG_CAL_AZ_ROUNDS) {
+    /* What the 47 uF still gives back is no offset: LOW's reading has it taken off, here it is done by hand. */
+    s_azSum += lin(s_d.cur[r], rawCur(r, (uint32_t)uv)) - (r == 1u ? CapModel::gives() : CapModel::gives() / 1000);
+    const uint8_t rounds = s_azSetRef ? CFG_CAL_AZ_REF_ROUNDS : !s_azQuick ? CFG_CAL_AZ_ROUNDS : r == 1u ? CFG_CAL_AZ_QUICK_MID : CFG_CAL_AZ_QUICK_HIGH;
+    if (++s_azN < rounds) {
         if (!capStart(r, onAz)) azEnd("ADC busy");
         return;
     }
-    const int32_t v = s_azSum / (int32_t)CFG_CAL_AZ_ROUNDS, unit = r == 1u ? zlUnit(1u) : 1;   /* high: uA, close to its 1.024 uA unit */
+    const int32_t v = s_azSum / (int32_t)s_azN, unit = r == 1u ? zlUnit(1u) : 1;   /* high: uA, close to its 1.024 uA unit */
     if (s_azSetRef) {
         s_d.zl[r][kAzRef] = (int16_t)(v / unit);
         s_az[r]           = 0;
+        if (r == 2u) azHiSeed();
     } else if (s_d.zl[r][kAzRef] != 0) {
         const int32_t d = v - s_d.zl[r][kAzRef] * unit;
         if (azTooFar(r, d)) {
             return;
         }
-        s_az[r] = d;
+        s_az[r] = r == 2u ? azHigh(d) : d;
     }
     if (r == 2u) {
         if (!s_azFirst) {
@@ -594,6 +683,10 @@ PA_COLD void onAz(bool ok, int32_t uv)
         }
         s_azFirst = false;
         s_azFirstMs = millis();
+        if (s_azQuick) {
+            azEnd(nullptr);
+            return;
+        }
         s_azN     = 0u;
         s_azSt    = Az::LowStart;
         return;
@@ -604,9 +697,23 @@ PA_COLD void onAz(bool ok, int32_t uv)
     if (!capStart(2u, onAz)) azEnd("ADC busy");
 }
 
+/* LOW is done: MID, then HIGH */
+PA_COLD void azWide()
+{
+    s_azSt  = Az::Mid;
+    Acq::auxInCurrentSlot(true);
+    s_azSum = 0;
+    s_azN   = 0u;
+    if (!capStart(1u, onAz)) azEnd("ADC busy");
+}
+
 /* LOW: every 50 ms mean is the new zero until two CFG_CAL_AZ_APART apart agree. */
 PA_COLD void azLow()
 {
+    if (s_azUser && OutputSeq::state() == OutputSeq::St::Off && msSince(s_azT0) < CFG_CAL_AZ_USER_WAIT_MS && (!azQuiet() || Relay::discharging())) {
+        s_azSt = Az::LowStart;
+        return;
+    }
     if (!azQuiet()) {
         azEnd("output came on");
         return;
@@ -632,6 +739,10 @@ PA_COLD void azLow()
         return;
     }
     const int32_t rest = (int32_t)(s_azUv / (int64_t)s_azSteps), moved = rest - s_azRestUv;
+    if (s_azUser && s_azQuick && rest > CFG_CAL_AZ_USER_REST_UV) {   /* the 47 uF still gives current: LOW keeps its zero */
+        azWide();
+        return;
+    }
     if (moved > CFG_CAL_AZ_IDLE_MOVE_UV || moved < -CFG_CAL_AZ_IDLE_MOVE_UV) {
         s_azRestUv = rest;
         s_azMoveMs = millis();
@@ -650,6 +761,10 @@ PA_COLD void azLow()
     const int32_t tab = zeroLoadNa(0u, (uint32_t)(rest > 0 ? rest : 0)) - zeroLoadNa(0u, (uint32_t)CFG_CAL_AZ_IDLE_UV);
     const int32_t v   = s_az[0] + (int32_t)(s_azAcc / (int32_t)s_azSteps) + tab -
                         (int32_t)(((int64_t)off * (off > 0 ? CFG_CAL_AZ_IDLE_NA_V : CFG_CAL_AZ_IDLE_NA_V_LOW)) / 1000000);
+    if (s_azUser && (v > CFG_CAL_AZ_LOW_NA || v < -CFG_CAL_AZ_LOW_NA) && msSince(s_azT0) < CFG_CAL_AZ_USER_WAIT_MS) {
+        s_azSt = Az::LowStart;   /* the 47 uF still empties */
+        return;
+    }
     if (azTooFar(0u, v)) {
         return;
     }
@@ -670,11 +785,7 @@ PA_COLD void azLow()
         }
         return;
     }
-    s_azSt  = Az::Mid;
-    Acq::auxInCurrentSlot(true);
-    s_azSum = 0;
-    s_azN   = 0u;
-    if (!capStart(1u, onAz)) azEnd("ADC busy");
+    azWide();
 }
 
 PA_COLD void printLin(const char *n, const Lin &l)
@@ -698,18 +809,36 @@ PA_COLD void show()
     azShow();
 }
 
+uint16_t s_zlShow;   /* next line of 'cal show zl' */
+
+PA_COLD bool zlLines();
+
 PA_COLD void showZl()
 {
     Debug::printf("  zero-load nA at OUT+: V low mid high fine | live low %ld mid %ld high %ld (learned %lu)\r\n", (long)(s_zlive[0] / 256),
                   (long)(s_zlive[1] / 256), (long)(s_zlive[2] / 256), (unsigned long)s_zliveN);
-    for (uint16_t k = 0; k < s_d.zlN; k++) {
+    Debug::printf("  low line %ld nA at 7 V, %ld nA/V x 10, with auto-zero %ld\r\n", (long)(s_zLine.a / 256), (long)(s_zLine.b * 10 / 256), (long)s_zLineAz);
+    ZeroSweep::show();
+    s_zlShow = 0u;
+    Console::more(zlLines);
+}
+
+/* 'cal show zl' from where it was, CFG_CAL_SHOW_LINES a pass */
+PA_COLD bool zlLines()
+{
+    for (uint8_t i = 0u; i < CFG_CAL_SHOW_LINES && s_zlShow < s_d.zlN; i++, s_zlShow++) {
+        const uint16_t k = s_zlShow;
         Debug::printf("  %2u %2u.%03u %6ld %6ld %6ld %5d\r\n", (unsigned)k, (unsigned)(s_d.zlV[k] / 1000u),
                       (unsigned)(s_d.zlV[k] % 1000u), (long)s_d.zl[0][k] * zlUnit(0u),
                       (long)s_d.zl[1][k] * zlUnit(1u), (long)s_d.zl[2][k] * zlUnit(2u), k < CFG_CAL_ZF_N ? (int)s_zf.f[k] : 0);
     }
+    if (s_zlShow < s_d.zlN) {
+        return true;
+    }
     Debug::printf("  jump seg %u hi %u ref %ld d %ld flips %u ok %u quiet %u uv %lu seen %lu low %lu settled %lu\r\n", (unsigned)s_zlJ,
                   (unsigned)s_zlHi, (long)s_zlRef, (long)s_zlD, (unsigned)s_zlFlips, (unsigned)s_zlRefOk, (unsigned)s_zlQuiet, (unsigned long)s_zlUv,
                   (unsigned long)s_zlSeen[0], (unsigned long)s_zlSeen[1], (unsigned long)s_zlSeen[2]);
+    return false;
 }
 
 PA_COLD void onSaveArc(Store::Rec &r)
@@ -836,9 +965,12 @@ PA_COLD void onReloadV(Store::Rec &r)
     Store::load(s_arec, onReloadA);
 }
 
+bool s_unsaved;   /* a guided point since the last save or load */
+
 PA_COLD void onSave(Store::Rec &r)
 {
     if (r.res == Store::Ok) {
+        s_unsaved = false;
         Debug::printf("  saved #%lu\r\n", (unsigned long)r.seq);
         Store::save(s_vrec, onSaveV);
     } else {
@@ -849,6 +981,7 @@ PA_COLD void onSave(Store::Rec &r)
 
 PA_COLD void onReload(Store::Rec &r)
 {
+    s_unsaved = false;
     if (r.res == Store::Bad || r.res == Store::Fail) {
         setDefaults();
     }
@@ -922,25 +1055,27 @@ PA_COLD void onZl(bool ok, int32_t uv)
     }
     s_d.zl[r][k] = (int16_t)u;
     s_az[r]      = 0;   /* the curve is new */
+    if (r == 2u) azHiSeed();
     if (r == 0u && k < CFG_CAL_ZF_N) {
         s_zf.f[k] = 0;   /* measured against the old point */
     }
     Debug::printf("  zl %s [%u] %ld nA at %lu mV\r\n", kRng[r], (unsigned)k, (long)(u * zlUnit(r)), (unsigned long)mv);
 }
 
-PA_COLD void cmdDmm(uint8_t argc, char **argv)
+/* v: DMM volts in uV; a current in nA, or in uA with inUa (32 bits of nA end at 2.147 A) */
+PA_COLD const char *takeDmm(int32_t v, bool inUa = false)
 {
-    int32_t v;
-    if (!s_p.ready || argc < 3 || !parseMicro(argv[2], v)) {
-        Debug::print("  cal step first\r\n");
-        return;
+    if (!s_p.ready) {
+        return "no point waits for a value";
     }
     s_p.ready = false;
+    s_unsaved = true;
     if (s_p.k == Kind::Iset) {
-        s_d.iset[s_p.idx] = v / 1000 - (int32_t)kIsetUa[s_p.idx];   /* DMM mA with 6 decimals = nA, kept in uA */
+        s_d.iset[s_p.idx] = (inUa ? v : v / 1000) - (int32_t)kIsetUa[s_p.idx];   /* DMM mA with 6 decimals = nA, kept in uA */
         derive();
-        Debug::printf("  iset %u: %ld uA\r\n", (unsigned)s_p.idx + 1u, (long)(v / 1000));
-        return;
+        Debug::printf("  iset %u: %ld uA\r\n", (unsigned)s_p.idx + 1u, (long)(inUa ? v : v / 1000));
+        s_p.k = Kind::None;
+        return nullptr;
     }
     int32_t y = v;   /* DMM volts in uV; for currents the DMM mA as uA */
     int32_t x = s_p.cur;
@@ -949,7 +1084,7 @@ PA_COLD void cmdDmm(uint8_t argc, char **argv)
     } else if (s_p.k == Kind::Ads) {
         y = (int32_t)Fix::mulDiv<CFG_DIV_OUT_PPM, 1000000u, 20000000u>((uint32_t)v);
     } else if (s_p.k == Kind::Cur) {
-        y = s_p.idx == 2u ? v / 1000 : v;   /* mA with 6 decimals = nA; high range wants uA */
+        y = s_p.idx == 2u && !inUa ? v / 1000 : v;   /* mA with 6 decimals = nA; high range wants uA */
     } else if (s_p.k == Kind::Vset) {
         x = v;       /* the fit is measured -> asked */
         y = s_p.cur;
@@ -960,18 +1095,33 @@ PA_COLD void cmdDmm(uint8_t argc, char **argv)
     s_p.got |= (uint8_t)(1u << b);
     if (s_p.got != 3u) {
         Debug::print("  point stored, do the other\r\n");
-        return;
+        return nullptr;
     }
     Lin l;
     if (!CalMath::fit(s_p.x[0], s_p.y[0], s_p.x[1], s_p.y[1], l)) {
-        Debug::print("  points too close or gain out of range\r\n");
         s_p.got = 0u;
-        return;
+        return "points too close or gain out of range";
     }
     *targetLin() = l;
     derive();
     printLin("fit", l);
     s_p.got = 0u;
+    s_p.k   = Kind::None;
+    return nullptr;
+}
+
+PA_COLD void cmdDmm(uint8_t argc, char **argv)
+{
+    int32_t     v;
+    const char *no = "'cal step' first";
+    if (s_p.ready && (argc < 3 || !parseMicro(argv[2], v))) {
+        no = "value?";
+    } else if (s_p.ready) {
+        no = takeDmm(v);
+    }
+    if (no) {
+        Debug::printf("  %s\r\n", no);
+    }
 }
 
 PA_COLD void cmdStep(uint8_t argc, char **argv)
@@ -1079,13 +1229,17 @@ PA_COLD void cmdSet(uint8_t argc, char **argv)
     Debug::print("  ?\r\n");
 }
 
-/* cal vt|at|lt <k> <uV> | on | off; cal cap <k> <nF>, the last one the capacitor in 10 nF; cal at on <ppm> <pin uV> */
+/* cal vt|at|lt <k> <uV> | on | off | add <ppm> <pin uV>; cal cap <k> <nF>, the last one the capacitor in 10 nF; cal at on <ppm> <pin uV> */
 PA_COLD void cmdTab(uint8_t argc, char **argv, Lin &of, const Lin &line, uint16_t &n, int16_t *uv, uint16_t size, const bool &live)
 {
     const char *a = argc >= 3 ? argv[2] : "";
     if (strcmp(a, "on") == 0 || strcmp(a, "off") == 0) {
         of = argc >= 5 ? Lin{Fix::mulDivS<262144u, 15625u, 100000u>(strtol(argv[3], nullptr, 10)), (int32_t)strtol(argv[4], nullptr, 10)} : line;
         n  = a[1] == 'n' ? size : 0u;
+        derive();
+    } else if (strcmp(a, "add") == 0 && argc >= 5) {   /* on top of the line in force: a check against a meter */
+        of.dg += Fix::mulDivS<262144u, 15625u, 100000u>(strtol(argv[3], nullptr, 10));
+        of.o += (int32_t)strtol(argv[4], nullptr, 10);
         derive();
     } else if (argc >= 4) {
         char               *e1 = nullptr, *e2 = nullptr;
@@ -1099,8 +1253,8 @@ PA_COLD void cmdTab(uint8_t argc, char **argv, Lin &of, const Lin &line, uint16_
         Debug::printf("  %s %lu = %ld\r\n", argv[1], k, v);
         return;
     }
-    Debug::printf("  %s %s crc %08lX\r\n", argv[1], live ? "on" : "off",
-                  (unsigned long)Store::crc32((const uint8_t *)uv, size * sizeof(uv[0])));
+    Debug::printf("  %s %s crc %08lX line %ld ppm %ld\r\n", argv[1], live ? "on" : "off",
+                  (unsigned long)Store::crc32((const uint8_t *)uv, size * sizeof(uv[0])), (long)ppmOf(of.dg), (long)of.o);
 }
 
 /* 'cal zf <k> <nA>': add nA to LOW fine point k. 'cal zf clear'. Then 'cal save' */
@@ -1129,6 +1283,28 @@ PA_COLD void cmdZf(uint8_t argc, char **argv)
     s_zf.n    = s_d.zlN;
     derive();
     Debug::printf("  zf [%u] %ld nA at %lu mV\r\n", k, v, (unsigned long)s_d.zlV[k]);
+}
+
+/* 'cal zadd mid|high <k> <nA>': this much more is taken off at one zero-load point. 'cal step zl' takes 1024 reads, 80 uA rms in
+ * HIGH: the table of 12-23 jumped by up to 0.45 mA from point to point [V] 26.772. This one takes a long mean of the caller's. */
+PA_COLD void cmdZadd(uint8_t argc, char **argv)
+{
+    char          *e1 = nullptr, *e2 = nullptr;
+    const uint8_t  r = argc >= 5 && strcmp(argv[2], kRng[2]) == 0 ? 2u : 1u;
+    const unsigned k = argc >= 5 ? (unsigned)strtoul(argv[3], &e1, 0) : 0u;
+    const long     d = argc >= 5 ? strtol(argv[4], &e2, 0) : 0;
+    if (argc < 5 || (r == 1u && strcmp(argv[2], kRng[1]) != 0) || *e1 != '\0' || *e2 != '\0' || k >= s_d.zlN || d > 5000000 || d < -5000000) {
+        Debug::print("  zadd mid|high <k> <nA>\r\n");
+        return;
+    }
+    const int32_t u = zlUnit(r), v = s_d.zl[r][k] + ((int32_t)d + (d < 0 ? -u / 2 : u / 2)) / u;
+    if (v > INT16_MAX || v < INT16_MIN) {
+        Debug::print("  does not fit the table\r\n");
+        return;
+    }
+    s_d.zl[r][k] = (int16_t)v;
+    s_unsaved    = true;
+    Debug::printf("  zadd %s [%u] %ld nA at %lu mV\r\n", kRng[r], k, (long)(v * u), (unsigned long)s_d.zlV[k]);
 }
 
 /* 'cal za <k> <sag nA> <skew nA>': the arch of the segment from point k up. 'cal za': the ones set. 'cal za clear'. */
@@ -1208,6 +1384,30 @@ PA_COLD void cmdZlIns(uint8_t argc, char **argv)
                   (long)v[0] * CFG_CAL_ZL_UNIT_NA, (long)fine, (unsigned)s_d.zlN);
 }
 
+/* One zero-load point less, in all three ranges, not the first or the last: room for one where the curve bends. */
+PA_COLD void cmdZlDel(uint8_t argc, char **argv)
+{
+    char          *e = nullptr;
+    const unsigned mv = argc >= 3 ? (unsigned)strtoul(argv[2], &e, 0) : 0u;
+    const uint16_t n  = s_d.zlN;
+    uint16_t       k  = 1u;
+    while (k + 1u < n && s_d.zlV[k] != mv) k++;
+    if (argc < 3 || *e != '\0' || n > CFG_CAL_ZF_N || s_zf.n != n || k + 1u >= n) {
+        Debug::print("  zldel <mV>: a point between the first and the last\r\n");
+        return;
+    }
+    for (uint16_t i = k; i + 1u < n; i++) {
+        s_d.zlV[i] = s_d.zlV[i + 1u];
+        s_zf.f[i]  = s_zf.f[i + 1u];
+        for (uint8_t q = 0u; q < 3u; q++) s_d.zl[q][i] = s_d.zl[q][i + 1u];
+    }
+    s_d.zlN = (uint16_t)(n - 1u);
+    s_zf.n  = s_d.zlN;
+    memset(&s_za, 0, sizeof(s_za));   /* the segments moved: the arches are measured again */
+    derive();
+    Debug::printf("  point at %u mV removed, %u points, not saved\r\n", mv, (unsigned)s_d.zlN);
+}
+
 PA_COLD void cmdCal(uint8_t argc, char **argv)
 {
     const char *a = argc >= 2 ? argv[1] : "show";
@@ -1232,7 +1432,15 @@ PA_COLD void cmdCal(uint8_t argc, char **argv)
         derive();
         Debug::printf("  %u zero-load points, all 0, not saved\r\n", (unsigned)s_d.zlN);
     } else if (strcmp(a, "zero") == 0) {   /* 'cal zero ref' then 'cal save': last step of a calibration */
-        Cal::autoZero();
+        if (argc > 2 && strcmp(argv[2], "mean") == 0) {   /* HIGH's reference = the mean of its zeros so far. The table next */
+            Debug::printf("  zero high ref %+ld uA\r\n", (long)s_az[Cal::High]);
+            s_d.zl[Cal::High][kAzRef] = (int16_t)(s_d.zl[Cal::High][kAzRef] + s_az[Cal::High]);
+            s_az[Cal::High] = 0;
+            azHiSeed();
+            return;
+        }
+        ZeroSweep::yield();
+        Cal::autoZero(false, true);
         s_azSay    = true;
         s_azSetRef = argc > 2 && strcmp(argv[2], "ref") == 0;
         if (s_azSt == Az::Off) azShow();
@@ -1244,6 +1452,7 @@ PA_COLD void cmdCal(uint8_t argc, char **argv)
         cmdTab(argc, argv, s_at.of, s_at.of, s_at.n, s_at.uv, CFG_ATAB_N, s_atOn);
     } else if (strcmp(a, "lt") == 0) {
         cmdTab(argc, argv, s_lt.of, s_d.ldo, s_lt.n, s_lt.uv, CFG_ATAB_N, s_ltOn);
+        if (argc > 2) ScpiBoard::tableNew();
     } else if (strcmp(a, "cap") == 0) {
         cmdTab(argc, argv, s_ct.of, s_ct.of, s_ct.n, s_ct.nf, CapLogic::kNf, s_ctOn);
     } else if (strcmp(a, "uz") == 0) {   /* manual zero: what is shown now becomes 0, not saved */
@@ -1284,6 +1493,9 @@ PA_COLD void cmdCal(uint8_t argc, char **argv)
         if (argc > 2) CapLogic::g_lin = (uint8_t)(strtol(argv[2], nullptr, 10) != 0 ? 1 : 0);
         if (argc > 3) CapLogic::g_linFrom = (uint8_t)strtol(argv[3], nullptr, 10);
         Debug::printf("  lin %u from %u\r\n", (unsigned)CapLogic::g_lin, (unsigned)CapLogic::g_linFrom);
+    } else if (strcmp(a, "creep") == 0) {   /* the creep model in place of the branches: 0|1, not saved */
+        if (argc > 2) CapLogic::g_creep = (uint8_t)(strtol(argv[2], nullptr, 10) != 0 ? 1 : 0);
+        Debug::printf("  creep %u\r\n", (unsigned)CapLogic::g_creep);
     } else if (strcmp(a, "hys") == 0) {   /* turning-point term of the capacitor model: 0|1, not saved */
         if (argc > 2) CapLogic::g_hys = (uint8_t)(strtol(argv[2], nullptr, 10) != 0 ? 1 : 0);
         Debug::printf("  hys %u\r\n", (unsigned)CapLogic::g_hys);
@@ -1304,10 +1516,14 @@ PA_COLD void cmdCal(uint8_t argc, char **argv)
         Debug::printf("  soak band %ld up, %ld down / 1000\r\n", (long)CapLogic::g_soakPm[0], (long)CapLogic::g_soakPm[1]);
     } else if (strcmp(a, "zlins") == 0) {
         cmdZlIns(argc, argv);
+    } else if (strcmp(a, "zldel") == 0) {
+        cmdZlDel(argc, argv);
     } else if (strcmp(a, "zf") == 0) {
         cmdZf(argc, argv);
     } else if (strcmp(a, "za") == 0) {
         cmdZa(argc, argv);
+    } else if (strcmp(a, "zadd") == 0) {
+        cmdZadd(argc, argv);
     } else if (strcmp(a, "step") == 0) {
         cmdStep(argc, argv);
     } else if (strcmp(a, "dmm") == 0) {
@@ -1320,6 +1536,105 @@ PA_COLD void cmdCal(uint8_t argc, char **argv)
 }  // namespace
 
 namespace Cal {
+
+static PA_COLD_DATA const char *const kGuide[] = {"vset", "ldo", "ads0", "ads1", "low", "mid", "high", "iset"};
+
+PA_COLD const char *guideItem(uint8_t i) { return i < sizeof(kGuide) / sizeof(kGuide[0]) ? kGuide[i] : nullptr; }
+
+PA_COLD const char *guidePoint(uint8_t item, uint8_t n)
+{
+    if (s_cap.on || Store::busy()) {
+        return "busy";
+    }
+    if (item == 0u && OutputSeq::maxMv() < (n == 2u ? 14000u : 1000u)) {
+        return "over the voltage ceiling";
+    }
+    if (item == 0u && Ovp::limitMv() < (n == 2u ? 14500u : 1500u)) {
+        return "raise the over-voltage limit first";
+    }
+    if (item == 7u && OutputSeq::maxUa() < kIsetUa[n - 1u]) {
+        return "over the current ceiling";
+    }
+    char  a[8], b[2] = {(char)('0' + n), '\0'};
+    Fmt::format(a, sizeof(a), "%s", guideItem(item));
+    char *argv[4] = {a, a, a, b};
+    s_p.ready     = false;
+    cmdStep(4u, argv);
+    return s_cap.on || s_p.ready ? nullptr : "busy";
+}
+
+PA_COLD const char *guideValue(uint32_t v)
+{
+    if (s_p.k == Kind::Iset || (s_p.k == Kind::Cur && s_p.idx == 2u)) {
+        return takeDmm((int32_t)((v + 500u) / 1000u), true);
+    }
+    return v > (uint32_t)INT32_MAX ? "value too high" : takeDmm((int32_t)v);
+}
+
+PA_COLD const char *guideSave(uint32_t date)
+{
+    if (s_cap.on || Store::busy()) {
+        return "busy";
+    }
+    if (!s_unsaved) {
+        return "nothing to save";
+    }
+    if (date != 0u) {
+        s_d.date = date;
+    }
+    if (!Store::save(s_rec, onSave)) {
+        return "busy";
+    }
+    s_p.k     = Kind::None;
+    s_p.ready = false;
+    s_p.got   = 0u;
+    return nullptr;
+}
+
+PA_COLD const char *guideAbort()
+{
+    if (s_cap.on || Store::busy() || !Store::load(s_rec, onReload)) {
+        return "busy";
+    }
+    s_p.k     = Kind::None;
+    s_p.ready = false;
+    s_p.got   = 0u;
+    return nullptr;
+}
+
+PA_COLD void guide(Guide &g)
+{
+    uint8_t i = 0xFFu;
+    switch (s_p.k) {
+    case Kind::Vset: i = 0u; break;
+    case Kind::Ldo:  i = 1u; break;
+    case Kind::Ads:  i = (uint8_t)(2u + s_p.idx); break;
+    case Kind::Cur:  i = (uint8_t)(4u + s_p.idx); break;
+    case Kind::Iset: i = 7u; break;
+    default:         break;
+    }
+    const char *item = guideItem(i);
+    const bool  cap  = s_cap.on && item != nullptr;
+    g.item    = item ? item : "none";
+    g.state   = cap ? 1u : item == nullptr ? 0u : s_p.ready ? 2u : s_p.got ? 3u : 0u;
+    g.point   = item == nullptr ? 0u : (uint8_t)((s_p.k == Kind::Iset ? s_p.idx : s_p.pt) + 1u);
+    g.unsaved = s_unsaved;
+    g.date    = s_d.date;
+    g.zeros   = s_d.zlN;
+    g.micro   = 0;
+    if (!s_p.ready) {
+        return;
+    }
+    const int32_t x = s_p.cur;
+    switch (s_p.k) {
+    case Kind::Vset: g.micro = x; break;
+    case Kind::Ldo:  g.micro = (int32_t)Fix::mulDiv<1000000u, CFG_DIV_LDO_VOLT_PPM, CFG_VREF_UV>((uint32_t)(x < 0 ? 0 : x)); break;
+    case Kind::Ads:  g.micro = x * (int32_t)(1000000u / CFG_DIV_OUT_PPM); break;
+    case Kind::Cur:  g.micro = s_p.idx == 2u ? lin(s_d.cur[2], x) : lin(s_d.cur[s_p.idx], x) / 1000; break;
+    case Kind::Iset: g.micro = (int32_t)kIsetUa[s_p.idx]; break;
+    default:         break;
+    }
+}
 
 int32_t vsetReqUv(int32_t wantUv) { return lin(s_d.vset, wantUv); }
 int32_t vsetTrueUv(int32_t askedUv) { return lin(s_vinv, askedUv); }
@@ -1358,45 +1673,167 @@ int32_t currentUv(Rng r, int32_t raw, uint32_t outUv)
         return lin(s_d.cur[r], raw) - z - s_az[r];
     }
     const int32_t c  = lin(s_d.cur[r], raw) - (z + (z < 0 ? -500 : 500)) / 1000 - s_az[r];
-    const int32_t mv = outMv < CFG_CAL_HI_MIN_MV ? CFG_CAL_HI_MIN_MV : (outMv > CFG_VOUT_MAX_MV ? CFG_VOUT_MAX_MV : (int32_t)outMv);
+    const int32_t mv = outMv > CFG_VOUT_MAX_MV ? (int32_t)CFG_VOUT_MAX_MV : (int32_t)outMv;
     const int32_t k  = c < 0 ? 0 : (c > CFG_CAL_HI_KNEE_UA ? CFG_CAL_HI_KNEE_UA : c);
     return c + CFG_CAL_HI_UA_PER_V * (mv - CFG_CAL_HI_REF_MV) / 1000 * (k / 250) / (CFG_CAL_HI_KNEE_UA / 250);
 }
 
-PA_COLD void autoZero()
+int32_t streamBaseNa(uint32_t outUv) { return s_d.cur[Low].o - zeroLoadNa(Low, outUv) - s_az[Low]; }
+
+int32_t streamTurn(uint8_t turn, uint32_t outUv)
 {
-    if (s_azSt != Az::Off && s_azIdle && s_azSt != Az::LowStart && s_azSt != Az::Low) {
-        s_azIdle  = false;   /* a read is under way: finish this round, then the full one */
+    switch (turn) {
+    case StreamCorr::GainLow:
+    case StreamCorr::GainMid:
+    case StreamCorr::GainHigh:
+        return s_d.cur[turn].dg;
+    case StreamCorr::OffMidNa:
+        return s_d.cur[Mid].o - zeroLoadNa(Mid, outUv) - s_az[Mid] - streamBaseNa(outUv);
+    case StreamCorr::OffHighUa:
+        return s_d.cur[High].o - zeroLoadNa(High, outUv) / 1000 - s_az[Cal::High] - streamBaseNa(outUv) / 1000;
+    case StreamCorr::KneeUa: {   /* currentUv()'s last line at the knee and over it */
+        const int32_t mv = (int32_t)(outUv / 1000u);
+        const int32_t in = mv > (int32_t)CFG_VOUT_MAX_MV ? (int32_t)CFG_VOUT_MAX_MV : mv;
+        return CFG_CAL_HI_UA_PER_V * (in - CFG_CAL_HI_REF_MV) / 1000;
+    }
+    case StreamCorr::KneeAtUa:
+        return CFG_CAL_HI_KNEE_UA;
+    default:
+        return 0;
+    }
+}
+
+PA_COLD void autoZero(bool quick, bool user)
+{
+    if (azQuiet() || user) {
+        s_refOn = false;
+    }
+    if (s_azSt != Az::Off && (s_azIdle || user) && s_azSt != Az::LowStart && s_azSt != Az::Low) {
+        s_azIdle  = false;   /* a read is under way, LOW just done: quick ends with it, else the full one follows */
         s_azFirst = true;
+        s_azQuick = quick;
+        s_azUser  = user;
         return;
     }
-    if (s_azSt != Az::Off && !s_azIdle) {
+    if (s_azSt != Az::Off && !s_azIdle && !user) {
         return;
     }
     s_azSay  = false;
     s_azIdle = false;
     s_azT0   = millis();
     s_azN   = 0u;
-    if (!azQuiet()) {
+    if (!azQuiet() && !user) {
         s_azWhy = "output is on";   /* the last one stays in use */
         return;
     }
     s_azFirst = true;
+    s_azQuick = quick;
+    s_azUser  = user;
     s_azSt    = Az::LowStart;
 }
 
 bool zeroing() { return s_azSt != Az::Off; }
+bool zeroAsked() { return s_azUser; }
+bool zeroFirst() { return s_azFirstMs != 0u; }
+const char *zeroWhy() { return s_azWhy; }
+bool refOn() { return s_refOn && Relay::k1Closed(); }
+int32_t refNa() { return refOn() ? s_ref : 0; }
+int32_t ownNa(uint8_t r) { return refOn() ? s_own[r] : 0; }
+PA_COLD void ownSet(uint8_t r, int32_t na)
+{
+    if (!s_refOn) {
+        refSet(0);
+    }
+    s_own[r] += na;
+}
+PA_COLD void refSet(int32_t na)
+{
+    s_ref   = na;
+    s_own[0] = s_own[1] = s_own[2] = 0;
+    s_refMv = Setpoints::goalMv();
+    s_refOn = true;
+}
+PA_COLD void refClear() { s_refOn = false; }
 
 void zlJumpSee(int32_t na, uint32_t uv, bool low) { zlJumpSeeIn(na, uv, low); }
 
-void zeroAdd(uint8_t r, int32_t na)
+PA_COLD void zeroAdd(uint8_t r, int32_t na)
 {
     if (r > 2u) {
         return;
     }
+    if (Relay::k1Closed()) {   /* what the load draws or leaks: not the board's own zero */
+        refSet(refNa() + na);
+        return;
+    }
     s_zlive[r] += na * 256;   /* clipped to 2 mA by the caller: fits 32 bits */
     if (s_zlKeep != nullptr) {
-        s_zlKeep[r] = s_zlive[r];
+        s_zlKeep[r] = level(r);
+    }
+}
+
+PA_COLD void zeroFine(const int32_t (&mid)[CFG_ZFINE_N], const int32_t (&high)[CFG_ZFINE_N], int32_t offUv)
+{
+    if (s_zfg == nullptr) {
+        return;
+    }
+    int16_t t[2u * CFG_ZFINE_N];
+    for (uint8_t k = 0u; k < CFG_ZFINE_N; k++) {
+        const uint32_t uv = (uint32_t)((int32_t)(CFG_ZFINE_MV + k * CFG_ZFINE_STEP_MV) * 1000 + offUv);
+        const int32_t  m = (zeroFineNa(1u, uv) + mid[k]) / CFG_ZFINE_UNIT_NA, h = (zeroFineNa(2u, uv) + high[k]) / (16 * CFG_ZFINE_UNIT_NA);
+        t[k]               = (int16_t)(m > 32000 ? 32000 : m < -32000 ? -32000 : m);
+        t[CFG_ZFINE_N + k] = (int16_t)(h > 32000 ? 32000 : h < -32000 ? -32000 : h);
+    }
+    s_zfg[2u * CFG_ZFINE_N + 1u] = 0;   /* not half of the old one with half of the new */
+    memcpy(s_zfg, t, sizeof(t));
+    s_zfg[2u * CFG_ZFINE_N]      = (int16_t)(offUv / 10);
+    s_zfg[2u * CFG_ZFINE_N + 1u] = 1;
+}
+
+int32_t levelNa(uint8_t r) { return level(r) / 256; }
+
+PA_COLD void zeroTable(uint8_t r, uint16_t k, int32_t na)
+{
+    if (r < 1u || r > 2u || k >= s_d.zlN) {
+        return;
+    }
+    const int32_t u = zlUnit(r), v = s_d.zl[r][k] + (na + (na < 0 ? -u / 2 : u / 2)) / u;
+    s_d.zl[r][k]    = (int16_t)(v > INT16_MAX ? INT16_MAX : v < INT16_MIN ? INT16_MIN : v);
+    s_unsaved       = true;
+}
+
+uint16_t zeroPoints(const uint16_t *&mv)
+{
+    mv = s_d.zlV;
+    return s_d.zlN > CFG_CAL_ZL_MAX ? 0u : s_d.zlN;
+}
+
+bool saveBusy() { return s_cap.on || Store::busy(); }
+
+/* What MID or HIGH still misses by the sweep, relay open */
+PA_COLD void zeroWide(uint8_t r, int32_t na)
+{
+    s_zlive[r] += (na + s_lvAz[r] - azNa(r)) * 256;
+    s_lvAz[r] = azNa(r);
+    if (s_zlKeep != nullptr) {
+        s_zlKeep[r] = level(r);
+    }
+}
+
+int32_t zeroLineNa(uint32_t mv) { return zeroLiveNa(Low, mv); }
+
+/* l: all the zero misses, the line in use included. n over 1: the mean of n lines, l is the last of them. */
+PA_COLD void zeroLineSet(const ZeroLine::Line &l, uint8_t n)
+{
+    const ZeroLine::Line old = {s_zLineOk ? s_zLine.a + (s_zLineAz - s_az[Low]) * 256 + s_zlive[Low] : 0, s_zLine.b};
+    s_zLine        = s_zLineOk ? ZeroLine::mean(old, l, n) : l;
+    s_zLineAz      = s_az[Low];
+    s_zLineOk      = true;
+    s_zlive[Low]   = 0;
+    s_zlN[Low]     = 0u;
+    if (s_zlKeep != nullptr) {
+        s_zlKeep[Low]  = level(Low);
+        s_zlKeepN[Low] = 0u;
     }
 }
 
@@ -1422,7 +1859,7 @@ void zeroLearn(uint8_t r, int32_t errNa, uint32_t mv)
         s_zlive[r] += (int32_t)((e + kHalf) >> kSh);
     }
     if (s_zlKeep != nullptr) {
-        s_zlKeep[r]  = s_zlive[r];
+        s_zlKeep[r]  = level(r);
         s_zlKeepN[r] = s_zlN[r];
     }
 }
@@ -1459,6 +1896,7 @@ PA_COLD Ladder::Status begin()
 {
     setDefaults();   /* clears the live zero: before it is taken back */
     if (s_zlKeep == nullptr) {   /* the live zero of before the reset */
+        s_zfg     = Retain::zfine();
         s_zlKeep  = Retain::zlive();
         s_zlKeepN = Retain::zliveN();
         for (uint8_t r = 0u; r < 3u; r++) {
@@ -1476,6 +1914,10 @@ void task()
     Eeprom::task();
     Store::task();
     capTask();
+    const uint32_t mv = Setpoints::goalMv();
+    if (mv != s_refMv && mv != 0u) {   /* what the load draws belongs to its voltage. 0: the output is off, it may come back */
+        s_refOn = false;
+    }
     if (s_azSt == Az::LowStart || s_azSt == Az::Low) {
         azLow();
     }

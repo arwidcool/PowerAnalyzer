@@ -8,7 +8,9 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 BD="$(sed -n 's/^build_dir *= *//p' "$HERE/../platformio.ini" | tr -d '\r')"
 # "build" first runs pio (builds both cores, fw_rules gate), so the images are always the current source.
 if [ "${1:-}" = "" ] || [ "${1:-}" = "build" ]; then
-  (cd "$HERE/.." && pio run -e main_v3f 2>&1 | tail -4) | grep -q "main_v3f *SUCCESS" || { echo "REFUSED: build failed" >&2; exit 3; }
+  # tools/build.sh leaves a stamp from the start of the last good build of both images: no source newer than it = nothing to build.
+  if [ -f "$BD/built.stamp" ] && [ -z "$(find "$HERE/../src" "$HERE/../include" "$HERE/../lib" "$HERE/../ldscripts" "$HERE/../platformio.ini" "$HERE"/*.py -newer "$BD/built.stamp" -type f 2>/dev/null | sed -n 1p)" ]; then echo "built already: $(date -r "$BD/built.stamp" '+%F %T')"
+  else bash "$HERE/build.sh" > /dev/null || { echo "REFUSED: build failed" >&2; exit 3; }; fi
   set -- "$BD/main_v5f/firmware.elf" "$BD/main_v3f/firmware.elf" "${2:-8}" "${3:-COM17}"; BUILT=1; fi
 # "debug": the default clock with the test screens ('lcd screen bars', 'anim'): main_v3f_debug + main_v5f
 if [ "${1:-}" = "debug" ]; then

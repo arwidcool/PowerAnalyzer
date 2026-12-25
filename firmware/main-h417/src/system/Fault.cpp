@@ -18,6 +18,7 @@ namespace Fault {
 
 static Store   *s_store;
 static uint64_t s_live;
+static uint8_t  s_new;   /* log entries of this start, up to the whole ring */
 static uint32_t (*s_time)();
 
 /* The mirror hook and the queue that holds what arrives before it is bound -
@@ -61,7 +62,7 @@ void setMirrorHook(MirrorFn fn)
 
 uint8_t mirrorDropped() { return s_dropped; }
 
-void raise(uint8_t code, uint16_t arg, Sev sev)
+PA_COLD void raise(uint8_t code, uint16_t arg, Sev sev)
 {
     if (code >= 64u) {
         return;
@@ -85,6 +86,7 @@ void raise(uint8_t code, uint16_t arg, Sev sev)
     if (s_store->used < CFG_FAULT_LOG_ENTRIES) {
         s_store->used++;
     }
+    s_new += s_new < CFG_FAULT_LOG_ENTRIES ? 1u : 0u;
 
     /* The persistent log. Same bytes, same timestamp, one call later - see
      * Fault.h. Queued rather than dropped when the EEPROM is not up yet. */
@@ -120,6 +122,17 @@ void clearAll()
         s_store->head = 0;
         s_store->used = 0;
     }
+    s_new = 0u;
+}
+
+PA_COLD bool logAt(uint8_t i, Entry &e, bool &before)
+{
+    if (!s_store || i >= s_store->used || i >= CFG_FAULT_LOG_ENTRIES) {
+        return false;
+    }
+    e      = s_store->log[(s_store->head + CFG_FAULT_LOG_ENTRIES - 1u - i) % CFG_FAULT_LOG_ENTRIES];
+    before = i >= s_new;
+    return true;
 }
 
 const char *name(uint8_t code)

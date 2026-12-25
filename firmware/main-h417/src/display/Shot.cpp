@@ -1,7 +1,14 @@
 #include "Place.h"
 #include "Shot.h"
+#include "pa_cold.h"
 
 #include <string.h>
+
+#if defined(Core_V5F)
+#define SHOT_COLD PA_COLD
+#else
+#define SHOT_COLD   /* V3F takes only crc32 and has no instruction cache */
+#endif
 
 namespace {
 
@@ -18,7 +25,7 @@ uint8_t         s_hdrLen;
 uint32_t        s_table[256];
 bool            s_tableUp;
 
-LCD_CODE void table()
+SHOT_COLD LCD_CODE void table()
 {
     for (uint32_t i = 0; i < 256u; i++) {
         uint32_t c = i;
@@ -30,7 +37,7 @@ LCD_CODE void table()
     s_tableUp = true;
 }
 
-LCD_CODE char *dec(char *o, uint32_t v)
+SHOT_COLD LCD_CODE char *dec(char *o, uint32_t v)
 {
     char    d[10];
     uint8_t m = 0;
@@ -48,7 +55,7 @@ LCD_CODE char *dec(char *o, uint32_t v)
 
 namespace Shot {
 
-LCD_CODE uint32_t crc32(uint32_t crc, const uint8_t *p, uint32_t n)
+SHOT_COLD LCD_CODE uint32_t crc32(uint32_t crc, const uint8_t *p, uint32_t n)
 {
     if (!s_tableUp) {
         table();
@@ -60,7 +67,7 @@ LCD_CODE uint32_t crc32(uint32_t crc, const uint8_t *p, uint32_t n)
     return ~crc;
 }
 
-LCD_CODE uint8_t header(char *out, uint16_t w, uint16_t h, const char *fmt, uint32_t n, uint32_t crc)
+SHOT_COLD LCD_CODE uint8_t header(char *out, uint16_t w, uint16_t h, const char *fmt, uint32_t n, uint32_t crc)
 {
     char *o = out;
     memcpy(o, "SHOT ", 5);
@@ -84,7 +91,7 @@ LCD_CODE uint8_t header(char *out, uint16_t w, uint16_t h, const char *fmt, uint
     return (uint8_t)(o - out);
 }
 
-LCD_CODE bool start(const Transport &t, const uint8_t *payload, uint32_t n, uint16_t w, uint16_t h, const char *fmt,
+SHOT_COLD LCD_CODE bool start(const Transport &t, const uint8_t *payload, uint32_t n, uint16_t w, uint16_t h, const char *fmt,
            uint32_t chunk)
 {
     if (s_st != State::Idle || !payload || n == 0u || chunk == 0u || chunk > 0xFFFFu || strlen(fmt) >= sizeof(s_fmt) ||
@@ -104,7 +111,8 @@ LCD_CODE bool start(const Transport &t, const uint8_t *payload, uint32_t n, uint
     return true;
 }
 
-LCD_CODE void task()
+/* a screenshot runs */
+SHOT_COLD LCD_CODE static void step()
 {
     switch (s_st) {
     case State::Idle:
@@ -152,6 +160,13 @@ LCD_CODE void task()
             s_st = State::Idle;
         }
         return;
+    }
+}
+
+LCD_CODE void task()
+{
+    if (s_st != State::Idle) {
+        step();
     }
 }
 

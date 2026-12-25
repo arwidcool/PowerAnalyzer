@@ -3,7 +3,8 @@
 PlatformIO post-build step in main_v3f, main_v3f_debug and main_v5f: after the ELF is linked it prints code RAM,
 data RAM and flash per region, the 10 biggest symbols, and FAILS the build when
   - code RAM (V3F RAM_CODE 64 KB, V5F ITCM 128 KB) is over 92 %,
-  - the core's flash region (V3F 128 KB, V5F 256 KB) is over 92 %,
+  - the core's flash region (V3F 128 KB, V5F 384 KB) is over 92 %,
+  - the linker script, platformio.ini or MEMORY_MAP.md has another V5F flash end than include/boot_map.h,
   - a const object over 1 KB is in the image and not on ALLOW below with a reason.
 Standalone: python tools/size_budget.py <firmware.elf> [v3f|v5f]. Light glue: it runs objdump and nm, no analysis.
 """
@@ -15,11 +16,36 @@ import sys
 LIMIT_PCT = 92  # owner 12-14: red and fail over 92 %
 CONST_MAX = 1024
 
-# Regions from ldscripts/CH32H417_*_shared.ld: (start, length)
+# Regions from ldscripts/CH32H417_*_shared.ld: (start, length). The V5F flash length comes from boot_map.h: use_map()
 CORES = {
-    "v3f": {"code": (0x20100000, 64 * 1024), "flash": (0x00002100, 128 * 1024 - 0x2100), "data": (0x20110100, 448 * 1024 - 1024)},
-    "v5f": {"code": (0x200A0000, 128 * 1024), "flash": (0x00020000, 256 * 1024), "data": (0x200C0300, 256 * 1024 - 768)},
+    "v3f": {"code": (0x20100000, 64 * 1024), "flash": (0x00002100, 128 * 1024 - 0x2100), "data": (0x20110100, 448 * 1024 - 1024 - 40 * 1024)},
+    "v5f": {"code": (0x200A0000, 128 * 1024), "flash": (0x00020000, 0), "data": (0x200C0300, 256 * 1024 - 768)},
 }
+
+FLASH_BAD = []   # what use_map() found, one text each
+
+
+def use_map(root):
+    """The V5F flash range from include/boot_map.h, and the files that repeat it checked against it."""
+    def text(*p):
+        with open(os.path.join(root, *p), encoding="utf-8") as f:
+            return f.read()
+    m = {k: int(v, 16) for k, v in re.findall(r"#define\s+(BOOT_\w+)\s+(0x[0-9A-Fa-f]+)u", text("include", "boot_map.h"))}
+    start, size = m["BOOT_V5F_ADDR"], m["BOOT_APP_END"] - m["BOOT_V5F_ADDR"]
+    CORES["v5f"]["flash"] = (start, size)
+    ld = re.search(r"FLASH \(rx\) : ORIGIN = (0x[0-9A-Fa-f]+), LENGTH = (\d+)K", text("ldscripts", "CH32H417_v5f_shared.ld"))
+    if not ld or (int(ld.group(1), 16), int(ld.group(2)) * 1024) != (start, size):
+        FLASH_BAD.append("FLASH in ldscripts/CH32H417_v5f_shared.ld is not the 0x%X-0x%X of include/boot_map.h" % (start, start + size))
+    sizes = {int(x) for x in re.findall(r"(?m)^board_upload\.maximum_size\s*=\s*(\d+)", text("platformio.ini"))}
+    if sizes != {size, start - m["BOOT_V3F_ADDR"]}:
+        FLASH_BAD.append("board_upload.maximum_size in platformio.ini is not %d (V5F) and %d (V3F), from include/boot_map.h" %
+                         (size, start - m["BOOT_V3F_ADDR"]))
+    doc = text("DATA", "MEMORY_MAP.md")
+    for want in ("| Flash, V5F image | 0x%X-0x%X | %d KB |" % (start, start + size - 1, size // 1024),
+                 "| Flash, unassigned | 0x%X-0xEFFFF | %d KB |" % (start + size, (0xF0000 - start - size) // 1024)):
+        if want not in doc:
+            FLASH_BAD.append("DATA/MEMORY_MAP.md section 2 has no row '%s', from include/boot_map.h" % want)
+
 
 # Const objects over 1 KB allowed in an image, each with its reason. Nothing else may pass.
 ALLOW = {
@@ -34,6 +60,8 @@ ALLOW_RAM = {
     "(anonymous namespace)::s_playRing": "V3F clip ring, SD card to panel: 27 ms of 30 fps video (v3f/Play)",
     "(anonymous namespace)::s_acqRx": "V5F S12 acquisition RX DMA ring, 16384 frames = 20 ms at 800 kSPS (DTCM)",
     "(anonymous namespace)::s_netStreamTx": "V5F Ethernet stream send ring: 13 ms of samples until the PC acknowledges (DTCM)",
+    "(anonymous namespace)::s_webWsTx": "V5F /ws/stream send ring, lent to the one WebSocket stream: 2 PAS1 frames (V5FNET, shared SRAM)",
+    "(anonymous namespace)::s_webTx": "V5F port 80 send rings, 4 x 4 KB, one per web connection (V5FNET, shared SRAM)",
     "(anonymous namespace)::s_acqTx": "V5F S12 acquisition CFG word DMA ring, one per RX frame (DTCM)",
 }
 
@@ -129,7 +157,7 @@ def chip_summary(v3f_elf, v5f_elf):
     row("Shared SRAM", 512 * 1024, used_in(a, sh) + used_in(b, sh), note="V3F code+data, mailbox, retain")
     fl = (0x00000000, 960 * 1024)
     row("Flash", 960 * 1024, used_in(a, fl, True) + used_in(b, fl, True),
-        note="slow, storage; 0x60000-0xEFFFF unassigned")
+        note="slow, storage; 0x%X-0xEFFFF unassigned" % sum(CORES["v5f"]["flash"]))
     row("Update loader", 8 * 1024, loader_bytes(v3f_elf), LIMIT_PCT, "USB 2.0, src/loader, runs before both images")
     total = 896 * 1024
     ram = sum(used_in(x, r) for x, r in ((b, (0x200A0000, 128 * 1024)), (b, (0x200C0000, 256 * 1024)),
@@ -172,7 +200,7 @@ def check(elf, core=None):
     data = used_in(secs, reg["data"])
     flash = used_in(secs, reg["flash"], True)
     syms = symbols(elf)
-    bad = []
+    bad = list(FLASH_BAD)
 
     print(BOLD + "Memory map %s" % core.upper() + END + DIM + " (size_budget.py, DATA/MEMORY_MAP.md)" + END)
     if core == "v5f":
@@ -185,13 +213,18 @@ def check(elf, core=None):
     # ==== opt5: V5F cold code that runs from flash (.flashcode, MEMORY_MAP rule 2) ====
     fc = sum(s for n, s, _v, _l, _ld, _a in secs if n == ".flashcode")
     if fc:
-        row("  of it cold, runs there", reg["flash"][1], fc, None, ".flashcode, through the I-cache")
+        row("  of it cold, runs there", reg["flash"][1], fc, None, ".flashcode")
         for name in hot_in_flash(elf, reg["flash"]):
             bad.append("hot code %s is in flash (.flashcode): remove PA_COLD from it" % name)
     # ==== end opt5 ====
     if core == "v5f":
         for name in divides(elf):
             bad.append("hardware divide in %s: an interrupt during it stops the V5F (src/system/SoftDiv.h)" % name)
+    net = used_in(secs, (0x20175D00, 40 * 1024))
+    if net:
+        row("Web rings (shared)", 40 * 1024, net, None, "V5FNET, V5F port 80 rings, full by design")
+        if 100.0 * net / (40 * 1024) > 100:
+            bad.append("V5FNET over 40 KB")
     other = used_in(secs, (0x2017FD00, 768))
     if other:
         row("Mailbox + retain", 768, other, None, "fixed addresses")
@@ -259,11 +292,13 @@ if __name__ == "__main__":
     if len(sys.argv) < 2:
         print(__doc__)
         sys.exit(2)
+    use_map(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     if os.path.isdir(sys.argv[1]):
         sys.exit(both(sys.argv[1]))
     sys.exit(check(sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else None))
 else:
     Import("env")  # noqa: F821
+    use_map(env.subst("$PROJECT_DIR"))  # noqa: F821
 
     def _post(target, source, env):  # noqa: ARG001
         return check(str(target[0]))

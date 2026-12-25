@@ -4,7 +4,9 @@
  */
 #if defined(CH32H417) && defined(Core_V5F)
 
+#include "pa_cold.h"
 #include "system/SoftDiv.h"
+#include "pa_cold.h"
 
 extern "C" {
 
@@ -66,14 +68,14 @@ int64_t __moddi3(int64_t n, int64_t d)
     return (int64_t)(n < 0 ? 0u - r : r);
 }
 
-unsigned long strtoul(const char *s, char **end, int base)
+PA_COLD unsigned long strtoul(const char *s, char **end, int base)
 {
     bool           neg, over;
     const uint32_t v = SoftDiv::parse(s, end, (uint32_t)base, neg, over);
     return over ? 0xFFFFFFFFu : neg ? 0u - v : v;
 }
 
-long strtol(const char *s, char **end, int base)
+PA_COLD long strtol(const char *s, char **end, int base)
 {
     bool           neg, over;
     const uint32_t v = SoftDiv::parse(s, end, (uint32_t)base, neg, over);

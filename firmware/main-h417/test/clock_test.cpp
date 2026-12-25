@@ -46,12 +46,14 @@ int main()
         "<= 20 MHz (part 30)");
     row("SPI2 SCK TPC51701 boot", sckFor(CFG_TPC51701_MAX_HZ) / 1000u, "kHz",
         sckFor(CFG_TPC51701_MAX_HZ) <= CFG_TPC51701_MAX_HZ, "<= 15 MHz");
-    const uint32_t acqSck = sckFor(CFG_ACQ_SCK_MAX_HZ);
-    row("SPI2 SCK acq", acqSck / 1000u, "kHz", acqSck <= CFG_ACQ_SCK_MAX_HZ && acqSck <= CFG_TPC51701_PART_MAX_HZ,
-        "<= 25 MHz (part 55)");
-    const uint32_t frameCnt = CFG_ACQ_FRAME_BITS * (CFG_ACQ_TIM_HZ / acqSck);
-    const uint32_t used = CFG_ACQ_CNV_HIGH_CNT + CFG_ACQ_DMA_LAT_CNT + frameCnt + CFG_ACQ_QUIET_CNT;
-    row("TIM9 period (800 kSPS)", CFG_ACQ_PERIOD_CNT, "cnt", CFG_ACQ_TIM_HZ % CFG_ACQ_SPS == 0u, "whole counts");
+    uint32_t acqDiv = 2u;   /* HSRXEN on: HCLK / (BR + 2) (RM 23.4.1) */
+    while (acqDiv < 9u && CFG_HCLK_HZ / acqDiv > CFG_ACQ_SCK_MAX_HZ) acqDiv++;
+    const uint32_t acqSck = CFG_HCLK_HZ / acqDiv;
+    row("SPI2 SCK acq", acqSck / 1000u, "kHz", acqSck <= CFG_ACQ_SCK_MAX_HZ,
+        "<= the set limit; part 55, 66.7 bench tested 26.571");
+    const uint32_t frameCnt = CFG_ACQ_FRAME_BITS * acqDiv * (CFG_ACQ_TIM_HZ / CFG_HCLK_HZ);
+    const uint32_t used = CFG_ACQ_REQ_CNT + CFG_ACQ_DMA_LAT_CNT + frameCnt + CFG_ACQ_QUIET_CNT;
+    row("TIM9 period", CFG_ACQ_PERIOD_CNT, "cnt", CFG_ACQ_TIM_HZ % CFG_ACQ_SPS == 0u, "whole counts");
     row("  CNV high", CFG_ACQ_CNV_HIGH_CNT, "cnt", CFG_ACQ_CNV_HIGH_CNT * 1000u / mhz >= CFG_ACQ_CNV_HIGH_NS, ">= 30 ns");
     row("  DMA latency budget", CFG_ACQ_DMA_LAT_CNT, "cnt", CFG_ACQ_DMA_LAT_CNT * 1000u / mhz >= CFG_ACQ_DMA_LAT_NS,
         ">= 200 ns");

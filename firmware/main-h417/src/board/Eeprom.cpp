@@ -38,7 +38,7 @@ void cb(bool ok, const uint8_t *rx, uint8_t nr, void *)
     s_cbDone = true;
 }
 
-bool begin(uint16_t addr, uint16_t n, bool wr, Eeprom::DoneFn done, void *ctx)
+PA_COLD bool begin(uint16_t addr, uint16_t n, bool wr, Eeprom::DoneFn done, void *ctx)
 {
     if (s_st != St::Idle || (uint32_t)addr + n > CFG_EEPROM_BYTES) {
         return false;
@@ -54,7 +54,7 @@ bool begin(uint16_t addr, uint16_t n, bool wr, Eeprom::DoneFn done, void *ctx)
     return true;
 }
 
-void finish(bool ok)
+PA_COLD void finish(bool ok)
 {
     s_st = St::Idle;
     if (s_done) {
@@ -62,7 +62,7 @@ void finish(bool ok)
     }
 }
 
-void issue()
+PA_COLD void issue()
 {
     uint8_t tx[2 + CFG_EEPROM_PAGE] = {(uint8_t)(s_addr >> 8), (uint8_t)s_addr};
     if (s_left == 0u) {
@@ -91,7 +91,7 @@ void issue()
 
 namespace Eeprom {
 
-bool read(uint16_t addr, uint8_t *buf, uint16_t n, DoneFn done, void *ctx)
+PA_COLD bool read(uint16_t addr, uint8_t *buf, uint16_t n, DoneFn done, void *ctx)
 {
     if (!begin(addr, n, false, done, ctx)) {
         return false;
@@ -100,7 +100,7 @@ bool read(uint16_t addr, uint8_t *buf, uint16_t n, DoneFn done, void *ctx)
     return true;
 }
 
-bool write(uint16_t addr, const uint8_t *data, uint16_t n, DoneFn done, void *ctx)
+PA_COLD bool write(uint16_t addr, const uint8_t *data, uint16_t n, DoneFn done, void *ctx)
 {
     if (!begin(addr, n, true, done, ctx)) {
         return false;
@@ -109,7 +109,7 @@ bool write(uint16_t addr, const uint8_t *data, uint16_t n, DoneFn done, void *ct
     return true;
 }
 
-bool probe(DoneFn done, void *ctx)
+PA_COLD bool probe(DoneFn done, void *ctx)
 {
     if (!begin(0u, 0u, true, done, ctx)) {
         return false;
@@ -122,7 +122,7 @@ bool probe(DoneFn done, void *ctx)
 
 bool busy() { return s_st != St::Idle; }
 
-static void step()
+PA_COLD static void step()
 {
     switch (s_st) {
     case St::Issue:
@@ -183,7 +183,9 @@ static void step()
 void consoleTask();
 void task()
 {
-    step();
+    if (s_st != St::Idle) {
+        step();
+    }
     consoleTask();
 }
 
@@ -192,7 +194,8 @@ void task()
 /* ---- console: 'eeprom' ---------------------------------------------------------------------------------------- */
 namespace {
 
-constexpr uint8_t kTestLen = 48;   /* 0xFD0..0xFFF: crosses the page edge at 0xFE0 */
+constexpr uint8_t kTestLen = 32;   /* one page: no larger room is free. Every Store save over a page edge is read back too */
+static_assert(CFG_EEPROM_TEST + kTestLen <= CFG_CAL_ADDR_B, "the test area runs into calibration copy B");
 uint8_t           s_pat[kTestLen];
 uint8_t           s_got[kTestLen];
 uint8_t           s_tst;           /* 0 off, 1 write A, 2 read A, 3 write B, 4 read B */
@@ -210,7 +213,7 @@ void fill(bool inv)
 void tstCb(bool ok, void *) { s_tstOk = ok; s_tstDone = true; }
 void probeCb(bool ok, void *) { Debug::printf("  0x%02X %s\r\n", CFG_EEPROM_ADDR, ok ? "ACK" : "no ACK"); }
 
-void tstEnd(const char *why)
+PA_COLD void tstEnd(const char *why)
 {
     s_tst = 0u;
     Debug::printf("  test %s %s, %lu ms\r\n", why ? "FAIL" : "PASS", why ? why : "", (unsigned long)(millis() - s_tstT0));
@@ -231,17 +234,14 @@ PA_COLD void cmd(uint8_t argc, char **argv)
         s_tstT0   = millis();
         s_tstDone = false;
         s_tst     = 1u;
-        Eeprom::write(CFG_EEPROM_SCRATCH, s_pat, kTestLen, tstCb, nullptr);
+        Eeprom::write(CFG_EEPROM_TEST, s_pat, kTestLen, tstCb, nullptr);
     } else if (!Eeprom::probe(probeCb, nullptr)) {
         Debug::print("  busy\r\n");
     }
 }
 
-void consoleTask()
+PA_COLD static void tstStep()
 {
-    if (s_tst == 0u || !s_tstDone) {
-        return;
-    }
     s_tstDone = false;
     if (!s_tstOk) {
         tstEnd("no ACK");
@@ -252,7 +252,7 @@ void consoleTask()
     case 3:
         memset(s_got, 0, sizeof(s_got));
         s_tst++;
-        read(CFG_EEPROM_SCRATCH, s_got, kTestLen, tstCb, nullptr);
+        read(CFG_EEPROM_TEST, s_got, kTestLen, tstCb, nullptr);
         return;
     default:
         if (memcmp(s_got, s_pat, kTestLen) != 0) {
@@ -260,11 +260,19 @@ void consoleTask()
         } else if (s_tst == 2u) {
             fill(true);
             s_tst = 3u;
-            write(CFG_EEPROM_SCRATCH, s_pat, kTestLen, tstCb, nullptr);
+            write(CFG_EEPROM_TEST, s_pat, kTestLen, tstCb, nullptr);
         } else {
             tstEnd(nullptr);
         }
     }
+}
+
+void consoleTask()
+{
+    if (s_tst == 0u || !s_tstDone) {
+        return;
+    }
+    tstStep();
 }
 
 }  // namespace Eeprom

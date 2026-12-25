@@ -17,6 +17,7 @@ constexpr uint8_t kSessions = 2u;
 void begin(Net::Slot first, uint32_t (*ms)());   /* uses 2 x kSessions slots from this one on */
 void task();
 bool locked();                 /* a HiSLIP client holds an exclusive lock: other ports wait */
+uint8_t lockOf(const Scpi::Session &s);   /* 0 no lock, 1 this session has it, 2 another */
 uint8_t clients();
 
 }  // namespace Hislip

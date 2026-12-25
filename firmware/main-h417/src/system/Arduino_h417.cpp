@@ -10,6 +10,7 @@
 #include "system/Arduino_h417.h"
 
 #include "board_config.h"
+#include "fixmath.h"
 
 namespace {
 
@@ -34,11 +35,13 @@ void tickInit()
     NVIC_EnableIRQ(SysTick0_IRQn);
 }
 
-/* opt5: cold code runs from flash (ldscripts .flashcode, MEMORY_MAP rule 2), uncached. The V5F has no cache
- * CSRs: CACHE_STRTG_CTLR (0xBC2) and OPCACHE_CTLR (0xBD0), listed in RM 4.2.3, both trap as illegal instructions
- * (bench 12-15: mcause 2, mtval 0xbc279073 / 0xbd079073, then core lock-up and a chip reset loop). Never write them. */
+/* Cold code runs from flash (ldscripts .flashcode, MEMORY_MAP rule 2) through the 32 KB instruction cache: 223 us became 1 us
+ * [V] 12-24. Its registers CACHE_STRTG_CTLR (0xBC2) and OPCACHE_CTLR (0xBD0) are machine-only and main() runs in user mode:
+ * written here they trap and the chip resets in a loop (bench 12-15). pa_cache_set (v5f/runctl_v5f.S) writes them by an ecall. */
 
 }  // namespace
+
+extern "C" void paTick(uint32_t pc);   /* board/Watchdog.cpp */
 
 extern "C" void SysTick0_Handler(void) PA_IRQ;
 extern "C" void SysTick0_Handler(void)
@@ -46,6 +49,9 @@ extern "C" void SysTick0_Handler(void)
     if (SysTick0->ISR & 1u) {   /* millis() may have counted this tick already */
         SysTick0->ISR &= ~1u;
         s_ms++;
+        uint32_t pc;
+        __asm volatile("csrr %0, mepc" : "=r"(pc));
+        paTick(pc);
     }
 }
 
@@ -103,7 +109,7 @@ uint32_t micros()
         cnt = SysTick0->CNT;
     }
     __asm volatile("csrw 0x800, %0" : : "r"(gie));
-    return ms * 1000u + cnt / kTickPerUs;
+    return ms * 1000u + Fix::div<kTickPerUs>(cnt);
 }
 
 #endif  /* CH32H417 && Core_V5F */

@@ -9,6 +9,8 @@
 
 namespace Debug {
 
+/* Print code: runs on a command or an event, never on every pass, so all but the port calls is cold (flash). */
+
 /* 73 columns, the CIE V2.1 width. Rows may run wider than the rule - the
  * detail column is free-form and that is true on the CIE too. */
 static const uint8_t kRuleLen = 73;
@@ -26,16 +28,16 @@ void end()    { Hal::dbgEnd(); }
 void resume() { Hal::dbgBegin(Board::kDebugBaud, 0u); }
 
 void write(const char *s, size_t n) { Hal::dbgWrite(s, n); }
-void print(const char *s)           { Hal::dbgWrite(s, strlen(s)); }
-void nl()                           { print("\r\n"); }
+PA_COLD void print(const char *s)           { Hal::dbgWrite(s, strlen(s)); }
+PA_COLD void nl()                           { print("\r\n"); }
 
-void writeLine(const char *s)
+PA_COLD void writeLine(const char *s)
 {
     print(s);
     nl();
 }
 
-static void emit(const char *fmt, va_list ap)
+static PA_COLD void emit(const char *fmt, va_list ap)
 {
     char      b[CFG_DEBUG_LINE_MAX];
     const int len = Fmt::vformat(b, sizeof(b), fmt, ap);
@@ -57,7 +59,7 @@ static void emit(const char *fmt, va_list ap)
     Hal::dbgWrite(b, (size_t)len);
 }
 
-void printf(const char *fmt, ...)
+PA_COLD void printf(const char *fmt, ...)
 {
     va_list ap;
     va_start(ap, fmt);
@@ -65,7 +67,7 @@ void printf(const char *fmt, ...)
     va_end(ap);
 }
 
-void line(const char *tag, const char *fmt, ...)
+PA_COLD void line(const char *tag, const char *fmt, ...)
 {
     Debug::printf("[%s] ", tag);
     va_list ap;
@@ -75,7 +77,7 @@ void line(const char *tag, const char *fmt, ...)
     nl();
 }
 
-void row(const char *phase, const char *name, const char *status,
+PA_COLD void row(const char *phase, const char *name, const char *status,
          uint16_t time01ms, const char *detail)
 {
     /* Time is kept in 0.1 ms units, so this is fixed-point too - there is no
@@ -95,7 +97,7 @@ void row(const char *phase, const char *name, const char *status,
     nl();
 }
 
-void rule(char c)
+PA_COLD void rule(char c)
 {
     char l[kRuleLen + 3];
     memset(l, c, kRuleLen);
@@ -105,7 +107,7 @@ void rule(char c)
     print(l);
 }
 
-char *fixed(char *buf, size_t n, int32_t value, uint8_t decimals)
+PA_COLD char *fixed(char *buf, size_t n, int32_t value, uint8_t decimals)
 {
     uint32_t scale = 1u;
     for (uint8_t i = 0; i < decimals; i++) {
@@ -136,8 +138,8 @@ static char *slot()
     return p;
 }
 
-const char *mv(int32_t millivolts) { return fixed(slot(), CFG_FIXED_WIDTH, millivolts, 3); }
-const char *pct(int32_t tenths)    { return fixed(slot(), CFG_FIXED_WIDTH, tenths, 1); }
-const char *degC10(int32_t tenths) { return fixed(slot(), CFG_FIXED_WIDTH, tenths, 1); }
+PA_COLD const char *mv(int32_t millivolts) { return fixed(slot(), CFG_FIXED_WIDTH, millivolts, 3); }
+PA_COLD const char *pct(int32_t tenths)    { return fixed(slot(), CFG_FIXED_WIDTH, tenths, 1); }
+PA_COLD const char *degC10(int32_t tenths) { return fixed(slot(), CFG_FIXED_WIDTH, tenths, 1); }
 
 }  // namespace Debug

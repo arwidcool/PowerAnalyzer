@@ -16,7 +16,10 @@
  */
 #pragma once
 
+#include <stddef.h>
 #include <stdint.h>
+
+#include "board_config.h"
 
 /* Seqlock and request ordering: every store before the fence is visible to the other core before any store after it. */
 static inline void mboxFence() { __asm volatile("fence rw, rw" ::: "memory"); }
@@ -94,6 +97,7 @@ struct SharedLive {
     volatile uint8_t  range;      /* ChargePump::Range now */
     volatile uint8_t  range_auto; /* 1 = auto */
     volatile uint16_t out_frac;   /* out_ua's fraction, nA 0 to 999 */
+    volatile uint32_t ring_used;  /* 1 = the stream has disp.net_ring in use (net/Services) */
 };
 
 struct SharedReq {
@@ -137,6 +141,43 @@ struct SharedDisp {
     volatile uint32_t sd_test;    /* address of the SdTestRes in V3F's RAM; 0 = not in this image */
     volatile uint32_t file_addr;  /* the file in V3F's RAM once file_state is kFileReady, padded to 4 B with 0xFF */
     volatile uint32_t file_bytes; /* with the padding */
+    volatile uint32_t sd_io;      /* address of the SharedSdIo in V3F's RAM; 0 = not up yet */
+    volatile uint32_t ui;         /* address of the SharedUi (shared_ui.hpp) in V3F's RAM; 0 = not up yet */
+    /* CFG_NET_LOAN bytes of the clip ring, lent to the sample stream. 0 = not free, or wanted back for a clip, which waits
+     * until live.ring_used is 0. V5F sets ring_used, fences, then looks here again before it writes the first byte. */
+    volatile uint32_t net_ring;
+};
+
+/* V5F -> V3F: one web file operation on the card (net/WebStore, v3f/SdIo, v5f/WebCard). Lives in V3F's RAM, its
+ * address in disp.sd_io. Turns: while ack == seq the request fields and buf are V5F's: it writes them, fences, then
+ * seq++. From then on they are V3F's until it writes the result, fences, then ack = seq. Nobody spins on it: V5F looks
+ * at most every CFG_WEB_IO_POLL_US, V3F once per loop pass. */
+namespace Mbox {
+enum SdIoState : uint8_t { kSdIoIdle = 0, kSdIoQueued = 1, kSdIoRunning = 2 };
+enum SdIoWait : uint8_t { kSdWaitNone = 0, kSdWaitClip, kSdWaitFonts, kSdWaitPanelFile, kSdWaitTest, kSdWaitCard };
+}  // namespace Mbox
+
+struct SharedSdIo {
+    volatile uint32_t seq;        /* V5F */
+    volatile uint8_t  op, dir, dir2, pad;   /* WebStore::Op, Dir */
+    volatile char     name[12];   /* 8.3, 11 B space padded */
+    volatile uint32_t off, len;
+    volatile uint32_t ack;        /* V3F */
+    volatile uint8_t  res;        /* WebStore::Res */
+    volatile uint8_t  pad2[3];
+    volatile uint32_t size, got;
+    volatile uint32_t ops, ioErrors;   /* V3F: done, and SD transfers that failed */
+    volatile uint32_t cancel;     /* V5F: = seq to take back a request V3F has not started (it answers Cancelled) */
+    volatile uint8_t  state;      /* V3F: Mbox::SdIoState of the request seq */
+    volatile uint8_t  why;        /* V3F: Mbox::SdIoWait, the card user it waits for while kSdIoQueued */
+    volatile uint8_t  pad3[2];
+    volatile uint32_t cards;      /* V3F: +1 each time a card becomes ready (V5F runs the update boot check again) */
+    /* V3F: the last operation that failed though it should not (a NotFound of a look-up is no failure), for 'fonts' */
+    volatile uint32_t fails, refused;   /* how many; transfers SdCard would not start (counted in ioErrors too) */
+    volatile uint32_t failLba;    /* its last block transfer */
+    volatile uint8_t  failOp, failRes, failCard, failMiss;   /* WebStore::Op, Res, SdCard::State, FatW::dirMiss() or 3 = read back differs */
+    volatile char     failName[12];
+    uint8_t           buf[CFG_WEB_IO_BYTES] __attribute__((aligned(16)));   /* read data in, append data out */
 };
 
 /* 'fonts test' (debug image). Times in us, blocks of 512 B. */
@@ -192,6 +233,8 @@ struct SharedMailbox {
     SharedPanel panel;              /* link v2, written by V5F */
 };
 
+static_assert(offsetof(SharedLive, range) % 4u == 0u && offsetof(SharedLive, range_auto) == offsetof(SharedLive, range) + 1u &&
+              offsetof(SharedLive, out_frac) == offsetof(SharedLive, range) + 2u, "v5f/DisplayLink writes these three as one word");
 static_assert(sizeof(SharedMailbox) <= 256u, "MAILBOX in both linker scripts is 256 bytes");
 
 extern SharedMailbox g_mailbox;

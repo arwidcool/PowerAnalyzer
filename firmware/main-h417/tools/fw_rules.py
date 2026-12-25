@@ -4,7 +4,8 @@ Usage: python tools/fw_rules.py [files...]   (no files: every .c/.cpp/.h/.hpp un
 Exit 1 with one line per violation. Waiver: `fw-rules: allow(<rule>) <reason>` on the line or the line above.
 Not checked: src/test/ (bench test images), src/boot/ (startup asm), the WCH SDK.
 """
-import os, re, sys
+import functools, os, re, sys
+from concurrent.futures import ThreadPoolExecutor
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SKIP = ("src/test/", "src/boot/", "include/soak_mailbox.hpp", "attic/")
@@ -37,6 +38,24 @@ WAVE = re.compile(r"\b(digitalWrite|GPIO_WriteBit)\s*\([^;]*(>>|<<|\^|!digitalRe
 WAIVE = re.compile(r"fw-rules:\s*allow\((\w+)\)\s*\S")
 
 
+@functools.lru_cache(maxsize=None)
+def text(path):
+    """One read per file: the project lives on a cloud drive, where each open is slow."""
+    with open(path, encoding="utf-8", errors="replace") as f:
+        return f.read()
+
+
+def preload(paths):
+    """Read them side by side. A file that cannot be read fails again, in order, where it is checked."""
+    def one(p):
+        try:
+            text(p)
+        except OSError:
+            pass
+    with ThreadPoolExecutor(16) as ex:
+        list(ex.map(one, paths))
+
+
 def strip(line):
     line = re.sub(r"//.*$", "", line)
     return re.sub(r"/\*.*?\*/", "", line)
@@ -47,7 +66,7 @@ def check(path):
     if any(rel.startswith(s) for s in SKIP):
         return []
     try:
-        lines = open(path, encoding="utf-8", errors="replace").read().splitlines()
+        lines = text(path).splitlines()
     except OSError:
         return []
     out, in_block, loop_depth, depth, loop_stack = [], False, 0, 0, []
@@ -92,6 +111,11 @@ def check(path):
 def files(args):
     if args:
         return [os.path.abspath(a) for a in args if a.endswith((".c", ".cpp", ".h", ".hpp"))]
+    return tree()
+
+
+@functools.lru_cache(maxsize=None)
+def tree():
     found = []
     for top in ("src", "include", "lib"):
         for d, _, fs in os.walk(os.path.join(ROOT, top)):
@@ -113,8 +137,41 @@ def no_hiding():
             "(owner 12-19, a fix never hides the error). Fix the model, score it on the raw reading."]
 
 
+# V5F data in shared SRAM, and the only file that may place it there
+SHARED = {".noinit": "src/board/Retain.cpp", ".v5fnet": "src/net/Services.cpp", ".mailbox": "src/shared/mailbox.cpp"}
+
+
+def shared_sram():
+    """Periodic V5F writes go to DTCM (.dtcmkeep if a reset must keep them): they stay off the bus V3F and the DMA use."""
+    bad = []
+    for f in files([]):
+        rel = os.path.relpath(f, ROOT).replace("\\", "/")
+        if any(rel.startswith(s) for s in SKIP):
+            continue
+        t = text(f)
+        for sec, home in SHARED.items():
+            if f'section("{sec}' in t and rel != home:
+                bad.append(f"{rel}: [shared] V5F data in shared SRAM ({sec}) belongs in {home} only: keep it off the shared bus")
+    t = open(os.path.join(ROOT, "src", "board", "Retain.cpp"), encoding="utf-8").read()
+    for fn in ("creepKeep", "zlive", "zliveN"):
+        m = re.search(r"Retain::" + fn + r"\([^)]*\)\s*\{(.*?)\n\}", t.replace("\r", ""), re.S)
+        if not m or "s_block" in m.group(1) or "s_hot" not in m.group(1):
+            bad.append(f"src/board/Retain.cpp: [shared] {fn} is written every model step: it must use s_hot (DTCM), not shared SRAM")
+    return bad
+
+
+def pmp_block():
+    """V5F must stay locked out of the external memory range, or it breaks into the display's bus (owner 12-22, FP.44)."""
+    t = open(os.path.join(ROOT, "src", "v5f", "runctl_v5f.S"), encoding="utf-8").read()
+    want = (r"PA_V5F_PMP_LO,\s*0x18000000", r"PA_V5F_PMP_HI,\s*0x38000000", r"PA_V5F_PMP_CFG,\s*0x008F888F",
+            r"csrw 0x3B0", r"csrw 0x3B1", r"csrw 0x3B2", r"csrw 0x3A0")
+    return [f"src/v5f/runctl_v5f.S: [pmp] {w} missing: V5F reaches 0x80000000 and the display loses pixels"
+            for w in want if not re.search(w, t)]
+
+
 def main(argv):
-    bad = [v for f in files(argv) for v in check(f)] + no_hiding()
+    preload(set(files(argv) + files([])))
+    bad = [v for f in files(argv) for v in check(f)] + no_hiding() + shared_sram() + pmp_block()
     if bad:
         print("fw_rules: MAIN RULE broken (zero blocking, zero bit-banging, peripherals + DMA). AGENTS.md:")
         print("\n".join(bad))

@@ -20,6 +20,8 @@ void        pinsBeforeWake();   // RCC, reset, pins, interrupt line: all shared 
 void        begin();            // starts the card init
 void        task();
 State       state();
+/** Sets the card up again after NoCard or Failed: one try, on a request (there is no card switch). true = under way. */
+bool        again();
 const char *stateName();
 uint32_t    errors();           // commands or reads that failed
 uint8_t     mhz();              // clock now
@@ -27,7 +29,7 @@ bool        highCapacity();     // block addressing (SDHC/SDXC)
 
 /** n blocks of 512 B from block lba to dst (16-byte aligned, n * 512 B). false = not Ready. */
 bool read(uint32_t lba, uint16_t n, uint8_t *dst);
-/** n blocks from src (16-byte aligned) to block lba. readDone() reports it too: true once the card has stored them. */
+/** n blocks from src (16-byte aligned) to block lba, not from the 64 KB page of s_away (SdCard.cpp). readDone() reports it too: true once the card has stored them. */
 bool write(uint32_t lba, uint16_t n, const uint8_t *src);
 /** true once the read() or write() has finished; ok says how. */
 bool readDone(bool &ok);

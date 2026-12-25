@@ -51,6 +51,11 @@ public:
     static void  align(uint32_t cnt);  /* the pump timer jumps to this count: Acq locks it to the samples */
     static void  range(Range r);
     static Range rangeNow();
+    static void  lend(Range r);        /* the zero sweep: another range for now, relay open. range() meanwhile is kept for later */
+    static void  giveBack();
+    static bool  going();              /* on the way out of a fixed range under load */
+    static void  task();               /* that way, step by step */
+    static Range asked();              /* the user's: Auto or fixed */
 
     static bool holdMid(bool on);     /* on: true = held (range auto only); off: releases a mid hold */
     static bool held();               /* mid hold */
@@ -66,4 +71,8 @@ public:
 
     static const Console::Cmd cmds[];
     static const uint8_t      kCmdCount;
+
+private:
+    static void  go(Range r);
+    static void  apply(Range r);
 };

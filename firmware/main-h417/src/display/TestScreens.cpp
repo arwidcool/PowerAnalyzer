@@ -263,7 +263,11 @@ LCD_CODE void draw_animFill(Gfx &g)
 }
 #endif  // PA_TEST_SCREENS
 
+#if PA_TEST_SCREENS
 LCD_CODE void draw_home(Gfx &g) { Home::draw(g, Home::kMockup); }
+#else
+LCD_CODE void draw_home(Gfx &) {}   // 'home' is the live screens (v3f/Panel): only its name is used
+#endif
 
 const Screen kScreens[] = {
 #if PA_TEST_SCREENS

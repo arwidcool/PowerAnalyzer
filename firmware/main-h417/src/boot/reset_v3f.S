@@ -8,7 +8,7 @@
  *
  * Fix: only hart 0 (V3F) runs the image. Any other hart touches no RAM. It polls WAKEIP1 until the V3F
  * gives it a start address (NVIC_WakeUp_V5F in Cores::begin), then jumps there.
- * The rest is the SDK sequence (startup_ch32h417_v3f.S, SDK 2.30000) unchanged.
+ * The rest is the SDK sequence (startup_ch32h417_v3f.S, SDK 2.30000), and one debug bit.
  */
     .equ PFIC_WAKEIP1, 0xE000E724
 
@@ -46,6 +46,9 @@ handle_reset:
     csrw 0xBC1, t0
     li t0, 0x07
     csrw 0x804, t0
+/* R32_DBGMCU_CR (RM 45.2.1), IWDG_STOP: V5F's watchdog waits while the debugger halts this core */
+    li t0, 0x100
+    csrs 0x7C0, t0
 /* Floating point, global interrupt, privilege mode */
     li t0, 0x6088
     csrw mstatus, t0

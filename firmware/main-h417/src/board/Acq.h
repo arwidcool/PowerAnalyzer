@@ -45,6 +45,7 @@ void           task();
 
 bool start();      /* false = already on or the converter is down */
 void stop();
+void dead();       /* the stream runs but no sample comes: give the bus back at once (board/Watchdog) */
 bool running();    /* the stream runs: Adc51701 reads are served from it */
 bool owns();       /* starting, running or stopping: Adc51701 routes reads here */
 
@@ -55,9 +56,13 @@ void     auxInCurrentSlot(bool on);   /* extra reads take the current's slot, no
 
 /** Mean output current of every valid current sample since the last call, uA. false = none. */
 struct Sum {
-    uint32_t n, sum;   /* codes */
-};
+    uint32_t n;
+    uint64_t sum;   /* codes, under 2^33: 100 ms */
+} __attribute__((packed, aligned(4)));
 void takeStep(Sum (&s)[4]);   /* IN0..IN3: every good sample since the last call. For CapModel, under 60 ms apart */
+/** Good samples of a channel so far: count, sum and sum of squares of code less a fixed code. Start again at 0 with 'acq stats'. */
+void totals(uint8_t ch, uint32_t &n, int64_t &sum, uint64_t &sum2);
+void takeCharge(Sum (&s)[4]);   /* the same samples again, for board/SourceMode: under 60 ms apart */
 bool takeCurrent(int32_t &ua, int32_t &na);   /* na: held at +-2.1 A */
 /** Short guard trip: keep the last 18 ms of samples, printed by 'log trip'. */
 void keepTrip();
@@ -66,6 +71,8 @@ bool takeOut(uint16_t &high, uint16_t &last);
 
 /** ISR-safe: the range pins or the comparators may have changed. */
 void rangeChanged();
+void readAs(uint8_t r);             /* at least this range is read, whatever the pins say: 0 the pins, 1 MID, 2 HIGH */
+bool watching();              /* watch() is on */
 bool settling();              /* the pins ask for a finer range whose bypass FET is not off yet: the coarser one is read */
 bool gateOff();               /* ... and now it is off */
 bool rangeRead(uint8_t &r);   /* the range being read, 0 LOW 1 MID 2 HIGH; false = no stream */
@@ -89,6 +96,8 @@ void     markPins();   /* the range pins switched: now */
 Mark     mark();       /* when they last did */
 uint16_t codeAt(uint32_t frame);      /* frames up to doneTo(), at most a ring back */
 uint8_t  channelAt(uint32_t frame);
+bool     ampsNewest(uint32_t &codes16, bool &mid);   /* interrupt: mean of the newest 4 current samples x 16, MID or HIGH; false in LOW */
+bool     outNewest(uint32_t &codes16);   /* interrupt: mean of the newest CFG_CC_VOLTS OUT+ samples, x 16 */
 uint32_t doneTo();
 
 extern const Console::Cmd cmds[];
@@ -103,6 +112,10 @@ struct View {
     bool     on;
 };
 void            view(View &v);
+/* board/Logic keeps in step with it. Interrupts off. f = the next frame, run its run; true only early in a period: that
+ * frame's requests (TIM4 CC1 to CC3) are still to come, those of the one before are done. */
+bool            nextFrame(uint32_t &f, uint32_t &run);
+uint32_t        runId();
 const uint16_t *codeRing();
 const uint8_t  *flagRing();
 

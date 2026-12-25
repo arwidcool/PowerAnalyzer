@@ -35,7 +35,8 @@ MEMORY
 	FLASH (rx) : ORIGIN = 0x00002100, LENGTH = (128K-0x2100)                 /* BOOT_V3F_ADDR: behind the update loader (include/boot_map.h); V5F image from 0x20000 */
 	RAM_CODE (xrw) : ORIGIN = 0x20100000, LENGTH = 64K                       /* code + rodata, run from RAM: WCH EVT Link_v3f.ld map */
 	RAM_LOAD (xrw) : ORIGIN = 0x20110000, LENGTH = 256                       /* .load (_load_base): WCH EVT map */
-	RAM (xrw) : ORIGIN = (0x20110000+256), LENGTH = (448K-256-256-512)      /* .data .bss heap stack: WCH EVT map, less MAILBOX and RETAIN */
+	RAM (xrw) : ORIGIN = (0x20110000+256), LENGTH = (448K-256-256-512-40K)  /* .data .bss heap stack: WCH EVT map, less MAILBOX, RETAIN and V5FNET */
+	V5FNET (xrw) : ORIGIN = 0x20175D00, LENGTH = 40K                        /* V5F web server rings (net/Services .v5fnet): reserved here so V3F data never overlaps it */
 	RETAIN (xrw) : ORIGIN = 0x2017FD00, LENGTH = 496                         /* board/Retain, in the V5F image since 2026-12-14: reserved here so V3F data never overlaps it */
 	MAILBOX (xrw) : ORIGIN = 0x2017FF00, LENGTH = 256                        /* fixed-address cross-core mailbox, shared with the V5F image */
 }
@@ -65,6 +66,23 @@ SECTIONS
 		. = ALIGN(4);
 		PROVIDE(_loadcode_vma_end = .);
 	}>RAM_LOAD AT>FLASH
+
+	/* Cold code runs and stays in flash (MEMORY_MAP rule 2, include/pa_cold.h): what a key press or the start runs, never
+	   per-frame or every-pass code. No cache on this core. Must come before .highcode: the first match wins. */
+	.flashcode :
+	{
+		. = ALIGN(4);
+		PROVIDE(_flashcode_start = .);
+		*(.text.cold .text.cold.*)
+		*(.text.GPIO_Init .text.GPIO_PinAFConfig .text.GPIO_EXTILineConfig .text.FMC_NORSRAMInit .text.FMC_NORSRAMCmd)   /* SDK, pins and bus at the start */
+		*(.rodata.cold .rodata.cold.*)
+		/* SDK setup calls: only the start before the wake and LcdBus::begin() call them. SystemInit stays in RAM: it sets
+		   the flash clock. */
+		*(.text.GPIO_IPD_Unused .text.GPIO_Init .text.FMC_NORSRAMInit .text.FMC_NORSRAMCmd .text.FMC_NORSRAMStructInit)
+		*(.text.SystemAndCoreClockUpdate)
+		. = ALIGN(4);
+		PROVIDE(_flashcode_end = .);
+	} >FLASH AT>FLASH
 
     .highcodelalign :
     {

@@ -39,6 +39,8 @@ uint16_t          s_mode;         /* CTLR1 CPOL, CPHA, BR of the loaded transfer
 
 /* S12: lent to the acquisition */
 volatile bool     s_lent;
+volatile bool     s_slot;         /* the transfer goes through DacSlot */
+Spi2::Hook        s_slotDone;
 volatile bool     s_parked;       /* a transfer is loaded and waits for the lender to free the bus */
 uint8_t           s_lenderCs;
 Spi2::Hook        s_onPark;
@@ -109,6 +111,20 @@ extern "C" void DMA1_Channel4_IRQHandler(void)
 {
     static_assert(CFG_DMA_SPI2_RX_CH == 4u, "handler name follows the RX channel");
     const uint32_t f = DMA1->INTFR;
+    if (s_slot) {
+        if (f & Dma::tcif(kRx)) {
+            Dma::stop(kRx);
+            DMA1->INTFCR = Dma::all(kRx);
+            s_slot = false;
+            s_slotDone();
+            s_transfers++;
+            s_busy = false;
+            if (s_done) {
+                s_done(s_rxb, s_n, s_ctx);
+            }
+        }
+        return;
+    }
     if (f & (Dma::tcif(kRx) | Dma::teif(kRx))) {
         DMA1->INTFCR = Dma::all(kRx);
         Dma::stop(kRx);
@@ -205,6 +221,8 @@ bool start(const Device &dev, const uint8_t *tx, uint8_t n, DoneFn done, void *c
     s_ctx  = ctx;
     s_mode = (uint16_t)((dev.cpol ? SPI_CTLR1_CPOL : 0u) | (dev.cpha ? SPI_CTLR1_CPHA : 0u) |
                         (uint16_t)(brFor(dev.maxHz) << 3));
+    s_tries   = 0u;   /* here too: a write through DacSlot never comes by go() */
+    s_faulted = false;
     s_limitUs = (uint32_t)n * 8u * 1000000u / sckHz(dev.maxHz) + CFG_SPI2_MARGIN_US;
     if (s_lent) {
         s_parked = true;   /* S12: the lender frees the bus at a frame boundary, then runParked() */
@@ -249,6 +267,41 @@ void unlend()
 bool lent() { return s_lent; }
 bool parked() { return s_parked; }
 
+const uint8_t *toSlot(Hook onDone)
+{
+    if (!s_parked || s_n != 3u) {
+        return nullptr;
+    }
+    s_slotDone = onDone;
+    s_startUs  = micros();
+    s_parked   = false;
+    s_slot     = true;
+    return s_txb;
+}
+
+void slotBack()
+{
+    if (s_slot) {
+        s_slot   = false;
+        s_parked = true;
+    }
+}
+
+bool inSlot() { return s_slot; }
+
+bool claim()
+{
+    uint32_t gie;
+    __asm volatile("csrr %0, 0x800" : "=r"(gie));
+    __disable_irq();
+    const bool ok = !s_busy;
+    s_busy        = true;
+    __asm volatile("csrw 0x800, %0" : : "r"(gie));
+    return ok;
+}
+
+void release() { s_busy = false; }
+
 void runParked(Hook onDone)
 {
     if (!s_parked) {
@@ -268,7 +321,7 @@ void task()
     if (!s_busy || s_parked) {
         return;   /* parked: not started yet, the lender starts it */
     }
-    const bool ovr  = (SPI2->STATR & SPI_STATR_OVR) != 0u;
+    const bool ovr  = !s_slot && (SPI2->STATR & SPI_STATR_OVR) != 0u;
     const bool late = usSince(s_startUs) > s_limitUs;
     if (!ovr && !late) {
         return;
@@ -277,7 +330,14 @@ void task()
     /* completing now: the ISR has it. Or a ramp step (TIM2) started a new transfer since the check above */
     const bool done = !s_busy || s_parked || (DMA1->INTFR & Dma::tcif(kRx)) != 0u ||
                       (!ovr && usSince(s_startUs) <= s_limitUs);
-    if (!done) {
+    if (!done && s_slot) {   /* its timers did not finish it: sent whole again */
+        s_recovered++;
+        s_tries++;
+        slotBack();
+        if (s_onPark) {
+            s_onPark();
+        }
+    } else if (!done) {
         digitalWrite(s_cs, HIGH);                      /* end the broken frame */
         s_recovered++;
         s_tries++;

@@ -29,10 +29,16 @@ bool up();   /* the panel answered our HELLO and is still talking */
 bool epochNow(uint32_t &epoch);
 /** Set the panel RTC (from the PC later); the panel's answer re-syncs epochNow(). */
 void setEpoch(uint32_t epoch);
-void setBacklight(uint8_t percent);
+void setBacklight(uint8_t percent);   /* now, not saved */
+void saveBacklight(uint8_t percent);  /* now, and kept in the EEPROM */
+uint8_t backlight();                  /* %, what the panel was told, or its own default */
 void setLed(uint8_t idx, uint8_t mode, uint8_t colour);
 
 /* Link v2: kept in the EEPROM, sent to the panel now and again on its every HELLO. */
+struct Look {
+    uint8_t theme, bright, volume, fan;
+};
+Look look();                                                                       /* the values in force */
 void setTheme(uint8_t id);                                                         /* 0 to 11 */
 void setThemeCustom(uint8_t fx, uint32_t rgbA, uint32_t rgbB, uint16_t periodMs);  /* 0xRRGGBB, 200 to 60000 ms */
 void setLedBright(uint8_t level);
@@ -52,7 +58,11 @@ bool status(Status &s);   /* false = none since the link came up */
 /** PANEL.BIN from the SD card to the panel through its loader. false = one is running. Progress on the console. */
 bool update(bool badCrc = false);   /* badCrc: test, START carries a wrong CRC32 and the loader must refuse it at END */
 bool updating();
+void factory();   /* the panel's saved settings to their defaults; saved by task() */
+bool saving();    /* ... not handed to the store yet */
+bool saved();     /* the last save went through */
 
+void keyTest(uint8_t kind, uint8_t id, int8_t val);   /* as if the panel had sent it ('ui key') */
 extern const Console::Cmd cmds[];
 extern const uint8_t      kCmdCount;
 

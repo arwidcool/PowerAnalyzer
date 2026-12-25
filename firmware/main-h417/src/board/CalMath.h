@@ -128,6 +128,13 @@ inline int32_t archNa(int32_t sag, int32_t skew, uint32_t d, uint32_t span)
     return (sag * p + (((skew * p) >> 6) * (4096 - 2 * t) >> 6) + 2048) >> 12;
 }
 
+/* the line through two points (mV, nA), read outside them: the side of the bias jump the INA is still on. |zb - za| < 60 uA over 30 mV fits 32 bits */
+inline int32_t lineNa(uint32_t mvA, int32_t za, uint32_t mvB, int32_t zb, uint32_t uv)
+{
+    const int32_t span = (int32_t)(mvB - mvA) * 1000;
+    return span == 0 ? za : za + (zb - za) * ((int32_t)uv - (int32_t)(mvA * 1000u)) / span;
+}
+
 /* arch: sag and skew of each segment, in archUnit nA, or nullptr. */
 inline int32_t zeroLoadNaUv(const uint16_t *axis, const int16_t *val, const int16_t *fine, int32_t unit, uint16_t n, uint16_t jump,
                             uint32_t uv, const int8_t *arch = nullptr, int32_t archUnit = 0)

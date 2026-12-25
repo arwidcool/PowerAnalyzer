@@ -5,11 +5,13 @@
 
 #include "board/Acq.h"
 #include "pa_cold.h"
+#include "pa_irq.h"
 #include "system/Arduino_h417.h"
 #include "system/Debug.h"
 #include "system/Dma2_h417.h"
 #include "system/Fault.h"
 #include "system/Fmt.h"
+#include "system/Hal.h"
 
 #include "board_config.h"
 #include "board_faults.h"
@@ -35,6 +37,143 @@ uint32_t s_n, s_ovf, s_pulses;
 Trig     s_mode;
 bool     s_rise = true;
 bool     s_logic;
+
+/* ---------------------------------------------------------------- listening */
+
+using LogicTap::Bus;
+using LogicTap::kRaw;
+
+static_assert(PIN_IO0_CS == PE11 && PIN_IO1_SCK == PE12 && PIN_IO2_MISO == PE13 && PIN_IO3_MOSI == PE14 && PIN_IO4_SDA == PC1 &&
+                  PIN_IO5_SCL == PB10 && PIN_IO6_TX == PA0 && PIN_IO7_RX == PA1, "LogicTap.h takes the bits from these pins");
+static_assert(CFG_LOGIC_CC3_CNT + CFG_ACQ_NS_CNT(100u) < CFG_ACQ_PERIOD_CNT, "both words in before the next period");
+static_assert(CFG_USB_FRAME_SAMPLES % (2u * LogicTap::kStep) == 0u, "whole packed words in a frame");
+
+constexpr uint8_t kA = CFG_DMA2_LOGIC_CH, kB = CFG_DMA2_LOGIC2_CH;
+constexpr uint32_t kHt = 4u << ((kA - 1u) * 4u), kTe = 8u << ((kA - 1u) * 4u), kTeB = 8u << ((kB - 1u) * 4u);
+constexpr uint8_t kMissed = 1u, kDmaErr = 2u, kSlip = 3u;   /* the fault's arg */
+
+uint16_t s_rawA[kRaw] __attribute__((aligned(4)));   /* the DMA writes them: DTCM */
+uint16_t s_rawB[kRaw] __attribute__((aligned(4)));
+uint32_t s_lines[LogicTap::kWords] __attribute__((section(".itcmdata"), aligned(4)));
+
+LogicTap::Tap    s_tap = {s_rawA, s_rawB, s_lines, 0u, 0u, 0u, 0u, Bus::Off, false, false};
+volatile uint8_t s_broke;     /* the interrupt gave up: why */
+uint8_t          s_off;       /* looks in a row with the count off */
+bool             s_ready;     /* the channels wait for their first request */
+uint32_t         s_starts, s_breaks, s_with, s_without;
+
+struct Crit {
+    uint32_t m;
+    Crit() : m(Hal::irqDisable()) {}
+    ~Crit() { Hal::irqRestore(m); }
+};
+
+inline uint16_t requests() { return (uint16_t)(s_tap.bus == Bus::I2c ? TIM_CC2DE | TIM_CC3DE : TIM_CC3DE); }
+
+void tapOff()
+{
+    Crit c;
+    TIM4->DMAINTENR = (uint16_t)(TIM4->DMAINTENR & ~(TIM_CC2DE | TIM_CC3DE));
+    Dma2::stop(kA);
+    Dma2::stop(kB);
+    s_tap.on = false;
+    s_ready  = false;
+    s_off    = 0u;
+}
+
+/* One try a pass, no waiting: the requests go on between two frames, so raw word 0 is that frame's. */
+void tapOn()
+{
+    if (!s_ready) {
+        Dma2::go(kB, s_rawB, kRaw);
+        Dma2::go(kA, s_rawA, kRaw);
+        s_ready = true;
+    }
+    Crit     c;
+    uint32_t f, g, run;
+    if (!Acq::nextFrame(f, run) || f % LogicTap::kStep != 0u) {
+        return;
+    }
+    TIM4->INTFR     = (uint16_t)~(TIM_CC2IF | TIM_CC3IF);   /* write 0 clears: no stale request */
+    TIM4->DMAINTENR = (uint16_t)(TIM4->DMAINTENR | requests());
+    (void)TIM4->DMAINTENR;
+    if (!Acq::nextFrame(g, run) || g != f) {   /* too late: a request may be out */
+        tapOff();
+        return;
+    }
+    LogicTap::start(s_tap, f, run);
+    s_starts++;
+}
+
+/* The count of words against the acquisition's count of frames, exact, when early in a period. false = not equal now. */
+bool inStep()
+{
+    Crit           c;
+    const uint32_t a = Dma2::ch(kA)->CNTR, b = Dma2::ch(kB)->CNTR;
+    uint32_t       f, run;
+    if (!s_tap.on || !Acq::nextFrame(f, run) || run != s_tap.run) {
+        return s_off == 0u;   /* no look possible now */
+    }
+    if (LogicTap::sampled(s_tap, a) == f && (s_tap.bus != Bus::I2c || a == b)) {
+        s_tap.proven = true;
+        s_off        = 0u;
+        return true;
+    }
+    s_off++;   /* one is a word still on its way; it stays when a request was lost */
+    return false;
+}
+
+PA_COLD void tapBroke()
+{
+    const uint8_t why = s_broke;
+    tapOff();
+    s_broke = 0u;
+    s_breaks++;
+    if (!Fault::isLive(FAULT_LOGIC)) {
+        Fault::raise(FAULT_LOGIC, why, faultRuntimeSeverity(FAULT_LOGIC));
+    }
+}
+
+/* hot: every main-loop pass while listening */
+void tapTask()
+{
+    if (s_tap.on && !s_tap.proven) {
+        (void)inStep();
+    }
+    if ((DMA2->INTFR & kTeB) != 0u) {
+        s_broke = kDmaErr;
+    } else if (s_off >= CFG_LOGIC_SLIPS) {
+        s_broke = kSlip;
+    }
+    if (s_broke != 0u) {
+        tapBroke();
+    } else if (s_tap.on && s_tap.run != Acq::runId()) {
+        tapOff();   /* a new run counts from 0 */
+    }
+    if (!s_tap.on && Acq::running()) {
+        tapOn();
+    }
+}
+
+/* The channels for a bus. Requests are off. */
+PA_COLD void tapSetup(Bus b)
+{
+    GPIO_TypeDef *const port = b == Bus::Spi ? GPIOE : b == Bus::I2c ? GPIOC : GPIOA;
+    /* over the display: ch1 is MEM2MEM at low and wins a tie (lower number), a request is lost at every redraw */
+    Dma2::setup(kA, CFG_DMAREQ_TIM4_CH3, &port->INDR, false, true, 2u, DMA_Priority_Medium);
+    Dma2::setup(kB, CFG_DMAREQ_TIM4_CH2, &GPIOB->INDR, false, true, 2u, DMA_Priority_Medium);
+    /* port registers are read as 32 bits (RM 9.3), the low half is stored: PSIZE from 1 (16 bits) to 2 */
+    Dma2::ch(kB)->CFGR ^= DMA_CFGR1_PSIZE;
+    Dma2::ch(kA)->CFGR ^= DMA_CFGR1_PSIZE | DMA_CFGR1_HTIE | DMA_CFGR1_TCIE | DMA_CFGR1_TEIE;
+    TIM4->CH2CVR_32 = CFG_LOGIC_CC2_CNT;
+    TIM4->CH3CVR_32 = CFG_LOGIC_CC3_CNT;
+    NVIC_EnableIRQ(DMA2_Channel7_IRQn);
+}
+
+/* the panel's trigger */
+GPIO_TypeDef *s_ioPort;
+uint32_t      s_ioMask, s_line;   /* s_line: EXTI line, 0 = none to use */
+bool          s_armed, s_fired, s_want, s_last;
 
 constexpr uint16_t kOcLow    = (uint16_t)(4u << 12);   /* OC4M 100: forced inactive */
 constexpr uint16_t kOcToggle = (uint16_t)(3u << 12);   /* OC4M 011 */
@@ -124,6 +263,10 @@ PA_COLD void cmdLogic(uint8_t argc, char **argv)
     bits[8] = '\0';
     Debug::printf("  port %s  IO7..0 %s (0x%02x)  OE_BUF %s (display)\r\n", Logic::enabled() ? "on" : "off", bits,
                   (unsigned)v, digitalRead(PIN_OE_BUF) ? "high" : "low");
+    /* turned on with DIG:LIST. bus: 1 SPI, 2 I2C, 3 UART; frames sent with and without lines */
+    Debug::printf("  listen %u step %u with %lu without %lu starts %lu breaks %lu\r\n", (unsigned)s_tap.bus,
+                  (unsigned)(s_tap.on && s_tap.proven), (unsigned long)s_with, (unsigned long)s_without, (unsigned long)s_starts,
+                  (unsigned long)s_breaks);
 }
 
 PA_COLD void status()
@@ -185,6 +328,25 @@ PA_COLD void cmdTrig(uint8_t argc, char **argv)
 
 }  // namespace
 
+/* A half of the raw ring is in: 64 samples packed, every 160 us, only while listening. */
+extern "C" void DMA2_Channel7_IRQHandler(void) PA_IRQ;
+extern "C" void DMA2_Channel7_IRQHandler(void)
+{
+    const uint32_t f = DMA2->INTFR;
+    DMA2->INTFCR     = f & Dma2::all(kA);
+    if (!s_tap.on) {
+        return;
+    }
+    const bool err = (f & kTe) != 0u;
+    if (err || !LogicTap::land(s_tap, (f & kHt) != 0u, (f & Dma2::tcif(kA)) != 0u) ||
+        (DMA2->INTFR & (kHt | Dma2::tcif(kA))) != 0u) {   /* the other half is full already: these words may be newer ones */
+        s_tap.on = false;
+        s_broke  = err ? kDmaErr : kMissed;
+        Dma2::stop(kA);
+        Dma2::stop(kB);
+    }
+}
+
 namespace Logic {
 
 PA_COLD Ladder::Status begin()
@@ -215,8 +377,30 @@ PA_COLD Ladder::Status verify(char *detail, size_t n)
     return Ladder::OK;
 }
 
+PA_COLD static void pulseEnd(bool gone)
+{
+    off();
+    if (gone) {
+        Debug::printf("  pulse aborted: acquisition stopped\r\n");
+    } else {
+        s_pulses++;
+        Debug::printf("  pulse done\r\n");
+    }
+}
+
 void task()   /* hot: every main-loop pass */
 {
+    if (s_tap.bus != Bus::Off) {
+        tapTask();
+    }
+    if (s_armed) {
+        const bool now = (s_ioPort->INDR & s_ioMask) != 0u;
+        if ((EXTI->INTFR & s_line) != 0u || (now == s_want && s_last != s_want)) {
+            s_armed = false;
+            s_fired = true;
+        }
+        s_last = now;
+    }
     if (s_mode == Trig::In) {
         const uint8_t wr = (uint8_t)((CFG_TRIG_RING - Dma2::ch(kCh)->CNTR) & (CFG_TRIG_RING - 1u));
         s_n += (uint8_t)((wr - s_rd) & (CFG_TRIG_RING - 1u));   /* the DMA stored them already */
@@ -229,18 +413,12 @@ void task()   /* hot: every main-loop pass */
     } else if (s_mode == Trig::OutArmed) {
         const bool gone = !Acq::running();
         if (gone || (int32_t)(TIM10->CNT_32 - s_tab) > 2) {
-            off();
-            if (gone) {
-                Debug::printf("  pulse aborted: acquisition stopped\r\n");
-            } else {
-                s_pulses++;
-                Debug::printf("  pulse done\r\n");
-            }
+            pulseEnd(gone);
         }
     }
 }
 
-PA_COLD uint8_t read()
+uint8_t read()
 {
     uint8_t v = 0u;
     for (uint8_t i = 0; i < 8u; i++) {
@@ -253,12 +431,125 @@ PA_COLD uint8_t read()
 
 PA_COLD void enable(bool on)
 {
+    if (!on) {
+        listen(Bus::Off);
+    }
     s_logic = on;
     pinMode(PIN_OE_LL, OUTPUT);
     digitalWrite(PIN_OE_LL, on ? HIGH : LOW);
 }
 
-PA_COLD bool enabled() { return s_logic; }
+bool enabled() { return s_logic; }
+
+PA_COLD Bus listening() { return s_tap.bus; }
+
+PA_COLD void listen(Bus b)
+{
+    if (b == s_tap.bus) {
+        return;
+    }
+    tapOff();
+    s_tap.bus = Bus::Off;
+    s_broke   = 0u;
+    if (b != Bus::Off) {
+        tapSetup(b);
+        s_starts = s_breaks = s_with = s_without = 0u;
+        Fault::clear(FAULT_LOGIC);
+        s_tap.bus = b;   /* tapTask() starts it */
+    }
+}
+
+uint8_t stream(uint32_t run, uint32_t first, const uint32_t *&d)
+{
+    if (s_tap.bus == Bus::Off) {
+        return 0u;
+    }
+    if (s_tap.on && s_tap.run == run && inStep()) {
+        uint32_t to, end;
+        {
+            Crit c;
+            to  = s_tap.to;
+            end = LogicTap::sampled(s_tap, Dma2::ch(kA)->CNTR);
+        }
+        d = LogicTap::block(s_tap, first, CFG_USB_FRAME_SAMPLES, to, end);
+        if (d != nullptr) {
+            s_with++;
+            return LogicTap::mask(s_tap.bus);
+        }
+    }
+    s_without++;
+    return 0u;
+}
+
+/* RTENR and FTENR are shared with interrupts of other modules; INTENR stays off for this line. */
+PA_COLD static void edges(uint32_t rise, uint32_t fall)
+{
+    const uint32_t m = Hal::irqDisable();
+    EXTI->RTENR = (EXTI->RTENR & ~s_line) | rise;
+    EXTI->FTENR = (EXTI->FTENR & ~s_line) | fall;
+    Hal::irqRestore(m);
+}
+
+PA_COLD void disarm()
+{
+    s_armed = s_fired = false;
+    if (s_line != 0u) {
+        edges(0u, 0u);
+        EXTI->INTFR = s_line;   /* write 1 clears; other lines keep theirs */
+        s_line      = 0u;
+    }
+}
+
+PA_COLD void arm(uint8_t io, bool rise)
+{
+    disarm();
+    const uint8_t pin = kIo[io & 7u], bit = (uint8_t)(pin & 15u);
+    s_ioPort = pinPort(pin);
+    s_ioMask = pinMask(pin);
+    s_want   = rise;
+    if (bit != CFG_TRIP_EXTI_BIT) {
+        static_assert((PIN_IO1_SCK & 15u) != (PIN_RDY_AD & 15u) && (PIN_IO5_SCL & 15u) != (PIN_RDY_AD & 15u), "IO on a used line");
+        s_line = 1u << bit;
+        GPIO_EXTILineConfig((uint8_t)(pin >> 4), bit);
+        edges(rise ? s_line : 0u, rise ? 0u : s_line);
+        EXTI->INTFR = s_line;
+    }
+    s_last  = (s_ioPort->INDR & s_ioMask) != 0u;
+    s_armed = true;
+}
+
+bool armed() { return s_armed; }
+
+bool fired()
+{
+    if (!s_fired) {
+        return false;
+    }
+    disarm();
+    return true;
+}
+
+PA_COLD const char *trigIn(bool rise)
+{
+    if (!Acq::running()) {
+        return "acquisition off";   /* its timer is the timebase */
+    }
+    startIn(rise);
+    return nullptr;
+}
+
+PA_COLD const char *trigOut(uint32_t delayUs, uint32_t widthUs)
+{
+    if (!Acq::running()) {
+        return "acquisition off";
+    }
+    const uint32_t w = usToCnt(widthUs);
+    startOut(usToCnt(delayUs), w < CFG_TRIG_MIN_WIDTH_CNT ? CFG_TRIG_MIN_WIDTH_CNT : w);
+    return nullptr;
+}
+
+PA_COLD void    trigOff() { off(); }
+PA_COLD uint8_t trigMode() { return (uint8_t)s_mode; }
 
 PA_COLD_DATA const Console::Cmd cmds[] = {
     {"logic", "logic [on|off]: 8-channel port", cmdLogic},

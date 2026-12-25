@@ -3,6 +3,7 @@
 #include "board/Adc51701.h"
 #include "board/Acq.h"
 #include "board/ChargePump.h"
+#include "board/LimitMode.h"
 #include "board/Ovp.h"
 #include "board/ProtectLogic.h"
 #include "board/PumpMon.h"
@@ -10,6 +11,7 @@
 #include "board/Relay.h"
 #include "board/Setpoints.h"
 #include "board/SourceEnable.h"
+#include "board/Watchdog.h"
 #include "system/Arduino_h417.h"
 #include "system/Debug.h"
 #include "system/Fault.h"
@@ -36,10 +38,15 @@ uint32_t              s_foldMeanUs;
 ProtectLogic::PowerLimit s_power;
 uint32_t              s_powerMw = CFG_LDO_P_MAX_MW;
 uint32_t              s_powerHits;
+uint32_t              s_overMa = CFG_ISET_MAX_MA;   /* CURR:PROT */
+uint32_t              s_overUs = CFG_OCP_DELAY_US;
+uint32_t              s_overAt;     /* over it since */
+bool                  s_overOn;
 
 ProtectLogic::SupplyLow s_low;
 ProtectLogic::HeldFor   s_okLow;
 ProtectLogic::HeldFor   s_pgLow;
+ProtectLogic::VpreHigh  s_vpreHigh;
 ProtectLogic::HeldFor   s_pumpLow;
 ProtectLogic::HeldFor   s_railLow;
 bool                    s_pgSeen;
@@ -59,15 +66,30 @@ void safeOrder()
     Setpoints::vsetNow0();
 }
 
+PA_COLD void foldSay(uint32_t ma, uint32_t limitMa)
+{
+    Fault::raise(FAULT_ILIM_TRIP, (uint16_t)(ma > 65535u ? 65535u : ma), faultRuntimeSeverity(FAULT_ILIM_TRIP));
+    s_overOn = false;
+    Debug::printf("\r\n  FOLD TRIP: %lu mA over the %lu mA limit. K1 open, EN_COS low, VSET 0\r\n", (unsigned long)ma,
+                  (unsigned long)limitMa);
+}
+
 void foldTrip(uint32_t ma, uint32_t limitMa)
 {
     safeOrder();
     Acq::keepTrip();
     s_foldTrips++;
     s_fold.reset();
-    Fault::raise(FAULT_ILIM_TRIP, (uint16_t)(ma > 65535u ? 65535u : ma), faultRuntimeSeverity(FAULT_ILIM_TRIP));
-    Debug::printf("\r\n  FOLD TRIP: %lu mA over the %lu mA limit. K1 open, EN_COS low, VSET 0\r\n", (unsigned long)ma,
-                  (unsigned long)limitMa);
+    foldSay(ma, limitMa);
+}
+
+PA_COLD void supplySay(const char *why)
+{
+    const uint32_t mv = s_haveVin ? s_vinMv : 0u;
+    Fault::raise(FAULT_SUPPLY_DROP, (uint16_t)(mv > 65535u ? 65535u : mv), faultRuntimeSeverity(FAULT_SUPPLY_DROP));
+    char a[12];
+    Debug::printf("\r\n  SUPPLY DROP: %s, 24 V in %s V. K1 open, EN_COS low, VSET 0, EN_LMR low\r\n", why,
+                  Debug::fixed(a, sizeof(a), (int32_t)mv, 3));
 }
 
 void supplyTrip(const char *why)
@@ -77,11 +99,14 @@ void supplyTrip(const char *why)
     SourceEnable::lmr(false);
     s_supplyTrips++;
     s_latched = false;
-    const uint32_t mv = s_haveVin ? s_vinMv : 0u;
-    Fault::raise(FAULT_SUPPLY_DROP, (uint16_t)(mv > 65535u ? 65535u : mv), faultRuntimeSeverity(FAULT_SUPPLY_DROP));
+    supplySay(why);
+}
+
+PA_COLD void pumpSay(uint32_t mv)
+{
+    Fault::raise(FAULT_PUMP, (uint16_t)mv, faultRuntimeSeverity(FAULT_PUMP));
     char a[12];
-    Debug::printf("\r\n  SUPPLY DROP: %s, 24 V in %s V. K1 open, EN_COS low, VSET 0, EN_LMR low\r\n", why,
-                  Debug::fixed(a, sizeof(a), (int32_t)mv, 3));
+    Debug::printf("\r\n  CHARGE PUMP LOW: %s V. K1 open, EN_COS low, VSET 0\r\n", Debug::fixed(a, sizeof(a), (int32_t)mv, 3));
 }
 
 /* The range FETs lose their gate drive with the pump: the load would run through the 200 R shunt (hazard 1). */
@@ -97,9 +122,7 @@ void pumpWatch(uint32_t now)
     }
     s_pumpLow.run = false;
     safeOrder();
-    Fault::raise(FAULT_PUMP, (uint16_t)mv, faultRuntimeSeverity(FAULT_PUMP));
-    char a[12];
-    Debug::printf("\r\n  CHARGE PUMP LOW: %s V. K1 open, EN_COS low, VSET 0\r\n", Debug::fixed(a, sizeof(a), (int32_t)mv, 3));
+    pumpSay(mv);
 }
 
 void onVin(bool ok, uint8_t, uint16_t code, void *)
@@ -150,7 +173,8 @@ void powerSample(uint32_t dtUs, uint32_t ma)
     }
     const bool     was = Protect::powerLimited();
     const uint32_t cap = s_power.sample(dtUs, ma, mv, Setpoints::setLimitMa(), s_powerMw);
-    Setpoints::isetCap(cap);
+    Setpoints::isetCap(LimitMode::cap(cap));
+    Watchdog::powerOk();   /* only here: fresh current, fresh voltage, limit written */
     if (!was && Protect::powerLimited()) {
         s_powerHits++;
     }
@@ -189,7 +213,35 @@ PA_COLD void cmdSupply(uint8_t, char **)
 
 }  // namespace
 
-bool Protect::foldArmed() { return s_foldOn && SourceEnable::cosOn() && Relay::k1Closed(); }
+PA_COLD void Protect::fold(bool on)
+{
+    s_foldOn = on;
+    s_fold.reset();
+}
+
+bool Protect::foldOn() { return s_foldOn; }
+
+PA_COLD bool Protect::powerMw(uint32_t mw)
+{
+    if (mw < CFG_LDO_P_MIN_MW || mw > CFG_LDO_P_MAX_MW) {
+        return false;
+    }
+    s_powerMw = mw;
+    return true;
+}
+
+uint32_t Protect::powerMw() { return s_powerMw; }
+
+uint32_t Protect::overMa() { return s_overMa; }
+uint32_t Protect::overDelayUs() { return s_overUs; }
+PA_COLD void Protect::overCurrent(uint32_t ma, uint32_t delayUs)
+{
+    s_overMa = ma;
+    s_overUs = delayUs;
+    s_overOn = false;
+}
+
+bool Protect::foldArmed() { return (s_foldOn || s_overMa < CFG_ISET_MAX_MA || LimitMode::watches()) && SourceEnable::cosOn() && Relay::k1Closed(); }
 
 bool Protect::powerLimited() { return s_power.capMa != ProtectLogic::PowerLimit::kNone; }
 
@@ -208,12 +260,15 @@ void Protect::foldSample(uint32_t nowUs, uint32_t ua)
     s_foldMean.add((int32_t)ua, dt);
     s_foldMeanUs      = nowUs;
     const uint32_t ma = (s_foldMean.ua() + 500u) / 1000u;
+    LimitMode::sample(dt, ma);
     powerSample(dt, ma);
+    Setpoints::ccSample(ua);
     const uint32_t limit = Setpoints::limitMa();
     const bool charging = SourceEnable::cosOn() && Setpoints::rampCurrent(nowUs, ma, limit);   /* guard on or off */
     if (!foldArmed()) {
         s_fold.reset();
         s_foldLastUs = 0u;
+        s_overOn     = false;
         return;
     }
     if (s_foldLastUs != 0u) {
@@ -225,23 +280,52 @@ void Protect::foldSample(uint32_t nowUs, uint32_t ua)
     s_foldLastUs = nowUs;
     s_foldSamples++;
     s_foldLastMa = ma;
-    if (s_fold.sample(nowUs, charging && ma > limit ? limit : ma, limit)) {
+    if (s_foldOn && s_fold.sample(nowUs, charging && ma > limit ? limit : ma, limit)) {
         foldTrip(ma, limit);
+        return;
     }
+    if (s_overMa >= CFG_ISET_MAX_MA || ma <= s_overMa) {
+        s_overOn = false;
+    } else if (!s_overOn) {
+        s_overOn = true;
+        s_overAt = nowUs;
+    } else if ((uint32_t)(nowUs - s_overAt) >= s_overUs) {
+        foldTrip(ma, s_overMa);
+    }
+}
+
+/* The tick interrupt has switched the output off (board/Watchdog): the modules follow, and it is told. */
+PA_COLD static void watchdogTrip(WatchLogic::What w)
+{
+    safeOrder();
+    const bool power = w == WatchLogic::Power;
+    if (power) {
+        Acq::dead();   /* single reads take over, the next start of the output begins a new stream */
+    }
+    Fault::raise(FAULT_WATCHDOG, power ? Watchdog::kPower : Watchdog::kLoop, faultRuntimeSeverity(FAULT_WATCHDOG));
+    Debug::printf("\r\n  WATCHDOG: %s. K1 open, EN_COS low, VSET 0\r\n", power ? "no readings for the power limit" : "main loop held");
+}
+
+PA_COLD static void hseSay(uint32_t now)
+{
+    Fault::raise(FAULT_HSE_LOST, (uint16_t)(now / 1000u > 65535u ? 65535u : now / 1000u),
+                 faultRuntimeSeverity(FAULT_HSE_LOST));
+    Debug::print("\r\n  HSE LOST: clock not from the crystal. K1 open, EN_COS low, VSET 0, EN_LMR low\r\n");
 }
 
 void Protect::task()
 {
     const uint32_t now = millis();
+    if (const WatchLogic::What w = Watchdog::take()) {
+        watchdogTrip(w);
+    }
     /* F28 12-15: one software reboot in 10 ran with HSERDY clear after a clean boot (UART at half baud). With the
      * crystal gone every clock and every timed protection is wrong: output safe at once, latched until reset. */
     if (!s_hseLost && (RCC->CTLR & RCC_HSERDY) == 0u) {
         s_hseLost = true;
         safeOrder();
         SourceEnable::lmr(false);
-        Fault::raise(FAULT_HSE_LOST, (uint16_t)(now / 1000u > 65535u ? 65535u : now / 1000u),
-                     faultRuntimeSeverity(FAULT_HSE_LOST));
-        Debug::print("\r\n  HSE LOST: clock not from the crystal. K1 open, EN_COS low, VSET 0, EN_LMR low\r\n");
+        hseSay(now);
     }
     pumpWatch(now);
     if (Protect::powerLimited() && !SourceEnable::cosOn()) {
@@ -272,7 +356,11 @@ void Protect::task()
     }
     const bool okLow = s_okLow.update(now, digitalRead(PIN_PSU_OK) == 0, CFG_SUPPLY_OK_MS);
     /* LDO off: VPRE falls back slowly after a trip and PG_LMR reads low, no supply fault (26.93) */
-    const bool pgLow = s_pgLow.update(now, s_pgSeen && SourceEnable::cosOn() && !SourceEnable::lmrGood(), CFG_SUPPLY_PG_MS);
+    const bool pg = s_pgSeen && SourceEnable::cosOn() && !SourceEnable::lmrGood();
+    uint32_t   out = 0u;
+    const bool high = Ovp::outMv(out, CFG_SUPPLY_MAX_AGE_MS) &&
+                      s_vpreHigh.explained(now, pg, out, s_foldMean.ua(), CFG_VPRE_UF, CFG_SUPPLY_PG_MS, CFG_SUPPLY_PG_MAX_MS);
+    const bool pgLow = s_pgLow.update(now, pg && !high, CFG_SUPPLY_PG_MS);
     if (s_latched) {
         return;
     }
@@ -291,6 +379,7 @@ void Protect::task()
 PA_COLD_DATA const Console::Cmd Protect::cmds[] = {
     {"fold", "fold [0|1]: short guard, trips K1 and EN_COS", cmdFold},
     {"power", "power [W]: LDO power limit, lowers the current limit", cmdPower},
+    {"atlimit", "atlimit [hold|fold|off] [ms]: what the output does at the current limit", LimitMode::cmd},
     {"supply", "supply: 24 V input and the supply-drop fault", cmdSupply},
 };
 const uint8_t Protect::kCmdCount = (uint8_t)(sizeof(Protect::cmds) / sizeof(Protect::cmds[0]));

@@ -9,6 +9,8 @@
 #include "board/OutCurrent.h"
 #include "board/ProtectLogic.h"
 #include "board/Relay.h"
+#include "board/CurCal.h"
+#include "board/ZeroSweep.h"
 #include "board/SelfTest.h"
 #include "board/Setpoints.h"
 #include "board/SourceEnable.h"
@@ -35,6 +37,7 @@ bool     s_reqOpen;
 uint32_t s_lastMv;
 uint32_t s_lastMs;
 bool     s_haveSample;
+bool     s_contact;        /* K1 closes with VSET 0: OUT+ goes to what the posts hold */
 uint8_t  s_over;           /* samples in a row over the window */
 uint8_t  s_bad;            /* failed reads in a row */
 uint32_t s_samples;
@@ -62,6 +65,15 @@ bool dutHolds()
     return (Relay::k1Closed() || SelfTest::calOn()) && OutCurrent::avgMa(ma, CFG_OVP_HOLD_AGE_MS) && ma <= CFG_OVP_HOLD_MA;
 }
 
+PA_COLD void tripSay(uint32_t mv, const char *why, bool passElement)
+{
+    Fault::raise(FAULT_OVP, (uint16_t)(mv > 65535u ? 65535u : mv), faultRuntimeSeverity(FAULT_OVP));
+    char a[12], b[12];
+    Debug::printf("\r\n  OVP TRIP: %s, %s V, limit %s V. EN_COS low%s, K1 open, VSET 0\r\n", why,
+                  Debug::fixed(a, sizeof(a), (int32_t)mv, 3), Debug::fixed(b, sizeof(b), (int32_t)s_limitMv, 3),
+                  passElement ? ", EN_LMR low" : "");
+}
+
 void trip(uint32_t mv, const char *why, bool passElement)
 {
     SourceEnable::cos(false);
@@ -73,11 +85,7 @@ void trip(uint32_t mv, const char *why, bool passElement)
     s_trips++;
     s_over = 0u;
     s_bad  = 0u;
-    Fault::raise(FAULT_OVP, (uint16_t)(mv > 65535u ? 65535u : mv), faultRuntimeSeverity(FAULT_OVP));
-    char a[12], b[12];
-    Debug::printf("\r\n  OVP TRIP: %s, %s V, limit %s V. EN_COS low%s, K1 open, VSET 0\r\n", why,
-                  Debug::fixed(a, sizeof(a), (int32_t)mv, 3), Debug::fixed(b, sizeof(b), (int32_t)s_limitMv, 3),
-                  passElement ? ", EN_LMR low" : "");
+    tripSay(mv, why, passElement);
 }
 
 uint32_t outOf(uint16_t code)
@@ -110,6 +118,10 @@ void onSample(bool ok, uint8_t, uint16_t code, void *)
     check(code, code, 1u);
 }
 
+/* The set limit protects what is on the posts. The zero sweep goes to 13 V with the relay open: the board's own limit
+ * counts then, else a 6 V limit kept over a restart trips at every start [V] 26.494. Asked at every check, nothing to put back. */
+uint32_t limitNow() { return (ZeroSweep::running() && !Relay::k1Closed()) || CurCal::posts() ? (uint32_t)CFG_OVP_LIMIT_MAX_MV : s_limitMv; }
+
 void check(uint16_t code, uint16_t last, uint8_t seen)
 {
     const bool cos = SourceEnable::cosOn();
@@ -125,6 +137,11 @@ void check(uint16_t code, uint16_t last, uint8_t seen)
     if (!cos && SelfTest::calOn()) {
         s_envMv = mv;   /* LDO off, cal switch closed: OUT+ is the charge on the posts (SelfTest checked OUT+ first) */
     }
+    /* Without sense leads the charge on the posts is not known before K1 closes: 1000 uF at 1.2 V read 0.08 V and tripped here
+     * [V] 26.829. The LDO is at 0 and passed its test with OUT+ low, so this rise is the posts'. The limit still counts. */
+    if (s_contact && cos && mv > s_envMv) {
+        s_envMv = mv;
+    }
     s_envMv = ProtectLogic::ovpEnvelope(s_envMv, dt, sentMv(), mv, dutHolds());
     const uint32_t win = s_envMv + CFG_OVP_MARGIN_MV + Fix::mulDiv<CFG_OVP_MARGIN_PPM, 1000000u, kEnvMaxMv>(s_envMv);
 
@@ -132,7 +149,7 @@ void check(uint16_t code, uint16_t last, uint8_t seen)
         const int32_t room = (int32_t)win - (int32_t)mv;
         s_closestMv        = room < s_closestMv ? room : s_closestMv;
     }
-    const bool overLimit  = mv > s_limitMv;
+    const bool overLimit  = mv > limitNow();
     const bool overWindow = cos && mv > win;
     if (!overLimit && !overWindow) {
         s_over = 0u;
@@ -203,6 +220,7 @@ PA_COLD bool Ovp::setLimit(uint32_t mv)
 }
 
 uint32_t Ovp::limitMv() { return s_limitMv; }
+void     Ovp::contact(bool on) { s_contact = on; }
 bool     Ovp::ready() { return Adc51701::up(); }
 void     Ovp::openK1() { Relay::openK1(); }
 uint32_t Ovp::codeMv(uint16_t code) { return codeToMv(code); }
@@ -222,7 +240,13 @@ void Ovp::task()
     if (!Adc51701::up()) {
         return;
     }
+    uint16_t high, last;
     if (!SourceEnable::lmrOn()) {
+        if (Acq::takeOut(high, last)) {   /* what OUT+ still holds: OutputSeq waits for it (26.560) */
+            s_lastMv     = outOf(last);
+            s_lastMs     = millis();
+            s_haveSample = true;
+        }
         s_envMv = 0u;
         s_envMs = millis();
         s_over  = 0u;
@@ -231,12 +255,11 @@ void Ovp::task()
     }
     if (SourceEnable::cosOn()) {
         const uint32_t tgt = codeToMv(Setpoints::vsetTargetCode());
-        if (tgt > s_limitMv) {
+        if (tgt > limitNow()) {
             trip(tgt, "setpoint over limit", false);   /* refused before the output moves */
             return;
         }
     }
-    uint16_t high, last;
     if (Acq::takeOut(high, last)) {   /* streaming: every sample, the pass after it landed */
         s_lastUs = micros();
         check(high, last, CFG_OVP_TRIP_COUNT);

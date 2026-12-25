@@ -137,18 +137,9 @@ PA_COLD bool save(Rec &r, DoneFn done)
 
 bool busy() { return s_op; }
 
-void task()   /* hot: every main-loop pass */
+/* A transfer of the record under way is done */
+PA_COLD static void landed()
 {
-    if (!s_op) {
-        return;
-    }
-    if (s_pend) {
-        start();
-        return;
-    }
-    if (!s_fin) {
-        return;
-    }
     s_fin = false;
     Rec &r = *s_r;
     if (!s_ok) {
@@ -203,6 +194,21 @@ void task()   /* hot: every main-loop pass */
         end(Ok);
     }
     }
+}
+
+void task()   /* hot: every main-loop pass */
+{
+    if (!s_op) {
+        return;
+    }
+    if (s_pend) {
+        start();
+        return;
+    }
+    if (!s_fin) {
+        return;
+    }
+    landed();
 }
 
 }  // namespace Store

@@ -29,6 +29,7 @@ public:
 
     static bool     ready();         /* the TPC51701 answers: the window can see OUT+ */
     static void     openK1();
+    static void     contact(bool on);                    /* K1 closes at VSET 0: a rise of OUT+ is the posts' charge */
     static uint32_t limitMv();
     static bool     setLimit(uint32_t mv);                /* false = out of range */
     static uint32_t codeMv(uint16_t code);                /* OUT+ for a VSET code, uncalibrated */

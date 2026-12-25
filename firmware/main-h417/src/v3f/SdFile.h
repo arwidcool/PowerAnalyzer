@@ -13,6 +13,7 @@ namespace SdFile {
 bool start(const char *name83, uint32_t maxBytes);   // false = the card or the ring is in use now
 void release();                                      // the ring is the player's again
 void task();
+bool busy();                                         // loading: the card is in use
 bool held();                                         // loading or loaded: the ring is taken
 
 }  // namespace SdFile

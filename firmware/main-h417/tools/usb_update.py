@@ -143,6 +143,12 @@ def write(b, path):
     i = info(b)
     out("board: %s" % (i["version"] if i["ok"] else "no good firmware"))
     out("file:  %s, %d B" % (version, len(pages) * PAGE))
+    top = max(pages) + PAGE
+    if min(pages) < i["first"] or top > i["end"]:   # an older loader: refuse before the first erase
+        if i["ok"]:
+            b.control(0x40, M["BOOT_USB_START"], 0)
+        sys.exit("REFUSED: the loader in this board writes up to 0x%X, the file needs 0x%X. Nothing was changed. "
+                 "Flash it once with the programmer" % (i["end"], top))
     t = time.monotonic()
     sectors = sorted({a - a % i["erase"] for a in pages})   # the record's page is the lowest: erased first
     for s in sectors:

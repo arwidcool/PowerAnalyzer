@@ -68,6 +68,7 @@ def parse_stream(buf):
 def receive(port, baud, timeout=15.0):
     import serial  # pyserial
     with serial.Serial(port, baud, timeout=0.2) as s:
+        s.set_buffer_size(rx_size=1 << 20)  # Windows' 4 KB is full in 44 ms at 921600: bytes were lost on a busy PC
         s.reset_input_buffer()
         s.write(b"shot\r")
         buf = bytearray()
@@ -88,21 +89,39 @@ def screen_h(w):
     return {480: 320, 320: 480}.get(w)
 
 
-def receive_all(port, baud):
-    """'shot' until the bands fill the screen. Returns (w, h, fmt, raw)."""
-    rows, fmt, w, raw = 0, None, None, bytearray()
-    while True:
-        bw, bh, bfmt, braw = parse_stream(receive(port, baud))
-        if w is None:
-            w, fmt = bw, bfmt
-        if bw != w or bfmt != fmt:
-            raise ShotError("band %dx%d %s after %dx? %s" % (bw, bh, bfmt, w, fmt))
-        raw += braw
-        rows += bh
-        full = screen_h(w) or bh
-        print("shot_rx: band %d rows, %d of %d" % (bh, rows, full))
-        if rows >= full:
-            return w, rows, fmt, bytes(raw)
+def receive_all(port, baud, rounds=12):
+    """Every 'shot' sends the next band, from the top again after the last. The programmer's USB serial loses a few bytes
+    on a busy PC: a band with a bad CRC is asked for again in the next round, and said so. Returns (w, h, fmt, raw)."""
+    import serial  # pyserial
+    good, k, bad, bands = {}, 0, 0, None
+    with serial.Serial(port, baud, timeout=0.05) as s:
+        s.set_buffer_size(rx_size=1 << 20)
+        s.write(b"shot stop\r")   # the first band again
+        time.sleep(0.2)
+        while bands is None or (len(good) < bands and k < rounds * bands):
+            s.reset_input_buffer()
+            s.write(b"shot\r")
+            buf, t0, last = bytearray(), time.time(), time.time()
+            while time.time() - t0 < 5 and b"\r\nSHOT END\r\n" not in buf[-64:] and time.time() - last < 0.6:
+                d = s.read(65536)
+                if d:
+                    buf += d
+                    last = time.time()
+            m = re.search(rb"SHOT (\d+) (\d+) (\w+) (\d+) ", buf)
+            if not m:
+                raise ShotError("no SHOT header: %d bytes" % len(buf))
+            bands = (screen_h(int(m.group(1))) or int(m.group(2))) // int(m.group(2))
+            try:
+                good.setdefault(k % bands, parse_stream(bytes(buf)))
+            except ShotError as e:
+                bad += 1
+                print("shot_rx: band %d: %s" % (k % bands, e))
+            k += 1
+    if len(good) < bands:
+        raise ShotError("%d of %d bands after %d rounds" % (len(good), bands, rounds))
+    w, h, fmt, _ = good[0]
+    print("shot_rx: %d bands, %d asked again" % (bands, bad))
+    return w, h * bands, fmt, b"".join(good[i][3] for i in range(bands))
 
 
 def main(argv):

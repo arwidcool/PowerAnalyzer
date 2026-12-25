@@ -5,6 +5,7 @@
 
 #include <string.h>
 
+#include "board_config.h"
 #include "net/NetCfg.h"
 #include "pa_cold.h"
 
@@ -42,17 +43,36 @@ struct Tcb {
     uint32_t rto, srtt8, rttvar4, rttSeq, rttAt, timerAt, aliveAt, stAt;
     uint8_t  dup, tries, kaN;
     bool     finQ, ackNow, rttOn, timerOn, inRec, peerFin;
+    bool     quick;                      /* a stream: NET_RTO_QUICK_MS */
+    uint8_t  ws;                         /* the peer's window scale, RFC 7323; kNoWs = none, no window over 64 KB. Ours is 0 */
+    uint32_t movedAt;                    /* a stream: when una last moved, or data went out with nothing on its way */
+    bool     again;                      /* the first unacknowledged segment goes out again next tcpOut */
 };
 
 Net::Driver s_d;
 Net::Id     s_id;
 Net::Stats  s_st;
+uint32_t    s_quiet;   /* quietTake() */
 Tcb         s_t[Net::kSlots];
 bool        s_link;
 uint32_t    s_ip, s_mask, s_staticIp, s_staticMask;
 Net::Addr   s_kind;
 uint16_t    s_ipId;
 uint8_t     s_first;   /* the slot that sends first this pass */
+uint16_t    s_holdPort;   /* a SYN to this port while its slots are busy waits here, it gets no reset */
+
+constexpr uint8_t kNoWs = 0xFFu;
+
+struct Syn {
+    uint32_t ip, seq, at;   /* at: when it was last sent */
+    uint16_t pport, mss, wnd;
+    uint8_t  mac[6];
+    uint8_t  ws;
+};
+Syn     s_syn[NET_HELD_SYN];   /* oldest first */
+uint8_t s_synN;
+Syn     s_one;            /* the same for one SYN to any other port: a program that closes and connects again at once */
+uint16_t s_onePort;       /* 0 = none */
 
 Dh       s_dh;
 uint32_t s_dhXid, s_dhAt, s_dhWait, s_dhIp, s_dhSrv, s_dhT1, s_dhEnd, s_dhBound;
@@ -145,7 +165,7 @@ void udpSend(uint8_t *f, const uint8_t *dmac, uint32_t src, uint32_t dst, uint16
 
 /* ------------------------------------------------------------------ ARP */
 
-bool arpSend(uint16_t op, const uint8_t *dmac, const uint8_t *tha, uint32_t spa, uint32_t tpa)
+PA_COLD bool arpSend(uint16_t op, const uint8_t *dmac, const uint8_t *tha, uint32_t spa, uint32_t tpa)
 {
     uint8_t *f = s_d.txBuf();
     if (!f) {
@@ -178,7 +198,7 @@ PA_COLD void llNext()
     s_llAt = s_d.ms();
 }
 
-void arpIn(const uint8_t *f, uint16_t n)
+PA_COLD void arpIn(const uint8_t *f, uint16_t n)
 {
     const uint8_t *a = f + kEthH;
     if (n < kEthH + 28u || g16(a) != 1u || g16(a + 2) != kEthIp || a[4] != 6u || a[5] != 4u ||
@@ -389,7 +409,9 @@ constexpr uint16_t kA = 1u, kPtr = 12u, kTxt = 16u, kSrv = 33u, kAny = 255u;
 struct Wr {   /* bounded writer */
     uint8_t *p, *e;
     bool     ok;
-    void b(uint8_t v)
+    /* The parts that run once per byte or name are PA_HOT: only PA_COLD code calls them, so the compiler put them in flash
+     * too, and each of the 3 announcements after a link up held the loop for 33 ms [V] 12-23 23:29, one answer 10 ms 26.127 */
+    PA_HOT __attribute__((noinline)) void b(uint8_t v)
     {
         if (p < e) {
             *p++ = v;
@@ -397,10 +419,9 @@ struct Wr {   /* bounded writer */
             ok = false;
         }
     }
-    void w(uint16_t v) { b((uint8_t)(v >> 8)); b((uint8_t)v); }
-    void d(uint32_t v) { w((uint16_t)(v >> 16)); w((uint16_t)v); }
-    /* b, label, name, mdnsSend, readName, same: in RAM. From flash one answer held the loop for 10 ms [V] 26.127 */
-    void label(const char *s, size_t n)
+    PA_HOT __attribute__((noinline)) void w(uint16_t v) { b((uint8_t)(v >> 8)); b((uint8_t)v); }
+    PA_HOT __attribute__((noinline)) void d(uint32_t v) { w((uint16_t)(v >> 16)); w((uint16_t)v); }
+    PA_HOT __attribute__((noinline)) void label(const char *s, size_t n)
     {
         b((uint8_t)n);
         while (n--) {
@@ -408,7 +429,7 @@ struct Wr {   /* bounded writer */
         }
     }
     /* [inst .] dotted . local, e.g. "PowerAnalyzer 1A2B" + "_hislip._tcp" */
-    void name(const char *inst, const char *s)
+    PA_HOT __attribute__((noinline)) void name(const char *inst, const char *s)
     {
         if (inst) {
             label(inst, strlen(inst));
@@ -433,7 +454,7 @@ struct Wr {   /* bounded writer */
 };
 
 /* Reads a (compressed) name at off into out as lower-case labels "a.b.c"; returns the offset after it, 0 = bad */
-uint16_t readName(const uint8_t *m, uint16_t n, uint16_t off, char *out, uint16_t max)
+PA_HOT __attribute__((noinline)) uint16_t readName(const uint8_t *m, uint16_t n, uint16_t off, char *out, uint16_t max)
 {
     uint16_t end = 0u, o = 0u;
     uint8_t  jumps = 0u;
@@ -476,7 +497,7 @@ uint16_t readName(const uint8_t *m, uint16_t n, uint16_t off, char *out, uint16_
 }
 
 /* q == [inst .] dotted . local, q already in lower case */
-bool same(const char *q, const char *inst, const char *dotted)
+PA_HOT __attribute__((noinline)) bool same(const char *q, const char *inst, const char *dotted)
 {
     const char *parts[3] = {inst ? inst : dotted, inst ? dotted : "local", inst ? "local" : nullptr};
     for (uint8_t i = 0; i < 3u && parts[i]; i++) {
@@ -493,7 +514,8 @@ bool same(const char *q, const char *inst, const char *dotted)
 }
 
 /* One answer with every record we have. q: a plain DNS client asked (RFC 6762 6.7), its id and question go back. */
-bool mdnsSend(const uint8_t *dmac, uint32_t dip, uint16_t dport, uint16_t id, const uint8_t *q, uint16_t qn)
+/* an answer to a name question, seconds apart */
+PA_COLD bool mdnsSend(const uint8_t *dmac, uint32_t dip, uint16_t dport, uint16_t id, const uint8_t *q, uint16_t qn)
 {
     uint8_t *f = s_d.txBuf();
     if (!f) {
@@ -600,7 +622,7 @@ bool seg(Tcb &t, uint32_t seq, uint32_t n, uint8_t flags, bool mssOpt = false)
         return false;
     }
     uint8_t       *h  = f + kEthH + kIpH;
-    const uint16_t hl = mssOpt ? 24u : 20u;
+    const uint16_t hl = mssOpt ? (t.ws != kNoWs ? 28u : 24u) : 20u;
     const uint32_t w  = umin(rxFree(t), 0xFFFFu);
     p16(h, t.port);
     p16(h + 2, t.pport);
@@ -612,6 +634,9 @@ bool seg(Tcb &t, uint32_t seq, uint32_t n, uint8_t flags, bool mssOpt = false)
     p16(h + 18, 0u);
     if (mssOpt) {
         p32(h + 20, 0x02040000u | Net::kMss);
+        if (hl == 28u) {
+            p32(h + 24, 0x01030300u);   /* no-op, window scale 0: only answered, never offered */
+        }
     }
     if (n) {
         const uint32_t i = (seq - t.iss - 1u) & (t.txN - 1u), k = umin(n, t.txN - i);
@@ -664,6 +689,7 @@ PA_COLD void drop(Tcb &t, bool rst)
 
 PA_COLD void resetAll()
 {
+    s_synN = 0u;
     for (Tcb &t : s_t) {
         drop(t, s_link && s_ip != 0u);
     }
@@ -678,8 +704,9 @@ void timer(Tcb &t, uint32_t ms)
 void rtoFromRtt(Tcb &t)
 {
     if (t.srtt8 != 0u) {
-        const uint32_t r = t.srtt8 / 8u + t.rttvar4;
-        t.rto = r < NET_RTO_MIN_MS ? NET_RTO_MIN_MS : umin(r, NET_RTO_MAX_MS);
+        const uint32_t v = t.quick && t.rttvar4 < NET_RTO_QUICK_MS ? NET_RTO_QUICK_MS : t.rttvar4;
+        const uint32_t r = t.srtt8 / 8u + v;
+        t.rto = r < NET_RTO_MIN_MS && !t.quick ? NET_RTO_MIN_MS : umin(r, t.quick ? NET_RTO_QUICK_MAX_MS : NET_RTO_MAX_MS);
     } else {
         t.rto = NET_RTO_FIRST_MS;
     }
@@ -697,11 +724,15 @@ void rttSample(Tcb &t, uint32_t r)   /* RFC 6298 */
     t.srtt8   = (uint32_t)((int32_t)t.srtt8 + d);
 }
 
+/* the window in a segment that is no SYN */
+uint32_t peerWnd(const Tcb &t, const uint8_t *h) { return (uint32_t)g16(h + 14) << (t.ws != kNoWs ? t.ws : 0u); }
+
 uint32_t finEnd(const Tcb &t) { return t.head + (t.finQ ? 1u : 0u); }
 
-PA_COLD void synIn(Tcb &t, const uint8_t *f, uint32_t src, const uint8_t *h, uint16_t hl)
+PA_COLD Syn readSyn(const uint8_t *f, uint32_t src, const uint8_t *h, uint16_t hl)
 {
     uint16_t mss = 536u;
+    uint8_t  ws  = kNoWs;
     for (uint16_t i = 20u; i + 1u < hl && h[i] != 0u;) {
         if (h[i] == 1u) {
             i++;
@@ -713,8 +744,18 @@ PA_COLD void synIn(Tcb &t, const uint8_t *f, uint32_t src, const uint8_t *h, uin
         if (h[i] == 2u && i + 3u < hl) {
             mss = g16(h + i + 2u);
         }
+        if (h[i] == 3u && h[i + 1u] == 3u && i + 2u < hl) {
+            ws = h[i + 2u] > 14u ? (uint8_t)14u : h[i + 2u];
+        }
         i = (uint16_t)(i + h[i + 1u]);
     }
+    Syn y{src, g32(h + 4), s_d.ms(), g16(h), mss, g16(h + 14), {}, ws};
+    memcpy(y.mac, f + 6, 6);
+    return y;
+}
+
+PA_COLD void synIn(Tcb &t, const Syn &y)
+{
     uint8_t *const rx = t.rx, *const tx = t.tx;
     const uint32_t rxN = t.rxN, txN = t.txN, serial = t.serial;
     const uint16_t port = t.port;
@@ -725,37 +766,118 @@ PA_COLD void synIn(Tcb &t, const uint8_t *f, uint32_t src, const uint8_t *h, uin
     t.txN    = txN;
     t.port   = port;
     t.serial = serial + 1u;
-    t.pport  = g16(h);
-    t.pip    = src;
-    memcpy(t.pmac, f + 6, 6);
-    t.mss = mss < 64u ? (uint16_t)64u : mss > Net::kMss ? Net::kMss : mss;
-    t.irs = g32(h + 4);
+    t.pport  = y.pport;
+    t.pip    = y.ip;
+    memcpy(t.pmac, y.mac, 6);
+    t.mss = y.mss < 64u ? (uint16_t)64u : y.mss > Net::kMss ? Net::kMss : y.mss;
+    t.irs = y.seq;
     t.rcv = t.rd = t.irs + 1u;
     t.iss = s_d.rnd();
     t.una = t.iss;
     t.nxt = t.max = t.head = t.iss + 1u;
-    t.wnd   = g16(h + 14);
+    t.wnd   = y.wnd;   /* a SYN's window is never scaled */
+    t.ws    = y.ws;
     t.wl1   = t.irs;
     t.cwnd  = 4u * t.mss;
     t.ssthr = 0xFFFFu;
     t.rto   = NET_RTO_FIRST_MS;
     t.st    = Ts::SynRcvd;
     t.stAt = t.aliveAt = s_d.ms();
+    if (t.ws != kNoWs && (t.port == CFG_ETH_PORT_STREAM || t.port == CFG_WEB_PORT)) {
+        timer(t, NET_LATE_SYN_MS);   /* timeout() sends it */
+        return;
+    }
     (void)seg(t, t.iss, 0u, kSyn | kAck, true);
     timer(t, t.rto);
 }
 
-void retransmitFirst(Tcb &t)
+/* The old connection closes a moment after the new SYN came in: a reset here costs a Windows PC 0.5 s [V] 12-23 */
+PA_COLD void serveOne()
+{
+    if (s_d.ms() - s_one.at > NET_ONE_MS) {
+        return;   /* kept: the same SYN again gets the reset */
+    }
+    for (Tcb &t : s_t) {
+        /* The PC closed and its one reset got lost: Windows answers nothing after that, 1000 resends in 18 s [V] 26.545 */
+        if (t.port == s_onePort && t.st != Ts::Free && t.pip == s_one.ip && t.quick && t.max != t.una &&
+            s_d.ms() - t.aliveAt > NET_ONE_DEAD_MS) {
+            drop(t, true);
+        }
+        if (t.st == Ts::Free && t.port == s_onePort) {
+            s_onePort = 0u;
+            synIn(t, s_one);
+            return;
+        }
+    }
+}
+
+/* false = the port stays busy: reset */
+PA_COLD bool holdOne(const Syn &y, uint16_t port)
+{
+    bool served = false;
+    for (const Tcb &t : s_t) {
+        served |= t.port == port;
+    }
+    if (!served || (s_onePort != 0u && s_d.ms() - s_one.at <= (s_onePort == port ? NET_TRY_MS : NET_ONE_MS))) {
+        return false;
+    }
+    s_one     = y;
+    s_onePort = port;
+    return true;
+}
+
+/* The oldest waiting SYNs get the free slots. Without the order a peer's retry takes the slot made for another: a page got
+   no stream for 7 s and more behind connections its browser had opened ahead [V] 12-23. */
+PA_COLD void serveHeld()
+{
+    const uint32_t now = s_d.ms();
+    for (Tcb &t : s_t) {
+        if (t.port != s_holdPort) {
+            continue;
+        }
+        while (s_synN != 0u && now - s_syn[0].at > NET_HELD_MS) {   /* its peer has given up */
+            memmove(s_syn, s_syn + 1, --s_synN * sizeof(Syn));
+        }
+        if (s_synN == 0u) {
+            return;
+        }
+        if (t.st == Ts::FinWait2 && now - t.stAt > NET_HELD_FIN_MS) {   /* closed here, the peer keeps its side open */
+            freeT(t);
+        }
+        if (t.st == Ts::Free) {
+            const Syn y = s_syn[0];
+            memmove(s_syn, s_syn + 1, --s_synN * sizeof(Syn));
+            synIn(t, y);
+        }
+    }
+}
+
+/* A SYN sent again keeps its place. No room: dropped, the peer sends it again. */
+PA_COLD void hold(const Syn &y)
+{
+    for (uint8_t i = 0; i < s_synN; i++) {
+        if (s_syn[i].ip == y.ip && s_syn[i].pport == y.pport) {
+            s_syn[i] = y;
+            return;
+        }
+    }
+    if (s_synN < NET_HELD_SYN) {
+        s_syn[s_synN++] = y;
+    }
+}
+
+/* false = no frame buffer: t.again stays set, the next pass sends it */
+bool retransmitFirst(Tcb &t)
 {
     const uint32_t n = umin(umin(t.head - t.una, t.mss), t.max - t.una);
     const bool     f = t.finQ && t.una + n == t.head && lt(t.head, t.max);
     t.rttOn = false;
-    (void)seg(t, t.una, n, (uint8_t)(kAck | (n ? kPsh : 0u) | (f ? kFin : 0u)));
+    return seg(t, t.una, n, (uint8_t)(kAck | (n ? kPsh : 0u) | (f ? kFin : 0u)));
 }
 
 uint32_t halfFlight(const Tcb &t)
 {
-    const uint32_t h = (t.max - t.una) / 2u, m = 2u * t.mss;
+    const uint32_t h = (t.max - t.una) / 2u, m = t.quick ? NET_QUICK_WND : 2u * t.mss;
     return h < m ? m : h;
 }
 
@@ -776,7 +898,9 @@ void ackIn(Tcb &t, uint32_t seq, uint32_t ack, uint32_t wnd, bool pure)
             t.tries = 0u;
             rtoFromRtt(t);
             timer(t, t.rto);
-        } else if (wnd == oldWnd && wnd != 0u) {   /* duplicate ACK */
+        } else if ((wnd == oldWnd || (t.quick && (wnd < oldWnd || wnd >= t.txN))) && wnd != 0u) {
+            /* duplicate ACK. A larger window is the reader's, a smaller one holds what came after the hole. A window over our whole
+             * send ring stops nothing: no reader has to tell us of it, so a larger one is a duplicate too */
             if (t.inRec) {
                 t.cwnd += t.mss;
             } else if (++t.dup == 3u) {
@@ -785,13 +909,18 @@ void ackIn(Tcb &t, uint32_t seq, uint32_t ack, uint32_t wnd, bool pure)
                 t.recover = t.max;
                 t.inRec   = true;
                 t.cwnd    = t.ssthr + 3u * t.mss;
-                retransmitFirst(t);
+                t.again   = true;
                 timer(t, t.rto);
             }
         }
         return;
     }
     const uint32_t acked = ack - t.una;
+    if (t.quick) {
+        const uint32_t now = s_d.ms();
+        s_quiet   = now - t.movedAt > s_quiet ? now - t.movedAt : s_quiet;
+        t.movedAt = now;
+    }
     t.una   = ack;
     t.dup   = 0u;
     t.tries = 0u;
@@ -804,15 +933,20 @@ void ackIn(Tcb &t, uint32_t seq, uint32_t ack, uint32_t wnd, bool pure)
     }
     rtoFromRtt(t);
     if (t.inRec) {
-        if (lt(ack, t.recover)) {   /* partial: the next hole */
-            retransmitFirst(t);
+        if (lt(ack, t.recover) && t.quick && NET_GO_BACK) {   /* a second hole: all of it again at once. One hole a round trip took 80 ms
+                                                               * for a group of damaged packets, the unit holds 40 [V] 26.746 */
+            t.inRec = t.again = false;
+            t.nxt   = t.una;
+            t.cwnd  = NET_QUICK_WND;
+        } else if (lt(ack, t.recover)) {   /* partial: the next hole */
+            t.again = true;
             t.cwnd = t.cwnd > acked ? t.cwnd - acked + t.mss : t.mss;
         } else {
             t.inRec = false;
             t.cwnd  = t.ssthr;
         }
     } else if (t.cwnd < t.ssthr) {
-        t.cwnd += umin(acked, t.mss);
+        t.cwnd += t.quick ? acked : umin(acked, t.mss);
     } else {
         t.cwnd += (uint32_t)t.mss * t.mss / t.cwnd + 1u;
     }
@@ -822,6 +956,46 @@ void ackIn(Tcb &t, uint32_t seq, uint32_t ack, uint32_t wnd, bool pure)
     } else {
         timer(t, t.rto);
     }
+}
+
+PA_COLD void finIn(Tcb &t)   /* the peer has closed its side */
+{
+    t.rcv++;
+    t.peerFin = true;
+    if (t.st == Ts::Estab) {
+        t.st = Ts::CloseWait;
+    } else if (t.st == Ts::FinWait1) {
+        t.st = Ts::Closing;
+    } else if (t.st == Ts::FinWait2) {
+        /* No TIME-WAIT: the slot is free at once. A FIN sent again gets a reset, harmless here. */
+        (void)seg(t, t.nxt, 0u, kAck);
+        freeT(t);
+    }
+}
+
+/* A segment of no connection here: a new one, or a reset goes back */
+PA_COLD void noSlot(const uint8_t *f, uint32_t src, const uint8_t *h, uint16_t hl, uint32_t segLen)
+{
+    const uint8_t  fl = h[13];
+    const uint16_t dp = g16(h + 2);
+    if ((fl & (kSyn | kAck | kRst)) == kSyn) {
+        const Syn y = readSyn(f, src, h, hl);
+        if (dp == s_holdPort && dp != 0u) {   /* behind those that wait already */
+            hold(y);
+            serveHeld();
+            return;
+        }
+        for (Tcb &t : s_t) {
+            if (t.st == Ts::Free && t.port == dp && t.port != 0u) {
+                synIn(t, y);
+                return;
+            }
+        }
+        if (dp != 0u && holdOne(y, dp)) {
+            return;
+        }
+    }
+    rstFor(f, src, h, segLen);
 }
 
 void tcpIn(const uint8_t *f, uint32_t src, const uint8_t *h, uint16_t n)
@@ -848,15 +1022,7 @@ void tcpIn(const uint8_t *f, uint32_t src, const uint8_t *h, uint16_t n)
         }
     }
     if (!c) {
-        if ((fl & (kSyn | kAck | kRst)) == kSyn) {
-            for (Tcb &t : s_t) {
-                if (t.st == Ts::Free && t.port == dp && t.port != 0u) {
-                    synIn(t, f, src, h, hl);
-                    return;
-                }
-            }
-        }
-        rstFor(f, src, h, segLen);
+        noSlot(f, src, h, hl, segLen);
         return;
     }
     Tcb           &t   = *c;
@@ -906,14 +1072,14 @@ void tcpIn(const uint8_t *f, uint32_t src, const uint8_t *h, uint16_t n)
             return;
         }
         t.una     = ack;
-        t.wnd     = g16(h + 14);
+        t.wnd     = peerWnd(t, h);
         t.wl1     = seq;
         t.wl2     = ack;
         t.st      = Ts::Estab;
         t.timerOn = false;
         t.tries   = 0u;
     } else {
-        ackIn(t, seq, ack, g16(h + 14), segLen == 0u);
+        ackIn(t, seq, ack, peerWnd(t, h), segLen == 0u);
         if (t.finQ && t.una == t.head + 1u) {   /* our FIN is acknowledged */
             if (t.st == Ts::FinWait1) {
                 t.st   = Ts::FinWait2;
@@ -954,28 +1120,22 @@ void tcpIn(const uint8_t *f, uint32_t src, const uint8_t *h, uint16_t n)
         t.rcv += len;
     }
     if (fin && !t.peerFin) {
-        t.rcv++;
-        t.peerFin = true;
-        if (t.st == Ts::Estab) {
-            t.st = Ts::CloseWait;
-        } else if (t.st == Ts::FinWait1) {
-            t.st = Ts::Closing;
-        } else if (t.st == Ts::FinWait2) {
-            /* No TIME-WAIT: the slot is free at once. A FIN sent again gets a reset, harmless here. */
-            (void)seg(t, t.nxt, 0u, kAck);
-            freeT(t);
-        }
+        finIn(t);
     }
 }
 
 /* A timer ran out. false = the connection is gone. */
 PA_COLD bool timeout(Tcb &t)
 {
-    if (++t.tries > NET_TRIES) {
+    if (t.quick ? s_d.ms() - t.aliveAt > NET_QUICK_DEAD_MS : ++t.tries > NET_TRIES) {
         drop(t, true);
         return false;
     }
-    t.rto   = umin(t.rto * 2u, NET_RTO_MAX_MS);
+    if (!t.quick) {
+        t.rto = umin(t.rto * 2u, NET_RTO_MAX_MS);
+    } else {
+        t.rto = umin(t.rto * 2u, NET_RTO_QUICK_MAX_MS);
+    }
     t.rttOn = false;
     timer(t, t.rto);
     if (t.st == Ts::SynRcvd) {
@@ -994,12 +1154,19 @@ PA_COLD bool timeout(Tcb &t)
     } else {                                /* everything from una again */
         s_st.rto++;
         t.ssthr = halfFlight(t);
-        t.cwnd  = t.mss;
+        t.cwnd  = t.quick ? 4u * t.mss : t.mss;   /* one segment alone: the peer holds its ACK back up to 50 ms */
         t.nxt   = t.una;
-        t.inRec = false;
+        t.inRec = t.again = false;
         t.dup   = 0u;
     }
     return true;
+}
+
+/* The retransmission timer. A quick connection with one segment out at most: its ACK may be held back, so NET_RTO_MIN_MS more. */
+bool expired(const Tcb &t)
+{
+    return t.timerOn && due(t.timerAt) &&
+           (!t.quick || t.wnd == 0u || t.max - t.una > t.mss || due(t.timerAt + NET_RTO_MIN_MS));
 }
 
 PA_COLD bool keepalive(Tcb &t)
@@ -1024,7 +1191,7 @@ void tcpOut(Tcb &t)
         drop(t, true);
         return;
     }
-    if (t.timerOn && due(t.timerAt) && !timeout(t)) {
+    if (expired(t) && !timeout(t)) {
         return;
     }
     if (t.st == Ts::SynRcvd) {
@@ -1032,6 +1199,9 @@ void tcpOut(Tcb &t)
     }
     if (t.max == t.una && now - t.aliveAt > NET_KEEP_MS + t.kaN * NET_KEEP_GAP_MS && !keepalive(t)) {
         return;
+    }
+    if (t.again) {
+        t.again = t.max != t.una && !retransmitFirst(t);
     }
     const uint32_t wnd = umin(t.wnd, t.cwnd);
     while (lt(t.nxt, finEnd(t))) {
@@ -1059,6 +1229,7 @@ void tcpOut(Tcb &t)
             t.rttSeq = t.nxt;
             t.rttAt  = now;
         }
+        t.movedAt = t.max == t.una ? now : t.movedAt;
         t.nxt += k + (fin ? 1u : 0u);
         if (lt(t.max, t.nxt)) {
             t.max = t.nxt;
@@ -1075,6 +1246,32 @@ void tcpOut(Tcb &t)
 }
 
 /* ------------------------------------------------------------------ IP in */
+
+/* DHCP and names; the rest of the LAN's broadcasts end here too */
+PA_COLD void udpIn(const uint8_t *f, uint32_t src, uint32_t dst, const uint8_t *p, uint16_t pn, bool mine)
+{
+    const uint16_t ul = g16(p + 4), dp = g16(p + 2);
+    if (ul < kUdpH || ul > pn || (g16(p + 6) != 0u && fold(sum(p, ul, pseudo(src, dst, kUdp, ul))) != 0u)) {
+        s_st.rxBad++;
+        return;
+    }
+    if (dp == 68u && s_dh != Dh::Off) {
+        dhcpIn(p + kUdpH, (uint16_t)(ul - kUdpH));
+    } else if (dp == 5353u && (dst == kMdnsIp || mine)) {
+        mdnsIn(f, src, g16(p), p + kUdpH, (uint16_t)(ul - kUdpH));
+    }
+}
+
+PA_COLD void pingIn(const uint8_t *f, uint32_t src, const uint8_t *p, uint16_t pn)
+{
+    uint8_t *o = s_d.txBuf();
+    if (o) {
+        uint8_t *q = o + kEthH + kIpH;
+        memcpy(q, p, pn);
+        q[0] = 0u;
+        ipSend(o, f + 6, s_ip, src, kIcmp, pn, 2u, 64u);
+    }
+}
 
 void ipIn(const uint8_t *f, uint16_t n)
 {
@@ -1105,32 +1302,15 @@ void ipIn(const uint8_t *f, uint16_t n)
             tcpIn(f, src, p, pn);
         }
         return;
-    case kUdp: {
-        if (pn < kUdpH) {
-            return;
-        }
-        const uint16_t ul = g16(p + 4), dp = g16(p + 2);
-        if (ul < kUdpH || ul > pn || (g16(p + 6) != 0u && fold(sum(p, ul, pseudo(src, dst, kUdp, ul))) != 0u)) {
-            s_st.rxBad++;
-            return;
-        }
-        if (dp == 68u && s_dh != Dh::Off) {
-            dhcpIn(p + kUdpH, (uint16_t)(ul - kUdpH));
-        } else if (dp == 5353u && (dst == kMdnsIp || mine)) {
-            mdnsIn(f, src, g16(p), p + kUdpH, (uint16_t)(ul - kUdpH));
+    case kUdp:
+        if (pn >= kUdpH) {
+            udpIn(f, src, dst, p, pn, mine);
         }
         return;
-    }
     case kIcmp:
         if (mine && pn >= 8u && p[0] == 8u && p[1] == 0u && pn <= Net::kFrameMax - kEthH - kIpH &&
             fold(sum(p, pn, 0u)) == 0u) {
-            uint8_t *o = s_d.txBuf();
-            if (o) {
-                uint8_t *q = o + kEthH + kIpH;
-                memcpy(q, p, pn);
-                q[0] = 0u;
-                ipSend(o, f + 6, s_ip, src, kIcmp, pn, 2u, 64u);
-            }
+            pingIn(f, src, p, pn);
         }
         return;
     default:
@@ -1212,6 +1392,14 @@ void input(const uint8_t *f, uint16_t n)
     }
 }
 
+PA_COLD static void announce()
+{
+    if (arpSend(1u, kMacBcast, kMacBcast, s_ip, s_ip) && mdnsSend(kMacMdns, kMdnsIp, 5353u, 0u, nullptr, 0u)) {
+        s_annN--;
+    }
+    s_annAt = s_d.ms() + NET_ANNOUNCE_MS;
+}
+
 void task()
 {
     if (!s_link) {
@@ -1225,10 +1413,13 @@ void task()
         return;
     }
     if (s_annN && due(s_annAt)) {   /* tell the network, a second apart */
-        if (arpSend(1u, kMacBcast, kMacBcast, s_ip, s_ip) && mdnsSend(kMacMdns, kMdnsIp, 5353u, 0u, nullptr, 0u)) {
-            s_annN--;
-        }
-        s_annAt = s_d.ms() + NET_ANNOUNCE_MS;
+        announce();
+    }
+    if (s_synN != 0u) {
+        serveHeld();
+    }
+    if (s_onePort != 0u) {
+        serveOne();
     }
     for (uint8_t i = 0; i < kSlots; i++) {   /* another slot first each pass: a busy one never starves the rest */
         tcpOut(s_t[(uint8_t)(s_first + i) % kSlots]);
@@ -1239,6 +1430,7 @@ void task()
 uint32_t ip() { return s_ip; }
 uint32_t mask() { return s_mask; }
 Addr     addrKind() { return s_kind; }
+PA_COLD const char *host() { return s_id.host; }
 
 bool open(Slot s) { return s < kSlots && (s_t[s].st == Ts::Estab || s_t[s].st == Ts::CloseWait); }
 uint32_t conn(Slot s) { return s < kSlots ? s_t[s].serial : 0u; }
@@ -1267,6 +1459,21 @@ uint32_t read(Slot s, uint8_t *d, uint32_t n)
     return n;
 }
 
+uint32_t peek(Slot s, uint8_t *d, uint32_t n)
+{
+    n = umin(n, avail(s));
+    if (n == 0u) {
+        return 0u;
+    }
+    const Tcb     &t = s_t[s];
+    const uint32_t i = (t.rd - t.irs - 1u) & (t.rxN - 1u), k = umin(n, t.rxN - i);
+    memcpy(d, t.rx + i, k);
+    memcpy(d + k, t.rx, n - k);
+    return n;
+}
+
+void skip(Slot s, uint32_t n) { s_t[s].rd += umin(n, avail(s)); }
+
 bool peerDone(Slot s) { return open(s) && s_t[s].peerFin && avail(s) == 0u; }
 
 uint32_t space(Slot s) { return open(s) ? s_t[s].txN - (s_t[s].head - s_t[s].una) : 0u; }
@@ -1285,6 +1492,37 @@ uint32_t write(Slot s, const void *d, uint32_t n)
     return n;
 }
 
+void unwrite(Slot s, uint32_t n) { s_t[s].head -= umin(n, s_t[s].head - s_t[s].max); }
+
+void rewrite(Slot s, uint32_t back, const void *d, uint32_t n)
+{
+    Tcb           &t = s_t[s];
+    const uint32_t i = t.head - t.iss - 1u - back;
+    if (n > back || back > t.head - t.max) {
+        return;
+    }
+    for (uint32_t k = 0u; k < n; k++) {
+        t.tx[(i + k) & (t.txN - 1u)] = ((const uint8_t *)d)[k];
+    }
+}
+
+void quick(Slot s) { s_t[s].quick = true; }
+
+PA_COLD void waits(Slot s, uint32_t &ack, uint32_t &any)
+{
+    const Tcb &t = s_t[s];
+    const bool w = t.max != t.una;
+    ack = w ? s_d.ms() - t.movedAt : 0u;
+    any = w ? s_d.ms() - t.aliveAt : 0u;
+}
+PA_COLD uint32_t quietTake()
+{
+    const uint32_t q = s_quiet;
+    s_quiet = 0u;
+    return q;
+}
+bool shut(Slot s) { return s_t[s].wnd <= 4u * s_t[s].mss; }
+
 void close(Slot s)
 {
     if (!open(s)) {
@@ -1301,6 +1539,48 @@ PA_COLD void abort(Slot s)
     if (s < kSlots) {
         drop(s_t[s], true);
     }
+}
+
+bool setTx(Slot s, uint8_t *tx, uint32_t txBytes)
+{
+    if (s >= kSlots) {
+        return false;
+    }
+    Tcb &t = s_t[s];
+    if (t.st != Ts::Free) {
+        const uint32_t n = t.head - t.una;
+        if ((t.st != Ts::Estab && t.st != Ts::CloseWait) || t.finQ || n > txBytes) {
+            return false;
+        }
+        for (uint32_t i = 0u; i < n;) {   /* queued or in flight, placed as in write() */
+            const uint32_t at = t.una + i - t.iss - 1u, a = at & (t.txN - 1u), b = at & (txBytes - 1u);
+            uint32_t       k = n - i;
+            k = k > t.txN - a ? t.txN - a : k;
+            k = k > txBytes - b ? txBytes - b : k;
+            memcpy(tx + b, t.tx + a, k);
+            i += k;
+        }
+    }
+    t.tx  = tx;
+    t.txN = txBytes;
+    return true;
+}
+
+PA_COLD void holdSyn(uint16_t port) { s_holdPort = port; }
+
+uint8_t waiting()
+{
+    uint8_t n = s_synN;
+    if (n == 0u) {
+        return 0u;
+    }
+    const uint32_t now = s_d.ms();
+    for (const Tcb &t : s_t) {
+        if (n != 0u && t.port == s_holdPort && (t.st == Ts::Free || (t.finQ && now - t.stAt <= NET_HELD_FIN_MS))) {
+            n--;
+        }
+    }
+    return n;
 }
 
 const Stats &stats() { return s_st; }

@@ -16,6 +16,7 @@
 #include "system/Fault.h"
 #include "system/Fmt.h"
 #include "v5f/DisplayLink.h"
+#include "v5f/PanelUi.h"
 
 #include "board_config.h"
 #include "board_faults.h"
@@ -66,13 +67,14 @@ struct PSet {
     uint8_t  volume;
     uint8_t  fan;       /* 0 to 100 %, CFG_PANEL_FAN_AUTO */
     uint8_t  volSet;    /* 0 = never set here: the panel keeps its own volume */
-    uint8_t  pad[2];
+    uint8_t  bl;        /* screen backlight % + 1; 0 = never set: the panel's own default */
+    uint8_t  pad;
 };
 static_assert(sizeof(PSet) == 16u, "the EEPROM slot holds 16 B + the 16 B header");
 
-uint8_t           s_rx[CFG_PANEL_RX_RING];
+alignas(4) uint8_t s_rx[CFG_PANEL_RX_RING];
 uint8_t           s_rd;                 /* ring read index */
-uint8_t           s_tx[CFG_PANEL_TX_MAX + 4u];   /* SOF, length, type + payload, CRC16 */
+alignas(4) uint8_t s_tx[CFG_PANEL_TX_MAX + 4u];   /* SOF, length, type + payload, CRC16 */
 bool              s_txBusy;
 volatile uint32_t s_uartErr;            /* framing, noise, overrun, counted by the interrupt */
 uint8_t           s_seen;               /* ring write index at the last parse */
@@ -105,12 +107,13 @@ uint32_t s_nBadWhy[3];                  /* bad frames by cause: length, CRC, cut
 uint8_t  s_badRaw[3][24];               /* the ring from the SOF, at the last bad frame of each cause */
 uint16_t s_badGot[3], s_badWant[3];     /* CRC cause: the CRC received and the one computed */
 
-void noteBad(uint8_t why, uint8_t rd, uint16_t got, uint16_t want);   /* below, after the ring */
+PA_COLD void noteBad(uint8_t why, uint8_t rd, uint16_t got, uint16_t want);   /* below, after the ring */
 uint8_t  s_lastKind, s_lastId;
 int8_t   s_lastVal;
 
 /* link v2: settings and the panel's STATUS */
-PSet       s_set = {0u, 1u, {255u, 255u, 255u}, {0u, 0u, 0u}, 2000u, CFG_PANEL_BRIGHT_DEF, 0u, CFG_PANEL_FAN_AUTO, 0u, {0u, 0u}};
+constexpr PSet kSetDef = {0u, 1u, {255u, 255u, 255u}, {0u, 0u, 0u}, 2000u, CFG_PANEL_BRIGHT_DEF, 0u, CFG_PANEL_FAN_AUTO, 0u, 0u, 0u};
+PSet       s_set = kSetDef;
 PSet       s_setImg;   /* what the store reads and writes: a change during a save never meets its read-back */
 Store::Rec s_setRec = {{CFG_PSET_ADDR_A, CFG_PSET_ADDR_B}, CFG_PSET_MAGIC, CFG_PSET_VER, sizeof(PSet), (uint8_t *)&s_setImg, 0u, 0u,
                        Store::None};
@@ -178,6 +181,11 @@ PA_COLD void onSetSave(Store::Rec &r)
 PA_COLD void onSetLoad(Store::Rec &r)
 {
     s_set = s_setImg;   /* the record, or the defaults copied in before the load */
+    if (s_set.bl != 0u && !s_blSet) {
+        s_bl    = s_set.bl > 101u ? 100u : (uint8_t)(s_set.bl - 1u);
+        s_blSet = true;
+        s_pend |= WBl;
+    }
     if (r.res == Store::Bad || r.res == Store::Fail) {   /* blank: never saved, the defaults */
         Fault::raise(FAULT_SETTINGS, r.res == Store::Bad ? 3u : 4u, faultRuntimeSeverity(FAULT_SETTINGS));
     }
@@ -243,7 +251,7 @@ PA_COLD void updInfoLine(const uint8_t *p, uint8_t n)
 }
 
 /* A frame while the update owns the link. true = it was the update's. */
-bool updFrame(uint8_t type, const uint8_t *p, uint8_t n, uint32_t now)
+PA_COLD bool updFrame(uint8_t type, const uint8_t *p, uint8_t n, uint32_t now)
 {
     if (type != PUpdate && (type < LReady || type > (LInfo | LAns))) {
         return false;
@@ -364,6 +372,7 @@ PA_COLD void push(uint8_t kind, uint8_t id, int8_t val)
     k.ev[k.wr & 7u] = Mbox::keyPack(kind, id, val);
     mboxFence();
     k.wr = (uint8_t)(k.wr + 1u);   /* V3F reads the event only after the count moved */
+    PanelUi::key(kind, id);        /* OUTPUT acts here, on the main core */
     s_nKey++;
     s_lastKind = kind;
     s_lastId   = id;
@@ -451,7 +460,7 @@ PA_COLD void gotFrame(uint8_t type, const uint8_t *p, uint8_t n, uint32_t now)
 }
 
 /* One pass over the ring: every complete frame is handled. Resync by dropping one byte at a time. */
-void noteBad(uint8_t why, uint8_t rd, uint16_t got, uint16_t want)   /* a record for `panel raw`, not a mask */
+PA_COLD void noteBad(uint8_t why, uint8_t rd, uint16_t got, uint16_t want)   /* a record for `panel raw`, not a mask */
 {
     s_nBadWhy[why]++;
     for (uint8_t i = 0u; i < sizeof s_badRaw[0]; i++) {
@@ -518,7 +527,7 @@ void parse(uint32_t now)
     }
 }
 
-void updStep(uint32_t now);   /* below: it needs send() */
+PA_COLD void updStep(uint32_t now);   /* below: it needs send() */
 
 bool txIdle()
 {
@@ -545,38 +554,33 @@ void send(uint8_t type, const uint8_t *p, uint8_t n)
     Dma2::go(kTxCh, s_tx, (uint16_t)(n + 5u));
 }
 
-void schedule(uint32_t now)
+/* bench loopback: this side plays the panel */
+PA_COLD void loopback()
 {
-    if (!txIdle()) {
-        return;
+    static const uint8_t kHello[4] = {CFG_PANEL_VER, 1u, 0u, 1u}, kKey[2] = {3u, Mbox::kKeyDown}, kEnc[1] = {2u};
+    const uint8_t        step      = s_loop--;
+    if (step == 3u) {
+        send(PHello, kHello, 4u);
+    } else if (step == 2u) {
+        send(PKey, kKey, 2u);
+    } else {
+        send(PEnc, kEnc, 1u);
     }
-    if (s_loop != 0u) {   /* bench loopback: this side plays the panel */
-        static const uint8_t kHello[4] = {CFG_PANEL_VER, 1u, 0u, 1u}, kKey[2] = {3u, Mbox::kKeyDown}, kEnc[1] = {2u};
-        const uint8_t        step      = s_loop--;
-        if (step == 3u) {
-            send(PHello, kHello, 4u);
-        } else if (step == 2u) {
-            send(PKey, kKey, 2u);
-        } else {
-            send(PEnc, kEnc, 1u);
-        }
-        return;
+}
+
+PA_COLD void hello(uint32_t now)
+{
+    s_helloAt       = now;
+    const uint8_t h[2] = {CFG_PANEL_VER, 0u};
+    send(THello, h, 2u);
+    if (s_link == Link::Down) {
+        setLink(Link::Hello);
     }
-    if (s_upd >= Upd::Update) {   /* the update owns the link: no HELLO, no PING */
-        updStep(now);
-        return;
-    }
-    if (s_link != Link::Up) {
-        if (now - s_helloAt >= CFG_PANEL_HELLO_MS) {
-            s_helloAt       = now;
-            const uint8_t h[2] = {CFG_PANEL_VER, 0u};
-            send(THello, h, 2u);
-            if (s_link == Link::Down) {
-                setLink(Link::Hello);
-            }
-        }
-        return;
-    }
+}
+
+/* What the panel is to be told, one frame a call. false = nothing. */
+PA_COLD bool sendPend()
+{
     if (s_pend & WLed) {
         s_pend &= (uint16_t)~WLed;
         uint8_t b[CFG_PANEL_LEDS + 2u] = {0u, CFG_PANEL_LEDS};
@@ -618,14 +622,42 @@ void schedule(uint32_t now)
     } else if (s_pend & WSound) {
         s_pend &= (uint16_t)~WSound;
         send(TSound, s_sound, 5u);
-    } else if (now - s_pingAt >= CFG_PANEL_PING_MS) {
+    } else {
+        return false;
+    }
+    return true;
+}
+
+void schedule(uint32_t now)
+{
+    if (!txIdle()) {
+        return;
+    }
+    if (s_loop != 0u) {
+        loopback();
+        return;
+    }
+    if (s_upd >= Upd::Update) {   /* the update owns the link: no HELLO, no PING */
+        updStep(now);
+        return;
+    }
+    if (s_link != Link::Up) {
+        if (now - s_helloAt >= CFG_PANEL_HELLO_MS) {
+            hello(now);
+        }
+        return;
+    }
+    if (s_pend != 0u && sendPend()) {
+        return;
+    }
+    if (now - s_pingAt >= CFG_PANEL_PING_MS) {
         s_pingAt = now;
         send(TPing, nullptr, 0u);
     }
 }
 
 /* The update's own frames, one at a time: send, wait for the answer (updFrame), again after the time limit. */
-void updStep(uint32_t now)
+PA_COLD void updStep(uint32_t now)
 {
     if (s_upd == Upd::Ready) {   /* the panel resets into its loader; its READY is muted until it hears us: ask anyway */
         if (now - s_updAt >= CFG_PANEL_UPD_READY_MS) {
@@ -685,7 +717,7 @@ void updStep(uint32_t now)
 }
 
 /* Before the panel is touched: the file from the card (V3F reads it), then its CRC32, a piece per pass. */
-void updPrep(uint32_t now)
+PA_COLD void updPrep(uint32_t now)
 {
     if (s_upd == Upd::Crc) {
         const uint32_t left = (s_imgLen - s_updOff) / 4u;
@@ -1014,6 +1046,15 @@ PA_COLD Ladder::Status verify(char *detail, size_t n)
     return Ladder::OK;
 }
 
+PA_COLD static void lost(uint32_t now)
+{
+    setLink(Link::Down);
+    Debug::printf("  panel link lost\r\n");
+    if (s_wasUp) {
+        Fault::raise(FAULT_PANEL, (uint16_t)((now - s_lastRx) / 1000u), faultRuntimeSeverity(FAULT_PANEL));
+    }
+}
+
 void task()   /* hot: every main-loop pass, with schedule() and txIdle() */
 {
     if (!s_open) {
@@ -1045,11 +1086,7 @@ void task()   /* hot: every main-loop pass, with schedule() and txIdle() */
     }
     schedule(now);
     if (s_link == Link::Up && now - s_lastRx > CFG_PANEL_LOST_MS) {
-        setLink(Link::Down);
-        Debug::printf("  panel link lost\r\n");
-        if (s_wasUp) {
-            Fault::raise(FAULT_PANEL, (uint16_t)((now - s_lastRx) / 1000u), faultRuntimeSeverity(FAULT_PANEL));
-        }
+        lost(now);
     }
 }
 
@@ -1076,6 +1113,25 @@ PA_COLD void setBacklight(uint8_t percent)
     s_blSet = true;
     s_pend |= WBl;
 }
+
+PA_COLD void saveBacklight(uint8_t percent)
+{
+    setBacklight(percent);
+    s_set.bl = (uint8_t)(s_bl + 1u);
+    changed(WBl);
+}
+
+PA_COLD void factory()
+{
+    s_set     = kSetDef;
+    s_saveDue = true;   /* the panel itself gets them after the restart */
+}
+PA_COLD bool saving() { return s_saveDue; }
+PA_COLD bool saved() { return s_setRec.res == Store::Ok; }
+
+Look look() { return {s_set.theme, s_set.bright, s_set.volume, s_set.fan}; }
+
+uint8_t backlight() { return s_blSet ? s_bl : CFG_PANEL_BL_DEF; }
 
 PA_COLD void setLed(uint8_t idx, uint8_t mode, uint8_t colour)
 {
@@ -1138,7 +1194,7 @@ PA_COLD void sound(uint8_t kind, uint16_t n, uint16_t ms)
     s_pend |= WSound;
 }
 
-PA_COLD bool status(Status &s)
+bool status(Status &s)
 {
     s = s_st;
     return s_stOk;
@@ -1160,6 +1216,8 @@ PA_COLD bool update(bool badCrc)
 }
 
 PA_COLD bool updating() { return s_upd != Upd::Off; }
+
+PA_COLD void keyTest(uint8_t kind, uint8_t id, int8_t val) { push(kind, id, val); }
 
 PA_COLD_DATA const Console::Cmd cmds[] = {
     {"panel", "panel [led|bl|rtc|theme|bright|vol|fan|sound|update|loop|raw]: front panel", cmdPanel},

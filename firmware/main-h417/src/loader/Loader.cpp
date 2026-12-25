@@ -47,6 +47,8 @@ alignas(4) uint8_t s_page[BOOT_PAGE_BYTES];
 
 bool dualFlash() { return (*(volatile uint32_t *)FLASH_CFGR0_BASE & (1u << 28)) != 0u; }   /* DBMODE, RM 46.4.11 */
 uint32_t eraseBytes() { return dualFlash() ? 0x2000u : 0x1000u; }
+static_assert(BOOT_SINGLE_END < BOOT_APP_END, "appEnd()");
+uint32_t appEnd() { return dualFlash() ? BOOT_APP_END : BOOT_SINGLE_END; }
 
 /* RM 46.5.2 and 46.5.5: each lock opens once per reset; a wrong sequence locks it until the next reset. */
 void unlock()
@@ -135,7 +137,7 @@ bool imageOk()
     const volatile uint32_t *r = (const volatile uint32_t *)(kFlash + BOOT_REC_ADDR);
     RCC->HBPCENR |= RCC_HBPeriph_CRC;
     return r[0] == BOOT_REC_MAGIC && r[BOOT_REC_WORDS - 1u] == crc(BOOT_REC_ADDR, 4u * (BOOT_REC_WORDS - 1u)) &&
-           r[1] <= BOOT_V5F_ADDR - BOOT_V3F_ADDR && r[3] <= BOOT_APP_END - BOOT_V5F_ADDR &&
+           r[1] <= BOOT_V5F_ADDR - BOOT_V3F_ADDR && r[3] <= appEnd() - BOOT_V5F_ADDR &&
            r[2] == crc(BOOT_V3F_ADDR, r[1]) && r[4] == crc(BOOT_V5F_ADDR, r[3]);
 }
 
@@ -271,7 +273,7 @@ void stall()
     USBHSD->UEP0_RX_CTRL = USBHS_UEP_R_TOG_DATA1 | USBHS_UEP_R_RES_STALL;
 }
 
-bool writable(uint32_t addr) { return addr >= BOOT_REC_ADDR && addr < BOOT_APP_END; }
+bool writable(uint32_t addr) { return addr >= BOOT_REC_ADDR && addr < appEnd(); }
 
 void setup()
 {
@@ -304,7 +306,7 @@ void setup()
             s_info.imageOk = s_valid;
             s_info.eraseBytes = eraseBytes();
             s_info.firstAddr = BOOT_REC_ADDR;
-            s_info.endAddr = BOOT_APP_END;
+            s_info.endAddr = appEnd();
             s_info.pageBytes = BOOT_PAGE_BYTES;
             s_info.resetFlags = RCC->RSTSCKR;
             if (s_valid) {

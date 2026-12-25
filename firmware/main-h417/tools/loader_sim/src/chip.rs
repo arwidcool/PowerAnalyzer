@@ -1,6 +1,13 @@
 //! The CH32H417 blocks src/loader uses, from RM V1.7: flash (46), RCC (3), CRC (5), USBHS device (25), GPIO, AFIO,
 //! PFIC, SysTick0. An access the RM does not allow ends the run with a reason: this model is the test's judge.
 const FLASH: usize = 960 * 1024;
+const HALF: usize = 480 * 1024; // DBMODE 0, RM Table 46-2
+/// BOOT_APP_END of include/boot_map.h: the end of what an update may write.
+pub fn app_end() -> u32 {
+    let t = include_str!("../../../include/boot_map.h");
+    let v = t.lines().find_map(|l| l.strip_prefix("#define BOOT_APP_END")).expect("BOOT_APP_END").trim();
+    u32::from_str_radix(v.split('u').next().unwrap().trim_start_matches("0x"), 16).expect("BOOT_APP_END")
+}
 const SAFE: [(usize, u32); 7] = [(0, 12), (0, 10), (4, 0), (5, 3), (3, 9), (0, 8), (3, 11)]; // port, pin: board/Pins.cpp
 
 pub const SETUP: u8 = 0;
@@ -74,6 +81,9 @@ impl Chip {
         self.tx_en = 0; self.rx_en = 0; self.txc = 0; self.rxc = 0; self.reset_req = false; self.wakeip1 = 0;
     }
     pub fn erase_bytes(&self) -> usize { if self.dbmode { 0x2000 } else { 0x1000 } }
+    fn size(&self) -> usize { if self.dbmode { FLASH } else { HALF } }
+    /// The end this chip's loader must keep to.
+    pub fn end(&self) -> u32 { app_end().min(self.size() as u32) }
     pub fn hclk70(&self) -> bool { self.rcc[1] & 3 == 2 }
     pub fn tick(&mut self) { self.ns += if self.hclk70() { 14 } else { 40 }; }
     pub fn flash_busy(&self) -> bool { self.ns < self.busy_until }
@@ -103,7 +113,7 @@ impl Chip {
     }
     fn flash_read(&self, a: u32, n: usize, what: &str) -> R<Option<u32>> {
         let o = if a >= 0x0800_0000 { a - 0x0800_0000 } else { a } as usize;
-        if o >= FLASH { return Ok(None); }
+        if o >= self.size() { return Ok(None); }
         if self.flash_busy() { return Err(format!("{} from flash {:08x} while it is erased or programmed", what, a)); }
         Ok(Some((0..n).fold(0, |v, i| v | (self.flash[o + i] as u32) << (8 * i))))
     }
@@ -126,7 +136,7 @@ impl Chip {
 
     fn flash_store(&mut self, a: u32, v: u32, n: usize) -> R<()> {
         let off = a.wrapping_sub(0x0800_0000);
-        if n != 4 || off as usize >= FLASH { return Err(format!("flash word write at {:08x} size {}", a, n)); }
+        if n != 4 || off as usize >= self.size() { return Err(format!("flash word write at {:08x} size {}", a, n)); }
         if self.ctlr & 0x8080 != 0 || self.ctlr & 1 << 16 == 0 { return Err("flash word write while locked or not in page mode".into()); }
         if self.ns < self.wr_until || self.flash_busy() { return Err("flash word write while busy".into()); }
         let i = (off / 4 % 64) as usize;
@@ -136,8 +146,8 @@ impl Chip {
         self.wr_until = self.ns + 120;
         Ok(())
     }
-    fn guard(a: u32) -> R<()> {
-        if (0x2000..0x6_0000).contains(&a) { Ok(()) } else { Err(format!("flash {:05x} touched: loader or saved data", a)) }
+    fn guard(&self, a: u32) -> R<()> {
+        if (0x2000..self.end()).contains(&a) { Ok(()) } else { Err(format!("flash {:05x} touched: loader or saved data", a)) }
     }
     fn flash_ctl(&mut self, v: u32) -> R<()> {
         if self.ctlr & 0x80 != 0 { return Err("FLASH_CTLR written while locked".into()); }
@@ -150,7 +160,7 @@ impl Chip {
             let n = self.erase_bytes() as u32;
             if self.f_addr < 0x0800_0000 { return Err("erase address outside 0x08000000".into()); }
             let a = (self.f_addr - 0x0800_0000) & !(n - 1);
-            Chip::guard(a)?;
+            self.guard(a)?;
             for w in self.flash[a as usize..(a + n) as usize].chunks_mut(4) { w.copy_from_slice(&0xE339_E339u32.to_le_bytes()); }
             self.busy_until = self.ns + 3_000_000;
             self.f_stat |= 1 << 5;
@@ -163,7 +173,7 @@ impl Chip {
             if self.ns < self.wr_until { return Err("page program before the last word was taken".into()); }
             if self.buf.iter().any(|w| w.is_none()) { return Err("page program with words missing".into()); }
             let a = self.buf_page as usize;
-            Chip::guard(a as u32)?;
+            self.guard(a as u32)?;
             self.f_addr = 0x0800_0000 + a as u32;
             for (k, w) in self.flash[a..a + 256].chunks_mut(4).enumerate() {
                 let old = u32::from_le_bytes([w[0], w[1], w[2], w[3]]);
