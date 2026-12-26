@@ -1,0 +1,10 @@
+{
+ "app": "PowerAnalyzerRelease",
+ "format": 1,
+ "version": "0.1.12",
+ "page": {
+  "version": "0.1.12",
+  "bytes": 2627,
+  "sha256": "46d94a5a3a13ba04c2f8008e47d95a21805764dc61199e1946768dbb75621248"
+ }
+}
