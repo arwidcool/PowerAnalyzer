@@ -11,7 +11,9 @@ import { MenuItems } from './MenuBar';
 import { titleOf, hotkeyParen, type Command } from './commands';
 import { keepLast, keeping } from './keepLast';
 import { KIND_NAME, KIND_WHY, LOST, NOT_MEASURED, NO_CURRENT, SKIPPED } from '@/state/gapkind';
-import { drawPlot, gapsSeen, logRange, columns, css, timeAt, useCanvasSize, fontTick } from './plot';
+import { OWN_NAME, OWN_WHY } from '@/state/ownspan';
+import { ownOn, setOwn } from '@/state/view';
+import { drawPlot, gapsSeen, ownSeen, logRange, columns, css, timeAt, useCanvasSize, fontTick } from './plot';
 import { readText, type Quantity } from '@/state/units';
 import { hms, span, parseSpan } from './format';
 import { Ico } from './icons';
@@ -23,7 +25,7 @@ const ROWS: { k: TrackId; name: string; c: string; u: Quantity; d: number }[] = 
 /** The marks at the top of the plot, named while the shown part has them. */
 function GapKeys() {
   const g = gapsSeen.value, on = (k: number) => (g >> k & 1) === 1;
-  return <>{[LOST, SKIPPED, NOT_MEASURED].filter(k => on(k) || (k === NOT_MEASURED && on(NO_CURRENT))).map(k => <span key={k} class={`lg gapkey k${k}`} title={KIND_WHY[k]}><i></i>{KIND_NAME[k]}</span>)}</>;
+  return <>{ownSeen.value && <button class={`lg lgc gapkey own ${ownOn.value ? '' : 'off'}`} aria-pressed={ownOn.value} title={ownOn.value ? `${OWN_WHY} Click to hide.` : 'Show internal capacitor'} onClick={() => setOwn(!ownOn.value)}><i></i>{OWN_NAME}</button>}{[LOST, SKIPPED, NOT_MEASURED].filter(k => on(k) || (k === NOT_MEASURED && on(NO_CURRENT))).map(k => <span key={k} class={`lg gapkey k${k}`} title={KIND_WHY[k]}><i></i>{KIND_NAME[k]}</span>)}</>;
 }
 
 /** One chip per trace: the reading now, and the mean of the shown part. */

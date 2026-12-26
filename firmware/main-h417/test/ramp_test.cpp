@@ -13,7 +13,7 @@ using namespace ProtectLogic;
 static int fails;
 #define CHECK(c) do { if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); fails++; } } while (0)
 
-struct Case { double limitMa, cDutUf, rLoad, kp; uint32_t fromMv, toMv; bool fix; double shortAtMs; double esr = 0.1; double rShort = 0.05; double ripUs = 7000; double clampV = 0, offMs = 1e9; };
+struct Case { double limitMa, cDutUf, rLoad, kp; uint32_t fromMv, toMv; bool fix; double shortAtMs; double esr = 0.1; double rShort = 0.05; double ripUs = 7000; double clampV = 0, offMs = 1e9; double sinkMa = 0, holdMs = 0, sway = 0; };   // sway: the electronic load's own, +- of its current   // sinkMa: a constant current, from 50 mV on
 #if CFG_HW_NOISE_FIX
 static double z;   // second slow pole
 #endif
@@ -22,6 +22,7 @@ static const double kMvPerCode = CFG_VSET_RAMP_UV_PER_MS / 1000.0 * CFG_VSET_RAM
 
 static bool     noFold = false;   // Q13 off (HW-28)
 static int      noiseMv = 1;      // +- this on every OUT+ reading; 17 is the unit's 10 mV rms
+static uint32_t seed0 = 1;
 static uint32_t easeA = CFG_RAMP_EASE_Q4;
 static Out sim(const Case &c, double maxMs, bool instant = false)
 {
@@ -29,7 +30,7 @@ static Out sim(const Case &c, double maxMs, bool instant = false)
     double v = c.fromMv / 1000.0, y = v, vb = v, vc = v, integ = c.rLoad > 0 ? v / c.rLoad : 0, i = integ;
     const uint16_t from = (uint16_t)(c.fromMv / kMvPerCode), to = (uint16_t)(c.toMv / kMvPerCode);
     uint16_t want = from, dac = from; VsetShape sh; sh.reset(from); RampRate rl; RampEase re; re.a = easeA; RampPark pk; ChargeWatch cw; FoldTrip f; f.reset();
-    double cc = 5.0; int lowUs = 0; uint32_t seed = 1; cw.start(0, c.fromMv);
+    double cc = 5.0; int lowUs = 0; uint32_t seed = seed0; cw.start(0, c.fromMv);
     uint32_t full = (uint32_t)(CFG_VSET_RAMP_STEP_CODES * c.limitMa * CFG_VSET_RAMP_LIMIT_PCT * 10.0 / (CFG_OUT_CAP_UF * (CFG_VSET_RAMP_UV_PER_MS / 1000.0)));
     full = full > CFG_VSET_RAMP_STEP_CODES ? CFG_VSET_RAMP_STEP_CODES : full < 1 ? 1 : full;
     uint32_t tick = 0, samp = 0;
@@ -82,6 +83,8 @@ static Out sim(const Case &c, double maxMs, bool instant = false)
         const double cap = lowUs > 4000 ? cc * (1 + 0.8 * sin(t * 6.2832 / c.ripUs)) : cc;
         if (i > cap) { i = cap; integ = integ > cc ? cc : integ; }
         double out = c.rLoad > 0 ? vb / c.rLoad : 0;
+        if (t < c.holdMs * 1000 && vb > 0) out += vb / 0.02;   // an electronic load holds 0 V at first
+        if (c.sinkMa > 0 && vb > 0) out += c.sinkMa / 1000 * (vb < 0.05 ? vb / 0.05 : 1.0) * (1. + c.sway * sin(t * 6.2832 / 5300.) * sin(t * 6.2832 / 1700.));
         if (c.clampV > 0 && t < c.offMs * 1000 && vb > c.clampV) out += (vb - c.clampV) / 0.2;   // a load in CV
         if (c.shortAtMs >= 0 && t > c.shortAtMs * 1000) out += vb / c.rShort;
         if (i <= 0 && vb > 0) out += 0.009;
@@ -168,6 +171,24 @@ int main()
         CHECK(worst < 90);
     }
     noFold = false;
+    // The output is on and a load draws: it rises as fast as with nothing on the posts (owner, 12-26). A capacitor beside it charges as alone.
+    if (CFG_HW_NOISE_FIX) {
+        noFold = true; int n = 0, fast = 0;
+        for (int nz : {1, 17}) for (uint32_t from : {1000u, 3300u}) for (uint32_t to : {5000u, 12000u}) for (double lim : {300., 1000., 3000.}) for (double part : {0.1, 0.3, 0.5, 0.7}) for (double sway : {0., 0.03}) {
+            noiseMv = nz; Case c = {lim, 0, 0, 20.0, from, to, true, -1}; c.sinkMa = lim * part; c.sway = sway * (c.sinkMa > 300. ? 300. / c.sinkMa : 1.);   // 10 mA at any current, measured
+            const Out x = sim(c, 500), e = sim({lim, 0, 0, 20.0, from, to, true, -1}, 400);
+            n++; fast += x.doneMs > 0 && x.doneMs < e.doneMs + 6;
+            CHECK(x.doneMs > 0 && x.tripMs < 0 && x.overMv < 40);
+        }
+        printf("loads with the output on: %d of %d as fast as with nothing on the posts\n", fast, n);
+        CHECK(fast * 100 >= n * 85);
+        for (uint32_t sd = 1; sd <= 3; sd++) for (double lim : {300., 1000., 3000.}) for (double cd : {330., 1000., 4700.}) for (double ld : {0., 0.3}) for (uint32_t from : {20u, 1000u, 5000u}) {
+            noiseMv = 17; seed0 = sd * 7919u; Case c = {lim, cd, 0, 20.0, from, 9200, true, -1, 0.03}; c.sinkMa = from > 20u ? lim * ld : 0;
+            const Out x = sim(c, 300 + 9 * cd * 1e-3 * 9200 / lim);
+            CHECK(x.doneMs > 0 && x.tripMs < 0 && x.overMv < 90 && x.peakMa - c.sinkMa < 0.125 * (cd + 47) + 60);   // 120 V/s and not more
+        }
+        noFold = false; noiseMv = 1; seed0 = 1;
+    }
     // a load just under the limit must reach the set voltage: the ramp may not rest there
     for (double lim : {1., 5., 20., 100., 1000.}) for (double pct : {70., 76., 80., 90., 97.}) {
         const Out r = sim({lim, 0, 8.0 / (lim / 1000 * pct / 100), 3.0, 300, 8000, true, -1}, lim < 10. ? 6000 : 1500);

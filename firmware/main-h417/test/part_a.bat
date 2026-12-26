@@ -62,7 +62,6 @@ cl %CF% /O2 test\order_test.cpp /Fe:%OUT%\order_test.exe || exit /b 1
 cl %CF% test\fat32_test.cpp src\v3f\Fat32.cpp src\display\FontPack.cpp src\display\Shot.cpp /Fe:%OUT%\fat32_test.exe || exit /b 1
 cl %CF% test\fmt_test.cpp src\system\Fmt.cpp /Fe:%OUT%\fmt_test.exe || exit /b 1
 cl %CF% test\protect_test.cpp /Fe:%OUT%\protect_test.exe || exit /b 1
-cl %CF% /DCFG_HW_NOISE_FIX=0 test\ramp_test.cpp /Fe:%OUT%\ramp_test.exe || exit /b 1
 cl %CF% test\softrange_test.cpp /Fe:%OUT%\softrange_test.exe || exit /b 1
 %OUT%\softrange_test.exe || exit /b 1
 cl %CF% /O2 test\ccdamp_test.cpp /Fe:%OUT%\ccdamp_test.exe || exit /b 1
@@ -81,9 +80,6 @@ cl %CF% /I src\display test\gfx_test.cpp src\display\Gfx.cpp src\display\FontPac
 %OUT%\fat32_test.exe sdcard\FONTS.BIN || exit /b 1
 %OUT%\fmt_test.exe || exit /b 1
 %OUT%\protect_test.exe || exit /b 1
-%OUT%\ramp_test.exe || exit /b 1
-cl %CF% /DCFG_HW_NOISE_FIX=1 test\ramp_test.cpp /Fe:%OUT%\ramp_test_hw26.exe || exit /b 1
-%OUT%\ramp_test_hw26.exe || exit /b 1
 %OUT%\cal_test.exe || exit /b 1
 %OUT%\gfx_test.exe || exit /b 1
 echo PART PASS

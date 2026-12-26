@@ -20,4 +20,6 @@ label.btn2 { display: inline-flex; align-items: center; cursor: pointer; } label
 .lg.gapkey i { width: 12px; height: 3px; background: var(--muted); }
 .lg.gapkey.k1 { color: var(--danger); font-weight: 600; } .lg.gapkey.k1 i { height: 10px; border-top: 4px solid var(--danger); background: color-mix(in srgb, var(--danger) 22%, transparent); }
 .lg.gapkey.k2 i { height: 2px; background: var(--warn); }
+.lg.gapkey.own { cursor: pointer; }
+.lg.gapkey.own i { height: 10px; border-top: 3px solid var(--info); background: color-mix(in srgb, var(--info) 22%, transparent); }
 .scale.off .hnd { background: var(--muted); }

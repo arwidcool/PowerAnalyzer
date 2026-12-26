@@ -23,6 +23,7 @@ import { liveClock } from './clock';
 import { READ_MAX, READ_DEF, clampRead, meanOfLast, voltsOfLast } from './readavg';
 import { KSum } from './pyramid';
 import { lay } from './lay';
+import { addOwn, liveOwn } from './ownspan.ts';
 import { HOLE, markHole, isQuiet, kindOf, mark, rowKind, settle, worse } from './gapkind.ts';
 import { ViewPts } from './viewpts';
 import { LossLog } from './losswatch';
@@ -353,7 +354,7 @@ export async function start(target?: string, again = false): Promise<boolean> {
     if (!l.kept) { // another unit: its times do not line up
       if (rec.peek()) void stopRecording();
       first = -Infinity; base = NaN; viewT = 0; bestNow = bestLast = -Infinity; liveClock.reset();
-      ring.count = 0; ring.head = 0; since.clear(Date.now()); for (const L of levels) L.reset(); for (const p of means) p.reset(); rawFrom = 0; rawKept = null;
+      liveOwn.length = 0; ring.count = 0; ring.head = 0; since.clear(Date.now()); for (const L of levels) L.reset(); for (const p of means) p.reset(); rawFrom = 0; rawKept = null;
       tot.fill(0); cnt.fill(0); prevRange = -1; events.value = []; lossLine = null; lossLog = new LossLog(); (globalThis as { __paLoss?: unknown }).__paLoss = lossLog.all; /* read by the page tests */ totalsSince.value = Date.now();
     }
     linkError.value = null;
@@ -414,7 +415,7 @@ sinks.rows = m => {
       if (!hadData) { hadData = true; if (linkLost.peek()) { linkLost.value = null; showToast('Connected again.', 2500, { kind: 'ok' }); } }
     }
     tot = m.tot; if (tot[9] < counted) wattsTop = NaN; counted = tot[9]; cnt = m.cnt; uncorrected.value = m.unc;
-    rawFrom = m.rawFrom; rawKept = m.rawKept; losses(m); land(m.rows, m.n); points(m); if (m.edges) trigEdges(m.edges); if (m.timed) trigTimed(m.timed); void trigTick();
+    rawFrom = m.rawFrom; rawKept = m.rawKept; losses(m); land(m.rows, m.n); points(m); if (m.own) addOwn(liveOwn, m.own); if (m.edges) trigEdges(m.edges); if (m.timed) trigTimed(m.timed); void trigTick();
   }
   core({ k: 'back', rows: m.rows, vt: m.vt, vy: m.vy }, m.vt && m.vy ? [m.rows.buffer, m.vt.buffer, m.vy.buffer] : [m.rows.buffer]);
 };

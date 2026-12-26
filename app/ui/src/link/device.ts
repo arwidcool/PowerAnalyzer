@@ -40,7 +40,9 @@ export async function deviceLink(host = location.host, socket = plainSocket): Pr
     const no = () => rej(new Error(why));
     ws.onopen = () => res(); ws.onerror = no; setTimeout(no, OPEN_MS);
   });
-  scpiWs.onmessage = e => waiting.shift()?.res(String(e.data));
+  let onChange: (() => void) | null = null;
+  // "!" is no answer: a setting changed (word NOTIFY).
+  scpiWs.onmessage = e => { const a = String(e.data); if (a === '!') onChange?.(); else waiting.shift()?.res(a); };
   // No answer comes any more: whoever waits is told, else the poll would wait for ever.
   const drop = () => { for (const w of waiting.splice(0)) w.rej(new Error('Link lost.')); };
   scpiWs.onclose = drop;
@@ -105,6 +107,7 @@ export async function deviceLink(host = location.host, socket = plainSocket): Pr
       return '';
     },
     onStream(cb) { subs.add(cb); return () => subs.delete(cb); },
+    onChange(cb) { onChange = cb; },
     onLost(cb) { onLost = cb; if (lost) cb(); },
     close() { onLost = null; scpiWs.close(); streamWs?.close(); subs.clear(); drop(); },
   };
@@ -113,6 +116,7 @@ export async function deviceLink(host = location.host, socket = plainSocket): Pr
     // Older firmware refuses the question.
     const caps = await Promise.race([link.scpi('SYST:CAP?').catch(() => ''), new Promise<string>(r => setTimeout(() => r(''), CAPS_MS))]);
     const has = caps.split(',').map(w => w.trim());
+    if (has.includes('NOTIFY')) scpiWs.send('NOTIFY');
     const s = streamWs = socket(`ws://${host}/ws/${has.includes('PACK') ? 'stream6' : has.includes('WSGROUP') ? 'stream5' : 'stream'}`);
     s.onmessage = e => { const b = new Uint8Array(e.data as ArrayBuffer); subs.forEach(cb => cb(b)); };
     s.onlost = () => { lost = true; onLost?.(); };

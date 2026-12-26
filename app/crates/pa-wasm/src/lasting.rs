@@ -147,7 +147,7 @@ mod tests {
     use super::*;
 
     fn pt(t: u64, amps: f64) -> Point {
-        Point { t, amps, volts: 3.0, range: 0, ok: true, skip: false, v_only: false, cause: Default::default(), watts: 0.0 }
+        Point { t, amps, volts: 3.0, range: 0, ok: true, skip: false, v_only: false, cause: Default::default(), own: false, watts: 0.0 }
     }
     fn lost(t: u64) -> Point {
         Point { ok: false, ..pt(t, 0.0) }

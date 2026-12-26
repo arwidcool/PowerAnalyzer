@@ -37,7 +37,7 @@ export type ToCore =
   /** Row buffers to fill again. */
   | { k: 'back'; rows: Float64Array | null; vt: Float64Array | null; vy: Float32Array | null };
 
-export interface Batch { k: 'rows'; id: number; n: number; rows: Float64Array; v: number; vn: number; /** Points were left out before these. */ vcut: boolean; vt: Float64Array | null; vy: Float32Array | null;
+export interface Batch { k: 'rows'; /** state/ownspan.ts */ own: Float64Array | null; id: number; n: number; rows: Float64Array; v: number; vn: number; /** Points were left out before these. */ vcut: boolean; vt: Float64Array | null; vy: Float32Array | null;
   /** Samples lost since the batch before, seen at `t` seconds, and the reader's pauses since then. */
   loss: { t: number; n: number } | null; pauses: Pause[] | null;
   tot: Float64Array; cnt: Float64Array; unc: boolean; bytes: number;

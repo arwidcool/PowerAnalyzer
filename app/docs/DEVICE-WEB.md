@@ -54,6 +54,14 @@ and read-only SCPI queries until the first lets go.
 - USB: a USB network adapter (CDC-NCM, interfaces 1-2 behind an IAD, `src/board/Usb.h` note) so the same pages
   and WebSockets work over the cable. Not started.
 
+## Releases
+
+The page asks GitHub for the newest release every 6 hours and when Help > Check for updates opens. A newer one shows as
+"Update 0.1.2" in the menu bar; one click downloads it, checks every file against `PA.VER` and puts it on the card by the
+update below. A browser may not read files attached to a release, so they lie in the repository under the tag
+`webapp-v<version>`. To make one: raise `version` in `ui/package.json`, build the card folder, then
+`node scripts/release-web.mjs <folder> <repo> <notes file>`. The front panel and the main board are not updated by it.
+
 ## Version
 
 `PA.VER` holds the app version. The desktop app can read it from `http://<unit>/PA.VER` to say which web app the

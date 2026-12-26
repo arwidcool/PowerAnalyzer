@@ -239,16 +239,16 @@ export function InstPanel({ stats, head, winLabel, totals }: { stats: Stats; hea
 
 function StatsTab({ stats, winLabel }: { stats: Stats; winLabel: string }) {
   // What it covers: a selection on the plot, else the whole live record or the shown window (Settings > Display).
-  const ah = unitsAh.value, d = sigFigs.value, scope = statScope.value, sel = mainSel.value?.tab === 0 ? mainSel.value : null;
+  const ah = unitsAh.value, d = sigFigs.value, scope = statScope.value, rec = tabs.value.find(x => x.id === activeTab.value), of = rec?.id ?? 0, sel = mainSel.value?.tab === of ? mainSel.value : null;
   const t = Math.floor(frameTick.value / 15);
   const ext = useMemo(() => {
-    if (!link.value) return null;
-    if (sel) return statsFor(0, sel.t0, sel.t1);
-    const w = scope === 'whole' ? wholeOf(0) : null;
-    return w ? statsFor(0, w[0], w[1]) : null;
-  }, [sel?.t0, sel?.t1, scope, t, !!link.value]);
-  const s = sel || scope === 'whole' ? ext : stats, nd = !link.value || !s;
-  const what = sel ? 'Selection' : scope === 'whole' ? 'Whole' : `Last ${winLabel}`;
+    if (!rec && !link.value) return null;
+    if (sel) return statsFor(of, sel.t0, sel.t1);
+    const w = scope === 'whole' ? wholeOf(of) : rec ? rec.view : null;
+    return w ? statsFor(of, w[0], w[1]) : null;
+  }, [sel?.t0, sel?.t1, scope, rec ? 0 : t, !!link.value, rec, rec?.cap.n]);
+  const s = sel || rec || scope === 'whole' ? ext : stats, nd = (!rec && !link.value) || !s;
+  const what = sel ? 'Selection' : scope === 'whole' ? 'Whole' : rec ? 'Shown' : `Last ${winLabel}`;
   // The time the rows really cover: a window longer than the data, or with gaps, never counts empty time.
   const secs = s ? s.dur : 0;
   const q = (x: number, u: Quantity) => (nd || !isFinite(x) ? '-' : readText(x, u, d, undefined, s!.fine));

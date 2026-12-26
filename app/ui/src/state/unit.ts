@@ -323,11 +323,15 @@ async function readExtPart(n: number, from: number) {
 effect(() => outLog.seen(unit.value.output, nowS(), link.peek()?.id));
 
 /** Twice a second: faults, output and the settings, because the front panel or another program can change them too. */
-let poll = 0 as unknown as ReturnType<typeof setInterval>, polling = false;
+let poll = 0 as unknown as ReturnType<typeof setInterval>, polling = false, again = false;
+/** The unit said that something changed: read at once, and once more when it says so during a read. */
+effect(() => { link.value?.onChange?.(() => { if (polling) again = true; else void pass(); }); });
 export function startPoll() {
   clearInterval(poll);
-  poll = setInterval(async () => {
-    if (!link.value || polling) return;
+  poll = setInterval(() => void pass(), 500);
+}
+async function pass() {
+    if (!link.peek() || polling) return;
     polling = true;
     const from = sent;
     try {
@@ -355,8 +359,10 @@ export function startPoll() {
       const n: typeof u = { ...u, faults: f, ...got };
       if ((Object.keys(n) as (keyof typeof n)[]).some(k => n[k] !== u[k])) unit.value = n;
       await readExtPart(counts ? 99 : 3, from);
-    } finally { polling = false; }
-  }, 500);
+    } finally {
+      polling = false;
+      if (again) { again = false; setTimeout(() => void pass(), 50); }
+    }
 }
 
 function refused(e: unknown, cmd: string) {

@@ -746,6 +746,36 @@ void state()
     hid  = Settings::get().hide;
 }
 
+/* Every setting an app shows and state() does not count, a few a step: all of them within 80 ms. The relays at once.
+ * The battery's charge moves by itself and is no setting. */
+void watch()
+{
+    constexpr uint8_t kPars = (uint8_t)ScpiDev::Par::LimitDelay + 1u, kStep = 4u;
+    static uint32_t   was[kPars], relays;
+    static uint8_t    at;
+    static bool       have;
+    bool              moved = false;
+    for (uint8_t i = 0u; i < kStep; i++) {
+        const ScpiDev::Par p = (ScpiDev::Par)at;
+        if (p != ScpiDev::Par::BattSoc) {
+            const uint32_t v = ScpiDev::get(p);
+            moved |= have && v != was[at];
+            was[at] = v;
+        }
+        if (++at == kPars) {
+            at   = 0u;
+            have = true;
+            break;
+        }
+    }
+    const uint32_t r = (Relay::k1Closed() ? 1u : 0u) | (Relay::discharging() ? 2u : 0u) | (Cal::refOn() ? 4u : 0u) | ((uint32_t)ScpiDev::out() << 4);
+    moved |= r != relays;
+    relays = r;
+    if (moved) {
+        s_changes++;
+    }
+}
+
 void publish()
 {
     SharedUi      &u   = *s_ui;
@@ -892,6 +922,7 @@ void task()
     }
     s_stepAt = millis();
     settings();
+    watch();
     if (s_ui == nullptr && !attach()) {
         return;
     }

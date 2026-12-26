@@ -67,7 +67,8 @@ public:
     static void     modeLimit(uint16_t isetCode, uint32_t ua);   /* a step's current limit, isetCodeUa(ua) */
     static uint16_t codeForUv(uint32_t uv);                 /* codeForMv in uV */
     static uint16_t isetCodeUa(uint32_t ua);                /* what isetSetUa sends */
-    static void     isetCap(uint32_t ma);   /* F22: no more than this, the set limit is kept. 0xFFFFFFFF: no cap */
+    static void     isetStart(bool hold);   /* true: the limit at 0 while K1 closes at 0 V. false: up to the set limit in 1 ms */
+    static void     isetCap(uint32_t ma, bool soft = false);   /* soft: down over 1 ms, no protection. F22: no more than this, the set limit is kept. 0xFFFFFFFF: no cap */
 
     static const Console::Cmd cmds[];
     static const uint8_t      kCmdCount;

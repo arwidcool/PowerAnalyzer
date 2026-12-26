@@ -276,7 +276,7 @@ impl Reducer {
         let mut b = Block { t: a.t0, gaps: a.gaps, n: a.n, ok: a.ok, v_only: a.v_only, lost: a.lost, skipped: a.skipped, unmeasured: a.unmeasured, cause: a.cause, range: a.range, fill_a: a.fill_a.get(), fill_w: a.fill_w.get(), ..Default::default() };
         match self.mode {
             AvgMode::Off => {
-                let f = a.first.unwrap_or(Point { t: a.t0, amps: 0.0, volts: 0.0, range: 0, ok: false, skip: false, v_only: false, cause: Default::default(), watts: 0.0 });
+                let f = a.first.unwrap_or(Point { t: a.t0, amps: 0.0, volts: 0.0, range: 0, ok: false, skip: false, v_only: false, cause: Default::default(), own: false, watts: 0.0 });
                 (b.fill_a, b.fill_w) = if f.skip { (f.amps, f.watts) } else { (0.0, 0.0) };
                 let f = if f.skip { Point { amps: 0.0, ..f } } else { f };
                 b.amps = f.amps;
@@ -328,7 +328,7 @@ mod tests {
     use super::*;
 
     fn pt(t: u64, a: f64, ok: bool) -> Point {
-        Point { t, amps: a, volts: 1.0, range: 0, ok, skip: false, v_only: false, cause: Default::default(), watts: 0.0 }
+        Point { t, amps: a, volts: 1.0, range: 0, ok, skip: false, v_only: false, cause: Default::default(), own: false, watts: 0.0 }
     }
 
     #[test]
@@ -361,7 +361,7 @@ mod tests {
         assert_eq!((out[0].amps_min, out[0].amps_max), (1.0, 10.0));
         assert_eq!(out[1].gaps, 1);
         let mut r = Reducer::new(200_000, AvgMode::MinMax); // factor 2
-        let mut q = Point { t: 0, amps: 1.0, volts: 1.0, range: 0, ok: true, skip: false, v_only: false, cause: Default::default(), watts: 0.0 };
+        let mut q = Point { t: 0, amps: 1.0, volts: 1.0, range: 0, ok: true, skip: false, v_only: false, cause: Default::default(), own: false, watts: 0.0 };
         r.push(&q, &mut out);
         q.range = 2;
         r.push(&q, &mut out);
@@ -375,7 +375,7 @@ mod tests {
             .map(|t| {
                 let x = t as f64;
                 let ok = !(t == 5 || t == 6 || t == 7 || (20..23).contains(&t)); // blocks of 4: 1, 1(+), 2 gaps...
-                Point { t, amps: 0.001 * (1.0 + (x * 0.7).sin() * 0.9) + x * 1e-4, volts: 3.0 + (x * 0.7).sin() * 1.5 + x * 0.01, range: 0, ok, skip: false, v_only: false, cause: Default::default(), watts: 0.0 }
+                Point { t, amps: 0.001 * (1.0 + (x * 0.7).sin() * 0.9) + x * 1e-4, volts: 3.0 + (x * 0.7).sin() * 1.5 + x * 0.01, range: 0, ok, skip: false, v_only: false, cause: Default::default(), own: false, watts: 0.0 }
             })
             .collect()
     }
@@ -446,11 +446,11 @@ mod tests {
     fn one_sample_empty_and_all_gaps() {
         let mut g = Agg::new();
         assert!(g.mean_watts().is_none());
-        g.add_point(&Point { t: 0, amps: 0.5, volts: 4.0, range: 1, ok: true, skip: false, v_only: false, cause: Default::default(), watts: 0.0 });
+        g.add_point(&Point { t: 0, amps: 0.5, volts: 4.0, range: 1, ok: true, skip: false, v_only: false, cause: Default::default(), own: false, watts: 0.0 });
         assert_eq!(g.mean_watts(), Some(2.0));
         assert_eq!((g.pmin, g.pmax), (2.0, 2.0));
         let mut g = Agg::new();
-        g.add_point(&Point { t: 0, amps: 9.0, volts: 9.0, range: 0, ok: false, skip: false, v_only: false, cause: Default::default(), watts: 0.0 });
+        g.add_point(&Point { t: 0, amps: 9.0, volts: 9.0, range: 0, ok: false, skip: false, v_only: false, cause: Default::default(), own: false, watts: 0.0 });
         assert!(g.mean_watts().is_none());
         assert_eq!(g.gaps, 1);
         // A block with only gaps adds nothing and is counted.

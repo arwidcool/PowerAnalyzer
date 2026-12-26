@@ -66,6 +66,7 @@ inline void setCorr(Hdr &h, int32_t corrNa, int32_t g24, bool move, uint8_t mark
 {
     h.flags  = (uint16_t)(h.flags | kCorr | (move ? (uint32_t)kMove : 0u) | (marks & StreamCorr::kSloped ? (uint32_t)kSlope : 0u) |
                           (marks & StreamCorr::kAway ? (uint32_t)kAway : 0u));
+    h.lag    = (uint8_t)(h.lag | (marks & StreamCorr::kStart ? StreamCorr::kLagStart : 0u) | (marks & StreamCorr::kOpen ? StreamCorr::kLagOpen : 0u));
     h.corrNa = corrNa;
     h.ends   = e;
     h.g24[0] = (uint8_t)g24;

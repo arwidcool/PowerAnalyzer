@@ -31,7 +31,9 @@ constexpr uint16_t kFlag  = 0x40u;    /* in Usb::Hdr.flags: the fields are valid
 constexpr uint16_t kMoveFlag = 0x80u; /* ... and a setpoint move is in the frame */
 constexpr uint16_t kSlopeFlag = 0x08u; /* C dV/dt is still in the current */
 constexpr uint16_t kAwayFlag = 0x04u;  /* OUT+ is not at the posts */
-constexpr uint8_t  kSloped = 1u, kAway = 2u;   /* the marks of a step */
+constexpr uint8_t  kSloped = 1u, kAway = 2u, kStart = 4u, kOpen = 8u;   /* the marks of a step */
+constexpr uint8_t  kLagStart = 0x40u;   /* in Usb::Hdr.lag: a start, our own capacitor charges to the set voltage */
+constexpr uint8_t  kLagOpen  = 0x20u;   /* ... and the relay has no contact yet: voltage and current are our own capacitor's alone */
 constexpr uint32_t kShift = 11u;      /* 2048 samples in a frame */
 constexpr uint32_t kCount = 1u << kShift;
 constexpr uint32_t kRing  = 32u;      /* steps kept: 32 ms, the sample rings hold 20.5 ms */

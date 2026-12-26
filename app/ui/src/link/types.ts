@@ -18,6 +18,8 @@ export interface Link {
   scpi(line: string): Promise<string>;
   /** Raw PAS1 stream bytes, any chunk size. Returns a stop function. */
   onStream(cb: (bytes: Uint8Array) => void): () => void;
+  /** Runs when the unit says that a setting changed, at its front panel or by another program. */
+  onChange?(cb: () => void): void;
   /** Runs when the stream stops coming, judged where the bytes arrive. */
   onLost?(cb: () => void): void;
   close(): void;

@@ -311,7 +311,7 @@ mod tests {
                 let x = t as f64 / 4e5;
                 r = r.wrapping_mul(1664525).wrapping_add(1013904223);
                 s.volt(t, v(x) + ((r >> 16) as f64 / 65536.0 - 0.5) * 2e-3);
-                new.push(Point { t, amps: i(x), volts: 0.0, range: 0, ok: true, skip: false, v_only: false, cause: Default::default(), watts: 0.0 });
+                new.push(Point { t, amps: i(x), volts: 0.0, range: 0, ok: true, skip: false, v_only: false, cause: Default::default(), own: false, watts: 0.0 });
             }
             s.take_off(&mut held, 47e-6 / C_TIME, false, |_| false);
             out.extend(held.iter().map(|p: &Point| p.amps));
@@ -378,7 +378,7 @@ mod tests {
                         if t == at + 4 {
                             s.cut(at - 1, t, false);
                         }
-                        new.push(Point { t, amps: load, volts: 13.49, range: (t < at) as u8, ok, skip: !ok, v_only: false, cause: Default::default(), watts: 0.0 });
+                        new.push(Point { t, amps: load, volts: 13.49, range: (t < at) as u8, ok, skip: !ok, v_only: false, cause: Default::default(), own: false, watts: 0.0 });
                     }
                     s.take_off(&mut held, 47e-6, false, |_| false);
                     out.append(&mut held);
@@ -400,7 +400,7 @@ mod tests {
             let mut p = Vec::new();
             for t in 0..2048u64 {
                 s.volt(t, 5.0 + t as f64 * 1e-3 + if t >= 1000 { 25e-3 } else { 0.0 });
-                p.push(Point { t, amps: 0.0, volts: 5.0, range: (t >= 1000) as u8, ok: true, skip: false, v_only: false, cause: Default::default(), watts: 0.0 });
+                p.push(Point { t, amps: 0.0, volts: 5.0, range: (t >= 1000) as u8, ok: true, skip: false, v_only: false, cause: Default::default(), own: false, watts: 0.0 });
             }
             if change {
                 s.walls(vec![999]);
@@ -428,7 +428,7 @@ mod tests {
                     if t == at + 2 {
                         s.walls(vec![at - 1]);
                     }
-                    new.push(Point { t, amps: 0.4e-3, volts: 5.0, range: (t >= at) as u8, ok, skip: !ok, v_only: false, cause: Default::default(), watts: 0.0 });
+                    new.push(Point { t, amps: 0.4e-3, volts: 5.0, range: (t >= at) as u8, ok, skip: !ok, v_only: false, cause: Default::default(), own: false, watts: 0.0 });
                 }
                 s.take_off(&mut held, 47e-6, false, |_| false);
                 out.append(&mut held);
@@ -446,7 +446,7 @@ mod tests {
         let mut p = Vec::new();
         for t in 0..1024u64 {
             s.volt(t, 5.0 + if t >= 406 { 50e-3 - (t - 406) as f64 * 0.6e-3 } else { 0.0 });
-            p.push(Point { t, amps: 40e-3, volts: 5.0, range: if (400..405).contains(&t) { 1 } else { 2 }, ok: t != 405, skip: t == 405, v_only: false, cause: Default::default(), watts: 0.0 });
+            p.push(Point { t, amps: 40e-3, volts: 5.0, range: if (400..405).contains(&t) { 1 } else { 2 }, ok: t != 405, skip: t == 405, v_only: false, cause: Default::default(), own: false, watts: 0.0 });
         }
         s.cut(399, 400, false);
         s.walls(vec![404]);
@@ -463,7 +463,7 @@ mod tests {
         for t in 0..1024u64 {
             let jump = [400u64, 424].iter().filter(|&&a| t >= a).count() as f64 * 3e-3;
             s.volt(t, 5.0 + 20.0 * t as f64 / 4e5 + jump);
-            p.push(Point { t, amps: 47e-6 * 20.0 * C_TIME, volts: 5.0, range: 0, ok: true, skip: false, v_only: false, cause: Default::default(), watts: 0.0 });
+            p.push(Point { t, amps: 47e-6 * 20.0 * C_TIME, volts: 5.0, range: 0, ok: true, skip: false, v_only: false, cause: Default::default(), own: false, watts: 0.0 });
         }
         s.cut(399, 400, false);
         s.cut(423, 424, false);
@@ -497,7 +497,7 @@ mod tests {
                         *l += (g - *l) / 4e5 / p.0;
                     }
                     s.volt(t, v);
-                    new.push(Point { t, amps: 2e-3 + 46e-6 * in_move(v, g, &l), volts: v, range: 1, ok: true, skip: false, v_only: false, cause: Default::default(), watts: 0.0 });
+                    new.push(Point { t, amps: 2e-3 + 46e-6 * in_move(v, g, &l), volts: v, range: 1, ok: true, skip: false, v_only: false, cause: Default::default(), own: false, watts: 0.0 });
                 }
                 s.take_off(&mut held, 46e-6, (7..14).contains(&f), |_| false);
                 out.append(&mut held);
@@ -516,7 +516,7 @@ mod tests {
             let mut out = Vec::new();
             for f in 0..80u64 {
                 let mut p: Vec<Point> = (f * 1024..(f + 1) * 1024)
-                    .map(|t| Point { t, amps: 0.0, volts: 5.0, range: 0, ok: true, skip: false, v_only: false, cause: Default::default(), watts: 0.0 })
+                    .map(|t| Point { t, amps: 0.0, volts: 5.0, range: 0, ok: true, skip: false, v_only: false, cause: Default::default(), own: false, watts: 0.0 })
                     .collect();
                 p.iter().for_each(|p| s.volt(p.t, 5.0 + (p.t as f64 / 900.0).sin() * 1e-3));
                 s.take_off(&mut p, 46e-6, mark && f < 20, |_| false);
@@ -544,7 +544,7 @@ mod tests {
                     let at = t as f64 - 92.0 * 1024.0 - 500.0;
                     let v = 5.0 + ((r >> 16) as f64 / 65536.0 - 0.5) * size + if at.abs() < 20.0 { -at * bump } else { 0.0 } + ramp * (at / 100.0).clamp(0.0, 1.0);
                     s.volt(t, v);
-                    new.push(Point { t, amps: 0.0, volts: 5.0, range: 0, ok: true, skip: false, v_only: false, cause: Default::default(), watts: 0.0 });
+                    new.push(Point { t, amps: 0.0, volts: 5.0, range: 0, ok: true, skip: false, v_only: false, cause: Default::default(), own: false, watts: 0.0 });
                 }
                 s.take_off(&mut held, 46e-6, false, |_| false);
                 out.append(&mut held);

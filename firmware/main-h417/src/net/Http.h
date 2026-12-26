@@ -7,6 +7,7 @@
  *                          Content type from the extension; anything that is not an app file: 404.
  *                          Cache-Control: no-cache, except a request with "?v=" (its address changes with its content).
  *   GET /ws/scpi           WebSocket, text: one SCPI line per message, one answer message per query (net/Scpi).
+ *                          After the message NOTIFY the unit sends "!" by itself when a setting changed.
  *                          The first page that opens it drives the unit; a later one runs queries only (-203 for the
  *                          rest) until the driver lets go. A HiSLIP lock holds every page, as it holds port 5025.
  *   GET /ws/stream         WebSocket, binary: PAS1 frames exactly as on port 5026, one frame a message.

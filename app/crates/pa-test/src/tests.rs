@@ -6,7 +6,7 @@ use std::io::{BufRead, BufReader};
 use std::net::TcpListener;
 
 fn pt(t: u64, amps: f64) -> Point {
-    Point { t, amps, volts: 3.3, range: 0, ok: true, skip: false, v_only: false, cause: Default::default(), watts: 0.0 }
+    Point { t, amps, volts: 3.3, range: 0, ok: true, skip: false, v_only: false, cause: Default::default(), own: false, watts: 0.0 }
 }
 fn lost(t: u64) -> Point {
     Point { ok: false, ..pt(t, 0.0) }
@@ -96,7 +96,7 @@ fn lost_samples_never_pass() {
 
 #[test]
 fn samples_not_measured_fail_nothing_and_count_as_time() {
-    let none = |t: usize| Point { ok: false, skip: true, cause: pa_dsp::pair::Cause::Unmeasured, watts: 0.033, ..pt(t as u64, 0.01) };
+    let none = |t: usize| Point { ok: false, skip: true, cause: pa_dsp::pair::Cause::Unmeasured, own: false, watts: 0.033, ..pt(t as u64, 0.01) };
     let mut d: Vec<Point> = (0..400_000).map(|t| if t % 4000 == 2015 { none(t) } else { pt(t as u64, 0.01) }).collect();
     let checks = r#"{"measure":"mean","max":1},{"measure":"peak","max":1},{"measure":"charge","min":"9.9999 mC","max":"10.0001 mC"},{"measure":"energy","min":"32.9999 mJ","max":"33.0001 mJ"}"#;
     assert!(run(checks, &d, None).iter().all(|l| l.verdict == Verdict::Pass));

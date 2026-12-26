@@ -11,6 +11,9 @@ export const logI = signal(false), hold = signal(false);
 export const liveCursors = signal<[number | null, number | null]>([null, null]);
 export const cursorMode = signal(false);
 export const win = signal(clampWin(parseFloat(localStorage.getItem(WIN_KEY) ?? '') || 2));
+/** The marks of the internal capacitor are drawn (state/ownspan.ts). */
+export const ownOn = signal(localStorage.getItem('pa.ownMarks') !== '0');
+export function setOwn(on: boolean) { ownOn.value = on; try { localStorage.setItem('pa.ownMarks', on ? '1' : '0'); } catch { /* session only */ } }
 /** Bottom dock tab shown. */
 export type DockTab = 'Pulses' | 'Checks' | 'Logic' | 'Trigger' | 'Captures' | 'Histogram' | 'Math' | 'Measure' | 'Spectrum' | 'Hardware' | 'Log' | 'Console' | 'Faults' | 'Activity';
 export const DOCK_TABS: DockTab[] = ['Pulses', 'Checks', 'Logic', 'Trigger', 'Captures', 'Histogram', 'Math', 'Measure', 'Spectrum', 'Hardware', 'Log', 'Console', 'Faults', 'Activity'];

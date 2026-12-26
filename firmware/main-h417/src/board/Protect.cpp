@@ -173,7 +173,8 @@ void powerSample(uint32_t dtUs, uint32_t ma)
     }
     const bool     was = Protect::powerLimited();
     const uint32_t cap = s_power.sample(dtUs, ma, mv, Setpoints::setLimitMa(), s_powerMw);
-    Setpoints::isetCap(LimitMode::cap(cap));
+    const uint32_t low = LimitMode::cap(cap);
+    Setpoints::isetCap(low, low < cap);
     Watchdog::powerOk();   /* only here: fresh current, fresh voltage, limit written */
     if (!was && Protect::powerLimited()) {
         s_powerHits++;

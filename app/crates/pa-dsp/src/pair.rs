@@ -20,7 +20,7 @@ use crate::kick::Kick;
 use crate::lowmid::LowMid;
 use crate::order::Order;
 use crate::slope::{share, Slope};
-use pa_proto::{Channel, Frame, SampleState, F_AWAY, F_CORR, F_MOVE, LAG_FIXED};
+use pa_proto::{Channel, Frame, SampleState, F_AWAY, F_CORR, F_MOVE, LAG_FIXED, LAG_OPEN, LAG_START};
 
 /// Why a point has no value.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -52,6 +52,8 @@ pub struct Point {
     pub v_only: bool,
     /// With `ok` false: why.
     pub cause: Cause,
+    /// A start before the relay has contact: a value of the unit's own capacitor, no part of the totals.
+    pub own: bool,
     /// With `skip`: the power for the energy. Else 0, the power is `amps` times `volts`.
     pub watts: f64,
 }
@@ -198,7 +200,13 @@ pub struct Pairer {
     breaks: Vec<usize>,
     /// First and last point of the frames with OUT+ away from the posts, and whether the newest point given is in one.
     away: Vec<(u64, u64)>,
+    /// Starts of the output until the set voltage, until taken. `starts`: the part before the relay has contact, for the points
+    /// still held.
+    own: Vec<(u64, u64)>,
+    starts: Vec<(u64, u64)>,
     pub(crate) parts: crate::order::Parts,
+    /// Points whose current ran out of the lower end of LOW or MID, in order: more flows back than the range reads.
+    pub(crate) below: Vec<u64>,
     was_away: bool,
 }
 
@@ -294,6 +302,7 @@ impl Pairer {
         self.lowmid.clear();
         self.order.clear();
         self.parts.clear();
+        self.below.clear();
         self.edge.clear();
         self.newest = None;
         self.away.clear();
@@ -371,6 +380,16 @@ impl Pairer {
     /// The held points are finished: `volts` was OUT+ until here, from here on it is what the posts have.
     fn hand_out(&mut self, out: &mut Vec<Point>) {
         self.parts.share(&mut self.held);
+        // Shown as 0, never as a hole (owner 12-26). The last step: nothing before it takes the 0 for a reading.
+        if let Some(last) = self.held.last().map(|p| p.t).filter(|_| !self.below.is_empty()) {
+            for p in self.held.iter_mut().filter(|p| p.v_only) {
+                if self.below.binary_search(&p.t).is_ok() {
+                    (p.amps, p.ok, p.v_only) = (0.0, true, false);
+                    self.gap_points -= 1;
+                }
+            }
+            self.below.retain(|&t| t > last);
+        }
         if let Some(first) = self.held.first().map(|p| p.t).filter(|_| self.was_away || !self.away.is_empty()) {
             for (k, p) in self.held.iter_mut().enumerate() {
                 let away = self.away.iter().any(|a| (a.0..=a.1).contains(&p.t));
@@ -389,7 +408,19 @@ impl Pairer {
             }
             self.away.retain(|a| a.1 >= first);
         }
+        if let Some(last) = self.held.last().map(|p| p.t).filter(|_| !self.starts.is_empty()) {
+            for p in self.held.iter_mut() {
+                p.own = self.starts.iter().any(|s| (s.0..=s.1).contains(&p.t));
+            }
+            self.starts.retain(|s| s.1 > last);
+        }
         out.append(&mut self.held);
+    }
+
+    /// First and last point of each start of the output, since the last call: the unit's own capacitor charges to the set
+    /// voltage. A start that goes on comes in pieces that touch.
+    pub fn take_own(&mut self) -> Vec<(u64, u64)> {
+        std::mem::take(&mut self.own)
     }
 
     /// Times of the frame about to be read: of its first point, lost ones included, and of its first pair of samples.
@@ -465,9 +496,11 @@ impl Pairer {
             self.run = Some(f.hdr.run);
             self.agg = 0;
             self.last_v = None;
+            self.below.clear();
             self.parts.clear();
             self.order.clear();
             self.away.clear();
+            self.starts.clear();
         }
         let n = f.hdr.count as usize;
         if n == 0 {
@@ -486,6 +519,16 @@ impl Pairer {
         }
         if f.hdr.flags & F_AWAY != 0 {
             self.away.push((from / POINT, self.agg.saturating_sub(1) / POINT));
+        }
+        if f.hdr.lag & LAG_START != 0 {
+            let s = (from / POINT, self.agg.saturating_sub(1) / POINT);
+            if f.hdr.lag & LAG_OPEN != 0 {
+                self.starts.push(s);
+            }
+            match self.own.last_mut() {
+                Some(l) if s.0 <= l.1 + 2 && s.0 >= l.0 => l.1 = s.1,
+                _ => self.own.push(s),
+            }
         }
         self.new_move = f.hdr.flags & F_MOVE != 0;
         self.flush_held(out);
@@ -509,7 +552,7 @@ impl Pairer {
         let out_s = n.saturating_sub(HOLE_MAX).div_ceil(HOLE_STEP) * HOLE_STEP;
         for k in 0..n - out_s {
             let t = from + k + if k >= HOLE_STEP / 2 { out_s } else { 0 };
-            new.push(Point { t, amps: 0.0, volts: 0.0, range: 0, ok: false, skip: false, v_only: false, cause: Cause::Lost, watts: 0.0 });
+            new.push(Point { t, amps: 0.0, volts: 0.0, range: 0, ok: false, skip: false, v_only: false, cause: Cause::Lost, own: false, watts: 0.0 });
         }
         self.gap_points += n;
         self.order.next = Some(self.agg / POINT).max(self.order.next);
@@ -565,7 +608,7 @@ impl Pairer {
                 agg += 2 * out_s;
                 self.gap_points += out_s;
             }
-            new.push(Point { t: agg / 2, amps: 0.0, volts: 0.0, range: 0, ok: false, skip: false, v_only: false, cause: Cause::Lost, watts: 0.0 });
+            new.push(Point { t: agg / 2, amps: 0.0, volts: 0.0, range: 0, ok: false, skip: false, v_only: false, cause: Cause::Lost, own: false, watts: 0.0 });
             agg += 2;
             self.gap_points += 1;
         }
@@ -583,7 +626,7 @@ impl Pairer {
             };
             for _ in 0..pause(f.hdr.first, f.flags, k) {
                 if agg % 2 == cur {
-                    new.push(Point { t: agg / 2, amps: 0.0, volts: self.last_v.unwrap_or(0.0), range: 0, ok: false, skip: true, v_only: false, cause: Cause::Skipped, watts: 0.0 });
+                    new.push(Point { t: agg / 2, amps: 0.0, volts: self.last_v.unwrap_or(0.0), range: 0, ok: false, skip: true, v_only: false, cause: Cause::Skipped, own: false, watts: 0.0 });
                 }
                 agg += 1;
             }
@@ -615,6 +658,9 @@ impl Pairer {
                     let early = st == SampleState::Valid && (self.last_v.is_none() || self.v_old);
                     // Drops come after the pause of the ADC while the DAC on its bus is set, 3 samples in 100 us of a move.
                     let v_only = st == SampleState::Valid && self.last_v.is_some() && !self.v_old && none;
+                    if v_only && !self.conv.cal.no_current {
+                        self.below.push(t);
+                    }
                     let cause = match st {
                         SampleState::Valid if self.last_v.is_some() && self.v_old => self.v_cause,
                         _ => cause_of(st),
@@ -624,14 +670,14 @@ impl Pairer {
                     if !ok && !skip {
                         self.gap_points += 1;
                     }
-                    new.push(Point { t, amps, volts: self.last_v.unwrap_or(0.0), range, ok, skip, v_only, cause, watts: 0.0 });
+                    new.push(Point { t, amps, volts: self.last_v.unwrap_or(0.0), range, ok, skip, v_only, cause, own: false, watts: 0.0 });
                 }
                 Channel::Other(_) => {
                     if self.cur_slot == Some(slot) {
                         self.skips += 1;
                         let skip = self.skips <= SKIP_MAX;
                         self.gap_points += !skip as u64;
-                        new.push(Point { t, amps: 0.0, volts: self.last_v.unwrap_or(0.0), range: 0, ok: false, skip, v_only: false, cause: Cause::Unmeasured, watts: 0.0 });
+                        new.push(Point { t, amps: 0.0, volts: self.last_v.unwrap_or(0.0), range: 0, ok: false, skip, v_only: false, cause: Cause::Unmeasured, own: false, watts: 0.0 });
                     } else {
                         self.v_old = true;
                         self.v_cause = Cause::Unmeasured;
@@ -678,6 +724,36 @@ mod tests {
         }
     }
 
+    /// A start, frames 5 to 8 of 14, the relay open in 5 and 6: told once, only those two are the capacitor's alone, every value as
+    /// measured.
+    #[test]
+    fn a_start_is_told_and_keeps_its_values() {
+        let n = 2048usize;
+        let run = |mark: bool| {
+            let (mut d, mut p, mut out, mut ends) = (Decoder::new(), Pairer::default(), Vec::new(), Vec::new());
+            for q in 0..14u32 {
+                let codes: Vec<u16> = (0..n).map(|k| if k % 2 == 1 { 20_000 } else { 30_000 + (k % 50) as u16 }).collect();
+                let fl: Vec<u8> = (0..n).map(|k| if k % 2 == 1 { 3 } else { 0 }).collect();
+                let lag = if mark && (5..9).contains(&q) { LAG_START | if q < 7 { LAG_OPEN } else { 0 } } else { 0 };
+                d.feed(&encode_frame(&Header { seq: q, first: q * n as u32, sps: 800_000, lag, ..Default::default() }, &codes, &fl));
+            }
+            while let Some(f) = d.next_frame() {
+                ends.push(p.data_time(&f.hdr) / POINT);
+                p.push_frame(&f, &mut out);
+            }
+            p.flush(&mut out);
+            (out, p.take_own(), ends[5], ends[7], ends[9])
+        };
+        let (a, none, from, open, to) = run(false);
+        let (b, own, ..) = run(true);
+        assert!(none.is_empty());
+        assert_eq!(own, vec![(from, to - 1)]);
+        for (x, y) in a.iter().zip(&b) {
+            assert_eq!((x.t, x.amps.to_bits(), x.volts.to_bits(), x.ok), (y.t, y.amps.to_bits(), y.volts.to_bits(), y.ok));
+            assert_eq!(y.own, y.t >= from && y.t < open, "{}", y.t);
+        }
+    }
+
     /// Frames 5 to 8 of 14 marked as away from the posts, in both sample orders, with short pauses at both edges: 0 V in them and
     /// 0 A, nothing else changed. Without the mark: the same points as ever.
     #[test]
@@ -699,6 +775,7 @@ mod tests {
                     p.push_frame(&f, &mut out);
                 }
                 p.flush(&mut out);
+                assert!(p.take_own().is_empty()); // behind the open relay, and no start
                 (out, ends[5], ends[9], p.gap_points)
             };
             let (a, from, to, gaps) = run(false);
@@ -753,7 +830,7 @@ mod tests {
                 p.flush(&mut out);
                 *out.last().unwrap()
             };
-            let mut q = Point { t: 0, amps: 0.0, volts: 0.0, range: 0, ok: false, skip: false, v_only: false, cause: Cause::Lost, watts: 0.0 };
+            let mut q = Point { t: 0, amps: 0.0, volts: 0.0, range: 0, ok: false, skip: false, v_only: false, cause: Cause::Lost, own: false, watts: 0.0 };
             for seq in 0..13u32 {
                 assert!(!p.conv.cal.corrected);
                 q = push(&mut p, seq, (o[0] - cap) as i32, true);
@@ -778,6 +855,31 @@ mod tests {
             }
             let q3 = push(&mut p, 217, 0, false);
             assert!(!p.conv.cal.corrected && (q3.amps - x).abs() < 1e-15);
+        }
+    }
+
+    /// More flows back than LOW or MID reads: 0, in time and in charge, never a hole (owner 12-26). The voltage stays. HIGH has no such end.
+    #[test]
+    fn current_below_the_range_is_zero() {
+        for (r, code_i, want) in [(0usize, 40u16, Some(0.0)), (1, 0, Some(0.0)), (0, 2_000, None), (2, 40, None)] {
+            let mut p = Pairer::default();
+            let mut out = Vec::new();
+            let mut d = Decoder::new();
+            for seq in 0..40u32 {
+                let h = Header { seq, flags: F_CORR | r as u16, ..Default::default() };
+                let code = if seq < 20 { 2_000 } else { code_i };
+                d.feed(&encode_frame(&h, &[20_000, code], &[3, r as u8]));
+                p.push_frame(&d.next_frame().unwrap(), &mut out);
+            }
+            p.flush(&mut out);
+            assert_eq!(out.len(), 40);
+            assert!(out[13..].iter().all(|q| q.ok && !q.v_only && q.volts > 1.0), "{r} {code_i}");
+            assert_eq!(p.gap_points, out.iter().filter(|q| !q.ok && !q.skip).count() as u64);
+            if let Some(w) = want {
+                assert!(out[21..].iter().all(|q| q.amps == w), "{r} {code_i}");
+            } else {
+                assert!(out[21..].iter().all(|q| q.amps != 0.0));
+            }
         }
     }
 

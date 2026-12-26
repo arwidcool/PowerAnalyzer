@@ -15,6 +15,8 @@ void        task();
 const char *on();                  /* nullptr = started */
 void        off();
 St          state();
+bool        lifting();             /* a start until OUT+ is at the set voltage: our own capacitor charges, behind the relay first, then with what is on the posts */
+bool        behindRelay();         /* a start: the output is up, its relay has no contact yet. Only our own capacitor hangs on it */
 const char *why();                 /* why it went off or did not come on, nullptr = told to */
 const char *setMv(uint32_t mv);
 const char *setUa(uint32_t ua);

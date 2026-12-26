@@ -205,7 +205,7 @@ mod tests {
         for t in 0..400u64 {
             let r = (200..back).contains(&t) as u8;
             k.current(t, r, Some(low(t)));
-            p.push(Point { t, amps: load, volts: 5.0, range: r, ok: true, skip: false, v_only: false, cause: Default::default(), watts: 0.0 });
+            p.push(Point { t, amps: load, volts: 5.0, range: r, ok: true, skip: false, v_only: false, cause: Default::default(), own: false, watts: 0.0 });
         }
         let (a, b) = p.split_at_mut(207); // in two parts, as frames come
         k.take_off(a, &(0..0));
@@ -250,7 +250,7 @@ mod tests {
                 for t in 0..700u64 {
                     k.volt(t, *v + if t >= 300 { rise } else { 0.0 });
                     k.current(t, (t >= 200) as u8, Some(NEAR_LOW));
-                    p.push(Point { t, amps: load, volts: *v, range: (t >= 200) as u8, ok: true, skip: false, v_only: false, cause: Default::default(), watts: 0.0 });
+                    p.push(Point { t, amps: load, volts: *v, range: (t >= 200) as u8, ok: true, skip: false, v_only: false, cause: Default::default(), own: false, watts: 0.0 });
                 }
                 k.take_off(&mut p, &(0..0));
                 for q in &p {

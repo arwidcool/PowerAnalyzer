@@ -9,6 +9,7 @@ import { SPS } from './stream';
 import { isoAt, tabWall } from './clock';
 import { relMarks } from './marks';
 import { cutOff, readOff } from './outlog';
+import { cutOwn } from './ownspan.ts';
 import { FrameCutter, headLen, downRows, sliceRows, ROW_BYTES, type CropInfo } from './cropmath';
 import { reviewSpan } from './selspan';
 import { push } from './history';
@@ -20,7 +21,7 @@ import type { Rows } from './pyramid';
 export const RATES = [{ rate: 100000, label: '100 k', tag: '100k' }, { rate: 10000, label: '10 k', tag: '10k' }, { rate: 1000, label: '1 k', tag: '1k' }, { rate: 100, label: '100', tag: '100Hz' }];
 
 const cutTo = (v: unknown, c: Capture, a: number, b: number) => { const l = readOff(v); return l ? cutOff(l, a - c.t0, b - c.t0) : undefined; };
-const offOf = (c: Capture, a: number, b: number) => ({ outOff: cutTo(c.header?.outOff, c, a, b) });
+const offOf = (c: Capture, a: number, b: number) => ({ outOff: cutTo(c.header?.outOff, c, a, b), own: cutOwn(c.own, a, b) });
 const tabOf = (id: number) => tabs.value.find(t => t.id === id);
 const uniq = (base: string) => { let n = base, k = 2; while (tabs.value.some(t => t.cap.name === n)) n = `${base}-${k++}`; return n; };
 const headBytes = (h: CapHeader) => new TextEncoder().encode(MAGIC + JSON.stringify(h) + '\n');
@@ -152,13 +153,13 @@ export async function downsampleTab(id: number, rate: number): Promise<void> {
       const first = new Uint8Array(await cap.source.slice(0, 65536).arrayBuffer());
       const hl = headLen(first);
       if (hl < 0) throw new Error('Recording header is damaged.');
-      out.start({ ...(cap.header as CapHeader), from, note: cap.note || undefined, firstAt: isoAt(tabWall(tab, cap.t0)), marks: relMarks(id, cap.t0) });
+      out.start({ ...(cap.header as CapHeader), from, note: cap.note || undefined, firstAt: isoAt(tabWall(tab, cap.t0)), marks: relMarks(id, cap.t0), own: cutOwn(cap.own, cap.t0, cap.t1) });
       await each(cap.source.slice(hl), c => { out.push(c); });
       out.end();
       out.shift = cap.shift;
     } else {
       const r = downRows(cap, 0, cap.n, rate);
-      out = await rowsCapture(name, { ...(cap.header as CapHeader), from, firstAt: isoAt(tabWall(tab, cap.t0)), marks: relMarks(id, cap.t0) }, rate, r, cap.totals, cap.counters, cap.shift);
+      out = await rowsCapture(name, { ...(cap.header as CapHeader), from, firstAt: isoAt(tabWall(tab, cap.t0)), marks: relMarks(id, cap.t0), own: cutOwn(cap.own, cap.t0, cap.t1) }, rate, r, cap.totals, cap.counters, cap.shift);
     }
     out.note = cap.note;
     labelNext(`Downsample ${cap.name}`);

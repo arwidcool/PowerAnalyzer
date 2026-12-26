@@ -148,7 +148,7 @@ mod tests {
             let r = (t >= 200) as u8;
             let raw = if t > 197 { last_low } else { 60.0 };
             k.current(t, r, Some(raw));
-            p.push(Point { t, amps: after(t), volts: 5.0, range: r, ok: true, skip: false, v_only: false, cause: Default::default(), watts: 0.0 });
+            p.push(Point { t, amps: after(t), volts: 5.0, range: r, ok: true, skip: false, v_only: false, cause: Default::default(), own: false, watts: 0.0 });
         }
         // in two parts, as frames come
         let (a, b) = p.split_at_mut(207);

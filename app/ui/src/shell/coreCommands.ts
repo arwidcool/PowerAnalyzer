@@ -14,7 +14,7 @@ import { link, readout, resetTotals, disconnect } from '@/state/stream';
 import { rec, recMode, recRate, setRecRate, startRecording, stopRecording } from '@/state/record';
 import { tabs, activeTab, closeTab, groupParts, openParts, setView } from '@/state/capture';
 import { trig, setTrig, trigState, arm, disarm } from '@/state/trigger';
-import { logI, hold, win, WINDOWS, showDock, settingsPage, tracks, tracksOn, setTrack, dock } from '@/state/view';
+import { logI, hold, win, WINDOWS, showDock, settingsPage, tracks, tracksOn, setTrack, dock, ownOn, setOwn } from '@/state/view';
 import { toggleMonitor, monOpen, selToDelete, removeSel, selCount, clearSels, mainSel, toolSel } from '@/state/sel';
 import {
   openDialog, dialog, openMenu, libMini, THEMES, themeId, pickTheme, nextTheme, READOUTS, readoutLayout, uiSize, showToast,
@@ -136,6 +136,7 @@ export function registerCoreCommands() {
     ...[0.8, 0.9, 1, 1.1, 1.25, 1.5].map(z => V(4, { id: `ui.size.${z}`, sub: 'Interface size', label: `${Math.round(z * 100)} %`, checked: () => Math.abs(uiSize.value - z) < 0.001, run: () => setUiSize(z) })),
     ...([['I', 'Current'], ['V', 'Voltage'], ['P', 'Power']] as const).map(([k, n]) => V(5, { id: `view.track.${k}`, sub: 'Tracks', label: n, checked: () => tracks.value[k],
       enabled: () => !tracks.value[k] || tracksOn() > 1, disabledTitle: () => 'Keep one track shown.', run: () => setTrack(k, !tracks.value[k]) })),
+    V(5, { id: 'view.track.own', sub: 'Tracks', label: 'Internal capacitor', checked: () => ownOn.value, run: () => setOwn(!ownOn.value) }),
     V(5, { id: 'view.track.D', sub: 'Tracks', label: 'Logic', checked: () => shown('dock') && dock.value === 'Logic',
       run: () => { if (shown('dock') && dock.value === 'Logic') place('dock', 'rail'); else { place('dock', 'dock'); showDock('Logic'); } } }),
     V(5, { id: 'view.notices', label: 'Notices', hotkey: 'Ctrl+I', checked: () => noticesOpen.value, run: toggleNotices, priority: true }),

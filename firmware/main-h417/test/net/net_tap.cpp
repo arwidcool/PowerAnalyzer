@@ -349,6 +349,7 @@ void console(char *line)
 uint32_t     s_mv, s_ma, s_ovp = 16000000u;
 uint8_t      s_range;
 bool         s_sense, s_dis;
+uint32_t     s_sets;   /* settings changed */
 ScpiDev::Out s_out;
 const char  *s_why;
 uint32_t     s_outAt, s_setAt, s_measAt, s_hide;
@@ -405,7 +406,7 @@ bool        factoryDone(const char *&why)
     return true;
 }
 const char *setOvp(uint32_t v) { s_ovp = v; return nullptr; }
-const char *setSense(bool on) { s_sense = on; return nullptr; }
+const char *setSense(bool on) { s_sets += on != s_sense ? 1u : 0u; s_sense = on; return nullptr; }
 const char *setRange(uint8_t r) { s_range = r; return nullptr; }
 const char *setHide(uint32_t us) { s_hide = us; return nullptr; }
 uint32_t    hideUs() { return s_hide; }
@@ -504,7 +505,7 @@ void     panel(int32_t v[7])
 static bool s_rec;
 void     record(bool on) { s_rec = on; }
 bool     recording() { return s_rec; }
-uint32_t settingsCount() { return 7u; }
+uint32_t settingsCount() { return 7u + s_sets; }
 void     sequence(uint32_t (&v)[4])   /* a set current of 1.234 A stands for a sweep */
 {
     const bool on = s_ma == 1234000u;
@@ -525,7 +526,7 @@ void        setDigListen(uint8_t b) { tapStop(); s_bus = (LogicTap::Bus)b; }
 uint16_t questionable() { return 0u; }
 
 const char kBusy[] = "busy";
-uint32_t   s_par[(size_t)Par::LimitDelay + 1u] = {1000000u, 100000000u, 0u, 0u, 1u, 0u, 0u, 1u, 0u, 0u, 0u, 10000000u, 3300000u, 5000u, 1u,
+uint32_t   s_par[(size_t)Par::LimitDelay + 1u] = {1000000u, 100000000u, 0u, 0u, 1u, 0u, 0u, 1u, 0u, 0u, 0u, 10000000u, 0u /* ChargeFirst */, 3300000u, 5000u, 1u,
                                              5000000u, 15200000u, 3300000u, 0u, 400u, 40000u, 100u, 0u, 1u, 0xFFFFFF00u, 0u, 0u, 0u, 0u, 1u, 0u, 100000u};
 uint32_t   s_curve[21], s_clock, s_pd, s_pw = 10u, s_nSteps, s_parAt;
 Step       s_steps[256];

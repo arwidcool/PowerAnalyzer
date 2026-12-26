@@ -56,7 +56,7 @@ mod tests {
     use super::*;
     #[test]
     fn spike_survives() {
-        let mut pts: Vec<Point> = (0..1000).map(|t| Point { t, amps: 0.001, volts: 3.3, range: 1, ok: true, skip: false, v_only: false, cause: Default::default(), watts: 0.0 }).collect();
+        let mut pts: Vec<Point> = (0..1000).map(|t| Point { t, amps: 0.001, volts: 3.3, range: 1, ok: true, skip: false, v_only: false, cause: Default::default(), own: false, watts: 0.0 }).collect();
         pts[537].amps = 0.5;
         pts[10].ok = false;
         let e = Envelope::build(&pts, 0, 1000, 10);

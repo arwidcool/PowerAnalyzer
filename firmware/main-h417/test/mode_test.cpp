@@ -153,6 +153,8 @@ int32_t  Setpoints::outUv(uint32_t c) { return (int32_t)(c * 250u); }
 uint16_t Setpoints::codeUpMv(uint32_t mv) { return (uint16_t)(mv * 4u); }
 uint16_t Setpoints::codeForUv(uint32_t uv) { return (uint16_t)((uv + 125u) / 250u); }
 uint16_t Setpoints::isetCodeUa(uint32_t ua) { return (uint16_t)(ua / 100u); }
+bool g_startHold, g_heldAtK1;
+void     Setpoints::isetStart(bool h) { g_startHold = h; }
 void     Setpoints::isetSetUa(uint32_t ua, bool, bool) { g_isetUa = ua; g_iset = (uint16_t)(ua / 100u); }
 uint16_t Setpoints::vsetCode() { return g_dac; }
 uint16_t Setpoints::vsetTargetCode() { return g_user; }
@@ -186,7 +188,7 @@ const char *Relay::closeK1()
     if (!g_k1) {
         g_jump = fabs(outV() - g_postsMv / 1000.0);   /* what the load's capacitor takes at once */
     }
-    g_k1 = true;
+    g_heldAtK1 = g_startHold; g_k1 = true;
     return nullptr;
 }
 uint32_t    SelfTest::postsMv() { return g_postsMv; }
@@ -599,6 +601,47 @@ int main()
     OutputSeq::off();
     run(10);
     check(dark() && OutputSeq::mv() == 12000u && OutputSeq::ua() == 2000000u, "output off in a sequence: the set voltage and limit are the user's");
+
+    /* ---- a protection, and the set voltage read before the next pass (status, screen, SCPI) [V] 26.886 */
+    fresh();
+    onAt(5000u);
+    trip();
+    const uint32_t atTrip = OutputSeq::mv();
+    run(10);
+    check(atTrip == 5000u && OutputSeq::mv() == 5000u && OutputSeq::state() == OutputSeq::St::Off, "read right after a protection: the set voltage stays");
+    onAt(5000u);
+    trip();
+    (void)OutputSeq::mv();
+    run(10);
+    OutputSeq::on();
+    for (int k = 0; k < 60 && !g_k1; k++) run(1);
+    run(60);
+    check(g_k1 && g_user == Setpoints::codeUpMv(5000u), "and the next output on gives it, not 0 V");
+    fresh();
+    onAt(5000u);
+    Setpoints::vsetMv(3000u);
+    check(OutputSeq::mv() == 3000u, "set on the console with the output on: still taken over");
+
+    /* ---- the limit at 0 while K1 closes, never left there */
+    fresh();
+    g_heldAtK1 = false;
+    onAt(5000u);
+    check(g_heldAtK1 && !g_startHold && g_k1, "start at 0 V: limit at 0 as K1 closes, back for the ramp");
+    trip();
+    run(10);
+    check(!g_startHold, "a protection: not left at 0");
+    fresh();
+    OutputSeq::setUa(1000000u);
+    OutputSeq::setMv(5000u);
+    OutputSeq::on();
+    for (int k = 0; k < 60 && !g_k1; k++) run(1);
+    trip();
+    run(10);
+    check(!g_startHold && OutputSeq::state() == OutputSeq::St::Off, "a protection right after K1 closed: not left at 0");
+    OutputSeq::on();
+    for (int k = 0; k < 60 && !g_startHold; k++) run(1);
+    OutputSeq::off();
+    check(!g_startHold, "output off in the start: not left at 0");
 
     /* ---- relay */
     fresh();

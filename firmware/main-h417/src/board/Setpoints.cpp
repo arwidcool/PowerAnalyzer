@@ -287,6 +287,11 @@ uint16_t isetCodeFor(uint32_t ua, bool cal)
     return (uint16_t)uvToCode<CFG_ISET_DAC_BITS>(Fix::mulDiv<1000000u, CFG_ISET_DIV_PPM, kCcRefMaxUv>(ccRefUv));
 }
 
+/* The output starts into 0 V: the limit at 0 until the ramp, then up over 1 ms. Small limits only gain: 20 mA into a wire 0.04 instead
+ * of 0.2 A. Slower for the large ones too made every start 27 to 125 ms longer: taken out [V] 26.891 */
+bool s_startOn = true, s_startHold;
+bool s_capSoft;   /* the cap is Fold back, not a protection: down over 1 ms. At once the current fell to -0.07 A, stood at 0 for 0.15 ms and ran to 0.18 [V] 26.885 */
+
 void isetApply(bool now = false)
 {
     Lock       l;   /* a sequence step sets the limit in the ramp interrupt */
@@ -308,7 +313,11 @@ void isetApply(bool now = false)
     const uint32_t dn = s_limitMa * 96u / 100u;
     s_armHigh  = 21005u + dn * 168u;
     s_armMid   = 21005u + (dn < 40u ? dn : 60u) * 16777u;   /* MID cannot read a limit over it: always under */
-    s_isetRamp.to((uint16_t)c, now || !s_isetCal || (capped && c < (int32_t)s_isetBase));
+    if (s_startHold) {   /* 1, not 0: from 0 LimitRamp jumps */
+        c = 1;
+        now = true;
+    }
+    s_isetRamp.to((uint16_t)c, now || !s_isetCal || (capped && !s_capSoft && c < (int32_t)s_isetBase));
     s_isetBase = s_isetRamp.at();   /* TIM5 takes it on from here */
     s_isetOut  = s_isetBase;
     DAC_SetChannel1Data(DAC_Align_12b_R, s_isetOut);   /* DHR12R1: no trigger, the output follows at once */
@@ -386,13 +395,15 @@ PA_COLD void cmdIset(uint8_t argc, char **argv)
         s_ccTrimOn = c != 0u;
         s_ccTrim.clear();
         isetApply();
+    } else if (argc >= 3 && strcmp(argv[1], "start") == 0 && parseCode(argc, argv, 2, 1u, c)) {
+        s_startOn = c != 0u;
     } else if (argc >= 3 && strcmp(argv[1], "buf") == 0 && parseCode(argc, argv, 2, 1u, c)) {
         isetBuffer(c != 0u);
     } else if (argc >= 3 && strcmp(argv[1], "raw") == 0 && parseCode(argc, argv, 2, (1u << CFG_ISET_DAC_BITS) - 1u, c)) {
         Setpoints::isetRaw((uint16_t)c);
         s_isetArmed = true;
     } else if (argc >= 2) {
-        Debug::printf("  usage: iset raw <0..4095> | ma <mA> | damp <mA/V> | trim <0|1> | buf <0|1>\r\n");
+        Debug::printf("  usage: iset raw <0..4095> | ma <mA> | damp <mA/V> | trim <0|1> | start <0|1> | buf <0|1>\r\n");
         return;
     }
     const uint32_t uv = codeUv(s_iset, CFG_ISET_DAC_BITS);
@@ -621,8 +632,18 @@ void Setpoints::isetRaw(uint16_t code)
     isetApply();
 }
 
-void Setpoints::isetCap(uint32_t ma)
+PA_COLD void Setpoints::isetStart(bool hold)
 {
+    hold = hold && s_startOn;
+    if (hold != s_startHold) {
+        s_startHold = hold;
+        isetApply();
+    }
+}
+
+void Setpoints::isetCap(uint32_t ma, bool soft)
+{
+    s_capSoft = soft;
     if (ma == s_capMa) {
         return;
     }

@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #define __attribute__(x)
 #include "../src/board/CapModel.cpp"
+namespace OutputSeq { bool lifting() { return false; } bool behindRelay() { return false; } }
 
 static uint32_t s_t = 0xFFFFFFFFu - 700000u;   /* the clock wraps during the test */
 uint32_t micros() { return s_t; }

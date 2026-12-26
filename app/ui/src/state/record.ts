@@ -4,6 +4,7 @@
 //   desktop: Rust writes the bytes it pulls (src-tauri record_start / record_stop), Documents\PowerAnalyzer.
 //   browser: written to the browser's own disk space as the bytes come (state/recstore.ts), saved to Downloads at the stop. On plain HTTP
 //            there is no such space: saved as downloads in parts of PART_BYTES, joined again by File > Open.
+import { cutOwn } from './ownspan.ts';
 import { effect, signal } from '@preact/signals';
 import { isDesktop } from '@/link/desktop';
 import { headerBytes, HEAD_ROOM } from './headbytes';
@@ -175,6 +176,7 @@ export async function stopRecording() {
   const m = isFinite(offset) ? relMarks(0, c.t0 + offset, c.t1 + offset) : [];
   if (m.length) h.marks = m;
   if (isFinite(offset)) { h.outOff = outLog.spans(c.t0 + offset, c.t1 + offset); }
+  if (h.rows) h.own = cutOwn(c.own, c.t0, c.t1);
   c.header = h;
   try { where = await s.close(h); } catch (e) { recError.value = `Recording not saved: ${(e as Error).message}`; }
   rec.value = null;

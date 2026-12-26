@@ -3,6 +3,7 @@
 // a spike is never lost. Totals (charge, energy, mean) come from the engine over every raw sample.
 //
 // File format .pacap: the line "PACAP1", one JSON line (the header), then the raw stream bytes exactly as they came.
+import { addOwn, readOwn, type Own } from './ownspan.ts';
 import { signal } from '@preact/signals';
 import { loadEngine } from '@/engine/wasm';
 import { breather } from '@/engine/hist';
@@ -29,6 +30,8 @@ export interface CapHeader extends HeadExtra { app: 'PowerAnalyzer'; version: st
   marks?: { t: number; text: string }[];
   /** Times the output was off, seconds from the first sample (state/outlog.ts). Not there: not known. */
   outOff?: [number, number][];
+  /** Times with the output relay open, seconds from the first sample (state/ownspan.ts). */
+  own?: [number, number][];
   /** The file holds means, min and max of blocks, no raw samples (state/rowfile.ts). */
   rows?: RowsHead;
   /** Made by Crop or Downsample from another recording (state/recedit.ts). */
@@ -60,6 +63,9 @@ export class Capture {
   get means(): RowsHead | null { return this.header?.rows ?? null; }
   /** A recording of means while it runs: its rows go here and are not kept, so days need no memory. */
   out: { take(rows: Float64Array, k: number): void; n: number; t0: number; t1: number } | null = null;
+  /** Times with the output relay open: from the samples, or as the header tells where there are none. */
+  private ownL: Own = [];
+  get own(): Own { return this.ownL.length || !this.header?.own ? this.ownL : (this.ownL = readOwn(this.header.own).map(([a, b]) => [a + this.t0, b + this.t0])); }
   /** Faults seen while it was recorded, null for a file opened later: the file does not hold them. */
   faults: number | null = null;
   totals = new Float64Array(16); counters = new Float64Array(10);
@@ -126,6 +132,7 @@ export class Capture {
       w.n += k; w.t1 = this.buf[(k - 1) * ROW] / SPS + this.shift;
       w.take(this.buf, k);
     }
+    addOwn(this.ownL, this.proc.takeOwn(), this.shift);
     this.pyr.update(this); // as the rows land: the first plot of a long capture took over 50 ms in one go
     this.proc.totals(this.totals); this.proc.counters(this.counters);
   }
@@ -274,7 +281,7 @@ export async function openParts(files: File[]): Promise<void> {
   if (files.length === 1) return openFile(files[0]);
   const heads = await Promise.all(files.map(readHead));
   // what is only known at the end is in the last part
-  const first = { ...heads[0].h, firstAt: heads[heads.length - 1].h.firstAt, marks: heads[heads.length - 1].h.marks, outOff: heads[heads.length - 1].h.outOff };
+  const first = { ...heads[0].h, firstAt: heads[heads.length - 1].h.firstAt, marks: heads[heads.length - 1].h.marks, outOff: heads[heads.length - 1].h.outOff, own: heads[heads.length - 1].h.own };
   heads.forEach((x, i) => {
     if (x.h.part !== i + 1) throw new Error(`Part ${i + 1} missing.`);
     if (x.h.started !== first.started || x.h.rows?.every !== first.rows?.every) throw new Error(`${files[i].name} is from another recording.`);

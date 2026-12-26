@@ -50,9 +50,9 @@ struct WsScpi {
     Scpi::Session s;
     char     msg[CFG_SCPI_LINE];
     uint16_t n, at;
-    bool     over, full, checked, used;
+    bool     over, full, checked, used, note;   /* note: it asked to be told of changed settings */
     uint8_t  conn;
-    uint32_t since;
+    uint32_t since, told, toldMs;
 };
 
 Net::Slot s_first;
@@ -576,6 +576,12 @@ void scpiTask(uint8_t i)
 {
     Conn   &c = s_c[i];
     WsScpi &w = s_sc[c.sess];
+    if (w.full && !w.over && w.n == 6u && w.at == 0u && memcmp(w.msg, "NOTIFY", 6u) == 0) {   /* no SCPI: no answer */
+        w.note = true;
+        w.told = ScpiDev::settingsCount();
+        w.full = w.checked = false;
+        w.n    = 0u;
+    }
     if (w.full && !Scpi::busy(w.s)) {
         if (!w.checked) {
             w.checked = true;
@@ -608,6 +614,12 @@ void scpiTask(uint8_t i)
         }
         wsSend(slotOf(i), 1u, w.s.out, n);
         Scpi::taken(w.s);
+    }
+    /* A setting changed, at the panel or by another client: told at once, never faster than it can be read back. */
+    if (w.note && w.told != ScpiDev::settingsCount() && (uint32_t)(s_ms() - w.toldMs) >= CFG_WEB_NOTE_MS && Net::space(slotOf(i)) >= 3u) {
+        w.told   = ScpiDev::settingsCount();
+        w.toldMs = s_ms();
+        wsSend(slotOf(i), 1u, "!", 1u);
     }
 }
 
@@ -725,7 +737,7 @@ PA_COLD void routeWs(uint8_t i, bool scpi)
         w.conn    = i;
         w.since   = ++s_since;
         w.n = w.at = 0u;
-        w.full = w.over = w.checked = false;
+        w.full = w.over = w.checked = w.note = false;
         Scpi::reset(w.s);
         c.sess = k;
         c.ws   = Ws::Scpi;

@@ -113,3 +113,16 @@ test('questions side by side, one refused, settings between: each gets its own a
   const r = await Promise.allSettled([l.scpi('VOLT?'), l.scpi('NONE?'), l.scpi('VOLT?'), l.scpi('VOLT 5'), l.scpi('VOLT?'), l.scpi('NONE?'), l.scpi('NONE 2'), l.scpi('VOLT?')]);
   assert.deepEqual(r.map(x => x.value ?? x.reason?.message), ['3.300000', 'Undefined header.', '3.300000', '', '5.000000', 'Undefined header.', 'Undefined header.', '5.000000']);
 });
+
+test('a changed setting is told, and never taken for an answer', async () => {
+  socks = []; caps = 'BATT,NOTIFY'; const sent = [], was = Fake.prototype.send;
+  Fake.prototype.send = function (l) { sent.push(l); if (l !== 'NOTIFY' && !l.startsWith('VOLT?')) was.call(this, l); };
+  try {
+    const p = deviceLink('u'); await turn(); socks[0].open(); (await stream()).open(); const l = await p;
+    assert.ok(sent.includes('NOTIFY'));
+    let told = 0; l.onChange(() => told++);
+    const a = l.scpi('VOLT?'); await turn();
+    socks[0].onmessage({ data: '!' }); socks[0].onmessage({ data: '5.000000;0' });
+    assert.equal(await a, '5.000000'); assert.equal(told, 1); l.close();
+  } finally { Fake.prototype.send = was; caps = 'BATT,SEQ'; }
+});

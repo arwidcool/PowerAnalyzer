@@ -11,6 +11,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { PREFIX, tickLabels, axisLabels, placeLabels, logTicks, type AxisText } from './axisLabels';
 import { outside, I_DIV } from '@/state/ymath';
 import { KIND_NAME, LOST, NO_CURRENT } from '@/state/gapkind';
+import { OWN_NAME, type Own } from '@/state/ownspan';
 import { clockDigits, clockText, clockTicks } from '@/state/clocktext';
 
 export const css = (n: string) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
@@ -69,6 +70,10 @@ export interface PlotOpts {
   rangeH?: number;
   /** Gap marks per column (1 = a gap in the column). */
   gaps?: Uint8Array;
+  /** Times with only the unit's own capacitor on the output. */
+  own?: Own;
+  /** They are switched off: the legend still names them, to switch them on. */
+  ownOff?: boolean;
   now?: string | null;
   /** Cursor times A and B (review). */
   cursors?: [number | null, number | null];
@@ -243,6 +248,7 @@ export function drawPlot(cv: HTMLCanvasElement, o: PlotOpts, key?: string): Hove
     g.strokeStyle = rule; g.lineWidth = 1; g.strokeRect(L + 0.5, sy + 0.5, pw - 1, strip - 1);
     g.fillStyle = muted; g.textAlign = 'right'; g.fillText('RANGE', L - 6, sy + strip / 2);
   }
+  if (o.own) ownMarks(g, o, geo, pw);
   if (o.gaps) gapMarks(g, o, geo, cols);
   if (o.sel) { /* the part shown above, on the overview */
     const a = Math.max(L, x(o.sel[0])), b = Math.min(W - R, Math.max(x(o.sel[1]), a + 2));
@@ -370,6 +376,24 @@ function gapMarks(g: CanvasRenderingContext2D, o: PlotOpts, geo: Geo[], cols: nu
   if (seen !== gapsSeen.peek()) { nowSeen = seen; queueMicrotask(() => { gapsSeen.value = nowSeen; }); }
 }
 let nowSeen = 0;
+/** Where the unit charges its own capacitor: a blue ground over every pane, named where there is room. */
+function ownMarks(g: CanvasRenderingContext2D, o: PlotOpts, geo: Geo[], pw: number) {
+  let seen = false; const c = css('--info'), k = pw / (o.t1 - o.t0);
+  for (let i = o.own!.length - 1; i >= 0; i--) {
+    const [t0, t1] = o.own![i];
+    if (t0 > o.t1) continue; if (t1 < o.t0) break;
+    seen = true; if (o.ownOff) break;
+    const a = Math.max(L, L + (t0 - o.t0) * k), b = Math.min(L + pw, Math.max(L + (t1 - o.t0) * k, a + 2));
+    for (const q of geo) {
+      g.fillStyle = c; g.globalAlpha = 0.16; g.fillRect(a, q.top, b - a, q.ph); g.globalAlpha = 1; g.fillRect(a, q.top, b - a, 3);
+    }
+    g.font = FONT;
+    if (geo[0] && b - a > g.measureText(OWN_NAME).width + 12) { g.fillStyle = css('--info-text'); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(OWN_NAME, (a + b) / 2, geo[0].top + 14); }
+  }
+  if (seen !== ownSeen.peek()) queueMicrotask(() => { ownSeen.value = seen; });
+}
+/** The shown part has one: the legend names it. */
+export const ownSeen = signal(false);
 /** The kinds in the plot shown now, a bit each: the legend names them. */
 export const gapsSeen = signal(0);
 

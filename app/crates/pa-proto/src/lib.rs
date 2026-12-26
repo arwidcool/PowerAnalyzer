@@ -26,6 +26,10 @@ pub const F_CORR: u16 = 0x40;
 pub const F_MOVE: u16 = 0x80;
 /// In `Header::lag`: the user fixed the range. A change of amplifier moves no shunt, so OUT+ gets no recharge (m56 on).
 pub const LAG_FIXED: u8 = 0x80;
+/// In `lag`: a start of the output, the unit's own capacitor charges to the set voltage.
+pub const LAG_START: u8 = 0x40;
+/// In `lag`, with it: the relay has no contact yet. What is measured is the unit's own capacitor alone.
+pub const LAG_OPEN: u8 = 0x20;
 
 /// The high byte of the header flags: lines the logic bytes hold, bit 8 is D0. 0 without a logic block.
 pub const LOGIC_SHIFT: u32 = 8;

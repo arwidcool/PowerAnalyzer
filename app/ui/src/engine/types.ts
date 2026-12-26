@@ -31,6 +31,8 @@ export interface Processor {
   watchTime(src: number, kind: number, high: boolean, level: number, hyst: number, seconds: number): void;
   /** Samples at which the watched time was broken, since the last call. */
   takeTimed(): Float64Array;
+  /** First and last sample of each time with the output relay open, since the last call. */
+  takeOwn(): Float64Array;
   /** Stream time (s) of a frame sequence number, NaN once too old. */
   seqTime(seq: number): number;
   /** Seconds at the end of the newest frame taken in; the rows can be some frames behind it. */

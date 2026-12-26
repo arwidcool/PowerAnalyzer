@@ -251,9 +251,12 @@ impl Pairer {
         self.skips = if ok { 0 } else { self.skips + 1 };
         let cause = if valid { self.order.v_bad.unwrap_or(Cause::Unmeasured) } else { b.bad.unwrap_or(Cause::Unmeasured) };
         let v_only = valid && none && v.is_some();
+        if v_only && !self.conv.cal.no_current {
+            self.below.push(b.t);
+        }
         let skip = !ok && !v_only && self.skips <= SKIP_MAX && cause != Cause::Lost;
         self.gap_points += (!ok && !skip) as u64;
-        out.push(Point { t: b.t, amps, volts, range, ok, skip, v_only, cause, watts: 0.0 });
+        out.push(Point { t: b.t, amps, volts, range, ok, skip, v_only, cause, own: false, watts: 0.0 });
     }
 
     /// `n` slots of a frame, one after the other from `self.agg` on.

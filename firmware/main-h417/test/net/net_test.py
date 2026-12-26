@@ -171,7 +171,7 @@ def t_commands(eq, r):
                                               '-224,"Illegal parameter value"', '-104,"Data type error"', '-131,"Invalid suffix"')
     no = lambda why: f'-221,"Settings conflict; {why}"'
     r.w("*CLS;*RST")
-    eq("SYST:CAP?", "BATT,SEQ,RELAY,PROT,ARANGE,CV,CAL,PANEL,CLOCK,LAN,TRIG,LOGIC,RESTART,SUPPLY,FAULTLOG,DRIVER,STARTZERO,FILES,FACTORY,LIMITS,DIGIO,DIGLIST,SEQSTART,ATLIMIT,QZERO,UNZERO,WSGROUP")
+    eq("SYST:CAP?", "BATT,SEQ,RELAY,PROT,ARANGE,CV,CAL,PANEL,CLOCK,LAN,TRIG,LOGIC,RESTART,SUPPLY,FAULTLOG,DRIVER,STARTZERO,FILES,FACTORY,LIMITS,DIGIO,DIGLIST,SEQSTART,ATLIMIT,RSTAT,CURCAL,QZERO,UNZERO,WSGROUP,PACK,CHARGE1,NOTIFY")
     eq("MMEM:CARD?" + E, '-113,"Undefined header"')
     # battery
     eq("SOUR:BATT:STAT ON" + E, no("set the curve first"))
@@ -606,7 +606,7 @@ def pc_held(con):
 def t_logic(ip):
     """the lines of one bus after the flags, on 5026 and /ws/stream; off = the frame as before"""
     r = Raw(ip)
-    check("SYST:CAP?", r.q("SYST:CAP?").endswith(",DIGIO,DIGLIST,SEQSTART,ATLIMIT,QZERO,UNZERO,WSGROUP"))
+    check("SYST:CAP?", r.q("SYST:CAP?").endswith(",WSGROUP,PACK,CHARGE1,NOTIFY"))
     check("DIG:LIST with the port off", r.q("DIG:ENAB OFF;LIST SPI;:SYST:ERR?") == '-365,"Port is off"')
     check("the app's port query", r.q("DIG:ENAB ON;ENAB?;LEV?;DIR?;OUTP?;LIST?") == "1;193;0;0;OFF")
     check("DIG:LIST", r.q("DIG:LIST SPI;LIST?;:SYST:ERR?") == 'SPI;0,"No error"')
@@ -1147,6 +1147,23 @@ def t_web(ip):
     ws_send(s2, 1, b"SYST:ERR?")
     op, d, rest2 = ws_recv(s2, rest2)
     check("ws/scpi: a second page is query-only (-203)", ok2 and d.startswith(b"-203"), repr(d))
+    # a changed setting is told to who asked for it, without a question, and only to them
+    ws_send(s2, 1, b"NOTIFY")
+    ws_send(s2, 1, b"SYST:RSEN?")
+    op, d, rest2 = ws_recv(s2, rest2)
+    check("ws/scpi: NOTIFY has no answer of its own, also for the second page", d == b"0", repr(d))
+    t0 = time.time()
+    ws_send(s, 1, b"SYST:RSEN ON")
+    op, d, rest2 = ws_recv(s2, rest2)
+    check("ws/scpi: another client's setting is told at once", op == 1 and d == b"!" and time.time() - t0 < 0.3, f"{d!r} {time.time() - t0:.3f} s")
+    ws_send(s2, 1, b"SYST:RSEN?")
+    op, d, rest2 = ws_recv(s2, rest2)
+    check("ws/scpi: and read back, told once", d == b"1", repr(d))
+    ws_send(s, 1, b"SYST:RSEN OFF;:SYST:RSEN?")
+    op, d, rest = ws_recv(s, rest)
+    check("ws/scpi: who did not ask is told nothing", d == b"0", repr(d))
+    op, d, rest2 = ws_recv(s2, rest2)
+    check("ws/scpi: told again for the next change", d == b"!", repr(d))
     st, _, b = http(ip, "POST", "/api/update/begin", vb, headers={})
     check("web update: allowed from the driver's PC (same address here)", st == 200, f"{st} {b}")
     http(ip, "POST", "/api/update/abort")
@@ -1685,6 +1702,25 @@ if __name__ == "__main__":
         print("\n".join(l for l in u.lines if l.startswith("T")))
         sys.exit(1 if bad else 0)
     t_address()
+    if sys.argv[2:] in (["part1"], ["part2"], ["part3"]):   # the same tests in three parts, to run at the same time
+        u = Unit("10.9.0.50")
+        ip = u.ip()
+        if sys.argv[2] == "part1":
+            for f in (t_basic, t_scpi, t_console, t_webguard, t_visa, t_stream, t_logic, t_tool):
+                f(ip)
+        elif sys.argv[2] == "part3":
+            t_drop(ip)
+        else:
+            t_web(ip)
+            t_group(ip)
+            t_group(ip, "stream6")
+            t_files(ip)
+            t_web_slots(ip, u.p.pid)
+            for f in (t_web_slow, t_origin, t_fuzz):
+                f(ip)
+        u.stop("services")
+        print("NET TEST", sys.argv[2], "PASS" if not bad else f"FAIL ({bad})")
+        sys.exit(1 if bad else 0)
     u = Unit("10.9.0.50")
     ip = u.ip()
     t_basic(ip)

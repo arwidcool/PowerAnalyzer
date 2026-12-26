@@ -1,4 +1,4 @@
-// Right-click menu of the live plot: follow, hold, fit, log, zoom out, copy the column's values, save the plot as PNG
+// Right-click menu of the live plot and of a recording: follow, hold, fit, log, zoom out, copy the column's values, save the plot as PNG
 // and the shown window as CSV. Rows are commands, so the menu looks and works like the menu bar.
 import { winOf } from '@/state/popout';
 import { useLayoutEffect, useRef } from 'preact/hooks';
@@ -19,15 +19,17 @@ import { addMark, marksOf } from '@/state/marks';
 import { markCells } from '@/state/markmath';
 import { paintMarks } from './MarkLayer';
 import { KIND_NAME } from '@/state/gapkind';
+import { tabs, setView } from '@/state/capture';
+import { zoomBy } from './plotNav';
 
 /** Asked at the click: the live plot fills the same columns again. */
 type View = () => { t0: number; t1: number; w: ReturnType<typeof windowCols> } | null;
 
 /** The selection bands and their names, as the plot shows them (they are not part of the canvas). */
-function bands(g: CanvasRenderingContext2D, cv: HTMLCanvasElement, t0: number, t1: number, dy: number) {
+function bands(g: CanvasRenderingContext2D, cv: HTMLCanvasElement, tab: number, t0: number, t1: number, dy: number) {
   const geo = paneGeo(cv); if (!geo.length || !(t1 > t0)) return;
   const pw = cv.clientWidth - L - R, main = mainSel.peek();
-  const list = [...sels.peek().filter(s => s.tab === 0), ...(main?.tab === 0 ? [{ name: '', color: '', t0: main.t0, t1: main.t1 }] : [])];
+  const list = [...sels.peek().filter(s => s.tab === tab), ...(main?.tab === tab ? [{ name: '', color: '', t0: main.t0, t1: main.t1 }] : [])];
   const top = dy + geo[0].top, h = geo[geo.length - 1].top + geo[geo.length - 1].ph - geo[0].top;
   g.font = '700 11px Barlow, sans-serif'; g.textBaseline = 'middle';
   list.forEach((s, i) => {
@@ -55,16 +57,18 @@ function usePlaced(x: number, y: number) {
   return ref;
 }
 
-export function PlotMenu({ x, y, px, canvas, view: at }: { x: number; y: number; px: number; canvas: HTMLCanvasElement | null; view: View }) {
+/** `tab`: 0 the live plot, else a recording. `cursor` sets cursor A or B. */
+export function PlotMenu({ x, y, px, canvas, view: at, tab = 0, cursor }: { x: number; y: number; px: number; canvas: HTMLCanvasElement | null; view: View; tab?: number; cursor: (side: 0 | 1, t: number) => void }) {
+  const cap = tabs.peek().find(t => t.id === tab)?.cap;
   const ref = usePlaced(x, y);
   const view = at();
-  const tw = view && canvas ? (view.t1 - view.t0) / Math.max(1, canvas.clientWidth - L - R) : 0, hit = view ? selAt(0, view.t0 + (px - L) * tw, 5 * tw) : null;
+  const tw = view && canvas ? (view.t1 - view.t0) / Math.max(1, canvas.clientWidth - L - R) : 0, hit = view ? selAt(tab, view.t0 + (px - L) * tw, 5 * tw) : null;
   const col = view && canvas ? Math.floor(px - L) : -1;
   const copy = () => {
     const view = at(); if (!view || col < 0) return;
     const w = view.w, f = (c: { mn: Float64Array; mx: Float64Array }, u: string) => (c.mn[col] === c.mn[col] ? `${c.mn[col]} to ${c.mx[col]} ${u}` : w.gaps[col] ? KIND_NAME[w.gaps[col]] : 'No data');
     const t = view.t0 + (px - L) / Math.max(1, (canvas!.clientWidth - L - R)) * (view.t1 - view.t0);
-    void copyText(`t ${timeText(0, t, x => `${x.toFixed(6)} s`, tw)}\tI ${f(w.amps, 'A')}\tV ${f(w.volts, 'V')}\tP ${f(w.watts, 'W')}`).then(ok => ok && showToast('Values copied.', 1500, { kind: 'ok' }));
+    void copyText(`t ${timeText(tab, t, x => `${x.toFixed(6)} s`, tw)}\tI ${f(w.amps, 'A')}\tV ${f(w.volts, 'V')}\tP ${f(w.watts, 'W')}`).then(ok => ok && showToast('Values copied.', 1500, { kind: 'ok' }));
   };
   const png = () => {
     if (!canvas) return;
@@ -75,15 +79,15 @@ export function PlotMenu({ x, y, px, canvas, view: at }: { x: number; y: number;
     g.fillStyle = css('--scope-bg'); g.fillRect(0, 0, out.width, out.height);
     g.drawImage(img, 0, sh);
     g.setTransform(k, 0, 0, k, 0, 0);
-    if (view) { bands(g, canvas, view.t0, view.t1, sh / k); paintMarks(g, canvas, 0, view.t0, view.t1, sh / k); }
+    if (view) { bands(g, canvas, tab, view.t0, view.t1, sh / k); paintMarks(g, canvas, tab, view.t0, view.t1, sh / k); }
     g.font = '600 12px Barlow, sans-serif'; g.textBaseline = 'middle';
     let x = L;
-    const items: [string, string][] = [['--tr2', 'Current'], ['--tr1', 'Voltage'], ['--tr3', 'Power'], ...refList.value.filter(r => r.on && r.tab !== 0).map(r => [refVar(r), tabName(r.tab)] as [string, string])];
+    const items: [string, string][] = [['--tr2', 'Current'], ['--tr1', 'Voltage'], ['--tr3', 'Power'], ...refList.value.filter(r => r.on && r.tab !== tab).map(r => [refVar(r), tabName(r.tab)] as [string, string])];
     for (const [c, n] of items) { g.fillStyle = css(c); g.fillRect(x, 12, 14, 2); g.fillStyle = css('--text'); g.fillText(n, x + 20, 13); x += 20 + g.measureText(n).width + 18; }
     if (view) { g.fillStyle = css('--muted'); g.fillText(`${(view.t1 - view.t0).toPrecision(4)} s shown, saved ${new Date().toLocaleString('en-GB')}`, x + 8, 13); }
     out.toBlob(async b => {
       if (!b) { showToast('Plot image failed.', 4000, { kind: 'error' }); return; }
-      try { const n = await saveBytes(new Uint8Array(await b.arrayBuffer()), `plot-${stamp()}.png`, { name: 'PNG image', ext: 'png' }); if (n) showToast(`Saved ${n.split(/[\\/]/).pop()}.`, 2500, { kind: 'ok' }); }
+      try { const n = await saveBytes(new Uint8Array(await b.arrayBuffer()), `${cap ? cap.name : 'plot'}-${stamp()}.png`, { name: 'PNG image', ext: 'png' }); if (n) showToast(`Saved ${n.split(/[\\/]/).pop()}.`, 2500, { kind: 'ok' }); }
       catch (e) { showToast(`Plot not saved: ${(e as Error).message}`, 5000, { kind: 'error' }); }
     }, 'image/png');
   };
@@ -91,8 +95,8 @@ export function PlotMenu({ x, y, px, canvas, view: at }: { x: number; y: number;
     const view = at(); if (!view) return;
     const w = view.w, n = w.amps.mn.length, dt = (view.t1 - view.t0) / n;
     try {
-      const tc = csvTime(0, view.t0), ml = marksOf(0).filter(m => m.t >= view.t0 && m.t < view.t1), mc = ml.length ? markCells(ml) : null;
-      const out = await textWriter(`live-${stamp()}.csv`, `${tc.head === 'Time s' ? 'Column start s' : 'Column start'},Current min A,Current max A,Voltage min V,Voltage max V,Power min W,Power max W,Range,Gap${mc ? ',Mark' : ''}\n`);
+      const tc = csvTime(tab, view.t0), ml = marksOf(tab).filter(m => m.t >= view.t0 && m.t < view.t1), mc = ml.length ? markCells(ml) : null;
+      const out = await textWriter(`${cap ? cap.name : 'live'}-${stamp()}.csv`, `${tc.head === 'Time s' ? 'Column start s' : 'Column start'},Current min A,Current max A,Voltage min V,Voltage max V,Power min W,Power max W,Range,Gap${mc ? ',Mark' : ''}\n`);
       if (!out) return;
       let s = '';
       const v = (x: number) => (x === x ? x.toPrecision(7) : '');
@@ -105,12 +109,15 @@ export function PlotMenu({ x, y, px, canvas, view: at }: { x: number; y: number;
   const c = (id: string, label: string, group: number, run: () => void, extra: Partial<Command> = {}): Command => ({ id: 'plot.' + id, label, group, run, menuPath: 'Plot/' + label, ...extra });
   const cmds: Command[] = [
     ...(hit === null ? [] : selCmds(hit)),
-    c('follow', 'Live', 0, () => { hold.value = false; }, { checked: () => !hold.value }),
-    c('hold', 'Pause', 0, () => { hold.value = true; }, { checked: () => hold.value }),
-    c('zoomOut', 'Zoom out', 0, () => { win.value = clampWin(win.value * 2); }),
+    ...(cap ? [c('whole', 'Whole recording', 0, () => setView(tab, [cap.t0, cap.t1])), c('zoomOut', 'Zoom out', 0, () => zoomBy(2))]
+      : [c('follow', 'Live', 0, () => { hold.value = false; }, { checked: () => !hold.value }),
+        c('hold', 'Pause', 0, () => { hold.value = true; }, { checked: () => hold.value }),
+        c('zoomOut', 'Zoom out', 0, () => { win.value = clampWin(win.value * 2); })]),
     c('fitY', 'Fit Y', 1, toggleFit, { checked: () => allFit.value }),
     c('logI', 'Log current', 1, () => { logI.value = !logI.value; }, { checked: () => logI.value }),
-    c('mark', 'Add mark', 2, () => { if (view) addMark(0, view.t0 + (px - L) * tw); }, { enabled: () => !!view }),
+    c('mark', 'Add mark', 2, () => { if (view) addMark(tab, view.t0 + (px - L) * tw); }, { enabled: () => !!view }),
+    c('curA', 'Cursor A here', 2, () => { if (view) cursor(0, view.t0 + (px - L) * tw); }, { enabled: () => !!view }),
+    c('curB', 'Cursor B here', 2, () => { if (view) cursor(1, view.t0 + (px - L) * tw); }, { enabled: () => !!view }),
     c('copy', 'Copy values here', 2, copy, { enabled: () => col >= 0 }),
     c('png', 'Save plot as PNG', 2, png, { enabled: () => !!canvas }),
     c('csv', 'Save shown as CSV', 2, () => void csv(), { enabled: () => !!view }),
@@ -118,16 +125,6 @@ export function PlotMenu({ x, y, px, canvas, view: at }: { x: number; y: number;
   return (
     <div ref={ref} class="drop ctxmenu" role="menu" aria-label="Plot" style={`position:fixed;left:${x}px;top:${y}px;z-index:60`}>
       <MenuItems cmds={cmds} onDone={() => { openMenu.value = null; }} />
-    </div>
-  );
-}
-
-/** Right-click on a recording: the selection under it, then the plot. */
-export function SelMenu({ x, y, id, more = [] }: { x: number; y: number; id: number | 'main' | null; more?: Command[] }) {
-  const ref = usePlaced(x, y);
-  return (
-    <div ref={ref} class="drop ctxmenu" role="menu" aria-label="Plot" style={`position:fixed;left:${x}px;top:${y}px;z-index:60`}>
-      <MenuItems cmds={[...(id === null ? [] : selCmds(id)), ...more]} onDone={() => { openMenu.value = null; }} />
     </div>
   );
 }

@@ -34,6 +34,8 @@ const BACKLOG = 300_000, LONG_MS = 40;
 /** How far back any other new view starts: seconds, and points at most. */
 const BACK_S = 5, BACK_PTS = 400_000;
 
+/** Times with the output relay open, null for none. */
+const ownOf = (p: { takeOwn(): Float64Array }) => { const o = p.takeOwn(); return o.length ? o : null; };
 export class LiveCore {
   private eng: EngineModule | null = null;
   private id = 0; private l: Link | null = null; private proc: Processor | null = null;
@@ -168,7 +170,7 @@ export class LiveCore {
     const loss = cnt[4] > this.lost ? { t: end, n: cnt[4] - this.lost } : null, pauses = this.pauses.length ? this.pauses : null;
     this.lost = cnt[4]; this.pauses = [];
     const bytes = this.bytes; this.bytes = 0;
-    this.post({ k: 'rows', id: this.id, n, rows, v: this.view?.v ?? 0, vn: w?.n ?? 0, vcut: w?.cut ?? false, vt: w?.t ?? null, vy: w?.y ?? null, loss, pauses, tot, cnt, unc: p.uncorrected(), bytes, rawFrom: this.rawFrom, rawKept: this.rawKept, edges: this.watch >= 0 ? p.takeEdges() : null, timed: this.time ? p.takeTimed() : null },
+    this.post({ k: 'rows', id: this.id, n, rows, v: this.view?.v ?? 0, vn: w?.n ?? 0, vcut: w?.cut ?? false, vt: w?.t ?? null, vy: w?.y ?? null, loss, pauses, tot, cnt, unc: p.uncorrected(), bytes, rawFrom: this.rawFrom, rawKept: this.rawKept, edges: this.watch >= 0 ? p.takeEdges() : null, own: ownOf(p), timed: this.time ? p.takeTimed() : null },
       w ? [rows.buffer, w.t.buffer, w.y.buffer] : [rows.buffer]);
   }
 

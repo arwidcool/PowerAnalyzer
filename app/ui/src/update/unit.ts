@@ -50,6 +50,12 @@ export async function pushFiles(files: File[], onStep: (s: Step) => void, base =
     if (b.byteLength !== f.bytes || await sha256(b) !== f.sha256) throw new Error(`${f.file} does not match PA.VER.`);
     data.set(f.file, b);
   }
+  return pushData(verText, data, onStep, base);
+}
+
+/** The same with the files in memory, checked before. */
+export async function pushData(verText: string, data: Map<string, ArrayBuffer>, onStep: (s: Step) => void, base = ''): Promise<string> {
+  const ver = parseVer(verText);
   await call(`${base}/api/update/begin`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: verText }, 'Begin');
   try {
     let i = 0;

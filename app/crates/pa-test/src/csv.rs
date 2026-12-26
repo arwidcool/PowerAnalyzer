@@ -164,7 +164,7 @@ impl Out<'_> {
                 _ => Cause::Lost,
             };
             let v_only = !ok && l.gap == 3;
-            let p = Point { t, amps: l.amps, volts: l.volts, range: l.range, ok, skip: !ok && !v_only && cause != Cause::Lost, v_only, cause, watts: 0.0 };
+            let p = Point { t, amps: l.amps, volts: l.volts, range: l.range, ok, skip: !ok && !v_only && cause != Cause::Lost, v_only, cause, own: false, watts: 0.0 };
             self.pause.push(p, &mut self.pts);
             self.pass();
             return;

@@ -28,12 +28,14 @@ OutputSeq::St s_st = OutputSeq::St::Off;
 uint32_t s_postsMs;
 uint32_t s_postsWas = UINT32_MAX;   /* the reading of the posts before this one */
 uint32_t      s_mv, s_ua, s_startMs, s_setMs, s_k1Ms, s_meetMs, s_preMv;
+uint32_t      s_pullMs;   /* K1 was told to close */
 bool          s_buckOn;   /* EN_LMR went high in this start: once only, a protection that cuts it ends the start */
 bool          s_chargeFirst;   /* setting: OUT+ up before K1 closes */
 bool          s_charging;  /* ... in this start */
 uint32_t      s_dipUs;   /* micros() when the posts took OUT+ down, 0 = they did not */
 bool          s_lent;    /* HIGH borrowed before K1 closes: every current reads, and it does not change while a capacitor charges */
 uint32_t      s_lentMs;
+uint32_t      s_holdMs;  /* the limit at 0 since then */
 bool          s_high;    /* a charge on the posts runs back into the board, 9 mA. MID reads 1.25 mA that way, LOW 12.5 uA */
 uint32_t      s_wasMv;   /* OUT+ as K1 closed */
 uint32_t      s_liftMv;  /* the charge found on the posts */
@@ -77,6 +79,7 @@ PA_COLD void drop(const char *why)
     s_st = OutputSeq::St::Off;
     Ovp::contact(false);
     rangeBack();
+    Setpoints::isetStart(false);
     Relay::openK1();
     SourceEnable::cos(false);
     Setpoints::vsetNow0();
@@ -158,6 +161,7 @@ PA_COLD const char *preStep()
                     return nullptr;
                 }
                 /* From 0 the ramp ran into the capacitor at full speed: +143 mV [V] 26.831. It starts at the capacitor's voltage */
+                Setpoints::isetStart(false);
                 Setpoints::vsetJump(out < set ? out : set);
                 s_liftMv = out;
                 s_lift = true;
@@ -168,6 +172,7 @@ PA_COLD const char *preStep()
                 s_liftMv = out + CFG_OUTSEQ_FIRST_MV;   /* the current is up by then: HIGH stays, or MID once */
             }
             s_pre = false;
+            Setpoints::isetStart(false);
             send();
         }
         return nullptr;
@@ -204,6 +209,8 @@ PA_COLD const char *preStep()
         if (s_preMv != 0u) {
             Setpoints::vsetMv(s_preMv);
         }
+        Setpoints::isetStart(s_preMv == 0u);   /* nothing on the posts: a short or a load finds the limit there already */
+        s_holdMs = millis();
         return nullptr;
     }
     if (Setpoints::vsetCode() != Setpoints::vsetTargetCode() || !Ovp::outMv(out, CFG_RELAY_SAMPLE_MAX_MS) ||
@@ -220,7 +227,11 @@ PA_COLD const char *preStep()
     if (s_lent && msSince(s_lentMs) < CFG_OUTSEQ_LEND_MS) {
         return "range";
     }
+    if (msSince(s_holdMs) < CFG_OUTSEQ_HOLD_MS) {
+        return "range";
+    }
     s_k1Ms  = millis();
+    s_pullMs = s_k1Ms;
     s_wasMv = out;
     const char *no = Relay::closeK1();
     Ovp::contact(no == nullptr && (s_preMv == 0u || s_charging));
@@ -316,6 +327,37 @@ PA_COLD void step()
 
 PA_COLD void OutputSeq::setChargeFirst(bool on) { s_chargeFirst = on; }
 bool         OutputSeq::chargeFirst() { return s_chargeFirst; }
+bool         OutputSeq::lifting()
+{
+    /* On and at its voltage once: over. At the current limit it may never get there: over when the setpoint is up and stood a while */
+    static bool     s_up;
+    static uint32_t s_upMs, s_farMs;
+    if (!SourceEnable::cosOn() || s_st == St::Off) {
+        s_up = false;
+        return false;
+    }
+    if (s_st != St::On || s_pre) {
+        s_up   = true;
+        s_upMs = s_farMs = millis();
+    } else if (s_up) {
+        uint32_t   out;
+        const bool there = Setpoints::vsetCode() == Setpoints::vsetTargetCode();
+        if (!there) {
+            s_upMs = millis();
+        }
+        if (!there || !Ovp::outMv(out, CFG_RELAY_SAMPLE_MAX_MS) || out + CFG_OUTSEQ_THERE_MV < s_mv) {
+            s_farMs = millis();
+        }
+        if (msSince(s_farMs) >= CFG_OUTSEQ_THERE_MS || msSince(s_upMs) >= CFG_OUTSEQ_UP_MS) {
+            s_up = false;
+        }
+    }
+    return s_up;
+}
+bool         OutputSeq::behindRelay()
+{
+    return s_st != St::Off && s_st != St::On && SourceEnable::cosOn() && (!Relay::k1Closed() || (s_pre && msSince(s_pullMs) < CFG_OUTSEQ_PULL_MS));
+}
 bool         OutputSeq::charging() { return s_st == St::Ramp && s_pre && s_charging && !Relay::k1Closed(); }
 
 namespace OutputSeq {
@@ -435,10 +477,14 @@ PA_COLD void keepMv(uint32_t mv) { s_mv = mv; }
 
 uint32_t mv()
 {
-    if (s_st == St::On && Setpoints::vsetUserCode() != s_code) {   /* 'vout' on the console, a battery or a sequence */
-        s_code          = Setpoints::vsetUserCode();
-        const int32_t t = Setpoints::outUv(s_code);
-        s_mv            = Setpoints::goalMv() != 0u ? Setpoints::goalMv() : (t > 0 ? ((uint32_t)t + 500u) / 1000u : 0u);
+    /* A protection takes K1, EN_COS and then VSET to 0 from an interrupt; s_st stays On until the next pass. Read then, the 0 became
+     * the user's set voltage and the next starts gave no current [V] 26.886. So the code first, then whether the output is on. */
+    const uint16_t code = Setpoints::vsetUserCode();
+    const uint32_t goal = Setpoints::goalMv();
+    if (s_st == St::On && code != s_code && SourceEnable::cosOn() && Relay::k1Closed()) {   /* 'vout' on the console, a battery or a sequence */
+        s_code          = code;
+        const int32_t t = Setpoints::outUv(code);
+        s_mv            = goal != 0u ? goal : (t > 0 ? ((uint32_t)t + 500u) / 1000u : 0u);
     }
     return s_mv;
 }

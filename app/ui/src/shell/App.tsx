@@ -35,7 +35,7 @@ import type { ComponentChildren } from 'preact';
 import { rec, recMode, recLength, recRate, setRecRate, recError, startRecording, stopRecording } from '@/state/record';
 import { tabs, activeTab, closeTab, setView } from '@/state/capture';
 import { REC_RATES, rateHint, rateName } from '@/state/rowfile';
-import { ReviewCenter, ReviewRight, reviewCursors } from './Review';
+import { ReviewPanels, ReviewCenter, ReviewRight, reviewCursors } from './Review';
 import { TriggerPanel, TrigBanner, trigLabel } from './Trigger';
 import { trigState } from '@/state/trigger';
 import { CapturesPanel } from './TrigHist';
@@ -117,6 +117,9 @@ registerPlotCommands();
 effect(() => { const e = recError.value; if (e) showToast(e, 6000, { kind: 'error' }); });
 import { Settings } from './Settings';
 import { UpdatePanel } from '@/update/UpdatePanel';
+import { CursorRead, WinButtons } from './PlotBar';
+import { liveOwn } from '@/state/ownspan';
+import { ownOn } from '@/state/view';
 import { ZeroBtn } from './ZeroBtn';
 import { zeroAt, zeroBusy, zeroDrift, settling } from '@/state/zero';
 
@@ -124,27 +127,6 @@ const RANGES = ['LOW', 'MID', 'HIGH'];
 
 
 /** The live window, typed: "350 ms", "45 s", "3 min", "2 h". Enter sets it, Escape puts it back. */
-function WinFld({ win }: { win: { value: number } }) {
-  const shown = span(win.value);
-  const [txt, setTxt] = useState(shown);
-  const [edit, setEdit] = useState(false);
-  const [bad, setBad] = useState(false);
-  useEffect(() => { if (!edit) setTxt(shown); }, [shown, edit]);
-  return (
-    <span class={`fld winfld ${bad ? 'bad' : ''} ${WINDOWS.some(w => w[1] === win.value) ? '' : 'on'}`} title="Type any length: 350 ms, 45 s, 3 min, 2 h">
-      <input value={txt} onFocus={e => { setEdit(true); (e.target as HTMLInputElement).select(); }} onBlur={() => { setEdit(false); setBad(false); }}
-        onInput={e => { setTxt((e.target as HTMLInputElement).value); setBad(false); }}
-        onKeyDown={e => {
-          const el = e.target as HTMLInputElement;
-          if (e.key === 'Escape') { setTxt(shown); el.blur(); }
-          if (e.key !== 'Enter') return;
-          const v = parseSpan(txt);
-          if (!isFinite(v) || v <= 0) { setBad(true); return; }
-          win.value = clampWin(v); el.blur();
-        }} />
-    </span>
-  );
-}
 
 const v4 = (v: number | null) => (v === null || !isFinite(v) ? '' : v.toFixed(4));
 
@@ -443,20 +425,6 @@ function StatusBar() {
 
 /** Live cursors A and B in the legend: the span, and the mean current, mean power and charge over every row in it
  *  (each row the mean of its raw samples). Counted again four times a second, not per frame. */
-function CursorRead() {
-  const [A, B] = liveCursors.value;
-  const t = Math.floor(frameTick.value / 15);
-  const st = useMemo(() => (A !== null && B !== null ? spanStats(Math.min(A, B), Math.max(A, B)) : null), [A, B, t, zoomRev.value]);
-  if (A === null || B === null || !st) return <span class="lg mut">{A === null ? 'Click A, Shift+click B' : 'Shift+click B'}</span>;
-  return (
-    <span class="lg curread" title="Between cursors A and B">
-      A to B <b>{span(Math.abs(B - A))}</b>
-      I <b>{eng(st.a[0], 'A', 4, st.fine)}</b>
-      P <b>{eng(st.p[0], 'W', 4, st.fine)}</b>
-      Q <b>{eng(st.q, 'C', 4)}</b>
-    </span>
-  );
-}
 
 const showDockTab = (t: DockTab) => { dock.value = t; if (layout.value.dock.p === 'rail') fly.value = { k: 'dock', sec: t }; };
 
@@ -526,7 +494,7 @@ export function App() {
     const cur = cursorMode.value ? liveCursors.value : null;
     // following: new rows every frame; held: the same rows, so the layer is drawn again twice a second at most
     const tr = tracks.value;
-    const key = [clockOn.value, zoomRev.value, hold.value ? `h${t1}|${Math.floor(tick / 30)}` : `t${tick}`, liveRate.value, liveAvg.value, win.value, yKey.value, logI.value, cur?.[0], cur?.[1], fontTick.value, themeId.value, refKey(), tr.I, tr.V, tr.P, weights.value.I, weights.value.V, weights.value.P, minPx.value, rangeOn.value, rangeH, dock.value, checks.value.map(c => `${c.kind}${c.limit}`)].join('|');
+    const key = [ownOn.value, clockOn.value, zoomRev.value, hold.value ? `h${t1}|${Math.floor(tick / 30)}` : `t${tick}`, liveRate.value, liveAvg.value, win.value, yKey.value, logI.value, cur?.[0], cur?.[1], fontTick.value, themeId.value, refKey(), tr.I, tr.V, tr.P, weights.value.I, weights.value.V, weights.value.P, minPx.value, rangeOn.value, rangeH, dock.value, checks.value.map(c => `${c.kind}${c.limit}`)].join('|');
     if (plotCached(cv, key)) { renderTip(tip.current, hoverPlot(cv, hov?.[0], hov?.[1])); return; }
     const t0 = t1 - win.value, n = columns(cv);
     pointAt(hold.value && hov ? t0 + Math.min(1, Math.max(0, (hov[0] - PL) / (cv.clientWidth - PL - PR))) * win.value : null);
@@ -564,7 +532,7 @@ export function App() {
     lastWin.current = { t0, t1, w }; (globalThis as { __paWin?: unknown }).__paWin = lastWin.current; // read by the page tests
     const ia = [{ c: css('--tr2'), cols: w.amps, name: 'I' }, ...refSeries(rd, 'amps')];
     const info = drawPlot(cv, {
-      t0, t1, range: rangeOn.value ? w.range : undefined, rangeH, gaps: w.gaps, now: clockOn.value ? clockText(liveClock.at(t1), 2) : `${t1.toFixed(2)} s`, xoff: t1, wall0: plotClock(0, t0), hover: hov?.[0], hoverY: hov?.[1],
+      t0, t1, range: rangeOn.value ? w.range : undefined, rangeH, gaps: w.gaps, own: liveOwn, ownOff: !ownOn.value, now: clockOn.value ? clockText(liveClock.at(t1), 2) : `${t1.toFixed(2)} s`, xoff: t1, wall0: plotClock(0, t0), hover: hov?.[0], hoverY: hov?.[1],
       cursors: cur ?? undefined, minPane: lowest,
       panes: [
         tr.I ? (logI.value
@@ -577,7 +545,7 @@ export function App() {
     renderTip(tip.current, info);
   };
   useEffect(() => effect(() => { frameTick.value; zoomRev.value; untracked(() => paint.current()); }), []);
-  useEffect(() => paint.current(), [clockOn.value, win.value, liveRate.value, liveAvg.value, yKey.value, logI.value, hold.value, activeTab.value, msize, fontTick.value, hov, themeId.value, liveCursors.value, cursorMode.value, refList.value, tracks.value, weights.value, minPx.value, psize, rangeOn.value, rangeSize.value, dock.value, checks.value]);
+  useEffect(() => paint.current(), [ownOn.value, clockOn.value, win.value, liveRate.value, liveAvg.value, yKey.value, logI.value, hold.value, activeTab.value, msize, fontTick.value, hov, themeId.value, liveCursors.value, cursorMode.value, refList.value, tracks.value, weights.value, minPx.value, psize, rangeOn.value, rangeSize.value, dock.value, checks.value]);
 
 
   const r = readout.value, nd = !link.value;
@@ -726,7 +694,7 @@ export function App() {
   const SIDE_SECS = ['Readings', 'Totals', 'Protection'];
   const left = (k: 'dock' | 'out' | 'float') => <PanelBoundary name="Instrument pane"><LeftPane stats={stats} winLabel={winLabel} onJump={t => { if (capTab) jumpTo(t); else { activeTab.value = 0; moveTo(t + win.value / 2); } }} head={k === 'float' ? undefined : <>{k === 'dock' && <Resizer k="lib" />}<PHead k="lib" name="Instrument" out={k === 'out'} /></>} /></PanelBoundary>;
   const rhead = (k: 'dock' | 'out' | 'float') => k === 'float' ? undefined : <>{k === 'dock' && <Resizer k="side" />}<PHead k="side" name="Readings" out={k === 'out'} /></>;
-  const right = (k: 'dock' | 'out' | 'float') => <PanelBoundary name="Readings pane">{capTab ? <ReviewRight tab={capTab} head={rhead(k)} /> : <RightPane stats={stats} winLabel={winLabel} head={rhead(k)} />}</PanelBoundary>;
+  const right = (k: 'dock' | 'out' | 'float') => <PanelBoundary name="Readings pane">{capTab ? readoutLayout.value === 'B' ? <InstPanel stats={stats} head={rhead(k)} winLabel={winLabel} totals={<><ReviewPanels tab={capTab} /><ProtPanel /></>} /> : <ReviewRight tab={capTab} head={rhead(k)} more={<ProtPanel />} /> : <RightPane stats={stats} winLabel={winLabel} head={rhead(k)} />}</PanelBoundary>;
   /** Log tab: move the plot so the time is in view. */
   const jumpTo = (t: number) => {
     if (!capTab) { const w = win.value; if (t < viewEnd() - w || t > viewEnd()) moveTo(t + w / 2); return; }
@@ -760,8 +728,8 @@ export function App() {
           <button class="doctab add" title="Open recording" onClick={pickRecordings}>+</button>
           {activeTab.value === SEQ_TAB ? <span class="tright"><SeqTools /></span> : <span class="tright">
             <button class="dtool" title="Shorter window" onClick={() => zoomBy(0.5)}><Ico n="zin" /></button><button class="dtool" title="Longer window" onClick={() => zoomBy(2)}><Ico n="zout" /></button>
-            <button class={`dtool ${cursorMode.value && !capTab ? 'on' : ''}`} disabled={!!capTab} aria-pressed={cursorMode.value}
-              title={capTab ? 'Click A, Shift+click B' : cursorMode.value ? 'Cursors off' : 'Cursors A and B: click A, Shift+click B'}
+            <button class={`dtool ${cursorMode.value ? 'on' : ''}`} aria-pressed={cursorMode.value}
+              title={cursorMode.value ? 'Cursors off' : 'Cursors A and B: click A, Shift+click B'}
               onClick={() => { cursorMode.value = !cursorMode.value; if (!cursorMode.value) liveCursors.value = [null, null]; }}><Ico n="cursor" /></button>
             <YScaleBtn />
             <TracksBtn />
@@ -772,22 +740,18 @@ export function App() {
           </span>}
           <PopBtn part="plot" cls="dtool popb" />
         </div>
-        <PanelBoundary name="Plot">{activeTab.value === SEQ_TAB ? <SequenceCenter /> : capTab ? <ReviewCenter tab={capTab} logI={logI.value} onLogI={() => (logI.value = !logI.value)} /> :
+        <PanelBoundary name="Plot">{activeTab.value === SEQ_TAB ? <SequenceCenter /> : capTab ? <>{readoutLayout.value === 'A' && <ReadStrip stats={stats} />}<ReviewCenter tab={capTab} logI={logI.value} onLogI={() => (logI.value = !logI.value)} chip={<RecChip />} /></> :
         <div class="plotwrap">
           {readoutLayout.value === 'A' && <ReadStrip stats={stats} />}
           <div class="legend">{readoutLayout.value !== 'C' && <LivePause />}<RecChip />
             <TraceChips now={nd ? undefined : { I: r.amps, V: r.volts, P: r.watts }} avg={nd || !stats ? undefined : { I: stats.a[0], V: stats.v[0], P: stats.p[0] }} fine={[r.fine, stats?.fine ?? -1]} />
-            {cursorMode.value && <CursorRead />}
+            {cursorMode.value && <CursorRead c={liveCursors.value} stats={spanStats} live />}
             <RefChips shown={0} />
             <span class="lright">
               {logI.value && lastWin.current && (logRange(lastWin.current.w.amps).hidden || refsHidden(0)) && <span class="lg" style="color:var(--danger)" title="A log axis cannot show them. Turn Log I off.">Zero or below not shown</span>}
               <span class={`chip ${logI.value ? 'on' : ''}`} onClick={() => (logI.value = !logI.value)}>Log I</span>
               <ViewLists />
-              <span class="lab" style="margin-left:6px">Window</span>
-              <div class="seg sm">
-                {WINDOWS.map(([lab, s]) => <button key={lab} class={win.value === s ? 'on' : ''} onClick={() => (win.value = s)}>{lab}</button>)}
-              </div>
-              <WinFld win={win} />
+              <WinButtons w={win.value} set={w => (win.value = clampWin(w))} />
             </span>
           </div>
           <div class="plot scroll" ref={plotEl} onWheel={onWheel as never} onPointerDown={onDown as never} onDblClick={() => { hold.value = false; }}
@@ -803,7 +767,7 @@ export function App() {
             </div>
           </div>
           {stripRoom(need?.height ?? 0, psize.h) && <LiveStrip />}
-          {ctx && openMenu.value === '__ctx' && <PlotMenu x={ctx.x} y={ctx.y} px={ctx.px} canvas={main.current} view={() => lastWin.current} />}
+          {ctx && openMenu.value === '__ctx' && <PlotMenu x={ctx.x} y={ctx.y} px={ctx.px} canvas={main.current} view={() => lastWin.current} cursor={(side, t) => { cursorMode.value = true; if (!hold.value) hold.value = true; const c = liveCursors.peek(); liveCursors.value = side ? [c[0], t] : [t, c[1]]; }} />}
         </div>}</PanelBoundary>
         </OutPart>
       </div>

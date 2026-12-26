@@ -121,12 +121,14 @@ impl Processor {
     fn take_points(&mut self) {
         for p in &self.pts {
             if self.counting {
-                self.integ.push(p);
-            }
-            if self.counting && !p.skip {
-                self.stats_a.push(p.amps, p.ok);
-                self.stats_v.push(p.volts, p.ok);
-                self.stats_p.push(p.amps * p.volts, p.ok);
+                // Before the relay has contact nothing reaches the device: 0 for the totals, the plot shows what is measured.
+                let c = if p.own { Point { amps: 0.0, volts: 0.0, watts: 0.0, ..*p } } else { *p };
+                self.integ.push(&c);
+                if !c.skip {
+                    self.stats_a.push(c.amps, c.ok);
+                    self.stats_v.push(c.volts, c.ok);
+                    self.stats_p.push(c.amps * c.volts, c.ok);
+                }
             }
             if let Some(w) = &mut self.timed {
                 w.point(p);
@@ -239,6 +241,13 @@ impl Processor {
     #[wasm_bindgen(js_name = takeTimed)]
     pub fn take_timed(&mut self) -> Vec<f64> {
         self.timed.as_mut().map(|w| std::mem::take(&mut w.out)).unwrap_or_default()
+    }
+
+    /// Times with the output relay open since the last call: first and last sample of each. A time that goes on comes in
+    /// pieces that touch.
+    #[wasm_bindgen(js_name = takeOwn)]
+    pub fn take_own(&mut self) -> Vec<f64> {
+        self.pair.take_own().iter().flat_map(|s| [s.0 as f64, s.1 as f64]).collect()
     }
 
     /// Turn recording rows on or off. Off drops rows not yet taken.

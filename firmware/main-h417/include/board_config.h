@@ -217,6 +217,7 @@
 #define CFG_RAMP_FEEL_N              48u  /* ... every 12 ms a look if it may be a quarter faster */
 #define CFG_RAMP_GROW_SOFT          16u  /* + 1/16 a reading there */
 #define CFG_RAMP_SEEN_MA              6u  /* current over twice what the 47 uF takes: something is on the posts */
+#define CFG_RAMP_SEEN_SWAY_MA        12u  /* ... and this for a load that draws already: the electronic load wanders by 10 mA, at any current [V] */
 #define CFG_RAMP_OWN_SHIFT            4u  /* 4 ms: the output follows a faster setpoint this late */
 #define CFG_RAMP_EVEN_Q12           700u  /* the even speed with a capacitor: 120 V/s, 125 mA into 1000 uF, OUT+ under the lead */
 #define CFG_RAMP_EVEN_SHIFT           3u  /* to it in 2 ms ... */
@@ -1353,6 +1354,7 @@
 #define CFG_WEB_WS_TX             16384u  /* /ws/stream send ring, power of 2: 2.6 PAS1 frames, 13 ms at 400 kSPS */
 #define CFG_NET_LOAN              65536u  /* stream send ring lent from the clip ring while no clip plays, power of 2: 10 frames */
 #define CFG_WEB_WS_SCPI               2u  /* /ws/scpi sessions at once: the driver and one reader */
+#define CFG_WEB_NOTE_MS              50u  /* "!" to a page after a changed setting, at most this often */
 #define CFG_WEB_LINE                128u  /* request and header line kept; longer header lines are skipped, not stored */
 #define CFG_WEB_NEW_MS             2000u  /* a new connection without a request makes room for another only after this */
 #define CFG_WEB_REQ_MS            10000u  /* a request's headers or body silent this long: dropped */
@@ -1378,10 +1380,15 @@
 #define CFG_OUTSEQ_STEADY_MV          10u  /* two readings of the posts agree to this ... */
 #define CFG_OUTSEQ_STEADY_MS         300u  /* ... or the last one counts after this */
 #define CFG_OUTSEQ_LEND_MS            3u  /* HIGH is there and read before K1 closes */
+#define CFG_OUTSEQ_HOLD_MS            2u  /* the limit at 0 this long before K1 closes: the CC amplifier has the output */
 #define CFG_OUTSEQ_FIRST_MV         170u  /* no charge on the posts: HIGH until OUT+ is this and 30 mV up */
 #define CFG_OUTSEQ_POSTS_MV          50u  /* posts this far over the set voltage: K1 waits for them to drain ... */
 #define CFG_OUTSEQ_POSTS_MS         100u  /* SENSE+ read period while K1 waits */
 #define CFG_OUTSEQ_DRAIN_MS        1000u  /* ... this long, then as with a battery */
+#define CFG_OUTSEQ_THERE_MV          20u  /* OUT+ this near the set voltage: our own capacitor is charged */
+#define CFG_OUTSEQ_THERE_MS           5u  /* ... for this long: the range is back down too */
+#define CFG_OUTSEQ_UP_MS            200u  /* the setpoint is up this long and OUT+ is not: at the limit, the start is over */
+#define CFG_OUTSEQ_PULL_MS            3u  /* from the coil to the first contact of K1, for the mark in the stream */
 #define CFG_OUTSEQ_CONTACT_MS        15u  /* K1's contacts closed and still [I], then the ramp */
 #define CFG_OUTSEQ_LIFT_MS           30u  /* the filter of VSET, 3.3 and 5.2 ms, has the setpoint at the posts' charge */
 #define CFG_OUTSEQ_FIRST_MIN_MV    1000u  /* set voltage under which K1 closes at 0 as always */

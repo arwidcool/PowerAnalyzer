@@ -114,6 +114,8 @@ struct RampFit {
  *  charging current is flat. Braking by how far it was ahead, late and on a noisy OUT+, made that current swing: 105, 75, 100 mA
  *  into 1000 uF [V] 26.872. Being far ahead brakes only near CFG_RAMP_LEAD_CAP_MV. */
 struct RampRate {
+    uint32_t baseMa  = 0u;     /* drawn before the rise: a load, a capacitor at rest draws nothing. From off 0. Telling them apart in the
+                                * rise itself failed: 2 of 8 charges of 1000 uF ran to 0.44 A [V] 26.901 */
     RampFit  fit;
     uint32_t rateQ12 = CFG_RAMP_START_Q12;
     bool     seen    = false;   /* something charges, for the rest of this rise */
@@ -126,8 +128,13 @@ struct RampRate {
 
     /** One current reading while the setpoint rises. True: near the limit, hold the setpoint close to OUT+.
      *  aheadMv: the setpoint over OUT+. With only the board's own 47 uF the ramp stays as it was, tick for tick. */
-    bool sample(uint32_t ma, uint32_t limitMa, uint32_t mv, uint32_t aheadMv)
+    bool sample(uint32_t maAll, uint32_t limitAll, uint32_t mv, uint32_t aheadMv)
     {
+        baseMa = fit.n == 0u || maAll < baseMa ? maAll : baseMa;
+        /* Off current and limit alike. A load near the limit: as before, all of it counts */
+        const uint32_t base    = baseMa * 100u < limitAll * CFG_VSET_RAMP_LIMIT_PCT ? baseMa : 0u;
+        const uint32_t ma      = maAll - base;
+        const uint32_t limitMa = limitAll - base;
         fit.sample(ma, limitMa, mv);
         const uint32_t soft  = (limitMa < CFG_RAMP_SOFT_MIN_MA ? CFG_RAMP_SOFT_MIN_MA : limitMa) * CFG_RAMP_SOFT_X;
         const bool     small = soft < CFG_RAMP_START_Q12;
@@ -138,7 +145,7 @@ struct RampRate {
         still = gain ? 0u : still + 1u;
         refMv = gain ? mv : refMv;
         ownQ8 += ((int32_t)(RampFit::own(rateQ12 * 16u) << 4) - ownQ8) >> CFG_RAMP_OWN_SHIFT;
-        seen = seen || ma * 256u > 2u * (uint32_t)ownQ8 + CFG_RAMP_SEEN_MA * 256u;
+        seen = seen || ma * 256u > 2u * (uint32_t)ownQ8 + (CFG_RAMP_SEEN_MA + (base / 16u < CFG_RAMP_SEEN_SWAY_MA ? base / 16u : CFG_RAMP_SEEN_SWAY_MA)) * 256u;
         const bool near = ma >= limitMa * CFG_VSET_RAMP_LIMIT_PCT / 100u;
         if (seen && still < CFG_RAMP_STILL_N) {
             if (!even && small) {
@@ -182,7 +189,7 @@ struct RampRate {
         }
         return near;
     }
-    void stop() { fit.stop(); seen = even = false; ownQ8 = 0; refMv = still = 0u; rateQ12 = rateQ12 > CFG_RAMP_START_Q12 ? CFG_RAMP_START_Q12 : rateQ12; }   /* the next ramp starts slow */
+    void stop() { fit.stop(); baseMa = 0u; seen = even = false; ownQ8 = 0; refMv = still = 0u; rateQ12 = rateQ12 > CFG_RAMP_START_Q12 ? CFG_RAMP_START_Q12 : rateQ12; }   /* the next ramp starts slow */
     uint32_t step(uint32_t full) const
     {
         const uint32_t s = (full * rateQ12) >> 12;

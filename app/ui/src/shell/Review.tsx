@@ -10,12 +10,12 @@ import { TrackHandles } from './Tracks';
 import { PlotMarks, checkLevels } from './PlotMarks';
 import { dock } from '@/state/view';
 import { checks } from '@/state/analysis';
-import { themeId, openMenu } from '@/state/ui';
+import { themeId, openMenu, showToast } from '@/state/ui';
 import { clickClears } from '@/state/units';
-import { SelMenu } from './PlotMenu';
-import { eng, engParts, span, fmtT } from './format';
+import { PlotMenu } from './PlotMenu';
+import { eng, engParts, span, fmtT, parseSpan } from './format';
 import { setView, type Tab } from '@/state/capture';
-import { SPS } from '@/state/stream';
+import { SPS, type windowCols } from '@/state/stream';
 import { checkViews } from '@/state/pyramid';
 import { tracks } from '@/state/view';
 import { mainSel, toolSel, activeSel, selAt } from '@/state/sel';
@@ -26,11 +26,14 @@ import { startedOf } from '@/state/clocktext';
 import { MarkLayer } from './MarkLayer';
 import { pointer } from './plotNav';
 import { SNAP_PX, snapper } from '@/state/snap';
-import { addMark } from '@/state/marks';
 import { RefPanel, RefChips } from './Refs';
 import { SelPanel, SelLayer, BatteryPanel } from './Selections';
 import { Part } from './Part';
-import { layRaw, rawRev } from '@/state/rawzoom';
+import { rawRev } from '@/state/rawzoom';
+import { layPicked, recAvg, recRate } from '@/state/recview';
+import { ViewLists } from './LiveView';
+import { CursorRead, WinButtons } from './PlotBar';
+import { cursorMode, ownOn } from '@/state/view';
 import { useLab } from '@/engine/lab/client';
 import { inTurn } from '@/state/turns';
 
@@ -43,11 +46,14 @@ export const plotTimes: { draws: number; ms: number; mem?: { rows: number; pyram
 /** Cursors per tab, kept while the tab is open. */
 const cursorsOf = new Map<number, [number | null, number | null]>();
 
-export function ReviewCenter({ tab, logI, onLogI }: { tab: Tab; logI: boolean; onLogI: () => void }) {
+export function ReviewCenter({ tab, logI, onLogI, chip }: { tab: Tab; logI: boolean; onLogI: () => void; chip?: ComponentChildren }) {
   const main = useRef<HTMLCanvasElement>(null), over = useRef<HTMLCanvasElement>(null);
   const cap = tab.cap, [v0, v1] = tab.view;
   const start = (): [number | null, number | null] => cursorsOf.get(tab.id) ?? [tab.mark, null];
-  const [menu, setMenu] = useState<{ x: number; y: number; id: number | 'main' | null; t: number } | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; px: number } | null>(null);
+  const [box, setBox] = useState<[number, number, number, number] | null>(null), [txt, setTxt] = useState('');
+  /** What the plot shows, for its menu. */
+  const shownRef = useRef<{ t0: number; t1: number; w: ReturnType<typeof windowCols> } | null>(null);
   const [cur, setCur] = useState<[number | null, number | null]>(start());
   const size = useCanvasSize(main), osize = useCanvasSize(over), overOf = useRef<object | null>(null), mainOf = useRef(0);
   /** The recording the plot shows: marks and bands wait for it. */
@@ -63,17 +69,21 @@ export function ReviewCenter({ tab, logI, onLogI }: { tab: Tab; logI: boolean; o
   const tip = useRef<HTMLDivElement>(null);
   useEffect(() => useLab(), []); // reads the raw samples of a zoom
   useEffect(() => { setCur(start()); }, [tab.id]);
+  // The cursor button clears both, as over the live plot.
+  const was = useRef(cursorMode.value);
+  useEffect(() => { if (was.current && !cursorMode.value) { cursorsOf.clear(); setCur([null, null]); } was.current = cursorMode.value; }, [cursorMode.value]);
+  const cursorAt = (side: 0 | 1, t: number) => { cursorMode.value = true; setCur(c => (side ? [c[0], t] : [t, c[1]])); };
   useEffect(() => { cursorsOf.set(tab.id, cur); reviewCursors.value = { id: tab.id, c: cur }; }, [cur, tab.id]);
 
   useEffect(() => {
     const cv = main.current; if (!cv || !cap.n || !size.w) return; // no size yet: the next pass draws it once
     // static layer cached: a pointer move copies it and draws only the crosshair and the card
     const tr = tracks.value;
-    const key = [clockOn.value, rawRev.value, tab.id, v0, v1, cur[0], cur[1], logI, cap.n, fontTick.value, themeId.value, refKey(), refTick.value, yKey.value, tr.I, tr.V, tr.P, weights.value.I, weights.value.V, weights.value.P, minPx.value, rangeOn.value, rangeH, dock.value, checks.value.map(c => `${c.kind}${c.limit}`)].join('|');
+    const key = [ownOn.value, recRate.value, recAvg.value, clockOn.value, rawRev.value, tab.id, v0, v1, cur[0], cur[1], logI, cap.n, fontTick.value, themeId.value, refKey(), refTick.value, yKey.value, tr.I, tr.V, tr.P, weights.value.I, weights.value.V, weights.value.P, minPx.value, rangeOn.value, rangeH, dock.value, checks.value.map(c => `${c.kind}${c.limit}`)].join('|');
     if (plotCached(cv, key)) { renderTip(tip.current, hoverPlot(cv, hov?.[0], hov?.[1])); return; }
     const draw = () => {
       const t0 = performance.now();
-      const w = cap.cols(v0, v1, columns(cv)); layRaw(tab, v0, v1, columns(cv), w);
+      const w = cap.cols(v0, v1, columns(cv)); layPicked(tab, v0, v1, columns(cv), w); shownRef.current = { t0: v0, t1: v1, w: w as never };
       const rd = refsFor(tab.id, v0, v1, columns(cv));
       const fit = (part: 'amps' | 'volts' | 'watts'): [number, number] => {
         const c = w[part];
@@ -96,7 +106,7 @@ export function ReviewCenter({ tab, logI, onLogI }: { tab: Tab; logI: boolean; o
       yShown.I = logI ? [lr.min, lr.max] : [alo, amax]; yShown.V = [vmin, vhi]; yShown.P = [plo, phi];
       const ia = [{ c: css('--tr2'), cols: w.amps, name: 'I' }, ...refSeries(rd, 'amps')];
       const info = drawPlot(cv, {
-        t0: v0, t1: v1, range: rangeOn.value ? w.range : undefined, rangeH, gaps: w.gaps, cursors: cur, minPane: lowest,
+        t0: v0, t1: v1, range: rangeOn.value ? w.range : undefined, rangeH, gaps: w.gaps, own: cap.own, ownOff: !ownOn.value, cursors: cur, minPane: lowest,
         xoff: zeroOf(tab), wall0: plotClock(tab.id, v0), hover: hov?.[0], hoverY: hov?.[1],
         panes: [
           tr.I ? (logI ? { unit: 'A', log: true, min: lr.min, max: lr.max, edge: fx.I, h: weights.value.I, series: ia, label: 'CURRENT' }
@@ -113,7 +123,7 @@ export function ReviewCenter({ tab, logI, onLogI }: { tab: Tab; logI: boolean; o
     // another recording: a task of its own, before the panels, never the old plot meanwhile
     prep(cv)[0].clearRect(0, 0, size.w, size.h);
     return inTurn(() => { mainOf.current = tab.id; draw(); setDrawn(tab.id); }, true);
-  }, [tab, cur, logI, size, cap.n, fontTick.value, hov, themeId.value, refList.value, refTick.value, yKey.value, tracks.value, weights.value, minPx.value, psize, rangeOn.value, rangeSize.value, dock.value, checks.value, clockOn.value, rawRev.value]);
+  }, [tab, cur, logI, size, cap.n, fontTick.value, hov, themeId.value, refList.value, refTick.value, yKey.value, tracks.value, weights.value, minPx.value, psize, rangeOn.value, rangeSize.value, dock.value, checks.value, clockOn.value, rawRev.value, recRate.value, recAvg.value, ownOn.value]);
 
   useEffect(() => {
     const cv = over.current; if (!cv || !cap.n || !osize.w) return;
@@ -129,7 +139,6 @@ export function ReviewCenter({ tab, logI, onLogI }: { tab: Tab; logI: boolean; o
     return inTurn(draw);
   }, [tab, osize, cap.n, fontTick.value, themeId.value]);
 
-  const row = (id: string, label: string, run: () => void) => ({ id: 'rec.' + id, label, group: 0, menuPath: 'Plot/' + label, run });
   const clampView = (a: number, b: number): [number, number] => {
     const full = cap.t1 - cap.t0, minSpan = 20 * cap.finest;
     let w = Math.min(full, Math.max(minSpan, b - a));
@@ -147,7 +156,7 @@ export function ReviewCenter({ tab, logI, onLogI }: { tab: Tab; logI: boolean; o
   };
   const down = (e: PointerEvent) => {
     const cv = main.current!, r = cv.getBoundingClientRect(), x0 = e.clientX, a0 = v0, b0 = v1, pw = r.width - L - R;
-    const pan = e.shiftKey || e.ctrlKey || e.button === 2;
+    const pan = e.shiftKey || e.ctrlKey || e.button === 1 || e.button === 2;
     const zoom = !pan && e.altKey;
     const dr = !pan && !zoom && alignDrag.value ? dragRef(tab.id) : undefined, align = !!dr;
     const off0 = dr?.off ?? 0;
@@ -160,27 +169,31 @@ export function ReviewCenter({ tab, logI, onLogI }: { tab: Tab; logI: boolean; o
       if (!moved) return;
       if (pan) { const dt = -dx / pw * (b0 - a0); setView(tab.id, clampView(a0 + dt, b0 + dt)); }
       else if (align) moveRef(dr!.tab, off0 + dx / pw * (b0 - a0));
-      else { snapA(tAtX(x0), zoom ? 0 : tol); snapB(tAtX(m.clientX), zoom ? 0 : tol); const [a, b] = ends; mainSel.value = { tab: tab.id, t0: Math.min(a, b), t1: Math.max(a, b), o: cap.t0 }; }
+      else if (zoom) setBox([x0 - r.left, e.clientY - r.top, m.clientX - r.left, m.clientY - r.top]);
+      else { snapA(tAtX(x0), tol); snapB(tAtX(m.clientX), tol); const [a, b] = ends; mainSel.value = { tab: tab.id, t0: Math.min(a, b), t1: Math.max(a, b), o: cap.t0 }; }
     };
     const up = (u: PointerEvent) => {
       removeEventListener('pointermove', mv); removeEventListener('pointerup', up);
+      setBox(null);
       if (moved) {
-        if (zoom) { const m = mainSel.peek(); mainSel.value = null; if (m && m.t1 - m.t0 > 0) setView(tab.id, clampView(m.t0, m.t1)); }
+        if (zoom) { if (Math.abs(u.clientX - x0) >= 6) setView(tab.id, clampView(Math.min(tAtX(x0), tAtX(u.clientX)), Math.max(tAtX(x0), tAtX(u.clientX)))); }
         else if (!pan && !align && Math.abs(u.clientX - x0) < 6) mainSel.value = null;
         return;
       }
       const t = tAt(u, cv, v0, v1);
       if (t < v0 || t > v1) return;
       const hit = selAt(tab.id, t, 5 * (v1 - v0) / pw);
-      if (u.button === 2) { setMenu({ x: u.clientX, y: u.clientY, id: hit, t }); openMenu.value = '__sel'; return; }
+      if (u.button === 2) { setMenu({ x: u.clientX, y: u.clientY, px: u.clientX - r.left }); openMenu.value = '__ctx'; return; }
+      if (u.button !== 0) return;
+      if (cursorMode.value) { snapper(tab.id, x => setCur(c => (u.shiftKey ? [c[0], x] : [x, c[1]])))(t, tol); return; }
       if (u.button === 0 && !u.shiftKey) {
         if (typeof hit === 'number') { toolSel.value = hit; activeSel.value = hit; }
         else { toolSel.value = null; if (hit === null && clickClears.value && mainSel.peek()?.tab === tab.id) mainSel.value = null; }
       }
-      snapper(tab.id, x => setCur(c => (u.shiftKey ? [c[0], x] : [x, c[1]])))(t, tol);
     };
     addEventListener('pointermove', mv); addEventListener('pointerup', up);
   };
+  const goTo = () => { const s = parseSpan(txt), w = v1 - v0; if (!(s >= 0)) { showToast('Type a time, like 30 s.', 3000, { kind: 'error' }); return; } setView(tab.id, clampView(cap.t0 + s - w / 2, cap.t0 + s + w / 2)); };
   const overDown = (e: PointerEvent) => {
     const cv = over.current!, go = (m: PointerEvent) => {
       const t = tAt(m, cv, cap.t0, cap.t1), w = v1 - v0;
@@ -197,18 +210,21 @@ export function ReviewCenter({ tab, logI, onLogI }: { tab: Tab; logI: boolean; o
   const nm = cap.name.replace(/^capture-/, 'Capture ');
   return (
     <div class="plotwrap">
-      <div class="legend"><span class="eyebrow" style="margin-right:6px">{nm.toUpperCase()}</span>
+      <div class="legend"><span class="eyebrow" style="margin-right:6px">{nm.toUpperCase()}</span>{chip}
         {cap.means && <span class="lg meansmk" title={cap.means.what}>Means, {cap.means.rate >= 1000 ? `${cap.means.rate / 1000} k` : cap.means.rate} per second</span>}
         <TraceChips avg={{ I: st.a[0], V: st.v[0], P: st.p[0] }} fine={[-1, st.fine]} />
+        {cursorMode.value && <CursorRead c={cur} stats={(a, b) => cap.cols(a, b, 1).stats} live={false} />}
         <RefChips shown={tab.id} />
-        <span class="lright"><span class="lab">Shown</span><b class="tab" style="font-weight:600">{span(v1 - v0)} of {span(cap.t1 - cap.t0)}</b>
+        <span class="lright">
           {(hiddenLog || (logI && refsHidden(tab.id))) && <span class="lg" style="color:var(--danger)" title="A log axis cannot show them. Turn Log I off.">Zero or below not shown</span>}
           <span class={`chip ${logI ? 'on' : ''}`} onClick={onLogI}>Log I</span>
+          <ViewLists rec />
+          <WinButtons w={v1 - v0} set={w => { const m = (v0 + v1) / 2; setView(tab.id, clampView(m - w / 2, m + w / 2)); }} />
           <span class="chip" onClick={() => setView(tab.id, [cap.t0, cap.t1])}>Whole record</span>
           {cur[0] !== null && cur[1] !== null && <span class="chip" onClick={() => setView(tab.id, clampView(Math.min(cur[0]!, cur[1]!), Math.max(cur[0]!, cur[1]!)))}>A to B</span>}
         </span>
       </div>
-      <div class="plot scroll" style="flex:1" ref={plotEl} onWheel={e => { if (e.altKey) { e.preventDefault(); (e.currentTarget as HTMLElement).scrollTop += e.deltaY; } else wheel(e as unknown as WheelEvent); }} onPointerDown={e => e.button !== 1 && down(e as unknown as PointerEvent)} onContextMenu={e => e.preventDefault()}
+      <div class="plot scroll" style="flex:1" ref={plotEl} onWheel={e => { if (e.altKey) { e.preventDefault(); (e.currentTarget as HTMLElement).scrollTop += e.deltaY; } else wheel(e as unknown as WheelEvent); }} onPointerDown={e => { if (e.button === 1) e.preventDefault(); down(e as unknown as PointerEvent); }} onContextMenu={e => e.preventDefault()}
         onDblClick={() => setView(tab.id, [cap.t0, cap.t1])}
         onPointerMove={e => { const r = (main.current ?? e.currentTarget as HTMLElement).getBoundingClientRect(); setHov(e.buttons ? null : [e.clientX - r.left, e.clientY - r.top]); const f = (e.clientX - r.left - L) / (r.width - L - R); pointer.at = f >= 0 && f <= 1 ? { tab: tab.id, f } : null; }} onPointerLeave={() => { setHov(null); pointer.at = null; }}>
         <div class="plot-in" style={need && need.height > psize.h + 0.5 ? `height:${Math.round(need.height)}px` : 'height:100%'}>
@@ -217,14 +233,16 @@ export function ReviewCenter({ tab, logI, onLogI }: { tab: Tab; logI: boolean; o
           <MarkLayer cv={main.current} tab={tab.id} t0={v0} t1={v1} />
           <PlotMarks cv={main.current} tab={tab.id} t0={v0} t1={v1} /></>}
           <div class="wave-tip" ref={tip} style="display:none"></div>
+          {box && <div class="zoombox" style={`left:${Math.min(box[0], box[2])}px;top:${Math.min(box[1], box[3])}px;width:${Math.abs(box[2] - box[0])}px;height:${Math.abs(box[3] - box[1])}px`}></div>}
           {need && shownTr.length > 1 && <TrackHandles ys={gapYs(shownTr.map(k => wt[k]), need.ppw)} keys={shownTr} ppw={need.ppw} />}
         </div>
       </div>
-      <div class="plot" style="flex:none;height:46px" onPointerDown={e => overDown(e as unknown as PointerEvent)}><canvas ref={over} style="cursor:pointer"></canvas></div>
-      {menu && openMenu.value === '__sel' && <SelMenu {...menu} more={[
-        row('mark', 'Add mark', () => addMark(tab.id, menu.t)),
-        row('curA', 'Cursor A here', () => setCur(c => [menu.t, c[1]])), row('curB', 'Cursor B here', () => setCur(c => [c[0], menu.t])),
-        row('whole', 'Whole recording', () => setView(tab.id, [cap.t0, cap.t1]))]} />}
+      <div class="lstrip">
+        <div class="plot" onPointerDown={e => overDown(e as unknown as PointerEvent)}><canvas ref={over} style="cursor:pointer"></canvas></div>
+        <div class="lsr"><span>Length <b>{span(cap.t1 - cap.t0)}</b></span>
+          <label>Go to <input value={txt} placeholder="30 s" aria-label="Go to" onInput={e => setTxt((e.target as HTMLInputElement).value)} onKeyDown={e => { if (e.key === 'Enter') goTo(); }} /></label></div>
+      </div>
+      {menu && openMenu.value === '__ctx' && <PlotMenu {...menu} tab={tab.id} canvas={main.current} view={() => shownRef.current} cursor={cursorAt} />}
     </div>
   );
 }
@@ -242,7 +260,11 @@ const at = (tab: Tab, t: number | null) => {
   return i < 0 ? null : { a: c.a[i], v: c.v[i], r: c.range[i] };
 };
 
-export function ReviewRight({ tab, head }: { tab: Tab; head?: ComponentChildren }) {
+export function ReviewRight({ tab, head, more }: { tab: Tab; head?: ComponentChildren; more?: ComponentChildren }) {
+  return <div class="side">{head}<div class="sbody"><ReviewPanels tab={tab} />{more}</div></div>;
+}
+
+export function ReviewPanels({ tab }: { tab: Tab }) {
   const cap = tab.cap, cc = reviewCursors.value.id === tab.id ? reviewCursors.value.c : [null, null];
   const [A, B] = cc, pa = at(tab, A), pb = at(tab, B);
   const has = A !== null && B !== null;
@@ -257,7 +279,7 @@ export function ReviewRight({ tab, head }: { tab: Tab; head?: ComponentChildren 
   const c = cap.counters, tot = cap.totals, rms = rmsOf(tot);
   const lost = c[4], skip = c[8];
   return (
-    <div class="side">{head}<div class="sbody">
+    <>
       <Part name="refs" of={tab.id}>{() => <RefPanel shown={tab.id} />}</Part>
       <Part name="sels" of={tab.id}>{() => <SelPanel shown={tab.id} />}</Part>
       <Part name="cursors" of={tab.id}>{() => <div class="panel"><h2>Cursors<span class="r">{has ? 'A to B' : 'Click A, Shift+click B'}</span></h2>
@@ -299,7 +321,7 @@ export function ReviewRight({ tab, head }: { tab: Tab; head?: ComponentChildren 
         <div style="margin-top:12px;display:flex;gap:8px"><button class="btn2 sm" onClick={() => openDialog('export')}>Export</button><button class="btn2 sm" onClick={() => openDialog('recreport')}>Add to report</button></div>
       </div>}</Part>
       <Part name="battery" of={tab.id}>{() => <BatteryPanel shown={tab.id} />}</Part>
-    </div></div>
+    </>
   );
 }
 

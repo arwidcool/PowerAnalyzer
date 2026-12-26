@@ -16,6 +16,7 @@
 #include "board/SourceEnable.h"
 #include "board/CurCal.h"
 #include "board/ZeroAll.h"
+#include "board/OutputSeq.h"
 #include "board/ZeroSweep.h"
 #include "board_config.h"
 #include "div64.h"
@@ -353,7 +354,7 @@ void CapModel::task()
     s_bad = hide || move || (cmd && floor);
     /* the stream: a move is sent too, marked. LOW at its lower end is in the raw codes: the PC gives those samples no value */
     s_sc.put(end, hide ? StreamCorr::kNone : base - (source ? s_c.br : s_c.back), move,
-             (uint8_t)((source ? StreamCorr::kSloped : 0u) | (ZeroSweep::away() ? StreamCorr::kAway : 0u)), (int32_t)uv);
+             (uint8_t)((source ? StreamCorr::kSloped : 0u) | (OutputSeq::lifting() ? StreamCorr::kStart : 0u) | (OutputSeq::behindRelay() ? StreamCorr::kOpen : ZeroSweep::away() ? StreamCorr::kAway : 0u)), (int32_t)uv);
     if (have) {
         s_rd.step((int32_t)uv, na, s_c.full, dt, cmd || hide, floor || hide, CapLogic::g_stillNf);
     }
