@@ -31,8 +31,14 @@ async function get(url: string, what: string): Promise<Response> {
 }
 
 export { get as getFrom, raw as rawFile };
+/** What the newest release is, as a file in the repository (scripts/release-web.mjs writes it). GitHub's own answer is allowed
+ *  60 times an hour for a whole network: only when the file cannot be read. */
+const NEWEST = `https://raw.githubusercontent.com/${REPO}/main/app/latest.json`;
 /** The newest release. */
-export const latest = async (): Promise<Release> => parseRelease(await (await get(API, 'Release')).json());
+export const latest = async (): Promise<Release> => {
+  try { return parseRelease(await (await get(NEWEST, 'Release')).json()); } catch { /* ask GitHub itself */ }
+  return parseRelease(await (await get(API, 'Release')).json());
+};
 export const isNew = (r: Release, installed: string | null) => installed === null || newer(r.version, installed);
 
 /** Every file of a release, checked. Nothing is sent to the unit here. */

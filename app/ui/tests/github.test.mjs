@@ -38,3 +38,9 @@ test('what GitHub refuses is said', async () => {
   world({ status: 404 }); await assert.rejects(latest(), /not found/); world({ status: 403 }); await assert.rejects(latest(), /hour/);
   globalThis.fetch = async () => { throw new TypeError('x'); }; await assert.rejects(latest(), /not reachable/);
 });
+test('the newest release comes from the repository, GitHub itself only when that fails', async () => {
+  const asked = []; let file = 200;
+  globalThis.fetch = async u => { asked.push(u); return u.endsWith('/main/app/latest.json') ? new Response(file === 200 ? '{"tag_name":"v0.1.9","body":"a"}' : '', { status: file }) : new Response('{"tag_name":"v0.1.8","body":"b"}'); };
+  assert.equal((await latest()).version, '0.1.9'); assert.equal(asked.length, 1); assert.ok(!asked[0].includes('api.github'));
+  file = 404; assert.equal((await latest()).version, '0.1.8'); assert.ok(asked.at(-1).startsWith('https://api.github.com/'));
+});

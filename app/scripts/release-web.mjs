@@ -69,3 +69,8 @@ const zip = join(tmpdir(), `PowerAnalyzer-${man.version}.zip`); rmSync(zip, { fo
 run('git', ['archive', '--format=zip', '-o', zip, web]);
 console.log(run('gh', ['release', 'create', tag, zip, '-R', NAME, '--title', `PowerAnalyzer ${man.version}`, '--notes-file', resolve(notes), '--verify-tag']));
 rmSync(zip, { force: true });
+// The page reads this file instead of asking GitHub, which allows 60 questions an hour. Last, so it names only what is there.
+writeFileSync(join(repo, 'app/latest.json'), `${JSON.stringify({ tag_name: tag, body: readFileSync(notes, 'utf8') }, null, 1)}\n`);
+run('git', ['add', 'app/latest.json']);
+run('git', ['commit', '-q', '-m', `Newest release: ${tag}`, '--', 'app/latest.json']);
+run('git', ['push', 'origin', 'HEAD:main']);
