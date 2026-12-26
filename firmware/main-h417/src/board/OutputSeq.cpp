@@ -29,6 +29,8 @@ uint32_t s_postsMs;
 uint32_t s_postsWas = UINT32_MAX;   /* the reading of the posts before this one */
 uint32_t      s_mv, s_ua, s_startMs, s_setMs, s_k1Ms, s_meetMs, s_preMv;
 uint32_t      s_pullMs;   /* K1 was told to close */
+bool          s_up;       /* our own capacitor charges: from where the setpoint leaves until OUT+ is there */
+uint32_t      s_upMs, s_farMs;
 bool          s_buckOn;   /* EN_LMR went high in this start: once only, a protection that cuts it ends the start */
 bool          s_chargeFirst;   /* setting: OUT+ up before K1 closes */
 bool          s_charging;  /* ... in this start */
@@ -120,6 +122,12 @@ PA_COLD void meet()
     SelfTest::postsForget();   /* the self-test's own reading had OUT+ tied to them */
 }
 
+void lift()
+{
+    s_up   = true;
+    s_upMs = s_farMs = millis();
+}
+
 PA_COLD const char *preStep()
 {
     uint32_t out;
@@ -174,6 +182,7 @@ PA_COLD const char *preStep()
             s_pre = false;
             Setpoints::isetStart(false);
             send();
+            lift();
         }
         return nullptr;
     }
@@ -208,6 +217,7 @@ PA_COLD const char *preStep()
         s_preMv  = s_charging ? set / 10u * 9u : posts < CFG_OUTSEQ_LOW_MV ? 0u : posts < set ? posts : set;
         if (s_preMv != 0u) {
             Setpoints::vsetMv(s_preMv);
+            lift();   /* behind the relay, alone */
         }
         Setpoints::isetStart(s_preMv == 0u);   /* nothing on the posts: a short or a load finds the limit there already */
         s_holdMs = millis();
@@ -327,30 +337,30 @@ PA_COLD void step()
 
 PA_COLD void OutputSeq::setChargeFirst(bool on) { s_chargeFirst = on; }
 bool         OutputSeq::chargeFirst() { return s_chargeFirst; }
-bool         OutputSeq::lifting()
+bool         OutputSeq::lifting(bool back)
 {
-    /* On and at its voltage once: over. At the current limit it may never get there: over when the setpoint is up and stood a while */
-    static bool     s_up;
-    static uint32_t s_upMs, s_farMs;
-    if (!SourceEnable::cosOn() || s_st == St::Off) {
-        s_up = false;
-        return false;
+    /* 12 to 36 mA from where the setpoint leaves to 50 mV short of it [V] 26.913. The range it needed stays up to 30 ms longer
+     * and shows its noise, and so does HIGH, lent from the contact on (owner: all of it is the capacitor) [V] 26.915.
+     * At the current limit OUT+ may never get there: over when the setpoint is up and stood a while. */
+    if (!s_up) {
+        if (!(s_pre && s_lent && s_st == St::Ramp && Relay::k1Closed() && !behindRelay())) {
+            return false;
+        }
+        lift();
     }
-    if (s_st != St::On || s_pre) {
-        s_up   = true;
+    if (s_pre && Relay::k1Closed()) {   /* the ramp is still to come */
         s_upMs = s_farMs = millis();
-    } else if (s_up) {
-        uint32_t   out;
-        const bool there = Setpoints::vsetCode() == Setpoints::vsetTargetCode();
-        if (!there) {
-            s_upMs = millis();
-        }
-        if (!there || !Ovp::outMv(out, CFG_RELAY_SAMPLE_MAX_MS) || out + CFG_OUTSEQ_THERE_MV < s_mv) {
-            s_farMs = millis();
-        }
-        if (msSince(s_farMs) >= CFG_OUTSEQ_THERE_MS || msSince(s_upMs) >= CFG_OUTSEQ_UP_MS) {
-            s_up = false;
-        }
+    }
+    uint32_t   out;
+    const bool there = Setpoints::vsetCode() == Setpoints::vsetTargetCode();
+    if (!there) {
+        s_upMs = millis();
+    }
+    if (!there || !back || !Ovp::outMv(out, CFG_RELAY_SAMPLE_MAX_MS) || out + CFG_OUTSEQ_THERE_MV < (s_pre ? s_preMv : s_mv)) {
+        s_farMs = millis();
+    }
+    if (s_st == St::Off || !SourceEnable::cosOn() || msSince(s_farMs) >= CFG_OUTSEQ_THERE_MS || msSince(s_upMs) >= CFG_OUTSEQ_UP_MS) {
+        s_up = false;
     }
     return s_up;
 }

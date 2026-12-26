@@ -40,7 +40,7 @@ import { inTurn } from '@/state/turns';
 const RANGES = ['LOW', 'MID', 'HIGH'];
 
 /** Main plot draws and the last one's time in ms (columns and canvas), read by the timing checks. */
-export const plotTimes: { draws: number; ms: number; mem?: { rows: number; pyramid: number }; win?: { t0: number; t1: number; w: ReturnType<Tab['cap']['cols']> }; verify?: (views: number) => ReturnType<typeof checkViews> } = { draws: 0, ms: 0 };
+export const plotTimes: { draws: number; ms: number; own?: number[][]; mem?: { rows: number; pyramid: number }; win?: { t0: number; t1: number; w: ReturnType<Tab['cap']['cols']> }; verify?: (views: number) => ReturnType<typeof checkViews> } = { draws: 0, ms: 0 };
 (globalThis as { __paPlot?: typeof plotTimes }).__paPlot = plotTimes;
 
 /** Cursors per tab, kept while the tab is open. */
@@ -117,7 +117,7 @@ export function ReviewCenter({ tab, logI, onLogI, chip }: { tab: Tab; logI: bool
       }, key);
       renderTip(tip.current, info);
       plotTimes.draws++; plotTimes.ms = performance.now() - t0;
-      plotTimes.win = { t0: v0, t1: v1, w }; plotTimes.mem = cap.memory(); plotTimes.verify = k => checkViews(cap, (a, b, n) => cap.cols(a, b, n), k, SPS);
+      plotTimes.win = { t0: v0, t1: v1, w }; plotTimes.own = cap.own.map(x => [x[0] - cap.t0, x[1] - cap.t0]); plotTimes.mem = cap.memory(); plotTimes.verify = k => checkViews(cap, (a, b, n) => cap.cols(a, b, n), k, SPS);
     };
     if (mainOf.current === tab.id) { draw(); return; }
     // another recording: a task of its own, before the panels, never the old plot meanwhile

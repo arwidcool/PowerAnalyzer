@@ -23,6 +23,7 @@ import { liveClock } from './clock';
 import { READ_MAX, READ_DEF, clampRead, meanOfLast, voltsOfLast } from './readavg';
 import { KSum } from './pyramid';
 import { lay } from './lay';
+import { LATE_S, paceFor } from './pace.ts';
 import { addOwn, liveOwn } from './ownspan.ts';
 import { HOLE, markHole, isQuiet, kindOf, mark, rowKind, settle, worse } from './gapkind.ts';
 import { ViewPts } from './viewpts';
@@ -459,9 +460,8 @@ function land(rows: Float64Array, n: number) {
   }
 }
 
-/** Time between two drawings of the plot, ms. The window's drawing takes the processor the stream needs: on a busy PC the page
- *  fell seconds behind. So never faster than PACE, and slower while the data comes late. */
-const PACE = 12, GIVE: [number, number][] = [[0.15, 200], [0.08, 100], [0.04, 50]];
+/** Between two drawings: state/pace.ts. */
+let cost = 0;
 let drawnAt = 0, first = -Infinity, lateSince = 0;
 /** Seconds the newest row is late against the quickest one of this link (the two clocks may drift by 100 ppm). */
 export let behind = 0;
@@ -469,9 +469,10 @@ function lateness(now: number, end: number, dt: number) {
   const lead = end - now;
   first = Math.max(first - 1e-4 * dt, lead); behind = first - lead;
   // Late for 5 s although drawing gave way: the way here has become longer, that is not ours.
-  if (behind < GIVE[2][0]) lateSince = now; else if (now - lateSince > 5) { first = lead; lateSince = now; }
+  if (behind < LATE_S) lateSince = now; else if (now - lateSince > 5) { first = lead; lateSince = now; }
 }
-const pace = () => GIVE.find(g => behind > g[0])?.[1] ?? PACE;
+const pace = () => paceFor(behind, cost);
+(globalThis as { __paPace?: unknown }).__paPace = () => [behind, cost, pace()]; // read by the page tests
 function draw() {
   const at = performance.now(); // a popped out window counts its frames from another start
   if (at - drawnAt < pace() - 2) { nextFrame(draw); return; }
@@ -483,6 +484,7 @@ function draw() {
     if (performance.now() - readAt >= 100) { readAt = performance.now(); shown = figures(); readout.value = { ...shown, coulombs: tot[5], joules: tot[6], gapPoints: tot[7], ampsMean: tot[0], wattsMean: tot[9] > 0 ? tot[8] : NaN, wattsMax: wattsTop, maxRange: topRange }; }
     frameTick.value++;
   }
+  cost += (performance.now() - at - cost) * 0.1;
   frames++;
   const now = performance.now();
   if (now - rateT >= 1000) { rates.value = { bytes: bytesIn * 1000 / (now - rateT), fps: frames * 1000 / (now - rateT) }; bytesIn = 0; frames = 0; rateT = now; }

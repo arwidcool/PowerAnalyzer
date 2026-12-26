@@ -1385,8 +1385,10 @@
 #define CFG_OUTSEQ_POSTS_MV          50u  /* posts this far over the set voltage: K1 waits for them to drain ... */
 #define CFG_OUTSEQ_POSTS_MS         100u  /* SENSE+ read period while K1 waits */
 #define CFG_OUTSEQ_DRAIN_MS        1000u  /* ... this long, then as with a battery */
-#define CFG_OUTSEQ_THERE_MV          20u  /* OUT+ this near the set voltage: our own capacitor is charged */
-#define CFG_OUTSEQ_THERE_MS           5u  /* ... for this long: the range is back down too */
+#define CFG_OUTSEQ_THERE_MV          50u  /* OUT+ this near the set voltage: our own capacitor is charged */
+#define CFG_OUTSEQ_NEED_MID_NA   300000   /* a load of this keeps MID, */
+#define CFG_OUTSEQ_NEED_HIGH_NA 15000000  /* and of this HIGH: the mark of a start does not wait for it */
+#define CFG_OUTSEQ_THERE_MS           2u  /* ... for this long */
 #define CFG_OUTSEQ_UP_MS            200u  /* the setpoint is up this long and OUT+ is not: at the limit, the start is over */
 #define CFG_OUTSEQ_PULL_MS            3u  /* from the coil to the first contact of K1, for the mark in the stream */
 #define CFG_OUTSEQ_CONTACT_MS        15u  /* K1's contacts closed and still [I], then the ramp */

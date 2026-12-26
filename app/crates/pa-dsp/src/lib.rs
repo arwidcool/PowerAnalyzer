@@ -16,6 +16,7 @@ mod lowmid;
 mod order;
 mod slope;
 pub mod reduce;
+pub mod start;
 pub mod stats;
 pub mod integrate;
 pub mod envelope;

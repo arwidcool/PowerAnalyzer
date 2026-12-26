@@ -8,6 +8,7 @@
 
 #include "board/Cal.h"
 #include "board/CapLogic.h"
+#include "board/ChargePump.h"
 #include "board/Relay.h"
 #include "board/Retain.h"
 #include "board/ScpiBoard.h"
@@ -248,6 +249,15 @@ void winAdd(const Acq::Sum (&s)[4], uint32_t uv, int64_t wide, bool have, uint32
 }
 
 int64_t nwOf(int64_t fw) { return divSigned(divSigned(fw, 1000u), 1000u); }
+int32_t s_devNa;   /* the current less our capacitor, over about 16 steps */
+
+/* A start in the stream. Our own capacitor charges: marked, its values as measured. Behind the open relay otherwise: the posts have 0 V. */
+uint32_t startMarks(bool back)
+{
+    const bool lift = OutputSeq::lifting(back), open = OutputSeq::behindRelay();
+    return (lift ? StreamCorr::kStart : 0u) | (lift && open ? StreamCorr::kOpen : open || ZeroSweep::away() ? StreamCorr::kAway : 0u);
+}
+
 }  // namespace
 
 void CapModel::stepsTo(SharedUi *ui) { s_msTo = ui; }
@@ -353,8 +363,14 @@ void CapModel::task()
     const bool    move = cmd && (up > CapRead::kMoveUv || up < -CapRead::kMoveUv);
     s_bad = hide || move || (cmd && floor);
     /* the stream: a move is sent too, marked. LOW at its lower end is in the raw codes: the PC gives those samples no value */
+    /* The range the load alone needs, from its own current: a load that keeps the range up does not keep the mark */
+    s_devNa = moving ? 0 : s_devNa + (int32_t)(((int64_t)na - s_c.full - s_devNa) / 16);   /* not while our own charge is far larger. Over 8 what was left of it passed for a load */
+    const int32_t dev  = s_devNa < 0 ? -s_devNa : s_devNa;
+    const uint8_t used = s[2].n != 0u ? 2u : s[1].n != 0u ? 1u : 0u, need = dev > CFG_OUTSEQ_NEED_HIGH_NA ? 2u : dev > CFG_OUTSEQ_NEED_MID_NA ? 1u : 0u;
+    const ChargePump::Range ask = ChargePump::asked();
+    const uint8_t fixed = ask == ChargePump::Range::High ? 2u : ask == ChargePump::Range::Mid ? 1u : 0u;
     s_sc.put(end, hide ? StreamCorr::kNone : base - (source ? s_c.br : s_c.back), move,
-             (uint8_t)((source ? StreamCorr::kSloped : 0u) | (OutputSeq::lifting() ? StreamCorr::kStart : 0u) | (OutputSeq::behindRelay() ? StreamCorr::kOpen : ZeroSweep::away() ? StreamCorr::kAway : 0u)), (int32_t)uv);
+             (uint8_t)((source ? StreamCorr::kSloped : 0u) | startMarks(used <= need || used <= fixed)), (int32_t)uv);
     if (have) {
         s_rd.step((int32_t)uv, na, s_c.full, dt, cmd || hide, floor || hide, CapLogic::g_stillNf);
     }

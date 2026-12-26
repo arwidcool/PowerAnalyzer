@@ -161,13 +161,14 @@ export function demoLink(q = typeof location !== 'undefined' ? location.search :
   const codes = new Uint16Array(N), flags = new Uint8Array(N); // encodeFrame copies them
   const board = known === null; // firmware that sends its correction
   // ?move: the current has no value for 0.3 s of every 2 s, as while the output voltage moves.
-  const move = /[?&]move\b/.test(q);
+  const move = /[?&]move\b/.test(q), late = /[?&]late\b/.test(q);
   // SENS:CURR:HIDE: no current for that long after the output voltage changed.
   // The reference of the zero with the output on, A. The output or another set voltage takes it away.
   let ref = 0, refSet = NaN, meanI = 0;
   let lastOut = NaN, hideTill = -1, lost = 0, cc = false;
   const tick = () => {
-    const due = Math.floor((performance.now() - t0) / 1000 * 400_000);
+    // ?late: from 12 s on the data comes 0.3 s late, for 1 s in every 12 s, as over a network that stalls.
+    const up = (performance.now() - t0) / 1000, due = Math.floor((up - (late && up >= 12 && up % 12 < 1 ? 0.3 : 0)) * 400_000);
     while (n + N / 2 <= due) {
       // ?gaps: every 4 s 15 ms do not arrive, then 15 ms are skipped, then 15 ms are not measured.
       const g = gaps ? (n / 400_000) % 4 : 0;

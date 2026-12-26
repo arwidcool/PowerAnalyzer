@@ -8,6 +8,7 @@
 
 use pa_dsp::reduce::Block;
 use pa_dsp::pair::Cause;
+use pa_dsp::start::Starts;
 use pa_dsp::{AvgMode, Integrator, Pairer, Point, Reducer, Stats};
 use pa_proto::Decoder;
 use wasm_bindgen::prelude::*;
@@ -55,6 +56,8 @@ const SKIPPED: f64 = 2.0 / 4096.0;
 pub struct Processor {
     dec: Decoder,
     pair: Pairer,
+    /// The charge of the unit's own capacitor, to the sample.
+    starts: Starts,
     live: Reducer,
     rec: Reducer,
     pts: Vec<Point>,
@@ -120,6 +123,7 @@ const SEQ_KEEP: usize = 1 << 18;
 impl Processor {
     fn take_points(&mut self) {
         for p in &self.pts {
+            self.starts.push(p);
             if self.counting {
                 // Before the relay has contact nothing reaches the device: 0 for the totals, the plot shows what is measured.
                 let c = if p.own { Point { amps: 0.0, volts: 0.0, watts: 0.0, ..*p } } else { *p };
@@ -149,6 +153,7 @@ impl Processor {
         Processor {
             dec: Decoder::new(),
             pair: Pairer::default(),
+            starts: Starts::default(),
             live: Reducer::new(live_rate, mode(live_avg)),
             rec: Reducer::new(rec_rate, mode(rec_avg)),
             pts: Vec::new(),
@@ -173,6 +178,7 @@ impl Processor {
         self.pts.clear();
         self.pair.flush(&mut self.pts);
         self.take_points();
+        self.starts.end();
         self.live.flush(&mut self.live_out);
         self.rec.flush(&mut self.rec_out);
     }
@@ -192,6 +198,9 @@ impl Processor {
             // The points come one frame later, their time is known now.
             let first = self.pair.frame_time(&f.hdr).0;
             self.pair.push_frame(&f, &mut self.pts);
+            for s in self.pair.take_own() {
+                self.starts.block(s);
+            }
             if f.hdr.count > 0 {
                 let m = (f.hdr.seq, first);
                 self.first.get_or_insert(m);
@@ -243,11 +252,10 @@ impl Processor {
         self.timed.as_mut().map(|w| std::mem::take(&mut w.out)).unwrap_or_default()
     }
 
-    /// Times with the output relay open since the last call: first and last sample of each. A time that goes on comes in
-    /// pieces that touch.
+    /// Charges of the unit's own capacitor since the last call: first and last sample of each, told a little after it is over.
     #[wasm_bindgen(js_name = takeOwn)]
     pub fn take_own(&mut self) -> Vec<f64> {
-        self.pair.take_own().iter().flat_map(|s| [s.0 as f64, s.1 as f64]).collect()
+        self.starts.take().iter().flat_map(|s| [s.0 as f64, s.1 as f64]).collect()
     }
 
     /// Turn recording rows on or off. Off drops rows not yet taken.
