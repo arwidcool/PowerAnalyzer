@@ -2,7 +2,7 @@
 // 09-update, with a web app row). Opened from Help > Check for updates. Desktop: the app checks the update server
 // (Rust, pa-update), installs the patch, restarts, then puts its web app on the connected unit. On the unit's own
 // page: the newest release on GitHub (release.ts: web app, main board, front panel, loader), installed with one click, or
-// files picked by hand. Asked quietly at every start and every 6 hours.
+// files picked by hand. Asked quietly at every start and every hour.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { signal } from '@preact/signals';
 import { updateOpen, newer } from './state';
@@ -77,7 +77,7 @@ export function UpdatePanel() {
         else if (r?.rolled_back) setErr(`Update to ${r.rolled_back} was cut off. The old version was put back.`);
         if (s.server) {
           const c = await invoke<Check>('update_check', { quiet: true }); if (!alive) return; setChk(c);
-          if (c.update) notice.value = `Update ${c.update.version}`;
+          if (c.update) notice.value = 'Update available';
         }
       } catch (e) { setErr(sentence(e)); }
     }, 2000);
@@ -94,7 +94,7 @@ export function UpdatePanel() {
     return () => { alive = false; clearTimeout(t); clearInterval(poll); };
   }, []);
 
-  // GitHub's newest release against the unit, a few seconds after every start and every 6 hours: its web app (the unit's
+  // GitHub's newest release against the unit, a few seconds after every start and every hour: its web app (the unit's
   // own page only, the desktop app carries one) and its firmware.
   const wayTo = (h: string | null): Way | null => (__PA_DEVICE__ ? pageWay : isDesk && h ? deskWay(h, call) : null);
   const checkRel = async (quiet: boolean, h: string | null = host) => {
@@ -104,18 +104,19 @@ export function UpdatePanel() {
     const r = await newest(); setRel(r.rel); setMan(r.man);
     try { localStorage.setItem('pa.updateAsked', String(Date.now())); } catch { /* asked again next time */ }
     const d = due(r.man, v, st), n = anyDue(d);
-    if (n || !isDesk) notice.value = n ? `Update ${r.man.version}` : null;
+    if (n || !isDesk) notice.value = n ? 'Update available' : null;
     if (!quiet && !n && !isDesk) setMsg('Everything is up to date.');
   };
   useEffect(() => {
     if (!__PA_DEVICE__ && !isDesk) return;
+    let again = 0;
     const ask = async (start: boolean) => {
       let last = 0; try { last = Number(localStorage.getItem('pa.updateAsked')); } catch { /* ask */ }
       if ((!start && !timeDue(last, Date.now())) || busyRef.current || fwRun.peek().busy) return;
-      try { await checkRel(true, isDesk ? await invoke<string | null>('unit_host') : null); } catch { /* no internet: the dialog says so */ }
+      try { await checkRel(true, isDesk ? await invoke<string | null>('unit_host') : null); } catch { if (start) again = window.setTimeout(() => void ask(true), 60_000); /* no internet: the dialog says so */ }
     };
     const t = setTimeout(() => void ask(true), 8000), i = setInterval(() => void ask(false), 600_000);
-    return () => { clearTimeout(t); clearInterval(i); };
+    return () => { clearTimeout(t); clearTimeout(again); clearInterval(i); };
   }, []);
   // Why the unit takes no firmware now: looked at again while the dialog is open
   useEffect(() => {
@@ -177,16 +178,18 @@ export function UpdatePanel() {
     } catch (e) { setErr(sentence(e)); } finally { un(); setWork(null); }
   };
 
-  const installNew = async () => {
+  /** The web app or the firmware, each on its own: what is left stays offered. */
+  const installNew = async (part: 'app' | 'fw') => {
     if (!rel || !man) return;
+    const app = part === 'app', now = app ? { ...NONE, page: news.page } : { ...news, page: '' }, left = app ? { ...news, page: '' } : { ...NONE, page: news.page };
     setErr(null); setMsg(null); setWork({ what: 'Downloading', done: 0, total: 0 });
     try {
-      const r = await installRelease(rel, man, news, wayTo(host), (what, done, total) => setWork({ what, done, total }));
+      const r = await installRelease(rel, man, now, wayTo(host), (what, done, total) => setWork({ what, done, total }));
       if (r.page) { setOnUnit(r.page); setReload(true); }
-      setMsg(r.page ? `Updated to ${man.version}. Reload the page.` : `Updated to ${man.version}.`); notice.value = null;
+      setMsg(app ? `App updated to ${now.page}. Reload the page.` : 'Firmware updated.'); notice.value = anyDue(left) ? 'Update available' : null;
     } catch (e) { setErr(sentence(e)); }
     const w = wayTo(host);
-    if (w && fw) { await closeRun(w); setFw(await readStatus(w)); }
+    if (!app && w && fw) { await closeRun(w); setFw(await readStatus(w)); }
     setWork(null);
   };
 
@@ -244,15 +247,15 @@ export function UpdatePanel() {
             onChange={e => { const f = [...((e.target as HTMLInputElement).files ?? [])]; (e.target as HTMLInputElement).value = ''; if (f.length) void pushPicked(f); }} />}
         </div>
         <div class="dlg-f">
-          <span class="fl">{busy ? 'Do not switch off the unit.' : hold ? `Waiting. ${hold}` : isDesk ? 'The app checks once a day.' : 'Checked at every start.'}</span>
+          <span class="fl">{busy ? 'Do not switch off the unit.' : hold ? `Firmware waits. ${hold}` : isDesk ? 'The app checks once a day.' : 'Checked at every start.'}</span>
           {busy ? <button class="btn2" onClick={cancel} disabled={!isDesk}>Cancel</button> : <button class="btn2" onClick={() => (updateOpen.value = false)}>Close</button>}
           {isDesk && restart && <button class="btn2 pri" disabled={busy} onClick={() => void invoke('update_restart')}>Restart</button>}
           {isDesk && !restart && upd?.package && <button class="btn2 pri" disabled={busy} onClick={installApp}>Update app</button>}
           {isDesk && !restart && <button class={`btn2 ${unitOld ? 'pri' : ''}`} disabled={busy || !host || !carried} title={!host ? 'No unit.' : !carried ? 'No web app in this install.' : ''} onClick={pushUnit}>Update unit</button>}
           {!isDesk && !busy && <button class="btn2" title="Every file of a web app, from this PC" onClick={() => pick.current?.click()}>Pick files</button>}
           {!isDesk && reload && <button class="btn2 pri" disabled={busy || !!rec.value} title={rec.value ? 'Recording.' : undefined} onClick={() => location.reload()}>Reload</button>}
-          {!isDesk && !reload && <button class="btn2 pri" disabled={busy || !anyDue(news) || !!hold || !!rec.value} title={rec.value ? 'Recording.' : hold || (anyDue(news) ? undefined : 'No update.')} onClick={() => void installNew()}>Update</button>}
-          {isDesk && fwDue(news) && <button class="btn2 pri" disabled={busy || !!hold || !!rec.value} title={rec.value ? 'Recording.' : hold || undefined} onClick={() => void installNew()}>Update firmware</button>}
+          {!isDesk && (!!news.page || !anyDue(news)) && !reload && <button class="btn2 pri" disabled={busy || !news.page || !!rec.value} title={rec.value ? 'Recording.' : news.page ? undefined : 'No update.'} onClick={() => void installNew('app')}>Update app</button>}
+          {fwDue(news) && <button class="btn2 pri" disabled={busy || !!hold || !!rec.value} title={rec.value ? 'Recording.' : hold || undefined} onClick={() => void installNew('fw')}>Update firmware</button>}
         </div>
       </div>
     </div>

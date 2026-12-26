@@ -31,3 +31,5 @@ label.btn2 { display: inline-flex; align-items: center; cursor: pointer; } label
 .lg.gapkey.own { cursor: pointer; }
 .lg.gapkey.own i { height: 10px; border-top: 3px solid var(--info); background: color-mix(in srgb, var(--info) 22%, transparent); }
 .scale.off .hnd { background: var(--muted); }
+.update-pill { flex: none; height: 24px; padding: 0 12px; border-radius: 12px; border: 0; background: var(--accent); color: var(--on-accent); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.update-pill:hover { filter: brightness(1.12); }

@@ -54,5 +54,5 @@ export async function install(r: Release, onFile: (file: string, done: number, t
 }
 
 /** The quiet check: at most one question to GitHub in this time. */
-export const EVERY_MS = 6 * 3600_000;
+export const EVERY_MS = 3600_000;
 export const due = (last: number, now: number) => !(last > 0) || now - last >= EVERY_MS || last > now;
