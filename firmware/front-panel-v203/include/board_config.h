@@ -135,8 +135,6 @@
 #define CFG_LINK_FRAME_MS           20u   /* a frame that stops half way this long is dropped */
 #define CFG_LINK_PROTO_VER           2u   /* v2 12-21: THEME, LED_BRIGHT, BUZZER, SOUND, FAN, STATUS (main-h417/PANEL-H417-BRIEF.md) */
 #define CFG_LINK_NTC_NONE       0x7FFF   /* STATUS ntc_dC: no reading */
-#define CFG_FW_MAJOR                 0u
-#define CFG_FW_MINOR                 1u
 
 /* Fan + NTC (items 12, 13): research/A-docs.md F12-F14. Start values; the real fan is not measured yet. */
 #define CFG_FAN_KICK_MS            200u   /* 100 % from a stop */

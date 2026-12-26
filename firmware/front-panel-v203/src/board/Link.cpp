@@ -12,6 +12,7 @@
 #include "board/Sense.h"
 #include "boot_map.h"
 #include "board_config.h"
+#include "board_info.h"
 #include "board_pins.h"
 #include "pa_age.h"
 #include "pa_cold.h"
@@ -144,7 +145,7 @@ void linkDown()   /* interrupts off: a frame landing in between would switch TX 
 
 void sendHello()
 {
-    const uint8_t p[4] = {CFG_LINK_PROTO_VER, CFG_FW_MAJOR, CFG_FW_MINOR, (uint8_t)(Rtc::valid() ? 1u : 0u)};
+    const uint8_t p[4] = {CFG_LINK_PROTO_VER, FW_VERSION_MAJOR, FW_VERSION_MINOR, (uint8_t)(Rtc::valid() ? 1u : 0u)};
     send(kPHello, p, 4u);
 }
 
