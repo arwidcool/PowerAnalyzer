@@ -12,6 +12,8 @@ if ($have -ne $want) { cargo install wasm-bindgen-cli --version $want --locked }
 $prof = if ($Debug) { 'debug' } else { 'release' }
 $args = @('build', '-p', 'pa-wasm', '--target', 'wasm32-unknown-unknown', '-j', '4')
 if (-not $Debug) { $args += '--release' }
+# No path of this PC in the public file
+$env:CARGO_ENCODED_RUSTFLAGS = "--remap-path-prefix=$HOME\.cargo\registry\src=crates"+[char]0x1f+"--remap-path-prefix=$HOME=home"
 & cargo @args
 if ($LASTEXITCODE) { throw 'cargo build failed' }
 
