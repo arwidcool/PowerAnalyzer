@@ -1,11 +1,11 @@
-//! Commands of the mockups' last parts: free disk space, the firmware file check, single files on the unit's card.
+//! Commands of the mockups' last parts: free disk space, firmware updates, single files on the unit's card.
 //! - `disk_free() -> bytes`: the disk of the recordings folder
-//! - `firmware_pick() -> {file, build, images} | null`: asks for a .pafw file and checks it. Nothing is sent.
+//! - `fw_call({host, path, post})`, `fw_put({host, base64})`: the update over the network (docs/DEVICE-WEB.md)
+//! - `fw_usb() -> {version, loader} | null`, `fw_usb_update({base64, loader})`: the same file into the loader over USB
 //! - `card_files({host}) -> PaVer | null`, `card_get({host, name}) -> base64`, `card_put({host, name, base64})`
-use pa_update::{card, fwfile, patch, sign, unit, webapp};
+use pa_update::{card, fwfile, fwusb, patch, unit, webapp};
 use serde_json::{json, Value};
-use tauri::Runtime;
-use tauri_plugin_dialog::DialogExt;
+use tauri::{Emitter, Runtime};
 
 async fn run<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
     tauri::async_runtime::spawn_blocking(f).await.map_err(|e| e.to_string())?
@@ -23,13 +23,43 @@ pub async fn disk_free() -> Result<u64, String> {
 }
 
 #[tauri::command]
-pub async fn firmware_pick<R: Runtime>(app: tauri::AppHandle<R>) -> Result<Option<Value>, String> {
+pub async fn fw_call(host: String, path: String, post: bool) -> Result<Value, String> {
+    run(move || card::firmware(&host, &path, post)).await
+}
+
+#[tauri::command]
+pub async fn fw_put(host: String, base64: String) -> Result<Value, String> {
+    run(move || card::put_firmware(&host, &crate::desktop::decode_base64(&base64)?)).await
+}
+
+/// The unit's loader on USB: {version, loader} or null.
+#[tauri::command]
+pub async fn fw_usb() -> Result<Option<Value>, String> {
+    run(|| {
+        let Some(mut l) = pa_usb::Loader::open()? else { return Ok(None) };
+        let i = fwusb::info(&mut l)?; // it also keeps the loader from starting the firmware
+        Ok(Some(json!({ "version": if i.good { i.version } else { String::new() }, "loader": i.loader })))
+    })
+    .await
+}
+
+/// A firmware file over USB. loader: only the second loader. Events `fw://progress` with the percent.
+#[tauri::command]
+pub async fn fw_usb_update<R: Runtime>(app: tauri::AppHandle<R>, base64: String, loader: bool) -> Result<String, String> {
     run(move || {
-        let Some(p) = app.dialog().file().set_title("Firmware file").add_filter("Firmware", &["pafw"]).blocking_pick_file() else { return Ok(None) };
-        let p = p.into_path().map_err(|e| format!("Not a local path: {e}."))?;
-        let f = fwfile::check(&p, sign::PUBLIC_KEY)?;
-        let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        Ok(Some(json!({ "file": name, "build": f.build, "images": f.images })))
+        let b = crate::desktop::decode_base64(&base64)?;
+        let f = fwfile::check(&b)?;
+        let mut d = pa_usb::wait(3000)?;
+        if loader {
+            return fwusb::update_loader(d, &f, || {
+                std::thread::sleep(std::time::Duration::from_millis(700)); // the old one is off the bus
+                pa_usb::wait(10_000)
+            })
+            .map(|v| v.to_string());
+        }
+        fwusb::update(&mut d, &f, |p| {
+            let _ = app.emit("fw://progress", p);
+        })
     })
     .await
 }

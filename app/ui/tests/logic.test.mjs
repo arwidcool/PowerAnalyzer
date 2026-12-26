@@ -54,7 +54,8 @@ test('settings: bad saved values go back to the default, faults are named', () =
   assert.equal(L.decFault(L.DEC_DEF), null);
   assert.equal(L.decFault({ ...L.DEC_DEF, uart: { ...L.DEC_DEF.uart, rx: 6 } }), 'TX and RX are the same pin.');
   assert.equal(L.tooFast('UART', 57600), null); assert.equal(L.tooFast('I2C', 100_000), null); assert.equal(L.tooFast('SPI', 100_000), null);
-  assert.equal(L.tooFast('UART', 115200), '115200 baud has 3.5 samples a bit. Decoding needs 4.');
+  assert.equal(L.tooFast('UART', 115200), null);
+  assert.equal(L.tooFast('UART', 230400), '230400 baud has 1.7 samples a bit. Decoding needs 3.4.');
   assert.match(L.tooFast('I2C', 400_000), /^400 kHz has 1 samples/);
 });
 test('view only and read only refuse what moves the pins', () => {

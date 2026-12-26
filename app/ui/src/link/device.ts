@@ -12,6 +12,8 @@ const OPEN_MS = 12000;
 const SLOW_MS = 2000;
 /** The unit's word list is waited for this long before the stream opens. */
 const CAPS_MS = 3000;
+/** The unit gives its live data to one page at a time. */
+export const TAKEN = 'The unit is open in another page.';
 const ERR_LINE = /^\s*-?\d+\s*,\s*"([^"]*)"\s*$/;
 
 /** What the link needs of the stream's socket: the browser's own, or one on another thread (engine/live/rx.ts). */
@@ -29,16 +31,15 @@ export function plainSocket(url: string): StreamSocket {
   return s;
 }
 
-export async function deviceLink(host = location.host, socket = plainSocket): Promise<Link> {
+export async function deviceLink(host = location.host, socket = plainSocket, wait = OPEN_MS): Promise<Link> {
   const scpiWs = new WebSocket(`ws://${host}/ws/scpi`);
   let streamWs: StreamSocket | null = null;
   const subs = new Set<(b: Uint8Array) => void>();
   const waiting: { res: (s: string) => void; rej: (e: Error) => void }[] = [];
   // Both sockets, or no link. The unit serves 4 connections and the rest wait in line: closing these sooner and trying
   // again only puts them at the end of it.
-  const opened = (ws: Pick<StreamSocket, 'onopen' | 'onerror'>, why: string) => new Promise<void>((res, rej) => {
-    const no = () => rej(new Error(why));
-    ws.onopen = () => res(); ws.onerror = no; setTimeout(no, OPEN_MS);
+  const opened = (ws: Pick<StreamSocket, 'onopen' | 'onerror'>, refused: string, late = refused) => new Promise<void>((res, rej) => {
+    ws.onopen = () => res(); ws.onerror = () => rej(new Error(refused)); setTimeout(() => rej(new Error(late)), wait);
   });
   let onChange: (() => void) | null = null;
   // "!" is no answer: a setting changed (word NOTIFY).
@@ -120,7 +121,8 @@ export async function deviceLink(host = location.host, socket = plainSocket): Pr
     const s = streamWs = socket(`ws://${host}/ws/${has.includes('PACK') ? 'stream6' : has.includes('WSGROUP') ? 'stream5' : 'stream'}`);
     s.onmessage = e => { const b = new Uint8Array(e.data as ArrayBuffer); subs.forEach(cb => cb(b)); };
     s.onlost = () => { lost = true; onLost?.(); };
-    await opened(s, 'No live stream from the unit.');
+    // The unit answers but keeps its one stream: another page has it.
+    await opened(s, TAKEN, 'No live stream from the unit.');
   } catch (e) { scpiWs.close(); streamWs?.close(); throw e; }  // the caller shows the error
   return link;
 }

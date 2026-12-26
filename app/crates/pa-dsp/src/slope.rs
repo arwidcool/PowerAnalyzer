@@ -144,11 +144,27 @@ impl Slope {
                 };
             }
         }
+        self.forget(last);
+    }
+
+    /// Nothing before the lines that bin `last` still needs. Also where no current is taken off: else all of it stayed.
+    fn forget(&mut self, last: u64) {
         while self.at + KEEP < last + 1 && self.bins.pop_front().is_some() {
             self.at += 1;
         }
         let at = self.at;
         self.cuts.retain(|z| z.1 >= at);
+    }
+
+    /// The points up to `t` went on as they are.
+    pub fn passed(&mut self, t: u64) {
+        self.forget(t / BIN);
+    }
+
+    /// What is kept, for the test.
+    #[cfg(test)]
+    pub fn kept(&self) -> usize {
+        self.bins.len() + self.cuts.len()
     }
 
     /// dV/dt as the slower parts of the capacitor see it, for bins `first` to `last` with the slopes `s`. Empty outside of a move.

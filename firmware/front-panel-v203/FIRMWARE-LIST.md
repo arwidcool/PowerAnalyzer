@@ -63,7 +63,7 @@ Each item: module, what it does, how it is proven with the panel alone.
 | 1 | `Clock` | HSE 25 MHz, PLL x4 = 100 MHz (12-20: ADC clock at most 14 MHz, 1 Mbaud exact), own code (SDK assumes 8 MHz), ready flags checked per pass, no spin | Debug UART at exact 115200; 25.000 MHz on `XO` |
 | 2 | `Pins` + `Boot` | Safe states first: `PWR_HOLD` low on power-on reset, PA9 GPIO low, PA15 high-Z, LED data low, rows released; reset cause from RCC flags; restore `PWR_HOLD` from BKP after IWDG/software reset | `OUT_PWR` 0 V at power-up; CN1.5 low |
 | 3 | `DbgUart` + `Console` | USART4 remap, TX ring, RX DMA; hello line once a second; console commands per module | Hello within 15 s of reset |
-| 4 | `Sense` | ADC1 scan + DMA, VREFINT correction, input windows 19.5-25.5 V and 4.5-5.5 V | `IN_PSU_V` = 0.0909 x input vs DMM |
+| 4 | `Sense` | ADC1 scan + DMA, VREFINT correction, input windows 17.0-25.5 V and 4.5-5.5 V | `IN_PSU_V` = 0.0909 x input vs DMM |
 | 5 | `PowerKey` | PA0 debounce, short press on (window checked, skipped in test builds), long press 4 s off, state in BKP | PA3 high, `OUT_PSU_V` follows input |
 | 6 | `PowerLed` | POWER LED colour from input state: see the POWER LED colour table below | Colours across 5 / 12 / 24 V |
 | 7 | `Matrix` | TIM1 + DMA scan (rows ch2, columns ch3, ROW1 held low), debounce 9 ms in the DMA interrupt, long press 600 ms, auto-repeat, 3+ key phantom reject, key ids per `PANEL_LINK.md` | Each key pad shorted shows its id on debug |
@@ -115,7 +115,7 @@ Crash record (12-22): `src/board/Retain.cpp` keeps boot count, fault log, boot t
 | State | Colour | How |
 |---|---|---|
 | No input | off | dark |
-| Input bad (outside 19.5-25.5 V and 4.5-5.5 V) | red | steady |
+| Input bad (outside 17.0-25.5 V and 4.5-5.5 V) | red | steady |
 | USB 5 V only | amber | steady |
 | On, still 5 V after the PD timeout (PD failed) | amber | pulse, 2 s |
 | Standby (off), input good | green | slow pulse, 4 s (owner 12-21: ready to press) |

@@ -136,3 +136,5 @@ void L::safeState()
     Ovp::safe();
     Relay::safe();
 }
+
+PA_COLD void ladderPumpAgain() { Ladder::recheck((int16_t)Rung::PumpUp); }

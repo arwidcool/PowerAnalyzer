@@ -9,6 +9,7 @@
 // Mock-only test hooks (the firmware has none of these):
 //   header X-Mock-Client: <id>   client identity instead of the address (tests the one-driver rule from one PC)
 //   POST /mock/driver  body <id> or empty: set or clear the driving client
+//   POST /mock/fw  body {"out":true|false, "end":"ok"|"nostart"|"panel"|"lost"}: the firmware update's output state and how it ends
 //   header X-Mock-Cut: <n> on commit: the process exits after n root files were replaced (a power loss mid-swap)
 // At start, a card with UPD/COMMIT.FLG finishes the swap first (what the unit does at boot).
 import { createServer } from 'node:http';
@@ -90,6 +91,74 @@ function body(req) {
   });
 }
 
+/* ---- the firmware update as firmware/main-h417/src/net/FwUpdate.cpp does it, with made-up times ---- */
+const fw = { stage: 'idle', what: 'main', pct: 0, err: '', main: '0.1.124+old1234', before: '', panel: '0.1', loader: 2, file: null, out: false, end: 'ok', away: false };
+const FW_KIND = { 1: 'display', 2: 'main', 3: 'panel', 4: 'loader', 5: 'pictures' };
+function crcWords(b, n) { let c = 0xffffffff; for (let o = 0; o < n; o += 4) { c ^= b.readUInt32LE(o); for (let i = 0; i < 32; i++) c = c & 0x80000000 ? (c << 1) ^ 0x04c11db7 : c << 1; } return c >>> 0; }
+function fwFile(b) {   // [parts, null] or [null, error]: the firmware's own words
+  if (b.length < 512 || b.toString('latin1', 0, 4) !== 'PAFW') return [null, 'Not a firmware file.'];
+  if (b.readUInt32LE(508) !== crcWords(b, 508)) return [null, 'File damaged.'];
+  if (!b.toString('latin1', 16, 32).startsWith('SMU-MAIN-V1\0')) return [null, 'File is for another board.'];
+  if (b.readUInt32LE(8) !== b.length) return [null, 'File cut short.'];
+  const parts = {};
+  for (let i = 0; i < b.readUInt32LE(12); i++) {
+    const at = 72 + i * 72, off = b.readUInt32LE(at + 4), n = b.readUInt32LE(at + 8);
+    if (sha(b.subarray(off, off + n)) !== b.toString('hex', at + 16, at + 48)) return [null, 'File damaged.'];
+    parts[FW_KIND[b.readUInt32LE(at)]] = b.toString('latin1', at + 48, at + 72).replace(/\0.*/, '');
+  }
+  return [parts, null];
+}
+const wait = ms => new Promise(r => setTimeout(r, ms));
+async function fwRamp(stage, ms, to = 100) { fw.stage = stage; for (let p = 0; p <= to; p += 4) { fw.pct = p; await wait(ms / 25); } }
+async function fwJob(what) {
+  fw.err = '';
+  if (what & 5) {
+    fw.what = what === 4 ? 'loader' : 'main';
+    await fwRamp('copy', what === 4 ? 600 : 5000); fw.stage = 'restart'; await wait(1500);
+    fw.away = true; log(`fw: restart, the loader ${what === 4 ? 'runs from its new place' : 'swaps'}`); await wait(fw.end === 'lost' ? 3e8 : what === 4 ? 1500 : 9000); fw.away = false;
+    if (what === 4) { fw.loader = Number(fw.file.loader); fw.stage = 'done'; return; }
+    if (fw.end === 'nostart') { fw.stage = 'failed'; fw.err = 'New firmware did not start. The old one is back.'; return; }
+    fw.before = fw.main; fw.main = fw.file.main;
+    await fwRamp('trial', 4000);
+  }
+  if (what & 2) {
+    fw.what = 'panel'; await fwRamp('panel', 5000, fw.end === 'panel' ? 40 : 100);
+    if (fw.end === 'panel') { fw.stage = 'failed'; fw.err = 'Front panel: no answer'; return; }
+    fw.panel = fw.file.panel.split('.').slice(0, 2).join('.');   // the panel tells no more
+  }
+  fw.stage = 'done';
+}
+const fwState = () => ({ ok: true, stage: fw.stage, what: fw.what, pct: fw.pct, err: fw.err, fw: fw.main, panel: fw.panel, loader: fw.loader, back: ['idle', 'ready', 'check', 'done', 'failed'].includes(fw.stage) ? fw.before : '',
+  hold: fw.out ? 'Output is on.' : '', flash: 960, ...(fw.file ? { file: fw.file.main ?? '', filePanel: fw.file.panel ?? '', fileLoader: fw.file.loader ?? '' } : {}) });
+async function fwApi(req, res, step) {
+  const busy = !['idle', 'ready', 'done', 'failed'].includes(fw.stage), no = e => json(res, 409, { ok: false, error: e });
+  if (req.method === 'GET' && !step) return json(res, 200, fwState());
+  if (req.method !== 'POST') return json(res, 405, { ok: false, error: 'POST only' });
+  if (step === '/seen') { if (fw.stage === 'done' || fw.stage === 'failed') { fw.stage = 'idle'; fw.err = ''; } return json(res, 200, fwState()); }
+  if (busy) return no('Update running.');
+  if (step === '/check') {
+    fw.file = null; fw.stage = 'check'; fw.pct = 0; json(res, 200, fwState());
+    if (!existsSync(join(dir, 'FW.PAF'))) { fw.stage = 'failed'; fw.err = 'File not on the card.'; return; }
+    await fwRamp('check', 1200);
+    const [p, e] = fwFile(readFileSync(join(dir, 'FW.PAF')));
+    fw.file = p; fw.stage = p ? 'ready' : 'failed'; fw.err = e ?? ''; return;
+  }
+  if (/^\/start\/[1-4]$/.test(step)) {
+    const w = Number(step.slice(7));
+    if (fw.stage !== 'ready') return no('No checked file.');
+    if ((w & 1 && !fw.file.main) || (w & 2 && !fw.file.panel) || (w === 4 && !fw.file.loader)) return no('Not in the file.');
+    if (fw.out) return no('Output is on.');
+    fw.stage = 'copy'; fw.pct = 0; log(`fw: start ${w}`); json(res, 200, fwState()); return void fwJob(w);
+  }
+  if (step === '/back') {
+    if (!fw.before) return no('No earlier firmware.');
+    if (fw.out) return no('Output is on.');
+    fw.what = 'main'; fw.stage = 'restart'; json(res, 200, fwState());
+    await wait(500); fw.away = true; await wait(5000); fw.away = false; fw.main = fw.before; fw.before = ''; fw.stage = 'done'; return;
+  }
+  return json(res, 404, { ok: false, error: 'no such firmware step' });
+}
+
 function json(res, status, obj) {
   res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
   res.end(JSON.stringify(obj));
@@ -97,9 +166,13 @@ function json(res, status, obj) {
 
 async function api(req, res, path, who) {
   if (path === '/mock/driver' && req.method === 'POST') { driver = (await body(req)).toString().trim() || null; return json(res, 200, { ok: true, driver }); }
+  if (path === '/mock/fw' && req.method === 'POST') { const b = (await body(req)).toString(); Object.assign(fw, b ? JSON.parse(b) : {}); return json(res, 200, fwState()); }
   if (!cardMode) return json(res, 403, { ok: false, error: 'read-only card (start with --card)' });
+  const fwPath = path === '/api/fw' || path.startsWith('/api/fw/');
+  if (fwPath && req.method === 'GET') return fwApi(req, res, path.slice(7));
   if (req.method !== 'POST' && req.method !== 'PUT') return json(res, 405, { ok: false, error: 'method' });
-  if (driver && who !== driver) return json(res, 409, { ok: false, error: 'another page drives the unit' });
+  if (driver && who !== driver) return json(res, 409, { ok: false, error: fwPath ? 'another client drives the unit' : 'another page drives the unit' });
+  if (fwPath) return fwApi(req, res, path.slice(7));
   if (owner && owner !== who && Date.now() - ownerAt < OWNER_IDLE_MS) return json(res, 409, { ok: false, error: 'another update is running' });
   const staged = existsSync(join(UPD, 'PA.VER'));
   if (path === '/api/update/begin' && req.method === 'POST') {
@@ -148,7 +221,7 @@ async function api(req, res, path, who) {
   }
   if (path.startsWith('/api/file/') && req.method === 'PUT') {
     const name = decodeURIComponent(path.slice('/api/file/'.length)).toUpperCase();
-    if (!IS83.test(name) || !name.endsWith('.PAV')) return json(res, 400, { ok: false, error: 'only .PAV' });
+    if (!IS83.test(name) || (!name.endsWith('.PAV') && name !== 'FW.PAF')) return json(res, 400, { ok: false, error: 'only .PAV' });
     if (staged) return json(res, 409, { ok: false, error: 'an update is staged' });
     const b = await body(req);
     writeFileSync(join(dir, name), b);
@@ -159,6 +232,7 @@ async function api(req, res, path, who) {
 
 createServer(async (req, res) => {
   try {
+    if (fw.away) { req.socket.destroy(); return; }   // the unit restarts
     if (argv.includes('--demo') && req.url === '/') { res.writeHead(302, { Location: '/?demo', 'Cache-Control': 'no-store' }); res.end(); return; }
     const path = decodeURIComponent(req.url.split('?')[0]);
     const who = String(req.headers['x-mock-client'] ?? req.socket.remoteAddress);

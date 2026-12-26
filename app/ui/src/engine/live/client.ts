@@ -61,9 +61,9 @@ export function send(m: ToCore, transfer: Transferable[] = []) {
 export const workerAlive = () => alive;
 
 /** Open a link in the core. Resolves with its number and where it leads. */
-export function openCore(kind: 'demo' | 'device' | 'bytes', host = ''): Promise<{ id: number; where: string; kept: boolean }> {
+export function openCore(kind: 'demo' | 'device' | 'bytes', host = '', wait?: number): Promise<{ id: number; where: string; kept: boolean }> {
   const id = ++ids;
-  return new Promise((res, rej) => { opening.set(id, { res: o => res({ id, where: o.where, kept: o.kept }), rej }); send({ k: 'open', id, kind, host, search: location.search, wasm: wasmUrl() }); });
+  return new Promise((res, rej) => { opening.set(id, { res: o => res({ id, where: o.where, kept: o.kept }), rej }); send({ k: 'open', id, kind, host, search: location.search, wasm: wasmUrl(), wait }); });
 }
 export const closeCore = (id: number) => { if (id === ids) send({ k: 'close' }); };
 function ask<T>(id: number, make: (n: number) => ToCore): Promise<T> {

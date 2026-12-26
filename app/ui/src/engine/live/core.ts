@@ -13,13 +13,16 @@ import { RAW_HOLD, type FromCore, type ToCore } from './protocol';
 import type { TimeWatch } from '@/state/trigtime';
 import { Splice } from './splice';
 import { missing, readBins, readSpan, rest, WARM } from './detail';
+import { openStore } from './cold';
+import { RawKeep } from './rawkeep';
 import { findEdge } from '@/state/snapmath';
 
 const SPS = 400_000, BASE_RATE = 10_000;
-/** The raw stream bytes of the last RAW_HOLD seconds, as they came, in chunks stamped with the stream time they
- *  cover. A zoom, a selection, trigger captures and the histogram read these, so they hold every raw sample. */
-/** A phone or tablet has no room for all of it. */
-const RAW_MAX_BYTES = /Mobi|Android|iPhone|iPad/.test(globalThis.navigator?.userAgent ?? '') ? 120e6 : 1280e6;
+/** The raw stream bytes as they came, in chunks stamped with the stream time they cover (rawkeep.ts). A zoom, a
+ *  selection, trigger captures and the histogram read these, so they hold every raw sample. The newest 37 s are in
+ *  memory, over 2 h on the disk. Where the browser has no disk for it: the last RAW_HOLD seconds in memory. */
+const SMALL = /Mobi|Android|iPhone|iPad/.test(globalThis.navigator?.userAgent ?? '');
+const LIMITS = { hot: 90e6, disk: SMALL ? 2e9 : 20e9, mem: SMALL ? 120e6 : 1280e6, hold: RAW_HOLD, block: 4e6 };
 /** At most this much is counted for one histogram, seconds. */
 const HIST_MAX = 30;
 /** Two frames and a bit around a cut: a frame split by a chunk's end, and the voltage the capacitor's slope needs. */
@@ -41,7 +44,7 @@ export class LiveCore {
   private id = 0; private l: Link | null = null; private proc: Processor | null = null;
   private view: { v: number; proc: Processor; env: boolean; off: number; end: number } | null = null;
   private want = { v: 0, rate: 0, avg: 0, keep: 0 }; private watch = -1; private time: TimeWatch | null = null;
-  private raw: { b: Uint8Array; t0: number; t1: number }[] = []; private rawBytes = 0; private rawEnd = 0;
+  private raw = new RawKeep(LIMITS); private rawEnd = 0;
   private pin: [number, number] | null = null; private binJob = 0; private aheadJob = 0; private reading = 0;
   private queue: (Uint8Array | ToCore)[] = []; private fed = 0; private viewDue = false; private rawFrom = 0; private rawKept: [number, number] | null = null;
   private fresh: Uint8Array[] = []; private bytes = 0; private now = 0; private rec = false; private count = true; private due = false;
@@ -49,7 +52,11 @@ export class LiveCore {
   private buf = new Float64Array(ROW * 4096);
   private join = new Splice(); private of = '';
   private lost = 0; private pauses: Pause[] = [];
-  constructor(private post: (m: FromCore, transfer?: Transferable[]) => void) { reader.paused = p => this.pauses.push(p); }
+  constructor(private post: (m: FromCore, transfer?: Transferable[]) => void) {
+    reader.paused = p => this.pauses.push(p);
+    (globalThis as { __paRaw?: unknown }).__paRaw = () => ({ ...this.raw.size, pool: [this.rows, this.vts, this.vys].map(q => [q.length, Math.round(q.reduce((n, x) => n + x.byteLength, 0) / 1e6)]), queue: this.queue.length, fresh: this.fresh.length }); // read by the page tests
+    openStore().then(s => { this.raw.store = s; }, () => { /* the last minutes, in memory */ });
+  }
 
   handle(m: ToCore) {
     // These are about the data up to now: they wait in line behind it.
@@ -90,7 +97,7 @@ export class LiveCore {
   private close() {
     this.unlink(); this.join = new Splice();
     this.proc?.free?.(); this.proc = null; this.view?.proc.free?.(); this.view = null;
-    this.raw = []; this.rawFrom = 0; this.rawKept = null; this.queue = []; this.fresh = []; this.pin = null; this.binJob++; this.rawBytes = this.rawEnd = this.bytes = this.now = 0;
+    this.raw.clear(); this.rawFrom = 0; this.rawKept = null; this.queue = []; this.fresh = []; this.pin = null; this.binJob++; this.rawEnd = this.bytes = this.now = 0;
   }
 
   private async open(m: ToCore & { k: 'open' }) {
@@ -99,7 +106,7 @@ export class LiveCore {
     this.of = of; this.id = m.id;
     try {
       this.eng = await loadEngine(m.wasm);
-      const l = m.kind === 'demo' ? demoLink(m.search) : m.kind === 'device' ? await deviceLink(m.host, rxSocket) : null;
+      const l = m.kind === 'demo' ? demoLink(m.search) : m.kind === 'device' ? await deviceLink(m.host, rxSocket, m.wait) : null;
       if (this.id !== m.id) { l?.close(); return; }
       this.l = l;
       if (kept) this.join.link();
@@ -119,7 +126,7 @@ export class LiveCore {
     // The part in sight again at the new rate, so the plot changes at once. Extremes are the same at every rate.
     if (w.avg === Avg.MinMax && !w.keep) return;
     const back = this.rawEnd - (w.keep || Math.min(BACK_S, BACK_PTS / w.rate));
-    for (const c of this.raw) if (c.t1 >= back) this.view.proc.feed(c.b);
+    for (const c of this.raw.hot) if (c.t1 >= back) this.view.proc.feed(c.b);
     for (const b of this.fresh) this.view.proc.feed(b);
   }
 
@@ -160,7 +167,7 @@ export class LiveCore {
     if (n) this.now = rows[(n - 1) * ROW] / SPS;
     const chunks = this.fresh; this.fresh = [];
     const end = p.arrived(); // the rows are some frames behind the bytes
-    for (const b of chunks) { this.raw.push({ b, t0: this.rawEnd, t1: end }); this.rawBytes += b.length; }
+    for (const b of chunks) this.raw.push(b, this.rawEnd, end);
     this.rawEnd = end;
     this.trim();
     if (this.rec) for (const b of chunks) { const c = b.slice(); this.post({ k: 'raw', id: this.id, b: c }, [c.buffer]); }
@@ -174,18 +181,12 @@ export class LiveCore {
       w ? [rows.buffer, w.t.buffer, w.y.buffer] : [rows.buffer]);
   }
 
-  /** Drops the oldest raw bytes. What a still view shows stays: `pinned` counts it, so only the rest fills the limit. */
+  /** What a still view shows stays. */
   private trim() {
-    const r = this.raw, pin = this.pin, keep = (c: { t0: number; t1: number }) => !!pin && c.t1 >= pin[0] - WARM && c.t0 <= pin[1] + FRAME_S;
-    let old = 0, over = this.rawBytes - RAW_MAX_BYTES;
-    const held: typeof r = [];
-    for (; old < r.length && (r[old].t1 < this.now - RAW_HOLD || over > 0); old++) {
-      if (keep(r[old])) held.push(r[old]); else { this.rawBytes -= r[old].b.length; }
-      over -= r[old].b.length;
-    }
-    if (old > held.length) r.splice(0, old, ...held);
-    const h = held.length, whole = (t: number) => (t > FRAME_S ? t + WARM : 0);
-    this.rawFrom = r[h] ? whole(r[h].t0) : this.now; this.rawKept = h ? [whole(held[0].t0), held[h - 1].t1] : null;
+    const pin = this.pin, keep = (c: { t0: number; t1: number }) => !!pin && c.t1 >= pin[0] - WARM && c.t0 <= pin[1] + FRAME_S;
+    this.raw.trim(this.now, keep);
+    const f = this.raw.from(keep), whole = (t: number) => (t > FRAME_S ? t + WARM : 0);
+    this.rawFrom = f.t0 === f.t0 ? whole(f.t0) : this.now; this.rawKept = f.kept && [whole(f.kept[0]), f.kept[1]];
   }
 
   /** New points for the plot at the chosen rate, on the clock of the history. */
@@ -212,13 +213,13 @@ export class LiveCore {
     return { t, y, n, cut };
   }
 
-  private chunks(t0: number, t1: number) { return this.raw.filter(c => c.t1 >= t0 - FRAME_S && c.t0 <= t1 + FRAME_S).map(c => c.b); }
+  private chunks(t0: number, t1: number) { return this.raw.bytes(t0 - FRAME_S, t1 + FRAME_S); }
 
   /** Raw chunks that overlap t0 to t1, and when the first frame in them was. */
   private async cut(m: ToCore & { k: 'cut' }) {
-    const parts = this.chunks(m.t0, m.t1).map(b => b.slice());
+    const of = this.proc, parts = (await this.chunks(m.t0, m.t1)).map(b => b.slice());
     let at = NaN;
-    if (this.eng && parts.length) {
+    if (this.eng && parts.length && this.proc === of) {
       const p = new this.eng.Processor(BASE_RATE, Avg.Mean, 10, Avg.Off);
       for (const b of parts) { p.feed(b); if (p.firstSeq() >= 0) break; }
       if (p.firstSeq() >= 0) at = this.proc?.seqTime(p.firstSeq()) ?? NaN;
@@ -229,8 +230,8 @@ export class LiveCore {
 
   /** The bytes from WARM before t0 on, and from when they are whole. Null when the span is gone. */
   private held(t0: number, t1: number) {
-    const c = this.raw.filter(x => x.t1 >= t0 - WARM && x.t0 <= t1 + FRAME_S);
-    return c.length && c[0].t0 < t1 ? { parts: c.map(x => x.b), from: c[0].t0 <= t0 - WARM / 2 || c[0].t0 <= FRAME_S ? t0 : c[0].t0 + WARM } : null;
+    const c = this.raw.parts(t0 - WARM, t1 + FRAME_S);
+    return c.t0 < t1 ? { parts: c.parts, from: c.t0 <= t0 - WARM / 2 || c.t0 <= FRAME_S ? t0 : c.t0 + WARM } : null;
   }
   private async bins(m: ToCore & { k: 'bins' }) {
     // A turn of the wheel asks many times: only the newest is read. What is read ahead gives way to it.
@@ -262,7 +263,7 @@ export class LiveCore {
 
   private async hist(m: ToCore & { k: 'hist' }) {
     try {
-      const p = this.proc, from = Math.max(m.t0, m.t1 - HIST_MAX), parts = this.chunks(from, m.t1);
+      const p = this.proc, from = Math.max(m.t0, m.t1 - HIST_MAX), parts = await this.chunks(from, m.t1);
       const h = parts.length ? await fromRaw(parts, from, m.t1, s => (this.proc === p && p ? p.seqTime(s) : NaN), false) : null;
       this.post({ k: 'hist', n: m.n, h });
     } catch (e) { this.post({ k: 'hist', n: m.n, h: null, error: (e as Error).message }); }

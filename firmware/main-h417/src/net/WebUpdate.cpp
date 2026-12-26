@@ -9,6 +9,7 @@
 #include <string.h>
 
 #include "board_config.h"
+#include "net/FwUpdate.h"
 #include "net/Hash.h"
 #include "net/WebStore.h"
 #include "pa_cold.h"
@@ -25,6 +26,7 @@ const char kUpd[] = "UPD        ";
 const char kVer[] = "PA      VER";
 const char kFlg[] = "COMMIT  FLG";
 const char kDel[] = "DELETE  LST";
+const char kFw[]  = "FW      PAF";   /* the firmware file: stored like a clip, net/FwUpdate checks and uses it */
 const char kPut[] = "PUT     FLG";   /* holds the 8.3 name of a complete clip on its way to the root */
 
 struct Item {
@@ -899,8 +901,10 @@ PA_COLD bool start(Kind k, const char *name83, uint32_t bodyBytes)
         bad(503u, nullptr, "finishing the last update");
     } else if (k == Kind::Begin && (bodyBytes == 0u || bodyBytes > P()->bufBytes)) {
         bad(bodyBytes == 0u ? 400u : 413u, nullptr, "PA.VER missing or too big");
-    } else if (k == Kind::Put && (name83 == nullptr || memcmp(name83 + 8, "PAV", 3) != 0)) {
+    } else if (k == Kind::Put && (name83 == nullptr || (memcmp(name83 + 8, "PAV", 3) != 0 && memcmp(name83, kFw, 11) != 0))) {
         bad(400u, name83, "is not a clip (.PAV)");
+    } else if (k == Kind::Put && memcmp(name83, kFw, 11) == 0 && FwUpdate::busy()) {
+        bad(409u, nullptr, "a firmware update runs");
     } else if (k == Kind::Put && bodyBytes == 0u) {
         bad(400u, name83, "is empty");
     } else if (k == Kind::Put && s_staging) {

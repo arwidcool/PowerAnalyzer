@@ -215,7 +215,7 @@ const char *faultName(uint8_t c)
     case FAULT_ETH: return "Network stopped";
     case FAULT_PANEL_UPD: return "Panel update";
     case FAULT_LOGIC: return "Logic samples lost";
-    case FAULT_PD_REFUSED: return "USB-C needs 21 V";
+    case FAULT_PD_REFUSED: return "USB-C needs 20 V 3 A";
     case FAULT_CAL: return "Calibration";
     case FAULT_SETTINGS: return "Settings not loaded";
     case FAULT_USB: return "USB";
@@ -1103,37 +1103,57 @@ void bar()
         return;
     }
     const bool foc = focused();
+    int left = 4;   /* right edge of what stands at the left */
     if (on()) {
-        const int w = foc ? pill(4, 1, "OUTPUT ON", false, kOk, kGround, kText, true, kOk) : pill(4, 1, "OUTPUT ON", false, kAccent, kAccent, kGround);
+        const char *const word = (s_st.flags & (kRec | kZeroed)) == (kRec | kZeroed) ? "ON" : "OUTPUT ON";   /* room for both */
+        const int w = foc ? pill(4, 1, word, false, kOk, kGround, kText, true, kOk) : pill(4, 1, word, false, kAccent, kAccent, kGround);
         static const char *const kMode[] = {"", "CV", "CC", "CP", "SHORT"};
         const uint8_t            m       = s_st.mode < 5u ? s_st.mode : 0u;
         if ((s_st.flags & kOver) != 0u && !folded()) {
-            (void)pill(4 + w + 6, 1, "OVER RANGE", false, kDanger, kRedTint, kDanger);
+            left += w + 6;
+            left += pill(left, 1, "OVER RANGE", false, kDanger, kRedTint, kDanger);
         } else if (m != 0u) {
             const bool     red  = m == kShort || folded() || (foc && m != kCv);
             const uint16_t c    = red ? kDanger : m == kCv ? (foc ? kMuted : kOk) : kAccent;
             const uint16_t fillC = red ? kRedTint : m == kCv ? (foc ? kGrayTint : kOkTint) : kAccTint;
-            (void)pill(4 + w + 6, 1, folded() ? "FOLDED" : kMode[m], false, c, fillC, c);
+            left += w + 6;
+            left += pill(left, 1, folded() ? "FOLDED" : kMode[m], false, c, fillC, c);
+        } else {
+            left += w;
         }
     } else {
-        (void)pill(4, 1, (s_st.flags & kStarting) != 0u ? "STARTING" : "OUTPUT OFF", false, kRule, kGround, kMuted);
+        left += pill(4, 1, (s_st.flags & kStarting) != 0u ? "STARTING" : "OUTPUT OFF", false, kRule, kGround, kMuted);
     }
-    int right = 384;
-    const bool full = on() && (s_st.flags & (kRec | kZeroed | kOver)) >= (kRec | kZeroed);   /* no room for the temperature too */
-    if (!full && s_st.tempDc > -500 && s_st.tempDc < 2000) {
-        Text t;
-        const int32_t d = s_st.tempDc;
-        if (d < 0) {
-            t.add('-');
-        }
-        t.num((uint32_t)((d < 0 ? -d : d) + 5) / 10u).add(" " U_DEG "C");
-        right -= pill(384, 1, t.s, true, kRule, kGround, kMuted) + 6;
+    /* From the right: the input voltage always (owner 12-26), red when the unit cannot work from it. Then REC, ZERO and the
+       temperature, each only where it fits. */
+    int  right = 384;
+    Text t("IN ");
+    const uint32_t cv = (s_st.vinMv + 5u) / 10u;
+    const bool known = (s_st.flags & kVinOk) != 0u;
+    if (known) {
+        t.num(cv, 2u).add(" V");
+    } else {
+        t.add("--");
     }
-    if ((s_st.flags & kRec) != 0u && !(on() && (s_st.mode == kShort || folded()))) {   /* no room beside SHORT */
+    const bool bad = !known || s_st.vinMv < CFG_SUPPLY_LOW_MV || s_st.vinMv > CFG_SUPPLY_HIGH_MV;
+    right -= pill(right, 1, t.s, true, bad ? kDanger : kRule, bad ? kRedTint : kGround, bad ? kDanger : kText) + 6;
+    const auto fits = [&](const char *w, bool dot) { return right - (14 + (dot ? 15 : 0) + width(w, z23)) >= left + 6; };
+    if ((s_st.flags & kRec) != 0u && fits("REC", true)) {
         right -= pill(right, 1, "REC", true, kRule, kGround, kText, true, kDanger) + 6;
     }
-    if ((s_st.flags & kZeroed) != 0u && !(on() && (s_st.mode == kShort || folded()))) {
-        (void)pill(right, 1, "ZERO", true, kRule, kGround, kText);
+    if ((s_st.flags & kZeroed) != 0u && fits("ZERO", false)) {
+        right -= pill(right, 1, "ZERO", true, kRule, kGround, kText) + 6;
+    }
+    if (s_st.tempDc > -500 && s_st.tempDc < 2000) {
+        Text c;
+        const int32_t d = s_st.tempDc;
+        if (d < 0) {
+            c.add('-');
+        }
+        c.num((uint32_t)((d < 0 ? -d : d) + 5) / 10u).add(" " U_DEG "C");
+        if (fits(c.s, false)) {
+            (void)pill(right, 1, c.s, true, kRule, kGround, kMuted);
+        }
     }
 }
 

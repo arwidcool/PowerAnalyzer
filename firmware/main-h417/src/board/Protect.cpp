@@ -11,6 +11,7 @@
 #include "board/Relay.h"
 #include "board/Setpoints.h"
 #include "board/SourceEnable.h"
+#include "board/UsbPd.h"
 #include "board/Watchdog.h"
 #include "system/Arduino_h417.h"
 #include "system/Debug.h"
@@ -355,7 +356,8 @@ void Protect::task()
     if (SourceEnable::lmrGood()) {
         s_pgSeen = true;
     }
-    const bool okLow = s_okLow.update(now, digitalRead(PIN_PSU_OK) == 0, CFG_SUPPLY_OK_MS);
+    /* PSU_OK watches the DC jack only: on a USB-C contract it is low, and the input rail itself is watched above */
+    const bool okLow = s_okLow.update(now, digitalRead(PIN_PSU_OK) == 0 && !UsbPd::contractOk() && !UsbPd::regaining(), CFG_SUPPLY_OK_MS);
     /* LDO off: VPRE falls back slowly after a trip and PG_LMR reads low, no supply fault (26.93) */
     const bool pg = s_pgSeen && SourceEnable::cosOn() && !SourceEnable::lmrGood();
     uint32_t   out = 0u;

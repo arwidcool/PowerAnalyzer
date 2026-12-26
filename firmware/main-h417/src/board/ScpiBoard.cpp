@@ -36,6 +36,7 @@
 #include "board_faults.h"
 #include "board_pins.h"
 #include "fixmath.h"
+#include "net/FwUpdate.h"
 #include "net/Scpi.h"
 #include "net/WebStore.h"
 #include "net/WebUpdate.h"
@@ -257,7 +258,8 @@ PA_COLD void startAgain()   /* only while one of the two is under way */
 
 PA_COLD const char *noRestart()
 {
-    return PanelLink::updating() ? "panel update running"
+    return FwUpdate::holds() != nullptr ? "firmware update running"
+           : PanelLink::updating() ? "panel update running"
            : WebUpdate::staging() || WebStore::holder() == WebStore::kUpdWho ? "web update running" : nullptr;
 }
 

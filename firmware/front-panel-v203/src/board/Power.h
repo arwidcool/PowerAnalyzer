@@ -1,7 +1,7 @@
 /*
  * board/Power.h - POWER key on/off and the POWER LED colour (FIRMWARE-LIST items 5 and 6).
  *
- * Off: a short press switches on (PWR_HOLD high) only when the input is 19.5-25.5 V or 4.5-5.5 V. On: a short press
+ * Off: a short press switches on (PWR_HOLD high) only when the input is 17.0-25.5 V or 4.5-5.5 V. On: a short press
  * tells the H417 "going down" and switches off at its STATE 2 or after CFG_PWR_ACK_MS; holding CFG_PWR_FORCE_OFF_MS
  * switches off at once. LED colours: the table in FIRMWARE-LIST.md. Key LEDs stay dark until the H417 says good, and
  * they and the backlight go dark at power off.
@@ -29,6 +29,8 @@ public:
     /** STATE from the H417; Host::None when the link is lost. */
     static void host(Host s);
     static bool on();
+    /** RESUME from the H417 (include/resume_rule.h): a power cut by PD is coming, switch on again after it. Returns the answer. */
+    static uint8_t resume(uint8_t op);
     /** POWER frame kind for the H417 (1 short, 2 long, 3 release), or 0. */
     static uint8_t takeNotice();
 

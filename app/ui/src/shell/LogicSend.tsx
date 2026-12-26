@@ -124,7 +124,7 @@ export function LogicSend() {
       </div>
       <div class="lglist">
         <div class="lglh"><span>Log</span><button class="dtool" disabled={!L.length} onClick={() => (log.value = [])}>Clear</button>
-          <button class="dtool" disabled={!L.length} onClick={() => void copyText(L.map(plain).join('\n')).then(ok => { if (ok) showToast(`Copied ${L.length} lines.`, 2500, { kind: 'ok' }); })}>Copy</button>
+          <button class="dtool" disabled={!L.length} title={L.length ? undefined : 'Nothing sent yet.'} onClick={() => void copyText(L.map(plain).join('\n')).then(ok => { if (ok) showToast(`Copied ${L.length} lines.`, 2500, { kind: 'ok' }); })}>Copy</button>
           <button class="dtool" disabled={!L.length} title="Save the log" aria-label="Save the log" onClick={() => void saveLog()}><Ico n="download" /></button></div>
         <div class="lglh sub"><span>Saved commands</span></div>
         <div class="lgsv">{saved.value.map(c => (
@@ -132,7 +132,7 @@ export function LogicSend() {
             <button class="mini-btn" disabled={!!no || busy || !!rep} title={no} aria-label={`Send ${c.name}`} onClick={() => { load(c); void go(c); }}>Send</button>
             <button class="dtool" aria-label={`Delete ${c.name}`} title="Delete" onClick={() => { const was = saved.value; saved.value = was.filter(q => q !== c); showToast(`Deleted ${c.name}.`, 5000, { action: { label: 'Undo', run: () => (saved.value = was) } } as never); }}>×</button></div>))}
           {!saved.value.length && <div class="mut">None yet.</div>}</div>
-        <div class="lgin"><span class="fld nmf"><input value={name} placeholder="Name" maxLength={24} aria-label="Command name" onInput={e => setName(e.currentTarget.value)} onKeyDown={e => { if (e.key === 'Enter' && name.trim()) keep(); }} /></span><button class="mini-btn" disabled={!name.trim()} onClick={keep}>Save</button></div>
+        <div class="lgin"><span class="fld nmf"><input value={name} placeholder="Name" maxLength={24} aria-label="Command name" onInput={e => setName(e.currentTarget.value)} onKeyDown={e => { if (e.key === 'Enter' && name.trim()) keep(); }} /></span><button class="mini-btn" disabled={!name.trim()} title={name.trim() ? undefined : 'Type a name.'} onClick={keep}>Save</button></div>
       </div>
     </div>
   );

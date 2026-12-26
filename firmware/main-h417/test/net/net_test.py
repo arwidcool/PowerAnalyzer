@@ -1,5 +1,5 @@
 """test/net/net_test.py - the PC side of the network test: Linux TCP, ping, DHCP, mDNS and PyVISA against net_tap."""
-import os, re, socket, struct, subprocess, sys, threading, time
+import hashlib, json, os, re, socket, struct, subprocess, sys, threading, time
 
 BIN = sys.argv[1]
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -1387,6 +1387,47 @@ def t_files(ip):
     r.close()
 
 
+def t_fw(ip):
+    """the firmware update over real HTTP: PA_PAFW, a real file (tools/fw_file.py)"""
+    f = open(os.environ["PA_PAFW"], "rb").read()
+    api = lambda m, p="", h=None: (lambda r: (r[0], json.loads(r[2])))(http(ip, m, "/api/fw" + p, headers=h))
+    st, j = api("GET")
+    check("fw: status", st == 200 and j["stage"] == "idle" and j["flash"] == 960 and j["panel"] == "0.1", j)
+    old = j["fw"]
+    check("fw: refusals", api("POST", "/start/3")[1] == {"ok": False, "error": "No checked file."} and api("GET", "/check")[0] == 405 and
+          api("POST", "/nope")[0] == 404 and api("POST", "/start/9")[0] == 404 and api("POST", "/back")[0] == 409)
+    check("fw: a page of another site is refused", api("GET", "", {"Origin": "http://evil.example"})[0] == 403 and
+          api("POST", "/check", {"Origin": "http://evil.example"})[0] == 403)
+    st, _, b = http(ip, "PUT", "/api/file/FW.PAF", f)
+    check("fw: file on the card", st == 200 and json.loads(b)["sha256"] == hashlib.sha256(f).hexdigest(), b[:100])
+    check("fw: not served to anyone", http(ip, "GET", "/FW.PAF")[0] == 404)
+
+    def until(*want, sec=60):
+        end, seen = time.monotonic() + sec, []
+        while time.monotonic() < end:
+            j = api("GET")[1]
+            if not seen or seen[-1] != j["stage"]:
+                seen.append(j["stage"])
+            if j["stage"] in want:
+                return j, seen
+            time.sleep(0.05)
+        return j, seen
+    check("fw: check", api("POST", "/check")[0] == 200 and until("ready", "failed")[0]["stage"] == "ready", api("GET")[1])
+    open("/tmp/pa-net/out-on", "w").close()
+    time.sleep(0.1)
+    check("fw: output on, refused", api("POST", "/start/3") == (409, {"ok": False, "error": "Output is on."}) and api("GET")[1]["hold"] == "Output is on.")
+    os.remove("/tmp/pa-net/out-on")
+    time.sleep(0.1)
+    check("fw: start", api("POST", "/start/3")[0] == 200)
+    check("fw: no other file meanwhile", http(ip, "PUT", "/api/file/FW.PAF", f[:200])[0] == 409 and api("POST", "/start/3")[0] == 409)
+    j, seen = until("done", "failed")
+    check("fw: to the end over the restart", j["stage"] == "done" and j["what"] == "panel" and j["back"] == old and
+          [s for s in seen if s in ("trial", "panel", "done")] == ["trial", "panel", "done"], (j, seen))
+    d = http(ip, "PUT", "/api/file/FW.PAF", f[:-512] + b"\0" * 0)
+    api("POST", "/check")
+    check("fw: a file cut short", until("ready", "failed")[0]["err"] == "File cut short.", d[0])
+
+
 def t_web_slots(ip, pid):
     """a browser opens connections ahead: a 5th closes the one idle after its answer, never one that has not asked yet"""
     import select
@@ -1702,10 +1743,12 @@ if __name__ == "__main__":
         print("\n".join(l for l in u.lines if l.startswith("T")))
         sys.exit(1 if bad else 0)
     t_address()
-    if sys.argv[2:] in (["part1"], ["part2"], ["part3"]):   # the same tests in three parts, to run at the same time
+    if sys.argv[2:] in (["part1"], ["part2"], ["part3"], ["fw"]):   # the same tests in three parts, to run at the same time
         u = Unit("10.9.0.50")
         ip = u.ip()
-        if sys.argv[2] == "part1":
+        if sys.argv[2] == "fw":
+            t_fw(ip)
+        elif sys.argv[2] == "part1":
             for f in (t_basic, t_scpi, t_console, t_webguard, t_visa, t_stream, t_logic, t_tool):
                 f(ip)
         elif sys.argv[2] == "part3":

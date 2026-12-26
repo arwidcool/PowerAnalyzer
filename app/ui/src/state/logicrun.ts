@@ -5,7 +5,7 @@ import { useEffect, useRef } from 'preact/hooks';
 import { rawCut } from '@/engine/live/client';
 import { runLab, useLab } from '@/engine/lab/client';
 import type { LogicAsk, LogicOut, Source } from '@/engine/lab/protocol';
-import { nowS, link, SPS, RAW_KEEP, RAW_HOLD } from './stream';
+import { nowS, link, SPS, RAW_KEEP, rawStart } from './stream';
 import { RAW_GONE } from './lab';
 import type { Capture, Tab } from './capture';
 import { dec, port } from './logic';
@@ -54,7 +54,7 @@ export function useLogic(tab: Tab | null, span: () => [number, number] | null, f
         src = s; of = capOf(c); lo = Math.round((all ? c.t0 : t0) * SPS); hi = Math.round((all ? end : Math.min(end, t1)) * SPS);
       } else {
         if (!link.peek()) { say({ ...NONE, error: 'No instrument.' }); return true; }
-        const now = nowS(), held = Math.max(0, now - RAW_HOLD + 0.4), oldest = follow ? Math.max(0, now - RAW_KEEP + 0.4) : Math.max(held, Math.min(now, t1) - RAW_KEEP), need = Math.max(t0 - LEAD, follow || !live || live.id !== id ? oldest : Math.min(oldest, live.from / SPS));
+        const now = nowS(), held = rawStart(), oldest = follow ? Math.max(0, now - RAW_KEEP + 0.4) : Math.max(held, Math.min(now, t1) - RAW_KEEP), need = Math.max(t0 - LEAD, follow || !live || live.id !== id ? oldest : Math.min(oldest, live.from / SPS));
         // Not listening and nothing left of it in view.
         if (follow && !listening && newest.res && newest.res.out.mask === 0) { if (shown.peek().error === 'No instrument.') say({ error: null }); return true; }
         of = `live${id}`;

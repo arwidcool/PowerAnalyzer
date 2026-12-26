@@ -23,6 +23,10 @@
 #include <string>
 #include <vector>
 
+#include <algorithm>
+#include "boot_map.h"
+#include "fw_state.h"
+#include "net/FwUpdate.h"
 #include "board/LogicTap.h"
 #include "board_config.h"
 #include "net/Net.h"
@@ -742,6 +746,41 @@ StreamCorr::Got corr(uint32_t first, uint32_t seq, uint32_t done, int32_t &na, i
 
 const WebStore::Port s_card = {cardStart, cardPoll, s_buf, sizeof(s_buf), cardQueued, cardCancel, cardCount};
 
+/* ---- net/FwUpdate: the flash, the loader and the panel made up, the card and the network real ---- */
+alignas(4) uint8_t s_flash[960 * 1024];
+uint32_t s_restart, s_panelAt;
+bool s_outOn;
+bool fwErase(uint32_t a) { for (uint32_t i = 0; i < 8192; i += 4) { memcpy(s_flash + a + i, &FwState::kBlank, 4); } return true; }
+bool fwProgram(uint32_t a, const void *p) { memcpy(s_flash + a, p, 256); return true; }
+bool fwYes() { return true; }
+void fwRestart(uint32_t r) { s_restart = r; }
+bool fwPanelStart() { s_panelAt = ms(); return true; }
+uint8_t fwPanelState(const char *&, uint8_t &pct) { const uint32_t t = ms() - s_panelAt; pct = (uint8_t)(t / 10u); return t > 990u ? 1u : 0u; }
+void fwPanelVersion(char o[8]) { strcpy(o, "0.1"); }
+void fwBegin()
+{
+    static char ver[41];
+    memcpy(ver, s_flash + BOOT_REC_ADDR + 4u * BOOT_REC_VER_WORD, 40);
+    FwUpdate::Port p{};
+    p.ms = ms; p.flash = s_flash; p.dual = true; p.erase = fwErase; p.program = fwProgram;
+    p.blocked = []() -> const char * { return s_outOn ? "Output is on." : nullptr; };
+    p.unwell = []() -> const char * { return nullptr; };
+    p.settled = fwYes; p.restart = fwRestart; p.panelStart = fwPanelStart; p.panelState = fwPanelState; p.version = ver; p.panelVersion = fwPanelVersion; p.note = 0x20u;
+    FwUpdate::begin(p);
+}
+/* What the loader does (tools/loader_sim runs the real one): the staged sectors in, done, try */
+void fwSwap()
+{
+    const FwState::Head &h = *(const FwState::Head *)(s_flash + BOOT_STATE_ADDR);
+    for (uint32_t k = 0; h.magic == FwState::kMagic && k < h.v3Sectors + h.v5Sectors; k++) {
+        std::swap_ranges(s_flash + BOOT_STAGE_ADDR + k * 8192u, s_flash + BOOT_STAGE_ADDR + (k + 1u) * 8192u, s_flash + FwState::sectorAddr(h.v3Sectors, k));
+    }
+    for (uint32_t e : {FwState::kDone, FwState::kTry}) {
+        const uint32_t p = FwState::readLog((const uint32_t *)(s_flash + BOOT_STATE_ADDR)).free, v = FwState::kLog | e;
+        for (uint32_t i = 0; i < 256u; i += 4u) { memcpy(s_flash + BOOT_STATE_ADDR + p * 256u + i, &v, 4); }
+    }
+}
+
 #include "net_sim.h"
 uint32_t Sim::copyUs() { return s_copyUs; }
 
@@ -768,6 +807,11 @@ int main(int argc, char **argv)
     FatW::init(s_work, CFG_SD_MAX_BLOCKS);
     s_busyUntil = ms();
     WebStore::attach(&s_card);
+    if (FILE *f = getenv("PA_OLD_FLASH") ? fopen(getenv("PA_OLD_FLASH"), "rb") : nullptr) {
+        if (fread(s_flash, 1, sizeof(s_flash), f) == 0) { return 1; }
+        fclose(f);
+    }
+    fwBegin();
     if (sim) {
         return Sim::main(simPack);
     }
@@ -810,6 +854,13 @@ int main(int argc, char **argv)
         sampleTask();
         Services::task();
         Net::task();
+        s_outOn = access("/tmp/pa-net/out-on", F_OK) == 0;
+        FwUpdate::task();
+        if (s_restart != 0u) {
+            s_restart = 0u;
+            fwSwap();
+            fwBegin();
+        }
         traceDump();
         if (Net::ip() != ip) {
             ip = Net::ip();

@@ -44,6 +44,7 @@ struct Port {
 
 constexpr uint8_t kNobody = 0u;
 constexpr uint8_t kUpdWho = 0xFEu;   /* the web update holds the store by this id */
+constexpr uint8_t kFwWho = 0xFCu;    /* net/FwUpdate */
 constexpr uint8_t kScpiWho = 0xFDu;  /* net/CardOps: MMEM:CAT?, MMEM:DEL */
 
 void        attach(const Port *p);     /* nullptr = no card side (network test without files) */

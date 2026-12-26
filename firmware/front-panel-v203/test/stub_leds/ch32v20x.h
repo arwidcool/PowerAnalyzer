@@ -17,8 +17,11 @@ struct TIM_TypeDef {
     volatile uint16_t CHCTLR1, CHCTLR2, CCER, CNT, PSC, ATRLR, RPTCR, CH1CVR, CH2CVR, CH3CVR, CH4CVR, BDTR;
 };
 struct USART_TypeDef { volatile uint16_t STATR, DATAR, BRR, CTLR1, CTLR2, CTLR3; };
+struct BKP_TypeDef { volatile uint16_t DATAR4, DATAR5, DATAR6, DATAR7, DATAR8, DATAR9, DATAR10; };
 struct AFIO_TypeDef { volatile uint32_t EXTICR[4]; };
 struct EXTI_TypeDef { volatile uint32_t INTENR, RTENR, FTENR, INTFR; };
+extern BKP_TypeDef r_bk;
+#define BKP (&r_bk)
 extern GPIO_TypeDef r_ga, r_gb; extern DMA_TypeDef r_dma; extern DMA_Channel_TypeDef r_ch[9];
 extern TIM_TypeDef r_t1; extern USART_TypeDef r_u1; extern AFIO_TypeDef r_af; extern EXTI_TypeDef r_ex;
 #define GPIOA (&r_ga)

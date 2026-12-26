@@ -43,11 +43,11 @@ Facts that decide placement:
 
 | Region | Linker region | Size | Used | Free | Biggest users |
 |---|---|---|---|---|---|
-| Flash, update loader | 0x00000-0x01FFF | 8 KB | 3.5 KB (43.8 %) | 4.5 KB | `src/loader`, written only by the programmer, runs from shared SRAM 0x20100000 |
+| Flash, update loader | 0x00000-0x01FFF | 8 KB | 7.4 KB (90.6 %, 12-26) | 0.8 KB | `src/loader`, the first loader, written only by the programmer, runs from shared SRAM 0x20100000 |
 | Flash, image record | 0x02000-0x020FF | 256 B | 64 B | | sizes, CRCs and version of both images (`include/boot_map.h`) |
 | Flash, V3F image | 0x02100-0x1FFFF | 119.75 KB | 24 KB (20.0 %) | 96 KB | |
 | Flash, V5F image | 0x20000-0x7FFFF | 384 KB | 232 KB (60.5 %, 12-23) | 152 KB | end 0x60000 before 12-23; of it 123 KB cold code and all strings that run and stay there (`.flashcode`, opt5) |
-| Flash, unassigned | 0x80000-0xEFFFF | 448 KB | 0 | 448 KB | free for calibration, settings, logs |
+| Flash, firmware update | 0x80000-0xEFFFF | 448 KB | 448 KB | 0 | 12-26, DBMODE = 1 only: state 0x80000 (8 KB, `include/fw_state.h`), swap sector 0x82000 (8 KB), staging 0x84000 (424 KB = 53 sectors), second loader 0xEE000 (8 KB). Both images together at most 424 KB, 50 of 53 sectors used on 12-26: `tools/image_pack.py` warns, `tools/fw_file.py` refuses over it |
 | ITCM, V5F code | RAM_CODE (v5f) | 128 KB | 52 KB (41.0 %) | 76 KB | hot only: Acq, RangeCmp, UsbPd, Ads1115, network stack, Fmt, DisplayLink, ISRs |
 | DTCM, V5F data | RAM (v5f) | 255 KB | 212 KB (83.2 %) | 43 KB | S12 acquisition 88 KB (below), Ethernet 12-16: stream send ring 32 KB (`s_netStreamTx`), frame buffers 24 KB, connections; debug UART TX 8 KB, USB 6.5 KB |
 | Shared, V3F code | RAM_CODE (v3f) | 64 KB | 22 KB (34.9 %) | 42 KB | Frame, Gfx, Home, Panel, SdCard, Play |
@@ -99,7 +99,7 @@ Auto-zero and SD test (12-17): `SharedDisp` holds the card's start log (`sd_rsp`
 `PA_COLD` (`include/pa_cold.h`, section `.text.cold`) marks code that is not an interrupt or per-frame work. Since
 opt5 it runs from flash (`.flashcode`, rule 2). Logic and PanelLink `task()` and the link scheduler are hot again.
 DMA2 ch1 display (V3F), ch2/ch3 panel UART, ch4 trigger, ch5 range trip (F20), ch6 its window of 4, ch7/ch8 logic lines in the
-stream (`Logic`, only while listening). None is free. DMA1 ch1-ch8 are all taken. TIM4 CC1 asks for each acquisition frame, CC2 and CC3 for the logic words.
+stream (`Logic`, only while listening; ch8 only for I2C). ch8 or ch4 also carries the USB-C receiver (`UsbPd`). None is free. DMA1 ch1-ch8 are all taken. TIM4 CC1 asks for each acquisition frame, CC2 and CC3 for the logic words.
 
 ### VSET ramp (V5F, added 12-16)
 
@@ -131,12 +131,15 @@ stream (`Logic`, only while listening). None is free. DMA1 ch1-ch8 are all taken
 
 | What | Where | Size | Note |
 |---|---|---|---|
-| `s_rx` | DTCM | 512 B | USBPD RX DMA. PHY max packet 510 B (RM 24.1) and no length limit register, so the full size |
-| `s_q`, `s_tx`, `s_gc`, state | DTCM | about 300 B | 4 received messages for task(), our message, GoodCRC |
-| code + strings | ITCM | about 5.2 KB | ISRs (USBPD, TIM6), rxMode, phySend, onRx are hot. Policy, parsing, console, init are `PA_COLD`: in flash since opt5. `ccPoll` (1 ms), `timers`, `ppsKeepAlive` stay hot |
+| `s_ring` | DTCM | 512 B | HCLK over 120 MHz: 256 samples of the CC port register, TIM6_UP asks DMA2 ch8 or ch4 at 3.33 MHz. An interrupt per half, 38 us, only while a USB-C plug is in (`PdSoftRx.h`) |
+| `s_rx` | DTCM | 512 B | target of the chip's receiver up to 120 MHz: 510 B a packet at most (RM 24.1), no length limit register |
+| `s_link`, `s_pd`, `s_soft`, `s_tx`, `s_gc` | DTCM | 1.0 KB | messages, policy with the 32-message trace (384 B), decoder. Constant data at the start (`__constinit`): no constructor runs on this core |
+| code | ITCM | 4.3 KB | interrupts, decoder (1.6 KB), `task()`, `pump()`, `ccPoll()`, `probe()` |
+| code + strings | flash | 9 KB | `PdPolicy.cpp`, console, plug in and out: every ms, through the I-cache |
 
-The USBPD DMA address register holds 21 bits (RM 24.2.17); DTCM 0x200C0000 is inside that window. That the
-USBPD master reaches DTCM is [I] (RM: the DMA bus reaches the TCMs), check at S15.3 (`pd` rx count).
+DMA2 ch8 and ch4 are shared with `Logic`: ch8 is its own only while it listens to I2C, ch4 only while the trigger is in use.
+`UsbPd::lendDma()` moves the receiver to the other one. Both wanted on USB power: the second is refused.
+
 ### Capacitor creep model (V5F, `board/CreepLogic.h`, 12-22)
 
 60 fitted units since 12-22 14:44 (`CreepFit.h`, generated). State 364 B in DTCM (`CapModel` `s_c`), 92 B of it kept over a reset in `.dtcmkeep` (units of 2.5 s and slower, upper 16 bits each). `s_netRx` (16 KB, `.dtcmfirst`, not zeroed) is first in DTCM: it keeps the window of `__global_pointer$` (0x800 past .data) away from the end of `.highcode`, where the linker made addresses gp-relative and then moved them out of reach ("truncated to fit").
@@ -297,8 +300,8 @@ Cost: ITCM 6,460 B, DTCM 60 B (`log` holds 3 B a sample instead of 4, 2,048 B le
    them. A new screen is a scene function for `Frame::show`, never a buffer of its own.
 5. **Data both cores touch**: the mailbox only (`include/shared_mailbox.hpp`, `DATA/DUAL_CORE.md` section 0).
 6. **Fonts, images, help text**: the SD card, never an image (AGENTS.md flash budget).
-7. **Calibration, settings, logs kept over power-off**: the unassigned flash from 0x80000 (`BOOT_APP_END`), whole erase pages, never
-   inside an image range.
+7. **Calibration, settings, logs kept over power-off**: the EEPROM. No flash is free since 12-26: from 0x80000 (`BOOT_APP_END`) on it is the
+   firmware update's.
    Calibration and user settings are the exception (TEST-PLAN F16, owner): the BL24C32 EEPROM, two CRC32 copies each,
    map below. Logs and anything bigger go to the flash.
 8. **A RAM buffer over 16 KB or a const table over 1 KB** needs an entry with its reason in `tools/size_budget.py`.
@@ -313,7 +316,7 @@ Cost: ITCM 6,460 B, DTCM 60 B (`log` holds 3 B a sample instead of 4, 2,048 B le
 |---|---|---|
 | 1 | <!-- opt-v3f --> Done in code 12-15: band drawing, two 30 KB buffers, no screen copy (`display/Frame`). [HW] `lcd screen anim`, `shot` | Frees 240 KB. `shot` sends one band per request; `tools/shot_rx.py` stitches |
 | 2 | <!-- opt5 --> Done in code 12-15 (opt5): I-cache on for flash, cold code in `.flashcode`. [HW] check after the first flash: boot, `ver`, console speed, `acq stats` unchanged | No flash erase in either image (settings are in the EEPROM), so nothing stalls flash code. Only the update loader erases flash, from RAM, before any image runs. A future flash log must stop calls into flash code during an erase |
-| 3 | DBMODE not read. The loader reads it itself and `usb_update.py info` prints the erase page | Sets flash size (960 or 480 KB), speed and erase page size |
+| 3 | DBMODE not read. Console `fw` prints it (12-26); the staged update needs DBMODE = 1 | Sets flash size (960 or 480 KB), speed and erase page size |
 | 4 | Stacks are 2 KB per core, never measured | A stack overflow corrupts data silently. Needs a high-water check |
 | 5 | <!-- opt-v3f --> Done 12-15: font pack 48 KB for the 46.6 KB file | A bigger FONTS.BIN loads as "file too big": raise `CFG_FONT_PACK_MAX` with it |
 
@@ -333,3 +336,15 @@ Cost: ITCM 6,460 B, DTCM 60 B (`log` holds 3 B a sample instead of 4, 2,048 B le
 
 `tools/extra_flags.py`: the files in `TEXT` keep their texts without padding (`-malign-data=natural`). A byte buffer that
 DMA uses in one of them needs `alignas(4)`. The files in `SMALL` have their switches as compares (`-fno-jump-tables`).
+
+### Firmware update (12-26)
+
+| What | Where | Size | Note |
+|---|---|---|---|
+| `s_f`, `s_h`, `s_flag`, SHA-256, state (net/FwUpdate) | DTCM | 1.3 KB | head of FW.PAF, head of the state sector |
+| answer of GET /api/fw | DTCM | 560 B | `CFG_FW_STATUS` |
+| `s_table`, page buffer (board/FwBoard) | ITCM, `.itcmdata` | 768 B | CPU only, whole words |
+| `flashOp`, `FwUpdate::task`, waits | ITCM | 0.9 KB | nothing reads the flash during an erase or a page program: the V5F waits here, interrupts on |
+| jobs, status, console | flash (`PA_COLD`) | about 9 KB | |
+| `UpdateScreen::scene`, `updating()` | V3F code (RAM) | 0.8 KB | never `PA_COLD`: drawn while the V5F programs the flash |
+| card buffer | V3F data, `s_io` | 0 | the web server's 8 KB, one flash sector |

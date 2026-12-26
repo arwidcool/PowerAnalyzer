@@ -10,10 +10,11 @@
 //! - `unit` (feature): the web app upload to a unit (docs/DEVICE-WEB.md, "Updating the web app on the card")
 //! - `webapp`: the web app's version file `PA.VER`
 //! - `card` (feature): one file off the unit's card, one clip onto it
-//! - `fwfile`: the firmware file `.pafw`, both cores in one signed zip
+//! - `fwfile`: the firmware file `.pafw`; `fwusb`: it into the unit's loader over USB
 #[cfg(feature = "net")]
 pub mod card;
 pub mod fwfile;
+pub mod fwusb;
 pub mod patch;
 pub mod sign;
 pub mod version;

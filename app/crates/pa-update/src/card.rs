@@ -44,6 +44,34 @@ pub fn put_clip(host: &str, name: &str, bytes: &[u8]) -> Result<(), String> {
     Ok(())
 }
 
+/// The firmware file onto the card (docs/DEVICE-WEB.md "Firmware"). The unit reads it back before it takes it.
+pub fn put_firmware(host: &str, bytes: &[u8]) -> Result<Value, String> {
+    let r = agent().put(&format!("{}/api/file/FW.PAF", base(host)?)).header("Content-Type", "application/octet-stream").send(bytes).map_err(|e| format!("Firmware file: {e}"))?;
+    answer(r, "Firmware file")
+}
+
+/// One step of the firmware update: `""` and GET for its state, else POST `/check`, `/start/3`, `/back`, `/seen`.
+pub fn firmware(host: &str, step: &str, post: bool) -> Result<Value, String> {
+    if !step.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'/') || (!step.is_empty() && !step.starts_with('/')) {
+        return Err("Bad step.".into());
+    }
+    let url = format!("{}/api/fw{step}", base(host)?);
+    let wait = Some(std::time::Duration::from_secs(4));
+    let r = if post { agent().post(&url).config().timeout_global(wait).build().send_empty() } else { agent().get(&url).config().timeout_global(wait).build().call() };
+    let mut r = r.map_err(|e| format!("The unit does not answer: {e}."))?;
+    let st = r.status().as_u16();
+    let v: Value = serde_json::from_slice(&r.body_mut().with_config().limit(16 * 1024).read_to_vec().map_err(|e| e.to_string())?).unwrap_or(Value::Null);
+    if st == 200 && v.get("ok").and_then(Value::as_bool) == Some(true) {
+        return Ok(v);
+    }
+    Err(match v.get("error").and_then(Value::as_str) {
+        Some("another client drives the unit") => "Another page drives the unit. Close it.".into(),
+        _ if st == 404 => "This firmware takes no updates yet.".into(),
+        Some(e) => e.to_string(), // the unit's own reason
+        None => format!("HTTP {st}."),
+    })
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
@@ -77,6 +105,16 @@ mod tests {
         v
     }
 
+    #[test]
+    fn firmware_steps_and_the_unit_s_own_reason() {
+        let (h, t) = fake(http("200 OK", br#"{"ok":true,"stage":"copy","pct":4}"#), 0);
+        assert_eq!(firmware(&h, "", false).unwrap()["stage"], "copy");
+        assert!(t.join().unwrap().starts_with(b"GET /api/fw HTTP/1.1"));
+        let (h, t) = fake(http("409 Conflict", br#"{"ok":false,"error":"Output is on."}"#), 0);
+        assert_eq!(firmware(&h, "/start/3", true).unwrap_err(), "Output is on.");
+        assert!(t.join().unwrap().starts_with(b"POST /api/fw/start/3 HTTP/1.1"));
+        assert!(firmware("127.0.0.1:1", "/../x", true).is_err());
+    }
     #[test]
     fn a_file_is_checked_against_the_version_file() {
         // sha256 of "abc", FIPS 180-2

@@ -3,9 +3,10 @@
 // between, so the stream goes on being taken in.
 import type { EngineModule } from '../types';
 import type { SpanFig } from './protocol';
+import type { Part } from './rawkeep';
 import { HOLE, mark, markHole, rowKind, settleQuiet } from '../../state/gapkind.ts';
 
-const SPS = 400_000, SLICE_MS = 16;
+const SPS = 400_000, SLICE_MS = 16, FEED = 32_768;
 /** Row length and the Avg values of ../types: the tests run this file as it is, and node takes no enum. */
 const ROW = 18, OFF = 0, MINMAX = 2;
 /** Read before the span: the capacitor's part of the current needs the voltage before it. */
@@ -19,7 +20,7 @@ export interface Bins { b0: number; n: number; per: number; y: Float64Array; g: 
 export const rest = () => new Promise<void>(r => setTimeout(r, 0));
 
 /** Every row of the span, `t` in samples on the live clock. False when it was stopped or no frame could be placed. */
-async function rows(eng: EngineModule, parts: Uint8Array[], rate: number, avg: number, t1: number, seqTime: (s: number) => number, live: () => boolean,
+async function rows(eng: EngineModule, parts: Part[], rate: number, avg: number, t1: number, seqTime: (s: number) => number, live: () => boolean,
     row: (t: number, b: Float64Array, o: number, was: number) => void): Promise<boolean> {
   const p = new eng.Processor(rate, avg, SPS, OFF), b = new Float64Array(ROW * 4096);
   let was = NaN, off = NaN, since = performance.now();
@@ -33,10 +34,17 @@ async function rows(eng: EngineModule, parts: Uint8Array[], rate: number, avg: n
     return true;
   };
   try {
-    for (const c of parts) {
-      p.feed(c);
-      if (!(await take()) || !live()) break;
-      if (performance.now() - since > SLICE_MS) { await rest(); if (!live()) break; since = performance.now(); }
+    for (const x of parts) {
+      const c = typeof x === 'function' ? await x() : x;
+      if (!c || !live()) return false;
+      // A block from the disk is 4 MB: at once it is 640 000 rows, 100 MB, and the engine's memory never shrinks.
+      let more = true;
+      for (let i = 0; more && i < c.length; i += FEED) {
+        p.feed(c.subarray(i, i + FEED));
+        more = await take() && live();
+        if (more && performance.now() - since > SLICE_MS) { await rest(); more = live(); since = performance.now(); }
+      }
+      if (!more) break;
     }
     return off === off && live();
   } finally { p.free?.(); }
@@ -45,7 +53,7 @@ async function rows(eng: EngineModule, parts: Uint8Array[], rate: number, avg: n
 /** What is missing in a row: 0 nothing, 1 samples lost, 2 no value but nothing lost, 3 only the voltage is known. */
 export const missing = (b: Float64Array, o: number) => (b[o + 12] > 0 ? 0 : b[o + 7] < 0 || (b[o + 7] > 0 && (b[o + 5] || b[o + 6])) ? 3 : b[o + 7] ? 1 : 2);
 
-export async function readBins(eng: EngineModule, parts: Uint8Array[], w: Want, from: number, seqTime: (s: number) => number, live: () => boolean): Promise<Bins | null> {
+export async function readBins(eng: EngineModule, parts: Part[], w: Want, from: number, seqTime: (s: number) => number, live: () => boolean): Promise<Bins | null> {
   const b0 = Math.floor(w.t0 * SPS / w.per), n = Math.floor(w.t1 * SPS / w.per) - b0 + 1, y = new Float64Array(n * 6).fill(NaN), g = new Uint8Array(n);
   const env = w.avg === MINMAX ? 1 : 0;
   const ok = await rows(eng, parts, w.rate, w.avg, w.t1, seqTime, live, (t, b, o, was) => {
@@ -66,7 +74,7 @@ export async function readBins(eng: EngineModule, parts: Uint8Array[], w: Want, 
 }
 
 /** Mean, min and max over every sample from t0 to t1. */
-export async function readSpan(eng: EngineModule, parts: Uint8Array[], t0: number, t1: number, seqTime: (s: number) => number, live: () => boolean): Promise<SpanFig | null> {
+export async function readSpan(eng: EngineModule, parts: Part[], t0: number, t1: number, seqTime: (s: number) => number, live: () => boolean): Promise<SpanFig | null> {
   let a = 0, v = 0, p = 0, n = 0, gaps = 0, lost = 0, skipped = 0, unmeasured = 0, fa = 0, fp = 0;
   const f: SpanFig = { a: [NaN, Infinity, -Infinity], v: [NaN, Infinity, -Infinity], p: [NaN, Infinity, -Infinity], dur: 0, n: 0, gaps: 0, lost: 0, skipped: 0, unmeasured: 0, q: 0, e: 0, fine: -1 };
   const mm = (q: number[], lo: number, hi: number) => { if (lo < q[1]) q[1] = lo; if (hi > q[2]) q[2] = hi; };

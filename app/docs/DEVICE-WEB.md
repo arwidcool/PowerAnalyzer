@@ -56,11 +56,40 @@ and read-only SCPI queries until the first lets go.
 
 ## Releases
 
-The page asks GitHub for the newest release every 6 hours and when Help > Check for updates opens. A newer one shows as
-"Update 0.1.2" in the menu bar; one click downloads it, checks every file against `PA.VER` and puts it on the card by the
-update below. A browser may not read files attached to a release, so they lie in the repository under the tag
-`webapp-v<version>`. To make one: raise `version` in `ui/package.json`, build the card folder, then
-`node scripts/release-web.mjs <folder> <repo> <notes file>`. The front panel and the main board are not updated by it.
+At every start, every 6 hours and when Help > Check for updates opens, the page asks GitHub for the newest release. Anything newer than
+the unit's own shows as "Update 0.2.0" in the menu bar; one click installs it: the web app, the main board, the front panel, or the
+loader (`ui/src/update/release.ts`). A browser may not read files attached to a release (checked 12-26: blocked), so they lie in the
+repository under the tag `webapp-v<version>`:
+
+| File | What |
+|---|---|
+| `RELEASE.VER` | the list: `page`, `firmware` with `main`, `panel`, `loader`, each with version, bytes, SHA-256. Any may be missing |
+| `PA.VER` and its files | the web app |
+| `FW.PAF` | the firmware update file |
+
+A release without `RELEASE.VER` is an older one: the web app alone. Make one with
+`node scripts/release-web.mjs <card folder or -> <repo> <notes file> [--fw <file.pafw>] [--version x.y.z]`; `--dry <folder>` only
+writes it. Versions decide, so raise them: `version` in `ui/package.json`, `FW_VERSION_*` in the main board's `include/board_info.h`,
+the front panel's major or minor (it tells no more), `BOOT_LDR_VERSION`. The same version from another commit is not offered.
+
+Nothing is installed while the unit says why not (`hold` below). Order: all downloads checked, main board, front panel, web app last.
+The loader only in a step of its own.
+
+## Firmware (contract, 2026-12-26)
+
+`PUT /api/file/FW.PAF` stores the file like a clip: read back and moved into place whole. Then, one JSON answer for all:
+
+| Request | What |
+|---|---|
+| `GET /api/fw` | the state |
+| `POST /api/fw/check` | head and SHA-256 of every part, read from the card: `ready` or `failed` |
+| `POST /api/fw/start/<n>` | 1 main board, 2 front panel, 3 both, 4 loader. 409 with the reason when it may not |
+| `POST /api/fw/back` | the firmware before |
+| `POST /api/fw/seen` | the end was read: `idle` |
+
+State: `stage` idle, check, ready, copy, restart, trial, panel, done, failed; `what` main, panel, loader; `pct`; `err`; `fw`, `panel`,
+`loader` = what runs; `back` = the firmware kept, `""` none; `hold` = why nothing may start now; `flash` in KB. After `restart` the unit is
+away for about 12 s. The same rules as for every write: the page's own site, one driver. Mock: `scripts/serve-sd.mjs --card`.
 
 ## Version
 

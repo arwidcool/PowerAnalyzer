@@ -45,6 +45,7 @@ void           task();
 
 bool start();      /* false = already on or the converter is down */
 void stop();
+bool rest(bool on);     /* a firmware update: no samples while the flash is written, start() waits. true = nothing runs */
 void dead();       /* the stream runs but no sample comes: give the bus back at once (board/Watchdog) */
 bool running();    /* the stream runs: Adc51701 reads are served from it */
 bool owns();       /* starting, running or stopping: Adc51701 routes reads here */

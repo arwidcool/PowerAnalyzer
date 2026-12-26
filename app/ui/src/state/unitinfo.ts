@@ -12,6 +12,17 @@ export function supplyText(s: string | undefined): string {
   return !name ? '-' : volts === null ? name : `${name}, ${volts.toFixed(2)} V`;
 }
 
+/** The same answer for the toolbar: volts to 2 decimals, and what is wrong with them. The unit works from 17 V
+ *  (CFG_SUPPLY_LOW_MV) to 25.5 V (CFG_SUPPLY_HIGH_MV). Null: not known. */
+export const SUPPLY_MIN = 17, SUPPLY_MAX = 25.5;
+export interface Supply { src: string; volts: number | null; bad: string }
+export function supplyNow(s: string | null | undefined): Supply | null {
+  const [src, v] = fields(s ?? ''), volts = val(v ?? '');
+  if (src !== 'USB' && src !== 'DC') return null;
+  const bad = volts === null ? 'Input voltage not measured.' : volts < SUPPLY_MIN ? src === 'USB' ? 'Input too low. Use a 20 V 3 A USB-C charger.' : 'Input too low. Use 24 V.' : volts > SUPPLY_MAX ? 'Input too high. Unplug it.' : '';
+  return { src: src === 'USB' ? 'USB-C' : 'DC input', volts, bad };
+}
+
 /** SYST:FAUL:LOG?: newest first, code, name, seconds ago and the value the unit kept with it. `ago` null: before the
  *  unit's last restart, no time is known. */
 export interface PastFault { code: number; name: string; ago: number | null; value: number }

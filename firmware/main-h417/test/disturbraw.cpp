@@ -28,12 +28,13 @@ struct Reader {   // every good sample of a PAS1 record
     }
 };
 struct Watch {
-    Totals o{}, v{}; Logic l{}; uint64_t next = 0; uint32_t seed = 1, found = 0, gone = 0, run = 0, longest = 0; double first = -1; std::vector<uint16_t> rms;
+    Totals o{}, v{}, m1{}, m2{}; Logic l{}; uint64_t next = 0; uint32_t seed = 1, found = 0, gone = 0, run = 0, longest = 0; double first = -1; std::vector<uint16_t> rms;
     void add(uint64_t idx, uint32_t ch, int32_t c) {
         if (ch == 3 || ch == 4) { Totals &t = ch == 3 ? o : v; const int64_t d = std::min(65535, std::max(0, c)); t.n++; t.sum += d; t.sum2 += (uint64_t)(d * d); }
+        if (ch == 1 || ch == 2) { Totals &t = ch == 1 ? m1 : m2; const int64_t d = std::min(65535, std::max(0, c)); t.n++; t.sum += d; t.sum2 += (uint64_t)(d * d); }
         if (idx < next) return;
         seed = seed * 1103515245u + 12345u; next = idx + 480 + (seed >> 16) % 240;   // a loop pass of 0.6 to 0.9 ms
-        const uint32_t nb = l.out.n; const Event e = l.step(o, v);
+        const uint32_t nb = l.out.n; const Event e = l.step(o, v, m1, m2);
         if (l.out.n != nb && l.lastN) { const uint32_t r = rmsUv(l.lastSp, l.lastN); rms.push_back((uint16_t)r); run = r > CFG_DISTURB_OUT_UV ? run + l.lastN / 400 : 0; longest = std::max(longest, run); }
         if (e == Event::Found && !found++) first = idx / 8e5;
         gone += e == Event::Gone;

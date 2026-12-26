@@ -1,12 +1,16 @@
 // Updates: the desktop app and the web app on the unit's SD card, in one dialog (frame and style of mockup screen
 // 09-update, with a web app row). Opened from Help > Check for updates. Desktop: the app checks the update server
 // (Rust, pa-update), installs the patch, restarts, then puts its web app on the connected unit. On the unit's own
-// page: the newest release on GitHub, put on the card with one click, or files picked by hand. Asked quietly every 6 hours.
+// page: the newest release on GitHub (release.ts: web app, main board, front panel, loader), installed with one click, or
+// files picked by hand. Asked quietly at every start and every 6 hours.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { signal } from '@preact/signals';
 import { updateOpen, newer } from './state';
 import { pushFiles, unitVersion } from './unit';
-import { due, install, isNew, latest, type Release } from './github';
+import { due as timeDue, type Release } from './github';
+import { anyDue, due, fwDue, installRelease, newest, NONE, type Manifest } from './release';
+import { closeRun, deskWay, fwRun, pageWay, readStatus, type FwStatus, type Way } from './firmware';
+import { desk as call } from '@/link/desktop';
 import { rec } from '@/state/record';
 
 const desktop = () => typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
@@ -47,6 +51,8 @@ export function UpdatePanel() {
   const [err, setErr] = useState<string | null>(null);
   const [restart, setRestart] = useState(false);
   const [rel, setRel] = useState<Release | null>(null);
+  const [man, setMan] = useState<Manifest | null>(null);
+  const [fw, setFw] = useState<FwStatus | null>(null);   // null: the unit takes no firmware updates, or is not there
   const [reload, setReload] = useState(false);
   const pick = useRef<HTMLInputElement>(null);
   const isDesk = desktop();
@@ -88,21 +94,35 @@ export function UpdatePanel() {
     return () => { alive = false; clearTimeout(t); clearInterval(poll); };
   }, []);
 
-  // The unit's own page: GitHub's newest release against the card, a few seconds after the start.
-  const checkWeb = async (quiet: boolean) => {
-    const v = await unitVersion(); setOnUnit(v ? v.version : null);
-    const r = await latest(); setRel(r);
+  // GitHub's newest release against the unit, a few seconds after every start and every 6 hours: its web app (the unit's
+  // own page only, the desktop app carries one) and its firmware.
+  const wayTo = (h: string | null): Way | null => (__PA_DEVICE__ ? pageWay : isDesk && h ? deskWay(h, call) : null);
+  const checkRel = async (quiet: boolean, h: string | null = host) => {
+    const way = wayTo(h), st = way ? await readStatus(way) : null; setFw(st);
+    let v: string | null | undefined;
+    if (!isDesk) { const p = await unitVersion(); v = p ? p.version : null; setOnUnit(v); }
+    const r = await newest(); setRel(r.rel); setMan(r.man);
     try { localStorage.setItem('pa.updateAsked', String(Date.now())); } catch { /* asked again next time */ }
-    const n = isNew(r, v?.version ?? null);
-    notice.value = n ? `Update ${r.version}` : null;
-    if (!quiet && !n) setMsg('The web app is up to date.');
+    const d = due(r.man, v, st), n = anyDue(d);
+    if (n || !isDesk) notice.value = n ? `Update ${r.man.version}` : null;
+    if (!quiet && !n && !isDesk) setMsg('Everything is up to date.');
   };
   useEffect(() => {
-    if (!__PA_DEVICE__) return;
-    const ask = () => { let last = 0; try { last = Number(localStorage.getItem('pa.updateAsked')); } catch { /* ask */ } if (due(last, Date.now()) && !busyRef.current) void checkWeb(true).catch(() => { /* no internet: the dialog says so */ }); };
-    const t = setTimeout(ask, 8000), i = setInterval(ask, 600_000);
+    if (!__PA_DEVICE__ && !isDesk) return;
+    const ask = async (start: boolean) => {
+      let last = 0; try { last = Number(localStorage.getItem('pa.updateAsked')); } catch { /* ask */ }
+      if ((!start && !timeDue(last, Date.now())) || busyRef.current || fwRun.peek().busy) return;
+      try { await checkRel(true, isDesk ? await invoke<string | null>('unit_host') : null); } catch { /* no internet: the dialog says so */ }
+    };
+    const t = setTimeout(() => void ask(true), 8000), i = setInterval(() => void ask(false), 600_000);
     return () => { clearTimeout(t); clearInterval(i); };
   }, []);
+  // Why the unit takes no firmware now: looked at again while the dialog is open
+  useEffect(() => {
+    if (!open) return;
+    const i = setInterval(() => { const w = wayTo(host); if (w && fw && !busyRef.current) void readStatus(w).then(s => { if (s) setFw(s); }); }, 2000);
+    return () => clearInterval(i);
+  }, [open, host, !!fw]);
 
   // On open: fresh status, unit and (desktop) a check that always asks.
   useEffect(() => {
@@ -111,12 +131,13 @@ export function UpdatePanel() {
     (async () => {
       if (!isDesk) {
         setMsg(null); setWork({ what: 'Checking', done: 0, total: 0 });
-        try { await checkWeb(false); } catch (e) { setErr(sentence(e)); } finally { setWork(null); }
+        try { await checkRel(false); } catch (e) { setErr(sentence(e)); } finally { setWork(null); }
         return;
       }
       try {
         const s = await invoke<Status>('update_status'); setSt(s);
         const h = await invoke<string | null>('unit_host'); setHost(h); await readUnit(h);
+        if (h) try { await checkRel(false, h); } catch (e) { setErr(sentence(e)); }
         if (!s.server) { setErr('No update server yet.'); return; }
         setWork({ what: 'Checking', done: 0, total: 0 });
         const c = await invoke<Check>('update_check', { quiet: false }); setChk(c);
@@ -156,13 +177,17 @@ export function UpdatePanel() {
     } catch (e) { setErr(sentence(e)); } finally { un(); setWork(null); }
   };
 
-  const installWeb = async () => {
-    if (!rel) return;
-    setErr(null); setMsg(null);
+  const installNew = async () => {
+    if (!rel || !man) return;
+    setErr(null); setMsg(null); setWork({ what: 'Downloading', done: 0, total: 0 });
     try {
-      const v = await install(rel, (f, done, total) => setWork({ what: `Downloading ${f}`, done, total }), s => setWork({ what: s.stage === 'commit' ? 'Writing the card' : `To the card: ${s.file}`, done: s.index, total: s.count }));
-      setOnUnit(v); setMsg(`Web app ${v} is on the unit. Reload the page to use it.`); setReload(true); notice.value = null;
-    } catch (e) { setErr(sentence(e)); } finally { setWork(null); }
+      const r = await installRelease(rel, man, news, wayTo(host), (what, done, total) => setWork({ what, done, total }));
+      if (r.page) { setOnUnit(r.page); setReload(true); }
+      setMsg(r.page ? `Updated to ${man.version}. Reload the page.` : `Updated to ${man.version}.`); notice.value = null;
+    } catch (e) { setErr(sentence(e)); }
+    const w = wayTo(host);
+    if (w && fw) { await closeRun(w); setFw(await readStatus(w)); }
+    setWork(null);
   };
 
   const pushPicked = async (files: File[]) => {
@@ -181,7 +206,8 @@ export function UpdatePanel() {
   const appNew = upd?.version ?? (chk?.ok ? chk.latest : '');
   const carried = isDesk ? st?.webapp.version : undefined;
   const unitOld = isDesk && !!host && !!carried && (onUnit === null || (typeof onUnit === 'string' && newer(carried, onUnit)));
-  const webNew = !isDesk && !!rel && onUnit !== undefined && isNew(rel, onUnit);
+  const news = man ? due(man, isDesk ? undefined : onUnit, fw) : NONE;
+  const hold = fwDue(news) && fw ? fw.hold : '';   // the unit's own reason; it refuses too
   const pct = work && work.total > 0 ? Math.min(99, Math.floor((work.done * 100) / work.total)) : 0;
   const nf = (v: string | null | undefined, none: string) => (v === undefined ? none : v === null ? 'None' : v);
 
@@ -195,7 +221,10 @@ export function UpdatePanel() {
             {isDesk && <tr><td class="mut">Desktop app</td><td>{isDesk ? (st?.version ?? '-') : '-'}</td>
               <td style={upd ? 'color:var(--accent-text)' : ''}>{isDesk ? (appNew || '-') : '-'}</td></tr>}
             <tr><td class="mut">Web app on the unit</td><td>{nf(onUnit, isDesk && !host ? 'No unit' : '-')}</td>
-              <td style={unitOld || webNew ? 'color:var(--accent-text)' : ''}>{isDesk ? (carried ?? '-') : (rel?.version ?? '-')}</td></tr>
+              <td style={unitOld || anyDue(news) ? 'color:var(--accent-text)' : ''}>{isDesk ? (carried ?? '-') : (man?.page?.version ?? '-')}</td></tr>
+            {fw && <tr><td class="mut">Main board</td><td>{fw.fw}</td><td style={news.main ? 'color:var(--accent-text)' : ''}>{man?.firmware?.main?.version ?? '-'}</td></tr>}
+            {fw && <tr><td class="mut">Front panel</td><td>{fw.panel || '-'}</td><td style={news.panel ? 'color:var(--accent-text)' : ''}>{man?.firmware?.panel?.version ?? '-'}</td></tr>}
+            {fw && news.loader && <tr><td class="mut">Loader</td><td>{fw.loader}</td><td style="color:var(--accent-text)">{news.loader}</td></tr>}
           </tbody></table>
           <div style="margin-top:16px" class="kv">
             {isDesk && <><span>Update server</span><b class={st?.server ? 'ok' : 'warn'}>{st ? (st.server ? 'Set' : 'Not set') : '-'}</b></>}
@@ -203,10 +232,10 @@ export function UpdatePanel() {
             {isDesk && upd?.package && <><span>Download</span><b>{upd.package.kind === 'patch' ? 'Patch' : 'Setup'}, {mb(upd.package.size)}</b></>}
             <span>Unit</span><b>{isDesk ? (host ?? 'Not connected') : location.host}</b>
           </div>
-          {(upd?.notes || (webNew && rel!.notes)) && <ul class="update-notes">{(upd?.notes || rel!.notes).split('\n').filter(Boolean).map(l => <li>{l.replace(/^[-*]\s*/, '')}</li>)}</ul>}
+          {(upd?.notes || (anyDue(news) && rel!.notes)) && <ul class="update-notes">{(upd?.notes || rel!.notes).split('\n').filter(Boolean).map(l => <li>{l.replace(/^[-*]\s*/, '')}</li>)}</ul>}
           {work && <>
             <div style="margin-top:18px;display:flex;justify-content:space-between;font-size:12px;color:var(--muted)">
-              <span>{work.what}</span><span class="tab">{work.total > 0 ? (work.total > 1e5 ? `${mb(work.done)} of ${mb(work.total)}` : `${work.done} of ${work.total}`) : ''}</span></div>
+              <span>{work.what}</span><span class="tab">{work.total > 0 ? (work.total === 100 ? `${work.done} %` : work.total > 1e5 ? `${mb(work.done)} of ${mb(work.total)}` : `${work.done} of ${work.total}`) : ''}</span></div>
             <div class={`update-bar ${work.total > 0 ? '' : 'indet'}`}><i style={`width:${work.total > 0 ? pct : 30}%`}></i></div>
           </>}
           {msg && <p class="lead" style="margin-top:14px;margin-bottom:0">{msg}</p>}
@@ -215,14 +244,15 @@ export function UpdatePanel() {
             onChange={e => { const f = [...((e.target as HTMLInputElement).files ?? [])]; (e.target as HTMLInputElement).value = ''; if (f.length) void pushPicked(f); }} />}
         </div>
         <div class="dlg-f">
-          <span class="fl">{busy ? 'Keep the unit connected.' : isDesk ? 'The app checks once a day.' : 'Checked every 6 hours.'}</span>
+          <span class="fl">{busy ? 'Do not switch off the unit.' : hold ? `Waiting. ${hold}` : isDesk ? 'The app checks once a day.' : 'Checked at every start.'}</span>
           {busy ? <button class="btn2" onClick={cancel} disabled={!isDesk}>Cancel</button> : <button class="btn2" onClick={() => (updateOpen.value = false)}>Close</button>}
           {isDesk && restart && <button class="btn2 pri" disabled={busy} onClick={() => void invoke('update_restart')}>Restart</button>}
           {isDesk && !restart && upd?.package && <button class="btn2 pri" disabled={busy} onClick={installApp}>Update app</button>}
           {isDesk && !restart && <button class={`btn2 ${unitOld ? 'pri' : ''}`} disabled={busy || !host || !carried} title={!host ? 'No unit.' : !carried ? 'No web app in this install.' : ''} onClick={pushUnit}>Update unit</button>}
           {!isDesk && !busy && <button class="btn2" title="Every file of a web app, from this PC" onClick={() => pick.current?.click()}>Pick files</button>}
           {!isDesk && reload && <button class="btn2 pri" disabled={busy || !!rec.value} title={rec.value ? 'Recording.' : undefined} onClick={() => location.reload()}>Reload</button>}
-          {!isDesk && !reload && <button class="btn2 pri" disabled={busy || !webNew || !!rec.value} title={rec.value ? 'Recording.' : undefined} onClick={() => void installWeb()}>Update</button>}
+          {!isDesk && !reload && <button class="btn2 pri" disabled={busy || !anyDue(news) || !!hold || !!rec.value} title={rec.value ? 'Recording.' : hold || (anyDue(news) ? undefined : 'No update.')} onClick={() => void installNew()}>Update</button>}
+          {isDesk && fwDue(news) && <button class="btn2 pri" disabled={busy || !!hold || !!rec.value} title={rec.value ? 'Recording.' : hold || undefined} onClick={() => void installNew()}>Update firmware</button>}
         </div>
       </div>
     </div>

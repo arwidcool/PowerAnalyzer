@@ -10,7 +10,7 @@ import type { ComponentChildren } from 'preact';
 import { readout, readAvg, link, events, counters, nowS, frameTick, type LiveEvent, type windowCols } from '@/state/stream';
 import { unitsAh, mainSel, statsFor, wholeOf } from '@/state/sel';
 import { sigFigs, statScope, chargeText, energyText, readParts, readText, figFit, type Quantity } from '@/state/units';
-import { unit, ext, send, faultList, trips, folded, outMode, has, why, V_MAX, I_MAX, locked, outLock, rangeKept, rangeOver } from '@/state/unit';
+import { unit, supply, ext, send, faultList, trips, folded, outMode, has, why, V_MAX, I_MAX, locked, outLock, rangeKept, rangeOver } from '@/state/unit';
 import { savedV, savedI, text } from '@/state/volt';
 import { VoltBlocks, HideMark, SetBtn, MeanRow } from './VoltBar';
 import { LivePause } from './LiveView';
@@ -126,12 +126,18 @@ function OutBtn() {
 }
 
 /** The range in use, large: the lit one measures now. A click keeps that range, Auto picks it again. */
+/** The unit's input, between Range and Auto (owner 12-26): red when the unit cannot work from it. */
+export function InputVolts() {
+  const s = supply.value;
+  return s && <span class={`vin ${s.bad ? 'bad' : ''}`} role="status" title={s.bad || `Input, ${s.src}`}>In <b>{s.volts === null ? '--' : `${s.volts.toFixed(2)} V`}</b></span>;
+}
+
 function RangeBlock() {
   const u = unit.value, now = link.value ? readout.value.range : -1, auto = u.rangeAuto !== false, l = link.value, kept = rangeKept.value >= 0 ? rangeKept.value : now, over = !!l && !auto && rangeOver.value;
   const lo = Number(ext.value['CURR:RANG:LOW']), mid = Number(ext.value['CURR:RANG:MID']);
   const cap = [lo > 0 ? eng(lo, 'A', 3).replace(/\.0+(?= )/, '') : 'µA', mid > 0 ? eng(mid, 'A', 3).replace(/\.0+(?= )/, '') : 'mA', '3 A'];
   return (
-    <div class="blk rngb"><span class="qlab">{over ? <em class="rover" role="status">Over range</em> : 'Range'}<button class={`rauto ${auto && l ? 'on' : ''}`} aria-pressed={auto} disabled={!!locked.value} title={titleOf('range.auto')} onClick={() => runCommand('range.auto')}>Auto</button></span>
+    <div class="blk rngb"><span class="qlab">{over ? <em class="rover" role="status">Over range</em> : 'Range'}<InputVolts /><button class={`rauto ${auto && l ? 'on' : ''}`} aria-pressed={auto} disabled={!!locked.value} title={titleOf('range.auto')} onClick={() => runCommand('range.auto')}>Auto</button></span>
       <div class="rlamps" role="group" aria-label="Range">{RANGES.map((n, i) => (
         <button key={n} class={`r${i} ${now === i ? 'now' : ''} ${!auto && kept === i ? 'kept' : ''}`} aria-pressed={auto ? now === i : kept === i} disabled={!!locked.value} title={titleOf(['range.low', 'range.mid', 'range.high'][i])}
           onClick={() => runCommand(['range.low', 'range.mid', 'range.high'][i])}><b>{n}</b><small>{cap[i]}</small></button>))}</div>

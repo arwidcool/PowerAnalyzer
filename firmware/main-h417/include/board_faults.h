@@ -35,8 +35,8 @@ enum FaultCode : uint8_t {
     FAULT_LOGIC       = 57,   /* logic lines in the stream started again: arg 1 samples missed, 2 DMA error, 3 out of step */
     FAULT_LIMIT_OFF   = 58,   /* "At the limit: Turn off": at the current limit for the set delay, output off; arg = mA */
     /* S15-PD: 42-45 belong to other agents (merge order) */
-    FAULT_PD_REFUSED  = 46,   /* S15 USB-C source has no 21 V 3 A: vSafe5V only, output blocked on USB; arg = reason (UsbPd kWhy) */
-    FAULT_PD_LOST     = 47,   /* S15 21 V contract gone with the output on from USB-C: output off; arg = reason */
+    FAULT_PD_REFUSED  = 46,   /* S15 USB-C source has no 21 or 20 V at 3 A: vSafe5V only, output blocked on USB; arg = reason (UsbPd kWhy) */
+    FAULT_PD_LOST     = 47,   /* S15 contract gone with the output on from USB-C: output off; arg = reason */
     /* S15-PD end */
     /* S14 (42 and 43 belong to the S13 agent) */
     FAULT_CAL         = 44,   /* S14: calibration not loaded, defaults in use; arg 1 bad CRC, 2 EEPROM I/O, 4 save failed, 9 auto-zero too far off */

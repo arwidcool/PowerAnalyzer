@@ -215,7 +215,7 @@ function Decode(w: Where) {
       <div class="lglist">
         <div class="lglh"><span>{list && list.total > LIST_MAX ? `Newest ${LIST_MAX.toLocaleString('en')} of ${list.total.toLocaleString('en')}` : `${(list?.total ?? 0).toLocaleString('en')} decoded`}</span>
           <button class={`chip ${bad ? 'on' : ''}`} aria-pressed={bad} onClick={() => setBad(!bad)}>Errors</button>
-          <button class="dtool" disabled={!n || work} onClick={() => void csv(false)}>Copy</button><button class="dtool" disabled={!n || work} title="Save as CSV" aria-label="Save as CSV" onClick={() => void csv(true)}><Ico n="download" /></button></div>
+          <button class="dtool" disabled={!n || work} title={n ? undefined : 'Nothing decoded yet.'} onClick={() => void csv(false)}>Copy</button><button class="dtool" disabled={!n || work} title={n ? 'Save as CSV' : 'Nothing decoded yet.'} aria-label="Save as CSV" onClick={() => void csv(true)}><Ico n="download" /></button></div>
         {n ? <VList n={n} h={22} row={row} stick={w.follow} /> : <div class="logempty">{at && all?.length ? 'No errors.' : 'Nothing decoded yet.'}</div>}
       </div>
     </div>

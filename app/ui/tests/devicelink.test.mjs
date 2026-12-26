@@ -43,6 +43,14 @@ test('a stream that never opens is an error, both sockets closed', async t => {
   assert.ok(socks.every(x => x.closed));
 });
 
+test('a stream the unit refuses is in use by another page, a try can be short', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  socks = []; let s = await settled(deviceLink('u')); socks[0].open(); (await stream()).onerror(); await turn(); await turn();
+  assert.equal(s(), 'The unit is open in another page.'); assert.ok(socks.every(x => x.closed));
+  socks = []; s = await settled(deviceLink('u', undefined, 2000)); t.mock.timers.tick(2001); await turn(); await turn();
+  assert.equal(s(), 'No link to the unit.');
+});
+
 test('a stream the unit closes is lost once, one we close is not', async () => {
   for (const ours of [false, true]) {
     socks = [];

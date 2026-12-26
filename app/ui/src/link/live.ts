@@ -2,7 +2,7 @@
 import type { Link } from './types';
 import { openCore, closeCore, askScpi } from '@/engine/live/client';
 
-export async function coreLink(kind: 'demo' | 'device', host = location.host): Promise<Link> {
-  const { id, where, kept } = await openCore(kind, host);
+export async function coreLink(kind: 'demo' | 'device', host = location.host, wait?: number): Promise<Link> {
+  const { id, where, kept } = await openCore(kind, host, wait);
   return { kind, where, id, kept, takes: kind === 'demo' && /[?&]driver=raw\b/.test(location.search), scpi: line => askScpi(id, line), onStream: () => () => {}, close: () => closeCore(id) };
 }

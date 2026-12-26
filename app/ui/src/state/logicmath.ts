@@ -8,7 +8,7 @@ export const BUS_PINS = ['SPI CS', 'SPI SCK', 'SPI MISO', 'SPI MOSI', 'I2C SDA',
 export const PROTO_MASK: Record<Proto, number> = { SPI: 0x0f, I2C: 0x30, UART: 0xc0 };
 export const MAX_BYTES = 96;
 /** Samples of the lines per second, and samples a bit needs (spec section 8). */
-export const LOGIC_SPS = 400_000, PER_BIT = 4;
+export const LOGIC_SPS = 400_000, PER_BIT = 4, UART_PER_BIT = 3.4;
 
 export interface UartSet { tx: number; rx: number; /** 0: Auto. */ baud: number; bits: 7 | 8; parity: 'N' | 'E' | 'O'; stop: 1 | 2; inv: boolean }
 export interface I2cSet { sda: number; scl: number; hz: number }
@@ -81,10 +81,11 @@ export function decRole(d: DecSet, p: number): string {
   if (d.proto === 'I2C') return p === d.i2c.sda ? 'SDA' : p === d.i2c.scl ? 'SCL' : '';
   return p === d.spi.cs ? 'CS' : p === d.spi.sck ? 'SCK' : p === d.spi.miso ? 'MISO' : p === d.spi.mosi ? 'MOSI' : '';
 }
-/** Said when a bit of this speed has fewer than PER_BIT samples. */
+/** Said when a bit of this speed has too few samples. UART starts anew at each byte: 115200 baud reads (tests/logic.rs). */
 export function tooFast(proto: Proto, hz: number): string | null {
-  if (!(hz > 0) || LOGIC_SPS / hz >= PER_BIT) return null;
-  return `${speedText(proto, hz)} has ${+(LOGIC_SPS / hz).toFixed(1)} samples a bit. Decoding needs ${PER_BIT}.`;
+  const need = proto === 'UART' ? UART_PER_BIT : PER_BIT;
+  if (!(hz > 0) || LOGIC_SPS / hz >= need) return null;
+  return `${speedText(proto, hz)} has ${+(LOGIC_SPS / hz).toFixed(1)} samples a bit. Decoding needs ${need}.`;
 }
 export const speedText = (p: Proto, hz: number) => (p === 'UART' ? `${Math.round(hz)} baud` : hz >= 1e6 ? `${+(hz / 1e6).toPrecision(4)} MHz` : `${+(hz / 1e3).toPrecision(4)} kHz`);
 

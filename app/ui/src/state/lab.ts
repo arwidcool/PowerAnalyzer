@@ -1,11 +1,11 @@
 // Data for the Math, Measure and Spectrum tabs: which samples a span is read from, and the run itself. Raw samples
-// first: the live stream's bytes of the last RAW_HOLD seconds, a recording's file, or its rows when each is a sample.
+// first: the live stream's raw bytes, a recording's file, or its rows when each is a sample.
 // Only when none of these is left are averages used, and the tab says so.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { rawCut } from '@/engine/live/client';
 import { runLab, useLab, hasHeld, noteHeld, dropHeld } from '@/engine/lab/client';
 import type { LabOut, Source, What } from '@/engine/lab/protocol';
-import { nowS, liveMeans, link, SPS, RAW_KEEP, RAW_HOLD } from './stream';
+import { nowS, liveMeans, link, SPS, RAW_KEEP, rawStart } from './stream';
 import type { Capture, Tab } from './capture';
 import { covered } from './pyramid';
 
@@ -54,7 +54,7 @@ async function capRows(c: Capture, a: number, b: number): Promise<Source> {
 }
 
 interface Found { src: Source; dt: number; raw: boolean; t0: number; t1: number }
-export const RAW_GONE = `Raw samples are kept for ${RAW_HOLD} s.`;
+export const RAW_GONE = 'The raw samples of this part are gone.';
 
 async function find(tab: Tab | null, s: Span, a: Ask, follow: boolean): Promise<Found | string> {
   let { t0, t1 } = s;
@@ -70,14 +70,14 @@ async function find(tab: Tab | null, s: Span, a: Ask, follow: boolean): Promise<
     if (c.rate < SPS && c.source) return { src: { kind: 'file', blob: c.source, key: capKey(c), shift: Math.round(c.shift * SPS), near: c.placeBefore(Math.floor((t0 - a.before - AHEAD) * SPS)) }, dt: 1 / SPS, raw, t0, t1 };
     return { src: await capRows(c, c.find(t0 - a.before - 1 / c.rate), c.find(t1)), dt: 1 / c.rate, raw, t0, t1 };
   }
-  const now = nowS(), oldest = now - RAW_HOLD + 0.3;
+  const now = nowS(), oldest = rawStart();
   t1 = Math.min(t1, now);
   if (a.least && t1 - t0 < a.least) t0 = Math.max(0, t1 - a.least);
   const from = t0 - a.before - AHEAD;
   if (!follow && hasHeld(t0, t1)) return { src: { kind: 'held' }, dt: 1 / SPS, raw: true, t0, t1 };
   if (t0 >= oldest && t1 - t0 <= RAW_KEEP) {
     if (!link.peek()) return 'Not connected.';
-    const f0 = Math.max(follow ? from : t0 - HELD_BEFORE, oldest - 0.2), cut = await rawCut(f0, t1);
+    const f0 = Math.max(follow ? from : t0 - HELD_BEFORE, oldest), cut = await rawCut(f0, t1);
     if (cut.parts.length && isFinite(cut.at)) {
       if (!follow) noteHeld(Math.max(0, f0), t1);
       return { src: { kind: 'stream', parts: cut.parts, at: Math.round(cut.at * SPS), hold: !follow }, dt: 1 / SPS, raw: true, t0, t1 };

@@ -7,6 +7,7 @@ Writes to the out folder:
   flash_v3f.hex  0x00000: loader, record, V3F image as one block. For the programmer
   flash_v5f.hex  0x20000: V5F image. For the programmer
   firmware.pau   record + V3F + V5F, for tools/usb_update.py
+  loader2.bin    the same loader as the second one (BOOT_LDR2_ADDR), for tools/fw_file.py
 Prints the two files the programmer writes, V5F first. An ELF pair from before the loader (V3F linked at 0) is printed
 back as it is: it runs without a loader. Layout: include/boot_map.h, read here, never copied.
 """
@@ -42,11 +43,12 @@ def build_loader(out):
     inc = [os.path.join(SDK, *p) for p in (("Peripheral", "ch32h417", "inc"), ("Core", "ch32h417"),
                                            ("System", "ch32h417", "v3f"), ("Debug", "ch32h417"))]
     elf = os.path.join(out, "loader.elf")
-    run("g++", "-Os", "-march=rv32imac", "-mabi=ilp32", "-std=gnu++17", "-ffreestanding", "-fno-exceptions",
-        "-fno-rtti", "-fno-threadsafe-statics", "-msmall-data-limit=0", "-mno-relax", "-ffunction-sections",
+    run("g++", "-Os", "-march=rv32imac_xw", "-mabi=ilp32", "-std=gnu++17", "-ffreestanding", "-fno-exceptions",
+        "-fno-rtti", "-fno-threadsafe-statics", "-msmall-data-limit=256", "-fno-jump-tables", "-msave-restore",
+        "-fno-inline-small-functions", "-fno-inline-functions-called-once", "-ffunction-sections",
         "-fdata-sections", "-fno-tree-loop-distribute-patterns", "-Wall", "-Wextra", "-Werror", "-DCH32H417",
-        "-DCore_V3F", "-Iinclude", *[x for i in inc for x in ("-isystem", i)], "-nostdlib", "-nostartfiles",
-        "-Wl,--gc-sections,--no-relax", "-Tsrc/loader/loader.ld", "src/loader/start.S", "src/loader/Loader.cpp",
+        "-DCore_V3F", "-Iinclude", "-Isrc", *[x for i in inc for x in ("-isystem", i)], "-nostdlib", "-nostartfiles",
+        "-Wl,--gc-sections", "-Tsrc/loader/loader.ld", "src/loader/start.S", "src/loader/Loader.cpp",
         "-lgcc", "-o", elf)
     return elf
 
@@ -94,6 +96,29 @@ def crc(data):
     return c
 
 
+def symbols(elf, *names):
+    exe = os.path.join(HOME, "packages", "toolchain-riscv", "bin", "riscv-wch-elf-nm" + (".exe" if os.name == "nt" else ""))
+    out = subprocess.run([exe, elf], capture_output=True, text=True, timeout=60, check=True, **HIDE).stdout
+    found = {p[2]: int(p[0], 16) for p in (line.split() for line in out.splitlines()) if len(p) == 3}
+    return [found[n] for n in names]
+
+
+def second_loader(elf, flash):
+    """Head and RAM image for BOOT_LDR2_ADDR (src/loader/start.S and loaderPick() read it)."""
+    lma, start, end, bss, entry = symbols(elf, "_ram_lma", "_ram_start", "_ram_end", "_bss_end", "loaderEntry")
+    code = flash[lma:lma + end - start]
+    if len(code) > M["BOOT_LDR2_CODE"]:
+        sys.exit("image_pack: the loader is too large for the second place: %d B" % len(code))
+    body = struct.pack("<5I", M["BOOT_LDR_MAGIC"], len(code), bss, entry, M["BOOT_LDR_VERSION"])
+    body += b"\0" * (M["BOOT_PAGE_BYTES"] - 4 - len(body)) + code
+    return struct.pack("<I", crc(body)) + body
+
+
+def staging_sectors(v3f, v5f):
+    n = M["BOOT_SECTOR"]
+    return -(-(M["BOOT_PAGE_BYTES"] + len(v3f)) // n) + -(-len(v5f) // n)
+
+
 def record(v3f, v5f):
     m = re.search(rb"\d+\.\d+\.\d+\+[0-9a-z]+(-dirty)?", v5f)   # FW_BUILD_STR, as `ver` prints it
     text = (m.group(0) if m else b"unknown")[:39]
@@ -131,14 +156,20 @@ def pack(v3f_elf, v5f_elf, out):
     a0, loader = image(build_loader(out))
     if a0 != 0 or len(loader) > M["BOOT_LOADER_BYTES"]:
         sys.exit("image_pack: the loader is %d B at 0x%X" % (len(loader), a0))
+    with open(os.path.join(out, "loader2.bin"), "wb") as f:
+        f.write(second_loader(os.path.join(out, "loader.elf"), loader))
+    used = staging_sectors(v3f, v5f)
+    if used > M["BOOT_STAGE_SECTORS"]:
+        print("image_pack: WARNING: both images need %d sectors, the staging area has %d. This build can only go in by programmer or "
+              "USB, tools/fw_file.py refuses it" % (used, M["BOOT_STAGE_SECTORS"]), file=sys.stderr)
     rec, text = record(v3f, v5f)
     hexes = os.path.join(out, "flash_v5f.hex"), os.path.join(out, "flash_v3f.hex")
     write_hex(hexes[0], a5, v5f)
     write_hex(hexes[1], 0, loader + b"\xff" * (M["BOOT_REC_ADDR"] - len(loader)) + rec + v3f)
     with open(os.path.join(out, "firmware.pau"), "wb") as f:
         f.write(rec + v3f + v5f)
-    return hexes, "image_pack: %s, loader %d B, V3F %d B, V5F %d B, update file %s" % (
-        text, len(loader), len(v3f), len(v5f), os.path.join(out, "firmware.pau").replace("\\", "/"))
+    return hexes, "image_pack: %s, loader %d B, V3F %d B, V5F %d B, staging %d of %d sectors, update file %s" % (
+        text, len(loader), len(v3f), len(v5f), used, M["BOOT_STAGE_SECTORS"], os.path.join(out, "firmware.pau").replace("\\", "/"))
 
 
 if __name__ == "__main__":

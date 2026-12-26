@@ -1,150 +1,140 @@
-//! The firmware file `.pafw` (PROPOSED 12-22, the firmware session has not confirmed it): a zip with
-//!   firmware.json   {"format": 1, "app": "poweranalyzer-firmware", "build": "26.313",
-//!                    "images": [{"core": "main"|"display", "file": "MAIN.BIN", "bytes": n, "crc32": "8 hex", "sha256": "64 hex"}]}
-//!   firmware.sig    Ed25519 signature of firmware.json's exact bytes, by the release key (`sign`)
-//!   the two images
-//! Both cores are always in it: one image alone locks the board up. This only checks a file, nothing sends it.
-use crate::sign;
-use serde::{Deserialize, Serialize};
+//! The firmware file `.pafw`, made by firmware/main-h417/tools/fw_file.py: one head of 512 B, then the parts, each with its
+//! SHA-256 (layout: firmware/main-h417/include/fw_file.h). Here for the USB way; over the network the page and the unit check it.
+//! It has no signature: the hashes find damage, they do not say who made it.
 use sha2::{Digest, Sha256};
-use std::io::{Read, Write};
-use std::path::Path;
 
-const APP: &str = "poweranalyzer-firmware";
-const LIST: &str = "firmware.json";
-const SIG: &str = "firmware.sig";
-/// The CH32H417's flash: no image can be larger.
-const FLASH: u64 = 960 * 1024;
+pub const BOARD: &str = "SMU-MAIN-V1";
+const HEAD: usize = 512;
+const MAX: usize = 1024 * 1024;
 
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
-pub struct Image {
-    pub core: String,
-    pub file: String,
-    pub bytes: u64,
-    pub crc32: String,
-    pub sha256: String,
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Display = 1,
+    Main,
+    Panel,
+    Loader,
+    Pictures,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
-pub struct Firmware {
-    pub format: u32,
-    pub app: String,
-    pub build: String,
-    pub images: Vec<Image>,
+#[derive(Clone, Debug, PartialEq)]
+pub struct Part<'a> {
+    pub kind: Kind,
+    pub version: String,
+    pub data: &'a [u8],
 }
 
-/// CRC-32 (IEEE 802.3), as zip and the usual tools print it.
-pub fn crc32(b: &[u8]) -> u32 {
-    !b.iter().fold(!0u32, |c, &x| (0..8).fold(c ^ u32::from(x), |c, _| if c & 1 == 1 { c >> 1 ^ 0xEDB8_8320 } else { c >> 1 }))
+#[derive(Clone, Debug, PartialEq)]
+pub struct Firmware<'a> {
+    pub version: String,
+    pub parts: Vec<Part<'a>>,
 }
 
-fn image(core: &str, file: &str, b: &[u8]) -> Image {
-    Image { core: core.into(), file: file.into(), bytes: b.len() as u64, crc32: format!("{:08X}", crc32(b)), sha256: sign::hex(&Sha256::digest(b)) }
+impl<'a> Firmware<'a> {
+    pub fn part(&self, kind: Kind) -> Option<&'a [u8]> {
+        self.parts.iter().find(|p| p.kind == kind).map(|p| p.data)
+    }
 }
 
-/// Write a firmware file from the two images.
-pub fn make(build: &str, main: &[u8], display: &[u8], private_key: &str, out: &Path) -> Result<Firmware, String> {
-    let f = Firmware { format: 1, app: APP.into(), build: build.into(), images: vec![image("main", "MAIN.BIN", main), image("display", "DISPLAY.BIN", display)] };
-    let text = serde_json::to_vec_pretty(&f).map_err(|e| e.to_string())?;
-    let sig = sign::sign(&text, private_key)?;
-    let mut z = zip::ZipWriter::new(std::fs::File::create(out).map_err(|e| format!("{}: {e}", out.display()))?);
-    let o = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
-    for (n, b) in [(LIST, &text[..]), (SIG, sig.as_bytes()), ("MAIN.BIN", main), ("DISPLAY.BIN", display)] {
-        z.start_file(n, o).map_err(|e| e.to_string())?;
-        z.write_all(b).map_err(|e| e.to_string())?;
-    }
-    z.finish().map_err(|e| e.to_string())?;
-    Ok(f)
+fn u32at(b: &[u8], at: usize) -> u32 {
+    b.get(at..at + 4).map_or(0, |w| w.iter().rev().fold(0, |a, &x| a << 8 | u32::from(x)))
+}
+fn text(b: &[u8]) -> String {
+    b.iter().take_while(|&&c| c != 0).map(|&c| char::from(c)).collect()
 }
 
-/// Check a firmware file: the signature first, then every image against the signed list.
-pub fn check(path: &Path, public_key: &str) -> Result<Firmware, String> {
-    let bad = || "Not a firmware file.".to_string();
-    let mut z = zip::ZipArchive::new(std::fs::File::open(path).map_err(|e| format!("Not read: {e}."))?).map_err(|_| bad())?;
-    let mut member = |n: &str, most: u64| -> Result<Vec<u8>, String> {
-        let mut b = Vec::new();
-        z.by_name(n).map_err(|_| bad())?.take(most + 1).read_to_end(&mut b).map_err(|_| format!("{n} is damaged."))?;
-        if b.len() as u64 > most { Err(format!("{n} is too large.")) } else { Ok(b) }
-    };
-    let text = member(LIST, 64 * 1024)?;
-    let sig = member(SIG, 4096)?;
-    if !sign::verify(&text, &String::from_utf8_lossy(&sig), public_key) {
-        return Err("The signature does not match.".into());
+/// The chip's CRC unit: 32-bit words, polynomial 0x04C11DB7, start 0xFFFFFFFF, no reflection.
+pub fn crc_words(b: &[u8]) -> u32 {
+    b.chunks(4).fold(!0u32, |c, w| (0..32).fold(c ^ u32at(w, 0), |c, _| if c >> 31 == 1 { c << 1 ^ 0x04C1_1DB7 } else { c << 1 }))
+}
+
+/// Check a whole file.
+pub fn check(b: &[u8]) -> Result<Firmware<'_>, String> {
+    if b.len() < HEAD || !b.starts_with(b"PAFW") {
+        return Err("Not a firmware file.".into());
     }
-    let f: Firmware = serde_json::from_slice(&text).map_err(|_| bad())?;
-    if f.app != APP {
-        return Err(bad());
+    let damaged = || "File damaged.".to_string();
+    if u32at(b, HEAD - 4) != crc_words(&b[..HEAD - 4]) {
+        return Err(damaged());
     }
-    if f.format != 1 {
-        return Err("Newer file format. Update the app.".into());
+    if u32at(b, 4) != 1 {
+        return Err("File too new. Update the app.".into());
     }
-    let count = |c: &str| f.images.iter().filter(|i| i.core == c).count();
-    if f.images.len() != 2 || count("main") != 1 || count("display") != 1 {
-        return Err("One image is missing. Both cores are needed.".into());
+    if text(&b[16..32]) != BOARD {
+        return Err("File is for another board.".into());
     }
-    for i in &f.images {
-        let b = member(&i.file, FLASH)?;
-        let now = image(&i.core, &i.file, &b);
-        if b.is_empty() || now.bytes != i.bytes || !now.sha256.eq_ignore_ascii_case(&i.sha256) || !now.crc32.eq_ignore_ascii_case(&i.crc32) {
-            return Err(format!("{} is damaged.", i.file));
+    if u32at(b, 8) as usize != b.len() || b.len() > MAX {
+        return Err("File cut short.".into());
+    }
+    let (n, mut end, mut parts) = (u32at(b, 12) as usize, HEAD, Vec::new());
+    if n == 0 || n > 5 {
+        return Err(damaged());
+    }
+    for h in b[72..].chunks(72).take(n) {
+        let (off, len) = (u32at(h, 4) as usize, u32at(h, 8) as usize);
+        let kind = [Kind::Display, Kind::Main, Kind::Panel, Kind::Loader, Kind::Pictures].into_iter().find(|&k| k as u32 == u32at(h, 0)).ok_or_else(damaged)?;
+        let data = off.checked_add(len).and_then(|e| b.get(off..e)).ok_or_else(damaged)?;
+        if off < end || off % 512 != 0 || len == 0 || len % 4 != 0 || Sha256::digest(data)[..] != h[16..48] || parts.iter().any(|p: &Part| p.kind == kind) {
+            return Err(damaged());
         }
+        end = off + len;
+        parts.push(Part { kind, version: text(&h[48..72]), data });
+    }
+    let f = Firmware { version: text(&b[32..72]), parts };
+    if f.part(Kind::Main).is_some() != f.part(Kind::Display).is_some() {
+        return Err(damaged());
     }
     Ok(f)
 }
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
-    fn tmp(n: &str) -> std::path::PathBuf {
-        std::env::temp_dir().join(format!("pafw-{}-{n}.pafw", std::process::id()))
-    }
-    /// A zip with these members.
-    fn zip_of(p: &Path, m: &[(&str, &[u8])]) {
-        let mut z = zip::ZipWriter::new(std::fs::File::create(p).unwrap());
-        for (n, b) in m {
-            z.start_file(*n, zip::write::SimpleFileOptions::default()).unwrap();
-            z.write_all(b).unwrap();
+    /// A file with these parts, as tools/fw_file.py makes it.
+    pub(crate) fn make(parts: &[(Kind, Vec<u8>, &str)]) -> Vec<u8> {
+        let mut h = vec![0u8; HEAD];
+        let mut body = Vec::new();
+        h[..4].copy_from_slice(b"PAFW");
+        h[4] = 1;
+        h[12] = parts.len() as u8;
+        h[16..16 + BOARD.len()].copy_from_slice(BOARD.as_bytes());
+        h[32..37].copy_from_slice(b"1.2.3");
+        for (i, (k, d, v)) in parts.iter().enumerate() {
+            let at = 72 + 72 * i;
+            for (o, x) in [*k as u32, (HEAD + body.len()) as u32, d.len() as u32, crc_words(d)].into_iter().enumerate() {
+                h[at + 4 * o..at + 4 * o + 4].copy_from_slice(&x.to_le_bytes());
+            }
+            h[at + 16..at + 48].copy_from_slice(&Sha256::digest(d));
+            h[at + 48..at + 48 + v.len()].copy_from_slice(v.as_bytes());
+            body.extend_from_slice(d);
+            body.resize(body.len().div_ceil(512) * 512, 0);
         }
-        z.finish().unwrap();
+        h[8..12].copy_from_slice(&((HEAD + body.len()) as u32).to_le_bytes());
+        let c = crc_words(&h[..HEAD - 4]);
+        h[HEAD - 4..].copy_from_slice(&c.to_le_bytes());
+        h.extend_from_slice(&body);
+        h
     }
 
     #[test]
-    fn crc_check_value() {
-        assert_eq!(crc32(b"123456789"), 0xCBF4_3926); // the catalogue's check value
-        assert_eq!(crc32(b""), 0);
-    }
-
-    #[test]
-    fn a_good_file_passes_and_another_key_does_not() {
-        let (private, public) = sign::generate().unwrap();
-        let p = tmp("good");
-        make("26.313", b"main image", b"display image", &private, &p).unwrap();
-        let f = check(&p, &public).unwrap();
-        assert_eq!((f.build.as_str(), f.images.len(), f.images[0].bytes), ("26.313", 2, 10));
-        assert_eq!(check(&p, &sign::generate().unwrap().1).unwrap_err(), "The signature does not match.");
-        std::fs::remove_file(&p).unwrap();
-    }
-
-    #[test]
-    fn a_changed_image_a_changed_list_and_a_lone_core_are_refused() {
-        let (private, public) = sign::generate().unwrap();
-        let p = tmp("bad");
-        let f = make("26.313", b"main image", b"display image", &private, &p).unwrap();
-        let text = serde_json::to_vec_pretty(&f).unwrap();
-        let sig = sign::sign(&text, &private).unwrap();
-        zip_of(&p, &[(LIST, &text), (SIG, sig.as_bytes()), ("MAIN.BIN", b"main imagE"), ("DISPLAY.BIN", b"display image")]);
-        assert_eq!(check(&p, &public).unwrap_err(), "MAIN.BIN is damaged.");
-        let other = String::from_utf8(text.clone()).unwrap().replace("26.313", "26.999");
-        zip_of(&p, &[(LIST, other.as_bytes()), (SIG, sig.as_bytes()), ("MAIN.BIN", b"main image"), ("DISPLAY.BIN", b"display image")]);
-        assert_eq!(check(&p, &public).unwrap_err(), "The signature does not match.");
-        let lone = serde_json::to_vec(&Firmware { images: f.images[..1].to_vec(), ..f }).unwrap();
-        let sig = sign::sign(&lone, &private).unwrap();
-        zip_of(&p, &[(LIST, &lone), (SIG, sig.as_bytes()), ("MAIN.BIN", b"main image")]);
-        assert_eq!(check(&p, &public).unwrap_err(), "One image is missing. Both cores are needed.");
-        std::fs::write(&p, b"not a zip").unwrap();
-        assert_eq!(check(&p, &public).unwrap_err(), "Not a firmware file.");
-        std::fs::remove_file(&p).unwrap();
+    fn a_good_file_passes_and_every_wrong_bit_of_its_head_does_not() {
+        let f = make(&[(Kind::Display, vec![1; 300], "1.2.3"), (Kind::Main, vec![2; 1000], "1.2.3"), (Kind::Loader, vec![3; 12], "2")]);
+        let g = check(&f).unwrap();
+        assert_eq!((g.version.as_str(), g.part(Kind::Main).unwrap().len(), g.parts[2].version.as_str()), ("1.2.3", 1000, "2"));
+        for at in 0..HEAD * 8 {
+            let mut b = f.clone();
+            b[at / 8] ^= 1 << (at % 8);
+            assert!(check(&b).is_err(), "bit {at}");
+        }
+        for at in [512, 811, 1024, 2023, 2048] {
+            let mut b = f.clone();
+            b[at] ^= 1;
+            assert_eq!(check(&b).unwrap_err(), "File damaged.");
+        }
+        for n in [0, 3, 511, 512, 1000, f.len() - 1] {
+            assert!(check(&f[..n]).is_err());
+        }
+        assert!(check(&make(&[(Kind::Main, vec![2; 8], "")])).is_err());
     }
 }

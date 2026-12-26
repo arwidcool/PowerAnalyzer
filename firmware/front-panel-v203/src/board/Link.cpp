@@ -35,7 +35,9 @@ constexpr uint32_t kHtie = 1u << 2;
 enum Type : uint8_t {
     kHello = 0x01, kLed = 0x02, kBacklight = 0x03, kRtcSet = 0x04, kRtcGet = 0x05, kState = 0x06, kPing = 0x07, kUpdate = BOOT_T_UPDATE,
     kTheme = 0x09, kBright = 0x0A, kBuzzer = 0x0B, kSound = 0x0C, kFan = 0x0D,   /* v2 */
+    kResume = 0x0E,   /* a PD power cut is coming, or not any more: include/resume_rule.h */
     kPHello = 0x81, kPKey = 0x82, kPEnc = 0x83, kPPower = 0x84, kPRtc = 0x85, kPStatus = 0x86, kPPong = 0x87,
+    kPResume = 0x8E,
     kPUpdate = BOOT_T_UPDATE | 0x80,
 };
 
@@ -256,6 +258,12 @@ void apply(uint8_t type, const uint8_t *p, uint8_t n)
         case kFan:
             if (n >= 1u) {
                 Fan::mode(p[0]);
+            }
+            break;
+        case kResume:
+            if (n >= 1u) {
+                const uint8_t a = Power::resume(p[0]);   /* marked before the answer goes */
+                send(kPResume, &a, 1u);
             }
             break;
         case kUpdate:

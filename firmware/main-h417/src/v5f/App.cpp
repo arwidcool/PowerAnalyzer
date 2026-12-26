@@ -6,6 +6,7 @@
 #include "board/Adc51701.h"
 #include "board/Cores.h"
 #include "board/FlashTry.h"
+#include "board/FwBoard.h"
 #include "board/I2c4.h"
 #include "board/OutCurrent.h"
 #include "board/CapModel.h"
@@ -30,6 +31,7 @@
 #include "system/Fault.h"
 #include "system/Hal.h"
 #include "system/Ladder.h"
+#include "net/FwUpdate.h"
 #include "net/Http.h"
 #include "v5f/WebCard.h"
 #include "v5f/DisplayLink.h"
@@ -111,6 +113,8 @@ PA_COLD void begin(uint64_t faults)
     Console::add(ZeroSweep::cmds, ZeroSweep::kCmdCount);
     Console::add(Disturb::cmds, Disturb::kCmdCount);
     Console::add(Watchdog::cmds, Watchdog::kCmdCount);
+    Console::add(FwBoard::cmds, FwBoard::kCmdCount);
+    FwBoard::begin();
     if (Settings::startZero()) {   /* the Cal rung has read the settings */
         Cal::autoZero();
     }
@@ -215,6 +219,7 @@ void task()
     PanelUi::task(); lap("PanelUi");   /* the front panel screens: readings, commands, sweep */
     WebCard::task(); lap("WebCard");   /* the web server's card, through V3F */
     PanelLink::task(); lap("PanelLink");   /* S17 */
+    FwUpdate::task(); lap("FwUpdate");
     Logic::task(); lap("Logic");       /* S18 */
     UsbPd::task(); lap("UsbPd");   /* S15-PD */
     Usb::task(); lap("Usb");   /* S16: USB 3.0 stream and command channel */
@@ -258,6 +263,8 @@ PA_COLD void haltSafe()   /* once, on a failed boot */
     UsbPd::begin();
     Console::add(UsbPd::cmds, UsbPd::kCmdCount);
     /* S15-PD end */
+    const bool trial = FwBoard::onTrial();   /* a new firmware that does not get up: the loader's watchdog restarts it, and
+                                                after three starts the old one is back */
     for (;;) {
         Console::task();
         Spi2::task();
@@ -271,7 +278,9 @@ PA_COLD void haltSafe()   /* once, on a failed boot */
         SelfTest::task();
         DisplayLink::task();   /* the display still shows the values and the fault */
         UsbPd::task();         /* S15-PD */
-        Watchdog::passEnd();   /* a trip is never taken here: restart */
+        if (!trial) {
+            Watchdog::passEnd();   /* a trip is never taken here: restart */
+        }
     }
 }
 

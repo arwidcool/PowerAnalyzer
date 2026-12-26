@@ -101,13 +101,14 @@
 #define CFG_IN_PRESENT_MV         2000u
 #define CFG_IN_5V_MIN_MV          4500u
 #define CFG_IN_5V_MAX_MV          5500u
-#define CFG_IN_GOOD_MIN_MV       19500u
+#define CFG_IN_GOOD_MIN_MV       17000u   /* a 20 V charger may give 19 V, less the cable at 3 A; 15 V stays bad. The main board's CFG_SUPPLY_LOW_MV */
 #define CFG_IN_GOOD_MAX_MV       25500u
 
 /* POWER key and LED (items 5, 6): research/A-docs.md F3, F5 */
 #define CFG_PWR_FORCE_OFF_MS      4000u   /* hold while on: off at once */
 #define CFG_PWR_ACK_MS            3000u   /* short press while on: wait this long for the H417, then off */
 #define CFG_PD_TIMEOUT_MS         3000u   /* on, still 5 V after this: PD failed (pulsing yellow) */
+#define CFG_RESUME_CLOCK_MS       1000u   /* after a reset: the RTC runs by then, or its mark counts for nothing (resume_rule.h) */
 #define CFG_PWR_LED_BRIGHT          48u   /* 0-255, light level after the colour curve (12-21: was applied before it and before the key brightness, so the LED was dark) */
 
 /* Watchdog (item 15): IWDG on LSI 40 kHz [I: datasheet typ, 30-60 kHz], /32, reload 625 = 0.5 s typ (0.33-0.67 s).

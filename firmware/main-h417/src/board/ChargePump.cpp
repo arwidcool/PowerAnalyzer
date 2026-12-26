@@ -10,6 +10,7 @@
 
 #include "board/OutCurrent.h"
 #include "board/Ovp.h"
+#include "board/Protect.h"
 #include "board/PumpMon.h"
 #include "board/RangeCmp.h"
 #include "board/RangeTrip.h"
@@ -22,6 +23,8 @@
 #include "board_pins.h"
 #include "pa_cold.h"
 
+void ladderPumpAgain();   /* v5f/Ladder.cpp */
+
 namespace {
 
 bool              s_pump  = false;
@@ -29,6 +32,8 @@ bool              s_test  = false;   /* 'pump test 1': by hand, until 'pump test
 enum class Up : uint8_t { Run, Pass, Fail };
 Up                s_up = Up::Run;    /* boot check */
 uint32_t          s_upMs, s_upMv, s_upTook;
+uint32_t          s_upSeenMs, s_upGoodMs, s_upRunMs;
+bool              s_upTry;             /* the check runs again, after the start */
 ChargePump::Range s_range = ChargePump::Range::Auto;
 ChargePump::Range s_asked = ChargePump::Range::Auto;   /* what the user set: s_range, but for the zero sweep */
 bool              s_lent;
@@ -291,8 +296,61 @@ void ChargePump::go(Range r)
     Setpoints::sag(s_goMv * CFG_LEAVE_SAG_PCT / 100u);
 }
 
+/* On USB-C the unit starts on 5 V, where the pump cannot reach its voltage: the start check fails for a true reason. Once the
+ * input is good and nothing uses the pump, the same check runs again, and only its pass takes the fault away. */
+PA_COLD static void upAgain()
+{
+    uint32_t mv = 0u, out = 0u;
+    bool     sat = false;
+    /* The pump is at work for the output or the start zero: 7 V over OUT+ is the same proof, and a harder one than unloaded. */
+    if (s_pump && !s_upTry && PumpMon::mv(mv, sat, CFG_PUMP_VMON_MAX_AGE_MS) && Ovp::outMv(out, CFG_PUMP_VMON_MAX_AGE_MS)) {
+        if ((sat || mv >= out + CFG_PUMP_START_MIN_MV) && msSince(s_upRunMs) >= CFG_PUMP_AGAIN_MS) {
+            s_up   = Up::Pass;
+            s_upMv = mv - out;
+            ladderPumpAgain();
+        } else if (!sat && mv < out + CFG_PUMP_START_MIN_MV) {
+            s_upRunMs = millis();
+        }
+        return;
+    }
+    s_upRunMs = millis();
+    if (!Protect::vinMv(mv, CFG_SUPPLY_MAX_AGE_MS) || mv < CFG_SUPPLY_LOW_MV + CFG_SUPPLY_HYST_MV || SourceEnable::cosOn() || Relay::k1Closed() || s_test) {
+        s_upGoodMs = millis();
+        if (s_upTry) {   /* the output or the console has the pump now */
+            s_upTry = false;
+            s_up    = Up::Fail;
+            if (!SourceEnable::cosOn() && !Relay::k1Closed() && !s_test) {
+                ChargePump::pump(false);   /* the input fell */
+            }
+        }
+        return;
+    }
+    if (msSince(s_upGoodMs) < CFG_PUMP_AGAIN_MS) {
+        return;
+    }
+    if (!s_upTry) {
+        if (s_pump) {
+            return;
+        }
+        s_upTry = true;
+        (void)ChargePump::upBegin();
+        return;
+    }
+    char d[8];
+    if (ChargePump::upVerify(d, sizeof(d)) == Ladder::WAIT) {
+        return;
+    }
+    s_upTry    = false;
+    s_upGoodMs = millis();
+    ladderPumpAgain();   /* says it on the console, a pass clears the fault */
+}
+
 void ChargePump::task()
 {
+    if (s_up != Up::Pass && msSince(s_upSeenMs) >= CFG_PUMP_POLL_MS) {
+        s_upSeenMs = millis();
+        upAgain();
+    }
     if (!s_go) {
         return;
     }

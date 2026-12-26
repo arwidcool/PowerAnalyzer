@@ -193,6 +193,21 @@ fn uart_speeds_and_phases() {
 }
 
 #[test]
+fn uart_115200_at_three_samples_a_bit() {
+    // 3.47 samples a bit: the console of most boards. Senders within 1 %, bytes back to back and apart, every phase.
+    let b = text(600, 11);
+    for f in [0.99, 1.0, 1.01] {
+        for idle in [0.0, 0.4, 3.3] {
+            for phase in [0.0, 0.17, 0.33, 0.5, 0.71, 0.93] {
+                let w = uart_wave(115200.0 * f, &b, 8, 'N', 1, false, idle / 115200.0);
+                let l = run(uart(115200.0, PLAIN), &w.sample(SPS, phase));
+                assert_eq!((data(&l, 0), errors(&l)), (b.clone(), 0), "{f} idle {idle} phase {phase}");
+            }
+        }
+    }
+}
+
+#[test]
 fn uart_sender_two_percent_off() {
     let b = text(300, 6);
     for f in [0.98, 1.02] {
@@ -344,7 +359,7 @@ fn uart_lost_samples() {
 #[test]
 fn uart_auto_speed() {
     let b = b"sleep 1000\r\nwake\r\nadc=2048 t=21.5\r\n".repeat(6);
-    for baud in [300.0, 1200.0, 2400.0, 4800.0, 9600.0, 14400.0, 19200.0, 38400.0, 57600.0] {
+    for baud in [300.0, 1200.0, 2400.0, 4800.0, 9600.0, 14400.0, 19200.0, 38400.0, 57600.0, 115200.0] {
         for phase in [0.0, 0.45, 0.8] {
             let s = uart_wave(baud, &b, 8, 'N', 1, false, 7.7 / baud).sample(SPS, phase);
             let l = run(uart(0.0, PLAIN), &s);

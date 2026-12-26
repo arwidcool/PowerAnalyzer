@@ -95,7 +95,7 @@ import { PanelBoundary } from './ErrorBoundary';
 import { HardwarePanel, hardwareRight, FaultsPanel, faultsRight, ActivityPanel, AccessSide, AgentBanner, DriverBanner, DisturbedBanner, FaultBanner } from './DockPanels';
 import { ToolFold } from './ToolFold';
 import { dialog, openMenu, showToast, themeId, openDialog, readoutLayout, busyNote } from '@/state/ui';
-import { InstBar, ReadStrip, InstPanel, LeftTabs, modeNow } from './Readouts';
+import { InstBar, InputVolts, ReadStrip, InstPanel, LeftTabs, modeNow } from './Readouts';
 import { SequenceCenter, SeqTools, seqOpen, closeSequence, SEQ_TAB } from './Sequence';
 import { applyUiSize } from './uiSize';
 import { SelPanel, SelLayer, BatteryPanel, battDays, partsQ, partsE } from './Selections';
@@ -197,7 +197,7 @@ function ToolBar() {
         <div class="read" style="min-width:96px"><small>Current</small><span class="figure">{nodev ? '-' : readText(r.amps, 'A', 3, readAvg.value, r.fine)}</span></div>
       </div>}
       <div class="tg" data-prio="3">
-        <span class="lab" style="margin-right:2px">Range</span>
+        <span class="lab" style="margin-right:2px">Range</span><InputVolts />
         <div class="seg">
           <button class={u.rangeAuto !== false ? 'on' : ''} disabled={!!locked.value} title={titleOf('range.auto')} onClick={() => runCommand('range.auto')}>Auto</button>
           <button class={u.rangeAuto === false && (rangeKept.value >= 0 ? rangeKept.value : r.range) === 0 ? 'on' : ''} disabled={!!locked.value} title={titleOf('range.low')} onClick={() => runCommand('range.low')}>Low</button>
@@ -241,7 +241,7 @@ function RecGroup() {
       <span class="part" style="cursor:pointer" onClick={() => { if (!on) { recMode.value = recMode.value === 'timed' ? 'manual' : 'timed'; localStorage.setItem('pa.recMode', recMode.value); } }}>
         <span class="dd">{recMode.value === 'timed' ? 'Timed' : 'Until stopped'}</span>
         {recMode.value === 'timed' && (
-          <input class="recl" value={txt} disabled={on} onClick={e => e.stopPropagation()}
+          <input class="recl" value={txt} disabled={on} title={on ? 'Recording.' : 'Recording time'} onClick={e => e.stopPropagation()}
             onInput={e => setTxt((e.target as HTMLInputElement).value)}
             onKeyDown={e => {
               if (e.key !== 'Enter') return;

@@ -104,7 +104,8 @@ PA_COLD void end(const void *who)
 PA_COLD bool unitFile(const char name83[11])
 {
     return WebStore::type83(name83) != nullptr || memcmp(name83, CFG_FONT_FILE_NAME, 11) == 0 ||
-           memcmp(name83, CFG_PANEL_FILE_NAME, 11) == 0;
+           memcmp(name83, CFG_PANEL_FILE_NAME, 11) == 0 || memcmp(name83, "FW      PAF", 11) == 0 ||
+           memcmp(name83, "FWPANEL FLG", 11) == 0;
 }
 
 PA_COLD void run(uint32_t now)

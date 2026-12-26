@@ -37,7 +37,7 @@ export function NoticePanel() {
   const list = [...notices.value].reverse(), seen = readBefore.value;
   return (
     <div class="apop" ref={box} role="dialog" aria-label="Notices" style={`top:${top}px;right:12px;width:420px`}>
-      <div class="hd">Notices{hotkeyOf('view.notices') && <kbd>{hotkeyOf('view.notices')}</kbd>}<span class="r"><button class="btn2 sm" disabled={!list.length} onClick={clearNotices}>Clear all</button></span></div>
+      <div class="hd">Notices{hotkeyOf('view.notices') && <kbd>{hotkeyOf('view.notices')}</kbd>}<span class="r"><button class="btn2 sm" disabled={!list.length} title={list.length ? undefined : 'No notices.'} onClick={clearNotices}>Clear all</button></span></div>
       <div class="body">
         {list.length === 0 && <div class="nempty">None.</div>}
         {list.map(n => (

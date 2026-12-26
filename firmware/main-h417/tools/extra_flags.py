@@ -17,7 +17,7 @@ env.Append(
 # a call. Never a file with an interrupt, a sample, a range, a guard, a stream, USB, Ethernet or drawing in it.
 SMALL = {
     "main_v5f": ["net/Http.cpp", "net/HttpParse.cpp", "net/WebUpdate.cpp", "net/WebStore.cpp", "net/Hislip.cpp",
-                 "net/Scpi.cpp", "v5f/PanelUi.cpp", "v5f/DisplayLink.cpp", "v5f/WebCard.cpp", "system/Console.cpp",
+                 "net/Scpi.cpp", "net/FwUpdate.cpp", "board/FwBoard.cpp", "v5f/PanelUi.cpp", "v5f/DisplayLink.cpp", "v5f/WebCard.cpp", "system/Console.cpp",
                  "system/LadderRunner.cpp", "board/SelfTest.cpp", "board/ZeroSweep.cpp", "board/ScpiBoard.cpp",
                  "board/PanelLink.cpp", "board/Eeprom.cpp", "board/Store.cpp", "display/Shot.cpp",
                  "display/FontPack.cpp"],

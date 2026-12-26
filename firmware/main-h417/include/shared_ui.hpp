@@ -44,6 +44,8 @@ constexpr uint32_t kOn = 1u << 0,   /* output on */
                kFolded = 1u << 14,   /* a short: the current is folded back */
                kSweepIn = 1u << 12;  /* the saved settings are in: sweep holds the saved steps, sweepN 0 = none */
 
+enum Upd : uint8_t { kUpdNone = 0, kUpdCopy, kUpdRestart, kUpdTrial, kUpdPanel, kUpdDone, kUpdFailed };
+
 enum Mode : uint8_t { kModeNone = 0, kCv, kCc, kCp, kShort };
 
 struct Set {
@@ -88,6 +90,8 @@ struct State {
     uint16_t flags;
     uint8_t  mode, rangeNow, inputs;
     uint8_t  trip;                  /* the fault code that switched the output off and is still live, 0 none */
+    uint8_t  upd, updPct;           /* a firmware update: Upd, and its percent */
+    uint8_t  pad[2];
     Set      set;
 };
 static_assert(sizeof(State) % 4u == 0u, "copied by words");

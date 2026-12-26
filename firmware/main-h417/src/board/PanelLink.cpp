@@ -40,15 +40,17 @@ enum : uint8_t {
     THello = 1, TLed = 2, TBl = 3, TRtcSet = 4, TRtcGet = 5, TState = 6, TPing = 7,
     TUpdate = 8,                                                                 /* the panel answers 0x88 and resets into its loader */
     TTheme = 9, TLedBright = 0x0A, TBuzzer = 0x0B, TSound = 0x0C, TFan = 0x0D,   /* link v2 */
+    TResume = 0x0E,   /* 0 forget, 1 our Hard Reset, 2 the charger's. An older panel ignores it: no answer, no reset */
 };
 /* panel to H417 */
-enum : uint8_t { PHello = 0x81, PKey = 0x82, PEnc = 0x83, PPower = 0x84, PRtc = 0x85, PStatus = 0x86, PPong = 0x87, PUpdate = 0x88 };
+enum : uint8_t { PHello = 0x81, PKey = 0x82, PEnc = 0x83, PPower = 0x84, PRtc = 0x85, PStatus = 0x86, PPong = 0x87, PUpdate = 0x88, PResume = 0x8E };
 /* the panel's update loader (front-panel-v203/include/boot_map.h): same framing, answer = type | 0x80 */
 enum : uint8_t { LReady = 0xC0, LStart = 0x41, LData = 0x42, LEnd = 0x43, LBoot = 0x44, LInfo = 0x45, LAns = 0x80 };
 enum : uint8_t { StOk = 0, StSeq = 1, StBusy = 5, StNone = 0xFF /* ours: no answer */ };
 /* what is waiting to be sent, in this order */
 enum : uint16_t {
     WLed = 1, WBl = 2, WRtcSet = 4, WRtcGet = 8, WState = 16, WTheme = 32, WBright = 64, WBuzzer = 128, WFan = 256, WSound = 512,
+    WResume = 1024,   /* before all of them */
 };
 
 enum class Link : uint8_t { Down = Mbox::kLinkDown, Hello = Mbox::kLinkHello, Up = Mbox::kLinkUp, Updating = Mbox::kLinkUpdating };
@@ -91,6 +93,9 @@ uint8_t  s_led[CFG_PANEL_LEDS];         /* mode << 4 | colour */
 uint8_t  s_bl;
 bool     s_blSet, s_ledSet;             /* sent again to a panel that restarted, only once the PC or console set them */
 uint32_t s_setEpoch;
+PanelLink::Resume s_res = PanelLink::Resume::Idle;
+uint8_t  s_resOp, s_resTry;
+uint32_t s_resAt;
 uint8_t  s_loop;                        /* 'panel loop': frames still to send as the panel (PA2 jumpered to PA3) */
 
 struct Info {
@@ -454,6 +459,11 @@ PA_COLD void gotFrame(uint8_t type, const uint8_t *p, uint8_t n, uint32_t now)
             m.flags        = (uint8_t)(s_st.flags | Mbox::kPanelFresh);
         }
         break;
+    case PResume:
+        if (n >= 1u && s_resOp != 0u && s_res == PanelLink::Resume::Asked) {
+            s_res = p[0] == 1u ? PanelLink::Resume::Armed : p[0] == 2u ? PanelLink::Resume::TooSoon : PanelLink::Resume::Refused;
+        }
+        break;
     default:
         break;   /* PONG and unknown types: the frame itself proves the link */
     }
@@ -581,7 +591,11 @@ PA_COLD void hello(uint32_t now)
 /* What the panel is to be told, one frame a call. false = nothing. */
 PA_COLD bool sendPend()
 {
-    if (s_pend & WLed) {
+    if (s_pend & WResume) {   /* first: VBUS may go in 25 ms */
+        s_pend &= (uint16_t)~WResume;
+        send(TResume, &s_resOp, 1u);
+        s_resAt = millis();
+    } else if (s_pend & WLed) {
         s_pend &= (uint16_t)~WLed;
         uint8_t b[CFG_PANEL_LEDS + 2u] = {0u, CFG_PANEL_LEDS};
         memcpy(&b[2], s_led, CFG_PANEL_LEDS);
@@ -628,6 +642,16 @@ PA_COLD bool sendPend()
     return true;
 }
 
+/* No answer: asked again, then it counts as no */
+PA_COLD void resumeAgain()
+{
+    if (++s_resTry < CFG_PANEL_RESUME_TRIES) {
+        s_pend |= WResume;
+    } else {
+        s_res = PanelLink::Resume::NoAnswer;
+    }
+}
+
 void schedule(uint32_t now)
 {
     if (!txIdle()) {
@@ -646,6 +670,9 @@ void schedule(uint32_t now)
             hello(now);
         }
         return;
+    }
+    if (s_res == PanelLink::Resume::Asked && (s_pend & WResume) == 0u && now - s_resAt >= CFG_PANEL_RESUME_MS) {
+        resumeAgain();
     }
     if (s_pend != 0u && sendPend()) {
         return;
@@ -1215,7 +1242,58 @@ PA_COLD bool update(bool badCrc)
     return true;
 }
 
+PA_COLD void resumeArm(bool chargers)
+{
+    s_resOp  = chargers ? 2u : 1u;
+    s_resTry = 0u;
+    if (s_link != Link::Up || s_upd >= Upd::Update) {
+        s_res = Resume::NoAnswer;
+        return;
+    }
+    s_res = Resume::Asked;
+    s_pend |= WResume;
+}
+
+PA_COLD void resumeForget()
+{
+    if (s_res == Resume::Armed || s_res == Resume::Asked) {
+        s_resOp = 0u;
+        s_pend |= WResume;
+    }
+    s_res = Resume::Idle;
+}
+
+Resume resume() { return s_res; }
+
 PA_COLD bool updating() { return s_upd != Upd::Off; }
+
+PA_COLD uint8_t updateState(const char *&why, uint8_t &pct)
+{
+    pct = g_mailbox.panel.upd_pct;
+    if (s_upd != Upd::Off) {
+        return 0u;
+    }
+    why = s_updRes == 3u ? s_updWhy : "stopped";
+    return s_updRes == 1u ? 1u : 2u;
+}
+
+PA_COLD void version(char out[8])
+{
+    uint8_t n = 0u;
+    if (s_link == Link::Up) {
+        for (uint8_t k = 0u; k < 2u; k++) {   /* 0 to 99 each */
+            const uint8_t v = k == 0u ? s_info.fwMaj : s_info.fwMin;
+            if (k != 0u) {
+                out[n++] = '.';
+            }
+            if (v >= 10u) {
+                out[n++] = (char)('0' + v / 10u % 10u);
+            }
+            out[n++] = (char)('0' + v % 10u);
+        }
+    }
+    out[n] = '\0';
+}
 
 PA_COLD void keyTest(uint8_t kind, uint8_t id, int8_t val) { push(kind, id, val); }
 

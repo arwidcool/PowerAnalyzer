@@ -6,6 +6,7 @@
 
 #include <string.h>
 
+#include "net/FwUpdate.h"
 #include "net/Hislip.h"
 #include "net/Scpi.h"
 #include "net/Services.h"
@@ -19,7 +20,7 @@ using Http::Method;
 using Http::Req;
 using Http::WsRx;
 
-enum class St : uint8_t { Req, Answer, File, Upd, UpdAnswer, WsOpen, Ws, Closing };
+enum class St : uint8_t { Req, Answer, File, Upd, UpdAnswer, Fw, WsOpen, Ws, Closing };
 enum class Ws : uint8_t { None, Scpi, Stream };
 
 struct Conn {
@@ -145,11 +146,12 @@ PA_COLD bool sendJson(uint8_t i, uint16_t st, const char *json)
         o.s("Sec-WebSocket-Version: 13\r\n");
     }
     o.s("\r\n");
-    o.s(json);
-    if (Net::space(slotOf(i)) < o.n) {
+    const uint32_t n = (uint32_t)strlen(json);
+    if (Net::space(slotOf(i)) < o.n + n) {
         return false;
     }
     (void)Net::write(slotOf(i), o.b, o.n);
+    (void)Net::write(slotOf(i), json, n);
     return true;
 }
 
@@ -822,6 +824,48 @@ PA_COLD void routeUpdate(uint8_t i, const char *sub, uint8_t n)
     startUpdate(i, k, np);
 }
 
+/* GET /api/fw, POST /api/fw/check, start/<1 main + 2 panel, 4 loader>, back, seen. The file itself: PUT /api/file/FW.PAF */
+PA_COLD void routeFw(uint8_t i, const char *sub, uint8_t n)
+{
+    Conn       &c  = s_c[i];
+    const Req  &r  = c.rq;
+    const char *no = nullptr;
+    if (n != 0u) {
+        uint32_t   any  = driverPeer();
+        const uint32_t peer = Net::peer(slotOf(i));
+        bool       drv  = any != 0u;
+        const bool mine = Services::scpiPeer(peer, drv) || any == peer;
+        if (r.method != Method::Post) {
+            answer(i, 405u, "POST only");
+            return;
+        }
+        if (drv && !mine) {
+            answer(i, 409u, "another client drives the unit");
+            return;
+        }
+        if (n == 6u && memcmp(sub, "/check", 6) == 0) {
+            no = FwUpdate::check();
+        } else if (n == 8u && memcmp(sub, "/start/", 7) == 0 && sub[7] >= '1' && sub[7] <= '4') {
+            no = FwUpdate::start((uint8_t)(sub[7] - '0'));
+        } else if (n == 5u && memcmp(sub, "/back", 5) == 0) {
+            no = FwUpdate::back();
+        } else if (n == 5u && memcmp(sub, "/seen", 5) == 0) {
+            FwUpdate::seen();
+        } else {
+            answer(i, 404u, "no such firmware step");
+            return;
+        }
+    } else if (r.method != Method::Get) {
+        answer(i, 405u, "GET only");
+        return;
+    }
+    if (no != nullptr) {
+        answer(i, 409u, no);
+        return;
+    }
+    c.st = St::Fw;
+}
+
 PA_COLD void route(uint8_t i)
 {
     Conn      &c = s_c[i];
@@ -845,6 +889,10 @@ PA_COLD void route(uint8_t i)
     }
     if (r.pathN > 12u && memcmp(r.path, "/api/update/", 12) == 0) {
         routeUpdate(i, r.path + 12, (uint8_t)(r.pathN - 12u));
+        return;
+    }
+    if (r.pathN >= 7u && memcmp(r.path, "/api/fw", 7) == 0 && (r.pathN == 7u || r.path[7] == '/')) {
+        routeFw(i, r.path + 7, (uint8_t)(r.pathN - 7u));
         return;
     }
     if (r.pathN > 10u && memcmp(r.path, "/api/file/", 10) == 0) {
@@ -916,6 +964,13 @@ PA_COLD void errorOut(uint8_t i)   /* until its answer fits into the send ring *
     }
 }
 
+PA_COLD void fwAnswer(uint8_t i)   /* until it fits into the send ring */
+{
+    if (sendJson(i, 200u, FwUpdate::status())) {
+        next(i);
+    }
+}
+
 void connTask(uint8_t i)
 {
     Conn           &c    = s_c[i];
@@ -945,6 +1000,9 @@ void connTask(uint8_t i)
     case St::Upd:
     case St::UpdAnswer:
         updPart(i);
+        break;
+    case St::Fw:
+        fwAnswer(i);
         break;
     case St::WsOpen:
         if (Services::turn((uint8_t)(Services::kTurnWeb + i))) {   /* SHA-1 */

@@ -118,7 +118,7 @@ impl Edges {
 
 const EDGES_KEEP: usize = 4096;
 
-const SEQ_KEEP: usize = 1 << 18;
+const SEQ_KEEP: usize = 1 << 22;
 
 impl Processor {
     fn take_points(&mut self) {

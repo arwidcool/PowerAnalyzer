@@ -69,7 +69,8 @@ Same structure as the Water Meter firmware projects:
 | `DATA/pin_expect.json` | expected level per net for the first-contact test, with the reason |
 | `src/test/min_v3f.cpp` | first-contact test, env `test_min`: V3F only, UART7 report, full pin table |
 | `DATA/` | datasheet and reference manual (Markdown), dual-core notes |
-| `src/loader/` | the USB 2.0 update loader at flash 0: runs first, checks and starts the images. PC side `tools/usb_update.py`, numbers `include/boot_map.h` |
+| `src/loader/` | the update loader at flash 0: runs first, checks and starts the images, puts a staged firmware in and the old one back (`Swap.h`), progress on the display (`Lcd.h`), USB 2.0. PC side `tools/usb_update.py`, numbers `include/boot_map.h`, `fw_state.h`. After any change: raise `BOOT_LDR_VERSION` |
+| `src/net/FwUpdate`, `src/board/FwBoard` | firmware updates from the SD card (`include/fw_file.h`, made by `tools/fw_file.py`), console `fw`. Page: `app/ui/src/update/firmware.ts`, contract `app/docs/DEVICE-WEB.md` |
 | `ldscripts/` | per-core linker scripts. V3F flash 0x02100, V5F flash 0x20000, RETAIN 0x2017FD00, mailbox 0x2017FF00 |
 | `test/` | host tests: `host_tests.bat` |
 

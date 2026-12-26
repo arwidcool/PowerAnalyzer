@@ -12,6 +12,7 @@
 #include "display/Ili9488.h"
 #include "display/PanelScreen.h"
 #include "display/TestScreens.h"
+#include "display/UpdateScreen.h"
 #include "display/Ui.h"
 #include "shared_mailbox.hpp"
 #include "shared_ui.hpp"
@@ -44,7 +45,7 @@ const Ili9488::Config kCfg = {CFG_LCD_W, CFG_LCD_H, CFG_LCD_ROTATION, CFG_LCD_SC
                               CFG_LCD_FRMCTR1, CFG_LCD_RTNA, CFG_LCD_RESET_LOW_MS, CFG_LCD_RESET_WAIT_MS,
                               CFG_LCD_SLPOUT_WAIT_MS};
 
-enum class Show : uint8_t { Boot, Fault, Live, Static, Play };
+enum class Show : uint8_t { Boot, Fault, Live, Static, Play, Update };
 
 Show        s_show = Show::Boot;
 bool        s_intro;          /* the intro is due, or running */
@@ -68,6 +69,7 @@ uint8_t  s_keyRd;         /* key events taken */
 uint32_t s_uiSeq, s_uiAt; /* the snapshot taken last; the last tick */
 bool     s_settings;      /* the saved settings came with it */
 bool     s_introOff;
+UpdateScreen::Now s_upd, s_updNew;   /* a firmware update: drawn, and what V5F says now */
 uint32_t s_fontsAt;       /* the fonts are in: the intro may wait CFG_UI_SETTINGS_MS for the settings */
 
 void fence() { mboxFence(); }
@@ -93,6 +95,7 @@ void snapshot()
     s_uiSeq    = s1;
     s_settings = (st.flags & UiShare::kSettings) != 0u;
     s_introOff = st.set.introOff != 0u;
+    s_updNew   = {st.upd, st.updPct};
     PanelScreen::update(st);
 }
 
@@ -327,6 +330,31 @@ void live()
     }
 }
 
+/* A firmware update has the screen from its first flash page to its end. No key, no clip. */
+void updating()
+{
+    if (s_show != Show::Update && (s_updNew.upd == UiShare::kUpdNone || s_show == Show::Boot)) {
+        return;
+    }
+    if (s_updNew.upd == UiShare::kUpdNone) {
+        showHome();
+    } else if (Frame::busy() || s_held || s_shotY != 0u) {   /* s_upd is the scene's data */
+    } else if (s_show != Show::Update || s_upd.upd != s_updNew.upd) {
+        if (s_show == Show::Play) {
+            Play::stop();
+        }
+        s_intro = false;
+        s_upd   = s_updNew;
+        s_show  = Show::Update;
+        Frame::animate(false);
+        Frame::show(UpdateScreen::scene, &s_upd);
+        publishScreen("update");
+    } else if (s_upd.pct != s_updNew.pct) {
+        s_upd = s_updNew;
+        Frame::dirty({60, 150, 360, 56});
+    }
+}
+
 PA_COLD void publishStatic()
 {
     SharedDisp &d = g_mailbox.disp;
@@ -389,6 +417,7 @@ void task()
     PanelScreen::tick(now - s_uiAt);
     s_uiAt = now;
     fonts();
+    updating();
     live();
     if (s_show == Show::Play) {
         if (!Frame::sending()) {

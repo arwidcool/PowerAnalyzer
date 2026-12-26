@@ -52,13 +52,17 @@ call "%VS%\VC\Auxiliary\Build\vcvars64.bat" >nul
 set OUT=D:\pio-build\pa-m5-c
 if not exist %OUT% mkdir %OUT%
 set CF=/nologo /std:c++17 /EHsc /W4 /utf-8 /wd4819 /D_CRT_SECURE_NO_WARNINGS /I include /I src /Fo"%OUT%\\"
-cl %CF% /O2 test\web_test.cpp src\net\Hash.cpp src\net\WebStore.cpp src\net\WebUpdate.cpp src\net\HttpParse.cpp src\v3f\FatW.cpp src\v3f\Fat32.cpp /Fe:%OUT%\web_test.exe || exit /b 1
+cl %CF% /O2 test\web_test.cpp src\net\Hash.cpp src\net\WebStore.cpp src\net\WebUpdate.cpp src\net\FwUpdate.cpp src\net\HttpParse.cpp src\v3f\FatW.cpp src\v3f\Fat32.cpp /Fe:%OUT%\web_test.exe || exit /b 1
+cl %CF% /O2 /I pc /I src\display test\updscreen_test.cpp src\display\UpdateScreen.cpp src\display\Home.cpp src\display\Gfx.cpp src\display\FontPack.cpp src\display\Shot.cpp pc\png_write.cpp /Fe:%OUT%\updscreen_test.exe || exit /b 1
+%OUT%\updscreen_test.exe sdcard\FONTS.BIN %OUT% || exit /b 1
+cl %CF% /O2 test\fwupdate_test.cpp src\net\FwUpdate.cpp src\net\Hash.cpp src\net\WebStore.cpp /Fe:%OUT%\fwupdate_test.exe || exit /b 1
+rem fwupdate_test needs a real update file: tools\loader_test.sh makes one and runs it
 %OUT%\web_test.exe || exit /b 1
 cl %CF% /O2 test\webguard_test.cpp /Fe:%OUT%\webguard_test.exe || exit /b 1
 %OUT%\webguard_test.exe || exit /b 1
 cl /I test\stub\sdio %CF% test\sdio_test.cpp /Fe:%OUT%\sdio_test.exe || exit /b 1
 %OUT%\sdio_test.exe || exit /b 1
-cl /I test\stub\sdio %CF% /O2 test\sdwrite_test.cpp src\net\Hash.cpp src\net\WebStore.cpp src\net\WebUpdate.cpp src\net\HttpParse.cpp src\v3f\FatW.cpp src\v3f\Fat32.cpp /Fe:%OUT%\sdwrite_test.exe || exit /b 1
+cl /I test\stub\sdio %CF% /O2 test\sdwrite_test.cpp src\net\Hash.cpp src\net\WebStore.cpp src\net\WebUpdate.cpp src\net\FwUpdate.cpp src\net\HttpParse.cpp src\v3f\FatW.cpp src\v3f\Fat32.cpp /Fe:%OUT%\sdwrite_test.exe || exit /b 1
 %OUT%\sdwrite_test.exe || exit /b 1
 cl /I test\stub\sdmmc %CF% test\sdcard_test.cpp /Fe:%OUT%\sdcard_test.exe || exit /b 1
 %OUT%\sdcard_test.exe || exit /b 1

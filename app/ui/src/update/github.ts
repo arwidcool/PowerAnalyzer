@@ -30,6 +30,7 @@ async function get(url: string, what: string): Promise<Response> {
   return r;
 }
 
+export { get as getFrom, raw as rawFile };
 /** The newest release. */
 export const latest = async (): Promise<Release> => parseRelease(await (await get(API, 'Release')).json());
 export const isNew = (r: Release, installed: string | null) => installed === null || newer(r.version, installed);

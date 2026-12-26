@@ -6,6 +6,9 @@
  * in EVERY millisecond, at any output voltage, against 0.12 to 0.40 mV normally. A voltage step or a load step gets there
  * too, but not in every millisecond of a second. A load that keeps OUT+ moving could, so the 24 V input (IN4) must show
  * it as well: 1.7 to 2.2 mV against 0.5 to 0.8.
+ * A device that draws in pulses moves both (Field Unit, 60 mA at 2.8 kHz, 26.929), but its current pin far more than OUT+:
+ * 4 times in HIGH, hundreds in MID. In the state every pin has about the same. Such a block is the device's: it takes
+ * back CFG_DISTURB_DEV_BACK blocks of the run, so the state is still found beside a device that pulses now and then.
  * It only looks: no sample and no reading is changed. Running totals in, integers, no division, no clock, no hardware:
  * test/disturb_test.cpp, and test/disturbraw.cpp on the raw records.
  */
@@ -38,7 +41,21 @@ inline uint64_t spread(const Totals &a, const Totals &b)
 
 inline bool over(uint64_t sp, uint32_t n, uint32_t var) { return sp > (uint64_t)n * n * var; }
 
+/* The current pin moves over CFG_DISTURB_DEV_X4 / 4 times what OUT+ does (the square of it here): the device's own pulses */
+inline bool device(uint64_t spI, uint32_t nI, uint64_t spOut, uint32_t nOut)
+{
+    if (nI < CFG_DISTURB_DEV_MIN) {
+        return false;
+    }
+    const uint64_t i = spI >> 12;
+    if ((i >> 38) != 0u) {
+        return true;
+    }
+    return i * ((uint64_t)nOut * nOut) > ((spOut * (CFG_DISTURB_DEV_X4 * CFG_DISTURB_DEV_X4 / 16u)) >> 12) * ((uint64_t)nI * nI);
+}
+
 struct Logic {
+    Totals   mid, high;       /* the current pins of MID and HIGH at the last block */
     Totals   out, in24;       /* OUT+ at the last block, the 24 V input at the start of this run of bad blocks */
     uint32_t bad, good;       /* OUT+ samples in blocks without a break */
     uint64_t lastSp;          /* the last block: for the arg and the console */
@@ -46,11 +63,13 @@ struct Logic {
     bool     on;
 
     /* Any time, best every pass. A block is CFG_DISTURB_BLOCK samples of OUT+ or more. */
-    Event step(const Totals &o, const Totals &v)
+    Event step(const Totals &o, const Totals &v, const Totals &m1, const Totals &m2)
     {
         const uint32_t n = o.n - out.n;
-        if (o.n < out.n || v.n < in24.n || n > CFG_DISTURB_BLOCK_MAX) {   /* totals started again, or a long pause */
+        if (o.n < out.n || v.n < in24.n || m1.n < mid.n || m2.n < high.n || n > CFG_DISTURB_BLOCK_MAX) {   /* totals started again, or a long pause */
             out  = o;
+            mid  = m1;
+            high = m2;
             in24 = v;
             bad  = 0u;
             return Event::None;
@@ -61,6 +80,9 @@ struct Logic {
         lastSp = spread(out, o);
         lastN  = n;
         out    = o;
+        const Totals wasMid = mid, wasHigh = high;
+        mid  = m1;
+        high = m2;
         if (!over(lastSp, n, varOf(CFG_DISTURB_OUT_UV))) {   /* one quiet block: not in the state */
             bad  = 0u;
             in24 = v;
@@ -73,6 +95,11 @@ struct Logic {
         }
         if (over(lastSp, n, varOf(CFG_DISTURB_OUT_MAX_UV))) {
             return Event::None;   /* a step: hides the state, says nothing */
+        }
+        if (device(spread(wasMid, m1), m1.n - wasMid.n, lastSp, n) || device(spread(wasHigh, m2), m2.n - wasHigh.n, lastSp, n)) {
+            bad  = bad > CFG_DISTURB_DEV_BACK * n ? bad - CFG_DISTURB_DEV_BACK * n : 0u;
+            in24 = v;
+            return Event::None;
         }
         good = 0u;
         bad += n;

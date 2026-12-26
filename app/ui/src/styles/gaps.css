@@ -12,6 +12,14 @@
 .cardbtns { display: flex; gap: 8px; margin: 14px 0; }
 label.btn2 { display: inline-flex; align-items: center; cursor: pointer; } label.btn2.sm.off, label.btn2.sm.off:hover { color: var(--faint); border-color: var(--rule); background: none; cursor: default; } .cardtbl td[colspan] { text-align: left; }
 .fwtbl { width: 100%; } .fwtbl .new { color: var(--accent-text); } .fwkv { margin-top: 16px; } .fwkv .err { color: var(--danger); }
+.fwtbl td .check { margin-right: 9px; vertical-align: middle; cursor: pointer; } .fwtbl td .check.off { opacity: .35; cursor: default; } .fwtbl .fwin { padding-left: 33px; }
+/* also the Updates dialog: shell.css, where these stood, is not loaded */
+.update-err { color: var(--danger); overflow-wrap: anywhere; }
+.update-bar { height: 4px; background: var(--rule); margin: 8px 0; overflow: hidden; position: relative; }
+.update-bar i { display: block; height: 100%; background: var(--accent); transition: width 150ms linear; }
+.update-bar.indet i { position: absolute; animation: upd-sweep 1.2s ease-in-out infinite; transition: none; } @keyframes upd-sweep { from { left: -30%; } to { left: 100%; } }
+.fwkv { align-items: center; } .fwtbl td:first-child { white-space: nowrap; }
+.fwkv .mini-btn { margin-left: 6px; } .fwstep { margin-top: 18px; display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); } .fwend { margin: 14px 0 0; }
 .dot2 { color: var(--warn); }
 .calbar { height: 5px; background: var(--rule); margin-top: 14px; } .calbar i { display: block; height: 100%; background: var(--accent); }
 .plot > .nologic { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-size: 13px; pointer-events: none; }

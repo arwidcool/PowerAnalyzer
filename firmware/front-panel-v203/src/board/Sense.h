@@ -16,7 +16,7 @@
 
 class Sense {
 public:
-    enum class Input : uint8_t { None, Usb5V, Good, Bad };   /* none, 4.5-5.5 V, 19.5-25.5 V, anything else */
+    enum class Input : uint8_t { None, Usb5V, Good, Bad };   /* none, 4.5-5.5 V, 17.0-25.5 V, anything else */
 
     static Ladder::Status begin();
     static Ladder::Status verify(char *detail, size_t n);

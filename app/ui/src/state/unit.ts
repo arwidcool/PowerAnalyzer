@@ -10,7 +10,7 @@ import { faultMoment, limitMoment, LOOK_BACK, type Moment } from './faultmoment'
 import { showToast } from './ui';
 import { LimitError, limitHook } from './limits';
 import { drivenElsewhere, DRIVEN, viewOnly } from './viewonly';
-import { parseFaultLog, parseLimits, parseLoss, lossStep, lossList, type LossRun } from './unitinfo';
+import { parseFaultLog, supplyNow, parseLimits, parseLoss, lossStep, lossList, type LossRun, type Supply } from './unitinfo';
 import { eng } from '@/shell/format';
 import { outLog } from './outlog';
 
@@ -205,7 +205,7 @@ async function probeCaps() {
   const a = await probe('SYST:CAP?');
   if (a === null) return;
   capsOf = l;
-  ext.value = {}; battery.value = null; seqLive.value = null; outMode.value = null; folded.value = false; drops = []; peakDrop.value = 0;
+  ext.value = {}; supply.value = null; battery.value = null; seqLive.value = null; outMode.value = null; folded.value = false; drops = []; peakDrop.value = 0;
   counts = false; sweeps = false; lastCount = ''; idle = 0;
   pastFaults.value = null; pastFor = null; driverOther.value = false; taken.value = false; limitCount.value = null; limNew = limAt = 0;
   losses.value = null; lossRun = null; tells = false; lossAt = 0;
@@ -306,6 +306,14 @@ export async function refresh(): Promise<void> {
   await readExt();
 }
 
+/** The unit's own input, read with every pass: the toolbar shows it. */
+export const supply = signal<Supply | null>(null);
+function takeSupply(a: string | null | undefined) {
+  if (a == null) return;
+  const n = supplyNow(a), o = supply.peek();
+  if (n?.src !== o?.src || n?.bad !== o?.bad || n?.volts?.toFixed(2) !== o?.volts?.toFixed(2)) supply.value = n;
+}
+
 /** Counts the user's commands: answers read before a command are not used after it. */
 let sent = 0;
 /** The next settings of the groups to read again, three a pass. */
@@ -335,7 +343,9 @@ async function pass() {
     polling = true;
     const from = sent;
     try {
-      const live = liveQs(), counted = counts, [f, o, ...rest] = await askAll(['SYST:FAUL?', 'OUTP?', ...live, ...(counted ? ['SYST:SETT:COUN?'] : [])]);
+      const live = liveQs(), counted = counts, vin = caps.peek().has('SUPPLY');
+      const [f, o, ...rest] = await askAll(['SYST:FAUL?', 'OUTP?', ...live, ...(counted ? ['SYST:SETT:COUN?'] : []), ...(vin ? ['SYST:POW:SOUR?'] : [])]);
+      if (vin) takeSupply(rest[rest.length - 1]);
       outLog.seen(bool(o), nowS(), link.peek()?.id);
       if (f === null) return;
       noteFaults(f, bool(o));

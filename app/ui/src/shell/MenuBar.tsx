@@ -5,6 +5,7 @@
 import { winOf } from '@/state/popout';
 import { UpdatePill } from '@/update/UpdatePanel';
 import { NoticeBtn } from './Notices';
+import { supply } from '@/state/unit';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { JSX } from 'preact';
 import { openMenu } from '@/state/ui';
@@ -98,6 +99,12 @@ function Menu({ name }: { name: string }) {
   );
 }
 
+/** Only when the unit cannot work from its input: the volts and what to do. */
+function InputWarn() {
+  const s = supply.value;
+  return s?.bad ? <span class="vin-warn" role="alert">{s.src} {s.volts === null ? '' : `${s.volts.toFixed(2)} V. `}{s.bad}</span> : null;
+}
+
 export function MenuBar() {
   const u = unit.value;
   useEffect(() => {
@@ -150,6 +157,7 @@ export function MenuBar() {
       <div class="mark" aria-label="PowerAnalyzer">Power<em>Analyzer</em></div>
       {MENUS.map(m => <Menu key={m} name={m} />)}
       <span class="fname" title={fname}>{fname}</span>
+      <InputWarn />
       <NoticeBtn />
       <UpdatePill />
     </nav>

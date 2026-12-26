@@ -12,6 +12,7 @@
 #include "board/Ovp.h"
 #include "board/PanelLink.h"
 #include "board/Protect.h"
+#include "net/FwUpdate.h"
 #include "board/RangeCmp.h"
 #include "board/Relay.h"
 #include "board/ScpiBoard.h"
@@ -659,6 +660,26 @@ uint8_t mode()
     return na >= (int64_t)(ScpiDev::curr() / 1000u * CFG_UI_CC_PERMILLE) * 1000 ? kCc : kCv;
 }
 
+/* A firmware update has the whole screen; how it ended stays CFG_FW_END_MS */
+void updNow()
+{
+    static uint32_t s_endAt;
+    using FwUpdate::Stage;
+    const Stage t = FwUpdate::stage();
+    uint8_t     u = kUpdNone;
+    if (t >= Stage::Copy) {
+        u = (uint8_t)((uint8_t)t - (uint8_t)Stage::Copy + kUpdCopy);
+        if (t < Stage::Done) {
+            s_endAt = millis();
+        } else if (millis() - s_endAt >= CFG_FW_END_MS) {
+            u = kUpdNone;
+        }
+    }
+    s_st.upd    = u;
+    s_st.updPct = FwUpdate::percent();
+}
+static_assert((uint8_t)FwUpdate::Stage::Failed - (uint8_t)FwUpdate::Stage::Copy == kUpdFailed - kUpdCopy, "same order");
+
 /* Everything a screen shows besides the readings. What it and follow() ask every 10 ms is not PA_COLD: each answer from
  * flash took 5 us or more. */
 void state()
@@ -701,6 +722,7 @@ void state()
     s_st.rangeNow       = ScpiDev::rangeNow();
     s_st.inputs         = Logic::read();
     s_st.trip           = trip();
+    updNow();
     const uint64_t live = Fault::live();
     s_st.faultsLo       = (uint32_t)live;
     s_st.faultsHi       = (uint32_t)(live >> 32);
@@ -979,5 +1001,7 @@ PA_COLD_DATA const Console::Cmd cmds[] = {
     {"ui", "ui [key <0-25>|turn <n>]: panel screens, reading and test keys", cmdUi},
 };
 const uint8_t kCmdCount = (uint8_t)(sizeof(cmds) / sizeof(cmds[0]));
+
+PA_COLD bool sweeping() { return s_swOn; }
 
 }  // namespace PanelUi

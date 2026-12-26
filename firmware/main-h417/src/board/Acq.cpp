@@ -2071,9 +2071,11 @@ void task()
     logTask();
 }
 
+static bool s_rest;
+
 bool start()
 {
-    if (s_state != St::Off || !Adc51701::up()) {
+    if (s_state != St::Off || s_rest || !Adc51701::up()) {
         return false;
     }
     s_startMs = millis();
@@ -2107,6 +2109,15 @@ bool running()
 }
 
 bool owns() { return s_state != St::Off; }
+
+PA_COLD bool rest(bool on)
+{
+    if (on && !s_rest) {
+        stop();
+    }
+    s_rest = on;
+    return s_state == St::Off;
+}
 
 bool read(uint8_t ch, Adc51701::DoneFn done, void *ctx)
 {

@@ -22,6 +22,62 @@ const TX_CTRL: u32 = 0x9E;
 const RX_CTRL: u32 = 0x9F;
 const AFIO_PCFR1: u32 = 0x4001_0000; // SDK and EVT. RM Table 9-36 prints 0x40010004, which is GPIOA_AFLR: a misprint
 
+/// The ILI9488 as far as the loader uses it: window, memory write, on and off. gram = what a memory read would give.
+pub struct Lcd { pub gram: Vec<u16>, pub on: bool, pub writes: u64, cmd: u8, n: u32, hi: u8, win: [u32; 4], x: u32, y: u32, rst_at: u64, out_at: u64, madctl: u8, fmt: u8 }
+impl Lcd {
+    pub fn new() -> Lcd { Lcd { gram: vec![0x1234; 480 * 320], on: false, writes: 0, cmd: 0, n: 0, hi: 0, win: [0; 4], x: 0, y: 0, rst_at: u64::MAX, out_at: u64::MAX, madctl: 0, fmt: 0 } }
+    fn put(&mut self, data: bool, v: u8, ns: u64) -> R<()> {
+        self.writes += 1;
+        if self.rst_at == u64::MAX || ns < self.rst_at + 120_000_000 { return Err("display written in or right after its reset (13.4)".into()); }
+        if !data {
+            if self.out_at != u64::MAX && ns < self.out_at + 5_000_000 { return Err("display command under 5 ms after sleep out (5.2.13)".into()); }
+            self.cmd = v; self.n = 0;
+            match v { 0x11 => self.out_at = ns, 0x29 => self.on = true, 0x2C => { self.x = self.win[0]; self.y = self.win[2]; } _ => {} }
+            return Ok(());
+        }
+        match self.cmd {
+            0x36 => self.madctl = v,
+            0x3A => self.fmt = v,
+            0x2A | 0x2B => {
+                let k = (self.cmd - 0x2A) as usize * 2 + self.n as usize / 2;
+                if self.n > 3 { return Err("window with too many bytes".into()); }
+                self.win[k] = if self.n & 1 == 0 { (v as u32) << 8 } else { self.win[k] | v as u32 };
+                if self.n == 3 && (self.win[k] >= if self.cmd == 0x2A { 480 } else { 320 } || self.win[k - 1] > self.win[k]) { return Err(format!("window {:?}", self.win)); }
+            }
+            0x2C => {
+                if self.madctl != 0x28 || self.fmt != 0x55 { return Err("pixels before the format".into()); }
+                if self.n & 1 == 0 { self.hi = v; } else {
+                    if self.y > self.win[3] { return Err("more pixels than the window holds".into()); }
+                    self.gram[(self.y * 480 + self.x) as usize] = (self.hi as u16) << 8 | v as u16;
+                    self.x += 1;
+                    if self.x > self.win[1] { self.x = self.win[0]; self.y += 1; }
+                }
+            }
+            0xB1 => {}
+            c => return Err(format!("data for display command {:02x}", c)),
+        }
+        self.n += 1;
+        Ok(())
+    }
+    pub fn save(&self, path: &str) {
+        let mut d = b"P6\n480 320\n255\n".to_vec();
+        for &p in &self.gram { let p = p as u32; d.extend_from_slice(&[((p >> 11) * 255 / 31) as u8, ((p >> 5 & 63) * 255 / 63) as u8, ((p & 31) * 255 / 31) as u8]); }
+        std::fs::write(path, d).expect("picture");
+    }
+}
+
+/// What the chip may do and the plain model does not (26.99x: the unit stopped in the loader, the model did not).
+#[derive(Clone, Copy, Default, PartialEq, Debug)]
+pub struct Odd {
+    pub busy_ns: u64,      // BSY shows this long after STRT or PGSTRT
+    pub wr_ns: u64,        // WRBSY shows this long after a word
+    pub stale: bool,       // the 32 B read last before an operation read as before once more after it
+    pub read_trap: bool,   // a flash read while it works is a bus error, not a fault of the test
+    pub stuck: bool,       // BSY never goes down again after an erase or a page
+    pub pll: bool,         // the PLL never runs
+    pub lcd: u8,           // the display bus: 1 never answers (the core hangs), 2 bus error
+}
+
 pub struct Rng(pub u64);
 impl Rng {
     pub fn next(&mut self) -> u32 { self.0 ^= self.0 << 13; self.0 ^= self.0 >> 7; self.0 ^= self.0 << 17; (self.0 >> 16) as u32 }
@@ -33,8 +89,9 @@ pub struct Chip {
     pub ns: u64, pub dbmode: bool, pub cable: bool, pub hse_dead: bool, pub fs_port: bool, pub hs_bad: bool, pub rng: Rng,
     pub reset_req: bool, pub rstsckr: u32, pub wakeip1: u32,
     // flash
-    ctlr: u32, f_stat: u32, actlr: u32, key: u8, mkey: u8, busy_until: u64, wr_until: u64, f_addr: u32,
-    buf: Vec<Option<u32>>, buf_page: u32, pub weak_page: Option<u32>, pub erases: u32, pub programs: u32,
+    ctlr: u32, f_stat: u32, f_done: u32, actlr: u32, key: u8, mkey: u8, busy_until: u64, wr_until: u64, f_addr: u32,
+    buf: Vec<Option<u32>>, buf_page: u32, pub weak_page: Option<u32>, pub erases: u32, pub programs: u32, pub dead_sector: Option<u32>, pub ops: u64, pub fast: bool, pub odd: Odd, pub trap: bool, pub hung: bool, fill: bool, from: u64, wr_from: u64, stale: Option<(u32, [u8; 32])>, last: (u32, [u8; 32]), pub uart: String, us_free: u64, us_end: u64, us: [u32; 4], pub kill_op: u64, pub kill_word: usize, pub killed: bool,
+    pub lcd: Lcd, fmc: [u32; 2], bwtr: u32, afr: [u32; 13], iw_key: bool, iw_pr: u32, iw_rl: u32, iw_at: u64, pub iw_resets: u32,
     // rcc
     rcc: [u32; 14], pll_at: u64, hse_at: u64, upll_at: u64,
     // others
@@ -51,8 +108,9 @@ impl Chip {
         flash.resize(FLASH, 0);
         let mut c = Chip {
             flash, shared: vec![0; 512 * 1024], itcm: vec![0; 128 * 1024], dtcm: vec![0; 256 * 1024], ns: 0, dbmode,
-            cable: false, hse_dead: false, fs_port: false, hs_bad: false, rng: Rng(seed | 1), reset_req: false, rstsckr: 0, wakeip1: 0, ctlr: 0, f_stat: 0, actlr: 0,
-            key: 0, mkey: 0, busy_until: 0, wr_until: 0, f_addr: 0, buf: vec![None; 64], buf_page: 0, weak_page: None, erases: 0, programs: 0,
+            cable: false, hse_dead: false, fs_port: false, hs_bad: false, rng: Rng(seed | 1), reset_req: false, rstsckr: 0, wakeip1: 0, ctlr: 0, f_stat: 0, f_done: 0, actlr: 0,
+            key: 0, mkey: 0, busy_until: 0, wr_until: 0, f_addr: 0, buf: vec![None; 64], buf_page: 0, weak_page: None, erases: 0, programs: 0, dead_sector: None, ops: 0, fast: false, odd: Odd::default(), trap: false, hung: false, fill: false, from: 0, wr_from: 0, stale: None, last: (!0, [0; 32]), uart: String::new(), us_free: 0, us_end: 0, us: [0; 4], kill_op: u64::MAX, kill_word: 64, killed: false,
+            lcd: Lcd::new(), fmc: [0; 2], bwtr: 0, afr: [0; 13], iw_key: false, iw_pr: 0, iw_rl: 0xFFF, iw_at: u64::MAX, iw_resets: 0,
             rcc: [0; 14], pll_at: 0, hse_at: 0, upll_at: 0, pwr: 0, afio: 0, gpio: [[0; 8]; 6], crc: 0, st_ctl: 0, st_base: 0,
             ctl: 7, base: 0, int_en: 0, dev_ad: 0, bus_rst: false, tx_en: 0, rx_en: 0, ep0_dma: 0, ep0_max: 0, rx_len: 0, tx_len: 0,
             txc: 0, rxc: 0, last_in: false,
@@ -73,6 +131,14 @@ impl Chip {
             let a = (self.f_addr & 0xF_FFFF) as usize / n * n;
             for i in a..a + n { if self.rng.below(2) == 0 { self.flash[i] = self.rng.next() as u8; } }
         }
+        if self.fill {
+            let a = self.buf_page as usize;
+            for (k, w) in self.buf.iter().enumerate() { if let Some(v) = w { self.flash[a + 4 * k..a + 4 * k + 4].copy_from_slice(&v.to_le_bytes()); } }
+            self.fill = false;
+        }
+        self.fmc = [0; 2]; self.bwtr = 0x0FFF_FFFF; self.afr = [0; 13]; self.iw_key = false; self.iw_pr = 0; self.iw_rl = 0xFFF; self.iw_at = u64::MAX;
+        self.lcd.rst_at = u64::MAX; self.lcd.out_at = u64::MAX;
+        self.trap = false; self.hung = false; self.stale = None; self.last.0 = !0; self.us = [0; 4]; self.us_free = 0; self.us_end = 0; self.f_done = 0;
         self.ctlr = 0x8080; self.f_stat = 0; self.actlr = 0; self.key = 0; self.mkey = 0; self.busy_until = 0; self.wr_until = 0;
         self.buf = vec![None; 64];
         self.rcc = [0; 14]; self.rcc[0] = 3; self.pwr = 0; self.afio = 0;
@@ -85,13 +151,32 @@ impl Chip {
     /// The end this chip's loader must keep to.
     pub fn end(&self) -> u32 { app_end().min(self.size() as u32) }
     pub fn hclk70(&self) -> bool { self.rcc[1] & 3 == 2 }
-    pub fn tick(&mut self) { self.ns += if self.hclk70() { 14 } else { 40 }; }
+    pub fn tick(&mut self) {
+        // waiting for the flash is most of an update: with `fast` one instruction then counts as 40 (same order of events)
+        self.ns += if self.hclk70() { 14 } else { 40 } * if self.fast && self.ns < self.busy_until { 40 } else { 1 };
+        if self.ns >= self.iw_at { self.iw_resets += 1; self.reset_req = true; }
+    }
+    /// The independent watchdog runs: a firmware that never feeds it is reset at this time.
+    pub fn watchdog(&self) -> Option<u64> { if self.iw_at == u64::MAX { None } else { Some(self.iw_at) } }
+    /// A flash operation starts: the power cut of a test may hit it.
+    fn op(&mut self, ns: u64) {
+        self.busy_until = self.ns + ns;
+        self.from = self.ns;
+        if self.odd.stale && self.last.0 != !0 { self.stale = Some(self.last); }
+        self.ops += 1;
+        if self.ops == self.kill_op { self.killed = true; }
+    }
     pub fn flash_busy(&self) -> bool { self.ns < self.busy_until }
+    /// Seen on the unit 12-26: BSY goes up with the first word of a page and stays until the page is programmed. A flash read in
+    /// between never comes back, only a reset helps, and the words taken by then are in the flash.
+    fn shows_busy(&self) -> bool { self.fill || self.odd.stuck && self.busy_until != 0 || self.flash_busy() && self.ns >= self.from + self.odd.busy_ns }
+    fn shows_wr(&self) -> bool { self.ns < self.wr_until && self.ns >= self.wr_from + self.odd.wr_ns }
     /// What the firmware must find when the loader starts it.
     pub fn check_handover(&self) -> R<()> {
         if self.rcc[0] & 0x0100_0000 != 0 || self.rcc[1] & 3 != 0 { return Err("PLL on at the jump".into()); }
-        if self.ctl != 7 || self.ctlr != 0x8080 || self.st_ctl != 0 || self.actlr != 0 || self.rcc[6] & 0x840 != 0 || self.afio != 0 {
-            return Err("USB, flash, CRC or SysTick not as after reset at the jump".into());
+        if self.rcc[8] & 0x80 != 0 || self.gpio[1][0] != 0x4444_4444 { return Err("debug UART not as after reset at the jump".into()); }
+        if self.ctl != 7 || self.ctlr != 0x8080 || self.st_ctl != 0 || self.actlr != 0 || self.rcc[6] & 0x840 != 0 || self.afio != 0 || self.fmc[0] != 0 {
+            return Err("display bus, USB, flash, CRC or SysTick not as after reset at the jump".into());
         }
         self.check_pins()
     }
@@ -123,6 +208,13 @@ impl Chip {
     }
     pub fn load(&mut self, a: u32, n: usize) -> R<u32> {
         if a as usize % n != 0 { return Err(format!("unaligned load {:08x}", a)); }
+        if a < 0x1000_0000 && self.fill { self.hung = true; return Ok(0); }
+        if a < 0x1000_0000 && self.odd.read_trap && self.flash_busy() { self.trap = true; return Ok(0); }
+        if a < 0x1000_0000 && self.odd.stale {
+            let (l, o) = ((a & 0xF_FFE0), (a & 31) as usize);
+            if let Some((sl, d)) = self.stale { self.stale = None; if sl == l { return Ok((0..n).fold(0, |v, i| v | (d[o + i] as u32) << (8 * i))); } }
+            if self.last.0 != l { let s = l as usize; if s + 32 <= self.flash.len() { let mut d = [0; 32]; d.copy_from_slice(&self.flash[s..s + 32]); self.last = (l, d); } }
+        }
         if a < 0x1000_0000 { if let Some(v) = self.flash_read(a, n, "read")? { return Ok(v); } }
         if let Some((m, o)) = self.slice(a) { return Ok((0..n).fold(0, |v, i| v | (m[o + i] as u32) << (8 * i))); }
         self.io_read(a, n)
@@ -143,11 +235,14 @@ impl Chip {
         if i == 0 { self.buf = vec![None; 64]; self.buf_page = off & !255; }
         if off & !255 != self.buf_page || self.buf[i].is_some() { return Err("flash word outside the page, or written twice".into()); }
         self.buf[i] = Some(v);
-        self.wr_until = self.ns + 120;
+        self.fill = true;
+        if self.ops + 1 == self.kill_op && i == self.kill_word { self.killed = true; } // the cut hits the page while it is filled
+        self.wr_until = self.ns + 120 + self.odd.wr_ns;
+        self.wr_from = self.ns;
         Ok(())
     }
     fn guard(&self, a: u32) -> R<()> {
-        if (0x2000..self.end()).contains(&a) { Ok(()) } else { Err(format!("flash {:05x} touched: loader or saved data", a)) }
+        if (0x2000..self.end()).contains(&a) || self.dbmode && (0x8_0000..0xF_0000).contains(&a) { Ok(()) } else { Err(format!("flash {:05x} touched: loader or saved data", a)) }
     }
     fn flash_ctl(&mut self, v: u32) -> R<()> {
         if self.ctlr & 0x80 != 0 { return Err("FLASH_CTLR written while locked".into()); }
@@ -156,14 +251,15 @@ impl Chip {
         let lock = (self.ctlr | v) & 0x8080;
         if v & 1 << 6 != 0 && self.ctlr & 2 != 0 {
             // STRT with PER
+            if self.fill { return Err("erase in the middle of a page".into()); }
             if !slow { return Err("erase with the flash clock too fast".into()); }
             let n = self.erase_bytes() as u32;
             if self.f_addr < 0x0800_0000 { return Err("erase address outside 0x08000000".into()); }
             let a = (self.f_addr - 0x0800_0000) & !(n - 1);
             self.guard(a)?;
             for w in self.flash[a as usize..(a + n) as usize].chunks_mut(4) { w.copy_from_slice(&0xE339_E339u32.to_le_bytes()); }
-            self.busy_until = self.ns + 3_000_000;
-            self.f_stat |= 1 << 5;
+            self.op(3_000_000); // DS Table 3-17, typical
+            self.f_done = 1 << 5;
             self.erases += 1;
         }
         if v & 1 << 21 != 0 {
@@ -181,8 +277,10 @@ impl Chip {
                 w.copy_from_slice(&if old == 0xE339_E339 { new } else { old & new }.to_le_bytes());
             }
             if self.weak_page == Some(a as u32) { self.flash[a + 77] ^= 4; }
-            self.busy_until = self.ns + 400_000;
-            self.f_stat |= 1 << 5;
+            if self.dead_sector == Some(a as u32 / 0x2000) { self.flash[a + 9] ^= 0x10; }
+            self.fill = false;
+            self.op(1_500_000); // DS Table 3-17, typical
+            self.f_done = 1 << 5;
             self.programs += 1;
         }
         self.ctlr = (v & !(1 << 6 | 1 << 21)) & !0x8080 | lock;
@@ -190,6 +288,7 @@ impl Chip {
     }
 
     /* ---- USB, host side ---- */
+    pub fn debug_on(&self) -> bool { self.afio >> 24 & 7 != 4 }
     pub fn connected(&self) -> bool {
         self.cable && self.ctl & 0x3F == 0x38 && self.rcc[6] & 0x800 != 0 && self.rcc[1] & 1 << 23 != 0 && self.upll_ok() && self.afio >> 24 & 7 == 4
     }
@@ -197,6 +296,7 @@ impl Chip {
     pub fn high(&self) -> bool { self.base == 1 && !self.fs_port }
     fn upll_ok(&self) -> bool { self.rcc[0] & 1 << 20 != 0 && !self.hse_dead && self.ns >= self.upll_at && self.rcc[0] & 1 << 16 != 0 }
     pub fn bus_reset(&mut self) { self.bus_rst = true; self.dev_ad = 0xFF; } // 0xFF: the firmware must write 0
+    pub fn usb_state(&self) -> String { format!("dev_ad {}, txc {:02x}, rxc {:02x}, bus_rst {}, flash busy {}, ctl {:02x}, erases {}", self.dev_ad, self.txc, self.rxc, self.bus_rst, self.flash_busy(), self.ctl, self.erases) }
     fn pending(&self) -> bool { (self.txc | self.rxc) & 0x80 != 0 || self.bus_rst }
     /// One token from the host. Ok(None) = NAK or no answer.
     pub fn token(&mut self, pid: u8, addr: u8, data1: bool, data: &[u8]) -> Result<Option<Vec<u8>>, &'static str> {
@@ -223,8 +323,9 @@ impl Chip {
     /* ---- registers ---- */
     fn io_read(&mut self, a: u32, n: usize) -> R<u32> {
         Ok(match a {
+            0x4002_5400 | 0x4002_5404 => self.fmc[(a as usize & 4) / 4],
             0x4002_2000 => self.actlr,
-            0x4002_200C => self.f_stat | self.flash_busy() as u32 | ((self.ns < self.wr_until) as u32) << 1,
+            0x4002_200C => 0x9000 | self.f_stat | if self.flash_busy() { 0 } else { self.f_done } | self.shows_busy() as u32 | (self.shows_wr() as u32) << 1,
             0x4002_2010 => self.ctlr,
             0x4002_202C => (self.dbmode as u32) << 28,
             0x4002_1000..=0x4002_1037 if n == 4 => {
@@ -232,7 +333,7 @@ impl Chip {
                 let mut v = self.rcc[i];
                 if i == 0 {
                     v &= !(1 << 25 | 1 << 17 | 1 << 21);
-                    v |= ((v >> 24 & 1 != 0 && self.ns >= self.pll_at) as u32) << 25;
+                    v |= ((v >> 24 & 1 != 0 && self.ns >= self.pll_at && !self.odd.pll) as u32) << 25;
                     v |= ((v >> 16 & 1 != 0 && !self.hse_dead && self.ns >= self.hse_at) as u32) << 17;
                     v |= (self.upll_ok() as u32) << 21;
                 }
@@ -249,6 +350,10 @@ impl Chip {
                 ((self.ns - self.st_base) / if self.hclk70() { 14 } else { 40 }) as u32
             }
             AFIO_PCFR1 => self.afio & !(7 << 24), // SW_CFG is write only
+            0x4001_0004..=0x4001_0033 => self.afr[(a - 0x4001_0000) as usize / 4],
+            0x4000_3000..=0x4000_300C => 0,
+            0x4000_1C00 => ((self.ns >= self.us_free) as u32) << 7 | ((self.ns >= self.us_end) as u32) << 6,
+            0x4000_1C04..=0x4000_1C10 => self.us[(a as usize & 15) / 4],
             _ => match Chip::gpio_at(a) {
                 Some((p, 2)) => if p == 4 && self.cable { 4 } else { 0 },
                 Some((p, r)) => self.gpio[p][r],
@@ -269,7 +374,7 @@ impl Chip {
                 (1, 0xCDEF_89AB) => { self.mkey = 2; self.ctlr &= !0x8000; }
                 _ => return Err("wrong fast-mode key".into()),
             },
-            0x4002_200C => self.f_stat &= !(v & 0x30),
+            0x4002_200C => { self.f_stat &= !(v & 0x30); if v & 0x20 != 0 { self.f_done = 0; } }
             0x4002_2010 => return self.flash_ctl(v),
             0x4002_2014 => {
                 if self.ctlr & 0x80 != 0 { return Err("FLASH_ADDR while locked".into()); }
@@ -310,6 +415,53 @@ impl Chip {
             }
             0x4002_3008 => { self.clocked(0x40, "CRC")?; if v & 1 != 0 { self.crc = 0xFFFF_FFFF; } }
             0x4003_0000..=0x4003_0FFF => { self.clocked(0x800, "USBHS")?; return self.usb_write(a - 0x4003_0000, v, n); }
+            0x6000_0000 | 0x6008_0000 if self.odd.lcd != 0 => { if self.odd.lcd == 1 { self.hung = true } else { self.trap = true } }
+            0x6000_0000 | 0x6008_0000 => {
+                self.clocked(0x100, "FMC")?;
+                if self.fmc[0] != 0x8000_1001 || self.fmc[1] & 0xFF0F != 0x0202 || self.bwtr != 0x0202 { return Err("display written before its bus is set".into()); }
+                // D0 to D7, WRX, CSX, D/CX on alternate function 12, buffer on, reset released
+                for (p, m) in [(3usize, 0xC0A3u32), (4, 0x0788)] { for b in 0..16 { if m >> b & 1 != 0 {
+                    let (h, sh) = (b / 8, (b & 7) * 4);
+                    if self.gpio[p][h] >> sh & 15 != 9 || self.afr[1 + p * 2 + h] >> sh & 15 != 12 { return Err(format!("display pin P{}{} not on its bus", (b'A' + p as u8) as char, b)); }
+                } } }
+                if self.gpio[5][1] >> 16 & 0xFF != 0x11 || self.gpio[5][3] >> 12 & 3 != 2 { return Err("display buffer off or display in reset".into()); }
+                if n != 1 { return Err("display bus: one byte a write".into()); }
+                let ns = self.ns;
+                self.ns += 56; // 2 + 2 cycles of 14 ns
+                return self.lcd.put(a & 1 << 19 != 0, v as u8, ns);
+            }
+            0x4002_5400 => { self.clocked(0x100, "FMC")?; self.fmc[0] = v; }
+            0x4002_5404 => { self.clocked(0x100, "FMC")?; self.fmc[1] = v; }
+            0x4002_5504 => { self.clocked(0x100, "FMC")?; self.bwtr = v; }
+            0x4001_0004..=0x4001_0033 => { if self.rcc[7] & 1 == 0 { return Err("AFIO without its clock".into()); } self.afr[(a - 0x4001_0000) as usize / 4] = v; }
+            // USART7, transmit only: 921600 baud at the clock of the moment, one byte in the shift register, one waiting
+            0x4000_1C00..=0x4000_1C10 => {
+                if self.rcc[8] >> 7 & 1 == 0 { return Err("USART7 without its clock".into()); }
+                match a & 31 {
+                    4 => {
+                        if self.us[3] & 0x2008 != 0x2008 || self.gpio[1][0] >> 24 & 15 != 9 || self.afr[3] >> 24 & 15 != 14 { return Err("USART7 not set up or its pin not on it".into()); }
+                        let want = if self.hclk70() { 76 } else { 27 };
+                        if self.us[2] != want { return Err(format!("USART7 BRR {} at this clock, want {}", self.us[2], want)); }
+                        if self.ns < self.us_free { return Err("USART7 byte lost: the last one still waits".into()); }
+                        self.us_end = self.us_end.max(self.ns) + 10_850;
+                        self.us_free = self.us_end - 10_850;
+                        self.uart.push(v as u8 as char);
+                    }
+                    8 => self.us[2] = v,
+                    12 => self.us[3] = v,
+                    _ => return Err("USART7 register".into()),
+                }
+            }
+            0x4000_3000 => match v {
+                0x5555 => self.iw_key = true,
+                0xAAAA => { self.iw_key = false; if self.iw_at != u64::MAX { self.iw_at = self.ns + self.iw_ns(); } }
+                0xCCCC => self.iw_at = self.ns + self.iw_ns(),
+                _ => return Err("IWDG key".into()),
+            },
+            0x4000_3004 | 0x4000_3008 => {
+                if !self.iw_key { return Err("IWDG register locked".into()); }
+                if a & 4 != 0 { self.iw_pr = v & 7 } else { self.iw_rl = v & 0xFFF }
+            }
             0xE000_E048 => {
                 if v != 0xBEEF_0080 { return Err(format!("PFIC_CFGR {:08x}", v)); }
                 self.reset_req = true;
@@ -329,6 +481,8 @@ impl Chip {
                 let Some((p, r)) = Chip::gpio_at(a) else { return Err(format!("write {:08x} to register {:08x} (not modelled)", v, a)) };
                 if self.rcc[7] >> (p + 2) & 1 == 0 { return Err(format!("GPIO{} without its clock", (b'A' + p as u8) as char)); }
                 if self.pwr & 0x1C00 != 0x1C00 { return Err("pin set before the I/O supply (VIO18)".into()); }
+                if p == 5 && r == 4 && v & 1 << 13 != 0 { self.lcd.rst_at = self.ns; }
+                if p == 5 && r == 5 && v & 1 << 13 != 0 { self.lcd.rst_at = u64::MAX; self.lcd.on = false; }
                 match r { 4 => self.gpio[p][3] |= v & 0xFFFF, 5 => self.gpio[p][3] &= !v, _ => self.gpio[p][r] = v }
                 for (sp, sn) in SAFE {
                     let m = self.gpio[sp][if sn < 8 { 0 } else { 1 }] >> ((sn & 7) * 4) & 3;
@@ -338,6 +492,7 @@ impl Chip {
         }
         Ok(())
     }
+    fn iw_ns(&self) -> u64 { (self.iw_rl as u64 + 1) * (4u64 << self.iw_pr) * 25_000 } // LSI 40 kHz typical
     fn clocked(&self, bit: u32, what: &str) -> R<()> { if self.rcc[6] & bit == 0 { Err(format!("{} without its clock", what)) } else { Ok(()) } }
     fn gpio_at(a: u32) -> Option<(usize, usize)> {
         let o = a.wrapping_sub(0x4001_0800);

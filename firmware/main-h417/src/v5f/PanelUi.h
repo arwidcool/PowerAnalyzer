@@ -18,6 +18,7 @@ bool factory();   /* what the panel keeps over power off, to its defaults, and s
 void flush();     /* before a restart: what is not saved yet goes out now, saving() until it is */
 bool saving();
 bool saved();
+bool sweeping();   /* the front panel's sweep runs */
 extern const Console::Cmd cmds[];
 extern const uint8_t      kCmdCount;
 

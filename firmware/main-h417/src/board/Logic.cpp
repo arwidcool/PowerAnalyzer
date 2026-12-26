@@ -1,4 +1,5 @@
 #include "board/Logic.h"
+#include "board/UsbPd.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -70,12 +71,20 @@ struct Crit {
 
 inline uint16_t requests() { return (uint16_t)(s_tap.bus == Bus::I2c ? TIM_CC2DE | TIM_CC3DE : TIM_CC3DE); }
 
+/* ch8 is ours only while listening to I2C, else the USB-C receiver may have it (UsbPd::lendDma) */
+inline void stopB()
+{
+    if (s_tap.bus == Bus::I2c) {
+        Dma2::stop(kB);
+    }
+}
+
 void tapOff()
 {
     Crit c;
     TIM4->DMAINTENR = (uint16_t)(TIM4->DMAINTENR & ~(TIM_CC2DE | TIM_CC3DE));
     Dma2::stop(kA);
-    Dma2::stop(kB);
+    stopB();
     s_tap.on = false;
     s_ready  = false;
     s_off    = 0u;
@@ -85,7 +94,9 @@ void tapOff()
 void tapOn()
 {
     if (!s_ready) {
-        Dma2::go(kB, s_rawB, kRaw);
+        if (s_tap.bus == Bus::I2c) {
+            Dma2::go(kB, s_rawB, kRaw);
+        }
         Dma2::go(kA, s_rawA, kRaw);
         s_ready = true;
     }
@@ -140,7 +151,7 @@ void tapTask()
     if (s_tap.on && !s_tap.proven) {
         (void)inStep();
     }
-    if ((DMA2->INTFR & kTeB) != 0u) {
+    if (s_tap.bus == Bus::I2c && (DMA2->INTFR & kTeB) != 0u) {
         s_broke = kDmaErr;
     } else if (s_off >= CFG_LOGIC_SLIPS) {
         s_broke = kSlip;
@@ -161,9 +172,11 @@ PA_COLD void tapSetup(Bus b)
     GPIO_TypeDef *const port = b == Bus::Spi ? GPIOE : b == Bus::I2c ? GPIOC : GPIOA;
     /* over the display: ch1 is MEM2MEM at low and wins a tie (lower number), a request is lost at every redraw */
     Dma2::setup(kA, CFG_DMAREQ_TIM4_CH3, &port->INDR, false, true, 2u, DMA_Priority_Medium);
-    Dma2::setup(kB, CFG_DMAREQ_TIM4_CH2, &GPIOB->INDR, false, true, 2u, DMA_Priority_Medium);
+    if (b == Bus::I2c) {
+        Dma2::setup(kB, CFG_DMAREQ_TIM4_CH2, &GPIOB->INDR, false, true, 2u, DMA_Priority_Medium);
+        Dma2::ch(kB)->CFGR ^= DMA_CFGR1_PSIZE;   /* as below */
+    }
     /* port registers are read as 32 bits (RM 9.3), the low half is stored: PSIZE from 1 (16 bits) to 2 */
-    Dma2::ch(kB)->CFGR ^= DMA_CFGR1_PSIZE;
     Dma2::ch(kA)->CFGR ^= DMA_CFGR1_PSIZE | DMA_CFGR1_HTIE | DMA_CFGR1_TCIE | DMA_CFGR1_TEIE;
     TIM4->CH2CVR_32 = CFG_LOGIC_CC2_CNT;
     TIM4->CH3CVR_32 = CFG_LOGIC_CC3_CNT;
@@ -188,16 +201,32 @@ PA_COLD void off()
 {
     TIM10->DMAINTENR = (uint16_t)(TIM10->DMAINTENR & ~TIM_CC4DE);
     TIM10->CCER      = (uint16_t)(TIM10->CCER & ~TIM_CC4E);
-    Dma2::stop(kCh);
+    if (s_mode != Trig::Off) {   /* else ch4 may be the USB-C receiver's */
+        Dma2::stop(kCh);
+        (void)UsbPd::lendDma(kCh, false);
+    }
     pinAlternate(PIN_TRIG_MCU, CFG_TIM10_AF, GPIO_Mode_IN_FLOATING, GPIO_Speed_High);
     pinMode(PIN_TRIG_DIR, OUTPUT);
     digitalWrite(PIN_TRIG_DIR, HIGH);
     s_mode = Trig::Off;
 }
 
+/* ch4 from the USB-C receiver */
+PA_COLD bool trigDma()
+{
+    if (UsbPd::lendDma(kCh, true)) {
+        return true;
+    }
+    Debug::printf("  no trigger with I2C listening on USB-C power\r\n");
+    return false;
+}
+
 PA_COLD void startIn(bool rise)
 {
     off();
+    if (!trigDma()) {
+        return;
+    }
     chan4((uint16_t)(TIM_CC4S_0 | ((uint16_t)CFG_TRIG_FILTER << 12)));
     TIM10->CCER = (uint16_t)((TIM10->CCER & ~TIM_CC4P) | (rise ? 0u : TIM_CC4P));
     TIM10->INTFR = (uint16_t)~(TIM_CC4IF | TIM_CC4OF);
@@ -213,6 +242,9 @@ PA_COLD void startIn(bool rise)
 PA_COLD void startOut(uint32_t delayCnt, uint32_t widthCnt)
 {
     off();
+    if (!trigDma()) {
+        return;
+    }
     const uint32_t now = TIM10->CNT_32;
     s_t0               = now + CFG_TRIG_LEAD_CNT + delayCnt;
     s_tab              = s_t0 + widthCnt;
@@ -343,7 +375,7 @@ extern "C" void DMA2_Channel7_IRQHandler(void)
         s_tap.on = false;
         s_broke  = err ? kDmaErr : kMissed;
         Dma2::stop(kA);
-        Dma2::stop(kB);
+        stopB();
     }
 }
 
@@ -449,8 +481,15 @@ PA_COLD void listen(Bus b)
         return;
     }
     tapOff();
+    if (s_tap.bus == Bus::I2c) {
+        (void)UsbPd::lendDma(kB, false);
+    }
     s_tap.bus = Bus::Off;
     s_broke   = 0u;
+    if (b == Bus::I2c && !UsbPd::lendDma(kB, true)) {
+        Debug::printf("  no I2C listening with the trigger on USB-C power\r\n");
+        return;
+    }
     if (b != Bus::Off) {
         tapSetup(b);
         s_starts = s_breaks = s_with = s_without = 0u;

@@ -9,7 +9,6 @@
 //!                 [--date D] [--runner <pa-patch>] --out <file>
 //!   pa-patch sign --key <file> <file>                prints the signature of a file (app.json)
 //!   pa-patch pubkey <key file>                       the public half of a key file, and whether this build trusts it (key backup check)
-//!   pa-patch firmware --build B --main <bin> --display <bin> --key <file> --out <file.pafw>   a signed firmware file
 //!   pa-patch keygen <file>                           a new private key, prints the public half
 use pa_update::patch::PatchError;
 use pa_update::patch::{self, Manifest};
@@ -293,13 +292,6 @@ fn read_key(path: &str) -> Result<String, PatchError> {
 fn main_inner(args: &[String]) -> Result<bool, PatchError> {
     let own = std::env::current_exe().map_err(|e| e.to_string())?;
     match args.first().map(String::as_str) {
-        Some("firmware") => {
-            let bin = |n: &str| -> Result<Vec<u8>, PatchError> { let p = need(args, n)?; std::fs::read(&p).map_err(|e| format!("{p}: {e}").into()) };
-            let key = read_key(&need(args, "--key")?)?;
-            let out = need(args, "--out")?;
-            let f = pa_update::fwfile::make(&need(args, "--build")?, &bin("--main")?, &bin("--display")?, key.trim(), Path::new(&out))?;
-            println!("{out}: firmware {}, {} images", f.build, f.images.len());
-        }
         Some("keygen") => {
             let path = args.get(1).ok_or("keygen <file>")?;
             if Path::new(path).exists() {

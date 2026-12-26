@@ -267,3 +267,4 @@
 @media (max-width:1500px) { .monl { display:none; } }
 /* The hint at the edge strip only where it fits whole. */
 @media (max-width: 1500px) { .dock.rail.b .rr { display: none; } }
+@media (max-width: 1340px) { .ibar .rngb .qlab { gap: 8px; } .ibar .rngb .vin { margin: 0; font-size: 12px; } .ibar > .blk.rngb { flex-basis: 330px; } .ibar .rngb .rlamps { flex: 1 1 0; min-width: 0; } }

@@ -1,3 +1,4 @@
+#include "board/OutputSeq.h"
 #include "board/Ovp.h"
 #include "system/Fmt.h"
 
@@ -120,7 +121,9 @@ void onSample(bool ok, uint8_t, uint16_t code, void *)
 
 /* The set limit protects what is on the posts. The zero sweep goes to 13 V with the relay open: the board's own limit
  * counts then, else a 6 V limit kept over a restart trips at every start [V] 26.494. Asked at every check, nothing to put back. */
-uint32_t limitNow() { return (ZeroSweep::running() && !Relay::k1Closed()) || CurCal::posts() ? (uint32_t)CFG_OVP_LIMIT_MAX_MV : s_limitMv; }
+/* OUTP ON during the sweep: its LDO still stands at up to 13 V, K1 is open and closes only near 0. A 4.5 V limit tripped at 10 V [V] 26.949. */
+bool sweepLeft() { return !Relay::k1Closed() && (ZeroSweep::running() || OutputSeq::state() == OutputSeq::St::Down); }
+uint32_t limitNow() { return sweepLeft() || CurCal::posts() ? (uint32_t)CFG_OVP_LIMIT_MAX_MV : s_limitMv; }
 
 void check(uint16_t code, uint16_t last, uint8_t seen)
 {

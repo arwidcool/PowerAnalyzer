@@ -42,7 +42,7 @@ def use_map(root):
                          (size, start - m["BOOT_V3F_ADDR"]))
     doc = text("DATA", "MEMORY_MAP.md")
     for want in ("| Flash, V5F image | 0x%X-0x%X | %d KB |" % (start, start + size - 1, size // 1024),
-                 "| Flash, unassigned | 0x%X-0xEFFFF | %d KB |" % (start + size, (0xF0000 - start - size) // 1024)):
+                 "| Flash, firmware update | 0x%X-0xEFFFF | %d KB |" % (start + size, (0xF0000 - start - size) // 1024)):
         if want not in doc:
             FLASH_BAD.append("DATA/MEMORY_MAP.md section 2 has no row '%s', from include/boot_map.h" % want)
 
@@ -157,7 +157,7 @@ def chip_summary(v3f_elf, v5f_elf):
     row("Shared SRAM", 512 * 1024, used_in(a, sh) + used_in(b, sh), note="V3F code+data, mailbox, retain")
     fl = (0x00000000, 960 * 1024)
     row("Flash", 960 * 1024, used_in(a, fl, True) + used_in(b, fl, True),
-        note="slow, storage; 0x%X-0xEFFFF unassigned" % sum(CORES["v5f"]["flash"]))
+        note="slow, storage; 0x%X-0xEFFFF: firmware update" % sum(CORES["v5f"]["flash"]))
     row("Update loader", 8 * 1024, loader_bytes(v3f_elf), LIMIT_PCT, "USB 2.0, src/loader, runs before both images")
     total = 896 * 1024
     ram = sum(used_in(x, r) for x, r in ((b, (0x200A0000, 128 * 1024)), (b, (0x200C0000, 256 * 1024)),

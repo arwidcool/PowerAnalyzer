@@ -20,7 +20,7 @@
 /* Record: 4 words at BOOT_RECORD_ADDR, written last, after the firmware's CRC matched. */
 #define BOOT_RECORD_MAGIC   0x31504E50u   /* "PNP1" */
 
-/* Request: BKP DATAR3 (DATAR1 = PWR_HOLD, DATAR2 = RTC valid). The firmware sets it and resets; the loader clears it. */
+/* Request: BKP DATAR3 (DATAR1 = PWR_HOLD, DATAR2 = RTC valid, DATAR4 to DATAR10 = resume_rule.h). The firmware sets it and resets; the loader clears it. */
 #define BOOT_REQ_MAGIC      0x0000B007u
 
 #define BOOT_IDLE_MS        30000u        /* update mode, valid firmware, no frame this long: start the firmware */

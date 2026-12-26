@@ -58,9 +58,18 @@ bool status(Status &s);   /* false = none since the link came up */
 /** PANEL.BIN from the SD card to the panel through its loader. false = one is running. Progress on the console. */
 bool update(bool badCrc = false);   /* badCrc: test, START carries a wrong CRC32 and the loader must refuse it at END */
 bool updating();
+uint8_t updateState(const char *&why, uint8_t &pct);   /* of the last one: 0 runs, 1 done, 2 failed */
+void version(char out[8]);   /* the panel's firmware, "0.1"; "" while it is silent */
 void factory();   /* the panel's saved settings to their defaults; saved by task() */
 bool saving();    /* ... not handed to the store yet */
 bool saved();     /* the last save went through */
+
+/** Power delivery on USB power: a cut is coming, the panel is to switch us on again (frame RESUME, front panel
+ *  include/resume_rule.h). Asked for: false = our own Hard Reset, true = the charger's. Our own waits for Armed. */
+enum class Resume : uint8_t { Idle, Asked, Armed, TooSoon, Refused, NoAnswer };
+void   resumeArm(bool chargers);
+void   resumeForget();
+Resume resume();
 
 void keyTest(uint8_t kind, uint8_t id, int8_t val);   /* as if the panel had sent it ('ui key') */
 extern const Console::Cmd cmds[];

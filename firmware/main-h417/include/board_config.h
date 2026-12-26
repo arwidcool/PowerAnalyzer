@@ -145,6 +145,8 @@
  * The 470 R takes about 115 mW of its 250 mW; a higher duty burns it. */
 #define CFG_PUMP_DUTY_PCT          (CFG_ACQ_FIVE ? 32u : 16u)   /* five: the same 320 ns pulse, twice as often */
 #define CFG_PUMP_START_MIN_MV    7000u  /* with the LDO off: at boot and before EN_COS, the pump must reach this */
+#define CFG_PUMP_AGAIN_MS         500u  /* the start check runs again once the input was good for this long */
+#define CFG_PUMP_POLL_MS            5u
 #define CFG_PUMP_TEST_MS           50u  /* boot: up within this, the pump charges its capacitors */
 #define CFG_PUMP_LOW_MS             2u  /* output on, under OUT+ + CFG_PUMP_K1_MIN_MV this long: output off. It stays 9 V over in ramps and range changes [V] */
 #define CFG_PUMP_PHASE_NS           600u  /* pump period time at a current sample, 200 ns after the pulse (HW-26 26.17); 'pump phase' tries others */
@@ -345,6 +347,8 @@
 #define CFG_ADC_TCYC_US             2u  /* CNV high to next frame: tCONV 668 ns, at 1 us micros() resolution */
 #define CFG_ADC_CHANNELS            8u
 #define CFG_ADC_BITS               16u  /* full scale = +2.5_VREF on REFIN, buffered */
+#define CFG_ADC_CH_INA_MID          1u
+#define CFG_ADC_CH_INA_HIGH         2u
 #define CFG_ADC_CH_LDO_VOLT         3u
 #define CFG_ADC_CH_PSU              4u
 #define CFG_ADC_BOOT_BUDGET_MS      5u
@@ -678,6 +682,7 @@
 #define CFG_LIMOFF_MAX_MS       10000u
 
 #define CFG_SUPPLY_LOW_MV       17000u   /* 24 V input under this with the buck on: fault [I] buck needs 15.8 V + dropout */
+#define CFG_SUPPLY_HIGH_MV      25500u   /* shown red over this: 24 V + 5 % and a bit, as the front panel's CFG_IN_GOOD_MAX_MV */
 #define CFG_SUPPLY_HYST_MV        500u   /* back above LOW + this: re-armed */
 #define CFG_SUPPLY_PERIOD_MS       10u   /* TPC51701 read: each one takes an OUT+ sample from OVP. PA6 (RailMon) watches all the time */
 #define CFG_SUPPLY_RAIL_MS          2u   /* PA6 under CFG_SUPPLY_LOW_MV this long: fault. Over the dip of a load step [I] */
@@ -966,6 +971,8 @@
 #define CFG_PANEL_UPD_POLL_MS        20u   /* file state in the mailbox: shared SRAM is never polled faster */
 #define CFG_PANEL_UPD_CRC_WORDS      64u   /* image CRC32: words per main-loop pass */
 #define CFG_PANEL_UPD_LINE_BYTES   4096u   /* one progress line per this many bytes */
+#define CFG_PANEL_RESUME_MS          50u  /* RESUME not answered by then: again */
+#define CFG_PANEL_RESUME_TRIES        3u
 #define CFG_PANEL_HELLO_MS          500u   /* HELLO period while no panel answers */
 #define CFG_PANEL_PING_MS          1000u   /* PING period while up */
 #define CFG_PANEL_LOST_MS          3000u   /* no frame for this long: link down, FAULT_PANEL */
@@ -1000,14 +1007,15 @@
 #define CFG_LOGIC_SLIPS               2u   /* the count is off this many looks in a row: out of step */
 
 /* ============================================================ */
-/*  S15-PD / F18 board/UsbPd - USB-C PD sink, 21 V 3 A only      */
+/*  S15-PD / F18 board/UsbPd - USB-C PD sink, 21 or 20 V at 3 A  */
 /*  On-chip USBPD (RM ch. 24), CC1 PB3 / CC2 PB4 AF4 (DS Table   */
-/*  2-2-17). TIM6 one-shot times the GoodCRC reply. Owner lock   */
-/*  2026-11-14: any other offer is refused, output stays off.    */
+/*  2-2-17). Owner 2026-12-26: 21 V fixed, 21 V PPS, 20 V fixed,  */
+/*  3 A each. Any other offer is refused, output stays off.      */
 /*  reports/S15-usbpd-report.md                                  */
 /* ============================================================ */
-#define CFG_PD_MV                 21000u  /* the one contract voltage (locked) */
-#define CFG_PD_MA                  3000u  /* the one contract current (locked) */
+#define CFG_PD_MV                 21000u  /* first choice, fixed or PPS */
+#define CFG_PD_LOW_MV             20000u  /* second, fixed (owner 2026-12-26) */
+#define CFG_PD_MA                  3000u  /* never less */
 #define CFG_PD_5V_MA                500u  /* refusal: vSafe5V request with Capability Mismatch, MCU only */
 #define CFG_PD_CC_AF                  4u  /* PB3 = CC1, PB4 = CC2, AF4 (DS Table 2-2-17) */
 #define CFG_PD_BIT_HZ            300000u  /* BMC 300 kbps (PD spec fBitRate 270-330 k) */
@@ -1024,18 +1032,48 @@
 #define CFG_PD_GC_WAIT_US          1100u  /* tReceive 0.9-1.1 ms: no GoodCRC by then, retry */
 #define CFG_PD_TX_MAX_US           5000u  /* longest SPR message is about 1.3 ms on the wire: no TX_END by then, PHY reset */
 #define CFG_PD_RETRIES                2u  /* nRetryCount (PD3) */
+/* The chip's PD receiver never gets a byte at HCLK 200 MHz, at 100 it does, WCH's example runs at 120 (26.973 to 26.976). So over
+ * 120 MHz TIM6 and DMA2 ch8 or ch4 sample the comparator and board/PdSoftRx.h decodes. Sending stays with the chip. */
+#define CFG_PD_SOFT_RX  (CFG_HCLK_HZ > 120000000u)
+#ifndef CFG_PDRX_HZ
+#define CFG_PDRX_HZ             3333333u  /* 5 samples in half a bit. 2.5 MHz loses messages at 330 kbit/s, 4 MHz gains nothing (pdrx_test) */
+#define CFG_PDRX_GLITCH               2u  /* so many samples are no edge */
+#endif
+#define CFG_PDRX_RING               256u  /* 16 bits each: an interrupt every 38 us */
+#define CFG_PDRX_GC_SAMPLES          95u  /* GoodCRC not before this many samples after a message: 28 us (tInterFrameGap 25), by the next interrupt */
+#define CFG_DMAREQ_TIM6_UP          122u  /* RM Table 10-2 */
+#define CFG_PD_DUP_US             10000u  /* the same header again this soon is a retry: nRetryCount tries are 4 ms apart at most */
+#define CFG_PD_BUSY_US             8000u  /* our message waits this long for a free line, then it goes */
+#define CFG_PD_STALL_MS              10u  /* main loop held longer: the first offer gets no GoodCRC, its Request would miss 24 ms */
+#define CFG_PD_TRACE                 32u  /* `pd log`: the first half after the plug, and the newest half */
 #define CFG_PD_CC_POLL_MS             1u  /* CC comparators, debounced 10 ms and more by the PD standard */
-#define CFG_PD_ATTACH_MS            150u  /* tCCDebounce 100-200 ms */
+#define CFG_PD_ATTACH_MS            120u  /* tCCDebounce 100-200 ms */
+#define CFG_PD_ATTACH_USB_MS         20u  /* on USB power alone the plug was in long before the start: no time to lose */
+#define CFG_PD_CC_LOW_MS              5u  /* messages pull CC low for us: gone only when low this long */
 #define CFG_PD_DETACH_MS             20u  /* tPDDebounce 10-20 ms, CC low the whole time */
+#define CFG_PD_CMP_US                20u  /* the comparator settles before another level is read (WCH waits 2 us) */
 #define CFG_PD_CC_QUIET_MS            2u  /* comparator level moved only this long after bus traffic */
 #define CFG_PD_WAIT_CAPS_MS         620u  /* tTypeCSinkWaitCap 310-620 ms */
-#define CFG_PD_SENDER_RESP_MS        30u  /* tSenderResponse 24-30 ms */
-#define CFG_PD_PS_TRANS_MS          550u  /* tPSTransition 450-550 ms (SPR) */
-#define CFG_PD_SINK_REQ_MS          100u  /* tSinkRequest after Wait */
+#define CFG_PD_SENDER_RESP_MS       100u  /* tSenderResponse 24-33 ms, and slow chargers: we do not cut them off (Linux waits 60) */
+#define CFG_PD_PS_TRANS_MS          700u  /* tPSTransition 450-550 ms, same reason */
+#define CFG_PD_SINK_REQ_MS          120u  /* tSinkRequest 100 ms at least, after Wait */
 #define CFG_PD_HR_RECOVER_MS       3000u  /* after a Hard Reset: VBUS off, back on, caps again */
-#define CFG_PD_RESETS                 2u  /* nHardResetCount; Soft_Reset tries on USB power alone */
-#define CFG_PD_PPS_REFRESH_MS      8000u  /* PPS request repeated within tPPSTimeout 10 s */
-#define CFG_PD_PPS_TXNG_MAX_MS     1500u  /* PD3: SinkTxNG holds the refresh at most this long */
+#define CFG_PD_RESETS                 2u  /* nHardResetCount */
+#define CFG_PD_STAND_MS              40u  /* restarted under a contract: listen this long, then Soft_Reset */
+#define CFG_PD_STAND_TRIES            6u  /* Soft_Reset and Get_Source_Cap in turn, about 2 s, before it is reported */
+#define CFG_PD_REQ_ROUNDS             2u  /* a Request without GoodCRC: this many rounds of tries more, all within 15 ms */
+#define CFG_PD_FAILS                  3u  /* a contract in place is given up after this many failed requests in a row */
+#define CFG_PD_AGAIN_MS             300u  /* and tried again after this */
+#define CFG_PD_WAITS                 10u  /* Wait this often in a row: 5 V for now */
+#define CFG_PD_REJECT_MS           1000u  /* 21 or 20 V asked for again after a Reject */
+#define CFG_PD_REJECT_SLOW_MS     30000u  /* later on */
+#define CFG_PD_FAST_TRIES             4u
+#define CFG_PD_SLOW_MS            10000u  /* a charger that went silent: asked again this often */
+#define CFG_PD_PPS_REFRESH_MS      5000u  /* PPS request repeated, 10 s at most (tPPSRequest) */
+#define CFG_PD_PPS_TXNG_MAX_MS     1500u  /* PD3: SinkTxNG holds our message at most this long */
+#define CFG_PD_CHUNK_NS_MS           45u  /* tChunkingNotSupported 40-50 ms */
+#define CFG_PD_QUIET                  3u  /* USB power, so many listening times without a word: Hard Reset once, if the panel brings us back */
+#define CFG_PD_ARM_MS               500u  /* the panel's answer by then */
 /* S14 EEPROM, calibration and settings store (BL24C32 on I2C4, board/Eeprom, Store, Cal, Settings) */
 #define CFG_EEPROM_PAGE              32u
 #define CFG_EEPROM_BYTES           4096u
@@ -1128,6 +1166,9 @@
 #define CFG_DISTURB_OUT_MAX_UV     2500u   /* a step: not judged */
 #define CFG_DISTURB_IN_UV          1200u   /* the 24 V input, over the same time. Normal 500 to 800, disturbed 1700 to 2200 */
 #define CFG_DISTURB_IN_MIN           50u   /* samples of it, one every 10 ms */
+#define CFG_DISTURB_DEV_X4            8u   /* the current pin moves over 2 times what OUT+ does: the device pulses. In the state 1.0 to 1.4, Field Unit 4 and more */
+#define CFG_DISTURB_DEV_MIN          50u   /* samples of that pin in the block */
+#define CFG_DISTURB_DEV_BACK          8u   /* such a block takes back this many of the run */
 #define CFG_DISTURB_FOUND_N  (1000u * CFG_DISTURB_BLOCK)   /* OUT+ samples: 1 s */
 #define CFG_DISTURB_GONE_N  (10000u * CFG_DISTURB_BLOCK)   /* 10 s without it: the fault goes */
 /* start-up zero sweep, K1 open: level and slope of LOW's own current (board/ZeroLine.h) */
@@ -1371,6 +1412,16 @@
 #define CFG_WEB_STORE_QUEUE           6u  /* card buffer turn places: 4 connections, the update, one spare */
 #define CFG_WEB_HDR_MS             5000u  /* a request's header lines must be complete this long after its first byte */
 #define CFG_WEB_HOLD_MS             300u  /* a file send that cannot go on this long gives the card buffer back */
+/* firmware update (net/FwUpdate) */
+#define CFG_FW_BOARD        "SMU-MAIN-V1"  /* in the .pafw head: tools/fw_file.py BOARD */
+#define CFG_FW_SUM_PASS            1024u  /* bytes summed (SHA-256 and CRC32) per task() pass: about 0.1 ms [I] */
+#define CFG_FW_SHOW_MS             1500u  /* the page and the display show the restart before it comes */
+#define CFG_FW_TRIAL_MS           10000u  /* a new firmware is good after this long without a complaint */
+#define CFG_FW_WELL_MS            30000u  /* ... and is not after this long with one */
+#define CFG_FW_PANEL_MS            5000u  /* the display core frees the clip ring for PANEL.BIN */
+#define CFG_FW_END_MS              5000u  /* "Firmware updated" or "Update failed" on the display */
+#define CFG_FW_STATUS               560u  /* GET /api/fw */
+
 #define CFG_WEB_STALL_MS          10000u  /* a connection that takes nothing we send this long: dropped */
 /* Output on and off as one step (board/OutputSeq), for SCPI */
 #define CFG_OUTSEQ_TIMEOUT_MS      5000u  /* from OUTP ON to K1 closed [I] */

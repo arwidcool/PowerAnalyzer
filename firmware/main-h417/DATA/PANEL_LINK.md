@@ -37,6 +37,7 @@ H417 HELLO arrives (power spec, rev 5.4). The H417 receiver sees that as a break
 | 0x05 | RTC_GET | (none) | Panel answers RTC |
 | 0x06 | STATE | s | 1 instrument good (POWER LED green), 2 going down, 3 fault |
 | 0x07 | PING | (none) | Every 1 s while up. Panel answers PONG |
+| 0x0E | RESUME | op | Section 11. 0 forget, 1 our Hard Reset comes, 2 the charger's came. Sent before everything else |
 
 LED state byte: high nibble mode, low nibble colour. Mode: 0 off, 1 steady, 2 blink slow (1 Hz), 3 blink fast (4 Hz),
 4 pulse (breathing). Colour: 0 white, 1 red, 2 green, 3 blue, 4 yellow, 5 cyan, 6 magenta, 7 orange, 8-15 reserved.
@@ -53,6 +54,7 @@ its power state and STATE).
 | 0x84 | POWER | kind | POWER key: 1 short press, 2 long press, 3 release. The V203 does the on/off itself; this is for the UI |
 | 0x85 | RTC | valid, epoch u32 | Answer to RTC_GET. valid 0 = clock never set (epoch ignored) |
 | 0x87 | PONG | uptime_ms u32 | Answer to PING |
+| 0x8E | RESUME | answer | 0 forgotten, 1 armed, 2 too soon, 3 clock not running, 4 off |
 
 Key ids: SOFT1..SOFT5 = 0..4 (bottom row), SIDE1..SIDE3 = 5..7 (right side), ENC push = 8, OUTPUT = 9, `.` = 10,
 DEL = 11, ENTER = 12, digit d = 16 + d. The matrix debounce, long press (default 600 ms) and repeat are the V203's.
@@ -129,3 +131,17 @@ panel then waits in its loader: run `panel update` again. `panel update badcrc` 
 loader must refuse it at END (test).
 
 Open: `PANEL.BIN` has no check of its own. A file damaged on the card is sent with a CRC32 that matches it.
+
+## 11. On again after a USB-C Hard Reset (12-26)
+
+On USB power a PD Hard Reset takes VBUS away from both boards for about 1 s. The rule: `front-panel-v203/include/resume_rule.h`.
+
+1. RESUME 1 or 2: the panel writes the RTC second to BKP DATAR4 to DATAR7 and answers armed. Only then does the H417 send its own
+   Hard Reset. No answer after 3 tries of 50 ms, or another answer: no Hard Reset, the instrument stays on, on 5 V.
+2. At a POWER-ON reset with a mark at most 4 s old the panel switches on by itself once the input is there. Any other cut: off.
+   The mark goes at every start, at switch-off, and after 4 s without a cut.
+3. BKP DATAR8 to DATAR10 hold the second and the count of such starts. Our own reset within 60 s of the last one: too soon. The
+   charger's own: 3 in a row.
+
+A new type, not a new STATE value: the H417 needs an answer. An older panel ignores it and does not answer, so nothing is reset.
+An older H417 never sends it.

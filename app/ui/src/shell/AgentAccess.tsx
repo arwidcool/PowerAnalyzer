@@ -29,7 +29,7 @@ export function AgentAccess() {
         {m === 'control' && <p class="mut">Control ends when the agent leaves or the app closes.</p>}
         {agentError.value && <p class="bad" role="alert">{agentError.value}</p>}
         <div class="lab">Add to your agent</div>
-        <div class="cmd"><input class="input" readOnly value={cmd || (no ? 'poweranalyzer mcp' : err)} disabled={!cmd} aria-label="Command" title={cmd || undefined} onFocus={e => (e.target as HTMLInputElement).select()} />
+        <div class="cmd"><input class="input" readOnly value={cmd || (no ? 'poweranalyzer mcp' : err)} disabled={!cmd} aria-label="Command" title={cmd || no || err || undefined} onFocus={e => (e.target as HTMLInputElement).select()} />
           <button class="btn2" disabled={!cmd} title={no} onClick={() => void copyText(cmd).then(ok => ok && showToast('Copied.', 1500, { kind: 'ok' }))}>Copy</button></div>
         <div class="lab">Connected</div>
         <div class="who">{a ? <><span class="dot"></span>{a.name}<span class="mut">since {a.since.toTimeString().slice(0, 5)}</span><button class="btn2" onClick={dropAgent}>Disconnect</button></> : <span class="mut">Nobody.</span>}</div>

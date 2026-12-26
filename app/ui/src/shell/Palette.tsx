@@ -9,7 +9,7 @@ const RECENT = 'pa.palRecent';
 function recentIds(): string[] { try { const v = JSON.parse(localStorage.getItem(RECENT) || '[]'); return Array.isArray(v) ? v.map(String).slice(0, 5) : []; } catch { return []; } }
 function remember(id: string) { try { localStorage.setItem(RECENT, JSON.stringify([id, ...recentIds().filter(x => x !== id)].slice(0, 5))); } catch { /* session only */ } }
 
-interface Item { id: string; label: string; path: string; hotkey?: string; disabled: boolean; run: () => void }
+interface Item { id: string; label: string; path: string; hotkey?: string; disabled: boolean; why?: string; run: () => void }
 
 export function Palette() {
   commandsVersion.value;
@@ -26,9 +26,9 @@ export function Palette() {
       .map(c => {
         const p = c.menuPath?.split('/') ?? [];
         const label = p.length >= 3 ? `${p[1]}: ${c.label}` : c.label;
-        const dis = !!c.enabled && !c.enabled();
-        return { id: c.id, label, path: p[0] ?? '', hotkey: c.hotkey?.split(' / ')[0], disabled: dis,
-          run: () => { if (dis) showToast(c.disabledHint || c.disabledTitle?.() || 'Not available now.', 3500); else runCommand(c.id); } };
+        const dis = !!c.enabled && !c.enabled(), why = dis ? c.disabledHint || c.disabledTitle?.() || 'Not available now.' : undefined;
+        return { id: c.id, label, path: p[0] ?? '', hotkey: c.hotkey?.split(' / ')[0], disabled: dis, why,
+          run: () => { if (dis) showToast(why!, 3500); else runCommand(c.id); } };
       });
     if (!q.trim()) {
       const rest = cmds.filter(c => !recent.includes(c.id));
@@ -55,7 +55,7 @@ export function Palette() {
             }} />
           <ul ref={list} role="listbox">
             {items.map((it, i) => (
-              <li key={it.id} role="option" aria-selected={i === sel} aria-disabled={it.disabled || undefined}
+              <li key={it.id} role="option" aria-selected={i === sel} aria-disabled={it.disabled || undefined} title={it.why}
                 class={(i === sel ? 'on' : '') + (it.disabled ? ' dis' : '')} onMouseMove={() => setSel(i)} onClick={() => go(i)}>
                 <span class="lab">{it.label}</span><span class="path">{it.path}</span>{it.hotkey ? <kbd>{it.hotkey}</kbd> : <span />}
               </li>

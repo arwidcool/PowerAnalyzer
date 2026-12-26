@@ -23,7 +23,7 @@ import usb_test as usb
 M = image_pack.M
 GUID_STR = "{B0260B3B-04A1-48AE-B911-2C41ABCFE3C2}"
 BUILD = "D:/pio-build/PowerAnalyzer-main-h417/main_v3f/firmware.pau"
-INFO = struct.Struct("<8I32s")
+INFO = struct.Struct("<8I24s2I")   # protocol 1: the version text goes on over the last two words
 PAGE = M["BOOT_PAGE_BYTES"]
 
 
@@ -116,10 +116,11 @@ def wait_loader(seconds):
 
 def info(b):
     f = INFO.unpack(b.control(0xC0, M["BOOT_USB_INFO"], 0, length=INFO.size))
-    if f[0] != M["BOOT_REC_MAGIC"] or f[1] != M["BOOT_USB_PROTO"]:
+    if f[0] != M["BOOT_REC_MAGIC"] or f[1] not in (1, M["BOOT_USB_PROTO"]):
         sys.exit("this loader speaks protocol %d, the tool %d" % (f[1], M["BOOT_USB_PROTO"]))
-    return {"ok": bool(f[2]), "erase": f[3], "first": f[4], "end": f[5], "flags": f[7],
-            "version": f[8].split(b"\0")[0].decode("ascii", "replace")}
+    text = f[8] if f[1] > 1 else f[8] + struct.pack("<2I", *f[9:])
+    return {"proto": f[1], "loader": f[9] if f[1] > 1 else 1, "second": f[1] > 1 and f[10] == 1, "ok": bool(f[2]), "erase": f[3], "first": f[4], "end": f[5], "flags": f[7],
+            "version": text.split(b"\0")[0].decode("ascii", "replace")}
 
 
 def load(path):
@@ -160,7 +161,7 @@ def write(b, path):
             out("%3d %%" % (n * 100 // len(order)))
         b.control(0x40, M["BOOT_USB_WRITE"], a // PAGE, pages[a])
     i = info(b)
-    if not i["ok"] or i["version"] != version[:31]:
+    if not i["ok"] or i["version"] != version[:23 if i["proto"] > 1 else 31]:
         sys.exit("FAILED: the board does not accept the new firmware. Run the tool again")
     b.control(0x40, M["BOOT_USB_START"], 0)
     out("100 %%, checked, %s started, %.1f s" % (version, time.monotonic() - t))

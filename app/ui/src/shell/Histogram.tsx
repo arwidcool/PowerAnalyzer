@@ -7,7 +7,7 @@ import { signal } from '@preact/signals';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { fromRaw, empty, add, PER_DEC, LO_DEC, NB, type Hist } from '@/engine/hist';
 import { coreHist } from '@/engine/live/client';
-import { nowS, SPS, RAW_KEEP, RAW_HOLD } from '@/state/stream';
+import { nowS, SPS, RAW_KEEP, rawStart } from '@/state/stream';
 import type { Tab } from '@/state/capture';
 import { themeId } from '@/state/ui';
 import { css, prep, fontTick, useCanvasSize } from './plot';
@@ -22,8 +22,8 @@ export const histView = signal<'count' | 'above'>('count');
 
 /** Live: the raw stream bytes held for the window (the last RAW_KEEP seconds at most). */
 export async function liveHist(t0: number, t1: number): Promise<Hist> {
-  const now = nowS(), from = Math.max(t0, now - RAW_HOLD, Math.min(now, t1) - RAW_KEEP);
-  if (t1 <= from) return empty(`Raw samples are kept for the last ${RAW_HOLD} s only.`, t0, t1);
+  const now = nowS(), from = Math.max(t0, rawStart(), Math.min(now, t1) - RAW_KEEP);
+  if (t1 <= from) return empty('The raw samples of this part are gone.', t0, t1);
   const h = await coreHist(from, t1);
   if (!h) return empty('No raw samples yet.', t0, t1);
   if (from > t0 + 1e-9) h.note = `Counted: the last ${(Math.min(now, t1) - from).toFixed(0)} s.`;

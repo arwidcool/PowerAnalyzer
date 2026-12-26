@@ -52,6 +52,8 @@ rem   sdcard_test   SD block writes on a model of the controller: every block se
 rem   batt_test     battery emulation: charge counting, and the resistance loop on a model of the output, every load
 rem   seq_test      sequence run: every step, tick by tick
 rem   limit_test    at the current limit: hold, fold back, turn off, on a model of the output with and without Q13 (board/LimitLogic.h)
+rem   pd_test       USB-C PD sink (board/PdPolicy) against 82 kinds of chargers, lost messages, an hour of PPS
+rem   pdrx_test     USB-C PD receiver in software (board/PdSoftRx) on made-up waveforms
 rem   mode_test     the real board/SourceMode and board/OutputSeq on a modelled board: protections, output off, ceilings
 setlocal
 set VS=C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools
@@ -123,13 +125,17 @@ cl %CF% /DPA_HCLK_200=0 test\clock_test.cpp /Fe:%OUT%\clock_test_100.exe || exit
 %OUT%\gfx_test.exe || exit /b 1
 %OUT%\clock_test.exe || exit /b 1
 %OUT%\clock_test_100.exe || exit /b 1
-cl %CF% /O2 test\web_test.cpp src\net\Hash.cpp src\net\WebStore.cpp src\net\WebUpdate.cpp src\net\HttpParse.cpp src\v3f\FatW.cpp src\v3f\Fat32.cpp /Fe:%OUT%\web_test.exe || exit /b 1
+cl %CF% /O2 test\web_test.cpp src\net\Hash.cpp src\net\WebStore.cpp src\net\WebUpdate.cpp src\net\FwUpdate.cpp src\net\HttpParse.cpp src\v3f\FatW.cpp src\v3f\Fat32.cpp /Fe:%OUT%\web_test.exe || exit /b 1
+cl %CF% /O2 /I pc /I src\display test\updscreen_test.cpp src\display\UpdateScreen.cpp src\display\Home.cpp src\display\Gfx.cpp src\display\FontPack.cpp src\display\Shot.cpp pc\png_write.cpp /Fe:%OUT%\updscreen_test.exe || exit /b 1
+%OUT%\updscreen_test.exe sdcard\FONTS.BIN %OUT% || exit /b 1
+cl %CF% /O2 test\fwupdate_test.cpp src\net\FwUpdate.cpp src\net\Hash.cpp src\net\WebStore.cpp /Fe:%OUT%\fwupdate_test.exe || exit /b 1
+rem fwupdate_test needs a real update file: tools\loader_test.sh makes one and runs it
 %OUT%\web_test.exe || exit /b 1
 cl %CF% /O2 test\webguard_test.cpp /Fe:%OUT%\webguard_test.exe || exit /b 1
 %OUT%\webguard_test.exe || exit /b 1
 cl /I test\stub\sdio %CF% test\sdio_test.cpp /Fe:%OUT%\sdio_test.exe || exit /b 1
 %OUT%\sdio_test.exe || exit /b 1
-cl /I test\stub\sdio %CF% /O2 test\sdwrite_test.cpp src\net\Hash.cpp src\net\WebStore.cpp src\net\WebUpdate.cpp src\net\HttpParse.cpp src\v3f\FatW.cpp src\v3f\Fat32.cpp /Fe:%OUT%\sdwrite_test.exe || exit /b 1
+cl /I test\stub\sdio %CF% /O2 test\sdwrite_test.cpp src\net\Hash.cpp src\net\WebStore.cpp src\net\WebUpdate.cpp src\net\FwUpdate.cpp src\net\HttpParse.cpp src\v3f\FatW.cpp src\v3f\Fat32.cpp /Fe:%OUT%\sdwrite_test.exe || exit /b 1
 %OUT%\sdwrite_test.exe || exit /b 1
 cl /I test\stub\sdmmc %CF% test\sdcard_test.cpp /Fe:%OUT%\sdcard_test.exe || exit /b 1
 %OUT%\sdcard_test.exe || exit /b 1
@@ -163,4 +169,8 @@ cl %CF% /O2 test\watch_test.cpp /Fe:%OUT%\watch_test.exe || exit /b 1
 %OUT%\watch_test.exe || exit /b 1
 cl %CF% /O2 test\limit_test.cpp /Fe:%OUT%\limit_test.exe || exit /b 1
 %OUT%\limit_test.exe || exit /b 1
+cl %CF% /O2 test\pd_test.cpp /Fe:%OUT%\pd_test.exe || exit /b 1
+%OUT%\pd_test.exe || exit /b 1
+cl %CF% /O2 test\pdrx_test.cpp /Fe:%OUT%\pdrx_test.exe || exit /b 1
+%OUT%\pdrx_test.exe || exit /b 1
 echo HOST TESTS PASS

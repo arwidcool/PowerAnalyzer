@@ -182,9 +182,12 @@ void Backlight::set(uint8_t) {}
 void Buzzer::tone(uint16_t, uint16_t) {} void Buzzer::volume(uint8_t) {} bool Buzzer::jingle(uint8_t) { return true; }
 bool Fan::tempC10(int16_t &) { return false; } uint32_t Fan::rpm() { return 0u; } bool Fan::stalled() { return false; }
 uint8_t Fan::duty() { return 0u; } void Fan::mode(uint8_t) {}
-bool Rtc::valid() { return true; } uint32_t Rtc::epoch() { return 0u; } void Rtc::set(uint32_t) {}
+BKP_TypeDef r_bk;
+uint32_t g_rtcAdd = 1766730000u; bool g_rtcRuns = true;
+bool Rtc::valid() { return true; } bool Rtc::running() { return g_rtcRuns; } uint32_t Rtc::epoch() { return g_rtcAdd + millis() / 1000u; } void Rtc::set(uint32_t) {}
+Hal::Reset g_reset = Hal::Reset::PowerOn; Hal::Reset Hal::resetCause() { return g_reset; }
 bool Sense::running() { return true; } uint32_t Sense::inMv() { return 23400u; } uint32_t Sense::outMv() { return 23400u; }
-Sense::Input Sense::input() { return Sense::Input::Good; }
+Sense::Input g_input = Sense::Input::Good; Sense::Input Sense::input() { return g_input; }
 
 /* ---- the H417 side ---- */
 typedef std::vector<uint8_t> Bytes;
@@ -322,6 +325,29 @@ int main()
     char a0[] = "led", a1[] = "log"; char *av[] = {a0, a1};   /* what the unit would show; the old firmware has no log */
     f0 = g_frames; g_print = true; KeyLeds::cmds[0].fn(2u, av); g_print = false; runMs(50u);
     check(g_frames == f0, "`led log` sends no light frame");
+
+    printf("7 a power cut by USB-C power delivery: RESUME through the real link and Power\n");
+    /* the answer frame, taken from the send buffer the DMA was started on */
+    const auto ask = [](uint8_t op) { rx(frame(0x0Eu, {op})); const uint8_t *t = (const uint8_t *)(uintptr_t)r_ch[4].MADDR; (void)t; return r_bk.DATAR4 != 0u; };
+    const auto start = [](Hal::Reset why, uint32_t cutS, Sense::Input in) {   /* both boards without supply for cutS, then a start */
+        g_hold = why == Hal::Reset::PowerOn ? false : g_hold; g_rtcAdd += cutS; g_reset = why; g_input = in; Power::begin(); runMs(300u); return Power::on();
+    };
+    const Sense::Input v5 = Sense::Input::Usb5V;
+    rx(kHello); check(Power::on(), "on before it");
+    check(ask(1u), "our Hard Reset announced: marked");
+    check(start(Hal::Reset::PowerOn, 1u, v5) && g_hold, "back 1 s later: on by itself");
+    check(!r_bk.DATAR4, "mark gone");
+    check(!ask(1u), "again at once: refused, stays on, no mark"); check(Power::on(), "still on");
+    check(!start(Hal::Reset::PowerOn, 1u, v5) && !g_hold, "a cut nobody announced: off");
+    (void)Power::press(millis()); g_rtcAdd += 100u; rx(kHello);
+    check(ask(1u), "100 s later: marked"); check(!start(Hal::Reset::PowerOn, 6u, v5), "back 6 s later: off"); check(!r_bk.DATAR4, "mark gone");
+    (void)Power::press(millis()); rx(kHello); (void)ask(1u); runMs(6000u); check(!r_bk.DATAR4, "no cut within 4 s: mark gone"); check(Power::on(), "still on");
+    rx(kHello); (void)ask(1u); check(start(Hal::Reset::Watchdog, 0u, v5) && !r_bk.DATAR4, "watchdog reset: on as before it, mark gone");
+    rx(kHello); (void)ask(1u); (void)Power::press(millis()); rx(frame(6u, {2u})); check(!Power::on() && !r_bk.DATAR4, "switched off by the key: mark gone");
+    check(!start(Hal::Reset::PowerOn, 1u, v5), "and off after a cut");
+    (void)Power::press(millis()); rx(kHello); (void)ask(1u); g_rtcRuns = false; check(!start(Hal::Reset::PowerOn, 1u, v5) , "clock not running: off so far"); runMs(1000u); check(!Power::on() && !r_bk.DATAR4, "and off for good, mark gone"); g_rtcRuns = true;
+    (void)Power::press(millis()); rx(kHello); (void)ask(1u); check(!start(Hal::Reset::PowerOn, 1u, Sense::Input::None) && r_bk.DATAR4, "input not there yet: waits");
+    check(start(Hal::Reset::PowerOn, 0u, v5), "the supply bounced: on at the second start");
     printf(g_fail ? "LEDS FAIL %d\n" : "LEDS PASS\n", g_fail);
     return g_fail ? 1 : 0;
 }

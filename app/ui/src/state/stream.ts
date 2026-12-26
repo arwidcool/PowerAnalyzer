@@ -10,6 +10,7 @@ import { Avg, ROW } from '@/engine/types';
 import { send as core, sinks, coreBins, coreSpan } from '@/engine/live/client';
 import { ZoomStore, type Ask } from './zoomstore';
 import { RAW_HOLD } from '@/engine/live/protocol';
+import { TAKEN } from '@/link/device';
 import { drawn, type Drawn } from './drawn';
 import type { Batch } from '@/engine/live/protocol';
 import { openLink, type Link } from '@/link';
@@ -333,8 +334,6 @@ const RN = ['LOW', 'MID', 'HIGH'];
 
 /** Seconds kept by "Keep last", and the longest part one dock tab reads. */
 export const RAW_KEEP = 30;
-/** Raw samples held for looking back: a zoom, a selection, the dock tabs. */
-export { RAW_HOLD };
 let tot: Float64Array = new Float64Array(16), cnt: Float64Array = new Float64Array(10), linkId = -1;
 let bytesIn = 0, frames = 0, rateT = performance.now();
 
@@ -342,14 +341,14 @@ let drawing = false;
 /** Open the link for this build (or `target`: 'demo' or a host name) and start the live view. A link already open
  *  is closed first. The same unit goes on after its history with a gap, another one starts a new one. */
 let gen = 0;
-export async function start(target?: string, again = false): Promise<boolean> {
+export async function start(target?: string, again = false, wait?: number): Promise<boolean> {
   const g = ++gen;
   if (!again) linkLost.value = null;
   try {
     stopStream?.(); stopStream = null;
     link.value?.close(); link.value = null;
     // The old history stays on screen until the new link is open.
-    const l = await openLink(target);
+    const l = await openLink(target, wait);
     if (g !== gen) { l.close(); return false; }
     linkId = l.id;
     if (!l.kept) { // another unit: its times do not line up
@@ -394,11 +393,12 @@ sinks.lost = lost;
 /** Try a unit until it answers or another link is opened. */
 export async function reconnect(where: string, why = 'No link to the unit. Trying again.') {
   linkLost.value = where; linkError.value = why;
-  for (let wait = 0; ; wait = RETRY_MS) { // at once first: every moment without a link is a gap
+  // A unit that restarts drops a call without a word: short tries first, long ones for a unit with a full line.
+  for (let wait = 0, most = 2000; ; wait = RETRY_MS, most = Math.min(12_000, most * 1.3)) { // at once first: every moment without a link is a gap
     await new Promise(r => setTimeout(r, wait));
     if (linkLost.peek() !== where || link.peek()) return;
-    if (await start(where, true)) { const u = await import('./unit'); await u.refresh(); u.startPoll(); return; }
-    if (linkLost.peek() === where) linkError.value = why;
+    if (await start(where, true, most)) { const u = await import('./unit'); await u.refresh(); u.startPoll(); return; }
+    if (linkLost.peek() === where) linkError.value = linkError.peek() === TAKEN ? `${TAKEN} Trying again.` : why;
   }
 }
 /** Close the link. The live view stops; recordings already open stay. */

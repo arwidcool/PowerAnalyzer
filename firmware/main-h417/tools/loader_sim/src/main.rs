@@ -3,10 +3,14 @@
 //!   loader_sim test  <loader.elf> <firmware.pau> <main_v3f.elf>   every case below, PASS or the first FAIL
 //!   loader_sim serve <loader.elf> <firmware.pau>                  tools/usb_update.py --model talks to it
 //!
+//!   loader_sim boot  <loader.elf> <flash in> <flash out> [cuts]   one start of a given flash, power cut at those flash operations
+//!   loader_sim swap ...                                          only the staged update cases (swap.rs)
+//!
 //! Proven here: the loader's logic, flash and USB register sequences, and recovery from a pulled cable or a power cut.
 //! Not proven: USB signalling, real flash and clock times, Windows. Those need the board.
 mod chip;
 mod cpu;
+mod swap;
 use chip::{Chip, IN, OUT, SETUP};
 use cpu::Cpu;
 use std::io::{BufRead, Write};
@@ -67,6 +71,7 @@ impl Pau {
         let v5 = 256 + u32at(&d, 4) as usize;
         let n5 = (end - 0x2_0000) as usize;
         let mut rng = chip::Rng(0x1234_5678_9ABC);
+        d.truncate(v5 + n5); // shorter: the image of an older map
         while d.len() < v5 + n5 { d.push(rng.next() as u8); }
         let c = crc(&d[v5..]);
         d[12..16].copy_from_slice(&(n5 as u32).to_le_bytes());
@@ -84,6 +89,8 @@ impl Pau {
 enum Fail { Stall, Gone, Timeout, Toggle, Model(String) }
 
 struct Sim { c: Chip, cpu: Cpu, started: bool, resets: u32, addr: u8, kill_at: u64, repeat: bool }
+
+const BOOT_FREE: u64 = 4000 * MS; // boot_map.h: no firmware, the programmer's pins stay free this long
 
 impl Sim {
     fn new(flash: &[u8], dbmode: bool, seed: u64) -> Sim {
@@ -109,7 +116,7 @@ impl Sim {
         let end = self.c.ns + 500 * MS;
         loop {
             if self.c.ns >= self.kill_at || !self.c.connected() { return Err(Fail::Gone); }
-            if self.c.ns > end { return Err(Fail::Timeout); }
+            if self.c.ns > end { if std::env::var("PA_SIM_DEBUG").is_ok() { eprintln!("timeout: pid {:x} at {} ms, pc {:08x}, {}", pid, self.c.ns / MS, self.cpu.pc, self.c.usb_state()); } return Err(Fail::Timeout); }
             match self.c.token(pid, self.addr, d1, data) {
                 Ok(Some(d)) => {
                     if !self.c.high() { // 12 Mbit/s: 0.67 us a byte, and the token and handshake
@@ -128,6 +135,7 @@ impl Sim {
     }
     fn control(&mut self, typ: u8, req: u8, value: u16, index: u16, len: u16, data: &[u8]) -> Result<Vec<u8>, Fail> {
         let (v, i, l) = (value.to_le_bytes(), index.to_le_bytes(), len.to_le_bytes());
+        if std::env::var("PA_SIM_DEBUG").is_ok() { eprintln!("{:9} us  {:02x} {:02x} value {:04x} len {}  before: {}", self.c.ns / 1000, typ, req, value, len, self.c.usb_state()); }
         self.token(SETUP, false, &[typ, req, v[0], v[1], i[0], i[1], l[0], l[1]])?;
         let mut d1 = true;
         let mut got = vec![];
@@ -152,7 +160,7 @@ impl Sim {
         Ok(got)
     }
     fn attach(&mut self) -> R<()> {
-        if !self.until(100 * MS, |s| s.c.connected())? { return Err("the loader did not come up on USB".into()); }
+        if !self.until(BOOT_FREE + 200 * MS, |s| s.c.connected())? { return Err("the loader did not come up on USB".into()); }
         self.c.bus_reset();
         self.addr = 0;
         self.run(MS)
@@ -207,7 +215,7 @@ fn enumerate(s: &mut Sim) -> R<()> {
     ok("GET_STATUS", usb(s.control(0x80, 0, 0, 0, 2, &[]))? == [1, 0])
 }
 
-struct T { loader: Vec<u8>, good: Vec<u8>, pau: Pau, v3f: Vec<u8>, v3f_elf: Vec<u8>, n: u32 }
+struct T { pics: Vec<u8>, loader_elf: Vec<u8>, loader: Vec<u8>, good: Vec<u8>, pau: Pau, v3f: Vec<u8>, v3f_elf: Vec<u8>, n: u32, bad: u32 }
 
 impl T {
     /// Ask for the loader the way the firmware does: the two request words, then a reset.
@@ -224,7 +232,7 @@ impl T {
         self.n += 1;
         match r {
             Ok(note) => println!("PASS {:2} {}{}{}", self.n, name, if note.is_empty() { "" } else { ": " }, note),
-            Err(e) => { println!("FAIL {:2} {}: {}", self.n, name, e); std::process::exit(1); }
+            Err(e) => { self.bad += 1; println!("FAIL {:2} {}: {}", self.n, name, e); if std::env::var("PA_SIM_ALL").is_err() { std::process::exit(1); } }
         }
         let _ = std::io::stdout().flush();
     }
@@ -258,6 +266,13 @@ impl T {
         self.starts(&mut s, 200 * MS)?;
         ok("loader changed", s.c.flash[..0x2000] == self.good[..0x2000])?;
         Ok(false)
+    }
+
+    fn one(&self, k: u64) {   // debug: one cut of case 23 alone
+        let p = self.pau.grown(chip::app_end().min(480 * 1024));
+        let mut full = [0; 2];
+        for fs in [false, true] { let mut s = self.requested(&self.good, true, 21).unwrap(); s.c.fs_port = fs; s.attach().unwrap(); let t = s.c.ns; s.update(&p).unwrap(); full[fs as usize] = s.c.ns - t; }
+        println!("cut {}: {:?}", k, self.cut(k, k & 4 != 0, full, &p));
     }
 
     fn all(&mut self) {
@@ -595,9 +610,24 @@ fn serve(loader: &[u8], pau: &Pau) -> R<()> {
 
 fn main() {
     let a: Vec<String> = std::env::args().collect();
-    if a.len() < 4 { eprintln!("usage: loader_sim test <loader.elf> <firmware.pau> <main_v3f.elf> | serve <loader.elf> <firmware.pau>"); std::process::exit(2); }
+    if a.len() < 4 { eprintln!("usage: loader_sim test|swap <loader.elf> <firmware.pau> <main_v3f.elf> | serve <loader.elf> <firmware.pau>"); std::process::exit(2); }
+    if a[1] == "boot" { // a flash made by test/fwupdate_test.cpp, the real loader in front: to the start of the firmware
+        let mut flash = vec![0xFF; 960 * 1024];
+        load_elf(&a[2], &mut flash);
+        let given = std::fs::read(&a[3]).expect("flash");
+        flash[0x2000..].copy_from_slice(&given[0x2000..]);
+        let cuts: Vec<u64> = a[5..].iter().map(|c| c.parse().expect("cut")).collect();
+        let mut s = Sim::new(&flash, true, 9);
+        s.c.fast = true;
+        if let Err(e) = s.boot(&cuts) { std::fs::write(&a[4], &s.c.flash).expect("out"); println!("{}", s.c.uart); println!("BOOT FAIL: {}. pc {:08x}, {} resets, {} erases, {} pages, log {:?}, display on {}", e, s.cpu.pc, s.resets, s.c.erases, s.c.programs, swap::log(&s.c.flash), s.c.lcd.on); std::process::exit(1); }
+        std::fs::write(&a[4], &s.c.flash).expect("out");
+        println!("{}", s.c.uart);
+        println!("started, note {:x}, watchdog {}, log {:?}", s.c.load(0x2017_FEF8, 4).unwrap() & 0xFFFF, s.c.watchdog().is_some(), swap::log(&s.c.flash));
+        return;
+    }
     let mut loader = vec![0xFF; 960 * 1024];
-    load_elf(&a[2], &mut loader);
+    let loader_elf = load_elf(&a[2], &mut loader);
+    let pics = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../src/loader/pics.bin")).expect("pics.bin");
     for w in loader[0x2000..chip::app_end() as usize].chunks_mut(4) { w.copy_from_slice(&0xE339_E339u32.to_le_bytes()); }
     let pau = Pau::read(&a[3]);
     if a[1] == "serve" {
@@ -608,7 +638,10 @@ fn main() {
     pau.put(&mut good);
     let mut v3f = vec![0xFF; 960 * 1024];
     let v3f_elf = load_elf(&a[4], &mut v3f);
-    let mut t = T { loader, good, pau, v3f, v3f_elf, n: 0 };
-    t.all();
+    let mut t = T { pics, loader_elf, loader, good, pau, v3f, v3f_elf, n: 0, bad: 0 };
+    if let Ok(k) = std::env::var("PA_SIM_CUT") { t.one(k.parse().expect("number")); return; }
+    if a[1] != "swap" { t.all(); }
+    t.swaps();
+    if t.bad != 0 { println!("LOADER SIM FAIL: {} of {} cases", t.bad, t.n); std::process::exit(1); }
     println!("LOADER SIM PASS: {} cases", t.n);
 }

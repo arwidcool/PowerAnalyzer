@@ -103,6 +103,11 @@ impl Edge {
     }
 
 
+    #[cfg(test)]
+    pub fn kept(&self) -> usize {
+        self.list.len()
+    }
+
     /// Forget what lies before point `t`.
     pub fn drop_before(&mut self, t: u64) {
         self.list.retain(|c| c.to + LEN as u64 >= t);
@@ -141,12 +146,18 @@ fn fit_jump(p: &[(f64, f64)], t0: f64, h: &Shape) -> (f64, f64) {
 /// The load made this change, not a move of the output ahead: OUT+ tells. The unit goes to MID before a move, up to two
 /// frames ahead of its mark, and leaves small moves unmarked.
 fn loaded(volts: &VecDeque<(u64, f64)>, c: &Change) -> bool {
+    if c.high {
+        return true;
+    }
+    // In order of time: only the part asked for is read. Every change of a frame asks, with each of 2300 values looked at the
+    // page fell behind a load that changes the range often.
     let mean = |from: u64, to: u64| {
-        let (s, n) = volts.iter().filter(|v| v.0 >= from && v.0 < to).fold((0.0, 0), |(s, n), v| (s + v.1, n + 1));
+        let i = volts.partition_point(|v| v.0 < from);
+        let (s, n) = volts.range(i..).take_while(|v| v.0 < to).fold((0.0, 0), |(s, n), v| (s + v.1, n + 1));
         (s / n.max(1) as f64, n)
     };
     let (a, b) = (mean(c.to, c.to + 4), mean((c.from + 1).saturating_sub(26), c.from));
-    c.high || a.1 >= 2 && b.1 >= 8 && a.0 - b.0 >= RISE
+    a.1 >= 2 && b.1 >= 8 && a.0 - b.0 >= RISE
 }
 
 fn slopes(volts: &VecDeque<(u64, f64)>, c: &Change) -> (Vec<f64>, bool) {

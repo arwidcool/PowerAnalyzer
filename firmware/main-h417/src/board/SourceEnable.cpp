@@ -13,6 +13,7 @@
 #include "board/Setpoints.h"
 #include "board/UsbPd.h"   /* S15-PD */
 #include "board/Watchdog.h"
+#include "net/FwUpdate.h"
 
 #include "board_pins.h"
 #include "pa_cold.h"
@@ -71,12 +72,13 @@ namespace {
 
 const char *cosGate()
 {
+    if (const char *no = FwUpdate::holds()) return no;
     if (Relay::discharging()) return "discharge on: dis 0 first";
     if (!s_on) return "buck off: en lmr 1 first";
     if (!SourceEnable::lmrGood()) return "PG_LMR low";
     if (!Setpoints::isetArmed()) return "ISET not set since power-up: iset raw <code> first";
     if (!Setpoints::vsetAtZero()) return "VSET not at 0: vset raw 0 first (it ramps up after enable)";
-    if (const char *pd = UsbPd::sourceGate()) return pd;   /* S15-PD: on USB-C alone, 21 V 3 A only */
+    if (const char *pd = UsbPd::sourceGate()) return pd;   /* S15-PD: on USB-C alone, 21 or 20 V at 3 A only */
     return nullptr;
 }
 

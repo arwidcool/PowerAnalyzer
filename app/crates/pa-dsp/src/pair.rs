@@ -537,6 +537,11 @@ impl Pairer {
         self.new_move = false;
         self.held_cap = if self.conv.cal.slope { self.conv.cal.cap_f } else { 0.0 };
         if self.held_cap == 0.0 {
+            if let (Some(a), Some(b)) = (self.held.first().map(|p| p.t), self.held.last().map(|p| p.t)) {
+                self.slope.passed(b);
+                self.edge.drop_before(a);
+                self.lowmid.drop_before(a);
+            }
             self.hand_out(out); // nothing to take off: no reason to wait
         }
     }
@@ -1056,5 +1061,24 @@ mod tests {
         let ts: Vec<u64> = out.iter().map(|x| x.t).collect();
         assert_eq!(ts, vec![0, 1, 2, 3, 4, 5, 6, 7]);
         assert_eq!(p.gap_points, 2);
+    }
+
+    /// Data without the capacitor's figures (old firmware, the demo), the range changes all the time: nothing may pile up.
+    #[test]
+    fn nothing_piles_up_without_a_correction() {
+        let n = 1000usize;
+        let (mut d, mut p, mut out, mut most) = (Decoder::new(), Pairer::default(), Vec::new(), 0);
+        for seq in 0..4000u32 {
+            let fl: Vec<u8> = (0..n).map(|k| if k % 2 == 0 { 3 } else { ((k / 50 + seq as usize) % 3) as u8 }).collect();
+            d.feed(&encode_frame(&Header { seq, ..Default::default() }, &vec![20_000u16; n], &fl));
+            while let Some(f) = d.next_frame() {
+                out.clear();
+                p.push_frame(&f, &mut out);
+            }
+            if seq == 1000 {
+                most = p.slope.kept() + p.edge.kept();
+            }
+        }
+        assert!(most > 0 && p.slope.kept() + p.edge.kept() <= most + 200, "{most} at first, {} later", p.slope.kept() + p.edge.kept());
     }
 }

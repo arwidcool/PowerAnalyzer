@@ -261,7 +261,7 @@ function Connect() {
             <button class="btn2 sm" style="height:30px" onClick={add}>Add</button></div></div>
           <div><div class="lab" style="margin-bottom:6px">VISA resource</div><div class="codebox">
             <span>{visaHost ? `TCPIP::${visaHost}::hislip0::INSTR` : '-'}</span>
-            <button class="mini-btn" disabled={!visaHost} onClick={() => void copyText(`TCPIP::${visaHost}::hislip0::INSTR`).then(ok => ok && showToast('Copied.', 1500, { kind: 'ok' }))}>Copy</button></div></div>
+            <button class="mini-btn" disabled={!visaHost} title={visaHost ? undefined : 'No unit.'} onClick={() => void copyText(`TCPIP::${visaHost}::hislip0::INSTR`).then(ok => ok && showToast('Copied.', 1500, { kind: 'ok' }))}>Copy</button></div></div>
         </div>
         <div style="display:flex;gap:18px;margin-top:14px;font-size:12px;align-items:center">
           <label style="display:inline-flex;gap:8px;align-items:center;cursor:pointer"><span class={`check ${auto ? 'on' : ''}`} role="checkbox" aria-checked={auto} tabIndex={0}

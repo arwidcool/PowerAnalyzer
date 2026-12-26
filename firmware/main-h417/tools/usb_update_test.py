@@ -27,7 +27,7 @@ class Fake:
         a = value * PAGE
         if req == M["BOOT_USB_INFO"]:
             return uu.INFO.pack(M["BOOT_REC_MAGIC"], M["BOOT_USB_PROTO"], 1, 0x2000, M["BOOT_REC_ADDR"], self.end, PAGE, 0,
-                                self.version)
+                                self.version, M["BOOT_LDR_VERSION"], 0)
         if req == M["BOOT_USB_START"]:
             self.started = True
         elif not M["BOOT_REC_ADDR"] <= a < self.end:
@@ -45,6 +45,7 @@ def grown(d, end):
     """The update file with its V5F image filled up to flash address end, sizes and CRCs right."""
     n3 = struct.unpack_from("<I", d, 4)[0]
     v3, v5 = d[PAGE:PAGE + n3], d[PAGE + n3:]
+    v5 = v5[:end - M["BOOT_V5F_ADDR"]]   # today's image is larger than the old map
     v5 += b"\xa5" * (end - M["BOOT_V5F_ADDR"] - len(v5))
     return image_pack.record(v3, v5)[0] + v3 + v5
 

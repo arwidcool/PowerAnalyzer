@@ -6,7 +6,7 @@ import type { Pause } from '@/state/losswatch';
 
 /** `id`: the link the message belongs to. Messages of a link closed since are dropped. */
 export type ToCore =
-  | { k: 'open'; id: number; kind: 'demo' | 'device' | 'bytes'; host: string; search: string; wasm: string }
+  | { k: 'open'; id: number; kind: 'demo' | 'device' | 'bytes'; host: string; search: string; wasm: string; /** Longest wait for each socket, ms. */ wait?: number }
   /** The link only: the history stays for the same unit's next one. */
   | { k: 'close' }
   | { k: 'scpi'; id: number; n: number; line: string }
@@ -47,7 +47,7 @@ export interface Batch { k: 'rows'; /** state/ownspan.ts */ own: Float64Array | 
   edges: Float64Array | null;
   /** Samples at which the watched time was broken. */
   timed: Float64Array | null }
-/** Seconds of raw samples the core holds for looking back. */
+/** Seconds of raw samples the core holds where the browser has no disk for them. */
 export const RAW_HOLD = 480;
 /** Each [mean, min, max]. */
 export interface SpanFig { a: [number, number, number]; v: [number, number, number]; p: [number, number, number]; dur: number; n: number; gaps: number; lost: number; skipped: number; unmeasured: number; q: number; e: number; /** Finest range a current in it was measured in, -1 none. */ fine: number }
