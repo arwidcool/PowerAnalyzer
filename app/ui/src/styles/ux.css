@@ -1,0 +1,47 @@
+/* Additions of 27 Dec: kept in one block, loaded last. */
+.recgrp .recmore { height: 100%; width: 22px; border: 0; border-left: 1px solid var(--accent); background: transparent; color: var(--accent-text); font-size: 12px; cursor: pointer; }
+.busy-note.job { pointer-events: auto; }
+.busy-job { display: flex; flex-direction: column; gap: 7px; min-width: 260px; max-width: 420px; overflow-wrap: anywhere; }
+.busy-job .calbar { margin: 0; }
+.busy-pct { min-width: 40px; text-align: right; font-variant-numeric: tabular-nums; }
+.dlg-f .calbar { width: 140px; margin: 0; }
+.nitem .ntag { font-style: normal; font-size: 10px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--accent-text); margin-right: 8px; }
+.nitem .ntag.moved { color: var(--info-text); }
+/* R9: 4.5:1 in every theme (tests/contrast.test.mjs). Light grounds get darker trace colours, in figures and traces alike. */
+:root[data-ground="light"]:not([data-traces="safe"]) { --tr1: #7A5C00; --tr2: #0F6B30; --tr3: #A34300; }
+:root[data-ground="light"][data-theme="gray"]:not([data-traces="safe"]) { --tr1: #6B5000; --tr2: #0B592B; --tr3: #8C3A00; }
+:root[data-ground="light"] { --ok: #0F6B30; }
+:root[data-ground="light"][data-theme="gray"] { --ok: #0B592B; }
+/* Buttons keep the colours they had (owner 12-27). */
+:root[data-ground="light"] :is(.rlamps, .lpause, .mode) { --ok: #15803D; }
+:root[data-ground="light"]:not([data-traces="safe"]) :is(.rlamps, .lpause, .mode) { --tr2: #16A34A; }
+:root[data-ground="light"][data-theme="gray"] :is(.rlamps, .lpause, .mode) { --ok: #12703A; }
+:root[data-ground="light"][data-theme="gray"]:not([data-traces="safe"]) :is(.rlamps, .lpause, .mode) { --tr2: #12703A; }
+.rlamps button:not(:disabled):not(.now), .hwb .n, .navlist .lockt, .locked { color: var(--muted); }
+.phead, .phead .dkb button.fold, .setbtn small, .devrow.sel .mut { color: var(--muted-on-raised); }
+.setbtn .car { color: var(--accent-text); }
+.seltbl .selx { color: var(--muted); opacity: 1; }
+.refp .seltbl.refchg { margin-top: 14px; }
+.refp .seltbl.refchg th, .refp .seltbl.refchg td { padding-left: 8px; }
+.refp .seltbl.refchg th:first-child, .refp .seltbl.refchg td:first-child { padding-left: 0; }
+.refp .seltbl.refchg .nm span { max-width: 62px; }
+.refp .seltbl.refchg i.ln { margin-right: 6px; }
+/* the hint gives way, the buttons keep their words */
+.conin .seg, .conin .dtool { flex: none; white-space: nowrap; }
+.conin > span:last-of-type { flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* the card with a pulse's figures is taller: over the track handles */
+.wave-tip { z-index: 7; }
+.refp .seltbl.refchg .nm span { max-width: 88px; }
+.conin { container-type: inline-size; }
+@container (max-width: 800px) { .conin > span:last-of-type { display: none; } }
+/* the note's own rules sit in shell.css, which the app does not load: it lay under the window */
+.busy-note { position: fixed; left: 50%; top: 40%; transform: translate(-50%, -50%); z-index: 60; display: flex; align-items: center; gap: 12px; padding: 14px 18px; border: 1px solid var(--rule); border-radius: var(--radius-surface); background: var(--surface); color: var(--text); box-shadow: 0 8px 30px rgb(0 0 0 / 35%); font-size: 13px; pointer-events: none; }
+.busy-note.job { pointer-events: auto; }
+.busy-spin { width: 18px; height: 18px; flex: none; border: 2px solid var(--rule); border-top-color: var(--accent); border-radius: 50%; animation: paspin 0.8s linear infinite; }
+@keyframes paspin { to { transform: rotate(360deg); } }
+
+/* The bottom rail keeps its two buttons in sight, with all names. */
+.dock.rail.b { gap: clamp(10px, 1.35vw, 22px); }
+.dock.rail.b .rt { white-space: nowrap; } .dock.rail.b .dkb { flex: none; }
+/* The reset arrow of Power stays whole. */
+@media (min-width: 1701px) { .ibar .rd-p .pmm { gap: 6px; } }

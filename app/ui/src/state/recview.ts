@@ -1,7 +1,7 @@
-// Rate and averaging of the plot of a recording, the same lists as over the live plot. Every sample unless picked otherwise.
+// Rate and averaging of the plot of a recording: the picks of the live plot, one setting for both (owner 12-27: 1:1).
 // Only the drawing changes. Means and extremes come from the recording's rows where those are fine enough, else from its raw
 // samples. A span too long to read again shows the rows, never made up points.
-import { signal } from '@preact/signals';
+import { envelope } from './peakmath';
 import { Avg } from '@/engine/types';
 import { loadEngine } from '@/engine/wasm';
 import { readBins, type Bins } from '@/engine/live/detail';
@@ -10,21 +10,23 @@ import { readHead, type Tab } from './capture';
 import { lay, type Drawing } from './lay';
 import { layRaw, rawRev } from './rawzoom';
 import { rowBins } from './rowbins';
-import { SPS, VIEW_RATES } from './stream';
-
-const get = (k: string, ok: (v: number) => boolean, d: number) => { try { const v = Number(localStorage.getItem(k) ?? NaN); return ok(v) ? v : d; } catch { return d; } };
-const put = (k: string, v: number) => { try { localStorage.setItem(k, String(v)); } catch { /* session only */ } };
-export const recRate = signal(get('pa.recPlotRate', v => VIEW_RATES.includes(v), SPS));
-export const recAvg = signal<Avg>(get('pa.recPlotAvg', v => v === 1 || v === 2, Avg.Mean) as Avg);
-export function setRecView(rate: number, avg: Avg) { recRate.value = rate; recAvg.value = avg; put('pa.recPlotRate', rate); put('pa.recPlotAvg', avg); }
+import { SPS, liveAvg, liveRate } from './stream';
 
 /** Read again at most this long a span, seconds: about 50 MB. */
 const READ_MAX = 20, WAIT_MS = 60, WARM_ROWS = 20_000;
 let have: { key: string; bins: Bins } | null = null, asked = '', timer = 0;
 
-/** The drawing of the view at the picked rate, over what `w` holds already. */
-export function layPicked(tab: Tab, t0: number, t1: number, n: number, w: Drawing) {
-  const rate = recRate.value, avg = recAvg.value, cap = tab.cap;
+/** The drawing of the view at the picked rate, over what `w` holds already: the lowest and highest raw sample of each
+ *  column. Where the columns hold enough of those, current and power keep them. Says which traces show means. */
+export function layPicked(tab: Tab, t0: number, t1: number, n: number, w: Drawing): { amps: boolean; volts: boolean } {
+  const e = envelope(t1 - t0, n, liveRate.value, liveAvg.value, SPS / tab.cap.rate), means = e.rate < SPS && e.avg !== Avg.MinMax;
+  const keep = e.rows ? [w.amps, w.watts].map(c => [c, c.mn.slice(), c.mx.slice()] as const) : [];
+  layAt(tab, t0, t1, n, w, e.rate, e.avg);
+  for (const [c, mn, mx] of keep) { c.mn.set(mn); c.mx.set(mx); }
+  return { amps: means && !e.rows, volts: means };
+}
+function layAt(tab: Tab, t0: number, t1: number, n: number, w: Drawing, rate: number, avg: number) {
+  const cap = tab.cap;
   if (rate >= SPS) { layRaw(tab, t0, t1, n, w); return; }
   const per = SPS / rate, a = t0 * SPS, col = (t1 - t0) * SPS / n;
   if (per >= SPS / cap.rate - 1e-6 || !cap.source || t1 - t0 > READ_MAX) { lay(rowBins(cap, t0, t1, Math.max(per, SPS / cap.rate), avg === Avg.MinMax), a, col, n, w); return; }

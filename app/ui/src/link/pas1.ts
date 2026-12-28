@@ -6,7 +6,7 @@ export const F_ON = 0x10;
 /** The correction fields are valid (docs/CORRECTION-FIRMWARE-SPEC.md). */
 export const F_CORR = 0x40;
 
-export interface Hdr { seq: number; run?: number; flags?: number; lostGap?: number; sps?: number; g24?: number; corrNa?: number; /** Lines the logic bytes hold, D0 is bit 0. The high byte of the header flags. */ logicMask?: number }
+export interface Hdr { seq: number; first?: number; run?: number; flags?: number; lostGap?: number; sps?: number; g24?: number; corrNa?: number; /** Lines the logic bytes hold, D0 is bit 0. The high byte of the header flags. */ logicMask?: number }
 
 
 export function encodeFrame(h: Hdr, codes: Uint16Array, flags: Uint8Array, /** One byte per pair of samples, behind the flags. */ logic?: Uint8Array): Uint8Array {
@@ -17,6 +17,7 @@ export function encodeFrame(h: Hdr, codes: Uint16Array, flags: Uint8Array, /** O
   d.setUint32(8, fb, true);
   d.setUint32(12, h.seq >>> 0, true);
   d.setUint32(16, h.run ?? 1, true);
+  d.setUint32(20, h.first ?? 0, true);
   d.setUint16(24, n, true);
   d.setUint16(26, (h.flags ?? 0) | (logic ? (h.logicMask ?? 0) << 8 : 0), true);
   d.setUint32(28, h.lostGap ?? 0, true);

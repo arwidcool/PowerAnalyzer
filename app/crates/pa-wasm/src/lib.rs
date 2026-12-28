@@ -72,6 +72,9 @@ pub struct Processor {
     /// Frame sequence number and time of its first point, newest last (at most SEQ_KEEP), to line up a capture cut
     /// from the same bytes with this stream's time.
     seqs: std::collections::VecDeque<(u32, u64)>,
+    /// Run, number, count, time of the first sample and points a sample of each of the newest frames: a pulse on the trigger port comes as a sample
+    /// number of the unit.
+    places: std::collections::VecDeque<(u32, u32, u32, u64, f64)>,
     first: Option<(u32, u64)>,
     /// Recording rows are made only while this is on, so nothing piles up when no one takes them.
     rec_on: bool,
@@ -119,6 +122,8 @@ impl Edges {
 const EDGES_KEEP: usize = 4096;
 
 const SEQ_KEEP: usize = 1 << 22;
+/// 16 s of frames.
+const PLACE_KEEP: usize = 1 << 13;
 
 impl Processor {
     fn take_points(&mut self) {
@@ -165,6 +170,7 @@ impl Processor {
             stats_p: Stats::default(),
             integ: Integrator::default(),
             seqs: std::collections::VecDeque::new(),
+            places: std::collections::VecDeque::new(),
             first: None,
             rec_on: false,
             counting: true,
@@ -208,6 +214,10 @@ impl Processor {
                     self.seqs.pop_front();
                 }
                 self.seqs.push_back(m);
+                if self.places.len() == PLACE_KEEP {
+                    self.places.pop_front();
+                }
+                self.places.push_back((f.hdr.run, f.hdr.first, f.hdr.count as u32, first, pa_dsp::SPS_CHANNEL as f64 / f.hdr.sps.max(1) as f64));
             }
             self.take_points();
         }
@@ -256,6 +266,13 @@ impl Processor {
     #[wasm_bindgen(js_name = takeOwn)]
     pub fn take_own(&mut self) -> Vec<f64> {
         self.starts.take().iter().flat_map(|s| [s.0 as f64, s.1 as f64]).collect()
+    }
+
+    /// Switchings of the relays since the last call, 3 numbers each: the sample, the state from then on and what changed, 1 the output
+    /// relay, 2 the discharge relay.
+    #[wasm_bindgen(js_name = takeRelays)]
+    pub fn take_relays(&mut self) -> Vec<f64> {
+        self.pair.take_relays().iter().flat_map(|r| [r.0 as f64, (r.1 >> 14) as f64, (r.2 >> 14) as f64]).collect()
     }
 
     /// Turn recording rows on or off. Off drops rows not yet taken.
@@ -312,6 +329,13 @@ impl Processor {
     #[wasm_bindgen(js_name = seqTime)]
     pub fn seq_time(&self, seq: u32) -> f64 {
         self.seqs.iter().rev().find(|m| m.0 == seq).map_or(f64::NAN, |m| m.1 as f64 / pa_dsp::SPS_CHANNEL as f64)
+    }
+
+    /// Time in seconds of a sample number of the unit in one of its runs, NaN when its frame is not here.
+    #[wasm_bindgen(js_name = placeTime)]
+    pub fn place_time(&self, run: u32, at: u32) -> f64 {
+        let p = self.places.iter().rev().find(|p| p.0 == run && at.wrapping_sub(p.1) < p.2);
+        p.map_or(f64::NAN, |p| (p.3 as f64 + at.wrapping_sub(p.1) as f64 * p.4) / pa_dsp::SPS_CHANNEL as f64)
     }
 
     /// Time in seconds of the end of the newest frame taken in. The rows can be some frames behind it.

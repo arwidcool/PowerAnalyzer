@@ -4,22 +4,24 @@
 import { voltText, wattText } from './livevolt';
 import { outs, togglePart } from '@/state/popout';
 import { openSequence, openSweep } from './Sequence';
+import { openBoot } from './BootRuns';
 import { copyText } from '@/state/clip';
 import { canZero, zeroWhy, zeroPress } from '@/state/zero';
 import { registerAll, type Command } from './commands';
-import { unit, send, faultList, trips, why, ext, noSet, locked, outLock, rangeKept } from '@/state/unit';
+import { unit, send, faultList, trips, ext, noSet, locked, outLock, rangeKept } from '@/state/unit';
 import { outputOn } from '@/state/volt';
+import { startJob, Cancelled } from '@/state/job';
+import { canBack, viewBack } from './viewBack';
 import { dischargeNow } from './leftCtl';
 import { link, readout, resetTotals, disconnect } from '@/state/stream';
 import { rec, recMode, recRate, setRecRate, startRecording, stopRecording } from '@/state/record';
 import { tabs, activeTab, closeTab, groupParts, openParts, setView } from '@/state/capture';
 import { trig, setTrig, trigState, arm, disarm } from '@/state/trigger';
-import { logI, hold, win, WINDOWS, showDock, settingsPage, tracks, tracksOn, setTrack, dock, ownOn, setOwn } from '@/state/view';
+import { logI, hold, win, WINDOWS, showDock, settingsPage, tracks, tracksOn, setTrack, dock, ownOn, setOwn, relaysOn, setRelays, gapsOn, setGaps } from '@/state/view';
 import { toggleMonitor, monOpen, selToDelete, removeSel, selCount, clearSels, mainSel, toolSel } from '@/state/sel';
 import {
   openDialog, dialog, openMenu, libMini, THEMES, themeId, pickTheme, nextTheme, READOUTS, readoutLayout, uiSize, showToast,
-  busyNote,
-} from '@/state/ui';
+  } from '@/state/ui';
 import { layout, place, resetLayout, resetPaneSizes, type PanelKey } from './Dock';
 import { reviewCursors } from './Review';
 import { eng } from './format';
@@ -27,9 +29,12 @@ import { updateOpen } from '@/update/state';
 import { isDesktop } from '@/link/desktop';
 import { setUiSize } from './uiSize';
 import { keepLast, keeping } from './keepLast';
+import { helpCommand } from './guide/context';
 import { hasNews, openNews } from './WhatsNew';
 import { noticesOpen, toggleNotices } from '@/state/notices';
 import { allFit, toggleFit } from '@/state/yscale';
+import { showBattery } from './Selections';
+import { noteOff } from '@/state/offcause';
 
 export const NO_FW = 'Not in the firmware yet.';
 export const NO_APP = 'Not built yet.';
@@ -56,9 +61,12 @@ export async function openPicked(el: HTMLInputElement) { await openRecordings(Ar
 export async function openRecordings(files: File[]) {
   for (const g of groupParts(files)) {
     const nm = g.length > 1 ? `${g[0].name.replace(/-p\d{2,}\.pacap$/i, '')} (${g.length} parts)` : g[0].name;
-    busyNote.value = `Opening ${nm}`;
-    try { await openParts(g); } catch (x) { showToast(`${nm} not opened: ${(x as Error).message}`, 6000, { kind: 'error' }); }
-    finally { busyNote.value = null; }
+    const j = startJob(`Opening ${nm}`);
+    try { await openParts(g, j.at); } catch (x) {
+      // Cancel stops the files still waiting too
+      if (x instanceof Cancelled) { showToast(`${nm} not opened. Cancelled.`, 3000); break; }
+      showToast(`${nm} not opened: ${(x as Error).message}`, 6000, { kind: 'error' });
+    } finally { j.end(); }
   }
 }
 /** SYST:FAUL:CLE, then read back: a fault still there stays shown. The output stays off. */
@@ -68,12 +76,22 @@ export async function clearFault() {
   else showToast('Fault cleared. Output stays off.', 3000, { kind: 'ok' });
 }
 const toggleRecord = () => (rec.value ? stopRecording() : startRecording());
+
+/** Record, then turn the output on: the recording holds the start-up from its first sample. */
+async function recordFromPowerOn() {
+  if (rec.value || unit.peek().output !== false) return;
+  await startRecording(false, true);
+  if (!rec.value) return;
+  // samples from before the edge
+  await new Promise(r => setTimeout(r, 300));
+  if (rec.value) outputOn();
+}
 const fullScreen = () => void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => showToast('Full screen refused by the browser.')));
 
-/** Self-test: *TST? answers 0 when it passes. */
+/** *TST? answers how many of the checks the unit made at its start failed. */
 async function selfTest() {
-  try { const r = (await link.value!.scpi('*TST?')).trim(); showToast(r === '0' ? 'Self-test passed.' : `Self-test failed: code ${r}.`, 5000, { kind: r === '0' ? 'ok' : 'error' }); }
-  catch (e) { showToast(`Self-test failed: ${(e as Error).message}`, 5000, { kind: 'error' }); }
+  try { const r = (await link.value!.scpi('*TST?')).trim(); const n = Number(r); if (!Number.isInteger(n) || n < 0) throw new Error(`answer not known: ${r}`); showToast(n ? `${n} of the start checks failed. See Faults.` : 'Start checks passed.', 5000, { kind: r === '0' ? 'ok' : 'error' }); }
+  catch (e) { showToast(`Start checks not read: ${(e as Error).message}`, 5000, { kind: 'error' }); }
 }
 
 /** Ctrl+F6: focus moves to the next shown pane (Instrument, plot, dock, Readings). */
@@ -92,7 +110,7 @@ export function registerCoreCommands() {
     return (group: number, c: Omit<Command, 'menuPath' | 'group'> & { sub?: string }, heading?: string): Command => {
       n++;
       const { sub, ...rest } = c;
-      return { ...rest, menuPath: `${menu}/${sub ? sub + '/' : ''}${c.label}`, group, heading };
+      return { ...rest, menuPath: `${menu}/${sub ? sub + '/' : ''}${c.label.replace(/\//g, '-')}`, group, heading };
     };
   };
   const F = g('File'), E = g('Edit'), V = g('View'), I = g('Instrument'), C = g('Capture'), A = g('Analysis'), T = g('Tools'), H = g('Help');
@@ -104,6 +122,7 @@ export function registerCoreCommands() {
     /* File */
     F(0, { id: 'file.open', label: 'Open recording...', run: pickRecordings }),
     F(0, { id: 'rec.toggle', label: 'Record', hotkey: 'F5', enabled: () => !!rec.value || hasLink(), disabledTitle: noLink, disabledHint: 'No instrument. Connect first.', run: toggleRecord, checked: () => !!rec.value }),
+    F(0, { id: 'rec.powerOn', label: 'Record from power-on', enabled: () => !rec.value && free() && unit.value.output === false && !fault(), disabledTitle: () => (rec.value ? 'Already recording.' : !free() ? lockWhy() : fault() ? 'Clear the fault first.' : 'Turn the output off first.'), run: () => void recordFromPowerOn() }),
     F(0, { id: 'file.close', label: 'Close recording', hotkey: 'Ctrl+W', enabled: () => activeTab.value !== 0, disabledTitle: () => 'No recording open.', run: () => closeTab(activeTab.value) }),
     F(1, { id: 'file.export', label: 'Export...', hotkey: 'Ctrl+E', enabled: () => !!tab(), disabledTitle: () => 'Open a recording first.', disabledHint: 'Open a recording first.', run: () => openDialog('export') }),
     ...(isDesktop() ? [F(2, { id: 'app.quit', label: 'Quit', hotkey: 'Ctrl+Q', run: () => window.close() })] : []),
@@ -123,6 +142,7 @@ export function registerCoreCommands() {
     V(2, { id: 'view.logI', label: 'Log current', checked: () => logI.value, run: () => (logI.value = !logI.value) }),
     V(2, { id: 'view.fitY', label: 'Fit Y', hotkey: 'Y', checked: () => allFit.value, run: toggleFit }),
     V(2, { id: 'view.hold', label: 'Pause plot', hotkey: 'Space', checked: () => hold.value, enabled: () => activeTab.value === 0, disabledTitle: () => 'Open the Live tab first.', run: () => (hold.value = !hold.value) }),
+    V(2, { id: 'view.back', label: 'Previous view', hotkey: 'Backspace', enabled: canBack, disabledTitle: () => 'No earlier view.', run: viewBack }),
     ...READOUTS.map(r => V(2, { id: `view.read.${r.id}`, sub: 'Readouts', label: `${r.id}: ${r.label}`, checked: () => readoutLayout.value === r.id, run: () => (readoutLayout.value = r.id) })),
     V(3, { id: 'view.lib', label: 'Instrument pane', hotkey: 'Ctrl+B', checked: () => shown('lib'), run: () => toggle('lib') }, 'Panels'),
     V(3, { id: 'view.side', label: 'Readings pane', hotkey: 'Ctrl+Shift+B', checked: () => shown('side'), run: () => toggle('side') }),
@@ -133,15 +153,21 @@ export function registerCoreCommands() {
     V(3, { id: 'view.resetSizes', label: 'Reset pane sizes', run: resetPaneSizes }),
     ...THEMES.map(t => V(4, { id: `theme.${t.id}`, sub: 'Theme', label: t.label, checked: () => themeId.value === t.id, run: () => pickTheme(t.id) })),
     V(4, { id: 'theme.next', label: 'Next theme', hotkey: 'Ctrl+Shift+L', hidden: false, run: () => { nextTheme(); showToast(`Theme: ${THEMES.find(x => x.id === themeId.value)!.label}`, 1500); }, priority: true }),
-    ...[0.8, 0.9, 1, 1.1, 1.25, 1.5].map(z => V(4, { id: `ui.size.${z}`, sub: 'Interface size', label: `${Math.round(z * 100)} %`, checked: () => Math.abs(uiSize.value - z) < 0.001, run: () => setUiSize(z) })),
+    ...(isDesktop() ? [0.8, 0.9, 1, 1.1, 1.25, 1.5] : []).map(z => // a browser has its own zoom
+      V(4, { id: `ui.size.${z}`, sub: 'Interface size', label: `${Math.round(z * 100)} %`, checked: () => Math.abs(uiSize.value - z) < 0.001, run: () => setUiSize(z) })),
     ...([['I', 'Current'], ['V', 'Voltage'], ['P', 'Power']] as const).map(([k, n]) => V(5, { id: `view.track.${k}`, sub: 'Tracks', label: n, checked: () => tracks.value[k],
       enabled: () => !tracks.value[k] || tracksOn() > 1, disabledTitle: () => 'Keep one track shown.', run: () => setTrack(k, !tracks.value[k]) })),
     V(5, { id: 'view.track.own', sub: 'Tracks', label: 'Internal capacitor', checked: () => ownOn.value, run: () => setOwn(!ownOn.value) }),
+    V(5, { id: 'view.track.relays', sub: 'Tracks', label: 'Relays', checked: () => relaysOn.value, run: () => setRelays(!relaysOn.value) }),
+    V(5, { id: 'view.track.gaps', sub: 'Tracks', label: 'Not measured', checked: () => gapsOn.value, run: () => setGaps(!gapsOn.value) }),
     V(5, { id: 'view.track.D', sub: 'Tracks', label: 'Logic', checked: () => shown('dock') && dock.value === 'Logic',
       run: () => { if (shown('dock') && dock.value === 'Logic') place('dock', 'rail'); else { place('dock', 'dock'); showDock('Logic'); } } }),
     V(5, { id: 'view.notices', label: 'Notices', hotkey: 'Ctrl+I', checked: () => noticesOpen.value, run: toggleNotices, priority: true }),
     V(5, { id: 'view.plotOut', label: 'Graph in own window', checked: () => !!outs.value.plot, run: () => togglePart('plot') }),
     V(5, { id: 'view.barOut', label: 'Controls in own window', checked: () => !!outs.value.bar, run: () => togglePart('bar') }),
+    V(5, { id: 'view.libOut', label: 'Instrument in own window', checked: () => !!outs.value.lib, run: () => togglePart('lib') }),
+    V(5, { id: 'view.sideOut', label: 'Readings in own window', checked: () => !!outs.value.side, run: () => togglePart('side') }),
+    V(5, { id: 'view.dockOut', label: 'Bottom panel in own window', checked: () => !!outs.value.dock, run: () => togglePart('dock') }),
     V(5, { id: 'view.monitor', label: 'Monitor', hotkey: 'Ctrl+M', checked: () => monOpen.value, run: toggleMonitor }),
     V(5, { id: 'view.full', label: 'Full screen', hotkey: 'F11', run: fullScreen, priority: true }),
     V(5, { id: 'palette', label: 'Command palette', hotkey: 'Ctrl+K', run: () => openDialog(dialog.value === 'palette' ? null : 'palette'), priority: true }),
@@ -149,23 +175,20 @@ export function registerCoreCommands() {
     /* Instrument (mockup screen 12) */
     I(0, { id: 'unit.connect', label: 'Connect...', hotkey: 'Ctrl+L', run: () => openDialog('connect') }),
     I(0, { id: 'unit.disconnect', label: 'Disconnect', enabled: hasLink, disabledTitle: () => 'Not connected.', run: disconnect }),
-    I(1, { id: 'unit.output', label: 'Output off', hotkey: 'Ctrl+O', hl: outOn, enabled: () => hasLink() && outOn() && !outLock(), disabledTitle: () => (hasLink() ? outLock() && outOn() ? outLock()! : 'Output is off.' : noLink()), run: () => void send('OUTP OFF'), priority: true }),
+    I(1, { id: 'unit.output', label: 'Output off', hotkey: 'Ctrl+O', hl: outOn, enabled: () => hasLink() && outOn() && !outLock(), disabledTitle: () => (hasLink() ? outLock() && outOn() ? outLock()! : 'Output is off.' : noLink()), run: () => { noteOff('by you'); void send('OUTP OFF'); }, priority: true }),
     { id: 'unit.outputOn', label: 'Output on', enabled: () => free() && !outOn() && !fault(), disabledTitle: () => (!free() ? lockWhy() : fault() ? 'Clear the fault first.' : 'Output is on.'), run: outputOn },
     I(1, { id: 'unit.zero', label: 'Zero current', hotkey: 'Z', enabled: canZero, disabledTitle: zeroWhy, run: zeroPress, priority: true }),
     I(1, { id: 'unit.curcal', label: 'Calibrate current...', enabled: () => canZero() && !noSet('CURCAL'), disabledTitle: () => zeroWhy() || (noSet('CURCAL') ?? ''), run: () => openDialog('curcal') }),
     I(1, { id: 'unit.dischargeNow', label: 'Discharge now', enabled: () => !noSet('RELAY') && !outOn(), disabledTitle: () => noSet('RELAY') ?? 'Turn the output off first.', run: () => void dischargeNow() }),
-    I(2, { id: 'relay.output', label: 'Output relay closed', checked: () => ext.value['OUTP:REL'] === 'CLOS' || (ext.value['OUTP:REL'] !== 'OPEN' && outOn()), enabled: () => !noSet('RELAY'), disabledTitle: () => noSet('RELAY')!,
+    I(2, { id: 'relay.output', label: 'Output relay closed', checked: () => ext.value['OUTP:REL'] === 'CLOS' || (ext.value['OUTP:REL'] !== 'OPEN' && outOn()), enabled: () => !noSet('RELAY') && outOn(), disabledTitle: () => noSet('RELAY') ?? 'Turn the output on first.',
       run: () => void send(`OUTP:REL ${ext.value['OUTP:REL'] === 'CLOS' || (ext.value['OUTP:REL'] !== 'OPEN' && outOn()) ? 'OPEN' : 'CLOS'}`) }, 'Relays'),
     I(2, { id: 'relay.chargeFirst', label: 'Charge first', checked: () => ext.value['OUTP:REL:CHAR'] === '1', enabled: () => !noSet('CHARGE1'), disabledTitle: () => noSet('CHARGE1')!, run: () => void send(`OUTP:REL:CHAR ${ext.value['OUTP:REL:CHAR'] === '1' ? 'OFF' : 'ON'}`) }),
-    I(2, { id: 'relay.discharge', label: 'Discharge relay closed', checked: () => unit.value.discharge === true, enabled: free, disabledTitle: lockWhy, run: () => void send(`OUTP:DISC ${unit.value.discharge ? 'OFF' : 'ON'}`) }),
+    I(2, { id: 'relay.discharge', label: 'Discharge relay closed', checked: () => unit.value.discharge === true, enabled: () => free() && !outOn(), disabledTitle: () => (free() ? 'Turn the output off first.' : lockWhy()), run: () => void send(`OUTP:DISC ${unit.value.discharge ? 'OFF' : 'ON'}`) }),
     I(2, { id: 'relay.autoDischarge', label: 'Auto discharge', checked: () => ext.value['OUTP:DISC:AUTO'] === '1', enabled: () => !noSet('RELAY'), disabledTitle: () => noSet('RELAY')!, run: () => void send(`OUTP:DISC:AUTO ${ext.value['OUTP:DISC:AUTO'] === '1' ? 'OFF' : 'ON'}`) }),
     I(4, { id: 'range.auto', label: 'Auto', hotkey: 'A', checked: () => unit.value.rangeAuto === true, enabled: free, disabledTitle: lockWhy, run: () => void send('CURR:RANG:AUTO ON') }, 'Current range'),
     range('Low', 0.0001, 0), range('Mid', 0.01, 1), range('High', 3, 2),
-    I(4, { id: 'range.sw', label: 'Software auto-range', checked: () => ext.value['CURR:RANG:MODE'] === 'SOFT', enabled: () => !noSet('ARANGE'), disabledTitle: () => noSet('ARANGE')!, run: () => void send('CURR:RANG:MODE SOFT') }),
-    I(4, { id: 'range.hw', label: 'Hardware auto-range', checked: () => ext.value['CURR:RANG:MODE'] === 'HARD', enabled: () => !noSet('ARANGE'), disabledTitle: () => noSet('ARANGE')!, run: () => void send('CURR:RANG:MODE HARD') }),
     I(5, { id: 'unit.calibrate', label: 'Calibrate...', run: () => openDialog('calibrate') }),
-    I(5, { id: 'unit.selfTest', label: 'Self-test', enabled: () => hasLink() && !outOn(), disabledTitle: () => (hasLink() ? 'Turn the output off first.' : noLink()), run: () => void selfTest() }),
-    I(5, { id: 'unit.panel', label: 'Front panel mirror', enabled: () => false, disabledTitle: () => why('PANEL') ?? NO_FW, run: () => {} }),
+    I(5, { id: 'unit.selfTest', label: 'Start checks', enabled: hasLink, disabledTitle: noLink, run: () => void selfTest() }),
     I(5, { id: 'unit.firmware', label: 'Update firmware...', run: () => openDialog('firmware') }),
     { id: 'unit.clearFault', label: 'Clear fault', enabled: () => free() && fault(), disabledTitle: () => (fault() ? lockWhy() : 'No fault.'), run: () => void clearFault() },
     I(6, { id: 'settings', label: 'Settings...', hotkey: 'Ctrl+,', run: () => (settingsPage.value = 'Output') }),
@@ -185,11 +208,13 @@ export function registerCoreCommands() {
     { id: 'cap.keep', label: 'Keep last 30 s', enabled: () => hasLink() && !keeping.value, disabledTitle: () => (hasLink() ? 'Keeping.' : noLink()), run: () => void keepLast() },
     C(3, { id: 'cap.sequence', label: 'Sequence editor', run: () => openSequence() }),
     C(3, { id: 'cap.sweep', label: 'I/V sweep', run: () => openSweep() }),
+    C(3, { id: 'cap.boot', label: 'Repeat start-up...', run: () => openBoot() }),
 
     /* Analysis */
     A(0, { id: 'ana.whole', label: 'Whole record', enabled: () => !!tab(), disabledTitle: () => 'Open a recording first.', run: () => { const t = tab()!; setView(t.id, [t.cap.t0, t.cap.t1]); } }),
     A(0, { id: 'ana.zoomAB', label: 'Zoom to A and B', enabled: () => { const c = cursors(); return c[0] !== null && c[1] !== null; }, disabledTitle: () => 'Set cursors A and B first.',
       run: () => { const t = tab()!, c = cursors() as [number, number]; setView(t.id, [Math.min(c[0], c[1]), Math.max(c[0], c[1])]); } }),
+    A(1, { id: 'ana.battery', label: 'Battery life', run: showBattery }),
     A(1, { id: 'ana.hist', label: 'Histogram', run: () => showDock('Histogram') }),
     A(1, { id: 'ana.report', label: 'Recording report', enabled: () => !!tab(), disabledTitle: () => 'Open a recording first.', run: () => openDialog('recreport') }),
     A(1, { id: 'ana.math', label: 'Math', run: () => showDock('Math') }),
@@ -204,12 +229,12 @@ export function registerCoreCommands() {
     T(0, { id: 'tools.log', label: 'Log', run: () => showDock('Log') }),
     T(0, { id: 'tools.faults', label: 'Faults', run: () => showDock('Faults') }),
     T(0, { id: 'tools.activity', label: 'Activity', run: () => showDock('Activity') }),
-    T(1, { id: 'tools.agents', label: 'Agent access', enabled: isDesktop, disabledTitle: () => 'Desktop app only.', run: () => openDialog('agents') }),
+    ...(isDesktop() ? [T(1, { id: 'tools.agents', label: 'Agent access', run: () => openDialog('agents') })] : []),
     T(1, { id: 'tools.settings', label: 'Settings...', run: () => (settingsPage.value = 'Output'), hidden: true }),
 
     /* Help */
-    H(0, { id: 'help.guide', label: 'Guide', run: () => openDialog('guide') }),
-    H(0, { id: 'help.keys', label: 'Keyboard shortcuts', hotkey: 'F1', run: () => openDialog('keys') }),
+    H(0, { id: 'help.guide', label: 'Guide', hotkey: 'F1', run: helpCommand, priority: true, keepFocus: true }),
+    H(0, { id: 'help.keys', label: 'Keyboard shortcuts', hotkey: '?', run: () => openDialog('keys') }),
     H(0, { id: 'help.palette', label: 'Command palette', run: () => openDialog('palette'), hidden: true }),
     H(0, { id: 'help.news', label: "What's new", enabled: hasNews, disabledTitle: () => 'No list for this version.', run: openNews }),
     H(1, { id: 'help.update', label: 'Check for updates', run: () => (updateOpen.value = true) }),

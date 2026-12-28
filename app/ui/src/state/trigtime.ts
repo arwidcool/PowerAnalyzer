@@ -2,13 +2,13 @@
 export type TrigKind = 'edge' | 'long' | 'short' | 'miss';
 /** What Processor.watchTime takes. */
 export interface TimeWatch { src: number; kind: number; high: boolean; level: number; hyst: number; seconds: number }
-export interface TimeSet { src: 'I' | 'V' | 'P' | 'D'; line: number; kind: TrigKind; /** A pulse is over the level. */ high: boolean; level: number; /** Part of the level a pulse must fall back to end. */ hyst: number; time: number }
+export interface TimeSet { src: 'I' | 'V' | 'P' | 'D' | 'X'; line: number; kind: TrigKind; /** A pulse is over the level. */ high: boolean; level: number; /** Part of the level a pulse must fall back to end. */ hyst: number; time: number }
 
 /** One sample time and the longest time taken, seconds. */
 export const TIME_MIN = 2.5e-6, TIME_MAX = 3600;
 const KINDS: TrigKind[] = ['long', 'short', 'miss'];
 export function timeWatch(s: TimeSet): TimeWatch | null {
-  if (s.kind === 'edge') return null;
+  if (s.kind === 'edge' || s.src === 'X') return null;
   return { src: s.src === 'D' ? 10 + s.line : 'IVP'.indexOf(s.src), kind: KINDS.indexOf(s.kind), high: s.high, level: s.level, hyst: Math.abs(s.level) * s.hyst, seconds: s.time };
 }
 /** Edges in rows of lowest and highest value. An edge needs the value to have been past the level by `hyst` on the other

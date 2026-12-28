@@ -147,7 +147,7 @@ impl Pairer {
             self.order.open = Some(Bin { t, joined, ..Default::default() });
         }
         let (ch, st) = (Channel::from_flag(fl), SampleState::from_flag(fl));
-        let v = (ch == Channel::Volt && st == SampleState::Valid).then(|| self.conv.volts(code));
+        let v = (ch == Channel::Volt && st == SampleState::Valid).then(|| self.reading(code));
         let end = self.end_code(ch, code);
         let o = &mut self.order;
         let b = o.open.as_mut().expect("opened above");
@@ -248,9 +248,9 @@ impl Pairer {
             }
             _ => 0.0,
         };
-        self.skips = if ok { 0 } else { self.skips + 1 };
         let cause = if valid { self.order.v_bad.unwrap_or(Cause::Unmeasured) } else { b.bad.unwrap_or(Cause::Unmeasured) };
         let v_only = valid && none && v.is_some();
+        self.skips = if ok || v_only { 0 } else { self.skips + 1 }; // below the range the sample is there (pair.rs)
         if v_only && !self.conv.cal.no_current {
             self.below.push(b.t);
         }

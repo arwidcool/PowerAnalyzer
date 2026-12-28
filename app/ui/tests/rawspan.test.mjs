@@ -51,3 +51,12 @@ test('every sample of the view, the same from a place in the middle as from the 
   }
   assert.ok(seen > 2500, `${seen}`);
 });
+test('laid in, the range strip is that of the samples, not of the long rows', () => {
+  const n = 10, nan = () => new Float64Array(n).fill(NaN), w = { amps: { mn: nan(), mx: nan() }, volts: { mn: nan(), mx: nan() }, watts: { mn: nan(), mx: nan() }, gaps: new Uint8Array(n), range: new Int8Array(n).fill(1) };
+  const r = Int8Array.of(0, 0, 0, 0, 0, 0, 2, 2, -1, 2, 2, 2, 2), y = new Float64Array(r.length * 6).fill(1);
+  lay({ b0: 97, n: r.length, per: 1, y, g: new Uint8Array(r.length), from: 0, r }, 100, 1, n, w);
+  assert.deepEqual([...w.range], [0, 0, 0, 2, 2, -1, 2, 2, 2, 2]);
+  assert.deepEqual(w.before, [0, 1 / 400000]);
+  lay({ b0: 97, n: r.length, per: 1, y, g: new Uint8Array(r.length), from: 0 }, 100, 1, n, w); // a source without a range leaves it
+  assert.equal(w.range[3], 2);
+});

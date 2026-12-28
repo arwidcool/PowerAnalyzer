@@ -4,13 +4,14 @@ import { InDoc } from './popout';
 import { barRoom } from '@/state/popout';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { readout, link } from '@/state/stream';
-import { unit, why, locked, sendAll } from '@/state/unit';
+import { unit, why, locked, sendAll, battery } from '@/state/unit';
 import { AT_LIMIT, atLimit, limitDelay, nearDelay, type AtLimit } from '@/state/atlimit';
 import { setWin, closeSet, savedOf, setValue, text, unitOf, scaleOf, digitsOf, topOf, clampTo, type Tab } from '@/state/volt';
 import type { LimitKind } from '@/state/limits';
 import { numIn } from './format';
 import { Scale } from './Scale';
 import { BatteryPick } from './BatteryPick';
+import { BatteryRun } from './BatteryRun';
 import { focusNow } from './focus';
 import { SeqTab } from './Sequence';
 import { MaxNote } from './Limits';
@@ -88,6 +89,7 @@ function Fixed({ k }: { k: LimitKind }) {
           onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); void apply(); } }} /><u>ms</u></span></div>}
       </>}
       <div class="sw-foot">
+        {k === 'V' && !!battery.value?.state && <span class="mut">Ends battery mode</span>}
         <span class="now"><span class="mut">Now</span> <b class={k === 'V' ? 'cv' : 'ci'}>{now === null ? '-' : text(k, now)}</b> <span class="mut">→</span> <b>{good ? text(k, parsed) : '-'}</b></span>
         <span class="sp"></span>
         <button class="btn2" onClick={closeSet}>Cancel</button>
@@ -95,6 +97,13 @@ function Fixed({ k }: { k: LimitKind }) {
       </div>
     </>
   );
+}
+
+/** The running battery, or the choice of one. */
+function BattTab() {
+  const [other, setOther] = useState(false);
+  return battery.value?.state && !other ? <BatteryRun meanA={link.value ? readout.value.amps : NaN} win={{ other: () => setOther(true), done: closeSet }} />
+    : <BatteryPick onCancel={() => (other && battery.peek()?.state ? setOther(false) : closeSet())} />;
 }
 
 export function SetWindow() {
@@ -128,7 +137,7 @@ export function SetWindow() {
     <InDoc doc={w.doc}><div ref={box} class={`setwin ${w.tab}`} role="dialog" aria-label={w.k === 'V' ? 'Set voltage' : 'Current limit'} style={`left:${pos[0]}px;top:${pos[1]}px`}>
       {w.k === 'V' ? <div class="sw-tabs"><div class="seg sm">{tab('fixed', 'Fixed')}{tab('battery', 'Battery')}{tab('seq', 'Sequence')}</div></div>
         : <div class="sw-tabs"><b>Current limit</b></div>}
-      {w.tab === 'battery' ? <BatteryPick onCancel={closeSet} /> : w.tab === 'seq' ? <SeqTab /> : <Fixed key={w.k} k={w.k} />}
+      {w.tab === 'battery' ? <BattTab /> : w.tab === 'seq' ? <SeqTab /> : <Fixed key={w.k} k={w.k} />}
     </div></InDoc>
   );
 }

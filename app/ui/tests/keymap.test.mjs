@@ -12,6 +12,7 @@ test('one spelling per key', () => {
 test('keys that cannot be used', () => {
   for (const k of ['Ctrl+W', 'Ctrl+T', 'Ctrl+N', 'Ctrl+Shift+N', 'Ctrl+Tab']) { assert.equal(refused(k, false), 'The browser keeps this key.', k); assert.equal(refused(k, true), null, k); }
   for (const k of ['Alt+F4', 'Alt+Tab', 'Ctrl+Shift+Esc']) for (const d of [true, false]) assert.equal(refused(k, d), 'Windows keeps this key.');
+  assert.equal(refused('F1', false), 'The guide uses this key.');
   assert.ok(refused('Esc', true) && refused('Enter', true) && refused('Ctrl+C', true) && refused('Dead', true));
   for (const k of ['F5', 'F9', 'Space', 'Del', 'Ctrl+K', 'Ctrl+Alt+L', '?']) assert.equal(refused(k, false), null, k);
 });

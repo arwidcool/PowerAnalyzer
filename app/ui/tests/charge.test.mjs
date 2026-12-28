@@ -53,14 +53,14 @@ const near = (a, b, note) => assert.ok(Math.abs(a / b - 1) < 1e-9, `${note}: ${a
 const all = (r, a, b) => new Pyramid(SPS).cols(r, a, b - 1 / SPS / 2, 10).stats;
 
 test('1 slot in 4,000 not measured: the full charge and energy in every place', { skip }, async () => {
-  for (const [flag, kind] of [[OTHER, 'unmeasured'], [BLANK, 'unmeasured']]) {
+  for (const flag of [OTHER, BLANK]) {
     const parts = stream(2 * SPS, each4000(flag)), { r, tot, m } = await record(parts), A = tot[0], q = A * 1, e = tot[8] * 1;
     near(tot[5], 2 * q, 'totals'); near(tot[6], 2 * e, 'totals energy'); assert.equal(tot[7], 0);
     const s = all(r, 0.5, 1.5), x = rowOf(s);
     near(x.charge, q, 'selection'); near(x.energy, e, 'selection energy'); near(x.dur, 1, 'time covered');
-    assert.deepEqual([s.n, s.gaps, s.lost, s.skipped, s[kind]], [399_900, 0, 0, 0, 100]);
+    assert.deepEqual([s.n, s.gaps, s.lost, s.skipped, s.unmeasured], [400_000, 0, 0, 0, 0]); // on the line between their neighbours (owner 12-28)
     const f = await readSpan({ Processor: m.Processor }, parts, 0.5, 1.5 - 1 / SPS / 2, () => 0, () => true);
-    near(rowOf(f).charge, q, 'selection from raw samples'); assert.deepEqual([f.n, f.gaps, f.unmeasured], [399_900, 0, 100]);
+    near(rowOf(f).charge, q, 'selection from raw samples'); assert.deepEqual([f.n, f.gaps, f.unmeasured], [400_000, 0, 0]);
     near(rowOf(all(downRows(r, 0, r.n, 100), 0.5, 1.5)).charge, q, 'downsampled');
     near(rowOf(all(sliceRows(r, 5000, 15_000), 0.5, 1.5)).charge, q, 'cropped rows');
     const P = findPulses({ n: r.n, t: r.t, amax: r.amax, a: r.a, cnt: r.cnt, gap: r.gapN, lost: r.lostN, cov: i => covered(r, i), fill: r.fillA }, 5000, 15_000, { level: 5e-3, rowDur: 1e-4, sps: SPS });
@@ -100,7 +100,7 @@ test('Math windows go on over a pause every 10 ms', { skip }, async () => {
   const m = await engine(), parts = stream(SPS, each4000(OTHER));
   const run = async flag => (await runJob(m, { what: 'math', cols: 10, progs: ['rms(I, 10ms)', 'mean(I, 100ms)', 'max(I, 50ms)'].map(x => compile(x).prog), lo: SPS / 2, hi: SPS, ahead: 0.2 * SPS, dt: 1 / SPS, src: { kind: 'stream', parts: flag ? stream(SPS, each4000(flag)) : parts, at: 0, hold: false } }, async () => {})).math;
   const A = (await record(parts)).tot[0];
-  for (const x of await run()) { near(x.last, A, 'value'); assert.equal(x.n, 199_950); assert.equal(x.bad, 0); assert.ok(x.mn.every(v => v === v), 'every column has a value'); }
+  for (const x of await run()) { near(x.last, A, 'value'); assert.equal(x.n, 200_000); assert.equal(x.bad, 0); assert.ok(x.mn.every(v => v === v), 'every column has a value'); }
   // lost samples still start them again
   assert.ok((await run(UNKNOWN)).every(x => !(x.n > 100)));
 });
@@ -108,10 +108,10 @@ test('Math windows go on over a pause every 10 ms', { skip }, async () => {
 test('a single one fails no check, a single lost one is still said', { skip }, async () => {
   const check = { id: 1, kind: 'mean', limit: 1 }, judge = s => evaluate(check, { data: true, lost: s.lost, none: s.gaps - s.lost, peak: s.a[2], mean: s.a[0], vmin: s.v[1], charge: 0, sleep: NaN, pulses: [] });
   const quiet = all((await record(stream(SPS, each4000(OTHER)))).r, 0, 1);
-  assert.equal(judge(quiet).result, 'pass'); assert.deepEqual(lossMarks(quiet), []); assert.match(noneTip(quiet), /^Not measured 250 µs\./);
+  assert.equal(judge(quiet).result, 'pass'); assert.deepEqual(lossMarks(quiet), []); assert.equal(noneTip(quiet), undefined);
   // a sample in a state the app does not know counts as lost
   const { r, tot } = await record(stream(SPS, s => (s === 200_000 ? UNKNOWN : each4000(OTHER)(s)))), lost = all(r, 0, 1);
-  assert.deepEqual([lost.lost, lost.unmeasured, lost.gaps, tot[7]], [1, 100, 1, 1]);
+  assert.deepEqual([lost.lost, lost.unmeasured, lost.gaps, tot[7]], [1, 0, 1, 1]);
   assert.deepEqual([judge(lost).result, judge(lost).why], ['unknown', '1 samples lost.']);
   assert.deepEqual(lossMarks(lost).map(x => [x.cls, x.text]), [['lostmk', '2.50 µs missing']]);
   near(tot[5], tot[0] * (1 - 1 / SPS), 'a lost sample stays left out');
@@ -127,10 +127,10 @@ test('longer than 100 µs without a value: not filled, not called lost', { skip 
 test('one row with several kinds keeps each count', { skip }, async () => {
   const at = s => (s === 80 ? OTHER : s === 85 || s === 86 ? DROP : s === 90 ? UNKNOWN : 0);
   const { r } = await record(stream(4000, at)), i = 2;
-  // the drops come with a pause of the converter before them, 4 or 6 slots of both channels
-  assert.equal(r.lostN[i], 1); assert.equal(r.unmeasN[i], 1); assert.ok(r.skipN[i] >= 4, `${r.skipN[i]}`);
+  // the check and the pause of the converter are on the line, only the lost one is without a value
+  assert.deepEqual([r.lostN[i], r.unmeasN[i], r.skipN[i]], [1, 0, 0]);
   assert.equal(Math.trunc(r.gapN[i]), 1); assert.equal(covered(r, i), 39); assert.equal(r.cnt[i] + r.lostN[i] + r.skipN[i] + r.unmeasN[i], 40);
-  assert.deepEqual(lossMarks(all(r, 0, 0.01)).map(x => x.cls), ['lostmk', 'lostmk skip']);
+  assert.deepEqual(lossMarks(all(r, 0, 0.01)).map(x => x.cls), ['lostmk']);
 });
 
 test('pulses and the time between each use their own mean', () => {

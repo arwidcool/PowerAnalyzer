@@ -14,15 +14,23 @@ export const win = signal(clampWin(parseFloat(localStorage.getItem(WIN_KEY) ?? '
 /** The marks of the internal capacitor are drawn (state/ownspan.ts). */
 export const ownOn = signal(localStorage.getItem('pa.ownMarks') !== '0');
 export function setOwn(on: boolean) { ownOn.value = on; try { localStorage.setItem('pa.ownMarks', on ? '1' : '0'); } catch { /* session only */ } }
+/** The marks of the relays are drawn (state/relays.ts). */
+export const relaysOn = signal(localStorage.getItem('pa.relayMarks') !== '0');
+export function setRelays(on: boolean) { relaysOn.value = on; try { localStorage.setItem('pa.relayMarks', on ? '1' : '0'); } catch { /* session only */ } }
+/** The marks where the unit measured something else are drawn. Off: the line goes on over them (owner 12-28). Lost and skipped always show. */
+export const gapsOn = signal(localStorage.getItem('pa.gapMarks') === '1');
+export function setGaps(on: boolean) { gapsOn.value = on; try { localStorage.setItem('pa.gapMarks', on ? '1' : '0'); } catch { /* session only */ } }
 /** Bottom dock tab shown. */
-export type DockTab = 'Pulses' | 'Checks' | 'Logic' | 'Trigger' | 'Captures' | 'Histogram' | 'Math' | 'Measure' | 'Spectrum' | 'Hardware' | 'Log' | 'Console' | 'Faults' | 'Activity';
-export const DOCK_TABS: DockTab[] = ['Pulses', 'Checks', 'Logic', 'Trigger', 'Captures', 'Histogram', 'Math', 'Measure', 'Spectrum', 'Hardware', 'Log', 'Console', 'Faults', 'Activity'];
+export type DockTab = 'Pulses' | 'Marks' | 'Checks' | 'Logic' | 'Trigger' | 'Captures' | 'Histogram' | 'Math' | 'Measure' | 'Spectrum' | 'Hardware' | 'Log' | 'Console' | 'Faults' | 'Activity';
+export const DOCK_TABS: DockTab[] = ['Pulses', 'Marks', 'Checks', 'Logic', 'Trigger', 'Captures', 'Histogram', 'Math', 'Measure', 'Spectrum', 'Hardware', 'Log', 'Console', 'Faults', 'Activity'];
 export const dock = signal<DockTab>('Logic');
 /** Settings dialog: the page shown, null when closed. */
 export const settingsPage = signal<string | null>(null);
 
 /** Show a dock tab, and bring the dock out if it sits on a rail. */
-export function showDock(t: DockTab) { dock.value = t; if (layout.value.dock.p === 'rail') fly.value = { k: 'dock', sec: t }; }
+/** Told of every tab asked for, so the layout can bring it out (state/arrangeStore.ts). */
+export const dockAsked: ((t: DockTab) => void)[] = [];
+export function showDock(t: DockTab) { dock.value = t; dockAsked.forEach(f => f(t)); if (layout.value.dock.p === 'rail') fly.value = { k: 'dock', sec: t }; }
 export const showTrigger = () => showDock('Trigger');
 
 /** Move the live plot to end at `t1` and show `w` seconds, held. */

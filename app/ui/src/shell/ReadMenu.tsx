@@ -21,6 +21,16 @@ export function openReadMenu(e: MouseEvent) {
   openMenu.value = '__read';
 }
 
+/** Readings a second of voltage, current and power, on the bar. */
+export function ReadRate() {
+  const s = readAvg.value;
+  return (
+    <span class="dd sel rrate" title="Readings a second, each the mean of its time. At most 10 a second are shown."><select aria-label="Readings a second" value={String(s)} onChange={e => setReadAvg(Number((e.target as HTMLSelectElement).value))}>
+      {!stepOf(s) && <option value={String(s)}>Mean {readTime(s)}</option>}
+      {[...READ_STEPS].reverse().map(x => <option key={x.name} value={String(x.s)}>Avg {x.name}</option>)}</select></span>
+  );
+}
+
 export function ReadMenu() {
   const m = readMenu.value, ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => { ref.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus(); }, [m]);
@@ -30,7 +40,7 @@ export function ReadMenu() {
   const cmds: Command[] = [
     c('unit.auto', 'Auto', -1, () => setFixedUnit(m.q, ''), { heading: 'Unit', checked: () => !fixedUnit.value[m.q] }),
     ...UNITS[m.q].map(u => c(`unit.${u}`, u, -1, () => setFixedUnit(m.q, u), { checked: () => fixedUnit.value[m.q] === u })),
-    ...READ_STEPS.map(s => c(s.name, `${s.name}, ${s.time}`, 0, () => setReadAvg(s.s), { heading: 'Averaging', checked: () => stepOf(readAvg.value) === s })),
+    ...READ_STEPS.map(s => c(s.name, `${s.name}, mean of ${s.time}`, 0, () => setReadAvg(s.s), { heading: 'Readings', checked: () => stepOf(readAvg.value) === s })),
     ...(stepOf(now) ? [] : [c('own', `Now ${readTime(now)}`, 0, () => { /* the time in use */ }, { checked: () => true })]),
     c('settings', 'Measurement settings', 1, () => { settingsPage.value = 'Measurement'; }),
   ];

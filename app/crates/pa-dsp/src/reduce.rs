@@ -151,7 +151,7 @@ impl Agg {
 fn worse(a: Option<Cause>, b: Cause) -> Option<Cause> {
     let rank = |c: Cause| match c {
         Cause::Lost => 2,
-        Cause::Unmeasured => 1,
+        Cause::Unmeasured | Cause::Below => 1,
         Cause::Skipped => 0,
     };
     Some(a.filter(|a| rank(*a) >= rank(b)).unwrap_or(b))
@@ -201,7 +201,7 @@ impl Acc {
             _ if p.v_only => &mut self.unmeasured,
             Cause::Lost => &mut self.lost,
             Cause::Skipped => &mut self.skipped,
-            Cause::Unmeasured => &mut self.unmeasured,
+            Cause::Unmeasured | Cause::Below => &mut self.unmeasured,
         }
     }
 }

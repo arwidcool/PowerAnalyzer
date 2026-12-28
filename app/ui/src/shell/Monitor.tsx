@@ -2,6 +2,8 @@
 // shows and the units of charge and energy (also used by the Selections table and Totals). Pin keeps it above dialogs.
 import { voltParts, wattParts } from './livevolt';
 import { useRef } from 'preact/hooks';
+import { outs } from '@/state/popout';
+import { OutPart, PopBtn } from './popout';
 import { readout, link, readAvg } from '@/state/stream';
 import { unit, faultList } from '@/state/unit';
 import { win } from '@/state/view';
@@ -17,7 +19,8 @@ const W = 340;
 
 export function Monitor() {
   const bar = useRef<HTMLDivElement>(null);
-  if (!monOpen.value) return null;
+  if (!monOpen.value && !outs.value.mon) return null;
+  const own = !!outs.value.mon;
   const r = readout.value, u = unit.value, nd = !link.value, st = winStats.value, items = monItems.value;
   const pos = monPos.value ?? { x: Math.max(20, innerWidth - W - 380), y: 258 };
   const x = Math.min(Math.max(0, pos.x), Math.max(0, innerWidth - 120)), y = Math.min(Math.max(0, pos.y), Math.max(0, innerHeight - 60));
@@ -46,17 +49,18 @@ export function Monitor() {
   const flip = (id: MonId) => { const on = items.includes(id); monItems.value = on ? items.filter(i => i !== id) : MON_ITEMS.map(m => m.id).filter(i => i === id || items.includes(i)); };
   const ex = x - 250 >= 4 ? x - 250 : x + W + 10;
   return (
-    <>
-      <div class={`monwin ${monPin.value ? 'pin' : ''}`} style={`left:${x}px;top:${y}px`} role="dialog" aria-label="Monitor">
-        <div class="hd" ref={bar} onPointerDown={down as never}>Monitor<span class="kb">{hotkeyOf('view.monitor')}</span><span class="r">
+    <OutPart part="mon" note={null}>
+      <div class={`monwin ${own ? 'own' : monPin.value ? 'pin' : ''}`} style={own ? undefined : `left:${x}px;top:${y}px`} role="dialog" aria-label="Monitor">
+        <div class="hd" ref={bar} onPointerDown={own ? undefined : down as never}>Monitor<span class="kb">{hotkeyOf('view.monitor')}</span><span class="r">
           <button class={`btn2 sm ${monEdit.value ? 'on' : ''}`} onClick={() => (monEdit.value = !monEdit.value)}>Edit</button>
-          <button class={`btn2 sm ${monPin.value ? 'on' : ''}`} aria-pressed={monPin.value} title={monPin.value ? 'Unpin' : 'Keep on top'} onClick={() => (monPin.value = !monPin.value)}>Pin</button>
-          <button class="btn2 sm" title="Close" onClick={toggleMonitor}>×</button></span></div>
+          {!own && <button class={`btn2 sm ${monPin.value ? 'on' : ''}`} aria-pressed={monPin.value} title={monPin.value ? 'Unpin' : 'Keep on top'} onClick={() => (monPin.value = !monPin.value)}>Pin</button>}
+          <PopBtn part="mon" cls="btn2 sm popm" />
+          {!own && <button class="btn2 sm" title="Close" onClick={toggleMonitor}>×</button>}</span></div>
         {items.length ? <div class="mon">{MON_ITEMS.filter(m => items.includes(m.id)).flatMap(m => [<span key={`l${m.id}`}>{rows[m.id][0]}</span>, rows[m.id][1]])}</div>
           : <div class="none">Nothing shown. Press Edit.</div>}
       </div>
       {monEdit.value && (
-        <div class={`monedit ${monPin.value ? 'pin' : ''}`} style={`left:${ex}px;top:${y}px`}>
+        <div class={`monedit ${own ? 'own' : monPin.value ? 'pin' : ''}`} style={own ? undefined : `left:${ex}px;top:${y}px`}>
           <div class="hd">Show in monitor</div>
           {MON_ITEMS.map(m => (
             <label key={m.id} class="chk"><i class={items.includes(m.id) ? 'on' : ''}>{items.includes(m.id) ? '✓' : ''}</i>
@@ -64,6 +68,6 @@ export function Monitor() {
           <div class="chk un">Units<span class="seg sm"><button class={!unitsAh.value ? 'on' : ''} onClick={() => (unitsAh.value = false)}>C, J</button>
             <button class={unitsAh.value ? 'on' : ''} onClick={() => (unitsAh.value = true)}>Ah, Wh</button></span></div>
         </div>)}
-    </>
+    </OutPart>
   );
 }

@@ -1,0 +1,263 @@
+/* The phone layout (shell/Phone.tsx). Every rule is under html.ph, which is set only on a phone, so nothing here
+   reaches a desktop window. */
+
+/* ---------- the column ---------- */
+html.ph .win { height: 100dvh; width: 100%; }
+html.ph .app.ph { display: flex; flex-direction: column; height: 100%; width: 100%; overflow: hidden auto; overscroll-behavior: contain; }
+html.ph .app.ph > * { flex: none; min-width: 0; order: 3; }
+html.ph .app.ph > .canvas { display: contents; }
+html.ph .app.ph > .menu { order: 1; }
+html.ph .app.ph > .ph-out { order: 2; }
+html.ph .app.ph .canvas > .banner { order: 3; flex: none; flex-wrap: wrap; gap: 6px; height: auto; }
+html.ph .app.ph .canvas > .banner .br { flex-wrap: wrap; display: flex; gap: 8px; margin-left: 0; width: 100%; }
+html.ph .app.ph > .ph-reads { order: 4; }
+html.ph .app.ph .canvas > :not(.banner) { order: 5; flex: none; }
+html.ph .app.ph > .ph-tabs, html.ph .app.ph > .ph-panel { order: 6; }
+html.ph .app.ph > .ph-bar { order: 8; margin-top: auto; }
+html.ph .flyout, html.ph .popb, html.ph .dkb, html.ph .detach, html.ph .rsz, html.ph .yaxis, html.ph .thandle, html.ph .plotgrab, html.ph kbd, html.ph .dlg-h .esc { display: none !important; }
+
+/* ---------- name ---------- */
+html.ph .app.ph > .menu { min-height: 40px; height: auto; flex-wrap: wrap; padding: 0 8px; row-gap: 0; }
+html.ph .app.ph > .menu .mark { display: flex; margin-right: 8px; font-size: 14px; }
+html.ph .app.ph > .menu .mwrap, html.ph .app.ph > .menu > :is(.laybar, .layc, .layouts) { display: none; }
+html.ph .app.ph > .menu .fname { margin-left: 0; padding: 0; flex: 1; min-width: 120px; white-space: normal; overflow-wrap: anywhere; font-size: 13px; }
+html.ph .app.ph > .menu :is(.vin-warn, .zero-run) { white-space: normal; padding: 0; }
+html.ph .app.ph > .menu button { min-height: 40px; min-width: 40px; }
+
+/* ---------- output ---------- */
+html.ph .ph-out { display: flex; align-items: stretch; gap: 8px; padding: 6px 8px; background: var(--ground); border-bottom: 1px solid var(--rule); }
+html.ph .app.ph > .ph-out { position: sticky; top: 0; z-index: 20; }
+html.ph .ph-out .run { height: 44px; flex: 0 0 150px; font-size: 15px; }
+html.ph .ph-out .mode { height: 44px; min-width: 62px; font-size: 22px; }
+html.ph .ph-link { margin-left: auto; display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); text-align: right; }
+
+/* ---------- readings ---------- */
+html.ph .ph-read { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'lab note' 'fig set' 'avg avg'; column-gap: 8px; align-items: center; padding: 4px 8px 0; border-bottom: 1px solid var(--rule); }
+html.ph .ph-read .qlab { grid-area: lab; }
+html.ph .ph-read > :is(.hidemk, .ph-top) { grid-area: note; justify-self: end; }
+html.ph .ph-read .ph-fig { grid-area: fig; display: flex; align-items: baseline; gap: 6px; min-width: 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
+html.ph .ph-read .ph-fig b { font-size: 36px; line-height: 40px; font-weight: 700; color: var(--q); }
+html.ph .ph-read .ph-fig u { text-decoration: none; color: var(--muted); font-size: 16px; }
+html.ph .ph-read .ph-set { grid-area: set; justify-self: end; display: flex; }
+html.ph .ph-set .setbtn { min-height: 40px; min-width: 104px; justify-content: flex-end; font-size: 17px; align-items: center; }
+html.ph .ph-set > .ph-top, html.ph .ph-top { font-size: 12px; color: var(--muted); }
+html.ph .ph-read .ph-set .ph-top { display: block; }
+html.ph .ph-read .hidemk { min-height: 40px; }
+html.ph .ph-read .pmm { grid-area: avg; display: flex; height: 40px; line-height: 40px; gap: 0; justify-content: space-between; font-size: 12px; overflow: hidden; }
+html.ph .ph-read .pmm > span { display: flex; align-items: center; min-width: 0; }
+html.ph .ph-read .pmm b, html.ph .ph-read .pmm .a b { font-size: 12.5px; }
+html.ph .ph-read .pmm .pm { height: 40px; }
+html.ph .ph-read .pmm .rs, html.ph .ph-read .pmm > .rs { width: 40px; height: 40px; margin: 0 -8px 0 -6px; }
+html.ph .ph-read .pmm > span.a .rs { margin-right: 0; }
+html.ph .ph-reads > .vin { display: block; padding: 4px 8px; }
+@media (max-width: 379px) {
+  html.ph .ph-read .pmm { font-size: 11px; }
+  html.ph .ph-read .pmm b, html.ph .ph-read .pmm .a b { font-size: 11px; }
+  html.ph .ph-read .pmm > span:nth-child(2) { display: none; }
+}
+
+/* ---------- plot ---------- */
+html.ph .app.ph .canvas > .doctabs { height: auto; flex-wrap: wrap; align-items: center; scroll-margin-top: 57px; }
+html.ph .app.ph .doctabs .doctab { min-height: 40px; min-width: 40px; max-width: 180px; overflow: hidden; }
+html.ph .app.ph .doctabs .doctab .x { display: inline-flex; align-items: center; justify-content: center; min-width: 32px; min-height: 40px; }
+html.ph .ph-tool { margin-left: auto; min-height: 40px; min-width: 56px; border: 0; background: none; color: var(--muted); font-weight: 600; }
+html.ph .ph-tool.on { color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); }
+html.ph .app.ph .doctabs .tright { display: none; }
+html.ph .app.ph:has(.ph-tool.on) .doctabs .tright { display: flex; width: 100%; margin: 0; padding: 0 4px; justify-content: space-between; border-top: 1px solid var(--rule); }
+html.ph .app.ph .doctabs .tright .dtool { min-width: 40px; min-height: 40px; height: 40px; padding: 0 6px; }
+html.ph .app.ph .canvas > .plotwrap { height: 440px; min-height: 0; }
+/* the sequence editor and the sweep: one column */
+html.ph .app.ph .canvas > .seqview { flex-direction: column; height: auto; }
+html.ph .app.ph .seqview > :is(.seqmain, .seqside) { flex: none; width: 100%; border-left: 0; overflow: visible; }
+html.ph .app.ph .seqmain .plotwrap { flex: none; height: 300px; }
+html.ph .app.ph .seqmain .seqtable { flex: none; padding: 6px 4px 0; overflow: visible; }
+html.ph .app.ph .seqtable table { width: 100%; font-size: 11px; }
+html.ph .app.ph .seqtable :is(th, td) { padding-left: 2px; padding-right: 2px; white-space: normal; overflow-wrap: anywhere; }
+html.ph .app.ph .seqtable div { flex-wrap: wrap; }
+html.ph .app.ph .seqview :is(button, .btn2, input, .fld, .seg, label) { min-height: 40px; }
+html.ph .app.ph .seqview :is(button, label) { min-width: 40px; }
+html.ph .app.ph .seqview .seg { height: auto; max-width: 100%; }
+html.ph .app.ph .seqview .frow { height: auto; min-height: 44px; flex-wrap: wrap; }
+html.ph .app.ph .legend { padding: 2px 6px; gap: 0 6px; }
+html.ph .app.ph .legend .lright { margin: 0; width: 100%; justify-content: space-between; }
+html.ph .app.ph .legend .lgc { min-height: 40px; min-width: 40px; }
+html.ph .app.ph .legend :is(.lgc > b, .lgc .av, .lpause) { display: none; }
+html.ph .app.ph .legend .eyebrow { line-height: 40px; }
+html.ph .app.ph .legend .seg.sm { height: 42px; width: 100%; }
+html.ph .app.ph .legend .seg.sm button { flex: 1; min-height: 40px; }
+html.ph .app.ph .legend .lright > :not(.seg) { display: none; }
+html.ph .app.ph .legend .recchip, html.ph .app.ph .legend > .recchip { display: none; }
+html.ph .app.ph:has(.ph-tool.on) .legend .lright > :is(.chip, .dd, .fld, .lg) { display: inline-flex; }
+html.ph .app.ph:has(.ph-tool.on) .legend .recchip { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+html.ph .app.ph .legend :is(.chip, .recchip button, .dd select, .fld, .fld input) { min-height: 40px; }
+html.ph .app.ph .legend .chip { padding: 0 14px; }
+html.ph .app.ph:has(.ph-tool.on) .canvas > .plotwrap { height: 540px; }
+html.ph .app.ph .plot.scroll { touch-action: pan-y; }
+html.ph .app.ph .plot.scroll canvas { touch-action: pan-y; -webkit-touch-callout: none; user-select: none; }
+html.ph .app.ph .peakline { height: 40px; margin-top: -12px; }
+html.ph .app.ph .lstrip { height: 46px; }
+html.ph .app.ph .lstrip .lsr { width: 96px; }
+html.ph .app.ph .lstrip .lsr label { display: none; }
+html.ph .app.ph .lstrip .plot { touch-action: pan-y; }
+
+/* the card of a tap stands on the other side of the finger, never past the edge */
+html.ph .app.ph .wave-tip { left: auto !important; right: 8px; transform: none !important; max-width: calc(100% - 16px); }
+html.ph .app.ph .wave-tip.flip { left: 66px !important; right: auto; }
+
+/* ---------- tabs, panel, pages ---------- */
+html.ph .ph-tabs { display: flex; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
+html.ph .ph-tabs button { flex: 1; min-height: 44px; border: 0; background: none; color: var(--muted); font-weight: 600; }
+html.ph .ph-tabs button.on { color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); }
+html.ph .ph-panel { min-height: 300px; }
+html.ph .ph-page { position: fixed; inset: 0; z-index: 35; background: var(--ground); display: flex; flex-direction: column; overflow: hidden auto; overscroll-behavior: contain; }
+html.ph .ph-page > * { flex: none; min-width: 0; }
+html.ph .ph-head { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-bottom: 1px solid var(--rule); }
+html.ph .ph-head h2 { margin: 0; font-size: 17px; }
+html.ph .ph-back { min-height: 44px; min-width: 72px; border: 1px solid var(--rule); border-radius: 2px; background: var(--raised); color: var(--text); font-weight: 600; }
+html.ph .ph-grp { padding: 14px 12px 4px; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+html.ph .ph-row { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 12px; min-height: 46px; padding: 4px 12px; border: 0; border-bottom: 1px solid var(--rule); background: none; color: var(--text); font: inherit; font-weight: 600; text-align: left; }
+html.ph .ph-row > span { min-width: 0; overflow-wrap: anywhere; }
+html.ph .ph-row small { display: block; font-weight: 400; color: var(--muted); }
+html.ph .ph-row:disabled { color: var(--faint); }
+html.ph .ph-row b { color: var(--muted); flex: none; }
+html.ph .ph-row.on b { color: var(--accent-text); }
+html.ph .ph-rec { display: flex; }
+html.ph .ph-rec .ph-row { flex: 1; min-width: 0; }
+html.ph .ph-x { width: 48px; border: 0; border-bottom: 1px solid var(--rule); background: none; color: var(--muted); font-size: 20px; }
+html.ph .ph-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 8px; }
+html.ph .ph-acts:empty { display: none; }
+html.ph .ph-acts :is(button, select, .fld, input, .dd) { min-height: 40px; }
+html.ph .ph-acts .recgrp { flex-wrap: wrap; height: auto; width: 100%; }
+html.ph .ph-acts .recgrp > * { min-height: 40px; display: inline-flex; align-items: center; }
+html.ph .ph-sec > .panel, html.ph .ph-sec > .sec { border-bottom: 1px solid var(--rule); }
+html.ph .ph-status .status { display: flex; flex-direction: column; align-items: stretch; height: auto; padding: 0; border: 0; }
+html.ph .ph-status .status > span, html.ph .ph-status .status > button { display: flex !important; justify-content: space-between; align-items: center; min-height: 40px; margin: 0; padding: 0 12px; }
+html.ph .ph-rate { padding: 12px; }
+html.ph .ph-rate :is(button, select) { min-height: 44px; }
+
+/* targets inside the panels */
+html.ph :is(.ph-panel, .ph-body) :is(button, select, input, .fld, .chip) { min-height: 40px; }
+html.ph :is(.ph-panel, .ph-body) :is(button, .chip) { min-width: 40px; }
+/* a switch keeps its size: a clear edge around it makes the target */
+html.ph :is(.ph-panel, .ph-body, .dlg, .setwin, .seqview, .apop) button.tog { width: 30px; height: 16px; min-width: 30px; min-height: 16px; box-sizing: content-box !important; min-width: 30px !important; min-height: 16px !important; border: 12px solid transparent !important; background-clip: padding-box; flex: none; }
+html.ph :is(.ph-panel, .ph-body) input[type=checkbox] { min-height: 0; }
+html.ph :is(.ph-panel, .ph-body) .fld { height: auto; }
+html.ph :is(.ph-panel, .ph-body) .seg { height: auto; max-width: 100%; }
+html.ph :is(.ph-panel, .ph-body) .frow { flex-wrap: wrap; min-height: 44px; height: auto; }
+
+/* a dock tab here scrolls with the page, one column */
+html.ph .ph-dock { display: block; border: 0; height: auto; min-height: 0; overflow: visible; }
+html.ph .ph-dock > .dockbody { display: block; height: auto; overflow-x: auto; overflow-y: visible; min-height: 200px; }
+html.ph .ph-dock > .dockbody > * { max-width: 100%; }
+html.ph .ph-dock :is(.trigdock, .hwdock, .mtabs, .pulses, .logwrap, .con, .hist, .mathdock, .measdock, .specdock, .logicdock, .checksdock) { flex-direction: column; grid-template-columns: minmax(0, 1fr); width: 100%; height: auto; overflow: visible; }
+html.ph .ph-dock > .dockbody > div { flex-direction: column; flex-wrap: nowrap; height: auto; }
+html.ph .ph-dock :is(.trigdock, .logicdock) > * { border-left: 0 !important; width: 100% !important; }
+html.ph .ph-dock [style*="width:380px"], html.ph .ph-dock :is(.hwside, .logside, .conside) { width: 100% !important; border-left: 0 !important; box-sizing: border-box; }
+html.ph .ph-dock .hwgrid { grid-template-columns: 1fr 1fr; }
+html.ph .ph-dock .loglist { height: 300px; flex: none; }
+html.ph .ph-dock .logside .hint { display: none; }
+html.ph .ph-dock table { width: 100%; }
+html.ph .ph-dock table :is(th, td) { padding-left: 4px; padding-right: 4px; white-space: normal; }
+html.ph .ph-dock .pulses .dtbl { font-size: 11.5px; }
+html.ph .ph-dock .pulses .dtbl :is(th, td) { padding-left: 2px; padding-right: 2px; }
+html.ph .ph-dock .pfoot { flex-wrap: wrap; height: auto; gap: 8px; }
+html.ph .ph-dock .ltabs { flex-wrap: wrap; }
+html.ph .ph-dock :is(.conin, .trighist) { flex-wrap: wrap; flex-direction: column; height: auto; }
+html.ph .ph-dock .conin { flex-direction: row; gap: 6px; }
+html.ph .ph-dock .conin > * { max-width: 100%; }
+html.ph .ph-dock .conin input { min-width: 0; flex: 1 1 180px !important; }
+html.ph .ph-dock .ptable { flex: none; width: 100%; overflow: visible; font-size: 11.5px; }
+html.ph .ph-dock .ptable :is(th, td) { padding-left: 2px; padding-right: 2px; }
+
+/* ---------- thumb bar ---------- */
+html.ph .ph-bar { position: sticky; bottom: 0; z-index: 25; display: flex; gap: 6px; padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px)); background: var(--surface); border-top: 1px solid var(--rule); }
+html.ph .ph-bar > button, html.ph .ph-bar .zero-big { flex: 1 1 0; width: 100%; min-width: 0; height: 48px; padding: 0 4px; border: 1px solid var(--rule); border-radius: 2px; background: var(--raised); color: var(--text); font: inherit; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 5px; white-space: nowrap; }
+html.ph .ph-bar > button:disabled, html.ph .ph-bar .zero-big:disabled { color: var(--faint); }
+html.ph .ph-bar > button.on { box-shadow: inset 0 -3px 0 var(--accent); }
+html.ph .ph-bar .ph-rec-btn i { width: 9px; height: 9px; border-radius: 50%; background: var(--danger); flex: none; }
+html.ph .ph-bar .ph-rec-btn.on { border-color: var(--danger); font-variant-numeric: tabular-nums; }
+html.ph .ph-zero { flex: 1 1 0; display: flex; min-width: 0; }
+html.ph .ph-zero :is(.zero-sw, .curcal, .zl) { display: none; }
+html.ph .ph-zero .zero-big { border-color: var(--accent); color: var(--accent-text); }
+html.ph .ph-zero .zero-big.ref, html.ph .ph-zero .zero-big.busy { background: var(--accent); color: var(--on-accent); }
+html.ph .ph-bar .ph-range { flex-direction: column; gap: 0; line-height: 17px; }
+html.ph .ph-bar .ph-range small { font-size: 10px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
+html.ph .ph-bar .ph-range.over { border-color: var(--danger); }
+html.ph .ph-bar .ph-range.over small { color: var(--danger); }
+html.ph .ph-sheet { position: absolute; left: 0; right: 0; bottom: 100%; display: flex; gap: 6px; padding: 8px; background: var(--surface); border-top: 1px solid var(--accent); }
+html.ph .ph-sheet button { flex: 1; min-height: 56px; border: 1px solid var(--rule); border-radius: 2px; background: var(--raised); color: var(--text); font: inherit; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+html.ph .ph-sheet button.on { border-color: var(--accent); box-shadow: inset 0 -3px 0 var(--accent); }
+html.ph .ph-sheet small { color: var(--muted); }
+
+/* ---------- windows over the page ---------- */
+html.ph .toasts { left: 8px !important; right: 8px !important; bottom: 70px !important; max-width: none !important; }
+html.ph .setwin, html.ph .setwin.battery, html.ph .safecard { left: 0 !important; right: 0; top: auto !important; bottom: 0; width: 100%; max-width: 100%; max-height: 100dvh; overflow: hidden auto; box-sizing: border-box; overscroll-behavior: contain; }
+html.ph .setwin { padding: 12px; }
+html.ph .setwin.battery { padding: 0; }
+html.ph .setwin :is(button, .btn2, input, .seg.sm, .fld) { min-height: 40px; }
+html.ph .setwin button { min-width: 40px; }
+html.ph .setwin .seg.sm { height: auto; }
+html.ph .setwin :is(.sw-step, .sw-foot, .sw-name) { flex-wrap: wrap; gap: 8px; }
+html.ph .setwin .sw-step .seg { flex: 1; } html.ph .setwin .sw-step .seg button { flex: 1; }
+html.ph .setwin.battery div { max-width: 100%; box-sizing: border-box; }
+html.ph .setwin.battery :is(.bpick, .bgrid, .bcols, .bpick > div:has(> div)) { grid-template-columns: minmax(0, 1fr) !important; flex-direction: column; }
+html.ph .setwin > .battrun { grid-template-columns: minmax(0, 1fr); }
+html.ph .setwin.seq .seg { max-width: 100%; }
+html.ph .safecard table { width: 100%; }
+html.ph .safecard button { min-height: 44px; }
+html.ph .dlg { width: 100% !important; height: 100dvh !important; max-width: 100% !important; max-height: 100dvh !important; min-width: 0; resize: none; border-radius: 0; }
+html.ph .dlg > .dlg-b, html.ph .dlg .dlg-b { flex: 1 1 auto; min-height: 0; overflow: auto !important; padding-left: 12px; padding-right: 12px; }
+html.ph .dlg > div:has(> .navlist) { flex-direction: column; }
+html.ph .dlg .navlist { width: 100%; display: flex; flex-wrap: wrap; padding: 4px; border-right: 0; border-bottom: 1px solid var(--rule); box-sizing: border-box; }
+html.ph .dlg .navlist div { min-height: 40px; padding: 0 10px; }
+html.ph .dlg .srow { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+html.ph .dlg .srow .ctl { justify-self: start; max-width: 100%; flex-wrap: wrap; }
+html.ph .dlg [style*="grid-template-columns"] { grid-template-columns: minmax(0, 1fr) !important; }
+html.ph .dlg :is(button, select, input:not([type=checkbox]), .fld, .seg) { min-height: 40px; }
+html.ph .dlg button { min-width: 40px; }
+html.ph .dlg .seg { height: auto; flex-wrap: wrap; max-width: 100%; }
+html.ph .dlg .fld { height: auto; }
+html.ph .dlg table { max-width: 100%; }
+html.ph .dlg :is(.chip, .step.pick) { min-height: 40px; }
+html.ph .dlg .devrow { display: flex; flex-wrap: wrap; gap: 4px 10px; height: auto; min-height: 44px; align-items: center; }
+html.ph .dlg .devrow:not([role]) { display: none; }
+html.ph .dlg-f { flex-wrap: wrap; padding: 8px 12px; }
+html.ph .backdrop.clear { padding-top: 0; }
+html.ph .drop { max-width: calc(100vw - 16px); max-height: calc(100dvh - 16px); }
+html.ph .drop .it, html.ph .drop button.it, html.ph .drop button { min-height: 40px; }
+/* the plot's popovers: a sheet over the thumb bar */
+html.ph .apop { left: 4px !important; right: 4px !important; width: auto !important; top: auto !important; bottom: 62px; max-height: 70dvh; overflow: hidden auto; }
+html.ph .apop .hd { height: auto; min-height: 40px; flex-wrap: wrap; }
+html.ph .apop :is(button, input, .fld, .seg) { min-height: 40px; }
+html.ph .apop button { min-width: 40px; }
+html.ph .apop .trow { grid-template-columns: 14px minmax(0, 1fr) 122px 54px; height: auto; min-height: 44px; }
+html.ph .apop .trow .seg { width: 122px; }
+html.ph .apop .hd .r:not(:has(button)) { display: none; }
+html.ph .apop .seg { height: auto; }
+html.ph .apop div { max-width: 100%; box-sizing: border-box; }
+html.ph .setwin.battery svg { max-width: 100%; }
+html.ph .vconfirm button { min-height: 40px; min-width: 56px; }
+html.ph .monwin { left: 0 !important; right: 0; max-width: 100%; }
+
+/* ---------- held sideways ---------- */
+@media (orientation: landscape) and (max-height: 500px) {
+  html.ph .app.ph > .menu { min-height: 32px; }
+  html.ph .ph-out { padding: 3px 8px; }
+  html.ph .ph-out .run, html.ph .ph-out .mode { height: 40px; }
+  html.ph .ph-reads { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  html.ph .ph-reads > .vin { grid-column: 1 / -1; }
+  html.ph .ph-read { grid-template-areas: 'lab note' 'fig fig' 'set set' 'avg avg'; align-content: start; border-right: 1px solid var(--rule); padding: 2px 6px 0; }
+  html.ph .ph-read .ph-fig b { font-size: 30px; line-height: 34px; }
+  html.ph .ph-read .ph-set { justify-self: stretch; min-height: 40px; align-items: center; }
+  html.ph .ph-read .ph-set .setbtn { flex: 1; }
+  html.ph .ph-read .pmm { font-size: 11px; }
+  html.ph .ph-read .pmm b, html.ph .ph-read .pmm .a b { font-size: 11px; }
+  html.ph .ph-read .pmm > span:nth-child(2) { display: none; }
+  html.ph .app.ph .canvas > .plotwrap, html.ph .app.ph:has(.ph-tool.on) .canvas > .plotwrap { height: calc(100dvh - 100px); min-height: 290px; }
+  html.ph .app.ph .legend .lgc, html.ph .app.ph .legend .lright { width: auto; }
+  html.ph .app.ph .legend .lright { margin-left: auto; }
+  html.ph .app.ph .legend .seg.sm { width: 300px; }
+  html.ph .app.ph:has(.ph-tool.on) .canvas > .plotwrap { height: 380px; }
+  html.ph .ph-bar { padding: 3px 8px; }
+  html.ph .ph-bar > button, html.ph .ph-bar .zero-big { height: 42px; }
+}

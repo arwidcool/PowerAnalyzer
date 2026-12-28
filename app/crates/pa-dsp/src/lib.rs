@@ -11,7 +11,9 @@
 pub mod convert;
 pub mod pair;
 mod edge;
+mod join;
 mod kick;
+mod lift;
 mod lowmid;
 mod order;
 mod slope;

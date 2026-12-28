@@ -10,18 +10,21 @@ import { isoAt, tabWall } from './clock';
 import { relMarks } from './marks';
 import { cutOff, readOff } from './outlog';
 import { cutOwn } from './ownspan.ts';
+import { cutRelays } from './relays.ts';
 import { FrameCutter, headLen, downRows, sliceRows, ROW_BYTES, type CropInfo } from './cropmath';
 import { reviewSpan } from './selspan';
 import { push } from './history';
+import { powerAfter } from './poweron';
 import { recKey } from './reckey';
 import { labelNext } from './historyWatch';
-import { busyNote, showToast } from './ui';
+import { showToast } from './ui';
+import { startJob, Cancelled } from './job';
 import type { Rows } from './pyramid';
 
 export const RATES = [{ rate: 100000, label: '100 k', tag: '100k' }, { rate: 10000, label: '10 k', tag: '10k' }, { rate: 1000, label: '1 k', tag: '1k' }, { rate: 100, label: '100', tag: '100Hz' }];
 
 const cutTo = (v: unknown, c: Capture, a: number, b: number) => { const l = readOff(v); return l ? cutOff(l, a - c.t0, b - c.t0) : undefined; };
-const offOf = (c: Capture, a: number, b: number) => ({ outOff: cutTo(c.header?.outOff, c, a, b), own: cutOwn(c.own, a, b) });
+const offOf = (c: Capture, a: number, b: number) => ({ outOff: cutTo(c.header?.outOff, c, a, b), own: cutOwn(c.own, a, b), relays: cutRelays(c.relays, a, b), powerOn: powerAfter(c.header?.powerOn, a - c.t0) });
 const tabOf = (id: number) => tabs.value.find(t => t.id === id);
 const uniq = (base: string) => { let n = base, k = 2; while (tabs.value.some(t => t.cap.name === n)) n = `${base}-${k++}`; return n; };
 const headBytes = (h: CapHeader) => new TextEncoder().encode(MAGIC + JSON.stringify(h) + '\n');
@@ -44,7 +47,8 @@ export async function captureFromBlob(name: string, blob: Blob, say?: (share: nu
   const head = await readHead(blob);
   if (head.h.rows) { const c = await captureFromRows(name, head.h, [blob.slice(head.len)], say); c.rowFile = blob; c.note = head.h.note ?? ''; return c; }
   const cap = await newCapture(name, blob.size);
-  await each(blob, c => { cap.push(c); });
+  let fed = 0;
+  await each(blob, c => { cap.push(c); say?.((fed += c.length) / blob.size); });
   cap.end();
   if (!cap.header) throw new Error('Not a PowerAnalyzer recording.');
   cap.source = blob;
@@ -67,7 +71,7 @@ export async function cropTab(id: number, span = cropSpan(id)): Promise<void> {
   if (!tab) return;
   if (!span) { showToast('Select a span first.', 3000); return; }
   const cap = tab.cap, [t0, t1] = span;
-  busyNote.value = `Cropping ${cap.name}`;
+  const j = startJob(`Cropping ${cap.name}`);
   try {
     const name = uniq(`${cap.name}-crop`);
     const from = { name: cap.name, t0, t1 };
@@ -78,14 +82,16 @@ export async function cropTab(id: number, span = cropSpan(id)): Promise<void> {
       const hl = headLen(first);
       if (hl < 0) throw new Error('Recording header is damaged.');
       const cut = new FrameCutter(T0, T1);
-      await each(cap.source.slice(hl), c => { cut.feed(c); return !cut.done; });
+      const rest = cap.source.slice(hl);
+      let fed = 0;
+      await each(rest, c => { cut.feed(c); j.at((fed += c.length) / rest.size / 2); return !cut.done; });
       const info: CropInfo = cut.info;
       if (info.multiRun) throw new Error('The recording holds several runs.');
       if (!info.samples) throw new Error('No raw samples in the span.');
       const at = info.first / SPS + cap.shift;
       const h: CapHeader = { ...(cap.header as CapHeader), from, note: cap.note || undefined, firstAt: isoAt(tabWall(tab, at)), marks: relMarks(id, at, t1), ...offOf(cap, at, t1) };
       delete h.part;
-      out = await captureFromBlob(name, new Blob([headBytes(h) as Uint8Array<ArrayBuffer>, ...(cut.parts as Uint8Array<ArrayBuffer>[])]));
+      out = await captureFromBlob(name, new Blob([headBytes(h) as Uint8Array<ArrayBuffer>, ...(cut.parts as Uint8Array<ArrayBuffer>[])]), x => j.at(0.5 + x / 2));
       out.shift = 0;
     } else {
       out = await rowsCrop(cap, name, t0, t1, from, x => ({ firstAt: isoAt(tabWall(tab, x)), marks: relMarks(id, x, t1), ...offOf(cap, x, t1) }));
@@ -95,8 +101,9 @@ export async function cropTab(id: number, span = cropSpan(id)): Promise<void> {
     addTab(out);
     showToast(`Cropped to ${name}.`, 2500, { kind: 'ok' });
   } catch (e) {
-    showToast(`Crop failed: ${(e as Error).message}`, 6000, { kind: 'error' });
-  } finally { busyNote.value = null; }
+    if (e instanceof Cancelled) showToast('Crop cancelled.', 2500);
+    else showToast(`Crop failed: ${(e as Error).message}`, 6000, { kind: 'error' });
+  } finally { j.end(); }
 }
 
 /** A capture that holds rows only (no raw file to feed): copies of rows, with totals and counters set. */
@@ -141,7 +148,7 @@ export async function downsampleTab(id: number, rate: number): Promise<void> {
   if (!tab) return;
   const cap = tab.cap, why = whyNotRate(cap, rate);
   if (why) { showToast(`Downsample failed: ${why}`, 5000, { kind: 'error' }); return; }
-  busyNote.value = `Downsampling ${cap.name}`;
+  const j = startJob(`Downsampling ${cap.name}`);
   try {
     const tag = RATES.find(x => x.rate === rate)?.tag ?? String(rate);
     const name = uniq(`${cap.name}-${tag}`);
@@ -153,21 +160,24 @@ export async function downsampleTab(id: number, rate: number): Promise<void> {
       const first = new Uint8Array(await cap.source.slice(0, 65536).arrayBuffer());
       const hl = headLen(first);
       if (hl < 0) throw new Error('Recording header is damaged.');
-      out.start({ ...(cap.header as CapHeader), from, note: cap.note || undefined, firstAt: isoAt(tabWall(tab, cap.t0)), marks: relMarks(id, cap.t0), own: cutOwn(cap.own, cap.t0, cap.t1) });
-      await each(cap.source.slice(hl), c => { out.push(c); });
+      out.start({ ...(cap.header as CapHeader), from, note: cap.note || undefined, firstAt: isoAt(tabWall(tab, cap.t0)), marks: relMarks(id, cap.t0), own: cutOwn(cap.own, cap.t0, cap.t1), relays: cutRelays(cap.relays, cap.t0, cap.t1) });
+      const rest = cap.source.slice(hl);
+      let fed = 0;
+      await each(rest, c => { out.push(c); j.at((fed += c.length) / rest.size); });
       out.end();
       out.shift = cap.shift;
     } else {
       const r = downRows(cap, 0, cap.n, rate);
-      out = await rowsCapture(name, { ...(cap.header as CapHeader), from, firstAt: isoAt(tabWall(tab, cap.t0)), marks: relMarks(id, cap.t0), own: cutOwn(cap.own, cap.t0, cap.t1) }, rate, r, cap.totals, cap.counters, cap.shift);
+      out = await rowsCapture(name, { ...(cap.header as CapHeader), from, firstAt: isoAt(tabWall(tab, cap.t0)), marks: relMarks(id, cap.t0), own: cutOwn(cap.own, cap.t0, cap.t1), relays: cutRelays(cap.relays, cap.t0, cap.t1) }, rate, r, cap.totals, cap.counters, cap.shift);
     }
     out.note = cap.note;
     labelNext(`Downsample ${cap.name}`);
     addTab(out);
     showToast(`Saved as ${name}.`, 2500, { kind: 'ok' });
   } catch (e) {
-    showToast(`Downsample failed: ${(e as Error).message}`, 6000, { kind: 'error' });
-  } finally { busyNote.value = null; }
+    if (e instanceof Cancelled) showToast('Downsample cancelled.', 2500);
+    else showToast(`Downsample failed: ${(e as Error).message}`, 6000, { kind: 'error' });
+  } finally { j.end(); }
 }
 
 /** New size of a downsample in bytes: one row per step, as kept in memory and in a project. */

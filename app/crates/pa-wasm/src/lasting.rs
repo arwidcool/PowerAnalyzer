@@ -249,8 +249,8 @@ mod tests {
             p.take_timed()
         };
         assert_eq!(go(None), vec![4001.0]);
-        // 3 frames before the hole, 7.68 ms, and 4 after it, 10.24 ms.
-        assert_eq!(go(Some(3)), vec![3.0 * 1024.0 + 4000.0]);
+        // 3 frames before the hole, 7.68 ms, and 4 after it, 10.24 ms. The hole keeps its own 2.56 ms.
+        assert_eq!(go(Some(3)), vec![4.0 * 1024.0 + 4000.0]);
     }
 
     #[test]

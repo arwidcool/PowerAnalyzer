@@ -12,9 +12,9 @@ const P = {
   setup: 'M3 6 L17 6 M3 14 L17 14 M7 3 L7 9 M13 11 L13 17', reset: 'M4 10 A6 6 0 1 0 6 5.5 M3 2 L3 7 L8 7',
   zero: 'M10 4 A4 6 0 1 0 10 16 A4 6 0 1 0 10 4 M3 18 L17 18',
   rec: 'M10 4 A6 6 0 1 0 10 16 A6 6 0 1 0 10 4',
-  // round 7 docking: to the left, right or bottom edge, float, dock back
+  // round 7 docking: to the left, right or bottom edge, dock back
   edgel: 'M3 3 L3 17 M16 10 L7 10 M10 6 L6 10 L10 14', edger: 'M17 3 L17 17 M4 10 L13 10 M10 6 L14 10 L10 14',
-  edgeb: 'M3 17 L17 17 M10 4 L10 13 M6 10 L10 14 L14 10', float: 'M3 7 L13 7 L13 17 L3 17 Z M7 7 L7 3 L17 3 L17 13 L13 13',
+  edgeb: 'M3 17 L17 17 M10 4 L10 13 M6 10 L10 14 L14 10',
   dockin: 'M3 3 L17 3 L17 17 L3 17 Z M3 12 L17 12',
   // sequence editor: open, save, add
   open: 'M2 5 L2 17 L16 17 L18 9 L5 9 L3 15 M2 5 L7 5 L9 7 L15 7 L15 9', save: 'M3 3 L14 3 L17 6 L17 17 L3 17 Z M6 3 L6 8 L13 8 L13 3 M6 17 L6 12 L14 12 L14 17',

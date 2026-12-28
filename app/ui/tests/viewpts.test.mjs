@@ -20,10 +20,10 @@ for (const [rate, secs, win] of [[10000, 100, 2], [10000, 100, 90], [1000, 700, 
   }
 });
 
-test('before the first point the history stays, and a reset empties it', () => {
+test('before the first point and after the newest one the history stays, and a reset empties it', () => {
   const p = new ViewPts(); for (let i = 0; i < 10; i++) p.add((5 + i / 10) * SPS, 1, 1, 1, 1, 1, 1);
   const A = cols(10); p.draw(0, 10, 10, A, cols(10), cols(10));
-  assert.deepEqual([...A.mn].map(x => (x === x ? x : null)), [-9, -9, -9, -9, -9, 1, null, null, null, null]);
+  assert.deepEqual([...A.mn].map(x => (x === x ? x : null)), [-9, -9, -9, -9, -9, 1, -9, -9, -9, -9]);
   p.reset(); const B = cols(10); p.draw(0, 10, 10, B, cols(10), cols(10)); assert.equal(B.mn[7], -9);
 });
 
@@ -57,5 +57,7 @@ test('points farther apart than the columns: one line through them, over the edg
 test('the newest point goes on until the next one, a hole of two points stays empty', () => {
   const p = new ViewPts(1000, 40000); for (const i of [0, 1, 2, 6, 7]) p.add(i * 40000, i, i, i, i, i, i);
   const A = cols(10); p.draw(0.75, 0.85, 10, A, cols(10), cols(10), false, 40000); assert.ok(A.mn.every(x => x === 7));
+  const C = cols(10); C.mn.fill(1); p.draw(0.75, 0.85, 10, null, A, C, false, 40000); assert.ok(C.mn.every(x => x === 7));
+  const D = cols(10); p.draw(0.75, 0.85, 10, null, D, null, false, 40000); assert.deepEqual([...D.mn], [...A.mn], 'a trace left out changes no other');
   const B = cols(10); p.draw(0.35, 0.45, 10, B, cols(10), cols(10), false, 40000); assert.ok(B.mn.every(x => x !== x));
 });

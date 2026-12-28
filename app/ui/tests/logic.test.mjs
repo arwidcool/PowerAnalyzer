@@ -65,7 +65,7 @@ test('view only and read only refuse what moves the pins', () => {
 
 class E extends Error { constructor(c, m) { super(m); this.code = c; } }
 test('demo unit: pins, modes and errors of the spec', async () => {
-  const l = demoLink(''), s = x => l.scpi(x), no = (x, code, msg) => assert.rejects(s(x), e => e.code === code && (!msg || e.message === msg), x);
+  const l = demoLink('?fw=full'), s = x => l.scpi(x), no = (x, code, msg) => assert.rejects(s(x), e => e.code === code && (!msg || e.message === msg), x);
   try {
     const caps = (await s('SYST:CAP?')).split(','); for (const c of ['DIGIO', 'DIGBUS', 'DIGLIST']) assert.ok(caps.includes(c));
     assert.equal(await s('DIG:DIR?'), '0'); assert.equal(await s('DIG:MODE?'), 'OFF'); assert.equal(await s('DIG:LIST?'), 'OFF');
@@ -85,7 +85,7 @@ test('demo unit: pins, modes and errors of the spec', async () => {
   } finally { l.close(); }
 });
 test('demo unit: SPI, I2C and UART', async () => {
-  const l = demoLink(''), s = x => l.scpi(x);
+  const l = demoLink('?fw=full'), s = x => l.scpi(x);
   try {
     await s('DIG:SPI:CONF 3000000,0,MSB,LOW'); assert.equal(await s('DIG:SPI:CONF?'), '2941176,0,MSB,LOW');
     await s('DIG:MODE SPI'); assert.equal(await s('DIG:SPI:TRAN? 9F000000'), 'FFEF4018');

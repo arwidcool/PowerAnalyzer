@@ -14,13 +14,14 @@ let ids = 0, asks = 0;
 const opening = new Map<number, { res: (o: { where: string; kept: boolean }) => void; rej: (e: Error) => void }>();
 const waiting = new Map<number, { id: number; res: (v: any) => void; rej: (e: Error) => void }>();
 /** Who takes the rows and the raw bytes: state/stream.ts. */
-export const sinks: { rows: (b: Batch) => void; raw: (id: number, b: Uint8Array) => void; lost: (id: number) => void; restart: () => void } = { rows() {}, raw() {}, lost() {}, restart() {} };
+export const sinks: { rows: (b: Batch) => void; raw: (id: number, b: Uint8Array) => void; lost: (id: number) => void; changed: (id: number) => void; restart: () => void } = { rows() {}, raw() {}, lost() {}, changed() {}, restart() {} };
 
 function take(m: FromCore) {
   alive = true;
   if (m.k === 'rows') { sinks.rows(m); return; }
   if (m.k === 'raw') { sinks.raw(m.id, m.b); return; }
   if (m.k === 'lost') { sinks.lost(m.id); return; }
+  if (m.k === 'changed') { sinks.changed(m.id); return; }
   if (m.k === 'opened' || m.k === 'failed') {
     const o = opening.get(m.id); opening.delete(m.id);
     if (m.k === 'opened') o?.res(m); else o?.rej(new Error(m.error));
@@ -29,7 +30,7 @@ function take(m: FromCore) {
   const w = waiting.get(m.n); waiting.delete(m.n);
   if (m.k === 'cut' || m.k === 'bins' || m.k === 'edge') w?.res(m);
   else if (m.k === 'span') w?.res(m.fig);
-  else if (m.k === 'seq') w?.res(m.t);
+  else if (m.k === 'seq' || m.k === 'place') w?.res(m.t);
   else if (m.error !== undefined) w?.rej(Object.assign(new Error(m.error), m.k === 'answer' && m.code !== undefined ? { code: m.code } : {}));
   else w?.res(m.k === 'answer' ? m.text : m.h);
 }
@@ -75,6 +76,8 @@ export const askScpi = (id: number, line: string) => ask<string>(id, n => ({ k: 
 export const rawCut = (t0: number, t1: number) => ask<{ parts: Uint8Array[]; at: number }>(ids, n => ({ k: 'cut', n, t0, t1 }));
 /** Stream time (seconds) of the frame with this number, NaN once too old. */
 export const seqAt = (seq: number) => ask<number>(ids, n => ({ k: 'seq', n, seq }));
+/** Stream times of sample numbers of the unit, NaN for one that is not here. */
+export const placeAt = (run: number, at: number[]) => ask<number[]>(ids, n => ({ k: 'place', n, run, at }));
 /** The drawn points of a span from its raw samples, and the figures over every sample of one. Null: gone. */
 export const coreBins = (w: Want & { ahead?: boolean }) => ask<{ bins: Bins | null; late: boolean; failed?: boolean }>(ids, n => ({ k: 'bins', n, ...w }));
 export const coreSpan = (t0: number, t1: number) => ask<SpanFig | null>(ids, n => ({ k: 'span', n, t0, t1 }));

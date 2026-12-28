@@ -5,14 +5,17 @@
 import { winOf } from '@/state/popout';
 import { UpdatePill } from '@/update/UpdatePanel';
 import { NoticeBtn } from './Notices';
-import { supply } from '@/state/unit';
+import { supply, zeroSweep } from '@/state/unit';
+import { link } from '@/state/stream';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { JSX } from 'preact';
 import { openMenu } from '@/state/ui';
 import { unit } from '@/state/unit';
 import { tabs, activeTab } from '@/state/capture';
 import { rec } from '@/state/record';
+import { LayoutControls } from './Arrange';
 import { commandsVersion, menuCommands, type Command } from './commands';
+import { recName } from '@/state/recname';
 
 export const MENUS = ['File', 'Edit', 'View', 'Instrument', 'Capture', 'Analysis', 'Tools', 'Help'] as const;
 
@@ -105,6 +108,12 @@ function InputWarn() {
   return s?.bad ? <span class="vin-warn" role="alert">{s.src} {s.volts === null ? '' : `${s.volts.toFixed(2)} V. `}{s.bad}</span> : null;
 }
 
+/** The unit zeroes itself after a start and every 30 min, output off (firmware board/ZeroSweep). */
+function ZeroRun() {
+  const p = zeroSweep.value;
+  return link.value && p > 0 && unit.value.output === false ? <span class="zero-run" role="status" title="Output on ends it.">Zeroing Low range, {p} %</span> : null;
+}
+
 export function MenuBar() {
   const u = unit.value;
   useEffect(() => {
@@ -150,7 +159,7 @@ export function MenuBar() {
   }, []);
   const tab = tabs.value.find(t => t.id === activeTab.value);
   const unitName = u.model ? `${u.model}${u.serial ? ` ${u.serial}` : ''}` : '';
-  const fname = tab ? tab.cap.name : rec.value ? `${unitName || 'Live'} · recording to ${rec.value.name}.pacap` : unitName || 'No instrument';
+  const fname = tab ? recName(tab.cap.name) : rec.value ? `${unitName || 'Live'} · recording to ${rec.value.name}.pacap` : unitName || 'No instrument';
   useEffect(() => { document.title = `${fname} - PowerAnalyzer`; }, [fname]);
   return (
     <nav class="menu" aria-label="Main menu">
@@ -158,6 +167,8 @@ export function MenuBar() {
       {MENUS.map(m => <Menu key={m} name={m} />)}
       <span class="fname" title={fname}>{fname}</span>
       <InputWarn />
+      <ZeroRun />
+      <LayoutControls />
       <NoticeBtn />
       <UpdatePill />
     </nav>

@@ -441,3 +441,44 @@ fn means_have_the_figures_of_their_samples() {
     let mut w = Vec::new();
     assert!(samples(&Opt { file: Some(means), ..Default::default() }, &mut w).unwrap_err().contains("means"));
 }
+
+fn cli(a: &[&str]) -> Option<i32> {
+    super::cli(&std::iter::once("pa").chain(a.iter().copied()).map(String::from).collect::<Vec<_>>())
+}
+fn text(p: &Path) -> String {
+    std::fs::read_to_string(p).unwrap()
+}
+
+#[test]
+fn reports_of_a_test() {
+    let rec = save("rep.pacap", &frames(200, None));
+    let lim = temp("rep-limits.json");
+    std::fs::write(&lim, r#"{"checks":[{"measure":"mean","max":1,"name":"a <b> & \"c\" | d"},{"measure":"peak","max":"1 nA"},{"measure":"mean","to":60,"max":1}]}"#).unwrap();
+    let (x, m) = (temp("rep.xml"), temp("rep.md"));
+    let s = |p: &Path| p.to_str().unwrap().to_string();
+    assert_eq!(cli(&["test", &s(&lim), "--file", &s(&rec), "--junit", &s(&x), "--md", &s(&m)]), Some(1));
+    let (x, m) = (text(&x), text(&m));
+    assert!(x.contains(r#"<testsuite name="rep-limits" tests="3" failures="1" errors="1">"#), "{x}");
+    assert!(x.contains(r#"name="a &lt;b&gt; &amp; &quot;c&quot; | d""#), "{x}");
+    assert!(x.contains(r#"type="FAIL""#) && x.contains(r#"type="UNKNOWN""#), "{x}");
+    assert!(m.contains("FAIL: 1 of 3 passed") && m.contains("| PASS | a &lt;b> & \"c\" \\| d |") && m.contains("Recording: rep.pacap"), "{m}");
+    // No folders in a report.
+    let dir = s(temp("x").parent().unwrap());
+    assert!(!x.contains(&dir) && !m.contains(&dir));
+}
+
+#[test]
+fn a_test_that_did_not_run_leaves_no_old_report() {
+    let lim = temp("err-limits.json");
+    std::fs::write(&lim, r#"{"checks":[{"measure":"mean","max":1}]}"#).unwrap();
+    let (x, m) = (temp("err.xml"), temp("err.md"));
+    std::fs::write(&x, "old").unwrap();
+    let s = |p: &Path| p.to_str().unwrap().to_string();
+    assert_eq!(cli(&["test", &s(&lim), "--file", &s(&temp("none.pacap")), "--junit", &s(&x), "--md", &s(&m)]), Some(1));
+    assert!(text(&x).contains(r#"tests="1" failures="0" errors="1""#) && text(&x).contains(r#"type="ERROR""#));
+    assert!(text(&m).contains("ERROR: "));
+    // A report never replaces what the test reads; --junit is for test only.
+    assert_eq!(cli(&["test", &s(&lim), "--file", &s(&temp("none.pacap")), "--junit", &s(&lim)]), Some(1));
+    assert!(text(&lim).starts_with('{'));
+    assert_eq!(cli(&["figures", "--file", &s(&temp("none.pacap")), "--md", &s(&m)]), Some(2));
+}

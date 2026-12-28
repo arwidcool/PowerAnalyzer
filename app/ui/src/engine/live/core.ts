@@ -39,6 +39,7 @@ const BACK_S = 5, BACK_PTS = 400_000;
 
 /** Times with the output relay open, null for none. */
 const ownOf = (p: { takeOwn(): Float64Array }) => { const o = p.takeOwn(); return o.length ? o : null; };
+const relaysOf = (p: { takeRelays(): Float64Array }) => { const o = p.takeRelays(); return o.length ? o : null; };
 export class LiveCore {
   private eng: EngineModule | null = null;
   private id = 0; private l: Link | null = null; private proc: Processor | null = null;
@@ -60,7 +61,7 @@ export class LiveCore {
 
   handle(m: ToCore) {
     // These are about the data up to now: they wait in line behind it.
-    if (this.queue.length && (m.k === 'rec' || m.k === 'reset' || m.k === 'cut' || m.k === 'seq' || m.k === 'hist')) { this.queue.push(m); return; }
+    if (this.queue.length && (m.k === 'rec' || m.k === 'reset' || m.k === 'cut' || m.k === 'seq' || m.k === 'place' || m.k === 'hist')) { this.queue.push(m); return; }
     this.run(m);
   }
   private run(m: ToCore) {
@@ -76,6 +77,7 @@ export class LiveCore {
       case 'reset': this.proc?.resetTotals(); return;
       case 'cut': void this.cut(m); return;
       case 'seq': this.post({ k: 'seq', n: m.n, t: this.proc?.seqTime(m.seq) ?? NaN }); return;
+      case 'place': this.post({ k: 'place', n: m.n, t: m.at.map(a => this.proc?.placeTime(m.run, a) ?? NaN) }); return;
       case 'hist': void this.hist(m); return;
       case 'bins': void this.bins(m); return;
       case 'span': void this.span(m); return;
@@ -113,6 +115,7 @@ export class LiveCore {
       else { this.proc = new this.eng.Processor(BASE_RATE, Avg.Mean, SPS, Avg.Off); this.proc.setCounting(this.count); this.proc.watchLine(this.watch); this.watchTime(); this.openView(); }
       l?.onStream(b => { if (this.id === m.id) this.take(b); });
       this.post({ k: 'opened', id: m.id, where: l?.where ?? m.host, kept });
+      l?.onChange?.(() => { if (this.id === m.id) this.post({ k: 'changed', id: m.id }); });
       l?.onLost?.(() => { if (this.id === m.id) this.post({ k: 'lost', id: m.id }); });
     } catch (e) { if (this.id === m.id) this.unlink(); this.post({ k: 'failed', id: m.id, error: (e as Error).message }); }
   }
@@ -177,7 +180,7 @@ export class LiveCore {
     const loss = cnt[4] > this.lost ? { t: end, n: cnt[4] - this.lost } : null, pauses = this.pauses.length ? this.pauses : null;
     this.lost = cnt[4]; this.pauses = [];
     const bytes = this.bytes; this.bytes = 0;
-    this.post({ k: 'rows', id: this.id, n, rows, v: this.view?.v ?? 0, vn: w?.n ?? 0, vcut: w?.cut ?? false, vt: w?.t ?? null, vy: w?.y ?? null, loss, pauses, tot, cnt, unc: p.uncorrected(), bytes, rawFrom: this.rawFrom, rawKept: this.rawKept, edges: this.watch >= 0 ? p.takeEdges() : null, own: ownOf(p), timed: this.time ? p.takeTimed() : null },
+    this.post({ k: 'rows', id: this.id, n, rows, v: this.view?.v ?? 0, vn: w?.n ?? 0, vcut: w?.cut ?? false, vt: w?.t ?? null, vy: w?.y ?? null, loss, pauses, tot, cnt, unc: p.uncorrected(), bytes, rawFrom: this.rawFrom, rawKept: this.rawKept, edges: this.watch >= 0 ? p.takeEdges() : null, own: ownOf(p), relays: relaysOf(p), timed: this.time ? p.takeTimed() : null },
       w ? [rows.buffer, w.t.buffer, w.y.buffer] : [rows.buffer]);
   }
 
@@ -245,7 +248,7 @@ export class LiveCore {
     let failed = false;
     const id = this.id, h = this.held(m.t0, m.t1), p = this.proc;
     const b = h && this.eng && p ? await readBins(this.eng, h.parts, m, h.from, s => (this.proc === p ? p.seqTime(s) : NaN), () => on() && this.id === id).catch(e => { console.error('Zoom:', e); failed = true; return null; }) : null;
-    this.post({ k: 'bins', n: m.n, bins: b, late: !on(), failed }, b ? [b.y.buffer, b.g.buffer] : []);
+    this.post({ k: 'bins', n: m.n, bins: b, late: !on(), failed }, b ? [b.y.buffer, b.g.buffer, b.r!.buffer] : []);
   }
   private async span(m: ToCore & { k: 'span' }) {
     while (this.reading) await new Promise<void>(r => setTimeout(r, 10)); // a zoom goes first

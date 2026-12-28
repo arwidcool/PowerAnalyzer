@@ -2,6 +2,7 @@
 import { signal, computed, effect } from '@preact/signals';
 import { grow, atLeast, type Range, type YMode, type YTrack } from './ymath';
 import type { TrackId } from './view';
+import { AXIS_ENDS, axisInside } from './plotmath';
 
 const KEY = 'pa.yscale', TRACKS: TrackId[] = ['I', 'V', 'P'];
 export type YScale = Record<TrackId, YTrack>;
@@ -41,7 +42,7 @@ export function yRange(tab: number, k: TrackId, log: boolean, fit: () => Range):
   const s = yScale.value[k], min = (r: Range): Range => (k === 'I' ? atLeast(r, log) : r);
   if (isFixed(k, log)) return min([s.lo!, s.hi!]);
   const want = min(fit());
-  if (s.mode !== 'max') return want;
+  if (s.mode !== 'max') return k === 'I' && !log && want[0] < AXIS_ENDS.I[0] && want[1] > 0 ? [AXIS_ENDS.I[0], want[1]] : want;
   const id = `${tab}|${k}|${log}`, r = grow(held.get(id), want);
   held.set(id, r);
   return r;
@@ -53,7 +54,7 @@ export function setMode(k: TrackId, mode: YMode, start?: Range) {
   const t = yScale.value[k];
   yScale.value = { ...yScale.value, [k]: { ...t, mode, ...(mode === 'fixed' && start ? { lo: start[0], hi: start[1] } : {}) } };
 }
-export const setLimits = (k: TrackId, lo: number, hi: number) => { yScale.value = { ...yScale.value, [k]: { mode: 'fixed', lo, hi } }; };
+export const setLimits = (k: TrackId, lo: number, hi: number, move = false) => { [lo, hi] = axisInside(k, [lo, hi], move); yScale.value = { ...yScale.value, [k]: { mode: 'fixed', lo, hi } }; };
 export function fitAll() {
   const s = yScale.value; held.clear(); gen.value++;
   yScale.value = { I: { ...s.I, mode: 'fit' }, V: { ...s.V, mode: 'fit' }, P: { ...s.P, mode: 'fit' } };

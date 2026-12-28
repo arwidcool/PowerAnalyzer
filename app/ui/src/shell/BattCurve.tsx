@@ -1,11 +1,11 @@
 // The voltage curve of the Battery life panel: which battery, its resistance and cut-off, and what ends the life.
 import { batt } from '@/state/sel';
-import { TYPES } from '@/state/battmath';
+import { types } from '@/state/batts';
 import { cfgOf, myBatteries } from '@/state/volt';
 import { endSoc, type BattEnd } from '@/state/battend';
 import { num } from './format';
 
-const all = () => [...TYPES.map(t => ({ id: t.id, c: cfgOf(t) })), ...myBatteries.value.map(c => ({ id: `my:${c.name}`, c }))];
+const all = () => [...types.value.map(t => ({ id: t.id, c: cfgOf(t) })), ...myBatteries.value.map(c => ({ id: `my:${c.name}`, c }))];
 
 /** The curve in use, null without one, 'lost' when that battery was deleted. */
 export function curveNow(): BattEnd | null | 'lost' {

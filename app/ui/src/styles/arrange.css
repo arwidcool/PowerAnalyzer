@@ -1,0 +1,71 @@
+/* The arrangeable layout: arrange mode, the layout picker, the bottom panels. Theme tokens only. */
+
+/* A section away from its home pane: a rule above it, as between the others. */
+.sbody > * + .lsec, .lbody > * + .lsec, .sbody > .lsec + *, .lbody > .lsec + * { border-top: 1px solid var(--rule); }
+.lbody > .lsec, .sbody > .lsec { flex: none; }
+.lbody > .lsec > .panel { padding-left: 14px; padding-right: 14px; }
+.lbody > .lsec .seltbl th, .lbody > .lsec .seltbl td { padding-left: 5px; }
+.lbody > .lsec .seltbl th { letter-spacing: .04em; }
+.lsec.arr { border-bottom: 1px solid var(--rule); }
+.lsec.moving { opacity: .35; }
+.ahead { display: flex; align-items: center; height: 38px; padding: 0 8px 0 0; background: var(--raised); }
+.ahandle { flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; gap: 10px; padding: 0 0 0 14px; border: 0; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: grab; touch-action: none; user-select: none; }
+.ahandle b { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.grip { width: 8px; height: 14px; flex: none; display: inline-block; background-image: radial-gradient(circle, var(--muted) 1.2px, transparent 1.6px); background-size: 4px 5px; }
+.xb { border: 0; background: transparent; color: var(--muted); font-size: 16px; line-height: 1; min-width: 22px; height: 22px; padding: 0; border-radius: 2px; cursor: pointer; }
+button.xb:hover { color: var(--text); background: var(--ground); }
+.arr-tray { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-height: 44px; padding: 6px 14px; border-bottom: 1px solid var(--rule); box-sizing: border-box; flex: none; }
+.arr-tray .lab { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin-right: 6px; }
+.arr-tray .mut { color: var(--faint); font-size: 12px; }
+.hchip { display: inline-flex; align-items: center; gap: 8px; height: 28px; padding: 0 12px; border: 1px solid var(--rule); border-radius: 2px; background: transparent; color: var(--text); font: inherit; font-size: 12px; font-weight: 600; cursor: grab; touch-action: none; user-select: none; }
+.hchip:hover { background: var(--raised); }
+.arr-lane { position: fixed; z-index: 60; pointer-events: none; box-sizing: border-box; border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 7%, transparent); }
+.arr-line { position: fixed; z-index: 62; pointer-events: none; background: var(--accent); }
+.arr-ghost { position: fixed; z-index: 63; pointer-events: none; display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 16px 0 12px; background: var(--raised); border: 1px solid var(--accent); border-radius: 2px; font-weight: 600; font-size: 13px; color: var(--text); white-space: nowrap; }
+body.dragging, body.dragging * { cursor: grabbing !important; }
+
+.laybar { display: flex; align-items: center; gap: 8px; margin-left: 8px; white-space: nowrap; flex: none; }
+.laybar .hint { color: var(--muted); font-size: 12px; margin: 0 8px 0 0; padding: 0; }
+.laybar .mbtn { border: 1px solid var(--rule); height: 24px; gap: 8px; color: var(--text); background: transparent; }
+.laybar .mbtn span { max-width: 130px; overflow: hidden; text-overflow: ellipsis; }
+.laybar .mbtn.open, .laybar .mbtn:hover { background: var(--raised); }
+.laybar .dn, .dmore .dn { font-style: normal; font-size: 10px; color: var(--muted); }
+.laybar .btn2.xs { height: 24px; }
+.laybar .done { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 700; }
+.laybar .drop { left: auto; right: 0; min-width: 220px; }
+.savebox { display: flex; align-items: center; gap: 6px; padding: 6px 10px; }
+.savebox span { flex: 1; }
+.savebox input { flex: 1; min-width: 0; height: 26px; background: var(--ground); border: 1px solid var(--rule); border-radius: 2px; color: var(--text); font: inherit; padding: 0 8px; }
+@media (max-width: 1500px) { .laybar .hint { display: none; } }
+
+.dgroups { flex: 1; min-height: 0; display: flex; }
+.dgroup { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.dgroup + .dgroup { border-left: 1px solid var(--rule); }
+/* One row of tabs; the panel's controls go under it only when they do not fit beside it. */
+.dgroup > .dockhead { flex-wrap: wrap; height: auto; min-height: 38px; overflow: visible; column-gap: 12px; row-gap: 0; }
+.dstrip { flex: 1 1 100%; max-width: 100%; min-width: 0; height: 37px; display: flex; align-items: center; gap: 16px; position: relative; overflow: hidden; }
+.dstrip > .tabwrap { display: flex; align-items: center; gap: 16px; height: 100%; flex: none; }
+.dstrip .dtab { height: 37px; cursor: pointer; user-select: none; touch-action: none; white-space: nowrap; }
+.dstrip .dtab:focus-visible { outline: 1px solid var(--accent); outline-offset: -3px; }
+.dstrip .dtab.moving { opacity: .35; }
+.dstrip .dtab .xb, .druler .xb { min-width: 16px; height: 18px; font-size: 14px; }
+.druler { position: absolute; left: 0; top: 0; visibility: hidden; display: flex; gap: 16px; height: 1px; overflow: hidden; white-space: nowrap; pointer-events: none; }
+.druler .rtab { display: flex; align-items: center; gap: 6px; font-weight: 600; flex: none; }
+.dmore { border: 0; background: transparent; color: var(--muted); font: inherit; font-weight: 600; display: inline-flex; align-items: center; gap: 5px; padding: 0 4px; height: 28px; border-radius: 2px; cursor: pointer; flex: none; }
+.dmore:hover { color: var(--text); background: var(--raised); }
+.dgroup .dright { flex: 0 1 auto; flex-wrap: wrap; max-width: 100%; }
+.drop.dmenu { position: fixed; z-index: 70; min-width: 170px; max-height: calc(100vh - 16px); overflow: auto; }
+.dempty { margin: auto; color: var(--faint); font-size: 12px; }
+.secdock { flex: 1; min-height: 0; overflow: auto; }
+.secdock > .seccol { max-width: 380px; }
+.secdock .ltabs-wrap { border-top: 0; }
+
+/* A half-width panel: the log without its filter column, the pulse buttons on two lines. */
+.dgroup { container-type: inline-size; }
+@container (max-width: 640px) {
+  .two .dockbody .logside { display: none; }
+  .two .dockbody .pfoot { flex-wrap: wrap; overflow: visible; }
+  .two .dockbody .pfoot .r { margin-left: 0; }
+  .two .dockbody .ptable { overflow-x: auto; }
+  .two .dockbody .ptable .dtbl th, .two .dockbody .ptable .dtbl td { padding-left: 6px; padding-right: 6px; }
+}

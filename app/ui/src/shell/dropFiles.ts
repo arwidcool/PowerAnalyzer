@@ -53,5 +53,5 @@ function listen(w: Window) {
 
 const heard = new WeakSet<Window>();
 export function installDrop() {
-  effect(() => { for (const w of [window, outs.value.plot, outs.value.bar]) if (w && !heard.has(w)) { heard.add(w); listen(w); } });
+  effect(() => { for (const w of [window, ...Object.values(outs.value)]) if (w && !heard.has(w)) { heard.add(w); listen(w); } });
 }

@@ -47,6 +47,8 @@ export function sentSteps(steps: Step[], repeat: number, end: AtEnd): { steps: S
   out.push({ ...last, shape: 'Hold', ramp: 0, hold: STAY_HOLD, rec: false });
   return { steps: out, repeat: 1 };
 }
+/** What ends such a run. The unit refuses a limit while the sequence runs: it ends first. */
+export const stayEnd = (steps: Step[]) => ['SOUR:SEQ:STAT OFF', `CURR:LIM ${+steps[steps.length - 1].i.toFixed(6)}`];
 /** Why "Stay on" cannot run, or null. */
 export const stayWhy = (n: number, repeat: number): string | null => (n * repeat + 1 > MAX_STEPS ? `Over ${MAX_STEPS} steps with the repeats.` : null);
 

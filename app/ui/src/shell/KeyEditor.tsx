@@ -66,7 +66,7 @@ export function KeyEditor() {
         <div class="keyrows">
           {shown.map(c => {
             const on = take === c.id, a = ask?.id === c.id ? ask : null, diff = Object.hasOwn(mine, c.id);
-            const kept = c.hotkey ? c.hotkey.split(' / ').map(k => refused(k, desktop)).find(Boolean) : null;
+            const fixed = c.id === 'help.guide', kept = c.hotkey && !fixed ? c.hotkey.split(' / ').map(k => refused(k, desktop)).find(Boolean) : null;
             const say = a ? `${a.key} is ${a.who.map(nameOf).join(' and ')}.` : note?.id === c.id ? note.text : on ? 'Esc cancels.' : kept ?? '';
             return (
               <div key={c.id} class="keyrow" data-id={c.id}>
@@ -78,7 +78,7 @@ export function KeyEditor() {
                     const d = c.defaultHotkey ?? '', who = clashes(allCommands(), c.id, d);
                     if (who.length) { setTake(null); setAsk({ id: c.id, key: d, who }); } else set(c.id, d);
                   }}>Reset</button>}</>}
-                <button ref={on ? btn : undefined} class={`key ${on ? 'on' : ''} ${note?.id === c.id || kept && !on ? 'bad' : ''}`} aria-label={`Key of ${nameOf(c)}: ${c.hotkey || 'not set'}`} onClick={() => start(c.id)}>{on ? 'Press a key' : c.hotkey || 'Not set'}</button>
+                <button ref={on ? btn : undefined} disabled={fixed} title={fixed ? 'F1 is always the guide.' : undefined} class={`key ${on ? 'on' : ''} ${note?.id === c.id || kept && !on ? 'bad' : ''}`} aria-label={`Key of ${nameOf(c)}: ${c.hotkey || 'not set'}`} onClick={() => start(c.id)}>{on ? 'Press a key' : c.hotkey || 'Not set'}</button>
               </div>);
           })}
           {!shown.length && <p class="mut say">Nothing found.</p>}

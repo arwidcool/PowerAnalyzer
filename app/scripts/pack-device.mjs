@@ -1,9 +1,9 @@
 // The web app for the unit's SD card: ui/dist-device -> dist-sd/, every file renamed to 8.3 (the unit's FAT32
 // reader takes 8.3 names only, firmware src/v3f/Fat32.h) and every reference rewritten. Adds PA.VER, the app's
-// version on the card. Fails on any name that does not fit, so a bad card image is never written.
+// version on the card, and BATT.TXT, the battery list. Fails on any name that does not fit, so a bad card image is never written.
 import { readdirSync, readFileSync, writeFileSync, mkdirSync, rmSync, statSync } from 'node:fs';
 import { join, dirname, extname, basename } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -20,7 +20,7 @@ const files = [];
 })(src);
 
 const EXT = { '.html': 'HTM', '.js': 'JS', '.css': 'CSS', '.wasm': 'WSM', '.woff2': 'WF2', '.txt': 'TXT', '.svg': 'SVG', '.json': 'JSN' };
-const used = new Set(['PA.VER']);
+const used = new Set(['PA.VER', 'BATT.TXT']);
 const map = new Map();
 function short(p) {
   const b = basename(p), x = extname(b).toLowerCase(), e = EXT[x];
@@ -77,6 +77,14 @@ for (const [f, n] of todo) {
   const ico = readFileSync(join(root, 'src-tauri/icons/icon.ico'));
   writeFileSync(join(out, 'FAVICON.ICO'), ico);
   manifest.push({ file: 'FAVICON.ICO', bytes: ico.length, sha256: createHash('sha256').update(ico).digest('hex') });
+}
+// The battery list, read by the app on the unit and by the unit's own screen.
+{
+  const { TYPES } = await import(pathToFileURL(join(root, 'ui/src/state/batttypes.ts')).href);
+  const { BATT_FILE, encodeBatts } = await import(pathToFileURL(join(root, 'ui/src/state/battfile.ts')).href);
+  const buf = Buffer.from(encodeBatts(TYPES), 'utf8');
+  writeFileSync(join(out, BATT_FILE), buf);
+  manifest.push({ file: BATT_FILE, bytes: buf.length, sha256: createHash('sha256').update(buf).digest('hex') });
 }
 const ver = { app: 'PowerAnalyzer', version, built: new Date().toISOString(), files: manifest };
 writeFileSync(join(out, 'PA.VER'), JSON.stringify(ver, null, 1));

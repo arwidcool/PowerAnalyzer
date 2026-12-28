@@ -1,10 +1,11 @@
 // The voltage and current controls, the battery and the safe-values card (mockups 57, 62-66): saved values, the open
 // windows, and the commands each action sends. Nothing is sent before the user presses Set, Start or a button.
 import { signal, computed, effect, type Signal } from '@preact/signals';
-import { unit, send, sendAll, battery, seqLive, has, V_MAX, I_MAX } from './unit';
+import { unit, send, sendAll, askAll, battery, seqLive, has, V_MAX, I_MAX } from './unit';
 import { link } from './stream';
 import { maxOf, overLimit, type LimitKind } from './limits';
-import { TYPES, packCurve, packTooHigh, type BattType } from './battmath';
+import { packCurve, packTooHigh, type BattType } from './battmath';
+import { types } from './batts';
 import { showToast } from './ui';
 
 const automated = typeof location !== 'undefined' && /[?&]e2e\b/.test(location.search);
@@ -42,7 +43,9 @@ export const valueAt = (k: LimitKind, f: number) => {
   return clampTo(k, k === 'V' ? Math.round(x * V_MAX * 100) / 100 : +(LOG_LO * Math.pow(10, x * DECADES)).toPrecision(3));
 };
 
-export const setValue = (k: LimitKind, v: number) => send(`${k === 'V' ? 'VOLT' : 'CURR:LIM'} ${+v.toFixed(6)}`);
+/** A voltage ends battery mode first: older firmware refuses it in there. */
+export const setValue = (k: LimitKind, v: number) => (k === 'V' && battery.peek()?.state && has('BATT')
+  ? sendAll(['SOUR:BATT:STAT OFF', `VOLT ${+v.toFixed(6)}`]) : send(`${k === 'V' ? 'VOLT' : 'CURR:LIM'} ${+v.toFixed(6)}`));
 
 /* ---------- windows ---------- */
 export type Tab = 'fixed' | 'battery' | 'seq';
@@ -65,7 +68,10 @@ export const closeSet = () => { setWin.value = null; };
 export interface BattCfg { name: string; type: string; curve: number[]; cells: number; capAh: number; soc: number; res: number; cut: number; speed: 1 | 10 | 100; empty: 'OFF' | 'HOLD' }
 export const cfgOf = (t: BattType): BattCfg => ({ name: t.name, type: t.id, curve: t.curve, cells: 1, capAh: t.capAh, soc: 100, res: t.res, cut: t.cut, speed: 1, empty: 'OFF' });
 const cfgOk = (x: unknown) => { const c = x as BattCfg; return !!c && Array.isArray(c.curve) && c.curve.length === 21 && c.cells >= 1 && c.capAh > 0; };
-export const battCfg = stored<BattCfg>('pa.battery', { ...cfgOf(TYPES[0]), soc: 80 }, cfgOk);
+/** The first choice, 80 % charged. Zeros until the card's list is read. */
+const firstCfg = (t?: BattType): BattCfg => (t ? { ...cfgOf(t), soc: 80 } : { name: 'Battery', type: 'custom', curve: new Array(21).fill(0), cells: 1, capAh: 1, soc: 80, res: 0, cut: 0, speed: 1, empty: 'OFF' });
+export const battCfg = stored<BattCfg>('pa.battery', firstCfg(types.peek()[0]), cfgOk);
+effect(() => { const t = types.value[0]; if (t && !(battCfg.peek().curve[20] > 0)) battCfg.value = firstCfg(t); });
 export const myBatteries = stored<BattCfg[]>('pa.batteries', [], x => Array.isArray(x) && x.every(cfgOk));
 /** The battery that is running, for its name and capacity. */
 export const running = stored<BattCfg | null>('pa.battery.run', null, cfgOk);
@@ -89,6 +95,59 @@ export async function startBattery(c: BattCfg): Promise<boolean> {
   if (ok) running.value = c;
   return ok;
 }
+/** The battery the unit holds: set by this app, another one or its own screen. null: none. It says no name, so the
+ *  name and the cells are found by the curve among the ones known here. */
+export function unitCfg(a: (string | null)[], known: BattCfg[]): BattCfg | null {
+  const [curve, cap, res, cut, speed, empty, soc] = a;
+  const pack = (curve ?? '').split(',').map(Number), capAh = Number(cap), ohm = Number(res) || 0, volts = Number(cut) || 0;
+  if (pack.length !== 21 || !pack.every(isFinite) || !(pack[20] > 0) || !(capAh > 0)) return null;
+  const near = (x: number, y: number) => Math.abs(x - y) <= Math.max(1e-6, Math.abs(y) * 1e-6);
+  let first: { k: BattCfg; cells: number } | null = null, found: { k: BattCfg; cells: number } | null = null;
+  for (const k of known) {
+    const top = k.curve[20], cells = top > 0 ? Math.round(pack[20] / top) : 0;
+    if (cells < 1 || cells > 16 || !packCurve(k.curve, cells).every((v, i) => Math.abs(v - pack[i]) < 0.0006)) continue;
+    first ??= { k, cells };
+    if (near(k.capAh, capAh) && near(k.res * cells, ohm) && Math.abs(k.cut * cells - volts) < 0.0006) { found = { k, cells }; break; }
+  }
+  const x = found ?? first;
+  return {
+    name: x?.k.name ?? 'Battery', type: x?.k.type ?? 'custom', curve: x?.k.curve ?? pack, cells: x?.cells ?? 1, capAh,
+    soc: Math.min(100, Math.max(0, +Number(soc ?? 100).toFixed(2) || 0)), res: +(ohm / (x?.cells ?? 1)).toFixed(6), cut: +(volts / (x?.cells ?? 1)).toFixed(4),
+    speed: ([1, 10, 100] as const).find(s => s === Number(speed)) ?? 1, empty: /^HOLD/i.test(empty ?? '') ? 'HOLD' : 'OFF',
+  };
+}
+const same = (a: BattCfg, b: BattCfg) => a.name === b.name && a.cells === b.cells && a.capAh === b.capAh && Math.abs(a.res - b.res) < 1e-6
+  && Math.abs(a.cut - b.cut) < 1e-4 && a.speed === b.speed && a.empty === b.empty && a.curve.every((v, i) => Math.abs(v - b.curve[i]) < 1e-4);
+
+let asking = false, seen: { cfg: BattCfg; on: boolean } | null = null;
+/** Reads the unit's battery. A change on the unit's side shows here: the running one, and the next choice. */
+export async function readBattery() {
+  if (asking) return;
+  asking = true;
+  const was = battery.peek()?.state;
+  const a = await askAll(['SOUR:BATT:CURV?', 'SOUR:BATT:CAP?', 'SOUR:BATT:RES?', 'SOUR:BATT:CUT?', 'SOUR:BATT:SPE?', 'SOUR:BATT:EMPT?', 'SOUR:BATT:SOC?']);
+  asking = false;
+  const now = battery.peek()?.state;
+  if (was !== now) return;
+  const on = !!now, c = unitCfg(a, [...(running.peek() ? [running.peek()!] : []), battCfg.peek(), ...myBatteries.peek(), ...types.peek().map(cfgOf)]);
+  if (!c) return;
+  const run = running.peek();
+  if (on && !(run && same(run, c))) running.value = c;
+  // The start charge: only one set while off (on the unit or by a command), never what a run left in it.
+  const socSet = !on && !!seen && !seen.on && seen.cfg.soc !== c.soc;
+  const moved = !seen || !same(seen.cfg, c);
+  seen = { cfg: c, on };
+  const mine = battCfg.peek();
+  if (moved && !same(mine, c)) battCfg.value = { ...c, soc: socSet || (!on && !(mine.curve[20] > 0)) ? c.soc : mine.soc };
+  else if (socSet) battCfg.value = { ...mine, soc: c.soc };
+}
+/** A new link: nothing read yet. */
+export const forgetUnitBattery = () => { seen = null; };
+// While a battery runs or the window shows it, the unit's screen may change it.
+if (typeof window !== 'undefined') setInterval(() => {
+  if (!link.peek()) { forgetUnitBattery(); return; }
+  if (has('BATT') && (battery.peek()?.state || setWin.peek()?.tab === 'battery')) void readBattery();
+}, 1000);
 export async function stopBattery() {
   await sendAll(['OUTP OFF', 'SOUR:BATT:STAT OFF']);
 }

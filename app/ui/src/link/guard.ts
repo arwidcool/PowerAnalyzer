@@ -56,6 +56,7 @@ export function guardLink(l: Link): Link {
       return answer;
     },
     onStream: cb => l.onStream(cb),
+    onChange: cb => l.onChange?.(cb),
     close: () => l.close(),
   };
 }

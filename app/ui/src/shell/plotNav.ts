@@ -1,6 +1,7 @@
 // Moving the plot on screen from the keys: pan, zoom, previous and next event. Works on the live plot and a recording.
 import { activeTab, tabs } from '@/state/capture';
-import { events, nowS } from '@/state/stream';
+import { events, nowS, WIN_MAX, WIN_MIN } from '@/state/stream';
+import { zoomAbout } from '@/state/plotmath';
 import { faultLog } from '@/state/unit';
 import { clampWin, hold, liveJump, win } from '@/state/view';
 import { logMark, viewOf } from '@/state/sel';
@@ -33,8 +34,15 @@ export function pan(by: number) {
 export function zoomBy(k: number) {
   const tab = plotTab(), v = tab === null ? null : shown(tab); if (tab === null || !v) return;
   if (tab === 0 && !hold.peek()) { win.value = clampWin(win.value * k); return; }
-  const f = pointer.at?.tab === tab ? pointer.at.f : 0.5, w = v[1] - v[0], nw = tab === 0 ? clampWin(w * k) : Math.max(w * k, 20 * tabs.peek().find(t => t.id === tab)!.cap.finest), t = v[0] + f * w;
-  show(tab, t - f * nw, t + (1 - f) * nw);
+  show(tab, ...zoomAbout(v[0], v[1] - v[0], pointer.at?.tab === tab ? pointer.at.f : 0.5, k, tab === 0 ? WIN_MIN : leastOf(tabs.peek().find(t => t.id === tab)!.cap), WIN_MAX));
+}
+/** Shortest window of a recording: as the live plot, unless it holds no samples that near. */
+export const leastOf = (cap: { finest: number }) => Math.max(WIN_MIN, 20 * cap.finest);
+/** Another window length about the middle. A live plot that follows stays at now. */
+export function setWindow(w: number) {
+  const tab = plotTab(), v = tab === null ? null : shown(tab); if (tab === null || !v) return;
+  if (tab === 0 && !hold.peek()) { win.value = clampWin(w); return; }
+  show(tab, ...zoomAbout(v[0], v[1] - v[0], 0.5, w / (v[1] - v[0]), tab === 0 ? WIN_MIN : leastOf(tabs.peek().find(t => t.id === tab)!.cap), WIN_MAX));
 }
 
 const RN = ['LOW', 'MID', 'HIGH'];

@@ -4,6 +4,7 @@
 //
 // File format .pacap: the line "PACAP1", one JSON line (the header), then the raw stream bytes exactly as they came.
 import { addOwn, readOwn, type Own } from './ownspan.ts';
+import { addRelays, readRelays, type Relays } from './relays.ts';
 import { signal } from '@preact/signals';
 import { loadEngine } from '@/engine/wasm';
 import { breather } from '@/engine/hist';
@@ -32,6 +33,10 @@ export interface CapHeader extends HeadExtra { app: 'PowerAnalyzer'; version: st
   outOff?: [number, number][];
   /** Times with the output relay open, seconds from the first sample (state/ownspan.ts). */
   own?: [number, number][];
+  /** Recorded from power-on: when the output came on, seconds from the first sample (state/poweron.ts). */
+  powerOn?: number;
+  /** state/relays.ts, times from the start. */
+  relays?: Relays;
   /** The file holds means, min and max of blocks, no raw samples (state/rowfile.ts). */
   rows?: RowsHead;
   /** Made by Crop or Downsample from another recording (state/recedit.ts). */
@@ -66,6 +71,8 @@ export class Capture {
   /** Times with the output relay open: from the samples, or as the header tells where there are none. */
   private ownL: Own = [];
   get own(): Own { return this.ownL.length || !this.header?.own ? this.ownL : (this.ownL = readOwn(this.header.own).map(([a, b]) => [a + this.t0, b + this.t0])); }
+  private relayL: Relays = [];
+  get relays(): Relays { return this.relayL.length || !this.header?.relays ? this.relayL : (this.relayL = readRelays(this.header.relays).map(r => [r[0] + this.t0, r[1], r[2]])); }
   /** Faults seen while it was recorded, null for a file opened later: the file does not hold them. */
   faults: number | null = null;
   totals = new Float64Array(16); counters = new Float64Array(10);
@@ -133,6 +140,7 @@ export class Capture {
       w.take(this.buf, k);
     }
     addOwn(this.ownL, this.proc.takeOwn(), this.shift);
+    addRelays(this.relayL, this.proc.takeRelays(), this.shift);
     this.pyr.update(this); // as the rows land: the first plot of a long capture took over 50 ms in one go
     this.proc.totals(this.totals); this.proc.counters(this.counters);
   }
@@ -177,6 +185,9 @@ export class Capture {
   cols(t0: number, t1: number, n: number): ColsOut {
     return this.pyr.cols(this, t0, t1, n);
   }
+
+  /** The range of the last row before `t0`, -1 none, and the length of a row, seconds. */
+  rangeBefore(t0: number): [number, number] { const i = this.find(t0) - 1, row = 1 / this.rate; return [i >= 0 && t0 - this.t[i] <= 2 * row ? this.range[i] : -1, row]; }
 
   rangeChanges(t0: number, t1: number): number { return this.pyr.rangeChanges(this, t0, t1); }
 
@@ -240,6 +251,9 @@ let nextId = 1;
 export function addTab(cap: Capture, view?: [number, number], mark: number | null = null) {
   const id = nextId++;
   const v: [number, number] = view ? [Math.max(cap.t0, view[0]), Math.min(cap.t1, view[1])] : [cap.t0, cap.t1];
+  // recorded from power-on: its time counts from the output edge
+  const p = cap.header?.powerOn;
+  if (mark === null && typeof p === 'number' && p >= 0 && p <= cap.t1 - cap.t0) mark = cap.t0 + p;
   tabs.value = [...tabs.value, { id, cap, view: v[1] > v[0] ? v : [cap.t0, cap.t1], mark }];
   activeTab.value = id;
   return id;
@@ -277,11 +291,11 @@ export function groupParts(files: File[]): File[][] {
 }
 
 /** Open a recording saved in parts as one tab: every part checked, the raw bytes fed in order, headers left out. */
-export async function openParts(files: File[]): Promise<void> {
-  if (files.length === 1) return openFile(files[0]);
+export async function openParts(files: File[], at?: (share: number) => void): Promise<void> {
+  if (files.length === 1) return openFile(files[0], at);
   const heads = await Promise.all(files.map(readHead));
   // what is only known at the end is in the last part
-  const first = { ...heads[0].h, firstAt: heads[heads.length - 1].h.firstAt, marks: heads[heads.length - 1].h.marks, outOff: heads[heads.length - 1].h.outOff, own: heads[heads.length - 1].h.own };
+  const first = { ...heads[0].h, firstAt: heads[heads.length - 1].h.firstAt, marks: heads[heads.length - 1].h.marks, outOff: heads[heads.length - 1].h.outOff, own: heads[heads.length - 1].h.own, relays: heads[heads.length - 1].h.relays };
   heads.forEach((x, i) => {
     if (x.h.part !== i + 1) throw new Error(`Part ${i + 1} missing.`);
     if (x.h.started !== first.started || x.h.rows?.every !== first.rows?.every) throw new Error(`${files[i].name} is from another recording.`);
@@ -292,7 +306,7 @@ export async function openParts(files: File[]): Promise<void> {
   const { part: _p, ...h } = { ...first, parts: files.length };
   if (h.rows) {
     h.rows = heads[heads.length - 1].h.rows;
-    const c = await captureFromRows(name, h, body);
+    const c = await captureFromRows(name, h, body, at);
     c.rowFile = new Blob([ROWS_MAGIC + JSON.stringify(h) + '\n', ...body]);
     addTab(c);
     return;
@@ -300,12 +314,14 @@ export async function openParts(files: File[]): Promise<void> {
   const cap = await newCapture(name, total);
   cap.start(h);
   const rest = breather();
+  let fed = 0;
   for (const b of body) {
     const r = b.stream().getReader();
     for (;;) {
       const { done, value } = await r.read();
       if (done) break;
       cap.push(value);
+      at?.((fed += value.length) / total);
       await rest();
     }
   }
@@ -315,19 +331,21 @@ export async function openParts(files: File[]): Promise<void> {
 }
 
 /** Open a .pacap file: read in chunks, every byte through the engine. */
-export async function openFile(f: File): Promise<void> {
+export async function openFile(f: File, at?: (share: number) => void): Promise<void> {
   const head = await readHead(f);
-  if (head.h.rows) { const c = await captureFromRows(f.name.replace(/\.pacap$/i, ''), head.h, [f.slice(head.len)]); c.rowFile = f; addTab(c); return; }
+  if (head.h.rows) { const c = await captureFromRows(f.name.replace(/\.pacap$/i, ''), head.h, [f.slice(head.len)], at); c.rowFile = f; addTab(c); return; }
   const cap = await newCapture(f.name.replace(/\.pacap$/i, ''), f.size);
   const r = f.stream().getReader();
   // Chunks already read come back without a task in between: hand the thread back every 8 ms, so the page and the
   // live stream keep running while a long file opens (a 1 h file held it for 85 s, and the live engine's queue
   // overflowed when the stream's frames all landed at once afterwards).
   const rest = breather();
+  let fed = 0;
   for (;;) {
     const { done, value } = await r.read();
     if (done) break;
     cap.push(value);
+    at?.((fed += value.length) / f.size);
     await rest();
   }
   cap.end();

@@ -3,7 +3,10 @@ import { InDoc } from './popout';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import { signal } from '@preact/signals';
 import { openMenu } from '@/state/ui';
-import { tabs, closeTab } from '@/state/capture';
+import { tabs, closeTab, activeTab } from '@/state/capture';
+import { selMode, ovPick } from '@/state/sel';
+import { addRef, showRef } from '@/state/refs';
+import { prevRec } from '@/state/recname';
 import { MenuItems } from './MenuBar';
 import { hotkeyOf, type Command } from './commands';
 import { tabRows } from './arcCommands';
@@ -16,6 +19,13 @@ export function openTabMenu(id: number, e: MouseEvent) {
   openMenu.value = '__tab';
 }
 
+/** The recording before this one laid over it, and the two in the table. */
+function compare(id: number) {
+  const p = prevRec(tabs.value.map(t => t.id), id);
+  if (p === null) return;
+  activeTab.value = id; selMode.value = 'rec'; ovPick.value = p; addRef(p); showRef(p, true);
+}
+
 export function TabMenu() {
   const m = tabMenu.value;
   const ref = useRef<HTMLDivElement>(null);
@@ -25,6 +35,7 @@ export function TabMenu() {
   const c = (id: string, label: string, run: () => void, extra: Partial<Command> = {}): Command => ({ id: 'tab.' + id, label, group: 0, run, menuPath: 'Tab/' + label, ...extra });
   const cmds: Command[] = [
     ...tabRows(m.id, (id, label, run, extra = {}, group = 0) => c(id, label, run, { group, ...extra })),
+    c('compare', 'Compare', () => compare(m.id), { group: 2, enabled: () => tabs.value.length > 1 }),
     c('close', 'Close', () => closeTab(m.id), { group: 3, hotkey: hotkeyOf('file.close') }),
     c('others', 'Close others', () => others().forEach(t => closeTab(t.id)), { group: 3, enabled: () => others().length > 0 }),
     c('all', 'Close all', () => tabs.value.forEach(t => closeTab(t.id)), { group: 3 }),

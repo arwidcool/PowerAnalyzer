@@ -8,6 +8,7 @@ import { frameTick, link } from '@/state/stream';
 import { themeId, showToast } from '@/state/ui';
 import { pinNames, setPinName } from '@/state/pins';
 import { copyText } from '@/state/clip';
+import { has } from '@/state/unit';
 import { saveBytes } from '@/link/desktop';
 import { VIEWS, view, dec, setDec, port, busy, whyPort, usePort, setPort, makeOutput, makeInput, drive, pulse, pulseUs, listenTo, SNAP_HZ, type Mode } from '@/state/logic';
 import { useLogic, newest, shown, allItems, LIST_MAX } from '@/state/logicrun';
@@ -28,11 +29,11 @@ export const VCC = 'Connect 3.3 to 5.5 V to VCC_EXT.';
 const BAUDS = [300, 1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600];
 export interface Where { span: () => [number, number] | null; tab: Tab | null; follow: boolean }
 
-export const logicRight = () => <Seg v={view.value} label="View" opts={VIEWS.map(v => [v, v])} set={v => (view.value = v)} />;
+export const logicRight = () => <Seg v={view.value} label="View" opts={VIEWS.filter(v => v !== 'Send' || has('DIGBUS')).map(v => [v, v])} set={v => (view.value = v)} />;
 
 export function LogicPanel(w: Where) {
   usePort();
-  return view.value === 'Send' ? <LogicSend /> : view.value === 'Decode' ? <Decode {...w} /> : <Lines {...w} />;
+  return view.value === 'Send' && has('DIGBUS') ? <LogicSend /> : view.value === 'Decode' ? <Decode {...w} /> : <Lines {...w} />;
 }
 
 /** The traces, on the time shown in the plot. */
@@ -60,7 +61,7 @@ function Traces({ w, rows, most, left, pick = null }: { w: Where; rows: Row[]; m
 
 /** What is wrong or missing with what is shown, in one line. */
 function Notes({ w }: { w: Where }) {
-  const s = shown.value, o = s.res?.out, p = port.value, need = decMask(dec.value), lines = view.value === 'Lines';
+  const s = shown.value, o = s.res?.out, p = port.value, need = decMask(dec.value), lines = view.value !== 'Decode';
   const miss = o ? [...Array(8).keys()].filter(i => need >> i & 1 && !(o.mask >> i & 1)).map(i => `D${i}`) : [];
   const out: [string, string][] = [];
   if (s.part !== null) out.push(['m', `Reading ${Math.round(s.part * 100)} %`]);
@@ -101,7 +102,7 @@ function Lines(w: Where) {
         <div><span class="lgl">Port</span><PortSwitch /></div>
         {no && link.value ? <span class="warn">{no}</span> : <span class="lgvcc">{VCC}</span>}
         <div><Listen m={null} /></div>
-        <div><span class="lgl">Pulse</span><NumFld value={pulseUs.value} unit="µs" lo={1} hi={1e6} label="Pulse length" onSet={v => (pulseUs.value = v)} dis={no} /></div>
+        {has('DIGOUT') && <div><span class="lgl">Pulse</span><NumFld value={pulseUs.value} unit="µs" lo={1} hi={1e6} label="Pulse length" onSet={v => (pulseUs.value = v)} dis={no} /></div>}
         {live || shown.value.res || shown.value.error ? <Notes w={w} /> : null}
       </div>
       <div class="lgscroll"><div class="lglines">
@@ -119,7 +120,7 @@ function Lines(w: Where) {
                 <button class="mini-btn" disabled={!!(dis ?? lock)} title={dis ?? lock} onClick={() => void pulse(i)}>Pulse</button>
                 <button class="mini-btn" disabled={!!no} title={no} aria-label={`D${i} to input`} onClick={() => void makeInput(i)}>To input</button>
               </> : lock ? <span class="lglock">{lock}</span>
-                : <><span class="mut">Input</span><button class="mini-btn lgto" disabled={!!dis} title={dis ?? 'The unit drives this line.'} aria-label={`D${i} to output`} onClick={() => void makeOutput(i)}>To output</button></>}
+                : <><span class="mut">Input</span>{has('DIGOUT') && <button class="mini-btn lgto" disabled={!!dis} title={dis ?? 'The unit drives this line.'} aria-label={`D${i} to output`} onClick={() => void makeOutput(i)}>To output</button>}</>}
             </div>
           );
         })}<div class="lgpad"></div></div>

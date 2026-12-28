@@ -2,11 +2,12 @@
 // the run comes from SOUR:SEQ?, asked by the poll of unit.ts, and is counted on by the clock between two answers.
 import { effect, signal } from '@preact/signals';
 import { runCommands, startCommands, type Step } from './seqmath';
-import { place, sentSteps, stayWhy, wantRec, type AtEnd } from './seqrec';
+import { place, sentSteps, stayEnd, stayWhy, wantRec, type AtEnd } from './seqrec';
 import { faultList, faultWhy, trips, send, sendAll, seqLive, unit, has } from './unit';
 import { link } from './stream';
 import { rec, startRecording, stopRecording } from './record';
 import { activeTab } from './capture';
+import { bootBusy } from './bootflag';
 import { showToast } from './ui';
 
 interface Run { steps: Step[]; repeat: number; end: AtEnd; sent: number; link: unknown; began: number }
@@ -51,7 +52,7 @@ function tick() {
     // Past the last step: the unit keeps the voltage it has, with the last step's current limit.
     if (ending) return;
     ending = true;
-    void sendAll([`CURR:LIM ${+r.steps[r.steps.length - 1].i.toFixed(6)}`, 'SOUR:SEQ:STAT OFF']).then(ok => { if (ok) finish(); else setTimeout(() => { ending = false; }, 1000); });
+    void sendAll(stayEnd(r.steps)).then(ok => { if (ok) finish(); else setTimeout(() => { ending = false; }, 1000); });
     return;
   }
   if (wantRec(r.steps, r.repeat, at.e + now() - at.at, ours)) void recOn(); else { skip = false; void recOff(); }
@@ -66,6 +67,7 @@ effect(() => {
 });
 
 export async function startSequence(steps: Step[], repeat: number, end: AtEnd): Promise<boolean> {
+  if (bootBusy.peek()) { showToast('Repeat start-up is running.', 4000, { kind: 'error' }); return false; }
   if (faultList.peek().length) { showToast(trips.peek().length ? 'Sequence refused: clear the fault first.' : faultWhy(), 5000, { kind: 'error' }); return false; }
   const no = end === 'stay' ? stayWhy(steps.length, repeat) : null;
   if (no) { showToast(`Stay on refused: ${no}`, 5000, { kind: 'error' }); return false; }

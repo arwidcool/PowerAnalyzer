@@ -30,6 +30,7 @@ export function ZeroBtn() {
   return (
     <>{main}
       <div class="zero-sw" role="group" aria-label="Zero">
+        <span class="zlab">Zero</span>
         <button class={full ? '' : 'on'} aria-pressed={!full} title="Under 1 s" onClick={() => setZeroFull(false)}>Fast</button>
         <button class={full ? 'on' : ''} aria-pressed={full} disabled={!!no} title={no || '10 s or more, most exact'} onClick={() => setZeroFull(true)}>Full</button>
       </div>

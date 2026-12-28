@@ -6,6 +6,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { unit, send, locked, outLock } from '@/state/unit';
 import { activeProfile, limitHook, limitText, maxOf } from '@/state/limits';
 import { safeCard, isOver, over, safeValues, useSafeValues, savedV, closeSet, proposal } from '@/state/volt';
+import { noteOff } from '@/state/offcause';
 
 export function SafeCard() {
   const p = activeProfile.value;
@@ -40,7 +41,7 @@ export function SafeCard() {
         {row('Current limit', 'I', u.limitA, mi, s.i, o.i)}
       </tbody></table>
       <div class="btns"><button class="btn2" onClick={() => { safeCard.value = false; limitHook.change(o.v ? 'V' : 'I'); }}>Change device</button><span class="sp"></span>
-        {on && <button class="btn2" disabled={!!outLock()} title={outLock()} onClick={() => void send('OUTP OFF')}>Output off</button>}
+        {on && <button class="btn2" disabled={!!outLock()} title={outLock()} onClick={() => { noteOff('by you'); void send('OUTP OFF'); }}>Output off</button>}
         <button class="btn2 accent" disabled={!!locked.value} title={locked.value} onClick={() => void useSafeValues()}>Use safe values</button></div>
     </div></InDoc>
   );

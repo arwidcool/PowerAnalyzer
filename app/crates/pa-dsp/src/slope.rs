@@ -46,15 +46,29 @@ pub(crate) fn share(v: f64, g: f64) -> f64 {
 /// Rises and falls take the same. Fitted on 163 steps of one record, checked on 761 of four others.
 const FAST: [f64; 2] = [1.0092, 0.00119];
 /// Two parts that follow later: time constant in s, share at 0 V and per volt. The unit takes off the ones from 20 ms on, and
-/// too much of them above 10 V: the second one gives that back.
-const LATE: [(f64, f64, f64); 2] = [(0.3e-3, 0.0964, 0.0), (10e-3, 0.01037, -0.00106)];
+/// too much of them above 7 V: the second one gives that back. Fitted again on 16 steps of 12-27, checked on 16 others: with the
+/// share before, 27 to 32 uA stood after a fall from 12 to 5 V, 10 at most now [V] 26.1090.
+const LATE: [(f64, f64, f64); 2] = [(0.3e-3, 0.0964, 0.0), (10e-3, 0.0106, -0.00157)];
+/// The second one after a fall: share at 0 V and per volt.
+const LATE_FALL: (f64, f64) = (-0.0064, 0.00043);
+/// A rise: at once at 0 V, more per volt of OUT+, less per volt it started from; then the two later parts, the second one more
+/// per volt. Fitted on 21 steps of 12-27 17:40, 1 to 15 V, nothing connected; on 120 others what is left in MID went from 53 to
+/// 43 and from 74 to 49 uA, means of 0.2 ms [V] 26.1239.
+const RISE: [f64; 3] = [1.00663, 0.00207, -0.00092];
+const RISE_LATE: [(f64, f64); 2] = [(0.0939, 0.0), (0.0028, -0.00045)];
+/// Slope that says by itself which way the move goes, V/s.
+const CLEAR: f64 = 20.0;
 /// It counts until this long after the last marked frame, bins: 0.1 s. Behind it, and for a load that moves OUT+: `share`.
 const AFTER: u64 = 5000;
 
 /// The capacitor's current over C, V/s: slope `g`, and `l` as the later parts see it.
-fn in_move(v: f64, g: f64, l: &[f64; 2]) -> f64 {
+fn in_move(v: f64, g: f64, l: &[f64; 2], from: f64) -> f64 {
     let v = v.max(0.0);
-    (FAST[0] + FAST[1] * v) * g + LATE.iter().zip(l).map(|(p, l)| (p.1 + p.2 * v) * l).sum::<f64>()
+    if if g.abs() > CLEAR { g > 0.0 } else { l[1] > 0.0 } {
+        return (RISE[0] + RISE[1] * v + RISE[2] * from.max(0.0)) * g + l.iter().zip(RISE_LATE).map(|(l, r)| (r.0 + r.1 * v) * l).sum::<f64>();
+    }
+    let slow = if l[1] < 0.0 { LATE_FALL } else { (LATE[1].1, LATE[1].2) };
+    (FAST[0] + FAST[1] * v) * g + (LATE[0].1 + LATE[0].2 * v) * l[0] + (slow.0 + slow.1 * v) * l[1]
 }
 
 /// The capacitor in a move the unit marks.
@@ -67,10 +81,82 @@ struct Move {
     late: [f64; 2],
     /// Those of the last bin counted: two frames may share it.
     last: [f64; 2],
+    /// OUT+ where the move started, and whether the frame before was part of one.
+    from: f64,
+    on: bool,
+}
+
+/// A fall from rest: the set voltage goes down in a line, the loop follows, and the current out of the capacitor grows with
+/// the square of the time. OUT+ then falls with its cube, one number to fit, from the start the unit marks. Without it the
+/// lines above look ahead into the fall and draw a load of up to 0.1 mA up to 2 ms before it [V] 26.1056.
+const CUBE: u64 = 62;
+/// The cube starts so many points before the unit's mark, 75 us: with it all of 12 falls hold, 7 to 23 uA are left [V] 26.1060.
+const EARLY: u64 = 30;
+/// A switch-off: the regulator stops at the mark itself, the current falls in a line and OUT+ with the square of the time. So many
+/// bins of it: LOW reads 30 us of them, later the voltage goes its own way [V] 26.1063.
+const SQUARE: u64 = 15;
+/// Bins before the start that say where OUT+ was and how it drifted; at least so many.
+const REST: usize = 150;
+const REST_MIN: usize = 40;
+/// The cube holds when what it leaves is no more than this times the noise before the start, plus so much, V.
+const HOLDS: (f64, f64) = (1.5, 0.2e-3);
+
+/// A rise out of LOW that the unit times (lowmid.rs has its first 0.15 ms): from `UP_FROM` points behind the change into MID on,
+/// OUT+ goes up with the square and the cube of the time, over `UP_BINS` at most and `UP_LEAST` at least. 69 rises: 0.5 to 2 ms
+/// behind the change 336 uA were left with the lines above, 40 to 50 with this [V] 26.1072.
+const UP_FROM: u64 = 80;
+const UP_BINS: usize = 150;
+const UP_LEAST: usize = 60;
+/// The end of the fit is not used: a curve is loose there.
+const UP_END: usize = 20;
+
+#[derive(Clone, Copy)]
+struct Rise {
+    /// Where it starts to bend, and the first point behind its use.
+    t0: u64,
+    to: u64,
+    drift: f64,
+    grow: [f64; 2],
+}
+
+impl Rise {
+    fn at(&self, t: u64) -> Option<f64> {
+        let x = t.saturating_sub(self.t0) as f64;
+        (t >= self.t0 - UP_FROM && t < self.to).then(|| self.drift + 2.0 * self.grow[0] * x + 3.0 * self.grow[1] * x * x)
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Fall {
+    t0: u64,
+    /// V per point before it, V per point^3 after it.
+    drift: f64,
+    grow: f64,
+    off: bool,
+}
+
+fn span(off: bool) -> u64 {
+    if off { SQUARE } else { CUBE }
+}
+
+impl Fall {
+    fn at(&self, t: u64) -> Option<f64> {
+        let Some(x) = t.checked_sub(self.t0) else {
+            return (t / BIN == self.t0 / BIN).then_some(self.drift);
+        };
+        let x = (x < span(self.off) * BIN).then_some(x as f64)?;
+        Some(self.drift + if self.off { 2.0 * self.grow * x } else { 3.0 * self.grow * x * x })
+    }
 }
 
 #[derive(Default)]
 pub struct Slope {
+    /// Point where the unit starts to move the set voltage.
+    start: Option<u64>,
+    /// That start is a switch-off.
+    off: bool,
+    /// The change into MID of a rise that the unit times.
+    rise: Option<u64>,
     /// Number of the first bin, then sum and count of each.
     at: u64,
     bins: VecDeque<(f64, u32)>,
@@ -90,6 +176,8 @@ impl Slope {
     pub fn clear(&mut self) {
         self.bins.clear();
         self.kink = None;
+        self.start = None;
+        self.rise = None;
         self.cuts.clear();
         self.walls.clear();
         self.own = None;
@@ -101,6 +189,88 @@ impl Slope {
     }
 
     /// A change of range between these two points.
+    /// The unit's mark: the set voltage starts to move at `t`, or the output goes off.
+    pub fn start(&mut self, t: u64, off: bool) {
+        self.start = Some(t.saturating_sub(if off { 0 } else { EARLY }));
+        self.off = off;
+    }
+
+    /// The fall behind the marked start, when OUT+ shows one from rest. Only OUT+ decides, never the current.
+    fn fall(&self) -> Option<Fall> {
+        let t0 = self.start?;
+        let b = t0 / BIN;
+        let n = b.checked_sub(self.at)? as usize;
+        let to = n + span(self.off) as usize;
+        let power = if self.off { 2 } else { 3 };
+        if n < REST_MIN || self.bins.len() < to {
+            return None;
+        }
+        let from = n.saturating_sub(REST);
+        // Least squares over 1, x and the cube, or the square, from the start on. x in ms, so the sums stay small.
+        let ms = |k: usize| ((self.at + k as u64) as f64 * BIN as f64 + (BIN - 1) as f64 / 2.0 - t0 as f64) / 400.0;
+        let v0 = self.bins.range(from..to).find(|b| b.1 > 0).map(|b| b.0 / b.1 as f64)?;
+        let (mut m, mut r) = ([[0.0f64; 3]; 3], [0.0f64; 3]);
+        let rows = || (from..to).filter(|&k| self.bins[k].1 > 0).map(|k| {
+            let x = ms(k);
+            ([1.0, x, x.max(0.0).powi(power)], self.bins[k].0 / self.bins[k].1 as f64 - v0, self.bins[k].1 as f64, x)
+        });
+        for (a, y, w, _) in rows() {
+            for i in 0..3 {
+                r[i] += w * a[i] * y;
+                for j in 0..3 {
+                    m[i][j] += w * a[i] * a[j];
+                }
+            }
+        }
+        let c = solve(m, r)?;
+        let left = |after: bool| {
+            let (s, n) = rows().filter(|q| (q.3 > 0.0) == after).fold((0.0, 0.0), |(s, n), (a, y, w, _)| {
+                let e = y - a[0] * c[0] - a[1] * c[1] - a[2] * c[2];
+                (s + w * e * e, n + 1.0)
+            });
+            (s / f64::max(n, 1.0)).sqrt()
+        };
+        (c[2] < 0.0 && left(true) < HOLDS.0 * left(false) + HOLDS.1).then(|| Fall { t0, drift: c[1] / 400.0, grow: c[2] / 400f64.powi(power), off: self.off })
+    }
+
+    /// A rise took MID at `t`.
+    pub fn rise(&mut self, t: u64) {
+        self.rise = Some(t);
+    }
+
+    /// The curve behind it, from what is here of OUT+. Only OUT+ decides, never the current.
+    fn climb(&self) -> Option<Rise> {
+        let change = self.rise?;
+        let t0 = change + UP_FROM;
+        let n = (change / BIN).checked_sub(self.at)? as usize;
+        let to = (((t0 / BIN - self.at) as usize) + UP_BINS).min(self.bins.len());
+        if n < REST_MIN || to < (t0 / BIN - self.at) as usize + UP_LEAST {
+            return None;
+        }
+        let from = n.saturating_sub(REST);
+        let ms = |k: usize| ((self.at + k as u64) as f64 * BIN as f64 + (BIN - 1) as f64 / 2.0 - t0 as f64) / 400.0;
+        let v0 = self.bins.range(from..to).find(|b| b.1 > 0).map(|b| b.0 / b.1 as f64)?;
+        let rows = || (from..to).filter(|&k| self.bins[k].1 > 0).map(|k| {
+            let (x, z) = (ms(k), ms(k).max(0.0));
+            ([1.0, x, z * z, z * z * z], self.bins[k].0 / self.bins[k].1 as f64 - v0, self.bins[k].1 as f64, x)
+        });
+        let c = least(rows().map(|r| (r.0, r.1, r.2)))?;
+        let left = |after: bool| {
+            let (s, n) = rows().filter(|q| (q.3 > 0.0) == after).fold((0.0, 0.0), |(s, n), (a, y, w, _)| {
+                let e = y - a.iter().zip(&c).map(|(a, c)| a * c).sum::<f64>();
+                (s + w * e * e, n + 1.0)
+            });
+            (s / f64::max(n, 1.0)).sqrt()
+        };
+        let end = (self.at + (to - UP_END) as u64) * BIN;
+        (left(true) < HOLDS.0 * left(false) + HOLDS.1).then(|| Rise { t0, to: end, drift: c[1] / 400.0, grow: [c[2] / 400f64.powi(2), c[3] / 400f64.powi(3)] })
+    }
+
+    /// The end of the square behind a switch-off.
+    pub fn square_end(&self) -> Option<u64> {
+        self.start.filter(|_| self.off).map(|t| t + SQUARE * BIN)
+    }
+
     pub fn cut(&mut self, from: u64, to: u64, coarser: bool) {
         self.cuts.push((from / BIN, to / BIN, coarser));
     }
@@ -133,13 +303,28 @@ impl Slope {
         let (Some(first), Some(last)) = (pts.first().map(|p| p.t / BIN), pts.last().map(|p| p.t / BIN)) else { return };
         if cap > 0.0 && !self.bins.is_empty() {
             let noise = self.noises(moving);
-            let (s, shared) = self.slopes(first, last, moving, noise);
+            let (fall, climb) = (self.fall(), self.climb());
+            let bent = |t: u64| fall.and_then(|f| f.at(t)).or_else(|| climb.and_then(|r| r.at(t)));
+            if let Some(f) = fall {
+                self.kink = Some((f.t0 / BIN, f.t0 / BIN));
+            }
+            let (mut s, shared) = self.slopes(first, last, moving, noise);
+            let rate = crate::SPS_CHANNEL as f64;
+            for (b, s) in (first..).zip(&mut s) {
+                if let Some(g) = bent(b * BIN + BIN / 2) {
+                    *s = g * rate;
+                }
+            }
             let own = self.own(first, last, moving, &s);
+            let from = self.own.map_or(0.0, |m| m.from);
             for p in pts.iter_mut().filter(|p| p.ok && !done(p.t)) {
                 // The bin of a change has points from both sides of it.
-                let g = shared.iter().find(|w| p.t <= w.0 && p.t / BIN == w.0 / BIN).map_or(s[(p.t / BIN - first) as usize], |w| w.1);
+                let g = match bent(p.t) {
+                    Some(g) => g * rate,
+                    None => shared.iter().find(|w| p.t <= w.0 && p.t / BIN == w.0 / BIN).map_or(s[(p.t / BIN - first) as usize], |w| w.1),
+                };
                 p.amps -= cap * match own.get((p.t / BIN - first) as usize) {
-                    Some(l) => in_move(p.volts, g, l),
+                    Some(l) => in_move(p.volts, g, l, from),
                     None => share(p.volts, g) * g,
                 };
             }
@@ -154,6 +339,8 @@ impl Slope {
         }
         let at = self.at;
         self.cuts.retain(|z| z.1 >= at);
+        self.start = self.start.filter(|t| t / BIN + CUBE >= at);
+        self.rise = self.rise.filter(|t| t / BIN >= at);
     }
 
     /// The points up to `t` went on as they are.
@@ -169,8 +356,16 @@ impl Slope {
 
     /// dV/dt as the slower parts of the capacitor see it, for bins `first` to `last` with the slopes `s`. Empty outside of a move.
     fn own(&mut self, first: u64, last: u64, moving: bool, s: &[f64]) -> Vec<[f64; 2]> {
+        let start = self.bins.get(first.saturating_sub(self.at) as usize).filter(|b| b.1 > 0).map(|b| b.0 / b.1 as f64);
         if moving {
-            self.own.get_or_insert(Move { next: first, ..Default::default() }).end = last;
+            let m = self.own.get_or_insert(Move { next: first, ..Default::default() });
+            m.end = last;
+            if !m.on {
+                m.from = start.unwrap_or(m.from);
+            }
+        }
+        if let Some(m) = self.own.as_mut() {
+            m.on = moving;
         }
         let Some(m) = self.own.as_mut().filter(|m| first <= m.end + AFTER) else {
             self.own = None;
@@ -228,9 +423,15 @@ impl Slope {
             let next = |p: &(usize, usize)| (p.1 < n).then(|| whole(p.1 + 1)).filter(|q| q.1 > p.1);
             std::iter::successors(Some(whole(i)), next).find(|p| p.1 >= p.0 + MIN).unwrap_or_else(|| whole(i))
         };
+        // What was before the start of a move, up or down, never looks over it. What is after it is found as ever.
+        let start = self.start.filter(|t| t / BIN >= self.at).map(|t| k(t / BIN));
         let fit = |i: usize, h: usize, before: bool, noise: f64| {
             let (mut l, mut r) = (i.saturating_sub(h), (i + h.min(AHEAD) + 1).min(n));
             match kink {
+                _ if start.is_some_and(|s| i < s) => {
+                    r = r.min(start.unwrap_or(n));
+                    l = l.min(r.saturating_sub(MIN));
+                }
                 Some((a, _)) if i < a => (r, l) = (r.min(a), l.min(r.min(a).saturating_sub(MIN))),
                 Some((_, b)) if i >= b => (l, r) = (l.max(b + 1).min(n), r.max(l.max(b + 1) + MIN).min(n)),
                 _ => {}
@@ -312,6 +513,49 @@ impl Slope {
     }
 }
 
+/// Least squares over four numbers a row, with weights.
+fn least(rows: impl Iterator<Item = ([f64; 4], f64, f64)>) -> Option<[f64; 4]> {
+    let mut m = [[0.0f64; 5]; 4];
+    for (a, y, w) in rows {
+        for i in 0..4 {
+            for j in 0..4 {
+                m[i][j] += w * a[i] * a[j];
+            }
+            m[i][4] += w * a[i] * y;
+        }
+    }
+    for i in 0..4 {
+        let p = (i..4).max_by(|&a, &b| m[a][i].abs().total_cmp(&m[b][i].abs()))?;
+        m.swap(i, p);
+        if m[i][i].abs() < 1e-12 {
+            return None;
+        }
+        let row = m[i];
+        for (_, r) in m.iter_mut().enumerate().filter(|(k, _)| *k != i) {
+            let f = r[i] / row[i];
+            r.iter_mut().zip(&row).for_each(|(r, p)| *r -= f * p);
+        }
+    }
+    Some(std::array::from_fn(|i| m[i][4] / m[i][i]))
+}
+
+/// Three equations, by Cramer.
+fn solve(m: [[f64; 3]; 3], r: [f64; 3]) -> Option<[f64; 3]> {
+    let det = |a: &[[f64; 3]; 3]| {
+        a[0][0] * (a[1][1] * a[2][2] - a[1][2] * a[2][1]) - a[0][1] * (a[1][0] * a[2][2] - a[1][2] * a[2][0]) + a[0][2] * (a[1][0] * a[2][1] - a[1][1] * a[2][0])
+    };
+    let d = det(&m);
+    (d.abs() > 1e-9).then(|| {
+        std::array::from_fn(|k| {
+            let mut a = m;
+            for i in 0..3 {
+                a[i][k] = r[i];
+            }
+            det(&a) / d
+        })
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -368,6 +612,64 @@ mod tests {
     }
 
     /// A rise of 1 V at 400 V/s with a soft start and end, 2 mA of load through all of it.
+    /// A fall from rest by the capacitor's own current: before its start nothing may be drawn, after it only the load.
+    fn fall(mark: bool, load: f64) -> (f64, f64) {
+        let (t0, frame) = (10 * 1024 + 700u64, 1024u64);
+        let x = |t: u64| t.saturating_sub(t0) as f64 / 4e5;
+        let (mut s, mut r, mut out, mut held) = (Slope::default(), 1u32, Vec::new(), Vec::new());
+        for f in 0..14 {
+            let mut new = Vec::new();
+            for t in f * frame..(f + 1) * frame {
+                r = r.wrapping_mul(1664525).wrapping_add(1013904223);
+                s.volt(t, 11.0 - 1.5e7 * x(t).powi(3) + ((r >> 16) as f64 / 65536.0 - 0.5) * 2e-3);
+                let amps = load - 47e-6 * 4.5e7 * x(t).powi(2);
+                new.push(Point { t, amps, volts: 0.0, range: 0, ok: true, skip: false, v_only: false, cause: Default::default(), own: false, watts: 0.0 });
+            }
+            if mark && f == t0 / frame {
+                s.start(t0 + EARLY, false);
+            }
+            s.take_off(&mut held, 47e-6 / C_TIME, false, |_| false);
+            out.extend(held.iter().map(|p: &Point| p.amps - load));
+            held = new;
+        }
+        let worst = |a: u64, b: u64| out[a as usize..b as usize].iter().fold(0.0, |w: f64, e| w.max(e.abs()));
+        (worst(t0 - 1200, t0), worst(t0, t0 + 80))
+    }
+
+    #[test]
+    fn a_marked_start_keeps_the_fall_out_of_what_was_before_it() {
+        for load in [0.0, 150e-6] {
+            let (was, _) = fall(false, load);
+            let (before, after) = fall(true, load);
+            assert!(was > 50e-6, "the fault is not here: {was}");
+            assert!(before < 6e-6, "{before}");
+            assert!(after < 15e-6, "{after}");
+        }
+    }
+
+    /// A switch-off: the current falls in a line from the mark on, OUT+ with the square.
+    #[test]
+    fn a_switch_off_leaves_nothing_of_the_capacitor() {
+        let (t0, frame) = (10 * 1024 + 300u64, 1024u64);
+        let x = |t: u64| t.saturating_sub(t0) as f64 / 4e5;
+        let (mut s, mut r, mut worst, mut held) = (Slope::default(), 1u32, 0.0f64, Vec::new());
+        for f in 0..14 {
+            let mut new = Vec::new();
+            for t in f * frame..(f + 1) * frame {
+                r = r.wrapping_mul(1664525).wrapping_add(1013904223);
+                s.volt(t, 8.0 - 15e3 * x(t).powi(2) + ((r >> 16) as f64 / 65536.0 - 0.5) * 2e-3);
+                new.push(Point { t, amps: -47e-6 * 30e3 * x(t), volts: 0.0, range: 0, ok: true, skip: false, v_only: false, cause: Default::default(), own: false, watts: 0.0 });
+            }
+            if f == t0 / frame {
+                s.start(t0, true);
+            }
+            s.take_off(&mut held, 47e-6 / C_TIME, false, |_| false);
+            worst = held.iter().filter(|p: &&Point| p.t > t0 - 1200 && p.t < t0 + 40).fold(worst, |w, p| w.max(p.amps.abs()));
+            held = new;
+        }
+        assert!(worst < 25e-6, "{worst}");
+    }
+
     #[test]
     fn a_rise_leaves_the_load() {
         let (a, w) = (400.0, 0.5e-3);
@@ -513,7 +815,7 @@ mod tests {
                         *l += (g - *l) / 4e5 / p.0;
                     }
                     s.volt(t, v);
-                    new.push(Point { t, amps: 2e-3 + 46e-6 * in_move(v, g, &l), volts: v, range: 1, ok: true, skip: false, v_only: false, cause: Default::default(), own: false, watts: 0.0 });
+                    new.push(Point { t, amps: 2e-3 + 46e-6 * in_move(v, g, &l, 7.0 - 3.0 * sign), volts: v, range: 1, ok: true, skip: false, v_only: false, cause: Default::default(), own: false, watts: 0.0 });
                 }
                 s.take_off(&mut held, 46e-6, (7..14).contains(&f), |_| false);
                 out.append(&mut held);

@@ -7,8 +7,12 @@
 #![forbid(unsafe_code)]
 
 /// "PAS1" little endian.
+pub mod unpack;
+
 pub const MAGIC: u32 = 0x3153_4150;
 pub const HDR_BYTES: usize = 64;
+/// More frames than this missing in a row: another stream, not a hole in this one.
+const GONE_MAX: u32 = 1 << 20;
 /// Frames larger than this are treated as a broken header (same limit as the firmware tools).
 pub const MAX_FRAME_BYTES: usize = 1 << 16;
 
@@ -86,6 +90,8 @@ pub struct Ends {
     pub high_na: [i32; 2],
 }
 pub const HDR_ENDS: usize = 88;
+/// With `move_at` behind the ends (firmware m180 on).
+pub const HDR_MOVE: usize = 92;
 
 /// `Usb::Hdr`, decoded.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -113,7 +119,19 @@ pub struct Header {
     pub corr_na: i32,
     /// Firmware from 12-22 evening on, with `F_CORR`.
     pub ends: Option<Ends>,
+    /// Sample of this frame, from 1, where the set voltage starts to move, with `MOVE_OFF` for a switch-off. 0: nowhere.
+    pub move_at: u16,
+    /// The relays, `RLY_*`. 0: an older firmware.
+    pub relays: u16,
 }
+pub const MOVE_OFF: u16 = 0x8000;
+/// In `relays`: the unit tells them; the state at the end of the frame; a change in it, at the sample in bits 10:0.
+pub const RLY_KNOWN: u16 = 0x2000;
+pub const RLY_OUT: u16 = 0x4000;
+pub const RLY_DIS: u16 = 0x8000;
+pub const RLY_CHANGE: u16 = 0x0800;
+/// Beside them: a rise out of LOW starts with the change into MID (firmware m186 on).
+pub const RISE_TIMED: u16 = 0x1000;
 
 #[inline]
 fn u16le(b: &[u8], o: usize) -> u16 {
@@ -135,6 +153,8 @@ impl Header {
             .then(|| Ends { lo_uv: i(64), hi_uv: i(68), mid_na: [i(72), i(76)], high_na: [i(80), i(84)] });
         Some(Header {
             ends,
+            move_at: if u16le(b, 6) as usize >= HDR_MOVE && b.len() >= HDR_MOVE { u16le(b, 88) } else { 0 },
+            relays: if u16le(b, 6) as usize >= HDR_MOVE && b.len() >= HDR_MOVE { u16le(b, 90) } else { 0 },
             magic: u32le(b, 0),
             proto: u16le(b, 4),
             hdr_bytes: u16le(b, 6),
@@ -224,6 +244,7 @@ pub struct Decoder {
     buf: Vec<u8>,
     start: usize,
     last_seq: Option<u32>,
+    last_run: Option<u32>,
     pending: u64,
     pub counters: Counters,
     pub last: Option<Header>,
@@ -260,7 +281,7 @@ impl Decoder {
                 self.start += skip;
                 continue;
             }
-            let h = Header::parse(b)?;
+            let mut h = Header::parse(b)?;
             let fb = h.frame_bytes as usize;
             if !(HDR_BYTES..=MAX_FRAME_BYTES).contains(&fb) {
                 self.counters.resync += 1;
@@ -284,9 +305,16 @@ impl Decoder {
             if let Some(s) = self.last_seq {
                 if h.seq != s.wrapping_add(1) {
                     c.seq_gap += 1;
+                    // The unit numbers every frame it sends and says itself what it left out. Frames gone without a word were
+                    // lost on the way or in a damaged file: their samples are missing, each frame as long as this one.
+                    let gone = h.seq.wrapping_sub(s).wrapping_sub(1);
+                    if h.lost_gap == 0 && n > 0 && gone < GONE_MAX && self.last_run == Some(h.run) {
+                        h.lost_gap = gone.saturating_mul(n as u32);
+                    }
                 }
             }
             self.last_seq = Some(h.seq);
+            self.last_run = Some(h.run);
             if h.prev_bad() {
                 c.bad += 1;
             } else {
@@ -327,7 +355,11 @@ fn find_magic(b: &[u8]) -> Option<usize> {
 pub fn encode_frame(h: &Header, codes: &[u16], flags: &[u8]) -> Vec<u8> {
     assert_eq!(codes.len(), flags.len());
     let n = codes.len();
-    let co = if h.ends.is_some() { HDR_ENDS } else { HDR_BYTES };
+    let co = match h.ends {
+        Some(_) if h.move_at != 0 || h.relays != 0 => HDR_MOVE,
+        Some(_) => HDR_ENDS,
+        None => HDR_BYTES,
+    };
     let fo = co + 2 * n;
     let fb = fo + n;
     let mut v = vec![0u8; fb];
@@ -353,6 +385,10 @@ pub fn encode_frame(h: &Header, codes: &[u16], flags: &[u8]) -> Vec<u8> {
     if let Some(e) = h.ends {
         for (k, x) in [e.lo_uv, e.hi_uv, e.mid_na[0], e.mid_na[1], e.high_na[0], e.high_na[1]].iter().enumerate() {
             v[64 + 4 * k..68 + 4 * k].copy_from_slice(&x.to_le_bytes());
+        }
+        if co == HDR_MOVE {
+            v[88..90].copy_from_slice(&h.move_at.to_le_bytes());
+            v[90..92].copy_from_slice(&h.relays.to_le_bytes());
         }
     }
     for (k, c) in codes.iter().enumerate() {
@@ -426,6 +462,24 @@ mod tests {
         let c = d.counters;
         assert_eq!((c.frames, c.idle, c.seq_gap, c.lost, c.bad), (3, 1, 1, 5, 1));
         assert_eq!(c.valid, 16);
+    }
+
+    #[test]
+    fn frames_gone_without_a_word_are_lost_samples() {
+        let run = |seq, run, gap| encode_frame(&Header { seq, run, lost_gap: gap, sps: 800_000, ..Default::default() }, &[5u16; 8], &[0u8; 8]);
+        let lost = |fr: &[Vec<u8>]| {
+            let mut d = Decoder::new();
+            fr.iter().for_each(|f| d.feed(f));
+            let mut last = 0;
+            while let Some(f) = d.next_frame() {
+                last = f.hdr.lost_gap;
+            }
+            (d.counters.lost, last)
+        };
+        assert_eq!(lost(&[run(1, 1, 0), run(5, 1, 0)]), (24, 24)); // 3 frames of 8
+        assert_eq!(lost(&[run(1, 1, 0), run(5, 1, 6)]), (6, 6)); // the unit said it
+        assert_eq!(lost(&[run(1, 1, 0), run(5, 2, 0)]), (0, 0)); // it started again
+        assert_eq!(lost(&[run(5, 1, 0), run(1, 1, 0)]), (0, 0)); // back: another stream
     }
 
     #[test]

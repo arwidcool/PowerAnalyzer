@@ -2,6 +2,8 @@
 // Data is used when it lands (owner 12-16): bytes go into the engine the moment the link hands them over, rows into
 // the ring the moment the core has them; the screen draws once per frame. Raw samples first: the engine sees every sample; the ring only holds
 // the reduced live view.
+import { envelope } from './peakmath';
+import { ZOOM_MIN } from './plotmath';
 import { Since, type SinceQ } from './since';
 import { silence } from '@/link/silence';
 import { nextFrame } from './popout';
@@ -26,8 +28,10 @@ import { KSum } from './pyramid';
 import { lay } from './lay';
 import { LATE_S, paceFor } from './pace.ts';
 import { addOwn, liveOwn } from './ownspan.ts';
+import { addRelays, liveRelays } from './relays.ts';
 import { HOLE, markHole, isQuiet, kindOf, mark, rowKind, settle, worse } from './gapkind.ts';
 import { ViewPts } from './viewpts';
+import { Roll } from './roll.ts';
 import { LossLog } from './losswatch';
 export { KSum };
 
@@ -116,7 +120,7 @@ class Level {
 const onlyV = (gaps: number, n: number, v: number, lo: number, hi: number) => !(n > 0) && (gaps < 0 || (gaps > 0 && (v !== 0 || lo !== 0 || hi !== 0)));
 const levels = [new Level(1 << 18, SPS / 1000), new Level(1 << 19, SPS / 100), new Level(1 << 17, SPS / 10), new Level(1 << 17, SPS)];
 /** Shortest and longest live window, seconds. */
-export const WIN_MIN = 0.001, WIN_MAX = 36 * 3600;
+export const WIN_MIN = ZOOM_MIN, WIN_MAX = 36 * 3600;
 
 const ring = {
   t: new Float64Array(RING), a: new Float64Array(RING), amin: new Float64Array(RING), amax: new Float64Array(RING),
@@ -161,7 +165,7 @@ let now: Drawn = { rate: liveRate.peek(), avg: liveAvg.peek(), raw: false, keep:
 const LATE = 0.25;
 /** A picked rate always shows means. Off or Min/max can be picked after it. */
 export const pickRate = (rate: number) => setView(rate, Avg.Mean);
-/** The big figures: mean over this many seconds, shown 10 times a second (state/readavg.ts has the steps). */
+/** The big figures: one reading every this many seconds, the mean over that time (state/readavg.ts has the steps). */
 export const readAvg = signal(clampRead(kept('pa.readAvg', v => v > 0 && v <= READ_MAX, READ_DEF)));
 export function setReadAvg(s: number) { readAvg.value = clampRead(s); keep('pa.readAvg', readAvg.value); }
 export const frameTick = signal(0);
@@ -209,18 +213,26 @@ function points(m: Batch) {
 }
 /** The columns the live plot draws: the chosen points, before the first of them the history. The statistics always
  *  come from the history, which holds every sample. The result is used again two calls later. */
-const spare: (Window | undefined)[] = [undefined, undefined]; let turn = 0;
+const spare: (Window | undefined)[] = [undefined, undefined], rawCols: Cols[][] = [[], []]; let turn = 0;
+/** The columns before the points go over them, in arrays that are used again. */
+const before3 = (i: number, c: Cols): Cols => { const q = rawCols[turn][i]; if (q?.mn.length !== c.mn.length) return (rawCols[turn][i] = copyCols(c)); q.mn.set(c.mn); q.mx.set(c.mx); return q; };
 export function plotCols(t0: number, t1: number, n: number, still = false, stats = true): Window {
-  const w = windowCols(t0, t1, n, spare[turn ^= 1], stats), d = drawn(t1 - t0, n, liveRate.peek(), liveAvg.peek());
+  const e = envelope(t1 - t0, n, liveRate.peek(), liveAvg.peek(), histStep(t0 * SPS));
+  const w = movedCols(t0, t1, n, spare[turn ^= 1], stats), d = drawn(t1 - t0, n, e.rate, e.avg);
   // A view that stands still is read by itself (zoomIn): the points that follow the stream stay as they are for it.
   const own = still && d.raw;
   if (!own && (d.rate !== now.rate || d.avg !== now.avg || d.keep > now.keep)) { now = d; openView(); }
-  spare[turn] = w;
+  spare[turn] = w; w.before = undefined;
   const src = view?.src ?? null, p = !view ? null : src !== null ? (own ? null : means[src + 1]) : waits ? before : pts;
   const a = t0 * SPS, rate = src !== null ? now.rate : waits ? beforeRate : ptsRate, step = p ? p.step(a, SPS / rate) : Infinity;
+  // Where means are drawn, the raw columns are kept: peaks are read there. `e.rows`: current and power stay those.
+  const mean = !d.raw && d.avg !== Avg.MinMax, same = mean && e.rows && !still;
+  const raw = mean ? { amps: same ? w.amps : before3(0, w.amps), volts: before3(1, w.volts), watts: same ? w.watts : before3(2, w.watts) } : undefined;
   // Points that follow the stream are gone sooner than the history: then that is finer.
-  if (p && (src !== null || !still || step < histStep(a))) p.draw(t0, t1, n, w.amps, w.volts, w.watts, waits, now.raw ? 0 : SPS / rate, w.gaps);
+  if (p && (src !== null || !still || step < histStep(a))) p.draw(t0, t1, n, e.rows ? null : w.amps, w.volts, e.rows ? null : w.watts, waits, now.raw ? 0 : SPS / rate, w.gaps);
   zoomIn(t0, t1, n, w, still, d, src !== null ? step : Math.min(step, histStep(a)));
+  if (raw && e.rows && !same) for (const k of ['amps', 'watts'] as const) { w[k].mn.set(raw[k].mn); w[k].mx.set(raw[k].mx); raw[k] = w[k]; }
+  w.raw = raw;
   return w;
 }
 
@@ -238,7 +250,7 @@ let rawFrom = 0, rawKept: [number, number] | null = null;
 const rawAt = (t: number) => t >= rawFrom || (!!rawKept && t >= rawKept[0] && t <= rawKept[1]);
 
 /** Samples between the points of the history at `a`. */
-function histStep(a: number): number {
+export function histStep(a: number): number {
   if (holds(-1, a)) return SPS / BASE_RATE;
   return levels.find((_, k) => holds(k, a))?.per ?? levels[levels.length - 1].per;
 }
@@ -315,10 +327,15 @@ export type EvKind = 'range' | 'output' | 'trigger' | 'fault' | 'event';
 export interface LiveEvent { t: number; at: number; text: string; warn?: boolean; kind: EvKind }
 export const events = signal<LiveEvent[]>([]);
 export function addEvent(text: string, warn = false, t = nowS(), kind: EvKind = 'event') {
-  const e = events.peek();
+  addEvents([{ t, at: Date.now(), text, warn, kind }]);
+}
+const EVENTS = 400;
+/** All of a batch at once: a list for each range change took as long as the rows themselves. */
+function addEvents(more: LiveEvent[]) {
+  if (!more.length) return;
+  const e = [...events.peek(), ...more]; let over = e.length - EVENTS;
   // Range changes come many times a second: they make room first, so the rare events stay.
-  const old = e.length >= 400 ? Math.max(0, e.findIndex(x => x.kind === 'range')) : -1;
-  events.value = [...(old < 0 ? e : e.filter((_, k) => k !== old)), { t, at: Date.now(), text, warn, kind }];
+  events.value = over > 0 ? e.filter(x => !(x.kind === 'range' && over > 0 && over--)).slice(-EVENTS) : e;
 }
 /** Each loss of the live stream as a line of the log. */
 let lossLog = new LossLog(), lossLine: LiveEvent | null = null;
@@ -354,7 +371,7 @@ export async function start(target?: string, again = false, wait?: number): Prom
     if (!l.kept) { // another unit: its times do not line up
       if (rec.peek()) void stopRecording();
       first = -Infinity; base = NaN; viewT = 0; bestNow = bestLast = -Infinity; liveClock.reset();
-      liveOwn.length = 0; ring.count = 0; ring.head = 0; since.clear(Date.now()); for (const L of levels) L.reset(); for (const p of means) p.reset(); rawFrom = 0; rawKept = null;
+      liveOwn.length = 0; liveRelays.length = 0; ring.count = 0; ring.head = 0; since.clear(Date.now()); roll.forget(); for (const L of levels) L.reset(); for (const p of means) p.reset(); rawFrom = 0; rawKept = null;
       tot.fill(0); cnt.fill(0); prevRange = -1; events.value = []; lossLine = null; lossLog = new LossLog(); (globalThis as { __paLoss?: unknown }).__paLoss = lossLog.all; /* read by the page tests */ totalsSince.value = Date.now();
     }
     linkError.value = null;
@@ -416,7 +433,7 @@ sinks.rows = m => {
       if (!hadData) { hadData = true; if (linkLost.peek()) { linkLost.value = null; showToast('Connected again.', 2500, { kind: 'ok' }); } }
     }
     tot = m.tot; if (tot[9] < counted) wattsTop = NaN; counted = tot[9]; cnt = m.cnt; uncorrected.value = m.unc;
-    rawFrom = m.rawFrom; rawKept = m.rawKept; losses(m); land(m.rows, m.n); points(m); if (m.own) addOwn(liveOwn, m.own); if (m.edges) trigEdges(m.edges); if (m.timed) trigTimed(m.timed); void trigTick();
+    rawFrom = m.rawFrom; rawKept = m.rawKept; losses(m); land(m.rows, m.n); points(m); if (m.own) addOwn(liveOwn, m.own); if (m.relays) addRelays(liveRelays, m.relays); if (m.edges) trigEdges(m.edges); if (m.timed) trigTimed(m.timed); void trigTick();
   }
   core({ k: 'back', rows: m.rows, vt: m.vt, vy: m.vy }, m.vt && m.vy ? [m.rows.buffer, m.vt.buffer, m.vy.buffer] : [m.rows.buffer]);
 };
@@ -428,11 +445,16 @@ effect(() => core({ k: 'rec', on: recording.value }));
 
 /** Avg, Min and Max of the big figures, since their reset. */
 export const since = new Since();
-export const sinceRev = signal(0);
-export function resetSince(k: SinceQ, what: 'avg' | 'mm') { since.reset(k, what, Date.now()); sinceRev.value++; }
+/** What is shown of it: read with every new reading, so average, lowest, highest and the figure change together. */
+export const sinceNow = signal({ v: since.get('v'), a: since.get('a'), p: since.get('p') });
+const readSince = () => { sinceNow.value = { v: since.get('v'), a: since.get('a'), p: since.get('p') }; };
+export function resetSince(k: SinceQ, what: 'avg' | 'mm') { since.reset(k, what, Date.now()); readSince(); }
+/** Counts the readings. */
+export const readTick = signal(0);
 /** New rows into the history. */
 const was = [0, 0, 0];
 function land(rows: Float64Array, n: number) {
+  const seen: LiveEvent[] = [];
   for (let k = 0; k < n; k++) {
     const o = k * ROW, h = ring.head;
     ring.t[h] = rows[o]; ring.a[h] = rows[o + 1]; ring.amin[h] = rows[o + 2]; ring.amax[h] = rows[o + 3];
@@ -452,12 +474,13 @@ function land(rows: Float64Array, n: number) {
     const g = rows[o + 7], nn = rows[o + 12];
     if (nn > 0 || onlyV(g, nn, rows[o + 4], rows[o + 5], rows[o + 6])) since.add('v', rows[o + 4], rows[o + 5], rows[o + 6], nn);
     if (nn > 0) { since.add('a', rows[o + 1], rows[o + 2], rows[o + 3], nn, rows[o + 8]); since.add('p', rows[o + 9], rows[o + 10], rows[o + 11], nn, rows[o + 8]); }
-    trigRow(rows[o] / SPS, rows[o + 2], rows[o + 3], rows[o + 5], rows[o + 6], g > 0 || (g < 0 && trigSrc() !== 'V'));
+    trigRow(rows[o] / SPS, rows[o + 2], rows[o + 3], rows[o + 5], rows[o + 6], rows[o + 10], rows[o + 11], g > 0 || (g < 0 && trigSrc() !== 'V'));
     if (!kind && rows[o + 8] !== prevRange) {
-      if (prevRange >= 0 && rows[o + 8] >= 0) addEvent(`Range ${RN[prevRange]} to ${RN[rows[o + 8]]}`, false, rows[o] / SPS, 'range');
+      if (prevRange >= 0 && rows[o + 8] >= 0) seen.push({ t: rows[o] / SPS, at: Date.now(), text: `Range ${RN[prevRange]} to ${RN[rows[o + 8]]}`, warn: false, kind: 'range' });
       prevRange = rows[o + 8];
     }
   }
+  addEvents(seen);
 }
 
 /** Between two drawings: state/pace.ts. */
@@ -480,8 +503,14 @@ function draw() {
   moveView();
   if (link.peek()) {
     if (performance.now() - readAt >= 100) counters.value = { frames: cnt[0], bad: cnt[3], lost: cnt[4], resync: cnt[5], seqGap: cnt[6], valid: cnt[7], drop: cnt[8], blank: cnt[9] };
-    // Every figure on screen, totals too: 10 times a second.
-    if (performance.now() - readAt >= 100) { readAt = performance.now(); shown = figures(); readout.value = { ...shown, coulombs: tot[5], joules: tot[6], gapPoints: tot[7], ampsMean: tot[0], wattsMean: tot[9] > 0 ? tot[8] : NaN, wattsMax: wattsTop, maxRange: topRange }; }
+    // One reading every readAvg seconds, 30 a second on screen at most. Everything on screen changes with it, except the range: 10 a second.
+    const every = Math.max(33, readAvg.peek() * 1000), isDue = at - readingAt >= every - 4 || !(shown.volts === shown.volts);
+    if (isDue) {
+      readingAt = at - readingAt < every * 2 ? readingAt + every : at;
+      shown = { ...figures(), coulombs: tot[5], joules: tot[6], gapPoints: tot[7], ampsMean: tot[0], wattsMean: tot[9] > 0 ? tot[8] : NaN, wattsMax: wattsTop, maxRange: topRange };
+      readSince(); readTick.value++;
+    }
+    if (isDue || performance.now() - readAt >= 100) { readAt = performance.now(); const l = lastOk(true); readout.value = { ...shown, range: l < 0 ? -1 : ring.range[l] }; }
     frameTick.value++;
   }
   cost += (performance.now() - at - cost) * 0.1;
@@ -494,14 +523,14 @@ function draw() {
 }
 
 /** The big figures: the mean of every valid sample of the last `readAvg` seconds. */
-let readAt = 0, counted = 0, wattsTop = NaN, topRange = -1, shown = { volts: NaN, amps: NaN, watts: NaN, range: -1, fine: -1 };
+let readAt = 0, readingAt = 0, counted = 0, wattsTop = NaN, topRange = -1, shown = { volts: NaN, amps: NaN, watts: NaN, range: -1, fine: -1, coulombs: 0, joules: 0, gapPoints: 0, ampsMean: NaN, wattsMean: NaN, wattsMax: NaN, maxRange: -1 };
 /** Finest range among the rows with a current in the `span` samples up to row `last`. */
 function finest(last: number, span: number) {
   let f = NONE;
   for (let k = 0, i = last; k < ring.count && ring.t[last] - ring.t[i] <= span; k++, i = (i + RING - 1) % RING) if (ring.n[i] > 0 && ring.range[i] >= 0 && ring.range[i] < f) { f = ring.range[i]; if (!f) break; }
   return f === NONE ? -1 : f;
 }
-function figures(): typeof shown {
+function figures(): { volts: number; amps: number; watts: number; range: number; fine: number } {
   const last = lastOk(), lastV = lastOk(true), span = readAvg.peek() * SPS;
   const volts = lastV < 0 ? NaN : voltsOfLast(ring, lastV, span);
   if (last < 0) return { volts, amps: NaN, watts: NaN, range: lastV < 0 ? -1 : ring.range[lastV], fine: -1 };
@@ -539,7 +568,9 @@ function moveView() {
 export const bufferFill = () => ring.count / RING;
 
 export interface Window {
-  amps: Cols; volts: Cols; watts: Cols; range: Int8Array; gaps: Uint8Array;
+  amps: Cols; volts: Cols; watts: Cols; range: Int8Array; gaps: Uint8Array; /** state/lay.ts */ before?: [number, number];
+  /** The lowest and highest raw sample of each column, where a trace above shows means. The same columns where it does not. */
+  raw?: { amps: Cols; volts: Cols; watts: Cols };
   /** `dur`: seconds covered by valid samples and the unit's short pauses, so charge and energy never use time that
    *  holds no data. */
   /** Each [mean, min, max] over the raw samples behind the rows: means are sum(row mean * valid count) / sum(valid
@@ -548,7 +579,10 @@ export interface Window {
   stats: { a: [number, number, number]; v: [number, number, number]; p: [number, number, number]; dur: number; n: number; gaps: number; lost: number; skipped: number; unmeasured: number; q: number; e: number; /** Finest range a current in it was measured in, -1 none. */ fine: number };
 }
 
-const newCols = (n: number): Cols => ({ mn: new Float64Array(n).fill(NaN), mx: new Float64Array(n).fill(NaN) });
+const copyCols = (c: Cols): Cols => ({ mn: c.mn.slice(), mx: c.mx.slice() });
+const newCols = (n: number): Cols => ({ mn: new Float64Array(n).fill(NaN), mx: new Float64Array(n).fill(NaN), av: new Float64Array(n) });
+/** Samples in each column, for its mean. */
+let colN = new Float64Array(0);
 
 /** First of the `count` rows, oldest first, whose time is `x` samples or later. */
 function lower(t: Float64Array, head: number, count: number, size: number, x: number) {
@@ -556,13 +590,24 @@ function lower(t: Float64Array, head: number, count: number, size: number, x: nu
   while (a < b) { const m = (a + b) >> 1; if (t[(head + size - count + m) % size] < x) a = m + 1; else b = m; }
   return a;
 }
+/** The range of the last live row that starts before `t0` (seconds), -1 none, and how long a row is there, seconds. */
+export function rangeBefore(t0: number): [number, number] {
+  const a = t0 * SPS; let k = -1;
+  while (k < levels.length - 1 && !holds(k, a)) k++;
+  const L = k < 0 ? null : levels[k], q = L ?? ring, size = L ? L.size : RING, i = lower(q.t, q.head, q.count, size, a), row = (L ? L.per : SPS / BASE_RATE);
+  if (!i) return [-1, row / SPS];
+  const j = (q.head + size - q.count + i - 1) % size;
+  return [a - q.t[j] <= 2 * row ? q.range[j] : -1, row / SPS];
+}
 const sum = { fa: new KSum(), fp: new KSum(), a: new KSum(), v: new KSum(), p: new KSum(), n: new KSum(), k: 0, gaps: 0, lost: 0, skip: 0, unmeas: 0, fine: NONE };
 
 /** The exact sums are formed only when they are shown: with every frame they took a quarter of a core. */
 /** Add the rows of the live ring (`L` null) or a level with a time from `a` up to `b` samples. */
 let counting = true;
+/** The same figures for each kept column, while those are read. */
+let tally: Tally | null = null;
 function scan(L: Level | null, a: number, b: number, w: Window, s0: number, perCol: number, n: number) {
-  const q = L ?? ring, size = L ? L.size : RING, st = w.stats, cnt = L ? L.cnt : ring.n, gapN = L ? L.gapN : ring.gaps;
+  const q = L ?? ring, size = L ? L.size : RING, st = w.stats, cnt = L ? L.cnt : ring.n, gapN = L ? L.gapN : ring.gaps, y = tally;
   const from = lower(q.t, q.head, q.count, size, a), base = q.head + size - q.count;
   const hole = Math.max(HOLE, 1.9 * (L?.per ?? 0)); let was = from > 0 ? q.t[(base + from - 1) % size] : NaN;
   for (let j = from; j < q.count; j++) {
@@ -572,20 +617,29 @@ function scan(L: Level | null, a: number, b: number, w: Window, s0: number, perC
     if (t >= b) break;
     const c = Math.max(0, Math.min(n - 1, Math.floor((t - s0) / perCol)));
     const kind = L ? L.gaps[i] : ring.kind[i];
-    if (kind) { mark(w.gaps, c, kind, !gapN[i]); if (counting) sum.gaps += Math.abs(gapN[i]); }
+    if (kind) { mark(w.gaps, c, kind, !gapN[i]); if (y) y.gaps[c] += Math.abs(gapN[i]); else if (counting) sum.gaps += Math.abs(gapN[i]); }
     if (L ? !L.ok[i] && L.vm[i] === L.vm[i] : onlyV(q.gaps[i], cnt[i], q.v[i], q.vmin[i], q.vmax[i])) { // the voltage goes on
       if (q.range[i] > w.range[c]) w.range[c] = q.range[i];
       mm(w.volts, c, q.vmin[i], q.vmax[i]);
-      if (q.vmin[i] < st.v[1]) st.v[1] = q.vmin[i]; if (q.vmax[i] > st.v[2]) st.v[2] = q.vmax[i];
+      if (!y) { if (q.vmin[i] < st.v[1]) st.v[1] = q.vmin[i]; if (q.vmax[i] > st.v[2]) st.v[2] = q.vmax[i]; }
     }
-    if (counting) { sum.k += q.cov[i]; sum.lost += q.lostN[i]; sum.skip += q.skipN[i]; sum.unmeas += q.unmeasN[i]; sum.fa.add(q.fillA[i]); sum.fp.add(q.fillP[i]); }
+    if (y) { y.k[c] += q.cov[i]; y.lost[c] += q.lostN[i]; y.skip[c] += q.skipN[i]; y.unmeas[c] += q.unmeasN[i]; y.fa[c] += q.fillA[i]; y.fp[c] += q.fillP[i]; }
+    else if (counting) { sum.k += q.cov[i]; sum.lost += q.lostN[i]; sum.skip += q.skipN[i]; sum.unmeas += q.unmeasN[i]; sum.fa.add(q.fillA[i]); sum.fp.add(q.fillP[i]); }
     const nn = cnt[i];
     if (!(nn > 0)) continue; // a row with no valid sample adds nothing
     const amn = q.amin[i], amx = q.amax[i], vmn = q.vmin[i], vmx = q.vmax[i], pmn = q.pmin[i], pmx = q.pmax[i];
     // Drawn with a gap in it too: its valid samples are real.
     mm(w.amps, c, amn, amx); mm(w.volts, c, vmn, vmx); mm(w.watts, c, pmn, pmx); if (q.range[i] > w.range[c]) w.range[c] = q.range[i];
-    if (!counting) continue;
-    const fl = L ? L.fine[i] : ring.range[i]; if (fl >= 0 && fl < sum.fine) sum.fine = fl;
+    // A row over the edge of a column counts in each by its part: whole in one of them, the means went up and down with the zoom.
+    const x = (t - s0) / perCol, len = (q.cov[i] || nn) / perCol, last = Math.min(n - 1, Math.floor(x + len - 1e-9));
+    for (let k = c; k <= Math.max(c, last); k++) {
+      const part = last > c ? nn * (Math.min(x + len, k + 1) - Math.max(x, k)) / len : nn; if (!(part > 0)) continue;
+      colN[k] += part; w.amps.av![k] += q.a[i] * part; w.volts.av![k] += q.v[i] * part; w.watts.av![k] += q.p[i] * part;
+    }
+    if (!counting && !y) continue;
+    const fl = L ? L.fine[i] : ring.range[i];
+    if (y) { if (fl >= 0 && fl < y.fine[c]) y.fine[c] = fl; y.a[c] += q.a[i] * nn; y.v[c] += q.v[i] * nn; y.p[c] += q.p[i] * nn; y.n[c] += nn; continue; }
+    if (fl >= 0 && fl < sum.fine) sum.fine = fl;
     sum.a.add(q.a[i] * nn); sum.v.add(q.v[i] * nn); sum.p.add(q.p[i] * nn); sum.n.add(nn);
     if (amn < st.a[1]) st.a[1] = amn; if (amx > st.a[2]) st.a[2] = amx;
     if (vmn < st.v[1]) st.v[1] = vmn; if (vmx > st.v[2]) st.v[2] = vmx;
@@ -609,21 +663,35 @@ function cover(k: number, a: number, b: number, w: Window, s0: number, perCol: n
 
 /** Bin the rows between t0 and t1 (seconds) into `n` pixel columns, with mean/min/max over the window. `into`: a
  *  window of the same width to fill again. */
-export function windowCols(t0: number, t1: number, n: number, into?: Window, stats = true): Window {
+/** `least`: rows a column holds at least, where the history has them so fine. */
+export function windowCols(t0: number, t1: number, n: number, into?: Window, stats = true, least = 8): Window {
   let w = into;
   if (w && w.range.length === n) {
-    for (const c of [w.amps, w.volts, w.watts]) { c.mn.fill(NaN); c.mx.fill(NaN); }
+    for (const c of [w.amps, w.volts, w.watts]) { c.mn.fill(NaN); c.mx.fill(NaN); c.av!.fill(0); }
     w.range.fill(-1); w.gaps.fill(0);
-  } else w = { amps: newCols(n), volts: newCols(n), watts: newCols(n), range: new Int8Array(n).fill(-1), gaps: new Uint8Array(n), stats: null as never };
-  const s = w.stats = { a: [NaN, Infinity, -Infinity], v: [NaN, Infinity, -Infinity], p: [NaN, Infinity, -Infinity], dur: 0, n: 0, gaps: 0, lost: 0, skipped: 0, unmeasured: 0, q: 0, e: 0, fine: -1 };
+  } else w = newWindow(n);
+  w.stats = noStats();
   const a = t0 * SPS, b = Math.floor(t1 * SPS) + 1, span = (t1 - t0) * SPS;
   if (!(span > 0)) return w;
   // The coarsest level that still has 8 rows per column, then coarser while it no longer reaches back to t0.
   let k = levels.length - 1;
-  while (k >= 0 && span / levels[k].per < 8 * n) k--;
+  while (k >= 0 && span / levels[k].per < least * n) k--;
   while (k < levels.length - 1 && !holds(k, a)) k++;
-  sum.fa = new KSum(); sum.fp = new KSum(); sum.a = new KSum(); sum.v = new KSum(); sum.p = new KSum(); sum.n = new KSum(); sum.k = sum.gaps = sum.lost = sum.skip = sum.unmeas = 0; sum.fine = NONE;
+  clearSum();
+  if (colN.length < n) colN = new Float64Array(n); else colN.fill(0);
   counting = stats; cover(k, a, b, w, a, span / n, n); counting = true;
+  return finish(w, n, stats);
+}
+const newWindow = (n: number): Window => ({ amps: newCols(n), volts: newCols(n), watts: newCols(n), range: new Int8Array(n).fill(-1), gaps: new Uint8Array(n), stats: null as never });
+const noStats = (): Window['stats'] => ({ a: [NaN, Infinity, -Infinity], v: [NaN, Infinity, -Infinity], p: [NaN, Infinity, -Infinity], dur: 0, n: 0, gaps: 0, lost: 0, skipped: 0, unmeasured: 0, q: 0, e: 0, fine: -1 });
+function clearSum() {
+  for (const k of [sum.fa, sum.fp, sum.a, sum.v, sum.p, sum.n]) k.s = k.c = 0;
+  sum.k = sum.gaps = sum.lost = sum.skip = sum.unmeas = 0; sum.fine = NONE;
+}
+/** The means of the columns and the figures of the whole, from what was read. */
+function finish(w: Window, n: number, stats: boolean): Window {
+  const s = w.stats;
+  for (const c of [w.amps, w.volts, w.watts]) for (let i = 0; i < n; i++) c.av![i] /= colN[i];
   settle(w.gaps, c => w.volts.mn[c] !== w.volts.mn[c]);
   if (!stats) return w;
   const wn = sum.n.get();
@@ -631,6 +699,63 @@ export function windowCols(t0: number, t1: number, n: number, into?: Window, sta
   s.q = (sum.a.get() + sum.fa.get()) / SPS; s.e = (sum.p.get() + sum.fp.get()) / SPS;
   s.gaps = sum.gaps; s.lost = sum.lost; s.skipped = sum.skip; s.unmeasured = sum.unmeas; s.fine = sum.fine === NONE ? -1 : sum.fine;
   return w;
+}
+
+/** The figures of each kept column. */
+interface Tally { a: Float64Array; v: Float64Array; p: Float64Array; n: Float64Array; k: Float64Array; gaps: Float64Array; lost: Float64Array; skip: Float64Array; unmeas: Float64Array; fa: Float64Array; fp: Float64Array; fine: Int8Array }
+/** The columns of the plot from the frame before, with the rows that came since (state/roll.ts). */
+let slots: { w: Window; n: Float64Array<ArrayBuffer>; y: Tally } | null = null, keptFrom = 0, keptTo = 0;
+const roll = new Roll(cap => {
+  const z = () => new Float64Array(cap), w: Window = { amps: newCols(cap), volts: newCols(cap), watts: newCols(cap), range: new Int8Array(cap).fill(-1), gaps: new Uint8Array(cap), stats: null as never };
+  const y: Tally = { a: z(), v: z(), p: z(), n: z(), k: z(), gaps: z(), lost: z(), skip: z(), unmeas: z(), fa: z(), fp: z(), fine: new Int8Array(cap).fill(NONE) };
+  slots = { w, n: z(), y };
+  const all: [Float64Array | Int8Array | Uint8Array, number][] = [[w.range, -1], [w.gaps, 0], [slots.n, 0], [y.fine, NONE]];
+  for (const c of [w.amps, w.volts, w.watts]) all.push([c.mn, NaN], [c.mx, NaN], [c.av!, 0]);
+  for (const x of [y.a, y.v, y.p, y.n, y.k, y.gaps, y.lost, y.skip, y.unmeas, y.fa, y.fp]) all.push([x, 0]);
+  return all;
+});
+let edgeCol: Window | null = null;
+/** The same as windowCols for a view that moves by whole columns: only the rows that came since the last one are read.
+ *  A column has the same value in every frame it is in. */
+function movedCols(t0: number, t1: number, n: number, into: Window | undefined, stats: boolean): Window {
+  const a = t0 * SPS, b = Math.floor(t1 * SPS) + 1, span = (t1 - t0) * SPS, per = span / n;
+  if (!(span > 0)) return windowCols(t0, t1, n, into, stats);
+  let k = levels.length - 1;
+  while (k >= 0 && span / levels[k].per < 8 * n) k--;
+  const how = roll.place(a, per, n, k), here = holds(k, a);
+  if (how === 'moved') keptFrom = Math.max(keptFrom, roll.o);
+  const L = k < 0 ? null : levels[k], end = a + span, open = L ? Math.min(Math.floor(end / L.per) * L.per, L.open()) : Math.min(end, ring.count ? ring.t[(ring.head + RING - 1) % RING] + 1 : 0);
+  const fresh = how === 'new' || a > keptTo || end < keptFrom || (!holds(k, keptTo) && open > keptTo);
+  // Rows of this depth are gone there: the coarser ones, as windowCols picks them.
+  if (!here && (fresh || a < keptFrom - 1e-3)) { roll.forget(); return windowCols(t0, t1, n, into, stats); }
+  if (fresh) { if (how !== 'new') { roll.forget(); roll.place(a, per, n, k); } keptFrom = keptTo = a; }
+  const q = slots!, own: typeof colN = colN, read = (x: number, y: number) => { colN = q.n; tally = q.y; q.w.stats = noStats(); cover(k, x, y, q.w, roll.o, roll.per, roll.cap); tally = null; colN = own; };
+  if (a < keptFrom - 1e-3) { read(a, keptFrom); keptFrom = a; }
+  if (open > keptTo) { read(keptTo, open); keptTo = open; }
+  // Out of the kept columns, then the rows of the open end.
+  const w = into && into.range.length === n ? into : newWindow(n), i0 = roll.at, i1 = i0 + n;
+  for (const p of ['amps', 'volts', 'watts'] as const) { w[p].mn.set(q.w[p].mn.subarray(i0, i1)); w[p].mx.set(q.w[p].mx.subarray(i0, i1)); w[p].av!.set(q.w[p].av!.subarray(i0, i1)); }
+  w.range.set(q.w.range.subarray(i0, i1)); w.gaps.set(q.w.gaps.subarray(i0, i1)); w.stats = noStats();
+  if (colN.length < n) colN = new Float64Array(n);
+  colN.set(q.n.subarray(i0, i1)); clearSum();
+  counting = stats; cover(k - (L ? 1 : 0), Math.max(a, keptTo), b, w, a, per, n); counting = true;
+  const s = w.stats;
+  if (stats) {
+    // The first column from the finest rows, so nothing before t0 counts. The others as they were read.
+    let from = 0;
+    if (L) {
+      const c1 = a + per, lo = Math.ceil(a / L.per) * L.per, was = colN;
+      if (holds(k - 1, a) && lo < c1 && lo <= keptTo) { const edge = (edgeCol ??= newWindow(1)); edge.stats = s; colN = new Float64Array(1); cover(k - 1, a, lo, edge, a, per, 1); scan(L, lo, Math.min(c1, keptTo), edge, a, per, 1); colN = was; from = 1; }
+    }
+    const y = q.y;
+    for (let c = from; c < n; c++) {
+      const i = i0 + c;
+      for (const [p, r] of [[q.w.amps, s.a], [q.w.volts, s.v], [q.w.watts, s.p]] as const) { if (p.mn[i] < r[1]) r[1] = p.mn[i]; if (p.mx[i] > r[2]) r[2] = p.mx[i]; }
+      sum.gaps += y.gaps[i]; sum.k += y.k[i]; sum.lost += y.lost[i]; sum.skip += y.skip[i]; sum.unmeas += y.unmeas[i]; sum.fa.add(y.fa[i]); sum.fp.add(y.fp[i]);
+      sum.a.add(y.a[i]); sum.v.add(y.v[i]); sum.p.add(y.p[i]); sum.n.add(y.n[i]); if (y.fine[i] < sum.fine) sum.fine = y.fine[i];
+    }
+  }
+  return finish(w, n, stats);
 }
 
 function mm(c: Cols, i: number, lo: number, hi: number) {
@@ -642,17 +767,14 @@ function mm(c: Cols, i: number, lo: number, hi: number) {
  *  reach back to t0. */
 export function liveRows(t0: number, t1: number) {
   if (ring.count === RING && ring.t[ring.head] / SPS > t0) return null;
-  let a = 0, b = 0;
-  while (b < ring.count && ring.t[(ring.head + RING - 1 - b) % RING] / SPS > t1) b++;
-  a = b;
-  while (a < ring.count && ring.t[(ring.head + RING - 1 - a) % RING] / SPS >= t0) a++;
-  const n = a - b;
-  const cov = new Float64Array(n), r = { n, t: new Float64Array(n), amax: new Float64Array(n), a: new Float64Array(n), cnt: new Float64Array(n), gap: new Float64Array(n), lost: new Float64Array(n), cov: (j: number) => cov[j], fill: new Float64Array(n), vmin: new Float64Array(n), vmax: new Float64Array(n) };
-  for (let j = 0; j < n; j++) {
-    const i = (ring.head + RING - a + j) % RING;
-    r.t[j] = ring.t[i] / SPS; r.amax[j] = ring.amax[i]; r.a[j] = ring.a[i]; r.cnt[j] = ring.n[i]; r.gap[j] = Math.abs(ring.gaps[i]); r.lost[j] = ring.lostN[i]; cov[j] = ring.cov[i]; r.fill[j] = ring.fillA[i]; r.vmin[j] = ring.vmin[i]; r.vmax[j] = ring.vmax[i];
-  }
-  return r;
+  // Times go up through the ring: halve, and copy whole pieces. Row by row it took 30 ms, twice a second.
+  const at = (j: number) => (ring.head + RING - ring.count + j) % RING;
+  const first = (ok: (s: number) => boolean) => { let lo = 0, hi = ring.count; while (lo < hi) { const m = (lo + hi) >> 1; if (ok(ring.t[at(m)] / SPS)) hi = m; else lo = m + 1; } return lo; };
+  const a = first(s => s >= t0), n = Math.max(0, first(s => s > t1) - a), i = at(a), m = Math.min(n, RING - i);
+  const copy = <T extends Float64Array | Float32Array | Uint32Array | Uint16Array | Int8Array>(to: T, from: ArrayLike<number> & { subarray(a: number, b: number): ArrayLike<number> }): T => { to.set(from.subarray(i, i + m)); if (n > m) to.set(from.subarray(0, n - m), m); return to; };
+  const f = (x: Float64Array) => copy(new Float32Array(n), x), t = copy(new Float64Array(n), ring.t), gap = copy(new Float32Array(n), ring.gaps), cover = copy(new Uint16Array(n), ring.cov);
+  for (let j = 0; j < n; j++) { t[j] /= SPS; if (gap[j] < 0) gap[j] = -gap[j]; }
+  return { n, t, amax: f(ring.amax), a: f(ring.a), cnt: f(ring.n), gap, lost: copy(new Uint32Array(n), ring.lostN), cov: (j: number) => cover[j], cover, fill: f(ring.fillA), vmin: f(ring.vmin), vmax: f(ring.vmax), v: f(ring.v), range: copy(new Int8Array(n), ring.range) };
 }
 
 /** What a row is for the lab (engine/lab/protocol.ts Rows). */

@@ -10,9 +10,10 @@ import { desk, isDesktop } from '@/link/desktop';
 import { partOf, readPafw, type Pafw } from '@/update/pafw';
 import { closeRun, deskWay, follow, fwRun, fwStatus, goBack, install, installUsb, LOADER, MAIN, pageWay, PANEL, readStatus, type UsbLoader, type Way } from '@/update/firmware';
 import { downloadFw, newest } from '@/update/release';
+import { noteOff } from '@/state/offcause';
 
-const Tick = ({ on, off, label, flip }: { on: boolean; off: boolean; label: string; flip: () => void }) =>
-  <span class={`check ${on ? 'on' : ''} ${off ? 'off' : ''}`} role="checkbox" aria-label={label} aria-checked={on} aria-disabled={off} tabIndex={off ? -1 : 0}
+const Tick = ({ on, off, why, label, flip }: { on: boolean; off: boolean; why: string; label: string; flip: () => void }) =>
+  <span class={`check ${on ? 'on' : ''} ${off ? 'off' : ''}`} role="checkbox" aria-label={label} aria-checked={on} aria-disabled={off} title={off ? why : undefined} tabIndex={off ? -1 : 0}
     onClick={() => { if (!off) flip(); }} onKeyDown={e => { if (!off && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); flip(); } }} />;
 
 export function Firmware() {
@@ -55,7 +56,7 @@ export function Firmware() {
     try {
       const fw = await readPafw(bytes);
       setFile({ name, bytes, fw }); setBad('');
-      setMain(!!partOf(fw, 'main') && partOf(fw, 'main')!.version !== fwStatus.peek()?.fw); setPanel(!!partOf(fw, 'panel'));
+      setMain(!!partOf(fw, 'main') && partOf(fw, 'main')!.version !== fwStatus.peek()?.fw); setPanel(!!partOf(fw, 'panel') && partOf(fw, 'panel')!.version.split('+')[0] !== fwStatus.peek()?.panel);
     } catch (e) { setFile(null); setBad((e as Error).message); }
   };
   const fromGithub = async () => {
@@ -86,13 +87,13 @@ export function Firmware() {
       {!run.done && <button class="btn2 pri" disabled={run.busy || !!no || !what} title={no || (!what ? 'Nothing ticked.' : undefined)} onClick={() => start(what)}>{run.err ? 'Try again' : 'Update'}</button>}</>}>
       <div class="dlg-b">
         <table class="meas fwtbl"><thead><tr><th></th><th>On the unit</th><th>New</th></tr></thead><tbody>
-          <tr><td class="mut"><Tick on={main && !!fm} off={!fm || run.busy} label="Main board" flip={() => setMain(!main)} />Main board</td><td>{usb ? usb.version || 'None' : st?.fw || u.firmware || '-'}</td><td class={cls(st?.fw ?? '', fm?.version)}>{fm?.version ?? '-'}</td></tr>
-          <tr><td class="mut"><Tick on={panel && !!fp && !usb} off={!fp || run.busy || !!usb} label="Front panel" flip={() => setPanel(!panel)} />Front panel</td><td>{st?.panel || '-'}</td><td class={fp ? 'new' : ''}>{fp?.version ?? '-'}</td></tr>
+          <tr><td class="mut"><Tick on={main && !!fm} off={!fm || run.busy} why={run.busy ? 'Updating.' : file ? 'Not in the file.' : 'No file.'} label="Main board" flip={() => setMain(!main)} />Main board</td><td>{usb ? usb.version || 'None' : st?.fw || u.firmware || '-'}</td><td class={cls(st?.fw ?? '', fm?.version)}>{fm?.version ?? '-'}</td></tr>
+          <tr><td class="mut"><Tick on={panel && !!fp && !usb} off={!fp || run.busy || !!usb} why={run.busy ? 'Updating.' : usb ? 'Not over USB.' : file ? 'Not in the file.' : 'No file.'} label="Front panel" flip={() => setPanel(!panel)} />Front panel</td><td>{st?.panel || '-'}</td><td class={fp ? 'new' : ''}>{fp?.version ?? '-'}</td></tr>
           {newLoader && <tr><td class="mut fwin">Loader</td><td>{(usb ?? st)!.loader}</td><td class="new">{fl!.version} <button class="mini-btn" disabled={run.busy || !!hold} title={hold || undefined} onClick={() => start(LOADER)}>Update loader</button></td></tr>}
         </tbody></table>
         <div class="kv fwkv"><span>File</span><b class={bad ? 'err' : ''}>{bad || file?.name || 'None'} <button class="mini-btn" data-primary disabled={run.busy} onClick={() => pick.current?.click()}>Choose file</button> <button class="mini-btn" disabled={run.busy || looking} onClick={() => void fromGithub()}>{looking ? 'Looking' : 'GitHub'}</button></b>
           <span>Link</span><b>{usb ? 'USB, main board only' : !l && !__PA_DEVICE__ ? 'None' : l?.kind === 'demo' ? 'Demo' : `Ethernet, ${__PA_DEVICE__ ? location.host : l!.where}`}</b>
-          <span>Output</span><b>{hold === 'Output is on.' ? <>On <button class="mini-btn" disabled={run.busy} onClick={() => void send('OUTP OFF')}>Turn off</button></> : st ? 'Off' : '-'}</b>
+          <span>Output</span><b>{hold === 'Output is on.' ? <>On <button class="mini-btn" disabled={run.busy} onClick={() => { noteOff('by you'); void send('OUTP OFF'); }}>Turn off</button></> : st ? 'Off' : '-'}</b>
           {st?.back && !run.busy && <><span>Firmware before</span><b>{st.back} <button class="mini-btn" disabled={!!hold} title={hold || undefined} onClick={() => way && void goBack(way, st.back)}>Go back</button></b></>}</div>
         {run.busy && <>
           <div class="fwstep"><span>{run.step}</span><span class="tab">{run.pct === null ? '' : `${run.pct} %`}</span></div>

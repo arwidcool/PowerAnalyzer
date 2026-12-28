@@ -4,6 +4,7 @@
 
 pub mod csv;
 pub mod limits;
+mod report;
 mod rows;
 pub mod source;
 
@@ -14,7 +15,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 const SPS: f64 = pa_dsp::SPS_CHANNEL as f64;
-const USAGE: &str = "poweranalyzer test limits.json --file rec.pacap | --unit ADDRESS [--seconds 10] [--out rec.pacap] [--ref good.pacap] [--json]
+const USAGE: &str = "poweranalyzer test limits.json --file rec.pacap | --unit ADDRESS [--seconds 10] [--out rec.pacap] [--ref good.pacap] [--json] [--junit report.xml] [--md report.md]
 poweranalyzer record --unit ADDRESS [--seconds 10] [--out rec.pacap]
 poweranalyzer figures --file rec.pacap [--from 0] [--to 5]
 poweranalyzer samples --file rec.pacap | --unit ADDRESS [--seconds 10] [--from 0] [--to 5]";
@@ -35,6 +36,8 @@ struct Opt {
     from: f64,
     to: Option<f64>,
     json: bool,
+    junit: Option<PathBuf>,
+    md: Option<PathBuf>,
 }
 
 fn options(a: &[String]) -> Result<Opt, String> {
@@ -52,6 +55,8 @@ fn options(a: &[String]) -> Result<Opt, String> {
             "--from" => o.from = secs(val()?)?,
             "--to" => o.to = Some(secs(val()?)?),
             "--json" => o.json = true,
+            "--junit" => o.junit = Some(val()?.into()),
+            "--md" => o.md = Some(val()?.into()),
             x if !x.starts_with('-') && o.limits.is_none() => o.limits = Some(x.into()),
             x => return Err(format!("Unknown {x}.")),
         }
@@ -73,7 +78,14 @@ fn read(o: &Opt, out: Option<&Path>, start: &mut dyn FnMut(&Value), f: &mut dyn 
     }
 }
 
-fn test(o: &Opt, w: &mut dyn Write) -> Result<bool, String> {
+/// What a test found.
+struct Done {
+    lines: Vec<limits::Line>,
+    about: About,
+    out: Option<PathBuf>,
+}
+
+fn run_test(o: &Opt) -> Result<Done, String> {
     let p = o.limits.as_ref().ok_or("No file of limits.")?;
     let (checks, named) = parse(&std::fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display()))?)?;
     // A name in the file is beside the file.
@@ -89,7 +101,53 @@ fn test(o: &Opt, w: &mut dyn Write) -> Result<bool, String> {
     let mut j = Judge::new(checks);
     let about = read(o, out.as_deref(), &mut |_| {}, &mut |x| j.take(x))?;
     j.broken = about.broken;
-    let lines = judge(&j, refs.as_ref());
+    Ok(Done { lines: judge(&j, refs.as_ref()), about, out })
+}
+
+/// A report never goes over a file the test reads or records to.
+fn report_paths(o: &Opt) -> Result<(), String> {
+    let same = |a: &Path, b: &Path| a == b || matches!((a.canonicalize(), b.canonicalize()), (Ok(x), Ok(y)) if x == y);
+    for p in o.junit.iter().chain(&o.md) {
+        if [&o.limits, &o.file, &o.refer, &o.out].into_iter().flatten().any(|x| same(p, x)) {
+            return Err(format!("{}: a report cannot replace an input.", p.display()));
+        }
+    }
+    match (&o.junit, &o.md) {
+        (Some(a), Some(b)) if same(a, b) => Err("--junit and --md need two files.".into()),
+        _ => Ok(()),
+    }
+}
+
+fn write_reports(o: &Opt, r: &Result<Done, String>) -> Result<(), String> {
+    let Some(limits) = o.limits.as_deref() else { return Ok(()) };
+    let mut notes = Vec::new();
+    if let Ok(d) = r {
+        if d.about.corrected == Some(false) {
+            notes.push("Readings uncorrected: no calibration in the recording.".to_string());
+        }
+    }
+    let report = report::Report {
+        limits,
+        source: r.as_ref().ok().and_then(|d| d.out.as_deref().or(o.file.as_deref())),
+        lines: r.as_ref().map_or(&[], |d| &d.lines),
+        error: r.as_ref().err().map(String::as_str),
+        notes: &notes,
+    };
+    for (path, text) in [(&o.junit, report.junit()), (&o.md, report.markdown())] {
+        if let Some(p) = path {
+            std::fs::write(p, text).map_err(|e| format!("{}: {e}", p.display()))?;
+        }
+    }
+    Ok(())
+}
+
+fn test(o: &Opt, w: &mut dyn Write) -> Result<bool, String> {
+    report_paths(o)?;
+    let r = run_test(o);
+    // Also when the test did not run: an old report must not stand as this run's.
+    let written = write_reports(o, &r);
+    let Done { lines, about, out } = r?;
+    written?;
     let n = lines.iter().filter(|l| l.verdict == Verdict::Pass).count();
     let word = |v| match v {
         Verdict::Pass => "PASS",
@@ -196,7 +254,13 @@ pub fn cli(args: &[String]) -> Option<i32> {
         _ => return None,
     };
     let mut w = std::io::stdout().lock();
-    let r = options(&args[2..]).map_err(|e| (e, 2)).and_then(|o| f(&o, &mut w).map_err(|e| (e, 1)));
+    let only_test = |o: Opt| {
+        if args[1] != "test" && (o.junit.is_some() || o.md.is_some()) {
+            return Err("--junit and --md go with test.".to_string());
+        }
+        Ok(o)
+    };
+    let r = options(&args[2..]).and_then(only_test).map_err(|e| (e, 2)).and_then(|o| f(&o, &mut w).map_err(|e| (e, 1)));
     Some(match r {
         Ok(true) => 0,
         Ok(false) => 1,

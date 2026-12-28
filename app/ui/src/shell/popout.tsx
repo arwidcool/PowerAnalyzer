@@ -2,7 +2,7 @@
 import { createPortal } from 'preact/compat';
 import { useEffect } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
-import { outs, activeDoc, closePart, togglePart, type Part } from '@/state/popout';
+import { outs, activeDoc, closePart, togglePart, PART_NAME, type Part } from '@/state/popout';
 import { dialog } from '@/state/ui';
 import { settingsPage } from '@/state/view';
 import { fontTick } from './plot';
@@ -18,8 +18,9 @@ export function OutPart({ part, note, children }: { part: Part; note: ComponentC
 export function InDoc({ doc, children }: { doc: Document | undefined; children: ComponentChildren }) {
   return doc && doc !== document && doc.body ? createPortal(<>{children}</>, doc.body) : <>{children}</>;
 }
+/** The one button for every part that can have its own window. */
 export const PopBtn = ({ part, cls }: { part: Part; cls: string }) => {
-  const out = !!outs.value[part], t = part === 'plot' ? 'Graph' : 'Controls';
+  const out = !!outs.value[part], t = PART_NAME[part];
   return <button class={`${cls} ${out ? 'on' : ''}`} title={out ? 'Put back' : `${t} in own window`} aria-label={out ? 'Put back' : `${t} in own window`} onClick={() => togglePart(part)}><Ico n="popout" /></button>;
 };
 export const OutNote = ({ part }: { part: Part }) => (

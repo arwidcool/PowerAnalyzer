@@ -14,7 +14,7 @@ function savedView(): Record<string, unknown> {
 const v0 = savedView();
 
 /* ---------- dialogs and menus ---------- */
-export type DialogId = 'palette' | 'about' | 'keys' | 'connect' | 'calibrate' | 'curcal' | 'export' | 'uisize' | 'crash' | 'report' | 'recreport' | 'reopen' | 'guide' | 'news' | 'agents' | 'firmware' | null;
+export type DialogId = 'palette' | 'about' | 'keys' | 'connect' | 'calibrate' | 'curcal' | 'export' | 'uisize' | 'crash' | 'report' | 'recreport' | 'reopen' | 'news' | 'agents' | 'firmware' | null;
 export const dialog = signal<DialogId>(null);
 export const openMenu = signal<string | null>(null);
 export function openDialog(d: DialogId) { openMenu.value = null; dialog.value = d; }

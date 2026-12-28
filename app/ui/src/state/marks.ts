@@ -27,6 +27,10 @@ export function addMark(tab: number, t: number): number | null {
   markEdit.value = { id: m.id, at: 'plot' };
   return m.id;
 }
+/** A mark the app sets by itself: no text to type, not in the undo list. */
+export function autoMark(tab: number, t: number, text: string) {
+  if (marks.peek().filter(m => m.tab === tab).length < MAX_MARKS) put({ id: nextId++, tab, t, text });
+}
 export function renameMark(id: number, text: string) {
   const old = marks.peek().find(m => m.id === id), s = cleanText(text);
   if (!old || !s || s === old.text) return;

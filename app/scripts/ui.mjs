@@ -42,6 +42,8 @@ function deps() {
 }
 
 run('node', [join(root, 'scripts/ensure-wasm.mjs')], root);
+// The guide in the app is made from manual/. A test run and the card image stop when it is older than its text.
+if (what === 'test' || what === 'device') run('node', [join(root, 'manual/build.mjs'), 'check'], root);
 mirror();
 deps();
 

@@ -4,7 +4,7 @@
 // reason on hover, never a control that does nothing.
 import { useEffect, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
-import { unit, send, sendAll, sendEach, lastError, ext, why, noSet } from '@/state/unit';
+import { unit, send, sendAll, sendEach, lastError, ext, has, why, noSet, readOne, rangeEnds } from '@/state/unit';
 import { supplyText } from '@/state/unitinfo';
 import { showToast } from '@/state/ui';
 import { ConfirmBox, confirmBox } from './ConfirmBox';
@@ -13,7 +13,8 @@ import { link, readout, liveRate, liveAvg, setView, pickRate, readAvg, setReadAv
 import { rateName } from './LiveView';
 import { READ_STEPS, stepOf, readTime } from '@/state/readavg';
 import { roomText, diskRoom } from '@/state/diskroom';
-import { recMode, recLength } from '@/state/record';
+import { recMode, recLength, recRate, setRecRate } from '@/state/record';
+import { REC_RATES } from '@/state/rowfile';
 import { isDesktop } from '@/link/desktop';
 import { settingsPage } from '@/state/view';
 import { span, parseSpan } from './format';
@@ -27,10 +28,9 @@ import { unitsAh } from '@/state/sel';
 import { AT_LIMIT, nearDelay } from '@/state/atlimit';
 import { sigFigs, statScope, clickClears, UNITS, fixedUnit, setFixedUnit, clampSig, SIG_DEFAULT } from '@/state/units';
 
-const PAGES = ['Output', 'Protection', 'Measurement', 'Sampling', 'Display', 'Network', 'Front panel', 'Storage', 'System', 'Service'];
+const PAGES = ['Output', 'Protection', 'Measurement', 'Sampling', 'Display', 'Network', 'Front panel', 'Storage', 'System'];
 /** SENS:CURR:HIDE: no current value for this long after the output voltage changed. */
 const HIDES: Record<string, number> = { Off: 0, '50 ms': 0.05, '100 ms': 0.1, '300 ms': 0.3, '1 s': 1 };
-const NO_FW = 'Not in the firmware yet.';
 
 /** A draft change: the SCPI command for the unit, or a local setter. Keyed so a second edit replaces the first. */
 type Draft = { key: string; cmd?: string; local?: () => void; v?: string };
@@ -45,24 +45,28 @@ const Val = ({ v, mono }: { v: string; mono?: boolean }) => <span class={`val ${
 const isNum = (t: string) => t.trim() !== '' && isFinite(Number(t.replace(',', '.')));
 
 /** Number in a display unit. Shows the draft when there is one. */
-function Num({ value, unit: u, scale = 1, digits, dis, onSet }: { value: number | null; unit: string; scale?: number; digits: number; dis?: string; onSet?: (v: number) => void }) {
+const endsText = ([a, b]: [number, number], scale: number) => `${+(a * scale).toPrecision(6)} to ${+(b * scale).toPrecision(6)}`;
+/** `ends`: lowest and highest value taken. Others are marked, said when the field is left, and never become a change. */
+function Num({ value, unit: u, scale = 1, digits, dis, ends, onSet }: { value: number | null; unit: string; scale?: number; digits: number; ends?: [number, number]; dis?: string; onSet?: (v: number) => void }) {
   const shown = value === null ? '' : (value * scale).toFixed(digits);
   const [txt, setTxt] = useState(shown);
   const [edit, setEdit] = useState(false);
   // While the field has focus it holds what is typed: the draft rewrites it only after the focus leaves.
   useEffect(() => { if (!edit) setTxt(shown); }, [shown, edit]);
+  const past = (t: string) => { const v = Number(t.replace(',', '.')) / scale; return !!ends && isNum(t) && (v < ends[0] * (1 - 1e-9) || v > ends[1] * (1 + 1e-9)); };
   return (
-    <span class="fld" title={dis}><input value={txt} disabled={!!dis || !onSet} placeholder={dis ? '' : '-'}
+    <span class={`fld ${edit && past(txt) ? 'bad' : ''}`} title={dis}><input value={txt} disabled={!!dis || !onSet} placeholder={dis ? '' : '-'}
       onFocus={() => setEdit(true)}
-      onBlur={() => { setEdit(false); if (!isNum(txt)) setTxt(shown); }}
+      onBlur={() => { setEdit(false); if (past(txt)) showToast(`Out of range: ${endsText(ends!, scale)} ${u}.`, 4000, { kind: 'error' }); if (!isNum(txt) || past(txt)) setTxt(shown); }}
       onInput={e => {
         const t = (e.target as HTMLInputElement).value; setTxt(t);
-        if (isNum(t) && onSet) onSet(Number(t.replace(',', '.')) / scale);
+        if (isNum(t) && !past(t) && onSet) onSet(Number(t.replace(',', '.')) / scale);
       }} /><u>{u}</u></span>
   );
 }
-const Seg = ({ opts, on, dis, onPick, off = [] }: { opts: string[]; on: string | null; dis?: string; onPick?: (o: string) => void; off?: string[] }) => (
-  <div class="seg sm" title={dis}>{opts.map(o => <button key={o} class={o === on ? 'on' : ''} disabled={!!dis || !onPick || off.includes(o)} title={off.includes(o) ? NO_FW : undefined} onClick={() => onPick?.(o)}>{o}</button>)}</div>
+/** `off`: options that cannot be picked now, with why. */
+const Seg = ({ opts, on, dis, onPick, off = {} }: { opts: string[]; on: string | null; dis?: string; onPick?: (o: string) => void; off?: Record<string, string | false> }) => (
+  <div class="seg sm" title={dis}>{opts.map(o => <button key={o} class={o === on ? 'on' : ''} disabled={!!dis || !onPick || !!off[o]} title={off[o] || undefined} onClick={() => onPick?.(o)}>{o}</button>)}</div>
 );
 const Tog = ({ on, dis, onSet }: { on: boolean | null; dis?: string; onSet?: (v: boolean) => void }) => (
   <button class={`tog ${on ? 'on' : ''}`} title={dis} disabled={!!dis || !onSet} style="border:0;padding:0" onClick={() => onSet?.(!on)}></button>
@@ -81,6 +85,7 @@ export function Settings() {
     const k = (e: KeyboardEvent) => { if (e.key === 'Escape') settingsPage.value = null; };
     addEventListener('keydown', k); return () => removeEventListener('keydown', k);
   }, [page]);
+  useEffect(() => { if (page !== 'System' || !has('CLOCK')) return; const t = setInterval(() => void readOne('SYST:TIME'), 1000); return () => clearInterval(t); }, [page]);
   const [room, setRoom] = useState<number | string | null>(null);
   useEffect(() => {
     if (page !== 'Sampling') return;
@@ -142,11 +147,11 @@ export function Settings() {
         <Row nm="Remote sense" hint="Measure at the load."><Tog on={val('sense', u.sense, boolOf)} dis={noDev} onSet={v => draft({ key: 'sense', cmd: `SYST:RSEN ${v ? 'ON' : 'OFF'}` })} /></Row>
         <Row nm="Output at power-up" hint="Always off."><span class="locked">Fixed</span></Row>
         <Grp t="Relays" />
-        <Row nm="Output relay" hint="Connects the output posts." dis={relay}><Seg {...pick('OUTP:REL', { Auto: 'AUTO', Closed: 'CLOS', Open: 'OPEN' })} dis={relay} /></Row>
+        <Row nm="Output relay" hint="Connects the output posts." dis={relay}><Seg {...pick('OUTP:REL', { Auto: 'AUTO', Closed: 'CLOS', Open: 'OPEN' })} off={{ Closed: !out && 'Turn the output on first.' }} dis={relay} /></Row>
         <Row nm="Charge first" hint="Connects once the unit's own capacitor is charged." dis={noSet('CHARGE1')}><Tog on={xb('OUTP:REL:CHAR')} dis={noSet('CHARGE1')} onSet={onOff('OUTP:REL:CHAR')} /></Row>
         <Row nm="Discharge relay" hint="Load across the output.">
-          <Seg opts={['Auto', 'Closed', 'Open']} on={val('disc', u.discharge, boolOf) === null ? null : val('disc', u.discharge, boolOf) ? 'Closed' : 'Open'} dis={noDev}
-            off={['Auto']} onPick={o => draft({ key: 'disc', cmd: `OUTP:DISC ${o === 'Closed' ? 'ON' : 'OFF'}` })} /></Row>
+          <Seg opts={['Closed', 'Open']} on={val('disc', u.discharge, boolOf) === null ? null : val('disc', u.discharge, boolOf) ? 'Closed' : 'Open'} dis={noDev}
+            off={{ Closed: out && 'Turn the output off first.' }} onPick={o => draft({ key: 'disc', cmd: `OUTP:DISC ${o === 'Closed' ? 'ON' : 'OFF'}` })} /></Row>
         <Row nm="Auto discharge" hint="Discharge when the output turns off." dis={relay}><Tog on={xb('OUTP:DISC:AUTO')} dis={relay} onSet={onOff('OUTP:DISC:AUTO')} /></Row>
         <Row nm="Discharge time" hint="1 to 10 s, stops under 0.5 V." dis={relay}><Num value={xn('OUTP:DISC:TIME')} unit="s" digits={0} dis={relay} onSet={v => put('OUTP:DISC:TIME', v)} /></Row>
         <Row nm="Discharge now" hint="Output must be off." dis={relay}><Btn t="Discharge" dis={relay || (out && 'Turn the output off first.')} run={() => void dischargeNow()} /></Row>
@@ -169,12 +174,11 @@ export function Settings() {
           <Row nm="Range" hint="Auto picks the finest range that fits.">
             <Seg opts={['Auto', 'Low', 'Mid', 'High']} on={shownR} dis={noDev}
               onPick={o => draft({ key: 'range', cmd: o === 'Auto' ? 'CURR:RANG:AUTO ON' : `CURR:RANG ${o === 'Low' ? 0.0001 : o === 'Mid' ? 0.01 : 3}` })} /></Row>
-          <Row nm="Auto-range switching" hint="Software: settable limits. Hardware: comparators." dis={arange}><Seg {...pick('CURR:RANG:MODE', { Software: 'SOFT', Hardware: 'HARD' })} dis={arange} /></Row>
-          <Row nm="LOW up to" hint="200 to 450 µA." dis={arange}><Num value={xn('CURR:RANG:LOW')} unit="µA" scale={1e6} digits={0} dis={arange} onSet={v => put('CURR:RANG:LOW', +v.toPrecision(6))} /></Row>
-          <Row nm="MID up to" hint="20 to 50 mA." dis={arange}><Num value={xn('CURR:RANG:MID')} unit="mA" scale={1e3} digits={0} dis={arange} onSet={v => put('CURR:RANG:MID', +v.toPrecision(6))} /></Row>
+          <Row nm="LOW up to" hint={`${endsText(rangeEnds.value.low, 1e6)} µA.`} dis={arange}><Num value={xn('CURR:RANG:LOW')} unit="µA" scale={1e6} digits={0} ends={rangeEnds.value.low} dis={arange} onSet={v => put('CURR:RANG:LOW', +v.toPrecision(6))} /></Row>
+          <Row nm="MID up to" hint={`${endsText(rangeEnds.value.mid, 1e3)} mA.`} dis={arange}><Num value={xn('CURR:RANG:MID')} unit="mA" scale={1e3} digits={0} ends={rangeEnds.value.mid} dis={arange} onSet={v => put('CURR:RANG:MID', +v.toPrecision(6))} /></Row>
           <Row nm="Switch time" hint="Worst since start." dis={why('ARANGE')}><Val v={x['CURR:RANG:TIME'] ? `${(Number(x['CURR:RANG:TIME']) * 1e6).toFixed(1)} µs` : '-'} /></Row>
           <Grp t="Readings" />
-          <Row nm="Readout averaging" hint={`Big figures: mean of the last ${readTime(avgS)}.`}><Seg opts={READ_STEPS.map(s => s.name)} on={stepOf(avgS)?.name ?? null}
+          <Row nm="Readings" hint={`Each is the mean of ${readTime(avgS)}.`}><Seg opts={READ_STEPS.map(s => s.name)} on={stepOf(avgS)?.name ?? null}
             onPick={o => { const s = READ_STEPS.find(k => k.name === o)!.s; draft({ key: 'readAvg', v: String(s), local: () => setReadAvg(s) }); }} /></Row>
           <Row nm="Hide current peak" hint={hid && !hidAt ? `Now ${Math.round(hid * 1000)} ms after a voltage change.` : 'After each voltage change. Hides load peaks too.'} dis={hide}><Seg opts={Object.keys(HIDES)} on={hidAt} dis={hide} onPick={o => put('CURR:HIDE', HIDES[o])} /></Row>
           <Row nm="Zero" hint="Output off: all ranges. On: shown current to 0."><Btn t={zeroed() ? 'Undo zero' : 'Zero now'} dis={canZero() ? false : zeroWhy()} run={() => zeroPress()} /></Row>
@@ -182,6 +186,7 @@ export function Settings() {
         </>;
       }
       case 'Sampling': {
+        const saved = Number(pending('recRate')?.v ?? recRate.value);
         const mode = pending('recMode')?.v ?? (recMode.value === 'timed' ? 'Timed' : 'Until stopped');
         return <>
           <Grp t="Live view" />
@@ -194,8 +199,8 @@ export function Settings() {
             <Seg opts={['Timed', 'Until stopped']} on={mode}
               onPick={o => draft({ key: 'recMode', v: o, local: () => { recMode.value = o === 'Timed' ? 'timed' : 'manual'; localStorage.setItem('pa.recMode', recMode.value); } })} /></Row>
           <Row nm="Record for" hint="Timed mode."><SpanIn value={recLength.value} onSet={v => draft({ key: 'recLen', local: () => { recLength.value = v; localStorage.setItem('pa.recLength', String(v)); } })} /></Row>
-          <Row nm="Rate" hint="Per saved point: one raw sample."><span class="locked">400 kSPS</span></Row>
-          <Row nm="Averaging" hint="Per saved point: none."><span class="locked">Off</span></Row>
+          <Row nm="Rate" hint={saved ? 'Saved points per second.' : 'Every sample.'}><Seg opts={REC_RATES.map(recName)} on={recName(saved)} onPick={o => draft({ key: 'recRate', v: String(REC_RATES.find(r => recName(r) === o)), local: () => setRecRate(REC_RATES.find(r => recName(r) === o)!) })} /></Row>
+          <Row nm="Averaging" hint="Per saved point."><span class="locked">{saved ? 'Mean, min, max' : 'Off'}</span></Row>
           <Row nm="Disk space" hint={isDesktop() ? 'Documents, PowerAnalyzer.' : 'Browser space for recordings.'} dis={typeof room === 'string' ? room : undefined}><Val v={typeof room === 'number' ? roomText(room) : '-'} /></Row>
         </>;
       }
@@ -215,6 +220,9 @@ export function Settings() {
         <Row nm="Left click clears selection" hint=""><Tog on={clickClears.value} onSet={v => (clickClears.value = v)} /></Row>
       </>;
       case 'Network': return <>
+        {has('USBNET') && <><Grp t="USB" />
+          <Row nm="Link" hint="USB-B."><Val v={usbText(x['SYST:COMM:USB:LINK'])} /></Row>
+          <Row nm="IP address" hint="Always the same."><Val v={unquote(x['SYST:COMM:USB:LINK']?.split(',')[1]) || '-'} mono /></Row></>}
         <Grp t="Ethernet" />
         <Row nm="Link" hint="RJ45." dis={why('LAN')}><Val v={linkText(x['SYST:COMM:LAN:LINK'])} /></Row>
         <Row nm="Address" hint="DHCP or fixed." dis={lan}><Seg opts={['DHCP', 'Fixed']} on={xb('SYST:COMM:LAN:DHCP') === null ? null : xb('SYST:COMM:LAN:DHCP') ? 'DHCP' : 'Fixed'} dis={lan} onPick={o => put('SYST:COMM:LAN:DHCP', o === 'DHCP' ? 'ON' : 'OFF')} /></Row>
@@ -222,7 +230,7 @@ export function Settings() {
           : <Ip value={val('SYST:COMM:LAN:ADDR', u.address, argOf)} label="IP address" onSet={v => put('SYST:COMM:LAN:ADDR', `"${v}"`)} />}</Row>
         <Row nm="Mask" hint="" dis={lan}>{lan || xb('SYST:COMM:LAN:DHCP') !== false ? <Val v={xs('SYST:COMM:LAN:MASK') || '-'} mono />
           : <Ip value={xs('SYST:COMM:LAN:MASK') ?? ''} label="Mask" onSet={v => put('SYST:COMM:LAN:MASK', `"${v}"`)} />}</Row>
-        <Row nm="Name" hint="Found on the network as."><Val v="poweranalyzer.local" mono /></Row>
+        <Row nm="Name" hint="Found on the network as."><Val v={u.serial.length > 3 ? `poweranalyzer-${u.serial.slice(-4).toLowerCase()}.local` : '-'} mono /></Row>
         <Grp t="Ports" />
         <Row nm="SCPI" hint="Socket, 3 clients."><Val v="5025" mono /></Row>
         <Row nm="HiSLIP" hint="VISA, 2 clients."><Val v="4880" mono /></Row>
@@ -232,20 +240,19 @@ export function Settings() {
       case 'Front panel': return <>
         <Grp t="Display" />
         <Row nm="Brightness" hint="0 to 100 %." dis={panel}><Num value={xn('SYST:PAN:BRIG')} unit="%" digits={0} dis={panel} onSet={v => put('SYST:PAN:BRIG', v)} /></Row>
-        <Row nm="Start screen" hint="At power-up." dis={panel}><Seg {...pick('SYST:PAN:STAR', { Home: 'HOME', Graph: 'GRAPH' })} off={['Graph']} dis={panel} /></Row>
-        <Row nm="Mirror in the app" hint="Shows the panel display here." dis={NO_FW}><Tog on={null} dis={NO_FW} /></Row>
+        {has('GRAPH') && <Row nm="Start screen" hint="At power-up." dis={panel}><Seg {...pick('SYST:PAN:STAR', { Home: 'HOME', Graph: 'GRAPH' })} dis={panel} /></Row>}
         <Grp t="Logic port" />
         <Row nm="Logic port" hint="D0 to D7. Connect 3.3 to 5.5 V to VCC_EXT." dis={logic}><Tog on={xb('DIG:ENAB')} dis={logic} onSet={onOff('DIG:ENAB')} /></Row>
         <Grp t="Trigger port" />
-        <Row nm="Direction" hint="One SMA, in or out." dis={trig}><Seg {...pick('TRIG:PORT', { Off: 'OFF', In: 'IN', Out: 'OUT' })} dis={trig} /></Row>
-        <Row nm="Edge in" hint="For trigger in." dis={trig}><Seg {...pick('TRIG:EDGE', { Rise: 'RISE', Fall: 'FALL' })} dis={trig} /></Row>
+        <Row nm="Direction" hint={has('TRIGIN') ? 'One SMA, in or out.' : 'One SMA.'} dis={trig}><Seg {...pick('TRIG:PORT', has('TRIGIN') || xs('TRIG:PORT') === 'IN' ? { Off: 'OFF', In: 'IN', Out: 'OUT' } : { Off: 'OFF', Out: 'OUT' })} dis={trig} /></Row>
+        {has('TRIGIN') && <Row nm="Edge in" hint="For trigger in." dis={trig}><Seg {...pick('TRIG:EDGE', { Rise: 'RISE', Fall: 'FALL' })} dis={trig} /></Row>}
         <Row nm="Pulse out" hint="Delay and width." dis={trig}><span style="display:flex;gap:6px"><Num value={isFinite(pulse[1]) ? pulse[0] : null} unit="µs" scale={1e6} digits={0} dis={trig} onSet={v => putPulse(0, +v.toPrecision(6))} /><Num value={isFinite(pulse[1]) ? pulse[1] : null} unit="µs" scale={1e6} digits={0} dis={trig} onSet={v => putPulse(1, +v.toPrecision(6))} /></span></Row>
       </>;
       case 'Storage': return <>
         <Grp t="SD card" />
-        <Row nm="Card" hint="microSD, FAT32." dis={why('CARD')}><Val v={!cardInfo ? '-' : cardInfo[0] ? `${(cardInfo[1] / 1024).toFixed(1)} GB, ${(cardInfo[2] / 1024).toFixed(1)} GB free` : 'No card'} /></Row>
+        {has('CARD') && <><Row nm="Card" hint="microSD, FAT32." dis={why('CARD')}><Val v={!cardInfo ? '-' : cardInfo[0] ? `${(cardInfo[1] / 1024).toFixed(1)} GB, ${(cardInfo[2] / 1024).toFixed(1)} GB free` : 'No card'} /></Row>
         <Row nm="Log to card" hint="CSV in /LOGS." dis={card}><Tog on={xb('MMEM:LOG')} dis={card} onSet={onOff('MMEM:LOG')} /></Row>
-        <Row nm="Log every" hint="" dis={card}><Num value={xn('MMEM:LOG:INT')} unit="ms" scale={1e3} digits={0} dis={card} onSet={v => put('MMEM:LOG:INT', v)} /></Row>
+        <Row nm="Log every" hint="" dis={card}><Num value={xn('MMEM:LOG:INT')} unit="ms" scale={1e3} digits={0} dis={card} onSet={v => put('MMEM:LOG:INT', v)} /></Row></>}
         <CardFiles />
       </>;
       case 'System': return <>
@@ -258,11 +265,11 @@ export function Settings() {
         <Row nm="Export" hint="No calibration or network address." dis={noLink}><Btn t="Export" dis={noLink} run={() => void exportSettings()} /></Row>
         <Row nm="Import" hint="Turns the output off first." dis={noDev}><label class={`btn2 sm ${noDev ? 'off' : ''}`} title={noDev}>Import<input type="file" accept=".json" hidden disabled={!!noDev} onChange={e => { const t = e.target as HTMLInputElement, f = t.files?.[0]; t.value = ''; if (f) void importSettings(f); }} /></label></Row>
         <Grp t="Restart" />
-        <Row nm="Self-test" hint="Output must be off."><Btn t="Run" dis={noLink || (out && 'Turn the output off first.')} run={() => runCommand('unit.selfTest')} /></Row>
+        <Row nm="Start checks" hint="What the unit checked at its start."><Btn t="Show" dis={noLink} run={() => runCommand('unit.selfTest')} /></Row>
         <Row nm="Restart unit" hint="Output turns off." dis={again}><Btn t="Restart" dis={again} run={() => (confirmBox.value = { title: 'Restart the unit?', text: 'The output turns off. The app connects again.', act: 'Restart', run: () => start1('SYST:REB', 'Unit restarts.') })} /></Row>
         <Row nm="Factory reset" hint="Keeps calibration." dis={factory}><Btn t="Reset" dis={factory} run={() => (confirmBox.value = { title: 'Reset the unit?', text: 'The output turns off. All settings go back to default. Calibration stays.', act: 'Reset', run: () => start1('SYST:FACT', 'Settings reset. Unit restarts.') })} /></Row>
       </>;
-      default: return <div class="hint" style="padding:14px 0">Locked.</div>;
+      default: return null;
     }
   };
 
@@ -272,8 +279,7 @@ export function Settings() {
         <div class="dlg-h"><h2>Settings</h2><span class="hint" style="color:var(--muted);font-size:12px">{u.serial ? `Unit ${u.serial}` : l ? 'Unit connected' : 'No instrument'}</span><span class="esc">Esc to close</span></div>
         <div style="display:flex;flex:1;min-height:0;border-top:1px solid var(--rule)">
           <div class="navlist">{PAGES.map(n => (
-            <div key={n} class={n === page ? 'on' : ''} style={n === 'Service' ? 'cursor:default' : 'cursor:pointer'}
-              onClick={() => { if (n !== 'Service') settingsPage.value = n; }}>{n}{n === 'Service' && <span class="lockt">LOCKED</span>}</div>
+            <div key={n} class={n === page ? 'on' : ''} style="cursor:pointer" onClick={() => { settingsPage.value = n; }}>{n}</div>
           ))}</div>
           <div class="dlg-b" style="flex:1;padding-top:8px;overflow:auto" key={page}>{body()}</div>
         </div>
@@ -293,6 +299,8 @@ export function Settings() {
   </>);
 }
 
+/** A rate of recordings, as the button over the plot names it. */
+const recName = (r: number) => (r ? `${rateName(r)} means` : '400 kSPS');
 /** What makes the unit start again. */
 const start1 = async (cmd: string, done: string) => { if (await send(cmd)) showToast(done, 4000, { kind: 'ok' }); };
 
@@ -306,6 +314,12 @@ function Ip({ value, label, onSet }: { value: string; label: string; onSet: (v: 
   );
 }
 
+const unquote = (a: string | undefined) => (a ?? '').replace(/"/g, '');
+/** '5000,"10.77.0.1"', '480,...' or '0,""' of SYST:COMM:USB:LINK?. */
+function usbText(a: string | undefined) {
+  const m = Number(a?.split(',')[0]);
+  return a === undefined ? '-' : m >= 5000 ? 'USB 3.0, 5 Gbit' : m > 0 ? `USB 2.0, ${m} Mbit` : 'Down';
+}
 /** "100,FULL" or "0,DOWN" of SYST:COMM:LAN:LINK?. */
 function linkText(a: string | undefined) {
   if (a === undefined) return '-';

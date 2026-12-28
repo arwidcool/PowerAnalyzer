@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import { guardLink } from '../src/link/guard.ts';
 import { addProfile, editProfile, removeProfile, activeId, LimitError } from '../src/state/limits.ts';
 import { parseLine, parseNum } from '../src/state/scpi.ts';
-import { TYPES, POINTS, ocvAt, packCurve, packTooHigh, drain, isEmpty, runtimeH, parseCurveCsv } from '../src/state/battmath.ts';
+import { TYPES } from '../src/state/batttypes.ts';
+import { POINTS, ocvAt, packCurve, packTooHigh, drain, isEmpty, runtimeH, parseCurveCsv } from '../src/state/battmath.ts';
 import { runCommands } from '../src/state/seqmath.ts';
 
 /** A unit that records what reaches it and answers the queries the check asks. */

@@ -8,6 +8,9 @@ import { maxOf } from '@/state/limits';
 import { viewOnly } from '@/state/viewonly';
 import { conLines, conAdd } from '@/state/conlog';
 import { desk } from '@/link/desktop';
+import { copyText } from '@/state/clip';
+import { showToast } from '@/state/ui';
+import { pythonOf } from '@/state/pycopy';
 import { note, runShort, useUart, type Entry } from '@/state/logic';
 import { SHORT_HELP, asText, shortForm, spaced } from '@/state/logicmath';
 
@@ -42,7 +45,8 @@ export function Console() {
   const run = async () => {
     const q = txt.trim(); if (!q || !link.value) return;
     hist.current.push(q); at.current = hist.current.length; setTxt('');
-    conAdd('q', `> ${q}`);
+    // short forms and the text console are not SCPI
+    conAdd('q', `> ${q}`, text || /^(help|\?)$/i.test(q) || shortForm(q) ? undefined : q);
     try {
       if (text) { await desk('console_send', { line: q }); setTimeout(() => void refresh(), 500); return; }
       if (/^(help|\?)$/i.test(q)) { conAdd('m', `Short forms: ${SHORT_HELP.join(', ')}`); return; }
@@ -53,6 +57,8 @@ export function Console() {
     } catch (e) { conAdd('e', (e as Error).message); }
     if (!/^\s*(help|\?|uart|i2c|spi)\b/i.test(q) && parseLine(q).some(c => !c.query)) refresh();
   };
+  const sent = lines.flatMap(l => (l.scpi === undefined ? [] : [l.scpi]));
+  const python = () => void copyText(pythonOf(sent)).then(ok => ok && showToast('Python copied.', 1500, { kind: 'ok' }));
   return (
     <div style="display:flex;flex-direction:column;flex:1;min-width:0">
       <div class="con" style="overflow:auto" ref={end}>{uart && <Listen />}{lines.map((l, i) => <div class={l.k} key={i}>{l.s}</div>)}</div>
@@ -67,6 +73,7 @@ export function Console() {
             if (e.key === 'ArrowDown') { at.current = Math.min(hist.current.length, at.current + 1); setTxt(hist.current[at.current] ?? ''); }
           }} />
         <span style="margin-left:auto;color:var(--muted);font-family:var(--font-sans)">{text ? 'Up for history' : 'Type help for short forms. Up for history'}</span>
+        <button class="dtool" disabled={!sent.length} title={sent.length ? 'The SCPI lines sent, as a script' : 'Send a SCPI line first.'} onClick={python}>Copy as Python</button>
         <button class="dtool" onClick={() => (conLines.value = [])}>Clear</button>
       </div>
     </div>

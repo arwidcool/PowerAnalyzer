@@ -27,12 +27,14 @@ import type { Rows } from './pyramid';
 import { relMarks, setTabMarks } from './marks';
 import { setClock } from './clock';
 import { setSnap } from './snap';
+import { applyArrange } from './arrangeStore';
+import { applySide } from './sideStore';
 
 const MAGIC = 'PAPROJ1\n';
 export const EXT = '.paproj';
 /** The project's own settings are every localStorage key under "pa." except these (device list, palette history, notes, recents). */
 const SKIP = new Set(['pa.units', 'pa.connect.auto', 'pa.palRecent', 'pa.notes', 'pa.marks', 'pa.sels', 'pa.recentProj', 'pa.recs', 'pa.keys', 'pa.news', 'pa.agentPort', 'pa.checkActs']);
-const KEYS_LIVE = new Set(['pa.view', 'pa.otii', 'pa.recMode', 'pa.recLength', 'pa.recRate', 'pa.pulses', 'pa.checks', 'pa.yscale', 'pa.math', 'pa.measure', 'pa.spectrum', 'pa.logic', 'pa.clock', 'pa.snap']);
+const KEYS_LIVE = new Set(['pa.view', 'pa.otii', 'pa.recMode', 'pa.recLength', 'pa.recRate', 'pa.pulses', 'pa.checks', 'pa.yscale', 'pa.math', 'pa.measure', 'pa.spectrum', 'pa.logic', 'pa.clock', 'pa.snap', 'pa.arrange', 'pa.docktab', 'pa.sidetabs']);
 
 export const projName = signal('');
 let projHandle: FileSystemFileHandle | null = null;
@@ -164,6 +166,7 @@ export function newProject() {
 
 function applyLive(s: Record<string, string>) {
   applyAnalysis(s);
+  applyArrange(s); if (s['pa.sidetabs']) applySide(s['pa.sidetabs']);
   applyYScale(s);
   applyLab(s); applyLogic(s);
   const j = (k: string) => { try { return JSON.parse(s[k] ?? '{}') || {}; } catch { return {}; } };

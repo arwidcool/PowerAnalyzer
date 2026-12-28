@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { socAtVolts, endSoc, loadVolts } from '../src/state/battend.ts';
-import { TYPES, ocvAt } from '../src/state/battmath.ts';
+import { ocvAt } from '../src/state/battmath.ts';
+import { TYPES } from '../src/state/batttypes.ts';
 import { batteryLife } from '../src/state/selmath.ts';
 
 const line = Array.from({ length: 21 }, (_, i) => 3 + i * 0.05); // 3 V empty, 4 V full

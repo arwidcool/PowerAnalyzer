@@ -10,7 +10,7 @@ test('turned off at the limit: the cut is where the current ends, not where the 
   assert.equal(limitMoment(r).t, 0.4); assert.equal(limitMoment(r).amps, 0.5); assert.equal(faultMoment(r).t, 0.3);
   assert.equal(limitMoment({ ...r, amax: a.map(() => 0.5) }), null, 'still flowing');
 });
-test('names', () => { assert.equal(faultName(58, 'LIMIT_OFF'), 'Off at the limit'); assert.equal(faultName(56, 'Disturbed. Power off for 30 s.'), 'Disturbed reading'); assert.equal(faultName(33, 'ovp_trip'), 'Over-voltage'); });
+test('names', () => { assert.equal(faultName(58, 'LIMIT_OFF'), 'Off at the limit'); assert.equal(faultName(56, 'Disturbed. Restart the unit.'), 'Disturbed reading'); assert.equal(faultName(33, 'ovp_trip'), 'Over-voltage'); });
 test('a fault that leaves the output on is no trip', () => {
   assert.equal(faultSaid(33, 'Over-voltage', true), 'Over-voltage trip'); assert.equal(faultSaid(38, 'Fonts', false), 'Fonts');
   assert.equal(faultSaid(59, faultName(59, 'Watchdog. Output off.'), true), 'Watchdog'); assert.equal(faultSaid(58, faultName(58, 'LIMIT_OFF'), true), 'Off at the limit');

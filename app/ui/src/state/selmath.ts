@@ -108,3 +108,10 @@ export function batteryLife(i: BattIn): BattOut | null {
   }
   return { days, capped, meanA, perDay, activeShare, byCut: byCut && !capped, leftPct };
 }
+
+/** Change in percent of what is shown against a reference: peak current, charge, energy and recording length.
+ *  Charge and energy only when both cover the same time. Length only between recordings (NaN for Live). */
+export function refChanges(v: SpanStats | null | undefined, ref: SpanStats | null | undefined, len: number, refLen: number): number[] {
+  const a = rowOf(v), b = rowOf(ref), same = a.dur > 0 && b.dur > 0 && Math.abs(a.dur - b.dur) <= 0.02 * a.dur;
+  return [changePct(a.maxI, b.maxI), same ? changePct(a.charge, b.charge) : NaN, same ? changePct(a.energy, b.energy) : NaN, changePct(len, refLen)];
+}

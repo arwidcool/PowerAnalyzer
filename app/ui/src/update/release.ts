@@ -38,7 +38,7 @@ export function due(m: Manifest | null, page: string | null | undefined, fw: FwS
   return {
     page: m?.page && page !== undefined && (page === null || newer(m.page.version, page)) ? m.page.version : '',
     main: ok && f!.main && fw!.flash === 960 && newer(f!.main.version, fw!.fw) ? f!.main.version : '',
-    panel: ok && f!.panel && fw!.panel && newer(two(f!.panel.version), two(fw!.panel)) ? f!.panel.version : '',
+    panel: ok && f!.panel && fw!.panel && newer(...(fw!.panel.split('.').length > 2 ? [f!.panel.version, fw!.panel] : [two(f!.panel.version), two(fw!.panel)]) as [string, string]) ? f!.panel.version : '',
     loader: ok && f!.loader && fw!.flash === 960 && fw!.loader > 0 && Number(f!.loader.version) > fw!.loader ? f!.loader.version : '',
   };
 }

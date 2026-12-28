@@ -67,7 +67,7 @@ export async function ask(q: string): Promise<string | null> {
 
 /** The answers of several questions, a few to a line: the unit has one line to read instead of six. */
 const joined = new WeakMap<object, Joined>();
-async function askAll(qs: string[]): Promise<(string | null)[]> {
+export async function askAll(qs: string[]): Promise<(string | null)[]> {
   const l = link.value; if (!l) return qs.map(() => null);
   let j = joined.get(l); if (!j) joined.set(l, j = new Joined());
   return j.ask(qs, ask);
@@ -166,14 +166,16 @@ const EXT: Record<string, string[]> = {
   RELAY: ['OUTP:REL', 'OUTP:DISC:AUTO', 'OUTP:DISC:TIME'],
   CHARGE1: ['OUTP:REL:CHAR'],
   PROT: ['CURR:PROT', 'CURR:PROT:DEL', 'OUTP:PROT:SHOR', 'POW:LIM', 'VOLT:MAX', 'CURR:MAX'],
-  ARANGE: ['CURR:RANG:MODE', 'CURR:RANG:LOW', 'CURR:RANG:MID', 'CURR:RANG:TIME'],
+  ARANGE: ['CURR:RANG:LOW', 'CURR:RANG:MID', 'CURR:RANG:TIME'],
   HIDE: ['CURR:HIDE'],
   ATLIMIT: ['CURR:LIM:MODE', 'CURR:LIM:DEL'],
   PANEL: ['SYST:PAN:BRIG', 'SYST:PAN:STAR'],
   CLOCK: ['SYST:TIME', 'SYST:DATE'],
   CARD: ['MMEM:CARD', 'MMEM:LOG', 'MMEM:LOG:INT'],
   LAN: ['SYST:COMM:LAN:DHCP', 'SYST:COMM:LAN:MASK', 'SYST:COMM:LAN:LINK'],
+  USBNET: ['SYST:COMM:USB:LINK'],
   TRIG: ['TRIG:PORT', 'TRIG:EDGE', 'TRIG:PULS'],
+  TRIGIN: ['TRIG:ACT', 'TRIG:WHEN'],
   LOGIC: ['DIG:ENAB', 'DIG:STAT'],
   CAL: ['CAL:STAT'],
   SUPPLY: ['SYST:POW:SOUR'],
@@ -215,12 +217,28 @@ async function probeCaps() {
   if ((await answers('CURR:HIDE?')) !== null) caps.value = new Set([...caps.value, 'HIDE']);
   if ((await answers('SYST:REC?')) !== null) caps.value = new Set([...caps.value, 'REC']);
   tells = parseLoss(await answers('SYST:STR?')) !== null;
+  rangeEnds.value = ENDS;
+  if (caps.value.has('ARANGE')) await readEnds();
   sweeps = caps.value.has('SEQ') || (await answers('SOUR:SEQ?')) !== null;
+}
+
+/** Lowest and highest switchover point the unit takes, amps. These stand where it does not tell. */
+export interface Ends { low: [number, number]; mid: [number, number] }
+const ENDS: Ends = { low: [200e-6, 450e-6], mid: [0.02, 0.05] };
+export const rangeEnds = signal<Ends>(ENDS);
+async function readEnds() {
+  const of = async (k: 'low' | 'mid'): Promise<[number, number]> => {
+    const q = `CURR:RANG:${k.toUpperCase()}?`, a = parseFloat((await answers(`${q} MIN`)) ?? ''), b = parseFloat((await answers(`${q} MAX`)) ?? '');
+    return a > 0 && b > a ? [a, b] : ENDS[k];
+  };
+  rangeEnds.value = { low: await of('low'), mid: await of('mid') };
 }
 
 /** What changes on its own, asked twice a second. */
 /** The shown current has a reference taken off, as the unit says: it goes by itself with the output or another set voltage. */
 export const zeroRef = signal(false);
+/** The unit zeroes its lowest range by itself, output off: 1 to 100 %, 0 = not. */
+export const zeroSweep = signal(0);
 /** The range the user fixed, 0 to 2, or -1: Auto, or a unit that does not tell. Over its end the unit reads a coarser one. */
 export const rangeKept = signal(-1);
 /** More current than the fixed range reads. */
@@ -243,6 +261,7 @@ function liveQs(): string[] {
   if (c.has('CV')) qs.push('OUTP:MODE?');
   if (c.has('ATLIMIT')) qs.push('CURR:LIM:STAT?');
   if (c.has('UNZERO')) qs.push('CURR:ZERO:STAT?');
+  if (c.has('ZSWEEP')) qs.push('CURR:ZERO:SWE?');
   if (c.has('RSTAT')) qs.push('CURR:RANG:AUTO?', 'CURR:RANG?', 'CURR:RANG:STAT?');
   return qs;
 }
@@ -254,6 +273,7 @@ function useLive(qs: string[], as: (string | null)[]) {
     else if (q === 'SYST:STR?') useLosses(a);
     else if (q === 'CURR:RANG?') { const amps = num(a), fixed = bool(as[qs.indexOf('CURR:RANG:AUTO?')]) === false; if (amps !== null) rangeKept.value = !fixed ? -1 : amps < 0.002 ? 0 : amps < 0.1 ? 1 : 2; }
     else if (q === 'CURR:RANG:STAT?') useRange(a);
+    else if (q === 'CURR:ZERO:SWE?') { if (a !== null) zeroSweep.value = num(a) ?? 0; }
     else if (q === 'CURR:ZERO:STAT?') { if (a !== null) zeroRef.value = a.trim() === '1'; }
     else if (q === 'OUTP:MODE?') { const m = a?.trim().toUpperCase(); outMode.value = m === 'CV' || m === 'CC' || m === 'OFF' ? m : null; }
     else if (q === 'CURR:LIM:STAT?') { const now = a?.trim().toUpperCase() === 'FOLD'; if (now && !folded.peek()) addEvent('Folded back', true, nowS(), 'output'); if (a !== null) folded.value = now; }
@@ -333,7 +353,11 @@ effect(() => outLog.seen(unit.value.output, nowS(), link.peek()?.id));
 /** Twice a second: faults, output and the settings, because the front panel or another program can change them too. */
 let poll = 0 as unknown as ReturnType<typeof setInterval>, polling = false, again = false;
 /** The unit said that something changed: read at once, and once more when it says so during a read. */
-effect(() => { link.value?.onChange?.(() => { if (polling) again = true; else void pass(); }); });
+effect(() => { link.value?.onChange?.(() => {
+  // A battery or a sequence moves the set voltage all the time: the unit says so 20 times a second, twice a second is enough.
+  if (seqLive.peek()?.on || battery.peek()?.state === 1) return;
+  if (polling) again = true; else void pass();
+}); });
 export function startPoll() {
   clearInterval(poll);
   poll = setInterval(() => void pass(), 500);

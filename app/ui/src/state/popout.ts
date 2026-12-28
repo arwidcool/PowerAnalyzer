@@ -1,20 +1,23 @@
-// The graph and the top bar in windows of their own. The window shows the same live parts of this app (drawn there by
+// The graph, the top bar, the panels and the monitor in windows of their own. The window shows the same live parts of this app (drawn there by
 // shell/popout.tsx), so nothing is connected or measured twice. Closing it puts the part back.
 import { signal } from '@preact/signals';
 import { options } from 'preact';
 import { showToast } from './ui';
 
-export type Part = 'plot' | 'bar';
-export const outs = signal<Record<Part, Window | null>>({ plot: null, bar: null });
+export type Part = 'plot' | 'bar' | 'lib' | 'side' | 'dock' | 'mon' | 'guide';
+export const PARTS: Part[] = ['plot', 'bar', 'lib', 'side', 'dock', 'mon', 'guide'];
+export const outs = signal<Record<Part, Window | null>>({ plot: null, bar: null, lib: null, side: null, dock: null, mon: null, guide: null });
+export const PART_NAME: Record<Part, string> = { plot: 'Graph', bar: 'Controls', lib: 'Instrument', side: 'Readings', dock: 'Bottom panel', mon: 'Monitor', guide: 'Guide' };
+const SIZES: Record<Exclude<Part, 'plot' | 'bar'>, [number, number]> = { lib: [320, 760], side: [360, 760], dock: [1000, 340], mon: [360, 420], guide: [900, 860] };
 /** The document used last: messages and menus show there. */
 export const activeDoc = signal<Document>(document);
 export const partDoc = (p: Part): Document => outs.value[p]?.document ?? document;
 /** The window an element is in. */
 export const winOf = (e: Node | null | undefined): Window & typeof globalThis => (e?.ownerDocument?.defaultView ?? window) as Window & typeof globalThis;
 
-const TITLE: Record<Part, string> = { plot: 'PowerAnalyzer graph', bar: 'PowerAnalyzer controls' };
 const place = (p: Part) => {
   try { const v = JSON.parse(localStorage.getItem('pa.out.' + p) || ''); if (v.w > 200 && v.h > 80) return v as { x: number; y: number; w: number; h: number }; } catch { /* first time */ }
+  if (p !== 'plot' && p !== 'bar') return { x: screenX + 120, y: screenY + 120, w: SIZES[p][0], h: SIZES[p][1] };
   return p === 'plot' ? { x: screenX + 80, y: screenY + 80, w: 1200, h: 720 } : { x: screenX + 40, y: screenY + 40, w: Math.min(1640, screen.availWidth - 80), h: 142 };
 };
 /** Height of the bar in the main window: two rows on a narrow one. */
@@ -60,12 +63,13 @@ function dress(w: Window) {
   return () => { m.disconnect(); n.disconnect(); };
 }
 
-export function openPart(p: Part) {
+/** `at`: where on the screen, else where it was last. */
+export function openPart(p: Part, at?: { x: number; y: number }) {
   const now = outs.peek()[p]; if (now && !now.closed) { now.focus(); return; }
-  const s = place(p), w = window.open('', 'pa-' + p, `popup,width=${s.w},height=${s.h},left=${s.x},top=${s.y}`);
+  const s = { ...place(p), ...at }, w = window.open('', 'pa-' + p, `popup,width=${s.w},height=${s.h},left=${s.x},top=${s.y}`);
   if (!w) { showToast('Window blocked. Allow pop-ups for this page.', 6000, { kind: 'error' }); return; }
   w.document.open(); w.document.write('<!doctype html><html><head><meta charset="utf-8"></head><body></body></html>'); w.document.close();
-  w.document.title = TITLE[p];
+  w.document.title = `PowerAnalyzer ${PART_NAME[p].toLowerCase()}`;
   const undress = dress(w); forward(w);
   w.addEventListener('pagehide', () => { savePlace(p, w); undress(); if (p === 'bar') barH = 0; if (activeDoc.peek() === w.document) activeDoc.value = document; outs.value = { ...outs.peek(), [p]: null }; });
   w.document.addEventListener('visibilitychange', wake);
@@ -77,7 +81,7 @@ export const togglePart = (p: Part) => (outs.peek()[p] ? closePart(p) : openPart
 /* Frames: a main window that is covered or minimised gets none, so a visible window of ours gives them. */
 let ids = 0; const due = new Map<number, FrameRequestCallback>();
 function ask(id: number) {
-  const o = outs.peek(), w = document.hidden ? [o.plot, o.bar].find(x => x && !x.closed && !x.document.hidden) ?? window : window;
+  const o = outs.peek(), w = document.hidden ? PARTS.map(p => o[p]).find(x => x && !x.closed && !x.document.hidden) ?? window : window;
   w.requestAnimationFrame(t => { const f = due.get(id); due.delete(id); f?.(t); });
 }
 export function nextFrame(f: FrameRequestCallback): number { const id = ++ids; due.set(id, f); ask(id); return id; }
@@ -88,4 +92,4 @@ document.addEventListener('visibilitychange', wake);
 options.requestAnimationFrame = f => { const id = nextFrame(() => { clearTimeout(t); f(); }), t = setTimeout(() => { cancelFrame(id); f(); }, 100); };
 
 addEventListener('pointerdown', e => { if (e.target instanceof Node && e.target.ownerDocument === document) activeDoc.value = document; }, true);
-addEventListener('pagehide', () => { closePart('plot'); closePart('bar'); });
+addEventListener('pagehide', () => { PARTS.forEach(closePart); });

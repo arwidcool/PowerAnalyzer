@@ -20,7 +20,7 @@ fn main() {
             (_, true, _) => "current below the range",
             (.., Cause::Lost) => "lost",
             (.., Cause::Skipped) => "skipped",
-            (.., Cause::Unmeasured) => "not measured",
+            (.., Cause::Unmeasured | Cause::Below) => "not measured",
         };
         if c != was {
             if !was.is_empty() && i - at > 2000 {

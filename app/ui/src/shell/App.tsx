@@ -7,30 +7,30 @@ import { useSignal, effect, untracked } from '@preact/signals';
 import '@/state/unit'; // before the stream: loaded from inside it, its first effect found nothing yet and the app did not start
 import {
   start, reconnect, link, linkLost, linkError, readout, counters, uncorrected, resetTotals, frameTick, rates, totalsSince,
-  windowCols, plotCols, spanStats, zoomRev, coarse, SPS, nowS, viewS, bufferFill, liveRate, liveAvg, WIN_MIN, WIN_MAX, deepest, rawStart, pointAt,
+  windowCols, plotCols, rangeBefore, spanStats, zoomRev, coarse, SPS, nowS, viewS, bufferFill, liveRate, liveAvg, WIN_MIN, WIN_MAX, deepest, rawStart, pointAt,
 } from '@/state/stream';
 import { voltParts, voltText, wattParts, wattText } from './livevolt';
-import { unit, refresh, send, startPoll, faultList, trips, folded, faultLive, V_MAX, I_MAX, ext, why, noSet, extNum, locked, outLock, losses, rangeKept } from '@/state/unit';
+import { unit, refresh, send, startPoll, faultList, trips, folded, faultLive, V_MAX, I_MAX, ext, why, noSet, extNum, locked, outLock, losses, rangeKept, rangeEnds, supply } from '@/state/unit';
 import { RelayRows, rangeText } from './leftCtl';
 import { SetWindow } from './SetWindow';
 import { SafeCard } from './SafeCard';
 import { BatteryRun } from './BatteryRun';
 import { PlotVolt } from './PlotVolt';
-import { plotFixed, gapYs, drawPlot, columns, css, useCanvasSize, fontTick, renderTip, logRange, plotCached, hoverPlot, L as PL, R as PR } from './plot';
+import { plotFixed, gapYs, paneTops, drawPlot, columns, css, useCanvasSize, fontTick, renderTip, logRange, plotCached, hoverPlot, L as PL, R as PR } from './plot';
 import { HistogramPanel, histRight, histOf } from './Histogram';
 import { MathPanel, mathRight } from './MathPanel';
 import { MeasurePanel, measureRight } from './MeasurePanel';
 import { SpectrumPanel, spectrumRight } from './SpectrumPanel';
 import { labSpan } from './labspan';
 import { measOf } from '@/state/labset';
-import { readAvg } from '@/state/stream';
+import { readAvg, readTick } from '@/state/stream';
 import '@/state/recmark';
 import { liveCursors, cursorMode } from '@/state/view';
 import { PlotMenu } from './PlotMenu';
 import { eng, hms, span, parseSpan, num, numIn } from './format';
 import { Ico } from './icons';
 import { Console } from './Console';
-import { layout, fly, gridStyle, PHead, DockBtns, Rail, Flyout, FloatWin, DropTargets, Resizer, type PanelKey } from './Dock';
+import { placeOf, layout, fly, gridStyle, PHead, PBtns, DockBtns, Rail, Flyout, Resizer, type PanelKey } from './Dock';
 import type { ComponentChildren } from 'preact';
 import { rec, recMode, recLength, recRate, setRecRate, recError, startRecording, stopRecording } from '@/state/record';
 import { tabs, activeTab, closeTab, setView } from '@/state/capture';
@@ -39,8 +39,12 @@ import { ReviewPanels, ReviewCenter, ReviewRight, reviewCursors } from './Review
 import { TriggerPanel, TrigBanner, trigLabel } from './Trigger';
 import { trigState } from '@/state/trigger';
 import { CapturesPanel } from './TrigHist';
-import { logI, hold, win, dock, WINDOWS, WIN_KEY, clampWin, showTrigger, settingsPage, DOCK_TABS, type DockTab } from '@/state/view';
+import { logI, hold, win, dock, WINDOWS, WIN_KEY, clampWin, showTrigger, settingsPage, showDock, type DockTab } from '@/state/view';
 import { MenuBar } from './MenuBar';
+import { Column, HiddenTray, DragLayer, columnIds, columnNames, reviewNames, inColumn, openSec } from './Arrange';
+import { DockGroups } from './DockGroups';
+import { arr, arranging, pickTab } from '@/state/arrangeStore';
+import { SECTION_NAME, homeOf, tabName, type SecId } from '@/state/arrange';
 import { registerCoreCommands, pickRecordings, openPicked, NO_FW } from './coreCommands';
 import { Dialogs, lastUnit } from './Dialogs';
 import { checkLeft } from '@/state/reopen';
@@ -49,15 +53,18 @@ import { newsAtStart } from './WhatsNew';
 import { isDesktop } from '@/link/desktop';
 import { LivePause, ViewLists } from './LiveView';
 import { OutPart, OutNote, PopBtn, useRaise } from './popout';
-import { outs } from '@/state/popout';
+import { outs, openPart, nextFrame } from '@/state/popout';
 import { RecChip, TraceChips, LiveStrip } from './Legend';
-import { steady, type Steady } from '@/state/steady';
+import { AutoScale, BACK } from '@/state/autoscale';
+import { Glide } from '@/state/glide';
 import { startAgentPort } from '@/state/agent';
 import { drivenElsewhere, viewOnly } from '@/state/viewonly';
 import { lossText } from '@/state/unitinfo';
 
 void startAgentPort().catch(() => { /* shown in the Console tab */ });
 import { installHotkeys, runCommand, titleOf, hotkeyOf, hotkeyParen } from './commands';
+import { GuideHost } from './guide/Host';
+import { toggleGuide } from './guide/state';
 import { Toasts } from './Toasts';
 import { NoticePanel } from './Notices';
 import { DutSection } from './Limits';
@@ -66,6 +73,8 @@ import { weights, minPx, floorPx, plotNeed, rangeOn, rangeSize, RANGE_PX } from 
 import { Fold } from './Fold';
 import { PulsesPanel } from './Pulses';
 import { ChecksPanel } from './Checks';
+import { MarksPanel } from './MarksPanel';
+import { RecMore } from './RecMore';
 import { PlotMarks, checkLevels } from './PlotMarks';
 import { activeProfile } from '@/state/limits';
 import { pinLevels } from '@/state/pins';
@@ -78,6 +87,7 @@ import { sigFigs, clickClears, readParts, readText, type Quantity } from '@/stat
 import { PortSection } from './Port';
 import { PIN_COUNT } from '@/state/pins';
 import { TabMenu, openTabMenu } from './TabMenu';
+import { recName } from '@/state/recname';
 import { ReadMenu } from './ReadMenu';
 import { FaultMark } from './FaultMark';
 import '@/state/lossnote';
@@ -85,7 +95,11 @@ import { registerArcRec } from './arcCommands';
 import { registerPlotCommands } from './plotCommands';
 import { ClockBtn, SnapBtn } from './PlotTools';
 import { MarkLayer } from './MarkLayer';
-import { pointer, zoomBy } from './plotNav';
+import { pointer, setWindow, zoomBy } from './plotNav';
+import { fitScale, isDrag, leastHeight, NO_DATA, scaleSpan, wheelK, zoomAbout } from '@/state/plotmath';
+import { withRaw } from '@/state/peakmath';
+import { peakMode } from '@/state/peaks';
+import { PeakBars } from './PeakBar';
 import { SNAP_PX, snapper } from '@/state/snap';
 import { clockOn, liveClock, plotClock } from '@/state/clock';
 import { clockText } from '@/state/clocktext';
@@ -94,11 +108,19 @@ import { arcBlocking } from '@/state/arcui';
 import { PanelBoundary } from './ErrorBoundary';
 import { HardwarePanel, hardwareRight, FaultsPanel, faultsRight, ActivityPanel, AccessSide, AgentBanner, DriverBanner, DisturbedBanner, FaultBanner } from './DockPanels';
 import { ToolFold } from './ToolFold';
-import { dialog, openMenu, showToast, themeId, openDialog, readoutLayout, busyNote } from '@/state/ui';
-import { InstBar, InputVolts, ReadStrip, InstPanel, LeftTabs, modeNow } from './Readouts';
+import { dialog, openMenu, showToast, themeId, openDialog, readoutLayout } from '@/state/ui';
+import { BusyNote } from './BusyNote';
+import { noteLive } from './viewBack';
+import { LinkBanner } from './LinkBanner';
+import { withPulse } from './pulseTip';
+import { InstBar, InputVolts, ReadStrip, InstPanel, LeftTabs, StatsTab, TrigTab, EventsTab, Fig, modeNow } from './Readouts';
+import { SideTabs, sideNames } from './SideTabs';
+import { PortPanel } from './TrigPort';
+import type { SideTab } from '@/state/sidetabs';
 import { SequenceCenter, SeqTools, seqOpen, closeSequence, SEQ_TAB } from './Sequence';
+import { BootCenter, BootDocTab, BOOT_TAB } from './BootRuns';
 import { applyUiSize } from './uiSize';
-import { SelPanel, SelLayer, BatteryPanel, battDays, partsQ, partsE } from './Selections';
+import { SelPanel, SelLayer, BatteryPanel, partsQ, partsE } from './Selections';
 import { MiniRail } from './Mini';
 import { Monitor } from './Monitor';
 import { LogPanel } from './LogPanel';
@@ -106,7 +128,7 @@ import { monOpen, mainSel, toolSel, activeSel, selAt, viewNow, winStats } from '
 import { refKey, refList, refsFor, refSeries, refsHidden, withRefs, logWith, liveEdge, liveShift, alignDrag, dragRef, moveRef } from '@/state/refs';
 import { yKey, yScale, yRange, yShown, isFixed } from '@/state/yscale';
 import { RefPanel, RefChips } from './Refs';
-import { YScaleBtn } from './YScale';
+import { YScaleBtn, AxisHandles } from './YScale';
 import { libMini } from '@/state/ui';
 import { tracks } from '@/state/view';
 
@@ -119,8 +141,11 @@ import { Settings } from './Settings';
 import { UpdatePanel } from '@/update/UpdatePanel';
 import { CursorRead, WinButtons } from './PlotBar';
 import { liveOwn } from '@/state/ownspan';
-import { ownOn } from '@/state/view';
+import { liveRelays } from '@/state/relays';
+import { gapsOn, ownOn, relaysOn } from '@/state/view';
+import { shownGaps } from '@/state/gapkind';
 import { ZeroBtn } from './ZeroBtn';
+import { Phone, PhoneHead, PhonePlotBtn, phoneOn } from './Phone';
 import { zeroAt, zeroBusy, zeroDrift, settling } from '@/state/zero';
 
 const RANGES = ['LOW', 'MID', 'HIGH'];
@@ -132,7 +157,7 @@ const v4 = (v: number | null) => (v === null || !isFinite(v) ? '' : v.toFixed(4)
 
 /** A number field that sends one SCPI command on Enter. Wheel or Up/Down step the last digit, Shift ten times more.
  *  `cmd` null: the firmware has no command for it, shows `hint` greyed. */
-function Fld({ value, unit: u, cmd, scale = 1, hint, digits = 3, max = Infinity, dis }: { value: number | null; unit: string; cmd: string | null; scale?: number; hint?: string; digits?: number; max?: number; dis?: string }) {
+function Fld({ value, unit: u, cmd, scale = 1, hint, digits = 3, min = 0, max = Infinity, dis }: { value: number | null; unit: string; cmd: string | null; scale?: number; hint?: string; digits?: number; min?: number; max?: number; dis?: string }) {
   const shown = value === null ? '' : (value * scale).toFixed(digits);
   const [txt, setTxt] = useState(shown);
   const [edit, setEdit] = useState(false);
@@ -146,7 +171,7 @@ function Fld({ value, unit: u, cmd, scale = 1, hint, digits = 3, max = Infinity,
   const stepBy = (dir: number, big: boolean) => {
     const cur = num(txt);
     if (off || !isFinite(cur)) return;
-    const nv = Math.min(max * scale, Math.max(0, +(cur + dir * Math.pow(10, -digits) * (big ? 10 : 1)).toFixed(digits)));
+    const nv = Math.min(max * scale, Math.max(min * scale, +(cur + dir * Math.pow(10, -digits) * (big ? 10 : 1)).toFixed(digits)));
     setTxt(nv.toFixed(digits));
     clearTimeout(tmr.current);
     tmr.current = window.setTimeout(() => put(nv), 250);
@@ -163,7 +188,7 @@ function Fld({ value, unit: u, cmd, scale = 1, hint, digits = 3, max = Infinity,
           if (e.key !== 'Enter' || !cmd) return;
           const v = numIn(txt, u);
           if (!isFinite(v)) { showToast(`Not a number: ${txt}. Type a value in ${u}.`, 4000, { kind: 'error' }); return; }
-          if (v < 0 || v / scale > max) { showToast(`Out of range: 0 to ${+(max * scale).toFixed(3)} ${u}.`, 4000, { kind: 'error' }); return; }
+          if (v / scale < min * (1 - 1e-9) || v / scale > max * (1 + 1e-9)) { showToast(`Out of range: ${+(min * scale).toFixed(3)} to ${+(max * scale).toFixed(3)} ${u}.`, 4000, { kind: 'error' }); return; }
           put(v); (e.target as HTMLInputElement).blur();
         }} />
       <u>{u}</u>
@@ -224,7 +249,7 @@ function ToolBtns() {
     <>
       <button class={`tbn ${trigState.value !== 'off' ? 'on' : ''}`} data-prio="6" title="Trigger settings" onClick={() => { showTrigger(); }}><Ico n="cursor" />Trigger<b>{trigLabel()}</b></button>
       <button class={`tbn ${monOpen.value ? 'on' : ''}`} data-prio="6" title={titleOf('view.monitor')} aria-pressed={monOpen.value} onClick={() => runCommand('view.monitor')}><Ico n="monitor" /><span class="monl">Monitor</span></button>
-      <button class="tbn ic" data-prio="6" title={titleOf('file.export')} disabled={activeTab.value === 0} onClick={() => runCommand('file.export')}><Ico n="download" /></button>
+      <button class="tbn" data-prio="6" title={titleOf('file.export')} disabled={activeTab.value === 0} onClick={() => runCommand('file.export')}><Ico n="download" />Export</button>
       <button class="tbn" data-prio="6" title={titleOf('settings')} onClick={() => (settingsPage.value = 'Output')}><Ico n="setup" />Settings</button>
     </>
   );
@@ -257,44 +282,96 @@ function RecGroup() {
       <button class="go" disabled={!l && !on} title={titleOf('rec.toggle')} onClick={() => (on ? stopRecording() : startRecording())}>
         <Ico n="rec" />{on ? `Stop ${hms(secs)}` : 'Record'}{hotkeyOf('rec.toggle') && <kbd>{hotkeyOf('rec.toggle')}</kbd>}
       </button>
+      {!on && <RecMore />}
     </div>
   );
 }
 
 
-function LeftPane({ head, stats, winLabel, onJump }: { head?: ComponentChildren; stats: ReturnType<typeof windowCols>['stats'] | null; winLabel: string; onJump: (t: number) => void }) {
-  const u = unit.value, r = readout.value, l = link.value, nd = !l;
-  const ch = (c: string, n: string, v: string, off = false) => (
-    <div class={`ch ${off ? 'off' : ''}`} key={n}><i class="sw" style={`background:${c}`}></i><span>{n}</span><span class="v">{v}</span><span class="eye">{off ? 'Hidden' : 'Shown'}</span></div>
-  );
-  const cv = nd ? ['-', '-', '-'] : [readText(r.amps, 'A', 3, readAvg.value, r.fine), voltText(r.volts), wattText(r.watts, 4, r.fine)];
-  const where = l ? (l.kind === 'demo' ? 'Demo, no unit' : l.kind === 'device' ? `Served by the unit · ${l.where}` : `Ethernet · ${u.address || l.where}`) : '';
-  return (
-    <div class="lib">{head}<div class="lbody">
-      <div class="sec"><h3>Instrument<span class="r"><span class="pill sm"><i class={nd ? 'off' : ''}></i>{nd ? 'Not connected' : 'Connected'}</span></span></h3>
-        {nd
-          ? <div class="devcard"><span class="nm">No instrument</span><span></span><span class="sub">{linkError.value ?? 'Connecting'}</span></div>
-          : <div class="devcard"><span class="nm">{u.model || 'PowerAnalyzer'}{u.serial ? ` ${u.serial}` : ''}</span><span></span>
-            <span class="sub">{where}</span><span class="sub"></span>
-            <span class="sub">{u.firmware ? `Firmware ${u.firmware}` : ''}</span><span class="sub"></span></div>}
-      </div>
+interface SecCtx { stats: ReturnType<typeof windowCols>['stats'] | null; winLabel: string; onJump: (t: number) => void }
 
-      <Fold id="device" name="Device" sum={dutSum()} open={false}><DutSection /></Fold>
-      <Fold id="relays" name="Relays" sum={u.output === null ? '-' : u.output ? 'Output closed' : 'Output open'}>
+function InstSection({ card = false }: { card?: boolean }) {
+  const u = unit.value, l = link.value, nd = !l;
+  const where = l ? (l.kind === 'demo' ? 'Demo, no unit' : l.kind === 'device' ? `Served by the unit · ${l.where}` : `Ethernet · ${u.address || l.where}`) : '';
+  if (card) return <div class="kcard"><h4 class="nm">{nd ? 'No instrument' : `${u.model || 'PowerAnalyzer'} ${u.serial ?? ''}`}<span class={nd ? '' : 'okt'}>{nd ? 'Not connected' : 'Connected'}</span></h4><div class="kv"><span>Link</span><b>{nd ? linkError.value ?? 'Connecting' : where}</b><span>Firmware</span><b>{u.firmware || '-'}</b></div></div>;
+  return (
+    <div class="sec"><h3>Instrument<span class="r"><span class="pill sm"><i class={nd ? 'off' : ''}></i>{nd ? 'Not connected' : 'Connected'}</span></span></h3>
+      {nd
+        ? <div class="devcard"><span class="nm">No instrument</span><span></span><span class="sub">{linkError.value ?? 'Connecting'}</span></div>
+        : <div class="devcard"><span class="nm">{u.model || 'PowerAnalyzer'}{u.serial ? ` ${u.serial}` : ''}</span><span></span>
+          <span class="sub">{where}</span><span class="sub"></span>
+          <span class="sub">{u.firmware ? `Firmware ${u.firmware}` : ''}</span><span class="sub"></span></div>}
+    </div>
+  );
+}
+
+/** One section, in whichever pane the layout puts it (`col` null: the bottom dock). */
+function Section({ id, col, c }: { id: SecId; col: 'left' | 'right' | null; c: SecCtx }) {
+  const u = unit.value, of = tabs.value.some(t => t.id === activeTab.value) ? activeTab.value : 0;
+  switch (id) {
+    case 'instrument': return <InstSection />;
+    case 'device': return <Fold id="device" name="Device" sum={dutSum()} open={false}><DutSection /></Fold>;
+    case 'relays': return <Fold id="relays" name="Relays" sum={u.output === null ? '-' : u.output ? 'Output closed' : 'Output open'}>
       <RelayRows />
-      </Fold>
-      <Fold id="range" name="Auto-range" sum={rangeText()} open={false}>
+      </Fold>;
+    case 'range': return <Fold id="range" name="Auto-range" sum={rangeText()} open={false}>
       <div class="sec"><h3>Auto-range</h3>
-        <div class="frow" title={noSet('ARANGE')}><span>Switching</span><div class="seg sm">
-          <button class={ext.value['CURR:RANG:MODE'] === 'SOFT' ? 'on' : ''} disabled={!!noSet('ARANGE')} onClick={() => void send('CURR:RANG:MODE SOFT')}>Software</button>
-          <button class={ext.value['CURR:RANG:MODE'] === 'HARD' ? 'on' : ''} disabled={!!noSet('ARANGE')} onClick={() => void send('CURR:RANG:MODE HARD')}>Hardware</button></div></div>
-        <div class="frow"><span>LOW up to</span><Fld value={extNum('CURR:RANG:LOW')} unit="µA" scale={1e6} digits={0} cmd="CURR:RANG:LOW" dis={noSet('ARANGE')} hint="-" /></div>
-        <div class="frow"><span>MID up to</span><Fld value={extNum('CURR:RANG:MID')} unit="mA" scale={1e3} digits={0} cmd="CURR:RANG:MID" dis={noSet('ARANGE')} hint="-" /></div>
+        <div class="frow"><span>LOW up to</span><Fld value={extNum('CURR:RANG:LOW')} unit="µA" scale={1e6} digits={0} min={rangeEnds.value.low[0]} max={rangeEnds.value.low[1]} cmd="CURR:RANG:LOW" dis={noSet('ARANGE')} hint="-" /></div>
+        <div class="frow"><span>MID up to</span><Fld value={extNum('CURR:RANG:MID')} unit="mA" scale={1e3} digits={0} min={rangeEnds.value.mid[0]} max={rangeEnds.value.mid[1]} cmd="CURR:RANG:MID" dis={noSet('ARANGE')} hint="-" /></div>
       </div>
-      </Fold>
-      <Fold id="port" name="Logic pins" sum={digPort.value ? digPort.value.on ? 'On' : 'Off' : pinLevels.value ? `${PIN_COUNT} in` : 'No data yet'} open={false}><PortSection /></Fold>
-      {readoutLayout.value === 'B' && <ProtPanel sec />}
-      <LeftTabs stats={stats} winLabel={winLabel} onJump={onJump} />
+      </Fold>;
+    case 'port': return <Fold id="port" name="Logic pins" sum={digPort.value ? digPort.value.on ? 'On' : 'Off' : pinLevels.value ? `${PIN_COUNT} in` : 'No data yet'} open={false}><PortSection /></Fold>;
+    case 'stats': return <LeftTabs stats={c.stats} winLabel={c.winLabel} onJump={c.onJump} />;
+    case 'selections': return <SelPanel shown={of} />;
+    case 'readings': return <ReadingsPanel stats={c.stats} winLabel={c.winLabel} />;
+    case 'totals': return <TotalsPanel />;
+    case 'battlife': return <BatteryPanel shown={of} />;
+    case 'prot': return <ProtPanel sec={col === 'left'} />;
+    case 'pulses': return <PulsesPanel side />;
+  }
+}
+
+/** What a side tab holds. */
+function SideBody({ t, c }: { t: SideTab; c: SecCtx }) {
+  const u = unit.value, cap = tabs.value.find(x => x.id === activeTab.value) ?? null, of = cap?.id ?? 0, nd = !link.value, s = c.stats;
+  switch (t) {
+    case 'Output': return <RelayRows />;
+    case 'Ranges': {
+      const lo = extNum('CURR:RANG:LOW'), mid = extNum('CURR:RANG:MID'), at = (v: number | null, d: number) => Math.min(95, Math.max(5, (Math.log10(v && v > 0 ? v : d) + 6) / 6.477 * 100)), a = at(lo, 4e-4), b = at(mid, 4e-2);
+      return <>
+        <div class="kcard"><h4>Range<span>{nd ? '-' : u.rangeAuto === false ? 'Fixed' : 'Auto'}</span></h4>
+          <div class="krng">{RANGES.map((n, i) => <i key={n} class={!nd && readout.value.range === i ? 'now' : ''} style={`flex:${[a, b - a, 100 - b][i]};background:var(--range-${['low', 'mid', 'high'][i]})`}>{n}</i>)}</div>
+          <div class="kends"><span>1 µA</span><span style={`left:${a}%`}>{lo ? eng(lo, 'A', 3).replace(/\.0+(?= )/, '') : ''}</span><span style={`left:${b}%`}>{mid ? eng(mid, 'A', 3).replace(/\.0+(?= )/, '') : ''}</span><span>3 A</span></div></div>
+        <div class="frow"><span>LOW up to</span><Fld value={lo} unit="µA" scale={1e6} digits={0} min={rangeEnds.value.low[0]} max={rangeEnds.value.low[1]} cmd="CURR:RANG:LOW" dis={noSet('ARANGE')} hint="-" /></div>
+        <div class="frow"><span>MID up to</span><Fld value={mid} unit="mA" scale={1e3} digits={0} min={rangeEnds.value.mid[0]} max={rangeEnds.value.mid[1]} cmd="CURR:RANG:MID" dis={noSet('ARANGE')} hint="-" /></div></>;
+    }
+    case 'Limits': {
+      const fl = faultList.value, v = nd || !s ? NaN : s.v[2], a = nd || !s ? NaN : s.a[2], lim = u.limitA ? u.limitA : extNum('CURR:PROT');
+      const bar = (n: string, x: number, of: number | null, unitOf: 'V' | 'A', c: string, lab: string) => { const p = of ? Math.min(100, Math.max(0, x / of * 100)) : 0; return <div class="kmeter"><div><span>{n}</span><b>{isFinite(x) ? readText(x, unitOf, 4, undefined, s?.fine) : '-'}</b></div><i><em style={`width:${isFinite(p) ? p : 0}%;background:${p >= 98 ? 'var(--danger)' : c}`} /></i><small>{of ? `${lab} ${eng(of, unitOf, 4)}` : 'No limit'}</small></div>; };
+      return <><div class="kcard"><h4>Highest, last {c.winLabel}<span class={nd ? '' : fl.length ? 'err' : 'okt'}>{nd ? '-' : fl.length ? fl.map(f => `${f.name}, ${f.code}`).join(', ') : u.faults === null ? '-' : 'No faults'}</span></h4>
+        {bar('Voltage', v, u.ovp, 'V', 'var(--tr1)', 'Trip')}{bar('Current', a, lim, 'A', 'var(--tr2)', u.limitA ? 'Limit' : 'Trip')}</div><ProtPanel rows /></>;
+    }
+    case 'Unit': return <><InstSection card /><DutSection /></>;
+    case 'Statistics': return <StatsTab stats={c.stats} winLabel={c.winLabel} />;
+    case 'Trigger': return <TrigTab />;
+    case 'Port': return <PortPanel />;
+    case 'Events': return <EventsTab onJump={c.onJump} />;
+    case 'Pins': return <PortSection />;
+    case 'Record': return cap ? <ReviewPanels tab={cap} bare /> : null;
+    case 'Pulses': return <PulsesPanel side />;
+    case 'Battery': return <BatteryPanel shown={of} />;
+    case 'Active/Sleep': return <BatteryPanel shown={of} hand />;
+    case 'Totals': return <TotalsPanel />;
+    case 'Readings': return <ReadingsPanel stats={c.stats} winLabel={c.winLabel} />;
+    default: return <SelPanel shown={of} />;
+  }
+}
+
+function LeftPane({ head, buttons, stats, winLabel, onJump }: { head?: ComponentChildren; buttons?: ComponentChildren } & SecCtx) {
+  if (!arranging.value) return <div class="lib tabbed">{head}<SideTabs right={false} buttons={buttons} body={t => <SideBody t={t} c={{ stats, winLabel, onJump }} />} /></div>;
+  return (
+    <div class="lib">{head}<div class="lbody" data-zone="left">
+      <Column col="left" part={id => <Section id={id} col="left" c={{ stats, winLabel, onJump }} />} />
     </div></div>
   );
 }
@@ -306,38 +383,46 @@ function dutSum() {
   return l || 'No limits';
 }
 
-function RightPane({ stats, winLabel, head }: { stats: ReturnType<typeof windowCols>['stats'] | null; winLabel: string; head?: ComponentChildren }) {
+function ReadingsPanel({ stats, winLabel }: { stats: SecCtx['stats']; winLabel: string }) {
   const r = readout.value, u = unit.value, nd = !link.value;
-  if (readoutLayout.value === 'B') return <InstPanel stats={stats} head={head} winLabel={winLabel} totals={<><RefPanel shown={0} /><BatteryRun meanA={stats?.a[0] ?? NaN} /><SelPanel shown={0} /><TotalsPanel /><BatteryPanel shown={0} /></>} />;
-  const big = readoutLayout.value === 'A' || readoutLayout.value === 'C' ? null : true;
+  if (readoutLayout.value === 'C') return null;
+  const big = readoutLayout.value === 'A' ? null : true;
   const [vn, vu] = nd ? ['-', ''] : voltParts(r.volts);
   const [an, au] = nd ? ['-', ''] : readParts(r.amps, 'A', 3, readAvg.value, r.fine);
   const [pn, pu] = nd ? ['-', ''] : wattParts(r.watts, 4, r.fine);
   const s = stats, f = (v: number, q: Quantity, d: number) => (nd || !s || !isFinite(v) ? '-' : readText(v, q, d, undefined, s.fine));
   return (
-    <div class="side">{head}<div class="sbody">
-      <RefPanel shown={0} />
-      <BatteryRun meanA={s?.a[0] ?? NaN} />
-      <SelPanel shown={0} />
-      {readoutLayout.value !== 'C' && <div class="panel"><h2>Readings<span class="r"><span class={`dot ${nd || !u.output ? 'off' : ''}`}></span>{nd ? 'No instrument' : u.output ? 'Live' : 'Output off'}</span></h2>
-        {big && <><div class="insp-read">
-          <div class="stat"><small>Voltage</small><div class="big">{vn}{vu && <u>{vu}</u>}</div><div class="sub">Set {v4(u.setV) || '-'}</div></div>
-          <div class="stat"><small>Current</small><div class="big">{an}{au && <u>{au}</u>}</div><div class="sub">Limit {u.limitA === null ? '-' : u.limitA === 0 ? 'not set' : eng(u.limitA, 'A', 3)}</div></div>
-          <div class="stat"><small>Power</small><div class="big">{pn}{pu && <u>{pu}</u>}</div><div class="sub">Range {RANGES[r.range] ?? '-'}</div></div>
-        </div>
-        <div style="height:12px"></div></>}
-        <table class="meas"><tbody>
-          <tr><th>Last {winLabel}</th><th>Mean</th><th>Min</th><th>Max</th></tr>
-          <tr><td><i class="sw" style="background:var(--tr2)"></i>I</td><td>{f(s?.a[0] ?? NaN, 'A', 4)}</td><td>{f(s?.a[1] ?? NaN, 'A', 3)}</td><td>{f(s?.a[2] ?? NaN, 'A', 4)}</td></tr>
-          <tr><td><i class="sw" style="background:var(--tr1)"></i>V</td><td>{f(s?.v[0] ?? NaN, 'V', 5)}</td><td>{f(s?.v[1] ?? NaN, 'V', 5)}</td><td>{f(s?.v[2] ?? NaN, 'V', 5)}</td></tr>
-          <tr><td><i class="sw" style="background:var(--tr3)"></i>P</td><td>{f(s?.p[0] ?? NaN, 'W', 4)}</td><td>{f(s?.p[1] ?? NaN, 'W', 3)}</td><td>{f(s?.p[2] ?? NaN, 'W', 4)}</td></tr>
-        </tbody></table>
-      </div>}
-      <TotalsPanel />
-      <BatteryPanel shown={0} />
-      <ProtPanel />
-    </div></div>
+    <div class="panel"><h2>Readings<span class="r"><span class={`dot ${nd || !u.output ? 'off' : ''}`}></span>{nd ? 'No instrument' : u.output ? 'Live' : 'Output off'}</span></h2>
+      {big && <><div class="insp-read">
+        <div class="stat"><small>Voltage</small><div class="big">{vn}{vu && <u>{vu}</u>}</div><div class="sub">Set {v4(u.setV) || '-'}</div></div>
+        <div class="stat"><small>Current</small><div class="big">{an}{au && <u>{au}</u>}</div><div class="sub">Limit {u.limitA === null ? '-' : u.limitA === 0 ? 'not set' : eng(u.limitA, 'A', 3)}</div></div>
+        <div class="stat"><small>Power</small><div class="big">{pn}{pu && <u>{pu}</u>}</div><div class="sub">Range {RANGES[r.range] ?? '-'}</div></div>
+      </div>
+      <div style="height:12px"></div></>}
+      <table class="meas"><tbody>
+        <tr><th>Last {winLabel}</th><th>Mean</th><th>Min</th><th>Max</th></tr>
+        <tr><td><i class="sw" style="background:var(--tr2)"></i>I</td><td>{f(s?.a[0] ?? NaN, 'A', 4)}</td><td>{f(s?.a[1] ?? NaN, 'A', 3)}</td><td>{f(s?.a[2] ?? NaN, 'A', 4)}</td></tr>
+        <tr><td><i class="sw" style="background:var(--tr1)"></i>V</td><td>{f(s?.v[0] ?? NaN, 'V', 5)}</td><td>{f(s?.v[1] ?? NaN, 'V', 5)}</td><td>{f(s?.v[2] ?? NaN, 'V', 5)}</td></tr>
+        <tr><td><i class="sw" style="background:var(--tr3)"></i>P</td><td>{f(s?.p[0] ?? NaN, 'W', 4)}</td><td>{f(s?.p[1] ?? NaN, 'W', 3)}</td><td>{f(s?.p[2] ?? NaN, 'W', 4)}</td></tr>
+      </tbody></table>
+    </div>
   );
+}
+
+/** Over the tabs of the right pane, while there is something: references and a battery that runs. */
+const RightOver = ({ meanA }: { meanA: number }) => <div class="sover"><RefPanel shown={tabs.value.some(t => t.id === activeTab.value) ? activeTab.value : 0} /><BatteryRun meanA={meanA} /></div>;
+function RightPane({ stats, winLabel, head, buttons, onJump }: { head?: ComponentChildren; buttons?: ComponentChildren } & SecCtx) {
+  if (!arranging.value && readoutLayout.value !== 'B') return <div class="side tabbed">{head}<SideTabs right buttons={buttons} over={<RightOver meanA={stats?.a[0] ?? NaN} />} body={t => <SideBody t={t} c={{ stats, winLabel, onJump }} />} /></div>;
+  const own = <><RefPanel shown={0} /><BatteryRun meanA={stats?.a[0] ?? NaN} /><Column col="right" part={id => <Section id={id} col="right" c={{ stats, winLabel, onJump }} />} /></>;
+  if (readoutLayout.value === 'B') return <InstPanel stats={stats} head={head} winLabel={winLabel} totals={<div class="zonebox" data-zone="right">{own}</div>} />;
+  return <div class="side">{head}<div class="sbody" data-zone="right">{own}</div></div>;
+}
+
+/** Under a recording's panels: the sections moved to the right pane, and Protection. */
+function ReviewMore({ c }: { c: SecCtx }) {
+  if (arranging.value) return <div class="zonebox" data-zone="right"><Column col="right" part={() => null} /></div>;
+  const ids = columnIds('right').filter(id => id === 'prot' || homeOf(id, readoutLayout.value) === 'left');
+  return <>{ids.map(id => homeOf(id, readoutLayout.value) === 'right' ? <Section key={id} id={id} col="right" c={c} /> : <div key={id} class="lsec"><Section id={id} col="right" c={c} /></div>)}</>;
 }
 
 function TotalsPanel() {
@@ -348,29 +433,22 @@ function TotalsPanel() {
   const r = held?.r ?? readout.value;
   const [qn, qu] = nd ? ['-', ''] : partsQ(r.coulombs, sigFigs.value);
   const [en, eu] = nd ? ['-', ''] : partsE(r.joules, sigFigs.value);
-  const bd = battDays();
   const run = ((held?.at ?? Date.now()) - totalsSince.value) / 1000;
   return (
     <div class="panel"><h2>Totals<span class="r">{nd ? '' : held ? `held at ${new Date(held.at).toTimeString().slice(0, 8)}` : faultLive.value ? 'stopped by the fault' : `since ${new Date(totalsSince.value).toTimeString().slice(0, 8)}`}</span></h2>
-      <div class="big2">
-        <div class="stat" style="padding-left:0"><small>Charge</small><div class="big">{qn}{qu && <u>{qu}</u>}</div></div>
-        <div class="stat"><small>Energy</small><div class="big">{en}{eu && <u>{eu}</u>}</div></div>
-      </div>
-      <div class="kv" style="margin-top:10px">
-        <span>Run time</span><b>{nd ? '-' : hms(run)}</b>
-        <span>Battery life</span><b title={bd?.note || 'From the Battery life panel'}>{!bd ? '-' : bd.capped ? '> 100 years' : `${bd.days.toFixed(1)} days${bd.note ? ' to cut-off' : ''}`}</b>
-      </div>
+      <div class="kgrid"><div class="kcard"><h4>Charge</h4><Fig v={`${qn} ${qu}`.trim()} cls="kmid xl" /></div><div class="kcard"><h4>Energy</h4><Fig v={`${en} ${eu}`.trim()} cls="kmid xl" /></div>
+        <div class="kcard"><h4>Mean current</h4><Fig v={nd || !(run > 0) ? '-' : readText(r.coulombs / run, 'A', 4)} /></div><div class="kcard"><h4>Run time</h4><Fig v={nd ? '-' : hms(run)} /></div></div>
       <div style="margin-top:12px;display:flex;gap:8px"><button class="btn2 sm" onClick={resetTotals}><Ico n="reset" />Reset</button><button class={`btn2 sm ${held ? 'on' : ''}`} aria-pressed={!!held} disabled={nd} onClick={() => setHeld(held ? null : { r: readout.value, at: Date.now() })}>{held ? 'Resume' : 'Hold'}</button></div>
     </div>
   );
 }
 
 /** Protection limits: in the right pane, or at the bottom of the left pane in readouts B. */
-function ProtPanel({ sec = false }: { sec?: boolean }) {
+function ProtPanel({ sec = false, rows = false }: { sec?: boolean; /** Only the settings. */ rows?: boolean }) {
   const u = unit.value, nd = !link.value;
   const fl = faultList.value, fault = fl.length ? fl.map(f => `${f.name}, ${f.code}`).join(', ') : null;
   const body = <>
-    {!sec && <div class="kv"><span>Faults</span>{nd ? <b>-</b> : fault ? <b class="err">{fault}</b> : u.faults === null ? <b>-</b> : <b class="ok">None</b>}</div>}
+    {!sec && !rows && <div class="kv"><span>Faults</span>{nd ? <b>-</b> : fault ? <b class="err">{fault}</b> : u.faults === null ? <b>-</b> : <b class="ok">None</b>}</div>}
     <div class="frow"><span>Over-voltage trip</span><Fld value={u.ovp} unit="V" cmd="VOLT:PROT" digits={3} /></div>
     <div class="frow"><span>Over-current trip</span><Fld value={extNum('CURR:PROT')} unit="mA" scale={1e3} digits={1} cmd="CURR:PROT" dis={noSet('PROT')} hint="-" /></div>
     <div class="frow"><span>Trip delay</span><Fld value={extNum('CURR:PROT:DEL')} unit="ms" scale={1e3} digits={0} cmd="CURR:PROT:DEL" dis={noSet('PROT')} hint="-" /></div>
@@ -378,6 +456,7 @@ function ProtPanel({ sec = false }: { sec?: boolean }) {
       onClick={() => void send(`OUTP:PROT:SHOR ${ext.value['OUTP:PROT:SHOR'] === '1' ? 'OFF' : 'ON'}`)}></button></div>
     <div class="frow"><span>LDO power limit</span><Fld value={extNum('POW:LIM')} unit="W" digits={1} cmd="POW:LIM" dis={noSet('PROT')} hint="-" /></div>
   </>;
+  if (rows) return body;
   return sec
     ? <div class="sec"><h3>Protection<span class="r"><span class="pill sm"><i class={nd ? 'off' : fault ? 'err' : ''}></i>{nd ? '-' : fault ?? 'No faults'}</span></span></h3>{body}</div>
     : <div class="panel prot"><h2>Protection</h2>{body}</div>;
@@ -405,11 +484,11 @@ function StatusBar() {
       <span title={l ? `Link to ${l.where}` : 'No instrument. Instrument > Connect.'}>Link <b>{kind}{l && viewOnly.value ? ', view only' : drivenElsewhere.value ? ', reading only' : ''}</b></span>
       <span title="Stream bytes per second">Stream <b class="fx" style="min-width:58px">{l ? `${(rt.bytes / 1e6).toFixed(2)} MB/s` : '-'}</b></span>
       <span class="opt" title="Rate of the live plot. The same at every zoom.">Live <b>{liveRate.value >= 1000 ? `${liveRate.value / 1000} k` : `${liveRate.value} `}SPS {liveAvg.value === 2 ? 'min/max' : liveAvg.value === 1 ? 'mean' : 'every point'}</b></span>
-      <span class="opt" title="Samples per second per channel in a recording">Record <b>400 kSPS</b></span>
+      <span class="opt" title="What a recording saves">Record <b>{recRate.value ? `${recRate.value >= 1000 ? `${recRate.value / 1000} k` : recRate.value} means/s` : '400 kSPS'}</b></span>
       <span class="opt" title="Live history held">Buffer <b class="fx" style="min-width:32px">{Math.round(bufferFill() * 100)} %</b></span>
       <span title={lossTip()}>Lost <b style={c.lost ? 'color:var(--danger)' : ''}>{c.lost}</b></span>
       <span title="Samples the unit skipped while setting the output voltage">Skipped <b style={c.drop ? 'color:var(--warn)' : ''}>{c.drop}</b></span>
-      <span class="opt" title="Range changes, zero and supply checks. Nothing lost.">Not measured <b>{c.blank}</b></span>
+      {gapsOn.value && <span class="opt" title="Range changes, zero and supply checks. Nothing lost.">Not measured <b>{c.blank}</b></span>}
       <span title="Current range now">Range <b class="fx" style="min-width:28px">{RANGES[r.range] ?? '-'}</b></span>
       <ZeroMark />
       {settling.value && <span title="5 s after a voltage step">Voltage <b style="color:var(--warn)">Settling</b></span>}
@@ -418,7 +497,7 @@ function StatusBar() {
         Faults <b>{!l ? '-' : nf ? <span class="pillc">{nf}</span> : 'none'}</b></button>
       <span class="opt" title="Screen frames per second">Render <b class="fx" style="min-width:42px">{Math.round(rt.fps)} fps</b></span>
       <span class="right"><span>{__PA_DEVICE__ ? 'Web app' : 'App'} {__PA_VERSION__}</span>
-        <button class="sbtn" title="Keyboard shortcuts" onClick={() => openDialog('keys')}>{hotkeyOf('help.keys') && <kbd>{hotkeyOf('help.keys')}</kbd>}help</button></span>
+        <button class="sbtn f1" title="Guide. F1 explains what the pointer is on." onClick={toggleGuide}><kbd>F1</kbd>help</button></span>
     </div>
   );
 }
@@ -426,13 +505,13 @@ function StatusBar() {
 /** Live cursors A and B in the legend: the span, and the mean current, mean power and charge over every row in it
  *  (each row the mean of its raw samples). Counted again four times a second, not per frame. */
 
-const showDockTab = (t: DockTab) => { dock.value = t; if (layout.value.dock.p === 'rail') fly.value = { k: 'dock', sec: t }; };
+const showDockTab = (t: DockTab) => { showDock(t); if (outs.value.dock) openPart('dock'); };
 
 /** What moves with the live plot: selections, the voltage line, pulse marks. Follows every frame. */
 function LiveMarks({ cv, at }: { cv: HTMLCanvasElement | null; at: { current: { t0: number; t1: number } | null } }) {
   frameTick.value;
   const t0 = at.current?.t0 ?? 0, t1 = at.current?.t1 ?? 0;
-  return <><SelLayer cv={cv} tab={0} t0={t0} t1={t1} /><MarkLayer cv={cv} tab={0} t0={t0} t1={t1} /><PlotVolt cv={cv} /><PlotMarks cv={cv} tab={0} t0={t0} t1={t1} /><FaultMark cv={cv} t0={t0} t1={t1} /></>;
+  return <><SelLayer cv={cv} tab={0} t0={t0} t1={t1} /><MarkLayer cv={cv} tab={0} t0={t0} t1={t1} /><PlotVolt cv={cv} /><PlotMarks cv={cv} tab={0} t0={t0} t1={t1} /><FaultMark cv={cv} t0={t0} t1={t1} /><PeakBars cv={cv} onWindow={(a, b) => { liveJump.value = { t1: b, w: b - a }; }} /></>;
 }
 
 /** The history strip shows when the tracks fit without scrolling beside it. */
@@ -441,7 +520,7 @@ const stripRoom = (need: number, h: number) => (stripOn = !h || need + STRIP_H <
 
 export function App() {
   const main = useRef<HTMLCanvasElement>(null);
-  const scales = useRef<{ key: string; s: Record<string, Steady> }>({ key: '', s: {} });
+  const scales = useRef<{ key: string; s: Record<string, AutoScale>; back: ReturnType<typeof windowCols> | null; at: number }>({ key: '', s: {}, back: null, at: 0 });
   const msize = useCanvasSize(main);
   // Track heights: the plot's own box, and the height the shown tracks need at their least size (scrolls when more)
   const plotEl = useRef<HTMLDivElement>(null);
@@ -450,7 +529,9 @@ export function App() {
   const rangeH = RANGE_PX[rangeSize.value];
   const fixedH = plotFixed(shownTr.length, rangeOn.value, true, rangeH), lowest = psize.h > 0 ? floorPx(psize.h, fixedH, shownTr.map(k => wt[k]), minPx.value) : minPx.value;
   const need = psize.h > 0 ? plotNeed(psize.h, fixedH, shownTr.map(k => wt[k]), lowest) : null;
-  const [hov, setHov] = useState<[number, number] | null>(null);
+  // The pointer draws the plot, not the page: as state it rendered the whole app again with every move.
+  const hover = useRef<[number, number] | null>(null), hoverDue = useRef(false);
+  const setHov = (at: [number, number] | null) => { hover.current = at; if (hoverDue.current) return; hoverDue.current = true; nextFrame(() => { hoverDue.current = false; paint.current(); }); };
   const heldT1 = useRef(0);
   const tip = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState<[number, number, number, number] | null>(null);
@@ -473,79 +554,86 @@ export function App() {
     start(target).then(ok => {
       if (!ok && named && named !== 'demo') void reconnect(named);
       if (link.value) { void refresh(); startPoll(); }
-      else if (!ok) showToast(`${(linkError.value ?? 'No link to the unit.').replace(/\.*$/, '.')} Instrument > Connect.`, 8000, { kind: 'error', action: { label: 'Connect', run: () => openDialog('connect') } });
     });
   }, []);
 
   // One draw per screen frame, from the rows the engine handed over this frame. The static layer is cached under a key
   // of everything it shows: while held, a pointer move only copies it and draws the crosshair (BetterSPICE baseCv).
   // The interface itself renders when a figure changes, 10 times a second, not with every frame.
+  const glide = useRef({ I: new Glide(), L: new Glide(), V: new Glide(), P: new Glide() });
   const paint = useRef<() => void>(() => {}), statAt = useRef<unknown>(null);
   paint.current = () => {
-    const cv = main.current, tick = frameTick.peek();
+    const cv = main.current, tick = frameTick.peek(), hov = hover.current;
     if (!cv) {   // another tab is in front: the figures in the header go on
-      if (hold.value || statAt.current === readout.peek()) return;
-      statAt.current = readout.peek();
+      if (hold.value || statAt.current === readTick.peek()) return;
+      statAt.current = readTick.peek();
       const e = viewS(), st = windowCols(e - win.value, e, 2).stats; setStats(st); winStats.value = st; return;
     }
     // Hold keeps the window where it was; a resize or the pointer still draws it again
-    const t1 = hold.value && heldT1.current ? heldT1.current : viewS();
+    // The following view moves by whole columns: a sample stays in its column, so a narrow peak is not redrawn another way each frame
+    const step = win.value / columns(cv), was = lastWin.current, on = hold.value && heldT1.current ? heldT1.current : 0;
+    // Held and moved at the same length: by whole columns from where it was, for the same reason.
+    const t1 = !on ? Math.floor(viewS() / step) * step : was && Math.abs((was.t1 - was.t0) / win.value - 1) < 1e-9 ? was.t1 + Math.round((on - was.t1) / step) * step : on;
     heldT1.current = t1;
     const cur = cursorMode.value ? liveCursors.value : null;
     // following: new rows every frame; held: the same rows, so the layer is drawn again twice a second at most
     const tr = tracks.value;
-    const key = [ownOn.value, clockOn.value, zoomRev.value, hold.value ? `h${t1}|${Math.floor(tick / 30)}` : `t${tick}`, liveRate.value, liveAvg.value, win.value, yKey.value, logI.value, cur?.[0], cur?.[1], fontTick.value, themeId.value, refKey(), tr.I, tr.V, tr.P, weights.value.I, weights.value.V, weights.value.P, minPx.value, rangeOn.value, rangeH, dock.value, checks.value.map(c => `${c.kind}${c.limit}`)].join('|');
-    if (plotCached(cv, key)) { renderTip(tip.current, hoverPlot(cv, hov?.[0], hov?.[1])); return; }
+    const gl = glide.current, key = [gl.I.moving || gl.L.moving || gl.V.moving || gl.P.moving ? tick : '', peakMode.value, ownOn.value, relaysOn.value, gapsOn.value, clockOn.value, zoomRev.value, hold.value ? `h${t1}|${Math.floor(tick / 30)}` : `t${tick}`, liveRate.value, liveAvg.value, win.value, yKey.value, logI.value, cur?.[0], cur?.[1], fontTick.value, themeId.value, refKey(), tr.I, tr.V, tr.P, weights.value.I, weights.value.V, weights.value.P, minPx.value, rangeOn.value, rangeH, dock.value, checks.value.map(c => `${c.kind}${c.limit}`)].join('|');
+    if (plotCached(cv, key)) { const s = lastWin.current; renderTip(tip.current, s ? withPulse(hoverPlot(cv, hov?.[0], hov?.[1]), 0, s.t0, s.t1, cv) : null); return; }
     const t0 = t1 - win.value, n = columns(cv);
     pointAt(hold.value && hov ? t0 + Math.min(1, Math.max(0, (hov[0] - PL) / (cv.clientWidth - PL - PR))) * win.value : null);
-    const w = plotCols(t0, t1, n, hold.value, !hold.value && statAt.current !== readout.peek());
-    if (statAt.current !== readout.peek()) { statAt.current = readout.peek(); const st = hold.value ? spanStats(t0, t1) : w.stats; setStats(st); winStats.value = st; }
+    const w = plotCols(t0, t1, n, hold.value, !hold.value && statAt.current !== readTick.peek());
+    if (statAt.current !== readTick.peek()) { statAt.current = readTick.peek(); const st = hold.value ? spanStats(t0, t1) : w.stats; setStats(st); winStats.value = st; }
     viewNow.live = [t0, t1];
+    noteLive(t0, t1);
     liveEdge(t0, hold.value);
     const rd = refsFor(0, t0, t1, n), lg = logI.value;
-    // The scale stays put while following; another window, a held view or a changed Y scale starts it afresh.
-    const sk = hold.value ? `h${t1}|${win.value}` : `f${win.value}|${yKey.value}|${logI.value}|${refKey()}|${link.value?.where}|${liveRate.value}|${liveAvg.value}`;
-    if (scales.current.key !== sk) scales.current = { key: sk, s: {} };
-    const still = (k: string, data: [number, number], want: [number, number]): [number, number] => {
-      const q = scales.current.s[k] = steady(scales.current.s[k] ?? null, data, want, performance.now() / 1000); return [q.lo, q.hi];
+    // One scale for the last seconds while following (state/autoscale.ts): read 8 times a second. Fit, a changed Y scale or another link starts it afresh.
+    const sk = `${yKey.value}|${logI.value}|${refKey()}|${link.value?.where}|${peakMode.value}`, sc = scales.current, live = !hold.value;
+    if (sc.key !== sk) scales.current = { key: sk, s: {}, back: null, at: 0 };
+    if (!live || win.value >= BACK) scales.current.back = null;
+    else if (!scales.current.back || performance.now() - scales.current.at > 120) scales.current = { ...scales.current, back: windowCols(Math.max(0, t1 - BACK), t1, 64, undefined, false), at: performance.now() };
+    const back = scales.current.back;
+    const still = (k: string, data: [number, number], want: [number, number]): [number, number] => (scales.current.s[k] ??= new AutoScale()).step(data, want, win.value, live);
+    const fit = (k: string, part: 'amps' | 'volts' | 'watts', none: [number, number]): [number, number] => {
+      const all = yScale.value[k as 'I'].mode === 'max' || peakMode.value === 'scale';
+      let sp = scaleSpan(w[part], w.gaps, all); if (all) { sp = withRaw(sp, (w.raw ?? w)[part]); if (back) sp = withRaw(sp, back[part]); }
+      const [a, b] = withRefs(rd, part, ...sp);
+      return isFinite(a) ? still(k, [a, b], fitScale(a, b, none, leastHeight(k as 'I', a, b, w.range, w.raw && w.raw[part] !== w[part] && !back ? SPS / liveRate.value : 1, readout.peek().volts), !all)) : none;
     };
-    const fit = (k: string, part: 'amps' | 'volts' | 'watts', lo: number, hi: number): [number, number] => {
-      const c = w[part];
-      let a = Infinity, b = -Infinity;
-      for (let i = 0; i < c.mn.length; i++) { if (c.mn[i] < a) a = c.mn[i]; if (c.mx[i] > b) b = c.mx[i]; }
-      [a, b] = withRefs(rd, part, a, b);
-      if (!isFinite(a)) return [lo, hi];
-      const pad = Math.max((b - a) * 0.25, Math.abs(b) * 1e-4, 1e-9);
-      return still(k, [a, b], [a - pad * 0.4, b + pad]);
-    };
-    const [vlo, vhi] = yRange(0, 'V', false, () => fit('V', 'volts', 0, 16));
-    const [plo, phi] = yRange(0, 'P', false, () => { const [a, b] = fit('P', 'watts', 0, 45); return [Math.min(0, a), b]; });
-    let [alo, ahi] = lg ? [0, 3] : yRange(0, 'I', false, () => fit('I', 'amps', 0, 3));
+    const [vlo, vhi] = yRange(0, 'V', false, () => fit('V', 'volts', NO_DATA.V));
+    let [plo, phi] = yRange(0, 'P', false, () => { const [a, b] = fit('P', 'watts', NO_DATA.P); return [Math.min(0, a), b]; });
+    let [alo, ahi] = lg ? [0, 3] : yRange(0, 'I', false, () => fit('I', 'amps', NO_DATA.I));
     // a check's limit line stays on the plot
     const lim = checkLevels(), lr = logWith(rd, logRange(w.amps));
     if (lg) [lr.min, lr.max] = yRange(0, 'I', true, () => { const d: [number, number] = [Math.log10(lr.min), Math.log10(lr.max)], q = still('L', d, d); return [10 ** q[0], 10 ** q[1]]; });
-    const fx = { I: isFixed('I', lg), V: isFixed('V'), P: isFixed('P') };
+    const fx = { I: isFixed('I', lg), V: isFixed('V') };
     if (!fx.I) for (const v of lim.a) { if (v > ahi) ahi = v * 1.08; if (v < alo) alo = v; lr.max = Math.max(lr.max, v * 1.3); }
     let vmin = vlo;
     if (!fx.V) for (const v of lim.v) if (v < vmin) vmin = v - (vhi - v) * 0.08;
-    yShown.I = lg ? [lr.min, lr.max] : [alo, ahi]; yShown.V = [vmin, vhi]; yShown.P = [plo, phi];
+    let vtop = vhi;
+    const tg = performance.now() / 1000;
+    if (lg) { const [a, b] = gl.L.step([Math.log10(lr.min), Math.log10(lr.max)], tg, win.value, fx.I); lr.min = 10 ** a; lr.max = 10 ** b; } else [alo, ahi] = gl.I.step([alo, ahi], tg, win.value, fx.I);
+    [vmin, vtop] = gl.V.step([vmin, vhi], tg, win.value, fx.V); [plo, phi] = gl.P.step([plo, phi], tg, win.value, isFixed('P'));
+    yShown.I = lg ? [lr.min, lr.max] : [alo, ahi]; yShown.V = [vmin, vtop]; yShown.P = [plo, phi];
     lastWin.current = { t0, t1, w }; (globalThis as { __paWin?: unknown }).__paWin = lastWin.current; // read by the page tests
     const ia = [{ c: css('--tr2'), cols: w.amps, name: 'I' }, ...refSeries(rd, 'amps')];
+    const peaks = (part: 'amps' | 'volts' | 'watts') => ({ raw: (w.raw ?? w)[part], means: !!w.raw && w.raw[part] !== w[part], mode: part === 'volts' ? 'labels' as const : peakMode.value, button: part !== 'volts', detail: (a: number, b: number, c: number) => windowCols(a, b, c, undefined, false)[part] });
     const info = drawPlot(cv, {
-      t0, t1, range: rangeOn.value ? w.range : undefined, rangeH, gaps: w.gaps, own: liveOwn, ownOff: !ownOn.value, now: clockOn.value ? clockText(liveClock.at(t1), 2) : `${t1.toFixed(2)} s`, xoff: t1, wall0: plotClock(0, t0), hover: hov?.[0], hoverY: hov?.[1],
+      t0, t1, range: rangeOn.value ? w.range : undefined, rangeAt: w.before ?? rangeBefore(t0), rangeH, gaps: shownGaps(w.gaps, gapsOn.value), own: liveOwn, ownOff: !ownOn.value, relays: liveRelays, relaysOff: !relaysOn.value, now: clockOn.value ? clockText(liveClock.at(t1), 2) : `${t1.toFixed(2)} s`, xoff: t1, wall0: plotClock(0, t0), hover: hov?.[0], hoverY: hov?.[1],
       cursors: cur ?? undefined, minPane: lowest,
       panes: [
         tr.I ? (logI.value
-          ? { unit: 'A', log: true, ...lr, edge: fx.I, h: weights.value.I, series: ia, label: 'CURRENT' }
-          : { unit: 'A', min: alo, max: ahi, edge: fx.I, h: weights.value.I, series: ia, label: 'CURRENT' }) : null,
-        tr.V ? { unit: 'V', min: vmin, max: vhi, edge: fx.V, h: weights.value.V, series: [{ c: css('--tr1'), cols: w.volts, name: 'V' }, ...refSeries(rd, 'volts')], label: 'VOLTAGE' } : null,
-        tr.P ? { unit: 'W', min: plo, max: phi, edge: fx.P, h: weights.value.P, series: [{ c: css('--tr3'), cols: w.watts, name: 'P' }, ...refSeries(rd, 'watts')], label: 'POWER' } : null,
+          ? { unit: 'A', log: true, ...lr, edge: true, peaks: peaks('amps'), h: weights.value.I, series: ia, label: 'CURRENT' }
+          : { unit: 'A', min: alo, max: ahi, edge: true, peaks: peaks('amps'), h: weights.value.I, series: ia, label: 'CURRENT' }) : null,
+        tr.V ? { unit: 'V', min: vmin, max: vtop, edge: true, peaks: peaks('volts'), h: weights.value.V, series: [{ c: css('--tr1'), cols: w.volts, name: 'V' }, ...refSeries(rd, 'volts')], label: 'VOLTAGE' } : null,
+        tr.P ? { unit: 'W', min: plo, max: phi, edge: true, peaks: peaks('watts'), h: weights.value.P, series: [{ c: css('--tr3'), cols: w.watts, name: 'P' }, ...refSeries(rd, 'watts')], label: 'POWER' } : null,
       ].filter((x): x is NonNullable<typeof x> => !!x),
     }, key);
-    renderTip(tip.current, info);
+    renderTip(tip.current, withPulse(info, 0, t0, t1, cv));
   };
   useEffect(() => effect(() => { frameTick.value; zoomRev.value; untracked(() => paint.current()); }), []);
-  useEffect(() => paint.current(), [ownOn.value, clockOn.value, win.value, liveRate.value, liveAvg.value, yKey.value, logI.value, hold.value, activeTab.value, msize, fontTick.value, hov, themeId.value, liveCursors.value, cursorMode.value, refList.value, tracks.value, weights.value, minPx.value, psize, rangeOn.value, rangeSize.value, dock.value, checks.value]);
+  useEffect(() => paint.current(), [peakMode.value, ownOn.value, relaysOn.value, gapsOn.value, clockOn.value, win.value, liveRate.value, liveAvg.value, yKey.value, logI.value, hold.value, activeTab.value, msize, fontTick.value, themeId.value, liveCursors.value, cursorMode.value, refList.value, tracks.value, weights.value, minPx.value, psize, rangeOn.value, rangeSize.value, dock.value, checks.value]);
 
 
   const r = readout.value, nd = !link.value;
@@ -570,12 +658,12 @@ export function App() {
   const onWheel = (e: WheelEvent) => {
     e.preventDefault();
     if (e.altKey) { (e.currentTarget as HTMLElement).scrollTop += e.deltaY; return; }   // tracks taller than the plot: Alt+wheel scrolls
-    const k = e.deltaY > 0 ? 1.25 : 0.8;
+    const k = wheelK(e.deltaY);
     if (!hold.value) { zoom(k); return; }
-    const g = plotGeo(e, e.currentTarget as HTMLElement), t1 = viewEnd(), w = win.value, tp = t1 - w + g.f * w;
-    let nw = clampWin(w * k);
-    if (nw < w && main.current) nw = Math.max(nw, Math.min(w, deepest(tp - g.f * nw, columns(main.current))));
-    holdAt(tp + (1 - g.f) * nw, nw);
+    const g = plotGeo(e, e.currentTarget as HTMLElement), w = win.value, t0 = viewEnd() - w;
+    let [a, b] = zoomAbout(t0, w, g.f, k, WIN_MIN, WIN_MAX);
+    if (b - a < w && main.current) [a, b] = zoomAbout(t0, w, g.f, k, Math.max(WIN_MIN, Math.min(w, deepest(a, columns(main.current)))), WIN_MAX);
+    holdAt(b, b - a);
   };
   const onDown = (e: PointerEvent) => {
     const el = e.currentTarget as HTMLElement, g0 = plotGeo(e, el);
@@ -593,7 +681,7 @@ export function App() {
     const snapA = snapper(0, t => { ends[0] = t; draw(); }), snapB = snapper(0, t => { ends[1] = t; draw(); });
     const mv = (m: PointerEvent) => {
       const g = plotGeo(m, el), was = moved;
-      if (Math.abs(g.x - g0.x) + Math.abs(g.y - g0.y) > 4) moved = true;
+      if (isDrag(g.x - g0.x, g.y - g0.y)) moved = true;
       if (!moved) return;
       if (pan) holdAt(t1 - (g.x - g0.x) / g.pw * w, w);
       else if (zoomBox) setBox([g0.x, g0.y, g.x, g.y]);
@@ -640,6 +728,7 @@ export function App() {
   useEffect(() => { const j = liveJump.value; if (j) { liveJump.value = null; if (!j.pan && Math.abs(j.w - win.value) < 1e-9) moveTo(j.t1); else holdAt(j.t1, j.w); } }, [liveJump.value]);
   useRaise();
   void outs.value;
+  const ph = phoneOn.value;
   const L = layout.value;
   const capTab = tabs.value.find(t => t.id === activeTab.value) ?? null;
   /** Cursors A and B of what is on screen: the live plot's, or the open capture's. */
@@ -653,48 +742,37 @@ export function App() {
   };
   const labOf = (of: 'shown' | 'ab' | 'auto') => labSpan(of, abNow(), capTab ? capTab.id : 0, capTab ? capTab.view : lastWin.current ? [lastWin.current.t0, lastWin.current.t1] : null);
   const labFollow = (of: 'shown' | 'ab' | 'auto') => !capTab && !hold.value && labOf(of)?.how === 'shown';
-  const dtab = (n: DockTab) => (
-    <span class={`dtab ${dock.value === n ? 'on' : ''}`} style="cursor:pointer" key={n} role="tab" aria-selected={dock.value === n}
-      onClick={() => { dock.value = n; }}>{n}{n === 'Faults' && faultList.value.length ? <span class="pillc">{faultList.value.length}</span> : null}</span>
+  const jumpSec = (t: number) => { if (capTab) jumpTo(t); else { activeTab.value = 0; moveTo(t + win.value / 2); } };
+  const secCtx = () => ({ stats, winLabel, onJump: jumpSec });
+  const panel = (t: string) => t.startsWith('sec:')
+    ? <div class="secdock"><div class="seccol"><Section id={t.slice(4) as SecId} col={null} c={secCtx()} /></div></div>
+    : t === 'Logic' ? <LogicPanel span={() => capTab ? capTab.view : lastWin.current ? [lastWin.current.t0, lastWin.current.t1] : null} tab={capTab} follow={!capTab && !hold.value} />
+    : t === 'Pulses' ? <PulsesPanel />
+    : t === 'Marks' ? <MarksPanel />
+    : t === 'Checks' ? <ChecksPanel />
+    : t === 'Trigger' ? <TriggerPanel />
+    : t === 'Captures' ? <CapturesPanel />
+    : t === 'Histogram' ? <HistogramPanel span={histSpan} tab={capTab} liveRun={!capTab && !hold.value && histOf.value === 'shown'} />
+    : t === 'Math' ? <MathPanel span={() => labOf('auto')} tab={capTab} follow={labFollow('auto')} />
+    : t === 'Measure' ? <MeasurePanel span={() => labOf(measOf.value)} tab={capTab} follow={labFollow(measOf.value)} />
+    : t === 'Spectrum' ? <SpectrumPanel span={() => labOf('auto')} tab={capTab} follow={labFollow('auto')} />
+    : t === 'Hardware' ? <HardwarePanel />
+    : t === 'Log' ? <LogPanel tab={activeTab.value} onJump={jumpTo} />
+    : t === 'Faults' ? <FaultsPanel />
+    : t === 'Activity' ? <ActivityPanel />
+    : <><Console /><AccessSide /></>;
+  const panelRight = (t: string) => t === 'Logic' ? logicRight() : t === 'Histogram' ? histRight(hasAB()) : t === 'Math' ? mathRight()
+    : t === 'Measure' ? measureRight(!!labOf('ab')) : t === 'Spectrum' ? spectrumRight() : t === 'Hardware' ? hardwareRight() : t === 'Faults' ? faultsRight() : null;
+  const pickDock = (n: string) => arr.value.groups.forEach((g, i) => { const t = g.find(x => tabName(x) === n); if (t) pickTab(i, t); });
+  const dockPanel = (btns: boolean | 'own') => (
+    <div class="dock">{btns === true && <Resizer k="dock" />}<DockGroups render={panel} right={panelRight} buttons={btns === 'own' ? <span class="dkb"><PopBtn part="dock" cls="" /></span> : btns ? <DockBtns k="dock" /> : null} /></div>
   );
-  const pickDock = (n: string) => { if (DOCK_TABS.includes(n as DockTab)) dock.value = n as DockTab; };
-  const dockPanel = (btns: boolean) => (
-    <div class="dock">{btns && <Resizer k="dock" />}<div class="dockhead" role="tablist">
-      {dtab('Pulses')}{dtab('Checks')}{dtab('Logic')}{dtab('Trigger')}{dtab('Captures')}{dtab('Histogram')}{dtab('Math')}{dtab('Measure')}{dtab('Spectrum')}{dtab('Hardware')}{dtab('Log')}
-      <span class="dsep"></span>
-      {dtab('Console')}{dtab('Faults')}{dtab('Activity')}
-      <span class="dright">{dock.value === 'Logic' && logicRight()}
-        {dock.value === 'Histogram' && histRight(hasAB())}
-        {dock.value === 'Math' && mathRight()}
-        {dock.value === 'Measure' && measureRight(!!labOf('ab'))}
-        {dock.value === 'Spectrum' && spectrumRight()}
-        {dock.value === 'Hardware' && hardwareRight()}
-        {dock.value === 'Faults' && faultsRight()}
-        {btns && <><span class="dsep2"></span><DockBtns k="dock" /></>}</span>
-    </div>
-      <div class="dockbody"><PanelBoundary name={dock.value}>
-        {dock.value === 'Logic' ? <LogicPanel span={() => capTab ? capTab.view : lastWin.current ? [lastWin.current.t0, lastWin.current.t1] : null} tab={capTab} follow={!capTab && !hold.value} />
-          : dock.value === 'Pulses' ? <PulsesPanel />
-          : dock.value === 'Checks' ? <ChecksPanel />
-          : dock.value === 'Trigger' ? <TriggerPanel />
-          : dock.value === 'Captures' ? <CapturesPanel />
-          : dock.value === 'Histogram' ? <HistogramPanel span={histSpan} tab={capTab} liveRun={!capTab && !hold.value && histOf.value === 'shown'} />
-          : dock.value === 'Math' ? <MathPanel span={() => labOf('auto')} tab={capTab} follow={labFollow('auto')} />
-          : dock.value === 'Measure' ? <MeasurePanel span={() => labOf(measOf.value)} tab={capTab} follow={labFollow(measOf.value)} />
-          : dock.value === 'Spectrum' ? <SpectrumPanel span={() => labOf('auto')} tab={capTab} follow={labFollow('auto')} />
-          : dock.value === 'Hardware' ? <HardwarePanel />
-          : dock.value === 'Log' ? <LogPanel tab={activeTab.value} onJump={jumpTo} />
-          : dock.value === 'Faults' ? <FaultsPanel />
-          : dock.value === 'Activity' ? <ActivityPanel />
-          : <><Console /><AccessSide /></>}
-      </PanelBoundary></div>
-    </div>
-  );
-  const LIB_SECS = ['Instrument', 'Source', 'Relays', 'Auto-range', 'Channels'];
-  const SIDE_SECS = ['Readings', 'Totals', 'Protection'];
-  const left = (k: 'dock' | 'out' | 'float') => <PanelBoundary name="Instrument pane"><LeftPane stats={stats} winLabel={winLabel} onJump={t => { if (capTab) jumpTo(t); else { activeTab.value = 0; moveTo(t + win.value / 2); } }} head={k === 'float' ? undefined : <>{k === 'dock' && <Resizer k="lib" />}<PHead k="lib" name="Instrument" out={k === 'out'} /></>} /></PanelBoundary>;
-  const rhead = (k: 'dock' | 'out' | 'float') => k === 'float' ? undefined : <>{k === 'dock' && <Resizer k="side" />}<PHead k="side" name="Readings" out={k === 'out'} /></>;
-  const right = (k: 'dock' | 'out' | 'float') => <PanelBoundary name="Readings pane">{capTab ? readoutLayout.value === 'B' ? <InstPanel stats={stats} head={rhead(k)} winLabel={winLabel} totals={<><ReviewPanels tab={capTab} /><ProtPanel /></>} /> : <ReviewRight tab={capTab} head={rhead(k)} more={<ProtPanel />} /> : <RightPane stats={stats} winLabel={winLabel} head={rhead(k)} />}</PanelBoundary>;
+  const LIB_SECS = sideNames(false);
+  const SIDE_SECS = readoutLayout.value !== 'B' ? sideNames(true) : ['Readings', ...(capTab ? reviewNames() : columnNames('right'))];
+  const DOCK_NAMES = arr.value.groups.flat().map(tabName);
+  const left = (k: 'dock' | 'out' | 'own') => <PanelBoundary name="Instrument pane"><LeftPane stats={stats} winLabel={winLabel} onJump={t => { if (capTab) jumpTo(t); else { activeTab.value = 0; moveTo(t + win.value / 2); } }} head={<>{k === 'dock' && <Resizer k="lib" />}{arranging.value && <PHead k="lib" name="Instrument" out={k === 'out'} own={k === 'own'} />}</>} buttons={<PBtns k="lib" out={k === 'out'} own={k === 'own'} />} /></PanelBoundary>;
+  const rhead = (k: 'dock' | 'out' | 'own') => <>{k === 'dock' && <Resizer k="side" />}<PHead k="side" name="Readings" out={k === 'out'} own={k === 'own'} /></>;
+  const right = (k: 'dock' | 'out' | 'own') => <PanelBoundary name="Readings pane">{readoutLayout.value !== 'B' && !arranging.value ? <RightPane stats={stats} winLabel={winLabel} head={k === 'dock' && <Resizer k="side" />} buttons={<PBtns k="side" out={k === 'out'} own={k === 'own'} />} onJump={jumpSec} /> : capTab ? readoutLayout.value === 'B' ? <InstPanel stats={stats} head={rhead(k)} winLabel={winLabel} totals={<><ReviewPanels tab={capTab} /><ReviewMore c={secCtx()} /></>} /> : <ReviewRight tab={capTab} head={rhead(k)} more={<ReviewMore c={secCtx()} />} /> : <RightPane stats={stats} winLabel={winLabel} head={rhead(k)} onJump={jumpSec} />}</PanelBoundary>;
   /** Log tab: move the plot so the time is in view. */
   const jumpTo = (t: number) => {
     if (!capTab) { const w = win.value; if (t < viewEnd() - w || t > viewEnd()) moveTo(t + w / 2); return; }
@@ -702,29 +780,33 @@ export function App() {
     if (t < a || t > b) { const na = Math.max(capTab.cap.t0, Math.min(t - w / 2, capTab.cap.t1 - w)); setView(capTab.id, [na, na + w]); }
   };
   const slot = (k: PanelKey, docked: ComponentChildren, railNames: string[], pick?: (n: string) => void) =>
-    L[k].p === 'dock' ? docked : L[k].p === 'rail' ? <Rail k={k} names={railNames} onPick={pick} /> : null;
+    placeOf(k) === 'dock' && !outs.value[k] ? docked : <Rail k={k} names={railNames} onPick={pick} />;
   return (
-    <div class="win"><div class="app" style={gridStyle()}>
+    <div class="win"><div class={`app ${ph ? 'ph' : ''}`} style={ph ? undefined : gridStyle()}>
       <MenuBar />
-      <OutPart part="bar" note={<div class="tool barout"><OutNote part="bar" /><span class="tool-gap"></span><ToolBtns /><RecGroup /></div>}>
+      {!ph && <OutPart part="bar" note={<div class="tool barout"><OutNote part="bar" /><span class="tool-gap"></span><ToolBtns /><RecGroup /></div>}>
         {readoutLayout.value === 'C' ? <InstBar stats={stats} rec={<RecGroup />} tools={<ToolBtns />} /> : <ToolBar />}
-      </OutPart>
-      {slot('lib', libMini.value ? <div class="lib mini"><MiniRail /></div> : left('dock'), LIB_SECS)}
+      </OutPart>}
+      {ph && <PhoneHead />}
+      {!ph && slot('lib', libMini.value && !arranging.value ? <div class="lib mini"><MiniRail /></div> : left('dock'), LIB_SECS, openSec)}
       <div class="canvas">
         <AgentBanner />
+        <LinkBanner />
         <DriverBanner />
         <DisturbedBanner />
         <FaultBanner />
         <TrigBanner />
+        <HiddenTray />
         <OutPart part="plot" note={<OutNote part="plot" />}>
         <div class="doctabs">
           <span class={`doctab ${activeTab.value === 0 ? 'on' : ''}`} onClick={() => (activeTab.value = 0)}><i class={`livedot ${nd ? 'off' : ''}`}></i>Live</span>
           {tabs.value.map(t => (
             <span key={t.id} class={`doctab ${activeTab.value === t.id ? 'on' : ''}`} onClick={() => (activeTab.value = t.id)} onContextMenu={e => openTabMenu(t.id, e as unknown as MouseEvent)} title={t.cap.name}>
-              {t.cap.name}<span class="x" onClick={e => { e.stopPropagation(); closeTab(t.id); }}>×</span>
+              {recName(t.cap.name)}<span class="x" onClick={e => { e.stopPropagation(); closeTab(t.id); }}>×</span>
             </span>
           ))}
           {seqOpen.value && <span class={`doctab ${activeTab.value === SEQ_TAB ? 'on' : ''}`} onClick={() => (activeTab.value = SEQ_TAB)}>Sequence<span class="x" onClick={e => { e.stopPropagation(); closeSequence(); }}>×</span></span>}
+          <BootDocTab />
           <button class="doctab add" title="Open recording" onClick={pickRecordings}>+</button>
           {activeTab.value === SEQ_TAB ? <span class="tright"><SeqTools /></span> : <span class="tright">
             <button class="dtool" title="Shorter window" onClick={() => zoomBy(0.5)}><Ico n="zin" /></button><button class="dtool" title="Longer window" onClick={() => zoomBy(2)}><Ico n="zout" /></button>
@@ -738,9 +820,10 @@ export function App() {
             <button class="dtool" title={capTab ? 'Whole recording' : 'Follow live'} aria-label="Fit" onClick={() => { if (capTab) setView(capTab.id, [capTab.cap.t0, capTab.cap.t1]); else hold.value = false; }}><Ico n="fit" /></button>
             
           </span>}
+          {ph && <PhonePlotBtn />}
           <PopBtn part="plot" cls="dtool popb" />
         </div>
-        <PanelBoundary name="Plot">{activeTab.value === SEQ_TAB ? <SequenceCenter /> : capTab ? <>{readoutLayout.value === 'A' && <ReadStrip stats={stats} />}<ReviewCenter tab={capTab} logI={logI.value} onLogI={() => (logI.value = !logI.value)} chip={<RecChip />} /></> :
+        <PanelBoundary name="Plot">{activeTab.value === BOOT_TAB ? <BootCenter /> : activeTab.value === SEQ_TAB ? <SequenceCenter /> : capTab ? <>{readoutLayout.value === 'A' && <ReadStrip stats={stats} />}<ReviewCenter tab={capTab} logI={logI.value} onLogI={() => (logI.value = !logI.value)} chip={<RecChip />} /></> :
         <div class="plotwrap">
           {readoutLayout.value === 'A' && <ReadStrip stats={stats} />}
           <div class="legend">{readoutLayout.value !== 'C' && <LivePause />}<RecChip />
@@ -751,7 +834,8 @@ export function App() {
               {logI.value && lastWin.current && (logRange(lastWin.current.w.amps).hidden || refsHidden(0)) && <span class="lg" style="color:var(--danger)" title="A log axis cannot show them. Turn Log I off.">Zero or below not shown</span>}
               <span class={`chip ${logI.value ? 'on' : ''}`} onClick={() => (logI.value = !logI.value)}>Log I</span>
               <ViewLists />
-              <WinButtons w={win.value} set={w => (win.value = clampWin(w))} />
+              <WinButtons w={win.value} set={setWindow} />
+              {cursorMode.value && liveCursors.value[0] !== null && liveCursors.value[1] !== null && <span class="chip" onClick={() => { const [a, b] = liveCursors.peek() as [number, number]; liveJump.value = { t1: Math.max(a, b), w: Math.abs(b - a), pan: true }; }}>A to B</span>}
             </span>
           </div>
           <div class="plot scroll" ref={plotEl} onWheel={onWheel as never} onPointerDown={onDown as never} onDblClick={() => { hold.value = false; }}
@@ -763,6 +847,7 @@ export function App() {
             <div class="wave-tip" ref={tip} style="display:none"></div>
             {coarse.value > 0 && <div class="wave-old" role="status">Raw samples gone. Shown: {span(coarse.value / SPS)} steps.</div>}
             {box && <div class="zoombox" style={`left:${Math.min(box[0], box[2])}px;top:${Math.min(box[1], box[3])}px;width:${Math.abs(box[2] - box[0])}px;height:${Math.abs(box[3] - box[1])}px`}></div>}
+            {need && <AxisHandles keys={shownTr} tops={paneTops(shownTr.map(k => wt[k]), need.ppw)} />}
             {need && shownTr.length > 1 && <TrackHandles ys={gapYs(shownTr.map(k => wt[k]), need.ppw)} keys={shownTr} ppw={need.ppw} />}
             </div>
           </div>
@@ -771,30 +856,32 @@ export function App() {
         </div>}</PanelBoundary>
         </OutPart>
       </div>
-      {slot('dock', dockPanel(true), DOCK_TABS, pickDock)}
-      {slot('side', right('dock'), SIDE_SECS)}
-      <StatusBar />
+      {ph && <Phone panel={panel} right={panelRight} section={id => <Section id={id} col={null} c={secCtx()} />} rec={<RecGroup />} status={<StatusBar />} stats={stats} />}
+      {!ph && slot('dock', dockPanel(true), DOCK_NAMES, pickDock)}
+      {!ph && slot('side', right('dock'), SIDE_SECS, openSec)}
+      {!ph && <StatusBar />}
     </div>
       <Flyout k="lib">{left('out')}</Flyout>
       <Flyout k="side">{right('out')}</Flyout>
       <Flyout k="dock">{dockPanel(false)}</Flyout>
-      <DropTargets />
       <input id="pa-open" type="file" accept=".pacap" multiple style="display:none" onChange={e => void openPicked(e.target as HTMLInputElement)} />
       <Settings />
       <SetWindow />
       <SafeCard />
       <UpdatePanel />
       <Dialogs />
-      {busyNote.value && <div class="busy-note" role="status" aria-live="polite"><i class="busy-spin" aria-hidden="true" />{busyNote.value}</div>}
+      <BusyNote />
       <TabMenu />
       <ReadMenu />
       <ArcRec />
       <Monitor />
       <Toasts />
+      <GuideHost />
       <NoticePanel />
-      <FloatWin k="lib" name="Instrument">{left('float')}</FloatWin>
-      <FloatWin k="side" name="Readings">{right('float')}</FloatWin>
-      <FloatWin k="dock" name={dock.value}>{dockPanel(false)}</FloatWin>
+      <DragLayer />
+      {outs.value.lib && <OutPart part="lib" note={null}>{left('own')}</OutPart>}
+      {outs.value.side && <OutPart part="side" note={null}>{right('own')}</OutPart>}
+      {outs.value.dock && <OutPart part="dock" note={null}>{dockPanel('own')}</OutPart>}
     </div>
   );
 }

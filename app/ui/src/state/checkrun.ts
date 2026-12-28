@@ -8,6 +8,7 @@ import { send, unit } from './unit';
 import { win } from './view';
 import { showToast } from './ui';
 import type { Measured } from './checkmath';
+import { noteOff } from './offcause';
 
 const KEY = 'pa.checkActs', NAMES: Act[] = ['sound', 'save', 'stop', 'off'];
 export const acts = signal<Acts>((() => { try { const v = JSON.parse(localStorage.getItem(KEY) || '{}'); return Object.fromEntries(NAMES.map(n => [n, v[n] === true])) as Acts; } catch { return NONE; } })());
@@ -49,7 +50,7 @@ export function look() {
   const todo = r.todo.filter(a => a !== 'stop' || rec.peek());
   if (!todo.length) return;
   const text = `${hooks.say(r.fails[0])}. ${todo.filter(a => a !== 'sound').map(a => DONE[a]).join('. ')}`.replace(/ $/, '');
-  if (todo.includes('off')) void send('OUTP OFF').then(ok => { if (!ok) addEvent('Output off for a failed check did not go through', true); });
+  if (todo.includes('off')) { noteOff('by a check'); void send('OUTP OFF').then(ok => { if (!ok) addEvent('Output off for a failed check did not go through', true); }); }
   if (todo.includes('stop')) void stopRecording();
   if (todo.includes('sound')) void beep();
   if (todo.includes('save')) {

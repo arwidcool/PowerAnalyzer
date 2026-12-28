@@ -1,7 +1,7 @@
 // The dialogs opened from menus and keys, one for one from the approved mockups: 05 Connect, 07 Calibrate,
 // 10 Export, plus About and Keyboard shortcuts. All use the Modal frame (focus, Tab trap, Enter, Esc).
 import { voltText } from './livevolt';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useState, useRef } from 'preact/hooks';
 import { copyText } from '@/state/clip';
 import { signal } from '@preact/signals';
 import { dialog, closeDialog, showToast, openDialog, activity, themeId } from '@/state/ui';
@@ -25,7 +25,6 @@ import { Firmware } from './Firmware';
 import { CurCalDialog } from './CurCal';
 import { zeroCurrent, canZero, zeroWhy, zeroBusy, twoZeros } from '@/state/zero';
 import { KeyEditor } from './KeyEditor';
-import { Guide } from './Guide';
 import { WhatsNew } from './WhatsNew';
 import { AgentAccess } from './AgentAccess';
 import { crashLog } from '@/state/reopen';
@@ -43,7 +42,6 @@ export function Dialogs() {
     case 'palette': return <Palette />;
     case 'about': return <About />;
     case 'keys': return <KeyEditor />;
-    case 'guide': return <Guide />;
     case 'news': return <WhatsNew />;
     case 'agents': return <AgentAccess />;
     case 'connect': return <Connect />;
@@ -245,7 +243,7 @@ function Connect() {
   return (
     <Dialog title="Connect" width={860} busy={busy} foot={<>
       <span class="fl">Output stays off on connect.</span>
-      <button class="btn2" disabled={busy || scan || !isDesktop()} title={isDesktop() ? undefined : 'Needs the desktop app.'} onClick={() => void rescan()}>{scan ? 'Scanning' : 'Scan again'}</button>
+      {isDesktop() && <button class="btn2" disabled={busy || scan} onClick={() => void rescan()}>{scan ? 'Scanning' : 'Scan again'}</button>}
       <button class="btn2" onClick={closeDialog} disabled={busy}>Cancel</button>
       <button class="btn2 pri" data-primary onClick={() => void go()} disabled={busy}>{busy ? 'Connecting' : 'Connect'}</button></>}>
       <div class="dlg-b" style="overflow:auto"><p class="lead">Units used before and found on this network.</p>
@@ -317,9 +315,9 @@ function Calibrate() {
     <Dialog title="Calibrate" width={900} foot={<>
       <span class="fl">{no ?? (unsaved ? 'Not saved yet.' : 'The output turns off at the end.')}</span>
       <button class="btn2" onClick={() => void stop()}>Stop</button>
-      <button class="btn2" disabled={!!no || !unsaved} onClick={async () => { if (await send('CAL:SAVE')) { await off(); closeDialog(); } }}>Save</button>
+      <button class="btn2" disabled={!!no || !unsaved} title={no || (unsaved ? undefined : 'Nothing to save.')} onClick={async () => { if (await send('CAL:SAVE')) { await off(); closeDialog(); } }}>Save</button>
       {waits ? <button class="btn2 pri" disabled={!!no || value === null} title={no} onClick={() => void give()}>Next point</button>
-        : <button class="btn2 pri" disabled={!!no || !ready || busy} title={no} onClick={() => void take()}>{busy ? 'Reading' : 'Take point'}</button>}</>}>
+        : <button class="btn2 pri" disabled={!!no || !ready || busy} title={no || (busy ? 'Reading.' : ready ? undefined : 'Not ready.')} onClick={() => void take()}>{busy ? 'Reading' : 'Take point'}</button>}</>}>
       <div class="dlg-b" style="display:grid;grid-template-columns:1fr 300px;gap:24px">
         <div><p class="lead">Current and voltage, with a reference meter in series with a load.</p>
           <div class="steps">
@@ -363,6 +361,8 @@ function Export() {
   const [ch, setCh] = useState({ Current: true, Voltage: true, Power: false, Range: true, Logic: false });
   const [top, setTop] = useState(csvHeadOn());
   const [busy, setBusy] = useState<string | null>(null);
+  const [share, setShare] = useState<number | null>(null);
+  const stop = useRef(false);
   if (!tab) return <Dialog title="Export" width={520} foot={<button class="btn2 pri" onClick={closeDialog}>Close</button>}><div class="dlg-b"><p class="lead">Open a recording first.</p></div></Dialog>;
   const cap = tab.cap;
   const cur = reviewCursors.value.id === tab.id ? reviewCursors.value.c : [null, null];
@@ -375,7 +375,7 @@ function Export() {
   const rows = cap.find(span[1] + 1e-12) - cap.find(span[0]);
   const why: Record<Fmt, string | null> = {
     pacap: !file ? `This tab holds no ${cap.means ? 'file' : 'raw samples'}.` : rng !== 'whole' ? `${cap.means ? 'This' : 'Raw'} export is the whole record.` : null,
-    csvAll: everySample ? null : 'Rows are blocks in this capture. Use CSV, averaged.',
+    csvAll: everySample ? null : 'Not for this recording.',
     csvAvg: blockMs > 0 ? null : 'Block length must be above 0 ms.',
     report: null,
   };
@@ -412,7 +412,7 @@ function Export() {
         const offs = readOff(cap.header?.outOff);
         const w = await textWriter(`${base}.csv`, (top ? csvSettings(cap.header && offs ? { ...cap.header, outOff: cutOff(offs, span[0] - cap.t0, span[1] - cap.t0) } : cap.header, SPS, per, span[1] - span[0]) : '') + cols.join(',') + '\n');
         if (!w) return;
-        setBusy('Writing');
+        setBusy('Writing'); setShare(0); stop.current = false;
         let out = '', n = 0, ln = '';
         const lines = lg ? lineCells(cap, span[0], span[1], per) : null;
         const i0 = cap.find(span[0]), i1 = cap.find(span[1] + 1e-12);
@@ -443,7 +443,10 @@ function Export() {
               ...(ch.Power ? [g ? '' : f(cap.p[i])] : []), ...(ch.Range ? [g || cap.range[i] < 0 ? '' : String(cap.range[i])] : []), ...(lines ? [ln] : []), String(g), ...(mc ? [mc.upTo(cap.t[i] + 1 / cap.rate)] : [])].join(',') + '\n';
             n++;
           }
-          if (out.length > 1 << 20) { await w.append(out); out = ''; setBusy(`Writing ${Math.round((i - i0) / Math.max(1, i1 - i0) * 100)} %`); await new Promise(r => setTimeout(r)); }
+          if (out.length > 1 << 20) { await w.append(out); out = ''; setShare((i - i0) / Math.max(1, i1 - i0)); await new Promise(r => setTimeout(r));
+            // Cancel: the browser saves nothing, the desktop app keeps the rows it has written
+            if (stop.current) { if (isDesktop()) await w.end(); showToast(isDesktop() ? 'Export cancelled. The file is not complete.' : 'Export cancelled.', 4000); return; }
+          }
         }
         if (per) flush();
         if (out) await w.append(out);
@@ -453,12 +456,13 @@ function Export() {
       }
     } catch (e) {
       showToast(`Export failed: ${(e as Error)?.message ?? e}`, 6000, { kind: 'error' });
-    } finally { setBusy(null); }
+    } finally { setBusy(null); setShare(null); }
   };
   return (
     <Dialog title="Export" width={780} busy={!!busy} foot={<>
       <span class="fl">Lost samples: {cnt(lost)}. Skipped: {cnt(skip)}.</span>
-      <button class="btn2" onClick={closeDialog} disabled={!!busy}>Cancel</button>
+      {share !== null && <><div class="calbar" role="progressbar" aria-label="Export" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(share * 100)}><i style={`width:${share * 100}%`}></i></div><b class="busy-pct">{Math.round(share * 100)} %</b></>}
+      <button class="btn2" onClick={() => { if (busy) stop.current = true; else closeDialog(); }} disabled={!!busy && share === null}>Cancel</button>
       <button class="btn2 pri" data-primary disabled={!!busy || !!why[fmt]} onClick={() => void run()}><Ico n="download" />{busy ?? 'Export'}</button></>}>
       <div class="dlg-b">
         <div class="lab" style="margin-bottom:8px">Format</div>
@@ -470,7 +474,7 @@ function Export() {
           {opt('report', 'Report, HTML', 'Whole record: plot, totals, checks, set-up.')}
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:16px">
-          <div><div class="lab" style="margin-bottom:8px">Range</div><div class="seg">
+          <div><div class="lab" style="margin-bottom:8px">Time</div><div class="seg">
             <button class={rng === 'whole' ? 'on' : ''} onClick={() => setRng('whole')}>Whole record</button>
             <button class={rng === 'shown' ? 'on' : ''} onClick={() => setRng('shown')}>Shown</button>
             <button class={rng === 'ab' ? 'on' : ''} disabled={!ab} title={ab ? undefined : 'Set cursors A and B first.'} onClick={() => setRng('ab')}>A to B</button></div></div>

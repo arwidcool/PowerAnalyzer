@@ -69,7 +69,48 @@ const NEAR_B: [f64; NEAR_N] = [
     71., 67., 63., 56., 50., 45., 36., 31., 26., 20., 15., 10., 5., 1., -3., -7., -10., -12., -12., -11., -9., -7., -6., -5., -4., -3., -3., -2., -2., -1.,
 ];
 
+/// A rise, firmware m185 on: the setpoint goes down first, and its way back starts with the change to the sample, so the ramp behind
+/// it is always in the same place. The shape with that ramp, by OUT+, for the raw LOW current it was measured at. Fitted on 65
+/// rises [V] 26.1071; on 32 it had not seen a fit of the other 37 left 145 of 709 uA (peak of 10 us, median).
+const UP_N: usize = 60;
+const UP_LOW: f64 = 22.0;
+/// The change comes so soon after the unit's mark of the start, points: 2.5 ms.
+const UP_SOON: u64 = 1000;
+const UP_V: [f64; 4] = [3., 5.5, 8.5, 12.5];
+#[rustfmt::skip]
+const UP_UA: [[f64; UP_N]; 4] = [
+    [199., 246., -70., -311., -442., -519., -480., -399., -285., -217., -169., -126., -109., -88., -97., -87., -73., -82., -80., -91., -87., -93., -94., -97., -94., -96., -83., -86., -78., -75., -56., -53., -44., -15., -22., -16., -12., 2., 5., 18., 26., 26., 32., 42., 13., 2., -10., -34., -34., -34., -33., -31., -24., -24., -43., -67., -71., -75., -69., -49.],
+    [276., 119., -231., -469., -628., -700., -659., -575., -486., -413., -355., -309., -272., -242., -222., -203., -183., -170., -149., -140., -117., -98., -98., -83., -65., -51., -45., -25., -13., -3., 12., 24., 37., 43., 47., 67., 75., 84., 93., 97., 110., 119., 124., 121., 110., 85., 77., 70., 65., 61., 64., 62., 67., 68., 41., 25., 20., 14., 14., 9.],
+    [287., 17., -328., -586., -760., -835., -807., -739., -659., -586., -532., -468., -422., -376., -335., -298., -255., -224., -180., -147., -106., -62., -50., -17., 17., 54., 60., 90., 116., 134., 149., 161., 180., 174., 188., 205., 213., 215., 219., 222., 229., 233., 230., 217., 207., 174., 164., 158., 141., 133., 131., 120., 119., 109., 74., 61., 51., 36., 26., 13.],
+    [162., -34., -294., -619., -780., -873., -891., -876., -775., -710., -690., -576., -545., -469., -422., -352., -251., -209., -134., -71., -14., 61., 101., 155., 208., 280., 301., 316., 371., 403., 428., 419., 451., 452., 473., 456., 452., 443., 421., 441., 422., 385., 367., 349., 307., 276., 248., 212., 172., 159., 136., 104., 90., 44., 7., -19., -44., -80., -103., -91.],
+];
+
+/// A rise from so low that the board itself draws under 20 uA: no way down first, MID comes at once, always 2 points before the
+/// unit's mark. The shape from 2 V, the ramp behind it included: from 1 V there are two different ones, not taken off. Fitted on 8
+/// rises of one record, checked on 9 of others [V] 26.1095.
+const ONCE_NEAR: u64 = 8;
+/// MID may be under its lower end for this long first, points: 0.1 ms. The time of the change is known all the same.
+const ONCE_DEAD: u64 = 40;
+const ONCE_LOW: Range<f64> = -5.0..25.0;
+const ONCE: Range<f64> = 1.7..2.9;
+#[rustfmt::skip]
+const ONCE_UA: [f64; UP_N] = [17., 29., -130., -331., -656., -782., -357., -257., -261., -89., 37., 33., 137., 110., 94., 145., 195., 241., 271., 299., 306., 301., 321., 339., 340., 338., 341., 333., 347., 359., 336., 352., 316., 333., 328., 327., 323., 325., 325., 319., 329., 325., 309., 316., 264., 238., 229., 206., 207., 173., 178., 154., 152., 137., 121., 92., 72., 82., 69., 71.];
+
+/// The way down before it, share of its depth by 20 points back from the change: the capacitor carries what the LDO gives less.
+const DIP: [f64; 12] = [1.0, 0.80, 0.64, 0.49, 0.36, 0.26, 0.17, 0.10, 0.05, 0.02, 0.01, 0.0];
+/// Its depth in LOW's current, uA, and how steady LOW must be ahead of the mark.
+const DEEP: Range<f64> = 15.0..110.0;
+const CALM: f64 = 12.0;
+/// LOW samples ahead of the mark.
+const AHEAD: usize = 120;
+
 struct Change {
+    /// A rise that the unit times: `UP_UA`, or `ONCE_UA` when it had no way down.
+    up: bool,
+    once: bool,
+    /// Its mark of the start, and the current LOW lost since then, uA. No depth: not known.
+    from: u64,
+    depth: Option<f64>,
     t0: u64,
     low: f64,
     /// OUT+ before it, V, where the shape may depend on it, then sum and count of the readings in `RISE_AT`.
@@ -90,11 +131,28 @@ pub struct LowMid {
     came: Option<u64>,
     /// The newest voltages.
     volts: VecDeque<f64>,
+    /// The unit's mark: a move starts here, and it times the change to it.
+    start: Option<u64>,
+    /// LOW ahead of it, raw: the newest samples, and their mean when they were calm.
+    calm: VecDeque<f64>,
+    base: Option<f64>,
 }
 
 impl LowMid {
     pub fn clear(&mut self) {
         *self = Self::default();
+    }
+
+    /// The set voltage starts to move at `t`, and the unit starts a rise with the change into MID.
+    pub fn start(&mut self, t: u64) {
+        self.start = Some(t);
+        let (lo, hi) = self.calm.iter().fold((f64::MAX, f64::MIN), |(a, b), &l| (a.min(l), b.max(l)));
+        self.base = (self.calm.len() == AHEAD && hi - lo < CALM).then(|| self.calm.iter().sum::<f64>() / AHEAD as f64);
+    }
+
+    /// The newest change into MID of a rise that the unit times.
+    pub fn rise(&self) -> Option<u64> {
+        self.list.iter().rev().find(|c| c.up).map(|c| c.t0)
     }
 
     pub fn volt(&mut self, t: u64, v: f64) {
@@ -116,6 +174,10 @@ impl LowMid {
                 self.low.retain(|l| l.0 + LAST >= t);
                 self.low.push((t, x));
                 self.came.get_or_insert(t);
+                if self.calm.len() == AHEAD {
+                    self.calm.pop_front();
+                }
+                self.calm.push_back(x);
             }
             return;
         }
@@ -128,16 +190,23 @@ impl LowMid {
         } else {
             self.low.retain(|l| l.0 + LAST >= t0);
             let (lo, hi) = self.low.iter().fold((f64::MAX, f64::MIN), |(a, b), l| (a.min(l.1), b.max(l.1)));
-            let soon = self.low.last().is_some_and(|l| t - l.0 <= DEAD + 1);
+            let level = self.volts.iter().sum::<f64>() / self.volts.len().max(1) as f64;
+            let marked = self.start.is_some_and(|s| s.abs_diff(t0) <= ONCE_NEAR) && self.base.is_some() && ONCE.contains(&level);
+            let soon = self.low.last().is_some_and(|l| t - l.0 <= if marked { ONCE_DEAD } else { DEAD } + 1);
             let held = self.came.is_some_and(|c| t0 - c >= HELD);
-            if soon && held && hi - lo <= STEADY {
+            let timed = self.start.is_some_and(|s| t0 >= s && t0 - s < UP_SOON) && self.base.is_some();
+            if soon && held && hi - lo <= if timed { CALM } else { STEADY } {
                 let low = self.low.iter().map(|l| l.1).sum::<f64>() / self.low.len() as f64;
-                let level = self.volts.iter().sum::<f64>() / self.volts.len().max(1) as f64;
                 let volts = (NEAR.contains(&low) && level >= NEAR_MIN).then_some(level);
-                self.list.push(Change { t0, low: low.clamp(LOW[0], LOW[LOW.len() - 1]), volts, after: (0.0, 0), near: None, stop: None });
+                let depth = self.base.map(|b| b - low).filter(|d| timed && volts.is_some() && DEEP.contains(d));
+                let once = marked && ONCE_LOW.contains(&low);
+                let up = once || depth.is_some(); // no way down: LOW was not at rest yet, another shape
+                let (volts, depth) = if once { (Some(level), None) } else { (volts, depth) };
+                self.list.push(Change { up, once, from: self.start.unwrap_or(t0), depth, t0, low: low.clamp(LOW[0], LOW[LOW.len() - 1]), volts, after: (0.0, 0), near: None, stop: None });
             }
         }
         self.low.clear();
+        self.calm.clear();
         self.came = None;
     }
 
@@ -153,13 +222,38 @@ impl LowMid {
         let last = pts.last().map_or(0, |p| p.t);
         for c in self.list.iter_mut().filter(|c| c.t0 <= last) {
             let rises = |v: f64| c.after.1 > 0 && c.after.0 / c.after.1 as f64 - v > RISE;
-            c.near = c.near.or(Some(c.volts.is_some_and(|v| !rises(v))));
+            c.near = c.near.or(Some(c.volts.is_some_and(|v| c.up || !rises(v))));
         }
         for c in &self.list {
             if let Some(v) = c.volts.filter(|_| c.near == Some(true)) {
+                if c.up {
+                    if c.once {
+                        for p in pts.iter_mut().filter(|p| p.ok && p.range == 1 && p.t >= c.t0 + FIRST && c.has(p.t)) {
+                            let k = (p.t - c.t0 - FIRST) as usize;
+                            p.amps -= ONCE_UA[k] * 1e-6;
+                        }
+                        continue;
+                    }
+                    let i = UP_V.iter().rposition(|r| *r <= v).unwrap_or(0).min(UP_V.len() - 2);
+                    let u = ((v - UP_V[i]) / (UP_V[i + 1] - UP_V[i])).clamp(0.0, 1.0);
+                    if let Some(d) = c.depth {
+                        for p in pts.iter_mut().filter(|p| p.ok && p.range == 0 && p.t >= c.from && p.t < c.t0) {
+                            let x = (c.t0 - p.t) as f64 / 20.0;
+                            let k = x as usize;
+                            if k + 1 < DIP.len() {
+                                p.amps += d * (DIP[k] + (DIP[k + 1] - DIP[k]) * (x - k as f64)) * 1e-6;
+                            }
+                        }
+                    }
+                    for p in pts.iter_mut().filter(|p| p.ok && p.range == 1 && p.t >= c.t0 + FIRST && c.has(p.t)) {
+                        let k = (p.t - c.t0 - FIRST) as usize;
+                        p.amps -= (UP_UA[i][k] * (1.0 - u) + UP_UA[i + 1][k] * u + NEAR_B.get(k).map_or(0.0, |b| b * (c.low - UP_LOW))) * 1e-6;
+                    }
+                    continue;
+                }
                 let i = (v > NEAR_V[1]) as usize;
                 let u = ((v - NEAR_V[i]) / (NEAR_V[i + 1] - NEAR_V[i])).clamp(0.0, 1.0);
-                for p in pts.iter_mut().filter(|p| p.ok && p.range == 1 && c.has(p.t)) {
+                for p in pts.iter_mut().filter(|p| p.ok && p.range == 1 && p.t >= c.t0 + FIRST && c.has(p.t)) {
                     let k = (p.t - c.t0 - FIRST) as usize;
                     p.amps -= (NEAR_UA[i][k] * (1.0 - u) + NEAR_UA[i + 1][k] * u + NEAR_B[k] * (c.low - NEAR_LOW)) * 1e-6;
                 }
@@ -167,7 +261,7 @@ impl LowMid {
             }
             let i = LOW.iter().rposition(|l| *l <= c.low).unwrap_or(0).min(LOW.len() - 2);
             let u = (c.low - LOW[i]) / (LOW[i + 1] - LOW[i]);
-            for p in pts.iter_mut().filter(|p| p.ok && p.range == 1 && c.has(p.t)) {
+            for p in pts.iter_mut().filter(|p| p.ok && p.range == 1 && p.t >= c.t0 + FIRST && c.has(p.t)) {
                 let k = (p.t - c.t0 - FIRST) as usize;
                 p.amps -= (UA[i][k] * (1.0 - u) + UA[i + 1][k] * u) * 1e-6;
             }
@@ -187,11 +281,11 @@ impl LowMid {
 impl Change {
     /// First point behind the shape.
     fn end(&self) -> u64 {
-        self.t0 + FIRST + if self.near == Some(true) { NEAR_N } else { N } as u64
+        self.t0 + FIRST + if self.up { UP_N } else if self.near == Some(true) { NEAR_N } else { N } as u64
     }
 
     fn has(&self, t: u64) -> bool {
-        t >= self.t0 + FIRST && t < self.end() && self.stop.is_none_or(|s| t < s)
+        t >= if self.depth.is_some() { self.from } else { self.t0 + FIRST } && t < self.end() && self.stop.is_none_or(|s| t < s)
     }
 }
 

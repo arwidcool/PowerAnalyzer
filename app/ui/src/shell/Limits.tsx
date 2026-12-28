@@ -6,13 +6,14 @@ import { profiles, activeId, activeProfile, addProfile, editProfile, removeProfi
 import { signal } from '@preact/signals';
 import { unit } from '@/state/unit';
 import { showToast } from '@/state/ui';
-import { layout, place } from './Dock';
+import { bring } from './Arrange';
+import { setFold } from './Fold';
 import { numIn } from './format';
 
 const focusReq = signal<LimitKind | null>(null);
 // "Change limit" on the toast: bring the Instrument pane out if it is on a rail, then focus the field.
 limitHook.change = k => {
-  if (layout.value.lib.p !== 'dock') place('lib', 'dock');
+  bring('device'); setFold('device', true);
   focusReq.value = null; focusReq.value = k;
 };
 

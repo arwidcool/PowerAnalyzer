@@ -25,6 +25,8 @@ export type ToCore =
   | { k: 'cut'; n: number; t0: number; t1: number }
   /** Stream time of a frame number, for a recording's start. */
   | { k: 'seq'; n: number; seq: number }
+  /** Stream times of sample numbers of the unit. */
+  | { k: 'place'; n: number; run: number; at: number[] }
   | { k: 'hist'; n: number; t0: number; t1: number }
   /** The drawn points of a still view again, from the raw samples, `per` samples to a bin. A newer one stops it. */
   | { k: 'bins'; n: number; t0: number; t1: number; per: number; rate: number; avg: number; /** Read ahead: gives way to a view's own. */ ahead?: boolean }
@@ -37,7 +39,7 @@ export type ToCore =
   /** Row buffers to fill again. */
   | { k: 'back'; rows: Float64Array | null; vt: Float64Array | null; vy: Float32Array | null };
 
-export interface Batch { k: 'rows'; /** state/ownspan.ts */ own: Float64Array | null; id: number; n: number; rows: Float64Array; v: number; vn: number; /** Points were left out before these. */ vcut: boolean; vt: Float64Array | null; vy: Float32Array | null;
+export interface Batch { k: 'rows'; /** state/ownspan.ts */ own: Float64Array | null; /** state/relays.ts */ relays: Float64Array | null; id: number; n: number; rows: Float64Array; v: number; vn: number; /** Points were left out before these. */ vcut: boolean; vt: Float64Array | null; vy: Float32Array | null;
   /** Samples lost since the batch before, seen at `t` seconds, and the reader's pauses since then. */
   loss: { t: number; n: number } | null; pauses: Pause[] | null;
   tot: Float64Array; cnt: Float64Array; unc: boolean; bytes: number;
@@ -59,12 +61,15 @@ export type FromCore =
   | { k: 'failed'; id: number; error: string }
   /** The stream of this link stopped coming. */
   | { k: 'lost'; id: number }
+  /** The unit says that a setting changed. */
+  | { k: 'changed'; id: number }
   | { k: 'answer'; id: number; n: number; text: string; error?: string; code?: number }
   | Batch
   | { k: 'raw'; id: number; b: Uint8Array }
   /** `at`: stream time of the first frame in `parts`, NaN once too old. */
   | { k: 'cut'; n: number; parts: Uint8Array[]; at: number }
   | { k: 'seq'; n: number; t: number }
+  | { k: 'place'; n: number; t: number[] }
   /** `t` null: no step there. `gone`: no raw samples to look in. */
   | { k: 'edge'; n: number; t: number | null; gone: boolean }
   | { k: 'hist'; n: number; h: Hist | null; error?: string };

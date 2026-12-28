@@ -146,7 +146,8 @@ fn the_current_samples_do_not_change_what_comes_off() {
     let mut most = 0.0f64;
     for k in 0..a.len() {
         assert_eq!(a[k].ok, b[k].ok);
-        if a[k].ok {
+        // Points of a range change are on the line between their neighbours: nothing comes off of a sample there.
+        if a[k].ok && r.flags[2 * k] & 0x30 == 0 {
             let (x, y) = (raw(&r, k) - a[k].amps, raw(&q, k) - b[k].amps);
             assert!((x - y).abs() < 1e-9, "{k}: {x} {y}");
             most = most.max(x.abs());

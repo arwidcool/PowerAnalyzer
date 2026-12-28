@@ -5,12 +5,14 @@ import { loadEngine } from '@/engine/wasm';
 import { Avg } from '@/engine/types';
 import { Capture, MAX_ROWS } from './capture';
 import { liveHeader, rawTap } from './record';
+import { bootBusy } from './bootflag';
 import { seqRun, startSequence } from './seqrun';
 import { link, linkLost } from './stream';
 import { ext, faultList, faultWhy, sendAll, seqLive, unit, why, V_MAX, I_MAX } from './unit';
 import { maxOf } from './limits';
 import { csvSettings } from './csvhead';
 import { checkSweep, findStart, pointOf, stepIn, sweepRate, sweepSteps, sweepVolts, SWEEP_DEF, type Point, type SweepSet } from './sweepmath';
+import { noteOff } from './offcause';
 
 const KEY = 'pa.sweep';
 function load(): SweepSet {
@@ -29,7 +31,7 @@ export function sweepLimits() {
   return { v: top('VOLT:MAX', 'V', V_MAX), i: top('CURR:MAX', 'I', I_MAX), trip: unit.value.ovp };
 }
 /** Why it cannot start now, or null. */
-export const sweepWhy = (): string | null => why('SEQ') ?? (faultList.value.length ? faultWhy() : seqLive.value?.on || seqRun.value ? 'A sequence is running.' : null);
+export const sweepWhy = (): string | null => why('SEQ') ?? (faultList.value.length ? faultWhy() : bootBusy.value ? 'Repeat start-up is running.' : seqLive.value?.on || seqRun.value ? 'A sequence is running.' : null);
 
 let cap: Capture | null = null, on = 0 as unknown as ReturnType<typeof setInterval>, guess: number[] = [], start: number | null = null, stopped = '';
 /** Up to here the unit has said that the sweep runs: what came later may be of an output that is off. */
@@ -62,6 +64,7 @@ async function finish() {
   clearInterval(on);
   const lost = !link.peek() || !!linkLost.peek(), fault = faultList.peek().length > 0;
   // The unit ends a sequence with the output off. Said again, so it is off after a stop or a refused command too.
+  noteOff('by the sweep');
   const off = lost ? false : await sendAll(['OUTP OFF']);
   await new Promise(r => setTimeout(r, 300)); // the last samples are on their way
   // Run to its end: the last answer came before the last step was over.
@@ -88,4 +91,4 @@ export async function startSweep(): Promise<void> {
   on = setInterval(() => { if (!seqRun.peek()) void finish(); else measure(false, sure); }, 200);
 }
 /** Output first, then the steps. */
-export async function stopSweep(says = 'Stopped.') { stopped = says; await sendAll(['OUTP OFF', 'SOUR:SEQ:STAT OFF']); }
+export async function stopSweep(says = 'Stopped.') { stopped = says; noteOff('by the sweep'); await sendAll(['OUTP OFF', 'SOUR:SEQ:STAT OFF']); }

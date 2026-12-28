@@ -29,8 +29,17 @@ const fail = (e: unknown) => set({ busy: false, step: '', pct: null, err: senten
 const sentence = (e: unknown) => { const s = String((e as Error)?.message ?? e).trim(); return /[.!?]$/.test(s) ? s : `${s}.`; };
 /** The unit is away longer than a swap and two starts take. */
 export const LOST_MS = 150_000;
-const POLL_MS = 500;
+const POLL_MS = 150;   // the unit copies for 2 s
+const FULL_MS = 250;
+const INSTALLING = 'Installing, see the unit';
 const STEP: Record<Stage, string> = { idle: '', check: 'Checking', ready: 'Checking', copy: 'Copying', restart: 'Restarting', trial: 'Checking the new firmware', panel: 'Updating the front panel', done: '', failed: '' };
+
+/** The next step. The one before is through: its bar is seen full first. */
+async function step(name: string, pct: number | null, wait: (ms: number) => Promise<unknown>): Promise<void> {
+  const r = fwRun.peek();
+  if (r.step && r.step !== name && r.pct !== null) { set({ pct: 100 }); await wait(FULL_MS); }
+  set({ busy: true, step: name, pct });
+}
 
 /** Unit status, null when it does not answer. */
 export async function readStatus(w: Way): Promise<FwStatus | null> {
@@ -43,16 +52,20 @@ export async function follow(w: Way, want: string, wait: (ms: number) => Promise
   for (;;) {
     const s = await readStatus(w);
     if (!s) {
-      if (!away) { away = true; set({ step: 'Installing', pct: null }); }
+      if (!away) {   // gone in the middle of a step: that one is not through
+        away = true;
+        const told = fwRun.peek().step === INSTALLING;
+        set({ step: told ? INSTALLING : 'No answer', pct: null });
+      }
       if (now() - seen > LOST_MS) return fail('The unit does not answer. See its display.');
     } else {
       seen = now(); away = false;
       if (s.stage === 'failed') return fail(s.err || 'Update failed.');
       if (s.stage === 'done' || (s.stage === 'idle' && fwRun.peek().step !== '')) {
-        if (want && s.fw !== want) return fail(`The unit runs ${s.fw}, not ${want}.`);
+        if (want && s.fw !== want) return fail(s.stage === 'idle' ? `The unit restarted before the end. It runs ${s.fw}. Try again.` : `The unit runs ${s.fw}, not ${want}.`);
         return void set({ busy: false, step: '', pct: null, done: s.what === 'panel' && !want ? `Front panel updated.` : s.what === 'loader' ? `Loader ${s.loader} runs.` : `Firmware ${s.fw} runs.` });
       }
-      set({ busy: true, step: STEP[s.stage], pct: s.stage === 'restart' ? null : s.pct });
+      await step(s.stage === 'restart' ? INSTALLING : STEP[s.stage], s.stage === 'restart' ? null : s.pct, wait);
     }
     await wait(POLL_MS);
   }
@@ -65,7 +78,7 @@ export async function install(w: Way, bytes: ArrayBuffer, f: Pafw, what: number,
   try {
     const r = await w.put(bytes, pct => set({ pct }));
     if (r.size !== bytes.byteLength || r.sha256.toLowerCase() !== await sha256(bytes)) throw new Error('The unit wrote something else.');
-    set({ step: 'Checking', pct: 0 });
+    await step('Checking', 0, wait);
     await w.call('/check', 'POST');
     const from = now();
     for (;;) {
@@ -74,10 +87,10 @@ export async function install(w: Way, bytes: ArrayBuffer, f: Pafw, what: number,
       if (s?.stage === 'ready') break;
       if (s) set({ pct: s.pct });
       if (now() - from > 60_000) throw new Error('The unit does not answer.');
-      await wait(300);
+      await wait(POLL_MS);
     }
     await w.call(`/start/${what}`, 'POST');
-    set({ step: 'Copying', pct: 0 });
+    await step('Copying', 0, wait);
   } catch (e) { return fail(e); }
   await follow(w, what & MAIN ? partOf(f, 'main')!.version : '', wait, now);
 }

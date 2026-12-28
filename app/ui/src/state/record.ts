@@ -5,6 +5,7 @@
 //   browser: written to the browser's own disk space as the bytes come (state/recstore.ts), saved to Downloads at the stop. On plain HTTP
 //            there is no such space: saved as downloads in parts of PART_BYTES, joined again by File > Open.
 import { cutOwn } from './ownspan.ts';
+import { cutRelays } from './relays.ts';
 import { effect, signal } from '@preact/signals';
 import { isDesktop } from '@/link/desktop';
 import { headerBytes, HEAD_ROOM } from './headbytes';
@@ -21,6 +22,7 @@ import { seqAt } from '@/engine/live/client';
 import { liveClock, isoAt, stamp } from './clock';
 import { marks, relMarks, storeRunning } from './marks';
 import { outLog } from './outlog';
+import { edgeRow } from './poweron';
 import { deskBlob, recDir, openWriter, holdFile, setFlag, linkFile, type Writer } from './recstore';
 
 export type RecMode = 'timed' | 'manual';
@@ -113,14 +115,18 @@ export function liveHeader(): CapHeader {
     ...headExtra({ firmware: u.firmware, rangeAuto: u.rangeAuto, range: rangeKept.peek() >= 0 ? rangeKept.peek() : readout.peek().range, cal: ext.peek()['CAL:STAT'], low: ext.peek()['CURR:RANG:LOW'], mid: ext.peek()['CURR:RANG:MID'], mode: outMode.peek() }) };
 }
 
-/** `manual`: until stopped, whatever the record mode (a sequence records its steps this way). */
-export async function startRecording(manual = false) {
+/** The running recording looks for the output edge at its stop. */
+let fromPowerOn = false;
+
+/** `manual`: until stopped, whatever the record mode (a sequence records its steps this way). `powerOn`: the output comes
+ *  on while it runs, and its time counts from there. */
+export async function startRecording(manual = false, powerOn = false) {
   if (rec.value || !link.value) return;
   if (faultList.value.length) { showToast(trips.value.length ? 'Recording refused: clear the fault first.' : faultWhy(), 5000, { kind: 'error' }); return; }
-  recError.value = null; size = 0; sizeAt = 0; parts = 1; offset = NaN; placed = false;
+  recError.value = null; size = 0; sizeAt = 0; parts = 1; offset = NaN; placed = false; fromPowerOn = powerOn;
   const header = liveHeader();
-  // a sequence keeps every sample: its results are read from them
-  const rate = manual ? 0 : recRate.value;
+  // a sequence keeps every sample: its results are read from them. So does a start-up: its edge is one sample
+  const rate = manual || powerOn ? 0 : recRate.value;
   if (rate) header.rows = rowsHead(rate);
   partBytes = rate ? Math.min(PART_BYTES, 3600 * rate * ROW_FILE) : PART_BYTES;
   recAt = Date.now();
@@ -176,7 +182,12 @@ export async function stopRecording() {
   const m = isFinite(offset) ? relMarks(0, c.t0 + offset, c.t1 + offset) : [];
   if (m.length) h.marks = m;
   if (isFinite(offset)) { h.outOff = outLog.spans(c.t0 + offset, c.t1 + offset); }
-  if (h.rows) h.own = cutOwn(c.own, c.t0, c.t1);
+  if (h.rows) { h.own = cutOwn(c.own, c.t0, c.t1); h.relays = cutRelays(c.relays, c.t0, c.t1); }
+  if (fromPowerOn && !c.out) {
+    const i = edgeRow(c.v, c.n, h.setV);
+    if (i >= 0) h.powerOn = c.t[i] - c.t0;
+    else showToast('No power-on in the recording.', 5000, { kind: 'warn' });
+  }
   c.header = h;
   try { where = await s.close(h); } catch (e) { recError.value = `Recording not saved: ${(e as Error).message}`; }
   rec.value = null;

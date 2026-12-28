@@ -17,10 +17,11 @@
 use crate::convert::Converter;
 use crate::edge::Edge;
 use crate::kick::Kick;
+use crate::lift::{lean, Lift};
 use crate::lowmid::LowMid;
 use crate::order::Order;
 use crate::slope::{share, Slope};
-use pa_proto::{Channel, Frame, SampleState, F_AWAY, F_CORR, F_MOVE, LAG_FIXED, LAG_OPEN, LAG_START};
+use pa_proto::{Channel, Frame, SampleState, F_AWAY, F_CORR, F_MOVE, LAG_FIXED, LAG_OPEN, LAG_START, MOVE_OFF, RISE_TIMED, RLY_CHANGE, RLY_DIS, RLY_KNOWN, RLY_OUT};
 
 /// Why a point has no value.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -32,6 +33,8 @@ pub enum Cause {
     Skipped,
     /// The unit measured something else: a range change, its own zero or supply check.
     Unmeasured,
+    /// Under the lower end of LOW or MID: more flows back than the range reads. Inside the engine only: join.rs gives these a value.
+    Below,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -135,6 +138,12 @@ pub fn frame_time(f: &Frame<'_>) -> u64 {
     lost_time(&f.hdr) + n as u64 * slot + (0..n).map(|k| pause_before(&f.hdr, f.flags, k)).sum::<u64>()
 }
 
+/// The point of sample `k` of a frame whose samples start at `from`.
+fn point_of(f: &Frame<'_>, from: u64, k: usize) -> u64 {
+    let skipped: u64 = (0..=k).map(|k| pause_before(&f.hdr, f.flags, k)).sum();
+    (from + k as u64 * Slot::of(&f.hdr).0 + skipped) / POINT
+}
+
 /// Time of the samples lost before a frame.
 pub fn lost_time(h: &pa_proto::Header) -> u64 {
     let (gap, slot) = (h.lost_gap as u64, Slot::of(h).0);
@@ -177,11 +186,21 @@ pub struct Pairer {
     pub(crate) held: Vec<Point>,
     seq: Option<u32>,
     held_cap: f64,
+    /// Taken off up to this point only.
+    held_to: Option<u64>,
+    /// The relays as last told, and their changes for `take_relays`.
+    relays: Option<u16>,
+    /// Bench: what is measured behind the open relay is shown.
+    pub see_all: bool,
+    switched: Vec<(u64, u16, u16)>,
     slope: Slope,
     kick: Kick,
     /// The range pins stand still: a change of amplifier is no change of shunt.
     fixed: bool,
     lowmid: LowMid,
+    lift: Lift,
+    /// The newest current in LOW, raw, A.
+    low_now: Option<f64>,
     pub(crate) order: Order,
     edge: Edge,
     /// The newest current with a value: time and range.
@@ -208,13 +227,20 @@ pub struct Pairer {
     /// Points whose current ran out of the lower end of LOW or MID, in order: more flows back than the range reads.
     pub(crate) below: Vec<u64>,
     was_away: bool,
+    join: crate::join::Join,
+    joined: Vec<Point>,
+    /// Mean correction of the frame before the held one, and of the held one: none after a hole.
+    base: (Option<f64>, Option<f64>),
 }
 
-/// Gives the slots of a short pause the mean of their two neighbours. At a hole or an end with one neighbour: that one.
-/// Without any, and in a longer pause, they are gaps.
+/// The points of a short pause, a range change or a check of the unit, are on the straight line between their two neighbours, no gap
+/// and no mark (owner 12-28). Next to current below the range they belong to that stretch: join.rs draws the line over both. At a hole or
+/// an end with one neighbour they stay without a value and count as that one. Without any, and in a longer pause, they are gaps.
 #[derive(Default)]
 pub struct Pause {
     left: Option<Point>,
+    /// The point before the pause is below the range.
+    below: bool,
     wait: Vec<Point>,
     long: bool,
 }
@@ -223,13 +249,26 @@ impl Pause {
     /// The pause is over. Returns the gaps it left.
     fn close(&mut self, right: Option<&Point>, out: &mut Vec<Point>) -> u64 {
         let one = |p: &Point| (p.amps, p.volts, p.amps * p.volts);
-        let fill = match (self.left.as_ref().map(one), right.map(one)) {
-            (Some(a), Some(b)) => Some(((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0, (a.2 + b.2) / 2.0)),
-            (a, b) => a.or(b),
-        };
+        if let (Some(a), Some(b)) = (self.left, right) {
+            let n = (self.wait.len() + 1) as f64;
+            out.extend(self.wait.drain(..).enumerate().map(|(k, p)| {
+                let x = (k + 1) as f64 / n;
+                Point { amps: a.amps + (b.amps - a.amps) * x, volts: a.volts + (b.volts - a.volts) * x, range: b.range, ok: true, skip: false, cause: Cause::default(), ..p }
+            }));
+            return 0;
+        }
+        let fill = self.left.as_ref().map(one).or(right.map(one));
         let Some((amps, volts, watts)) = fill else { return self.give_up(out) };
         out.extend(self.wait.drain(..).map(|p| Point { amps, volts, watts, ..p }));
         0
+    }
+
+    /// The pause touches current below the range. Counted as gaps until the line gives them a value. `range`: of the point after it, a
+    /// check of the unit has none of its own.
+    fn to_line(&mut self, range: u8, out: &mut Vec<Point>) -> u64 {
+        let n = self.wait.len() as u64;
+        out.extend(self.wait.drain(..).map(|p| Point { range, skip: false, v_only: true, cause: Cause::Below, ..p }));
+        n
     }
 
     fn give_up(&mut self, out: &mut Vec<Point>) -> u64 {
@@ -249,7 +288,15 @@ impl Pause {
         }
         // The pause goes on, longer than a short one.
         self.long = !p.ok && !p.v_only && p.cause != Cause::Lost;
-        let gaps = if self.long { self.give_up(out) } else { self.close(p.ok.then_some(&p), out) };
+        let below = p.v_only && p.cause == Cause::Below;
+        let gaps = if self.long {
+            self.give_up(out)
+        } else if below || (self.below && p.ok) {
+            self.to_line(p.range, out)
+        } else {
+            self.close(p.ok.then_some(&p), out)
+        };
+        self.below = below;
         self.left = p.ok.then_some(p);
         out.push(p);
         gaps
@@ -299,6 +346,8 @@ impl Pairer {
         self.wait.clear();
         self.slope.clear();
         self.kick.clear();
+        self.lift.clear();
+        self.low_now = None;
         self.lowmid.clear();
         self.order.clear();
         self.parts.clear();
@@ -308,6 +357,8 @@ impl Pairer {
         self.away.clear();
         self.was_away = false;
         self.pause = Pause::default();
+        self.join = Default::default();
+        self.base = (None, None);
     }
 
     /// The points still held, at the end of the data or before a hole.
@@ -317,21 +368,52 @@ impl Pairer {
         self.settle();
         self.flush_held(&mut raw);
         self.fill(raw, out);
-        self.gap_points += self.pause.end(out);
+        let mut to = std::mem::take(&mut self.joined);
+        self.gap_points += self.pause.end(&mut to);
+        self.join(&mut to, true, out);
+        self.joined = to;
     }
 
     fn fill(&mut self, mut raw: Vec<Point>, out: &mut Vec<Point>) {
         let mut breaks = std::mem::take(&mut self.breaks).into_iter().peekable();
+        let mut to = std::mem::take(&mut self.joined);
         for (k, p) in raw.drain(..).enumerate() {
             while breaks.next_if(|b| *b <= k).is_some() {
-                self.gap_points += self.pause.end(out);
+                self.gap_points += self.pause.end(&mut to);
+                self.join(&mut to, true, out);
             }
-            self.gap_points += self.pause.push(p, out);
+            self.gap_points += self.pause.push(p, &mut to);
         }
+        self.join(&mut to, false, out);
         if breaks.next().is_some() {
-            self.gap_points += self.pause.end(out);
+            self.gap_points += self.pause.end(&mut to);
+            self.join(&mut to, true, out);
         }
+        self.joined = to;
         self.raw = raw;
+    }
+
+    fn join(&mut self, pts: &mut Vec<Point>, end: bool, out: &mut Vec<Point>) {
+        for p in pts.drain(..) {
+            self.gap_points -= self.join.push(p, out);
+        }
+        if end {
+            self.gap_points -= self.join.end(out);
+        }
+    }
+
+    /// The unit sends the mean correction of a frame. Taken off as it is, the current had a step at every frame, up to 10 uA while
+    /// the capacitor settles. Here it goes through the frames without a step: two lines that keep each frame's mean.
+    fn bend(&mut self, next: Option<f64>) {
+        let (Some(was), Some(now), Some(next)) = (self.base.0, self.base.1, next) else { return };
+        let (Some(a), Some(b)) = (self.held.first().map(|p| p.t), self.held.last().map(|p| p.t)) else { return };
+        let (from, to) = ((was - now) / 2.0, (next - now) / 2.0);
+        let mid = -(from + to) / 2.0;
+        let n = (b - a + 1) as f64;
+        for p in self.held.iter_mut().filter(|p| p.ok) {
+            let x = 2.0 * ((p.t - a) as f64 + 0.5) / n;
+            p.amps += if x < 1.0 { from + (mid - from) * x } else { mid + (to - mid) * (x - 1.0) };
+        }
     }
 
     fn convert_waiting(&mut self, out: &mut Vec<Point>) {
@@ -351,14 +433,21 @@ impl Pairer {
         }
         let done = self.kick.take_off(&mut self.held, moving);
         self.lowmid.take_off(&mut self.held, &done);
+        if self.held_cap > 0.0 {
+            self.lift.take_off(&mut self.held);
+        }
         let lowmid = &self.lowmid;
-        let done = |t: u64| done.contains(&t) || lowmid.has(t);
+        let to = self.held_to.unwrap_or(u64::MAX);
+        let done = |t: u64| t >= to || done.contains(&t) || lowmid.has(t);
         if let Some(last) = self.held.last().map(|p| p.t).filter(|_| self.held_cap > 0.0) {
             for (from, to) in self.edge.work(last) {
                 self.slope.cut(from, to, true);
             }
         }
         self.slope.walls(self.edge.walls());
+        if let Some(t) = self.lowmid.rise() {
+            self.slope.rise(t);
+        }
         // A move of the output that the unit marks: `Kick` and the long lines only.
         let mut near = Vec::new();
         // But a load that comes on lifts OUT+ by up to 90 mV at the change into HIGH, and the unit marks that as a move too [V] 26.860.
@@ -380,12 +469,11 @@ impl Pairer {
     /// The held points are finished: `volts` was OUT+ until here, from here on it is what the posts have.
     fn hand_out(&mut self, out: &mut Vec<Point>) {
         self.parts.share(&mut self.held);
-        // Shown as 0, never as a hole (owner 12-26). The last step: nothing before it takes the 0 for a reading.
+        // Never a hole (owner 12-26): join.rs draws the line over them. The last step: nothing before it takes them for a reading.
         if let Some(last) = self.held.last().map(|p| p.t).filter(|_| !self.below.is_empty()) {
             for p in self.held.iter_mut().filter(|p| p.v_only) {
                 if self.below.binary_search(&p.t).is_ok() {
-                    (p.amps, p.ok, p.v_only) = (0.0, true, false);
-                    self.gap_points -= 1;
+                    p.cause = Cause::Below;
                 }
             }
             self.below.retain(|&t| t > last);
@@ -421,6 +509,12 @@ impl Pairer {
     /// voltage. A start that goes on comes in pieces that touch.
     pub fn take_own(&mut self) -> Vec<(u64, u64)> {
         std::mem::take(&mut self.own)
+    }
+
+    /// Changes of the output and the discharge relay since the last call: the point, `RLY_OUT` and `RLY_DIS` from then on, and
+    /// which of them changed. The coil: the contact follows some ms later.
+    pub fn take_relays(&mut self) -> Vec<(u64, u16, u16)> {
+        std::mem::take(&mut self.switched)
     }
 
     /// Times of the frame about to be read: of its first point, lost ones included, and of its first pair of samples.
@@ -488,6 +582,8 @@ impl Pairer {
             self.breaks.push(out.len());
             self.slope.clear();
             self.kick.clear();
+        self.lift.clear();
+        self.low_now = None;
             self.lowmid.clear();
             self.edge.clear();
             self.newest = None;
@@ -496,6 +592,7 @@ impl Pairer {
             self.run = Some(f.hdr.run);
             self.agg = 0;
             self.last_v = None;
+            self.base = (None, None);
             self.below.clear();
             self.parts.clear();
             self.order.clear();
@@ -508,8 +605,24 @@ impl Pairer {
             return;
         }
         self.conv.absorb(&f.hdr);
+        let next = (self.conv.cal.corrected && !self.conv.cal.no_current).then_some(self.conv.cal.base_a);
+        if f.hdr.lost_gap != 0 {
+            self.base = (None, None);
+        } else {
+            self.bend(next);
+        }
+        self.base = (self.base.1, next);
         let mut new = Vec::with_capacity(n / 2 + 1);
         let from = self.agg + lost_time(&f.hdr);
+        // Before its samples are read: the change into MID may be in this frame too.
+        if f.hdr.move_at != 0 {
+            let k = ((f.hdr.move_at & !MOVE_OFF) as usize).clamp(1, n) - 1;
+            let (t, off) = (point_of(f, from, k), f.hdr.move_at & MOVE_OFF != 0);
+            self.slope.start(t, off);
+            if !off && f.hdr.relays & RISE_TIMED != 0 {
+                self.lowmid.start(t);
+            }
+        }
         if Slot::of(&f.hdr).0 == 5 {
             self.order.clear();
             self.pairs(f, &mut new);
@@ -530,12 +643,36 @@ impl Pairer {
                 _ => self.own.push(s),
             }
         }
+        if f.hdr.relays & RLY_KNOWN != 0 {
+            let now = f.hdr.relays & (RLY_OUT | RLY_DIS);
+            // Behind the open output relay nothing is at the posts (owner 12-27): 0 V and 0 A, to the sample of the change.
+            let k = if f.hdr.relays & RLY_CHANGE != 0 { (f.hdr.relays & 0x7FF) as usize } else { 0 };
+            let (t0, t, t1) = (from / POINT, point_of(f, from, k.min(n - 1)), self.agg.saturating_sub(1) / POINT);
+            let open = |r: u16| r & RLY_OUT == 0;
+            if !self.see_all {
+                if t > t0 && open(self.relays.unwrap_or(now)) {
+                    self.away.push((t0, t - 1));
+                }
+                if open(now) {
+                    self.away.push((t, t1));
+                }
+            }
+            if let Some(was) = self.relays.replace(now).filter(|w| *w != now) {
+                // Changed in frames that are lost: at the first one after them.
+                self.switched.push((t, now, was ^ now));
+            }
+        }
         self.new_move = f.hdr.flags & F_MOVE != 0;
         self.flush_held(out);
         self.held = new;
         self.held_move = self.new_move;
         self.new_move = false;
         self.held_cap = if self.conv.cal.slope { self.conv.cal.cap_f } else { 0.0 };
+        // The unit says from the switch-off on that nothing is to take off. The capacitor's first 30 us are in LOW's samples all the same.
+        self.held_to = None;
+        if self.held_cap == 0.0 && f.hdr.move_at & MOVE_OFF != 0 && self.conv.cal.cap_f > 0.0 {
+            (self.held_cap, self.held_to) = (self.conv.cal.cap_f, self.slope.square_end());
+        }
         if self.held_cap == 0.0 {
             if let (Some(a), Some(b)) = (self.held.first().map(|p| p.t), self.held.last().map(|p| p.t)) {
                 self.slope.passed(b);
@@ -568,12 +705,19 @@ impl Pairer {
         ch != Channel::High && code < RANGE_END && self.conv.cal.corrected
     }
 
+    /// OUT+ of a code, without what LOW near its end adds.
+    pub(crate) fn reading(&self, code: u16) -> f64 {
+        let v = self.conv.volts(code);
+        v - self.low_now.filter(|_| !self.fixed).map_or(0.0, |l| lean(l, v))
+    }
+
     /// A valid voltage at point `t`, for what the capacitor takes.
     pub(crate) fn voltage(&mut self, t: u64, v: f64) {
         // Without the unit's calibration: that jumps by 2 mV while the voltage stands still [V] 26.414.
         let v = v - self.conv.cal.offset_v;
         self.slope.volt(t, v);
         self.kick.volt(t, v);
+        self.lift.volt(v);
         self.edge.volt(t, v);
         self.lowmid.volt(t, v);
     }
@@ -587,6 +731,8 @@ impl Pairer {
             return;
         }
         let raw = code.map(|c| (c * 2.5e6 / 65536.0 - 50_080.0) * 0.25e-3);
+        self.low_now = raw.filter(|_| range == 0).map(|x| x * 1e-6);
+        self.lift.current(t, range, raw.map(|x| x * if range == 0 { 1e-6 } else { 1e-4 }));
         self.kick.current(t, range, raw);
         self.lowmid.current(t, range, raw);
         if ok {
@@ -643,7 +789,7 @@ impl Pairer {
                     self.v_old = st != SampleState::Valid;
                     self.v_cause = cause_of(st);
                     if !self.v_old {
-                        let v = self.conv.volts(code);
+                        let v = self.reading(code);
                         self.last_v = Some(v);
                         self.voltage(t, v);
                     }
@@ -658,7 +804,6 @@ impl Pairer {
                     let ok = st == SampleState::Valid && self.last_v.is_some() && !self.v_old && !none;
                     let amps = self.conv.amps(ch, code, self.last_v.unwrap_or(0.0)).unwrap_or(0.0);
                     self.current(t, range, (st == SampleState::Valid && !none).then_some(code as f64), ok);
-                    self.skips = if ok { 0 } else { self.skips + 1 };
                     // Without a voltage of its own a current sample has no partner: nothing lost either.
                     let early = st == SampleState::Valid && (self.last_v.is_none() || self.v_old);
                     // Drops come after the pause of the ADC while the DAC on its bus is set, 3 samples in 100 us of a move.
@@ -666,6 +811,8 @@ impl Pairer {
                     if v_only && !self.conv.cal.no_current {
                         self.below.push(t);
                     }
+                    // Below the range the sample is there: a check of the unit after a hundred of them is still a short pause.
+                    self.skips = if ok || v_only { 0 } else { self.skips + 1 };
                     let cause = match st {
                         SampleState::Valid if self.last_v.is_some() && self.v_old => self.v_cause,
                         _ => cause_of(st),
@@ -759,6 +906,59 @@ mod tests {
         }
     }
 
+    /// Behind the open output relay: 0 V and 0 A to the sample the relay switches at. The other frames stay as they are.
+    #[test]
+    fn nothing_is_shown_behind_the_open_relay() {
+        let turns = [0, 0, 0, 0, 0, 0, 250_000, 0];
+        let fl: Vec<u8> = (0..2048).map(|k| if k % 2 == 0 { 0 } else { 3 }).collect();
+        let run = |all: bool| {
+            let mut b = Vec::new();
+            for seq in 0..40u32 {
+                let relays = RLY_KNOWN | match seq { 0..=19 => 0, 20 => RLY_CHANGE | RLY_OUT | 1000, 21..=30 => RLY_OUT, 31 => RLY_CHANGE | 400, _ => 0 };
+                b.extend(encode_frame(&Header { seq, flags: F_CORR, g24: if seq & 1 == 1 { 0 } else { turns[(seq >> 1) as usize & 7] }, relays, ends: Some(Default::default()), ..Default::default() }, &[20_000; 2048], &fl));
+            }
+            let (mut d, mut p, mut out) = (Decoder::new(), Pairer::default(), vec![]);
+            p.see_all = all;
+            d.feed(&b);
+            while let Some(f) = d.next_frame() {
+                p.push_frame(&f, &mut out);
+            }
+            p.flush(&mut out);
+            out
+        };
+        let (a, b) = (run(true), run(false));
+        assert_eq!(a.len(), b.len());
+        assert!(a.iter().filter(|p| p.ok).all(|p| p.volts > 1.0 && p.amps != 0.0));
+        let (on, off) = (20 * 1024 + 500, 31 * 1024 + 200);
+        for (x, y) in a.iter().zip(&b).filter(|z| z.0.ok) {
+            if y.t >= on && y.t < off {
+                assert_eq!((x.volts, x.amps), (y.volts, y.amps), "{}", y.t);
+            } else {
+                assert_eq!((y.volts, y.amps, y.watts), (0.0, 0.0, 0.0), "{}", y.t);
+            }
+        }
+    }
+
+    /// The relays: only changes, at their sample, both in one frame too, and after lost frames at the first one that comes.
+    #[test]
+    fn relays_are_told_when_they_switch() {
+        let (c, fl) = (vec![20_000u16; 2048], (0..2048).map(|k| if k % 2 == 0 { 0 } else { 3 }).collect::<Vec<u8>>());
+        let mut b = Vec::new();
+        for (seq, relays) in [(0, RLY_KNOWN), (1, RLY_KNOWN | RLY_CHANGE | RLY_OUT | 100), (2, RLY_KNOWN | RLY_OUT), (3, RLY_KNOWN | RLY_CHANGE | RLY_DIS | 2000), (6, RLY_KNOWN)] {
+            b.extend(encode_frame(&Header { seq, flags: F_CORR, relays, ends: Some(Default::default()), ..Default::default() }, &c, &fl));
+        }
+        let (mut d, mut p, mut out) = (Decoder::new(), Pairer::default(), vec![]);
+        d.feed(&b);
+        while let Some(f) = d.next_frame() {
+            p.push_frame(&f, &mut out);
+        }
+        p.flush(&mut out);
+        let l = p.take_relays();
+        assert_eq!(l.iter().map(|r| (r.1, r.2)).collect::<Vec<_>>(), [(RLY_OUT, RLY_OUT), (RLY_DIS, RLY_OUT | RLY_DIS), (0, RLY_DIS)]);
+        assert_eq!((l[0].0, l[1].0), (1024 + 50, 3 * 1024 + 1000));
+        assert!(p.take_relays().is_empty());
+    }
+
     /// Frames 5 to 8 of 14 marked as away from the posts, in both sample orders, with short pauses at both edges: 0 V in them and
     /// 0 A, nothing else changed. Without the mark: the same points as ever.
     #[test]
@@ -788,7 +988,8 @@ mod tests {
             assert_eq!((a.len(), gaps), (b.len(), gaps_b));
             assert!(a.iter().filter(|p| p.ok).all(|p| p.volts > 1.0));
             for (x, y) in a.iter().zip(&b) {
-                assert_eq!((x.t, x.range, x.ok, x.skip, x.v_only), (y.t, y.range, y.ok, y.skip, y.v_only));
+                // A pause at the edge of the mark stays without a value.
+                assert_eq!((x.t, x.range, x.ok || x.skip, x.v_only), (y.t, y.range, y.ok || y.skip, y.v_only));
                 // The point on the edge has slots of both frames.
                 if y.t >= from && y.t < to {
                     assert!(y.volts == 0.0 && y.watts == 0.0, "{} {}", y.t, y.volts);
@@ -863,28 +1064,112 @@ mod tests {
         }
     }
 
-    /// More flows back than LOW or MID reads: 0, in time and in charge, never a hole (owner 12-26). The voltage stays. HIGH has no such end.
+    /// More flows back than LOW or MID reads: a line from the level before to the level after, never a hole and no 0 (owner 12-26).
+    /// The voltage stays, what is read is not changed. Nothing after it in 0.3 s: 0. HIGH has no such end.
     #[test]
-    fn current_below_the_range_is_zero() {
-        for (r, code_i, want) in [(0usize, 40u16, Some(0.0)), (1, 0, Some(0.0)), (0, 2_000, None), (2, 40, None)] {
-            let mut p = Pairer::default();
-            let mut out = Vec::new();
-            let mut d = Decoder::new();
-            for seq in 0..40u32 {
-                let h = Header { seq, flags: F_CORR | r as u16, ..Default::default() };
-                let code = if seq < 20 { 2_000 } else { code_i };
-                d.feed(&encode_frame(&h, &[20_000, code], &[3, r as u8]));
+    fn current_below_the_range_is_joined() {
+        let run = |r: usize, back: std::ops::Range<u32>, low: u16, n: u32| {
+            let (mut p, mut out, mut d) = (Pairer::default(), Vec::new(), Decoder::new());
+            for seq in 0..n {
+                let h = Header { seq, count: 1024, flags: F_CORR | r as u16, ..Default::default() };
+                let code = if back.contains(&seq) { low } else if seq < back.start { 2_000 } else { 3_000 };
+                let (c, f): (Vec<u16>, Vec<u8>) = (0..512).flat_map(|_| [(20_000, 3u8), (code, r as u8)]).unzip();
+                d.feed(&encode_frame(&h, &c, &f));
                 p.push_frame(&d.next_frame().unwrap(), &mut out);
             }
             p.flush(&mut out);
-            assert_eq!(out.len(), 40);
-            assert!(out[13..].iter().all(|q| q.ok && !q.v_only && q.volts > 1.0), "{r} {code_i}");
+            assert_eq!(out.len(), n as usize * 512);
+            assert!(out[14 * 512..].iter().all(|q| q.ok && !q.v_only && q.volts > 1.0), "{r}");
             assert_eq!(p.gap_points, out.iter().filter(|q| !q.ok && !q.skip).count() as u64);
-            if let Some(w) = want {
-                assert!(out[21..].iter().all(|q| q.amps == w), "{r} {code_i}");
-            } else {
-                assert!(out[21..].iter().all(|q| q.amps != 0.0));
+            out
+        };
+        for (r, low) in [(0usize, 40u16), (1, 0)] {
+            let o = run(r, 30..60, low, 90);
+            let (a, b) = (o[30 * 512 - 1].amps, o[60 * 512].amps);
+            assert!(a != b);
+            for (k, q) in o[30 * 512..60 * 512].iter().enumerate() {
+                let x = (k as f64 + 1.0) / (30.0 * 512.0 + 1.0);
+                assert!((q.amps - a - (b - a) * x).abs() < (b - a).abs() * 1e-6, "{r} {k}");
             }
+            assert!(o[20 * 512..30 * 512].iter().all(|q| q.amps == a) && o[60 * 512..].iter().all(|q| q.amps == b));
+            let o = run(r, 30..400, low, 410);
+            assert!(o[(30 * 512 + 120_001)..400 * 512].iter().all(|q| q.amps == 0.0));
+            assert!(o[400 * 512..].iter().all(|q| q.amps == b));
+        }
+        assert!(run(2, 30..60, 40, 90)[31 * 512..].iter().all(|q| q.amps != 0.0));
+    }
+
+    /// The unit's own short checks in such a stretch are on the line too (owner 12-28, "a few no data here and there"): one sample of
+    /// another channel, one or two blank ones. 60 points without a sample stay a gap, and so does a lost frame.
+    #[test]
+    fn a_check_below_the_range_is_on_the_line() {
+        let run = |mark: &dyn Fn(usize) -> Option<u8>, lost: Option<u32>| {
+            let (mut p, mut out, mut d) = (Pairer::default(), Vec::new(), Decoder::new());
+            for seq in (0..90u32).filter(|s| Some(*s) != lost) {
+                let gap = if lost.is_some_and(|l| l + 1 == seq) { 1024 } else { 0 };
+                let h = Header { seq, count: 1024, lost_gap: gap, flags: F_CORR, ..Default::default() };
+                let code = if (30..60).contains(&seq) { 40 } else { 2_000 };
+                let at = |k: usize| seq as usize * 512 + k;
+                let (c, f): (Vec<u16>, Vec<u8>) = (0..512).flat_map(|k| [(20_000, 3u8), (code, mark(at(k)).unwrap_or(0))]).unzip();
+                d.feed(&encode_frame(&h, &c, &f));
+                p.push_frame(&d.next_frame().unwrap(), &mut out);
+            }
+            p.flush(&mut out);
+            assert_eq!(p.gap_points, out.iter().filter(|q| !q.ok && !q.skip).count() as u64);
+            (out[14 * 512..].iter().filter(|q| !q.ok).count(), out)
+        };
+        let short = |k: usize| (k % 700 == 300).then_some(4u8).or((k % 700 < 2).then_some(0x20));
+        let (_, o) = run(&short, None);
+        assert_eq!(o[31 * 512..59 * 512].iter().filter(|q| !q.ok).count(), 0);
+        assert!(o[31 * 512..59 * 512].windows(2).all(|w| (w[1].amps - w[0].amps).abs() < 1e-9 && w[0].volts > 1.0));
+        assert_eq!(run(&|k| (40 * 512..40 * 512 + 60).contains(&k).then_some(0x20), None).0, 60);
+        assert_eq!(run(&|_| None, Some(45)).0, 512);
+    }
+
+    /// The same in the order the unit has now: a fall below MID for a hundred points, then HIGH, six slots blank at the change. 26 points
+    /// in 16 s of steps had no value there [V] 12-28.
+    #[test]
+    fn a_range_change_below_the_range_is_on_the_line() {
+        let n = 2048usize;
+        for low in [40usize, 400, 4000] {
+            let (mut d, mut p, mut out) = (Decoder::new(), Pairer::default(), Vec::new());
+            for q in 0..40usize {
+                let volt = |k: usize| k % 8 == 3 || k % 8 == 7;
+                let at = |k: usize| (q * n + k) as i64 - 20 * n as i64;
+                let fl: Vec<u8> = (0..n).map(|k| if volt(k) { 3 } else { (1 + (at(k) >= 0) as u8) | if (0..6).contains(&at(k)) { 0x20 } else { 0 } }).collect();
+                let codes: Vec<u16> = (0..n).map(|k| if volt(k) { 20_000 } else if (-(low as i64) * 5 / 2..0).contains(&at(k)) { 0 } else { 30_000 }).collect();
+                d.feed(&encode_frame(&Header { seq: q as u32, first: (q * n) as u32, sps: SPS_NEW, count: n as u16, flags: F_CORR | 1, ..Default::default() }, &codes, &fl));
+            }
+            while let Some(f) = d.next_frame() {
+                p.push_frame(&f, &mut out);
+            }
+            p.flush(&mut out);
+            let bad = out[100..].iter().filter(|q| !q.ok).count();
+            assert_eq!((bad, p.gap_points), (0, 0), "{low}");
+        }
+    }
+
+    /// The correction goes through the frames without a step and each frame keeps its mean, so charge does not change.
+    #[test]
+    fn the_correction_has_no_step_at_a_frame() {
+        use pa_proto::F_SLOPE;
+        let turns = [0, 0, 0, 0, 0, 0, 250_000, 47_000];
+        let na = |seq: u32| if seq < 40 { 0 } else { (40_000.0 * (-((seq - 40) as f64) / 6.0).exp()) as i32 };
+        let (mut p, mut out, mut d) = (Pairer::default(), Vec::new(), Decoder::new());
+        for seq in 0..80u32 {
+            let g24 = if seq & 1 == 1 { 0 } else { turns[(seq >> 1) as usize & 7] };
+            let (c, f): (Vec<u16>, Vec<u8>) = (0..512).flat_map(|_| [(20_000, 3u8), (10_000, 0)]).unzip();
+            d.feed(&encode_frame(&Header { seq, flags: F_CORR | F_SLOPE, g24, corr_na: na(seq), ..Default::default() }, &c, &f));
+            p.push_frame(&d.next_frame().unwrap(), &mut out);
+        }
+        p.flush(&mut out);
+        let base = out[30 * 512].amps;
+        for f in 42..78usize {
+            let m = out[f * 512..(f + 1) * 512].iter().map(|q| q.amps - base).sum::<f64>() / 512.0;
+            assert!((m - na(f as u32) as f64 * 1e-9).abs() < 2e-11, "{f}: {m}");
+            let step = (out[f * 512].amps - out[f * 512 - 1].amps).abs();
+            let was = (na(f as u32) - na(f as u32 - 1)).abs() as f64 * 1e-9;
+            assert!(step < was * 0.02 + 1e-11, "{f}: {step} of {was}");
         }
     }
 
@@ -928,7 +1213,7 @@ mod tests {
     }
 
     /// MID back to LOW: four slots blanked, OUT+ 5 mV higher after them, a load of 300 uA all the time. It reads 300 uA
-    /// everywhere and the change adds no time without a value.
+    /// everywhere and the change adds no time without a value: its four points are on the line between the two sides.
     #[test]
     fn a_load_reads_in_full_across_a_range_change() {
         use pa_proto::F_SLOPE;
@@ -950,7 +1235,7 @@ mod tests {
             }
             p.flush(&mut out);
             assert_eq!(p.gap_points, 0);
-            assert_eq!(out.iter().filter(|q| !q.ok).count(), 4);
+            assert_eq!(out.iter().filter(|q| !q.ok).count(), 0);
             let worst = out.iter().filter(|q| q.ok).map(|q| (q.amps * 1e6 - ua).abs()).fold(0.0, f64::max);
             // half a code of MID is 0.48 uA
             assert!(worst < 0.6, "{ua}: {worst}");
@@ -974,7 +1259,7 @@ mod tests {
         assert!(hi - lo < 1e-12, "{lo} {hi}");
     }
 
-    /// One slot for the zero check of another range (blank), one for the 24 V check (input 4): no gap, no value, time kept.
+    /// One slot for the zero check of another range (blank), one for the 24 V check (input 4): no gap, a value on the line, time kept.
     #[test]
     fn the_units_own_checks_are_not_lost_samples() {
         let run = |mid: &[u8]| {
@@ -988,22 +1273,22 @@ mod tests {
             p.push_frame(&d.next_frame().unwrap(), &mut out);
             p.flush(&mut out);
             assert!(out.iter().enumerate().all(|(k, q)| q.t == k as u64));
-            (p.gap_points, out.iter().filter(|q| q.skip).count(), out.len())
+            (p.gap_points, out.iter().filter(|q| !q.ok).count(), out.len())
         };
-        assert_eq!(run(&[3, 0x21, 3, 4, 4, 0]), (0, 3, 6));
+        assert_eq!(run(&[3, 0x21, 3, 4, 4, 0]), (0, 0, 6));
         // the sample after the 24 V check is blank too, in a current and in a voltage slot
-        assert_eq!(run(&[3, 4, 0x23, 0, 3, 0]), (0, 2, 6));
-        assert_eq!(run(&[4, 0x20, 3, 0, 3, 0]), (0, 1, 6));
+        assert_eq!(run(&[3, 4, 0x23, 0, 3, 0]), (0, 0, 6));
+        assert_eq!(run(&[4, 0x20, 3, 0, 3, 0]), (0, 0, 6));
         // the DAC on the ADC's bus is set: a pause of 4 slots, then 3 samples dropped
-        assert_eq!(run(&[3, 0x10]), (0, 3, 6));
-        assert_eq!(run(&[0x13, 0x10, 0x13, 0]), (0, 4, 7));
+        assert_eq!(run(&[3, 0x10]), (0, 0, 6));
+        assert_eq!(run(&[0x13, 0x10, 0x13, 0]), (0, 0, 7));
         // 100 us and more without a value is a gap.
-        assert_eq!(run(&[3u8, 0x20].repeat(40)), (0, 40, 43));
-        assert_eq!(run(&[3u8, 0x20].repeat(41)), (41, 0, 44));
-        assert_eq!(run(&[3u8, 0x20].repeat(50)), (50, 0, 53));
+        assert_eq!(run(&[3u8, 0x20].repeat(40)), (0, 0, 43));
+        assert_eq!(run(&[3u8, 0x20].repeat(41)), (41, 41, 44));
+        assert_eq!(run(&[3u8, 0x20].repeat(50)), (50, 50, 53));
     }
 
-    /// A pause has the mean of its neighbours for charge and energy, one neighbour beside lost samples and at the ends.
+    /// A pause is on the line between its neighbours, so its charge is their mean. Beside lost samples and at the ends one neighbour counts.
     #[test]
     fn a_pause_takes_its_neighbours() {
         let frame = |seq, lost_gap, slots: &[(u16, u8)]| {
@@ -1027,8 +1312,10 @@ mod tests {
         let amps = |o: &[Point]| o.iter().map(|q| (q.skip, q.amps)).collect::<Vec<_>>();
         // across the edge of a frame
         let o = read(&[frame(0, 0, &[a, NONE]), frame(1, 0, &[NONE, b])]);
-        assert_eq!(amps(&o), [(false, x), (true, (x + y) / 2.0), (true, (x + y) / 2.0), (false, y)]);
-        assert!((o[1].watts - (x + y) / 2.0 * o[0].volts).abs() < 1e-15 && o[1].volts == o[0].volts);
+        assert!(o.iter().all(|q| q.ok && !q.skip && q.volts == o[0].volts));
+        for (q, want) in o.iter().zip([x, x + (y - x) / 3.0, x + (y - x) * 2.0 / 3.0, y]) {
+            assert!((q.amps - want).abs() < 1e-15);
+        }
         // at the start and the end
         assert_eq!(amps(&read(&[frame(0, 0, &[NONE, b, NONE])])), [(true, y), (false, y), (true, y)]);
         // beside lost samples: 2 lost points after the pause, or a frame missing with nothing said
@@ -1036,7 +1323,8 @@ mod tests {
         assert_eq!(amps(&o)[..2], [(false, x), (true, x)]);
         assert_eq!(amps(&o)[4..], [(true, y), (false, y)]);
         assert!(o[2..4].iter().all(|q| !q.ok && !q.skip && q.cause == Cause::Lost));
-        assert_eq!(amps(&read(&[frame(0, 0, &[a, NONE]), frame(2, 0, &[NONE, b])])), [(false, x), (true, x), (true, y), (false, y)]);
+        // the frame that never came was as long as its neighbour: the same 2 points are lost
+        assert_eq!(read(&[frame(0, 0, &[a, NONE]), frame(2, 0, &[NONE, b])]), o);
         // no neighbour at all: a gap, no value made up
         assert!(read(&[frame(0, 0, &[NONE, NONE])]).iter().all(|q| !q.ok && !q.skip));
     }
@@ -1057,7 +1345,7 @@ mod tests {
         }
         p.flush(&mut out);
         let ok: Vec<bool> = out.iter().map(|x| x.ok).collect();
-        assert_eq!(ok, vec![true, false, false, false, true, false, false, true]);
+        assert_eq!(ok, vec![true, true, true, true, true, false, false, true]);
         let ts: Vec<u64> = out.iter().map(|x| x.t).collect();
         assert_eq!(ts, vec![0, 1, 2, 3, 4, 5, 6, 7]);
         assert_eq!(p.gap_points, 2);

@@ -4,10 +4,10 @@
 import { useEffect, useState } from 'preact/hooks';
 import { copyText } from '@/state/clip';
 import { link, events, readout } from '@/state/stream';
-import { unit, faultLog, faultList, trips, faultValue, ext, why, locked, canTake, takeControl, pastFaults, limitCount, losses, type FaultSeen } from '@/state/unit';
+import { unit, send, noSet, faultLog, faultList, trips, faultValue, ext, why, locked, canTake, takeControl, pastFaults, limitCount, losses, type FaultSeen } from '@/state/unit';
 import { supplyText } from '@/state/unitinfo';
 import { activity, openDialog, showToast } from '@/state/ui';
-import { dock } from '@/state/view';
+import { showDock } from '@/state/view';
 import { agent, agentMode, agentError, setMode, allowControl, dropAgent, AGENT_URL } from '@/state/agent';
 import { drivenElsewhere, DRIVEN, viewOnly } from '@/state/viewonly';
 import { desk, isDesktop } from '@/link/desktop';
@@ -172,10 +172,12 @@ export function DriverBanner() {
   );
 }
 
-/** The disturbed state: only a power-off clears it. */
+/** The disturbed state: the unit's 3.3 V drops out. A restart sets it right (firmware board/Disturb). */
 export function DisturbedBanner() {
   if (!link.value || !faultList.value.some(f => f.code === DISTURBED)) return null;
-  return <div class="banner err" role="alert"><b>{DISTURBED_TEXT[0]}</b>{DISTURBED_TEXT[1]}</div>;
+  const no = noSet('RESTART') || (unit.value.output !== false ? 'Turn the output off first.' : '');
+  return <div class="banner err" role="alert"><b>{DISTURBED_TEXT[0]}</b>{DISTURBED_TEXT[1]}
+    <span class="br"><button class="mini-btn pri" disabled={!!no} title={no || undefined} onClick={() => void send('SYST:REB')}>Restart</button></span></div>;
 }
 
 /** The fault banner over the plot (06): what tripped, what is off, and what clears it. */
@@ -189,7 +191,7 @@ export function FaultBanner() {
   return (
     <div class="banner err" role="alert"><b>{f.map(x => faultSaid(x.code, x.name, !on)).join(', ')}</b>{on ? 'Output is on.' : lim ? `${a === null || d === null ? '' : `${eng(a, 'A', 4)} for ${delayText(d)}. `}Output is off.` : `${over}Output and relay are off.`}
       <span class="br"><button class="mini-btn" disabled={!canShow(last)} title={canShow(last) ? undefined : 'Not in the samples held.'} onClick={() => last && showMoment(last)}>Show the moment</button>
-        <button class="mini-btn" onClick={() => (dock.value = 'Faults')}>Show faults</button>
+        <button class="mini-btn" onClick={() => showDock('Faults')}>Show faults</button>
         <button class="mini-btn pri" disabled={!!locked.value} title={locked.value} onClick={() => void clearFault()}>Clear fault</button></span></div>
   );
 }

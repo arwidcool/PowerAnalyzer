@@ -13,8 +13,8 @@ const ROW = 18, OFF = 0, MINMAX = 2;
 export const WARM = 0.03;
 export interface Want { t0: number; t1: number; /** Samples per bin. */ per: number; rate: number; avg: number }
 /** Lowest and highest drawn point per bin: current, voltage, power. NaN: none. `g`: why, as state/gapkind.ts
- *  marks it. */
-export interface Bins { b0: number; n: number; per: number; y: Float64Array; g: Uint8Array; from: number }
+ *  marks it. `r`: highest current range, -1 none; not there where the source has none. */
+export interface Bins { b0: number; n: number; per: number; y: Float64Array; g: Uint8Array; from: number; r?: Int8Array }
 
 /** Lets waiting messages in. Not by a message of its own: those kept the others waiting for seconds. */
 export const rest = () => new Promise<void>(r => setTimeout(r, 0));
@@ -54,7 +54,7 @@ async function rows(eng: EngineModule, parts: Part[], rate: number, avg: number,
 export const missing = (b: Float64Array, o: number) => (b[o + 12] > 0 ? 0 : b[o + 7] < 0 || (b[o + 7] > 0 && (b[o + 5] || b[o + 6])) ? 3 : b[o + 7] ? 1 : 2);
 
 export async function readBins(eng: EngineModule, parts: Part[], w: Want, from: number, seqTime: (s: number) => number, live: () => boolean): Promise<Bins | null> {
-  const b0 = Math.floor(w.t0 * SPS / w.per), n = Math.floor(w.t1 * SPS / w.per) - b0 + 1, y = new Float64Array(n * 6).fill(NaN), g = new Uint8Array(n);
+  const b0 = Math.floor(w.t0 * SPS / w.per), n = Math.floor(w.t1 * SPS / w.per) - b0 + 1, y = new Float64Array(n * 6).fill(NaN), g = new Uint8Array(n), r = new Int8Array(n).fill(-1);
   const env = w.avg === MINMAX ? 1 : 0;
   const ok = await rows(eng, parts, w.rate, w.avg, w.t1, seqTime, live, (t, b, o, was) => {
     if (t - was >= HOLE) markHole(g, was - b0 * w.per, t - b0 * w.per, w.per);
@@ -63,6 +63,7 @@ export async function readBins(eng: EngineModule, parts: Part[], w: Want, from: 
     const kind = rowKind(b[o + 7], b[o + 12], b[o + 8]);
     if (kind) mark(g, i, kind, !b[o + 7]);
     const m = missing(b, o); if (m === 1 || m === 2) return;
+    if (b[o + 8] > r[i]) r[i] = b[o + 8];
     for (let s = 0; s < 3; s++) {
       if (m === 3 && s !== 1) continue;
       const q = o + (s === 0 ? 1 : s === 1 ? 4 : 9), lo = b[q + env], hi = b[q + env * 2], k = i * 6 + s * 2;
@@ -70,7 +71,7 @@ export async function readBins(eng: EngineModule, parts: Part[], w: Want, from: 
     }
   });
   settleQuiet(g, i => y[i * 6 + 2] !== y[i * 6 + 2]);
-  return ok ? { b0, n, per: w.per, y, g, from } : null;
+  return ok ? { b0, n, per: w.per, y, g, from, r } : null;
 }
 
 /** Mean, min and max over every sample from t0 to t1. */

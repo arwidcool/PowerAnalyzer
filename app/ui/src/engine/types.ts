@@ -33,8 +33,11 @@ export interface Processor {
   takeTimed(): Float64Array;
   /** First and last sample of each time with the output relay open, since the last call. */
   takeOwn(): Float64Array;
+  takeRelays(): Float64Array;
   /** Stream time (s) of a frame sequence number, NaN once too old. */
   seqTime(seq: number): number;
+  /** Stream time (s) of a sample number of the unit, NaN when its frame is not here. */
+  placeTime(run: number, at: number): number;
   /** Seconds at the end of the newest frame taken in; the rows can be some frames behind it. */
   arrived(): number;
   firstSeq(): number;

@@ -8,7 +8,6 @@ import { confirmBox } from './ConfirmBox';
 import { saveBytes } from '@/link/desktop';
 import { cardWhy, cardFiles, cardGet, cardPut } from '@/update/card';
 import type { CardFile, PaVer } from '@/update/unit';
-import { NO_FW } from './coreCommands';
 
 const size = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : n >= 1e3 ? `${(n / 1e3).toFixed(1)} kB` : `${n} B`);
 
@@ -62,7 +61,6 @@ export function CardFiles() {
     </tbody></table>
     <div class="cardbtns">
       <label class={`btn2 sm ${no || busy ? 'off' : ''}`} title={no ?? 'Clips only.'}>Upload<input type="file" accept=".pav" hidden disabled={!!no || !!busy} onChange={e => up(e.target as HTMLInputElement)} /></label>
-      {['Eject', 'Format'].map(t => <button key={t} class="btn2 sm" disabled title={NO_FW}>{t}</button>)}
     </div>
   </>);
 }

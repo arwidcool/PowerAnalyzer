@@ -6,3 +6,4 @@
 /ui/src/engine/wasm/pkg/
 /src-tauri/gen/
 *.log
+/manual/out/

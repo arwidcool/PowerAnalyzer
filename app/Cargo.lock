@@ -2436,6 +2436,7 @@ dependencies = [
 name = "pa-link"
 version = "0.1.0"
 dependencies = [
+ "pa-proto",
  "socket2",
 ]
 

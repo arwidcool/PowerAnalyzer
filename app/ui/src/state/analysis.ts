@@ -5,10 +5,14 @@ import { signal, effect } from '@preact/signals';
 import { tabs, activeTab } from './capture';
 import { SPS, liveRows, BASE_RATE } from './stream';
 import { statsFor, viewOf } from './sel';
-import { findPulses, groupPulses, groupNames, rename, type Found, type Grouped, type Named, type PulseRows } from './pulses';
+import { searchPulses, foundOf, groupNames, rename, type Found, type Grouped, type Named, type PulseRows, meanOf } from './pulses';
+import { buffersOf } from './pulsebuf';
+import PulseWorker from './pulses.worker.ts?worker&inline';
+import type { PulseGot, PulseJob, PulseOut } from './pulses.worker';
 import { evaluate, type Check, type Measured } from './checkmath';
 import type { SpanStats } from './selmath';
 import { covered } from './pyramid';
+import { useEffect } from 'preact/hooks';
 
 const automated = typeof location !== 'undefined' && /[?&]e2e\b/.test(location.search);
 function load<T>(key: string, d: T): T {
@@ -16,12 +20,15 @@ function load<T>(key: string, d: T): T {
   try { const v = JSON.parse(localStorage.getItem(key) || 'null'); return v ?? d; } catch { return d; }
 }
 export const LEVEL_DEF = 100e-6;
-const p0 = load<{ level?: number; names?: Named[] }>('pa.pulses', {});
+const p0 = load<{ level?: number; auto?: boolean; names?: Named[] }>('pa.pulses', {});
+/** The level follows the signal. Off once one is typed. */
+export const levelAuto = signal(p0.auto ?? !(p0.level! > 0 && p0.level !== LEVEL_DEF));
+/** The level in use. */
 export const level = signal(typeof p0.level === 'number' && p0.level > 0 ? p0.level : LEVEL_DEF);
 export const names = signal<Named[]>(Array.isArray(p0.names) ? p0.names : []);
 export const checks = signal<Check[]>(load<Check[]>('pa.checks', []));
 effect(() => {
-  const p = JSON.stringify({ level: level.value, names: names.value }), c = JSON.stringify(checks.value);
+  const p = JSON.stringify({ level: levelAuto.value ? LEVEL_DEF : level.value, auto: levelAuto.value, names: names.value }), c = JSON.stringify(checks.value);
   if (automated) return;
   try { localStorage.setItem('pa.pulses', p); localStorage.setItem('pa.checks', c); } catch { /* session only */ }
 });
@@ -30,6 +37,7 @@ export function applyAnalysis(s: Record<string, string>) {
   try {
     const p = JSON.parse(s['pa.pulses'] ?? '{}') || {}, c = JSON.parse(s['pa.checks'] ?? '[]');
     if (p.level > 0) level.value = p.level;
+    levelAuto.value = p.auto ?? !(p.level > 0 && p.level !== LEVEL_DEF);
     if (Array.isArray(p.names)) names.value = p.names;
     checks.value = Array.isArray(c) ? c : [];
   } catch { /* keep */ }
@@ -43,6 +51,8 @@ export interface Analysis {
   tab: number; t0: number; t1: number;
   /** Why pulses cannot be found here, else null. */
   why: string | null;
+  /** The level used. */
+  level: number;
   rows: PulseRows; found: Found; grouped: Grouped; stats: SpanStats | null; rowDur: number;
   /** First row under a level of the voltage, for Go to fail. */
   vmin: ArrayLike<number>;
@@ -50,6 +60,9 @@ export interface Analysis {
 export const analysis = signal<Analysis | null>(null);
 
 const EMPTY: PulseRows = { n: 0, t: [], amax: [], a: [], cnt: [], gap: [] };
+
+/** The level the signal gave last, kept while it still fits. */
+let gave: number | null = null;
 
 /** The live rows last read: a held view keeps them after the live buffer has moved past it. */
 let snap: { t0: number; t1: number; rows: NonNullable<ReturnType<typeof liveRows>> } | null = null;
@@ -66,12 +79,38 @@ export function compute(tab: number, t0: number, t1: number): Analysis {
     const c = tabs.peek().find(x => x.id === tab)?.cap;
     if (c && c.n) {
       i0 = c.find(t0); i1 = c.find(t1 + 1e-9);
-      rows = { n: c.n, t: c.t, amax: c.amax, a: c.a, cnt: c.cnt, gap: c.gapN, lost: c.lostN, cov: i => covered(c, i), fill: c.fillA }; vmin = c.vmin; rowDur = 1 / c.rate;
+      rows = { n: c.n, t: c.t, amax: c.amax, a: c.a, cnt: c.cnt, gap: c.gapN, lost: c.lostN, cov: i => covered(c, i), fill: c.fillA, v: c.v, range: c.range }; vmin = c.vmin; rowDur = 1 / c.rate;
     }
   }
-  const found = findPulses(rows, i0, i1, { level: level.peek(), rowDur, sps: SPS });
-  return { tab, t0, t1, why, rows, found, grouped: groupPulses(found, rowDur), stats: statsFor(tab, t0, t1), rowDur, vmin };
+  const s = searchPulses(rows, i0, i1, { level: levelAuto.peek() ? null : level.peek(), gave, rowDur, sps: SPS });
+  gave = s.gave;
+  return { tab, t0, t1, why, level: s.level ?? level.peek(), rows, found: s.found, grouped: s.grouped, stats: statsFor(tab, t0, t1), rowDur, vmin };
 }
+
+/** The live view's search runs in a worker, one at a time. 'none': no worker here, count it now. */
+let worker: Worker | null = null, off = false, ask = 0, open: { id: number; done: (o: PulseGot) => void } | null = null;
+export function searchLater(t0: number, t1: number, use: (a: Analysis) => void): 'sent' | 'busy' | 'none' {
+  if (off || typeof Worker === 'undefined') return 'none';
+  if (open) return 'busy';
+  const r = liveRows(t0, t1); if (!r) return 'none';
+  const rowDur = 1 / BASE_RATE, auto = levelAuto.peek(), lv = level.peek(), stats = statsFor(0, t0, t1), { cov: _, vmin, vmax, cover, ...rows } = r;
+  try {
+    if (!worker) {
+      worker = new PulseWorker();
+      worker.onmessage = (e: MessageEvent<PulseOut>) => { const o = open, x = e.data; open = null; if ('error' in x) off = true; else if (o && o.id === x.id) o.done(x); };
+      worker.onerror = () => { off = true; open = null; };
+    }
+    worker.postMessage({ id: ++ask, o: { level: auto ? null : lv, gave, rowDur, sps: SPS }, rows, cover } satisfies PulseJob, buffersOf(rows, cover)); // handed over and back: a copy of 85,000 rows held the page up
+  } catch { off = true; return 'none'; }
+  open = { id: ask, done: o => {
+    if (activeTab.peek() !== 0 || auto !== levelAuto.peek() || (!auto && lv !== level.peek())) return; // asked for something else since
+    const cover = o.cover as Uint16Array, r = { ...o.rows, vmin, vmax, cover, cov: (j: number) => cover[j] } as NonNullable<ReturnType<typeof liveRows>>;
+    gave = o.gave; snap = { t0, t1, rows: r };
+    use({ tab: 0, t0, t1, why: null, level: o.level ?? lv, rows: r, found: foundOf(o.pulses, o.sums), grouped: o.grouped, stats, rowDur, vmin });
+  } };
+  return 'sent';
+}
+const later = (t0: number, t1: number) => searchLater(t0, t1, a => { if (levelAuto.peek()) level.value = a.level; analysis.value = a; checked.value = a; });
 
 /** What the checks judge: the whole of a recording, the part on screen of the live view. */
 export const checked = signal<Analysis | null>(null);
@@ -82,10 +121,11 @@ export function refreshAnalysis(force = false) {
   const tab = activeTab.peek(), v = viewOf(tab);
   if (tab < 0 || !v || !(v[1] > v[0])) { analysis.value = null; checked.value = null; lastKey = lastWhole = ''; return; }
   const c = tab ? tabs.peek().find(x => x.id === tab)?.cap : null;
-  const key = `${tab}|${v[0]}|${v[1]}|${level.peek()}|${c ? c.n : 0}`;
-  if (force || key !== lastKey) { lastKey = key; analysis.value = compute(tab, v[0], v[1]); }
+  const lv = levelAuto.peek() ? 'auto' : level.peek(), key = `${tab}|${v[0]}|${v[1]}|${lv}|${c ? c.n : 0}`;
+  if (!force && !tab && key !== lastKey) { const s = later(v[0], v[1]); if (s === 'sent') lastKey = key; if (s !== 'none') return; }
+  if (force || key !== lastKey) { lastKey = key; const a = compute(tab, v[0], v[1]); if (levelAuto.peek()) level.value = a.level; analysis.value = a; }
   if (!c) { checked.value = analysis.peek(); lastWhole = ''; return; }
-  const all = `${tab}|${c.n}|${level.peek()}`;
+  const all = `${tab}|${c.n}|${lv}`;
   if (checks.peek().length && (force || all !== lastWhole)) { lastWhole = all; checked.value = compute(tab, c.t0, c.t1); }
   else if (!checks.peek().length) { checked.value = null; lastWhole = ''; }
 }
@@ -103,7 +143,7 @@ export function measured(a: Analysis | null): Measured {
   const nm = namesOf(a), r = a.grouped.rest;
   return {
     data: true, lost: s.lost, none: s.gaps - s.lost, peak: s.a[2], mean: s.a[0], vmin: s.v[1], charge: s.q,
-    sleep: !a.why && r.t > 0 ? r.q / r.t : NaN,
+    sleep: !a.why ? meanOf(r.q, r.t) : NaN,
     pulses: a.grouped.groups.map((g, i) => ({ name: nm[i], q: g.qMax })),
   };
 }
@@ -127,4 +167,9 @@ export function failTime(c: Check, a: Analysis): number | null {
     if (c.kind === 'peak' ? a.rows.amax[i] > c.limit : a.vmin[i] < c.limit) return a.rows.t[i];
   }
   return null;
+}
+
+/** Counts the shown part again while a figure from it is on screen, without the pulse marks on the plot. */
+export function useAnalysis() {
+  useEffect(() => { refreshAnalysis(true); const t = setInterval(() => refreshAnalysis(), 500); return () => clearInterval(t); }, []);
 }

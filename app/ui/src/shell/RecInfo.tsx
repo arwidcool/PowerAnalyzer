@@ -1,5 +1,6 @@
 // Recording info (mockup screen 51): what the recording's header and counters hold, and an editable note.
 // A row the header does not hold shows "-" (see the gaps list in docs/ARC-REC-REPORT.md).
+import { samplesOf } from '../state/samplecount';
 import { useState } from 'preact/hooks';
 import { tabs } from '@/state/capture';
 import { SPS } from '@/state/stream';
@@ -34,14 +35,13 @@ export function RecInfo() {
   if (!tab) return null;
   const c = tab.cap, h = c.header;
   const lost = c.counters[4], skip = c.counters[8];
-  const per = Math.round(c.counters[7] / 2);
   const files = h?.parts ?? 1, size = (c.source ?? c.rowFile)?.size ?? null;
   const out = h && h.setV !== null && h.setV !== undefined ? `${eng(h.setV, 'V', 5)}${h.mode ? `, ${h.mode}` : ''}${h.limitA ? `, limit ${eng(h.limitA, 'A', 3)}` : ''}` : '-';
   const rows: [string, string, string?][] = [
     ['Started', when(startedOf(h))],
     ['Length', longSpan(c.t1 - c.t0)],
     ['Sample rate', c.means ? `${rateText(c.means.rate)}, mean, min and max, no raw samples` : rateText(c.rate >= SPS ? SPS : c.rate) + (c.rate < SPS ? ' (steps of mean, min, max)' : '')],
-    ['Samples', `${per.toLocaleString('en')} per channel`],
+    ['Samples', samplesOf(c)],
     ['Lost', isFinite(lost) ? String(lost) : '-', lost ? 'err' : 'ok'],
     ['Skipped', isFinite(skip) ? String(skip) : '-', skip ? 'warn' : 'ok'],
     ['Not measured', isFinite(c.counters[9]) ? String(c.counters[9]) : '-'],

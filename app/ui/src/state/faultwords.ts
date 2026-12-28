@@ -10,14 +10,21 @@ export const faultWords = (name: string) => WORDS[name] ?? (/^[a-z0-9]+(_[a-z0-9
 
 /** Codes with words of their own. */
 export const DISTURBED = 56, LIMIT_OFF = 58, WATCHDOG = 59;
-export const DISTURBED_TEXT = ['Disturbed.', 'Power off for 30 s.'];
+export const DISTURBED_TEXT = ['Disturbed.', 'Restart the unit.'];
 export const faultName = (code: number, name: string) => (code === DISTURBED ? 'Disturbed reading' : code === LIMIT_OFF ? 'Off at the limit' : code === WATCHDOG ? 'Watchdog' : faultWords(name));
 /** What is said of a new one: "Over-voltage trip", "Watchdog". One that leaves the output on is no trip. */
 export const faultSaid = (code: number, name: string, off: boolean) => (!off || code === LIMIT_OFF || code === WATCHDOG ? name : `${name} trip`);
 
+/** Reasons of the unit that are too short to help. */
+const WHY: Record<string, string> = {
+  'output on': 'Turn the output off first.', 'output off': 'Turn the output on first.', 'sequence on': 'A sequence is running. Stop it first.', 'battery on': 'A battery is running. Stop it first.',
+  'sweep running': 'A sweep runs on the unit. Stop it first.', 'output relay set to open': 'Output relay is held open. Set it to Auto.', 'set curr first': 'Set a current limit first.', busy: 'The unit is busy. Try again.',
+};
 /** A refusal of the unit in words: without the standard's own name for a conflict. */
 export function refusalWords(msg: string): string {
   if (/^Settings conflict[;:] *discharge on\b/i.test(msg)) return 'Discharge is running. Try again when it ends.';
   const m = /^Settings conflict[;:] *(.+)$/i.exec(msg);
+  const w = m && WHY[m[1].replace(/\.$/, '').toLowerCase()];
+  if (w) return w;
   return m ? m[1][0].toUpperCase() + m[1].slice(1) : msg;
 }

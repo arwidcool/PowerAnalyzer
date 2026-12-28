@@ -1,7 +1,114 @@
 // What's new per version (screen 79). Newest first. One entry per release: add it with the version's number.
 import { newer } from '../update/state.ts';
-export interface News { version: string; items: { title: string; line: string; desktop?: string }[] }
+/** `tag`: a control that is new, or one that moved. Its line says where it is. */
+export interface News { version: string; items: { title: string; line: string; desktop?: string; tag?: 'New' | 'Moved' }[] }
 export const NEWS: News[] = [
+  { version: '0.1.54', items: [
+    { title: 'Not measured', line: 'The line goes on over it. Marks: View, Tracks.', tag: 'Moved' },
+  ] },
+  { version: '0.1.53', items: [
+    { title: 'Range strip', line: 'Shows the range of every sample when zoomed in.' },
+  ] },
+  { version: '0.1.52', items: [
+    { title: 'Plot', line: 'No more short holes while the voltage falls.' },
+  ] },
+  { version: '0.1.51', items: [
+    { title: 'Relay marks', line: 'Their names show only where there is room. Zoom in to read them.' },
+  ] },
+  { version: '0.1.50', items: [
+    { title: 'Firmware update', line: 'Only boards with a different version are ticked.' },
+  ] },
+  { version: '0.1.49', items: [
+    { title: 'Firmware update', line: 'The front panel shows its full version.' },
+  ] },
+  { version: '0.1.48', items: [
+    { title: 'Firmware update', line: 'The bar shows the real percent of each step.' },
+  ] },
+  { version: '0.1.46', items: [
+    { title: 'Battery', line: 'The unit has the same batteries and curve as the app.' },
+    { title: 'Plot', line: 'Drawn by the graphics card.' },
+  ] },
+  { version: '0.1.45', items: [
+    { title: 'USB address', line: 'Settings, Network shows the USB and the Ethernet cable, each with its address.' },
+    { title: 'Name', line: 'The name shown is this unit\'s own.' },
+  ] },
+  { version: '0.1.44', items: [
+    { title: 'Plot', line: 'No flicker while it moves.' },
+  ] },
+  { version: '0.1.43', items: [
+    { title: 'Plot', line: 'No value on dips under zero.' },
+    { title: 'Brightness', line: 'Even at every zoom and rate.' },
+  ] },
+  { version: '0.1.42', items: [
+    { title: 'Pulses', line: 'Pulses at uneven times are counted one by one.' },
+    { title: 'Smooth plot', line: 'No stalls with thousands of pulses in view.' },
+  ] },
+  { version: '0.1.41', items: [
+    { title: 'Pulses', line: 'Pulses that follow each other are one type, at any level.' },
+    { title: 'Smooth plot', line: 'Also with thousands of pulses in view.' },
+  ] },
+  { version: '0.1.40', items: [
+    { tag: 'Moved', title: 'Trigger port', line: 'Now in the left panel, tab Port.' },
+    { tag: 'New', title: 'Trigger port in', line: 'Can also set a voltage or zero the totals, several at once.' },
+    { title: 'Tabs', line: 'Every tab is a box.' },
+  ] },
+  { version: '0.1.39', items: [
+    { title: 'Pulses', line: 'Noise at rest is no pulse. The smallest one found is about 9 µA.' },
+  ] },
+  { version: '0.1.38', items: [
+    { tag: 'New', title: 'Trigger port in', line: 'A pulse starts a capture, a recording, the output or a sequence.' },
+    { tag: 'New', title: 'Trigger port out', line: 'Choose what sends the pulse.' },
+    { title: 'Pulses', line: 'The unit at rest, switching or changing voltage is no pulse.' },
+    { title: 'Layout', line: 'Yours is now called Default.' },
+  ] },
+  { version: '0.1.37', items: [
+    { title: 'Voltage goes up', line: 'No more spikes of 2 to 4 mA from the unit itself.' },
+    { title: 'Pulses', line: 'Noise is no pulse.' },
+    { title: 'Plot', line: 'No shimmer at any browser zoom.' },
+  ] },
+  { version: '0.1.36', items: [
+    { tag: 'New', title: 'Guide', line: 'Point at anything and press F1.' },
+    { tag: 'Moved', title: 'Keyboard shortcuts', line: 'Now on ?.' },
+  ] },
+  { version: '0.1.35', items: [
+    { tag: 'Moved', title: 'Side panels', line: 'Tabs now, two sets on each side. Drag the line between them.' },
+    { tag: 'Moved', title: 'Protection', line: 'Left, tab Limits. Output relays are in Output.' },
+    { tag: 'New', title: 'Pulses on the right', line: 'A card for each pulse type. The table stays below.' },
+    { tag: 'Moved', title: 'Active and Sleep', line: 'Right, a tab of its own.' },
+    { tag: 'Moved', title: 'Bottom tabs', line: 'In groups: Analyze, Capture, Logic, Log.' },
+  ] },
+  { version: '0.1.34', items: [
+    { tag: 'Moved', title: 'Auto scale', line: 'Fits everything on screen. Peaks, over the graph, has the other ways.' },
+  ] },
+  { version: '0.1.32', items: [
+    { tag: 'New', title: 'Start and end voltage', line: 'On the selection card, with the average.' },
+  ] },
+  { version: '0.1.31', items: [
+    { tag: 'New', title: 'Phone layout', line: 'Open the page on a phone.' },
+  ] },
+  { version: '0.1.30', items: [
+    { tag: 'Moved', title: 'Battery life', line: 'One panel in the right pane, with where the charge goes.' },
+    { tag: 'Moved', title: 'Record', line: 'Only at the top right, or F5.' },
+    { tag: 'Moved', title: 'Input voltage', line: 'Status bar.' },
+    { tag: 'Moved', title: 'Range changes in the Log', line: 'Off at the start. Turn on Range in the Log tab.' },
+    { tag: 'New', title: 'Peaks', line: 'Values on peaks above the scale. Labels, Windows or In scale, over the graph.' },
+    { tag: 'New', title: 'Arrange', line: 'Layout in the menu bar. Drag sections and tabs.' },
+    { tag: 'New', title: 'Repeat start-up', line: 'Capture menu. Starts the device many times and marks the odd run.' },
+    { tag: 'New', title: 'Layouts', line: 'Menu bar, beside Layout. Bench, Battery and more.' },
+    { tag: 'New', title: 'Two bottom panels', line: 'The button at the right of the bottom tabs.' },
+    { tag: 'New', title: 'Panels in own windows', line: 'The button in each panel head.' },
+    { tag: 'New', title: 'Marks tab', line: 'Bottom panel, beside Pulses. Figures between marks.' },
+    { tag: 'New', title: 'Record from power-on', line: 'The arrow beside Record.' },
+    { tag: 'New', title: 'Previous view', line: 'Backspace, or the View menu.' },
+    { tag: 'New', title: 'Sleep current', line: 'Beside the big current figure.' },
+    { tag: 'New', title: 'Pulse figures', line: 'Point at a pulse. The Pulses tab has the mean too.' },
+    { tag: 'New', title: 'Compare', line: 'Right-click a recording tab.' },
+    { tag: 'New', title: 'Change against references', line: 'Right pane: peak, charge, energy, length.' },
+    { tag: 'New', title: 'Copy for issue', line: 'On the selection card.' },
+    { tag: 'New', title: 'Copy as Python', line: 'Console tab.' },
+    { tag: 'New', title: 'Progress and Cancel', line: 'Opening, crop, downsample and CSV export.' },
+    { tag: 'New', title: 'Why the link failed', line: 'Bar over the graph.' },
+  ] },
   { version: '0.1.0', items: [
     { title: 'Record starts at once', line: 'Saved to Downloads when you stop.', desktop: 'Saved while it runs.' },
     { title: 'Keep last 30 s', line: 'Opens what you just saw in a tab.' },

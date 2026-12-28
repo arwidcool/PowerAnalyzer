@@ -4,7 +4,7 @@ import { link } from '@/state/stream';
 import { has, refresh, unit } from '@/state/unit';
 import { showToast } from '@/state/ui';
 import { saveBytes } from '@/link/desktop';
-import { setQueries, parseSettings, importPlan, type SettingsFile } from '@/state/settingsfile';
+import { setQueries, parseSettings, importPlan, importNote, type SettingsFile } from '@/state/settingsfile';
 
 export async function exportSettings() {
   const l = link.peek(), u = unit.peek(); if (!l) return;
@@ -28,7 +28,8 @@ export async function importSettings(file: File) {
     for (const q of ['VOLT', 'CURR:LIM', ...(has('ARANGE') ? ['CURR:RANG:MID'] : [])]) now[q] = await l.scpi(`${q}?`);
     const plan = importPlan(f.settings, now); n = plan.length;
     for (at of plan) { await l.scpi(at); done++; }
-    showToast('Settings imported. Output is off.', 3000, { kind: 'ok' });
+    const note = importNote(f.settings);
+    showToast(`Settings imported. Output is off.${note ? ` ${note}` : ''}`, note ? 6000 : 3000, { kind: 'ok' });
   } catch (e) { showToast(n ? `Stopped at ${at}, ${done} of ${n} done: ${(e as Error).message}` : `Not imported: ${(e as Error).message}`, 8000, { kind: 'error' }); }
   if (n) await refresh();
 }

@@ -6,11 +6,14 @@ import { caps, send } from './unit';
 
 const on = computed(() => !!rec.value);
 const known = computed(() => caps.value.has('REC'));
-let told = false;
+/** Kept over a reload: a recording that went with the page leaves the mark on the unit, and it is taken off at the next start. */
+const KEY = 'pa.recTold', kept = () => { try { return sessionStorage.getItem(KEY) === '1'; } catch { return false; } };
+let told = false, stale = kept();
 effect(() => {
   if (!known.value) { told = false; return; }
   const now = on.value;
-  if (now === told) return;
-  told = now;
+  if (now === told && !stale) return;
+  told = now; stale = false;
+  try { if (now) sessionStorage.setItem(KEY, '1'); else sessionStorage.removeItem(KEY); } catch { /* this page only */ }
   untracked(() => void send(`SYST:REC ${now ? 1 : 0}`));
 });

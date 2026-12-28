@@ -52,14 +52,22 @@ function unit(list, bytes) {
 const fast = async () => {};
 test('a whole update over the restart', async () => {
   const b = ab(make()), f = await readPafw(b), v = f.version;
-  const steps = new Set(), un = fwRun.subscribe(r => r.step && steps.add(r.step));
+  const steps = new Set(), last = {}, un = fwRun.subscribe(r => { if (r.step) { steps.add(r.step); last[r.step] = r.pct; } });
   const u = unit([st('check'), st('ready'), st('copy'), st('restart'), null, null, null, st('trial', { fw: v }), st('panel', { fw: v, what: 'panel' }), st('done', { fw: v, what: 'panel' })]);
   await install(u, b, f, 3, fast); un();
   assert.deepEqual(u.calls, ['/check', '/start/3']);
   assert.equal(fwRun.peek().done, `Firmware ${v} runs.`);
-  assert.deepEqual([...steps], ['Sending', 'Checking', 'Copying', 'Restarting', 'Installing', 'Checking the new firmware', 'Updating the front panel']);
+  assert.deepEqual([...steps], ['Sending', 'Checking', 'Copying', 'Installing, see the unit', 'Checking the new firmware', 'Updating the front panel']);
+  for (const k of ['Sending', 'Checking', 'Copying', 'Checking the new firmware']) assert.equal(last[k], 100, `${k} left at ${last[k]} %`);
 });
 const ends = async (list, want, now) => { fwRun.value = { busy: true, step: 'Copying', pct: 0, done: '', err: '' }; await follow(unit(list), want, fast, now); return fwRun.peek(); };
+test('gone in the middle of the copy: never 100 %', async () => {
+  const seen = [], un = fwRun.subscribe(r => seen.push(`${r.step} ${r.pct}`));
+  fwRun.value = { busy: true, step: 'Copying', pct: 0, done: '', err: '' };
+  await follow(unit([st('copy', { pct: 47 }), null, st('idle')]), '9.9.9', fast); un();
+  assert.ok(seen.includes('Copying 47') && !seen.includes('Copying 100'), seen.join(', '));
+  assert.match(fwRun.peek().err, /restarted before the end/);
+});
 test('how it ends when it goes wrong', async () => {
   assert.equal((await ends([st('failed', { err: 'New firmware did not start. The old one is back.' })], 'x')).err, 'New firmware did not start. The old one is back.');
   assert.equal((await ends([null, st('done')], '0.1.130+abc')).err, 'The unit runs 0.1.124+old, not 0.1.130+abc.');

@@ -1,9 +1,9 @@
 // Demo link: a made-up unit for development, the same signal the approved mockup drew (an MCU with a radio on
 // 3.3 V: 4.2 uA asleep, a 2.1 mA tick every 250 ms, a radio burst up to about 118 mA every second). Frames carry the
 // real PAS1 layout and the real code scale (pa-dsp convert.rs nominal chain), ranges switch at 400 uA and 40 mA
-// like the unit. It answers every command of the build spec (docs/BUILD-55-66.md), with a battery and a sequence
-// that really run. ?fw=old answers like the first firmware: -113 to the new commands. ?fw=next has the commands of the
-// unit's next firmware and no more. ?driver=2: another page drives, this one may only ask. ?driver=raw: another client
+// like the unit. With a battery and a sequence
+// that really run. It has the commands of the firmware, its words and its refusals, and no more. ?fw=old answers like the first
+// firmware: -113 to the new commands. ?fw=full adds what no firmware has yet. ?driver=2: another page drives, this one may only ask. ?driver=raw: another client
 // drives, settings still pass, as on port 5025. ?gaps: samples lost, skipped and not measured in turn.
 import type { Link } from './types';
 import { encodeFrame, F_CORR, F_ON } from './pas1.ts';
@@ -25,7 +25,10 @@ const DG = [335_544, -67_109, 167_772], DRAW_A_PER_V = 14e-6, V_ADD_UV = 3000;
 const seed = new Float64Array([7]);
 const rnd = () => { seed[0] = (seed[0] * 16807) % 2147483647; return seed[0] / 2147483647; };
 const gauss = () => { let s = 0; for (let i = 0; i < 4; i++) s += rnd(); return (s - 2) * 0.87; };
+// ?busy: a device awake, 185 mA for 0.1 ms every 0.4 ms: 20,000 pulses in 8 s.
+let BUSY = false;
 function cur(t: number) {
+  if (BUSY) { const x = (t % 0.0004) * 1e4, n = 1.5e-3 * gauss(); return x < 0.6 ? 0.18 * Math.sin(Math.PI * x / 0.6) ** 2 + n : x < 1.2 ? n - 0.008 : n; }
   const ph = ((t % 1) + 1) % 1, q = ((t % 0.25) + 0.25) % 0.25;
   let i = 4.2e-6 * (1 + 0.06 * gauss());
   if (q > 0.020 && q < 0.0245) i = 2.1e-3 * (1 + 0.03 * gauss());
@@ -36,11 +39,12 @@ function cur(t: number) {
   return i;
 }
 
-export const CAPS = 'BATT,SEQ,RELAY,PROT,ARANGE,CV,CAL,PANEL,CLOCK,CARD,LAN,TRIG,LOGIC,DIGIO,DIGBUS,DIGLIST,RESTART,SUPPLY,FAULTLOG,DRIVER,STARTZERO,FILES,FACTORY,LIMITS,ATLIMIT,RSTAT,QZERO,UNZERO,CHARGE1';
-/** SYST:CAP? of the next firmware, word for word (src/net/Scpi.cpp). */
-export const NEXT_CAPS = 'BATT,SEQ,RELAY,PROT,ARANGE,CV,CAL,PANEL,CLOCK,LAN,TRIG,LOGIC,RESTART,SUPPLY,FAULTLOG,DRIVER,STARTZERO,FILES,FACTORY,LIMITS,ATLIMIT,RSTAT';
-/** Commands the next firmware does not have. */
-const NOT_NEXT = /^(MMEM:(CARD|LOG|EJEC|FORM)|DIG:(?!LEV$|STAT$|ENAB$))/;
+/** SYST:CAP? of the firmware, word for word (src/net/Scpi.cpp), less the four words about the WebSockets. */
+export const CAPS = 'BATT,SEQ,RELAY,PROT,ARANGE,CV,CAL,PANEL,CLOCK,LAN,TRIG,LOGIC,RESTART,SUPPLY,FAULTLOG,DRIVER,STARTZERO,FILES,FACTORY,LIMITS,DIGIO,DIGLIST,SEQSTART,ATLIMIT,RSTAT,CURCAL,QZERO,UNZERO,CHARGE1,ZSWEEP,TRIGIN,USBNET';
+/** ?fw=full: what no firmware has yet. Buses and outputs of the logic port, the card log. */
+const MORE = ',CARD,DIGBUS,DIGOUT';
+/** Commands the firmware does not have. */
+const NOT_YET = /^(MMEM:(CARD|LOG|EJEC|FORM)|DIG:(PULS|MODE|SPI|I2C|UART))/;
 /** Commands today's firmware already knows. */
 const OLD = new Set(['*IDN', '*CLS', '*OPC', '*RST', '*STB', 'SYST:ERR', 'SYST:VERS', 'SYST:FAUL', 'SYST:FAUL:CLE', 'SYST:HARD', 'SYST:PAN',
   'SYST:COMM:LAN:ADDR', 'SYST:RSEN', 'SYST:PRES', 'OUTP', 'OUTP:DISC', 'VOLT', 'CURR', 'VOLT:PROT', 'CURR:RANG', 'CURR:RANG:AUTO', 'CURR:ZERO']);
@@ -50,13 +54,15 @@ const PANELFW = new Set([...OLD, 'CURR:LIM', 'SYST:SETT:COUN', 'SOUR:SEQ']);
 
 let recMark = '0';
 const undef = () => err(-113);
+/** Switchover points the unit takes, amps. */
+const LOW_ENDS = [0.0002, 0.00045] as const, MID_ENDS = [0.02, 0.05] as const;
 const range = () => err(-222);
 
 export interface SeqStep { shape: string; v: number; a: number; ramp: number; hold: number; stop: number }
 
 export function demoLink(q = typeof location !== 'undefined' ? location.search : ''): Link {
   const known = /[?&]fw=old\b/.test(q) ? OLD : /[?&]fw=panel\b/.test(q) ? PANELFW : null;
-  const next = /[?&]fw=next\b/.test(q), driver = /[?&]driver=(2|raw)\b/.exec(q)?.[1], gaps = /[?&]gaps\b/.test(q);
+  const full = /[?&]fw=full\b/.test(q), driver = /[?&]driver=(2|raw)\b/.exec(q)?.[1], gaps = /[?&]gaps\b/.test(q); BUSY = /[?&]busy\b/.test(q);
   let changes = 0;
   const errors: ScpiError[] = [], card = new DemoCard(), up = performance.now();
   // Newest first. No time: from before the last restart.
@@ -69,12 +75,12 @@ export function demoLink(q = typeof location !== 'undefined' ? location.search :
   const gone = [0, 0, 0, 0];
   let restart = 0;
   const defaults = () => Object.assign(st, { volt: 0, curr: 0.5, ovp: 16, outp: false, disc: false, auto: true, sense: false, rel: 'AUTO', discAuto: true, discTime: 10,
-    trip: 3.3, tripDel: 0.005, short: true, pow: 5, vmax: 15.2, imax: 3.3, mode: 'SOFT', low: 0.0004, mid: 0.04, zeroAuto: true, hide: 0, at: 'HOLD', atDel: 0.1, brig: 100, start: 'HOME', trig: 'OFF', edge: 'RISE' });
+    trip: 3.3, tripDel: 0.005, short: true, pow: 5, vmax: 15.2, imax: 3.3, low: 0.0004, mid: 0.04, zeroAuto: true, hide: 0, at: 'HOLD', atDel: 0.1, brig: 100, start: 'HOME', trig: 'OFF', edge: 'RISE' });
   /** The output goes off and what runs stops, as when the unit starts again. The link of the demo stays. */
   const reboot = () => { st.outp = false; sq.on = false; batt.state = 0; restart = performance.now() + 1500; };
   /** The fixed range, 0 to 2, and the one read: coarser once the current is over its end. */
   // Calibrate current, ?curcal=cold or load. The whole run takes 20 s here.
-  const calI = { on: /[?&]curcal\b/.test(q), cold: /curcal=cold/.test(q), load: /curcal=load/.test(q), t0: -1, end: 0 };
+  const calI = { cold: /curcal=cold/.test(q), load: /curcal=load/.test(q), t0: -1, end: 0 };
   const curcal = () => {
     const s = calI.t0 < 0 ? 0 : (performance.now() - calI.t0) / 1000, up = calI.cold ? 260 : 4350;
     if (!calI.end && calI.t0 >= 0 && calI.load && s > 3) calI.end = 3;
@@ -88,16 +94,16 @@ export function demoLink(q = typeof location !== 'undefined' ? location.search :
   const st = {
     volt: 3.3, curr: 0.5, ovp: 3.6, outp: true, disc: false, auto: true, rang: 0.0001, sense: false,
     rel: 'AUTO', discAuto: true, first: false, discTime: 2, trip: 3.3, tripDel: 0.002, short: true, pow: 5, vmax: 15.2, imax: 3.3,
-    mode: 'SOFT', low: 0.0004, mid: 0.04, zeroAuto: true, hide: 0,
+    low: 0.0004, mid: 0.04, zeroAuto: true, hide: 0,
     brig: 80, start: 'HOME', at: 'HOLD', atDel: 0.1, clockOff: 0, card: true, log: false, logInt: 1,
     dhcp: true, addr: '192.168.1.50', mask: '255.255.255.0',
-    trig: 'OFF', edge: 'RISE', pulsD: 0, pulsW: 100e-6, level: 3.3,
+    trig: 'OFF', trigAct: 'NONE', trigWhen: 'BUS', trigIn: 0, trigN: 0, edge: 'RISE', pulsD: 0, pulsW: 100e-6, level: 3.3,
   };
   // ?fault=ovp starts the demo in an over-voltage trip (screen 06): output off until SYST:FAUL:CLE.
   let fault = /[?&]fault=ovp\b/.test(q) ? '33,"Over-voltage"' : '';
   if (fault) st.outp = false;
   // ?fault=disturbed: every reading off until the power is off for 30 s. The output stays on.
-  if (/[?&]fault=disturbed\b/.test(q)) fault = '56,"Disturbed. Power off for 30 s."';
+  if (/[?&]fault=disturbed\b/.test(q)) fault = '56,"Disturbed. Restart the unit."';
   // ?fault=warn: a fault that leaves the output on. ?fault=watchdog: off by the watchdog.
   if (/[?&]fault=warn\b/.test(q)) fault = '38,"fonts"';
   if (/[?&]fault=watchdog\b/.test(q)) { fault = '59,"Watchdog. Output off."'; st.outp = false; }
@@ -119,7 +125,7 @@ export function demoLink(q = typeof location !== 'undefined' ? location.search :
   const limNow = () => (sq.on ? sq.a : st.curr);
 
   function battTick(mean: number, dt: number) {
-    if (batt.state !== 1 || !batt.curve) return;
+    if (batt.state !== 1 || !batt.curve || !st.outp) return; // the output is off: it waits
     if (st.outp) {
       const r = drain(batt.soc, batt.used, mean, dt, batt.cap, batt.spe);
       batt.soc = r.soc; batt.used = r.usedAh;
@@ -217,7 +223,7 @@ export function demoLink(q = typeof location !== 'undefined' ? location.search :
       if (bat) batt.drop = Math.max(batt.drop, peak * batt.res);
       battTick(mean, dt);
       seqTick(peak, dt);
-      const fr = encodeFrame({ seq, lostGap: lost, flags: (on ? F_ON : 0) | (board ? F_CORR : 0) | rng,
+      const fr = encodeFrame({ seq, first: seq * N, lostGap: lost, flags: (on ? F_ON : 0) | (board ? F_CORR : 0) | rng,
         g24: board ? (seq & 1 ? V_ADD_UV : ref && ((seq >> 1) & 7) === 3 ? 0x7FFFFF : ref && ((seq >> 1) & 7) === 4 ? Math.round(ref * 1e6) : DG[(seq >> 1) & 7] ?? 0) : 0, corrNa: !board ? 0 : none ? -(2 ** 31) : Math.round((-draw - ref) * 1e9), logicMask: logic.mask }, codes, flags, logic.sample(first, N / 2));
       seq++; lost = 0;
       subs.forEach(cb => cb(fr));
@@ -225,11 +231,20 @@ export function demoLink(q = typeof location !== 'undefined' ? location.search :
   };
   timer = setInterval(tick, 5);
 
+  /** One pulse a second on the trigger port, as sample numbers of the frames. */
+  const pulsesIn = () => {
+    if (st.trig !== 'IN') return `1,${st.trigN}`;
+    const now = seq * N, S = 800_000;
+    if (!st.trigIn) st.trigIn = Math.ceil((now + 1) / S);
+    while (st.trigIn * S < now) { st.trigIn++; st.trigN++; }
+    return [1, st.trigN, ...Array.from({ length: Math.min(16, st.trigN) }, (_, i) => (st.trigIn - 1 - i) * S)].join(',');
+  };
+
   const b = (v: boolean) => (v ? '1' : '0');
 
   function query(key: string, args: string): string {
-    if (next && key === 'DIG:LEV') throw conflict('not wired');
-    if (next && key === 'DIG:STAT' && logic.query('DIG:ENAB', '') === '0') throw conflict('logic port off');
+    if (!full && (key === 'DIG:DIR' || key === 'DIG:OUTP')) return '0'; // inputs only
+    if (!full && key === 'DIG:STAT' && logic.query('DIG:ENAB', '') === '0') throw conflict('logic port off');
     if (key.startsWith('DIG:')) return logic.query(key, args);
     if (args && !/^(MMEM:CAT|VOLT|CURR)/.test(key)) throw err(-108);
     switch (key) {
@@ -239,7 +254,7 @@ export function demoLink(q = typeof location !== 'undefined' ? location.search :
       case '*TST': return '0';
       case 'SYST:ERR': { const e = errors.shift(); return e ? `${e.code},"${e.message.replace(/\.$/, '')}"` : '0,"No error"'; }
       case 'SYST:VERS': return 'demo';
-      case 'SYST:CAP': return (next ? NEXT_CAPS : CAPS) + (calI.on ? ',CURCAL' : '');
+      case 'SYST:CAP': return CAPS + (full ? MORE : '');
       case 'SENS:CURR:CAL:STAT': return curcal();
       case 'CURR:CAL:STAT': return curcal();
       case 'SYST:POW:SOUR': return 'USB,20.940';
@@ -258,6 +273,7 @@ export function demoLink(q = typeof location !== 'undefined' ? location.search :
       case 'SYST:COMM:LAN:DHCP': return b(st.dhcp);
       case 'SYST:COMM:LAN:MASK': return `"${st.mask}"`;
       case 'SYST:COMM:LAN:LINK': return '100,FULL';
+      case 'SYST:COMM:USB:LINK': return '5000,"10.77.0.1"';
       case 'SYST:RSEN': return b(st.sense);
       case 'VOLT': return micro(setNow());
       case 'CURR': return micro(limNow());
@@ -266,6 +282,7 @@ export function demoLink(q = typeof location !== 'undefined' ? location.search :
       case 'CURR:LIM:STAT': return foldNow && st.outp ? 'FOLD' : fault.startsWith('58') ? 'TRIP' : clipped && st.outp ? 'LIM' : 'NONE';
       case 'CURR:HIDE': return micro(st.hide);
       case 'CURR:ZERO:STAT': return b(ref !== 0);
+      case 'CURR:ZERO:SWE': return /[?&]zerosweep\b/.test(q) ? '40' : '0';
       case 'CURR:ZERO': return performance.now() < zeroTill ? '1' : '0';
       case 'VOLT:PROT': return micro(st.ovp);
       case 'VOLT:MAX': return micro(st.vmax);
@@ -283,9 +300,9 @@ export function demoLink(q = typeof location !== 'undefined' ? location.search :
       case 'OUTP:PROT:SHOR': return b(st.short);
       case 'CURR:RANG': return st.rang <= 600e-6 ? '0.000600' : st.rang <= 0.06 ? '0.060000' : '3.300000';
       case 'CURR:RANG:AUTO': return b(st.auto);
-      case 'CURR:RANG:MODE': return st.mode;
-      case 'CURR:RANG:LOW': return micro(st.low);
-      case 'CURR:RANG:MID': return micro(st.mid);
+      case 'CURR:RANG:MODE': return 'SOFT';
+      case 'CURR:RANG:LOW': return micro(args ? value(argList(args), 'A', ...LOW_ENDS, 0.0004) : st.low);
+      case 'CURR:RANG:MID': return micro(args ? value(argList(args), 'A', ...MID_ENDS, 0.04) : st.mid);
       case 'CURR:RANG:TIME': return '0.000013';
       case 'CURR:RANG:STAT': return b(!st.auto && st.outp && performance.now() - overAt < 1000);
       case 'SOUR:BATT:CURV': return (batt.curve ?? []).join(',') || '0';
@@ -318,6 +335,9 @@ export function demoLink(q = typeof location !== 'undefined' ? location.search :
       case 'MMEM:LOG:INT': return micro(st.logInt);
       case 'TRIG:PORT': return st.trig;
       case 'TRIG:EDGE': return st.edge;
+      case 'TRIG:ACT': return st.trigAct;
+      case 'TRIG:WHEN': return st.trigWhen;
+      case 'TRIG:EVEN': return pulsesIn();
       case 'TRIG:PULS': return `${micro(st.pulsD)},${micro(st.pulsW)}`;
       default: throw undef();
     }
@@ -325,6 +345,9 @@ export function demoLink(q = typeof location !== 'undefined' ? location.search :
 
   function set(c: Cmd, key: string) {
     const a = argList(c.args);
+    if (!full && key === 'DIG:DIR' && a[0] === '0') return;
+    if (!full && (key === 'DIG:DIR' || key === 'DIG:OUTP')) throw conflict('inputs only');
+    if (sq.on && /^(VOLT|CURR|SOUR:SEQ:(CLE|ADD|REP)|CURR:ZERO|CURR:ZERO:FULL)$/.test(key)) throw conflict('sequence on');
     if (key.startsWith('DIG:')) { logic.set(key, a); return; }
     switch (key) {
       case '*RST': logic.reset(); return;
@@ -337,11 +360,11 @@ export function demoLink(q = typeof location !== 'undefined' ? location.search :
       case 'CURR:ZERO:AUTO': st.zeroAuto = onOff(a); return;
       case 'SYST:PRES': none(a); st.outp = false; return;
       case 'SYST:RSEN': st.sense = onOff(a); return;
-      case 'VOLT': st.volt = value(a, 'V', 0, st.vmax); if (sq.on) sq.on = false; return;
+      case 'VOLT': st.volt = value(a, 'V', 0, st.vmax); if (batt.state) batt.state = 0; return;
       case 'CURR': st.curr = value(a, 'A', 0, st.imax); return;
       case 'VOLT:PROT': st.ovp = value(a, 'V', 0.1, 16, 16); return;
-      case 'VOLT:MAX': st.vmax = value(a, 'V', 0, 15.2, 15.2); st.volt = Math.min(st.volt, st.vmax); return;
-      case 'CURR:MAX': st.imax = value(a, 'A', 0.001, 3.3, 3.3); st.curr = Math.min(st.curr, st.imax); return;
+      case 'VOLT:MAX': { const v = value(a, 'V', 0, 15.2, 15.2); if (setNow() > v) throw conflict('lower the voltage first'); st.vmax = v; return; }
+      case 'CURR:MAX': { const v = value(a, 'A', 0.001, 3.3, 3.3); if (limNow() > v) throw conflict('lower the current limit first'); st.imax = v; return; }
       case 'CURR:LIM:MODE': st.at = choice(a, ['HOLD', 'FOLD', 'TRIP']); return;
       case 'CURR:LIM:DEL': st.atDel = Math.min(10, Math.max(0.001, +value(a, 'S', 0.001, 10, 0.1).toPrecision(1))); return;
       case 'CURR:PROT': st.trip = value(a, 'A', 0.001, 3.3, 3.3); return;
@@ -351,10 +374,13 @@ export function demoLink(q = typeof location !== 'undefined' ? location.search :
         const on = onOff(a);
         if (on && fault) throw conflict('Output refused: clear the fault first');
         if (on && performance.now() < restart) throw conflict('restarting');
-        st.outp = on; if (!on) sq.on = false; return;
+        if (on && !st.outp && !limNow()) throw conflict('set CURR first');
+        if (on && !st.outp && st.rel === 'OPEN') throw conflict('output relay set to open');
+        if (on) st.disc = false;
+        st.outp = on; if (!on) { sq.on = false; if (st.rel === 'CLOS') st.rel = 'AUTO'; } return;
       }
-      case 'OUTP:REL': st.rel = choice(a, ['AUTO', 'OPEN', 'CLOSed']); return;
-      case 'OUTP:DISC': st.disc = onOff(a); return;
+      case 'OUTP:REL': { const w = choice(a, ['AUTO', 'OPEN', 'CLOSed']); if (w === 'CLOS' && !st.outp) throw conflict('output off'); if (w === 'OPEN') { st.outp = false; sq.on = false; } st.rel = w; return; }
+      case 'OUTP:DISC': { const on = onOff(a); if (on && st.outp) throw conflict('output on'); st.disc = on; return; }
       case 'OUTP:REL:CHAR': st.first = onOff(a); return;
       case 'OUTP:DISC:AUTO': st.discAuto = onOff(a); return;
       case 'OUTP:DISC:TIME': st.discTime = value(a, 'S', 1, 10, 10); return;
@@ -365,10 +391,10 @@ export function demoLink(q = typeof location !== 'undefined' ? location.search :
       case 'CURR:RANG': st.rang = value(a, 'A', 0, 3.3); st.auto = false; return;
       case 'CURR:CAL': calI.t0 = performance.now(); calI.end = 0; st.outp = false; return;
       case 'CURR:CAL:ABOR': calI.end = 4; return;
-      case 'CURR:RANG:AUTO': st.auto = onOff(a); return;
-      case 'CURR:RANG:MODE': st.mode = choice(a, ['SOFT', 'HARD']); return;
-      case 'CURR:RANG:LOW': st.low = value(a, 'A', 0.0002, 0.00045, 0.0004); return;
-      case 'CURR:RANG:MID': st.mid = value(a, 'A', 0.02, 0.05, 0.04); return;
+      case 'CURR:RANG:AUTO': { const on = onOff(a); if (!on && st.auto) st.rang = [0.0006, 0.06, 3.3][st.outp ? rng : 0]; st.auto = on; return; } // off: the range of the moment
+      case 'CURR:RANG:MODE': choice(a, ['SOFT']); return; // the comparators are no choice any more
+      case 'CURR:RANG:LOW': st.low = value(a, 'A', ...LOW_ENDS, 0.0004); return;
+      case 'CURR:RANG:MID': st.mid = value(a, 'A', ...MID_ENDS, 0.04); return;
       case 'SOUR:BATT:CURV': {
         if (batt.state) throw conflict('battery on');
         if (a.length !== POINTS) throw err(a.length < POINTS ? -109 : -108);
@@ -377,7 +403,7 @@ export function demoLink(q = typeof location !== 'undefined' ? location.search :
         batt.curve = v; return;
       }
       case 'SOUR:BATT:CAP': if (batt.state) throw conflict('battery on'); batt.cap = value(a, 'H', 1e-4, 1000, 1); return;
-      case 'SOUR:BATT:SOC': batt.soc = value(a, '%', 0, 100, 100); if (batt.state === 3 && batt.soc > 0) batt.state = 2; if (batt.curve) batt.set = ocvAt(batt.curve, batt.soc); return;
+      case 'SOUR:BATT:SOC': batt.soc = value(a, '%', 0, 100, 100); batt.used = 0; if (batt.state === 3 && batt.soc > 0) batt.state = 2; if (batt.curve) batt.set = ocvAt(batt.curve, batt.soc); return;
       case 'SOUR:BATT:RES': if (batt.state) throw conflict('battery on'); batt.res = value(a, 'O', 0, 200); return;
       case 'SOUR:BATT:CUT': if (batt.state) throw conflict('battery on'); batt.cut = value(a, 'V', 0, 15); return;
       case 'SOUR:BATT:SPE': { const v = value(a, '', 1, 100); if (![1, 10, 100].includes(v)) throw range(); batt.spe = v; return; }
@@ -385,10 +411,11 @@ export function demoLink(q = typeof location !== 'undefined' ? location.search :
       case 'SOUR:BATT:STAT': {
         const w = choice(a, ['OFF', 'ON', 'PAUSe']);
         if (w === 'OFF') { if (batt.state) st.volt = Math.min(st.volt, batt.set); batt.state = 0; return; }
-        if (!batt.curve) throw conflict('no curve');
-        if (sq.on) throw conflict('a sequence is running');
-        if (w === 'PAUS') { if (!batt.state) throw conflict('no battery running'); batt.state = 2; return; }
-        if (batt.soc <= 0) throw conflict('the battery is empty');
+        if (!batt.curve) throw conflict('set the curve first');
+        if (sq.on) throw conflict('sequence on');
+        if (w === 'PAUS') { if (!batt.state) throw conflict('battery off'); batt.state = 2; return; }
+        if (batt.soc <= 0) throw conflict('battery empty');
+        if (!batt.state) { const v = ocvAt(batt.curve, batt.soc); if (st.disc) throw conflict('discharge on'); if (v > st.vmax) throw conflict('over the voltage ceiling'); if (v > st.ovp) throw conflict('over the over-voltage limit'); }
         if (batt.state === 0 || batt.state === 3) { batt.used = 0; batt.drop = 0; }
         batt.state = 1; batt.set = ocvAt(batt.curve, batt.soc); return;
       }
@@ -405,8 +432,9 @@ export function demoLink(q = typeof location !== 'undefined' ? location.search :
       case 'SOUR:SEQ:STAT': {
         if (!onOff(a)) { if (sq.on) st.volt = sq.v; sq.on = false; return; }
         if (!sq.steps.length) throw conflict('no steps');
-        if (batt.state) throw conflict('a battery is running');
-        if (fault) throw conflict('clear the fault first');
+        if (batt.state) throw conflict('battery on');
+        if (st.disc) throw conflict('discharge on');
+        if (sq.steps.some(x => x.v > st.ovp)) throw conflict('a step is over the over-voltage limit');
         Object.assign(sq, { on: true, step: 0, run: 1, t: 0, total: 0, from: st.outp ? st.volt : 0, v: st.outp ? st.volt : 0, a: sq.steps[0].a });
         return;
       }
@@ -440,7 +468,9 @@ export function demoLink(q = typeof location !== 'undefined' ? location.search :
         if (mask && st.dhcp) throw conflict('turn DHCP off first');
         if (mask) st.mask = v; else { st.addr = v; st.dhcp = false; } return;
       }
-      case 'TRIG:PORT': st.trig = choice(a, ['OFF', 'IN', 'OUT']); return;
+      case 'TRIG:PORT': st.trig = choice(a, ['OFF', 'IN', 'OUT']); st.trigIn = 0; return;
+      case 'TRIG:ACT': st.trigAct = choice(a, ['NONE', 'ON', 'OFF', 'SEQ']); return;
+      case 'TRIG:WHEN': st.trigWhen = choice(a, ['BUS', 'ON', 'OFF', 'LIM', 'STEP', 'FAUL']); return;
       case 'TRIG:EDGE': st.edge = choice(a, ['RISE', 'FALL']); return;
       case 'TRIG:PULS': {
         if (a.length !== 2) throw err(a.length < 2 ? -109 : -108);
@@ -462,7 +492,7 @@ export function demoLink(q = typeof location !== 'undefined' ? location.search :
         try {
           if (c.query) asked = true;
           const key = c.key;
-          if (!key || (known && !known.has(key)) || (next && NOT_NEXT.test(key))) throw undef();
+          if (!key || (known && !known.has(key)) || (!full && NOT_YET.test(key))) throw undef();
           if (c.query) answers.push(query(key, c.args)); else { set(c, key); if (!key.startsWith('*')) changes++; }
         } catch (e) { if (!(e instanceof ScpiError)) throw e; first ??= e; errors.push(e); }
       }

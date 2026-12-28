@@ -109,7 +109,7 @@ export function findCommand(hk: string): Command | undefined {
 export const isField = (t: EventTarget | null) => { const e = t as Partial<HTMLInputElement> | null; return !!e?.tagName && (!!e.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.tagName))
   && !(e.tagName === 'INPUT' && /^(checkbox|radio|button|range)$/.test(e.type ?? '')); };
 /** Lists, menus and sliders that take the arrow keys themselves. */
-const ARROWS = '[role="menu"], [role="menubar"], [role="listbox"], [role="radiogroup"], [role="slider"], [role="separator"], [role="dialog"], [role="spinbutton"], .guide';
+const ARROWS = '[role="menu"], [role="menubar"], [role="listbox"], [role="radiogroup"], [role="slider"], [role="separator"], [role="dialog"], [role="spinbutton"], .guide-root';
 const arrowTaken = (t: EventTarget | null) => !!(t as HTMLElement | null)?.closest?.(ARROWS);
 /** Browser reload keys: the WebView would reload the page when nothing takes them. */
 const RELOAD = new Set(['F5', 'Ctrl+R', 'Ctrl+Shift+R', 'Ctrl+F5']);

@@ -1,5 +1,5 @@
 // The Y scale of the live plot. It grows the moment data leaves it, and shrinks only when the data of the last few
-// seconds needs much less, so the plot does not rescale on every pulse or on noise. Data is never cut off.
+// seconds needs much less, so the plot does not rescale on every pulse or on noise. Single narrow peaks are left out before (plotmath.ts scaleSpan).
 export interface Steady { lo: number; hi: number; nlo: number; nhi: number; t: number }
 const HOLD = 3, LESS = 0.6;
 

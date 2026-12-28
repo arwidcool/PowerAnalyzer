@@ -16,8 +16,8 @@ label.btn2 { display: inline-flex; align-items: center; cursor: pointer; } label
 /* also the Updates dialog: shell.css, where these stood, is not loaded */
 .update-err { color: var(--danger); overflow-wrap: anywhere; }
 .update-bar { height: 4px; background: var(--rule); margin: 8px 0; overflow: hidden; position: relative; }
-.update-bar i { display: block; height: 100%; background: var(--accent); transition: width 150ms linear; }
-.update-bar.indet i { position: absolute; animation: upd-sweep 1.2s ease-in-out infinite; transition: none; } @keyframes upd-sweep { from { left: -30%; } to { left: 100%; } }
+.update-bar i { display: block; height: 100%; background: var(--accent); }
+.update-bar.indet i { position: absolute; animation: upd-sweep 1.2s ease-in-out infinite; } @keyframes upd-sweep { from { left: -30%; } to { left: 100%; } }
 .fwkv { align-items: center; } .fwtbl td:first-child { white-space: nowrap; }
 .fwkv .mini-btn { margin-left: 6px; } .fwstep { margin-top: 18px; display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); } .fwend { margin: 14px 0 0; }
 .dot2 { color: var(--warn); }
@@ -30,6 +30,8 @@ label.btn2 { display: inline-flex; align-items: center; cursor: pointer; } label
 .lg.gapkey.k2 i { height: 2px; background: var(--warn); }
 .lg.gapkey.own { cursor: pointer; }
 .lg.gapkey.own i { height: 10px; border-top: 3px solid var(--info); background: color-mix(in srgb, var(--info) 22%, transparent); }
+.lg.gapkey.rly { cursor: pointer; }
+.lg.gapkey.rly i { width: 0; height: 11px; background: none; border-left: 2px dotted var(--muted); }
 .scale.off .hnd { background: var(--muted); }
 .update-pill { flex: none; height: 24px; padding: 0 12px; border-radius: 12px; border: 0; background: var(--accent); color: var(--on-accent); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
 .update-pill:hover { filter: brightness(1.12); }

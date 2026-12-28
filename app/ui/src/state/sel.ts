@@ -4,10 +4,12 @@
 // another recording. Every number comes from the engine's raw-sample statistics, never from the screen.
 import { signal, effect } from '@preact/signals';
 import { windowCols, spanStats, nowS, link, addEvent } from './stream';
-import { unit, outMode, limitCount } from './unit';
+import { unit, outMode, limitCount, trips } from './unit';
 import { eng } from '@/shell/format';
 import { tabs } from './capture';
 import { DEFAULT_COLS, type ColId, type SpanStats } from './selmath';
+import { recName } from './recname';
+import { LOG_ON, offCause } from './offcause';
 
 const automated = typeof location !== 'undefined' && /[?&]e2e\b/.test(location.search);
 const KEY = 'pa.otii';
@@ -105,8 +107,12 @@ export function viewOf(tab: number): [number, number] | null {
   return tabs.value.find(x => x.id === tab)?.view ?? null;
 }
 export function tabName(tab: number): string {
-  return tab === 0 ? 'Live' : (tabs.value.find(x => x.id === tab)?.cap.name ?? '-');
+  if (tab === 0) return 'Live';
+  const t = tabs.value.find(x => x.id === tab);
+  return t ? recName(t.cap.name) : '-';
 }
+// numbered as they open, in tab order
+effect(() => { for (const t of tabs.value) recName(t.cap.name); });
 export const winStats = signal<SpanStats | null>(null);
 
 export interface Span { tab: number; t0: number; t1: number; o: number; name: string; color: string; id: number | 'main' | 'view' }
@@ -153,7 +159,7 @@ export const toggleMonitor = () => { monOpen.value = !monOpen.value; if (!monOpe
 /* ---------- log marker (screen 45) ---------- */
 export const logMark = signal<{ tab: number; t: number; text: string } | null>(null);
 export type LogKind = 'Logic' | 'Range' | 'Events' | 'Faults';
-export const logKinds = signal<LogKind[]>(['Logic', 'Range', 'Events', 'Faults']);
+export const logKinds = signal<LogKind[]>(LOG_ON);
 export const logFilter = signal('');
 
 effect(() => {
@@ -166,12 +172,15 @@ effect(() => {
 });
 
 // Output on and off go into the event list the Log tab reads (the first reading after connecting is not a change).
-let prevOut: boolean | null = null;
+let prevOut: boolean | null = null, prevTrips: number[] = [];
 effect(() => {
-  const o = unit.value.output;
+  const o = unit.value.output, t = trips.value;
   if (o === null) return;
-  if (prevOut !== null && o !== prevOut) addEvent(o ? `Output on${unit.value.setV === null ? '' : `, ${unit.value.setV.toFixed(4)} V`}` : 'Output off', false, nowS(), 'output');
-  prevOut = o;
+  if (prevOut !== null && o !== prevOut) {
+    const why = o ? null : offCause(t.filter(x => !prevTrips.includes(x.code)).map(x => x.name));
+    addEvent(o ? `Output on${unit.value.setV === null ? '' : `, ${unit.value.setV.toFixed(4)} V`}` : why ? `Output off, ${why}` : 'Output off', false, nowS(), 'output');
+  }
+  prevOut = o; prevTrips = t.map(x => x.code);
 });
 // The unit says when it regulates current: the limit was reached. One that counts them (state/unit.ts) misses none.
 let prevMode: string | null = null;

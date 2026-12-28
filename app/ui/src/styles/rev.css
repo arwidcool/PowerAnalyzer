@@ -27,7 +27,7 @@
 .seltool .btn2.go:not(:disabled) { border-color: var(--accent); color: var(--accent-text); }
 .lostmk { font-style: normal; font-weight: 600; color: var(--danger); margin-left: 8px; font-size: 11px; white-space: nowrap; }
 .lostmk.skip { color: var(--warn); }
-.seltbl .nm:has(.lostmk) { flex-wrap: wrap; } .seltbl .nm .lostmk { order: 1; margin-left: 18px; }
+.seltbl .nm:has(.lostmk) { flex-wrap: wrap; } .seltbl .nm .lostmk { order: 1; margin-left: 18px; width: 0; min-width: calc(100% - 18px); white-space: normal; } /* never widens the column */
 
 .pulses, .checks { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .ptable { flex: 1; min-height: 0; overflow: auto; }

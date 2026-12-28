@@ -13,6 +13,7 @@
   --sch-bg: #0D0D0D; --sch-grid: #242424; --sch-body: #D0D0D0;
   --v-pos: #22C55E; --v-neg: #EF4444; --v-zero: #7A7A7A; --dot: #FFE14D;
   --sel: #FF8800; --label: #888888; --label-value: #FFFFFF; --led: 239, 68, 68;
+  --range-low: #3F7A6A; --range-mid: #4A6A96; --range-high: #99604A;
   --scope-bg: #0D0D0D;
   --tr1: #FFE14D; --tr2: #22C55E; --tr3: #FF6B00; --tr4: #3B82F6; --tr5: #8B5CF6; --tr6: #EF4444;
   /* names some panels use: one meaning each, so every theme sets them */

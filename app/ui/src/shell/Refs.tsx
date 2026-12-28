@@ -4,8 +4,8 @@ import { LossMarks } from './LossMarks';
 import { useRef, useState } from 'preact/hooks';
 import { tabs, activeTab } from '@/state/capture';
 import { openMenu, showToast } from '@/state/ui';
-import { ovPick, statsFor, tabName, viewOf, winStats } from '@/state/sel';
-import { changePct } from '@/state/selmath';
+import { ovPick, statsFor, tabName, viewOf, wholeOf, winStats } from '@/state/sel';
+import { changePct, refChanges } from '@/state/selmath';
 import {
   refList, refTick, refVar, refsFull, refStats, addRef, removeRef, showRef, moveRef, alignAll, alignDrag, triggerOffset, whyNoTrigger, fmtOff, MAX_REFS, type Ref,
 } from '@/state/refs';
@@ -80,7 +80,8 @@ export function RefPanel({ shown }: { shown: number }) {
   void refTick.value;   // Live among them: read again
   const v = viewOf(shown), st = shown === 0 ? winStats.value : v && statsFor(shown, v[0], v[1]), mean = st?.a[0] ?? NaN;
   const m = menu && list.find(r => r.tab === menu.tab), why = whyNoTrigger(shown), full = refsFull();
-  const pct = (x: number) => (isFinite(x) ? `${x > 0 ? '+' : ''}${x.toFixed(1)} %` : '-');
+  // no "-0.0"
+  const pct = (x: number) => { const r = Math.round(x * 10) / 10 || 0; return isFinite(x) ? `${r > 0 ? '+' : ''}${r.toFixed(1)} %` : '-'; };
   const free = [0, ...tabs.value.map(t => t.id)].filter(id => id !== shown && !list.some(r => r.tab === id));
   const cmds = [...free.map(id => cmd('add' + id, tabName(id), () => { addRef(id); })), cmd('file', 'From file...', pickFiles, { group: 1 })];
   return (
@@ -95,6 +96,16 @@ export function RefPanel({ shown }: { shown: number }) {
               <td class="nm"><i class="ln" style={line(r)}></i><span title={n}>{n}</span><LossMarks s={s} />{part && !s?.gaps && <em class="lostmk" title={`Covers ${span(s!.dur)} of the view.`}>part</em>}
                 <button class="selx" title="Remove" aria-label={`Remove ${n}`} onClick={() => removeRef(r.tab)}>×</button></td>
               <td>{eng(a, 'A', 4, s?.fine)}</td><td>{self ? '' : pct(changePct(mean, a))}{self ? <span class="mut">Shown</span> : <button class="reft" aria-label={`${r.on ? 'Hide' : 'Show'} ${n}`} onClick={() => showRef(r.tab, !r.on)}>{r.on ? 'Hide' : 'Show'}</button>}</td>
+            </tr>);
+        })}
+      </tbody></table>
+      <table class="seltbl refchg" aria-label="Change against each reference"><thead><tr><th>Change</th><th title="Highest current">Peak</th><th>Charge</th><th>Energy</th><th title="Length of the recording">Length</th></tr></thead><tbody>
+        {list.filter(r => r.tab !== shown).map(r => {
+          const len = (id: number) => { const w = id ? wholeOf(id) : null; return w ? w[1] - w[0] : NaN; };
+          return (
+            <tr key={r.tab} class={r.on ? '' : 'off'}>
+              <td class="nm"><i class="ln" style={line(r)}></i><span title={tabName(r.tab)}>{tabName(r.tab)}</span></td>
+              {refChanges(st, refStats(r, shown), len(shown), len(r.tab)).map((x, i) => <td key={i} class={x >= 0.05 ? 'worse' : x <= -0.05 ? 'better' : ''}>{pct(x)}</td>)}
             </tr>);
         })}
       </tbody></table>

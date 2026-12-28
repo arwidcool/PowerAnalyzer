@@ -332,6 +332,8 @@ pub struct Line {
     pub name: String,
     pub value: Option<f64>,
     pub reference: Option<f64>,
+    /// Of the value.
+    pub unit: &'static str,
 }
 
 /// The verdict of each check, against the reference where one is asked for.
@@ -436,7 +438,7 @@ fn one(c: &Check, s: &Span, (end, broken): (u64, u64), r: Option<(&Span, u64, u6
         }
     }
     text.push('.');
-    Line { verdict, text: text + &why, name: c.name.clone(), value, reference: base }
+    Line { verdict, text: text + &why, name: c.name.clone(), value, reference: base, unit: u }
 }
 
 /// "312.6 uA": four digits, plain letters for any console.

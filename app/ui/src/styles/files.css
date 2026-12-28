@@ -1,4 +1,4 @@
-/* Report, reopen, drop, shortcuts, guide, what's new and agent access (screens 73 to 79). Colours from tokens.css. */
+/* Report, reopen, drop, shortcuts, what's new and agent access (screens 73 to 79). Colours from tokens.css. */
 .dlg.files { max-height: calc(100vh - 32px); }
 .dlg.files .dlg-h { padding: 14px 20px; border-bottom: 1px solid var(--rule); }
 .dlg.files .dlg-h h2 { font-size: 18px; }
@@ -36,21 +36,17 @@
 .files .lk { border: 0; background: none; padding: 0 4px; height: 24px; color: var(--accent-text); font-weight: 600; }
 .files .lk:hover { text-decoration: underline; }
 
-.guide .dlg-b { display: flex; gap: 40px; min-height: 304px; padding-top: 16px; }
-.guide .topics { width: 196px; flex: none; }
-.guide .topics button { display: block; width: 100%; height: 34px; padding: 0 12px; text-align: left; border: 0; border-left: 3px solid transparent; background: none; color: var(--muted); }
-.guide .topics button:hover { color: var(--text); }
-.guide .topics button.on { border-left-color: var(--accent); color: var(--text); font-weight: 700; }
-.guide .topic { flex: 1; min-width: 0; }
-.guide .topic h3 { margin: 0 0 10px; font-size: 20px; line-height: 26px; }
-.guide .topic .btn2 { margin-top: 5px; }
-.guide .topic p { margin: 0 0 6px; line-height: 20px; max-width: 580px; }
-.gbars { margin-bottom: 6px; }
-.gbars div { display: flex; align-items: center; gap: 14px; height: 26px; }
-.gbars b { width: 50px; } .gbars em { width: 90px; font-style: normal; }
-.gbars span { flex: 0 1 534px; height: 16px; background: var(--rule); }
-.gbars i { display: block; height: 100%; background: var(--tr2); }
-.showme { position: fixed; z-index: 70; border: 2px solid var(--accent); border-radius: 4px; box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 35%, transparent); pointer-events: none; animation: showme .7s ease-in-out 3 alternate; }
+/* The guide's frame. Its own styles come with its text (manual/guide.css). */
+.guide-float { position: fixed; top: 34px; bottom: 26px; right: 0; z-index: 96; max-width: 100vw; display: flex; flex-direction: column; background: var(--surface); border-left: 1px solid var(--rule); border-top: 2px solid var(--accent); }
+.popw > .guide-float { top: 0; bottom: 0; }
+body > .guide-float { top: 0; bottom: 0; }
+.pop-guide > .guide-root, .dockbody > .guide-root { flex: 1; min-height: 0; }
+.dockbody:has(> .guide-root) { display: flex; flex-direction: column; overflow: hidden; padding: 0; }
+.gtab .xb { border: 0; background: none; color: inherit; font: inherit; padding: 0 0 0 6px; cursor: pointer; }
+html.ph .guide-float { width: 100% !important; top: 0; bottom: 0; border-left: 0; }
+html.ph .gd-places { display: none !important; }
+.ph-help { margin-left: auto; min-width: 44px; min-height: 40px; border: 1px solid var(--rule); border-radius: var(--radius-surface); background: none; color: var(--text); font-weight: 700; font-size: 16px; }
+.showme { position: fixed; z-index: 97; border: 2px solid var(--accent); border-radius: 4px; box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 35%, transparent); pointer-events: none; animation: showme .7s ease-in-out 3 alternate; }
 @keyframes showme { from { opacity: 1; } to { opacity: .45; } }
 @media (prefers-reduced-motion: reduce) { .showme { animation: none; } }
 

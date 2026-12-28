@@ -24,6 +24,9 @@ export const captureKind = (r: { gaps: ArrayLike<number>; gapN: ArrayLike<number
 /** The gap count with the kind put back in it. */
 export const withKind = (count: number, kind: number) => Math.floor(count) + (kind === SKIPPED ? F_SKIP : kind === NOT_MEASURED ? F_NOT : 0);
 
+/** The marks the plot shows: without those of kind 3 and 4 when they are off. */
+export const shownGaps = (g: Uint8Array, on: boolean) => (on ? g : g.map(k => (k === NO_CURRENT || k === NOT_MEASURED ? 0 : k)));
+
 const RANK = [0, 4, 1, 2, 3];
 /** The kind a part shows that holds both: lost before anything else. */
 export const worse = (a: number, b: number) => (RANK[b] > RANK[a] ? b : a);

@@ -19,8 +19,8 @@ import { unit, faultList, faultWhy, trips } from './unit';
 import { addHit, picked } from './trighist';
 import { EdgeWatch, timeWatch, type TrigKind } from './trigtime';
 
-/** D: a logic line, from the edges the engine finds in the stream. */
-export type TrigSrc = 'I' | 'V' | 'P' | 'D';
+/** D: a logic line, from the edges the engine finds in the stream. X: the trigger port, timed by the unit (trigport.ts). */
+export type TrigSrc = 'I' | 'V' | 'P' | 'D' | 'X';
 export type TrigEdge = 'rise' | 'fall' | 'both';
 export type TrigMode = 'auto' | 'normal' | 'single';
 export interface TrigSet { src: TrigSrc; /** Logic line 0 to 7. */ line: number; edge: TrigEdge; level: number; holdoff: number; mode: TrigMode; length: number; pre: number;
@@ -28,11 +28,13 @@ export interface TrigSet { src: TrigSrc; /** Logic line 0 to 7. */ line: number;
   save: boolean;
   /** A pulse on the trigger port when the trigger fires. */
   pulse: boolean;
+  /** A pulse on the trigger port when a recording starts. */
+  recPulse: boolean;
   /** An edge, or a time (trigtime.ts): `high` and `time` count for a time only. */
   kind: TrigKind; high: boolean; time: number; hyst: number }
 
 const KEY = 'pa.trigger';
-const DEF: TrigSet = { src: 'I', line: 0, edge: 'rise', level: 0.01, holdoff: 0.05, mode: 'normal', length: 0.02, pre: 0.2, save: false, pulse: false, kind: 'edge', high: true, time: 0.005, hyst: 0.05 };
+const DEF: TrigSet = { src: 'I', line: 0, edge: 'rise', level: 0.01, holdoff: 0.05, mode: 'normal', length: 0.02, pre: 0.2, save: false, pulse: false, recPulse: false, kind: 'edge', high: true, time: 0.005, hyst: 0.05 };
 function load(): TrigSet { try { return { ...DEF, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { return DEF; } }
 
 export const trig = signal<TrigSet>(load());
@@ -64,14 +66,14 @@ export function arm() {
 }
 export function disarm() { trigState.value = 'off'; pending = null; }
 
-/** One live row (seconds, current min/max, voltage min/max). Called by the stream for every new row. */
+/** One live row (seconds, min and max of current, voltage and power). Called by the stream for every new row. */
 export const trigSrc = () => trig.peek().src;
-export function trigRow(t: number, amn: number, amx: number, vmn: number, vmx: number, gap: boolean) {
+export function trigRow(t: number, amn: number, amx: number, vmn: number, vmx: number, pmn: number, pmx: number, gap: boolean) {
   if (trigState.value !== 'armed' || gap) return;
   const s = trig.value;
-  if (s.src === 'D' || s.kind !== 'edge') return;
-  const lo = s.src === 'I' ? amn : s.src === 'V' ? vmn : amn * vmn;
-  const hi = s.src === 'I' ? amx : s.src === 'V' ? vmx : amx * vmx;
+  if (s.src === 'D' || s.src === 'X' || s.kind !== 'edge') return;
+  const lo = s.src === 'I' ? amn : s.src === 'V' ? vmn : pmn;
+  const hi = s.src === 'I' ? amx : s.src === 'V' ? vmx : pmx;
   const { rise, fall } = edges.row(lo, hi, s.level, Math.abs(s.level) * s.hyst);
   if (t < holdUntil) return;
   if ((s.edge !== 'fall' && rise) || (s.edge !== 'rise' && fall)) fire(t, false);
@@ -86,6 +88,10 @@ export function trigEdges(e: Float64Array) {
     if (t < holdUntil || t < armedAt || (s.edge === 'rise' && x < 0) || (s.edge === 'fall' && x > 0)) continue;
     fire(t, false);
   }
+}
+/** A pulse on the trigger port. The unit took its edge. */
+export function trigPort(t: number) {
+  if (trigState.value === 'armed' && trig.value.src === 'X' && t >= holdUntil && t >= armedAt) fire(t, false);
 }
 /** Samples at which the watched time was broken. */
 export function trigTimed(e: Float64Array) {
@@ -177,7 +183,7 @@ export async function trigTick() {
   const hh = (x: number) => String(x).padStart(2, '0');
   const cap = await captureOf(`trig-${hh(d.getHours())}${hh(d.getMinutes())}${hh(d.getSeconds())}${p.forced ? '-auto' : ''}`, header, parts, at);
   trigCount.value++; trigLast.value = d;
-  const why = `${s.src === 'D' ? `D${s.line}` : s.src} ${s.kind === 'edge' ? s.edge : KIND_WORD[s.kind]}`;
+  const why = s.src === 'X' ? 'port' : `${s.src === 'D' ? `D${s.line}` : s.src} ${s.kind === 'edge' ? s.edge : KIND_WORD[s.kind]}`;
   addEvent(p.forced ? 'Trigger, auto' : `Trigger ${why}`, false, p.tt, 'trigger');
   addHit(cap, { at: d, t: p.tt, t0: p.t0, t1: p.t1, why: p.forced ? 'Auto' : why, forced: p.forced, start: at }, fig);
   if (picked.peek() !== null) return; // an older one is looked at: the new one only joins the list

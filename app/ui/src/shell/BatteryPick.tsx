@@ -1,8 +1,9 @@
 // Battery emulation setup (mockup screen 65): the type, its curve, the cell count and the pack's figures.
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { unit, noSet, NEED_FW } from '@/state/unit';
-import { battCfg, myBatteries, startBattery, cfgOf, closeSet, type BattCfg } from '@/state/volt';
-import { TYPES, shortName, rangeText, packCurve, packTooHigh, ocvAt, parseCurveCsv } from '@/state/battmath';
+import { battCfg, myBatteries, startBattery, cfgOf, closeSet, readBattery, type BattCfg } from '@/state/volt';
+import { types, typesWhy } from '@/state/batts';
+import { shortName, rangeText, packCurve, packTooHigh, ocvAt, parseCurveCsv } from '@/state/battmath';
 import { showToast } from '@/state/ui';
 import { focusNow } from './focus';
 import { BattChart, MiniCurve } from './BattChart';
@@ -29,6 +30,9 @@ export function BatteryPick({ onCancel }: { onCancel: () => void }) {
   const [naming, setNaming] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const set = (p: Partial<BattCfg>) => setC(o => ({ ...o, ...p }));
+  // What the unit's own screen chose shows here too.
+  useEffect(() => { void readBattery(); return battCfg.subscribe(v => setC(v)); }, []);
+  const none = !(c.curve[20] > 0);
   const pack = packCurve(c.curve, c.cells), tooHigh = packTooHigh(c.curve, c.cells);
   const no = noSet('BATT'), lim = unit.value.limitA ?? 0;
   const ocv = ocvAt(pack, c.soc);
@@ -70,7 +74,8 @@ export function BatteryPick({ onCancel }: { onCancel: () => void }) {
     <>
       <div class="bgrid">
         <div class="blist" role="listbox" aria-label="Battery type">
-          {TYPES.map(t => item(cfgOf(t), rangeText(t.curve), c.type === t.id && !myBatteries.value.some(m => m.name === c.name),
+          {typesWhy.value && <div class="berr">{typesWhy.value}</div>}
+          {types.value.map(t => item(cfgOf(t), rangeText(t.curve), c.type === t.id && !myBatteries.value.some(m => m.name === c.name),
             () => set({ ...cfgOf(t), soc: c.soc, speed: c.speed, empty: c.empty })))}
           {myBatteries.value.map(m => item(m, `${m.cells} ${m.cells === 1 ? 'cell' : 'cells'}, ${+(m.capAh * 1000).toFixed(3)} mAh`, c.name === m.name,
             () => setC(m), () => (myBatteries.value = myBatteries.peek().filter(x => x.name !== m.name))))}
@@ -90,7 +95,7 @@ export function BatteryPick({ onCancel }: { onCancel: () => void }) {
         <div class="bright">
           <Fld key={`n${c.name}`} n="Cells in series" v={c.cells} u="" lo={1} hi={16} int onSet={v => set({ cells: v })} />
           <Fld key={`c${c.name}`} n="Capacity" v={c.capAh} u="mAh" scale={1000} lo={0.001} hi={1000000} onSet={v => set({ capAh: v })} />
-          <Fld n="Charge" v={c.soc} u="%" lo={0} hi={100} onSet={v => set({ soc: v })} />
+          <Fld n="Start charge" v={c.soc} u="%" lo={0} hi={100} onSet={v => set({ soc: v })} />
           <Fld key={`r${c.name}`} n="Resistance" v={c.res} u="mΩ" scale={1000} lo={0} hi={200000 / c.cells} onSet={v => set({ res: v })} />
           <Fld key={`k${c.name}`} n="Cut-off" dp={1} v={c.cut} u="V" lo={0} hi={15} onSet={v => set({ cut: v })} />
           <div class="blab">Drain speed</div>
@@ -107,7 +112,7 @@ export function BatteryPick({ onCancel }: { onCancel: () => void }) {
         <span class="sp"></span>
         {no === NEED_FW && <span class="mut">{NEED_FW}</span>}
         <button class="btn2" onClick={onCancel}>Cancel</button>
-        <button class="btn2 pri" data-primary disabled={!!no || tooHigh || busy || c.soc <= 0} title={no ?? (tooHigh ? 'Pack is over 15 V.' : c.soc <= 0 ? 'Charge is 0 %.' : undefined)}
+        <button class="btn2 pri" data-primary disabled={!!no || tooHigh || busy || none || c.soc <= 0} title={no ?? (tooHigh ? 'Pack is over 15 V.' : c.soc <= 0 ? 'Charge is 0 %.' : undefined)}
           onClick={() => void start()}>Start battery</button>
       </div>
     </>

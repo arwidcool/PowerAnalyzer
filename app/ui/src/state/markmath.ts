@@ -36,3 +36,12 @@ export function tagRows(x: number[], w: number[], rows: number): number[] {
   const end = new Array(rows).fill(-Infinity);
   return x.map((a, i) => { const r = Math.max(0, end.findIndex(e => a >= e + 4)); end[r] = a + w[i]; return r; });
 }
+
+/** The stretches between marks for the Marks tab: each mark to the next, then first to last. */
+export interface MarkSpan { key: string; from: string; to: string; t0: number; t1: number; all?: boolean }
+export function markSpans(list: { id: number; t: number; text: string }[]): MarkSpan[] {
+  const l = inOrder(list), out: MarkSpan[] = [];
+  for (let i = 1; i < l.length; i++) if (l[i].t > l[i - 1].t) out.push({ key: `${l[i - 1].id}-${l[i].id}`, from: l[i - 1].text, to: l[i].text, t0: l[i - 1].t, t1: l[i].t });
+  if (out.length > 1) out.push({ key: 'all', from: l[0].text, to: l[l.length - 1].text, t0: l[0].t, t1: l[l.length - 1].t, all: true });
+  return out;
+}

@@ -59,9 +59,12 @@ class Level {
 /** What a read of a row range gathers. */
 class Acc {
   amn = Infinity; amx = -Infinity; vmn = Infinity; vmx = -Infinity; pmn = Infinity; pmx = -Infinity;
+  /** Plain sums for a column's mean. */
+  ca = 0; cv = 0; cp = 0; cn = 0;
   rg = -1; fl = NONE; gf = 0; qf = 0; gn = 0; wn = 0; ln = 0; kn = 0; un = 0; sums = false; fa = new KSum(); fp = new KSum(); sa = new KSum(); sv = new KSum(); sp = new KSum();
   reset(sums: boolean) {
     this.amn = this.vmn = this.pmn = Infinity; this.amx = this.vmx = this.pmx = -Infinity;
+    this.ca = this.cv = this.cp = this.cn = 0;
     this.rg = -1; this.fl = NONE; this.gf = 0; this.qf = 0; this.gn = 0; this.wn = 0; this.ln = 0; this.kn = 0; this.un = 0; this.sums = sums;
     if (sums) { this.fa = new KSum(); this.fp = new KSum(); this.sa = new KSum(); this.sv = new KSum(); this.sp = new KSum(); }
   }
@@ -83,6 +86,7 @@ class Acc {
       if (pmn < this.pmn) this.pmn = pmn; if (pmx > this.pmx) this.pmx = pmx;
       if (r.range[i] > this.rg) this.rg = r.range[i];
     }
+    this.ca += r.a[i] * nn; this.cv += r.v[i] * nn; this.cp += r.p[i] * nn; this.cn += nn;
     if (this.sums) { this.sa.add(r.a[i] * nn); this.sv.add(r.v[i] * nn); this.sp.add(r.p[i] * nn); this.wn += nn; }
   }
   block(l: Level, j: number) {
@@ -93,6 +97,7 @@ class Acc {
     if (l.vmn[j] < this.vmn) this.vmn = l.vmn[j]; if (l.vmx[j] > this.vmx) this.vmx = l.vmx[j];
     if (l.pmn[j] < this.pmn) this.pmn = l.pmn[j]; if (l.pmx[j] > this.pmx) this.pmx = l.pmx[j];
     if (l.rg[j] > this.rg) this.rg = l.rg[j]; if (l.fl[j] < this.fl) this.fl = l.fl[j];
+    this.ca += l.sa[j]; this.cv += l.sv[j]; this.cp += l.sp[j]; this.cn += l.wn[j];
     if (this.sums && l.wn[j] > 0) { this.sa.add(l.sa[j]); this.sv.add(l.sv[j]); this.sp.add(l.sp[j]); this.wn += l.wn[j]; }
   }
   store(l: Level) {
@@ -171,6 +176,7 @@ export class Pyramid {
     const span = t1 - t0, s = w.stats, acc = this.acc;
     const first = lowerBound(r.t, r.n, t0, 0), end = upperBound(r.t, r.n, t1, first);
     const col = (i: number) => Math.min(n - 1, Math.floor((r.t[i] - t0) / span * n));
+    const N = new Float64Array(n), sums = [w.amps.av!, w.volts.av!, w.watts.av!]; for (const x of sums) x.fill(0);
     let b = first;
     while (b < end) {
       const c = col(b);
@@ -181,8 +187,13 @@ export class Pyramid {
       w.gaps[c] = acc.gf || (acc.vmn <= acc.vmx ? 0 : acc.qf);
       if (acc.vmn <= acc.vmx) { w.volts.mn[c] = acc.vmn; w.volts.mx[c] = acc.vmx; }
       if (acc.amn <= acc.amx) { w.amps.mn[c] = acc.amn; w.amps.mx[c] = acc.amx; w.watts.mn[c] = acc.pmn; w.watts.mx[c] = acc.pmx; w.range[c] = acc.rg; }
+      N[c] += acc.cn; sums[0][c] += acc.ca; sums[1][c] += acc.cv; sums[2][c] += acc.cp;
+      // The last row over the edge of the column: its part beyond it counts in the next one.
+      const i = lo - 1, k = r.cnt[i], next = c + 1 < n && lo < end && k > 0 ? Math.min(1, Math.max(0, 1 - ((c + 1) * span / n - (r.t[i] - t0)) / (r.t[lo] - r.t[i]))) * k : 0;
+      if (next > 0 && r.t[lo] - r.t[i] < 2 * span / n) { N[c] -= next; N[c + 1] += next; sums[0][c] -= r.a[i] * next; sums[0][c + 1] += r.a[i] * next; sums[1][c] -= r.v[i] * next; sums[1][c + 1] += r.v[i] * next; sums[2][c] -= r.p[i] * next; sums[2][c + 1] += r.p[i] * next; }
       b = lo;
     }
+    for (const x of sums) for (let c = 0; c < n; c++) x[c] /= N[c];
     this.holes(r, w.gaps, t0, first, end, span / n);
     this.read(r, first, end, true);
     s.a[1] = acc.amn; s.a[2] = acc.amx; s.v[1] = acc.vmn; s.v[2] = acc.vmx; s.p[1] = acc.pmn; s.p[2] = acc.pmx;
@@ -218,7 +229,7 @@ export class Pyramid {
 }
 
 function emptyCols(n: number): ColsOut {
-  const mk = (): Cols => ({ mn: new Float64Array(n).fill(NaN), mx: new Float64Array(n).fill(NaN) });
+  const mk = (): Cols => ({ mn: new Float64Array(n).fill(NaN), mx: new Float64Array(n).fill(NaN), av: new Float64Array(n).fill(NaN) });
   return { amps: mk(), volts: mk(), watts: mk(), range: new Int8Array(n).fill(-1), gaps: new Uint8Array(n),
     stats: { a: [NaN, Infinity, -Infinity], v: [NaN, Infinity, -Infinity], p: [NaN, Infinity, -Infinity], dur: 0, n: 0, gaps: 0, lost: 0, skipped: 0, unmeasured: 0, q: 0, e: 0, fine: -1 } };
 }

@@ -68,3 +68,6 @@ export function outside(mn: ArrayLike<number>, mx: ArrayLike<number>, n: number,
   }
   return out;
 }
+
+/** The Y scale button is lit while something is set: fixed limits or max hold on any track. */
+export const yLit = (s: Record<string, { mode: YMode }>) => Object.values(s).some(t => t.mode !== 'fit');

@@ -1,0 +1,210 @@
+@@ files | Files | Files | reference
+> What the app writes and reads. All of it can be dropped on the window to open it.
+
+### Kinds of file
+| File | Holds |
+|---|---|
+| `.pacap` | A recording, every sample or means |
+| `.paproj` | A project: recordings, notes, selections, checks and layout |
+| `.csv` | A table, for other programs |
+| `.html` | A report |
+| `.json` | Settings of the unit |
+| `.pafw` | Firmware |
+| `.png` | A picture of the plot |
+
+### Recordings of every sample
+A `.pacap` file starts with the line `PACAP1`. The next line is JSON and says how it was recorded: unit, firmware, start, set voltage, limit, range and calibration. After that come the bytes of the unit as they arrived. Nothing is rounded.
+
+One second takes about 2.4 MB. A long recording in a browser is saved in parts. Choose all parts together and they open as one.
+
+### Recordings of means
+Also `.pacap`, with one row for each block: mean, lowest and highest of current, voltage and power. A row takes 88 bytes. At 1 k means a day takes about 7.6 GB, at 100 means 0.8 GB.
+
+### CSV files
+The first line names the columns. Time is in seconds, current in ampere, voltage in volt, power in watt, with a point as decimal sign. Places without a value are empty. With **Settings at the top**, lines that start with `#` come first.
+
+### Projects
+A `.paproj` file is saved as a whole each time. It holds the recordings, so it is as large as they are together. Save it on a local drive, not in a folder that is synced.
+
+### Settings files
+{Instrument > Settings...}, page **System**, exports the settings of the unit. Importing turns the output off, then sets them one by one. A setting that this unit does not have is named and left out.
+
+@@ scpi | SCPI | SCPI | reference
+> The unit understands SCPI over the network, so any lab program can drive it. The app uses the same commands.
+
+### Connecting
+| Way | Address |
+|---|---|
+| **Socket** | `TCPIP::<address>::5025::SOCKET`, lines end with a line feed |
+| **HiSLIP** | `TCPIP::<address>::hislip0::INSTR`, for VISA |
+| **The app** | The **Console** tab |
+
+Three programs can use the socket at once, two use HiSLIP. The keys on the unit keep working. `SYST:REM`, `SYST:LOC` and `SYST:RWL` are accepted and change nothing.
+
+### First lines
+```
+*IDN?                 who are you
+CURR:LIM 0.1          limit 100 mA
+VOLT 3.3              set 3.3 V
+OUTP ON               output on
+MEAS:CURR?            mean current of 10 ms, in A
+OUTP OFF              output off
+SYST:ERR?             0,"No error"
+```
+
+### Rules
+- Capitals are the short form: `VOLT` and `VOLTAGE` are the same.
+- A question mark asks. Values come back in V, A, W and s.
+- Suffixes work: `100 mA`, `3300 mV`. `MIN`, `MAX` and `DEF` work for values with a range.
+- After a wrong line, `SYST:ERR?` says what was wrong. It keeps 8 errors.
+
+### Output commands
+%gen scpi output
+
+### Measurement commands
+%gen scpi measure
+
+### Protection commands
+%gen scpi protect
+
+### Zero and calibration commands
+%gen scpi cal
+
+### Battery and sequence commands
+%gen scpi seq
+
+### Trigger and logic commands
+%gen scpi trig
+
+### System commands
+%gen scpi system
+
+### Status and common commands
+%gen scpi common
+
+### SCPI errors
+%gen scpi errors
+
+### Samples over the network
+Port 5026 sends the raw samples to one program at a time. Use the Python package to read them, it knows the format and the calibration.
+
+@@ python | Python | Python | reference
+> A small package that talks to the unit itself. The app does not have to run.
+
+### Install the package
+Python 3.9 or newer. In the folder `python` of the source:
+```
+pip install .
+```
+
+### First script
+```
+import poweranalyzer
+
+with poweranalyzer.connect("192.168.1.50") as pa:
+    pa.voltage = 3.3
+    pa.current_limit = 0.1
+    with pa.powered():                    # off after the block, also on an error
+        print(pa.measure())               # volts, amps, watts
+        rec = pa.record(5, "run.pacap")   # every sample of 5 s
+
+print(rec.mean_current, rec.max_current)
+print(rec.charge, rec.energy)             # C, J
+```
+
+### Calls
+| Call | Does |
+|---|---|
+| `connect(address)` | Connects |
+| `pa.voltage` | Reads or sets the voltage |
+| `pa.current_limit` | Reads or sets the limit |
+| `pa.range` | `"auto"`, `"low"`, `"mid"`, `"high"` |
+| `pa.on()` `pa.off()` | Output |
+| `pa.output` | Whether it is on |
+| `pa.powered()` | On inside a `with` block |
+| `pa.measure()` | Volts, amps, watts |
+| `pa.record(seconds, path)` | Every sample. Without a path: in memory |
+| `pa.faults()` `pa.clear_faults()` | Faults |
+| `pa.send(line)` | Any SCPI line |
+| `load(path)` | Opens a recording |
+| `rec.samples()` | Time, amps, volts, for numpy |
+| `rec.figures()` | All figures |
+| `rec.problems` | Why a figure is missing |
+
+### Errors in Python
+| Error | Means |
+|---|---|
+| `LinkError` | No connection |
+| `UnitError` | The unit refused a line. Its answer is in the error |
+| `RecordingError` | Samples are lost, over range or missing, so the figure would be wrong |
+
+### Tests
+The package brings a fixture for pytest.
+```
+def test_sleep_current(pa):
+    pa.voltage = 3.3
+    pa.current_limit = 0.1
+    pa.on()
+    assert pa.record(5).mean_current < 5e-6
+```
+```
+pytest --pa-unit 192.168.1.50
+```
+The output goes off after each test, also after an error. A test fails at once when the output is already on.
+
+!tip From clicks to a script. | **Copy as Python** in the **Console** tab turns the lines you tried into a script.
+
+@@ agents | Command line and agents | Agents | reference
+> The desktop app can be used by programs on the same computer. This is off until you turn it on.
+
+### Agent access levels
+Open {Tools > Agent access...} in the desktop app.
+| Level | Allows |
+|---|---|
+| **Off** | Nobody connects |
+| **Read only** | Measure, record and compare |
+| **Control** | Also set voltage and limit. It ends when the agent leaves or the app closes |
+
+None of the tools below switches the output on.
+
+| Item | Shows or does |
+|---|---|
+| **Command** | The line to add to your agent |
+| **Copy** | Copies it |
+| **Connected** | Who is connected. **Disconnect** ends it |
+| **Last calls** | What it asked, with refusals in red |
+
+### Connect an agent
+1. Set **Read only** or **Control**.
+2. Copy the command, `poweranalyzer mcp`, and add it as an MCP server in your agent.
+  => A bar over the plot says who is connected.
+
+| Tool | Does |
+|---|---|
+| `status` | Unit, output, settings, faults, newest reading |
+| `measure` | Mean, lowest, highest, charge and energy of the last seconds |
+| `record` | Records up to 25 s and opens it in the app |
+| `compare` | Two open recordings against each other |
+| `set_voltage` | With **Control** only |
+| `set_limit` | With **Control** only |
+
+### Command line
+`pa` comes with the desktop app.
+| Line | Does |
+|---|---|
+| `pa readout` | The reading now |
+| `pa window 2s` | Mean, lowest and highest of the last 2 s |
+| `pa capture 10s` | Records and opens it in the app |
+| `pa scpi "VOLT?"` | Any SCPI line. Settings need **Control** |
+| `pa test limits.json --file run.pacap` | Checks a recording. Ends with 0 when all pass |
+| `pa test limits.json --unit <address>` | Records first, then checks |
+
+### Test limits file
+```
+{"reference": "good.pacap", "checks": [
+  {"measure": "mean", "max": "320 uA"},
+  {"measure": "peak", "max": "120 mA", "from": 0, "to": 5},
+  {"measure": "time", "above": "1 mA", "min": "9 ms", "max": "11 ms"},
+  {"measure": "charge", "max_change": "5 %"}]}
+```
+`measure` is one of `mean`, `peak`, `lowest_voltage`, `charge`, `energy` and `time`.

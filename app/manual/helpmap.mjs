@@ -1,0 +1,77 @@
+// What F1 opens. For the thing under the pointer the guide goes up through its parents. For each it takes the first rule that
+// matches, so inner rules stand above outer ones here. Where the section has a table row with the name of the control, that row is
+// opened. Targets: "chapter#Section", "chapter#Section|Row" or one of the @ forms (ui/src/shell/guide/lib.ts). The build stops on
+// a target that is not there.
+const MENUS = ['File', 'Edit', 'View', 'Instrument', 'Capture', 'Analysis', 'Tools', 'Help'];
+
+/** Commands: menu rows, palette rows and context menus carry data-cmd. */
+export const CMD = {
+  'file.open': 'plot#Tabs over the plot', 'rec.toggle': 'bar#Record', 'rec.powerOn': 'do-record#Record a start from power-on', 'file.export': 'dialogs#Export', 'file.close': 'menus#File|Close recording',
+  'proj.new': 'menus#File|New project', 'proj.open': 'files#Projects', 'proj.save': 'dialogs#Save project', 'proj.saveas': 'dialogs#Save project',
+  'edit.history': 'recordings#History', 'edit.undo': 'recordings#History', 'edit.redo': 'recordings#History', 'edit.copyReadings': 'menus#Edit|Copy readings', 'edit.resetTotals': 'right#Totals|Reset', 'edit.deleteSel': 'plot#Selections in the plot|Delete', 'edit.clearSels': 'menus#Edit|Delete all selections', 'mark.add': 'plot#Marks',
+  'view.monitor': 'monitor', 'view.notices': 'status#Notices', 'view.mini': 'left#Instrument rail', 'view.fitY': 'plot#The value axis', 'view.back': 'plot#Move and zoom', 'view.logI': 'plot#Legend and rate|Log I', 'view.resetLayout': 'menus#View|Reset layout', palette: 'dialogs#Command palette', 'plot.clock': 'plot#Plot tools|Clock', 'plot.snap': 'plot#Plot tools|Snap',
+  'unit.connect': 'dialogs#Connect', 'unit.output': 'bar#Output|Output off', 'unit.outputOn': 'bar#Output|Output on', 'unit.zero': 'bar#Zero and calibrate|Zero current', 'unit.curcal': 'dialogs#Calibrate current', 'unit.calibrate': 'dialogs#Calibrate', 'unit.dischargeNow': 'do-output#Empty the device before the next start', 'relay.output': 'left#Output|Output relay', 'relay.chargeFirst': 'left#Output|Charge first', 'relay.discharge': 'left#Output|Discharge relay', 'relay.autoDischarge': 'left#Output|Auto discharge',
+  'range.auto': 'bar#Range|Auto', 'range.low': 'bar#Range|Low', 'range.mid': 'bar#Range|Mid', 'range.high': 'bar#Range|High', 'unit.selfTest': 'log#Hardware|Start checks', 'unit.firmware': 'dialogs#Update firmware', 'unit.clearFault': 'faults#Clear a fault', settings: 'settings', 'tools.settings': 'settings',
+  'cap.record': 'bar#Record', 'cap.timed': 'bar#Record|Timed', 'cap.manual': 'bar#Record|Until stopped', 'cap.sequence': 'sequence', 'cap.sweep': 'sweep', 'cap.boot': 'bootruns', 'cap.keep': 'do-record#Keep the last 30 seconds', 'trig.history': 'capture#Captures',
+  'ana.battery': 'right#Battery', 'ana.hist': 'analyze#Histogram', 'ana.math': 'analyze#Math', 'ana.measure': 'analyze#Measure', 'ana.spectrum': 'analyze#Spectrum', 'ana.report': 'recordings#Recording report', 'rec.info': 'recordings#Recording info', 'rec.crop': 'recordings#Crop to selection', 'rec.down': 'recordings#Downsample', 'rec.rename': 'recordings#Rename a recording',
+  'tools.console': 'log#Console', 'tools.logic': 'logic', 'tools.trigger': 'capture#Trigger', 'tools.hardware': 'log#Hardware', 'tools.log': 'log#Log', 'tools.faults': 'log#Faults', 'tools.activity': 'log#Activity', 'tools.agents': 'agents',
+  'help.guide': 'guide', 'help.keys': 'dialogs#Keyboard shortcuts', 'help.palette': 'dialogs#Command palette', 'help.news': "dialogs#What's new", 'help.update': 'dialogs#Updates', 'help.report': 'dialogs#Report a problem', 'help.about': 'dialogs#About',
+  'plot.follow': 'plot#The plot menu|Live', 'plot.hold': 'plot#The plot menu|Pause', 'plot.whole': 'plot#The plot menu|Whole recording', 'plot.mark': 'plot#The plot menu|Add mark', 'plot.png': 'plot#The plot menu|Save plot as PNG', 'plot.csv': 'plot#The plot menu|Save shown as CSV', 'plot.copy': 'plot#The plot menu|Copy values here', 'plot.curA': 'plot#The plot menu|Cursor A here', 'plot.curB': 'plot#The plot menu|Cursor B here', 'plot.fitY': 'plot#The plot menu|Fit Y', 'plot.logI': 'plot#The plot menu|Log current', 'plot.zoomOut': 'plot#The plot menu|Zoom out',
+  'sel.zoom': 'plot#The plot menu|Zoom to selection', 'sel.save': 'plot#The plot menu|Save selection', 'sel.del': 'plot#The plot menu|Delete selection', 'sel.delAll': 'plot#The plot menu|Delete all selections',
+  'read.settings': 'settings#Measurement', 'menu.f10': 'menus', esc: 'dialogs', 'app.quit': 'menus#File|Exit',
+};
+export const CMD_PREFIX = [
+  ['proj.recent', 'menus#File|Open recent'], ['view.win.', 'plot#Legend and rate|Window'], ['view.read.', 'layout#Readouts'], ['view.track.', 'plot#The tracks'], ['theme.', 'do-window#Change the look'], ['ui.size', 'dialogs#Interface size'], ['view.', 'menus#View'],
+  ['plot.', 'plot#Move and zoom'], ['sel.', 'plot#Selections in the plot'], ['tab.', 'plot#Tab menu'], ['trace.', 'plot#Legend and rate'], ['ref.', 'recordings#Compare recordings'], ['read.', 'settings#Display'], ['cap.', 'bar#Record|Rate'], ['trig.', 'capture#Trigger'], ['ana.', 'menus#Analysis'], ['unit.', 'menus#Instrument'],
+];
+const SECS = { Instrument: 'left#Unit', Device: 'left#Unit', Relays: 'left#Output', 'Auto-range': 'left#Ranges', 'Logic pins': 'left#Pins', Statistics: 'left#Statistics', Selections: 'right#Selections', Readings: 'right#Readings', Totals: 'right#Totals', 'Battery life': 'right#Battery', Protection: 'left#Limits', 'Pulse cards': 'right#Pulses' };
+const DOCK = { ...SECS, Pulses: 'analyze#Pulses', Histogram: 'analyze#Histogram', Spectrum: 'analyze#Spectrum', Measure: 'analyze#Measure', Math: 'analyze#Math', Marks: 'analyze#Marks', Trigger: 'capture#Trigger', Captures: 'capture#Captures', Checks: 'capture#Checks', Logic: 'logic#Lines', Log: 'log#Log', Faults: 'log#Faults', Activity: 'log#Activity', Hardware: 'log#Hardware', Console: 'log#Console', Guide: 'guide#Guide window' };
+const SIDE = { ...SECS, Output: 'left#Output', Ranges: 'left#Ranges', Limits: 'left#Limits', Unit: 'left#Unit', Trigger: 'left#Trigger', Port: 'left#Port', Events: 'left#Events', Pins: 'left#Pins', Record: 'right#Record', Pulses: 'right#Pulses', Battery: 'right#Battery', 'Active/Sleep': 'right#Active/Sleep', Recordings: 'right#Recordings' };
+const menuPages = p => Object.fromEntries(MENUS.map(m => [p + m, `menus#${m}`]));
+export const TEXT = {
+  dock: DOCK, side: SIDE, menu: menuPages(''),
+  settings: Object.fromEntries(['Output', 'Protection', 'Measurement', 'Sampling', 'Display', 'Network', 'Front panel', 'Storage', 'System'].map(p => [p, `settings#${p}`])),
+  dialog: { Settings: 'settings', Connect: 'dialogs#Connect', 'Calibrate current': 'dialogs#Calibrate current', Calibrate: 'dialogs#Calibrate', Export: 'dialogs#Export', PowerAnalyzer: 'dialogs#About', 'Keyboard shortcuts': 'dialogs#Keyboard shortcuts', 'Command palette': 'dialogs#Command palette', 'Report a problem': 'dialogs#Report a problem', "What's new": "dialogs#What's new", 'Update firmware': 'dialogs#Update firmware', Update: 'dialogs#Updates', 'Agent access': 'dialogs#Agent access', 'Rename recording': 'recordings#Rename a recording', 'Recording report': 'recordings#Recording report', 'Save project': 'dialogs#Save project', Reopen: 'dialogs#Reopen your work', 'Recording info': 'recordings#Recording info', Downsample: 'recordings#Downsample', History: 'recordings#History', Notices: 'status#Notices', Monitor: 'monitor#Monitor window', 'Set voltage': 'dialogs#Set voltage and current limit', 'Current limit': 'dialogs#Set voltage and current limit', 'Output stays off': 'dialogs#Output stays off', 'Above the device limits': 'dialogs#Output stays off', 'Spectrum options': 'dialogs#Spectrum options', Tracks: 'dialogs#Y scale and Tracks', 'Y scale': 'dialogs#Y scale and Tracks', 'Interface size': 'dialogs#Interface size' },
+  context: { Reading: 'settings#Display', Readout: 'settings#Display', Tab: 'plot#Tab menu', Plot: 'plot#The plot menu', Record: 'bar#Record|More ways to record', Trace: 'plot#Legend and rate', Reference: 'recordings#Compare recordings', More: 'layout#Pane buttons|More' },
+  logic: { Lines: 'logic#Lines', Decode: 'logic#Decode', Send: 'logic#Send' },
+  kind: { Analyze: 'analyze', Capture: 'capture', Logic: 'logic', Log: 'log', Sections: 'layout#Arrange' },
+  page: { ...menuPages('menu:'), ...Object.fromEntries(Object.entries(DOCK).map(([n, v]) => [`dock:${n}`, v])), 'sec:instrument': 'left#Unit', 'sec:device': 'left#Unit', 'sec:relays': 'left#Output', 'sec:range': 'left#Ranges', 'sec:port': 'left#Pins', 'sec:stats': 'left#Statistics', 'sec:readings': 'right#Readings', 'sec:totals': 'right#Totals', 'sec:battlife': 'right#Battery', 'sec:prot': 'left#Limits', 'sec:pulses': 'right#Pulses', 'sec:selections': 'right#Selections', settings: 'settings', recordings: 'recordings', selections: 'right#Selections', calibration: 'dialogs#Calibrate', readings: 'settings#Measurement|Readings', status: 'status#Status bar', guide: 'phone#Help on a phone' },
+  phone: { Pulses: 'analyze#Pulses', Log: 'log#Log', Battery: 'right#Battery', More: 'phone#The screen|More' },
+  stool: { Steps: 'sequence#Steps table', 'I/V sweep': 'sweep#Settings of a sweep' },
+  part: { Cursors: 'plot#Cursors', 'Whole record': 'right#Record', Record: 'right#Record', Selections: 'right#Selections', Recordings: 'right#Recordings', References: 'recordings#Compare recordings', 'Battery life': 'right#Battery', Readings: 'right#Readings', Totals: 'right#Totals', Step: 'sequence#Step', Run: 'sequence#Run', Limits: 'sequence#Run|Limits', 'I/V sweep': 'sweep#Settings of a sweep' },
+  trig: { Condition: 'capture#Trigger', Window: 'capture#Trigger', 'Trigger port': 'left#Port' },
+};
+/** Tracks of the plot by the first word of their name. */
+export const PLOT = { CURRENT: 'plot#The tracks|Current', VOLTAGE: 'plot#The tracks|Voltage', POWER: 'plot#The tracks|Power', RANGE: 'plot#The tracks|Range' };
+
+export const RULES = [
+  ['[data-cmd]', '@cmd'],
+  // windows and dialogs
+  ['.monedit', 'monitor#What it can show'], ['.ctxmenu[aria-label], .drop[aria-label="Reading"], .drop[aria-label="Tab"]', '@attr:aria-label:context'],
+  ['.setwin .battrun', 'battrun#While it runs'], ['.battrun', 'battrun#While it runs'], ['.setwin.battery', 'battrun#Choosing a battery'], ['.setwin.seq', 'sequence#Run'], ['.sw-tabs .seg button', 'battrun#Choosing a battery'],
+  ['.dlg[aria-label="Settings"] .dlg-f', 'settings#How settings are saved'], ['.dlg[aria-label="Settings"] .navlist > div', '@text:settings'], ['.dlg[aria-label="Settings"]', '@at:settings:.navlist .on'],
+  ['.safecard', 'dialogs#Output stays off'], ['.sopts', 'dialogs#Spectrum options'], ['.mchoose', 'analyze#Measure|Choose'],
+  ['[role="dialog"][aria-label], [role="alertdialog"][aria-label], .arc-pop[aria-label], .apop[aria-label], .pal[aria-label], .monwin[aria-label]', '@attr:aria-label:dialog'],
+  ['.dlg, [role="dialog"], [role="alertdialog"]', 'dialogs#Questions'], ['.toasts, .toast, .busy-note', 'status#Messages at the bottom'],
+  // menus
+  ['.peakbars', 'plot#Peaks above the scale'], ['.nbtn', 'status#Notices'], ['.laypick', 'layout#Layouts'], ['.laybar .btn2', 'layout#Arrange'], ['.menu .mwrap > .drop[aria-label]', '@attr:aria-label:menu'], ['.menu .mbtn', '@text:menu'], ['.menu', 'menus#The right end of the menu bar'],
+  // instrument bar and toolbar
+  ['.ibar .outblk, .statepill, button.run', 'bar#Output'], ['.plotb', 'bar#Live and readings'], ['.zerob, .zero-big, .curcal, .zero-sw', 'bar#Zero and calibrate'], ['.recgrp', 'bar#Record'], ['.vin', 'bar#Range|Input'], ['.rngb, .tool .seg', 'bar#Range'], ['.tbn[aria-label$="in own window"]', 'layout#Pane buttons|In own window'], ['.tbn', 'bar#Trigger, monitor, export and settings'],
+  ['.vblk:has([aria-label="Current limit"])', 'bar#Current'], ['.vblk', 'bar#Voltage'], ['.rdb', 'bar#Power'], ['.ctl', 'bar#Trigger, monitor, export and settings'], ['.outnote', 'layout#Windows'], ['.ibar, .tool', 'bar'],
+  // phone
+  ['.ph-page', '@attr:data-page:page'], ['.ph-row[data-page]', '@attr:data-page:page'], ['.ph-tabs button', '@text:phone'], ['.ph-bar', 'phone#The bar at the bottom'], ['.ph-read.rd-v', 'bar#Voltage'], ['.ph-read.rd-i', 'bar#Current'], ['.ph-read.rd-p', 'bar#Power'], ['.ph-out', 'bar#Output'], ['.ph-tool', 'phone#The screen|Plot'], ['.ph-panel', '@page:phone:.ph-tabs .on'], ['.ph-reads, .ph-tabs', 'phone#The screen'],
+  // the plot and what lies over it
+  ['.banner', 'plot#Bars over the plot'], ['.seltool, .seltag', 'plot#Selections in the plot'], ['.yaxis, .ylim, .yfit', 'plot#The value axis'], ['.thandle, .plotgrab, .plotdrag', 'plot#The tracks'], ['.lstrip', 'plot#The overview'],
+  ['.recchip', 'plot#Legend and rate|Keep last 30 s'], ['.seqtable', 'sequence#Steps table'], ['.seqside:has([aria-label="Time per step"]) .panel', 'sweep#Settings of a sweep'], ['.seqside .panel', '@at:part:h2'], ['.seqview', '@page:stool:.doctabs .tright .seg .on'], ['.bootbar', 'bootruns#Settings of the runs'], ['.bootview', 'bootruns#The results'],
+  ['.doctabs .tright .seg button', '@text:stool'], ['.doctabs .tright .btn2', '@page:stool:.doctabs .tright .seg .on'], ['.doctabs .tright, .doctabs .popb', 'plot#Plot tools'], ['.doctabs', 'plot#Tabs over the plot'],
+  ['.lright .seg, .winfld', 'plot#Legend and rate|Window'], ['[aria-label="Plot points per second"]', 'plot#Legend and rate|Rate'], ['[aria-label="Averaging per plot point"]', 'plot#Legend and rate|Averaging'], ['.legend .chip', 'plot#Legend and rate|Log I'], ['.legend', 'plot#Legend and rate'], ['.plot, .plotwrap', 'plot#Move and zoom'], ['.canvas', 'plot'],
+  // edges and buttons of the panes
+  ['.rsz, .sbar', 'layout#Pane buttons|Resize'], ['.dkb .fold', 'layout#Pane buttons|Fold to a rail'], ['.dkb, .phead', 'layout#Pane buttons'], ['.dmore', 'layout#Pane buttons|More'], ['.dtool[aria-label="Two panels"]', 'layout#Pane buttons|Two panels'], ['.minirail', 'left#Instrument rail'],
+  // bottom panel
+  ['.dtab:not(.gtab) .xb, .dtab .grip', 'layout#Arrange|Handle'], ['.dkinds button', '@text:kind'], ['.lgwrap', '@page:logic:[aria-label="View"] .on'], ['.dtab', '@text:dock'], ['.trigdock .sec', '@at:trig:h3'], ['.dright [aria-label="View"] button', '@text:logic'], ['.lgbar', 'logic#Port and listen'], ['.dgroup', '@at:dock:.dtab.on'], ['.dock', 'layout#Pane buttons'],
+  // side panes
+  ['.ahead', 'layout#Arrange|Handle'], ['.arr-tray', 'layout#Arrange|Hidden'], ['.sover', 'recordings#Compare recordings'], ['.setbtn[aria-label="Set voltage"]', 'bar#Voltage|Set voltage'], ['.setbtn[aria-label="Current limit"]', 'bar#Current|Current limit'], ['.setblk', 'bar#Voltage'], ['.ihead', 'bar#Output'],
+  ['.sbody .pulses', 'right#Pulses'], ['.sbody .battp', 'right#Battery'], ['.selp h2 .seg button', '@text:side'], ['.sbody .selp', '@at:part:h2 .on'], ['.sbody .panel', '@at:part:h2'],
+  ['.rt', '@text:side'], ['.rt', '@text:dock'], ['.stabrow button', '@text:side'], ['.sbox .part .panel, .sbox .part', '@at:part:h2'], ['.lchips', 'left#Trigger|Logic lines'], ['.sbox[aria-label]', '@attr:aria-label:side'], ['.lib', 'left'], ['.side', 'right'], ['.flyout', 'layout#Pane buttons|To the edge'],
+  ['.status .f1', 'status#Status bar|F1'], ['.status .sbtn', 'status#Status bar|Faults'], ['.status', 'status#Status bar'], ['.pop-plot', 'plot'], ['.pop-bar', 'bar'], ['.pop-lib', 'left'], ['.pop-side', 'right'], ['.pop-dock', 'layout#Windows'], ['.pop-mon', 'monitor#Monitor window'],
+];

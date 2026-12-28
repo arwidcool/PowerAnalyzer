@@ -14,7 +14,8 @@ import { busLive, useBusRec } from '@/state/buslog';
 import type { BusMsg } from '@/state/busmsg';
 import { port, usePort, whyPort } from '@/state/logic';
 import { dropStretch, inStretch, selectStretch } from './stretch';
-import { captureKind, KIND_NAME, KIND_WHY, LOST, NO_CURRENT } from '@/state/gapkind';
+import { captureKind, KIND_NAME, KIND_WHY, LOST, NO_CURRENT, SKIPPED } from '@/state/gapkind';
+import { gapsOn } from '@/state/view';
 
 const RN = ['LOW', 'MID', 'HIGH'];
 export interface LogLine { t: number; kind: LogKind; tag: string; text: string; warn?: boolean }
@@ -33,7 +34,7 @@ export function captureLines(tab: Tab): LogLine[] {
     if (c.gaps[i]) {
       const k = captureKind(c, i), end = k === LOST ? lostEnd(c, i) : i;
       if (k === LOST) out.push({ t: c.t[i], kind: 'Events', tag: 'Lost', text: `${lostPoints(c, i, end)} points lost`, warn: true });
-      else if (k !== was) out.push({ t: c.t[i], kind: 'Events', tag: KIND_NAME[k], text: k === NO_CURRENT ? 'Current not measured' : KIND_WHY[k].replace(/\.$/, '') });
+      else if (k !== was && (k === SKIPPED || gapsOn.peek())) out.push({ t: c.t[i], kind: 'Events', tag: KIND_NAME[k], text: k === NO_CURRENT ? 'Current not measured' : KIND_WHY[k].replace(/\.$/, '') });
       was = k; i = end;
       continue;
     }
@@ -43,7 +44,7 @@ export function captureLines(tab: Tab): LogLine[] {
     if (prev >= 0 && r !== prev) out.push({ t: c.t[i], kind: 'Range', tag: 'Range', text: `${RN[prev]} to ${RN[r]}` });
     prev = r;
   }
-  if (tab.mark !== null) out.push({ t: tab.mark, kind: 'Events', tag: 'Trigger', text: 'Trigger point' });
+  if (tab.mark !== null) out.push(c.header?.powerOn === undefined ? { t: tab.mark, kind: 'Events', tag: 'Trigger', text: 'Trigger point' } : { t: tab.mark, kind: 'Events', tag: 'Output', text: 'Output on' });
   return out.sort((a, b) => a.t - b.t);
 }
 

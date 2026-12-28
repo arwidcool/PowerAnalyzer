@@ -36,7 +36,7 @@ export function WhatsNew() {
       <button class="btn2 pri" data-primary onClick={closeDialog}>Close</button></>}>
       <div class="dlg-b">{n.map((v, i) => <Fragment key={v.version}>
         {i > 0 && <h4>{v.version}</h4>}
-        {v.items.map(x => <div key={x.title} class="nitem"><b>{x.title}</b><span>{desk && x.desktop || x.line}</span></div>)}</Fragment>)}</div>
+        {v.items.map(x => <div key={x.title} class="nitem"><b>{x.tag && <em class={`ntag ${x.tag === 'Moved' ? 'moved' : ''}`}>{x.tag}</em>}{x.title}</b><span>{desk && x.desktop || x.line}</span></div>)}</Fragment>)}</div>
     </Dialog>
   );
 }

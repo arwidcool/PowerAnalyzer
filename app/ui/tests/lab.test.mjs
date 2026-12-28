@@ -155,9 +155,9 @@ test('two tones too close to part are given as the line, not as one tone', { ski
   const n = 200_000, w = f => s => Math.sin(2 * Math.PI * f * s * dt), a = w(1000), b = w(1010), o = await go(spec(200_000, [40_000]), 0, n, live(stream(n, s => 0.01 + 3e-3 * (a(s) - b(s)))));
   const [p] = peaks(o.spectrum.rms, 10, 1); assert.ok(Number.isInteger(p.f / 10), `${p.f}`); assert.equal(p.a, o.spectrum.rms[p.k]);
 });
-test('single samples the unit did not measure do not end a spectrum segment, and are told', { skip }, async () => {
+test('single samples the unit did not measure do not end a spectrum segment', { skip }, async () => {
   const n = 200_000, o = (await go(spec(200_000, [40_000]), 0, n, live(stream(n, s => 0.01 + 5e-3 * Math.sin(2 * Math.PI * 1000 * s * dt), undefined, [], 4000)))).spectrum;
-  assert.equal(o.segments, 9); assert.equal(o.filled, 50); near(o.rms[100], 5e-3 / Math.SQRT2, 1e-3);
+  assert.equal(o.segments, 9); assert.equal(o.filled, 0); near(o.rms[100], 5e-3 / Math.SQRT2, 1e-3);
 });
 test('spectrum text', () => {
   assert.equal(hz(12, 0.25), '12.0 Hz'); assert.equal(hz(0.99999, 0.25), '1.00 Hz'); assert.equal(hz(50_000, 20), '50.00 kHz'); assert.deepEqual(segments(50, 900_000), [800_000, 400_000, 200_000, 100_000, 40_000]); assert.deepEqual(segments(50, 100), []);

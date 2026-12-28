@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { findPulses, groupPulses, groupNames, rename } from '../src/state/pulses.ts';
+import { autoLevel, topOf, ownPulse, joinFor, findPulses, groupPulses, groupNames, rename } from '../src/state/pulses.ts';
 import { whatIfMean } from '../src/state/budget.ts';
 
 const SPS = 400000, DUR = 1e-4, N = 40; // rows of 100 us, 40 raw samples each
@@ -83,4 +83,70 @@ test('what if: screen 60 by hand', () => {
   close(then, 178.9e-6, 0.002);
   assert.ok(Number.isNaN(whatIfMean([{ ...radio, every: 0 }], 1e-6)));
   assert.ok(Number.isNaN(whatIfMean([{ ...radio, every: 0.001 }], 1e-6)));
+});
+
+const sig = (n, f) => { const r = { n, t: new Float64Array(n), amax: new Float64Array(n), a: new Float64Array(n), cnt: new Float64Array(n).fill(40), gap: new Float64Array(n) }; for (let i = 0; i < n; i++) { r.t[i] = i * 1e-4; r.a[i] = f(i); r.amax[i] = f(i) + (i * 7919 % 97) * 3e-9; } return r; };
+const auto = r => { const level = autoLevel(r, 0, r.n), join = joinFor(r, 0, r.n, level, 1e-4), f = findPulses(r, 0, r.n, { level, rowDur: 1e-4, sps: SPS, join }); return { level, join, f, g: groupPulses(f, 1e-4) }; };
+test('automatic level: pulses close together that never fall to 100 uA (owner 12-27, the Field Unit)', () => {
+  const r = sig(20000, i => (i % 7 < 2 ? 0.065 : 0.004)), x = auto(r);
+  assert.ok(x.level > 0.005 && x.level < 0.06, String(x.level)); assert.ok(x.join < 0.0005);
+  assert.ok(x.f.pulses.length > 2800); assert.equal(x.g.groups.length, 1); assert.ok(Math.abs(x.g.groups[0].every - 7e-4) < 1e-6);
+  assert.equal(findPulses(r, 0, r.n, { level: 100e-6, rowDur: 1e-4, sps: SPS }).pulses.length, 1); // what the fixed level gave
+});
+test('automatic level: a sleeping device with small and tall pulses gives both', () => {
+  const x = auto(sig(100000, i => (i % 10000 < 20 ? 0.118 : i % 2500 < 30 ? 0.0022 : 4.2e-6)));
+  assert.ok(x.level > 5e-6 && x.level < 0.002); assert.equal(x.g.groups.length, 2); assert.equal(x.join, 0.001);
+});
+test('automatic level: noise and a steady current are no pulses, a good level stays', () => {
+  assert.equal(autoLevel(sig(50000, i => 4e-6 + (i * 7919 % 101) * 1e-8), 0, 50000), null);
+  assert.equal(autoLevel(sig(50000, i => 0.01 + (i * 7919 % 101) * 4e-6), 0, 50000), null);
+  assert.equal(autoLevel(sig(20000, i => (i % 7 < 2 ? 0.065 : 0.004)), 0, 20000, 0.03), 0.03);
+});
+
+/** Rows with the voltage and range, as the page has them. `u`, `g`: V and range of row i. Noise as measured, +-3 times. */
+const unit = (n, f, u, g, seed = 1) => {
+  let s = seed; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647, S = [1.3e-6, 56e-6, 3.5e-3];
+  const r = { ...sig(n, () => 0), v: new Float64Array(n), range: new Int8Array(n) };
+  for (let i = 0; i < n; i++) { const q = S[g(i)]; r.v[i] = u(i); r.range[i] = g(i); const [m, noisy] = f(i); r.a[i] = m + (noisy ? q * (rnd() - .5) * .5 : 0); r.amax[i] = r.a[i] + (noisy ? q * (2 + 2 * rnd()) : 0); }
+  return r;
+};
+const found = r => { const top = topOf(r, 0, r.n, 1e-4), level = autoLevel(r, 0, r.n, undefined, top); return level === null ? [] : findPulses(r, 0, r.n, { level, rowDur: 1e-4, sps: SPS, top, own: ownPulse(r, 0, r.n, 1e-4), join: joinFor(r, 0, r.n, level, 1e-4, undefined, top) }).pulses; };
+test('nothing connected: output off, on, at rest, off again (owner 12-27 22:03)', () => {
+  // rows of 0.1 ms: off to 3 s, up in 50 ms, rest, from 6 s down in 0.1 s in HIGH, off
+  const u = i => (i < 30000 ? 0 : i < 30500 ? (i - 30000) * 0.0209 : i < 60000 ? 10.45 : i < 61000 ? 10.45 - (i - 60000) * 0.01045 : 0);
+  const g = i => (i >= 60000 && i < 61000 ? 2 : i >= 61000 && i < 61400 ? 1 : 0);
+  const at = i => (i === 30001 ? [956e-6, true] : i === 61000 ? [2e-3, true] : [0, i >= 30000 && i < 61400]);
+  assert.deepEqual(found(unit(70000, at, u, g)).map(p => p.t0), []);
+});
+test('a small pulse of a device in LOW, and one spike of a sample, still count', () => {
+  const r = unit(50000, i => [i % 5000 < 50 ? 12e-6 : 1e-6, true], () => 3.3, () => 0);
+  assert.equal(found(r).length, 10);
+  const q = unit(50000, () => [4e-6, true], () => 3.3, () => 0); for (let i = 2500; i < 50000; i += 5000) q.amax[i] = 200e-6;
+  assert.equal(found(q).length, 10);
+  // The peak stays the highest sample, also in HIGH where the noise is large.
+  const h = unit(20000, i => [i % 5000 < 50 ? 0.108 : 4e-6, true], () => 3.3, i => (i % 5000 < 50 ? 2 : 0));
+  assert.ok(found(h).length && found(h).every(p => p.peak === Math.max(...h.amax.slice(p.i0, p.i1 + 1))));
+});
+test('noise that wanders is no pulse, whatever the level (owner 12-27 22:23)', () => {
+  let x = 7; const rnd = () => (x = (x * 16807) % 2147483647) / 2147483647 - 0.5, n = 300000; let w = 0;
+  const r = { ...unit(n, () => [0, false], i => (i < 50000 ? 0 : 10.45), () => 0), a: new Float64Array(n), amax: new Float64Array(n) };
+  for (let i = 0; i < n; i++) { w = 0.9 * w + rnd() * 1.8; r.a[i] = i < 50000 ? 0 : w * 1e-6; r.amax[i] = r.a[i] + (i < 50000 ? 0 : 1e-6); }
+  const top = topOf(r, 0, n, 1e-4); let rms = 0; for (let i = 50000; i < n; i++) rms += r.a[i] ** 2 / 250000;
+  assert.ok(Math.sqrt(rms) > 1.1e-6); for (let i = 0; i < n; i++) assert.equal(top(i), 0);
+  assert.deepEqual(found(r), []);
+});
+test('a pulse that ends in HIGH under its noise stays one', () => {
+  const r = unit(20000, i => [i % 5000 < 30 ? 0.118 : i % 5000 < 100 ? 0.012 : 4e-6, true], () => 3.3, i => (i % 5000 < 100 ? 2 : 0));
+  const p = found(r); assert.equal(p.length, 4); assert.ok(p.every(x => x.i1 - x.i0 > 90));
+});
+test('a device that charges up with the output counts', () => {
+  const r = unit(20000, i => [i >= 5000 && i < 5500 ? 0.02 : 1e-6, true], i => (i < 5000 ? 0 : i < 5500 ? (i - 5000) * 0.0066 : 3.3), i => (i >= 5000 && i < 5500 ? 1 : 0));
+  assert.equal(found(r).length, 1);
+});
+test('each range has its own noise: what is noise in one is a pulse in a finer one', () => {
+  const small = [15e-6, 250e-6, 25e-3], rest = [1e-6, 100e-6, 20e-3];
+  for (const g of [0, 1, 2]) {
+    const go = x => found(unit(30000, i => [i % 5000 < 60 ? rest[g] + x : rest[g], true], () => 3.3, () => g)).length;
+    assert.equal(go(small[g]), 6, `range ${g}`); if (g) assert.equal(go(small[g - 1]), 0, `range ${g}, noise`);
+  }
 });

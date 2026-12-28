@@ -304,21 +304,6 @@ button:disabled, .seg button:disabled { cursor: default; color: var(--faint); }
 .dock.rail.b .dkb { margin-left: 8px; }
 .flyout { position: absolute; z-index: 20; display: flex; flex-direction: column; background: var(--ground); border: 1px solid var(--rule); box-shadow: 0 10px 30px rgba(0,0,0,.55); }
 .flyout > .lib, .flyout > .side, .flyout > .dock { flex: 1; min-height: 0; border: 0; }
-.floatwin { position: absolute; z-index: 25; display: flex; flex-direction: column; background: var(--ground); border: 1px solid var(--accent);
-  box-shadow: 0 10px 30px rgba(0,0,0,.6); resize: both; overflow: hidden; min-width: 240px; min-height: 120px; }
-.floatwin.moving { opacity: .92; }
-.fhead { height: 28px; flex: none; display: flex; align-items: center; padding: 0 6px 0 12px; background: var(--raised); font-weight: 600; font-size: 12px;
-  border-bottom: 1px solid var(--rule); cursor: move; user-select: none; }
-.fbody { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.fbody > .lib, .fbody > .side, .fbody > .dock { flex: 1; min-height: 0; border: 0; }
-.droplane { position: absolute; background: color-mix(in srgb, var(--accent) 18%, transparent); border: 2px solid var(--accent); z-index: 24; pointer-events: none; }
-.compass { position: absolute; transform: translate(-50%, -50%); width: 108px; height: 108px; z-index: 26; pointer-events: none;
-  display: grid; grid-template-columns: repeat(3, 32px); grid-template-rows: repeat(3, 32px); gap: 6px; justify-content: center; align-content: center; }
-.compass i { background: var(--raised); border: 1px solid var(--muted); border-radius: 2px; }
-.compass i.off { opacity: .35; }
-.compass i.home { border-color: var(--accent); }
-.compass .t { grid-area: 1 / 2; } .compass .l { grid-area: 2 / 1; } .compass .c { grid-area: 2 / 2; } .compass .r { grid-area: 2 / 3; } .compass .b { grid-area: 3 / 2; }
-.compass i.on { background: var(--accent); border-color: var(--accent); }
 .tbn { height: 30px; display: flex; align-items: center; gap: 6px; padding: 0 10px; margin-left: 4px; border: 1px solid var(--rule); border-radius: 2px; background: transparent; color: var(--text); font-weight: 600; font-size: 12px; }
 .tbn .ico svg { width: 15px; height: 15px; } .tbn b { color: var(--muted); font-weight: 500; margin-left: 2px; }
 .tbn.ic { padding: 0 8px; }
@@ -338,9 +323,10 @@ button:disabled, .seg button:disabled { cursor: default; color: var(--faint); }
 .doctab .x:hover { color: var(--text); }
 .doctabs .taberr { align-self: center; margin-left: 10px; color: var(--danger); font-size: 12px; cursor: pointer; }
 /* Trigger dock tab (screen 03). */
-.trigdock { display: grid; grid-template-columns: 1fr 1fr 1fr; width: 100%; overflow: auto; align-content: start; }
+.trigdock { display: grid; grid-template-columns: 1fr 1fr; width: 100%; overflow: auto; align-content: start; }
 .trigdock .sec + .sec { border-top: 0; border-left: 1px solid var(--rule); }
 .trigdock .tog { border: 0; padding: 0; }
+.trigdock .frow:has(.seg button:nth-child(5)) { grid-template-columns: 1fr 236px !important; } .trigdock .frow .seg:has(button:nth-child(5)) { width: 236px !important; } .frow > .dd.sel select { max-width: 170px; }
 .trigdock .frow:has(.seg button:nth-child(4)) { grid-template-columns: 1fr 210px; } .trigdock .frow .seg:has(button:nth-child(4)) { width: 210px; }
 .tbn.on b { color: var(--warn); }
 
@@ -678,8 +664,19 @@ input.rn { width: 90px; height: 20px; background: var(--ground); border: 1px sol
 .lpause i { width: 9px; height: 9px; border-radius: 50%; background: currentColor; }
 .lpause .live, .lpause .live:hover { background: color-mix(in srgb, var(--tr2) 16%, transparent); color: var(--tr2); }
 .lpause .paused, .lpause .paused:hover { background: var(--accent); color: var(--on-accent); }
+.menu .zero-run { color: var(--accent-text, var(--text)); font-weight: 600; padding: 0 14px; white-space: nowrap; flex: none; font-variant-numeric: tabular-nums; }
 .menu .vin-warn { color: var(--danger); font-weight: 600; padding: 0 14px; white-space: nowrap; flex: none; }
 .vin { font-size: 13px; letter-spacing: 0; text-transform: none; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; margin-left: auto; }
 .vin b { color: var(--text); font-weight: 600; }
 .vin.bad, .vin.bad b { color: var(--danger); }
 .tg .vin { margin: 0 8px 0 4px; }
+
+/* Peaks past the scale: the line over a track, its menu, and the click areas on the peak windows (PeakBar.tsx). */
+.peakline { position: absolute; display: flex; align-items: center; gap: 6px; height: 16px; padding: 0 4px; border: 0; background: none; color: var(--text); font: 600 10px Barlow, sans-serif; cursor: pointer; z-index: 3; white-space: nowrap; }
+.peakline:hover, .peakline[aria-expanded="true"] { background: var(--raised); }
+.peakline i { border: 3.5px solid transparent; border-top-color: var(--muted); margin-top: 3px; }
+.drop.peakmenu { min-width: 130px; }
+.drop.peakmenu .it { width: 100%; border: 0; background: none; color: var(--text); text-align: left; cursor: pointer; grid-template-columns: 18px 1fr; }
+.drop.peakmenu .it:hover, .drop.peakmenu .it:focus-visible { background: var(--raised); }
+.peakwin { position: absolute; border: 1px solid transparent; background: none; padding: 0; cursor: pointer; }
+.peakwin:hover, .peakwin:focus-visible { border-color: var(--accent); }

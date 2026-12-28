@@ -2,7 +2,7 @@
 // the scale only proposes; Set or Cancel as on the plot (mockup 64).
 import { voltParts } from './livevolt';
 import { useEffect } from 'preact/hooks';
-import { readout, link, readAvg, since, sinceRev, resetSince, SPS, type windowCols } from '@/state/stream';
+import { readout, link, readAvg, sinceNow, resetSince, SPS, type windowCols } from '@/state/stream';
 import type { SinceQ } from '@/state/since';
 import { Ico } from './icons';
 import { unit, battery, seqLive, ext, locked } from '@/state/unit';
@@ -14,6 +14,8 @@ import { readParts, readText, figFit, type Quantity } from '@/state/units';
 import { eng } from './format';
 import { Scale } from './Scale';
 import { settingsPage } from '@/state/view';
+import { analysis, useAnalysis } from '@/state/analysis';
+import { meanOf } from '@/state/pulses';
 
 type Stats = ReturnType<typeof windowCols>['stats'] | null;
 
@@ -69,13 +71,14 @@ const Big = ({ v, u, d }: { v: number; u: Quantity; d: number }) => {
 
 /** Average, lowest and highest since their reset, under the figure. The lowest and highest are single samples. */
 export function MeanRow({ k, u, d }: { k: SinceQ; u: Quantity; d: number }) {
-  sinceRev.value; readout.value; // redrawn 10 times a second, and at a reset
-  const g = since.get(k), on = !!link.value, at = (t: number) => (on && t ? `Since ${new Date(t).toTimeString().slice(0, 8)}` : undefined);
+  const g = sinceNow.value[k], on = !!link.value, at = (t: number) => (on && t ? `Since ${new Date(t).toTimeString().slice(0, 8)}` : undefined);
   const f = (x: number, n: number, secs: number | undefined, range?: number) => (!on || !isFinite(x) ? '-' : readText(x, u, n, u === 'A' ? secs : undefined, range));
   const rs = (what: 'avg' | 'mm', t: string) => <button class="rs" disabled={!on} title={t} aria-label={t} onClick={() => resetSince(k, what)}><Ico n="reset" /></button>;
+  // A click on a figure resets it, as its arrow does.
+  const fig = (what: 'avg' | 'mm', t: string, label: string, v: string) => <button class="pm" disabled={!on} title={t} onClick={() => resetSince(k, what)}>{label} <b>{v}</b></button>;
   return (
-    <span class="pmm"><span class="a" title={at(g.avgAt)}>Avg <b>{f(g.avg, d, g.n / SPS, u === 'V' ? undefined : g.fine)}</b>{rs('avg', 'Reset average')}</span>
-      <span title={at(g.mmAt)}>Min <b>{f(g.lo, d - 1, 0)}</b></span><span title={at(g.mmAt)}>Max <b>{f(g.hi, d - 1, 0)}</b></span>{rs('mm', 'Reset min and max')}</span>
+    <span class="pmm"><span class="a" title={at(g.avgAt)}>{fig('avg', 'Reset average', 'Avg', f(g.avg, d, g.n / SPS, u === 'V' ? undefined : g.fine))}{rs('avg', 'Reset average')}</span>
+      <span title={at(g.mmAt)}>{fig('mm', 'Reset min and max', 'Min', f(g.lo, d - 1, 0))}</span><span title={at(g.mmAt)}>{fig('mm', 'Reset min and max', 'Max', f(g.hi, d - 1, 0))}</span>{rs('mm', 'Reset min and max')}</span>
   );
 }
 
@@ -87,6 +90,13 @@ export function HideMark({ two }: { two?: boolean }) {
   return <button class={`hidemk ${two ? 'two' : ''}`} title="No current during a voltage change and this long after it. Load peaks are hidden too." onClick={() => (settingsPage.value = 'Measurement')}>{two ? 'Hidden' : 'Peak hidden'} {t}</button>;
 }
 
+/** The current between the pulses of the live part on screen. Blank with no pulses. */
+function SleepLine() {
+  useAnalysis();
+  const a = analysis.value, v = a && a.tab === 0 && !a.why && a.grouped.groups.length ? meanOf(a.grouped.rest.q, a.grouped.rest.t) : NaN;
+  return <div class="sleepln" title="Current between the pulses on screen">{isFinite(v) && link.value ? <>Sleep <b>{eng(v, 'A', 3)}</b></> : null}</div>;
+}
+
 export function VoltBlocks({ stats }: { stats: Stats }) {
   const u = unit.value, r = readout.value, b = battery.value, p = proposal.value;
   const peak = stats?.a[2] ?? NaN;
@@ -96,7 +106,7 @@ export function VoltBlocks({ stats }: { stats: Stats }) {
     return (
       <div class={`blk vblk ${v ? 'rd-v' : 'rd-i'}`} data-anchor={k}>
         <span class="qlab"><i></i>{v ? 'Voltage' : 'Current'}<SetBtn k={k} /></span>
-        <div class="vrow"><Big v={v ? r.volts : r.amps} u={v ? 'V' : 'A'} d={v ? 5 : 3} />{!v && <HideMark two />}</div>
+        <div class="vrow"><Big v={v ? r.volts : r.amps} u={v ? 'V' : 'A'} d={v ? 5 : 3} />{!v && <HideMark two />}{!v && <SleepLine />}</div>
         <MeanRow k={v ? 'v' : 'a'} u={v ? 'V' : 'A'} d={v ? 5 : 4} />
         <div class="vscale">
           {v && b?.state ? <ChargeBar soc={b.soc} />

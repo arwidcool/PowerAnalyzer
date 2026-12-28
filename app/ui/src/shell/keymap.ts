@@ -22,6 +22,7 @@ export function refused(key: string, desktop: boolean): string | null {
   if (last === 'Dead' || last === 'Unidentified' || last === 'Process') return 'This key cannot be read.';
   if (WINDOWS.has(k)) return 'Windows keeps this key.';
   if (!desktop && BROWSER.has(k)) return 'The browser keeps this key.';
+  if (k === 'F1') return 'The guide uses this key.';
   if (APP.has(k)) return 'Dialogs and menus use this key.';
   if (TEXT.has(k)) return 'Copy and paste use this key.';
   return null;

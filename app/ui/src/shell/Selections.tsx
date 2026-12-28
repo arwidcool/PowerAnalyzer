@@ -19,9 +19,17 @@ import { SelCard, dragEdge, spotOf, showSpan } from './SelTool';
 import { COLS, DEFAULT_COLS, rowOf, changePct, tableText, batteryLife, type ColDef, type ColId, type SelRow, type SpanStats } from '@/state/selmath';
 import { eng, engParts, span, num } from './format';
 import { paneGeo, L as PL, R as PR } from './plot';
+import { Fold } from './Fold';
+import { analysis, useAnalysis } from '@/state/analysis';
+import { manualOpen } from '@/state/battmath';
+import { layout, fly } from './Dock';
+import { bring, inColumn } from './Arrange';
+import { pickSec, pickSide } from './SideTabs';
+import { outs } from '@/state/popout';
+import { prevRec } from '@/state/recname';
 
 /** One value of the table, as text. */
-function cell(c: ColDef, r: SelRow, ah: boolean): string {
+export function cell(c: ColDef, r: SelRow, ah: boolean): string {
   const v = r[c.id];
   if (!isFinite(v)) return '-';
   if (c.unit === 's') return span(v);
@@ -92,7 +100,6 @@ export function SelPanel({ shown }: { shown: number }) {
 
   return (
     <>
-    <BudgetPanel shown={shown} />
     <div class="panel selp"><h2>Selections<span class="r"><span class="seg sm" role="tablist">
       <button class={mode === 'sel' ? 'on' : ''} onClick={() => (selMode.value = 'sel')}>Selections</button>
       <button class={mode === 'rec' ? 'on' : ''} onClick={() => (selMode.value = 'rec')}>Recordings</button></span></span></h2>
@@ -118,7 +125,7 @@ export function SelPanel({ shown }: { shown: number }) {
           <table class="seltbl"><thead><tr><th>Recording</th><th>Mean I</th><th>Max I</th><th>Charge</th><th title="Charge against the recording on screen">Change</th></tr></thead><tbody>
             {recs.map(r => {
               const ref = recs.find(x => x.id === shown), pct = r.id === shown || !ref ? NaN : changePct(r.row.charge, ref.row.charge);
-              const pick = (ovPick.value ?? recs.find(x => x.id !== shown)?.id) === r.id && r.id !== shown;
+              const pick = (ovPick.value ?? prevRec(recs.map(x => x.id).filter(x => x), shown)) === r.id && r.id !== shown;
               return (
                 <tr key={r.id} title={noneTip(r.st)} class={`${r.id === shown ? 'act' : ''} ${pick ? 'pick' : ''}`} onClick={() => { if (r.id !== shown) ovPick.value = r.id; }}>
                   <td class="nm"><i class="sw" style={`background:${r.color}`}></i><span>{r.name}</span><LossMarks s={r.st} /></td>
@@ -166,7 +173,7 @@ function ColPicker({ onClose }: { onClose: () => void }) {
 
 /** Overlay, Align by drag, Align on trigger. */
 function OverlayBtns({ shown, recs }: { shown: number; recs: { id: number; name: string }[] }) {
-  const src = ovPick.value !== null && ovPick.value !== shown && recs.some(r => r.id === ovPick.value) ? ovPick.value : recs.find(r => r.id !== shown)?.id ?? null;
+  const src = ovPick.value !== null && ovPick.value !== shown && recs.some(r => r.id === ovPick.value) ? ovPick.value : prevRec(recs.map(r => r.id).filter(x => x), shown) ?? recs.find(r => r.id !== shown)?.id ?? null;
   const none = src === null || !recs.some(r => r.id === src), o = none ? undefined : refOf(src!), full = !o && refsFull();
   const trg = none ? null : triggerOffset(shown, src!);
   const no = none ? 'Open another recording.' : full ? 'Five references at most.' : '';
@@ -239,8 +246,10 @@ export function SelLayer({ cv, tab, t0, t1 }: { cv: HTMLCanvasElement | null; ta
 
 const mean3 = (v: number) => String(+v.toPrecision(4));
 
-/** Battery life, from the capacity and the mean current and time of the active and the sleep part. */
-export function BatteryPanel({ shown }: { shown: number }) {
+/** Battery life: capacity, what the pulses on screen say, and the typed Active and Sleep parts. */
+export function BatteryPanel({ shown, hand }: { shown: number; hand?: boolean }) {
+  useAnalysis();
+  const an = analysis.value, pulses = !!an && an.tab === shown && !an.why && an.grouped.groups.length > 0;
   const b = batt.value;
   const set = (p: Partial<typeof b>) => (batt.value = { ...b, ...p });
   const res = batteryLife({
@@ -258,23 +267,29 @@ export function BatteryPanel({ shown }: { shown: number }) {
     <div class="frow"><span>{label}</span><span class="fld"><input value={b[key]} inputMode="decimal" onInput={e => set({ [key]: (e.target as HTMLInputElement).value } as Partial<typeof b>)} /><u>{u}</u></span></div>);
   const days = !res ? '-' : res.capped ? '>100' : res.days >= 10 ? String(Math.round(res.days)) : String(+res.days.toFixed(1));
   const act = res ? Math.round(res.activeShare * 100) : 0;
-  return (
-    <div class="panel battp"><h2>Battery life<span class="r">from selections</span></h2>
-      {fld('Capacity', 'capacity', 'mAh')}{fld('Self discharge', 'selfPct', '%/mo')}{fld('Margin', 'margin', '%')}<BattCurve />
-      <div class="bgrp"><h4>Active<button class="btn2 sm" title="Mean current and time of the active selection" onClick={() => from('active')}>From selection</button></h4>
-        {fld('Mean current', 'activeA', 'mA')}{fld('Time', 'activeT', 'ms')}</div>
-      <div class="bgrp"><h4>Sleep<button class="btn2 sm" title="Mean current and time of the active selection" onClick={() => from('sleep')}>From selection</button></h4>
-        {fld('Mean current', 'sleepA', 'µA')}{fld('Time', 'sleepT', 's')}</div>
-      <div class="bgrp"><div class="bigdays">{days}<u>{res?.capped ? 'years' : 'days'}</u></div>{res?.byCut && <div class="cutnote">{endText(res)}</div>}
+  if (hand) return (
+    <div class="panel battp"><h2>Battery life</h2>
+      <div class="kcard"><h4>Battery life<span>{b.capacity} mAh</span></h4>
+        <div class="kbig">{days}<u>{res ? res.capped ? 'years' : 'days' : ''}</u></div>{res?.byCut && <div class="cutnote">{endText(res)}</div>}
         <div class="sharebar"><i style={`width:${res ? act : 0}%;background:var(--tr3)`}></i><i style={`width:${res ? 100 - act : 0}%;background:#B07CFF`}></i></div>
         <div class="sharelab"><span>Active {res ? act : '-'} %</span><span>Sleep {res ? 100 - act : '-'} %</span></div>
         <div class="kv" style="margin-top:8px"><span>Mean</span><b>{res ? eng(res.meanA, 'A', 4) : '-'}</b><span>Per day</span><b>{res ? eng(res.perDay / 1000, 'Ah', 3) : '-'}</b></div></div>
+      <h4 class="bsubh">Active<button class="btn2 sm" title="Mean current and time of the active selection" onClick={() => from('active')}>From selection</button></h4>
+      {fld('Mean current', 'activeA', 'mA')}{fld('Time', 'activeT', 'ms')}
+      <h4 class="bsubh">Sleep<button class="btn2 sm" title="Mean current and time of the active selection" onClick={() => from('sleep')}>From selection</button></h4>
+      {fld('Mean current', 'sleepA', 'µA')}{fld('Time', 'sleepT', 's')}
+    </div>
+  );
+  return (
+    <div class="panel battp"><h2>Battery life</h2>
+      <BudgetPanel shown={shown} mid={<><h4 class="bsubh">Battery</h4>{fld('Capacity', 'capacity', 'mAh')}{fld('Self discharge', 'selfPct', '%/mo')}{fld('Margin', 'margin', '%')}<BattCurve /></>} />
     </div>
   );
 }
-/** Days for the Totals line, or null when the battery fields are incomplete. */
-export function battDays(): { days: number; capped: boolean; note: string } | null {
-  const b = batt.value;
-  const r = batteryLife({ capacity: num(b.capacity), selfPct: num(b.selfPct), marginPct: num(b.margin), activeA: num(b.activeA) * 1e-3, activeS: num(b.activeT) * 1e-3, sleepA: num(b.sleepA) * 1e-6, sleepS: num(b.sleepT), cutPct: cutPct(Math.max(num(b.activeA) * 1e-3, num(b.sleepA) * 1e-6)) });
-  return r ? { days: r.days, capped: r.capped, note: endText(r) } : null;
+
+/** Command "Battery life": the panel where the layout has it, slid out from its edge, or brought back when it is hidden. */
+export function showBattery() {
+  if (inColumn('battlife', 'right') && layout.value.side.p === 'rail' && !outs.value.side) { pickSide('Battery'); fly.value = { k: 'side', sec: 'Battery' }; return; }
+  bring('battlife'); pickSide('Battery');
+  setTimeout(() => { for (const d of [document, ...Object.values(outs.value).map(w => w?.document)]) d?.querySelector('.battp')?.scrollIntoView({ block: 'start' }); }, 60);
 }

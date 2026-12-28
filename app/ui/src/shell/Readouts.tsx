@@ -16,6 +16,7 @@ import { VoltBlocks, HideMark, SetBtn, MeanRow } from './VoltBar';
 import { LivePause } from './LiveView';
 import { leftTab, LEFT_TABS, type LeftTab, showToast } from '@/state/ui';
 import { trig, setTrig, trigState, arm, disarm, type TrigSrc } from '@/state/trigger';
+import { PortEdge, PortPanel, PortSrc } from './TrigPort';
 import { port, usePort } from '@/state/logic';
 import { timeText, wallOf } from '@/state/clock';
 import { markEdit, marksOf, removeMark, type Mark } from '@/state/marks';
@@ -27,14 +28,13 @@ import { pinLabel, pinLevels, pinNames } from '@/state/pins';
 import { LINES, lineHint, trigWords } from './Trigger';
 import { Sel } from './LogicParts';
 import { runCommand, titleOf, hotkeyParen } from './commands';
-import { NO_FW } from './coreCommands';
 import { win } from '@/state/view';
 import { eng, span, num, numIn } from './format';
 import { digitsOf } from './digits';
 import { Ico } from './icons';
 import { Num } from './Trigger';
 import { ZeroBtn } from './ZeroBtn';
-import { openReadMenu } from './ReadMenu';
+import { openReadMenu, ReadRate } from './ReadMenu';
 import { MaxNote } from './Limits';
 
 type Stats = ReturnType<typeof windowCols>['stats'] | null;
@@ -117,7 +117,7 @@ const Big = ({ v, u, d }: { v: number; u: Quantity; d: number }) => {
 };
 const f = (s: Stats, k: 'a' | 'v' | 'p', i: number, u: Quantity, d: number) => (!link.value || !s || !isFinite(s[k][i]) ? '-' : readText(s[k][i], u, d, u === 'A' ? (i ? 0 : win.value) : undefined, s.fine));
 
-function OutBtn() {
+export function OutBtn() {
   const u = unit.value, nodev = !link.value, out = u.output === true, fault = trips.value.length > 0 && !out, lock = outLock(), blocked = nodev || fault || !!lock;
   return (
     <button class={`run ${blocked ? 'blocked' : ''}`} disabled={blocked} title={nodev ? 'No instrument. Connect first.' : lock ?? (fault ? 'Clear the fault first.' : out ? `Output off${hotkeyParen('unit.output')}` : 'Output on')}
@@ -182,7 +182,7 @@ export function InstBar({ stats, rec, tools }: { stats: Stats; rec: ComponentChi
       <VoltBlocks stats={stats} />
       <PowerBlock />
       <RangeBlock />
-      <div class="blk plotb"><LivePause /></div>
+      <div class="blk plotb"><LivePause /><ReadRate /></div>
       <div class="blk zerob"><button class="detach" title={out ? 'Back to the main window' : 'Open in own window'} onClick={() => togglePart('bar')}><Ico n="popout" />{out ? 'Put back' : 'Detach'}</button><ZeroBtn /></div>
       {!out && <div class="blk ctl">
         <div class="row">{tools}</div>
@@ -242,8 +242,12 @@ export function InstPanel({ stats, head, winLabel, totals }: { stats: Stats; hea
 }
 
 /* ---------- left pane bottom tabs (mockups 25-27) ---------- */
+/** A figure with its unit smaller beside it. */
+export const Fig = ({ v, cls = 'kmid' }: { v: string; cls?: string }) => { const i = v.lastIndexOf(' '); return <b class={cls}>{i > 0 ? <>{v.slice(0, i)}<u>{v.slice(i + 1)}</u></> : v}</b>; };
+/** Where a current stands on the bar from 1 uA to 3 A, percent. */
+const decade = (v: number | undefined) => (v === undefined || !isFinite(v) ? 0 : Math.min(100, Math.max(0, (Math.log10(Math.max(v, 1e-6)) + 6) / 6.477 * 100)));
 
-function StatsTab({ stats, winLabel }: { stats: Stats; winLabel: string }) {
+export function StatsTab({ stats, winLabel }: { stats: Stats; winLabel: string }) {
   // What it covers: a selection on the plot, else the whole live record or the shown window (Settings > Display).
   const ah = unitsAh.value, d = sigFigs.value, scope = statScope.value, rec = tabs.value.find(x => x.id === activeTab.value), of = rec?.id ?? 0, sel = mainSel.value?.tab === of ? mainSel.value : null;
   const t = Math.floor(frameTick.value / 15);
@@ -265,23 +269,21 @@ function StatsTab({ stats, winLabel }: { stats: Stats; winLabel: string }) {
     void copyText(x).then(ok => ok && showToast('Statistics copied.', 1500, { kind: 'ok' }));
   };
   return (
-    <div class="sec lsec-fill"><h3>{sel ? 'Selection' : 'Window'}<span class="r" style="color:var(--muted)">{what}</span></h3>
-      <div class="statgrid">
-        <span>Duration</span><b>{nd || !(secs > 0) ? '-' : span(secs)}</b>
-        <span><i style="background:var(--tr2)"></i>Mean current</span><b>{q(s?.a[0] ?? NaN, 'A')}</b>
-        <span><i style="background:var(--tr2)"></i>Min current</span><b>{q(s?.a[1] ?? NaN, 'A')}</b>
-        <span><i style="background:var(--tr2)"></i>Max current</span><b>{q(s?.a[2] ?? NaN, 'A')}</b>
-        <span><i style="background:var(--tr3)"></i>Mean power</span><b>{q(s?.p[0] ?? NaN, 'W')}</b>
-        <span>Charge</span><b>{qc}</b>
-        <span>Energy</span><b>{qe}</b>
-      </div>
+    <div class="sec lsec-fill statcards"><h3>{sel ? 'Selection' : 'Window'}</h3>
+      <div class="kcard"><h4>Current<span>{what}</span></h4>
+        <Fig v={q(s?.a[0] ?? NaN, 'A')} cls="kbig a" />
+        <div class="kspan" title="Lowest, mean and highest"><i style={`left:${decade(s?.a[1])}%;right:${100 - decade(s?.a[2])}%`} /><em style={`left:${decade(s?.a[0])}%`} /></div>
+        <div class="kscale"><span>1 µA</span><span>1 mA</span><span>3 A</span></div>
+        <div class="kmm"><span>Min <b>{q(s?.a[1] ?? NaN, 'A')}</b></span><span>Max <b>{q(s?.a[2] ?? NaN, 'A')}</b></span></div></div>
+      <div class="kgrid"><div class="kcard"><h4>Mean power</h4><Fig v={q(s?.p[0] ?? NaN, 'W')} /></div><div class="kcard"><h4>Duration</h4><Fig v={nd || !(secs > 0) ? '-' : span(secs)} /></div>
+        <div class="kcard"><h4>Charge</h4><Fig v={qc} /></div><div class="kcard"><h4>Energy</h4><Fig v={qe} /></div></div>
       <div style="margin-top:12px;display:flex;gap:8px"><button class="btn2 sm" disabled={nd} onClick={copy}>Copy</button>{sel && <button class="btn2 sm" onClick={() => { mainSel.value = null; }}>Clear selection</button>}</div>
     </div>
   );
 }
 
-const UNIT: Record<TrigSrc, [string, number, number]> = { I: ['mA', 1e3, 2], V: ['V', 1, 3], P: ['mW', 1e3, 2], D: ['', 1, 0] };
-function TrigTab() {
+const UNIT: Record<TrigSrc, [string, number, number]> = { I: ['mA', 1e3, 2], V: ['V', 1, 3], P: ['mW', 1e3, 2], D: ['', 1, 0], X: ['', 1, 0] };
+export function TrigTab() {
   const s = trig.value, [u, k, d] = UNIT[s.src], st = trigState.value, lv = pinLevels.value;
   usePort();
   return (
@@ -290,14 +292,16 @@ function TrigTab() {
         {st === 'off' ? <button class="btn2 xs" disabled={!link.value} onClick={arm}>Arm</button> : <button class="btn2 xs" onClick={disarm}>Stop</button>}</span></h3>
         <div class="frow"><span>Source</span><div class="seg sm">
           {(['I', 'V', 'P'] as TrigSrc[]).map(v => <button key={v} class={s.src === v ? 'on' : ''} onClick={() => setTrig({ src: v })}>{v}</button>)}
-          <button style="flex:1.7" class={s.src === 'D' ? 'on' : ''} disabled={!!why('DIGLIST')} title={why('DIGLIST')} onClick={() => setTrig({ src: 'D' })}>Logic</button><button disabled title={why('TRIG') ?? NO_FW}>In</button></div></div>
+          <button style="flex:1.7" class={s.src === 'D' ? 'on' : ''} disabled={!!why('DIGLIST')} title={why('DIGLIST')} onClick={() => setTrig({ src: 'D' })}>Logic</button><PortSrc /></div></div>
+        {s.src === 'X' ? <PortEdge /> : <>
         {s.kind !== 'edge' ? <div class="hint">{trigWords()}</div> : <div class="frow"><span>Edge</span><div class="seg sm">
           {([['rise', 'Rise'], ['fall', 'Fall'], ['both', 'Both']] as const).map(([v, l]) => <button key={v} class={s.edge === v ? 'on' : ''} onClick={() => setTrig({ edge: v })}>{l}</button>)}</div></div>}
         {s.src === 'D' ? <div class="frow"><span>Line</span><Sel v={s.line} label="Line" opts={LINES} set={v => setTrig({ line: v })} /></div> : <div class="frow"><span>Level</span><Num value={s.level} scale={k} unit={u} digits={digitsOf(s.level * k, d)} onSet={v => setTrig({ level: v })} /></div>}
+        </>}
         {lineHint() && <div class="hint warn">{lineHint()}</div>}
         <div class="frow"><span>Before trigger</span><Num value={s.pre} scale={100} unit="%" digits={0} onSet={v => setTrig({ pre: Math.min(1, Math.max(0, v)) })} /></div>
       </div>
-      <div class="sec lsec-fill tight"><h3>Logic lines<span class="r" style="color:var(--muted)">{why('DIGIO') ?? (port.value && !port.value.on ? 'Port off' : '')}</span></h3>
+      <div class="sec tight"><h3>Logic lines<span class="r" style="color:var(--muted)">{why('DIGIO') ?? (port.value && !port.value.on ? 'Port off' : '')}</span></h3>
         <div class="lchips">{pinNames.value.map((_, i) => <span key={i} class={`lchip ${lv?.[i] ? '' : 'off'}`} title={why('DIGIO') ?? (lv ? lv[i] ? 'High' : 'Low' : undefined)}><i></i>{pinLabel(i)}</span>)}</div></div>
     </>
   );
@@ -325,7 +329,7 @@ function RecEvents({ tab, onJump }: { tab: Tab; onJump?: (t: number) => void }) 
   );
 }
 
-function EventsTab({ onJump }: { onJump?: (t: number) => void }) {
+export function EventsTab({ onJump }: { onJump?: (t: number) => void }) {
   const cap = tabs.value.find(t => t.id === activeTab.value);
   return cap ? <RecEvents tab={cap} onJump={onJump} /> : <LiveEvents onJump={onJump} />;
 }
@@ -353,7 +357,7 @@ export function LeftTabs({ stats, winLabel, onJump }: { stats: Stats; winLabel: 
     <div class="ltabs-wrap">
       <div class="ltabs" role="tablist">{LEFT_TABS.map((n: LeftTab) => (
         <button key={n} role="tab" aria-selected={t === n} class={t === n ? 'on' : ''} onClick={() => (leftTab.value = n)}>{n}</button>))}</div>
-      {t === 'Statistics' ? <StatsTab stats={stats} winLabel={winLabel} /> : t === 'Trigger and logic' ? <TrigTab /> : <EventsTab onJump={onJump} />}
+      {t === 'Statistics' ? <StatsTab stats={stats} winLabel={winLabel} /> : t === 'Trigger and logic' ? <><TrigTab /><PortPanel /></> : <EventsTab onJump={onJump} />}
     </div>
   );
 }

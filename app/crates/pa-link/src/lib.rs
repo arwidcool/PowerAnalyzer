@@ -224,6 +224,8 @@ impl Stream {
     pub fn open_port(host: &str, port: u16) -> Result<Stream, LinkError> {
         let sock = connect(host, port, Some(STREAM_BUFFER))?;
         let mut rd = sock.try_clone().map_err(|e| LinkError::Io(e.to_string()))?;
+        // Three times smaller: beside the web page the plain stream lost data whenever the PC was busy for 20 ms [V] 26.1043.
+        (&sock).write_all(pa_proto::unpack::ASK).map_err(|e| LinkError::Io(e.to_string()))?;
         let queue = Arc::new(Mutex::new(Vec::with_capacity(1 << 22)));
         let run = Arc::new(AtomicBool::new(true));
         let bytes = Arc::new(AtomicU64::new(0));
@@ -233,11 +235,13 @@ impl Stream {
             .name("pa-stream".into())
             .spawn(move || {
                 let mut buf = vec![0u8; 1 << 16];
+                let (mut un, mut plain) = (pa_proto::unpack::Unpacker::default(), Vec::new());
                 while r.load(Ordering::Relaxed) {
                     match rd.read(&mut buf) {
                         Ok(0) | Err(_) => break,
                         Ok(n) => {
-                            lock(&q).extend_from_slice(&buf[..n]);
+                            un.feed(&buf[..n], &mut plain);
+                            lock(&q).append(&mut plain);
                             b.fetch_add(n as u64, Ordering::Relaxed);
                         }
                     }
@@ -370,6 +374,9 @@ mod tests {
         let port = l.local_addr().unwrap().port();
         let t = std::thread::spawn(move || {
             let (mut s, _) = l.accept().unwrap();
+            let mut ask = [0u8; 5]; // as the unit: read, or Windows resets the connection at its close
+            s.read_exact(&mut ask).unwrap();
+            assert_eq!(&ask, pa_proto::unpack::ASK);
             for k in 0..100u8 {
                 s.write_all(&[k; 1000]).unwrap();
             }
@@ -394,7 +401,9 @@ mod tests {
         let l = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = l.local_addr().unwrap().port();
         let t = std::thread::spawn(move || {
-            let (s, _) = l.accept().unwrap();
+            let (mut s, _) = l.accept().unwrap();
+            let mut ask = [0u8; 5];
+            s.read_exact(&mut ask).unwrap();
             socket2::SockRef::from(&s).set_send_buffer_size(4096).unwrap();
             s.set_write_timeout(Some(Duration::from_millis(1500))).unwrap();
             (0..6 << 10).all(|_| (&s).write_all(&[7u8; 1024]).is_ok()) // Windows takes one large write whole

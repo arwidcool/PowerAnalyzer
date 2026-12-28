@@ -5,13 +5,19 @@
 // Every series is a per-column min/max; a line joins samples further apart than a pixel. Over a
 // gap the stream marked (samples lost, or a time the unit has no current for) the join is thin and dashed, so the
 // drawing never breaks and the join never looks measured (owner 12-22). The mark at the top stays: lost, skipped or not measured (state/gapkind.ts).
+import { fadeAt, strength, topShare } from '@/state/plotmath';
+import { clearOf, cutPeaks, peakDigits, peakLine, PeakMemory } from '@/state/peakmath';
+import { drawLabels, drawWindows, noteBars, windowsHeight, type PeakBar, type PeakPane } from './peakdraw';
+import { rangeRuns } from '@/state/rangeruns';
 import { winOf } from '@/state/popout';
+import { GlTraces } from './gltrace';
 import { signal } from '@preact/signals';
 import { useEffect, useState } from 'preact/hooks';
 import { PREFIX, tickLabels, axisLabels, placeLabels, logTicks, type AxisText } from './axisLabels';
-import { outside, I_DIV } from '@/state/ymath';
+import { I_DIV } from '@/state/ymath';
 import { KIND_NAME, LOST, NO_CURRENT } from '@/state/gapkind';
 import { OWN_NAME, type Own } from '@/state/ownspan';
+import { relayRoom, relayText, type Relays } from '@/state/relays';
 import { clockDigits, clockText, clockTicks } from '@/state/clocktext';
 
 export const css = (n: string) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
@@ -46,7 +52,8 @@ export function useCanvasSize(ref: { current: HTMLCanvasElement | null }) {
 }
 
 /** Per-column data of one series: min and max per pixel column, NaN where the column has no valid point. */
-export interface Cols { mn: Float64Array; mx: Float64Array }
+/** `av`: the mean of each column's samples, for how strong its parts are drawn. */
+export interface Cols { mn: Float64Array; mx: Float64Array; av?: Float64Array }
 
 /** `overlay`: another recording's trace, a dashed line through each column's min and max, no fill. `gaps`: its own. */
 export interface Series { c: string; cols: Cols; w?: number; dash?: number[]; name?: string; overlay?: boolean; gaps?: Uint8Array }
@@ -55,6 +62,8 @@ export interface Pane {
   fmt?: (v: number) => string; series: Series[]; label?: string;
   /** Fixed limits: a trace outside them is marked at the edge. */
   edge?: boolean;
+  /** Values or windows for the peaks past the scale, from the raw samples. */
+  peaks?: PeakPane;
 }
 export interface PlotOpts {
   t0: number; t1: number; panes: Pane[];
@@ -68,10 +77,14 @@ export interface PlotOpts {
   range?: Int8Array;
   /** Height of the RANGE strip, px. Default 12. */
   rangeH?: number;
+  /** Range of the last row before `t0`, -1 none, and the length of a row, seconds. */
+  rangeAt?: [number, number];
   /** Gap marks per column (1 = a gap in the column). */
   gaps?: Uint8Array;
   /** Times with only the unit's own capacitor on the output. */
   own?: Own;
+  /** Switchings of the relays. */
+  relays?: Relays; relaysOff?: boolean;
   /** They are switched off: the legend still names them, to switch them on. */
   ownOff?: boolean;
   now?: string | null;
@@ -128,8 +141,17 @@ export function gapYs(ws: number[], ppw: number): number[] {
   return out;
 }
 
-/** Number of pixel columns the plot area has on this canvas. */
-export const columns = (cv: HTMLCanvasElement) => Math.max(1, Math.floor(cv.clientWidth - L - R));
+/** Top and height of each pane's body, as gapYs. */
+export function paneTops(ws: number[], ppw: number): [number, number][] {
+  let y = T; return ws.map(w => { const top = y + HEAD, h = w * ppw; y = top + h + GAP; return [top, h]; });
+}
+
+/** Number of columns the plot area has on this canvas: one for each pixel of the screen, not of the page. With the browser at
+ *  90 % a column of the page was 0.9 pixels: moved on by a frame it covered others, and noise shimmered. */
+export const columns = (cv: HTMLCanvasElement) => Math.max(1, Math.floor((cv.clientWidth - L - R) * (winOf(cv).devicePixelRatio || 1) + 1e-6));
+/** Width of a column of the canvas drawn now, in px of the page, and where column `c` starts. */
+let cw = 1;
+const X = (c: number) => L + c * cw;
 
 export function niceTicks(a: number, b: number, n: number, min = 0): number[] {
   const span = b - a; if (!(span > 0)) return [a];
@@ -166,7 +188,7 @@ export function hoverPlot(cv: HTMLCanvasElement, hover: number | null | undefine
   const s = statics.get(cv); if (!s) return null;
   const [g, W] = prep(cv);
   g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(s.img, 0, 0); g.restore();
-  const o = { ...s.o, hover, hoverY };
+  const o = { ...s.o, hover, hoverY }; cw = 1 / (winOf(cv).devicePixelRatio || 1);
   if (hover != null && hover >= L && hover < W - R) return hoverCard(g, o, s.geo, W, s.top, s.bot);
   return null;
 }
@@ -177,6 +199,18 @@ export function paneGeo(cv: HTMLCanvasElement): { top: number; ph: number; label
 /** The static layer as drawn, without the crosshair: what Save plot as PNG writes. */
 export function staticImage(cv: HTMLCanvasElement): HTMLCanvasElement | null { return statics.get(cv)?.img ?? null; }
 
+const RANGE_NAMES = ['LOW', 'MID', 'HIGH'], RANGE_VARS = ['--range-low', '--range-mid', '--range-high'];
+/** A pause of the unit's converter up to this long, s, stays in the range before it. */
+const BRIDGE_S = 0.005;
+const memories = new WeakMap<HTMLCanvasElement, Map<string, PeakMemory>>();
+function memoryOf(cv: HTMLCanvasElement, unit: string): PeakMemory {
+  let m = memories.get(cv); if (!m) memories.set(cv, m = new Map());
+  let k = m.get(unit); if (!k) m.set(unit, k = new PeakMemory());
+  return k;
+}
+
+/** The filled traces go to the graphics card where the page has one (gltrace.ts), else onto the canvas as paths. */
+const card = new GlTraces();
 export function drawPlot(cv: HTMLCanvasElement, o: PlotOpts, key?: string): HoverInfo | null {
   const [g, W, H] = prep(cv);
   if (W < 2 || H < 2) return null;
@@ -186,8 +220,8 @@ export function drawPlot(cv: HTMLCanvasElement, o: PlotOpts, key?: string): Hove
   const strip = o.range ? o.rangeH ?? 12 : 0;
   const bottom = o.xlabels === false ? 2 : B;
   const avail = H - T - bottom - head * o.panes.length - GAP * (o.panes.length - 1) - (strip ? strip + GAP : 0);
-  const rule = css('--rule'), muted = css('--muted'), text = css('--text'), bg = css('--scope-bg'), faint = css('--faint');
-  const pw = W - L - R, cols = Math.max(1, Math.floor(pw));
+  const rule = css('--rule'), muted = css('--muted'), text = css('--text'), bg = css('--scope-bg');
+  const cols = columns(cv), pw = W - L - R; cw = 1 / (winOf(cv).devicePixelRatio || 1);
   g.fillStyle = bg; g.fillRect(0, 0, W, H);
   g.font = FONT; g.textBaseline = 'middle';
   const x = (t: number) => L + (t - o.t0) / (o.t1 - o.t0) * pw;
@@ -196,12 +230,23 @@ export function drawPlot(cv: HTMLCanvasElement, o: PlotOpts, key?: string): Hove
   const ck = o.wall0 === undefined ? null : clockTicks(o.t0, o.t1, Math.max(2, Math.floor(pw / 110)), o.wall0);
   const xt = ck ? ck.t : niceTicks(o.t0 - off, o.t1 - off, Math.max(2, Math.floor(pw / 110))).map(t => t + off);
 
-  const geo: Geo[] = [];
+  const geo: Geo[] = [], bars: PeakBar[] = [];
+  // `over`: what lies over the filled traces, `again`: those as paths, if the card failed, `late`: the values on the peaks.
+  const dk = g.getTransform().a || 1, gl = card.begin() ? card : null, over: (() => void)[] = [], again: (() => void)[] = [], late: (() => void)[] = [];
   let y0 = T;
   for (const p of o.panes) {
-    const ph = Math.max(o.minPane ?? 12, avail * (p.h || 1) / tot);
+    let ph = Math.max(o.minPane ?? 12, avail * (p.h || 1) / tot);
     if (p.label) { g.font = FONT_B; g.fillStyle = muted; g.textAlign = 'left'; g.fillText(p.label, L, y0 + head / 2 + 1); g.font = FONT; }
-    const top = y0 + head;
+    let top = y0 + head;
+    // peaks past the scale, from the raw samples; their windows take the top of the track
+    const pk = p.peaks, main = p.series[0], n0 = pk ? Math.min(cols, pk.raw.mn.length) : 0;
+    const past = (c: Cols) => { for (let i = 0; i < n0; i++) if (c.mx[i] > p.max || (!p.log && c.mn[i] < p.min)) return true; return false; };
+    const colT = (o.t1 - o.t0) / cols, mem = pk ? memoryOf(cv, p.unit) : null;
+    const clear = pk && past(pk.raw) ? clearOf(pk.raw, pk.means ? main.cols : null, n0, colT * 400_000, mem!.held(o.t0, colT, n0)) : null;
+    const peaks = clear ? cutPeaks(clear, n0, p.log ? -Infinity : p.min, p.max, Math.max(4, Math.ceil(40 * cols / ((o.t1 - o.t0) * 400_000)) + 1)) : [];
+    const was = mem?.take(peaks, o.t0, colT);
+    const wh = pk?.mode === 'windows' && pk.detail && peaks.some(q => q.side > 0) ? windowsHeight(ph) : 0, winTop = top;
+    if (wh) { top += wh + 8; ph -= wh + 8; }
     const lo = p.log ? Math.log10(p.min) : p.min, hi = p.log ? Math.log10(p.max) : p.max;
     const yv = (v: number) => { const a = p.log ? Math.log10(Math.max(v, 1e-12)) : v; return top + ph - (a - lo) / (hi - lo || 1) * ph; };
     geo.push({ p, top, ph, yv });
@@ -233,22 +278,44 @@ export function drawPlot(cv: HTMLCanvasElement, o: PlotOpts, key?: string): Hove
     g.fillStyle = muted;
     placeLabels(shown.map(yv), ax?.base ? top + 13 : null, top + ph - 4).forEach((yy, i) => { if (yy !== null) g.fillText(labs[i], L - 6, yy); });
     // traces
-    g.save(); g.beginPath(); g.rect(L, top, pw, ph); g.clip();
-    for (const s of p.series) if (!s.overlay) {
-      paintSeries(g, s, yv, Math.min(cols, s.cols.mn.length), o.gaps, s.name === 'V');
-      if (p.edge) edgeMarks(g, s, p, top, ph, cols, 0);
-    }
-    g.restore();
+    const inside = (f: () => void) => { g.save(); g.beginPath(); g.rect(L, top, pw, ph); g.clip(); f(); g.restore(); };
+    inside(() => {
+      for (const s of p.series) if (!s.overlay) {
+        const n = Math.min(cols, s.cols.mn.length);
+        const sent = paintSeries(g, s, yv, n, o.gaps, s.name === 'V', gl ? { gl, clip: [top * dk, (top + ph) * dk], over: f => over.push(() => inside(f)) } : undefined);
+        if (sent) again.push(() => inside(() => paintSeries(g, s, yv, n, o.gaps, s.name === 'V')));
+      }
+    });
+    if (pk) late.push(() => {
+      const far = (v: number) => Math.max(v - p.max, p.min - v, 0), text = (v: number) => valueLabel(v, p.unit, peakDigits(v, Math.max(p.max - p.min, far(v))));
+      const look = { g, left: L, pw, top, ph, t0: o.t0, t1: o.t1, css, text, same: (v: number) => (p.log ? 0.1 * Math.abs(v) : Math.max(0.1 * (p.max - p.min), 0.05 * far(v))), trace: (c: Cols, f: (v: number) => number, n: number) => { const was = cw; cw = 1; paintSeries(g, { c: main.c, cols: c }, f, n); cw = was; } };
+      const at = peaks.map(q => ({ ...q, at: q.at * cw, a: q.a * cw, b: q.b * cw })); // in px of the page
+      const cards = wh ? drawWindows(look, at, pk.detail!, winTop, wh) : [];
+      mem!.labelled(wh ? (drawLabels(look, at.filter(q => q.side < 0)), new Map()) : drawLabels(look, at, was));
+      let max = -Infinity; for (let i = 0; i < n0; i++) if (pk.raw.mx[i] > max) max = pk.raw.mx[i];
+      if (pk.button) bars.push({ top: winTop - head, right: R, unit: p.unit, text: peakLine(peaks, pk.mode, isFinite(max) ? max : NaN, text, p.max), cards });
+      g.font = FONT;
+    });
     y0 = top + ph + GAP;
   }
+  if (gl) (gl.put(g, cv.width, cv.height) ? over : again).forEach(f => f());
+  late.forEach(f => f());
+  noteBars(cv, bars);
   overlays(cv, g, geo, cols, pw);
   if (strip && o.range) { /* current range used, per column */
-    const sy = y0, shades = [rule, faint, text];
-    for (let c = 0; c < Math.min(cols, o.range.length); c++) { const r = o.range[c]; if (r < 0) continue; g.fillStyle = shades[r]; g.fillRect(L + c, sy, 1, strip); }
+    const sy = y0, shades = RANGE_VARS.map(css);
+    g.font = FONT_B; g.textAlign = 'center';
+    for (const q of rangeRuns(o.range, cols, o.gaps, BRIDGE_S / (o.t1 - o.t0) * cols, o.rangeAt?.[0], (o.rangeAt?.[1] ?? 0) / (o.t1 - o.t0) * cols)) {
+      g.fillStyle = shades[q.r]; g.fillRect(X(q.a), sy, (q.b - q.a) * cw, strip);
+      const name = RANGE_NAMES[q.r];
+      if (strip >= 10 && (q.b - q.a) * cw >= g.measureText(name).width + 8) { g.fillStyle = '#FFFFFF'; g.fillText(name, X((q.a + q.b) / 2), sy + strip / 2 + 0.5); }
+    }
+    g.font = FONT;
     g.strokeStyle = rule; g.lineWidth = 1; g.strokeRect(L + 0.5, sy + 0.5, pw - 1, strip - 1);
     g.fillStyle = muted; g.textAlign = 'right'; g.fillText('RANGE', L - 6, sy + strip / 2);
   }
   if (o.own) ownMarks(g, o, geo, pw);
+  if (o.relays) relayMarks(g, o, geo, pw);
   if (o.gaps) gapMarks(g, o, geo, cols);
   if (o.sel) { /* the part shown above, on the overview */
     const a = Math.max(L, x(o.sel[0])), b = Math.min(W - R, Math.max(x(o.sel[1]), a + 2));
@@ -313,22 +380,11 @@ function overlays(cv: HTMLCanvasElement, g: CanvasRenderingContext2D, geo: Geo[]
     for (const { p, top, ph, yv } of geo) {
       d.save(); d.beginPath(); d.rect(L, top, pw, ph); d.clip();
       let row = 0;
-      for (const s of p.series) if (s.overlay) { row++; const n = Math.min(cols, s.cols.mn.length); paintDashed(d, s, yv, n, s.w ?? 1.5, row * 2); if (p.edge) edgeMarks(d, s, p, top, ph, n, row); }
+      for (const s of p.series) if (s.overlay) { row++; const n = Math.min(cols, s.cols.mn.length); paintDashed(d, s, yv, n, s.w ?? 1.5, row * 2); }
       d.restore();
     }
   }
   g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(l.img, 0, 0); g.restore();
-}
-
-/** A trace outside fixed limits: a bar along the edge over its columns and an arrow, a row further in per trace. */
-function edgeMarks(g: CanvasRenderingContext2D, s: Series, p: Pane, top: number, ph: number, n: number, row: number) {
-  g.fillStyle = s.c;
-  const inset = 6 + (row * 7 + 14 < ph / 2 ? row * 7 : 0);
-  for (const [a, b, side] of outside(s.cols.mn, s.cols.mx, Math.min(n, s.cols.mn.length), p.min, p.max)) {
-    const x = Math.min(L + n - 5, Math.max(L + 5, L + (a + b + 1) / 2)), y = side > 0 ? top : top + ph;
-    g.fillRect(L + a, side > 0 ? top + 1 : top + ph - 3, b - a + 1, 2);
-    g.beginPath(); g.moveTo(x, y + side * inset); g.lineTo(x - 4.5, y + side * (inset + 6)); g.lineTo(x + 4.5, y + side * (inset + 6)); g.closePath(); g.fill();
-  }
 }
 
 /** A dashed trace. A level part shows each column's min to max as a band, on for 6 px and off for 4. A step or a spike is
@@ -341,10 +397,10 @@ function paintDashed(g: CanvasRenderingContext2D, s: Series, yv: (v: number) => 
   for (let c = 0; c < n; c++) {
     const mn = s.cols.mn[c], mx = s.cols.mx[c];
     if (!(mn === mn) || !(mx === mx)) continue;   // no sample in this column: the line goes on to the next one
-    const x = L + c + 0.5, a = yv(mn), b = yv(mx), first = !(px === px);
+    const x = X(c + 0.5), a = yv(mn), b = yv(mx), first = !(px === px);
     if (first || (x - px < 1.5 && a - b <= 6 && Math.abs(a - py) <= 6)) {
       const y0 = Math.min(b, first ? b : py), y1 = Math.max(a, first ? a : py);
-      if ((c + phase) % 10 < 6 || first) g.fillRect(L + c, (y0 + y1) / 2 - Math.max(w, y1 - y0) / 2, 1, Math.max(w, y1 - y0));
+      if ((c + phase) % 10 < 6 || first) g.fillRect(X(c), (y0 + y1) / 2 - Math.max(w, y1 - y0) / 2, cw, Math.max(w, y1 - y0));
     } else { tall.moveTo(px, py); tall.lineTo(x, a); if (b !== a) tall.lineTo(x, b); }
     px = x; py = a - b <= 6 ? (a + b) / 2 : b;
   }
@@ -368,8 +424,8 @@ function gapMarks(g: CanvasRenderingContext2D, o: PlotOpts, geo: Geo[], cols: nu
     seen |= 1 << k; g.fillStyle = col[k];
     for (const q of geo) {
       if (k === NO_CURRENT && q.p.series.some(s => s.name === 'V')) continue;
-      g.fillRect(L + c, q.top, e - c, tall[k]);
-      if (k === LOST) { g.globalAlpha = 0.14; g.fillRect(L + c, q.top, e - c, q.ph); g.globalAlpha = 1; }
+      g.fillRect(X(c), q.top, (e - c) * cw, tall[k]);
+      if (k === LOST) { g.globalAlpha = 0.14; g.fillRect(X(c), q.top, (e - c) * cw, q.ph); g.globalAlpha = 1; }
     }
     c = e;
   }
@@ -394,6 +450,29 @@ function ownMarks(g: CanvasRenderingContext2D, o: PlotOpts, geo: Geo[], pw: numb
 }
 /** The shown part has one: the legend names it. */
 export const ownSeen = signal(false);
+export const relaysSeen = signal(false);
+/** Where the unit switches a relay: a line through every pane, its name at the top of the first one, under that of the internal capacitor. Where they crowd: relayRoom(). */
+function relayMarks(g: CanvasRenderingContext2D, o: PlotOpts, geo: Geo[], pw: number) {
+  const l = o.relays!.filter(r => r[0] >= o.t0 && r[0] <= o.t1), k = pw / (o.t1 - o.t0), ends: number[] = [];
+  if (!o.relaysOff && geo[0]) {
+    const first = geo[0].top + (!o.ownOff && o.own?.some(([a, b]) => b >= o.t0 && a <= o.t1) ? 30 : 13);
+    g.font = FONT; g.textAlign = 'left'; g.textBaseline = 'middle';
+    const room = relayRoom(l.map(r => (r[0] - o.t0) * k), l.length ? Math.max(...[...new Set(l.map(relayText))].map(s => g.measureText(s).width)) + 8 : 0);
+    for (const [i, r] of l.entries()) {
+      const x = Math.round(L + (r[0] - o.t0) * k) + 0.5, s = relayText(r), w = g.measureText(s).width + 8, left = x + w > L + pw;
+      const a = left ? x - w : x;
+      g.strokeStyle = css('--muted'); g.lineWidth = 1; g.setLineDash([2, 2]);
+      for (const q of geo) { g.beginPath(); g.moveTo(x, q.top); g.lineTo(x, q.top + (room[i] ? q.ph : 6)); g.stroke(); }
+      g.setLineDash([]);
+      if (room[i] < 2) continue;
+      let row = ends.findIndex(e => e < a); if (row < 0) row = ends.length; ends[row] = a + w;
+      const y = first + row * 16; if (y > geo[0].top + geo[0].ph - 8) continue;
+      g.fillStyle = css('--scope-bg'); g.globalAlpha = 0.85; g.fillRect(a + 1, y - 8, w - 1, 15); g.globalAlpha = 1; g.fillStyle = css('--text'); g.fillText(s, a + 4, y);
+    }
+  }
+  const seen = l.length > 0;
+  if (seen !== relaysSeen.peek()) queueMicrotask(() => { relaysSeen.value = seen; });
+}
 /** The kinds in the plot shown now, a bit each: the legend names them. */
 export const gapsSeen = signal(0);
 
@@ -414,10 +493,13 @@ function paintJoins(g: CanvasRenderingContext2D, color: string, joins: number[])
   }
   g.fill(); g.restore();
 }
-function paintSeries(g: CanvasRenderingContext2D, s: Series, yv: (v: number) => number, n: number, gaps?: Uint8Array, volts = false) {
+/** The card, the pane on it in pixels of the screen, and who draws what lies over the filled part. */
+interface Card { gl: GlTraces; clip: [number, number]; over: (f: () => void) => void }
+/** True: its filled part went to the card. */
+function paintSeries(g: CanvasRenderingContext2D, s: Series, yv: (v: number) => number, n: number, gaps?: Uint8Array, volts = false, to?: Card): boolean {
   if (volts && gaps) gaps = gaps.map(x => (x === NO_CURRENT ? 0 : x)); // only the current has no value there
   const minH = s.w ?? 1.5;
-  if (sparse(s.cols, n)) { paintLine(g, s, yv, n, minH, gaps); return; }
+  if (sparse(s.cols, n)) { paintLine(g, s, yv, n, minH, gaps); return false; }
   const top = new Float64Array(n), bot = new Float64Array(n);
   let prevLo = NaN, prevHi = NaN;
   for (let c = 0; c < n; c++) {
@@ -428,18 +510,26 @@ function paintSeries(g: CanvasRenderingContext2D, s: Series, yv: (v: number) => 
     const a = yv(hi), b = yv(lo), mid = (a + b) / 2, hh = Math.max(minH, b - a) / 2;
     top[c] = mid - hh; bot[c] = mid + hh; prevLo = mn; prevHi = mx;
   }
-  g.fillStyle = s.c; g.beginPath();
+  const fade = s.cols.av ? fadeAt(top, bot, n) : null;
+  if (to) to.gl.trace(s.c, to.clip);
+  if (fade) paintTime(g, s, yv, n, top, bot, minH, fade, to?.gl);
+  else if (to) { const k = g.getTransform().a || 1; for (let c = 0; c < n; c++) if (top[c] === top[c]) to.gl.box(Math.round(X(c) * k), Math.round(X(c + 1) * k), top[c] * k, bot[c] * k, 1); }
+  else { g.fillStyle = s.c; g.beginPath();
   for (let c = 0; c < n; c++) {
     if (!(top[c] === top[c])) continue;
     let end = c;
     while (end + 1 < n && top[end + 1] === top[end + 1]) end++;
-    for (let k = c; k <= end; k++) { k === c ? g.moveTo(L + k, top[k]) : g.lineTo(L + k, top[k]); g.lineTo(L + k + 1, top[k]); }
-    for (let k = end; k >= c; k--) { g.lineTo(L + k + 1, bot[k]); g.lineTo(L + k, bot[k]); }
+    for (let k = c; k <= end; k++) { k === c ? g.moveTo(X(k), top[k]) : g.lineTo(X(k), top[k]); g.lineTo(X(k + 1), top[k]); }
+    for (let k = end; k >= c; k--) { g.lineTo(X(k + 1), bot[k]); g.lineTo(X(k), bot[k]); }
     g.closePath();
     c = end;
   }
-  g.fill();
-  // lines over empty columns between samples
+  g.fill(); }
+  if (to) to.over(() => paintGaps(g, s, n, top, bot, minH, gaps)); else paintGaps(g, s, n, top, bot, minH, gaps);
+  return !!to;
+}
+/** The lines over empty columns between samples. */
+function paintGaps(g: CanvasRenderingContext2D, s: Series, n: number, top: Float64Array, bot: Float64Array, minH: number, gaps?: Uint8Array) {
   const joins: number[] = [];
   g.strokeStyle = s.c; g.lineWidth = minH; if (s.dash) g.setLineDash(s.dash);
   g.beginPath();
@@ -448,12 +538,45 @@ function paintSeries(g: CanvasRenderingContext2D, s: Series, yv: (v: number) => 
     if (!(top[c] === top[c])) continue;
     if (lastC >= 0 && c - lastC > 1) {
       const y0 = (top[lastC] + bot[lastC]) / 2, y1 = (top[c] + bot[c]) / 2;
-      if (inGap(gaps, lastC, c)) joins.push(L + lastC + 0.5, y0, L + c + 0.5, y1);
-      else { g.moveTo(L + lastC + 0.5, y0); g.lineTo(L + c + 0.5, y1); }
+      if (inGap(gaps, lastC, c)) joins.push(X(lastC + 0.5), y0, X(c + 0.5), y1);
+      else { g.moveTo(X(lastC + 0.5), y0); g.lineTo(X(c + 0.5), y1); }
     }
     lastC = c;
   }
   g.stroke(); g.setLineDash([]); paintJoins(g, s.c, joins);
+}
+
+/** Zoomed out: each column split at its mean, both parts as strong as the time spent there. Short peaks stay visible but
+ *  faint, the level held most is solid. As far as it fades, `AROUND` columns to each side count too: a pulse in every other column is
+ *  an even tone, not bright and dark lines that come and go with the zoom. */
+const AROUND = 2, SMOOTH = 6, WEIGHT = Float64Array.from({ length: SMOOTH + 1 }, (_, i) => 1 + Math.cos(Math.PI * i / (SMOOTH + 1)));
+function paintTime(g: CanvasRenderingContext2D, s: Series, yv: (v: number) => number, n: number, top: Float64Array, bot: Float64Array, minH: number, { fade, mix }: { fade: Float64Array; mix: Float64Array }, gl?: GlTraces) {
+  const STEPS = 48, paths: (Path2D | undefined)[] = [], k = g.getTransform().a || 1, px = (x: number) => Math.round(x * k) / k;
+  const put = (a: number, x0: number, x1: number, y0: number, y1: number) => { const q = Math.round(a * STEPS); if (!q || !(y1 > y0)) return; if (gl) gl.box(Math.round(x0 * k), Math.round(x1 * k), Math.round(y0 * k), Math.round(y1 * k), q / STEPS); else (paths[q] ??= new Path2D()).rect(x0, y0, x1 - x0, y1 - y0); };
+  const { mn, mx } = s.cols, av = s.cols.av!, mean = new Float64Array(n), to = (a: number, b: number, f: number) => a + (b - a) * f;
+  // A column with one point, or none of its own, has no mean: its middle is it.
+  for (let c = 0; c < n; c++) mean[c] = av[c] === av[c] ? av[c] : (mn[c] + mx[c]) / 2;
+  for (let c = 0; c < n; c++) {
+    if (!(top[c] === top[c])) continue;
+    const F = fade[c], M = mix[c], x0 = px(X(c)), x1 = px(X(c + 1)), f = topShare(mn[c], mx[c], av[c]);
+    let y = f === 0.5 ? (top[c] + bot[c]) / 2 : yv(Math.min(mx[c], Math.max(mn[c], mean[c]))), up = top[c], down = bot[c], over = strength(f, F), under = strength(1 - f, F);
+    if (F > 0) {
+      let sum = 0, m = 0, lo = mn[c], hi = mx[c];
+      for (let i = Math.max(0, c - SMOOTH); i <= Math.min(n - 1, c + SMOOTH); i++) if (top[i] === top[i]) {
+        const d = Math.abs(i - c), w = WEIGHT[d]; sum += mean[i] * w; m += w;
+        if (d <= AROUND) { lo = Math.min(lo, mn[i]); hi = Math.max(hi, mx[i]); up = Math.min(up, top[i]); down = Math.max(down, bot[i]); }
+      }
+      const wide = topShare(lo, hi, sum / m);
+      y = to(y, yv(sum / m), F); over = to(over, strength(wide, F), M); under = to(under, strength(1 - wide, F), M);
+    }
+    if (down - up > minH) y = f < 0.5 || F > 0 ? Math.max(up, Math.min(y, down - minH)) : Math.min(down, Math.max(y, up + minH)); // the solid part is at least a line
+    const t = px(top[c]), b = px(bot[c]), u = px(up), e = px(down), z = px(Math.min(down, Math.max(up, y)));
+    put(over, x0, x1, t, Math.min(z, b)); put(under, x0, x1, Math.max(z, t), b);
+    if (M > 0) { put(over * M, x0, x1, u, Math.min(z, t)); put(under * M, x0, x1, Math.max(z, u), t); put(over * M, x0, x1, b, Math.min(z, e)); put(under * M, x0, x1, Math.max(z, b), e); }
+  }
+  g.fillStyle = s.c; const was = g.globalAlpha;
+  paths.forEach((p, i) => { if (p) { g.globalAlpha = was * i / STEPS; g.fill(p); } });
+  g.globalAlpha = was;
 }
 
 /** Zoomed in past about one sample per 2.2 columns (BetterSPICE decimation switch): the filled columns are far apart
@@ -476,8 +599,8 @@ function paintLine(g: CanvasRenderingContext2D, s: Series, yv: (v: number) => nu
   for (let c = 0; c < n; c++) {
     const mn = s.cols.mn[c], mx = s.cols.mx[c];
     if (!(mn === mn) || !(mx === mx)) continue;
-    const x = L + c + 0.5, a = yv(mn), b = yv(mx);
-    if (lastC >= 0 && inGap(gaps, lastC, c)) { joins.push(L + lastC + 0.5, prevY, x, Math.abs(prevY - b) < Math.abs(prevY - a) ? b : a); endRun(); prevY = NaN; }
+    const x = X(c + 0.5), a = yv(mn), b = yv(mx);
+    if (lastC >= 0 && inGap(gaps, lastC, c)) { joins.push(X(lastC + 0.5), prevY, x, Math.abs(prevY - b) < Math.abs(prevY - a) ? b : a); endRun(); prevY = NaN; }
     lastC = c;
     const [p, q] = prevY === prevY && Math.abs(prevY - b) < Math.abs(prevY - a) ? [b, a] : [a, b];
     if (prevY === prevY) g.lineTo(x, p); else { g.moveTo(x, p); runStart = [x, (a + b) / 2]; }
@@ -495,18 +618,18 @@ const NAMES: Record<string, string> = { I: 'Current', V: 'Voltage', P: 'Power' }
  *  first, so a row is the column's min to max, never an average. One value only when min and max are the same sample
  *  value. A column without a value says why. */
 function hoverCard(g: CanvasRenderingContext2D, o: PlotOpts, geo: Geo[], W: number, top: number, bot: number): HoverInfo | null {
-  let px = o.hover!, c = Math.floor(px - L);
+  let px = o.hover!, c = Math.floor((px - L) / cw);
   const off = o.xoff ?? 0;
   // Zoomed in, samples are columns apart: an empty column with no gap snaps to the nearest sample (never across a gap)
   const filled = (k: number) => geo.some(q => q.p.series.some(s => s.name && s.cols.mn[k] === s.cols.mn[k]));
   if (!o.gaps?.[c] && !filled(c)) {
-    const n = Math.floor(W - L - R);
+    const n = Math.floor((W - L - R) / cw);
     let l = c - 1, r = c + 1;
     while (l >= 0 && c - l <= 80 && !o.gaps?.[l] && !filled(l)) l--;
     while (r < n && r - c <= 80 && !o.gaps?.[r] && !filled(r)) r++;
     const okL = l >= 0 && c - l <= 80 && !o.gaps?.[l] && filled(l), okR = r < n && r - c <= 80 && !o.gaps?.[r] && filled(r);
     if (okL || okR) c = okL && (!okR || c - l <= r - c) ? l : r;
-    if (okL || okR) px = L + c + 0.5;
+    if (okL || okR) px = X(c + 0.5);
   }
   const pw = W - L - R, t = o.t0 + (px - L) / pw * (o.t1 - o.t0);
   const muted = css('--muted'), bg = css('--scope-bg');
@@ -528,15 +651,20 @@ function hoverCard(g: CanvasRenderingContext2D, o: PlotOpts, geo: Geo[], W: numb
     }
   }
   if (!rows.length) return null;
-  const colT = (o.t1 - o.t0) / Math.max(1, pw);
+  const colT = (o.t1 - o.t0) * cw / Math.max(1, pw);
   const time = (o.wall0 !== undefined ? clockText(o.wall0, clockDigits(colT), t - o.t0) : tickLabels([t - off, t - off + colT], 's')[0]) + (kind ? `, ${kind === LOST ? 'samples lost' : KIND_NAME[kind].toLowerCase()}` : '');
   return { x: px, y: top + 8, flip: px + 14 + 220 > W - R, time, rows };
 }
 
 /** The hover card as HTML over the plot (BetterSPICE .wave-tip): placed beside the pointer, flipped near the right
  *  edge. Written straight into its element, so the pointer never re-renders the app. */
+const tips = new WeakMap<HTMLDivElement, string>();
 export function renderTip(el: HTMLDivElement | null, h: HoverInfo | null) {
   if (!el) return;
+  // The same card again: nothing is written, so nothing is laid out again.
+  const key = h ? JSON.stringify([h, el.closest('.plot')?.scrollTop]) : '';
+  if (tips.get(el) === key) return;
+  tips.set(el, key);
   if (!h) { el.style.display = 'none'; return; }
   el.style.display = '';
   el.style.left = `${h.flip ? h.x - 14 : h.x + 14}px`; el.style.top = `${h.y + (el.closest('.plot')?.scrollTop ?? 0)}px`;   // the plot may be scrolled (track heights)

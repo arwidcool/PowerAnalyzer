@@ -293,9 +293,9 @@ body.popout-body { margin: 0; height: 100vh; overflow: hidden; background: var(-
 .update-notes li { margin: 2px 0; }
 .update-err { color: var(--danger); overflow-wrap: anywhere; }
 .update-bar { height: 4px; background: var(--rule); margin: 8px 0; }
-.update-bar i { display: block; height: 100%; background: var(--accent); transition: width 150ms linear; }
+.update-bar i { display: block; height: 100%; background: var(--accent); }
 .update-bar { overflow: hidden; position: relative; }
-.update-bar.indet i { position: absolute; animation: an-sweep 1.2s ease-in-out infinite; transition: none; }
+.update-bar.indet i { position: absolute; animation: an-sweep 1.2s ease-in-out infinite; }
 .rp-text { width: 100%; box-sizing: border-box; font: 11px/1.4 var(--mono, ui-monospace, Consolas, monospace); background: var(--bg, var(--surface)); color: var(--text); border: 1px solid var(--rule); border-radius: var(--radius-surface); padding: 8px; margin: 6px 0 8px; resize: vertical; }
 .dlg.report-problem { width: min(640px, 94vw); }
 .dlg.report-problem .about-b { max-height: min(70vh, 720px); overflow: auto; }

@@ -2,7 +2,7 @@
 // the trace menu), and the strip of the live history held.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { link, nowS, readAvg, windowCols } from '@/state/stream';
-import { rec, recError, startRecording, stopRecording } from '@/state/record';
+import { rec, recError, stopRecording } from '@/state/record';
 import { faultList, trips } from '@/state/unit';
 import { tracks, tracksOn, setTrack, logI, hold, win, liveJump, type TrackId } from '@/state/view';
 import { viewNow } from '@/state/sel';
@@ -12,8 +12,9 @@ import { titleOf, hotkeyParen, type Command } from './commands';
 import { keepLast, keeping } from './keepLast';
 import { KIND_NAME, KIND_WHY, LOST, NOT_MEASURED, NO_CURRENT, SKIPPED } from '@/state/gapkind';
 import { OWN_NAME, OWN_WHY } from '@/state/ownspan';
-import { ownOn, setOwn } from '@/state/view';
-import { drawPlot, gapsSeen, ownSeen, logRange, columns, css, timeAt, useCanvasSize, fontTick } from './plot';
+import { RELAY_NAME, RELAY_WHY } from '@/state/relays';
+import { ownOn, setOwn, relaysOn, setRelays } from '@/state/view';
+import { drawPlot, gapsSeen, ownSeen, relaysSeen, logRange, columns, css, timeAt, useCanvasSize, fontTick } from './plot';
 import { readText, type Quantity } from '@/state/units';
 import { hms, span, parseSpan } from './format';
 import { Ico } from './icons';
@@ -25,7 +26,8 @@ const ROWS: { k: TrackId; name: string; c: string; u: Quantity; d: number }[] = 
 /** The marks at the top of the plot, named while the shown part has them. */
 function GapKeys() {
   const g = gapsSeen.value, on = (k: number) => (g >> k & 1) === 1;
-  return <>{ownSeen.value && <button class={`lg lgc gapkey own ${ownOn.value ? '' : 'off'}`} aria-pressed={ownOn.value} title={ownOn.value ? `${OWN_WHY} Click to hide.` : 'Show internal capacitor'} onClick={() => setOwn(!ownOn.value)}><i></i>{OWN_NAME}</button>}{[LOST, SKIPPED, NOT_MEASURED].filter(k => on(k) || (k === NOT_MEASURED && on(NO_CURRENT))).map(k => <span key={k} class={`lg gapkey k${k}`} title={KIND_WHY[k]}><i></i>{KIND_NAME[k]}</span>)}</>;
+  return <>{ownSeen.value && <button class={`lg lgc gapkey own ${ownOn.value ? '' : 'off'}`} aria-pressed={ownOn.value} title={ownOn.value ? `${OWN_WHY} Click to hide.` : 'Show internal capacitor'} onClick={() => setOwn(!ownOn.value)}><i></i>{OWN_NAME}</button>}
+    {relaysSeen.value && <button class={`lg lgc gapkey rly ${relaysOn.value ? '' : 'off'}`} aria-pressed={relaysOn.value} title={relaysOn.value ? `${RELAY_WHY} Click to hide.` : 'Show relays'} onClick={() => setRelays(!relaysOn.value)}><i></i>{RELAY_NAME}</button>}{[LOST, SKIPPED, NOT_MEASURED].filter(k => on(k) || (k === NOT_MEASURED && on(NO_CURRENT))).map(k => <span key={k} class={`lg gapkey k${k}`} title={KIND_WHY[k]}><i></i>{KIND_NAME[k]}</span>)}</>;
 }
 
 /** One chip per trace: the reading now, and the mean of the shown part. */
@@ -67,8 +69,7 @@ export function RecChip() {
   const r = rec.value, l = link.value, no = !l ? 'No instrument' : faultList.value.length ? trips.value.length ? 'Clear the fault first' : 'Disturbed' : null;
   if (r) return <span class="recchip on"><i></i>REC<b>{hms((Date.now() - r.started) / 1000)}</b><span>{(r.bytes / 1e6).toFixed(1)} MB</span><button title={titleOf('rec.toggle')} onClick={() => void stopRecording()}>Stop</button></span>;
   return (
-    <span class="recchip"><button disabled={!!no} title={no ?? titleOf('rec.toggle')} onClick={() => void startRecording()}><Ico n="rec" />Record</button>
-      <button disabled={!l || keeping.value} title={`Raw samples of the last 30 s in a new tab${hotkeyParen('cap.keep')}`} onClick={() => void keepLast()}>Keep last 30 s</button>
+    <span class="recchip"><button disabled={!l || keeping.value} title={`Raw samples of the last 30 s in a new tab${hotkeyParen('cap.keep')}`} onClick={() => void keepLast()}>Keep last 30 s</button>
       {no && <em>{no}</em>}{recError.value && <em class="bad">{recError.value}</em>}</span>
   );
 }
@@ -81,7 +82,8 @@ export function LiveStrip() {
   const jump = liveJump.value, held = nowS();
   useEffect(() => {
     const c = cv.current, t1 = nowS(); if (!c || !(t1 > 0)) return;
-    const w = windowCols(0, t1, columns(c)), v = viewNow.live;
+    // Lowest and highest are the same from longer rows: with eight to a column this read up to 150,000 of them twice a second.
+    const w = windowCols(0, t1, columns(c), undefined, false, 1), v = viewNow.live;
     drawPlot(c, { t0: 0, t1, xlabels: false, sel: v ?? undefined, panes: [{ unit: 'A', log: true, ...logRange(w.amps), ticks: [], fmt: () => '', series: [{ c: css('--muted'), w: 1, cols: w.amps }] }] });
   }, [n, size, jump, hold.value, win.value, fontTick.value, themeId.value]);
   const go = (t: number) => {

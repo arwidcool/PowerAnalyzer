@@ -1,0 +1,24 @@
+/* Repeat start-up (shell/BootRuns.tsx). The plot's zoom and cursor buttons are for the live view. */
+.doctabs:has(.doctab.boot.on) .tright { display: none; }
+.doctabs:has(.doctab.boot.on) .popb { margin-left: auto; }
+.bootview { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--scope-bg); }
+.bootbar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 14px; padding: 8px 18px; border-bottom: 1px solid var(--rule); background: var(--ground); flex: none; }
+.bfield { display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: var(--muted); }
+.bfield .fld { width: 92px; }
+.bfield .fld input { width: 100%; min-width: 0; }
+.bfield b { color: var(--text); font-size: 14px; line-height: 28px; }
+.bfield .tog { margin: 4px 0; }
+.bstatus { align-self: center; font-size: 12px; color: var(--muted); }
+.bstatus.warn { color: var(--danger); }
+.bootview .legend { flex: none; }
+.bootplot { flex: 1 1 55%; min-height: 130px; }
+.boottables { flex: 1 1 45%; min-height: 150px; display: flex; flex-wrap: wrap; border-top: 1px solid var(--rule); background: var(--ground); overflow: auto; }
+.bootfig, .bootruns { flex: 1 1 360px; min-width: 0; padding: 8px 18px; overflow: auto; max-height: 100%; }
+.bootruns { border-left: 1px solid var(--rule); }
+.bootfoot { display: flex; align-items: center; gap: 10px; margin-top: 8px; font-size: 12px; }
+.bootruns tr:not(.noraw) { cursor: pointer; }
+.bootruns tr:not(.noraw):hover td { background: var(--raised); }
+.bootruns tr.odd td { color: var(--accent-text); }
+.bootruns th { position: sticky; top: -8px; background: var(--ground); }
+.runlink { background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; }
+.runlink:disabled { color: var(--faint); cursor: default; }
