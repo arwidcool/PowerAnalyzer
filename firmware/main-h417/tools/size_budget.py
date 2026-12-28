@@ -192,6 +192,18 @@ def divides(elf):
     return out
 
 
+def short_jumps(elf):
+    """functions holding a 2 byte jump through a register, ra and t0 aside. The V5F must have none: include/v5f_jump.h"""
+    out, name = [], "?"
+    for line in run([tool("objdump"), "-d", elf]).splitlines():
+        m = re.match(r"[0-9a-f]+ <(.+)>:$", line)
+        if m:
+            name = m.group(1)
+        elif re.match(r"\s*[0-9a-f]+:\s+[0-9a-f]{4}\s+(c\.)?jr\t(?!ra\b|t0\b)", line) and name not in out:
+            out.append(name)
+    return out
+
+
 def check(elf, core=None):
     core = core or core_of(elf)
     reg = CORES[core]
@@ -220,6 +232,8 @@ def check(elf, core=None):
     if core == "v5f":
         for name in divides(elf):
             bad.append("hardware divide in %s: an interrupt during it stops the V5F (src/system/SoftDiv.h)" % name)
+        for name in short_jumps(elf):
+            bad.append("2 byte jump through a register in %s: an interrupt at it stops the V5F (include/v5f_jump.h)" % name)
     net = used_in(secs, (0x20175D00, 40 * 1024))
     if net:
         row("Web rings (shared)", 40 * 1024, net, None, "V5FNET, V5F port 80 rings, full by design")

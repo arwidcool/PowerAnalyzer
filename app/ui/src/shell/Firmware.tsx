@@ -55,6 +55,7 @@ export function Firmware() {
   const take = async (name: string, bytes: ArrayBuffer) => {
     try {
       const fw = await readPafw(bytes);
+      void closeRun(way);   // the end of the last update is read: Update comes back
       setFile({ name, bytes, fw }); setBad('');
       setMain(!!partOf(fw, 'main') && partOf(fw, 'main')!.version !== fwStatus.peek()?.fw); setPanel(!!partOf(fw, 'panel') && partOf(fw, 'panel')!.version.split('+')[0] !== fwStatus.peek()?.panel);
     } catch (e) { setFile(null); setBad((e as Error).message); }

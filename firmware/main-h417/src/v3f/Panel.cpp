@@ -459,7 +459,9 @@ __attribute__((noinline)) void updatePass()
     if (!s_held) {
         Frame::task();
     }
-    g_mailbox.disp.ram = (uint8_t)(1u + s_upd.pct);   /* V5F prints it */
+    /* V5F prints it. Not while the fonts come in after a start, or a card request runs: that code lies in flash. The loader's trial and the
+     * mark of a good start write a page so soon after it that 4 in 54 stood still in the middle of one [V] 12-28 */
+    g_mailbox.disp.ram = SdFonts::finished() && !SdIo::busy() ? (uint8_t)(1u + s_upd.pct) : 0u;
 }
 
 void task()

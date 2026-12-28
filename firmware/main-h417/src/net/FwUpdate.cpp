@@ -267,27 +267,27 @@ const uint8_t *flashAt(uint32_t a) { return s_p.flash + a; }
 
 PA_COLD FW_ONCE void prog(uint32_t addr, const void *from) { s_bad = !s_p.program(addr, from); }
 
-/* One page a pass, from the card buffer or RAM. s_bad: the flash did not take it. */
-#define PROG(addr, from)                                       \
-    do {                                                       \
-        prog((addr), (from));                                  \
-        PT_YIELD(s_pt);                                        \
-    } while (0)
-/* One erase, in a pass of its own, and only while the display core says it is out of the flash. true in the pass after it */
-bool s_erased;
-PA_COLD bool eraseStep(uint32_t addr)
+/* One page or one erase, in a pass of its own, and only while the display core says it is out of the flash: a page of the web app may be
+ * asked from the card between two of ours. true in the pass after it. s_bad: the flash did not take it. */
+bool s_wrote;
+PA_COLD bool flashStep(uint32_t addr, const void *from)   /* nullptr: erase */
 {
-    if (s_erased) {
-        s_erased = false;
+    if (s_wrote) {
+        s_wrote = false;
         return true;
     }
     if (s_p.still == nullptr || s_p.still()) {
-        s_bad    = !s_p.erase(addr);
-        s_erased = true;
+        if (from == nullptr) {
+            s_bad = !s_p.erase(addr);
+        } else {
+            prog(addr, from);
+        }
+        s_wrote = true;
     }
     return false;
 }
-#define ERASE(addr) PT_WAIT(s_pt, eraseStep(addr))
+#define PROG(addr, from) PT_WAIT(s_pt, flashStep((addr), (from)))
+#define ERASE(addr)      PT_WAIT(s_pt, flashStep((addr), nullptr))
 
 /* FWPANEL.FLG: what the panel gets once this is over */
 PA_COLD bool writeFlag()
@@ -638,7 +638,7 @@ PA_COLD void run(Job j)
 {
     s_job  = j;
     s_pt.pc = 0u;
-    s_op = s_sum = s_held = s_erased = false;
+    s_op = s_sum = s_held = s_wrote = false;
     s_err[0] = '\0';
 }
 

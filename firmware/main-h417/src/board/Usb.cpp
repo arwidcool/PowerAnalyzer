@@ -164,6 +164,11 @@ struct HsLog {
 };
 HsLog             s_hsLog[40];     /* a: the kind in the top byte, 24 bits of it */
 volatile uint32_t s_hsLogN, s_hsSetups;
+uint32_t          s_ssAsked;       /* requests on USB 3.0, and how many came to their end: a PC that waits for one shows as a difference */
+volatile uint32_t s_ssEnded;
+bool              s_ssOpen;        /* the last one has not ended: ssAgain() */
+uint8_t           s_ssTicks;
+uint32_t          s_ssAt, s_ssResent;
 /* `usb test`: at the next USB 2.0 cable the unit goes on and off the bus by itself, kTryN times each way it can start, and counts */
 enum Way : uint8_t { WayOld = 0, WayEvt, WayQuiet, WayFull, WayN };   /* as 0.1.5; as WCH; that with the sampling at rest; that at 12 Mbit/s */
 constexpr uint8_t kTryN = 6u;
@@ -368,6 +373,7 @@ void usbIsr()
         USBSSD->USB_STATUS = USBSS_UDIF_SETUP;
     } else if (st & USBSS_UDIF_STATUS) {
         USBSSD->USB_STATUS = USBSS_UDIF_STATUS;
+        s_ssEnded          = s_ssEnded + 1u;
         if (s_addrPend) {   /* SET_ADDRESS takes effect after its status stage */
             USBSSD->USB_CONTROL = (USBSSD->USB_CONTROL & 0x00FFFFFFu) | ((uint32_t)s_addrPend << 24);
             s_addrPend          = 0u;
@@ -1329,6 +1335,9 @@ PA_COLD void serveSetup()
     bool           ok    = true;
     if (s_hs) {
         s_pkt = (USBHSD->MIS_ST & USBHS_UDMS_HS_MOD) ? 512u : 64u;
+    } else {
+        s_ssAsked++;
+        hap(HapSetup, (uint32_t)type << 16 | (uint32_t)req << 8 | (uint8_t)(req == kGetDescriptor ? value >> 8 : value));
     }
 
     if ((type & 0x60u) == 0x40u) {   /* vendor: the MS OS 2.0 descriptor set */
@@ -1443,6 +1452,10 @@ PA_COLD void serveSetup()
         hsAnswer(ok, (type & 0x80u) != 0u, len, wlen);
         return;
     }
+    s_ssOpen  = ok;
+    s_ssAt    = s_ssEnded;
+    s_ssTicks = 0u;
+    Crit c;   /* the PC may fetch the data at once, and the interrupt of that sets the same registers for the end of the request */
     if (!ok) {
         USBSSD->UEP0_TX_CTRL = USBSS_EP0_TX_STALL;
         USBSSD->UEP0_RX_CTRL = USBSS_EP0_RX_ERDY | USBSS_EP0_RX_STALL;
@@ -1714,8 +1727,36 @@ PA_COLD void hsOff()
 /* SuperSpeed first. No such port on the cable: USB 2.0, and it stays until the cable goes. The PC takes its time to know a device:
  * going back and forth meanwhile was seen as a device that comes and goes (12-28). SuperSpeed gets another try only on a cable where such
  * a port has answered, with the bus asleep and no PC on it, each after twice the time. */
+/* The PC asks, we say NRDY, a moment later ERDY. When the ERDY goes out just before the NRDY, the PC takes it for nothing and waits for
+ * the next one for good (USB 3.2 8.10.1: a device sends ERDY again when no answer comes). 1 request in 150 while the stream ran, and
+ * 3 of 195 starts without network and console [V] 12-28. RX at ACK: the end of the request is what it waits for, else the data. */
+PA_COLD void ssAgain()
+{
+    if (!s_ssOpen) {
+        return;
+    }
+    Crit c;
+    if (s_ssEnded != s_ssAt) {
+        s_ssOpen = false;
+        return;
+    }
+    if (++s_ssTicks < 2u) {
+        return;
+    }
+    s_ssTicks = 0u;
+    s_ssResent++;
+    if ((USBSSD->UEP0_RX_CTRL & USBSS_EP0_RX_STALL) == 0u && (USBSSD->UEP0_RX_CTRL & USBSS_EP0_RX_ACK) != 0u) {
+        USBSSD->UEP0_RX_CTRL |= USBSS_EP0_RX_ERDY;
+    } else {
+        USBSSD->UEP0_TX_CTRL |= USBSS_EP0_TX_ERDY;
+    }
+}
+
 PA_COLD void hsTick()
 {
+    if (!s_hs) {
+        ssAgain();
+    }
     if (digitalRead(PIN_USB_DET) == 0) {
         s_noCable = (uint8_t)(s_noCable + (s_noCable < 255u ? 1u : 0u));
         if (s_noCable == CFG_USB_OUT_TICKS && s_hs) {
@@ -1943,6 +1984,7 @@ PA_COLD_DATA const char kFmtLink[] = "  link %s, %s, addr %lu, %s\r\n";
 PA_COLD_DATA const char kFmtHs[] = "  link USB 2.0, %u Mbit/s, addr %u, %s; resets %lu, repeats %lu\r\n";
 PA_COLD_DATA const char kHap[][11] = {"?", "wires USB", "cable out", "on", "off", "reset", "setup", "stall", "address", "configured", "state", "USB 3.0"};
 PA_COLD_DATA const char kFmtHsSum[] = "  USB 2.0: %lu resets, %lu requests, SuperSpeed port %u, empty interrupts %lu\r\n";
+PA_COLD_DATA const char kFmtSs[] = "  USB 3.0: %lu requests, %lu ended, asked again %lu, now %08lx tx %08lx rx %08lx\r\n";
 PA_COLD_DATA const char kFmtHap[] = "    %lu ms ago  %s %06lx\r\n";
 PA_COLD_DATA const char kFmtHsEp[] = "  network rx %02x tx %02x, last %u, block %u, queue %u, flags %02x; last bad %lu B %08lx\r\n";
 PA_COLD_DATA const char kFmtStream[] = "  stream %lu frames %lu KB, %lu samples, lost %lu, late %lu, idle %lu\r\n";
@@ -1990,6 +2032,10 @@ PA_COLD void cmdUsb(uint8_t argc, char **argv)
                       (unsigned)s_rxN, (unsigned)s_tx[3].n, (unsigned)USBHSD->INT_FG, (unsigned long)s_badN, (unsigned long)s_badHead);
     }
     Debug::printf(kFmtHsSum, (unsigned long)s_hsResets, (unsigned long)s_hsSetups, s_ssSeen ? 1u : 0u, (unsigned long)s_hsExtra);
+    if (!s_hs && s_ssOff == 0u) {
+        Debug::printf(kFmtSs, (unsigned long)s_ssAsked, (unsigned long)s_ssEnded, (unsigned long)s_ssResent, (unsigned long)USBSSD->USB_STATUS,
+                      (unsigned long)USBSSD->UEP0_TX_CTRL, (unsigned long)USBSSD->UEP0_RX_CTRL);
+    }
     const uint32_t now = millis(), n = s_hsLogN;
     for (uint32_t i = n > 40u ? n - 40u : 0u; i < n; i++) {
         const HsLog    e = s_hsLog[i % 40u];
