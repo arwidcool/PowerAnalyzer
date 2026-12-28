@@ -166,6 +166,8 @@ SCPI, all in the `DIGital` group. Bytes are hex without spaces. At most 264 byte
 | `DIG:I2C:WRRD? <addr>,<n>,<hex>` | Write, repeated start, read n bytes |
 | `DIG:UART:CONF <baud>,<7\|8>,<N\|E\|O>,<1\|2>`, `?` | `?` gives the baud really set |
 | `DIG:UART:WRIT <hex>` | Send |
+| `DIG:TIME?` | `<run>,<transfers since the start>`, then four samples for each of the last 16, the newest first: start, and for I2C first byte written, repeated start, first byte read. The app draws its own transfers with it |
+| `DIG:UART:TREA?` | As `READ?`, 192 bytes at most, with times: `<lost>,<errors>,<run>,<pieces>`, for each piece its bytes and the sample at which it was in, then the hex. A main-loop pass late at most |
 | `DIG:UART:READ?` | `<lost bytes>,<framing and parity errors>,<hex>`, everything since the last read, 256 bytes at most |
 | `DIG:LIST OFF\|SPI\|I2C\|UART`, `?` | Sample these pins into the stream |
 

@@ -3,7 +3,7 @@ import { signal, effect } from '@preact/signals';
 import { placeAt } from '@/engine/live/client';
 import { link, SPS } from './stream';
 import { has } from './unit';
-import { messages, type BusMsg } from './busmsg';
+import { messages, MSG_MAX, type BusMsg } from './busmsg';
 import { LOGIC_SPS, type Proto } from './logicmath';
 import { gotItems, newTimes, readTimes, sentItems, uartBits, type Set1, type Timed } from './busownmath';
 
@@ -49,6 +49,9 @@ export async function ownGot(r: Timed, hz: number, set: Set1, hex: boolean) {
   if (!r.bytes.length) return;
   const s = await places(r.run, r.pieces.map(p => p.at)); if (s.some(isNaN)) return;
   const items = gotItems(r.bytes, r.pieces.map((p, i) => ({ n: p.n, at: s[i] })), uartBits(set.uart) * LOGIC_SPS / hz, gotEnd <= s[0] ? gotEnd : -Infinity);
+  // What follows at once belongs to the same line.
+  const L = busOwn.peek(), k = L.reduce((a, m, i) => (m.bus === 'UART' && m.lane === 1 ? i : a), -1), q = L[k], len = items[1] - items[0];
+  if (q?.b && q.b.length < 6 * MSG_MAX && q.b[q.b.length - 2] !== 10 && items[0] - gotEnd < 4 * len + 0.02 * SPS && q.t1 === gotEnd) { busOwn.value = L.filter((_, i) => i !== k); items.unshift(...q.b); }
   gotEnd = items[items.length - 5];
   add('UART', items, hex);
 }

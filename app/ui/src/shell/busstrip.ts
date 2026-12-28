@@ -56,11 +56,13 @@ export function drawBus(g: CanvasRenderingContext2D, m: BusMsg[], t0: number, t1
       if (!s || (a - last[l] < 1 && b - a < 2)) continue;   // as many marks as there are pixels
       last[l] = a;
       const from = Math.max(a, x), to = Math.min(b, x + w);
-      if (to - from >= 24) { box(a, b, l, h, cut(s, to - from - 4), !!q.err); free[l] = b + 3; continue; }
-      box(a, b, l, h, '', !!q.err);
       let next = x + w;   // beside it, up to the next message of this lane
       for (let j = i + 1; j < m.length && j < i + 50; j++) if (m[j].bus !== 'UART' || m[j].lane === l) { next = Math.min(next, at(m[j].t0)); break; }
-      const p = Math.max(free[l], a + 5, b + 3), t = next - p > 18 ? cut(s, next - p - 4) : '';
+      // Inside when all of it fits there or there is less room beside it.
+      const p = Math.max(free[l], a + 5, b + 3), full = g.measureText(s).width, inside = to - from - 4;
+      if (inside >= full || (inside >= 20 && inside >= next - p - 4)) { box(a, b, l, h, cut(s, inside), !!q.err); free[l] = b + 3; continue; }
+      box(a, b, l, h, '', !!q.err);
+      const t = next - p > 18 ? cut(s, next - p - 4) : '';
       if (!t) continue;
       const top = y + (h === BUS_H ? 0 : l * h), tw = g.measureText(t).width;
       g.globalAlpha = 0.7; g.fillStyle = bg; g.fillRect(p - 1, top + 1, tw + 2, h - 2); g.globalAlpha = 1;
