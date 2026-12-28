@@ -6,9 +6,9 @@ export const PROTOS: Proto[] = ['UART', 'I2C', 'SPI'];
 /** Bus signal of each line, as wired in the unit. */
 export const BUS_PINS = ['SPI CS', 'SPI SCK', 'SPI MISO', 'SPI MOSI', 'I2C SDA', 'I2C SCL', 'UART TX', 'UART RX'];
 export const PROTO_MASK: Record<Proto, number> = { SPI: 0x0f, I2C: 0x30, UART: 0xc0 };
-export const MAX_BYTES = 96;
+export const MAX_BYTES = 264;
 /** What the unit's dividers and buffers can do (firmware board/DigIo.h). */
-export const BAUD = [3100, 1_000_000] as const, SPI_HZ = [781_250, 25_000_000] as const, I2C_HZ = [10_000, 400_000] as const;
+export const BAUD = [3100, 12_500_000] as const, SPI_HZ = [781_250, 50_000_000] as const, I2C_HZ = [10_000, 1_000_000] as const;
 /** Samples of the lines per second, and samples a bit needs (spec section 8). */
 export const LOGIC_SPS = 400_000, PER_BIT = 4, UART_PER_BIT = 3.4;
 

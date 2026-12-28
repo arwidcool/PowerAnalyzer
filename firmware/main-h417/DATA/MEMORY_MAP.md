@@ -53,6 +53,7 @@ Facts that decide placement:
 | Shared, V3F code | RAM_CODE (v3f) | 64 KB | 22 KB (34.9 %) | 42 KB | Frame, Gfx, Home, Panel, SdCard, Play |
 | Shared, V3F data | RAM (v3f) | 407 KB (12-21: 40 KB to V5FNET) | 368 KB (90.5 %) | 39 KB | SD clip ring 240 KB (`s_playRing`, 12-16, 27 ms of 30 fps), band buffers 60 KB, font pack 48 KB, web card I/O 8.1 KB (`s_io`) + FatW 2.5 KB (`s_work`) |
 | Shared, V5FNET | 0x20175D00 | 40 KB | 40 KB (100 %) | 0 | V5F port 80 rings (12-21, NOLOAD, CPU only): 4 x 2 KB receive, 4 x 4 KB send, 16 KB `/ws/stream` send ring |
+| Shared, V5FMSG | 0x2010F800 | 2 KB | 1.1 KB | 0.9 KB | 12-28: `s_webMsg`, the two `/ws/scpi` messages of 576 B, CPU only, NOLOAD. Taken from the end of the V3F code RAM (now 62 KB) |
 | Shared, RETAIN | 0x2017FD00 | 496 B | 328 B | 168 B | kept over resets: boot count, faults, last trap. Written at events only, never in a rhythm |
 | DTCM, `.dtcmkeep` | 0x200C0300 | in the 255 KB | 316 B | | kept over resets, never zeroed: learned zero, capacitor model (92 B), learned voltage drift (184 B, 12-23). Written every 1 ms, so off the shared bus. V5F itself is locked out of 0x60000000 to 0xDFFFFFFF (`DUAL_CORE.md`) |
 | DTCM, `.dtcmkeep`: `s_keep` (Watchdog) | next to it | in the 255 KB | 12 B | | last main loop task and where it was held, for the start after a watchdog reset (12-24). Whole watchdog: ITCM 0.5 KB, DTCM 40 B, V5F flash 2.1 KB, V3F code 76 B |

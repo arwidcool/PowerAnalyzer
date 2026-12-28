@@ -102,7 +102,7 @@ export class DemoLogic {
   }
   private bytes(s: string | undefined, min = 1): number[] {
     const t = s ?? '';
-    if (!/^(?:[0-9a-f]{2})*$/i.test(t) || t.length < 2 * min || t.length > 192) throw this.range();
+    if (!/^(?:[0-9a-f]{2})*$/i.test(t) || t.length < 2 * min || t.length > 528) throw this.range();
     return (t.match(/../g) ?? []).map(x => parseInt(x, 16));
   }
   private pick<T extends string>(s: string | undefined, of: readonly T[]): T { const v = (s ?? '').toUpperCase() as T; if (!of.includes(v)) throw this.range(); return v; }
@@ -159,10 +159,11 @@ export class DemoLogic {
       case 'DIG:I2C:CONF': return String(Math.round(this.i2c.hz));
       case 'DIG:UART:CONF': return `${Math.round(this.uart.baud)},${this.uart.bits},${this.uart.par},${this.uart.stop}`;
       case 'DIG:SPI:TRAN': { this.count(a, 1); const b = this.bytes(a[0]); this.bus('SPI'); return toHex(this.transfer(b)); }
+      case 'DIG:I2C:FREE': return '0';
       case 'DIG:I2C:SCAN': this.bus('I2C'); return '72,80';
-      case 'DIG:I2C:READ': { this.count(a, 2); const ad = this.int(a[0], 0, 127), n = this.int(a[1], 1, 96); this.bus('I2C'); return toHex(this.read(ad, n)); }
+      case 'DIG:I2C:READ': { this.count(a, 2); const ad = this.int(a[0], 0, 127), n = this.int(a[1], 1, 264); this.bus('I2C'); return toHex(this.read(ad, n)); }
       case 'DIG:I2C:WRRD': {
-        this.count(a, 3); const ad = this.int(a[0], 0, 127), n = this.int(a[1], 1, 96), b = this.bytes(a[2]);
+        this.count(a, 3); const ad = this.int(a[0], 0, 127), n = this.int(a[1], 1, 264), b = this.bytes(a[2]);
         this.bus('I2C'); this.write(ad, b); return toHex(this.read(ad, n));
       }
       case 'DIG:UART:READ': {
@@ -202,11 +203,12 @@ export class DemoLogic {
         this.count(a, 4); const hz = this.int(a[0], 1000, 50e6), mode = this.int(a[1], 0, 3), order = this.pick(a[2], ['MSB', 'LSB']), cs = this.pick(a[3], ['LOW', 'HIGH', 'NONE']);
         this.spi = { hz: CLOCK / (2 * Math.ceil(CLOCK / 2 / hz)), mode, order, cs }; if (this.mode === 'SPI') this.dir &= ~this.used(); return;
       }
-      case 'DIG:I2C:CONF': this.count(a, 1); this.i2c.hz = CLOCK / Math.ceil(CLOCK / this.int(a[0], 10e3, 400e3)); return;
+      case 'DIG:I2C:CONF': this.count(a, 1); this.i2c.hz = CLOCK / Math.ceil(CLOCK / this.int(a[0], 10e3, 1e6)); return;
       case 'DIG:UART:CONF': {
-        this.count(a, 4); const baud = this.int(a[0], 300, 3e6), bits = this.int(a[1], 7, 8), par = this.pick(a[2], ['N', 'E', 'O']), stop = this.int(a[3], 1, 2);
+        this.count(a, 4); const baud = this.int(a[0], 300, 12.5e6), bits = this.int(a[1], 7, 8), par = this.pick(a[2], ['N', 'E', 'O']), stop = this.int(a[3], 1, 2);
         this.uart = { baud: CLOCK / Math.round(CLOCK / baud), bits, par, stop }; return;
       }
+      case 'DIG:I2C:FREE': this.bus('I2C'); return;
       case 'DIG:I2C:WRIT': { this.count(a, 2); const ad = this.int(a[0], 0, 127), b = this.bytes(a[1]); this.bus('I2C'); this.write(ad, b); return; }
       case 'DIG:UART:WRIT': {
         this.count(a, 1); const b = this.bytes(a[0]); this.bus('UART');

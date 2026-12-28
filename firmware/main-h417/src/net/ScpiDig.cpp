@@ -10,7 +10,7 @@ namespace {
 
 using Scpi::Session;
 
-enum Id : uint8_t { kPuls, kMode, kSpiConf, kSpiTran, kI2cConf, kI2cScan, kI2cWrit, kI2cRead, kI2cWrrd, kUartConf, kUartWrit, kUartRead, kIds };
+enum Id : uint8_t { kPuls, kMode, kSpiConf, kSpiTran, kI2cConf, kI2cScan, kI2cWrit, kI2cRead, kI2cWrrd, kI2cFree, kUartConf, kUartWrit, kUartRead, kIds };
 enum : uint8_t { kSet = 1u, kQry = 2u, kArg = 4u /* the question has values too */ };
 struct Cmd {
     const char *hdr;   /* behind DIGital: */
@@ -19,7 +19,7 @@ struct Cmd {
 PA_COLD_DATA const Cmd kCmds[kIds] = {
     {"PULSe", kSet}, {"MODE", kSet | kQry},
     {"SPI:CONFigure", kSet | kQry}, {"SPI:TRANsfer", kQry | kArg},
-    {"I2C:CONFigure", kSet | kQry}, {"I2C:SCAN", kQry}, {"I2C:WRITe", kSet}, {"I2C:READ", kQry | kArg}, {"I2C:WRRD", kQry | kArg},
+    {"I2C:CONFigure", kSet | kQry}, {"I2C:SCAN", kQry}, {"I2C:WRITe", kSet}, {"I2C:READ", kQry | kArg}, {"I2C:WRRD", kQry | kArg}, {"I2C:FREE", kSet | kQry},
     {"UART:CONFigure", kSet | kQry}, {"UART:WRITe", kSet}, {"UART:READ", kQry},
 };
 PA_COLD_DATA const char *const kBus[4] = {"OFF", "SPI", "I2C", "UART"};
@@ -153,7 +153,7 @@ struct Args {
         }
     }
     /* pairs of hex digits */
-    uint8_t bytes(uint8_t (&d)[DigIo::kMaxBytes])
+    uint16_t bytes(uint8_t (&d)[DigIo::kMaxBytes])
     {
         const char *t = next();
         uint32_t    n = 0u;
@@ -174,7 +174,7 @@ struct Args {
             }
             d[n] = (uint8_t)v;
         }
-        return (uint8_t)n;
+        return (uint16_t)n;
     }
     bool end()   /* no value too many */
     {
@@ -247,30 +247,44 @@ PA_COLD void config(Session &s, uint8_t id)
 }
 
 /* A transfer, begun. Its values are read again when the bus had no time yet: they stay in the line. */
-PA_COLD void begin(Session &s, uint8_t id, const char *arg)
+PA_COLD void begin(Session &s, uint8_t id, char *arg)
 {
-    char    line[2u * DigIo::kMaxBytes + 24u];   /* Args cuts it up, the line stays whole */
-    uint8_t d[DigIo::kMaxBytes];
-    if (strlen(arg) >= sizeof(line)) {
+    char       head[40];   /* the numbers before the bytes: Args cuts them up, the line stays whole */
+    uint8_t    d[DigIo::kMaxBytes];
+    const bool i2c = id == kI2cWrit || id == kI2cRead || id == kI2cWrrd, hex = id != kI2cScan && id != kI2cRead && id != kI2cFree;
+    char      *b   = arg + strlen(arg);   /* the bytes: behind the last ',' */
+    if (hex) {
+        while (b > arg && (!i2c || b[-1] != ',')) {
+            b--;
+        }
+        if (i2c && b == arg) {
+            b = arg + strlen(arg);
+        }
+    }
+    const size_t n = (size_t)(b - arg);
+    if (n >= sizeof(head)) {
         Scpi::error(s, -222);
         return;
     }
-    strcpy(line, arg);
-    Args       a{line, 0};
-    uint8_t    addr = 0u, nw = 0u, nr = 0u;
-    if (id == kI2cWrit || id == kI2cRead || id == kI2cWrrd) {
+    memcpy(head, arg, n);
+    head[n] = '\0';
+    Args       a{head, 0};
+    uint8_t    addr = 0u;
+    uint16_t   nw = 0u, nr = 0u;
+    if (i2c) {
         addr = (uint8_t)a.number(0u, 127u);
-        nr   = id != kI2cWrit ? (uint8_t)a.number(1u, DigIo::kMaxBytes) : (uint8_t)0u;
+        nr   = id != kI2cWrit ? (uint16_t)a.number(1u, DigIo::kMaxBytes) : (uint16_t)0u;
     }
-    if (id != kI2cScan && id != kI2cRead) {
-        nw = a.bytes(d);
+    if (a.end() && hex) {
+        a.p = b;
+        nw  = a.bytes(d);
     }
     if (!a.end()) {
         Scpi::error(s, a.e);
         return;
     }
     const DigIo::Res r = id == kUartWrit ? DigIo::uartSend(d, nw)
-                                         : DigIo::start(&s, id == kSpiTran ? DigIo::Do::Spi : id == kI2cScan ? DigIo::Do::Scan : DigIo::Do::I2c, addr, d, nw, nr);
+                                         : DigIo::start(&s, id == kSpiTran ? DigIo::Do::Spi : id == kI2cScan ? DigIo::Do::Scan : id == kI2cFree ? DigIo::Do::Free : DigIo::Do::I2c, addr, d, nw, nr);
     if (r.code < 0) {
         result(s, r);
     } else if (r.code == DigIo::kWait || id != kUartWrit) {
@@ -294,7 +308,7 @@ PA_COLD bool waited(Session &s)
     }
     DigIo::Res     r{0, nullptr};
     const uint8_t *rx = nullptr;
-    uint8_t        n  = 0u;
+    uint16_t       n  = 0u;
     if (!DigIo::done(&s, r, rx, n)) {
         return false;
     }
@@ -303,7 +317,7 @@ PA_COLD bool waited(Session &s)
         result(s, r);
     } else if (id == kI2cScan) {
         scanned(s, rx);
-    } else if (id != kI2cWrit) {
+    } else if (id != kI2cWrit && id != kI2cFree) {
         Scpi::answer(s, "");
         add(s, rx, n);
     }
@@ -431,6 +445,13 @@ PA_COLD bool unit(Session &s, const char *hdr, bool q, char *arg)
         add(s, d, n);
         break;
     }
+    case kI2cFree:
+        if (q) {
+            number(s, DigIo::freed());
+            break;
+        }
+        begin(s, id, arg);
+        return true;
     default:
         begin(s, id, arg);
         return true;

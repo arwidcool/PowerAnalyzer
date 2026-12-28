@@ -49,7 +49,7 @@ struct Conn {
 
 struct WsScpi {
     Scpi::Session s;
-    char     msg[CFG_SCPI_LINE];
+    char    *msg;   /* CFG_SCPI_LINE bytes, Services has them in shared RAM */
     uint16_t n, at;
     bool     over, full, checked, used, note;   /* note: it asked to be told of changed settings */
     uint8_t  conn;
@@ -665,7 +665,7 @@ void wsTask(uint8_t i)
             if (c.ws == Ws::Scpi) {
                 WsScpi &w = s_sc[c.sess];
                 if (ev & Http::kWsData) {
-                    if (w.n < sizeof(w.msg)) {
+                    if (w.n < CFG_SCPI_LINE) {
                         w.msg[w.n++] = (char)d;
                     } else {
                         w.over = true;
@@ -1045,11 +1045,14 @@ __attribute__((noinline)) void streamConn(bool pump)
 
 namespace Http {
 
-PA_COLD void begin(Net::Slot first, uint8_t *tx0, uint8_t *wsTx, uint32_t (*ms)())
+PA_COLD void begin(Net::Slot first, uint8_t *tx0, uint8_t *wsTx, char *wsMsg, uint32_t (*ms)())
 {
     s_first = first;
     s_tx0   = tx0;
     s_wsTx  = wsTx;
+    for (uint8_t k = 0u; k < CFG_WEB_WS_SCPI; k++) {
+        s_sc[k].msg = wsMsg + (uint32_t)k * CFG_SCPI_LINE;
+    }
     s_ms    = ms;
     for (Conn &c : s_c) {
         c.live = false;

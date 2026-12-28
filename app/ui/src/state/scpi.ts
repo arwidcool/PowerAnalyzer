@@ -51,7 +51,7 @@ const PATTERNS: [string, string][] = [
   ['DIG:DIR', 'DIGital:DIRection'], ['DIG:OUTP', 'DIGital:OUTPut'], ['DIG:PULS', 'DIGital:PULSe'], ['DIG:MODE', 'DIGital:MODE'], ['DIG:LIST', 'DIGital:LISTen'],
   ['DIG:SPI:CONF', 'DIGital:SPI:CONFigure'], ['DIG:SPI:TRAN', 'DIGital:SPI:TRANsfer'],
   ['DIG:I2C:CONF', 'DIGital:I2C:CONFigure'], ['DIG:I2C:SCAN', 'DIGital:I2C:SCAN'], ['DIG:I2C:WRIT', 'DIGital:I2C:WRITe'],
-  ['DIG:I2C:READ', 'DIGital:I2C:READ'], ['DIG:I2C:WRRD', 'DIGital:I2C:WRRD'],
+  ['DIG:I2C:READ', 'DIGital:I2C:READ'], ['DIG:I2C:WRRD', 'DIGital:I2C:WRRD'], ['DIG:I2C:FREE', 'DIGital:I2C:FREE'],
   ['DIG:UART:CONF', 'DIGital:UART:CONFigure'], ['DIG:UART:WRIT', 'DIGital:UART:WRITe'], ['DIG:UART:READ', 'DIGital:UART:READ'],
 ];
 

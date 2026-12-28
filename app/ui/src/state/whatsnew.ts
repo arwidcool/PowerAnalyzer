@@ -3,6 +3,10 @@ import { newer } from '../update/state.ts';
 /** `tag`: a control that is new, or one that moved. Its line says where it is. */
 export interface News { version: string; items: { title: string; line: string; desktop?: string; tag?: 'New' | 'Moved' }[] }
 export const NEWS: News[] = [
+  { version: '0.1.60', items: [
+    { title: 'Logic port', line: '264 bytes a transfer. UART to 12.5 Mbaud, SPI to 50 MHz, I2C to 1 MHz.' },
+    { title: 'Stuck I2C bus', line: 'Freed by itself, or by hand: Logic, Send, Free the bus.', tag: 'New' },
+  ] },
   { version: '0.1.59', items: [
     { title: 'Logic port', line: 'Sends and receives UART, I2C and SPI: Logic, Send.', tag: 'New' },
     { title: 'Logic lines', line: 'D0 to D7 as outputs, with pulses: Logic, Lines.', tag: 'New' },

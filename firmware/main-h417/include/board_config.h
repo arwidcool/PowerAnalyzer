@@ -1063,6 +1063,7 @@
 #define CFG_DMAREQ_SPI4_RX           70u
 #define CFG_DMAREQ_I2C2_TX           75u
 #define CFG_DMAREQ_I2C2_RX           76u
+#define CFG_DMAREQ_TIM5_UP           30u   /* RM Table 10-2: every 25 us, always (CFG_CC_TICK_US). The clocks for a stuck I2C bus */
 #define CFG_DMAREQ_USART6_TX         95u
 #define CFG_DMAREQ_USART6_RX         96u
 #define CFG_DIG_SPI_AF                5u
@@ -1072,6 +1073,7 @@
 #define CFG_DIG_UART_QUEUE         4096u   /* received bytes that wait for the PC: the memory of the packed lines, 0.35 s at 115200 */
 #define CFG_DIG_UART_FEW            64u   /* bytes in the DMA ring that are worth a look at once */
 #define CFG_DIG_LATE_US           25000u   /* a transfer this long past its bytes is late: two long main-loop passes for each step */
+#define CFG_DIG_STUCK_US          25000u   /* SDA low this long before a transfer: a target holds it (SMBus gives up after the same time) */
 #define CFG_DIG_SCAN_FIRST         0x08u   /* 7-bit addresses under and over these are reserved */
 #define CFG_DIG_SCAN_LAST          0x77u
 #define CFG_LOGIC_SLIPS               2u   /* the count is off this many looks in a row: out of step */
@@ -1464,7 +1466,7 @@
 #define CFG_ETH_BEHIND_FRAMES      6144u  /* samples measured and not sent yet, from here on the unit is behind: in order a frame goes after 3 to 5 ms (Services::pump). Then
                                            * packed frames go plain, no time for packing: a rise took 6.6 ms a pass for 4.1 ms of samples */
 #define CFG_ETH_STREAM_CATCH          5u  /* ... and as many of those per pass at most */
-#define CFG_SCPI_LINE               384u  /* one command line: SOUR:BATT:CURV with 21 values of 16 characters */
+#define CFG_SCPI_LINE               576u  /* one command line: DIG:I2C:WRRD? with 264 bytes in hex */
 #define CFG_SCPI_OUT               1024u  /* one answer, every error text included */
 #define CFG_SCPI_TEXT               128u
 #define CFG_SCPI_ERRORS               8u  /* error queue */

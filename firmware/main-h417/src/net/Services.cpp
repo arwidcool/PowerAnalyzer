@@ -58,12 +58,15 @@ uint8_t s_netStreamRx[64];
 /* Port 80 rings: CPU only (no DMA), in shared SRAM (ldscripts .v5fnet, DATA/MEMORY_MAP.md): DTCM has no 40 KB left */
 #if defined(CH32H417)
 #define PA_V5FNET __attribute__((section(".v5fnet"), aligned(4)))
+#define PA_V5FMSG __attribute__((section(".v5fmsg"), aligned(4)))
 #else
 #define PA_V5FNET __attribute__((aligned(4)))
+#define PA_V5FMSG __attribute__((aligned(4)))
 #endif
 uint8_t s_webRx[CFG_WEB_SLOTS][CFG_WEB_RX] PA_V5FNET;
 uint8_t s_webTx[CFG_WEB_SLOTS][CFG_WEB_TX] PA_V5FNET;
 uint8_t s_webWsTx[CFG_WEB_WS_TX] PA_V5FNET;
+char    s_webMsg[CFG_WEB_WS_SCPI][CFG_SCPI_LINE] PA_V5FMSG;
 
 Services::Source s_src;
 Services::Stats  s_st;
@@ -522,7 +525,7 @@ PA_COLD void begin(const Source &src)
     }
     Net::holdSyn(CFG_WEB_PORT);
     Hislip::begin(kHislip0, src.ms);
-    Http::begin(kWeb0, s_webTx[0], s_webWsTx, src.ms);
+    Http::begin(kWeb0, s_webTx[0], s_webWsTx, s_webMsg[0], src.ms);
 }
 
 uint32_t g_part[9];

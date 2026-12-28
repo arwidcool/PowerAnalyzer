@@ -25,8 +25,9 @@ using namespace DigIo;
 constexpr uint8_t kA = CFG_DMA2_LOGIC_CH, kB = CFG_DMA2_LOGIC2_CH;
 constexpr uint8_t kIo[8] = {PIN_IO0_CS, PIN_IO1_SCK, PIN_IO2_MISO, PIN_IO3_MOSI, PIN_IO4_SDA, PIN_IO5_SCL, PIN_IO6_TX, PIN_IO7_RX};
 constexpr uint8_t kMask[4] = {0u, 0x0Fu, 0x30u, 0xC0u};
-constexpr uint32_t kRxAt = 128u;   /* SPI, I2C: sent from the start of the listening buffer, received here */
-static_assert(kMaxBytes <= kRxAt && kRxAt + kMaxBytes <= DigMath::Queue::kRing, "both fit");
+constexpr uint32_t kRxAt = 512u, kClkAt = 896u;   /* SPI, I2C: sent from the start of the listening buffer, received at 512. The clocks for a stuck bus */
+constexpr uint16_t kClks = 18u;                   /* levels of SCL: nine clocks */
+static_assert(kMaxBytes <= kRxAt && kRxAt + kMaxBytes <= kClkAt && kClkAt + kClks * 4u <= DigMath::Queue::kRing, "all fit");
 
 PA_COLD_DATA const char kOff[]  = "Port is off";
 PA_COLD_DATA const char kPin[]  = "the bus uses this pin";
@@ -41,6 +42,7 @@ uint32_t s_i2c  = 100000u;
 
 DigMath::Queue s_q;
 uint32_t       s_bad;
+uint32_t       s_lookUs, s_lapUs;   /* the last look at the ring, and the time one and a half rings take */
 uint8_t        s_tx[kMaxBytes];   /* UART: the listening buffer is the receive ring */
 
 /* the transfer: one at a time, kept until its owner took it */
@@ -49,20 +51,25 @@ Job         s_job;
 Do          s_do;
 const void *s_who;
 Res         s_res;
-uint8_t     s_nrx, s_addr;
+uint16_t    s_nrx;
+uint8_t     s_addr;
+bool        s_wide;        /* SPI over HCLK / 8: 16 bits a DMA request. The block keeps one, and 160 ns of a byte is too short beside the stream [V] 12-28 */
+uint16_t    s_last;        /* SPI: the odd byte behind the wide ones is still to come: its place + 1 */
 uint32_t    s_t0, s_us;
 uint32_t    s_seen[4];     /* scan: addresses that answered */
 char        s_none[24];
 uint32_t    s_faultWas[2];
 uint32_t    s_lookMs;
+uint32_t    s_freed;
+bool        s_clk, s_tried;   /* the clocks for a stuck bus run; they ran for this transfer */
 
 struct I2cDma {
-    void tx(uint8_t n)
+    void tx(uint16_t n)
     {
         Dma2::setup(kA, CFG_DMAREQ_I2C2_TX, &I2C2->DATAR, true, false, 1u, DMA_Priority_Low);
         Dma2::go(kA, Logic::buffer(), n);
     }
-    void rx(uint8_t n)
+    void rx(uint16_t n)
     {
         Dma2::setup(kA, CFG_DMAREQ_I2C2_RX, &I2C2->DATAR, false, false, 1u, DMA_Priority_Low);
         Dma2::go(kA, Logic::buffer() + kRxAt, n);
@@ -88,6 +95,8 @@ PA_COLD void uartOn()
     s_bad = 0u;
     const uint32_t div = DigMath::uartDiv(s_uart.baud);
     s_uart.baud        = DigMath::uartReal(div);
+    s_lapUs            = (uint32_t)((uint64_t)DigMath::Queue::kRing * 3u / 2u * 9u * 1000000u / s_uart.baud);   /* 9 bits: the shortest frame */
+    s_lookUs           = micros();
     USART6->BRR        = (uint16_t)div;
     USART6->CTLR2      = s_uart.stop == 2u ? USART_StopBits_2 : USART_StopBits_1;
     USART6->CTLR3      = USART_CTLR3_DMAT | USART_CTLR3_DMAR;
@@ -106,13 +115,15 @@ PA_COLD void uartOn()
 PA_COLD void spiOn()
 {
     RCC_HB1PeriphClockCmd(RCC_HB1Periph_SPI4, ENABLE);
-    const uint8_t br = DigMath::spiBr(s_spi.hz);
-    s_spi.hz         = DigMath::spiReal(br);
+    const DigMath::SpiClock c = DigMath::spiClock(s_spi.hz);
+    const uint8_t br = c.br;
+    s_spi.hz         = c.real;
+    s_wide           = c.fast;
     SPI4->CTLR1      = 0u;
     SPI4->CTLR2      = 0u;
-    SPI4->HSCR       = 0u;
+    SPI4->HSCR       = c.fast ? SPI_HSCR_HSRXEN : 0u;
     SPI4->CTLR1      = (uint16_t)(SPI_CTLR1_MSTR | SPI_CTLR1_SSM | SPI_CTLR1_SSI | (uint16_t)(br << 3) | (s_spi.mode & 1u ? SPI_CTLR1_CPHA : 0u) |
-                             (s_spi.mode & 2u ? SPI_CTLR1_CPOL : 0u) | (s_spi.lsb ? SPI_CTLR1_LSBFIRST : 0u));
+                             (s_spi.mode & 2u ? SPI_CTLR1_CPOL : 0u) | (s_spi.lsb ? SPI_CTLR1_LSBFIRST : 0u) | (s_wide ? SPI_CTLR1_DFF : 0u));
     SPI4->CTLR1      = (uint16_t)(SPI4->CTLR1 | SPI_CTLR1_SPE);   /* the clock rests at its level before the pin drives it */
     if (s_spi.cs < 2u) {
         level(PIN_IO0_CS, s_spi.cs == 0u);
@@ -125,8 +136,16 @@ PA_COLD void spiOn()
     pinAlternate(PIN_IO3_MOSI, CFG_DIG_SPI_AF, GPIO_Mode_AF_PP, GPIO_Speed_Very_High);
 }
 
+PA_COLD void clocksOff()
+{
+    TIM5->DMAINTENR = (uint16_t)(TIM5->DMAINTENR & ~TIM_UDE);
+    Dma2::stop(kA);
+    s_clk = false;
+}
+
 PA_COLD void i2cOn()
 {
+    clocksOff();
     RCC_HB1PeriphClockCmd(RCC_HB1Periph_I2C2, ENABLE);
     const DigMath::I2cClock c = DigMath::i2cClock(s_i2c, I2C_CKCFGR_FS, I2C_CKCFGR_DUTY, CFG_I2C_FREQ_MHZ);
     s_i2c        = c.real;
@@ -165,6 +184,7 @@ PA_COLD void blockOff()
         SPI4->CTLR2 = 0u;
         SPI4->CTLR1 = 0u;
     } else if (s_bus == Bus::I2c) {
+        clocksOff();
         I2C2->CTLR1 = 0u;
     }
     if (s_bus != Bus::Off) {
@@ -197,7 +217,27 @@ PA_COLD void noAnswer()
 }
 
 /* the lines as they are now */
-PA_COLD bool heldLow() { return (GPIOC->INDR & pinMask(PIN_IO4_SDA)) == 0u || (GPIOB->INDR & pinMask(PIN_IO5_SCL)) == 0u; }
+PA_COLD bool sdaLow() { return (GPIOC->INDR & pinMask(PIN_IO4_SDA)) == 0u; }
+PA_COLD bool sclLow() { return (GPIOB->INDR & pinMask(PIN_IO5_SCL)) == 0u; }
+PA_COLD bool heldLow() { return sdaLow() || sclLow(); }
+
+/* A target that was cut off in a byte holds SDA until it has had its clocks (I2C specification 3.1.16). TIM5's update asks the DMA
+ * for one level of SCL each: nine clocks of 50 us, none of them by the CPU. TIM5 itself runs on as it always does. */
+PA_COLD void clocksOn()
+{
+    uint32_t *const t = reinterpret_cast<uint32_t *>(Logic::buffer() + kClkAt);
+    for (uint16_t i = 0u; i < kClks; i++) {
+        t[i] = (i & 1u) != 0u ? (uint32_t)pinMask(PIN_IO5_SCL) : (uint32_t)pinMask(PIN_IO5_SCL) << 16;
+    }
+    I2C2->CTLR1 = 0u;
+    level(PIN_IO5_SCL, true);
+    pinAlternate(PIN_IO5_SCL, 0u, GPIO_Mode_Out_OD, GPIO_Speed_High);
+    Dma2::setup(kA, CFG_DMAREQ_TIM5_UP, &GPIOB->BSHR, true, false, 4u, DMA_Priority_Low);
+    Dma2::go(kA, t, kClks);
+    s_clk           = true;
+    s_t0            = micros();
+    TIM5->DMAINTENR = (uint16_t)(TIM5->DMAINTENR | TIM_UDE);
+}
 
 PA_COLD bool i2cFree() { return (I2C2->CTLR1 & (I2C_CTLR1_START | I2C_CTLR1_STOP)) == 0u && (I2C2->STAR2 & I2C_STAR2_BUSY) == 0u; }
 
@@ -213,10 +253,27 @@ bool s_open;   /* I2C: the transfer is on the bus. Else it waits for the last ST
 
 PA_COLD void i2cStep()
 {
+    if (s_clk) {
+        if (Dma2::ch(kA)->CNTR != 0u) {
+            return;
+        }
+        i2cOn();
+        s_t0 = micros();
+        if (heldLow()) {
+            finish(-365, kLow);
+        } else if (s_do == Do::Free) {
+            finish(0, nullptr);
+        }
+        return;
+    }
     if (!s_open) {
-        if (i2cFree()) {
+        if (i2cFree() && !heldLow()) {
             s_i2cJob.begin(*I2C2, s_addr, s_do == Do::Scan ? 0u : s_i2cJob.nw, s_do == Do::Scan ? 0u : s_i2cJob.nr);
             s_open = true;
+        } else if (!s_tried && micros() - s_t0 >= CFG_DIG_STUCK_US && sdaLow() && !sclLow()) {   /* nothing of this transfer went out yet */
+            s_tried = true;
+            s_freed++;
+            clocksOn();
         }
         return;
     }
@@ -242,9 +299,62 @@ PA_COLD void i2cStep()
     }
 }
 
+/* 8 or 16 bits. Only with the block off (RM 23.4.1): the pin holds the clock at rest meanwhile. */
+PA_COLD void spiBits(bool wide)
+{
+    level(PIN_IO1_SCK, (s_spi.mode & 2u) != 0u);
+    pinMode(PIN_IO1_SCK, OUTPUT);
+    SPI4->CTLR1 = (uint16_t)(SPI4->CTLR1 & ~SPI_CTLR1_SPE);
+    SPI4->CTLR1 = (uint16_t)(wide ? SPI4->CTLR1 | SPI_CTLR1_DFF : SPI4->CTLR1 & ~SPI_CTLR1_DFF);
+    SPI4->CTLR1 = (uint16_t)(SPI4->CTLR1 | SPI_CTLR1_SPE);
+    pinAlternate(PIN_IO1_SCK, CFG_DIG_SPI_AF, GPIO_Mode_AF_PP, GPIO_Speed_Very_High);
+}
+
+/* from: the first byte. n: DMA requests */
+PA_COLD void spiPart(uint16_t from, uint16_t n, uint8_t size)
+{
+    SPI4->CTLR2 = 0u;
+    (void)(uint16_t)SPI4->DATAR;   /* with the next read: clears an old byte and an overrun (RM 23.4) */
+    (void)(uint16_t)SPI4->STATR;
+    Dma2::setup(kB, CFG_DMAREQ_SPI4_RX, &SPI4->DATAR, false, false, size, DMA_Priority_High);
+    Dma2::setup(kA, CFG_DMAREQ_SPI4_TX, &SPI4->DATAR, true, false, size, DMA_Priority_Low);
+    Dma2::go(kB, Logic::buffer() + kRxAt + from, n);
+    Dma2::go(kA, Logic::buffer() + from, n);
+    if (s_spi.cs < 2u) {
+        level(PIN_IO0_CS, s_spi.cs == 1u);
+    }
+    SPI4->CTLR2 = SPI_CTLR2_RXDMAEN | SPI_CTLR2_TXDMAEN;
+}
+
+/* 16 bits, the high ones first: the first byte is the high one */
+PA_COLD void swapped(uint8_t *b, uint16_t n)
+{
+    for (uint16_t i = 0u; !s_spi.lsb && i + 1u < n; i += 2u) {
+        const uint8_t x = b[i];
+        b[i]      = b[i + 1u];
+        b[i + 1u] = x;
+    }
+}
+
 PA_COLD void spiStep()
 {
-    if (Dma2::ch(kB)->CNTR != 0u || (SPI4->STATR & SPI_STATR_BSY) != 0u) {
+    if ((SPI4->STATR & SPI_STATR_BSY) != 0u) {
+        return;
+    }
+    if (Dma2::ch(kB)->CNTR != 0u) {
+        if (Dma2::ch(kA)->CNTR == 0u && (SPI4->STATR & (SPI_STATR_OVR | SPI_STATR_TXE)) == (SPI_STATR_OVR | SPI_STATR_TXE)) {   /* all out, not all in */
+            blockOff();
+            (void)UsbPd::lendDma(kB, true);
+            blockOn();
+            finish(-365, "Bytes lost");
+        }
+        return;
+    }
+    if (s_last != 0u) {
+        const uint16_t at = (uint16_t)(s_last - 1u);
+        s_last            = 0u;
+        spiBits(false);
+        spiPart(at, 1u, 1u);
         return;
     }
     if (s_spi.cs < 2u) {
@@ -252,21 +362,30 @@ PA_COLD void spiStep()
     }
     const bool lost = (SPI4->STATR & SPI_STATR_OVR) != 0u;
     SPI4->CTLR2 = 0u;
+    if (s_wide) {
+        swapped(Logic::buffer() + kRxAt, s_nrx);
+        if ((SPI4->CTLR1 & SPI_CTLR1_DFF) == 0u) {
+            spiBits(true);
+        }
+    }
     finish(lost ? (int16_t)-365 : (int16_t)0, lost ? "Bytes lost" : nullptr);
 }
 
-PA_COLD void spiGo(uint8_t n)
+PA_COLD void spiGo(uint16_t n)
 {
-    (void)(uint16_t)SPI4->DATAR;   /* with the next read: clears an old byte and an overrun (RM 23.4) */
-    (void)(uint16_t)SPI4->STATR;
-    Dma2::setup(kB, CFG_DMAREQ_SPI4_RX, &SPI4->DATAR, false, false, 1u, DMA_Priority_High);
-    Dma2::setup(kA, CFG_DMAREQ_SPI4_TX, &SPI4->DATAR, true, false, 1u, DMA_Priority_Low);
-    Dma2::go(kB, Logic::buffer() + kRxAt, n);
-    Dma2::go(kA, Logic::buffer(), n);
-    if (s_spi.cs < 2u) {
-        level(PIN_IO0_CS, s_spi.cs == 1u);
+    s_last = 0u;
+    if (!s_wide) {
+        spiPart(0u, n, 1u);
+        return;
     }
-    SPI4->CTLR2 = SPI_CTLR2_RXDMAEN | SPI_CTLR2_TXDMAEN;
+    swapped(Logic::buffer(), n);
+    if (n == 1u) {
+        spiBits(false);
+        spiPart(0u, 1u, 1u);
+        return;
+    }
+    s_last = (n & 1u) != 0u ? n : (uint16_t)0u;
+    spiPart(0u, (uint16_t)(n / 2u), 2u);
 }
 
 PA_COLD void jobStep()
@@ -281,6 +400,7 @@ PA_COLD void jobStep()
             i2cLate();
         } else {
             blockOff();
+            (void)UsbPd::lendDma(kB, true);   /* blockOff() gave it back */
             blockOn();
             finish(-365, kLate);
         }
@@ -294,10 +414,12 @@ PA_COLD_SEC void uartStep()
     if ((st & (USART_STATR_PE | USART_STATR_FE)) != 0u) {
         s_bad++;
     }
-    const uint32_t f  = DMA2->INTFR;
+    const uint32_t f  = DMA2->INTFR, us = micros();
+    const bool     late = us - s_lookUs > s_lapUs;
+    s_lookUs          = us;
     DMA2->INTFCR      = f & ((4u | 2u) << ((kB - 1u) * 4u));
     s_q.drain(Logic::buffer(), (DigMath::Queue::kRing - Dma2::ch(kB)->CNTR) & (DigMath::Queue::kRing - 1u),
-              (f & (4u << ((kB - 1u) * 4u))) != 0u, (f & Dma2::tcif(kB)) != 0u, s_uart.bits == 7u ? 0x7Fu : 0xFFu);
+              (f & (4u << ((kB - 1u) * 4u))) != 0u, (f & Dma2::tcif(kB)) != 0u, s_uart.bits == 7u ? 0x7Fu : 0xFFu, late);
 }
 
 PA_COLD void faultNow()
@@ -443,7 +565,7 @@ PA_COLD void uart(const Uart &u)
 PA_COLD void spi(const Spi &s)
 {
     s_spi    = s;
-    s_spi.hz = DigMath::spiReal(DigMath::spiBr(s.hz));
+    s_spi.hz = DigMath::spiClock(s.hz).real;
     again(Bus::Spi);
 }
 PA_COLD void i2c(uint32_t hz)
@@ -461,7 +583,7 @@ PA_COLD static Res ready(Bus b)
     return s_bus != b ? Res{-221, kNot[(uint8_t)b]} : Res{0, nullptr};
 }
 
-PA_COLD Res start(const void *who, Do what, uint8_t addr, const uint8_t *tx, uint8_t nw, uint8_t nr)
+PA_COLD Res start(const void *who, Do what, uint8_t addr, const uint8_t *tx, uint16_t nw, uint16_t nr)
 {
     const Res r = ready(what == Do::Spi ? Bus::Spi : Bus::I2c);
     if (r.code != 0) {
@@ -477,11 +599,17 @@ PA_COLD Res start(const void *who, Do what, uint8_t addr, const uint8_t *tx, uin
     s_do   = what;
     s_job  = Job::Runs;
     s_open = false;
+    s_tried = false;
     s_t0   = micros();
-    s_nrx  = what == Do::Scan ? (uint8_t)sizeof(s_seen) : what == Do::Spi ? nw : nr;
+    s_nrx  = what == Do::Scan ? (uint16_t)sizeof(s_seen) : what == Do::Spi ? nw : nr;
     if (what == Do::Spi) {
         s_us = CFG_DIG_LATE_US;
         spiGo(nw);
+        return {0, nullptr};
+    }
+    if (what == Do::Free) {
+        s_us = CFG_DIG_LATE_US;
+        clocksOn();
         return {0, nullptr};
     }
     memset(s_seen, 0, sizeof(s_seen));
@@ -492,7 +620,7 @@ PA_COLD Res start(const void *who, Do what, uint8_t addr, const uint8_t *tx, uin
     return {0, nullptr};
 }
 
-PA_COLD bool done(const void *who, Res &r, const uint8_t *&rx, uint8_t &n)
+PA_COLD bool done(const void *who, Res &r, const uint8_t *&rx, uint16_t &n)
 {
     if (s_who != who || s_job == Job::None) {
         r = {-221, "the bus was switched off"};
@@ -504,7 +632,7 @@ PA_COLD bool done(const void *who, Res &r, const uint8_t *&rx, uint8_t &n)
     }
     r     = s_res;
     rx    = s_do == Do::Scan ? reinterpret_cast<const uint8_t *>(s_seen) : Logic::buffer() + kRxAt;
-    n     = r.code == 0 ? s_nrx : (uint8_t)0u;
+    n     = r.code == 0 ? s_nrx : (uint16_t)0u;
     s_job = Job::None;   /* its answer is written before another one starts */
     s_who = nullptr;
     return true;
@@ -521,7 +649,9 @@ PA_COLD void drop(const void *who)
     }
 }
 
-PA_COLD Res uartSend(const uint8_t *d, uint8_t n)
+PA_COLD uint32_t freed() { return s_freed; }
+
+PA_COLD Res uartSend(const uint8_t *d, uint16_t n)
 {
     const Res r = ready(Bus::Uart);
     if (r.code != 0) {

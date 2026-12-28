@@ -28,6 +28,23 @@ inline uint8_t spiBr(uint32_t hz)
 }
 inline uint32_t spiReal(uint8_t br) { return CFG_HCLK_HZ >> (br + 1u); }
 
+/** The same up to HCLK / 8. Over it the block's fast read mode: it samples later, and br n is HCLK / (n + 2) (RM 23.4.10). */
+struct SpiClock {
+    uint8_t  br;
+    bool     fast;
+    uint32_t real;
+};
+PA_COLD_INL inline SpiClock spiClock(uint32_t hz)
+{
+    uint32_t d = (CFG_HCLK_HZ + hz - 1u) / hz;
+    if (d < 8u) {
+        d = d < 2u ? 2u : d;
+        return {(uint8_t)(d - 2u), true, (CFG_HCLK_HZ + d - 1u) / d};   /* rounded up: asked again it is the same divider */
+    }
+    const uint8_t n = spiBr(hz);
+    return {n, false, spiReal(n)};
+}
+
 struct I2cClock {
     uint16_t ckcfgr, rtr;
     uint32_t real;
@@ -37,8 +54,8 @@ PA_COLD_INL inline I2cClock i2cClock(uint32_t hz, uint16_t fs, uint16_t duty, ui
 {
     const uint32_t per  = hz > 100000u ? 3u : hz * 2u * 4095u >= CFG_HCLK_HZ ? 2u : 25u;
     const uint32_t ccr  = (CFG_HCLK_HZ + per * hz - 1u) / (per * hz);   /* never faster than asked */
-    const uint32_t rise = hz > 100000u ? freqMhz * 300u / 1000u + 1u : freqMhz + 1u;
-    return {(uint16_t)(ccr | (per == 2u ? 0u : fs) | (per == 25u ? duty : 0u)), (uint16_t)(rise > 63u ? 63u : rise), CFG_HCLK_HZ / (per * ccr)};
+    const uint32_t rise = hz > 400000u ? freqMhz * 120u / 1000u + 1u : hz > 100000u ? freqMhz * 300u / 1000u + 1u : freqMhz + 1u;
+    return {(uint16_t)(ccr | (per == 2u ? 0u : fs) | (per == 25u ? duty : 0u)), (uint16_t)(rise > 63u ? 63u : rise), (CFG_HCLK_HZ + per * ccr - 1u) / (per * ccr)};   /* rounded up, as above */
 }
 
 /* ---------------------------------------------------------------- received bytes */
@@ -53,11 +70,12 @@ struct Queue {
     void clear() { in = out = rd = lost = 0u; }
     uint32_t held() const { return in - out; }
 
-    /** wr: where the DMA writes next. half, end: it passed the middle, the end of the ring since the last look. */
-    void drain(const uint8_t *ring, uint32_t wr, bool half, bool end, uint8_t mask)
+    /** wr: where the DMA writes next. half, end: it passed the middle, the end of the ring since the last look.
+     *  late: there was time for one and a half rings, so both passed can mean a whole turn more: it counts as lost. */
+    void drain(const uint8_t *ring, uint32_t wr, bool half, bool end, uint8_t mask, bool late = false)
     {
         uint32_t n = (wr - rd) & (kRing - 1u);
-        if (half && end && n < kRing / 2u) {   /* both passed with less than half a ring new: once round, all before is gone */
+        if (half && end && (n < kRing / 2u || late)) {   /* both passed with less than half a ring new: once round, all before is gone */
             lost += kRing;
         }
         for (; n != 0u; n--) {
@@ -101,9 +119,10 @@ template <class Regs, class Dma> struct I2cJob {
     enum class St : uint8_t { Start, Addr, Write, Read };
     St      st;
     bool    rd;
-    uint8_t addr, nw, nr;
+    uint8_t addr;
+    uint16_t nw, nr;
 
-    void begin(Regs &r, uint8_t a, uint8_t w, uint8_t n)
+    void begin(Regs &r, uint8_t a, uint16_t w, uint16_t n)
     {
         addr = a;
         nw   = w;

@@ -6,8 +6,10 @@ out. A logic section where I can also send data, for SPI, I2C and UART, and set 
 Status, 12-28: **in the firmware from 0.1.57 on** (`board/DigIo`, `board/DigMath.h`, `net/ScpiDig`). Levels, outputs, pulses, SPI and UART
 sending and every command run on the board with nothing wired to it. [V] Receiving from a real target on UART, SPI and I2C is not
 tried yet: it needs 3.3 to 5.5 V on VCC_EXT and wires. [HW]
-Limits of the chip: UART 3100 to 1000000 baud, SPI 781.25 kHz to 25 MHz, I2C 10 to 400 kHz, 96 bytes a transfer.
-Not in yet: setting a stuck I2C bus free with clocks. A held line answers `Bus held low`.
+Limits from 0.1.61 on: UART 3100 baud to 12.5 Mbaud, SPI 781.25 kHz to 50 MHz, I2C 10 kHz to 1 MHz, 264 bytes a transfer.
+I2C over 400 kHz is more than the chip manual promises. [HW] UART over about 1 Mbaud: bytes received at once fit up to 1 KB, more can be lost and is counted.
+SPI over 25 MHz goes in 16-bit steps: with single bytes up to 22 of 1000 transfers failed at 40 and 50 MHz during voltage steps, now 0 of 4000. [V]
+A target that holds SDA is freed by nine clocks, 50 us each, sent by TIM5 and the DMA: by itself before a transfer after 25 ms, or by `DIG:I2C:FREE`. A held SCL answers `Bus held low`. [HW]
 Labels: [V] read in the source, datasheet or manual named. [I] worked out, not checked. [HW] needs the bench.
 
 ## 1. What exists
@@ -144,7 +146,7 @@ In the first four modes the levels come from the CPU snapshot, 20 times a second
 
 ## 6. Commands
 
-SCPI, all in the `DIGital` group. Bytes are hex without spaces. At most 96 bytes in one command (the line limit is 256 characters). Wrong values answer -222, a wrong mode -221.
+SCPI, all in the `DIGital` group. Bytes are hex without spaces. At most 264 bytes in one command (the line limit is 576 characters). Wrong values answer -222, a wrong mode -221.
 
 | Command | Meaning |
 |---|---|
@@ -156,7 +158,8 @@ SCPI, all in the `DIGital` group. Bytes are hex without spaces. At most 96 bytes
 | `DIG:MODE OFF\|SPI\|I2C\|UART`, `DIG:MODE?` | Bus the unit drives. Turns listening off |
 | `DIG:SPI:CONF <Hz>,<0-3>,<MSB\|LSB>,<LOW\|HIGH\|NONE>`, `?` | Clock, mode, bit order, CS. `?` gives the clock really set |
 | `DIG:SPI:TRAN? <hex>` | Write and read at the same time. Answers the bytes read |
-| `DIG:I2C:CONF <Hz>`, `?` | 10 kHz to 400 kHz |
+| `DIG:I2C:CONF <Hz>`, `?` | 10 kHz to 1 MHz |
+| `DIG:I2C:FREE`, `DIG:I2C:FREE?` | Nine clocks for a stuck bus. `?`: how often the unit did it by itself |
 | `DIG:I2C:SCAN?` | Addresses that answered, comma list, or `NONE` |
 | `DIG:I2C:WRIT <addr>,<hex>` | Write |
 | `DIG:I2C:READ? <addr>,<n>` | Read n bytes |
@@ -223,6 +226,6 @@ Transfers the unit sends itself are known in full at any speed. The app shows th
 - Port on with 3.3 V on `VCC_EXT`: each line in and out, both levels, meter. All inputs after `*RST`, a fault and a restart.
 - UART: D6 wired to D7, 256 bytes at 9600, 115200 and 921600, 0 errors.
 - I2C: a known sensor, scan, read its ID. Wrong address gives the no answer error. SDA held low gives the held low error, and the unit keeps running.
-- SPI: D3 wired to D2, 96 bytes back the same in all four modes. Clock on the scope.
+- SPI: D3 wired to D2, 264 bytes back the same in all four modes, at 25 and 50 MHz. Clock on the scope.
 - Listening: 100 kHz I2C and 9600 baud decode right against a logic analyser. Acquisition drops stay 0.
 - Low range noise with the port on, off and sending. The target is no change.

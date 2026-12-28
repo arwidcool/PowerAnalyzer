@@ -863,8 +863,8 @@ uint32_t Sim::copyUs() { return s_copyUs; }
 /* The logic port (board/DigIo.h): D6 wired to D7, D3 to D2, on I2C an EEPROM at 0x50 and a sensor at 0x48. A transfer takes 3 ms. */
 #include "board/DigIo.h"
 namespace DigIo {
-static Bus d_bus; static uint8_t d_dir, d_out, d_rx[96], d_n, d_mem[256], d_ptr; static Uart d_u = {115200u, 8u, 'N', 1u}; static Spi d_s = {781250u, 0u, false, 0u};
-static uint32_t d_i = 100000u, d_at, d_txAt; static const void *d_who; static Res d_r; static uint8_t d_q[512]; static uint16_t d_qn;
+static Bus d_bus; static uint8_t d_dir, d_out, d_rx[264];  static uint16_t d_n; static uint8_t d_mem[256], d_ptr; static Uart d_u = {115200u, 8u, 'N', 1u}; static Spi d_s = {781250u, 0u, false, 0u};
+static uint32_t d_i = 100000u, d_at, d_txAt; static const void *d_who; static Res d_r; static uint8_t d_q[1024]; static uint16_t d_qn;
 bool g_active; void task() {} void giveCh8() {} void off() { d_bus = Bus::Off; d_dir = d_out = 0u; d_who = nullptr; }
 static bool port() { return ScpiDev::get(ScpiDev::Par::Logic) != 0u; }
 Bus mode() { return port() ? d_bus : Bus::Off; } uint8_t used() { static const uint8_t m[4] = {0, 15, 0x30, 0xC0}; return d_bus == Bus::Spi && d_s.cs == 2u ? 14u : m[(int)d_bus]; }
@@ -873,21 +873,23 @@ Res dir(uint8_t m) { if (m && !port()) return {-365, "Port is off"}; if (m & use
 uint8_t dir() { return d_dir; } void out(uint8_t m, uint8_t v) { d_out = (uint8_t)((d_out & ~m) | (v & m)); } uint8_t out() { return d_out; }
 Res pulse(uint8_t l, uint32_t) { return d_dir >> l & 1u ? Res{0, nullptr} : Res{-221, "the line is an input"}; }
 void uart(const Uart &u) { d_u = u; } const Uart &uart() { return d_u; } void spi(const Spi &s) { d_s = s; } const Spi &spi() { return d_s; } void i2c(uint32_t h) { d_i = h; } uint32_t i2c() { return d_i; }
-Res start(const void *who, Do w, uint8_t a, const uint8_t *tx, uint8_t nw, uint8_t nr)
+Res start(const void *who, Do w, uint8_t a, const uint8_t *tx, uint16_t nw, uint16_t nr)
 {
     if (d_bus != (w == Do::Spi ? Bus::Spi : Bus::I2c)) return {-221, w == Do::Spi ? "mode is not SPI" : "mode is not I2C"};
     if (d_who) return {kWait, nullptr};
     d_who = who; d_at = ::ms(); d_r = {0, nullptr};
     if (w == Do::Spi) { memcpy(d_rx, tx, nw); d_n = nw; return {0, nullptr}; }
+    if (w == Do::Free) { d_n = 0u; return {0, nullptr}; }
     if (w == Do::Scan) { memset(d_rx, 0, 16); d_rx[9] = 1u; d_rx[10] = 1u; d_n = 16u; return {0, nullptr}; }
     if (a != 0x50u && a != 0x48u) { d_r = {-365, "No answer from 0x3C"}; d_n = 0u; return {0, nullptr}; }
-    if (nw) { d_ptr = tx[0]; for (uint8_t k = 1u; k < nw; k++) d_mem[d_ptr++] = tx[k]; }
-    for (uint8_t k = 0u; k < nr; k++) d_rx[k] = d_mem[d_ptr++];
+    if (nw) { d_ptr = tx[0]; for (uint16_t k = 1u; k < nw; k++) d_mem[d_ptr++] = tx[k]; }
+    for (uint16_t k = 0u; k < nr; k++) d_rx[k] = d_mem[d_ptr++];
     d_n = nr; return {0, nullptr};
 }
-bool done(const void *who, Res &r, const uint8_t *&rx, uint8_t &n) { if (d_who != who) { r = {-221, "the bus was switched off"}; return true; } if (::ms() - d_at < 3u) return false; r = d_r; rx = d_rx; n = d_n; d_who = nullptr; return true; }
+bool done(const void *who, Res &r, const uint8_t *&rx, uint16_t &n) { if (d_who != who) { r = {-221, "the bus was switched off"}; return true; } if (::ms() - d_at < 3u) return false; r = d_r; rx = d_rx; n = d_n; d_who = nullptr; return true; }
 void drop(const void *who) { if (d_who == who) d_who = nullptr; }
-Res uartSend(const uint8_t *d, uint8_t n) { if (d_bus != Bus::Uart) return {-221, "mode is not UART"}; if (::ms() - d_txAt < 5u) return {kWait, nullptr}; d_txAt = ::ms(); for (uint8_t k = 0u; k < n && d_qn < sizeof(d_q); k++) d_q[d_qn++] = d[k]; return {0, nullptr}; }
+uint32_t freed() { return 0u; }
+Res uartSend(const uint8_t *d, uint16_t n) { if (d_bus != Bus::Uart) return {-221, "mode is not UART"}; if (::ms() - d_txAt < 5u) return {kWait, nullptr}; d_txAt = ::ms(); for (uint16_t k = 0u; k < n && d_qn < sizeof(d_q); k++) d_q[d_qn++] = d[k]; return {0, nullptr}; }
 uint16_t uartTake(uint8_t *d, uint16_t max, uint32_t &lost, uint32_t &bad) { const uint16_t n = d_qn < max ? d_qn : max; memcpy(d, d_q, n); memmove(d_q, d_q + n, d_qn - n); d_qn = (uint16_t)(d_qn - n); lost = bad = 0u; return n; }
 }  // namespace DigIo
 

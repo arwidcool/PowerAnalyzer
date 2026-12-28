@@ -35,7 +35,7 @@ struct Session;
 
 namespace Http {
 
-void begin(Net::Slot first, uint8_t *tx0, uint8_t *wsTx, uint32_t (*ms)());   /* CFG_WEB_SLOTS from first */
+void begin(Net::Slot first, uint8_t *tx0, uint8_t *wsTx, char *wsMsg /* CFG_WEB_WS_SCPI lines */, uint32_t (*ms)());   /* CFG_WEB_SLOTS from first */
 void task();
 void pump();   /* the page's stream only: Services::pump() */
 bool    streaming();

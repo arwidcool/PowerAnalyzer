@@ -20,10 +20,10 @@ struct Res {
 };
 constexpr int16_t kWait = 1;
 
-constexpr uint8_t  kMaxBytes = 96u;
-constexpr uint32_t kBaudMin = 3100u, kBaudMax = 1000000u;
-constexpr uint32_t kSpiMin = 781250u, kSpiMax = 25000000u;
-constexpr uint32_t kI2cMin = 10000u, kI2cMax = 400000u;
+constexpr uint16_t kMaxBytes = 264u;   /* a page of 256, its command and address */
+constexpr uint32_t kBaudMin = 3100u, kBaudMax = 12500000u;
+constexpr uint32_t kSpiMin = 781250u, kSpiMax = 50000000u;   /* the level shifter ends here */
+constexpr uint32_t kI2cMin = 10000u, kI2cMax = 1000000u;   /* over 400 kHz the manual promises nothing */
 
 struct Uart {
     uint32_t baud;      /* set: asked. read: what the divider gives */
@@ -55,13 +55,15 @@ const Spi  &spi();
 void        i2c(uint32_t hz);
 uint32_t    i2c();
 
-enum class Do : uint8_t { Spi, I2c /* write nw, then read nr */, Scan };
-Res  start(const void *who, Do what, uint8_t addr, const uint8_t *tx, uint8_t nw, uint8_t nr);
+enum class Do : uint8_t { Spi, I2c /* write nw, then read nr */, Scan, Free /* clocks for a target that holds SDA */ };
+Res  start(const void *who, Do what, uint8_t addr, const uint8_t *tx, uint16_t nw, uint16_t nr);
 /** false: it runs. The bytes stay until the next start. Scan: 16 bytes, a bit for each address. */
-bool done(const void *who, Res &r, const uint8_t *&rx, uint8_t &n);
+bool done(const void *who, Res &r, const uint8_t *&rx, uint16_t &n);
 void drop(const void *who);             /* its connection is gone */
 
-Res      uartSend(const uint8_t *d, uint8_t n);
+uint32_t freed();                       /* times a target that held SDA was clocked free before a transfer */
+
+Res      uartSend(const uint8_t *d, uint16_t n);
 uint16_t uartTake(uint8_t *d, uint16_t max, uint32_t &lost, uint32_t &bad);
 
 void giveCh8();         /* USB-C power needs DMA2 ch8: SPI and UART off */

@@ -33,7 +33,8 @@ MEMORY
 	/*FLASH, RAM, and RAM-CODE can be freely configured according to project
 	requirements;Please refer to the datasheet manual for specific allocation*/
 	FLASH (rx) : ORIGIN = 0x00002100, LENGTH = (128K-0x2100)                 /* BOOT_V3F_ADDR: behind the update loader (include/boot_map.h); V5F image from 0x20000 */
-	RAM_CODE (xrw) : ORIGIN = 0x20100000, LENGTH = 64K                       /* code + rodata, run from RAM: WCH EVT Link_v3f.ld map */
+	RAM_CODE (xrw) : ORIGIN = 0x20100000, LENGTH = 62K                       /* code + rodata, run from RAM: WCH EVT Link_v3f.ld map */
+	V5FMSG (xrw) : ORIGIN = 0x2010F800, LENGTH = 2K                          /* V5F web messages (net/Services .v5fmsg): reserved here so V3F code never overlaps it */
 	RAM_LOAD (xrw) : ORIGIN = 0x20110000, LENGTH = 256                       /* .load (_load_base): WCH EVT map */
 	RAM (xrw) : ORIGIN = (0x20110000+256), LENGTH = (448K-256-256-512-40K)  /* .data .bss heap stack: WCH EVT map, less MAILBOX, RETAIN and V5FNET */
 	V5FNET (xrw) : ORIGIN = 0x20175D00, LENGTH = 40K                        /* V5F web server rings (net/Services .v5fnet): reserved here so V3F data never overlaps it */

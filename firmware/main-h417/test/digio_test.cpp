@@ -1,6 +1,6 @@
 /* digio_test: the logic port as a bus, without the chip (board/DigMath.h). Dividers never faster than asked. The UART's receive queue
  * against a plain list, any traffic and any pause between two looks. The I2C steps on a model of the block: a target that answers,
- * refuses or is not there, 1 to 96 bytes each way, the main loop late at random: every byte and every bus event is right. */
+ * refuses or is not there, 1 to 264 bytes each way, the main loop late at random: every byte and every bus event is right. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -16,20 +16,24 @@ static uint32_t rnd() { static uint32_t x = 2463534242u; x ^= x << 13; x ^= x >>
 
 static void clocks()
 {
-    for (uint32_t b = 3100u; b <= 1000000u; b += 1u + b / 400u) {
+    for (uint32_t b = 3100u; b <= 12500000u; b += 1u + b / 400u) {
         const uint32_t d = uartDiv(b), r = uartReal(d);
         CK(d >= 16u && d <= 65535u, "baud %u div %u", b, d);
-        CK((r > b ? r - b : b - r) * 1000ull <= b * 5ull, "baud %u gives %u", b, r);
+        CK((r > b ? r - b : b - r) * 1000ull <= (b > 1000000u ? (unsigned long long)b * 1000u / (2u * d) + 1000u : b * 5ull), "baud %u gives %u", b, r);
     }
-    for (uint32_t h = 781250u; h <= 25000000u; h += 1u + h / 300u) {
+    for (uint32_t h = 781250u; h <= 50000000u; h += 1u + h / 300u) {
+        const SpiClock k = spiClock(h);
+        CK(k.br <= 7u && k.real <= h && spiClock(k.real).real == k.real && k.real == (k.fast ? (CFG_HCLK_HZ + k.br + 1u) / (k.br + 2u) : spiReal(k.br)), "spi %u gives %u", h, k.real);
+        CK(!k.fast || k.br == 0u || CFG_HCLK_HZ / (k.br + 1u) > h, "spi %u: faster was possible", h);
+        CK(k.fast == (h * 7ull >= CFG_HCLK_HZ), "spi %u: fast read", h);
         const uint8_t n = spiBr(h);
         CK(n <= 7u && spiReal(n) <= h, "spi %u gives %u", h, spiReal(n));
         CK(n == 0u || spiReal((uint8_t)(n - 1u)) > h, "spi %u: %u was possible", h, spiReal((uint8_t)(n - 1u)));
     }
-    for (uint32_t h = 10000u; h <= 400000u; h += 1u + h / 500u) {
+    for (uint32_t h = 10000u; h <= 1000000u; h += 1u + h / 500u) {
         const I2cClock c = i2cClock(h, 0x8000u, 0x4000u, 60u);
         const uint32_t ccr = c.ckcfgr & 0x0FFFu, per = !(c.ckcfgr & 0x8000u) ? 2u : c.ckcfgr & 0x4000u ? 25u : 3u;
-        CK(ccr >= 1u && CFG_HCLK_HZ / (per * ccr) == c.real, "i2c %u ccr %u", h, ccr);
+        CK(ccr >= 1u && (CFG_HCLK_HZ + per * ccr - 1u) / (per * ccr) == c.real && (h > 100000u && c.real <= 100000u ? true : i2cClock(c.real, 0x8000u, 0x4000u, 60u).real == c.real), "i2c %u ccr %u", h, ccr);
         CK(c.real <= h && c.real * 100ull >= h * 97ull, "i2c %u gives %u", h, c.real);
         CK((h > 100000u) == ((c.ckcfgr & 0xC000u) == 0x8000u), "i2c %u mode", h);
         CK(c.rtr >= 1u && c.rtr <= 63u, "i2c rise %u", c.rtr);
@@ -181,12 +185,31 @@ Reg &Reg::operator=(uint16_t x)
 }
 struct Dma {
     Block &b;
-    uint8_t tb[96], rb[96];
-    void tx(uint8_t n) { b.dma = tb; b.left = n; b.dir = 1; }
-    void rx(uint8_t n) { b.dma = rb; b.left = n; b.dir = 2; }
+    uint8_t tb[264], rb[264];
+    void tx(uint16_t n) { b.dma = tb; b.left = n; b.dir = 1; }
+    void rx(uint16_t n) { b.dma = rb; b.left = n; b.dir = 2; }
     uint32_t left() const { return (uint32_t)b.left; }
     void stop() { b.dir = 0; b.left = 0; }
 };
+
+/* one and two and a half rings between two looks: with the time for it the loss is said, never without */
+static void laps()
+{
+    static uint32_t words[Queue::kQueue / 4u];
+    static uint8_t  ring[Queue::kRing];
+    for (uint32_t n = 1u; n <= 2600u; n++) {
+        Queue q{words, 0, 0, 0, 0};
+        const uint32_t from = rnd() % Queue::kRing;
+        q.rd = from;
+        bool h = false, e = false;
+        for (uint32_t k = 1u; k <= n; k++) {
+            h = h || (from + k) % Queue::kRing == Queue::kRing / 2u;
+            e = e || (from + k) % Queue::kRing == 0u;
+        }
+        q.drain(ring, (from + n) % Queue::kRing, h, e, 0xFFu, n >= Queue::kRing * 3u / 2u);
+        CK((q.lost != 0u) == (n >= Queue::kRing), "%u bytes at once: %u lost", n, q.lost);
+    }
+}
 
 static void i2c()
 {
@@ -195,10 +218,10 @@ static void i2c()
         Dma   d{b, {}, {}};
         I2cJob<Block, Dma> j{};
         const uint8_t kind = (uint8_t)(rnd() % 4u), addr = (uint8_t)(rnd() % 128u);   /* write, read, both, only the address */
-        const uint8_t nw = kind == 0u || kind == 2u ? (uint8_t)(1u + rnd() % 96u) : (uint8_t)0u, nr = kind == 1u || kind == 2u ? (uint8_t)(rnd() % 3u ? 1u + rnd() % 96u : 1u) : (uint8_t)0u;
+        const uint16_t nw = kind == 0u || kind == 2u ? (uint16_t)(1u + rnd() % 264u) : (uint16_t)0u, nr = kind == 1u || kind == 2u ? (uint16_t)(rnd() % 3u ? 1u + rnd() % 264u : 1u) : (uint16_t)0u;
         b.there    = rnd() % 8u != 0u;
         b.refuseAt = nw != 0u && rnd() % 8u == 0u ? (int)(rnd() % nw) : -1;
-        for (uint8_t k = 0; k < 96u; k++) { d.tb[k] = (uint8_t)rnd(); }
+        for (uint16_t k = 0; k < 264u; k++) { d.tb[k] = (uint8_t)rnd(); }
         j.begin(b, addr, nw, nr);
         I2cEnd e = I2cEnd::Runs;
         int turns = 0;
@@ -232,6 +255,7 @@ int main()
 {
     clocks();
     queue();
+    laps();
     i2c();
     printf("digio_test: %lu checks, %d failed\n%s\n", checks, fails, fails ? "FAIL" : "PASS");
     return fails ? 1 : 0;

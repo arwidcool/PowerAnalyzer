@@ -5,7 +5,7 @@ import { link } from '@/state/stream';
 import { showToast } from '@/state/ui';
 import { copyText } from '@/state/clip';
 import { saveBytes } from '@/link/desktop';
-import { snd, setSnd, saved, SAVED_MAX, port, conf, whyPort, ready, release, transfer, useUart, note, log, found, type Entry, type I2cOp, type Saved } from '@/state/logic';
+import { snd, setSnd, saved, SAVED_MAX, port, conf, whyPort, ready, release, transfer, useUart, freeBus, note, log, found, type Entry, type I2cOp, type Saved } from '@/state/logic';
 import { BAUD, ENDS, EVERY_MIN, I2C_HZ, MAX_BYTES, SPI_HZ, PROTOS, asText, cmd, hex2, parseAddr, parseHex, parseText, spaced, speedText, type Proto, type SendSet } from '@/state/logicmath';
 import { Ico } from './icons';
 import { NumFld, Row2, Seg, Sel } from './LogicParts';
@@ -80,11 +80,11 @@ export function LogicSend() {
       <div class="lgset">
         <Row2 n="Bus"><Seg v={b} label="Bus" opts={PROTOS.map(x => [x, x])} set={v => setSnd({ proto: v })} /><span class="lgl">Port</span><PortSwitch /></Row2>
         {b === 'UART' && <>
-          <Row2 n="Speed"><NumFld value={u.baud} unit="baud" lo={BAUD[0]} hi={BAUD[1]} list={[9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600]} label="Baud" onSet={v => setU({ baud: v })} /></Row2>
+          <Row2 n="Speed"><NumFld value={u.baud} unit="baud" lo={BAUD[0]} hi={BAUD[1]} list={[9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600, 1_000_000, 2_000_000, 3_000_000]} label="Baud" onSet={v => setU({ baud: v })} /></Row2>
           <Row2 n="Frame"><Seg v={u.bits} label="Bits" opts={[[7, '7'], [8, '8']]} set={v => setU({ bits: v as 8 })} /><Sel v={u.parity} label="Parity" opts={[['N', 'No parity'], ['E', 'Even'], ['O', 'Odd']]} set={v => setU({ parity: v as 'N' })} /><Sel v={u.stop} label="Stop bits" opts={[[1, '1 stop'], [2, '2 stop']]} set={v => setU({ stop: v as 1 })} /></Row2></>}
-        {b === 'I2C' && <Row2 n="Speed"><NumFld value={s.i2c.hz} unit="Hz" lo={I2C_HZ[0]} hi={I2C_HZ[1]} list={[10_000, 100_000, 400_000]} label="I2C clock" onSet={v => setI({ hz: v })} /></Row2>}
+        {b === 'I2C' && <Row2 n="Speed"><NumFld value={s.i2c.hz} unit="Hz" lo={I2C_HZ[0]} hi={I2C_HZ[1]} list={[10_000, 100_000, 400_000, 1_000_000]} label="I2C clock" onSet={v => setI({ hz: v })} /></Row2>}
         {b === 'SPI' && <>
-          <Row2 n="Speed"><NumFld value={sp.hz} unit="Hz" lo={SPI_HZ[0]} hi={SPI_HZ[1]} list={[1_000_000, 5_000_000, 10_000_000]} label="SPI clock" onSet={v => setP({ hz: v })} /></Row2>
+          <Row2 n="Speed"><NumFld value={sp.hz} unit="Hz" lo={SPI_HZ[0]} hi={SPI_HZ[1]} list={[1_000_000, 6_250_000, 12_500_000, 25_000_000, 50_000_000]} label="SPI clock" onSet={v => setP({ hz: v })} /></Row2>
           <Row2 n="Mode"><Seg v={sp.mode} label="SPI mode" opts={[[0, '0'], [1, '1'], [2, '2'], [3, '3']]} set={v => setP({ mode: v as 0 })} /><Seg v={sp.order} label="Bit order" opts={[['MSB', 'MSB'], ['LSB', 'LSB']]} set={v => setP({ order: v as 'MSB' })} /></Row2>
           <Row2 n="CS active"><Seg v={sp.cs} label="CS active" opts={[['LOW', 'Low'], ['HIGH', 'High'], ['NONE', 'None']]} set={v => setP({ cs: v as 'LOW' })} /></Row2></>}
         <Row2 n="Really set"><b class={same ? '' : 'mut'}>{same ? speedText(b, set) : 'Not set yet'}</b></Row2>
@@ -105,6 +105,7 @@ export function LogicSend() {
           <Seg v={op} label="Transfer" opts={[['write', 'Write'], ['read', 'Read'], ['wrrd', 'Write then read']]} set={v => setOp(v as I2cOp)} />
           {op !== 'write' && <NumFld value={s.i2c.n} unit="bytes" lo={1} hi={MAX_BYTES} label="Bytes to read" onSet={v => setI({ n: v })} />}
           <button class="mini-btn" disabled={!!no || busy} title={no} onClick={() => void transfer('I2C', ['DIG:I2C:SCAN?'], [], 'scan', 'Scan')}>Scan</button>
+          <button class="mini-btn" disabled={!!no || busy} title={no} onClick={() => void freeBus()}>Free the bus</button>
           {found.value?.map(a => <button key={a} class={`chip ${parseInt(s.i2c.addr, 16) === a ? 'on' : ''}`} onClick={() => setI({ addr: hex2(a) })}>{hex2(a)}</button>)}
         </div>}
         <div class="lgin">

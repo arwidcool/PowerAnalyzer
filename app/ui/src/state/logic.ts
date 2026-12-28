@@ -7,7 +7,7 @@ import { caps, why, locked } from './unit';
 import { viewOnly } from './viewonly';
 import { showToast } from './ui';
 import { pinLevels } from './pins';
-import { PROTO_MASK, cmd, fromHex, readDec, readScan, readSend, readUart, spaced, type DecSet, type Proto, type SendSet, type Short } from './logicmath';
+import { MAX_BYTES, PROTO_MASK, cmd, fromHex, readDec, readScan, readSend, readUart, spaced, type DecSet, type Proto, type SendSet, type Short } from './logicmath';
 
 const automated = typeof location !== 'undefined' && /[?&]e2e\b/.test(location.search);
 const KEY = 'pa.logic';
@@ -24,8 +24,8 @@ export const saved = signal<Saved[]>([]);
 export const pulseUs = signal(1000);
 export const SAVED_MAX = 40;
 const okSaved = (x: any): Saved | null => (x && typeof x.name === 'string' && typeof x.text === 'string' && ['UART', 'I2C', 'SPI'].includes(x.proto)
-  ? { name: x.name.slice(0, 24), text: x.text.slice(0, 500), proto: x.proto, as: x.as === 'hex' ? 'hex' : 'text', end: readSend(x).end, op: ['write', 'read', 'wrrd'].includes(x.op) ? x.op : 'write',
-    addr: typeof x.addr === 'string' ? x.addr.slice(0, 7) : '', n: Number.isInteger(x.n) && x.n > 0 && x.n <= 96 ? x.n : 1 } : null);
+  ? { name: x.name.slice(0, 24), text: x.text.slice(0, 1200), proto: x.proto, as: x.as === 'hex' ? 'hex' : 'text', end: readSend(x).end, op: ['write', 'read', 'wrrd'].includes(x.op) ? x.op : 'write',
+    addr: typeof x.addr === 'string' ? x.addr.slice(0, 7) : '', n: Number.isInteger(x.n) && x.n > 0 && x.n <= MAX_BYTES ? x.n : 1 } : null);
 /** A project's settings, or the saved ones at start. */
 export function applyLogic(s: Record<string, string>) {
   let o: any = null; try { o = JSON.parse(s[KEY] ?? 'null'); } catch { /* damaged: defaults */ }
@@ -141,6 +141,7 @@ export async function transfer(b: Proto, lines: string[], sent: number[], ans: S
   try {
     const l = link.peek(); if (!l) throw new Error('No instrument.');
     await ready(b);
+    if (b === 'I2C') freed = await timesFreed();
     if (sent.length || label) note('sent', b, sent, label);
     for (const x of lines) {
       const a = await l.scpi(x);
@@ -148,7 +149,18 @@ export async function transfer(b: Proto, lines: string[], sent: number[], ans: S
       if (ans === 'scan') { found.value = readScan(a); note('got', b, found.value, found.value.length ? 'Addresses found' : 'No device answered.'); }
     }
     return true;
-  } catch (e) { note('err', b, [], (e as Error).message); return false; }
+  } catch (e) { note('err', b, [], (e as Error).message); return false; } finally { if (b === 'I2C') await sayFreed(); }
+}
+/** How often the unit had to free the bus before a transfer. Null: firmware before 0.1.60. */
+const timesFreed = async () => { try { return Number(await link.peek()!.scpi('DIG:I2C:FREE?')); } catch { return null; } };
+let freed: number | null = null;
+async function sayFreed() {
+  const n = await timesFreed();
+  if (n !== null && freed !== null && n > freed) note('note', 'I2C', [], 'The bus was stuck. Freed.');
+}
+/** Nine clocks for a target that holds SDA. */
+export async function freeBus() {
+  try { await ready('I2C'); await link.peek()!.scpi('DIG:I2C:FREE'); note('note', 'I2C', [], 'Bus is free.'); } catch (e) { note('err', 'I2C', [], (e as Error).message); }
 }
 /** Bytes received by UART since the last look. */
 async function takeUart(add: (k: Entry['k'], b: number[], text?: string) => void) {
