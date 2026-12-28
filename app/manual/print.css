@@ -88,7 +88,7 @@ table.src td { border:none; padding:1mm 4mm 1mm 0; } table.src td:first-child { 
 .toc .tpart { display:grid; grid-template-columns:14mm 1fr auto; font-size:8pt; font-weight:700; letter-spacing:.14em; text-transform:uppercase; color:var(--black); margin:4mm 0 .8mm; padding:0 0 1.2mm; border-bottom:.8pt solid var(--black); break-after:avoid; }
 .toc .tpart .pg { letter-spacing:0; }
 .toc .tpart.ref { margin-top:8mm; border-bottom-width:2pt; }
-.toc a.t2 { display:grid; grid-template-columns:14mm 1fr auto; font-size:9.6pt; line-height:12.6pt; padding:.85mm 0; border-bottom:.5pt solid var(--rule); break-inside:avoid; }
+.toc a.t2 { display:grid; grid-template-columns:14mm 1fr auto; font-size:9.6pt; line-height:12.2pt; padding:.5mm 0; border-bottom:.5pt solid var(--rule); break-inside:avoid; }
 .toc .tn { font-weight:600; color:var(--muted); font-variant-numeric:tabular-nums; }
 .toc .pg { font-variant-numeric:tabular-nums; font-weight:600; text-align:right; }
 .toc .kind { font-size:7pt; letter-spacing:.1em; text-transform:uppercase; color:var(--muted); margin-left:2mm; font-weight:600; }

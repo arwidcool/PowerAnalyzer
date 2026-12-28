@@ -167,7 +167,7 @@
 %goal Save every sample for a number of seconds.
 1. Choose **Timed**, type the time and leave **400 kSPS**.
 2. Press **Record**, or [[F5]].
-![tr-rec](The record controls at the top right.){w=66 pdf}
+![tr-rec](The record controls at the top right.){w=50 pdf}
 
 %result A tab of its own when the time is over. In the web app the file goes to your downloads.
 
@@ -295,7 +295,7 @@
 1. Choose {Capture > Sequence editor}.
 2. Press **Add step** for each part and set shape, voltage and time.
 3. Press **Run sequence**.
-![ha-menu](The Capture menu has the sequence, the sweep and repeat start-up.){w=46 pdf}
+![ha-menu](The Capture menu has the sequence, the sweep and repeat start-up.){w=34 pdf}
 
 %result The unit times it, down to 250 µs a step. The output goes off at the end unless you chose **Stay on**.
 %see <<sequence>>

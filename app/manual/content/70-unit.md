@@ -101,7 +101,7 @@ Hold the knob for 1.5 s and the output goes off, on any page.
 
 With the knob, each push goes one digit finer.
 
-![panel-setv](Typing a voltage. The field has an orange frame until ENTER takes the value.){w=84}
+![panel-setv](Typing a voltage. The field has an orange frame until ENTER takes the value.){w=72}
 
 ### Home
 | Item | Shows |
@@ -132,7 +132,7 @@ With the knob, each push goes one digit finer.
 **SHOW** chooses current, voltage or power. **TIME** chooses the time, the whole run or **A to B**. **RESET** starts again.
 
 ### LOG
-![panel-log](The event log with a trip and its clearing.){w=84}
+![panel-log](The event log with a trip and its clearing.){w=72}
 
 Events with their time. **FILTER** shows all or only faults. **CLEAR** empties it. **TOP** goes to the newest.
 
@@ -145,26 +145,26 @@ Events with their time. **FILTER** shows all or only faults. **CLEAR** empties i
 | **I/O** | The logic lines and a trigger on one of them |
 | **SYSTEM** | Measurement, display, front panel, network, system |
 
-![panel-output](Setup, page OUTPUT. Turn the knob to move, push to open.){w=84}
+![panel-output](Setup, page OUTPUT. Turn the knob to move, push to open.){w=72}
 
 #### SEQ
-![panel-seq](Setup, page SEQ: the steps and their shape.){w=84}
+![panel-seq](Setup, page SEQ: the steps and their shape.){w=72}
 
 **RUN** plays the steps, **ADD STEP** adds one.
 
 #### LIMITS
-![panel-limits](Setup, page LIMITS: the trips and ceilings.){w=84}
+![panel-limits](Setup, page LIMITS: the trips and ceilings.){w=72}
 
 #### I/O
-![panel-io](Setup, page I/O: the eight lines and a trigger on one of them.){w=84}
+![panel-io](Setup, page I/O: the eight lines and a trigger on one of them.){w=72}
 
 **ARM** waits for the edge on the chosen line. **LOGIC** turns the port on and off.
 
 #### SYSTEM
-![panel-system](Setup, page SYSTEM.){w=84}
+![panel-system](Setup, page SYSTEM.){w=72}
 
 #### Battery running
-![panel-batt](A simulated battery runs: STOP, PAUSE and Set charge.){w=84}
+![panel-batt](A simulated battery runs: STOP, PAUSE and Set charge.){w=72}
 
 The rows have the same names as in the app, so <<settings>> explains them. Only the display has these:
 | Row | Does |
@@ -287,6 +287,4 @@ Zero with nothing connected, after the unit has zeroed: Low within 40 nA from 1 
 | **Protocols** | HTTP, SCPI, HiSLIP, raw samples |
 | **Display** | 3.5", 480 x 320, 22 keys, POWER, knob. Full instrument only |
 | **Card** | microSD, FAT32, inside |
-
-### What the app needs
-A current version of Chrome, Edge, Firefox or Safari. A large screen for the full window, or a phone.
+| **App** | A current Chrome, Edge, Firefox or Safari, on a large screen or a phone |

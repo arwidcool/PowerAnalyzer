@@ -105,3 +105,6 @@ Build the main board from the V1.0 order files with these values.
 The voltage amplifier minus input is the end of R55 that is not on C39.
 
 With R107 and R108 fitted, tell the unit once: send the SCPI command `CURR:RANG:PART NEW`. The unit keeps the setting, also after a factory reset.
+
+### The analog sections as circuits
+The folder `hardware/circuits` of the repository has 33 circuits of the analog sections. Open them in BetterSPICE and run them.

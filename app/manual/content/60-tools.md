@@ -50,7 +50,7 @@ The mean of a long recording becomes at most 256 steps. A dialog shows how close
 @@ sweep | I/V sweep | I/V sweep | reference
 > Steps the voltage and measures the current at each. Open it with {Capture > I/V sweep}.
 
-![sweep](A sweep in the demo. Its load pulses, so the curve jumps. A resistor or an LED gives a smooth one.){w=140}
+![sweep](A sweep in the demo. Its load pulses, so the curve jumps. A resistor or an LED gives a smooth one.){w=104}
 
 ### Settings of a sweep
 | Item | Default | Does |

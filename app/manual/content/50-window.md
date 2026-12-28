@@ -768,9 +768,9 @@ The commands are in <<scpi>>.
 > The bottom line says whether what you see is complete.
 
 ### Status bar
-![statusbar-a](The left half of the status bar.){w=160}
+![statusbar-a](The left half of the status bar.){w=145}
 
-![statusbar-b](The right half.){w=160}
+![statusbar-b](The right half.){w=145}
 
 | Item | Shows |
 |---|---|

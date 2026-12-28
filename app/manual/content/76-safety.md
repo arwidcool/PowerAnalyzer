@@ -56,5 +56,4 @@
 - Warm it up for 20 minutes before a current calibration.
 - Leave the microSD card in. It holds the web app and the fonts.
 
-### Coming
-A mains module for the full case.
+Coming: a mains module for the full case.

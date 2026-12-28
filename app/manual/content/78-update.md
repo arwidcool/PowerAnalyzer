@@ -4,7 +4,7 @@
 ### Update the firmware
 %goal Install new firmware for the main board and the front panel.
 %before The output is off. The unit is connected by network, and nothing is recording.
-![update-fw](Update firmware, with example versions: what is on the unit and what the file has.){w=120}
+![update-fw](Update firmware, with example versions: what is on the unit and what the file has.){w=92}
 
 1. Choose {Instrument > Update firmware...}.
   => The dialog shows the version of each board under **On the unit**.
