@@ -23,6 +23,8 @@ public:
 
     /** CHR_PMP_VCC in mV, if a reading is no older than maxAgeMs. sat = the ADC is at full scale. */
     static bool mv(uint32_t &mv, bool &sat, uint32_t maxAgeMs);
+    static uint32_t atMs();    /* when that reading was measured, not when it was picked up */
+    static uint32_t outThen(); /* OUT+ in mV at that moment, 0 none: only the two of one moment may be compared */
     static bool chipMilliC(int32_t &mc);   /* chip temperature, 0.001 C, mean of CFG_CHIP_T_N: for changes, up to 12 C off */
     static uint32_t minMv();   /* lowest reading since the last call */
 };

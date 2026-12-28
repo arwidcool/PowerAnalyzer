@@ -511,6 +511,8 @@ volatile bool     s_moveUp;
 volatile bool     s_moveSlow;    /* a small fall, slow enough for MID */
 MoveWait          s_wait;        /* the move is still in LOW */
 volatile uint32_t s_lowN;        /* halves in a row at MID's lower end */
+uint16_t          s_hiMean;      /* HIGH's mean as MID was tried in a fall */
+uint16_t          s_hiNeed;      /* MID was at its lower end then: the next try needs a mean over this. 0 none */
 volatile uint32_t s_moveUs;      /* the ramp was still going */
 uint8_t           s_underN;      /* after OFF: pairs of samples in a row at the lower end */
 volatile uint32_t s_moveTail = CFG_MOVE_TAIL_US;
@@ -663,6 +665,7 @@ void softUp()
         Acq::readAs(0u);
     }
     s_pkFirst = false;
+    s_ampOnly = false;   /* a pin moves */
     const bool mid = h == ChargePump::Hold::Low, early = Acq::settling();
     tr('u', (uint8_t)((mid ? 1u : 2u) | (s_trWhy << 4)), s_soft.last());
     s_trWhy = 0u;   /* early: the shunt never came in, no recharge */
@@ -836,6 +839,7 @@ void overTask(uint8_t base, uint32_t mv)
 
 void softOff()
 {
+    s_hiNeed = s_hiMean = 0u;
     if (ChargePump::heldFine()) {
         Acq::unwatch();
         leadEnd();
@@ -862,6 +866,11 @@ bool softEnter(Cal::Rng r, SoftRange::From from)
         s_peek = false;
         Acq::readAs(0u);
     }
+    if (r == Cal::Low) {
+        s_hiNeed = s_hiMean = 0u;   /* of this fall only */
+    }
+    s_ampOnly = false;   /* a pin moves. Left standing from a fall, the next LOW had no room for its swing: out again after 0.14 ms, and MID for
+                          * 100 ms with nothing drawn, 4 to 15 V [V] 12-28 */
     bool           ok   = ChargePump::holdFine(kHold[r]);
     const bool     late = Acq::settling();
     const uint16_t lim  = r == Cal::High ? kNoTrip : late ? (uint16_t)s_lateCode[r] : r == Cal::Low ? (uint16_t)s_upCode[0]
@@ -1151,7 +1160,8 @@ void softPair(const uint16_t *w, uint8_t half)
     }
     /* a load over the finer range: 1.2 x LOW's limit in MID, for the noise. In HIGH what keeps it there */
     const SoftRange::Lim &sl = s_dn[mid ? 0 : 1];
-    const uint16_t big = mid ? (uint16_t)(sl.slow + (sl.slow - sl.zero) / 3u) : sl.slow;
+    const uint16_t part = (uint16_t)((sl.slow - sl.zero) / 3u);
+    const uint16_t big = mid ? (uint16_t)(sl.slow + (part > CFG_FAST_OVER_CODES ? part : CFG_FAST_OVER_CODES)) : sl.slow;
     const bool     may = Gates::fast() ? s_fast.may(mid, na, nb, big, micros()) : !mid || !s_parts.stay(na, nb, big, micros());
     if (s_parts.holdsMid() && Settings::newParts()) {   /* the kicks prove the parts that are set: the old waits were a mistake */
         s_fast = FastRange();
@@ -1193,6 +1203,7 @@ void softPair(const uint16_t *w, uint8_t half)
             s_lowN = w[half != 0u ? 2 : 0] < f && w[half != 0u ? 3 : 1] < f ? s_lowN + 1u : 0u;
             if (s_lowN >= CFG_FALL_FLOOR_HALVES) {
                 s_lowN     = 0u;
+                s_hiNeed   = s_hiMean != 0u ? (uint16_t)(s_hiMean + CFG_FALL_AGAIN_CODES) : (uint16_t)0u;
                 s_moveSlow = false;
                 Acq::unwatch();
                 s_trWhy = 3u;
@@ -1204,16 +1215,21 @@ void softPair(const uint16_t *w, uint8_t half)
          * lucky one let LOW in too early and it was thrown out until the current really fitted: 40 changes, a spike each [V] m227 to m232.
          * So the mean of 4 ms decides, against -10 uA: LOW comes once */
         const bool            again = mid && !s_moveUp;
+        /* HIGH's zero is off by up to 1.5 mA in a fall: MID was tried 10 times in 4 ms, at its lower end each time, a spike each, 11.8 to 11 V [V] 12-28.
+         * A try that failed says how far: the next one on a mean of 0.5 ms, that much higher */
+        const bool            more  = !mid && !s_moveUp && s_hiNeed != 0u;
         SoftRange::Lim        lr    = l;
         if (mid && s_moveUp) {   /* after a rise it is the capacitor's last current, only falling: nothing to bounce, so nearly the limit itself */
             lr.slow = s_riseCode;
         }
-        const SoftRange::Held d     = s_soft.held(w, half != 0u, lr, Setpoints::moving() || now - s_moveUs < s_moveTail, again, s_sure);
+        const SoftRange::Held d     = s_soft.held(w, half != 0u, lr, Setpoints::moving() || now - s_moveUs < s_moveTail, again || more, more ? s_hiNeed : (uint16_t)s_sure,
+                                                      more ? CFG_FALL_AGAIN_LONG : CFG_BACK_LONG);
         if (s_soft.windows() - s_trWin >= 8u || d != SoftRange::Held::Stay) {
             s_trWin = s_soft.windows();
             tr('w', (uint8_t)((uint8_t)d | (mid ? 16u : 0u) | (again ? 32u : 0u)), s_soft.last());
         }
         if (d == SoftRange::Held::Down) {
+            s_hiMean = mid ? (uint16_t)0u : s_soft.last();
             s_move   = !mid;   /* in LOW: the move is over */
             s_back   = mid && s_backN < CFG_BACK_MAX;   /* after a rise too: ON at 1 V with the capacitor still full of 13 V, LOW stood at its end for 0.35 s [V] 26.1215 */
             s_backUs = now;
@@ -1643,6 +1659,7 @@ void RangeCmp::moveStart(bool up, bool slow, bool more)
     s_moveUp = up;
     s_moveSlow = slow;
     s_lowN   = 0u;
+    s_hiNeed = s_hiMean = 0u;
     s_moveUs = micros();
     s_moveTail = more ? CFG_MOVE_TAIL_US : 0u;   /* the samples say when LOW fits, no wait on top (owner 12-26) */
     s_back   = false;

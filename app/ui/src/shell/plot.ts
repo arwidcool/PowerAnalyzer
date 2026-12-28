@@ -453,22 +453,24 @@ export const ownSeen = signal(false);
 export const relaysSeen = signal(false);
 /** Where the unit switches a relay: a line through every pane, its name at the top of the first one, under that of the internal capacitor. Where they crowd: relayRoom(). */
 function relayMarks(g: CanvasRenderingContext2D, o: PlotOpts, geo: Geo[], pw: number) {
-  const l = o.relays!.filter(r => r[0] >= o.t0 && r[0] <= o.t1), k = pw / (o.t1 - o.t0), ends: number[] = [];
-  if (!o.relaysOff && geo[0]) {
-    const first = geo[0].top + (!o.ownOff && o.own?.some(([a, b]) => b >= o.t0 && a <= o.t1) ? 30 : 13);
+  const all = o.relays!, k = pw / (o.t1 - o.t0), l = all.filter(r => r[0] >= o.t0 && r[0] <= o.t1);
+  if (!o.relaysOff && geo[0] && all.length) {
+    const first = geo[0].top + (!o.ownOff && o.own ? 30 : 13);   // the row over it is the capacitor's, also while none is in view
     g.font = FONT; g.textAlign = 'left'; g.textBaseline = 'middle';
-    const room = relayRoom(l.map(r => (r[0] - o.t0) * k), l.length ? Math.max(...[...new Set(l.map(relayText))].map(s => g.measureText(s).width)) + 8 : 0);
-    for (const [i, r] of l.entries()) {
-      const x = Math.round(L + (r[0] - o.t0) * k) + 0.5, s = relayText(r), w = g.measureText(s).width + 8, left = x + w > L + pw;
-      const a = left ? x - w : x;
+    const wide = new Map<string, number>();
+    const w = all.map(r => { const s = relayText(r); let q = wide.get(s); if (q === undefined) wide.set(s, q = g.measureText(s).width + 8); return q; });
+    const { room, row } = relayRoom(all.map(r => r[0] * k), w);
+    g.save(); g.beginPath(); g.rect(L, geo[0].top, pw, geo[geo.length - 1].top + geo[geo.length - 1].ph - geo[0].top); g.clip();   // a name slides in and out at the edge
+    for (const [i, r] of all.entries()) {
+      const x = Math.round(L + (r[0] - o.t0) * k) + 0.5;
+      if (x + w[i] < L || x > L + pw + 1) continue;
       g.strokeStyle = css('--muted'); g.lineWidth = 1; g.setLineDash([2, 2]);
       for (const q of geo) { g.beginPath(); g.moveTo(x, q.top); g.lineTo(x, q.top + (room[i] ? q.ph : 6)); g.stroke(); }
       g.setLineDash([]);
-      if (room[i] < 2) continue;
-      let row = ends.findIndex(e => e < a); if (row < 0) row = ends.length; ends[row] = a + w;
-      const y = first + row * 16; if (y > geo[0].top + geo[0].ph - 8) continue;
-      g.fillStyle = css('--scope-bg'); g.globalAlpha = 0.85; g.fillRect(a + 1, y - 8, w - 1, 15); g.globalAlpha = 1; g.fillStyle = css('--text'); g.fillText(s, a + 4, y);
+      const y = first + row[i] * 16; if (room[i] < 2 || y > geo[0].top + geo[0].ph - 8) continue;
+      g.fillStyle = css('--scope-bg'); g.globalAlpha = 0.85; g.fillRect(x + 1, y - 8, w[i] - 1, 15); g.globalAlpha = 1; g.fillStyle = css('--text'); g.fillText(relayText(r), x + 4, y);
     }
+    g.restore();
   }
   const seen = l.length > 0;
   if (seen !== relaysSeen.peek()) queueMicrotask(() => { relaysSeen.value = seen; });

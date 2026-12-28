@@ -3,6 +3,9 @@ import { newer } from '../update/state.ts';
 /** `tag`: a control that is new, or one that moved. Its line says where it is. */
 export interface News { version: string; items: { title: string; line: string; desktop?: string; tag?: 'New' | 'Moved' }[] }
 export const NEWS: News[] = [
+  { version: '0.1.56', items: [
+    { title: 'Relays', line: 'The marks in the plot keep their place while it scrolls.' },
+  ] },
   { version: '0.1.55', items: [
     { title: 'Plot', line: 'Fine lines instead of blocks when zoomed in.' },
     { title: 'Display', line: 'The frame of the knob goes away after 5 s. Turn or push to see it.' },

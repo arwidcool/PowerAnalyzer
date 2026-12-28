@@ -103,27 +103,31 @@ void supplyTrip(const char *why)
     supplySay(why);
 }
 
-PA_COLD void pumpSay(uint32_t mv)
+PA_COLD void pumpSay(uint32_t mv, uint32_t out, uint32_t age)
 {
     Fault::raise(FAULT_PUMP, (uint16_t)mv, faultRuntimeSeverity(FAULT_PUMP));
-    char a[12];
-    Debug::printf("\r\n  CHARGE PUMP LOW: %s V. K1 open, EN_COS low, VSET 0\r\n", Debug::fixed(a, sizeof(a), (int32_t)mv, 3));
+    char a[12], b[12];
+    Debug::printf("\r\n  CHARGE PUMP LOW: %s V at OUT+ %s V, %lu ms ago. K1 open, EN_COS low, VSET 0\r\n", Debug::fixed(a, sizeof(a), (int32_t)mv, 3),
+                  Debug::fixed(b, sizeof(b), (int32_t)out, 3), (unsigned long)age);
 }
 
-/* The range FETs lose their gate drive with the pump: the load would run through the 200 R shunt (hazard 1). */
+/* The range FETs lose their gate drive with the pump: the load would run through the 200 R shunt (hazard 1).
+ * The pump and OUT+ of the same moment, and CFG_PUMP_LOW_MS between two measurements. Before, a reading from OUT+ 9.4 V was held against 14.9 V
+ * in a start, and two passes were enough: output off with the pump right, 1 of 40 [V] 12-28. */
 void pumpWatch(uint32_t now)
 {
-    uint32_t mv = 0u, out;
+    uint32_t mv = 0u;
     bool     sat = false;
     const bool on   = SourceEnable::cosOn() && !ChargePump::testMode();
     const bool have = on && PumpMon::mv(mv, sat, CFG_PUMP_VMON_MAX_AGE_MS);
-    const bool low  = on && (!have || (!sat && Ovp::outMv(out, CFG_PUMP_VMON_MAX_AGE_MS) && mv < out + CFG_PUMP_K1_MIN_MV));
-    if (!s_pumpLow.update(now, low, CFG_PUMP_LOW_MS)) {
+    const uint32_t out = PumpMon::outThen(), at = PumpMon::atMs();
+    const bool low  = on && (!have || (!sat && mv < out + CFG_PUMP_K1_MIN_MV));
+    if (!s_pumpLow.update(have ? at : now, low, CFG_PUMP_LOW_MS)) {
         return;
     }
     s_pumpLow.run = false;
     safeOrder();
-    pumpSay(mv);
+    pumpSay(mv, out, now - at);
 }
 
 void onVin(bool ok, uint8_t, uint16_t code, void *)

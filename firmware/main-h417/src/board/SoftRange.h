@@ -112,7 +112,7 @@ public:
      * -12.5 uA, MID nothing under -1.25 mA. Down: one range finer. Free: the normal rule again. */
     /* again: LOW was tried and read at its lower end. 47 uF or more on a little charge take uA back for a second: every try
      * pulled OUT+ down by 10 mV, 40 times [V] 26.875. A mean 8 times as long, against a floor LOW surely reads. */
-    Held held(const uint16_t w[4], bool second, const Lim &l, bool ramp, bool again = false, uint16_t sure = 0u)
+    Held held(const uint16_t w[4], bool second, const Lim &l, bool ramp, bool again = false, uint16_t sure = 0u, uint32_t longer = CFG_BACK_LONG)
     {
         const uint16_t a = w[second ? 2 : 0], b = w[second ? 3 : 1];
         if (a == 0u || b == 0u) {
@@ -120,8 +120,16 @@ public:
         }
         m_sum += (uint32_t)a + b;
         m_rem = (uint32_t)(((uint64_t)m_rem * CFG_SOFT_DECAY_Q16) >> 16);
-        const uint32_t halves = again ? CFG_BACK_LONG * CFG_SOFT_SLOW_HALVES : CFG_MOVE_HALVES;
-        if (++m_n < halves) {
+        const uint32_t halves = again ? longer * CFG_SOFT_SLOW_HALVES : CFG_MOVE_HALVES;
+        ++m_n;
+        if (again && m_new && longer >= CFG_BACK_LONG) {   /* the change's own pulse is not the capacitor: in the first mean it was +9 uA, LOW came too early and was thrown out [V] 12-28 */
+            if (m_n >= CFG_BACK_KICK_HALVES) {
+                m_new = false;
+                m_n = m_sum = 0u;
+            }
+            return Held::Stay;
+        }
+        if (m_n < halves) {
             return Held::Stay;
         }
         const uint32_t sum = m_sum;
@@ -177,10 +185,12 @@ private:
         m_n = m_sum = m_cs = m_cn = 0u;
         m_age  = 0u;
         m_last = 0u;
+        m_new  = true;
     }
 
     uint32_t m_rem = 0u, m_sum = 0u, m_n = 0u;
     uint8_t  m_age = 0u, m_skip = 0u;   /* m_skip: halves not judged, the change's own transient */
+    bool     m_new  = true;             /* no mean made since the range change */
     bool     m_kick = false;            /* the trip just taken went into HIGH */
     uint16_t m_last = 0u;               /* mean of the last whole window in this range */
     uint32_t m_cs = 0u, m_cn = 0u, m_w = 0u;

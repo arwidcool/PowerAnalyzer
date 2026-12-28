@@ -273,11 +273,21 @@ PA_COLD FW_ONCE void prog(uint32_t addr, const void *from) { s_bad = !s_p.progra
         prog((addr), (from));                                  \
         PT_YIELD(s_pt);                                        \
     } while (0)
-#define ERASE(addr)                                            \
-    do {                                                       \
-        s_bad = !s_p.erase(addr);                              \
-        PT_YIELD(s_pt);                                        \
-    } while (0)
+/* One erase, in a pass of its own, and only while the display core says it is out of the flash. true in the pass after it */
+bool s_erased;
+PA_COLD bool eraseStep(uint32_t addr)
+{
+    if (s_erased) {
+        s_erased = false;
+        return true;
+    }
+    if (s_p.still == nullptr || s_p.still()) {
+        s_bad    = !s_p.erase(addr);
+        s_erased = true;
+    }
+    return false;
+}
+#define ERASE(addr) PT_WAIT(s_pt, eraseStep(addr))
 
 /* FWPANEL.FLG: what the panel gets once this is over */
 PA_COLD bool writeFlag()
@@ -628,7 +638,7 @@ PA_COLD void run(Job j)
 {
     s_job  = j;
     s_pt.pc = 0u;
-    s_op = s_sum = s_held = false;
+    s_op = s_sum = s_held = s_erased = false;
     s_err[0] = '\0';
 }
 

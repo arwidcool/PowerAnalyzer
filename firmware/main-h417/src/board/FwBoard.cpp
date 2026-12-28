@@ -42,6 +42,14 @@ static_assert(CFG_WDG_STALE_MS >= 3u * 10u && CFG_WDG_IWDG_MIN_MS > 30u, "one fl
  * and the next one overruns it (seen on the unit 12-26: "Flash error" in the first sectors). WCH's driver fences here too, on V5F only. */
 inline void out() { __asm volatile("fence" : : : "memory"); }
 
+}  // namespace
+/* Where a flash step stands: address | 1 erase, 2 program; + 0x80000000 once the flash is ready again. Kept over a reset (board/Watchdog) */
+extern "C" {
+__attribute__((section(".dtcmkeep"))) uint32_t pa_flash_op;
+__attribute__((section(".dtcmkeep"))) uint32_t pa_flash_word;
+}
+namespace {
+
 uint32_t s_badAt, s_badSt, s_badIs, s_badWant;   /* the last page or sector that was not taken, for 'fw' */
 
 /* In ITCM, interrupts on. 20 us between two looks, so the register is not hammered. */
@@ -71,6 +79,8 @@ PA_HOT __attribute__((noinline)) bool flashOp(uint32_t addr, const uint32_t *pag
         FLASH->MODEKEYR = 0x45670123u;
         FLASH->MODEKEYR = 0xCDEF89ABu;
     }
+    pa_flash_word = 0xFFFFu;
+    pa_flash_op   = addr | (page == nullptr ? 1u : 2u);
     if (!ready(kBsy)) {
         return false;
     }
@@ -87,6 +97,7 @@ PA_HOT __attribute__((noinline)) bool flashOp(uint32_t addr, const uint32_t *pag
         out();
         ok = ready(kBsy | kWrBsy);
         for (uint32_t i = 0; i < BOOT_PAGE_BYTES / 4u && ok; i++) {
+            pa_flash_word = i;
             ((volatile uint32_t *)(kFlash + addr))[i] = page[i];
             out();
             ok = ready(kWrBsy);
@@ -98,6 +109,7 @@ PA_HOT __attribute__((noinline)) bool flashOp(uint32_t addr, const uint32_t *pag
     s_badSt = FLASH->STATR;
     FLASH->CTLR &= ~(kPer | kFtpg);
     out();
+    pa_flash_op |= 0x80000000u;
     return ok;
 }
 
