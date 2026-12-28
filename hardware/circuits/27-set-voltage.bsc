@@ -1,0 +1,580 @@
+{
+ "bsc": 1,
+ "name": "Set voltage: 16-bit converter to output",
+ "category": "PowerAnalyzer",
+ "description": "The processor sends the set voltage as three bytes over a serial bus. The converter turns 65,536 steps into 0 to 2.5 V, the output stage multiplies by 6.24. One step is 0.24 mV at the output. The processor walks in small steps, so the output never jumps. Try: another target or a faster ramp in the Code tab, a different divider.",
+ "parts": [
+  {
+   "id": "U19",
+   "type": "mcu",
+   "pins": [
+    [
+     8,
+     8
+    ],
+    [
+     8,
+     20
+    ],
+    [
+     12,
+     12
+    ],
+    [
+     12,
+     14
+    ],
+    [
+     4,
+     14
+    ],
+    [
+     12,
+     16
+    ]
+   ],
+   "p": {
+    "code": "// Walks the set voltage to the target and sends it to the 16-bit converter.\nbus DAC spi SCK MOSI MISO SYNC 1MHz\nconst TARGET = 5.0                // volts at the output\nconst FULL = 15.589               // output at full scale\nlet volt = 0\nlet up = 1\nevery(100us) {\n  if (up == 1) { volt = min(volt + 0.07, TARGET) } else { volt = max(volt - 0.07, 0) }\n  if (time % 0.02 < 0.01) { up = 1 } else { up = 0 }\n  let code = round(volt / FULL * 65536)\n  send DAC 0x00 floor(code / 256) floor(code % 256)\n}",
+    "vdd": 3.3
+   },
+   "variant": "generic"
+  },
+  {
+   "id": "U39",
+   "type": "mcu",
+   "pins": [
+    [
+     32,
+     8
+    ],
+    [
+     32,
+     20
+    ],
+    [
+     28,
+     12
+    ],
+    [
+     28,
+     14
+    ],
+    [
+     28,
+     16
+    ],
+    [
+     36,
+     14
+    ]
+   ],
+   "p": {
+    "code": "// DAC8551: shifts 24 bits in, updates the output when SYNC goes high.\npin SCLK in\npin DIN in\npin SYNC in\npin VOUT dac bits 16\nlet word = 0\non(SYNC, FALLING) { word = 0 }\non(SCLK, RISING) { word = (word * 2 + digitalRead(DIN)) % 65536 }\non(SYNC, RISING) { dac(VOUT, word / 65536 * 2.5) }",
+    "vdd": 2.5,
+    "rdac": 1
+   },
+   "variant": "generic"
+  },
+  {
+   "id": "GND1",
+   "type": "gnd",
+   "pins": [
+    [
+     8,
+     20
+    ]
+   ],
+   "p": {}
+  },
+  {
+   "id": "GND2",
+   "type": "gnd",
+   "pins": [
+    [
+     32,
+     20
+    ]
+   ],
+   "p": {}
+  },
+  {
+   "id": "GND3",
+   "type": "gnd",
+   "pins": [
+    [
+     4,
+     16
+    ]
+   ],
+   "p": {}
+  },
+  {
+   "id": "R153",
+   "type": "res",
+   "pins": [
+    [
+     22,
+     18
+    ],
+    [
+     22,
+     22
+    ]
+   ],
+   "p": {
+    "r": 100000.0
+   }
+  },
+  {
+   "id": "Hold",
+   "type": "res",
+   "pins": [
+    [
+     16,
+     18
+    ],
+    [
+     16,
+     22
+    ]
+   ],
+   "p": {
+    "r": 100000.0
+   }
+  },
+  {
+   "id": "GND4",
+   "type": "gnd",
+   "pins": [
+    [
+     16,
+     22
+    ]
+   ],
+   "p": {}
+  },
+  {
+   "id": "OutputStage",
+   "type": "opamp",
+   "pins": [
+    [
+     51,
+     14
+    ],
+    [
+     51,
+     12
+    ],
+    [
+     57,
+     13
+    ],
+    [
+     54,
+     11
+    ],
+    [
+     54,
+     15
+    ]
+   ],
+   "p": {
+    "gain": 1000000.0,
+    "gbw": 200000.0,
+    "slew": 1000000.0,
+    "rout": 1
+   },
+   "variant": "5pin"
+  },
+  {
+   "id": "GND5",
+   "type": "gnd",
+   "pins": [
+    [
+     54,
+     15
+    ]
+   ],
+   "p": {}
+  },
+  {
+   "id": "R45",
+   "type": "res",
+   "pins": [
+    [
+     58,
+     6
+    ],
+    [
+     62,
+     6
+    ]
+   ],
+   "p": {
+    "r": 1000000.0
+   }
+  },
+  {
+   "id": "R50",
+   "type": "res",
+   "pins": [
+    [
+     44,
+     6
+    ],
+    [
+     44,
+     10
+    ]
+   ],
+   "p": {
+    "r": 191000
+   }
+  },
+  {
+   "id": "GND6",
+   "type": "gnd",
+   "pins": [
+    [
+     44,
+     10
+    ]
+   ],
+   "p": {}
+  }
+ ],
+ "wires": [
+  [
+   4,
+   14,
+   4,
+   16
+  ],
+  [
+   12,
+   12,
+   18,
+   12
+  ],
+  [
+   12,
+   14,
+   16,
+   14
+  ],
+  [
+   12,
+   16,
+   22,
+   16
+  ],
+  [
+   16,
+   14,
+   16,
+   18
+  ],
+  [
+   16,
+   14,
+   28,
+   14
+  ],
+  [
+   18,
+   12,
+   28,
+   12
+  ],
+  [
+   22,
+   16,
+   22,
+   18
+  ],
+  [
+   22,
+   16,
+   24,
+   16
+  ],
+  [
+   22,
+   22,
+   22,
+   23
+  ],
+  [
+   24,
+   16,
+   28,
+   16
+  ],
+  [
+   36,
+   14,
+   42,
+   14
+  ],
+  [
+   42,
+   14,
+   51,
+   14
+  ],
+  [
+   44,
+   6,
+   50,
+   6
+  ],
+  [
+   50,
+   6,
+   50,
+   12
+  ],
+  [
+   50,
+   6,
+   58,
+   6
+  ],
+  [
+   50,
+   12,
+   51,
+   12
+  ],
+  [
+   57,
+   13,
+   66,
+   13
+  ],
+  [
+   62,
+   6,
+   66,
+   6
+  ],
+  [
+   66,
+   6,
+   66,
+   13
+  ],
+  [
+   66,
+   13,
+   72,
+   13
+  ]
+ ],
+ "labels": [
+  {
+   "name": "SCK",
+   "at": [
+    18,
+    12
+   ]
+  },
+  {
+   "name": "DAC_SYNCH",
+   "at": [
+    24,
+    16
+   ]
+  },
+  {
+   "name": "VSET",
+   "at": [
+    42,
+    14
+   ]
+  },
+  {
+   "name": "OUT+",
+   "at": [
+    72,
+    13
+   ]
+  },
+  {
+   "name": "VSENSE",
+   "at": [
+    50,
+    6
+   ]
+  }
+ ],
+ "probes": [
+  {
+   "label": "Output voltage",
+   "kind": "v",
+   "at": [
+    66,
+    13
+   ],
+   "scope": 0,
+   "color": "#FF6B00"
+  },
+  {
+   "label": "Set voltage",
+   "kind": "v",
+   "at": [
+    42,
+    14
+   ],
+   "scope": 0,
+   "color": "#3DA5FF"
+  },
+  {
+   "label": "Clock",
+   "kind": "v",
+   "at": [
+    18,
+    12
+   ],
+   "scope": 1,
+   "color": "#C9A227"
+  }
+ ],
+ "power": [
+  {
+   "net": "+3.3V",
+   "at": [
+    8,
+    8
+   ],
+   "style": "bar",
+   "v": 3.3
+  },
+  {
+   "net": "+2.5_VREF",
+   "at": [
+    32,
+    8
+   ],
+   "style": "bar",
+   "v": 2.5
+  },
+  {
+   "net": "+3.3V",
+   "at": [
+    22,
+    23
+   ],
+   "style": "bar",
+   "rot": 2,
+   "v": 3.3
+  },
+  {
+   "net": "VPRE",
+   "at": [
+    54,
+    11
+   ],
+   "style": "bar",
+   "v": 16
+  }
+ ],
+ "graphics": [
+  {
+   "kind": "text",
+   "at": [
+    0,
+    -7
+   ],
+   "text": "Set voltage: 16-bit converter to output",
+   "size": 2,
+   "explain": true
+  },
+  {
+   "kind": "text",
+   "at": [
+    0,
+    -5
+   ],
+   "text": "Watch: the bytes run on the bus, the output walks to 5 V and back at 0.7 V per millisecond.",
+   "size": 1
+  },
+  {
+   "kind": "text",
+   "at": [
+    0,
+    -1
+   ],
+   "text": "Processor",
+   "size": 1.3,
+   "color": "#FF6B00"
+  },
+  {
+   "kind": "text",
+   "at": [
+    0,
+    0.6000000000000001
+   ],
+   "text": "A step every 0.1 ms",
+   "size": 0.9
+  },
+  {
+   "kind": "text",
+   "at": [
+    24,
+    -1
+   ],
+   "text": "Set-voltage converter",
+   "size": 1.3,
+   "color": "#FF6B00"
+  },
+  {
+   "kind": "text",
+   "at": [
+    24,
+    0.6000000000000001
+   ],
+   "text": "16 bit, 2.5 V full scale",
+   "size": 0.9
+  },
+  {
+   "kind": "text",
+   "at": [
+    54,
+    -1
+   ],
+   "text": "Output stage",
+   "size": 1.3,
+   "color": "#FF6B00"
+  },
+  {
+   "kind": "text",
+   "at": [
+    54,
+    0.6000000000000001
+   ],
+   "text": "Times 6.24, set by R45 and R50",
+   "size": 0.9
+  },
+  {
+   "kind": "text",
+   "at": [
+    0,
+    29
+   ],
+   "text": "Stand-in: U19 and U39 as small programs, output stage as one op-amp, Hold keeps the idle data line low",
+   "size": 0.9
+  }
+ ],
+ "sim": {
+  "dt": 4e-07,
+  "speed": 0.0015,
+  "vRange": 6,
+  "window": 0.02,
+  "simulate": {
+   "stop": 0.02,
+   "maxStep": 5e-07,
+   "method": "gear"
+  }
+ }
+}

@@ -1,0 +1,781 @@
+{
+ "bsc": 1,
+ "name": "Case temperature: sensor, buffer, protection",
+ "category": "PowerAnalyzer",
+ "description": "A thermistor and a resistor share 3.3 V, so the converter reading does not depend on the exact supply. A buffer drives the converter input. The op-amp runs on 5 V but the converter takes 3.3 V only, so a diode and 1 kΩ hold the pin. Try: another temperature at a sensor (t_amb), or remove both sensors as if the cable were off.",
+ "parts": [
+  {
+   "id": "R38",
+   "type": "res",
+   "pins": [
+    [
+     26,
+     20
+    ],
+    [
+     26,
+     24
+    ]
+   ],
+   "p": {
+    "r": 10000.0
+   }
+  },
+  {
+   "id": "C27",
+   "type": "cap",
+   "pins": [
+    [
+     42,
+     32
+    ],
+    [
+     42,
+     36
+    ]
+   ],
+   "p": {
+    "c": 1e-07
+   }
+  },
+  {
+   "id": "GND1",
+   "type": "gnd",
+   "pins": [
+    [
+     42,
+     38
+    ]
+   ],
+   "p": {}
+  },
+  {
+   "id": "SwitchCold",
+   "type": "vswitch",
+   "pins": [
+    [
+     12,
+     32
+    ],
+    [
+     12,
+     36
+    ],
+    [
+     10,
+     33
+    ],
+    [
+     10,
+     35
+    ]
+   ],
+   "p": {
+    "von": 2,
+    "voff": 1,
+    "ron": 1,
+    "roff": 1000000000.0
+   }
+  },
+  {
+   "id": "SwitchWarm",
+   "type": "vswitch",
+   "pins": [
+    [
+     22,
+     36
+    ],
+    [
+     22,
+     32
+    ],
+    [
+     24,
+     35
+    ],
+    [
+     24,
+     33
+    ]
+   ],
+   "p": {
+    "von": 2,
+    "voff": 1,
+    "ron": 1,
+    "roff": 1000000000.0
+   }
+  },
+  {
+   "id": "Cold",
+   "type": "ntc",
+   "pins": [
+    [
+     12,
+     38
+    ],
+    [
+     12,
+     42
+    ]
+   ],
+   "p": {
+    "r25": 10000.0,
+    "beta": 3950,
+    "t_amb": 25
+   },
+   "variant": "sensor"
+  },
+  {
+   "id": "GND2",
+   "type": "gnd",
+   "pins": [
+    [
+     12,
+     42
+    ]
+   ],
+   "p": {}
+  },
+  {
+   "id": "Warm",
+   "type": "ntc",
+   "pins": [
+    [
+     22,
+     38
+    ],
+    [
+     22,
+     42
+    ]
+   ],
+   "p": {
+    "r25": 10000.0,
+    "beta": 3950,
+    "t_amb": 60
+   },
+   "variant": "sensor"
+  },
+  {
+   "id": "GND3",
+   "type": "gnd",
+   "pins": [
+    [
+     22,
+     42
+    ]
+   ],
+   "p": {}
+  },
+  {
+   "id": "TimeCold",
+   "type": "vpulse",
+   "pins": [
+    [
+     6,
+     38
+    ],
+    [
+     6,
+     42
+    ]
+   ],
+   "p": {
+    "v1": 0,
+    "v2": 3.3,
+    "rise": 1e-05,
+    "fall": 1e-05,
+    "width": 0.05,
+    "period": 0.1
+   }
+  },
+  {
+   "id": "GND4",
+   "type": "gnd",
+   "pins": [
+    [
+     6,
+     42
+    ]
+   ],
+   "p": {}
+  },
+  {
+   "id": "GND5",
+   "type": "gnd",
+   "pins": [
+    [
+     10,
+     35
+    ]
+   ],
+   "p": {}
+  },
+  {
+   "id": "TimeWarm",
+   "type": "vpulse",
+   "pins": [
+    [
+     30,
+     38
+    ],
+    [
+     30,
+     42
+    ]
+   ],
+   "p": {
+    "v1": 0,
+    "v2": 3.3,
+    "rise": 1e-05,
+    "fall": 1e-05,
+    "width": 0.05,
+    "period": 0.1,
+    "delay": 0.05
+   }
+  },
+  {
+   "id": "GND6",
+   "type": "gnd",
+   "pins": [
+    [
+     30,
+     42
+    ]
+   ],
+   "p": {}
+  },
+  {
+   "id": "GND7",
+   "type": "gnd",
+   "pins": [
+    [
+     27,
+     33
+    ]
+   ],
+   "p": {}
+  },
+  {
+   "id": "U6B",
+   "type": "opamp",
+   "pins": [
+    [
+     59,
+     30
+    ],
+    [
+     59,
+     28
+    ],
+    [
+     65,
+     29
+    ],
+    [
+     62,
+     27
+    ],
+    [
+     62,
+     31
+    ]
+   ],
+   "p": {
+    "gain": 1973960,
+    "iq": 0.000538,
+    "rail": 0,
+    "rout": 117.201,
+    "vos": 0.000317742,
+    "gbw": 9600230,
+    "slew": 4538140,
+    "fp2": 2846610000,
+    "fz2": -32061300,
+    "model": "TLV9064",
+    "modelId": "71cda74042ccfdef",
+    "lib": "audit/opamp/TLV9064.lib",
+    "libSource": "rawfix",
+    "pinmap": [
+     0,
+     1,
+     4,
+     2,
+     3
+    ]
+   },
+   "variant": "5pin"
+  },
+  {
+   "id": "GND8",
+   "type": "gnd",
+   "pins": [
+    [
+     62,
+     31
+    ]
+   ],
+   "p": {}
+  },
+  {
+   "id": "R39",
+   "type": "res",
+   "pins": [
+    [
+     72,
+     29
+    ],
+    [
+     76,
+     29
+    ]
+   ],
+   "p": {
+    "r": 1000
+   }
+  },
+  {
+   "id": "D3",
+   "type": "diode",
+   "pins": [
+    [
+     84,
+     27
+    ],
+    [
+     84,
+     23
+    ]
+   ],
+   "p": {
+    "bv": 56,
+    "cjo": 1.91e-11,
+    "cjp": 1e-10,
+    "eg": 0.608406,
+    "fc": 0.5,
+    "ibv": 5e-05,
+    "ikf": 0.00263619,
+    "is": 2.20391e-11,
+    "isr": 5.61454e-08,
+    "jsw": 1e-18,
+    "m": 0.293337,
+    "mjsw": 0.5,
+    "n": 0.575954,
+    "nr": 1.22776,
+    "php": 0.8,
+    "rs": 0.958746,
+    "tnom": 27,
+    "trs": 4.67485e-05,
+    "trs2": 7.94082e-05,
+    "tt": 1.12824e-07,
+    "vj": 0.230474,
+    "xti": 3.95129,
+    "model": "BAT54",
+    "modelId": "2ed50b56dd5324e4",
+    "lib": "smc-diodes/BAT54.txt",
+    "libSource": "raw"
+   },
+   "variant": "schottky"
+  },
+  {
+   "id": "C26",
+   "type": "cap",
+   "pins": [
+    [
+     84,
+     31
+    ],
+    [
+     84,
+     35
+    ]
+   ],
+   "p": {
+    "c": 1e-08
+   }
+  },
+  {
+   "id": "GND9",
+   "type": "gnd",
+   "pins": [
+    [
+     84,
+     37
+    ]
+   ],
+   "p": {}
+  }
+ ],
+ "wires": [
+  [
+   6,
+   33,
+   6,
+   38
+  ],
+  [
+   6,
+   33,
+   10,
+   33
+  ],
+  [
+   12,
+   30,
+   12,
+   32
+  ],
+  [
+   12,
+   30,
+   22,
+   30
+  ],
+  [
+   12,
+   36,
+   12,
+   38
+  ],
+  [
+   22,
+   30,
+   22,
+   32
+  ],
+  [
+   22,
+   30,
+   26,
+   30
+  ],
+  [
+   22,
+   36,
+   22,
+   38
+  ],
+  [
+   24,
+   33,
+   27,
+   33
+  ],
+  [
+   24,
+   35,
+   30,
+   35
+  ],
+  [
+   26,
+   16,
+   26,
+   18
+  ],
+  [
+   26,
+   18,
+   26,
+   20
+  ],
+  [
+   26,
+   24,
+   26,
+   26
+  ],
+  [
+   26,
+   26,
+   26,
+   30
+  ],
+  [
+   26,
+   30,
+   34,
+   30
+  ],
+  [
+   30,
+   35,
+   30,
+   38
+  ],
+  [
+   34,
+   30,
+   40,
+   30
+  ],
+  [
+   40,
+   30,
+   42,
+   30
+  ],
+  [
+   42,
+   30,
+   42,
+   32
+  ],
+  [
+   42,
+   30,
+   52,
+   30
+  ],
+  [
+   42,
+   36,
+   42,
+   38
+  ],
+  [
+   52,
+   30,
+   59,
+   30
+  ],
+  [
+   54,
+   18,
+   54,
+   28
+  ],
+  [
+   54,
+   18,
+   68,
+   18
+  ],
+  [
+   54,
+   28,
+   59,
+   28
+  ],
+  [
+   65,
+   29,
+   68,
+   29
+  ],
+  [
+   68,
+   18,
+   68,
+   29
+  ],
+  [
+   68,
+   29,
+   72,
+   29
+  ],
+  [
+   76,
+   29,
+   78,
+   29
+  ],
+  [
+   78,
+   29,
+   84,
+   29
+  ],
+  [
+   84,
+   20,
+   84,
+   21
+  ],
+  [
+   84,
+   21,
+   84,
+   23
+  ],
+  [
+   84,
+   27,
+   84,
+   29
+  ],
+  [
+   84,
+   29,
+   84,
+   31
+  ],
+  [
+   84,
+   29,
+   90,
+   29
+  ],
+  [
+   84,
+   35,
+   84,
+   37
+  ]
+ ],
+ "labels": [
+  {
+   "name": "NTC_BIAS",
+   "at": [
+    34,
+    30
+   ]
+  },
+  {
+   "name": "NTC",
+   "at": [
+    90,
+    29
+   ]
+  }
+ ],
+ "probes": [
+  {
+   "label": "Sensor voltage",
+   "kind": "v",
+   "at": [
+    42,
+    30
+   ],
+   "scope": 0,
+   "color": "#3DA5FF"
+  },
+  {
+   "label": "To the converter",
+   "kind": "v",
+   "at": [
+    84,
+    29
+   ],
+   "scope": 0,
+   "color": "#FF6B00"
+  }
+ ],
+ "power": [
+  {
+   "net": "+3.3V",
+   "at": [
+    26,
+    16
+   ],
+   "style": "bar",
+   "v": 3.3
+  },
+  {
+   "net": "+5V",
+   "at": [
+    62,
+    27
+   ],
+   "style": "bar",
+   "v": 5
+  },
+  {
+   "net": "+3.3V",
+   "at": [
+    84,
+    20
+   ],
+   "style": "bar"
+  }
+ ],
+ "graphics": [
+  {
+   "kind": "text",
+   "at": [
+    2,
+    3
+   ],
+   "text": "Case temperature: sensor, buffer, protection",
+   "size": 2,
+   "explain": true
+  },
+  {
+   "kind": "text",
+   "at": [
+    2,
+    5
+   ],
+   "text": "Watch: the case warms from 25 to 60 °C and back. 25 °C give half of 3.3 V.",
+   "size": 1
+  },
+  {
+   "kind": "text",
+   "at": [
+    2,
+    9
+   ],
+   "text": "Sensor",
+   "size": 1.3,
+   "color": "#FF6B00"
+  },
+  {
+   "kind": "text",
+   "at": [
+    2,
+    10.599999999999994
+   ],
+   "text": "10 kΩ at 25 °C",
+   "size": 0.9
+  },
+  {
+   "kind": "text",
+   "at": [
+    52,
+    9
+   ],
+   "text": "Buffer",
+   "size": 1.3,
+   "color": "#FF6B00"
+  },
+  {
+   "kind": "text",
+   "at": [
+    78,
+    9
+   ],
+   "text": "Protection",
+   "size": 1.3,
+   "color": "#FF6B00"
+  },
+  {
+   "kind": "text",
+   "at": [
+    78,
+    10.599999999999994
+   ],
+   "text": "Holds the pin under 3.6 V",
+   "size": 0.9
+  },
+  {
+   "kind": "text",
+   "at": [
+    2,
+    47
+   ],
+   "text": "Stand-in: two sensors that take turns, for a case that warms up",
+   "size": 0.9
+  }
+ ],
+ "sim": {
+  "dt": 1e-05,
+  "speed": 0.02,
+  "vRange": 5,
+  "window": 0.2,
+  "simulate": {
+   "stop": 0.2,
+   "maxStep": 2e-05,
+   "method": "gear"
+  }
+ }
+}

@@ -1,0 +1,887 @@
+{
+ "bsc": 1,
+ "name": "Converter input: two channels, one capacitor",
+ "category": "PowerAnalyzer",
+ "description": "One converter reads all channels in turn, a million times a second. Each time its 35 pF sampling capacitor still holds the last channel. The 1 nF at the input gives it the charge at once, then the buffer refills the 1 nF until the next turn. Each window is open for 0.33 µs. Try: remove the 1 nF, or make the 22 Ω resistor 1 kΩ.",
+ "parts": [
+  {
+   "id": "Voltage",
+   "type": "vdc",
+   "pins": [
+    [
+     12,
+     27
+    ],
+    [
+     12,
+     31
+    ]
+   ],
+   "p": {
+    "v": 2.31
+   }
+  },
+  {
+   "id": "GND1",
+   "type": "gnd",
+   "pins": [
+    [
+     12,
+     31
+    ]
+   ],
+   "p": {}
+  },
+  {
+   "id": "U42",
+   "type": "opamp",
+   "pins": [
+    [
+     23,
+     25
+    ],
+    [
+     23,
+     23
+    ],
+    [
+     29,
+     24
+    ],
+    [
+     26,
+     22
+    ],
+    [
+     26,
+     26
+    ]
+   ],
+   "p": {
+    "gain": 1973960,
+    "iq": 0.000538,
+    "rail": 0,
+    "rout": 117.201,
+    "vos": 0.000317742,
+    "gbw": 9600230,
+    "slew": 4538140,
+    "fp2": 2846610000,
+    "fz2": -32061300,
+    "model": "TLV9061",
+    "modelId": "d65025afa3dd6fa9",
+    "lib": "audit/opamp/TLV9061.lib",
+    "libSource": "rawfix",
+    "pinmap": [
+     0,
+     1,
+     4,
+     2,
+     3
+    ]
+   },
+   "variant": "5pin"
+  },
+  {
+   "id": "GND2",
+   "type": "gnd",
+   "pins": [
+    [
+     26,
+     26
+    ]
+   ],
+   "p": {}
+  },
+  {
+   "id": "R160",
+   "type": "res",
+   "pins": [
+    [
+     36,
+     24
+    ],
+    [
+     40,
+     24
+    ]
+   ],
+   "p": {
+    "r": 22
+   }
+  },
+  {
+   "id": "C131",
+   "type": "cap",
+   "pins": [
+    [
+     44,
+     26
+    ],
+    [
+     44,
+     30
+    ]
+   ],
+   "p": {
+    "c": 1e-09
+   }
+  },
+  {
+   "id": "GND3",
+   "type": "gnd",
+   "pins": [
+    [
+     44,
+     32
+    ]
+   ],
+   "p": {}
+  },
+  {
+   "id": "SwitchV",
+   "type": "vswitch",
+   "pins": [
+    [
+     58,
+     24
+    ],
+    [
+     62,
+     24
+    ],
+    [
+     59,
+     26
+    ],
+    [
+     61,
+     26
+    ]
+   ],
+   "p": {
+    "von": 2,
+    "voff": 1,
+    "ron": 1,
+    "roff": 10000000000.0
+   }
+  },
+  {
+   "id": "WindowV",
+   "type": "vpulse",
+   "pins": [
+    [
+     56,
+     30
+    ],
+    [
+     56,
+     34
+    ]
+   ],
+   "p": {
+    "v1": 0,
+    "v2": 3.3,
+    "rise": 2e-09,
+    "fall": 2e-09,
+    "delay": 1e-07,
+    "width": 3.32e-07,
+    "period": 2e-06
+   }
+  },
+  {
+   "id": "GND4",
+   "type": "gnd",
+   "pins": [
+    [
+     56,
+     34
+    ]
+   ],
+   "p": {}
+  },
+  {
+   "id": "GND5",
+   "type": "gnd",
+   "pins": [
+    [
+     61,
+     28
+    ]
+   ],
+   "p": {}
+  },
+  {
+   "id": "Current",
+   "type": "vdc",
+   "pins": [
+    [
+     12,
+     55
+    ],
+    [
+     12,
+     59
+    ]
+   ],
+   "p": {
+    "v": 0.05
+   }
+  },
+  {
+   "id": "GND6",
+   "type": "gnd",
+   "pins": [
+    [
+     12,
+     59
+    ]
+   ],
+   "p": {}
+  },
+  {
+   "id": "U29",
+   "type": "opamp",
+   "pins": [
+    [
+     23,
+     53
+    ],
+    [
+     23,
+     51
+    ],
+    [
+     29,
+     52
+    ],
+    [
+     26,
+     50
+    ],
+    [
+     26,
+     54
+    ]
+   ],
+   "p": {
+    "gain": 1973960,
+    "iq": 0.000538,
+    "rail": 0,
+    "rout": 117.201,
+    "vos": 0.000317742,
+    "gbw": 9600230,
+    "slew": 4538140,
+    "fp2": 2846610000,
+    "fz2": -32061300,
+    "model": "TLV9061",
+    "modelId": "d65025afa3dd6fa9",
+    "lib": "audit/opamp/TLV9061.lib",
+    "libSource": "rawfix",
+    "pinmap": [
+     0,
+     1,
+     4,
+     2,
+     3
+    ]
+   },
+   "variant": "5pin"
+  },
+  {
+   "id": "GND7",
+   "type": "gnd",
+   "pins": [
+    [
+     26,
+     54
+    ]
+   ],
+   "p": {}
+  },
+  {
+   "id": "R156",
+   "type": "res",
+   "pins": [
+    [
+     36,
+     52
+    ],
+    [
+     40,
+     52
+    ]
+   ],
+   "p": {
+    "r": 22
+   }
+  },
+  {
+   "id": "C128",
+   "type": "cap",
+   "pins": [
+    [
+     44,
+     54
+    ],
+    [
+     44,
+     58
+    ]
+   ],
+   "p": {
+    "c": 1e-09
+   }
+  },
+  {
+   "id": "GND8",
+   "type": "gnd",
+   "pins": [
+    [
+     44,
+     60
+    ]
+   ],
+   "p": {}
+  },
+  {
+   "id": "SwitchI",
+   "type": "vswitch",
+   "pins": [
+    [
+     58,
+     52
+    ],
+    [
+     62,
+     52
+    ],
+    [
+     59,
+     54
+    ],
+    [
+     61,
+     54
+    ]
+   ],
+   "p": {
+    "von": 2,
+    "voff": 1,
+    "ron": 1,
+    "roff": 10000000000.0
+   }
+  },
+  {
+   "id": "WindowI",
+   "type": "vpulse",
+   "pins": [
+    [
+     56,
+     58
+    ],
+    [
+     56,
+     62
+    ]
+   ],
+   "p": {
+    "v1": 0,
+    "v2": 3.3,
+    "rise": 2e-09,
+    "fall": 2e-09,
+    "delay": 1.1e-06,
+    "width": 3.32e-07,
+    "period": 2e-06
+   }
+  },
+  {
+   "id": "GND9",
+   "type": "gnd",
+   "pins": [
+    [
+     56,
+     62
+    ]
+   ],
+   "p": {}
+  },
+  {
+   "id": "GND10",
+   "type": "gnd",
+   "pins": [
+    [
+     61,
+     56
+    ]
+   ],
+   "p": {}
+  },
+  {
+   "id": "Rin",
+   "type": "res",
+   "pins": [
+    [
+     70,
+     38
+    ],
+    [
+     74,
+     38
+    ]
+   ],
+   "p": {
+    "r": 325
+   }
+  },
+  {
+   "id": "Csample",
+   "type": "cap",
+   "pins": [
+    [
+     78,
+     38
+    ],
+    [
+     78,
+     42
+    ]
+   ],
+   "p": {
+    "c": 3.5e-11
+   }
+  },
+  {
+   "id": "GND11",
+   "type": "gnd",
+   "pins": [
+    [
+     78,
+     42
+    ]
+   ],
+   "p": {}
+  }
+ ],
+ "wires": [
+  [
+   12,
+   25,
+   12,
+   27
+  ],
+  [
+   12,
+   25,
+   23,
+   25
+  ],
+  [
+   12,
+   53,
+   12,
+   55
+  ],
+  [
+   12,
+   53,
+   23,
+   53
+  ],
+  [
+   20,
+   16,
+   20,
+   23
+  ],
+  [
+   20,
+   16,
+   32,
+   16
+  ],
+  [
+   20,
+   23,
+   23,
+   23
+  ],
+  [
+   20,
+   44,
+   20,
+   51
+  ],
+  [
+   20,
+   44,
+   32,
+   44
+  ],
+  [
+   20,
+   51,
+   23,
+   51
+  ],
+  [
+   29,
+   24,
+   32,
+   24
+  ],
+  [
+   29,
+   52,
+   32,
+   52
+  ],
+  [
+   32,
+   16,
+   32,
+   24
+  ],
+  [
+   32,
+   24,
+   34,
+   24
+  ],
+  [
+   32,
+   44,
+   32,
+   52
+  ],
+  [
+   32,
+   52,
+   34,
+   52
+  ],
+  [
+   34,
+   24,
+   36,
+   24
+  ],
+  [
+   34,
+   52,
+   36,
+   52
+  ],
+  [
+   40,
+   24,
+   42,
+   24
+  ],
+  [
+   40,
+   52,
+   42,
+   52
+  ],
+  [
+   42,
+   24,
+   44,
+   24
+  ],
+  [
+   42,
+   52,
+   44,
+   52
+  ],
+  [
+   44,
+   24,
+   44,
+   26
+  ],
+  [
+   44,
+   24,
+   50,
+   24
+  ],
+  [
+   44,
+   30,
+   44,
+   32
+  ],
+  [
+   44,
+   52,
+   44,
+   54
+  ],
+  [
+   44,
+   52,
+   50,
+   52
+  ],
+  [
+   44,
+   58,
+   44,
+   60
+  ],
+  [
+   50,
+   24,
+   58,
+   24
+  ],
+  [
+   50,
+   52,
+   58,
+   52
+  ],
+  [
+   56,
+   28,
+   56,
+   30
+  ],
+  [
+   56,
+   28,
+   59,
+   28
+  ],
+  [
+   56,
+   56,
+   56,
+   58
+  ],
+  [
+   56,
+   56,
+   59,
+   56
+  ],
+  [
+   59,
+   26,
+   59,
+   28
+  ],
+  [
+   59,
+   54,
+   59,
+   56
+  ],
+  [
+   61,
+   26,
+   61,
+   28
+  ],
+  [
+   61,
+   54,
+   61,
+   56
+  ],
+  [
+   62,
+   24,
+   66,
+   24
+  ],
+  [
+   62,
+   52,
+   66,
+   52
+  ],
+  [
+   66,
+   24,
+   66,
+   38
+  ],
+  [
+   66,
+   38,
+   66,
+   52
+  ],
+  [
+   66,
+   38,
+   70,
+   38
+  ],
+  [
+   74,
+   38,
+   78,
+   38
+  ]
+ ],
+ "labels": [
+  {
+   "name": "LDO_VOLT",
+   "at": [
+    50,
+    24
+   ]
+  },
+  {
+   "name": "INA_IN_MID",
+   "at": [
+    50,
+    52
+   ]
+  }
+ ],
+ "probes": [
+  {
+   "label": "Sampling capacitor",
+   "kind": "v",
+   "at": [
+    78,
+    38
+   ],
+   "scope": 0,
+   "color": "#FF6B00"
+  },
+  {
+   "label": "Voltage input",
+   "kind": "v",
+   "at": [
+    44,
+    24
+   ],
+   "scope": 1,
+   "color": "#3DA5FF"
+  }
+ ],
+ "power": [
+  {
+   "net": "+3.3V",
+   "at": [
+    26,
+    22
+   ],
+   "style": "bar",
+   "v": 3.3
+  },
+  {
+   "net": "+3.3V",
+   "at": [
+    26,
+    50
+   ],
+   "style": "bar",
+   "v": 3.3
+  }
+ ],
+ "graphics": [
+  {
+   "kind": "text",
+   "at": [
+    2,
+    4
+   ],
+   "text": "Converter input: two channels, one capacitor",
+   "size": 2,
+   "explain": true
+  },
+  {
+   "kind": "text",
+   "at": [
+    2,
+    6
+   ],
+   "text": "Watch: the capacitor jumps from channel to channel. The 1 nF gives the charge at once.",
+   "size": 1
+  },
+  {
+   "kind": "text",
+   "at": [
+    2,
+    10
+   ],
+   "text": "Voltage channel",
+   "size": 1.3,
+   "color": "#FF6B00"
+  },
+  {
+   "kind": "text",
+   "at": [
+    2,
+    11.600000000000001
+   ],
+   "text": "2.31 V, from U42",
+   "size": 0.9
+  },
+  {
+   "kind": "text",
+   "at": [
+    2,
+    37
+   ],
+   "text": "Current channel",
+   "size": 1.3,
+   "color": "#FF6B00"
+  },
+  {
+   "kind": "text",
+   "at": [
+    2,
+    38.6
+   ],
+   "text": "50 mV, from U29",
+   "size": 0.9
+  },
+  {
+   "kind": "text",
+   "at": [
+    54,
+    10
+   ],
+   "text": "Inside the converter U41",
+   "size": 1.3,
+   "color": "#FF6B00"
+  },
+  {
+   "kind": "text",
+   "at": [
+    54,
+    11.600000000000001
+   ],
+   "text": "Two switches, 325 Ω, 35 pF",
+   "size": 0.9
+  },
+  {
+   "kind": "text",
+   "at": [
+    2,
+    66
+   ],
+   "text": "Stand-in: switches, resistor and capacitor from the converter datasheet, U29 as a second TLV9061",
+   "size": 0.9
+  }
+ ],
+ "sim": {
+  "dt": 1e-09,
+  "speed": 4e-07,
+  "vRange": 4,
+  "window": 4e-06,
+  "simulate": {
+   "stop": 4e-06,
+   "maxStep": 1e-09,
+   "method": "gear"
+  }
+ }
+}

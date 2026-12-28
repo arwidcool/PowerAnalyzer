@@ -1,0 +1,748 @@
+{
+ "bsc": 1,
+ "name": "Voltage channel: output to converter",
+ "category": "PowerAnalyzer",
+ "description": "The converter reads up to 2.5 V, the output goes to 15 V. A buffer takes the voltage without loading the output, because every microampere taken here would show up as load current. A divider brings it down, a second buffer drives the converter input. Try: remove a buffer, change the divider, a bigger filter capacitor.",
+ "parts": [
+  {
+   "id": "Output",
+   "type": "vfunc",
+   "pins": [
+    [
+     -4,
+     33
+    ],
+    [
+     -4,
+     37
+    ]
+   ],
+   "p": {
+    "wave": "sine",
+    "levels": "custom",
+    "vpp": 15,
+    "offset": 7.5,
+    "freq": 1000,
+    "phase": -90
+   },
+   "variant": "sine"
+  },
+  {
+   "id": "GND1",
+   "type": "gnd",
+   "pins": [
+    [
+     -4,
+     37
+    ]
+   ],
+   "p": {}
+  },
+  {
+   "id": "R154",
+   "type": "res",
+   "pins": [
+    [
+     10,
+     31
+    ],
+    [
+     14,
+     31
+    ]
+   ],
+   "p": {
+    "r": 10000.0
+   }
+  },
+  {
+   "id": "U40",
+   "type": "opamp",
+   "pins": [
+    [
+     21,
+     31
+    ],
+    [
+     21,
+     29
+    ],
+    [
+     27,
+     30
+    ],
+    [
+     24,
+     28
+    ],
+    [
+     24,
+     32
+    ]
+   ],
+   "p": {
+    "gain": 1460400,
+    "iq": 0.000123007,
+    "rail": 0.02329,
+    "rout": 23.72,
+    "vos": 0.0002974,
+    "rail_hi": 0,
+    "rail_lo": 0.04658,
+    "gbw": 1052000,
+    "slew": 5199620,
+    "fp2": 2447270,
+    "fz2": -9439900,
+    "model": "OPA2990",
+    "modelId": "0a1e69b3d0c5a426",
+    "lib": "ti-pspice/SBOMAN7/opa2990.lib",
+    "libSource": "raw",
+    "pinmap": [
+     0,
+     1,
+     4,
+     2,
+     3
+    ]
+   },
+   "variant": "5pin"
+  },
+  {
+   "id": "GND2",
+   "type": "gnd",
+   "pins": [
+    [
+     24,
+     32
+    ]
+   ],
+   "p": {}
+  },
+  {
+   "id": "C110",
+   "type": "cap",
+   "pins": [
+    [
+     26,
+     19
+    ],
+    [
+     30,
+     19
+    ]
+   ],
+   "p": {
+    "c": 1e-06
+   }
+  },
+  {
+   "id": "C112",
+   "type": "cap",
+   "pins": [
+    [
+     26,
+     24
+    ],
+    [
+     30,
+     24
+    ]
+   ],
+   "p": {
+    "c": 1e-07
+   }
+  },
+  {
+   "id": "GND3",
+   "type": "gnd",
+   "pins": [
+    [
+     34,
+     25
+    ]
+   ],
+   "p": {}
+  },
+  {
+   "id": "R159",
+   "type": "res",
+   "pins": [
+    [
+     48,
+     34
+    ],
+    [
+     48,
+     38
+    ]
+   ],
+   "p": {
+    "r": 1000000.0
+   }
+  },
+  {
+   "id": "R161",
+   "type": "res",
+   "pins": [
+    [
+     48,
+     42
+    ],
+    [
+     48,
+     46
+    ]
+   ],
+   "p": {
+    "r": 182000
+   }
+  },
+  {
+   "id": "GND4",
+   "type": "gnd",
+   "pins": [
+    [
+     48,
+     48
+    ]
+   ],
+   "p": {}
+  },
+  {
+   "id": "U42",
+   "type": "opamp",
+   "pins": [
+    [
+     61,
+     40
+    ],
+    [
+     61,
+     38
+    ],
+    [
+     67,
+     39
+    ],
+    [
+     64,
+     37
+    ],
+    [
+     64,
+     41
+    ]
+   ],
+   "p": {
+    "gain": 1973960,
+    "iq": 0.000538,
+    "rail": 0,
+    "rout": 117.201,
+    "vos": 0.000317742,
+    "gbw": 9600230,
+    "slew": 4538140,
+    "fp2": 2846610000,
+    "fz2": -32061300,
+    "model": "TLV9061",
+    "modelId": "d65025afa3dd6fa9",
+    "lib": "audit/opamp/TLV9061.lib",
+    "libSource": "rawfix",
+    "pinmap": [
+     0,
+     1,
+     4,
+     2,
+     3
+    ]
+   },
+   "variant": "5pin"
+  },
+  {
+   "id": "GND5",
+   "type": "gnd",
+   "pins": [
+    [
+     64,
+     41
+    ]
+   ],
+   "p": {}
+  },
+  {
+   "id": "C130",
+   "type": "cap",
+   "pins": [
+    [
+     66,
+     32
+    ],
+    [
+     70,
+     32
+    ]
+   ],
+   "p": {
+    "c": 1e-07
+   }
+  },
+  {
+   "id": "GND6",
+   "type": "gnd",
+   "pins": [
+    [
+     72,
+     32
+    ]
+   ],
+   "p": {}
+  },
+  {
+   "id": "R160",
+   "type": "res",
+   "pins": [
+    [
+     80,
+     39
+    ],
+    [
+     84,
+     39
+    ]
+   ],
+   "p": {
+    "r": 22
+   }
+  },
+  {
+   "id": "C131",
+   "type": "cap",
+   "pins": [
+    [
+     88,
+     41
+    ],
+    [
+     88,
+     45
+    ]
+   ],
+   "p": {
+    "c": 1e-09
+   }
+  },
+  {
+   "id": "GND7",
+   "type": "gnd",
+   "pins": [
+    [
+     88,
+     47
+    ]
+   ],
+   "p": {}
+  }
+ ],
+ "wires": [
+  [
+   -4,
+   31,
+   -4,
+   33
+  ],
+  [
+   -4,
+   31,
+   6,
+   31
+  ],
+  [
+   6,
+   31,
+   10,
+   31
+  ],
+  [
+   14,
+   31,
+   16,
+   31
+  ],
+  [
+   16,
+   31,
+   21,
+   31
+  ],
+  [
+   18,
+   14,
+   18,
+   29
+  ],
+  [
+   18,
+   14,
+   38,
+   14
+  ],
+  [
+   18,
+   29,
+   21,
+   29
+  ],
+  [
+   24,
+   17,
+   24,
+   19
+  ],
+  [
+   24,
+   19,
+   24,
+   24
+  ],
+  [
+   24,
+   19,
+   26,
+   19
+  ],
+  [
+   24,
+   24,
+   24,
+   28
+  ],
+  [
+   24,
+   24,
+   26,
+   24
+  ],
+  [
+   27,
+   30,
+   38,
+   30
+  ],
+  [
+   30,
+   19,
+   34,
+   19
+  ],
+  [
+   30,
+   24,
+   34,
+   24
+  ],
+  [
+   34,
+   19,
+   34,
+   24
+  ],
+  [
+   34,
+   24,
+   34,
+   25
+  ],
+  [
+   38,
+   14,
+   38,
+   30
+  ],
+  [
+   38,
+   30,
+   42,
+   30
+  ],
+  [
+   42,
+   30,
+   48,
+   30
+  ],
+  [
+   48,
+   30,
+   48,
+   32
+  ],
+  [
+   48,
+   32,
+   48,
+   34
+  ],
+  [
+   48,
+   38,
+   48,
+   40
+  ],
+  [
+   48,
+   40,
+   48,
+   42
+  ],
+  [
+   48,
+   40,
+   61,
+   40
+  ],
+  [
+   48,
+   46,
+   48,
+   48
+  ],
+  [
+   58,
+   24,
+   58,
+   38
+  ],
+  [
+   58,
+   24,
+   76,
+   24
+  ],
+  [
+   58,
+   38,
+   61,
+   38
+  ],
+  [
+   64,
+   30,
+   64,
+   32
+  ],
+  [
+   64,
+   32,
+   64,
+   37
+  ],
+  [
+   64,
+   32,
+   66,
+   32
+  ],
+  [
+   67,
+   39,
+   76,
+   39
+  ],
+  [
+   70,
+   32,
+   72,
+   32
+  ],
+  [
+   76,
+   24,
+   76,
+   39
+  ],
+  [
+   76,
+   39,
+   78,
+   39
+  ],
+  [
+   78,
+   39,
+   80,
+   39
+  ],
+  [
+   84,
+   39,
+   86,
+   39
+  ],
+  [
+   86,
+   39,
+   88,
+   39
+  ],
+  [
+   88,
+   39,
+   88,
+   41
+  ],
+  [
+   88,
+   39,
+   94,
+   39
+  ],
+  [
+   88,
+   45,
+   88,
+   47
+  ]
+ ],
+ "labels": [
+  {
+   "name": "OUT+",
+   "at": [
+    6,
+    31
+   ]
+  },
+  {
+   "name": "OUT+_BUF",
+   "at": [
+    42,
+    30
+   ]
+  },
+  {
+   "name": "LDO_VOLT",
+   "at": [
+    94,
+    39
+   ]
+  }
+ ],
+ "probes": [
+  {
+   "label": "Output voltage",
+   "kind": "v",
+   "at": [
+    -4,
+    31
+   ],
+   "scope": 0,
+   "color": "#FF6B00"
+  },
+  {
+   "label": "To the converter",
+   "kind": "v",
+   "at": [
+    88,
+    39
+   ],
+   "scope": 1,
+   "color": "#3DA5FF"
+  }
+ ],
+ "power": [
+  {
+   "net": "VIN_REG_F",
+   "at": [
+    24,
+    17
+   ],
+   "style": "bar",
+   "v": 24
+  },
+  {
+   "net": "+3.3V",
+   "at": [
+    64,
+    30
+   ],
+   "style": "bar",
+   "v": 3.3
+  }
+ ],
+ "graphics": [
+  {
+   "kind": "text",
+   "at": [
+    -6,
+    3
+   ],
+   "text": "Voltage channel: output to converter",
+   "size": 2,
+   "explain": true
+  },
+  {
+   "kind": "text",
+   "at": [
+    -6,
+    5
+   ],
+   "text": "Watch: 0 to 15 V at the output become 0 to 2.31 V at the converter.",
+   "size": 1
+  },
+  {
+   "kind": "text",
+   "at": [
+    -6,
+    9
+   ],
+   "text": "Buffer of the output",
+   "size": 1.3,
+   "color": "#FF6B00"
+  },
+  {
+   "kind": "text",
+   "at": [
+    -6,
+    10.599999999999994
+   ],
+   "text": "Takes only picoamperes",
+   "size": 0.9
+  },
+  {
+   "kind": "text",
+   "at": [
+    44,
+    9
+   ],
+   "text": "Divider and converter driver",
+   "size": 1.3,
+   "color": "#FF6B00"
+  },
+  {
+   "kind": "text",
+   "at": [
+    44,
+    10.599999999999994
+   ],
+   "text": "R159 and R161 bring it to 15.4 %",
+   "size": 0.9
+  },
+  {
+   "kind": "text",
+   "at": [
+    -6,
+    53
+   ],
+   "text": "Stand-in: output as a sine source, U40 as the dual version OPA2990",
+   "size": 0.9
+  }
+ ],
+ "sim": {
+  "dt": 1e-07,
+  "speed": 0.0002,
+  "vRange": 24,
+  "window": 0.002,
+  "simulate": {
+   "stop": 0.002,
+   "maxStep": 2e-07,
+   "method": "gear"
+  }
+ }
+}

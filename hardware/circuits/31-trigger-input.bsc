@@ -1,0 +1,821 @@
+{
+ "bsc": 1,
+ "name": "Trigger input: protected to 10 V",
+ "category": "PowerAnalyzer",
+ "description": "The trigger terminal takes pulses from outside. A surge clamp sits at the terminal, 220 Ω limits the current and two small diodes hold the buffer input between ground and 3.3 V. Three pulses arrive: 3.3 V, 10 V and minus 10 V. Try: 15 V pulses and watch the surge clamp start to work.",
+ "parts": [
+  {
+   "id": "Rsource",
+   "type": "res",
+   "pins": [
+    [
+     20,
+     20
+    ],
+    [
+     24,
+     20
+    ]
+   ],
+   "p": {
+    "r": 50
+   }
+  },
+  {
+   "id": "Pulses",
+   "type": "vpwl",
+   "pins": [
+    [
+     30,
+     22
+    ],
+    [
+     30,
+     26
+    ]
+   ],
+   "p": {
+    "points": [
+     [
+      0,
+      0
+     ],
+     [
+      1e-06,
+      0
+     ],
+     [
+      1.0099999999999999e-06,
+      3.3
+     ],
+     [
+      2.4999999999999998e-06,
+      3.3
+     ],
+     [
+      2.5099999999999997e-06,
+      0
+     ],
+     [
+      4e-06,
+      0
+     ],
+     [
+      4.01e-06,
+      10
+     ],
+     [
+      5.5e-06,
+      10
+     ],
+     [
+      5.51e-06,
+      0
+     ],
+     [
+      7e-06,
+      0
+     ],
+     [
+      7.01e-06,
+      -10
+     ],
+     [
+      8.5e-06,
+      -10
+     ],
+     [
+      8.51e-06,
+      0
+     ],
+     [
+      1e-05,
+      0
+     ]
+    ],
+    "r": 0
+   }
+  },
+  {
+   "id": "GND1",
+   "type": "gnd",
+   "pins": [
+    [
+     30,
+     26
+    ]
+   ],
+   "p": {}
+  },
+  {
+   "id": "D20A",
+   "type": "diode",
+   "pins": [
+    [
+     8,
+     43
+    ],
+    [
+     8,
+     39
+    ]
+   ],
+   "p": {
+    "bv": 13.7826,
+    "ibv": 0.001,
+    "is": 2.12631e-12,
+    "n": 1.2805,
+    "rs": 0.0457277,
+    "model": "SMF12A",
+    "modelId": "9096311e6fd47868",
+    "lib": "panjit/pj/06. Protection Devices/6-3. TVS/SMF12A.txt",
+    "libSource": "raw",
+    "pinmap": [
+     0,
+     1
+    ],
+    "cj0": 2e-10
+   },
+   "variant": "zener"
+  },
+  {
+   "id": "D20B",
+   "type": "diode",
+   "pins": [
+    [
+     8,
+     43
+    ],
+    [
+     8,
+     47
+    ]
+   ],
+   "p": {
+    "bv": 13.7826,
+    "ibv": 0.001,
+    "is": 2.12631e-12,
+    "n": 1.2805,
+    "rs": 0.0457277,
+    "model": "SMF12A",
+    "modelId": "9096311e6fd47868",
+    "lib": "panjit/pj/06. Protection Devices/6-3. TVS/SMF12A.txt",
+    "libSource": "raw",
+    "pinmap": [
+     0,
+     1
+    ],
+    "cj0": 2e-10
+   },
+   "variant": "zener"
+  },
+  {
+   "id": "GND2",
+   "type": "gnd",
+   "pins": [
+    [
+     8,
+     47
+    ]
+   ],
+   "p": {}
+  },
+  {
+   "id": "R92",
+   "type": "res",
+   "pins": [
+    [
+     14,
+     39
+    ],
+    [
+     18,
+     39
+    ]
+   ],
+   "p": {
+    "r": 220
+   }
+  },
+  {
+   "id": "D21",
+   "type": "diode2",
+   "pins": [
+    [
+     22,
+     46
+    ],
+    [
+     24,
+     44
+    ],
+    [
+     26,
+     46
+    ]
+   ],
+   "p": {
+    "is": 2.20391e-11,
+    "n": 0.575954,
+    "rs": 0.958746,
+    "bv": 56,
+    "tt": 1.12824e-07,
+    "cj0": 1.91e-11,
+    "kind": "schottky",
+    "model": "BAT54S"
+   },
+   "variant": "series"
+  },
+  {
+   "id": "GND3",
+   "type": "gnd",
+   "pins": [
+    [
+     22,
+     48
+    ]
+   ],
+   "p": {}
+  },
+  {
+   "id": "R94",
+   "type": "res",
+   "pins": [
+    [
+     34,
+     41
+    ],
+    [
+     34,
+     45
+    ]
+   ],
+   "p": {
+    "r": 100000.0
+   }
+  },
+  {
+   "id": "GND4",
+   "type": "gnd",
+   "pins": [
+    [
+     34,
+     47
+    ]
+   ],
+   "p": {}
+  },
+  {
+   "id": "U23",
+   "type": "lvlshift",
+   "pins": [
+    [
+     51,
+     37
+    ],
+    [
+     52,
+     47
+    ],
+    [
+     49,
+     41
+    ],
+    [
+     55,
+     42
+    ],
+    [
+     49,
+     43
+    ],
+    [
+     53,
+     37
+    ]
+   ],
+   "p": {
+    "tpd": 5e-09,
+    "family": "lvc"
+   },
+   "variant": "1t45"
+  },
+  {
+   "id": "GND5",
+   "type": "gnd",
+   "pins": [
+    [
+     52,
+     47
+    ]
+   ],
+   "p": {}
+  },
+  {
+   "id": "C83",
+   "type": "cap",
+   "pins": [
+    [
+     41,
+     34
+    ],
+    [
+     45,
+     34
+    ]
+   ],
+   "p": {
+    "c": 1e-07
+   }
+  },
+  {
+   "id": "C84",
+   "type": "cap",
+   "pins": [
+    [
+     59,
+     34
+    ],
+    [
+     63,
+     34
+    ]
+   ],
+   "p": {
+    "c": 1e-07
+   }
+  },
+  {
+   "id": "GND6",
+   "type": "gnd",
+   "pins": [
+    [
+     40,
+     35
+    ]
+   ],
+   "p": {}
+  },
+  {
+   "id": "GND7",
+   "type": "gnd",
+   "pins": [
+    [
+     65,
+     35
+    ]
+   ],
+   "p": {}
+  },
+  {
+   "id": "R93",
+   "type": "res",
+   "pins": [
+    [
+     74,
+     44
+    ],
+    [
+     74,
+     48
+    ]
+   ],
+   "p": {
+    "r": 100000.0
+   }
+  },
+  {
+   "id": "Processor",
+   "type": "res",
+   "pins": [
+    [
+     66,
+     43
+    ],
+    [
+     66,
+     47
+    ]
+   ],
+   "p": {
+    "r": 1000000.0
+   }
+  },
+  {
+   "id": "GND8",
+   "type": "gnd",
+   "pins": [
+    [
+     66,
+     47
+    ]
+   ],
+   "p": {}
+  }
+ ],
+ "wires": [
+  [
+   8,
+   20,
+   8,
+   39
+  ],
+  [
+   8,
+   20,
+   16,
+   20
+  ],
+  [
+   8,
+   39,
+   12,
+   39
+  ],
+  [
+   12,
+   39,
+   14,
+   39
+  ],
+  [
+   16,
+   20,
+   20,
+   20
+  ],
+  [
+   18,
+   39,
+   20,
+   39
+  ],
+  [
+   20,
+   39,
+   24,
+   39
+  ],
+  [
+   22,
+   46,
+   22,
+   48
+  ],
+  [
+   24,
+   20,
+   30,
+   20
+  ],
+  [
+   24,
+   39,
+   24,
+   44
+  ],
+  [
+   24,
+   39,
+   34,
+   39
+  ],
+  [
+   26,
+   46,
+   26,
+   48
+  ],
+  [
+   30,
+   20,
+   30,
+   22
+  ],
+  [
+   34,
+   39,
+   34,
+   41
+  ],
+  [
+   34,
+   39,
+   42,
+   39
+  ],
+  [
+   34,
+   45,
+   34,
+   47
+  ],
+  [
+   40,
+   34,
+   40,
+   35
+  ],
+  [
+   40,
+   34,
+   41,
+   34
+  ],
+  [
+   42,
+   39,
+   42,
+   41
+  ],
+  [
+   42,
+   41,
+   49,
+   41
+  ],
+  [
+   45,
+   34,
+   51,
+   34
+  ],
+  [
+   46,
+   43,
+   46,
+   52
+  ],
+  [
+   46,
+   43,
+   49,
+   43
+  ],
+  [
+   46,
+   52,
+   62,
+   52
+  ],
+  [
+   51,
+   34,
+   51,
+   37
+  ],
+  [
+   51,
+   34,
+   52,
+   34
+  ],
+  [
+   52,
+   32,
+   52,
+   34
+  ],
+  [
+   52,
+   34,
+   53,
+   34
+  ],
+  [
+   53,
+   34,
+   53,
+   37
+  ],
+  [
+   53,
+   34,
+   59,
+   34
+  ],
+  [
+   55,
+   42,
+   60,
+   42
+  ],
+  [
+   60,
+   42,
+   66,
+   42
+  ],
+  [
+   62,
+   52,
+   74,
+   52
+  ],
+  [
+   63,
+   34,
+   65,
+   34
+  ],
+  [
+   65,
+   34,
+   65,
+   35
+  ],
+  [
+   66,
+   42,
+   66,
+   43
+  ],
+  [
+   74,
+   40,
+   74,
+   42
+  ],
+  [
+   74,
+   42,
+   74,
+   44
+  ],
+  [
+   74,
+   48,
+   74,
+   50
+  ],
+  [
+   74,
+   50,
+   74,
+   52
+  ]
+ ],
+ "labels": [
+  {
+   "name": "TRIG_IN_OUT",
+   "at": [
+    16,
+    20
+   ]
+  },
+  {
+   "name": "TRIG_DIR",
+   "at": [
+    62,
+    52
+   ]
+  },
+  {
+   "name": "TRIG_MCU",
+   "at": [
+    60,
+    42
+   ]
+  }
+ ],
+ "probes": [
+  {
+   "label": "At the terminal",
+   "kind": "v",
+   "at": [
+    8,
+    39
+   ],
+   "scope": 0,
+   "color": "#8AA4B8"
+  },
+  {
+   "label": "Buffer input",
+   "kind": "v",
+   "at": [
+    34,
+    39
+   ],
+   "scope": 0,
+   "color": "#FF6B00"
+  },
+  {
+   "label": "To the processor",
+   "kind": "v",
+   "at": [
+    60,
+    42
+   ],
+   "scope": 1,
+   "color": "#C9A227"
+  }
+ ],
+ "power": [
+  {
+   "net": "+3.3V",
+   "at": [
+    26,
+    48
+   ],
+   "style": "bar",
+   "rot": 2,
+   "v": 3.3
+  },
+  {
+   "net": "+3.3V",
+   "at": [
+    52,
+    32
+   ],
+   "style": "bar",
+   "v": 3.3
+  },
+  {
+   "net": "+3.3V",
+   "at": [
+    74,
+    40
+   ],
+   "style": "bar"
+  }
+ ],
+ "graphics": [
+  {
+   "kind": "text",
+   "at": [
+    2,
+    3
+   ],
+   "text": "Trigger input: protected to 10 V",
+   "size": 2,
+   "explain": true
+  },
+  {
+   "kind": "text",
+   "at": [
+    2,
+    5
+   ],
+   "text": "Watch: the buffer input stays between -0.4 and 3.7 V, the processor sees clean 3.3 V edges.",
+   "size": 1
+  },
+  {
+   "kind": "text",
+   "at": [
+    2,
+    9
+   ],
+   "text": "Pulses from outside",
+   "size": 1.3,
+   "color": "#FF6B00"
+  },
+  {
+   "kind": "text",
+   "at": [
+    2,
+    10.599999999999994
+   ],
+   "text": "3.3 V, 10 V, -10 V",
+   "size": 0.9
+  },
+  {
+   "kind": "text",
+   "at": [
+    48,
+    18
+   ],
+   "text": "Trigger buffer",
+   "size": 1.3,
+   "color": "#FF6B00"
+  },
+  {
+   "kind": "text",
+   "at": [
+    48,
+    19.599999999999994
+   ],
+   "text": "High on TRIG_DIR: input. Low: output.",
+   "size": 0.9
+  },
+  {
+   "kind": "text",
+   "at": [
+    2,
+    55
+   ],
+   "text": "Stand-in: surge clamp SMF12CA as two SMF12A back to back, pulses from a 50 Ω source",
+   "size": 0.9
+  }
+ ],
+ "sim": {
+  "dt": 1e-09,
+  "speed": 1.5e-06,
+  "vRange": 11,
+  "window": 1e-05,
+  "simulate": {
+   "stop": 1e-05,
+   "maxStep": 5e-09,
+   "method": "gear"
+  }
+ }
+}

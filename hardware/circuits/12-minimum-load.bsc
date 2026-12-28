@@ -1,0 +1,49 @@
+{
+  "bsc": 1,
+  "name": "Minimum load: a steady 11 mA pulls the output down",
+  "category": "PowerAnalyzer",
+  "description": "Two transistors draw a constant current from the linear stage. It keeps the regulator stable without a load, and it empties the output capacitors in a straight line when the output is switched off. Two transistors share the heat at high voltage. Try: change R40 and R41.",
+  "sim": {"dt":0.00005,"speed":0.035,"vRange":15,"simulate":{"method":"gear","stop":0.4,"maxStep":0.00005}},
+  "parts": [
+    {"id":"Vreg","type":"vpulse","pins":[[6,18],[6,22]],"p":{"v1":12.3,"v2":0,"width":0.14,"period":0.2,"delay":0.03,"rise":0.001,"fall":0.01}},
+    {"id":"Dreg","type":"diode","pins":[[11,14],[15,14]],"p":{"is":4.90824e-14,"n":0.401117,"rs":0.0795436,"bv":52,"cj0":1.1e-10,"model":"SS14","cjo":1.72e-10,"cjp":1e-10,"eg":0.688992,"fc":0.5,"ibv":0.0002,"ikf":0.0000821672,"isr":8.18083e-8,"jsw":1e-18,"m":0.489609,"mjsw":0.5,"nr":1.16275,"php":0.8,"tnom":27,"trs":0.00233483,"trs2":0.0000524251,"tt":5.33775e-7,"vj":0.412402,"xti":2.74276,"lib":"smc-diodes/SS14.txt","libSource":"raw","modelId":"818d4be723afb3c3","modelLine":1},"variant":"schottky"},
+    {"id":"U14","type":"cap","pins":[[24,20],[24,24]],"p":{"c":0.000047,"esr":0.05},"variant":"ideal"},
+    {"id":"U18","type":"cap","pins":[[34,20],[34,24]],"p":{"c":0.000047,"esr":0.028},"variant":"ideal"},
+    {"id":"R37","type":"res","pins":[[46,26],[50,26]],"p":{"r":10000}},
+    {"id":"D10A","type":"diode","pins":[[57,26],[61,26]],"p":{"is":1.1517e-10,"n":1.52949,"rs":0.797589,"bv":140,"cj0":2.6e-11,"model":"BAV99","cjo":3.23e-12,"cjp":1e-10,"eg":1.18389,"fc":0.5,"ibv":0.00005,"ikf":0.0244279,"isr":1.88002e-7,"jsw":1e-18,"m":0.0001,"mjsw":0.5,"nr":2.92516,"php":0.8,"tnom":27,"trs":0.00000213944,"trs2":0.00000675926,"tt":5.59936e-9,"vj":1,"xti":2,"lib":"smc-diodes/BAV99.txt","libSource":"raw","modelId":"9b3cae8772fedb2c","modelLine":1},"variant":"rectifier"},
+    {"id":"D10B","type":"diode","pins":[[66,29],[66,33]],"p":{"is":1.1517e-10,"n":1.52949,"rs":0.797589,"bv":140,"cj0":2.6e-11,"model":"BAV99","cjo":3.23e-12,"cjp":1e-10,"eg":1.18389,"fc":0.5,"ibv":0.00005,"ikf":0.0244279,"isr":1.88002e-7,"jsw":1e-18,"m":0.0001,"mjsw":0.5,"nr":2.92516,"php":0.8,"tnom":27,"trs":0.00000213944,"trs2":0.00000675926,"tt":5.59936e-9,"vj":1,"xti":2,"lib":"smc-diodes/BAV99.txt","libSource":"raw","modelId":"9b3cae8772fedb2c","modelLine":1},"variant":"rectifier"},
+    {"id":"Q10","type":"npn","pins":[[74,20],[71,22],[74,24]],"p":{"bf":410,"model":"MMBT3904","br":4,"cjc":8.7e-12,"cje":9.67e-12,"eg":1.12,"ikf":0.121,"ikr":0.3,"is":4.83e-14,"ise":1.31e-11,"mjc":0.3,"mje":0.5,"ne":2,"nf":1,"nr":1,"rb":10.5,"rc":1.05,"re":2.63,"tf":4.4e-10,"tr":7.47e-8,"vaf":114,"var":24,"vjc":0.3,"vje":1.1,"xtb":1.5,"lib":"ltspice-yahoo-group/lib/spicemodels_all_2B/spicemodels_all_2.txt","libSource":"raw","modelId":"68b038580c58f967","modelLine":35143},"variant":"default"},
+    {"id":"Q11","type":"npn","pins":[[86,20],[83,22],[86,24]],"p":{"bf":410,"model":"MMBT3904","br":4,"cjc":8.7e-12,"cje":9.67e-12,"eg":1.12,"ikf":0.121,"ikr":0.3,"is":4.83e-14,"ise":1.31e-11,"mjc":0.3,"mje":0.5,"ne":2,"nf":1,"nr":1,"rb":10.5,"rc":1.05,"re":2.63,"tf":4.4e-10,"tr":7.47e-8,"vaf":114,"var":24,"vjc":0.3,"vje":1.1,"xtb":1.5,"lib":"ltspice-yahoo-group/lib/spicemodels_all_2B/spicemodels_all_2.txt","libSource":"raw","modelId":"68b038580c58f967","modelLine":35143},"variant":"default"},
+    {"id":"R40","type":"res","pins":[[74,29],[74,33]],"p":{"r":100}},
+    {"id":"R41","type":"res","pins":[[86,29],[86,33]],"p":{"r":100}},
+    {"id":"GND1","type":"gnd","pins":[[6,22]],"p":{}},
+    {"id":"GND2","type":"gnd","pins":[[24,26]],"p":{}},
+    {"id":"GND3","type":"gnd","pins":[[34,26]],"p":{}},
+    {"id":"GND4","type":"gnd","pins":[[66,37]],"p":{}}
+  ],
+  "wires": [
+    [24,24,24,26], [34,24,34,26], [44,26,46,26], [6,18,6,14], [11,14,6,14], [15,14,24,14], [24,14,34,14], [34,14,44,14],
+    [44,14,74,14], [74,14,86,14], [86,14,86,20], [24,20,24,14], [34,20,34,14], [74,14,74,20], [57,26,54,26], [54,26,50,26],
+    [61,26,66,26], [66,29,66,26], [54,26,54,22], [54,22,69,22], [69,22,71,22], [69,22,69,18], [69,18,81,18], [81,18,81,22],
+    [81,22,83,22], [74,29,74,24], [86,29,86,24], [66,33,66,37], [66,37,74,37], [74,37,86,37], [86,33,86,37], [74,33,74,37]
+  ],
+  "labels": [],
+  "power": [
+    {"net":"VLDO","at":[44,14],"style":"bar"},
+    {"net":"+12V","at":[44,26],"style":"bar","v":12}
+  ],
+  "probes": [
+    {"kind":"v","label":"Output voltage","at":[34,20],"color":"#FF6B00","scope":0},
+    {"kind":"i","label":"Current in Q10","part":"Q10","pin":0,"color":"#2FBF71","scope":1},
+    {"kind":"i","label":"Current in Q11","part":"Q11","pin":0,"color":"#E0457B","scope":1}
+  ],
+  "graphics": [
+    {"kind":"text","at":[2,2],"text":"Minimum load: a steady 11 mA pulls the output down","size":2,"explain":true},
+    {"kind":"text","at":[2,5],"text":"The regulator stops. The voltage falls in a straight line.","size":1},
+    {"kind":"text","at":[4,8],"text":"Linear stage","size":1.3,"color":"#FF6B00"},
+    {"kind":"text","at":[4,10],"text":"On, then off","size":0.9},
+    {"kind":"text","at":[22,31],"text":"Output capacitors","size":1.3,"color":"#FF6B00"},
+    {"kind":"text","at":[42,40],"text":"Constant current","size":1.3,"color":"#FF6B00"},
+    {"kind":"text","at":[42,42],"text":"Two diodes set 0.6 V across R40 and R41","size":0.9}
+  ]
+}

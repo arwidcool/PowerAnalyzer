@@ -1,0 +1,849 @@
+{
+ "bsc": 1,
+ "name": "Trigger output: a pulse for other instruments",
+ "category": "PowerAnalyzer",
+ "description": "The same terminal can also send. The buffer turns round and drives the terminal through the same 220 Ω. An instrument with a high input resistance sees the full 3.3 V, a 50 Ω input sees only a sixth of it. Try: close the switch to put 50 Ω on the line, or add cable capacitance.",
+ "parts": [
+  {
+   "id": "Cable",
+   "type": "cap",
+   "pins": [
+    [
+     20,
+     20
+    ],
+    [
+     20,
+     24
+    ]
+   ],
+   "p": {
+    "c": 1e-10
+   }
+  },
+  {
+   "id": "GND1",
+   "type": "gnd",
+   "pins": [
+    [
+     20,
+     24
+    ]
+   ],
+   "p": {}
+  },
+  {
+   "id": "Rhigh",
+   "type": "res",
+   "pins": [
+    [
+     28,
+     20
+    ],
+    [
+     28,
+     24
+    ]
+   ],
+   "p": {
+    "r": 1000000.0
+   }
+  },
+  {
+   "id": "GND2",
+   "type": "gnd",
+   "pins": [
+    [
+     28,
+     24
+    ]
+   ],
+   "p": {}
+  },
+  {
+   "id": "To50ohm",
+   "type": "switch",
+   "pins": [
+    [
+     36,
+     20
+    ],
+    [
+     36,
+     24
+    ]
+   ],
+   "p": {
+    "closed": 0
+   }
+  },
+  {
+   "id": "R50ohm",
+   "type": "res",
+   "pins": [
+    [
+     36,
+     24
+    ],
+    [
+     36,
+     28
+    ]
+   ],
+   "p": {
+    "r": 50
+   }
+  },
+  {
+   "id": "GND3",
+   "type": "gnd",
+   "pins": [
+    [
+     36,
+     28
+    ]
+   ],
+   "p": {}
+  },
+  {
+   "id": "D20A",
+   "type": "diode",
+   "pins": [
+    [
+     8,
+     45
+    ],
+    [
+     8,
+     41
+    ]
+   ],
+   "p": {
+    "bv": 13.7826,
+    "ibv": 0.001,
+    "is": 2.12631e-12,
+    "n": 1.2805,
+    "rs": 0.0457277,
+    "model": "SMF12A",
+    "modelId": "9096311e6fd47868",
+    "lib": "panjit/pj/06. Protection Devices/6-3. TVS/SMF12A.txt",
+    "libSource": "raw",
+    "pinmap": [
+     0,
+     1
+    ],
+    "cj0": 2e-10
+   },
+   "variant": "zener"
+  },
+  {
+   "id": "D20B",
+   "type": "diode",
+   "pins": [
+    [
+     8,
+     45
+    ],
+    [
+     8,
+     49
+    ]
+   ],
+   "p": {
+    "bv": 13.7826,
+    "ibv": 0.001,
+    "is": 2.12631e-12,
+    "n": 1.2805,
+    "rs": 0.0457277,
+    "model": "SMF12A",
+    "modelId": "9096311e6fd47868",
+    "lib": "panjit/pj/06. Protection Devices/6-3. TVS/SMF12A.txt",
+    "libSource": "raw",
+    "pinmap": [
+     0,
+     1
+    ],
+    "cj0": 2e-10
+   },
+   "variant": "zener"
+  },
+  {
+   "id": "GND4",
+   "type": "gnd",
+   "pins": [
+    [
+     8,
+     49
+    ]
+   ],
+   "p": {}
+  },
+  {
+   "id": "R92",
+   "type": "res",
+   "pins": [
+    [
+     14,
+     41
+    ],
+    [
+     18,
+     41
+    ]
+   ],
+   "p": {
+    "r": 220
+   }
+  },
+  {
+   "id": "D21",
+   "type": "diode2",
+   "pins": [
+    [
+     22,
+     48
+    ],
+    [
+     24,
+     46
+    ],
+    [
+     26,
+     48
+    ]
+   ],
+   "p": {
+    "is": 2.20391e-11,
+    "n": 0.575954,
+    "rs": 0.958746,
+    "bv": 56,
+    "tt": 1.12824e-07,
+    "cj0": 1.91e-11,
+    "kind": "schottky",
+    "model": "BAT54S"
+   },
+   "variant": "series"
+  },
+  {
+   "id": "GND5",
+   "type": "gnd",
+   "pins": [
+    [
+     22,
+     50
+    ]
+   ],
+   "p": {}
+  },
+  {
+   "id": "R94",
+   "type": "res",
+   "pins": [
+    [
+     34,
+     43
+    ],
+    [
+     34,
+     47
+    ]
+   ],
+   "p": {
+    "r": 100000.0
+   }
+  },
+  {
+   "id": "GND6",
+   "type": "gnd",
+   "pins": [
+    [
+     34,
+     49
+    ]
+   ],
+   "p": {}
+  },
+  {
+   "id": "U23",
+   "type": "lvlshift",
+   "pins": [
+    [
+     51,
+     39
+    ],
+    [
+     52,
+     49
+    ],
+    [
+     49,
+     43
+    ],
+    [
+     55,
+     44
+    ],
+    [
+     49,
+     45
+    ],
+    [
+     53,
+     39
+    ]
+   ],
+   "p": {
+    "tpd": 5e-09,
+    "family": "lvc"
+   },
+   "variant": "1t45"
+  },
+  {
+   "id": "GND7",
+   "type": "gnd",
+   "pins": [
+    [
+     52,
+     49
+    ]
+   ],
+   "p": {}
+  },
+  {
+   "id": "C83",
+   "type": "cap",
+   "pins": [
+    [
+     41,
+     36
+    ],
+    [
+     45,
+     36
+    ]
+   ],
+   "p": {
+    "c": 1e-07
+   }
+  },
+  {
+   "id": "C84",
+   "type": "cap",
+   "pins": [
+    [
+     59,
+     36
+    ],
+    [
+     63,
+     36
+    ]
+   ],
+   "p": {
+    "c": 1e-07
+   }
+  },
+  {
+   "id": "GND8",
+   "type": "gnd",
+   "pins": [
+    [
+     40,
+     37
+    ]
+   ],
+   "p": {}
+  },
+  {
+   "id": "GND9",
+   "type": "gnd",
+   "pins": [
+    [
+     65,
+     37
+    ]
+   ],
+   "p": {}
+  },
+  {
+   "id": "R93",
+   "type": "res",
+   "pins": [
+    [
+     74,
+     46
+    ],
+    [
+     74,
+     50
+    ]
+   ],
+   "p": {
+    "r": 100000.0
+   }
+  },
+  {
+   "id": "Direction",
+   "type": "vdc",
+   "pins": [
+    [
+     80,
+     54
+    ],
+    [
+     80,
+     58
+    ]
+   ],
+   "p": {
+    "v": 0
+   }
+  },
+  {
+   "id": "GND10",
+   "type": "gnd",
+   "pins": [
+    [
+     80,
+     58
+    ]
+   ],
+   "p": {}
+  },
+  {
+   "id": "Pulse",
+   "type": "vpulse",
+   "pins": [
+    [
+     68,
+     46
+    ],
+    [
+     68,
+     50
+    ]
+   ],
+   "p": {
+    "v1": 0,
+    "v2": 3.3,
+    "rise": 5e-09,
+    "fall": 5e-09,
+    "delay": 1e-06,
+    "width": 2e-06,
+    "period": 5e-06
+   }
+  },
+  {
+   "id": "GND11",
+   "type": "gnd",
+   "pins": [
+    [
+     68,
+     50
+    ]
+   ],
+   "p": {}
+  }
+ ],
+ "wires": [
+  [
+   8,
+   20,
+   8,
+   41
+  ],
+  [
+   8,
+   20,
+   16,
+   20
+  ],
+  [
+   8,
+   41,
+   12,
+   41
+  ],
+  [
+   12,
+   41,
+   14,
+   41
+  ],
+  [
+   16,
+   20,
+   20,
+   20
+  ],
+  [
+   18,
+   41,
+   20,
+   41
+  ],
+  [
+   20,
+   20,
+   28,
+   20
+  ],
+  [
+   20,
+   41,
+   24,
+   41
+  ],
+  [
+   22,
+   48,
+   22,
+   50
+  ],
+  [
+   24,
+   41,
+   24,
+   46
+  ],
+  [
+   24,
+   41,
+   34,
+   41
+  ],
+  [
+   26,
+   48,
+   26,
+   50
+  ],
+  [
+   28,
+   20,
+   36,
+   20
+  ],
+  [
+   34,
+   41,
+   34,
+   43
+  ],
+  [
+   34,
+   41,
+   42,
+   41
+  ],
+  [
+   34,
+   47,
+   34,
+   49
+  ],
+  [
+   40,
+   36,
+   40,
+   37
+  ],
+  [
+   40,
+   36,
+   41,
+   36
+  ],
+  [
+   42,
+   41,
+   42,
+   43
+  ],
+  [
+   42,
+   43,
+   49,
+   43
+  ],
+  [
+   45,
+   36,
+   51,
+   36
+  ],
+  [
+   46,
+   45,
+   46,
+   54
+  ],
+  [
+   46,
+   45,
+   49,
+   45
+  ],
+  [
+   46,
+   54,
+   62,
+   54
+  ],
+  [
+   51,
+   36,
+   51,
+   39
+  ],
+  [
+   51,
+   36,
+   52,
+   36
+  ],
+  [
+   52,
+   34,
+   52,
+   36
+  ],
+  [
+   52,
+   36,
+   53,
+   36
+  ],
+  [
+   53,
+   36,
+   53,
+   39
+  ],
+  [
+   53,
+   36,
+   59,
+   36
+  ],
+  [
+   55,
+   44,
+   60,
+   44
+  ],
+  [
+   60,
+   44,
+   68,
+   44
+  ],
+  [
+   62,
+   54,
+   74,
+   54
+  ],
+  [
+   63,
+   36,
+   65,
+   36
+  ],
+  [
+   65,
+   36,
+   65,
+   37
+  ],
+  [
+   68,
+   44,
+   68,
+   46
+  ],
+  [
+   74,
+   42,
+   74,
+   44
+  ],
+  [
+   74,
+   44,
+   74,
+   46
+  ],
+  [
+   74,
+   50,
+   74,
+   52
+  ],
+  [
+   74,
+   52,
+   74,
+   54
+  ],
+  [
+   74,
+   54,
+   80,
+   54
+  ]
+ ],
+ "labels": [
+  {
+   "name": "TRIG_IN_OUT",
+   "at": [
+    16,
+    20
+   ]
+  },
+  {
+   "name": "TRIG_DIR",
+   "at": [
+    62,
+    54
+   ]
+  },
+  {
+   "name": "TRIG_MCU",
+   "at": [
+    60,
+    44
+   ]
+  }
+ ],
+ "probes": [
+  {
+   "label": "At the terminal",
+   "kind": "v",
+   "at": [
+    8,
+    41
+   ],
+   "scope": 0,
+   "color": "#FF6B00"
+  },
+  {
+   "label": "From the processor",
+   "kind": "v",
+   "at": [
+    60,
+    44
+   ],
+   "scope": 1,
+   "color": "#C9A227"
+  }
+ ],
+ "power": [
+  {
+   "net": "+3.3V",
+   "at": [
+    26,
+    50
+   ],
+   "style": "bar",
+   "rot": 2,
+   "v": 3.3
+  },
+  {
+   "net": "+3.3V",
+   "at": [
+    52,
+    34
+   ],
+   "style": "bar",
+   "v": 3.3
+  },
+  {
+   "net": "+3.3V",
+   "at": [
+    74,
+    42
+   ],
+   "style": "bar"
+  }
+ ],
+ "graphics": [
+  {
+   "kind": "text",
+   "at": [
+    2,
+    3
+   ],
+   "text": "Trigger output: a pulse for other instruments",
+   "size": 2,
+   "explain": true
+  },
+  {
+   "kind": "text",
+   "at": [
+    2,
+    5
+   ],
+   "text": "Watch: full 3.3 V at an input of 1 MΩ. Close the switch: 0.6 V at 50 Ω.",
+   "size": 1
+  },
+  {
+   "kind": "text",
+   "at": [
+    2,
+    9
+   ],
+   "text": "Other instrument",
+   "size": 1.3,
+   "color": "#FF6B00"
+  },
+  {
+   "kind": "text",
+   "at": [
+    2,
+    10.599999999999994
+   ],
+   "text": "Cable, 1 MΩ, 50 Ω",
+   "size": 0.9
+  },
+  {
+   "kind": "text",
+   "at": [
+    48,
+    18
+   ],
+   "text": "Trigger buffer",
+   "size": 1.3,
+   "color": "#FF6B00"
+  },
+  {
+   "kind": "text",
+   "at": [
+    48,
+    19.599999999999994
+   ],
+   "text": "High on TRIG_DIR: input. Low: output.",
+   "size": 0.9
+  },
+  {
+   "kind": "text",
+   "at": [
+    2,
+    61
+   ],
+   "text": "Stand-in: surge clamp SMF12CA as two SMF12A back to back, cable as 100 pF",
+   "size": 0.9
+  }
+ ],
+ "sim": {
+  "dt": 2e-09,
+  "speed": 1e-06,
+  "vRange": 4,
+  "window": 1e-05,
+  "simulate": {
+   "stop": 1e-05,
+   "maxStep": 5e-09,
+   "method": "gear"
+  }
+ }
+}

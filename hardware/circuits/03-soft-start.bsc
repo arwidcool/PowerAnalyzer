@@ -1,0 +1,60 @@
+{
+  "bsc": 1,
+  "name": "Soft start: no current rush into the filter bank",
+  "category": "PowerAnalyzer",
+  "description": "The power switch closes onto 870 µF of empty capacitors. A 2.2 MΩ resistor pulls the gate down slowly, so the MOSFET opens slowly and the current stays under 4 A. When the switch opens, a transistor empties the gate capacitor for the next start. Try: set R7 to 10 kΩ and watch the current rush.",
+  "sim": {"dt":0.00001,"speed":0.08,"vRange":25,"simulate":{"method":"gear","stop":0.5,"maxStep":0.00001}},
+  "parts": [
+    {"id":"Vin","type":"vdc","pins":[[6,29],[6,33]],"p":{"v":24}},
+    {"id":"S1","type":"vswitch","pins":[[16,19],[12,19],[15,17],[13,17]],"p":{"von":2.5,"voff":0.5,"ron":0.02,"roff":1000000000}},
+    {"id":"Press","type":"vpulse","pins":[[32,15],[32,19]],"p":{"v1":0,"v2":5,"width":0.3,"period":0.5,"delay":0.02,"rise":0.005,"fall":0.005}},
+    {"id":"D2","type":"diode","pins":[[26,33],[26,29]],"p":{"is":0.0000045048,"n":1,"rs":0.28076,"bv":31.9,"ibv":0.001,"model":"SMCJ26A","cjo":2.7751e-8,"ikf":0.00036183,"isr":0.000026,"m":0.86,"nr":1,"vj":0.42,"lib":"microcap-12/On_Semi.lib","libSource":"raw","modelId":"66eccebb880fb901","modelLine":221978},"variant":"zener"},
+    {"id":"R3","type":"res","pins":[[36,27],[36,31]],"p":{"r":10000}},
+    {"id":"C2","type":"cap","pins":[[44,27],[44,31]],"p":{"c":2.2e-7},"variant":"ideal"},
+    {"id":"D1","type":"diode","pins":[[54,31],[54,27]],"p":{"is":1e-12,"n":1,"rs":9,"bv":12,"ibv":0.021,"model":"MM1W12L"},"variant":"zener"},
+    {"id":"Q1","type":"pmos","pins":[[62,25],[60,28],[58,25]],"p":{"vto":-1.823,"kp":33,"vdmos":1,"lambda":0.01,"rd":0.013,"rs":0.005,"rg":1.5,"cgs":2.353e-9,"cgdmin":1.72e-10,"cgdmax":2e-9,"a":0.15,"is":1e-14,"cjo":1.5e-9,"vj":0.8,"m":0.5,"tt":1e-8,"model":"XR20P04D","mtriode":2,"n":1},"variant":"power"},
+    {"id":"R4","type":"res","pins":[[64,35],[68,35]],"p":{"r":100000}},
+    {"id":"R7","type":"res","pins":[[60,42],[60,46]],"p":{"r":2200000}},
+    {"id":"Q4","type":"pnp","pins":[[78,37],[75,39],[78,41]],"p":{"bf":161.3,"model":"BC857A","br":6.78,"cjc":6.396e-12,"cje":1.325e-11,"cjs":0,"eg":1.11,"fc":0.8981,"ikf":0.15,"ikr":0.048,"irb":0.000005,"is":1.17e-14,"isc":1.506e-13,"ise":1.762e-14,"itf":0.097,"mjc":0.333,"mje":0.3999,"mjs":0.333,"nc":1.32,"ne":1.661,"nf":0.9972,"nr":0.9967,"ptf":0,"rb":10,"rbm":5,"rc":0.61,"re":0.689,"tf":8.333e-10,"tr":7e-8,"vaf":59.62,"var":15.4,"vjc":0.2182,"vje":0.8514,"vjs":0.75,"vtf":6.262,"xcjc":0.6288,"xtb":0,"xtf":2.41,"xti":3,"lib":"cmp/standard.bjt","libSource":"ltspice","modelId":"592c4578c53285b3","modelLine":100},"variant":"default"},
+    {"id":"D6","type":"diode","pins":[[71,41],[71,45]],"p":{"is":8.0584e-16,"n":1.0246,"rs":0.05,"bv":98,"cj0":2.6e-11,"model":"BAS416","cjo":1.9002e-12,"ibv":0.00142,"ikf":0.00036216,"isr":2.9895e-13,"m":0.35193,"tt":0.000001023,"vj":1.2722,"lib":"microcap-12/ph_diode.lib","libSource":"raw","modelId":"8e40eec4d8feb678","modelLine":582},"variant":"rectifier"},
+    {"id":"R10","type":"res","pins":[[71,49],[71,53]],"p":{"r":10000000}},
+    {"id":"Cbank","type":"cap","pins":[[86,31],[86,35]],"p":{"c":0.00087,"esr":0.03},"variant":"ideal"},
+    {"id":"Load","type":"res","pins":[[96,31],[96,35]],"p":{"r":48}},
+    {"id":"GND1","type":"gnd","pins":[[6,33]],"p":{}},
+    {"id":"GND2","type":"gnd","pins":[[32,19]],"p":{}},
+    {"id":"GND3","type":"gnd","pins":[[38,19]],"p":{}},
+    {"id":"GND4","type":"gnd","pins":[[26,35]],"p":{}},
+    {"id":"GND5","type":"gnd","pins":[[47,50]],"p":{}},
+    {"id":"GND6","type":"gnd","pins":[[86,37]],"p":{}},
+    {"id":"GND7","type":"gnd","pins":[[96,37]],"p":{}}
+  ],
+  "wires": [
+    [26,35,26,33], [36,25,36,27], [44,25,44,27], [54,27,54,25], [71,39,71,41], [71,45,71,49], [86,35,86,37], [96,35,96,37],
+    [6,29,6,25], [6,25,10,25], [10,25,10,19], [10,19,12,19], [16,19,20,19], [20,19,20,25], [15,17,15,15], [15,15,32,15],
+    [13,17,13,13], [13,13,38,13], [38,13,38,19], [20,25,26,25], [26,25,30,25], [30,25,36,25], [36,25,44,25], [44,25,54,25],
+    [54,25,58,25], [26,29,26,25], [44,31,44,35], [64,35,60,35], [60,35,54,35], [54,35,44,35], [54,31,54,35], [60,28,60,35],
+    [60,42,60,35], [68,35,78,35], [78,35,78,37], [75,39,71,39], [71,53,71,57], [71,57,30,57], [30,57,30,25], [36,31,36,50],
+    [36,50,47,50], [47,50,60,50], [60,46,60,50], [78,41,78,61], [78,61,10,61], [10,61,10,39], [10,39,10,25], [62,25,86,25],
+    [86,31,86,25], [86,25,96,25], [96,31,96,25]
+  ],
+  "labels": [
+    {"name":"PWR_S","at":[10,39]}
+  ],
+  "probes": [
+    {"kind":"v","label":"Switch closed","at":[32,15],"color":"#C9A227","scope":0},
+    {"kind":"v","label":"Rail after soft start","at":[86,31],"color":"#FF6B00","scope":0},
+    {"kind":"v","label":"Gate","at":[60,42],"color":"#3DA5FF","scope":0},
+    {"kind":"i","label":"Current into the bank","part":"Cbank","color":"#2FBF71","scope":1}
+  ],
+  "graphics": [
+    {"kind":"text","at":[2,2],"text":"Soft start: no current rush into the filter bank","size":2,"explain":true},
+    {"kind":"text","at":[2,5],"text":"The switch closes, the rail rises slowly, the current stays under 4 A.","size":1},
+    {"kind":"text","at":[12,9.5],"text":"Power switch","size":1.3,"color":"#FF6B00"},
+    {"kind":"text","at":[44,19],"text":"Slow gate","size":1.3,"color":"#FF6B00"},
+    {"kind":"text","at":[44,21],"text":"2.2 MΩ and 220 nF","size":0.9},
+    {"kind":"text","at":[82,45],"text":"Reset","size":1.3,"color":"#FF6B00"},
+    {"kind":"text","at":[82,47],"text":"Empties the gate capacitor\nwhen the switch opens","size":0.9},
+    {"kind":"text","at":[84,19],"text":"Filter bank and load","size":1.3,"color":"#FF6B00"},
+    {"kind":"text","at":[44,64],"text":"Stand-in: XR20P04D from its datasheet figures.","size":0.9}
+  ]
+}

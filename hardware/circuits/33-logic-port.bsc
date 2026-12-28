@@ -1,0 +1,1081 @@
+{
+ "bsc": 1,
+ "name": "Logic port: 5 V board to 3.3 V processor",
+ "category": "PowerAnalyzer",
+ "description": "Your board brings its own logic voltage on pin 10. That supply passes 100 Ω and is clamped, so a wrong supply does not reach the chip. The translator passes each line to the processor: a high arrives as 3.3 V, whatever your board uses. Try: 3.3 V as the logic voltage, a faster clock, more cable.",
+ "parts": [
+  {
+   "id": "U25",
+   "type": "lvlshift",
+   "pins": [
+    [
+     24,
+     28
+    ],
+    [
+     26,
+     28
+    ],
+    [
+     22,
+     32
+    ],
+    [
+     25,
+     40
+    ],
+    [
+     22,
+     34
+    ],
+    [
+     22,
+     36
+    ],
+    [
+     28,
+     33
+    ],
+    [
+     28,
+     35
+    ]
+   ],
+   "p": {
+    "tpd": 5e-09,
+    "r_pu": 10000.0
+   },
+   "variant": "txs2"
+  },
+  {
+   "id": "GND1",
+   "type": "gnd",
+   "pins": [
+    [
+     25,
+     40
+    ]
+   ],
+   "p": {}
+  },
+  {
+   "id": "C85",
+   "type": "cap",
+   "pins": [
+    [
+     20,
+     22
+    ],
+    [
+     16,
+     22
+    ]
+   ],
+   "p": {
+    "c": 1e-07
+   }
+  },
+  {
+   "id": "GND2",
+   "type": "gnd",
+   "pins": [
+    [
+     14,
+     23
+    ]
+   ],
+   "p": {}
+  },
+  {
+   "id": "C86",
+   "type": "cap",
+   "pins": [
+    [
+     34,
+     22
+    ],
+    [
+     38,
+     22
+    ]
+   ],
+   "p": {
+    "c": 1e-07
+   }
+  },
+  {
+   "id": "GND3",
+   "type": "gnd",
+   "pins": [
+    [
+     40,
+     23
+    ]
+   ],
+   "p": {}
+  },
+  {
+   "id": "R96",
+   "type": "res",
+   "pins": [
+    [
+     16,
+     34
+    ],
+    [
+     16,
+     38
+    ]
+   ],
+   "p": {
+    "r": 10000.0
+   }
+  },
+  {
+   "id": "GND4",
+   "type": "gnd",
+   "pins": [
+    [
+     16,
+     38
+    ]
+   ],
+   "p": {}
+  },
+  {
+   "id": "Pin1",
+   "type": "res",
+   "pins": [
+    [
+     6,
+     44
+    ],
+    [
+     6,
+     48
+    ]
+   ],
+   "p": {
+    "r": 1000000.0
+   }
+  },
+  {
+   "id": "GND5",
+   "type": "gnd",
+   "pins": [
+    [
+     6,
+     48
+    ]
+   ],
+   "p": {}
+  },
+  {
+   "id": "Pin2",
+   "type": "res",
+   "pins": [
+    [
+     6,
+     52
+    ],
+    [
+     6,
+     56
+    ]
+   ],
+   "p": {
+    "r": 1000000.0
+   }
+  },
+  {
+   "id": "GND6",
+   "type": "gnd",
+   "pins": [
+    [
+     6,
+     56
+    ]
+   ],
+   "p": {}
+  },
+  {
+   "id": "D23",
+   "type": "diode",
+   "pins": [
+    [
+     48,
+     24
+    ],
+    [
+     48,
+     20
+    ]
+   ],
+   "p": {
+    "bv": 56,
+    "cjo": 1.91e-11,
+    "cjp": 1e-10,
+    "eg": 0.608406,
+    "fc": 0.5,
+    "ibv": 5e-05,
+    "ikf": 0.00263619,
+    "is": 2.20391e-11,
+    "isr": 5.61454e-08,
+    "jsw": 1e-18,
+    "m": 0.293337,
+    "mjsw": 0.5,
+    "n": 0.575954,
+    "nr": 1.22776,
+    "php": 0.8,
+    "rs": 0.958746,
+    "tnom": 27,
+    "trs": 4.67485e-05,
+    "trs2": 7.94082e-05,
+    "tt": 1.12824e-07,
+    "vj": 0.230474,
+    "xti": 3.95129,
+    "model": "BAT54",
+    "modelId": "2ed50b56dd5324e4",
+    "lib": "smc-diodes/BAT54.txt",
+    "libSource": "raw"
+   },
+   "variant": "schottky"
+  },
+  {
+   "id": "GND7",
+   "type": "gnd",
+   "pins": [
+    [
+     48,
+     24
+    ]
+   ],
+   "p": {}
+  },
+  {
+   "id": "D24",
+   "type": "diode",
+   "pins": [
+    [
+     56,
+     24
+    ],
+    [
+     56,
+     20
+    ]
+   ],
+   "p": {
+    "bv": 5.10272,
+    "ibv": 0.001,
+    "is": 4.62393e-08,
+    "n": 1.8,
+    "rs": 32.7378,
+    "model": "AZ23C5V6",
+    "modelId": "26126de15dcee96b",
+    "lib": "microcap-12/DiodesInc.lib",
+    "libSource": "raw",
+    "pinmap": [
+     0,
+     1
+    ]
+   },
+   "variant": "zener"
+  },
+  {
+   "id": "GND8",
+   "type": "gnd",
+   "pins": [
+    [
+     56,
+     24
+    ]
+   ],
+   "p": {}
+  },
+  {
+   "id": "R95",
+   "type": "res",
+   "pins": [
+    [
+     64,
+     18
+    ],
+    [
+     68,
+     18
+    ]
+   ],
+   "p": {
+    "r": 100
+   }
+  },
+  {
+   "id": "Supply",
+   "type": "vdc",
+   "pins": [
+    [
+     78,
+     20
+    ],
+    [
+     78,
+     24
+    ]
+   ],
+   "p": {
+    "v": 5
+   }
+  },
+  {
+   "id": "GND9",
+   "type": "gnd",
+   "pins": [
+    [
+     78,
+     24
+    ]
+   ],
+   "p": {}
+  },
+  {
+   "id": "U26A",
+   "type": "diode",
+   "pins": [
+    [
+     46,
+     39
+    ],
+    [
+     46,
+     35
+    ]
+   ],
+   "p": {
+    "model": "RCLAMP0524P",
+    "bv": 6.5,
+    "ibv": 0.001,
+    "n": 1.5,
+    "rs": 0.5,
+    "cj0": 5e-12,
+    "is": 1e-12
+   },
+   "variant": "zener"
+  },
+  {
+   "id": "GND10",
+   "type": "gnd",
+   "pins": [
+    [
+     46,
+     39
+    ]
+   ],
+   "p": {}
+  },
+  {
+   "id": "CableClock",
+   "type": "cap",
+   "pins": [
+    [
+     58,
+     35
+    ],
+    [
+     58,
+     39
+    ]
+   ],
+   "p": {
+    "c": 5e-11
+   }
+  },
+  {
+   "id": "GND11",
+   "type": "gnd",
+   "pins": [
+    [
+     58,
+     39
+    ]
+   ],
+   "p": {}
+  },
+  {
+   "id": "RClock",
+   "type": "res",
+   "pins": [
+    [
+     66,
+     33
+    ],
+    [
+     70,
+     33
+    ]
+   ],
+   "p": {
+    "r": 50
+   }
+  },
+  {
+   "id": "Clock",
+   "type": "vpulse",
+   "pins": [
+    [
+     78,
+     35
+    ],
+    [
+     78,
+     39
+    ]
+   ],
+   "p": {
+    "v1": 0,
+    "v2": 5,
+    "rise": 2e-08,
+    "fall": 2e-08,
+    "width": 1e-06,
+    "period": 2e-06,
+    "delay": 5e-07
+   }
+  },
+  {
+   "id": "GND12",
+   "type": "gnd",
+   "pins": [
+    [
+     78,
+     39
+    ]
+   ],
+   "p": {}
+  },
+  {
+   "id": "U26B",
+   "type": "diode",
+   "pins": [
+    [
+     46,
+     50
+    ],
+    [
+     46,
+     46
+    ]
+   ],
+   "p": {
+    "model": "RCLAMP0524P",
+    "bv": 6.5,
+    "ibv": 0.001,
+    "n": 1.5,
+    "rs": 0.5,
+    "cj0": 5e-12,
+    "is": 1e-12
+   },
+   "variant": "zener"
+  },
+  {
+   "id": "GND13",
+   "type": "gnd",
+   "pins": [
+    [
+     46,
+     50
+    ]
+   ],
+   "p": {}
+  },
+  {
+   "id": "CableData",
+   "type": "cap",
+   "pins": [
+    [
+     58,
+     46
+    ],
+    [
+     58,
+     50
+    ]
+   ],
+   "p": {
+    "c": 5e-11
+   }
+  },
+  {
+   "id": "GND14",
+   "type": "gnd",
+   "pins": [
+    [
+     58,
+     50
+    ]
+   ],
+   "p": {}
+  },
+  {
+   "id": "RData",
+   "type": "res",
+   "pins": [
+    [
+     66,
+     44
+    ],
+    [
+     70,
+     44
+    ]
+   ],
+   "p": {
+    "r": 50
+   }
+  },
+  {
+   "id": "Data",
+   "type": "vpulse",
+   "pins": [
+    [
+     78,
+     46
+    ],
+    [
+     78,
+     50
+    ]
+   ],
+   "p": {
+    "v1": 0,
+    "v2": 5,
+    "rise": 2e-08,
+    "fall": 2e-08,
+    "width": 4e-06,
+    "period": 1e-05,
+    "delay": 5e-07
+   }
+  },
+  {
+   "id": "GND15",
+   "type": "gnd",
+   "pins": [
+    [
+     78,
+     50
+    ]
+   ],
+   "p": {}
+  }
+ ],
+ "wires": [
+  [
+   6,
+   43,
+   6,
+   44
+  ],
+  [
+   6,
+   43,
+   17,
+   43
+  ],
+  [
+   6,
+   51,
+   6,
+   52
+  ],
+  [
+   6,
+   51,
+   17,
+   51
+  ],
+  [
+   10,
+   30,
+   10,
+   32
+  ],
+  [
+   10,
+   32,
+   16,
+   32
+  ],
+  [
+   14,
+   22,
+   14,
+   23
+  ],
+  [
+   14,
+   22,
+   16,
+   22
+  ],
+  [
+   16,
+   32,
+   16,
+   34
+  ],
+  [
+   16,
+   32,
+   22,
+   32
+  ],
+  [
+   17,
+   43,
+   20,
+   43
+  ],
+  [
+   17,
+   51,
+   21,
+   51
+  ],
+  [
+   20,
+   22,
+   24,
+   22
+  ],
+  [
+   20,
+   34,
+   20,
+   43
+  ],
+  [
+   20,
+   34,
+   22,
+   34
+  ],
+  [
+   21,
+   36,
+   21,
+   51
+  ],
+  [
+   21,
+   36,
+   22,
+   36
+  ],
+  [
+   24,
+   20,
+   24,
+   22
+  ],
+  [
+   24,
+   22,
+   24,
+   28
+  ],
+  [
+   26,
+   18,
+   26,
+   28
+  ],
+  [
+   26,
+   18,
+   32,
+   18
+  ],
+  [
+   28,
+   33,
+   38,
+   33
+  ],
+  [
+   28,
+   35,
+   34,
+   35
+  ],
+  [
+   32,
+   18,
+   32,
+   22
+  ],
+  [
+   32,
+   18,
+   42,
+   18
+  ],
+  [
+   32,
+   22,
+   34,
+   22
+  ],
+  [
+   34,
+   35,
+   34,
+   44
+  ],
+  [
+   34,
+   44,
+   46,
+   44
+  ],
+  [
+   38,
+   22,
+   40,
+   22
+  ],
+  [
+   38,
+   33,
+   46,
+   33
+  ],
+  [
+   40,
+   22,
+   40,
+   23
+  ],
+  [
+   42,
+   18,
+   48,
+   18
+  ],
+  [
+   46,
+   33,
+   46,
+   35
+  ],
+  [
+   46,
+   33,
+   58,
+   33
+  ],
+  [
+   46,
+   44,
+   46,
+   46
+  ],
+  [
+   46,
+   44,
+   58,
+   44
+  ],
+  [
+   48,
+   18,
+   48,
+   20
+  ],
+  [
+   48,
+   18,
+   56,
+   18
+  ],
+  [
+   56,
+   18,
+   56,
+   20
+  ],
+  [
+   56,
+   18,
+   62,
+   18
+  ],
+  [
+   58,
+   33,
+   58,
+   35
+  ],
+  [
+   58,
+   33,
+   66,
+   33
+  ],
+  [
+   58,
+   44,
+   58,
+   46
+  ],
+  [
+   58,
+   44,
+   66,
+   44
+  ],
+  [
+   62,
+   18,
+   64,
+   18
+  ],
+  [
+   68,
+   18,
+   70,
+   18
+  ],
+  [
+   70,
+   18,
+   74,
+   18
+  ],
+  [
+   70,
+   33,
+   78,
+   33
+  ],
+  [
+   70,
+   44,
+   78,
+   44
+  ],
+  [
+   74,
+   18,
+   78,
+   18
+  ],
+  [
+   78,
+   18,
+   78,
+   20
+  ],
+  [
+   78,
+   33,
+   78,
+   35
+  ],
+  [
+   78,
+   44,
+   78,
+   46
+  ]
+ ],
+ "labels": [
+  {
+   "name": "VCC_CLAMPED",
+   "at": [
+    32,
+    18
+   ]
+  },
+  {
+   "name": "IO1_SCK",
+   "at": [
+    17,
+    43
+   ]
+  },
+  {
+   "name": "IO3_MOSI",
+   "at": [
+    17,
+    51
+   ]
+  },
+  {
+   "name": "VCC_EXT",
+   "at": [
+    74,
+    18
+   ]
+  }
+ ],
+ "probes": [
+  {
+   "label": "Clock on the board",
+   "kind": "v",
+   "at": [
+    58,
+    33
+   ],
+   "scope": 0,
+   "color": "#8AA4B8"
+  },
+  {
+   "label": "Clock at the processor",
+   "kind": "v",
+   "at": [
+    6,
+    43
+   ],
+   "scope": 0,
+   "color": "#C9A227"
+  },
+  {
+   "label": "Data on the board",
+   "kind": "v",
+   "at": [
+    58,
+    44
+   ],
+   "scope": 1,
+   "color": "#3DA5FF"
+  },
+  {
+   "label": "Data at the processor",
+   "kind": "v",
+   "at": [
+    6,
+    51
+   ],
+   "scope": 1,
+   "color": "#FF6B00"
+  }
+ ],
+ "power": [
+  {
+   "net": "+3.3V",
+   "at": [
+    24,
+    20
+   ],
+   "style": "bar",
+   "v": 3.3
+  },
+  {
+   "net": "OE_LL",
+   "at": [
+    10,
+    30
+   ],
+   "style": "bar",
+   "v": 3.3
+  }
+ ],
+ "graphics": [
+  {
+   "kind": "text",
+   "at": [
+    2,
+    2
+   ],
+   "text": "Logic port: 5 V board to 3.3 V processor",
+   "size": 2,
+   "explain": true
+  },
+  {
+   "kind": "text",
+   "at": [
+    2,
+    4
+   ],
+   "text": "Watch: 5 V clock and data on the right, the same signals at 3.3 V on the left.",
+   "size": 1
+  },
+  {
+   "kind": "text",
+   "at": [
+    2,
+    8
+   ],
+   "text": "Processor side",
+   "size": 1.3,
+   "color": "#FF6B00"
+  },
+  {
+   "kind": "text",
+   "at": [
+    20,
+    8
+   ],
+   "text": "Translator",
+   "size": 1.3,
+   "color": "#FF6B00"
+  },
+  {
+   "kind": "text",
+   "at": [
+    20,
+    9.599999999999994
+   ],
+   "text": "Two of its eight lines",
+   "size": 0.9
+  },
+  {
+   "kind": "text",
+   "at": [
+    44,
+    8
+   ],
+   "text": "Clamped logic supply",
+   "size": 1.3,
+   "color": "#FF6B00"
+  },
+  {
+   "kind": "text",
+   "at": [
+    74,
+    8
+   ],
+   "text": "Your board",
+   "size": 1.3,
+   "color": "#FF6B00"
+  },
+  {
+   "kind": "text",
+   "at": [
+    74,
+    9.599999999999994
+   ],
+   "text": "On the logic port H2",
+   "size": 0.9
+  },
+  {
+   "kind": "text",
+   "at": [
+    2,
+    61
+   ],
+   "text": "Stand-in: processor pins as 1 MΩ, your board as two pulse sources, each half of the line clamp RCLAMP0524P as a 6.5 V zener",
+   "size": 0.9
+  }
+ ],
+ "sim": {
+  "dt": 2e-09,
+  "speed": 2e-06,
+  "vRange": 6,
+  "window": 3e-05,
+  "simulate": {
+   "stop": 3e-05,
+   "maxStep": 1e-08,
+   "method": "gear"
+  }
+ }
+}

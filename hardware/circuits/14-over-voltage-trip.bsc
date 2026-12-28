@@ -1,0 +1,71 @@
+{
+  "bsc": 1,
+  "name": "Over-voltage trip: the relay opens when the output runs away",
+  "category": "PowerAnalyzer",
+  "description": "The controller reads the output voltage ten thousand times a second. Two readings in a row above the limit open the output relay. Here the output runs away to 9 V. The controller reacts within 0.3 ms, the relay contact opens a few milliseconds later. Try: change the limit in the code of U19.",
+  "sim": {"dt":0.00001,"speed":0.02,"vRange":12,"simulate":{"method":"gear","stop":0.1,"maxStep":0.00001}},
+  "parts": [
+    {"id":"Stage","type":"vpwl","pins":[[6,20],[6,24]],"p":{"points":[[0,5],[0.03,5],[0.032,9],[0.07,9],[0.075,5],[0.1,5]],"r":0}},
+    {"id":"Rstage","type":"res","pins":[[12,16],[16,16]],"p":{"r":0.2}},
+    {"id":"U18","type":"cap","pins":[[26,22],[26,26]],"p":{"c":0.000047,"esr":0.028},"variant":"ideal"},
+    {"id":"R154","type":"res","pins":[[34,22],[34,26]],"p":{"r":10000}},
+    {"id":"U40","type":"opamp","pins":[[39,37],[39,35],[45,36],[42,34],[42,38]],"p":{"gain":1460400,"gbw":1052000,"model":"OPA2990","iq":0.000123007,"rail":0.02329,"rout":23.72,"vos":0.0002974,"rail_hi":0,"rail_lo":0.04658,"slew":5199620,"fp2":2447270,"fz2":-9439900,"pinmap":[0,1,4,2,3],"lib":"ti-pspice/SBOMAN7/opa2990.lib","libSource":"raw","modelId":"0a1e69b3d0c5a426","modelLine":33},"variant":"5pin"},
+    {"id":"R159","type":"res","pins":[[52,36],[56,36]],"p":{"r":1000000}},
+    {"id":"R161","type":"res","pins":[[60,40],[60,44]],"p":{"r":182000}},
+    {"id":"U42","type":"opamp","pins":[[66,36],[66,34],[72,35],[69,33],[69,37]],"p":{"gain":1973960,"gbw":9600230,"model":"TLV9061","iq":0.000538,"rail":0,"rout":117.201,"vos":0.000317742,"slew":4538140,"fp2":2846610000,"fz2":-32061300,"pinmap":[0,1,4,2,3],"lib":"audit/opamp/TLV9061.lib","libSource":"rawfix","modelId":"d65025afa3dd6fa9","modelLine":36},"variant":"5pin"},
+    {"id":"R160","type":"res","pins":[[79,35],[83,35]],"p":{"r":22}},
+    {"id":"C131","type":"cap","pins":[[87,39],[87,43]],"p":{"c":1e-9},"variant":"ideal"},
+    {"id":"U19","type":"mcu","pins":[[97,31],[97,39],[90,35],[104,35]],"p":{"idd":0.01,"gpio":"","title":"CH32H417","vdd":3.3,"code":"# Over-voltage trip: two readings in a row above the limit open the output relay\npin LDO_VOLT analog bits 12\npin RELAY_CTRL out high\nlimit = 6\nover = 0\n\nevery 100us\n  v = LDO_VOLT * 1182 / 182\n  if v > limit\n    over = over + 1\n  else\n    over = 0\n  end\n  if over == 2\n    RELAY_CTRL off\n    print \"Trip at\" v \"V\"\n  end\nend\n\n# only for this demonstration: close the relay again for the next round\nevery 100ms\n  RELAY_CTRL on\nend\n"},"variant":"generic"},
+    {"id":"K1","type":"relay","pins":[[94,20],[100,20],[100,16],[94,16]],"p":{"vcoil":12,"rcoil":720,"ron":0.03,"t_op":0.008,"t_rel":0.004,"lcoil":0.5},"variant":"spst_no"},
+    {"id":"D17","type":"diode","pins":[[99,24],[95,24]],"p":{"is":4.90824e-14,"n":0.401117,"rs":0.0795436,"bv":52,"cj0":1.1e-10,"model":"SS14","cjo":1.72e-10,"cjp":1e-10,"eg":0.688992,"fc":0.5,"ibv":0.0002,"ikf":0.0000821672,"isr":8.18083e-8,"jsw":1e-18,"m":0.489609,"mjsw":0.5,"nr":1.16275,"php":0.8,"tnom":27,"trs":0.00233483,"trs2":0.0000524251,"tt":5.33775e-7,"vj":0.412402,"xti":2.74276,"lib":"smc-diodes/SS14.txt","libSource":"raw","modelId":"818d4be723afb3c3","modelLine":1},"variant":"schottky"},
+    {"id":"Q15","type":"nmos","pins":[[114,33],[111,35],[114,37]],"p":{"vto":1.30452,"kp":0.0658478,"lambda":0.01,"rg":1.001,"cgs":9.96e-11,"cgdmin":2.527e-12,"cgdmax":2.99e-11,"a":100,"model":"2N7002K","bodyDiode":1,"cbd":2.491e-14,"mj":0.375,"pb":0.7079,"pinmap":[0,1,2],"lib":"panjit/pj/01. MOSFET/1-1. SS MOSFET/2N7002K-AU.txt","libSource":"raw","modelId":"38727fb5a2cfab50","modelLine":12},"variant":"power"},
+    {"id":"R76","type":"res","pins":[[107,39],[107,43]],"p":{"r":10000}},
+    {"id":"Load","type":"res","pins":[[122,22],[122,26]],"p":{"r":50}},
+    {"id":"GND1","type":"gnd","pins":[[6,24]],"p":{}},
+    {"id":"GND2","type":"gnd","pins":[[26,28]],"p":{}},
+    {"id":"GND3","type":"gnd","pins":[[42,38]],"p":{}},
+    {"id":"GND4","type":"gnd","pins":[[60,46]],"p":{}},
+    {"id":"GND5","type":"gnd","pins":[[69,37]],"p":{}},
+    {"id":"GND6","type":"gnd","pins":[[87,45]],"p":{}},
+    {"id":"GND7","type":"gnd","pins":[[97,39]],"p":{}},
+    {"id":"GND8","type":"gnd","pins":[[107,45]],"p":{}},
+    {"id":"GND9","type":"gnd","pins":[[114,37]],"p":{}},
+    {"id":"GND10","type":"gnd","pins":[[122,28]],"p":{}}
+  ],
+  "wires": [
+    [26,26,26,28], [60,44,60,46], [87,43,87,45], [100,24,99,24], [95,24,94,24], [107,43,107,45], [122,26,122,28], [6,20,6,16],
+    [12,16,6,16], [16,16,26,16], [26,16,34,16], [34,16,60,16], [60,16,94,16], [26,22,26,16], [34,22,34,16], [34,26,34,37],
+    [34,37,39,37], [39,35,39,30], [39,30,48,30], [48,30,48,33], [48,33,48,36], [45,36,48,36], [52,36,48,36], [56,36,60,36],
+    [60,36,66,36], [60,40,60,36], [66,34,66,29], [66,29,75,29], [75,29,75,35], [72,35,75,35], [79,35,75,35], [83,35,87,35],
+    [87,35,89,35], [89,35,90,35], [87,39,87,35], [104,35,107,35], [107,35,111,35], [107,39,107,35], [100,16,112,16], [112,16,122,16],
+    [122,22,122,16], [94,20,94,22], [94,22,94,24], [100,20,100,24], [100,24,114,24], [114,24,114,33]
+  ],
+  "labels": [
+    {"name":"OUT+","at":[60,16]},
+    {"name":"PWR_OUT","at":[112,16]},
+    {"name":"OUT+_BUF","at":[48,33]},
+    {"name":"LDO_VOLT","at":[89,35]}
+  ],
+  "power": [
+    {"net":"VIN_REG_F","at":[42,34],"style":"bar","v":24},
+    {"net":"+3.3V","at":[69,33],"style":"bar","v":3.3},
+    {"net":"+3.3V","at":[97,31],"style":"bar","v":3.3},
+    {"net":"+12V","at":[94,22],"style":"bar","rot":3,"v":12}
+  ],
+  "probes": [
+    {"kind":"v","label":"Output of the stage","at":[26,22],"color":"#8AA4B8","scope":0},
+    {"kind":"v","label":"Voltage at the posts","at":[122,22],"color":"#FF6B00","scope":0},
+    {"kind":"v","label":"Reading of the controller","at":[87,39],"color":"#3DA5FF","scope":1},
+    {"kind":"v","label":"Relay control","at":[107,39],"color":"#E0457B","scope":1}
+  ],
+  "graphics": [
+    {"kind":"text","at":[2,2],"text":"Over-voltage trip: the relay opens when the output runs away","size":2,"explain":true},
+    {"kind":"text","at":[2,5],"text":"The output runs away to 9 V. The posts are cut off within milliseconds.","size":1},
+    {"kind":"text","at":[4,10],"text":"Linear stage","size":1.3,"color":"#FF6B00"},
+    {"kind":"text","at":[36,48],"text":"Buffer and divider","size":1.3,"color":"#FF6B00"},
+    {"kind":"text","at":[36,50],"text":"16 V at the output are 2.5 V at the controller","size":0.9},
+    {"kind":"text","at":[90,48],"text":"Controller","size":1.3,"color":"#FF6B00"},
+    {"kind":"text","at":[90,50],"text":"Reads 10,000 times a second","size":0.9},
+    {"kind":"text","at":[88,10],"text":"Output relay","size":1.3,"color":"#FF6B00"}
+  ]
+}

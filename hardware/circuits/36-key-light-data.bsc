@@ -1,0 +1,619 @@
+{
+ "bsc": 1,
+ "name": "Key lights: 3.3 V data for 5 V lights",
+ "category": "PowerAnalyzer",
+ "description": "The 25 lights under the keys are a chain with one data wire. On 5 V a light needs 3.25 V to be sure of a high, and the processor gives 3.3 V: hardly any margin. A buffer that already reads 2 V as a high sends 5 V. Short pulses are zeros, long ones are ones. Try: a longer cable, or run the buffer from 3.3 V.",
+ "parts": [
+  {
+   "id": "U9",
+   "type": "mcu",
+   "pins": [
+    [
+     5,
+     9
+    ],
+    [
+     5,
+     17
+    ],
+    [
+     8,
+     13
+    ]
+   ],
+   "p": {
+    "code": "// Sends one light: 24 bits at 800 kHz, then a pause.\n// A zero is high for 0.3 us, a one for 0.6 us.\npin LED out\nlet color = 0x40FF00\nlet rest = 0\nloop {\n  rest = color\n  repeat (24) {\n    digitalWrite(LED, HIGH)\n    if (rest >= 0x800000) {\n      delay(0.6us)\n      digitalWrite(LED, LOW)\n      delay(0.65us)\n      rest = (rest - 0x800000) * 2\n    } else {\n      delay(0.3us)\n      digitalWrite(LED, LOW)\n      delay(0.95us)\n      rest = rest * 2\n    }\n  }\n  delay(30us)\n}",
+    "vdd": 3.3
+   },
+   "variant": "generic"
+  },
+  {
+   "id": "GND1",
+   "type": "gnd",
+   "pins": [
+    [
+     5,
+     17
+    ]
+   ],
+   "p": {}
+  },
+  {
+   "id": "R48",
+   "type": "res",
+   "pins": [
+    [
+     14,
+     13
+    ],
+    [
+     14,
+     17
+    ]
+   ],
+   "p": {
+    "r": 4700
+   }
+  },
+  {
+   "id": "GND2",
+   "type": "gnd",
+   "pins": [
+    [
+     14,
+     17
+    ]
+   ],
+   "p": {}
+  },
+  {
+   "id": "U10",
+   "type": "logic",
+   "pins": [
+    [
+     24,
+     11
+    ],
+    [
+     24,
+     13
+    ],
+    [
+     27,
+     17
+    ],
+    [
+     30,
+     12
+    ],
+    [
+     27,
+     7
+    ]
+   ],
+   "p": {
+    "family": "hct"
+   },
+   "variant": "1g125"
+  },
+  {
+   "id": "GND3",
+   "type": "gnd",
+   "pins": [
+    [
+     20,
+     10
+    ]
+   ],
+   "p": {}
+  },
+  {
+   "id": "C34",
+   "type": "cap",
+   "pins": [
+    [
+     31,
+     5
+    ],
+    [
+     35,
+     5
+    ]
+   ],
+   "p": {
+    "c": 1e-07
+   }
+  },
+  {
+   "id": "GND4",
+   "type": "gnd",
+   "pins": [
+    [
+     37,
+     6
+    ]
+   ],
+   "p": {}
+  },
+  {
+   "id": "GND5",
+   "type": "gnd",
+   "pins": [
+    [
+     27,
+     17
+    ]
+   ],
+   "p": {}
+  },
+  {
+   "id": "R49",
+   "type": "res",
+   "pins": [
+    [
+     36,
+     12
+    ],
+    [
+     40,
+     12
+    ]
+   ],
+   "p": {
+    "r": 330
+   }
+  },
+  {
+   "id": "Wiring",
+   "type": "cap",
+   "pins": [
+    [
+     50,
+     12
+    ],
+    [
+     50,
+     16
+    ]
+   ],
+   "p": {
+    "c": 3e-11
+   }
+  },
+  {
+   "id": "GND6",
+   "type": "gnd",
+   "pins": [
+    [
+     50,
+     16
+    ]
+   ],
+   "p": {}
+  },
+  {
+   "id": "LED3",
+   "type": "comparator",
+   "pins": [
+    [
+     59,
+     12
+    ],
+    [
+     59,
+     10
+    ],
+    [
+     65,
+     11
+    ],
+    [
+     62,
+     9
+    ],
+    [
+     62,
+     13
+    ]
+   ],
+   "p": {
+    "tpd": 2e-08
+   }
+  },
+  {
+   "id": "GND7",
+   "type": "gnd",
+   "pins": [
+    [
+     62,
+     13
+    ]
+   ],
+   "p": {}
+  },
+  {
+   "id": "NextLight",
+   "type": "res",
+   "pins": [
+    [
+     74,
+     12
+    ],
+    [
+     74,
+     16
+    ]
+   ],
+   "p": {
+    "r": 1000000.0
+   }
+  },
+  {
+   "id": "GND8",
+   "type": "gnd",
+   "pins": [
+    [
+     74,
+     16
+    ]
+   ],
+   "p": {}
+  }
+ ],
+ "wires": [
+  [
+   8,
+   13,
+   14,
+   13
+  ],
+  [
+   14,
+   13,
+   18,
+   13
+  ],
+  [
+   18,
+   13,
+   24,
+   13
+  ],
+  [
+   20,
+   9,
+   20,
+   10
+  ],
+  [
+   20,
+   9,
+   22,
+   9
+  ],
+  [
+   22,
+   9,
+   22,
+   11
+  ],
+  [
+   22,
+   11,
+   24,
+   11
+  ],
+  [
+   27,
+   4,
+   27,
+   5
+  ],
+  [
+   27,
+   5,
+   27,
+   7
+  ],
+  [
+   27,
+   5,
+   31,
+   5
+  ],
+  [
+   30,
+   12,
+   34,
+   12
+  ],
+  [
+   34,
+   12,
+   36,
+   12
+  ],
+  [
+   35,
+   5,
+   37,
+   5
+  ],
+  [
+   37,
+   5,
+   37,
+   6
+  ],
+  [
+   40,
+   12,
+   42,
+   12
+  ],
+  [
+   42,
+   12,
+   46,
+   12
+  ],
+  [
+   46,
+   12,
+   50,
+   12
+  ],
+  [
+   50,
+   12,
+   56,
+   12
+  ],
+  [
+   56,
+   8,
+   56,
+   10
+  ],
+  [
+   56,
+   10,
+   59,
+   10
+  ],
+  [
+   56,
+   12,
+   59,
+   12
+  ],
+  [
+   65,
+   11,
+   68,
+   11
+  ],
+  [
+   68,
+   11,
+   74,
+   11
+  ],
+  [
+   74,
+   11,
+   74,
+   12
+  ]
+ ],
+ "labels": [
+  {
+   "name": "LED_MCU",
+   "at": [
+    18,
+    13
+   ]
+  },
+  {
+   "name": "LED_DRV",
+   "at": [
+    46,
+    12
+   ]
+  },
+  {
+   "name": "LED_D2",
+   "at": [
+    68,
+    11
+   ]
+  }
+ ],
+ "probes": [
+  {
+   "label": "From the processor",
+   "kind": "v",
+   "at": [
+    14,
+    13
+   ],
+   "scope": 0,
+   "color": "#3DA5FF"
+  },
+  {
+   "label": "At the light",
+   "kind": "v",
+   "at": [
+    50,
+    12
+   ],
+   "scope": 0,
+   "color": "#FF6B00"
+  },
+  {
+   "label": "What the light reads",
+   "kind": "v",
+   "at": [
+    65,
+    11
+   ],
+   "scope": 1,
+   "color": "#C9A227"
+  }
+ ],
+ "power": [
+  {
+   "net": "+3.3V",
+   "at": [
+    5,
+    9
+   ],
+   "style": "bar",
+   "v": 3.3
+  },
+  {
+   "net": "+5V",
+   "at": [
+    27,
+    4
+   ],
+   "style": "bar",
+   "v": 5
+  },
+  {
+   "net": "+5V",
+   "at": [
+    62,
+    9
+   ],
+   "style": "bar",
+   "v": 5
+  },
+  {
+   "net": "HIGH_FROM",
+   "at": [
+    56,
+    8
+   ],
+   "style": "bar",
+   "v": 3.25
+  }
+ ],
+ "graphics": [
+  {
+   "kind": "text",
+   "at": [
+    0,
+    -7
+   ],
+   "text": "Key lights: 3.3 V data for 5 V lights",
+   "size": 2,
+   "explain": true
+  },
+  {
+   "kind": "text",
+   "at": [
+    0,
+    -5
+   ],
+   "text": "Watch: the same bits with 3.3 V on the left and 5 V on the right.",
+   "size": 1
+  },
+  {
+   "kind": "text",
+   "at": [
+    0,
+    0
+   ],
+   "text": "Processor",
+   "size": 1.3,
+   "color": "#FF6B00"
+  },
+  {
+   "kind": "text",
+   "at": [
+    0,
+    1.6
+   ],
+   "text": "24 bits for each light",
+   "size": 0.9
+  },
+  {
+   "kind": "text",
+   "at": [
+    17,
+    0
+   ],
+   "text": "Buffer",
+   "size": 1.3,
+   "color": "#FF6B00"
+  },
+  {
+   "kind": "text",
+   "at": [
+    17,
+    1.6
+   ],
+   "text": "Reads 3.3 V,",
+   "size": 0.9
+  },
+  {
+   "kind": "text",
+   "at": [
+    17,
+    2.9000000000000004
+   ],
+   "text": "sends 5 V",
+   "size": 0.9
+  },
+  {
+   "kind": "text",
+   "at": [
+    42,
+    0
+   ],
+   "text": "Data wire",
+   "size": 1.3,
+   "color": "#FF6B00"
+  },
+  {
+   "kind": "text",
+   "at": [
+    56,
+    0
+   ],
+   "text": "First light",
+   "size": 1.3,
+   "color": "#FF6B00"
+  },
+  {
+   "kind": "text",
+   "at": [
+    56,
+    1.6
+   ],
+   "text": "High from 3.25 V",
+   "size": 0.9
+  },
+  {
+   "kind": "text",
+   "at": [
+    0,
+    22
+   ],
+   "text": "Stand-in: the light LED3 as its input threshold, wiring as 30 pF",
+   "size": 0.9
+  }
+ ],
+ "sim": {
+  "dt": 5e-09,
+  "speed": 4e-06,
+  "vRange": 6,
+  "window": 6e-05,
+  "simulate": {
+   "stop": 6e-05,
+   "maxStep": 1e-08,
+   "method": "gear"
+  }
+ }
+}
