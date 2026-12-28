@@ -4,7 +4,9 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { profiles, activeId, activeProfile, addProfile, editProfile, removeProfile, checkValue, maxOf, limitText, limitHook, type LimitKind } from '@/state/limits';
 import { signal } from '@preact/signals';
-import { unit } from '@/state/unit';
+import { unit, extNum, why } from '@/state/unit';
+import { link } from '@/state/stream';
+import { tripSet, tripText } from '@/state/tripnote';
 import { showToast } from '@/state/ui';
 import { bring } from './Arrange';
 import { setFold } from './Fold';
@@ -27,6 +29,13 @@ function warnSet() {
 export function MaxNote({ k }: { k: LimitKind }) {
   const m = maxOf(k);
   return m === null ? null : <span class="limnote" title="Device limit">Max {limitText(k, m)}</span>;
+}
+
+/** The over-voltage or over-current trip in the unit, "OV 5.2", small and red beside Set and Limit. */
+export function TripNote({ k }: { k: LimitKind }) {
+  const no = k === 'I' ? why('PROT') : undefined, v = !link.value || no ? null : k === 'V' ? unit.value.ovp : extNum('CURR:PROT');
+  const name = k === 'V' ? 'Over-voltage trip' : 'Over-current trip';
+  return <span class="tripnote" data-trip={k} title={v === null ? no ?? name : tripSet(k, v) ? `${name}, ${limitText(k, v)}` : `${name}, not set`}>{tripText(k, v)}</span>;
 }
 
 /** A max field: volts or milliamps. Blank is no limit. Enter or leaving the field keeps a good value. */

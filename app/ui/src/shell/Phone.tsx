@@ -25,6 +25,7 @@ import { SetBtn, MeanRow, HideMark } from './VoltBar';
 import { voltParts, wattParts } from './livevolt';
 import { ZeroBtn } from './ZeroBtn';
 import { ReadRate } from './ReadMenu';
+import { TripNote } from './Limits';
 import { BatteryPanel, SelPanel } from './Selections';
 import { BatteryRun } from './BatteryRun';
 import { RefPanel } from './Refs';
@@ -95,7 +96,7 @@ function Reading({ cls, name, v, u, d, k, set, note }: { cls: string; name: stri
   const [n, p] = !link.value ? ['-', ''] : u === 'V' ? voltParts(v, d) : u === 'W' ? wattParts(v, d, g) : readParts(v, u, d, readAvg.value, g);
   return (
     <div class={`ph-read ${cls}`} data-anchor={set}>
-      <span class="qlab"><i></i>{name}</span>
+      <span class="qlab"><i></i>{name}{set && <TripNote k={set} />}</span>
       <span class="ph-fig"><b>{n}</b>{p && <u>{p}</u>}</span>
       <span class="ph-set">{set ? <SetBtn k={set} /> : note}</span>
       {set && note}

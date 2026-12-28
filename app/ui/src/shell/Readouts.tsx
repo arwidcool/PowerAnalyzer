@@ -35,7 +35,7 @@ import { Ico } from './icons';
 import { Num } from './Trigger';
 import { ZeroBtn } from './ZeroBtn';
 import { openReadMenu, ReadRate } from './ReadMenu';
-import { MaxNote } from './Limits';
+import { MaxNote, TripNote } from './Limits';
 
 type Stats = ReturnType<typeof windowCols>['stats'] | null;
 const RANGES = ['LOW', 'MID', 'HIGH'];
@@ -199,10 +199,10 @@ export function ReadStrip({ stats }: { stats: Stats }) {
   return (
     <div class="vstrip" onContextMenu={e => openReadMenu(e as unknown as MouseEvent)}>
       <div class="vcard rd-v" data-anchor="V"><span class="qlab"><i></i>Voltage</span><Big v={r.volts} u="V" d={5} />
-        <div class="setl">Set <DigitFld value={u.setV} unit="V" cmd="VOLT" digits={4} cur0={2} max={V_MAX} /><SetBtn k="V" sm /><MaxNote k="V" /></div>
+        <div class="setl">Set <DigitFld value={u.setV} unit="V" cmd="VOLT" digits={4} cur0={2} max={V_MAX} /><SetBtn k="V" sm /><span class="setnotes"><TripNote k="V" /><MaxNote k="V" /></span></div>
         <span class="meter"><b style={`width:${pct(r.volts || 0, V_MAX)}%`}></b></span></div>
       <div class="vcard rd-i" data-anchor="I"><span class="qlab"><i></i>Current<HideMark /></span><Big v={r.amps} u="A" d={3} />
-        <div class="setl">Limit <DigitFld value={u.limitA} unit="mA" cmd="CURR:LIM" scale={1000} digits={1} cur0={0} max={I_MAX} /><SetBtn k="I" sm /><MaxNote k="I" /></div>
+        <div class="setl">Limit <DigitFld value={u.limitA} unit="mA" cmd="CURR:LIM" scale={1000} digits={1} cur0={0} max={I_MAX} /><SetBtn k="I" sm /><span class="setnotes"><TripNote k="I" /><MaxNote k="I" /></span></div>
         <span class="meter"><b style={`width:${pct(r.amps, u.limitA)}%`}></b></span></div>
       <div class="vcard rd-p"><span class="qlab"><i></i>Power</span><Big v={r.watts} u="W" d={4} />
         <div class="setl">Mean <b style="color:var(--text)">{f(stats, 'p', 0, 'W', 4)}</b>&nbsp; Peak <b style="color:var(--text)">{f(stats, 'p', 2, 'W', 4)}</b></div></div>
@@ -231,9 +231,9 @@ export function InstPanel({ stats, head, winLabel, totals }: { stats: Stats; hea
       <div class="itile rd-p"><span class="qlab"><i></i>Power</span><Big v={r.watts} u="W" d={4} />
         <div class="mm"><span>Mean <b>{f(stats, 'p', 0, 'W', 4)}</b></span><span>Max <b>{f(stats, 'p', 2, 'W', 4)}</b></span></div></div>
       <div class="setblk">
-        <div class="setrow" data-anchor="V"><small>Set voltage<MaxNote k="V" /></small><DigitFld value={u.setV} unit="V" cmd="VOLT" digits={4} cur0={2} max={V_MAX} /><SetBtn k="V" sm /></div>
+        <div class="setrow" data-anchor="V"><small>Set voltage<TripNote k="V" /><MaxNote k="V" /></small><DigitFld value={u.setV} unit="V" cmd="VOLT" digits={4} cur0={2} max={V_MAX} /><SetBtn k="V" sm /></div>
         {preset(savedV.value.slice(0, 4).map(p => [text('V', p.v).replace(/0{3} V$/, '0 V'), p.v] as [string, number]), 'VOLT', u.setV)}
-        <div class="setrow" data-anchor="I"><small>Current limit<MaxNote k="I" /></small><DigitFld value={u.limitA} unit="mA" cmd="CURR:LIM" scale={1000} digits={1} cur0={0} max={I_MAX} /><SetBtn k="I" sm /></div>
+        <div class="setrow" data-anchor="I"><small>Current limit<TripNote k="I" /><MaxNote k="I" /></small><DigitFld value={u.limitA} unit="mA" cmd="CURR:LIM" scale={1000} digits={1} cur0={0} max={I_MAX} /><SetBtn k="I" sm /></div>
         {preset(savedI.value.slice(0, 4).map(p => [p.v >= 1 ? `${p.v} A` : `${+(p.v * 1000).toFixed(1)} mA`, p.v] as [string, number]), 'CURR:LIM', u.limitA)}
       </div>
       {totals}

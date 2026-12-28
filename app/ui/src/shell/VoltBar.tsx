@@ -13,6 +13,7 @@ import { maxOf, overLimit, type LimitKind } from '@/state/limits';
 import { readParts, readText, figFit, type Quantity } from '@/state/units';
 import { eng } from './format';
 import { Scale } from './Scale';
+import { TripNote } from './Limits';
 import { settingsPage } from '@/state/view';
 import { analysis, useAnalysis } from '@/state/analysis';
 import { meanOf } from '@/state/pulses';
@@ -105,7 +106,7 @@ export function VoltBlocks({ stats }: { stats: Stats }) {
     const v = k === 'V', pv = prop(k);
     return (
       <div class={`blk vblk ${v ? 'rd-v' : 'rd-i'}`} data-anchor={k}>
-        <span class="qlab"><i></i>{v ? 'Voltage' : 'Current'}<SetBtn k={k} /></span>
+        <span class="qlab"><i></i>{v ? 'Voltage' : 'Current'}<TripNote k={k} /><SetBtn k={k} /></span>
         <div class="vrow"><Big v={v ? r.volts : r.amps} u={v ? 'V' : 'A'} d={v ? 5 : 3} />{!v && <HideMark two />}{!v && <SleepLine />}</div>
         <MeanRow k={v ? 'v' : 'a'} u={v ? 'V' : 'A'} d={v ? 5 : 4} />
         <div class="vscale">

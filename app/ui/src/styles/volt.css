@@ -324,3 +324,13 @@
 .zero-sw .zlab + button { border-left: 0; }
 .minirail .rb { font-size: 11px; }
 @media (max-width: 1700px) { .ibar > .blk.zerob { padding-left: 4px; padding-right: 4px; } .ibar .zero-sw { align-self: stretch; width: auto; } .zero-sw .zlab { padding: 0 3px; } .zero-sw button { flex: 1 0 auto; padding: 0 3px; font-size: 12px; } .ibar .ctl .row .tbn { padding: 0 7px; } }
+/* The trips in the unit, against the Set and Limit buttons. In the bar the name takes the upper line and the trip the
+   lower one of the same row: no width and no height more, at every window width. */
+.tripnote { color: var(--danger); font-size: 12px; line-height: 14px; font-weight: 600; letter-spacing: 0; text-transform: none; white-space: nowrap; font-variant-numeric: tabular-nums; flex: none; }
+.ibar .vblk .qlab { display: grid; grid-template-columns: minmax(0, 10px) 1fr auto; grid-template-rows: 14px 14px; line-height: 14px; }
+.ibar .vblk .qlab, .ibar .vblk .qlab:has(.atl) { row-gap: 0; } .ibar .vblk .qlab > i { max-width: 100%; } .ibar .vblk .qlab:has(.atl) { grid-template-columns: 10px 1fr auto; }
+@media (min-width: 1341px) and (max-width: 1700px) { .ibar .vblk .qlab, .ibar .vblk .qlab:has(.atl) { grid-template-columns: 7px 1fr auto; } }
+.ibar .vblk .qlab .tripnote { grid-area: 2 / 1 / 3 / 3; justify-self: end; }
+.ibar .vblk .qlab .setbtn { grid-area: 1 / 3 / 3 / 4; line-height: normal; }
+.setrow small .tripnote { margin-left: 8px; }
+.setnotes { display: flex; flex-direction: column; line-height: 14px; white-space: nowrap; } .setnotes .limnote { margin-left: 0; font-size: 12px; }
