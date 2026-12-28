@@ -695,7 +695,7 @@ void ports(uint32_t pclk1, uint32_t pclk2)
     pinIn(GPIOB, kDbgRx);
     pinCfg(GPIOA, kDbgTx, kAfPp);
     portOpen(s_dbg, UART4, DMA1_Channel8, DMA1_Channel1, 1u, pclk1, 115200u);   /* RM Table 11-5 */
-    text(s_dbg, "\r\nLOADER 2: ");
+    text(s_dbg, "\r\nLOADER 3: ");
     text(s_dbg, s_request ? "update requested" : "no valid firmware");
     if (s_valid) {
         text(s_dbg, ", firmware valid");
