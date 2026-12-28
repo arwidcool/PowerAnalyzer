@@ -7,6 +7,8 @@ export const PROTOS: Proto[] = ['UART', 'I2C', 'SPI'];
 export const BUS_PINS = ['SPI CS', 'SPI SCK', 'SPI MISO', 'SPI MOSI', 'I2C SDA', 'I2C SCL', 'UART TX', 'UART RX'];
 export const PROTO_MASK: Record<Proto, number> = { SPI: 0x0f, I2C: 0x30, UART: 0xc0 };
 export const MAX_BYTES = 96;
+/** What the unit's dividers and buffers can do (firmware board/DigIo.h). */
+export const BAUD = [3100, 1_000_000] as const, SPI_HZ = [781_250, 25_000_000] as const, I2C_HZ = [10_000, 400_000] as const;
 /** Samples of the lines per second, and samples a bit needs (spec section 8). */
 export const LOGIC_SPS = 400_000, PER_BIT = 4, UART_PER_BIT = 3.4;
 
@@ -52,9 +54,9 @@ export function readSend(x: any): SendSet {
   return {
     proto: of(...PROTOS)(x?.proto) ? x.proto : SEND_DEF.proto, as: x?.as === 'hex' ? 'hex' : 'text',
     end: of('', 'LF', 'CR', 'CRLF')(x?.end) ? x.end : SEND_DEF.end, every: int(EVERY_MIN, 3_600_000)(x?.every) ? x.every : SEND_DEF.every,
-    uart: pick(SEND_DEF.uart, x?.uart, { baud: int(1, 1e8), bits: of(7, 8), parity: of('N', 'E', 'O'), stop: of(1, 2) }),
-    i2c: pick(SEND_DEF.i2c, x?.i2c, { hz: int(10_000, 400_000), addr: v => typeof v === 'string' && v.length < 8, n: int(1, MAX_BYTES) }),
-    spi: pick(SEND_DEF.spi, x?.spi, { hz: int(1, 1e9), mode: of(0, 1, 2, 3), order: of('MSB', 'LSB'), cs: of('LOW', 'HIGH', 'NONE') }),
+    uart: pick(SEND_DEF.uart, x?.uart, { baud: int(...BAUD), bits: of(7, 8), parity: of('N', 'E', 'O'), stop: of(1, 2) }),
+    i2c: pick(SEND_DEF.i2c, x?.i2c, { hz: int(...I2C_HZ), addr: v => typeof v === 'string' && v.length < 8, n: int(1, MAX_BYTES) }),
+    spi: pick(SEND_DEF.spi, x?.spi, { hz: int(...SPI_HZ), mode: of(0, 1, 2, 3), order: of('MSB', 'LSB'), cs: of('LOW', 'HIGH', 'NONE') }),
   };
 }
 export const EVERY_MIN = 50;

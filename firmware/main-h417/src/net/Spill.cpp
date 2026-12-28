@@ -3,6 +3,8 @@
  */
 #include "net/Spill.h"
 
+#include "pa_cold.h"
+
 #include <string.h>
 
 #include "board_config.h"
@@ -221,7 +223,7 @@ void send()
 
 namespace Spill {
 
-void begin(const Io &io, uint32_t (*us)())
+PA_COLD void begin(const Io &io, uint32_t (*us)())
 {
     s_io = io;
     s_us = us;

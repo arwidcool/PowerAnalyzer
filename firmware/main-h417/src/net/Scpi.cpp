@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "net/CardOps.h"
+#include "net/ScpiDig.h"
 #include "net/Hislip.h"
 #include "net/Http.h"
 #include "net/Net.h"
@@ -1290,7 +1291,7 @@ PA_COLD void run(Session &s, const Hit &c, bool q, char *arg)
         }
         break;
     case cCap:
-        put(s, "BATT,SEQ,RELAY,PROT,ARANGE,CV,CAL,PANEL,CLOCK,LAN,TRIG,LOGIC,RESTART,SUPPLY,FAULTLOG,DRIVER,STARTZERO,FILES,FACTORY,LIMITS,DIGIO,DIGLIST,SEQSTART,ATLIMIT,RSTAT,CURCAL,QZERO,UNZERO,WSGROUP,PACK,CHARGE1,NOTIFY,ZSWEEP,TRIGIN,USBNET");
+        put(s, "BATT,SEQ,RELAY,PROT,ARANGE,CV,CAL,PANEL,CLOCK,LAN,TRIG,LOGIC,RESTART,SUPPLY,FAULTLOG,DRIVER,STARTZERO,FILES,FACTORY,LIMITS,DIGIO,DIGLIST,DIGOUT,DIGBUS,SEQSTART,ATLIMIT,RSTAT,CURCAL,QZERO,UNZERO,WSGROUP,PACK,CHARGE1,NOTIFY,ZSWEEP,TRIGIN,USBNET");
         break;
     case cBatt: {
         uint32_t x[6];
@@ -1662,13 +1663,9 @@ PA_COLD void run(Session &s, const Hit &c, bool q, char *arg)
     case cQuesCond:
         putU(s, ScpiDev::questionable());
         break;
-    case cDigDir:   /* the pins are inputs only: the PC app asks for both with every reading of the levels */
+    case cDigDir:
     case cDigOut:
-        if (q) {
-            put(s, "0");
-        } else if (c.id == cDigOut || (e = value(arg, 0, 0u, 255u, 0u, v)) != 0 || v != 0u) {
-            result(s, e ? nullptr : "inputs only");
-        }
+        ScpiDig::pins(s, c.id == cDigOut, q, arg);
         break;
     case cDigList:
         if (q) {
@@ -1761,6 +1758,9 @@ PA_HOT void unit(Session &s, char *u)
             }
         }
     }
+    if (c.f == 0u && *u != '*' && ScpiDig::unit(s, u, q, a)) {
+        return;   /* the buses of the logic port: a table of its own, in flash */
+    }
     if (!(c.f & (q ? kQry : kSet))) {
         Scpi::error(s, -113);
     } else if (!q && (c.f & kArg) && *a == '\0') {
@@ -1825,6 +1825,8 @@ PA_COLD bool waited(Session &s)
             s.wait = Wait::Meas;
         }
         return false;
+    case Wait::Dig:
+        return ScpiDig::waited(s);
     case Wait::Meas:
         if (!ScpiDev::measDone(ok, m)) {
             return false;
@@ -1888,9 +1890,12 @@ PA_COLD void dateOf(uint32_t days, uint32_t &y, uint32_t &m, uint32_t &d)
     y = yoe + era * 400u + (m <= 2u ? 1u : 0u);
 }
 
+PA_COLD void answer(Session &s, const char *t) { put(s, t); }
+
 PA_COLD void reset(Session &s)
 {
     CardOps::end(&s);
+    ScpiDig::end(s);
     memset((void *)&s, 0, sizeof(s));
     s.esr     = kPon;
     s.aperUs  = CFG_SCPI_APER_US;
@@ -1902,6 +1907,7 @@ PA_COLD void reset(Session &s)
 PA_COLD void clear(Session &s)
 {
     CardOps::end(&s);
+    ScpiDig::end(s);
     s.next = nullptr;
     s.inN = s.outN = 0u;
     s.over = s.ready = s.opc = false;

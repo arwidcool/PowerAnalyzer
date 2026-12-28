@@ -259,13 +259,22 @@ Uploads written behind (v3f/SdIo, 12-23): no new buffer. Two pages of 64 KB, eac
 
 | What | Where | Size | Note |
 |---|---|---|---|
-| `s_rawA`, `s_rawB` | DTCM | 2 x 512 B | port words by DMA2 ch7, ch8: 256 frames, a half lands every 160 us |
+| `s_raw[2]` | DTCM | 2 x 512 B | port words by DMA2 ch7, ch8: 256 frames, a half lands every 160 us |
 | `s_lines` | ITCM, new section `.itcmdata` | 4 KB | four bits a pair for the 16384 frames of the acquisition ring. CPU only, written in 32-bit words, not zeroed. DTCM and V5FNET have no room |
 | `s_logic` (`Usb`) | DTCM | 1 KB | the lines of the USB frame in flight: the USBSS DMA is only proven on DTCM |
 | Interrupt, `Logic::task`, `Logic::stream` | ITCM | about 2.3 KB | 499 instructions a half for SPI and UART, 747 for I2C, no divide: every 160 us |
 | `DIG:` commands, set-up, console | flash (`PA_COLD`) | about 0.8 KB | |
 
 Cost: ITCM 6,460 B, DTCM 60 B (`log` holds 3 B a sample instead of 4, 2,048 B less), V5F flash 3,032 B. Whole build on the tree of 12-23 11:12 with the PC app's commands: ITCM 119,208 B (90.9 %), DTCM 14,620 B free, the stack is in it, V5F flash 260,768 B (66.3 % of 384 KB).
+
+### V5F: logic port as a bus and as outputs (board/DigIo, net/ScpiDig, 12-28)
+
+| What | Where | Size | Notes |
+|---|---|---|---|
+| Buffers | DTCM | none of its own | `s_raw` and `s_lines` of `Logic`: a bus and listening are never on together |
+| DMA2 ch7, ch8 | | | SPI4, I2C2, USART6. ch8 is given back to USB-C at once when that asks |
+| Code | flash | about 9 KB | commands, bus steps, UART queue: only while in use |
+| Code | ITCM | about 100 B | `DigIo::task`: one look a pass, only while a bus is on |
 
 ### Space pass 12-27
 

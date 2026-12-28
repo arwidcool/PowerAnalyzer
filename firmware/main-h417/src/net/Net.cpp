@@ -1650,7 +1650,7 @@ PA_COLD uint32_t quietTake()
 }
 bool shut(Slot s) { return s_t[s].wnd <= 4u * s_t[s].mss; }
 
-void close(Slot s)
+PA_COLD void close(Slot s)
 {
     if (!open(s)) {
         return;

@@ -3,7 +3,11 @@
 Owner, 12-22: "I need the logic decoder. I also need a way to send logic data out of the unit as well as logic bits in and
 out. A logic section where I can also send data, for SPI, I2C and UART, and set it up correctly."
 
-Status: **to do in the firmware.** The app side is built against this file with a demo unit. Nothing here has run on the board.
+Status, 12-28: **in the firmware from 0.1.57 on** (`board/DigIo`, `board/DigMath.h`, `net/ScpiDig`). Levels, outputs, pulses, SPI and UART
+sending and every command run on the board with nothing wired to it. [V] Receiving from a real target on UART, SPI and I2C is not
+tried yet: it needs 3.3 to 5.5 V on VCC_EXT and wires. [HW]
+Limits of the chip: UART 3100 to 1000000 baud, SPI 781.25 kHz to 25 MHz, I2C 10 to 400 kHz, 96 bytes a transfer.
+Not in yet: setting a stuck I2C bus free with clocks. A held line answers `Bus held low`.
 Labels: [V] read in the source, datasheet or manual named. [I] worked out, not checked. [HW] needs the bench.
 
 ## 1. What exists
@@ -166,7 +170,7 @@ Errors the app shows as they are: `-365,"No answer from 0x3C"` (I2C no acknowled
 
 I2C needs a time limit in hardware or in the task loop, and must free a stuck bus. No waiting loop.
 
-`SYST:CAP?` gets three new names, so the app greys only what is missing: `DIGIO` (levels, direction, output), `DIGBUS` (SPI, I2C, UART), `DIGLIST` (samples in the stream).
+`SYST:CAP?` has four names, so the app greys only what is missing: `DIGIO` (levels), `DIGOUT` (direction, output, pulse), `DIGBUS` (SPI, I2C, UART), `DIGLIST` (samples in the stream).
 
 ## 7. Logic samples in the stream
 

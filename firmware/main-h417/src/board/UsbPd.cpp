@@ -16,6 +16,7 @@
 
 #include <string.h>
 
+#include "board/DigIo.h"
 #include "board/Logic.h"
 #include "board/PanelLink.h"
 #include "board/PdPolicy.h"
@@ -888,6 +889,9 @@ PA_COLD bool UsbPd::lendDma(uint8_t ch, bool on)
 void UsbPd::task()
 {
     const uint32_t now = millis();
+    if (DigIo::g_active && !canReceive() && !onBarrel()) {
+        DigIo::giveCh8();
+    }
     if (!canReceive() && !onBarrel() && Logic::listening() == LogicTap::Bus::I2c) {
         Logic::listen(LogicTap::Bus::Off);   /* 24 V gone with both channels lent: USB-C comes first */
         Debug::printf("\r\n  I2C listening off, USB-C needs the channel\r\n");

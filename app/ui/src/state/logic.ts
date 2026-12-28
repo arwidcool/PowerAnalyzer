@@ -153,10 +153,14 @@ export async function transfer(b: Proto, lines: string[], sent: number[], ans: S
 /** Bytes received by UART since the last look. */
 async function takeUart(add: (k: Entry['k'], b: number[], text?: string) => void) {
   const l = link.peek(); if (!l) return;
-  const r = readUart(await l.scpi('DIG:UART:READ?'));
-  if (r.lost) add('err', [], `${r.lost} bytes lost`);
-  if (r.bytes.length) add('got', r.bytes);
-  if (r.bad) add('err', [], `${r.bad} framing or parity errors`);
+  // 256 bytes an answer: full ones follow each other at once, up to what the unit can hold
+  for (let k = 0; k < 20; k++) {
+    const r = readUart(await l.scpi('DIG:UART:READ?'));
+    if (r.lost) add('err', [], `${r.lost} bytes lost`);
+    if (r.bytes.length) add('got', r.bytes);
+    if (r.bad) add('err', [], `${r.bad} framing or parity errors`);
+    if (r.bytes.length < 256) return;
+  }
 }
 /** Reads what comes in while a tab that shows it is open and the unit is in UART mode. */
 export function useUart(add: (k: Entry['k'], b: number[], text?: string) => void) {

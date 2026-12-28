@@ -6,7 +6,7 @@ import { showToast } from '@/state/ui';
 import { copyText } from '@/state/clip';
 import { saveBytes } from '@/link/desktop';
 import { snd, setSnd, saved, SAVED_MAX, port, conf, whyPort, ready, release, transfer, useUart, note, log, found, type Entry, type I2cOp, type Saved } from '@/state/logic';
-import { ENDS, EVERY_MIN, MAX_BYTES, PROTOS, asText, cmd, hex2, parseAddr, parseHex, parseText, spaced, speedText, type Proto, type SendSet } from '@/state/logicmath';
+import { BAUD, ENDS, EVERY_MIN, I2C_HZ, MAX_BYTES, SPI_HZ, PROTOS, asText, cmd, hex2, parseAddr, parseHex, parseText, spaced, speedText, type Proto, type SendSet } from '@/state/logicmath';
 import { Ico } from './icons';
 import { NumFld, Row2, Seg, Sel } from './LogicParts';
 import { PortSwitch } from './LogicPanel';
@@ -80,11 +80,11 @@ export function LogicSend() {
       <div class="lgset">
         <Row2 n="Bus"><Seg v={b} label="Bus" opts={PROTOS.map(x => [x, x])} set={v => setSnd({ proto: v })} /><span class="lgl">Port</span><PortSwitch /></Row2>
         {b === 'UART' && <>
-          <Row2 n="Speed"><NumFld value={u.baud} unit="baud" lo={1} hi={1e8} list={[9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600]} label="Baud" onSet={v => setU({ baud: v })} /></Row2>
+          <Row2 n="Speed"><NumFld value={u.baud} unit="baud" lo={BAUD[0]} hi={BAUD[1]} list={[9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600]} label="Baud" onSet={v => setU({ baud: v })} /></Row2>
           <Row2 n="Frame"><Seg v={u.bits} label="Bits" opts={[[7, '7'], [8, '8']]} set={v => setU({ bits: v as 8 })} /><Sel v={u.parity} label="Parity" opts={[['N', 'No parity'], ['E', 'Even'], ['O', 'Odd']]} set={v => setU({ parity: v as 'N' })} /><Sel v={u.stop} label="Stop bits" opts={[[1, '1 stop'], [2, '2 stop']]} set={v => setU({ stop: v as 1 })} /></Row2></>}
-        {b === 'I2C' && <Row2 n="Speed"><NumFld value={s.i2c.hz} unit="Hz" lo={10_000} hi={400_000} list={[10_000, 100_000, 400_000]} label="I2C clock" onSet={v => setI({ hz: v })} /></Row2>}
+        {b === 'I2C' && <Row2 n="Speed"><NumFld value={s.i2c.hz} unit="Hz" lo={I2C_HZ[0]} hi={I2C_HZ[1]} list={[10_000, 100_000, 400_000]} label="I2C clock" onSet={v => setI({ hz: v })} /></Row2>}
         {b === 'SPI' && <>
-          <Row2 n="Speed"><NumFld value={sp.hz} unit="Hz" lo={1} hi={1e9} list={[100_000, 1_000_000, 10_000_000]} label="SPI clock" onSet={v => setP({ hz: v })} /></Row2>
+          <Row2 n="Speed"><NumFld value={sp.hz} unit="Hz" lo={SPI_HZ[0]} hi={SPI_HZ[1]} list={[1_000_000, 5_000_000, 10_000_000]} label="SPI clock" onSet={v => setP({ hz: v })} /></Row2>
           <Row2 n="Mode"><Seg v={sp.mode} label="SPI mode" opts={[[0, '0'], [1, '1'], [2, '2'], [3, '3']]} set={v => setP({ mode: v as 0 })} /><Seg v={sp.order} label="Bit order" opts={[['MSB', 'MSB'], ['LSB', 'LSB']]} set={v => setP({ order: v as 'MSB' })} /></Row2>
           <Row2 n="CS active"><Seg v={sp.cs} label="CS active" opts={[['LOW', 'Low'], ['HIGH', 'High'], ['NONE', 'None']]} set={v => setP({ cs: v as 'LOW' })} /></Row2></>}
         <Row2 n="Really set"><b class={same ? '' : 'mut'}>{same ? speedText(b, set) : 'Not set yet'}</b></Row2>

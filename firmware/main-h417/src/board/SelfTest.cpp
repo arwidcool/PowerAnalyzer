@@ -45,9 +45,15 @@ uint32_t s_scanMv;                 /* OUT+ when the scan began */
 bool     s_again;                  /* this is the second look after a failed one */
 uint32_t s_runs;
 uint32_t s_fails;
+uint32_t s_scanRun;                /* the run a scan belongs to */
 
-void scanDone(bool ok, void *)
+/* OUTP ON as the zero sweep began ended its run with the scan still going. The answer came in the next run and was taken for that
+ * one's: 0.05 V now against the 5.00 V of the last output, fault 34 on a good board [V] 26.1484. */
+void scanDone(bool ok, void *run)
 {
+    if ((uint32_t)(uintptr_t)run != s_scanRun) {
+        return;
+    }
     s_scanOk   = ok;
     s_scanDone = true;
 }
@@ -56,6 +62,7 @@ void start(Kind k)
 {
     s_calUser  = s_calOn;
     s_again    = false;
+    s_scanRun++;
     if (k != Kind::Posts) {
         SelfTest::cal(true);
     }
@@ -302,7 +309,7 @@ PA_COLD static void testStep(uint32_t now)
     if (s_st == St::Settle) {
         const bool settled = (uint32_t)(now - s_calMs) >= CFG_ADS_SETTLE_MS &&
                              (s_kind != Kind::EnableB || (uint32_t)(now - s_enMs) >= CFG_ADS_SETTLE_MS);
-        if (settled && Ads1115::scan(s_kind == Kind::Posts ? 0x01u : 0x03u, scanDone, nullptr)) {
+        if (settled && Ads1115::scan(s_kind == Kind::Posts ? 0x01u : 0x03u, scanDone, (void *)(uintptr_t)s_scanRun)) {
             s_st = St::Scan;
             s_scanMv = 0u;
             Ovp::outMv(s_scanMv, CFG_RELAY_SAMPLE_MAX_MS);

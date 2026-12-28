@@ -11,6 +11,7 @@
 #include "board/ChargePump.h"
 #include "board/LimitMode.h"
 #include "board/LoadFix.h"
+#include "board/DigIo.h"
 #include "board/Logic.h"
 #include "board/OutCurrent.h"
 #include "board/OutputSeq.h"
@@ -498,6 +499,7 @@ PA_COLD void reset()
     (void)Ovp::setLimit(CFG_OVP_DEFAULT_MV);
     Relay::dischargeOff();
     Logic::listen(LogicTap::Bus::Off);
+    DigIo::off();
 }
 
 PA_COLD uint8_t checksFailed()
@@ -831,6 +833,7 @@ PA_COLD uint32_t get(Par p)
     case Par::MaxCurr:    return OutputSeq::maxUa();
     case Par::RangeMode:  return 0u;
     case Par::RangeParts: return Settings::newParts() ? 1u : 0u;
+    case Par::Hide:       return hideUs();
     case Par::RangeLow:   return RangeCmp::limitNow(true);
     case Par::RangeMid:   return RangeCmp::limitNow(false) * 1000u;
     case Par::Backlight:  return PanelLink::backlight();

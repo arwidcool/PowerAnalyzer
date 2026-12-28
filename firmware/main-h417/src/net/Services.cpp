@@ -607,7 +607,7 @@ PA_COLD bool scpiPeer(uint32_t ip, bool &any)
     return hit;
 }
 
-bool streamRing(Net::Slot slot, uint8_t *tx, uint32_t txBytes)
+PA_COLD bool streamRing(Net::Slot slot, uint8_t *tx, uint32_t txBytes)
 {
     if (!Net::setTx(slot, tx, txBytes)) {
         return false;

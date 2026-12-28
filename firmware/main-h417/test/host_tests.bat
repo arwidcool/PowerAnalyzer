@@ -35,6 +35,7 @@ rem   window_test   the front panel's 100 ms readings: the real CapModel.cpp on 
 rem   capread_test  a reading is its own raw samples less the capacitor: no lag, no hold (board/CapRead.h)
 rem   streamcorr_test the correction beside the raw codes in a stream frame (board/StreamCorr.h)
 rem   logictap_test the logic lines beside the samples: every byte its own frame's, or none (board/LogicTap.h)
+rem   digio_test    clocks, receive queue and I2C steps of the logic port against a model of the chip (board/DigMath.h)
 rem   driftfit_test the set voltage's correction carried to the next voltage (board/DriftFit.h)
 rem   volttrim_test the fast ADC's drift against the slow one, for MEAS, panel and stream (board/VoltTrim.h)
 rem   gfx_test      display/Gfx blend without a divide, band canvas = frame buffer
@@ -115,6 +116,8 @@ cl %CF% /O2 test\disturb_test.cpp /Fe:%OUT%\disturb_test.exe || exit /b 1
 %OUT%\disturb_test.exe || exit /b 1
 cl %CF% /O2 test\logictap_test.cpp /Fe:%OUT%\logictap_test.exe || exit /b 1
 %OUT%\logictap_test.exe || exit /b 1
+cl %CF% /O2 test\digio_test.cpp /Fe:%OUT%\digio_test.exe || exit /b 1
+%OUT%\digio_test.exe || exit /b 1
 cl %CF% /O2 test\volttrim_test.cpp /Fe:%OUT%\volttrim_test.exe || exit /b 1
 cl %CF% /O2 test\loadfix_test.cpp /Fe:%OUT%\loadfix_test.exe || exit /b 1
 %OUT%\loadfix_test.exe || exit /b 1

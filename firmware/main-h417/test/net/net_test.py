@@ -171,7 +171,7 @@ def t_commands(eq, r):
                                               '-224,"Illegal parameter value"', '-104,"Data type error"', '-131,"Invalid suffix"')
     no = lambda why: f'-221,"Settings conflict; {why}"'
     r.w("*CLS;*RST")
-    eq("SYST:CAP?", "BATT,SEQ,RELAY,PROT,ARANGE,CV,CAL,PANEL,CLOCK,LAN,TRIG,LOGIC,RESTART,SUPPLY,FAULTLOG,DRIVER,STARTZERO,FILES,FACTORY,LIMITS,DIGIO,DIGLIST,SEQSTART,ATLIMIT,RSTAT,CURCAL,QZERO,UNZERO,WSGROUP,PACK,CHARGE1,NOTIFY,ZSWEEP,TRIGIN")
+    eq("SYST:CAP?", "BATT,SEQ,RELAY,PROT,ARANGE,CV,CAL,PANEL,CLOCK,LAN,TRIG,LOGIC,RESTART,SUPPLY,FAULTLOG,DRIVER,STARTZERO,FILES,FACTORY,LIMITS,DIGIO,DIGLIST,DIGOUT,DIGBUS,SEQSTART,ATLIMIT,RSTAT,CURCAL,QZERO,UNZERO,WSGROUP,PACK,CHARGE1,NOTIFY,ZSWEEP,TRIGIN,USBNET")
     eq("MMEM:CARD?" + E, '-113,"Undefined header"')
     # battery
     eq("SOUR:BATT:STAT ON" + E, no("set the curve first"))
@@ -359,6 +359,22 @@ def t_scpi(ip):
     eq("VOLT?", was)
     r.w(f"CURR {old}")
     eq("SENS:APER 0.02;APER?", "0.020000")
+    # the logic port as a bus and as outputs (net/ScpiDig.cpp)
+    E1 = ";:SYST:ERR?"
+    def err(line, code): check("SCPI " + line, r.q(line + E1).startswith(str(code) + ","), r.q("*OPC?"))
+    r.q("DIG:ENAB ON;*OPC?")
+    eq("DIG:DIR 1;OUTP 1,1;DIR?;OUTP?", "1;1"); err("DIG:PULS 0,100", 0); err("DIG:PULS 1,100", -221); err("DIG:PULS 0,0", -222); err("DIG:DIR 256", -222); err("DIG:DIR 0", 0)
+    eq("DIG:MODE?", "OFF"); err("DIG:SPI:TRAN? 9F", -221); err("DIG:UART:READ?", -221)
+    eq("DIG:SPI:CONF 1000000,3,LSB,NONE;CONF?", "1000000,3,LSB,NONE"); eq("DIGITAL:SPI:CONFIGURE 781250,0,MSB,LOW;:dig:spi:conf?", "781250,0,MSB,LOW")
+    err("DIG:SPI:CONF 100000,0,MSB,LOW", -222); err("DIG:SPI:CONF 1000000,4,MSB,LOW", -222); err("DIG:SPI:CONF 1000000,0,XXX,LOW", -224); err("DIG:SPI:CONF 1000000,0,MSB", -109); err("DIG:SPI:CONF 1000000,0,MSB,LOW,1", -108)
+    eq("DIG:MODE SPI;MODE?", "SPI"); eq("DIG:SPI:TRAN? 9f00A5", "9F00A5"); eq("DIG:SPI:TRAN? " + "5A" * 96, "5A" * 96); err("DIG:SPI:TRAN? " + "5A" * 97, -222); err("DIG:SPI:TRAN? 9", -104); err("DIG:SPI:TRAN? XY", -104); err("DIG:SPI:TRAN?", -109)
+    eq("DIG:SPI:TRAN? 01;:DIG:SPI:TRAN? 02;:DIG:MODE?", "01;02;SPI"); err("DIG:DIR 1", -221)
+    eq("DIG:MODE I2C;:DIG:I2C:SCAN?", "72,80"); eq("DIG:I2C:CONF 400000;CONF?", "400000"); err("DIG:I2C:CONF 9999", -222)
+    err("DIG:I2C:WRIT 80,10AABBCC", 0); eq("DIG:I2C:WRRD? 80,3,10", "AABBCC"); err("DIG:I2C:WRIT 0x50,10", 0); eq("DIG:I2C:READ? 80,2", "AABB"); err("DIG:I2C:READ? 80,0", -222); err("DIG:I2C:READ? 128,1", -222)
+    check("SCPI no answer", "No answer from 0x3C" in r.q("DIG:I2C:WRIT 60,00" + E1), "")
+    eq("DIG:MODE UART;:DIG:UART:CONF 9600,7,E,2;CONF?", "9600,7,E,2"); err("DIG:UART:CONF 1200,8,N,1", -222); err("DIG:UART:CONF 9600,9,N,1", -222)
+    eq("DIG:UART:READ?", "0,0,"); eq("DIG:UART:WRIT 48656C6C6F;WRIT 21;:DIG:UART:READ?", "0,0,48656C6C6F21"); err("DIG:NOPE?", -113); err("DIG:PULS?", -113); err("DIG:I2C:SCAN", -113)
+    eq("DIG:MODE OFF;OUTP 255,0;MODE?;OUTP?", "OFF;0"); r.q("DIG:ENAB OFF;*OPC?")
     eq("SENS:CURR:HIDE 0.3;HIDE?", "0.300000")
     eq("SENS:CURR:HIDE 0;HIDE?", "0.000000")
     eq("SENS:CURR:RANG:LOW 0.0003;:SENS:CURR:HIDE 0.1;HIDE?", "0.100000")   # the memory still writes: it waits
@@ -611,12 +627,11 @@ def pc_held(con):
 def t_logic(ip):
     """the lines of one bus after the flags, on 5026 and /ws/stream; off = the frame as before"""
     r = Raw(ip)
-    check("SYST:CAP?", r.q("SYST:CAP?").endswith(",WSGROUP,PACK,CHARGE1,NOTIFY,ZSWEEP,TRIGIN"))
+    check("SYST:CAP?", r.q("SYST:CAP?").endswith(",WSGROUP,PACK,CHARGE1,NOTIFY,ZSWEEP,TRIGIN,USBNET"))
     check("DIG:LIST with the port off", r.q("DIG:ENAB OFF;LIST SPI;:SYST:ERR?") == '-365,"Port is off"')
     check("the app's port query", r.q("DIG:ENAB ON;ENAB?;LEV?;DIR?;OUTP?;LIST?") == "1;193;0;0;OFF")
     check("DIG:LIST", r.q("DIG:LIST SPI;LIST?;:SYST:ERR?") == 'SPI;0,"No error"')
-    check("inputs only", r.q("DIG:DIR 0;:SYST:ERR?;:DIG:DIR 1;:SYST:ERR?;:DIG:OUTP 1,1;:SYST:ERR?")
-          == '0,"No error";' + ";".join(['-221,"Settings conflict; inputs only"'] * 2))
+    check("DIG:DIR", r.q("DIG:DIR 64;DIR?;DIR 0;DIR?;:SYST:ERR?") == '64;0;0,"No error"')
     check("DIG errors", [r.q(f"DIG:{x};:SYST:ERR?")[:4] for x in ("LIST CAN", "DIR 256", "LEV 1")] == ["-224", "-222", "-113"])
     r.w("DIG:LIST OFF;:ACQ ON")
     s = socket.create_connection((ip, 5026), 5)

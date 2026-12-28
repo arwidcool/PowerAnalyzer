@@ -1058,6 +1058,22 @@
 #define CFG_LOGIC_CC2_CNT  (CFG_ACQ_REQ_CNT + CFG_ACQ_DMA_LAT_CNT)
 #define CFG_LOGIC_CC3_CNT  (CFG_LOGIC_CC2_CNT + CFG_ACQ_NS_CNT(50u))
 #define CFG_LOGIC_RAW               256u   /* frames in the raw rings, 2 B each: a half lands every 160 us */
+/* The port as SPI4, I2C2 or USART6 (board/DigIo.h): DMA2 ch7 and ch8, as listening. RM Table 10-2, DS alternate functions. */
+#define CFG_DMAREQ_SPI4_TX           69u
+#define CFG_DMAREQ_SPI4_RX           70u
+#define CFG_DMAREQ_I2C2_TX           75u
+#define CFG_DMAREQ_I2C2_RX           76u
+#define CFG_DMAREQ_USART6_TX         95u
+#define CFG_DMAREQ_USART6_RX         96u
+#define CFG_DIG_SPI_AF                5u
+#define CFG_DIG_SDA_AF                9u
+#define CFG_DIG_SCL_AF                4u
+#define CFG_DIG_UART_AF               8u
+#define CFG_DIG_UART_QUEUE         4096u   /* received bytes that wait for the PC: the memory of the packed lines, 0.35 s at 115200 */
+#define CFG_DIG_UART_FEW            64u   /* bytes in the DMA ring that are worth a look at once */
+#define CFG_DIG_LATE_US           25000u   /* a transfer this long past its bytes is late: two long main-loop passes for each step */
+#define CFG_DIG_SCAN_FIRST         0x08u   /* 7-bit addresses under and over these are reserved */
+#define CFG_DIG_SCAN_LAST          0x77u
 #define CFG_LOGIC_SLIPS               2u   /* the count is off this many looks in a row: out of step */
 
 /* ============================================================ */
