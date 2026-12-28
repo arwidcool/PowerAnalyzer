@@ -52,18 +52,19 @@ export function LogicSend() {
     at.current = history.length;
     void go(now());
   };
-  // Repeat: the entry as it was when it started. The next one waits for the last to end.
-  const what = useRef<Omit<Saved, 'name'> | null>(null);
+  // Repeat: the entry as it was when it started, or the saved ones in turn. The next one waits for the last to end.
+  const what = useRef<Omit<Saved, 'name'>[]>([]), turn = useRef(0);
   useEffect(() => { if (no) setRep(0); }, [no]);
   useEffect(() => { setRep(0); setBad(null); }, [b]);
   useEffect(() => {
     if (!rep) return;
     let t = 0, on = true;
-    const one = async () => { const t0 = performance.now(); const c = what.current; if (c) { let x; try { x = build(c); } catch (e) { setBad((e as Error).message); setRep(0); return; } await transfer(...x); } if (on) t = window.setTimeout(one, Math.max(0, snd.peek().every - (performance.now() - t0))); };
+    const one = async () => { const t0 = performance.now(); const c = what.current[turn.current++ % Math.max(1, what.current.length)]; if (c) { let x; try { x = build(c); } catch (e) { setBad((e as Error).message); setRep(0); return; } await transfer(...x); } if (on) t = window.setTimeout(one, Math.max(0, snd.peek().every - (performance.now() - t0))); };
     void one();
     return () => { on = false; clearTimeout(t); };
   }, [rep]);
-  const repeat = () => { if (rep) { setRep(0); return; } const c = now(); try { build(c); setBad(null); } catch (e) { setBad((e as Error).message); return; } what.current = c; setRep(1); };
+  const start = (c: Omit<Saved, 'name'>[], as: number) => { if (rep) { setRep(0); return; } try { c.forEach(build); setBad(null); } catch (e) { setBad((e as Error).message); return; } what.current = c; turn.current = 0; setRep(as); };
+  const repeat = () => start([now()], 1), repeatAll = () => start(saved.peek(), 2);
   const keep = () => {
     const n = name.trim(); try { build(now()); } catch (e) { setBad((e as Error).message); return; }
     const x = { ...now(), name: n }, has = saved.value.some(q => q.name === n);
@@ -127,7 +128,7 @@ export function LogicSend() {
         <div class="lglh"><span>Log</span><button class="dtool" disabled={!L.length} onClick={() => (log.value = [])}>Clear</button>
           <button class="dtool" disabled={!L.length} title={L.length ? undefined : 'Nothing sent yet.'} onClick={() => void copyText(L.map(plain).join('\n')).then(ok => { if (ok) showToast(`Copied ${L.length} lines.`, 2500, { kind: 'ok' }); })}>Copy</button>
           <button class="dtool" disabled={!L.length} title="Save the log" aria-label="Save the log" onClick={() => void saveLog()}><Ico n="download" /></button></div>
-        <div class="lglh sub"><span>Saved commands</span></div>
+        <div class="lglh sub"><span>Saved commands</span><button class={`dtool ${rep === 2 ? 'on' : ''}`} disabled={!!no || (!rep && !saved.value.length)} title={no ?? (saved.value.length ? 'All of them in turn' : 'None yet.')} onClick={repeatAll}>{rep === 2 ? 'Stop' : 'Repeat all'}</button></div>
         <div class="lgsv">{saved.value.map(c => (
           <div key={c.name} class="lgcmd"><button class="nm" title={c.text || c.op} onClick={() => load(c)}><b>{c.name}</b><span>{c.proto}</span></button>
             <button class="mini-btn" disabled={!!no || busy || !!rep} title={no} aria-label={`Send ${c.name}`} onClick={() => { load(c); void go(c); }}>Send</button>

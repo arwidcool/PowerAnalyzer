@@ -7,6 +7,7 @@ import { liveJump } from '@/state/view';
 import { frameTick, link } from '@/state/stream';
 import { themeId, showToast } from '@/state/ui';
 import { pinNames, setPinName } from '@/state/pins';
+import { busOn } from '@/state/trackh';
 import { copyText } from '@/state/clip';
 import { has } from '@/state/unit';
 import { saveBytes } from '@/link/desktop';
@@ -29,7 +30,7 @@ export const VCC = 'Connect 3.3 to 5.5 V to VCC_EXT.';
 const BAUDS = [300, 1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600];
 export interface Where { span: () => [number, number] | null; tab: Tab | null; follow: boolean }
 
-export const logicRight = () => <Seg v={view.value} label="View" opts={VIEWS.filter(v => v !== 'Send' || has('DIGBUS')).map(v => [v, v])} set={v => (view.value = v)} />;
+export const logicRight = () => <><button class={`dtool ${busOn.value ? 'on' : ''}`} aria-pressed={busOn.value} title={busOn.value ? 'Hide it in the plot' : 'Show it in the plot'} onClick={() => (busOn.value = !busOn.value)}>In plot</button><Seg v={view.value} label="View" opts={VIEWS.filter(v => v !== 'Send' || has('DIGBUS')).map(v => [v, v])} set={v => (view.value = v)} /></>;
 
 export function LogicPanel(w: Where) {
   usePort();

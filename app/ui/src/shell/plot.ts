@@ -77,8 +77,8 @@ export interface PlotOpts {
   range?: Int8Array;
   /** Height of the RANGE strip, px. Default 12. */
   rangeH?: number;
-  /** The strip of the logic port under the range: its height, and what draws it. It returns the names of its lanes. */
-  bus?: { h: number; draw: (g: CanvasRenderingContext2D, x: number, y: number, w: number) => readonly [string, string] };
+  /** The strip of the logic port under the range: its height, the names of its rows, and what draws it. */
+  bus?: { h: number; names: string[]; draw: (g: CanvasRenderingContext2D, x: number, y: number, w: number) => void };
   /** Range of the last row before `t0`, -1 none, and the length of a row, seconds. */
   rangeAt?: [number, number];
   /** Gap marks per column (1 = a gap in the column). */
@@ -318,10 +318,11 @@ export function drawPlot(cv: HTMLCanvasElement, o: PlotOpts, key?: string): Hove
     y0 += strip + GAP;
   }
   if (o.bus) {
-    const h = o.bus.h, [a, b] = o.bus.draw(g, L, y0, pw);
+    const h = o.bus.h, n = o.bus.names;
+    o.bus.draw(g, L, y0, pw);
     g.font = FONT; g.textBaseline = 'middle'; g.strokeStyle = rule; g.lineWidth = 1; g.strokeRect(L + 0.5, y0 + 0.5, pw - 1, h - 1);
     g.fillStyle = muted; g.textAlign = 'right';
-    if (b) { g.fillText(a, L - 6, y0 + h / 4); g.fillText(b, L - 6, y0 + h * 3 / 4); } else g.fillText(a, L - 6, y0 + h / 2);
+    n.forEach((s, i) => g.fillText(s, L - 6, y0 + (i + 0.5) * h / n.length));
   }
   if (o.own) ownMarks(g, o, geo, pw);
   if (o.relays) relayMarks(g, o, geo, pw);

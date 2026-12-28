@@ -17,6 +17,7 @@ import { link, readout, resetTotals, disconnect } from '@/state/stream';
 import { rec, recMode, recRate, setRecRate, startRecording, stopRecording } from '@/state/record';
 import { tabs, activeTab, closeTab, groupParts, openParts, setView } from '@/state/capture';
 import { trig, setTrig, trigState, arm, disarm } from '@/state/trigger';
+import { busOn } from '@/state/trackh';
 import { logI, hold, win, WINDOWS, showDock, settingsPage, tracks, tracksOn, setTrack, dock, ownOn, setOwn, relaysOn, setRelays, gapsOn, setGaps } from '@/state/view';
 import { toggleMonitor, monOpen, selToDelete, removeSel, selCount, clearSels, mainSel, toolSel } from '@/state/sel';
 import {
@@ -159,6 +160,7 @@ export function registerCoreCommands() {
       enabled: () => !tracks.value[k] || tracksOn() > 1, disabledTitle: () => 'Keep one track shown.', run: () => setTrack(k, !tracks.value[k]) })),
     V(5, { id: 'view.track.own', sub: 'Tracks', label: 'Internal capacitor', checked: () => ownOn.value, run: () => setOwn(!ownOn.value) }),
     V(5, { id: 'view.track.relays', sub: 'Tracks', label: 'Relays', checked: () => relaysOn.value, run: () => setRelays(!relaysOn.value) }),
+    V(5, { id: 'view.track.logic', sub: 'Tracks', label: 'Logic', checked: () => busOn.value, run: () => (busOn.value = !busOn.value) }),
     V(5, { id: 'view.track.gaps', sub: 'Tracks', label: 'Not measured', checked: () => gapsOn.value, run: () => setGaps(!gapsOn.value) }),
     V(5, { id: 'view.track.D', sub: 'Tracks', label: 'Logic', checked: () => shown('dock') && dock.value === 'Logic',
       run: () => { if (shown('dock') && dock.value === 'Logic') place('dock', 'rail'); else { place('dock', 'dock'); showDock('Logic'); } } }),

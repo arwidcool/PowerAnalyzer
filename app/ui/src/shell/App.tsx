@@ -76,7 +76,7 @@ import { ChecksPanel } from './Checks';
 import { MarksPanel } from './MarksPanel';
 import { RecMore } from './RecMore';
 import { PlotMarks, checkLevels } from './PlotMarks';
-import { BUS_H, drawBus } from './busstrip';
+import { busHeight, busRows, drawBus } from './busstrip';
 import { busLive } from '@/state/buslog';
 import { busOwn } from '@/state/busown';
 import { busOn } from '@/state/trackh';
@@ -523,6 +523,7 @@ function LiveMarks({ cv, at }: { cv: HTMLCanvasElement | null; at: { current: { 
 /** Everything said on the logic port, listened to or by the unit itself. */
 const busMsgs = computed(() => (busOwn.value.length ? [...busLive.value.msgs, ...busOwn.value].sort((a, b) => a.t0 - b.t0) : busLive.value.msgs));
 const busShown = computed(() => busOn.value && (busMsgs.value.length > 0 || (!!busPort.value?.on && (busPort.value.listen !== 'OFF' || busPort.value.mode !== 'OFF'))));
+const busLanes = computed(() => { const p = busPort.value, now = p?.on ? (p.listen !== 'OFF' ? p.listen : p.mode) : 'OFF'; return busRows(busMsgs.value, now === 'OFF' ? undefined : now); });
 /** A number for each new list: the kept picture of the plot is of one. */
 let busSeen: unknown = null, busN = 0;
 const busRev = (m: unknown) => { if (m !== busSeen) { busSeen = m; busN++; } return busN; };
@@ -540,7 +541,7 @@ export function App() {
   const psize = useCanvasSize(plotEl as never);
   const wt = weights.value, shownTr = (['I', 'V', 'P'] as const).filter(k => tracks.value[k]);
   const rangeH = RANGE_PX[rangeSize.value];
-  const fixedH = plotFixed(shownTr.length, rangeOn.value, true, rangeH, busShown.value ? BUS_H : 0), lowest = psize.h > 0 ? floorPx(psize.h, fixedH, shownTr.map(k => wt[k]), minPx.value) : minPx.value;
+  const fixedH = plotFixed(shownTr.length, rangeOn.value, true, rangeH, busShown.value ? busHeight(busLanes.value) : 0), lowest = psize.h > 0 ? floorPx(psize.h, fixedH, shownTr.map(k => wt[k]), minPx.value) : minPx.value;
   const need = psize.h > 0 ? plotNeed(psize.h, fixedH, shownTr.map(k => wt[k]), lowest) : null;
   // The pointer draws the plot, not the page: as state it rendered the whole app again with every move.
   const hover = useRef<[number, number] | null>(null), hoverDue = useRef(false);
@@ -591,7 +592,7 @@ export function App() {
     const cur = cursorMode.value ? liveCursors.value : null;
     // following: new rows every frame; held: the same rows, so the layer is drawn again twice a second at most
     const tr = tracks.value;
-    const gl = glide.current, key = [busShown.value ? busRev(busMsgs.value) : -1, busDec.value.show, gl.I.moving || gl.L.moving || gl.V.moving || gl.P.moving ? tick : '', peakMode.value, ownOn.value, relaysOn.value, gapsOn.value, clockOn.value, zoomRev.value, hold.value ? `h${t1}|${Math.floor(tick / 30)}` : `t${tick}`, liveRate.value, liveAvg.value, win.value, yKey.value, logI.value, cur?.[0], cur?.[1], fontTick.value, themeId.value, refKey(), tr.I, tr.V, tr.P, weights.value.I, weights.value.V, weights.value.P, minPx.value, rangeOn.value, rangeH, dock.value, checks.value.map(c => `${c.kind}${c.limit}`)].join('|');
+    const gl = glide.current, key = [busShown.value ? busRev(busMsgs.value) : -1, busLanes.value.names.length, busDec.value.show, gl.I.moving || gl.L.moving || gl.V.moving || gl.P.moving ? tick : '', peakMode.value, ownOn.value, relaysOn.value, gapsOn.value, clockOn.value, zoomRev.value, hold.value ? `h${t1}|${Math.floor(tick / 30)}` : `t${tick}`, liveRate.value, liveAvg.value, win.value, yKey.value, logI.value, cur?.[0], cur?.[1], fontTick.value, themeId.value, refKey(), tr.I, tr.V, tr.P, weights.value.I, weights.value.V, weights.value.P, minPx.value, rangeOn.value, rangeH, dock.value, checks.value.map(c => `${c.kind}${c.limit}`)].join('|');
     if (plotCached(cv, key)) { const s = lastWin.current; renderTip(tip.current, s ? withPulse(hoverPlot(cv, hov?.[0], hov?.[1]), 0, s.t0, s.t1, cv) : null); return; }
     const t0 = t1 - win.value, n = columns(cv);
     pointAt(hold.value && hov ? t0 + Math.min(1, Math.max(0, (hov[0] - PL) / (cv.clientWidth - PL - PR))) * win.value : null);
@@ -633,7 +634,7 @@ export function App() {
     const ia = [{ c: css('--tr2'), cols: w.amps, name: 'I' }, ...refSeries(rd, 'amps')];
     const peaks = (part: 'amps' | 'volts' | 'watts') => ({ raw: (w.raw ?? w)[part], means: !!w.raw && w.raw[part] !== w[part], mode: part === 'volts' ? 'labels' as const : peakMode.value, button: part !== 'volts', detail: (a: number, b: number, c: number) => windowCols(a, b, c, undefined, false)[part] });
     const info = drawPlot(cv, {
-      t0, t1, range: rangeOn.value ? w.range : undefined, rangeAt: w.before ?? rangeBefore(t0), rangeH, bus: busShown.value ? { h: BUS_H, draw: (g, x, y, w) => drawBus(g, busMsgs.peek(), t0, t1, x, y, w, busDec.peek().show === 'hex') } : undefined, gaps: shownGaps(w.gaps, gapsOn.value), own: liveOwn, ownOff: !ownOn.value, relays: liveRelays, relaysOff: !relaysOn.value, now: clockOn.value ? clockText(liveClock.at(t1), 2) : `${t1.toFixed(2)} s`, xoff: t1, wall0: plotClock(0, t0), hover: hov?.[0], hoverY: hov?.[1],
+      t0, t1, range: rangeOn.value ? w.range : undefined, rangeAt: w.before ?? rangeBefore(t0), rangeH, bus: busShown.value ? { h: busHeight(busLanes.peek()), names: busLanes.peek().names, draw: (g, x, y, w) => drawBus(g, busMsgs.peek(), busLanes.peek(), t0, t1, x, y, w, busDec.peek().show === 'hex') } : undefined, gaps: shownGaps(w.gaps, gapsOn.value), own: liveOwn, ownOff: !ownOn.value, relays: liveRelays, relaysOff: !relaysOn.value, now: clockOn.value ? clockText(liveClock.at(t1), 2) : `${t1.toFixed(2)} s`, xoff: t1, wall0: plotClock(0, t0), hover: hov?.[0], hoverY: hov?.[1],
       cursors: cur ?? undefined, minPane: lowest,
       panes: [
         tr.I ? (logI.value
