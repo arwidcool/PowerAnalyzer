@@ -3,11 +3,13 @@
 import { signal, computed, effect } from '@preact/signals';
 import { useEffect } from 'preact/hooks';
 import { link, nowS } from './stream';
-import { caps, why, locked } from './unit';
+import { caps, has, why, locked } from './unit';
+import { ownGot, ownSent, transfersNow } from './busown';
+import { readTimed } from './busownmath';
 import { viewOnly } from './viewonly';
 import { showToast } from './ui';
 import { pinLevels } from './pins';
-import { MAX_BYTES, PROTO_MASK, cmd, fromHex, readDec, readScan, readSend, readUart, spaced, type DecSet, type Proto, type SendSet, type Short } from './logicmath';
+import { MAX_BYTES, READ_MAX, TIMED_MAX, PROTO_MASK, cmd, parseHex, fromHex, readDec, readScan, readSend, readUart, spaced, type DecSet, type Proto, type SendSet, type Short } from './logicmath';
 
 const automated = typeof location !== 'undefined' && /[?&]e2e\b/.test(location.search);
 const KEY = 'pa.logic';
@@ -136,20 +138,31 @@ export function note(k: Entry['k'], bus: Proto, bytes: number[], text?: string) 
 /** Addresses that answered the last scan. */
 export const found = signal<number[] | null>(null);
 
+/** The clock the unit really set. */
+const realHz = (b: Proto) => Number((conf.peek()[b] ?? '').split(',')[0]) || (b === 'UART' ? snd.peek().uart.baud : b === 'I2C' ? snd.peek().i2c.hz : snd.peek().spi.hz);
+/** The bytes and the address in a command. */
+const sentOf = (x: string) => { const m = /(?:[ ,])([0-9A-F]{2,})$/i.exec(x); return m && !/READ\?/i.test(x) ? parseHex(m[1]) : []; };
+const addrOf = (x: string | undefined) => Number(/^DIG:I2C:\w+\?? (\d+)/.exec(x ?? '')?.[1] ?? 0);
+
 /** One transfer. The bytes sent and read go to the log, a refusal as an error. False when it failed. */
 export async function transfer(b: Proto, lines: string[], sent: number[], ans: Short['ans'], label?: string): Promise<boolean> {
+  let had: number | null = null, ok = false; const tried: { sent: number[]; got: number[] | null }[] = [];
   try {
     const l = link.peek(); if (!l) throw new Error('No instrument.');
     await ready(b);
     if (b === 'I2C') freed = await timesFreed();
     if (sent.length || label) note('sent', b, sent, label);
+    had = await transfersNow();
     for (const x of lines) {
+      tried.push({ sent: sentOf(x), got: ans === 'bytes' ? [] : null });
       const a = await l.scpi(x);
-      if (ans === 'bytes') note('got', b, fromHex(a), label);
+      if (ans === 'bytes') { const r = fromHex(a); tried[tried.length - 1].got = r; note('got', b, r, label); }
       if (ans === 'scan') { found.value = readScan(a); note('got', b, found.value, found.value.length ? 'Addresses found' : 'No device answered.'); }
     }
-    return true;
-  } catch (e) { note('err', b, [], (e as Error).message); return false; } finally { if (b === 'I2C') await sayFreed(); }
+    ok = true;
+  } catch (e) { note('err', b, [], (e as Error).message); } finally { if (b === 'I2C') await sayFreed(); }
+  if (ans !== 'scan') void ownSent(had, { bus: b, hz: realHz(b), set: snd.peek(), hex: snd.peek().as === 'hex', parts: tried, addr: addrOf(lines[0]), failed: !ok });
+  return ok;
 }
 /** How often the unit had to free the bus before a transfer. Null: firmware before 0.1.60. */
 const timesFreed = async () => { try { return Number(await link.peek()!.scpi('DIG:I2C:FREE?')); } catch { return null; } };
@@ -167,11 +180,12 @@ async function takeUart(add: (k: Entry['k'], b: number[], text?: string) => void
   const l = link.peek(); if (!l) return;
   // 256 bytes an answer: full ones follow each other at once, up to what the unit can hold
   for (let k = 0; k < 20; k++) {
-    const r = readUart(await l.scpi('DIG:UART:READ?'));
+    const timed = has('DIGTIME') ? readTimed(await l.scpi('DIG:UART:TREA?')) : null, r = timed ?? readUart(await l.scpi('DIG:UART:READ?'));
+    if (timed) await ownGot(timed, realHz('UART'), snd.peek(), snd.peek().as === 'hex');
     if (r.lost) add('err', [], `${r.lost} bytes lost`);
     if (r.bytes.length) add('got', r.bytes);
     if (r.bad) add('err', [], `${r.bad} framing or parity errors`);
-    if (r.bytes.length < 256) return;
+    if (r.bytes.length < (timed ? TIMED_MAX : READ_MAX)) return;
   }
 }
 /** Reads what comes in while a tab that shows it is open and the unit is in UART mode. */

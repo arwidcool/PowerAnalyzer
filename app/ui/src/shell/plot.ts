@@ -77,6 +77,8 @@ export interface PlotOpts {
   range?: Int8Array;
   /** Height of the RANGE strip, px. Default 12. */
   rangeH?: number;
+  /** The strip of the logic port under the range: its height, and what draws it. It returns the names of its lanes. */
+  bus?: { h: number; draw: (g: CanvasRenderingContext2D, x: number, y: number, w: number) => readonly [string, string] };
   /** Range of the last row before `t0`, -1 none, and the length of a row, seconds. */
   rangeAt?: [number, number];
   /** Gap marks per column (1 = a gap in the column). */
@@ -130,8 +132,8 @@ export function logRange(c: Cols): { min: number; max: number; hidden: boolean }
 }
 
 /** Pixels of a plot that are not track bodies: top and bottom margin, a header and gap per pane, the range strip. */
-export function plotFixed(panes: number, withRange: boolean, xlabels = true, rangeH = 12): number {
-  return T + (xlabels ? B : 2) + HEAD * panes + GAP * Math.max(0, panes - 1) + (withRange ? rangeH + GAP : 0);
+export function plotFixed(panes: number, withRange: boolean, xlabels = true, rangeH = 12, busH = 0): number {
+  return T + (xlabels ? B : 2) + HEAD * panes + GAP * Math.max(0, panes - 1) + (withRange ? rangeH + GAP : 0) + (busH ? busH + GAP : 0);
 }
 
 /** Y of the middle of each gap between neighbouring panes (the lines to drag), for panes `ppw` px per weight tall. */
@@ -219,7 +221,7 @@ export function drawPlot(cv: HTMLCanvasElement, o: PlotOpts, key?: string): Hove
   const tot = o.panes.reduce((s, p) => s + (p.h || 1), 0);
   const strip = o.range ? o.rangeH ?? 12 : 0;
   const bottom = o.xlabels === false ? 2 : B;
-  const avail = H - T - bottom - head * o.panes.length - GAP * (o.panes.length - 1) - (strip ? strip + GAP : 0);
+  const avail = H - T - bottom - head * o.panes.length - GAP * (o.panes.length - 1) - (strip ? strip + GAP : 0) - (o.bus ? o.bus.h + GAP : 0);
   const rule = css('--rule'), muted = css('--muted'), text = css('--text'), bg = css('--scope-bg');
   const cols = columns(cv), pw = W - L - R; cw = 1 / (winOf(cv).devicePixelRatio || 1);
   g.fillStyle = bg; g.fillRect(0, 0, W, H);
@@ -313,6 +315,13 @@ export function drawPlot(cv: HTMLCanvasElement, o: PlotOpts, key?: string): Hove
     g.font = FONT;
     g.strokeStyle = rule; g.lineWidth = 1; g.strokeRect(L + 0.5, sy + 0.5, pw - 1, strip - 1);
     g.fillStyle = muted; g.textAlign = 'right'; g.fillText('RANGE', L - 6, sy + strip / 2);
+    y0 += strip + GAP;
+  }
+  if (o.bus) {
+    const h = o.bus.h, [a, b] = o.bus.draw(g, L, y0, pw);
+    g.font = FONT; g.textBaseline = 'middle'; g.strokeStyle = rule; g.lineWidth = 1; g.strokeRect(L + 0.5, y0 + 0.5, pw - 1, h - 1);
+    g.fillStyle = muted; g.textAlign = 'right';
+    if (b) { g.fillText(a, L - 6, y0 + h / 4); g.fillText(b, L - 6, y0 + h * 3 / 4); } else g.fillText(a, L - 6, y0 + h / 2);
   }
   if (o.own) ownMarks(g, o, geo, pw);
   if (o.relays) relayMarks(g, o, geo, pw);

@@ -25,7 +25,7 @@ static void clocks()
         const SpiClock k = spiClock(h);
         CK(k.br <= 7u && k.real <= h && spiClock(k.real).real == k.real && k.real == (k.fast ? (CFG_HCLK_HZ + k.br + 1u) / (k.br + 2u) : spiReal(k.br)), "spi %u gives %u", h, k.real);
         CK(!k.fast || k.br == 0u || CFG_HCLK_HZ / (k.br + 1u) > h, "spi %u: faster was possible", h);
-        CK(k.fast == (h * 7ull >= CFG_HCLK_HZ), "spi %u: fast read", h);
+        CK(k.fast == (h * 8ull >= CFG_HCLK_HZ), "spi %u: fast read", h);
         const uint8_t n = spiBr(h);
         CK(n <= 7u && spiReal(n) <= h, "spi %u gives %u", h, spiReal(n));
         CK(n == 0u || spiReal((uint8_t)(n - 1u)) > h, "spi %u: %u was possible", h, spiReal((uint8_t)(n - 1u)));

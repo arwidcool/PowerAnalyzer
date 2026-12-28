@@ -1,0 +1,73 @@
+// The strip for the logic port in the plot: what was said on it, at its time, under the traces. Close in every byte has its
+// box, further out a message is one box with its text, or a mark with the text beside it.
+import { css } from './plot';
+import type { BusMsg } from '@/state/busmsg';
+import { charText, hex2, ERR_BITS, K, LOGIC_SPS } from '@/state/logicmath';
+
+export const BUS_H = 34;
+const LANES = { UART: ['TX', 'RX'], SPI: ['MOSI', 'MISO'], I2C: ['I2C', ''] } as const;
+/** Messages are in order of their start: the first that begins at sample `s` or later. */
+function firstAt(m: BusMsg[], s: number): number {
+  let a = 0, b = m.length;
+  while (a < b) { const c = (a + b) >> 1; if (m[c].t0 < s) a = c + 1; else b = c; }
+  return a;
+}
+const boxText = (k: number, v: number, hex: boolean) => (k === K.Data ? (hex ? hex2(v) : charText(v)) : k === K.AddrW ? `${hex2(v)} W` : k === K.AddrR ? `${hex2(v)} R` : k === K.Break ? 'Break' : k === K.Fault ? '?' : '');
+
+/** `x`, `y`, `w`: the strip on the canvas. Returns the names of its lanes. */
+export function drawBus(g: CanvasRenderingContext2D, m: BusMsg[], t0: number, t1: number, x: number, y: number, w: number, hex: boolean): readonly [string, string] {
+  const s0 = t0 * LOGIC_SPS, per = (t1 - t0) * LOGIC_SPS / w, at = (s: number) => x + (s - s0) / per;
+  const color = [css('--accent'), css('--tr4')], bad = css('--danger'), text = css('--text'), bg = css('--scope-bg');
+  let bus: BusMsg['bus'] = m[m.length - 1]?.bus ?? 'UART', seen = false;
+  const free = [x, x], last = [-9, -9];   // per lane: where a text may begin, the last mark
+  g.save(); g.beginPath(); g.rect(x, y, w, BUS_H); g.clip(); g.textBaseline = 'middle'; g.font = '600 10px Barlow, sans-serif';
+  const box = (a: number, b: number, l: number, h: number, name: string, wrong: boolean) => {
+    const top = y + (h === BUS_H ? 0 : l * h) + 1, hh = h - 2, ww = Math.max(2, b - a);
+    g.fillStyle = g.strokeStyle = wrong ? bad : color[l];
+    if (ww < 5) { g.fillRect(a, top, ww, hh); return; }
+    g.globalAlpha = 0.25; g.fillRect(a, top, ww, hh); g.globalAlpha = 1;
+    g.lineWidth = 1; g.strokeRect(a + 0.5, top + 0.5, ww - 1, hh - 1);
+    const from = Math.max(a, x), to = Math.min(a + ww, x + w);
+    if (name && to - from >= g.measureText(name).width + 3) { g.fillStyle = text; g.textAlign = 'center'; g.fillText(name, (from + to) / 2, top + hh / 2 + 0.5); }
+  };
+  const cut = (s: string, room: number) => {
+    if (g.measureText(s).width <= room) return s;
+    let a = 0, b = Math.min(s.length, 400);
+    while (a < b) { const c = (a + b + 1) >> 1; if (g.measureText(`${s.slice(0, c)}…`).width <= room) a = c; else b = c - 1; }
+    return a ? `${s.slice(0, a)}…` : '';
+  };
+  // A long message can begin before the view: some before it are looked at too.
+  for (let i = Math.max(0, firstAt(m, s0) - 200); i < m.length && m[i].t0 < s0 + per * w; i++) {
+    const q = m[i]; if (q.t1 < s0) continue;
+    if (!seen) { bus = q.bus; seen = true; }
+    const h = q.bus === 'I2C' ? BUS_H : BUS_H / 2, a = at(q.t0), b = at(q.t1), n = q.b ? q.b.length / 6 / (q.bus === 'SPI' ? 2 : 1) : 0;
+    if (q.b && n && (b - a) / n >= 12) {   // room for every byte
+      for (let j = 0; j < q.b.length; j += 6) {
+        const k = q.b[j + 2], l = q.bus === 'I2C' ? 0 : q.b[j + 3], u = at(q.b[j]), v = at(q.b[j + 1]);
+        if (v < x || u > x + w) continue;
+        if (k === K.Start || k === K.Restart || k === K.Stop) { g.fillStyle = text; g.fillRect(Math.round(u), y + 1, 1, h - 2); continue; }
+        box(u, v, l, h, boxText(k, q.b[j + 4], hex || q.bus !== 'UART'), (q.b[j + 5] & ERR_BITS) !== 0 || k === K.Fault);
+      }
+      for (const l of q.bus === 'UART' ? [q.lane] : [0, 1]) free[l] = Math.max(free[l], b + 3);
+      continue;
+    }
+    const lanes: [number, string][] = q.bus === 'SPI' ? [[0, /MOSI ([0-9A-F? ]*)/.exec(q.text)?.[1].trim() ?? ''], [1, /MISO ([0-9A-F? ]*)/.exec(q.text)?.[1].trim() ?? '']] : [[q.bus === 'UART' ? q.lane : 0, q.text]];
+    for (const [l, s] of lanes) {
+      if (!s || (a - last[l] < 1 && b - a < 2)) continue;   // as many marks as there are pixels
+      last[l] = a;
+      const from = Math.max(a, x), to = Math.min(b, x + w);
+      if (to - from >= 24) { box(a, b, l, h, cut(s, to - from - 4), !!q.err); free[l] = b + 3; continue; }
+      box(a, b, l, h, '', !!q.err);
+      let next = x + w;   // beside it, up to the next message of this lane
+      for (let j = i + 1; j < m.length && j < i + 50; j++) if (m[j].bus !== 'UART' || m[j].lane === l) { next = Math.min(next, at(m[j].t0)); break; }
+      const p = Math.max(free[l], a + 5, b + 3), t = next - p > 18 ? cut(s, next - p - 4) : '';
+      if (!t) continue;
+      const top = y + (h === BUS_H ? 0 : l * h), tw = g.measureText(t).width;
+      g.globalAlpha = 0.7; g.fillStyle = bg; g.fillRect(p - 1, top + 1, tw + 2, h - 2); g.globalAlpha = 1;
+      g.fillStyle = q.err ? bad : text; g.textAlign = 'left'; g.fillText(t, p, top + h / 2 + 0.5);
+      free[l] = p + tw + 6;
+    }
+  }
+  g.restore();
+  return LANES[bus];
+}

@@ -7,6 +7,8 @@ export const PROTOS: Proto[] = ['UART', 'I2C', 'SPI'];
 export const BUS_PINS = ['SPI CS', 'SPI SCK', 'SPI MISO', 'SPI MOSI', 'I2C SDA', 'I2C SCL', 'UART TX', 'UART RX'];
 export const PROTO_MASK: Record<Proto, number> = { SPI: 0x0f, I2C: 0x30, UART: 0xc0 };
 export const MAX_BYTES = 264;
+/** Bytes in one answer of DIG:UART:READ? and DIG:UART:TREAd?. */
+export const READ_MAX = 256, TIMED_MAX = 192;
 /** What the unit's dividers and buffers can do (firmware board/DigIo.h). */
 export const BAUD = [3100, 12_500_000] as const, SPI_HZ = [781_250, 50_000_000] as const, I2C_HZ = [10_000, 1_000_000] as const;
 /** Samples of the lines per second, and samples a bit needs (spec section 8). */

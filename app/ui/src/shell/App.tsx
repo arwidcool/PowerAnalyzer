@@ -3,7 +3,7 @@
 // the mockup (styles/app.css is its stylesheet). Values come from the engine and from the unit over SCPI; a value the
 // unit cannot report yet shows its default greyed and cannot be edited.
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { useSignal, effect, untracked } from '@preact/signals';
+import { useSignal, computed, effect, untracked } from '@preact/signals';
 import '@/state/unit'; // before the stream: loaded from inside it, its first effect found nothing yet and the app did not start
 import {
   start, reconnect, link, linkLost, linkError, readout, counters, uncorrected, resetTotals, frameTick, rates, totalsSince,
@@ -76,6 +76,11 @@ import { ChecksPanel } from './Checks';
 import { MarksPanel } from './MarksPanel';
 import { RecMore } from './RecMore';
 import { PlotMarks, checkLevels } from './PlotMarks';
+import { BUS_H, drawBus } from './busstrip';
+import { busLive } from '@/state/buslog';
+import { busOwn } from '@/state/busown';
+import { busOn } from '@/state/trackh';
+import { dec as busDec, port as busPort } from '@/state/logic';
 import { activeProfile } from '@/state/limits';
 import { pinLevels } from '@/state/pins';
 import { port as digPort } from '@/state/logic';
@@ -515,6 +520,13 @@ function LiveMarks({ cv, at }: { cv: HTMLCanvasElement | null; at: { current: { 
   return <><SelLayer cv={cv} tab={0} t0={t0} t1={t1} /><MarkLayer cv={cv} tab={0} t0={t0} t1={t1} /><PlotVolt cv={cv} /><PlotMarks cv={cv} tab={0} t0={t0} t1={t1} /><FaultMark cv={cv} t0={t0} t1={t1} /><PeakBars cv={cv} onWindow={(a, b) => { liveJump.value = { t1: b, w: b - a }; }} /></>;
 }
 
+/** Everything said on the logic port, listened to or by the unit itself. */
+const busMsgs = computed(() => (busOwn.value.length ? [...busLive.value.msgs, ...busOwn.value].sort((a, b) => a.t0 - b.t0) : busLive.value.msgs));
+const busShown = computed(() => busOn.value && (busMsgs.value.length > 0 || (!!busPort.value?.on && (busPort.value.listen !== 'OFF' || busPort.value.mode !== 'OFF'))));
+/** A number for each new list: the kept picture of the plot is of one. */
+let busSeen: unknown = null, busN = 0;
+const busRev = (m: unknown) => { if (m !== busSeen) { busSeen = m; busN++; } return busN; };
+
 /** The history strip shows when the tracks fit without scrolling beside it. */
 const STRIP_H = 46; let stripOn = true;
 const stripRoom = (need: number, h: number) => (stripOn = !h || need + STRIP_H <= h + (stripOn ? STRIP_H : 0) + 0.5);
@@ -528,7 +540,7 @@ export function App() {
   const psize = useCanvasSize(plotEl as never);
   const wt = weights.value, shownTr = (['I', 'V', 'P'] as const).filter(k => tracks.value[k]);
   const rangeH = RANGE_PX[rangeSize.value];
-  const fixedH = plotFixed(shownTr.length, rangeOn.value, true, rangeH), lowest = psize.h > 0 ? floorPx(psize.h, fixedH, shownTr.map(k => wt[k]), minPx.value) : minPx.value;
+  const fixedH = plotFixed(shownTr.length, rangeOn.value, true, rangeH, busShown.value ? BUS_H : 0), lowest = psize.h > 0 ? floorPx(psize.h, fixedH, shownTr.map(k => wt[k]), minPx.value) : minPx.value;
   const need = psize.h > 0 ? plotNeed(psize.h, fixedH, shownTr.map(k => wt[k]), lowest) : null;
   // The pointer draws the plot, not the page: as state it rendered the whole app again with every move.
   const hover = useRef<[number, number] | null>(null), hoverDue = useRef(false);
@@ -579,7 +591,7 @@ export function App() {
     const cur = cursorMode.value ? liveCursors.value : null;
     // following: new rows every frame; held: the same rows, so the layer is drawn again twice a second at most
     const tr = tracks.value;
-    const gl = glide.current, key = [gl.I.moving || gl.L.moving || gl.V.moving || gl.P.moving ? tick : '', peakMode.value, ownOn.value, relaysOn.value, gapsOn.value, clockOn.value, zoomRev.value, hold.value ? `h${t1}|${Math.floor(tick / 30)}` : `t${tick}`, liveRate.value, liveAvg.value, win.value, yKey.value, logI.value, cur?.[0], cur?.[1], fontTick.value, themeId.value, refKey(), tr.I, tr.V, tr.P, weights.value.I, weights.value.V, weights.value.P, minPx.value, rangeOn.value, rangeH, dock.value, checks.value.map(c => `${c.kind}${c.limit}`)].join('|');
+    const gl = glide.current, key = [busShown.value ? busRev(busMsgs.value) : -1, busDec.value.show, gl.I.moving || gl.L.moving || gl.V.moving || gl.P.moving ? tick : '', peakMode.value, ownOn.value, relaysOn.value, gapsOn.value, clockOn.value, zoomRev.value, hold.value ? `h${t1}|${Math.floor(tick / 30)}` : `t${tick}`, liveRate.value, liveAvg.value, win.value, yKey.value, logI.value, cur?.[0], cur?.[1], fontTick.value, themeId.value, refKey(), tr.I, tr.V, tr.P, weights.value.I, weights.value.V, weights.value.P, minPx.value, rangeOn.value, rangeH, dock.value, checks.value.map(c => `${c.kind}${c.limit}`)].join('|');
     if (plotCached(cv, key)) { const s = lastWin.current; renderTip(tip.current, s ? withPulse(hoverPlot(cv, hov?.[0], hov?.[1]), 0, s.t0, s.t1, cv) : null); return; }
     const t0 = t1 - win.value, n = columns(cv);
     pointAt(hold.value && hov ? t0 + Math.min(1, Math.max(0, (hov[0] - PL) / (cv.clientWidth - PL - PR))) * win.value : null);
@@ -621,7 +633,7 @@ export function App() {
     const ia = [{ c: css('--tr2'), cols: w.amps, name: 'I' }, ...refSeries(rd, 'amps')];
     const peaks = (part: 'amps' | 'volts' | 'watts') => ({ raw: (w.raw ?? w)[part], means: !!w.raw && w.raw[part] !== w[part], mode: part === 'volts' ? 'labels' as const : peakMode.value, button: part !== 'volts', detail: (a: number, b: number, c: number) => windowCols(a, b, c, undefined, false)[part] });
     const info = drawPlot(cv, {
-      t0, t1, range: rangeOn.value ? w.range : undefined, rangeAt: w.before ?? rangeBefore(t0), rangeH, gaps: shownGaps(w.gaps, gapsOn.value), own: liveOwn, ownOff: !ownOn.value, relays: liveRelays, relaysOff: !relaysOn.value, now: clockOn.value ? clockText(liveClock.at(t1), 2) : `${t1.toFixed(2)} s`, xoff: t1, wall0: plotClock(0, t0), hover: hov?.[0], hoverY: hov?.[1],
+      t0, t1, range: rangeOn.value ? w.range : undefined, rangeAt: w.before ?? rangeBefore(t0), rangeH, bus: busShown.value ? { h: BUS_H, draw: (g, x, y, w) => drawBus(g, busMsgs.peek(), t0, t1, x, y, w, busDec.peek().show === 'hex') } : undefined, gaps: shownGaps(w.gaps, gapsOn.value), own: liveOwn, ownOff: !ownOn.value, relays: liveRelays, relaysOff: !relaysOn.value, now: clockOn.value ? clockText(liveClock.at(t1), 2) : `${t1.toFixed(2)} s`, xoff: t1, wall0: plotClock(0, t0), hover: hov?.[0], hoverY: hov?.[1],
       cursors: cur ?? undefined, minPane: lowest,
       panes: [
         tr.I ? (logI.value

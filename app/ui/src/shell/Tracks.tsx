@@ -3,7 +3,7 @@
 import { winOf } from '@/state/popout';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { tracks, setTrack, tracksOn, type TrackId } from '@/state/view';
-import { weights, minPx, rangeOn, rangeSize, tracksOpen, sizeOf, setSize, resetHeights, dragPair, clampMin, SIZES, MIN_PX_MIN, MIN_PX_MAX } from '@/state/trackh';
+import { weights, minPx, rangeOn, busOn, rangeSize, tracksOpen, sizeOf, setSize, resetHeights, dragPair, clampMin, SIZES, MIN_PX_MIN, MIN_PX_MAX } from '@/state/trackh';
 import { numIn } from './format';
 
 const ROWS: { k: TrackId; name: string; c: string }[] = [
@@ -50,6 +50,10 @@ export function TracksBtn() {
             <div class={`trow ${rangeOn.value ? '' : 'off'}`}><i style="background:var(--muted)"></i><span>Range</span>
               <div class="seg sm">{SIZES.map(s => <button key={s} class={s === rangeSize.value ? 'on' : ''} title={s === 'S' ? 'Small' : s === 'M' ? 'Medium' : 'Large'} onClick={() => (rangeSize.value = s)}>{s}</button>)}</div>
               <button class={`tog ${rangeOn.value ? 'on' : ''}`} role="switch" aria-checked={rangeOn.value} aria-label="Show Range" onClick={() => (rangeOn.value = !rangeOn.value)}></button>
+            </div>
+            <div class={`trow ${busOn.value ? '' : 'off'}`}><i style="background:var(--accent)"></i><span>Logic</span>
+              <span class="mut">UART, I2C, SPI</span>
+              <button class={`tog ${busOn.value ? 'on' : ''}`} role="switch" aria-checked={busOn.value} aria-label="Show Logic" onClick={() => (busOn.value = !busOn.value)}></button>
             </div>
             <div class="tmin"><span>Min height</span>
               <span style="display:flex;gap:8px;align-items:center"><button class="btn2 xs" onClick={resetHeights}>Reset</button>

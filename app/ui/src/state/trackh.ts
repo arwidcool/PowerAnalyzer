@@ -26,6 +26,8 @@ export const tracksOpen = signal(false);
 /** The RANGE strip: shown, and its size. */
 export const RANGE_PX: Record<SizeId, number> = { S: 12, M: 20, L: 32 };
 export const rangeOn = signal<boolean>(s0.rangeOn !== false);
+/** The strip of the logic port. */
+export const busOn = signal<boolean>(s0.busOn !== false);
 export const rangeSize = signal<SizeId>(SIZES.includes(s0.range as SizeId) ? s0.range as SizeId : 'S');
 
 /** The size letter a weight stands for, or null for a dragged height. */
@@ -60,5 +62,5 @@ export function floorPx(viewH: number, fixed: number, ws: number[], min: number)
 
 effect(() => {
   if (automated) return;
-  try { localStorage.setItem(KEY, JSON.stringify({ w: weights.value, min: minPx.value, rangeOn: rangeOn.value, range: rangeSize.value })); } catch { /* session only */ }
+  try { localStorage.setItem(KEY, JSON.stringify({ w: weights.value, min: minPx.value, rangeOn: rangeOn.value, busOn: busOn.value, range: rangeSize.value })); } catch { /* session only */ }
 });

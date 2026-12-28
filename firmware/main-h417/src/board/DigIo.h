@@ -61,6 +61,21 @@ Res  start(const void *who, Do what, uint8_t addr, const uint8_t *tx, uint16_t n
 bool done(const void *who, Res &r, const uint8_t *&rx, uint16_t &n);
 void drop(const void *who);             /* its connection is gone */
 
+/* When the last transfers were on the lines, as sample numbers of the acquisition (Acq::place(), run runId()): the app draws them
+ * on its graph. A transfer: the start. I2C: START, first byte written, repeated START, first byte read, 0 for none. */
+constexpr uint8_t kMarks = 16u, kGot = 32u;
+struct Mark {
+    uint32_t at[4];
+};
+uint32_t run();                         /* the acquisition run they are counted in */
+uint32_t marks();                       /* transfers since the start of the unit */
+Mark     mark(uint32_t n);              /* n back from the newest. The last kMarks are kept */
+/** Bytes received by UART, in one piece: how many, and the sample at which the last of them was in, a main-loop pass late at most. */
+struct Got {
+    uint32_t end, at;
+};
+uint16_t uartTimed(uint8_t *d, uint16_t max, uint32_t &lost, uint32_t &bad, Got (&g)[kGot], uint8_t &n);
+
 uint32_t freed();                       /* times a target that held SDA was clocked free before a transfer */
 
 Res      uartSend(const uint8_t *d, uint16_t n);

@@ -28,7 +28,7 @@ inline uint8_t spiBr(uint32_t hz)
 }
 inline uint32_t spiReal(uint8_t br) { return CFG_HCLK_HZ >> (br + 1u); }
 
-/** The same up to HCLK / 8. Over it the block's fast read mode: it samples later, and br n is HCLK / (n + 2) (RM 23.4.10). */
+/** The same up to HCLK / 16. Over it the block's fast read mode: it samples later, and br n is HCLK / (n + 2) (RM 23.4.10). */
 struct SpiClock {
     uint8_t  br;
     bool     fast;
@@ -37,7 +37,7 @@ struct SpiClock {
 PA_COLD_INL inline SpiClock spiClock(uint32_t hz)
 {
     uint32_t d = (CFG_HCLK_HZ + hz - 1u) / hz;
-    if (d < 8u) {
+    if (d <= 8u) {
         d = d < 2u ? 2u : d;
         return {(uint8_t)(d - 2u), true, (CFG_HCLK_HZ + d - 1u) / d};   /* rounded up: asked again it is the same divider */
     }

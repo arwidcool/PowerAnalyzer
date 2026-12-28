@@ -10,7 +10,7 @@ namespace {
 
 using Scpi::Session;
 
-enum Id : uint8_t { kPuls, kMode, kSpiConf, kSpiTran, kI2cConf, kI2cScan, kI2cWrit, kI2cRead, kI2cWrrd, kI2cFree, kUartConf, kUartWrit, kUartRead, kIds };
+enum Id : uint8_t { kPuls, kMode, kSpiConf, kSpiTran, kI2cConf, kI2cScan, kI2cWrit, kI2cRead, kI2cWrrd, kI2cFree, kUartConf, kUartWrit, kUartRead, kUartTime, kTime, kIds };
 enum : uint8_t { kSet = 1u, kQry = 2u, kArg = 4u /* the question has values too */ };
 struct Cmd {
     const char *hdr;   /* behind DIGital: */
@@ -20,7 +20,7 @@ PA_COLD_DATA const Cmd kCmds[kIds] = {
     {"PULSe", kSet}, {"MODE", kSet | kQry},
     {"SPI:CONFigure", kSet | kQry}, {"SPI:TRANsfer", kQry | kArg},
     {"I2C:CONFigure", kSet | kQry}, {"I2C:SCAN", kQry}, {"I2C:WRITe", kSet}, {"I2C:READ", kQry | kArg}, {"I2C:WRRD", kQry | kArg}, {"I2C:FREE", kSet | kQry},
-    {"UART:CONFigure", kSet | kQry}, {"UART:WRITe", kSet}, {"UART:READ", kQry},
+    {"UART:CONFigure", kSet | kQry}, {"UART:WRITe", kSet}, {"UART:READ", kQry}, {"UART:TREAd", kQry}, {"TIME", kQry},
 };
 PA_COLD_DATA const char *const kBus[4] = {"OFF", "SPI", "I2C", "UART"};
 
@@ -201,6 +201,19 @@ PA_COLD void add(Session &s, const uint8_t *d, uint32_t n)
         s.out[s.outN++] = kHex[d[i] >> 4];
         s.out[s.outN++] = kHex[d[i] & 15u];
     }
+}
+
+PA_COLD void put(Session &s, const char *t)
+{
+    for (; *t != '\0' && s.outN < CFG_SCPI_OUT - 2u; t++) {
+        s.out[s.outN++] = *t;
+    }
+}
+PA_COLD void more(Session &s, uint32_t v)
+{
+    char b[12];
+    Fmt::format(b, sizeof(b), ",%lu", (unsigned long)v);
+    put(s, b);
 }
 
 PA_COLD void result(Session &s, const DigIo::Res &r)
@@ -431,6 +444,40 @@ PA_COLD bool unit(Session &s, const char *hdr, bool q, char *arg)
             }
         }
         break;
+    case kTime: {   /* run, transfers since the start, then four samples each, the newest first */
+        const uint32_t n = DigIo::marks();
+        number(s, DigIo::run());
+        more(s, n);
+        for (uint32_t i = 0u; i < n && i < DigIo::kMarks; i++) {
+            const DigIo::Mark m = DigIo::mark(i);
+            for (uint32_t v : m.at) {
+                more(s, v);
+            }
+        }
+        break;
+    }
+    case kUartTime: {   /* lost, wrong, run, pieces, bytes and end of each, the bytes in hex */
+        if (DigIo::mode() != DigIo::Bus::Uart) {
+            Scpi::error(s, -221, "mode is not UART");
+            break;
+        }
+        uint8_t    d[192];
+        uint32_t   lost, bad;
+        uint8_t    k;
+        DigIo::Got g[DigIo::kGot];
+        const uint16_t n = DigIo::uartTimed(d, sizeof(d), lost, bad, g, k);
+        number(s, lost);
+        more(s, bad);
+        more(s, DigIo::run());
+        more(s, k);
+        for (uint8_t i = 0u; i < k; i++) {
+            more(s, g[i].end);
+            more(s, g[i].at);
+        }
+        put(s, ",");
+        add(s, d, n);
+        break;
+    }
     case kUartRead: {
         if (DigIo::mode() != DigIo::Bus::Uart) {
             Scpi::error(s, -221, "mode is not UART");

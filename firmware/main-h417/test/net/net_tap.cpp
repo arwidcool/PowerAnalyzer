@@ -889,8 +889,10 @@ Res start(const void *who, Do w, uint8_t a, const uint8_t *tx, uint16_t nw, uint
 bool done(const void *who, Res &r, const uint8_t *&rx, uint16_t &n) { if (d_who != who) { r = {-221, "the bus was switched off"}; return true; } if (::ms() - d_at < 3u) return false; r = d_r; rx = d_rx; n = d_n; d_who = nullptr; return true; }
 void drop(const void *who) { if (d_who == who) d_who = nullptr; }
 uint32_t freed() { return 0u; }
+uint32_t run() { return 7u; } uint32_t marks() { return 2u; } Mark mark(uint32_t n) { const uint32_t b = n ? 1000u : 2000u; return {{b, b + 1u, b + 2u, b + 3u}}; }
 Res uartSend(const uint8_t *d, uint16_t n) { if (d_bus != Bus::Uart) return {-221, "mode is not UART"}; if (::ms() - d_txAt < 5u) return {kWait, nullptr}; d_txAt = ::ms(); for (uint16_t k = 0u; k < n && d_qn < sizeof(d_q); k++) d_q[d_qn++] = d[k]; return {0, nullptr}; }
 uint16_t uartTake(uint8_t *d, uint16_t max, uint32_t &lost, uint32_t &bad) { const uint16_t n = d_qn < max ? d_qn : max; memcpy(d, d_q, n); memmove(d_q, d_q + n, d_qn - n); d_qn = (uint16_t)(d_qn - n); lost = bad = 0u; return n; }
+uint16_t uartTimed(uint8_t *d, uint16_t max, uint32_t &lost, uint32_t &bad, Got (&g)[kGot], uint8_t &n) { const uint16_t m = uartTake(d, max, lost, bad); n = m ? 1u : 0u; g[0] = {m, 5000u}; return m; }
 }  // namespace DigIo
 
 int main(int argc, char **argv)

@@ -2,6 +2,7 @@
 
 #include <string.h>
 
+#include "board/Acq.h"
 #include "board/DigMath.h"
 #include "board/Logic.h"
 #include "board/UsbPd.h"
@@ -61,6 +62,13 @@ char        s_none[24];
 uint32_t    s_faultWas[2];
 uint32_t    s_lookMs;
 uint32_t    s_freed;
+/* CPU only, not zeroed: what is not counted is not read. The data RAM is short (net/Services.cpp s_webMsg) */
+#define DIG_FAR __attribute__((section(".v5fmsg"), aligned(4)))
+DIG_FAR Mark s_marks[kMarks];
+DIG_FAR Got  s_got[kGot];      /* end: the queue's count of bytes behind the piece */
+uint32_t     s_markN;
+uint8_t      s_gotIn, s_gotOut;
+static_assert((kMarks & (kMarks - 1u)) == 0u && (kGot & (kGot - 1u)) == 0u, "power of 2");
 bool        s_clk, s_tried;   /* the clocks for a stuck bus run; they ran for this transfer */
 
 struct I2cDma {
@@ -84,6 +92,12 @@ inline void level(uint8_t pin, bool high) { pinPort(pin)->BSHR = high ? (uint32_
 
 PA_COLD void input(uint8_t i) { pinAlternate(kIo[i], 0u, GPIO_Mode_IN_FLOATING, GPIO_Speed_High); }
 
+PA_COLD void markNew()
+{
+    s_marks[s_markN++ & (kMarks - 1u)] = {{Acq::place(), 0u, 0u, 0u}};
+}
+PA_COLD void markPart(uint8_t k) { s_marks[(s_markN - 1u) & (kMarks - 1u)].at[k] = Acq::place(); }
+
 /* ---------------------------------------------------------------- the blocks */
 
 PA_COLD void uartOn()
@@ -92,6 +106,7 @@ PA_COLD void uartOn()
     USART6->CTLR1 = 0u;
     s_q.words = Logic::queue();
     s_q.clear();
+    s_gotIn = s_gotOut = 0u;
     s_bad = 0u;
     const uint32_t div = DigMath::uartDiv(s_uart.baud);
     s_uart.baud        = DigMath::uartReal(div);
@@ -270,6 +285,9 @@ PA_COLD void i2cStep()
         if (i2cFree() && !heldLow()) {
             s_i2cJob.begin(*I2C2, s_addr, s_do == Do::Scan ? 0u : s_i2cJob.nw, s_do == Do::Scan ? 0u : s_i2cJob.nr);
             s_open = true;
+            if (s_do == Do::I2c) {
+                markNew();
+            }
         } else if (!s_tried && micros() - s_t0 >= CFG_DIG_STUCK_US && sdaLow() && !sclLow()) {   /* nothing of this transfer went out yet */
             s_tried = true;
             s_freed++;
@@ -277,7 +295,18 @@ PA_COLD void i2cStep()
         }
         return;
     }
-    const DigMath::I2cEnd e = s_i2cJob.step(*I2C2, s_dma);
+    const auto            was = s_i2cJob.st;
+    const DigMath::I2cEnd e   = s_i2cJob.step(*I2C2, s_dma);
+    if (s_do == Do::I2c && s_i2cJob.st != was) {
+        using St = decltype(s_i2cJob)::St;
+        if (s_i2cJob.st == St::Write) {
+            markPart(1u);
+        } else if (s_i2cJob.st == St::Start) {
+            markPart(2u);
+        } else if (s_i2cJob.st == St::Read) {
+            markPart(3u);
+        }
+    }
     if (e == DigMath::I2cEnd::Runs) {
         return;
     }
@@ -374,6 +403,7 @@ PA_COLD void spiStep()
 PA_COLD void spiGo(uint16_t n)
 {
     s_last = 0u;
+    markNew();
     if (!s_wide) {
         spiPart(0u, n, 1u);
         return;
@@ -418,8 +448,15 @@ PA_COLD_SEC void uartStep()
     const bool     late = us - s_lookUs > s_lapUs;
     s_lookUs          = us;
     DMA2->INTFCR      = f & ((4u | 2u) << ((kB - 1u) * 4u));
+    const uint32_t in = s_q.in;
     s_q.drain(Logic::buffer(), (DigMath::Queue::kRing - Dma2::ch(kB)->CNTR) & (DigMath::Queue::kRing - 1u),
               (f & (4u << ((kB - 1u) * 4u))) != 0u, (f & Dma2::tcif(kB)) != 0u, s_uart.bits == 7u ? 0x7Fu : 0xFFu, late);
+    if (s_q.in != in) {
+        if ((uint8_t)(s_gotIn - s_gotOut) >= kGot) {   /* full: the newest piece grows */
+            s_gotIn--;
+        }
+        s_got[s_gotIn++ & (kGot - 1u)] = {s_q.in, Acq::place()};
+    }
 }
 
 PA_COLD void faultNow()
@@ -650,6 +687,9 @@ PA_COLD void drop(const void *who)
 }
 
 PA_COLD uint32_t freed() { return s_freed; }
+PA_COLD uint32_t run() { return Acq::runId(); }
+PA_COLD uint32_t marks() { return s_markN; }
+PA_COLD Mark     mark(uint32_t n) { return s_marks[(s_markN - 1u - n) & (kMarks - 1u)]; }
 
 PA_COLD Res uartSend(const uint8_t *d, uint16_t n)
 {
@@ -662,6 +702,7 @@ PA_COLD Res uartSend(const uint8_t *d, uint16_t n)
     }
     memcpy(s_tx, d, n);
     Dma2::go(kA, s_tx, n);
+    markNew();
     return {0, nullptr};
 }
 
@@ -676,6 +717,31 @@ PA_COLD uint16_t uartTake(uint8_t *d, uint16_t max, uint32_t &lost, uint32_t &ba
     s_q.lost = 0u;
     s_bad    = 0u;
     return n;
+}
+
+PA_COLD uint16_t uartTimed(uint8_t *d, uint16_t max, uint32_t &lost, uint32_t &bad, Got (&g)[kGot], uint8_t &n)
+{
+    if (s_bus == Bus::Uart) {
+        uartStep();
+    }
+    uint32_t       at = s_q.out;
+    const uint16_t m  = uartTake(d, max, lost, bad);
+    n                 = 0u;
+    while (s_gotOut != s_gotIn) {
+        const Got &p = s_got[s_gotOut & (kGot - 1u)];
+        if ((int32_t)(p.end - at) > 0) {
+            const uint32_t end = (int32_t)(p.end - s_q.out) > 0 ? s_q.out : p.end;
+            if (end != at) {
+                g[n++] = {end - at, p.at};
+                at     = end;
+            }
+            if (p.end != end) {
+                break;   /* the rest of this piece the next time */
+            }
+        }
+        s_gotOut++;
+    }
+    return m;
 }
 
 PA_COLD void giveCh8()
