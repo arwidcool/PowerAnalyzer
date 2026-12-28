@@ -618,11 +618,14 @@ const char *set(Par p, uint32_t v)
     if (p == Par::BattState && v && !s_curve[20]) {
         return "set the curve first";
     }
-    if (p == Par::RangeLow || p == Par::RangeMid) {   /* the memory: 30 ms a write */
+    if (p == Par::RangeLow || p == Par::RangeMid || p == Par::Hide) {   /* the memory: 30 ms a write */
         if (::ms() - s_parAt < 30u) {
             return kBusy;
         }
         s_parAt = ::ms();
+    }
+    if (p == Par::Hide) {
+        return setHide(v);
     }
     s_par[(size_t)p] = v;
     return nullptr;

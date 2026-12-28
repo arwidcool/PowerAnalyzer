@@ -84,6 +84,7 @@ enum class Par : uint8_t {
     TrigWhen /* a pulse out: *TRG only, output on, output off, limit, sequence step, fault */, Logic, StartZero,
     AtLimit /* hold, fold, turn off */, LimitDelay,
     RangeParts /* old, new: the gate resistors fitted */,
+    Hide,                                      /* SENS:CURR:HIDE, us: its own command, no line in kPars */
 };
 extern const char kBusy[];                     /* set() answers this: the memory is still being written, ask again */
 const char *set(Par p, uint32_t v);

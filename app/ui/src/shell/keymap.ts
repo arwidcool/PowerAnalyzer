@@ -16,12 +16,13 @@ const BROWSER = new Set(['Ctrl+W', 'Ctrl+Shift+W', 'Ctrl+F4', 'Ctrl+T', 'Ctrl+Sh
 const APP = new Set(['Esc', 'Enter', 'Tab', 'Shift+Tab']);
 const TEXT = new Set(['Ctrl+C', 'Ctrl+V', 'Ctrl+X', 'Ctrl+A']);
 
+export const KEPT = 'The browser keeps this key.';
 /** Why this key cannot be used, or null. */
 export function refused(key: string, desktop: boolean): string | null {
   const k = norm(key), last = k.split('+').pop();
   if (last === 'Dead' || last === 'Unidentified' || last === 'Process') return 'This key cannot be read.';
   if (WINDOWS.has(k)) return 'Windows keeps this key.';
-  if (!desktop && BROWSER.has(k)) return 'The browser keeps this key.';
+  if (!desktop && BROWSER.has(k)) return KEPT;
   if (k === 'F1') return 'The guide uses this key.';
   if (APP.has(k)) return 'Dialogs and menus use this key.';
   if (TEXT.has(k)) return 'Copy and paste use this key.';

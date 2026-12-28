@@ -119,6 +119,7 @@ import { PortPanel } from './TrigPort';
 import type { SideTab } from '@/state/sidetabs';
 import { SequenceCenter, SeqTools, seqOpen, closeSequence, SEQ_TAB } from './Sequence';
 import { BootCenter, BootDocTab, BOOT_TAB } from './BootRuns';
+import { ConfirmBox } from './ConfirmBox';
 import { applyUiSize } from './uiSize';
 import { SelPanel, SelLayer, BatteryPanel, partsQ, partsE } from './Selections';
 import { MiniRail } from './Mini';
@@ -866,6 +867,7 @@ export function App() {
       <Flyout k="dock">{dockPanel(false)}</Flyout>
       <input id="pa-open" type="file" accept=".pacap" multiple style="display:none" onChange={e => void openPicked(e.target as HTMLInputElement)} />
       <Settings />
+      {!settingsPage.value && <ConfirmBox />}
       <SetWindow />
       <SafeCard />
       <UpdatePanel />

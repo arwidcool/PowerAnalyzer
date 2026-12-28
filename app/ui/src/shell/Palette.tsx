@@ -1,7 +1,7 @@
 // Command palette (Ctrl+K): fuzzy search over every command (BetterSPICE shell/Palette.tsx).
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { closeDialog, showToast } from '@/state/ui';
-import { allCommands, commandsVersion, fuzzyScore, runCommand, type Command } from './commands';
+import { allCommands, commandsVersion, fuzzyScore, keyShown, runCommand, type Command } from './commands';
 import { MENUS } from './MenuBar';
 import { Modal } from './Modal';
 
@@ -27,7 +27,7 @@ export function Palette() {
         const p = c.menuPath?.split('/') ?? [];
         const label = p.length >= 3 ? `${p[1]}: ${c.label}` : c.label;
         const dis = !!c.enabled && !c.enabled(), why = dis ? c.disabledHint || c.disabledTitle?.() || 'Not available now.' : undefined;
-        return { id: c.id, label, path: p[0] ?? '', hotkey: c.hotkey?.split(' / ')[0], disabled: dis, why,
+        return { id: c.id, label, path: p[0] ?? '', hotkey: keyShown(c.hotkey), disabled: dis, why,
           run: () => { if (dis) showToast(why!, 3500); else runCommand(c.id); } };
       });
     if (!q.trim()) {

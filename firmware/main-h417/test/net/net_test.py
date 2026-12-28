@@ -361,6 +361,9 @@ def t_scpi(ip):
     eq("SENS:APER 0.02;APER?", "0.020000")
     eq("SENS:CURR:HIDE 0.3;HIDE?", "0.300000")
     eq("SENS:CURR:HIDE 0;HIDE?", "0.000000")
+    eq("SENS:CURR:RANG:LOW 0.0003;:SENS:CURR:HIDE 0.1;HIDE?", "0.100000")   # the memory still writes: it waits
+    eq("SYST:ERR?", '0,"No error"')
+    eq("SENS:CURR:RANG:LOW 0.0004;:SENS:CURR:HIDE 0;HIDE?", "0.000000")
     eq("*ESE 255;*SRE 32;*ESE?;*SRE?", "255;32")
     t_commands(eq, r)
     r.w("*RST;*CLS")

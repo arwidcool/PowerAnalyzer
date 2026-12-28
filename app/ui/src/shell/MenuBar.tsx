@@ -14,7 +14,7 @@ import { unit } from '@/state/unit';
 import { tabs, activeTab } from '@/state/capture';
 import { rec } from '@/state/record';
 import { LayoutControls } from './Arrange';
-import { commandsVersion, menuCommands, type Command } from './commands';
+import { commandsVersion, keyShown, menuCommands, type Command } from './commands';
 import { recName } from '@/state/recname';
 
 export const MENUS = ['File', 'Edit', 'View', 'Instrument', 'Capture', 'Analysis', 'Tools', 'Help'] as const;
@@ -24,7 +24,7 @@ function Row({ c, label = c.label, onDone }: { c: Command; label?: string; onDon
   return (
     <button key={c.id} role="menuitem" class={`it ${dis ? 'dis' : ''} ${c.hl?.() ? 'hl' : ''}`} disabled={dis}
       title={dis ? c.disabledTitle?.() : undefined} data-cmd={c.id} onClick={() => { onDone(); c.run(); }}>
-      <span class="ck">{c.checked?.() ? '✓' : ''}</span><span>{label}</span>{c.hotkey ? <kbd>{c.hotkey.split(' / ')[0]}</kbd> : <span />}
+      <span class="ck">{c.checked?.() ? '✓' : ''}</span><span>{label}</span>{keyShown(c.hotkey) ? <kbd>{keyShown(c.hotkey)}</kbd> : <span />}
     </button>
   );
 }

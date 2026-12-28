@@ -3,6 +3,11 @@ import { newer } from '../update/state.ts';
 /** `tag`: a control that is new, or one that moved. Its line says where it is. */
 export interface News { version: string; items: { title: string; line: string; desktop?: string; tag?: 'New' | 'Moved' }[] }
 export const NEWS: News[] = [
+  { version: '0.1.58', items: [
+    { title: 'Export', line: 'CSV with every sample works for long recordings too.' },
+    { title: 'New project', line: 'Asks first when the recordings are too large for Undo.' },
+    { title: 'Output relay', line: 'The Instrument menu sets it back to Auto.' },
+  ] },
   { version: '0.1.57', items: [
     { title: 'Firmware update', line: 'Update is there again when a second file is chosen.' },
   ] },

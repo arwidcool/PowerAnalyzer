@@ -39,7 +39,7 @@ export function BatteryRun({ meanA, win }: { meanA: number; win?: { other: () =>
         {kv('Charge used', mah(b.usedAh * 1000))}
         {kv('No-load voltage', `${b.noLoad.toFixed(3)} V`)}
         {kv('Drop at peak', `${(peakDrop.value * 1000).toFixed(1)} mV`)}
-        {kv(end > 0 ? 'Runs to cut-off' : 'Runs for', b.state === 3 || off || run === null || !isFinite(run) ? '-' : hours(run))}
+        {kv(end > 0 ? 'Runs to cut-off' : 'Runs for', b.state === 3 || off || run === null || !isFinite(run) ? '-' : run > 87_600 ? 'Over 10 years' : hours(run))}
       </div>
       <div class="bbtns">
         {b.state === 2 ? <button class="btn2" disabled={!!no} title={no} onClick={() => void sendAll(['SOUR:BATT:STAT ON'])}>Resume</button>

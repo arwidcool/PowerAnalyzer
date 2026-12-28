@@ -4,13 +4,12 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { saveBytes } from '@/link/desktop';
 import { activeTab } from '@/state/capture';
 import { themeId, showToast } from '@/state/ui';
-import { settingsPage } from '@/state/view';
 import { has, unit } from '@/state/unit';
 import { bootBusy } from '@/state/bootflag';
 import { boot, bootSet, setBoot, bootWhy, startBoot, stopBoot, openRun, noOpen, csvText, type Boot, type Run } from '@/state/bootruns';
 import { FIGURES, ranks, stat } from '@/state/bootmath';
 import { ticks } from '@/state/sweepmath';
-import { ConfirmBox, confirmBox } from './ConfirmBox';
+import { confirmBox } from './ConfirmBox';
 import { eng, numIn, span } from './format';
 import { css, fontTick, prep, useCanvasSize } from './plot';
 import { Ico } from './icons';
@@ -103,7 +102,6 @@ export function BootCenter() {
   const status = on ? `Run ${w!.at + 1} of ${w!.set.runs}${w!.part === 'off' ? ', off' : ''}` : w ? (w.note ? `${w.note} ${runs.length} of ${w.set.runs} runs kept.` : `${runs.length} runs done`) : no ?? '';
   return (
     <div class="bootview">
-      {!settingsPage.value && <ConfirmBox />}
       <div class="bootbar">
         <Num label="Runs" v={s.runs} unit="" set={x => setBoot({ runs: Math.round(x) })} dis={on} />
         <Num label="On time" v={s.on} unit="s" set={x => setBoot({ on: x })} dis={on} />

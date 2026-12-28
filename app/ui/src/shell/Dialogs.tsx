@@ -29,6 +29,7 @@ import { WhatsNew } from './WhatsNew';
 import { AgentAccess } from './AgentAccess';
 import { crashLog } from '@/state/reopen';
 import { lineCells, lineHeads } from '@/state/logicrun';
+import { eachSample } from '@/state/everysample';
 import { loadEngine } from '@/engine/wasm';
 import { reviewCursors } from './Review';
 import { Ico } from './icons';
@@ -370,12 +371,12 @@ function Export() {
   const span: [number, number] = rng === 'whole' ? [cap.t0, cap.t1] : rng === 'shown' ? tab.view : [Math.min(cur[0]!, cur[1]!), Math.max(cur[0]!, cur[1]!)];
   // Counters: 4 lost on the network, 8 skipped by the unit. 9 not measured: nothing lost.
   const lost = cap.counters[4], skip = cap.counters[8], file = cap.source ?? cap.rowFile, cnt = (x: number) => (isFinite(x) ? x : '-');
-  const everySample = cap.rate >= SPS;
+  const everySample = cap.rate >= SPS || !!cap.source;
   const blockMs = num(blk), blockS = Math.max(1 / cap.rate, blockMs / 1000);
-  const rows = cap.find(span[1] + 1e-12) - cap.find(span[0]);
+  const rows = cap.source ? Math.max(0, Math.round((span[1] - span[0]) * SPS)) : cap.find(span[1] + 1e-12) - cap.find(span[0]);
   const why: Record<Fmt, string | null> = {
     pacap: !file ? `This tab holds no ${cap.means ? 'file' : 'raw samples'}.` : rng !== 'whole' ? `${cap.means ? 'This' : 'Raw'} export is the whole record.` : null,
-    csvAll: everySample ? null : 'Not for this recording.',
+    csvAll: !everySample ? 'Not for this recording.' : !isDesktop() && rows * 48 > 1e9 ? 'Over 1 GB. Pick a shorter part.' : null,
     csvAvg: blockMs > 0 ? null : 'Block length must be above 0 ms.',
     report: null,
   };
@@ -426,7 +427,25 @@ function Export() {
           n++;
           k = nl = ns = nu = 0; sa = sv = sp = 0; amn = vmn = Infinity; amx = vmx = -Infinity; rg = -1; gap = 0;
         };
-        for (let i = i0; i < i1; i++) {
+        const line = async (c: typeof cap, i: number) => {
+          const g = captureKind(c, i);
+          if (lines) { const s = lines.of(c.t[i]); ln = lines.at(s) ?? await lines.read(s); }
+          out += [tc.cell(c.t[i]), ...(ch.Current ? [g ? '' : f(c.a[i])] : []), ...(ch.Voltage ? [g && g !== NO_CURRENT ? '' : f(c.v[i])] : []),
+            ...(ch.Power ? [g ? '' : f(c.p[i])] : []), ...(ch.Range ? [g || c.range[i] < 0 ? '' : String(c.range[i])] : []), ...(lines ? [ln] : []), String(g), ...(mc ? [mc.upTo(c.t[i] + 1 / c.rate)] : [])].join(',') + '\n';
+          n++;
+        };
+        // Cancel: the browser saves nothing, the desktop app keeps the rows it has written
+        const stopped = async () => { if (isDesktop()) await w.end(); showToast(isDesktop() ? 'Export cancelled. The file is not complete.' : 'Export cancelled.', 4000); };
+        const again = !per && cap.rate < SPS;
+        if (again) {
+          await eachSample(cap, span[0], span[1], async c => {
+            for (let i = 0; i < c.n; i++) await line(c, i);
+            if (out.length > 1 << 20) { await w.append(out); out = ''; }
+            return !stop.current;
+          }, setShare);
+          if (stop.current) { await stopped(); return; }
+        }
+        for (let i = again ? i1 : i0; i < i1; i++) {
           if (per) {
             const b = Math.floor((cap.t[i] - span[0]) / per);
             if (b !== b0) { flush(); b0 = b; tb = span[0] + b * per; if (lines) ln = lines.at(b) ?? await lines.read(b); }
@@ -436,16 +455,9 @@ function Export() {
             amn = Math.min(amn, cap.amin[i]); amx = Math.max(amx, cap.amax[i]);
             vmn = Math.min(vmn, cap.vmin[i]); vmx = Math.max(vmx, cap.vmax[i]);
             rg = Math.max(rg, cap.range[i]);
-          } else {
-            const g = captureKind(cap, i);
-            if (lines) { const s = lines.of(cap.t[i]); ln = lines.at(s) ?? await lines.read(s); }
-            out += [tc.cell(cap.t[i]), ...(ch.Current ? [g ? '' : f(cap.a[i])] : []), ...(ch.Voltage ? [g && g !== NO_CURRENT ? '' : f(cap.v[i])] : []),
-              ...(ch.Power ? [g ? '' : f(cap.p[i])] : []), ...(ch.Range ? [g || cap.range[i] < 0 ? '' : String(cap.range[i])] : []), ...(lines ? [ln] : []), String(g), ...(mc ? [mc.upTo(cap.t[i] + 1 / cap.rate)] : [])].join(',') + '\n';
-            n++;
-          }
+          } else await line(cap, i);
           if (out.length > 1 << 20) { await w.append(out); out = ''; setShare((i - i0) / Math.max(1, i1 - i0)); await new Promise(r => setTimeout(r));
-            // Cancel: the browser saves nothing, the desktop app keeps the rows it has written
-            if (stop.current) { if (isDesktop()) await w.end(); showToast(isDesktop() ? 'Export cancelled. The file is not complete.' : 'Export cancelled.', 4000); return; }
+            if (stop.current) { await stopped(); return; }
           }
         }
         if (per) flush();

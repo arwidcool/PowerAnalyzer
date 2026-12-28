@@ -3,7 +3,7 @@
 import { signal } from '@preact/signals';
 import { showToast } from '@/state/ui';
 import { isDesktop } from '@/link/desktop';
-import { keyFor, readOverrides, type Overrides } from './keymap';
+import { keyFor, KEPT, readOverrides, refused, type Overrides } from './keymap';
 
 export interface Command {
   id: string;
@@ -57,6 +57,8 @@ export function getCommand(id: string) { return registry.get(id); }
 export function allCommands(): Command[] { return [...registry.values()]; }
 
 export const keysOf = (h: string | undefined): string[] => (h ?? '').split(' / ').map(s => s.trim()).filter(Boolean);
+/** The key a menu shows: the first one that gets here. A browser keeps some for itself. */
+export const keyShown = (h: string | undefined): string | undefined => keysOf(h).find(k => isDesktop() || refused(k, false) !== KEPT);
 export function hotkeyOf(id: string): string { commandsVersion.value; return keysOf(registry.get(id)?.hotkey)[0] ?? ''; }
 export const hotkeyParen = (id: string) => { const k = hotkeyOf(id); return k ? ` (${k})` : ''; };
 /** Tooltip of a toolbar button: the label, its key, or why it is greyed. */

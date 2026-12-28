@@ -5,7 +5,7 @@ import { effect } from '@preact/signals';
 import { tabs, activeTab, type Tab } from './capture';
 import { sels, activeSel, tabName, type Sel } from './sel';
 import { refs, type Ref } from './refs';
-import { push, undo, undoLabel, done, entries, hooks, isReplaying, amendTop, type Entry, type Held } from './history';
+import { push, undo, undoLabel, done, entries, hooks, isReplaying, amendTop, limits, type Entry, type Held } from './history';
 import { showToast } from './ui';
 
 let pending: string | null = null;
@@ -24,6 +24,9 @@ const held = (t: Tab): Held => ({
   bytes: () => { const m = t.cap.memory(), s = t.cap.source ?? t.cap.rowFile; return m.rows + m.pyramid + (s && !(typeof File !== 'undefined' && s instanceof File) ? s.size : 0); },
   open: () => tabs.peek().some(x => x.cap === t.cap),
 });
+
+/** Undo can bring all open recordings back once they are closed. */
+export const canReopen = () => { const t = tabs.peek().map(held); return t.reduce((n, h) => n + h.bytes(), 0) <= limits.held; };
 
 effect(() => {
   const now = tabs.value;

@@ -2,7 +2,7 @@
 // own text console. Lines an agent sends show here too (state/agent.ts).
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { link } from '@/state/stream';
-import { refresh } from '@/state/unit';
+import { refresh, why } from '@/state/unit';
 import { parseLine } from '@/state/scpi';
 import { maxOf } from '@/state/limits';
 import { viewOnly } from '@/state/viewonly';
@@ -49,7 +49,7 @@ export function Console() {
     conAdd('q', `> ${q}`, text || /^(help|\?)$/i.test(q) || shortForm(q) ? undefined : q);
     try {
       if (text) { await desk('console_send', { line: q }); setTimeout(() => void refresh(), 500); return; }
-      if (/^(help|\?)$/i.test(q)) { conAdd('m', `Short forms: ${SHORT_HELP.join(', ')}`); return; }
+      if (/^(help|\?)$/i.test(q)) { conAdd('m', why('DIGBUS') ? 'Type a SCPI command, such as MEAS:VOLT?' : `Short forms: ${SHORT_HELP.join(', ')}`); return; }
       const s = shortForm(q);
       if (s) { await runShort(s, conAdd); if (s.bus === 'UART') setUart(true); return; }
       const a = await link.value.scpi(q);
@@ -66,13 +66,13 @@ export function Console() {
         <div class="seg sm"><button class={text ? '' : 'on'} onClick={() => setMode('scpi')}>SCPI</button><button class={text ? 'on' : ''} disabled={!!noText} title={noText} onClick={() => setMode('text')}>Console</button></div>
         <span style="color:var(--accent-text)">&gt;</span>
         <input class="mono" style="flex:1;border:0;background:transparent;color:var(--text);outline:none;font-size:12px" value={txt}
-          title={text ? undefined : 'SCPI, or: uart hello, i2c scan, spi 9F 00 00'} disabled={!link.value} onInput={e => setTxt((e.target as HTMLInputElement).value)}
+          title={text ? undefined : why('DIGBUS') ? 'SCPI' : 'SCPI, or: uart hello, i2c scan, spi 9F 00 00'} disabled={!link.value} onInput={e => setTxt((e.target as HTMLInputElement).value)}
           onKeyDown={e => {
             if (e.key === 'Enter') run();
             if (e.key === 'ArrowUp' && at.current > 0) setTxt(hist.current[--at.current]);
             if (e.key === 'ArrowDown') { at.current = Math.min(hist.current.length, at.current + 1); setTxt(hist.current[at.current] ?? ''); }
           }} />
-        <span style="margin-left:auto;color:var(--muted);font-family:var(--font-sans)">{text ? 'Up for history' : 'Type help for short forms. Up for history'}</span>
+        <span style="margin-left:auto;color:var(--muted);font-family:var(--font-sans)">{text || why('DIGBUS') ? 'Up for history' : 'Type help for short forms. Up for history'}</span>
         <button class="dtool" disabled={!sent.length} title={sent.length ? 'The SCPI lines sent, as a script' : 'Send a SCPI line first.'} onClick={python}>Copy as Python</button>
         <button class="dtool" onClick={() => (conLines.value = [])}>Clear</button>
       </div>

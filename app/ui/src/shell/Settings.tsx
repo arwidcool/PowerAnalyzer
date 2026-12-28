@@ -4,7 +4,7 @@
 // reason on hover, never a control that does nothing.
 import { useEffect, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
-import { unit, send, sendAll, sendEach, lastError, ext, has, why, noSet, readOne, rangeEnds } from '@/state/unit';
+import { unit, send, sendAll, sendEach, lastError, ext, has, why, noSet, readOne, rangeEnds, rangeKept } from '@/state/unit';
 import { supplyText } from '@/state/unitinfo';
 import { showToast } from '@/state/ui';
 import { ConfirmBox, confirmBox } from './ConfirmBox';
@@ -135,7 +135,7 @@ export function Settings() {
     setDrafts([]); settingsPage.value = null;
   };
 
-  const r = readout.value, rng = u.rangeAuto ? 'Auto' : r.range >= 0 ? ['Low', 'Mid', 'High'][r.range] : null;
+  const r = readout.value, at = rangeKept.value >= 0 ? rangeKept.value : r.range, rng = u.rangeAuto ? 'Auto' : at >= 0 ? ['Low', 'Mid', 'High'][at] : null;
   const body = () => {
     switch (page) {
       case 'Output': return <>

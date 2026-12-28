@@ -40,7 +40,7 @@ export function RecInfo() {
   const rows: [string, string, string?][] = [
     ['Started', when(startedOf(h))],
     ['Length', longSpan(c.t1 - c.t0)],
-    ['Sample rate', c.means ? `${rateText(c.means.rate)}, mean, min and max, no raw samples` : rateText(c.rate >= SPS ? SPS : c.rate) + (c.rate < SPS ? ' (steps of mean, min, max)' : '')],
+    ['Sample rate', c.means ? `${rateText(c.means.rate)}, mean, min and max, no raw samples` : rateText(c.source || c.rate >= SPS ? SPS : c.rate) + (!c.source && c.rate < SPS ? ' (steps of mean, min, max)' : '')],
     ['Samples', samplesOf(c)],
     ['Lost', isFinite(lost) ? String(lost) : '-', lost ? 'err' : 'ok'],
     ['Skipped', isFinite(skip) ? String(skip) : '-', skip ? 'warn' : 'ok'],

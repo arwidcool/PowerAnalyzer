@@ -5,7 +5,8 @@ import { effect } from '@preact/signals';
 import { registerAll, commandsVersion, hotkeyOf, type Command } from './commands';
 import { tabs, activeTab } from '@/state/capture';
 import { canUndo, canRedo, undoLabel, redoLabel, undo, redo } from '@/state/history';
-import '@/state/historyWatch';
+import { canReopen } from '@/state/historyWatch';
+import { confirmBox } from './ConfirmBox';
 import { cropSpan, cropTab } from '@/state/recedit';
 import { refOf, refsFull, removeRef, useAsRef } from '@/state/refs';
 import { infoFor, downFor, renameFor, histOpen } from '@/state/arcui';
@@ -14,6 +15,12 @@ import { openDialog, showToast } from '@/state/ui';
 
 const tabNow = () => tabs.value.find(t => t.id === activeTab.value);
 const needTab = () => 'Open a recording first.';
+/** Asked only when the open recordings are too large for Undo. */
+const askNew = () => {
+  const n = tabs.peek().length;
+  if (!n || canReopen()) { newProject(); return; }
+  confirmBox.value = { title: 'New project', text: `Closes ${n} recording${n === 1 ? '' : 's'}. This cannot be undone.`, act: 'Close', run: async () => newProject() };
+};
 const needSpan = () => 'Select a span first.';
 const isField = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA)$/.test(t.tagName));
 
@@ -51,7 +58,7 @@ export function registerArcRec() {
     undoCmd, redoCmd,
     mk('Edit/History...', -1, { id: 'edit.history', label: 'History...', hotkey: 'Ctrl+H', run: () => { histOpen.value = !histOpen.value; } }),
 
-    mk('File/New project', -3, { id: 'proj.new', label: 'New project', hotkey: 'Ctrl+N', run: newProject }),
+    mk('File/New project', -3, { id: 'proj.new', label: 'New project', hotkey: 'Ctrl+N', run: askNew }),
     mk('File/Open project...', -3, { id: 'proj.open', label: 'Open project...', hotkey: 'Ctrl+Shift+O', run: () => void pickProject() }),
     ...recents8, none,
     mk('File/Save project', -1.5, { id: 'proj.save', label: 'Save project', hotkey: 'Ctrl+S', hl: () => false, run: () => void saveProject(false) }),

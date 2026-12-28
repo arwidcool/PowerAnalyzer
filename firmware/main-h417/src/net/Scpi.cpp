@@ -1618,7 +1618,7 @@ PA_COLD void run(Session &s, const Hit &c, bool q, char *arg)
         if (q) {
             putMicro(s, ScpiDev::hideUs());
         } else if ((e = value(arg, 'S', 0u, CFG_HIDE_MAX_US, 0u, v)) == 0) {
-            result(s, ScpiDev::setHide(v));
+            setPar(s, ScpiDev::Par::Hide, v);
         }
         break;
     case cAper:

@@ -439,7 +439,7 @@ PA_COLD const char *setRange(uint8_t r)
 
 PA_COLD const char *setHide(uint32_t us)
 {
-    return Settings::setHide((uint8_t)((us + 9999u) / 10000u)) ? nullptr : "busy";
+    return Settings::setHide((uint8_t)((us + 9999u) / 10000u)) ? nullptr : kBusy;
 }
 
 PA_COLD uint32_t hideUs() { return Settings::get().hide * 10000u; }
@@ -737,6 +737,7 @@ PA_COLD const char *set(Par p, uint32_t v)
     case Par::MaxVolt:   return OutputSeq::setMaxMv(v / 1000u);
     case Par::MaxCurr:   return OutputSeq::setMaxUa(v);
     case Par::RangeMode: return nullptr;   /* SOFT is the only one (owner 12-27) */
+    case Par::Hide:      return setHide(v);
     case Par::RangeParts:
         if (Store::busy()) {
             return kBusy;
