@@ -361,6 +361,7 @@ function Export() {
   const [blk, setBlk] = useState('1');
   const [ch, setCh] = useState({ Current: true, Voltage: true, Power: false, Range: true, Logic: false });
   const [top, setTop] = useState(csvHeadOn());
+  const [fixed, setFixed] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
   const [share, setShare] = useState<number | null>(null);
   const stop = useRef(false);
@@ -371,7 +372,7 @@ function Export() {
   const span: [number, number] = rng === 'whole' ? [cap.t0, cap.t1] : rng === 'shown' ? tab.view : [Math.min(cur[0]!, cur[1]!), Math.max(cur[0]!, cur[1]!)];
   // Counters: 4 lost on the network, 8 skipped by the unit. 9 not measured: nothing lost.
   const lost = cap.counters[4], skip = cap.counters[8], file = cap.source ?? cap.rowFile, cnt = (x: number) => (isFinite(x) ? x : '-');
-  const everySample = cap.rate >= SPS || !!cap.source;
+  const everySample = cap.rate >= SPS || !!cap.source, plain = !fixed && !!cap.source;
   const blockMs = num(blk), blockS = Math.max(1 / cap.rate, blockMs / 1000);
   const rows = cap.source ? Math.max(0, Math.round((span[1] - span[0]) * SPS)) : cap.find(span[1] + 1e-12) - cap.find(span[0]);
   const why: Record<Fmt, string | null> = {
@@ -411,7 +412,7 @@ function Export() {
           ...(ch.Voltage ? per ? ['Voltage mean V', 'Voltage min V', 'Voltage max V'] : ['Voltage V'] : []),
           ...(ch.Power ? per ? ['Power mean W'] : ['Power W'] : []), ...(ch.Range ? ['Range'] : []), ...(lg ? lineHeads(per > 0) : []), ...(per ? ['Samples', 'Lost', 'Skipped', 'Not measured'] : []), 'Gap', ...(mc ? ['Mark'] : [])];
         const offs = readOff(cap.header?.outOff);
-        const w = await textWriter(`${base}.csv`, (top ? csvSettings(cap.header && offs ? { ...cap.header, outOff: cutOff(offs, span[0] - cap.t0, span[1] - cap.t0) } : cap.header, SPS, per, span[1] - span[0]) : '') + cols.join(',') + '\n');
+        const w = await textWriter(`${base}.csv`, (top ? csvSettings(cap.header && offs ? { ...cap.header, outOff: cutOff(offs, span[0] - cap.t0, span[1] - cap.t0) } : cap.header, SPS, per, span[1] - span[0], plain) : '') + cols.join(',') + '\n');
         if (!w) return;
         setBusy('Writing'); setShare(0); stop.current = false;
         let out = '', n = 0, ln = '';
@@ -436,26 +437,27 @@ function Export() {
         };
         // Cancel: the browser saves nothing, the desktop app keeps the rows it has written
         const stopped = async () => { if (isDesktop()) await w.end(); showToast(isDesktop() ? 'Export cancelled. The file is not complete.' : 'Export cancelled.', 4000); };
-        const again = !per && cap.rate < SPS;
+        const block = async (c: typeof cap, i: number) => {
+          const b = Math.floor((c.t[i] - span[0]) / per);
+          if (b !== b0) { flush(); b0 = b; tb = span[0] + b * per; if (lines) ln = lines.at(b) ?? await lines.read(b); }
+          gap += Math.trunc(c.gapN[i]); nl += c.lostN[i]; ns += c.skipN[i]; nu += c.unmeasN[i];
+          const nw = c.cnt[i]; if (!(nw > 0)) return; // a block with a lost sample keeps its others
+          k += nw; sa += c.a[i] * nw; sv += c.v[i] * nw; sp += c.p[i] * nw;
+          amn = Math.min(amn, c.amin[i]); amx = Math.max(amx, c.amax[i]);
+          vmn = Math.min(vmn, c.vmin[i]); vmx = Math.max(vmx, c.vmax[i]);
+          rg = Math.max(rg, c.range[i]);
+        };
+        const again = plain || (!per && cap.rate < SPS);
         if (again) {
           await eachSample(cap, span[0], span[1], async c => {
-            for (let i = 0; i < c.n; i++) await line(c, i);
+            for (let i = 0; i < c.n; i++) await (per ? block : line)(c, i);
             if (out.length > 1 << 20) { await w.append(out); out = ''; }
             return !stop.current;
-          }, setShare);
+          }, setShare, plain);
           if (stop.current) { await stopped(); return; }
         }
         for (let i = again ? i1 : i0; i < i1; i++) {
-          if (per) {
-            const b = Math.floor((cap.t[i] - span[0]) / per);
-            if (b !== b0) { flush(); b0 = b; tb = span[0] + b * per; if (lines) ln = lines.at(b) ?? await lines.read(b); }
-            gap += Math.trunc(cap.gapN[i]); nl += cap.lostN[i]; ns += cap.skipN[i]; nu += cap.unmeasN[i];
-            const nw = cap.cnt[i]; if (!(nw > 0)) continue; // a block with a lost sample keeps its others
-            k += nw; sa += cap.a[i] * nw; sv += cap.v[i] * nw; sp += cap.p[i] * nw;
-            amn = Math.min(amn, cap.amin[i]); amx = Math.max(amx, cap.amax[i]);
-            vmn = Math.min(vmn, cap.vmin[i]); vmx = Math.max(vmx, cap.vmax[i]);
-            rg = Math.max(rg, cap.range[i]);
-          } else await line(cap, i);
+          await (per ? block : line)(cap, i);
           if (out.length > 1 << 20) { await w.append(out); out = ''; setShare((i - i0) / Math.max(1, i1 - i0)); await new Promise(r => setTimeout(r));
             if (stop.current) { await stopped(); return; }
           }
@@ -494,6 +496,7 @@ function Export() {
             {(Object.keys(ch) as (keyof typeof ch)[]).map(k => k === 'Logic' && !cap.source ? <span key={k} class="chip" style="color:var(--faint)" title="This tab holds no raw samples.">Logic</span> : <span key={k} class={`chip ${ch[k] ? 'on' : ''}`} role="checkbox" aria-checked={ch[k]} tabIndex={0}
               onClick={() => setCh({ ...ch, [k]: !ch[k] })} onKeyDown={e => { if (e.key === ' ') { e.preventDefault(); setCh({ ...ch, [k]: !ch[k] }); } }}>{k}</span>)}</div></div>
           <div class="frow" style="grid-column:1/-1"><span title="Unit, firmware, start, set voltage, limit, range, calibration, rate and averaging.">Settings at the top</span><button class={`tog ${top ? 'on' : ''}`} aria-label="Settings at the top" aria-pressed={top} disabled={!fmt.startsWith('csv')} title={fmt.startsWith('csv') ? undefined : 'CSV only.'} onClick={() => { setTop(!top); setCsvHead(!top); }}></button></div>
+          <div class="frow" style="grid-column:1/-1"><span title={!cap.source ? 'This tab holds no raw samples.' : fmt === 'pacap' ? 'Raw samples are always as measured.' : 'Off: as measured, with the peaks of range changes.'}>Corrected current</span><button class={`tog ${plain ? '' : 'on'}`} aria-label="Corrected current" aria-pressed={!plain} disabled={!cap.source || !(fmt === 'csvAll' || fmt === 'csvAvg')} onClick={() => setFixed(!fixed)}></button></div>
         </div>
       </div>
     </Dialog>

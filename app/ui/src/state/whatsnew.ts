@@ -3,6 +3,23 @@ import { newer } from '../update/state.ts';
 /** `tag`: a control that is new, or one that moved. Its line says where it is. */
 export interface News { version: string; items: { title: string; line: string; desktop?: string; tag?: 'New' | 'Moved' }[] }
 export const NEWS: News[] = [
+  { version: '0.1.67', items: [
+    { title: 'Range changes', line: 'At a steady voltage LOW and MID show the current as measured.' },
+  ] },
+  { version: '0.1.66', items: [
+    { title: 'Range changes', line: 'Peaks between LOW and MID taken off every single sample.' },
+  ] },
+  { version: '0.1.65', items: [
+    { title: 'Range changes', line: 'Smaller peaks between LOW and MID, single samples too.' },
+  ] },
+  { version: '0.1.64', items: [
+    { title: 'OVP and OCP', line: 'Beside Voltage and Current, with three decimals.' },
+  ] },
+  { version: '0.1.63', items: [
+    { title: 'Range changes', line: 'Peaks between LOW and MID are taken off the current.' },
+    { title: 'Export', line: 'Corrected current, on or off.', tag: 'New' },
+    { title: 'OVP and OCP', line: 'The set trips beside Set and Limit.', tag: 'New' },
+  ] },
   { version: '0.1.62', items: [
     { title: 'Logic in the plot', line: 'Each bus has its own rows. On or off: Logic, In plot.' },
     { title: 'Saved commands', line: 'Repeat all sends them in turn: Logic, Send.', tag: 'New' },

@@ -6,11 +6,12 @@ import { Avg, ROW } from '@/engine/types';
 import { Capture } from './capture';
 import { SPS } from './stream';
 
-/** `on` gets a capture with the next rows, one sample each, all inside [t0, t1]. False from it: stop. `say`: the share read. */
-export async function eachSample(cap: Capture, t0: number, t1: number, on: (c: Capture) => Promise<boolean>, say: (share: number) => void): Promise<void> {
+/** `plain`: the current as measured, without the correction. `on` gets a capture with the next rows, one sample each, all inside [t0, t1]. False from it: stop. `say`: the share read. */
+export async function eachSample(cap: Capture, t0: number, t1: number, on: (c: Capture) => Promise<boolean>, say: (share: number) => void, plain = false): Promise<void> {
   const src = cap.source; if (!src) throw new Error('No raw samples.');
   const eng = await loadEngine(), rest = breather(), made: Float64Array[] = [];
-  const read = new Capture(cap.name, new eng.Processor(SPS, Avg.Mean, 10, Avg.Off), SPS), part = new Capture(cap.name, new eng.Processor(10, Avg.Mean, 10, Avg.Off), SPS);
+  const proc = new eng.Processor(SPS, Avg.Mean, 10, Avg.Off); proc.setPlain(plain);
+  const read = new Capture(cap.name, proc, SPS), part = new Capture(cap.name, new eng.Processor(10, Avg.Mean, 10, Avg.Off), SPS);
   part.shift = cap.shift;
   const half = 0.5 / SPS;
   read.out = { n: 0, t0: 0, t1: 0, take(rows, k) {

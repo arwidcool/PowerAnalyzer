@@ -343,6 +343,11 @@ impl Slope {
         self.rise = self.rise.filter(|t| t / BIN >= at);
     }
 
+    /// No move of the output, and none just behind.
+    pub fn quiet(&self) -> bool {
+        self.own.is_none() && self.fall().is_none() && self.climb().is_none()
+    }
+
     /// The points up to `t` went on as they are.
     pub fn passed(&mut self, t: u64) {
         self.forget(t / BIN);

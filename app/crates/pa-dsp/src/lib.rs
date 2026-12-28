@@ -15,6 +15,7 @@ mod join;
 mod kick;
 mod lift;
 mod lowmid;
+mod swap;
 mod order;
 mod slope;
 pub mod reduce;

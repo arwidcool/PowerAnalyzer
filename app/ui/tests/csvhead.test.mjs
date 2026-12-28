@@ -16,16 +16,18 @@ test('every setting on its own line, plain letters', () => {
 # Current limit: 0.5 A
 # Range: Auto, LOW up to 400 uA, MID up to 40 mA
 # Calibration: 2026-12-17, 251 zero points
+# Correction: On
 # Sample rate: 400000 samples per second
 # Averaging: Mean, min and max of 1 ms
 `);
   assert.match(csvSettings(h, 400000, 0), /Averaging: None\n$/);
+  assert.match(csvSettings(h, 400000, 0, 1, true), /Correction: Off, current as measured\n/);
 });
 test('what the file does not say is -, and no text breaks out of its line', () => {
   const t = csvSettings({ ...h, unit: 'a\r\nTime s,1', firmware: undefined, setV: null, calDate: undefined }, 400000, 0);
-  assert.equal(t.split('\n').length, 12); assert.ok(t.trim().split('\n').every(l => l[0] === '#'));
+  assert.equal(t.split('\n').length, 13); assert.ok(t.trim().split('\n').every(l => l[0] === '#'));
   assert.match(t, /Firmware: -\n/); assert.match(t, /Set voltage: -\n/); assert.match(t, /Calibration: -\n/);
-  assert.equal(csvSettings(null, 400000, 0).split('\n').length, 12);
+  assert.equal(csvSettings(null, 400000, 0).split('\n').length, 13);
   assert.match(csvSettings({ ...h, outOff: [] }, 4e5, 0, 2), /Output: On\n/); assert.match(csvSettings({ ...h, outOff: [[0, 1]] }, 4e5, 0, 2), /Output: Off in part\n/);
 });
 test('block lengths are exact', () => assert.deepEqual([1 / 400000, 0.0000075, 0.0012345, 1.25, 0.1].map(blockText), ['2.5 us', '7.5 us', '1.2345 ms', '1.25 s', '100 ms']));

@@ -19,6 +19,7 @@ use crate::edge::Edge;
 use crate::kick::Kick;
 use crate::lift::{lean, Lift};
 use crate::lowmid::LowMid;
+use crate::swap::Swap;
 use crate::order::Order;
 use crate::slope::{share, Slope};
 use pa_proto::{Channel, Frame, SampleState, F_AWAY, F_CORR, F_MOVE, LAG_FIXED, LAG_OPEN, LAG_START, MOVE_OFF, RISE_TIMED, RLY_CHANGE, RLY_DIS, RLY_KNOWN, RLY_OUT};
@@ -199,6 +200,9 @@ pub struct Pairer {
     fixed: bool,
     lowmid: LowMid,
     lift: Lift,
+    pub(crate) swap: Swap,
+    /// Nothing is taken off for the capacitor or a change of range: the current as measured.
+    pub plain: bool,
     /// The newest current in LOW, raw, A.
     low_now: Option<f64>,
     pub(crate) order: Order,
@@ -349,6 +353,7 @@ impl Pairer {
         self.lift.clear();
         self.low_now = None;
         self.lowmid.clear();
+        self.swap.clear();
         self.order.clear();
         self.parts.clear();
         self.below.clear();
@@ -428,17 +433,26 @@ impl Pairer {
 
     fn flush_held(&mut self, out: &mut Vec<Point>) {
         let moving = self.held_cap > 0.0 && (self.held_move || self.new_move);
-        if let Some((a, b)) = self.kick.time(moving) {
+        if let Some(last) = self.held.last().map(|p| p.t).filter(|_| self.held_cap > 0.0) {
+            for (from, to) in self.swap.work(last, moving) {
+                self.slope.cut(from, to, false);
+            }
+            self.swap.take_off(&mut self.held, &mut self.parts);
+            self.lowmid.leave(|t0| self.swap.owns(t0));
+        }
+        // Its shape and that of swap.rs are the same charge.
+        let taken = self.held.first().zip(self.held.last()).is_some_and(|(a, b)| self.swap.up_in(a.t, b.t));
+        if let Some((a, b)) = self.kick.time(moving && !taken) {
             self.slope.kink(a, b);
         }
-        let done = self.kick.take_off(&mut self.held, moving);
+        let done = self.kick.take_off(&mut self.held, moving && !taken);
         self.lowmid.take_off(&mut self.held, &done);
         if self.held_cap > 0.0 {
             self.lift.take_off(&mut self.held);
         }
-        let lowmid = &self.lowmid;
+        let (lowmid, swap) = (&self.lowmid, &self.swap);
         let to = self.held_to.unwrap_or(u64::MAX);
-        let done = |t: u64| t >= to || done.contains(&t) || lowmid.has(t);
+        let done = |t: u64| t >= to || done.contains(&t) || lowmid.has(t) || swap.has(t) || swap.before(t);
         if let Some(last) = self.held.last().map(|p| p.t).filter(|_| self.held_cap > 0.0) {
             for (from, to) in self.edge.work(last) {
                 self.slope.cut(from, to, true);
@@ -458,10 +472,14 @@ impl Pairer {
                 near.push(p.t);
             }
         }
-        self.slope.take_off(&mut self.held, self.held_cap, moving, |t| done(t) || near.binary_search(&t).is_ok());
+        // The set voltage stands still, LOW or MID: the current is what was measured (owner 12-29). A message of 0.1 ms moved OUT+ by 3 mV,
+        // and 170 uA in LOW was drawn as 372 and -288.
+        let still = !moving && self.slope.quiet() && self.held.iter().all(|p| p.range < 2);
+        self.slope.take_off(&mut self.held, self.held_cap, moving, |t| still || done(t) || near.binary_search(&t).is_ok());
         if let Some(p) = self.held.first() {
             self.edge.drop_before(p.t);
             self.lowmid.drop_before(p.t);
+            self.swap.drop_before(p.t);
         }
         self.hand_out(out);
     }
@@ -582,9 +600,10 @@ impl Pairer {
             self.breaks.push(out.len());
             self.slope.clear();
             self.kick.clear();
-        self.lift.clear();
-        self.low_now = None;
+            self.lift.clear();
+            self.low_now = None;
             self.lowmid.clear();
+            self.swap.clear();
             self.edge.clear();
             self.newest = None;
         }
@@ -619,6 +638,7 @@ impl Pairer {
             let k = ((f.hdr.move_at & !MOVE_OFF) as usize).clamp(1, n) - 1;
             let (t, off) = (point_of(f, from, k), f.hdr.move_at & MOVE_OFF != 0);
             self.slope.start(t, off);
+            self.swap.start(t);
             if !off && f.hdr.relays & RISE_TIMED != 0 {
                 self.lowmid.start(t);
             }
@@ -667,10 +687,10 @@ impl Pairer {
         self.held = new;
         self.held_move = self.new_move;
         self.new_move = false;
-        self.held_cap = if self.conv.cal.slope { self.conv.cal.cap_f } else { 0.0 };
+        self.held_cap = if self.conv.cal.slope && !self.plain { self.conv.cal.cap_f } else { 0.0 };
         // The unit says from the switch-off on that nothing is to take off. The capacitor's first 30 us are in LOW's samples all the same.
         self.held_to = None;
-        if self.held_cap == 0.0 && f.hdr.move_at & MOVE_OFF != 0 && self.conv.cal.cap_f > 0.0 {
+        if !self.plain && self.held_cap == 0.0 && f.hdr.move_at & MOVE_OFF != 0 && self.conv.cal.cap_f > 0.0 {
             (self.held_cap, self.held_to) = (self.conv.cal.cap_f, self.slope.square_end());
         }
         if self.held_cap == 0.0 {
@@ -678,6 +698,7 @@ impl Pairer {
                 self.slope.passed(b);
                 self.edge.drop_before(a);
                 self.lowmid.drop_before(a);
+                self.swap.drop_before(a);
             }
             self.hand_out(out); // nothing to take off: no reason to wait
         }
@@ -720,6 +741,12 @@ impl Pairer {
         self.lift.volt(v);
         self.edge.volt(t, v);
         self.lowmid.volt(t, v);
+        self.swap.volt(t, v);
+    }
+
+    fn amps_of(&self, range: u8, code: Option<f64>) -> Option<f64> {
+        let ch = [Channel::Low, Channel::Mid, Channel::High][range.min(2) as usize];
+        code.and_then(|c| self.conv.amps(ch, c.round() as u16, self.last_v.unwrap_or(0.0)))
     }
 
     /// The current slot of point `t`: its code, none without a value. `ok`: with a voltage.
@@ -728,6 +755,8 @@ impl Pairer {
             self.newest = None;
             self.kick.current(t, 2, None);
             self.lowmid.current(t, 2, None);
+            let amps = self.amps_of(range, code);
+            self.swap.current(t, range, amps, self.relays.is_some(), true);
             return;
         }
         let raw = code.map(|c| (c * 2.5e6 / 65536.0 - 50_080.0) * 0.25e-3);
@@ -735,6 +764,8 @@ impl Pairer {
         self.lift.current(t, range, raw.map(|x| x * if range == 0 { 1e-6 } else { 1e-4 }));
         self.kick.current(t, range, raw);
         self.lowmid.current(t, range, raw);
+        let amps = self.amps_of(range, code);
+        self.swap.current(t, range, amps, self.relays.is_some(), false);
         if ok {
             if let Some((from, r)) = self.newest.replace((t, range)).filter(|n| n.1 != range) {
                 if range < r {

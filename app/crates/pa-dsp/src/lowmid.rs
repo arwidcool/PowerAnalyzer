@@ -216,6 +216,11 @@ impl LowMid {
         }
     }
 
+    /// Changes that swap.rs takes off.
+    pub fn leave(&mut self, other: impl Fn(u64) -> bool) {
+        self.list.retain(|c| !other(c.t0));
+    }
+
     /// Take it off the points. `kick`: the times where the other shape is off already.
     pub fn take_off(&mut self, pts: &mut [Point], kick: &Range<u64>) {
         self.list.retain(|c| c.t0 >= kick.end || c.end() <= kick.start);

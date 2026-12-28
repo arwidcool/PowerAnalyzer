@@ -275,6 +275,12 @@ impl Processor {
         self.pair.take_relays().iter().flat_map(|r| [r.0 as f64, (r.1 >> 14) as f64, (r.2 >> 14) as f64]).collect()
     }
 
+    /// The current as measured, nothing taken off for the unit's own capacitor or a change of range. Before the first bytes.
+    #[wasm_bindgen(js_name = setPlain)]
+    pub fn set_plain(&mut self, on: bool) {
+        self.pair.plain = on;
+    }
+
     /// Turn recording rows on or off. Off drops rows not yet taken.
     #[wasm_bindgen(js_name = setRecord)]
     pub fn set_record(&mut self, on: bool) {

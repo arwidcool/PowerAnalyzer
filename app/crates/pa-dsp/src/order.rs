@@ -21,12 +21,15 @@ const CODES: usize = 3;
 #[derive(Clone, Copy, Default)]
 struct Codes {
     c: [u16; CODES],
+    /// Where in the point each one starts, 0.25 us.
+    at: [u8; CODES],
     n: u8,
 }
 
 impl Codes {
-    fn push(&mut self, c: u16) {
+    fn push(&mut self, c: u16, at: u8) {
         self.c[self.n as usize] = c;
+        self.at[self.n as usize] = at;
         self.n += 1;
     }
     fn clear(&mut self) {
@@ -45,6 +48,7 @@ impl Codes {
 struct Part {
     t: u64,
     a: [f64; CODES],
+    at: [u8; CODES],
     n: u8,
     /// The clock did not pause between the point before and this one.
     joined: bool,
@@ -61,6 +65,26 @@ const PAIR: usize = 2;
 impl Parts {
     pub fn clear(&mut self) {
         self.0.clear();
+    }
+
+    /// `less(time)` off every single sample of point `t`, the time in 0.25 us. The mean of it, none when the samples are not kept.
+    pub fn take(&mut self, t: u64, less: impl Fn(u64) -> f64) -> Option<f64> {
+        let k = self.0.binary_search_by(|x| x.t.cmp(&t)).ok()?;
+        let x = &mut self.0[k];
+        let n = x.n as usize;
+        let mut sum = 0.0;
+        for (a, at) in x.a[..n].iter_mut().zip(x.at) {
+            let l = less(t * POINT + at as u64);
+            *a -= l;
+            sum += l;
+        }
+        Some(sum / n as f64)
+    }
+
+    /// Every single sample of points `from` to `to`: its time and value.
+    pub fn each(&self, from: u64, to: u64) -> impl Iterator<Item = (u64, f64)> + '_ {
+        let k = self.0.partition_point(|x| x.t < from);
+        self.0.range(k..).take_while(move |x| x.t <= to).flat_map(|x| (0..x.n as usize).map(move |i| (x.t * POINT + x.at[i] as u64, x.a[i])))
     }
 
     /// `pts` are corrected: a sample past two goes on to the next point with its own point's correction, at most two points' worth late and
@@ -168,8 +192,11 @@ impl Pairer {
                     let c = cause_of(st);
                     b.bad = Some(b.bad.map_or(c, |x| x.worse(c)));
                 } else {
-                    b.codes.push(code);
+                    b.codes.push(code, (at - t * POINT) as u8);
                     b.floor |= end;
+                    if let Some(r) = range_of(ch) {
+                        self.swap.reading(at, r, end);
+                    }
                 }
             }
         }
@@ -243,7 +270,7 @@ impl Pairer {
                 for (a, &c) in a.iter_mut().zip(&b.codes.c[..n]) {
                     *a = self.conv.amps(ch, c, volts).unwrap_or(0.0);
                 }
-                self.parts.0.push_back(Part { t: b.t, a, n: b.codes.n, joined: b.joined });
+                self.parts.0.push_back(Part { t: b.t, a, at: b.codes.at, n: b.codes.n, joined: b.joined });
                 a[..n].iter().sum::<f64>() / n as f64
             }
             _ => 0.0,
@@ -415,7 +442,7 @@ mod tests {
 
     /// The converter's ripple at rest and while a load swings, 47 uF. The voltage comes 5 us apart, or five times 4
     /// and five times 6 us, so its readings meet all phases of the ripple. 4 and 6 in turns do not: 307 uA. Returns the largest error of the current, uA: one point, and 20 us.
-    fn with_ripple(volt: &[usize], cycle: usize, swing: f64) -> (f64, f64) {
+    fn with_ripple(volt: &[usize], cycle: usize, swing: f64, ch: u8) -> (f64, f64) {
         let (mut d, mut p, mut out) = (Decoder::new(), Pairer::default(), Vec::new());
         (p.conv.cal.cap_f, p.conv.cal.slope) = (47e-6 * 1.056, true);
         let (mut r, mut ph) = (1u32, 0.0f64);
@@ -431,13 +458,13 @@ mod tests {
                 let u = 5.0 + swing * (tau * us / 1000.0).sin() + 1.5e-3 * ph.sin() + noise;
                 let v = volt.contains(&(k % cycle));
                 c.push(if v { code(u) } else { 30_000 });
-                fl.push(if v { 3 } else { 1 });
+                fl.push(if v { 3 } else { ch });
             }
             d.feed(&encode_frame(&Header { seq: q as u32, first: (q * 2048) as u32, sps: 1_000_000, ..Default::default() }, &c, &fl));
             p.push_frame(&d.next_frame().unwrap(), &mut out);
         }
         p.flush(&mut out);
-        let base = p.conv.amps(Channel::Mid, 30_000, 5.0).unwrap();
+        let base = p.conv.amps(if ch == 1 { Channel::Mid } else { Channel::High }, 30_000, 5.0).unwrap();
         let o: Vec<f64> = out[20_000..out.len() - 4000].iter().map(|q| {
             assert!(q.ok);
             let us = q.t as f64 * 2.5 + 1.25;
@@ -451,7 +478,7 @@ mod tests {
     #[test]
     fn the_ripple_makes_no_spikes_at_rest() {
         for (v, n) in [(&[0, 5][..], 10), (&FIVES[..], 50)] {
-            let e = with_ripple(v, n, 0.0);
+            let e = with_ripple(v, n, 0.0, 1);
             assert!(e.0 < 6.0, "{v:?} {e:?}");
         }
     }
@@ -460,8 +487,15 @@ mod tests {
     #[test]
     fn a_swing_is_followed_with_the_ripple_on_it() {
         for (v, n) in [(&[0, 5][..], 10), (&FIVES[..], 50)] {
-            let e = with_ripple(v, n, 0.05);
+            let e = with_ripple(v, n, 0.05, 2);
             assert!(e.1 < 2500.0, "{v:?} {e:?}");
         }
+    }
+
+    /// The set voltage stands still, MID: the current is what was measured, however OUT+ goes (owner 12-29).
+    #[test]
+    fn at_a_steady_voltage_mid_is_as_measured() {
+        let e = with_ripple(&FIVES, 50, 0.05, 1);
+        assert!((e.0 - 47e-6 * 0.05 * std::f64::consts::TAU / 1e-3 * 1e6).abs() < 60.0, "{e:?}");
     }
 }

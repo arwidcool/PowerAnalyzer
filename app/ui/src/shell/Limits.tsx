@@ -31,7 +31,7 @@ export function MaxNote({ k }: { k: LimitKind }) {
   return m === null ? null : <span class="limnote" title="Device limit">Max {limitText(k, m)}</span>;
 }
 
-/** The over-voltage or over-current trip in the unit, "OV 5.2", small and red beside Set and Limit. */
+/** The over-voltage or over-current trip in the unit, "OVP 5.200 V", small and red beside Set and Limit. */
 export function TripNote({ k }: { k: LimitKind }) {
   const no = k === 'I' ? why('PROT') : undefined, v = !link.value || no ? null : k === 'V' ? unit.value.ovp : extNum('CURR:PROT');
   const name = k === 'V' ? 'Over-voltage trip' : 'Over-current trip';
