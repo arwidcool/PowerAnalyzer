@@ -152,7 +152,9 @@ static void ticks(int n) { for (int i = 0; i < n; i++) { core.tick(); PanelScree
 // the k-th sample of a window
 static bool sampleAt(uint8_t win, bool fine, uint16_t k, PanelData::Q q, PanelData::Sample &x) { PanelData::Walk w(win, fine, q); for (uint16_t i = 0; w.next(x); i++) if (i == k) return w.ok; return false; }
 // a name of make.mjs: SOFT1.. SIDE1.. PUSH ENTER DEL 0..9 . +3 -5 wait3 TRIP OUTPUT
+static void touch() { if (PanelScreen::where().hid) PanelScreen::key(5, 0, 1); }   // the frame was away: this only shows it
 static void press(const std::string &k) {
+  if (((k[0] == '+' || k[0] == '-') && k.size() > 1) || k == "PUSH") touch();
   auto key = [](uint8_t id) { PanelScreen::key(1, id, 0); PanelScreen::key(2, id, 0); core.push(); };
   if ((k[0] == '+' || k[0] == '-') && k.size() > 1) { for (int i = 0; i < atoi(&k[1]); i++) { PanelScreen::key(5, 0, k[0] == '+' ? 1 : -1); core.push(); } }
   else if (k.rfind("wait", 0) == 0) ticks((int)(atof(&k[4]) * 10 + .5));

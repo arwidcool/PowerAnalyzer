@@ -88,13 +88,13 @@ impl Pau {
 #[derive(PartialEq, Debug, Clone)]
 enum Fail { Stall, Gone, Timeout, Toggle, Model(String) }
 
-struct Sim { c: Chip, cpu: Cpu, started: bool, resets: u32, addr: u8, kill_at: u64, repeat: bool }
+struct Sim { c: Chip, cpu: Cpu, started: bool, resets: u32, addr: u8, kill_at: u64, repeat: bool, jit: chip::Rng }
 
 const BOOT_FREE: u64 = 4000 * MS; // boot_map.h: no firmware, the programmer's pins stay free this long
 
 impl Sim {
     fn new(flash: &[u8], dbmode: bool, seed: u64) -> Sim {
-        Sim { c: Chip::new(flash.to_vec(), dbmode, seed), cpu: Cpu::new(0, 0), started: false, resets: 0, addr: 0, kill_at: u64::MAX, repeat: false }
+        Sim { c: Chip::new(flash.to_vec(), dbmode, seed), cpu: Cpu::new(0, 0), started: false, resets: 0, addr: 0, kill_at: u64::MAX, repeat: false, jit: chip::Rng(seed * 0x9E37_79B9 + 77) }
     }
     fn power_cycle(&mut self) { self.c.power_on(); self.cpu = Cpu::new(0, 0); self.started = false; self.addr = 0; self.kill_at = u64::MAX; }
     fn step(&mut self) -> R<()> {
@@ -129,7 +129,7 @@ impl Sim {
                 Err(_) => return Err(Fail::Toggle),
                 Ok(None) => {}
             }
-            let t = self.c.ns + if self.c.high() { 5000 } else { 20_000 };
+            let t = self.c.ns + if self.c.quick { 400 + self.jit.next() as u64 % 1200 } else if self.c.high() { 5000 } else { 20_000 };
             while self.c.ns < t { self.step().map_err(Fail::Model)?; }
         }
     }
@@ -155,7 +155,7 @@ impl Sim {
             }
             if !self.token(IN, true, &[])?.is_empty() { return Err(Fail::Toggle); }
         }
-        let t = self.c.ns + 20_000;
+        let t = self.c.ns + if self.c.quick { self.jit.next() as u64 % 4000 } else { 20_000 };
         while self.c.ns < t { self.step().map_err(Fail::Model)?; }
         Ok(got)
     }
@@ -266,6 +266,25 @@ impl T {
         self.starts(&mut s, 200 * MS)?;
         ok("loader changed", s.c.flash[..0x2000] == self.good[..0x2000])?;
         Ok(false)
+    }
+
+    /// A PC that sends the next request at once, 0 to 4 us after the last: enumeration and a whole update.
+    fn at_once(&self, seeds: std::ops::Range<u64>) -> R<String> {
+        let mut n = 0;
+        for k in seeds {
+            let mut s = self.requested(&self.good, true, k)?;
+            s.c.quick = true;
+            s.c.fast = true;
+            s.c.fs_port = k % 4 == 3;
+            s.attach()?;
+            enumerate(&mut s).map_err(|e| format!("seed {}: {}", k, e))?;
+            for i in 0..3000 { usb(s.control(0x00, 9, 1, 0, 0, &[])).map_err(|e| format!("seed {}: request {}: {}", k, i, e))?; }
+            usb(s.update(&self.pau)).map_err(|e| format!("seed {}: update, after {} pages: {}", k, s.c.programs, e))?;
+            self.starts(&mut s, 200 * MS)?;
+            ok("flash differs", self.pau.is_in(&s.c.flash))?;
+            n += 1;
+        }
+        Ok(format!("{} updates, 3000 more requests before each", n))
     }
 
     fn one(&self, k: u64) {   // debug: one cut of case 23 alone
@@ -640,7 +659,11 @@ fn main() {
     let v3f_elf = load_elf(&a[4], &mut v3f);
     let mut t = T { pics, loader_elf, loader, good, pau, v3f, v3f_elf, n: 0, bad: 0 };
     if let Ok(k) = std::env::var("PA_SIM_CUT") { t.one(k.parse().expect("number")); return; }
-    if a[1] != "swap" { t.all(); }
+    if a[1] == "quick" {
+        for k in 0..8 { let r = t.at_once(k..k + 1); t.case("requests one after the other with no pause", r); }
+        std::process::exit((t.bad != 0) as i32);
+    }
+    if a[1] != "swap" { let r = t.at_once(0..4); t.case("requests one after the other with no pause", r); t.all(); }
     t.swaps();
     if t.bad != 0 { println!("LOADER SIM FAIL: {} of {} cases", t.bad, t.n); std::process::exit(1); }
     println!("LOADER SIM PASS: {} cases", t.n);

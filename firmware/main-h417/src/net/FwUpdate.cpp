@@ -539,6 +539,8 @@ PA_COLD bool jobStart()   /* once the card is there or is not */
         s_stage = Stage::Trial;
         s_t0    = s_p.ms();
         PT_WAIT(s_pt, s_p.unwell() == nullptr || s_p.ms() - s_t0 >= CFG_FW_WELL_MS);
+        PT_WAIT(s_pt, s_p.still == nullptr || s_p.still());   /* as before kGood below: the display core reads flash until it says so. Without
+                                                               * it 1 start of 17 hung here, and the first loader came back [V] 12-28 */
         {
             uint32_t w[FwState::kPageWords];
             for (uint32_t &x : w) {

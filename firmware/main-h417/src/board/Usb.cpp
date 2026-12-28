@@ -496,10 +496,8 @@ void hsSent(uint32_t ep)
             s_addrPend     = 0u;
         }
         s_e0 = E0::Idle;
-        if (!(USBHSD->UEP0_RX_CTRL & USBHS_UEP_R_DONE)) {   /* one that waits there is not wiped */
-            USBHSD->UEP0_RX_CTRL = USBHS_UEP_R_TOG_DATA1 | USBHS_UEP_R_RES_ACK;   /* the PC's status stage, and between requests: EVT, loader */
-        }
-        USBHSD->UEP0_TX_CTRL = USBHS_UEP_T_RES_NAK;   /* last, it clears DONE */
+        USBHSD->UEP0_TX_CTRL = USBHS_UEP_T_RES_NAK;   /* clears DONE. The receive side is open since hsGot(): written here, a SETUP that
+                                                       * had just come was lost */
         return;
     }
     if (ep > 4u) {
@@ -544,8 +542,10 @@ void hsGot(uint32_t ep)
     if (ep == 0u) {
         uint8_t next = USBHS_UEP_R_TOG_DATA1 | USBHS_UEP_R_RES_ACK;
         if (USBHSD->UEP0_RX_CTRL & USBHS_UEP_R_SETUP_IS) {
-            next = USBHS_UEP_R_RES_NAK;
             const volatile uint32_t *w = (const volatile uint32_t *)&s_ep0[s_e0At];
+            if (!(w[0] & 0x80u) && w[1] >> 16) {
+                next = USBHS_UEP_R_RES_NAK;   /* data follows: not before hsAnswer() has looked */
+            }
             s_setup[0]           = w[0];
             s_setup[1]           = w[1];
             s_e0                 = E0::Idle;

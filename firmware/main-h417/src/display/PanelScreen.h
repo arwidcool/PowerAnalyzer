@@ -34,6 +34,7 @@ const char *overlap();                            // host test: a text over anot
 struct Where {
     uint8_t page, at, i, ed, f;                   // Page, At, Foc::i, Ed, field or question
     int32_t val;
+    bool    hid;                                  // the frame is away
 };
 Where   where();
 uint8_t places(uint8_t (&a)[32][2]);              // At and i of every place on this page

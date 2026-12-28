@@ -98,6 +98,8 @@ static int g_cleared;
 static void clearRun() { g_cleared++; if (g_blocked && !strcmp(g_blocked, "Calibration running.")) { g_blocked = nullptr; } }
 static const char *blocked() { return g_blocked; }
 static const char *unwell() { return g_unwell; }
+static bool g_still = true;   // the display core is out of the flash
+static bool still() { return g_still; }
 static bool settled() { return true; }
 static void restart(uint32_t r) { g_restart = r; }
 static bool panelStart()
@@ -121,7 +123,7 @@ static void boot(uint32_t note = 2u << 4, bool dual = true)
     WebStore::give(WebStore::kFwWho);
     g_restart = 0; g_cut = false; g_cutOp = g_badOp = 0; g_ops = 0;
     FwUpdate::Port p = {ms, g_flash.data(), dual, fErase, fProgram, blocked, unwell, settled, restart, panelStart, panelState, "0.1.0+test", panelVersion, note};
-    p.clear = clearRun;
+    p.clear = clearRun; p.still = still;
     FwUpdate::begin(p);
 }
 // until the job is over, a cut or a restart. Returns the passes
@@ -369,6 +371,9 @@ static void loader()
     CHECK(FwUpdate::stage() == Stage::Done && w == *(uint32_t *)&g_flash[BOOT_LDR2_ADDR], "confirm: %s", err().c_str());
     g_flash = in; g_unwell = "x"; boot(2u << 4 | 3u); while (FwUpdate::busy()) { FwUpdate::task(); g_ms++; }
     CHECK(FwUpdate::stage() == Stage::Failed && *(uint32_t *)&g_flash[BOOT_LDR2_OK_ADDR] == FwState::kBlank, "confirmed though unwell");
+    g_unwell = nullptr; g_flash = in; g_still = false; boot(2u << 4 | 3u); for (int i = 0; i < 20000; i++) { FwUpdate::task(); g_ms++; }   // the display core still reads flash: not one write
+    CHECK(FwUpdate::busy() && *(uint32_t *)&g_flash[BOOT_LDR2_OK_ADDR] == FwState::kBlank, "confirmed beside the display core");
+    g_still = true; run(); CHECK(FwUpdate::stage() == Stage::Done && *(uint32_t *)&g_flash[BOOT_LDR2_OK_ADDR] == w, "not confirmed after it");
     for (uint32_t k = 1; k <= ops; k++) {
         fresh(); CHECK(ready() && FwUpdate::start(4) == nullptr, "start"); g_ops = 0; g_cutOp = k; run();
         const uint8_t *h = &g_flash[BOOT_LDR2_ADDR];

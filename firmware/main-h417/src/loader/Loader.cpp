@@ -406,6 +406,9 @@ void setup()
     const uint8_t  type = s_ep0[0], req = s_ep0[1];
     const uint16_t value = (uint16_t)(s_ep0[2] | (s_ep0[3] << 8)), index = (uint16_t)(s_ep0[4] | (s_ep0[5] << 8));
     const uint16_t len = (uint16_t)(s_ep0[6] | (s_ep0[7] << 8));
+    /* Open again before the answer goes out, for page data, for a read the PC ends early and for its next SETUP: that can come 1 us
+     * after the answer, and a write to UEP0_RX_CTRL then takes it away. A write stood still for that on 12-28 (loader 6, and 7 in 0.1 us) */
+    USBHSD->UEP0_RX_CTRL = USBHS_UEP_R_TOG_DATA1 | USBHS_UEP_R_RES_ACK;
     const uint8_t *d = nullptr;
     uint16_t       n = 0;
     bool           ok = false;
@@ -494,14 +497,11 @@ void setup()
         s_in = d;
         s_inLen = len < n ? len : n;
         sendNext();
-        USBHSD->UEP0_RX_CTRL = USBHS_UEP_R_TOG_DATA1 | USBHS_UEP_R_RES_ACK;   /* the host may end the read early */
     } else if (!ok) {
         stall();
     } else if (len) {                              /* page data first */
         s_outLen = len;
-        USBHSD->UEP0_RX_CTRL = USBHS_UEP_R_TOG_DATA1 | USBHS_UEP_R_RES_ACK;
     } else {
-        USBHSD->UEP0_RX_CTRL = USBHS_UEP_R_RES_NAK;
         if (s_code == BOOT_USB_ERASE) {
             const uint32_t addr = (uint32_t)value * BOOT_PAGE_BYTES;   /* answered when flashPoll() is done */
             const bool     old  = inApp(addr) && dualFlash() && head().magic == FwState::kMagic;
@@ -553,15 +553,11 @@ void sent()
         USBHSD->DEV_AD = s_newAddr & 0x7Fu;
         s_newAddr = 0;
     }
-    if (s_inLen) {
+    if (s_inLen && !(USBHSD->UEP0_RX_CTRL & USBHS_UEP_R_DONE)) {
         s_tog ^= USBHS_UEP_T_TOG_DATA1;
         sendNext();
-    } else {
-        if (!(USBHSD->UEP0_RX_CTRL & USBHS_UEP_R_DONE)) {   /* a SETUP is in already: written over, it was lost and a write stood still 12-28 */
-            USBHSD->UEP0_RX_CTRL = USBHS_UEP_R_TOG_DATA1 | USBHS_UEP_R_RES_ACK;
-        }
-        USBHSD->UEP0_TX_CTRL = USBHS_UEP_T_RES_NAK;   /* last: it clears DONE, and the next SETUP may come at once. The
-                                                          other way round the write above took that SETUP away (12-26) */
+    } else {                                       /* all sent, or the PC ended the read: what waits in s_ep0 stays */
+        USBHSD->UEP0_TX_CTRL = USBHS_UEP_T_RES_NAK;   /* clears DONE. UEP0_RX_CTRL is not written here: it is open since setup() */
     }
 }
 
@@ -604,15 +600,16 @@ void usbOff()
 
 void usbPoll()
 {
-    const uint8_t fg = USBHSD->INT_FG;
+    const uint8_t rx = USBHSD->UEP0_RX_CTRL, fg = USBHSD->INT_FG;
     if (fg & USBHS_UDIF_BUS_RST) {
         USBHSD->DEV_AD = 0;
         endpoint0();
         USBHSD->INT_FG = USBHS_UDIF_BUS_RST;
-    } else if (fg & USBHS_UDIF_TRANSFER) {
-        if (USBHSD->INT_ST & USBHS_UDIS_EP_DIR) {
-            sent();
-        } else if (USBHSD->UEP0_RX_CTRL & USBHS_UEP_R_SETUP_IS) {
+    } else if (USBHSD->UEP0_TX_CTRL & USBHS_UEP_T_DONE) {   /* each side's own DONE. INT_ST names the last one only: with both done,
+                                                              * out() ran again and again, over the next SETUP */
+        sent();
+    } else if (rx & USBHS_UEP_R_DONE) {
+        if (rx & USBHS_UEP_R_SETUP_IS) {
             setup();
         } else {
             out();

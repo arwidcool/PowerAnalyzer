@@ -90,7 +90,7 @@ pub struct Chip {
     pub reset_req: bool, pub rstsckr: u32, pub wakeip1: u32,
     // flash
     ctlr: u32, f_stat: u32, f_done: u32, actlr: u32, key: u8, mkey: u8, busy_until: u64, wr_until: u64, f_addr: u32,
-    buf: Vec<Option<u32>>, buf_page: u32, pub weak_page: Option<u32>, pub erases: u32, pub programs: u32, pub dead_sector: Option<u32>, pub ops: u64, pub fast: bool, pub odd: Odd, pub trap: bool, pub hung: bool, fill: bool, from: u64, wr_from: u64, stale: Option<(u32, [u8; 32])>, last: (u32, [u8; 32]), pub uart: String, us_free: u64, us_end: u64, us: [u32; 4], pub kill_op: u64, pub kill_word: usize, pub killed: bool,
+    buf: Vec<Option<u32>>, buf_page: u32, pub weak_page: Option<u32>, pub erases: u32, pub programs: u32, pub dead_sector: Option<u32>, pub ops: u64, pub fast: bool, pub quick: bool, pub odd: Odd, pub trap: bool, pub hung: bool, fill: bool, from: u64, wr_from: u64, stale: Option<(u32, [u8; 32])>, last: (u32, [u8; 32]), pub uart: String, us_free: u64, us_end: u64, us: [u32; 4], pub kill_op: u64, pub kill_word: usize, pub killed: bool,
     pub lcd: Lcd, fmc: [u32; 2], bwtr: u32, afr: [u32; 13], iw_key: bool, iw_pr: u32, iw_rl: u32, iw_at: u64, pub iw_resets: u32,
     // rcc
     rcc: [u32; 14], pll_at: u64, hse_at: u64, upll_at: u64,
@@ -109,7 +109,7 @@ impl Chip {
         let mut c = Chip {
             flash, shared: vec![0; 512 * 1024], itcm: vec![0; 128 * 1024], dtcm: vec![0; 256 * 1024], ns: 0, dbmode,
             cable: false, hse_dead: false, fs_port: false, hs_bad: false, rng: Rng(seed | 1), reset_req: false, rstsckr: 0, wakeip1: 0, ctlr: 0, f_stat: 0, f_done: 0, actlr: 0,
-            key: 0, mkey: 0, busy_until: 0, wr_until: 0, f_addr: 0, buf: vec![None; 64], buf_page: 0, weak_page: None, erases: 0, programs: 0, dead_sector: None, ops: 0, fast: false, odd: Odd::default(), trap: false, hung: false, fill: false, from: 0, wr_from: 0, stale: None, last: (!0, [0; 32]), uart: String::new(), us_free: 0, us_end: 0, us: [0; 4], kill_op: u64::MAX, kill_word: 64, killed: false,
+            key: 0, mkey: 0, busy_until: 0, wr_until: 0, f_addr: 0, buf: vec![None; 64], buf_page: 0, weak_page: None, erases: 0, programs: 0, dead_sector: None, ops: 0, fast: false, quick: false, odd: Odd::default(), trap: false, hung: false, fill: false, from: 0, wr_from: 0, stale: None, last: (!0, [0; 32]), uart: String::new(), us_free: 0, us_end: 0, us: [0; 4], kill_op: u64::MAX, kill_word: 64, killed: false,
             lcd: Lcd::new(), fmc: [0; 2], bwtr: 0, afr: [0; 13], iw_key: false, iw_pr: 0, iw_rl: 0xFFF, iw_at: u64::MAX, iw_resets: 0,
             rcc: [0; 14], pll_at: 0, hse_at: 0, upll_at: 0, pwr: 0, afio: 0, gpio: [[0; 8]; 6], crc: 0, st_ctl: 0, st_base: 0,
             ctl: 7, base: 0, int_en: 0, dev_ad: 0, bus_rst: false, tx_en: 0, rx_en: 0, ep0_dma: 0, ep0_max: 0, rx_len: 0, tx_len: 0,
@@ -297,10 +297,15 @@ impl Chip {
     fn upll_ok(&self) -> bool { self.rcc[0] & 1 << 20 != 0 && !self.hse_dead && self.ns >= self.upll_at && self.rcc[0] & 1 << 16 != 0 }
     pub fn bus_reset(&mut self) { self.bus_rst = true; self.dev_ad = 0xFF; } // 0xFF: the firmware must write 0
     pub fn usb_state(&self) -> String { format!("dev_ad {}, txc {:02x}, rxc {:02x}, bus_rst {}, flash busy {}, ctl {:02x}, erases {}", self.dev_ad, self.txc, self.rxc, self.bus_rst, self.flash_busy(), self.ctl, self.erases) }
+    /// quick: as the chip (RM chapter 25), DONE holds its own side only: a SETUP comes in while the answer before it is not read yet.
+    fn held(&self, pid: u8) -> bool {
+        if !self.quick { return self.pending(); }
+        self.bus_rst || if pid == IN { self.txc & 0x80 != 0 || self.rxc & 0x88 == 0x88 } else { self.rxc & 0x80 != 0 }
+    }
     fn pending(&self) -> bool { (self.txc | self.rxc) & 0x80 != 0 || self.bus_rst }
     /// One token from the host. Ok(None) = NAK or no answer.
     pub fn token(&mut self, pid: u8, addr: u8, data1: bool, data: &[u8]) -> Result<Option<Vec<u8>>, &'static str> {
-        if !self.connected() || self.high() && self.hs_bad || self.pending() || self.dev_ad != addr { return Ok(None); }
+        if !self.connected() || self.high() && self.hs_bad || self.held(pid) || self.dev_ad != addr { return Ok(None); }
         if self.tx_en & 1 == 0 || self.rx_en & 1 == 0 || self.ep0_max != 64 { return Ok(None); }
         let at = self.ep0_dma.wrapping_sub(0x2010_0000) as usize;
         if pid == IN {

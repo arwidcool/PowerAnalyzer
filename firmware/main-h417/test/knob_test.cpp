@@ -32,8 +32,8 @@ static void event(uint8_t kind, uint8_t id, int8_t v) {
   if (core.on() && !on && !(kind == 2 && id == 8 && w.ed == eAsk && w.val == 1 && (w.f == qOut || w.f == qRun || w.f == qBatt))) g_err = "output on without its question";
   if (!g_err.empty()) { g_bad++; printf("FAIL %s: page %s, place %d/%d, edit %d/%d, event %d\n", g_err.c_str(), kPg[w.page], w.at, w.i, w.ed, w.f, kind); g_err.clear(); }
 }
-static void click(int d) { for (int i = 0; i < abs(d); i++) { event(5, 0, d < 0 ? -1 : 1); g_det++; PanelScreen::tick(100); } }
-static void push() { event(1, 8, 0); PanelScreen::tick(80); event(2, 8, 0); g_push++; }
+static void click(int d) { touch(); for (int i = 0; i < abs(d); i++) { event(5, 0, d < 0 ? -1 : 1); g_det++; PanelScreen::tick(100); } }
+static void push() { touch(); event(1, 8, 0); PanelScreen::tick(80); event(2, 8, 0); g_push++; }
 static void hold(int reps = 5) { event(1, 8, 0); PanelScreen::tick(400); for (int i = 1; i <= reps; i++) { event(4, 8, 0); if (i == 4) event(3, 8, 0); PanelScreen::tick(50); } event(2, 8, 0); g_long++; }
 
 // Turns to a place of this page. false: it is not there.
@@ -215,8 +215,15 @@ static void safety() {
   fresh(); core.output(true); core.push(); to(aV); push(); click(5); hold(22); want("held 1.45 s in an edit: cancelled, output stays on", core.on() && s.mv == 3300);
   push(); click(5); hold(23); want("held 1.5 s in an edit: off, voltage unchanged", !core.on() && s.mv == 3300);
   fresh(); to(aBar); push(); push(); want("two pushes on the output: still off", !core.on()); push(); PanelScreen::tick(31000); want("the question goes away by itself", at().ed == eNone && !core.on());
-  fresh(); push(); click(4); PanelScreen::tick(31000); push(); want("a forgotten edit is dropped", s.mv == 3300 && at().ed == eStep); hold();
+  fresh(); push(); click(4); PanelScreen::tick(31000); PanelScreen::tick(1); push(); want("a forgotten edit is dropped", s.mv == 3300 && at().ed == eStep); hold();
   fresh(); push(); event(1, 8, 0); event(5, 0, 1); event(2, 8, 0); want("a detent while pushing does not count", s.mv == 3300);
+  { // the frame goes after 5 s, the first touch shows it where it was and does nothing else
+    const auto pic = []() { PanelScreen::tick(1); show("knob frame"); return g_panel; };
+    fresh(); click(1); PanelScreen::tick(2000); const auto on = pic(); const auto a = at().at; PanelScreen::tick(2800); want("the frame is there at 4.9 s", pic() == on); PanelScreen::tick(300); const auto off = pic(); want("and gone after 5 s", off != on);
+    event(5, 0, 1); want("a turn brings it back where it was", at().at == a && pic() == on); click(1); want("the next turn moves it", at().at != a); click(-1);
+    PanelScreen::tick(5100); (void)pic(); event(1, 8, 0); PanelScreen::tick(80); event(2, 8, 0); want("a push brings it back and opens nothing", at().at == a && at().ed == eNone && pic() == on); push(); want("the next push opens", at().ed != eNone); PanelScreen::tick(6000); want("it stays in an edit", pic() != off && at().ed != eNone); hold();
+    fresh(); core.output(true); core.push(); PanelScreen::tick(5100); hold(23); core.push(); want("held on, it switches the output off, also when away", !core.on());
+    fresh(); PanelScreen::tick(5100); const auto o2 = pic(); press("ENTER"); want("ENTER works as before the knob was used", at().at == aV); (void)o2; }
   fresh(); event(1, 8, 0); PanelScreen::tick(600); click(1); want("a lost release does not stop the knob", at().at == aI);
   fresh(); click(1); core.trip = FAULT_OVP; core.push(); want("a trip under a moving hand leaves the frame", at().at == aI); core.trip = 0; core.push();
   // the way back when a commands ring is full

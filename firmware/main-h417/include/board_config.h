@@ -1563,6 +1563,7 @@
 #define CFG_UI_KNOB_GEAR_MAX         10u
 #define CFG_UI_KNOB_FINER_MS       5000u  /* pushed again this soon after a number was set: the next finer digit */
 #define CFG_UI_KNOB_LEAVE_MS      30000u  /* an edit nobody touches this long is dropped, unchanged */
+#define CFG_UI_KNOB_HIDE_MS       5000u  /* the frame goes when the knob is still this long; the next touch only shows it again */
 #define CFG_UI_KNOB_IDLE_MS        1000u  /* a trip takes the frame only when the knob was still this long */
 #define CFG_UI_KNOB_GONE_MS         500u  /* pushed and no repeat this long: the release was lost */
 #define CFG_UI_HOLD_WARN_REP         13u  /* repeats: 1.0 s, says that holding on switches the output off */

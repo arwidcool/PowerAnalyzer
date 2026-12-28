@@ -30,7 +30,7 @@
                                               Then its RAM image. The last page says confirmed: 64 x the CRC */
 #define BOOT_LDR2_CODE        0x1E00u      /* its RAM image at most */
 #define BOOT_LDR2_OK_ADDR    0xEFF00u
-#define BOOT_LDR_VERSION           7u      /* counts up with every change of src/loader. 1 = 12-16, 2, 3 = 12-26, stop in a swap */
+#define BOOT_LDR_VERSION           8u      /* counts up with every change of src/loader. 1 = 12-16, 2, 3 = 12-26, stop in a swap */
 #define BOOT_LDR_MAGIC    0x32444C50u      /* "PLD2": at 0x4 of the first loader and of the second one's head */
 
 /* Record: 16 words, the last is the CRC of the 15 before it. CRC = the chip's CRC unit (RM chapter 5). */

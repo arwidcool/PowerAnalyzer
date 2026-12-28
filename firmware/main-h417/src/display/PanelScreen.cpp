@@ -246,6 +246,7 @@ Foc      s_foc = {aV, 0u};
 Foc      s_back;                                    /* aSide: the key on Home a change began from */
 bool     s_knob = true;                              /* used last: the knob, not a key. The hints name that one */
 bool     s_moved;                                    /* the knob has put the frame where it is: ENTER does what it stands on */
+bool     s_hid;                                      /* the frame is away: the first touch of the knob shows it where it was, and does nothing else */
 bool     s_told;                                     /* the first turn has said how it works */
 bool     s_pDown, s_pLong, s_off;                    /* pushed; long enough for back; the output has to go off */
 bool     s_tripDue;                                  /* a new trip: the frame goes to it once the knob is still */
@@ -1876,6 +1877,9 @@ PA_COLD_SEC void frame()
 {
     int           x = 4, y = 1, w = 380, h = 25;
     const bool    ed = s_ed.k != Ed::None;
+    if (s_hid && !ed) {
+        return;
+    }
     const uint8_t a  = s_ed.k == Ed::Ask ? (uint8_t)aBar : s_foc.a;
     switch (a) {
     case aBar: w = !ed && s_msgMs == 0u && s_barW != 0 ? s_barW : w; break;
@@ -2975,7 +2979,7 @@ PA_COLD_SEC void trigLine(int x0, int x1, int y0, int y1)
 /* Under the graph: the window, Live or Paused (the app's two buttons), the range now, the newest end. */
 PA_COLD_SEC void timeLine(int x0, int x1)
 {
-    const bool  h = PanelData::held(s_win), on_ = s_foc.a == aLive && s_knob;
+    const bool  h = PanelData::held(s_win), on_ = s_foc.a == aLive && s_knob && !s_hid;
     const char *const end = h ? (s_paused ? "PAUSED" : "HELD") : "0 s";
     Text        left("-");
     const int   from = put(x0, 259, left.add(kSpan[s_win]).s, z23, kMuted);
@@ -3158,7 +3162,7 @@ PA_COLD_SEC void stats()
         }
     }
     const bool  held = !whole && PanelData::held(sel ? s_win : s_time);
-    const char *note = !held ? (sel ? "A to B" : "") : s_knob && s_foc.a == aLive ? "Push: live" : sel ? "A to B" : s_paused ? "PAUSED" : "HELD";
+    const char *note = !held ? (sel ? "A to B" : "") : s_knob && !s_hid && s_foc.a == aLive ? "Push: live" : sel ? "A to B" : s_paused ? "PAUSED" : "HELD";
     tile(4, 28, 84, "MEAN", q, value(q, s.mean), note);
     tile(196, 28, 84, "MIN", q, value(q, s.lo));
     tile(4, 116, 84, "MAX", q, value(q, s.hi));
@@ -3684,7 +3688,7 @@ PA_COLD void begin(SharedUi *ui, void (*fence)(), const char *version, const cha
     s_logN  = s_msgMs = s_sureMs = 0u;
     s_foc   = {aV, 0u};
     s_knob  = true;
-    s_moved = s_told = s_pDown = s_off = s_tripDue = false;
+    s_moved = s_hid = s_told = s_pDown = s_off = s_tripDue = false;
     s_nextMs = s_tMs = s_idleMs = 0u;
     s_tDir   = 0;
     s_last  = Text();
@@ -3811,6 +3815,10 @@ PA_COLD_SEC void key(uint8_t kind, uint8_t id, int8_t val)
         }
     }
     s_fit = kFit;
+    const bool back = s_hid && (kind == kTurn || (id == kPush && kind == kDown));   /* this touch only shows the frame */
+    if (back) {
+        s_hid = false;
+    }
     if (kind <= kTurn) {
         s_idleMs  = 0u;
         s_tripDue = false;
@@ -3819,11 +3827,12 @@ PA_COLD_SEC void key(uint8_t kind, uint8_t id, int8_t val)
     }
     if (kind == kTurn) {
         s_pDown = s_pDown && s_pMs < CFG_UI_KNOB_GONE_MS;
-        if (val != 0 && !s_pDown) {
+        if (val != 0 && !s_pDown && !back) {
             knob(val);
         }
     } else if (id == kPush && kind <= kRepeat) {
         pushKey(kind);
+        s_pLong = s_pLong || back;   /* its release opens nothing; held on, it still switches the output off */
     } else if (kind == kDown || (kind == kRepeat && id == kDel && s_ed.k == Ed::Type)) {
         press(id);
     } else {
@@ -3854,15 +3863,24 @@ void takeSteps(uint32_t ms)
     s_msNew = true;
 }
 
+/* Still long enough. Not in an edit or a question, and not from a trip that one push clears. */
+bool hides() { return !s_hid && s_idleMs >= CFG_UI_KNOB_HIDE_MS && s_ed.k == Ed::None && !(s_st.trip != 0u && s_foc.a == aBar); }
+
 /* What waits for the hand to be still, and an off that found the command ring full. Called while one of them is due. */
 PA_COLD_SEC void knobLater()
 {
+    if (hides()) {
+        s_hid   = true;
+        s_moved = false;   /* ENTER does not act on a place nobody sees */
+        s_dirty = true;
+    }
     if (s_off) {
         s_off = !send(kOut, 0u);
     }
     if (s_tripDue && s_idleMs >= CFG_UI_KNOB_IDLE_MS && s_ed.k == Ed::None) {   /* never under a moving hand: its push meant something else */
         s_tripDue = false;
         s_foc     = {aBar, 0u};   /* one push clears it */
+        s_hid     = false;
         s_dirty   = true;
     }
     if (s_knob && s_ed.k != Ed::None && s_ed.k != Ed::Type && s_idleMs >= CFG_UI_KNOB_LEAVE_MS) {
@@ -3892,7 +3910,7 @@ void tick(uint32_t ms)
     s_tMs += ms;
     s_idleMs += ms;
     const bool ed = s_ed.k != Ed::None;
-    if (s_off || (s_tripDue && !ed && s_idleMs >= CFG_UI_KNOB_IDLE_MS) || (ed && s_knob && s_idleMs >= CFG_UI_KNOB_LEAVE_MS)) {
+    if (s_off || hides() || (s_tripDue && !ed && s_idleMs >= CFG_UI_KNOB_IDLE_MS) || (ed && s_knob && s_idleMs >= CFG_UI_KNOB_LEAVE_MS)) {
         knobLater();
     }
     uint32_t *const kT[] = {&s_msgMs, &s_sureMs, &s_nextMs};
@@ -4039,7 +4057,7 @@ void scene(Gfx &g, const void *)
 Where where()
 {
     keepFrame();
-    return {s_page, s_foc.a, s_foc.i, (uint8_t)s_ed.k, s_ed.k == Ed::Ask ? s_ed.q : s_ed.f, s_ed.val};
+    return {s_page, s_foc.a, s_foc.i, (uint8_t)s_ed.k, s_ed.k == Ed::Ask ? s_ed.q : s_ed.f, s_ed.val, s_hid};
 }
 uint8_t places(uint8_t (&a)[32][2])
 {
