@@ -33,7 +33,7 @@ namespace {
 
 constexpr uint32_t kOutPp = 0x2u, kAfPp = 0xBu, kInPull = 0x8u;   /* CFGLR nibble: MODE + CNF, RM GPIO chapter */
 constexpr uint32_t kLinkLostMs = 3000u;   /* = CFG_LINK_TIMEOUT_MS */
-constexpr uint32_t kPwrHold = 3u, kLedMcu = 8u, kLinkTx = 9u, kDbgTx = 5u;   /* GPIOA */
+constexpr uint32_t kPwrKey = 0u, kPwrHold = 3u, kLedMcu = 8u, kLinkTx = 9u, kDbgTx = 5u;   /* GPIOA */
 constexpr uint32_t kLedPwr = 15u, kDbgRx = 5u, kBacklight = 6u;              /* GPIOB */
 
 void pinCfg(GPIO_TypeDef *g, uint32_t pin, uint32_t cfg)
@@ -772,6 +772,30 @@ void enterUpdate()
     s_ck   = Ck::Hse;
 }
 
+/* 24 V gone in the middle of an update of this firmware: after it the panel has none, and the main board, which holds the rest,
+ * got no supply (emulator 12-28, 11 of 16 cuts). So the POWER key works here too: held for a moment, the main board comes on
+ * and goes on with the update. Never by itself: after a power cut the unit stays off. */
+bool s_powered;
+void powerKey()
+{
+    static uint32_t since;
+    static bool     down;
+    if (s_valid || (GPIOA->INDR & (1u << kPwrKey)) == 0u) {   /* fw-rules: allow(cpu-gpio) one key level, the loader has no pin layer */
+        down = false;
+    } else if (!down) {
+        down  = true;
+        since = ms();
+    } else if (ms() - since > 100u && !s_powered) {
+        s_powered = true;
+        pinOut(GPIOA, kPwrHold, true);
+        /* and it stays on through the restart into the new firmware: the level saved as Pins::setPowerHold() does, and the flags of the
+         * 24 V that came back cleared, or that restart would count as one by power-on (reset_rule.h) */
+        PWR->CTLR |= PWR_CTLR_DBP;
+        BKP->DATAR1    = (uint16_t)(0xA500u | 1u);   /* CFG_BKP_POWER_MAGIC, no backlight */
+        RCC->RSTSCKR |= RCC_RMVF;
+    }
+}
+
 void poll()
 {
     if (!s_update) {   /* the boot check: CRC of the firmware the record names */
@@ -818,6 +842,7 @@ void poll()
     if (s_bootPending && txIdle(s_dbg) && txIdle(s_link)) {
         loaderTrap();   /* reset: the loader finds the record and starts the firmware */
     }
+    powerKey();
     if (!s_bootPending && s_valid && s_op == Op::None && !s_started && ms() - s_lastFrameMs > BOOT_IDLE_MS) {
         text(s_dbg, "LOADER: idle, starting the firmware\r\n");
         s_bootPending = true;

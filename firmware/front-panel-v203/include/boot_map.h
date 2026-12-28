@@ -26,7 +26,7 @@
 #define BOOT_IDLE_MS        30000u        /* update mode, valid firmware, no frame this long: start the firmware */
 #define BOOT_LIGHT_MS       60000u        /* update mode, no frame this long: backlight off */
 #define BOOT_HSE_MS         200u          /* HSE start budget; without it the console still works, the link does not */
-#define BOOT_LOADER_VER     2u
+#define BOOT_LOADER_VER     3u
 
 /* Frames: the link framing (A5 len type payload crc16 CCITT over len..payload), both UARTs. Answer = type | 0x80. */
 #define BOOT_DATA_BYTES     128u          /* firmware bytes per DATA frame, a multiple of 4 */

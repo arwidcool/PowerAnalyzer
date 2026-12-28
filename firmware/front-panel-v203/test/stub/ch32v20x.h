@@ -49,6 +49,7 @@ static USART_TypeDef s_u1, s_u4;
 #define UART4 (&s_u4)
 
 #define PWR_CTLR_DBP                            ((uint16_t)0x0100)
+#define RCC_RMVF                                ((uint32_t)0x01000000)
 #define RCC_ADCPRE                              ((uint32_t)0x0000C000)
 #define RCC_AFIOEN                              ((uint32_t)0x00000001)
 #define RCC_BKPEN                               ((uint32_t)0x08000000)

@@ -5,6 +5,7 @@
  *   2. the last, part-filled page: END again after a failure
  *   3. a CRC transfer error is never a match
  *   4. PLL without lock: update mode still starts, console only
+ *   6. the POWER key switches the main board on while there is no valid firmware, only then and only held
  *   5. the backlight keeps its duty over the clock change and goes out after BOOT_LIGHT_MS without a frame
  */
 #include <cstdio>
@@ -148,6 +149,27 @@ int main()
         stop = 1; WaitForSingleObject(th, 1000);
         CHECK(s_light == 65u && n == 200000, "the light went out after %d frames", n);
         lightOff(); s_dbg.on = false; s_update = false; s_perMs = 1000u;
+    }
+    for (int k = 0; k < 4; k++) {   /* power gone in an update: POWER held switches the main board on, a touch, a wrong level or whole firmware do not */
+        s_valid = k == 3; s_perMs = 1000u; GPIOA->BSHR = 0u; s_powered = false; BKP->DATAR1 = 0u; RCC->RSTSCKR = 0u;
+        for (int i = 0; i < 300; i++) {
+            GPIOA->INDR = k == 0 || (k == 1 && i % 90 == 89) ? 0u : 1u;
+            *(uint32_t *)0xE000F008u += s_perMs;
+            powerKey();
+        }
+        CHECK((GPIOA->BSHR == (1u << kPwrHold)) == (k == 2) && (BKP->DATAR1 == 0xA501u) == (k == 2) && (RCC->RSTSCKR != 0u) == (k == 2), "POWER in the loader, case %d", k);
+        s_valid = false; GPIOA->INDR = 0u; powerKey();
+    }
+    for (int len = 1; len < 140; len++) {   /* a tap from every start: 100 ms and more switch on, less does not. 61 of 64 did [M, emulator] 12-28 */
+        s_powered = false; GPIOA->BSHR = 0u;
+        for (int i = 0; i < len; i++) {
+            GPIOA->INDR = 1u;
+            powerKey();
+            *(uint32_t *)0xE000F008u += s_perMs;
+        }
+        GPIOA->INDR = 0u; powerKey();
+        *(uint32_t *)0xE000F008u += s_perMs * (uint32_t)(7 + len % 2);
+        CHECK((GPIOA->BSHR != 0u) == (len > 102) || len == 102, "POWER for %d ms in the loader", len);
     }
     s_crcTe = true;
     CHECK(!update(512u, -1, 1), "CRC transfer error taken as good");
