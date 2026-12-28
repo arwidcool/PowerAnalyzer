@@ -487,6 +487,35 @@ static void longest() {
   CHECK(seen == 8 * 13);
 }
 
+static bool sees(const char *a);
+// Home: the trips in the unit beside SET and LIMIT, over the long names. DIR: a picture of each
+static void homeTrips(const char *dir) {
+  struct T { const char *name; uint32_t ov; uint16_t oc; const char *a, *b, *l, *l2; std::vector<std::string> keys; void (*before)(); };
+  static const T k[] = {
+    {"set", 4500, 1000, "OVP 4.50", "OCP 1.00", "SET", "LIMIT", {}, nullptr}, {"not-set", 16000, 3300, "OVP 0", "OCP 0", "SET", "LIMIT", {}, nullptr},
+    {"widest", 15990, 3290, "OVP 15.99", "OCP 3.29", "SET", "LIMIT", {}, nullptr}, {"small", 5200, 50, "OVP 5.20", "OCP 0.05", "SET", "LIMIT", {}, nullptr},
+    {"3mA", 12000, 3, "OVP 12.00", "OCP 3mA", "SET", "LIMIT", {}, nullptr}, {"lowest", 500, 5, "OVP 0.50", "OCP 0.01", "SET", "LIMIT", {}, nullptr},
+    {"edit-v", 15250, 2500, "OVP 15.25", "OCP 2.50", "SET", "LIMIT", {"SIDE1", "+3"}, nullptr}, {"edit-i", 15250, 2500, "OVP 15.25", "OCP 2.50", "SET", "LIMIT", {"SIDE2", "+3"}, nullptr},
+    {"knob-v", 15990, 2500, "OVP 15.99", "OCP 2.50", "SET", "LIMIT", {"+1", "-1"}, nullptr}, {"knob-i", 15990, 2500, "OVP 15.99", "OCP 2.50", "SET", "LIMIT", {"+1"}, nullptr},
+    {"battery", 15990, 3290, "OVP 15.99", "OCP 3.29", "BATTERY", "FOLD AT", {"wait1"}, [] { core.st.set.atLimit = 1; fakeBatt(0, 1, 8000); core.st.batt = kBattRuns; }},
+    {"paused", 15990, 3290, "OVP 15.99", "OCP 3.29", "PAUSED", "OFF AT", {"wait1"}, [] { core.st.set.atLimit = 2; fakeBatt(0, 1, 8000); core.st.batt = kBattPaused; }},
+    {"empty", 16000, 3300, "OVP 0", "OCP 0", "EMPTY", "LIMIT", {"wait1"}, [] { fakeBatt(0, 1, 0); core.st.batt = kBattEmpty; }},
+    {"fold", 16000, 3300, "OVP 0", "OCP 0", "SET", "FOLD AT", {"SIDE2", "+3"}, [] { core.st.set.atLimit = 1; }},
+    {"focused", 15990, 3290, "OVP 15.99", "OCP 3.29", "SET", "OFF AT", {"+1"}, [] { f1(); core.st.set.atLimit = 2; }}};
+  static T now; int n = 0;
+  for (const T &t : k) { now = t; run(t.keys, [] { if (now.before) now.before(); core.st.set.ovpMv = now.ov; core.st.set.overMa = now.oc; });
+    CHECK(PanelScreen::where().page == 0); for (const char *w : {t.a, t.b, t.l, t.l2}) CHECK(sees(w)); if (PanelScreen::homeHit()) { g_bad++; printf("FAIL %s: '%s' touches another text\n", t.name, PanelScreen::homeHit()); }
+    show(t.name); n++;
+    if (dir) { full(g_full); std::vector<uint8_t> rgb(480 * 320 * 3); for (size_t i = 0; i < g_full.size(); i++) { const uint16_t c = g_full[i]; rgb[i * 3] = (uint8_t)((c >> 11) * 255 / 31); rgb[i * 3 + 1] = (uint8_t)(((c >> 5) & 63) * 255 / 63); rgb[i * 3 + 2] = (uint8_t)((c & 31) * 255 / 31); }
+      CHECK(png_write_rgb((std::string(dir) + "/" + t.name + ".png").c_str(), 480, 320, rgb.data())); } }
+  // a changed trip is drawn at once and alone, the same one again draws nothing
+  run({"OUTPUT", "wait1"}); core.push(); show("still"); g_rects.clear(); PanelScreen::refresh(false); CHECK(g_rects.empty());
+  core.st.set.ovpMv = 4250; core.push(); show("over-voltage changed"); CHECK(!g_rects.empty()); for (const Frame::Rect &r : g_rects) CHECK(r.x >= 290 && r.x + r.w <= 384 && r.y >= 28 && r.y + r.h <= 80);
+  core.st.set.overMa = 1500; core.push(); show("over-current changed"); CHECK(!g_rects.empty()); for (const Frame::Rect &r : g_rects) CHECK(r.x >= 290 && r.x + r.w <= 384 && r.y >= 116 && r.y + r.h <= 168);
+  core.push(); show("the same"); CHECK(g_rects.empty()); CHECK(sees("OVP 4.25") && sees("OCP 1.50"));
+  printf("home, trips: %d cases\n", n);
+}
+
 static void monkey(uint32_t seed, int n) {
   restart(); srand(seed); PanelScreen::begin(&ui, fence, "1.0.0"); ticks(5); show("start");
   static const char *const K[] = {"SOFT1", "SOFT2", "SOFT3", "SOFT4", "SOFT5", "SOFT5", "SIDE1", "SIDE2", "SIDE3", "PUSH", "PUSH", "ENTER", "DEL", ".", "1", "5", "9", "0", "+1", "-1", "+4", "-3", "OUTPUT", "wait0.3", "wait2", "TRIP", "wait12"};
@@ -747,6 +776,7 @@ int main(int argc, char **argv) {
       if (argc >= 4 && !strcmp(argv[2], "bar")) { full(g_full); std::vector<uint8_t> rgb(480 * 40 * 3); for (size_t i = 0; i < 480 * 40; i++) { const uint16_t c = g_full[i]; rgb[i * 3] = (uint8_t)((c >> 11) * 255 / 31); rgb[i * 3 + 1] = (uint8_t)(((c >> 5) & 63) * 255 / 63); rgb[i * 3 + 2] = (uint8_t)((c & 31) * 255 / 31); } (void)png_write_rgb((std::string(argv[3]) + "/bar-" + b.name + ".png").c_str(), 480, 40, rgb.data()); }
       core.st.flags &= ~(uint32_t)(kRec | kZeroed); core.output(false); }
     core.usb = 0; core.st.zeroPct = zp; core.load = "sensor"; if (argc >= 3 && !strcmp(argv[2], "bar")) return g_bad ? 1 : 0; }
+  homeTrips(argc >= 4 && !strcmp(argv[2], "trips") ? argv[3] : nullptr); if (argc >= 3 && !strcmp(argv[2], "trips")) return g_bad ? 1 : 0;
   zeroKey(); numbers(); outputRows(); protectRows(); systemRows(); batteryRows(); below(); atLimit(); flow(); trigger(); app(); longest(); moving();
   run({"SOFT2"}); g_px = 0; for (int i = 0; i < 100; i++) { ticks(1); show("graph"); } printf("graph, all three: %.0f %% of the screen per reading\n", (double)g_px / 100 / 1536);
   press("SOFT1"); show("home"); g_px = 0; for (int i = 0; i < 100; i++) { ticks(1); show("home"); } printf("home: %.0f %% of the screen per reading\n", (double)g_px / 100 / 1536);

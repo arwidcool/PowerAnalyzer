@@ -2108,6 +2108,26 @@ void tile(int x, int y, int h, const char *n, int q, const Val &v, const char *n
 
 Str<16> battName(const Pick &p);
 
+constexpr int kSetX = 247;   /* the right column: "LIMIT OCP 0.05" just fits */
+/* The trip in the unit, "OVP 4.25". It always holds one: at the highest nobody set it, 0. */
+void tripNote(int y, uint8_t f, const char *l2)
+{
+    const bool     volt = f == fV;
+    const uint32_t m    = volt ? s_set.ovpMv : s_set.overMa;   /* mV, mA */
+    Str<16>        t(volt ? "OVP " : "OCP ");
+    if (m == 0u || m >= (volt ? CFG_OVP_LIMIT_MAX_MV : CFG_ISET_MAX_MA)) {
+        t.add('0');
+    } else if (m < 5u) {   /* 0.00 would read as not set */
+        t.num(m).add("mA");
+    } else {
+        t.num((m + 5u) / 10u, 2u);
+    }
+    const int  w    = width(l2, zLab);
+    const bool over = w > 60;   /* BATTERY, FOLD AT: no room beside it, the trip stands over it */
+    label(kSetX, over ? y + 20 : y + 14, l2);
+    (void)put(kSetX + (over ? 0 : w + 4), over ? y + 3 : y + 19, t.s, z17, kDanger);
+}
+
 void readout(int y, const char *n, uint8_t q, const Val &v, const char *l2, uint8_t f)
 {
     const bool sel = (s_ed.k != Ed::None ? s_ed.f : s_fld) == f;
@@ -2121,21 +2141,21 @@ void readout(int y, const char *n, uint8_t q, const Val &v, const char *l2, uint
     }
     fill(241, y + 9, 1, 66, kRule);
     if (f == fV && s_st.batt != kBattOff && !(s_ed.k != Ed::None && s_ed.f == fV)) {   /* the battery sets it: its charge */
-        label(252, y + 14, s_st.batt == kBattPaused ? "PAUSED" : s_st.batt == kBattEmpty ? "EMPTY" : l2);
+        tripNote(y, f, s_st.batt == kBattPaused ? "PAUSED" : s_st.batt == kBattEmpty ? "EMPTY" : l2);
         uint32_t   cells = 1u;
         const Pick p = battUnit();
         Text t(battName(p).s);
         t.add(' ').num((s_st.battSoc + 50u) / 100u).add(" %");
         if (battType(p.mv, cells) >= 0 && width(t.s, z23) <= 133) {   /* the app's bar: "NMC 87 %" */
-            (void)put(width(t.s, z32) <= 129 ? 252 : 249, y + 42, t.s, width(t.s, z32) <= 129 ? z32 : z23, qc(q));
+            const bool big = width(t.s, z32) <= 129;
+            (void)put(kSetX, big ? y + 42 : y + 47, t.s, big ? z32 : z23, qc(q));
         } else {
-            rich(252, y + 42, number(fSoc, (int32_t)s_st.battSoc * 10, false), z23, qc(q));
+            rich(kSetX, y + 42, number(fSoc, (int32_t)s_st.battSoc * 10, false), z23, qc(q));
         }
         return;
     }
-    label(252, y + 14, l2);
-    const Rich r = field(f);
-    rich(richW(r, z23, true) > 129 ? 247 : 252, y + 42, r, z23, kText);   /* "0001.0 mA": the ampere digit under the knob, the value small */
+    tripNote(y, f, l2);
+    rich(kSetX, y + 42, field(f), z23, kText);   /* "0001.0 mA": the ampere digit under the knob, the value small */
 }
 
 /* The voltage and current as shown, dashes while there is none. true in [0], [1]: there is one. */
@@ -4130,6 +4150,28 @@ const char *overlap()
             const Item &b = s_item[j];
             if (b.kind == iText && a.x < b.x + b.w && b.x < a.x + a.w && a.y + 6 < b.y + b.h - 6 && b.y + 6 < a.y + a.h - 6) {
                 return &s_pool[b.txt];
+            }
+        }
+    }
+    return nullptr;
+}
+const char *homeHit()
+{
+    const auto top = [](const Item &i) { return i.y + font(i.size).asc - font(i.size).cap; };
+    const auto low = [](const Item &i) { return i.y + font(i.size).asc; };
+    for (uint16_t k = 0; k < s_n; k++) {
+        const Item &a = s_item[k];
+        if (a.kind != iText || a.x < 242 || a.x >= 384 || a.y >= 200 || low(a) < 30) {
+            continue;
+        }
+        if (a.x + a.w > 379 || top(a) < (a.y < 110 ? 32 : 120)) {
+            return &s_pool[a.txt];
+        }
+        for (uint16_t j = 0; j < s_n; j++) {
+            const Item &b = s_item[j];
+            if (j != k && b.kind == iText && a.size != b.size && a.x < b.x + b.w + 3 && b.x < a.x + a.w + 3 && top(a) < low(b) + 3 && top(b) < low(a) + 3
+                && !(a.size == z32 || b.size == z32 ? low(a) == low(b) : false)) {   /* a value and its unit stand on one line */
+                return &s_pool[a.txt];
             }
         }
     }
