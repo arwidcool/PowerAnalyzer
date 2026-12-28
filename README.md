@@ -28,6 +28,14 @@
 </p>
 
 <p align="center">
+  <img src="docs/readme/photo-unit.svg" width="100%" alt="Photo: the full instrument">
+</p>
+
+<p align="center">
+  <img src="docs/readme/video.svg" width="100%" alt="Video: PowerAnalyzer at work">
+</p>
+
+<p align="center">
   <img src="docs/readme/hero.jpg" width="100%" alt="The PowerAnalyzer app in a browser: a current trace with microamp sleep and radio bursts, the voltage below it and the controls at the side">
 </p>
 
@@ -41,9 +49,12 @@ A bench supply and a current meter in one box. You set a voltage and a current l
 
 <p align="center"><sub>Render: the full instrument, and the standalone, coming soon.</sub></p>
 
-<p align="center">
-  <img src="docs/readme/photo-sleeping-board.svg" width="70%" alt="Photo: measuring a sleeping board">
-</p>
+<table>
+<tr>
+<td width="50%" valign="top"><img src="docs/readme/photo-standalone.svg" width="100%" alt="Photo: the standalone"></td>
+<td width="50%" valign="top"><img src="docs/readme/photo-sleeping-board.svg" width="100%" alt="Photo: measuring a sleeping board"></td>
+</tr>
+</table>
 
 ## Figures
 
