@@ -1,0 +1,107 @@
+@@ cases | The cases | Cases | howto
+> The printed parts, the hardware that holds them and the order of assembly, for both cases.
+
+### The full instrument case
+A tall black case with no screws on the front. It holds the main board and the front panel.
+
+![case-full](Render of the full instrument case.){w=130 pdf}
+
+| Printed part | What it is |
+|---|---|
+| **Bottom Frame** | Carries the main board on four standoffs |
+| **Front Frame** | Holds the display, the front panel board and the key mat |
+| **Rail Left**, **Rail Right** | The sides |
+| **Back Cover** | The rear, with the cut-outs |
+| **Top U** | The top and sides over everything |
+| **Knob** | On the encoder |
+| **Feet** | Under the case |
+
+| Fastener | Where |
+|---|---|
+| M3 heat-set inserts, M3 x 4, 4.2 mm outside | In the printed parts |
+| M3 x 6 screws | The frames, and the Top U from the sides |
+| M2 x 4 screws in M2 inserts, 3.2 mm outside | The front panel board, four places |
+
+Print in black PETG or similar, with walls of 2 mm or more. The vents are 45 degree slots, low at the sides and high at the top. The case is about 241 mm deep and 180 mm high.
+
+The keys sit on one silicone mat, cast in moulds, with a conductive contact under each key.
+
+### Set the inserts
+![photo-inserts](Photo: an insert being set into a printed part with a soldering iron.){w=110 pdf}
+
+1. Heat the soldering iron to a temperature for PETG, about 230 °C.
+2. Put an insert on its hole and press it in slowly, straight down.
+  => The insert sits flush with the surface.
+  !! It tilts | Heat it again and straighten it before the plastic cools.
+
+!warning Hot parts. | The iron and the inserts burn. Let a part cool before you handle it.
+
+### Put the full case together
+![case-full-exploded](Render of the case parts apart, in the order they go together.){w=150 pdf}
+
+1. Set the inserts in all printed parts.
+2. Put the main board on the four M3 standoffs of the **Bottom Frame**.
+3. Lay the silicone mat and then the front panel board into the **Front Frame** from behind. Fix the board with four M2 x 4 screws.
+  => Every key moves freely and returns.
+4. Fit **Rail Left** and **Rail Right** after the panel.
+5. Put the **Front Frame** and the **Back Cover** onto the Bottom Frame from below.
+6. Connect the cables, see below.
+7. Put the **Top U** on last, from above, with M3 screws from the sides.
+
+| Cable | What it connects |
+|---|---|
+| 7 pin, 1.0 mm pitch, 150 mm | The link between the boards |
+| 20 way, 0.5 mm pitch, 120 mm, contacts on opposite sides | The display |
+| Two leads with 4.8 mm tabs | The POWER loop |
+
+![photo-assembly](Photo: the case half open with the boards and the cables in place.){w=130 pdf}
+
+!note Check before you close. | Connect the supply and press POWER with the Top U off. The display starts and every key answers. Do not touch the boards. The heatsink gets hot.
+
+### The standalone case
+A small flat black case with orange and white inlays, about 110 x 115 x 40 mm. Coming soon.
+
+![case-standalone-exploded](Render of the standalone case parts apart.){w=130 pdf}
+
+| Part | What |
+|---|---|
+| **Base** | Holds the main board on a centring pin |
+| **Front Plate** | The front, around the ports |
+| **Lid** | Closes the case with snap ridges |
+| Fasteners | Three countersunk M2 x 20 screws in M2 x 3.2 x 3 inserts |
+
+Print in PETG with a 0.4 mm nozzle and 0.2 mm layers, in black, orange and white.
+
+1. Set the inserts.
+2. Put the main board into the **Base** on the centring pin.
+3. Fit the **Front Plate**.
+4. Put the **Lid** on until the snap ridges hold.
+5. Fit the three M2 x 20 screws from below.
+
+### Fit these values on a V1.0 board
+!warning Power off. | Unplug USB-C, USB-B and 24 V before you solder.
+
+Build the main board from the V1.0 order files with these values.
+
+| Where | Fit | What it does |
+|---|---|---|
+| C39 | 1 nF instead of 100 pF | Voltage control loop |
+| Across R45 | Add 3.3 nF | Voltage control loop |
+| Across C36 and C37, on `VPRE` | Add a 91 µF electrolytic and two 22 µF ceramic capacitors | Steady pre-regulator output |
+| C43 | 100 pF instead of 47 pF | Pre-regulator tracking |
+| Across R58, from `VLDO` to `COS_ADJ` | Add 100 Ω, 100 Ω and 470 nF in series | Low noise in the Low range |
+| R55 | 100 kΩ instead of 10 kΩ | Low noise in the Low range |
+| Voltage amplifier minus input to C39 pad 2 | Add 47 pF | Low noise in the Low range |
+| Voltage amplifier minus input to `GND` | Add 3 kΩ and 47 nF in series | Low noise in the Low range |
+| From `CC_OUT` to `COS_ADJ` | Add a BAT54, anode at `CC_OUT`, and 100 Ω in series | Current limit with the noise parts fitted |
+| Q13 | Leave out | The current limit holds the current you set |
+| Q19 | AO3400A instead of 2N7002 | Drives the range switches |
+| R107 | 220 Ω instead of 220 kΩ | The Low range settles fast |
+| R108 | 4.7 kΩ instead of 470 kΩ | The Low range settles fast |
+| C101 | 100 nF instead of 47 nF | Comparator input filter |
+| R80, R81 | 0 Ω, fitted | USB 2.0 data lines |
+| Under the board at U13 | Heatsink | Cools the linear output stage |
+
+The voltage amplifier minus input is the end of R55 that is not on C39.
+
+With R107 and R108 fitted, tell the unit once: send the SCPI command `CURR:RANG:PART NEW`. The unit keeps the setting, also after a factory reset.

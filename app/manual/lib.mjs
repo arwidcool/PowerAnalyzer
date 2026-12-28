@@ -7,7 +7,7 @@
 //   - text                a bullet
 //   | a | b |             a table, the first row is its head.  "{cls}" on the line before: its class
 //   !note Title. | text   also !tip, !caution, !warning
-//   ![name](caption)      a picture of manual/img.  "{w=120}" at the end: printed width in mm
+//   ![name](caption)      a picture of manual/img.  "{w=120}" at the end: printed width in mm, "{pdf}" or "{w=120 pdf}": not in the guide
 //   %goal %before %result %see %syn   lines of a task.  "%ifnot" before a table: If it does not work
 //   %show id              the app's Show me button (guide only)
 //   %gen name             a part made from the code (gen.mjs)
@@ -20,7 +20,7 @@ export const here = path.dirname(fileURLToPath(import.meta.url));
 export const root = path.resolve(here, '..');
 export const imgDir = path.join(here, 'img');
 export const VERSION = JSON.parse(readFileSync(path.join(root, 'ui/package.json'), 'utf8')).version;
-export const DATE = '27 December 2026';
+export const DATE = '28 December 2026';
 
 export const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 export const attr = s => esc(s).replace(/"/g, '&quot;');
@@ -56,12 +56,19 @@ export const tbl = (head, rows, cls = '') => `<table class="${[cls, rows.length 
 let figN = 0, chapNum = '';
 export const resetFigures = n => { figN = 0; chapNum = String(n).replace(/^0/, ''); };
 export const meta = existsSync(path.join(imgDir, 'meta.json')) ? JSON.parse(readFileSync(path.join(imgDir, 'meta.json'), 'utf8')) : {};
+/** A picture's size: from the capture, else from the file (renders and photo places are not captured). */
+export function sizeOf(name) {
+  if (meta[name]) return meta[name];
+  const file = path.join(imgDir, name + '.png'); if (!existsSync(file)) return null;
+  const head = readFileSync(file); return { w: head.readUInt32BE(16), h: head.readUInt32BE(20) };
+}
 /** A picture. Printed at 0.2 mm a screen pixel up to the page, so its text stays readable. */
-export function fig(name, caption, w) {
-  const m = meta[name], label = `Figure ${chapNum ? chapNum + '.' : ''}${++figN}`;
+/** `pdf`: a large render or a photo place, printed only: the guide on the unit's card leaves it out. */
+export function fig(name, caption, w, pdf) {
+  const m = sizeOf(name), label = `Figure ${chapNum ? chapNum + '.' : ''}${++figN}`;
   if (!m || !existsSync(path.join(imgDir, name + '.png'))) throw new Error(`no picture "${name}": run manual/capture.mjs`);
   const mm = Math.min(174, w ?? Math.max(56, Math.round(m.w * 0.2)));
-  return `<figure style="max-width:${mm}mm"><img src="img/${name}.png" width="${m.w}" height="${m.h}" alt="${attr(strip(inline(caption)).slice(0, 155))}"><figcaption><span class="fn">${label}</span><span>${inline(caption)}</span></figcaption></figure>`;
+  return `<figure${pdf ? ' data-pdf' : ''} style="max-width:${mm}mm"><img src="img/${name}.png" width="${m.w}" height="${m.h}" alt="${attr(strip(inline(caption)).slice(0, 155))}"><figcaption><span class="fn">${label}</span><span>${inline(caption)}</span></figcaption></figure>`;
 }
 
 const cells = l => l.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map(c => inline(c.trim().replace(/\\\|/g, '|')));
@@ -96,8 +103,8 @@ function body(src, gen) {
     if (l.startsWith('#### ')) { h.push(`<h4>${inline(l.slice(5))}</h4>`); i++; continue; }
     if (l.startsWith('> ')) { para('lead', '', l.slice(2)); i++; continue; }
     if (l.startsWith('```')) { const c = []; i++; while (!L[i].startsWith('```')) c.push(L[i++]); i++; h.push(`<pre class="code">${esc(c.join('\n'))}</pre>`); continue; }
-    const pic = /^!\[([\w-]+)\]\((.+)\)(?:\{w=(\d+)\})?\s*$/.exec(l);
-    if (pic) { h.push(fig(pic[1], pic[2], pic[3] ? +pic[3] : undefined)); i++; continue; }
+    const pic = /^!\[([\w-]+)\]\((.+)\)(?:\{(?:w=(\d+))? ?(pdf)?\})?\s*$/.exec(l);
+    if (pic) { h.push(fig(pic[1], pic[2], pic[3] ? +pic[3] : undefined, !!pic[4])); i++; continue; }
     const adm = /^!(note|tip|caution|warning) (?:(.+?) \| )?(.+)$/.exec(l);
     if (adm) { h.push(`<div class="adm ${adm[1]}"><span class="sig">${adm[1]}</span>${adm[2] ? `<span class="t">${inline(adm[2])}</span> ` : ''}${inline(adm[3])}</div>`); i++; continue; }
     const cls = /^\{([\w -]+)\}$/.exec(l);

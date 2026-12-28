@@ -61,7 +61,7 @@ export const FAULTS = [
   [39, 'ADC link', 1, 'The converter did not answer', 'Restart the unit'],
   [52, 'Clock lost', 1, 'The clock of the main board stopped', 'Restart the unit'],
   [32, 'Main core lost', 1, 'The measuring part of the unit stopped', 'Restart the unit'],
-  [56, 'Disturbed reading', 0, 'An inner supply is not steady. The Low range reads wrong', 'Off with POWER, wait 5 s, on'],
+  [56, 'Disturbed reading', 0, 'An inner supply is not steady. The Low range reads wrong', 'Off with POWER, wait 30 s, on'],
   [34, 'Self-test', 0, 'Two ways to measure the output do not agree', 'Take everything off the output and restart'],
   [37, 'Display core lost', 0, 'The display stopped. The unit measures on', 'Restart the unit'],
   [38, 'Fonts', 0, 'The card is missing or cannot be read', 'Switch off, put the card in, switch on'],
@@ -74,7 +74,7 @@ export const FAULTS = [
   [48, 'USB', 0, 'The USB port failed', 'Use the network. Restart the unit'],
   [49, 'USB link', 0, 'The fast USB link did not start', 'Another cable or port'],
   [50, 'Front panel', 0, 'The keys and the lights do not answer', 'Restart the unit'],
-  [51, 'Trigger port', 0, 'Edges at the trigger socket came too fast', 'Slower edges'],
+  [51, 'Trigger port', 0, 'Edges at the trigger terminal came too fast', 'Slower edges'],
   [53, 'Ethernet', 0, 'The network part stopped', 'Restart the unit'],
   [55, 'Front panel update', 0, 'The update of the front panel was cut off', 'Start the update again. The panel waits for it'],
   [57, 'Logic port', 0, 'Samples of the logic lines were missed', 'Nothing, if it is once'],
@@ -105,7 +105,7 @@ const MSG = {
   ],
   seq: [
     ['Repeat start-up is running.', 'One plan at a time', 'Stop it'], ['Already recording. The steps go into it.', 'No recordings of their own', ''], ['Stay on refused', 'The unit did not keep the output on', 'Set the voltage by hand'], ['No voltage in the data.', 'The file has no voltage column', 'Time and voltage, two columns'], ['Import failed', 'The file could not be read', 'The reason is behind it'],
-    ['Pack is over 15 V.', 'Too many cells in series', 'Fewer cells'], ['Curve read.', 'Your battery curve is ready', ''], ['Saving stopped after 10.', 'A check failed very often', 'Look at the first ones'], ['No sound. Click the page once.', 'The browser allows sound after a click', ''], ['Set the port to Out.', 'The trigger socket is off', '**Direction**, **Out**'],
+    ['Pack is over 15 V.', 'Too many cells in series', 'Fewer cells'], ['Curve read.', 'Your battery curve is ready', ''], ['Saving stopped after 10.', 'A check failed very often', 'Look at the first ones'], ['No sound. Click the page once.', 'The browser allows sound after a click', ''], ['Set the port to Out.', 'The trigger terminal is off', '**Direction**, **Out**'],
     ['Settings imported. Output is off.', 'Done', 'Check them, then switch on'], ['Not a settings file.', 'Another kind of file', ''], ['Newer settings file. Update the app.', 'From a newer app', ''], ['The unit has no ...', 'A setting this unit does not know was left out', ''],
   ],
   math: [
@@ -131,7 +131,7 @@ export const SCPI = {
   measure: [
     ['MEASure[:SCALar][:ALL]', '?', '', 'Voltage, current and power, each the mean of the aperture'], ['MEASure[:SCALar]:VOLTage[:DC]', '?', '', 'Voltage'], ['MEASure[:SCALar]:CURRent[:DC]', '?', '', 'Current'], ['MEASure[:SCALar]:POWer[:DC]', '?', '', 'Power'], ['READ[:ALL]', '?', '', 'As MEAS'], ['[SENSe]:APERture', '!?', '10 µs to 100 ms', 'Time of one measurement. Starts at 10 ms'],
     ['[SENSe]:CURRent[:DC]:RANGe[:UPPer]', '!?', 'A current', 'Keeps the range that fits it'], ['[SENSe]:CURRent[:DC]:RANGe:AUTO', '!?', 'ON, OFF', 'The unit picks the range'], ['[SENSe]:CURRent[:DC]:RANGe:LOW', '!?', '200 to 450 µA', 'Where Low ends'], ['[SENSe]:CURRent[:DC]:RANGe:MID', '!?', '20 to 50 mA', 'Where Mid ends'], ['[SENSe]:CURRent[:DC]:RANGe:STATe', '?', '', '0 fits, 1 over a fixed range, 2 left Low for High, 3 left Mid for High'], ['[SENSe]:CURRent[:DC]:RANGe:TIME', '?', '', 'Longest range change since the start'],
-    ['[SENSe]:CURRent[:DC]:RANGe:MODE', '!?', 'SOFT', 'For older programs. One value'], ['[SENSe]:CURRent[:DC]:RANGe:PARTs', '!?', 'OLD, NEW', 'For service'], ['[SENSe]:CURRent[:DC]:HIDE', '!?', '0 to 1 s', 'No current is given for this time after a change of voltage'],
+    ['[SENSe]:CURRent[:DC]:RANGe:MODE', '!?', 'SOFT', 'For older programs. One value'], ['[SENSe]:CURRent[:DC]:RANGe:PARTs', '!?', 'OLD, NEW', 'Range gate resistors fitted: OLD as in the V1.0 files, NEW 220 ohm and 4.7 kohm'], ['[SENSe]:CURRent[:DC]:HIDE', '!?', '0 to 1 s', 'No current is given for this time after a change of voltage'],
     ['ACQuire[:STATe]', '!?', 'ON, OFF', 'Sampling'], ['ACQuire:SRATe', '?', '', 'Current values a second'], ['ACQuire:PORT', '?', '', 'Port of the samples'],
   ],
   protect: [
@@ -148,8 +148,9 @@ export const SCPI = {
     ['[SOURce]:SEQuence', '?', '', 'State, step and repeat'], ['[SOURce]:SEQuence:CLEar', '!', '', 'Removes all steps'], ['[SOURce]:SEQuence:ADD', '!?', 'shape, V, A, ramp s, hold s, stop A', 'Adds a step. Shapes: STEP, RAMP, HOLD, SIN, SQU'], ['[SOURce]:SEQuence:REPeat', '!?', '1 to 10000', 'Repeats'], ['[SOURce]:SEQuence:STATe', '!?', 'ON, OFF', 'Runs it'],
   ],
   trig: [
-    ['TRIGger:PORT', '!?', 'OFF, IN, OUT', 'Direction of the trigger socket'], ['TRIGger:EDGE', '!?', 'RISE, FALL', 'Edge for IN'], ['TRIGger:PULSe', '!?', 'delay s, width s', 'Sets the pulse. Without values: sends one'],
-    ['DIGital:ENABle', '!?', 'ON, OFF', 'Logic port'], ['DIGital:LEVel', '?', '', 'The eight levels as one number'], ['DIGital:STATe', '?', '', 'What each line is'], ['DIGital:LISTen', '!?', 'OFF, UART, I2C, SPI', 'Reads the lines as a bus'], ['DIGital:DIRection', '!?', '', 'Not in this firmware'], ['DIGital:OUTPut', '!?', '', 'Not in this firmware'],
+    ['TRIGger:PORT', '!?', 'OFF, IN, OUT', 'Direction of the trigger terminal'], ['TRIGger:EDGE', '!?', 'RISE, FALL', 'Edge for IN'], ['TRIGger:PULSe', '!?', 'delay s, width s', 'Sets the pulse. Without values: sends one'],
+    ['TRIGger:ACTion', '!?', 'NONE, ON, OFF, SEQuence', 'What the unit does on a pulse in'], ['TRIGger:WHEN', '!?', 'BUS, ON, OFF, LIMit, STEP, FAULt', 'What sends a pulse out. BUS: only *TRG and the app'], ['TRIGger:EVENt', '?', '', 'Pulses in: run, count, then their times, newest first'],
+    ['DIGital:ENABle', '!?', 'ON, OFF', 'Logic port'], ['DIGital:LEVel', '?', '', 'The eight levels as one number'], ['DIGital:STATe', '?', '', 'What each line is'], ['DIGital:LISTen', '!?', 'OFF, UART, I2C, SPI', 'Reads the lines as a bus'], ['DIGital:DIRection', '!?', '', 'For lines that drive. These lines are inputs'], ['DIGital:OUTPut', '!?', '', 'For lines that drive. These lines are inputs'],
   ],
   system: [
     ['SYSTem:ERRor[:NEXT]', '?', '', 'The oldest error'], ['SYSTem:ERRor:COUNt', '?', '', 'How many wait'], ['SYSTem:ERRor:ALL', '?', '', 'All of them'], ['SYSTem:VERSion', '?', '', 'SCPI version'], ['SYSTem:CAPability', '?', '', 'What this firmware can do'], ['SYSTem:HARDware', '?', '', 'Start checks, input voltage, charge pump'], ['SYSTem:POWer:SOURce', '?', '', 'USB-C or DC, and its voltage'],

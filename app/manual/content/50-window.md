@@ -90,7 +90,7 @@ Right-click the readout for its unit and its settings.
 |---|---|
 | **Auto** | The unit picks the range, [[A]] |
 | **Low** | Keeps the Low range, for up to 400 µA |
-| **Mid** | Keeps the Mid range, for up to 40 mA |
+| **Mid** | Keeps the Mid range, for up to 20 mA. The end can be set to 50 mA |
 | **High** | Keeps the High range, for up to 3 A |
 | **Input** | The supply of the unit, USB-C or DC input |
 
@@ -185,6 +185,10 @@ While it records the bar shows the time and the size so far.
 | **Averaging** | What a point is: every sample, the mean, or lowest and highest |
 | **Window** | How much time the plot shows |
 | **Type any length** | `350 ms`, `45 s`, `3 min`, `2 h` |
+
+![rangestrip](The range strip under the plot: the unit goes from Low to High and Mid for one pulse, and back.){w=130}
+
+![zoom-lines](Zoomed to 0.25 ms. Each sample is drawn, joined by a fine line.){w=130 pdf}
 
 ### The tracks
 | Track | Shows |
@@ -289,6 +293,8 @@ The strip under the plot shows everything that is held. The orange frame is what
 | **Go to** | In a recording: the time from its start |
 
 ### Bars over the plot
+![faultbar](A red bar after an over-voltage trip, with Show the moment, Show faults and Clear fault.){w=150 pdf}
+
 | Bar | What it says |
 |---|---|
 | **Fault** | What tripped, with **Show the moment**, **Show faults** and **Clear fault** |
@@ -344,7 +350,6 @@ Each is explained in <<settings#Protection>>.
 | **New device** | Another device with limits of its own |
 
 ### Statistics
-![left-stats](Statistics: the current of the whole time, with its lowest and highest.){w=64}
 
 | Item | Shows |
 |---|---|
@@ -356,6 +361,8 @@ Each is explained in <<settings#Protection>>.
 | **Charge** | Current added up |
 | **Energy** | Power added up |
 | **Copy** | All of it as text |
+
+![left-port](The tab Port: In, Off or Out.){w=52}
 
 ### Trigger
 The short form of the **Trigger** tab at the bottom.
@@ -369,7 +376,7 @@ The short form of the **Trigger** tab at the bottom.
 | **Logic lines** | High and low of each line now |
 
 ### Port
-The trigger socket of the unit. It takes a pulse from another instrument, or sends one. The unit times a pulse in to the sample.
+The trigger terminal of the unit. It takes a pulse from another instrument, or sends one. The unit times a pulse in to the sample.
 | Item | Does |
 |---|---|
 | **In**, **Off**, **Out** | Direction of the port |
@@ -703,9 +710,6 @@ With **Listen** off, the lines are read ten times a second. With a bus chosen th
 
 One row for each group of bytes with its time. Click it to go there in the plot.
 
-### Send
-Sending on the lines needs a firmware that can drive them. The view **Send** and the direction of the lines show only then. With the firmware this manual was written for, the lines are inputs.
-
 @@ log | Log tabs | Log | reference
 > The group **Log** in the bottom panel: what happened, and what the unit is.
 
@@ -720,12 +724,16 @@ Every event with its time, newest first. Click a line to go there.
 | **Faults** | Faults |
 
 ### Faults
+![faults-tab](The Faults tab: faults of this session, and those the unit kept.){w=130 pdf}
+
 Faults of the unit, also from before the last start. A row has the time, the code, the words and what was measured. **Copy** takes the list along, **Clear all** clears what is not live any more. All codes are in <<faults>>.
 
 ### Activity
 Every message the app has shown, with its time.
 
 ### Hardware
+![hardware-tab](The Hardware tab with what is switched on inside the unit.){w=130 pdf}
+
 | Item | Shows or does |
 |---|---|
 | **Numbered states** | What is switched on inside the unit now. Green is on |
@@ -744,6 +752,8 @@ Every message the app has shown, with its time.
 | **Range now** | The range in use |
 
 ### Console
+![console-tab](The Console tab: SCPI lines, and the agent access.){w=130 pdf}
+
 | Item | Does |
 |---|---|
 | **SCPI** | Type a command, [[Enter]] sends it. [[Up]] brings the last one back |
@@ -758,6 +768,10 @@ The commands are in <<scpi>>.
 > The bottom line says whether what you see is complete.
 
 ### Status bar
+![statusbar-a](The left half of the status bar.){w=160}
+
+![statusbar-b](The right half.){w=160}
+
 | Item | Shows |
 |---|---|
 | **Link** | How the unit is connected: Ethernet, Web, Demo or None. **view only**: this window changes nothing |
@@ -808,6 +822,8 @@ Short messages come up for a few seconds. Point at one to keep it. Click to clos
 | **Save as** | Keeps what you have now under a name |
 | **Rename** | Another name, 24 letters at most |
 | **Delete** | Removes your own one |
+
+![layout-sleep](The Sleep current layout: statistics, histogram and pulses around the plot.){w=150 pdf}
 
 ### Arrange
 ![arrange](Arranging: every section has a handle.)

@@ -3,19 +3,57 @@
 
 ### Connectors
 {tight}
-| Connector | For |
-|---|---|
-| **USB-C** | Power. A charger with 21 or 20 V at 3 A |
-| **DC input** | Power, 24 V |
-| **Output posts** | Plus and minus of the device |
-| **Sense** | Two wires that measure the voltage at the device |
-| **Network** | RJ45, 10 or 100 Mbit |
-| **USB-B** | Data to a computer |
-| **Trigger** | SMA. Sends a pulse at a trigger |
-| **Logic port** | Eight inputs D0 to D7, ground, and VCC_EXT for the supply of your logic |
-| **Card** | microSD, FAT32, inside the unit. It holds the web app and the fonts |
+| Connector | What it is | For |
+|---|---|---|
+| **Output posts** | Red plus and black minus, 4 mm | Your device |
+| **Sense** | 2 poles, lever terminal | Two wires that measure the voltage at the device |
+| **Logic port** | 2 x 5 pins, 2.54 mm | Eight inputs D0 to D7, ground and VCC_EXT |
+| **Trigger** | 2 poles, lever terminal | A pulse in or out |
+| **Network** | RJ45, 10 or 100 Mbit | The app and programs |
+| **USB-B** | USB 3.0, also USB 2.0 | Data to a computer |
+| **USB-C** | Power only, no data | A USB-C PD charger |
+| **DC input** | 2 poles, screw terminal inside the case. No barrel jack | 24 V |
+| **Card** | microSD, FAT32, inside the unit | The web app and the fonts |
 
-!caution One source only. | Do not connect another supply to the output posts while the output is on. The unit gives current. It cannot take any.
+For the lever terminals, press the orange lever, push the wire in and let go. Wire of 26 to 20 AWG fits.
+
+### Where they are
+![ports-full](Render of the full instrument, with what is where on the front and left side.){w=170 pdf}
+
+| Side of the case | From left or front | Connectors |
+|---|---|---|
+| **Front edge** | Left to right | Trigger, logic port, sense, black post, red post |
+| **Left side** | Front to rear | Card (inside), network, USB-B, USB-C |
+| **Inside** | Rear edge of the board | DC input, reached with the case open |
+
+The rear of the full case has vents and an opening for a mains module. The standalone has the same front and left side, and takes USB-C only.
+
+![case-full-back](Render of the rear and left side.){w=130 pdf}
+
+### Logic port pins
+Check the printing on the board for pin 1.
+
+| Pin | Signal | UART, I2C or SPI |
+|---|---|---|
+| 1 | D6 | UART TX |
+| 2 | D7 | UART RX |
+| 3 | D0 | SPI CS |
+| 4 | D1 | SPI SCK |
+| 5 | D2 | SPI MISO |
+| 6 | D3 | SPI MOSI |
+| 7 | D4 | I2C SDA |
+| 8 | D5 | I2C SCL |
+| 9 | GND | |
+| 10 | VCC_EXT | 3.3 to 5.5 V from your board |
+
+### Sense, trigger and DC input
+| Terminal | Pin 1 | Pin 2 |
+|---|---|---|
+| **Sense** | SENSE- | SENSE+ |
+| **Trigger** | Ground | Signal. In: 3.3 V logic. Out: 3.3 V through 220 Ω |
+| **DC input** | Plus, through a fuse | Minus |
+
+!caution One source only. | Do not connect another supply to the output posts. The unit gives current. It cannot take any.
 
 ### The POWER light
 {tight}
@@ -31,9 +69,6 @@
 
 ### Switch it on and off
 Press POWER to switch on. Press it again to switch off: the output goes off first, the settings are saved, then the unit switches off, about 3 s later.
-
-### The card
-The card holds the page you open in the browser. Leave it in. Without it the unit measures as always, also from the desktop app, Python and SCPI, but serves no page.
 
 @@ panel | The display and keys | Display | reference
 > The unit works without a computer. The display has five main pages and five setup pages.
@@ -66,15 +101,17 @@ Hold the knob for 1.5 s and the output goes off, on any page.
 
 With the knob, each push goes one digit finer.
 
+![panel-setv](Typing a voltage. The field has an orange frame until ENTER takes the value.){w=84}
+
 ### Home
 | Item | Shows |
 |---|---|
-| **Top line** | Output, CV or CC, temperature, supply |
+| **Top line** | Output, CV or CC, link, temperature, supply |
 | **VOLTAGE** | Measured, and **SET** |
 | **CURRENT** | Measured, and **LIMIT** |
 | **POWER** | Now |
 | **ENERGY** | Since the last reset, with its time |
-| **ZERO** | Zeroes the current. Asks **Quick** or **Full** with the output off |
+| **ZERO** | Press: quick zero. Hold 2 s: full zero, with the output off |
 | **REC** | A recording runs in the app |
 | **BATT** | A simulated battery runs |
 
@@ -95,6 +132,8 @@ With the knob, each push goes one digit finer.
 **SHOW** chooses current, voltage or power. **TIME** chooses the time, the whole run or **A to B**. **RESET** starts again.
 
 ### LOG
+![panel-log](The event log with a trip and its clearing.){w=84}
+
 Events with their time. **FILTER** shows all or only faults. **CLEAR** empties it. **TOP** goes to the newest.
 
 ### SETUP
@@ -106,7 +145,26 @@ Events with their time. **FILTER** shows all or only faults. **CLEAR** empties i
 | **I/O** | The logic lines and a trigger on one of them |
 | **SYSTEM** | Measurement, display, front panel, network, system |
 
-![panel-output](Setup, page OUTPUT.){w=96}
+![panel-output](Setup, page OUTPUT. Turn the knob to move, push to open.){w=84}
+
+#### SEQ
+![panel-seq](Setup, page SEQ: the steps and their shape.){w=84}
+
+**RUN** plays the steps, **ADD STEP** adds one.
+
+#### LIMITS
+![panel-limits](Setup, page LIMITS: the trips and ceilings.){w=84}
+
+#### I/O
+![panel-io](Setup, page I/O: the eight lines and a trigger on one of them.){w=84}
+
+**ARM** waits for the edge on the chosen line. **LOGIC** turns the port on and off.
+
+#### SYSTEM
+![panel-system](Setup, page SYSTEM.){w=84}
+
+#### Battery running
+![panel-batt](A simulated battery runs: STOP, PAUSE and Set charge.){w=84}
 
 The rows have the same names as in the app, so <<settings>> explains them. Only the display has these:
 | Row | Does |
@@ -126,69 +184,109 @@ The rows have the same names as in the app, so <<settings>> explains them. Only 
 | *"Stop the sequence first"* | STOP on the page SEQ |
 | *"Busy, try again"* | Another program changed something. Try once more |
 | *"Weak charger. Use 20 V 3 A."* | Use another charger |
-| *"Disturbed. Restart the unit."* | Off with POWER, wait 5 s, on |
+| *"Disturbed. Restart the unit."* | Off with POWER, wait 30 s, on |
 | *"Set the trigger port to Out"* | On the page Front panel |
 | *"No SD card"* | Put the card in, open the battery page again |
 | *"No batteries on the card"* | Update the web app |
 | *"Battery file is damaged"* | Update the web app |
 
 @@ specs | Specifications | Specifications | reference
-> What the unit does, from its settings and its design. Figures marked measured come from tests on one unit and are not a promise for every unit.
+> What the unit does, with the conditions of each figure. Figures are typical measurements, not guaranteed limits. Figures at 3 A are for a 24 V DC supply.
 
 ### Output
-| | |
-|---|---|
-| **Voltage** | 0 to 15 V, in steps of 238 µV |
-| **Current** | up to 3 A, limit in steps of 839 µA |
-| **Direction** | Source only |
-| **Modes** | Constant voltage, constant current, sequence, simulated battery |
-| **Own capacitor** | 44 µF |
-| **At low voltage** | The current is limited so that the output stage takes 5 W at most |
+| Figure | Value | Conditions |
+|---|---|---|
+| **Voltage** | 0 to 15 V | Up to 15.2 V, room for the drop in the leads |
+| **Voltage step** | 238 µV | |
+| **Set voltage** | Within 1 mV | 1 to 12 V, nothing connected, settled |
+| **Current** | Up to 3 A | 24 V DC supply |
+| **Current limit step** | 839 µA | |
+| **Current limit** | Within 0.5 mA of the set value | 10 mA to 2 A, 1.5 to 12 V |
+| **Power in the output stage** | 5 W at most, settable 1 to 5 W | Limits the current under 3.5 V |
+| **Direction** | Source only | |
+| **Modes** | Constant voltage, constant current, sequence, simulated battery | |
+| **Fall** | 9 to 3.3 V in about 52 ms | Nothing connected |
+| **Load step dip** | 10 mV | 3.3 V, 0.3 A step |
+| **Load step dip** | 16 mV | 5 V, 1 A step |
+| **Load step dip** | 35 mV | 12 V, 1 A step |
+| **Drop at the posts** | 29 to 30 mV | 2.9 A, without sense wires |
+| **Ripple** | Under 6 mV peak to peak | 1 to 15 V, 0 to 2.9 A |
+| **Own capacitor** | 44 µF | |
 
 ### Measurement
-| | |
+| Figure | Value |
 |---|---|
-| **Current ranges** | 400 µA, 40 mA, 3 A |
-| **Range ends** | Low 200 to 450 µA, Mid 20 to 50 mA |
-| **Current samples** | 400,000 a second, each the mean of two |
-| **Voltage samples** | 200,000 a second |
 | **Converter** | 16 bit |
-| **Remote sense** | Two wires |
+| **Current points** | 400,000 a second, each the mean of two conversions |
+| **Voltage points** | 200,000 a second |
+| **Range change** | Typically under 15 µs to a coarser range. A finer range is used once the reading is steady |
+| **After a load goes** | The Low reading is within 10 % after 0.1 to 1.7 ms |
+| **After a step down in voltage** | Low can take some hundred milliseconds to come back |
+| **Output at a range change** | Moves by some millivolts, about 17 mV for under 0.5 ms with 10 mA pulses |
+| **Zero** | At every start, then every 30 min while the output is off |
 
-### Measured on one unit
-| What | Conditions | Result |
+| Range | Shunt | Up to | Ends can be set | Voltage lost at the end | One step |
+|---|---|---|---|---|---|
+| **Low** | 200 Ω | 400 µA | 200 to 450 µA | 80 mV | 9.5 nA |
+| **Mid** | 2 Ω | 20 mA | 20 to 50 mA | 40 mV | 954 nA |
+| **High** | 20 mΩ | 3 A | | 60 mV | 95 µA |
+
+The voltage is regulated after the shunts, so the loss in them does not reach the device.
+
+### Noise
+24 V DC supply, rms, nothing connected, 8.25 V in the Low range.
+
+| Points a second | Low | Mid | High |
+|---|---|---|---|
+| 400,000 | 1.0 µA | 29 µA | 1.75 mA |
+| 100,000 | 0.93 µA | 23 µA | 0.73 mA |
+| 10,000 | 0.90 µA | 7.3 µA | 180 µA |
+| 1,000 | 0.69 µA | 1.0 µA | 56 µA |
+| 100 | 0.33 µA | 0.30 µA | 16 µA |
+| 10 | 35 nA | 60 to 90 nA | 3.5 to 6.2 µA |
+
+The unit resolves about 0.1 µA at 10 readings a second. Noise in the Low range grows with the set voltage.
+
+### Accuracy
+After calibration, against a 6.5 digit multimeter.
+
+| Range | Result | Conditions |
 |---|---|---|
-| Noise of the current, Low | 5 V, all samples, rms | 0.7 µA |
-| Noise of the current, Mid | 5 V, all samples, rms | 33 µA |
-| Noise of the current, High | 5 V, all samples, rms | 2.5 mA |
-| Set voltage | 1 to 4 V, settled, nothing connected, by the unit's own meter | within 0.3 mV |
+| **Low** | Within 0.06 µA | 129 to 302 µA |
+| **Mid** | Within 0.7 µA | 1.5 to 5.5 mA |
+| **Mid** | Within 50 µA | Up to 20 mA |
+| **High** | Within 0.5 mA | Up to 1.5 A |
+| **High** | Within 1.5 mA | 2.5 A at 14.7 V |
+| **Voltage reading** | Within 0.5 mV | 0.4 to 14.5 V |
 
-Noise falls with the mean: over 100 ms, 40,000 samples go into one reading.
+Zero with nothing connected, after the unit has zeroed: Low within 40 nA from 1 to 5 V, Mid about 1 to 2 µA, High within about 50 µA.
 
 ### Protection
-| | |
+| Figure | Value |
 |---|---|
 | **Over-voltage trip** | 0.1 to 16 V |
-| **Over-current trip** | 1 mA to 3.3 A, delay 0 to 1 s |
-| **Short guard** | On, Off |
-| **Supply** | Output off under 17 V |
+| **Over-current trip** | 1 mA to 3.3 A, delay 0 to 1 s, 5 ms at first |
+| **At the limit** | Hold current, fold back to 100 mA under about 1 V with a try each second, or turn off after 1 ms to 10 s |
+| **Discharge** | 94 Ω across the output, 1 to 10 s, stops under 0.5 V |
 | **Start** | The output is always off |
 
 ### Trigger, sequence and logic
-| | |
+| Figure | Value |
 |---|---|
-| **Trigger pulse** | Delay 0 to 100 ms, width 3 µs to 100 ms |
+| **Trigger pulse out** | Delay 0 to 100 ms, width 3 µs to 100 ms |
+| **Trigger terminal** | 2-pole. In up to 10.8 V either way. Out 3.3 V through 220 Ω |
 | **Sequence** | 256 steps, from 250 µs, 10,000 repeats |
-| **Sine and square** | Period from 1 ms |
 | **Logic lines** | 8 inputs, 3.3 to 5.5 V on VCC_EXT |
 
 ### Connections
-| | |
+| Figure | Value |
 |---|---|
-| **Supply** | USB-C 21 or 20 V at 3 A, or 24 V |
-| **Network** | 100 Mbit Ethernet, DHCP or fixed address |
+| **Supply** | USB-C PD 20 or 21 V at 3 A or more, or 24 V DC |
+| **USB** | USB-B 3.0, 5 Gbit/s, or 480 Mbit/s on a USB 2.0 port |
+| **Network** | 10 or 100 Mbit Ethernet, DHCP or fixed address |
 | **Protocols** | HTTP, SCPI, HiSLIP, raw samples |
-| **Display** | 480 x 320, 22 keys, POWER, knob |
+| **Display** | 3.5", 480 x 320, 22 keys, POWER, knob. Full instrument only |
+| **Card** | microSD, FAT32, inside |
 
 ### What the app needs
 A current version of Chrome, Edge, Firefox or Safari. A large screen for the full window, or a phone.

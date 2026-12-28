@@ -12,6 +12,8 @@
 1. Press **Set** over the voltage, type a value and press **Set**.
   => The new value is beside **Set**. With the output on, the voltage readout follows.
 2. For a small change, drag the slider under the voltage, or drag the voltage line in the plot.
+![tf-set](**Set** over the voltage and **Limit** over the current.){w=110 pdf}
+
 %result The value stays when the output is off and is used at the next **Output on**.
 %ifnot
 | **Set** does not take the value | It is over 15 V or over the **Max voltage** of the device in **Unit** |
@@ -36,16 +38,18 @@
 2. Under **At the limit**, choose one of three, then press **Save**.
 | Choice | What the unit does | Good for |
 |---|---|---|
-| **Hold current** | Holds the limit and lets the voltage fall | Charging, slow starts |
+| **Hold current** | Holds the limit and lets the voltage fall | Slow starts, large capacitors |
 | **Fold back** | When the voltage falls under about 1 V, lowers the current to 100 mA and tries again each second | Wiring that may short |
 | **Turn off** | Switches the output off after the set time, 1 ms to 10 s | Devices that must not run half-powered |
-%result The current readout says **LIMIT**, and on the unit **FOLD AT** or **OFF AT**.
+%result At the limit the box under the output button says **CC**. On the unit the field beside the current is **LIMIT**, **FOLD AT** or **OFF AT**.
 %see <<settings#Output>>
 
 ### Correct for the drop in the leads
 %syn remote sense, 4-wire, Kelvin, cable drop, voltage at the device
 %goal Hold the voltage at the device, not at the posts.
 %before The output is off. You need two thin wires to the sense connector.
+![photo-sense](Photo: the sense wires at the device, beside the two supply wires.){w=110 pdf}
+
 1. Connect the sense wires to plus and minus at the device itself.
 2. Turn on **Remote sense** in the left pane, tab **Output**.
 3. Turn the output on.
@@ -57,13 +61,14 @@
 %syn device under test, protect, max voltage, absolute maximum
 %goal Make a wrong entry harmless.
 1. Open **Unit** in the left pane.
-2. Under **Device under test**, type a name, a **Max voltage** and a **Max current**.
+2. Type a name, a **Max voltage** and a **Max current**.
 %result A higher value is refused: *"5.000 V is above this device's 3.600 V limit."* If the unit was already set higher, a card offers **Use safe values**.
 %see <<left#Unit>>
 
 ### Empty the device before the next start
 %syn discharge, bleed, residual voltage, power cycle
 %goal Pull the output to 0 V, so the next start is a clean one.
+!warning No batteries. | Never discharge with a battery on the posts.
 1. Turn the output off.
 2. Press **Discharge now** in the left pane, tab **Output**.
 3. To do it at every switch-off, turn on **Auto discharge**.
@@ -88,7 +93,7 @@
 %result The relay opens.
 
 @@ do-measure | Measure current | Measure | howto
-> Get a figure you can trust, from nanoamperes to amperes.
+> Get a figure you can trust, from microamperes to amperes.
 
 ### Measure sleep current
 %syn standby, quiescent, idle current, leakage, microamps, nanoamps
@@ -120,6 +125,8 @@
 %goal Stop the unit from changing ranges.
 1. Press **LOW**, **MID** or **HIGH** under **Range**.
 2. Press **Auto** to give the choice back.
+![hm-range](The ranges, with **Auto** and **Zero**.){w=80 pdf}
+
 %result The range stays, also in a recording.
 %ifnot
 | *"Range Low changed to High: over 0.25 A."* | The unit protects its small range. Fix **HIGH** for this load |
@@ -160,6 +167,8 @@
 %goal Save every sample for a number of seconds.
 1. Choose **Timed**, type the time and leave **400 kSPS**.
 2. Press **Record**, or [[F5]].
+![tr-rec](The record controls at the top right.){w=66 pdf}
+
 %result A tab of its own when the time is over. In the web app the file goes to your downloads.
 
 ### Record until you stop it
@@ -225,6 +234,8 @@
 2. Open **Battery** in the right pane and type the **Capacity**.
 3. Set **Self discharge** and **Margin** for a careful figure.
 4. For a voltage that falls, choose the chemistry under **Voltage curve**.
+![right-battery](Battery, in the right pane.){w=52}
+
 %result **Battery life** in hours, days or years.
 %ifnot
 | It says nothing | No pulses are found. Type the two states by hand in **Active/Sleep** |
@@ -284,6 +295,8 @@
 1. Choose {Capture > Sequence editor}.
 2. Press **Add step** for each part and set shape, voltage and time.
 3. Press **Run sequence**.
+![ha-menu](The Capture menu has the sequence, the sweep and repeat start-up.){w=46 pdf}
+
 %result The unit times it, down to 250 µs a step. The output goes off at the end unless you chose **Stay on**.
 %see <<sequence>>
 
@@ -308,6 +321,7 @@
 ### Run from a simulated battery
 %syn battery emulator, empty battery, brown-out
 %goal See how a device behaves as its battery empties.
+%before No real battery is connected. The output of the unit plays the battery.
 1. Press **Set** over the voltage and choose **Battery**.
 2. Pick a chemistry, cells and the charge to start from.
 3. Press **Start battery**.
@@ -338,6 +352,8 @@
 %goal The right panels for a job in one click.
 1. Open the layout list at the top right, beside **Layout**.
 2. Choose **Bench**, **Sleep current**, **Battery** or **Logic**.
+![hw-layout](The layout list and **Layout**, at the top right.){w=100 pdf}
+
 %result **Default** brings your own back.
 
 ### Move panels and tabs

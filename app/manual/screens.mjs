@@ -12,7 +12,16 @@ export const dock = (page, t) => page.evaluate(t => window.__m.arrange.reveal(t)
 export async function tap(page, text, root = 'body', sel = 'button,[role=tab],[role=menuitem],.dd') {
   return page.evaluate((text, root, sel) => { const e = [...document.querySelectorAll(root)].flatMap(r => [...r.querySelectorAll(sel)]).find(b => b.textContent.trim() === text || b.title === text || b.getAttribute('aria-label') === text); e?.click(); return !!e; }, text, root, sel);
 }
-export const outputOn = page => page.evaluate(() => window.__m.unit.sendAll(['CURR:LIM 0.5', 'VOLT 3.3', 'OUTP ON']));
+/** The demo as the unit comes: MID to 20 mA, zeroed with the output off (the Zero button), then 3.3 V on. */
+export async function outputOn(page) {
+  await page.evaluate(() => window.__m.unit.sendAll(['OUTP OFF', 'CURR:RANG:MID 0.02', 'CURR:LIM 0.5', 'VOLT 3.3'])); await sleep(4000);
+  await run(page, 'unit.zero'); await sleep(2000);
+  await page.waitForFunction(() => /Zero\s*Zeroed/.test(document.querySelector('.status')?.textContent ?? 'Zero Zeroed'), { timeout: 20000, polling: 500 });
+  await page.evaluate(() => window.__m.unit.sendAll(['OUTP ON'])); await sleep(2500);
+  // statistics and totals from now, not from the zeroing
+  await page.evaluate(() => { for (const b of document.querySelectorAll('button[title="Reset average"], button[title="Reset min and max"]')) b.click(); });
+  await run(page, 'edit.resetTotals');
+}
 /** A recording of `s` seconds, open in a tab of its own. */
 export async function record(page, s = 4) {
   await page.evaluate(async s => { const r = window.__m.rec; r.recMode.value = 'timed'; r.recLength.value = s; }, s);

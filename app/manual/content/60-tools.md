@@ -107,7 +107,7 @@ A point where the current reached the limit is marked. The voltage there is what
 Click a run to open its samples as a recording.
 
 @@ battrun | Simulated battery | Battery mode | reference
-> The output behaves like a battery that empties: the voltage follows the charge drawn, and dips when the current rises. Press **Set** over the voltage and choose **Battery**.
+> The output behaves like a battery that empties: the voltage follows the charge drawn, and dips when the current rises. No real battery is connected. Press **Set** over the voltage and choose **Battery**.
 
 ![battery-pick](Choosing a battery in the voltage window.){w=100}
 
@@ -339,6 +339,8 @@ Compares the unit with a better meter. Only for a meter you trust more than the 
 
 ### Updates
 {Help > Check for updates} compares the unit and the app with the newest release. The app also looks by itself while it runs, and shows **Update** in the menu bar.
+
+![update-app](Updates, with example versions: the app and both boards.){w=110}
 | Item | Does |
 |---|---|
 | **Web app** | The page on the unit's card |
@@ -350,14 +352,19 @@ Compares the unit with a better meter. Only for a meter you trust more than the 
 For firmware the output must be off. Settings, calibration and recordings stay. Do not switch the unit off while it writes. If the power fails, it finishes or goes back at the next start.
 
 ### Update firmware
+Open it with {Instrument > Update firmware...}. The steps are in <<update>>.
+
 | Item | Does |
 |---|---|
 | **On the unit** | What runs now |
 | **New** | What the file has |
 | **Choose file** | A `.pafw` file |
 | **GitHub** | The newest release |
-| **Main board** | Tick to install it |
-| **Front panel** | Tick to install it |
+| **Main board** | Tick to install it. Ticked when the version differs |
+| **Front panel** | Tick to install it. Ticked when the version differs |
+| **Loader**, **Update loader** | Shown when the file has a newer loader |
+| **Link** | Ethernet, or USB for the main board only |
+| **Output** | On or off. **Turn off** switches it off |
 | **Update** | Starts |
 | **Go back** | The firmware before this one, when the unit still has it |
 
@@ -434,6 +441,8 @@ Changes on most pages wait until you press **Save**. **Undo** takes them back, *
 The unit keeps its settings when it is off. The output is always off after a start.
 
 ### Output
+![settings-output](Settings, page Output.){w=124 pdf}
+
 | Setting | Values | Does |
 |---|---|---|
 | **Voltage** | 0 to 15 V | The set voltage |
@@ -461,11 +470,13 @@ The unit keeps its settings when it is off. The output is always off after a sta
 | **Current ceiling** | up to 3.3 A | 3.3 A | The highest limit anyone can set |
 
 ### Measurement
+![settings-measurement](Settings, page Measurement.){w=124 pdf}
+
 | Setting | Values | Does |
 |---|---|---|
 | **Range** | Auto, Low, Mid, High | Which range measures |
 | **LOW up to** | 200 to 450 µA | Where Low ends |
-| **MID up to** | 20 to 50 mA | Where Mid ends |
+| **MID up to** | 20 to 50 mA | Where Mid ends. Starts at 20 mA |
 | **Switch time** | | The longest range change since the start |
 | **Readings** | 100, 10, 5 or 1 a second | How often the big figures change |
 | **Hide current peak** | Off, 50, 100, 300 ms, 1 s | Shows no current for this time after each change of voltage. It hides peaks of the load too |
@@ -499,6 +510,8 @@ The unit keeps its settings when it is off. The output is always off after a sta
 | **Done** | | Closes |
 
 ### Network
+![settings-network](Settings, page Network, with the addresses over USB and Ethernet.){w=124 pdf}
+
 | Setting | Values | Does |
 |---|---|---|
 | **Link** | | Speed of the cable, or **Down** |
@@ -519,7 +532,7 @@ The unit keeps its settings when it is off. The output is always off after a sta
 |---|---|---|
 | **Brightness** | 0 to 100 % | Of the display. Starts at 60 % |
 | **Logic port** | On, Off | The eight lines |
-| **Direction** | Off, In, Out | Of the trigger socket |
+| **Direction** | Off, In, Out | Of the trigger terminal |
 | **Edge in** | Rise, Fall | The edge that counts |
 | **Pulse out** | Delay and width | Of the pulse it sends |
 
@@ -531,6 +544,8 @@ The unit keeps its settings when it is off. The output is always off after a sta
 | **Delete** | Removes a clip. The unit's own files cannot be removed |
 
 ### System
+![settings-system](Settings, page System.){w=124 pdf}
+
 | Setting | Does |
 |---|---|
 | **Serial** | Of the unit |
@@ -557,6 +572,8 @@ The unit keeps its settings when it is off. The output is always off after a sta
 It also works over dialogs and in every window of the app.
 
 ### Guide window
+![guide-f1](The guide open at the right of the window, at the section of what was pointed at.){w=150 pdf}
+
 | Item | Does |
 |---|---|
 | **Back** | The section before |

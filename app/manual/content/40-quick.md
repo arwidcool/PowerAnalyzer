@@ -32,7 +32,7 @@
 | | |
 |---|---|
 | **Output** | 0 to 15 V, up to 3 A, source only |
-| **Ranges** | 400 µA, 40 mA, 3 A |
+| **Ranges** | 400 µA, 20 mA, 3 A |
 | **1 mAh** | 3.6 C |
 
 @@ keys | Keys | Keys | lookup

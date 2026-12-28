@@ -6,7 +6,7 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync, rmSync
 import { deflateRawSync, inflateRawSync } from 'node:zlib';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
-import { here, root, imgDir, meta } from './lib.mjs';
+import { here, root, imgDir, sizeOf } from './lib.mjs';
 import { RULES, CMD, CMD_PREFIX, TEXT, PLOT } from './helpmap.mjs';
 import { SHOWS } from './shows.mjs';
 
@@ -17,7 +17,7 @@ export function emitGuide(a, { PARTS, VERSION, DATE }, { check = false } = {}) {
   const packOf = new Map(), order = [];
   const units = a.units.map(u => {
     const pack = PACK[u.part] ?? 1;
-    const html = u.html.replace(/<a class="back" href="#toc">Contents<\/a><a href="#index">Index<\/a>/g, '').replace(/ style="page:[^"]*"/g, '')
+    const html = u.html.replace(/<figure data-pdf[\s\S]*?<\/figure>/g, '').replace(/<a class="back" href="#toc">Contents<\/a><a href="#index">Index<\/a>/g, '').replace(/ style="page:[^"]*"/g, '')
       // the manual's class names are also the app's: a prefix keeps them apart
       .replace(/ class="([^"]*)"/g, (_, c) => (c.trim() ? ` class="${c.trim().split(/\s+/).map(x => 'm-' + x).join(' ')}"` : ''))
       .replace(/<img src="img\/([\w-]+)\.png"/g, (_, f) => { if (!packOf.has(f)) { packOf.set(f, pack); order.push(f); } return `<img data-pic="${f}"`; })
@@ -61,7 +61,7 @@ for f, p in j['list']:
     d = packs.setdefault(p, bytearray()); idx[f] = [p, len(d), len(best)]; d += best
 for p, d in packs.items(): open(j['out'] + '/gdpic%d.txt' % p, 'wb').write(d)
 open(j['out'] + '/idx.json', 'w').write(json.dumps(idx))
-`], { input: JSON.stringify({ list: order.map(f => [f, packOf.get(f)]), dir: imgDir, out: guideDir, meta }), windowsHide: true });
+`], { input: JSON.stringify({ list: order.map(f => [f, packOf.get(f)]), dir: imgDir, out: guideDir, meta: Object.fromEntries(order.map(f => [f, sizeOf(f)])) }), windowsHide: true });
   Object.assign(pics, JSON.parse(readFileSync(path.join(guideDir, 'idx.json'), 'utf8'))); rmSync(path.join(guideDir, 'idx.json'));
   for (const p of Object.values(PACK)) if (!existsSync(path.join(guideDir, `gdpic${p}.txt`))) throw new Error(`picture pack ${p} is empty: take it out of PACK here and of guide/data.ts`);
   const json = core(), z = deflateRawSync(Buffer.from(json, 'utf8'), { level: 9 });

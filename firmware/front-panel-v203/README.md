@@ -1,32 +1,36 @@
-# Front panel firmware (CH32V203C8T6)
+# Front panel firmware
 
-Same layout, tools and rules as `../main-h417`. Plan and bring-up order: `FIRMWARE-LIST.md`.
+For the CH32V203C8T6 on the front panel board: 22 keys and POWER, the knob, the RGB lights, buzzer, backlight, clock, and the headers for a case fan and a temperature sensor. The display itself is driven by the [main board](../main-h417/README.md).
+
+The panel is powered whenever the unit has input power. It switches the main board on and off with the POWER key.
+
+## Folders
 
 | Path | What |
 |---|---|
-| `src/system/` | shared layer copied from main-h417: Ladder, LadderRunner, Debug, Fmt, Fault, Console, Hal.h |
-| `src/system/*_v203.*` | V203 backend: tick and GPIO (`Arduino_v203`), Hal, DMA, debug UART |
-| `src/board/` | one module per rung: `begin()`, `verify()`, console commands |
-| `src/panel/` | `main.cpp`, `App`, `Ladder.cpp` (the boot order, append only) |
-| `include/board_config.h` | every constant |
-| `include/board_pins.h` | `PIN_<NET>`, by hand from netlist 11-26b until `gen_board_pins.py` is ported |
-| `DATA/MEMORY_MAP.md` | flash and RAM, read before adding code or buffers |
-| `tools/` | `fw_rules.py` (pre-build gate), `size_budget.py` (post-build, fails over 92 %), `flash_run.sh`, `serlive.py` |
+| `src/panel/` | `main.cpp`, the app and the boot order |
+| `src/board/` | One module per part: keys, encoder, lights, buzzer, backlight, clock, POWER key, link to the main board |
+| `src/system/` | Shared layer, copied from the main board firmware, with the CH32V203 back end |
+| `src/loader/` | Update loader in the first 8 KB of flash. The main board sends new panel firmware over the link |
+| `include/` | `board_config.h` holds every constant, `board_pins.h` every pin |
+| `ldscripts/` | Memory layout behind the loader |
+| `DATA/` | Chip manuals as text and the [memory map](DATA/MEMORY_MAP.md) |
+| `test/` | Tests of keys, encoder, lights, loader and resets, run on a PC |
+| `tools/` | Build checks, loader packing, programming, serial console |
+
+The [link protocol](../main-h417/DATA/PANEL_LINK.md) describes what the two boards say to each other.
 
 ## Build
 
-PlatformIO, env `panel_v203` (C++17, `-Wall -Wextra`). Output in `D:/pio-build/PowerAnalyzer-front-panel-v203`.
+```
+cd firmware/front-panel-v203
+pio run -e panel_v203
+```
 
-    pio run -e panel_v203
+C++17 with `-Wall -Wextra`. The build writes `panel_full.hex` (loader and firmware, for a blank board) and `panel_app.bin` (firmware alone, for an update). Set `PLATFORMIO_BUILD_DIR` to the folder for the build output.
 
-## Flash (owner's OK first)
+## Put it on a board
 
-WCH-LinkE on `[H3]`: SWDIO pin 1, GND pin 2, SWCLK pin 3, RST pin 6. Debug UART on H3 pins 5 (TX) and 7 (RX), 115200.
+A unit that runs gets the panel firmware from the same `.pafw` file as the main board, see [Update a unit](../README.md#update-a-unit).
 
-    bash tools/flash_run.sh build COMx
-
-## Now (P1)
-
-Rungs: `pins safe` (every pin at its safe level, PWR_HOLD kept over a software or watchdog reset), `clock`
-(HSE 25 MHz x5 = 125 MHz, no waits). Console commands: `pins`, `clock`, plus the shared `?`, `boot`, `check`,
-`faults`, `ver`, `reboot`. Built, not flashed.
+A blank panel needs a WCH-LinkE programmer on header H3: SWDIO pin 1, GND pin 2, SWCLK pin 3, RST pin 6. Program `panel_full.hex`, not the ELF file: the ELF has no loader. The debug serial port is on H3 pins 5 (TX) and 7 (RX) at 115200 baud.

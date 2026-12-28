@@ -1,7 +1,7 @@
 # poweranalyzer
 
-Control the PowerAnalyzer from Python over the network. No desktop app needed.
-Python 3.9 or newer, nothing else.
+Control the PowerAnalyzer from Python over the network. Nothing else to install.
+Python 3.9 or newer.
 
 ## Install
 
@@ -37,9 +37,6 @@ A figure raises `RecordingError` when samples are lost, over range or missing.
 `rec.figures()` gives the raw figures and `rec.problems` says why.
 `rec.samples()` gives time, amps and volts, and numpy reads them.
 
-The desktop app opens the same files. For its corrections of single steps, use
-`pa test limits.json --file run.pacap`.
-
 ## pytest
 
     def test_sleep_current(pa):
@@ -52,3 +49,19 @@ The desktop app opens the same files. For its corrections of single steps, use
 
 Or set `PA_UNIT`. The output is off after each test, also after an error.
 A test fails at the start when the output is already on.
+
+## Folders
+
+| Path | What |
+|---|---|
+| `poweranalyzer/` | The package: commands, sample stream, recordings, pytest plugin |
+| `tests/` | Tests against a stand-in unit |
+| `check_unit.py` | Runs every call once on a unit with nothing connected: `python -u check_unit.py 192.168.1.50` |
+
+Tests of the package, run in this folder. They need no unit:
+
+```
+python -m unittest discover -s tests
+```
+
+The unit serves the same interfaces on Ethernet and USB, see [the app](../app/README.md).

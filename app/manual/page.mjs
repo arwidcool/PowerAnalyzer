@@ -6,14 +6,14 @@ import { root } from './lib.mjs';
 
 export const URL0 = process.env.PA_URL || 'http://localhost:5340/';
 export const sleep = ms => new Promise(r => setTimeout(r, ms));
-export async function open({ w = 1600, h = 1000, k = 1, query = 'demo&e2e' } = {}) {
+export async function open({ w = 1600, h = 1000, k = 1, query = 'demo&e2e', url = URL0 } = {}) {
   const puppeteer = createRequire(path.join(process.env.PA_PUPPETEER || root, 'package.json'))('puppeteer-core');
   const browser = await puppeteer.launch({ executablePath: process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, protocolTimeout: 240000,
     args: ['--disable-popup-blocking', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--force-color-profile=srgb'] });
   const page = await browser.newPage(), errors = [];
   page.on('pageerror', e => errors.push(String(e))); page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
   await page.setViewport({ width: w, height: h, deviceScaleFactor: k });
-  await page.goto(`${URL0}?${query}`, { waitUntil: 'load', timeout: 90000 });
+  await page.goto(`${url}?${query}`, { waitUntil: 'load', timeout: 90000 });
   await page.waitForFunction(() => !!document.querySelector('.app') && !document.getElementById('splash'), { timeout: 60000 });
   // the app's own modules, the same ones it runs on
   await page.evaluate(async () => {

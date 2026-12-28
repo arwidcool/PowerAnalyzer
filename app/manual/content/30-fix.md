@@ -38,7 +38,7 @@
 | Gaps in the trace | Something was not measured there | Point at the gap. It says what |
 | **Over range** | A fixed range is too small | **Auto** |
 | **Readings Uncorrected** | The calibration was not loaded | Restart the unit. If it stays, calibrate |
-| *"Disturbed. Restart the unit."* | The unit's own supply is not steady, and the Low range reads wrong | Switch it off with POWER, wait 5 s, switch on |
+| *"Disturbed. Restart the unit."* | The unit's own supply is not steady, and the Low range reads wrong | Switch it off with POWER, wait 30 s, switch on |
 
 ### The plot is hard to read
 | You see | Why | Do this |

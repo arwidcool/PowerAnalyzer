@@ -2,7 +2,7 @@
 export const FRONT = ['start', 'quick'];
 export const PARTS = [
   { id: 'p1', roman: 'I', title: 'Learn', tab: 'Learn', blurb: 'From the box to a battery life figure. The tutorials take about ten minutes each and work with the demo signal, so you can start without a unit.',
-    chapters: ['setup', 't-first', 't-sleep', 't-record', 't-trigger', 'concepts', 'tour'] },
+    chapters: ['products', 'setup', 't-first', 't-sleep', 't-board', 't-record', 't-trigger', 'concepts', 'tour'] },
   { id: 'p2', roman: 'II', title: 'How do I...?', tab: 'How do I', blurb: 'One goal at a time. Find your task in the list, follow the steps, and use the table under it when something does not match.',
     chapters: ['tasks', 'do-output', 'do-measure', 'do-record', 'do-analyse', 'do-automate', 'do-window'] },
   { id: 'p3', roman: 'III', title: 'Fix a problem', tab: 'Fix it', blurb: 'Start from what you see. Every fault and every message has a row that says what it means and what to do.',
@@ -13,8 +13,8 @@ export const PARTS = [
     chapters: ['menus', 'bar', 'plot', 'left', 'right', 'analyze', 'capture', 'logic', 'log', 'status', 'layout', 'phone'] },
   { id: 'p6', roman: 'VI', title: 'Tools and dialogs', tab: 'Tools', reference: true, blurb: 'What opens in a tab or a window of its own.',
     chapters: ['sequence', 'sweep', 'bootruns', 'battrun', 'monitor', 'recordings', 'dialogs', 'settings', 'guide'] },
-  { id: 'p7', roman: 'VII', title: 'The unit', tab: 'Unit', reference: true, blurb: 'The instrument itself: connectors, keys, display and figures.',
-    chapters: ['unit', 'panel', 'specs'] },
+  { id: 'p7', roman: 'VII', title: 'The unit', tab: 'Unit', reference: true, blurb: 'The hardware: connectors, power, keys, care, figures, updates and the cases.',
+    chapters: ['unit', 'power', 'panel', 'standalone', 'safety', 'specs', 'update', 'cases'] },
   { id: 'p8', roman: 'VIII', title: 'Files and control', tab: 'Control', reference: true, blurb: 'File formats, and every way to drive the unit from a program.',
     chapters: ['files', 'scpi', 'python', 'agents'] },
 ];
@@ -27,4 +27,5 @@ export const SEE = [
   ['OCP', 'Over-current trip', 'settings#Protection'], ['OVP', 'Over-voltage trip', 'settings#Protection'], ['foldback', 'Fold back', 'do-output#Choose what happens at the current limit'], ['LXI', 'HiSLIP', 'scpi#Connecting'],
   ['VISA', 'HiSLIP', 'scpi#Connecting'], ['logic analyzer', 'Logic', 'logic'], ['FFT', 'Spectrum', 'analyze#Spectrum'], ['CCDF', 'Time above', 'analyze#Histogram'], ['burden voltage', 'Ranges', 'concepts#Three ranges'],
   ['dark mode', 'Theme', 'do-window#Change the look'], ['reset', 'Factory reset', 'settings#System'], ['IP address', 'Network', 'settings#Network'], ['electronic load', 'Source only', 'specs#Output'], ['shortcut', 'Keys', 'keys'],
+  ['firmware', 'Update and recovery', 'update'], ['bootloader', 'Over USB', 'update#Over USB, when the network is not there'], ['barrel jack', 'DC input', 'unit#Connectors'], ['charger', 'Power', 'power#Pick a USB-C charger'], ['sleeping board', 'Sleeping board', 't-board'],
 ];
