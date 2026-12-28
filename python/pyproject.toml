@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "poweranalyzer"
+version = "0.1.0"
+description = "Control the PowerAnalyzer and record its samples"
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = []
+
+[project.optional-dependencies]
+test = ["pytest"]
+
+[project.entry-points.pytest11]
+poweranalyzer = "poweranalyzer.pytest_plugin"
+
+[tool.setuptools]
+packages = ["poweranalyzer"]
