@@ -1668,7 +1668,7 @@ PA_COLD void abort(Slot s)
     }
 }
 
-bool setTx(Slot s, uint8_t *tx, uint32_t txBytes)
+PA_COLD bool setTx(Slot s, uint8_t *tx, uint32_t txBytes)
 {
     if (s >= kSlots) {
         return false;

@@ -274,6 +274,7 @@ void step(uint32_t us)   /* one pass of the main loop, then us of time */
     }
     sampleTask();
     s_simUs += s_midUs;   /* the rest of the pass, between reading the samples and sending them */
+    Services::pump();   /* as v5f/App */
     Services::task();
     Net::task();
     if (s_loopMs != 0u) {

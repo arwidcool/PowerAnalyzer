@@ -212,6 +212,7 @@ void task()
     PumpMon::task(); lap("PumpMon");
     RailMon::task(); lap("RailMon");   /* S15 */
     Sense::task(); lap("Sense");     /* S13: after Ovp, so its limit check sees this pass */
+    Services::pump(); lap("Stream");   /* after the limit checks: what Acq just read */
     SelfTest::task(); lap("SelfTest");
     Relay::task(); lap("Relay");
     RangeCmp::task(); lap("RangeCmp");

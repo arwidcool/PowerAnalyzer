@@ -60,6 +60,9 @@ struct Stats {
 
 void begin(const Source &src);              /* binds the ports: call once, before Net::link(true) */
 void task();
+/** The streams once more, right after the samples are read. Sent at the end of a pass only, a sample waited for nearly two:
+ *  17.3 ms with passes of 8.7 ms, and it is overwritten after 16.4 [V] 26.1475 */
+void pump();
 void passStart(uint32_t us);                /* a main loop pass begins. Never called: commands do not wait */
 /** May this one run a command now? raw SCPI 0 to 2, HiSLIP sessions, then the web slots. false = asked again next pass */
 enum : uint8_t { kTurnRaw = 0u, kTurnHislip = 3u, kTurnWeb = kTurnHislip + Hislip::kSessions, kTurns = kTurnWeb + CFG_WEB_SLOTS };

@@ -1017,16 +1017,22 @@ void connTask(uint8_t i)
     }
 }
 
-/* the 16 KB ring back to its connection's own once the stream connection is gone */
-void ringBack()
+/* The page's stream goes on, or its 16 KB ring goes back to the connection's own once that is gone */
+__attribute__((noinline)) void streamConn(bool pump)
 {
     if (s_wsOwner < 0) {
         return;
     }
     const uint8_t   i    = (uint8_t)s_wsOwner;
-    const Conn     &c    = s_c[i];
+    Conn           &c    = s_c[i];
     const Net::Slot slot = slotOf(i);
     if (c.live && c.ws == Ws::Stream && c.conn == Net::conn(slot) && Net::open(slot)) {
+        if (pump && c.st == St::Ws) {
+            Services::streamPump(c.str, slot);
+        }
+        return;
+    }
+    if (pump) {
         return;
     }
     if (!s_wsIn || Services::streamRing(slot, s_tx0 + (uint32_t)i * CFG_WEB_TX, CFG_WEB_TX)) {
@@ -1052,6 +1058,8 @@ PA_COLD void begin(Net::Slot first, uint8_t *tx0, uint8_t *wsTx, uint32_t (*ms)(
     WebUpdate::begin(ms);
 }
 
+void pump() { streamConn(true); }
+
 void task()
 {
     const WebStore::Port *p = WebStore::port();
@@ -1063,7 +1071,7 @@ void task()
         }
     }
     WebUpdate::task();
-    ringBack();
+    streamConn(false);
     if (Net::waiting() != 0u) {
         makeRoom();
     }

@@ -547,6 +547,14 @@ void part(uint8_t k, uint32_t &t)
     t                  = now;
 }
 
+void pump()
+{
+    if (Net::open(kStream) && s_str.conn == Net::conn(kStream)) {
+        streamPump(s_str, kStream);
+    }
+    Http::pump();
+}
+
 void task()
 {
     uint32_t t = s_src.us();

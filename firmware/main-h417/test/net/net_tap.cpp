@@ -936,6 +936,7 @@ int main(int argc, char **argv)
         }
         usbTask();
         sampleTask();
+        Services::pump();   /* as v5f/App */
         Services::task();
         Net::task();
         s_outOn = access("/tmp/pa-net/out-on", F_OK) == 0;

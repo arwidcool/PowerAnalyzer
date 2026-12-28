@@ -37,6 +37,7 @@ namespace Http {
 
 void begin(Net::Slot first, uint8_t *tx0, uint8_t *wsTx, uint32_t (*ms)());   /* CFG_WEB_SLOTS from first */
 void task();
+void pump();   /* the page's stream only: Services::pump() */
 bool    streaming();
 uint8_t scpiClients();
 uint8_t drives(const Scpi::Session &s);   /* a page drives the unit: 0 none, 1 this one, 2 another */

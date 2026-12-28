@@ -1445,7 +1445,7 @@
 #define CFG_WEB_WS_GROUP              5u  /* /ws/stream5: frames in one message. Each leaves at once as a piece of it (RFC 6455 5.4) */
 #define CFG_WEB_WS_GROUP_US       12000u  /* a message is closed this long after its first frame at the latest */
 #define CFG_ETH_STREAM_PASS           2u  /* frames copied per task() pass at most */
-#define CFG_ETH_BEHIND_FRAMES      8192u  /* samples measured and not sent yet, from here on the unit is behind: in order a frame goes after 3 to 7 ms. Then
+#define CFG_ETH_BEHIND_FRAMES      6144u  /* samples measured and not sent yet, from here on the unit is behind: in order a frame goes after 3 to 5 ms (Services::pump). Then
                                            * packed frames go plain, no time for packing: a rise took 6.6 ms a pass for 4.1 ms of samples */
 #define CFG_ETH_STREAM_CATCH          5u  /* ... and as many of those per pass at most */
 #define CFG_SCPI_LINE               384u  /* one command line: SOUR:BATT:CURV with 21 values of 16 characters */
