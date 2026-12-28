@@ -777,13 +777,21 @@ volatile uint32_t    s_overSeen;    /* ms, the last time a coarser amplifier was
 volatile bool        s_overEver;
 uint8_t              s_left;        /* 1 LOW, 2 MID: left for HIGH by itself */
 
+/* MID's code over which LOW surely reads current that comes back */
+uint16_t sureCode(uint32_t mv) { return carried(signedCode(Cal::Mid, Cal::current(Cal::Low, -(int32_t)CFG_BACK_SURE_NA, mv) / 1000, mv), mv); }
+
 /* The window's DMA interrupt: two new current samples. */
 constexpr uint16_t kOverEnd[2][2] = {{0u, 0u}, {rawCode(Cal::Low, -(int32_t)CFG_BACK_NA), rawCode(Cal::Mid, -(int32_t)CFG_FALL_FLOOR_NA)}};
 void overPair(const uint16_t *w, uint8_t half)
 {
     const bool     second = half == 1u, off = flowsBack();   /* the lower end counts only then */
     const uint16_t a = w[second ? 2 : 0], b = w[second ? 3 : 1], z = off && half != Acq::kAfterPause ? 1u : 0u;   /* code 0 is a reading then */
-    if (s_over.step(a != 0u ? a : z, b != 0u ? b : z, s_overTo, kOverEnd[off ? 1 : 0])) {
+    /* nothing can flow at the leads: the fixed range at once, as in Auto (owner 12-26) */
+    const bool     shut = !off && s_over.back && s_over.read != s_over.base && !Relay::k1Closed();
+    if (shut) {
+        s_over.start(s_over.base);
+    }
+    if (shut || s_over.step(a != 0u ? a : z, b != 0u ? b : z, s_overTo, kOverEnd[off ? 1 : 0])) {
         Acq::unwatch();
         Acq::readAs(s_over.read);
         s_overSeen = millis();
@@ -805,10 +813,11 @@ void overOff()
 void overTask(uint8_t base, uint32_t mv)
 {
     const SoftRange::Lim m = downLim(Cal::Mid, mv), h = downLim(Cal::High, mv);
+    const uint16_t sure = sureCode(mv);
     uint32_t irq;
     __asm volatile("csrr %0, 0x800" : "=r"(irq));
     __disable_irq();
-    s_overTo[0] = {m.slow, m.floor};
+    s_overTo[0] = {m.slow, sure};
     s_overTo[1] = {h.slow, h.floor};
     if (!Acq::watching() || s_over.base != base) {   /* new, or the stream started again */
         Acq::unwatch();
@@ -1319,7 +1328,7 @@ void fineTask()
     s_overEver = false;
     s_overHot = false;
     const SoftRange::Lim fromMid = downLim(Cal::Mid, mv), fromHigh = downLim(Cal::High, mv);
-    const uint16_t sure = carried(signedCode(Cal::Mid, Cal::current(Cal::Low, -(int32_t)CFG_BACK_SURE_NA, mv) / 1000, mv), mv);
+    const uint16_t sure = sureCode(mv);
     const uint16_t upLow = limitCode(Cal::Low, fitUa(Cal::Low, mv), mv), upMid = limitCode(Cal::Mid, fitUa(Cal::Mid, mv), mv);
     const uint16_t pkUp = limitCode(Cal::Mid, fitUa(Cal::Low, mv), mv), pkDn = signedCode(Cal::Mid, -fitUa(Cal::Low, mv), mv);
     const bool     fast    = Gates::fast();

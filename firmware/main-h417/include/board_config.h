@@ -859,6 +859,7 @@
 #define CFG_OVER_SHOW_MS            1000u  /* "Over range" shows this long after the last sample: the page asks twice a second, a radio's pulse takes 2 ms */
 #define CFG_OVER_SOON_N            25600u  /* pairs, 64 ms: up again within this after the way down is too soon */
 #define CFG_ACQ_LAG_FIXED         0x80u  /* in the frame header's lag, for the PC: the range pins stand still, so a change of amplifier gives no recharge */
+#define CFG_OVER_BACK_LONG           12u  /* times 0.32 ms: the mean for the tries after a failed one, current that comes back */
 #define CFG_OVER_TRY_N              1500u  /* times 0.32 ms: 0.5 s, the longest wait of the way down */
 /* A fixed LOW or MID left under load: the drop over the shunts is on the LDO's side and half of it went to the posts at once, +0.76 V
  * at 0.3 A [V] 26.816. One shunt at a time, and the setpoint goes down by that much first */
