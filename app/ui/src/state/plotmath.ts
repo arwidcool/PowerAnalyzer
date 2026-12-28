@@ -124,10 +124,13 @@ export const sideK = (dx: number) => Math.exp(-dx / 120);
 /** How far each column shows time instead of solid colour, 0 to 1 (owner 12-27: "only when you're zoomed out"). Zoomed in, the tall
  *  columns are the edges of a waveform, far apart. Where they come within `NEAR` columns of each other, on average, the eye no longer
  *  parts them. By the columns beside it, not by the whole view: with a pulse in every other column the whole view was half way, solid
- *  with dark lines. `mix`: how far the columns beside one count with it, where not every column has a pulse. */
-const TALL_PX = 14, NEAR = 3.2, FAR = 4.6, SOLID = 0.5, FULL = 0.8, BESIDE = 40;
-export function fadeAt(top: ArrayLike<number>, bot: ArrayLike<number>, n: number): { fade: Float64Array; mix: Float64Array } | null {
+ *  with dark lines. `per`: samples a column. With few of them each is a point of the line, not a pulse too narrow to see: spread over
+ *  the columns beside it, one sample was a block of 5 pixels (owner 12-28). `mix`: how far the columns beside one count with it, where not every column has a pulse. */
+const TALL_PX = 14, NEAR = 3.2, FAR = 4.6, SOLID = 0.5, FULL = 0.8, BESIDE = 40, FEW = 10, MANY = 32;
+export function fadeAt(top: ArrayLike<number>, bot: ArrayLike<number>, n: number, per = Infinity): { fade: Float64Array; mix: Float64Array } | null {
+  if (per <= FEW) return null;
   const high = new Float64Array(n + 1), runs = new Float64Array(n + 1), cnt = new Float64Array(n + 1), ramp = (x: number, a: number, b: number) => Math.min(1, Math.max(0, (x - a) / (b - a)));
+  const much = ramp(per, FEW, MANY);
   let was = false, any = false;
   for (let i = 0; i < n; i++) {
     const t = bot[i] - top[i] > TALL_PX;
@@ -137,7 +140,7 @@ export function fadeAt(top: ArrayLike<number>, bot: ArrayLike<number>, n: number
   for (let i = 0; i < n; i++) {
     const a = Math.max(0, i - BESIDE), b = Math.min(n, i + BESIDE + 1), k = cnt[b] - cnt[a];
     if (k < 2) continue;
-    const tall = (high[b] - high[a]) / k, r = runs[b] - runs[a], f = Math.max(ramp(tall, SOLID, FULL), r > 2 ? ramp(-k / r, -FAR, -NEAR) : 0);
+    const tall = (high[b] - high[a]) / k, r = runs[b] - runs[a], f = much * Math.max(ramp(tall, SOLID, FULL), r > 2 ? ramp(-k / r, -FAR, -NEAR) : 0);
     if (f > 0) { any = true; fade[i] = f; mix[i] = f * ramp(-tall, -0.98, -0.88); }
   }
   return any ? { fade, mix } : null;

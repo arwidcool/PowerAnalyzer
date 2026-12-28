@@ -281,9 +281,9 @@ export function drawPlot(cv: HTMLCanvasElement, o: PlotOpts, key?: string): Hove
     const inside = (f: () => void) => { g.save(); g.beginPath(); g.rect(L, top, pw, ph); g.clip(); f(); g.restore(); };
     inside(() => {
       for (const s of p.series) if (!s.overlay) {
-        const n = Math.min(cols, s.cols.mn.length);
-        const sent = paintSeries(g, s, yv, n, o.gaps, s.name === 'V', gl ? { gl, clip: [top * dk, (top + ph) * dk], over: f => over.push(() => inside(f)) } : undefined);
-        if (sent) again.push(() => inside(() => paintSeries(g, s, yv, n, o.gaps, s.name === 'V')));
+        const n = Math.min(cols, s.cols.mn.length), per = (o.t1 - o.t0) / cols * 400_000;
+        const sent = paintSeries(g, s, yv, n, o.gaps, s.name === 'V', gl ? { gl, clip: [top * dk, (top + ph) * dk], over: f => over.push(() => inside(f)) } : undefined, per);
+        if (sent) again.push(() => inside(() => paintSeries(g, s, yv, n, o.gaps, s.name === 'V', undefined, per)));
       }
     });
     if (pk) late.push(() => {
@@ -496,7 +496,7 @@ function paintJoins(g: CanvasRenderingContext2D, color: string, joins: number[])
 /** The card, the pane on it in pixels of the screen, and who draws what lies over the filled part. */
 interface Card { gl: GlTraces; clip: [number, number]; over: (f: () => void) => void }
 /** True: its filled part went to the card. */
-function paintSeries(g: CanvasRenderingContext2D, s: Series, yv: (v: number) => number, n: number, gaps?: Uint8Array, volts = false, to?: Card): boolean {
+function paintSeries(g: CanvasRenderingContext2D, s: Series, yv: (v: number) => number, n: number, gaps?: Uint8Array, volts = false, to?: Card, per = Infinity): boolean {
   if (volts && gaps) gaps = gaps.map(x => (x === NO_CURRENT ? 0 : x)); // only the current has no value there
   const minH = s.w ?? 1.5;
   if (sparse(s.cols, n)) { paintLine(g, s, yv, n, minH, gaps); return false; }
@@ -510,7 +510,7 @@ function paintSeries(g: CanvasRenderingContext2D, s: Series, yv: (v: number) => 
     const a = yv(hi), b = yv(lo), mid = (a + b) / 2, hh = Math.max(minH, b - a) / 2;
     top[c] = mid - hh; bot[c] = mid + hh; prevLo = mn; prevHi = mx;
   }
-  const fade = s.cols.av ? fadeAt(top, bot, n) : null;
+  const fade = s.cols.av ? fadeAt(top, bot, n, per) : null;
   if (to) to.gl.trace(s.c, to.clip);
   if (fade) paintTime(g, s, yv, n, top, bot, minH, fade, to?.gl);
   else if (to) { const k = g.getTransform().a || 1; for (let c = 0; c < n; c++) if (top[c] === top[c]) to.gl.box(Math.round(X(c) * k), Math.round(X(c + 1) * k), top[c] * k, bot[c] * k, 1); }

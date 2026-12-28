@@ -55,6 +55,9 @@ test('intensity: only zoomed out, by the time spent', () => {
   assert.equal(fadeAt(top, px(i => (i % 20 ? 2 : 80)), 1000), null);
   for (const d of [1.2, 1.5, 1.75, 2, 2.5, 3]) all(fadeAt(top, px(i => (Math.floor((i + 1) / d) > Math.floor(i / d) ? 80 : 2)), 1000), 1); // a pulse in every other column too
   const part = fadeAt(top, px(i => (i > 400 && i < 600 && i % 2 ? 80 : i % 20 ? 2 : 80)), 1000); assert.equal(part.fade[500], 1); assert.equal(part.fade[200], 0); // a burst by itself // only the edges are tall
+  const noise = px(i => 30 + i * 7919 % 60); // a few samples a column: the line itself, nothing spread over its neighbours (owner 12-28)
+  for (const per of [1, 3, 10]) assert.equal(fadeAt(top, noise, 1000, per), null);
+  const mid = fadeAt(top, noise, 1000, 21); assert.ok(mid.fade[500] > 0.4 && mid.fade[500] < 0.6); assert.deepEqual(fadeAt(top, noise, 1000, 32), fadeAt(top, noise, 1000)); // from 200 ms on as before
   near(topShare(0.01, 0.21, 0.02), 0.05); assert.equal(topShare(1, 1, 1), 0.5);
   assert.equal(strength(0.95, 1), 1); assert.equal(strength(0.5, 1), 1);
   const a = strength(0.02, 1), b = strength(0.1, 1), c = strength(0.3, 1);

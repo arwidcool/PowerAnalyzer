@@ -54,6 +54,8 @@ The pictures of the display in this chapter come from the display's own program 
 | **OUTPUT** | Output on and off |
 | **POWER** | The unit on and off |
 
+The frame goes away after 5 s. Turn or push the knob to see it again.
+
 Hold the knob for 1.5 s and the output goes off, on any page.
 
 ### Set a value
