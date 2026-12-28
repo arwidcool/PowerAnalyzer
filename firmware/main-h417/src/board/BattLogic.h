@@ -125,7 +125,7 @@ struct Batt {
         return u > 0xFFFFFFFFull ? 0xFFFFFFFFu : (uint32_t)u;
     }
 
-    uint32_t noLoadUv(const Pack &p) const
+    PA_COLD_INL uint32_t noLoadUv(const Pack &p) const
     {
         if (left >= full) {
             return p.uv[kPoints - 1u];
@@ -147,6 +147,14 @@ struct Batt {
         dropUv = maxDropUv = 0u;
         tau    = tauUs(p.resUohm);
         openUv = setUv = noLoadUv(p);
+    }
+
+    /* No load: the voltage without a drop, for the next start */
+    PA_COLD_INL void rest()
+    {
+        filt   = 0;
+        dropUv = 0u;
+        setUv  = openUv;
     }
 
     /** na: mean of every current sample of the last dt us. Returns the set voltage, 0 <= it <= maxUv. */

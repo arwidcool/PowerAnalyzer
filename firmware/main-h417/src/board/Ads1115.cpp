@@ -30,7 +30,7 @@ constexpr uint32_t kTeLine = 1u << (PIN_TE & 15u);
 static_assert((PIN_TE & 15u) >= 8u && (PIN_TE & 15u) != kRdyBit, "TE shares EXTI15_8 with RDY_AD, on its own line");
 
 const uint8_t     kPga[4]  = {CFG_ADS_PGA_AIN0, CFG_ADS_PGA_AIN1, CFG_ADS_PGA_AIN2, CFG_ADS_PGA_AIN3};
-const char *const kNet[4]  = {"SENSE_DIV", "OUT_DIV", "SENSE-", "+2.5_VREF"};
+PA_COLD_DATA const char *const kNet[4]  = {"SENSE_DIV", "OUT_DIV", "SENSE-", "+2.5_VREF"};
 
 enum class St : uint8_t { Off, Init, Idle, Next, Cfg, Conv, Read, SCfg, SCfgW, Stream, SRead, Stop, StopW, StopWait };
 
@@ -40,7 +40,7 @@ struct Op {
     bool     write;
     uint16_t val;
 };
-const Op kInit[] = {
+PA_COLD_DATA const Op kInit[] = {
     {CFG_ADS_REG_LO, true, CFG_ADS_LO_RDY},
     {CFG_ADS_REG_HI, true, CFG_ADS_HI_RDY},
     {CFG_ADS_REG_CFG, false, 0u},
@@ -499,7 +499,7 @@ void streamStop() { s_want = false; }
 
 void     meanReset(Mean m) { s_mean[(uint8_t)m] = {}; }
 uint32_t meanN(Mean m) { return s_mean[(uint8_t)m].n; }
-int32_t  meanOutUv(Mean m)
+PA_COLD int32_t  meanOutUv(Mean m)
 {
     static_assert((uint64_t)CFG_ADS_FSR_UV(CFG_ADS_PGA_AIN0) * 1000000u == (uint64_t)CFG_ADS_OUT_UV_STEP * 32768u * CFG_DIV_OUT_PPM, "step at OUT+");
     static_assert(CFG_ADS_PGA_AIN0 == CFG_ADS_PGA_AIN1, "one range for both taps");
@@ -522,13 +522,13 @@ uint32_t streamCount() { return s_streamN; }
 uint32_t streamLost() { return s_streamLost; }
 bool up() { return s_up; }
 
-int32_t rawUv(uint8_t ch)
+PA_COLD int32_t rawUv(uint8_t ch)
 {
     ch &= 3u;
     return (int32_t)((int64_t)s_code[ch] * CFG_ADS_FSR_UV(kPga[ch]) / 32768);
 }
 
-int32_t uv(uint8_t ch) { return (s_streamed & (1u << (ch & 3u))) != 0u ? Cal::tapUv(ch, rawUv(ch) * 8) / 8 : Cal::adsUv(ch, rawUv(ch)); }
+PA_COLD int32_t uv(uint8_t ch) { return (s_streamed & (1u << (ch & 3u))) != 0u ? Cal::tapUv(ch, rawUv(ch) * 8) / 8 : Cal::adsUv(ch, rawUv(ch)); }
 
 PA_COLD uint32_t teSpikes() { return s_teSpikes; }
 

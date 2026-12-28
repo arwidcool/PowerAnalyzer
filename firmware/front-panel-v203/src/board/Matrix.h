@@ -1,10 +1,10 @@
 /*
  * board/Matrix.h - the 5 x 5 key matrix (FIRMWARE-LIST item 7).
  *
- * Hardware scan: TIM1 steps at 2.7 kHz. DMA on its CC1 writes the GPIOB rows (BSHR), DMA on its CC2 reads the
- * columns (GPIOB INDR); an LED frame borrows TIM1 for about 0.8 ms; the DMA half/complete interrupt debounces each scan the moment it lands. ROW1 (PA11) is held
- * low as a level (no third DMA channel is free), so step 0 reads the SOFT keys. The POWER key (PA0) is on EXTI0, both
- * edges. What the scans and edges mean is include/key_logic.h, tested on the PC (test/host_tests.bat).
+ * No timer and no DMA (owner 12-27). A contact is proved by a look at its row, a press by two (include/key_scan.h). The tick starts one
+ * look at ROW2-ROW5 and one at ROW1 each millisecond, the ends of ADC groups time the steps. ROW1 is on in between: a SOFT key gives a
+ * falling edge on EXTI10-14 and is looked at at once. TIM1 sends the lights' frames only.
+ * The POWER key (PA0) is on EXTI0, both edges. What it all means is include/key_logic.h, tested on the PC (test/host_tests.bat).
  * Key ids are PANEL_LINK.md's (main-h417/DATA): SOFT1..5 = 0..4, SIDE1..3 = 5..7, ENC push = 8, OUTPUT = 9,
  * '.' = 10, DEL = 11, ENTER = 12, digit d = 16 + d, POWER = CFG_KEY_POWER_ID (down, up, long, no repeat).
  */
@@ -22,6 +22,9 @@ public:
 
     static Ladder::Status begin();
     static Ladder::Status verify(char *detail, size_t n);
+    static void           tick();        /* tick interrupt */
+    static void           groupDone();   /* ADC interrupt */
+    static void           lights();      /* tick interrupt, last */
     static bool           framing();   /* an LED frame is going out: its DMA stands still while the core sleeps */
     static void           task();
 

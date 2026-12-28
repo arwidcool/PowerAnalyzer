@@ -2,12 +2,12 @@
 //! filled here the way net/FwUpdate does it (include/fw_state.h).
 use super::*;
 
-const STATE: usize = 0x8_0000;
-const SWAP: usize = 0x8_2000;
-const STAGE: usize = 0x8_4000;
+const STATE: usize = 0x7_A000;
+const SWAP: usize = 0x7_C000;
+const STAGE: usize = 0x7_E000;
 const LDR2: usize = 0xE_E000;
 const SEC: usize = 0x2000;
-const MAX: usize = 53;
+const MAX: usize = 56;
 const BLANK: u32 = 0xE339_E339;
 pub const DONE: u32 = 1;
 pub const TRY: u32 = 2;
@@ -164,7 +164,8 @@ impl T {
     }
 
     pub fn swaps(&mut self) {
-        let new = other(&self.pau, 0xABCD_1234, 2);
+        assert_eq!(STATE, chip::app_end() as usize, "the map in this file is not that of include/boot_map.h");
+        let new = other(&self.pau, 0xABCD_1234, 0);   // 56 of 56 are in use: no room for a longer one
         let g = stage(&self.good, &new, self.pics());
 
         let r = (|| {
@@ -289,7 +290,7 @@ impl T {
             s.through(&[], 60_000 * MS)?;
             let u = std::mem::take(&mut s.c.uart);
             let l: Vec<&str> = u.lines().map(|l| l.get(..5).unwrap_or(l)).collect();
-            ok(&format!("console lines\n{}", u), l == ["LDR S", "LDR G", "LDR C", "LDR S", "LDR G", "LDR E", "LDR S"])?;
+            ok(&format!("console lines\n{}", u), l == ["LDR S", "LDR C", "LDR S", "LDR G", "LDR E", "LDR S"])?;
             Ok(format!("\n{}", u.trim_end()))
         })();
         self.case("the console tells a stopped start", r);
@@ -363,11 +364,12 @@ impl T {
                 let o = from.c.ops;
                 from.through(&[], 60_000 * MS)?;
                 let ops = from.c.ops - o;
+                let thr: u64 = std::env::var("PA_SIM_THREADS").ok().and_then(|v| v.parse().ok()).unwrap_or(4);
                 let (me, start) = (&*self, &start);
                 let res: Vec<R<u64>> = std::thread::scope(|sc| {
-                    let hs: Vec<_> = (0..4u64).map(|w| sc.spawn(move || {
+                    let hs: Vec<_> = (0..thr).map(|w| sc.spawn(move || {
                         let mut total = 0;
-                        for k in (w..runs).step_by(4) {
+                        for k in (w..runs).step_by(thr as usize) {
                             let mut rng = chip::Rng(0x9E37_79B9_7F4A * (k + 1));
                             for _ in 0..8 { rng.next(); }
                             let n = 1 + rng.below(4) as usize;

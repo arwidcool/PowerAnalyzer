@@ -62,6 +62,7 @@ public:
     static bool holdHigh(bool on);    /* on: true = held (range auto only); off: releases a high hold or step */
     static bool holdFine(Hold h);     /* Low, Fine or Top; true = held (range auto only). ISR-safe */
     static void releaseFine();
+    static void park();               /* interrupts off: with the new gate parts HIGH is held where the comparators had the range */
     static bool heldLow();
     static bool heldFine();           /* Low, Fine or Top: the software has the range */
     static bool stepMid();            /* high hold -> forced MID (Step); true = done */
@@ -75,4 +76,5 @@ public:
 private:
     static void  go(Range r);
     static void  apply(Range r);
+    static void  leave();
 };

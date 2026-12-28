@@ -21,8 +21,7 @@ namespace Fault {
 
 enum Sev : uint8_t { Info = 0, Warn = 1, Error = 2, Fatal = 3 };
 
-/** 8 bytes. `t` comes from timeHook() - uptime seconds until WP5 points it
- *  at the RTC, which is why it is a hook and not a call to Hal::millis(). */
+/** 8 bytes. `t` is uptime in seconds. */
 struct Entry {
     uint8_t  code;
     uint8_t  sev;
@@ -61,43 +60,6 @@ void report();
 
 const char *name(uint8_t code);
 const char *sevName(uint8_t sev);
-
-void setTimeHook(uint32_t (*fn)());
-
-/*
- * ---- the persistent-log mirror (WP11) ----------------------------------
- *
- * The retained Store dies with the battery, which is exactly when a crash
- * history is wanted. drivers/FaultLog keeps a timestamped ring in the config
- * EEPROM instead - and it cannot be called from here directly: system/ is the
- * framework-neutral layer (ADR-001 5.2) and may not know about
- * drivers/Eeprom, the same rule that keeps comms/WmWire from knowing which
- * UART it rides on. So the mirror is a hook.
- *
- * Called for EVERY raise(), after the retained store has been updated, from
- * whatever context raised - a fault in an ISR would run here too. An
- * implementation must therefore be fast, bounded, and must NEVER call
- * Fault::raise() back (that recurses).
- *
- * [!] FAULTS RAISED BEFORE THE HOOK IS BOUND ARE QUEUED, NOT LOST. The three
- * records most worth persisting - HARDFAULT, WDT_RESET, BROWNOUT - are raised
- * by board/Retain::ensure() during Ladder::run()'s own header, before ANY
- * rung has run, and the EEPROM (where the hook can first be bound) is a
- * Sens-phase rung. Binding the hook in App::begin() instead would miss
- * exactly those three and look like it worked. setMirrorHook() drains the
- * queue, so when the hook is bound does not matter - which is the point.
- * The queue is CFG_FAULT_MIRROR_QUEUE entries; a raise() with a full queue
- * and no hook is dropped, the one lossy path, bounded and silent by design.
- */
-typedef void (*MirrorFn)(uint8_t code, uint8_t sev, uint16_t arg, uint32_t t);
-
-/** Binds the mirror and drains everything raised before it. Passing nullptr
- *  unbinds (the queue starts filling again). */
-void setMirrorHook(MirrorFn fn);
-
-/** How many raises arrived with no hook bound - for the boot report and for
- *  "did binding late actually lose anything". */
-uint8_t mirrorDropped();
 
 /** `crash` - the WP2 bring-up tool: writes to an address with nothing behind
  *  it, which the bus fault escalates to a HardFault (BFHFNMIGN is off by

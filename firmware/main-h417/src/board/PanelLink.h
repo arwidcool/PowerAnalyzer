@@ -62,6 +62,9 @@ uint8_t updateState(const char *&why, uint8_t &pct);   /* of the last one: 0 run
 void version(char out[8]);   /* the panel's firmware, "0.1"; "" while it is silent */
 void factory();   /* the panel's saved settings to their defaults; saved by task() */
 bool saving();    /* ... not handed to the store yet */
+void swapSoon();    /* STATE 4 once: silent for a firmware swap */
+bool told();        /* it went out: a restart before that and the panel never knew [V] 12-28 */
+void goingDown();   /* STATE 2 once: the panel may cut the power */
 bool saved();     /* the last save went through */
 
 /** Power delivery on USB power: a cut is coming, the panel is to switch us on again (frame RESUME, front panel

@@ -11,6 +11,8 @@ rem   keep_test     saved settings of the firmware before survive, factory reset
 rem   ramp_test     setpoint ramp, shaping and short guard on a model of the output (S10.7, S11)
 rem                 for the board as built (CFG_HW_NOISE_FIX=0) and with HW-26 (1, the default)
 rem   softrange_test software auto-range, the way down: time, no bouncing, one range at a time
+rem   fastgate_test the real board/RangeCmp with the old and the new gate resistors, and the wrong ones set (board/FastRange.h)
+rem   lowlift_test  the wave on the set voltage at the change to LOW (board/LowLift.h)
 rem   ccmode_test   CC mode while battery or sequence moves the set voltage (board/CcMark.h, CcTrim.h)
 rem   ccdamp_test   CC mode: the term against the swing on a load that holds its voltage (board/CcDamp.h)
 rem   softdiv_test division and strtoul without the divide instruction (V5F) = the PC's own
@@ -64,6 +66,11 @@ cl %CF% test\fmt_test.cpp src\system\Fmt.cpp /Fe:%OUT%\fmt_test.exe || exit /b 1
 cl %CF% test\protect_test.cpp /Fe:%OUT%\protect_test.exe || exit /b 1
 cl %CF% test\softrange_test.cpp /Fe:%OUT%\softrange_test.exe || exit /b 1
 %OUT%\softrange_test.exe || exit /b 1
+cl /wd4005 /wd4068 /I test\stub\range /I test\stub /FI gnu.h %CF% /W1 /O2 test\fastgate_test.cpp /Fe:%OUT%\fastgate_test.exe || exit /b 1
+%OUT%\fastgate_test.exe || exit /b 1
+%OUT%\fastgate_test.exe points || exit /b 1
+cl %CF% /O2 test\lowlift_test.cpp /Fe:%OUT%\lowlift_test.exe || exit /b 1
+%OUT%\lowlift_test.exe || exit /b 1
 cl %CF% /O2 test\ccdamp_test.cpp /Fe:%OUT%\ccdamp_test.exe || exit /b 1
 %OUT%\ccdamp_test.exe || exit /b 1
 cl %CF% /O2 test\ccmode_test.cpp /Fe:%OUT%\ccmode_test.exe || exit /b 1

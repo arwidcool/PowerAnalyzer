@@ -2,7 +2,9 @@
 #include "board/ChannelCarry.h"
 #include "board/Acq.h"
 #include "board/DacSlot.h"
+#include "board/Gates.h"
 #include "board/Eth.h"
+#include "board/Usb.h"
 #include "board/SlotLogic.h"
 
 #include <stdlib.h>
@@ -796,6 +798,7 @@ void slotDone()
     DacSlot::finish();
     (void)slotLook();
     Eth::writeOver();   /* a frame that waited for it goes now */
+    Usb::writeOver();
 }
 
 void onPark()
@@ -1739,6 +1742,18 @@ extern "C" void SW_Handler(void)
     }
 }
 
+/* Every ms: the main loop is so late that the plan runs out before it comes again. A pass of a big voltage step takes 5 to 6.6 ms; without
+ * this the ADC then took the plan of the last lap, a range that is off: 0.7 ms without a value [V] 12-28. */
+extern "C" void paPlanTick()
+{
+    if (s_plan) {
+        Crit c;
+        if (before(s_fill.to, txAbsLocked() + CFG_ACQ_FILL_LOW)) {
+            NVIC_SetPendingIRQ(Software_IRQn);
+        }
+    }
+}
+
 extern "C" void TIM10_IRQHandler(void) PA_IRQ;
 extern "C" void TIM10_IRQHandler(void)
 {
@@ -2171,7 +2186,7 @@ void totals(uint8_t ch, uint32_t &n, int64_t &sum, uint64_t &sum2)
     sum2 = s.sum2;
 }
 
-void takeCharge(Sum (&s)[4])
+PA_COLD void takeCharge(Sum (&s)[4])
 {
     for (uint8_t i = 0; i < 4u; i++) {   /* whole numbers modulo 2^32: right as long as the difference fits */
         s[i].n        = s_charge[i].n + s_step[i].n - s_chargeAt[i].n;
@@ -2298,6 +2313,12 @@ Mark mark() { return s_pinMark; }
 uint16_t codeAt(uint32_t frame) { return s_acqRx[frame & kMask]; }
 uint8_t  channelAt(uint32_t frame) { return s_acqFlags[frame & kMask] & 7u; }
 uint32_t doneTo() { return s_rd; }
+uint32_t place()
+{
+    uint32_t d;
+    Crit     c;
+    return rxAbsLocked(d);
+}
 
 /* Newest first. The CFG word sent s_lag frames earlier names the channel; not one after a 24 V read or near a DAC pause. */
 bool outNewest(uint32_t &codes16)
@@ -2366,7 +2387,11 @@ bool rangeRead(uint8_t &r)
 
 bool settling() { return s_plan && chFor(s_aim) < chFor(s_range); }
 
-bool gateOff() { return usSince(s_aimUs) >= (s_aim == RangeCmp::Range::Low ? CFG_GATE_OFF_LOW_US : CFG_GATE_OFF_MID_US); }
+bool gateOff()
+{
+    const bool low = s_aim == RangeCmp::Range::Low;
+    return usSince(s_aimUs) >= (Gates::fast() ? (low ? CFG_FAST_OFF_LOW_US : CFG_FAST_OFF_MID_US) : low ? CFG_GATE_OFF_LOW_US : CFG_GATE_OFF_MID_US);
+}
 
 void rangeChanged()
 {

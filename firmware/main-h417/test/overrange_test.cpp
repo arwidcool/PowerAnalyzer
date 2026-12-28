@@ -29,12 +29,13 @@ static uint16_t code(int r, double ua, bool noise = true)
 
 struct Run {
     OverRange      o;
-    OverRange::Lim to[2] = {{code(1, 360, false), code(1, -8, false)}, {code(2, 36000, false), code(2, -800, false)}};
+    OverRange::Lim to[2] = {{code(1, 360, false), code(1, -7.5, false)}, {code(2, 36000, false), code(2, -750, false)}};
+    const uint16_t end[2] = {code(0, -11.5, false), code(1, -1150, false)};
     int            changes = 0;
     void pairs(double ua, int n)
     {
         for (int k = 0; k < n; k++) {
-            changes += o.step(code(o.read, ua), code(o.read, ua), to) ? 1 : 0;
+            changes += o.step(code(o.read, ua), code(o.read, ua), to, end) ? 1 : 0;
         }
     }
 };
@@ -68,32 +69,22 @@ int main()
     r.pairs(0, 40000);
     check(r.o.read == 1, "0 mA: MID, never under the fixed range");
 
-    r.o.start(0); r.changes = 0;
-    r.pairs(-300, 8);
-    check(r.o.read == 1, "current back into the unit, 0.3 mA: MID is read");
-    r.pairs(-20000, 40);
-    check(r.o.read == 2, "20 mA back: HIGH is read");
-    r.pairs(-20000, 40000);
-    check(r.o.read == 2, "20 mA back: stays there");
-    r.pairs(5, 300);
-    check(r.o.read == 0, "over: LOW again");
-
-    /* the current at LOW's lower end: LOW cannot read it, MID says it fits. Few changes, and LOW again once it can */
-    r.o.start(0); r.pairs(1000, 4); r.to[0].floor = code(1, -40, false); r.changes = 0;
-    r.pairs(-11, 400000);
-    printf("      at LOW's lower end: %d changes in 1 s\n", r.changes);
-    check(r.changes <= 14, "at LOW's lower end: 14 changes at most in 1 s");
-    r.pairs(5, 210000);
-    check(r.o.read == 0, "over: LOW within 0.5 s");
-    r.pairs(5, 40000); r.changes = 0; r.pairs(1000, 100); r.pairs(5, 260);
-    check(r.o.read == 0 && r.changes == 2, "a pulse after a quiet time: back in LOW within 0.7 ms as before");
-    r.to[0].floor = code(1, -8, false);
-    /* MID's own zero 11 uA off, true current 0: LOW is tried after 0.5 s and stays */
-    r.o.start(0); r.pairs(1000, 4); r.to[0].floor = code(1, 11, false); r.changes = 0;
-    for (int k = 0; k < 400000 && r.o.read != 0; k++) r.pairs(0, 1);
-    r.pairs(0, 40000);
-    check(r.o.read == 0 && r.changes == 1, "MID's zero 11 uA off: back in LOW all the same");
-    r.to[0].floor = code(1, -8, false);
+    /* current back into the unit, from the capacitor on OUT+: the range that reads it, and down again (owner 12-27, 05:21) */
+    for (int base = 0; base < 2; base++) {
+        const struct { double ua; int read; } kBack[] = {{-5, 0}, {-100, 1}, {-800, 1}, {-5500, 2}, {-20000, 2}, {-600, 1}, {-100, 1}, {-3, 0}, {0, 0}};
+        r.o.start((uint8_t)base); bool ok = true; int slow = 0;
+        for (const auto &k : kBack) {
+            const int want = k.read < base ? base : k.read; int n = 0;
+            while (r.o.read != want && n < 4000) { r.pairs(k.ua, 1); n++; }
+            slow = n > slow ? n : slow; r.changes = 0; r.pairs(k.ua, 40000); ok = ok && r.o.read == want && r.changes == 0;
+        }
+        printf("  longest way %.2f ms\n", slow * .0025); check(ok, base == 0 ? "LOW fixed, 5 uA to 20 mA back: the lowest range that reads it, no hunting" : "MID fixed, the same: MID or HIGH");
+        r.o.start((uint8_t)base); r.pairs(-5500, 12); check(r.o.read == 2, "5.5 mA back: HIGH within 12 pairs, 30 us");
+        r.o.start((uint8_t)base);
+        r.pairs(base == 0 ? 1000 : 1e5, 4); r.pairs(base == 0 ? -11 : -900, 260); r.changes = 0;
+        r.pairs(base == 0 ? -11 : -900, 400000);
+        check(r.o.read == base && r.changes == 0, "too much, then a little back: the fixed range within 0.7 ms, and it stays");
+    }
 
     r.o.start(0); r.changes = 0;
     for (double ua : {380.0, 450.0, 550.0, 600.0}) {   /* near the end of LOW: no going back and forth */
@@ -107,7 +98,7 @@ int main()
     check(r.changes <= 1, "38 to 60 mA in MID: one change at most in 0.8 s");
     OverRange o;
     o.start(0);
-    check(!o.step(65535, 0, r.to) && !o.step(65535, 40000, r.to) && o.read == 0, "one sample alone changes nothing");
+    check(!o.step(65535, 0, r.to, r.end) && !o.step(65535, 40000, r.to, r.end) && o.read == 0, "one sample alone changes nothing");
     check(overLeaveMs(249) == 0 && overLeaveMs(250) == 1000 && overLeaveMs(999) == 1000 && overLeaveMs(1000) == 300, "a fixed range is left at 0.25 A after 1 s, at 1 A after 0.3 s");
     printf("%d failed\n", g_bad);
     return g_bad != 0;

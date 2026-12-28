@@ -12,6 +12,8 @@
 #include "board/DacSlot.h"
 #include "board/FrameTurn.h"
 #include "board/Logic.h"
+#include "board/Relay.h"
+#include "board/Setpoints.h"
 #include "board/Settings.h"
 #include "board/Spi2.h"
 #include "board_config.h"
@@ -435,6 +437,9 @@ PA_COLD void step()   /* bring-up until the PHY answers */
 
 /* ---------------------------------------------------------------- what the stack and the services need */
 
+/* What moved in a packed frame: the set voltage and the relays */
+uint32_t moves(uint32_t first) { return Setpoints::startIn(first) | (uint32_t)(Relay::streamWord(first) | StreamCorr::kRiseTimed) << 16; }
+
 /* The end of the display core's clip ring (v3f/main.cpp lendRing()). Taken only when it is still offered after ring_used
  * is out: the display core takes it back first and then waits for ring_used, so both never have it. */
 uint8_t *loan(bool use)
@@ -451,6 +456,43 @@ uint8_t *loan(bool use)
     return reinterpret_cast<uint8_t *>((uintptr_t)g_mailbox.disp.net_ring);
 }
 
+/* The stream's waiting line (net/Spill): RAM and card of the display core (v3f/SdSpill), by the same turn rule */
+SharedSpill *spill()
+{
+    const SharedDisp &d = g_mailbox.disp;
+    return d.magic == CFG_MBOX_MAGIC && d.sd_io != 0u ? reinterpret_cast<SharedSpill *>((uintptr_t)reinterpret_cast<const SharedSdIo *>((uintptr_t)d.sd_io)->spill) : nullptr;
+}
+uint8_t *spillRam(bool use)
+{
+    SharedSpill *const x = spill();
+    if (x == nullptr) {
+        return nullptr;
+    }
+    const uint32_t want = use ? 1u : 0u;
+    if (x->used != want) {
+        mboxFence();
+        x->used = want;
+        mboxFence();
+    }
+    return reinterpret_cast<uint8_t *>((uintptr_t)x->ram);
+}
+uint32_t spillSlots() { return spill()->slots; }
+bool spillStart(bool write, uint32_t slot, uint8_t *buf)
+{
+    SharedSpill &x = *spill();
+    x.write = write ? 1u : 0u;
+    x.slot  = slot;
+    x.buf   = (uint32_t)(uintptr_t)buf;
+    mboxFence();
+    x.seq = x.seq + 1u;
+    return true;
+}
+uint8_t spillDone()
+{
+    const SharedSpill &x = *spill();
+    return x.ack != x.seq ? (uint8_t)0u : x.ok != 0u ? (uint8_t)1u : (uint8_t)2u;
+}
+
 void view(Services::View &v)
 {
     Acq::View a;
@@ -460,7 +502,7 @@ void view(Services::View &v)
 
 PA_COLD void makeId(Net::Id &id)
 {
-    static const char kHex[] = "0123456789abcdef";
+    static PA_COLD_DATA const char kHex[] = "0123456789abcdef";
     macAddr(id.mac);
     strcpy(s_host, "poweranalyzer-");
     strcpy(s_inst, "PowerAnalyzer ");
@@ -538,7 +580,7 @@ PA_COLD bool parseIp(const char *s, uint32_t &out)
 
 PA_COLD void cmdEth(uint8_t argc, char **argv)
 {
-    static const char *const kKind[] = {"none", "DHCP", "link-local", "fixed"};
+    static PA_COLD_DATA const char *const kKind[] = {"none", "DHCP", "link-local", "fixed"};
     if (argc >= 2) {
         uint32_t   ip = 0u, mask = 0xFFFFFF00u;
         const bool dhcp = argc >= 3 && strcmp(argv[2], "dhcp") == 0;
@@ -590,10 +632,25 @@ PA_COLD void cmdEth(uint8_t argc, char **argv)
                   (unsigned long)s_phyResets);
     Debug::printf("  stream %lu frames, %lu samples, lost %lu\r\n", (unsigned long)v.frames, (unsigned long)v.samples,
                   (unsigned long)v.lost);
-    Debug::printf("  frames lost: PC not reading %lu, no ACK %lu, loop late %lu, ring overrun %lu\r\n", (unsigned long)v.why[0],
-                  (unsigned long)v.why[1], (unsigned long)v.why[2], (unsigned long)v.why[3]);
+    Debug::printf("  frames lost: PC not reading %lu, no ACK %lu, loop late %lu, ring overrun %lu; sent plain to catch up %lu\r\n", (unsigned long)v.why[0],
+                  (unsigned long)v.why[1], (unsigned long)v.why[2], (unsigned long)v.why[3], (unsigned long)v.plain);
+    const Spill::Stats &w = Spill::stats();
+    if (w.times != 0u) {
+        const SharedSpill *const x = spill();
+        Debug::printf("  waiting line: used %lu times, %lu bytes at most, %lu now; card %lu written, %lu read, longest %lu us, %lu failed, %lu places, %lu streams ended\r\n",
+                      (unsigned long)w.times, (unsigned long)w.most, (unsigned long)Spill::waiting(), (unsigned long)w.writes, (unsigned long)w.reads,
+                      (unsigned long)w.worstUs, (unsigned long)w.fails, (unsigned long)(x != nullptr ? x->slots : 0u), (unsigned long)w.broken);
+    }
+    if (v.late.ms != 0u) {
+        Debug::printf("  last late, %lu ms ago: pass %lu us, %lu samples not sent, %lu of them read, room %lu\r\n", (unsigned long)(millis() - v.late.ms),
+                      (unsigned long)v.late.gapUs, (unsigned long)v.late.measured, (unsigned long)v.late.read, (unsigned long)v.late.room);
+    }
     Debug::printf("  longest wait for an ACK since the last 'eth' %lu ms. At a frame lost: ACK %lu ms, any packet %lu ms\r\n",
                   (unsigned long)Net::quietTake(), (unsigned long)v.ackMs, (unsigned long)v.anyMs);
+    const Net::SendState &x = v.at;
+    if (x.ring != 0u) {
+        Debug::printf("  then, %lu ms: ring %lu, queued %lu, out %lu, cwnd %lu, timeouts %lu\r\n", (unsigned long)x.ms, (unsigned long)x.ring, (unsigned long)x.queued, (unsigned long)x.out, (unsigned long)x.cwnd, (unsigned long)x.rto);
+    }
 }
 
 }  // namespace
@@ -657,7 +714,7 @@ PA_COLD Ladder::Status begin()
     Net::Id id{};
     makeId(id);
     Net::begin({txBuf, txSend, Hal::millis, rnd, CFG_ETH_HW_CSUM != 0u}, id);
-    Services::begin({view, Acq::codeRing(), Acq::flagRing(), Hal::millis, Hal::micros, Console::exec, CapModel::streamCorr, loan, Logic::stream});
+    Services::begin({view, Acq::codeRing(), Acq::flagRing(), Hal::millis, Hal::micros, Console::exec, CapModel::streamCorr, loan, Logic::stream, moves, {spillRam, spillSlots, spillStart, spillDone}});
     Hal::dbgTee(1u, Services::text);
     RCC->CTLR |= 1u << 26;   /* Ethernet PLL; ready seen in step() */
     s_st = St::Pll;
@@ -666,7 +723,7 @@ PA_COLD Ladder::Status begin()
 
 PA_COLD Ladder::Status verify(char *detail, size_t n)
 {
-    static const char *const kStage[] = {"off", "PLL not locked", "MAC in reset", "PHY silent", "up", "stopped"};
+    static PA_COLD_DATA const char *const kStage[] = {"off", "PLL not locked", "MAC in reset", "PHY silent", "up", "stopped"};
     if (s_st != St::Up) {
         step();
         Fmt::format(detail, n, "%s", kStage[(uint8_t)s_st]);
@@ -721,6 +778,8 @@ void task()
     }
     if (s_link) {
         rxTask();
+    }
+    if (s_link || Net::usbUp()) {   /* the USB cable is a network too: board/Usb */
         Services::part(0u, t);
         Services::task();
         t = micros();

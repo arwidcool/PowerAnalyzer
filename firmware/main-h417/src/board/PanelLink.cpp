@@ -8,6 +8,8 @@
 #include "pa_cold.h"
 #include "panel_crc.h"
 #include "shared_mailbox.hpp"
+#include "board/Relay.h"
+#include "board/ScpiBoard.h"
 #include "board/Settings.h"
 #include "board/Store.h"
 #include "system/Arduino_h417.h"
@@ -99,7 +101,7 @@ uint32_t s_resAt;
 uint8_t  s_loop;                        /* 'panel loop': frames still to send as the panel (PA2 jumpered to PA3) */
 
 struct Info {
-    uint8_t ver, fwMaj, fwMin, flags;
+    uint8_t ver, fwMaj, fwMin, flags, fwPat;   /* fwPat 255: a panel before 0.2.3 does not say it */
 } s_info;
 
 uint32_t s_epoch, s_epochMs;
@@ -117,7 +119,7 @@ uint8_t  s_lastKind, s_lastId;
 int8_t   s_lastVal;
 
 /* link v2: settings and the panel's STATUS */
-constexpr PSet kSetDef = {0u, 1u, {255u, 255u, 255u}, {0u, 0u, 0u}, 2000u, CFG_PANEL_BRIGHT_DEF, 0u, CFG_PANEL_FAN_AUTO, 0u, 0u, 0u};
+PA_COLD_DATA constexpr PSet kSetDef = {0u, 1u, {255u, 255u, 255u}, {0u, 0u, 0u}, 2000u, CFG_PANEL_BRIGHT_DEF, 0u, CFG_PANEL_FAN_AUTO, 0u, 0u, 0u};
 PSet       s_set = kSetDef;
 PSet       s_setImg;   /* what the store reads and writes: a change during a save never meets its read-back */
 Store::Rec s_setRec = {{CFG_PSET_ADDR_A, CFG_PSET_ADDR_B}, CFG_PSET_MAGIC, CFG_PSET_VER, sizeof(PSet), (uint8_t *)&s_setImg, 0u, 0u,
@@ -238,7 +240,7 @@ PA_COLD void updEnd(bool ok)
  * firmware, for good without one). Stays visible as its own fault until an update goes through. */
 PA_COLD void updFail(const char *step, uint8_t st, uint32_t now)
 {
-    static const char *const kSt[] = {"OK", "SEQ", "LEN", "FLASH", "CRC", "BUSY", "STATE"};
+    static PA_COLD_DATA const char *const kSt[] = {"OK", "SEQ", "LEN", "FLASH", "CRC", "BUSY", "STATE"};
     s_updErr = (uint16_t)(((uint16_t)s_upd << 8) | st);
     Debug::printf("  panel update FAILED at %s: %s\r\n", step, st == StNone ? "no answer" : st < 7u ? kSt[st] : "?");
     Fault::raise(FAULT_PANEL_UPD, s_updErr, faultRuntimeSeverity(FAULT_PANEL_UPD));
@@ -395,7 +397,7 @@ PA_COLD void gotFrame(uint8_t type, const uint8_t *p, uint8_t n, uint32_t now)
     switch (type) {
     case PHello:
         if (n >= 4u) {
-            s_info = {p[0], p[1], p[2], p[3]};
+            s_info = {p[0], p[1], p[2], p[3], n > 4u ? p[4] : (uint8_t)255u};
             s_upAt = now;
             if (s_upd >= Upd::Update) {
                 break;   /* a firmware HELLO in the middle of an update: the update's own answers decide */
@@ -432,6 +434,9 @@ PA_COLD void gotFrame(uint8_t type, const uint8_t *p, uint8_t n, uint32_t now)
     case PPower:
         if (n >= 1u) {
             push(Mbox::kPower, 0u, (int8_t)p[0]);
+            if (p[0] == 4u) {
+                ScpiBoard::powerDown();
+            }
         }
         break;
     case PRtc:
@@ -615,6 +620,7 @@ PA_COLD bool sendPend()
     } else if (s_pend & WState) {
         s_pend &= (uint16_t)~WState;
         send(TState, &s_state, 1u);
+        s_state = 1u;   /* 2 is said once */
     } else if (s_pend & WTheme) {
         s_pend &= (uint16_t)~WTheme;
         if (s_set.theme == CFG_PANEL_THEME_CUSTOM) {
@@ -773,7 +779,7 @@ PA_COLD void updPrep(uint32_t now)
         s_updAsked = DisplayLink::request(Mbox::kReqFile, 1u, CFG_PANEL_FILE_NAME);
         s_fileHeld = s_updAsked;
     } else if (DisplayLink::idle()) {   /* V3F took the request: file_state is this file's */
-        static const char *const kWhy[] = {"display busy, try again", "",          "",
+        static PA_COLD_DATA const char *const kWhy[] = {"display busy, try again", "",          "",
                                            "no SD card",              "no PANEL.BIN on the card",
                                            "PANEL.BIN too big",       "SD read error"};
         const SharedDisp &d  = g_mailbox.disp;
@@ -937,7 +943,7 @@ PA_COLD void cmdPanel(uint8_t argc, char **argv)
         return;
     }
     if (argc == 2u && strcmp(argv[1], "raw") == 0) {   /* the last bad frame of each cause, raw from the SOF */
-        static const char *const kWhy[] = {"length", "crc", "cut off"};
+        static PA_COLD_DATA const char *const kWhy[] = {"length", "crc", "cut off"};
         for (uint8_t w = 0u; w < 3u; w++) {
             Debug::printf("  %s %lu  got %04x want %04x :", kWhy[w], (unsigned long)s_nBadWhy[w], (unsigned)s_badGot[w],
                           (unsigned)s_badWant[w]);
@@ -962,7 +968,7 @@ PA_COLD void cmdPanel(uint8_t argc, char **argv)
         Debug::printf("  panel [led|bl|rtc|theme|bright|vol|fan|sound|update|loop|raw]\r\n");
         return;
     }
-    static const char *const kLink[] = {"down", "hello sent", "up", "updating"};
+    static PA_COLD_DATA const char *const kLink[] = {"down", "hello sent", "up", "updating"};
     Debug::printf("  link %s  panel v%u fw %u.%u flags %02x  up %lu ms ago\r\n", kLink[(uint8_t)s_link],
                   (unsigned)s_info.ver, (unsigned)s_info.fwMaj, (unsigned)s_info.fwMin, (unsigned)s_info.flags,
                   (unsigned long)(s_link == Link::Up ? millis() - s_upAt : 0u));
@@ -1111,6 +1117,11 @@ void task()   /* hot: every main-loop pass, with schedule() and txIdle() */
     if (s_relDue) {
         updRelease();
     }
+    static bool lit;
+    if (Relay::k1Closed() != lit) {   /* owner 12-28: OUTPUT stays lit while the output is on */
+        lit = !lit;
+        setLed(CFG_PANEL_LED_OUTPUT, lit ? 1u : 0u, 7u);   /* steady, PowerAnalyzer orange */
+    }
     schedule(now);
     if (s_link == Link::Up && now - s_lastRx > CFG_PANEL_LOST_MS) {
         lost(now);
@@ -1154,11 +1165,25 @@ PA_COLD void factory()
     s_saveDue = true;   /* the panel itself gets them after the restart */
 }
 PA_COLD bool saving() { return s_saveDue; }
+/* STATE 4 once: a firmware swap comes, no frame for some 10 s; the panel keeps the screen lit */
+PA_COLD void swapSoon()
+{
+    s_state = 4u;
+    s_pend |= WState;
+}
+
+PA_COLD bool told() { return (s_pend & WState) == 0u || s_link != Link::Up; }
+
+PA_COLD void goingDown()
+{
+    s_state = 2u;
+    s_pend |= WState;
+}
 PA_COLD bool saved() { return s_setRec.res == Store::Ok; }
 
-Look look() { return {s_set.theme, s_set.bright, s_set.volume, s_set.fan}; }
+PA_COLD Look look() { return {s_set.theme, s_set.bright, s_set.volume, s_set.fan}; }
 
-uint8_t backlight() { return s_blSet ? s_bl : CFG_PANEL_BL_DEF; }
+PA_COLD uint8_t backlight() { return s_blSet ? s_bl : CFG_PANEL_BL_DEF; }
 
 PA_COLD void setLed(uint8_t idx, uint8_t mode, uint8_t colour)
 {
@@ -1221,7 +1246,7 @@ PA_COLD void sound(uint8_t kind, uint16_t n, uint16_t ms)
     s_pend |= WSound;
 }
 
-bool status(Status &s)
+PA_COLD bool status(Status &s)
 {
     s = s_st;
     return s_stOk;
@@ -1281,8 +1306,11 @@ PA_COLD void version(char out[8])
 {
     uint8_t n = 0u;
     if (s_link == Link::Up) {
-        for (uint8_t k = 0u; k < 2u; k++) {   /* 0 to 99 each */
-            const uint8_t v = k == 0u ? s_info.fwMaj : s_info.fwMin;
+        for (uint8_t k = 0u; k < 3u; k++) {   /* 0 to 99 each */
+            const uint8_t v = k == 0u ? s_info.fwMaj : k == 1u ? s_info.fwMin : s_info.fwPat;
+            if (v > 99u || n > 4u) {
+                break;
+            }
             if (k != 0u) {
                 out[n++] = '.';
             }

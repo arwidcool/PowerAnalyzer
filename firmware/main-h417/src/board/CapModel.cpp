@@ -339,7 +339,8 @@ void CapModel::task()
         winAdd(s, uv, wide, have, dt);
         return;
     }
-    const bool source = SourceEnable::cosOn(), moving = source && Setpoints::moving();
+    /* after a switch-off with the relay still closed the capacitor runs back through the shunt all the same (12-27) */
+    const bool falls = Relay::holding(), source = SourceEnable::cosOn() || falls, moving = falls || (source && Setpoints::moving());
     if (!s_rested) {
         s_c.rest((int32_t)uv);
         Retain::creepBack(s_c.cr);   /* what the capacitor still held before a reset it holds after it */
@@ -366,7 +367,8 @@ void CapModel::task()
     /* The range the load alone needs, from its own current: a load that keeps the range up does not keep the mark */
     s_devNa = moving ? 0 : s_devNa + (int32_t)(((int64_t)na - s_c.full - s_devNa) / 16);   /* not while our own charge is far larger. Over 8 what was left of it passed for a load */
     const int32_t dev  = s_devNa < 0 ? -s_devNa : s_devNa;
-    const uint8_t used = s[2].n != 0u ? 2u : s[1].n != 0u ? 1u : 0u, need = dev > CFG_OUTSEQ_NEED_HIGH_NA ? 2u : dev > CFG_OUTSEQ_NEED_MID_NA ? 1u : 0u;
+    /* just after the ramp the last of the charge, 0.3 to 0.6 mA, passed for a load: the mark ended 7 to 19 ms before MID did [V] 26.1032 */
+    const uint8_t used = s[2].n != 0u ? 2u : s[1].n != 0u ? 1u : 0u, need = s_cmdUs < CFG_OUTSEQ_NEED_US ? 0u : dev > CFG_OUTSEQ_NEED_HIGH_NA ? 2u : dev > CFG_OUTSEQ_NEED_MID_NA ? 1u : 0u;
     const ChargePump::Range ask = ChargePump::asked();
     const uint8_t fixed = ask == ChargePump::Range::High ? 2u : ask == ChargePump::Range::Mid ? 1u : 0u;
     s_sc.put(end, hide ? StreamCorr::kNone : base - (source ? s_c.br : s_c.back), move,

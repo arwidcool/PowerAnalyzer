@@ -87,7 +87,7 @@ const char *const kWhy[PdPolicy::W_COUNT] = {
     "send failed", "hard reset", "detached", "PPS under 63 W", "charger says wait", "restarted under a contract",
 };
 
-const char *const kArm[] = {"idle", "asked", "ready", "did it a moment ago", "refuses", "does not answer"};
+PA_COLD_DATA const char *const kArm[] = {"idle", "asked", "ready", "did it a moment ago", "refuses", "does not answer"};
 
 /* 24 V input present: PSU_OK high from about 15 V (input divider). The output is then not on USB-C. */
 bool onBarrel() { return digitalRead(PIN_PSU_OK) != 0; }
@@ -667,11 +667,11 @@ PA_COLD void attached(uint32_t now)
 
 /* ================= console ================= */
 
-const char *const kSt[] = {"no plug", "listening", "requested", "waiting", "changing", "ready", "soft reset", "hard reset"};
+PA_COLD_DATA const char *const kSt[] = {"no plug", "listening", "requested", "waiting", "changing", "ready", "soft reset", "hard reset"};
 
 PA_COLD const char *msgName(uint16_t h)
 {
-    static const char *const kCtrl[] = {"0", "GoodCRC", "GotoMin", "Accept", "Reject", "Ping", "PS_RDY", "Get_Source_Cap",
+    static PA_COLD_DATA const char *const kCtrl[] = {"0", "GoodCRC", "GotoMin", "Accept", "Reject", "Ping", "PS_RDY", "Get_Source_Cap",
                                         "Get_Sink_Cap", "DR_Swap", "PR_Swap", "VCONN_Swap", "Wait", "Soft_Reset", "Data_Reset",
                                         "Data_Reset_Complete", "Not_Supported", "Get_Source_Cap_Ext", "Get_Status", "FR_Swap",
                                         "Get_PPS_Status", "Get_Country_Codes", "Get_Sink_Cap_Ext"};
@@ -695,7 +695,7 @@ PA_COLD const char *msgName(uint16_t h)
 
 PA_COLD void printLog()
 {
-    static const char *const kKind[] = {"<", ">", "> no GoodCRC", "plug in", "plug out", "< Hard Reset", "> Hard Reset", ""};
+    static PA_COLD_DATA const char *const kKind[] = {"<", ">", "> no GoodCRC", "plug in", "plug out", "< Hard Reset", "> Hard Reset", ""};
     const uint16_t total = s_pd.records();
     for (uint16_t i = 0; i < total; i++) {
         const PdPolicy::Rec &r = s_pd.record(i);
@@ -729,7 +729,7 @@ PA_COLD void cmdPd(uint8_t argc, char **argv)
         s_pd.askHard(millis());
         return;
     }
-    static const char *const kRp[] = {"-", "default", "1.5 A", "3.0 A"};
+    static PA_COLD_DATA const char *const kRp[] = {"-", "default", "1.5 A", "3.0 A"};
     char a[12], b[12], c[12];
     const PdPolicy::Counts &n = s_pd.n;
     Debug::printf("  PD %s, CC%u, Rp %s, PD%u, 24 V in %s, VBUS %s\r\n", kSt[(uint8_t)s_pd.state()], (unsigned)s_cc,

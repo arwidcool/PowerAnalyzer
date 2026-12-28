@@ -249,6 +249,35 @@ void txSend(uint16_t n)
     (void)!write(s_fd, s_tx, n);
 }
 
+/* ---- the USB cable: a second TAP device, frames given as board/Usb does. "usb-off" in /tmp/pa-net pulls it */
+int      s_fdU = -1;
+uint8_t  s_txU[1600];
+uint8_t *txBufU() { return s_txU; }
+void     txSendU(uint16_t n) { (void)!write(s_fdU, s_txU, n); }
+void     usbTask()
+{
+    if (s_fdU < 0) {
+        return;
+    }
+    const bool on = access("/tmp/pa-net/usb-off", F_OK) != 0;
+    if (on != Net::usbUp()) {
+        Net::usb(on);
+    }
+    uint8_t f[1600];
+    for (int k = 0; k < 4; k++) {
+        const ssize_t n = read(s_fdU, f, sizeof(f));
+        if (n <= 0) {
+            return;
+        }
+        if (on) {
+            uint8_t *x = (uint8_t *)malloc((size_t)n);
+            memcpy(x, f, (size_t)n);
+            Net::input(x, (uint16_t)n, 1u);
+            free(x);
+        }
+    }
+}
+
 /* ---- samples: code = low 16 bits of the frame number * 7, flag = channel */
 uint16_t s_codes[CFG_ACQ_RING];
 uint8_t  s_flags[CFG_ACQ_RING];
@@ -316,11 +345,50 @@ uint8_t *loan(bool use)
     return offered ? s_lent : nullptr;
 }
 
+/* The stream's waiting line: RAM offered or not, a card of s_spSlots places that takes s_spWrUs a chunk and pauses now and then */
+alignas(16) uint8_t s_spRam[CFG_SPILL_BUFS * CFG_SPILL_CHUNK];
+std::vector<uint8_t> s_spCard;
+bool     s_spOn, s_spUsed;
+uint32_t s_spSlots, s_spPauseUs, s_spN, s_spFail;   /* s_spFail: bit 0 writes, bit 1 reads fail, bit 2 what is read is something else */
+uint64_t s_spEnd;
+uint8_t  s_spOk;
+uint8_t *spRam(bool use)
+{
+    if (s_spUsed && !use) {
+        memset(s_spRam, 0xEE, sizeof(s_spRam));   /* another user's */
+    }
+    s_spUsed = use;
+    return s_spOn ? s_spRam : nullptr;
+}
+uint32_t spSlots() { return s_spSlots; }
+bool spStart(bool write, uint32_t slot, uint8_t *buf)
+{
+    if (slot >= s_spSlots || buf < s_spRam || buf + CFG_SPILL_CHUNK > s_spRam + sizeof(s_spRam)) {
+        printf("FAIL  spill: slot %u\n", slot);
+        exit(1);
+    }
+    s_spCard.resize((size_t)s_spSlots * CFG_SPILL_CHUNK);
+    s_spOk = s_spFail & (write ? 1u : 2u) ? 2u : 1u;
+    if (write && s_spOk == 1u) {
+        memcpy(&s_spCard[(size_t)slot * CFG_SPILL_CHUNK], buf, CFG_SPILL_CHUNK);
+        memset(buf, 0xDD, 0);
+    } else if (!write) {
+        memcpy(buf, &s_spCard[(size_t)slot * CFG_SPILL_CHUNK], CFG_SPILL_CHUNK);
+        buf[4] ^= s_spFail & 4u ? 1u : 0u;
+    }
+    s_spEnd = us64() + (write ? 3900u : 1700u)   /* 5.8 and 13 MB/s [V] 12-28 */ + (write && ++s_spN % 60u == 3u ? s_spPauseUs : 0u);
+    return true;
+}
+uint8_t spDone() { return us64() < s_spEnd ? (uint8_t)0u : s_spOk; }
+
 void view(Services::View &v)
 {
     v = {};
     v.run  = s_run;
     v.done = v.dma = s_done;
+    if (s_acq) {
+        v.dma = (uint32_t)((us64() - s_t0) * 8u / 10u);   /* the DMA goes on while the main loop does something else */
+    }
     v.from = 0u;   /* the real Acq gives the start of the run, not the oldest sample still there */
     v.on   = s_acq;
     v.lag  = 2u;
@@ -499,6 +567,7 @@ const char *zero(bool) { return nullptr; }
 bool     zeroing(const char *&why) { why = nullptr; return false; }
 void     zeroOff() {}
 bool     zeroed() { return false; }
+uint8_t  zeroSweep() { return 0u; }
 void     panel(int32_t v[7])
 {
     const int32_t k[7] = {2, 23639, 55, 1200, 40, 253, 129};
@@ -524,14 +593,15 @@ uint32_t hardware(uint32_t &vin, uint32_t &pump)
     pump = 8400u;
     return 5u;
 }
+uint8_t     checksFailed() { return 0u; }
 uint8_t     digLevels() { return 0xC1u; }
 uint8_t     digListen() { return (uint8_t)s_bus; }
 void        setDigListen(uint8_t b) { tapStop(); s_bus = (LogicTap::Bus)b; }
 uint16_t questionable() { return 0u; }
 
 const char kBusy[] = "busy";
-uint32_t   s_par[(size_t)Par::LimitDelay + 1u] = {1000000u, 100000000u, 0u, 0u, 1u, 0u, 0u, 1u, 0u, 0u, 0u, 10000000u, 0u /* ChargeFirst */, 3300000u, 5000u, 1u,
-                                             5000000u, 15200000u, 3300000u, 0u, 400u, 40000u, 100u, 0u, 1u, 0xFFFFFF00u, 0u, 0u, 0u, 0u, 1u, 0u, 100000u};
+uint32_t   s_par[(size_t)Par::RangeParts + 1u] = {1000000u, 100000000u, 0u, 0u, 1u, 0u, 0u, 1u, 0u, 0u, 0u, 10000000u, 0u /* ChargeFirst */, 3300000u, 5000u, 1u,
+                                             5000000u, 15200000u, 3300000u, 0u, 400u, 40000u, 100u, 0u, 1u, 0xFFFFFF00u, 0u, 0u, 0u, 0u /* TrigAct */, 0u, 0u, 1u, 0u, 100000u};
 uint32_t   s_curve[21], s_clock, s_pd, s_pw = 10u, s_nSteps, s_parAt;
 Step       s_steps[256];
 bool       s_calGot;
@@ -613,6 +683,7 @@ const char *setClock(uint32_t t) { s_clock = t; return nullptr; }
 const char *trigger() { return get(Par::TrigPort) == 2u ? "pulse still running" : nullptr; }
 const char *setPulse(uint32_t d, uint32_t w) { s_pd = d; s_pw = w; return nullptr; }
 void        pulse(uint32_t &d, uint32_t &w) { d = s_pd; w = s_pw; }
+uint8_t     pulsesIn(uint32_t &run, uint32_t &n, uint32_t (&at)[CFG_TRIG_KEEP]) { run = 3u; n = 20u; at[0] = 4000000000u; at[1] = 7u; return 2u; }
 void        link(bool &up, bool &fast, bool &full) { up = fast = full = true; }
 const char *logicPins(uint8_t &p) { p = 0xA5u; return get(Par::Logic) ? nullptr : "logic port off"; }
 }  // namespace ScpiDev
@@ -788,7 +859,8 @@ uint32_t Sim::copyUs() { return s_copyUs; }
 
 int main(int argc, char **argv)
 {
-    const bool simPack = argc > 1 && strcmp(argv[1], "simpack") == 0, sim = simPack || (argc > 1 && strcmp(argv[1], "sim") == 0);
+    const bool simPack = argc > 1 && strcmp(argv[1], "simpack") == 0, simStall = argc > 1 && strcmp(argv[1], "simstall") == 0, simSpill = argc > 1 && strcmp(argv[1], "simspill") == 0,
+               sim = simPack || simStall || simSpill || (argc > 1 && strcmp(argv[1], "sim") == 0);
     s_fd = open("/dev/net/tun", O_RDWR | O_NONBLOCK);
     ifreq r{};
     r.ifr_flags = IFF_TAP | IFF_NO_PI;
@@ -802,7 +874,7 @@ int main(int argc, char **argv)
     Net::Id id{{0x02, 0x11, 0x22, 0x33, 0x1a, 0x2b}, "poweranalyzer-1a2b", "PowerAnalyzer 1A2B", kTxt, 5u,
                Services::kServices, Services::kServiceCount};
     Net::begin({txBuf, txSend, ms, rnd, false}, id);
-    Services::begin({view, s_codes, s_flags, ms, us, console, corr, loan, logicOf});
+    Services::begin({view, s_codes, s_flags, ms, us, console, corr, loan, logicOf, nullptr, {spRam, spSlots, spStart, spDone}});
     formatImg();
     FatW::init(s_work, CFG_SD_MAX_BLOCKS);
     s_busyUntil = ms();
@@ -813,7 +885,16 @@ int main(int argc, char **argv)
     }
     fwBegin();
     if (sim) {
-        return Sim::main(simPack);
+        return simSpill ? Sim::spill() : simStall ? Sim::stall() : Sim::main(simPack);
+    }
+    if (getenv("PA_USB")) {
+        s_fdU = open("/dev/net/tun", O_RDWR | O_NONBLOCK);
+        strncpy(r.ifr_name, "u0", IFNAMSIZ - 1);
+        if (s_fdU < 0 || ioctl(s_fdU, TUNSETIFF, &r) < 0) {
+            perror("tap u0");
+            return 1;
+        }
+        Net::usbDriver({txBufU, txSendU, nullptr, nullptr, false});
     }
     unsigned a, b, c, d;
     if (argc > 2 && sscanf(argv[2], "%u.%u.%u.%u", &a, &b, &c, &d) == 4) {
@@ -822,7 +903,9 @@ int main(int argc, char **argv)
     s_loss             = argc > 3 ? (unsigned)(atof(argv[3]) * 10.0) : 0u;
     const unsigned sec = argc > 4 ? (unsigned)atoi(argv[4]) : 600u;
     usleep(300000);   /* the test script brings the device up */
-    Net::link(true);
+    if (!getenv("PA_USB") || strcmp(getenv("PA_USB"), "only") != 0) {
+        Net::link(true);
+    }
     uint32_t     ip = 0u;
     const uint64_t t0 = us64();
     while (us64() - t0 < sec * 1000000ull) {
@@ -851,6 +934,7 @@ int main(int argc, char **argv)
                 free(x);
             }
         }
+        usbTask();
         sampleTask();
         Services::task();
         Net::task();

@@ -35,6 +35,8 @@ struct Port {
     const char *version;                                       /* of this firmware */
     void (*panelVersion)(char out[8]);                         /* "0.1", "" while it is silent */
     uint32_t note;                                             /* what the loader left at BOOT_NOTE_ADDR, 0 = nothing */
+    void (*clear)();                                           /* an update goes first (owner 12-28): a zero run or calibration ends */
+    bool (*still)();                                           /* the display core runs from RAM: pages may be written */
     bool (*quiet)(bool on);                                    /* sampling rests while the flash is written: true = it does */
 };
 

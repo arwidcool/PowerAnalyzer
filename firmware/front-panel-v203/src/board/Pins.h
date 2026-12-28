@@ -28,6 +28,10 @@ public:
     static void setPowerHold(bool on);
     static bool powerHold();
 
+    /** Backlight % in the same register: a restart with the power on keeps the screen lit (loader and Backlight::begin). */
+    static void    saveLight(uint8_t percent);
+    static uint8_t light();
+
     static const Console::Cmd cmds[];
     static const uint8_t      kCmdCount;
 };

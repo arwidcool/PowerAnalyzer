@@ -232,12 +232,20 @@ void CurCal::see(uint8_t r, int32_t na)
     s_cnt++;
 }
 
+PA_COLD static void calStep();
+
 void CurCal::task()
 {
-    static constexpr uint16_t kMs[3] = {CFG_CCAL_LOW_MS, CFG_CCAL_MID_MS, CFG_CCAL_HIGH_MS};
-    if (s_step == Step::None) {
-        return;
+    if (s_step != Step::None) {
+        calStep();
     }
+}
+
+/* Only while the user calibrates: from flash */
+PA_COLD static void calStep()
+{
+    using St = CurCal::St;
+    static constexpr uint16_t kMs[3] = {CFG_CCAL_LOW_MS, CFG_CCAL_MID_MS, CFG_CCAL_HIGH_MS};
     const uint32_t t = msSince(s_ms);
     switch (s_step) {
     case Step::Off:
@@ -360,3 +368,4 @@ void CurCal::task()
         break;
     }
 }
+

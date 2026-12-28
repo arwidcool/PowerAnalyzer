@@ -1,0 +1,319 @@
+/*
+ * net/Spill.cpp - see Spill.h.
+ */
+#include "net/Spill.h"
+
+#include <string.h>
+
+#include "board_config.h"
+
+namespace {
+
+constexpr uint32_t kC = CFG_SPILL_CHUNK, kB = CFG_SPILL_BUFS, kHead = 16u;
+static_assert(kC % 512u == 0u && CFG_SPILL_RECORD + 4u + kHead <= kC, "a record fits a chunk");
+static_assert(kB >= 4u, "filled, sent, and two for the card");
+constexpr uint32_t kMagic = 0x4C495053u;
+
+enum class B : uint8_t { Free, Fill, Full, Clean, Write, Read, Gone };   /* Clean: also on the card. Gone: free once its transfer ends */
+struct Buf {
+    B        st;
+    uint32_t chunk, len;
+};
+
+Spill::Io    s_io;
+uint32_t   (*s_us)();
+Spill::Stats s_n;
+Buf          s_b[kB];
+uint8_t     *s_ram;              /* nullptr = not in use */
+Net::Slot    s_slot;
+uint32_t     s_conn, s_use;      /* s_use: which use of the line wrote a chunk */
+uint32_t     s_tail, s_head, s_rd;   /* chunk being filled, chunk being sent, byte in it */
+uint32_t     s_recAt;            /* the open record's length word */
+int8_t       s_fill, s_op;       /* buffers; -1 = none */
+uint32_t     s_opUs;
+uint8_t      s_tries;
+bool         s_card, s_quit;     /* the card works; the connection is gone, the buffer the card uses is not yet */
+
+uint8_t *at(int8_t k) { return s_ram + (uint32_t)k * kC; }
+
+int8_t find(uint32_t chunk)
+{
+    for (uint32_t k = 0u; k < kB; k++) {
+        if (s_b[k].st != B::Free && s_b[k].st != B::Gone && s_b[k].chunk == chunk) {
+            return (int8_t)k;
+        }
+    }
+    return -1;
+}
+
+int8_t freeOne(uint32_t &n)
+{
+    int8_t f = -1;
+    n = 0u;
+    for (uint32_t k = 0u; k < kB; k++) {
+        if (s_b[k].st == B::Free) {
+            f = (int8_t)k;
+            n++;
+        }
+    }
+    return f;
+}
+
+void release()   /* nothing waits, no transfer runs */
+{
+    s_ram  = nullptr;
+    s_quit = false;
+    (void)s_io.ram(false);
+}
+
+void drop()   /* all of it */
+{
+    for (Buf &b : s_b) {
+        b.st = B::Free;
+    }
+    s_fill = -1;
+    s_quit = true;
+    if (s_op < 0) {
+        release();
+    } else {
+        s_b[s_op].st = B::Gone;
+    }
+}
+
+void broken()
+{
+    s_n.broken++;
+    Net::abort(s_slot);   /* a hole in the bytes: the PC opens a new stream */
+    drop();
+}
+
+bool newFill()
+{
+    uint32_t     n;
+    const int8_t f = freeOne(n);
+    if (f < 0 || s_io.ram(true) == nullptr) {   /* wanted back: nothing new */
+        return false;
+    }
+    if (s_fill >= 0) {
+        uint32_t h[4] = {kMagic, s_use, s_tail, s_b[s_fill].len};
+        memcpy(at(s_fill), h, sizeof(h));
+        s_b[s_fill].st = B::Full;
+        s_tail++;
+    }
+    s_b[f] = {B::Fill, s_tail, kHead};
+    s_fill = f;
+    return true;
+}
+
+void begin(int8_t k, bool write)
+{
+    s_b[k].st = write ? B::Write : B::Read;
+    s_op      = k;
+    s_opUs    = s_us();
+    if (!s_io.start(write, s_b[k].chunk % s_io.slots(), at(k))) {
+        s_op      = -1;   /* the card is busy with something else: again next pass */
+        s_b[k].st = write ? B::Full : B::Free;
+    }
+}
+
+void ended(bool ok)
+{
+    Buf           &b    = s_b[s_op];
+    const uint32_t took = s_us() - s_opUs;
+    const B        was  = b.st;
+    s_n.worstUs = took > s_n.worstUs ? took : s_n.worstUs;
+    s_n.fails += ok ? 0u : 1u;
+    if (was == B::Gone) {
+        b.st = B::Free;
+    } else if (was == B::Write) {
+        s_n.writes++;
+        b.st   = ok ? B::Free : B::Full;
+        s_card = ok;   /* it stays here: no more to the card until the line is empty */
+    } else {
+        s_n.reads++;
+        uint32_t h[4];
+        memcpy(h, at(s_op), sizeof(h));
+        if (ok && h[0] == kMagic && h[1] == s_use && h[2] == b.chunk && h[3] >= kHead && h[3] <= kC) {
+            b.len   = h[3];
+            b.st    = B::Clean;
+            s_tries = 0u;
+        } else {
+            b.st = B::Free;
+            if (++s_tries >= 3u) {
+                s_op = -1;
+                broken();
+                return;
+            }
+        }
+    }
+    s_op = -1;
+    if (s_quit) {
+        release();
+    }
+}
+
+/* One transfer, if one is needed. The newest full chunk goes to the card: it is needed last. */
+void card()
+{
+    uint32_t     n;
+    const int8_t f = freeOne(n), h = find(s_head);
+    int8_t       v = -1;
+    for (uint32_t k = 0u; s_card && k < kB; k++) {
+        if (s_b[k].st == B::Full && s_b[k].chunk != s_head && s_b[k].chunk - s_head < s_io.slots() && (v < 0 || s_b[k].chunk > s_b[v].chunk)) {
+            v = (int8_t)k;
+        }
+    }
+    if (s_io.slots() == 0u) {
+        if (h < 0) {
+            broken();   /* the card is out with a part of the line */
+        }
+        return;
+    }
+    if (v >= 0 && n <= CFG_SPILL_LOW && (h >= 0 || n < 2u)) {
+        begin(v, true);
+        return;
+    }
+    if (f < 0) {
+        return;
+    }
+    uint32_t c = s_head;
+    while (c != s_tail && find(c) >= 0) {
+        c++;
+    }
+    if (c != s_tail && (c == s_head || n > 3u)) {   /* the one to send next; others ahead of time while there is plenty */
+        s_b[f] = {B::Read, c, 0u};
+        begin(f, false);
+    }
+}
+
+void send()
+{
+    for (;;) {
+        const int8_t h = find(s_head);
+        if (h < 0 || s_b[h].st == B::Read) {
+            return;
+        }
+        Buf &b = s_b[h];
+        while (s_rd < b.len) {
+            uint32_t n;
+            memcpy(&n, at(h) + s_rd, 4u);
+            if (n > CFG_SPILL_RECORD) {
+                broken();
+                return;
+            }
+            if (Net::space(s_slot) < n) {
+                return;
+            }
+            (void)Net::write(s_slot, at(h) + s_rd + 4u, n);
+            s_rd += 4u + ((n + 3u) & ~3u);
+        }
+        if (h == s_fill) {   /* that was all */
+            drop();
+            return;
+        }
+        b.st = b.st == B::Write ? B::Gone : B::Free;
+        s_head++;
+        s_rd = kHead;
+    }
+}
+
+}  // namespace
+
+namespace Spill {
+
+void begin(const Io &io, uint32_t (*us)())
+{
+    s_io = io;
+    s_us = us;
+    s_op = s_fill = -1;
+}
+
+bool on(Net::Slot s) { return s_ram != nullptr && !s_quit && s_slot == s && s_conn == Net::conn(s); }
+
+bool take(Net::Slot s)
+{
+    if (s_io.ram == nullptr || s_ram != nullptr || s_io.ram(false) == nullptr) {
+        return false;
+    }
+    uint8_t *const p = s_io.ram(true);
+    if (p == nullptr) {
+        (void)s_io.ram(false);
+        return false;
+    }
+    s_ram   = p;
+    s_slot  = s;
+    s_conn  = Net::conn(s);
+    s_head  = s_tail = 0u;
+    s_rd    = kHead;
+    s_tries = 0u;
+    s_card  = true;
+    s_use++;
+    s_n.times++;
+    return newFill();
+}
+
+uint32_t room(uint32_t need)
+{
+    if (kC - s_b[s_fill].len < need + 4u && !newFill()) {
+        return 0u;
+    }
+    return s_io.ram(true) == nullptr ? 0u : kC - s_b[s_fill].len - 4u;
+}
+
+void open()
+{
+    s_recAt = s_b[s_fill].len;
+    s_b[s_fill].len += 4u;
+}
+
+uint32_t write(const void *d, uint32_t n)
+{
+    Buf           &b = s_b[s_fill];
+    const uint32_t k = n < kC - b.len ? n : kC - b.len;
+    memcpy(at(s_fill) + b.len, d, k);
+    b.len += k;
+    return k;
+}
+
+void rewrite(uint32_t back, const void *d, uint32_t n) { memcpy(at(s_fill) + s_b[s_fill].len - back, d, n); }
+
+void close()
+{
+    Buf           &b = s_b[s_fill];
+    const uint32_t n = b.len - s_recAt - 4u;
+    memcpy(at(s_fill) + s_recAt, &n, 4u);
+    b.len = (b.len + 3u) & ~3u;
+    const uint32_t w = waiting();
+    s_n.most = w > s_n.most ? w : s_n.most;
+}
+
+void cancel() { s_b[s_fill].len = s_recAt; }
+
+void task()
+{
+    if (s_ram == nullptr) {
+        return;
+    }
+    if (s_op >= 0) {
+        const uint8_t r = s_io.done();
+        if (r != 0u) {
+            ended(r == 1u);
+        }
+    }
+    if (s_ram == nullptr || s_quit) {
+        return;
+    }
+    if (!Net::open(s_slot) || s_conn != Net::conn(s_slot)) {
+        drop();
+        return;
+    }
+    send();
+    if (s_ram != nullptr && !s_quit && s_op < 0) {
+        card();
+    }
+}
+
+const Stats &stats() { return s_n; }
+uint32_t     waiting() { return s_ram == nullptr || s_quit || s_fill < 0 ? 0u : (s_tail - s_head) * kC + s_b[s_fill].len - s_rd; }
+
+}  // namespace Spill

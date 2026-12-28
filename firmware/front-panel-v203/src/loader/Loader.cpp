@@ -3,7 +3,7 @@
  * (tools/loader_pack.py), no SDK code linked, interrupts off: poll() does one step per pass and returns.
  *
  * Reset:
- *   1. PWR_HOLD back to its saved level at once (include/reset_rule.h: watchdog or software reset only), LED data
+ *   1. PWR_HOLD and the backlight back to their saved level at once (include/reset_rule.h: watchdog or software reset only), LED data
  *      lines and the link TX low.
  *   2. Record and firmware CRC32 checked (CRC unit fed by DMA from flash).
  *   3. Firmware valid and no request in BKP DATAR3: start it, chip as after reset (no clock, UART or DMA left on).
@@ -34,7 +34,7 @@ namespace {
 constexpr uint32_t kOutPp = 0x2u, kAfPp = 0xBu, kInPull = 0x8u;   /* CFGLR nibble: MODE + CNF, RM GPIO chapter */
 constexpr uint32_t kLinkLostMs = 3000u;   /* = CFG_LINK_TIMEOUT_MS */
 constexpr uint32_t kPwrHold = 3u, kLedMcu = 8u, kLinkTx = 9u, kDbgTx = 5u;   /* GPIOA */
-constexpr uint32_t kLedPwr = 15u, kDbgRx = 5u;                               /* GPIOB */
+constexpr uint32_t kLedPwr = 15u, kDbgRx = 5u, kBacklight = 6u;              /* GPIOB */
 
 void pinCfg(GPIO_TypeDef *g, uint32_t pin, uint32_t cfg)
 {
@@ -57,6 +57,40 @@ void pinIn(GPIO_TypeDef *g, uint32_t pin)   /* input with pull-up: ODR 1 selects
 {
     g->BSHR = 1u << pin;
     pinCfg(g, pin, kInPull);
+}
+
+/* ------------------------------------------------------------------ backlight: TIM4 CH1, as board/Backlight.cpp */
+
+constexpr uint32_t kTim4En = 1u << 2;   /* RCC APB1PCENR */
+uint32_t s_light;   /* %, 0 = off */
+
+void lightTune(uint32_t hz)   /* 25 kHz at this timer clock, duty = the square of the level */
+{
+    const uint32_t n = hz / 25000u;
+    TIM4->ATRLR      = (uint16_t)(n - 1u);
+    TIM4->CH1CVR     = (uint16_t)(n * s_light * s_light / 10000u);
+    TIM4->SWEVGR     = 1u;   /* UG: both at once */
+}
+
+void lightOn(uint32_t percent)
+{
+    if (percent == 0u || percent > 100u) {
+        return;
+    }
+    s_light = percent;
+    RCC->APB1PCENR |= kTim4En;
+    TIM4->PSC     = 0u;
+    TIM4->CHCTLR1 = 0x68u;   /* OC1 PWM mode 1, preload */
+    TIM4->CCER    = 1u;      /* CC1E */
+    lightTune(8000000u);
+    TIM4->CTLR1 = 0x81u;     /* ARPE, CEN */
+    pinCfg(GPIOB, kBacklight, kAfPp);
+}
+
+void lightOff()
+{
+    s_light = 0u;
+    pinOut(GPIOB, kBacklight, false);
 }
 
 /* ------------------------------------------------------------------ time: SysTick, HCLK / 8, update mode only */
@@ -640,7 +674,7 @@ void rx(Port &p, uint32_t now)
     DMA1->INTFCR        = allf(kCrcCh);
     CRC->CTLR           = 1u;
     RCC->AHBPCENR       = RCC_SRAMEN | RCC_FLITFEN;   /* reset value */
-    RCC->APB1PCENR      = 0u;
+    RCC->APB1PCENR      = s_light != 0u ? kTim4En : 0u;   /* the screen stays lit: Backlight::begin takes it over */
     RCC->APB2PCENR      = RCC_IOPAEN | RCC_IOPBEN;    /* PWR_HOLD and the LED lines stay driven */
     reinterpret_cast<void (*)()>(BOOT_APP_ADDR)();
     for (;;) {
@@ -661,7 +695,7 @@ void ports(uint32_t pclk1, uint32_t pclk2)
     pinIn(GPIOB, kDbgRx);
     pinCfg(GPIOA, kDbgTx, kAfPp);
     portOpen(s_dbg, UART4, DMA1_Channel8, DMA1_Channel1, 1u, pclk1, 115200u);   /* RM Table 11-5 */
-    text(s_dbg, "\r\nLOADER 1: ");
+    text(s_dbg, "\r\nLOADER 2: ");
     text(s_dbg, s_request ? "update requested" : "no valid firmware");
     if (s_valid) {
         text(s_dbg, ", firmware valid");
@@ -708,6 +742,9 @@ void clockPoll()
             RCC->CFGR0 = (RCC->CFGR0 & ~(RCC_SW | RCC_HPRE | RCC_PPRE1 | RCC_PPRE2)) | RCC_HPRE_DIV1 | RCC_PPRE1_DIV2 |
                          RCC_PPRE2_DIV1 | RCC_SW_PLL;   /* 100 MHz; flash clock SYSCLK / 2 = 50 MHz (RM SCKMOD, at most 60) */
             s_perMs = 100000000u / 8u / 1000u;
+            if (s_light != 0u) {
+                lightTune(100000000u);   /* PCLK1 is HCLK / 2, the timer runs at twice that */
+            }
             s_hse   = true;
             s_ck    = Ck::Run;
             ports(50000000u, 100000000u);
@@ -774,10 +811,14 @@ void poll()
     pump(s_dbg);
     pump(s_link);
     linkSilent(now);
+    /* ms() again, not now: a frame handled above is stamped later than now, and its age wrapped (12-28, screen dark) */
+    if (s_light != 0u && ms() - s_lastFrameMs > BOOT_LIGHT_MS) {
+        lightOff();
+    }
     if (s_bootPending && txIdle(s_dbg) && txIdle(s_link)) {
         loaderTrap();   /* reset: the loader finds the record and starts the firmware */
     }
-    if (!s_bootPending && s_valid && s_op == Op::None && !s_started && now - s_lastFrameMs > BOOT_IDLE_MS) {
+    if (!s_bootPending && s_valid && s_op == Op::None && !s_started && ms() - s_lastFrameMs > BOOT_IDLE_MS) {
         text(s_dbg, "LOADER: idle, starting the firmware\r\n");
         s_bootPending = true;
     }
@@ -794,6 +835,9 @@ void loaderMain()
     const bool     keep = ResetRule::keepsPower(RCC->RSTSCKR);
     const uint16_t h    = (uint16_t)BKP->DATAR1;
     pinOut(GPIOA, kPwrHold, keep && (h >> 8) == 0xA5u && (h & 1u));   /* CFG_BKP_POWER_MAGIC */
+    if (keep && (h >> 8) == 0xA5u && (h & 1u)) {
+        lightOn((h & 0xFFu) >> 1);   /* Pins::saveLight: lit before the restart, lit through it */
+    }
     pinOut(GPIOA, kLedMcu, false);
     pinOut(GPIOB, kLedPwr, false);
     pinOut(GPIOA, kLinkTx, false);

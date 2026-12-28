@@ -175,6 +175,12 @@ def pack(v3f_elf, v5f_elf, out):
 if __name__ == "__main__":
     if len(sys.argv) != 4:
         sys.exit(__doc__)
+    if os.path.basename(os.path.normpath(sys.argv[3])) == "flash":   # the set that goes on the board now
+        sys.path.insert(0, os.path.join(os.path.dirname(ROOT), "tools"))
+        import version_gate
+        why = version_gate.check("main", sys.argv[1:3])
+        if why:
+            sys.exit(why)
     files, note = pack(*sys.argv[1:])
     print(note, file=sys.stderr)
     print("\n".join(os.path.abspath(f).replace("\\", "/") for f in files))

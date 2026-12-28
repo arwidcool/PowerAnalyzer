@@ -49,6 +49,11 @@ bool    fired();   /* true once */
 const char *trigIn(bool rise);
 const char *trigOut(uint32_t delayUs, uint32_t widthUs);   /* one pulse; the port goes back to off after it */
 void        trigOff();
+/* Pulses in since the start: how many. at(i): the i-th newest as a sample number (Usb::Hdr::first) of run() */
+uint32_t    pulses();
+uint8_t     pulsesKept();
+uint32_t    pulseAt(uint8_t i);
+uint32_t    pulseRun();
 uint8_t     trigMode();     /* 0 off, 1 in, 2 out: the pulse is not over yet */
 
 extern const Console::Cmd cmds[];

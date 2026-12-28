@@ -52,22 +52,17 @@
 
 /* ============================================================ */
 /*  key matrix - board/Matrix.cpp                                */
-/*  5 x 5, no diodes, rows open-drain, columns internal pull-up  */
+/*  5 x 5, no diodes, rows open-drain, columns pull-up or let go */
 /* ============================================================ */
 #define CFG_KEY_ROWS                 5u
 #define CFG_KEY_COLS                 5u
 #define CFG_KEY_COL_SHIFT           10u   /* KEY_COL1..5 = PB10..PB14, one read of GPIOB */
-/* Hardware scan (owner 12-20): TIM1 steps at CFG_KEY_STEP_HZ; DMA ch2 on TIM1 CC1 (start of the step) writes the GPIOB
- * rows to BSHR, DMA ch3 on TIM1 CC2 (late in the step) reads GPIOB INDR (columns). TIM1 is also the LED timer: an LED
- * frame (about 0.8 ms) takes TIM1 and ch2, then hands them back (owner 12-20: TIM2 stays the buzzer's alone).
- * ROW1 (PA11, the only row on GPIOA) is held low as a level: a third DMA transfer per step has no free channel. Step 0
- * drives no GPIOB row and reads the SOFT keys; steps 1-4 drive ROW2-ROW5. While a SOFT key is held, keys below it in
- * its column cannot be read. */
-#define CFG_KEY_STEP_HZ           2700u   /* 370 us a step, 1.85 ms a scan */
-#define CFG_KEY_READ_EIGHTHS         7u   /* columns read at 7/8 of the step: 324 us after the rows changed */
-#define CFG_DMA_KEY_ROWS_CH          2u   /* TIM1_CH1, RM Table 11-5 (also the LED data channel) */
-#define CFG_DMA_KEY_COLS_CH          3u   /* TIM1_CH2 */
-/* Key LEDs + POWER LED (items 9, 6): SK6812MINI-EA, frames on TIM1 between key scans. Bit times from the OPSCO
+/* Owner 12-27: no timer and no DMA for the keys. Rows open-drain, columns with their pull-up or let go. ROW1 is low at rest, a SOFT key pulls
+ * its column low: falling edge, EXTI10-14. 12-28: an edge only starts a look (key_scan.h). The steps of a look are timed by the ADC group:
+ * 1 conversion = 20 us (250.5 ADC clocks each at 12.5 MHz, RM 12.2.2). TIM1, DMA ch2 and ch6 are the lights' alone. */
+#define CFG_DMA_LED_CH               2u   /* TIM1_CH1, RM Table 11-5: the 24 key lights */
+#define CFG_DMA_PROBE_CH             3u   /* TIM1_CH2: `ledprobe` only */
+/* Key LEDs + POWER LED (items 9, 6): SK6812MINI-EA, frames on TIM1. Bit times from the OPSCO
  * SK6812MINI-EA datasheet rev B/2 (LCSC C5378731) p.7: bit period 1.2 us min, T0H 0.20-0.40 us (typ 0.30),
  * T1H 0.70-1.00 us (typ 0.90), reset low > 200 us. 12-21: T1H was 0.6 us, under the 0.70 minimum, so LEDs read
  * some 1 bits as 0 (POWER LED: white showed green, blue showed dim red). */
@@ -78,6 +73,10 @@
 #define CFG_LED_BRIGHT_DEFAULT      32u   /* 0-255; owner 12-21: 64 too bright */
 #define CFG_LED_CHAIN_MA           500u   /* key chain current cap (FIRMWARE-LIST item 9) */
 #define CFG_LED_MA_PER_CH           12u   /* one colour channel at full [I] */
+/* A light keeps its colour only until something disturbs it. 12-27 [V]: a run of three rows went dark while keys were pressed and no
+ * frame had gone out: the lights had lost it themselves; also on 12-24 (FP.54). CAUSE OPEN. The colours are sent again meanwhile. */
+#define CFG_LED_REFRESH_MS         500u
+#define CFG_LED_TOUCH_MS           120u   /* `keylight 1`: a key light stays on this long after the last contact */
 #define CFG_LED_ANIM_MS             33u   /* frame period while a LED blinks or pulses: 30 fps */
 #define CFG_LED_PULSE_MS          2000u
 #define CFG_LED_SLOW_PULSE_MS     4000u   /* POWER LED standby, input good (owner 12-21: slow green pulse) */
@@ -93,10 +92,10 @@
 #define CFG_LED_BRAND_RGB     0xFF6B00u   /* PowerAnalyzer orange, as the display's kAccent (owner 12-20: default) */
 #define CFG_LED_GAMMA_X10           26u   /* colour curve: LED light = (value/255)^2.6, so colours match the screen */
 
-/* Sense (items 4, 13): ADC1 injected group on TIM1 CC4, one group per key-scan step. Windows: research/A-docs.md F3/F5. */
+/* Sense (items 4, 13): ADC1 injected group, one a millisecond from the tick. Windows: research/A-docs.md F3/F5. */
 #define CFG_SENSE_DIV               11u   /* IN_PSU_V and OUT_PSU_V are the rail / 11 (netlist) */
 #define CFG_VREFINT_MV            1200u   /* datasheet typ 1.17-1.23 V */
-#define CFG_SENSE_FILTER_SHIFT       4u   /* 1/16 per group: about 6 ms at 2.7 kHz */
+#define CFG_SENSE_FILTER_SHIFT       3u   /* 1/8 per group: 8 ms at 1 kHz */
 #define CFG_SENSE_HOLD_MS          100u   /* input class must hold this long before it counts */
 #define CFG_IN_PRESENT_MV         2000u
 #define CFG_IN_5V_MIN_MV          4500u
@@ -105,8 +104,7 @@
 #define CFG_IN_GOOD_MAX_MV       25500u
 
 /* POWER key and LED (items 5, 6): research/A-docs.md F3, F5 */
-#define CFG_PWR_FORCE_OFF_MS      4000u   /* hold while on: off at once */
-#define CFG_PWR_ACK_MS            3000u   /* short press while on: wait this long for the H417, then off */
+#define CFG_PWR_ACK_MS            3000u   /* press while on: wait this long for the H417, then off */
 #define CFG_PD_TIMEOUT_MS         3000u   /* on, still 5 V after this: PD failed (pulsing yellow) */
 #define CFG_RESUME_CLOCK_MS       1000u   /* after a reset: the RTC runs by then, or its mark counts for nothing (resume_rule.h) */
 #define CFG_PWR_LED_BRIGHT          48u   /* 0-255, light level after the colour curve (12-21: was applied before it and before the key brightness, so the LED was dark) */
@@ -132,6 +130,7 @@
                                            * 1.28 ms at 1 Mbaud: how long other interrupts may hold them back (12-22) */
 #define CFG_LINK_TX_BUF            256u   /* power of 2 */
 #define CFG_LINK_TIMEOUT_MS       3000u   /* no frame from the H417 this long: link down (rule 4) */
+#define CFG_LINK_UPDATE_MS       60000u   /* STATE 4: the screen stays lit this long at most without a frame */
 #define CFG_LINK_FRAME_MS           20u   /* a frame that stops half way this long is dropped */
 #define CFG_LINK_PROTO_VER           2u   /* v2 12-21: THEME, LED_BRIGHT, BUZZER, SOUND, FAN, STATUS (main-h417/PANEL-H417-BRIEF.md) */
 #define CFG_LINK_NTC_NONE       0x7FFF   /* STATUS ntc_dC: no reading */
@@ -165,8 +164,23 @@
 #define CFG_BUZ_VOLUME             255u   /* 0-255, scales the duty */
 #define CFG_BUZ_VIB_RAMP_MS        250u   /* vibrato fades in over this after its delay */
 
-#define CFG_KEY_DEBOUNCE_SCANS       5u   /* 5 steps = 1.85 ms a scan; 5 equal scans = 9.3 ms (plan 5-10 ms) */
-#define CFG_KEY_GHOST_MAX            2u   /* no diodes: 3 or more keys down can show a phantom, new presses ignored */
+/* A column let go is about 45 pF [I]: with the row on it falls below 1.2 V in 40 us through a contact up to about 0.7 MOhm. The same line falls
+ * from a finger's charge as well (3 V are 0.15 nC), so contact is proved by a look, and a press by CFG_KEY_LOOKS in a row. A light press loses contact for 130 to 170 ms [V] 12-27, so the end of a SOFT press takes longer. */
+#define CFG_KEY_SOFT_UP_MS         180u   /* SOFT key without contact: up. A tap sooner after the last one is lost; one press had gaps up to 170 ms [V] 12-27 */
+#define CFG_KEY_UP_MS               80u   /* without contact: up. 50 ms gave one press twice in 18 [V] 12-27 */
+#define CFG_KEY_LOOKS                2u   /* in a row, about 0.1 ms apart */
+#define CFG_KEY_LOOKS_NOISY         16u   /* the same on a column that was low with no row on in the last CFG_KEY_NOISE_MS: 1.4 ms */
+#define CFG_KEY_LOOKS_HELD           4u   /* on such a column a key that is down needs this many in a row to stay down */
+#define CFG_KEY_NOISE_MS             8u
+#define CFG_KEY_ON_STEPS             2u   /* the row is on for this many conversions of 20 us before the columns are read */
+#define CFG_KEY_READ2_MS             5u
+#define CFG_KEY_ROWS_PER_MS          2u   /* ROW2-ROW5: each every 2 ms */
+#define CFG_KEY_GHOST_MS            10u   /* a key counts for that rule while its last contact is this new: every row is read each 2 ms */
+#define CFG_KEY_GHOST_MAX            2u   /* no diodes: 3 or more keys down can show one that is not pressed, new presses wait */
+/* `keytest`: a press is clean with contact in this share of the looks, under about 25 kOhm in this share of those, and no longer gap */
+#define CFG_KEYTEST_CONTACT_PCT     95u
+#define CFG_KEYTEST_FIRM_PCT        95u
+#define CFG_KEYTEST_GAP_MS           8u
 #define CFG_PWR_DEBOUNCE_MS         10u   /* POWER key: no edge this long, then its level is read */
 #define CFG_KEY_LONG_MS            600u   /* owner decision D6 (proposed) */
 #define CFG_KEY_REPEAT_START_MS    400u   /* D6 */
@@ -178,11 +192,10 @@
 /* ============================================================ */
 /*  encoder - board/Encoder.cpp, TIM3 encoder mode, PA6/PA7      */
 /* ============================================================ */
-#define CFG_ENC_COUNTS_PER_DETENT    4u   /* EC11: one full quadrature cycle a detent [I], `enc` shows the raw count */
+#define CFG_ENC_COUNTS_PER_DETENT    2u   /* EC11, 15 pulses and 30 detents a turn: half a cycle [V datasheet]. `enc`: one turn = 30 detents, 60 counts */
 #define CFG_ENC_DIR                 (-1)  /* A on CH2, B on CH1 (swapped): sign so clockwise is positive [I] */
 #define CFG_ENC_FILTER             0xFu   /* ICxF: fDTS/32, N = 8 = 2.6 us at 100 MHz; the 10 k / 10 nF RC does the debounce */
-#define CFG_ENC_ACC_X4_MS           15u   /* detent sooner than this after the last: counts 4 (D6, proposed) */
-#define CFG_ENC_ACC_X2_MS           40u   /* sooner than this: counts 2 */
+#define CFG_ENC_STILL_MS            50u   /* no edge this long: the knob lies in a detent */
 #define CFG_ENC_SEND_MS              5u   /* PANEL_LINK.md: ENC frame at most every 5 ms */
 
 /* ============================================================ */
@@ -203,4 +216,4 @@
 /* ============================================================ */
 #define CFG_RETAIN_MAGIC   0x314E5450u   /* "PTN1": bump when board/Retain.cpp's Block changes */
 #define CFG_RETAIN_BYTES         512u    /* .noinit in ldscripts/panel_app.ld */
-#define CFG_BKP_POWER_MAGIC      0xA5u   /* BKP DATAR1 high byte; low byte = PWR_HOLD level */
+#define CFG_BKP_POWER_MAGIC      0xA5u   /* BKP DATAR1 high byte; low byte: bit 0 = PWR_HOLD level, bits 7 to 1 = backlight % */

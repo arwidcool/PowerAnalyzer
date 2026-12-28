@@ -107,6 +107,28 @@ int main()
         CK(volts == 16u && seen == 0xFFu, "turns %X", seen);
         CK(fits24(8388607) && fits24(-8388608) && !fits24(8388608) && !fits24(-8388609), "fits24");
     }
+    /* the start of a move: in its frame only, the first one when there are two, over the wrap too */
+    {
+        Starts s{};
+        CK(s.in(0u) == 0u, "none yet");
+        s.put(2048u); s.put(4095u); s.put(6000u);
+        CK(s.in(0u) == 0u && s.in(2048u) == 1u && s.in(4096u) == 1905u && s.in(6144u) == 0u, "%u %u", s.in(2048u), s.in(4096u));
+        s.put(0xFFFFFFF0u); s.put(5u);
+        CK(s.in(0xFFFFF800u) == 2033u && s.in(0u) == 6u && s.in(2048u) == 2048u, "wrap %u %u", s.in(0xFFFFF800u), s.in(0u));
+    }
+    /* a switch-off is told apart; the relays: the state at the end of each frame, and where the last change is */
+    {
+        Starts s{};
+        s.put(3000u, true); s.put(5000u);
+        CK(s.in(2048u) == (Starts::kOff | 953u) && s.in(4096u) == 905u, "off %X", s.in(2048u));
+        RelayLog r{};
+        constexpr uint16_t K = RelayLog::kKnown, C = RelayLog::kChange, O = RelayLog::kOut, D = RelayLog::kDis;
+        CK(r.word(0u) == K, "at the start both off");
+        r.put(5000u, O, true); r.put(5100u, O, true); r.put(9000u, O, false); r.put(9500u, D, true); r.put(20000u, D, false);
+        CK(r.n == 4u, "no change, no entry");
+        CK(r.word(2048u) == K && r.word(4096u) == (K | C | O | 904u) && r.word(6144u) == (K | O), "%X %X %X", r.word(2048u), r.word(4096u), r.word(6144u));
+        CK(r.word(8192u) == (K | C | D | 1308u) && r.word(10240u) == (K | D) && r.word(18432u) == (K | C | 1568u) && r.word(20480u) == K, "%X %X %X", r.word(8192u), r.word(10240u), r.word(18432u));
+    }
     printf(fails ? "streamcorr_test: %d FAILED\n" : "streamcorr_test: PASS\n", fails);
     return fails != 0;
 }

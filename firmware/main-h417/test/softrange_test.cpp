@@ -42,7 +42,7 @@ struct Sim {
     void go(int to, bool down)
     {
         CHECK(abs(to - r) == 1, "skipped a range");
-        if (!down) s.wentUp(to == 1, (uint32_t)(t - tdn), code(1, 0.), code(1, limMid)); else tdn = t;
+        if (!down) s.wentUp(to == 1); else tdn = t;
         s.enter(down && r == 2 ? SoftRange::From::High : SoftRange::From::Other);
         if (down && gate) s.settled();
         r = to; tr = t; blind = CFG_ACQ_FIVE ? 4 : 3; n = 0; w[0] = w[1] = w[2] = w[3] = 0;

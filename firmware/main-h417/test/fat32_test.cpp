@@ -164,6 +164,38 @@ int main(int argc, char **argv)
         im.d.swap(blank);
         CHECK(run(im, sizeof(g_buf), 128u, &reads) == Fat32::Status::NoVolume, "blank card: NoVolume");
     }
+    for (int mbr = 0; mbr < 2; mbr++) {   /* the last clusters: what the card's write test fills */
+        for (uint32_t spc : {1u, 2u, 4u, 64u}) {
+            Image im = build(mbr != 0, spc, pack, true, true);
+            run(im, sizeof(g_buf), 128u, &reads);
+            Fat32::Tail    t;
+            const uint32_t end = im.data + 4000u * spc;
+            bool ok = Fat32::tail(960u, t) && t.clusters == (960u + spc - 1u) / spc && t.lba + t.clusters * spc == end && end * 512u == im.d.size();
+            auto used = [&] {
+                uint32_t n = 0u;
+                for (uint32_t i = 0; i < t.clusters; i++) {
+                    uint32_t v;
+                    memcpy(&v, im.sec(t.fatLba) + (t.at + i) * 4u, 4);
+                    n += (v & 0x0FFFFFFFu) != 0u;
+                }
+                return n;
+            };
+            ok = ok && used() == 0u;
+            const uint32_t first = 4002u - t.clusters;
+            for (const uint32_t c : {first - 1u, first, 4001u}) {   /* a file just before it, in its first and in its last cluster */
+                uint8_t *e = im.sec(im.fat + c / 128u) + c % 128u * 4u, old[4];
+                memcpy(old, e, 4);
+                p32(e, 0x0FFFFFFFu);
+                ok = ok && used() == (c < first ? 0u : 1u);
+                memcpy(e, old, 4);
+            }
+            memset(im.sec(t.lba), 0xA5, 960u * 512u);
+            ok = ok && run(im, sizeof(g_buf), 128u, &reads) == Fat32::Status::Done && memcmp(g_buf, pack.data(), pack.size()) == 0;
+            char what[96];
+            snprintf(what, sizeof(what), "%s, %u per cluster: the last 960 sectors, files there seen, the file whole after", mbr ? "MBR" : "whole card", (unsigned)spc);
+            CHECK(ok, what);
+        }
+    }
     printf("%s\n", g_bad ? "FAT32 FAIL" : "FAT32 PASS");
     return g_bad ? 1 : 0;
 }

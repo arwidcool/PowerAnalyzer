@@ -15,14 +15,6 @@ extern "C" __attribute__((weak)) void conbatRetainReport(void)
 {
     Debug::print("  no retained block on this board\r\n");
 }
-extern "C" __attribute__((weak)) void conbatSleepCommand(uint8_t, char **)
-{
-    Debug::print("  sleep: not built yet - WP1 (board/Power)\r\n");
-}
-extern "C" __attribute__((weak)) void conbatStayCommand(void)
-{
-    Debug::print("  stay: not built yet - WP2 (service idle timer)\r\n");
-}
 
 
 namespace Console {
@@ -33,11 +25,6 @@ char    s_line[CFG_CONSOLE_LINE_MAX];
 uint8_t s_len;
 bool    s_saw;
 bool    s_last_cr;   /* so a CRLF is one Enter, not two - see task() */
-
-/* Non-null while a module owns the line editor - see Console.h's
- * setLineSink(). One sink at a time, by construction: the alternative (a
- * stack of them) is a nesting nobody has wanted yet. */
-void (*s_sink)(const char *line);
 
 bool (*s_more)();    /* the list being printed, see Console.h's more() */
 
@@ -91,8 +78,6 @@ PA_COLD void cmdClear(uint8_t, char **)
 }
 
 void cmdRetain(uint8_t, char **) { conbatRetainReport(); }
-void cmdSleep(uint8_t argc, char **argv) { conbatSleepCommand(argc, argv); }
-void cmdStay(uint8_t, char **)   { conbatStayCommand(); }
 
 /* `reboot` is carried out by task() once the reply has left the TX ring, or after CFG_REBOOT_DRAIN_MS. */
 bool     s_rebootPending;
@@ -148,8 +133,6 @@ PA_COLD_DATA const Cmd kBuiltins[] = {
     { "faults", "live faults, counters, log",             cmdFaults },
     { "clear",  "clear live faults and log (not counts)", cmdClear  },
     { "retain", "retained block: boot count, last run",   cmdRetain },
-    { "sleep",  "sleep now; 'sleep off' = no wake source", cmdSleep  },
-    { "stay",   "cancel the service idle timer",          cmdStay   },
     { "reboot", "reset the MCU",                          cmdReboot },
     { "update", "reset into the USB update loader",       cmdUpdate },
     { "ver",    "build id and uid",                       cmdVer    },
@@ -207,14 +190,11 @@ PA_COLD void begin()
     s_len     = 0;
     s_saw     = false;
     s_last_cr = false;
-    s_sink    = nullptr;
     s_more    = nullptr;
     add(kBuiltins, (uint8_t)(sizeof(kBuiltins) / sizeof(kBuiltins[0])));
     prompt();
 }
 
-void setLineSink(void (*fn)(const char *line)) { s_sink = fn; }
-bool lineSinkActive() { return s_sink != nullptr; }
 void more(bool (*fn)()) { s_more = fn; }
 
 PA_COLD void add(const Cmd *table, uint8_t count)
@@ -242,16 +222,12 @@ PA_COLD void add(const Cmd *table, uint8_t count)
 
 bool sawInput() { return s_saw; }
 
-/* S16: a line from another channel (USB). Same dispatch, same line sink; the typed line is untouched. */
+/* S16: a line from another channel (USB). Same dispatch; the typed line is untouched. */
 PA_COLD void exec(char *line)
 {
     s_saw = true;
-    if (s_sink) {
-        s_sink(line);
-    } else {
-        dispatch(line);
-    }
-    if (!s_sink && !s_more) {
+    dispatch(line);
+    if (!s_more) {
         prompt();
     }
 }
@@ -287,23 +263,12 @@ PA_COLD static void typed()
 
             Debug::nl();
             s_line[s_len] = '\0';
-            if (s_sink) {
-                /* [!] THE SINK MAY CLEAR ITSELF from inside this call (that
-                 * is how `ee load` ends), so the prompt decision is made
-                 * AFTER it returns, not before - otherwise a finished
-                 * transfer would leave the console with no prompt until the
-                 * next keystroke. */
-                s_sink(s_line);
-            } else {
-                dispatch(s_line);
-            }
+            dispatch(s_line);
             s_len = 0;
             if (s_more) {
                 return;
             }
-            if (!s_sink) {
-                prompt();
-            }
+            prompt();
             return;   /* one line a pass, as on the network: the next one waits in the receive ring */
         } else if (c == 0x08 || c == 0x7F) {
             s_last_cr = false;

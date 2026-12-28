@@ -156,7 +156,7 @@ __attribute__((noinline)) void lap(const char *name)
 /* The rest, a line a pass: printed at once, this command was itself the longest pass it measured, 2 to 3 ms. */
 PA_COLD static bool loopNet()
 {
-    static const char *const kPart[8] = {"in", "stream", "console", "scpi", "hislip", "web", "send", "phy"};
+    static PA_COLD_DATA const char *const kPart[8] = {"in", "stream", "console", "scpi", "hislip", "web", "send", "phy"};
     const Top &t = s_shown;
     if (!s_topOut) {
         s_topOut = true;

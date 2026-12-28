@@ -242,7 +242,7 @@ impl Chip {
         Ok(())
     }
     fn guard(&self, a: u32) -> R<()> {
-        if (0x2000..self.end()).contains(&a) || self.dbmode && (0x8_0000..0xF_0000).contains(&a) { Ok(()) } else { Err(format!("flash {:05x} touched: loader or saved data", a)) }
+        if (0x2000..self.end()).contains(&a) || self.dbmode && (app_end()..0xF_0000).contains(&a) { Ok(()) } else { Err(format!("flash {:05x} touched: loader or saved data", a)) }
     }
     fn flash_ctl(&mut self, v: u32) -> R<()> {
         if self.ctlr & 0x80 != 0 { return Err("FLASH_CTLR written while locked".into()); }

@@ -34,6 +34,8 @@ public:
     static bool     vsetGentleOn();
     static void     vsetNow0();               /* jump to 0: safe state only, EN_COS off first */
     static void     sag(uint32_t mv);         /* the DAC lower by this at once, the setpoint stays: ChargePump, for some ms. 0 = over */
+    static bool     lift(uint32_t ua);        /* interrupts off or an interrupt: the wave for the change to LOW (board/LowLift.h), ua through the 200 R. false = none now */
+    static void     liftStop();               /* ... over: the DAC back on the setpoint at once */
     static void     vsetTrim(int32_t codes);  /* S13: remote-sense trim added to the console code, 0 when it is 0 */
     static uint16_t vsetUserCode();           /* S13: the console code without the trim */
     static bool     vsetAtZero();             /* target 0 and 0 clocked into the DAC */
@@ -55,6 +57,8 @@ public:
     static uint16_t isetCode();
     static uint32_t limitMa();    /* the current limit in force in real mA: what was asked for, or the law for a raw code, or the cap */
     static uint32_t setLimitMa(); /* the same without the cap */
+    static void     rangeTaken();   /* interrupt: a rise that waited in LOW has MID now */
+    static uint16_t startIn(uint32_t first);   /* StreamCorr::Starts: the set voltage starts to move in the stream frame from first on */
     static bool     ccHolds();   /* the current limit has the output: OUT+ moves with the load, not with the setpoint */
     static void     ccSample(uint32_t ua);  /* every current reading: corrects the limit in CC mode */
     /* Battery and sequence (board/SourceMode): a set voltage that keeps moving. Everything else that sets VSET ends it at

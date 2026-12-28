@@ -41,7 +41,7 @@ PORT_REG = re.compile(r"(?<!&)(?<!&\s)\b(GPIO[A-E]|\w*port\w*|\w+\.port)\s*->\s*
 # a periodic callback hooked onto the tick: software timing
 TICK_HOOK = re.compile(r"\btickHook\s*\(")
 IRQ_BODY = re.compile(r"\bvoid\s+\w+_(IRQ)?Handler\s*\(\s*(void)?\s*\)\s*\{?\s*$")
-WAIVE = re.compile(r"fw-rules:\s*allow\((\w+)\)\s*\S")
+WAIVE = re.compile(r"fw-rules:\s*allow\(([\w-]+)\)\s*\S")
 
 
 def strip(line):

@@ -51,6 +51,14 @@ public:
     void pixelA(int x, int y, uint16_t c, uint8_t a);   // c at a/15 over what is there (a 0..15)
     void hline(int x, int y, int w, uint16_t c) { fill(x, y, w, 1, c); }
     void vline(int x, int y, int h, uint16_t c) { fill(x, y, 1, h, c); }
+    // A colour over the one or two that lie under nearly every pixel of a curve, mixed once; as stored in the buffer.
+    struct Ramp {
+        uint16_t c, under[2], over[2][16];
+    };
+    void ramp(Ramp &r, uint16_t c, uint16_t u0, uint16_t u1) const;
+    // One column from a to b in 1/16 px at alpha/15, soft at both ends. x is inside the clip.
+    void column(int x, int a, int b, uint8_t alpha, const Ramp &r);
+    bool covers(int x, int y, int w, int h) const { return x <= cx0_ && y <= cy0_ && x + w > cx1_ && y + h > cy1_; }   // all of the clip
     void rect(int x, int y, int w, int h, uint16_t c);           // 1 px outline
     void line(int x0, int y0, int x1, int y1, uint16_t c);       // Bresenham
     void blit(int x, int y, int w, int h, const uint16_t *src);  // RGB565 image, row-major

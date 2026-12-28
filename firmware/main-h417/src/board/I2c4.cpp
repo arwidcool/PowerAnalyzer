@@ -71,6 +71,52 @@ void regs()
     I2C4->CTLR1  = I2C_CTLR1_PE;
 }
 
+void busPins()
+{
+    pinAlternate(PIN_SCL, CFG_I2C4_AF, GPIO_Mode_AF_OD, GPIO_Speed_High);   /* 2.2 k pull-ups on the board */
+    pinAlternate(PIN_SDA, CFG_I2C4_AF, GPIO_Mode_AF_OD, GPIO_Speed_High);
+}
+
+/* A chip cut off in the middle of its answer (a reset, a flash) holds SDA low, over every restart, until it gets its
+ * clocks. TIM4 gives them on SCL, 100 kHz, open drain: with SDA high at the ninth the chip ends its answer. Only at the
+ * start: TIM4 is Acq's from its own rung on, which gets it as after a reset (TIM5 can do it too, but runs the current limit). */
+enum class Free : uint8_t { No, Clock, Done };
+Free     s_free = Free::No;
+uint32_t s_freeUs, s_freed;
+bool     s_cut;
+
+PA_COLD void freeStart()
+{
+    s_up = false;   /* start() refuses */
+    s_freed++;
+    RCC_HB1PeriphClockCmd(RCC_HB1Periph_TIM4, ENABLE);
+    TIM4->CTLR1     = 0u;
+    TIM4->PSC       = (uint16_t)(CFG_HCLK_HZ / 1000000u - 1u);
+    TIM4->ATRLR     = 9u;
+    TIM4->CH1CVR    = 5u;
+    TIM4->CHCTLR1   = TIM_OC1M_2 | TIM_OC1M_1;   /* PWM mode 1: high for 5 us, low for 5 */
+    TIM4->CCER      = TIM_CC1E;
+    TIM4->SWEVGR    = TIM_UG;
+    pinAlternate(PIN_SCL, CFG_I2C4_FREE_AF, GPIO_Mode_AF_OD, GPIO_Speed_High);
+    TIM4->CTLR1     = TIM_CEN;
+    s_freeUs        = micros();
+    s_free          = Free::Clock;
+}
+
+PA_COLD void freeStep()
+{
+    const uint32_t us = micros() - s_freeUs;
+    if (us < CFG_I2C_FREE_US) {
+        return;
+    }
+    busPins();             /* SCL high again by its pull-up */
+    RCC_HB1PeriphResetCmd(RCC_HB1Periph_TIM4, ENABLE);
+    RCC_HB1PeriphResetCmd(RCC_HB1Periph_TIM4, DISABLE);
+    regs();
+    s_free = Free::Done;
+    s_up   = true;         /* still low: verify() or the next look says so */
+}
+
 void finish(bool ok)
 {
     I2C4->CTLR2 &= (uint16_t)~(I2C_CTLR2_ITEVTEN | I2C_CTLR2_ITERREN | I2C_CTLR2_LAST);
@@ -89,8 +135,13 @@ void finish(bool ok)
 
 void probeDone(bool ok, const uint8_t *, uint8_t, void *) { s_probeAck = ok ? 1u : 2u; }
 
-PA_COLD void cmdI2c(uint8_t, char **)
+PA_COLD void cmdI2c(uint8_t argc, char **argv)
 {
+    if (argc > 1 && strcmp(argv[1], "cut") == 0) {   /* bench: the EEPROM's next answer is cut off by a reset */
+        s_cut = true;
+        return;
+    }
+    Debug::printf("  I2C4  held low and set free %lu times\r\n", (unsigned long)s_freed);
     Debug::printf("  I2C4  %s  transfers %lu  errors %lu  NACK %lu  timeouts %lu\r\n",
                   s_busy ? "busy" : "idle", (unsigned long)s_transfers, (unsigned long)s_errors,
                   (unsigned long)s_nacks, (unsigned long)s_timeouts);
@@ -126,6 +177,7 @@ extern "C" void I2C4_EV_IRQHandler(void)
             I2C4->CTLR2 |= I2C_CTLR2_LAST;                     /* NACK on the last DMA byte (RM 21.12.2) */
             Dma::go(kRx, s_rxb, s_nr);
             s_phase = Phase::Read;
+            if (s_cut && s_addr == CFG_EEPROM_ADDR) { (void)I2C4->STAR2; NVIC_SystemReset(); }   /* the ADS1115 lets go by itself after 25 ms */
             (void)I2C4->STAR2;
         } else {
             (void)I2C4->STAR2;
@@ -184,8 +236,7 @@ namespace I2c4 {
 PA_COLD Ladder::Status begin()
 {
     RCC_HB2PeriphClockCmd(RCC_HB2Periph_I2C4, ENABLE);
-    pinAlternate(PIN_SCL, CFG_I2C4_AF, GPIO_Mode_AF_OD, GPIO_Speed_High);   /* 2.2 k pull-ups on the board */
-    pinAlternate(PIN_SDA, CFG_I2C4_AF, GPIO_Mode_AF_OD, GPIO_Speed_High);
+    busPins();
     regs();
 
     Dma::setup(kTx, CFG_DMAREQ_I2C4_TX, &I2C4->DATAR, true, false, DMA_Priority_Medium, false);
@@ -194,12 +245,16 @@ PA_COLD Ladder::Status begin()
     NVIC_EnableIRQ(I2C4_EV_IRQn);
     NVIC_EnableIRQ(I2C4_ER_IRQn);
     s_phase = Phase::Idle;
-    s_up    = true;
-    return Ladder::OK;
+    s_up = true;
+    return Ladder::WAIT;   /* verify() may have to set the bus free first */
 }
 
 PA_COLD Ladder::Status verify(char *detail, size_t n)
 {
+    if (s_free == Free::Clock) {
+        freeStep();
+        return Ladder::WAIT;
+    }
     const bool clk  = (RCC->HB2PCENR & RCC_HB2Periph_I2C4) != 0u;
     const bool pe   = (I2C4->CTLR1 & I2C_CTLR1_PE) != 0u;
     const bool ck   = I2C4->CKCFGR == kCkcfgr && (I2C4->CTLR2 & I2C_CTLR2_FREQ) == CFG_I2C_FREQ_MHZ;
@@ -209,6 +264,10 @@ PA_COLD Ladder::Status verify(char *detail, size_t n)
         return Ladder::FAIL;
     }
     if (!s_busy && (I2C4->STAR2 & I2C_STAR2_BUSY)) {
+        if (s_free == Free::No && ((TIM4->CTLR1 & TIM_CEN) | TIM4->DMAINTENR) == 0u) {
+            freeStart();
+            return Ladder::WAIT;
+        }
         Fmt::format(detail, n, "bus held low: SCL or SDA stuck");
         return Ladder::FAIL;
     }

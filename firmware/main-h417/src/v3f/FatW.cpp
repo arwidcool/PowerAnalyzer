@@ -17,6 +17,8 @@
 //   folder full: new cluster marked | zeroed | linked |
 #include "FatW.h"
 
+#include "board_config.h"
+
 #include <string.h>
 
 #include "pa_cold.h"
@@ -61,7 +63,7 @@ uint32_t s_size, s_got;
 
 // volume
 bool     s_mounted, s_fsDone;
-uint32_t s_vol, s_fat, s_fatSz, s_nf, s_data, s_spc, s_spcSh, s_clusters, s_root, s_fsinfo, s_hint;
+uint32_t s_vol, s_fat, s_fatSz, s_nf, s_data, s_spc, s_spcSh, s_clusters, s_alEnd, s_root, s_fsinfo, s_hint;
 
 // arguments
 char           s_dir[11], s_dir2[11], s_name[11];
@@ -197,6 +199,8 @@ PA_COLD bool parseVbr(const uint8_t *s, uint32_t vol)
     if (s_clusters > fatSz * 128u - 2u) {
         s_clusters = fatSz * 128u - 2u;   /* the FAT holds fewer entries than the data area has clusters */
     }
+    const uint32_t keep = (CFG_SPILL_SECTORS + spc - 1u) >> s_spcSh;   /* the end is the stream's (v3f/SdSpill); files already there stay */
+    s_alEnd  = s_clusters > 8u * keep ? s_clusters - keep : s_clusters;
     s_root   = root;
     s_fsinfo = u16(s + 48) != 0u && u16(s + 48) != 0xFFFFu ? vol + u16(s + 48) : 0u;
     s_hint   = 2u;
@@ -376,8 +380,8 @@ bool alloc()
     uint8_t *p;
     bool     found;
     PT_BEGIN(s_alPt);
-    s_alLeft = s_clusters;
-    if (!clusOk(s_hint)) {
+    s_alLeft = s_alEnd;
+    if (s_hint < 2u || s_hint >= s_alEnd + 2u) {
         s_hint = 2u;
     }
     for (;;) {
@@ -390,7 +394,7 @@ bool alloc()
             }
             s_alLeft--;
             s_hint++;
-            if (!clusOk(s_hint)) {
+            if (s_hint >= s_alEnd + 2u) {
                 s_hint = 2u;
                 break;
             }
@@ -451,7 +455,7 @@ bool freeChain()
 Pt       s_sePt;
 uint32_t s_seLba, s_seOff;
 uint8_t  s_seE[32];
-bool setEntry()
+PA_COLD bool setEntry()
 {
     uint8_t *p;
     PT_BEGIN(s_sePt);
@@ -475,7 +479,7 @@ bool zeroClus()
 
 /* a free entry in the folder last looked up: s_lkFreeLba/Off, the folder grown by a cluster when it is full */
 Pt s_frPt;
-bool freeEntry()
+PA_COLD bool freeEntry()
 {
     PT_BEGIN(s_frPt);
     if (s_lkFreeLba != 0u) {

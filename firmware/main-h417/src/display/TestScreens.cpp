@@ -108,7 +108,7 @@ LCD_CODE void draw_sheet(Gfx &g, const Font &f)
     g.clear(kGround);
     char hdr[48];
     int  n = 0;
-    for (const char *p = f.name; *p && n < 12; p++) {
+    for (const char *p = f.name; p != nullptr && *p && n < 12; p++) {
         hdr[n++] = *p;
     }
     hdr[n++] = ' ';

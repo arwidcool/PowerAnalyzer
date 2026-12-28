@@ -1,0 +1,40 @@
+#pragma once
+/*
+ * net/Spill.h - the sample stream's waiting line: what does not fit the send ring waits here and goes out in order. The PC gets it later,
+ * nothing is skipped. First in borrowed RAM (the display core's clip ring), then on the card. PORTABLE: test/net runs it on a made-up card.
+ *
+ * Records: what is written between open() and close() goes to the send ring in one piece, so a WebSocket control frame never lands inside.
+ * Chunks of CFG_SPILL_CHUNK bytes, numbered. A chunk is in a buffer, or on the card at place number % slots. Short waits never touch the card.
+ */
+#include <stdint.h>
+
+#include "net/Net.h"
+
+namespace Spill {
+
+struct Io {
+    uint8_t *(*ram)(bool use);    /* CFG_SPILL_BUFS chunks others may want back; nullptr = not free, or wanted back. use as in Services::Source::loan */
+    uint32_t (*slots)();          /* chunks the card holds for us; 0 = no card, or no room on it */
+    bool (*start)(bool write, uint32_t slot, uint8_t *buf);   /* one at a time */
+    uint8_t (*done)();            /* 0 = not yet, 1 = ok, 2 = failed */
+};
+struct Stats {
+    uint32_t times, most;                /* used so often; the most bytes that waited */
+    uint32_t writes, reads, fails, worstUs;   /* card transfers, the longest */
+    uint32_t broken;                     /* a chunk did not come back from the card: the connection was ended */
+};
+
+void begin(const Io &io, uint32_t (*us)());
+bool on(Net::Slot s);             /* this connection's bytes go here now */
+bool take(Net::Slot s);           /* from now on. false = not free */
+uint32_t room(uint32_t need);     /* for one record of need bytes, need at most CFG_SPILL_RECORD: 0, or need or more */
+void open();
+uint32_t write(const void *d, uint32_t n);
+void rewrite(uint32_t back, const void *d, uint32_t n);   /* n bytes, `back` before the end of the open record */
+void close();
+void cancel();                    /* the open record was never there */
+void task();                      /* once a pass: to the send ring, to and from the card */
+const Stats &stats();
+uint32_t waiting();               /* bytes, about */
+
+}  // namespace Spill

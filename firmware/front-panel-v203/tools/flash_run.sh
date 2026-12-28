@@ -35,6 +35,7 @@ if [ ! -f "$HEX" ] || [ -n "$NEWER" ]; then
     echo "panel_full.hex is missing or older than ${NEWER:-the build}: pio run -e panel_v203 first"; exit 1
 fi
 
+python ../tools/version_gate.py panel "$ELF" || exit 1   # every new one has a higher number
 # The panel's own WCH-LinkE by its USB serial, so the H417's can stay plugged in (../../tools/wlink.sh).
 . ../tools/wlink.sh; wlink_use panel || { echo "FLASH REFUSED: no panel link"; exit 3; }
 OCD="$WLINK_OCD"

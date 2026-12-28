@@ -42,6 +42,7 @@ void tickInit()
 }  // namespace
 
 extern "C" void paTick(uint32_t pc);   /* board/Watchdog.cpp */
+extern "C" void paPlanTick();          /* board/Acq.cpp */
 
 extern "C" void SysTick0_Handler(void) PA_IRQ;
 extern "C" void SysTick0_Handler(void)
@@ -52,6 +53,7 @@ extern "C" void SysTick0_Handler(void)
         uint32_t pc;
         __asm volatile("csrr %0, mepc" : "=r"(pc));
         paTick(pc);
+        paPlanTick();
     }
 }
 

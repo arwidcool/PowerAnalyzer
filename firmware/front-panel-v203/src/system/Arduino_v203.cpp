@@ -6,6 +6,7 @@
  */
 #include "system/Arduino_v203.h"
 
+#include "board/Matrix.h"
 #include "board_config.h"
 #include "pa_irq.h"
 
@@ -77,6 +78,8 @@ extern "C" void SysTick_Handler(void)
         SysTick->SR = 0u;
         s_ms++;
     }
+    Matrix::tick();
+    Matrix::lights();
 }
 
 int main(void)

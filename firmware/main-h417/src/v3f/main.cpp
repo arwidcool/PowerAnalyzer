@@ -24,6 +24,7 @@
 #include "v3f/SdIo.h"
 #include "v3f/SdFile.h"
 #include "v3f/SdTest.h"
+#include "v3f/SdSpill.h"
 #include "v3f/Tick_v3f.h"
 
 #include "board_config.h"
@@ -70,8 +71,13 @@ void lendRing()
     const uint32_t at = (uint32_t)(uintptr_t)Play::ring() + kRing - CFG_NET_LOAN;
     SharedDisp    &d  = g_mailbox.disp;
     d.net_ring        = Play::ringFree() && SdIo::ringEnd() <= at ? at : 0u;
-    mboxFence();
-    Play::hold(d.net_ring != 0u || g_mailbox.live.ring_used != 0u);
+#if PA_TEST_SCREENS
+    const bool test = SdTest::running();
+#else
+    const bool test = false;
+#endif
+    SdSpill::lend(Play::ringFree() && !SdIo::wantsRing() && !SdFile::held() && !test);   /* with the fence */
+    Play::hold(d.net_ring != 0u || g_mailbox.live.ring_used != 0u || SdSpill::used());
 }
 
 int main(void)
@@ -100,6 +106,7 @@ int main(void)
     Panel::start(powerOn);
     SdFonts::begin();
     SdIo::begin();
+    SdSpill::begin();
     g_mailbox.disp.magic = CFG_MBOX_MAGIC;
 
     for (;;) {
@@ -108,6 +115,7 @@ int main(void)
         SdFonts::task();
         SdFile::task();
         SdIo::task();
+        SdSpill::task();
 #if PA_TEST_SCREENS
         SdTest::task();
 #endif

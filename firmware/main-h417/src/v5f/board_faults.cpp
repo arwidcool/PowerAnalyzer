@@ -2,6 +2,7 @@
  * board_faults.cpp - the table board_faults.h's enum points at. Same shape as the Water Meter boards.
  */
 #include "board_faults.h"
+#include "pa_cold.h"
 
 namespace {
 
@@ -11,7 +12,7 @@ struct Info {
 };
 
 /* Index 0 = code 32. Order matches the enum. */
-const Info kTable[] = {
+PA_COLD_DATA const Info kTable[] = {
     { "v5f_lost", Fault::Error }, /* 32 */
     { "ovp_trip", Fault::Error }, /* 33 */
     { "selftest", Fault::Error }, /* 34 */
@@ -36,7 +37,7 @@ const Info kTable[] = {
     { "ethernet", Fault::Warn }, /* 53 */
     { "charge_pump", Fault::Error }, /* 54 */
     { "panel_update", Fault::Warn }, /* 55 */
-    { "Disturbed. Power off for 30 s.", Fault::Error }, /* 56: SCPI, console and boot report show this text */
+    { "Disturbed. Restart the unit.", Fault::Error }, /* 56: SCPI, console and boot report show this text */
     { "logic", Fault::Warn }, /* 57 */
     { "Off at the limit.", Fault::Error }, /* 58: "At the limit" set to Turn off */
     { "Watchdog. Output off.", Fault::Error }, /* 59: shown as 56 */
@@ -55,13 +56,13 @@ const Info *lookup(uint8_t code)
 
 }  // namespace
 
-extern "C" const char *faultRuntimeName(uint8_t code)
+extern "C" PA_COLD const char *faultRuntimeName(uint8_t code)
 {
     const Info *i = lookup(code);
     return i ? i->name : "runtime";
 }
 
-Fault::Sev faultRuntimeSeverity(uint8_t code)
+PA_COLD Fault::Sev faultRuntimeSeverity(uint8_t code)
 {
     const Info *i = lookup(code);
     return i ? i->sev : Fault::Error;

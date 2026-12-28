@@ -63,10 +63,28 @@ bool  read(uint32_t a, uint16_t n, uint8_t *b) { return transfer(false, a, n, b)
 bool  write(uint32_t a, uint16_t n, const uint8_t *b) { return transfer(true, a, n, const_cast<uint8_t *>(b)); }
 bool  readDone(bool &ok) { if (!s_end) return false; s_end = false; ok = s_endOk; return true; }
 }
+uint32_t millis() { return s_us / 1000u; }
 namespace Play { bool active() { return s_clip; } bool ringFree() { return !s_clip; } uint8_t *ring() { return s_ring; } }
 namespace SdFonts { bool finished() { return true; } }
 namespace SdFile { bool busy() { return false; } bool held() { return s_heldFile; } }
 namespace Panel { bool fileWaiting() { return s_fileWaits; } }
+/* the sample stream has the ring now and then, and gives it back some passes after an upload asks (v3f/SdSpill) */
+static uint32_t s_lentLeft, s_lentTaken;
+static bool     s_lentUse;
+namespace SdSpill {
+bool xfer() { return false; }
+bool ringMine()
+{
+    if (!s_lentUse) {
+        return true;
+    }
+    if (s_lentLeft == 0u) {
+        s_lentTaken++;
+        s_lentLeft = 40u;
+    }
+    return --s_lentLeft == 0u ? (s_lentUse = false, true) : false;
+}
+}
 
 /* another card user as v3f/Play and v3f/SdFile: asked for at a pass, starts when SdIo is not busy, uses the ring */
 static uint32_t s_pass, s_clipAt, s_clipLeft, s_clipRuns, s_ringLost;

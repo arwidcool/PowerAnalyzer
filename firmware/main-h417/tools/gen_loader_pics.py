@@ -10,7 +10,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TTF = "D:/BetterSPICE-temp/agents/fonts/ttf2/barlow-latin-600-normal.ttf"
-TEXTS = ["Updating", "Restoring", "No", "Do not switch off", "Connect USB", "firmware"]
+TEXTS = ["Main board", "Restoring", "No", "Do not switch off", "Connect USB", "firmware"]
 EM, ROWS, BASE, MAX = 22, 22, 17, 19 * 256
 
 

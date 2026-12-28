@@ -15,6 +15,8 @@ namespace SdIo {
 void begin();   /* publishes the block in disp.sd_io */
 void task();
 uint32_t ringEnd();   /* the first byte of the clip ring after the upload pages */
+bool xfer();      /* its card transfer runs, or its end is not collected yet */
+bool wantsRing(); /* an upload uses the ring, or waits for it */
 bool busy();    /* a request holds the card: other card users stay off */
 
 }  // namespace SdIo

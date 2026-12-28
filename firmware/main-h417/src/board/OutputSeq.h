@@ -14,6 +14,7 @@ enum class St : uint8_t { Off, Down, Buck, Test, Ramp, On };
 void        task();
 const char *on();                  /* nullptr = started */
 void        off();
+void        offSeen();             /* off by the user: the relay opens once OUT+ is down */
 St          state();
 /* A start: our own capacitor charges, behind the relay or with what is on the posts. back: the range is down where the load alone puts it */
 bool        lifting(bool back);

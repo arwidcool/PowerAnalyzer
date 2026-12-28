@@ -16,6 +16,7 @@
 #include "board/StreamCorr.h"
 #include "net/Hislip.h"
 #include "net/Net.h"
+#include "net/Spill.h"
 
 namespace Services {
 
@@ -37,6 +38,8 @@ struct Source {
      * on, false = no longer. No function: no such ring. */
     uint8_t *(*loan)(bool use);
     uint8_t (*logic)(uint32_t run, uint32_t first, const uint32_t *&d);   /* the lines that are real, 0 = none, packed: LogicTap::bytes(); or null */
+    uint32_t (*moves)(uint32_t first);   /* bits 15:0 StreamCorr::Starts, 31:16 RelayLog, for the frame from first on; or null */
+    Spill::Io spill;           /* where the stream waits; all null = nowhere */
 };
 
 /* Why a stream frame was lost: the PC closed its window; no ACK: a segment lost, or a PC
@@ -46,8 +49,13 @@ enum Why : uint8_t { kWindow, kNoAck, kLate, kOverrun };
 
 struct Stats {
     uint32_t frames, samples, lost, textDropped;
+    uint32_t plain;          /* frames sent plain to catch up */
+    struct Late {
+        uint32_t ms, gapUs, measured, read, room;   /* when; the longest pass since a frame went; samples not sent yet, of those read; free in the ring */
+    } late;                  /* the last frame lost as kLate */
     uint32_t why[4];   /* frames lost, by reason: enum Why */
     uint32_t ackMs, anyMs;   /* longest wait for an ACK, and for any packet, at a frame lost as kNoAck */
+    Net::SendState at;       /* the last of them */
 };
 
 void begin(const Source &src);              /* binds the ports: call once, before Net::link(true) */
@@ -71,6 +79,8 @@ struct Stream {
     bool     haveRun, fresh, ws;   /* ws: binary WebSocket messages of up to group frames */
     bool     full;                 /* no room at the last look */
     bool     pack;                 /* frames made smaller (net/Pack.h) */
+    bool     plain;                /* the last one was not: we were behind */
+    uint8_t  askN;                 /* port 5026: letters of "PACK\n" read so far */
     uint32_t needB;                /* room wanted before the next packed frame is tried: the last one's size and a bit */
     uint8_t  group, inMsg;         /* frames a message holds at most, and how many the open one has: 0 = none open */
     uint32_t msgUs;                /* its first frame */

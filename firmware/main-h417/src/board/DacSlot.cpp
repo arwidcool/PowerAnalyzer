@@ -2,6 +2,7 @@
 
 #include "board/DacSlot.h"
 #include "board/Eth.h"
+#include "board/Usb.h"
 #include "board/SlotLogic.h"
 
 #include "board_config.h"
@@ -168,7 +169,7 @@ namespace {
 /* A frame starts or ends while the write would run: next period. Not for ever: then it goes, and 'acq' shows it. */
 inline bool frameNear()
 {
-    if (!framesApart() || Eth::writeMayStart()) {
+    if (!framesApart() || (Eth::writeMayStart() && Usb::writeMayStart())) {
         return false;
     }
     if (s_held >= CFG_SLOT_HOLD_MAX) {

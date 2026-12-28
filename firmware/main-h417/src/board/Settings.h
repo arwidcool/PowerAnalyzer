@@ -23,6 +23,7 @@ struct Data {
 };
 
 constexpr uint8_t kChargeFirst = 0x40u;   /* OUT+ up before the output relay closes; 0 in every older record: off */
+constexpr uint8_t kNewParts = 0x20u;      /* R108 4.7 k and R107 220 R are fitted (board/Gates.h); 0 in every older record: 470 k, 220 k */
 constexpr uint8_t kNoStartZero = 0x80u;   /* 0 in every record saved before it existed: auto-zero on */
 
 typedef void (*DoneFn)();
@@ -39,9 +40,11 @@ bool        setHide(uint8_t t10ms);   /* and saves; false = busy */
 bool        setAutoDis(bool on);   /* and saves, if it changed; false = busy */
 bool        setNet(uint32_t ip, uint32_t mask);   /* and saves; false = busy */
 bool        setChargeFirst(bool on);   /* and saves, if it changed; false = busy */
+bool        newParts();
+bool        setNewParts(bool on);   /* and saves, if it changed; false = busy */
 bool        startZero();
 bool        setStartZero(bool on);   /* and saves, if it changed; false = busy */
-bool        factory();   /* every setting to its default, and saves; false = busy */
+bool        factory();   /* every setting to its default but the fitted parts, and saves; false = busy */
 
 void cmd(uint8_t argc, char **argv);   /* the 'set' command, registered in Cal::cmds */
 

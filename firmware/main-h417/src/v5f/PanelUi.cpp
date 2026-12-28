@@ -19,6 +19,7 @@
 #include "board/Settings.h"
 #include "board/OutputSeq.h"
 #include "board/Store.h"
+#include "board/UsbPd.h"
 #include "board/SourceMode.h"
 #include "div64.h"
 #include "net/Net.h"
@@ -39,7 +40,7 @@ using namespace UiShare;
 
 namespace {
 
-constexpr uint8_t kOutputKey = 9u;   /* DATA/PANEL_LINK.md */
+constexpr uint8_t kPushKey = 8u, kOutputKey = 9u;   /* DATA/PANEL_LINK.md */
 
 /* Settings::display: 0 = the defaults */
 constexpr uint8_t kBitAvg = 7u, kBitIntroOff = 8u, kBitUnits = 16u, kBitLook = 0x60u, kLookShift = 5u;
@@ -109,6 +110,9 @@ PA_COLD void note(const char *s)
 {
     strncpy(s_st.note, s, sizeof(s_st.note) - 1u);
     s_st.note[sizeof(s_st.note) - 1u] = '\0';
+    if (s_st.note[0] >= 'a' && s_st.note[0] <= 'z') {   /* a reason of ScpiDev's as it is */
+        s_st.note[0] = (char)(s_st.note[0] - 'a' + 'A');
+    }
     s_st.noteSeq++;
 }
 
@@ -118,12 +122,14 @@ PA_COLD bool refused(const char *why)
     if (why == nullptr) {
         return false;
     }
-    static const struct {
+    static PA_COLD_DATA const struct {
         const char *has, *say;
     } kSay[] = {
         {"too high", "Too much current"},   {"no current", "No current reading"}, {"settled", "Wait for the output"},
         {"already", "Zero is running"},     {"range", "Out of range"},            {"ADS1115", "Remote sense not ready"},
         {"discharge", "Discharge is running"}, {"24 V", "No 24 V input"},            {"USB", "USB-C power too low"},
+        {"output off", "Output is off"},    {"output on", "Turn the output off first"}, {"lower the voltage", "Lower the voltage first"},
+        {"lower the current", "Lower the current limit first"}, {"busy", "Busy, try again"},
     };
     for (const auto &k : kSay) {
         if (strstr(why, k.has) != nullptr) {
@@ -136,9 +142,9 @@ PA_COLD bool refused(const char *why)
 }
 
 /* The faults that switch the output off (board_faults.h). */
-uint8_t trip()
+PA_COLD uint8_t trip()
 {
-    static const uint8_t kTrip[] = {FAULT_ILIM_TRIP, FAULT_LIMIT_OFF, FAULT_OVP, FAULT_SUPPLY_DROP, FAULT_PD_LOST, FAULT_PUMP, FAULT_SELFTEST, FAULT_HSE_LOST, FAULT_WATCHDOG};
+    static PA_COLD_DATA const uint8_t kTrip[] = {FAULT_ILIM_TRIP, FAULT_LIMIT_OFF, FAULT_OVP, FAULT_SUPPLY_DROP, FAULT_PD_LOST, FAULT_PUMP, FAULT_SELFTEST, FAULT_HSE_LOST, FAULT_WATCHDOG};
     const uint64_t live = Fault::live();
     for (const uint8_t c : kTrip) {
         if (((live >> c) & 1u) != 0u) {
@@ -160,7 +166,7 @@ uint32_t setUa()
 PA_COLD const char *outputOn()
 {
     if (trip() != 0u) {
-        return "Clear the trip first";
+        return "Clear the fault first";
     }
     if (SourceMode::active()) {   /* a battery or a sequence from the PC: it brings its own voltage */
         return ScpiDev::output(true);
@@ -217,7 +223,7 @@ PA_COLD void sweep()
     const ScpiDev::Out o = ScpiDev::out();
     if (o == ScpiDev::Out::Off) {
         s_swOn = false;   /* a trip, the OUTPUT key or the PC switched it off */
-        note("Sweep stopped");
+        note("Sequence stopped");
         return;
     }
     if (s_swWait) {
@@ -232,7 +238,7 @@ PA_COLD void sweep()
         s_t0 += s_step[s_at].ms;
         s_from = s_step[s_at].mv;
         if (++s_at >= s_steps) {
-            sweepStop("Sweep done");
+            sweepStop("Sequence done");
             return;
         }
     }
@@ -245,7 +251,7 @@ PA_COLD void sweep()
     }
     if (mv != ScpiDev::volt() / 1000u) {
         if (ScpiDev::setVolt(mv * 1000u) != nullptr) {
-            sweepStop("Sweep stopped");
+            sweepStop("Sequence stopped");
             return;
         }
         s_swMv = mv;
@@ -306,7 +312,6 @@ PA_COLD void useLimits()
     if (s_rec[2].seq != 0u) {
         Relay::setDischargeMs(s_lim.disMs);
         Protect::overCurrent(s_lim.overMa, s_lim.overUs);
-        RangeCmp::extend(s_lim.fine != 0u);
         LimitMode::set(LimitLogic::unpack(s_lim.atLimit));
         (void)refused(OutputSeq::setMaxMv(s_lim.maxMv));
         (void)refused(OutputSeq::setMaxUa(s_lim.maxUa));
@@ -378,7 +383,7 @@ void follow()
         keep(kSrcRec);
     }
     const Limits l = {(uint16_t)Relay::dischargeMs(), (uint16_t)OutputSeq::maxMv(), OutputSeq::maxUa(), Protect::overDelayUs(),
-                      (uint16_t)Protect::overMa(), (uint8_t)(RangeCmp::extended() ? 1u : 0u), LimitLogic::pack(LimitMode::get())};
+                      (uint16_t)Protect::overMa(), (uint8_t)1u, LimitLogic::pack(LimitMode::get())};
     if (memcmp(&l, &s_lim, sizeof(l)) != 0) {
         s_lim = l;
         keep(kLimRec);
@@ -446,7 +451,6 @@ PA_COLD void resetAll()
     Protect::fold(true);
     Relay::setDischargeMs(CFG_DISCHARGE_MAX_MS);
     Protect::overCurrent(CFG_ISET_MAX_MA, CFG_OCP_DELAY_US);
-    RangeCmp::extend(true);
     LimitMode::set(LimitLogic::unpack(0u));
     (void)OutputSeq::setMaxMv(CFG_VOUT_MAX_MV);
     (void)OutputSeq::setMaxUa(CFG_ISET_MAX_MA * 1000u);
@@ -459,12 +463,68 @@ PA_COLD void resetAll()
     }
 }
 
+/* The ops from kRelay on, one setting each: the same call as the command of the PC. */
+PA_COLD_DATA const ScpiDev::Par kOpPar[] = {ScpiDev::Par::Relay, ScpiDev::Par::ChargeFirst, ScpiDev::Par::DisTime, ScpiDev::Par::OverCurr,
+                                            ScpiDev::Par::OverDelay, ScpiDev::Par::MaxVolt, ScpiDev::Par::MaxCurr,
+                                            ScpiDev::Par::RangeLow, ScpiDev::Par::RangeMid, ScpiDev::Par::StartZero, ScpiDev::Par::Dhcp,
+                                            ScpiDev::Par::TrigPort, ScpiDev::Par::BattSpeed, ScpiDev::Par::BattEmpty};
+
+/* The battery chosen on the unit, in the calls of the app's Start: stop what runs, the pack, then on. */
+PA_COLD void battPick(bool start)
+{
+    const Pick p = s_ui->pick;
+    if (start) {
+        if (trip() != 0u) {
+            note("Clear the fault first");
+            return;
+        }
+        if (s_swOn) {
+            sweepStop("Sequence stopped");
+        }
+        if ((SourceMode::sequence() && refused(ScpiDev::set(ScpiDev::Par::SeqState, 0u))) ||
+            (SourceMode::battOn() && refused(ScpiDev::set(ScpiDev::Par::BattState, 0u)))) {
+            return;
+        }
+    } else if (SourceMode::battOn()) {
+        note("Stop the battery first");
+        return;
+    }
+    uint32_t uv[21];
+    for (uint8_t i = 0; i < 21u; i++) {
+        uv[i] = p.mv[i] * 1000u;
+    }
+    if (refused(ScpiDev::battCurve(uv)) || refused(ScpiDev::set(ScpiDev::Par::BattCap, p.capUah)) ||
+        refused(ScpiDev::set(ScpiDev::Par::BattRes, p.resUohm)) || refused(ScpiDev::set(ScpiDev::Par::BattCut, p.cutMv * 1000u)) ||
+        refused(ScpiDev::set(ScpiDev::Par::BattSoc, p.soc * 10000u)) || !start ||
+        refused(ScpiDev::set(ScpiDev::Par::BattState, 1u))) {
+        return;
+    }
+    if (ScpiDev::out() == ScpiDev::Out::Off) {
+        refused(outputOn());
+    }
+}
+
 PA_COLD void run(uint8_t op, uint32_t a)
 {
+    if (op >= kRelay && op - kRelay < (int)(sizeof(kOpPar) / sizeof(kOpPar[0]))) {
+        refused(ScpiDev::set(kOpPar[op - kRelay], a));
+        return;
+    }
     switch (op) {
+    case kDisRelay: refused(ScpiDev::discharge(a != 0u)); break;
+    case kPulseDelay:
+    case kPulseWidth: {
+        uint32_t d = 0u, w = 0u;
+        ScpiDev::pulse(d, w);
+        refused(ScpiDev::setPulse(op == kPulseDelay ? a : d, op == kPulseWidth ? a : w));
+        break;
+    }
+    case kSendPulse: refused(ScpiDev::trigger()); break;
+    case kReboot:    refused(ScpiDev::restart()); break;
+    case kFactory:   refused(ScpiDev::factory()); break;
     case kSetMv:
         if (s_swOn) {
-            note("Stop the sweep first");
+            note("Stop the sequence first");
             break;
         }
         if (!refused(ScpiDev::setVolt(a * 1000u))) {
@@ -559,9 +619,24 @@ PA_COLD void run(uint8_t op, uint32_t a)
         if (a != 0u && !s_swOn) {
             sweepStart();
         } else if (a == 0u && s_swOn) {
-            sweepStop("Sweep stopped");
+            sweepStop("Sequence stopped");
         }
         break;
+    case kOut:   /* the knob on the display: the same as the OUTPUT key */
+        if (a == 0u) {
+            (void)ScpiDev::output(false);
+        } else {
+            refused(outputOn());
+        }
+        break;
+    case kBatt:   /* 0: the app's Stop battery: the battery ends and the output goes off */
+        refused(ScpiDev::set(ScpiDev::Par::BattState, a));
+        if (a == 0u) {
+            (void)ScpiDev::output(false);
+        }
+        break;
+    case kBattPick: battPick(a != 0u); break;
+    case kBattSoc: refused(ScpiDev::set(ScpiDev::Par::BattSoc, (a < 100000u ? a : 100000u) * 1000u)); break;
     case kResetAll: resetAll(); break;
     default:        break;
     }
@@ -618,6 +693,12 @@ bool reading()
         r.v[0] = r.v[1] = r.v[2] = mv * 1000u;
         r.i[0] = r.i[1] = r.i[2] = (int64_t)ua * 1000 + nano;
         r.p[0] = r.p[1] = r.p[2] = divSigned((int64_t)mv * r.i[0], 1000u);
+    }
+    if (!Relay::k1Closed()) {   /* behind the open relay: not at the posts (owner 12-27). In a discharge the posts' own voltage */
+        const int32_t mv = Relay::dischargeMv();
+        r      = {};
+        r.v[0] = r.v[1] = r.v[2] = mv > 0 ? (uint32_t)mv * 1000u : 0u;
+        v = i = true;
     }
     const uint32_t us = usSince(s_stepUs);
     s_stepUs += us;
@@ -678,7 +759,73 @@ void updNow()
     s_st.upd    = u;
     s_st.updPct = FwUpdate::percent();
 }
+/* An update: what the display has drawn, into the log beside the loader's lines. */
+PA_COLD void updDrawn()
+{
+    static uint8_t s_drawn;
+    const uint8_t  d = g_mailbox.disp.ram;
+    if (d != s_drawn) {
+        s_drawn = d;
+        Debug::printf("  update %u %u, drawn %d\r\n", (unsigned)FwUpdate::stage(), (unsigned)FwUpdate::percent(), (int)d - 1);
+    }
+}
 static_assert((uint8_t)FwUpdate::Stage::Failed - (uint8_t)FwUpdate::Stage::Copy == kUpdFailed - kUpdCopy, "same order");
+
+/* Battery mode for the screens, with every snapshot: 10 a second. */
+PA_COLD void battery()
+{
+    s_st.batt    = kBattOff;
+    const BattLogic::Pack &pk = SourceMode::pack();
+    s_st.battSet = pk.curve ? 1u : 0u;
+    if (s_st.battSet == 0u) {
+        return;
+    }
+    SourceMode::BattInfo i;
+    SourceMode::battInfo(i, false);
+    s_st.battSoc    = (uint16_t)((i.soc + 5000u) / 10000u);
+    s_st.battStart  = (uint16_t)((SourceMode::battStart() + 5000u) / 10000u);
+    s_st.battUah    = i.usedUah;
+    for (uint8_t k = 0; k < 21u; k++) {
+        s_st.battMv[k] = (uint16_t)((pk.uv[k] + 500u) / 1000u);
+    }
+    if (SourceMode::battOn()) {
+        s_st.batt = i.state == SourceMode::Batt::Paused ? kBattPaused : i.state == SourceMode::Batt::Empty ? kBattEmpty
+                  : ScpiDev::out() != ScpiDev::Out::On ? kBattWaits : kBattRuns;   /* SourceMode::battWaits() says the same */
+    }
+}
+
+/* The settings only the setup pages show: with every snapshot, 10 a second. */
+PA_COLD void more(Set &s)
+{
+    s.relay       = (uint8_t)ScpiDev::get(ScpiDev::Par::Relay);
+    s.chargeFirst = (uint8_t)ScpiDev::get(ScpiDev::Par::ChargeFirst);
+    s.disRelay    = ScpiDev::discharging() ? 1u : 0u;
+    s.disMs       = (uint16_t)(ScpiDev::get(ScpiDev::Par::DisTime) / 1000u);
+    s.overMa      = (uint16_t)(ScpiDev::get(ScpiDev::Par::OverCurr) / 1000u);
+    s.overUs      = ScpiDev::get(ScpiDev::Par::OverDelay);
+    s.maxMv       = (uint16_t)(ScpiDev::get(ScpiDev::Par::MaxVolt) / 1000u);
+    s.maxUa       = ScpiDev::get(ScpiDev::Par::MaxCurr);
+    s.startZero   = (uint8_t)ScpiDev::get(ScpiDev::Par::StartZero);
+    s.trigPort    = (uint8_t)ScpiDev::get(ScpiDev::Par::TrigPort);
+    s.dhcp        = (uint8_t)ScpiDev::get(ScpiDev::Par::Dhcp);
+    bool up = false, fast = false, full = false;
+    ScpiDev::link(up, fast, full);
+    s.lanLink = !up ? 0u : (uint8_t)(1u + (fast ? 2u : 0u) + (full ? 1u : 0u));
+    bool     usb = false;
+    uint32_t mv  = 0u;
+    ScpiDev::supply(usb, mv);
+    s.usbIn = usb ? 1u : 0u;
+    s.lowUa = (uint16_t)ScpiDev::get(ScpiDev::Par::RangeLow);
+    s.midMa = (uint16_t)(ScpiDev::get(ScpiDev::Par::RangeMid) / 1000u);
+    s.swNs  = ScpiDev::rangeTimeNs();
+    ScpiDev::pulse(s.pulseDelayUs, s.pulseWidthUs);
+    s.mask = ScpiDev::get(ScpiDev::Par::Mask);
+    s.battCapUah  = ScpiDev::get(ScpiDev::Par::BattCap);
+    s.battResUohm = ScpiDev::get(ScpiDev::Par::BattRes);
+    s.battCutMv   = (uint16_t)(ScpiDev::get(ScpiDev::Par::BattCut) / 1000u);
+    s.battSpeed   = (uint8_t)ScpiDev::get(ScpiDev::Par::BattSpeed);
+    s.battEmpty   = (uint8_t)ScpiDev::get(ScpiDev::Par::BattEmpty);
+}
 
 /* Everything a screen shows besides the readings. What it and follow() ask every 10 ms is not PA_COLD: each answer from
  * flash took 5 us or more. */
@@ -699,7 +846,14 @@ void state()
     f |= LimitMode::folded() ? kFolded : 0u;
     f |= s_loaded >= kRead ? kSweepIn : 0u;
     f |= Cal::refOn() ? kZeroed : 0u;
-    f |= ScpiDev::rangeState() == 1u ? kOver : ScpiDev::rangeState() > 1u ? kLeft : 0u;
+    const uint8_t rs = ScpiDev::rangeState();
+    f |= rs == 1u ? kOver : 0u;
+    static uint32_t gateMs;
+    if (UsbPd::sourceGate() == nullptr) {
+        gateMs = millis();
+    }
+    s_st.alert   = (uint8_t)((rs > 1u ? kLeft : 0u) | (msSince(gateMs) > CFG_UI_WEAK_MS ? kWeakUsb : 0u));
+    s_st.zeroPct = ScpiDev::zeroSweep();
     if (Services::streaming()) {
         s_stream = true;
         f |= s_recOn ? kRec : 0u;
@@ -722,11 +876,14 @@ void state()
     s_st.rangeNow       = ScpiDev::rangeNow();
     s_st.inputs         = Logic::read();
     s_st.trip           = trip();
+    battery();
     updNow();
     const uint64_t live = Fault::live();
     s_st.faultsLo       = (uint32_t)live;
     s_st.faultsHi       = (uint32_t)(live >> 32);
     s_st.ip             = Net::ip();
+    s_st.usb            = Net::usbKind();
+    s_st.hostId         = Net::hostId();
     PanelLink::Status p;
     s_st.tempDc = PanelLink::status(p) ? p.ntcDc : (int16_t)CFG_PANEL_NTC_NONE;
 
@@ -759,6 +916,7 @@ void state()
     s.trigFall = (s_sv.trig >> 3) & 1u;
     s.trigPre  = s_sv.pre;
     s.hide     = Settings::get().hide;
+    more(s);
     /* counted: everything the app shows too, the fields before backlight */
     if (have && (memcmp(&was, &s, offsetof(Set, backlight)) != 0 || ran != s_swOn || hid != Settings::get().hide)) {
         s_changes++;
@@ -884,8 +1042,14 @@ PA_COLD void cmdUi(uint8_t argc, char **argv)
             return;
         }
     }
+    if (argc == 2u && strcmp(argv[1], "hold") == 0) {   /* a long push of the knob */
+        PanelLink::keyTest(Mbox::kKeyDown, kPushKey, 0);
+        PanelLink::keyTest(Mbox::kKeyLong, kPushKey, 0);
+        PanelLink::keyTest(Mbox::kKeyUp, kPushKey, 0);
+        return;
+    }
     if (argc != 1u) {
-        Debug::printf("  ui key <0-25>\r\n  ui turn <-20..20>\r\n");
+        Debug::printf("  ui key <0-25>\r\n  ui turn <-20..20>\r\n  ui hold\r\n");
         return;
     }
     const Reading &r = s_st.r;
@@ -943,6 +1107,7 @@ void task()
         return;
     }
     s_stepAt = millis();
+    updDrawn();
     settings();
     watch();
     if (s_ui == nullptr && !attach()) {
@@ -998,7 +1163,7 @@ PA_COLD bool saving() { return s_due != 0u && s_loaded == kInUse; }
 PA_COLD bool saved() { return s_rec[0].res == Store::Ok && s_rec[1].res == Store::Ok && s_rec[2].res == Store::Ok; }
 
 PA_COLD_DATA const Console::Cmd cmds[] = {
-    {"ui", "ui [key <0-25>|turn <n>]: panel screens, reading and test keys", cmdUi},
+    {"ui", "ui [key <0-25>|turn <n>|hold]: panel screens, reading and test keys", cmdUi},
 };
 const uint8_t kCmdCount = (uint8_t)(sizeof(cmds) / sizeof(cmds[0]));
 

@@ -135,6 +135,82 @@ LCD_CODE void Gfx::fill(int x, int y, int w, int h, uint16_t c)
     }
 }
 
+LCD_CODE void Gfx::ramp(Ramp &r, uint16_t c, uint16_t u0, uint16_t u1) const
+{
+    r.c = c;
+    const uint16_t u[2] = {u0, u1};
+    for (int k = 0; k < 2; k++) {
+        r.under[k]    = st(u[k]);
+        r.over[k][0]  = r.under[k];
+        r.over[k][15] = st(c);
+        for (uint32_t a = 1u; a < 15u; a++) {
+            r.over[k][a] = st(mix(c, u[k], a));
+        }
+    }
+}
+
+LCD_CODE void Gfx::column(int x, int a, int b, uint8_t alpha, const Ramp &r)
+{
+    if (b <= a) {
+        return;
+    }
+    const uint16_t u0 = r.under[0], u1 = r.under[1];
+    const auto put = [&](uint16_t *d, uint32_t k) {
+        const uint16_t v = *d;
+        *d = v == u0 ? r.over[0][k] : v == u1 ? r.over[1][k] : k >= 15u ? r.over[0][15] : k == 0u ? v : st(mix(r.c, st(v), k));
+    };
+    int            y0 = a >> 4, y1 = (b - 1) >> 4;
+    uint16_t      *p  = ptr(x, y0);
+    if (y0 == y1) {
+        if (y0 >= cy0_ && y0 <= cy1_) {
+            put(p, (uint32_t)((b - a) * alpha) / 16u);
+        }
+        return;
+    }
+    if (y0 >= cy0_ && y0 <= cy1_) {
+        put(p, (uint32_t)((16 - (a & 15)) * alpha) / 16u);
+    }
+    if (y1 >= cy0_ && y1 <= cy1_) {
+        put(ptr(x, y1), (uint32_t)((b - y1 * 16) * alpha) / 16u);
+    }
+    y0 = y0 + 1 < cy0_ ? cy0_ : y0 + 1;
+    y1 = y1 - 1 > cy1_ ? cy1_ : y1 - 1;
+    if (y0 > y1 || alpha == 0u) {
+        return;
+    }
+    p = ptr(x, y0);
+    int n = y1 - y0 + 1;
+    if (sy_ == 1 || sy_ == -1) {   /* two pixels at a time where nothing but the ground lies under them */
+        p = sy_ > 0 ? p : p - (n - 1);
+        if (alpha >= 15u) {
+            span(p, (uint32_t)n, r.over[0][15]);
+            return;
+        }
+        if (((uintptr_t)p & 2u) != 0u) {
+            put(p++, alpha);
+            n--;
+        }
+        const uint16_t o  = r.over[0][alpha];
+        const uint32_t uu = (uint32_t)u0 | ((uint32_t)u0 << 16), oo = (uint32_t)o | ((uint32_t)o << 16);
+        for (; n >= 2; n -= 2, p += 2) {
+            Word *const q = reinterpret_cast<Word *>(p);
+            if (*q == uu) {
+                *q = oo;
+            } else {
+                put(p, alpha);
+                put(p + 1, alpha);
+            }
+        }
+        if (n != 0) {
+            put(p, alpha);
+        }
+        return;
+    }
+    for (; n > 0; n--, p += sy_) {
+        put(p, alpha);
+    }
+}
+
 LCD_CODE void Gfx::pixelA(int x, int y, uint16_t c, uint8_t a)
 {
     if (!buf_ || a == 0u || x < cx0_ || y < cy0_ || x > cx1_ || y > cy1_) {

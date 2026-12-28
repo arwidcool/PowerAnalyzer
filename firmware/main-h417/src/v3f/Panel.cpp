@@ -74,15 +74,19 @@ uint32_t s_fontsAt;       /* the fonts are in: the intro may wait CFG_UI_SETTING
 
 void fence() { mboxFence(); }
 
+/* V5F writes flash. This core must not fetch from it then: a fetch in the middle of a page waits for the page, the page waits for its
+ * next word, and that word waits behind the fetch. Both cores stood still, three updates in a row [V] 12-28. So nothing but
+ * updatePass() runs, all of it in RAM: tools/v3f_ram.py stops the build if not. */
+bool flashQuiet() { return s_updNew.upd == UiShare::kUpdCopy || s_updNew.upd == UiShare::kUpdRestart || s_updNew.upd == UiShare::kUpdTrial; }
+
 /* Seqlock read: one copy; a torn or in-progress copy is dropped and the next pass reads again. No retry. */
-void snapshot()
+bool take(UiShare::State &st)
 {
     const uint32_t s1 = s_ui.seq;
     if ((s1 & 1u) != 0u || s1 == s_uiSeq) {
-        return;
+        return false;
     }
     mboxFence();
-    static UiShare::State    st;
     uint32_t                *d = reinterpret_cast<uint32_t *>(&st);
     const volatile uint32_t *s = reinterpret_cast<const volatile uint32_t *>(&s_ui.st);
     for (uint32_t i = 0; i < sizeof(st) / 4u; i++) {
@@ -90,16 +94,17 @@ void snapshot()
     }
     mboxFence();
     if (s_ui.seq != s1) {
-        return;
+        return false;
     }
     s_uiSeq    = s1;
     s_settings = (st.flags & UiShare::kSettings) != 0u;
     s_introOff = st.set.introOff != 0u;
     s_updNew   = {st.upd, st.updPct};
-    PanelScreen::update(st);
+    return true;
 }
+UiShare::State s_now;
 
-/* The keys since the last pass. On the live screens they work it; during the intro any key ends it. True: a key went down. */
+/* The keys since the last pass. On the live screens they work it; during the intro any key or a turn of the knob ends it. True: one came. */
 bool keys()
 {
     const SharedKeys &k    = g_mailbox.keys;
@@ -114,12 +119,37 @@ bool keys()
     }
     for (; s_keyRd != wr; s_keyRd++) {
         const uint16_t e = k.ev[s_keyRd & 7u];
-        down |= Mbox::keyKind(e) == Mbox::kKeyDown;
+        down |= Mbox::keyKind(e) == Mbox::kKeyDown || Mbox::keyKind(e) == Mbox::kEnc;
         if (s_show == Show::Live) {
             PanelScreen::key(Mbox::keyKind(e), Mbox::keyId(e), Mbox::keyVal(e));
         }
     }
     return down;
+}
+
+/* BATT.TXT for the battery page, when the page asks: read into the ring, copied out in the same pass it is there. */
+bool s_battRead;
+PA_COLD void battGot()
+{
+    const uint8_t *d = nullptr;
+    uint32_t       n = 0u;
+    const uint8_t  st = SdFile::loaded(d, n);
+    if (st == Mbox::kFileLoading) {
+        return;
+    }
+    s_battRead = false;
+    static_assert((int)Mbox::kFileReady == BattFile::kOk && (int)Mbox::kFileNoCard == BattFile::kNoCard && (int)Mbox::kFileNoFile == BattFile::kNoFile &&
+                  (int)Mbox::kFileTooBig == BattFile::kBad && (int)Mbox::kFileReadError == BattFile::kReadError, "same order");
+    PanelScreen::battFile(d, n, (BattFile::Why)st);
+}
+
+void battCard()
+{
+    if (s_battRead) {
+        battGot();
+    } else if (PanelScreen::battWant()) {
+        s_battRead = SdFile::load("BATT    TXT", BattFile::kBytes);
+    }
 }
 
 void publishScreen(const char *name)
@@ -330,6 +360,21 @@ void live()
     }
 }
 
+/* The update screen: a new stage draws all of it, a new percent its own part. s_upd is the scene's data: not while it is drawn */
+__attribute__((noinline)) void updDraw()
+{
+    const bool all = s_upd.upd != s_updNew.upd;
+    if (Frame::busy() || s_held || s_shotY != 0u || (!all && s_upd.pct == s_updNew.pct)) {
+        return;
+    }
+    s_upd = s_updNew;
+    if (all) {
+        Frame::show(UpdateScreen::scene, &s_upd);
+    } else {
+        Frame::dirty({60, 150, 360, 56});
+    }
+}
+
 /* A firmware update has the screen from its first flash page to its end. No key, no clip. */
 void updating()
 {
@@ -338,20 +383,18 @@ void updating()
     }
     if (s_updNew.upd == UiShare::kUpdNone) {
         showHome();
-    } else if (Frame::busy() || s_held || s_shotY != 0u) {   /* s_upd is the scene's data */
-    } else if (s_show != Show::Update || s_upd.upd != s_updNew.upd) {
+    } else if (s_show == Show::Update) {
+        updDraw();
+    } else if (!Frame::busy() && !s_held && s_shotY == 0u) {
         if (s_show == Show::Play) {
             Play::stop();
         }
         s_intro = false;
-        s_upd   = s_updNew;
         s_show  = Show::Update;
         Frame::animate(false);
-        Frame::show(UpdateScreen::scene, &s_upd);
+        s_upd.upd = UiShare::kUpdNone;   /* all of it */
+        updDraw();
         publishScreen("update");
-    } else if (s_upd.pct != s_updNew.pct) {
-        s_upd = s_updNew;
-        Frame::dirty({60, 150, 360, 56});
     }
 }
 
@@ -396,24 +439,49 @@ PA_COLD void pinsBeforeWake()
 PA_COLD void start(bool intro)
 {
     s_intro = intro;
-    PanelScreen::begin(&s_ui, fence, FW_VERSION_STR);
+    static char serial[17];   /* as *IDN?: the chip's second and first word */
+    const volatile uint32_t *esig = reinterpret_cast<const volatile uint32_t *>(0x1FFFF7E8u);
+    for (uint8_t i = 0; i < 16u; i++) {
+        const uint32_t d = (esig[i < 8u ? 1 : 0] >> (28u - 4u * (i & 7u))) & 15u;
+        serial[i]        = (char)(d < 10u ? '0' + d : 'A' + d - 10u);
+    }
+    PanelScreen::begin(&s_ui, fence, FW_VERSION_STR, serial);
     g_mailbox.disp.ui = (uint32_t)(uintptr_t)&s_ui;   /* before disp.magic: V5F looks at it after that */
     publishStatic();
     publishScreen(s_screen);
     Ili9488::begin(kCfg, millis());
 }
 
+/* The display while V5F writes flash: the update screen and its percent. RAM only, see flashQuiet(). */
+__attribute__((noinline)) void updatePass()
+{
+    updDraw();
+    if (!s_held) {
+        Frame::task();
+    }
+    g_mailbox.disp.ram = (uint8_t)(1u + s_upd.pct);   /* V5F prints it */
+}
+
 void task()
 {
     const uint32_t now = millis();
     Ili9488::task(now);
+    const bool fresh = take(s_now);
+    if (s_show == Show::Update && flashQuiet()) {
+        updatePass();
+        return;
+    }
+    g_mailbox.disp.ram = 0u;
+    battCard();   /* before request(): a panel update would take the ring */
     request();
     if (s_shotY != 0u && !s_held && now - s_shotAt > CFG_SHOT_SEQ_MS) {
         s_shotY = 0u;   /* shot sequence abandoned: the screen runs again */
     }
     static bool keyDown;
     keyDown |= keys();   /* kept until play() has seen it: a frame may be on its way */
-    snapshot();
+    if (fresh) {
+        PanelScreen::update(s_now);
+    }
     PanelScreen::tick(now - s_uiAt);
     s_uiAt = now;
     fonts();
@@ -431,12 +499,13 @@ void task()
     }
     SharedDisp &d = g_mailbox.disp;
     d.panel       = (uint8_t)Ili9488::state();
-    d.flushes     = Frame::stats().frames;
+    const auto &f = Frame::stats();
+    d.flushes     = f.frames;
     d.live        = s_show == Show::Live ? 1u : 0u;
-    s_ui.disp.scanUs  = Frame::stats().scanUs;
-    s_ui.disp.worstUs = Frame::stats().worstUs;
-    s_ui.disp.torn    = Frame::stats().torn;
-    s_ui.disp.teOdd   = Frame::stats().teOdd;
+    s_ui.disp.scanUs  = f.scanUs;
+    s_ui.disp.worstUs = f.worstUs;
+    s_ui.disp.torn    = f.torn;
+    s_ui.disp.teOdd   = f.teOdd;
     const Play::Stats &p = Play::stats();
     d.play        = (uint8_t)Play::state();
     d.sd_mhz      = SdCard::mhz();

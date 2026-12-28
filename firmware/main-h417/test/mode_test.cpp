@@ -41,13 +41,15 @@ double outV() { return g_dac * 250e-6; }
 
 /* 20 us: one pass of the main loop, eight samples, every fifth one the ramp interrupt */
 /* MID while the output comes on: there through the whole start, never left on after it */
-bool g_hold;
-int  g_holds, g_holdBad;
+int  g_starts, g_lends;   /* a start never forces a range (owner 12-26) */
+bool g_wasOff = true;
 void holdCheck()
 {
     const OutputSeq::St st   = OutputSeq::state();
     const bool          rest = st == OutputSeq::St::Off || st == OutputSeq::St::On;
-    g_holdBad += rest ? g_hold : (st == OutputSeq::St::Test || st == OutputSeq::St::Ramp) && !g_hold;
+    g_starts += g_wasOff && st == OutputSeq::St::Ramp;
+    g_wasOff = st == OutputSeq::St::Off ? true : st == OutputSeq::St::Ramp ? false : g_wasOff;
+    (void)rest;
 }
 void pass()
 {
@@ -171,7 +173,6 @@ bool     Setpoints::modeSet(uint16_t c, bool rise)
     return true;
 }
 void        Setpoints::modeLimit(uint16_t c, uint32_t ua) { if (g_mode) { g_iset = c; g_setMa = (ua + 500u) / 1000u; } }
-void        RangeCmp::startHold(bool on) { g_hold = on; g_holds += on; }
 void        SourceEnable::lmr(bool on) { g_lmr = on; g_cos = g_cos && on; }
 const char *SourceEnable::cos(bool on) { g_cos = on; return nullptr; }
 bool        SourceEnable::cosOn() { return g_cos; }
@@ -194,10 +195,12 @@ const char *Relay::closeK1()
 uint32_t    SelfTest::postsMv() { return g_postsMv; }
 void        SelfTest::postsForget() {}
 bool        Relay::k1Closed() { return g_k1; }
+bool        Relay::holding() { return false; }
+void        Relay::letDown() { g_k1 = false; }   // when it opens: letdown_test
 bool        Relay::discharging() { return g_dis; }
 uint32_t    Ovp::limitMv() { return g_ovp; }
 void Ovp::contact(bool) {}
-void ChargePump::lend(Range) {}
+void ChargePump::lend(Range) { g_lends++; }
 void ChargePump::giveBack() {}
 ChargePump::Range ChargePump::asked() { return Range::Auto; }
 uint32_t    Ovp::targetMv() { return g_user / 4u; }
@@ -213,6 +216,8 @@ void        Acq::takeCharge(Sum (&s)[4])
     s[0].n = s[1].n = 0u;
 }
 uint32_t CapModel::outUv(const Acq::Sum &) { return (uint32_t)(outV() * 1e6); }
+int32_t  g_gives;
+int32_t  CapModel::gives() { return g_gives; }
 int64_t  CapModel::currentNaWide(const Acq::Sum (&)[4], uint32_t, bool &floor)
 {
     const double a = g_sumN ? g_sumA / g_sumN : 0.0;
@@ -299,7 +304,8 @@ int main()
     SourceMode::pack().curve = true;
 
     check(!SourceMode::battState(Batt::On) && SourceMode::active() && g_user == 0u, "started with the output off: waits");
-    check(eq(OutputSeq::setMv(5000u), "battery on"), "VOLT refused while it waits");
+    check(!OutputSeq::setMv(5000u) && !SourceMode::active() && OutputSeq::mv() == 5000u, "VOLT while it waits: ends the battery, 5 V for the next start");
+    check(!SourceMode::battState(Batt::On) && SourceMode::battWaits() && info().soc == 100000000u, "started again: waits, full");
     OutputSeq::setUa(1000000u);
     g_top = 0u;
     OutputSeq::on();
@@ -329,7 +335,7 @@ int main()
     const uint32_t last = g_user / 4u;
     trip();
     run(50);
-    check(!SourceMode::active() && dark() && OutputSeq::state() == OutputSeq::St::Off, "a protection: ended, nothing raised again");
+    check(SourceMode::battWaits() && dark() && OutputSeq::state() == OutputSeq::St::Off, "a protection: the battery waits, nothing raised again");
     check(OutputSeq::mv() + 3u > last && OutputSeq::mv() < last + 3u, "the next OUTP ON starts from the battery's last voltage");
 
     fresh();
@@ -347,10 +353,39 @@ int main()
     onAt(3000u);
     SourceMode::battState(Batt::On);
     run(20);
-    SourceMode::stop();
+    SourceMode::battCharge(50000000u);
+    g_ohm = 3.6;   /* 1 A */
+    run(2000);
+    const SourceMode::BattInfo a0 = info();
     OutputSeq::off();
     run(50);
-    check(!SourceMode::active() && dark(), "output off by hand ends the battery");
+    const SourceMode::BattInfo a1 = info();
+    check(SourceMode::battWaits() && dark() && a0.usedUah > 500u && a1.usedUah <= a0.usedUah + 20u, "output off by hand: the battery waits");
+    run(5000);
+    check(info().usedUah == a1.usedUah && info().soc == a1.soc, "... and counts nothing in 5 s");
+    OutputSeq::on();
+    run(30);
+    check(g_k1 && !SourceMode::battWaits() && info().soc <= a1.soc && info().soc + 100000u > a1.soc, "output on: goes on with the charge it had");
+    run(1000);
+    check(info().usedUah > a1.usedUah + 200u, "... and counts again");
+    check(!OutputSeq::setMv(5000u) && !SourceMode::active(), "a voltage set with the output on: battery mode is over");
+    run(30);
+    check(g_k1 && g_user == 5000u * 4u, "... and the output goes to 5 V");
+    check(!SourceMode::battState(Batt::On), "started again");
+    run(30);
+    SourceMode::battCharge(40000000u);
+    check(info().usedUah == 0u, "a new charge: used counts from it");
+
+    /* nothing connected: what the unit's own capacitor takes is not counted */
+    fresh();
+    onAt(3000u);
+    SourceMode::battState(Batt::On);
+    run(20);
+    g_gives = 150000;
+    g_ohm   = 4.2 / 150e-6;
+    run(4000);
+    check(info().usedUah == 0u && info().soc >= 99999900u, "150 uA into our own capacitor: nothing used");
+    g_gives = 0;
 
     fresh();
     onAt(3000u);
@@ -651,12 +686,12 @@ int main()
     run(10);
     OutputSeq::setRelay(OutputSeq::Rel::Open);
     run(10);
-    check(dark() && !SourceMode::active() && eq(OutputSeq::on(), "output relay set to open"), "relay OPEN: off, battery ended, stays off");
+    check(dark() && SourceMode::battWaits() && eq(OutputSeq::on(), "output relay set to open"), "relay OPEN: off, the battery waits, stays off");
     OutputSeq::setRelay(OutputSeq::Rel::Auto);
     check(!OutputSeq::on(), "relay AUTO: output on works again");
 
-    printf("  switch-ons %d, MID hold wrong %d times\n", g_holds, g_holdBad);
-    check(g_holds > 3 && g_holdBad == 0, "MID held through every switch-on, released after it");
+    printf("  switch-ons %d, a range forced %d times\n", g_starts, g_lends);
+    check(g_starts > 3 && g_lends == 0, "no switch-on forces a range");
     printf(g_bad ? "MODE TEST FAIL %d\n" : "MODE TEST PASS\n", g_bad);
     return g_bad != 0;
 }

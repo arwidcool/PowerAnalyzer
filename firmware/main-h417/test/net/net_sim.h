@@ -24,6 +24,7 @@ uint32_t s_lined;            /* frames that carried the logic lines */
 uint32_t s_frames, s_bad, s_gaps, s_untold, s_cur, s_seq, s_runNo;
 bool     s_have;
 std::vector<uint64_t> s_resent;   /* times the first unacknowledged byte went out */
+uint64_t s_pcTo;             /* the PC stands still until then, what arrives waits and is then taken at once */
 uint32_t s_turn;             /* us the PC takes to answer: a busy one, 0.1 to 3 ms */
 uint32_t s_watch;
 bool     s_watching;
@@ -134,6 +135,7 @@ std::vector<uint8_t> plain(const uint8_t *p)
     return o;
 }
 
+uint32_t s_toCatch;
 uint64_t s_sent, s_bytes;   /* on the wire, frames with samples */
 void parse()   /* every sample of every frame */
 {
@@ -144,7 +146,8 @@ void parse()   /* every sample of every frame */
         memcpy(h, p, sizeof(h));
         uint32_t fb = h[2];
         const uint32_t cnt = h[6] & 0xFFFFu, wire = fb;
-        if (h[0] != (Services::packRaw && cnt ? 0x315A4150u : 0x31534150u) || (s_have && h[3] != s_seq + 1u)) {
+        const bool toCatch = Services::packRaw && cnt && h[0] == 0x31534150u && (h[1] >> 16) == 92u;   /* sent plain, the unit was behind */
+        if ((h[0] != (Services::packRaw && cnt ? 0x315A4150u : 0x31534150u) && !toCatch) || (s_have && h[3] != s_seq + 1u)) {
             printf("frame order: magic %08x seq %u after %u\n", h[0], h[3], s_seq);
             s_untold++;
             s_got.clear();
@@ -160,6 +163,13 @@ void parse()   /* every sample of every frame */
             pl = plain(p);
             p  = pl.data();
             fb = (uint32_t)pl.size();
+        } else if (toCatch) {   /* as the packed one unpacked, 4 bytes more in the header */
+            pl.assign(p, p + 88);
+            pl.insert(pl.end(), p + 92, p + fb);
+            s_bad += h[2] != 92u + 3u * cnt + (h[6] >> 24 ? cnt / 2u : 0u);
+            p  = pl.data();
+            fb = (uint32_t)pl.size();
+            s_toCatch++;
         }
         if (cnt != 0u) {
             s_bytes += wire;
@@ -252,6 +262,7 @@ void out(const uint8_t *f, uint16_t n, bool gone)
     }
 }
 
+uint32_t s_midUs;
 void step(uint32_t us)   /* one pass of the main loop, then us of time */
 {
     for (int k = 0; k < (int)CFG_ETH_RX_BUFS && !s_toUnit.empty() && s_toUnit.begin()->first <= us64(); k++) {
@@ -262,6 +273,7 @@ void step(uint32_t us)   /* one pass of the main loop, then us of time */
         }
     }
     sampleTask();
+    s_simUs += s_midUs;   /* the rest of the pass, between reading the samples and sending them */
     Services::task();
     Net::task();
     if (s_loopMs != 0u) {
@@ -269,7 +281,7 @@ void step(uint32_t us)   /* one pass of the main loop, then us of time */
         s_loopMs = 0u;
     }
     const uint64_t end = s_simUs + us;
-    while (!s_toPc.empty() && s_toPc.begin()->first <= kBase + end) {
+    while (!s_toPc.empty() && s_toPc.begin()->first <= kBase + end && kBase + end >= s_pcTo) {
         s_simUs = s_toPc.begin()->first > us64() ? s_toPc.begin()->first - kBase : s_simUs;
         const std::vector<uint8_t> f = s_toPc.begin()->second;
         s_toPc.erase(s_toPc.begin());
@@ -324,6 +336,27 @@ std::string num(const char *f, unsigned a = 0u, unsigned b = 0u, unsigned c = 0u
     char x[200];
     snprintf(x, sizeof(x), f, a, b, c, d, e);
     return x;
+}
+
+/* A rise of the output on the unit [V] 12-28: 6.6 ms a pass of the main loop for a tenth of a second, 4.1 ms of samples go out in one */
+void slowUnit(bool pack)
+{
+    s_bad = s_untold = 0u;
+    const uint32_t g = s_gaps, c = s_toCatch, f = s_frames;
+    unsigned hit = 0u;
+    for (unsigned k = 0u; k < 60u; k++) {
+        const uint32_t was = s_gaps;
+        for (unsigned j = 0u; j < 15u; j++) {
+            s_midUs = 3400u;
+            step(3200u);
+        }
+        s_midUs = 0u;
+        run(150u);
+        step(137u);
+        hit += s_gaps != was;
+    }
+    check(num("a slow unit, 6.6 ms a pass for 0.1 s, ring %u KB", s_lentOn ? CFG_NET_LOAN / 1024u : s_ringN / 1024u).c_str(), (hit == 0u || !pack) && s_bad == 0u && s_untold == 0u,
+          num("%u of 60 lost samples, %u in all, %u bad, %u frames of %u sent plain", hit, s_gaps - g, s_bad, s_toCatch - c, s_frames - f));
 }
 
 struct Count { unsigned hit, worst, bad, untold, dead; };   /* dead: no frame arrived */
@@ -402,10 +435,18 @@ int main(bool pack)
     }
     s_turn = 0u;
     run(200u);
+    if (getenv("PA_SLOW_ONLY")) {
+        slowUnit(pack);
+        exit(s_fails != 0u);
+    }
     for (const auto &e : kEv) {
         const Count c = events(e.kind, e.n, 100u);
         check(num((std::string(e.kind) + " %u, lent ring").c_str(), e.n).c_str(), c.hit == 0u && c.bad == 0u && c.untold == 0u && c.dead == 0u,
               num("%u of 100 lost samples, worst %u, %u bad, %u gaps not told", c.hit, c.worst, c.bad, c.untold));
+    }
+    slowUnit(pack);
+    if (getenv("PA_SLOW_ONLY")) {
+        exit(s_fails != 0u);
     }
     for (const unsigned msLate : {25u, 30u, 35u, 40u, 50u, 55u, 60u, 65u, 70u, 80u}) {
         const Count c = events("late", msLate, 100u);
@@ -430,8 +471,8 @@ int main(bool pack)
         check("given back", !s_lentUsed, "");
     }
 
-    /* the copy of a frame takes 1.5 ms: old frames are overwritten under it */
-    s_copyUs = 1500u;
+    /* the copy of a frame takes this long: old frames are overwritten under it */
+    s_copyUs = pack ? 2200u : 1500u;   /* packed: 1.5 ms no longer reaches it, the frame is given up before the copy */
     const uint32_t late = Services::stats().why[2], g = s_gaps;
     const Count    o    = events("out", pack ? 62u : 25u, 50u);   /* longer than the unit holds by a little */
     s_copyUs = 0u;
@@ -510,6 +551,148 @@ int main(bool pack)
     }
     printf("INFO  sim: %u bytes a frame at the end\n", (unsigned)(s_bytes / (s_sent ? s_sent : 1u)));
     printf("SIM %s\n", s_fails ? "FAIL" : "PASS");
+    return s_fails ? 1 : 0;
+}
+
+/* "net_tap simstall": the PC stands still once, then everything must be as before it: nothing lost, nothing sent again (owner 12-28:
+ * a third of the samples gone until the page was loaded again) */
+int stall()
+{
+    s_simOn = true;
+    s_lentMs = 0u;
+    Net::setStatic(kUnit, 0xFFFFFF00u);
+    Net::link(true);
+    run(50u);
+    for (const bool pack : {false, true})
+    for (const uint32_t ring : {CFG_WEB_WS_TX, CFG_ETH_STREAM_TX})
+    for (const unsigned turn : {0u, 500u, 2000u, 5000u, 10000u}) {
+        unsigned hit = 0u, n = 0u;
+        uint32_t lost = 0u, again = 0u, few = ~0u;
+        for (const unsigned hold : {5u, 10u, 15u, 20u, 30u, 40u, 60u, 80u, 100u, 150u, 300u}) {
+            Services::packRaw = s_rough = pack;
+            s_ringN = ring;
+            s_turn  = 0u;
+            (void)ScpiDev::acq(false);
+            connect();
+            (void)ScpiDev::acq(true);
+            run(200u);
+            s_turn = turn;
+            run(300u);
+            s_pcTo = us64() + hold * 1000u;
+            run(hold + 700u);
+            const uint32_t g = s_gaps, f = s_frames, r = Net::stats().fast + Net::stats().rto;
+            run(1000u);
+            const uint32_t l = s_gaps - g, a = Net::stats().fast + Net::stats().rto - r, fr = s_frames - f;
+            n++;
+            hit  += l != 0u || a != 0u;
+            lost  = l > lost ? l : lost;
+            again = a > again ? a : again;
+            few   = fr < few ? fr : few;
+        }
+        check(num("the PC stands still 5 to 300 ms, answers after %u us, ring %u KB, %u", turn, ring / 1024u, pack).c_str(), hit == 0u && few > 300u && s_bad == 0u && s_untold == 0u,
+              num("%u of %u not clean 0.7 to 1.7 s later: up to %u samples lost, %u resends, %u frames at least", hit, n, lost, again, few));
+    }
+    printf("SIMSTALL %s\n", s_fails ? "FAIL" : "PASS");
+    return s_fails ? 1 : 0;
+}
+
+/* The waiting line: the PC takes nothing for a while, every sample still comes */
+int spill()
+{
+    s_simOn = true;
+    s_lentMs = 0u;
+    s_lentOn = true;
+    Net::setStatic(kUnit, 0xFFFFFF00u);
+    Net::link(true);
+    run(50u);
+    const auto fresh = [](bool pack) {
+        Services::packRaw = s_rough = pack;
+        s_ringN = CFG_WEB_WS_TX;
+        (void)ScpiDev::acq(false);
+        run(300u);
+        connect();
+        (void)ScpiDev::acq(true);
+        run(300u);
+        s_bad = s_untold = 0u;
+    };
+    struct Case { const char *what; uint32_t slots, pause; unsigned away, n; bool loss; };
+    static const Case kC[] = {
+        {"RAM only", 0u, 0u, 60u, 30u, false},           {"RAM only", 0u, 0u, 100u, 30u, false},
+        {"with the card", CFG_SPILL_SECTORS * 512u / CFG_SPILL_CHUNK, 48000u, 60u, 20u, false}, {"with the card", CFG_SPILL_SECTORS * 512u / CFG_SPILL_CHUNK, 48000u, 150u, 20u, false},
+        {"with the card", CFG_SPILL_SECTORS * 512u / CFG_SPILL_CHUNK, 48000u, 400u, 12u, false}, {"with the card", CFG_SPILL_SECTORS * 512u / CFG_SPILL_CHUNK, 48000u, 1000u, 8u, false},
+        {"with the card, long pauses", CFG_SPILL_SECTORS * 512u / CFG_SPILL_CHUNK, 81000u, 1000u, 8u, true},   /* a known limit: 14 frames lost in 8 times. The real card paused so long once in 60 MB [V] 12-28 */
+        {"longer than the card holds", 20u, 48000u, 1500u, 4u, true},
+    };
+    for (const bool pack : {true, false}) {
+        for (const Case &c : kC) {
+            fresh(pack);
+            s_spOn = true;
+            s_spSlots = c.slots;
+            s_spPauseUs = c.pause;
+            const uint32_t g = s_gaps, f = s_frames, w = Spill::stats().writes, r = Spill::stats().reads, b = Spill::stats().broken;
+            const uint64_t t = s_simUs;
+            for (unsigned k = 0u; k < c.n; k++) {
+                s_pcTo = us64() + c.away * 1000u;
+                run(c.away + 500u + 37u * k % 100u);
+                step(137u);
+            }
+            run(2500u);
+            const uint32_t all = (uint32_t)((s_simUs - t) * 8u / 10u / 2048u);
+            check(num((std::string(c.what) + ", the PC away %u ms, %u").c_str(), c.away, pack).c_str(),
+                  (s_gaps == g || c.loss || (!pack && c.away > 60u)) &&  s_bad == 0u && s_untold == 0u && Spill::waiting() == 0u && s_frames - f + (s_gaps - g) / 2048u + 8u >= all && Spill::stats().broken == b,
+                  num("%u times, %u samples lost, %u bad", c.n, s_gaps - g, s_bad) + num(", %u untold, card %u written, %u read", s_untold, Spill::stats().writes - w, Spill::stats().reads - r));
+        }
+    }
+    /* Packets lost on the way as well, and both sides of the line in use again and again */
+    fresh(true);
+    s_spSlots = CFG_SPILL_SECTORS * 512u / CFG_SPILL_CHUNK;
+    s_spPauseUs = 48000u;
+    {
+        const uint32_t g = s_gaps;
+        for (unsigned k = 0u; k < 60u; k++) {
+            dropCmd("burst", 4u);
+            s_pcTo = us64() + (k * 53u % 200u) * 1000u;
+            run(120u + k * 29u % 150u);
+        }
+        s_pcTo = 0u;
+        run(1500u);
+        check("away and packets lost, no rest between", s_bad == 0u && s_untold == 0u && s_gaps == g && Spill::waiting() == 0u, num("%u samples lost, %u bad, %u untold", s_gaps - g, s_bad, s_untold));
+    }
+    /* A card that fails: what is in RAM still comes, a chunk that does not come back ends the stream, and the next one is right */
+    static const struct { const char *what; uint32_t fail; bool ends; } kF[] = {{"writes fail", 1u, false}, {"reads fail", 2u, true}, {"other bytes come back", 4u, true}};
+    for (const auto &x : kF) {
+        fresh(true);
+        s_spFail = x.fail;
+        const uint32_t b = Spill::stats().broken;
+        s_pcTo = us64() + 700000u;
+        run(1200u);
+        const uint32_t e = Spill::stats().broken - b;
+        s_spFail = 0u;
+        const uint32_t bad = s_bad;
+        fresh(true);
+        const uint32_t f = s_frames;
+        s_pcTo = us64() + 400000u;
+        run(1200u);
+        check((std::string("the card: ") + x.what).c_str(), bad == 0u && s_bad == 0u && s_untold == 0u && (e != 0u) == x.ends && s_frames - f > 400u && Spill::waiting() == 0u,
+              num("%u bad, stream ended %u times, %u frames from the next", bad + s_bad, e, s_frames - f));
+    }
+    /* The RAM is wanted back while it holds something: nothing new goes in, what waits goes out */
+    fresh(true);
+    s_pcTo = us64() + 80000u;
+    run(70u);
+    s_spOn = false;
+    run(30u);
+    run(500u);
+    check("wanted back while in use", s_bad == 0u && s_untold == 0u && !s_spUsed, num("%u bad, %u untold", s_bad, s_untold));
+    /* The connection goes while the card works */
+    s_spOn = true;
+    fresh(true);
+    s_pcTo = us64() + 900000u;
+    run(400u);
+    fresh(true);
+    run(1500u);
+    check("a new stream while the card works", s_bad == 0u && s_untold == 0u && !s_spUsed, num("%u bad, %u untold", s_bad, s_untold));
+    printf("SIMSPILL %s\n", s_fails ? "FAIL" : "PASS");
     return s_fails ? 1 : 0;
 }
 

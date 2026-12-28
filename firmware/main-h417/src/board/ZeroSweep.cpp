@@ -15,6 +15,7 @@
 #include "board/ZeroLine.h"
 #include "board_config.h"
 #include "board_faults.h"
+#include "net/FwUpdate.h"
 #include "pa_age.h"
 #include "pa_cold.h"
 #include "system/Arduino_h417.h"
@@ -245,7 +246,7 @@ uint32_t againMs()
 
 bool quiet()
 {
-    return OutputSeq::state() == OutputSeq::St::Off && !SourceEnable::cosOn() && !SourceEnable::lmrOn() && !Relay::k1Closed() &&
+    return !FwUpdate::busy() && OutputSeq::state() == OutputSeq::St::Off && !SourceEnable::cosOn() && !SourceEnable::lmrOn() && !Relay::k1Closed() &&
            !Relay::discharging();
 }
 
@@ -257,7 +258,7 @@ bool running() { return s_st == St::Buck || s_st == St::Test || s_st == St::Stop
 uint32_t    count() { return s_count; }
 const char *why() { return s_why; }
 
-uint8_t percent()
+PA_COLD uint8_t percent()
 {
     if (!running()) {
         return 0u;
@@ -408,7 +409,7 @@ PA_COLD void yield()
 
 PA_COLD void show()
 {
-    static const char *const kSt[] = {"waiting", "running", "running", "running", "running", "running", "running", "idle"};
+    static PA_COLD_DATA const char *const kSt[] = {"waiting", "running", "running", "running", "running", "running", "running", "idle"};
     Debug::printf("  mid %ld nA, high %ld nA by the last sweep\r\n", (long)s_last[1], (long)s_last[2]);
     Debug::printf("  zero sweep %s, last: %s, stops", kSt[(uint8_t)s_st], s_why != nullptr ? s_why : "done");
     for (uint16_t i = 0u; i < s_stops.n; i++) {

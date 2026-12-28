@@ -300,5 +300,17 @@ Status   status() { return s_status; }
 uint32_t size() { return s_status == Status::Done ? s_size : 0u; }
 uint32_t volumeStart() { return s_vol; }
 uint32_t volumeSectors() { return s_volSectors; }
+bool     tail(uint32_t n, Tail &t)
+{
+    if (s_volSectors == 0u || s_spc == 0u || n > s_volSectors / 2u) {
+        return false;
+    }
+    t.clusters       = (n + s_spc - 1u) / s_spc;
+    const uint32_t c = s_clusters + 2u - t.clusters;
+    t.lba            = lbaOf(c);
+    t.fatLba         = s_fat + c / 128u;
+    t.at             = c % 128u;
+    return true;
+}
 
 }  // namespace Fat32

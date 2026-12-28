@@ -115,7 +115,7 @@ PA_COLD bool name83(const char *s, size_t n, char out[11])
     return k > 8u;
 }
 
-const char *type83(const char name[11])
+PA_COLD const char *type83(const char name[11])
 {
     static const struct {
         char        ext[4];

@@ -14,7 +14,7 @@ using Http::Method;
 using Http::Req;
 using Http::WsRx;
 
-const char kGuid[] = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";   /* RFC 6455 1.3 */
+PA_COLD_DATA const char kGuid[] = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";   /* RFC 6455 1.3 */
 
 bool ieq(const char *a, const char *b, size_t n)   /* b lower case */
 {

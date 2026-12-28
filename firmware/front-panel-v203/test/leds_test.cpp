@@ -20,6 +20,7 @@
 #include "board/Rtc.h"
 #include "board/Sense.h"
 #include "board_config.h"
+#include "board_pins.h"
 #include "system/Arduino_v203.h"
 #include "system/Dma_v203.h"
 #include "system/Fmt.h"
@@ -28,9 +29,9 @@
 GPIO_TypeDef r_ga, r_gb; DMA_TypeDef r_dma; DMA_Channel_TypeDef r_ch[9]; TIM_TypeDef r_t1; USART_TypeDef r_u1;
 AFIO_TypeDef r_af; EXTI_TypeDef r_ex;
 extern "C" void DMA1_Channel2_IRQHandler(void);
-extern "C" void DMA1_Channel3_IRQHandler(void);
 extern "C" void DMA1_Channel5_IRQHandler(void);
 extern "C" void USART1_IRQHandler(void);
+extern "C" void EXTI15_10_IRQHandler(void);
 
 /* ---- chain of 24 lights ---- */
 constexpr uint32_t kCnt = 100u;                 /* timer counts a us */
@@ -98,15 +99,11 @@ bool frameMode() { return (r_t1.CHCTLR1 & 0x70u) == 0x60u; }
 void irqs()   /* one level: a handler runs when none is running and its delay is over */
 {
     if (g_inIrq) return;
-    const uint32_t f2 = r_dma.INTFR & 0xE0u, f3 = r_dma.INTFR & 0xE00u;
+    const uint32_t f2 = r_dma.INTFR & 0xE0u;
     if ((r_ch[2].CFGR & Dma::kTcie) && (f2 & 0x20u)) {
         if (!g_due2) g_due2 = g_t + g_lat;
         if (g_t >= g_due2) { g_due2 = 0u; g_inIrq = true; DMA1_Channel2_IRQHandler(); g_inIrq = false;
             g_frames++; if (g_pulse != 576u || g_badWidth) g_badFrames++; g_pulse = g_badWidth = g_bitNo = 0u; }
-    }
-    if (f3 & 0x600u) {
-        if (!g_due3) g_due3 = g_t + g_lat;
-        if (g_t >= g_due3) { g_due3 = 0u; g_inIrq = true; DMA1_Channel3_IRQHandler(); g_inIrq = false; }
     }
 }
 
@@ -146,12 +143,14 @@ void advance(uint64_t n)   /* counts */
         g_t += lim;
         if (lim < step) { r_t1.CNT = (uint16_t)(c0 + lim); irqs(); continue; }
         r_t1.CNT = (uint16_t)(next == per ? 0u : next);
-        if (next == r_t1.CH1CVR && (r_t1.DMAINTENR & TIM_CC1DE)) dma(2u);
+        if (next == r_t1.CH1CVR) { if (r_t1.DMAINTENR & TIM_CC1DE) dma(2u); if (r_t1.DMAINTENR & TIM_CC3DE) dma(6u); }
         else if (next == r_t1.CH2CVR && (r_t1.DMAINTENR & TIM_CC2DE)) dma(3u);
         irqs();
     }
 }
-void runMs(uint32_t ms) { while (ms--) { advance(100000u); Matrix::task(); Power::task(); Link::task(); } }
+uint32_t g_soft;   /* SOFT key touched: its column bits */
+uint8_t g_group;   /* conversions of the ADC group that times the step of a look */
+void runMs(uint32_t ms) { while (ms--) { advance(100000u); g_inIrq = true; Matrix::tick(); for (int i = 0; i < 40 && g_group != 0u; i++) { g_group = 0u; Matrix::groupDone(); } Matrix::lights(); g_inIrq = false; Matrix::task(); Power::task(); Link::task(); } }
 
 /* ---- what the files above call ---- */
 uint32_t millis() { return (uint32_t)(g_t / 100000u); }
@@ -161,7 +160,9 @@ uint32_t micros()
     return (uint32_t)(g_t / kCnt);
 }
 uint16_t pinMask(uint8_t p) { return (uint16_t)(1u << (p & 15u)); }
-void pinMode(uint8_t, uint8_t) {}
+bool g_row1;       /* ROW1 is on */
+void soft(uint32_t cols) { const uint32_t fell = cols & ~g_soft; g_soft = cols; r_gb.INDR = g_row1 ? 0xFFFFu & ~cols : 0xFFFFu; if (g_row1) r_ex.INTFR.v = r_ex.INTFR.v | fell; }
+void pinMode(uint8_t p, uint8_t m) { if (p == PIN_KEY_ROW1) { g_row1 = m == OUTPUT_OPEN_DRAIN; r_gb.INDR = g_row1 ? 0xFFFFu & ~g_soft : 0xFFFFu; } }
 void digitalWrite(uint8_t, uint8_t) {}
 bool g_pwrKey;
 int  digitalRead(uint8_t p) { return p == PA0 ? g_pwrKey : 1; }
@@ -178,7 +179,8 @@ uint32_t Clock::pclk2Hz() { return g_hclk; }
 bool g_hold;
 void Pins::setPowerHold(bool on) { g_hold = on; }
 bool Pins::powerHold() { return g_hold; }
-void Backlight::set(uint8_t) {}
+static uint8_t g_bl; void Backlight::set(uint8_t v) { g_bl = v; }
+uint8_t Backlight::level() { return g_bl; }
 void Buzzer::tone(uint16_t, uint16_t) {} void Buzzer::volume(uint8_t) {} bool Buzzer::jingle(uint8_t) { return true; }
 bool Fan::tempC10(int16_t &) { return false; } uint32_t Fan::rpm() { return 0u; } bool Fan::stalled() { return false; }
 uint8_t Fan::duty() { return 0u; } void Fan::mode(uint8_t) {}
@@ -186,7 +188,7 @@ BKP_TypeDef r_bk;
 uint32_t g_rtcAdd = 1766730000u; bool g_rtcRuns = true;
 bool Rtc::valid() { return true; } bool Rtc::running() { return g_rtcRuns; } uint32_t Rtc::epoch() { return g_rtcAdd + millis() / 1000u; } void Rtc::set(uint32_t) {}
 Hal::Reset g_reset = Hal::Reset::PowerOn; Hal::Reset Hal::resetCause() { return g_reset; }
-bool Sense::running() { return true; } uint32_t Sense::inMv() { return 23400u; } uint32_t Sense::outMv() { return 23400u; }
+bool Sense::running() { return true; } bool Sense::ready() { return true; } void Sense::group(uint8_t n, bool) { g_group = n; } uint32_t Sense::inMv() { return 23400u; } uint32_t Sense::outMv() { return 23400u; }
 Sense::Input g_input = Sense::Input::Good; Sense::Input Sense::input() { return g_input; }
 
 /* ---- the H417 side ---- */
@@ -229,6 +231,8 @@ int main()
     runMs(50u); g_c.quiet(g_t);
     printf("1 start\n");
     check(g_c.lit() == 0u, "dark until the H417 is good");
+    rx(kHello); rx(kGood); rx(frame(9u, {0u})); rx(frame(10u, {32u})); runMs(50u); g_c.quiet(g_t); check(g_c.lit() == 0u, "and after it: a key lights only while pressed");
+    KeyLeds::show(KeyLeds::All);   /* every light on: the tests of the chain below */
     rx(kHello); rx(kGood); rx(frame(9u, {0u})); rx(frame(10u, {32u})); runMs(50u); g_c.quiet(g_t);
     const uint32_t orange = g_c.held[0];
     printf("  light 0 holds %06x (g r b), frames %u, bad %u\n", orange, g_frames, g_badFrames);
@@ -238,12 +242,15 @@ int main()
     uint32_t f0 = g_frames, downs = 0u;
     for (int s = 0; s < 600; s++) {
         rx(kPing);
-        for (int k = 0; k < 4; k++) { const uint32_t c = 1u << (10u + rnd(5u)); r_gb.INDR = 0xFFFFu & ~c; downs++; runMs(60u + rnd(60u)); r_gb.INDR = 0xFFFFu; runMs(60u + rnd(60u)); }
+        for (int k = 0; k < 4; k++) { const uint32_t c = 1u << (10u + rnd(5u)); soft(c); downs++; runMs(60u + rnd(60u)); soft(0u); runMs(260u + rnd(60u)); }
     }
     g_c.quiet(g_t);
     printf("  %u presses, %u key events, light frames sent %u\n", downs, g_keyLines, g_frames - f0);
     check(g_keyLines >= 2u * downs, "the scan saw every press and release");
-    check(g_frames == f0 && g_c.even(), "a key press sends no light frame, the lights stay");
+    check(g_frames - f0 <= millis() / CFG_LED_REFRESH_MS + 1u && g_c.even(), "only the refresh twice a second, the lights stay");
+    for (int i = 3; i <= 13; i++) g_c.held[i] = 0u;   /* three rows lose their colour, as on the board 12-27 */
+    runMs(CFG_LED_REFRESH_MS + 20u); g_c.quiet(g_t);
+    check(g_c.even() && g_c.lit() == 0xFFFFFFu, "three rows that went dark by themselves are back within 0.5 s");
 
     printf("3 settings frames lost, damaged, cut, merged, doubled, out of order, at any moment, interrupts up to 400 us late\n");
     uint32_t mixed = 0u, black = 0u, wrong = 0u; f0 = g_frames;
@@ -277,6 +284,21 @@ int main()
     check(g_c.lit() == 0u, "link silent for 3 s: all 24 dark");
     rx(kPing); rx(kGood); runMs(20u); g_c.quiet(g_t);
     check(g_c.even() && g_c.lit() == 0xFFFFFFu, "link back: all 24 lit");
+
+    printf("3b the screen while the main board swaps its firmware (STATE 4), said at an even and an odd millisecond\n");
+    {
+        uint32_t lost = 0u, stays = 0u;
+        for (int k = 0; k < 20; k++) {
+            rx(kGood); rx(frame(3u, {65u})); runMs(3u);
+            while ((millis() & 1u) != (uint32_t)(k & 1)) runMs(1u);
+            rx(frame(6u, {4u})); Link::task(); runMs(3u + (uint32_t)k);   /* the next pass comes within the same ms */
+            for (int s = 0; s < 55; s++) { runMs(1000u); if (g_bl != 65u) { lost++; break; } }
+            runMs(8000u); if (g_bl != 0u) stays++;
+        }
+        check(lost == 0u, "lit for 55 s without a frame, 20 of 20");
+        check(stays == 0u, "dark after a minute");
+        rx(kPing); rx(kGood); runMs(20u);
+    }
 
     printf("4 themes: which leave a run of dark lights and the rest lit, at brightness 32\n");
     rx(kGood); rx(frame(10u, {32u}));
@@ -312,19 +334,52 @@ int main()
 
     printf("6 the lights themselves lose their colour\n");
     for (int i = 3; i <= 13; i++) g_c.held[i] = 0u;   /* +5V dip at three rows */
-    f0 = g_frames; ping(600000u); g_c.quiet(g_t);
-    check(g_c.lit() == (0xFFFFFFu & ~kRows3) && g_frames == f0, "supply dip at lights 3-13: exactly those dark, still so after 10 minutes");
+    check(g_c.lit() == (0xFFFFFFu & ~kRows3), "supply dip at lights 3-13: exactly those dark");
+    runMs(CFG_LED_REFRESH_MS + 20u); g_c.quiet(g_t); check(g_c.even() && g_c.lit() == 0xFFFFFFu, "back within 0.5 s");
     rx(frame(10u, {32u})); runMs(20u); g_c.quiet(g_t);
     check(g_c.even(), "`panel bright 32` puts it right");
     for (int k = 0; k < 11 * 24 + 5; k++) { g_c.bit(3u, g_t, false); g_t += 125u; }   /* short spikes on one link of the chain */
-    f0 = g_frames; ping(600000u); g_c.quiet(g_t);
+    runMs(1u); g_c.quiet(g_t);
     printf("  269 short spikes at light 3: lit %06x\n", g_c.lit());
-    check(g_c.lit() == (0xFFFFFFu & ~kRows3) && g_frames == f0, "spikes on the data link into light 3: exactly 3-13 dark, still so after 10 minutes");
+    check(g_c.lit() == (0xFFFFFFu & ~kRows3), "spikes on the data link into light 3: exactly 3-13 dark");
+    ping(600000u); g_c.quiet(g_t); check(g_c.even() && g_c.lit() == 0xFFFFFFu, "back by the refresh, and still lit 10 minutes later");
     rx(frame(10u, {32u})); runMs(20u); g_c.quiet(g_t);
     check(g_c.even(), "`panel bright 32` puts it right");
     char a0[] = "led", a1[] = "log"; char *av[] = {a0, a1};   /* what the unit would show; the old firmware has no log */
     f0 = g_frames; g_print = true; KeyLeds::cmds[0].fn(2u, av); g_print = false; runMs(50u);
     check(g_frames == f0, "`led log` sends no light frame");
+
+    printf("6b `keylight`: orange at any contact\n");
+    {
+        KeyLeds::show(KeyLeds::Contact); runMs(20u); g_c.quiet(g_t); check(g_c.lit() == 0u, "nothing touched: all off");
+        const uint32_t led[5] = {7u, 6u, 5u, 4u, 3u}; bool one = true, off = true;
+        for (uint32_t c = 0u; c < 5u; c++) {   /* contact for one millisecond */
+            soft(1u << (10u + c)); runMs(1u); soft(0u); runMs(2u); g_c.quiet(g_t);
+            one = one && g_c.lit() == 1u << led[c]; runMs(CFG_LED_TOUCH_MS + 5u); g_c.quiet(g_t); off = off && g_c.lit() == 0u; runMs(300u); rx(kPing);
+        }
+        check(one, "one contact of 1 ms on SOFT1 to 5: only that light, within 3 ms"); check(off, "off again after it");
+        soft(1u << 11u); runMs(1000u); g_c.quiet(g_t); check(g_c.lit() == 1u << 6u, "SOFT2 held 1 s: stays lit"); soft(0u); rx(kPing); runMs(400u);
+        KeyLeds::show(KeyLeds::All); runMs(20u); g_c.quiet(g_t); check(g_c.lit() == 0xFFFFFFu, "switched off: all lit as before");
+    }
+
+    printf("6c the normal way: off, a key lit while pressed\n");
+    {
+        KeyLeds::show(KeyLeds::Pressed); runMs(20u); g_c.quiet(g_t); check(g_c.lit() == 0u, "nothing pressed: all off");
+        const uint32_t led[5] = {7u, 6u, 5u, 4u, 3u}; bool own = true, off = true;
+        for (uint32_t c = 0u; c < 5u; c++) {
+            soft(1u << (10u + c)); runMs(3u); g_c.quiet(g_t); own = own && g_c.lit() == 1u << led[c] && g_c.held[led[c]] == orange;
+            runMs(700u); g_c.quiet(g_t); own = own && g_c.lit() == 1u << led[c];
+            soft(0u); runMs(CFG_KEY_SOFT_UP_MS + 5u); g_c.quiet(g_t); off = off && g_c.lit() == 0u; rx(kPing);
+        }
+        check(own, "SOFT1 to 5: lit within 3 ms in the theme's colour, only that key, as long as it is down"); check(off, "off when let go");
+        bool dark = true;
+        for (uint8_t th = 0u; th < 12u; th++) { rx(frame(9u, {th})); rx(frame(10u, {200u})); runMs(40u); g_c.quiet(g_t); dark = dark && g_c.lit() == 0u; }
+        check(dark, "THEME and LED_BRIGHT from the H417 light nothing by themselves");
+        rx(frame(10u, {32u})); rx(frame(9u, {4u})); soft(1u << 10u); runMs(5u); g_c.quiet(g_t); check(g_c.lit() == 1u << 7u && (g_c.held[7] & 0xFFu) > (g_c.held[7] >> 16), "theme pulse: the key is blue"); soft(0u); runMs(300u);
+        rx(frame(9u, {0u})); rx(frame(2u, {23u, 1u, 0x12u})); runMs(20u); g_c.quiet(g_t); check(g_c.lit() == 1u << 23u, "a light the H417 sets on its own (OUTPUT) stays lit"); rx(frame(2u, {23u, 1u, 0u})); runMs(20u);
+        runMs(3500u); soft(1u << 10u); runMs(5u); g_c.quiet(g_t); check(g_c.lit() == 1u << 7u, "H417 silent, the panel on: a pressed key is lit"); soft(0u); runMs(300u);
+        rx(kPing); rx(kGood); runMs(20u); KeyLeds::begin(); check(KeyLeds::shows() == KeyLeds::Pressed, "the normal way after every start"); runMs(20u); rx(frame(9u, {0u}));
+    }
 
     printf("7 a power cut by USB-C power delivery: RESUME through the real link and Power\n");
     /* the answer frame, taken from the send buffer the DMA was started on */
@@ -333,6 +388,11 @@ int main()
         g_hold = why == Hal::Reset::PowerOn ? false : g_hold; g_rtcAdd += cutS; g_reset = why; g_input = in; Power::begin(); runMs(300u); return Power::on();
     };
     const Sense::Input v5 = Sense::Input::Usb5V;
+    if (Power::on()) { Power::key(1u, millis()); rx(frame(6u, {2u})); }
+    check(!Power::on(), "key: off");
+    Power::key(1u, millis()); check(Power::on() && g_hold, "key: on the moment it is down"); runMs(6000u); Power::key(2u, millis()); check(Power::on(), "held 6 s and let go: stays on");
+    rx(kHello); Power::key(1u, millis()); check(Power::on(), "key: waits for the H417"); rx(frame(6u, {2u})); check(!Power::on(), "off at its answer, key still down"); Power::key(2u, millis()); runMs(100u); check(!Power::on(), "let go: stays off");
+    Power::key(1u, millis()); Power::key(2u, millis()); Power::key(1u, millis()); runMs(3100u); check(!Power::on(), "no answer: off after 3 s"); Power::key(2u, millis()); Power::key(1u, millis()); Power::key(2u, millis());
     rx(kHello); check(Power::on(), "on before it");
     check(ask(1u), "our Hard Reset announced: marked");
     check(start(Hal::Reset::PowerOn, 1u, v5) && g_hold, "back 1 s later: on by itself");

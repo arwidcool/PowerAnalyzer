@@ -8,6 +8,8 @@
  *                     how many it has taken in st.ack.
  *   ms    V5F -> V3F  the 1 ms steps, for the graph: ring of 64. V5F writes ms[msWr & 63], fences, msWr++.
  *   disp  V3F -> V5F  how the frames go out, for 'lcd te'
+ *   pick  V3F -> V5F  the battery chosen on the unit. V3F changes it only while V5F has taken every command; V5F copies it
+ *                     at kBattPick
  *   sweep V3F -> V5F  the sweep's steps. V3F changes them only while no sweep runs; V5F copies them at the start and
  *                     saves them after kKeepSweep. Once, before kSweepIn first shows, V5F puts the saved ones there.
  */
@@ -22,7 +24,16 @@ enum Op : uint8_t {
     kBacklight, kKeyLights, kVolume, kAverage, kIntro, kFan, kUnits, kLook, kKeyTheme,
     kZero, kClearTrip, kResetTotals, kInputs, kSweep, kResetAll,
     kTrigSrc, kTrigEdge, kTrigPre, kTrigArm, kKeepSweep, kHide,
-    kAtLimit, kLimitMs,
+    kAtLimit, kLimitMs, kOut,       /* kOut: the output, 1 on, 0 off */
+    kBatt, kBattSoc,                /* battery mode: 0 stop and output off, 1 run, 2 pause; its charge in 1/1000 % */
+    kDisRelay,                      /* the discharge relay: 1 closed, 0 open */
+    /* from here one ScpiDev::Par each, in its unit (v5f/PanelUi kOpPar) */
+    kRelay, kChargeFirst, kDisTime, kOverCurr, kOverDelay, kMaxMv, kMaxMa,
+    kRangeLow, kRangeMid, kStartZero, kDhcp, kTrigPort,
+    kBattSpeed, kBattHold,
+    /* no Par of their own */
+    kPulseDelay, kPulseWidth, kSendPulse, kReboot, kFactory,
+    kBattPick,                      /* the battery of SharedUi::pick; 1: start it too, output on */
 };
 
 /* State::flags */
@@ -40,11 +51,17 @@ constexpr uint32_t kOn = 1u << 0,   /* output on */
                kHit = 1u << 11,      /* changes with every trigger */
                kZeroed = 1u << 13,   /* a manual zero is in the current shown */
                kOver = 1u << 15,     /* more than the fixed range reads: a coarser amplifier is read */
-               kLeft = 1u << 16,     /* the fixed range was left for HIGH: too much for its parts */
                kFolded = 1u << 14,   /* a short: the current is folded back */
                kSweepIn = 1u << 12;  /* the saved settings are in: sweep holds the saved steps, sweepN 0 = none */
 
+/* State::alert */
+constexpr uint8_t kLeft = 1u,      /* the fixed range was left for HIGH: too much for its parts */
+                  kWeakUsb = 2u;   /* the USB-C charger gives no 20 V 3 A: the output stays off */
+
 enum Upd : uint8_t { kUpdNone = 0, kUpdCopy, kUpdRestart, kUpdTrial, kUpdPanel, kUpdDone, kUpdFailed };
+
+/* State::batt. kBattWaits: on, the output is off, nothing is counted */
+enum Batt : uint8_t { kBattOff = 0, kBattRuns, kBattPaused, kBattEmpty, kBattWaits };
 
 enum Mode : uint8_t { kModeNone = 0, kCv, kCc, kCp, kShort };
 
@@ -63,6 +80,25 @@ struct Set {
     uint8_t  trigSrc, trigFall;     /* D0 to D7; 0 rise, 1 fall */
     uint8_t  trigPre;               /* % of the graph before the trigger */
     uint8_t  hide;                  /* no current shown this long after a voltage change, x 10 ms; 0 = all shown */
+    uint8_t  relay;                 /* output relay: 0 auto, 1 open, 2 closed */
+    uint8_t  chargeFirst, disRelay; /* disRelay: the discharge relay is closed */
+    uint16_t disMs;                 /* longest discharge */
+    uint16_t overMa;                /* over-current trip */
+    uint16_t maxMv;                 /* voltage ceiling */
+    uint32_t overUs;                /* trip delay */
+    uint32_t maxUa;                 /* current ceiling */
+    uint8_t  startZero;
+    uint8_t  trigPort;              /* 0 off, 1 in, 2 out */
+    uint8_t  dhcp;
+    uint8_t  lanLink;               /* 0 down, 1 10 half, 2 10 full, 3 100 half, 4 100 full */
+    uint8_t  usbIn;                 /* 1: powered by USB-C */
+    uint16_t lowUa, midMa;          /* LOW and MID up to */
+    uint32_t swNs;                  /* longest range switch since start */
+    uint32_t pulseDelayUs, pulseWidthUs;
+    uint32_t mask;                  /* fixed address mask */
+    uint32_t battCapUah, battResUohm;   /* the chosen battery, the whole pack */
+    uint16_t battCutMv;
+    uint8_t  battSpeed, battEmpty;  /* 1, 10, 100; 0 output off, 1 hold */
 };
 
 /* One 100 ms reading: plain mean of every sample, lowest and highest 1 ms. A small current may read under 0. */
@@ -91,10 +127,30 @@ struct State {
     uint8_t  mode, rangeNow, inputs;
     uint8_t  trip;                  /* the fault code that switched the output off and is still live, 0 none */
     uint8_t  upd, updPct;           /* a firmware update: Upd, and its percent */
-    uint8_t  pad[2];
+    uint8_t  zeroPct;               /* the zero of LOW over the voltage runs by itself: 1 to 100 %, 0 = not */
+    uint8_t  alert;                 /* Alert */
+    uint32_t battUah;               /* battery mode: used since its start */
+    uint16_t battSoc;               /* its charge, 0.01 %; off: what is left in it */
+    uint8_t  batt;                  /* Batt */
+    uint8_t  battSet;               /* 1: the page or a command has given a battery, it can start */
+    uint8_t  usb;                   /* the unit's network on the USB cable: 0 none, 1 USB 2.0 (480 Mbit/s), 2 USB 3.0 */
+    uint8_t  pad;
+    uint16_t hostId;                /* poweranalyzer-<4 hex>.local */
+    uint16_t battStart;             /* the charge last given to start from, 0.01 % */
+    uint16_t battMv[21];            /* the pack's curve, mV at 0, 5 ... 100 %; battSet 0: zeros */
+    uint16_t pad2;
     Set      set;
 };
 static_assert(sizeof(State) % 4u == 0u, "copied by words");
+
+/* A battery as the unit holds it: the whole pack. */
+struct Pick {
+    uint16_t mv[21];                /* rising, at most 15000 */
+    uint16_t cutMv;
+    uint32_t capUah, resUohm;
+    uint16_t soc;                   /* 0.01 % */
+    uint16_t pad;
+};
 
 struct Step {
     uint8_t  ramp;                  /* 0 hold, 1 ramp to */
@@ -135,6 +191,7 @@ struct SharedUi {
     UiShare::Cmd         cmd[8];
     UiShare::Step        sweep[UiShare::kSteps];
     uint32_t             sweepN;
+    UiShare::Pick        pick;
     volatile uint32_t    msWr;      /* V5F */
     UiShare::Ms          ms[UiShare::kMsRing];
     volatile UiShare::DispStat disp;

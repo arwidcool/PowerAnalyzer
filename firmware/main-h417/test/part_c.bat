@@ -34,6 +34,7 @@ rem   play_test     SD clips: card to panel at 30 fps on a timed model (v3f/Play
 rem   frame_test    display/Frame on a timed bus and panel scan: no refresh shows half a write, frames a second of the screens
 rem   panel_test    front panel screens (display/PanelScreen) with a pretend main core: numbers, key flow, a partial redraw
 rem                 = a full one, random keys. panel_test FONTS.BIN shots DIR writes the 25 screens as PNG
+rem   knob_test     the same screens by the knob alone: everything reached, changed and left, the output rules, 200,000 random inputs
 rem   carry_test    what the ADC input keeps of the channel before, taken off (board/ChannelCarry.h)
 rem   clock_test    every HCLK-derived constant and its limit, at 100 and at 200 MHz (PA_HCLK_200)
 rem   webguard_test HTTP request line or command line, on the raw command ports (net/WebGuard)
@@ -70,12 +71,16 @@ cl /I test\stub\sdmmc %CF% test\sdgone_test.cpp /Fe:%OUT%\sdgone_test.exe || exi
 %OUT%\sdgone_test.exe || exit /b 1
 cl %CF% /O2 /I src\display test\panel_test.cpp src\display\PanelScreen.cpp src\display\PanelData.cpp src\display\PanelText.cpp src\display\Home.cpp src\display\Gfx.cpp src\display\FontPack.cpp src\display\Shot.cpp pc\png_write.cpp /Fe:%OUT%\panel_test.exe || exit /b 1
 %OUT%\panel_test.exe sdcard\FONTS.BIN || exit /b 1
+cl %CF% /O2 /I src\display test\knob_test.cpp src\display\PanelScreen.cpp src\display\PanelData.cpp src\display\PanelText.cpp src\display\Home.cpp src\display\Gfx.cpp src\display\FontPack.cpp src\display\Shot.cpp pc\png_write.cpp /Fe:%OUT%\knob_test.exe || exit /b 1
+%OUT%\knob_test.exe sdcard\FONTS.BIN || exit /b 1
 cl %CF% /O2 test\batt_test.cpp /Fe:%OUT%\batt_test.exe || exit /b 1
 %OUT%\batt_test.exe || exit /b 1
 cl %CF% /O2 test\seq_test.cpp /Fe:%OUT%\seq_test.exe || exit /b 1
 %OUT%\seq_test.exe || exit /b 1
 cl %CF% /O2 test\movewait_test.cpp /Fe:%OUT%\movewait_test.exe || exit /b 1
 %OUT%\movewait_test.exe || exit /b 1
+cl %CF% /O2 test\letdown_test.cpp /Fe:%OUT%\letdown_test.exe || exit /b 1
+%OUT%\letdown_test.exe || exit /b 1
 cl %CF% /O2 test\overrange_test.cpp /Fe:%OUT%\overrange_test.exe || exit /b 1
 %OUT%\overrange_test.exe || exit /b 1
 cl /I test\stub %CF% /O2 test\mode_test.cpp /Fe:%OUT%\mode_test.exe || exit /b 1

@@ -1,6 +1,7 @@
 /*
  * board/ScpiBoard.cpp - see ScpiBoard.h.
  */
+#include "system/Ladder.h"
 #include "board/ScpiBoard.h"
 
 #include "board/Acq.h"
@@ -175,6 +176,10 @@ bool     s_trigOut;       /* TRIG:PORT OUT: every *TRG sends a pulse */
 uint32_t s_trigMs;
 bool     s_trigFall;
 uint32_t s_trigDelay, s_trigWidth = CFG_TRIG_OUT_DEFAULT_US;
+enum class Act : uint8_t { None, On, Off, Seq };
+enum class When : uint8_t { Bus, On, Off, Limit, Step, Fault };
+Act      s_trigAct;       /* what a pulse in does */
+When     s_trigWhen;      /* what sends a pulse out by itself */
 
 PA_COLD void trigGo()
 {
@@ -187,6 +192,58 @@ PA_COLD void trigGo()
     (void)(want == 1u ? Logic::trigIn(!s_trigFall) : Logic::trigOut(s_trigDelay, s_trigWidth));
 }
 
+/* A pulse in: its action. Several in one pass count as one. */
+PA_COLD void trigAct()
+{
+    if (s_trigAct == Act::On) {
+        (void)ScpiDev::output(true);
+    } else if (s_trigAct == Act::Off) {
+        (void)ScpiDev::output(false);
+    } else if (s_trigAct == Act::Seq && (SourceMode::sequence() || ScpiDev::set(ScpiDev::Par::SeqState, 1u) == nullptr) && OutputSeq::state() == OutputSeq::St::Off) {
+        (void)ScpiDev::output(true);   /* armed, by hand or here: it waits for the output */
+    }
+}
+
+/* Is it so now? For a step: a number of its own for each */
+uint32_t trigIs(When w)
+{
+    uint32_t v[5];
+    switch (w) {
+    case When::On:    return OutputSeq::state() != OutputSeq::St::Off;
+    case When::Off:   return OutputSeq::state() == OutputSeq::St::Off;
+    case When::Limit: return LimitMode::state() != LimitMode::State::None;
+    case When::Fault: return Fault::live() != 0u;
+    case When::Step:  ScpiDev::seq(v); return v[0] != 0u ? v[2] << 16 | v[1] : 0u;
+    default:          return 0u;
+    }
+}
+uint32_t s_trigWas;
+
+PA_COLD void trigPrime(When w)
+{
+    s_trigWas  = trigIs(w);   /* what is so already sends nothing */
+    s_trigWhen = w;
+}
+
+/* Every main-loop pass */
+void trigWatch()
+{
+    static uint32_t in;
+    const uint32_t  n = Logic::pulses();
+    if (n != in) {
+        in = n;
+        trigAct();
+    }
+    if (s_trigWhen == When::Bus) {
+        return;
+    }
+    const uint32_t now = trigIs(s_trigWhen), was = s_trigWas;
+    s_trigWas = now;
+    if (s_trigOut && now != 0u && now != was) {
+        (void)ScpiDev::trigger();   /* one still running: this one is left out */
+    }
+}
+
 /* SYST:TIME: the panel holds the clock and answers later; until then the time just set counts */
 uint32_t s_clock, s_clockMs;
 bool     s_clockSet;
@@ -197,6 +254,7 @@ Fact        s_fact;
 const char *s_factWhy;
 bool        s_reboot;
 uint32_t    s_rebootMs;
+bool        s_down;       /* POWER pressed: the panel waits for our answer */
 
 PA_COLD void startAgain()   /* only while one of the two is under way */
 {
@@ -242,7 +300,7 @@ PA_COLD void startAgain()   /* only while one of the two is under way */
     default:
         break;
     }
-    if (!s_reboot) {
+    if (!s_reboot && !s_down) {
         return;
     }
     if (OutputSeq::state() != OutputSeq::St::Off || SourceEnable::cosOn()) {   /* the console or the panel turned it on */
@@ -251,6 +309,15 @@ PA_COLD void startAgain()   /* only while one of the two is under way */
     }
     const uint32_t t = msSince(s_rebootMs);
     PanelUi::flush();
+    if (s_down && !s_reboot) {   /* output off, all saved: the panel may cut the power */
+        if (OutputSeq::state() == OutputSeq::St::Off && !SourceEnable::cosOn() && !Store::busy() && !PanelUi::saving() && !PanelLink::saving()) {
+            s_down = false;
+            PanelLink::goingDown();
+        } else if (t >= CFG_RESTART_MAX_MS) {
+            s_down = false;
+        }
+        return;
+    }
     if (t >= CFG_RESTART_MS && ((!Store::busy() && !PanelUi::saving() && !PanelLink::saving()) || t >= CFG_RESTART_MAX_MS)) {
         Hal::reboot();
     }
@@ -319,12 +386,13 @@ PA_COLD int32_t shownUv(uint32_t rawUv)
 void task()
 {
     OutputSeq::task();
-    if (s_reboot || s_fact != Fact::Off) {
+    if (s_reboot || s_down || s_fact != Fact::Off) {
         startAgain();
     }
     if (s_trigWant != 0u) {
         trigGo();
     }
+    trigWatch();
     if (s_m == M::Wait || s_m == M::Run || s_m == M::Tail) {
         measTask();
         s_lastMs = millis();
@@ -409,8 +477,10 @@ PA_COLD const char *output(bool on)
     if (on) {
         return s_reboot || s_fact != Fact::Off ? "restarting" : OutputSeq::on();
     }
-    SourceMode::stop();
-    OutputSeq::off();
+    if (SourceMode::sequence()) {
+        SourceMode::stop();
+    }
+    OutputSeq::offSeen();
     return nullptr;
 }
 
@@ -428,6 +498,15 @@ PA_COLD void reset()
     (void)Ovp::setLimit(CFG_OVP_DEFAULT_MV);
     Relay::dischargeOff();
     Logic::listen(LogicTap::Bus::Off);
+}
+
+PA_COLD uint8_t checksFailed()
+{
+    uint8_t n = 0u;
+    for (uint8_t i = 0u; i < Ladder::kStepCount; i++) {
+        n = (uint8_t)(n + (Ladder::status(Ladder::kSteps[i].rung) == Ladder::FAIL ? 1u : 0u));
+    }
+    return n;
 }
 
 PA_COLD uint8_t     digLevels() { return Logic::read(); }
@@ -450,7 +529,7 @@ uint8_t rangeSet()
     }
 }
 
-uint8_t rangeNow()
+PA_COLD uint8_t rangeNow()
 {
     if (ZeroSweep::running() || CurCal::busy()) {   /* their ranges are not the user's */
         return rangeSet() != 0u ? rangeSet() : 1u;
@@ -473,7 +552,7 @@ PA_COLD void curCalNow(CurCalNow &c)
     c.na[3] = n.loadNa;
     c.upS   = millis() / 1000u;
 }
-uint8_t rangeState() { return RangeCmp::over() != 0u ? 1u : RangeCmp::left() != 0u ? (uint8_t)(RangeCmp::left() + 1u) : 0u; }
+PA_COLD uint8_t rangeState() { return RangeCmp::over() != 0u ? 1u : RangeCmp::left() != 0u ? (uint8_t)(RangeCmp::left() + 1u) : 0u; }
 bool    acqOn() { return Acq::owns(); }
 
 Out out()   /* the panel asks every 10 ms */
@@ -553,6 +632,12 @@ PA_COLD void zeroOff()
     CapModel::userZeroOff();
 }
 bool zeroed() { return Cal::refOn(); }
+
+PA_COLD uint8_t zeroSweep()
+{
+    const uint8_t p = ZeroSweep::percent();
+    return p != 0u || !ZeroSweep::running() ? p : 1u;
+}
 PA_COLD bool zeroing(const char *&why)
 {
     why = Cal::zeroWhy();
@@ -609,7 +694,7 @@ uint16_t questionable()
 const char kBusy[] = "busy";
 
 /* The panel's sweep sets the voltage itself, as a battery or a sequence does: one at a time. */
-static const char kSweep[] = "sweep running";
+static PA_COLD_DATA const char kSweep[] = "sweep running";
 static PA_COLD bool sweeping()
 {
     uint32_t v[4];
@@ -651,7 +736,12 @@ PA_COLD const char *set(Par p, uint32_t v)
     case Par::LimitDelay: LimitMode::set({LimitMode::get().mode, (uint16_t)((v + 500u) / 1000u)}); return nullptr;
     case Par::MaxVolt:   return OutputSeq::setMaxMv(v / 1000u);
     case Par::MaxCurr:   return OutputSeq::setMaxUa(v);
-    case Par::RangeMode: RangeCmp::extend(v == 0u); return nullptr;
+    case Par::RangeMode: return nullptr;   /* SOFT is the only one (owner 12-27) */
+    case Par::RangeParts:
+        if (Store::busy()) {
+            return kBusy;
+        }
+        return RangeCmp::parts(v != 0u);
     case Par::RangeLow:
     case Par::RangeMid:
         if (Store::busy()) {
@@ -702,6 +792,8 @@ PA_COLD const char *set(Par p, uint32_t v)
     case Par::TrigEdge:
         s_trigFall = v != 0u;
         return Logic::trigMode() == 1u ? Logic::trigIn(!s_trigFall) : nullptr;
+    case Par::TrigAct:  s_trigAct = (Act)v; return nullptr;
+    case Par::TrigWhen: trigPrime((When)v); return nullptr;
     case Par::Logic: Logic::enable(v != 0u); return nullptr;
     case Par::StartZero: return Settings::setStartZero(v != 0u) ? nullptr : kBusy;
     }
@@ -736,7 +828,8 @@ PA_COLD uint32_t get(Par p)
     case Par::Power:      return Protect::powerMw() * 1000u;
     case Par::MaxVolt:    return OutputSeq::maxMv() * 1000u;
     case Par::MaxCurr:    return OutputSeq::maxUa();
-    case Par::RangeMode:  return RangeCmp::extended() ? 0u : 1u;
+    case Par::RangeMode:  return 0u;
+    case Par::RangeParts: return Settings::newParts() ? 1u : 0u;
     case Par::RangeLow:   return RangeCmp::limitNow(true);
     case Par::RangeMid:   return RangeCmp::limitNow(false) * 1000u;
     case Par::Backlight:  return PanelLink::backlight();
@@ -748,6 +841,8 @@ PA_COLD uint32_t get(Par p)
         return p == Par::Addr ? ip : mask;
     case Par::TrigPort:   return s_trigOut ? 2u : s_trigWant != 0u ? s_trigWant : Logic::trigMode();
     case Par::TrigEdge:   return s_trigFall ? 1u : 0u;
+    case Par::TrigAct:    return (uint32_t)s_trigAct;
+    case Par::TrigWhen:   return (uint32_t)s_trigWhen;
     case Par::Logic:      return Logic::enabled() ? 1u : 0u;
     case Par::StartZero:  return Settings::startZero() ? 1u : 0u;
     case Par::AtLimit:    return LimitMode::get().mode;
@@ -766,7 +861,7 @@ PA_COLD const char *mode()
 
 PA_COLD const char *limitState()
 {
-    static const char *const kS[] = {"NONE", "LIM", "FOLD", "TRIP"};
+    static PA_COLD_DATA const char *const kS[] = {"NONE", "LIM", "FOLD", "TRIP"};
     return kS[(uint8_t)LimitMode::state()];
 }
 
@@ -959,6 +1054,17 @@ PA_COLD void pulse(uint32_t &delayUs, uint32_t &widthUs)
     widthUs = s_trigWidth;
 }
 
+PA_COLD uint8_t pulsesIn(uint32_t &run, uint32_t &n, uint32_t (&at)[CFG_TRIG_KEEP])
+{
+    run = Logic::pulseRun();
+    n   = Logic::pulses();
+    const uint8_t k = Logic::pulsesKept();
+    for (uint8_t i = 0u; i < k; i++) {
+        at[i] = Logic::pulseAt(i);
+    }
+    return k;
+}
+
 PA_COLD void link(bool &up, bool &fast, bool &full) { Eth::linkInfo(up, fast, full); }
 
 PA_COLD const char *logicPins(uint8_t &pins)
@@ -971,3 +1077,14 @@ PA_COLD const char *logicPins(uint8_t &pins)
 }
 
 }  // namespace ScpiDev
+
+/* POWER pressed on the panel: output off, save what waits, then the panel is told. During an update it hears nothing and
+ * switches off after its own 3 s, as before. */
+PA_COLD void ScpiBoard::powerDown()
+{
+    if (s_reboot || s_fact != Fact::Off || noRestart() != nullptr) {
+        return;
+    }
+    s_down     = true;
+    s_rebootMs = millis();
+}

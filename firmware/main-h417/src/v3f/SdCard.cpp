@@ -244,7 +244,9 @@ void pinsBeforeWake()
     /* AFIO_PCFR1 SDMMC_RM stays 00 (reset value): the default map. SDMMC is a remap function with no AF number in
      * the DS pin table, so the pins are AF push-pull (RM 33.2.1: SD_CLK must be push-pull) and the AF register is
      * left at reset. [HW] check: 'sd' on the console must reach Ready with a card in. */
-    AFIO->PCFR1 &= ~AFIO_PCFR1_SDMMC_REMAP;
+    if (AFIO->PCFR1 & AFIO_PCFR1_SDMMC_REMAP) {   /* a write here gives USB 2.0's wires back to the programmer: SW_CFG reads 0 */
+        AFIO->PCFR1 &= ~AFIO_PCFR1_SDMMC_REMAP;
+    }
     static const uint8_t kPins[] = {PIN_SD_CLK, PIN_SD_CMD, PIN_SD_D0, PIN_SD_D1, PIN_SD_D2, PIN_SD_D3};
     for (uint8_t i = 0; i < sizeof(kPins); i++) {
         GPIO_InitTypeDef g = {};

@@ -9,6 +9,7 @@
 #include "net/Hislip.h"
 #include "net/Http.h"
 #include "net/Net.h"
+#include "net/NetCfg.h"
 #include "net/Services.h"
 #include "pa_cold.h"
 #include "system/Fmt.h"
@@ -24,12 +25,12 @@ enum : uint16_t { kOperOn = 256u, kOperMeas = 16u, kOperAcq = 512u };
 enum Id : uint8_t {
     cIdn, cRst, cCls, cEse, cEsr, cSre, cStb, cOpc, cWai, cTst, cTrg,
     cErr, cErrCount, cErrAll, cVers, cFault, cFaultClear, cHard, cPanel, cIpAddr, cRemote, cPreset, cSettings, cRec,
-    cOut, cDischarge, cVolt, cCurr, cOvp, cSense, cRange, cRangeAuto, cZero, cZeroFull, cZeroClear, cZeroState, cHide,
+    cOut, cDischarge, cVolt, cCurr, cOvp, cSense, cRange, cRangeAuto, cZero, cZeroFull, cZeroClear, cZeroState, cZeroSweep, cHide,
     cMeas, cMeasV, cMeasI, cMeasP, cAper, cAcq, cAcqRate, cAcqPort,
     cOperEv, cOperCond, cOperEn, cQuesEv, cQuesCond, cQuesEn,
     cStream,
     cCap, cBatt, cBattCurve, cSeq, cSeqClear, cSeqAdd, cMode, cRangeTime, cRangeState, cCurCal, cCurCalStat, cCurCalAbort, cCal, cCalPoint, cCalSave, cCalAbort,
-    cTime, cDate, cLink, cPulse, cLogicLevel, cLogicPins, cDigDir, cDigOut, cDigList,
+    cTime, cDate, cLink, cUsbLink, cPulse, cPulsesIn, cLogicLevel, cLogicPins, cDigDir, cDigOut, cDigList,
     cReboot, cSupply, cFaultLog, cDriver, cFiles, cDelete, cFactory, cLimits, cLimState,
     cPar0,   /* from here on: cPar0 + ScpiDev::Par */
 };
@@ -69,6 +70,7 @@ constexpr Cmd kList[] = {
     {"SYSTem:COMMunicate:LAN:MASK", par(ScpiDev::Par::Mask), kSet | kQry | kArg},
     {"SYSTem:COMMunicate:LAN:DHCP", par(ScpiDev::Par::Dhcp), kSet | kQry | kArg},
     {"SYSTem:COMMunicate:LAN:LINK", cLink, kQry},
+    {"SYSTem:COMMunicate:USB:LINK", cUsbLink, kQry},
     {"SYSTem:CAPability", cCap, kQry},
     {"SYSTem:PANel:BRIGhtness", par(ScpiDev::Par::Backlight), kSet | kQry | kArg},
     {"SYSTem:PANel:STARt", par(ScpiDev::Par::StartScreen), kSet | kQry | kArg},
@@ -91,6 +93,7 @@ constexpr Cmd kList[] = {
     {"[SENSe]:CURRent[:DC]:ZERO:FULL", cZeroFull, kSet},
     {"[SENSe]:CURRent[:DC]:ZERO:CLEar", cZeroClear, kSet},
     {"[SENSe]:CURRent[:DC]:ZERO:STATe", cZeroState, kQry},
+    {"[SENSe]:CURRent[:DC]:ZERO:SWEep", cZeroSweep, kQry},
     {"[SENSe]:CURRent[:DC]:HIDE", cHide, kSet | kQry | kArg},
     {"[SENSe]:APERture", cAper, kSet | kQry | kArg},
     {"MEASure[:SCALar][:ALL]", cMeas, kQry},
@@ -136,6 +139,7 @@ constexpr Cmd kList[] = {
     {"[SENSe]:CURRent[:DC]:RANGe:MODE", par(ScpiDev::Par::RangeMode), kSet | kQry | kArg},
     {"[SENSe]:CURRent[:DC]:RANGe:LOW", par(ScpiDev::Par::RangeLow), kSet | kQry | kArg},
     {"[SENSe]:CURRent[:DC]:RANGe:MID", par(ScpiDev::Par::RangeMid), kSet | kQry | kArg},
+    {"[SENSe]:CURRent[:DC]:RANGe:PARTs", par(ScpiDev::Par::RangeParts), kSet | kQry | kArg},
     {"[SENSe]:CURRent[:DC]:RANGe:TIME", cRangeTime, kQry},
     {"[SENSe]:CURRent[:DC]:CALibration[:IMMediate]", cCurCal, kSet},   /* nothing connected, 4 minutes, up to 15 V */
     {"[SENSe]:CURRent[:DC]:CALibration:STATe", cCurCalStat, kQry},
@@ -148,6 +152,9 @@ constexpr Cmd kList[] = {
     {"TRIGger:PORT", par(ScpiDev::Par::TrigPort), kSet | kQry | kArg},
     {"TRIGger:EDGE", par(ScpiDev::Par::TrigEdge), kSet | kQry | kArg},
     {"TRIGger:PULSe", cPulse, kSet | kQry | kArg},
+    {"TRIGger:ACTion", par(ScpiDev::Par::TrigAct), kSet | kQry | kArg},
+    {"TRIGger:WHEN", par(ScpiDev::Par::TrigWhen), kSet | kQry | kArg},
+    {"TRIGger:EVENt", cPulsesIn, kQry},   /* run, count, newest first */
     {"DIGital:LEVel", cLogicLevel, kQry},
     {"DIGital:STATe", cLogicPins, kQry},
     {"DIGital:DIRection", cDigDir, kSet | kQry | kArg},
@@ -765,7 +772,7 @@ PA_COLD_DATA const ParDef kPars[] = {
     {'W', CFG_LDO_P_MIN_MW * 1000u, CFG_LDO_P_MAX_MW * 1000u, CFG_LDO_P_MAX_MW * 1000u, nullptr},
     {'V', 0u, CFG_VOUT_MAX_MV * 1000u, CFG_VOUT_MAX_MV * 1000u, nullptr},
     {'A', 1000u, CFG_ISET_MAX_MA * 1000u, CFG_ISET_MAX_MA * 1000u, nullptr},
-    {'w', 0u, 0u, 0u, "SOFT,HARD"},
+    {'w', 0u, 0u, 0u, "SOFT"},
     {'A', CFG_RLIM_LOW_MIN_UA, CFG_RLIM_LOW_MAX_UA, 400u, nullptr},
     {'A', CFG_RLIM_MID_MIN_MA * 1000u, CFG_RLIM_MID_MAX_MA * 1000u, 20000u, nullptr},
     {'n', 0u, 100u, 100u, nullptr},
@@ -775,12 +782,15 @@ PA_COLD_DATA const ParDef kPars[] = {
     {'i', 0u, 0u, 0u, nullptr},
     {'w', 0u, 0u, 0u, "OFF,IN,OUT"},
     {'w', 0u, 0u, 0u, "RISE,FALL"},
+    {'w', 0u, 0u, 0u, "NONE,ON,OFF,SEQuence"},
+    {'w', 0u, 0u, 0u, "BUS,ON,OFF,LIMit,STEP,FAULt"},
     {'b', 0u, 1u, 0u, nullptr},
     {'b', 0u, 1u, 1u, nullptr},
     {'w', 0u, 0u, 0u, "HOLD,FOLD,TRIP"},
     {'S', CFG_LIMOFF_MIN_MS * 1000u, CFG_LIMOFF_MAX_MS * 1000u, CFG_LIMOFF_MS * 1000u, nullptr},
+    {'w', 0u, 0u, 0u, "OLD,NEW"},
 };
-static_assert(sizeof(kPars) / sizeof(kPars[0]) == (size_t)ScpiDev::Par::LimitDelay + 1u, "one line per ScpiDev::Par");
+static_assert(sizeof(kPars) / sizeof(kPars[0]) == (size_t)ScpiDev::Par::RangeParts + 1u, "one line per ScpiDev::Par");
 
 PA_COLD void setPar(Session &s, ScpiDev::Par p, uint32_t v)
 {
@@ -845,7 +855,7 @@ PA_COLD int16_t parameter(Session &s, ScpiDev::Par p, bool q, char *arg)
     return e;
 }
 
-constexpr char kShapes[] = "STEP,RAMP,HOLD,SIN,SQU";
+PA_COLD_DATA constexpr char kShapes[] = "STEP,RAMP,HOLD,SIN,SQU";
 constexpr int32_t kTickExp = CFG_SEQ_TICK_US == 100u ? 4 : -1;   /* seconds to ticks: a power of ten */
 static_assert(kTickExp == 4, "sequence times are read in ticks of 100 us");
 
@@ -938,7 +948,7 @@ PA_COLD int16_t battCurve(Session &s, char *p)
     return 0;
 }
 
-constexpr char kCalItems[] = "VSET,LDO,ADS0,ADS1,LOW,MID,HIGH,ISET";
+PA_COLD_DATA constexpr char kCalItems[] = "VSET,LDO,ADS0,ADS1,LOW,MID,HIGH,ISET";
 
 /* <item>,<n>: the unit's reading is taken, or the output set. <item>,<n>,<the meter's value>: the point is done */
 PA_COLD int16_t calPoint(Session &s, char *p)
@@ -1125,7 +1135,7 @@ PA_COLD void cardAnswer(Session &s, const CardOps::Got &g)
 
 PA_COLD_DATA const char *const kBus[4] = {"OFF", "SPI", "I2C", "UART"};
 
-constexpr uint32_t kRangeMaxUa[4] = {0u, CFG_SCPI_RANGE_LOW_UA, CFG_SCPI_RANGE_MID_UA, CFG_ISET_MAX_MA * 1000u};
+PA_COLD_DATA constexpr uint32_t kRangeMaxUa[4] = {0u, CFG_SCPI_RANGE_LOW_UA, CFG_SCPI_RANGE_MID_UA, CFG_ISET_MAX_MA * 1000u};
 
 PA_COLD void run(Session &s, const Hit &c, bool q, char *arg)
 {
@@ -1192,7 +1202,7 @@ PA_COLD void run(Session &s, const Hit &c, bool q, char *arg)
         s.wait = Wait::Wai;
         break;
     case cTst:
-        put(s, "0");
+        putU(s, ScpiDev::checksFailed());
         break;
     case cTrg:
         result(s, ScpiDev::trigger());
@@ -1280,7 +1290,7 @@ PA_COLD void run(Session &s, const Hit &c, bool q, char *arg)
         }
         break;
     case cCap:
-        put(s, "BATT,SEQ,RELAY,PROT,ARANGE,CV,CAL,PANEL,CLOCK,LAN,TRIG,LOGIC,RESTART,SUPPLY,FAULTLOG,DRIVER,STARTZERO,FILES,FACTORY,LIMITS,DIGIO,DIGLIST,SEQSTART,ATLIMIT,RSTAT,CURCAL,QZERO,UNZERO,WSGROUP,PACK,CHARGE1,NOTIFY");
+        put(s, "BATT,SEQ,RELAY,PROT,ARANGE,CV,CAL,PANEL,CLOCK,LAN,TRIG,LOGIC,RESTART,SUPPLY,FAULTLOG,DRIVER,STARTZERO,FILES,FACTORY,LIMITS,DIGIO,DIGLIST,SEQSTART,ATLIMIT,RSTAT,CURCAL,QZERO,UNZERO,WSGROUP,PACK,CHARGE1,NOTIFY,ZSWEEP,TRIGIN,USBNET");
         break;
     case cBatt: {
         uint32_t x[6];
@@ -1387,6 +1397,12 @@ PA_COLD void run(Session &s, const Hit &c, bool q, char *arg)
     case cDate:
         e = clock(s, c.id == cDate, q, arg);
         break;
+    case cUsbLink: {   /* Mbit/s and the unit's address on that cable */
+        static const char *const kUsb[] = {"0,\"\"", "480,\"10.77.0.1\"", "5000,\"10.77.0.1\""};
+        static_assert(NET_USB_IP == 0x0A4D0001u, "the text above");
+        put(s, kUsb[Net::usbKind()]);
+        break;
+    }
     case cLink: {
         bool link = false, fast = false, full = false;
         ScpiDev::link(link, fast, full);
@@ -1413,6 +1429,16 @@ PA_COLD void run(Session &s, const Hit &c, bool q, char *arg)
         } else if ((e = value(x, 'S', 0u, CFG_TRIG_PULSE_MAX_US, 0u, d)) == 0 &&
                    (e = value(y, 'S', CFG_TRIG_WIDTH_MIN_US, CFG_TRIG_PULSE_MAX_US, CFG_TRIG_OUT_DEFAULT_US, w)) == 0) {
             result(s, ScpiDev::setPulse(d, w));
+        }
+        break;
+    }
+    case cPulsesIn: {
+        uint32_t run = 0u, n = 0u, at[CFG_TRIG_KEEP];
+        const uint8_t k = ScpiDev::pulsesIn(run, n, at);
+        moreU(s, from, run);
+        moreU(s, from, n);
+        for (uint8_t i = 0u; i < k; i++) {
+            moreU(s, from, at[i]);
         }
         break;
     }
@@ -1571,6 +1597,7 @@ PA_COLD void run(Session &s, const Hit &c, bool q, char *arg)
     case cZeroClear:
         ScpiDev::zeroOff();
         break;
+    case cZeroSweep: putU(s, ScpiDev::zeroSweep()); break;
     case cZeroState: put(s, ScpiDev::zeroed() ? "1" : "0"); break;
     case cZero:   /* output off: every range, under 1 s; on: what is shown now becomes 0. Query: 1 while it runs */
         if (q) {   /* 1 runs, 0 done, 2,"why" stopped */

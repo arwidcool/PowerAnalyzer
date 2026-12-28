@@ -14,10 +14,11 @@ struct Play  { uint32_t perY, per; int32_t r, w; uint8_t g; };   /* r in uV x 64
 struct Trap  { uint32_t perC, perE, perUv; int32_t vj, vt, w; };   /* perUv: 2^48 x log2 e / w in uV. vt: vj moved by w ln(te / tc) back, uV. w: nF x 256 x 5 V / 2^30 x 256 */
 struct Bent  { uint32_t per, perV; int64_t cu, cd, cs, cv; int32_t w; uint8_t g, sq; };   /* log2 of the speed x 2^47, per uV; cs per uV x 64 up to 50 mV */
 
-inline constexpr Lag kLag[6] = {
+inline constexpr Lag kLag[7] = {
     {87262828u, 47423, 1u},
-    {2702831u, 36836, 0u},
-    {15729780u, 58182, 2u},
+    {2702831u, 44632, 0u},
+    {36650388u, 8339, 0u},
+    {15729780u, 45314, 2u},
     {11453246u, -94990, 2u},
     {95609707u, 82910, 0u},
     {10551935u, 24204, 1u}};

@@ -46,6 +46,7 @@ static bool s_cc;
 bool Setpoints::ccHolds() { return s_cc; }
 bool SourceEnable::cosOn() { return s_on; }
 bool Relay::k1Closed() { return s_k1; }
+bool Relay::holding() { return false; }
 bool Ovp::outMv(uint32_t &, uint32_t) { return false; }
 void Retain::creepKeep(const CreepLogic::Model &) {}
 void Retain::creepBack(CreepLogic::Model &) {}

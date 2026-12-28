@@ -62,7 +62,7 @@ MEMORY
 {
 	/*FLASH, RAM, and RAM-CODE can be freely configured according to project
 	requirements;Please refer to the datasheet manual for specific allocation*/
-	FLASH (rx) : ORIGIN = 0x00020000, LENGTH = 384K                    /* to BOOT_APP_END, include/boot_map.h. zero_wait flah ,and loaded into RAM_CODE for running */
+	FLASH (rx) : ORIGIN = 0x00020000, LENGTH = 360K                    /* to BOOT_APP_END, include/boot_map.h. zero_wait flah ,and loaded into RAM_CODE for running */
 	RAM_CODE (xrw) : ORIGIN = 0x200A0000, LENGTH = 128K                /*ITCM RAM for running code - fixed at ITCM's hardware max, see header comment*/
 	RAM (xrw) : ORIGIN = (0x200C0000+512+256), LENGTH = (256K-512-256) /*DTCM RAM for .data .bss section and other*/
 	RAM_LOAD (xrw) : ORIGIN = (0x200C0000+512), LENGTH = 256           /* RAM for .load section*/
@@ -129,6 +129,11 @@ SECTIONS
 		*(.text.SPI_Init .text.SPI_StructInit .text.SPI_NSSInternalSoftwareConfig .text.SPI_I2S_DMACmd)
 		*(.text.DAC_Init .text.DAC_StructInit .text.DAC_Cmd .text.DAC_GetDataOutputValue)
 		*(.text.GPIO_EXTILineConfig .text.DMA_DeInit .text.DMA_MuxChannelConfig .text.RCC_PIPECmd .text.RCC_UTMIcmd .text.RCC_USBSSPLLReferConfig)
+		*(.text.RCC_HBPeriphClockCmd .text.RCC_HB1PeriphClockCmd .text.RCC_HB2PeriphClockCmd .text.RCC_HB1PeriphResetCmd)
+		*(.text.USART_Cmd .text.USART_DMACmd .text.DBGMCU_GetCHIPID .text.FLASH_BOOT_GetMode .text.FLASH_GetUserOptionByte)
+		*libg_nano.a:lib_a-init.o(.text .text.*)      /* __libc_init_array: once, before setup() */
+		*libg_nano.a:lib_a-strcpy.o(.text .text.*)    /* copies of names in cold code */
+		*libg_nano.a:lib_a-strncpy.o(.text .text.*)
 		*libg_nano.a:*strrchr.o(.text .text.*)
 		*libg_nano.a:*strstr.o(.text .text.*)
 		*(.text._ZN7SoftDiv5parse* .text._ZZN7SoftDiv5parse*)   /* strtoul, strtol: console arguments */
@@ -296,7 +301,10 @@ SECTIONS
     	*(.data .data.*)
     	*(.gnu.linkonce.d.*)
 		. = ALIGN(8);
-    	PROVIDE( __global_pointer$ = . + 0x800 );
+		*ch32h417_rcc.o(.sdata .sdata.*)       /* SDK clock tables, read at the start only: no place near gp */
+		*system_ch32h417.o(.sdata .sdata.*)
+		. = ALIGN(8);
+		_small = .;   /* gp reaches from here to the end of .near */
     	*(.sdata .sdata.*)
 		*(.sdata2.*)
     	*(.gnu.linkonce.s.*)
@@ -310,10 +318,21 @@ SECTIONS
 		PROVIDE( _edata = .);
 	} >RAM AT>FLASH
 
-	.bss :
+	/* The variables most code uses, within one instruction of gp (4 B less a use). A section of its own with gp in it: for a
+	   variable in another section than gp the linker takes the largest alignment of all (64 B) off its reach, which is why
+	   gp stays that far below 0x800. The list only places them: tools/near_data.py writes it. Zeroed with .bss. */
+	.near (NOLOAD) :
 	{
 		. = ALIGN(4);
 		PROVIDE( _sbss = .);
+		PROVIDE( __global_pointer$ = . + (ABSOLUTE(_small) - ABSOLUTE(.) + 0x7B8) );
+		INCLUDE ldscripts/near_v5f.ld
+		. = ALIGN(4);
+	} >RAM
+
+	.bss :
+	{
+		. = ALIGN(4);
   	    *(.sbss*)
         *(.gnu.linkonce.sb.*)
 		*(.bss*)

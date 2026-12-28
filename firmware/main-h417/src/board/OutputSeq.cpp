@@ -35,12 +35,9 @@ bool          s_buckOn;   /* EN_LMR went high in this start: once only, a protec
 bool          s_chargeFirst;   /* setting: OUT+ up before K1 closes */
 bool          s_charging;  /* ... in this start */
 uint32_t      s_dipUs;   /* micros() when the posts took OUT+ down, 0 = they did not */
-bool          s_lent;    /* HIGH borrowed before K1 closes: every current reads, and it does not change while a capacitor charges */
-uint32_t      s_lentMs;
 uint32_t      s_holdMs;  /* the limit at 0 since then */
-bool          s_high;    /* a charge on the posts runs back into the board, 9 mA. MID reads 1.25 mA that way, LOW 12.5 uA */
+bool          s_high;    /* a charge on the posts runs back into the board, 9 mA: below what the range reads, shown as 0 (owner 12-26) */
 uint32_t      s_wasMv;   /* OUT+ as K1 closed */
-uint32_t      s_liftMv;  /* the charge found on the posts */
 bool          s_lift;  /* the setpoint went up to the charge found on the posts */
 bool          s_pre;   /* K1 closes first, at the voltage already on the posts */
 uint16_t      s_code;
@@ -66,27 +63,21 @@ PA_COLD const char *overLimit()
     return s.mv > s_maxMv ? "set voltage over the ceiling" : s.ua > s_maxUa ? "current limit over the ceiling" : nullptr;
 }
 
-void rangeBack()
-{
-    s_high = false;
-    if (s_lent) {
-        s_lent = false;
-        ChargePump::giveBack();
-    }
-}
-
-PA_COLD void drop(const char *why)
+PA_COLD void drop(const char *why, bool seen = false)
 {
     const OutputSeq::St was = s_st;
     s_st = OutputSeq::St::Off;
     Ovp::contact(false);
-    rangeBack();
+    s_high = false;
     Setpoints::isetStart(false);
-    Relay::openK1();
+    if (seen) {
+        Relay::letDown();
+    } else {
+        Relay::openK1();
+    }
     SourceEnable::cos(false);
     Setpoints::vsetNow0();
     SourceEnable::lmr(false);
-    RangeCmp::startHold(false);
     s_why = why;
 #if defined(Core_V5F)
     if (why != nullptr) {
@@ -149,10 +140,6 @@ PA_COLD const char *preStep()
         }
         if (s_preMv == 0u && !s_high && Ovp::outMv(out, CFG_RELAY_SAMPLE_MAX_MS) && out >= s_wasMv + CFG_OUTSEQ_CHARGE_MV) {
             s_high = true;
-            if (!s_lent) {
-                s_lent = true;
-                ChargePump::lend(ChargePump::Range::High);
-            }
         }
         if (msSince(s_k1Ms) >= (s_lift ? CFG_OUTSEQ_LIFT_MS : CFG_OUTSEQ_CONTACT_MS)) {
             if (s_charging && !s_lift && Ovp::outMv(out, CFG_RELAY_SAMPLE_MAX_MS) && out > start().mv + CFG_OVP_MARGIN_MV) {
@@ -171,13 +158,9 @@ PA_COLD const char *preStep()
                 /* From 0 the ramp ran into the capacitor at full speed: +143 mV [V] 26.831. It starts at the capacitor's voltage */
                 Setpoints::isetStart(false);
                 Setpoints::vsetJump(out < set ? out : set);
-                s_liftMv = out;
                 s_lift = true;
                 s_k1Ms = millis();
                 return nullptr;
-            }
-            if (s_lent && !s_high && Ovp::outMv(out, CFG_RELAY_SAMPLE_MAX_MS)) {
-                s_liftMv = out + CFG_OUTSEQ_FIRST_MV;   /* the current is up by then: HIGH stays, or MID once */
             }
             s_pre = false;
             Setpoints::isetStart(false);
@@ -227,16 +210,8 @@ PA_COLD const char *preStep()
         (out > s_preMv ? out - s_preMv : s_preMv - out) >= (s_charging ? CFG_OUTSEQ_SETTLE_MV : CFG_OUTSEQ_LOW_MV)) {
         return "OUT+ not at the posts' voltage";
     }
-    /* MID reads 1.25 mA backwards, LOW 12.5 uA: with 0.1 V left on 1000 uF there was no current for the first ms [V] 26.876 */
-    if (!s_lent && ChargePump::asked() == ChargePump::Range::Auto) {
-        s_lent   = true;
-        s_lentMs = millis();
-        ChargePump::lend(ChargePump::Range::High);
-        return "range";
-    }
-    if (s_lent && msSince(s_lentMs) < CFG_OUTSEQ_LEND_MS) {
-        return "range";
-    }
+    /* The range is never forced here (owner 12-26): no current is LOW, and Auto goes up only for a current that needs it. HIGH was
+     * lent from 12-25 on for the charge that runs back from the posts (26.876); below the range is shown as 0 since. */
     if (msSince(s_holdMs) < CFG_OUTSEQ_HOLD_MS) {
         return "range";
     }
@@ -280,7 +255,6 @@ PA_COLD void step()
             }
             s_buckOn  = true;
             s_startMs = millis();
-            RangeCmp::startHold(true);
             SourceEnable::lmr(true);
             break;
         }
@@ -322,7 +296,6 @@ PA_COLD void step()
         if (!why) {
             s_st  = OutputSeq::St::On;
             s_why = nullptr;
-            RangeCmp::startHold(false);
         }
         break;
     default:
@@ -340,10 +313,10 @@ bool         OutputSeq::chargeFirst() { return s_chargeFirst; }
 bool         OutputSeq::lifting(bool back)
 {
     /* 12 to 36 mA from where the setpoint leaves to 50 mV short of it [V] 26.913. The range it needed stays up to 30 ms longer
-     * and shows its noise, and so does HIGH, lent from the contact on (owner: all of it is the capacitor) [V] 26.915.
+     * and shows its noise (owner: all of it is the capacitor) [V] 26.915.
      * At the current limit OUT+ may never get there: over when the setpoint is up and stood a while. */
-    if (!s_up) {
-        if (!(s_pre && s_lent && s_st == St::Ramp && Relay::k1Closed() && !behindRelay())) {
+    if (!s_up) {   /* the relay has just closed: what flows before the ramp is the capacitor too */
+        if (!(s_pre && s_st == St::Ramp && ChargePump::asked() == ChargePump::Range::Auto && Relay::k1Closed() && !behindRelay())) {
             return false;
         }
         lift();
@@ -374,12 +347,6 @@ namespace OutputSeq {
 
 void task()
 {
-    if (s_lent && !s_pre) {   /* the ramp has the capacitor: the current goes out again */
-        uint32_t out;
-        if (msSince(s_setMs) >= CFG_OUTSEQ_HIGH_MS || (Ovp::outMv(out, CFG_RELAY_SAMPLE_MAX_MS) && out >= s_liftMv + CFG_OUTSEQ_CHARGE_MV)) {
-            rangeBack();
-        }
-    }
     if (s_st == St::Off) {
         return;
     }
@@ -429,6 +396,17 @@ PA_COLD const char *on()
     return nullptr;
 }
 
+PA_COLD void offSeen()
+{
+    if (s_st != St::On) {
+        off();
+        return;
+    }
+    ZeroAll::cancel();
+    ZeroSweep::stop();
+    drop(nullptr, true);
+}
+
 PA_COLD void off()
 {
     const bool starting = s_st != St::Off && s_st != St::On;
@@ -442,12 +420,13 @@ const char *why() { return s_why; }
 
 PA_COLD const char *setMv(uint32_t mv)
 {
-    if (SourceMode::active()) {
-        return SourceMode::sequence() ? "sequence on" : "battery on";
+    if (SourceMode::sequence()) {
+        return "sequence on";
     }
     if (mv > s_maxMv) {
         return "over the voltage ceiling";
     }
+    SourceMode::newVoltage();   /* before s_mv: the battery leaves its own there */
     s_mv    = mv;
     s_setMs = millis();
     if (Relay::discharging()) {   /* the output is off: kept for the next start. Refused, the old 15 V came on for 12 V set [V] 26.547 */
@@ -530,6 +509,9 @@ PA_COLD const char *setRelay(Rel r)
 {
     if (r == Rel::Closed && s_st != St::On) {
         return "output off";
+    }
+    if (r == Rel::Open && Relay::holding()) {
+        Relay::openK1();
     }
     if (r == Rel::Open && s_st != St::Off) {
         off();

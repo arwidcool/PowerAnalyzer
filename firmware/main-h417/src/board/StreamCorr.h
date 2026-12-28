@@ -140,6 +140,76 @@ struct Ring {
     }
 };
 
+/* Where the set voltage starts to move from rest, as places in the stream. The ramp interrupt puts them, the page's packed stream
+ * sends the first one of a frame: its slope of OUT+ then never looks over the start (HW-26 26.1056). */
+struct Starts {
+    static constexpr uint32_t kN = 4u;   /* a frame is 2 ms, it waits 4.5 ms at most */
+    static constexpr uint16_t kOff = 0x8000u;   /* a switch-off: the regulator stops, no ramp */
+    volatile uint32_t at[kN];
+    volatile uint16_t kind[kN];
+    volatile uint32_t n;
+
+    void put(uint32_t place, bool off = false)
+    {
+        at[n % kN]   = place;
+        kind[n % kN] = off ? kOff : (uint16_t)0u;
+        n            = n + 1u;
+    }
+    /* From 1: the sample of the frame from first on, with kOff. 0 = none */
+    uint16_t in(uint32_t first) const
+    {
+        const uint32_t have = n < kN ? n : kN;
+        uint32_t       best = kCount, what = 0u;
+        for (uint32_t k = 0u; k < have; k++) {
+            const uint32_t d = at[k] - first;
+            what = d < best ? kind[k] : what;
+            best = d < best ? d : best;
+        }
+        return best < kCount ? (uint16_t)((best + 1u) | what) : (uint16_t)0u;
+    }
+};
+
+/* The output relay and the discharge relay, for the marks on the page's plot: when the coil was switched, the contact follows some ms
+ * later. A word for each packed frame: kKnown, the state at its end, and with kChange the sample of the last change in it. */
+constexpr uint16_t kRiseTimed = 0x1000u;   /* beside it: a rise out of LOW starts with the change into MID (Setpoints::rangeTaken) */
+struct RelayLog {
+    static constexpr uint32_t kN = 8u;
+    static constexpr uint16_t kOut = 0x4000u, kDis = 0x8000u, kKnown = 0x2000u, kChange = 0x0800u;
+    volatile uint32_t at[kN];
+    volatile uint16_t was[kN];   /* the state before it */
+    volatile uint32_t n;
+    volatile uint16_t now;
+
+    void put(uint32_t place, uint16_t bit, bool on)   /* interrupts off */
+    {
+        const uint16_t s = on ? (uint16_t)(now | bit) : (uint16_t)(now & ~bit);
+        if (s == now) {
+            return;
+        }
+        at[n % kN]  = place;
+        was[n % kN] = now;
+        now         = s;
+        n           = n + 1u;
+    }
+    uint16_t word(uint32_t first) const
+    {
+        const uint32_t have = n < kN ? n : kN;
+        uint16_t       s    = now;
+        for (uint32_t k = 1u; k <= have; k++) {   /* newest first */
+            const uint32_t i = (n - k) % kN;
+            const int32_t  d = (int32_t)(at[i] - first);
+            if (d < 0) {
+                break;
+            }
+            if (d < (int32_t)kCount) {
+                return (uint16_t)(kKnown | kChange | s | (uint32_t)d);
+            }
+            s = was[i];   /* after this frame */
+        }
+        return (uint16_t)(kKnown | s);
+    }
+};
+
 /* The capacitor on OUT+, nF: 44.0 uF at 7 V, 33 rises with the output relay open [V] 26.836. 46.1 (26.399) held the KP184's 2 uF at
  * the posts: that is current of the load, and with nothing connected 1.7 mA too much came off a rise. */
 inline int32_t capNf(uint32_t uv) { return 44000 + ((int32_t)(uv / 1000u) - 7000) * 18 / 1000; }

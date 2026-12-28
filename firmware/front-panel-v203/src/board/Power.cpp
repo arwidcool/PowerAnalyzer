@@ -24,8 +24,7 @@ enum class St : uint8_t { Off, On, Going };
 
 St               s_st;
 Power::Host      s_host = Power::Host::None;
-bool             s_held;
-uint32_t         s_downAt, s_goAt, s_onAt;
+uint32_t         s_goAt, s_onAt;
 volatile uint8_t s_notice;
 uint32_t         s_ledRgb = 0xFFFFFFFFu;
 KeyLeds::Mode    s_ledMode;
@@ -144,28 +143,17 @@ PA_COLD Ladder::Status Power::begin()
 
 PA_COLD Ladder::Status Power::verify(char *detail, size_t n)
 {
-    Fmt::format(detail, n, "%s, force off %u ms, ack %u ms", kSt[(uint8_t)s_st], (unsigned)CFG_PWR_FORCE_OFF_MS,
-                (unsigned)CFG_PWR_ACK_MS);
+    Fmt::format(detail, n, "%s, ack %u ms", kSt[(uint8_t)s_st], (unsigned)CFG_PWR_ACK_MS);
     return Ladder::OK;
 }
 
+/* The key works the moment it is down (owner 12-27: "need to hold some buttons too long"). On, it switches off once the H417
+ * says it is ready, or after CFG_PWR_ACK_MS: a hung H417 needs no long press. */
 void Power::key(uint8_t kind, uint32_t ms)
 {
     if (kind == Matrix::Down) {
-        s_held   = true;
-        s_downAt = ms;
-        return;
+        press(ms);
     }
-    if (kind != Matrix::Up || !s_held) {
-        return;
-    }
-    s_held = false;
-    if (msSince(s_downAt) >= CFG_PWR_FORCE_OFF_MS) {
-        s_notice = 3u;   /* release after the long press */
-        return;          /* already switched off while held */
-    }
-    s_notice = 1u;       /* short press */
-    press(ms);
 }
 
 /* One short press: off -> on when the input can carry it, on -> going down (the H417 acks, or the ack time ends).
@@ -178,12 +166,14 @@ bool Power::press(uint32_t ms)
             return false;
         }
         Pins::setPowerHold(true);
-        s_st   = St::On;
-        s_onAt = ms;
+        s_st     = St::On;
+        s_onAt   = ms;
+        s_notice = 1u;
         Link::replay();   /* an H417 that never went down (bench supply) sends its state and backlight again */
     } else if (s_st == St::On) {
-        s_st   = St::Going;
-        s_goAt = ms;
+        s_st     = St::Going;
+        s_goAt   = ms;
+        s_notice = 4u;   /* the H417 saves, switches its output off and answers STATE 2 */
     }
     return true;
 }
@@ -221,10 +211,6 @@ void Power::task()
         Marks m;
         (void)ResumeRule::expire(m.v, Rtc::running(), Rtc::epoch());
     }
-    if (s_held && s_st != St::Off && msSince(s_downAt) >= CFG_PWR_FORCE_OFF_MS) {
-        switchOff();
-        s_notice = 2u;
-    }
     if (s_st == St::Going && msSince(s_goAt) >= CFG_PWR_ACK_MS) {
         switchOff();
     }
@@ -247,7 +233,6 @@ PA_COLD static void cmdPower(uint8_t argc, char **argv)
             Debug::printf("  refused: input %lu mV not good\r\n", (unsigned long)Sense::inMv());
             return;
         }
-        s_notice = 1u;   /* the H417 hears it as a short POWER press */
     }
     Debug::printf("  %s  host %s  PWR_HOLD %s  in %lu mV  out %lu mV  LED %06lx m%u  key LEDs %s\r\n",
                   kSt[(uint8_t)s_st], kHost[(uint8_t)s_host], Pins::powerHold() ? "high" : "low",

@@ -33,13 +33,17 @@ public:
     static void           safe();   /* all three off */
 
     static void        openK1();
+    static uint16_t    streamWord(uint32_t first);   /* StreamCorr::RelayLog, for the stream frame from first on */
     static const char *closeK1();   /* nullptr = closed, else why refused */
     static bool        k1Closed();
+    static void        letDown();   /* output off by the user: K1 opens once OUT+ is down (board/LetDown.h) */
+    static bool        holding();   /* ... and until then: LDO off, K1 closed */
     static bool        offTail();   /* output just switched off: the range switches are still driven (CFG_OFF_TAIL_MS) */
 
     static const char *dischargeOn();    /* nullptr = started, else why refused */
     static void        dischargeOff();   /* RLY_FET low, then RLY1 */
-    static bool        discharging();    /* any part of the path is on or going off */
+    static bool        discharging();
+    static int32_t     dischargeMv();   /* SENSE+ while the discharge runs, 0 = it does not or was not read yet */    /* any part of the path is on or going off */
     static void        setAutoDischarge(bool on);   /* setting for the PC app and the panel; RAM only, off at boot */
     static bool        autoDischarge();
     static void        setDischargeMs(uint32_t ms);   /* longest pulse, CFG_DISCHARGE_MIN_MS..CFG_DISCHARGE_MAX_MS; RAM only */

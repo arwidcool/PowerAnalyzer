@@ -19,7 +19,8 @@ struct TIM_TypeDef {
 struct USART_TypeDef { volatile uint16_t STATR, DATAR, BRR, CTLR1, CTLR2, CTLR3; };
 struct BKP_TypeDef { volatile uint16_t DATAR4, DATAR5, DATAR6, DATAR7, DATAR8, DATAR9, DATAR10; };
 struct AFIO_TypeDef { volatile uint32_t EXTICR[4]; };
-struct EXTI_TypeDef { volatile uint32_t INTENR, RTENR, FTENR, INTFR; };
+struct SimW1c { volatile uint32_t v; operator uint32_t() const { return v; } void operator=(uint32_t x) { v = v & ~x; } };   /* a 1 written clears the flag, as on the chip */
+struct EXTI_TypeDef { volatile uint32_t INTENR, RTENR, FTENR; SimW1c INTFR; };
 extern BKP_TypeDef r_bk;
 #define BKP (&r_bk)
 extern GPIO_TypeDef r_ga, r_gb; extern DMA_TypeDef r_dma; extern DMA_Channel_TypeDef r_ch[9];
@@ -39,7 +40,7 @@ extern TIM_TypeDef r_t1; extern USART_TypeDef r_u1; extern AFIO_TypeDef r_af; ex
 #define USART1 (&r_u1)
 #define AFIO (&r_af)
 #define EXTI (&r_ex)
-enum { EXTI0_IRQn, DMA1_Channel2_IRQn, DMA1_Channel3_IRQn, DMA1_Channel4_IRQn, DMA1_Channel5_IRQn, USART1_IRQn };
+enum { EXTI0_IRQn, EXTI15_10_IRQn, DMA1_Channel2_IRQn, DMA1_Channel3_IRQn, DMA1_Channel4_IRQn, DMA1_Channel5_IRQn, USART1_IRQn };
 enum { ENABLE = 1, RCC_AHBPeriph_DMA1 = 0, RCC_APB2Periph_TIM1 = 0, RCC_APB2Periph_USART1 = 0 };
 inline void NVIC_EnableIRQ(int) {}
 inline void RCC_AHBPeriphClockCmd(int, int) {}

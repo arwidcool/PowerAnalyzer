@@ -11,7 +11,7 @@
 
 /* src/loader/Loader.cpp drives these by number before the firmware runs: change both together. */
 static_assert(PIN_PWR_HOLD == PA3 && PIN_LED_MCU == PA8 && PIN_TX_TO_BOARD == PA9 && PIN_LED_PWR == PB15 &&
-                  PIN_DEBUG_TX == PA5 && PIN_DEBUG_RX == PB5,
+                  PIN_DEBUG_TX == PA5 && PIN_DEBUG_RX == PB5 && PIN_PWM_BACKLIGHT == PB6 && CFG_TIM4_HZ == 25000u,
               "loader pins");
 static_assert(CFG_BKP_POWER_MAGIC == 0xA5u && CFG_AFIO_PCFR2_USART4_RM0 == (1u << 16) && CFG_LINK_BAUD == 1000000u,
               "loader copies of these");
@@ -61,6 +61,7 @@ constexpr uint8_t kCount = sizeof(kPins) / sizeof(kPins[0]);
 
 bool    s_handed;      /* the modules are up: a timer or the UART drives its pin now */
 uint8_t s_holdLevel;   /* what PWR_HOLD should read back */
+uint8_t s_light;       /* backlight %, saved beside it */
 
 /* Push-pull pins a peripheral takes over at its rung. TX_TO_BOARD goes back and forth with the link. */
 bool taken(uint8_t pin)
@@ -68,6 +69,9 @@ bool taken(uint8_t pin)
     return pin == PIN_LED_MCU || pin == PIN_LED_PWR || pin == PIN_PWM_BACKLIGHT || pin == PIN_FAN_PWM ||
            pin == PIN_BUZZER_PWM || (pin == PIN_TX_TO_BOARD && pinModeRead(pin) == ALTERNATE);
 }
+
+/* The loader already drives the backlight: TIM4 keeps it until Backlight::begin() takes over. */
+bool lit(uint8_t pin) { return pin == PIN_PWM_BACKLIGHT && s_light != 0u && pinModeRead(pin) == ALTERNATE; }
 
 bool isOutput(uint8_t mode) { return mode == OUTPUT || mode == OUTPUT_OPEN_DRAIN; }
 
@@ -85,7 +89,14 @@ void bkpOpen()
     PWR->CTLR |= PWR_CTLR_DBP;   /* backup-domain write access; no backup-domain reset here (it would wipe the RTC) */
 }
 
-/* The level saved before a non-power-on reset, or LOW. */
+void save()   /* the link's interrupt sets the light, the main loop the power */
+{
+    const uint32_t m = Hal::irqDisable();
+    BKP->DATAR1      = (uint16_t)((CFG_BKP_POWER_MAGIC << 8) | (s_light << 1) | s_holdLevel);
+    Hal::irqRestore(m);
+}
+
+/* The level saved before a non-power-on reset, or LOW. The backlight's too. */
 uint8_t savedHold()
 {
     const Hal::Reset why = Hal::resetCause();
@@ -96,7 +107,11 @@ uint8_t savedHold()
         return LOW;
     }
     const uint16_t v = BKP->DATAR1;
-    return ((v >> 8) == CFG_BKP_POWER_MAGIC && (v & 1u)) ? HIGH : LOW;
+    if ((v >> 8) != CFG_BKP_POWER_MAGIC || (v & 1u) == 0u) {
+        return LOW;
+    }
+    s_light = (uint8_t)((v & 0xFFu) >> 1);
+    return HIGH;
 }
 
 }  // namespace
@@ -106,7 +121,9 @@ PA_COLD Ladder::Status Pins::begin()
     bkpOpen();
     setPowerHold(savedHold() == HIGH);
     for (uint8_t i = 1u; i < kCount; i++) {
-        apply(kPins[i], kPins[i].level);
+        if (!lit(kPins[i].pin)) {
+            apply(kPins[i], kPins[i].level);
+        }
     }
     return Ladder::OK;
 }
@@ -116,8 +133,16 @@ void Pins::setPowerHold(bool on)
     s_holdLevel  = on ? HIGH : LOW;
     digitalWrite(PIN_PWR_HOLD, s_holdLevel);
     pinMode(PIN_PWR_HOLD, OUTPUT);
-    BKP->DATAR1 = (uint16_t)((CFG_BKP_POWER_MAGIC << 8) | s_holdLevel);
+    save();
 }
+
+void Pins::saveLight(uint8_t percent)
+{
+    s_light = percent;
+    save();
+}
+
+uint8_t Pins::light() { return s_light; }
 
 bool Pins::powerHold() { return s_holdLevel == HIGH; }
 
@@ -132,7 +157,12 @@ PA_COLD Ladder::Status Pins::verify(char *detail, size_t n)
             }
             continue;
         }
-        if (pinModeRead(p.pin) != p.mode) {
+        if (!s_handed && lit(p.pin)) {
+            continue;
+        }
+        const uint8_t m   = pinModeRead(p.pin);
+        const bool    key = s_handed && ((p.mode == OUTPUT_OPEN_DRAIN && (m == INPUT_PULLUP || m == INPUT)) || (p.mode == INPUT_PULLUP && m == INPUT));
+        if (m != p.mode && !key) {   /* rows and columns are held high or let go once the keys are read */
             Fmt::format(detail, n, "%s mode %s", p.net, pinModeName(pinModeRead(p.pin)));
             return Ladder::FAIL;
         }
@@ -152,6 +182,7 @@ void Pins::handOver() { s_handed = true; }
 void Pins::safeAll()
 {
     s_handed = false;
+    s_light  = 0u;
     setPowerHold(false);
     for (uint8_t i = 1u; i < kCount; i++) {
         apply(kPins[i], kPins[i].level);

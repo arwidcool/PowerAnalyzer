@@ -4,5 +4,6 @@ H="$(cd "$(dirname "$0")/.." && pwd)"; BD="$(sed -n 's/^build_dir *= *//p' "$H/p
 PIO=/c/Users/$USERNAME/.platformio/penv/Scripts/pio.exe; [ -x "$PIO" ] || PIO=pio
 mkdir -p "$BD"; rm -f "$BD/built.stamp"; touch "$BD/built.next"
 (cd "$H" && "$PIO" run -e main_v5f -e main_v3f 2>&1); r=$?
+[ $r = 0 ] && { python -u "$(cygpath -m "$H")/tools/v3f_ram.py" || r=1; }   # an update stands still if the display core reads flash
 [ $r = 0 ] && mv "$BD/built.next" "$BD/built.stamp"
 echo "build exit $r in $(( $(date +%s)-s )) s"; exit $r

@@ -38,7 +38,8 @@ inline void settled(State &s)
     s.after = 0u;
 }
 
-/* The code without the carry. Full scale is no measurement and stays as it is. */
+/* The code without the carry. Full scale is no measurement and stays as it is, and so does the lower end: a 0 there plus CARRY_2 came out
+ * as 76 to 140, over the end the page looks for, and the capacitor's 6 mA stood in the picture [V] 26.1037. */
 inline uint16_t next(State &s, uint16_t code, bool current)
 {
     int32_t c = code;
@@ -52,7 +53,7 @@ inline uint16_t next(State &s, uint16_t code, bool current)
     }
     const uint8_t a = s.after;
     s.after         = a == 1u ? 2u : 0u;
-    if (c < (int32_t)CFG_ACQ_SAT_CODE) {
+    if (c < (int32_t)CFG_ACQ_SAT_CODE && c >= (int32_t)CFG_ACQ_LOW_CODE) {
         c += a == 1u ? -part(s.v - c, CFG_ACQ_CARRY_1) : a == 2u ? part(s.v - c, CFG_ACQ_CARRY_2) : 0;
         c = c < 0 ? 0 : c;
         c = c >= (int32_t)CFG_ACQ_SAT_CODE ? (int32_t)CFG_ACQ_SAT_CODE - 1 : c;

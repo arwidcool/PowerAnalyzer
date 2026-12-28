@@ -1073,7 +1073,7 @@ void task()
     s_rot = (uint8_t)((s_rot + 1u) % CFG_WEB_SLOTS);
 }
 
-bool streaming() { return s_wsOwner >= 0 && s_wsIn && s_c[s_wsOwner].st == St::Ws; }
+PA_COLD bool streaming() { return s_wsOwner >= 0 && s_wsIn && s_c[s_wsOwner].st == St::Ws; }
 
 PA_COLD uint8_t drives(const Scpi::Session &s)
 {

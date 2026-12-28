@@ -32,6 +32,7 @@ uint32_t s_uvOut;     /* OUT+ of the last step, for the zero of the current rang
 BattLogic::Pack s_pack = {{}, 1000000u, 0u, 0u, 1u, false};
 BattLogic::Batt s_batt;
 uint32_t        s_soc = 100000000u;
+uint32_t        s_start = 100000000u;   /* given to start from: the panel starts there again, as the app does */
 Batt            s_bst = Batt::Off;
 bool            s_hold;
 
@@ -95,6 +96,16 @@ PA_COLD void finish(const char *why)
         OutputSeq::keepMv(s_userMv);   /* the set voltage from before the sequence */
     }
     Debug::printf("\r\n  %s off: %s\r\n", m == Mode::Battery ? "battery" : "sequence", why);
+}
+
+/* The output is off: the battery waits with the charge it has, begin() goes on with it */
+PA_COLD void park()
+{
+    Setpoints::modeStop();
+    s_live       = false;
+    s_batt.lowUs = 0u;
+    s_batt.rest();
+    OutputSeq::keepMv(s_batt.setUv / 1000u);
 }
 
 /* Stopped by hand: the output stays on where it is, as a fixed voltage again */
@@ -187,7 +198,8 @@ PA_COLD void liveStep()
     if (s_bst != Batt::On) {
         return;   /* paused or empty: the voltage stands, nothing is counted */
     }
-    const uint32_t uv = s_batt.step(s_pack, na, dt, ceilingUv());
+    /* What the unit's own 47 uF takes or gives is not the DUT's: with nothing connected nothing is counted (owner 12-27) */
+    const uint32_t uv = s_batt.step(s_pack, na - CapModel::gives(), dt, ceilingUv());
     (void)Setpoints::modeSet(Setpoints::codeForUv(uv), false);
     if (s_batt.empty()) {
         s_bst = Batt::Empty;
@@ -238,11 +250,19 @@ void task()
         }
         return;
     }
-    if (!on) {
-        finish("output off");   /* by hand or by a protection: VSET is 0 already and stays there */
+    if (!on) {   /* by hand or by a protection: VSET is 0 already and stays there */
+        if (s_mode == Mode::Battery && s_bst != Batt::Empty) {
+            park();
+        } else {
+            finish("output off");
+        }
         return;
     }
     if (!Setpoints::modeOn()) {
+        if (s_mode == Mode::Battery && s_bst != Batt::Empty && Setpoints::vsetUserCode() == 0u) {
+            park();   /* a protection, seen before the output says it is off */
+            return;
+        }
         finish(Setpoints::vsetUserCode() == 0u ? "output off" : "another setpoint");
         return;
     }
@@ -286,22 +306,32 @@ PA_COLD void stop()
     }
 }
 
+PA_COLD void newVoltage()
+{
+    if (s_mode == Mode::Battery) {
+        finish("a voltage was set");
+    }
+}
+
 /* ---------------------------------------------------------------- battery */
 
 BattLogic::Pack &pack() { return s_pack; }
 bool battOn() { return s_mode == Mode::Battery; }
+bool battWaits() { return s_mode == Mode::Battery && !s_live; }
 PA_COLD void battHold(bool hold) { s_hold = hold; }
 bool battHolds() { return s_hold; }
 
 PA_COLD const char *battCharge(uint32_t soc)
 {
     if (s_mode != Mode::Battery) {
-        s_soc = soc;
+        s_soc = s_start = soc > 100000000u ? 100000000u : soc;
         s_bst = Batt::Off;
         return nullptr;
     }
     const uint32_t was = s_batt.setUv, top = ceilingUv();
     s_batt.charge(soc);
+    s_batt.used   = 0u;   /* counted from the charge set now */
+    s_batt.rem    = 0;
     s_batt.lowUs  = 0u;
     s_batt.openUv = s_batt.noLoadUv(s_pack);
     const uint32_t v = s_batt.openUv > s_batt.dropUv ? s_batt.openUv - s_batt.dropUv : 0u;
@@ -358,8 +388,9 @@ PA_COLD const char *battState(Batt want)
     if (OutputSeq::state() != OutputSeq::St::On) {
         OutputSeq::keepMv(s_batt.setUv / 1000u);
     }
-    s_mode = Mode::Battery;
-    s_bst  = Batt::On;
+    s_start = s_soc;
+    s_mode  = Mode::Battery;
+    s_bst   = Batt::On;
     s_live = false;   /* task() begins it, on this pass if the output is on */
     return nullptr;
 }
@@ -379,6 +410,8 @@ PA_COLD void battInfo(BattInfo &i, bool take)
         s_batt.maxDropUv = on ? s_batt.dropUv : 0u;
     }
 }
+
+PA_COLD uint32_t battStart() { return s_start; }
 
 /* ---------------------------------------------------------------- sequence */
 

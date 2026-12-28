@@ -283,7 +283,7 @@ PA_COLD bool clipName(const char *s, char out[12])
 
 PA_COLD void printPlay()
 {
-    static const char *const kPlay[] = {"off", "opening", "playing", "picture shown", "no card", "no such file",
+    static PA_COLD_DATA const char *const kPlay[] = {"off", "opening", "playing", "picture shown", "no card", "no such file",
                                         "not a clip for this panel", "in too many pieces on the card", "read error", "file damaged on the card", "done"};   /* Play::State */
     const SharedDisp &d = g_mailbox.disp;
     if (d.play != 0u) {
@@ -349,7 +349,7 @@ PA_COLD void cmdLcd(uint8_t argc, char **argv)
             screen[i] = d.screen[i];
         }
         screen[sizeof(screen) - 1u] = '\0';
-        static const char *const kPanel[] = {"off", "init", "ready", "busy"};   /* Ili9488::State */
+        static PA_COLD_DATA const char *const kPanel[] = {"off", "init", "ready", "busy"};   /* Ili9488::State */
         Debug::printf("  V3F %s  panel %s  screen %s%s  flushes %lu  TE %lu\r\n",
                       d.magic == CFG_MBOX_MAGIC ? "up" : "DOWN", d.panel < 4u ? kPanel[d.panel] : "?", screen,
                       d.held ? " (held)" : "", (unsigned long)d.flushes, (unsigned long)g_mailbox.te);
@@ -390,7 +390,7 @@ PA_COLD uint32_t kbps(uint32_t blk, uint32_t us) { return us < 1000u ? 0u : blk 
 
 PA_COLD void printSdTest(const SdTestRes &t)
 {
-    static const char *const kT[] = {"not run", "running", "done", "card not ready", "stopped, a transfer failed"};
+    static PA_COLD_DATA const char *const kT[] = {"not run", "running", "done", "card not ready", "stopped, a transfer failed"};
     Debug::printf("  test %s at %lu MHz, %lu errors\r\n", t.state < 5u ? kT[t.state] : "?", (unsigned long)t.mhz, (unsigned long)t.errors);
     Debug::printf("  read  %lu blocks  %lu kB/s  longest %lu us\r\n", (unsigned long)t.rdBlk, (unsigned long)kbps(t.rdBlk, t.rdUs),
                   (unsigned long)t.rdWorst);
@@ -408,14 +408,14 @@ PA_COLD void cmdFonts(uint8_t argc, char **argv)
     if (d.sd_test != 0u) {
         printSdTest(*reinterpret_cast<const SdTestRes *>((uintptr_t)d.sd_test));
     }
-    static const char *const kSd[] = {"off", "init", "ready", "reading", "no card", "failed"};   /* SdCard::State */
+    static PA_COLD_DATA const char *const kSd[] = {"off", "init", "ready", "reading", "no card", "failed"};   /* SdCard::State */
     Debug::printf("  SD %s  errors %u  volume %lu blocks\r\n", d.sd < 6u ? kSd[d.sd] : "?", (unsigned)d.sd_errors,
                   (unsigned long)d.sd_blocks);
     Debug::printf("  FONTS.BIN %s  %lu B\r\n", FontPack::statusName((FontPack::Status)d.fonts),
                   (unsigned long)d.fonts_bytes);
     if (d.sd_io != 0u) {
-        static const char *const kOp[] = {"none", "stat", "read", "create", "append", "remove", "move", "mkdir", "rmdir"};
-        static const char *const kRes[] = {"busy", "ok", "not found", "no volume", "full", "transfer failed", "refused", "no card", "cancelled"};
+        static PA_COLD_DATA const char *const kOp[] = {"none", "stat", "read", "create", "append", "remove", "move", "mkdir", "rmdir"};
+        static PA_COLD_DATA const char *const kRes[] = {"busy", "ok", "not found", "no volume", "full", "transfer failed", "refused", "no card", "cancelled"};
         const SharedSdIo &w = *reinterpret_cast<const SharedSdIo *>((uintptr_t)d.sd_io);
         Debug::printf("  web files: %lu done  %lu failed  %lu transfer errors  %lu not started\r\n", (unsigned long)w.ops,
                       (unsigned long)w.fails, (unsigned long)w.ioErrors, (unsigned long)w.refused);

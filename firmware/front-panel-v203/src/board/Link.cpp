@@ -54,6 +54,8 @@ bool     s_inFrame;
 uint32_t s_frameMs;
 
 volatile bool     s_up;
+volatile bool     s_upd;     /* STATE 4, the H417 swaps its firmware: silent for some 10 s with its percent on the screen */
+volatile uint32_t s_updMs;   /* since then. Never a stamp ahead of the clock: its age wraps and the screen went dark (12-28) */
 volatile bool     s_blSet;     /* the H417 sent a BACKLIGHT level since the link came up or the last switch-on */
 volatile bool     s_toLoader;   /* UPDATE frame: reset into the loader once the answer is out */
 bool              s_test;   /* `link inject`: frames from the console, replies kept for `link tx`, pin stays low */
@@ -129,7 +131,8 @@ void linkUp()
         if (!s_test) {
             pinAlternate(PIN_TX_TO_BOARD, true);   /* the H417 is powered: TX may drive the line now */
         }
-        s_up = true;
+        s_up    = true;
+        s_upd   = false;   /* it talks again */
     }
 }
 
@@ -137,7 +140,9 @@ void linkDown()   /* interrupts off: a frame landing in between would switch TX 
 {
     s_up    = false;
     s_blSet = false;
-    Backlight::set(0u);   /* the H417 sends its backlight and settings again after the next HELLO */
+    if (!s_upd) {
+        Backlight::set(0u);   /* the H417 sends its backlight and settings again after the next HELLO */
+    }
     digitalWrite(PIN_TX_TO_BOARD, LOW);
     pinMode(PIN_TX_TO_BOARD, OUTPUT);   /* no drive into an unpowered H417 */
     Power::host(Power::Host::None);
@@ -145,8 +150,8 @@ void linkDown()   /* interrupts off: a frame landing in between would switch TX 
 
 void sendHello()
 {
-    const uint8_t p[4] = {CFG_LINK_PROTO_VER, FW_VERSION_MAJOR, FW_VERSION_MINOR, (uint8_t)(Rtc::valid() ? 1u : 0u)};
-    send(kPHello, p, 4u);
+    const uint8_t p[5] = {CFG_LINK_PROTO_VER, FW_VERSION_MAJOR, FW_VERSION_MINOR, (uint8_t)(Rtc::valid() ? 1u : 0u), FW_VERSION_PATCH};
+    send(kPHello, p, 5u);
 }
 
 /* v2 STATUS, after every PONG: in_mV u16, out_mV u16, fan_rpm u16, fan_pct u8, ntc_dC i16, flags u8. */
@@ -211,7 +216,10 @@ void apply(uint8_t type, const uint8_t *p, uint8_t n)
             break;
         }
         case kState:
-            if (n >= 1u && p[0] >= 1u && p[0] <= 3u) {
+            if (n >= 1u && p[0] == 4u) {
+                s_updMs = millis();
+                s_upd   = true;
+            } else if (n >= 1u && p[0] >= 1u && p[0] <= 3u) {
                 Power::host((Power::Host)p[0]);
                 /* the H417 sends BACKLIGHT, if it has a level, before STATE: none came, so the screen gets the default */
                 if (p[0] == (uint8_t)Power::Host::Good && Power::on() && !s_blSet) {
@@ -386,6 +394,10 @@ PA_COLD Ladder::Status Link::begin()
     NVIC_EnableIRQ(DMA1_Channel5_IRQn);
     NVIC_EnableIRQ(DMA1_Channel4_IRQn);
     NVIC_EnableIRQ(USART1_IRQn);
+    if (Backlight::level() != 0u) {
+        s_updMs = millis();
+        s_upd   = true;   /* lit through a restart: dark again if the H417 stays silent (CFG_LINK_UPDATE_MS) */
+    }
     /* TX_TO_BOARD stays the low GPIO the pins rung left it: the H417 may be unpowered */
     return Ladder::OK;
 }
@@ -398,6 +410,12 @@ void Link::task()
             linkDown();
         }
         Hal::irqRestore(m);
+    }
+    if (s_upd && msSince(s_updMs) >= CFG_LINK_UPDATE_MS) {   /* it did not come back: dark, as for any silent H417 */
+        s_upd = false;
+        if (!s_up) {
+            Backlight::set(0u);
+        }
     }
     const uint8_t k = Power::takeNotice();
     if (k != 0u) {

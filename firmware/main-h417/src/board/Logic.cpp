@@ -35,6 +35,8 @@ uint32_t s_tab;                 /* end of the pulse: the DMA writes it into the 
 uint32_t s_t0;
 uint8_t  s_rd;
 uint32_t s_n, s_ovf, s_pulses;
+uint32_t s_at[CFG_TRIG_KEEP], s_atN, s_atRun;   /* the same edges as sample numbers */
+static_assert((CFG_TRIG_KEEP & (CFG_TRIG_KEEP - 1u)) == 0u, "power of 2");
 Trig     s_mode;
 bool     s_rise = true;
 bool     s_logic;
@@ -303,7 +305,7 @@ PA_COLD void cmdLogic(uint8_t argc, char **argv)
 
 PA_COLD void status()
 {
-    static const char *const kMode[] = {"off", "in", "out armed"};
+    static PA_COLD_DATA const char *const kMode[] = {"off", "in", "out armed"};
     Debug::printf("  trig %s %s  DIR %s  acq %s  TIM10 %lu\r\n", kMode[(uint8_t)s_mode],
                   s_mode == Trig::In ? (s_rise ? "rise" : "fall") : "", digitalRead(PIN_TRIG_DIR) ? "in" : "out",
                   Acq::running() ? "on" : "OFF", (unsigned long)TIM10->CNT_32);
@@ -336,6 +338,10 @@ PA_COLD void cmdTrig(uint8_t argc, char **argv)
             return;
         }
         startIn(!(argc >= 3u && strcmp(argv[2], "fall") == 0));
+    } else if (argc >= 2u && strcmp(argv[1], "edge") == 0) {   /* a capture by the timer itself: all of a pulse in but the pin */
+        if (s_mode == Trig::In) {
+            TIM10->SWEVGR = TIM_CC4G;
+        }
         status();
     } else if (strcmp(sub, "out") == 0) {
         unsigned long dly = 0u, wid = CFG_TRIG_OUT_DEFAULT_US;
@@ -435,8 +441,15 @@ void task()   /* hot: every main-loop pass */
     }
     if (s_mode == Trig::In) {
         const uint8_t wr = (uint8_t)((CFG_TRIG_RING - Dma2::ch(kCh)->CNTR) & (CFG_TRIG_RING - 1u));
-        s_n += (uint8_t)((wr - s_rd) & (CFG_TRIG_RING - 1u));   /* the DMA stored them already */
-        s_rd = wr;
+        /* TIM10 runs on while the converter pauses, the samples do not: from here back only the pauses of this pass count */
+        while (s_rd != wr) {   /* the DMA stored them already */
+            const uint32_t run = Acq::runId();
+            s_atN              = run == s_atRun ? s_atN : 0u;
+            s_atRun            = run;
+            s_at[s_atN++ & (CFG_TRIG_KEEP - 1u)] = Acq::place() - (TIM10->CNT_32 - s_ts[s_rd]);
+            s_rd = (uint8_t)((s_rd + 1u) & (CFG_TRIG_RING - 1u));
+            s_n++;
+        }
         if (TIM10->INTFR & TIM_CC4OF) {
             TIM10->INTFR = (uint16_t)~TIM_CC4OF;
             s_ovf++;
@@ -450,7 +463,7 @@ void task()   /* hot: every main-loop pass */
     }
 }
 
-uint8_t read()
+PA_COLD uint8_t read()
 {
     uint8_t v = 0u;
     for (uint8_t i = 0; i < 8u; i++) {
@@ -588,11 +601,15 @@ PA_COLD const char *trigOut(uint32_t delayUs, uint32_t widthUs)
 }
 
 PA_COLD void    trigOff() { off(); }
+uint32_t        pulses() { return s_n; }
+PA_COLD uint8_t pulsesKept() { return (uint8_t)(s_atN < CFG_TRIG_KEEP ? s_atN : CFG_TRIG_KEEP); }
+PA_COLD uint32_t pulseAt(uint8_t i) { return s_at[(s_atN - 1u - i) & (CFG_TRIG_KEEP - 1u)]; }
+PA_COLD uint32_t pulseRun() { return s_atRun; }
 PA_COLD uint8_t trigMode() { return (uint8_t)s_mode; }
 
 PA_COLD_DATA const Console::Cmd cmds[] = {
     {"logic", "logic [on|off]: 8-channel port", cmdLogic},
-    {"trig", "trig [in|out|off|status]: trigger port", cmdTrig},
+    {"trig", "trig [in|out|off|edge|status]: trigger port", cmdTrig},
 };
 const uint8_t kCmdCount = (uint8_t)(sizeof(cmds) / sizeof(cmds[0]));
 

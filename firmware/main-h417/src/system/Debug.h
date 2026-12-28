@@ -54,16 +54,8 @@ void rule(char c = '=');
 /*
  * Fixed-point formatting, because there is no float printf.
  *
- * fixed() is the primitive and writes into the caller's buffer. mv/pct/degC10
- * are the readable one-argument forms, and they hand back one of a few small
- * rotating buffers so several can appear in the same printf. That costs
- * CFG_FIXED_SLOTS * CFG_FIXED_WIDTH bytes of RAM (48 here) and is the one
- * scratch buffer in system/ - the CIE formatter pools ADR-001 1.2 rejects
- * were a different order of size.
+ * fixed() writes into the caller's buffer.
  */
 char       *fixed(char *buf, size_t n, int32_t value, uint8_t decimals);
-const char *mv(int32_t millivolts);   /* 3940  -> "3.940"  */
-const char *pct(int32_t tenths);      /* 713   -> "71.3"   */
-const char *degC10(int32_t tenths);   /* 215   -> "21.5"   */
 
 }  // namespace Debug

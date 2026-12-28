@@ -171,7 +171,7 @@ def t_commands(eq, r):
                                               '-224,"Illegal parameter value"', '-104,"Data type error"', '-131,"Invalid suffix"')
     no = lambda why: f'-221,"Settings conflict; {why}"'
     r.w("*CLS;*RST")
-    eq("SYST:CAP?", "BATT,SEQ,RELAY,PROT,ARANGE,CV,CAL,PANEL,CLOCK,LAN,TRIG,LOGIC,RESTART,SUPPLY,FAULTLOG,DRIVER,STARTZERO,FILES,FACTORY,LIMITS,DIGIO,DIGLIST,SEQSTART,ATLIMIT,RSTAT,CURCAL,QZERO,UNZERO,WSGROUP,PACK,CHARGE1,NOTIFY")
+    eq("SYST:CAP?", "BATT,SEQ,RELAY,PROT,ARANGE,CV,CAL,PANEL,CLOCK,LAN,TRIG,LOGIC,RESTART,SUPPLY,FAULTLOG,DRIVER,STARTZERO,FILES,FACTORY,LIMITS,DIGIO,DIGLIST,SEQSTART,ATLIMIT,RSTAT,CURCAL,QZERO,UNZERO,WSGROUP,PACK,CHARGE1,NOTIFY,ZSWEEP,TRIGIN")
     eq("MMEM:CARD?" + E, '-113,"Undefined header"')
     # battery
     eq("SOUR:BATT:STAT ON" + E, no("set the curve first"))
@@ -239,7 +239,8 @@ def t_commands(eq, r):
     eq("SOUR:SEQ:ADD STEP,5,1.001,0,1,0" + E, RANGE)
     eq("VOLT:MAX MAX;MAX?;:CURR:MAX MAX;MAX?", "15.200000;3.300000")
     # range, mode
-    eq("CURR:RANG:MODE HARD;MODE?;MODE SOFT;MODE?", "HARD;SOFT")
+    eq("CURR:RANG:MODE SOFT;MODE?", "SOFT")
+    eq("CURR:RANG:PART?;PART NEW;PART?;PART OLD;PART?", "OLD;NEW;OLD")   # the gate resistors fitted
     eq("CURR:RANG:LOW 300uA;MID 0.03;LOW?;MID?;TIME?", "0.000300;0.030000;0.000012860")   # the second waits for the memory
     eq("SENS:CURR:RANG:LOW 0.0005" + E, RANGE)
     eq("OUTP:MODE?", "OFF")
@@ -271,6 +272,7 @@ def t_commands(eq, r):
         eq(f"SYST:COMM:LAN:{bad}" + E, e)
     eq("TRIG:PORT IN;PORT?;EDGE FALL;EDGE?;PULS 0.001,20us;PULS?;PORT OFF;PORT?", "IN;FALL;0.001000,0.000020;OFF")
     eq("*TRG" + E, NO)
+    eq("TRIG:ACT?;ACT SEQ;ACT?;ACT NONE;WHEN?;WHEN STEP;WHEN?;WHEN FAULT;WHEN?;WHEN BUS;EVEN?", "NONE;SEQ;BUS;STEP;FAUL;3,20,4000000000,7")
     eq("TRIG:PORT OUT;PORT?;*TRG" + E, "OUT;" + no("pulse still running"))
     eq("TRIG:PORT OFF" + E, NO)
     eq("TRIG:PULS 0.2,0.001" + E, RANGE)
@@ -606,7 +608,7 @@ def pc_held(con):
 def t_logic(ip):
     """the lines of one bus after the flags, on 5026 and /ws/stream; off = the frame as before"""
     r = Raw(ip)
-    check("SYST:CAP?", r.q("SYST:CAP?").endswith(",WSGROUP,PACK,CHARGE1,NOTIFY"))
+    check("SYST:CAP?", r.q("SYST:CAP?").endswith(",WSGROUP,PACK,CHARGE1,NOTIFY,ZSWEEP,TRIGIN"))
     check("DIG:LIST with the port off", r.q("DIG:ENAB OFF;LIST SPI;:SYST:ERR?") == '-365,"Port is off"')
     check("the app's port query", r.q("DIG:ENAB ON;ENAB?;LEV?;DIR?;OUTP?;LIST?") == "1;193;0;0;OFF")
     check("DIG:LIST", r.q("DIG:LIST SPI;LIST?;:SYST:ERR?") == 'SPI;0,"No error"')
@@ -1257,7 +1259,7 @@ def t_group(ip, name="stream5"):
         while at < len(m):
             magic, proto, hb, fb, sq, rn, first, cnt, fl, gap, ltot = struct.unpack("<IHHIIIIHHII", m[at:at + 36])
             f = bytes(m[at:at + fb])
-            if name == "stream6" and cnt and len(f) == fb: raw.append(f); f = unpack(f); magic = struct.unpack("<I", f[:4])[0]
+            if name == "stream6" and cnt and len(f) == fb: raw.append(f); hb -= 4; f = unpack(f); magic = struct.unpack("<I", f[:4])[0]
             good = magic == 0x31534150 and hb == 88 and len(f) == (88 + cnt * 3 if cnt else fb) and (seq is None or sq == seq + 1)
             if good and cnt:
                 c = memoryview(f[88:88 + cnt * 2]).cast("H")

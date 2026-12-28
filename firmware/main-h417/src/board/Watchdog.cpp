@@ -61,7 +61,7 @@ PA_COLD void runTest()
 
 PA_COLD void cmdWdt(uint8_t argc, char **argv)
 {
-    static const char *const kName[] = {"", "kick", "loop", "irq", "stream"};
+    static PA_COLD_DATA const char *const kName[] = {"", "kick", "loop", "irq", "stream"};
     if (argc < 2) {
         Watchdog::report();
         return;

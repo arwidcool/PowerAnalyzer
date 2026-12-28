@@ -14,7 +14,7 @@ extern "C" __attribute__((weak)) uint32_t conbatBootCount(void) { return 0u; }
 
 namespace {
 
-const char *kPhaseTag[] = { "CORE ", "POWER", "COMMS", "SENS ", "APP  ",
+PA_COLD_DATA const char *const kPhaseTag[] = { "CORE ", "POWER", "COMMS", "SENS ", "APP  ",
                             "FAULT", "SVC  " };
 
 uint8_t         *s_status;      /* retained, one byte per rung */
@@ -89,14 +89,14 @@ void applyVerdict(const Ladder::Step &s, Ladder::Status st)
 
 }  // namespace
 
-void Ladder::bindRetain(uint8_t *status, uint16_t *time01ms, uint8_t n)
+PA_COLD void Ladder::bindRetain(uint8_t *status, uint16_t *time01ms, uint8_t n)
 {
     s_status = status;
     s_time01 = time01ms;
     s_slots  = n;
 }
 
-uint8_t Ladder::indexOf(uint8_t rung)
+PA_COLD uint8_t Ladder::indexOf(uint8_t rung)
 {
     for (uint8_t i = 0; i < kStepCount; i++) {
         if (kSteps[i].rung == rung) {
@@ -106,13 +106,13 @@ uint8_t Ladder::indexOf(uint8_t rung)
     return kNoRung;
 }
 
-const char *Ladder::rungName(uint8_t rung)
+PA_COLD const char *Ladder::rungName(uint8_t rung)
 {
     const uint8_t i = indexOf(rung);
     return (i == kNoRung) ? "?" : kSteps[i].name;
 }
 
-const char *Ladder::statusName(Status s)
+PA_COLD const char *Ladder::statusName(Status s)
 {
     switch (s) {
         case OK:   return "OK";
@@ -125,7 +125,7 @@ const char *Ladder::statusName(Status s)
     }
 }
 
-Ladder::Status Ladder::status(uint8_t rung)
+PA_COLD Ladder::Status Ladder::status(uint8_t rung)
 {
     return (s_status && rung < s_slots) ? (Status)s_status[rung] : NOTRUN;
 }
@@ -251,7 +251,7 @@ Ladder::Status s_begin;   /* begin()'s status while the rung waits */
 
 }  // namespace
 
-void Ladder::start()
+PA_COLD void Ladder::start()
 {
     Debug::begin();
     s_verdict = Verdict::Ok;

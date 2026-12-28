@@ -10,6 +10,7 @@
 //                     u32 cp offset, u32 glyph offset, u32 data offset, u32 data bytes   (offsets from file start)
 //   cp: count x u16, ascending. glyph: count x 8 B = struct Fonts::Glyph. data: run-length tokens (Fonts.h).
 #include "FontPack.h"
+#include "pa_cold.h"
 
 #include <stddef.h>
 #include <string.h>
@@ -19,15 +20,8 @@
 
 namespace Fonts {
 
-// Unloaded: count 0, so a lookup finds nothing and no glyph is drawn. Names stay for logs.
-Font kXL     = {"xl", nullptr, nullptr, nullptr, 0u, 0u, 0u, 0u, 0u, 0u, 0u, {}};
-Font kValue  = {"value", nullptr, nullptr, nullptr, 0u, 0u, 0u, 0u, 0u, 0u, 0u, {}};
-Font kLabel  = {"label", nullptr, nullptr, nullptr, 0u, 0u, 0u, 0u, 0u, 0u, 0u, {}};
-Font kSmall  = {"small", nullptr, nullptr, nullptr, 0u, 0u, 0u, 0u, 0u, 0u, 0u, {}};
-Font kSmallT = {"small", nullptr, nullptr, nullptr, 0u, 0u, 0u, 0u, 0u, 0u, 1u, {}};
-Font kText   = {"label", nullptr, nullptr, nullptr, 0u, 0u, 0u, 0u, 0u, 0u, 0u, {}};
-Font kTiny   = {"tiny", nullptr, nullptr, nullptr, 0u, 0u, 0u, 0u, 0u, 0u, 0u, {}};
-Font kMono   = {"mono", nullptr, nullptr, nullptr, 0u, 0u, 0u, 0u, 0u, 0u, 0u, {}};
+// Unloaded: count 0, so a lookup finds nothing and no glyph is drawn. load() fills them, their names and kSmallT's tracking too.
+Font kXL, kValue, kLabel, kSmall, kSmallT, kText, kTiny, kMono;
 
 Font *const   kAll[]    = {&kXL, &kValue, &kLabel, &kSmall, &kTiny, &kMono};
 const uint8_t kAllCount = 6u;
@@ -106,7 +100,7 @@ bool entryOk(const uint8_t *buf, uint32_t n, const uint8_t *d)
 
 }  // namespace
 
-const char *statusName(Status s)
+PA_COLD const char *statusName(Status s)
 {
     switch (s) {
         case Status::None:        return "none";
@@ -164,6 +158,7 @@ Status load(const uint8_t *buf, uint32_t n)
             return Status::MissingFont;
         }
         Fonts::Font &f = *kBind[b].font;
+        f.name     = kBind[b].name;
         f.data     = buf + u32(hit + 24);
         f.glyph    = reinterpret_cast<const Fonts::Glyph *>(buf + u32(hit + 20));
         f.cp       = reinterpret_cast<const uint16_t *>(buf + u32(hit + 16));
@@ -183,9 +178,8 @@ Status load(const uint8_t *buf, uint32_t n)
             }
         }
     }
-    const uint8_t track = Fonts::kSmallT.track;   /* the alias keeps its own tracking */
     Fonts::kSmallT       = Fonts::kSmall;
-    Fonts::kSmallT.track = track;
+    Fonts::kSmallT.track = 1u;
     Fonts::kText         = Fonts::kLabel;
     Fonts::kText.track   = 0u;
     return Status::Ok;

@@ -22,10 +22,18 @@ uint16_t        s_w, s_h;
 char            s_fmt[8];
 char            s_hdr[64];
 uint8_t         s_hdrLen;
+
+#if defined(Core_V5F)
+/* CRC-32 four bits at a time: only a screenshot asks for it, 64 bytes instead of 1 KB */
+const uint32_t kCrc4[16] = {
+    0x00000000u, 0x1DB71064u, 0x3B6E20C8u, 0x26D930ACu, 0x76DC4190u, 0x6B6B51F4u, 0x4DB26158u, 0x5005713Cu,
+    0xEDB88320u, 0xF00F9344u, 0xD6D6A3E8u, 0xCB61B38Cu, 0x9B64C2B0u, 0x86D3D2D4u, 0xA00AE278u, 0xBDBDF21Cu,
+};
+#else
 uint32_t        s_table[256];
 bool            s_tableUp;
 
-SHOT_COLD LCD_CODE void table()
+LCD_CODE void table()
 {
     for (uint32_t i = 0; i < 256u; i++) {
         uint32_t c = i;
@@ -36,6 +44,7 @@ SHOT_COLD LCD_CODE void table()
     }
     s_tableUp = true;
 }
+#endif
 
 SHOT_COLD LCD_CODE char *dec(char *o, uint32_t v)
 {
@@ -57,12 +66,20 @@ namespace Shot {
 
 SHOT_COLD LCD_CODE uint32_t crc32(uint32_t crc, const uint8_t *p, uint32_t n)
 {
+#if !defined(Core_V5F)
     if (!s_tableUp) {
         table();
     }
+#endif
     crc = ~crc;
     for (uint32_t i = 0; i < n; i++) {
+#if defined(Core_V5F)
+        crc ^= p[i];
+        crc = kCrc4[crc & 15u] ^ (crc >> 4);
+        crc = kCrc4[crc & 15u] ^ (crc >> 4);
+#else
         crc = s_table[(crc ^ p[i]) & 0xFFu] ^ (crc >> 8);
+#endif
     }
     return ~crc;
 }
@@ -170,7 +187,7 @@ LCD_CODE void task()
     }
 }
 
-LCD_CODE void cancel()
+SHOT_COLD LCD_CODE void cancel()
 {
     if (s_st >= State::Header) {
         s_t.release();
@@ -181,13 +198,13 @@ LCD_CODE void cancel()
 LCD_CODE bool  active() { return s_st != State::Idle; }
 LCD_CODE State state() { return s_st; }
 
-LCD_CODE const char *stateName()
+SHOT_COLD LCD_CODE const char *stateName()
 {
     static const char *const kN[7] = {"idle", "crc", "claim", "header", "payload", "trailer", "drain"};
     return kN[(uint8_t)s_st];
 }
 
-LCD_CODE uint32_t sent() { return s_st == State::Payload ? s_pos : (s_st >= State::Trailer ? s_n : 0u); }
+SHOT_COLD LCD_CODE uint32_t sent() { return s_st == State::Payload ? s_pos : (s_st >= State::Trailer ? s_n : 0u); }
 LCD_CODE uint32_t crc() { return s_crc; }
 LCD_CODE uint32_t shots() { return s_shots; }
 

@@ -30,9 +30,9 @@ using WebStore::Op;
 using WebStore::Res;
 
 constexpr uint8_t kWho = WebStore::kFwWho;
-const char kFile[]  = "FW      PAF";
-const char kFlag[]  = "FWPANEL FLG";
-const char kPanel[] = CFG_PANEL_FILE_NAME;
+PA_COLD_DATA const char kFile[]  = "FW      PAF";
+PA_COLD_DATA const char kFlag[]  = "FWPANEL FLG";
+PA_COLD_DATA const char kPanel[] = CFG_PANEL_FILE_NAME;
 constexpr uint32_t kPage = BOOT_PAGE_BYTES, kChunk = BOOT_SECTOR;
 static_assert(CFG_WEB_IO_BYTES == BOOT_SECTOR, "one card piece is one flash sector");
 
@@ -297,7 +297,7 @@ PA_COLD bool jobMain()
     s_stage = Stage::Copy;
     s_what  = FwUpdate::kMain;
     s_pct   = 0u;
-    PT_WAIT(s_pt, s_p.quiet == nullptr || s_p.quiet(true));
+    PT_WAIT(s_pt, (s_p.quiet == nullptr || s_p.quiet(true)) && (s_p.still == nullptr || s_p.still()));
     ERASE(BOOT_STATE_ADDR);   /* first: a half written staging never counts */
     if (s_bad) {
         FAIL("Flash error. Nothing was changed.");
@@ -402,7 +402,7 @@ PA_COLD bool jobLoader()
     s_stage = Stage::Copy;
     s_what  = FwUpdate::kLoader;
     s_pct   = 0u;
-    PT_WAIT(s_pt, s_p.quiet == nullptr || s_p.quiet(true));
+    PT_WAIT(s_pt, (s_p.quiet == nullptr || s_p.quiet(true)) && (s_p.still == nullptr || s_p.still()));
     s_i     = (uint8_t)(part(FwFile::kLoader) - s_f.part);
     s_off   = 0u;
     s_crc   = PanelCrc::kInit;
@@ -563,6 +563,7 @@ PA_COLD bool jobStart()   /* once the card is there or is not */
             if (const char *no = s_p.unwell()) {
                 FAIL(no);   /* not confirmed: two more starts, then the loader puts the old one back */
             }
+            PT_WAIT(s_pt, s_p.still == nullptr || s_p.still());
             if (!addLog(FwState::kGood)) {
                 FAIL("Flash error. Restart to try again.");
             }   /* still Trial: a panel update may follow */
@@ -640,7 +641,7 @@ PA_COLD void ended()
     s_asked = 0u;
 }
 
-const char *const kStage[] = {"idle", "check", "ready", "copy", "restart", "trial", "panel", "done", "failed"};
+PA_COLD_DATA const char *const kStage[] = {"idle", "check", "ready", "copy", "restart", "trial", "panel", "done", "failed"};
 PA_COLD const char *whatText() { return s_what == FwUpdate::kPanel ? "panel" : s_what == FwUpdate::kLoader ? "loader" : "main"; }
 
 }  // namespace
@@ -657,11 +658,9 @@ PA_COLD void begin(const Port &p)
     run(Job::Start);
 }
 
-void task()
+/* Only while an update runs. */
+PA_COLD_SEC static void work()
 {
-    if (s_job == Job::None) {
-        return;
-    }
     if (P() == nullptr) {   /* the display core is not up yet, or gone */
         if (s_job == Job::Start && s_p.ms() - s_t0 < CFG_FW_WELL_MS) {
             return;
@@ -675,6 +674,13 @@ void task()
         if (s_p.quiet != nullptr) {
             (void)s_p.quiet(false);
         }
+    }
+}
+
+void task()
+{
+    if (s_job != Job::None) {
+        work();
     }
 }
 
@@ -706,6 +712,9 @@ PA_COLD const char *start(uint8_t what)
     if ((what & (kMain | kLoader)) != 0u && !s_p.dual) {
         return "Flash too small.";
     }
+    if (s_p.clear != nullptr) {
+        s_p.clear();
+    }
     if (const char *no = s_p.blocked()) {
         return no;
     }
@@ -730,6 +739,9 @@ PA_COLD const char *back()
     }
     if (before() == nullptr) {
         return "No earlier firmware.";
+    }
+    if (s_p.clear != nullptr) {
+        s_p.clear();
     }
     if (const char *no = s_p.blocked()) {
         return no;

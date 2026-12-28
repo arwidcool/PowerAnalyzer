@@ -140,13 +140,16 @@ int32_t s_zLineAz;
 /* The same for MID and HIGH: with the LDO on the last sweep's level holds, on the auto-zero it was measured with. After a
  * restart the first auto-zero left MID 10.8 uA off [V] 26.802 */
 int32_t s_lvAz[3];                      /* nA */
+/* HIGH before any sweep since power-on: there is no level, so its first auto-zero counts, 27 uA rms. It was cancelled with the LDO on,
+ * and HIGH read 0.1 mA too much until the output had been off for a whole sweep [V] 26.1054. MID: its table is closer than that zero. */
+bool    s_noLevel;
 int32_t azNa(uint8_t r) { return r == 2u ? s_az[2] * 1000 : s_az[r]; }
 /* All of a range's zero that the sweep found, nA x 256, whatever the auto-zero is */
-int32_t level(uint8_t r) { return s_zlive[r] + (r == 0u ? s_zLine.a + s_zLineAz * 256 : s_lvAz[r] * 256); }
+int32_t level(uint8_t r) { return s_zlive[r] + (r == 0u ? s_zLine.a + s_zLineAz * 256 : (r == 2u && s_noLevel ? azNa(r) : s_lvAz[r]) * 256); }
 
 int32_t zeroLiveNa(uint8_t r, uint32_t mv)
 {
-    const int32_t sw = !SourceEnable::cosOn() ? 0 : r == 0u ? ZeroLine::at(s_zLine, mv) + s_zLineAz - s_az[0] : s_lvAz[r] - azNa(r);
+    const int32_t sw = !SourceEnable::cosOn() ? 0 : r == 0u ? ZeroLine::at(s_zLine, mv) + s_zLineAz - s_az[0] : r == 2u && s_noLevel ? 0 : s_lvAz[r] - azNa(r);
     return s_zlive[r] / 256 + Cal::ownNa(r) + sw;
 }
 bool        s_ctOn;                         /* derived */
@@ -226,6 +229,7 @@ int32_t  s_zlRef;            /* LOW current when last settled, nA */
 bool     s_zlRefOk;
 uint32_t s_zlUv;             /* OUT+, smoothed over the 1 ms steps */
 uint16_t s_zlQuiet;          /* settled LOW steps in a row */
+int32_t  s_zlPast;           /* steps in a row over (+) or under (-) the flip */
 int32_t  s_zlD;              /* last in-band change against the reference, nA */
 uint16_t s_zlFlips;          /* flips read, for 'cal show zl' */
 uint32_t s_zlSeen[3];        /* steps seen, in LOW, settled: for 'cal show zl' */
@@ -254,6 +258,14 @@ void zlJumpSeeIn(int32_t na, uint32_t uv, bool low)
     s_zlSeen[1] += low ? 1u : 0u;
     s_zlUv = s_zlUv == 0u ? uv : (uint32_t)((int32_t)s_zlUv + (((int32_t)uv - (int32_t)s_zlUv) >> CFG_CAL_ZL_UV_SMOOTH));
     const uint32_t du = uv > s_zlUv ? uv - s_zlUv : s_zlUv - uv;   /* 1 ms means near 3.3 V scatter more than 0.5 mV */
+    /* Past the flip for a while, in any range: the side is known. A start to 3.3 V came to rest in the band with the side of 0 V, 41 uA too much
+     * for 40 ms. Not at once: 3.2 to 3.29 V overshoots for some ms and the INA does not follow [V] 26.1039 */
+    const int32_t past = uv >= a1 + CFG_CAL_ZL_PAST_UP_UV ? 1 : uv + CFG_CAL_ZL_PAST_DOWN_UV < a0 ? -1 : 0;
+    s_zlPast = past == 0 || (past > 0) != (s_zlPast > 0) ? past : s_zlPast + past;
+    if (s_zlPast >= CFG_CAL_ZL_PAST_STEPS || s_zlPast <= -CFG_CAL_ZL_PAST_STEPS) {
+        s_zlPast = past * CFG_CAL_ZL_PAST_STEPS;
+        s_zlHi   = past > 0;
+    }
     if (!low || du > CFG_CAL_ZL_STILL_UV) {
         s_zlQuiet = 0u;   /* moving or out of LOW: an overshoot alone does not say which side the INA took */
         return;
@@ -509,9 +521,9 @@ int32_t rawCur(uint8_t r, uint32_t uv)
     }
 }
 
-const char *const kRng[3]  = {"low", "mid", "high"};
+PA_COLD_DATA const char *const kRng[3]  = {"low", "mid", "high"};
 const char *const kAds[4]  = {"ads0", "ads1", "ads2", "ads3"};
-const char *const kState[] = {"?", "ok", "one copy", "blank", "BAD CRC", "I/O FAIL"};
+PA_COLD_DATA const char *const kState[] = {"?", "ok", "one copy", "blank", "BAD CRC", "I/O FAIL"};
 
 /* "12.345678" or "-0.5" -> 12345678 or -500000: six decimals, no float */
 bool parseMicro(const char *s, int32_t &out)
@@ -624,7 +636,7 @@ bool azQuiet() { return !SourceEnable::cosOn() && !SourceEnable::lmrOn() && !Rel
 
 PA_COLD bool azTooFar(uint8_t r, int32_t v)
 {
-    static constexpr int32_t kMax[3] = {CFG_CAL_AZ_LOW_NA, CFG_CAL_AZ_MID_NA, CFG_CAL_AZ_HIGH_UA};
+    static PA_COLD_DATA constexpr int32_t kMax[3] = {CFG_CAL_AZ_LOW_NA, CFG_CAL_AZ_MID_NA, CFG_CAL_AZ_HIGH_UA};
     if (v <= kMax[r] && v >= -kMax[r]) {
         return false;
     }
@@ -1646,7 +1658,7 @@ int32_t outUvOf(uint32_t code, int32_t lawUv)
 
 bool tapKnown() { return s_atOn; }
 
-int32_t tapUv(uint8_t ch, int32_t outUv)
+PA_COLD int32_t tapUv(uint8_t ch, int32_t outUv)
 {
     const Lin l = {s_at.of.dg, s_at.of.o * 8};
     int32_t   v = lin(l, outUv);
@@ -1659,7 +1671,7 @@ int32_t tapUv(uint8_t ch, int32_t outUv)
 int32_t ldoUv(int32_t pinUv) { return lin(s_d.ldo, pinUv); }
 int32_t fastFixUv(uint32_t outUv) { return s_ltOn ? CalMath::codeTab(s_lt.uv, CFG_ATAB_N, CFG_ATAB_SHIFT, outUv) : 0; }
 const int16_t *capNf() { return s_ctOn ? s_ct.nf : nullptr; }
-int32_t adsUv(uint8_t ch, int32_t pinUv) { return lin(s_d.ads[ch & 3u], pinUv); }
+PA_COLD int32_t adsUv(uint8_t ch, int32_t pinUv) { return lin(s_d.ads[ch & 3u], pinUv); }
 
 uint32_t isetReqUa(uint32_t wantUa) { return CalMath::isetReq(kIsetUa, s_d.iset, s_isetG, wantUa); }
 
@@ -1735,7 +1747,7 @@ PA_COLD void autoZero(bool quick, bool user)
 bool zeroing() { return s_azSt != Az::Off; }
 bool zeroAsked() { return s_azUser; }
 bool zeroFirst() { return s_azFirstMs != 0u; }
-const char *zeroWhy() { return s_azWhy; }
+PA_COLD const char *zeroWhy() { return s_azWhy; }
 bool refOn() { return s_refOn && Relay::k1Closed(); }
 int32_t refNa() { return refOn() ? s_ref : 0; }
 int32_t ownNa(uint8_t r) { return refOn() ? s_own[r] : 0; }
@@ -1790,7 +1802,7 @@ PA_COLD void zeroFine(const int32_t (&mid)[CFG_ZFINE_N], const int32_t (&high)[C
     s_zfg[2u * CFG_ZFINE_N + 1u] = 1;
 }
 
-int32_t levelNa(uint8_t r) { return level(r) / 256; }
+PA_COLD int32_t levelNa(uint8_t r) { return level(r) / 256; }
 
 PA_COLD void zeroTable(uint8_t r, uint16_t k, int32_t na)
 {
@@ -1802,25 +1814,26 @@ PA_COLD void zeroTable(uint8_t r, uint16_t k, int32_t na)
     s_unsaved       = true;
 }
 
-uint16_t zeroPoints(const uint16_t *&mv)
+PA_COLD uint16_t zeroPoints(const uint16_t *&mv)
 {
     mv = s_d.zlV;
     return s_d.zlN > CFG_CAL_ZL_MAX ? 0u : s_d.zlN;
 }
 
-bool saveBusy() { return s_cap.on || Store::busy(); }
+PA_COLD bool saveBusy() { return s_cap.on || Store::busy(); }
 
 /* What MID or HIGH still misses by the sweep, relay open */
 PA_COLD void zeroWide(uint8_t r, int32_t na)
 {
-    s_zlive[r] += (na + s_lvAz[r] - azNa(r)) * 256;
+    s_zlive[r] += (na + (r == 2u && s_noLevel ? 0 : s_lvAz[r] - azNa(r))) * 256;
     s_lvAz[r] = azNa(r);
+    s_noLevel = s_noLevel && r != 2u;
     if (s_zlKeep != nullptr) {
         s_zlKeep[r] = level(r);
     }
 }
 
-int32_t zeroLineNa(uint32_t mv) { return zeroLiveNa(Low, mv); }
+PA_COLD int32_t zeroLineNa(uint32_t mv) { return zeroLiveNa(Low, mv); }
 
 /* l: all the zero misses, the line in use included. n over 1: the mean of n lines, l is the last of them. */
 PA_COLD void zeroLineSet(const ZeroLine::Line &l, uint8_t n)
@@ -1899,6 +1912,7 @@ PA_COLD Ladder::Status begin()
         s_zfg     = Retain::zfine();
         s_zlKeep  = Retain::zlive();
         s_zlKeepN = Retain::zliveN();
+        s_noLevel = s_zlKeep[2] == 0;
         for (uint8_t r = 0u; r < 3u; r++) {
             s_zlive[r] = s_zlKeep[r];
             s_zlN[r]   = s_zlKeepN[r] > CFG_ZLIVE_FAST_N ? CFG_ZLIVE_FAST_N : s_zlKeepN[r];

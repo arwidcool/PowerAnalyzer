@@ -44,12 +44,13 @@ struct Tcb {
     uint8_t  dup, tries, kaN;
     bool     finQ, ackNow, rttOn, timerOn, inRec, peerFin;
     bool     quick;                      /* a stream: NET_RTO_QUICK_MS */
+    uint8_t  nif;                        /* 0 Ethernet, 1 the USB cable */
     uint8_t  ws;                         /* the peer's window scale, RFC 7323; kNoWs = none, no window over 64 KB. Ours is 0 */
     uint32_t movedAt;                    /* a stream: when una last moved, or data went out with nothing on its way */
     bool     again;                      /* the first unacknowledged segment goes out again next tcpOut */
 };
 
-Net::Driver s_d;
+Net::Driver s_d, s_u;    /* Ethernet; the USB cable, board/Usb */
 Net::Id     s_id;
 Net::Stats  s_st;
 uint32_t    s_quiet;   /* quietTake() */
@@ -67,7 +68,7 @@ struct Syn {
     uint32_t ip, seq, at;   /* at: when it was last sent */
     uint16_t pport, mss, wnd;
     uint8_t  mac[6];
-    uint8_t  ws;
+    uint8_t  ws, nif;
 };
 Syn     s_syn[NET_HELD_SYN];   /* oldest first */
 uint8_t s_synN;
@@ -84,6 +85,13 @@ uint8_t  s_llN;
 uint8_t  s_annN;      /* gratuitous ARP and mDNS announcements left */
 uint32_t s_annAt;
 
+/* The USB cable is a network of two: we are NET_USB_IP and hand the PC the next address. */
+uint8_t  s_if;        /* where the frame in hand came from, or goes to: 0 Ethernet, 1 USB */
+bool     s_usb;
+uint8_t  s_usbMac[6];
+uint8_t  s_usbAnnN;
+uint32_t s_usbAnnAt;
+
 inline uint16_t g16(const uint8_t *p) { return (uint16_t)((p[0] << 8) | p[1]); }
 inline uint32_t g32(const uint8_t *p)
 {
@@ -95,6 +103,11 @@ inline bool lt(uint32_t a, uint32_t b) { return (int32_t)(a - b) < 0; }
 inline bool le(uint32_t a, uint32_t b) { return (int32_t)(a - b) <= 0; }
 inline uint32_t umin(uint32_t a, uint32_t b) { return a < b ? a : b; }
 inline bool due(uint32_t at) { return (int32_t)(s_d.ms() - at) >= 0; }
+
+inline uint32_t       myIp() { return s_if ? NET_USB_IP : s_ip; }
+inline const uint8_t *myMac() { return s_if ? s_usbMac : s_id.mac; }
+inline uint8_t       *txBuf() { return s_if ? s_u.txBuf() : s_d.txBuf(); }
+inline bool           up(uint8_t nif) { return nif ? s_usb : s_link && s_ip != 0u; }
 
 /* ones' complement sum of big-endian words; at most 1500 bytes, so 32 bits hold it */
 uint32_t sum(const uint8_t *p, uint32_t n, uint32_t s)
@@ -121,7 +134,7 @@ uint32_t pseudo(uint32_t src, uint32_t dst, uint8_t proto, uint16_t n)
 void ethHdr(uint8_t *f, const uint8_t *dst, uint16_t type)
 {
     memcpy(f, dst, 6);
-    memcpy(f + 6, s_id.mac, 6);
+    memcpy(f + 6, myMac(), 6);
     p16(f + 12, type);
 }
 
@@ -142,7 +155,8 @@ void ipSend(uint8_t *f, const uint8_t *dmac, uint32_t src, uint32_t dst, uint8_t
     p32(h + 12, src);
     p32(h + 16, dst);
     p16(p + csumOff, 0u);
-    if (!s_d.hwCsum) {
+    const Net::Driver &d = s_if ? s_u : s_d;
+    if (!d.hwCsum) {
         p16(h + 10, fold(sum(h, kIpH, 0u)));
         uint16_t c = fold(sum(p, n, proto == kIcmp ? 0u : pseudo(src, dst, proto, n)));
         if (proto == kUdp && c == 0u) {
@@ -151,7 +165,7 @@ void ipSend(uint8_t *f, const uint8_t *dmac, uint32_t src, uint32_t dst, uint8_t
         p16(p + csumOff, c);
     }
     s_st.tx++;
-    s_d.txSend((uint16_t)(kEthH + kIpH + n));
+    d.txSend((uint16_t)(kEthH + kIpH + n));
 }
 
 void udpSend(uint8_t *f, const uint8_t *dmac, uint32_t src, uint32_t dst, uint16_t sp, uint16_t dp, uint16_t n, uint8_t ttl)
@@ -167,7 +181,7 @@ void udpSend(uint8_t *f, const uint8_t *dmac, uint32_t src, uint32_t dst, uint16
 
 PA_COLD bool arpSend(uint16_t op, const uint8_t *dmac, const uint8_t *tha, uint32_t spa, uint32_t tpa)
 {
-    uint8_t *f = s_d.txBuf();
+    uint8_t *f = txBuf();
     if (!f) {
         return false;
     }
@@ -178,13 +192,13 @@ PA_COLD bool arpSend(uint16_t op, const uint8_t *dmac, const uint8_t *tha, uint3
     a[4] = 6u;
     a[5] = 4u;
     p16(a + 6, op);
-    memcpy(a + 8, s_id.mac, 6);
+    memcpy(a + 8, myMac(), 6);
     p32(a + 14, spa);
     memcpy(a + 18, tha, 6);
     p32(a + 24, tpa);
     memset(a + 28, 0, 18);   /* to the 60-byte minimum */
     s_st.tx++;
-    s_d.txSend(60u);
+    (s_if ? s_u : s_d).txSend(60u);
     return true;
 }
 
@@ -202,15 +216,15 @@ PA_COLD void arpIn(const uint8_t *f, uint16_t n)
 {
     const uint8_t *a = f + kEthH;
     if (n < kEthH + 28u || g16(a) != 1u || g16(a + 2) != kEthIp || a[4] != 6u || a[5] != 4u ||
-        memcmp(a + 8, s_id.mac, 6) == 0) {
+        memcmp(a + 8, myMac(), 6) == 0) {
         return;
     }
     const uint32_t spa = g32(a + 14), tpa = g32(a + 24);
-    if (s_ll == Ll::Probe && (spa == s_llIp || (spa == 0u && tpa == s_llIp))) {
+    if (s_if == 0u && s_ll == Ll::Probe && (spa == s_llIp || (spa == 0u && tpa == s_llIp))) {
         llNext();   /* someone has it, or wants it too */
         return;
     }
-    if (s_ip != 0u && spa == s_ip) {   /* someone else uses our address */
+    if (s_if == 0u && s_ip != 0u && spa == s_ip) {   /* someone else uses our address */
         if (s_kind == Net::Addr::LinkLocal) {
             s_ip   = 0u;
             s_kind = Net::Addr::None;
@@ -218,19 +232,19 @@ PA_COLD void arpIn(const uint8_t *f, uint16_t n)
         }
         return;
     }
-    if (s_ip != 0u && tpa == s_ip && g16(a + 6) == 1u) {
-        (void)arpSend(2u, a + 8, a + 8, s_ip, spa);   /* no buffer: the peer asks again */
+    if (up(s_if) && tpa == myIp() && g16(a + 6) == 1u) {
+        (void)arpSend(2u, a + 8, a + 8, tpa, spa);   /* no buffer: the peer asks again */
     }
 }
 
 /* ------------------------------------------------------------------ addresses */
 
-void resetAll();
+void resetAll(uint8_t nif);
 
 PA_COLD void setIp(uint32_t ip, uint32_t mask, Net::Addr kind)
 {
     if (ip != s_ip) {
-        resetAll();   /* connections belong to the old address */
+        resetAll(0u);   /* connections belong to the old address */
     }
     s_ip    = ip;
     s_mask  = mask;
@@ -241,7 +255,7 @@ PA_COLD void setIp(uint32_t ip, uint32_t mask, Net::Addr kind)
 
 PA_COLD bool dhcpSend(uint8_t type)
 {
-    uint8_t *f = s_d.txBuf();
+    uint8_t *f = txBuf();
     if (!f) {
         return false;
     }
@@ -517,7 +531,7 @@ PA_HOT __attribute__((noinline)) bool same(const char *q, const char *inst, cons
 /* an answer to a name question, seconds apart */
 PA_COLD bool mdnsSend(const uint8_t *dmac, uint32_t dip, uint16_t dport, uint16_t id, const uint8_t *q, uint16_t qn)
 {
-    uint8_t *f = s_d.txBuf();
+    uint8_t *f = txBuf();
     if (!f) {
         return false;
     }
@@ -536,7 +550,7 @@ PA_COLD bool mdnsSend(const uint8_t *dmac, uint32_t dip, uint16_t dport, uint16_
     w.name(nullptr, s_id.host);
     w.rr(kA, flush, ttl);
     w.w(4u);
-    w.d(s_ip);
+    w.d(myIp());
     for (uint8_t i = 0; i < s_id.svcN; i++) {
         const Net::Service &s = s_id.svc[i];
         w.name(nullptr, NET_DNSSD);
@@ -565,14 +579,14 @@ PA_COLD bool mdnsSend(const uint8_t *dmac, uint32_t dip, uint16_t dport, uint16_
         w.shut(l);
     }
     if (w.ok) {   /* always, with our records: the network test counts them */
-        udpSend(f, dmac, s_ip, dip, 5353u, dport, (uint16_t)(w.p - m), 255u);
+        udpSend(f, dmac, myIp(), dip, 5353u, dport, (uint16_t)(w.p - m), 255u);
     }
     return true;
 }
 
 PA_COLD void mdnsIn(const uint8_t *eth, uint32_t src, uint16_t sport, const uint8_t *m, uint16_t n)
 {
-    if (n < 12u || s_ip == 0u || (m[2] & 0xF8u) != 0u) {
+    if (n < 12u || !up(s_if) || (m[2] & 0xF8u) != 0u) {
         return;   /* an answer, or another opcode */
     }
     char     q[128];
@@ -617,7 +631,8 @@ void freeT(Tcb &t)
 /* One segment: n bytes of the send ring from seq. false = no frame buffer. */
 bool seg(Tcb &t, uint32_t seq, uint32_t n, uint8_t flags, bool mssOpt = false)
 {
-    uint8_t *f = s_d.txBuf();
+    s_if       = t.nif;
+    uint8_t *f = txBuf();
     if (!f) {
         return false;
     }
@@ -645,7 +660,7 @@ bool seg(Tcb &t, uint32_t seq, uint32_t n, uint8_t flags, bool mssOpt = false)
     }
     t.advEnd = t.rcv + w;
     t.ackNow = false;
-    ipSend(f, t.pmac, s_ip, t.pip, kTcp, (uint16_t)(hl + n), 16u, 64u);
+    ipSend(f, t.pmac, myIp(), t.pip, kTcp, (uint16_t)(hl + n), 16u, 64u);
     return true;
 }
 
@@ -655,7 +670,7 @@ PA_COLD void rstFor(const uint8_t *f, uint32_t src, const uint8_t *h, uint32_t l
     if (h[13] & kRst) {
         return;
     }
-    uint8_t *o = s_d.txBuf();
+    uint8_t *o = txBuf();
     if (!o) {
         return;
     }
@@ -672,7 +687,7 @@ PA_COLD void rstFor(const uint8_t *f, uint32_t src, const uint8_t *h, uint32_t l
     }
     r[12] = 0x50u;
     s_st.refused++;
-    ipSend(o, f + 6, s_ip, src, kTcp, 20u, 16u, 64u);
+    ipSend(o, f + 6, myIp(), src, kTcp, 20u, 16u, 64u);
 }
 
 PA_COLD void drop(Tcb &t, bool rst)
@@ -687,11 +702,13 @@ PA_COLD void drop(Tcb &t, bool rst)
     freeT(t);
 }
 
-PA_COLD void resetAll()
+PA_COLD void resetAll(uint8_t nif)
 {
     s_synN = 0u;
     for (Tcb &t : s_t) {
-        drop(t, s_link && s_ip != 0u);
+        if (t.nif == nif) {
+            drop(t, up(nif));
+        }
     }
 }
 
@@ -749,7 +766,7 @@ PA_COLD Syn readSyn(const uint8_t *f, uint32_t src, const uint8_t *h, uint16_t h
         }
         i = (uint16_t)(i + h[i + 1u]);
     }
-    Syn y{src, g32(h + 4), s_d.ms(), g16(h), mss, g16(h + 14), {}, ws};
+    Syn y{src, g32(h + 4), s_d.ms(), g16(h), mss, g16(h + 14), {}, ws, s_if};
     memcpy(y.mac, f + 6, 6);
     return y;
 }
@@ -765,6 +782,7 @@ PA_COLD void synIn(Tcb &t, const Syn &y)
     t.rxN    = rxN;
     t.txN    = txN;
     t.port   = port;
+    t.nif    = y.nif;
     t.serial = serial + 1u;
     t.pport  = y.pport;
     t.pip    = y.ip;
@@ -779,6 +797,7 @@ PA_COLD void synIn(Tcb &t, const Syn &y)
     t.ws    = y.ws;
     t.wl1   = t.irs;
     t.cwnd  = 4u * t.mss;
+    t.recover = t.iss;
     t.ssthr = 0xFFFFu;
     t.rto   = NET_RTO_FIRST_MS;
     t.st    = Ts::SynRcvd;
@@ -903,6 +922,9 @@ void ackIn(Tcb &t, uint32_t seq, uint32_t ack, uint32_t wnd, bool pure)
              * send ring stops nothing: no reader has to tell us of it, so a larger one is a duplicate too */
             if (t.inRec) {
                 t.cwnd += t.mss;
+            } else if (!lt(t.recover, t.una)) {
+                /* Sent again already up to 'recover': the peer had some of it and says so with these. Taken for a new loss, all of it
+                 * went out again, and so on for good after one pause of the PC (RFC 6582, 3.2) [V] 12-28 */
             } else if (++t.dup == 3u) {
                 s_st.fast++;
                 t.ssthr   = halfFlight(t);
@@ -935,9 +957,10 @@ void ackIn(Tcb &t, uint32_t seq, uint32_t ack, uint32_t wnd, bool pure)
     if (t.inRec) {
         if (lt(ack, t.recover) && t.quick && NET_GO_BACK) {   /* a second hole: all of it again at once. One hole a round trip took 80 ms
                                                                * for a group of damaged packets, the unit holds 40 [V] 26.746 */
-            t.inRec = t.again = false;
-            t.nxt   = t.una;
-            t.cwnd  = NET_QUICK_WND;
+            t.inRec   = t.again = false;
+            t.recover = t.max;
+            t.nxt     = t.una;
+            t.cwnd    = NET_QUICK_WND;
         } else if (lt(ack, t.recover)) {   /* partial: the next hole */
             t.again = true;
             t.cwnd = t.cwnd > acked ? t.cwnd - acked + t.mss : t.mss;
@@ -949,6 +972,9 @@ void ackIn(Tcb &t, uint32_t seq, uint32_t ack, uint32_t wnd, bool pure)
         t.cwnd += t.quick ? acked : umin(acked, t.mss);
     } else {
         t.cwnd += (uint32_t)t.mss * t.mss / t.cwnd + 1u;
+    }
+    if (!t.inRec && lt(t.recover, t.una)) {
+        t.recover = t.una - 1u;   /* follows, or it looks ahead again after 2 GB */
     }
     t.cwnd = umin(t.cwnd, 0x20000u);
     if (t.max == t.una) {
@@ -1017,7 +1043,7 @@ void tcpIn(const uint8_t *f, uint32_t src, const uint8_t *h, uint16_t n)
 
     Tcb *c = nullptr;
     for (Tcb &t : s_t) {
-        if (t.st != Ts::Free && t.port == dp && t.pport == sp && t.pip == src) {
+        if (t.st != Ts::Free && t.port == dp && t.pport == sp && t.pip == src && t.nif == s_if) {
             c = &t;
         }
     }
@@ -1158,6 +1184,7 @@ PA_COLD bool timeout(Tcb &t)
         t.nxt   = t.una;
         t.inRec = t.again = false;
         t.dup   = 0u;
+        t.recover = t.max;
     }
     return true;
 }
@@ -1247,6 +1274,59 @@ void tcpOut(Tcb &t)
 
 /* ------------------------------------------------------------------ IP in */
 
+/* The USB cable: the PC asks for an address and gets the one after ours. No gateway and no name server in the answer: the PC keeps
+ * its way to the internet. */
+PA_COLD void dhcpServe(const uint8_t *b, uint16_t n)
+{
+    if (n < 244u || b[0] != 1u || g32(b + 236) != 0x63825363u) {
+        return;
+    }
+    uint8_t  type = 0u;
+    uint32_t want = g32(b + 12), srv = NET_USB_IP;
+    for (const uint8_t *o = b + 240, *e = b + n; o < e && *o != 255u;) {
+        if (*o == 0u) {
+            o++;
+            continue;
+        }
+        if (o + 2 > e || o + 2 + o[1] > e) {
+            return;
+        }
+        type = o[0] == 53u && o[1] ? o[2] : type;
+        want = o[0] == 50u && o[1] == 4u ? g32(o + 2) : want;
+        srv  = o[0] == 54u && o[1] == 4u ? g32(o + 2) : srv;
+        o += 2 + o[1];
+    }
+    if ((type != 1u && type != 3u && type != 8u) || srv != NET_USB_IP) {
+        return;
+    }
+    const uint8_t  ans = type == 1u ? 2u : type == 3u && want != NET_USB_IP + 1u ? 6u : 5u;   /* offer; no; yes */
+    uint8_t *const f   = txBuf();
+    if (!f) {
+        return;   /* the PC asks again */
+    }
+    uint8_t *r = f + kEthH + kIpH + kUdpH;
+    memset(r, 0, 300);
+    r[0] = 2u;
+    r[1] = 1u;
+    r[2] = 6u;
+    memcpy(r + 4, b + 4, 4);
+    memcpy(r + 10, b + 10, 2);
+    memcpy(r + 28, b + 28, 16);
+    if (ans != 6u && type != 8u) {
+        p32(r + 16, NET_USB_IP + 1u);
+    }
+    p32(r + 236, 0x63825363u);
+    uint8_t *o = r + 240;
+    *o++ = 53u; *o++ = 1u; *o++ = ans;
+    *o++ = 54u; *o++ = 4u; p32(o, NET_USB_IP); o += 4;
+    if (ans != 6u) {
+        *o++ = 51u; *o++ = 4u; p32(o, NET_USB_LEASE_S); o += 4;
+        *o++ = 1u; *o++ = 4u; p32(o, NET_USB_MASK); o += 4;
+    }
+    *o = 255u;
+    udpSend(f, kMacBcast, NET_USB_IP, kBcast, 67u, 68u, 300u, 64u);
+}
+
 /* DHCP and names; the rest of the LAN's broadcasts end here too */
 PA_COLD void udpIn(const uint8_t *f, uint32_t src, uint32_t dst, const uint8_t *p, uint16_t pn, bool mine)
 {
@@ -1255,7 +1335,9 @@ PA_COLD void udpIn(const uint8_t *f, uint32_t src, uint32_t dst, const uint8_t *
         s_st.rxBad++;
         return;
     }
-    if (dp == 68u && s_dh != Dh::Off) {
+    if (s_if != 0u && dp == 67u) {
+        dhcpServe(p + kUdpH, (uint16_t)(ul - kUdpH));
+    } else if (s_if == 0u && dp == 68u && s_dh != Dh::Off) {
         dhcpIn(p + kUdpH, (uint16_t)(ul - kUdpH));
     } else if (dp == 5353u && (dst == kMdnsIp || mine)) {
         mdnsIn(f, src, g16(p), p + kUdpH, (uint16_t)(ul - kUdpH));
@@ -1264,12 +1346,12 @@ PA_COLD void udpIn(const uint8_t *f, uint32_t src, uint32_t dst, const uint8_t *
 
 PA_COLD void pingIn(const uint8_t *f, uint32_t src, const uint8_t *p, uint16_t pn)
 {
-    uint8_t *o = s_d.txBuf();
+    uint8_t *o = txBuf();
     if (o) {
         uint8_t *q = o + kEthH + kIpH;
         memcpy(q, p, pn);
         q[0] = 0u;
-        ipSend(o, f + 6, s_ip, src, kIcmp, pn, 2u, 64u);
+        ipSend(o, f + 6, myIp(), src, kIcmp, pn, 2u, 64u);
     }
 }
 
@@ -1291,7 +1373,7 @@ void ipIn(const uint8_t *f, uint16_t n)
     const uint32_t src = g32(h + 12), dst = g32(h + 16);
     const uint8_t *p = h + hl;
     const uint16_t pn = (uint16_t)(tot - hl);
-    const bool     mine = s_ip != 0u && dst == s_ip;
+    const bool     mine = up(s_if) && dst == myIp();
     switch (h[9]) {
     case kTcp:
         if (mine && src != 0u && src != kBcast) {
@@ -1332,7 +1414,37 @@ PA_COLD void begin(const Driver &drv, const Id &id)
     s_kind = Addr::None;
     s_dh   = Dh::Off;
     s_ll   = Ll::Off;
+    memcpy(s_usbMac, id.mac, 6);
+    s_usbMac[0] = (uint8_t)((s_usbMac[0] & 0xFCu) | 2u);   /* locally administered */
 }
+
+PA_COLD void usbDriver(const Driver &drv) { s_u = drv; }
+
+PA_COLD void usbPcMac(uint8_t *mac)
+{
+    memcpy(mac, s_usbMac, 6);
+    mac[5] ^= 1u;
+}
+
+static uint8_t s_usbKind;
+
+PA_COLD void usb(bool on, uint8_t kind)
+{
+    s_usbKind = kind;
+    if (on == s_usb || s_d.ms == nullptr) {   /* no stack without the Ethernet rung */
+        return;
+    }
+    s_usb = on;
+    s_if  = 1u;
+    if (!on) {
+        resetAll(1u);
+    }
+    s_usbAnnN  = 3u;
+    s_usbAnnAt = s_d.ms() + NET_ANNOUNCE_MS;
+}
+
+bool usbUp() { return s_usb; }
+PA_COLD uint8_t usbKind() { return s_usb ? s_usbKind : 0u; }
 
 PA_COLD void bind(Slot s, uint16_t port, uint8_t *rx, uint32_t rxBytes, uint8_t *tx, uint32_t txBytes)
 {
@@ -1379,11 +1491,12 @@ PA_COLD void setStatic(uint32_t ip, uint32_t mask)
     }
 }
 
-void input(const uint8_t *f, uint16_t n)
+void input(const uint8_t *f, uint16_t n, uint8_t nif)
 {
     if (n < kEthH + 20u) {
         return;
     }
+    s_if = nif;
     s_st.rx++;
     switch (g16(f + 12)) {
     case kEthIp:  ipIn(f, n); break;
@@ -1392,28 +1505,32 @@ void input(const uint8_t *f, uint16_t n)
     }
 }
 
-PA_COLD static void announce()
+PA_COLD static void announce(uint8_t nif, uint8_t &n, uint32_t &at)
 {
-    if (arpSend(1u, kMacBcast, kMacBcast, s_ip, s_ip) && mdnsSend(kMacMdns, kMdnsIp, 5353u, 0u, nullptr, 0u)) {
-        s_annN--;
+    s_if = nif;
+    if (arpSend(1u, kMacBcast, kMacBcast, myIp(), myIp()) && mdnsSend(kMacMdns, kMdnsIp, 5353u, 0u, nullptr, 0u)) {
+        n--;
     }
-    s_annAt = s_d.ms() + NET_ANNOUNCE_MS;
+    at = s_d.ms() + NET_ANNOUNCE_MS;
 }
 
 void task()
 {
-    if (!s_link) {
+    s_if = 0u;
+    if (s_link) {
+        dhcpTask();
+        if (s_ll == Ll::Probe && due(s_llAt)) {
+            llStep();
+        }
+        if (s_ip != 0u && s_annN && due(s_annAt)) {   /* tell the network, a second apart */
+            announce(0u, s_annN, s_annAt);
+        }
+    }
+    if (s_usb && s_usbAnnN && due(s_usbAnnAt)) {
+        announce(1u, s_usbAnnN, s_usbAnnAt);
+    }
+    if (!up(0u) && !s_usb) {
         return;
-    }
-    dhcpTask();
-    if (s_ll == Ll::Probe && due(s_llAt)) {
-        llStep();
-    }
-    if (s_ip == 0u) {
-        return;
-    }
-    if (s_annN && due(s_annAt)) {   /* tell the network, a second apart */
-        announce();
     }
     if (s_synN != 0u) {
         serveHeld();
@@ -1422,7 +1539,10 @@ void task()
         serveOne();
     }
     for (uint8_t i = 0; i < kSlots; i++) {   /* another slot first each pass: a busy one never starves the rest */
-        tcpOut(s_t[(uint8_t)(s_first + i) % kSlots]);
+        Tcb &t = s_t[(uint8_t)(s_first + i) % kSlots];
+        if (up(t.nif)) {   /* a static address keeps its connections over a cable pull */
+            tcpOut(t);
+        }
     }
     s_first = (uint8_t)((s_first + 1u) % kSlots);
 }
@@ -1431,10 +1551,11 @@ uint32_t ip() { return s_ip; }
 uint32_t mask() { return s_mask; }
 Addr     addrKind() { return s_kind; }
 PA_COLD const char *host() { return s_id.host; }
+PA_COLD uint16_t hostId() { return (uint16_t)(s_id.mac[4] << 8 | s_id.mac[5]); }
 
 bool open(Slot s) { return s < kSlots && (s_t[s].st == Ts::Estab || s_t[s].st == Ts::CloseWait); }
 uint32_t conn(Slot s) { return s < kSlots ? s_t[s].serial : 0u; }
-uint32_t peer(Slot s) { return s < kSlots && s_t[s].st != Ts::Free ? s_t[s].pip : 0u; }
+PA_COLD uint32_t peer(Slot s) { return s < kSlots && s_t[s].st != Ts::Free ? s_t[s].pip : 0u; }
 
 uint32_t avail(Slot s)
 {
@@ -1514,6 +1635,12 @@ PA_COLD void waits(Slot s, uint32_t &ack, uint32_t &any)
     const bool w = t.max != t.una;
     ack = w ? s_d.ms() - t.movedAt : 0u;
     any = w ? s_d.ms() - t.aliveAt : 0u;
+}
+/* The send side at one moment, for 'eth' */
+PA_COLD void sendState(Slot s, SendState &x)
+{
+    const Tcb &t = s_t[s];
+    x = {s_d.ms(), t.txN, t.head - t.una, t.max - t.una, t.cwnd, s_st.rto};
 }
 PA_COLD uint32_t quietTake()
 {

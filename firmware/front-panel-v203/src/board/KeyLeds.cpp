@@ -36,6 +36,10 @@ volatile uint8_t  s_bright = CFG_LED_BRIGHT_DEFAULT;
 volatile uint8_t  s_pwrBright = CFG_PWR_LED_BRIGHT;   /* POWER LED level after the colour curve; `led plevel` */
 volatile int16_t  s_walk   = -1;   /* LED index lit by `led walk`, -1 = off */
 uint32_t          s_lastMs, s_walkMs;
+volatile KeyLeds::Show s_show;                /* Pressed after every reset */
+volatile uint32_t s_down;                     /* bit i: the key of light i is down */
+volatile uint32_t s_touchLit;                 /* bit i: light i is on for a contact */
+uint32_t          s_touchAt[KeyLeds::kCount]; /* the last contact */
 uint8_t           s_t0, s_t1;      /* compare counts for a 0 and a 1 */
 uint32_t          s_hz;            /* the clock they are for */
 uint32_t          s_lastSum;       /* channel sum of the last frame, after the cap */
@@ -62,7 +66,8 @@ void ask(uint8_t why)   /* a frame, and what for; the scan interrupt takes both 
 }
 
 /* ---- Themes and effects. A theme is a colour pair, an effect and a period; it shows on every key LED whose own
- * mode is Off, so per-LED states from the H417 still win. Rendered once per frame in the scan interrupt. ---- */
+ * mode is Off, so per-LED states from the H417 still win. Rendered once per frame in the scan interrupt.
+ * Since 12-28 a key shows only the theme's colour while it is down; the effects run with `keylight 2`. ---- */
 enum Fx : uint8_t { FxNone = 0, FxSolid, FxBreathe, FxWave, FxRainbow, FxComet, FxTwinkle, FxDrift, FxCount };
 PA_COLD_DATA const char *const kFxNames[FxCount] = {"none", "solid", "breathe", "wave", "rainbow", "comet", "twinkle",
                                                     "drift"};
@@ -177,6 +182,12 @@ uint32_t themeColour(uint8_t i, uint32_t ms)
     }
 }
 
+/* The colour of a pressed key: the theme's main one, steady. */
+uint32_t pressColour(uint8_t i)
+{
+    return s_theme.fx == FxRainbow ? hue((uint8_t)(i * (256u / KeyLeds::kCount))) : s_theme.fx == FxNone ? 0u : s_theme.a;
+}
+
 /* Share of full (0-256) for a mode at time ms. */
 uint32_t modeLevel(KeyLeds::Mode m, uint32_t ms)
 {
@@ -197,7 +208,7 @@ uint32_t modeLevel(KeyLeds::Mode m, uint32_t ms)
 
 bool animated()
 {
-    if (s_pwr.mode >= KeyLeds::Blink1 || s_walk >= 0 || s_theme.fx > FxSolid) {
+    if (s_pwr.mode >= KeyLeds::Blink1 || s_walk >= 0 || (s_show == KeyLeds::All && s_theme.fx > FxSolid)) {
         return true;
     }
     for (uint8_t i = 0u; i < KeyLeds::kCount; i++) {
@@ -262,9 +273,13 @@ void build(uint32_t ms)
         Led l = s_led[i];
         if (s_walk >= 0) {
             l = Led{i == (uint8_t)s_walk ? 0xFFFFFFu : 0u, KeyLeds::Steady};
+        } else if (s_show == KeyLeds::Contact) {
+            l = Led{(s_touchLit >> i) & 1u ? CFG_LED_BRAND_RGB : 0u, KeyLeds::Steady};
+        } else if (s_show == KeyLeds::Pressed && ((s_down >> i) & 1u) != 0u) {
+            l = Led{pressColour(i), KeyLeds::Steady};
         } else if (s_dark) {
             l.mode = KeyLeds::Off;
-        } else if (l.mode == KeyLeds::Off && s_theme.fx != FxNone) {
+        } else if (s_show == KeyLeds::All && l.mode == KeyLeds::Off && s_theme.fx != FxNone) {
             l = Led{themeColour(i, ms), KeyLeds::Steady};
         }
         channels(l, ms, ch[i], s_bright);
@@ -405,6 +420,36 @@ void KeyLeds::dark(bool on)
     ask(WhyDark);
 }
 
+void KeyLeds::show(Show what)
+{
+    s_show = what;
+    ask(WhyTheme);
+}
+
+KeyLeds::Show KeyLeds::shows() { return s_show; }
+
+void KeyLeds::pressed(uint32_t lights)
+{
+    if (lights != s_down) {
+        s_down  = lights;
+        s_dirty = s_dirty || s_show == Pressed;   /* this tick sends it */
+    }
+}
+
+bool KeyLeds::touch(uint8_t index, uint32_t ms)
+{
+    if (s_show != Contact || index >= kCount) {
+        return false;
+    }
+    s_touchAt[index] = ms;
+    if ((s_touchLit >> index) & 1u) {
+        return false;
+    }
+    s_touchLit |= 1u << index;
+    s_dirty = true;   /* the next tick sends it */
+    return true;
+}
+
 bool KeyLeds::frameDue(uint32_t ms, const uint8_t *&keys, uint16_t &nKeys, const uint8_t *&pwr, uint16_t &nPwr)
 {
     if (!s_ready || s_hz != Clock::hclkHz()) {   /* clock changed: no frame with the old bit times */
@@ -415,7 +460,15 @@ bool KeyLeds::frameDue(uint32_t ms, const uint8_t *&keys, uint16_t &nKeys, const
         s_walk   = (int16_t)((s_walk + 1) % kCount);
         ask(WhyWalk);
     }
-    if (!s_dirty && !(animated() && ms - s_lastMs >= CFG_LED_ANIM_MS)) {
+    if (s_touchLit != 0u) {
+        for (uint8_t i = 0u; i < kCount; i++) {
+            if (((s_touchLit >> i) & 1u) != 0u && ms - s_touchAt[i] >= CFG_LED_TOUCH_MS) {
+                s_touchLit &= ~(1u << i);
+                s_dirty = true;
+            }
+        }
+    }
+    if (!s_dirty && ms - s_lastMs < (animated() ? CFG_LED_ANIM_MS : CFG_LED_REFRESH_MS)) {
         return false;
     }
     const uint8_t why = s_why;

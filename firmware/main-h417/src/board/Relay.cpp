@@ -5,8 +5,11 @@
 
 #include "board/Ads1115.h"
 #include "board/ChargePump.h"
+#include "board/LetDown.h"
 #include "board/Ovp.h"
 #include "board/PumpMon.h"
+#include "board/StreamCorr.h"
+#include "board/Acq.h"
 #include "board/SelfTest.h"
 #include "board/Setpoints.h"
 #include "board/SourceEnable.h"
@@ -23,6 +26,7 @@
 namespace {
 
 bool s_closed;
+LetDown s_let;
 
 enum class Dis : uint8_t { Idle, Settle, On, Release };
 
@@ -37,6 +41,16 @@ uint32_t    s_pulseMs;
 uint32_t    s_runs;
 bool        s_auto;         /* setting: discharge on every EN_COS fall */
 bool        s_prevCos;
+StreamCorr::RelayLog s_log;
+
+void note(uint16_t bit, bool on)   /* a protection opens K1 in its interrupt */
+{
+    uint32_t irq;
+    __asm volatile("csrr %0, 0x800" : "=r"(irq));
+    __disable_irq();
+    s_log.put(Acq::place(), bit, on);
+    __asm volatile("csrw 0x800, %0" : : "r"(irq));
+}
 bool        s_tail;      /* output off, the pump still on */
 uint32_t    s_tailMs;
 bool        s_autoPend;     /* EN_COS fell: waiting for the interlocks to allow the discharge */
@@ -155,6 +169,9 @@ PA_COLD const char *Relay::dischargeOn()
     if (s_dis != Dis::Idle) {
         return s_dis == Dis::Release ? "going off: wait" : nullptr;   /* already on is not an error */
     }
+    if (s_let.on) {   /* asked for while OUT+ still falls: the discharge is faster */
+        openK1();
+    }
     if (SourceEnable::cosOn() || SelfTest::running()) {
         return "LDO on: 'en cos 0' first";
     }
@@ -167,6 +184,7 @@ PA_COLD const char *Relay::dischargeOn()
     s_haveSense = false;
     s_scanBusy  = false;
     digitalWrite(PIN_RELAY_CTRL_FET, HIGH);   /* RLY1 coil */
+    note(StreamCorr::RelayLog::kDis, true);
     s_dis   = Dis::Settle;
     s_disMs = millis();
     s_runs++;
@@ -181,6 +199,7 @@ void Relay::dischargeOff()
 }
 
 bool Relay::discharging() { return s_dis != Dis::Idle; }
+int32_t Relay::dischargeMv() { return s_dis != Dis::Idle && s_haveSense ? s_senseMv : 0; }
 
 void Relay::setAutoDischarge(bool on)
 {
@@ -197,9 +216,13 @@ uint32_t Relay::dischargeMs() { return s_maxMs; }
 
 void Relay::openK1()
 {
+    s_let.on = false;
     digitalWrite(PIN_RELAY_CTRL, LOW);
     s_closed = false;
+    note(StreamCorr::RelayLog::kOut, false);
 }
+
+uint16_t Relay::streamWord(uint32_t first) { return s_log.word(first); }
 
 PA_COLD const char *Relay::closeK1()
 {
@@ -238,10 +261,33 @@ PA_COLD const char *Relay::closeK1()
     }
     digitalWrite(PIN_RELAY_CTRL, HIGH);
     s_closed = true;
+    note(StreamCorr::RelayLog::kOut, true);
     return nullptr;
 }
 
 bool Relay::k1Closed() { return s_closed; }
+bool Relay::holding() { return s_let.on; }
+
+PA_COLD void Relay::letDown()
+{
+    uint32_t mv;
+    if (s_closed && !s_auto && Ovp::outMv(mv, CFG_RELAY_SAMPLE_MAX_MS)) {
+        s_let.start(millis(), mv);
+    } else {
+        openK1();
+    }
+}
+
+/* Every pass while K1 waits for OUT+ */
+PA_COLD_SEC static void letStep(uint32_t now)
+{
+    uint32_t   mv    = 0u;
+    const bool fresh = Ovp::outMv(mv, CFG_RELAY_SAMPLE_MAX_MS);
+    if (s_let.done(now, mv, fresh)) {
+        Debug::printf("\r\n  K1 open: %lu mV, %lu ms after the switch-off\r\n", (unsigned long)mv, (unsigned long)(now - s_let.startMs));
+        Relay::openK1();
+    }
+}
 bool Relay::offTail() { return s_tail; }
 
 PA_COLD static void autoStart(uint32_t now)
@@ -285,6 +331,7 @@ PA_COLD static void disStep(uint32_t now)
     case Dis::Release:
         if (msSince(s_disMs) >= CFG_DISCHARGE_FET_OFF_MS) {
             digitalWrite(PIN_RELAY_CTRL_FET, LOW);   /* RLY1 after the FET */
+            note(StreamCorr::RelayLog::kDis, false);
             s_dis = Dis::Idle;
             char a[12];
             Debug::printf("\r\n  discharge off: %s, %lu ms", s_why, (unsigned long)s_pulseMs);
@@ -301,11 +348,15 @@ PA_COLD static void disStep(uint32_t now)
 
 void Relay::task()
 {
-    if (s_closed && !SourceEnable::cosOn()) {
-        openK1();
-        Debug::print("\r\n  K1 open: LDO off\r\n");
-    }
     const uint32_t now = millis();
+    if (s_closed && !SourceEnable::cosOn()) {
+        if (s_let.on) {
+            letStep(now);
+        } else {
+            openK1();
+            Debug::print("\r\n  K1 open: LDO off\r\n");
+        }
+    }
     const bool     cos = SourceEnable::cosOn();
     if (s_prevCos && !cos) {
         s_tail   = true;
@@ -319,7 +370,7 @@ void Relay::task()
     s_prevCos = cos;
     if (cos) {
         s_tail = false;
-    } else if (s_tail && now - s_tailMs >= CFG_OFF_TAIL_MS) {
+    } else if (s_tail && !s_closed && now - s_tailMs >= CFG_OFF_TAIL_MS) {
         s_tail = false;
         if (!ChargePump::testMode() && !SelfTest::running()) ChargePump::pump(false);   /* a start under way has it */
     }
@@ -344,6 +395,7 @@ void Relay::safe()
     drive(PIN_RELAY_CTRL_FET, false);
     drive(PIN_RLY_FET, false);
     s_closed = false;
+    s_let.on = false;
     s_dis    = Dis::Idle;
     s_autoPend = false;
 }

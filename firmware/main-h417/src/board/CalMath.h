@@ -9,6 +9,7 @@
 
 #include <stdint.h>
 
+#include "pa_cold.h"
 #include "system/SoftDiv.h"
 
 namespace CalMath {
@@ -21,7 +22,7 @@ struct Lin {
 };
 
 /* floor(d * 2^24 / m), d < 2^30, 0 < m < 2^30 */
-inline uint32_t divQ24(uint32_t d, uint32_t m)
+PA_COLD_INL inline uint32_t divQ24(uint32_t d, uint32_t m)
 {
     uint32_t q = d / m, r = d % m;
     for (uint8_t i = 0; i < 24u; i++) {   /* 24 steps of arithmetic, not a wait */

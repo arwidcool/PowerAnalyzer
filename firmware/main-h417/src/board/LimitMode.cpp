@@ -101,8 +101,8 @@ PA_COLD State state()
 
 PA_COLD void cmd(uint8_t argc, char **argv)
 {
-    static const char *const kName[] = {"hold", "fold", "off"};
-    static const char *const kState[] = {"not at the limit", "at the limit", "FOLDED BACK", "turned off at the limit"};
+    static PA_COLD_DATA const char *const kName[] = {"hold", "fold", "off"};
+    static PA_COLD_DATA const char *const kState[] = {"not at the limit", "at the limit", "FOLDED BACK", "turned off at the limit"};
     if (argc >= 2) {
         LimitLogic::Set s = s_set;
         uint8_t         m = 0u;

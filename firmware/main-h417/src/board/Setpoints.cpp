@@ -6,12 +6,14 @@
 #include <string.h>
 
 #include "board/Acq.h"
+#include "board/StreamCorr.h"
 #include "board/Cal.h"
 #include "board/DacSlot.h"
 #include "board/CalMath.h"
 #include "board/CcDamp.h"
 #include "board/CcMark.h"
 #include "board/CcTrim.h"
+#include "board/LowLift.h"
 #include "board/MoveWait.h"
 #include "board/OutCurrent.h"
 #include "board/OutputSeq.h"
@@ -52,8 +54,21 @@ const Spi2::Device kDac8551 = {PIN_DAC_SYNCH, 0u, 1u, CFG_DAC8551_MAX_HZ};
 
 volatile uint16_t s_vsetSent;      /* last setpoint code fully clocked into the DAC, without the shaping */
 volatile uint32_t s_vsetWrites;
+StreamCorr::Starts s_starts;
+bool              s_rest = true;   /* no move since the setpoint stood still */
 volatile uint16_t s_vsetWant;      /* the setpoint being written now (a ramp step) */
-uint16_t          s_vsetDac;       /* the DAC code for it: shaped */
+uint16_t          s_vsetGoal;      /* the DAC code for it: shaped */
+uint16_t          s_vsetDac;       /* on the way there, one part of CFG_VSET_SUB at a time: what is sent */
+uint16_t          s_vsetFrom;      /* where this tick started */
+uint8_t           s_subK = CFG_VSET_SUB, s_subN;   /* parts of a tick (console: vset sub) */
+uint8_t           s_subUs = CFG_VSET_RAMP_TICK_US / CFG_VSET_SUB;
+uint32_t          s_subInv = 65536u * CFG_VSET_SUB / CFG_VSET_RAMP_TICK_US + 1u;   /* 1 / s_subUs */
+uint32_t          s_partUs;        /* the time up to which parts are done: an interrupt that waited longer than a part swallows the next one */
+bool              s_stood = true;  /* the timer stood still */
+bool              s_snap;          /* the next tick goes there at once */
+bool              s_dipNow = true, s_dipSnap = true;   /* the way back from the dip starts with the range change; ... in one piece ('vset dip') */
+int16_t           s_dipKick = CFG_DIP_KICK;       /* codes on top in the first tick of the way back */
+bool              s_kickNow;
 uint16_t          s_rampFrom;      /* setpoint when the target last changed: the ramp never goes back under it */
 ProtectLogic::VsetShape s_shape;
 ProtectLogic::RampRate  s_rampRate;
@@ -94,9 +109,12 @@ void modeEnd()   /* under Lock */
     s_gentle = false;
 }
 
+void liftEnd();
+
 void applyTarget()
 {
     Lock l;
+    liftEnd();   /* a new set voltage: no wave on top of a ramp */
     const int32_t t = (int32_t)s_vsetUser + s_trim;
     s_vsetTarget    = s_vsetUser == 0u ? 0u : (uint16_t)(t < 1 ? 1 : (t > 65535 ? 65535 : t));
     if (s_dip.on) {
@@ -146,6 +164,11 @@ uint16_t          s_ccGain = CFG_CC_GAIN_MA_V, s_ccSteep = CFG_CC_STEEP_MA_V, s_
 bool              s_ccTrimOn = true, s_isetCal;   /* s_isetCal: the limit went through Cal, not a calibration step */
 CcTrim            s_ccTrim;
 uint32_t          s_setUa, s_limitN;   /* s_limitN: limit changes of a sequence */
+LowLift           s_lift;
+int32_t           s_liftNow;        /* codes on top of s_vsetDac in the DAC. The setpoint (s_vsetWant, vsetCode()) knows nothing of it */
+volatile bool     s_liftOut;       /* until the DAC is back on the setpoint: TIM5 sends */
+bool              s_liftOn = true;  /* 'vset lift 0|1' */
+uint32_t          s_lifts;
 
 void vsetDone(const uint8_t *, uint8_t, void *ctx)
 {
@@ -156,10 +179,37 @@ void vsetDone(const uint8_t *, uint8_t, void *ctx)
 /* Interrupts off: task() and the ramp interrupt both send. */
 void vsetTry()
 {
-    const uint8_t frame[3] = {0x00u, (uint8_t)(s_vsetDac >> 8), (uint8_t)s_vsetDac};
+    const int32_t  up  = (int32_t)s_vsetDac + s_liftNow;   /* start() left room at the top */
+    const uint16_t dac = (uint16_t)(s_liftNow == 0 ? s_vsetDac : up < 1 ? 1 : up > 65535 ? 65535 : up);
+    const uint8_t  frame[3] = {0x00u, (uint8_t)(dac >> 8), (uint8_t)dac};
     if (Spi2::start(kDac8551, frame, sizeof(frame), vsetDone,
                     (void *)(uintptr_t)(((uint32_t)s_vsetWant << 16) | s_vsetDac))) {
         s_vsetPending = false;
+    }
+}
+
+/* Every CFG_CC_TICK_US while the wave runs, and until its last value is out */
+void liftTick()
+{
+    Lock l;
+    if (s_lift.on()) {
+        s_liftNow     = s_lift.next();
+        s_vsetPending = true;
+    }
+    if (s_vsetPending) {
+        vsetTry();
+    }
+    s_liftOut = s_lift.on() || s_liftNow != 0 || s_vsetPending;
+}
+
+/* Under Lock */
+void liftEnd()
+{
+    s_lift.stop();
+    if (s_liftNow != 0) {
+        s_liftNow     = 0;
+        s_vsetPending = true;
+        vsetTry();   /* the bus busy: TIM5 sends it, 25 us later at most */
     }
 }
 
@@ -191,6 +241,8 @@ bool dipStep()
     if (!down) {
         RangeCmp::moveNow();     /* nothing when the range has changed */
         s_shape.reset(want);     /* back without the shaping: it is no rise */
+        s_snap    = s_dipSnap;
+        s_kickNow = s_dipKick != 0;
     }
     return down;
 }
@@ -230,10 +282,26 @@ PA_COLD void cmdVset(uint8_t argc, char **argv)
         Setpoints::vsetRaw((uint16_t)c);
     } else if (argc >= 3 && strcmp(argv[1], "each") == 0 && parseCode(argc, argv, 2, 8u, c) && c != 0u) {
         s_sendEach = (uint8_t)c;
+    } else if (argc >= 3 && strcmp(argv[1], "sub") == 0 && parseCode(argc, argv, 2, 10u, c) && c != 0u && CFG_VSET_RAMP_TICK_US % c == 0u) {
+        Lock l;
+        s_subK       = (uint8_t)c;
+        s_subUs      = (uint8_t)(CFG_VSET_RAMP_TICK_US / c);
+        s_subInv     = 65536u * c / CFG_VSET_RAMP_TICK_US + 1u;
+        s_subN       = 0u;
+        TIM2->ATRLR  = CFG_VSET_RAMP_TICK_US / c * (CFG_VSET_TIM_HZ / 1000000u) - 1u;
+        TIM2->CNT    = 0u;
+    } else if (argc >= 5 && strcmp(argv[1], "dip") == 0) {   /* bench: now 0|1, one piece 0|1, codes on top */
+        s_dipNow  = argv[2][0] == '1';
+        s_dipSnap = argv[3][0] == '1';
+        s_dipKick = (int16_t)strtol(argv[4], nullptr, 0);
+    } else if (argc >= 3 && strcmp(argv[1], "lift") == 0 && parseCode(argc, argv, 2, 1u, c)) {
+        s_liftOn = c != 0u;
+        Debug::printf("  lift %u, %lu so far\r\n", (unsigned)c, (unsigned long)s_lifts);
+        return;
     } else if (argc >= 3 && strcmp(argv[1], "ease") == 0 && parseCode(argc, argv, 2, 1000u, c)) {
         s_ease.a = c;
     } else if (argc >= 2) {
-        Debug::printf("  usage: vset raw <0..65535> | each <1..8> | ease <0..1000>\r\n");
+        Debug::printf("  usage: vset raw <0..65535> | each <1..8> | sub <1|2|4|5|10> | ease <0..1000> | lift <0|1>\r\n");
         return;
     }
     if (s_vsetTarget != s_vsetWant || s_vsetPending) {
@@ -427,7 +495,7 @@ int32_t Setpoints::outUv(uint32_t code)
     return Cal::outUvOf(code, (int32_t)Fix::mulDiv<1000000u, CFG_CV_GAIN_PPM, CFG_VREF_UV>(uv - CFG_CV_OFFSET_UV));
 }
 
-uint16_t Setpoints::codeUpMv(uint32_t mv)
+PA_COLD uint16_t Setpoints::codeUpMv(uint32_t mv)   /* a voltage asked for, a step prepared: never in an interrupt */
 {
     if (mv == 0u) {
         return 0u;
@@ -454,7 +522,7 @@ uint16_t Setpoints::lawCode(uint32_t at, bool cal)
     return (uint16_t)uvToCode<CFG_DAC8551_BITS>(uv);
 }
 
-void Setpoints::isetSetUa(uint32_t ua, bool cal, bool now)
+PA_COLD void Setpoints::isetSetUa(uint32_t ua, bool cal, bool now)   /* a limit asked for: never in an interrupt */
 {
     ua = ua > CFG_ISET_MAX_MA * 1000u ? CFG_ISET_MAX_MA * 1000u : ua;
     s_setCode = isetCodeFor(ua, cal);
@@ -490,6 +558,7 @@ PA_COLD void Setpoints::vsetJump(uint32_t mv)
     const uint16_t code = codeForMv(mv);
     Lock l;
     modeEnd();
+    liftEnd();
     s_goalMv     = 0u;
     s_ccBelow    = 0u;
     s_vsetUser   = code;
@@ -498,6 +567,7 @@ PA_COLD void Setpoints::vsetJump(uint32_t mv)
     s_vsetWant   = code;
     s_rampFrom   = code;
     s_shape.reset(code);
+    s_snap       = true;
     tickOn();   /* sends it */
 }
 
@@ -579,13 +649,36 @@ void Setpoints::modeLimit(uint16_t code, uint32_t ua)
     }
 }
 
-void Setpoints::sag(uint32_t mv)
+PA_COLD void Setpoints::sag(uint32_t mv)   /* only as a fixed range is left under load */
 {
     const uint32_t at = s_goalMv != 0u ? s_goalMv : 5000u;   /* raw code: the slope is the same */
     const uint16_t c  = mv == 0u ? 0u : (uint16_t)(codeForMv(at) - codeForMv(at > mv ? at - mv : 0u));
     Lock           l;
+    liftEnd();
     s_sag = c;
     tickOn();
+}
+
+bool Setpoints::lift(uint32_t ua)
+{
+    Lock l;
+    if (!s_liftOn || s_liftOut || s_vsetPending || s_vsetWant != s_vsetTarget || s_sag != 0u || s_sagNow != 0u || !DacSlot::on() ||
+        !s_lift.start(s_vsetDac, ua)) {
+        return false;   /* DacSlot off: every write would cost samples */
+    }
+    s_liftOut  = true;
+    s_lifts++;
+    TIM5->CNT  = 0u;   /* the next value a whole tick from now */
+    liftTick();
+    return true;
+}
+
+void Setpoints::liftStop()
+{
+    if (s_liftOut) {
+        Lock l;
+        liftEnd();
+    }
 }
 
 void Setpoints::vsetTrim(int32_t codes)
@@ -599,6 +692,9 @@ uint16_t Setpoints::vsetUserCode() { return s_vsetUser; }
 void Setpoints::vsetNow0()
 {
     Lock l;
+    if (s_vsetWant != 0u) {
+        s_starts.put(Acq::place(), true);   /* switch-off: OUT+ falls from here on, no ramp */
+    }
     modeEnd();
     s_vsetUser    = 0u;
     s_userLast    = 0u;
@@ -609,7 +705,10 @@ void Setpoints::vsetNow0()
     s_sagNow      = 0u;
     s_vsetTarget  = 0u;
     s_vsetWant    = 0u;
+    s_vsetGoal    = 0u;
     s_vsetDac     = 0u;
+    s_vsetFrom    = 0u;
+    s_subN        = 0u;
     s_rampFrom    = 0u;
     s_dip.on      = false;
     s_park.on     = false;
@@ -618,6 +717,8 @@ void Setpoints::vsetNow0()
     s_rampRate.stop();
     s_charge.on   = false;
     s_raised      = false;
+    s_lift.stop();
+    s_liftNow     = 0;
     s_vsetPending = true;
     vsetTry();
     tickOn();   /* sends it if the bus was busy */
@@ -653,6 +754,15 @@ void Setpoints::isetCap(uint32_t ma, bool soft)
 }
 
 uint16_t Setpoints::vsetCode() { return s_vsetSent; }
+void Setpoints::rangeTaken()
+{
+    if (s_dipNow && s_dip.on) {   /* the LDO stands off until the setpoint is back: at once, not with the next tick */
+        s_subN    = 0xFEu;
+        TIM2->CNT = 0u;
+        NVIC_SetPendingIRQ(TIM2_IRQn);
+    }
+}
+uint16_t Setpoints::startIn(uint32_t first) { return s_starts.in(first); }
 bool     Setpoints::justCharged()
 {
     s_charged = s_charged && millis() - s_chargeMs < CFG_SOFT_TAIL_MS;
@@ -745,30 +855,67 @@ void Setpoints::task()
     }
 }
 
+/* The DAC code k parts of s_subK behind the start of this tick */
+inline uint16_t partOf(uint32_t k)
+{
+    return (uint16_t)((int32_t)s_vsetFrom + ((int32_t)s_vsetGoal - (int32_t)s_vsetFrom) * (int32_t)k / (int32_t)s_subK);
+}
+
+inline void subStep()
+{
+    Lock l;
+    if (s_vsetDac == s_vsetGoal) {
+        return;
+    }
+    s_vsetDac     = partOf(s_subN + 1u);
+    s_vsetPending = true;
+    vsetTry();
+}
+
 /* One ramp step per CFG_VSET_RAMP_TICK_US. In an interrupt, because the shaping sends more than the setpoint while it
  * rises: a step late in the main loop left that boost on the DAC and OUT+ ran over the OVP window (HW-26 26.26). */
 extern "C" void TIM2_IRQHandler(void) PA_IRQ;
 extern "C" void TIM2_IRQHandler(void)
 {
     TIM2->INTFR = (uint16_t)~TIM_UIF;   /* write 0 to clear */
+    const uint32_t now = micros();
+    if (s_stood) {
+        s_stood  = false;
+        s_partUs = now - s_subUs;
+    }
+    if (s_subN < s_subK) {   /* else rangeTaken(): this tick is due now */
+        const uint32_t late = now - s_partUs + 2u, due = late < 1000u ? late * s_subInv >> 16 : 1u, left = (uint32_t)s_subK - s_subN;
+        const uint32_t n    = due == 0u ? 1u : due < left ? due : left;   /* the rest comes with the next interrupts */
+        s_partUs += n * s_subUs;
+        s_subN    = (uint8_t)(s_subN + n);
+    } else {
+        s_partUs = now;
+    }
+    if (s_subN < s_subK) {   /* between two ticks: the next part of the last one */
+        subStep();
+        return;
+    }
+    s_subN = 0u;
     if (const Setpoints::TickFn tick = s_tick) {
         tick();
     }
     Lock l;
-    if (s_vsetWant == s_vsetTarget && s_sagNow == 0u && s_sag == 0u && s_vsetDac == s_vsetWant && s_shape.settled(s_vsetWant)) {
+    if (s_vsetWant == s_vsetTarget && s_sagNow == 0u && s_sag == 0u && s_vsetGoal == s_vsetWant && s_vsetDac == s_vsetWant && s_shape.settled(s_vsetWant)) {
         if (s_vsetPending) {
             vsetTry();
         } else if (s_tick == nullptr) {
             TIM2->CTLR1 &= (uint16_t)~TIM_CEN;   /* settled: no interrupts until the next change */
+            s_stood = true;
         }
         s_ease.stop();
+        s_rest = true;
         return;
     }
     uint32_t step = rampStep();
     step          = s_gentle && step > CFG_ZSWEEP_RAMP_CODES ? CFG_ZSWEEP_RAMP_CODES : step;
     if (s_vsetTarget > s_vsetWant && s_park.on) {
         s_ease.stop();
-        if (s_vsetDac == s_vsetWant && s_shape.settled(s_vsetWant) && !s_vsetPending) {
+        if (s_vsetGoal == s_vsetWant && s_vsetDac == s_vsetWant && s_shape.settled(s_vsetWant) && !s_vsetPending) {
             return;
         }
     } else if (s_dip.on && dipStep()) {
@@ -792,16 +939,28 @@ extern "C" void TIM2_IRQHandler(void)
     if (plain) {
         s_shape.reset(out);
     }
-    s_vsetDac     = plain ? out : s_shape.update(out, !OutCurrent::inLow(), CFG_VSET_RAMP_TICK_US);
+    s_vsetFrom    = s_vsetGoal;
+    s_vsetGoal    = plain ? out : s_shape.update(out, !OutCurrent::inLow(), CFG_VSET_RAMP_TICK_US);
+    if (s_kickNow) {
+        s_vsetGoal = (uint16_t)(s_vsetGoal + s_dipKick);
+        s_kickNow  = false;
+    }
     /* Worked out every tick, sent every 'each'-th and at the end: without the slot a DAC write pauses the ADC for 3 to 5 us and takes
      * five interrupts. */
-    const bool last = s_vsetWant == s_vsetTarget && s_sagNow == s_sag && s_vsetDac == out && s_shape.settled(out);
+    const bool last = s_vsetWant == s_vsetTarget && s_sagNow == s_sag && s_vsetGoal == out && s_shape.settled(out);
     const uint8_t each = s_sendEach != 0u ? s_sendEach : DacSlot::on() ? CFG_VSET_SEND_EACH : CFG_VSET_SEND_PAUSED;
+    const bool parts = each == 1u && s_subK > 1u && DacSlot::on() && !s_snap;
+    s_vsetDac        = parts ? partOf(1u) : s_vsetGoal;
+    s_snap           = false;
     if (++s_sendN < each && !last) {
         return;
     }
     s_sendN       = 0u;
     s_vsetPending = true;
+    if (s_rest && !s_gentle) {
+        s_starts.put(Acq::place());
+    }
+    s_rest = false;
     vsetTry();
 }
 
@@ -810,6 +969,9 @@ extern "C" void TIM5_IRQHandler(void) PA_IRQ;
 extern "C" void TIM5_IRQHandler(void)
 {
     TIM5->INTFR = (uint16_t)~TIM_UIF;
+    if (s_liftOut) {
+        liftTick();
+    }
     if (s_isetRamp.moving()) {   /* also while the ADC is silent: the limit has to get there */
         Lock l;
         const uint16_t at = s_isetRamp.tick();
@@ -893,7 +1055,8 @@ PA_COLD Ladder::Status Setpoints::begin()
     static_assert(CFG_HCLK_HZ % CFG_VSET_TIM_HZ == 0u && CFG_HCLK_HZ / CFG_VSET_TIM_HZ <= 65536u, "TIM2 prescaler");
     TIM2->CTLR1     = TIM_URS;   /* only overflow interrupts */
     TIM2->PSC       = (uint16_t)(CFG_HCLK_HZ / CFG_VSET_TIM_HZ - 1u);
-    TIM2->ATRLR     = CFG_VSET_RAMP_TICK_US * (CFG_VSET_TIM_HZ / 1000000u) - 1u;
+    static_assert(CFG_VSET_RAMP_TICK_US % CFG_VSET_SUB == 0u, "whole counts a part");
+    TIM2->ATRLR     = CFG_VSET_RAMP_TICK_US / CFG_VSET_SUB * (CFG_VSET_TIM_HZ / 1000000u) - 1u;
     TIM2->SWEVGR    = TIM_UG;    /* loads PSC */
     TIM2->INTFR     = (uint16_t)~TIM_UIF;
     TIM2->DMAINTENR = TIM_UIE;

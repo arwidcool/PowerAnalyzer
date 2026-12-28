@@ -496,8 +496,8 @@ impl T {
         let r = (|| {
             let mut s = self.requested(&self.good, true, 12)?;
             let t = self.starts(&mut s, 70_000 * MS)?;
-            // the model counts 14 ns for a 70 MHz cycle (14.29): 60 s reads as 58.8 s
-            ok("not about 60 s", (58_000_000..63_000_000).contains(&t))?;
+            // the model counts 14 ns for a 70 MHz cycle (14.29): BOOT_ALONE_MS, 11 s, reads as 10.8 s
+            ok("not about 11 s", (10_600_000..11_600_000).contains(&t))?;
             Ok(format!("{} s", t / 1_000_000))
         })();
         self.case("loader asked for, no PC: goes back to the firmware", r);

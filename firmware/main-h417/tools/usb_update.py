@@ -15,6 +15,7 @@ import os
 import struct
 import subprocess
 import sys
+import threading
 import time
 
 import image_pack
@@ -93,6 +94,46 @@ def paths(guid):
 APP_GUID = usb.GUID_STR
 
 
+PICS = os.path.join(image_pack.ROOT, "src", "loader", "pics.bin")
+DRAW_S = 0.005    # the loader draws a new percent: a request that comes meanwhile is lost (src/loader, sent()), unit 12-28
+STALL_S = 6.0
+
+
+def ask(d, line, seconds=1.5):
+    """One console command on the running firmware, its answer up to the prompt."""
+    d.timeout(usb.EP_CMD_IN, 20)
+    while d.read(usb.EP_CMD_IN, 1024):   # text from before
+        pass
+    d.write(usb.EP_CMD_OUT, (line + "\n").encode("ascii"))
+    text, end = b"", time.monotonic() + seconds
+    while time.monotonic() < end and not text.rstrip(b" ").endswith(b"\n>"):
+        text += d.read(usb.EP_CMD_IN, 1024)
+    return text.decode("ascii", "replace")
+
+
+def pictures(d):
+    """The words of the loader's screen: the programmer erases them. Sent when they are not the ones of this tool."""
+    data = open(PICS, "rb").read()
+    want = "pictures %08X" % struct.unpack_from("<I", data, 4)[0]
+    a = ask(d, "fw pics")
+    if want in a:
+        return
+    if "pictures" not in a:
+        out("this firmware cannot store the words of the update screen, the next one can")
+        return
+    end = time.monotonic() + 20
+    while "refused" in (a := ask(d, "fw pics clear")) and ("Again" in a or "Calibration" in a) and time.monotonic() < end:
+        time.sleep(0.1)
+    if "refused" not in a:
+        for o in range(0, len(data), 128):
+            a = ask(d, "fw pic %d %d %s" % (o // PAGE, o % PAGE // 128, data[o:o + 128].hex()))
+            if "refused" in a or "pictures" not in a:
+                break
+    good = want in a
+    out("update screen: words stored" if good else "update screen: words not stored, %s" % a.split("refused:")[-1].strip()[:40])
+    ask(d, "fw pics")   # the sampling goes on
+
+
 def wait_loader(seconds):
     """The loader shows up by itself after `update`, or within 2 s of a power-up with the cable in."""
     asked, end = False, time.monotonic() + seconds
@@ -106,8 +147,13 @@ def wait_loader(seconds):
             if a:
                 out("firmware found, asking it for the loader")
                 d = usb.Dev(a[0])
-                d.write(usb.EP_CMD_OUT, b"update\n")
-                d.close()
+                try:
+                    if "K1 closed" in ask(d, "k1"):
+                        sys.exit("The output is on. Switch it off first.")
+                    pictures(d)
+                    d.write(usb.EP_CMD_OUT, b"update\n")
+                finally:
+                    d.close()
             else:
                 out("waiting for the loader: type `update` on the console, or power the board up with the cable in")
         time.sleep(0.05)
@@ -139,6 +185,41 @@ def load(path):
     return w[5].split(b"\0")[0].decode("ascii", "replace"), pages
 
 
+_beat = [None]
+
+
+def alive():
+    """The board did something. Nothing for STALL_S: the tool ends and says so, instead of waiting."""
+    if _beat[0] is None:
+        def watch():
+            while time.monotonic() - _beat[0] < STALL_S:
+                time.sleep(0.2)
+            out("STALLED: nothing from the board for %.0f s. Run the tool again" % STALL_S)
+            os._exit(2)
+        _beat[0] = time.monotonic()
+        threading.Thread(target=watch, daemon=True).start()
+    _beat[0] = time.monotonic()
+
+
+class Shown:
+    """The percent on the board's display. A refusal is told and the next percent is sent all the same."""
+
+    def __init__(self, b):
+        self.b, self.last, self.sent, self.bad = b, -1, 0, []
+
+    def __call__(self, pct):
+        if pct == self.last or (self.sent == 0 and len(self.bad) > 2):   # a loader without a display
+            return
+        self.last = pct
+        try:
+            self.b.control(0x40, M["BOOT_USB_SHOW"], pct)
+            self.sent += 1
+        except OSError as e:
+            self.bad.append(pct)
+            out("display: %d %% refused, error %s" % (pct, e.errno))
+        time.sleep(DRAW_S)
+
+
 def write(b, path):
     version, pages = load(path)
     i = info(b)
@@ -151,15 +232,23 @@ def write(b, path):
         sys.exit("REFUSED: the loader in this board writes up to 0x%X, the file needs 0x%X. Nothing was changed. "
                  "Flash it once with the programmer" % (i["end"], top))
     t = time.monotonic()
+    alive()
+    time.sleep(0.3)   # the loader builds its screen first
+    show = Shown(b)
+    show(0)
     sectors = sorted({a - a % i["erase"] for a in pages})   # the record's page is the lowest: erased first
-    for s in sectors:
+    for n, s in enumerate(sectors):
         b.control(0x40, M["BOOT_USB_ERASE"], s // PAGE)
-    out("erased %d x %d KB" % (len(sectors), i["erase"] // 1024))
+        alive()
+    out("erased %d x %d KB in %.2f s" % (len(sectors), i["erase"] // 1024, time.monotonic() - t))
     order = sorted(a for a in pages if a != M["BOOT_REC_ADDR"]) + [M["BOOT_REC_ADDR"]]
     for n, a in enumerate(order):
         if n * 10 // len(order) != (n - 1) * 10 // len(order):
-            out("%3d %%" % (n * 100 // len(order)))
+            out("%3d %%  %d of %d B  %.2f s" % (n * 100 // len(order), n * PAGE, len(order) * PAGE, time.monotonic() - t))
         b.control(0x40, M["BOOT_USB_WRITE"], a // PAGE, pages[a])
+        alive()
+        show((n + 1) * 100 // len(order))   # pages written and read back by the loader, of all
+    out("display: %d percents taken, %d refused %s" % (show.sent, len(show.bad), show.bad or ""))
     i = info(b)
     if not i["ok"] or i["version"] != version[:23 if i["proto"] > 1 else 31]:
         sys.exit("FAILED: the board does not accept the new firmware. Run the tool again")

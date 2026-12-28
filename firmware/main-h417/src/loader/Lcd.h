@@ -135,8 +135,9 @@ void show(uint8_t title, uint8_t line, bool bar)
     s_row     = 0;
 }
 
-void poll(uint32_t ms)
+void poll()
 {
+    const uint32_t ms = s_msNow;
     switch (s_step) {
     case 1:
         pins();
@@ -189,14 +190,15 @@ void poll(uint32_t ms)
         } else if (s_bar && s_pct != s_shown) {
             const uint32_t from = s_shown == 0xFFu ? 0u : s_shown * kBarW / 100u, to = s_pct * kBarW / 100u;
             fill(kBarX + from, kBarY, to > from ? to - from : 0u, kBarH, kAccent);
+            s_shown = s_pct;
+            if (!s_have) {
+                break;
+            }
             uint32_t x = kBarX;
-            for (uint32_t d = s_pct >= 100u ? 100u : s_pct >= 10u ? 10u : 1u; d && s_have; d /= 10u) {
+            for (uint32_t d = s_pct >= 100u ? 100u : s_pct >= 10u ? 10u : 1u; d; d /= 10u) {
                 x = draw(x, 176u, kDigit0 + s_pct / d % 10u, 10u);
             }
-            if (s_have) {
-                (void)draw(x, 176u, kPercent, 10u);
-            }
-            s_shown = s_pct;
+            (void)draw(x, 176u, kPercent, 10u);
         }
         break;
     default:

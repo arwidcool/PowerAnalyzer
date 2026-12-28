@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "board/OutputSeq.h"
+#include "board/RangeCmp.h"
 #include "board/Relay.h"
 #include "board/Store.h"
 #include "system/Debug.h"
@@ -19,10 +20,19 @@ Store::Rec      s_rec = {{CFG_SET_ADDR_A, CFG_SET_ADDR_B}, CFG_SET_MAGIC, CFG_SE
 Settings::DoneFn s_cb;
 bool             s_done;
 
-void apply()
+PA_COLD void apply()
 {
     Relay::setAutoDischarge(s_d.autoDischarge != 0u);
     OutputSeq::setChargeFirst((s_d.outAtPowerUp & Settings::kChargeFirst) != 0u);
+    RangeCmp::partsUse((s_d.outAtPowerUp & Settings::kNewParts) != 0u);
+}
+
+/* Every setting but the fitted parts */
+PA_COLD void wipe()
+{
+    const uint8_t parts = s_d.outAtPowerUp & Settings::kNewParts;
+    memset(&s_d, 0, sizeof(s_d));
+    s_d.outAtPowerUp = parts;
 }
 
 void onLoad(Store::Rec &r)
@@ -52,7 +62,7 @@ struct Field {
 };
 PA_COLD_DATA const Field kFields[] = {
     {"autodis", &s_d.autoDischarge, 1, 0},
-    {"outon", &s_d.outAtPowerUp, 1, Settings::kNoStartZero | Settings::kChargeFirst},
+    {"outon", &s_d.outAtPowerUp, 1, Settings::kNoStartZero | Settings::kChargeFirst | Settings::kNewParts},
     {"sense", &s_d.senseOn, 1, 0},
     {"range", &s_d.rangeMode, 3, 0},
     {"disp", &s_d.display, 255, 0},
@@ -143,6 +153,20 @@ PA_COLD bool setChargeFirst(bool on)
     return Store::save(s_rec, onSave);
 }
 
+PA_HOT bool newParts() { return (s_d.outAtPowerUp & kNewParts) != 0u; }
+
+PA_COLD bool setNewParts(bool on)
+{
+    if (on == newParts()) {
+        return true;
+    }
+    if (Store::busy()) {
+        return false;
+    }
+    s_d.outAtPowerUp = (uint8_t)((s_d.outAtPowerUp & ~kNewParts) | (on ? kNewParts : 0u));
+    return Store::save(s_rec, onSave);
+}
+
 PA_COLD bool startZero() { return (s_d.outAtPowerUp & kNoStartZero) == 0u; }
 
 PA_COLD bool setStartZero(bool on)
@@ -162,12 +186,12 @@ PA_COLD bool factory()
     if (Store::busy()) {
         return false;
     }
-    memset(&s_d, 0, sizeof(s_d));
+    wipe();
     apply();
     return Store::save(s_rec, onSave);
 }
 
-const char *state()
+PA_COLD const char *state()
 {
     static const char *const k[] = {"?", "ok", "one copy", "blank", "BAD CRC", "I/O FAIL"};
     return k[s_rec.res];
@@ -188,7 +212,7 @@ PA_COLD void cmd(uint8_t argc, char **argv)
         return;
     }
     if (argc >= 2 && strcmp(argv[1], "default") == 0) {
-        memset(&s_d, 0, sizeof(s_d));
+        wipe();
         apply();
     } else if (argc >= 3) {
         for (uint8_t i = 0; i < sizeof(kFields) / sizeof(kFields[0]); i++) {

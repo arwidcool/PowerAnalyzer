@@ -1,9 +1,8 @@
 /*
  * board/Power.h - POWER key on/off and the POWER LED colour (FIRMWARE-LIST items 5 and 6).
  *
- * Off: a short press switches on (PWR_HOLD high) only when the input is 17.0-25.5 V or 4.5-5.5 V. On: a short press
- * tells the H417 "going down" and switches off at its STATE 2 or after CFG_PWR_ACK_MS; holding CFG_PWR_FORCE_OFF_MS
- * switches off at once. LED colours: the table in FIRMWARE-LIST.md. Key LEDs stay dark until the H417 says good, and
+ * Off: a press switches on (PWR_HOLD high), the moment the key is down, only when the input is 17.0-25.5 V or 4.5-5.5 V. On: a press
+ * tells the H417 (POWER kind 4) and switches off at its STATE 2, or after CFG_PWR_ACK_MS. LED colours: the table in FIRMWARE-LIST.md. Key LEDs stay dark until the H417 says good, and
  * they and the backlight go dark at power off.
  */
 #pragma once

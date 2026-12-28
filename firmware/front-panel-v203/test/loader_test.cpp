@@ -5,6 +5,7 @@
  *   2. the last, part-filled page: END again after a failure
  *   3. a CRC transfer error is never a match
  *   4. PLL without lock: update mode still starts, console only
+ *   5. the backlight keeps its duty over the clock change and goes out after BOOT_LIGHT_MS without a frame
  */
 #include <cstdio>
 #include <cstdlib>
@@ -128,6 +129,26 @@ int main()
     }
     CHECK(update(4096u + 132u, 16, 2), "part-filled last page failed once");
     CHECK(update(4096u + 132u, -1, 1), "part-filled last page");
+    {   /* the clock runs on while a frame is handled: a stamp newer than the pass's own time is not 49 days old */
+        static volatile LONG stop = 0;
+        HANDLE th = CreateThread(nullptr, 0, [](void *) -> DWORD { while (!stop) { InterlockedIncrement((volatile LONG *)0xE000F008u); } return 0; }, nullptr, 0, nullptr);
+        DMA_Channel_TypeDef rxc = {}, txc = {};
+        s_perMs = 20u; s_ck = Ck::Run; s_update = true; s_valid = false; s_bootPending = false; s_link.on = false;
+        portOpen(s_dbg, UART4, &rxc, &txc, 1u, 50000000u, 115200u);
+        s_lastFrameMs = ms();
+        lightOn(65u);
+        const uint8_t info[5] = {0xA5u, 1u, BOOT_T_INFO, (uint8_t)crc16((const uint8_t *)"\x01\x45", 2u), (uint8_t)(crc16((const uint8_t *)"\x01\x45", 2u) >> 8)};
+        int n = 0;
+        for (uint32_t w = 0u; n < 200000 && s_light != 0u; n++) {
+            for (int k = 0; k < 5; k++) { s_dbg.ring[w] = info[k]; w = (w + 1u) % kRing; }
+            rxc.CNTR = kRing - w;
+            s_dbg.outN = 0u; s_dbg.busy = false;
+            poll();
+        }
+        stop = 1; WaitForSingleObject(th, 1000);
+        CHECK(s_light == 65u && n == 200000, "the light went out after %d frames", n);
+        lightOff(); s_dbg.on = false; s_update = false; s_perMs = 1000u;
+    }
     s_crcTe = true;
     CHECK(!update(512u, -1, 1), "CRC transfer error taken as good");
     s_crcTe = false;
@@ -136,6 +157,8 @@ int main()
         s_dbg.on = s_link.on = s_hse = false;
         s_dbg.outN = 0u;
         RCC->CFGR0 = 0u;
+        lightOn(65u);
+        CHECK(TIM4->ATRLR == 319u && TIM4->CH1CVR == 135u && ((GPIOB->CFGLR >> 24) & 15u) == kAfPp, "light at 8 MHz: %u of %u", (unsigned)TIM4->CH1CVR, (unsigned)TIM4->ATRLR);
         enterUpdate();
         RCC->CTLR |= RCC_HSERDY;
         int i = 0;
@@ -147,6 +170,13 @@ int main()
             poll();
         }
         CHECK(s_ck == Ck::Run && s_dbg.on && s_link.on == (lock != 0) && s_hse == (lock != 0), "PLL lock %d: ck %d after %d ms", lock, (int)s_ck, i);
+        CHECK(TIM4->ATRLR == (lock ? 3999u : 319u) && TIM4->CH1CVR == (lock ? 1690u : 135u), "light after the clock: %u of %u", (unsigned)TIM4->CH1CVR, (unsigned)TIM4->ATRLR);
+        for (i = 0; i < 70 && s_light != 0u; i++) {
+            *(uint32_t *)0xE000F008u += s_perMs * 1000u;   /* 1 s */
+            poll();
+        }
+        CHECK(s_light == 0u && i > 58 && i < 63 && ((GPIOB->CFGLR >> 24) & 15u) == kOutPp, "light out after %d s", i);
+        s_bootPending = false;
         RCC->CTLR = 0u;
         s_perMs   = 1000u;
     }

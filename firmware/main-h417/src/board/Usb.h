@@ -1,8 +1,9 @@
 /*
  * board/Usb.h - S16 / F19 part 1: USB 3.0 SuperSpeed vendor device on the V5F (USBSS, RM chapter 27).
  *
- * SuperSpeed only: the USB 2.0 pair is not wired to the MCU, so there is no high-speed fallback. A link that
- * does not train is restarted every CFG_USB_RETRY_MS (FAULT_USB_LINK after CFG_USB_LINK_FAILS in a row).
+ * SuperSpeed first; with the cable in and no SuperSpeed link after CFG_USB_SS_WAIT_MS it goes to USB 2.0 (USBHS, 480 Mbit/s,
+ * RM chapter 25) with the same interfaces. Its wires are the programmer's (PB8, PB9): only one of the two at a time.
+ * A SuperSpeed link that does not train is restarted every CFG_USB_RETRY_MS (FAULT_USB_LINK after CFG_USB_LINK_FAILS in a row).
  * Windows binds WinUSB by itself: BOS platform capability + MS OS 2.0 descriptor set (compatible ID WINUSB,
  * DeviceInterfaceGUIDs {AB3690B1-0C69-47DB-BB59-E79C17B6E569}).
  *
@@ -77,6 +78,8 @@ inline void setCorr(Hdr &h, int32_t corrNa, int32_t g24, bool move, uint8_t mark
 Ladder::Status begin();
 Ladder::Status verify(char *detail, size_t n);
 void           task();
+bool           writeMayStart();   /* a DAC write and USB packets take turns: board/DacSlot asks. Interrupts off, as writeOver() */
+void           writeOver();
 
 extern const Console::Cmd cmds[];
 extern const uint8_t      kCmdCount;

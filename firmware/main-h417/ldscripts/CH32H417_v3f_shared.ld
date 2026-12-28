@@ -74,8 +74,10 @@ SECTIONS
 		. = ALIGN(4);
 		PROVIDE(_flashcode_start = .);
 		*(.text.cold .text.cold.*)
+		*(.text.unlikely .text.unlikely.*)   /* what the compiler finds only cold code calls */
 		*(.text.GPIO_Init .text.GPIO_PinAFConfig .text.GPIO_EXTILineConfig .text.FMC_NORSRAMInit .text.FMC_NORSRAMCmd)   /* SDK, pins and bus at the start */
 		*(.rodata.cold .rodata.cold.*)
+		*PanelScreen.o(.rodata.str1.* .rodata.*.str1.*)   /* its texts: copied once when a page is made, drawn from RAM */
 		/* SDK setup calls: only the start before the wake and LcdBus::begin() call them. SystemInit stays in RAM: it sets
 		   the flash clock. */
 		*(.text.GPIO_IPD_Unused .text.GPIO_Init .text.FMC_NORSRAMInit .text.FMC_NORSRAMCmd .text.FMC_NORSRAMStructInit)
@@ -207,7 +209,10 @@ SECTIONS
     	*(.data .data.*)
     	*(.gnu.linkonce.d.*)
 		. = ALIGN(8);
-    	PROVIDE( __global_pointer$ = . + 0x800 );
+		*ch32h417_rcc.o(.sdata .sdata.*)       /* SDK clock tables, read at the start only: no place near gp */
+		*system_ch32h417.o(.sdata .sdata.*)
+		. = ALIGN(8);
+		_small = .;   /* gp reaches from here to the end of .near */
     	*(.sdata .sdata.*)
 		*(.sdata2.*)
     	*(.gnu.linkonce.s.*)
@@ -221,10 +226,23 @@ SECTIONS
 		PROVIDE( _edata = .);
 	} >RAM AT>FLASH
 
-	.bss :
+	/* The variables most code uses, within one instruction of gp (4 B less a use). A section of its own with gp in it: for a
+	   variable in another section than gp the linker takes the largest alignment of all (512 B) off its reach, which is why
+	   gp stays that far below 0x800. The list only places them: tools/near_data.py writes it. Zeroed with .bss. */
+	.near (NOLOAD) :
 	{
 		. = ALIGN(4);
 		PROVIDE( _sbss = .);
+		PROVIDE( __global_pointer$ = . + (ABSOLUTE(_small) - ABSOLUTE(.) + 0x5F8) );
+		INCLUDE ldscripts/near_v3f.ld
+		. = ALIGN(4);
+	} >RAM
+
+	.bss :
+	{
+		. = ALIGN(4);
+		/* The card's buffers (SdIo.o) stay behind the big ones: not in the 64 KB page of SdCard.cpp's s_away, or every write
+		   to the card is refused, firmware uploads too (0.1.21 on the unit, 12-28). tools/v3f_ram.py checks it. */
   	    *(.sbss*)
         *(.gnu.linkonce.sb.*)
 		*(.bss*)

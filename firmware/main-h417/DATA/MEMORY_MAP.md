@@ -46,8 +46,8 @@ Facts that decide placement:
 | Flash, update loader | 0x00000-0x01FFF | 8 KB | 7.4 KB (90.6 %, 12-26) | 0.8 KB | `src/loader`, the first loader, written only by the programmer, runs from shared SRAM 0x20100000 |
 | Flash, image record | 0x02000-0x020FF | 256 B | 64 B | | sizes, CRCs and version of both images (`include/boot_map.h`) |
 | Flash, V3F image | 0x02100-0x1FFFF | 119.75 KB | 24 KB (20.0 %) | 96 KB | |
-| Flash, V5F image | 0x20000-0x7FFFF | 384 KB | 232 KB (60.5 %, 12-23) | 152 KB | end 0x60000 before 12-23; of it 123 KB cold code and all strings that run and stay there (`.flashcode`, opt5) |
-| Flash, firmware update | 0x80000-0xEFFFF | 448 KB | 448 KB | 0 | 12-26, DBMODE = 1 only: state 0x80000 (8 KB, `include/fw_state.h`), swap sector 0x82000 (8 KB), staging 0x84000 (424 KB = 53 sectors), second loader 0xEE000 (8 KB). Both images together at most 424 KB, 50 of 53 sectors used on 12-26: `tools/image_pack.py` warns, `tools/fw_file.py` refuses over it |
+| Flash, V5F image | 0x20000-0x79FFF | 360 KB | 232 KB (60.5 %, 12-23) | 152 KB | end 0x60000 before 12-23; of it 123 KB cold code and all strings that run and stay there (`.flashcode`, opt5) |
+| Flash, firmware update | 0x7A000-0xEFFFF | 472 KB | 472 KB | 0 | 12-26, moved 12-28, DBMODE = 1 only: state 0x7A000 (8 KB, `include/fw_state.h`), swap sector 0x7C000 (8 KB), staging 0x7E000 (424 KB = 53 sectors), second loader 0xEE000 (8 KB). Both images together at most 424 KB, 50 of 53 sectors used on 12-26: `tools/image_pack.py` warns, `tools/fw_file.py` refuses over it |
 | ITCM, V5F code | RAM_CODE (v5f) | 128 KB | 52 KB (41.0 %) | 76 KB | hot only: Acq, RangeCmp, UsbPd, Ads1115, network stack, Fmt, DisplayLink, ISRs |
 | DTCM, V5F data | RAM (v5f) | 255 KB | 212 KB (83.2 %) | 43 KB | S12 acquisition 88 KB (below), Ethernet 12-16: stream send ring 32 KB (`s_netStreamTx`), frame buffers 24 KB, connections; debug UART TX 8 KB, USB 6.5 KB |
 | Shared, V3F code | RAM_CODE (v3f) | 64 KB | 22 KB (34.9 %) | 42 KB | Frame, Gfx, Home, Panel, SdCard, Play |
@@ -204,9 +204,9 @@ DTCM had 41 KB left. The V3F data region lost the same 40 KB (V3F RAM now ends a
 | `SharedUi` (`include/shared_ui.hpp`) | V3F data | see `size_budget` | state from V5F to the display by seqlock, commands back through a ring of 8 |
 | `s_win`, `s_full` (CapModel) | DTCM | 352 B | the 100 ms window being summed and the closed one |
 | `PanelUi`, `takeWindow` | ITCM | about 4 KB | every pass. Key actions and console: `PA_COLD` |
-| `s_fast`, `s_mid`, `s_slow` (PanelData) | V3F data | 15.4 KB | graph: 100 x 0.1 s, 300 x 0.2 s, 240 x 2.5 s, 24 B a point |
+| `s_fast`, `s_mid`, `s_slow` (PanelData) | V3F data | 8.4 KB | readings: 20 x 0.1 s, 100 x 0.2 s, 240 x 2.5 s, 24 B a point (12-27) |
 | `s_curve`, `s_item`, `s_was`, `s_pool` | V3F data | 9.6 KB | what is drawn now, so only changes go to the display |
-| `s_fine` (PanelData) | V3F data | 4.7 KB | 10 s graph at the panel's refresh: 400 x 25 ms, lowest and highest of the 1 ms steps, 12 B a point (12-23) |
+| `s_f200`, `s_f2s`, `s_f20s` (PanelData) | V3F data | 11.4 KB | graph windows 200 ms, 2 s, 20 s from the 1 ms steps: 200 x 1 ms, 250 x 8 ms, 200 x 100 ms, lowest, highest and mean, 18 B a point (12-27). |
 | `s_new` (PanelScreen) | V3F data | 1.1 KB | the new graph line, compared with the drawn one (12-23) |
 | `SharedUi::ms`, `SharedUi::disp` | V3F data | 0.5 KB | 64 of the measurement's 1 ms steps from V5F, one writer; frame times back, for `lcd te` (12-23) |
 | `.flashcode` (V3F) | V3F flash | | new in the V3F script: `PA_COLD` code runs from flash without a cache, key presses and the start only |
@@ -267,6 +267,34 @@ Uploads written behind (v3f/SdIo, 12-23): no new buffer. Two pages of 64 KB, eac
 
 Cost: ITCM 6,460 B, DTCM 60 B (`log` holds 3 B a sample instead of 4, 2,048 B less), V5F flash 3,032 B. Whole build on the tree of 12-23 11:12 with the PC app's commands: ITCM 119,208 B (90.9 %), DTCM 14,620 B free, the stack is in it, V5F flash 260,768 B (66.3 % of 384 KB).
 
+### Space pass 12-27
+
+| Region | Before | After |
+|---|---|---|
+| ITCM, V5F code | 120,844 B (92.2 %) | 116,008 B (88.5 %) |
+| DTCM, V5F data | 254,460 B (97.4 %) | 251,476 B (96.2 %) |
+| V5F flash image | 340,940 B (86.7 %) | 340316 B (86.5 %) |
+
+Moved to flash: the panel's snapshot (`PanelUi` `state()`, `newReading()`, 10 a second), boot report, fault names, the slow converter's
+values for `Sense`, start-only SDK calls, text tables of cold code. The screenshot's CRC table is 64 B on the V5F.
+
+### Space pass 12-28
+
+| Region | Before (0.1.15) | After |
+|---|---|---|
+| V3F image | 98,048 B | 91,648 B |
+| V5F image | 357,632 B | 335,872 B |
+| Update staging | 56 of 56 sectors | 53 of 56 |
+| ITCM, V5F code | 124,068 B | 122,836 B |
+| DTCM, V5F data | 260,008 B | 258,824 B |
+| V3F code | 56,032 B | 51,564 B |
+| V3F data | 415,708 B | 415,508 B |
+
+- `.near` (both scripts): the variables most code uses, within one instruction of gp. `tools/near_data.py` writes the lists. Placement only.
+- `tools/near_calls.py` runs between compiler and assembler. Cold code only: far calls to RAM go over one jump per function, register
+  saves are a call, small tables nobody else reads lie in flash (V5F). RAM code stays as the compiler wrote it.
+- V3F: `.text.unlikely` and the texts of `PanelScreen` are in flash. Nothing the update screen reaches: `tools/v3f_ram.py`, calls and data.
+
 ## 3. Placement rules (every agent, every change)
 
 1. **V5F hot code** (interrupts, control, protection, measurement, DSP, USB data path): ITCM. Default.
@@ -299,14 +327,15 @@ Cost: ITCM 6,460 B, DTCM 60 B (`log` holds 3 B a sample instead of 4, 2,048 B le
    <!-- opt-v3f --> No screen copy: the display draws in bands into `s_band` (`CFG_LCD_BAND_PX`) and DMA sends
    them. A new screen is a scene function for `Frame::show`, never a buffer of its own.
 5. **Data both cores touch**: the mailbox only (`include/shared_mailbox.hpp`, `DATA/DUAL_CORE.md` section 0).
-6. **Fonts, images, help text**: the SD card, never an image (AGENTS.md flash budget).
-7. **Calibration, settings, logs kept over power-off**: the EEPROM. No flash is free since 12-26: from 0x80000 (`BOOT_APP_END`) on it is the
+6. **Fonts, images, help text**: the SD card, never an image (AGENTS.md flash budget). The battery types too: `BATT.TXT`,
+   written by the app's card build, read into the clip ring when the battery page opens (68 B a type kept in V3F RAM).
+7. **Calibration, settings, logs kept over power-off**: the EEPROM. No flash is free since 12-26: from 0x7A000 (`BOOT_APP_END`) on it is the
    firmware update's.
    Calibration and user settings are the exception (TEST-PLAN F16, owner): the BL24C32 EEPROM, two CRC32 copies each,
    map below. Logs and anything bigger go to the flash.
 8. **A RAM buffer over 16 KB or a const table over 1 KB** needs an entry with its reason in `tools/size_budget.py`.
    The build fails without one.
-9. **Limits**: the build fails over 92 % of code RAM or an image's flash range on either core.
+9. **Limits**: the build fails over 94 % (owner 12-27, 92 before) of code RAM or an image's flash range on either core.
 10. If code outgrows ITCM: first cold code to flash (rule 2), then DTCM as code (RM 1.2.1), never a bigger image
     without checking this table.
 
@@ -317,7 +346,7 @@ Cost: ITCM 6,460 B, DTCM 60 B (`log` holds 3 B a sample instead of 4, 2,048 B le
 | 1 | <!-- opt-v3f --> Done in code 12-15: band drawing, two 30 KB buffers, no screen copy (`display/Frame`). [HW] `lcd screen anim`, `shot` | Frees 240 KB. `shot` sends one band per request; `tools/shot_rx.py` stitches |
 | 2 | <!-- opt5 --> Done in code 12-15 (opt5): I-cache on for flash, cold code in `.flashcode`. [HW] check after the first flash: boot, `ver`, console speed, `acq stats` unchanged | No flash erase in either image (settings are in the EEPROM), so nothing stalls flash code. Only the update loader erases flash, from RAM, before any image runs. A future flash log must stop calls into flash code during an erase |
 | 3 | DBMODE not read. Console `fw` prints it (12-26); the staged update needs DBMODE = 1 | Sets flash size (960 or 480 KB), speed and erase page size |
-| 4 | Stacks are 2 KB per core, never measured | A stack overflow corrupts data silently. Needs a high-water check |
+| 4 | V3F: 2 KB reserved plus what is free after .bss, 3.7 KB in all, 1.2 KB used by the deepest call chain (12-27, from the code). V5F: 2 KB, never measured | A stack overflow corrupts data silently. Needs a high-water check |
 | 5 | <!-- opt-v3f --> Done 12-15: font pack 48 KB for the 46.6 KB file | A bigger FONTS.BIN loads as "file too big": raise `CFG_FONT_PACK_MAX` with it |
 
 ### Battery, sequence and the PC app's commands (V5F, added 12-22)
@@ -343,8 +372,36 @@ DMA uses in one of them needs `alignas(4)`. The files in `SMALL` have their swit
 |---|---|---|---|
 | `s_f`, `s_h`, `s_flag`, SHA-256, state (net/FwUpdate) | DTCM | 1.3 KB | head of FW.PAF, head of the state sector |
 | answer of GET /api/fw | DTCM | 560 B | `CFG_FW_STATUS` |
-| `s_table`, page buffer (board/FwBoard) | ITCM, `.itcmdata` | 768 B | CPU only, whole words |
+| `s_table`, page buffer `s_page` (board/FwBoard) | ITCM, `.itcmdata` | 768 B | CPU only, whole words. `fw try` fills the same buffer |
 | `flashOp`, `FwUpdate::task`, waits | ITCM | 0.9 KB | nothing reads the flash during an erase or a page program: the V5F waits here, interrupts on |
 | jobs, status, console | flash (`PA_COLD`) | about 9 KB | |
 | `UpdateScreen::scene`, `updating()` | V3F code (RAM) | 0.8 KB | never `PA_COLD`: drawn while the V5F programs the flash |
 | card buffer | V3F data, `s_io` | 0 | the web server's 8 KB, one flash sector |
+
+### Graph, statistics and setup pages as in the app (V3F, 12-27)
+
+| What | Where | Size | Note |
+|---|---|---|---|
+| `s_store` (PanelScreen) | V3F data | 5.8 KB | the drawn lines of three lanes and the one being made; `take()` swaps them, no copy |
+| scale of a lane `axis()`, `part()`, statistics, setup rows and their tables | V3F flash (`PA_COLD_SEC`, `PA_COLD_DATA`) | | 10 a second. The scale of the next lane at every reading, in a frame of its own, or at once when a newest point leaves it. Never of all lanes in one frame: 2 ms each |
+| `UiShare::Set`, the settings of the setup pages | SharedUi (V3F data) and DTCM | 0.1 KB each | |
+
+Whole build after the size and speed pass (12-27): V3F code 54,752 B (83.5 %), V3F image 89,344 B, V3F data 414,676 B with the 2 KB stack in it, 2,092 B
+free (`size_budget`). Stack: 3,744 B from .bss to its top, deepest call chain 1,184 B (disassembly of the image, all calls), 2.5 KB left.
+**The update's staging area takes 56 sectors of 8 KB since 12-28 (53 before): V3F image up to 90,112 B with a V5F image up to 344,064 B** (`tools/image_pack.py` warns).
+What keeps the V3F image small: no 64-bit library division (`div64.h`, 3 KB), no `Fmt` (1 KB), settings and names of the setup pages as tables
+(`kPlain_`, `Rows`), nothing in `.data` that a start can set.
+`display/Frame`: rectangles on the same panel rows go out side by side in pieces of 96 rows, so a frame follows the scan once. A list is made only
+when the last band is on its way.
+The byte loops of the toolchain's `memcpy` and `memset` run in V3F (9 and 6 cycles a byte): nothing big through them in a frame.
+
+### The knob (V3F, added 12-27)
+
+| What | Where | Size | Note |
+|---|---|---|---|
+| frame, questions, push, speed (`display/PanelScreen`) | V3F flash (`PA_COLD`, `PA_COLD_SEC`) | +6.5 KB | a key, a turn or a new list only (10 a second), never every pass or every frame |
+| `put()`, `key()`, `faultName()` | moved from V3F code to V3F flash | | keys, a trip, a log row; makes room: V3F code 58,188 B, was 58,048 B |
+| state | V3F data | under 0.1 KB | |
+| `kOut`, `kBatt`, `battery()` in `v5f/PanelUi`, `ui hold` | V5F flash (cold) | 0.4 KB | ITCM +36 B, DTCM +24 B |
+
+`PA_COLD_SEC` (`include/pa_cold.h`): in flash like `PA_COLD`, without the attribute "cold". A cold call on the only path of a hot function makes the compiler take the whole function for rare: slower code.

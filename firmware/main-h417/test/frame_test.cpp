@@ -2,8 +2,9 @@
 // speed, and a panel that scans its rows. Every rectangle written is checked against every refresh: all its rows new or all
 // old. Then the frames a second of each screen while readings change. Build: test/host_tests.bat.
 //
-// Times: bus 67.6 ns a byte [V bench FP.35]; drawing 105 ns a pixel and 0.1 ms a band, a new graph line 5.2 ms for three and
-// 2.2 ms for one, a new list 1.0 ms (tools/rv32cycles on this code, conservative cycles at 200 MHz). The loop runs on a 1 ms tick and
+// Times: bus 67.6 ns a byte [V bench FP.35]; drawing 105 ns a pixel and 0.1 ms a band (130 ns where the
+// columns are shaded), a new list 1.0 ms, new graph lines as in kCost (tools/rv32cycles on this code, 12-27, conservative cycles at
+// 200 MHz, code in flash 8 cycles a word more), the scale of one lane a frame at a reading in it. The loop runs on a 1 ms tick and
 // at every DMA end, as the V3F does.
 #include <math.h>
 #include <stdio.h>
@@ -50,7 +51,7 @@ static void edges()
 }
 
 // ---- the bus: windows and the time each row of them was written
-struct Win { int c0, c1, r0, r1; std::vector<double> at, end; };
+struct Win { int c0, c1, r0, r1; uint32_t frame; std::vector<double> at, end; };
 static std::vector<Win> g_win;
 static uint8_t  g_cmd, g_par[8];
 static bool     g_busy;
@@ -67,7 +68,7 @@ void cmd(uint8_t c)
     if (c == 0x2A || c == 0x2B) return;
     if (c == 0x2C) {
         if (!g_win.empty() && g_got != g_win.back().at.size() * (size_t)(g_win.back().c1 - g_win.back().c0 + 1) * 2u) g_wrong++;   // cut short
-        Win w; w.c0 = g_par[0] << 8 | g_par[1]; w.c1 = g_par[2] << 8 | g_par[3]; w.r0 = g_par[4] << 8 | g_par[5]; w.r1 = g_par[6] << 8 | g_par[7];
+        Win w; w.frame = Frame::stats().frames; w.c0 = g_par[0] << 8 | g_par[1]; w.c1 = g_par[2] << 8 | g_par[3]; w.r0 = g_par[4] << 8 | g_par[5]; w.r1 = g_par[6] << 8 | g_par[7];
         w.at.assign((size_t)(w.r1 - w.r0 + 1), 0); w.end = w.at; g_win.push_back(w); g_got = 0;
     }
 }
@@ -89,12 +90,19 @@ bool     busy() { g_busy = g_busy && g_busAt > g_now; return g_busy; }   // inte
 uint32_t frames_te() { edges(); return g_edges; }
 }  // namespace LcdBus
 
-// Windows a refresh showed half old and half new.
+// Rectangles a refresh showed half old and half new. The pieces of one, same columns in one frame, count together.
 static int crossed()
 {
     int n = 0; size_t k0 = 0;
+    std::vector<Win> all;
     for (const Win &w : g_win) {
         if (w.at.empty() || w.end.back() == 0) continue;
+        Win *m = nullptr;
+        for (size_t i = all.size(); i-- > 0 && all[i].frame == w.frame;) if (all[i].c0 == w.c0 && all[i].c1 == w.c1 && all[i].r1 + 1 == w.r0) { m = &all[i]; break; }
+        if (!m) { all.push_back(w); continue; }
+        m->r1 = w.r1; m->at.insert(m->at.end(), w.at.begin(), w.at.end()); m->end.insert(m->end.end(), w.end.begin(), w.end.end());
+    }
+    for (const Win &w : all) {
         while (k0 + 1 < g_te.size() && g_te[k0 + 1] < w.at[0] - 40000) k0++;
         bool bad = false;
         for (size_t k = k0; k + 1 < g_te.size() && g_te[k] < w.end.back(); k++) {
@@ -176,12 +184,19 @@ static void     fence() {}
 static uint32_t g_ms; static int g_kind;
 static bool     g_one;
 static uint32_t g_upd;
+static double   g_fit = 0;
+static uint32_t g_asked;   // refreshes of the panel taken for a frame, also one without a change
 static void core(uint32_t ms)
 {
     double v = 3.3, i = 4.2e-6;
     for (uint32_t k = 0; k < ms; k++) {
         const double s = ++g_ms / 1000.0;
         if (g_kind == 0) { i = .05 + .04 * sin(s * 3); v = 3.3 + .3 * sin(s * 2); }
+        else if (g_kind == 3) {   // tools/recheck/fps60.py, "moving": VOLT 5, 6, 4, 7 V, a new one every 150 ms, no load
+            static const double kV[] = {5, 6, 4, 7}; static double at = 5; const double to = kV[(g_ms / 150) & 3]; at = at < to ? std::min(at + .2, to) : std::max(at - .2, to);
+            v = at + (rand() % 400) * 1e-6; i = ((rand() % 600) - 100) * 1e-9 + (g_ms % 150 < 12 ? (12 - (int)(g_ms % 150)) * 3e-5 * ((g_ms / 150) & 1 ? 1 : -1) : 0);
+        }
+        else if (g_kind == 2) { i = (g_ms % 20 < 10 ? .1 : .005) + (rand() % 1000) * 1e-6; v = 3.3 - i * .1; }
         else { i = g_ms % 1000 < 5 ? .118 : g_ms % 100 < 2 ? 2e-3 : 4.2e-6 * (1 + (rand() % 100) * 2e-4); v = 3.3 - i * .1; }
         ui.ms[ui.msWr % kMsRing] = {(uint32_t)(v * 1e6) / 4u | 1u << kMsShift, (int32_t)(i * 1e9)};
         ui.msWr = ui.msWr + 1u;
@@ -197,21 +212,24 @@ static void live()   // v3f/Panel.cpp: snapshot, then live()
     static uint32_t s_upd;
     if (Frame::busy()) return;
     if (g_upd != s_upd) { s_upd = g_upd; PanelScreen::update(st); }
-    if (Frame::next()) { if (PanelScreen::refresh(false)) g_now += g_curve + (g_ms % 100 < 17 ? g_list : 0); }
+    if (Frame::next()) { g_asked++; if (PanelScreen::refresh(false)) g_now += g_curve + (g_ms % 100 < 17 ? g_list : g_ms % 100 < 33 ? g_fit : 0); }
 }
 static void screen(Gfx &g, const void *c) { PanelScreen::scene(g, c); took(g); }
-static double page(const char *name, std::vector<uint8_t> keys, int kind, double curve, double hz = 62.0)
+static double page(const char *name, std::vector<uint8_t> keys, int kind, double curve, bool must = true, double hz = 62.0)
 {
     memset(&ui, 0, sizeof(ui)); st = State{}; g_kind = kind; g_curve = curve; g_ms = 0;
     PanelScreen::begin(&ui, fence, "1.0.0"); PanelScreen::update(st); PanelScreen::refresh(true);
     start(hz, screen);
-    for (uint8_t k : keys) { PanelScreen::key(1, k, 0); PanelScreen::update(st); }
+    for (uint8_t k : keys) { if (k >= 100) PanelScreen::key(5, 0, (int8_t)(k - 110)); else { PanelScreen::key(1, k, 0); PanelScreen::key(2, k, 0); } PanelScreen::update(st); }
     g_each = core; g_frame = live;
     loop(11000); g_win.clear(); g_got = 0; g_bytes = 0; Frame::clearStats();
     // a window may be open: start counting at the next one
-    loop(10000);
+    g_asked = 0; loop(10000);
     const double f = Frame::stats().frames / 10.0;
-    const std::string s = text(name, 10); check(crossed() == 0 && Frame::stats().torn == 0, s);
+    if (getenv("FT_LIST")) for (size_t i = 0, n = 0; i < g_win.size() && n < 400; i++, n++) { const Win &w = g_win[i]; size_t k = 0; while (g_te[k + 1] < w.at[0]) k++;   // every window: its frame, its place, when after TE, where the scan was
+        printf("    f%u rows %d-%d cols %d-%d: %.1f to %.1f ms after TE %zu, scan at row %.0f to %.0f\n", w.frame, w.r0, w.r1, w.c0, w.c1, (w.at[0] - g_te[k]) / 1000, (w.end.back() - g_te[k]) / 1000, k, (w.at[0] - g_te[k]) / g_line[k + 1] - 24, (w.end.back() - g_te[k]) / g_line[k + 1] - 24); }
+    const std::string s = text(name, 10);
+    if (must) check(crossed() == 0 && Frame::stats().torn == 0, s); else printf("  info %s\n", s.c_str());
     return f;
 }
 
@@ -237,10 +255,40 @@ int main(int argc, char **argv)
     start(62, plain); g_frame = mark; loop(1000); g_stop = true; loop(5000); check(Frame::stats().frames >= 300, text("TE stops: paced by the clock", 6));
     g_stop = false; loop(3000); g_win.clear(); g_got = 0; Frame::clearStats(); loop(5000); check(crossed() == 0 && Frame::stats().frames >= 300, text("TE is back", 5));
     check(g_wrong == 0, "every window filled to its last byte, no write on a busy bus");
+    if (argc > 6) {   // try one: FONTS.BIN kind refresh_us list_us fit_us us_per_pixel [keys...]
+        std::vector<uint8_t> keys = {1};
+        for (int k = 7; k < argc; k++) keys.push_back((uint8_t)atoi(argv[k]));
+        g_list = atof(argv[4]); g_fit = atof(argv[5]); g_px = atof(argv[6]);
+        (void)page("tried", keys, atoi(argv[2]), atof(argv[3]));
+        return g_bad ? 1 : 0;
+    }
     printf("the real screens, readings change\n");
     check(page("home", {}, 0, 0) >= 9.5, "home: every reading");
-    const double g3 = page("graph, all three, sine", {1}, 0, 5200), p3 = page("graph, all three, pulses", {1}, 1, 5200), g1 = page("graph, current, sine", {1, 5}, 0, 2200), p1 = page("graph, current, pulses", {1, 5}, 1, 2200);
-    check(g3 >= 59 && p3 >= 59 && g1 >= 59 && p1 >= 59, "graph: 59 frames a second or more");
+    /* refresh() and tick() of a frame in ms, and us a pixel: sine, sensor, fast square, the set voltage moving. Three lanes, one
+       trace. Counted 12-27 by tools/rv32cycles on this code, and 10 % more: with that the code of build m211 (5.7 ms, the scale
+       2.0, 0.177 us on "moving") has the 37 ms and more, and the lost refreshes, that were measured on the unit. */
+    struct Cost { const char *win; uint8_t turn; bool log; double ms[2][4], px[4]; };
+    static const Cost kCost[] = {
+        {"20 s", 110, false, {{2.95, 2.65, 3.3, 3.4}, {2.1, 1.5, 2.0, 2.0}}, {.065, .065, .09, .1}}, {"20 s log", 110, true, {{4.2, 3.6, 3.9, 4.1}, {1.9, 1.5, 1.7, 1.7}}, {.11, .065, .06, .08}},
+        {"200 ms", 108, false, {{3.1, 3.2, 3.3, 3.1}, {1.4, 1.6, 1.5, 1.4}}, {.1, .03, .06, .035}}, {"200 ms log", 108, true, {{3.3, 3.1, 3.4, 3.1}, {1.5, 1.5, 1.6, 1.4}}, {.2, .03, .1, .06}},
+        {"2 s", 109, false, {{3.05, 3.15, 3.95, 4.35}, {1.7, 1.8, 2.4, 2.5}}, {.06, .03, .125, .065}}, {"2 s log", 109, true, {{4.2, 4.0, 4.9, 4.4}, {1.8, 1.8, 2.1, 2.0}}, {.1, .04, .13, .05}}};
+    static const char *const kKind[] = {"sine", "sensor", "fast square", "moving"};
+    for (const Cost &c : kCost) for (int one = 0; one < 2; one++) {
+        double low = 1e9; uint32_t longest = 0;
+        for (int k = 0; k < 4; k++) {
+            std::vector<uint8_t> keys = {1};
+            if (c.turn != 110) for (uint8_t x : {(uint8_t)8, c.turn, (uint8_t)8}) keys.push_back(x);
+            if (c.log) keys.push_back(6);
+            if (one) keys.push_back(5);
+            const double more = 1.1;
+            g_fit = 1200 * more; g_list = 1000 * more; g_band = 100 * more; g_px = c.px[k] * more;
+            (void)page((std::string("graph ") + c.win + (one ? ", current, " : ", all three, ") + kKind[k]).c_str(), keys, k, c.ms[one][k] * 1000 * more);
+            low = std::min(low, g_asked / 10.0); longest = std::max(longest, Frame::stats().worstUs);
+        }
+        g_fit = 0; g_list = 1000; g_band = 100; g_px = 0.105;
+        const bool first = c.turn == 110 && !one;   // the window it starts with: with the moving voltage too under 14 ms
+        check(low >= 60 && (!first || longest <= 14000), std::string("graph ") + c.win + (one ? ", one trace" : ", three lanes") + ": every refresh of the panel" + (first ? ", 14 ms a frame at most" : ""));
+    }
     check(g_wrong == 0, "every window filled to its last byte, no write on a busy bus");
     printf("%s\n", g_bad ? "FRAME FAIL" : "FRAME PASS");
     return g_bad ? 1 : 0;

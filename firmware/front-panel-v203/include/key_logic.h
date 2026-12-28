@@ -1,10 +1,8 @@
 /*
- * key_logic.h - what the key scan and the POWER key edges mean. No hardware here: board/Matrix feeds it, and
+ * key_logic.h - what the key contacts and the POWER key edges mean. No hardware here: board/Matrix feeds it, and
  * test/key_test.cpp runs the same code against a model of the matrix wiring.
  *
- * Matrix: ROW1 is always low, so step 0 shows the SOFT keys alone and steps 1-4 show one more row each. A SOFT key
- * that is down holds its column low in every step: the other keys of that column cannot be read. They keep their last
- * known state (no false up), and send no long press or repeat until the column is free again.
+ * Every contact comes from a whole look at its row (key_scan.h). CFG_KEY_LOOKS in a row with contact are a press.
  */
 #pragma once
 
@@ -16,83 +14,100 @@ struct KeyLogic {
     enum Kind : uint8_t { Down = 1, Up = 2, Long = 3, Repeat = 4 };   /* PANEL_LINK.md KEY kind */
     static constexpr uint8_t kKeys = CFG_KEY_ROWS * CFG_KEY_COLS;
 
-    uint8_t  stable[CFG_KEY_ROWS];   /* debounced, bit c = column c down */
-    uint8_t  raw[CFG_KEY_ROWS];      /* last scan */
-    uint8_t  dead;                   /* columns shorted low at boot: never read */
-    uint8_t  diff[kKeys];            /* scans the raw bit has differed from stable */
-    uint32_t downAt[kKeys];
-    uint32_t nextRep[kKeys];
+    uint8_t  stable[CFG_KEY_ROWS];   /* down, bit c = column c */
+    uint8_t  dead;                   /* columns shorted at boot: never read */
+    uint8_t  row[kKeys];             /* looks with contact in a row, the last at lookAt */
+    uint32_t lookAt[kKeys];
+    uint32_t seenAt[kKeys];          /* down: the last contact */
+    uint32_t downAt[kKeys], nextRep[kKeys];
     bool     longSent[kKeys];
-    uint32_t ghosts;
+    uint32_t ghosts;                 /* presses held back: 3 keys or more */
+    uint8_t  refused[kKeys];         /* single looks that did not become a press, 255 at most */
 
-    static uint8_t count(uint8_t v)
+    /* One look at row r: columns with contact; columns low before the row was on, which tell nothing; columns with charge about, which need
+     * CFG_KEY_LOOKS_NOISY: noise is low by chance now and then, a contact every time. True: not decided yet, look again at once. */
+    template <typename Push>
+    bool look(uint8_t r, uint8_t cols, uint8_t charge, uint8_t noisy, uint32_t ms, Push push)
     {
-        uint8_t n = 0u;
-        for (; v; v &= (uint8_t)(v - 1u)) {
-            n++;
+        bool more = false;
+        for (uint8_t c = 0u; c < CFG_KEY_COLS; c++) {
+            const uint8_t k = key(r, c), bit = (uint8_t)(1u << c);
+            const bool    down = (stable[r] & bit) != 0u, fresh = ms - lookAt[k] <= CFG_KEY_READ2_MS;
+            if ((dead & bit) != 0u) {
+                continue;
+            }
+            if ((charge & bit) != 0u) {
+                more = more || (!down && row[k] != 0u && fresh);
+                continue;
+            }
+            if (row[k] != 0u && ((cols & bit) == 0u || !(down || fresh))) {   /* gone in the very next look: a charge, or a contact too short */
+                refused[k] = (uint8_t)(refused[k] + (!down && refused[k] < 255u ? 1u : 0u));
+                row[k]     = 0u;
+            }
+            if ((cols & bit) == 0u) {
+                continue;
+            }
+            row[k]     = (uint8_t)(row[k] + (row[k] < 255u ? 1u : 0u));
+            lookAt[k]  = ms;
+            if (down) {
+                seenAt[k] = (noisy & bit) == 0u || row[k] >= CFG_KEY_LOOKS_HELD ? ms : seenAt[k];
+            } else if (row[k] < ((noisy & bit) != 0u ? CFG_KEY_LOOKS_NOISY : CFG_KEY_LOOKS)) {
+                more = true;
+            } else if (held(ms) >= CFG_KEY_GHOST_MAX) {
+                ghosts++;
+                row[k] = 0u;
+            } else {
+                stable[r]   = (uint8_t)(stable[r] | bit);
+                seenAt[k]   = ms;
+                downAt[k]   = ms;
+                nextRep[k]  = ms + CFG_KEY_REPEAT_START_MS;
+                longSent[k] = false;
+                push(r, c, Down);
+            }
         }
-        return n;
+        return more;
     }
 
-    /* One whole scan: low[step] = columns read low. push(row, column, kind) for every event. */
+    /* Every millisecond: releases, long presses, repeats. */
     template <typename Push>
-    void scan(const uint8_t low[CFG_KEY_ROWS], uint32_t ms, Push push)
+    void tick(uint32_t ms, Push push)
     {
-        raw[0]               = (uint8_t)(low[0] & ~dead);
-        const uint8_t hidden = raw[0];
-        uint8_t       n      = count(raw[0]);
-        for (uint8_t r = 1u; r < CFG_KEY_ROWS; r++) {
-            raw[r] = (uint8_t)((low[r] & ~dead & ~hidden) | (stable[r] & hidden));
-            n      = (uint8_t)(n + count(raw[r]));
-        }
-        const bool ghost = n > CFG_KEY_GHOST_MAX;   /* no diodes: a phantom may be in this scan */
-        /* Two SOFT columns low can be one SOFT key plus two keys of one row, and the scan cannot tell: no new SOFT
-         * press until only one is low. */
-        const bool softGhost = ghost || count(raw[0]) > 1u;
-        if (ghost || softGhost) {
-            ghosts++;
-        }
-        for (uint8_t r = 0u; r < CFG_KEY_ROWS; r++) {
-            for (uint8_t c = 0u; c < CFG_KEY_COLS; c++) {
-                key(r, c, r != 0u && ((hidden >> c) & 1u), r == 0u ? softGhost : ghost, ms, push);
+        for (uint8_t k = 0u; k < kKeys; k++) {
+            const uint8_t r = (uint8_t)(k / CFG_KEY_COLS), c = (uint8_t)(k % CFG_KEY_COLS), bit = (uint8_t)(1u << c);
+            if ((stable[r] & bit) == 0u) {
+                continue;
+            }
+            if (ms - seenAt[k] >= (r == 0u ? CFG_KEY_SOFT_UP_MS : CFG_KEY_UP_MS)) {
+                stable[r] = (uint8_t)(stable[r] & ~bit);
+                row[k]    = 0u;
+                push(r, c, Up);
+                continue;
+            }
+            if (ms - seenAt[k] >= CFG_KEY_UP_MS) {
+                continue;   /* a SOFT key without contact for a while: not up yet, but not held either */
+            }
+            if (!longSent[k] && ms - downAt[k] >= CFG_KEY_LONG_MS) {
+                longSent[k] = true;
+                push(r, c, Long);
+            }
+            if ((int32_t)(ms - nextRep[k]) >= 0) {
+                nextRep[k] = ms + CFG_KEY_REPEAT_MS;   /* from now: a gap in the contact is not made up for */
+                push(r, c, Repeat);
             }
         }
     }
 
 private:
-    template <typename Push>
-    void key(uint8_t r, uint8_t c, bool unread, bool ghost, uint32_t ms, Push push)
+    static uint8_t key(uint8_t r, uint8_t c) { return (uint8_t)(r * CFG_KEY_COLS + c); }
+
+    /* Keys in contact now. One that was let go and waits for its up cannot make a phantom: counted, it lost the third of three quick taps. */
+    uint8_t held(uint32_t ms) const
     {
-        const uint8_t k   = (uint8_t)(r * CFG_KEY_COLS + c);
-        const uint8_t bit = (uint8_t)(1u << c);
-        const bool    now = (raw[r] & bit) != 0u;
-        if (now == ((stable[r] & bit) != 0u)) {
-            diff[k] = 0u;
-        } else if (++diff[k] >= CFG_KEY_DEBOUNCE_SCANS && !(now && ghost)) {   /* releases always pass */
-            diff[k] = 0u;
-            stable[r] ^= bit;
-            push(r, c, now ? Down : Up);
-            if (now) {
-                downAt[k]   = ms;
-                nextRep[k]  = ms + CFG_KEY_REPEAT_START_MS;
-                longSent[k] = false;
-            }
+        uint8_t n = 0u;
+        for (uint8_t k = 0u; k < kKeys; k++) {
+            n = (uint8_t)(n + (((stable[k / CFG_KEY_COLS] >> (k % CFG_KEY_COLS)) & 1u) != 0u && ms - seenAt[k] <= CFG_KEY_GHOST_MS ? 1u : 0u));
         }
-        if ((stable[r] & bit) == 0u) {
-            return;
-        }
-        if (unread) {
-            nextRep[k] = ms + CFG_KEY_REPEAT_MS;
-            return;
-        }
-        if (!longSent[k] && ms - downAt[k] >= CFG_KEY_LONG_MS) {
-            longSent[k] = true;
-            push(r, c, Long);
-        }
-        if ((int32_t)(ms - nextRep[k]) >= 0) {
-            nextRep[k] += CFG_KEY_REPEAT_MS;
-            push(r, c, Repeat);
-        }
+        return n;
     }
 };
 

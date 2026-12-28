@@ -45,13 +45,22 @@ enum class Addr : uint8_t { None, Dhcp, LinkLocal, Static };
 
 void begin(const Driver &drv, const Id &id);
 void link(bool up);
-void input(const uint8_t *frame, uint16_t len);   /* one received frame, without CRC */
+void input(const uint8_t *frame, uint16_t len, uint8_t nif = 0u);   /* one received frame, without CRC. nif 1: from the USB cable */
 void task();
+
+/* The USB cable as a second network (board/Usb, CDC-NCM): the unit is NET_USB_IP, the PC gets the next address from us. The same
+ * slots serve both: a connection stays on the cable it came in on. */
+void usbDriver(const Driver &drv);   /* txBuf, txSend and hwCsum of the USB side; after begin() */
+void usb(bool up, uint8_t kind = 2u);
+bool usbUp();
+uint8_t usbKind();                   /* 0 not connected, 1 USB 2.0 (480 Mbit/s), 2 USB 3.0 */
+void usbPcMac(uint8_t *mac);         /* the address the PC's adapter gets */
 
 void     setStatic(uint32_t ip, uint32_t mask);   /* ip 0 = DHCP. Host byte order */
 uint32_t ip();        /* host byte order, 0 = none yet */
 uint32_t mask();
 Addr     addrKind();
+uint16_t    hostId();  /* its last four hex digits */
 const char *host();   /* the name it announces, without ".local" */
 
 /* ---- TCP. A slot is one connection: fixed buffers, bound to one port. Ring sizes are powers of 2. ---- */
@@ -74,6 +83,9 @@ void     rewrite(Slot s, uint32_t back, const void *d, uint32_t n);   /* n bytes
 void     quick(Slot s);     /* this connection is a stream: a lost segment goes again within ms. Until it closes */
 /* A stream waits for the PC: ms since its oldest byte moved on, and since anything came. Both 0 with nothing on its way */
 void     waits(Slot s, uint32_t &ack, uint32_t &any);
+/** The send side: ms, ring, bytes not confirmed or not sent, on their way, cwnd, timeouts so far. */
+struct SendState { uint32_t ms, ring, queued, out, cwnd, rto; };
+void sendState(Slot s, SendState &x);
 uint32_t quietTake();      /* the longest such wait for an ACK since the last call, ms */
 bool     shut(Slot s);      /* the peer reads nothing: it left us a window of 4 segments or less */
 void     close(Slot s);     /* after everything queued went out */

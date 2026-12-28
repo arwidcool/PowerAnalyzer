@@ -289,6 +289,7 @@ void copy(uint8_t *d, const uint8_t *s, uint32_t n)
     }
 }
 
+uint32_t s_msNow;   /* ms since msStart() */
 #include "loader/Lcd.h"
 #include "loader/Swap.h"
 
@@ -556,7 +557,9 @@ void sent()
         s_tog ^= USBHS_UEP_T_TOG_DATA1;
         sendNext();
     } else {
-        USBHSD->UEP0_RX_CTRL = USBHS_UEP_R_TOG_DATA1 | USBHS_UEP_R_RES_ACK;
+        if (!(USBHSD->UEP0_RX_CTRL & USBHS_UEP_R_DONE)) {   /* a SETUP is in already: written over, it was lost and a write stood still 12-28 */
+            USBHSD->UEP0_RX_CTRL = USBHS_UEP_R_TOG_DATA1 | USBHS_UEP_R_RES_ACK;
+        }
         USBHSD->UEP0_TX_CTRL = USBHS_UEP_T_RES_NAK;   /* last: it clears DONE, and the next SETUP may come at once. The
                                                           other way round the write above took that SETUP away (12-26) */
     }
@@ -662,7 +665,7 @@ bool clockReady()
     return (ctlr & RCC_USBHS_PLLRDY) != 0u;
 }
 
-uint32_t s_msNow, s_msLast;
+uint32_t s_msLast;
 
 void msStart()
 {
@@ -752,9 +755,18 @@ bool update(uint32_t req)
     while (!clockFast() && (s_crumb->times & 0xFFu) < kNoPll) {   /* three starts lost: on the reset clock, slower */
         (void)clockReady();
     }
-    for (s_swPt.pc = 0; !swapFirmware();) {
+    const auto look = [] {
         msPoll();
-        Lcd::poll(s_msNow);
+        Lcd::poll();
+    };
+    while (screen && Lcd::s_line < 2u) {   /* 0.3 s: the screen is on first, or a fifth of the swap is over by then */
+        look();
+    }
+    for (s_swPt.pc = 0; !swapFirmware();) {   /* Swap.h draws, between two pages */
+        msPoll();
+    }
+    while (screen && Lcd::s_shown != Lcd::s_pct) {   /* the last percent: it stays there until the firmware draws */
+        look();
     }
     say('E', s_ok, s_toOld, imageOk(), s_msNow);
     if (s_ok) {
@@ -861,8 +873,8 @@ extern "C" void loaderMain(const uint32_t *second)
         msPoll();
         const uint32_t ms = s_msNow;
         const bool     clocks = clockReady();
-        if (clockFast()) {
-            Lcd::poll(ms);
+        if (clockFast() && s_job == kIdle) {   /* as in Swap.h: never beside a flash step */
+            Lcd::poll();
         }
         if (s_job == kIdle && !cableIn()) {
             if (s_wasOn) {
@@ -894,7 +906,7 @@ extern "C" void loaderMain(const uint32_t *second)
         if (!s_valid && !s_usb && ms >= BOOT_AGAIN_MS) {
             reset(0);                              /* never a dead end: the staged or the old firmware is tried again */
         }
-        if (s_valid && s_job == kIdle && ms - s_lastMs >= (s_stay ? BOOT_IDLE_MS : BOOT_WAIT_MS)) {
+        if (s_valid && s_job == kIdle && ms - s_lastMs >= (!s_stay ? BOOT_WAIT_MS : s_lastMs != 0u ? BOOT_IDLE_MS : BOOT_ALONE_MS)) {
             reset(BOOT_REQ_START);
         }
     }

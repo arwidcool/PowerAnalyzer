@@ -7,6 +7,7 @@
 #include "board/CurCal.h"
 #include "board/PanelLink.h"
 #include "board/Protect.h"
+#include "board/Relay.h"
 #include "board/SourceEnable.h"
 #include "board/SourceMode.h"
 #include "board/Store.h"
@@ -103,7 +104,7 @@ PA_HOT __attribute__((noinline)) bool flashOp(uint32_t addr, const uint32_t *pag
 /* Sums of what an operation in the spare flash must never touch: the first loader, the image record's sector, the firmware. */
 PA_COLD void sums(uint32_t (&v)[4])
 {
-    static const uint32_t kEnd[4] = {BOOT_REC_ADDR, BOOT_REC_ADDR + BOOT_SECTOR, BOOT_V5F_ADDR, BOOT_STATE_ADDR};
+    static PA_COLD_DATA const uint32_t kEnd[4] = {BOOT_REC_ADDR, BOOT_REC_ADDR + BOOT_SECTOR, BOOT_V5F_ADDR, BOOT_STATE_ADDR};
     uint32_t a = 0u;
     for (uint8_t k = 0; k < 4u; k++) {
         v[k] = 0u;
@@ -133,9 +134,11 @@ PA_COLD bool erase(uint32_t addr)
     return blank;
 }
 
-PA_COLD bool program(uint32_t addr, const void *page)
+__attribute__((section(".itcmdata"))) uint32_t s_page[BOOT_PAGE_BYTES / 4u];   /* what program() writes. CPU only, whole words */
+
+PA_COLD bool program(uint32_t addr, const void *page)   /* page may be s_page itself */
 {
-    __attribute__((section(".itcmdata"))) static uint32_t w[BOOT_PAGE_BYTES / 4u];   /* a page in flash itself could not be read meanwhile */
+    uint32_t *const w = s_page;   /* a page in flash itself could not be read meanwhile */
     for (uint32_t i = 0; i < BOOT_PAGE_BYTES / 4u; i++) {
         ((volatile uint32_t *)w)[i] = ((const uint32_t *)page)[i];
     }
@@ -157,11 +160,11 @@ PA_COLD bool program(uint32_t addr, const void *page)
 PA_COLD const char *blocked()
 {
     uint32_t mv = 0u;
-    /* before the output: the zero after every start has the LDO on behind the open relay */
-    if (Store::busy() || CurCal::busy() || ZeroAll::busy() || ZeroSweep::running()) {
-        return "Calibration running.";
+    if (Store::busy()) {
+        return "Saving.";
     }
-    if (SourceEnable::cosOn() || ScpiDev::out() != ScpiDev::Out::Off) {
+    /* A zero run has the LDO on behind the open relay, a calibration its own output: clear() ends both */
+    if (!ZeroSweep::running() && !CurCal::busy() && (SourceEnable::cosOn() || ScpiDev::out() != ScpiDev::Out::Off)) {
         return "Output is on.";
     }
     if (SourceMode::active() || PanelUi::sweeping()) {
@@ -186,6 +189,24 @@ PA_COLD const char *blocked()
     return WebUpdate::staging() ? "Web app update running." : nullptr;
 }
 
+/* The display core says it stays in RAM, or it does not run at all: its beat stands still. */
+PA_COLD bool still()
+{
+    static uint32_t beat, atMs;
+    const uint32_t  b = g_mailbox.disp.beat, now = millis();
+    if (b != beat) {
+        beat = b;
+        atMs = now;
+    }
+    return g_mailbox.disp.ram != 0u || (atMs != 0u && now - atMs > 1000u);
+}
+
+PA_COLD void clear()
+{
+    CurCal::stop();
+    ZeroSweep::yield();
+}
+
 PA_COLD const char *unwell()
 {
     static uint32_t beat, atMs;
@@ -207,8 +228,10 @@ PA_COLD bool settled()
     if (!s_asked) {
         s_asked = true;
         PanelUi::flush();
+        PanelLink::swapSoon();
+        return false;
     }
-    const bool done = !PanelUi::saving() && !PanelLink::saving() && !Store::busy();
+    const bool done = !PanelUi::saving() && !PanelLink::saving() && !Store::busy() && PanelLink::told();
     s_asked         = !done;
     return done;
 }
@@ -225,8 +248,63 @@ PA_COLD void restart(uint32_t request)
 PA_COLD bool panelStart() { return PanelLink::update(); }
 PA_COLD void panelVersion(char out[8]) { PanelLink::version(out); }
 
+/* The pictures of the loader's update screen, beside the update state (include/fw_state.h). An update by the page brings them, the
+ * programmer erases them: without them the loader has a bar and no words. tools/usb_update.py looks before each update and sends them.
+ *   fw pics         the CRC of those that are there, 0 = none. The sampling goes on
+ *   fw pics clear   the sector erased; never while it holds an update
+ *   fw pic <page> <half> <256 hex digits>   the second half writes the page */
+PA_COLD void cmdPics(uint8_t argc, char **argv)
+{
+    constexpr uint32_t     kAt = BOOT_STATE_ADDR + FwState::kPicsAt;
+    const uint32_t *const  p   = (const uint32_t *)(kFlash + kAt);
+    const char            *no  = nullptr;
+    if ((*(volatile uint32_t *)FLASH_CFGR0_BASE & (1u << 28)) == 0u) {
+        no = "No room.";
+    } else if (argc >= 3u && strcmp(argv[2], "clear") == 0) {
+        /* also while the unit zeroes itself, a minute after each start: the restart that follows ends that anyway */
+        no = Relay::k1Closed() ? "Output is on." : Store::busy() ? "Again." : nullptr;
+        if (no == nullptr && *(const uint32_t *)(kFlash + BOOT_STATE_ADDR) == FwState::kMagic) {
+            no = "An update is stored.";
+        }
+        if (no == nullptr && !Acq::rest(true)) {
+            no = "Again.";   /* the sampling stops first */
+        }
+        if (no == nullptr && !erase(BOOT_STATE_ADDR)) {
+            no = "Flash error.";
+        }
+    } else if (argc >= 5u) {
+        const uint32_t page = strtoul(argv[2], nullptr, 10), half = argv[3][0] == '1' ? 32u : 0u;
+        if (page >= FwState::kPicsBytes / BOOT_PAGE_BYTES || strlen(argv[4]) != 256u || !Acq::rest(true)) {
+            no = "Bad page.";
+        } else {
+            for (uint32_t i = 0u; i < 32u; i++) {
+                char          h[9];
+                uint32_t      w;
+                memcpy(h, argv[4] + 8u * i, 8u);
+                h[8] = '\0';
+                w    = strtoul(h, nullptr, 16);   /* as the bytes lie in the file */
+                ((volatile uint32_t *)s_page)[half + i] = __builtin_bswap32(w);
+            }
+            if (half != 0u && !program(kAt + page * BOOT_PAGE_BYTES, s_page)) {
+                no = "Flash error.";
+            }
+        }
+    } else {
+        (void)Acq::rest(false);
+    }
+    if (no != nullptr) {
+        Debug::printf("  refused: %s\r\n", no);
+    } else {
+        Debug::printf("  pictures %08lX\r\n", (unsigned long)(p[0] == FwState::kPicsMagic ? p[1] : 0u));
+    }
+}
+
 PA_COLD void cmdFw(uint8_t argc, char **argv)
 {
+    if (argc >= 2u && strncmp(argv[1], "pic", 3) == 0) {
+        cmdPics(argc, argv);
+        return;
+    }
     const char *no = nullptr;
     if (argc >= 3u && strcmp(argv[1], "start") == 0) {
         no = FwUpdate::start((uint8_t)(argv[2][0] - '0'));
@@ -238,15 +316,14 @@ PA_COLD void cmdFw(uint8_t argc, char **argv)
             Debug::printf("  refused: %s\r\n", w);
             return;
         }
-        static uint32_t pg[BOOT_PAGE_BYTES / 4u];
         for (uint32_t i = 0; i < BOOT_PAGE_BYTES / 4u; i++) {
-            pg[i] = a ^ (i * 0x01010101u);
+            s_page[i] = a ^ (i * 0x01010101u);
         }
         uint32_t v[3][4];
         sums(v[0]);
         const bool e = mine(a) && erase(a);
         sums(v[1]);
-        const bool p = argc < 4u && mine(a) && program(a, pg);
+        const bool p = argc < 4u && mine(a) && program(a, s_page);
         sums(v[2]);
         Debug::printf("  %05lX erased %u written %u, loader %08lX %08lX %08lX, record %08lX %08lX %08lX, V3F %u %u, V5F %u %u\r\n", (unsigned long)a, e, p, (unsigned long)v[0][0],
                       (unsigned long)v[1][0], (unsigned long)v[2][0], (unsigned long)v[0][1], (unsigned long)v[1][1], (unsigned long)v[2][1], v[0][2] == v[1][2], v[1][2] == v[2][2],
@@ -290,6 +367,8 @@ PA_COLD void begin()
     p.program      = program;
     p.blocked      = blocked;
     p.unwell       = unwell;
+    p.clear        = clear;
+    p.still        = still;
     p.settled      = settled;
     p.restart      = restart;
     p.panelStart   = panelStart;

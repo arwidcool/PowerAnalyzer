@@ -10,13 +10,22 @@
  */
 #pragma once
 #if defined(__GNUC__)
-#define PA_COLD      __attribute__((noinline, cold, section(".text.cold")))
-#define PA_COLD_INL  __attribute__((noinline, cold, section(".text.cold.inl")))   /* for inline functions in headers */
+#if !defined(__riscv)
+#define PA_COLD_OPT
+#elif defined(Core_V3F)   /* the smallest code, no other difference: measured per option on 12-28 */
+#define PA_COLD_OPT  optimize("no-expensive-optimizations", "no-thread-jumps", "no-move-loop-invariants", "no-tree-dominator-opts"),
+#else
+#define PA_COLD_OPT  optimize("no-expensive-optimizations", "no-tree-loop-im", "no-move-loop-invariants", "no-tree-loop-ivcanon"),
+#endif
+#define PA_COLD      __attribute__((PA_COLD_OPT noinline, cold, section(".text.cold")))
+#define PA_COLD_INL  __attribute__((PA_COLD_OPT noinline, cold, section(".text.cold.inl")))   /* for inline functions in headers */
 #define PA_COLD_DATA __attribute__((section(".rodata.cold.data")))
+#define PA_COLD_SEC  __attribute__((PA_COLD_OPT noinline, section(".text.cold.sec")))   /* in flash, but its caller is hot: without "cold" the compiler does not take the caller for rare too */
 #define PA_HOT       __attribute__((hot))   /* stays in RAM though only PA_COLD code calls it */
 #else
 #define PA_COLD
 #define PA_COLD_INL
 #define PA_COLD_DATA
+#define PA_COLD_SEC
 #define PA_HOT
 #endif

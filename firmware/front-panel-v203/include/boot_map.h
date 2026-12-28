@@ -20,12 +20,13 @@
 /* Record: 4 words at BOOT_RECORD_ADDR, written last, after the firmware's CRC matched. */
 #define BOOT_RECORD_MAGIC   0x31504E50u   /* "PNP1" */
 
-/* Request: BKP DATAR3 (DATAR1 = PWR_HOLD, DATAR2 = RTC valid, DATAR4 to DATAR10 = resume_rule.h). The firmware sets it and resets; the loader clears it. */
+/* Request: BKP DATAR3 (DATAR1 = PWR_HOLD and backlight, DATAR2 = RTC valid, DATAR4 to DATAR10 = resume_rule.h). The firmware sets it and resets; the loader clears it. */
 #define BOOT_REQ_MAGIC      0x0000B007u
 
 #define BOOT_IDLE_MS        30000u        /* update mode, valid firmware, no frame this long: start the firmware */
+#define BOOT_LIGHT_MS       60000u        /* update mode, no frame this long: backlight off */
 #define BOOT_HSE_MS         200u          /* HSE start budget; without it the console still works, the link does not */
-#define BOOT_LOADER_VER     1u
+#define BOOT_LOADER_VER     2u
 
 /* Frames: the link framing (A5 len type payload crc16 CCITT over len..payload), both UARTs. Answer = type | 0x80. */
 #define BOOT_DATA_BYTES     128u          /* firmware bytes per DATA frame, a multiple of 4 */

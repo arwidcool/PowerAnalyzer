@@ -54,7 +54,7 @@ PA_COLD void end()
 
 PA_COLD bool ZeroAll::result(const bool (&ok)[3], const int32_t (&na)[3], const int32_t (&span)[3], int32_t &ref, int32_t (&own)[3])
 {
-    static constexpr int32_t kOwn[3] = {0, CFG_ZALL_OWN_MID_NA, CFG_ZALL_OWN_HIGH_NA}, kStill[3] = {CFG_ZALL_STILL_LOW_NA, CFG_ZALL_STILL_MID_NA, CFG_ZALL_STILL_HIGH_NA};
+    static PA_COLD_DATA constexpr int32_t kOwn[3] = {0, CFG_ZALL_OWN_MID_NA, CFG_ZALL_OWN_HIGH_NA}, kStill[3] = {CFG_ZALL_STILL_LOW_NA, CFG_ZALL_STILL_MID_NA, CFG_ZALL_STILL_HIGH_NA};
     const uint8_t f = ok[0] ? 0u : ok[1] ? 1u : 2u;
     if (!ok[f]) {
         return false;
@@ -114,15 +114,12 @@ void ZeroAll::see(uint8_t r, int32_t na)
     }
 }
 
-void ZeroAll::task()
+PA_COLD static void runZero()
 {
     static constexpr uint16_t kMs[3]  = {CFG_ZALL_LOW_MS, CFG_ZALL_MID_MS, CFG_ZALL_HIGH_MS};
     static constexpr uint32_t kFit[2] = {CFG_ZALL_LOW_UA, CFG_ZALL_MID_UA};
-    if (s_r == kNone) {
-        return;
-    }
     if (!Relay::k1Closed()) {
-        cancel();
+        ZeroAll::cancel();
         return;
     }
     if (msSince(s_ms) < (uint32_t)CFG_ZALL_SKIP_MS + kMs[s_r]) {
@@ -138,5 +135,12 @@ void ZeroAll::task()
         enter((uint8_t)(s_r - 1u));
     } else {
         end();
+    }
+}
+
+void ZeroAll::task()
+{
+    if (s_r != kNone) {
+        runZero();   /* asked for by hand, under a second */
     }
 }

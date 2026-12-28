@@ -137,7 +137,7 @@ struct SharedDisp {
     volatile uint16_t sd_fg[4];   /* and flags (SDMMC INT_FG); 0 = no flag, timed out */
     volatile uint16_t sd_lines;   /* line levels before CMD0: bit 0-3 D0-D3, 4 CLK, 5 CMD */
     volatile uint8_t  file_state; /* Mbox::File: the file asked for with kReqFile */
-    volatile uint8_t  sd_pad;
+    volatile uint8_t  ram;        /* not 0 = this core runs nothing from flash until the firmware update is over: V5F may write it. 1 + the percent drawn */
     volatile uint32_t sd_test;    /* address of the SdTestRes in V3F's RAM; 0 = not in this image */
     volatile uint32_t file_addr;  /* the file in V3F's RAM once file_state is kFileReady, padded to 4 B with 0xFF */
     volatile uint32_t file_bytes; /* with the padding */
@@ -178,9 +178,20 @@ struct SharedSdIo {
     volatile uint8_t  failOp, failRes, failCard, failMiss;   /* WebStore::Op, Res, SdCard::State, FatW::dirMiss() or 3 = read back differs */
     volatile char     failName[12];
     uint8_t           buf[CFG_WEB_IO_BYTES] __attribute__((aligned(16)));   /* read data in, append data out */
+    volatile uint32_t spill;      /* address of the SharedSpill in V3F's RAM; 0 = not up yet. Here: the mailbox is full */
 };
 
 /* 'fonts test' (debug image). Times in us, blocks of 512 B. */
+/* The stream's waiting line (net/Spill, v3f/SdSpill), in V3F's RAM. ram and used: the turn rule of net_ring and live.ring_used. A card
+ * transfer: V5F fills write, slot, buf, fences, seq++; V3F writes ok, fences, ack = seq. */
+struct SharedSpill {
+    volatile uint32_t ram;        /* V3F: CFG_SPILL_BUFS chunks of the clip ring; 0 = not free, or wanted back */
+    volatile uint32_t used;       /* V5F */
+    volatile uint32_t slots;      /* V3F: chunks the card holds */
+    volatile uint32_t seq, write, slot, buf;   /* V5F */
+    volatile uint32_t ack, ok;    /* V3F */
+};
+
 struct SdTestRes {
     volatile uint32_t state;      /* 0 not run, 1 running, 2 done, 3 card not ready, 4 stopped: transfer failed */
     volatile uint32_t mhz;
@@ -235,6 +246,6 @@ struct SharedMailbox {
 
 static_assert(offsetof(SharedLive, range) % 4u == 0u && offsetof(SharedLive, range_auto) == offsetof(SharedLive, range) + 1u &&
               offsetof(SharedLive, out_frac) == offsetof(SharedLive, range) + 2u, "v5f/DisplayLink writes these three as one word");
-static_assert(sizeof(SharedMailbox) <= 256u, "MAILBOX in both linker scripts is 256 bytes");
+static_assert(sizeof(SharedMailbox) <= 248u, "MAILBOX in both linker scripts is 256 bytes, the last 8 are board/Disturb's");
 
 extern SharedMailbox g_mailbox;

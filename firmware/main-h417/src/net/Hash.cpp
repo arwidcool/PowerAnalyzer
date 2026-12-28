@@ -100,7 +100,7 @@ namespace Hash {
 
 PA_COLD void sha1Begin(Sha1 &c)
 {
-    static const uint32_t kH[5] = {0x67452301u, 0xefcdab89u, 0x98badcfeu, 0x10325476u, 0xc3d2e1f0u};
+    static PA_COLD_DATA const uint32_t kH[5] = {0x67452301u, 0xefcdab89u, 0x98badcfeu, 0x10325476u, 0xc3d2e1f0u};
     memcpy(c.h, kH, sizeof(kH));
     c.n = 0u;
 }
@@ -165,7 +165,7 @@ PA_COLD void sha256End(Sha256 &c, uint8_t out[32])
 
 PA_COLD size_t base64(const uint8_t *s, size_t n, char *d)
 {
-    static const char kB[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    static PA_COLD_DATA const char kB[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     size_t o = 0;
     for (size_t i = 0; i < n; i += 3u) {
         const uint32_t v = ((uint32_t)s[i] << 16) | (i + 1u < n ? (uint32_t)s[i + 1u] << 8 : 0u) | (i + 2u < n ? s[i + 2u] : 0u);

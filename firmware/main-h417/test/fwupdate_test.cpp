@@ -94,6 +94,8 @@ static bool fProgram(uint32_t a, const void *p)
     if (!ok) g_flash[a + 5] ^= 1;
     return ok;
 }
+static int g_cleared;
+static void clearRun() { g_cleared++; if (g_blocked && !strcmp(g_blocked, "Calibration running.")) { g_blocked = nullptr; } }
 static const char *blocked() { return g_blocked; }
 static const char *unwell() { return g_unwell; }
 static bool settled() { return true; }
@@ -119,6 +121,7 @@ static void boot(uint32_t note = 2u << 4, bool dual = true)
     WebStore::give(WebStore::kFwWho);
     g_restart = 0; g_cut = false; g_cutOp = g_badOp = 0; g_ops = 0;
     FwUpdate::Port p = {ms, g_flash.data(), dual, fErase, fProgram, blocked, unwell, settled, restart, panelStart, panelState, "0.1.0+test", panelVersion, note};
+    p.clear = clearRun;
     FwUpdate::begin(p);
 }
 // until the job is over, a cut or a restart. Returns the passes
@@ -225,6 +228,11 @@ static void refusals()
     g_blocked = "Output is on.";
     CHECK(FwUpdate::start(3) != nullptr && g_ops == 0 && FwUpdate::back() != nullptr, "started with the output on");
     g_blocked = nullptr;
+    // a calibration ends for the update (owner 12-28)
+    fresh(); CHECK(ready(), "ready");
+    g_blocked = "Calibration running."; g_cleared = 0;
+    CHECK(FwUpdate::start(1) == nullptr && g_cleared == 1, "a calibration holds the update up");
+    fresh(); CHECK(ready(), "ready");
     for (int w : {0, 5, 6, 7, 200}) CHECK(FwUpdate::start((uint8_t)w) != nullptr, "what %u", w);
     boot(0x20, false); run(); CHECK(ready(), "ready"); CHECK(std::string(FwUpdate::start(1)) == "Flash too small." && g_ops == 0, "480 KB");
     fresh(); CHECK(ready(), "ready");

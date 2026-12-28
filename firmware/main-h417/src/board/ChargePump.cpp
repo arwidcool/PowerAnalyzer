@@ -1,5 +1,6 @@
 #include "board/ChargePump.h"
 #include "board/CapModel.h"
+#include "board/Gates.h"
 #include "board/Setpoints.h"
 #include "pa_age.h"
 #include "board/Acq.h"
@@ -42,6 +43,33 @@ ChargePump::Range s_goTo;
 uint32_t          s_goUs, s_goMv;
 volatile ChargePump::Hold s_hold = ChargePump::Hold::None;   /* chatter hold: the EXTI handler clears Mid */
 
+/* Range auto and no software range: the comparators have it. Not with fast gates: they change range without end there, so HIGH
+ * is held (simulations/low-gate-2026-12-26, section 5). The hold first, an interrupt finds it. */
+void autoPins()
+{
+    const bool high = Gates::fast();
+    s_hold = high ? ChargePump::Hold::High : ChargePump::Hold::None;
+    digitalWrite(PIN_MOS_CTR1, LOW);   /* the auto levels, and HIGH when forced */
+    digitalWrite(PIN_MOS_CTR2, LOW);
+    RangeTrip::force(high);
+}
+
+/* A hold is over */
+void giveUp()
+{
+    if (s_range == ChargePump::Range::Auto && Gates::fast()) {
+        autoPins();
+    } else {
+        RangeTrip::force(s_range != ChargePump::Range::Auto);   /* comparators back first */
+        s_hold = ChargePump::Hold::None;
+        if (s_range == ChargePump::Range::Auto) {
+            digitalWrite(PIN_MOS_CTR1, LOW);   /* controls back to the auto levels */
+            digitalWrite(PIN_MOS_CTR2, LOW);
+        }
+    }
+    Acq::rangeChanged();
+}
+
 /* TIM11 counts HCLK, no prescaler: RM 3.3.1 Figure 3-2, TIM11 is clocked from HCLK (after FPRE) whichever core
  * programs it, so CFG_HCLK_HZ here on V5F too, not the 400 MHz V5F core clock. */
 constexpr uint32_t kTop  = CFG_HCLK_HZ / CFG_PUMP_HZ;                      /* counts per period: 250 / 500 */
@@ -66,7 +94,7 @@ PA_COLD void report()
 {
     Debug::printf("  %spump %s, range %s%s", s_test ? "TEST MODE, " : "", s_pump ? CFG_PUMP_HZ == 1000000u ? "on (1 MHz, 32 %)" : "on (400 kHz, 16 %)" : "off", rangeName(s_range),
                   s_hold == ChargePump::Hold::Mid    ? ", held mid (chatter)"
-                  : s_hold == ChargePump::Hold::High ? ", held high (chatter)"
+                  : s_hold == ChargePump::Hold::High ? Gates::fast() ? ", held high" : ", held high (chatter)"
                   : s_hold == ChargePump::Hold::Step ? ", held high, leaving via mid"
                   : s_hold == ChargePump::Hold::Low  ? ", held low (settled)"
                                                      : "");
@@ -132,13 +160,23 @@ PA_COLD void cmdRange(uint8_t argc, char **argv)
         } else if (strcmp(argv[1], "low") == 0) {
             ChargePump::range(ChargePump::Range::Low);
         } else if (strcmp(argv[1], "extend") == 0) {
-            if (argc >= 3) {
-                RangeCmp::extend(strcmp(argv[2], "0") != 0);
-            }
             RangeCmp::extendReport();
+            return;
+        } else if (strcmp(argv[1], "log") == 0) {
+            RangeCmp::traceReport(argc >= 3);
             return;
         } else if (strcmp(argv[1], "time") == 0) {
             RangeCmp::timeNext(argc >= 3 && strcmp(argv[2], "down") == 0, argc >= 3 && strcmp(argv[2], "high") == 0);
+            return;
+        } else if (strcmp(argv[1], "parts") == 0) {
+            if (argc >= 3) {
+                const char *why = strcmp(argv[2], "new") == 0 ? RangeCmp::parts(true) : strcmp(argv[2], "old") == 0 ? RangeCmp::parts(false) : "old or new";
+                if (why != nullptr) {
+                    Debug::printf("  refused: %s\r\n", why);
+                    return;
+                }
+            }
+            RangeCmp::partsReport();
             return;
         } else if (strcmp(argv[1], "limit") == 0) {
             if (argc >= 4) {
@@ -147,7 +185,7 @@ PA_COLD void cmdRange(uint8_t argc, char **argv)
             RangeCmp::extendReport();
             return;
         } else {
-            Debug::printf("  range auto|high|mid|low|extend 0|1|time [down|high]|limit low <uA>|limit mid <mA>\r\n");
+            Debug::printf("  range auto|high|mid|low|extend|time [down|high]|limit low <uA>|limit mid <mA>|parts [old|new]\r\n");
             return;
         }
     }
@@ -163,9 +201,7 @@ void ChargePump::pump(bool on)
      * samples (Acq lockPump) and the current zero moves, up to 40 uA in MID from one start to the next [V] S19. */
     s_pump = on;
     if (!on && s_hold != Hold::None) {
-        holdMid(false);   /* pump off clears the chatter hold */
-        holdHigh(false);
-        releaseFine();
+        giveUp();   /* pump off clears every hold */
     }
     Acq::rangeChanged();   /* S12: pump off = both bypasses off = low range */
 }
@@ -242,7 +278,7 @@ PA_COLD const char *ChargePump::pumpOff()   /* console */
     return nullptr;
 }
 
-void ChargePump::range(Range r)
+PA_COLD void ChargePump::range(Range r)
 {
     s_asked = r;
     if (!s_lent) {
@@ -250,13 +286,13 @@ void ChargePump::range(Range r)
     }
 }
 
-void ChargePump::lend(Range r)
+PA_COLD void ChargePump::lend(Range r)
 {
     s_lent = true;
     go(r);
 }
 
-void ChargePump::giveBack()
+PA_COLD void ChargePump::giveBack()
 {
     if (s_lent) {
         s_lent = false;
@@ -278,7 +314,7 @@ static uint32_t leaveMv(bool low)
 }
 
 /* To another range. Out of a fixed one that carries more than it reads: by task() */
-void ChargePump::go(Range r)
+PA_COLD void ChargePump::go(Range r)   /* a range set by hand, a calibration, the zero sweep */
 {
     uint32_t seq;
     s_goTo = r;
@@ -351,9 +387,14 @@ void ChargePump::task()
         s_upSeenMs = millis();
         upAgain();
     }
-    if (!s_go) {
-        return;
+    if (s_go) {
+        leave();
     }
+}
+
+/* Out of a fixed range under load, some ms, once */
+PA_COLD void ChargePump::leave()
+{
     uint32_t       uv   = 0u;
     const uint32_t want = Setpoints::goalMv();
     const bool     on   = SourceEnable::cosOn();
@@ -382,28 +423,26 @@ void ChargePump::apply(Range r)
     Acq::readAs(0u);
     const bool lowRange = (r == Range::Low);
     const bool midRange = (r == Range::Mid);
-    digitalWrite(PIN_MOS_CTR1, (lowRange || midRange) ? HIGH : LOW);   /* controls first, then hand them over */
-    digitalWrite(PIN_MOS_CTR2, lowRange ? HIGH : LOW);
-    RangeTrip::force(r != Range::Auto);
+    if (r == Range::Auto) {
+        autoPins();
+    } else {
+        digitalWrite(PIN_MOS_CTR1, (lowRange || midRange) ? HIGH : LOW);   /* controls first, then hand them over */
+        digitalWrite(PIN_MOS_CTR2, lowRange ? HIGH : LOW);
+        RangeTrip::force(true);
+    }
     s_range = r;
     Acq::rangeChanged();   /* S12: the stream follows the range */
 }
 
 ChargePump::Range ChargePump::rangeNow() { return s_range; }
 
-bool ChargePump::holdMid(bool on)
+PA_COLD bool ChargePump::holdMid(bool on)
 {
     if (!on) {
         if (s_hold == Hold::High || s_hold == Hold::Step || heldFine()) {
             return false;   /* not ours: holdHigh(false) releases it */
         }
-        RangeTrip::force(s_range != Range::Auto);   /* comparators back first */
-        s_hold = Hold::None;
-        if (s_range == Range::Auto) {
-            digitalWrite(PIN_MOS_CTR1, LOW);   /* controls back to the auto levels */
-            digitalWrite(PIN_MOS_CTR2, LOW);
-        }
-        Acq::rangeChanged();
+        giveUp();
         return false;
     }
     if (s_range != Range::Auto || s_hold == Hold::High || s_hold == Hold::Step || heldFine()) {
@@ -424,19 +463,13 @@ bool ChargePump::holdMid(bool on)
 
 bool ChargePump::held() { return s_hold == Hold::Mid; }
 
-bool ChargePump::holdHigh(bool on)
+PA_COLD bool ChargePump::holdHigh(bool on)
 {
     if (!on) {
         if (s_hold != Hold::High && s_hold != Hold::Step) {
             return false;
         }
-        RangeTrip::force(s_range != Range::Auto);   /* comparators back first */
-        s_hold = Hold::None;
-        if (s_range == Range::Auto) {
-            digitalWrite(PIN_MOS_CTR1, LOW);   /* controls back to the auto levels */
-            digitalWrite(PIN_MOS_CTR2, LOW);
-        }
-        Acq::rangeChanged();
+        giveUp();
         return false;
     }
     if (s_range != Range::Auto) {
@@ -474,19 +507,21 @@ void ChargePump::releaseFine()
     if (!heldFine() && s_hold != Hold::None) {
         return;   /* another hold took over; None = the trip released it: tidy the controls */
     }
-    RangeTrip::force(s_range != Range::Auto);   /* comparators back first */
-    s_hold = Hold::None;
-    if (s_range == Range::Auto) {
-        digitalWrite(PIN_MOS_CTR1, LOW);   /* controls back to the auto levels */
-        digitalWrite(PIN_MOS_CTR2, LOW);
+    giveUp();
+}
+
+PA_COLD void ChargePump::park()
+{
+    if (s_range == Range::Auto && !heldFine()) {
+        autoPins();
+        Acq::rangeChanged();
     }
-    Acq::rangeChanged();
 }
 
 bool ChargePump::heldLow() { return s_hold == Hold::Low; }
 bool ChargePump::heldFine() { return s_hold == Hold::Low || s_hold == Hold::Fine || s_hold == Hold::Top; }
 
-bool ChargePump::stepMid()
+PA_COLD bool ChargePump::stepMid()
 {
     if (s_hold != Hold::High || s_range != Range::Auto) {
         return false;
@@ -579,6 +614,6 @@ PA_COLD Ladder::Status ChargePump::verify(char *detail, size_t n)
 
 PA_COLD_DATA const Console::Cmd ChargePump::cmds[] = {
     {"pump", "pump [0|1]: range-FET gate supply and CHR_PMP_VCC", cmdPump},
-    {"range", "range auto|high|mid|low | extend 0|1 | limit low <uA> | limit mid <mA> | time [down|high]: current range, software auto-range", cmdRange},
+    {"range", "range auto|high|mid|low | extend 0|1 | limit low <uA> | limit mid <mA> | time [down|high] | parts [old|new]: current range, software auto-range", cmdRange},
 };
 const uint8_t ChargePump::kCmdCount = (uint8_t)(sizeof(ChargePump::cmds) / sizeof(ChargePump::cmds[0]));

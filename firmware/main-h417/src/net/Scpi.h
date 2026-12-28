@@ -62,6 +62,7 @@ uint8_t     fault(uint8_t i, const char *&name);   /* i-th live fault: its code,
 void        clearFaults();
 const char *zero(bool full);                    /* SENS:CURR:ZERO: output off = auto-zero of all ranges, on = shown current becomes 0 */
 void        zeroOff();   /* SENS:CURR:ZERO:CLE: that reference is gone, the true current is back */
+uint8_t     zeroSweep(); /* the unit zeroes LOW over the voltage by itself: 1 to 100 %, 0 = not */
 bool        zeroed();    /* there is one */
 bool        zeroing(const char *&why);   /* the auto-zero runs; when not: why the last one stopped, nullptr = done */
 uint32_t    hardware(uint32_t &vinMv, uint32_t &pumpMv);   /* SYST:HARD?: switches and checks, bits in ScpiBoard.cpp; 0 mV = no reading */
@@ -77,10 +78,12 @@ enum class Par : uint8_t {
     BattCap, BattSoc, BattRes, BattCut, BattSpeed, BattEmpty /* off, hold */, BattState /* off, on, paused */,
     SeqRepeat, SeqState, Relay /* auto, open, closed */, DisAuto, DisTime, ChargeFirst,
     OverCurr, OverDelay, ShortGuard, Power, MaxVolt, MaxCurr,
-    RangeMode /* soft, hard */, RangeLow, RangeMid,
+    RangeMode /* soft, the only one */, RangeLow, RangeMid,
     Backlight, StartScreen /* home, graph */, Dhcp, Mask, Addr,
-    TrigPort /* off, in, out */, TrigEdge /* rise, fall */, Logic, StartZero,
+    TrigPort /* off, in, out */, TrigEdge /* rise, fall */, TrigAct /* a pulse in: none, on, off, sequence */,
+    TrigWhen /* a pulse out: *TRG only, output on, output off, limit, sequence step, fault */, Logic, StartZero,
     AtLimit /* hold, fold, turn off */, LimitDelay,
+    RangeParts /* old, new: the gate resistors fitted */,
 };
 extern const char kBusy[];                     /* set() answers this: the memory is still being written, ask again */
 const char *set(Par p, uint32_t v);
@@ -118,6 +121,8 @@ const char *setClock(uint32_t epoch);
 const char *setPulse(uint32_t delayUs, uint32_t widthUs);
 const char *trigger();                         /* *TRG: one pulse with TRIG:PORT OUT, else nothing */
 void        pulse(uint32_t &delayUs, uint32_t &widthUs);
+/* Pulses in since the start of the unit: run, how many, and the newest ones first as sample numbers of that run. Returns how many are in at[] */
+uint8_t     pulsesIn(uint32_t &run, uint32_t &n, uint32_t (&at)[CFG_TRIG_KEEP]);
 void        link(bool &up, bool &fast, bool &full);
 const char *logicPins(uint8_t &pins);
 
@@ -137,6 +142,7 @@ bool        factoryDone(const char *&why);     /* false = still saving */
 uint8_t     digLevels();                       /* the logic port D0 to D7, bit 0 to 7 */
 uint8_t     digListen();                       /* its lines in the stream: 0 off, 1 SPI (D0 to D3), 2 I2C (D4, D5), 3 UART (D6, D7) */
 void        setDigListen(uint8_t bus);
+uint8_t     checksFailed();                    /* *TST?: start checks that failed. Only reads, starts nothing */
 uint16_t    questionable();            /* STAT:QUES:COND: 1 voltage, 2 current, 512 any other fault */
 
 }  // namespace ScpiDev

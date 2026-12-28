@@ -272,7 +272,7 @@ bool SelfTest::passed() { return s_passed; }
 uint32_t SelfTest::postsMv() { return s_postsMv; }
 void     SelfTest::postsForget() { s_postsMv = UINT32_MAX; }
 
-const char *SelfTest::requestEnable()
+PA_COLD const char *SelfTest::requestEnable()
 {
     if (s_st != St::Idle) return "self-test running, try again";
     if (!Ads1115::up()) return "ADS1115 down: no self-test";

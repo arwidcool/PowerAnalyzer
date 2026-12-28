@@ -10,8 +10,7 @@
 
 PA_COLD Ladder::Status Clock::verify(char *detail, size_t n)
 {
-    RCC_ClocksTypeDef c;
-    RCC_GetClocksFreq(&c);
+    SystemAndCoreClockUpdate();   /* SystemClock, HCLKClock and SystemCoreClock from the registers, as RCC_GetClocksFreq() */
     const bool hse  = (RCC->CTLR & RCC_HSERDY) != 0u;
     const bool pll  = (RCC->CTLR & RCC_PLLRDY) != 0u;
     const bool sws  = (RCC->CFGR0 & RCC_SWS) == 0x08u;     /* SYSCLK from the PLL */
@@ -23,9 +22,9 @@ PA_COLD Ladder::Status Clock::verify(char *detail, size_t n)
     const uint32_t up     = millis();
 
     char sys[CFG_FIXED_WIDTH], core[CFG_FIXED_WIDTH], bus[CFG_FIXED_WIDTH];
-    Debug::fixed(sys, sizeof(sys), (int32_t)(c.SYSCLK_Frequency / 1000u), 3);   /* MHz */
+    Debug::fixed(sys, sizeof(sys), (int32_t)(SystemClock / 1000u), 3);   /* MHz */
     Debug::fixed(core, sizeof(core), (int32_t)(SystemCoreClock / 1000u), 3);    /* this core: V5F */
-    Debug::fixed(bus, sizeof(bus), (int32_t)(c.HCLK_Frequency / 1000u), 3);     /* HCLK: bus, peripherals, V3F */
+    Debug::fixed(bus, sizeof(bus), (int32_t)(HCLKClock / 1000u), 3);     /* HCLK: bus, peripherals, V3F */
 
     if (!hse || !pll || !sws || !tick) {
         Fmt::format(detail, n, "HSE %s PLL %s src %s tick %s  SYS %s MHz", hse ? "ok" : "DOWN", pll ? "ok" : "DOWN",
@@ -39,7 +38,7 @@ PA_COLD Ladder::Status Clock::verify(char *detail, size_t n)
         Fmt::format(detail, n, "flash SCK_CFG %lu, want HCLK / %lu", (unsigned long)sck, (unsigned long)CFG_FLASH_DIV);
         return Ladder::FAIL;
     }
-    if (c.SYSCLK_Frequency != CFG_SYSCLK_HZ || SystemCoreClock != CFG_V5F_HZ || c.HCLK_Frequency != CFG_HCLK_HZ) {
+    if (SystemClock != CFG_SYSCLK_HZ || SystemCoreClock != CFG_V5F_HZ || HCLKClock != CFG_HCLK_HZ) {
         Fmt::format(detail, n, "SYS %s V5F %s HCLK %s MHz, want %lu %lu %lu", sys, core, bus,
                  (unsigned long)(CFG_SYSCLK_HZ / 1000000u), (unsigned long)(CFG_V5F_HZ / 1000000u),
                  (unsigned long)(CFG_HCLK_HZ / 1000000u));

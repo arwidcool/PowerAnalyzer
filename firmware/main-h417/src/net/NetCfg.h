@@ -32,3 +32,6 @@
 #define NET_LEASE_MAX_S 1000000u   /* times in ms stay in 32 bits; a longer lease is renewed sooner */
 #define NET_LL_PROBE_MS     300u
 #define NET_ANNOUNCE_MS    1000u
+#define NET_USB_IP     0x0A4D0001u   /* 10.77.0.1, the unit on the USB cable */
+#define NET_USB_MASK   0xFFFFFF00u
+#define NET_USB_LEASE_S    604800u

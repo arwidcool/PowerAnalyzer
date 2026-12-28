@@ -12,6 +12,8 @@ rem   keep_test     saved settings of the firmware before survive, factory reset
 rem   ramp_test     setpoint ramp, shaping and short guard on a model of the output (S10.7, S11)
 rem                 for the board as built (CFG_HW_NOISE_FIX=0) and with HW-26 (1, the default)
 rem   softrange_test software auto-range, the way down: time, no bouncing, one range at a time
+rem   fastgate_test the real board/RangeCmp with the old and the new gate resistors, and the wrong ones set (board/FastRange.h)
+rem   lowlift_test  the wave on the set voltage at the change to LOW (board/LowLift.h)
 rem   ccmode_test   CC mode while battery or sequence moves the set voltage (board/CcMark.h, CcTrim.h)
 rem   ccdamp_test   CC mode: the term against the swing on a load that holds its voltage (board/CcDamp.h)
 rem   softdiv_test division and strtoul without the divide instruction (V5F) = the PC's own
@@ -40,6 +42,7 @@ rem   play_test     SD clips: card to panel at 30 fps on a timed model (v3f/Play
 rem   frame_test    display/Frame on a timed bus and panel scan: no refresh shows half a write, frames a second of the screens
 rem   panel_test    front panel screens (display/PanelScreen) with a pretend main core: numbers, key flow, a partial redraw
 rem                 = a full one, random keys. panel_test FONTS.BIN shots DIR writes the 25 screens as PNG
+rem   knob_test     the same screens by the knob alone: everything reached, changed and left, the output rules, 200,000 random inputs
 rem   carry_test    what the ADC input keeps of the channel before, taken off (board/ChannelCarry.h)
 rem   clock_test    every HCLK-derived constant and its limit, at 100 and at 200 MHz (PA_HCLK_200)
 rem   webguard_test HTTP request line or command line, on the raw command ports (net/WebGuard)
@@ -49,6 +52,7 @@ rem   sdwrite_test  uploads through v3f/SdIo and FatW: write-behind, power cuts,
 rem   sdio_test     when a card counts as new for the web server: once per card, not per transfer (v3f/SdIo)
 rem   sdgone_test   the SD card taken out, put back, swapped, or one bad answer, at every step (v3f/SdCard)
 rem   sdcard_test   SD block writes on a model of the controller: every block sent is the right buffer (v3f/SdCard)
+rem   battcard_test BATT.TXT off a model card as V3F reads it: no card, no file, damaged, the panel file beside it
 rem   batt_test     battery emulation: charge counting, and the resistance loop on a model of the output, every load
 rem   seq_test      sequence run: every step, tick by tick
 rem   limit_test    at the current limit: hold, fold back, turn off, on a model of the output with and without Q13 (board/LimitLogic.h)
@@ -74,6 +78,11 @@ cl %CF% test\protect_test.cpp /Fe:%OUT%\protect_test.exe || exit /b 1
 cl %CF% /DCFG_HW_NOISE_FIX=0 test\ramp_test.cpp /Fe:%OUT%\ramp_test.exe || exit /b 1
 cl %CF% test\softrange_test.cpp /Fe:%OUT%\softrange_test.exe || exit /b 1
 %OUT%\softrange_test.exe || exit /b 1
+cl /wd4005 /wd4068 /I test\stub\range /I test\stub /FI gnu.h %CF% /W1 /O2 test\fastgate_test.cpp /Fe:%OUT%\fastgate_test.exe || exit /b 1
+%OUT%\fastgate_test.exe || exit /b 1
+%OUT%\fastgate_test.exe points || exit /b 1
+cl %CF% /O2 test\lowlift_test.cpp /Fe:%OUT%\lowlift_test.exe || exit /b 1
+%OUT%\lowlift_test.exe || exit /b 1
 cl %CF% /O2 test\ccdamp_test.cpp /Fe:%OUT%\ccdamp_test.exe || exit /b 1
 %OUT%\ccdamp_test.exe || exit /b 1
 cl %CF% /O2 test\ccmode_test.cpp /Fe:%OUT%\ccmode_test.exe || exit /b 1
@@ -141,14 +150,20 @@ cl /I test\stub\sdmmc %CF% test\sdcard_test.cpp /Fe:%OUT%\sdcard_test.exe || exi
 %OUT%\sdcard_test.exe || exit /b 1
 cl /I test\stub\sdmmc %CF% test\sdgone_test.cpp /Fe:%OUT%\sdgone_test.exe || exit /b 1
 %OUT%\sdgone_test.exe || exit /b 1
+cl /I test\stub\battcard %CF% test\battcard_test.cpp /Fe:%OUT%\battcard_test.exe || exit /b 1
+%OUT%\battcard_test.exe || exit /b 1
 cl %CF% /O2 /I src\display test\panel_test.cpp src\display\PanelScreen.cpp src\display\PanelData.cpp src\display\PanelText.cpp src\display\Home.cpp src\display\Gfx.cpp src\display\FontPack.cpp src\display\Shot.cpp pc\png_write.cpp /Fe:%OUT%\panel_test.exe || exit /b 1
 %OUT%\panel_test.exe sdcard\FONTS.BIN || exit /b 1
+cl %CF% /O2 /I src\display test\knob_test.cpp src\display\PanelScreen.cpp src\display\PanelData.cpp src\display\PanelText.cpp src\display\Home.cpp src\display\Gfx.cpp src\display\FontPack.cpp src\display\Shot.cpp pc\png_write.cpp /Fe:%OUT%\knob_test.exe || exit /b 1
+%OUT%\knob_test.exe sdcard\FONTS.BIN || exit /b 1
 cl %CF% /O2 test\batt_test.cpp /Fe:%OUT%\batt_test.exe || exit /b 1
 %OUT%\batt_test.exe || exit /b 1
 cl %CF% /O2 test\seq_test.cpp /Fe:%OUT%\seq_test.exe || exit /b 1
 %OUT%\seq_test.exe || exit /b 1
 cl %CF% /O2 test\movewait_test.cpp /Fe:%OUT%\movewait_test.exe || exit /b 1
 %OUT%\movewait_test.exe || exit /b 1
+cl %CF% /O2 test\letdown_test.cpp /Fe:%OUT%\letdown_test.exe || exit /b 1
+%OUT%\letdown_test.exe || exit /b 1
 cl %CF% /O2 test\overrange_test.cpp /Fe:%OUT%\overrange_test.exe || exit /b 1
 %OUT%\overrange_test.exe || exit /b 1
 cl /I test\stub %CF% /O2 test\mode_test.cpp /Fe:%OUT%\mode_test.exe || exit /b 1

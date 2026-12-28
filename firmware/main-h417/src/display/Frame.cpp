@@ -9,10 +9,11 @@
 
 namespace {
 
-constexpr uint8_t kMaxRects = 6;
+constexpr uint8_t kMaxRects = 12;
+constexpr int     kPieceRows = 96;    // rectangles on the same panel rows go out in pieces of this many rows, side by side
 constexpr uint8_t kFree = 0, kReady = 1, kSending = 2;
 
-enum class St : uint8_t { Idle, Window, Stream };
+enum class St : uint8_t { Idle, Stream };
 
 // Logical (x, y) to bus address (c, r): c = cA + cx x + cy y, r = rA + rx x + ry y (each coefficient 0 or +-1).
 struct Map {
@@ -33,6 +34,10 @@ Frame::Rect  s_q[kMaxRects];      // waiting for the next frame
 uint8_t      s_qn;
 Frame::Rect  s_cur[kMaxRects];    // this frame
 uint8_t      s_curN, s_curI;
+uint8_t      s_from, s_to;        // the set of them going out now, see plan()
+bool         s_weave;             // the set goes out in pieces
+int          s_piece;             // first row of the pieces now
+uint32_t     s_px;                // pixels of the rectangle, or of all of them
 
 St       s_st = St::Idle;
 uint32_t s_t0, s_draw;
@@ -46,18 +51,22 @@ bool     s_perOn, s_new;          // s_new: an edge no frame was asked for at ye
 uint32_t s_askUs, s_frameTe;      // the frame asked for last: when, at which edge
 bool     s_go;                    // next() said yes: the frame may start
 
-// The rectangle being sent, in bus addresses, and the band cursor.
+// The rectangle being drawn, in bus addresses, and the band cursor.
 int      s_c0, s_c1, s_r1, s_next;
 uint16_t s_rows;                  // rows per band
 uint8_t  s_bufSt[2];
-uint32_t s_bufBytes[2];
-int      s_bufRow[2];
-uint16_t s_bufRows[2];
+struct Out {                      // what a buffer holds
+    uint32_t bytes, draw, px;     // draw: us it took. px: of all that follows the same pass, with new_
+    int      c0, c1, row, last;   // last row of its window
+    int      f0, f1;              // first and last row of what follows the same pass
+    uint16_t rows;
+    bool     open, new_, side;    // its window is still to be opened; it chooses the pass to follow; one of pieces side by side
+} s_out[2];
 bool     s_scanRows;              // bands are the panel's own rows
-uint32_t s_rectDraw;              // us, drawing its first band
 uint32_t s_refLo, s_refUp;        // TE of the scan the rectangle goes out behind
-int      s_r0;                    // its first row
-bool     s_refOn, s_tornNow;
+bool     s_open, s_newRef;        // the next band drawn begins a window, follows a pass of its own
+int      s_f0, s_f1;              // first and last row of what goes out behind one pass
+bool     s_tornNow;
 uint8_t  s_fill, s_send;          // next buffer to draw into, next to send
 
 Frame::Stats s_stats;
@@ -129,16 +138,49 @@ LCD_CODE void band(uint8_t k, int r0, int n)
     } else {
         s_g.clear(0);
     }
-    s_bufBytes[k] = (uint32_t)aw * (uint32_t)n * 2u;
-    s_bufRow[k]   = r0;
-    s_bufRows[k]  = (uint16_t)n;
-    s_bufSt[k]    = kReady;
+    s_out[k]   = {(uint32_t)aw * (uint32_t)n * 2u, 0u, s_px, s_c0, s_c1, r0, s_r1, s_f0, s_f1, (uint16_t)n, s_open, s_newRef, s_weave};
+    s_open     = s_newRef = false;
+    s_bufSt[k] = kReady;
 }
 
-// Opens the next rectangle of this frame on the panel. false: none left.
+LCD_CODE bool lastPiece() { return !s_weave || s_piece + kPieceRows > s_f1; }
+
+/* s_cur is sorted by first row. Rectangles on the same rows are a set: one after the other, each would wait for a pass of the
+ * scan, so they go out side by side, a few rows of each, and follow one pass. false: no set left. */
+LCD_CODE bool plan()
+{
+    if (s_to >= s_curN) {
+        return false;
+    }
+    s_from = s_to;
+    s_f0   = top(s_cur[s_from]);
+    s_f1   = s_f0;
+    s_px   = 0u;
+    for (; s_to < s_curN && (s_to == s_from || top(s_cur[s_to]) <= s_f1); s_to++) {
+        const Frame::Rect &r   = s_cur[s_to];
+        const int          end = ra(r.x, r.y) + ra(r.x + r.w - 1, r.y + r.h - 1) - top(r);
+        s_f1                   = end > s_f1 ? end : s_f1;
+        s_px += area(r);
+    }
+    s_piece  = s_f0;
+    s_curI   = s_from;
+    s_weave  = s_scanRows && s_to - s_from > 1;
+    s_newRef = true;
+    return true;
+}
+
+// Opens the next rectangle, or the next piece of one, on the panel. false: none left.
 LCD_CODE bool openRect()
 {
-    while (s_curI < s_curN) {
+    for (;;) {
+        if (s_curI >= s_to) {
+            if (!lastPiece()) {
+                s_piece += kPieceRows;
+                s_curI = s_from;
+            } else if (!plan()) {
+                return false;
+            }
+        }
         const Frame::Rect r = s_cur[s_curI++];
         if (r.w <= 0 || r.h <= 0) {
             continue;
@@ -149,14 +191,18 @@ LCD_CODE bool openRect()
         s_c1   = c0 < c1 ? c1 : c0;
         s_next = r0 < r1 ? r0 : r1;
         s_r1   = r0 < r1 ? r1 : r0;
-        s_r0   = s_next;
-        s_refOn = s_tornNow = false;
+        if (s_weave) {
+            s_next = s_next > s_piece ? s_next : s_piece;
+            s_r1   = s_r1 < s_piece + kPieceRows ? s_r1 : s_piece + kPieceRows - 1;
+            if (s_next > s_r1) {
+                continue;
+            }
+        }
+        s_open = true;
         const uint32_t rows = s_half / (uint32_t)(s_c1 - s_c0 + 1);
         s_rows = (uint16_t)(rows > 0xFFFFu ? 0xFFFFu : rows);
-        s_st   = St::Window;
         return true;
     }
-    return false;
 }
 
 /* Every pass: has a TE edge come, and when at the earliest and the latest. One that comes at the wrong time is not the
@@ -204,30 +250,34 @@ LCD_CODE void see(uint32_t now)
 
 LCD_CODE bool teAlive(uint32_t now) { return s_te != 0u && now - s_teUp < CFG_LCD_TE_LOST_US; }
 
-/* Ahead of the pass after the one that began at TE lo: at the rectangle's first row now, at its last at end. */
-LCD_CODE bool ahead(uint32_t lo, uint32_t line, uint32_t now, uint32_t end)
+/* Ahead of the pass after the one that began at TE lo: at the first row by first, at the last by end. Side by side the last
+ * piece of a set of them counts: its first row is that of the set. */
+LCD_CODE bool ahead(const Out &o, uint32_t lo, uint32_t line, uint32_t first, uint32_t end)
 {
     const uint32_t pass = lo + s_scan;
-    return (int32_t)(pass + (uint32_t)s_r0 * line / 64u - now) > 0 && (int32_t)(pass + (uint32_t)s_r1 * line / 64u - end) > 0;
+    const int      last = o.side ? (o.f1 - kPieceRows > o.f0 ? o.f1 - kPieceRows : o.f0) : o.f1;
+    return (int32_t)(pass + (uint32_t)o.f0 * line / 64u - first) > 0 && (int32_t)(pass + (uint32_t)last * line / 64u - end) > 0;
 }
 
 /* May band k go out now? Behind the row the panel is reading, at both ends of the band, and ahead of its next pass: then
  * no refresh shows a part of the old and a part of the new. */
-LCD_CODE bool clear(uint8_t k, uint32_t now)
+LCD_CODE bool clear(Out &o, uint32_t now)
 {
     if (!s_scanRows || s_scan == 0u || !teAlive(now)) {
         return true;
     }
     const uint32_t line  = s_scan * 64u / (s_ah + CFG_LCD_BLANK_LINES);          // 1/64 us a row
-    const uint32_t row   = (uint32_t)(s_c1 - s_c0 + 1) * 2u * (CFG_LCD_WRITE_PS / 100u);   // 0.1 ns a row on the bus
-    const uint32_t rows  = s_bufRows[k], a = (uint32_t)s_bufRow[k], b = a + rows;
+    const uint32_t row   = (uint32_t)(o.c1 - o.c0 + 1) * 2u * (CFG_LCD_WRITE_PS / 100u);   // 0.1 ns a row on the bus
+    const uint32_t rows  = o.rows, a = (uint32_t)o.row, b = a + rows;
     const uint32_t took  = rows * row / 10000u, blank = CFG_LCD_BLANK_LINES * line / 64u;
-    if (!s_refOn) {   // the first band: ahead of the pass that comes now, else behind it, else behind the one after
-        const uint32_t left = (uint32_t)(s_r1 - s_r0 + 1), end = now + left * row / 10000u + (left - rows) * s_rectDraw / rows;
-        s_refOn = true;
+    if (o.new_) {   // the first band: ahead of the pass that comes now, else behind it, else behind the one after
+        const uint32_t mine = rows * (uint32_t)(o.c1 - o.c0 + 1), end = now + o.px * (CFG_LCD_WRITE_PS / 500u) / 1000u + (o.px - mine) / 16u * o.draw / (mine / 16u + 1u);
+        const uint32_t set = o.side && o.f1 - o.f0 >= kPieceRows ? (end - now) * (uint32_t)kPieceRows / (uint32_t)(o.f1 - o.f0 + 1) : o.side ? end - now : row / 10000u;   // the first pieces
+        o.new_    = false;
+        s_tornNow = false;
         s_refLo = s_teLo - s_scan;
         s_refUp = s_teUp - s_scan;
-        for (uint8_t i = 0; i < 2u && !ahead(s_refLo, line, now + row / 10000u, end); i++) {
+        for (uint8_t i = 0; i < 2u && !ahead(o, s_refLo, line, now + set, end); i++) {
             if (i != 0u && (int32_t)(now - s_refUp - a * line / 64u) < (int32_t)(s_scan / 2u)) {
                 break;   // it takes longer than a pass leaves: right behind this one is the best there is
             }
@@ -323,7 +373,7 @@ LCD_CODE void dirty(const Rect &in)
         return;
     }
     for (uint8_t i = 0; i < s_qn;) {               // merge with anything it touches or is close to, then look again
-        if (touch(s_q[i], r) || area(join(s_q[i], r)) * 4u <= (area(s_q[i]) + area(r)) * 5u) {
+        if (touch(s_q[i], r) || area(join(s_q[i], r)) * 8u <= (area(s_q[i]) + area(r)) * 9u) {
             r      = join(s_q[i], r);
             s_q[i] = s_q[--s_qn];
             i      = 0;
@@ -339,7 +389,12 @@ LCD_CODE void dirty(const Rect &in)
 }
 
 LCD_CODE void animate(bool on) { s_anim = on; }
-LCD_CODE bool busy() { return s_st != St::Idle && !(s_st == St::Stream && s_curI >= s_curN && s_next > s_r1); }
+/* The list may change once every band is drawn and the last one is on its way: a new list takes ms, a band left waiting would lie
+ * there as long. */
+LCD_CODE bool busy()
+{
+    return s_st != St::Idle && !(s_curI >= s_to && lastPiece() && s_to >= s_curN && s_next > s_r1 && s_bufSt[0] != kReady && s_bufSt[1] != kReady);
+}
 LCD_CODE bool sending() { return s_st != St::Idle; }
 LCD_CODE bool pending() { return s_anim || s_qn != 0u; }
 LCD_CODE uint32_t frameUs() { return s_t0; }
@@ -401,45 +456,43 @@ LCD_CODE void task()
             s_curN = s_qn;
             s_qn   = 0;
         }
-        s_curI = 0;
-        if (!openRect()) {
-            s_st = St::Idle;
+        s_to = 0u;
+        if (!plan() || !openRect()) {
             return;
-        }
-    }
-    if (s_st == St::Window) {
-        if (!Ili9488::window((uint16_t)s_c0, (uint16_t)s_next, (uint16_t)s_c1, (uint16_t)s_r1)) {
-            return;                                // bus still busy: next pass
         }
         s_bufSt[0] = s_bufSt[1] = kFree;
         s_fill = s_send = 0;
         s_st   = St::Stream;
     }
-    // Stream: as much as this pass allows. The window commands (CASET, PASET, RAMWR) go out first; a band is drawn
-    // whenever a buffer is free, so the drawing runs while the DMA sends the other buffer.
+    // As much as this pass allows. A band is drawn whenever a buffer is free, so the drawing runs while the DMA sends the
+    // other one; the window commands (CASET, PASET, RAMWR) go out before the first band of a window.
     for (;;) {
         bool moved = false;
+        Out &o     = s_out[s_send];
         if (s_bufSt[s_send] == kSending && !LcdBus::busy()) {
             s_bufSt[s_send] = kFree;
             s_stats.bands++;
             s_send ^= 1u;
-            moved = true;
+            continue;
         }
         if (Ili9488::scripting() && !LcdBus::busy()) {
             Ili9488::task(s_us() / 1000u);         // next window command, no need to wait for the next pass
             moved = true;
         }
-        if (s_bufSt[s_send] == kReady && Ili9488::ready() && clear(s_send, s_us())) {
-            LcdBus::data(reinterpret_cast<const uint8_t *>(s_buf + (uint32_t)s_send * s_half), s_bufBytes[s_send]);
+        if (s_bufSt[s_send] == kReady && o.open && Ili9488::ready()) {
+            o.open = !Ili9488::window((uint16_t)o.c0, (uint16_t)o.row, (uint16_t)o.c1, (uint16_t)o.last);
+            moved |= !o.open;
+        }
+        if (s_bufSt[s_send] == kReady && !o.open && Ili9488::ready() && clear(o, s_us())) {
+            LcdBus::data(reinterpret_cast<const uint8_t *>(s_buf + (uint32_t)s_send * s_half), o.bytes);
             s_bufSt[s_send] = kSending;
             moved = true;
-        } else if (s_bufSt[s_fill] == kFree && s_next <= s_r1) {
+        } else if (s_bufSt[s_fill] == kFree && (s_next <= s_r1 || openRect())) {
             const int      n = s_r1 - s_next + 1 < (int)s_rows ? s_r1 - s_next + 1 : (int)s_rows;
             const uint32_t t = s_us();
             band(s_fill, s_next, n);
-            const uint32_t took = s_us() - t;
-            s_draw += took;
-            s_rectDraw = s_next == s_r0 ? took : s_rectDraw;
+            s_out[s_fill].draw = s_us() - t;
+            s_draw += s_out[s_fill].draw;
             s_next += n;
             s_fill ^= 1u;
             moved = true;
@@ -448,10 +501,8 @@ LCD_CODE void task()
             break;
         }
     }
-    if (s_next > s_r1 && s_bufSt[0] == kFree && s_bufSt[1] == kFree && Ili9488::ready()) {
-        if (!openRect()) {
-            endFrame();
-        }
+    if (s_bufSt[0] == kFree && s_bufSt[1] == kFree && Ili9488::ready() && s_next > s_r1 && !openRect()) {
+        endFrame();
     }
 }
 

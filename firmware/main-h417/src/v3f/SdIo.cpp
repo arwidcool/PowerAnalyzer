@@ -15,6 +15,8 @@
 #include "v3f/SdFile.h"
 #include "v3f/SdFonts.h"
 #include "v3f/SdTest.h"
+#include "v3f/SdSpill.h"
+#include "system/Arduino_h417.h"
 
 #include "board_config.h"
 
@@ -53,6 +55,9 @@ uint8_t  s_late;     /* WebStore::Res of a page that failed, 0 = none */
 
 uint8_t *page(uint8_t k) { return (uint8_t *)(((uintptr_t)Play::ring() + kPage - 1u) & ~(uintptr_t)(kPage - 1u)) + k * kPage; }
 bool     pending() { return s_behind || s_pageLen[s_fill] != 0u; }
+
+uint32_t s_wantMs;   /* the last append that wanted the pages: the ring is asked back from the stream for that long */
+bool     s_want;
 
 bool     s_mounted;  /* FatW has a volume: forgotten when the card is out or failed */
 
@@ -278,7 +283,11 @@ void request()
         s_io.state = Mbox::kSdIoQueued;
         return;
     }
-    if (behind() && Play::ringFree() && !SdFile::held() && take()) {   /* held: the panel firmware lies in the ring */
+    if (behind()) {   /* until the stream has given the ring back, the appends go one by one */
+        s_want   = true;
+        s_wantMs = millis();
+    }
+    if (behind() && Play::ringFree() && !SdFile::held() && SdSpill::ringMine() && take()) {   /* held: the panel firmware lies in the ring */
         return;
     }
     s_seq      = seq;
@@ -308,8 +317,17 @@ void begin()
 bool busy() { return s_run || pending(); }
 uint32_t ringEnd() { return (uint32_t)(uintptr_t)page(1u) + kPage; }
 
+bool xfer() { return s_xfer; }
+bool wantsRing() { return s_want || pending(); }
+
 void task()
 {
+    if (SdSpill::xfer()) {
+        return;
+    }
+    if (s_want && millis() - s_wantMs > CFG_WEB_IO_RING_MS) {
+        s_want = false;
+    }
     const SdCard::State st = SdCard::state();
     if (st == SdCard::State::Ready && !s_ready) {
         s_io.cards = s_io.cards + 1u;   /* a card came: V5F finishes a cut update on it (WebUpdate::boot) */

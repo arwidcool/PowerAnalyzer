@@ -86,7 +86,7 @@ uint8_t pinModeRead(uint8_t pin)
     }
 }
 
-const char *pinModeName(uint8_t mode)
+PA_COLD const char *pinModeName(uint8_t mode)
 {
     static const char *const kName[] = {"input", "OUTPUT", "pull-up", "pull-down", "analog", "open-drain", "AF"};
     return mode < sizeof(kName) / sizeof(kName[0]) ? kName[mode] : "?";

@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "board/RangeCmp.h"
 #include "board/Eeprom.h"
 #include "board/Relay.h"
 #include "board/Settings.h"
@@ -28,6 +29,8 @@ bool write(uint16_t a, const uint8_t *b, uint16_t n, DoneFn d, void *c) { if (!g
 }  // namespace Eeprom
 void Relay::setAutoDischarge(bool on) { g_autoDis = on; }
 namespace OutputSeq { void setChargeFirst(bool) {} }
+static int g_newParts = -1;
+void RangeCmp::partsUse(bool fast) { g_newParts = fast ? 1 : 0; }
 void Debug::print(const char *) {}
 void Debug::printf(const char *, ...) {}
 void Debug::nl() {}
@@ -110,6 +113,20 @@ int main()
     settle();
     CHECK(Settings::startZero() && Settings::get().outAtPowerUp == 1u, "the byte is what it was");
 
+    CHECK(!Settings::newParts() && g_newParts == 0, "gate parts: old for a record from before");
+    CHECK(Settings::setNewParts(true), "new parts set");
+    settle();
+    set("outon", "0");
+    set("outon", "1");
+    Settings::cmd(2, av);
+    settle();
+    CHECK(Settings::newParts() && g_newParts == 1 && same(9), "new after a restart, the others as they were");
+    CHECK(Settings::factory(), "factory with new parts");
+    settle();
+    CHECK(Settings::newParts() && Settings::get().limLow == 0u && Settings::get().outAtPowerUp == Settings::kNewParts, "the fitted parts stay after a factory reset, nothing else");
+    CHECK(Settings::setNewParts(false), "old again");
+    settle();
+    CHECK(!Settings::newParts() && Settings::get().outAtPowerUp == 0u, "the byte is what it was");
     CHECK(Settings::factory(), "factory");
     settle();
     static const Settings::Data zero = {};

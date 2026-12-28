@@ -9,11 +9,11 @@ namespace UpdateScreen {
 void scene(Gfx &g, const void *p)
 {
     static const char *const kTitle[] = {"",
-                                         "Copying firmware",
-                                         "Restarting",
-                                         "Checking firmware",
-                                         "Updating front panel",
-                                         "Firmware updated",
+                                         "Main board: copying",
+                                         "Main board: restarting",
+                                         "Main board: checking",
+                                         "Front panel: copying",
+                                         "Updated",
                                          "Update failed"};
     const Now &n = *static_cast<const Now *>(p);
     g.clear(Ui::kGround);

@@ -50,13 +50,13 @@ its power state and STATE).
 |---|---|---|---|
 | 0x81 | HELLO | ver, fw_major, fw_minor, flags | Answer to the H417 HELLO, and again after every panel reset. flags bit 0 = RTC valid (battery held) |
 | 0x82 | KEY | id, kind | A key event. kind 1 down, 2 up, 3 long press, 4 auto-repeat |
-| 0x83 | ENC | delta i8 | Encoder detents since the last frame, signed, after acceleration (V203 owns it). Positive = clockwise. Send at most every 5 ms |
-| 0x84 | POWER | kind | POWER key: 1 short press, 2 long press, 3 release. The V203 does the on/off itself; this is for the UI |
+| 0x83 | ENC | delta i8 | Encoder detents since the last frame, signed, one per detent (12-27; panel 0.2.1 and before: after acceleration). Positive = clockwise. Send at most every 5 ms. The display counts a fast turn as more, for numbers and long lists only |
+| 0x84 | POWER | kind | POWER key, sent when it goes down: 1 switched on, 4 wants to switch off: the H417 switches its output off, saves and answers STATE 2 (2, 3: panels up to 0.2). The V203 does the on/off itself; this is for the UI |
 | 0x85 | RTC | valid, epoch u32 | Answer to RTC_GET. valid 0 = clock never set (epoch ignored) |
 | 0x87 | PONG | uptime_ms u32 | Answer to PING |
 | 0x8E | RESUME | answer | 0 forgotten, 1 armed, 2 too soon, 3 clock not running, 4 off |
 
-Key ids: SOFT1..SOFT5 = 0..4 (bottom row), SIDE1..SIDE3 = 5..7 (right side), ENC push = 8, OUTPUT = 9, `.` = 10,
+Key ids: SOFT1..SOFT5 = 0..4 (bottom row), SIDE1..SIDE3 = 5..7 (right side), ENC push = 8 (acts when let go; kind 3 = back; repeats up to 1.5 s = output off), OUTPUT = 9, `.` = 10,
 DEL = 11, ENTER = 12, digit d = 16 + d. The matrix debounce, long press (default 600 ms) and repeat are the V203's.
 The H417 accepts events only from a panel that sent HELLO since the last link loss.
 
@@ -88,8 +88,8 @@ of 8 events, `wr` counts up. Event u16: kind 15:13, id 12:8, value 7:0. Kinds: 1
 `panel bright <0-255>`, `panel vol <0-255>`, `panel fan <0-100|auto>`, `panel sound tone <Hz> <ms>`,
 `panel sound jingle <n>`, `panel update`.
 
-`ui`: what the panel screens show now. `ui key <0-25>` and `ui turn <-20 to 20>` press a key or turn the knob without the
-panel, on the same path as the real ones (12-22).
+`ui`: what the panel screens show now. `ui key <0-25>`, `ui turn <-20 to 20>` and `ui hold` (a long push of the knob,
+12-27) press a key or turn the knob without the panel, on the same path as the real ones (12-22). `ui key 8` is the push.
 
 ## 8. Test without the panel
 

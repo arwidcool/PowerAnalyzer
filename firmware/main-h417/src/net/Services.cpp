@@ -3,6 +3,7 @@
  */
 #include "net/Pack.h"
 #include "net/Services.h"
+#include "net/Spill.h"
 
 #include <string.h>
 
@@ -34,10 +35,15 @@ static_assert(kF == StreamCorr::kCount, "StreamCorr means over one frame");
 static_assert(CFG_ETH_STREAM_TX >= 2u * (kFrameB + kLogicB) && (CFG_ETH_STREAM_TX & (CFG_ETH_STREAM_TX - 1u)) == 0u, "stream ring");
 static_assert(CFG_WEB_WS_TX >= 2u * (kFrameB + kLogicB + 4u) && (CFG_WEB_WS_TX & (CFG_WEB_WS_TX - 1u)) == 0u, "WebSocket stream ring");
 static_assert(CFG_ETH_FRESH_FRAMES + kF < kN, "freshness window");
-constexpr uint32_t kPackWorst = CFG_ETH_STREAM_HDR + 4u + Pack::worst(kF, kLogicB);
+constexpr uint32_t kPackHdr  = CFG_ETH_STREAM_HDR + 4u;   /* packed frames: with the start of a move behind the ends */
+constexpr uint32_t kPackWorst = kPackHdr + 4u + Pack::worst(kF, kLogicB);
 static_assert(kPackWorst <= CFG_WEB_WS_TX, "a packed frame fits the ring");
+static_assert(kPackWorst + 4u <= CFG_SPILL_RECORD, "and a record of the waiting line");
 static_assert(kFrameB + kLogicB < 65536u, "one PAS1 frame is one WebSocket message with a 16-bit length");
 static_assert((CFG_ETH_TCP_BUF & (CFG_ETH_TCP_BUF - 1u)) == 0u, "power of 2");
+
+constexpr uint32_t kPlainB   = kPackHdr + 4u + kF * 3u;   /* the same frame not packed, as the page unpacks it: the header with the moves stays */
+static_assert(CFG_ETH_BEHIND_FRAMES + CFG_ETH_FRESH_FRAMES + 2u * kF < kN, "behind comes before lost");
 
 constexpr uint32_t kPackMore = 512u;   /* room beyond the last packed frame's size: the next is seldom longer by more [M: 45 records] */
 
@@ -76,13 +82,44 @@ inline bool before(uint32_t a, uint32_t b) { return (int32_t)(a - b) < 0; }
 
 /* ---------------------------------------------------------------- samples */
 
-void header(Services::Stream &st, Net::Slot slot, const Services::View &v, uint32_t first, uint32_t count, const int32_t *corr = nullptr, bool move = false, uint8_t marks = 0u, const StreamCorr::Ends &ends = {}, uint8_t lines = 0u)
+/* Where the next record goes: into the send ring, or into the waiting line (net/Spill) while that holds anything or the ring is full */
+bool s_sp;
+
+void route(Net::Slot slot, uint32_t need)
 {
+    s_sp = Spill::on(slot) || (Net::space(slot) < need && Spill::take(slot));
+}
+uint32_t txRoom(Net::Slot slot, uint32_t need) { return s_sp ? Spill::room(need) : Net::space(slot); }
+void     txOpen() { if (s_sp) { Spill::open(); } }
+void     txClose() { if (s_sp) { Spill::close(); } }
+uint32_t tx(Net::Slot slot, const void *d, uint32_t n) { return s_sp ? Spill::write(d, n) : Net::write(slot, d, n); }
+void     txBack(Net::Slot slot, uint32_t n)   /* the open record, all of it: n bytes */
+{
+    if (s_sp) {
+        Spill::cancel();
+    } else {
+        Net::unwrite(slot, n);
+    }
+}
+void txPatch(Net::Slot slot, uint32_t back, const void *d, uint32_t n)
+{
+    if (s_sp) {
+        Spill::rewrite(back, d, n);
+    } else {
+        Net::rewrite(slot, back, d, n);
+    }
+}
+
+void header(Services::Stream &st, Net::Slot slot, const Services::View &v, uint32_t first, uint32_t count, const int32_t *corr = nullptr, bool move = false, uint8_t marks = 0u, const StreamCorr::Ends &ends = {}, uint8_t lines = 0u, bool plain = false)
+{
+    const bool     moved  = st.pack && count != 0u;   /* the start of a move behind the ends */
+    const bool     packed = moved && !plain;
+    const uint32_t hdrB   = moved ? kPackHdr : CFG_ETH_STREAM_HDR;
     Usb::Hdr h{};
-    h.magic      = st.pack && count ? Pack::kMagic : CFG_USB_MAGIC;
+    h.magic      = packed ? Pack::kMagic : CFG_USB_MAGIC;
     h.proto      = CFG_USB_PROTO;
-    h.hdrBytes   = (uint16_t)CFG_ETH_STREAM_HDR;
-    h.frameBytes = count ? kFrameB + (lines ? kLogicB : 0u) : CFG_ETH_STREAM_HDR;
+    h.hdrBytes   = (uint16_t)hdrB;
+    h.frameBytes = count ? hdrB + kF * 3u + (lines ? kLogicB : 0u) : CFG_ETH_STREAM_HDR;
     h.seq        = st.seq++;
     h.run        = v.run;
     h.first      = first;
@@ -94,8 +131,8 @@ void header(Services::Stream &st, Net::Slot slot, const Services::View &v, uint3
     h.sps        = CFG_ACQ_SPS;
     h.tUs        = s_src.us();
     h.lag        = v.lag;
-    h.codesOff   = CFG_ETH_STREAM_HDR;
-    h.flagsOff   = CFG_ETH_STREAM_HDR + kF * 2u;
+    h.codesOff   = hdrB;
+    h.flagsOff   = hdrB + kF * 2u;
     if (corr != nullptr) {
         Usb::setCorr(h, corr[0], corr[1], move, marks, ends);
     }
@@ -106,9 +143,13 @@ void header(Services::Stream &st, Net::Slot slot, const Services::View &v, uint3
         st.msgUs = first1 ? h.tUs : st.msgUs;
         st.inMsg = last ? 0u : (uint8_t)(st.inMsg + 1u);
         const uint8_t  w[4] = {(uint8_t)((last ? 0x80u : 0u) | (first1 ? 2u : 0u)), n < 126u ? (uint8_t)n : (uint8_t)126u, (uint8_t)(n >> 8), (uint8_t)n};
-        (void)Net::write(slot, w, n < 126u ? 2u : 4u);
+        (void)tx(slot, w, n < 126u ? 2u : 4u);
     }
-    (void)Net::write(slot, &h, sizeof(h));
+    (void)tx(slot, &h, sizeof(h));
+    if (moved) {
+        const uint32_t moves = s_src.moves != nullptr ? s_src.moves(first) : 0u;
+        (void)tx(slot, &moves, sizeof(moves));
+    }
 }
 
 void lose(Services::Stream &st, uint32_t n, Services::Why why)
@@ -125,10 +166,13 @@ bool closeMsg(Services::Stream &st, Net::Slot slot)
 {
     const uint8_t end[2] = {0x80u, 0u};
     if (st.inMsg != 0u) {
-        if (Net::space(slot) < sizeof(end)) {
+        s_sp = Spill::on(slot);
+        if (txRoom(slot, sizeof(end)) < sizeof(end)) {
             return false;
         }
-        (void)Net::write(slot, end, sizeof(end));
+        txOpen();
+        (void)tx(slot, end, sizeof(end));
+        txClose();
         st.inMsg = 0u;
     }
     return true;
@@ -141,7 +185,7 @@ struct PackOut {
     bool      ok;
     void put(const uint8_t *d, uint32_t k)
     {
-        const uint32_t w = Net::write(slot, d, k);
+        const uint32_t w = tx(slot, d, k);
         n += w;
         ok = ok && w == k;
     }
@@ -163,18 +207,18 @@ bool packFrame(Services::Stream &st, Net::Slot slot, uint32_t i, const uint32_t 
         Pack::words(part, k * 2u, 1u, last, o);
         last = part[31];
     }
-    const uint32_t frameB = CFG_ETH_STREAM_HDR + o.n, wsB = st.ws ? 4u : 0u;
-    bytes = o.n + CFG_ETH_STREAM_HDR + wsB;
+    const uint32_t frameB = kPackHdr + o.n, wsB = st.ws ? 4u : 0u;
+    bytes = o.n + kPackHdr + wsB;
     if (!o.ok) {
         st.needB = kPackWorst;
         return false;
     }
-    const uint32_t flagsOff = CFG_ETH_STREAM_HDR + codesB;
-    Net::rewrite(slot, frameB - offsetof(Usb::Hdr, frameBytes), &frameB, 4u);
-    Net::rewrite(slot, frameB - offsetof(Usb::Hdr, flagsOff), &flagsOff, 4u);
+    const uint32_t flagsOff = kPackHdr + codesB;
+    txPatch(slot, frameB - offsetof(Usb::Hdr, frameBytes), &frameB, 4u);
+    txPatch(slot, frameB - offsetof(Usb::Hdr, flagsOff), &flagsOff, 4u);
     if (st.ws) {
         const uint8_t len[2] = {(uint8_t)(frameB >> 8), (uint8_t)frameB};
-        Net::rewrite(slot, frameB + 2u, len, 2u);
+        txPatch(slot, frameB + 2u, len, 2u);
     }
     st.needB = bytes + kPackMore < kPackWorst ? bytes + kPackMore : kPackWorst;
     return true;
@@ -191,9 +235,11 @@ bool streamFrame(Services::Stream &st, Net::Slot slot)
         if (!closeMsg(st, slot)) {
             return false;
         }
-        if ((uint32_t)(s_src.ms() - st.idleMs) >= CFG_USB_IDLE_MS && Net::space(slot) >= CFG_ETH_STREAM_HDR + wsB) {
+        if ((uint32_t)(s_src.ms() - st.idleMs) >= CFG_USB_IDLE_MS && (s_sp = Spill::on(slot), txRoom(slot, CFG_ETH_STREAM_HDR + wsB)) >= CFG_ETH_STREAM_HDR + wsB) {
             st.idleMs = s_src.ms();
+            txOpen();
             header(st, slot, v, 0u, 0u);
+            txClose();
         }
         return false;
     }
@@ -211,16 +257,22 @@ bool streamFrame(Services::Stream &st, Net::Slot slot)
         lose(st, from - st.cur, Services::kOverrun);
         st.cur = from;
     }
-    const bool    room = Net::space(slot) >= (st.pack ? st.needB : kFrameB + st.linesB + wsB);
+    const uint32_t need = st.pack ? st.needB : kFrameB + st.linesB + wsB;
+    route(slot, need);
+    const bool    room = txRoom(slot, need) >= need;
     const int32_t left = (int32_t)(st.cur + kN - v.dma) - (int32_t)CFG_ETH_FRESH_FRAMES;
     if (left < 0) {   /* about to be overwritten: the oldest frames go, the rest is still good */
         const uint32_t n = ((uint32_t)-left + kF - 1u) & ~(kF - 1u);
         const Services::Why why = st.gapUs > CFG_ETH_LATE_US || (room && !st.full) ? Services::kLate : Net::shut(slot) ? Services::kWindow : Services::kNoAck;
+        if (why == Services::kLate) {
+            s_st.late = {s_src.ms(), st.gapUs, v.dma - st.cur, v.done - st.cur, Net::space(slot)};
+        }
         if (why == Services::kNoAck) {
             uint32_t ack, any;
             Net::waits(slot, ack, any);
             s_st.ackMs = ack > s_st.ackMs ? ack : s_st.ackMs;
             s_st.anyMs = any > s_st.anyMs ? any : s_st.anyMs;
+            Net::sendState(slot, s_st.at);
         }
         lose(st, n, why);
         st.cur += n;
@@ -240,16 +292,20 @@ bool streamFrame(Services::Stream &st, Net::Slot slot)
     const uint32_t *logic = nullptr;
     const uint8_t  lines = s_src.logic ? s_src.logic(v.run, st.cur, logic) : (uint8_t)0u;
     st.linesB            = lines ? kLogicB : 0u;
-    if (!st.pack && Net::space(slot) < kFrameB + st.linesB + wsB) {
+    if (!st.pack && txRoom(slot, kFrameB + st.linesB + wsB) < kFrameB + st.linesB + wsB) {
         return false;
     }
+    /* Behind with room for two: it is us, not the PC (its ring would be full). By what is measured, that is what overwrites: read are they at
+     * the start of a pass, sent at its end 3 to 4 ms later [V] 12-28. Plain, a copy instead of the packing */
+    const bool plain = st.pack && v.dma - st.cur >= CFG_ETH_BEHIND_FRAMES && txRoom(slot, 0u) >= 2u * (kPlainB + st.linesB);
     const uint32_t i = st.cur & kMask, seq = st.seq, gap = st.lostGap, msgUs = st.msgUs;   /* frames never wrap the ring (Usb.cpp checks it) */
     const uint8_t inMsg = st.inMsg;
-    header(st, slot, v, st.cur, kF, got != StreamCorr::Got::No ? corr : nullptr, got == StreamCorr::Got::Move, marks, ends, lines);
-    uint32_t bytes = kFrameB + st.linesB + wsB;
-    if (st.pack) {
+    txOpen();
+    header(st, slot, v, st.cur, kF, got != StreamCorr::Got::No ? corr : nullptr, got == StreamCorr::Got::Move, marks, ends, lines, plain);
+    uint32_t bytes = (plain ? kPackHdr + kF * 3u : kFrameB) + st.linesB + wsB;
+    if (st.pack && !plain) {
         if (!packFrame(st, slot, i, logic, lines, bytes)) {   /* as if never tried: again when there is room for the longest */
-            Net::unwrite(slot, bytes);
+            txBack(slot, bytes);
             st.seq     = seq;
             st.lostGap = gap;
             st.inMsg   = inMsg;
@@ -258,19 +314,19 @@ bool streamFrame(Services::Stream &st, Net::Slot slot)
             return false;
         }
     } else {
-        (void)Net::write(slot, s_src.codes + i, kF * 2u);
-        (void)Net::write(slot, s_src.flags + i, kF);
+        (void)tx(slot, s_src.codes + i, kF * 2u);
+        (void)tx(slot, s_src.flags + i, kF);
     }
-    if (lines && !st.pack) {
+    if (lines && (plain || !st.pack)) {
         uint32_t part[32];
         for (uint32_t k = 0u; k < kLogicB / 8u; k += 16u) {
             LogicTap::bytes(logic + k, 16u, lines, part);
-            (void)Net::write(slot, part, sizeof(part));
+            (void)tx(slot, part, sizeof(part));
         }
     }
     s_src.view(v);
     if ((int32_t)(st.cur + kN - v.dma) <= 0) {   /* the DMA reached it during the copy: nothing of it has left yet, nothing will */
-        Net::unwrite(slot, bytes);
+        txBack(slot, bytes);
         st.seq     = seq;
         st.lostGap = gap;
         st.inMsg   = inMsg;
@@ -279,10 +335,13 @@ bool streamFrame(Services::Stream &st, Net::Slot slot)
         st.cur += kF;
         return true;
     }
+    txClose();
     st.cur += kF;
     st.gapUs = 0u;
     s_st.frames++;
     s_st.samples += kF;
+    st.plain = plain;
+    s_st.plain += plain ? 1u : 0u;
     return true;
 }
 
@@ -328,8 +387,18 @@ void streamTask()
 #endif
         );
     }
+    /* "PACK\n": packed frames from here on, as the page gets them. Plain ones are 3 MB/s, and with the page open beside them this slot has
+     * no lent ring: a PC busy for 20 ms lost some each time [V] 26.1043 */
     uint8_t b[16];
-    while (Net::read(kStream, b, sizeof(b))) {   /* nothing is expected from the PC here */
+    for (uint32_t n = Net::read(kStream, b, sizeof(b)); n != 0u; n = Net::read(kStream, b, sizeof(b))) {
+        static const char kAsk[] = "PACK\n";
+        for (uint32_t k = 0u; k < n; k++) {
+            s_str.askN = b[k] == (uint8_t)kAsk[s_str.askN] ? (uint8_t)(s_str.askN + 1u) : b[k] == (uint8_t)kAsk[0] ? (uint8_t)1u : (uint8_t)0u;
+            if (s_str.askN == sizeof(kAsk) - 1u) {
+                s_str.pack = true;
+                s_str.askN = 0u;
+            }
+        }
     }
     if (Net::peerDone(kStream)) {
         Net::close(kStream);
@@ -442,6 +511,7 @@ const uint8_t kServiceCount = (uint8_t)(sizeof(kServices) / sizeof(kServices[0])
 PA_COLD void begin(const Source &src)
 {
     s_src = src;
+    Spill::begin(src.spill, src.us);
     Net::bind(kStream, CFG_ETH_PORT_STREAM, s_netStreamRx, sizeof(s_netStreamRx), s_netStreamTx, sizeof(s_netStreamTx));
     for (uint8_t i = 1u; i < kWeb0; i++) {
         const uint16_t port = (uint16_t)(i == kConsole ? CFG_ETH_PORT_CONSOLE : i < kHislip0 ? CFG_ETH_PORT_SCPI : CFG_ETH_PORT_HISLIP);
@@ -480,6 +550,7 @@ void part(uint8_t k, uint32_t &t)
 void task()
 {
     uint32_t t = s_src.us();
+    Spill::task();
     streamTask();
     part(1u, t);
     consoleTask();
@@ -515,7 +586,7 @@ PA_COLD uint8_t scpiClients()
     return (uint8_t)(n + Http::scpiClients());
 }
 
-bool streaming() { return Net::open(kStream) || Http::streaming(); }
+PA_COLD bool streaming() { return Net::open(kStream) || Http::streaming(); }
 
 PA_COLD bool scpiPeer(uint32_t ip, bool &any)
 {
@@ -568,7 +639,10 @@ void streamPump(Stream &st, Net::Slot slot)
     if (!ringTask(st, slot)) {
         return;
     }
-    for (uint8_t k = 0; k < CFG_ETH_STREAM_PASS && streamFrame(st, slot); k++) {
+    for (uint8_t k = 0; streamFrame(st, slot); k++) {
+        if (k + 1u >= (st.plain ? CFG_ETH_STREAM_CATCH : CFG_ETH_STREAM_PASS)) {
+            break;
+        }
     }
     if (st.inMsg != 0u && s_src.us() - st.msgUs >= CFG_WEB_WS_GROUP_US) {
         (void)closeMsg(st, slot);

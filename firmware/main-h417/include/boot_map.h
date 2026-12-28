@@ -6,8 +6,8 @@
  *   0x02000  image record, one 256 B program page: written last, so half an update never starts
  *   0x02100  V3F image
  *   0x20000  V5F image
- *   0x80000  end of the images (BOOT_APP_END). Above it, with DBMODE = 1 only (notes/fw-update-2026-12-26/DESIGN.md):
- *   0x80000  update state (include/fw_state.h), 0x82000 swap sector, 0x84000 staging, 0xEE000 second loader
+ *   0x7A000  end of the images (BOOT_APP_END). Above it, with DBMODE = 1 only (notes/fw-update-2026-12-26/DESIGN.md):
+ *   0x7A000  update state (include/fw_state.h), 0x7C000 swap sector, 0x7E000 staging, 0xEE000 second loader
  * BOOT_APP_END is the one place for that end: the loader, the PC tools and the size check read it. The V5F linker
  * script, platformio.ini and MEMORY_MAP.md cannot, so tools/size_budget.py fails the build when one differs.
  */
@@ -17,20 +17,20 @@
 #define BOOT_REC_ADDR          0x2000u
 #define BOOT_V3F_ADDR          0x2100u
 #define BOOT_V5F_ADDR         0x20000u
-#define BOOT_APP_END          0x80000u
+#define BOOT_APP_END          0x7A000u
 #define BOOT_SINGLE_END       0x78000u     /* the end with DBMODE = 0: that flash is 480 KB (RM Table 46-2) */
 #define BOOT_PAGE_BYTES          256u      /* fast program page (RM 46.5.6) */
 
 #define BOOT_SECTOR           0x2000u      /* erase sector with DBMODE = 1 */
-#define BOOT_STATE_ADDR      0x80000u
-#define BOOT_SWAP_ADDR       0x82000u
-#define BOOT_STAGE_ADDR      0x84000u
-#define BOOT_STAGE_SECTORS        53u      /* both images together, sectors of 8 KB */
+#define BOOT_STATE_ADDR      0x7A000u
+#define BOOT_SWAP_ADDR       0x7C000u
+#define BOOT_STAGE_ADDR      0x7E000u
+#define BOOT_STAGE_SECTORS        56u      /* both images together, sectors of 8 KB */
 #define BOOT_LDR2_ADDR       0xEE000u      /* second loader. Head of 64 words: CRC of all after it, magic, bytes, .bss end, entry, version.
                                               Then its RAM image. The last page says confirmed: 64 x the CRC */
 #define BOOT_LDR2_CODE        0x1E00u      /* its RAM image at most */
 #define BOOT_LDR2_OK_ADDR    0xEFF00u
-#define BOOT_LDR_VERSION           4u      /* counts up with every change of src/loader. 1 = 12-16, 2, 3 = 12-26, stop in a swap */
+#define BOOT_LDR_VERSION           7u      /* counts up with every change of src/loader. 1 = 12-16, 2, 3 = 12-26, stop in a swap */
 #define BOOT_LDR_MAGIC    0x32444C50u      /* "PLD2": at 0x4 of the first loader and of the second one's head */
 
 /* Record: 16 words, the last is the CRC of the 15 before it. CRC = the chip's CRC unit (RM chapter 5). */
@@ -60,6 +60,7 @@
 
 #define BOOT_WAIT_MS            2000u      /* power-up with the USB-B cable in: wait this long for the PC tool */
 #define BOOT_IDLE_MS           60000u      /* good firmware, no request from the PC for this long: start it */
+#define BOOT_ALONE_MS          11000u      /* the same with no PC on the cable at all: one try at each speed (BOOT_LINK_MS) */
 #define BOOT_LINK_MS     5000u   /* no address from the PC for this long: reconnect at the other speed */
 #define BOOT_FREE_MS    4000u    /* no firmware: the programmer's pins stay free this long after every start */
 #define BOOT_AGAIN_MS  60000u    /* no firmware, no USB: start over */

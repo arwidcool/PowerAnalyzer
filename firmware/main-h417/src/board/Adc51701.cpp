@@ -25,7 +25,7 @@ const Spi2::Device kTpc = {PIN_ADC_CONVERSION, 0u, 0u, CFG_TPC51701_MAX_HZ};
 constexpr uint8_t kNone = 0xFFu;
 static_assert(CFG_ADC_FRAME_BYTES == 4u, "frame = 16 data + 14 CFG read-back + 2");
 
-const char *const kNet[CFG_ADC_CHANNELS] = {"INA_IN_HIGH", "INA_IN_MID", "INA_IN_LOW", "LDO_VOLT",
+PA_COLD_DATA const char *const kNet[CFG_ADC_CHANNELS] = {"INA_IN_HIGH", "INA_IN_MID", "INA_IN_LOW", "LDO_VOLT",
                                             "PSU_VMON",    "GND",        "GND",        "GND"};
 
 bool              s_up;

@@ -2,8 +2,8 @@
 
 PlatformIO post-build step in main_v3f, main_v3f_debug and main_v5f: after the ELF is linked it prints code RAM,
 data RAM and flash per region, the 10 biggest symbols, and FAILS the build when
-  - code RAM (V3F RAM_CODE 64 KB, V5F ITCM 128 KB) is over 92 %,
-  - the core's flash region (V3F 128 KB, V5F 384 KB) is over 92 %,
+  - code RAM (V3F RAM_CODE 64 KB, V5F ITCM 128 KB) is over 97 %,
+  - the core's flash region (V3F 128 KB, V5F 360 KB) is over 97 %,
   - the linker script, platformio.ini or MEMORY_MAP.md has another V5F flash end than include/boot_map.h,
   - a const object over 1 KB is in the image and not on ALLOW below with a reason.
 Standalone: python tools/size_budget.py <firmware.elf> [v3f|v5f]. Light glue: it runs objdump and nm, no analysis.
@@ -13,7 +13,7 @@ import re
 import subprocess
 import sys
 
-LIMIT_PCT = 92  # owner 12-14: red and fail over 92 %
+LIMIT_PCT = 97  # red and fail over it. Owner 12-14: 92 %, 12-27: 94 %, 12-28: 97 %
 CONST_MAX = 1024
 
 # Regions from ldscripts/CH32H417_*_shared.ld: (start, length). The V5F flash length comes from boot_map.h: use_map()
@@ -126,7 +126,7 @@ GREEN, YELLOW, RED, BOLD, DIM, END = ("\033[32m", "\033[33m", "\033[31m", "\033[
 
 
 def tint(pct, limit):
-    """green under 70 %, yellow up to the limit (92 %), red over it"""
+    """green under 70 %, yellow up to the limit (97 %), red over it"""
     return RED if pct > (limit or LIMIT_PCT) else YELLOW if pct >= 70.0 else GREEN
 
 

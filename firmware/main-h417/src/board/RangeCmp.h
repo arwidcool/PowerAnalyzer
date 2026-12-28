@@ -38,19 +38,20 @@ public:
     static const char *name(Range r);
     static void  timeNext(bool down, bool high);   /* 'range time': the next software change, sample by sample */
     static bool  limit(bool low, uint32_t v);   /* highest load current of LOW (uA) or MID (mA), saved */
-    static void  startHold(bool on);   /* the output comes on: MID from the first step to the end of the ramp. LOW reads nothing under -12.5 uA,
-                                          and the 47 uF gives back more than that: 14 ms without a reading [V] 26.613 */
     static void  moveStart(bool up, bool slow, bool more = false);   /* interrupts off: the setpoint is about to move. Takes the range that reads the whole move. more: a step of a sequence or battery */
     static bool  moveWaits();   /* the move is still in LOW: MID comes when LOW reads next to nothing (board/MoveWait.h) */
     static void  moveNow();     /* interrupts off: it has waited long enough */
     static uint8_t over();       /* 1: a fixed LOW or MID carries more than it reads, or did within the last second */
     static uint8_t left();       /* 1 LOW, 2 MID: fixed range left for HIGH, too much for its parts. Until the user sets a range */
     static void    leftClear();
-    static void  extend(bool on);   /* software auto-range: the finest range that fits */
-    static bool  extended();
+    static const char *parts(bool fast);   /* the gate resistors fitted: R108 4.7 k and R107 220 R, else 470 k and 220 k. Saved. Answer: why not */
+    static void     partsReport();
+    static void     partsUse(bool fast);   /* the saved setting, output off only */
+    static uint8_t  partsState();          /* 1 set new, but the old ones are fitted; 2 set old, but the new ones: LOW is not used */
     static uint32_t limitNow(bool low);   /* LOW uA, MID mA */
     static uint32_t worstNs();   /* longest software switch up since power-up: first sample over the limit to the pin */
     static void  extendReport();
+    static void  traceReport(bool clear);   /* 'range log' */
 
     static const Console::Cmd cmds[];
     static const uint8_t      kCmdCount;

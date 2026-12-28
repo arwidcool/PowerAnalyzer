@@ -127,19 +127,4 @@ PA_COLD char *fixed(char *buf, size_t n, int32_t value, uint8_t decimals)
     return buf;
 }
 
-/* Rotating slots so "%s / %s" with two helpers in one printf still works. */
-static char    s_slot[CFG_FIXED_SLOTS][CFG_FIXED_WIDTH];
-static uint8_t s_next;
-
-static char *slot()
-{
-    char *p = s_slot[s_next];
-    s_next = (uint8_t)((s_next + 1u) % CFG_FIXED_SLOTS);
-    return p;
-}
-
-PA_COLD const char *mv(int32_t millivolts) { return fixed(slot(), CFG_FIXED_WIDTH, millivolts, 3); }
-PA_COLD const char *pct(int32_t tenths)    { return fixed(slot(), CFG_FIXED_WIDTH, tenths, 1); }
-PA_COLD const char *degC10(int32_t tenths) { return fixed(slot(), CFG_FIXED_WIDTH, tenths, 1); }
-
 }  // namespace Debug

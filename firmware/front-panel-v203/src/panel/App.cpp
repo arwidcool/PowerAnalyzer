@@ -101,7 +101,7 @@ PA_COLD void retune()
     Fan::retune();
     Buzzer::retune();
     Link::retune();
-    KeyLeds::retune();   /* its next frame sets TIM1 and the key scan */
+    KeyLeds::retune();   /* its next frame sets TIM1 */
 }
 
 }  // namespace

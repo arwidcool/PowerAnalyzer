@@ -1,5 +1,6 @@
 #include "board/Sense.h"
 
+#include "board/Matrix.h"
 #include "board_config.h"
 #include "board_pins.h"
 #include "pa_cold.h"
@@ -15,15 +16,15 @@ namespace {
 enum Ch : uint8_t { kIn = 0, kOut, kNtc, kRef, kCh };
 constexpr uint8_t  kAdcCh[kCh] = {1u, 4u, 8u, 17u};
 constexpr uint32_t kSmp239     = 7u;                        /* SMPx = 111: 239.5 cycles (43 k source, 100 nF) */
-constexpr uint32_t kJextTim1Cc4 = 1u * ADC_JEXTSEL_0;      /* JEXTSEL 001: TIM1 CC4 (RM ADC CTLR2) */
+constexpr uint32_t kJextSoft   = ADC_JEXTSEL;             /* JEXTSEL 111: JSWSTART (RM ADC CTLR2) */
 
 enum class Cal : uint8_t { Off, PowerUp, Reset, Run, Done };
 
-Cal               s_cal = Cal::Off;
+volatile Cal      s_cal = Cal::Off;
 uint32_t          s_calMs;
 volatile uint32_t s_f[kCh];          /* raw << 8, filtered */
 volatile uint32_t s_groups;
-volatile bool     s_primed;
+volatile bool     s_primed, s_take;   /* s_take: the running group is for this module, else it only times a key step */
 volatile Sense::Input s_input = Sense::Input::None, s_cand = Sense::Input::None;
 volatile uint32_t s_candAt;
 volatile uint32_t s_refMax, s_refMaxMs;   /* highest single VREFINT reading = lowest VDDA, and when (`sense`) */
@@ -41,6 +42,17 @@ Sense::Input classify(uint32_t mv)
 
 }  // namespace
 
+/* Starts n of the four conversions, 20 us each (250.5 ADC clocks at 12.5 MHz), the last n of the group (RM ADC_ISQR: from 4 - JL on). Matrix
+ * calls it for every step of a look at the keys, once a millisecond with take: all four, read here. */
+void Sense::group(uint8_t n, bool take)
+{
+    s_take     = take;
+    ADC1->ISQR = (ADC1->ISQR & ~(3u << 20)) | ((uint32_t)(n - 1u) << 20);
+    ADC1->CTLR2 |= ADC_JSWSTART;
+}
+
+bool Sense::ready() { return s_cal == Cal::Done; }
+
 /* One injected group has landed: filter, then class the input (held CFG_SENSE_HOLD_MS before it counts). */
 extern "C" void ADC1_2_IRQHandler(void) PA_IRQ;
 extern "C" void ADC1_2_IRQHandler(void)
@@ -48,6 +60,11 @@ extern "C" void ADC1_2_IRQHandler(void)
     const uint32_t r[kCh] = {ADC1->IDATAR1 & 0xFFFu, ADC1->IDATAR2 & 0xFFFu, ADC1->IDATAR3 & 0xFFFu,
                              ADC1->IDATAR4 & 0xFFFu};
     ADC1->STATR = ~(uint32_t)ADC_JEOC;
+    const bool take = s_take;
+    Matrix::groupDone();   /* starts the next one */
+    if (!take) {
+        return;
+    }
     s_groups++;
     if (r[kRef] > s_refMax) {
         s_refMax   = r[kRef];
@@ -108,7 +125,7 @@ void Sense::task()
             if ((ADC1->CTLR2 & ADC_CAL) == 0u) {
                 ADC1->STATR = 0u;
                 ADC1->CTLR1 |= ADC_JEOCIE;
-                ADC1->CTLR2 = (ADC1->CTLR2 & ~ADC_JEXTSEL) | kJextTim1Cc4 | ADC_JEXTTRIG;
+                ADC1->CTLR2 = ADC1->CTLR2 | kJextSoft | ADC_JEXTTRIG;
                 NVIC_EnableIRQ(ADC1_2_IRQn);
                 s_cal = Cal::Done;
             }
@@ -119,12 +136,12 @@ void Sense::task()
 
 PA_COLD Ladder::Status Sense::verify(char *detail, size_t n)
 {
-    if ((ADC1->CTLR2 & ADC_ADON) == 0u || (ADC1->CTLR1 & ADC_SCAN) == 0u || ((ADC1->ISQR >> 20) & 3u) != 3u) {
+    if ((ADC1->CTLR2 & ADC_ADON) == 0u || (ADC1->CTLR1 & ADC_SCAN) == 0u) {
         Fmt::format(detail, n, "ADC1 CTLR1 0x%08lx CTLR2 0x%08lx ISQR 0x%08lx", (unsigned long)ADC1->CTLR1,
                     (unsigned long)ADC1->CTLR2, (unsigned long)ADC1->ISQR);
         return Ladder::FAIL;
     }
-    Fmt::format(detail, n, "ADC1 injected IN1 IN4 IN8 VREF, TIM1 CC4, calibrating");
+    Fmt::format(detail, n, "ADC1 injected IN1 IN4 IN8 VREF, one group a ms, calibrating");
     return Ladder::OK;
 }
 
@@ -152,9 +169,9 @@ PA_COLD static void cmdSense(uint8_t argc, char **argv)
     const uint32_t top = s_refMax;
     Debug::printf("  lowest VDDA %lu mV at %lu ms, now %lu ms\r\n",
                   (unsigned long)(top ? CFG_VREFINT_MV * 4095u / top : 0u), (unsigned long)s_refMaxMs, (unsigned long)millis());
-    Debug::printf("  ADC1 STATR 0x%02lx CTLR1 0x%08lx CTLR2 0x%08lx ISQR 0x%08lx  TIM1 CHCTLR2 0x%04x CH4CVR %u\r\n",
+    Debug::printf("  ADC1 STATR 0x%02lx CTLR1 0x%08lx CTLR2 0x%08lx ISQR 0x%08lx\r\n",
                   (unsigned long)ADC1->STATR, (unsigned long)ADC1->CTLR1, (unsigned long)ADC1->CTLR2,
-                  (unsigned long)ADC1->ISQR, (unsigned)TIM1->CHCTLR2, (unsigned)TIM1->CH4CVR);
+                  (unsigned long)ADC1->ISQR);
 }
 
 PA_COLD_DATA const Console::Cmd Sense::cmds[] = {

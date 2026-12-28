@@ -116,7 +116,7 @@ void sample(uint16_t code) { TIM1->CH4CVR = code; }
 
 volatile void *sampleReg() { return &TIM1->CH4CVR; }
 
-bool onTimer()
+PA_COLD bool onTimer()
 {
     return pinModeRead(PIN_MCU_OVERWRITE_MOS) == ALTERNATE && (TIM1->BDTR & TIM_MOE) != 0u &&
            (TIM1->CCER & TIM_CC4E) != 0u && (TIM1->CTLR1 & TIM_CEN) != 0u && (TIM3->CTLR1 & TIM_CEN) != 0u;

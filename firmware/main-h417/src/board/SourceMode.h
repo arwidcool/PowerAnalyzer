@@ -3,7 +3,8 @@
  *
  * Both only move the setpoint, through Setpoints::modeSet. The ramp (up 0.7 V/ms, down 21 mV/ms), the current limit, OVP, the short
  * guard, the power limit and the ceilings of OutputSeq act as on a fixed voltage. Output off, by hand or by a
- * protection, ends them. A setpoint written from anywhere else ends them too. One at a time.
+ * protection, ends a sequence. A battery waits then and keeps its charge, as one with nothing on it (owner 12-27): OUTP ON goes on.
+ * A set voltage from anywhere else ends a battery, the output takes it. One at a time.
  * Started with the output off they wait: the battery's voltage is what OUTP ON comes up with, a sequence begins at K1 closed.
  * Stopped by hand the output stays on at the voltage it has (and the limit of the step). A sequence ends with the output off.
  *
@@ -27,12 +28,14 @@ uint32_t    topMv();
 bool        startAt(uint32_t &mv, uint32_t &ua);   /* a sequence waits for the output: what it must come on with */            /* the most the active one can set, 0 = none is active */
 uint32_t    topUa();
 uint32_t    stepUa();           /* the current limit of the running step, 0 = none runs */
-void        stop();             /* ends either one, the output is left alone: OUTP OFF and *RST */
+void        stop();             /* ends either one, the output is left alone: *RST, a restart, OUTP OFF for a sequence */
+void        newVoltage();       /* ends a battery: a fixed voltage is set */
 
 /* Battery. nullptr = done, else why not. While it is on the charge, the speed and what to do at empty can change. */
 enum class Batt : uint8_t { Off, On, Paused, Empty };
 BattLogic::Pack &pack();        /* the settings; the caller checks battOn() before it writes */
 bool        battOn();
+bool        battWaits();        /* ... and the output is off: nothing is counted */
 void        battHold(bool hold);   /* at empty: hold the voltage, else output off */
 bool        battHolds();
 const char *battCharge(uint32_t soc);   /* % x 1e6 */
@@ -42,6 +45,7 @@ struct BattInfo {
     uint32_t soc, usedUah, openUv, setUv, dropUv;   /* dropUv: the largest since the last call with take */
 };
 void        battInfo(BattInfo &i, bool take);
+uint32_t    battStart();   /* the charge last given to start from, % x 1e6 */
 
 /* Sequence */
 struct SeqStep {

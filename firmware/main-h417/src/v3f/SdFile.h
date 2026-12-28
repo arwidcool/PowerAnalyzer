@@ -11,6 +11,10 @@
 namespace SdFile {
 
 bool start(const char *name83, uint32_t maxBytes);   // false = the card or the ring is in use now
+/* The same for V3F itself (BATT.TXT): into the ring too, but nothing is told to V5F and nothing stays held. false = in use,
+ * ask again. Then loaded() each pass: kFileLoading until it is done; data and n only with kFileReady, to be copied at once. */
+bool load(const char *name83, uint32_t maxBytes);
+uint8_t loaded(const uint8_t *&data, uint32_t &n);   // Mbox::File
 void release();                                      // the ring is the player's again
 void task();
 bool busy();                                         // loading: the card is in use

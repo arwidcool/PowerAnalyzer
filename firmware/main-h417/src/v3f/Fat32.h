@@ -34,5 +34,10 @@ Status status();
 uint32_t size();           // file bytes, once Done
 uint32_t volumeStart();    // its first sector on the card
 uint32_t volumeSectors();  // FAT32 volume size, 512 B sectors
+struct Tail {
+    uint32_t lba;          // the last clusters that hold n sectors
+    uint32_t fatLba, at, clusters;   // their FAT entries: from entry `at` of that block on
+};
+bool     tail(uint32_t n, Tail &t);  // false = no volume, or too small
 
 }  // namespace Fat32

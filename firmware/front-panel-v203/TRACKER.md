@@ -9,7 +9,7 @@ a status changes. Status: To do, Coding, Built, On board, Verified (bench proof 
 | 1 | Clock | Verified | console at 115200, BOOT PASS | | 100 MHz from HSE 25 x4 (12-20 17:10: ADC 12.5 MHz, 1 Mbaud exact) |
 | 2 | Pins + Boot | Verified | BOOT PASS, PWR_HOLD kept over reset | | |
 | 3 | Debug console | Verified | console on COM7 | | |
-| 7 | Matrix (keys) | On board | each key shows its id | owner presses keys | TIM1 + DMA, ROW1 held low |
+| 7 | Matrix (keys) | On board | each key shows its id | owner presses keys | 12-28: every contact proved by a look, `keytest` shows its quality; built, not flashed |
 | 8 | Encoder | On board | turn and push print detents | owner turns it | |
 | 10 | Buzzer | On board | tones, jingles heard | owner picks jingle 5 or 6 | TIM2 + DMA burst |
 | 11 | Backlight | On board | `bl 50` = duty 1000 of 4000 [V]; display dims | display on FPC1 | TIM4 CH1 25 kHz, squared curve |

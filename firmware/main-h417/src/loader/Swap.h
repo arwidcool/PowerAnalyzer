@@ -93,6 +93,7 @@ bool copySector()   /* s_src to s_dst until its CRC is s_want: s_ok */
         PT_WAIT(s_cpPt, (s_res = flashPoll()) != 0);
         for (s_off = 0; s_off < BOOT_SECTOR && s_res > 0; s_off += BOOT_PAGE_BYTES) {
             copy(s_page, (const uint8_t *)(kFlash + s_src + s_off), BOOT_PAGE_BYTES);
+            Lcd::poll();   /* only here: beside a flash step every swap stood still, without the screen none did (unit, 12-28) */
             startWrite(s_dst + s_off);
             PT_WAIT(s_cpPt, (s_res = flashPoll()) != 0);
         }

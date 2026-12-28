@@ -100,6 +100,7 @@ uint8_t  channelAt(uint32_t frame);
 bool     ampsNewest(uint32_t &codes16, bool &mid);   /* interrupt: mean of the newest 4 current samples x 16, MID or HIGH; false in LOW */
 bool     outNewest(uint32_t &codes16);   /* interrupt: mean of the newest CFG_CC_VOLTS OUT+ samples, x 16 */
 uint32_t doneTo();
+uint32_t place();   /* the sample the DMA is at now */
 
 extern const Console::Cmd cmds[];
 extern const uint8_t      kCmdCount;

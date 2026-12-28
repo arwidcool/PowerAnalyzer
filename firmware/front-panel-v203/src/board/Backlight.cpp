@@ -1,5 +1,7 @@
 #include "board/Backlight.h"
 
+#include "board/Pins.h"
+
 #include <stdlib.h>
 
 #include "board_config.h"
@@ -38,11 +40,11 @@ PA_COLD void Backlight::timerStart()
 PA_COLD Ladder::Status Backlight::begin()
 {
     timerStart();
-    TIM4->CH1CVR = 0u;
+    TIM4->ATRLR = (uint16_t)arr();   /* already counting when the loader kept the screen lit */
+    set(Pins::light());              /* 0 after a power-on: dark */
     TIM4->CHCTLR1 = (uint16_t)((TIM4->CHCTLR1 & 0xFF00u) | kOc1Pwm1 | TIM_OC1PE);
     TIM4->CCER |= TIM_CC1E;
-    pinAlternate(PIN_PWM_BACKLIGHT, true);   /* compare 0: low, backlight off */
-    s_level = 0u;
+    pinAlternate(PIN_PWM_BACKLIGHT, true);
     return Ladder::OK;
 }
 
@@ -66,6 +68,7 @@ void Backlight::set(uint8_t percent)
         percent = 100u;
     }
     s_level      = percent;
+    Pins::saveLight(percent);
     TIM4->CH1CVR = (uint16_t)((arr() + 1u) * percent * percent / 10000u);
 }
 

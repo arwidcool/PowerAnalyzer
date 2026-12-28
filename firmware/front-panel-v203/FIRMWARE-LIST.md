@@ -39,15 +39,15 @@ Nothing here has run on hardware. Marks: [N] netlist, [D] docs, [H417] H417 code
 | Fan tach | PB9 | EXTI9 + SysTick 64-bit stamp | none (no request) |
 | Encoder (A/B swapped) | PA6 / PA7 | TIM3 encoder mode, input filter | none |
 | Buzzer, 2.7 kHz resonance, any note | PA2 | TIM2_CH3 PWM, TIM2 alone (owner 12-20), PSC 7 = 12.5 MHz | ch7 TIM2_CH4: burst ATRLR..CH3CVR every period (pitch + duty), refilled on half/complete |
-| Key matrix 5 x 5 | rows PA11 PB1 PB3 PB4 PB8 (open drain), cols PB10-PB14 (pull-up) | TIM1 2.7 kHz steps between LED frames; ROW1 (PA11) held low (owner 12-20) | ch2 TIM1_CH1 rows to GPIOB BSHR, ch3 TIM1_CH2 GPIOB INDR to RAM |
+| Key matrix 5 x 5 | rows PA11 PB1 PB3 PB4 PB8 (open drain), cols PB10-PB14 | no timer, no DMA (owner 12-27). A look at a row (12-28): 20 us on the pull-ups, 20 us let go, 40 us row on, timed by ADC injected groups; two in a row = a press. ROW1 on in between, EXTI10-14 starts a look | none |
 | POWER key / hold | PA0 in / PA3 out | EXTI0, both edges: the interrupt stamps the edge, the level is read 10 ms after the last one / GPIO level | none |
 | Debug UART 115200 | PA5 TX / PB5 RX | USART4 partial remap | TX ch1, RX ch8 |
 | RTC | PC14 / PC15 LSE, VBAT | RTC + BKP | |
 | Unused | PC13, PA12 | input pull-down | |
 
-DMA1 (8 channels, fixed request map, RM Table 11-5): ch1 debug TX, ch2 key rows (LED data during a frame), ch3 key columns, ch4 link TX, ch5 link RX, ch6 POWER LED, ch7 buzzer, ch8 debug RX. A third key-scan transfer (ROW1 on GPIOA) has no channel: ROW1 is held low.
+DMA1 (8 channels, fixed request map, RM Table 11-5): ch1 debug TX, ch2 key lights, ch3 `ledprobe` only, ch4 link TX, ch5 link RX, ch6 POWER LED, ch7 buzzer, ch8 debug RX.
 
-LED module (item 9): a frame stops the scan DMA, switches TIM1 to 800 kHz and ch2 to CCR1, and in its complete interrupt puts TIM1 and ch2 back and restarts the scan at step 0 (DMA counters reloaded). The scan loses about 0.8 ms per frame. Before each restart ch2 and ch3 run one transfer into a dummy word with the timer stopped, so a stale CC1 or CC2 request cannot shift the rows (12-22); every scan is checked and `keys` counts stale requests and scans out of step.
+LED module (item 9): TIM1 and ch2, ch6 send a frame and stand in between; the keys do not use them (12-27).
 
 Crystal lost while running (12-22): hardware falls back to HSI 8 MHz, `Clock::task()` then runs HSI x12 = 96 MHz and every module takes new dividers (`retune()`); fault `hse_lost` stays up. No PLL lock: 8 MHz, link off.
 
@@ -66,9 +66,9 @@ Each item: module, what it does, how it is proven with the panel alone.
 | 4 | `Sense` | ADC1 scan + DMA, VREFINT correction, input windows 17.0-25.5 V and 4.5-5.5 V | `IN_PSU_V` = 0.0909 x input vs DMM |
 | 5 | `PowerKey` | PA0 debounce, short press on (window checked, skipped in test builds), long press 4 s off, state in BKP | PA3 high, `OUT_PSU_V` follows input |
 | 6 | `PowerLed` | POWER LED colour from input state: see the POWER LED colour table below | Colours across 5 / 12 / 24 V |
-| 7 | `Matrix` | TIM1 + DMA scan (rows ch2, columns ch3, ROW1 held low), debounce 9 ms in the DMA interrupt, long press 600 ms, auto-repeat, 3+ key phantom reject, key ids per `PANEL_LINK.md` | Each key pad shorted shows its id on debug |
-| 8 | `Encoder` | TIM3 encoder, direction set in firmware, acceleration, detents at most every 5 ms | Turn and push print signed detents |
-| 9 | `KeyLeds` | 24 SK6812 via TIM1 + DMA, modes off/steady/blink 1 Hz/4 Hz/pulse, 8 colours, chain current cap 0.5 A, dark in standby | Light index 0..23 in turn, write down key per index |
+| 7 | `Matrix` | Looks at ROW2-ROW5 every 2 ms and at ROW1 every ms and at each edge (`include/key_scan.h`), long press 600 ms, auto-repeat, 3+ key phantom reject, key ids per `PANEL_LINK.md` | `keytest 1`, press each key, `keytest`: names the keys that are not clean |
+| 8 | `Encoder` | TIM3 encoder, direction set in firmware, 2 counts a detent (EC11, 30 detents a turn), one step a detent, at most every 5 ms. Acceleration is the display's (12-27) | Turn and push print signed detents |
+| 9 | `KeyLeds` | 24 SK6812 via TIM1 + DMA. Off, a key is lit in the theme's colour while pressed (owner 12-28); `keylight 2` shows the theme on all. Lights the H417 sets stay: modes off/steady/blink 1 Hz/4 Hz/pulse, 8 colours, chain current cap 0.5 A, dark in standby | Light index 0..23 in turn, write down key per index |
 | 10 | `Buzzer` | TIM2_CH3 PWM, DMA burst per period: tones, glides, fades; startup jingle (owner picking: 5 or 6) | Beep |
 | 11 | `Backlight` | TIM4_CH1 25 kHz, percent to duty, off at reset | Scope PB6 / `LCD_LEDK`; display backlight dims |
 | 12 | `Fan` (**later, owner 12-19**) | TIM4_CH2 PWM, 200 ms kick from stop, lowest duty about 20 %, tach EXTI9 median of 4, 500 ms stall time-out; AUTO starts at 35 C, stops at 32 C | rpm at 25 / 50 / 100 % |
@@ -79,7 +79,7 @@ Each item: module, what it does, how it is proven with the panel alone.
 | 17 | `Settings` | **Dropped (owner 12-20):** settings live in the H417 EEPROM; the H417 sends them over the link at boot | |
 | 18 | Update loader (`src/loader`) | Own loader at flash 0, run from RAM: restores `PWR_HOLD` first, checks the record and the firmware CRC32 (CRC unit by DMA), starts it at 0x2000. Update mode on request (console `update`, link frame UPDATE 0x08) or with no valid firmware: same frames on the console UART4 115200 and the link USART1 1 Mbaud (`include/boot_map.h`), 256 B fast pages read back, record written last. PC side `tools/panel_update.py` | 12-20 on the board: update A to B and back over the console 8.0 s, cut update + reset stays in the loader, wrong CRC refused, link UPDATE frame, 30 s idle exit |
 
-Host tests (`test/host_tests.bat`, 12-22): key scan on a model of the matrix wiring, POWER key bounce, update loader on a simulated flash. Not covered: CRC16, frame parser, LED bit encoder.
+Host tests (`test/host_tests.bat`, 12-22): key scan on the matrix as a circuit (12-28), POWER key bounce, update loader on a simulated flash. Not covered: CRC16, frame parser, LED bit encoder.
 
 Crash record (12-22): `src/board/Retain.cpp` keeps boot count, fault log, boot table and the last trap over every reset but power-on; console `retain`, printed at boot after a crash.
 
@@ -98,7 +98,7 @@ Crash record (12-22): `src/board/Retain.cpp` keeps boot count, fault log, boot t
 | D3 | V203 flash script needs `flash_guard.py` to know the V203 folder | Extend the guard to the V203 `flash_run.sh build` only |
 | D4 | Backlight with no link | Off until a BACKLIGHT frame; console command for bench |
 | D5 | Key to LED index map: firmware table on the V203, or the H417 sends per key id | V203 table, filled from the item 9 bench walk |
-| D6 | Long press, repeat rate, encoder acceleration, buzzer patterns not specified | 600 ms, 400 ms then 50 ms, 3-step acceleration, click on key |
+| D6 | Long press, repeat rate, encoder acceleration, buzzer patterns not specified | 600 ms, 400 ms then 50 ms, click on key. Acceleration: H417, `CFG_UI_KNOB_*` (12-27) |
 | D7 | Fan tach rework (v0.9 / v0.10 values) on the real board? | Owner to say; firmware threshold follows |
 | D8 | Protocol v2 for fan / NTC / voltage / version messages | Add after the panel runs alone |
 

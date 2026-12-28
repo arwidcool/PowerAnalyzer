@@ -20,14 +20,14 @@ namespace {
 using WebStore::Op;
 using WebStore::Res;
 
-const char kIndex[11] = {'I', 'N', 'D', 'E', 'X', ' ', ' ', ' ', 'H', 'T', 'M'};
+PA_COLD_DATA const char kIndex[11] = {'I', 'N', 'D', 'E', 'X', ' ', ' ', ' ', 'H', 'T', 'M'};
 constexpr uint8_t kWho = WebStore::kUpdWho;
-const char kUpd[] = "UPD        ";
-const char kVer[] = "PA      VER";
-const char kFlg[] = "COMMIT  FLG";
-const char kDel[] = "DELETE  LST";
-const char kFw[]  = "FW      PAF";   /* the firmware file: stored like a clip, net/FwUpdate checks and uses it */
-const char kPut[] = "PUT     FLG";   /* holds the 8.3 name of a complete clip on its way to the root */
+PA_COLD_DATA const char kUpd[] = "UPD        ";
+PA_COLD_DATA const char kVer[] = "PA      VER";
+PA_COLD_DATA const char kFlg[] = "COMMIT  FLG";
+PA_COLD_DATA const char kDel[] = "DELETE  LST";
+PA_COLD_DATA const char kFw[]  = "FW      PAF";   /* the firmware file: stored like a clip, net/FwUpdate checks and uses it */
+PA_COLD_DATA const char kPut[] = "PUT     FLG";   /* holds the 8.3 name of a complete clip on its way to the root */
 
 struct Item {
     char     name[11];
@@ -843,7 +843,7 @@ bool waiting()
 }
 
 /* one pass of the request: true once it is done */
-bool step()
+PA_COLD bool step()   /* only while an update of the page runs */
 {
     while (!waiting()) {
         if (runJob()) {
@@ -932,7 +932,7 @@ PA_COLD bool start(Kind k, const char *name83, uint32_t bodyBytes)
     return false;
 }
 
-uint32_t room()
+PA_COLD uint32_t room()
 {
     if (!s_rx) {
         return 0u;
@@ -941,7 +941,7 @@ uint32_t room()
     return k < CFG_WEB_HASH_PASS ? k : CFG_WEB_HASH_PASS;
 }
 
-uint32_t body(const uint8_t *d, uint32_t n)
+PA_COLD uint32_t body(const uint8_t *d, uint32_t n)   /* a page being uploaded */
 {
     if (!s_rx) {
         return 0u;
