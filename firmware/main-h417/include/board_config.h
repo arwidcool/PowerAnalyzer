@@ -171,13 +171,16 @@
 #define CFG_DIP_KICK                400   /* codes over it in the first tick of the way back, 0.1 ms: the LDO stands off until its loop is up again. -1050 uA without, at once and in one piece -660, with 300 -420, 450 -310 but +415, 800 +775 [V] 26.1070 */
 #define CFG_DIP_TICKS_MAX            25u  /* ... 2.5 ms at most, then MID as it is */
 #define CFG_OFF_TAIL_MS            1200u  /* output off: the range switches stay driven this long, the 47 uF gives mA back and LOW reads nothing under -12.5 uA */
+#define CFG_FALL_AGAIN_CODES         3u  /* a fall, MID tried too early: HIGH's mean has to be this much higher, 0.29 mA ... */
+#define CFG_FALL_AGAIN_LONG          1u  /* ... over this many times 0.5 ms: noise 1.7 codes. Two were 1.6 ms of HIGH after MID could read [V] 12-28 */
 #define CFG_UNDER_HALVES              4u  /* at rest: LOW or MID at its lower end for this many pairs of samples (20 us) goes up a range, as over its limit (owner 12-27: always the right range, up or down) */
 #define CFG_BACK_HALVES  (CFG_ACQ_FIVE ? 20u : 16u)  /* after a move, LOW at its lower end this long (80 us) goes back to MID */
 #define CFG_BACK_NA                11500  /* ... raw, under this: LOW reads nothing under -12.5 uA */
 #define CFG_BACK_WATCH_US        200000u  /* ... watched this long after the way into LOW */
 #define CFG_BACK_SWING_US          2500u  /* ... from here on, counted from the pins. MID's amplifier is read until then */
 #define CFG_BACK_LONG                8u  /* MID to LOW after a fall: the mean over this many times 0.5 ms ... */
-#define CFG_BACK_SURE_NA         10000   /* ... over this, below zero. LOW reads to -12.5 uA, MID's zero is good to 2 uA */
+#define CFG_BACK_KICK_HALVES       200u  /* ... from 1 ms after the change on: 55 mA through 2 R and 47 uF are 1 uA then */
+#define CFG_BACK_SURE_NA          9000   /* ... over this, below zero. LOW reads to -12.5 uA, MID's zero is good to 2 uA */
 #define CFG_BACK_SURE_N              6u  /* after this many tries (1.3 s) as at first: MID's zero may be off */
 #define CFG_BACK_MAX                 40u  /* ... tries per move */
 #define CFG_FALL_BACK_US          20000u  /* a fall of the set voltage is over once LOW reads for this long, six times the 3.3 ms of OUT+ */
@@ -555,6 +558,8 @@
 #define CFG_FAST_AFTER_LOW_US      5000u  /* ... after a trip out of LOW, or twice over it ... */
 #define CFG_FAST_TWICE_US         20000u  /* ... within this */
 #define CFG_FAST_APART_US           200u  /* samples over the limit further apart than this are two times */
+#define CFG_FAST_OVER_CODES         150u  /* a MID sample counts as a load over LOW's limit from this far over it, 143 uA, 4.5 times the noise of one. A third of the
+                                              limit alone was 60 uA with LOW up to 200 uA: noise kept MID with nothing drawn [V] 12-28 */
 #define CFG_FAST_AFTER_HIGH_US     1000u  /* no LOW this long after HIGH */
 #define CFG_FAST_REPEAT_US         5000u  /* a trip into HIGH this soon after the last one: HIGH stays ... */
 #define CFG_FAST_HIGH_HOLD_US      3000u  /* ... until the load was under MID's limit this long */
@@ -854,6 +859,7 @@
 #define CFG_OVER_SHOW_MS            1000u  /* "Over range" shows this long after the last sample: the page asks twice a second, a radio's pulse takes 2 ms */
 #define CFG_OVER_SOON_N            25600u  /* pairs, 64 ms: up again within this after the way down is too soon */
 #define CFG_ACQ_LAG_FIXED         0x80u  /* in the frame header's lag, for the PC: the range pins stand still, so a change of amplifier gives no recharge */
+#define CFG_OVER_BACK_LONG           12u  /* times 0.32 ms: the mean for the tries after a failed one, current that comes back */
 #define CFG_OVER_TRY_N              1500u  /* times 0.32 ms: 0.5 s, the longest wait of the way down */
 /* A fixed LOW or MID left under load: the drop over the shunts is on the LDO's side and half of it went to the posts at once, +0.76 V
  * at 0.3 A [V] 26.816. One shunt at a time, and the setpoint goes down by that much first */

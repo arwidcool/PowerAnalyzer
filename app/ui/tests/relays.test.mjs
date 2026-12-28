@@ -8,10 +8,17 @@ test('relay marks: time, name, cut and file', () => {
   assert.deepEqual(cutRelays(l, 6.5, 7), [[0.5, 0, 1]]);
   assert.deepEqual(readRelays([[1, 1, 1], [2, 1], null]), [[1, 1, 1]]); assert.deepEqual(readRelays(undefined), []);
 });
+const at = (x, w = 50) => relayRoom(x, x.map(() => w)).room;
 test('relay names only where there is room', () => {
-  assert.deepEqual(relayRoom([], 50), []);
-  assert.deepEqual(relayRoom([10, 100, 300], 50), [2, 2, 2]);
-  assert.deepEqual(relayRoom([10, 30, 50, 200], 50), [2, 2, 2, 2]);                 // three close together stand under each other
-  assert.deepEqual(relayRoom([10, 40, 70, 100, 300], 50), [1, 1, 1, 1, 2]);         // a crowd: lines only
-  assert.deepEqual(relayRoom([10, 14, 18, 22, 26, 200], 50), [0, 0, 0, 0, 0, 2]);   // zoomed far out: ticks
+  assert.deepEqual(at([]), []);
+  assert.deepEqual(at([10, 100, 300]), [2, 2, 2]);
+  assert.deepEqual(at([10, 30, 50, 200]), [2, 2, 2, 2]);                 // three close together stand under each other
+  assert.deepEqual(at([10, 40, 70, 100, 300]), [1, 1, 1, 1, 2]);         // a crowd: lines only
+  assert.deepEqual(at([10, 14, 18, 22, 26, 200]), [0, 0, 0, 0, 0, 2]);   // zoomed far out: ticks
+});
+test('relay marks stand still while the plot scrolls', () => {
+  const x = [0, 20, 40, 400, 410, 900], w = [50, 90, 50, 60, 60, 50], a = relayRoom(x, w);
+  assert.deepEqual(a, { room: [2, 2, 2, 2, 2, 2], row: [0, 1, 2, 0, 1, 0] });
+  assert.deepEqual(relayRoom(x.map(v => v - 333.3), w), a);
+  assert.deepEqual(relayRoom([0, 20, 80], [100, 30, 30]).row, [0, 1, 2]);   // the long name of the first reaches over the third
 });

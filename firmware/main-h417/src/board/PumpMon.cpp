@@ -1,4 +1,5 @@
 #include "board/PumpMon.h"
+#include "board/Ovp.h"
 #include "system/Fmt.h"
 
 
@@ -24,7 +25,8 @@ const char *s_why = "not started";
 uint16_t    s_calCode;
 uint16_t    s_code;
 uint16_t    s_min = 0xFFFFu;   /* lowest since the last minMv() */
-uint32_t    s_codeMs;
+uint32_t    s_codeMs, s_convMs;  /* start of the conversion s_code is from, and of the one that runs */
+uint32_t    s_codeOut, s_convOut;
 bool        s_have;
 uint32_t    s_convs;
 uint32_t    s_timeouts;
@@ -51,6 +53,9 @@ void start()
     ADC1->STATR  = ~(uint32_t)ADC_EOC;             /* RW0: writing 0 clears EOC only */
     ADC1->CTLR2 |= ADC_SWSTART;                    /* another bit changes: ADON rewrite starts nothing (RM 11.3.3) */
     s_t0Us       = micros();
+    s_convMs     = millis();
+    s_convOut    = 0u;
+    (void)Ovp::outMv(s_convOut, CFG_PUMP_VMON_MAX_AGE_MS);
     s_st         = St::Conv;
 }
 
@@ -155,7 +160,8 @@ void PumpMon::task()
             start();
         } else if ((ADC1->STATR & ADC_EOC) != 0u) {
             s_code   = (uint16_t)(ADC1->RDATAR & CFG_PUMP_ADC_MAX_CODE);   /* right aligned */
-            s_codeMs = millis();
+            s_codeMs = s_convMs;
+            s_codeOut = s_convOut;
             s_have   = true;
             s_convs++;
             s_min    = s_code < s_min ? s_code : s_min;
@@ -176,6 +182,9 @@ PA_COLD uint32_t PumpMon::minMv()
     s_min            = 0xFFFFu;
     return c == 0xFFFFu ? 0u : mvOf(c);
 }
+
+uint32_t PumpMon::atMs() { return s_codeMs; }
+uint32_t PumpMon::outThen() { return s_codeOut; }
 
 bool PumpMon::mv(uint32_t &mv, bool &sat, uint32_t maxAgeMs)
 {

@@ -18,16 +18,18 @@ export const cutRelays = (l: Relays, t0: number, t1: number, from = t0): Relays 
 export const readRelays = (v: unknown): Relays => (Array.isArray(v) ? v.filter(p => Array.isArray(p) && p.length === 3 && p.every(x => typeof x === 'number' && isFinite(x))) as Relays : []);
 /** What a mark says. */
 export const relayText = (r: Relays[number]) => [...(r[2] & OUT ? [`Relay ${r[1] & OUT ? 'on' : 'off'}`] : []), ...(r[2] & DIS ? [`Discharge ${r[1] & DIS ? 'on' : 'off'}`] : [])].join(', ');
-/** What there is room for, for marks at x (px, in order) with names `w` wide: 2 line and name, 1 line, 0 a tick at the top.
- *  Marks nearer than a name are a group: up to 3 names stand under each other, more have none. */
-export function relayRoom(x: number[], w: number): (0 | 1 | 2)[] {
-  const out: (0 | 1 | 2)[] = [];
+/** Where each mark stands, for marks at x (px, in order) with names w wide: what there is room for, 2 line and name, 1 line, 0 a tick at the
+ *  top, and the row of its name. Marks nearer than a name are a group: up to 3 names stand under each other, more have none.
+ *  Only the distances count, so nothing moves while the plot scrolls: give it all marks, not only those in view. */
+export function relayRoom(x: number[], w: number[]): { room: (0 | 1 | 2)[]; row: number[] } {
+  const room: (0 | 1 | 2)[] = [], row: number[] = [];
   for (let i = 0, j; i < x.length; i = j) {
-    for (j = i + 1; j < x.length && x[j] - x[j - 1] < w;) j++;
+    let end = x[i] + w[i];
+    for (j = i + 1; j < x.length && x[j] < end; j++) end = Math.max(end, x[j] + w[j]);
     const n = j - i, tight = n > 3 && (x[j - 1] - x[i]) / (n - 1) < 8;
-    for (let q = i; q < j; q++) out.push(n <= 3 ? 2 : tight ? 0 : 1);
+    for (let q = i; q < j; q++) { room.push(n <= 3 ? 2 : tight ? 0 : 1); row.push(q - i); }
   }
-  return out;
+  return { room, row };
 }
 /** The live plot's. */
 export const liveRelays: Relays = [];

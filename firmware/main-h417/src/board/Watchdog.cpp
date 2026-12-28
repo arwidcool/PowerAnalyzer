@@ -13,7 +13,9 @@
 #include "board_pins.h"
 #include "boot_map.h"
 #include "pa_cold.h"
+#include "pa_irq.h"
 
+extern "C" uint32_t pa_flash_op, pa_flash_word;   /* board/FwBoard.cpp */
 extern "C" uint32_t pa_dbg_readback;   /* runctl_v5f.S: CSR 0x7C0, bit 8 = the watchdog stops with the debugger */
 
 namespace {
@@ -30,6 +32,21 @@ struct Keep {
     uint32_t    pc;     /* where the main loop stood when the tick interrupt gave up on it */
 };
 __attribute__((section(".dtcmkeep"))) Keep s_keep;
+/* The last watchdog restart, kept over the software restarts that may follow it: 12-28 an update stopped and a second restart wiped where */
+struct Box {
+    uint32_t    magic, n, boots;   /* restarts by the watchdog, and starts since the last one */
+    const char *task;
+    uint32_t    pc, op, word;      /* board/FwBoard.cpp: the flash step it stood in, 0 none */
+    uint32_t    irq, irqN, irqPc;  /* pa_irq.h: the handler it stood in, 0 none */
+};
+__attribute__((section(".dtcmkeep"))) Box s_box;
+}  // namespace
+extern "C" {
+__attribute__((section(".dtcmkeep"))) uint32_t pa_irq_in;
+__attribute__((section(".dtcmkeep"))) uint32_t pa_irq_n;
+__attribute__((section(".dtcmkeep"))) uint32_t pa_irq_pc;
+}
+namespace {
 const char *s_lastTask;   /* of the run a watchdog ended */
 uint32_t    s_lastPc;
 
@@ -105,6 +122,15 @@ namespace Watchdog {
 
 PA_COLD void start(Hal::Reset cause)
 {
+    if (s_box.magic != CFG_RETAIN_MAGIC || cause == Hal::Reset::PowerOn) {
+        s_box = Box{CFG_RETAIN_MAGIC, 0u, 0u, nullptr, 0u, 0u, 0u, 0u, 0u, 0u};
+    }
+    s_box.boots++;
+    if (s_keep.magic == CFG_RETAIN_MAGIC && cause == Hal::Reset::Watchdog) {
+        const uint32_t a = (uint32_t)(uintptr_t)s_keep.task;
+        s_box = Box{CFG_RETAIN_MAGIC, s_box.n + 1u, 0u, a >= BOOT_V5F_ADDR && a < BOOT_APP_END ? s_keep.task : "?", s_keep.pc, pa_flash_op, pa_flash_word, pa_irq_in, pa_irq_n, pa_irq_pc};
+    }
+    pa_flash_op = pa_flash_word = pa_irq_in = 0u;
     if (s_keep.magic == CFG_RETAIN_MAGIC && cause == Hal::Reset::Watchdog) {
         const uint32_t a = (uint32_t)(uintptr_t)s_keep.task;
         s_lastTask = a >= BOOT_V5F_ADDR && a < BOOT_APP_END ? s_keep.task : "?";
@@ -154,10 +180,18 @@ void passEnd()
 
 void             powerOk() { s_l.powerOk(); }
 WatchLogic::What take() { return s_l.take(); }
-void             lapDone(const char *task) { s_keep.task = task; }
+void             lapDone(const char *task) 
+{
+    s_keep.task = task;
+    pa_irq_n    = 0u;
+}
 
 PA_COLD void report()
 {
+    if (s_box.n != 0u) {
+        Debug::printf("  watchdog restarts %lu, %lu starts since: after task '%s', pc %08lX, flash step %08lX word %lu, handler %08lX, %lu times, over %08lX\r\n", (unsigned long)s_box.n,
+                      (unsigned long)s_box.boots, s_box.task, (unsigned long)s_box.pc, (unsigned long)s_box.op, (unsigned long)s_box.word, (unsigned long)s_box.irq, (unsigned long)s_box.irqN, (unsigned long)s_box.irqPc);
+    }
     const char *no = notReady();
     Debug::printf("  watchdog %s, restart after %u to %u ms, output off after %u ms\r\n", no ? "OFF" : "on",
                   (unsigned)CFG_WDG_IWDG_MIN_MS, (unsigned)CFG_WDG_IWDG_MAX_MS, (unsigned)CFG_WDG_STALE_MS);

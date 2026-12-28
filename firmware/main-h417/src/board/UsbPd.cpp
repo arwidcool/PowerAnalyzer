@@ -193,7 +193,9 @@ inline uint32_t ringPos() { return (kRing - 1u - Dma2::ch(s_ch)->CNTR) & (kRing 
 void softRx()
 {
     const uint32_t us  = micros();
+    *(volatile uint32_t *)&pa_irq_in = 22u | 2u << 8;
     const uint32_t to  = ringPos();
+    *(volatile uint32_t *)&pa_irq_in = 22u | 3u << 8 | to << 16;
     uint32_t       at  = s_at;
     const bool     old = us - s_softUs > (kRing - 16u) * kPeriod / (CFG_HCLK_HZ / 1000000u);
     s_softUs = us;
@@ -278,12 +280,18 @@ namespace {
 /* Half a ring is in */
 __attribute__((always_inline)) inline void rxIrq(uint8_t ch)
 {
+    DMA2->INTFCR = Dma2::all(ch);   /* first: left standing, the interrupt comes again for ever */
     if (s_ch != ch) {
         return;
     }
-    DMA2->INTFCR = Dma2::all(ch);
+    uint32_t pc;   /* three updates stood still in here 12-28, 'wdt' tells after the restart */
+    __asm volatile("csrr %0, mepc" : "=r"(pc));
+    pa_irq_pc = pc;
+    pa_irq_n  = pa_irq_n + 1u;
+    *(volatile uint32_t *)&pa_irq_in = 22u | 1u << 8;
     const uint32_t t = SysTick0->CNT;
     softRx();
+    *(volatile uint32_t *)&pa_irq_in = 22u | 4u << 8;
     const uint32_t d = SysTick0->CNT - t;   /* longest look, 5 ns ticks; a wrap of the 1 ms count is left out */
     if (d < 100000u && d > s_softMax) {
         s_softMax = d;
@@ -292,9 +300,9 @@ __attribute__((always_inline)) inline void rxIrq(uint8_t ch)
 }  // namespace
 
 extern "C" void DMA2_Channel8_IRQHandler(void) PA_IRQ;
-extern "C" void DMA2_Channel8_IRQHandler(void) { rxIrq(8u); }
+extern "C" void DMA2_Channel8_IRQHandler(void) { PaCrumb crumb_(22u); rxIrq(8u); }
 extern "C" void DMA2_Channel4_IRQHandler(void) PA_IRQ;
-extern "C" void DMA2_Channel4_IRQHandler(void) { rxIrq(4u); }
+extern "C" void DMA2_Channel4_IRQHandler(void) { PaCrumb crumb_(23u); rxIrq(4u); }
 #else
 extern "C" void TIM6_IRQHandler(void) PA_IRQ;
 extern "C" void TIM6_IRQHandler(void)
@@ -371,6 +379,7 @@ void pump()
         const uint32_t gie  = irqOff();
 #if CFG_PD_SOFT_RX
         softRx();   /* the line as of now */
+        pa_irq_in = 0u;
 #endif
         const bool     go   = !s_phyTx && !s_gcArmed && usSince(s_busUs) >= CFG_PD_IFG_US && (late || !rxComing());
         if (go) {

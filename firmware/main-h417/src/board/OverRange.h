@@ -49,9 +49,10 @@ struct OverRange {
             low  = 0u;
             sum  = 0u;
             read++;
-            /* Back again at once: the current sits at the end of the finer range. Longer and longer in this one, or it
-             * went to and fro 60 times in 30 ms [V] 26.806 */
-            need  = since >= CFG_OVER_SOON_N ? 1u : need > CFG_OVER_TRY_N / 4u ? (uint16_t)CFG_OVER_TRY_N : (uint16_t)(need * 4u);
+            /* Back again at once: the current sits at the end of the finer range. Over it: longer and longer in this one, or it
+             * went to and fro 60 times in 30 ms [V] 26.806. Under its lower end the mean of 4 ms decides, as in Auto: growing there kept a
+             * fixed LOW in MID for up to 0.75 s after a fall that LOW could read [V] 12-28 */
+            need  = since >= CFG_OVER_SOON_N ? 1u : under ? (uint16_t)CFG_OVER_BACK_LONG : need > CFG_OVER_TRY_N / 4u ? (uint16_t)CFG_OVER_TRY_N : (uint16_t)(need * 4u);
             n = fit = 0u;
             return true;
         }
@@ -66,17 +67,17 @@ struct OverRange {
             fit = 0u;
             return false;
         }
-        if (++n < CFG_OVER_BACK_N) {
+        const uint32_t all = back ? (uint32_t)need * CFG_OVER_BACK_N : CFG_OVER_BACK_N;   /* back: one mean over all of it */
+        if (++n < all) {
             return false;
         }
         n = 0u;
         const uint32_t s = sum;
         sum = 0u;
-        if (back && (s <= (uint32_t)l.floor * 2u * CFG_OVER_BACK_N || s >= (uint32_t)l.in * 2u * CFG_OVER_BACK_N)) {
-            fit = 0u;
+        if (back && (s <= (uint32_t)l.floor * 2u * all || s >= (uint32_t)l.in * 2u * all)) {
             return false;
         }
-        if (++fit < need) {
+        if (!back && ++fit < need) {
             return false;
         }
         fit   = 0u;
