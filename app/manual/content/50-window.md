@@ -59,8 +59,10 @@ The button is gray when a fault is not cleared yet. Point at it to read why.
 |---|---|
 | **Set voltage** | Opens the window to type the voltage, 0 to 15 V |
 | **Voltage** | The voltage now. The slider under it sets a new one |
-| **Reset average** | Starts **Avg** again |
-| **Reset min and max** | Starts **Max** again |
+| **Avg** | The mean. A click starts it again |
+| **Min** | The lowest sample. A click starts it again |
+| **Max** | The highest sample. A click starts it again |
+| **Reset voltage** | Starts all three again |
 
 Right-click the readout for its unit and its settings.
 
@@ -70,20 +72,21 @@ Right-click the readout for its unit and its settings.
 | **Current limit** | Opens the window to type the limit, up to 3 A |
 | **Current** | The current now, in the unit that fits. The slider under it sets the limit |
 | **Sleep** | The current between the pulses on screen. Shown when there are pulses |
-| **Reset average** | Starts **Avg** again |
-| **Reset min and max** | Starts **Max** again |
-| **Avg** | The mean since the time in its hint |
-| **Max** | The highest sample since then |
+| **Avg** | The mean. A click starts it again |
+| **Min** | The lowest sample. A click starts it again |
+| **Max** | The highest sample. A click starts it again |
+| **Reset current** | Starts all three again |
 | **Peak** | The highest sample on screen, on the bar |
 
 ### Power
 | Item | Shows |
 |---|---|
 | **Power** | Voltage times current, sample by sample |
-| **Reset average** | Starts **Avg** again |
-| **Reset min and max** | Starts **Max** again |
-| **Avg** | The mean since the time in its hint |
-| **Max** | The highest value since then |
+| **Avg** | The mean. A click starts it again |
+| **Min** | The lowest value. A click starts it again |
+| **Max** | The highest value. A click starts it again |
+| **Largest** | The largest power. A click starts it again |
+| **Reset power** | Starts all four again |
 
 ### Range
 | Item | Shows or does |
@@ -350,11 +353,13 @@ Each is explained in <<settings#Protection>>.
 |---|---|
 | **Current** | The mean, on a scale with lowest and highest |
 | **Window** | Counts only what the plot shows |
-| **Whole** | Counts everything since the last reset |
+| **Whole** | Counts everything since you connected |
 | **Mean power** | Over the same time |
 | **Duration** | The time counted |
 | **Charge** | Current added up |
 | **Energy** | Power added up |
+| **Reset current** | Starts the current again. Every figure has its own arrow |
+| **Reset all** | Starts all of them again |
 | **Copy** | All of it as text |
 
 ### Trigger
@@ -471,8 +476,9 @@ For a device with two states, when the pulses are not found or not there.
 | **Energy** | Since the last reset |
 | **Mean current** | Over the run time |
 | **Run time** | The time counted |
-| **Reset** | Starts all of them again |
-| **Hold** | Stops counting until you press it again |
+| **Reset charge** | Starts the charge again. Every total has its own arrow |
+| **Reset all** | Starts all of them again |
+| **Hold** | Holds the figures shown. Counting goes on |
 
 ### Readings
 With the readouts above the plot, the full list of readings is here.

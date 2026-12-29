@@ -2,9 +2,10 @@
 // the scale only proposes; Set or Cancel as on the plot (mockup 64).
 import { voltParts } from './livevolt';
 import { useEffect } from 'preact/hooks';
-import { readout, link, readAvg, sinceNow, resetSince, SPS, type windowCols } from '@/state/stream';
-import type { SinceQ } from '@/state/since';
-import { Ico } from './icons';
+import { readout, link, readAvg, sinceNow, resetSince, resetTop, SPS, type windowCols } from '@/state/stream';
+import type { SinceFig, SinceQ } from '@/state/since';
+import { ResetBtn, canReset, sinceText } from './ResetBtn';
+import { activeTab } from '@/state/capture';
 import { unit, battery, seqLive, ext, locked } from '@/state/unit';
 import { seqPlace } from '@/state/seqrun';
 import { proposal, setValue, openSet, setWin, running, text, vText, type Tab } from '@/state/volt';
@@ -70,16 +71,20 @@ const Big = ({ v, u, d }: { v: number; u: Quantity; d: number }) => {
   return <b class="vbig"><span class="n" style={figFit(n, d)}>{n}</span>{p && <small>{p}</small>}</b>;
 };
 
-/** Average, lowest and highest since their reset, under the figure. The lowest and highest are single samples. */
+/** Average, lowest and highest since their reset, under the figure. The lowest and highest are single samples.
+ *  A click on a figure resets it, the arrow all of the quantity. */
 export function MeanRow({ k, u, d }: { k: SinceQ; u: Quantity; d: number }) {
-  const g = sinceNow.value[k], on = !!link.value, at = (t: number) => (on && t ? `Since ${new Date(t).toTimeString().slice(0, 8)}` : undefined);
+  const g = sinceNow.value[k], on = !!link.value, can = canReset();
   const f = (x: number, n: number, secs: number | undefined, range?: number) => (!on || !isFinite(x) ? '-' : readText(x, u, n, u === 'A' ? secs : undefined, range));
-  const rs = (what: 'avg' | 'mm', t: string) => <button class="rs" disabled={!on} title={t} aria-label={t} onClick={() => resetSince(k, what)}><Ico n="reset" /></button>;
-  // A click on a figure resets it, as its arrow does.
-  const fig = (what: 'avg' | 'mm', t: string, label: string, v: string) => <button class="pm" disabled={!on} title={t} onClick={() => resetSince(k, what)}>{label} <b>{v}</b></button>;
+  // One time for the row while all three count from it. After a single reset each figure says its own on hover.
+  const one = on && g.avgAt > 0 && g.loAt === g.avgAt && g.hiAt === g.avgAt ? g.avgAt : 0;
+  const fig = (what: SinceFig, name: string, label: string, v: string, at: number) =>
+    <button class="pm" disabled={!can} title={can ? `Reset ${name}, ${sinceText(at)}` : on && at ? sinceText(at) : undefined} onClick={() => resetSince(k, what)}>{label} <b>{v}</b></button>;
   return (
-    <span class="pmm"><span class="a" title={at(g.avgAt)}>{fig('avg', 'Reset average', 'Avg', f(g.avg, d, g.n / SPS, u === 'V' ? undefined : g.fine))}{rs('avg', 'Reset average')}</span>
-      <span title={at(g.mmAt)}>{fig('mm', 'Reset min and max', 'Min', f(g.lo, d - 1, 0))}</span><span title={at(g.mmAt)}>{fig('mm', 'Reset min and max', 'Max', f(g.hi, d - 1, 0))}</span>{rs('mm', 'Reset min and max')}</span>
+    <span class="pmm"><span class="a">{fig('avg', 'average', 'Avg', f(g.avg, d, g.n / SPS, u === 'V' ? undefined : g.fine), g.avgAt)}</span>
+      <span>{fig('min', 'min', 'Min', f(g.lo, d - 1, 0), g.loAt)}</span><span>{fig('max', 'max', 'Max', f(g.hi, d - 1, 0), g.hiAt)}</span>
+      {one > 0 && activeTab.value === 0 && <small class="msince">{sinceText(one)}</small>}
+      <ResetBtn tip={`Reset ${k === 'v' ? 'voltage' : k === 'a' ? 'current' : 'power'}`} run={() => { resetSince(k, 'all'); if (k === 'p') resetTop(); }} /></span>
   );
 }
 

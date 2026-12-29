@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { useSignal, computed, effect, untracked } from '@preact/signals';
 import '@/state/unit'; // before the stream: loaded from inside it, its first effect found nothing yet and the app did not start
 import {
-  start, reconnect, link, linkLost, linkError, readout, counters, uncorrected, resetTotals, frameTick, rates, totalsSince,
+  start, reconnect, link, linkLost, linkError, readout, counters, uncorrected, resetTotals, resetTotal1, frameTick, rates, totalsAt,
   windowCols, shownCols, plotCols, rangeBefore, spanStats, zoomRev, coarse, SPS, nowS, viewS, bufferFill, liveRate, liveAvg, WIN_MIN, WIN_MAX, deepest, rawStart, pointAt,
 } from '@/state/stream';
 import { voltParts, voltText, wattParts, wattText } from './livevolt';
@@ -152,6 +152,8 @@ import { liveRelays } from '@/state/relays';
 import { gapsOn, ownOn, relaysOn } from '@/state/view';
 import { shownGaps } from '@/state/gapkind';
 import { ZeroBtn } from './ZeroBtn';
+import { ResetBtn, sinceText } from './ResetBtn';
+import type { TotalQ } from '@/state/tally';
 import { Phone, PhoneHead, PhonePlotBtn, phoneOn } from './Phone';
 import { zeroAt, zeroBusy, zeroDrift, settling } from '@/state/zero';
 import { linkName } from '@/link/name';
@@ -435,19 +437,20 @@ function ReviewMore({ c }: { c: SecCtx }) {
 }
 
 function TotalsPanel() {
-  const nd = !link.value;
+  const nd = !link.value, at = totalsAt.value.at;
   // Hold freezes the figures on screen, marked with their time. The unit and the totals keep counting.
   const [held, setHeld] = useState<{ r: typeof readout.value; at: number } | null>(null);
-  useEffect(() => setHeld(null), [link.value, totalsSince.value]);
-  const r = held?.r ?? readout.value;
+  useEffect(() => setHeld(null), [link.value, at]);
+  const r = held?.r ?? readout.value, now = held?.at ?? Date.now();
   const [qn, qu] = nd ? ['-', ''] : partsQ(r.coulombs, sigFigs.value);
   const [en, eu] = nd ? ['-', ''] : partsE(r.joules, sigFigs.value);
-  const run = ((held?.at ?? Date.now()) - totalsSince.value) / 1000;
+  const meanS = (now - at.mean) / 1000;
+  const card = (k: TotalQ, name: string, v: string, cls = 'kmid') => <div class="kcard"><h4>{name}<ResetBtn tip={`Reset ${name.toLowerCase()}`} run={() => resetTotal1(k)} /></h4><Fig v={v} cls={cls} />{!nd && <small class="ksince">{sinceText(at[k])}</small>}</div>;
   return (
-    <div class="panel"><h2>Totals<span class="r">{nd ? '' : held ? `held at ${new Date(held.at).toTimeString().slice(0, 8)}` : faultLive.value ? 'stopped by the fault' : `since ${new Date(totalsSince.value).toTimeString().slice(0, 8)}`}</span></h2>
-      <div class="kgrid"><div class="kcard"><h4>Charge</h4><Fig v={`${qn} ${qu}`.trim()} cls="kmid xl" /></div><div class="kcard"><h4>Energy</h4><Fig v={`${en} ${eu}`.trim()} cls="kmid xl" /></div>
-        <div class="kcard"><h4>Mean current</h4><Fig v={nd || !(run > 0) ? '-' : readText(r.coulombs / run, 'A', 4)} /></div><div class="kcard"><h4>Run time</h4><Fig v={nd ? '-' : hms(run)} /></div></div>
-      <div style="margin-top:12px;display:flex;gap:8px"><button class="btn2 sm" onClick={resetTotals}><Ico n="reset" />Reset</button><button class={`btn2 sm ${held ? 'on' : ''}`} aria-pressed={!!held} disabled={nd} onClick={() => setHeld(held ? null : { r: readout.value, at: Date.now() })}>{held ? 'Resume' : 'Hold'}</button></div>
+    <div class="panel"><h2>Totals<span class="r">{nd ? '' : held ? `held at ${new Date(held.at).toTimeString().slice(0, 8)}` : faultLive.value ? 'stopped by the fault' : ''}</span></h2>
+      <div class="kgrid">{card('charge', 'Charge', `${qn} ${qu}`.trim(), 'kmid xl')}{card('energy', 'Energy', `${en} ${eu}`.trim(), 'kmid xl')}
+        {card('mean', 'Mean current', nd || !(meanS > 0) ? '-' : readText(r.meanQ / meanS, 'A', 4))}{card('time', 'Run time', nd ? '-' : hms(Math.max(0, now - at.time) / 1000))}</div>
+      <div style="margin-top:12px;display:flex;gap:8px">{activeTab.value === 0 && <button class="btn2 sm" disabled={nd} onClick={resetTotals}><Ico n="reset" />Reset all</button>}<button class={`btn2 sm ${held ? 'on' : ''}`} aria-pressed={!!held} disabled={nd} onClick={() => setHeld(held ? null : { r: readout.value, at: Date.now() })}>{held ? 'Resume' : 'Hold'}</button></div>
     </div>
   );
 }
