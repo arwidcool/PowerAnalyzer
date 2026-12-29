@@ -117,6 +117,11 @@ const TRIM_FALL: f64 = 1.0e-3;
 const LOW_FALL: f64 = 2.5;
 /// A start goes up from no more than this, V. With more left at OUT+ that goes down before.
 const START_FROM: f64 = 0.058;
+/// A visit to LOW in a fall, points: as long as this at most, with the wave of lift.rs ahead of it. OUT+ fell in so many points before, by this, V/s.
+const VISIT: u64 = 100;
+const VISIT_WAVE: u64 = 46;
+const VISIT_FROM: u64 = 400;
+const VISIT_FALL: f64 = 3.0;
 /// Code of LOW with nothing drawn.
 const LOW_ZERO: f64 = 7_745.0;
 /// OUT+ for which load.rs knows the course of a small step, V.
@@ -253,6 +258,9 @@ pub struct Pairer {
     started: u64,
     /// The newest step that was looked at (`TRIM`).
     judged: u64,
+    /// LOW since here, and short visits to it: from the wave ahead of the change to the first point behind it.
+    low_from: Option<u64>,
+    visits: Vec<(u64, u64)>,
     /// The newest current was read in LOW, at this point.
     last_low: Option<u64>,
     /// The newest change to a coarser range from a high current in LOW.
@@ -426,6 +434,8 @@ impl Pairer {
         self.was_high = false;
         self.up_at = None;
         self.last_low = None;
+        self.low_from = None;
+        self.visits.clear();
         self.judged = 0;
         self.started = 0;
         self.order.clear();
@@ -581,16 +591,20 @@ impl Pairer {
         }
         let at_step = |t: u64| self.steps.iter().any(|s| (s.0..s.1).contains(&t)) && !other.iter().any(|h| (h.0..=h.1).contains(&t));
         // Ahead of it nothing moves yet, though its frame and the one before count as a move: as measured, like all before them.
+        // A short visit to LOW in a fall: the current out of the capacitor stops from the wave ahead of the change on, OUT+ stands still, and the lines go
+        // on through it. Only where OUT+ shows it.
+        let pause: Vec<(u64, u64)> = self.visits.iter().copied().filter(|v| self.moves.iter().any(|m| (m.0..m.1).contains(&v.0)) && self.stands(*v)).collect();
+        let paused = |t: u64| pause.iter().any(|v| (v.0..v.1).contains(&t));
         let first = self.steps.last().map(|s| s.0).filter(|&m| m < self.still_to + STILL_AGO && self.held.iter().take_while(|p| p.t < m).all(|p| p.range < 2)).unwrap_or(0);
         let ahead = |t: u64| t < first && !at_step(t);
         let known = |t: u64| (self.alone.is_some() || at_step(t)) && self.load.known(t);
-        self.slope.take_off(&mut self.held, self.held_cap + self.alone.unwrap_or(0.0) / share(0.0, 0.0), moving, |t| at_step(t) || ahead(t) || still && !steps(t) || known(t) || done(t) || near.binary_search(&t).is_ok());
+        self.slope.take_off(&mut self.held, self.held_cap + self.alone.unwrap_or(0.0) / share(0.0, 0.0), moving, |t| at_step(t) || paused(t) || ahead(t) || still && !steps(t) || known(t) || done(t) || near.binary_search(&t).is_ok());
         if self.steps.is_empty() {
             if let Some(p) = self.held.last() {
                 rest(&mut self.clean, &mut self.recent, p.t);
             }
         } else {
-            self.clean.take_off_step(&mut self.held, self.held_cap + self.alone.unwrap_or(0.0) / share(0.0, 0.0), moving, |t| !at_step(t) || known(t) || done(t) || near.binary_search(&t).is_ok());
+            self.clean.take_off_step(&mut self.held, self.held_cap + self.alone.unwrap_or(0.0) / share(0.0, 0.0), moving, |t| !at_step(t) || paused(t) || known(t) || done(t) || near.binary_search(&t).is_ok());
         }
         if let Some(more) = self.alone.filter(|_| self.held_cap > 0.0) {
             let moves = &self.moves;
@@ -614,8 +628,20 @@ impl Pairer {
             self.swap.drop_before(p.t);
             self.moves.retain(|m| m.1 > p.t);
             self.steps.retain(|s| s.1 > p.t);
+            self.visits.retain(|v| v.1 > p.t);
         }
         self.hand_out(out);
+    }
+
+    /// OUT+ falls ahead of `v` and stands still in it: less than half the slope.
+    fn stands(&self, v: (u64, u64)) -> bool {
+        let slope = |from: u64, to: u64| {
+            let near = || self.recent.iter().filter(|r| (from..to).contains(&r.0)).map(|r| ((r.0 - from) as f64, r.1 - r.2.map_or(0.0, |c| echo(c, r.1))));
+            let (n, x, y) = near().fold((0.0, 0.0, 0.0), |s, p| (s.0 + 1.0, s.1 + p.0, s.2 + p.1));
+            let (xx, xy) = near().fold((0.0, 0.0), |s, p| (s.0 + (p.0 - x / n) * (p.0 - x / n), s.1 + (p.0 - x / n) * (p.1 - y / n)));
+            (n > 16.0 && xx > 0.0).then(|| xy / xx * crate::SPS_CHANNEL as f64)
+        };
+        slope(v.0.saturating_sub(VISIT_FROM), v.0).zip(slope(v.0, v.1)).is_some_and(|(a, b)| a < -VISIT_FALL && b > a / 2.0)
     }
 
     /// The held points are finished: `volts` was OUT+ until here, from here on it is what the posts have.
@@ -748,6 +774,8 @@ impl Pairer {
         self.was_high = false;
         self.up_at = None;
         self.last_low = None;
+        self.low_from = None;
+        self.visits.clear();
         self.judged = 0;
         self.started = 0;
             self.edge.clear();
@@ -960,6 +988,13 @@ impl Pairer {
 
     /// The current slot of point `t`: its code, none without a value. `ok`: with a voltage.
     pub(crate) fn current(&mut self, t: u64, range: u8, code: Option<f64>, ok: bool) {
+        if range == 0 && self.low_from.is_none() {
+            self.low_from = Some(t);
+        } else if range > 0 {
+            if let Some(a) = self.low_from.take().filter(|a| t - a <= VISIT) {
+                self.visits.push((a.saturating_sub(VISIT_WAVE), t));
+            }
+        }
         if range > 0 && self.high_low {
             self.clean.up(t);
             self.up_at = Some(t);
