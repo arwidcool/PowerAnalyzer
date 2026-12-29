@@ -14,6 +14,7 @@ mod edge;
 mod join;
 mod kick;
 mod lift;
+mod load;
 mod lowmid;
 mod swap;
 mod order;
