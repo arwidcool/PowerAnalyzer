@@ -415,6 +415,7 @@
 #define CFG_LETDOWN_RISE_MV        50u
 #define CFG_LETDOWN_LOOK_MS       100u  /* it must fall by CFG_LETDOWN_FALL_MV in this time, else something holds it up */
 #define CFG_LETDOWN_FALL_MV        20u
+#define CFG_LETDOWN_DIS_MS       1000u  /* with the discharge relay on: 1000 uF from 15 V are down in 540, 94 ohm */
 #define CFG_LETDOWN_MAX_MS        300u  /* 4 V with nothing connected is down in 270. A device with its own capacitors held the relay for seconds (owner 12-27: too long) */
 #define CFG_DISCHARGE_RLY1_MS      10u  /* RLY1 coil on to RLY_FET on: G5NB operate 7 ms max + margin [I: from memory, no datasheet in the repo] */
 #define CFG_DISCHARGE_FET_OFF_MS    1u  /* RLY_FET low to RLY1 coil low, so the contact opens with no current [I] */

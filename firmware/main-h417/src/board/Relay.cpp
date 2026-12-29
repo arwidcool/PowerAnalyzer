@@ -169,16 +169,13 @@ PA_COLD const char *Relay::dischargeOn()
     if (s_dis != Dis::Idle) {
         return s_dis == Dis::Release ? "going off: wait" : nullptr;   /* already on is not an error */
     }
-    if (s_let.on) {   /* asked for while OUT+ still falls: the discharge is faster */
-        openK1();
-    }
     if (SourceEnable::cosOn() || SelfTest::running()) {
         return "LDO on: 'en cos 0' first";
     }
     if (!Setpoints::vsetAtZero()) {
         return "VSET not 0: 'vout 0' first";
     }
-    if (s_closed) {
+    if (s_closed && !s_let.on) {   /* let down: K1 stays closed, so OUT+ shows the posts while they are discharged (owner 12-29) */
         return "K1 closed: 'k1 0' first";
     }
     s_haveSense = false;
@@ -187,6 +184,7 @@ PA_COLD const char *Relay::dischargeOn()
     note(StreamCorr::RelayLog::kDis, true);
     s_dis   = Dis::Settle;
     s_disMs = millis();
+    s_let.maxMs = CFG_LETDOWN_DIS_MS;
     s_runs++;
     return nullptr;
 }
@@ -271,8 +269,8 @@ bool Relay::holding() { return s_let.on; }
 PA_COLD void Relay::letDown()
 {
     uint32_t mv;
-    if (s_closed && !s_auto && Ovp::outMv(mv, CFG_RELAY_SAMPLE_MAX_MS)) {
-        s_let.start(millis(), mv);
+    if (s_closed && Ovp::outMv(mv, CFG_RELAY_SAMPLE_MAX_MS)) {
+        s_let.start(millis(), mv, s_auto ? CFG_LETDOWN_DIS_MS : CFG_LETDOWN_MAX_MS);
     } else {
         openK1();
     }
