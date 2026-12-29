@@ -189,7 +189,7 @@ void             lapDone(const char *task)
 PA_COLD void report()
 {
     if (s_box.n != 0u) {
-        Debug::printf("  watchdog restarts %lu, %lu starts since: after task '%s', pc %08lX, flash step %08lX word %lu, handler %08lX, %lu times, over %08lX\r\n", (unsigned long)s_box.n,
+        Debug::printf("  watchdog restarts %lu, %lu starts since: task '%s', pc %08lX, flash %08lX word %lu, handler %08lX, %lu times, over %08lX\r\n", (unsigned long)s_box.n,
                       (unsigned long)s_box.boots, s_box.task, (unsigned long)s_box.pc, (unsigned long)s_box.op, (unsigned long)s_box.word, (unsigned long)s_box.irq, (unsigned long)s_box.irqN, (unsigned long)s_box.irqPc);
     }
     const char *no = notReady();

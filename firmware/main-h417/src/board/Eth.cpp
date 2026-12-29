@@ -651,35 +651,35 @@ PA_COLD void cmdEth(uint8_t argc, char **argv)
             f = s_turn;
         }
         const bool any = f.lo != INT32_MAX;
-        Debug::printf("  frames sent %lu, end after the reckoned one %ld to %ld us: <0 %lu, 0-1 %lu, 2-3 %lu, 4-7 %lu, 8-15 %lu, 16-63 %lu, more %lu\r\n", (unsigned long)f.ends,
+        Debug::printf("  sent %lu, end late %ld to %ld us: <0 %lu, 0 %lu, 2 %lu, 4 %lu, 8 %lu, 16 %lu, 64 %lu\r\n", (unsigned long)f.ends,
                       (long)(any ? f.lo : 0), (long)(any ? f.hi : 0), (unsigned long)f.bin[0], (unsigned long)f.bin[1], (unsigned long)f.bin[2], (unsigned long)f.bin[3],
                       (unsigned long)f.bin[4], (unsigned long)f.bin[5], (unsigned long)f.bin[6]);
-        Debug::printf("  end interrupt: %lu stray, %lu asked again; kicked again %lu\r\n", (unsigned long)s_txN.stray, (unsigned long)s_txN.again, (unsigned long)s_txN.rekick);
+        Debug::printf("  end irq: %lu stray, %lu again; kicked %lu\r\n", (unsigned long)s_txN.stray, (unsigned long)s_txN.again, (unsigned long)s_txN.rekick);
     }
-    Debug::printf("  receive ring full %lu times, frames dropped there %lu\r\n", (unsigned long)s_rxFull, (unsigned long)s_rxLost);
-    Debug::printf("  resent %lu slow (%lu needless, the ACK was late), %lu fast; refused %lu, resets %lu; links %lu, PHY resets %lu\r\n", (unsigned long)n.rto, (unsigned long)n.late,
+    Debug::printf("  rx ring full %lu, dropped %lu\r\n", (unsigned long)s_rxFull, (unsigned long)s_rxLost);
+    Debug::printf("  resent %lu slow (%lu needless), %lu fast; refused %lu, resets %lu; links %lu, PHY %lu\r\n", (unsigned long)n.rto, (unsigned long)n.late,
                   (unsigned long)n.fast, (unsigned long)n.refused, (unsigned long)n.resets, (unsigned long)s_links,
                   (unsigned long)s_phyResets);
     Debug::printf("  stream %lu frames, %lu samples, lost %lu\r\n", (unsigned long)v.frames, (unsigned long)v.samples,
                   (unsigned long)v.lost);
-    Debug::printf("  frames lost: PC not reading %lu, no ACK %lu, loop late %lu, ring overrun %lu; sent plain to catch up %lu\r\n", (unsigned long)v.why[0],
+    Debug::printf("  frames lost: not read %lu, no ACK %lu, late %lu, overrun %lu; plain %lu\r\n", (unsigned long)v.why[0],
                   (unsigned long)v.why[1], (unsigned long)v.why[2], (unsigned long)v.why[3], (unsigned long)v.plain);
     const Spill::Stats &w = Spill::stats();
     if (w.times != 0u) {
         const SharedSpill *const x = spill();
-        Debug::printf("  waiting line: used %lu times, %lu bytes at most, %lu now; card %lu written in %lu commands, %lu of them paused, %lu ms in all, %lu read, longest %lu us, %lu failed, %lu places, %lu streams ended\r\n",
+        Debug::printf("  line: used %lu, %lu B most, %lu now; card %lu written, %lu writes, %lu paused %lu ms, %lu read, longest %lu us, %lu failed, %lu places, %lu ended\r\n",
                       (unsigned long)w.times, (unsigned long)w.most, (unsigned long)Spill::waiting(), (unsigned long)w.writes, (unsigned long)w.ops, (unsigned long)w.pauses, (unsigned long)w.pauseMs, (unsigned long)w.reads,
                       (unsigned long)w.worstUs, (unsigned long)w.fails, (unsigned long)(x != nullptr ? x->slots : 0u), (unsigned long)w.broken);
         if (w.full.n + w.away != 0u) {
-            Debug::printf("  line not to be had at %lu frames, full at %lu; last: %lu bytes waited, %u of %u buffers free, card %s for %lu us\r\n", (unsigned long)w.away, (unsigned long)w.full.n, (unsigned long)w.full.waits,
+            Debug::printf("  line away at %lu frames, full at %lu: %lu B waited, %u of %u free, card %s %lu us\r\n", (unsigned long)w.away, (unsigned long)w.full.n, (unsigned long)w.full.waits,
                           (unsigned)w.full.free, (unsigned)CFG_SPILL_BUFS, w.full.op == 0u ? "idle" : w.full.op == 1u ? "writing" : "reading", (unsigned long)w.full.opUs);
         }
     }
     if (v.late.ms != 0u) {
-        Debug::printf("  last late, %lu ms ago: pass %lu us, %lu samples not sent, %lu of them read, room %lu\r\n", (unsigned long)(millis() - v.late.ms),
+        Debug::printf("  last late, %lu ms ago: pass %lu us, %lu not sent, %lu read, room %lu\r\n", (unsigned long)(millis() - v.late.ms),
                       (unsigned long)v.late.gapUs, (unsigned long)v.late.measured, (unsigned long)v.late.read, (unsigned long)v.late.room);
     }
-    Debug::printf("  longest wait for an ACK since the last 'eth' %lu ms. At a frame lost: ACK %lu ms, any packet %lu ms\r\n",
+    Debug::printf("  longest ACK wait %lu ms. At a loss: ACK %lu, any %lu ms\r\n",
                   (unsigned long)Net::quietTake(), (unsigned long)v.ackMs, (unsigned long)v.anyMs);
     const Net::SendState &x = v.at;
     if (x.ring != 0u) {

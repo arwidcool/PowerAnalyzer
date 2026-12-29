@@ -177,7 +177,7 @@ PA_COLD static bool loopNet()
 
 PA_COLD static void cmdLoop(uint8_t, char **)
 {
-    Debug::printf("  longest pass %lu us, longest task %s %lu us, longest with port 80 busy %lu us, since the last 'loop'\r\n",
+    Debug::printf("  longest pass %lu us, task %s %lu us, with port 80 busy %lu us\r\n",
                   (unsigned long)s_worst, s_worstName, (unsigned long)s_worstTask, (unsigned long)s_worstWeb);
     Console::more(loopNet);
     s_shown  = s_worstTop;

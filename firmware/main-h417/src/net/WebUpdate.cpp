@@ -901,10 +901,10 @@ PA_COLD bool start(Kind k, const char *name83, uint32_t bodyBytes)
     s_gone     = false;
     if (P() == nullptr) {
         bad(503u, nullptr, "no SD card side");
+    } else if (s_booting) {   /* first: the boot check is a job too */
+        bad(503u, nullptr, "finishing the last update");
     } else if (s_job != Job::None) {
         bad(409u, nullptr, "another update request runs");
-    } else if (s_booting) {
-        bad(503u, nullptr, "finishing the last update");
     } else if (k == Kind::Begin && (bodyBytes == 0u || bodyBytes > P()->bufBytes)) {
         bad(bodyBytes == 0u ? 400u : 413u, nullptr, "PA.VER missing or too big");
     } else if (k == Kind::Put && (name83 == nullptr || (memcmp(name83 + 8, "PAV", 3) != 0 && memcmp(name83, kFw, 11) != 0))) {

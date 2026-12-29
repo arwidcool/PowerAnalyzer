@@ -1224,7 +1224,7 @@ void probeCheck(uint32_t rx)
 
 PA_COLD void slipSay(const SlotLogic::Note &n)
 {
-    Debug::printf("\r\n  slip at %lu: TX %lu RX %lu, write %lu %lu us ago (start at %u, phase %d, in slot %u), range change %lu us ago, TIM4 late %u, eth %lx, mode writes left %u\r\n",
+    Debug::printf("\r\n  slip at %lu: TX %lu RX %lu, write %lu %lu us ago (%u, phase %d, slot %u), range %lu us ago, TIM4 %u, eth %lx, mode %u\r\n",
                   (unsigned long)n.c, (unsigned long)n.tx, (unsigned long)n.rx, (unsigned long)n.writes, (unsigned long)n.sinceWriteUs, (unsigned)n.startAt,
                   (int)n.phase, n.inSlot ? 1u : 0u, (unsigned long)n.sinceRangeUs, (unsigned)n.tim4Late, (unsigned long)DacSlot::eth(), (unsigned)n.ctlLeft);
 }
@@ -1527,13 +1527,13 @@ PA_COLD void cmdStatus()
     }
     Debug::printf(", IN3 + IN%u (%s), frames %lu, reader behind %lu\r\n", s_iCh, RangeCmp::name(s_range),
                   (unsigned long)tx, (unsigned long)(rx - s_rd));
-    Debug::printf("  DAC slot %s: %lu writes, %lu late starts, phase %d to %d, %lu stopped off phase, longest wait %u periods\r\n", DacSlot::on() ? "on" : "off",
+    Debug::printf("  DAC slot %s: %lu writes, %lu late, phase %d to %d, %lu off phase, longest wait %u\r\n", DacSlot::on() ? "on" : "off",
                   (unsigned long)DacSlot::stats().writes, (unsigned long)DacSlot::stats().retries,
                   (int)DacSlot::stats().phMin, (int)DacSlot::stats().phMax, (unsigned long)DacSlot::stats().offPhase, (unsigned)DacSlot::stats().waitMax);
     const DacSlot::Turns &t = DacSlot::turns();
-    Debug::printf("  for a frame (%s): %lu writes waited, %lu us on average, %u at most, %lu went all the same\r\n", !DacSlot::framesApart() ? "off" : DacSlot::besideFrames() ? "beside" : "one by one",
+    Debug::printf("  for a frame (%s): %lu writes waited, %lu us mean, %u most, %lu went\r\n", !DacSlot::framesApart() ? "off" : DacSlot::besideFrames() ? "beside" : "one by one",
                   (unsigned long)t.held, (unsigned long)(t.held != 0u ? t.us / t.held : 0u), (unsigned)t.most, (unsigned long)t.forced);
-    Debug::printf("  longest DAC pause %lu periods, %lu over %u, %lu out of step, trip rounds begun late %lu\r\n", (unsigned long)s_pauseMax,
+    Debug::printf("  longest DAC pause %lu periods, %lu over %u, %lu out of step, late trips %lu\r\n", (unsigned long)s_pauseMax,
                   (unsigned long)s_pauseLong, (unsigned)CFG_ACQ_PAUSE_LONG, (unsigned long)s_phaseBad,
                   (unsigned long)s_tripLate);
 #if CFG_ACQ_PAUSE_STEPS

@@ -120,6 +120,7 @@ _ZN9PanelData3Sum5clearEv
 _ZN9PanelData4heldEh
 _ZN9PanelData4nanoElNS_1QE
 _ZN9PanelData4statEhNS_1QEPm
+_ZN9PanelData7pointMsEhb
 _ZN9PanelLink6resumeEv
 _ZN9PanelText10roundDiv10Eyh
 _ZN9PanelText3StrILj16EE3addEPKc
@@ -159,4 +160,5 @@ memcmp
 memcpy
 memmove
 memset
+strcmp
 strlen
