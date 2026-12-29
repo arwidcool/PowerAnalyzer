@@ -1,0 +1,7 @@
+//! One change, every sample as measured and as shown, uA, 2.5 us apart, `|` for one MID could not read: lmsee <record> <s> [<s>..]
+use pa_dsp::{pair::Cause, Pairer, Point};
+use pa_proto::Decoder;
+fn read(d: &[u8], plain: bool) -> Vec<Point> { let (mut de, mut p, mut o, mut v) = (Decoder::new(), Pairer::default(), vec![], Vec::<Point>::new()); p.plain = plain; for c in d.chunks(1 << 20) { de.feed(c); while let Some(f) = de.next_frame() { p.push_frame(&f, &mut o); v.append(&mut o); } } p.flush(&mut o); v.append(&mut o); v }
+fn main() { let a: Vec<String> = std::env::args().collect(); let d = std::fs::read(&a[1]).unwrap(); let (v, w) = std::thread::scope(|s| { let h = s.spawn(|| read(&d, true)); let w = read(&d, false); (h.join().unwrap(), w) }); let from: usize = a[2].parse().unwrap();
+    for s in &a[3..] { let t = (s.parse::<f64>().unwrap() / 2.5e-6).round() as u64; let k = v.partition_point(|p| p.t < t); let k = (k.saturating_sub(8)..k + 8).find(|&k| v[k - 1].range != v[k].range).unwrap_or(k); println!("{s} s, the last 6 in LOW: {}, from {} us:", v[k - 6..k].iter().map(|p| format!("{:.0} ", p.amps * 1e6)).collect::<String>(), from as f64 * 2.5);
+        for (n, x) in [("measured", &v), ("shown", &w)] { println!("  {n:8} {}", x[k + from..k + from + 26].iter().map(|p| format!("{:.0}{} ", p.amps * 1e6, if p.v_only || p.cause == Cause::Below { "|" } else { "" })).collect::<String>()); } } }

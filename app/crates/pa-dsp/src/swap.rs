@@ -22,6 +22,8 @@ const BACK: usize = 160;
 const UP_LASTS: usize = 280;
 /// The table of the way up holds for so many points.
 const ALONE: usize = 56;
+/// ... and from a LOW under zero.
+const UNDER_LONG: usize = 102;
 /// MID runs out at its lower end while the loop swings back, for at least so many readings, and reads again somewhere in here, 0.25 us.
 const OUT: u32 = 16;
 const AGAIN: std::ops::Range<u64> = 320..2700;
@@ -35,7 +37,7 @@ const BEFORE: u64 = 400;
 /// `LOADS` in LOW. Points of 2.5 us were too coarse: the current falls by 0.4 mA in 1 us. Fitted on 707 changes, 3.3 to 5 V; on 114 of another
 /// record the largest single reading left is 0.5 mA, of 33.
 const LOADS: [f64; 5] = [200., 250., 310., 400., 520.];
-const LEAST_LOAD: f64 = 150.0;
+
 const UP_AT: [(f64, usize); 2] = [(1.0, 60), (5.0, 80)];
 const SWING_AT: [(f64, usize); 2] = [(1.0, 40), (10.0, 69)];
 /// Their size at 3.3, 4 and 5 V.
@@ -62,9 +64,13 @@ const SWINGS: [[f64; 69]; 5] = [
 const LOW: [f64; 6] = [0., 200., 250., 310., 415., 520.];
 const VOLTS: [f64; 6] = [3.3, 4., 5., 8., 12., 15.];
 const LEAST: f64 = 3.0;
-/// LOW's current it holds for, uA, and the points that give it.
-const FROM_LOW: std::ops::Range<f64> = -15.0..620.0;
+/// LOW's current it holds for, uA, and the points that give it, less the last one: now and then that is taken in the change itself (202, 209, -51 uA).
+const FROM_LOW: std::ops::Range<f64> = -60.0..620.0;
 const LAST: usize = 6;
+/// That last one is so far under the one before it, uA and share: the change was already under way, the first reading of MID comes so many us
+/// into the curve. On 8 changes of 5 records the largest single reading left went from 0.64 to 2.13 mA down to 0.44 to 0.90, none got worse.
+const FELL: (f64, f64) = (4.0, 0.04);
+const EARLY: f64 = 1.75;
 /// LOW or MID must have lasted this long, points.
 const HELD: u64 = 40;
 /// OUT+ comes up by at least this share of the table, where that is over `SEEN` mV. Points for it: from the change, and before it.
@@ -79,7 +85,7 @@ const STILL: (std::ops::Range<u64>, f64) = (100..200, 3e-3);
 const BACK_AT: (u64, f64) = (40, 5e-3);
 const START: u64 = 1200;
 /// Range set by hand: LOW or MID may also be read by the other amplifier near its ends, the shunt stays. Not from here on, uA.
-const ENDS: std::ops::Range<f64> = -11.0..540.0;
+const ENDS: std::ops::Range<f64> = -60.0..540.0;
 /// And LOW must start under this share of the current then.
 const LOW_START: f64 = 0.5;
 /// The way back: else nothing is added. LOW gets to at least this share of MID's level at the end. With nothing connected MID may show a level that is none.
@@ -112,10 +118,39 @@ const SWINGS_NONE: [[f64; 69]; 6] = [
     [1439., 3729., 3785., 3682., 3318., 2629., 2315., 1738., 1620., 1433., 1308., 1276., 1229., 1216., 1228., 1189., 1148., 1116., 1035., 992., 969., 888., 845., 814., 704., 668., 611., 562., 514., 481., 394., 348., 315., 267., 217., 177., 137., 114., 13., 4., -22., -323., -488., -505., -428., -307., -151., -34., 60., 107., 127., 105., 80., 53., 35., 2., -16., -22., -31., -21., -17., -6., -5., 9., 12., 13., 6., 5., 0.],
     [1298., 4189., 4649., 4665., 4241., 3871., 3267., 2699., 2348., 2068., 1819., 1717., 1627., 1598., 1500., 1472., 1387., 1353., 1239., 1167., 1078., 1017., 877., 804., 670., 580., 468., 406., 337., 247., 176., 107., 9., -52., -136., -204., -301., -364., -414., -530., -544., -980., -1131., -993., -639., -294., 54., 273., 387., 381., 308., 193., 59., -41., -110., -147., -136., -104., -53., -15., 43., 55., 54., 37., 22., 17., 5., -7., 1.],
 ];
+/// Both shapes by LOW's current under `LOADS`, uA, at 4 V, straight between them; at another voltage as far off as with nothing connected.
+/// Fitted on 480 changes with a UART running, where MID runs into its end: at 60 to 120 uA the largest single reading left is 0.1 mA, of 9 to 14.
+const FEW: [f64; 5] = [0., 25., 75., 135., 200.];
+/// From here on MID is at its end with nothing connected, us: the difference between two voltages stays.
+const NONE_READS: f64 = 44.0;
+#[rustfmt::skip]
+const UPS_FEW: [[f64; 80]; 4] = [
+    [4056., 3822., 3627., 3430., 3242., 3047., 2870., 2707., 2542., 2369., 2210., 2080., 1905., 1772., 1646., 1489., 1339., 1191., 1081., 975., 822., 694., 573., 444., 339., 232., 119., -24., -96., -218., -321., -413., -498., -604., -673., -800., -868., -948., -1012., -1135., -1177., -1253., -1308., -1333., -1336., -1594., -1694., -1787., -1830., -1887., -1887., -1916., -1852., -1456., -1178., -1151., -1176., -1134., -1100., -1116., -1155., -1086., -1062., -1056., -1065., -950., -830., -767., -660., -562., -486., -399., -357., -300., -265., -231., -177., -110., -106., -91.],
+    [5830., 5528., 5252., 5051., 4756., 4560., 4321., 4147., 3929., 3764., 3530., 3373., 3182., 3010., 2846., 2682., 2495., 2356., 2181., 2107., 1877., 1763., 1555., 1518., 1292., 1224., 1028., 873., 787., 614., 512., 444., 312., 169., 92., -44., -176., -211., -319., -467., -547., -630., -722., -835., -938., -989., -1088., -1184., -1256., -1302., -1381., -1437., -1417., -1174., -1030., -1009., -1069., -1069., -1070., -1104., -1232., -1209., -1273., -1355., -1449., -1294., -1121., -1072., -917., -796., -692., -573., -527., -438., -387., -361., -281., -156., -167., -143.],
+    [9622., 9241., 8938., 8618., 8317., 8033., 7732., 7476., 7186., 6931., 6651., 6439., 6179., 5956., 5733., 5496., 5259., 5051., 4849., 4648., 4408., 4239., 4038., 3809., 3631., 3444., 3267., 3115., 2919., 2753., 2571., 2431., 2244., 2105., 1955., 1784., 1638., 1488., 1345., 1213., 1075., 934., 780., 694., 559., 445., 325., 206., 91., 3., -121., -239., -343., -440., -547., -636., -736., -840., -914., -1014., -1103., -1401., -1616., -1896., -2234., -1983., -1704., -1683., -1429., -1264., -1103., -921., -867., -716., -631., -620., -489., -248., -287., -246.],
+    [14166., 13705., 13251., 12863., 12463., 12087., 11704., 11351., 11006., 10708., 10344., 10044., 9706., 9428., 9123., 8845., 8552., 8298., 7996., 7773., 7452., 7230., 6947., 6772., 6469., 6281., 5984., 5758., 5557., 5306., 5113., 4948., 4741., 4505., 4329., 4138., 3923., 3817., 3617., 3426., 3225., 3097., 2934., 2741., 2562., 2411., 2233., 2079., 1928., 1796., 1639., 1485., 1334., 1211., 1071., 944., 800., 678., 541., 436., 297., -304., -815., -1254., -1518., -1495., -1521., -1590., -1491., -1229., -711., -439., -451., -372., -328., -323., -254., -129., -149., -128.],
+];
+#[rustfmt::skip]
+const SWINGS_FEW: [[f64; 69]; 4] = [
+    [50., 934., 828., 667., 407., 153., -98., -212., -334., -354., -372., -337., -281., -262., -210., -173., -158., -153., -112., -103., -113., -82., -95., -107., -74., -77., -77., -63., -73., -55., -52., -52., -43., -27., -22., -24., -10., -8., -5., 2., 7., 38., 45., 43., 43., 35., 29., 27., 22., 18., 14., 11., 5., 0., -2., 2., 2., 6., 9., 6., -1., -4., -5., -8., -1., -2., -10., -7., 1.],
+    [787., 1520., 1528., 895., 943., 632., 407., 355., 44., 97., -56., -84., 18., 72., 93., 122., 131., 134., 157., 173., 146., 198., 132., 107., 146., 179., 149., 127., 129., 121., 98., 107., 113., 121., 124., 89., 126., 103., 109., 102., 105., 84., 57., 33., 21., 7., 6., 14., 6., 11., 12., 11., 6., -11., -14., -14., -12., -1., 4., 6., 6., 6., 4., -7., -3., -6., 0., 6., 12.],
+    [445., 2660., 2689., 2542., 2127., 1624., 1220., 943., 723., 630., 554., 573., 582., 589., 603., 637., 639., 633., 630., 633., 579., 611., 547., 522., 526., 507., 474., 471., 452., 428., 414., 404., 378., 406., 367., 345., 319., 341., 315., 312., 307., 220., 146., 93., 61., 34., 15., 11., 2., -4., -10., -13., -16., -18., -17., -12., -10., -5., -1., -5., -14., -18., -18., -16., -12., -10., -13., -16., -12.],
+    [1269., 3764., 4146., 3843., 3699., 3308., 2745., 2546., 2191., 2045., 1860., 1808., 1818., 1854., 1825., 1830., 1818., 1788., 1772., 1746., 1676., 1688., 1576., 1520., 1493., 1499., 1439., 1379., 1334., 1305., 1231., 1196., 1173., 1170., 1105., 1041., 1047., 1015., 971., 939., 878., 605., 389., 227., 110., 26., -29., -57., -80., -80., -72., -58., -57., -57., -50., -44., -41., -35., -25., -22., -21., -20., -19., -30., -29., -30., -33., -27., -22.],
+];
+/// LOW under zero, as after a message: MID reads the whole curve, it never comes to its end. At -20 uA, and what 1 uA more in LOW adds. 1 us apart,
+/// then 5. On 6 changes at -16 to -53 uA the largest reading went from 2.9 mA to 0.24.
+const UNDER: f64 = -8.0;
+const UNDER_AT: [(f64, usize); 2] = [(1.0, 60), (5.0, 100)];
+const UNDER_ROW: f64 = -20.0;
+#[rustfmt::skip]
+const UPS_UNDER: [[f64; 100]; 2] = [
+    [2485., 2299., 2116., 1940., 1806., 1651., 1537., 1403., 1274., 1178., 1074., 967., 840., 749., 655., 559., 448., 366., 278., 192., 98., 4., -59., -143., -232., -306., -371., -431., -500., -557., -616., -655., -710., -757., -796., -831., -875., -908., -952., -991., -1025., -1032., -1050., -1066., -1109., -1131., -1140., -1136., -1142., -1145., -1149., -1159., -1138., -1132., -1108., -1119., -1124., -1111., -1094., -1075., -1074., -1003., -917., -832., -744., -660., -578., -505., -437., -370., -313., -256., -211., -181., -150., -118., -86., -62., -51., -34., -22., -1., 10., 19., 28., 30., 42., 43., 32., 28., 38., 42., 39., 32., 26., 14., 10., 16., 23., 21.],
+    [58.0, 58.9, 56.6, 55.7, 55.9, 51.9, 50.2, 48.6, 47.7, 46.1, 45.1, 42.8, 40.2, 39.0, 37.6, 36.1, 35.0, 32.0, 30.2, 28.5, 26.9, 25.1, 22.5, 21.1, 20.6, 16.7, 15.8, 14.8, 13.8, 11.8, 10.9, 7.5, 5.2, 5.2, 4.8, 3.3, 2.5, -0.2, -1.4, -1.4, -2.3, -3.3, -4.8, -7.2, -7.6, -7.1, -8.3, -9.2, -11.0, -12.2, -11.6, -12.6, -12.6, -13.0, -13.3, -14.3, -14.2, -14.4, -14.6, -15.4, -16.2, -17.3, -17.2, -16.4, -16.0, -15.2, -13.8, -12.8, -12.1, -11.1, -10.0, -8.8, -8.4, -7.6, -6.8, -6.8, -5.6, -4.2, -3.9, -3.7, -3.6, -3.2, -2.6, -2.7, -2.7, -1.8, -1.1, -0.8, -0.9, -1.2, -1.2, -1.1, -0.9, -1.0, -1.0, -1.4, -2.1, -1.8, -1.2, -1.5],
+];
 /// The hump in MID ahead of LOW, range set by hand, nothing connected, by `VOLTS`: the FETs change and the stream follows within `AHEAD`. By
 /// single readings from `HUMP_FROM` us on, 1 us apart, then 10. It is taken off only where the readings have this very shape: it leaves less
 /// than `HUMP_LEFT` of their squares. Fitted on 68 changes; on 14 others the largest reading went from 1.0 mA to 0.08.
-const AHEAD: u64 = 4000;
+const AHEAD: u64 = 5200;
 const HUMP_FROM: f64 = -20.0;
 const HUMP_FIT: std::ops::Range<f64> = -20.0..45.0;
 const HUMP_LEFT: f64 = 0.15;
@@ -166,6 +201,8 @@ struct Change {
     /// LOW's or MID's current before it, uA, and OUT+.
     amps: f64,
     volts: f64,
+    /// The last sample of LOW was taken in the change: it began so many us earlier.
+    early: f64,
     /// Taken off, once known. And whether the lines of slope.rs know.
     on: Option<bool>,
     told: bool,
@@ -202,27 +239,55 @@ fn place(row: &[f64], x: f64) -> (usize, f64) {
     (k, ((x - row[k]) / (row[k + 1] - row[k])).max(0.0))
 }
 
-/// uA of one of the two shapes `us` behind its start. Under `LEAST_LOAD` uA it goes over to the one with nothing connected.
-fn shape<const N: usize>(rows: &[[f64; N]; 5], none: &[[f64; N]; 6], grid: &[(f64, usize); 2], tall: &[f64; 3], low: f64, volts: f64, us: f64) -> f64 {
-    let (i, u) = place(&LOADS, low.max(LEAST_LOAD));
-    let u = if low < LOADS[0] { (low.max(LEAST_LOAD) - LOADS[0]) / (LOADS[1] - LOADS[0]) } else { u.min(1.3) };
-    let (j, w) = place(&TALL_AT, volts);
-    let w = w.min(1.0);
+/// The value `us` into a row.
+fn along<const N: usize>(row: &[f64; N], grid: &[(f64, usize); 2], us: f64) -> f64 {
     let first = grid[0].1 as f64 * grid[0].0;
     let x = if us < first { us / grid[0].0 } else { grid[0].1 as f64 + (us - first) / grid[1].0 };
     if x > (N - 1) as f64 {
         return 0.0;
     }
     let k = (x.max(0.0) as usize).min(N - 2);
-    let z = (x - k as f64).clamp(0.0, 1.0);
-    let row = |r: &[f64; N]| r[k] + (r[k + 1] - r[k]) * z;
-    let load = (row(&rows[i]) * (1.0 - u) + row(&rows[i + 1]) * u) * (tall[j] * (1.0 - w) + tall[j + 1] * w);
-    if low >= LEAST_LOAD {
-        return load;
+    row[k] + (row[k + 1] - row[k]) * (x - k as f64).clamp(0.0, 1.0)
+}
+
+/// One of the two shapes: its rows by `LOADS`, by `FEW`, and by `VOLTS` with nothing connected, which reads up to `reads` us.
+struct Shape<const N: usize> {
+    loads: &'static [[f64; N]; 5],
+    few: &'static [[f64; N]; 4],
+    none: &'static [[f64; N]; 6],
+    grid: [(f64, usize); 2],
+    tall: [f64; 3],
+    reads: f64,
+}
+const WAY_UP: Shape<80> = Shape { loads: &UPS, few: &UPS_FEW, none: &UPS_NONE, grid: UP_AT, tall: UP_TALL, reads: NONE_READS };
+const SWING: Shape<69> = Shape { loads: &SWINGS, few: &SWINGS_FEW, none: &SWINGS_NONE, grid: SWING_AT, tall: SWING_TALL, reads: f64::MAX };
+
+impl<const N: usize> Shape<N> {
+    /// uA `us` behind its start.
+    fn at(&self, low: f64, volts: f64, us: f64) -> f64 {
+        let (j, w) = place(&TALL_AT, volts);
+        let w = w.min(1.0);
+        let tall = self.tall[j] * (1.0 - w) + self.tall[j + 1] * w;
+        let load = |i: usize| along(&self.loads[i], &self.grid, us);
+        if low >= LOADS[0] {
+            let (i, u) = place(&LOADS, low);
+            let u = u.min(1.3);
+            return (load(i) * (1.0 - u) + load(i + 1) * u) * tall;
+        }
+        // Under 0 uA the line from 0 to 25 goes on.
+        let k = FEW.iter().rposition(|x| *x <= low).unwrap_or(0).min(FEW.len() - 2);
+        let u = (low - FEW[k]) / (FEW[k + 1] - FEW[k]);
+        let (n, v) = place(&VOLTS, volts);
+        let none = |i: usize| along(&self.none[i], &self.grid, us.min(self.reads));
+        let volt = none(n) * (1.0 - v.min(1.0)) + none(n + 1) * v.min(1.0) - none(1);
+        let few = |i: usize| if i < self.few.len() { along(&self.few[i], &self.grid, us) + volt } else { load(0) * tall };
+        few(k) * (1.0 - u) + few(k + 1) * u
     }
-    let (n, v) = place(&VOLTS, volts);
-    let (v, share) = (v.min(1.0), (low / LEAST_LOAD).max(0.0));
-    (row(&none[n]) * (1.0 - v) + row(&none[n + 1]) * v) * (1.0 - share) + load * share
+}
+
+/// The whole curve from a LOW under zero.
+fn under(low: f64, us: f64) -> f64 {
+    along(&UPS_UNDER[0], &UNDER_AT, us) + along(&UPS_UNDER[1], &UNDER_AT, us) * (low - UNDER_ROW)
 }
 
 /// uA that LOW lacks `k` points behind the way back.
@@ -329,9 +394,12 @@ impl Swap {
 
     fn go_up(&self, came: u64) -> Option<Change> {
         let t0 = self.low.back()?.0 + 1;
-        let amps = self.low.iter().map(|l| l.1).sum::<f64>() / self.low.len() as f64 * 1e6;
+        let n = (self.low.len() - 1).max(1);
+        let amps = self.low.iter().take(n).map(|l| l.1).sum::<f64>() / n as f64 * 1e6;
+        let (last, was) = (self.low.back()?.1 * 1e6, self.low.iter().rev().nth(1).map_or(amps, |l| l.1 * 1e6));
+        let early = if was - last > FELL.0 + FELL.1 * was.abs() { EARLY } else { 0.0 };
         let volts = self.mean(t0.saturating_sub(REST), t0)?;
-        (t0 >= came + HELD && FROM_LOW.contains(&amps) && volts >= LEAST).then_some(Change { t0, up: true, amps, volts, on: None, told: false, stop: None, hand: false, first: (0.0, 0), late: (0.0, 0), began: self.first, again: None })
+        (t0 >= came + HELD && FROM_LOW.contains(&amps) && volts >= LEAST).then_some(Change { t0, up: true, amps, volts, early, on: None, told: false, stop: None, hand: false, first: (0.0, 0), late: (0.0, 0), began: self.first, again: None })
     }
 
     fn go_back(&self, came: u64) -> Option<Change> {
@@ -344,7 +412,7 @@ impl Swap {
         }
         let level = near().sum::<f64>() / n;
         let sd = (near().map(|x| (x - level).powi(2)).sum::<f64>() / n).sqrt();
-        (sd <= STEADY && LEVEL.contains(&(level * 1e6))).then_some(Change { t0, up: false, amps: level * 1e6, volts, on: None, told: false, stop: None, hand: false, first: (0.0, 0), late: (0.0, 0), began: self.first, again: None })
+        (sd <= STEADY && LEVEL.contains(&(level * 1e6))).then_some(Change { t0, up: false, amps: level * 1e6, volts, early: 0.0, on: None, told: false, stop: None, hand: false, first: (0.0, 0), late: (0.0, 0), began: self.first, again: None })
     }
 
     /// Settle the changes up to point `last`: the voltage behind them is here. `moving`: the unit marks a move of the output. Gives the
@@ -423,7 +491,7 @@ impl Swap {
             }
             // When exactly it reads again shows in the samples behind the edge: where the shape lies best, up to 2 us off. Its size never. Not so for the first
             // bump: a load that comes on with the change moved it, and 2 mA came out as 2.7.
-            let swing = |us: f64| shape(&SWINGS, &SWINGS_NONE, &SWING_AT, &SWING_TALL, c.amps, c.volts, us);
+            let swing = |us: f64| SWING.at(c.amps, c.volts, us);
             let off = c.again.map_or(0.0, |a| {
                 let near: Vec<(f64, f64)> = parts.each(a / POINT, a / POINT + 6).filter(|x| x.0 >= a + 8 && x.0 < a + 56).map(|x| ((x.0 - a) as f64 / 4.0, x.1 * 1e6)).collect();
                 let left = |d: f64| {
@@ -436,7 +504,8 @@ impl Swap {
                 1e-6 * match c.again {
                     Some(a) if at >= a => swing((at - a) as f64 / 4.0 + off),
                     _ if at < c.began => 0.0,
-                    _ => shape(&UPS, &UPS_NONE, &UP_AT, &UP_TALL, c.amps, c.volts, (at - c.began) as f64 / 4.0),
+                    None if c.amps < UNDER => under(c.amps, (at - c.began) as f64 / 4.0 + c.early),
+                    _ => WAY_UP.at(c.amps, c.volts, (at - c.began) as f64 / 4.0 + c.early),
                 }
             };
             let edge = |p: &Point| c.again.is_some_and(|a| p.t + 1 >= a / POINT && p.t * POINT < a + EDGE && p.t * POINT + POINT > a.saturating_sub(4));
@@ -494,7 +563,7 @@ impl Change {
 
     /// First point where OUT+ counts again.
     fn alone(&self) -> u64 {
-        if self.up { self.end().min(self.again.map_or(self.t0 + ALONE as u64, |a| a / POINT + LONG as u64)) } else { self.end() }
+        if self.up { self.end().min(self.again.map_or(self.t0 + if self.amps < UNDER { UNDER_LONG } else { ALONE } as u64, |a| a / POINT + LONG as u64)) } else { self.end() }
     }
 }
 
