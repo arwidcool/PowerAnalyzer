@@ -53,6 +53,7 @@
 {"id":"view.track.P","label":"Power","hotkey":"","menu":"View/Tracks/Power"},
 {"id":"view.track.own","label":"Internal capacitor","hotkey":"","menu":"View/Tracks/Internal capacitor"},
 {"id":"view.track.relays","label":"Relays","hotkey":"","menu":"View/Tracks/Relays"},
+{"id":"view.track.logic","label":"Logic","hotkey":"","menu":"View/Tracks/Logic"},
 {"id":"view.track.gaps","label":"Not measured","hotkey":"","menu":"View/Tracks/Not measured"},
 {"id":"view.track.D","label":"Logic","hotkey":"","menu":"View/Tracks/Logic"},
 {"id":"view.notices","label":"Notices","hotkey":"Ctrl+I","menu":"View/Notices"},

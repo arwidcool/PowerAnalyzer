@@ -40,7 +40,7 @@ const away = () => page.mouse.move(2, 2);
 }
 await S.outputOn(page); await sleep(12000); await away();
 await ev(() => { __m.view.win.value = 2; });
-await S.side(page, 'Pulses'); await S.dock(page, 'Logic'); await sleep(2500);
+await S.side(page, 'Pulses'); await S.dock(page, 'Logic'); await S.tap(page, 'Decode', '.dock'); await sleep(300); await S.tap(page, 'Read UART', '.dock'); await sleep(6000);
 await shot('tour'); await shot('cover'); await shot('first');
 await shot('ibar', '.ibar'); await shot('plot', '.canvas');
 await shot('left-output', '.lib .sset:nth-of-type(1)'); await shot('left-stats', '.lib .sset:last-of-type'); await shot('right-pulses', '.side .sset:nth-of-type(1)', { h: 480 });

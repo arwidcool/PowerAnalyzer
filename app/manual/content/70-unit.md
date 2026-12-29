@@ -11,8 +11,8 @@
 | **Sense** | Two wires that measure the voltage at the device |
 | **Network** | RJ45, 10 or 100 Mbit |
 | **USB-B** | Data to a computer |
-| **Trigger** | SMA. Sends a pulse at a trigger |
-| **Logic port** | Eight inputs D0 to D7, ground, and VCC_EXT for the supply of your logic |
+| **Trigger** | SMA. Takes a pulse in or sends one, 3.3 V |
+| **Logic port** | Eight lines D0 to D7, in or out, ground, and VCC_EXT for the supply of your logic |
 | **Card** | microSD, FAT32, inside the unit. It holds the web app and the fonts |
 
 !caution One source only. | Do not connect another supply to the output posts while the output is on. The unit gives current. It cannot take any.
@@ -180,7 +180,9 @@ Noise falls with the mean: over 100 ms, 40,000 samples go into one reading.
 | **Trigger pulse** | Delay 0 to 100 ms, width 3 µs to 100 ms |
 | **Sequence** | 256 steps, from 250 µs, 10,000 repeats |
 | **Sine and square** | Period from 1 ms |
-| **Logic lines** | 8 inputs, 3.3 to 5.5 V on VCC_EXT |
+| **Trigger in** | 3.3 or 5 V |
+| **Trigger out** | 3.3 V, less into 50 Ω |
+| **Logic lines** | 8, in or out, 3.3 to 5.5 V on VCC_EXT |
 
 ### Connections
 | | |

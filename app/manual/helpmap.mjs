@@ -26,7 +26,7 @@ export const CMD_PREFIX = [
 ];
 const SECS = { Instrument: 'left#Unit', Device: 'left#Unit', Relays: 'left#Output', 'Auto-range': 'left#Ranges', 'Logic pins': 'left#Pins', Statistics: 'left#Statistics', Selections: 'right#Selections', Readings: 'right#Readings', Totals: 'right#Totals', 'Battery life': 'right#Battery', Protection: 'left#Limits', 'Pulse cards': 'right#Pulses' };
 const DOCK = { ...SECS, Pulses: 'analyze#Pulses', Histogram: 'analyze#Histogram', Spectrum: 'analyze#Spectrum', Measure: 'analyze#Measure', Math: 'analyze#Math', Marks: 'analyze#Marks', Trigger: 'capture#Trigger', Captures: 'capture#Captures', Checks: 'capture#Checks', Logic: 'logic#Lines', Log: 'log#Log', Faults: 'log#Faults', Activity: 'log#Activity', Hardware: 'log#Hardware', Console: 'log#Console', Guide: 'guide#Guide window' };
-const SIDE = { ...SECS, Output: 'left#Output', Ranges: 'left#Ranges', Limits: 'left#Limits', Unit: 'left#Unit', Trigger: 'left#Trigger', Port: 'left#Port', Events: 'left#Events', Pins: 'left#Pins', Record: 'right#Record', Pulses: 'right#Pulses', Battery: 'right#Battery', 'Active/Sleep': 'right#Active/Sleep', Recordings: 'right#Recordings' };
+const SIDE = { ...SECS, Output: 'left#Output', Ranges: 'left#Ranges', Limits: 'left#Limits', Unit: 'left#Unit', Trigger: 'left#Trigger', Port: 'left#In/Out', 'In/Out': 'left#In/Out', Events: 'left#Events', Pins: 'left#Pins', Record: 'right#Record', Pulses: 'right#Pulses', Battery: 'right#Battery', 'Active/Sleep': 'right#Active/Sleep', Recordings: 'right#Recordings' };
 const menuPages = p => Object.fromEntries(MENUS.map(m => [p + m, `menus#${m}`]));
 export const TEXT = {
   dock: DOCK, side: SIDE, menu: menuPages(''),
@@ -39,7 +39,7 @@ export const TEXT = {
   phone: { Pulses: 'analyze#Pulses', Log: 'log#Log', Battery: 'right#Battery', More: 'phone#The screen|More' },
   stool: { Steps: 'sequence#Steps table', 'I/V sweep': 'sweep#Settings of a sweep' },
   part: { Cursors: 'plot#Cursors', 'Whole record': 'right#Record', Record: 'right#Record', Selections: 'right#Selections', Recordings: 'right#Recordings', References: 'recordings#Compare recordings', 'Battery life': 'right#Battery', Readings: 'right#Readings', Totals: 'right#Totals', Step: 'sequence#Step', Run: 'sequence#Run', Limits: 'sequence#Run|Limits', 'I/V sweep': 'sweep#Settings of a sweep' },
-  trig: { Condition: 'capture#Trigger', Window: 'capture#Trigger', 'Trigger port': 'left#Port' },
+  trig: { Condition: 'capture#Trigger', Capture: 'capture#Trigger', 'Trigger socket': 'left#In/Out' },
 };
 /** Tracks of the plot by the first word of their name. */
 export const PLOT = { CURRENT: 'plot#The tracks|Current', VOLTAGE: 'plot#The tracks|Voltage', POWER: 'plot#The tracks|Power', RANGE: 'plot#The tracks|Range' };
