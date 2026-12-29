@@ -662,12 +662,11 @@ bool commands()
 
 /* A new reading, once CapModel has one. Without one the stream is off (a restart, ACQ OFF): with the output off nothing else
  * reads the voltage, so it is started again. Until it runs the slow readings, every CFG_UI_READ_MS. */
-bool reading()
+PA_COLD_SEC bool newReading(bool got, const CapModel::Window &w)   /* 10 a second */
 {
-    CapModel::Window w;
-    Reading         &r = s_st.r;
-    bool             v = false, i = false;
-    if (CapModel::takeWindow(w)) {
+    Reading &r = s_st.r;
+    bool     v = false, i = false;
+    if (got) {
         const int32_t uv = ScpiBoard::shownUv(w.uv);
         CapModel::windowOff(uv - (int32_t)w.uv);
         r.v[0] = uv > 0 ? (uint32_t)uv : 0u;
@@ -681,8 +680,6 @@ bool reading()
         r.p[0] = i ? w.nw : 0;
         r.p[1] = i ? w.nwLo : 0;
         r.p[2] = i ? w.nwHi : 0;
-    } else if (msSince(s_readAt) < CFG_UI_READ_MS + CFG_UI_READ_MS / 2u) {
-        return false;
     } else {
         if (!Acq::owns()) {
             (void)Acq::start();
@@ -721,6 +718,16 @@ bool reading()
     s_st.totalMs += s_remT / 1000u;
     s_remT %= 1000u;
     return true;
+}
+
+bool reading()   /* every CFG_UI_STEP_MS */
+{
+    CapModel::Window w;
+    const bool       got = CapModel::takeWindow(w);
+    if (!got && msSince(s_readAt) < CFG_UI_READ_MS + CFG_UI_READ_MS / 2u) {
+        return false;
+    }
+    return newReading(got, w);
 }
 
 uint8_t mode()
@@ -828,9 +835,8 @@ PA_COLD void more(Set &s)
     s.battEmpty   = (uint8_t)ScpiDev::get(ScpiDev::Par::BattEmpty);
 }
 
-/* Everything a screen shows besides the readings. What it and follow() ask every 10 ms is not PA_COLD: each answer from
- * flash took 5 us or more. */
-void state()
+/* Everything a screen shows besides the readings: with a new reading, a command or a trigger, 10 a second. */
+PA_COLD_SEC void state()
 {
     const ScpiDev::Out o  = ScpiDev::out();
     const bool         on = o == ScpiDev::Out::On;
@@ -1102,12 +1108,9 @@ PA_COLD void ScpiDev::sequence(uint32_t (&v)[4])
 
 namespace PanelUi {
 
-void task()
+/* Every CFG_UI_STEP_MS, from flash through the cache: 100 times a second, never every pass. */
+PA_COLD_SEC static void step()
 {
-    if (msSince(s_stepAt) < CFG_UI_STEP_MS) {
-        return;
-    }
-    s_stepAt = millis();
     updDrawn();
     settings();
     watch();
@@ -1141,6 +1144,15 @@ void task()
         state();
         publish();
     }
+}
+
+void task()
+{
+    if (msSince(s_stepAt) < CFG_UI_STEP_MS) {
+        return;
+    }
+    s_stepAt = millis();
+    step();
 }
 
 
