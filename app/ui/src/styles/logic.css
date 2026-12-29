@@ -123,5 +123,6 @@
   .lgwrap.dec .lgset { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; padding: 6px 10px; } .lgbus { flex-direction: row; width: 100%; } .lgbus .seg { flex: 1; } .lgbus .lgread { width: auto; flex: 1; }
   .lgpinset { display: flex; flex-wrap: wrap; margin: 0; } .lgwrap.dec .lgrow { grid-template-columns: auto auto; gap: 8px; } .lgset { border-right: 0; border-bottom: 1px solid var(--rule); overflow: visible; } .lgmid { height: 230px; } .lglist { height: 190px; }
   .lgbar { width: 100%; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px 14px; border-right: 0; border-bottom: 1px solid var(--rule); overflow: visible; } .lgbar > div:not(.lgnote) { gap: 8px; }
-  .lgscroll { overflow: visible; } .lglines { flex-direction: column; height: auto; max-height: none; } .lgpins, .lgpins.rec { width: 100%; border-right: 0; overflow-x: auto; } .lgbar .seg, .lgbar .lgread { width: auto; } .lgtr { flex: none; } .lgpad { display: none; } .lglines .lgcv { flex: none; height: 230px; }
+  .lgscroll { overflow: visible; } .lglines { flex-direction: column; height: auto; max-height: none; } .lgpins, .lgpins.rec { width: 100%; border-right: 0; overflow-x: auto; } .lgbar .seg, .lgbar .lgread { width: auto; } .lgtr { flex: none; width: 100%; height: 230px; } .lgpad { display: none; }
 }
+html.ph .lgwrap.dec .lgrow .seg, html.ph .lgbar > .seg { height: auto; }

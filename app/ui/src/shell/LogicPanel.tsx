@@ -70,7 +70,7 @@ function BusRead({ w, speed }: { w: Where; speed?: boolean }) {
   return <>
     <Seg v={d.proto} label="Bus" opts={PROTOS.map(x => [x, x])} set={v => { if (read) live(); void setBus({ proto: v }); }} />
     {!w.tab && <button class={`mini-btn lgread ${read ? 'lgon' : 'pri'}`} disabled={!!no} title={no} onClick={() => { if (read) void stopRead(); else { live(); void startRead(); } }}>{read ? `Stop reading ${read}` : `Read ${d.proto}`}</button>}
-    {speed && <div class="lgsp">{sp ? <b>{speedText(d.proto, sp)}</b> : read ? 'No bytes yet.' : other && !w.tab ? `Send uses ${other}.` : ''}</div>}
+    {speed && <div class="lgsp">{other && !w.tab ? `Send uses ${other}.` : sp ? <b>{speedText(d.proto, sp)}</b> : read ? 'No bytes yet.' : ''}</div>}
   </>;
 }
 /** The socket with the wires of the bus, and the button that starts. */
