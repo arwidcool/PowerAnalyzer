@@ -506,11 +506,12 @@ uint8_t *spillRam(bool use)
     return reinterpret_cast<uint8_t *>((uintptr_t)x->ram);
 }
 uint32_t spillSlots() { return spill()->slots; }
-bool spillStart(bool write, uint32_t slot, uint8_t *buf)
+bool spillStart(bool write, uint32_t slot, uint32_t n, uint8_t *buf)
 {
     SharedSpill &x = *spill();
     x.write = write ? 1u : 0u;
     x.slot  = slot;
+    x.n     = n;
     x.buf   = (uint32_t)(uintptr_t)buf;
     mboxFence();
     x.seq = x.seq + 1u;
@@ -666,8 +667,8 @@ PA_COLD void cmdEth(uint8_t argc, char **argv)
     const Spill::Stats &w = Spill::stats();
     if (w.times != 0u) {
         const SharedSpill *const x = spill();
-        Debug::printf("  waiting line: used %lu times, %lu bytes at most, %lu now; card %lu written, %lu read, longest %lu us, %lu failed, %lu places, %lu streams ended\r\n",
-                      (unsigned long)w.times, (unsigned long)w.most, (unsigned long)Spill::waiting(), (unsigned long)w.writes, (unsigned long)w.reads,
+        Debug::printf("  waiting line: used %lu times, %lu bytes at most, %lu now; card %lu written in %lu commands, %lu of them paused, %lu ms in all, %lu read, longest %lu us, %lu failed, %lu places, %lu streams ended\r\n",
+                      (unsigned long)w.times, (unsigned long)w.most, (unsigned long)Spill::waiting(), (unsigned long)w.writes, (unsigned long)w.ops, (unsigned long)w.pauses, (unsigned long)w.pauseMs, (unsigned long)w.reads,
                       (unsigned long)w.worstUs, (unsigned long)w.fails, (unsigned long)(x != nullptr ? x->slots : 0u), (unsigned long)w.broken);
         if (w.full.n + w.away != 0u) {
             Debug::printf("  line not to be had at %lu frames, full at %lu; last: %lu bytes waited, %u of %u buffers free, card %s for %lu us\r\n", (unsigned long)w.away, (unsigned long)w.full.n, (unsigned long)w.full.waits,

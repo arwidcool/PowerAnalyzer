@@ -15,12 +15,13 @@ namespace Spill {
 struct Io {
     uint8_t *(*ram)(bool use);    /* CFG_SPILL_BUFS chunks others may want back; nullptr = not free, or wanted back. use as in Services::Source::loan */
     uint32_t (*slots)();          /* chunks the card holds for us; 0 = no card, or no room on it */
-    bool (*start)(bool write, uint32_t slot, uint8_t *buf);   /* one at a time */
+    bool (*start)(bool write, uint32_t slot, uint32_t n, uint8_t *buf);   /* n chunks one after the other, 1 or 2; one transfer at a time */
     uint8_t (*done)();            /* 0 = not yet, 1 = ok, 2 = failed */
 };
 struct Stats {
     uint32_t times, most;                /* used so often; the most bytes that waited */
-    uint32_t writes, reads, fails, worstUs;   /* card transfers, the longest */
+    uint32_t writes, reads, fails, worstUs;   /* chunks to and from the card, the longest transfer */
+    uint32_t ops, pauses, pauseMs;       /* writes, those with a pause of the card in them (CFG_SPILL_PAUSE_US), and how long all of them took */
     uint32_t away;                       /* frames lost while the line could not be had */
     uint32_t broken;                     /* a chunk did not come back from the card: the connection was ended */
     struct Full {

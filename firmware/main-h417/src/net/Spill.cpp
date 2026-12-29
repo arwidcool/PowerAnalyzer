@@ -31,7 +31,8 @@ Net::Slot    s_slot;
 uint32_t     s_conn, s_use;      /* s_use: which use of the line wrote a chunk */
 uint32_t     s_tail, s_head, s_rd;   /* chunk being filled, chunk being sent, byte in it */
 uint32_t     s_recAt;            /* the open record's length word */
-int8_t       s_fill, s_op;       /* buffers; -1 = none */
+int8_t       s_fill, s_op;       /* buffers; -1 = none. s_op: the first of s_opN */
+uint8_t      s_opN;
 uint32_t     s_opUs;
 uint8_t      s_tries;
 bool         s_card, s_quit;     /* the card works; the connection is gone, the buffer the card uses is not yet */
@@ -48,6 +49,7 @@ int8_t find(uint32_t chunk)
     return -1;
 }
 
+/* The one behind the last filled if it is free: chunks that follow each other then go to the card in one command */
 int8_t freeOne(uint32_t &n)
 {
     int8_t f = -1;
@@ -58,7 +60,8 @@ int8_t freeOne(uint32_t &n)
             n++;
         }
     }
-    return f;
+    const uint32_t next = (uint32_t)(s_fill + 1) % kB;
+    return s_b[next].st == B::Free ? (int8_t)next : f;
 }
 
 void release()   /* nothing waits, no transfer runs */
@@ -79,7 +82,9 @@ PA_COLD_SEC void drop()   /* all of it */
     if (s_op < 0) {
         release();
     } else {
-        s_b[s_op].st = B::Gone;
+        for (uint8_t i = 0u; i < s_opN; i++) {
+            s_b[s_op + i].st = B::Gone;
+        }
     }
 }
 
@@ -130,34 +135,37 @@ bool newFill()
     return true;
 }
 
-void begin(int8_t k, bool write)
+void begin(int8_t k, bool write, uint8_t n)
 {
-    s_b[k].st = write ? B::Write : B::Read;
-    s_op      = k;
-    s_opUs    = s_us();
-    if (!s_io.start(write, s_b[k].chunk % s_io.slots(), at(k))) {
-        s_op      = -1;   /* the card is busy with something else: again next pass */
-        s_b[k].st = write ? B::Full : B::Free;
+    const B was = s_b[k].st;
+    for (uint8_t i = 0u; i < n; i++) {
+        s_b[k + i].st = write ? B::Write : B::Read;
+    }
+    s_op   = k;
+    s_opN  = n;
+    s_opUs = s_us();
+    if (!s_io.start(write, s_b[k].chunk % s_io.slots(), n, at(k))) {
+        s_op = -1;   /* the card is busy with something else: again next pass */
+        for (uint8_t i = 0u; i < n; i++) {
+            s_b[k + i].st = write ? was : B::Free;
+        }
     }
 }
 
-PA_COLD_SEC void ended(bool ok)
+/* One chunk of the transfer that ended. false = given up, the connection was ended */
+PA_COLD_SEC bool endedOne(int8_t k, bool ok)
 {
-    Buf           &b    = s_b[s_op];
-    const uint32_t took = s_us() - s_opUs;
-    const B        was  = b.st;
-    s_n.worstUs = took > s_n.worstUs ? took : s_n.worstUs;
-    s_n.fails += ok ? 0u : 1u;
-    if (was == B::Gone) {
+    Buf &b = s_b[k];
+    if (b.st == B::Gone) {
         b.st = B::Free;
-    } else if (was == B::Write) {
+    } else if (b.st == B::Write) {
         s_n.writes++;
         b.st   = ok ? B::Free : B::Full;
         s_card = ok;   /* it stays here: no more to the card until the line is empty */
     } else {
         s_n.reads++;
         uint32_t h[4];
-        memcpy(h, at(s_op), sizeof(h));
+        memcpy(h, at(k), sizeof(h));
         if (ok && h[0] == kMagic && h[1] == s_use && h[2] == b.chunk && h[3] >= kHead && h[3] <= kC) {
             b.len   = h[3];
             b.st    = B::Clean;
@@ -165,13 +173,36 @@ PA_COLD_SEC void ended(bool ok)
         } else {
             b.st = B::Free;
             if (++s_tries >= 3u) {
-                s_op = -1;
-                broken();
-                return;
+                return false;
             }
         }
     }
+    return true;
+}
+
+PA_COLD_SEC void ended(bool ok)
+{
+    const uint32_t took = s_us() - s_opUs;
+    s_n.worstUs = took > s_n.worstUs ? took : s_n.worstUs;
+    s_n.fails += ok ? 0u : 1u;
+    if (s_b[s_op].st == B::Write) {
+        s_n.ops++;
+        if (took > s_opN * CFG_SPILL_PAUSE_US) {
+            s_n.pauses++;
+            s_n.pauseMs += took / 1000u;
+        }
+    }
+    const int8_t  k = s_op;
+    const uint8_t n = s_opN;
+    bool          good = true;
     s_op = -1;
+    for (uint8_t i = 0u; i < n; i++) {
+        good = endedOne((int8_t)(k + i), ok) && good;
+    }
+    if (!good) {
+        broken();
+        return;
+    }
     if (s_quit) {
         release();
     }
@@ -190,25 +221,34 @@ PA_COLD_SEC void use(uint8_t *p, Net::Slot s)
     s_n.times++;
 }
 
-/* One transfer, if one is needed. The newest full chunk goes to the card: it is needed last. */
+/* Do these two lie one behind the other, in RAM and on the card? */
+bool pair(uint32_t k, uint32_t c) { return k + 1u < kB && (c + 1u) % s_io.slots() != 0u; }
+
+/* One transfer, if one is needed. The newest full chunk goes to the card: it is needed last. Two in one command where they follow each
+ * other: the card pauses by the command, up to 81 ms and more than once in a row, and what waited goes out twice as fast behind it. */
 void card()
 {
     uint32_t     n;
     const int8_t f = freeOne(n), h = find(s_head);
-    int8_t       v = -1;
-    for (uint32_t k = 0u; s_card && k < kB; k++) {
-        if (s_b[k].st == B::Full && s_b[k].chunk != s_head && s_b[k].chunk - s_head < s_io.slots() && (v < 0 || s_b[k].chunk > s_b[v].chunk)) {
-            v = (int8_t)k;
-        }
-    }
     if (s_io.slots() == 0u) {
         if (h < 0) {
             broken();   /* the card is out with a part of the line */
         }
         return;
     }
-    if (v >= 0 && n <= CFG_SPILL_LOW && (h >= 0 || n < 2u)) {
-        begin(v, true);
+    const auto full = [](uint32_t k) { return s_b[k].st == B::Full && s_b[k].chunk != s_head && s_b[k].chunk - s_head < s_io.slots(); };
+    int8_t v = -1, w = -1;   /* the newest alone, and of a pair */
+    for (uint32_t k = 0u; s_card && k < kB; k++) {
+        if (!full(k)) {
+            continue;
+        }
+        v = v < 0 || s_b[k].chunk > s_b[v].chunk ? (int8_t)k : v;
+        if (pair(k, s_b[k].chunk) && full(k + 1u) && s_b[k + 1u].chunk == s_b[k].chunk + 1u && (w < 0 || s_b[k].chunk > s_b[w].chunk)) {
+            w = (int8_t)k;
+        }
+    }
+    if (n <= CFG_SPILL_LOW && (h >= 0 || n < 2u) && (w >= 0 || (v >= 0 && n < CFG_SPILL_LOW))) {
+        begin(w >= 0 ? w : v, true, w >= 0 ? 2u : 1u);
         return;
     }
     if (f < 0) {
@@ -219,8 +259,13 @@ void card()
         c++;
     }
     if (c != s_tail && (c == s_head || n > 3u)) {   /* the one to send next; others ahead of time while there is plenty */
-        s_b[f] = {B::Read, c, 0u};
-        begin(f, false);
+        const uint32_t g = (uint32_t)f;
+        const bool two = n > 4u && pair(g, c) && s_b[g + 1u].st == B::Free && c + 1u != s_tail && find(c + 1u) < 0;
+        s_b[g] = {B::Read, c, 0u};
+        if (two) {
+            s_b[g + 1u] = {B::Read, c + 1u, 0u};
+        }
+        begin((int8_t)g, false, two ? 2u : 1u);
     }
 }
 

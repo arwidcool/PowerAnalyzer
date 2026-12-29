@@ -644,6 +644,23 @@ int spill()
                   num("%u times, %u samples lost, %u bad", c.n, s_gaps - g, s_bad) + num(", %u untold, card %u written, %u read", s_untold, Spill::stats().writes - w, Spill::stats().reads - r));
         }
     }
+    /* The card pauses in three commands in a row, 237 ms: longer than the RAM holds at 1.1 MB/s, so a loss is known then, the bytes still right */
+    for (const unsigned away : {80u, 200u, 1000u, 3000u}) {
+        fresh(true);
+        s_spOn = true;
+        s_spSlots = CFG_SPILL_SECTORS * 512u / CFG_SPILL_CHUNK;
+        s_spPauseUs = 79000u;
+        s_spRow = 3u;
+        const uint32_t g = s_gaps;
+        for (unsigned k = 0u; k < 10u; k++) {
+            s_pcTo = us64() + away * 1000u;
+            run(away + 1500u + 37u * k % 100u);
+            step(137u);
+        }
+        run(2500u);
+        check(num("three pauses in a row, the PC away %u ms", away).c_str(), (s_gaps == g || away > 500u) && s_bad == 0u && s_untold == 0u && Spill::waiting() == 0u, num("%u samples lost, %u bad, %u untold", s_gaps - g, s_bad, s_untold));
+        s_spRow = 1u;
+    }
     /* Packets lost on the way as well, and both sides of the line in use again and again */
     fresh(true);
     s_spSlots = CFG_SPILL_SECTORS * 512u / CFG_SPILL_CHUNK;

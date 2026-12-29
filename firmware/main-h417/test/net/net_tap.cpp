@@ -349,7 +349,7 @@ uint8_t *loan(bool use)
 alignas(16) uint8_t s_spRam[CFG_SPILL_BUFS * CFG_SPILL_CHUNK];
 std::vector<uint8_t> s_spCard;
 bool     s_spOn, s_spUsed;
-uint32_t s_spSlots, s_spPauseUs, s_spN, s_spFail;   /* s_spFail: bit 0 writes, bit 1 reads fail, bit 2 what is read is something else */
+uint32_t s_spRow = 1u, s_spSlots, s_spPauseUs, s_spN, s_spFail;   /* s_spFail: bit 0 writes, bit 1 reads fail, bit 2 what is read is something else */
 uint64_t s_spEnd;
 uint8_t  s_spOk;
 uint8_t *spRam(bool use)
@@ -361,22 +361,22 @@ uint8_t *spRam(bool use)
     return s_spOn ? s_spRam : nullptr;
 }
 uint32_t spSlots() { return s_spSlots; }
-bool spStart(bool write, uint32_t slot, uint8_t *buf)
+bool spStart(bool write, uint32_t slot, uint32_t n, uint8_t *buf)
 {
-    if (slot >= s_spSlots || buf < s_spRam || buf + CFG_SPILL_CHUNK > s_spRam + sizeof(s_spRam)) {
+    if (n < 1u || n > 2u || slot + n > s_spSlots || buf < s_spRam || buf + n * CFG_SPILL_CHUNK > s_spRam + sizeof(s_spRam)) {
         printf("FAIL  spill: slot %u\n", slot);
         exit(1);
     }
     s_spCard.resize((size_t)s_spSlots * CFG_SPILL_CHUNK);
     s_spOk = s_spFail & (write ? 1u : 2u) ? 2u : 1u;
     if (write && s_spOk == 1u) {
-        memcpy(&s_spCard[(size_t)slot * CFG_SPILL_CHUNK], buf, CFG_SPILL_CHUNK);
-        memset(buf, 0xDD, 0);
+        memcpy(&s_spCard[(size_t)slot * CFG_SPILL_CHUNK], buf, n * CFG_SPILL_CHUNK);
     } else if (!write) {
-        memcpy(buf, &s_spCard[(size_t)slot * CFG_SPILL_CHUNK], CFG_SPILL_CHUNK);
+        memcpy(buf, &s_spCard[(size_t)slot * CFG_SPILL_CHUNK], n * CFG_SPILL_CHUNK);
         buf[4] ^= s_spFail & 4u ? 1u : 0u;
     }
-    s_spEnd = us64() + (write ? 3900u : 1700u)   /* 5.8 and 13 MB/s [V] 12-28 */ + (write && ++s_spN % 60u == 3u ? s_spPauseUs : 0u);
+    /* s_spRow: that many commands in a row pause, as the real card does now and then [V] 12-29 */
+    s_spEnd = us64() + (write ? 3900u : 1700u) * n   /* 5.8 and 13 MB/s [V] 12-28 */ + (write && ++s_spN % 60u >= 3u && s_spN % 60u < 3u + s_spRow ? s_spPauseUs : 0u);
     return true;
 }
 uint8_t spDone() { return us64() < s_spEnd ? (uint8_t)0u : s_spOk; }

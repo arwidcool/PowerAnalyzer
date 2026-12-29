@@ -188,7 +188,7 @@ struct SharedSpill {
     volatile uint32_t ram;        /* V3F: CFG_SPILL_BUFS chunks of the clip ring; 0 = not free, or wanted back */
     volatile uint32_t used;       /* V5F */
     volatile uint32_t slots;      /* V3F: chunks the card holds */
-    volatile uint32_t seq, write, slot, buf;   /* V5F */
+    volatile uint32_t seq, write, slot, buf, n;   /* V5F. n: chunks, 1 or 2 */
     volatile uint32_t ack, ok;    /* V3F */
 };
 
