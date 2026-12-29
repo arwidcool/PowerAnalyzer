@@ -126,3 +126,6 @@ b.lgc { display: inline-block; margin: 0 2px; padding: 0 2px; border: 1px solid 
   .lgscroll { overflow: visible; } .lglines { flex-direction: column; height: auto; max-height: none; } .lgpins, .lgpins.rec { width: 100%; border-right: 0; overflow-x: auto; } .lgbar .seg, .lgbar .lgread { width: auto; } .lgtr { flex: none; width: 100%; height: 230px; } .lgpad { display: none; }
 }
 html.ph .lgwrap.dec .lgrow .seg, html.ph .lgbar > .seg { height: auto; }
+/* A low panel: each column scrolls, nothing is cut away. */
+.dockbody > .lgwrap.row > * { min-height: 0; overflow-y: auto; }
+@container (max-width: 860px) { .lgbar > .seg button { padding: 0 2px; } }

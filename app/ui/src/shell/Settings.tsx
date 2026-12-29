@@ -26,6 +26,7 @@ import { canZero, zeroWhy, zeroPress, zeroed } from '@/state/zero';
 import { ACCENTS, accent, traceSet, resetLook } from '@/state/theme';
 import { unitsAh } from '@/state/sel';
 import { AT_LIMIT, nearDelay } from '@/state/atlimit';
+import { tripShown, tripSend } from '@/state/tripnote';
 import { sigFigs, statScope, clickClears, UNITS, fixedUnit, setFixedUnit, clampSig, SIG_DEFAULT } from '@/state/units';
 
 const PAGES = ['Output', 'Protection', 'Measurement', 'Sampling', 'Display', 'Network', 'Front panel', 'Storage', 'System'];
@@ -42,6 +43,7 @@ const Grp = ({ t }: { t: string }) => <div class="sgrp">{t}</div>;
 const Val = ({ v, mono }: { v: string; mono?: boolean }) => <span class={`val ${mono ? 'mono' : ''}`}>{v}</span>;
 
 /** A whole number as typed: "3.3" or "3,3". Text with anything else in it is not one. */
+const trip = (k: 'V' | 'I', v: number | null) => (v === null ? null : tripShown(k, v));
 const isNum = (t: string) => t.trim() !== '' && isFinite(Number(t.replace(',', '.')));
 
 /** Number in a display unit. Shows the draft when there is one. */
@@ -80,6 +82,8 @@ export function Settings() {
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [busy, setBusy] = useState(false);
   useEffect(() => { if (!page) setDrafts([]); }, [page]);
+  // A refusal belongs to the page it was made on.
+  useEffect(() => { lastError.value = null; }, [page]);
   useEffect(() => {
     if (!page) return;
     const k = (e: KeyboardEvent) => { if (e.key === 'Escape') settingsPage.value = null; };
@@ -157,8 +161,8 @@ export function Settings() {
         <Row nm="Discharge now" hint="Output must be off." dis={relay}><Btn t="Discharge" dis={relay || (out && 'Turn the output off first.')} run={() => void dischargeNow()} /></Row>
       </>;
       case 'Protection': return <>
-        <Row nm="Over-voltage trip" hint="Output and relay off above this."><Num value={val('ovp', u.ovp, numOf)} unit="V" digits={2} dis={noDev} onSet={v => draft({ key: 'ovp', cmd: `VOLT:PROT ${v}` })} /></Row>
-        <Row nm="Over-current trip" hint="Output and relay off above this." dis={prot}><Num value={xn('CURR:PROT')} unit="mA" scale={1e3} digits={1} dis={prot} onSet={v => put('CURR:PROT', v)} /></Row>
+        <Row nm="Over-voltage trip" hint="Output and relay off above this. 0: not set."><Num value={trip('V', val('ovp', u.ovp, numOf))} unit="V" digits={2} dis={noDev} onSet={v => draft({ key: 'ovp', cmd: `VOLT:PROT ${tripSend('V', v)}` })} /></Row>
+        <Row nm="Over-current trip" hint="Output and relay off above this. 0: not set." dis={prot}><Num value={trip('I', xn('CURR:PROT'))} unit="mA" scale={1e3} digits={1} dis={prot} onSet={v => put('CURR:PROT', tripSend('I', v))} /></Row>
         <Row nm="Trip delay" hint="Time over a trip before it acts." dis={prot}><Num value={xn('CURR:PROT:DEL')} unit="ms" scale={1e3} digits={0} dis={prot} onSet={v => put('CURR:PROT:DEL', v)} /></Row>
         <Row nm="Short guard" hint="Off on a short." dis={prot}><Tog on={xb('OUTP:PROT:SHOR')} dis={prot} onSet={onOff('OUTP:PROT:SHOR')} /></Row>
         <Row nm="LDO power limit" hint="Lowers the current limit at low voltage." dis={prot}><Num value={xn('POW:LIM')} unit="W" digits={1} dis={prot} onSet={v => put('POW:LIM', v)} /></Row>
@@ -289,7 +293,7 @@ export function Settings() {
           <button class="btn2 pri" onClick={() => (settingsPage.value = null)}>Done</button>
         </div> : <div class="dlg-f">
           <span class="fl">{lastError.value ? <b style="color:var(--danger)">{lastError.value}</b> : drafts.length ? `${drafts.length} ${drafts.length === 1 ? 'change' : 'changes'} not saved.` : 'Changes apply when saved.'}</span>
-          <button class="btn2" disabled={!drafts.length} title={drafts.length ? undefined : 'No changes.'} onClick={() => setDrafts([])}>Undo</button>
+          <button class="btn2" disabled={!drafts.length} title={drafts.length ? undefined : 'No changes.'} onClick={() => { setDrafts([]); lastError.value = null; }}>Undo</button>
           <button class="btn2" onClick={() => (settingsPage.value = null)}>Cancel</button>
           <button class="btn2 pri" disabled={!drafts.length || busy} title={drafts.length ? undefined : 'No changes.'} onClick={save}>Save</button>
         </div>}

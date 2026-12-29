@@ -454,8 +454,8 @@ The unit keeps its settings when it is off. The output is always off after a sta
 ### Protection
 | Setting | Values | Default | Does |
 |---|---|---|---|
-| **Over-voltage trip** | 0.1 to 16 V | 16 V | Output and relay off above this |
-| **Over-current trip** | 1 mA to 3.3 A | 3.3 A | Output and relay off above this |
+| **Over-voltage trip** | 0.1 to 16 V, 0: not set | 0 | Output and relay off above this |
+| **Over-current trip** | 1 mA to 3.3 A, 0: not set | 0 | Output and relay off above this |
 | **Trip delay** | 0 to 1 s | 5 ms | How long a value may be over before the output goes off |
 | **Short guard** | On, Off | On | Off when the current stays over the limit |
 | **LDO power limit** | 1 to 5 W | 5 W | Lowers the current limit at low voltage, so the output stage stays cool |

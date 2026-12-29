@@ -695,3 +695,15 @@ input.rn { width: 90px; height: 20px; background: var(--ground); border: 1px sol
 .drop.peakmenu .it:hover, .drop.peakmenu .it:focus-visible { background: var(--raised); }
 .peakwin { position: absolute; border: 1px solid transparent; background: none; padding: 0; cursor: pointer; }
 .peakwin:hover, .peakwin:focus-visible { border-color: var(--accent); }
+
+/* Nothing paints over anything: the plot column scrolls when even the smallest fit is more than the window has. */
+.app:not(.ph) > .canvas { overflow: hidden auto; scrollbar-width: thin; }
+.app:not(.ph) > .canvas > :is(.doctabs, .banner) { flex: none; }
+.app:not(.ph) > .canvas > .plotwrap { flex: 1 0 0; min-height: auto; }
+.app:not(.ph) > .canvas > .plotwrap > :is(.legend, .vstrip) { flex: none; }
+.app:not(.ph) > .canvas > .plotwrap > .plot.scroll { min-height: 220px; }
+/* A low window: the head of the plot takes one row each and scrolls sideways. */
+.app > .canvas.fold > .doctabs, .app > .canvas.fold .legend { flex-wrap: nowrap; overflow: auto hidden; scrollbar-width: thin; }
+.app > .canvas.fold > .doctabs > *, .app > .canvas.fold .legend > *, .app > .canvas.fold .legend .lright, .app > .canvas.fold .doctabs .tright { flex: none; flex-wrap: nowrap; }
+/* A narrow Console: its input row scrolls sideways. */
+.app > .dock .conin { flex: none; overflow: auto hidden; scrollbar-width: thin; } .conin input { min-width: 90px; }

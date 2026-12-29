@@ -7,7 +7,7 @@ import { libMini } from '@/state/ui';
 import { tracks } from '@/state/view';
 import { tabs } from '@/state/capture';
 import { sels, mainSel, selMode } from '@/state/sel';
-import { layout } from './Dock';
+import { placeOf } from './Dock';
 import { bring } from './Arrange';
 import { runCommand, titleOf, hotkeyParen } from './commands';
 import { Mode } from './Readouts';
@@ -15,7 +15,7 @@ import { dock } from '@/state/view';
 
 export function MiniRail() {
   const u = unit.value, nd = !link.value, out = u.output === true, lock = outLock(), fault = trips.value.length > 0 && !out, blocked = nd || fault || !!lock;
-  const tr = tracks.value, dockOn = layout.value.dock.p !== 'rail' && dock.value === 'Logic';
+  const tr = tracks.value, dockOn = placeOf('dock') !== 'rail' && dock.value === 'Logic';
   const side = (m: 'sel' | 'rec') => { selMode.value = m; bring('selections'); };
   const trk = (k: 'I' | 'V' | 'P', c: string) => (
     <button class={`rb ${tr[k] ? 'on' : ''}`} style={tr[k] ? `color:${c};border-color:${c}` : ''} aria-pressed={tr[k]} title={`${titleOf(`view.track.${k}`)}`} onClick={() => runCommand(`view.track.${k}`)}>{k}</button>);

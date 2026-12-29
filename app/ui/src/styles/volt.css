@@ -345,3 +345,4 @@
 .setrow small .tripnote { margin-left: 8px; }
 .setnotes { display: flex; flex-direction: column; line-height: 14px; white-space: nowrap; } .setnotes .limnote { margin-left: 0; font-size: 12px; }
 @media (max-width: 900px) { .ibar .pmm > .msince { display: none; } }   /* no room: each figure says it on hover */
+@media (min-width: 1341px) and (max-width: 1480px) { .ibar .rd-p .pmm > .msince { display: none; } }

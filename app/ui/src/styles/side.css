@@ -46,3 +46,5 @@ html:not(.ph) .stabrow:has([data-side="Port"]) { gap: 3px; padding: 5px 4px; } h
 .trighint { display: flex; align-items: center; justify-content: space-between; gap: 8px; } .pt-pic { display: block; width: 100%; max-width: 320px; margin: 2px auto 6px; font: 500 10px Barlow, sans-serif; } .pt-pic text { fill: var(--muted); } .pt-pic .m { text-anchor: middle; fill: var(--text); }
 .pt-pic path { fill: none; stroke: var(--text); stroke-width: 1.5; } .pt-pic .ev { stroke: var(--accent); stroke-dasharray: 3 3; } .pt-pic .d { stroke: var(--muted); stroke-width: 1; }
 :is(.tsrc, .portp .frow) > .dd.sel { justify-self: end; width: 140px; box-sizing: border-box; } :is(.tsrc, .portp .frow) > .dd.sel select { width: 100%; max-width: none; text-overflow: ellipsis; }
+/* The ruler measures a tab as it is drawn, or the last one is cut where it should go under More. */
+html:not(.ph) .dockhead .druler .rtab { padding: 0 12px; border: 1px solid transparent; }
