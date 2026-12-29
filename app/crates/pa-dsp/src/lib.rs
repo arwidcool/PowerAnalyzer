@@ -9,7 +9,6 @@
 #![forbid(unsafe_code)]
 
 pub mod convert;
-pub mod devswap;
 pub mod pair;
 mod edge;
 mod join;

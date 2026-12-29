@@ -11,7 +11,7 @@ fn read(d: &[u8], add: f64) -> Vec<Point> {
             let k = (add * 40.0 / 2.5 * 65536.0).round() as u32;
             let codes: Vec<u16> = (0..f.hdr.count as usize).map(|i| { let c = f.code(i) as u32; (if f.flags[i] & 7 == 1 && c >= 107 { (c + k).min(65_000) } else { c }) as u16 }).collect();
             let by: Vec<u8> = codes.iter().flat_map(|c| c.to_le_bytes()).collect();
-            let g = pa_proto::Frame { hdr: f.hdr, codes: &by, flags: f.flags, logic: f.logic, notes: f.notes };
+            let g = pa_proto::Frame { hdr: f.hdr, codes: &by, flags: f.flags, logic: f.logic };
             p.push_frame(&g, &mut o);
         }
     }

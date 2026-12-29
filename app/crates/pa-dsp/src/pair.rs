@@ -22,7 +22,7 @@ use crate::lowmid::LowMid;
 use crate::swap::Swap;
 use crate::order::Order;
 use crate::slope::{share, Slope};
-use pa_proto::{Channel, Frame, SampleState, F_AWAY, F_CORR, F_MOVE, LAG_FIXED, LAG_OPEN, LAG_START, LAG_SWAPPED, MOVE_OFF, RISE_TIMED, RLY_CHANGE, RLY_DIS, RLY_KNOWN, RLY_OUT};
+use pa_proto::{Channel, Frame, SampleState, F_AWAY, F_CORR, F_MOVE, LAG_FIXED, LAG_OPEN, LAG_START, MOVE_OFF, RISE_TIMED, RLY_CHANGE, RLY_DIS, RLY_KNOWN, RLY_OUT};
 
 /// Why a point has no value.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -198,8 +198,6 @@ pub struct Pairer {
     kick: Kick,
     /// The range pins stand still: a change of amplifier is no change of shunt.
     fixed: bool,
-    /// The unit takes the changes between LOW and MID off the codes itself.
-    unit: bool,
     lowmid: LowMid,
     lift: Lift,
     pub(crate) swap: Swap,
@@ -217,7 +215,7 @@ pub struct Pairer {
     /// Run and position after the newest frame taken in, waiting ones included.
     at: (Option<u32>, u64),
     /// Frames from the start of the data, until the correction is known: header, codes, flags.
-    wait: Vec<(pa_proto::Header, Vec<u8>, Vec<u8>, Vec<u8>)>,
+    wait: Vec<(pa_proto::Header, Vec<u8>, Vec<u8>)>,
     scan: Converter,
     pause: Pause,
     /// Points not yet through `pause`, and where in them the data before does not go on.
@@ -428,8 +426,8 @@ impl Pairer {
             return;
         }
         self.conv = self.scan;
-        for (hdr, codes, flags, notes) in std::mem::take(&mut self.wait) {
-            self.convert(&Frame { hdr, codes: &codes, flags: &flags, logic: &[], notes: &notes }, out);
+        for (hdr, codes, flags) in std::mem::take(&mut self.wait) {
+            self.convert(&Frame { hdr, codes: &codes, flags: &flags, logic: &[] }, out);
         }
     }
 
@@ -582,7 +580,7 @@ impl Pairer {
         }
         if h.flags & F_CORR != 0 && !self.scan.cal.corrected && self.wait.len() < WAIT_MAX {
             self.scan.absorb(h);
-            self.wait.push((*h, f.codes.to_vec(), f.flags.to_vec(), f.notes.to_vec()));
+            self.wait.push((*h, f.codes.to_vec(), f.flags.to_vec()));
             if self.scan.cal.corrected {
                 self.convert_waiting(out);
             }
@@ -593,41 +591,6 @@ impl Pairer {
     }
 
     fn convert(&mut self, f: &Frame<'_>, out: &mut Vec<Point>) {
-        self.unit = f.hdr.lag & LAG_SWAPPED != 0;
-        // As measured: what the unit took off goes back on.
-        if self.plain && !f.notes.is_empty() {
-            let codes = crate::devswap::add_back(f);
-            return self.convert_codes(&Frame { codes: &codes, notes: &[], hdr: f.hdr, flags: f.flags, logic: f.logic }, out);
-        }
-        self.convert_codes(f, out)
-    }
-
-    /// The unit's notes, by the points of this frame, whose samples start at `from`.
-    fn told(&mut self, f: &Frame<'_>, from: u64) {
-        use crate::devswap::{KIND_BACK, KIND_UP, NEVER};
-        let (n, slot) = (f.hdr.count as usize, Slot::of(&f.hdr).0);
-        // Time of sample `k` of the frame, behind it without pauses.
-        let at = |k: usize| from + k as u64 * slot + (0..=k.min(n - 1)).map(|j| pause_before(&f.hdr, f.flags, j)).sum::<u64>();
-        for (k, codes) in crate::devswap::owed(f) {
-            let ch = Channel::from_flag(f.flags[k]);
-            let per = self.conv.amps(ch, 30_000, 0.0).zip(self.conv.amps(ch, 30_001, 0.0)).map_or(0.0, |(a, b)| b - a);
-            self.swap.owe(at(k), codes as f64 * per);
-        }
-        for note in crate::devswap::notes(f.notes) {
-            if !matches!(note.kind, KIND_UP | KIND_BACK) || note.len == 0 {
-                continue;
-            }
-            let k = note.at as i64;
-            let first = if k >= 0 { at(k as usize) } else { at(0).saturating_sub((-k as u64 + note.paused as u64) * slot) };
-            let t0 = first.saturating_sub(note.ph as u64) / POINT;
-            let last = k + note.len as i64 - 1;
-            let end = if last >= 0 { at(last as usize) } else { first + (note.len as u64 - 1) * slot };
-            let again = (note.kind == KIND_UP && note.again != NEVER).then(|| first + note.again as u64 * 4);
-            self.swap.unit(t0, note.kind == KIND_UP, end / POINT + 1, again);
-        }
-    }
-
-    fn convert_codes(&mut self, f: &Frame<'_>, out: &mut Vec<Point>) {
         self.fixed = f.hdr.lag & LAG_FIXED != 0;
         let hole = self.seq.replace(f.hdr.seq).is_some_and(|s| f.hdr.seq != s.wrapping_add(1));
         if self.run != Some(f.hdr.run) || f.hdr.lost_gap > 0 || hole {
@@ -679,9 +642,6 @@ impl Pairer {
             if !off && f.hdr.relays & RISE_TIMED != 0 {
                 self.lowmid.start(t);
             }
-        }
-        if !self.plain && !f.notes.is_empty() {
-            self.told(f, from);
         }
         if Slot::of(&f.hdr).0 == 5 {
             self.order.clear();
@@ -796,17 +756,16 @@ impl Pairer {
             self.kick.current(t, 2, None);
             self.lowmid.current(t, 2, None);
             let amps = self.amps_of(range, code);
-            self.swap.current(t, range, amps, self.relays.is_some() && !self.unit, true);
+            self.swap.current(t, range, amps, self.relays.is_some(), true);
             return;
         }
         let raw = code.map(|c| (c * 2.5e6 / 65536.0 - 50_080.0) * 0.25e-3);
         self.low_now = raw.filter(|_| range == 0).map(|x| x * 1e-6);
-        // A unit that takes the changes off has the wave off too.
-        self.lift.current(t, range, raw.filter(|_| !self.unit).map(|x| x * if range == 0 { 1e-6 } else { 1e-4 }));
+        self.lift.current(t, range, raw.map(|x| x * if range == 0 { 1e-6 } else { 1e-4 }));
         self.kick.current(t, range, raw);
         self.lowmid.current(t, range, raw);
         let amps = self.amps_of(range, code);
-        self.swap.current(t, range, amps, self.relays.is_some() && !self.unit, false);
+        self.swap.current(t, range, amps, self.relays.is_some(), false);
         if ok {
             if let Some((from, r)) = self.newest.replace((t, range)).filter(|n| n.1 != range) {
                 if range < r {

@@ -13,7 +13,7 @@ fn main() {
             let codes: Vec<u16> = (0..f.hdr.count as usize).map(|i| { let c = f.code(i); let ch = f.flags[i] & 7; if ch > 1 { if ch == 2 { was = 2; } return c; } if ch != was { was = ch; n = 0; } n += 1; let k = n / per;
                 if on && c >= 107 && c < 60000 { if ch == 1 && ((10..40).contains(&k) || (200..300).contains(&k)) { return (c as u32 + km).min(65000) as u16; } if ch == 0 && (40..140).contains(&k) { return (c as u32 + kl).min(65000) as u16; } } c }).collect();
             let by: Vec<u8> = codes.iter().flat_map(|c| c.to_le_bytes()).collect(); marks.push((0, 0));
-            p.push_frame(&Frame { hdr: f.hdr, codes: &by, flags: f.flags, logic: f.logic, notes: f.notes }, &mut o); v.append(&mut o);
+            p.push_frame(&Frame { hdr: f.hdr, codes: &by, flags: f.flags, logic: f.logic }, &mut o); v.append(&mut o);
         } }
         p.flush(&mut o); v.append(&mut o); (v, marks)
     };
