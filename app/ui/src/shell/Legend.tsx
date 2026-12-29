@@ -1,7 +1,7 @@
 // The legend row's recording control and trace chips (BetterSPICE TraceChip: a click hides or shows, a right click opens
 // the trace menu), and the strip of the live history held.
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { link, nowS, readAvg, windowCols } from '@/state/stream';
+import { link, nowS, readAvg, shownCols, liveRate, liveAvg } from '@/state/stream';
 import { rec, recError, stopRecording } from '@/state/record';
 import { faultList, trips } from '@/state/unit';
 import { tracks, tracksOn, setTrack, logI, hold, win, liveJump, type TrackId } from '@/state/view';
@@ -83,9 +83,9 @@ export function LiveStrip() {
   useEffect(() => {
     const c = cv.current, t1 = nowS(); if (!c || !(t1 > 0)) return;
     // Lowest and highest are the same from longer rows: with eight to a column this read up to 150,000 of them twice a second.
-    const w = windowCols(0, t1, columns(c), undefined, false, 1), v = viewNow.live;
+    const w = shownCols(0, t1, columns(c), 1), v = viewNow.live;
     drawPlot(c, { t0: 0, t1, xlabels: false, sel: v ?? undefined, panes: [{ unit: 'A', log: true, ...logRange(w.amps), ticks: [], fmt: () => '', series: [{ c: css('--muted'), w: 1, cols: w.amps }] }] });
-  }, [n, size, jump, hold.value, win.value, fontTick.value, themeId.value]);
+  }, [n, size, jump, hold.value, win.value, fontTick.value, themeId.value, liveRate.value, liveAvg.value]);
   const go = (t: number) => {
     const now = nowS(), w = win.peek(), t1 = Math.max(Math.min(w, now), t + w / 2);
     if (t1 >= now) { hold.value = false; tick(x => x + 1); return; }

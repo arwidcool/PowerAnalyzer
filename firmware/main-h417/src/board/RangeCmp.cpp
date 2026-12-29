@@ -1184,6 +1184,9 @@ void softPair(const uint16_t *w, uint8_t half)
         if (!RangeTrip::forcedOrHigh()) {
             return;   /* tripped already: its interrupt comes next */
         }
+        if (b == 0u) {
+            return;   /* not filled yet. Taken for a sample under the limit it ended the recharge: the next one at 32 mA went to HIGH, 100 to 200 mA [V] 12-29 */
+        }
         /* While the output rises its own capacitor takes 12 to 36 mA: MID reads 58, the trip stands there (owner 12-26: no HIGH
          * for it). A load over the limit goes up as the rise is over. */
         if (!rising()) {

@@ -13,7 +13,8 @@ export type ToCore =
   /** Desktop: stream bytes the window pulled from Rust. */
   | { k: 'bytes'; id: number; b: Uint8Array }
   /** Points for the plot beside the history; rate 0: none. */
-  | { k: 'view'; v: number; rate: number; avg: number; /** Only the last `keep` seconds are ever in sight. 0: all of it. */ keep: number }
+  | { k: 'view'; v: number; rate: number; avg: number; /** Only the last `keep` seconds are ever in sight. 0: all of it. */ keep: number;
+    /** Seconds back the points are made from the raw samples held, where the history has none of this pick. */ back?: number }
   /** Send the raw bytes too, for a browser recording. */
   | { k: 'rec'; on: boolean }
   /** Logic line whose edges come with the rows, -1 none. */
@@ -39,7 +40,7 @@ export type ToCore =
   /** Row buffers to fill again. */
   | { k: 'back'; rows: Float64Array | null; vt: Float64Array | null; vy: Float32Array | null };
 
-export interface Batch { k: 'rows'; /** state/ownspan.ts */ own: Float64Array | null; /** state/relays.ts */ relays: Float64Array | null; id: number; n: number; rows: Float64Array; v: number; vn: number; /** Points were left out before these. */ vcut: boolean; vt: Float64Array | null; vy: Float32Array | null;
+export interface Batch { k: 'rows'; /** state/ownspan.ts */ own: Float64Array | null; /** state/relays.ts */ relays: Float64Array | null; id: number; n: number; rows: Float64Array; v: number; vn: number; /** Points were left out before these. */ vcut: boolean; /** The points of the raw samples held are still being made. */ vfill?: boolean; vt: Float64Array | null; vy: Float32Array | null;
   /** Samples lost since the batch before, seen at `t` seconds, and the reader's pauses since then. */
   loss: { t: number; n: number } | null; pauses: Pause[] | null;
   tot: Float64Array; cnt: Float64Array; unc: boolean; bytes: number;

@@ -163,6 +163,8 @@ pub struct Reducer {
     acc: Acc,
     /// Time of the newest point.
     last: Option<u64>,
+    /// Added to a point's time to place it on the blocks' grid: the offset of this reader's time from the plot's.
+    pub shift: u64,
 }
 
 #[derive(Default)]
@@ -210,10 +212,17 @@ impl Reducer {
     /// `rate`: output points per second, one of `crate::RATES`.
     pub fn new(rate: u32, mode: AvgMode) -> Self {
         let factor = (crate::SPS_CHANNEL / rate.max(1)).max(1);
-        Reducer { mode, factor, acc: Acc::default(), last: None }
+        Reducer { mode, factor, acc: Acc::default(), last: None, shift: 0 }
     }
 
+    /// Blocks lie on a fixed grid of the time: every reader of the same samples makes the same blocks, also after lost
+    /// samples and pauses, so a peak of a rate is the same wherever it is looked at.
     pub fn push(&mut self, p: &Point, out: &mut Vec<Block>) {
+        let f = self.factor as u64;
+        let at = p.t + self.shift;
+        if self.acc.n > 0 && at / f != (self.acc.t0 + self.shift) / f {
+            out.push(self.finish());
+        }
         let a = &mut self.acc;
         if a.n == 0 {
             *a = Acc { t0: p.t, pmin: f64::MAX, pmax: f64::MIN, amin: f64::MAX, amax: f64::MIN, vmin: f64::MAX, vmax: f64::MIN, ..Default::default() };
@@ -259,7 +268,8 @@ impl Reducer {
                 a.vmax = a.vmax.max(p.volts);
             }
         }
-        if a.n >= self.factor {
+        // The block's last sample: no wait for the next point.
+        if a.n >= self.factor || (f > 1 && at % f == f - 1) {
             out.push(self.finish());
         }
     }
@@ -463,6 +473,16 @@ mod tests {
         g.add_block(&out[0]);
         assert!(g.mean_watts().is_none());
         assert_eq!(g.gaps, 2);
+    }
+
+    #[test]
+    fn blocks_stay_on_the_grid_after_a_pause() {
+        let mut r = Reducer::new(100_000, AvgMode::Mean); // factor 4
+        let mut out = Vec::new();
+        for t in [0, 1, 6, 7, 8, 9, 10, 11] {
+            r.push(&pt(t, t as f64, true), &mut out);
+        }
+        assert_eq!(out.iter().map(|b| (b.t, b.n)).collect::<Vec<_>>(), [(0, 2), (6, 2), (8, 4)]);
     }
 
     #[test]

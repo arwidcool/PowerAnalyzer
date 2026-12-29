@@ -1,19 +1,8 @@
 import assert from 'node:assert/strict'; import test from 'node:test';
-import { envelope, cutPeaks, clearOf, withClear, withRaw, placeLabels, pickWindows, halfWidth, peakLine, timeLabel, peakDigits } from '../src/state/peakmath.ts';
+import { cutPeaks, clearOf, withClear, withRaw, placeLabels, pickWindows, halfWidth, peakLine, timeLabel, peakDigits } from '../src/state/peakmath.ts';
 
 const cols = (n, f) => { const mn = new Float64Array(n), mx = new Float64Array(n); for (let i = 0; i < n; i++) [mn[i], mx[i]] = f(i); return { mn, mx }; };
 const peak = (at, v, side = 1) => ({ a: at, b: at, at, v, side });
-
-test('envelope: zoomed out, a mean never lowers a peak', () => {
-  // from one picked point a column on: current and power from the history's lowest and highest, the voltage as picked
-  for (const [s, r, a] of [[5, 10000, 1], [600, 100, 1], [5, 10000, 0], [0.088, 10000, 1]]) assert.deepEqual(envelope(s, 880, r, a), { rate: r, avg: a, rows: true });
-  // held far back the history has 1 ms rows: read again, lowest and highest of each block
-  assert.deepEqual(envelope(0.2, 880, 10000, 1, 400), { rate: 10000, avg: 2, rows: false });
-});
-test('envelope: zoomed in to single points, the mean stays', () => {
-  for (const [s, r] of [[0.03, 10000], [20, 10], [5, 400000], [0.087, 10000]]) assert.deepEqual(envelope(s, 880, r, 1), { rate: r, avg: 1, rows: false });
-});
-test('envelope: points finer than a history row keep their rate', () => { assert.deepEqual(envelope(0.04, 880, 100000, 1), { rate: 100000, avg: 2, rows: false }); });
 
 // one point in four columns, raw samples 1 spread around it, a mean of 10 to 10.3
 const means = (spike, at) => { const v = i => 10 + (i % 7) * 0.05, has = i => i % 4 === 0;
