@@ -140,12 +140,13 @@ export interface Readout { volts: number; amps: number; watts: number; range: nu
   wattsMean: number;
   /** Largest power of any raw sample since its reset, `maxAt`. */
   wattsMax: number; maxAt: number; /** Finest range of the figures, and the range of the largest power. */ fine: number; maxRange: number }
-export interface Counters { frames: number; lost: number; drop: number; blank: number; resync: number; seqGap: number; bad: number; valid: number }
+/** `away`: seconds the unit was gone or restarting, in no other count. */
+export interface Counters { frames: number; lost: number; away: number; drop: number; blank: number; resync: number; seqGap: number; bad: number; valid: number }
 
 export const link = signal<Link | null>(null);
 export const linkError = signal<string | null>(null);
 export const readout = signal<Readout>({ volts: NaN, amps: NaN, watts: NaN, range: -1, coulombs: 0, joules: 0, meanQ: 0, gapPoints: 0, ampsMean: NaN, wattsMean: NaN, wattsMax: NaN, maxAt: 0, fine: -1, maxRange: -1 });
-export const counters = signal<Counters>({ frames: 0, lost: 0, drop: 0, blank: 0, resync: 0, seqGap: 0, bad: 0, valid: 0 });
+export const counters = signal<Counters>({ frames: 0, lost: 0, away: 0, drop: 0, blank: 0, resync: 0, seqGap: 0, bad: 0, valid: 0 });
 export const uncorrected = signal(true);
 /** Rows per second of the live history. Totals, statistics, pulses and the trigger always use these. */
 export const BASE_RATE = 10_000;
@@ -378,7 +379,7 @@ const RN = ['LOW', 'MID', 'HIGH'];
 
 /** Seconds kept by "Keep last", and the longest part one dock tab reads. */
 export const RAW_KEEP = 30;
-let tot: Float64Array = new Float64Array(16), cnt: Float64Array = new Float64Array(10), linkId = -1;
+let tot: Float64Array = new Float64Array(16), cnt: Float64Array = new Float64Array(11), linkId = -1;
 let bytesIn = 0, frames = 0, rateT = performance.now();
 
 let drawing = false;
@@ -529,7 +530,7 @@ function draw() {
   drawnAt = at;
   moveView();
   if (link.peek()) {
-    if (performance.now() - readAt >= 100) counters.value = { frames: cnt[0], bad: cnt[3], lost: cnt[4], resync: cnt[5], seqGap: cnt[6], valid: cnt[7], drop: cnt[8], blank: cnt[9] };
+    if (performance.now() - readAt >= 100) counters.value = { frames: cnt[0], bad: cnt[3], lost: cnt[4], away: cnt[10] ?? 0, resync: cnt[5], seqGap: cnt[6], valid: cnt[7], drop: cnt[8], blank: cnt[9] };
     // One reading every readAvg seconds, 30 a second on screen at most. Everything on screen changes with it, except the range: 10 a second.
     const every = Math.max(33, readAvg.peek() * 1000), isDue = at - readingAt >= every - 4 || !(shown.volts === shown.volts);
     if (isDue) {

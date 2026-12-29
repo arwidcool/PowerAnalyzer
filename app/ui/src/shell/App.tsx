@@ -484,8 +484,8 @@ function ZeroMark() {
 
 /** Lost: what the unit says about it, when it does. */
 const lossTip = () => {
-  const l = losses.value;
-  return l?.length ? `Samples lost since connecting. ${lossText(l.slice(0, 2))}.` : 'Samples lost on the way to the app.';
+  const l = losses.value, s = counters.value.away, away = s >= 0.05 ? ` Unit away for ${span(s)}, not counted.` : '';
+  return (l?.length ? `Samples lost since connecting. ${lossText(l.slice(0, 2))}.` : 'Samples lost on the way to the app.') + away;
 };
 function StatusBar() {
   const l = link.value, c = counters.value, r = readout.value;

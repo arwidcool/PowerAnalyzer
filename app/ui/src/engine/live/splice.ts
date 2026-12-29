@@ -19,8 +19,8 @@ export class Splice {
   private carry: Uint8Array | null = null;
   private run = -1; private ran = -1; private add = 0; private seq = -1;
   private us = 0; private at = 0; private owed = 0; private open = false; private fresh = false;
-  /** Joins made. */
-  joins = 0;
+  /** Joins made, and the slots of time between them: the unit restarted or was away. No sample of it was dropped on the way. */
+  joins = 0; away = 0; awayS = 0;
   /** Another connection: its first bytes start a frame. */
   link() { this.carry = null; if (this.run >= 0) this.fresh = this.open = true; }
   /** Takes the bytes as they come, gives back the whole frames in them. `now`: PC time, seconds. */
@@ -64,7 +64,7 @@ export class Splice {
         this.add += Math.ceil(more / TURN) * TURN;
       }
       v.setUint32(28, slots, true); v.setUint16(26, v.getUint16(26, true) & ~F_PREV_BAD, true);
-      this.open = false; this.joins++;
+      this.open = false; this.joins++; this.away += slots + more * FAR; this.awayS += this.owed;
     }
     if (n) this.owed = 0;
     this.seq = (seq + this.add) >>> 0; v.setUint32(12, this.seq, true);

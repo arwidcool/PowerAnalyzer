@@ -59,7 +59,7 @@ export class LiveCore {
   private rows: Float64Array[] = []; private vts: Float64Array[] = []; private vys: Float32Array[] = [];
   private buf = new Float64Array(ROW * 4096);
   private join = new Splice(); private of = '';
-  private lost = 0; private pauses: Pause[] = [];
+  private lost = 0; private rawLost = 0; private pauses: Pause[] = [];
   constructor(private post: (m: FromCore, transfer?: Transferable[]) => void) {
     reader.paused = p => this.pauses.push(p);
     (globalThis as { __paRaw?: unknown }).__paRaw = () => ({ ...this.raw.size, pool: [this.rows, this.vts, this.vys].map(q => [q.length, Math.round(q.reduce((n, x) => n + x.byteLength, 0) / 1e6)]), queue: this.queue.length, fresh: this.fresh.length }); // read by the page tests
@@ -212,9 +212,11 @@ export class LiveCore {
     this.rawEnd = end;
     this.trim();
     if (this.rec) for (const b of chunks) { const c = b.slice(); this.post({ k: 'raw', id: this.id, b: c }, [c.buffer]); }
-    const tot = new Float64Array(16), cnt = new Float64Array(10); p.totals(tot); p.counters(cnt);
+    const tot = new Float64Array(16), cnt = new Float64Array(11); p.totals(tot); p.counters(cnt.subarray(0, 10));
     const w = this.points(this.view, end * SPS), q = this.points(this.prev, end * SPS);
-    if (cnt[4] < this.lost) this.lost = 0; // counted from 0 again
+    // Lost is what was dropped on the way. The seconds a unit was away stand beside it, cnt[10]. The engine counts a frame later than its join.
+    if (cnt[4] < this.rawLost) this.lost = 0; // counted from 0 again
+    this.rawLost = cnt[4]; cnt[10] = this.join.awayS; cnt[4] = Math.max(this.lost, cnt[4] - this.join.away);
     const loss = cnt[4] > this.lost ? { t: end, n: cnt[4] - this.lost } : null, pauses = this.pauses.length ? this.pauses : null;
     this.lost = cnt[4]; this.pauses = [];
     const bytes = this.bytes; this.bytes = 0;
