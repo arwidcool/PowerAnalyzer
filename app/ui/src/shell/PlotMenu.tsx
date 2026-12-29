@@ -21,7 +21,9 @@ import { paintMarks } from './MarkLayer';
 import { KIND_NAME } from '@/state/gapkind';
 import { tabs, setView } from '@/state/capture';
 import { zoomBy } from './plotNav';
-import { extremes } from '@/state/extremes';
+import { liveAvg, liveRate } from '@/state/stream';
+import { ofRate } from '@/state/drawn';
+import { Avg } from '@/engine/types';
 
 /** Asked at the click: the live plot fills the same columns again. */
 type View = () => { t0: number; t1: number; w: ReturnType<typeof windowCols> } | null;
@@ -65,9 +67,11 @@ export function PlotMenu({ x, y, px, canvas, view: at, tab = 0, cursor }: { x: n
   const view = at();
   const tw = view && canvas ? (view.t1 - view.t0) / Math.max(1, canvas.clientWidth - L - R) : 0, hit = view ? selAt(tab, view.t0 + (px - L) * tw, 5 * tw) : null;
   const col = view && canvas ? Math.floor(px - L) : -1;
+  /** The plot is of means: said in the text and the file. */
+  const means = () => ofRate(liveRate.peek(), liveAvg.peek()) && liveAvg.peek() === Avg.Mean;
   const copy = () => {
     const view = at(); if (!view || col < 0) return;
-    const { w, real } = extremes(cap, view.t0, view.t1, view.w), f = (c: { mn: Float64Array; mx: Float64Array }, u: string) => (c.mn[col] === c.mn[col] ? `${c.mn[col]} to ${c.mx[col]} ${u}` : w.gaps[col] ? KIND_NAME[w.gaps[col]] : 'No data');
+    const { w } = view, real = !means(), f = (c: { mn: Float64Array; mx: Float64Array }, u: string) => (c.mn[col] === c.mn[col] ? `${c.mn[col]} to ${c.mx[col]} ${u}` : w.gaps[col] ? KIND_NAME[w.gaps[col]] : 'No data');
     const t = view.t0 + (px - L) / Math.max(1, (canvas!.clientWidth - L - R)) * (view.t1 - view.t0);
     void copyText(`t ${timeText(tab, t, x => `${x.toFixed(6)} s`, tw)}\tI ${f(w.amps, 'A')}\tV ${f(w.volts, 'V')}\tP ${f(w.watts, 'W')}${real ? '' : '\tmeans'}`).then(ok => ok && showToast('Values copied.', 1500, { kind: 'ok' }));
   };
@@ -94,7 +98,7 @@ export function PlotMenu({ x, y, px, canvas, view: at, tab = 0, cursor }: { x: n
   };
   const csv = async () => {
     const view = at(); if (!view) return;
-    const { w, real } = extremes(cap, view.t0, view.t1, view.w), mm = real ? '' : ' mean', n = w.amps.mn.length, dt = (view.t1 - view.t0) / n;
+    const { w } = view, real = !means(), mm = real ? '' : ' mean', n = w.amps.mn.length, dt = (view.t1 - view.t0) / n;
     try {
       const tc = csvTime(tab, view.t0), ml = marksOf(tab).filter(m => m.t >= view.t0 && m.t < view.t1), mc = ml.length ? markCells(ml) : null;
       const out = await textWriter(`${cap ? cap.name : 'live'}-${stamp()}.csv`, `${tc.head === 'Time s' ? 'Column start s' : 'Column start'},Current${mm} min A,Current${mm} max A,Voltage${mm} min V,Voltage${mm} max V,Power${mm} min W,Power${mm} max W,Range,Gap${mc ? ',Mark' : ''}\n`);

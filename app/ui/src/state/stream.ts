@@ -2,7 +2,6 @@
 // Data is used when it lands (owner 12-16): bytes go into the engine the moment the link hands them over, rows into
 // the ring the moment the core has them; the screen draws once per frame. Raw samples first: the engine sees every sample; the ring only holds
 // the reduced live view.
-import { envelope } from './peakmath';
 import { ZOOM_MIN } from './plotmath';
 import { Since, type SinceQ } from './since';
 import { silence } from '@/link/silence';
@@ -13,7 +12,7 @@ import { send as core, sinks, coreBins, coreSpan } from '@/engine/live/client';
 import { ZoomStore, type Ask } from './zoomstore';
 import { RAW_HOLD } from '@/engine/live/protocol';
 import { TAKEN } from '@/link/device';
-import { drawn, type Drawn } from './drawn';
+import { drawn, ofRate, type Drawn } from './drawn';
 import type { Batch } from '@/engine/live/protocol';
 import { openLink, type Link } from '@/link';
 import { desktopRecChunk } from '@/link/desktop';
@@ -184,6 +183,10 @@ let stopStream: (() => void) | null = null;
 const means = [-1, 0, 1, 2].map(k => (k < 0 ? new ViewPts(RING, SPS / BASE_RATE) : new ViewPts(levels[k].size, levels[k].per)));
 /** Points of the core. The set drawn before stays on screen until the first points of the new one are there. */
 let pts = new ViewPts(), before = new ViewPts(), waits = false, ptsRate = 0;
+/** Seconds back the core's points are made from the raw samples held, and the length of the view. */
+let back = 0, shownSpan = 0;
+/** Off and 100 kSPS are not in the history: their points come from the raw samples, as far back as the view is long. */
+const backFor = (span: number) => Math.max(32, 2 ** Math.ceil(Math.log2(span + 1)));
 /** `src`: -1 the live rows, 0 and up a level of the history, null the core. */
 let view: { id: number; src: number | null } | null = null, views = 0;
 /** One mean of the history as a point. A block that lost samples is the mean of the valid ones, its gap mark stays. */
@@ -198,41 +201,51 @@ function openView() {
   view = base ? null : { id, src };
   if (view && src === null) { if (!waits) { [pts, before] = [before, pts]; beforeRate = ptsRate; } pts.reset(); waits = true; ptsRate = r; }
   else { waits = false; before.reset(); pts.reset(); }
-  core({ k: 'view', v: id, rate: view && src === null ? r : 0, avg, keep: now.keep && now.keep + LATE });
+  back = view && src === null && ofRate(r, avg) ? backFor(shownSpan) : 0;
+  core({ k: 'view', v: id, rate: view && src === null ? r : 0, avg, keep: now.keep && now.keep + LATE, back });
 }
 /** New points at the chosen rate from the core. */
 function points(m: Batch) {
   if (!view || view.src !== null || !m.vt || !m.vy || m.v !== view.id) return;
   if (m.vcut) pts.reset(); // the history stands before a cut
-  if (m.vn) { waits = false; before.reset(); }
+  // Points of the same pick on screen stay until the new ones are all there.
+  if (m.vn && !(m.vfill && before.from < Infinity)) { waits = false; before.reset(); }
   const y = m.vy;
   for (let k = 0, o = 0; k < m.vn; k++, o += 7) {
     if (!y[o + 6]) pts.add(m.vt[k], y[o], y[o + 1], y[o + 2], y[o + 3], y[o + 4], y[o + 5]);
     else if (y[o + 6] === 3) pts.add(m.vt[k], NaN, NaN, y[o + 2], y[o + 3], NaN, NaN); // only the voltage
   }
 }
-/** The columns the live plot draws: the chosen points, before the first of them the history. The statistics always
- *  come from the history, which holds every sample. The result is used again two calls later. */
-const spare: (Window | undefined)[] = [undefined, undefined], rawCols: Cols[][] = [[], []]; let turn = 0;
-/** The columns before the points go over them, in arrays that are used again. */
-const before3 = (i: number, c: Cols): Cols => { const q = rawCols[turn][i]; if (q?.mn.length !== c.mn.length) return (rawCols[turn][i] = copyCols(c)); q.mn.set(c.mn); q.mx.set(c.mx); return q; };
+/** The columns the live plot draws. A rate under 400 kSPS with Mean or Off draws the samples of that rate and nothing else
+ *  (owner 12-29: no peak higher than its highest sample, the same at every zoom). Min/max and 400 kSPS draw the raw
+ *  extremes: the history, and the finer points over it. The statistics always come from the history, which holds every
+ *  sample. The result is used again two calls later. */
+const spare: (Window | undefined)[] = [undefined, undefined]; let turn = 0;
 export function plotCols(t0: number, t1: number, n: number, still = false, stats = true): Window {
-  const e = envelope(t1 - t0, n, liveRate.peek(), liveAvg.peek(), histStep(t0 * SPS));
-  const w = movedCols(t0, t1, n, spare[turn ^= 1], stats), d = drawn(t1 - t0, n, e.rate, e.avg);
+  const rate0 = liveRate.peek(), avg0 = liveAvg.peek(), picked = ofRate(rate0, avg0);
+  shownSpan = t1 - t0;
+  const w = movedCols(t0, t1, n, spare[turn ^= 1], stats), d = drawn(t1 - t0, n, rate0, avg0);
   // A view that stands still is read by itself (zoomIn): the points that follow the stream stay as they are for it.
   const own = still && d.raw;
-  if (!own && (d.rate !== now.rate || d.avg !== now.avg || d.keep > now.keep)) { now = d; openView(); }
-  spare[turn] = w; w.before = undefined;
+  if (!own && (d.rate !== now.rate || d.avg !== now.avg || d.keep > now.keep || (back > 0 && t1 - t0 + 1 > back && !still))) { now = d; openView(); }
+  spare[turn] = w;
+  const a = t0 * SPS, step = put(w, t0, t1, n, own, still, picked);
+  zoomIn(t0, t1, n, w, still, d, step);
+  return w;
+}
+/** The points over the history's columns, or in their place. Returns the samples between the points drawn at t0. */
+function put(w: Window, t0: number, t1: number, n: number, own: boolean, still: boolean, picked: boolean): number {
   const src = view?.src ?? null, p = !view ? null : src !== null ? (own ? null : means[src + 1]) : waits ? before : pts;
   const a = t0 * SPS, rate = src !== null ? now.rate : waits ? beforeRate : ptsRate, step = p ? p.step(a, SPS / rate) : Infinity;
-  // Where means are drawn, the raw columns are kept: peaks are read there. `e.rows`: current and power stay those.
-  const mean = !d.raw && d.avg !== Avg.MinMax, same = mean && e.rows && !still;
-  const raw = mean ? { amps: same ? w.amps : before3(0, w.amps), volts: before3(1, w.volts), watts: same ? w.watts : before3(2, w.watts) } : undefined;
+  if (picked) for (const c of [w.amps, w.volts, w.watts]) { c.mn.fill(NaN); c.mx.fill(NaN); }
   // Points that follow the stream are gone sooner than the history: then that is finer.
-  if (p && (src !== null || !still || step < histStep(a))) p.draw(t0, t1, n, e.rows ? null : w.amps, w.volts, e.rows ? null : w.watts, waits, now.raw ? 0 : SPS / rate, w.gaps);
-  zoomIn(t0, t1, n, w, still, d, src !== null ? step : Math.min(step, histStep(a)));
-  if (raw && e.rows && !same) for (const k of ['amps', 'watts'] as const) { w[k].mn.set(raw[k].mn); w[k].mx.set(raw[k].mx); raw[k] = w[k]; }
-  w.raw = raw;
+  if (p && (picked || src !== null || !still || step < histStep(a))) p.draw(t0, t1, n, w.amps, w.volts, w.watts, waits, now.raw ? 0 : SPS / rate, w.gaps);
+  return src !== null || picked ? step : Math.min(step, histStep(a));
+}
+/** The lowest and highest the plot draws of t0 to t1: what the strip, the scale, the peaks and the references read. */
+export function shownCols(t0: number, t1: number, n: number, least = 8): Window {
+  const w = windowCols(t0, t1, n, undefined, false, least);
+  if (ofRate(liveRate.peek(), liveAvg.peek())) put(w, t0, t1, n, false, false, true);
   return w;
 }
 
@@ -289,6 +302,7 @@ function zoomIn(t0: number, t1: number, n: number, w: Window, still: boolean, d:
     if (q) read(q, false);
     if (store.isGone(v) && step > SPS / d.rate) gone = step;
   } else if (z.layer && z.layer.bins.from > t0) gone = histStep(a);
+  if (!isFinite(gone)) gone = histStep(a);
   if (coarse.peek() !== gone) coarse.value = gone;
   const q = pointer === null || !d.raw ? null : store.around(linkId, pointer, nowS());
   if (q) read(q, true);
@@ -569,8 +583,6 @@ export const bufferFill = () => ring.count / RING;
 
 export interface Window {
   amps: Cols; volts: Cols; watts: Cols; range: Int8Array; gaps: Uint8Array; /** state/lay.ts */ before?: [number, number];
-  /** The lowest and highest raw sample of each column, where a trace above shows means. The same columns where it does not. */
-  raw?: { amps: Cols; volts: Cols; watts: Cols };
   /** `dur`: seconds covered by valid samples and the unit's short pauses, so charge and energy never use time that
    *  holds no data. */
   /** Each [mean, min, max] over the raw samples behind the rows: means are sum(row mean * valid count) / sum(valid
@@ -579,7 +591,6 @@ export interface Window {
   stats: { a: [number, number, number]; v: [number, number, number]; p: [number, number, number]; dur: number; n: number; gaps: number; lost: number; skipped: number; unmeasured: number; q: number; e: number; /** Finest range a current in it was measured in, -1 none. */ fine: number };
 }
 
-const copyCols = (c: Cols): Cols => ({ mn: c.mn.slice(), mx: c.mx.slice() });
 const newCols = (n: number): Cols => ({ mn: new Float64Array(n).fill(NaN), mx: new Float64Array(n).fill(NaN), av: new Float64Array(n) });
 /** Samples in each column, for its mean. */
 let colN = new Float64Array(0);

@@ -179,6 +179,13 @@ impl Processor {
         }
     }
 
+    /// This reader's time 0 is sample `offset` of the plot: the live blocks then lie on the plot's grid, so every reader makes
+    /// the same ones.
+    #[wasm_bindgen(js_name = setGrid)]
+    pub fn set_grid(&mut self, offset: f64) {
+        self.live.shift = offset.round().rem_euclid(self.live.factor as f64) as u64;
+    }
+
     /// The end of the data: the points that waited for a frame after them, and the last block of rows.
     pub fn finish(&mut self) {
         self.pts.clear();

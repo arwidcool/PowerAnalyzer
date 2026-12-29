@@ -5,7 +5,9 @@ import { signal, computed, effect } from '@preact/signals';
 import type { Series } from '@/shell/plot';
 import { css, logRange } from '@/shell/plot';
 import { tabs, activeTab, type Tab } from './capture';
-import { events, frameTick, windowCols } from './stream';
+import { events, frameTick, windowCols, shownCols, liveRate, liveAvg } from './stream';
+import { pickedCols } from './recview';
+import { rawRev } from './rawzoom';
 import { hold } from './view';
 import { viewNow, viewOf, tabName, ovPick } from './sel';
 import type { ColsOut } from './pyramid';
@@ -106,10 +108,10 @@ export function refsFor(main: number, t0: number, t1: number, n: number): RefDra
   const out: RefDraw[] = [];
   for (const r of refList.value) {
     if (!r.on || r.tab === main) continue;
-    const [a, b] = under(r, main, t0, t1), cap = tabOf(r.tab)?.cap, key = `${a}|${b}|${n}|${cap?.n}`, k = kept.get(r.tab);
+    const [a, b] = under(r, main, t0, t1), cap = tabOf(r.tab)?.cap, key = `${a}|${b}|${n}|${cap?.n}|${liveRate.value}|${liveAvg.value}|${rawRev.value}`, k = kept.get(r.tab);
     // Live moves on under the same times: read each time
     if (cap && k && k.cap === cap && k.key === key) { k.d.r = r; out.push(k.d); continue; }
-    const w = cap ? cap.cols(a, b, n) : windowCols(a, b, n);
+    const w = cap ? pickedCols(tabOf(r.tab)!, a, b, n) : shownCols(a, b, n);
     const d: RefDraw = { r, w, ext: { amps: extent(w, 'amps'), volts: extent(w, 'volts'), watts: extent(w, 'watts') }, log: logRange(w.amps) };
     if (cap) kept.set(r.tab, { cap, key, d });
     out.push(d);
