@@ -26,6 +26,7 @@ const ALONE: usize = 56;
 const UNDER_LONG: usize = 102;
 /// MID runs out at its lower end while the loop swings back, for at least so many readings, and reads again somewhere in here, 0.25 us.
 const OUT: u32 = 16;
+const SURE_BACK: u32 = 3;
 const AGAIN: std::ops::Range<u64> = 320..2700;
 /// Points of the swing from there on. Its first `EDGE`, 0.25 us, is the edge itself: MID is on its way up from below the range and tells
 /// nothing, the line over it ends behind it.
@@ -191,6 +192,9 @@ const STEP_VOLTS: [f64; 8] = [1.0, 2.0, 3.3, 5.0, 8.0, 10.0, 12.0, 14.8];
 const STEP_LOW: f64 = 201.0;
 const STEP_FROM: std::ops::Range<f64> = 140.0..230.0;
 const STEP_LEAST: f64 = 0.9;
+const STEP_CALM: f64 = 15.0;
+/// OUT+ at the change over the start of the move, V, with what the ADC adds.
+const STEP_SMALL: std::ops::Range<f64> = -1e-3..0.02;
 const LOADED: std::ops::Range<f64> = 3.0..5.5;
 /// The change comes within so many points of the mark: 5 ms. OUT+ comes up by this share of `UP`: what the ADC adds to it in LOW hides up to half.
 const STEP_SOON: u64 = 2000;
@@ -324,6 +328,11 @@ struct Change {
 
 #[derive(Default)]
 pub struct Swap {
+    /// The return as a small step has it, readings at the end before it, and off it since.
+    sure_back: Option<u64>,
+    came_back: u64,
+    far: u32,
+    off_end: u32,
     /// The newest samples of LOW and MID, A.
     low: VecDeque<(u64, f64)>,
     mid: VecDeque<(u64, f64)>,
@@ -468,9 +477,23 @@ impl Swap {
     pub fn reading(&mut self, at: u64, range: u8, end: bool) {
         if self.last.replace(range) != Some(range) {
             (self.first, self.back, self.out) = (at, None, 0);
+            (self.sure_back, self.far, self.off_end) = (None, 0, 0);
         }
         if range != 1 {
             return;
+        }
+        // The same for a small step, but a return is one only with `SURE_BACK` readings off the end in a row: single ones flicker over it up to 19 us before.
+        if end {
+            self.far = if self.off_end >= SURE_BACK { 1 } else { self.far + 1 };
+            self.off_end = 0;
+        } else {
+            if self.off_end == 0 {
+                self.came_back = at;
+            }
+            self.off_end += 1;
+            if self.off_end == SURE_BACK && self.far >= OUT {
+                self.sure_back = Some(self.came_back);
+            }
         }
         if end {
             self.out += 1;
@@ -521,8 +544,12 @@ impl Swap {
         let back = self.back;
         if let Some(c) = self.list.last_mut().filter(|c| c.up && range == 1) {
             // In a small step the first time stays, a second one has its own row.
-            if c.step && c.again.is_some() {
-                c.second = back.filter(|b| Some(*b) > c.again && AGAIN.contains(&b.saturating_sub(c.began))).or(c.second);
+            if c.step {
+                let back = self.sure_back.filter(|b| AGAIN.contains(&b.saturating_sub(c.began)));
+                match c.again {
+                    None => c.again = back,
+                    Some(a) => c.second = back.filter(|b| *b > a).or(c.second),
+                }
                 return self.keep(t, range, x);
             }
             let again = if c.tail { TAIL_AGAIN } else { AGAIN };
@@ -566,7 +593,10 @@ impl Swap {
         let mut all: Vec<f64> = self.low.iter().map(|l| l.1 * 1e6).collect();
         all.sort_by(f64::total_cmp);
         let level = all.get(all.len() / 2).copied().unwrap_or(c.amps);
-        let step = c.up && STEP_FROM.contains(&level) && self.start.is_some_and(|s| s <= c.t0 && c.t0 - s < STEP_SOON);
+        // It creeps up to its trip, 1 or 2 uA a point: a load that goes off passes it.
+        let calm = all.iter().filter(|x| (*x - level).abs() < STEP_CALM).count() + 2 >= all.len();
+        let small = STEP_SMALL.contains(&(c.volts - self.from));
+        let step = c.up && calm && small && STEP_FROM.contains(&level) && self.start.is_some_and(|s| s <= c.t0 && c.t0 - s < STEP_SOON);
         let soon = c.up && FROM_LOW_TAIL.contains(&c.amps) && self.start.is_some_and(|s| s <= c.t0 + 12 && c.t0.saturating_sub(s) < STEP_SOON);
         if soon {
             let (n, v) = place(&STEP_VOLTS, c.volts);
@@ -955,6 +985,20 @@ mod tests {
                 let found = edge_time(&parts, 2000, |us| step_back(&c, false, us));
                 assert!((found - late).abs() < 0.11, "{late} us late, {load} uA: {found}");
             }
+        }
+    }
+
+    /// A single reading over the end ahead of the return is not the return: 11 and 19 us before it, as recorded.
+    #[test]
+    fn a_flicker_at_the_end_is_not_the_return() {
+        for before in [None, Some(11), Some(19)] {
+            let mut s = Swap::default();
+            let from = 4000;
+            for us in 0..400u64 {
+                let end = (75..300).contains(&us) && before.is_none_or(|b| us != 300 - b);
+                s.reading(from + us * 4, 1, end);
+            }
+            assert_eq!(s.sure_back, Some(from + 300 * 4), "{before:?}");
         }
     }
 }
