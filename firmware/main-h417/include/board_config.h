@@ -1597,7 +1597,7 @@
 #define CFG_UI_STEP_LOST_MS         100u  /* no 1 ms steps for this long: a gap in the line */
 #define CFG_UI_STEP_OFF_MS          300u  /* ... and for this long: the line is drawn from the readings */
 #define CFG_UI_TREND_SLOW_N         240u  /* 2.5 s readings kept: the 10 min graph */
-#define CFG_UI_I_SPAN_NA             50u  /* least height of the current axis, never finer lines than 10 nA (owner 12-22) */
+#define CFG_UI_I_SPAN_NA             25u  /* least height of the current axis, never finer lines than 5 nA (owner 12-30) */
 #define CFG_UI_LOG_N                 60u  /* events */
 /* The knob (12-27). The panel sends one event a detent; how much a fast turn counts is decided on the display side, for
  * numbers and long lists only. A repeat comes 400 ms after the push went down, then every 50 ms. */

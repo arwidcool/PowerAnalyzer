@@ -6,8 +6,8 @@ export type YMode = 'fit' | 'fixed' | 'max';
 export type Range = [number, number];
 export interface YTrack { mode: YMode; lo: number | null; hi: number | null }
 
-/** Closest current scale (owner 12-22): 10 nA per division, 5 divisions, and no log axis below 10 nA. Under it there is only noise. */
-export const I_DIV = 1e-8, I_SPAN = 5 * I_DIV;
+/** Closest current scale (owner 12-30): 5 nA per division, 5 divisions, and no log axis below 5 nA. Under it there is only noise. */
+export const I_DIV = 5e-9, I_SPAN = 5 * I_DIV;
 export function atLeast([lo, hi]: Range, log: boolean): Range {
   if (log) return [Math.max(lo, I_DIV), Math.max(hi, 10 * I_DIV)];
   const add = (I_SPAN - (hi - lo)) / 2;
@@ -36,8 +36,8 @@ export function checkLimits(lo: number, hi: number, log: boolean, current = fals
   if (log && hi <= 0) return { err: 'A log axis needs limits above 0.', at: 'both' };
   if (log && lo <= 0) return { err: 'A log axis needs a low above 0.', at: 'lo' };
   if (lo >= hi) return { err: 'Low must be below high.', at: 'both' };
-  if (current && log && lo < I_DIV * 0.999) return { err: 'Lowest is 10 nA.', at: 'lo' };
-  if (current && !log && hi - lo < I_SPAN * 0.999) return { err: 'Limits need 50 nA between them.', at: 'both' };
+  if (current && log && lo < I_DIV * 0.999) return { err: 'Lowest is 5 nA.', at: 'lo' };
+  if (current && !log && hi - lo < I_SPAN * 0.999) return { err: 'Limits need 25 nA between them.', at: 'both' };
   if (hi - lo < 1e-9 * Math.max(Math.abs(lo), Math.abs(hi))) return { err: 'Limits are too close.', at: 'both' };
   return { lo, hi };
 }

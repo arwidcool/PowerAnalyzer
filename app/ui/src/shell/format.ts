@@ -9,15 +9,16 @@ export function eng(v: number, u: string, d = 4, range = -1): string {
 /** "-0.0" is 0.0. */
 const noMinus = (n: string) => (n[0] === '-' && !/[1-9]/.test(n) ? n.slice(1) : n);
 /** A current or power as the unit's display writes it (firmware display/PanelText.cpp ranged(); owner 12-25: both show the same, 10 a
- *  second). LOW: 10 nA steps, nA under 1 µA, else µA. MID: 0.1 µA steps, µA under 1 mA, else mA with 4 decimals. HIGH: 10 µA steps, µA
- *  under 1 mA, else mA with 2. From 1 A on A with 4. A power: 1 µW in MID, 10 µW in HIGH. `to`: the unit picked in Settings, with the
+ *  second). LOW: 5 nA steps (owner 12-30), nA under 1 µA, else µA. MID: 0.1 µA steps, µA under 1 mA, else mA with 4 decimals. HIGH: 10 µA steps, µA
+ *  under 1 mA, else mA with 2. From 1 A on A with 4. With a minus at most five digits. A power: 1 µW in MID, 10 µW in HIGH. `to`: the unit picked in Settings, with the
  *  same last digit. Null for a power in LOW and when the range is not known. Only how it is written: nothing calculated goes through here. */
-const LAST: Record<string, number[]> = { A: [-8, -7, -5], W: [-6, -6, -5] };
+const LAST: Record<string, number[]> = { A: [-9, -7, -5], W: [-6, -6, -5] };
 export function rangeParts(v: number, u: string, range: number, to = ''): [string, string] | null {
   if (!(range >= 0 && range <= 2) || (u !== 'A' && u !== 'W') || (range === 0 && u === 'W') || !isFinite(v)) return null;
-  const at = (last: number) => Math.round(+(Math.abs(v) * 10 ** -last).toPrecision(14));
+  // -9 is LOW under 1 mA: whole nA, to the nearest 5
+  const at = (last: number) => { const s = last === -9 ? 5 : 1; return s * Math.round(+(Math.abs(v) * 10 ** -last / s).toPrecision(14)); };
   let last = LAST[u][range];
-  if (!range && at(last) >= 1e5) last = -6;
+  if (!range && (at(last) >= 1e6 || (v < 0 && at(-8) >= 1e5))) last = -6; // 1 mA
   const under = (e: number) => at(last) < 10 ** (e - last);
   if (!under(0)) last = -4;
   if (v < 0 && at(last) >= 1e5) last++; // room for the minus: five digits
@@ -37,14 +38,18 @@ export function engParts(v: number, u: string, d = 4): [string, string] {
   return [noMinus(x.toFixed(dig)), `${p}${u}`];
 }
 
-/** Last digit of a current (owner 12-22): 10 nA for means shorter than 1 s, 1 nA from 1 s. Below that it is noise. Exports keep every digit. */
-export const currentStep = (secs: number) => (secs >= 0.999 ? 1e-9 : 1e-8);
-export function ampParts(v: number, secs: number, d = 3): [string, string] {
+/** Last digit of a current (owner 12-30): 5 nA in LOW for means shorter than 1 s, 10 nA with MID or HIGH fixed (`range` 1, 2), 1 nA from 1 s.
+ *  Below that it is noise. Exports keep every digit. */
+export const currentStep = (secs: number, range = -1) => (secs >= 0.999 ? 1e-9 : range > 0 ? 1e-8 : 5e-9);
+export function ampParts(v: number, secs: number, d = 3, range = -1): [string, string] {
   if (!isFinite(v)) return ['-', ''];
-  const st = currentStep(secs), q = Math.round(v / st) * st;
+  const st = currentStep(secs, range), q = Math.round(v / st) * st;
   if (Math.abs(q) < st / 2) return ['0', 'nA'];
-  const [n, p] = engParts(q, 'A', d), max = Math.max(0, Math.round(Math.log10({ A: 1, mA: 1e-3, 'µA': 1e-6, nA: 1e-9 }[p]! / st)));
-  return [(n.split('.')[1] ?? '').length > max ? Number(n).toFixed(max) : n, p];
+  const [n, p] = engParts(q, 'A', d), max = Math.max(0, Math.ceil(Math.log10({ A: 1, mA: 1e-3, 'µA': 1e-6, nA: 1e-9 }[p]! / st) - 1e-9));
+  const has = (n.split('.')[1] ?? '').length;
+  // fewer places than the step needs: rounded once, from the value itself
+  const once = has < max ? engParts(v, 'A', d) : null;
+  return once?.[1] === p ? once : [has > max ? Number(n).toFixed(max) : n, p];
 }
 /** The same figure in a unit that does not change ("mA"), or the best one when `to` is empty. It keeps the last digit
  *  the best unit would show: 4.21 µA is 0.00421 mA, never a rounded 0. */
@@ -53,10 +58,11 @@ export function partsIn(v: number, u: string, to: string, d = 4, secs?: number):
   if (!to || !p || p === to) return [n, p];
   if (n === '0') return [n, to];
   const e = (x: string) => ({ m: -3, 'µ': -6, n: -9 }[x.slice(0, -1)] ?? 0), dec = e(to) - e(p) + (n.split('.')[1] ?? '').length;
-  const q = secs === undefined ? v : Math.round(v / currentStep(secs)) * currentStep(secs);
+  // a current: on the step where that is shown, else rounded once
+  const q = secs === undefined || 10 ** (e(to) - Math.max(0, dec)) > 1.5 * currentStep(secs) ? v : Math.round(v / currentStep(secs)) * currentStep(secs);
   return [(q * 10 ** -e(to)).toFixed(Math.max(0, dec)), to];
 }
-export const ampText = (v: number, secs: number, d = 3) => ampParts(v, secs, d).join(' ').trim();
+export const ampText = (v: number, secs: number, d = 3, range = -1) => ampParts(v, secs, d, range).join(' ').trim();
 
 export const fmtT = (t: number) => (Math.abs(t) < 1e-3 ? `${(t * 1e6).toFixed(0)} µs` : Math.abs(t) < 1 ? `${+(t * 1e3).toFixed(1)} ms` : `${+t.toFixed(3)} s`);
 

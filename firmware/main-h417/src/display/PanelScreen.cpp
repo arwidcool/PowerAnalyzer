@@ -2109,7 +2109,7 @@ PA_COLD_SEC Val value(uint8_t q, int64_t nano, uint8_t digits = 4u)
         return PanelText::ranged(nano, s_set.range & 3u, kU[q]);
     }
     if (q == PanelData::kI) {
-        return digits >= 4u ? PanelText::reading(nano) : PanelText::current(nano, digits);   /* beside a lane or a cursor: three figures */
+        return digits >= 4u ? PanelText::reading(nano) : PanelText::current(nano, digits, (s_set.range & 3u) <= 1u);   /* beside a lane or a cursor: three figures */
     }
     return q == PanelData::kV && nano >= 999500000 ? PanelText::volt((uint64_t)nano) : PanelText::eng(nano, digits, kU[q]);
 }
@@ -2753,7 +2753,7 @@ PA_COLD_SEC Axis axis(uint8_t q, int x0, int x1, int y0, int y1, uint8_t rowsN)
         s_new->b[c] = hi > s_new->b[c] ? hi : s_new->b[c];
     }
     /* least height of the axis, least grid step, and the ends (state/plotmath.ts NO_DATA, AXIS_ENDS) */
-    static const int64_t kLeast[] = {CFG_UI_I_SPAN_NA, 20000000, 1000}, kStepMin[] = {10, 1000000, 100};
+    static const int64_t kLeast[] = {CFG_UI_I_SPAN_NA, 20000000, 1000}, kStepMin[] = {5, 1000000, 100};
     static const int64_t kEndLo[] = {-20000000, -500000000, -300000000}, kEndHi[] = {5000000000ll, 20000000000ll, 75000000000ll};
     static const int64_t kNoneHi[] = {3000000000ll, 16000000000ll, 45000000000ll};
     int64_t dLo = 0, dHi = kNoneHi[q];
@@ -3246,7 +3246,9 @@ PA_COLD_SEC void graph1()
             } else if (strcmp(hi.s, lo.s) == 0) {
                 putR(376, 33, hi.s);
             } else {
-                (void)named(named(376, "High", hi.s, z19), "Low", lo.s, z19);   /* at 23 px the two ran into the title */
+                const Val  l   = value(q, at.lo, 3u);   /* "-9.995 uA" twice: one unit, or Low runs into the title */
+                const bool one = width(hi.s, z19) + width(lo.s, z19) > 145 && value(q, at.hi, 3u).u == l.u;
+                (void)named(named(376, "High", hi.s, z19), "Low", one ? l.v.s : lo.s, z19);   /* at 23 px the two ran into the title */
             }
         }
     }

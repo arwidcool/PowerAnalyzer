@@ -3,7 +3,7 @@ import { signal } from '@preact/signals';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { saveBytes } from '@/link/desktop';
 import { themeId, showToast } from '@/state/ui';
-import { faultLive } from '@/state/unit';
+import { faultLive, rangeKept } from '@/state/unit';
 import { setSweep, startSweep, stopSweep, sweep, sweepLimits, sweepSet, sweepWhy, type Sweep } from '@/state/sweep';
 import { checkSweep, sweepCsv, sweepVolts, ticks, type Point } from '@/state/sweepmath';
 import { ampText, eng, engParts, numIn, span } from './format';
@@ -67,7 +67,7 @@ function Plot({ w, log }: { w: Sweep | null; log: boolean }) {
     let best: Point | null = null, d = 900;
     if (hov) for (const p of pts) { const e = (X(p.v) - hov.x) ** 2 + (Y(p.i) - hov.y) ** 2; if (e < d) { d = e; best = p; } }
     if (best) { g.strokeStyle = css('--text'); g.lineWidth = 1.5; g.beginPath(); g.arc(X(best.v), Y(best.i), 5, 0, 7); g.stroke(); }
-    setTip(best ? `${volt(best.v)}: ${ampText(best.i, 0, 4)}` : '');
+    setTip(best ? `${volt(best.v)}: ${ampText(best.i, 0, 4, rangeKept.value)}` : '');
   }, [w, log, hov, size, sweepSet.value, themeId.value, fontTick.value]);
   return <div class="plot swplot" onPointerMove={e => { const r = e.currentTarget.getBoundingClientRect(); setHov({ x: e.clientX - r.left, y: e.clientY - r.top }); }} onPointerLeave={() => setHov(null)}>
     <canvas ref={cv} data-testid="sweep"></canvas>{tip && <span class="tip" style="position:absolute;right:28px;top:16px;font-weight:600">{tip}</span>}</div>;
@@ -88,7 +88,7 @@ export function SweepCenter() {
         <Plot w={w} log={logI.value} />
         <div class="seqtable" ref={body}>
           <table class="meas"><tbody><tr><th>Point</th><th>Set</th><th>Voltage</th><th>Current</th><th>Lowest</th><th>Highest</th><th>Lost</th><th></th></tr>
-            {pts.map((p, k) => <tr key={k}><td>{k + 1}</td><td class="mut">{p.set.toFixed(3)} V</td><td>{volt(p.v)}</td><td>{ampText(p.i, 0, 4)}</td><td>{ampText(p.lo, 0, 4)}</td><td>{ampText(p.hi, 0, 4)}</td><td class={p.lost ? 'warn' : 'mut'}>{p.lost}</td><td class="mut">{p.held ? 'At limit' : p.back ? 'Back' : ''}</td></tr>)}
+            {pts.map((p, k) => <tr key={k}><td>{k + 1}</td><td class="mut">{p.set.toFixed(3)} V</td><td>{volt(p.v)}</td><td>{ampText(p.i, 0, 4, rangeKept.value)}</td><td>{ampText(p.lo, 0, 4, rangeKept.value)}</td><td>{ampText(p.hi, 0, 4, rangeKept.value)}</td><td class={p.lost ? 'warn' : 'mut'}>{p.lost}</td><td class="mut">{p.held ? 'At limit' : p.back ? 'Back' : ''}</td></tr>)}
           </tbody></table>
           {!pts.length && <div class="mut" style="padding:10px 0;font-size:12px">{on ? 'Measuring.' : 'No points yet.'}</div>}
         </div>
