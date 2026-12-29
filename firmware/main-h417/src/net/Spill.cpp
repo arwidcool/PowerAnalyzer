@@ -335,7 +335,7 @@ bool take(Net::Slot s)
     return newFill();
 }
 
-bool brief() { return s_tail - s_head < 4u; }
+bool brief() { return s_tail - s_head < 2u; }
 
 uint32_t room(uint32_t need)
 {

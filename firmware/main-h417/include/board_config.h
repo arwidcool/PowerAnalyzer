@@ -1509,7 +1509,7 @@
 #define CFG_WEB_IO_RING_MS         2000u  /* an upload keeps the clip ring this long after its last append */
 #define CFG_SPILL_CHUNK           22528u  /* net/Spill, the stream's waiting line: 44 blocks, one card transfer */
 #define CFG_SPILL_BUFS                8u  /* in the clip ring before CFG_NET_LOAN: 176 KB, 120 ms */
-#define CFG_SPILL_LOW                 5u  /* so many free or fewer: the newest full one goes to the card */
+#define CFG_SPILL_LOW                 6u  /* so many free or fewer: the newest full one goes to the card */
 #define CFG_SPILL_PAUSE_US         8000u  /* a transfer this long is the card's own pause (up to 81 ms [V]), one takes 4 */
 #define CFG_SPILL_RECORD           8192u  /* a frame at its longest, with room */
 #define CFG_SPILL_SECTORS          8096u  /* at the end of the card, 4 MB: 184 chunks, 2.3 s packed. Small: the card has 125 MB (owner 12-28) */
