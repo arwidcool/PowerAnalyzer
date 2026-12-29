@@ -70,7 +70,7 @@ function SaveProject() {
           <div class="arc-kv wide">
             <span>Name</span><b><span class="fld" style="width:100%"><input value={name} onInput={e => setName((e.target as HTMLInputElement).value)} /></span></b>
             <span>Folder</span><b><span class="fld" style="width:100%"><input readOnly value={dir ? dir.name : ''} placeholder="Asked in the save dialog" /></span>
-              {!dir && !hint && <div class="arc-sub">{CLOUD_TEXT}</div>}</b>
+              {!dir && !hint && <div class="arc-sub">Save to a local drive.</div>}</b>
             <span>Holds</span><b>{h.text}</b>
             <span>Size</span><b>{fmtBytes(h.bytes)}</b>
           </div>

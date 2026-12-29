@@ -163,8 +163,9 @@ export function registerCoreCommands() {
     V(5, { id: 'view.track.relays', sub: 'Tracks', label: 'Relays', checked: () => relaysOn.value, run: () => setRelays(!relaysOn.value) }),
     V(5, { id: 'view.track.logic', sub: 'Tracks', label: 'Logic', checked: () => busOn.value, run: () => (busOn.value = !busOn.value) }),
     V(5, { id: 'view.track.gaps', sub: 'Tracks', label: 'Not measured', checked: () => gapsOn.value, run: () => setGaps(!gapsOn.value) }),
-    V(5, { id: 'view.track.D', sub: 'Tracks', label: 'Logic', checked: () => shown('dock') && dock.value === 'Logic',
-      run: () => { if (shown('dock') && dock.value === 'Logic') place('dock', 'rail'); else { place('dock', 'dock'); showDock('Logic'); } } }),
+    // no menu row: View > Tracks has Logic for the track, Tools > Logic opens the panel
+    { id: 'view.track.D', label: 'Logic panel', checked: () => shown('dock') && dock.value === 'Logic',
+      run: () => { if (shown('dock') && dock.value === 'Logic') place('dock', 'rail'); else { place('dock', 'dock'); showDock('Logic'); } } },
     V(5, { id: 'view.notices', label: 'Notices', hotkey: 'Ctrl+I', checked: () => noticesOpen.value, run: toggleNotices, priority: true }),
     V(5, { id: 'view.plotOut', label: 'Graph in own window', checked: () => !!outs.value.plot, run: () => togglePart('plot') }),
     V(5, { id: 'view.barOut', label: 'Controls in own window', checked: () => !!outs.value.bar, run: () => togglePart('bar') }),

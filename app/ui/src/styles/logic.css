@@ -58,7 +58,7 @@
 .lgent .w { grid-column: 3; }
 .lgent .x.one:not(.open) { white-space: pre; overflow: hidden; text-overflow: ellipsis; }
 .lgent i { font-style: normal; color: var(--muted); margin-right: 10px; }
-.lgc { display: inline-block; margin: 0 2px; padding: 0 2px; border: 1px solid var(--rule); border-radius: 2px; font-weight: 500; font-size: 10px; line-height: 13px; color: var(--muted); }
+b.lgc { display: inline-block; margin: 0 2px; padding: 0 2px; border: 1px solid var(--rule); border-radius: 2px; font-weight: 500; font-size: 10px; line-height: 13px; color: var(--muted); }
 .lgent.sent .d { color: var(--accent-text); } .lgent.got .d { color: var(--ok); } .lgent.err .d, .lgent.err .t, .lgent.err .x, .lgent.err .w, .lgent.err i { color: var(--danger); }
 /* The divider between Text and Hex: the pane handle (.rsz), with a line at rest. */
 .rsz.lgsplit { z-index: 2; left: calc(14px + var(--t) + var(--w) + var(--g) * 2.5 + (100% - 28px - var(--t) - var(--w) - var(--g) * 3) * var(--s) - 3.5px); }

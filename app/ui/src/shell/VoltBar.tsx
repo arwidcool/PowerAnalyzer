@@ -4,8 +4,7 @@ import { voltParts } from './livevolt';
 import { useEffect } from 'preact/hooks';
 import { readout, link, readAvg, sinceNow, resetSince, resetTop, SPS, type windowCols } from '@/state/stream';
 import type { SinceFig, SinceQ } from '@/state/since';
-import { ResetBtn, canReset, sinceText } from './ResetBtn';
-import { activeTab } from '@/state/capture';
+import { ResetBtn, canReset, recordingOpen, sinceText } from './ResetBtn';
 import { unit, battery, seqLive, ext, locked } from '@/state/unit';
 import { seqPlace } from '@/state/seqrun';
 import { proposal, setValue, openSet, setWin, running, text, vText, type Tab } from '@/state/volt';
@@ -83,7 +82,7 @@ export function MeanRow({ k, u, d }: { k: SinceQ; u: Quantity; d: number }) {
   return (
     <span class="pmm"><span class="a">{fig('avg', 'average', 'Avg', f(g.avg, d, g.n / SPS, u === 'V' ? undefined : g.fine), g.avgAt)}</span>
       <span>{fig('min', 'min', 'Min', f(g.lo, d - 1, 0), g.loAt)}</span><span>{fig('max', 'max', 'Max', f(g.hi, d - 1, 0), g.hiAt)}</span>
-      {one > 0 && activeTab.value === 0 && <small class="msince">{sinceText(one)}</small>}
+      {one > 0 && !recordingOpen() && <small class="msince">{sinceText(one)}</small>}
       <ResetBtn tip={`Reset ${k === 'v' ? 'voltage' : k === 'a' ? 'current' : 'power'}`} run={() => { resetSince(k, 'all'); if (k === 'p') resetTop(); }} /></span>
   );
 }

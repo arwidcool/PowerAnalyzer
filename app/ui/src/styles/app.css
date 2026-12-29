@@ -117,7 +117,7 @@ html, body, #app { height: 100%; margin: 0; }
 
 /* Document tabs */
 .doctabs { height: 38px; display: flex; align-items: stretch; border-bottom: 1px solid var(--rule); flex: none; }
-.doctab { display: flex; align-items: center; gap: 10px; padding: 0 16px; font-weight: 600; color: var(--muted); border-right: 1px solid var(--rule); }
+.doctab { display: flex; align-items: center; gap: 10px; padding: 0 16px; font-weight: 600; color: var(--muted); border-right: 1px solid var(--rule); white-space: nowrap; }
 .doctab.on { color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); }
 .doctab .x { color: var(--faint); font-weight: 400; }
 .doctabs .tright { margin-left: auto; display: flex; align-items: center; gap: 4px; padding-right: 8px; }
@@ -258,7 +258,7 @@ table.meas .sw { display: inline-block; width: 10px; height: 2px; vertical-align
 .sgrp:first-child { padding-top: 4px; }
 .srow .val { font-weight: 600; font-variant-numeric: tabular-nums; }
 .mono { font-family: var(--font-mono, 'JetBrains Mono', monospace); }
-.hwdock { flex: 1; display: grid; grid-template-columns: 1fr 300px; min-height: 0; }
+.hwdock { flex: 1; display: grid; grid-template-columns: 1fr 300px; min-height: 0; overflow: auto; }
 .hwgrid { display: grid; grid-template-columns: repeat(4, 1fr); grid-auto-rows: 30px; padding: 10px 18px; column-gap: 18px; }
 .hwb { display: grid; grid-template-columns: 10px 22px 1fr auto; align-items: center; gap: 6px; border-bottom: 1px solid var(--rule); font-size: 12px; font-weight: 500; }
 .hwb .n { color: var(--faint); font-variant-numeric: tabular-nums; }
@@ -549,6 +549,9 @@ textarea.rp-text { font-family: 'JetBrains Mono', monospace; font-size: 11px; co
 .seltbl .nm { display: flex; align-items: center; gap: 0; }
 .seltbl .nm span { overflow: hidden; text-overflow: ellipsis; max-width: 100px; }
 .seltbl i.sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 8px; flex: none; }
+/* The selections table keeps its rows. A figure that does not fit is reached by scrolling. */
+.selscroll { overflow-x: auto; scrollbar-width: thin; flex: none; container-type: inline-size; }
+@container (max-width: 380px) { .selscroll .seltbl { font-size: 11px; } .selscroll .seltbl th { letter-spacing: .02em; font-size: 9px; } .selscroll .seltbl th, .selscroll .seltbl td { padding-left: 4px; } .selscroll .seltbl i.sw { width: 7px; height: 7px; margin-right: 4px; } .selscroll .seltbl .selx { padding-left: 2px; } }
 /* The recordings table in a narrow panel: the name has its own line, the figures wrap under their headings. */
 .recbox { container-type: inline-size; }
 @container (max-width: 420px) {
@@ -565,7 +568,7 @@ input.rn { width: 90px; height: 20px; background: var(--ground); border: 1px sol
 .reccap { font-size: 12px; color: var(--muted); margin: -4px 0 10px; }
 .selbtns { display: flex; gap: 8px; margin-top: 12px; position: relative; }
 .colwrap { position: relative; }
-.colpick { position: absolute; left: 0; top: 34px; z-index: 30; min-width: 170px; background: var(--surface); border: 1px solid var(--rule); border-radius: 4px; box-shadow: 0 12px 30px rgba(0, 0, 0, .5); padding: 6px 0 8px; }
+.colpick { position: fixed; max-height: 80vh; overflow: auto; z-index: 30; min-width: 170px; background: var(--surface); border: 1px solid var(--rule); border-radius: 4px; box-shadow: 0 12px 30px rgba(0, 0, 0, .5); padding: 6px 0 8px; }
 .colpick .btn2 { margin: 6px 12px 0; }
 .chk { display: flex; align-items: center; gap: 10px; height: 28px; padding: 0 14px; font-size: 12px; cursor: pointer; }
 .chk input { position: absolute; opacity: 0; pointer-events: none; }

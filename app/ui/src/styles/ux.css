@@ -45,3 +45,8 @@
 .dock.rail.b .rt { white-space: nowrap; } .dock.rail.b .dkb { flex: none; }
 /* The reset arrow of Power stays whole. */
 @media (min-width: 1701px) { .ibar .rd-p .pmm { gap: 6px; } }
+/* Rails that do not fit scroll, and stand closer in a low window. */
+.side.rail, .lib.rail { overflow: hidden auto; scrollbar-width: thin; } .dock.rail.b { overflow: auto hidden; scrollbar-width: thin; }
+@media (max-height: 800px) { .lib.rail .rt, .side.rail .rt { padding: 7px 0; } }
+/* No room for the unit name beside the menus: the status bar says the link. */
+@media (max-width: 900px) { html:not(.ph) .app .menu .fname { visibility: hidden; flex: 1; min-width: 0; padding: 0; } }

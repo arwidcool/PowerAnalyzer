@@ -53,7 +53,6 @@
 {"id":"view.track.own","label":"Internal capacitor","hotkey":"","menu":"View/Tracks/Internal capacitor"},
 {"id":"view.track.relays","label":"Relays","hotkey":"","menu":"View/Tracks/Relays"},
 {"id":"view.track.gaps","label":"Not measured","hotkey":"","menu":"View/Tracks/Not measured"},
-{"id":"view.track.D","label":"Logic","hotkey":"","menu":"View/Tracks/Logic"},
 {"id":"view.notices","label":"Notices","hotkey":"Ctrl+I","menu":"View/Notices"},
 {"id":"view.plotOut","label":"Graph in own window","hotkey":"","menu":"View/Graph in own window"},
 {"id":"view.barOut","label":"Controls in own window","hotkey":"","menu":"View/Controls in own window"},
@@ -131,5 +130,6 @@
 {"id":"unit.outputOn","label":"Output on","hotkey":"","menu":""},
 {"id":"unit.clearFault","label":"Clear fault","hotkey":"","menu":""},
 {"id":"cap.keep","label":"Keep last 30 s","hotkey":"","menu":""},
+{"id":"view.track.D","label":"Logic panel","hotkey":"","menu":""},
 {"id":"esc","label":"Close menu or dialog","hotkey":"Esc","menu":""},
 {"id":"menu.f10","label":"Open the menu bar","hotkey":"F10","menu":""}]
