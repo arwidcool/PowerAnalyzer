@@ -5,6 +5,7 @@
 #include "board/Acq.h"
 #include "board/DigMath.h"
 #include "board/Logic.h"
+#include "board/RangeCmp.h"
 #include "board/UsbPd.h"
 #include "pa_cold.h"
 #include "system/Arduino_h417.h"
@@ -511,6 +512,7 @@ PA_COLD Res mode(Bus b)
     s_bus = Bus::Off;
     active();
     if (b == Bus::Off) {
+        RangeCmp::dataLook(true);
         return {0, nullptr};
     }
     Logic::listen(LogicTap::Bus::Off);
@@ -632,6 +634,7 @@ PA_COLD Res start(const void *who, Do what, uint8_t addr, const uint8_t *tx, uin
     if (nw != 0u) {
         memcpy(Logic::buffer(), tx, nw);
     }
+    RangeCmp::dataOn();   /* before the first clock */
     s_who  = who;
     s_do   = what;
     s_job  = Job::Runs;
@@ -701,6 +704,7 @@ PA_COLD Res uartSend(const uint8_t *d, uint16_t n)
         return {kWait, nullptr};
     }
     memcpy(s_tx, d, n);
+    RangeCmp::dataOn();   /* before the first bit */
     Dma2::go(kA, s_tx, n);
     markNew();
     return {0, nullptr};
@@ -761,6 +765,10 @@ PA_COLD void off()
 /* What there is to do, the work itself in flash */
 PA_COLD_SEC static void work()
 {
+    if (s_bus == Bus::Uart ? Dma2::ch(kA)->CNTR != 0u : s_job == Job::Runs) {
+        RangeCmp::dataOn();   /* a long one: 264 bytes are 0.9 s at 3100 baud */
+    }
+    RangeCmp::dataLook(false);
     if (s_bus == Bus::Uart) {
         uartStep();
     } else if (s_job == Job::Runs) {
