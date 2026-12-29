@@ -1,5 +1,5 @@
 //! Every change LOW to MID where MID runs into its lower end: what the normal view draws against the load's level, inside the first 3 us of MID's return, against what is drawn 3 to 10 us behind it, and outside them.
-//! vhold <record>..: s, OUT+, LOW uA, us from the change to the return, `late` when the unit sampled LOW on for over 50 us, level, then lowest@us highest@us from the return on, uA.
+//! vhold <record>..: s, OUT+, LOW uA, us from the change to the return, `late` when the unit sampled LOW on for over 50 us, level, then lowest@us highest@us from the return on, uA; next: 3 (FROM) to 15 us behind it.
 use pa_dsp::{pair::pause_before, Pairer, Point};
 use pa_proto::{Channel, Decoder, SampleState};
 struct Change { t0: u64, back: Option<u64>, volts: f64, low: f64, late: bool, until: u64 }
@@ -44,6 +44,7 @@ fn changes(d: &[u8]) -> (Vec<Change>, u64) {
     (v, first.unwrap_or(0))
 }
 fn main() {
+    let from: u64 = std::env::var("FROM").map_or(12, |x| x.parse::<u64>().unwrap() * 4);
     for n in std::env::args().skip(1) {
         let d = std::fs::read(&n).unwrap();
         let (v, first) = changes(&d);
@@ -66,7 +67,9 @@ fn main() {
                         (if y < z.0 { y } else { z.0 }, if y < z.0 { us } else { z.1 }, if y > z.2 { y } else { z.2 }, if y > z.2 { us } else { z.3 })
                     });
                     let (i, x) = (e(true), e(false));
-                    println!("{} {:.4} {:.2} {:.0} {:.0} {} {level:.0} in {:.0}@{:.1} {:+.0}@{:.1} out {:.0}@{:.1} {:+.0}@{:.1}", &n.rsplit('/').next().unwrap().trim_end_matches(".bin"), (c.t0 - first) as f64 / 4e6, c.volts, c.low, (a - c.t0) as f64 / 4.0, if c.late { "late" } else { "-" }, i.0, i.1, i.2, i.3, x.0, x.1, x.2, x.3);
+                    // Right behind them: 3 to 15 us, against the same as inside.
+                    let n3 = q.iter().filter(near).filter(|x| x.t * 10 >= a + from && x.t * 10 < a + 60).map(|x| x.amps * 1e6 - behind).fold((f64::MAX, f64::MIN), |z, y| (z.0.min(y), z.1.max(y)));
+                    println!("{} {:.4} {:.2} {:.0} {:.0} {} {level:.0} in {:.0}@{:.1} {:+.0}@{:.1} out {:.0}@{:.1} {:+.0}@{:.1} next {:.0} {:+.0} of {behind:.0}", &n.rsplit('/').next().unwrap().trim_end_matches(".bin"), (c.t0 - first) as f64 / 4e6, c.volts, c.low, (a - c.t0) as f64 / 4.0, if c.late { "late" } else { "-" }, i.0, i.1, i.2, i.3, x.0, x.1, x.2, x.3, n3.0, n3.1);
                 }
                 k += 1;
                 let next = v.get(k).map_or(u64::MAX, |c| c.t0);
