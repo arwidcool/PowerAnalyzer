@@ -76,7 +76,7 @@ pub fn echo(code: f64, v: f64) -> f64 {
 }
 
 /// A step up of the set voltage, LOW: how OUT+ goes on beside what the loop makes of the current, 1/ms by ms from the unit's mark, in times
-/// the size of the step. 10 and 20 mV. From 5 steps, the same on 6 others. A step down has none: without a load the regulator runs dry in it.
+/// the size of the step. 10 and 20 mV. From 5 steps, the same on 4 others. A step down has none: without a load the regulator runs dry in it.
 #[rustfmt::skip]
 const STEP_AT: [f64; 36] = [0.0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.2, 1.4, 1.6, 1.8, 2.0, 2.2, 2.4, 2.7, 3.0, 3.5, 4.0, 4.5, 5.0, 6.0, 7.0, 8.0, 10.0, 12.0, 15.0, 20.0, 30.0];
 #[rustfmt::skip]
