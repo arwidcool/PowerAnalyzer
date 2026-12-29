@@ -304,7 +304,9 @@ bool streamFrame(Services::Stream &st, Net::Slot slot)
      * little waits there: plain is 3 times as long, its RAM then holds less than the card's longest pause. Not at all lost 4 to 5 frames in
      * every start from 10 V up [V] 12-29 */
     const uint32_t plainB = kPlainB + st.linesB;
-    const bool plain = st.pack && v.dma - st.cur >= CFG_ETH_BEHIND_FRAMES && (s_sp ? Spill::brief() && txRoom(slot, plainB) >= plainB : txRoom(slot, 0u) >= 2u * plainB);
+    const uint32_t behind = v.dma - st.cur;
+    const bool plain = st.pack && behind >= CFG_ETH_BEHIND_FRAMES &&
+                       (s_sp ? (Spill::brief() || behind >= CFG_ETH_LAST_FRAMES) && txRoom(slot, plainB) >= plainB : txRoom(slot, 0u) >= 2u * plainB);
     const uint32_t i = st.cur & kMask, seq = st.seq, gap = st.lostGap, msgUs = st.msgUs;   /* frames never wrap the ring (Usb.cpp checks it) */
     const uint8_t inMsg = st.inMsg;
     txOpen();

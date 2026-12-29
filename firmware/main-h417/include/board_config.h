@@ -1483,6 +1483,7 @@
 #define CFG_ETH_STREAM_PASS           2u  /* frames copied per task() pass at most */
 #define CFG_ETH_BEHIND_FRAMES      5120u  /* samples measured and not sent yet, from here on the unit is behind: in order a frame goes after 3 to 5 ms (Services::pump). Then
                                            * packed frames go plain, no time for packing: a rise took 6.6 ms a pass for 4.1 ms of samples */
+#define CFG_ETH_LAST_FRAMES        9216u  /* from here on the next frame is lost within two passes: plain, however much waits in the line [V] 12-29 */
 #define CFG_ETH_STREAM_CATCH          5u  /* ... and as many of those per pass at most */
 #define CFG_SCPI_LINE               576u  /* one command line: DIG:I2C:WRRD? with 264 bytes in hex */
 #define CFG_SCPI_OUT               1024u  /* one answer, every error text included */
