@@ -181,12 +181,13 @@ let stopStream: (() => void) | null = null;
 /** The means of the live rows (-1) and of the levels 0 to 2, kept all the time: a picked rate shows its own means as
  *  far back as the history goes, never coarser ones. */
 const means = [-1, 0, 1, 2].map(k => (k < 0 ? new ViewPts(RING, SPS / BASE_RATE) : new ViewPts(levels[k].size, levels[k].per)));
-/** Points of the core. The set drawn before stays on screen until the first points of the new one are there. */
+/** Points of the core. What was drawn before stays on screen until the new ones have caught up with the stream: they are made from
+ *  old to new, so the right end was empty for seconds and the auto scale ran to 3 A (owner 12-29). */
 let pts = new ViewPts(), before = new ViewPts(), waits = false, ptsRate = 0;
 /** Seconds back the core's points are made from the raw samples held, and the length of the view. */
 let back = 0, shownSpan = 0;
 /** Off and 100 kSPS are not in the history: their points come from the raw samples, as far back as the view is long. */
-const backFor = (span: number) => Math.max(32, 2 ** Math.ceil(Math.log2(span + 1)));
+const backFor = (span: number) => Math.max(8, 2 ** Math.ceil(Math.log2(span + 1)));
 /** `src`: -1 the live rows, 0 and up a level of the history, null the core. */
 let view: { id: number; src: number | null } | null = null, views = 0;
 /** One mean of the history as a point. A block that lost samples is the mean of the valid ones, its gap mark stays. */
@@ -210,8 +211,7 @@ export function drawAgain() { store.clear(); exact.clear(); waiting.length = 0; 
 function points(m: Batch) {
   if (!view || view.src !== null || !m.vt || !m.vy || m.v !== view.id) return;
   if (m.vcut) pts.reset(); // the history stands before a cut
-  // Points of the same pick on screen stay until the new ones are all there.
-  if (m.vn && !(m.vfill && before.from < Infinity)) { waits = false; before.reset(); }
+  if (m.vn && !m.vfill) { waits = false; before.reset(); }
   const y = m.vy;
   for (let k = 0, o = 0; k < m.vn; k++, o += 7) {
     if (!y[o + 6]) pts.add(m.vt[k], y[o], y[o + 1], y[o + 2], y[o + 3], y[o + 4], y[o + 5]);
@@ -236,18 +236,20 @@ export function plotCols(t0: number, t1: number, n: number, still = false, stats
   return w;
 }
 /** The points over the history's columns, or in their place. Returns the samples between the points drawn at t0. */
-function put(w: Window, t0: number, t1: number, n: number, own: boolean, still: boolean, picked: boolean): number {
+function put(w: Window, t0: number, t1: number, n: number, own: boolean, still: boolean, picked: boolean, beside = false): number {
   const src = view?.src ?? null, p = !view ? null : src !== null ? (own ? null : means[src + 1]) : waits ? before : pts;
   const a = t0 * SPS, rate = src !== null ? now.rate : waits ? beforeRate : ptsRate, step = p ? p.step(a, SPS / rate) : Infinity;
   if (picked) for (const c of [w.amps, w.volts, w.watts]) { c.mn.fill(NaN); c.mx.fill(NaN); }
+  // Where the core has no points of the rate, or not yet: the 10 kSPS means the history holds, never nothing.
+  if (picked && src === null) means[0].draw(t0, t1, n, w.amps, w.volts, w.watts, false, SPS / BASE_RATE, w.gaps, beside);
   // Points that follow the stream are gone sooner than the history: then that is finer.
-  if (p && (picked || src !== null || !still || step < histStep(a))) p.draw(t0, t1, n, w.amps, w.volts, w.watts, waits, now.raw ? 0 : SPS / rate, w.gaps);
+  if (p && (picked || src !== null || !still || step < histStep(a))) p.draw(t0, t1, n, w.amps, w.volts, w.watts, waits, now.raw ? 0 : SPS / rate, w.gaps, beside);
   return src !== null || picked ? step : Math.min(step, histStep(a));
 }
 /** The lowest and highest the plot draws of t0 to t1: what the strip, the scale, the peaks and the references read. */
 export function shownCols(t0: number, t1: number, n: number, least = 8): Window {
   const w = windowCols(t0, t1, n, undefined, false, least);
-  if (ofRate(liveRate.peek(), liveAvg.peek())) put(w, t0, t1, n, false, false, true);
+  if (ofRate(liveRate.peek(), liveAvg.peek())) put(w, t0, t1, n, false, false, true, true);
   return w;
 }
 
