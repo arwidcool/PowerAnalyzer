@@ -39,6 +39,7 @@ struct Source {
     uint8_t *(*loan)(bool use);
     uint8_t (*logic)(uint32_t run, uint32_t first, const uint32_t *&d);   /* the lines that are real, 0 = none, packed: LogicTap::bytes(); or null */
     uint32_t (*moves)(uint32_t first);   /* bits 15:0 StreamCorr::Starts, 31:16 RelayLog, for the frame from first on; or null */
+    int32_t (*taken)(uint32_t first, uint32_t done, uint8_t *b);   /* board/CapTake.h list(); or null */
     Spill::Io spill;           /* where the stream waits; all null = nowhere */
 };
 

@@ -8,6 +8,7 @@
 #include <string.h>
 
 #include "board/Usb.h"   /* Usb::Hdr: one frame format for both cables */
+#include "board/CapList.h"
 #include "board/LogicTap.h"
 #include "board_config.h"
 #include "net/CardOps.h"
@@ -36,13 +37,18 @@ static_assert(CFG_ETH_STREAM_TX >= 2u * (kFrameB + kLogicB) && (CFG_ETH_STREAM_T
 static_assert(CFG_WEB_WS_TX >= 2u * (kFrameB + kLogicB + 4u) && (CFG_WEB_WS_TX & (CFG_WEB_WS_TX - 1u)) == 0u, "WebSocket stream ring");
 static_assert(CFG_ETH_FRESH_FRAMES + kF < kN, "freshness window");
 constexpr uint32_t kPackHdr  = CFG_ETH_STREAM_HDR + 4u;   /* packed frames: with the start of a move behind the ends */
-constexpr uint32_t kPackWorst = kPackHdr + 4u + Pack::worst(kF, kLogicB);
+#if CFG_DEV_CORR
+constexpr uint32_t kTakenB = CapList::kMost;   /* behind the moves: what the unit takes off */
+#else
+constexpr uint32_t kTakenB = 0u;
+#endif
+constexpr uint32_t kPackWorst = kPackHdr + kTakenB + 4u + Pack::worst(kF, kLogicB);
 static_assert(kPackWorst <= CFG_WEB_WS_TX, "a packed frame fits the ring");
 static_assert(kPackWorst + 4u <= CFG_SPILL_RECORD, "and a record of the waiting line");
 static_assert(kFrameB + kLogicB < 65536u, "one PAS1 frame is one WebSocket message with a 16-bit length");
 static_assert((CFG_ETH_TCP_BUF & (CFG_ETH_TCP_BUF - 1u)) == 0u, "power of 2");
 
-constexpr uint32_t kPlainB   = kPackHdr + 4u + kF * 3u;   /* the same frame not packed, as the page unpacks it: the header with the moves stays */
+constexpr uint32_t kPlainB   = kPackHdr + kTakenB + 4u + kF * 3u;   /* the same frame not packed, as the page unpacks it: the header with the moves stays */
 static_assert(CFG_ETH_BEHIND_FRAMES + CFG_ETH_FRESH_FRAMES + 2u * kF < kN, "behind comes before lost");
 
 constexpr uint32_t kPackMore = 512u;   /* room beyond the last packed frame's size: the next is seldom longer by more [M: 45 records] */
@@ -113,11 +119,11 @@ void txPatch(Net::Slot slot, uint32_t back, const void *d, uint32_t n)
     }
 }
 
-void header(Services::Stream &st, Net::Slot slot, const Services::View &v, uint32_t first, uint32_t count, const int32_t *corr = nullptr, bool move = false, uint8_t marks = 0u, const StreamCorr::Ends &ends = {}, uint8_t lines = 0u, bool plain = false)
+void header(Services::Stream &st, Net::Slot slot, const Services::View &v, uint32_t first, uint32_t count, const int32_t *corr = nullptr, bool move = false, uint8_t marks = 0u, const StreamCorr::Ends &ends = {}, uint8_t lines = 0u, bool plain = false, const uint8_t *taken = nullptr, uint32_t takenB = 0u)
 {
     const bool     moved  = st.pack && count != 0u;   /* the start of a move behind the ends */
     const bool     packed = moved && !plain;
-    const uint32_t hdrB   = moved ? kPackHdr : CFG_ETH_STREAM_HDR;
+    const uint32_t hdrB   = moved ? kPackHdr + takenB : CFG_ETH_STREAM_HDR;
     Usb::Hdr h{};
     h.magic      = packed ? Pack::kMagic : CFG_USB_MAGIC;
     h.proto      = CFG_USB_PROTO;
@@ -152,6 +158,9 @@ void header(Services::Stream &st, Net::Slot slot, const Services::View &v, uint3
     if (moved) {
         const uint32_t moves = s_src.moves != nullptr ? s_src.moves(first) : 0u;
         (void)tx(slot, &moves, sizeof(moves));
+        if (takenB != 0u) {
+            (void)tx(slot, taken, takenB);
+        }
     }
 }
 
@@ -195,7 +204,7 @@ struct PackOut {
 };
 
 /* Codes, marks and lines behind the header just written, then the sizes in it. false = no room */
-bool packFrame(Services::Stream &st, Net::Slot slot, uint32_t i, const uint32_t *logic, uint8_t lines, uint32_t &bytes)
+bool packFrame(Services::Stream &st, Net::Slot slot, uint32_t i, const uint32_t *logic, uint8_t lines, uint32_t hdrB, uint32_t &bytes)
 {
     PackOut o{slot, 0u, true};
     Pack::codes(s_src.codes + i, s_src.flags + i, kF, o);
@@ -210,13 +219,13 @@ bool packFrame(Services::Stream &st, Net::Slot slot, uint32_t i, const uint32_t 
         Pack::words(part, k * 2u, 1u, last, o);
         last = part[31];
     }
-    const uint32_t frameB = kPackHdr + o.n, wsB = st.ws ? 4u : 0u;
-    bytes = o.n + kPackHdr + wsB;
+    const uint32_t frameB = hdrB + o.n, wsB = st.ws ? 4u : 0u;
+    bytes = frameB + wsB;
     if (!o.ok) {
         st.needB = kPackWorst;
         return false;
     }
-    const uint32_t flagsOff = kPackHdr + codesB;
+    const uint32_t flagsOff = hdrB + codesB;
     txPatch(slot, frameB - offsetof(Usb::Hdr, frameBytes), &frameB, 4u);
     txPatch(slot, frameB - offsetof(Usb::Hdr, flagsOff), &flagsOff, 4u);
     if (st.ws) {
@@ -292,6 +301,20 @@ bool streamFrame(Services::Stream &st, Net::Slot slot)
     if (got == StreamCorr::Got::Wait) {
         return false;   /* the capacitor model's step over its end comes within 1 ms */
     }
+    uint32_t takenB = 0u;
+#if CFG_DEV_CORR
+    static uint8_t s_list[CapList::kMost];
+    if (st.pack && s_src.taken != nullptr) {
+        const int32_t n = s_src.taken(st.cur, v.done, s_list);
+        if (n < 0) {
+            st.ref = ref;
+            return false;   /* it needs the frame behind this one */
+        }
+        takenB = (uint32_t)n;
+    }
+#else
+    constexpr const uint8_t *s_list = nullptr;
+#endif
     const uint32_t *logic = nullptr;
     const uint8_t  lines = s_src.logic ? s_src.logic(v.run, st.cur, logic) : (uint8_t)0u;
     st.linesB            = lines ? kLogicB : 0u;
@@ -304,10 +327,10 @@ bool streamFrame(Services::Stream &st, Net::Slot slot)
     const uint32_t i = st.cur & kMask, seq = st.seq, gap = st.lostGap, msgUs = st.msgUs;   /* frames never wrap the ring (Usb.cpp checks it) */
     const uint8_t inMsg = st.inMsg;
     txOpen();
-    header(st, slot, v, st.cur, kF, got != StreamCorr::Got::No ? corr : nullptr, got == StreamCorr::Got::Move, marks, ends, lines, plain);
-    uint32_t bytes = (plain ? kPackHdr + kF * 3u : kFrameB) + st.linesB + wsB;
+    header(st, slot, v, st.cur, kF, got != StreamCorr::Got::No ? corr : nullptr, got == StreamCorr::Got::Move, marks, ends, lines, plain, s_list, takenB);
+    uint32_t bytes = (plain ? kPackHdr + takenB + kF * 3u : kFrameB) + st.linesB + wsB;
     if (st.pack && !plain) {
-        if (!packFrame(st, slot, i, logic, lines, bytes)) {   /* as if never tried: again when there is room for the longest */
+        if (!packFrame(st, slot, i, logic, lines, kPackHdr + takenB, bytes)) {   /* as if never tried: again when there is room for the longest */
             txBack(slot, bytes);
             st.seq     = seq;
             st.lostGap = gap;

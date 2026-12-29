@@ -112,6 +112,8 @@ cl %CF% /O2 test\capread_test.cpp /Fe:%OUT%\capread_test.exe || exit /b 1
 %OUT%\capread_test.exe || exit /b 1
 cl %CF% /O2 test\streamcorr_test.cpp /Fe:%OUT%\streamcorr_test.exe || exit /b 1
 %OUT%\streamcorr_test.exe || exit /b 1
+cl %CF% /O2 test\capcurrent_test.cpp /Fe:%OUT%\capcurrent_test.exe || exit /b 1
+%OUT%\capcurrent_test.exe || exit /b 1
 cl %CF% /O2 test\disturb_test.cpp /Fe:%OUT%\disturb_test.exe || exit /b 1
 %OUT%\disturb_test.exe || exit /b 1
 cl %CF% /O2 test\logictap_test.cpp /Fe:%OUT%\logictap_test.exe || exit /b 1

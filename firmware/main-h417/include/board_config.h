@@ -1302,6 +1302,11 @@
 #define CFG_ZSWEEP_ISET_UA       100000u
 #define CFG_ZSWEEP_AGAIN_MS     1800000u   /* older than 30 min: again once the output is off */
 #define CFG_ZSWEEP_SECOND_MS     120000u   /* the first one after a start: again after 2 min, the capacitor's past was not known (26.367) */
+/* 1: the unit works out what its capacitor takes for every sample and sends it beside the codes (board/CapTake). 0 until there is room: it
+ * takes 11 KB of V5F flash, 9 KB of ITCM, 5.7 KB of DTCM and more time than there is: REPORT-devcorr.md */
+#ifndef CFG_DEV_CORR
+#define CFG_DEV_CORR                  0
+#endif
 #define CFG_CAP_STEP_US            1000u  /* capacitor model step: the fastest branch takes 20 ms */
 #define CFG_CAP_EDGE_US           40000u  /* readings this long and longer take OUT+ at both ends from 4 ms on each side: 20 nA of its noise in 0.1 s otherwise */
 #define CFG_CAP_CMD_US          1000000u  /* this long after a setpoint move a step may be the charge of the 47 uF */
@@ -1463,7 +1468,8 @@
 #define CFG_WEB_WS_GROUP              5u  /* /ws/stream5: frames in one message. Each leaves at once as a piece of it (RFC 6455 5.4) */
 #define CFG_WEB_WS_GROUP_US       12000u  /* a message is closed this long after its first frame at the latest */
 #define CFG_ETH_STREAM_PASS           2u  /* frames copied per task() pass at most */
-#define CFG_ETH_BEHIND_FRAMES      6144u  /* samples measured and not sent yet, from here on the unit is behind: in order a frame goes after 3 to 5 ms (Services::pump). Then
+#define CFG_ETH_BEHIND_FRAMES      (CFG_DEV_CORR ? 8192u : 6144u)   /* with CFG_DEV_CORR a frame waits for the next one and its mark, 5.1 ms */
+                                            /* samples measured and not sent yet, from here on the unit is behind: in order a frame goes after 3 to 5 ms (Services::pump). Then
                                            * packed frames go plain, no time for packing: a rise took 6.6 ms a pass for 4.1 ms of samples */
 #define CFG_ETH_STREAM_CATCH          5u  /* ... and as many of those per pass at most */
 #define CFG_SCPI_LINE               576u  /* one command line: DIG:I2C:WRRD? with 264 bytes in hex */

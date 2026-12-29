@@ -56,6 +56,11 @@ def build(small, text, switch):
     return one
 
 
+def fpu(env, node):
+    flags = [f.replace("rv32imac", "rv32imafc") if isinstance(f, str) else f for f in env["CCFLAGS"] if f != "-mno-save-restore"]
+    return env.Object(node, CCFLAGS=flags + ["-msave-restore", "-mno-fdiv", "-fno-math-errno"])
+
+
 near = hashlib.sha1(b"".join(open(os.path.join(env.subst("$PROJECT_DIR"), "tools", n), "rb").read()
                             for n in ("near_calls.py", "near_calls.txt"))).hexdigest()[:8]   # in the command: a change compiles all
 for core in SMALL:
@@ -65,5 +70,7 @@ for core in SMALL:
         env.Append(CXXFLAGS=["-fno-ipa-ra", "-wrapper", env.subst("$PYTHONEXE").replace("\\", "/") + ",tools/near_calls.py,=" + near])
         if core == "main_v3f":
             env.Append(LINKFLAGS=["-Wl,--wrap=GPIO_IPD_Unused"])   # src/v3f/UnusedPins.cpp
+        if core == "main_v5f":   # single precision in one file. Its calls stay as they are (ilp32), and no interrupt runs in it
+            env.AddBuildMiddleware(fpu, "*/src/board/CapTake.cpp")
         for f in sorted(set(SMALL[core] + TEXT.get(core, []) + SWITCH.get(core, []))):
             env.AddBuildMiddleware(build(f in SMALL[core], f in TEXT.get(core, []), f in SWITCH.get(core, [])), "*/src/" + f)

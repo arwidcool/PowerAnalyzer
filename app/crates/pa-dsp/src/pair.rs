@@ -22,6 +22,7 @@ use crate::lowmid::LowMid;
 use crate::swap::Swap;
 use crate::order::Order;
 use crate::slope::{share, Slope};
+use pa_proto::taken::{Taken, DID_BEND, DID_CAP};
 use pa_proto::{Channel, Frame, SampleState, F_AWAY, F_CORR, F_MOVE, LAG_FIXED, LAG_OPEN, LAG_START, MOVE_OFF, RISE_TIMED, RLY_CHANGE, RLY_DIS, RLY_KNOWN, RLY_OUT};
 
 /// Why a point has no value.
@@ -168,6 +169,21 @@ pub fn logic_points(f: &Frame<'_>, from: u64) -> Vec<(u64, u8)> {
     out
 }
 
+/// The unit's own list for the points of one frame (board/CapList.h).
+struct Off {
+    did: u8,
+    bytes: Vec<u8>,
+    /// Time of the start of its first bin, 0.25 us.
+    from: u64,
+}
+
+impl Off {
+    fn of(f: &Frame<'_>, from: u64) -> Option<Off> {
+        let t = Taken::read(f.taken)?;
+        Some(Off { did: t.did, bytes: f.taken.to_vec(), from: from.wrapping_sub(t.phase as u64 * 4) })
+    }
+}
+
 #[derive(Default)]
 pub struct Pairer {
     pub conv: Converter,
@@ -215,7 +231,9 @@ pub struct Pairer {
     /// Run and position after the newest frame taken in, waiting ones included.
     at: (Option<u32>, u64),
     /// Frames from the start of the data, until the correction is known: header, codes, flags.
-    wait: Vec<(pa_proto::Header, Vec<u8>, Vec<u8>)>,
+    wait: Vec<(pa_proto::Header, Vec<u8>, Vec<u8>, Vec<u8>)>,
+    /// What the unit takes off the points that wait.
+    held_taken: Option<Off>,
     scan: Converter,
     pause: Pause,
     /// Points not yet through `pause`, and where in them the data before does not go on.
@@ -347,6 +365,7 @@ impl Pairer {
 
     fn drop_held(&mut self) {
         self.held.clear();
+        self.held_taken = None;
         self.wait.clear();
         self.slope.clear();
         self.kick.clear();
@@ -410,10 +429,17 @@ impl Pairer {
     /// The unit sends the mean correction of a frame. Taken off as it is, the current had a step at every frame, up to 10 uA while
     /// the capacitor settles. Here it goes through the frames without a step: two lines that keep each frame's mean.
     fn bend(&mut self, next: Option<f64>) {
+        if self.held_taken.as_ref().is_some_and(|t| t.did & DID_BEND != 0) {
+            return; // the unit has it
+        }
         let (Some(was), Some(now), Some(next)) = (self.base.0, self.base.1, next) else { return };
         let (Some(a), Some(b)) = (self.held.first().map(|p| p.t), self.held.last().map(|p| p.t)) else { return };
         let (from, to) = ((was - now) / 2.0, (next - now) / 2.0);
         let mid = -(from + to) / 2.0;
+        self.lay(a, b, from, to, mid);
+    }
+
+    fn lay(&mut self, a: u64, b: u64, from: f64, to: f64, mid: f64) {
         let n = (b - a + 1) as f64;
         for p in self.held.iter_mut().filter(|p| p.ok) {
             let x = 2.0 * ((p.t - a) as f64 + 0.5) / n;
@@ -426,8 +452,8 @@ impl Pairer {
             return;
         }
         self.conv = self.scan;
-        for (hdr, codes, flags) in std::mem::take(&mut self.wait) {
-            self.convert(&Frame { hdr, codes: &codes, flags: &flags, logic: &[] }, out);
+        for (hdr, codes, flags, taken) in std::mem::take(&mut self.wait) {
+            self.convert(&Frame { hdr, codes: &codes, flags: &flags, logic: &[], taken: &taken }, out);
         }
     }
 
@@ -474,8 +500,24 @@ impl Pairer {
         }
         // The set voltage stands still, LOW or MID: the current is what was measured (owner 12-29). A message of 0.1 ms moved OUT+ by 3 mV,
         // and 170 uA in LOW was drawn as 372 and -288.
-        let still = !moving && self.slope.quiet() && self.held.iter().all(|p| p.range < 2);
-        self.slope.take_off(&mut self.held, self.held_cap, moving, |t| still || done(t) || near.binary_search(&t).is_ok());
+        let taken = self.held_taken.take();
+        if let Some(l) = taken.as_ref().filter(|l| l.did & DID_CAP != 0) {
+            // The unit's own figures, for the points no step here has done.
+            if let Some(t) = Taken::read(&l.bytes).filter(|t| !t.is_empty()) {
+                for p in self.held.iter_mut().filter(|p| p.ok && !done(p.t) && near.binary_search(&p.t).is_err()) {
+                    p.amps -= t.at((p.t * POINT + POINT / 2).saturating_sub(l.from) as f64 / 4.0);
+                }
+            }
+            if let Some(last) = self.held.last().map(|p| p.t) {
+                self.slope.passed(last);
+            }
+        } else {
+            let still = !moving && self.slope.quiet() && self.held.iter().all(|p| p.range < 2);
+            self.slope.take_off(&mut self.held, self.held_cap, moving, |t| still || done(t) || near.binary_search(&t).is_ok());
+        }
+        if let (Some(t), Some(a), Some(b)) = (taken.as_ref().filter(|l| l.did & DID_BEND != 0).and_then(|l| Taken::read(&l.bytes)), self.held.first().map(|p| p.t), self.held.last().map(|p| p.t)) {
+            self.lay(a, b, t.bend[0], t.bend[1], -(t.bend[0] + t.bend[1]) / 2.0);
+        }
         if let Some(p) = self.held.first() {
             self.edge.drop_before(p.t);
             self.lowmid.drop_before(p.t);
@@ -580,7 +622,7 @@ impl Pairer {
         }
         if h.flags & F_CORR != 0 && !self.scan.cal.corrected && self.wait.len() < WAIT_MAX {
             self.scan.absorb(h);
-            self.wait.push((*h, f.codes.to_vec(), f.flags.to_vec()));
+            self.wait.push((*h, f.codes.to_vec(), f.flags.to_vec(), f.taken.to_vec()));
             if self.scan.cal.corrected {
                 self.convert_waiting(out);
             }
@@ -684,6 +726,7 @@ impl Pairer {
         }
         self.new_move = f.hdr.flags & F_MOVE != 0;
         self.flush_held(out);
+        self.held_taken = Off::of(f, from).filter(|_| !self.plain);
         self.held = new;
         self.held_move = self.new_move;
         self.new_move = false;
