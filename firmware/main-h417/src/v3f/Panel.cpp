@@ -253,11 +253,9 @@ void request()
             publishScreen("clip");
         }
         break;
-#if PA_TEST_SCREENS
     case Mbox::kReqSdTest:
         ack = SdFonts::finished() && !SdFile::held() && SdTest::start() ? Mbox::kAckOk : Mbox::kAckBusy;
         break;
-#endif
     case Mbox::kReqFile:
         if (arg == 0u) {
             SdFile::release();

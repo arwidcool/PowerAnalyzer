@@ -77,11 +77,9 @@ uint8_t otherUser()
     if (SdFile::busy() || Panel::fileWaiting()) {
         return Mbox::kSdWaitPanelFile;   /* the panel firmware update: its turn first */
     }
-#if PA_TEST_SCREENS
     if (SdTest::running()) {
         return Mbox::kSdWaitTest;
     }
-#endif
     return Mbox::kSdWaitNone;
 }
 

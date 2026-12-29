@@ -30,7 +30,9 @@ bool        highCapacity();     // block addressing (SDHC/SDXC)
 /** n blocks of 512 B from block lba to dst (16-byte aligned, n * 512 B). false = not Ready. */
 bool read(uint32_t lba, uint16_t n, uint8_t *dst);
 /** n blocks from src (16-byte aligned) to block lba, not from the 64 KB page of s_away (SdCard.cpp). readDone() reports it too: true once the card has stored them. */
-bool write(uint32_t lba, uint16_t n, const uint8_t *src);
+bool write(uint32_t lba, uint16_t n, const uint8_t *src, bool once = false, bool erase = false);   // erase: ACMD23 first, the card may erase that many blocks ahead
+/** Blocks of the running write that the card has: their RAM is free. For a write with once: a failed one is not sent again by itself. */
+uint16_t written();
 /** true once the read() or write() has finished; ok says how. */
 bool readDone(bool &ok);
 

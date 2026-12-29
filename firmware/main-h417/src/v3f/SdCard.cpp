@@ -53,7 +53,7 @@ static_assert(CFG_SDMMC_SRC_HZ / CFG_SD_DIV_FAST <= CFG_SD_FAST_MAX_HZ, "SD cloc
 
 enum class Step : uint8_t {
     Off, Reset, Power, Cmd0, Cmd8, Cmd55, Acmd41, Acmd41Gap, Cmd2, Cmd3, Cmd7, Cmd7Busy, Cmd55b, Acmd6, Cmd16, Cmd6, Cmd6Data, Ready,
-    ReadCmd, ReadData, WriteCmd, WriteData, Cmd12, Cmd12Busy, Cmd13, NoCard, Failed
+    ReadCmd, ReadData, WriteCmd, WriteData, Cmd55e, Acmd23, Cmd12, Cmd12Busy, Cmd13, NoCard, Failed
 };
 
 Step              s_step = Step::Off;
@@ -68,6 +68,7 @@ uint16_t          s_readN;
 uint32_t          s_readLba;
 uint8_t          *s_readDst;
 bool              s_wr;             /* this transfer is a write */
+bool              s_once;           /* ... that is not sent again: its RAM may have new bytes */
 volatile uint16_t s_wrLeft;         /* its blocks not handed over yet */
 bool              s_fast;           /* 50 MHz */
 uint8_t           s_switch[64] __attribute__((aligned(16)));   /* CMD6 answer */
@@ -208,8 +209,10 @@ void endRead()
     if (!s_readOk && s_fast) {
         s_fast = false;
         clock(CFG_SD_DIV_RUN, true);
-        s_wr ? issueWrite() : issueRead();
-        return;
+        if (!s_once) {
+            s_wr ? issueWrite() : issueRead();
+            return;
+        }
     }
     if (!s_readOk) {
         issue(13u, s_rca, kR48);
@@ -472,12 +475,25 @@ void task()
         endRead();
         return;
     }
+    case Step::Cmd55e:
+        if ((r = cmdResult()) == 0) {
+            return;
+        }
+        issue(23u, s_readN, kR48);                      /* SD spec 4.3.4: only a hint, a refusal changes nothing */
+        s_step = Step::Acmd23;
+        return;
+    case Step::Acmd23:
+        if ((r = cmdResult()) != 0) {
+            issueWrite();
+        }
+        return;
     case Step::WriteCmd:
         if ((r = cmdResult()) == 0) {
             return;
         }
         if (r < 0 || !r1Ok()) {
             s_readOk = false;
+            s_once = false;                             /* nothing went out: sent again */
             s_err++;
             issue(12u, 0u, kR1b);
             s_step = Step::Cmd12;
@@ -565,13 +581,14 @@ bool read(uint32_t lba, uint16_t n, uint8_t *dst)
     s_readLba = lba;
     s_readDst = dst;
     s_wr      = false;
+    s_once    = false;
     issueRead();
     return true;
 }
 
-bool write(uint32_t lba, uint16_t n, const uint8_t *src)
+bool write(uint32_t lba, uint16_t n, const uint8_t *src, bool once, bool erase)
 {
-    if (s_step != Step::Ready || n == 0u || n > CFG_SD_MAX_BLOCKS || ((uintptr_t)src & 15u) != 0u || !otherPage(src)) {
+    if (s_step != Step::Ready || n == 0u || n > CFG_SD_MAX_WRITE || ((uintptr_t)src & 15u) != 0u || !otherPage(src)) {
         return false;
     }
     s_readN   = n;
@@ -580,9 +597,18 @@ bool write(uint32_t lba, uint16_t n, const uint8_t *src)
     s_readLba = lba;
     s_readDst = const_cast<uint8_t *>(src);
     s_wr      = true;
+    s_once    = once;
+    if (erase) {
+        issue(55u, s_rca, kR48);
+        s_step = Step::Cmd55e;
+        return true;
+    }
     issueWrite();
     return true;
 }
+
+/* s_wrLeft goes down in the interrupt, once a block is out. TRANDONE is the end of the last one: what follows is the card's own time */
+uint16_t written() { return s_step == Step::WriteData ? (uint16_t)(s_readN - s_wrLeft) : s_readOk ? s_readN : (uint16_t)0u; }
 
 bool readDone(bool &ok)
 {
@@ -605,6 +631,8 @@ State state()
     case Step::ReadData:
     case Step::WriteCmd:
     case Step::WriteData:
+    case Step::Cmd55e:
+    case Step::Acmd23:
     case Step::Cmd12:
     case Step::Cmd12Busy:
     case Step::Cmd13:   return State::Reading;

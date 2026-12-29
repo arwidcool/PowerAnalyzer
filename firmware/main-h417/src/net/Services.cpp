@@ -32,6 +32,7 @@ constexpr uint32_t kLogicB = kF / 2u;   /* the logic lines, one byte a pair of s
 constexpr uint32_t kFrameB = CFG_ETH_STREAM_HDR + kF * 3u;
 static_assert(sizeof(Usb::Hdr) == CFG_ETH_STREAM_HDR, "header");
 static_assert(kF == StreamCorr::kCount, "StreamCorr means over one frame");
+static_assert(CFG_ETH_STREAM_TX >= CFG_SPILL_CHUNK, "the waiting line's spare chunk");
 static_assert(CFG_ETH_STREAM_TX >= 2u * (kFrameB + kLogicB) && (CFG_ETH_STREAM_TX & (CFG_ETH_STREAM_TX - 1u)) == 0u, "stream ring");
 static_assert(CFG_WEB_WS_TX >= 2u * (kFrameB + kLogicB + 4u) && (CFG_WEB_WS_TX & (CFG_WEB_WS_TX - 1u)) == 0u, "WebSocket stream ring");
 static_assert(CFG_ETH_FRESH_FRAMES + kF < kN, "freshness window");
@@ -180,6 +181,9 @@ bool closeMsg(Services::Stream &st, Net::Slot slot)
     }
     return true;
 }
+
+/* The waiting line's spare chunk: port 5026's own send ring while nobody is on it */
+PA_COLD uint8_t *spare() { return Net::peer(kStream) == 0u || Services::spareTest ? s_netStreamTx : nullptr; }
 
 /* The packed frame goes straight into the send ring. ok = false: it was longer than the room */
 struct PackOut {
@@ -389,6 +393,9 @@ void streamTask()
         }
         return;
     }
+    if (!Services::spareTest && !Spill::spareBack()) {   /* its ring still holds samples of the page */
+        return;
+    }
     if (s_str.conn != Net::conn(kStream)) {
         Services::streamOpen(s_str, kStream, false, s_netStreamTx, sizeof(s_netStreamTx)
 #if !defined(CH32H417)
@@ -520,7 +527,7 @@ const uint8_t kServiceCount = (uint8_t)(sizeof(kServices) / sizeof(kServices[0])
 PA_COLD void begin(const Source &src)
 {
     s_src = src;
-    Spill::begin(src.spill, src.us);
+    Spill::begin(src.spill, src.us, spare);   /* nobody on port 5026 */
     Net::bind(kStream, CFG_ETH_PORT_STREAM, s_netStreamRx, sizeof(s_netStreamRx), s_netStreamTx, sizeof(s_netStreamTx));
     for (uint8_t i = 1u; i < kWeb0; i++) {
         const uint16_t port = (uint16_t)(i == kConsole ? CFG_ETH_PORT_CONSOLE : i < kHislip0 ? CFG_ETH_PORT_SCPI : CFG_ETH_PORT_HISLIP);
@@ -634,7 +641,7 @@ PA_COLD bool streamRing(Net::Slot slot, uint8_t *tx, uint32_t txBytes)
 }
 
 #if !defined(CH32H417)
-bool packRaw;
+bool packRaw, spareTest;
 #endif
 PA_COLD void streamOpen(Stream &st, Net::Slot slot, bool ws, uint8_t *tx, uint32_t txBytes, uint8_t group, bool pack)
 {

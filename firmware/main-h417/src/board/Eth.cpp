@@ -513,6 +513,7 @@ bool spillStart(bool write, uint32_t slot, uint32_t n, uint8_t *buf)
     x.slot  = slot;
     x.n     = n;
     x.buf   = (uint32_t)(uintptr_t)buf;
+    x.got   = 0u;
     mboxFence();
     x.seq = x.seq + 1u;
     return true;
@@ -520,7 +521,7 @@ bool spillStart(bool write, uint32_t slot, uint32_t n, uint8_t *buf)
 uint8_t spillDone()
 {
     const SharedSpill &x = *spill();
-    return x.ack != x.seq ? (uint8_t)0u : x.ok != 0u ? (uint8_t)1u : (uint8_t)2u;
+    return x.ack != x.seq ? (uint8_t)(4u + x.got) : x.ok != 0u ? (uint8_t)1u : (uint8_t)2u;
 }
 
 void view(Services::View &v)
@@ -672,7 +673,7 @@ PA_COLD void cmdEth(uint8_t argc, char **argv)
                       (unsigned long)w.worstUs, (unsigned long)w.fails, (unsigned long)(x != nullptr ? x->slots : 0u), (unsigned long)w.broken);
         if (w.full.n + w.away != 0u) {
             Debug::printf("  line away at %lu frames, full at %lu: %lu B waited, %u of %u free, card %s %lu us\r\n", (unsigned long)w.away, (unsigned long)w.full.n, (unsigned long)w.full.waits,
-                          (unsigned)w.full.free, (unsigned)CFG_SPILL_BUFS, w.full.op == 0u ? "idle" : w.full.op == 1u ? "writing" : "reading", (unsigned long)w.full.opUs);
+                          (unsigned)w.full.free, (unsigned)CFG_SPILL_BUFS, &"idle\0write\0read"[w.full.op == 0u ? 0u : w.full.op * 6u - 1u], (unsigned long)w.full.opUs);
         }
     }
     if (v.late.ms != 0u) {

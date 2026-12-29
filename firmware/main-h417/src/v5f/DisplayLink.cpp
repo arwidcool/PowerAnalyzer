@@ -403,17 +403,13 @@ PA_COLD void cmdShot(uint8_t argc, char **argv)
     s_shoot = Shoot::Hold;
 }
 
-/* KB/s of 512 B blocks in us, in 32 bits */
-PA_COLD uint32_t kbps(uint32_t blk, uint32_t us) { return us < 1000u ? 0u : blk * 512u / (us / 1000u); }
-
 PA_COLD void printSdTest(const SdTestRes &t)
 {
-    static PA_COLD_DATA const char *const kT[] = {"not run", "running", "done", "card not ready", "stopped, a transfer failed"};
-    Debug::printf("  test %s at %lu MHz, %lu errors\r\n", t.state < 5u ? kT[t.state] : "?", (unsigned long)t.mhz, (unsigned long)t.errors);
-    Debug::printf("  read  %lu blocks  %lu kB/s  longest %lu us\r\n", (unsigned long)t.rdBlk, (unsigned long)kbps(t.rdBlk, t.rdUs),
-                  (unsigned long)t.rdWorst);
-    Debug::printf("  write %lu blocks  %lu kB/s  longest %lu us  %lu wrong  %lu not restored\r\n", (unsigned long)t.wrBlk,
-                  (unsigned long)kbps(t.wrBlk, t.wrUs), (unsigned long)t.wrWorst, (unsigned long)t.bad, (unsigned long)t.notBack);
+    Debug::printf("  card test %u (2 done), %u MHz, %u errors. Writes, paused; longest, all, after the data ms\r\n",
+                  t.state, t.mhz, t.errors);
+    for (const auto &r : t.r) {   /* the ways: kWay in v3f/SdTest.cpp */
+        Debug::printf("  %u: %u, %u, %u, %u, %u\r\n", (unsigned)(&r - t.r), r.cmds, r.paused, r.worst, r.all, r.after);
+    }
 }
 
 PA_COLD void cmdFonts(uint8_t argc, char **argv)
