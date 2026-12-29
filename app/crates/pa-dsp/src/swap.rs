@@ -74,7 +74,8 @@ const EARLY: f64 = 1.75;
 /// LOW or MID must have lasted this long, points.
 const HELD: u64 = 40;
 /// OUT+ comes up by at least this share of the table, where that is over `SEEN` mV. Points for it: from the change, and before it.
-const SHARE_UP: f64 = 0.5;
+/// Capacitors of the device share the charge: 30 uF and a pulse of 1.8 mA left 0.45, 18.7 mA stayed in the plot. 170 uF leave 0.2.
+const SHARE_UP: f64 = 0.2;
 const SEEN: f64 = 6.0;
 /// Up by this share of a table value of at least so many mV: the change itself, whatever OUT+ did before it.
 const SURE: (std::ops::Range<f64>, f64) = (0.7..1.4, 10.0);
