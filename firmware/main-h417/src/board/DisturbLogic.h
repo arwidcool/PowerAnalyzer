@@ -96,6 +96,12 @@ struct Logic {
         if (over(lastSp, n, varOf(CFG_DISTURB_OUT_MAX_UV))) {
             return Event::None;   /* a step: hides the state, says nothing */
         }
+        return noisy(n, v, m1, m2, wasMid, wasHigh);
+    }
+
+    /* A block with OUT+ over the limit: the state, or a device that pulses. From flash, at most 1000 a second. */
+    PA_COLD_OWN("disturb") Event noisy(uint32_t n, const Totals &v, const Totals &m1, const Totals &m2, const Totals &wasMid, const Totals &wasHigh)
+    {
         if (device(spread(wasMid, m1), m1.n - wasMid.n, lastSp, n) || device(spread(wasHigh, m2), m2.n - wasHigh.n, lastSp, n)) {
             bad  = bad > CFG_DISTURB_DEV_BACK * n ? bad - CFG_DISTURB_DEV_BACK * n : 0u;
             in24 = v;
