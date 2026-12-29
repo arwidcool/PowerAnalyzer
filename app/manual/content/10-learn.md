@@ -64,7 +64,7 @@ To give the unit a fixed address, see <<settings#Network>>.
 ### Read it
 1. Press **Statistics** in the left pane.
   => The mean current of everything since you connected, with lowest and highest.
-2. Press **Reset totals** in the {Edit > Reset totals} row to start the figures again.
+2. Press **Reset all** under the figures to start them again. The arrow on a figure starts that one.
 3. Press [[Space]] to pause the plot. Turn the wheel over it to zoom in.
   => Zoomed in far enough you see every single sample, 2.5 µs apart. [[Space]] goes on.
 

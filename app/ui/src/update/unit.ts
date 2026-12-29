@@ -11,7 +11,8 @@ export type Step = { stage: 'file' | 'commit'; file: string; index: number; coun
 const IS83 = /^[A-Z0-9]{1,8}\.[A-Z0-9]{1,3}$/;
 
 export function parseVer(text: string): PaVer {
-  const v = JSON.parse(text) as PaVer;
+  let v: PaVer | null = null;
+  try { v = JSON.parse(text) as PaVer; } catch { /* told below */ }
   if (v?.app !== 'PowerAnalyzer' || !v.version || !Array.isArray(v.files)) throw new Error('Not a PowerAnalyzer PA.VER.');
   for (const f of v.files) if (!IS83.test(f.file) || f.file === 'PA.VER') throw new Error(`Bad file name ${f.file}.`);
   return v;

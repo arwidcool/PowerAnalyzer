@@ -8,7 +8,7 @@ import { Dialog } from './Modal';
 import { assign, clashes, matches, refused } from './keymap';
 
 /** The screen's own names, where a command's menu label says less out of its menu. */
-const NAME: Record<string, string> = { 'rec.toggle': 'Record or stop', 'unit.output': 'Output', 'range.auto': 'Auto range', 'view.hold': 'Live or pause' };
+const NAME: Record<string, string> = { 'rec.toggle': 'Record or stop', 'range.auto': 'Auto range', 'view.hold': 'Live or pause' };
 const FIRST = ['rec.toggle', 'unit.output', 'range.auto', 'view.hold', 'unit.zero', 'edit.deleteSel', 'view.monitor', 'cap.keep'];
 export function nameOf(c: Command): string {
   if (NAME[c.id]) return NAME[c.id];

@@ -48,6 +48,13 @@ export function changePct(v: number, ref: number): number {
   return (v - ref) / Math.abs(ref) * 100;
 }
 
+/** "+1.2 %", "0.0 %" for a change that rounds to nothing, "-" for none. */
+export function pctText(pct: number): string {
+  if (!isFinite(pct)) return '-';
+  const r = Math.round(pct * 10) / 10 || 0;
+  return `${r > 0 ? '+' : ''}${r.toFixed(1)} %`;
+}
+
 /** Tab separated text of a table: a header line, then one line per row. `cell` writes one value. */
 export function tableText(head: string[], rows: string[][]): string {
   return [head, ...rows].map(r => r.join('\t')).join('\n');

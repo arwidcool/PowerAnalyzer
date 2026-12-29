@@ -13,7 +13,8 @@ import { outputOn } from '@/state/volt';
 import { startJob, Cancelled } from '@/state/job';
 import { canBack, viewBack } from './viewBack';
 import { dischargeNow } from './leftCtl';
-import { link, readout, resetTotals, disconnect } from '@/state/stream';
+import { link, readout, resetTotals, resetSince, resetTop, resetStats, disconnect } from '@/state/stream';
+import { canReset } from './ResetBtn';
 import { rec, recMode, recRate, setRecRate, startRecording, stopRecording } from '@/state/record';
 import { tabs, activeTab, closeTab, groupParts, openParts, setView } from '@/state/capture';
 import { trig, setTrig, trigState, arm, disarm } from '@/state/trigger';
@@ -119,6 +120,7 @@ export function registerCoreCommands() {
     id: `range.${label.toLowerCase()}`, label, enabled: free, disabledTitle: lockWhy,
     checked: () => unit.value.rangeAuto === false && (rangeKept.value >= 0 ? rangeKept.value : readout.value.range) === r, run: () => void send(`CURR:RANG ${amps}`),
   });
+  const reset = (id: string, label: string, run: () => void): Command => A(2, { id, sub: 'Reset statistics', label, enabled: canReset, disabledTitle: () => (hasLink() ? 'Open the Live tab first.' : noLink()), run });
   const cmds: Command[] = [
     /* File */
     F(0, { id: 'file.open', label: 'Open recording...', run: pickRecordings }),
@@ -131,7 +133,6 @@ export function registerCoreCommands() {
     /* Edit */
     E(0, { id: 'edit.copyReadings', label: 'Copy readings', enabled: () => hasLink() && isFinite(readout.value.volts), disabledTitle: () => 'No readings.',
       run: () => { const r = readout.value; void copyText(`${voltText(r.volts, 6)}\t${eng(r.amps, 'A', 5)}\t${wattText(r.watts, 5)}`).then(ok => ok && showToast('Readings copied.', 1800, { kind: 'ok' })); } }),
-    E(0, { id: 'edit.resetTotals', label: 'Reset totals', enabled: hasLink, disabledTitle: noLink, run: resetTotals }),
 
     E(1, { id: 'edit.deleteSel', label: 'Delete selection', hotkey: 'Del', enabled: () => selToDelete(activeTab.value) !== null, disabledTitle: () => 'No selection.',
       run: () => { const id = selToDelete(activeTab.peek()); if (id !== null) removeSel(id); } }),
@@ -162,8 +163,9 @@ export function registerCoreCommands() {
     V(5, { id: 'view.track.relays', sub: 'Tracks', label: 'Relays', checked: () => relaysOn.value, run: () => setRelays(!relaysOn.value) }),
     V(5, { id: 'view.track.logic', sub: 'Tracks', label: 'Logic', checked: () => busOn.value, run: () => (busOn.value = !busOn.value) }),
     V(5, { id: 'view.track.gaps', sub: 'Tracks', label: 'Not measured', checked: () => gapsOn.value, run: () => setGaps(!gapsOn.value) }),
-    V(5, { id: 'view.track.D', sub: 'Tracks', label: 'Logic', checked: () => shown('dock') && dock.value === 'Logic',
-      run: () => { if (shown('dock') && dock.value === 'Logic') place('dock', 'rail'); else { place('dock', 'dock'); showDock('Logic'); } } }),
+    // no menu row: View > Tracks has Logic for the track, Tools > Logic opens the panel
+    { id: 'view.track.D', label: 'Logic panel', checked: () => shown('dock') && dock.value === 'Logic',
+      run: () => { if (shown('dock') && dock.value === 'Logic') place('dock', 'rail'); else { place('dock', 'dock'); showDock('Logic'); } } },
     V(5, { id: 'view.notices', label: 'Notices', hotkey: 'Ctrl+I', checked: () => noticesOpen.value, run: toggleNotices, priority: true }),
     V(5, { id: 'view.plotOut', label: 'Graph in own window', checked: () => !!outs.value.plot, run: () => togglePart('plot') }),
     V(5, { id: 'view.barOut', label: 'Controls in own window', checked: () => !!outs.value.bar, run: () => togglePart('bar') }),
@@ -222,6 +224,12 @@ export function registerCoreCommands() {
     A(1, { id: 'ana.math', label: 'Math', run: () => showDock('Math') }),
     A(1, { id: 'ana.measure', label: 'Measure', run: () => showDock('Measure') }),
     A(1, { id: 'ana.spectrum', label: 'Spectrum', run: () => showDock('Spectrum') }),
+    reset('reset.all', 'Reset all', () => { for (const k of ['v', 'a', 'p'] as const) resetSince(k, 'all'); resetTop(); resetStats('all'); resetTotals(); }),
+    reset('reset.v', 'Reset voltage', () => resetSince('v', 'all')),
+    reset('reset.a', 'Reset current', () => resetSince('a', 'all')),
+    reset('reset.p', 'Reset power', () => { resetSince('p', 'all'); resetTop(); }),
+    reset('reset.stats', 'Reset window statistics', () => resetStats('all')),
+    reset('edit.resetTotals', 'Reset totals', resetTotals),
 
     /* Tools */
     T(0, { id: 'tools.console', label: 'Console', hotkey: 'Ctrl+`', run: () => showDock('Console') }),

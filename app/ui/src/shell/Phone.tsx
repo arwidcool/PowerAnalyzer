@@ -21,7 +21,7 @@ import { eng, hms } from './format';
 import { menuCommands, getCommand, runCommand, commandsVersion, titleOf, type Command } from './commands';
 import { MENUS } from './MenuBar';
 import { recName } from '@/state/recname';
-import { OutBtn, Mode, InputVolts } from './Readouts';
+import { OutBtn, Mode, InputVolts, Largest } from './Readouts';
 import { SetBtn, MeanRow, HideMark } from './VoltBar';
 import { voltParts, wattParts } from './livevolt';
 import { ZeroBtn } from './ZeroBtn';
@@ -117,7 +117,7 @@ export function PhoneHead() {
       <div class="ph-reads">
         <Reading cls="rd-v" name="Voltage" v={r.volts} u="V" d={5} k="v" set="V" />
         <Reading cls="rd-i" name="Current" v={r.amps} u="A" d={3} k="a" set="I" note={<HideMark />} />
-        <Reading cls="rd-p" name="Power" v={r.watts} u="W" d={4} k="p" note={top ? <span class="ph-top">Largest <b>{readText(r.wattsMax, 'W', 3, undefined, r.maxRange)}</b></span> : null} />
+        <Reading cls="rd-p" name="Power" v={r.watts} u="W" d={4} k="p" note={top ? <Largest cls="ph-top" /> : null} />
         <InputVolts />
       </div>
     </>
