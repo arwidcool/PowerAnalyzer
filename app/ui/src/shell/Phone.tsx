@@ -5,6 +5,7 @@ import '@/styles/phone.css';
 import { signal, effect, untracked } from '@preact/signals';
 import { useEffect } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
+import { pickedCols } from '@/state/recview';
 import { readout, link, linkLost, readAvg, nowS, WIN_MIN, WIN_MAX, type windowCols } from '@/state/stream';
 import { unit, trips, locked, rangeKept, rangeOver, ext } from '@/state/unit';
 import { dock, dockAsked, hold, liveJump, cursorMode, liveCursors, DOCK_TABS, type DockTab } from '@/state/view';
@@ -293,7 +294,7 @@ function peakX(cv: HTMLCanvasElement, x: number, y: number): number {
   const pane = paneGeo(cv).find(g => cy >= g.top - 14 && cy <= g.top + g.ph);
   const part = pane?.label.startsWith('CURRENT') ? 'amps' : pane?.label.startsWith('POWER') ? 'watts' : null;
   const cap = tabs.peek().find(t => t.id === activeTab.peek());
-  const cols = !part ? null : cap ? cap.cap.cols(cap.view[0], cap.view[1], Math.floor(pw))[part]
+  const cols = !part ? null : cap ? pickedCols(cap, cap.view[0], cap.view[1], Math.floor(pw))[part]
     : (globalThis as { __paWin?: { w: ReturnType<typeof windowCols> } }).__paWin?.w[part];
   if (!pane || !cols || !(cols.mx.length > 1) || !(pw > 0)) return x;
   const step = pw / (cols.mx.length - 1), i = Math.min(cols.mx.length - 1, Math.max(0, Math.round((cx - L) / step)));

@@ -2,12 +2,13 @@
 // menu bar, toolbar, left pane, live plot with the dock under it, right pane, status bar. Same markup and classes as
 // the mockup (styles/app.css is its stylesheet). Values come from the engine and from the unit over SCPI; a value the
 // unit cannot report yet shows its default greyed and cannot be edited.
+import { Avg } from '@/engine/types';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { useSignal, computed, effect, untracked } from '@preact/signals';
 import '@/state/unit'; // before the stream: loaded from inside it, its first effect found nothing yet and the app did not start
 import {
   start, reconnect, link, linkLost, linkError, readout, counters, uncorrected, resetTotals, frameTick, rates, totalsSince,
-  windowCols, plotCols, rangeBefore, spanStats, zoomRev, coarse, SPS, nowS, viewS, bufferFill, liveRate, liveAvg, WIN_MIN, WIN_MAX, deepest, rawStart, pointAt,
+  windowCols, shownCols, plotCols, rangeBefore, spanStats, zoomRev, coarse, SPS, nowS, viewS, bufferFill, liveRate, liveAvg, WIN_MIN, WIN_MAX, deepest, rawStart, pointAt,
 } from '@/state/stream';
 import { voltParts, voltText, wattParts, wattText } from './livevolt';
 import { unit, refresh, send, startPoll, faultList, trips, folded, faultLive, V_MAX, I_MAX, ext, why, noSet, extNum, locked, outLock, losses, rangeKept, rangeEnds, supply } from '@/state/unit';
@@ -606,14 +607,14 @@ export function App() {
     const sk = `${yKey.value}|${logI.value}|${refKey()}|${link.value?.where}|${peakMode.value}`, sc = scales.current, live = !hold.value;
     if (sc.key !== sk) scales.current = { key: sk, s: {}, back: null, at: 0 };
     if (!live || win.value >= BACK) scales.current.back = null;
-    else if (!scales.current.back || performance.now() - scales.current.at > 120) scales.current = { ...scales.current, back: windowCols(Math.max(0, t1 - BACK), t1, 64, undefined, false), at: performance.now() };
+    else if (!scales.current.back || performance.now() - scales.current.at > 120) scales.current = { ...scales.current, back: shownCols(Math.max(0, t1 - BACK), t1, 64), at: performance.now() };
     const back = scales.current.back;
     const still = (k: string, data: [number, number], want: [number, number]): [number, number] => (scales.current.s[k] ??= new AutoScale()).step(data, want, win.value, live);
     const fit = (k: string, part: 'amps' | 'volts' | 'watts', none: [number, number]): [number, number] => {
       const all = yScale.value[k as 'I'].mode === 'max' || peakMode.value === 'scale';
-      let sp = scaleSpan(w[part], w.gaps, all); if (all) { sp = withRaw(sp, (w.raw ?? w)[part]); if (back) sp = withRaw(sp, back[part]); }
+      let sp = scaleSpan(w[part], w.gaps, all); if (all) { sp = withRaw(sp, w[part]); if (back) sp = withRaw(sp, back[part]); }
       const [a, b] = withRefs(rd, part, ...sp);
-      return isFinite(a) ? still(k, [a, b], fitScale(a, b, none, leastHeight(k as 'I', a, b, w.range, w.raw && w.raw[part] !== w[part] && !back ? SPS / liveRate.value : 1, readout.peek().volts), !all)) : none;
+      return isFinite(a) ? still(k, [a, b], fitScale(a, b, none, leastHeight(k as 'I', a, b, w.range, liveAvg.value === Avg.Mean ? SPS / liveRate.value : 1, readout.peek().volts), !all)) : none;
     };
     const [vlo, vhi] = yRange(0, 'V', false, () => fit('V', 'volts', NO_DATA.V));
     let [plo, phi] = yRange(0, 'P', false, () => { const [a, b] = fit('P', 'watts', NO_DATA.P); return [Math.min(0, a), b]; });
@@ -632,7 +633,7 @@ export function App() {
     yShown.I = lg ? [lr.min, lr.max] : [alo, ahi]; yShown.V = [vmin, vtop]; yShown.P = [plo, phi];
     lastWin.current = { t0, t1, w }; (globalThis as { __paWin?: unknown }).__paWin = lastWin.current; // read by the page tests
     const ia = [{ c: css('--tr2'), cols: w.amps, name: 'I' }, ...refSeries(rd, 'amps')];
-    const peaks = (part: 'amps' | 'volts' | 'watts') => ({ raw: (w.raw ?? w)[part], means: !!w.raw && w.raw[part] !== w[part], mode: part === 'volts' ? 'labels' as const : peakMode.value, button: part !== 'volts', detail: (a: number, b: number, c: number) => windowCols(a, b, c, undefined, false)[part] });
+    const peaks = (part: 'amps' | 'volts' | 'watts') => ({ cols: w[part], mode: part === 'volts' ? 'labels' as const : peakMode.value, button: part !== 'volts', detail: (a: number, b: number, c: number) => shownCols(a, b, c)[part] });
     const info = drawPlot(cv, {
       t0, t1, range: rangeOn.value ? w.range : undefined, rangeAt: w.before ?? rangeBefore(t0), rangeH, bus: busShown.value ? { h: busHeight(busLanes.peek()), names: busLanes.peek().names, draw: (g, x, y, w) => drawBus(g, busMsgs.peek(), busLanes.peek(), t0, t1, x, y, w, busDec.peek().show === 'hex') } : undefined, gaps: shownGaps(w.gaps, gapsOn.value), own: liveOwn, ownOff: !ownOn.value, relays: liveRelays, relaysOff: !relaysOn.value, now: clockOn.value ? clockText(liveClock.at(t1), 2) : `${t1.toFixed(2)} s`, xoff: t1, wall0: plotClock(0, t0), hover: hov?.[0], hoverY: hov?.[1],
       cursors: cur ?? undefined, minPane: lowest,

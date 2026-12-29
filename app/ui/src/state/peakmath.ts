@@ -5,16 +5,6 @@ import { outside } from './ymath.ts';
 export type PeakMode = 'labels' | 'windows' | 'scale';
 export const PEAK_MODES: [PeakMode, string][] = [['labels', 'Labels'], ['windows', 'Windows'], ['scale', 'In scale']];
 
-const SPS = 400_000, BASE = 10_000, MINMAX = 2;
-/** What the plot draws for `span` seconds in `n` columns. Where a column holds a picked point or more, current and power
- *  are drawn from its lowest to its highest raw sample, so a mean never lowers a peak. `rows`: from one history row (`row`
- *  samples) a column on the history has those, and only the voltage is drawn at the pick. */
-export function envelope(span: number, n: number, rate: number, avg: number, row = SPS / BASE): { rate: number; avg: number; rows: boolean } {
-  const col = span * SPS / n;
-  if (rate >= SPS || avg === MINMAX || !(col >= SPS / rate * (1 - 1e-9))) return { rate, avg, rows: false };
-  return col >= row * (1 - 1e-9) ? { rate, avg, rows: true } : { rate, avg: MINMAX, rows: false };
-}
-
 /** A run of columns past a limit: its first and last column, its most extreme one and that value. `side` 1 above. */
 export interface Peak { a: number; b: number; at: number; v: number; side: 1 | -1 }
 interface Pair { mn: ArrayLike<number>; mx: ArrayLike<number> }

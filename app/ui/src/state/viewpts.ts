@@ -107,7 +107,8 @@ export class ViewPts {
     // The coarsest bins with 8 or more in a column, coarser still while they no longer reach back far enough.
     let k = this.bins.length - 1;
     while (k >= 0 && per / this.bins[k].per < PER) k--;
-    const fine = k, sparse = k < 0 && own > per;
+    // Zoomed in past the points, where they are still held: else the bins, or the stretch stayed empty.
+    const fine = k, sparse = k < 0 && own > per && this.oldest() <= need;
     while (k < this.bins.length - 1 && (k < 0 ? this.oldest() : this.bins[k].oldest()) > need) k++;
     if (!sparse) { this.rolled(a, per, n, fine, k, need, b, c0, c1, all, of); return; }
     const { t, y, size, head, count } = this;

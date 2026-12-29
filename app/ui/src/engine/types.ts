@@ -14,6 +14,8 @@ export interface Processor {
   finish(): void;
   takeLive(out: Float64Array): number;
   takeRecord(out: Float64Array): number;
+  /** Time 0 of this reader is sample `offset` of the plot: the blocks of the live rows lie on the plot's grid. */
+  setGrid?(offset: number): void;
   setRecord(on: boolean): void;
   /** The current as measured, without the correction. */
   setPlain(on: boolean): void;
