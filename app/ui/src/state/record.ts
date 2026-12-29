@@ -32,6 +32,8 @@ export const recLength = signal(parseFloat(localStorage.getItem('pa.recLength') 
 /** Blocks per second of mean, min and max. 0: every sample. */
 export const recRate = signal(REC_RATES.find(r => r === Number(localStorage.getItem('pa.recRate'))) ?? 0);
 export function setRecRate(r: number) { recRate.value = r; try { localStorage.setItem('pa.recRate', String(r)); } catch { /* this session only */ } }
+/** Longest timed recording in seconds: 36 h with every sample, 20 days with means. */
+export const recMax = (rate: number) => (rate ? 20 * 86400 : 36 * 3600);
 /** The running recording, null when none. */
 export const rec = signal<{ name: string; started: number; bytes: number; where: string; /** Blocks per second, 0 every sample. */ rate: number } | null>(null);
 export const recError = signal<string | null>(null);
@@ -134,7 +136,7 @@ export async function startRecording(manual = false, powerOn = false) {
   const name = `capture-${stamp()}`;
   const desktop = isDesktop() && link.value.kind === 'desktop';
   try {
-    const expect = recMode.value === 'timed' && !manual ? recLength.value * 2_430_000 : 60 * 2_430_000;
+    const expect = recMode.value === 'timed' && !manual ? Math.min(recLength.value, recMax(rate)) * 2_430_000 : 60 * 2_430_000;
     if (rate) {
       cap = new Capture(name, new (await loadEngine()).Processor(rate, Avg.Mean, 10, Avg.Off), rate);
       rowsOut = rowSink(cap);
@@ -163,7 +165,7 @@ export async function startRecording(manual = false, powerOn = false) {
     recError.value = `Recording not started: ${(e as Error).message}`;
     return;
   }
-  if (recMode.value === 'timed' && !manual) stopTimer = setTimeout(stopRecording, recLength.value * 1000);
+  if (recMode.value === 'timed' && !manual) stopTimer = setTimeout(stopRecording, Math.min(recLength.value, recMax(rate)) * 1000);
 }
 
 export async function stopRecording() {

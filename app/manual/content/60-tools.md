@@ -480,7 +480,7 @@ The unit keeps its settings when it is off. The output is always off after a sta
 | **Rate** | 400 k to 10 | Live: points a second in the plot |
 | **Averaging** | Off, Mean, Min/max | Live: what a point is |
 | **Mode** | Timed, Until stopped | Recording: how it ends |
-| **Record for** | up to 36 h | Recording: for **Timed** |
+| **Record for** | up to 36 h, 20 days with means | Recording: for **Timed** |
 | **Rate** | 400 kSPS or means | Recording: what is saved |
 | **Averaging** | | Recording: means keep mean, lowest and highest |
 | **Disk space** | | What is left |
