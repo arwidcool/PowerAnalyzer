@@ -95,6 +95,11 @@ impl Parts {
         Some(sum / n as f64)
     }
 
+    /// The newest point here.
+    pub fn last(&self) -> Option<u64> {
+        self.0.back().map(|x| x.t)
+    }
+
     /// Every single sample of points `from` to `to`: its time and value.
     pub fn each(&self, from: u64, to: u64) -> impl Iterator<Item = (u64, f64)> + '_ {
         let k = self.0.partition_point(|x| x.t < from);
