@@ -39,6 +39,9 @@ const BLOCK: u64 = 60;
 const SETTLE: u64 = 400;
 /// The wave ahead of a change to LOW (lift.rs).
 const WAVE: u64 = 60;
+/// At both ends of a run OUT+ is looked for at its level, mV, over so many points: 1 ms.
+const LEVEL_MV: f64 = 0.05;
+const ENDS: u64 = 400;
 /// A pause this long is bridged with the last current.
 const BRIDGE: u64 = 40;
 /// The unit's own capacitor: at once, and behind 0.3 ms, in times the C it sends (slope.rs).
@@ -147,6 +150,10 @@ struct Run {
     slow: f64,
     /// The range behind it.
     then: Option<u8>,
+    /// First point that is corrected, and the first one behind them. OUT+ is at its level at both: what the capacitor gave is what it took,
+    /// and the charge stays that of the measured current. Before a change its refill would come behind it, where nothing is taken off.
+    open: Option<u64>,
+    shut: Option<u64>,
     /// Readings of OUT+ over the loop's, mV: the newest ones, and the steps in them.
     beside: VecDeque<(u64, f64)>,
     step: Option<Step>,
@@ -155,7 +162,7 @@ struct Run {
 impl Run {
     fn new(p: &Point, ua: f64) -> Self {
         let drop = LOOPS[p.range as usize].0[5] * ua;
-        Run { range: p.range as usize, from: p.t, at: p.t, sum: [0.0].into(), late: [0.0].into(), amps: ua, lead: 0.0, int: drop, reg: drop, slow: 0.0, then: None, beside: VecDeque::new(), step: None }
+        Run { range: p.range as usize, from: p.t, at: p.t, sum: [0.0].into(), late: [0.0].into(), amps: ua, lead: 0.0, int: drop, reg: drop, slow: 0.0, then: None, open: None, shut: None, beside: VecDeque::new(), step: None }
     }
 
     fn end(&self) -> u64 {
@@ -174,6 +181,10 @@ impl Run {
         self.sum.push_back(self.sum.back().copied().unwrap_or(0.0) + v);
         self.late.push_back(self.late.back().copied().unwrap_or(0.0) + g);
         self.amps = ua;
+        let t = self.end() - 1;
+        if self.open.is_none() && t >= self.from + SETTLE && (self.off(t).abs() < LEVEL_MV || t >= self.from + SETTLE + ENDS) {
+            self.open = Some(t);
+        }
     }
 
     /// A reading of OUT+, mV, of a point that is here.
@@ -211,16 +222,40 @@ impl Run {
         self.step = Some(Step { t0, level, noise, cc: [0.0; 2], cy: [0.0; 2], yy: 0.0, n: 0.0 });
     }
 
-    /// Points a slope can be given for: behind the time the loop settles in, ahead of the end.
+    /// Points a slope can be given for.
     fn span(&self) -> (u64, u64) {
-        (self.from + SETTLE, self.end() - if self.range == 1 && self.then == Some(0) { WAVE.min(self.late.len() as u64 - 1) } else { 0 })
+        (self.open.unwrap_or(u64::MAX), self.shut.unwrap_or(self.end()))
+    }
+
+    /// OUT+ at `t`, mV from its level, over 8 points.
+    fn off(&self, t: u64) -> f64 {
+        let k = (t + 1 - self.at) as usize;
+        let n = k.min(8);
+        (self.sum[k] - self.sum[k - n]) / n as f64
+    }
+
+    /// The run is over: the last point within `ENDS` with OUT+ at its level, or nearest to it.
+    fn close(&mut self) {
+        let wave = if self.range == 1 && self.then == Some(0) { WAVE } else { 0 };
+        let last = self.end().saturating_sub(1 + wave);
+        let first = last.saturating_sub(ENDS).max(self.at);
+        let near = (first..=last).rev().map(|t| (t, self.off(t).abs()));
+        // At its level for a while: a slope looks 50 us ahead. In the middle of data there is no such place.
+        let mut still = 0;
+        let calm = near.clone().find(|n| {
+            still = if n.1 < LEVEL_MV { still + 1 } else { 0 };
+            still > HALF[2]
+        });
+        let at = calm.or_else(|| near.clone().find(|n| n.1 < LEVEL_MV)).or_else(|| near.min_by(|a, b| a.1.total_cmp(&b.1)));
+        self.shut = Some(at.map_or(self.at, |n| n.0));
     }
 
     /// Slope of OUT+ over `h` points to each side of `t`, V/s.
     fn over(&self, t: u64, h: usize) -> Option<f64> {
         // The windows look back into the time the loop settles in, no further than half of it.
         let first = (self.from + SETTLE / 2).max(self.at);
-        if t < first + h as u64 || t + h as u64 + 1 >= self.span().1 {
+        let last = self.end() - if self.range == 1 && self.then == Some(0) { WAVE.min(self.end() - self.at) } else { 0 };
+        if t < first + h as u64 || t + h as u64 + 1 >= last {
             return None;
         }
         let k = (t - self.at) as usize;
@@ -373,7 +408,10 @@ impl Load {
     /// The run is over. `to`: the range behind it, none for a hole.
     fn stop(&mut self, to: Option<u8>) {
         if let Some(r) = self.runs.back_mut() {
-            r.then = r.then.or(Some(to.unwrap_or(u8::MAX)));
+            if r.then.is_none() {
+                r.then = Some(to.unwrap_or(u8::MAX));
+                r.close();
+            }
         }
     }
 
