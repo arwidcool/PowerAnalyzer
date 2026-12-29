@@ -111,9 +111,8 @@ const MOVE_LONG: u64 = 16_000;
 const STILL_AGO: u64 = 2_500;
 /// Code of LOW from which the ADC adds much to a reading of OUT+, and not smoothly: 300 uA.
 const LOW_ECHO: f64 = 38_350.0;
-/// A step that has not moved OUT+ by this in its first 2.5 ms, V: up, from `TRIM_FROM` V on more: a trim of 3 mV looks the same there and got larger. And down, which is slower. A step of 5 mV has. And the least OUT+ for a fall.
-const TRIM: [f64; 2] = [1.5e-3, 3.0e-3];
-const TRIM_FROM: f64 = 9.0;
+/// A step that has not moved OUT+ by this in its first 2.5 ms, V: up, and down, which is slower. A step of 5 mV has. And the least OUT+ for a fall.
+const TRIM: f64 = 3.0e-3;
 const TRIM_FALL: f64 = 1.0e-3;
 const LOW_FALL: f64 = 2.5;
 /// A start goes up from no more than this, V. With more left at OUT+ that goes down before.
@@ -566,13 +565,13 @@ impl Pairer {
         // and 170 uA in LOW was drawn as 372 and -288.
         let still = !moving && self.slope.quiet() && self.held.iter().all(|p| p.range < 2);
         let steps = |t: u64| self.alone.is_some() && self.moves.iter().any(|m| (m.0..m.1).contains(&t));
-        // Not every step: the unit trims the voltage by 1 or 2 mV, what the capacitor takes then is less than the lines add. And a fall under
+        // Not every step: the unit trims the voltage by up to 3.5 mV, what the capacitor takes then is less than the lines add. And a fall under
         // 2.5 V: LOW is near its lower end there and does not read all of it. Both as ever. The load alone
         // had the ADC's part off at 3.3 V before, its falls stay too. A start is slow at first and counts, but not while it brings OUT+ down first. OUT+ alone decides, when all of the step's frame is here.
         if let Some(s) = self.steps.last().copied().filter(|s| self.judged != s.0 && self.held.last().is_some_and(|p| p.t >= s.0)) {
             self.judged = s.0;
             let start = self.started >= s.0;
-            if self.clean.moved(s.0).is_some_and(|(v, d)| if start { v > START_FROM && d < -TRIM_FALL } else if d > 0.0 { d < TRIM[(v > TRIM_FROM) as usize] } else { d > -TRIM_FALL || v < LOW_FALL || self.alone.is_some() && STEP_KNOWN.contains(&v) }) {
+            if self.clean.moved(s.0).is_some_and(|(v, d)| if start { v > START_FROM && d < -TRIM_FALL } else if d > 0.0 { d < TRIM } else { d > -TRIM_FALL || v < LOW_FALL || self.alone.is_some() && STEP_KNOWN.contains(&v) }) {
                 self.steps.pop();
             }
         }

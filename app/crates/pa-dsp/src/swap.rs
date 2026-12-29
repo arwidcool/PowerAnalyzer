@@ -155,6 +155,15 @@ const AHEAD: u64 = 5200;
 const HUMP_FROM: f64 = -20.0;
 const HUMP_FIT: std::ops::Range<f64> = -20.0..45.0;
 const HUMP_LEFT: f64 = 0.15;
+/// The same hump at the end of a fall of the set voltage, 5 ms ahead of LOW: OUT+ does not move by it, 33 to 45 nC in every fall. Looked for within so many
+/// points of the mark, where OUT+ is down by so much, V, around a reading so far over its surroundings, uA. The shape must hold far better than by hand, as
+/// there is no change of range near that says when: 94 falls of two records left 0.005 to 0.028. A load of another size or shape stays.
+const FALL_SOON: u64 = 18_000;
+const FALL_DOWN: f64 = 2e-3;
+const FALL_OVER: f64 = 600.0;
+const FALL_LEFT: f64 = 0.04;
+/// 0.15 ms, 0.25 us.
+const FALL_CLEAR: u64 = 600;
 const HUMP_AT: [(f64, usize); 2] = [(1.0, 80), (10.0, 90)];
 #[rustfmt::skip]
 const HUMPS: [[f64; 90]; 6] = [
@@ -180,7 +189,7 @@ const SHARE: [[f64; BACK / 4]; 3] = [
 /// checked on 11 others.
 const STEP_VOLTS: [f64; 8] = [1.0, 2.0, 3.3, 5.0, 8.0, 10.0, 12.0, 14.8];
 const STEP_LOW: f64 = 201.0;
-const STEP_FROM: std::ops::Range<f64> = 140.0..300.0;
+const STEP_FROM: std::ops::Range<f64> = 140.0..230.0;
 const STEP_LEAST: f64 = 0.9;
 const LOADED: std::ops::Range<f64> = 3.0..5.5;
 /// The change comes within so many points of the mark: 5 ms. OUT+ comes up by this share of `UP`: what the ADC adds to it in LOW hides up to half.
@@ -225,19 +234,21 @@ const SECOND_STEP: [[f64; 69]; 2] = [
 /// nothing connected, within so much, uA. Fitted on round 1 of one record of 12-29, 3 to 9 changes a voltage.
 const TAIL: u64 = 400;
 const TAIL_NEAR: f64 = 9.0;
+/// Points from the start of the move on: in a fall of volts the change comes after 0.2 ms and MID stays at its end, in the fitted ones after 0.54 at least.
+const TAIL_SOON: u64 = 160;
 const TAIL_AGAIN: std::ops::Range<u64> = 60..360;
 const FROM_LOW_TAIL: std::ops::Range<f64> = -125.0..5.0;
 const FALL_LOW: [f64; 8] = [-11.9, -18.7, -76.6, -86.8, -92.9, -96.7, -100.5, -106.2];
 #[rustfmt::skip]
 const FALLS: [[f64; 101]; 8] = [
-    [439., 1098., 1464., 1305., 932., 723., 436., 235., 141., 51., 44., 71., 93., 130., 164., 193., 215., 226., 234., 243., 242., 236., 233., 227., 224., 227., 225., 226., 230., 230., 229., 226., 224., 229., 230., 232., 227., 224., 226., 221., 222., 220., 212., 214., 215., 215., 218., 212., 209., 205., 199., 197., 194., 189., 188., 187., 185., 183., 178., 173., 170., 163., 162., 162., 156., 156., 152., 145., 144., 139., 139., 138., 138., 136., 131., 134., 130., 125., 120., 113., 112., 114., 117., 115., 110., 104., 95., 90., 87., 77., 76., 74., 63., 65., 60., 59., 64., 61., 61., 57., 50.],
-    [453., 1133., 1511., 1320., 1093., 845., 385., 214., 90., 9., 38., 55., 90., 83., 141., 165., 192., 222., 230., 234., 239., 233., 234., 237., 240., 245., 242., 242., 236., 235., 238., 238., 243., 243., 243., 244., 235., 228., 218., 209., 207., 205., 205., 206., 206., 205., 202., 203., 200., 195., 197., 193., 194., 199., 195., 190., 183., 176., 172., 166., 163., 158., 152., 152., 155., 158., 154., 150., 145., 144., 147., 147., 143., 135., 118., 115., 110., 101., 100., 91., 86., 82., 79., 78., 72., 70., 69., 67., 68., 65., 59., 55., 49., 49., 45., 41., 38., 34., 37., 32., 30.],
-    [383., 957., 1276., 1300., 899., 585., 321., 96., 3., 29., -14., 10., 41., 65., 91., 136., 157., 182., 191., 209., 217., 206., 198., 195., 196., 212., 215., 215., 213., 210., 220., 225., 230., 238., 237., 239., 237., 238., 234., 230., 228., 228., 234., 235., 229., 220., 214., 211., 210., 201., 191., 181., 184., 183., 181., 186., 177., 173., 172., 158., 155., 150., 141., 142., 149., 161., 164., 166., 163., 150., 148., 139., 141., 147., 143., 149., 145., 139., 136., 128., 126., 116., 109., 100., 96., 95., 99., 90., 86., 77., 76., 74., 65., 62., 61., 71., 75., 69., 66., 50., 43.],
-    [414., 1035., 1380., 1364., 1156., 847., 399., 207., 95., 87., 97., 103., 145., 178., 212., 238., 265., 290., 296., 314., 316., 325., 328., 330., 334., 333., 340., 331., 320., 313., 302., 294., 295., 288., 286., 285., 279., 272., 277., 280., 273., 272., 267., 260., 256., 254., 247., 251., 253., 255., 253., 230., 232., 226., 217., 219., 203., 190., 184., 167., 154., 148., 155., 158., 157., 156., 135., 128., 126., 121., 127., 123., 124., 118., 107., 94., 90., 88., 87., 92., 95., 100., 103., 101., 94., 81., 73., 66., 62., 55., 58., 56., 50., 56., 50., 44., 46., 38., 33., 22., 10.],
-    [492., 1230., 1640., 1363., 1185., 957., 620., 434., 337., 247., 225., 254., 296., 361., 366., 410., 430., 456., 466., 469., 486., 486., 483., 482., 472., 467., 461., 458., 443., 434., 430., 424., 417., 414., 410., 399., 397., 388., 373., 370., 359., 354., 350., 333., 323., 319., 310., 309., 297., 287., 272., 263., 253., 238., 236., 225., 215., 206., 206., 200., 189., 182., 163., 153., 140., 121., 119., 104., 100., 103., 93., 88., 83., 76., 69., 64., 57., 51., 47., 33., 28., 21., 6., 6., -3., -13., -14., -14., -12., -12., -13., -23., -29., -36., -52., -49., -51., -46., -39., -46., -49.],
-    [537., 1342., 1789., 1699., 1296., 1127., 585., 575., 410., 386., 365., 333., 473., 431., 478., 500., 536., 564., 575., 581., 580., 572., 568., 563., 547., 534., 521., 514., 500., 502., 499., 503., 504., 506., 500., 489., 471., 454., 430., 421., 405., 394., 392., 384., 372., 355., 344., 335., 329., 330., 314., 290., 259., 254., 237., 227., 220., 206., 188., 172., 162., 154., 134., 113., 95., 88., 76., 67., 71., 53., 37., 33., 18., 14., 3., -4., -22., -29., -32., -49., -43., -41., -47., -38., -42., -53., -65., -82., -103., -106., -110., -109., -99., -113., -131., -135., -140., -132., -122., -118., -124.],
-    [553., 1383., 1844., 1832., 1336., 1433., 693., 554., 473., 444., 462., 477., 498., 509., 559., 606., 641., 650., 669., 660., 664., 662., 654., 641., 617., 616., 613., 625., 628., 617., 598., 580., 573., 565., 548., 534., 506., 496., 485., 463., 435., 412., 390., 375., 365., 353., 330., 319., 298., 288., 269., 244., 231., 225., 209., 194., 153., 107., 90., 73., 58., 35., 13., 7., -7., -15., -9., -12., -13., -11., -27., -47., -78., -108., -129., -131., -143., -154., -160., -185., -198., -203., -207., -204., -192., -180., -180., -178., -202., -224., -223., -230., -217., -206., -209., -198., -203., -214., -221., -231., -239.],
-    [654., 1634., 2179., 2066., 1858., 1458., 1156., 891., 705., 642., 642., 662., 729., 783., 768., 785., 796., 805., 834., 829., 829., 829., 810., 822., 818., 816., 816., 789., 762., 750., 718., 703., 670., 648., 628., 612., 592., 564., 536., 516., 494., 461., 427., 397., 352., 326., 302., 295., 274., 245., 213., 189., 162., 133., 108., 83., 45., 26., 15., -4., -28., -69., -104., -122., -157., -167., -171., -178., -196., -225., -252., -263., -274., -294., -296., -305., -317., -308., -300., -313., -329., -338., -355., -358., -362., -365., -347., -332., -321., -313., -324., -338., -340., -360., -360., -340., -327., -310., -289., -274., -257.],
+    [0., 1098., 1464., 1305., 932., 723., 436., 235., 141., 51., 44., 71., 93., 130., 164., 193., 215., 226., 234., 243., 242., 236., 233., 227., 224., 227., 225., 226., 230., 230., 229., 226., 224., 229., 230., 232., 227., 224., 226., 221., 222., 220., 212., 214., 215., 215., 218., 212., 209., 205., 199., 197., 194., 189., 188., 187., 185., 183., 178., 173., 170., 163., 162., 162., 156., 156., 152., 145., 144., 139., 139., 138., 138., 136., 131., 134., 130., 125., 120., 113., 112., 114., 117., 115., 110., 104., 95., 90., 87., 77., 76., 74., 63., 65., 60., 59., 64., 61., 61., 57., 50.],
+    [0., 1133., 1511., 1320., 1093., 845., 385., 214., 90., 9., 38., 55., 90., 83., 141., 165., 192., 222., 230., 234., 239., 233., 234., 237., 240., 245., 242., 242., 236., 235., 238., 238., 243., 243., 243., 244., 235., 228., 218., 209., 207., 205., 205., 206., 206., 205., 202., 203., 200., 195., 197., 193., 194., 199., 195., 190., 183., 176., 172., 166., 163., 158., 152., 152., 155., 158., 154., 150., 145., 144., 147., 147., 143., 135., 118., 115., 110., 101., 100., 91., 86., 82., 79., 78., 72., 70., 69., 67., 68., 65., 59., 55., 49., 49., 45., 41., 38., 34., 37., 32., 30.],
+    [0., 957., 1276., 1300., 899., 585., 321., 96., 3., 29., -14., 10., 41., 65., 91., 136., 157., 182., 191., 209., 217., 206., 198., 195., 196., 212., 215., 215., 213., 210., 220., 225., 230., 238., 237., 239., 237., 238., 234., 230., 228., 228., 234., 235., 229., 220., 214., 211., 210., 201., 191., 181., 184., 183., 181., 186., 177., 173., 172., 158., 155., 150., 141., 142., 149., 161., 164., 166., 163., 150., 148., 139., 141., 147., 143., 149., 145., 139., 136., 128., 126., 116., 109., 100., 96., 95., 99., 90., 86., 77., 76., 74., 65., 62., 61., 71., 75., 69., 66., 50., 43.],
+    [0., 1035., 1380., 1364., 1156., 847., 399., 207., 95., 87., 97., 103., 145., 178., 212., 238., 265., 290., 296., 314., 316., 325., 328., 330., 334., 333., 340., 331., 320., 313., 302., 294., 295., 288., 286., 285., 279., 272., 277., 280., 273., 272., 267., 260., 256., 254., 247., 251., 253., 255., 253., 230., 232., 226., 217., 219., 203., 190., 184., 167., 154., 148., 155., 158., 157., 156., 135., 128., 126., 121., 127., 123., 124., 118., 107., 94., 90., 88., 87., 92., 95., 100., 103., 101., 94., 81., 73., 66., 62., 55., 58., 56., 50., 56., 50., 44., 46., 38., 33., 22., 10.],
+    [0., 1230., 1640., 1363., 1185., 957., 620., 434., 337., 247., 225., 254., 296., 361., 366., 410., 430., 456., 466., 469., 486., 486., 483., 482., 472., 467., 461., 458., 443., 434., 430., 424., 417., 414., 410., 399., 397., 388., 373., 370., 359., 354., 350., 333., 323., 319., 310., 309., 297., 287., 272., 263., 253., 238., 236., 225., 215., 206., 206., 200., 189., 182., 163., 153., 140., 121., 119., 104., 100., 103., 93., 88., 83., 76., 69., 64., 57., 51., 47., 33., 28., 21., 6., 6., -3., -13., -14., -14., -12., -12., -13., -23., -29., -36., -52., -49., -51., -46., -39., -46., -49.],
+    [0., 1342., 1789., 1699., 1296., 1127., 585., 575., 410., 386., 365., 333., 473., 431., 478., 500., 536., 564., 575., 581., 580., 572., 568., 563., 547., 534., 521., 514., 500., 502., 499., 503., 504., 506., 500., 489., 471., 454., 430., 421., 405., 394., 392., 384., 372., 355., 344., 335., 329., 330., 314., 290., 259., 254., 237., 227., 220., 206., 188., 172., 162., 154., 134., 113., 95., 88., 76., 67., 71., 53., 37., 33., 18., 14., 3., -4., -22., -29., -32., -49., -43., -41., -47., -38., -42., -53., -65., -82., -103., -106., -110., -109., -99., -113., -131., -135., -140., -132., -122., -118., -124.],
+    [0., 1383., 1844., 1832., 1336., 1433., 693., 554., 473., 444., 462., 477., 498., 509., 559., 606., 641., 650., 669., 660., 664., 662., 654., 641., 617., 616., 613., 625., 628., 617., 598., 580., 573., 565., 548., 534., 506., 496., 485., 463., 435., 412., 390., 375., 365., 353., 330., 319., 298., 288., 269., 244., 231., 225., 209., 194., 153., 107., 90., 73., 58., 35., 13., 7., -7., -15., -9., -12., -13., -11., -27., -47., -78., -108., -129., -131., -143., -154., -160., -185., -198., -203., -207., -204., -192., -180., -180., -178., -202., -224., -223., -230., -217., -206., -209., -198., -203., -214., -221., -231., -239.],
+    [0., 1634., 2179., 2066., 1858., 1458., 1156., 891., 705., 642., 642., 662., 729., 783., 768., 785., 796., 805., 834., 829., 829., 829., 810., 822., 818., 816., 816., 789., 762., 750., 718., 703., 670., 648., 628., 612., 592., 564., 536., 516., 494., 461., 427., 397., 352., 326., 302., 295., 274., 245., 213., 189., 162., 133., 108., 83., 45., 26., 15., -4., -28., -69., -104., -122., -157., -167., -171., -178., -196., -225., -252., -263., -274., -294., -296., -305., -317., -308., -300., -313., -329., -338., -355., -358., -362., -365., -347., -332., -321., -313., -324., -338., -340., -360., -360., -340., -327., -310., -289., -274., -257.],
 ];
 
 /// uA of the hump `us` from the middle of its rise.
@@ -298,6 +309,11 @@ pub struct Swap {
     list: Vec<Change>,
     humps: Vec<Hump>,
     start: Option<u64>,
+    /// OUT+ at that start, V, and the humps found in the fall behind it: where, 0.25 us, and OUT+.
+    from: f64,
+    ends: Vec<(u64, f64)>,
+    /// Changes to LOW: lift.rs has the wave ahead of them.
+    lows: Vec<u64>,
     /// By single readings, 0.25 us: the first of MID, the one where it reads again, the readings at its end in a row, and the range.
     first: u64,
     back: Option<u64>,
@@ -390,6 +406,7 @@ impl Swap {
 
     /// The unit starts a move of the output here.
     pub fn start(&mut self, t: u64) {
+        self.from = self.volts.back().and_then(|v| self.mean(v.0.saturating_sub(200), v.0)).unwrap_or(0.0);
         self.start = Some(t);
     }
 
@@ -429,6 +446,9 @@ impl Swap {
         if was != Some(range) {
             self.stop(t);
             let lasted = self.came.replace(t).unwrap_or(t);
+            if range == 0 {
+                self.lows.push(t * POINT);
+            }
             if known {
                 let new = match (was, range) {
                     (Some(0), 1) => self.go_up(lasted),
@@ -500,7 +520,7 @@ impl Swap {
             let (n, v) = place(&STEP_VOLTS, c.volts);
             let v = v.min(1.0);
             let own = FALL_LOW[n] * (1.0 - v) + FALL_LOW[n + 1] * v;
-            let tail = (c.amps - own).abs() < TAIL_NEAR && c.amps < -5.0;
+            let tail = (c.amps - own).abs() < TAIL_NEAR && c.amps < -5.0 && self.start.is_some_and(|s| c.t0 >= s + TAIL_SOON);
             return Change { tail, ..c };
         }
         if step { Change { step, early: if (last - c.amps).abs() > STEP_FELL { STEP_EARLY } else { 0.0 }, ..c } } else { c }
@@ -564,6 +584,42 @@ impl Swap {
         }).collect()
     }
 
+    /// The humps of a fall with their peak in these points.
+    fn in_fall(&mut self, first: u64, last: u64, parts: &Parts) {
+        let Some(start) = self.start.filter(|s| last > *s && first < s + FALL_SOON) else { return };
+        let Some(volts) = self.mean(first, last + 1).filter(|v| *v < self.from - FALL_DOWN && *v > STEP_LEAST) else { return };
+        // Readings from 0.1 ms before to 0.1 ms behind: us, uA.
+        let from = first.saturating_sub(40).max(start);
+        let all: Vec<(f64, f64)> = parts.each(from, last + 40).map(|x| ((x.0 - from * POINT) as f64 / 4.0, x.1 * 1e6)).collect();
+        let (lo, hi) = (first.saturating_sub(from) as f64 * 2.5, (last + 1 - from) as f64 * 2.5);
+        let mut k = all.partition_point(|x| x.0 < lo);
+        while k < all.len() && all[k].0 < hi {
+            let near = &all[all.partition_point(|x| x.0 < all[k].0 - 50.0)..k];
+            let low = near.iter().map(|x| x.1).fold(f64::MAX, f64::min);
+            if near.len() < 20 || all[k].1 < low + FALL_OVER {
+                k += 1;
+                continue;
+            }
+            // Its foot is here: the best place within 40 us.
+            let left = |d: f64| {
+                let w = &all[all.partition_point(|x| x.0 < d + HUMP_FIT.start)..all.partition_point(|x| x.0 < d + HUMP_FIT.end)];
+                let n = w.len().max(1) as f64;
+                let sum = |f: &dyn Fn(&(f64, f64)) -> f64| w.iter().map(f).fold((0.0, 0.0), |(s, q), e| (s + e, q + e * e));
+                let ((a, b), (c, e)) = (sum(&|x| x.1), sum(&|x| x.1 - hump(volts, x.0 - d)));
+                if w.len() < 30 { 1.0 } else { (e - c * c / n) / (b - a * a / n).max(1.0) }
+            };
+            let best = (-40..=40).map(|q| all[k].0 + q as f64 / 2.0).map(|d| (d, left(d))).min_by(|a, b| a.1.total_cmp(&b.1));
+            if let Some((d, _)) = best.filter(|b| b.1 < FALL_LEFT) {
+                let at = from * POINT + (d.max(0.0) * 4.0) as u64;
+                // Ahead of a change by hand it is off already, and right ahead of any by lift.rs.
+                if self.lows.iter().all(|l| !(at..at + FALL_CLEAR).contains(l)) && self.ends.iter().all(|e| e.0.abs_diff(at) > 200) && self.humps.iter().filter_map(|h| h.at.flatten()).all(|a| a.abs_diff(at) > 200) {
+                    self.ends.push((at, volts));
+                }
+            }
+            k = all.partition_point(|x| x.0 < all[k].0 + 100.0);
+        }
+    }
+
     /// Where the hump ahead of this change is, if it is there.
     fn find(h: &Hump, parts: &Parts) -> Option<u64> {
         let from = h.low.saturating_sub(AHEAD);
@@ -586,10 +642,20 @@ impl Swap {
     pub fn take_off(&mut self, pts: &mut [Point], parts: &mut Parts) {
         for h in self.humps.iter_mut() {
             if h.at.is_none() {
-                h.at = Some(Self::find(h, parts));
+                h.at = Some(Self::find(h, parts).filter(|a| self.ends.iter().all(|e| e.0.abs_diff(*a) > 200)));
             }
             let Some(at) = h.at.flatten() else { continue };
             let less = |t: u64| if t < h.low { hump(h.volts, (t as f64 - at as f64) / 4.0) * 1e-6 } else { 0.0 };
+            for p in pts.iter_mut().filter(|p| p.ok && p.range == 1 && (p.t + 1) * POINT > at.saturating_sub(100) && p.t * POINT < at + 700) {
+                p.amps -= parts.take(p.t, less).unwrap_or_else(|| less(p.t * POINT + POINT / 2));
+            }
+        }
+        if let Some((a, b)) = pts.first().zip(pts.last()).map(|(a, b)| (a.t, b.t)) {
+            self.in_fall(a, b, parts);
+        }
+        for &(at, volts) in &self.ends {
+            // The row goes a little under zero from 70 us on. In a fall that is not there.
+            let less = |t: u64| hump(volts, (t as f64 - at as f64) / 4.0).max(0.0) * 1e-6;
             for p in pts.iter_mut().filter(|p| p.ok && p.range == 1 && (p.t + 1) * POINT > at.saturating_sub(100) && p.t * POINT < at + 700) {
                 p.amps -= parts.take(p.t, less).unwrap_or_else(|| less(p.t * POINT + POINT / 2));
             }
@@ -630,11 +696,11 @@ impl Swap {
                     _ => WAY_UP.at(c.amps, c.volts, (at - c.began) as f64 / 4.0 + c.early),
                 }
             };
-            let edge = |p: &Point| !c.tail && c.again.is_some_and(|a| p.t + 1 >= a / POINT && p.t * POINT < a + EDGE && p.t * POINT + POINT > a.saturating_sub(4));
+            let edge = |p: &Point| !c.tail && !c.step && c.again.is_some_and(|a| p.t + 1 >= a / POINT && p.t * POINT < a + EDGE && p.t * POINT + POINT > a.saturating_sub(4));
             for p in pts.iter_mut().filter(|p| p.ok && p.range == 1 && c.has(p.t)) {
                 p.amps -= parts.take(p.t, less).unwrap_or_else(|| less(p.t * POINT + POINT / 2));
             }
-            if let Some(k) = pts.iter().position(|p| p.ok && p.range == 1 && c.has(p.t) && !c.tail && c.again.is_some_and(|a| p.t * POINT >= a + EDGE)) {
+            if let Some(k) = pts.iter().position(|p| p.ok && p.range == 1 && c.has(p.t) && !c.tail && !c.step && c.again.is_some_and(|a| p.t * POINT >= a + EDGE)) {
                 let to = pts[k].amps;
                 for p in pts[..k].iter_mut().filter(|p| p.ok && p.range == 1 && edge(p)) {
                     let was = p.amps;
@@ -669,6 +735,8 @@ impl Swap {
     pub fn drop_before(&mut self, t: u64) {
         self.list.retain(|c| c.end() >= t);
         self.humps.retain(|h| h.low / POINT >= t);
+        self.ends.retain(|e| e.0 / POINT + 100 >= t);
+        self.lows.retain(|l| l / POINT + 100 >= t);
     }
 }
 
@@ -747,5 +815,66 @@ mod tests {
         s.work(999, false);
         s.take_off(&mut p, &mut Parts::default());
         assert!(p.iter().all(|p| (p.amps * 1e6 - 140.0).abs() < 1e-6));
+    }
+
+    /// A step of 10 mV at 8 V: LOW at `low` uA goes to MID 1 ms behind the start, `load` is drawn. What was taken off, uA.
+    fn small_step(low: f64, load: f64) -> Vec<f64> {
+        let mut s = Swap::default();
+        let mut p = Vec::new();
+        for t in 0..1400u64 {
+            let r = (t >= 800) as u8;
+            if t == 400 {
+                s.start(t);
+            }
+            s.volt(t, 8.0 + if t >= 802 { 8e-3 } else { 0.0 });
+            s.reading(t * POINT, r, false);
+            s.current(t, r, Some(if r == 0 { low } else { load } * 1e-6), true, false);
+            p.push(Point { t, amps: load * 1e-6, volts: 8.0, range: r, ok: true, skip: false, v_only: false, cause: Default::default(), own: false, watts: 0.0 });
+        }
+        s.work(1399, true);
+        s.take_off(&mut p, &mut Parts::default());
+        p.iter().map(|p| load - p.amps * 1e6).collect()
+    }
+
+    #[test]
+    fn a_small_step_takes_lows_drop_and_leaves_the_load() {
+        let a = small_step(201.0, 0.0);
+        assert!(a[802] > 10_000.0 && a[790] == 0.0, "{:?}", &a[796..830]);
+        for load in [500.0, 5_000.0] {
+            assert!(small_step(201.0, load).iter().zip(&a).skip(800).all(|(x, y)| (x - y).abs() < 1e-6), "a load of {load} uA does not stay whole");
+        }
+        // LOW changes over at 200 uA: more is not this.
+        assert!(small_step(300.0, 0.0).iter().zip(&a).skip(800).any(|(x, y)| (x - y).abs() > 100.0));
+    }
+
+    /// The hump at the end of a fall goes, a square load as high and as long stays whole, and so does a hump twice as high.
+    #[test]
+    fn only_the_hump_itself_goes_in_a_fall() {
+        let left = |what: fn(f64) -> f64, low: Option<u64>| {
+            let mut s = Swap::default();
+            let mut parts = Parts::default();
+            let mut p = Vec::new();
+            for t in 0..2400u64 {
+                let r = if low.is_some_and(|l| t >= l) { 0 } else { 1 };
+                if t == 400 {
+                    s.start(t);
+                }
+                let amps = if r == 1 { what(t as f64 * 2.5 - 4000.0) * 1e-6 } else { 0.0 };
+                s.volt(t, 8.0 - if t > 400 { 50e-3 } else { 0.0 });
+                s.current(t, r, Some(amps), true, false);
+                parts.push(t, amps);
+                p.push(Point { t, amps, volts: 7.95, range: r, ok: true, skip: false, v_only: false, cause: Default::default(), own: false, watts: 0.0 });
+            }
+            s.take_off(&mut p, &mut parts);
+            p.iter().map(|p| p.amps * 1e6).fold((f64::MAX, f64::MIN), |z, x| (z.0.min(x), z.1.max(x)))
+        };
+        let (low, high) = left(|us| hump(7.95, us), None);
+        assert!(low > -60.0 && high < 60.0, "{low} {high}");
+        let square = left(|us| if (0.0..50.0).contains(&us) { 1100.0 } else { 0.0 }, None);
+        assert!(square.0 == 0.0 && (square.1 - 1100.0).abs() < 1e-6, "{square:?}");
+        let twice = left(|us| 2.0 * hump(7.95, us).max(0.0), None);
+        assert!(twice.1 > 2000.0, "{twice:?}");
+        // Right ahead of LOW it is what lift.rs takes off.
+        assert!(left(|us| hump(7.95, us).max(0.0), Some(1640)).1 > 900.0);
     }
 }

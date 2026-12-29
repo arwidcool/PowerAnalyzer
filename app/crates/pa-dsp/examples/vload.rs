@@ -42,6 +42,7 @@ fn main() {
     let (ua, ms, at_ms) = (g(2), g(3), g(4));
     // SEEN: all that is drawn, not only what the load adds.
     let seen = std::env::var("SEEN").is_ok();
+    let floor = std::env::var("FLOOR").map_or(0, |x| x.parse::<u8>().unwrap());
     let how: u8 = a.get(5).map_or(1, |x| x.parse().unwrap());
     // Loop in LOW and in MID, as in load.rs. 0.125 us steps, a value each point.
     let sim = |r: usize| -> Vec<(f64, f64)> {
@@ -88,8 +89,8 @@ fn main() {
                         let w = match ch { Channel::Low => di * 102.02, Channel::Mid => di * 1.0202, Channel::Volt => (dv * 1e-3 + { let v = p.conv.volts(f.code(i)); echo(was.1, v) - echo(was.0, v) }) / ((p.conv.volts(40_000) - p.conv.volts(20_000)) / 20_000.0), _ => 0.0 };
                         let x = f.code(i) as f64 + w + ((at.wrapping_mul(2654435761) % 4096) as f64 / 4096.0) - 0.5;
                         if ch == Channel::Low || ch == Channel::Mid { was = (f.code(i) as f64, x); }
-                        // At the lower end of a range the reading tells nothing: it stays there with the load too.
-                        if w != 0.0 && (ch == Channel::Volt || f.code(i) >= 107) { by[2 * i..2 * i + 2].copy_from_slice(&(x.round().clamp(0.0, 65535.0) as u16).to_le_bytes()); }
+                        // At its lower end MID tells nothing and stays there with the load too, as the loop asks for far less; LOW comes off it. FLOOR=1: both come off, 2: none.
+                        if w != 0.0 && (ch == Channel::Volt || floor == 1 || floor == 0 && ch == Channel::Low || f.code(i) >= 107) { by[2 * i..2 * i + 2].copy_from_slice(&(x.round().clamp(0.0, 65535.0) as u16).to_le_bytes()); }
                     }
                     at += 4;
                 } }

@@ -63,6 +63,14 @@ pub struct Parts(VecDeque<Part>);
 const PAIR: usize = 2;
 
 impl Parts {
+    /// Two samples of `amps`, for the tests of the parts that look into them.
+    #[cfg(test)]
+    pub fn push(&mut self, t: u64, amps: f64) {
+        let mut x = Part { t, a: [0.0; CODES], at: [0; CODES], n: 2, joined: true };
+        (x.a[0], x.a[1], x.at[1]) = (amps, amps, 5);
+        self.0.push_back(x);
+    }
+
     pub fn clear(&mut self) {
         self.0.clear();
     }
