@@ -3,6 +3,11 @@ import { newer } from '../update/state.ts';
 /** `tag`: a control that is new, or one that moved. Its line says where it is. */
 export interface News { version: string; items: { title: string; line: string; desktop?: string; tag?: 'New' | 'Moved' }[] }
 export const NEWS: News[] = [
+  { version: '0.1.78', items: [
+    { title: 'Voltage steps', line: 'The unit\'s own capacitor hardly shows as current any more.' },
+    { title: 'Pulses', line: 'Overlay draws every sample on the live page too.' },
+    { title: 'Pulse shares', line: 'Stay right when current flows back between pulses.' },
+  ] },
   { version: '0.1.77', items: [
     { title: 'Small windows', line: 'No panel covers the plot any more.' },
     { title: 'Lost samples', line: 'Time without the unit, as in a restart, no longer counts.' },
