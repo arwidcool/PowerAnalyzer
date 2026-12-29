@@ -48,6 +48,8 @@ bool         s_card, s_quit;     /* the card works; the connection is gone, the 
 
 uint8_t *at(int8_t k) { return k == (int8_t)kCard ? s_spare : s_ram + (uint32_t)k * kC; }
 
+uint32_t *head(int8_t k) { return reinterpret_cast<uint32_t *>(at(k)); }   /* all of it lies on 4 bytes */
+
 int8_t find(uint32_t chunk)
 {
     for (uint32_t k = 0u; k < kB; k++) {
@@ -108,8 +110,11 @@ PA_COLD_SEC void broken()
 PA_COLD_SEC void fill(int8_t f)
 {
     if (s_fill >= 0) {
-        uint32_t h[4] = {kMagic, s_use, s_tail, s_b[s_fill].len};
-        memcpy(at(s_fill), h, sizeof(h));
+        uint32_t *const h = head(s_fill);
+        h[0] = kMagic;
+        h[1] = s_use;
+        h[2] = s_tail;
+        h[3] = s_b[s_fill].len;
         s_b[s_fill].st = B::Full;
         s_tail++;
     }
@@ -144,7 +149,7 @@ int8_t newOne()
 {
     uint32_t     n;
     const int8_t f = freeOne(n);
-    if (n != 0u && (s_tail - s_head + kCard + CFG_SPILL_OP < s_io.slots() || s_io.slots() == 0u || n + (s_op >= 0 && s_opWr ? s_opN - s_opGot : 0u) > 2u)) {
+    if (n != 0u && (s_io.slots() - 1u > s_tail - s_head + kCard + CFG_SPILL_OP /* or no card */ || n + (s_op >= 0 && s_opWr ? s_opN - s_opGot : 0u) > 2u)) {
         return f;
     }
     return s_spare != nullptr && s_b[kCard].st == B::Free ? (int8_t)kCard : (int8_t)-1;
@@ -187,8 +192,7 @@ PA_COLD_SEC bool endedOne(int8_t k, bool ok)
         s_card = ok;   /* it stays here: no more to the card until the line is empty */
     } else {
         s_n.reads++;
-        uint32_t h[4];
-        memcpy(h, at(k), sizeof(h));
+        const uint32_t *const h = head(k);
         if (ok && h[0] == kMagic && h[1] == s_use && h[2] == b.chunk && h[3] >= kHead && h[3] <= kC) {
             b.len   = h[3];
             b.st    = B::Clean;

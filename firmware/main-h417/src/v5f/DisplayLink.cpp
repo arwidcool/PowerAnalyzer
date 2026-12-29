@@ -405,7 +405,7 @@ PA_COLD void cmdShot(uint8_t argc, char **argv)
 
 PA_COLD void printSdTest(const SdTestRes &t)
 {
-    Debug::printf("  card test: state %u (2 done), %u MHz, %u errors\r\n  way: writes, paused, longest, all, after the data, ms\r\n",
+    Debug::printf("  card test %u (2 done), %u MHz, %u errors. Writes, paused; longest, all, after the data ms\r\n",
                   t.state, t.mhz, t.errors);
     for (const auto &r : t.r) {   /* the ways: kWay in v3f/SdTest.cpp */
         Debug::printf("  %u: %u, %u, %u, %u, %u\r\n", (unsigned)(&r - t.r), r.cmds, r.paused, r.worst, r.all, r.after);

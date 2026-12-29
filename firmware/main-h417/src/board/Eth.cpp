@@ -673,7 +673,7 @@ PA_COLD void cmdEth(uint8_t argc, char **argv)
                       (unsigned long)w.worstUs, (unsigned long)w.fails, (unsigned long)(x != nullptr ? x->slots : 0u), (unsigned long)w.broken);
         if (w.full.n + w.away != 0u) {
             Debug::printf("  line away at %lu frames, full at %lu: %lu B waited, %u of %u free, card %s %lu us\r\n", (unsigned long)w.away, (unsigned long)w.full.n, (unsigned long)w.full.waits,
-                          (unsigned)w.full.free, (unsigned)CFG_SPILL_BUFS, w.full.op == 0u ? "idle" : w.full.op == 1u ? "writing" : "reading", (unsigned long)w.full.opUs);
+                          (unsigned)w.full.free, (unsigned)CFG_SPILL_BUFS, &"idle\0write\0read"[w.full.op == 0u ? 0u : w.full.op * 6u - 1u], (unsigned long)w.full.opUs);
         }
     }
     if (v.late.ms != 0u) {
