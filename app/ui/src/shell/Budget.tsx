@@ -12,6 +12,8 @@ import { cutPct, endText } from './BattCurve';
 
 export const PULSE_COLORS = ['#FF6B00', '#4FA3FF', '#3DDC97', '#FFD23F', '#FF5A8A'];
 export const SLEEP_COLOR = '#B07CFF';
+/** What a share is, on hover. */
+export const SHARE_TIP = 'Part of all charge moved, either way.';
 export const colorOf = (i: number) => PULSE_COLORS[i % PULSE_COLORS.length];
 
 /** What the user typed, by pulse name ('' is the sleep current); empty takes the measured value. */
@@ -47,7 +49,7 @@ export function BudgetPanel({ shown, mid }: { shown: number; mid?: ComponentChil
     return <div><small>{k}</small><div class={`bigdays ${cls}`}>{days(r)}<u>{r?.capped ? 'years' : 'days'}</u></div>{r?.byCut && <div class="cutnote">{endText(r)}</div>}<small>{isFinite(mean) ? `${eng(mean, 'A', 4)} mean` : '-'}</small></div>;
   };
   const sw = (c: string) => <i class="sw3" style={`background:${c}`}></i>;
-  const all = [...rows.map((r, i) => ({ n: r.name, c: colorOf(i), q: r.x.qEach, s: r.x.share })), ...(g.cut.count > 0 ? [{ n: 'Cut', c: 'var(--faint)', q: g.cut.q, s: a.found.q > 0 ? g.cut.q / a.found.q : 0 }] : []), { n: 'Sleep', c: SLEEP_COLOR, q: rest.q, s: rest.share }];
+  const all = [...rows.map((r, i) => ({ n: r.name, c: colorOf(i), q: r.x.qEach, s: r.x.share })), ...(g.cut.count > 0 ? [{ n: 'Cut', c: 'var(--faint)', q: g.cut.q, s: g.cut.share }] : []), { n: 'Sleep', c: SLEEP_COLOR, q: rest.q, s: rest.share }];
   const m = isFinite(measured) ? life(measured, load) : null, t = isFinite(then) ? life(then, load) : null, left = 100 - (num(batt.value.margin) || 0);
   const same = days(m) === days(t);
   return (
@@ -55,7 +57,7 @@ export function BudgetPanel({ shown, mid }: { shown: number; mid?: ComponentChil
       <div class="kcard"><h4>Battery life<span>{isFinite(measured) ? `${eng(measured, 'A', 4)} mean` : ''}</span></h4>
         <div class="kcell"><i style={`width:calc(${left}% - 6px)`} /><b>{days(m)} {m?.capped ? 'years' : 'days'}</b></div>
         {m?.byCut && <div class="cutnote">{endText(m)}</div>}</div>
-      <div class="kcard"><h4>Charge by pulse</h4><div class="kcol">{all.map(r => <div key={r.n} title={fmtQ(r.q)}><span>{r.n}</span><i><em style={`width:${Math.max(1, r.s * 100)}%;background:${r.c}`} /></i><b>{pct(r.s)}</b></div>)}</div></div>
+      <div class="kcard"><h4>Charge by pulse</h4><div class="kcol">{all.map(r => <div key={r.n} title={`${fmtQ(r.q)}. ${SHARE_TIP}`}><span>{r.n}</span><i><em style={`width:${Math.max(1, r.s * 100)}%;background:${r.c}`} /></i><b>{pct(r.s)}</b></div>)}</div></div>
       {mid}
       <h4 class="bsubh">Change<span class={same ? '' : 'chg'}>{days(t)} {t?.capped ? 'years' : 'days'}</span></h4>
       {rows.map(r => <div class="frow" key={r.name}><span>{r.name} every</span><span class="fld"><input value={r.txt} aria-label={`${r.name} every`} inputMode="decimal" onInput={e => set(r.name, (e.target as HTMLInputElement).value)} /><u>{r.unit}</u></span></div>)}

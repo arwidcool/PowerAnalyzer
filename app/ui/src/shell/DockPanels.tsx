@@ -71,7 +71,7 @@ export function HardwarePanel() {
           <span>Fan</span><b>{!pan || !isFinite(pan[3]) ? '-' : `${pan[3]} rpm`}</b>
           <span>Logic port</span><b title={why('LOGIC')}>{why('LOGIC') || !ext.value['DIG:ENAB'] ? '-' : ext.value['DIG:ENAB'] === '1' ? 'On' : 'Off'}</b>
           <span>Trigger port</span><b title={why('TRIG')}>{why('TRIG') ? '-' : ({ OFF: 'Off', IN: 'In', OUT: 'Out' } as Record<string, string>)[ext.value['TRIG:PORT'] ?? ''] ?? '-'}</b>
-          <span title="Since connecting">Current limited</span><b title={why('LIMITS')}>{!limitCount.value ? '-' : limitCount.value.n ? `${limitCount.value.n} times, ${eng(limitCount.value.s, 's', 3)}` : 'No'}</b>
+          <span title="Since connecting">Current limited</span><b title={why('LIMITS')}>{!limitCount.value ? '-' : limitCount.value.n ? `${limitCount.value.n} time${limitCount.value.n === 1 ? '' : 's'}, ${eng(limitCount.value.s, 's', 3)}` : 'No'}</b>
         </div>
       </div>
     </div>

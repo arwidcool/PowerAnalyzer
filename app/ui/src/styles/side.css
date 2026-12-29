@@ -48,3 +48,5 @@ html:not(.ph) .stabrow:has([data-side="Port"]) { gap: 3px; padding: 5px 4px; } h
 :is(.tsrc, .portp .frow) > .dd.sel { justify-self: end; width: 140px; box-sizing: border-box; } :is(.tsrc, .portp .frow) > .dd.sel select { width: 100%; max-width: none; text-overflow: ellipsis; }
 /* The ruler measures a tab as it is drawn, or the last one is cut where it should go under More. */
 html:not(.ph) .dockhead .druler .rtab { padding: 0 12px; border: 1px solid transparent; }
+/* The buttons under a table stay in sight however short the pane is. */
+.sbox .selbtns { position: sticky; bottom: -14px; z-index: 2; margin-bottom: -14px; padding: 8px 0 14px; background: var(--ground); }

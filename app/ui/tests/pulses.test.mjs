@@ -150,3 +150,12 @@ test('each range has its own noise: what is noise in one is a pulse in a finer o
     assert.equal(go(small[g]), 6, `range ${g}`); if (g) assert.equal(go(small[g - 1]), 0, `range ${g}, noise`);
   }
 });
+
+test('a part under zero: shares stay 0 to 100 % of all charge moved, charges keep their sign', () => {
+  const p = (t0, q) => ({ t0, t1: t0 + 0.001, i0: 0, i1: 0, len: 0.001, q, peak: 0.1, lost: 0, cut: false, group: -1 });
+  const g = groupPulses({ pulses: [p(0, 2e-5), p(0.01, 2e-5)], q: 3.9e-5, t: 0.02, lost: 0, restQ: -1e-6, restT: 0.018 }, 1e-4);
+  assert.equal(g.rest.q, -1e-6);
+  assert.ok(Math.abs(g.groups[0].share - 40 / 41) < 1e-9, `${g.groups[0].share}`);
+  assert.ok(Math.abs(g.rest.share - 1 / 41) < 1e-9, `${g.rest.share}`);
+  assert.ok(Math.abs(g.groups[0].share + g.rest.share + g.cut.share - 1) < 1e-9);
+});
