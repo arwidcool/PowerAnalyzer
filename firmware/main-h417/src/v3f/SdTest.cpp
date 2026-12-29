@@ -1,97 +1,111 @@
 /*
- * v3f/SdTest.cpp - SD card speed test, see SdTest.h.
- * Read: CFG_SDT_READ_BLOCKS from the start of the volume, in reads as long as the clip player's.
- * Write: CFG_SDT_REGIONS places at the end of the volume. Each one: keep what is there, write a pattern, read it back and
- * compare, write the old content back, read and compare. Only the writes are timed, card busy included.
+ * v3f/SdTest.cpp - what makes the card pause in a write, see SdTest.h. Every way writes the waiting line's part of the card once, 176 chunks
+ * of 22 KB, no file lies there (SdSpill). The bytes are what the clip ring holds: only the time counts.
+ * Not in RAM but for task()'s first look: the firmware updater needs the card, so it waits for the end of this (SdIo: kSdWaitTest).
  */
-#if defined(CH32H417) && defined(Core_V3F) && PA_TEST_SCREENS
+#if defined(CH32H417) && defined(Core_V3F)
 
 #include "v3f/SdTest.h"
 
 #include "system/Arduino_h417.h"
 
 #include "board_config.h"
+#include "pa_cold.h"
 #include "shared_mailbox.hpp"
-#include "v3f/Fat32.h"
 #include "v3f/Play.h"
-#include "v3f/SdIo.h"
 #include "v3f/SdCard.h"
+#include "v3f/SdIo.h"
+#include "v3f/SdSpill.h"
 
 namespace {
 
-constexpr uint32_t kN = CFG_PLAY_READ_BLOCKS, kWords = kN * 128u;
-enum class P : uint8_t { Off, Read, Keep, Write, Check, Back, CheckBack };
+constexpr uint32_t kBlk = CFG_SPILL_CHUNK / 512u, kAll = 176u;
+static_assert(kAll * kBlk <= CFG_SPILL_SECTORS, "inside the line's part");
+enum : uint8_t { kErase = 1u, kAgain = 2u, kBack = 4u, kRead = 8u, kSlow = 16u };
+struct Way {
+    uint8_t n, how;
+};
+PA_COLD_DATA const Way kWay[] = {{1u, 0u}, {2u, 0u}, {4u, 0u}, {4u, kErase}, {1u, kAgain}, {1u, kBack}, {1u, kRead}, {1u, kSlow}};   /* numbered 0 to 7 in the answer */
+static_assert(sizeof(kWay) / sizeof(kWay[0]) == SdTestRes::kWays, "one result each");
 
 SdTestRes s_r;
-P         s_p = P::Off;
-bool      s_wait;
-uint32_t  s_i, s_t0;
+bool      s_on, s_wait, s_sent, s_reading;
+uint8_t   s_w;
+uint32_t  s_i, s_t0, s_out, s_all, s_after;   /* commands of this way; start of this one; its last block out; us of this way */
 
-uint32_t *buf(uint32_t k) { return reinterpret_cast<uint32_t *>(Play::ring() + k * kN * 512u); }   /* 0 kept, 1 pattern, 2 read back */
-
-uint32_t differ(const uint32_t *a, const uint32_t *b)
+PA_COLD void wayEnd(uint32_t state)
 {
-    uint32_t n = 0u;
-    for (uint32_t i = 0u; i < kWords; i++) {
-        n += a[i] != b[i] ? 1u : 0u;
+    s_r.errors = (uint16_t)(SdCard::errors() - s_r.errors);
+    s_r.state  = (uint16_t)state;
+    s_on       = false;
+}
+
+PA_COLD void wayDone(bool ok)
+{
+    const Way &w = kWay[s_w];
+    s_wait = false;
+    if (!ok) {
+        wayEnd(4u);
+        return;
     }
-    return n;
-}
-
-void end(uint32_t state)
-{
-    s_r.errors = SdCard::errors() - s_r.errors;
-    s_r.state  = state;
-    s_p        = P::Off;
-}
-
-bool begin()
-{
-    const uint32_t last = Fat32::volumeStart() + Fat32::volumeSectors() - (s_i + 1u) * kN;
-    switch (s_p) {
-    case P::Read:  return SdCard::read(Fat32::volumeStart() + s_i * kN, kN, (uint8_t *)buf(s_i & 1u));
-    case P::Keep:  return SdCard::read(last, kN, (uint8_t *)buf(0u));
-    case P::Write: return SdCard::write(last, kN, (const uint8_t *)buf(1u));
-    case P::Back:  return SdCard::write(last, kN, (const uint8_t *)buf(0u));
-    default:       return SdCard::read(last, kN, (uint8_t *)buf(2u));
+    if (s_reading) {
+        s_reading = false;
+        return;
+    }
+    const uint32_t now = micros(), took = now - s_t0;
+    auto          &r   = s_r.r[s_w];
+    s_all += took;
+    s_after += s_sent ? now - s_out : 0u;
+    r.cmds   = (uint16_t)(r.cmds + 1u);
+    r.all    = (uint16_t)(s_all / 1000u);
+    r.after  = (uint16_t)(s_after / 1000u);
+    r.worst  = took / 1000u > r.worst ? (uint16_t)(took / 1000u) : r.worst;
+    r.paused = (uint16_t)(r.paused + (took > w.n * CFG_SPILL_PAUSE_US ? 1u : 0u));
+    s_reading = (w.how & kRead) != 0u;
+    if (++s_i * w.n >= kAll) {
+        s_i = s_all = s_after = 0u;
+        s_reading = false;
+        if (++s_w == SdTestRes::kWays) {
+            wayEnd(2u);
+        }
     }
 }
 
-void wrote(uint32_t us)
+PA_COLD void wayNext()
 {
-    s_r.wrBlk = s_r.wrBlk + kN;
-    s_r.wrUs  = s_r.wrUs + us;
-    if (us > s_r.wrWorst) s_r.wrWorst = us;
+    if (!SdSpill::ringMine() || SdCard::state() != SdCard::State::Ready || SdIo::xfer()) {
+        return;   /* the stream gives the ring back first */
+    }
+    if (SdSpill::lba() == 0u) {
+        wayEnd(3u);
+        return;
+    }
+    const Way &w = kWay[s_w];
+    if ((w.how & kSlow) != 0u && micros() - s_t0 < 20000u) {
+        return;
+    }
+    bool ok;
+    (void)SdCard::readDone(ok);
+    const uint32_t at = (w.how & kAgain) != 0u ? s_i % 4u : (w.how & kBack) != 0u ? s_i ^ 3u : s_i * w.n;
+    uint8_t *const b  = Play::ring();
+    s_sent = false;
+    s_wait = s_reading ? SdCard::read(SdSpill::lba() + (at + kAll / 2u) % kAll * kBlk, (uint16_t)kBlk, b)
+                       : SdCard::write(SdSpill::lba() + at * kBlk, (uint16_t)(w.n * kBlk), b, true, (w.how & kErase) != 0u);
+    s_t0 = micros();
 }
 
-void next(uint32_t us)
+PA_COLD void wayStep()
 {
-    switch (s_p) {
-    case P::Read:
-        s_r.rdBlk = s_r.rdBlk + kN;
-        s_r.rdUs  = s_r.rdUs + us;
-        if (us > s_r.rdWorst) s_r.rdWorst = us;
-        if (++s_i * kN >= CFG_SDT_READ_BLOCKS) {
-            s_i = 0u;
-            s_p = P::Keep;
-        }
+    if (!s_wait) {
+        wayNext();
         return;
-    case P::Keep:
-        for (uint32_t i = 0u; i < kWords; i++) {
-            buf(1u)[i] = (i + s_i * kWords) * 2654435761u;
-        }
-        s_p = P::Write;
-        return;
-    case P::Write: wrote(us); s_p = P::Check; return;
-    case P::Check: s_r.bad = s_r.bad + differ(buf(1u), buf(2u)); s_p = P::Back; return;
-    case P::Back:  wrote(us); s_p = P::CheckBack; return;
-    default:
-        s_r.notBack = s_r.notBack + differ(buf(0u), buf(2u));
-        s_p         = P::Keep;
-        if (++s_i == CFG_SDT_REGIONS) {
-            end(2u);
-        }
-        return;
+    }
+    bool ok;
+    if (SdCard::readDone(ok)) {
+        wayDone(ok);
+    } else if (!s_sent && !s_reading && SdCard::written() == kWay[s_w].n * kBlk) {
+        s_sent = true;
+        s_out  = micros();
     }
 }
 
@@ -99,57 +113,31 @@ void next(uint32_t us)
 
 namespace SdTest {
 
-bool start()
+PA_COLD bool start()
 {
     g_mailbox.disp.sd_test = (uint32_t)(uintptr_t)&s_r;
-    if (Play::active() || s_p != P::Off || SdIo::busy()) {
+    if (Play::active() || s_on || SdIo::busy() || SdSpill::used()) {
         return false;
     }
-    s_r.mhz = SdCard::mhz();
-    s_r.rdBlk = s_r.rdUs = s_r.rdWorst = s_r.wrBlk = s_r.wrUs = s_r.wrWorst = s_r.bad = s_r.notBack = 0u;
-    s_r.errors = SdCard::errors();
-    s_i        = 0u;
-    s_wait     = false;
-    if (SdCard::state() != SdCard::State::Ready || Fat32::volumeSectors() < CFG_SDT_READ_BLOCKS * 2u) {
-        s_r.state = 3u;
-        return true;
-    }
-    s_r.state = 1u;
-    s_p       = P::Read;
+    s_r        = {};
+    s_r.mhz    = SdCard::mhz();
+    s_r.errors = (uint16_t)SdCard::errors();
+    s_r.state  = 1u;
+    s_i = s_w = s_all = s_after = 0u;
+    s_wait = s_reading = false;
+    s_on = true;
     return true;
 }
 
 void task()
 {
-    if (s_p == P::Off) {
-        return;
-    }
-    bool ok;
-    if (s_wait) {
-        if (!SdCard::readDone(ok)) {
-            return;
-        }
-        s_wait = false;
-        /* a failed write of the pattern still has its old content put back */
-        if (!ok && s_p != P::Write && s_p != P::Check) {
-            end(4u);
-            return;
-        }
-        next(micros() - s_t0);
-        if (s_p == P::Off) {
-            return;
-        }
-    }
-    s_t0 = micros();
-    if (begin()) {
-        s_wait = true;
-    } else {
-        end(4u);
+    if (s_on) {
+        wayStep();
     }
 }
 
-bool running() { return s_p != P::Off; }
+bool running() { return s_on; }
 
 }  // namespace SdTest
 
-#endif
+#endif  /* CH32H417 && Core_V3F */

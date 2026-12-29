@@ -58,7 +58,7 @@ enum Req : uint8_t {
     kReqInit   = 2,   /* panel reset and init script again */
     kReqBl     = 3,   /* arg = brightness 0..100 (panel 51h) */
     kReqHold   = 4,   /* arg 1 = freeze the frame buffer for 'shot', 0 = drawing again */
-    kReqSdTest = 6,   /* debug image: SD card speed test */
+    kReqSdTest = 6,   /* v3f/SdTest */
     kReqPlay   = 5,   /* arg_s = 8.3 name, 11 characters: play it. arg 1 = again and again */
     kReqFile   = 7,   /* arg 1: arg_s = 8.3 name, read it whole into RAM (disp.file_*). arg 0: give the RAM back */
 };
@@ -138,7 +138,7 @@ struct SharedDisp {
     volatile uint16_t sd_lines;   /* line levels before CMD0: bit 0-3 D0-D3, 4 CLK, 5 CMD */
     volatile uint8_t  file_state; /* Mbox::File: the file asked for with kReqFile */
     volatile uint8_t  ram;        /* not 0 = this core runs nothing from flash until the firmware update is over: V5F may write it. 1 + the percent drawn */
-    volatile uint32_t sd_test;    /* address of the SdTestRes in V3F's RAM; 0 = not in this image */
+    volatile uint32_t sd_test;    /* address of the SdTestRes in V3F's RAM; 0 = never run */
     volatile uint32_t file_addr;  /* the file in V3F's RAM once file_state is kFileReady, padded to 4 B with 0xFF */
     volatile uint32_t file_bytes; /* with the padding */
     volatile uint32_t sd_io;      /* address of the SharedSdIo in V3F's RAM; 0 = not up yet */
@@ -181,24 +181,25 @@ struct SharedSdIo {
     volatile uint32_t spill;      /* address of the SharedSpill in V3F's RAM; 0 = not up yet. Here: the mailbox is full */
 };
 
-/* 'fonts test' (debug image). Times in us, blocks of 512 B. */
 /* The stream's waiting line (net/Spill, v3f/SdSpill), in V3F's RAM. ram and used: the turn rule of net_ring and live.ring_used. A card
  * transfer: V5F fills write, slot, buf, fences, seq++; V3F writes ok, fences, ack = seq. */
 struct SharedSpill {
     volatile uint32_t ram;        /* V3F: CFG_SPILL_BUFS chunks of the clip ring; 0 = not free, or wanted back */
     volatile uint32_t used;       /* V5F */
     volatile uint32_t slots;      /* V3F: chunks the card holds */
-    volatile uint32_t seq, write, slot, buf, n;   /* V5F. n: chunks, 1 or 2 */
+    volatile uint32_t seq, write, slot, buf, n;   /* V5F. n: chunks, up to CFG_SPILL_OP */
     volatile uint32_t ack, ok;    /* V3F */
+    volatile uint32_t got;        /* V3F: chunks of the running write the card has. V5F clears it before seq++ */
 };
 
+/* 'fonts test' (v3f/SdTest). Times in ms. Small: V3F's RAM is full */
 struct SdTestRes {
-    volatile uint32_t state;      /* 0 not run, 1 running, 2 done, 3 card not ready, 4 stopped: transfer failed */
-    volatile uint32_t mhz;
-    volatile uint32_t rdBlk, rdUs, rdWorst;
-    volatile uint32_t wrBlk, wrUs, wrWorst;
-    volatile uint32_t bad, notBack;   /* words: read back wrong; the old content not restored */
-    volatile uint32_t errors;
+    static constexpr uint32_t kWays = 8u;
+    volatile uint16_t state;      /* 0 not run, 1 running, 2 done, 3 no card part for the line, 4 stopped: transfer failed */
+    volatile uint16_t mhz, errors;
+    struct {
+        volatile uint16_t cmds, paused, worst, all, after;   /* after: from the last block out to the card's ready */
+    } r[kWays];
 };
 
 /* V5F -> V3F: panel link state and key events (S17). Ring of 8: V5F writes ev[wr & 7] then fences then wr++. V3F keeps

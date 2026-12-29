@@ -102,6 +102,9 @@ void streamPump(Stream &st, Net::Slot slot);   /* up to CFG_ETH_STREAM_PASS fram
 
 #if !defined(CH32H417)
 extern bool packRaw;   /* test/net/net_sim.h: port 5026 packed too */
+extern bool spareTest; /* ... and its own ring as the waiting line's spare chunk, as with the page alone */
+#else
+constexpr bool spareTest = false;
 #endif
 extern const Net::Service kServices[];      /* for mDNS */
 extern const uint8_t      kServiceCount;

@@ -513,6 +513,7 @@ bool spillStart(bool write, uint32_t slot, uint32_t n, uint8_t *buf)
     x.slot  = slot;
     x.n     = n;
     x.buf   = (uint32_t)(uintptr_t)buf;
+    x.got   = 0u;
     mboxFence();
     x.seq = x.seq + 1u;
     return true;
@@ -520,7 +521,7 @@ bool spillStart(bool write, uint32_t slot, uint32_t n, uint8_t *buf)
 uint8_t spillDone()
 {
     const SharedSpill &x = *spill();
-    return x.ack != x.seq ? (uint8_t)0u : x.ok != 0u ? (uint8_t)1u : (uint8_t)2u;
+    return x.ack != x.seq ? (uint8_t)(4u + x.got) : x.ok != 0u ? (uint8_t)1u : (uint8_t)2u;
 }
 
 void view(Services::View &v)

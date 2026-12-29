@@ -603,6 +603,7 @@ int spill()
     s_simOn = true;
     s_lentMs = 0u;
     s_lentOn = true;
+    Services::spareTest = getenv("PA_NOSPARE") == nullptr;   /* the page alone. PA_NOSPARE: with a program on port 5026 beside it */
     Net::setStatic(kUnit, 0xFFFFFF00u);
     Net::link(true);
     run(50u);
@@ -724,6 +725,7 @@ int card(const char *only)
     s_simOn = true;
     s_lentMs = 0u;
     s_lentOn = true;
+    Services::spareTest = getenv("PA_NOSPARE") == nullptr;   /* the page alone. PA_NOSPARE: with a program on port 5026 beside it */
     Net::setStatic(kUnit, 0xFFFFFF00u);
     Net::link(true);
     run(50u);

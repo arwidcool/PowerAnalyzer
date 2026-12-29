@@ -71,12 +71,7 @@ void lendRing()
     const uint32_t at = (uint32_t)(uintptr_t)Play::ring() + kRing - CFG_NET_LOAN;
     SharedDisp    &d  = g_mailbox.disp;
     d.net_ring        = Play::ringFree() && SdIo::ringEnd() <= at ? at : 0u;
-#if PA_TEST_SCREENS
-    const bool test = SdTest::running();
-#else
-    const bool test = false;
-#endif
-    SdSpill::lend(Play::ringFree() && !SdIo::wantsRing() && !SdFile::held() && !test);   /* with the fence */
+    SdSpill::lend(Play::ringFree() && !SdIo::wantsRing() && !SdFile::held() && !SdTest::running());   /* with the fence */
     Play::hold(d.net_ring != 0u || g_mailbox.live.ring_used != 0u || SdSpill::used());
 }
 
@@ -116,9 +111,7 @@ int main(void)
         SdFile::task();
         SdIo::task();
         SdSpill::task();
-#if PA_TEST_SCREENS
         SdTest::task();
-#endif
         SharedDisp &d = g_mailbox.disp;
         d.sd          = (uint8_t)SdCard::state();
         d.sd_errors   = (uint16_t)SdCard::errors();

@@ -395,15 +395,12 @@ uint32_t cardPause(uint32_t slot, uint32_t n)
     const uint32_t k = cardRnd(100u);
     return k < 60u ? 5000u + cardRnd(20000u) : k < 88u ? 44000u + cardRnd(6000u) : 70000u + cardRnd(9000u);
 }
-#ifndef X_MORE
-#define X_MORE 0
-#endif
 uint64_t s_spAt;
 bool     s_spWr;
 uint32_t s_spChunks, s_spPause, s_spPos, s_cardPos = getenv("PA_POS") ? (uint32_t)atoi(getenv("PA_POS")) : 1u;   /* where the pause lies: 0 before the data, 1 anywhere in it, 2 behind it */
 bool spStart(bool write, uint32_t slot, uint32_t n, uint8_t *buf)
 {
-    if (n < 1u || n > CFG_SD_MAX_BLOCKS * 512u / CFG_SPILL_CHUNK + X_MORE || slot + n > s_spSlots || buf < s_spRam || buf + n * CFG_SPILL_CHUNK > s_spRam + sizeof(s_spRam)) {
+    if (n < 1u || n > CFG_SPILL_OP || slot + n > s_spSlots || buf < s_spRam || buf + n * CFG_SPILL_CHUNK > s_spRam + sizeof(s_spRam)) {
         printf("FAIL  spill: slot %u\n", slot);
         exit(1);
     }
@@ -419,10 +416,10 @@ bool spStart(bool write, uint32_t slot, uint32_t n, uint8_t *buf)
     s_spAt = us64();
     s_spWr = write;
     s_spChunks = n;
-    const uint32_t pause = write && s_card2 != Card::Old ? cardPause(slot, n) : 0u;
+    const uint32_t pause = s_card2 != Card::Old ? (write ? cardPause(slot, n) : 0u) : write && ++s_spN % 60u >= 3u && s_spN % 60u < 3u + s_spRow ? s_spPauseUs : 0u;
     s_spPause = pause;
-    s_spPos = s_cardPos == 0u ? 0u : s_cardPos == 2u ? n * (CFG_SPILL_CHUNK * 100u / 577u) : pause % (n * (CFG_SPILL_CHUNK * 100u / 577u));
-    s_spEnd = us64() + (write ? (CFG_SPILL_CHUNK * 100u / 577u) : CFG_SPILL_CHUNK / 13u) * n   /* 5.8 and 13 MB/s [V] 12-28 */ + (s_card2 != Card::Old ? pause : write && ++s_spN % 60u >= 3u && s_spN % 60u < 3u + s_spRow ? s_spPauseUs : 0u);
+    s_spPos = s_cardPos == 0u || s_card2 == Card::Old ? 0u : s_cardPos == 2u ? n * (CFG_SPILL_CHUNK * 100u / 577u) : pause % (n * (CFG_SPILL_CHUNK * 100u / 577u));
+    s_spEnd = us64() + (write ? (CFG_SPILL_CHUNK * 100u / 577u) : CFG_SPILL_CHUNK / 13u) * n   /* 5.8 and 13 MB/s [V] 12-28 */ + pause;
     return true;
 }
 uint8_t spDone()
@@ -431,11 +428,11 @@ uint8_t spDone()
     if (us64() >= s_spEnd) {
         return s_spOk;
     }
-#ifdef X_POS
+#if 1
     if (s_spWr) {
         const uint64_t d = t <= s_spPos ? t : t <= s_spPos + s_spPause ? s_spPos : t - s_spPause;   /* data moved */
         const uint32_t c = (uint32_t)(d / (CFG_SPILL_CHUNK * 100u / 577u));
-        return s_card2 != Card::Old && s_spOk == 1u ? (uint8_t)(4u + (c < s_spChunks ? c : s_spChunks)) : (uint8_t)0u;
+        return s_spOk == 1u ? (uint8_t)(4u + (c < s_spChunks ? c : s_spChunks)) : (uint8_t)0u;
     }
 #endif
     return 0u;

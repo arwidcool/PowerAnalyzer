@@ -420,6 +420,14 @@ What keeps the V3F image small: no 64-bit library division (`div64.h`, 3 KB), no
 when the last band is on its way.
 The byte loops of the toolchain's `memcpy` and `memset` run in V3F (9 and 6 cycles a byte): nothing big through them in a frame.
 
+### The stream's waiting line (12-29)
+
+| What | Where | Size | Note |
+|---|---|---|---|
+| spare chunk (`Services` `spare()`) | DTCM, `s_netStreamTx` | 0 | port 5026's own send ring, lent while nobody is on that port. CPU only: the card's DMA never gets it. The port takes it back first (`Spill::spareBack()`) |
+| `s_at`, the place of each chunk on the card | DTCM | 256 B | |
+| `SdTest`, console `fonts test` | V3F flash (cold), V3F data | 1.0 KB, 0.1 KB | writes only the line's part of the card, holds the clip ring meanwhile |
+
 ### The knob (V3F, added 12-27)
 
 | What | Where | Size | Note |

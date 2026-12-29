@@ -17,7 +17,7 @@
 namespace {
 
 static_assert(CFG_SPILL_BUFS * CFG_SPILL_CHUNK + CFG_NET_LOAN <= CFG_PLAY_PIECES * CFG_PLAY_PIECE_BLOCKS * 512u, "both loans fit the clip ring");
-static_assert(2u * CFG_SPILL_CHUNK / 512u <= CFG_SD_MAX_BLOCKS, "two chunks are one transfer");
+static_assert(CFG_SPILL_OP * CFG_SPILL_CHUNK / 512u <= CFG_SD_MAX_WRITE && 2u * CFG_SPILL_CHUNK / 512u <= CFG_SD_MAX_BLOCKS, "that many chunks are one transfer");
 
 SharedSpill s_x;
 Fat32::Tail s_t;
@@ -53,6 +53,7 @@ void lend(bool free)
 bool xfer() { return s_xfer; }
 bool wants() { return s_fat || (!s_known && SdCard::state() == SdCard::State::Ready); }
 bool used() { return s_x.used != 0u; }
+uint32_t lba() { return s_x.slots != 0u ? s_t.lba : 0u; }
 bool ringMine() { return s_x.ram == 0u && s_x.used == 0u; }
 
 void task()
@@ -61,6 +62,9 @@ void task()
     if (s_xfer) {
         bool ok;
         if (!SdCard::readDone(ok)) {
+            if (!s_fat && s_x.write != 0u) {
+                s_x.got = SdCard::written() / (CFG_SPILL_CHUNK / 512u);
+            }
             return;
         }
         s_xfer = false;
@@ -91,7 +95,7 @@ void task()
             const uint32_t lba = s_t.lba + s_x.slot * (CFG_SPILL_CHUNK / 512u);
             uint8_t *const b   = reinterpret_cast<uint8_t *>((uintptr_t)s_x.buf);
             const uint16_t blocks = (uint16_t)(s_x.n * (CFG_SPILL_CHUNK / 512u));
-            s_xfer = s_x.write != 0u ? SdCard::write(lba, blocks, b) : SdCard::read(lba, blocks, b);
+            s_xfer = s_x.write != 0u ? SdCard::write(lba, blocks, b, true) : SdCard::read(lba, blocks, b);
             if (!s_xfer) {
                 answer(false);
             }

@@ -4,7 +4,8 @@
  * nothing is skipped. First in borrowed RAM (the display core's clip ring), then on the card. PORTABLE: test/net runs it on a made-up card.
  *
  * Records: what is written between open() and close() goes to the send ring in one piece, so a WebSocket control frame never lands inside.
- * Chunks of CFG_SPILL_CHUNK bytes, numbered. A chunk is in a buffer, or on the card at place number % slots. Short waits never touch the card.
+ * Chunks of CFG_SPILL_CHUNK bytes, numbered, full to the last byte: a record may end in the next one. A chunk is in a buffer or on the card,
+ * or both. The card's places are written one behind the other, over all uses. Short waits never touch the card.
  */
 #include <stdint.h>
 
@@ -15,8 +16,8 @@ namespace Spill {
 struct Io {
     uint8_t *(*ram)(bool use);    /* CFG_SPILL_BUFS chunks others may want back; nullptr = not free, or wanted back. use as in Services::Source::loan */
     uint32_t (*slots)();          /* chunks the card holds for us; 0 = no card, or no room on it */
-    bool (*start)(bool write, uint32_t slot, uint32_t n, uint8_t *buf);   /* n chunks one after the other, 1 or 2; one transfer at a time */
-    uint8_t (*done)();            /* 0 = not yet, 1 = ok, 2 = failed */
+    bool (*start)(bool write, uint32_t slot, uint32_t n, uint8_t *buf);   /* n chunks one after the other, up to CFG_SPILL_OP; one transfer at a time */
+    uint8_t (*done)();            /* 1 = ok, 2 = failed, 4 + n = not yet, n chunks of a write are on the card: free */
 };
 struct Stats {
     uint32_t times, most;                /* used so often; the most bytes that waited */
@@ -30,7 +31,8 @@ struct Stats {
     } full;
 };
 
-void begin(const Io &io, uint32_t (*us)());
+void begin(const Io &io, uint32_t (*us)(), uint8_t *(*extra)());   /* extra: one more chunk of RAM for this use of the line, or nullptr. The card never gets it */
+bool spareBack();                 /* the extra chunk is wanted back. false = it still holds samples, ask again */
 bool on(Net::Slot s);             /* this connection's bytes go here now */
 bool take(Net::Slot s);           /* from now on. false = not free */
 uint32_t room(uint32_t need);     /* for one record of need bytes, need at most CFG_SPILL_RECORD: 0, or need or more */

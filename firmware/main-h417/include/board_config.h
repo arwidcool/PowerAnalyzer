@@ -765,8 +765,7 @@
 #define CFG_SD_ACMD41_MS         1000u   /* the card leaves busy within this (SD spec: 1 s) */
 #define CFG_SD_ACMD41_RETRY_MS     10u
 #define CFG_SD_READ_TIMEOUT_MS   1500u   /* one read command, all its blocks */
-#define CFG_SDT_READ_BLOCKS     16800u   /* 'fonts test': 8.6 MB read */
-#define CFG_SDT_REGIONS            16u   /* ... and 16 x 60 KB written, twice each */
+#define CFG_SD_MAX_WRITE          176u   /* blocks per write command: CFG_SPILL_OP chunks */
 #define CFG_SD_MAX_BLOCKS         128u   /* blocks per read command: 64 KB */
 /*  Clips from the SD card (v3f/Play): 320 x 480 RGB565 = 600 blocks a frame, 9.2 MB/s at 30 frames a second */
 #define CFG_PLAY_PIECE_BLOCKS      60u   /* one LCD DMA transfer: 48 panel rows, 1.4 ms */
@@ -1509,7 +1508,8 @@
 #define CFG_WEB_IO_RING_MS         2000u  /* an upload keeps the clip ring this long after its last append */
 #define CFG_SPILL_CHUNK           22528u  /* net/Spill, the stream's waiting line: 44 blocks, one card transfer */
 #define CFG_SPILL_BUFS                8u  /* in the clip ring before CFG_NET_LOAN: 176 KB, 120 ms */
-#define CFG_SPILL_LOW                 6u  /* so many free or fewer: the newest full one goes to the card */
+#define CFG_SPILL_OP                  4u  /* chunks in one write command at most: the card pauses by the command */
+#define CFG_SPILL_READ_US          2000u  /* a chunk from the card and out to the PC: 1.7 ms of card */
 #define CFG_SPILL_PAUSE_US         8000u  /* a transfer this long is the card's own pause (up to 81 ms [V]), one takes 4 */
 #define CFG_SPILL_RECORD           8192u  /* a frame at its longest, with room */
 #define CFG_SPILL_SECTORS          8096u  /* at the end of the card, 4 MB: 184 chunks, 2.3 s packed. Small: the card has 125 MB (owner 12-28) */
