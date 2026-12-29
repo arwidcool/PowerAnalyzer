@@ -760,7 +760,7 @@ The commands are in <<scpi>>.
 ### Status bar
 | Item | Shows |
 |---|---|
-| **Link** | How the unit is connected: Ethernet, Web, Demo or None. **view only**: this window changes nothing |
+| **Link** | How the unit is connected: USB, Ethernet, Demo or None. **view only**: this window changes nothing |
 | **Stream** | Data from the unit |
 | **Live** | Points a second in the live plot |
 | **Record** | What a recording saves |

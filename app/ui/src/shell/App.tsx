@@ -154,6 +154,7 @@ import { shownGaps } from '@/state/gapkind';
 import { ZeroBtn } from './ZeroBtn';
 import { Phone, PhoneHead, PhonePlotBtn, phoneOn } from './Phone';
 import { zeroAt, zeroBusy, zeroDrift, settling } from '@/state/zero';
+import { linkName } from '@/link/name';
 
 const RANGES = ['LOW', 'MID', 'HIGH'];
 
@@ -299,7 +300,7 @@ interface SecCtx { stats: ReturnType<typeof windowCols>['stats'] | null; winLabe
 
 function InstSection({ card = false }: { card?: boolean }) {
   const u = unit.value, l = link.value, nd = !l;
-  const where = l ? (l.kind === 'demo' ? 'Demo, no unit' : l.kind === 'device' ? `Served by the unit · ${l.where}` : `Ethernet · ${u.address || l.where}`) : '';
+  const where = l ? (l.kind === 'demo' ? 'Demo, no unit' : l.kind === 'device' || linkName(l.where) === 'USB' ? `${linkName(l.where)} · ${l.where}` : `Ethernet · ${u.address || l.where}`) : '';
   if (card) return <div class="kcard"><h4 class="nm">{nd ? 'No instrument' : `${u.model || 'PowerAnalyzer'} ${u.serial ?? ''}`}<span class={nd ? '' : 'okt'}>{nd ? 'Not connected' : 'Connected'}</span></h4><div class="kv"><span>Link</span><b>{nd ? linkError.value ?? 'Connecting' : where}</b><span>Firmware</span><b>{u.firmware || '-'}</b></div></div>;
   return (
     <div class="sec"><h3>Instrument<span class="r"><span class="pill sm"><i class={nd ? 'off' : ''}></i>{nd ? 'Not connected' : 'Connected'}</span></span></h3>
@@ -485,7 +486,7 @@ function StatusBar() {
   const l = link.value, c = counters.value, r = readout.value;
   const rt = rates.value;
   const nf = faultList.value.length;
-  const kind = l ? (l.kind === 'demo' ? 'Demo' : l.kind === 'device' ? 'Web' : 'Ethernet') : linkLost.value ? 'Reconnecting' : 'None';
+  const kind = l ? (l.kind === 'demo' ? 'Demo' : linkName(l.where)) : linkLost.value ? 'Reconnecting' : 'None';
   return (
     <div class="status" role="status">
       <span title={l ? `Link to ${l.where}` : 'No instrument. Instrument > Connect.'}>Link <b>{kind}{l && viewOnly.value ? ', view only' : drivenElsewhere.value ? ', reading only' : ''}</b></span>

@@ -37,6 +37,7 @@ import { fly } from './Dock';
 import { openGuide } from './guide/state';
 import { guideForEl } from './guide/context';
 import { paneGeo, L, R } from './plot';
+import { linkName } from '@/link/name';
 
 /* ---------- is this a phone ---------- */
 const mq = typeof matchMedia === 'function' ? matchMedia(PHONE_QUERY) : null;
@@ -82,7 +83,7 @@ type Stats = ReturnType<typeof windowCols>['stats'] | null;
 /* ---------- output row and readings ---------- */
 function linkWord() {
   const l = link.value;
-  return l ? (l.kind === 'demo' ? 'Demo' : l.kind === 'device' ? 'Web' : 'Ethernet') : linkLost.value ? 'Reconnecting' : 'No instrument';
+  return l ? (l.kind === 'demo' ? 'Demo' : linkName(l.where)) : linkLost.value ? 'Reconnecting' : 'No instrument';
 }
 const OutRow = () => (
   <div class="ph-out">
