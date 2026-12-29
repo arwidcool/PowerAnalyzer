@@ -48,7 +48,9 @@ export class LiveCore {
   private eng: EngineModule | null = null;
   private id = 0; private l: Link | null = null; private proc: Processor | null = null;
   /** `todo`: raw bytes this view's engine has not taken yet, oldest first. Null: it takes them as they come. */
-  private view: { v: number; proc: Processor; env: boolean; off: number; end: number; per: number; todo: Part[] | null; first: boolean } | null = null;
+  private view: { v: number; proc: Processor; env: boolean; off: number; end: number; per: number; keep: number; todo: Part[] | null; first: boolean } | null = null;
+  /** The view before, whole, goes on until the new one has caught up: what it draws stays right to the newest sample. */
+  private prev: LiveCore['view'] = null;
   private want: { v: number; rate: number; avg: number; keep: number; back?: number } = { v: 0, rate: 0, avg: 0, keep: 0 }; private watch = -1; private time: TimeWatch | null = null;
   private raw = new RawKeep(LIMITS); private rawEnd = 0;
   private pin: [number, number] | null = null; private binJob = 0; private aheadJob = 0; private reading = 0;
@@ -104,7 +106,7 @@ export class LiveCore {
   private unlink() { this.drain(); this.flush(); this.l?.close(); this.l = null; this.id = 0; }
   private close() {
     this.unlink(); this.join = new Splice();
-    this.proc?.free?.(); this.proc = null; this.view?.proc.free?.(); this.view = null;
+    this.proc?.free?.(); this.proc = null; this.dropViews();
     this.raw.clear(); this.rawFrom = 0; this.rawKept = null; this.queue = []; this.fresh = []; this.pin = null; this.binJob++; this.rawEnd = this.bytes = this.now = 0;
   }
 
@@ -126,12 +128,14 @@ export class LiveCore {
     } catch (e) { if (this.id === m.id) this.unlink(); this.post({ k: 'failed', id: m.id, error: (e as Error).message }); }
   }
 
+  private dropViews() { this.view?.proc.free?.(); this.prev?.proc.free?.(); this.view = this.prev = null; }
   private openView() {
     this.viewDue = false;
-    this.view?.proc.free?.(); this.view = null;
-    const w = this.want;
-    if (!w.rate || !this.eng || !this.proc) return;
-    const view = this.view = { v: w.v, proc: alone(new this.eng.Processor(w.rate, w.avg, SPS, Avg.Off)), env: w.avg === Avg.MinMax, off: NaN, end: NaN, per: Math.round(SPS / w.rate), todo: [] as Part[] | null, first: true };
+    const w = this.want, old = this.view;
+    if (!w.rate || !this.eng || !this.proc) { this.dropViews(); return; }
+    this.view = null;
+    if (old && !old.todo) { this.prev?.proc.free?.(); this.prev = old; } else old?.proc.free?.();
+    const view = this.view = { v: w.v, proc: alone(new this.eng.Processor(w.rate, w.avg, SPS, Avg.Off)), env: w.avg === Avg.MinMax, off: NaN, end: NaN, per: Math.round(SPS / w.rate), keep: w.keep, todo: [] as Part[] | null, first: true };
     // The part in sight again at the new pick, so the plot changes at once. The history holds the extremes of every rate.
     const back = this.rawEnd - (w.keep || w.back || Math.min(BACK_S, BACK_PTS / w.rate));
     if (w.avg !== Avg.MinMax || w.keep) view.todo!.push(...this.raw.parts(back - FRAME_S, Infinity).parts);
@@ -162,7 +166,7 @@ export class LiveCore {
         }
       }
     } catch (e) { console.error('Plot rate:', e); }
-    if (on()) { view.todo = null; this.flush(); }
+    if (on()) { view.todo = null; this.flush(); this.prev?.proc.free?.(); this.prev = null; }
   }
 
   private take(b: Uint8Array) { this.queue.push(b); this.wake(); }
@@ -188,6 +192,7 @@ export class LiveCore {
     if (!b.length) return;
     this.proc.feed(b);
     if (this.view) { if (this.view.todo) this.view.todo.push(b); else this.view.proc.feed(b); }
+    this.prev?.proc.feed(b);
     this.fresh.push(b); this.bytes += b.length;
   }
 
@@ -208,13 +213,13 @@ export class LiveCore {
     this.trim();
     if (this.rec) for (const b of chunks) { const c = b.slice(); this.post({ k: 'raw', id: this.id, b: c }, [c.buffer]); }
     const tot = new Float64Array(16), cnt = new Float64Array(10); p.totals(tot); p.counters(cnt);
-    const w = this.points(end * SPS);
+    const w = this.points(this.view, end * SPS), q = this.points(this.prev, end * SPS);
     if (cnt[4] < this.lost) this.lost = 0; // counted from 0 again
     const loss = cnt[4] > this.lost ? { t: end, n: cnt[4] - this.lost } : null, pauses = this.pauses.length ? this.pauses : null;
     this.lost = cnt[4]; this.pauses = [];
     const bytes = this.bytes; this.bytes = 0;
-    this.post({ k: 'rows', id: this.id, n, rows, v: this.view?.v ?? 0, vn: w?.n ?? 0, vcut: w?.cut ?? false, vfill: !!this.view?.todo, vt: w?.t ?? null, vy: w?.y ?? null, loss, pauses, tot, cnt, unc: p.uncorrected(), bytes, rawFrom: this.rawFrom, rawKept: this.rawKept, edges: this.watch >= 0 ? p.takeEdges() : null, own: ownOf(p), relays: relaysOf(p), timed: this.time ? p.takeTimed() : null },
-      w ? [rows.buffer, w.t.buffer, w.y.buffer] : [rows.buffer]);
+    this.post({ k: 'rows', id: this.id, n, rows, v: this.view?.v ?? 0, vn: w?.n ?? 0, vcut: w?.cut ?? false, vfill: !!this.view?.todo, vt: w?.t ?? null, vy: w?.y ?? null, prev: q && q.n ? { v: this.prev!.v, ...q } : null, loss, pauses, tot, cnt, unc: p.uncorrected(), bytes, rawFrom: this.rawFrom, rawKept: this.rawKept, edges: this.watch >= 0 ? p.takeEdges() : null, own: ownOf(p), relays: relaysOf(p), timed: this.time ? p.takeTimed() : null },
+      [rows.buffer, ...(w ? [w.t.buffer, w.y.buffer] : []), ...(q && q.n ? [q.t.buffer, q.y.buffer] : [])] as Transferable[]);
   }
 
   /** What a still view shows stays. */
@@ -226,12 +231,12 @@ export class LiveCore {
   }
 
   /** New points for the plot at the chosen rate, on the clock of the history. */
-  private points(now: number) {
-    const w = this.view, b = this.buf; if (!w) return null;
+  private points(w: LiveCore['view'], now: number) {
+    const b = this.buf; if (!w) return null;
     if (!isFinite(w.off)) w.off = Math.round((this.proc!.seqTime(w.proc.firstSeq()) - w.proc.firstTime()) * SPS);
     if (!isFinite(w.off)) { while (w.proc.takeLive(b) > 0) { /* no common frame yet */ } return null; }
     // Behind on a full PC: only what can still be in sight. `cut`: points were left out before these.
-    const from = this.want.keep ? now - this.want.keep * SPS : -Infinity; let cut = false;
+    const from = w.keep ? now - w.keep * SPS : -Infinity; let cut = false;
     let t = this.vts.pop() ?? new Float64Array(1024), y = this.vys.pop() ?? new Float32Array(1024 * 7), n = 0;
     for (let k; (k = w.proc.takeLive(b)) > 0;) {
       if (t.length < n + k) { const s = Math.max(t.length * 2, n + k), g = new Float64Array(s), q = new Float32Array(s * 7); g.set(t); q.set(y); t = g; y = q; }

@@ -183,7 +183,7 @@ let stopStream: (() => void) | null = null;
 const means = [-1, 0, 1, 2].map(k => (k < 0 ? new ViewPts(RING, SPS / BASE_RATE) : new ViewPts(levels[k].size, levels[k].per)));
 /** Points of the core. What was drawn before stays on screen until the new ones have caught up with the stream: they are made from
  *  old to new, so the right end was empty for seconds and the auto scale ran to 3 A (owner 12-29). */
-let pts = new ViewPts(), before = new ViewPts(), waits = false, ptsRate = 0;
+let pts = new ViewPts(), before = new ViewPts(), waits = false, ptsRate = 0; /** Views of the core they belong to. */ let ptsOf = 0, beforeOf = 0;
 /** Seconds back the core's points are made from the raw samples held, and the length of the view. */
 let back = 0, shownSpan = 0;
 /** Off and 100 kSPS are not in the history: their points come from the raw samples, as far back as the view is long. */
@@ -200,7 +200,7 @@ function openView() {
   const r = now.rate, avg = now.avg as Avg, base = r === BASE_RATE && avg === Avg.MinMax, id = ++views;
   const src = avg !== Avg.Mean || r > BASE_RATE ? null : r === BASE_RATE ? -1 : levels.findIndex(L => L.per === SPS / r);
   view = base ? null : { id, src };
-  if (view && src === null) { if (!waits) { [pts, before] = [before, pts]; beforeRate = ptsRate; } pts.reset(); waits = true; ptsRate = r; }
+  if (view && src === null) { if (!waits) { [pts, before] = [before, pts]; beforeRate = ptsRate; beforeOf = ptsOf; } pts.reset(); waits = true; ptsRate = r; ptsOf = id; }
   else { waits = false; before.reset(); pts.reset(); }
   back = view && src === null && ofRate(r, avg) ? backFor(shownSpan) : 0;
   core({ k: 'view', v: id, rate: view && src === null ? r : 0, avg, keep: now.keep && now.keep + LATE, back });
@@ -209,13 +209,17 @@ function openView() {
 export function drawAgain() { store.clear(); exact.clear(); waiting.length = 0; openView(); zoomRev.value++; }
 /** New points at the chosen rate from the core. */
 function points(m: Batch) {
+  // The set on screen goes on while the new one is filled: without it the newest part was the history's 10 kSPS.
+  if (m.prev && waits && m.prev.v === beforeOf && view?.src === null) { if (m.prev.cut) before.reset(); addPts(before, m.prev.t, m.prev.y, m.prev.n); }
   if (!view || view.src !== null || !m.vt || !m.vy || m.v !== view.id) return;
   if (m.vcut) pts.reset(); // the history stands before a cut
   if (m.vn && !m.vfill) { waits = false; before.reset(); }
-  const y = m.vy;
-  for (let k = 0, o = 0; k < m.vn; k++, o += 7) {
-    if (!y[o + 6]) pts.add(m.vt[k], y[o], y[o + 1], y[o + 2], y[o + 3], y[o + 4], y[o + 5]);
-    else if (y[o + 6] === 3) pts.add(m.vt[k], NaN, NaN, y[o + 2], y[o + 3], NaN, NaN); // only the voltage
+  addPts(pts, m.vt, m.vy, m.vn);
+}
+function addPts(to: ViewPts, t: Float64Array, y: Float32Array, n: number) {
+  for (let k = 0, o = 0; k < n; k++, o += 7) {
+    if (!y[o + 6]) to.add(t[k], y[o], y[o + 1], y[o + 2], y[o + 3], y[o + 4], y[o + 5]);
+    else if (y[o + 6] === 3) to.add(t[k], NaN, NaN, y[o + 2], y[o + 3], NaN, NaN); // only the voltage
   }
 }
 /** The columns the live plot draws. A rate under 400 kSPS with Mean or Off draws the samples of that rate and nothing else
