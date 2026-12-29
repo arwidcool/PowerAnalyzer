@@ -38,6 +38,7 @@ import { viewOnly, setViewOnly } from '@/state/viewonly';
 import { lossText } from '@/state/unitinfo';
 import { loadCap, loadOnly } from '@/state/alone';
 import { desk, isDesktop, saveBytes, textWriter } from '@/link/desktop';
+import { linkName } from '@/link/name';
 
 export function Dialogs() {
   switch (dialog.value) {
@@ -236,7 +237,7 @@ function Connect() {
         <span class={`radio ${on ? 'on' : ''}`}></span>
         <span><span class="nm">{isCur && u.model ? `${u.model}${u.serial ? ` ${u.serial}` : ''}` : k.name}</span><br />
           <span class="mut">{k.addr === 'demo' ? 'Made-up data, no unit' : (isCur ? u.firmware : k.fw) ? `Firmware ${isCur ? u.firmware : k.fw}` : 'Not read yet'}</span></span>
-        <span>{k.addr === 'demo' ? 'None' : isDesktop() ? 'Ethernet' : 'Web'}</span>
+        <span>{k.addr === 'demo' ? 'None' : linkName(k.addr)}</span>
         <span class="mono">{k.addr === 'demo' ? '-' : k.addr}</span>
         <span>{isCur ? <><span class="dot"></span> Connected</> : seen[k.addr] === 'Found' ? <><span class="dot"></span> Found</> : seen[k.addr] ? <span class="dot2" title="Found, but its SCPI port did not answer.">{seen[k.addr]}</span> : <span class="mut">-</span>}</span>
       </div>

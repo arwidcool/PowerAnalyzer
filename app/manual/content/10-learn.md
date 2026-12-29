@@ -22,7 +22,7 @@ The colours of the light are in <<unit#The POWER light>>.
 2. On the unit, press SETUP, then SYSTEM, and open **Network**.
   => **Link** says **100 Mbit, full**, and **IP address** has the address your router gave.
 3. Type that address in a browser on the same network.
-  => The app opens. The left end of the status bar says **Link Web**.
+  => The app opens. The left end of the status bar says **Link Ethernet**.
   !! The browser finds nothing | Read the address on the unit: Setup, System, Network. Then see <<trouble#No connection>>.
 
 To give the unit a fixed address, see <<settings#Network>>.

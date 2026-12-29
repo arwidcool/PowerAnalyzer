@@ -11,6 +11,7 @@ import { partOf, readPafw, type Pafw } from '@/update/pafw';
 import { closeRun, deskWay, follow, fwRun, fwStatus, goBack, install, installUsb, LOADER, MAIN, pageWay, PANEL, readStatus, type UsbLoader, type Way } from '@/update/firmware';
 import { downloadFw, newest } from '@/update/release';
 import { noteOff } from '@/state/offcause';
+import { linkName } from '@/link/name';
 
 const Tick = ({ on, off, why, label, flip }: { on: boolean; off: boolean; why: string; label: string; flip: () => void }) =>
   <span class={`check ${on ? 'on' : ''} ${off ? 'off' : ''}`} role="checkbox" aria-label={label} aria-checked={on} aria-disabled={off} title={off ? why : undefined} tabIndex={off ? -1 : 0}
@@ -93,7 +94,7 @@ export function Firmware() {
           {newLoader && <tr><td class="mut fwin">Loader</td><td>{(usb ?? st)!.loader}</td><td class="new">{fl!.version} <button class="mini-btn" disabled={run.busy || !!hold} title={hold || undefined} onClick={() => start(LOADER)}>Update loader</button></td></tr>}
         </tbody></table>
         <div class="kv fwkv"><span>File</span><b class={bad ? 'err' : ''}>{bad || file?.name || 'None'} <button class="mini-btn" data-primary disabled={run.busy} onClick={() => pick.current?.click()}>Choose file</button> <button class="mini-btn" disabled={run.busy || looking} onClick={() => void fromGithub()}>{looking ? 'Looking' : 'GitHub'}</button></b>
-          <span>Link</span><b>{usb ? 'USB, main board only' : !l && !__PA_DEVICE__ ? 'None' : l?.kind === 'demo' ? 'Demo' : `Ethernet, ${__PA_DEVICE__ ? location.host : l!.where}`}</b>
+          <span>Link</span><b>{usb ? 'USB, main board only' : !l && !__PA_DEVICE__ ? 'None' : l?.kind === 'demo' ? 'Demo' : `${linkName(__PA_DEVICE__ ? location.host : l!.where)}, ${__PA_DEVICE__ ? location.host : l!.where}`}</b>
           <span>Output</span><b>{hold === 'Output is on.' ? <>On <button class="mini-btn" disabled={run.busy} onClick={() => { noteOff('by you'); void send('OUTP OFF'); }}>Turn off</button></> : st ? 'Off' : '-'}</b>
           {st?.back && !run.busy && <><span>Firmware before</span><b>{st.back} <button class="mini-btn" disabled={!!hold} title={hold || undefined} onClick={() => way && void goBack(way, st.back)}>Go back</button></b></>}</div>
         {run.busy && <>

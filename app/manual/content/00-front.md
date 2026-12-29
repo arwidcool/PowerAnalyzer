@@ -32,7 +32,7 @@ Point at anything and press [[F1]]. The guide opens at the section that explains
 1. Plug in the power: a USB-C charger with 20 V at 3 A, or 24 V on the DC input.
 2. Press POWER on the unit and connect the network cable.
 3. Open {Instrument > Connect...} and pick the unit, or type its address and press **Connect**.
-  => The left end of the status bar says **Link Ethernet**, or **Link Web** when the unit serves the page itself.
+  => The left end of the status bar says **Link USB** or **Link Ethernet**.
   !! No unit in the list | Type the address the unit shows under **Network**.
 
 No unit yet? Pick **PowerAnalyzer Demo 0**. It plays a sensor node that wakes and sleeps.
