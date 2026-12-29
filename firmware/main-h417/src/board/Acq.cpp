@@ -2328,6 +2328,7 @@ bool watch(uint16_t limit, void (*over)(), void (*pair)(const uint16_t *, uint8_
     s_wLimit = limit;
     s_wOn    = true;
     blankFor(CFG_ACQ_SWITCH_GUARD + s_lag + 2u);   /* until then the ring still holds the old channel */
+    RangeTrip::edgeOff();   /* from the range before this one */
     if (s_parkWait) {
         pauseStart();   /* the DAC write that waited for this; onDacDone() blanks again */
     }
@@ -2372,7 +2373,8 @@ PA_COLD void pumpPhase(uint32_t ns)
 
 void tripped()
 {
-    if (s_wOn && !RangeTrip::forcedOrHigh()) {   /* high again: an edge from before the range was set anew */
+    if (s_wOn) {   /* the pin may be high again: MID took over, the next LOW sample is under the limit. Left out for that, 6 of 100 rises read LOW
+                    * for 0.2 ms with 20 mA in MID, and 4 of them went to HIGH [V] 12-29 */
         watchEnd(true);
     }
 }
