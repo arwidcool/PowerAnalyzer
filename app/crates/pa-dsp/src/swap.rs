@@ -175,6 +175,51 @@ const SHARE: [[f64; BACK / 4]; 3] = [
     [-0.902, -0.905, -0.865, -0.819, -0.766, -0.724, -0.675, -0.627, -0.587, -0.536, -0.499, -0.455, -0.411, -0.379, -0.338, -0.309, -0.276, -0.247, -0.221, -0.194, -0.173, -0.150, -0.130, -0.115, -0.096, -0.085, -0.073, -0.061, -0.052, -0.043, -0.035, -0.029, -0.024, -0.021, -0.018, -0.013, -0.010, -0.007, -0.002, -0.000],
 ];
 
+/// A small step up of the set voltage: LOW stands at its trip of 200 uA when it goes to MID, all of it into the capacitor, and the same two bumps come. By
+/// `STEP_VOLTS`, at `STEP_LOW` uA, in proportion to LOW; less what goes on into the capacitor, so that a load stays. Fitted on one change a voltage of 12-29,
+/// checked on 11 others.
+const STEP_VOLTS: [f64; 8] = [1.0, 2.0, 3.3, 5.0, 8.0, 10.0, 12.0, 14.8];
+const STEP_LOW: f64 = 201.0;
+const STEP_FROM: std::ops::Range<f64> = 140.0..300.0;
+const STEP_LEAST: f64 = 0.9;
+const LOADED: std::ops::Range<f64> = 3.0..5.5;
+/// The change comes within so many points of the mark: 5 ms. OUT+ comes up by this share of `UP`: what the ADC adds to it in LOW hides up to half.
+const STEP_SOON: u64 = 2000;
+const STEP_UP: std::ops::Range<f64> = 0.2..1.8;
+/// The last reading of LOW off by so much, uA: it was taken in the change, which began so many us before the first reading of MID.
+const STEP_FELL: f64 = 6.0;
+const STEP_EARLY: f64 = 2.2;
+#[rustfmt::skip]
+const UPS_STEP: [[f64; 80]; 8] = [
+    [13887., 13474., 13061., 12679., 12282., 11921., 11572., 11248., 10920., 10592., 10278., 9956., 9651., 9346., 9072., 8780., 8505., 8236., 7975., 7713., 7460., 7213., 6974., 6724., 6490., 6257., 6040., 5818., 5607., 5399., 5191., 4983., 4791., 4598., 4399., 4217., 4027., 3837., 3670., 3497., 3319., 3161., 3003., 2850., 2696., 2543., 2393., 2252., 2097., 1962., 1822., 1686., 1547., 1423., 1297., 1175., 1052., 942., 827., 703., 595., 62., -425., -849., -849., -849., -849., -849., -849., -849., -849., -849., -849., -849., -849., -849., -849., -849., -849., -849.],
+    [14684., 14257., 13821., 13380., 12989., 12593., 12206., 11848., 11507., 11158., 10841., 10511., 10209., 9899., 9590., 9285., 9007., 8727., 8446., 8175., 7899., 7624., 7368., 7109., 6858., 6630., 6402., 6175., 5951., 5736., 5510., 5306., 5101., 4895., 4691., 4502., 4293., 4112., 3930., 3752., 3587., 3406., 3235., 3065., 2896., 2734., 2591., 2433., 2285., 2144., 2003., 1861., 1718., 1584., 1450., 1311., 1176., 1053., 932., 806., 699., 135., -368., -815., -815., -815., -815., -815., -815., -815., -815., -815., -815., -815., -815., -815., -815., -815., -815., -815.],
+    [17990., 17502., 17020., 16517., 16070., 15626., 15166., 14756., 14353., 13955., 13563., 13171., 12785., 12437., 12063., 11721., 11391., 11061., 10725., 10399., 10069., 9759., 9488., 9218., 8917., 8636., 8348., 8044., 7791., 7537., 7276., 7027., 6777., 6512., 6270., 6027., 5803., 5594., 5376., 5164., 4954., 4757., 4540., 4346., 4149., 3955., 3765., 3583., 3399., 3239., 3062., 2889., 2715., 2567., 2387., 2244., 2100., 1961., 1811., 1673., 1544., 864., 257., -291., -792., -792., -792., -792., -792., -792., -792., -792., -792., -792., -792., -792., -792., -792., -792., -792.],
+    [19794., 19385., 18864., 18362., 17850., 17363., 16851., 16384., 15941., 15499., 15081., 14657., 14255., 13858., 13456., 13057., 12673., 12307., 11937., 11593., 11251., 10912., 10581., 10252., 9950., 9613., 9311., 9006., 8721., 8429., 8134., 7865., 7605., 7343., 7098., 6851., 6613., 6366., 6120., 5889., 5657., 5423., 5187., 4997., 4785., 4571., 4354., 4175., 3961., 3764., 3563., 3396., 3214., 3027., 2835., 2696., 2525., 2357., 2199., 2046., 1883., 1153., 506., -73., -612., -1090., -1090., -1090., -1090., -1090., -1090., -1090., -1090., -1090., -1090., -1090., -1090., -1090., -1090., -1090.],
+    [19193., 18709., 18229., 17747., 17266., 16784., 16319., 15853., 15402., 14956., 14523., 14092., 13681., 13286., 12884., 12521., 12159., 11780., 11433., 11075., 10711., 10363., 10034., 9717., 9391., 9089., 8794., 8510., 8221., 7932., 7657., 7375., 7091., 6834., 6576., 6316., 6085., 5859., 5598., 5360., 5130., 4855., 4653., 4451., 4236., 4060., 3874., 3657., 3468., 3281., 3082., 2894., 2698., 2531., 2356., 2182., 2011., 1833., 1686., 1518., 1409., 701., 23., -582., -1092., -1092., -1092., -1092., -1092., -1092., -1092., -1092., -1092., -1092., -1092., -1092., -1092., -1092., -1092., -1092.],
+    [20090., 19500., 18926., 18352., 17831., 17320., 16825., 16336., 15886., 15437., 15012., 14582., 14162., 13751., 13338., 12924., 12531., 12179., 11773., 11427., 11069., 10710., 10351., 10043., 9701., 9388., 9074., 8759., 8439., 8152., 7839., 7554., 7270., 7015., 6746., 6490., 6236., 5997., 5744., 5483., 5220., 5003., 4772., 4556., 4336., 4145., 3934., 3719., 3506., 3328., 3133., 2927., 2756., 2584., 2375., 2221., 2044., 1865., 1713., 1560., 1401., 630., -63., -661., -661., -661., -661., -661., -661., -661., -661., -661., -661., -661., -661., -661., -661., -661., -661., -661.],
+    [19917., 19467., 18910., 18388., 17848., 17299., 16802., 16307., 15835., 15377., 14936., 14488., 14079., 13671., 13260., 12859., 12477., 12056., 11680., 11304., 10943., 10600., 10250., 9915., 9592., 9270., 8938., 8639., 8326., 8026., 7722., 7454., 7163., 6888., 6607., 6352., 6081., 5834., 5589., 5361., 5124., 4885., 4645., 4441., 4200., 3971., 3747., 3559., 3331., 3113., 2923., 2737., 2537., 2370., 2186., 2025., 1853., 1686., 1500., 1352., 1196., 415., -274., -872., -872., -872., -872., -872., -872., -872., -872., -872., -872., -872., -872., -872., -872., -872., -872., -872.],
+    [21055., 20489., 19911., 19347., 18794., 18232., 17696., 17159., 16662., 16172., 15697., 15229., 14793., 14356., 13920., 13493., 13097., 12665., 12273., 11882., 11501., 11125., 10769., 10410., 10073., 9736., 9392., 9079., 8746., 8428., 8121., 7815., 7488., 7203., 6911., 6627., 6339., 6111., 5853., 5607., 5362., 5136., 4873., 4609., 4346., 4148., 3909., 3668., 3439., 3270., 3042., 2834., 2625., 2463., 2251., 2035., 1867., 1698., 1504., 1345., 1194., 398., -327., -945., -945., -945., -945., -945., -945., -945., -945., -945., -945., -945., -945., -945., -945., -945., -945., -945.],
+];
+#[rustfmt::skip]
+const SWINGS_STEP: [[f64; 69]; 8] = [
+    [1076., 2119., 2594., 3070., 2802., 2420., 2153., 1793., 1626., 1459., 1394., 1322., 1254., 1232., 1235., 1238., 1222., 1205., 1183., 1152., 1120., 1089., 1074., 1056., 1036., 1027., 1014., 1001., 968., 948., 921., 889., 856., 840., 811., 796., 778., 764., 738., 715., 699., 533., 421., 350., 252., 184., 113., 47., 12., 1., 4., 3., 24., 27., -10., 24., 4., -6., -9., -15., -15., -22., -8., -10., -18., -5., 13., 18., 39.],
+    [1757., 2220., 3138., 3106., 2749., 2432., 2023., 1746., 1566., 1459., 1334., 1254., 1246., 1244., 1274., 1304., 1306., 1298., 1267., 1257., 1230., 1203., 1174., 1161., 1132., 1101., 1069., 1038., 1017., 999., 982., 963., 933., 904., 885., 857., 842., 826., 807., 788., 773., 614., 449., 329., 236., 165., 100., 59., 38., 46., 37., -7., -27., -31., 9., 12., 27., 0., -2., 11., -1., -10., -12., -25., -30., 12., 28., 35., 28.],
+    [1999., 4003., 4937., 5046., 4813., 4445., 4092., 3687., 3389., 3160., 2867., 2730., 2637., 2622., 2605., 2612., 2586., 2560., 2545., 2528., 2497., 2452., 2410., 2368., 2330., 2282., 2232., 2203., 2160., 2118., 2064., 2031., 1983., 1937., 1895., 1854., 1817., 1766., 1716., 1682., 1640., 1263., 938., 667., 463., 311., 198., 97., 23., 5., -16., -1., 14., 4., 11., -35., -44., -32., -14., -18., -20., -7., -13., -29., -32., -9., 15., -4., 0.],
+    [1585., 4278., 5384., 6117., 6006., 5883., 5384., 4904., 4500., 4153., 4028., 3821., 3723., 3598., 3554., 3515., 3483., 3452., 3433., 3378., 3318., 3270., 3213., 3132., 3059., 2994., 2930., 2834., 2763., 2680., 2589., 2534., 2479., 2407., 2364., 2303., 2232., 2165., 2097., 2027., 1967., 1423., 991., 661., 426., 211., 43., -52., -108., -130., -123., -125., -81., -89., -76., -70., -48., -23., -44., -8., -9., -18., -23., -31., -16., -4., 23., -6., -7.],
+    [3571., 5394., 7773., 7752., 7933., 7552., 7095., 6638., 6121., 5720., 5483., 5345., 5174., 5064., 4980., 4889., 4803., 4714., 4626., 4516., 4412., 4299., 4176., 4052., 3939., 3827., 3676., 3574., 3449., 3313., 3199., 3086., 2962., 2847., 2726., 2618., 2503., 2388., 2273., 2175., 2090., 1127., 381., -119., -469., -633., -661., -621., -477., -343., -200., -83., 11., 34., 56., 63., 65., 39., 40., 22., -3., 13., 12., -16., -18., -2., 32., 16., 6.],
+    [1816., 5332., 8847., 9601., 9553., 9131., 8435., 7863., 7290., 6823., 6523., 6244., 5869., 5778., 5687., 5611., 5568., 5509., 5390., 5252., 5113., 4930., 4787., 4627., 4452., 4284., 4116., 3940., 3780., 3606., 3448., 3293., 3159., 3014., 2844., 2685., 2562., 2401., 2240., 2077., 1983., 680., -313., -991., -1311., -1336., -1090., -777., -438., -167., 71., 212., 265., 221., 153., 123., 89., 44., -4., -44., -28., -26., -44., -4., -23., -48., -1., -3., 17.],
+    [4738., 6716., 9227., 10395., 10451., 9837., 9412., 8664., 8020., 7414., 7148., 6883., 6676., 6514., 6336., 6157., 5989., 5821., 5637., 5494., 5318., 5143., 4951., 4759., 4541., 4361., 4149., 3959., 3789., 3618., 3387., 3202., 3007., 2783., 2630., 2477., 2292., 2163., 1997., 1803., 1634., 123., -1023., -1606., -1664., -1663., -1662., -1661., -908., 729., 548., 680., 605., 475., 292., 95., -76., -137., -193., -185., -102., -56., 4., 1., 15., 31., 26., 36., 6.],
+    [5239., 8883., 12526., 13134., 14002., 13581., 12678., 12006., 11112., 10060., 9562., 8982., 8659., 8293., 8025., 7711., 7495., 7257., 6992., 6762., 6496., 6177., 5879., 5573., 5313., 5007., 4747., 4481., 4214., 3966., 3751., 3536., 3315., 3099., 2884., 2634., 2435., 2216., 1996., 1820., 1668., 6., -1267., -1662., -1678., -1677., -1676., -1676., -1676., -1675., -1673., -1672., 1190., 2342., 1466., 631., -93., -647., -970., -1000., -799., -434., -90., 173., 350., 342., 317., 262., 177.],
+];
+
+/// From 11 V up MID goes under its end a second time: from where it reads again then, at 12 and 14.8 V.
+const SECOND_FROM: f64 = 11.0;
+#[rustfmt::skip]
+const SECOND_STEP: [[f64; 69]; 2] = [
+    [446., 615., 927., 1296., 1134., 887., 640., 493., 358., 285., 273., 325., 378., 412., 487., 527., 557., 596., 632., 644., 643., 639., 667., 667., 678., 693., 711., 697., 684., 679., 687., 672., 669., 666., 681., 662., 655., 640., 626., 583., 564., 447., 241., 44., -103., -168., -220., -165., -88., -39., 4., 9., 21., 37., 35., 26., 8., 5., 3., 5., 19., 12., 5., -30., 9., -5., 52., 90., -31.],
+    [2852., 3069., 3450., 3938., 3620., 3385., 3047., 2744., 2490., 2171., 2057., 1942., 1879., 1810., 1820., 1787., 1734., 1701., 1668., 1561., 1495., 1407., 1308., 1231., 1155., 1032., 971., 879., 781., 708., 636., 529., 437., 358., 270., 226., 182., 111., 38., -36., -93., -647., -970., -1000., -799., -434., -90., 173., 350., 342., 317., 262., 177., 34., -62., -98., -121., -113., -106., -53., 44., 60., 80., 176., 77., 113., 251., 82., 446.],
+];
+
 /// uA of the hump `us` from the middle of its rise.
 fn hump(volts: f64, us: f64) -> f64 {
     let us = us - HUMP_FROM;
@@ -204,6 +249,8 @@ struct Change {
     volts: f64,
     /// The last sample of LOW was taken in the change: it began so many us earlier.
     early: f64,
+    /// In a small step of the set voltage: `UPS_STEP`.
+    step: bool,
     /// Taken off, once known. And whether the lines of slope.rs know.
     on: Option<bool>,
     told: bool,
@@ -215,6 +262,7 @@ struct Change {
     /// The first reading of MID, and the one where it reads again behind its end, the last time, 0.25 us.
     began: u64,
     again: Option<u64>,
+    second: Option<u64>,
 }
 
 #[derive(Default)]
@@ -291,6 +339,13 @@ fn under(low: f64, us: f64) -> f64 {
     along(&UPS_UNDER[0], &UNDER_AT, us) + along(&UPS_UNDER[1], &UNDER_AT, us) * (low - UNDER_ROW)
 }
 
+/// One of the two shapes of a small step.
+fn step_row<const N: usize>(rows: &[[f64; N]; 8], grid: &[(f64, usize); 2], c: &Change, us: f64) -> f64 {
+    let (n, v) = place(&STEP_VOLTS, c.volts);
+    let v = v.min(1.0);
+    (along(&rows[n], grid, us) * (1.0 - v) + along(&rows[n + 1], grid, us) * v) * c.amps / STEP_LOW
+}
+
 /// uA that LOW lacks `k` points behind the way back.
 fn way_back(level: f64, k: usize) -> f64 {
     let (i, u) = place(&AT_LEVEL, level);
@@ -361,6 +416,7 @@ impl Swap {
                 if let Some(volts) = self.mean(t.saturating_sub(REST), t).filter(|v| hand && was == Some(1) && range == 0 && *v >= LEAST) {
                     self.humps.push(Hump { low: t * POINT, volts, at: None });
                 }
+                let new = new.map(|c| self.in_step(c)).filter(|c| c.step || c.volts >= LEAST);
                 self.list.extend(new.filter(|c| !hand || !c.up || ENDS.contains(&c.amps)).map(|c| Change { hand, ..c }));
             }
             self.low.clear();
@@ -374,8 +430,17 @@ impl Swap {
         }
         let back = self.back;
         if let Some(c) = self.list.last_mut().filter(|c| c.up && range == 1) {
+            // In a small step the first time stays, a second one has its own row.
+            if c.step && c.again.is_some() {
+                c.second = back.filter(|b| Some(*b) > c.again && AGAIN.contains(&b.saturating_sub(c.began))).or(c.second);
+                return self.keep(t, range, x);
+            }
             c.again = back.filter(|b| AGAIN.contains(&b.saturating_sub(c.began))).or(c.again);
         }
+        self.keep(t, range, x)
+    }
+
+    fn keep(&mut self, t: u64, range: u8, x: f64) {
         let (q, n) = match range {
             0 => (&mut self.low, LAST),
             1 => (&mut self.mid, FROM as usize + 20),
@@ -400,7 +465,14 @@ impl Swap {
         let (last, was) = (self.low.back()?.1 * 1e6, self.low.iter().rev().nth(1).map_or(amps, |l| l.1 * 1e6));
         let early = if was - last > FELL.0 + FELL.1 * was.abs() { EARLY } else { 0.0 };
         let volts = self.mean(t0.saturating_sub(REST), t0)?;
-        (t0 >= came + HELD && FROM_LOW.contains(&amps) && volts >= LEAST).then_some(Change { t0, up: true, amps, volts, early, on: None, told: false, stop: None, hand: false, first: (0.0, 0), late: (0.0, 0), began: self.first, again: None })
+        (t0 >= came + HELD && FROM_LOW.contains(&amps) && volts >= STEP_LEAST).then_some(Change { t0, up: true, amps, volts, early, step: false, on: None, told: false, stop: None, hand: false, first: (0.0, 0), late: (0.0, 0), began: self.first, again: None, second: None })
+    }
+
+    /// The change comes in a small step of the set voltage.
+    fn in_step(&self, c: Change) -> Change {
+        let last = self.low.back().map_or(c.amps, |l| l.1 * 1e6);
+        let step = c.up && STEP_FROM.contains(&c.amps) && self.start.is_some_and(|s| s <= c.t0 && c.t0 - s < STEP_SOON);
+        if step { Change { step, early: if (last - c.amps).abs() > STEP_FELL { STEP_EARLY } else { 0.0 }, ..c } } else { c }
     }
 
     fn go_back(&self, came: u64) -> Option<Change> {
@@ -413,7 +485,7 @@ impl Swap {
         }
         let level = near().sum::<f64>() / n;
         let sd = (near().map(|x| (x - level).powi(2)).sum::<f64>() / n).sqrt();
-        (sd <= STEADY && LEVEL.contains(&(level * 1e6))).then_some(Change { t0, up: false, amps: level * 1e6, volts, early: 0.0, on: None, told: false, stop: None, hand: false, first: (0.0, 0), late: (0.0, 0), began: self.first, again: None })
+        (sd <= STEADY && LEVEL.contains(&(level * 1e6))).then_some(Change { t0, up: false, amps: level * 1e6, volts, early: 0.0, step: false, on: None, told: false, stop: None, hand: false, first: (0.0, 0), late: (0.0, 0), began: self.first, again: None, second: None })
     }
 
     /// Settle the changes up to point `last`: the voltage behind them is here. `moving`: the unit marks a move of the output. Gives the
@@ -430,6 +502,8 @@ impl Swap {
                 (Some(a), Some(b)) => (b - a) * 1e3 >= SHARE_UP * want,
                 _ => false,
             };
+            let rose = c.step && self.mean(c.t0.saturating_sub(REST), c.t0).zip(self.mean(c.t0 + RISE_AT.start, c.t0 + RISE_AT.end)).is_some_and(|(a, b)| STEP_UP.contains(&((b - a) * 1e3 / want)));
+            let low = c.volts < LEAST;
             let near = |a: Option<f64>, b: Option<f64>, d: f64| a.zip(b).is_none_or(|(a, b)| (a - b).abs() < d);
             let end = c.t0 + if c.up { UP_LASTS } else { BACK } as u64;
             let still = || {
@@ -441,7 +515,10 @@ impl Swap {
             let shunt = !c.hand || if c.up { c.amps < 40.0 || seen() } else { c.amps < 20.0 || c.first.1 > 0 && c.first.0 / (c.first.1 as f64) < LOW_START * c.amps };
             let real = c.up || c.amps < 20.0 || c.late.1 == 0 || c.late.0 / c.late.1 as f64 > LOW_END * c.amps;
             let on = (!moving || calm && (still() || sure())) && (!c.up || want < SEEN || seen()) && shunt;
-            self.list[k].on = Some(on);
+            // Where the rows for a load were fitted and hold, they stay: 707 changes.
+            let step = rose && !(on && LOADED.contains(&self.list[k].volts));
+            self.list[k].on = Some(step || on && !low);
+            self.list[k].step = step;
             if !real {
                 self.list[k].amps = 0.0; // nothing is lacking, and OUT+ tells nothing here
             }
@@ -492,7 +569,7 @@ impl Swap {
             }
             // When exactly it reads again shows in the samples behind the edge: where the shape lies best, up to 2 us off. Its size never. Not so for the first
             // bump: a load that comes on with the change moved it, and 2 mA came out as 2.7.
-            let swing = |us: f64| SWING.at(c.amps, c.volts, us);
+            let swing = |us: f64| if c.step { step_row(&SWINGS_STEP, &SWING_AT, c, us) } else { SWING.at(c.amps, c.volts, us) };
             let off = c.again.map_or(0.0, |a| {
                 let near: Vec<(f64, f64)> = parts.each(a / POINT, a / POINT + 6).filter(|x| x.0 >= a + 8 && x.0 < a + 56).map(|x| ((x.0 - a) as f64 / 4.0, x.1 * 1e6)).collect();
                 let left = |d: f64| {
@@ -503,9 +580,14 @@ impl Swap {
             });
             let less = |at: u64| {
                 1e-6 * match c.again {
+                    Some(_) if c.volts > SECOND_FROM && c.second.is_some_and(|b| at >= b) => {
+                        let (us, v) = ((at - c.second.unwrap_or(at)) as f64 / 4.0, ((c.volts - 12.0) / 2.8).clamp(0.0, 1.0));
+                        (along(&SECOND_STEP[0], &SWING_AT, us) * (1.0 - v) + along(&SECOND_STEP[1], &SWING_AT, us) * v) * c.amps / STEP_LOW
+                    }
                     Some(a) if at >= a => swing((at - a) as f64 / 4.0 + off),
                     _ if at < c.began => 0.0,
                     None if c.amps < UNDER => under(c.amps, (at - c.began) as f64 / 4.0 + c.early),
+                    _ if c.step => step_row(&UPS_STEP, &UP_AT, c, (at - c.began) as f64 / 4.0 + c.early),
                     _ => WAY_UP.at(c.amps, c.volts, (at - c.began) as f64 / 4.0 + c.early),
                 }
             };
@@ -532,7 +614,7 @@ impl Swap {
     /// Just before a change into MID with the voltage at rest LOW counts as measured: by the wobble of OUT+ of 1 mV it read 2 mA too much and
     /// 1.7 mA below zero, and MID read on where LOW had stopped.
     pub fn before(&self, t: u64) -> bool {
-        self.list.iter().any(|c| c.up && c.on == Some(true) && t < c.t0 && t + BEFORE >= c.t0)
+        self.list.iter().any(|c| c.up && !c.step && c.on == Some(true) && t < c.t0 && t + BEFORE >= c.t0)
     }
 
     /// This change into MID is done here.
