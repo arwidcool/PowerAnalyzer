@@ -17,6 +17,8 @@ fn main() {
         if text.len() < 4 { k += 400; continue; }
         *texts.entry(String::from_utf8_lossy(&text).escape_debug().to_string()).or_default() += 1; n += 1;
         let (b, e) = (k - 800, (end as usize + 5200).min(v.len())); let top = 147.4; let zero = v[k - 1600..k - 200].iter().map(|p| p.amps * 1e6).sum::<f64>() / 1400.0;
+        // Only with nothing going on ahead is the level known.
+        let (lo, hi) = v[k - 1600..k - 60].iter().fold((f64::MAX, f64::MIN), |q, p| (q.0.min(p.amps * 1e6), q.1.max(p.amps * 1e6))); if v[k].range == 0 && hi - lo > 9.0 || zero.abs() > 5.0 || !text.starts_with(b"Hello from PowerAnalyzer") { k = end as usize + 400; continue; }
         // The load of the bits over a window of 20 points to each side: what 0.1 ms can show at most.
         let mut truth = vec![zero; e - b]; for x in &bits { for t in x.0 as usize..x.1 as usize { truth[t - b] = zero + top; } } let mut sum = vec![0.0]; for x in &truth { sum.push(sum[sum.len() - 1] + x); } let soft: Vec<f64> = (0..truth.len()).map(|j| { let (p, q) = (j.saturating_sub(14), (j + 15).min(truth.len())); (sum[q] - sum[p]) / (q - p) as f64 }).collect();
         let err = |v: &[Point]| { let (mut s, mut n, mut far) = (0.0, 0.0, 0.0f64); for j in k..end as usize { let d = i(v, j) - soft[j - b]; s += d * d; n += 1.0; far = far.max(d.abs()); } (f64::sqrt(s / n), far) };
@@ -25,7 +27,7 @@ fn main() {
         if list { println!("{:9.4} s {} {:28} now {e0:5.1} (far {f0:5.1}) load {e1:5.1} (far {f1:5.1}) uA; charge {:6.1} {:6.1}, bits {qt:6.1} nC; now {:6.1} to {:6.1}, load {:6.1} to {:6.1}", (v[k].t - t0) as f64 / 4e5, ["LOW", "MID"][v[k].range as usize], String::from_utf8_lossy(&text).escape_debug().to_string(), q(&v), q(&w), h0.0, h0.1, h1.0, h1.1); }
         k = end as usize + 400;
     }
-    println!("{}: {tries} starts, {n} messages read: {texts:?}", a[1].rsplit('/').next().unwrap());
+    println!("{}: {tries} starts, {n} messages read, {} of them whole, {} with nothing ahead", a[1].rsplit('/').next().unwrap(), texts.iter().filter(|x| x.0.contains("Hello from PowerAnalyzer")).map(|x| x.1).sum::<u32>(), all.len());
     for r in 0..2 { let g: Vec<_> = all.iter().filter(|x| x[11] == r as f64).collect(); if g.is_empty() { continue; } let c = g.len() as f64; let f = |i: usize| g.iter().map(|x| x[i]).sum::<f64>() / c; let lo = |i: usize| g.iter().map(|x| x[i]).fold(f64::MAX, f64::min); let hi = |i: usize| g.iter().map(|x| x[i]).fold(f64::MIN, f64::max);
         println!("  {} {}: from the load of the bits, rms of a message: now {:.1}, load {:.1} uA; furthest single point now {:.1}, load {:.1}; lowest single point now {:.1}, load {:.1}; highest {:.1}, {:.1}; charge {:.2} -> {:.2} nC (bits {:.2}), largest change of one message {:.2}", ["LOW", "MID"][r], g.len(), f(0), f(2), hi(1), hi(3), lo(7), lo(9), hi(8), hi(10), f(4), f(5), f(6), g.iter().map(|x| (x[5] - x[4]).abs()).fold(0.0, f64::max)); }
 }

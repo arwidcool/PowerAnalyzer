@@ -44,6 +44,7 @@ const BRIDGE: u64 = 40;
 /// The unit's own capacitor: at once, and behind 0.3 ms, in times the C it sends (slope.rs).
 const FAST: f64 = 1.0092;
 const LATE: (f64, f64) = (0.3, 0.0964);
+const LATER: usize = 40;
 
 /// The regulator: integral 1/ms, gain, lag ms, then a lead: zero and pole ms. Last the shunt, mV per uA. LOW shows its slow part, MID the fast one.
 struct Loop([f64; 6]);
@@ -135,7 +136,7 @@ struct Run {
     from: u64,
     /// Point of the first row held.
     at: u64,
-    /// Running sum of OUT+, mV, one more than there are points; and the current that comes behind 0.3 ms, uA per uF.
+    /// Running sums, one more than there are points: OUT+, mV, and its slope as the part behind 0.3 ms sees it, V/s.
     sum: VecDeque<f64>,
     late: VecDeque<f64>,
     amps: f64,
@@ -154,11 +155,11 @@ struct Run {
 impl Run {
     fn new(p: &Point, ua: f64) -> Self {
         let drop = LOOPS[p.range as usize].0[5] * ua;
-        Run { range: p.range as usize, from: p.t, at: p.t, sum: [0.0].into(), late: VecDeque::new(), amps: ua, lead: 0.0, int: drop, reg: drop, slow: 0.0, then: None, beside: VecDeque::new(), step: None }
+        Run { range: p.range as usize, from: p.t, at: p.t, sum: [0.0].into(), late: [0.0].into(), amps: ua, lead: 0.0, int: drop, reg: drop, slow: 0.0, then: None, beside: VecDeque::new(), step: None }
     }
 
     fn end(&self) -> u64 {
-        self.at + self.late.len() as u64
+        self.at + self.late.len() as u64 - 1
     }
 
     fn step(&mut self, ua: f64) {
@@ -171,7 +172,7 @@ impl Run {
         let g = (v - self.slow) / LATE.0;
         self.slow += g * T;
         self.sum.push_back(self.sum.back().copied().unwrap_or(0.0) + v);
-        self.late.push_back(g);
+        self.late.push_back(self.late.back().copied().unwrap_or(0.0) + g);
         self.amps = ua;
     }
 
@@ -212,7 +213,7 @@ impl Run {
 
     /// Points a slope can be given for: behind the time the loop settles in, ahead of the end.
     fn span(&self) -> (u64, u64) {
-        (self.from + SETTLE, self.end() - if self.range == 1 && self.then == Some(0) { WAVE.min(self.late.len() as u64) } else { 0 })
+        (self.from + SETTLE, self.end() - if self.range == 1 && self.then == Some(0) { WAVE.min(self.late.len() as u64 - 1) } else { 0 })
     }
 
     /// Slope of OUT+ over `h` points to each side of `t`, V/s.
@@ -225,6 +226,13 @@ impl Run {
         let k = (t - self.at) as usize;
         let s = |i: usize| self.sum[i];
         Some(((s(k + h + 1) - s(k + 1)) - (s(k) - s(k - h))) / (h as f64 * (h + 1) as f64 * T))
+    }
+
+    /// The slope as the later part of the capacitor sees it, over `LATER` points to each side: one point has 1.6 uA of noise.
+    fn later(&self, t: u64) -> f64 {
+        let k = (t - self.at) as usize;
+        let h = LATER.min(k).min(self.late.len() - 2 - k);
+        (self.late[k + h + 1] - self.late[k - h]) / (2 * h + 1) as f64
     }
 
     /// Slope at `t`, and whether a wider window did not agree within `SURE` times the noise.
@@ -419,7 +427,7 @@ impl Load {
             }
             let Some(r) = self.runs.get(k).filter(|r| p.t >= r.from && r.range == p.range as usize) else { continue };
             let Some(mut g) = slope[(p.t - first) as usize] else { continue };
-            let mut late = r.late[(p.t - r.at) as usize];
+            let mut late = r.later(p.t);
             if let Some((t0, mv, w)) = step {
                 // The later part sees the curve as it was 0.3 ms ago.
                 // Over 50 us to each side, as the slope itself.
@@ -441,7 +449,7 @@ impl Load {
         }
         if let Some(r) = self.runs.front_mut() {
             let from = (last + 1).saturating_sub(HALF[HALF.len() - 1] as u64 + NEAR);
-            while r.at < from && !r.late.is_empty() {
+            while r.at < from && r.late.len() > 1 {
                 r.sum.pop_front();
                 r.late.pop_front();
                 r.at += 1;
