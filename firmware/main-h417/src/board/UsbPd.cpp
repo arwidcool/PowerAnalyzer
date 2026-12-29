@@ -567,7 +567,7 @@ PA_COLD void ccWait(uint32_t now)
 
 /* Attached: is it still in, and which current does Rp tell. On the live line 0.22 V is attach, 1.23 V splits
  * 1.5 A and 3.0 A (5.1 k: 0.41 / 0.92 / 1.68 V). Another level is looked at only for a moment on a quiet line: probe(). */
-void ccPoll(uint32_t now)
+PA_COLD_SEC void ccPoll(uint32_t now)   /* every CFG_PD_CC_POLL_MS while a plug is in */
 {
     if (s_cmpPhase != CMP_REST) {
         return;   /* probe() takes it back */
@@ -595,6 +595,18 @@ void ccPoll(uint32_t now)
     }
 }
 
+PA_COLD_SEC void probed(uint8_t was, bool hi)
+{
+    if (was == CMP_LOW && hi) {
+        s_ccHighMs = millis();
+        s_rp       = PdPolicy::RP_DEF;
+        s_pd.rpRead();
+    } else if (was == CMP_HIGH) {
+        s_rp = hi ? PdPolicy::RP_3A0 : PdPolicy::RP_1A5;
+        s_pd.rpRead();
+    }
+}
+
 /* The level looked at for a moment: read, and the comparator back to rest. Traffic in between: the read counts for nothing. */
 void probe()
 {
@@ -605,17 +617,21 @@ void probe()
     const bool    hi   = (port(s_cc) & PA_CC_AI) != 0u;
     const bool    busy = s_phyTx || s_gcArmed || rxComing();
     cmpSet(CMP_REST);
-    if (busy) {
-        return;
+    if (!busy) {
+        probed(was, hi);
     }
-    if (was == CMP_LOW && hi) {
-        s_ccHighMs = millis();
-        s_rp       = PdPolicy::RP_DEF;
-        s_pd.rpRead();
-    } else if (was == CMP_HIGH) {
-        s_rp = hi ? PdPolicy::RP_3A0 : PdPolicy::RP_1A5;
-        s_pd.rpRead();
-    }
+}
+
+PA_COLD void lostSay(const char *why)   /* the output is off already */
+{
+    Fault::raise(FAULT_PD_LOST, s_pd.why(), faultRuntimeSeverity(FAULT_PD_LOST));
+    Debug::printf("\r\n  PD: output off, %s (%s)\r\n", why, kWhy[s_pd.why()]);
+}
+
+PA_COLD void i2cOff()   /* 24 V gone with both channels lent: USB-C comes first */
+{
+    Logic::listen(LogicTap::Bus::Off);
+    Debug::printf("\r\n  I2C listening off, USB-C needs the channel\r\n");
 }
 
 /* What the policy has to tell */
@@ -893,8 +909,7 @@ void UsbPd::task()
         DigIo::giveCh8();
     }
     if (!canReceive() && !onBarrel() && Logic::listening() == LogicTap::Bus::I2c) {
-        Logic::listen(LogicTap::Bus::Off);   /* 24 V gone with both channels lent: USB-C comes first */
-        Debug::printf("\r\n  I2C listening off, USB-C needs the channel\r\n");
+        i2cOff();
     }
     if ((uint32_t)(now - s_pollMs) >= CFG_PD_CC_POLL_MS) {
         s_pollMs = now;
@@ -922,8 +937,7 @@ void UsbPd::task()
     if (SourceEnable::cosOn()) {
         if (const char *why = sourceGate()) {
             SourceEnable::safe();
-            Fault::raise(FAULT_PD_LOST, s_pd.why(), faultRuntimeSeverity(FAULT_PD_LOST));
-            Debug::printf("\r\n  PD: output off, %s (%s)\r\n", why, kWhy[s_pd.why()]);
+            lostSay(why);
         }
     }
 }
