@@ -233,7 +233,7 @@ export interface Group {
   qEach: number; qMax: number; qTotal: number; share: number;
   lost: number;
 }
-export interface Grouped { groups: Group[]; cut: { count: number; q: number; len: number }; rest: { q: number; t: number; share: number } }
+export interface Grouped { groups: Group[]; cut: { count: number; q: number; len: number; share: number }; rest: { q: number; t: number; share: number } }
 
 const near = (a: number, b: number, k: number, abs: number) => Math.abs(a - b) <= abs || Math.max(a, b) <= Math.min(a, b) * k;
 
@@ -255,7 +255,10 @@ export function groupPulses(f: Found, rowDur: number): Grouped {
   }
   const sum = (l: Pulse[], k: 'q' | 'len' | 'lost') => l.reduce((n, p) => n + p[k], 0);
   sets.sort((a, b) => sum(b.list, 'q') - sum(a.list, 'q'));
-  const parts = sum(f.pulses, 'q') + f.restQ, share = (q: number) => (parts > 0 ? q / parts : NaN);
+  // A part whose charge went back is under zero. Its share is of all charge moved, either way, so the shares stay
+  // between 0 and 100 % and add to 100. The charges and means keep their sign.
+  const cl = f.pulses.filter(p => p.cut);
+  const moved = sets.reduce((n, s) => n + Math.abs(sum(s.list, 'q')), 0) + Math.abs(sum(cl, 'q')) + Math.abs(f.restQ), share = (q: number) => (moved > 0 ? Math.abs(q) / moved : NaN);
   const groups = sets.map((s, index): Group => {
     const list = s.list.sort((a, b) => a.t0 - b.t0);
     for (const p of list) p.group = index;
@@ -268,8 +271,7 @@ export function groupPulses(f: Found, rowDur: number): Grouped {
     return { index, count: list.length, every, len: sum(list, 'len') / list.length, peak: list.reduce((n, p) => Math.max(n, p.peak), -Infinity),
       qEach: qTotal / list.length, qMax: list.reduce((n, p) => Math.max(n, p.q), -Infinity), qTotal, share: share(qTotal), lost: sum(list, 'lost') };
   });
-  const cl = f.pulses.filter(p => p.cut);
-  return { groups, cut: { count: cl.length, q: sum(cl, 'q'), len: sum(cl, 'len') }, rest: { q: f.restQ, t: f.restT, share: share(f.restQ) } };
+  return { groups, cut: { count: cl.length, q: sum(cl, 'q'), len: sum(cl, 'len'), share: share(sum(cl, 'q')) }, rest: { q: f.restQ, t: f.restT, share: share(f.restQ) } };
 }
 
 /* ---------- names, kept by shape ---------- */

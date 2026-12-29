@@ -259,7 +259,7 @@ table.meas .sw { display: inline-block; width: 10px; height: 2px; vertical-align
 .srow .val { font-weight: 600; font-variant-numeric: tabular-nums; }
 .mono { font-family: var(--font-mono, 'JetBrains Mono', monospace); }
 .hwdock { flex: 1; display: grid; grid-template-columns: 1fr 300px; min-height: 0; overflow: auto; }
-.hwgrid { display: grid; grid-template-columns: repeat(4, 1fr); grid-auto-rows: 30px; padding: 10px 18px; column-gap: 18px; }
+.hwgrid { display: grid; grid-template-columns: repeat(4, 1fr); grid-auto-rows: minmax(30px, max-content); align-content: start; padding: 10px 18px; column-gap: 18px; }
 .hwb { display: grid; grid-template-columns: 10px 22px 1fr auto; align-items: center; gap: 6px; border-bottom: 1px solid var(--rule); font-size: 12px; font-weight: 500; }
 .hwb .n { color: var(--faint); font-variant-numeric: tabular-nums; }
 .hwb b { font-weight: 600; }
@@ -552,7 +552,7 @@ textarea.rp-text { font-family: 'JetBrains Mono', monospace; font-size: 11px; co
 .seltbl .nm span { overflow: hidden; text-overflow: ellipsis; max-width: 100px; }
 .seltbl i.sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 8px; flex: none; }
 /* The selections table keeps its rows. A figure that does not fit is reached by scrolling. */
-.selscroll { overflow-x: auto; scrollbar-width: thin; flex: none; container-type: inline-size; }
+.selscroll { overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--rule) transparent; flex: none; container-type: inline-size; }
 @container (max-width: 380px) { .selscroll .seltbl { font-size: 11px; } .selscroll .seltbl th { letter-spacing: .02em; font-size: 9px; } .selscroll .seltbl th, .selscroll .seltbl td { padding-left: 4px; } .selscroll .seltbl i.sw { width: 7px; height: 7px; margin-right: 4px; } .selscroll .seltbl .selx { padding-left: 2px; } }
 /* The recordings table in a narrow panel: the name has its own line, the figures wrap under their headings. */
 .recbox { container-type: inline-size; }
@@ -697,13 +697,17 @@ input.rn { width: 90px; height: 20px; background: var(--ground); border: 1px sol
 .peakwin:hover, .peakwin:focus-visible { border-color: var(--accent); }
 
 /* Nothing paints over anything: the plot column scrolls when even the smallest fit is more than the window has. */
-.app:not(.ph) > .canvas { overflow: hidden auto; scrollbar-width: thin; }
+.app:not(.ph) > .canvas { overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--rule) transparent; }
 .app:not(.ph) > .canvas > :is(.doctabs, .banner) { flex: none; }
 .app:not(.ph) > .canvas > .plotwrap { flex: 1 0 0; min-height: auto; }
 .app:not(.ph) > .canvas > .plotwrap > :is(.legend, .vstrip) { flex: none; }
 .app:not(.ph) > .canvas > .plotwrap > .plot.scroll { min-height: 220px; }
 /* A low window: the head of the plot takes one row each and scrolls sideways. */
-.app > .canvas.fold > .doctabs, .app > .canvas.fold .legend { flex-wrap: nowrap; overflow: auto hidden; scrollbar-width: thin; }
+.app > .canvas.fold > .doctabs, .app > .canvas.fold .legend { flex-wrap: nowrap; overflow: auto hidden; scrollbar-width: thin; scrollbar-color: var(--rule) transparent; }
 .app > .canvas.fold > .doctabs > *, .app > .canvas.fold .legend > *, .app > .canvas.fold .legend .lright, .app > .canvas.fold .doctabs .tright { flex: none; flex-wrap: nowrap; }
 /* A narrow Console: its input row scrolls sideways. */
-.app > .dock .conin { flex: none; overflow: auto hidden; scrollbar-width: thin; } .conin input { min-width: 90px; }
+.app > .dock .conin { flex: none; overflow: auto hidden; scrollbar-width: thin; scrollbar-color: var(--rule) transparent; } .conin input { min-width: 90px; }
+/* The strip's buttons stay at its end while the names scroll under them. */
+.dock.rail.b .dkb { position: sticky; right: 0; z-index: 2; background: var(--ground); padding-left: 6px; }
+/* One scrollbar for everything that scrolls, in both themes: the default one is white. */
+.win { scrollbar-color: var(--rule) transparent; }

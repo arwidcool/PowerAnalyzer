@@ -430,7 +430,7 @@ Shown for a recording.
 %show pulses
 ![right-pulses](Two kinds of pulse and the sleep between them.){w=74}
 
-The app groups pulses that look alike. The percentage is the share of the charge.
+The app groups pulses that look alike. The percentage is the part of all charge moved, either way.
 | Item | Shows or does |
 |---|---|
 | **Types** | One card for each kind |

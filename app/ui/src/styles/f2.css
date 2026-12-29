@@ -10,7 +10,7 @@
 .trighist .dtbl th, .trighist .dtbl td { padding-left: 8px; padding-right: 8px; } .trighist .dtbl tr { scroll-margin: 28px 0 34px; }
 .pfoot .r { margin-left: auto; }
 .pulses.caps { container-type: inline-size; }
-.pfoot:has(> .r), .checkacts { overflow-x: auto; scrollbar-width: thin; }
+.pfoot:has(> .r), .checkacts { overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--rule) transparent; }
 .pfoot:has(> .r) > *, .checkacts > * { flex: none; }
 
 @container (max-width: 700px) { .trighist tfoot { display: none; } }
