@@ -33,7 +33,7 @@ fn main() {
                         low.clear();
                     }
                     let us = (at - mid.unwrap()) as f64 / 4.0;
-                    if !line.is_empty() && now.is_empty() && us >= g(2, 0.0) && us <= g(3, 100.0) { line += &format!(" {us:.0}:{:.0}", p.conv.amps(Channel::Mid, f.code(k), volt).unwrap_or(0.0) * 1e6); }
+                    if !line.is_empty() && now.is_empty() && us >= g(2, 0.0) && us <= g(3, 100.0) { line += &format!(" {us:.2}:{:.0}", p.conv.amps(Channel::Mid, f.code(k), volt).unwrap_or(0.0) * 1e6); }
                 }
                 Channel::High => { if !line.is_empty() { println!("{line} H"); line.clear(); } mid = None; low.clear(); }
                 _ => {}
