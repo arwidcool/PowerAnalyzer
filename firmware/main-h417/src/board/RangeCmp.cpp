@@ -1811,11 +1811,11 @@ PA_COLD void RangeCmp::extendReport()
 {
     uint32_t mv = 0u;
     Ovp::outMv(mv, CFG_IOUT_MAX_AGE_MS);
-    const char *state = !RangeTrip::ok() ? "off, the TIM1 trip failed its boot test"
+    const char *state = !RangeTrip::ok() ? "off, trip test failed"
                       : !Cal::zeroKnown(Cal::Mid) ? "waits for 'cal step zl'"
                       : !Acq::running() ? "waits for 'acq start'"
                       : !ChargePump::heldFine() ? "ready" : ChargePump::heldLow() ? "low" : ChargePump::holdNow() == ChargePump::Hold::Fine ? "mid" : "high";
-    Debug::printf("  move %u up %u, setpoint moves %u, new %u, back %lu/%lu, settling %u, hold %u, ok %u, last %u, sure %u, rise %u | MID %u %u %u %u | HIGH %u %u %u %u\r\n", s_move, s_moveUp,
+    Debug::printf("  move %u up %u, set moves %u, new %u, back %lu/%lu, settling %u, hold %u, ok %u, last %u, sure %u, rise %u | MID %u %u %u %u | HIGH %u %u %u %u\r\n", s_move, s_moveUp,
                   Setpoints::moving(), s_midNew, (unsigned long)s_backs, (unsigned long)s_backN, Acq::settling(), (unsigned)ChargePump::holdNow(), s_dnOk,
                   s_soft.last(), (unsigned)s_sure, (unsigned)s_riseCode, s_dn[0].zero, s_dn[0].fast, s_dn[0].slow, s_dn[0].floor, s_dn[1].zero, s_dn[1].fast, s_dn[1].slow, s_dn[1].floor);
     Debug::printf("  software range: %s | OUT+ %lu mV | %lu up, %lu down\r\n", state, (unsigned long)mv,

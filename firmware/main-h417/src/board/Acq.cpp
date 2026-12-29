@@ -337,6 +337,7 @@ void spiAcqMode()
 
 volatile uint32_t       s_idle[2];              /* stays 0; two, so one request never ends the transfer */
 uint32_t                s_tripLate;             /* rounds that began with a request left over */
+uint32_t                s_tripEarly;            /* ... and ran ahead of the samples all the same: begun again */
 
 /* No more copies: only the asking timer stops. The channel itself stays on: copyStart() sets it up again, idle. */
 void copyStop()
@@ -350,6 +351,7 @@ void copyStart()
 {
     Crit c;
     copyStop();
+    TIM12->DMAINTENR = 0u;   /* withdraws a request that waits */
     /* TIM12 ran on after the last copy: over 2.5 us later it has asked once more. That request waits for the channel and
      * would copy the first entry before its sample is in, and so the whole round one pair early: 20 ms old samples
      * (a voltage code there tripped to HIGH, 6 times in 5 records [V] 12-23). An idle word takes it. */
@@ -1531,11 +1533,11 @@ PA_COLD void cmdStatus()
                   (unsigned long)DacSlot::stats().writes, (unsigned long)DacSlot::stats().retries,
                   (int)DacSlot::stats().phMin, (int)DacSlot::stats().phMax, (unsigned long)DacSlot::stats().offPhase, (unsigned)DacSlot::stats().waitMax);
     const DacSlot::Turns &t = DacSlot::turns();
-    Debug::printf("  for a frame (%s): %lu writes waited, %lu us mean, %u most, %lu went\r\n", !DacSlot::framesApart() ? "off" : DacSlot::besideFrames() ? "beside" : "one by one",
+    Debug::printf("  %s: %lu waited, %lu us mean, %u most, %lu went\r\n", !DacSlot::framesApart() ? "off" : DacSlot::besideFrames() ? "beside" : "one by one",
                   (unsigned long)t.held, (unsigned long)(t.held != 0u ? t.us / t.held : 0u), (unsigned)t.most, (unsigned long)t.forced);
-    Debug::printf("  longest DAC pause %lu periods, %lu over %u, %lu out of step, late trips %lu\r\n", (unsigned long)s_pauseMax,
+    Debug::printf("  DAC pause %lu at most, %lu over %u, %lu out of step, late trips %lu, early %lu\r\n", (unsigned long)s_pauseMax,
                   (unsigned long)s_pauseLong, (unsigned)CFG_ACQ_PAUSE_LONG, (unsigned long)s_phaseBad,
-                  (unsigned long)s_tripLate);
+                  (unsigned long)s_tripLate, (unsigned long)s_tripEarly);
 #if CFG_ACQ_PAUSE_STEPS
     for (uint32_t k = 0u; k < 2u; k++) {
         const uint32_t *t = k == 0u ? s_pt : s_ptMax;
@@ -1546,7 +1548,7 @@ PA_COLD void cmdStatus()
                   (unsigned long)s_pauses, (unsigned long)s_pausedPeriods, (unsigned long)s_drops,
                   (unsigned long)s_blanks, (unsigned long)s_gapPeriods, (unsigned long)s_overruns,
                   (unsigned long)s_slips);
-    Debug::printf("  reads %lu, aux %lu, timeouts %lu, range queue full %lu, pause queue full %lu, late plan %lu\r\n",
+    Debug::printf("  reads %lu, aux %lu, timeouts %lu, full: range %lu, pause %lu, late plan %lu\r\n",
                   (unsigned long)s_served, (unsigned long)s_aux, (unsigned long)s_timeouts,
                   (unsigned long)s_epFull, (unsigned long)s_resFull, (unsigned long)s_fill.late);
 }
@@ -1898,6 +1900,15 @@ extern "C" void DMA2_Channel6_IRQHandler(void)
     const PassMeter::Scope m(PassMeter::kPair);
     const uint32_t f = DMA2->INTFR;
     DMA2->INTFCR     = f & Dma2::all(kWindow);
+    /* The next entry to copy is two or more ahead of the samples: the last copies were a round old, 16 ms. A 10 mV rise at 12 V went to MID
+     * again for that, 1 of 300, and a load would be seen 16 ms late [V] 12-29 */
+    const uint32_t next = 0u - 2u * Dma2::ch(kTrip)->CNTR;
+    if (s_wOn && !s_wBlank && ((next - 2u - rxPos()) & kMask) < kN / 2u) {
+        s_tripEarly++;
+        copyStart();
+        windowStart();
+        return;
+    }
     if (s_wOn && !s_wBlank && s_wPair) {
         const uint16_t w[4] = {s_window[0], s_window[1], s_window[2], s_window[3]};
         s_wPair(w, (f & Dma2::tcif(kWindow)) != 0u ? 1u : 0u);
@@ -2522,8 +2533,8 @@ void rangeChanged()
 }
 
 PA_COLD_DATA const Console::Cmd cmds[] = {
-    {"acq", "acq start|stop|status|stats|noise <ms>: TPC51701 stream", cmdAcq},
-    {"log", "log <n> | trip: samples, or those before a guard trip", cmdLog},
+    {"acq", "acq start|stop|status|stats|noise <ms>", cmdAcq},
+    {"log", "log <n> | trip: samples", cmdLog},
 };
 const uint8_t kCmdCount = (uint8_t)(sizeof(cmds) / sizeof(cmds[0]));
 
