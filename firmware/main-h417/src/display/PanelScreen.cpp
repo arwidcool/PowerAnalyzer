@@ -2814,7 +2814,8 @@ PA_COLD_SEC Axis axis(uint8_t q, int x0, int x1, int y0, int y1, uint8_t rowsN)
     a.keyTop = k[1] - 1;
     a.keyLow = single && a.bot == 0 ? PanelData::key(-divSigned(a.top, 8u), (PanelData::Q)q) : a.keyBot;
     a.t      = (uint32_t)((uint64_t)(a.top - a.bot) >> a.sh);
-    a.band   = single && !a.log && have && dHi - dLo < least / 2 ? (uint16_t)((uint32_t)((uint64_t)(least / 2) >> a.sh) * (uint32_t)((y1 - y0) * 16) / a.t) : (uint16_t)0u;
+    const uint32_t noise = single && !a.log && have ? (uint32_t)((uint64_t)(least / 2) >> a.sh) * (uint32_t)((y1 - y0) * 16) / a.t : 0u;
+    a.band   = noise > 6u * 16u ? (uint16_t)noise : (uint16_t)0u;   /* beside a step or a pulse too: the same noise always looks the same */
     a.inv    = 0xFFFFFFFFu / a.t;
     return a;
 }
@@ -2903,13 +2904,10 @@ void trace(uint8_t l, const Axis &a, int x0, int x1, uint8_t rowsN)
     }
     shade();
     s_new->band = a.band;
-    if (a.band != 0u) {
-        s_new->fade = 15u;
-    }
     if (a.log) {   /* tall pulses shaded in every column: under 60 frames a second */
         s_new->fade = 0u;
     }
-    if (s_new->fade != 0u) {
+    if (s_new->fade != 0u || a.band != 0u) {
         if (!means) {   /* shaded from this frame on: once more for the means. The points come in the order of the columns */
             PanelData::Walk again(s_win, fine, (PanelData::Q)a.q);
             while (again.next(s)) {
@@ -2927,7 +2925,7 @@ void trace(uint8_t l, const Axis &a, int x0, int x1, uint8_t rowsN)
         for (int k = 0; k < s_new->n; k++) {
             const uint16_t y = s_tmp.mean[k] != 0u ? s_tmp.mean[k] : was;
             was              = a.band != 0u ? y : (uint16_t)0u;
-            meanAt(k, y, y != 0u ? 1u : 0u, a.band != 0u ? 30 : 6);
+            meanAt(k, y, y != 0u ? 1u : 0u, s_new->b[k] - s_new->a[k] <= a.band ? 30 : 6);
         }
     }
     take(l);
@@ -3259,6 +3257,11 @@ PA_COLD_SEC void graph1()
     if (s_cur != 0u) {
         cursors(X0, X1, Y0, Y1);
     }
+    bool wide = false;   /* "28.26 uA": the numbers of the scale in the smaller type, all of them */
+    for (uint8_t i = 0; i <= 6u && !a.log; i = (uint8_t)(i + 2u)) {
+        const Val v = axisVal(q, a.top - a.step * (int64_t)i, a);
+        wide        = wide || width(v.v.s, z23) + width(v.u, z23) + 3 > X0 - 5;
+    }
     for (uint8_t i = 0; i <= 6u; i = (uint8_t)(i + 2u)) {
         Text t;
         if (a.log) {
@@ -3268,11 +3271,10 @@ PA_COLD_SEC void graph1()
         } else {
             const Val v = axisVal(q, a.top - a.step * (int64_t)i, a);
             const int wv = width(v.v.s, z23), wu = width(v.u, z23), r = X0 - 3;
-            int       y = Y0 - 12 + i * (Y1 - Y0) / 6;
-            if (wv + wu + 3 > X0 - 5) {   /* "-12.5 mA": the unit under its number */
-                y += i == 0u ? 10 : i == 6u ? -12 : 0;   /* clear of the title over it and of the line under it */
-                putR(r, y - 10, v.v.s, z23, kMuted);
-                putR(r, y + 12, v.u, z23, kMuted);
+            const int y = Y0 - 12 + i * (Y1 - Y0) / 6;
+            if (wide) {
+                putR(r, y + 2, v.u, z19, kMuted);
+                putR(r - width(v.u, z19) - 3, y + 2, v.v.s, z19, kMuted);
                 continue;
             }
             if (wv + wu > 68) {   /* "667 mW": a narrow gap, or it leaves the screen */
@@ -3825,15 +3827,12 @@ void drawCurve(Gfx &g, const Item &i)
         if (b <= a) {
             continue;
         }
-        if (at == 0 || c.fade == 0u || b - a <= 4 * 16) {
+        const bool noise = b - a <= c.band;
+        if (at == 0 || (c.fade == 0u && !noise) || b - a <= 4 * 16) {
             g.column(px, a, b, 15u, ramp);
             continue;
         }
-        if (c.band != 0u) {   /* noise: its reach weak, its mean a line. What stands out of it in full */
-            if (b - a > c.band) {
-                g.column(px, a, b, 15u, ramp);
-                continue;
-            }
+        if (noise) {   /* its reach weak, its mean a line. What stands out of it as any pulse */
             const int y = clampI(b - (at - 1) * (b - a) / 30, a + 13, b - 13);
             g.column(px, a, y - 13, 5u, ramp);
             g.column(px, y - 13, y + 13, 15u, ramp);
