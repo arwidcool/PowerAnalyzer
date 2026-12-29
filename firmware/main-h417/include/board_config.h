@@ -1066,7 +1066,6 @@
 #define CFG_DMAREQ_TIM5_UP           30u   /* RM Table 10-2: every 25 us, always (CFG_CC_TICK_US). The clocks for a stuck I2C bus */
 #define CFG_DMAREQ_USART6_TX         95u
 #define CFG_DMAREQ_USART6_RX         96u
-#define CFG_DATA_MID_MS             300u   /* owner 12-29: Auto stays in MID while the logic port sends, and this long after: a message every 200 ms is one piece */
 #define CFG_DIG_SPI_AF                5u
 #define CFG_DIG_SDA_AF                9u
 #define CFG_DIG_SCL_AF                4u

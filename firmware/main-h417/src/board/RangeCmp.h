@@ -41,8 +41,6 @@ public:
     static void  moveStart(bool up, bool slow, bool more = false);   /* interrupts off: the setpoint is about to move. Takes the range that reads the whole move. more: a step of a sequence or battery */
     static bool  moveWaits();   /* the move is still in LOW: MID comes when LOW reads next to nothing (board/MoveWait.h) */
     static void  moveNow();     /* interrupts off: it has waited long enough */
-    static void  dataOn();      /* the logic port sends now or is about to: MID before its current comes, LOW not before CFG_DATA_MID_MS without a call */
-    static void  dataLook(bool off);   /* once a ms while the port is on, and as it goes off: ends that */
     static uint8_t over();       /* 1: a fixed LOW or MID carries more than it reads, or did within the last second */
     static uint8_t left();       /* 1 LOW, 2 MID: fixed range left for HIGH, too much for its parts. Until the user sets a range */
     static void    leftClear();

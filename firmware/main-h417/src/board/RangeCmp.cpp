@@ -632,12 +632,6 @@ inline bool flowsBack()
     return s_fall;
 }
 
-/* The logic port sends (owner 12-29, his exception to the lowest range): each change LOW to MID puts the drop of the 200 R, 80 mV at 400 uA, into
- * OUT+: +39.9 mV in single readings, 141 times in 8 s of SPI [V] 26.1518. The port says so before its first byte, so MID comes with next to nothing flowing. */
-volatile uint8_t s_data;   /* dataLook() ends it. In the interrupt this flag alone: asked at the end of the way down, each sample went that whole way, the main
-                         * loop got no time and the watchdog switched off at the first message [V] 0.1.64 */
-uint32_t      s_dataMs;
-
 /* No change to LOW after all, or LOW left again: the set voltage back at once */
 void leadEnd()
 {
@@ -956,9 +950,6 @@ bool goLow()
 {
     uint16_t code;
     uint32_t ua = 0u;
-    if (s_data) {
-        return false;   /* the end of a voltage move asks once */
-    }
     const bool fast = Gates::fast(), still = fast && (s_fast.steady(code) || s_riseMean != 0u);
     if (s_riseMean != 0u) {
         code = s_riseMean;
@@ -1261,7 +1252,7 @@ void softPair(const uint16_t *w, uint8_t half)
         }
         return;
     }
-    if (!may || (s_data & mid)) {
+    if (!may) {
         return;
     }
     if (s_soft.windows() != s_trWin) {
@@ -1694,37 +1685,6 @@ void RangeCmp::moveStart(bool up, bool slow, bool more)
             moveRange();
         }
     }
-}
-
-PA_COLD void RangeCmp::dataOn()
-{
-    uint32_t irq;
-    __asm volatile("csrr %0, 0x800" : "=r"(irq));
-    __disable_irq();
-    s_dataMs = millis();
-    s_data   = 1u;
-    if (s_lead) {
-        leadEnd();
-    }
-    if (s_dnOk && ChargePump::heldLow() && !s_move) {   /* Auto, in LOW. A voltage move has its own way */
-        Acq::unwatch();
-        s_trWhy = 5u;
-        softUp();
-    }
-    __asm volatile("csrw 0x800, %0" : : "r"(irq));
-}
-
-PA_COLD void RangeCmp::dataLook(bool off)
-{
-    if (!s_data || (!off && millis() - s_dataMs < CFG_DATA_MID_MS)) {
-        return;
-    }
-    uint32_t irq;
-    __asm volatile("csrr %0, 0x800" : "=r"(irq));
-    __disable_irq();
-    s_soft.enter(SoftRange::From::Other);   /* its means are from before the data */
-    s_data = 0u;
-    __asm volatile("csrw 0x800, %0" : : "r"(irq));
 }
 
 bool RangeCmp::moveWaits() { return s_wait.on && ChargePump::heldLow(); }
