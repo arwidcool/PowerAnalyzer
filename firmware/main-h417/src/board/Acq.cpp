@@ -1219,7 +1219,7 @@ PA_COLD void slipSay(const SlotLogic::Note &n)
 }
 
 /* A word was lost: the fault stays, the samples begin again, right. */
-void slipped(uint16_t kind, const char *why)
+PA_COLD void slipped(uint16_t kind, const char *why)
 {
     s_slips++;
     if (DacSlot::on() && s_slotSlips.tooMany(millis())) {
@@ -1233,6 +1233,22 @@ void slipped(uint16_t kind, const char *why)
     }
     abortWith(kind, why);
     (void)Acq::start();
+}
+
+/* Frames the reader may be behind. Further back the DMA and the plan write over what it reads: a current was taken for OUT+,
+ * 11.038 V at 3.5 V set, and the output was switched off [V] 12-29 */
+constexpr uint32_t kBehind = kN - CFG_ACQ_FILL_AHEAD - CFG_ACQ_LAG_MAX - CFG_ACQ_LOG_MAX;
+static_assert(CFG_ACQ_SLICE * 4u <= CFG_ACQ_LOG_MAX, "a slice at 1 us a frame ends inside the margin");
+
+/* Skip to a quarter ring back, count what was lost. Rare, and the time is lost already */
+PA_COLD void fellBehind(uint32_t rx)
+{
+    const uint32_t keep = kN / 4u;
+    s_overruns++;
+    s_drops += (rx - s_rd) - keep;
+    s_rd = rx - keep;
+    s_contFrom = s_rd;   /* S16: frames before it were never processed */
+    raiseOnce(4u);
 }
 
 void consume()
@@ -1261,13 +1277,8 @@ void consume()
         }
         return;
     }
-    if (rx - s_rd > kN - CFG_ACQ_FILL_AHEAD - CFG_ACQ_LAG_MAX - CFG_ACQ_LOG_MAX) {
-        const uint32_t keep = kN / 4u;   /* fell behind: skip to a quarter ring back, count what was lost */
-        s_overruns++;
-        s_drops += (rx - s_rd) - keep;
-        s_rd = rx - keep;
-        s_contFrom = s_rd;   /* S16: frames before it were never processed */
-        raiseOnce(4u);
+    if (rx - s_rd > kBehind) {
+        fellBehind(rx);
     }
     if (before(sure, s_rd)) {
         return;   /* nothing new that is known to be right: next pass */
@@ -1277,15 +1288,25 @@ void consume()
         end = s_rd + CFG_ACQ_PASS_MAX;
     }
     const uint32_t from = s_rd, tail = s_resTail;
-    if (CFG_ACQ_FIVE && s_carry) {
-        settle(from, end);
-    }
-    for (uint32_t i = s_rd; i != end;) {
-        const uint32_t n = plainPairs(i, end);
-        if (n != 0u) {
-            i += 2u * n;
-        } else {
-            process(i++);
+    for (uint32_t i = from; i != end;) {
+        if (i != from) {
+            Crit c;
+            if (rxAbsLocked(d) - i > kBehind) {
+                end = i;   /* the next pass skips and counts */
+                break;
+            }
+        }
+        const uint32_t to = end - i > CFG_ACQ_SLICE ? (i + CFG_ACQ_SLICE) & ~1u : end;
+        if (CFG_ACQ_FIVE && s_carry) {
+            settle(i, to);
+        }
+        while (i != to) {
+            const uint32_t n = plainPairs(i, to);
+            if (n != 0u) {
+                i += 2u * n;
+            } else {
+                process(i++);
+            }
         }
     }
     if (CFG_ACQ_FIVE) {

@@ -508,6 +508,7 @@ uint16_t             s_sure;       /* MID code LOW surely reads: for the tries a
 volatile bool     s_dnOk;
 volatile bool     s_move;        /* a setpoint move has the range */
 volatile bool     s_moveUp;
+bool              s_riseBack;    /* HIGH to MID once since the last rise began */
 volatile bool     s_moveSlow;    /* a small fall, slow enough for MID */
 MoveWait          s_wait;        /* the move is still in LOW */
 volatile uint32_t s_lowN;        /* halves in a row at MID's lower end */
@@ -1209,6 +1210,9 @@ void softPair(const uint16_t *w, uint8_t half)
         const uint32_t now = micros();
         if (Setpoints::moving()) {
             s_moveUs = now;
+        } else if (!mid && s_moveUp && s_riseBack) {
+            s_move = false;   /* the voltage is there and the load took it back to HIGH: load pulses went H M H every 0.7 ms for good, 20 changes in 10 ms [V] 12-29 */
+            return;
         }
         if (mid && !s_moveUp) {   /* more comes back than MID can read: on in HIGH */
             constexpr uint16_t f = rawCode(Cal::Mid, -(int32_t)CFG_FALL_FLOOR_NA);
@@ -1242,6 +1246,7 @@ void softPair(const uint16_t *w, uint8_t half)
         }
         if (d == SoftRange::Held::Down) {
             s_hiMean = mid ? (uint16_t)0u : s_soft.last();
+            s_riseBack = !mid && s_moveUp;
             s_move   = !mid;   /* in LOW: the move is over */
             s_back   = mid && s_backN < CFG_BACK_MAX;   /* after a rise too: ON at 1 V with the capacitor still full of 13 V, LOW stood at its end for 0.35 s [V] 26.1215 */
             s_backUs = now;
@@ -1669,6 +1674,7 @@ void RangeCmp::moveStart(bool up, bool slow, bool more)
         return;
     }
     s_moveUp = up;
+    s_riseBack = false;
     s_moveSlow = slow;
     s_lowN   = 0u;
     s_hiNeed = s_hiMean = 0u;

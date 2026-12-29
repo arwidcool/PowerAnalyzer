@@ -842,6 +842,7 @@
 #define CFG_ACQ_FILL_AHEAD         4096u  /* ... and at most this many (4.1 ms at 1 MSPS). A late pass leaves the plan of the last lap: wrong channel [V] 26.125 */
 #define CFG_ACQ_FILL_LOW          2048u  /* fewer than this left: the 1 ms tick has SW_Handler fill it up, the main loop is late */
 #define CFG_ACQ_FILL_NEAR           256u  /* a range change rewrites this many at once, SW_Handler the rest */
+#define CFG_ACQ_SLICE               512u  /* ... and after this many it looks again how far the DMA is: 0.6 ms at the slowest, 2 ms are left */
 #define CFG_ACQ_PASS_MAX           8192u  /* frames the reader takes per task() pass */
 #define CFG_ACQ_LAG                   2u  /* frames from a CFG word to its data: 2 measured (F28, read after conversion); the probe measures it */
 #define CFG_ACQ_LAG_MAX               4u
