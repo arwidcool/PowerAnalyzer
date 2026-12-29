@@ -41,9 +41,15 @@ enum class Job : uint8_t { None, Begin, File, Commit, Abort, Boot, Put };
 uint32_t (*s_ms)();
 WebUpdate::Stats s_st;
 
-Item     s_man[CFG_WEB_FILES_MAX];
+/* Two lists of an app update. CPU only, in shared SRAM, not zeroed: what is not counted is not read (net/Services.cpp PA_V5FMSG) */
+#if defined(CH32H417)
+#define UPD_FAR __attribute__((section(".v5fmsg"), aligned(4)))
+#else
+#define UPD_FAR
+#endif
+UPD_FAR Item s_man[CFG_WEB_FILES_MAX];
 uint8_t  s_manN;
-char     s_del[CFG_WEB_FILES_MAX][11];
+UPD_FAR char s_del[CFG_WEB_FILES_MAX][11];
 uint8_t  s_delN;
 
 Job      s_job;
