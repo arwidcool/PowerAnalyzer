@@ -11,6 +11,14 @@ const char *const kUnits[][4] = {
     {"C", "mC", "\xC2\xB5" "C", "nC"},     {"J", "mJ", "\xC2\xB5" "J", "nJ"},     {"Ah", "mAh", "\xC2\xB5" "Ah", "nAh"},
     {"Wh", "mWh", "\xC2\xB5" "Wh", "nWh"},
 };
+
+/* a current in LOW: whole nA to the nearest 5 (owner 12-30) */
+uint64_t five(uint64_t x)
+{
+    uint32_t r;
+    (void)divSmall(x + 2u, 5u, &r);
+    return x + 2u - r;
+}
 }  // namespace
 
 uint64_t roundDiv10(uint64_t x, uint8_t p)
@@ -117,15 +125,15 @@ Val current(int64_t na, uint8_t d)
     if (x >= 10000u) {                           // from 10 uA four figures are 10 nA or more
         return eng(na, d, kA);
     }
-    const uint64_t y = roundDiv10(x, 1u);
-    if (y >= 1000u) {                            // rounded up to 10 uA
+    const uint64_t y = five(x);
+    if (y >= 10000u) {                           // rounded up to 10 uA
         return eng(na < 0 ? -10000 : 10000, d, kA);
     }
     Val r;
     if (na < 0 && y != 0u) {
         r.v.add('-');
     }
-    r.v.num(y, 2u);
+    r.v.num(y, 3u);
     r.u = kUnits[kA][2];
     return r;
 }
@@ -133,9 +141,13 @@ Val current(int64_t na, uint8_t d)
 Val reading(int64_t na)
 {
     const uint64_t x = (uint64_t)(na < 0 ? -na : na);
-    uint8_t        k = 2u, dec = 2u;
-    uint64_t       y = roundDiv10(x, 1u);        // 10 nA
-    if (y >= 100000u) {
+    uint8_t        k = 2u, dec = 3u;
+    uint64_t       y = five(x);
+    if (na < 0 && y >= 100000u) {                // room for the minus: five digits
+        dec = 2u;
+        y   = roundDiv10(x, 1u);
+    }
+    if (y >= (dec == 3u ? 1000000u : 100000u)) {   // 1 mA
         k   = 1u;
         dec = 3u;
         y   = roundDiv10(x, 3u);                 // 1 uA
@@ -160,10 +172,14 @@ Val ranged(int64_t nano, uint8_t range, Unit un)
         return eng(nano, 4u, un);
     }
     const uint64_t x = (uint64_t)(nano < 0 ? -nano : nano);
-    // the last digit, 10^k nano: LOW 10 nA, MID 0.1 uA or 1 uW, HIGH 10 uA or 10 uW
-    uint8_t  k = range < 2u ? 1u : range == 2u ? (un == kA ? 2u : 3u) : 4u;
-    uint64_t y = roundDiv10(x, k);
-    if (range < 2u && y >= 100000u) {   // LOW over 1 mA
+    // the last digit, 10^k nano: LOW 5 nA (k 0, in fives), MID 0.1 uA or 1 uW, HIGH 10 uA or 10 uW
+    uint8_t  k = range < 2u ? 0u : range == 2u ? (un == kA ? 2u : 3u) : 4u;
+    uint64_t y = range < 2u ? five(x) : roundDiv10(x, k);
+    if (range < 2u && nano < 0 && y >= 100000u) {   // room for the minus: 10 nA from 100 uA
+        k = 1u;
+        y = roundDiv10(x, k);
+    }
+    if (range < 2u && y >= (k == 0u ? 1000000u : 100000u)) {   // LOW over 1 mA
         k = 3u;
         y = roundDiv10(x, k);
     }
