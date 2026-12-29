@@ -1,5 +1,5 @@
 // The log of the Send view: time, direction, text and hex of the same line. A divider sets how the last two share.
-import { useEffect, useMemo, useRef } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { link } from '@/state/stream';
 import { log, snd, setSnd } from '@/state/logic';
 import { SEND_DEF, SPLIT, spaced } from '@/state/logicmath';
@@ -42,6 +42,12 @@ export function LogicTerm({ no }: { no?: string }) {
     if (!d) return;
     e.preventDefault(); setSplit(split + d);
   };
+  /** Beside its text the hex stays on one line: wrapped, it pulled the text lines apart (owner 12-29). A click shows all of it. */
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
+  const flip = (k: string, el: HTMLElement) => {
+    if (el.ownerDocument.defaultView!.getSelection()?.toString() || (!open.has(k) && el.scrollWidth <= el.clientWidth)) return;
+    const s = new Set(open); if (!s.delete(k)) s.add(k); setOpen(s);
+  };
   const both = show === 'both', cut = L.length > ENTRIES || rows.length > ROWS;
   return (
     <div class="con lglog" ref={box} onPointerDown={() => { held.current = true; }}
@@ -64,7 +70,7 @@ export function LogicTerm({ no }: { no?: string }) {
               <span class="m">{r.head || !i ? stamp(r.at) : ''}</span><span class="d">{r.head || !i ? WORD[r.k] : ''}</span>
               {!r.bytes.length ? <span class="w">{r.label}</span> : <>
                 {t && <span class="t">{label}{r.parts ? text(r) : !x && hex}</span>}
-                {x && <span class="x">{!t && label}{hex}</span>}
+                {x && (both ? <span class={`x one ${open.has(r.key) ? 'open' : ''}`} title={open.has(r.key) ? undefined : 'Click for all bytes'} onClick={e => flip(r.key, e.currentTarget)}>{hex}</span> : <span class="x">{!t && label}{hex}</span>)}
               </>}
             </div>
           );

@@ -19,12 +19,12 @@ const files = [];
   }
 })(src);
 
-const EXT = { '.html': 'HTM', '.js': 'JS', '.css': 'CSS', '.wasm': 'WSM', '.woff2': 'WF2', '.txt': 'TXT', '.svg': 'SVG', '.json': 'JSN' };
+const EXT = { '.html': 'HTM', '.js': 'JS', '.css': 'CSS', '.wasm': 'WSM', '.woff2': 'WF2', '.txt': 'TXT' };
 const used = new Set(['PA.VER', 'BATT.TXT']);
 const map = new Map();
 function short(p) {
   const b = basename(p), x = extname(b).toLowerCase(), e = EXT[x];
-  if (!e) throw new Error(`pack-device: no 8.3 extension for ${b}`);
+  if (!e) throw new Error(`pack-device: the unit does not serve ${b}`);
   let stem;
   if (b === 'index.html') stem = 'INDEX';
   else if (x === '.js') stem = 'APP';
@@ -46,11 +46,11 @@ for (const f of files) map.set(f, short(f));
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 const names = [...map.entries()].map(([f, n]) => [basename(f), n]).sort((a, b) => b[0].length - a[0].length);
-const text = new Set(['.HTM', '.JS', '.CSS', '.JSN', '.SVG']);
+const text = new Set(['.HTM', '.JS', '.CSS']);
 // Every reference carries the content hash of the file it points at (APP.JS?v=1a2b3c4d), so a browser never runs a
 // cached file from an older card: the names stay 8.3 and fixed, the address changes with the content. Files are
 // written leaves first (fonts, wasm, then CSS, JS, INDEX.HTM last) so each hash covers the rewritten content.
-const ORDER = ['.WSM', '.WF2', '.TXT', '.SVG', '.JSN', '.CSS', '.JS', '.HTM'];
+const ORDER = ['.WSM', '.WF2', '.TXT', '.CSS', '.JS', '.HTM'];
 const hash = new Map();
 const manifest = [];
 const todo = [...map].sort((a, b) => ORDER.indexOf(extname(a[1])) - ORDER.indexOf(extname(b[1])));

@@ -33,7 +33,7 @@ import { Ico } from './icons';
 import { Console } from './Console';
 import { placeOf, layout, fly, gridStyle, PHead, PBtns, DockBtns, Rail, Flyout, Resizer, type PanelKey } from './Dock';
 import type { ComponentChildren } from 'preact';
-import { rec, recMode, recLength, recRate, setRecRate, recError, startRecording, stopRecording } from '@/state/record';
+import { rec, recMode, recLength, recRate, setRecRate, recMax, recError, startRecording, stopRecording } from '@/state/record';
 import { tabs, activeTab, closeTab, setView } from '@/state/capture';
 import { REC_RATES, rateHint, rateName } from '@/state/rowfile';
 import { ReviewPanels, ReviewCenter, ReviewRight, reviewCursors } from './Review';
@@ -266,8 +266,9 @@ function ToolBtns() {
 /** Record: raw stream to disk, timed or until stopped. F5 starts and stops. */
 function RecGroup() {
   const on = !!rec.value, l = link.value;
-  const [txt, setTxt] = useState(span(recLength.value));
-  useEffect(() => setTxt(span(recLength.value)), [recLength.value]);
+  const secsSet = Math.min(recLength.value, recMax(recRate.value));
+  const [txt, setTxt] = useState(span(secsSet));
+  useEffect(() => setTxt(span(secsSet)), [secsSet]);
   const secs = on ? (Date.now() - rec.value!.started) / 1000 : 0, rate = on ? rec.value!.rate : recRate.value;
   return (
     <div class={`recgrp ${on ? 'on' : ''}`} title={recError.value ?? undefined}>
@@ -279,9 +280,9 @@ function RecGroup() {
             onKeyDown={e => {
               if (e.key !== 'Enter') return;
               const v = parseSpan(txt);
-              if (isFinite(v) && v > 0) { recLength.value = Math.min(recRate.value ? 20 * 86400 : 36 * 3600, v); localStorage.setItem('pa.recLength', String(recLength.value)); (e.target as HTMLInputElement).blur(); }
-              else setTxt(span(recLength.value));
-            }} onBlur={() => setTxt(span(recLength.value))} />
+              if (isFinite(v) && v > 0) { recLength.value = Math.min(recMax(recRate.value), v); localStorage.setItem('pa.recLength', String(recLength.value)); (e.target as HTMLInputElement).blur(); }
+              else setTxt(span(secsSet));
+            }} onBlur={() => setTxt(span(Math.min(recLength.peek(), recMax(recRate.peek()))))} />
         )}
       </span>
       <span class="part recrate" style={`border-left:1px solid var(--rule)${on ? '' : ';cursor:pointer'}`} title={rateHint(rate)} onClick={() => { if (!on) setRecRate(REC_RATES[(REC_RATES.indexOf(rate) + 1) % REC_RATES.length]); }}>

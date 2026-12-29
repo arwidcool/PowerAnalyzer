@@ -13,7 +13,7 @@ import { link, readout, liveRate, liveAvg, setView, pickRate, readAvg, setReadAv
 import { rateName } from './LiveView';
 import { READ_STEPS, stepOf, readTime } from '@/state/readavg';
 import { roomText, diskRoom } from '@/state/diskroom';
-import { recMode, recLength, recRate, setRecRate } from '@/state/record';
+import { recMode, recLength, recRate, setRecRate, recMax } from '@/state/record';
 import { REC_RATES } from '@/state/rowfile';
 import { isDesktop } from '@/link/desktop';
 import { settingsPage } from '@/state/view';
@@ -198,7 +198,7 @@ export function Settings() {
           <Row nm="Mode" hint="Timed or until you stop.">
             <Seg opts={['Timed', 'Until stopped']} on={mode}
               onPick={o => draft({ key: 'recMode', v: o, local: () => { recMode.value = o === 'Timed' ? 'timed' : 'manual'; localStorage.setItem('pa.recMode', recMode.value); } })} /></Row>
-          <Row nm="Record for" hint="Timed mode."><SpanIn value={recLength.value} onSet={v => draft({ key: 'recLen', local: () => { recLength.value = v; localStorage.setItem('pa.recLength', String(v)); } })} /></Row>
+          <Row nm="Record for" hint="Timed mode."><SpanIn value={Math.min(Number(pending('recLen')?.v ?? recLength.value), recMax(saved))} max={recMax(saved)} onSet={v => draft({ key: 'recLen', v: String(v), local: () => { recLength.value = v; localStorage.setItem('pa.recLength', String(v)); } })} /></Row>
           <Row nm="Rate" hint={saved ? 'Saved points per second.' : 'Every sample.'}><Seg opts={REC_RATES.map(recName)} on={recName(saved)} onPick={o => draft({ key: 'recRate', v: String(REC_RATES.find(r => recName(r) === o)), local: () => setRecRate(REC_RATES.find(r => recName(r) === o)!) })} /></Row>
           <Row nm="Averaging" hint="Per saved point."><span class="locked">{saved ? 'Mean, min, max' : 'Off'}</span></Row>
           <Row nm="Disk space" hint={isDesktop() ? 'Documents, PowerAnalyzer.' : 'Browser space for recordings.'} dis={typeof room === 'string' ? room : undefined}><Val v={typeof room === 'number' ? roomText(room) : '-'} /></Row>
@@ -327,12 +327,13 @@ function linkText(a: string | undefined) {
   return Number(mbit) ? `${mbit} Mbit${duplex ? `, ${duplex.toLowerCase()} duplex` : ''}` : 'Down';
 }
 
-function SpanIn({ value, onSet }: { value: number; onSet: (v: number) => void }) {
-  const [txt, setTxt] = useState(span(value));
+function SpanIn({ value, max, onSet }: { value: number; max: number; onSet: (v: number) => void }) {
+  /** What is being typed. Left, the field shows the time taken. */
+  const [txt, setTxt] = useState<string | null>(null);
   return (
-    <span class="fld"><input value={txt} style="width:110px" onInput={e => {
+    <span class="fld"><input value={txt ?? span(value)} style="width:110px" onBlur={() => setTxt(null)} onInput={e => {
       const t = (e.target as HTMLInputElement).value; setTxt(t);
-      const v = parseSpan(t); if (isFinite(v) && v > 0) onSet(Math.min(36 * 3600, v));
+      const v = parseSpan(t); if (isFinite(v) && v > 0) onSet(Math.min(max, v));
     }} /></span>
   );
 }

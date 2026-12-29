@@ -306,7 +306,7 @@ export function ReviewPanels({ tab, bare = false }: { tab: Tab; /** Without refe
     <>
       {!bare && <Part name="refs" of={tab.id}>{() => <RefPanel shown={tab.id} />}</Part>}
       {!bare && inColumn('selections', 'right') && <Part name="sels" of={tab.id}>{() => <SelPanel shown={tab.id} />}</Part>}
-      <Part name="cursors" of={tab.id}>{() => <div class="panel"><h2>Cursors<span class="r">{has ? 'A to B' : 'Click A, Shift+click B'}</span></h2>
+      <Part name="cursors" of={tab.id}>{() => <div class="panel"><h2>Cursors<span class="r">{has ? 'A to B' : cursorMode.value ? 'Click A, Shift+click B' : 'Cursors off'}</span></h2>
         <table class="meas"><tbody>
           <tr><th>Cursor</th><th>A</th><th>B</th><th>Delta</th></tr>
           <tr><td class="mut">Time</td><td>{A === null ? '-' : timeText(tab.id, A, fmtT, 1e-5)}</td><td>{B === null ? '-' : timeText(tab.id, B, fmtT, 1e-5)}</td><td>{has ? fmtT(B! - A!) : '-'}</td></tr>

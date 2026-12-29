@@ -122,7 +122,7 @@ export function SelPanel({ shown }: { shown: number }) {
       ) : (
         <>
           <div class="reccap">{sp ? `${sp.name} in each recording` : 'No span.'}</div>
-          <table class="seltbl"><thead><tr><th>Recording</th><th>Mean I</th><th>Max I</th><th>Charge</th><th title="Charge against the recording on screen">Change</th></tr></thead><tbody>
+          <div class="recbox"><table class="seltbl"><thead><tr><th>Recording</th><th>Mean I</th><th>Max I</th><th>Charge</th><th title="Charge against the recording on screen">Change</th></tr></thead><tbody>
             {recs.map(r => {
               const ref = recs.find(x => x.id === shown), pct = r.id === shown || !ref ? NaN : changePct(r.row.charge, ref.row.charge);
               const pick = (ovPick.value ?? prevRec(recs.map(x => x.id).filter(x => x), shown)) === r.id && r.id !== shown;
@@ -132,7 +132,7 @@ export function SelPanel({ shown }: { shown: number }) {
                   {recCells(r, recs, shown, ah).map((t, i) => <td key={i} class={i === 3 ? (pct > 0 ? 'worse' : pct < 0 ? 'better' : '') : ''}>{t}</td>)}
                 </tr>);
             })}
-          </tbody></table>
+          </tbody></table></div>
           <OverlayBtns shown={shown} recs={recs} />
         </>
       )}

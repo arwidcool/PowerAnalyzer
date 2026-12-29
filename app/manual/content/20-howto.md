@@ -51,7 +51,8 @@
 3. Turn the output on.
 %result The voltage readout is the voltage at the device.
 %ifnot
-| *"Sense"* as a fault | A sense wire is off, or the drop is over the limit. The unit went back to its own posts. Check the wires, then turn it on again |
+| *"Sense"* as a fault | The drop is over the limit. The unit went back to its own posts. Use shorter or thicker leads, then turn it on again |
+| The voltage at the device is low, no fault | A sense wire is off. The unit then holds the voltage at its own posts. Check the wires |
 
 ### Limit the output to what the device can take
 %syn device under test, protect, max voltage, absolute maximum

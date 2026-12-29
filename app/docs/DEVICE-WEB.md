@@ -56,7 +56,7 @@ and read-only SCPI queries until the first lets go.
 
 ## Releases
 
-At every start, every 6 hours and when Help > Check for updates opens, the page asks GitHub for the newest release. Anything newer than
+At every start, every hour and when Help > Check for updates opens, the page asks GitHub for the newest release. Anything newer than
 the unit's own shows as "Update 0.2.0" in the menu bar; one click installs it: the web app, the main board, the front panel, or the
 loader (`ui/src/update/release.ts`). A browser may not read files attached to a release (checked 12-26: blocked), so they lie in the
 repository under the tag `webapp-v<version>`:
