@@ -17,6 +17,8 @@ export interface Processor {
   setRecord(on: boolean): void;
   /** The current as measured, without the correction. */
   setPlain(on: boolean): void;
+  /** The load alone. `more`: what is connected on OUT+, F. */
+  setAlone(on: boolean, more: number): void;
   counters(out: Float64Array): void;
   /** Over every raw sample: 0 amps mean, 1 min, 2 max, 3 sd, 4 volts mean, 5 coulombs, 6 joules, 7 gap points,
    *  8 watts mean (exact mean of v*i), 9 valid samples, 10 watts min, 11 watts max, 12 volts min, 13 volts max. */

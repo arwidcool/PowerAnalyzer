@@ -1,6 +1,7 @@
 // The window's side of the lab worker. The worker starts with the first job and ends IDLE_MS after the last tab that
 // uses it closed.
 import LabWorker from './lab.worker.ts?worker&inline';
+import { aloneHere } from '../alone';
 import type { FromLab, Job, LabOut, ToLab } from './protocol';
 
 const WASM = Object.values(import.meta.glob('../wasm/pkg/*.wasm', { query: '?url', import: 'default', eager: true }) as Record<string, string>)[0] ?? '';
@@ -40,7 +41,7 @@ export function runLab(job: Job, part?: (f: number) => void): { done: Promise<La
   const give: Transferable[] = src.kind === 'stream' ? src.parts.map(p => p.buffer) : src.kind === 'rows' ? src.parts.flatMap(p => [p.t.buffer, p.i.buffer, p.v.buffer, p.p.buffer, p.gap.buffer, p.range.buffer, p.ic.buffer, p.pc.buffer]) : [];
   const done = new Promise<LabOut | null>((res, rej) => {
     waiting.set(n, { res, rej, part });
-    try { boot().postMessage({ k: 'run', n, wasm: new URL(WASM, document.baseURI).href, job } satisfies ToLab, give); } catch (e) { waiting.delete(n); rej(e as Error); }
+    try { boot().postMessage({ k: 'run', n, wasm: new URL(WASM, document.baseURI).href, job: { ...job, alone: aloneHere() } } satisfies ToLab, give); } catch (e) { waiting.delete(n); rej(e as Error); }
   });
   return { done, stop: () => { if (waiting.has(n)) worker?.postMessage({ k: 'stop', n } satisfies ToLab); } };
 }

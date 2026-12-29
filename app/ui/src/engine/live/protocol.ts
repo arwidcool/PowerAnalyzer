@@ -20,6 +20,8 @@ export type ToCore =
   | { k: 'watch'; line: number }
   /** Time watched for the trigger, null none. */
   | { k: 'time'; w: TimeWatch | null }
+  /** engine/alone.ts */
+  | { k: 'alone'; f: number | null }
   | { k: 'reset' }
   | { k: 'count'; on: boolean }
   | { k: 'cut'; n: number; t0: number; t1: number }

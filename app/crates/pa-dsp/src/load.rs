@@ -10,7 +10,7 @@
 //!
 //! Only the subtrahend is smoothed, never the measured current. The slope of OUT+ is that of two halves of a window around the point:
 //! the widest of `HALF` that agrees with all narrower ones. With less than 50 us to each side a slope would be noise: a pulse shorter
-//! than 0.1 ms comes out 0.1 ms long, its charge is right.
+//! than 0.1 ms comes out 0.1 ms long. The charge stays within 0.05 mV of OUT+ times the capacitors: 2 nC with the unit's own.
 //!
 //! Nothing is taken off near a change of range, across a hole, and while the set voltage moves (slope.rs does that, from the readings).
 //! Loop fitted on one record of 12-29 at 3.3 V, 9600 baud data; checked on four others.
@@ -41,6 +41,7 @@ const SETTLE: u64 = 400;
 const WAVE: u64 = 60;
 /// At both ends of a run OUT+ is looked for at its level, mV, over so many points: 1 ms.
 const LEVEL_MV: f64 = 0.05;
+const NONE_MV: f64 = 0.01;
 const ENDS: u64 = 400;
 /// A pause this long is bridged with the last current.
 const BRIDGE: u64 = 40;
@@ -182,7 +183,7 @@ impl Run {
         self.late.push_back(self.late.back().copied().unwrap_or(0.0) + g);
         self.amps = ua;
         let t = self.end() - 1;
-        if self.open.is_none() && t >= self.from + SETTLE && (self.off(t).abs() < LEVEL_MV || t >= self.from + SETTLE + ENDS) {
+        if self.open.is_none() && t >= self.from + SETTLE && (self.off(t).abs() < NONE_MV || t >= self.from + SETTLE + ENDS) {
             self.open = Some(t);
         }
     }
@@ -227,10 +228,10 @@ impl Run {
         (self.open.unwrap_or(u64::MAX), self.shut.unwrap_or(self.end()))
     }
 
-    /// OUT+ at `t`, mV from its level, over 8 points.
+    /// OUT+ at `t`, mV from its level, over 24 points.
     fn off(&self, t: u64) -> f64 {
         let k = (t + 1 - self.at) as usize;
-        let n = k.min(8);
+        let n = k.min(24);
         (self.sum[k] - self.sum[k - n]) / n as f64
     }
 
@@ -250,17 +251,20 @@ impl Run {
         self.shut = Some(at.map_or(self.at, |n| n.0));
     }
 
-    /// Slope of OUT+ over `h` points to each side of `t`, V/s.
+    /// Slope of OUT+ over `h` points to each side of `t`, V/s. Near an end of the run the last window that fits counts on to it.
     fn over(&self, t: u64, h: usize) -> Option<f64> {
         // The windows look back into the time the loop settles in, no further than half of it.
         let first = (self.from + SETTLE / 2).max(self.at);
         let last = self.end() - if self.range == 1 && self.then == Some(0) { WAVE.min(self.end() - self.at) } else { 0 };
-        if t < first + h as u64 || t + h as u64 + 1 >= last {
+        let (lo, hi) = (first + h as u64, last.saturating_sub(h as u64 + 2));
+        if lo > hi || t < first || t >= last {
             return None;
         }
+        let t = t.clamp(lo, hi);
         let k = (t - self.at) as usize;
-        let s = |i: usize| self.sum[i];
-        Some(((s(k + h + 1) - s(k + 1)) - (s(k) - s(k - h))) / (h as f64 * (h + 1) as f64 * T))
+        // In one piece since `take_off`.
+        let s = &self.sum.as_slices().0[k - h..k + h + 2];
+        Some(((s[2 * h + 1] - s[h + 1]) - (s[h] - s[0])) / (h as f64 * (h + 1) as f64 * T))
     }
 
     /// The slope as the later part of the capacitor sees it, over `LATER` points to each side: one point has 1.6 uA of noise.
@@ -421,6 +425,9 @@ impl Load {
         if self.runs.iter().all(|r| r.end() <= first || r.from > last) {
             return self.forget(last);
         }
+        for r in &mut self.runs {
+            r.sum.make_contiguous();
+        }
         // Where OUT+ moves for sure, by point; a little ahead too.
         let mut plain: Vec<Option<(f64, bool)>> = Vec::with_capacity((last - first + NEAR) as usize + 1);
         let mut k = 0;
@@ -493,5 +500,115 @@ impl Load {
                 r.at += 1;
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What the shunt sees of a load in uA by ms: capacitor and loop in steps of 0.125 us, with the noise the unit has at these windows.
+    fn measured(range: u8, n: u64, load: impl Fn(f64) -> f64, more: f64) -> Vec<Point> {
+        let [k, p, lag, zero, pole, shunt] = LOOPS[range as usize].0;
+        let (mut v, mut lead, mut int, mut reg, mut slow, mut r) = (0.0f64, 0.0, 0.0, 0.0, 0.0, 88172645463325252u64);
+        let (c, h) = (44.0, T / 20.0);
+        (0..n).map(|t| {
+            for _ in 0..20 {
+                let i = (reg - v) / shunt - load(t as f64 * T);
+                let g = (v - slow) / LATE.0;
+                slow += h * g;
+                v += h * (i - c * LATE.1 * g) / (c * FAST + more);
+                lead += h / pole * (v - lead);
+                let x = lead + zero / pole * (v - lead);
+                int -= h * k * x;
+                reg += h / lag * (int - p * x - reg);
+            }
+            let mut z = 0.0;
+            for _ in 0..12 {
+                r ^= r << 13;
+                r ^= r >> 7;
+                r ^= r << 17;
+                z += (r >> 11) as f64 / (1u64 << 53) as f64;
+            }
+            let ua = (reg - v) / shunt + (z - 6.0) * [0.17, 11.0][range as usize];
+            Point { t, amps: ua * 1e-6, volts: 3.3, range, ok: true, skip: false, v_only: false, cause: Default::default(), own: false, watts: 0.0 }
+        }).collect()
+    }
+
+    /// Frame by frame as in the stream, one frame behind.
+    fn alone(pts: &[Point], more: f64) -> Vec<f64> {
+        let (mut l, mut out, mut held) = (Load::default(), Vec::new(), Vec::<Point>::new());
+        for f in pts.chunks(819).chain([&[][..]]) {
+            l.push(f, 0.0);
+            l.take_off(&mut held, 44e-6, more * 1e-6, |_, _| false);
+            out.extend(held.iter().map(|p| p.amps * 1e6));
+            held = f.to_vec();
+        }
+        out
+    }
+
+    fn ends(v: &[f64]) -> (f64, f64) {
+        v.iter().fold((f64::MAX, f64::MIN), |q, x| (q.0.min(*x), q.1.max(*x)))
+    }
+
+    #[test]
+    fn a_pulse_comes_back_whole_and_nothing_behind_it() {
+        for more in [0.0, 100.0] {
+            let p = measured(0, 40_000, |ms| if (50.0..51.0).contains(&ms) { 150.0 } else { 0.0 }, more);
+            let o = alone(&p, more);
+            let m: Vec<f64> = p.iter().map(|p| p.amps * 1e6).collect();
+            assert!(ends(&m).0 < -10.0, "the dip is there: {:?}", ends(&m));
+            let on = ends(&o[20_060..20_340]);
+            let noise = 25.0 * (1.0 + more / 44.0);
+            assert!(on.0 > 150.0 - noise && on.1 < 150.0 + noise, "{more}: {on:?}");
+            let after = ends(&o[20_460..30_000]);
+            assert!(after.0 > -noise && after.1 < noise, "{more}: {after:?}");
+            // Within 0.05 mV of OUT+.
+            let q = |v: &[f64]| v.iter().sum::<f64>() * T;
+            assert!((q(&o) - 150.0).abs() < 0.05 * (44.0 + more), "{more}: {} nC, measured {}", q(&o), q(&m));
+            assert!((q(&o) - q(&m)).abs() < 0.05 * (44.0 + more), "{more}: {} and {}", q(&o), q(&m));
+        }
+    }
+
+    #[test]
+    fn at_rest_it_adds_no_noise() {
+        for (range, most) in [(0, 1.5), (1, 1.0)] {
+            let p = measured(range, 80_000, |_| 0.0, 0.0);
+            let e = ends(&p.iter().zip(alone(&p, 0.0)).map(|(p, o)| o - p.amps * 1e6).collect::<Vec<_>>());
+            assert!(e.0 > -most && e.1 < most, "{range}: {e:?}");
+        }
+    }
+
+    /// The load comes on just ahead of the change to MID: its refill comes behind it, so nothing is taken off here.
+    #[test]
+    fn ahead_of_a_change_the_charge_stays() {
+        let mut p = measured(0, 20_000, |ms| if ms > 49.7 { 900.0 } else { 0.0 }, 0.0);
+        let low = p.clone();
+        let mid = measured(1, 8_000, |_| 900.0, 0.0);
+        p.extend(mid.into_iter().map(|q| Point { t: q.t + 20_000, ..q }));
+        let o = alone(&p, 0.0);
+        for t in 19_890..20_400 {
+            assert_eq!(o[t], p[t].amps * 1e6, "{t}");
+        }
+        let d: f64 = low.iter().zip(&o).map(|(p, o)| o - p.amps * 1e6).sum::<f64>() * T;
+        assert!(d.abs() < 3.0, "{d} nC");
+    }
+
+    #[test]
+    fn a_hole_starts_again() {
+        let mut p = measured(0, 20_000, |_| 20.0, 0.0);
+        for q in &mut p[10_000..10_100] {
+            (q.ok, q.amps) = (false, 0.0);
+        }
+        let o = alone(&p, 0.0);
+        assert!((10_000..10_500).all(|t| o[t] == p[t].amps * 1e6));
+        assert!(ends(&o[10_100..]).0 > 15.0);
+    }
+
+    #[test]
+    fn the_echo_goes_by_the_code() {
+        assert_eq!(echo(ZERO, 3.3), 0.0);
+        assert!((echo(ZERO + 160.0 * CODE, 3.3) - 4.62e-3).abs() < 1e-9);
+        assert_eq!(echo(ZERO + 160.0 * CODE, 5.0), 0.0);
     }
 }

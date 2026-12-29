@@ -4,6 +4,7 @@
 import type { EngineModule } from '../types';
 import type { SpanFig } from './protocol';
 import type { Part } from './rawkeep';
+import { alone } from '../alone.ts';
 import { HOLE, mark, markHole, rowKind, settleQuiet } from '../../state/gapkind.ts';
 
 const SPS = 400_000, SLICE_MS = 16, FEED = 32_768;
@@ -23,7 +24,7 @@ export const rest = () => new Promise<void>(r => setTimeout(r, 0));
 /** Every row of the span, `t` in samples on the live clock. False when it was stopped or no frame could be placed. */
 async function rows(eng: EngineModule, parts: Part[], rate: number, avg: number, t1: number, seqTime: (s: number) => number, live: () => boolean,
     row: (t: number, b: Float64Array, o: number, was: number) => void): Promise<boolean> {
-  const p = new eng.Processor(rate, avg, SPS, OFF), b = new Float64Array(ROW * 4096);
+  const p = alone(new eng.Processor(rate, avg, SPS, OFF)), b = new Float64Array(ROW * 4096);
   let was = NaN, off = NaN, since = performance.now();
   // False: read no further. A long hole gives many rows from one chunk, so the pause comes inside it too.
   const take = async () => {

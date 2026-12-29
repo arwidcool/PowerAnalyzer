@@ -4,6 +4,7 @@
 import { loadEngine } from '../wasm';
 import { Avg, ROW, type EngineModule, type Processor } from '../types';
 import { fromRaw } from '../hist';
+import { alone, setAloneHere } from '../alone';
 import { demoLink } from '@/link/demo';
 import { deviceLink } from '@/link/device';
 import { reader, rxSocket } from './rx';
@@ -61,7 +62,7 @@ export class LiveCore {
 
   handle(m: ToCore) {
     // These are about the data up to now: they wait in line behind it.
-    if (this.queue.length && (m.k === 'rec' || m.k === 'reset' || m.k === 'cut' || m.k === 'seq' || m.k === 'place' || m.k === 'hist')) { this.queue.push(m); return; }
+    if (this.queue.length && (m.k === 'rec' || m.k === 'alone' || m.k === 'reset' || m.k === 'cut' || m.k === 'seq' || m.k === 'place' || m.k === 'hist')) { this.queue.push(m); return; }
     this.run(m);
   }
   private run(m: ToCore) {
@@ -74,6 +75,7 @@ export class LiveCore {
       case 'count': this.count = m.on; this.proc?.setCounting(m.on); return;
       case 'watch': this.watch = m.line; this.proc?.watchLine(m.line); return;
       case 'time': this.time = m.w; this.watchTime(); return;
+      case 'alone': setAloneHere(m.f); this.proc?.setAlone(m.f !== null, m.f ?? 0); return;
       case 'reset': this.proc?.resetTotals(); return;
       case 'cut': void this.cut(m); return;
       case 'seq': this.post({ k: 'seq', n: m.n, t: this.proc?.seqTime(m.seq) ?? NaN }); return;
@@ -112,7 +114,7 @@ export class LiveCore {
       if (this.id !== m.id) { l?.close(); return; }
       this.l = l;
       if (kept) this.join.link();
-      else { this.proc = new this.eng.Processor(BASE_RATE, Avg.Mean, SPS, Avg.Off); this.proc.setCounting(this.count); this.proc.watchLine(this.watch); this.watchTime(); this.openView(); }
+      else { this.proc = alone(new this.eng.Processor(BASE_RATE, Avg.Mean, SPS, Avg.Off)); this.proc.setCounting(this.count); this.proc.watchLine(this.watch); this.watchTime(); this.openView(); }
       l?.onStream(b => { if (this.id === m.id) this.take(b); });
       this.post({ k: 'opened', id: m.id, where: l?.where ?? m.host, kept });
       l?.onChange?.(() => { if (this.id === m.id) this.post({ k: 'changed', id: m.id }); });
@@ -125,7 +127,7 @@ export class LiveCore {
     this.view?.proc.free?.(); this.view = null;
     const w = this.want;
     if (!w.rate || !this.eng || !this.proc) return;
-    this.view = { v: w.v, proc: new this.eng.Processor(w.rate, w.avg, SPS, Avg.Off), env: w.avg === Avg.MinMax, off: NaN, end: NaN };
+    this.view = { v: w.v, proc: alone(new this.eng.Processor(w.rate, w.avg, SPS, Avg.Off)), env: w.avg === Avg.MinMax, off: NaN, end: NaN };
     // The part in sight again at the new rate, so the plot changes at once. Extremes are the same at every rate.
     if (w.avg === Avg.MinMax && !w.keep) return;
     const back = this.rawEnd - (w.keep || Math.min(BACK_S, BACK_PTS / w.rate));

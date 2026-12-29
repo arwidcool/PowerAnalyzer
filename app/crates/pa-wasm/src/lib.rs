@@ -281,6 +281,12 @@ impl Processor {
         self.pair.plain = on;
     }
 
+    /// The load alone: the current of the capacitors on OUT+ is off LOW and MID too. `more`: what is connected beside the unit's own, F.
+    #[wasm_bindgen(js_name = setAlone)]
+    pub fn set_alone(&mut self, on: bool, more: f64) {
+        self.pair.alone(on.then_some(more));
+    }
+
     /// Turn recording rows on or off. Off drops rows not yet taken.
     #[wasm_bindgen(js_name = setRecord)]
     pub fn set_record(&mut self, on: bool) {
