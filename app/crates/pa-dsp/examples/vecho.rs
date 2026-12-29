@@ -59,9 +59,16 @@ fn main() {
             let lev = |ch: u8| { let (a, n) = rest.iter().filter(|q| q.ch == ch).fold((0.0, 0.0), |z, q| (z.0 + q.x, z.1 + 1.0)); a / n };
             let (mut v, i0) = (lev(3), lev(0));
             let from = v;
+            // VE_SET=fit|proof: steps of 5, 20, 100 mV or of 10, 50, 200 mV, both ways. Less than 3.5 mV is a trim of the unit.
+            if let Ok(z) = std::env::var("VE_SET") {
+                let (sum, n) = s[k..].iter().skip_while(|q| q.at < t + 80_000).take_while(|q| q.at < t + 160_000).filter(|q| q.ch == 3).fold((0.0, 0.0), |a, q| (a.0 + q.x, a.1 + 1.0));
+                let mv = (sum / n - v).abs() * 1e3;
+                let set = [5.0f64, 10.0, 20.0, 50.0, 100.0, 200.0].iter().position(|m| (mv / m - 1.0).abs() < 0.3);
+                if !set.is_some_and(|k| (k % 2 == 0) == (z == "fit")) { continue; }
+            }
             let (mut late, mut last, mut code, mut on) = ([v, v], t, 0.0, !mid);
             let (mut wait, mut count, mut lead) = (0.0, 0, vec![]);
-            let w = (from * 2.0).round() as i64;
+            let w = std::env::var("VE_AT").map_or((from * 2.0).round() as i64, |_| [1.0f64, 2.0, 3.3, 4.0, 5.0, 8.0, 10.0, 12.0, 14.8].iter().map(|x| x * 10.0).min_by(|a, b| (a - from * 10.0).abs().total_cmp(&(b - from * 10.0).abs())).unwrap() as i64);
             for q in s[k..].iter().take_while(|q| q.at < t + 12_000_0) {
                 if q.ch == 9 { if mid { continue; } else { break; } }
                 if !mid && q.ch != 0 && q.ch != 3 { break; }
@@ -92,7 +99,7 @@ fn main() {
         }
     }
     if std::env::var("VE_OUT").is_ok() {
-        for ((v, i), x) in &g { println!("{} {} {:.4} {}", *v as f64 / 2.0, *i as f64 * bin, x[0] / x[2], x[2]); }
+        for ((v, i), x) in &g { println!("{} {} {:.4} {}", *v as f64 / if std::env::var("VE_AT").is_ok() { 10.0 } else { 2.0 }, *i as f64 * bin, x[0] / x[2], x[2]); }
         return;
     }
     let vs: Vec<i64> = steps.keys().copied().collect();

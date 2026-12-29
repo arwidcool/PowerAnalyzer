@@ -1,6 +1,6 @@
 //! Every marked step of the set voltage in each record: highest and lowest SINGLE point by range, with the ms from the unit's mark, as measured, in the
 //! normal view and with the load alone. With nothing connected all of it is error. OUT+ too: its lowest and highest single reading.
-//! vsteps <record>.. (or - for a list on stdin). VS_FREE=1: only steps with nothing drawn before and behind. VS_MV=a,b: only sizes a to b mV.
+//! vsteps <record>.. (or - for a list on stdin). VS_TWO=1: without the load alone, it takes long. VS_FREE=1: only steps with nothing drawn before and behind. VS_MV=a,b: only sizes a to b mV.
 use pa_dsp::{Pairer, Point};
 use pa_proto::{Decoder, MOVE_OFF};
 use std::io::{BufRead, Write};
@@ -74,7 +74,7 @@ fn one(name: &str) -> String {
     if mv.is_empty() { return out; }
     let (raw, now, load) = std::thread::scope(|s| {
         let (a, b) = (s.spawn(|| read(&d, 0, &mv)), s.spawn(|| read(&d, 1, &mv)));
-        let c = read(&d, 2, &mv);
+        let c = if std::env::var("VS_TWO").is_ok() { read(&d, 1, &mv) } else { read(&d, 2, &mv) };
         (a.join().unwrap(), b.join().unwrap(), c)
     });
     if raw.is_empty() { return out; }

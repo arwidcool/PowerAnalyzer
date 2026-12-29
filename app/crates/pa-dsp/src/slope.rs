@@ -29,9 +29,9 @@ const AGREE: f64 = 6.0;
 const NOISE_N: u32 = 128;
 /// In a step of the set voltage: the shortest window by its place in `HALF`, and how far windows may be apart in times their noise. For MID and
 /// HIGH, for LOW, and for LOW from `ECHO_UA` on, where what the ADC adds to OUT+ is not smooth (load.rs).
-const STEP: [(usize, f64); 3] = [(2, 3.5), (3, 5.0), (4, 5.0)];
+const STEP: [(usize, f64); 3] = [(2, 3.5), (4, 5.0), (4, 5.0)];
 const ECHO_UA: f64 = 300e-6;
-/// A cube over less than this, V, is noise: at its end it drew 35 uA in a fall of 20 mV.
+/// A cube over less than this, V, is loose behind its first 0.46 ms: at its end it drew 35 uA in a fall of 20 mV.
 const CUBE_LEAST: f64 = 5e-3;
 /// Bins of the shortest line, also at a kink.
 const MIN: usize = 2 * HALF[0] + 1;
@@ -185,6 +185,8 @@ pub struct Slope {
     low: Vec<u8>,
     /// Changes to a coarser range from a high current in LOW: bin of the first current behind it.
     ups: Vec<u64>,
+    /// The same from a low current: point of the last one in LOW. LOW's drop goes into the capacitor behind it.
+    ends: Vec<u64>,
 }
 
 impl Slope {
@@ -195,6 +197,7 @@ impl Slope {
         self.rise = None;
         self.cuts.clear();
         self.ups.clear();
+        self.ends.clear();
         self.walls.clear();
         self.own = None;
         self.level = (0.0, 0);
@@ -319,6 +322,26 @@ impl Slope {
         self.bins[k].1 += 1;
     }
 
+    /// OUT+ before point `t`, and how far it has moved since, V: 2 ms before it against the newest 0.5 ms.
+    pub fn moved(&self, t: u64) -> Option<(f64, f64)> {
+        let k = (t / BIN).checked_sub(self.at)? as usize;
+        let level = |a: usize, b: usize| {
+            let (s, n) = self.bins.range(a.min(b)..b).fold((0.0, 0), |q, b| (q.0 + b.0, q.1 + b.1));
+            (n > 0).then(|| s / n as f64)
+        };
+        let n = self.bins.len();
+        if n < k + 25 {
+            return None;
+        }
+        let was = level(k.saturating_sub(100), k)?;
+        Some((was, level(n - 25, n)? - was))
+    }
+
+    /// LOW ends with point `t` at a low current: no line of a point up to it goes on behind it.
+    pub fn end(&mut self, t: u64) {
+        self.ends.push(t);
+    }
+
     /// `take_off` for the points of a step of the set voltage (`STEP`): this one holds readings of OUT+ without what the ADC adds.
     pub fn take_off_step(&mut self, pts: &mut [Point], cap: f64, moving: bool, done: impl Fn(u64) -> bool) {
         self.step = true;
@@ -330,17 +353,17 @@ impl Slope {
         let (Some(first), Some(last)) = (pts.first().map(|p| p.t / BIN), pts.last().map(|p| p.t / BIN)) else { return };
         if cap > 0.0 && !self.bins.is_empty() {
             let noise = self.noises(moving);
-            let (mut fall, climb) = (self.fall(), self.climb());
+            let (fall, climb) = (self.fall(), self.climb());
+            let small = self.step && fall.is_some_and(|f| !f.off && -f.grow * ((CUBE * BIN) as f64).powi(3) < CUBE_LEAST);
             if self.step {
-                fall = fall.filter(|f| f.off || -f.grow * ((CUBE * BIN) as f64).powi(3) > CUBE_LEAST);
                 self.low = vec![0; (last - first + 1) as usize];
                 for p in pts.iter().filter(|p| p.range == 0) {
                     let l = &mut self.low[(p.t / BIN - first) as usize];
                     *l = (*l).max(1 + (p.amps > ECHO_UA) as u8);
                 }
             }
-            let bent = |t: u64| fall.and_then(|f| f.at(t)).or_else(|| climb.and_then(|r| r.at(t)));
-            if let Some(f) = fall {
+            let bent = |t: u64| fall.filter(|f| !small || t < f.t0 + CUBE * BIN * 3 / 8).and_then(|f| f.at(t)).or_else(|| climb.and_then(|r| r.at(t)));
+            if let Some(f) = fall.filter(|_| !small) {
                 self.kink = Some((f.t0 / BIN, f.t0 / BIN));
             }
             let (mut s, shared) = self.slopes(first, last, moving, noise);
@@ -375,6 +398,7 @@ impl Slope {
         let at = self.at;
         self.cuts.retain(|z| z.1 >= at);
         self.ups.retain(|z| *z >= at);
+        self.ends.retain(|z| z / BIN >= at);
         self.start = self.start.filter(|t| t / BIN + CUBE >= at);
         self.rise = self.rise.filter(|t| t / BIN >= at);
     }
@@ -389,12 +413,15 @@ impl Slope {
         self.forget(t / BIN);
     }
 
-    /// The same, and the points up to there were in no move.
-    pub fn rested(&mut self, t: u64) {
+    /// No step of the set voltage up to `t`: no readings are held. The first point whose reading a line behind `t` still needs.
+    pub fn rested(&mut self, t: u64) -> u64 {
         if let Some(m) = self.own.as_mut() {
             m.on = false;
         }
+        self.bins.clear();
+        self.at = (t / BIN + 1).saturating_sub(KEEP);
         self.forget(t / BIN);
+        self.at * BIN
     }
 
     /// What is kept, for the test.
@@ -457,8 +484,9 @@ impl Slope {
         }
         let k = |b: u64| (b.saturating_sub(self.at) as usize).min(n);
         let kink = self.kink.filter(|z| z.1 >= self.at).map(|z| (k(z.0), k(z.1)));
-        let cuts: Vec<(usize, usize, bool)> = self.cuts.iter().filter(|z| z.1 >= self.at && !((moving || self.step) && z.2)).map(|z| (k(z.0), k(z.1), z.2)).collect();
-        let walls: Vec<usize> = self.walls.iter().filter(|w| !moving && !self.step && *w / BIN >= self.at).map(|w| k(w / BIN)).collect();
+        let cuts: Vec<(usize, usize, bool)> = self.cuts.iter().filter(|z| z.1 >= self.at && !(moving && z.2)).map(|z| (k(z.0), k(z.1), z.2)).collect();
+        let ends = self.ends.iter().filter(|_| self.step).map(|w| k(w / BIN));
+        let walls: Vec<usize> = self.walls.iter().filter(|w| !moving && *w / BIN >= self.at).map(|w| k(w / BIN)).chain(ends).collect();
         // The bins around `i` without a change of range between them. The bin of the change itself holds both sides: left out.
         let whole = |i: usize| cuts.iter().fold((0, n), |(lo, hi), &(a, b, _)| if i <= a { (lo, hi.min(a)) } else { (lo.max(b + 1).min(n), hi) });
         // Too short for a line between two changes: the slope after them, or before them when the last one is to a coarser
@@ -523,7 +551,7 @@ impl Slope {
             }
             (seen.last().map_or(0.0, |s| s.0 / dt), early)
         };
-        let shared = self.walls.iter().filter(|w| !moving && (first..=last).contains(&(*w / BIN))).map(|&w| (w, slope(w / BIN, true, noise[0]).0)).collect();
+        let shared = self.walls.iter().filter(|_| !moving).chain(self.ends.iter().filter(|_| self.step)).filter(|w| (first..=last).contains(&(*w / BIN))).map(|&w| (w, slope(w / BIN, true, noise[0]).0)).collect();
         let mut s: Vec<(f64, bool)> = (first..=last).map(|b| slope(b, false, noise[0])).collect();
         if noise[1] > noise[0] && self.cuts.is_empty() && self.walls.is_empty() && s.iter().filter(|s| s.1).count() == 1 {
             for (b, s) in (first..).zip(&mut s).filter(|z| z.1 .1) {

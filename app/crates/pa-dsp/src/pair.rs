@@ -23,6 +23,7 @@ use crate::lowmid::LowMid;
 use crate::swap::Swap;
 use crate::order::Order;
 use crate::slope::{share, Slope};
+use std::collections::VecDeque;
 use pa_proto::{Channel, Frame, SampleState, F_AWAY, F_CORR, F_MOVE, LAG_FIXED, LAG_OPEN, LAG_START, MOVE_OFF, RISE_TIMED, RLY_CHANGE, RLY_DIS, RLY_KNOWN, RLY_OUT};
 
 /// Why a point has no value.
@@ -78,6 +79,14 @@ impl Slot {
     }
 }
 
+/// The points up to `t` are in no step of the set voltage: the readings of OUT+ behind them wait for one.
+fn rest(clean: &mut Slope, recent: &mut VecDeque<(u64, f64, Option<f64>)>, t: u64) {
+    let from = clean.rested(t);
+    while recent.front().is_some_and(|r| r.0 < from) {
+        recent.pop_front();
+    }
+}
+
 /// Frames that wait for the unit's whole correction at most. All of it is sent within 17.
 const WAIT_MAX: usize = 40;
 
@@ -98,12 +107,18 @@ const DROPS: usize = 3;
 
 /// A step of the set voltage of 20 mV is over after so many points, a fall takes longest: 40 ms.
 const MOVE_LONG: u64 = 16_000;
-/// The lines look back so far into a move that is over: 5 ms.
-const MOVE_TAIL: u64 = 2_000;
 /// Two frames and a pause.
 const STILL_AGO: u64 = 2_500;
 /// Code of LOW from which the ADC adds much to a reading of OUT+, and not smoothly: 300 uA.
 const LOW_ECHO: f64 = 38_350.0;
+/// A step that has not moved OUT+ by this in its first 2.5 ms, V: up, and down, which is slower. A step of 5 mV has. And the least OUT+ for a fall.
+const TRIM: f64 = 3.0e-3;
+const TRIM_FALL: f64 = 1.0e-3;
+const LOW_FALL: f64 = 2.5;
+/// A start goes up from no more than this, V. With more left at OUT+ that goes down before.
+const START_FROM: f64 = 0.058;
+/// Code of LOW with nothing drawn.
+const LOW_ZERO: f64 = 7_745.0;
 /// OUT+ for which load.rs knows the course of a small step, V.
 const STEP_KNOWN: std::ops::Range<f64> = 3.0..3.6;
 
@@ -222,17 +237,29 @@ pub struct Pairer {
     load: Load,
     /// The set voltage moves from here to here: OUT+ from its readings.
     moves: Vec<(u64, u64)>,
-    /// Steps of the set voltage, no switch-offs: from the mark on, as long as a small one lasts or the unit says it moves.
+    /// Steps of the set voltage, no switch-offs: from the mark on, as long as a small one lasts. The end of a long ramp bends faster than its lines follow.
     steps: Vec<(u64, u64)>,
-    /// The load alone runs for a step of the set voltage only: until here. And the readings of OUT+ of the frame before, for its start.
+    /// The newest readings of OUT+, V, and the code of the current before each: a step of the set voltage looks back at them.
+    recent: VecDeque<(u64, f64, Option<f64>)>,
+    /// The load alone runs for a step of the set voltage only: until here.
     helped: u64,
-    recent: Vec<(u64, f64)>,
     /// The newest point ahead of which what was measured was the current.
     still_to: u64,
     /// The newest current in LOW, raw, A.
     low_now: Option<f64>,
     pub(crate) order: Order,
     edge: Edge,
+    /// End of the newest frame of a start of the output.
+    started: u64,
+    /// The newest step that was looked at (`TRIM`).
+    judged: u64,
+    /// The newest current was read in LOW, at this point.
+    last_low: Option<u64>,
+    /// The newest change to a coarser range from a high current in LOW.
+    up_at: Option<u64>,
+    /// HIGH is in the frame just read, and was in the one before the held one.
+    new_high: bool,
+    was_high: bool,
     /// The newest current was read in LOW and is so high that the ADC adds much to OUT+.
     high_low: bool,
     /// The newest current with a value: time and range.
@@ -396,6 +423,11 @@ impl Pairer {
         self.moves.clear();
         self.steps.clear();
         self.still_to = 0;
+        self.was_high = false;
+        self.up_at = None;
+        self.last_low = None;
+        self.judged = 0;
+        self.started = 0;
         self.order.clear();
         self.parts.clear();
         self.below.clear();
@@ -523,15 +555,31 @@ impl Pairer {
         // and 170 uA in LOW was drawn as 372 and -288.
         let still = !moving && self.slope.quiet() && self.held.iter().all(|p| p.range < 2);
         let steps = |t: u64| self.alone.is_some() && self.moves.iter().any(|m| (m.0..m.1).contains(&t));
-        // A step of the set voltage, from the mark on. In HIGH what the ADC adds to OUT+ is lost in the noise: as ever.
-        let mut high: Vec<(u64, u64)> = vec![];
-        for p in self.held.iter().filter(|p| p.range == 2 && !self.steps.is_empty()) {
-            match high.last_mut().filter(|h| h.1 + 1 == p.t) {
-                Some(h) => h.1 = p.t,
-                None => high.push((p.t, p.t)),
+        // Not every step: the unit trims the voltage by up to 3.5 mV, what the capacitor takes then is less than the lines add. And a fall under
+        // 2.5 V: LOW is near its lower end there and does not read all of it. Both as ever. The load alone
+        // had the ADC's part off at 3.3 V before, its falls stay too. A start is slow at first and counts, but not while it brings OUT+ down first. OUT+ alone decides, when all of the step's frame is here.
+        if let Some(s) = self.steps.last().copied().filter(|s| self.judged != s.0 && self.held.last().is_some_and(|p| p.t >= s.0)) {
+            self.judged = s.0;
+            let start = self.started >= s.0;
+            if self.clean.moved(s.0).is_some_and(|(v, d)| if start { v > START_FROM && d < -TRIM_FALL } else if d > 0.0 { d < TRIM } else { d > -TRIM_FALL || v < LOW_FALL || self.alone.is_some() && STEP_KNOWN.contains(&v) }) {
+                self.steps.pop();
             }
         }
-        let at_step = |t: u64| self.steps.iter().any(|s| (s.0..s.1).contains(&t)) && !high.iter().any(|h| (h.0..=h.1).contains(&t));
+        // A step of the set voltage, from the mark on. MID only behind a change from a high current in LOW: where the unit goes to MID at once, the
+        // tables of lowmid.rs were fitted with the other lines. Next to HIGH only LOW: a load over 40 mA moves OUT+ faster than the lines of a step follow,
+        // and what the ADC adds is lost in that.
+        let now = self.held.iter().any(|p| p.range == 2);
+        let busy = now || self.new_high || self.was_high;
+        self.was_high = now;
+        let mut other: Vec<(u64, u64)> = vec![];
+        let up = self.up_at.filter(|u| self.steps.last().is_some_and(|s| s.0 <= *u)).unwrap_or(u64::MAX);
+        for p in self.held.iter().filter(|p| p.range > 0 && (busy || p.t < up) && !self.steps.is_empty()) {
+            match other.last_mut().filter(|h| h.1 + 1 == p.t) {
+                Some(h) => h.1 = p.t,
+                None => other.push((p.t, p.t)),
+            }
+        }
+        let at_step = |t: u64| self.steps.iter().any(|s| (s.0..s.1).contains(&t)) && !other.iter().any(|h| (h.0..=h.1).contains(&t));
         // Ahead of it nothing moves yet, though its frame and the one before count as a move: as measured, like all before them.
         let first = self.steps.last().map(|s| s.0).filter(|&m| m < self.still_to + STILL_AGO && self.held.iter().take_while(|p| p.t < m).all(|p| p.range < 2)).unwrap_or(0);
         let ahead = |t: u64| t < first && !at_step(t);
@@ -539,7 +587,7 @@ impl Pairer {
         self.slope.take_off(&mut self.held, self.held_cap + self.alone.unwrap_or(0.0) / share(0.0, 0.0), moving, |t| at_step(t) || ahead(t) || still && !steps(t) || known(t) || done(t) || near.binary_search(&t).is_ok());
         if self.steps.is_empty() {
             if let Some(p) = self.held.last() {
-                self.clean.rested(p.t);
+                rest(&mut self.clean, &mut self.recent, p.t);
             }
         } else {
             self.clean.take_off_step(&mut self.held, self.held_cap + self.alone.unwrap_or(0.0) / share(0.0, 0.0), moving, |t| !at_step(t) || known(t) || done(t) || near.binary_search(&t).is_ok());
@@ -697,6 +745,11 @@ impl Pairer {
             self.moves.clear();
         self.steps.clear();
         self.still_to = 0;
+        self.was_high = false;
+        self.up_at = None;
+        self.last_low = None;
+        self.judged = 0;
+        self.started = 0;
             self.edge.clear();
             self.newest = None;
         }
@@ -735,6 +788,11 @@ impl Pairer {
             self.swap.start(t);
             self.moves.push((t, t + MOVE_LONG));
             if !off {
+                if self.steps.is_empty() {
+                    for &(t, v, code) in &self.recent {
+                        self.clean.volt(t, v - code.map_or(0.0, |c| echo(c, v)));
+                    }
+                }
                 self.steps.push((t, t + MOVE_LONG));
             }
             if !off && self.alone.is_some() {
@@ -755,6 +813,7 @@ impl Pairer {
             self.away.push((from / POINT, self.agg.saturating_sub(1) / POINT));
         }
         if f.hdr.lag & LAG_START != 0 {
+            self.started = self.agg / POINT;
             let s = (from / POINT, self.agg.saturating_sub(1) / POINT);
             if f.hdr.lag & LAG_OPEN != 0 {
                 self.starts.push(s);
@@ -784,14 +843,12 @@ impl Pairer {
             }
         }
         self.new_move = f.hdr.flags & F_MOVE != 0;
-        if let Some(s) = self.steps.last_mut().filter(|s| self.new_move && s.1 >= from / POINT) {
-            s.1 = s.1.max(self.agg / POINT + MOVE_TAIL);
-        }
-        if self.alone.is_none() && self.helped == 0 && self.steps.last().is_some_and(|s| s.0 >= from / POINT) && self.recent.last().is_some_and(|&(_, v)| STEP_KNOWN.contains(&v)) {
+        if self.alone.is_none() && self.helped == 0 && self.steps.last().is_some_and(|s| s.0 >= from / POINT) && self.recent.back().is_some_and(|r| STEP_KNOWN.contains(&r.1)) {
             // The loop takes 1 ms to follow, and the readings before the step give the level: both from the frame that waits.
             self.helped = self.agg / POINT + MOVE_LONG;
-            for &(t, v) in &self.recent {
-                self.load.volt(t, v);
+            let first = self.held.first().map_or(0, |p| p.t);
+            for &(t, v, code) in self.recent.iter().filter(|r| r.0 >= first) {
+                self.load.volt(t, v - code.map_or(0.0, |c| echo(c, v)));
             }
             if let Some(s) = self.steps.last() {
                 self.load.start(s.0);
@@ -801,8 +858,15 @@ impl Pairer {
         } else if self.alone.is_some() || self.helped > 0 {
             self.load.push(&new, self.conv.cal.base_a);
         }
-        self.recent.retain(|r| r.0 >= from / POINT);
+        if !self.steps.is_empty() {
+            let from = (from / POINT).saturating_sub(STILL_AGO);
+            while self.recent.front().is_some_and(|r| r.0 < from) {
+                self.recent.pop_front();
+            }
+        }
+        self.new_high = new.iter().any(|p| p.range == 2);
         self.flush_held(out);
+        self.new_high = false;
         self.held = new;
         self.held_move = self.new_move;
         self.new_move = false;
@@ -815,11 +879,21 @@ impl Pairer {
         if self.held_cap == 0.0 {
             if let (Some(a), Some(b)) = (self.held.first().map(|p| p.t), self.held.last().map(|p| p.t)) {
                 self.slope.passed(b);
-                self.clean.rested(b);
+                if self.steps.is_empty() {
+                    rest(&mut self.clean, &mut self.recent, b);
+                } else {
+                    self.clean.passed(b);
+                }
                 self.edge.drop_before(a);
                 self.lowmid.drop_before(a);
                 self.swap.drop_before(a);
                 self.load.forget(b);
+                self.moves.retain(|m| m.1 > a);
+                self.steps.retain(|s| s.1 > a);
+                if self.helped > 0 && b > self.helped {
+                    self.helped = 0;
+                    self.load.clear();
+                }
             }
             self.hand_out(out); // nothing to take off: no reason to wait
         }
@@ -857,8 +931,11 @@ impl Pairer {
     pub(crate) fn voltage(&mut self, t: u64, v: f64, code: Option<f64>) {
         // Without the unit's calibration: that jumps by 2 mV while the voltage stands still [V] 26.414.
         let v = v - self.conv.cal.offset_v;
-        let clean = v - code.map_or(0.0, |c| echo(c, v));
-        self.clean.volt(t, clean);
+        self.recent.push_back((t, v, code));
+        let clean = if self.steps.is_empty() { v } else { v - code.map_or(0.0, |c| echo(c, v)) };
+        if !self.steps.is_empty() {
+            self.clean.volt(t, clean);
+        }
         if self.alone.is_some() {
             let rest = v - code.map_or(0.0, |c| echo_at_rest(c, v));
             self.slope.volt(t, rest);
@@ -867,8 +944,6 @@ impl Pairer {
             self.slope.volt(t, v);
             if self.helped > 0 {
                 self.load.volt(t, clean);
-            } else {
-                self.recent.push((t, clean));
             }
         }
         self.kick.volt(t, v);
@@ -887,6 +962,17 @@ impl Pairer {
     pub(crate) fn current(&mut self, t: u64, range: u8, code: Option<f64>, ok: bool) {
         if range > 0 && self.high_low {
             self.clean.up(t);
+            self.up_at = Some(t);
+        } else if range > 0 {
+            if let Some(l) = self.last_low {
+                self.clean.end(l);
+            }
+        }
+        // In a fall OUT+ goes on falling behind the change: no end there.
+        if range > 0 {
+            self.last_low = None;
+        } else if let Some(c) = code {
+            self.last_low = (c > LOW_ZERO).then_some(t);
         }
         self.high_low = range == 0 && code.map_or(self.high_low, |c| c > LOW_ECHO);
         if self.fixed {

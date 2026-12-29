@@ -1,7 +1,7 @@
 //! One number over every bit of every point that is in no step of the set voltage, normal view and load alone: the same in two builds means nothing changed there.
-//! A step: from 2,500 points ahead of the mark to 40 ms behind it, or 5 ms behind the last frame the unit marks as a move. vsame <record>..
+//! A step: from 2,500 points ahead of the mark to 40 ms behind the end of its frame. vsame <record>..
 use pa_dsp::Pairer;
-use pa_proto::{Decoder, F_MOVE, MOVE_OFF};
+use pa_proto::{Decoder, MOVE_OFF};
 fn main() {
     for f in std::env::args().skip(1) {
         let d = std::fs::read(&f).unwrap();
@@ -12,7 +12,6 @@ fn main() {
             let end = p.position().1 / 10;
             run = f.hdr.run;
             if f.hdr.move_at != 0 && f.hdr.move_at & MOVE_OFF == 0 { st.push((run, from.saturating_sub(2_500), end + 16_000)); }
-            if f.hdr.flags & F_MOVE != 0 { if let Some(s) = st.last_mut().filter(|s| s.0 == run && s.2 >= from) { s.2 = s.2.max(end + 2_000); } }
         } }
         for alone in [false, true] {
             let (mut de, mut p, mut o) = (Decoder::new(), Pairer::default(), vec![]);
