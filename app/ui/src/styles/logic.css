@@ -45,10 +45,29 @@
 /* Send */
 .lgwire { flex: none; padding: 5px 14px; border-bottom: 1px solid var(--warn); background: color-mix(in srgb, var(--warn) 12%, transparent); display: flex; flex-wrap: wrap; gap: 1px 16px; font-size: 12px; font-weight: 600; }
 .lgwire b { color: var(--warn); }
-.lglog { overflow-y: auto; min-height: 60px; }
-.lgent { display: grid; grid-template-columns: 92px 42px 3fr 1fr; gap: 10px; }
-.lgent .x { overflow-wrap: anywhere; } .lgent .x i { font-style: normal; color: var(--muted); margin-right: 10px; } .lgent .t { overflow-wrap: anywhere; white-space: pre-wrap; color: var(--muted); }
-.lgent.sent .d { color: var(--accent-text); } .lgent.got .d { color: var(--ok); } .lgent.err .d, .lgent.err .x, .lgent.err .x i { color: var(--danger); }
+.lglog { overflow-y: auto; min-height: 60px; padding: 0; isolation: isolate; container: lglog / inline-size; }
+.lggrid { --t: 92px; --w: 42px; --g: 10px; position: relative; min-height: 100%; padding-bottom: 4px; box-sizing: border-box; }
+.lggrid > .m, .lggrid > .e { padding: 0 14px; }
+.lgh, .lgent { display: grid; grid-template-columns: var(--t) var(--w) minmax(0, 1fr); column-gap: var(--g); padding: 0 14px; }
+.lggrid.both .lgh, .lggrid.both .lgent { grid-template-columns: var(--t) var(--w) minmax(0, var(--a)) minmax(0, var(--b)); }
+.lgh { position: sticky; top: 0; z-index: 1; height: 26px; margin-bottom: 3px; align-items: center; background: var(--ground); border-bottom: 1px solid var(--rule); font-family: var(--font-sans); color: var(--muted); white-space: nowrap; }
+.lgh .seg { grid-column: 1 / 3; justify-self: start; } .lgh .seg button { padding: 0 8px; }
+.lgent { min-height: 1.6em; align-items: baseline; }
+.lgent .t, .lgent .x, .lgent .w { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 8; }
+.lgent .t { color: var(--text); } .lgent .x { font-size: 11px; color: var(--muted); } .lggrid.hex .lgent .x { color: var(--text); }
+.lgent .w { grid-column: 3; }
+.lgent i { font-style: normal; color: var(--muted); margin-right: 10px; }
+.lgc { display: inline-block; margin: 0 2px; padding: 0 2px; border: 1px solid var(--rule); border-radius: 2px; font-weight: 500; font-size: 10px; line-height: 13px; color: var(--muted); }
+.lgent.sent .d { color: var(--accent-text); } .lgent.got .d { color: var(--ok); } .lgent.err .d, .lgent.err .t, .lgent.err .x, .lgent.err .w, .lgent.err i { color: var(--danger); }
+/* The divider between Text and Hex: the pane handle (.rsz), with a line at rest. */
+.rsz.lgsplit { z-index: 2; left: calc(14px + var(--t) + var(--w) + var(--g) * 2.5 + (100% - 28px - var(--t) - var(--w) - var(--g) * 3) * var(--s) - 3.5px); }
+.rsz.lgsplit::after { left: 3px; width: 1px; background: var(--rule); opacity: 1; }
+.rsz.lgsplit:hover::after, .rsz.lgsplit.on::after, .rsz.lgsplit:focus-visible::after { left: 2.5px; width: 2px; background: var(--accent); }
+/* A narrow log: the hex under its text. */
+@container lglog (max-width: 440px) {
+  .lggrid.both .lgent { grid-template-columns: var(--t) var(--w) minmax(0, 1fr); }
+  .lggrid.both .lgent .x { grid-column: 3; } .lggrid.both .lgh { grid-template-columns: var(--t) var(--w) auto 1fr; } .rsz.lgsplit { display: none; }
+}
 .lgin { flex: none; min-height: 36px; padding: 4px 12px; box-sizing: border-box; border-top: 1px solid var(--rule); display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; }
 .lgin .fld input { width: 52px; } .lgin .fld input.ad { width: 34px; }
 .lgtxt { flex: 1; min-width: 120px; height: 26px; box-sizing: border-box; border: 1px solid var(--rule); border-radius: 2px; background: var(--ground); color: var(--text); font: 500 12px 'JetBrains Mono', monospace; padding: 0 9px; outline: none; }
@@ -66,9 +85,9 @@
 @container (max-width: 860px) {
   .lgset { width: 286px; padding-left: 12px; padding-right: 6px; } .lgrow { grid-template-columns: 62px 1fr; } .lgrow > div { gap: 4px; }
   /* Send stays next to the entry, the rest of the row wraps under it. */
-  .lgterm { overflow-y: auto; } .lgterm .lglog { min-height: 44px; } .lgwire { padding: 3px 10px; gap: 0 10px; font-size: 11px; position: sticky; top: 0; z-index: 1; background: color-mix(in srgb, var(--warn) 12%, var(--ground)); } .lgin { padding: 4px 8px; }
+  .lgterm { overflow-y: auto; } .lgterm .lglog { min-height: 66px; } .lgwire { padding: 3px 10px; gap: 0 10px; font-size: 11px; position: sticky; top: 0; z-index: 1; background: color-mix(in srgb, var(--warn) 12%, var(--ground)); } .lgin { padding: 4px 8px; }
   .lgtxt { min-width: 80px; } .lgtxt ~ * { order: 2; } .lgtxt ~ .pri { order: 1; }
-  .lgent { grid-template-columns: 84px 34px 1fr; gap: 0 6px; } .lgent .t { grid-column: 3; }
+  .lggrid { --t: 84px; --w: 34px; --g: 6px; } .lgh .seg button { padding: 0 6px; }
   .lglist { width: 180px; } .lglh { padding-left: 8px; } .lgit { grid-template-columns: 70px 28px 44px 1fr; } .lgit > :nth-child(4) { display: none; }
   .lgbar { width: 142px; padding: 8px 8px 6px 12px; } .lgbar .fld input { width: 48px; } .lgpins { width: 372px; } .lgpin { grid-template-columns: 20px 60px 56px 46px auto auto auto; gap: 4px; padding: 0 4px 0 8px; } .lgpin .mini-btn { padding: 0 5px; min-width: 0; font-size: 11px; } .lgpin .seg button { padding: 0 5px; font-size: 11px; }
 }

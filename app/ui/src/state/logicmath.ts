@@ -29,11 +29,15 @@ export interface SendSet {
   uart: { baud: number; bits: 7 | 8; parity: 'N' | 'E' | 'O'; stop: 1 | 2 };
   i2c: { hz: number; addr: string; n: number };
   spi: { hz: number; mode: 0 | 1 | 2 | 3; order: 'MSB' | 'LSB'; cs: 'LOW' | 'HIGH' | 'NONE' };
+  /** What the log shows, and the width of its text beside the hex, percent. */
+  show: 'text' | 'hex' | 'both'; split: number;
 }
 export const SEND_DEF: SendSet = {
   proto: 'UART', as: 'text', end: 'LF', every: 1000,
   uart: { baud: 115200, bits: 8, parity: 'N', stop: 1 }, i2c: { hz: 100_000, addr: '48', n: 2 }, spi: { hz: 1_000_000, mode: 0, order: 'MSB', cs: 'LOW' },
+  show: 'both', split: 62,
 };
+export const SPLIT = [25, 80] as const;
 
 /** Settings read from storage or a project: values that are not allowed go back to the default. */
 function pick<T extends object>(def: T, x: any, ok: { [K in keyof T]?: (v: any) => boolean }): T {
@@ -59,6 +63,7 @@ export function readSend(x: any): SendSet {
     uart: pick(SEND_DEF.uart, x?.uart, { baud: int(...BAUD), bits: of(7, 8), parity: of('N', 'E', 'O'), stop: of(1, 2) }),
     i2c: pick(SEND_DEF.i2c, x?.i2c, { hz: int(...I2C_HZ), addr: v => typeof v === 'string' && v.length < 8, n: int(1, MAX_BYTES) }),
     spi: pick(SEND_DEF.spi, x?.spi, { hz: int(...SPI_HZ), mode: of(0, 1, 2, 3), order: of('MSB', 'LSB'), cs: of('LOW', 'HIGH', 'NONE') }),
+    show: of('text', 'hex', 'both')(x?.show) ? x.show : SEND_DEF.show, split: int(...SPLIT)(x?.split) ? x.split : SEND_DEF.split,
   };
 }
 export const EVERY_MIN = 50;

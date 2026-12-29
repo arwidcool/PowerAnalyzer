@@ -706,6 +706,8 @@ One row for each group of bytes with its time. Click it to go there in the plot.
 ### Send
 Sending on the lines needs a firmware that can drive them. The view **Send** and the direction of the lines show only then. With the firmware this manual was written for, the lines are inputs.
 
+The log shows **Text**, **Hex** or **Both**. Drag the divider to widen Text or Hex. Double-click it for the default.
+
 @@ log | Log tabs | Log | reference
 > The group **Log** in the bottom panel: what happened, and what the unit is.
 

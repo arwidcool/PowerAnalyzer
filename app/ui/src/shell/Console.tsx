@@ -6,20 +6,32 @@ import { refresh, why } from '@/state/unit';
 import { parseLine } from '@/state/scpi';
 import { maxOf } from '@/state/limits';
 import { viewOnly } from '@/state/viewonly';
-import { conLines, conAdd } from '@/state/conlog';
+import { conLines, conAdd, type Line } from '@/state/conlog';
 import { desk } from '@/link/desktop';
 import { copyText } from '@/state/clip';
 import { showToast } from '@/state/ui';
 import { pythonOf } from '@/state/pycopy';
 import { note, runShort, useUart, type Entry } from '@/state/logic';
-import { SHORT_HELP, asText, shortForm, spaced } from '@/state/logicmath';
+import { SHORT_HELP, shortForm, spaced } from '@/state/logicmath';
+import { joins, lineSpans, partsText, textParts } from '@/state/loglines';
 
 /** Why the unit's text console cannot be used. Its commands pass no limit check, so a device limit closes it. */
 const whyNoText = () => (link.value?.kind !== 'desktop' ? 'Needs the desktop app and a unit.' : viewOnly.value ? 'View only.'
   : maxOf('V') !== null || maxOf('I') !== null ? 'Not with a device limit.' : undefined);
 
 /** Bytes from the UART, once a short form has used it. */
-const uartIn = (k: Entry['k'], b: number[], t?: string) => { note(k, 'UART', b, t); conAdd(k === 'err' ? 'e' : 'a', t ?? `uart < ${asText(b)}  ${spaced(b)}`); };
+/** The last line from the UART: it goes on when the next piece does. */
+let tail: { line: Line; bytes: number[]; at: number } | null = null;
+function uartIn(k: Entry['k'], b: number[], t?: string) {
+  note(k, 'UART', b, t);
+  if (t !== undefined || !b.length) { conAdd(k === 'err' ? 'e' : 'a', t ?? ''); return; }
+  const now = Date.now(), L = conLines.peek();
+  if (tail && L[L.length - 1] === tail.line && joins(tail.bytes, b[0], now - tail.at)) { b = [...tail.bytes, ...b]; conLines.value = L.slice(0, -1); }
+  for (const [a, end, next] of lineSpans(b)) {
+    conAdd('a', `uart < ${partsText(textParts(b.slice(a, end)))}  ${spaced(b.slice(a, next))}`);
+    tail = { line: conLines.peek()[conLines.peek().length - 1], bytes: b.slice(a, next), at: now };
+  }
+}
 const Listen = () => { useUart(uartIn); return null; };
 
 export function Console() {
@@ -36,9 +48,10 @@ export function Console() {
     const t = setInterval(async () => {
       const got = await desk<string>('console_pull').catch(() => '');
       if (!got) return;
-      const rows = (part + got.replace(/\r/g, '')).split('\n');
+      // LF, CR LF or CR ends a line; a CR at the very end waits for its LF. Colour codes are left out.
+      const rows = (part + got).split(/\r\n|\n|\r(?!$)/);
       part = rows.pop() ?? '';
-      for (const s of rows) conAdd('a', s);
+      for (const s of rows) conAdd('a', s.replace(/\x1b\[[0-9;:]*m/g, ''));
     }, 150);
     return () => clearInterval(t);
   }, [text]);
