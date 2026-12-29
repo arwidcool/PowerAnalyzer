@@ -319,8 +319,9 @@ PA_COLD static void correctNow(uint32_t goal, uint8_t ch)
         s_offRow = 0u;
     }
     const int32_t creep = s_remote || s_locked ? 0 : s_creepUv;   /* a later correction comes after the creep */
+    const bool idle = !s_locked && s_lead.set == 0 && s_lead.i < 100 && s_lead.i > -100;   /* under 0.1 mA the wires drop nothing: what is left is drift too */
     s_locked = !s_remote;                                /* local: this nudge is the only one */
-    if (!s_remote) {
+    if (!s_remote || idle) {
         learn(trim * kCodeUv + CFG_VTRIM_AIM_UV - creep - err);
     }
     const int32_t step = CalMath::trimCodes(err + creep, CFG_VTRIM_AIM_UV, CFG_VTRIM_LO_UV, CFG_VTRIM_HI_UV, kCodeUv);
