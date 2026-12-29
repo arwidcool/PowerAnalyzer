@@ -1,5 +1,6 @@
 // Marks over a plot: a line and its text. Double-click the text to edit it.
 import { marks, markEdit, removeMark, renameMark, marksOf, type Mark } from '@/state/marks';
+import { pointerAt } from '@/state/pointer';
 import { tagRows } from '@/state/markmath';
 import { L as PL, R as PR, paneGeo } from './plot';
 import { css } from './plot';
@@ -21,7 +22,13 @@ const place = (cv: HTMLCanvasElement, tab: number, t0: number, t1: number) => {
   return { top: geo[0]?.top ?? 0, bot: geo.length ? geo[geo.length - 1].top + geo[geo.length - 1].ph : cv.clientHeight, list: list.map((m, i) => ({ m, x: x[i], y: 26 + rows[i] * 23, left: x[i] > PL + pw - 60 })) };
 };
 
-export function MarkLayer({ cv, tab, t0, t1 }: { cv: HTMLCanvasElement | null; tab: number; t0: number; t1: number }) {
+/** The time pointed at in the logic lines. */
+function LinesAt({ cv, tab }: { cv: HTMLCanvasElement | null; tab: number }) {
+  const p = pointerAt.value; if (!cv || !p?.lines || p.tab !== tab) return null;
+  return <div class="linesat" style={`left:${PL + p.f * (cv.clientWidth - PL - PR)}px`}></div>;
+}
+export const MarkLayer = (p: Parameters<typeof Marks>[0]) => <><LinesAt cv={p.cv} tab={p.tab} /><Marks {...p} /></>;
+function Marks({ cv, tab, t0, t1 }: { cv: HTMLCanvasElement | null; tab: number; t0: number; t1: number }) {
   if (!cv || !(t1 > t0) || !marks.value.some(m => m.tab === tab)) return null;
   const { top, bot, list } = place(cv, tab, t0, t1);
   return (

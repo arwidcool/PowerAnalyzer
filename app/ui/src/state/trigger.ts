@@ -46,6 +46,10 @@ export function setTrig(p: Partial<TrigSet>) {
 export const trigState = signal<'off' | 'armed' | 'catching'>('off');
 export const trigCount = signal(0);
 export const trigLast = signal<Date | null>(null);
+/** What fired last: "D3 rise". */
+export const trigWhy = signal('');
+/** Pulses this app sent out of the trigger socket. */
+export const pulsesOut = signal<{ n: number; last: Date | null }>({ n: 0, last: null });
 
 const edges = new EdgeWatch();
 let holdUntil = -Infinity, armedAt = 0, lastTab = 0;
@@ -59,8 +63,11 @@ function faulted() {
   disarm(); showToast(trips.peek().length ? 'Trigger refused: clear the fault first.' : faultWhy(), 5000, { kind: 'error' });
   return true;
 }
+/** Run before the trigger waits: what its source needs (state/logic.ts). */
+export const beforeArm: (() => void)[] = [];
 export function arm() {
   if (!link.value || faulted()) return;
+  beforeArm.forEach(f => f());
   edges.reset(); holdUntil = -Infinity; armedAt = nowS(); pending = null;
   trigState.value = 'armed';
 }
@@ -108,7 +115,7 @@ effect(() => core({ k: 'watch', line: trig.value.src === 'D' && trig.value.kind 
 
 /** One pulse out of the trigger port. The unit needs the port set to Out. */
 export async function sendPulse() {
-  try { await link.value?.scpi('*TRG'); } catch (e) { showToast(`No pulse: ${(e as Error).message}`, 5000, { kind: 'error' }); }
+  try { const l = link.value; if (!l) return; await l.scpi('*TRG'); pulsesOut.value = { n: pulsesOut.peek().n + 1, last: new Date() }; } catch (e) { showToast(`No pulse: ${(e as Error).message}`, 5000, { kind: 'error' }); }
 }
 
 /** The capture's raw bytes as a recording file in the recordings folder. */
@@ -183,7 +190,8 @@ export async function trigTick() {
   const hh = (x: number) => String(x).padStart(2, '0');
   const cap = await captureOf(`trig-${hh(d.getHours())}${hh(d.getMinutes())}${hh(d.getSeconds())}${p.forced ? '-auto' : ''}`, header, parts, at);
   trigCount.value++; trigLast.value = d;
-  const why = s.src === 'X' ? 'port' : `${s.src === 'D' ? `D${s.line}` : s.src} ${s.kind === 'edge' ? s.edge : KIND_WORD[s.kind]}`;
+  const why = s.src === 'X' ? 'Trigger in' : `${s.src === 'D' ? `D${s.line}` : s.src} ${s.kind === 'edge' ? s.edge : KIND_WORD[s.kind]}`;
+  trigWhy.value = p.forced ? 'Auto' : why;
   addEvent(p.forced ? 'Trigger, auto' : `Trigger ${why}`, false, p.tt, 'trigger');
   addHit(cap, { at: d, t: p.tt, t0: p.t0, t1: p.t1, why: p.forced ? 'Auto' : why, forced: p.forced, start: at }, fig);
   if (picked.peek() !== null) return; // an older one is looked at: the new one only joins the list

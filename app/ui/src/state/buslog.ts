@@ -11,6 +11,7 @@ import { dec, port } from './logic';
 import { capOf, capSource } from './logicrun';
 import { PROTOS, decCode, decFault, decMask, tooFast, type DecSet, type Proto } from './logicmath';
 import { LiveMsgs, messages, type BusMsg } from './busmsg';
+import { readAs } from './logicview';
 
 const LINES_MAX = 20_000, ITEMS_MAX = 200_000, EVERY = 500, OVER = 0.03;
 export interface BusLog { msgs: BusMsg[]; /** Said beside the list. */ notes: string[]; part: number | null }
@@ -53,15 +54,15 @@ async function look(proto: Proto, alive: () => boolean) {
 }
 effect(() => {
   const l = link.value, p = port.value, listen = p?.on ? p.listen : 'OFF';
-  void dec.value;
+  const as = listen === 'OFF' ? null : readAs(dec.value, listen);
   if (l && l.id !== of) { of = l.id; clear(); start = 0; }
-  if (!l || listen === 'OFF') return;
+  if (!l || !as) return;
   let on = true, timer = 0;
   const bye = useLab();
-  if (bus !== listen) start = end;
+  if (bus !== as) start = end;
   // One look at a time, also over a change of the settings.
   const go = async () => {
-    turn = turn.then(async () => { if (on) try { await look(listen, () => on); } catch (e) { busLive.value = { ...busLive.peek(), notes: [(e as Error).message] }; } });
+    turn = turn.then(async () => { if (on) try { await look(as, () => on); } catch (e) { busLive.value = { ...busLive.peek(), notes: [(e as Error).message] }; } });
     await turn;
     if (on) timer = window.setTimeout(() => void go(), EVERY);
   };

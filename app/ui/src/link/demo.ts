@@ -3,7 +3,7 @@
 // real PAS1 layout and the real code scale (pa-dsp convert.rs nominal chain), ranges switch at 400 uA and 40 mA
 // like the unit. With a battery and a sequence
 // that really run. It has the commands of the firmware, its words and its refusals, and no more. ?fw=old answers like the first
-// firmware: -113 to the new commands. ?fw=full adds what no firmware has yet. ?driver=2: another page drives, this one may only ask. ?driver=raw: another client
+// firmware: -113 to the new commands. ?fw=full adds what no firmware has yet. ?nowire: nothing on the logic port. ?driver=2: another page drives, this one may only ask. ?driver=raw: another client
 // drives, settings still pass, as on port 5025. ?gaps: samples lost, skipped and not measured in turn.
 import type { Link } from './types';
 import { encodeFrame, F_CORR, F_ON } from './pas1.ts';
@@ -117,7 +117,7 @@ export function demoLink(q = typeof location !== 'undefined' ? location.search :
   const cal = { state: 0, item: 'none', point: 0, micro: 0, unsaved: false, ready: 0 };
   const sq = { steps: [] as SeqStep[], rep: 1, on: false, step: 0, run: 1, t: 0, total: 0, from: 0, v: 0, a: 0 };
   let clipped = false, zeroTill = 0;
-  const logic = new DemoLogic((code, msg) => new ScpiError(code, msg));
+  const logic = new DemoLogic((code, msg) => new ScpiError(code, msg), /[?&]nowire\b/.test(q));
   if (fault) logic.reset();
 
   /** The set voltage with the battery or the sequence in charge. */

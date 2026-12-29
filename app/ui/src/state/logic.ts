@@ -9,6 +9,8 @@ import { readTimed } from './busownmath';
 import { viewOnly } from './viewonly';
 import { showToast } from './ui';
 import { pinLevels } from './pins';
+import { groupFor, groupOf, readAs } from './logicview';
+import { beforeArm, trig } from './trigger';
 import { MAX_BYTES, READ_MAX, TIMED_MAX, PROTO_MASK, cmd, parseHex, fromHex, readDec, readScan, readSend, readUart, spaced, type DecSet, type Proto, type SendSet, type Short } from './logicmath';
 
 const automated = typeof location !== 'undefined' && /[?&]e2e\b/.test(location.search);
@@ -60,8 +62,8 @@ export const whyPort = (cap: 'DIGIO' | 'DIGBUS' | 'DIGLIST') => why(cap) ?? (vie
 /** Lines the mode or the listening uses, and what for. */
 export const busy = computed(() => { const p = port.value; return !p ? 0 : (p.mode === 'OFF' ? 0 : PROTO_MASK[p.mode]) | (p.listen === 'OFF' ? 0 : PROTO_MASK[p.listen]); });
 
-let reading: Promise<void> | null = null;
-export function readPort(): Promise<void> { return (reading ??= readPort1().finally(() => { reading = null; })); }
+let asking: Promise<void> | null = null;
+export function readPort(): Promise<void> { return (asking ??= readPort1().finally(() => { asking = null; })); }
 async function readPort1() {
   const l = link.peek(), c = caps.peek();
   if (!l || !c.has('DIGIO')) { port.value = null; return; }
@@ -76,8 +78,8 @@ async function readPort1() {
   const o = port.peek();
   if (!o || (Object.keys(p) as (keyof Port)[]).some(k => p[k] !== o[k])) port.value = p;
   const t = nowS();
-  if (snaps.of !== l.id) { snaps.of = l.id; snaps.t = []; snaps.v = []; }
-  if (p.listen !== 'OFF' || !p.on) return;
+  if (snaps.of !== l.id) { pulsed.length = 0; snaps.of = l.id; snaps.t = []; snaps.v = []; }
+  if (!p.on) return;
   snaps.t.push(t); snaps.v.push(p.level);
   if (snaps.t.length > 6000) { snaps.t.splice(0, 1000); snaps.v.splice(0, 1000); }
 }
@@ -99,7 +101,7 @@ export async function put(...lines: string[]): Promise<boolean> {
   const l = link.peek(); if (!l) return false;
   let ok = true;
   try { for (const x of lines) await l.scpi(x); } catch (e) { ok = false; showToast((e as Error).message, 5000, { kind: 'error' }); }
-  await reading; await readPort();
+  await asking; await readPort();
   return ok;
 }
 export const setPort = (on: boolean) => put(`DIG:ENAB ${on ? 'ON' : 'OFF'}`);
@@ -107,8 +109,37 @@ export const setPort = (on: boolean) => put(`DIG:ENAB ${on ? 'ON' : 'OFF'}`);
 export const makeOutput = (i: number) => { const p = port.peek(); return p ? put(`DIG:OUTP ${1 << i},${p.level & 1 << i}`, `DIG:DIR ${p.dir | 1 << i}`) : Promise.resolve(false); };
 export const makeInput = (i: number) => { const p = port.peek(); return p ? put(`DIG:DIR ${p.dir & ~(1 << i)}`) : Promise.resolve(false); };
 export const drive = (i: number, high: boolean) => put(`DIG:OUTP ${1 << i},${high ? 1 << i : 0}`);
-export const pulse = (i: number) => put(`DIG:PULS ${i},${pulseUs.peek()}`);
+/** Pulses given on an output, for the lines: too short for the readings by command. When they were asked for. */
+export const pulsed: { t: number; pin: number; us: number }[] = [];
+export async function pulse(i: number) {
+  const t = nowS(), us = pulseUs.peek();
+  if (await put(`DIG:PULS ${i},${us}`)) { pulsed.push({ t, pin: i, us }); if (pulsed.length > 500) pulsed.shift(); }
+}
 export const listenTo = (m: Mode) => put(`DIG:LIST ${m}`);
+
+/* ---------- reading a bus ---------- */
+/** The bus read now, or null. */
+export const reading = computed<Proto | null>(() => { const p = port.value; return p?.on && p.listen !== 'OFF' ? readAs(dec.value, p.listen) : null; });
+/** Samples the lines of the bus set. The port goes on with it. */
+export async function startRead(): Promise<boolean> {
+  const g = groupFor(dec.peek());
+  if (!g) { showToast(APART, 5000, { kind: 'error' }); return false; }
+  return put(...(port.peek()?.on ? [] : ['DIG:ENAB ON']), `DIG:LIST ${g}`);
+}
+export const APART = 'The unit samples D0 to D3, D4 and D5, or D6 and D7. Choose pins of one group.';
+export const stopRead = () => listenTo('OFF');
+/** Another bus or other pins. What is read now follows. */
+export async function setBus(p: Partial<DecSet>) {
+  const on = reading.peek() !== null; setDec(p);
+  const g = groupFor(dec.peek());
+  if (on && g && port.peek()?.listen !== g && !whyPort('DIGLIST')) await listenTo(g);
+}
+/** Samples one line, as the bus it belongs to. */
+export async function readLine(i: number) { const g = groupOf(i); if (readAs(dec.peek(), g) === g) setDec({ proto: g }); await put(...(port.peek()?.on ? [] : ['DIG:ENAB ON']), `DIG:LIST ${g}`); }
+/** Whether a line is in the stream. Null: not known. */
+export const lineRead = (i: number) => { const p = port.value; return p ? p.on && p.listen !== 'OFF' && !!(PROTO_MASK[p.listen] >> i & 1) : null; };
+// Arming on a logic line reads it, when no bus is read or driven.
+beforeArm.push(() => { const s = trig.peek(), p = port.peek(); if (s.src === 'D' && !whyPort('DIGLIST') && (!p || (p.listen === 'OFF' && p.mode === 'OFF'))) void readLine(s.line); });
 
 /* ---------- transfers ---------- */
 export const confOf = (b: Proto, s: SendSet = snd.peek()) => (b === 'UART' ? cmd.uartConf(s.uart) : b === 'I2C' ? cmd.i2cConf(s.i2c.hz) : cmd.spiConf(s.spi));

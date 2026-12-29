@@ -16,7 +16,7 @@ import { VoltBlocks, HideMark, SetBtn, MeanRow } from './VoltBar';
 import { LivePause } from './LiveView';
 import { leftTab, LEFT_TABS, type LeftTab, showToast } from '@/state/ui';
 import { trig, setTrig, trigState, arm, disarm, type TrigSrc } from '@/state/trigger';
-import { PortEdge, PortPanel, PortSrc } from './TrigPort';
+import { PortEdge, PortPanel } from './TrigPort';
 import { port, usePort } from '@/state/logic';
 import { timeText, wallOf } from '@/state/clock';
 import { markEdit, marksOf, removeMark, type Mark } from '@/state/marks';
@@ -25,7 +25,7 @@ import { captureLines, type LogLine } from './LogPanel';
 import { MarkText } from './MarkLayer';
 import { clockText } from '@/state/clocktext';
 import { pinLabel, pinLevels, pinNames } from '@/state/pins';
-import { LINES, lineHint, trigWords } from './Trigger';
+import { Source, SourceHint, TrigCard, trigWords } from './Trigger';
 import { Sel } from './LogicParts';
 import { runCommand, titleOf, hotkeyParen } from './commands';
 import { win } from '@/state/view';
@@ -284,25 +284,23 @@ export function StatsTab({ stats, winLabel }: { stats: Stats; winLabel: string }
 
 const UNIT: Record<TrigSrc, [string, number, number]> = { I: ['mA', 1e3, 2], V: ['V', 1, 3], P: ['mW', 1e3, 2], D: ['', 1, 0], X: ['', 1, 0] };
 export function TrigTab() {
-  const s = trig.value, [u, k, d] = UNIT[s.src], st = trigState.value, lv = pinLevels.value;
+  const s = trig.value, [u, k, d] = UNIT[s.src], lv = pinLevels.value;
   usePort();
   return (
     <>
-      <div class="sec"><h3>Trigger<span class="r"><span class="pill sm" style="margin-right:8px"><i class={st === 'off' ? 'off' : 'warn'}></i>{st === 'off' ? 'Off' : st === 'armed' ? 'Armed' : 'Catching'}</span>
-        {st === 'off' ? <button class="btn2 xs" disabled={!link.value} onClick={arm}>Arm</button> : <button class="btn2 xs" onClick={disarm}>Stop</button>}</span></h3>
-        <div class="frow"><span>Source</span><div class="seg sm">
-          {(['I', 'V', 'P'] as TrigSrc[]).map(v => <button key={v} class={s.src === v ? 'on' : ''} onClick={() => setTrig({ src: v })}>{v}</button>)}
-          <button style="flex:1.7" class={s.src === 'D' ? 'on' : ''} disabled={!!why('DIGLIST')} title={why('DIGLIST')} onClick={() => setTrig({ src: 'D' })}>Logic</button><PortSrc /></div></div>
+      <div class="sec"><h3>Trigger</h3>
+        <TrigCard />
+        <Source />
+        <SourceHint />
         {s.src === 'X' ? <PortEdge /> : <>
         {s.kind !== 'edge' ? <div class="hint">{trigWords()}</div> : <div class="frow"><span>Edge</span><div class="seg sm">
           {([['rise', 'Rise'], ['fall', 'Fall'], ['both', 'Both']] as const).map(([v, l]) => <button key={v} class={s.edge === v ? 'on' : ''} onClick={() => setTrig({ edge: v })}>{l}</button>)}</div></div>}
-        {s.src === 'D' ? <div class="frow"><span>Line</span><Sel v={s.line} label="Line" opts={LINES} set={v => setTrig({ line: v })} /></div> : <div class="frow"><span>Level</span><Num value={s.level} scale={k} unit={u} digits={digitsOf(s.level * k, d)} onSet={v => setTrig({ level: v })} /></div>}
+        {s.src !== 'D' && <div class="frow"><span>Level</span><Num value={s.level} scale={k} unit={u} digits={digitsOf(s.level * k, d)} onSet={v => setTrig({ level: v })} /></div>}
         </>}
-        {lineHint() && <div class="hint warn">{lineHint()}</div>}
         <div class="frow"><span>Before trigger</span><Num value={s.pre} scale={100} unit="%" digits={0} onSet={v => setTrig({ pre: Math.min(1, Math.max(0, v)) })} /></div>
       </div>
       <div class="sec tight"><h3>Logic lines<span class="r" style="color:var(--muted)">{why('DIGIO') ?? (port.value && !port.value.on ? 'Port off' : '')}</span></h3>
-        <div class="lchips">{pinNames.value.map((_, i) => <span key={i} class={`lchip ${lv?.[i] ? '' : 'off'}`} title={why('DIGIO') ?? (lv ? lv[i] ? 'High' : 'Low' : undefined)}><i></i>{pinLabel(i)}</span>)}</div></div>
+        <div class="lchips">{pinNames.value.map((_, i) => <button key={i} class={`lchip ${lv?.[i] ? '' : 'off'} ${s.src === 'D' && s.line === i ? 'on' : ''}`} disabled={!!why('DIGLIST')} title={why('DIGLIST') ?? `Trigger on D${i}`} onClick={() => setTrig({ src: 'D', line: i })}><i></i><span>{pinLabel(i)}</span><u>{lv ? lv[i] ? 'High' : 'Low' : '-'}</u></button>)}</div></div>
     </>
   );
 }
