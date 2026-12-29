@@ -1925,6 +1925,8 @@ PA_COLD_SEC void frame()
         w = s_page == pStats ? 188 : s_liveW;
         h = s_page == pStats ? 84 : 27;
         break;
+    case aCharge:
+    case aEnergy: x = a == aCharge ? 4 : 196; y = 204; w = 188; h = 82; break;
     case aSide:
         if (s_ed.k != Ed::Cur) {
             x = 388;
@@ -1934,8 +1936,6 @@ PA_COLD_SEC void frame()
             break;
         }
         [[fallthrough]];
-    case aCharge:
-    case aEnergy: x = a == aCharge ? 4 : 196; y = 204; w = 188; h = 82; break;
     case aPlot:
     case aList: y = 28; w = s_page == pLog ? 374 : 380; h = 258; break;
     default: x = 2 + s_foc.i * 96; y = 290; w = 92; h = 28; break;

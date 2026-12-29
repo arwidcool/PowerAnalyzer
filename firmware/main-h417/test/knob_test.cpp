@@ -291,7 +291,7 @@ static void tasks() {
 struct Pic { const char *name; void (*f)(); };
 static void look(uint8_t l) { core.st.set.look = l; core.push(); }
 static const Pic kPics[] = {
-  {"34-home-energy", [] { core.output(true); ticks(60); to(aEnergy); }}, {"35-stats-charge", [] { core.output(true); ticks(60); page(pStats); for (int i = 0; i < 6 && !to(aCharge); i++) { to(aSide, 1); push(); } }},
+  {"36-cursor-frame", [] { core.output(true); ticks(120); page(pGraph); to(aSide, 2); push(); }}, {"34-home-energy", [] { core.output(true); ticks(60); to(aEnergy); }}, {"35-stats-charge", [] { core.output(true); ticks(60); page(pStats); for (int i = 0; i < 6 && !to(aCharge); i++) { to(aSide, 1); push(); } }},
   {"01-home-frame", [] { core.output(true); ticks(20); }}, {"02-home-edit", [] { core.output(true); ticks(20); push(); click(3); }}, {"03-home-set-finer", [] { core.output(true); ticks(20); push(); click(3); push(); }},
   {"04-output-question", [] { to(aBar); push(); click(1); }}, {"05-trip", [] { core.trip = FAULT_ILIM_TRIP; ticks(20); }}, {"06-graph-span", [] { core.output(true); ticks(120); page(pGraph); to(aPlot); push(); }},
   {"07-graph-cursor", [] { core.output(true); ticks(120); page(pGraph); to(aSide, 2); push(); click(2); }}, {"08-source-row", [] { page(pSource); to(aRow, 2); }}, {"09-source-edit", [] { page(pSource); to(aRow, 2); push(); click(1); }},
