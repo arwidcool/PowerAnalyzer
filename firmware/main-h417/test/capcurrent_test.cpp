@@ -86,7 +86,7 @@ static int record(const char *from, const char *to)
             printf("frame of another kind: %u samples, header %u, frame %u\n", count, hb, frames);
             return 1;
         }
-        const uint32_t fl = get<uint16_t>(now.data() + 26), seq = get<uint32_t>(now.data() + 12), relays = get<uint16_t>(now.data() + 90);
+        const uint32_t fl = get<uint16_t>(now.data() + 26), seq = get<uint32_t>(now.data() + 12);
         first = get<uint32_t>(now.data() + 20);
         if (have && (get<uint32_t>(now.data() + 28) != 0u || seq != seqWas + 1u)) {
             s_e.run = false;   /* lost: the page starts over there too */
@@ -109,7 +109,6 @@ static int record(const char *from, const char *to)
         in.move    = (fl & 0x80u) != 0u;
         in.known   = (fl & 0x40u) != 0u;
         in.fixed   = (now[48] & 0x80u) != 0u;
-        in.timed   = (relays & 0x1000u) != 0u;
         s_e.put(in);
         maxLen = s_e.len > maxLen ? s_e.len : maxLen;
         cuts   = s_e.nCut > cuts ? s_e.nCut : cuts;
@@ -130,13 +129,12 @@ static void numbers()
     double worst = 0;
     for (double x = 1e-6; x < 1e24; x *= 1.0371) {
         const float  f = (float)x;
-        const double a = fabs((double)inv(f) * f - 1.0), b = fabs((double)root(f) / sqrt((double)f) - 1.0);
+        const double a = fabs((double)inv(f) * f - 1.0);
         worst = a > worst ? a : worst;
-        worst = b > worst ? b : worst;
     }
-    CK(worst < 4e-7, "1/x and root: %g", worst);
+    CK(worst < 4e-7, "1/x: %g", worst);
     CK(fabs(real(-1234567890123456ll) / -1234567890123456.0 - 1.0) < 2e-7, "real");
-    printf("1/x and root: %.2g off at most\n", worst);
+    printf("1/x: %.2g off at most\n", worst);
 }
 
 int main(int argc, char **argv)

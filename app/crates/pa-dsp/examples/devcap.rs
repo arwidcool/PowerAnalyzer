@@ -1,5 +1,6 @@
 //! The unit's list against the page's own steps, every point: devcap <raw.bin> <with list.bin> [show N]
 //! Points far from a change of range, 5.2 ms behind and 2.8 ms ahead, are also counted alone: no line reaches so far.
+//! LEFT=1: with nothing connected all that is left is error. Highest and lowest single point of both where one of them took something off, and how many lie over.
 //! The second file: test/capcurrent_test.exe <raw.bin> <with list.bin>.
 use pa_dsp::{Pairer, Point};
 use pa_proto::Decoder;
@@ -40,6 +41,11 @@ fn main() {
     let mut worst: Vec<(f64, Point, f64, f64, i64)> = vec![];
     let (mut last_range, mut change) = (9u8, i64::MIN / 2);
     let mut by = [(0.0f64, 0u64); 3];
+    // Page and unit: highest, lowest, how many over the limits. By range.
+    let left = std::env::var("LEFT").is_ok();
+    let over_at = [[2e-6, 5e-6, 10e-6, 30e-6], [100e-6, 150e-6, 250e-6, 1000e-6], [5e-3, 7e-3, 10e-3, 20e-3]];
+    let mut rest = [[([(0.0f64, 0u64); 2], [0u64; 4]); 2]; 3];
+    let mut rest_n = [0u64; 3];
     // Those that wait for a change ahead: time, range, difference, value measured.
     let mut wait: std::collections::VecDeque<(u64, usize, f64, f64)> = Default::default();
     let (mut far, mut far_n, mut far_by) = ([[0u64; 4]; 3], [0u64; 3], [(0.0f64, 0u64, 0.0f64); 3]);
@@ -75,6 +81,15 @@ fn main() {
             if !w.ok {
                 continue;
             }
+            if left && (w.amps != r.amps || d.amps != r.amps) && w.volts > 0.0 {
+                let g = w.range.min(2) as usize;
+                rest_n[g] += 1;
+                for (e, x) in rest[g].iter_mut().zip([w.amps, d.amps]) {
+                    if x > e.0[0].0 { e.0[0] = (x, w.t); }
+                    if x < e.0[1].0 { e.0[1] = (x, w.t); }
+                    for (n, l) in e.1.iter_mut().zip(over_at[g]) { *n += (x.abs() > l) as u64; }
+                }
+            }
             taken[0] += (w.amps != r.amps) as u64;
             taken[1] += (d.amps != r.amps) as u64;
             let x = (w.amps - d.amps).abs();
@@ -108,6 +123,13 @@ fn main() {
     for g in 0..3 {
         println!("  {}: largest {:.4} uA at {:.6} s. Points over 0.5, 1, 4, 16 codes: {:?}", ["LOW", "MID", "HIGH"][g], by[g].0 * 1e6, by[g].1 as f64 * 2.5e-6, over[g]);
         println!("       far from a change: {} points, largest {:.4} uA at {:.6} s, measured {:.1} uA there. Over 0.5, 1, 4, 16 codes: {:?}", far_n[g], far_by[g].0 * 1e6, far_by[g].1 as f64 * 2.5e-6, far_by[g].2 * 1e6, far[g]);
+    }
+    if left {
+        for g in (0..3).filter(|&g| rest_n[g] > 0) {
+            for (who, e) in ["page", "unit"].iter().zip(&rest[g]) {
+                println!("  left {} {who}: {:9.1} uA at {:.6} s, {:9.1} at {:.6} s; of {} points over {:?} uA: {:?}", ["LOW ", "MID ", "HIGH"][g], e.0[0].0 * 1e6, e.0[0].1 as f64 * 2.5e-6, e.0[1].0 * 1e6, e.0[1].1 as f64 * 2.5e-6, rest_n[g], over_at[g].map(|x| (x * 1e6) as u32), e.1);
+            }
+        }
     }
     worst.sort_by(|a, b| (b.0 / code[b.1.range.min(2) as usize]).total_cmp(&(a.0 / code[a.1.range.min(2) as usize])));
     for (x, w, d, r, c) in worst.iter().take(show) {
