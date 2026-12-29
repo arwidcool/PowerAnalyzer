@@ -1326,7 +1326,7 @@ PA_COLD void version(char out[8])
 PA_COLD void keyTest(uint8_t kind, uint8_t id, int8_t val) { push(kind, id, val); }
 
 PA_COLD_DATA const Console::Cmd cmds[] = {
-    {"panel", "panel [led|bl|rtc|theme|bright|vol|fan|sound|update|loop|raw]: front panel", cmdPanel},
+    {"panel", "panel [led|bl|rtc|theme|bright|vol|fan|sound|update|loop|raw]", cmdPanel},
 };
 const uint8_t kCmdCount = (uint8_t)(sizeof(cmds) / sizeof(cmds[0]));
 

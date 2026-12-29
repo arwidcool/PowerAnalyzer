@@ -496,13 +496,13 @@ int32_t Setpoints::outUv(uint32_t code)
     return Cal::outUvOf(code, (int32_t)Fix::mulDiv<1000000u, CFG_CV_GAIN_PPM, CFG_VREF_UV>(uv - CFG_CV_OFFSET_UV));
 }
 
-PA_COLD uint16_t Setpoints::codeUpMv(uint32_t mv)   /* a voltage asked for, a step prepared: never in an interrupt */
+uint16_t Setpoints::codeUpUv(uint32_t uv)   /* a battery every ms, a voltage asked for, a step prepared: never in an interrupt */
 {
-    if (mv == 0u) {
+    if (uv == 0u) {
         return 0u;
     }
     constexpr int32_t kCodeUv = (int32_t)((uint64_t)CFG_VREF_UV * 1000000u / CFG_CV_GAIN_PPM >> CFG_DAC8551_BITS);
-    return (uint16_t)CalMath::codeUp(outUv, (int32_t)(mv * 1000u) + CFG_VSET_UP_UV, codeForMv(mv), kCodeUv, 65535u);
+    return (uint16_t)CalMath::codeUp(outUv, (int32_t)uv + CFG_VSET_UP_UV, codeForUv(uv), kCodeUv, 65535u);
 }
 
 uint16_t Setpoints::codeForMv(uint32_t mv, bool cal) { return lawCode(mv * 1000u, cal); }
@@ -684,6 +684,7 @@ void Setpoints::liftStop()
 
 void Setpoints::vsetTrim(int32_t codes)
 {
+    Lock l;   /* a sequence moves the set voltage from its interrupt */
     s_trim = codes;
     applyTarget();
 }

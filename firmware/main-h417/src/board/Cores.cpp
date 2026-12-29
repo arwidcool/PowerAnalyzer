@@ -66,6 +66,6 @@ PA_COLD Ladder::Status Cores::verify(char *detail, size_t n)
 }
 
 PA_COLD_DATA const Console::Cmd Cores::cmds[] = {
-    {"cores", "both cores: clocks, display core state, beat", cmdCores},
+    {"cores", "both cores", cmdCores},
 };
 const uint8_t Cores::kCmdCount = (uint8_t)(sizeof(Cores::cmds) / sizeof(Cores::cmds[0]));

@@ -384,9 +384,9 @@ void Protect::task()
 }
 
 PA_COLD_DATA const Console::Cmd Protect::cmds[] = {
-    {"fold", "fold [0|1]: short guard, trips K1 and EN_COS", cmdFold},
-    {"power", "power [W]: LDO power limit, lowers the current limit", cmdPower},
-    {"atlimit", "atlimit [hold|fold|off] [ms]: what the output does at the current limit", LimitMode::cmd},
-    {"supply", "supply: 24 V input and the supply-drop fault", cmdSupply},
+    {"fold", "fold [0|1]: short guard", cmdFold},
+    {"power", "power [W]: LDO power limit", cmdPower},
+    {"atlimit", "atlimit [hold|fold|off] [ms]: at the current limit", LimitMode::cmd},
+    {"supply", "supply: 24 V input", cmdSupply},
 };
 const uint8_t Protect::kCmdCount = (uint8_t)(sizeof(Protect::cmds) / sizeof(Protect::cmds[0]));

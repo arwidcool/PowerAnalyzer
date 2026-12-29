@@ -349,7 +349,9 @@ void Sense::task()
 {
     const uint32_t goal = Setpoints::goalMv();
     if (goal < CFG_VTRIM_MIN_MV || !SourceEnable::cosOn() || !Cal::tapKnown()) {
-        setTrim(0);
+        /* a battery or a sequence moves it: no nudge, but the drift learned so far [V] 12-29, 2.7 mV at 10 V */
+        const int32_t at = goal == 0u && Setpoints::modeOn() ? Setpoints::outUv(Setpoints::vsetUserCode()) / 1000 : 0;
+        setTrim(at >= (int32_t)CFG_VTRIM_MIN_MV ? keptCodes((uint32_t)at) : 0);
         Ads1115::streamStop();                           /* nothing to correct: leave the ADS to the scans */
         s_remote = false;
         s_goalMv = goal;

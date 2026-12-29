@@ -2055,7 +2055,7 @@ PA_COLD void cmdUsb(uint8_t argc, char **argv)
 }
 
 PA_COLD_DATA const char kName[] = "usb";
-PA_COLD_DATA const char kHelp[] = "usb [2|3]: link, speed, bytes, errors; go to USB 2.0 or 3.0";
+PA_COLD_DATA const char kHelp[] = "usb [2|3]: link, USB 2.0 or 3.0";
 
 }  // namespace
 

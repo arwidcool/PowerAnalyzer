@@ -225,6 +225,7 @@ void task()
     UsbPd::task(); lap("UsbPd");   /* S15-PD */
     Usb::task(); lap("Usb");   /* S16: USB 3.0 stream and command channel */
     ScpiBoard::task(); lap("ScpiBoard");   /* output sequence and MEAS */
+    Acq::task(); lap("Acq2");   /* once more before the network: with one a pass the reader was over 10.2 ms behind, fault 41 [V] 12-29 */
     Eth::task(); lap("Eth");         /* frames, TCP, SCPI, stream */
     const uint32_t us = s_lap - s_pass;
     if (us > s_worst) {

@@ -539,7 +539,7 @@ uint32_t ageMs(uint8_t ch)
 }
 
 PA_COLD_DATA const Console::Cmd cmds[] = {
-    {"ads", "ads: ADS1115 AIN0-AIN3, OUT+ and SENSE+ from the taps", cmdAds},
+    {"ads", "ads: ADS1115 AIN0-AIN3", cmdAds},
 };
 const uint8_t kCmdCount = (uint8_t)(sizeof(cmds) / sizeof(cmds[0]));
 

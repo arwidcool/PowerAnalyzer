@@ -3273,8 +3273,15 @@ PA_COLD_SEC void graph1()
             const int wv = width(v.v.s, z23), wu = width(v.u, z23), r = X0 - 3;
             const int y = Y0 - 12 + i * (Y1 - Y0) / 6;
             if (wide) {
+                const int wu19 = width(v.u, z19);
+                if (width(v.v.s, z19) + wu19 + 3 > r - 5) {   /* "-67.023 mW": the unit under it, clear of the title and of the line below */
+                    const int y2 = y + (i == 0u ? 10 : i == 6u ? -12 : 0);
+                    putR(r, y2 - 8, v.v.s, z19, kMuted);
+                    putR(r, y2 + 12, v.u, z19, kMuted);
+                    continue;
+                }
                 putR(r, y + 2, v.u, z19, kMuted);
-                putR(r - width(v.u, z19) - 3, y + 2, v.v.s, z19, kMuted);
+                putR(r - wu19 - 3, y + 2, v.v.s, z19, kMuted);
                 continue;
             }
             if (wv + wu > 68) {   /* "667 mW": a narrow gap, or it leaves the screen */

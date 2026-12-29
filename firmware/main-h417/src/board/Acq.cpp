@@ -2521,7 +2521,7 @@ void rangeChanged()
 
 PA_COLD_DATA const Console::Cmd cmds[] = {
     {"acq", "acq start|stop|status|stats|noise <ms>: TPC51701 stream", cmdAcq},
-    {"log", "log <n> | trip: the last n samples, or the 18 ms before the last guard trip", cmdLog},
+    {"log", "log <n> | trip: samples, or those before a guard trip", cmdLog},
 };
 const uint8_t kCmdCount = (uint8_t)(sizeof(cmds) / sizeof(cmds[0]));
 

@@ -427,7 +427,7 @@ PA_COLD void cmdZs(uint8_t, char **)
 }  // namespace
 
 PA_COLD_DATA const Console::Cmd cmds[] = {
-    {"zsweep", "zsweep: zero of LOW over the voltage range, relay open", cmdZs},
+    {"zsweep", "zsweep: zero of LOW", cmdZs},
 };
 const uint8_t kCmdCount = sizeof(cmds) / sizeof(cmds[0]);
 

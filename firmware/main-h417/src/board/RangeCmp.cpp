@@ -1876,6 +1876,6 @@ PA_COLD Ladder::Status RangeCmp::verify(char *detail, size_t n)
 PA_COLD_DATA const Console::Cmd RangeCmp::cmds[] = {
     {"cmp", "cmp [clear]: comparator levels and edge log", cmdCmp},
     {"hold", "hold [on|off]: range chatter hold", cmdHold},
-    {"sweep", "sweep <from V> <to V> [us/code] | stop: VSET code sweep", cmdSweep},
+    {"sweep", "sweep <from V> <to V> [us/code] | stop", cmdSweep},
 };
 const uint8_t RangeCmp::kCmdCount = (uint8_t)(sizeof(RangeCmp::cmds) / sizeof(RangeCmp::cmds[0]));

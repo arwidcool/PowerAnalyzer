@@ -151,7 +151,7 @@ void task()
 }
 
 PA_COLD_DATA const Console::Cmd cmds[] = {
-    {"disturb", "disturbed state: 6.8 kHz on every ADC pin", cmdDisturb},
+    {"disturb", "disturbed state", cmdDisturb},
 };
 const uint8_t kCmdCount = sizeof(cmds) / sizeof(cmds[0]);
 

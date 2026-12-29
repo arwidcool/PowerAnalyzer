@@ -357,7 +357,7 @@ uint32_t transfers() { return s_transfers; }
 uint32_t errors() { return s_errors; }
 
 PA_COLD_DATA const Console::Cmd cmds[] = {
-    {"i2c", "I2C4 bus: state, then ACK from 0x48 and 0x50", cmdI2c},
+    {"i2c", "I2C4 bus", cmdI2c},
 };
 const uint8_t kCmdCount = (uint8_t)(sizeof(cmds) / sizeof(cmds[0]));
 

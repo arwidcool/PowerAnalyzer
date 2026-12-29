@@ -358,7 +358,7 @@ PA_COLD void cmdLcd(uint8_t argc, char **argv)
         }
         posted = post(Mbox::kReqBl, (uint8_t)v, nullptr, false);
     } else if (sub[0] != '\0') {
-        Debug::printf("  usage: lcd [init|list|screen <name>|play <clip> [once]|bl <0-100>|te]\r\n");
+        Debug::printf("  usage: lcd [init|list|screen <name>|play <clip>|bl <0-100>|te]\r\n");
         return;
     } else {
         char screen[sizeof(d.screen)];
@@ -491,7 +491,7 @@ void task()
 }
 
 PA_COLD_DATA const Console::Cmd cmds[] = {
-    {"lcd", "display: lcd [init|list|screen <name>|play <clip> [once]|bl <0-100>|te]", cmdLcd},
+    {"lcd", "display: lcd [init|list|screen <name>|play <clip>|bl <0-100>|te]", cmdLcd},
     {"shot", "frame to the PC: shot [net|stop]", cmdShot},
     {"fonts", "SD card and FONTS.BIN state", cmdFonts},
 };

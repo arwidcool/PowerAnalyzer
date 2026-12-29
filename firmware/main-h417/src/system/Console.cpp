@@ -132,7 +132,7 @@ PA_COLD_DATA const Cmd kBuiltins[] = {
     { "check",  "re-run verify() on all rungs, or one",   cmdCheck  },
     { "faults", "live faults, counters, log",             cmdFaults },
     { "clear",  "clear live faults and log (not counts)", cmdClear  },
-    { "retain", "retained block: boot count, last run",   cmdRetain },
+    { "retain", "boot count, last run",   cmdRetain },
     { "reboot", "reset the MCU",                          cmdReboot },
     { "update", "reset into the USB update loader",       cmdUpdate },
     { "ver",    "build id and uid",                       cmdVer    },

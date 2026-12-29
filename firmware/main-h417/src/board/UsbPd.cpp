@@ -794,7 +794,7 @@ PA_COLD void cmdPd(uint8_t argc, char **argv)
     Debug::printf("  refresh %lu failed %lu, no answer %lu, unexpected %lu, busy Rp %lu, silent %lu, asked %lu\r\n",
                   (unsigned long)n.refresh, (unsigned long)n.refreshFail, (unsigned long)n.timeouts, (unsigned long)n.odd,
                   (unsigned long)n.txNg, (unsigned long)n.silent, (unsigned long)n.getCap);
-    Debug::printf("  soft reset in %lu out %lu, hard in %lu out %lu, cable %lu, restarted under a contract %lu, panel %s, no %lu\r\n", (unsigned long)n.softIn, (unsigned long)n.softOut,
+    Debug::printf("  soft reset in %lu out %lu, hard in %lu out %lu, cable %lu, contract restarts %lu, panel %s, no %lu\r\n", (unsigned long)n.softIn, (unsigned long)n.softOut,
                   (unsigned long)n.hardIn, (unsigned long)n.hardOut, (unsigned long)s_cableResets, (unsigned long)n.restarts,
                   kArm[(uint8_t)PanelLink::resume()], (unsigned long)n.armNo);
     Debug::printf("  rx %lu dup %lu full %lu short %lu held %lu other %lu (%05lx) err %lu\r\n", (unsigned long)s_link.nRx,
@@ -943,6 +943,6 @@ void UsbPd::task()
 }
 
 PA_COLD_DATA const Console::Cmd UsbPd::cmds[] = {
-    {"pd", "pd [log|reset]: USB-C state, last messages, charger starts over", cmdPd},
+    {"pd", "pd [log|reset]: USB-C", cmdPd},
 };
 const uint8_t UsbPd::kCmdCount = (uint8_t)(sizeof(UsbPd::cmds) / sizeof(UsbPd::cmds[0]));

@@ -97,7 +97,7 @@ PA_COLD void cmdFlash(uint8_t argc, char **argv)
 }  // namespace
 
 PA_COLD_DATA const Console::Cmd FlashTry::cmds[] = {
-    {"flash", "flash [eh|cache <0|1>]: speed of code in flash, bench trial", cmdFlash},
+    {"flash", "flash [eh|cache <0|1>]: speed", cmdFlash},
 };
 const uint8_t FlashTry::kCmdCount = (uint8_t)(sizeof(FlashTry::cmds) / sizeof(FlashTry::cmds[0]));
 

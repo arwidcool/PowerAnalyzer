@@ -421,6 +421,6 @@ PA_COLD Ladder::Status SelfTest::verify(char *detail, size_t n)
 
 PA_COLD_DATA const Console::Cmd SelfTest::cmds[] = {
     {"calsw", "calsw [0|1]: photo-MOS across OUT+ and SENSE+", cmdCal},
-    {"selftest", "selftest: OUT+ buffer check, SENSE_DIV vs OUT_DIV", cmdSelftest},
+    {"selftest", "selftest", cmdSelftest},
 };
 const uint8_t SelfTest::kCmdCount = (uint8_t)(sizeof(SelfTest::cmds) / sizeof(SelfTest::cmds[0]));
