@@ -3,6 +3,9 @@ import { newer } from '../update/state.ts';
 /** `tag`: a control that is new, or one that moved. Its line says where it is. */
 export interface News { version: string; items: { title: string; line: string; desktop?: string; tag?: 'New' | 'Moved' }[] }
 export const NEWS: News[] = [
+  { version: '0.1.80', items: [
+    { title: 'Voltage steps', line: 'Smaller current peaks in 10 mV steps up, most at 14.8 V.' },
+  ] },
   { version: '0.1.79', items: [
     { title: 'Voltage steps', line: 'Smaller current peaks in 10 mV steps up and in falls.' },
   ] },
