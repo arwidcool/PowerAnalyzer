@@ -1,6 +1,7 @@
 // Data for the Math, Measure and Spectrum tabs: which samples a span is read from, and the run itself. Raw samples
 // first: the live stream's raw bytes, a recording's file, or its rows when each is a sample.
 // Only when none of these is left are averages used, and the tab says so.
+import { loadCap, loadOnly } from './alone';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { rawCut } from '@/engine/live/client';
 import { runLab, useLab, hasHeld, noteHeld, dropHeld } from '@/engine/lab/client';
@@ -97,7 +98,7 @@ const last = new Map<string, { key: string; run: Run }>();
 /** Runs `ask` over the span: once for a span that stands still, again and again while the live view follows. */
 export function useRun(tabKey: string, tab: Tab | null, span: () => Span | null, follow: boolean, what: string, ask: () => Ask | string): Run {
   const s0 = span(), at = s0 && !follow ? `${s0.t0.toFixed(7)}|${s0.t1.toFixed(7)}` : '';
-  const key = `${tab ? '' : streamNow()}/${tab?.id ?? 0}|${tab ? tab.cap.n : 0}|${follow ? 'live' : at}|${s0?.how}|${what}`;
+  const key = `${tab ? '' : streamNow()}/${tab?.id ?? 0}|${tab ? tab.cap.n : 0}|${follow ? 'live' : at}|${s0?.how}|${loadOnly.value ? loadCap.value : ''}|${what}`;
   const [run, set] = useState<Run>(() => { const l = last.get(tabKey); return l && l.key === key ? l.run : NONE; });
   const fns = useRef({ span, ask }); fns.current = { span, ask };
   useEffect(useLab, []);

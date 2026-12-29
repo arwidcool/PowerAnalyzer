@@ -17,6 +17,7 @@
 use crate::convert::Converter;
 use crate::edge::Edge;
 use crate::kick::Kick;
+use crate::load::{echo, Load};
 use crate::lift::{lean, Lift};
 use crate::lowmid::LowMid;
 use crate::swap::Swap;
@@ -94,6 +95,9 @@ fn pause_slots(sample: u32) -> u64 {
     if sample / 76 % 41 * 8 % 41 > 32 { 6 } else { 4 }
 }
 const DROPS: usize = 3;
+
+/// A step of the set voltage of 20 mV is over after so many points, a fall takes longest: 40 ms.
+const MOVE_LONG: u64 = 16_000;
 
 /// Why a sample in this state gives no value. One with a state not known here counts as lost.
 pub(crate) fn cause_of(st: SampleState) -> Cause {
@@ -203,6 +207,11 @@ pub struct Pairer {
     pub(crate) swap: Swap,
     /// Nothing is taken off for the capacitor or a change of range: the current as measured.
     pub plain: bool,
+    /// The load alone is asked for (load.rs), and what is connected beside the unit's own capacitor, F.
+    alone: Option<f64>,
+    load: Load,
+    /// The set voltage moves from here to here: OUT+ from its readings.
+    moves: Vec<(u64, u64)>,
     /// The newest current in LOW, raw, A.
     low_now: Option<f64>,
     pub(crate) order: Order,
@@ -336,6 +345,13 @@ impl Pairer {
         self.at
     }
 
+    /// The load alone: what the capacitor on OUT+ takes while the voltage moves is off LOW and MID too. `more`: what is connected beside
+    /// the unit's own, F. None: as ever. Counts from the next frame on.
+    pub fn alone(&mut self, more: Option<f64>) {
+        self.alone = more.map(|c| c.max(0.0));
+        self.load.clear();
+    }
+
     /// Go on from a position kept earlier.
     pub fn seek(&mut self, run: u32, agg: u64) {
         self.run = Some(run);
@@ -354,6 +370,8 @@ impl Pairer {
         self.low_now = None;
         self.lowmid.clear();
         self.swap.clear();
+        self.load.clear();
+        self.moves.clear();
         self.order.clear();
         self.parts.clear();
         self.below.clear();
@@ -475,11 +493,19 @@ impl Pairer {
         // The set voltage stands still, LOW or MID: the current is what was measured (owner 12-29). A message of 0.1 ms moved OUT+ by 3 mV,
         // and 170 uA in LOW was drawn as 372 and -288.
         let still = !moving && self.slope.quiet() && self.held.iter().all(|p| p.range < 2);
-        self.slope.take_off(&mut self.held, self.held_cap, moving, |t| still || done(t) || near.binary_search(&t).is_ok());
+        let steps = |t: u64| self.alone.is_some() && self.moves.iter().any(|m| (m.0..m.1).contains(&t));
+        let known = |t: u64| self.alone.is_some() && self.load.known(t);
+        self.slope.take_off(&mut self.held, self.held_cap + self.alone.unwrap_or(0.0) / share(0.0, 0.0), moving, |t| still && !steps(t) || known(t) || done(t) || near.binary_search(&t).is_ok());
+        if let Some(more) = self.alone.filter(|_| self.held_cap > 0.0) {
+            let moves = &self.moves;
+            let steps = |t: u64| moves.iter().any(|m| (m.0..m.1).contains(&t));
+            self.load.take_off(&mut self.held, self.held_cap, more, |t, known| !known && (!still || steps(t)) || done(t) || near.binary_search(&t).is_ok());
+        }
         if let Some(p) = self.held.first() {
             self.edge.drop_before(p.t);
             self.lowmid.drop_before(p.t);
             self.swap.drop_before(p.t);
+            self.moves.retain(|m| m.1 > p.t);
         }
         self.hand_out(out);
     }
@@ -604,6 +630,8 @@ impl Pairer {
             self.low_now = None;
             self.lowmid.clear();
             self.swap.clear();
+            self.load.clear();
+            self.moves.clear();
             self.edge.clear();
             self.newest = None;
         }
@@ -639,6 +667,10 @@ impl Pairer {
             let (t, off) = (point_of(f, from, k), f.hdr.move_at & MOVE_OFF != 0);
             self.slope.start(t, off);
             self.swap.start(t);
+            self.moves.push((t, t + MOVE_LONG));
+            if !off && self.alone.is_some() {
+                self.load.start(t);
+            }
             if !off && f.hdr.relays & RISE_TIMED != 0 {
                 self.lowmid.start(t);
             }
@@ -683,6 +715,9 @@ impl Pairer {
             }
         }
         self.new_move = f.hdr.flags & F_MOVE != 0;
+        if self.alone.is_some() {
+            self.load.push(&new, self.conv.cal.base_a);
+        }
         self.flush_held(out);
         self.held = new;
         self.held_move = self.new_move;
@@ -699,6 +734,7 @@ impl Pairer {
                 self.edge.drop_before(a);
                 self.lowmid.drop_before(a);
                 self.swap.drop_before(a);
+                self.load.forget(b);
             }
             self.hand_out(out); // nothing to take off: no reason to wait
         }
@@ -732,11 +768,15 @@ impl Pairer {
         v - self.low_now.filter(|_| !self.fixed).map_or(0.0, |l| lean(l, v))
     }
 
-    /// A valid voltage at point `t`, for what the capacitor takes.
-    pub(crate) fn voltage(&mut self, t: u64, v: f64) {
+    /// A valid voltage at point `t`, for what the capacitor takes. `code`: that of the current read just before it.
+    pub(crate) fn voltage(&mut self, t: u64, v: f64, code: Option<f64>) {
         // Without the unit's calibration: that jumps by 2 mV while the voltage stands still [V] 26.414.
         let v = v - self.conv.cal.offset_v;
-        self.slope.volt(t, v);
+        let clean = v - code.filter(|_| self.alone.is_some()).map_or(0.0, |c| echo(c, v));
+        self.slope.volt(t, clean);
+        if self.alone.is_some() {
+            self.load.volt(t, clean);
+        }
         self.kick.volt(t, v);
         self.lift.volt(v);
         self.edge.volt(t, v);
@@ -822,7 +862,7 @@ impl Pairer {
                     if !self.v_old {
                         let v = self.reading(code);
                         self.last_v = Some(v);
-                        self.voltage(t, v);
+                        self.voltage(t, v, None);
                     }
                 }
                 Channel::Low | Channel::Mid | Channel::High => {

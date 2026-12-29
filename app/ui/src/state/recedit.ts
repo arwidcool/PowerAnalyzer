@@ -43,10 +43,11 @@ async function each(b: Blob, f: (c: Uint8Array) => boolean | void) {
 }
 
 /** A capture read from a .pacap blob (head lines included). The blob stays as its raw source. */
-export async function captureFromBlob(name: string, blob: Blob, say?: (share: number) => void): Promise<Capture> {
+export async function captureFromBlob(name: string, blob: Blob, say?: (share: number) => void, shift = 0): Promise<Capture> {
   const head = await readHead(blob);
   if (head.h.rows) { const c = await captureFromRows(name, head.h, [blob.slice(head.len)], say); c.rowFile = blob; c.note = head.h.note ?? ''; return c; }
   const cap = await newCapture(name, blob.size);
+  cap.shift = shift;
   let fed = 0;
   await each(blob, c => { cap.push(c); say?.((fed += c.length) / blob.size); });
   cap.end();

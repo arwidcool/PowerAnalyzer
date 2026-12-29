@@ -206,14 +206,16 @@ impl Pairer {
     fn close(&mut self, out: &mut Vec<Point>) {
         let Some(b) = self.order.open.take() else { return };
         self.order.next = Some(b.t + 1);
+        let mut code = None;
         if let Some(range) = b.ch.and_then(range_of) {
             let none = self.conv.cal.no_current || b.floor;
             let raw = (!b.codes.is_empty() && !none).then(|| b.codes.mean(|c| c as f64));
             self.current(b.t, range, raw, raw.is_some() && (self.order.volt.is_some() || b.volt.is_some()));
+            code = raw;
         }
         let new = b.volt;
         if let Some((_, v)) = new {
-            self.voltage(b.t, v);
+            self.voltage(b.t, v, code);
         }
         self.order.wait.push_back(b);
         if let Some(n) = new {

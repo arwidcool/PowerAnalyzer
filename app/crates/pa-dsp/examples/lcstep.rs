@@ -1,0 +1,13 @@
+//! A step of the set voltage with nothing connected: OUT+ from the charge, less what the loop makes of the current, over the size of the step. Is it one curve? lcstep <record> <C uF> [out]
+#[path = "lcfit.rs"] #[allow(dead_code)] mod fit;
+#[path = "lcloop.rs"] #[allow(dead_code)] mod lp;
+use lp::{Loop, P, T};
+fn main() { let a: Vec<String> = std::env::args().collect(); let c0: f64 = a[2].parse().unwrap(); let p: P = [6.023, 41.07, 0.5648, 0.0617, 0.0067, 630.0, 0.202]; let (v, mv) = fit::read(&std::fs::read(&a[1]).unwrap());
+    let at = [-20, 0, 40, 80, 120, 160, 200, 240, 280, 320, 360, 400, 480, 560, 640, 800, 960, 1200, 1600, 2400, 3200, 4800, 8000, 12000]; println!("ms        {}", at.iter().map(|x| format!("{:7.2}", *x as f64 / 400.0)).collect::<String>());
+    let kn: Vec<f64> = vec![0.0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.2, 1.4, 1.6, 1.8, 2.0, 2.2, 2.4, 2.7, 3.0, 3.5, 4.0, 4.5, 5.0, 6.0, 7.0, 8.0, 10.0, 12.0, 15.0, 20.0, 30.0]; let mut tab = vec![vec![0.0; kn.len()]; 2]; let mut num = [0; 2];
+    for t in mv { let k = v.partition_point(|p| p.t < t); let (i, j) = (k - 1000, k + 14000); if j > v.len() || v[i..j].iter().any(|p| p.range != 0) { continue; }
+        let i0 = v[i..k].iter().map(|p| p.amps * 1e6).sum::<f64>() / 1000.0; let mut l = Loop { reg: p[6] * i0, ..Default::default() }; l.start(); let (mut u, mut y) = (0.0, 0.0); let mut s = vec![];
+        for q in &v[i..j] { let x = q.amps * 1e6; let o = l.step(&p, x); let late = 0.0964 * (u - y) / 0.3; let g = ((x - i0) / c0 - late) / 1.0092; y += T * (u - y) / 0.3; u += g * T; s.push(u - o); }
+        let amp = s[13000..15000].iter().sum::<f64>() / 2000.0; if amp.abs() < 5.0 { continue; } if amp > 5.0 { let q = (amp > 15.0) as usize; if num[q] < [3, 2][q] { num[q] += 1; for (n, x) in kn.iter().enumerate() { let l = if n == 0 { 0.02 } else { (x - kn[n - 1]) / 2.0 }; let r = kn.get(n + 1).map_or(l, |y| (y - x) / 2.0); let g = |x: f64| { let z = 1000.0 + x * 400.0; let w = 1 + (x * 16.0) as usize; let k = z as usize; (k - w..=k + w).map(|k| s[k.min(s.len() - 1)]).sum::<f64>() / (2 * w + 1) as f64 / amp }; let y = if n == 0 { 0.0 } else { (g(x + r) - g((x - l).max(0.0))) / (x + r - (x - l).max(0.0)) }; tab[q][n] += y; } } }
+        println!("{amp:+8.2} {}", at.iter().map(|x| { let k = (1000 + x) as usize; format!("{:7.3}", s[k - 4..k + 4].iter().sum::<f64>() / 8.0 / amp) }).collect::<String>()); }
+    println!("{:?}", kn); for q in 0..2 { println!("[{}],", tab[q].iter().map(|x| format!("{:.4}", x / num[q] as f64)).collect::<Vec<_>>().join(", ")); let y: f64 = (1..kn.len()).map(|n| (kn[n] - kn[n - 1]) * (tab[q][n] + tab[q][n - 1]) / 2.0 / num[q] as f64).sum(); println!("  all of it {y:.4}"); } }

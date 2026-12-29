@@ -53,7 +53,7 @@ export interface LogicOut {
 }
 
 /** The span `lo` up to `hi` in samples of `dt` seconds, read from `ahead` samples earlier. */
-export type Job = (What | LogicAsk) & { lo: number; hi: number; ahead: number; dt: number; src: Source };
+export type Job = (What | LogicAsk) & { lo: number; hi: number; ahead: number; dt: number; src: Source; /** engine/alone.ts, set by client.ts. */ alone?: number | null };
 
 export interface Cover { /** First and last sample read in the span. */ first: number; last: number; valid: number; lost: number;
   /** Samples in runs over 100 µs the unit did not measure. */ none: number }
@@ -77,6 +77,7 @@ export interface Lab {
   addFormula(prog: Float64Array, cols: number): boolean;
   setMeasure(a: number, v: number, w: number): void;
   setSpectrum(channel: number, len: number, lines: number, window: number, hold: number): boolean;
+  setAlone(on: boolean, more: number): void;
   alignFirst(at: number): void; setShift(s: number): void; seek(run: number, agg: number): void; place(out: Float64Array): void;
   feed(b: Uint8Array): boolean;
   rows(k: Float64Array, i: Float64Array, v: Float64Array, p: Float64Array, ok: Uint8Array, range: Int8Array, ic: Float64Array, pc: Float64Array): void;

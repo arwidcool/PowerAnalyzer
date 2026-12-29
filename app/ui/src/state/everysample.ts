@@ -3,6 +3,7 @@
 import { loadEngine } from '@/engine/wasm';
 import { breather } from '@/engine/hist';
 import { Avg, ROW } from '@/engine/types';
+import { alone } from '@/engine/alone';
 import { Capture } from './capture';
 import { SPS } from './stream';
 
@@ -10,7 +11,7 @@ import { SPS } from './stream';
 export async function eachSample(cap: Capture, t0: number, t1: number, on: (c: Capture) => Promise<boolean>, say: (share: number) => void, plain = false): Promise<void> {
   const src = cap.source; if (!src) throw new Error('No raw samples.');
   const eng = await loadEngine(), rest = breather(), made: Float64Array[] = [];
-  const proc = new eng.Processor(SPS, Avg.Mean, 10, Avg.Off); proc.setPlain(plain);
+  const proc = alone(new eng.Processor(SPS, Avg.Mean, 10, Avg.Off)); proc.setPlain(plain);
   const read = new Capture(cap.name, proc, SPS), part = new Capture(cap.name, new eng.Processor(10, Avg.Mean, 10, Avg.Off), SPS);
   part.shift = cap.shift;
   const half = 0.5 / SPS;
