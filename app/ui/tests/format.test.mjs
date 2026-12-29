@@ -23,6 +23,8 @@ test('last digit of a current: 5 nA under 1 s, 1 nA from 1 s', async () => {
   assert.equal(ampText(0.998e-6, 0.1), '1.00 µA'); assert.equal(ampText(104.2e-6, 0.1), '104 µA'); assert.equal(ampText(0.1183, 0.1), '118 mA'); assert.equal(ampText(1.2345, 1), '1.23 A');
   assert.equal(ampText(1.0049e-6, 0.1), '1.00 µA'); // three figures: rounded once, not by way of 1.005
   assert.equal(ampText(NaN, 1), '-');
+  // 5 nA in LOW only: with MID or HIGH fixed the step stays 10 nA
+  assert.equal(ampText(23.4e-9, 0.1, 4, 0), '25 nA'); assert.equal(ampText(23.4e-9, 0.1, 4, 1), '20 nA'); assert.equal(ampText(4.2134e-6, 0.1, 4, 2), '4.21 µA');
 });
 
 test('a current in 5 nA steps, both signs', async () => {

@@ -38,11 +38,12 @@ export function engParts(v: number, u: string, d = 4): [string, string] {
   return [noMinus(x.toFixed(dig)), `${p}${u}`];
 }
 
-/** Last digit of a current (owner 12-30): 5 nA for means shorter than 1 s, 1 nA from 1 s. Below that it is noise. Exports keep every digit. */
-export const currentStep = (secs: number) => (secs >= 0.999 ? 1e-9 : 5e-9);
-export function ampParts(v: number, secs: number, d = 3): [string, string] {
+/** Last digit of a current (owner 12-30): 5 nA in LOW for means shorter than 1 s, 10 nA with MID or HIGH fixed (`range` 1, 2), 1 nA from 1 s.
+ *  Below that it is noise. Exports keep every digit. */
+export const currentStep = (secs: number, range = -1) => (secs >= 0.999 ? 1e-9 : range > 0 ? 1e-8 : 5e-9);
+export function ampParts(v: number, secs: number, d = 3, range = -1): [string, string] {
   if (!isFinite(v)) return ['-', ''];
-  const st = currentStep(secs), q = Math.round(v / st) * st;
+  const st = currentStep(secs, range), q = Math.round(v / st) * st;
   if (Math.abs(q) < st / 2) return ['0', 'nA'];
   const [n, p] = engParts(q, 'A', d), max = Math.max(0, Math.ceil(Math.log10({ A: 1, mA: 1e-3, 'µA': 1e-6, nA: 1e-9 }[p]! / st) - 1e-9));
   const has = (n.split('.')[1] ?? '').length;
@@ -61,7 +62,7 @@ export function partsIn(v: number, u: string, to: string, d = 4, secs?: number):
   const q = secs === undefined || 10 ** (e(to) - Math.max(0, dec)) > 1.5 * currentStep(secs) ? v : Math.round(v / currentStep(secs)) * currentStep(secs);
   return [(q * 10 ** -e(to)).toFixed(Math.max(0, dec)), to];
 }
-export const ampText = (v: number, secs: number, d = 3) => ampParts(v, secs, d).join(' ').trim();
+export const ampText = (v: number, secs: number, d = 3, range = -1) => ampParts(v, secs, d, range).join(' ').trim();
 
 export const fmtT = (t: number) => (Math.abs(t) < 1e-3 ? `${(t * 1e6).toFixed(0)} µs` : Math.abs(t) < 1 ? `${+(t * 1e3).toFixed(1)} ms` : `${+t.toFixed(3)} s`);
 
