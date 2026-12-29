@@ -27,6 +27,12 @@ const AGREE: f64 = 6.0;
 /// in its frame must do so with the mean noise of the last 0.26 s too. When OUT+ really moves, more bins do. Not near a change
 /// of range.
 const NOISE_N: u32 = 128;
+/// In a step of the set voltage: the shortest window by its place in `HALF`, and how far windows may be apart in times their noise. For MID and
+/// HIGH, for LOW, and for LOW from `ECHO_UA` on, where what the ADC adds to OUT+ is not smooth (load.rs).
+const STEP: [(usize, f64); 3] = [(2, 3.5), (4, 5.0), (4, 5.0)];
+const ECHO_UA: f64 = 300e-6;
+/// A cube over less than this, V, is loose behind its first 0.46 ms: at its end it drew 35 uA in a fall of 20 mV.
+const CUBE_LEAST: f64 = 5e-3;
 /// Bins of the shortest line, also at a kink.
 const MIN: usize = 2 * HALF[0] + 1;
 const KEEP: u64 = HALF[7] as u64;
@@ -149,6 +155,9 @@ impl Fall {
     }
 }
 
+/// Slope in V a bin, its noise, and whether the window lies the same to both sides.
+type Line = (f64, f64, bool);
+
 #[derive(Default)]
 pub struct Slope {
     /// Point where the unit starts to move the set voltage.
@@ -170,6 +179,14 @@ pub struct Slope {
     level: (f64, u32),
     /// The move going on, or just over.
     own: Option<Move>,
+    /// `take_off_step` is asked for.
+    step: bool,
+    /// Of each bin asked for: its place in `STEP`.
+    low: Vec<u8>,
+    /// Changes to a coarser range from a high current in LOW: bin of the first current behind it.
+    ups: Vec<u64>,
+    /// The same from a low current: point of the last one in LOW. LOW's drop goes into the capacitor behind it.
+    ends: Vec<u64>,
 }
 
 impl Slope {
@@ -179,6 +196,8 @@ impl Slope {
         self.start = None;
         self.rise = None;
         self.cuts.clear();
+        self.ups.clear();
+        self.ends.clear();
         self.walls.clear();
         self.own = None;
         self.level = (0.0, 0);
@@ -271,6 +290,11 @@ impl Slope {
         self.start.filter(|_| self.off).map(|t| t + SQUARE * BIN)
     }
 
+    /// From point `t` on the current is no longer read at the upper end of LOW: what the ADC adds to OUT+ is another.
+    pub fn up(&mut self, t: u64) {
+        self.ups.push(t / BIN);
+    }
+
     pub fn cut(&mut self, from: u64, to: u64, coarser: bool) {
         self.cuts.push((from / BIN, to / BIN, coarser));
     }
@@ -298,14 +322,48 @@ impl Slope {
         self.bins[k].1 += 1;
     }
 
+    /// OUT+ before point `t`, and how far it has moved since, V: 2 ms before it against the newest 0.5 ms.
+    pub fn moved(&self, t: u64) -> Option<(f64, f64)> {
+        let k = (t / BIN).checked_sub(self.at)? as usize;
+        let level = |a: usize, b: usize| {
+            let (s, n) = self.bins.range(a.min(b)..b).fold((0.0, 0), |q, b| (q.0 + b.0, q.1 + b.1));
+            (n > 0).then(|| s / n as f64)
+        };
+        let n = self.bins.len();
+        if n < k + 25 {
+            return None;
+        }
+        let was = level(k.saturating_sub(100), k)?;
+        Some((was, level(n - 25, n)? - was))
+    }
+
+    /// LOW ends with point `t` at a low current: no line of a point up to it goes on behind it.
+    pub fn end(&mut self, t: u64) {
+        self.ends.push(t);
+    }
+
+    /// `take_off` for the points of a step of the set voltage (`STEP`): this one holds readings of OUT+ without what the ADC adds.
+    pub fn take_off_step(&mut self, pts: &mut [Point], cap: f64, moving: bool, done: impl Fn(u64) -> bool) {
+        self.step = true;
+        self.take_off(pts, cap, moving, done);
+    }
+
     /// Take the capacitor's current off the points, but those that are `done`: all of it is off there already. Bins too old for the points after them go.
     pub fn take_off(&mut self, pts: &mut [Point], cap: f64, moving: bool, done: impl Fn(u64) -> bool) {
         let (Some(first), Some(last)) = (pts.first().map(|p| p.t / BIN), pts.last().map(|p| p.t / BIN)) else { return };
         if cap > 0.0 && !self.bins.is_empty() {
             let noise = self.noises(moving);
             let (fall, climb) = (self.fall(), self.climb());
-            let bent = |t: u64| fall.and_then(|f| f.at(t)).or_else(|| climb.and_then(|r| r.at(t)));
-            if let Some(f) = fall {
+            let small = self.step && fall.is_some_and(|f| !f.off && -f.grow * ((CUBE * BIN) as f64).powi(3) < CUBE_LEAST);
+            if self.step {
+                self.low = vec![0; (last - first + 1) as usize];
+                for p in pts.iter().filter(|p| p.range == 0) {
+                    let l = &mut self.low[(p.t / BIN - first) as usize];
+                    *l = (*l).max(1 + (p.amps > ECHO_UA) as u8);
+                }
+            }
+            let bent = |t: u64| fall.filter(|f| !small || t < f.t0 + CUBE * BIN * 3 / 8).and_then(|f| f.at(t)).or_else(|| climb.and_then(|r| r.at(t)));
+            if let Some(f) = fall.filter(|_| !small) {
                 self.kink = Some((f.t0 / BIN, f.t0 / BIN));
             }
             let (mut s, shared) = self.slopes(first, last, moving, noise);
@@ -339,6 +397,8 @@ impl Slope {
         }
         let at = self.at;
         self.cuts.retain(|z| z.1 >= at);
+        self.ups.retain(|z| *z >= at);
+        self.ends.retain(|z| z / BIN >= at);
         self.start = self.start.filter(|t| t / BIN + CUBE >= at);
         self.rise = self.rise.filter(|t| t / BIN >= at);
     }
@@ -351,6 +411,17 @@ impl Slope {
     /// The points up to `t` went on as they are.
     pub fn passed(&mut self, t: u64) {
         self.forget(t / BIN);
+    }
+
+    /// No step of the set voltage up to `t`: no readings are held. The first point whose reading a line behind `t` still needs.
+    pub fn rested(&mut self, t: u64) -> u64 {
+        if let Some(m) = self.own.as_mut() {
+            m.on = false;
+        }
+        self.bins.clear();
+        self.at = (t / BIN + 1).saturating_sub(KEEP);
+        self.forget(t / BIN);
+        self.at * BIN
     }
 
     /// What is kept, for the test.
@@ -414,7 +485,8 @@ impl Slope {
         let k = |b: u64| (b.saturating_sub(self.at) as usize).min(n);
         let kink = self.kink.filter(|z| z.1 >= self.at).map(|z| (k(z.0), k(z.1)));
         let cuts: Vec<(usize, usize, bool)> = self.cuts.iter().filter(|z| z.1 >= self.at && !(moving && z.2)).map(|z| (k(z.0), k(z.1), z.2)).collect();
-        let walls: Vec<usize> = self.walls.iter().filter(|w| !moving && *w / BIN >= self.at).map(|w| k(w / BIN)).collect();
+        let ends = self.ends.iter().filter(|_| self.step).map(|w| k(w / BIN));
+        let walls: Vec<usize> = self.walls.iter().filter(|w| !moving && *w / BIN >= self.at).map(|w| k(w / BIN)).chain(ends).collect();
         // The bins around `i` without a change of range between them. The bin of the change itself holds both sides: left out.
         let whole = |i: usize| cuts.iter().fold((0, n), |(lo, hi), &(a, b, _)| if i <= a { (lo, hi.min(a)) } else { (lo.max(b + 1).min(n), hi) });
         // Too short for a line between two changes: the slope after them, or before them when the last one is to a coarser
@@ -454,7 +526,7 @@ impl Slope {
                 *e = c[r][k] - c[l][k];
             }
             let sxx = d[3] - d[1] * d[1] / d[0].max(1.0);
-            (sxx > 1.0).then(|| ((d[4] - d[1] * d[2] / d[0]) / sxx, noise / sxx.sqrt()))
+            (sxx > 1.0).then(|| ((d[4] - d[1] * d[2] / d[0]) / sxx, noise / sxx.sqrt(), l + h == i && r == i + h + 1))
         };
         let dt = BIN as f64 / crate::SPS_CHANNEL as f64;
         // And whether a wider window did not agree.
@@ -463,7 +535,10 @@ impl Slope {
                 return (0.0, false);
             }
             let i = (b - self.at) as usize;
-            let mut seen: Vec<(f64, f64)> = Vec::with_capacity(HALF.len());
+            if self.step {
+                return (self.bend(&fit, i, before, noise, self.low[(b - first) as usize]) / dt, false);
+            }
+            let mut seen: Vec<Line> = Vec::with_capacity(HALF.len());
             let mut early = false;
             for h in HALF {
                 let Some(s) = fit(i, h, before, noise) else { continue };
@@ -476,7 +551,7 @@ impl Slope {
             }
             (seen.last().map_or(0.0, |s| s.0 / dt), early)
         };
-        let shared = self.walls.iter().filter(|w| !moving && (first..=last).contains(&(*w / BIN))).map(|&w| (w, slope(w / BIN, true, noise[0]).0)).collect();
+        let shared = self.walls.iter().filter(|_| !moving).chain(self.ends.iter().filter(|_| self.step)).filter(|w| (first..=last).contains(&(*w / BIN))).map(|&w| (w, slope(w / BIN, true, noise[0]).0)).collect();
         let mut s: Vec<(f64, bool)> = (first..=last).map(|b| slope(b, false, noise[0])).collect();
         if noise[1] > noise[0] && self.cuts.is_empty() && self.walls.is_empty() && s.iter().filter(|s| s.1).count() == 1 {
             for (b, s) in (first..).zip(&mut s).filter(|z| z.1 .1) {
@@ -484,6 +559,29 @@ impl Slope {
             }
         }
         (s.into_iter().map(|s| s.0).collect(), shared)
+    }
+
+    /// In a step of the set voltage: the slope at bin `i`, from the lines over `h` and `2 h` bins to each side. What a bend of the slope does to
+    /// both cancels. The widest window that agrees with all narrower ones.
+    fn bend(&self, fit: &impl Fn(usize, usize, bool, f64) -> Option<Line>, i: usize, before: bool, noise: f64, low: u8) -> f64 {
+        let (least, agree) = STEP[low as usize];
+        let mut seen: Vec<(f64, f64)> = Vec::with_capacity(HALF.len());
+        let mut next = fit(i, HALF[least], before, noise);
+        for q in least..HALF.len() {
+            let Some(a) = std::mem::replace(&mut next, HALF.get(q + 1).and_then(|&h| fit(i, h, before, noise))) else { continue };
+            if q < STEP[2].0 && self.ups.iter().any(|u| (self.at + i as u64).abs_diff(*u) <= 2 * HALF[q] as u64) {
+                continue;
+            }
+            let c = match next {
+                Some(b) if a.2 && b.2 => ((4.0 * a.0 - b.0) / 3.0, ((16.0 * a.1 * a.1 - 7.0 * b.1 * b.1) / 9.0).max(0.0).sqrt()),
+                _ => (a.0, a.1),
+            };
+            if seen.iter().any(|u| (c.0 - u.0) * (c.0 - u.0) > agree * agree * (u.1 * u.1 + c.1 * c.1)) {
+                break;
+            }
+            seen.push(c);
+        }
+        seen.last().map_or(0.0, |s| s.0)
     }
 
     /// Noise of one voltage sample: of the bins held, and the mean since the last marked move. In a move there is none: it
@@ -877,6 +975,43 @@ mod tests {
         };
         let (none, chance, moved) = (run(true, 0.0, 0.0), run(true, 4.4e-5, 0.0), run(true, 0.0, 2e-3));
         assert!(none < 3e-6 && chance < 3e-6 && moved > 200e-6, "{none} {chance} {moved}");
+    }
+
+    /// A step of the set voltage of 20 mV, nothing connected and with 50 uA that come on inside it: OUT+ bends within 1 ms, and both windows of a line see
+    /// the bend. What is left is noise, the edge of the load stays where it is.
+    #[test]
+    fn a_small_step_leaves_the_load_alone() {
+        let (t0, c) = (6 * 1024 + 300u64, 46e-6);
+        // Slope in V/s: up in 0.6 ms, back over 2.
+        let g = |t: u64| {
+            let x = t.saturating_sub(t0) as f64 / 400.0;
+            20.0 * (x / 0.6).powi(2) * (-(x / 0.6)).exp()
+        };
+        for load in [0.0, 50e-6] {
+            let (mut s, mut r, mut v, mut l, mut out, mut held) = (Slope::default(), 1u32, 3.3, [0.0; 2], Vec::new(), Vec::new());
+            for f in 0..20u64 {
+                let mut new = Vec::new();
+                for t in f * 1024..(f + 1) * 1024 {
+                    r = r.wrapping_mul(1664525).wrapping_add(1013904223);
+                    v += g(t) / 4e5;
+                    for (l, p) in l.iter_mut().zip(LATE) {
+                        *l += (g(t) - *l) / 4e5 / p.0;
+                    }
+                    s.volt(t, v + ((r >> 16) as f64 / 65536.0 - 0.5) * 1e-3);
+                    let amps = c * in_move(v, g(t), &l, 3.3) + if t >= t0 + 400 { load } else { 0.0 };
+                    new.push(Point { t, amps, volts: v, range: 0, ok: true, skip: false, v_only: false, cause: Default::default(), own: false, watts: 0.0 });
+                }
+                if f == t0 / 1024 {
+                    s.start(t0, false);
+                }
+                s.take_off_step(&mut held, c, (6..9).contains(&f), |t| t < t0);
+                out.append(&mut held);
+                held = new;
+            }
+            let worst = out[t0 as usize..].iter().map(|p| (p.amps - if p.t >= t0 + 400 { load } else { 0.0 }).abs()).fold(0.0, f64::max);
+            assert!(worst < 60e-6, "{load}: {worst}, the capacitor took {}", c * g(t0 + 480));
+            assert!(out[(t0 + 400) as usize].amps - out[(t0 + 399) as usize].amps > load - 1e-6, "the edge");
+        }
     }
 
     /// A load step moves OUT+ little: the current keeps its edge, sample for sample.
