@@ -418,7 +418,7 @@ fn under(low: f64, us: f64) -> f64 {
 /// the rows of `SWING`. Each row is what `known_of` gives times these. LOW from `FEW_TO` uA up, and under it. By what is known without a look at MID's
 /// current: LOW, OUT+, and how long MID was gone.
 ///
-/// MID does not come back along one curve: it goes in stairs, 2 to 2.5 us apart, of a clock that runs free of the samples. `CLOCK` is what 12 places of that
+/// MID does not come back along one curve: it goes in stairs, some 1 to 2.5 us apart, of a clock that runs free of the samples. `CLOCK` is what 12 places of that
 /// clock add, for an edge of 10 mA. The place shows in the single samples of the change itself, as the time does; the size of neither is taken from them.
 /// Fitted on every second change of 23 lm records: of 1309 others 43 have a single reading over 1 mA left in the first 3 us, 344 without the clock.
 const FEW_TO: f64 = 190.0;
@@ -811,7 +811,7 @@ impl Swap {
             }
             let again = if c.tail { TAIL_AGAIN } else { AGAIN };
             if let Some(b) = self.sure_back.filter(|b| again.contains(&b.saturating_sub(c.began)) && c.again != Some(*b)) {
-                (c.again, c.off[0]) = (Some(b), None);
+                (c.again, c.off[0], c.back) = (Some(b), None, None);
             }
         }
         self.keep(t, range, x)
@@ -1010,12 +1010,12 @@ impl Swap {
         for c in self.list.iter_mut().filter(|c| c.up && !c.tail) {
             for (k, a) in [c.again, c.second].into_iter().enumerate() {
                 let whole = |a: u64| parts.last().is_some_and(|t| t > a / POINT + 12) || pts.last().is_some_and(|p| p.t + 1 >= a / POINT);
-                if let Some(a) = a.filter(|a| c.off[k].is_none() && whole(*a)) {
+                let open = if c.step { c.off[k].is_none() } else { k == 0 && c.back.is_none() };
+                if let Some(a) = a.filter(|a| open && whole(*a)) {
                     if c.step {
                         c.off[k] = Some(edge_time(parts, a, |us| step_back(c, k == 1, us)));
-                    } else if k == 0 {
+                    } else {
                         c.back = Some(Back::find(parts, c, a));
-                        c.off[0] = Some(0.0);
                     }
                 }
             }
@@ -1336,5 +1336,24 @@ mod tests {
         };
         assert_eq!(run(436), Some((None, Some((408, 436)))));
         assert_eq!(run(600).map(|c| c.0), Some(Some(408)));
+    }
+
+    /// It began as a small step, had its time looked up as one, and turned out to be a change with a load: its curve still comes off. 5.9 mA stood there.
+    #[test]
+    fn a_step_that_turns_out_to_be_a_load_has_its_curve() {
+        let (mut c, a) = with_load(201.0, 3.3);
+        c.off[0] = Some(0.2);
+        let real = Back { row: std::array::from_fn(|k| LOAD_BACK[k].iter().zip(known_of(c.amps, c.volts, 500.0)).map(|(a, b)| a * b).sum()), late: 0.0 };
+        let (mut parts, mut p) = (Parts::default(), Vec::new());
+        for t in a / POINT..a / POINT + 40 {
+            let what = |at: u64| real.at((at as f64 - a as f64) / 4.0) * 1e-6;
+            parts.push_two(t, what);
+            p.push(Point { t, amps: (what(t * POINT) + what(t * POINT + 5)) / 2.0, volts: 3.3, range: 1, ok: true, skip: false, v_only: false, cause: Default::default(), own: false, watts: 0.0 });
+        }
+        let mut s = Swap::default();
+        s.list.push(c);
+        s.take_off(&mut p, &mut parts);
+        let most = p[..6].iter().map(|p| (p.amps * 1e6).abs()).fold(0.0, f64::max);
+        assert!(most < 700.0, "{most} uA left");
     }
 }
