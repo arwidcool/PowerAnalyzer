@@ -31,7 +31,8 @@ import { PlotMenu } from './PlotMenu';
 import { eng, hms, span, parseSpan, num, numIn } from './format';
 import { Ico } from './icons';
 import { Console } from './Console';
-import { placeOf, layout, fly, gridStyle, PHead, PBtns, DockBtns, Rail, Flyout, Resizer, type PanelKey } from './Dock';
+import { placeOf, layout, fly, gridStyle, PHead, PBtns, DockBtns, Rail, Flyout, Resizer, type PanelKey, fitted_, headSize } from './Dock';
+import { fitHead } from './fitHead';
 import type { ComponentChildren } from 'preact';
 import { rec, recMode, recLength, recRate, setRecRate, recMax, recError, startRecording, stopRecording } from '@/state/record';
 import { tabs, activeTab, closeTab, setView } from '@/state/capture';
@@ -153,6 +154,7 @@ import { liveRelays } from '@/state/relays';
 import { gapsOn, ownOn, relaysOn } from '@/state/view';
 import { shownGaps } from '@/state/gapkind';
 import { ZeroBtn } from './ZeroBtn';
+import { tripSet, tripShown, tripSend } from '@/state/tripnote';
 import { ResetBtn, recordingOpen, sinceText } from './ResetBtn';
 import type { TotalQ } from '@/state/tally';
 import { Phone, PhoneHead, PhonePlotBtn, phoneOn } from './Phone';
@@ -168,7 +170,7 @@ const v4 = (v: number | null) => (v === null || !isFinite(v) ? '' : v.toFixed(4)
 
 /** A number field that sends one SCPI command on Enter. Wheel or Up/Down step the last digit, Shift ten times more.
  *  `cmd` null: the firmware has no command for it, shows `hint` greyed. */
-function Fld({ value, unit: u, cmd, scale = 1, hint, digits = 3, min = 0, max = Infinity, dis }: { value: number | null; unit: string; cmd: string | null; scale?: number; hint?: string; digits?: number; min?: number; max?: number; dis?: string }) {
+function Fld({ value, unit: u, cmd, scale = 1, hint, digits = 3, min = 0, max = Infinity, dis, send: as = (v: number) => v }: { value: number | null; unit: string; cmd: string | null; scale?: number; hint?: string; digits?: number; min?: number; max?: number; dis?: string; /** The value the unit is sent for the one typed. */ send?: (v: number) => number }) {
   const shown = value === null ? '' : (value * scale).toFixed(digits);
   const [txt, setTxt] = useState(shown);
   const [edit, setEdit] = useState(false);
@@ -177,7 +179,7 @@ function Fld({ value, unit: u, cmd, scale = 1, hint, digits = 3, min = 0, max = 
   const off = !cmd || !!locked.value || !!dis;
   const put = (v: number) => {
     if (!cmd) return;
-    void send(`${cmd} ${+(v / scale).toPrecision(9)}`).then(refresh).catch(() => undefined);
+    void send(`${cmd} ${+as(v / scale).toPrecision(9)}`).then(refresh).catch(() => undefined);
   };
   const stepBy = (dir: number, big: boolean) => {
     const cur = num(txt);
@@ -358,10 +360,10 @@ function SideBody({ t, c }: { t: SideTab; c: SecCtx }) {
         <div class="frow"><span>MID up to</span><Fld value={mid} unit="mA" scale={1e3} digits={0} min={rangeEnds.value.mid[0]} max={rangeEnds.value.mid[1]} cmd="CURR:RANG:MID" dis={noSet('ARANGE')} hint="-" /></div></>;
     }
     case 'Limits': {
-      const fl = faultList.value, v = nd || !s ? NaN : s.v[2], a = nd || !s ? NaN : s.a[2], lim = u.limitA ? u.limitA : extNum('CURR:PROT');
+      const fl = faultList.value, v = nd || !s ? NaN : s.v[2], a = nd || !s ? NaN : s.a[2], oc = extNum('CURR:PROT'), lim = u.limitA ? u.limitA : oc !== null && tripSet('I', oc) ? oc : null;
       const bar = (n: string, x: number, of: number | null, unitOf: 'V' | 'A', c: string, lab: string) => { const p = of ? Math.min(100, Math.max(0, x / of * 100)) : 0; return <div class="kmeter"><div><span>{n}</span><b>{isFinite(x) ? readText(x, unitOf, 4, undefined, s?.fine) : '-'}</b></div><i><em style={`width:${isFinite(p) ? p : 0}%;background:${p >= 98 ? 'var(--danger)' : c}`} /></i><small>{of ? `${lab} ${eng(of, unitOf, 4)}` : 'No limit'}</small></div>; };
       return <><div class="kcard"><h4>Highest, last {c.winLabel}<span class={nd ? '' : fl.length ? 'err' : 'okt'}>{nd ? '-' : fl.length ? fl.map(f => `${f.name}, ${f.code}`).join(', ') : u.faults === null ? '-' : 'No faults'}</span></h4>
-        {bar('Voltage', v, u.ovp, 'V', 'var(--tr1)', 'Trip')}{bar('Current', a, lim, 'A', 'var(--tr2)', u.limitA ? 'Limit' : 'Trip')}</div><ProtPanel rows /></>;
+        {bar('Voltage', v, u.ovp !== null && tripSet('V', u.ovp) ? u.ovp : null, 'V', 'var(--tr1)', 'Trip')}{bar('Current', a, lim, 'A', 'var(--tr2)', u.limitA ? 'Limit' : 'Trip')}</div><ProtPanel rows /></>;
     }
     case 'Unit': return <><InstSection card /><DutSection /></>;
     case 'Statistics': return <StatsTab stats={c.stats} winLabel={c.winLabel} />;
@@ -458,12 +460,12 @@ function TotalsPanel() {
 
 /** Protection limits: in the right pane, or at the bottom of the left pane in readouts B. */
 function ProtPanel({ sec = false, rows = false }: { sec?: boolean; /** Only the settings. */ rows?: boolean }) {
-  const u = unit.value, nd = !link.value;
+  const u = unit.value, nd = !link.value, trip = extNum('CURR:PROT');
   const fl = faultList.value, fault = fl.length ? fl.map(f => `${f.name}, ${f.code}`).join(', ') : null;
   const body = <>
     {!sec && !rows && <div class="kv"><span>Faults</span>{nd ? <b>-</b> : fault ? <b class="err">{fault}</b> : u.faults === null ? <b>-</b> : <b class="ok">None</b>}</div>}
-    <div class="frow"><span>Over-voltage trip</span><Fld value={u.ovp} unit="V" cmd="VOLT:PROT" digits={3} /></div>
-    <div class="frow"><span>Over-current trip</span><Fld value={extNum('CURR:PROT')} unit="mA" scale={1e3} digits={1} cmd="CURR:PROT" dis={noSet('PROT')} hint="-" /></div>
+    <div class="frow" title="0: not set."><span>Over-voltage trip</span><Fld value={u.ovp === null ? null : tripShown('V', u.ovp)} unit="V" cmd="VOLT:PROT" digits={3} send={v => tripSend('V', v)} /></div>
+    <div class="frow" title="0: not set."><span>Over-current trip</span><Fld value={trip === null ? null : tripShown('I', trip)} unit="mA" scale={1e3} digits={1} cmd="CURR:PROT" dis={noSet('PROT')} hint="-" send={v => tripSend('I', v)} /></div>
     <div class="frow"><span>Trip delay</span><Fld value={extNum('CURR:PROT:DEL')} unit="ms" scale={1e3} digits={0} cmd="CURR:PROT:DEL" dis={noSet('PROT')} hint="-" /></div>
     <div class="frow" title={noSet('PROT')}><span>Short guard</span><button class={`tog ${ext.value['OUTP:PROT:SHOR'] === '1' ? 'on' : ''}`} aria-label="Short guard" disabled={!!noSet('PROT')}
       onClick={() => void send(`OUTP:PROT:SHOR ${ext.value['OUTP:PROT:SHOR'] === '1' ? 'OFF' : 'ON'}`)}></button></div>
@@ -550,6 +552,9 @@ export function App() {
   const rangeH = RANGE_PX[rangeSize.value];
   const fixedH = plotFixed(shownTr.length, rangeOn.value, true, rangeH, busShown.value ? busHeight(busLanes.value) : 0), lowest = psize.h > 0 ? floorPx(psize.h, fixedH, shownTr.map(k => wt[k]), minPx.value) : minPx.value;
   const need = psize.h > 0 ? plotNeed(psize.h, fixedH, shownTr.map(k => wt[k]), lowest) : null;
+  // what the tracks need at the set least height, for the fit of the panes
+  const least = plotNeed(0, fixedH, shownTr.map(k => wt[k]), floorPx(0, fixedH, shownTr.map(k => wt[k]), minPx.value)).height;
+  useEffect(() => { const h = headSize.peek(), v = Math.ceil(least); if (v > 0 && h.plot !== v) headSize.value = { ...h, plot: v }; }, [least]);
   // The pointer draws the plot, not the page: as state it rendered the whole app again with every move.
   const hover = useRef<[number, number] | null>(null), hoverDue = useRef(false);
   const setHov = (at: [number, number] | null) => { hover.current = at; if (hoverDue.current) return; hoverDue.current = true; nextFrame(() => { hoverDue.current = false; paint.current(); }); };
@@ -810,7 +815,7 @@ export function App() {
       </OutPart>}
       {ph && <PhoneHead />}
       {!ph && slot('lib', libMini.value && !arranging.value ? <div class="lib mini"><MiniRail /></div> : left('dock'), LIB_SECS, openSec)}
-      <div class="canvas">
+      <div class={`canvas ${!ph && fitted_().fold ? 'fold' : ''}`} ref={fitHead}>
         <AgentBanner />
         <LinkBanner />
         <DriverBanner />
@@ -859,7 +864,7 @@ export function App() {
               {cursorMode.value && liveCursors.value[0] !== null && liveCursors.value[1] !== null && <span class="chip" onClick={() => { const [a, b] = liveCursors.peek() as [number, number]; liveJump.value = { t1: Math.max(a, b), w: Math.abs(b - a), pan: true }; }}>A to B</span>}
             </span>
           </div>
-          <div class="plot scroll" ref={plotEl} onWheel={onWheel as never} onPointerDown={onDown as never} onDblClick={() => { hold.value = false; }}
+          <div class="plot scroll" data-plot ref={plotEl} onWheel={onWheel as never} onPointerDown={onDown as never} onDblClick={() => { hold.value = false; }}
             onContextMenu={e => e.preventDefault()}
             onPointerMove={e => { const r = (main.current ?? e.currentTarget as HTMLElement).getBoundingClientRect(); setHov(e.buttons ? null : [e.clientX - r.left, e.clientY - r.top]); const f = (e.clientX - r.left - PL) / (r.width - PL - PR); pointer.at = f >= 0 && f <= 1 ? { tab: 0, f } : null; }} onPointerLeave={() => { setHov(null); pointer.at = null; }}>
             <div class="plot-in" style={need && need.height > psize.h + 0.5 ? `height:${Math.round(need.height)}px` : 'height:100%'}>

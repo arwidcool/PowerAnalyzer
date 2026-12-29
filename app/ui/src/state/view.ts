@@ -1,7 +1,7 @@
 // View state shared by the plot, the legend chips, the dock and the menus.
 import { signal } from '@preact/signals';
 import { WIN_MIN, WIN_MAX } from './stream';
-import { layout, fly } from '@/shell/Dock';
+import { placeOf, fly } from '@/shell/Dock';
 
 export const WIN_KEY = 'pa.window';
 export const clampWin = (s: number) => Math.min(WIN_MAX, Math.max(WIN_MIN, s));
@@ -30,7 +30,7 @@ export const settingsPage = signal<string | null>(null);
 /** Show a dock tab, and bring the dock out if it sits on a rail. */
 /** Told of every tab asked for, so the layout can bring it out (state/arrangeStore.ts). */
 export const dockAsked: ((t: DockTab) => void)[] = [];
-export function showDock(t: DockTab) { dock.value = t; dockAsked.forEach(f => f(t)); if (layout.value.dock.p === 'rail') fly.value = { k: 'dock', sec: t }; }
+export function showDock(t: DockTab) { dock.value = t; dockAsked.forEach(f => f(t)); if (placeOf('dock') === 'rail') fly.value = { k: 'dock', sec: t }; }
 export const showTrigger = () => showDock('Trigger');
 
 /** Move the live plot to end at `t1` and show `w` seconds, held. */

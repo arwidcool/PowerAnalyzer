@@ -327,8 +327,8 @@ The strip under the plot shows everything that is held. The orange frame is what
 | Item | Shows or does |
 |---|---|
 | **Highest, last 2 s** | Voltage and current against their limits |
-| **Over-voltage trip** | Switches off above this voltage |
-| **Over-current trip** | Switches off above this current |
+| **Over-voltage trip** | Switches off above this voltage. 0: not set |
+| **Over-current trip** | Switches off above this current. 0: not set |
 | **Trip delay** | How long the current may be over it |
 | **Short guard** | Switches off when the current stays over the limit |
 | **LDO power limit** | The most heat in the output stage, 1 to 5 W |
@@ -843,6 +843,8 @@ Short messages come up for a few seconds. Point at one to keep it. Click to clos
 | **Two panels** | Splits the bottom panel in two |
 | **Resize** | Drag the edge. Double-click puts it back |
 | **More** | Tabs that do not fit, and hidden ones |
+
+In a small window the bottom panel gets lower, then the side panes show as their rails. The sizes you set come back in a larger window.
 
 ### Layouts
 | Layout | For |

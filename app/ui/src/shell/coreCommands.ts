@@ -24,7 +24,7 @@ import { toggleMonitor, monOpen, selToDelete, removeSel, selCount, clearSels, ma
 import {
   openDialog, dialog, openMenu, libMini, THEMES, themeId, pickTheme, nextTheme, READOUTS, readoutLayout, uiSize, showToast,
   } from '@/state/ui';
-import { layout, place, resetLayout, resetPaneSizes, type PanelKey } from './Dock';
+import { layout, place, placeOf, forced, fly, resetLayout, resetPaneSizes, type PanelKey } from './Dock';
 import { reviewCursors } from './Review';
 import { eng } from './format';
 import { updateOpen } from '@/update/state';
@@ -49,8 +49,9 @@ const lockWhy = () => (hasLink() ? locked.value! : noLink());
 const outOn = () => unit.value.output === true;
 const tab = () => tabs.value.find(t => t.id === activeTab.value);
 const cursors = () => { const t = tab(); return t && reviewCursors.value.id === t.id ? reviewCursors.value.c : [null, null]; };
-const shown = (k: PanelKey) => layout.value[k].p !== 'rail';
-const toggle = (k: PanelKey) => place(k, shown(k) ? 'rail' : 'dock');
+const shown = (k: PanelKey) => placeOf(k) !== 'rail';
+/** No room to dock it: the row slides it out instead, and nothing saved changes. */
+const toggle = (k: PanelKey) => { if (forced(k)) fly.value = fly.peek()?.k === k ? null : { k, sec: '' }; else place(k, shown(k) ? 'rail' : 'dock'); };
 const fault = () => trips.value.length > 0;
 
 /** File > Open recording: a file picker made on the spot, so menus, palette and keys share it. */

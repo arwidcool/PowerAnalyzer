@@ -8,6 +8,11 @@ export const TRIP_TOP = { V: 16, I: 3.3 } as const;
 /** Set by somebody: under the highest value. */
 export const tripSet = (k: LimitKind, v: number) => v > 0 && v < TRIP_TOP[k] - 5e-7;
 
+/** What a field of a trip shows: 0 when not set, as the header does. */
+export const tripShown = (k: LimitKind, v: number) => (tripSet(k, v) ? v : 0);
+/** What a typed trip sends: 0 takes it away. */
+export const tripSend = (k: LimitKind, v: number) => (v === 0 ? TRIP_TOP[k] : v);
+
 /** "OVP 5.200 V", "OCP 1.000 A", 0 when not set, "-" while the unit gave no value. */
 export function tripText(k: LimitKind, v: number | null): string {
   const name = k === 'V' ? 'OVP' : 'OCP';

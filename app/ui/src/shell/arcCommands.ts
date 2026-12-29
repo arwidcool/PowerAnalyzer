@@ -67,7 +67,7 @@ export function registerArcRec() {
     mk('Analysis/Recording info', 2, { id: 'rec.info', label: 'Recording info', hotkey: 'I', enabled: () => !!tabNow(), disabledTitle: needTab, run: () => { infoFor.value = activeTab.value; } }),
     mk('Analysis/Crop to selection', 2, { id: 'rec.crop', label: 'Crop to selection', hotkey: 'Ctrl+Shift+K', enabled: () => !!tabNow() && !!cropSpan(activeTab.value), disabledTitle: () => (tabNow() ? needSpan() : needTab()), disabledHint: 'Select a span first.', run: () => void cropTab(activeTab.value) }),
     mk('Analysis/Downsample...', 2, { id: 'rec.down', label: 'Downsample...', enabled: () => !!tabNow(), disabledTitle: needTab, run: () => { downFor.value = activeTab.value; } }),
-    mk('Analysis/Rename recording', 2, { id: 'rec.rename', label: 'Rename recording', hotkey: 'F2', enabled: () => !!tabNow(), disabledTitle: needTab, run: () => { renameFor.value = activeTab.value; } }),
+    mk('Analysis/Rename recording', 2, { id: 'rec.rename', label: 'Rename recording', hotkey: 'F2', enabled: () => !!tabNow(), disabledTitle: needTab, run: () => { infoFor.value = null; renameFor.value = activeTab.value; } }),
   ];
   registerAll(cmds);
   // The recents list follows the signal: the same objects are changed and the menus asked to draw again.
@@ -78,7 +78,7 @@ export function registerArcRec() {
 export function tabRows(id: number, c: (id: string, label: string, run: () => void, extra?: Partial<Command>, group?: number) => Command): Command[] {
   const span = () => cropSpan(id);
   return [
-    c('rename', 'Rename', () => { renameFor.value = id; }, { hotkey: hotkeyOf('rec.rename') }, 0),
+    c('rename', 'Rename', () => { infoFor.value = null; renameFor.value = id; }, { hotkey: hotkeyOf('rec.rename') }, 0),
     c('info', 'Recording info', () => { infoFor.value = id; }, { hotkey: hotkeyOf('rec.info') }, 0),
     c('crop', 'Crop to selection', () => void cropTab(id), { hotkey: hotkeyOf('rec.crop'), enabled: () => !!span(), disabledTitle: needSpan }, 1),
     c('down', 'Downsample...', () => { downFor.value = id; }, {}, 1),

@@ -246,7 +246,7 @@ export function ReviewCenter({ tab, logI, onLogI, chip }: { tab: Tab; logI: bool
           {cur[0] !== null && cur[1] !== null && <span class="chip" onClick={() => setView(tab.id, clampView(Math.min(cur[0]!, cur[1]!), Math.max(cur[0]!, cur[1]!)))}>A to B</span>}
         </span>
       </div>
-      <div class="plot scroll" style="flex:1" ref={plotEl} onWheel={e => { if (e.altKey) { e.preventDefault(); (e.currentTarget as HTMLElement).scrollTop += e.deltaY; } else wheel(e as unknown as WheelEvent); }} onPointerDown={e => { if (e.button === 1) e.preventDefault(); down(e as unknown as PointerEvent); }} onContextMenu={e => e.preventDefault()}
+      <div class="plot scroll" data-plot style="flex:1" ref={plotEl} onWheel={e => { if (e.altKey) { e.preventDefault(); (e.currentTarget as HTMLElement).scrollTop += e.deltaY; } else wheel(e as unknown as WheelEvent); }} onPointerDown={e => { if (e.button === 1) e.preventDefault(); down(e as unknown as PointerEvent); }} onContextMenu={e => e.preventDefault()}
         onDblClick={() => setView(tab.id, [cap.t0, cap.t1])}
         onPointerMove={e => { const r = (main.current ?? e.currentTarget as HTMLElement).getBoundingClientRect(); setHov(e.buttons ? null : [e.clientX - r.left, e.clientY - r.top]); const f = (e.clientX - r.left - L) / (r.width - L - R); pointer.at = f >= 0 && f <= 1 ? { tab: tab.id, f } : null; }} onPointerLeave={() => { setHov(null); pointer.at = null; }}>
         <div class="plot-in" style={need && need.height > psize.h + 0.5 ? `height:${Math.round(need.height)}px` : 'height:100%'}>
