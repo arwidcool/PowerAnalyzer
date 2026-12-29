@@ -549,6 +549,15 @@ textarea.rp-text { font-family: 'JetBrains Mono', monospace; font-size: 11px; co
 .seltbl .nm { display: flex; align-items: center; gap: 0; }
 .seltbl .nm span { overflow: hidden; text-overflow: ellipsis; max-width: 100px; }
 .seltbl i.sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 8px; flex: none; }
+/* The recordings table in a narrow panel: the name has its own line, the figures wrap under their headings. */
+.recbox { container-type: inline-size; }
+@container (max-width: 420px) {
+  .recbox tr { display: grid; grid-template-columns: repeat(auto-fit, minmax(68px, 1fr)); }
+  .recbox .seltbl, .recbox thead, .recbox tbody { display: block; }
+  .recbox .seltbl th:first-child, .recbox .seltbl td:first-child { grid-column: 1 / -1; }
+  .recbox .seltbl th:first-child { padding-bottom: 2px; }
+  .recbox .seltbl td:not(:first-child) { border-top: 0; padding-top: 0; }
+}
 .seltbl .selx { border: 0; background: transparent; color: var(--faint); padding: 0 0 0 6px; font-size: 16px; line-height: 1; opacity: .75; cursor: pointer; }
 .seltbl tr:hover .selx { opacity: 1; }
 .seltbl .selx:hover { color: var(--danger); }
