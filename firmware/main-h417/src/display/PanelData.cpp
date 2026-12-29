@@ -23,7 +23,7 @@ constexpr uint32_t kPointMs = 100u;
 struct Held {
     uint32_t event, stop;               // made at the trigger, made to stop at; stop 0 = runs
     bool     paused;                    // stopped by the user, not by the trigger
-    bool     is(uint32_t made) const { return stop != 0u && made >= stop; }
+    bool     is(uint32_t made) const { return paused || (stop != 0u && made >= stop); }
 };
 
 Point s_fast[kFast], s_mid[kMid], s_slow[kSlow];
@@ -63,6 +63,22 @@ struct FineRing {
     int64_t  lo[3], hi[3], sum[3];      // nano
 };
 FineRing s_fine[kFine];   /* set up by reset() */
+struct Ext {
+    int64_t lo[3], hi[3];               // nano, of the steps since the last reading; lo > hi: none
+} s_ext;
+
+void none(Ext &e)
+{
+    for (uint8_t q = 0; q < 3u; q++) {
+        e.lo[q] = INT64_MAX;
+        e.hi[q] = INT64_MIN;
+    }
+}
+void widen(Ext &e, uint8_t q, int64_t lo, int64_t hi)
+{
+    e.lo[q] = lo < e.lo[q] ? lo : e.lo[q];
+    e.hi[q] = hi > e.hi[q] ? hi : e.hi[q];
+}
 
 void fresh(FineRing &r)
 {
@@ -98,15 +114,15 @@ bool made(const FineRing &r, uint8_t q, Fine &f)
     return true;
 }
 
-/* ms of the same: into the point being made, and on into the next ones */
-void spread(FineRing &r, uint32_t ms, const int64_t (&x)[3], bool volt, bool amp)
+/* ms of the same, x its means and e its ends: into the point being made, and on into the next ones */
+void spread(FineRing &r, uint32_t ms, const int64_t (&x)[3], const Ext &e, bool volt, bool amp)
 {
     do {
         const uint32_t room = (uint32_t)r.ms - r.now, t = ms < room ? ms : room;
         for (uint8_t q = 0; q < 3u; q++) {
             if (q == kV ? volt : amp) {
-                r.lo[q] = x[q] < r.lo[q] ? x[q] : r.lo[q];
-                r.hi[q] = x[q] > r.hi[q] ? x[q] : r.hi[q];
+                r.lo[q] = e.lo[q] < r.lo[q] ? e.lo[q] : r.lo[q];
+                r.hi[q] = e.hi[q] > r.hi[q] ? e.hi[q] : r.hi[q];
                 r.sum[q] += x[q] * (int64_t)t;
             }
         }
@@ -246,6 +262,7 @@ PA_COLD_SEC void reset()
         r.acc.clear();
     }
     s_run.clear();
+    none(s_ext);
     s_end[0] = s_end[1] = 0u;
     for (FineRing &r : s_fine) {
         r.made = 0u;
@@ -259,30 +276,57 @@ void step(const UiShare::Ms &m)
     const uint32_t uv  = (m.v & UiShare::kMsV) * 4u;
     const bool     amp = (m.v & UiShare::kMsNone) == 0u;
     int64_t        x[3];
+    Ext            e;
     x[kI] = (m.v & UiShare::kMsBig) != 0u ? (int64_t)m.i * 1024 : m.i;
     x[kV] = (int64_t)uv * 1000;
-    const int64_t f = ((int64_t)uv * x[kI]) >> 20;   /* uV x nA = 1e-6 nW; 1e6 = 2^20 / 1.048576 */
-    x[kP]           = f + ((f * 3183) >> 16);
+    const auto watt = [uv](int64_t na) {
+        const int64_t f = ((int64_t)uv * na) >> 20;   /* uV x nA = 1e-6 nW; 1e6 = 2^20 / 1.048576 */
+        return f + ((f * 3183) >> 16);
+    };
+    x[kP] = watt(x[kI]);
+    e.lo[kV] = nano(m.vLo, kV);
+    e.hi[kV] = nano(m.vHi, kV);
+    e.lo[kI] = nano(keyOfCode(m.iLo, kI), kI);
+    e.hi[kI] = nano(keyOfCode(m.iHi, kI), kI);
+    e.lo[kP] = watt(e.lo[kI]);
+    e.hi[kP] = watt(e.hi[kI]);
+    for (uint8_t q = 0; q < 3u; q++) {
+        widen(e, q, x[q], x[q]);   /* the ends are rounded, the mean is not */
+        if (q == kV || amp) {
+            widen(s_ext, q, e.lo[q], e.hi[q]);
+        }
+    }
     for (FineRing &r : s_fine) {
         if (!r.h.is(r.made)) {                       /* the trigger or PAUSE: the line stands still with its window */
-            spread(r, m.v >> UiShare::kMsShift, x, true, amp);
+            spread(r, m.v >> UiShare::kMsShift, x, e, true, amp);
         }
     }
 }
 
 void gap(uint32_t ms)
 {
-    const int64_t none[3] = {0, 0, 0};
+    const int64_t zero[3] = {0, 0, 0};
     for (FineRing &r : s_fine) {
         if (!r.h.is(r.made)) {
             const uint32_t all = (uint32_t)r.n * r.ms;
-            spread(r, ms < all ? ms : all, none, false, false);
+            spread(r, ms < all ? ms : all, zero, s_ext, false, false);
         }
     }
 }
 
-void add(const UiShare::Reading &x, bool amp)
+void add(const UiShare::Reading &r0, bool amp)
 {
+    UiShare::Reading x = r0;
+    if (s_ext.lo[kV] <= s_ext.hi[kV]) {
+        const uint32_t lo = (uint32_t)divSmall((uint64_t)s_ext.lo[kV], 1000u), hi = (uint32_t)divSmall((uint64_t)s_ext.hi[kV], 1000u);
+        x.v[1] = lo < x.v[1] ? lo : x.v[1];
+        x.v[2] = hi > x.v[2] ? hi : x.v[2];
+    }
+    x.i[1] = s_ext.lo[kI] < x.i[1] ? s_ext.lo[kI] : x.i[1];
+    x.i[2] = s_ext.hi[kI] > x.i[2] ? s_ext.hi[kI] : x.i[2];
+    x.p[1] = s_ext.lo[kP] < x.p[1] ? s_ext.lo[kP] : x.p[1];
+    x.p[2] = s_ext.hi[kP] > x.p[2] ? s_ext.hi[kP] : x.p[2];
+    none(s_ext);
     for (Ring &r : s_ring) {
         if (r.h.is(r.made)) {
             continue;
@@ -331,15 +375,11 @@ PA_COLD_SEC void live()
 PA_COLD_SEC void pause()
 {
     s_end[0] = s_end[1] = s_ring[0].made;
-    for (Ring &r : s_ring) {
-        if (r.made != 0u) {
-            r.h = {r.made, r.made, true};
-        }
+    for (Ring &r : s_ring) {   /* one without a point too: it went on under the word "Paused" */
+        r.h = {r.made, r.made, true};
     }
     for (FineRing &r : s_fine) {
-        if (r.made != 0u) {
-            r.h = {r.made, r.made, true};
-        }
+        r.h = {r.made, r.made, true};
     }
 }
 
