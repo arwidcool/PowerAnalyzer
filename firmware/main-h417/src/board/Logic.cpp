@@ -57,7 +57,10 @@ constexpr uint32_t kHt = 4u << ((kA - 1u) * 4u), kTe = 8u << ((kA - 1u) * 4u), k
 constexpr uint8_t kMissed = 1u, kDmaErr = 2u, kSlip = 3u;   /* the fault's arg */
 
 uint16_t s_raw[2][kRaw] __attribute__((aligned(4)));   /* the DMA writes them: DTCM. One piece: board/DigIo has it while a bus is driven */
-uint32_t s_lines[LogicTap::kWords] __attribute__((section(".itcmdata"), aligned(4)));
+#if defined(CH32H417)
+__attribute__((section(".v5fmsg"), aligned(4)))   /* shared SRAM, CPU only: 64 words each 512 us, and read once a frame */
+#endif
+uint32_t s_lines[LogicTap::kWords];
 
 LogicTap::Tap    s_tap = {s_raw[0], s_raw[1], s_lines, 0u, 0u, 0u, 0u, Bus::Off, false, false};
 volatile uint8_t s_broke;     /* the interrupt gave up: why */

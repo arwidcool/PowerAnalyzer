@@ -14,6 +14,7 @@
 #include "board/Gates.h"
 #include "board/MoveWait.h"
 #include "board/OutCurrent.h"
+#include "board/Recharge.h"
 #include "board/RangeTrip.h"
 #include "board/Relay.h"
 #include "board/Ovp.h"
@@ -499,6 +500,10 @@ void gTask()
 SoftRange s_soft;
 volatile uint32_t s_ups, s_downs;
 volatile bool     s_midNew;   /* MID just out of LOW: over the limit can be the recharge of OUT+ */
+uint32_t          s_rcPairs;  /* LOW's last two pairs of samples, their means, the newer one in the lower half. 0: none */
+uint32_t          s_rcUs;     /* the pins went to MID, and LOW's level before (Recharge.h), 0: not known */
+uint16_t          s_rcLow;
+bool              s_rcOk;     /* OUT+ is where the table holds */
 volatile uint16_t s_lateCode[2];  /* into LOW, MID while its shunt is still bypassed: codes of the range above */
 volatile uint16_t s_upCode[2];   /* LOW, MID: the trip limit */
 volatile uint16_t s_riseCode;    /* MID after a rise: LOW from under this */
@@ -681,6 +686,9 @@ void softUp()
     }
     const bool charge = !mid && s_midNew;   /* over MID's limit from the recharge of OUT+ on: no switch time in that */
     s_midNew = mid && (!early || rising());
+    const uint16_t was = (uint16_t)(s_rcPairs >> 16), is = (uint16_t)s_rcPairs;
+    s_rcLow = mid && !early && s_rcOk ? (was < is ? was : is) : (uint16_t)0u;
+    s_rcUs  = now;
     (void)ChargePump::holdFine(mid ? ChargePump::Hold::Fine : ChargePump::Hold::Top);
     timeMark(mid ? 0u : 3u, mid ? s_upCode[0] : s_upCode[1]);
     if (!s_wHave && !charge) {
@@ -892,6 +900,7 @@ bool softEnter(Cal::Rng r, SoftRange::From from)
     s_lead = false;   /* the wave goes on */
     s_riseMean = 0u;
     s_midNew = r == Cal::Mid && from == SoftRange::From::Other && !late;
+    s_rcLow  = 0u;
     if (!ok) {
         softOff();
     }
@@ -1066,6 +1075,8 @@ void softPair(const uint16_t *w, uint8_t half)
         softSettled();
         return;
     }
+    const uint16_t pa = w[half == 1u ? 2 : 0], pb = w[half == 1u ? 3 : 1];
+    s_rcPairs = h != ChargePump::Hold::Low || s_peek || Acq::settling() ? 0u : pa != 0u && pb != 0u ? s_rcPairs << 16 | ((uint32_t)pa + pb) >> 1 : s_rcPairs;
     s_age = half == Acq::kAfterPause || Acq::settling() ? (uint8_t)0u : s_age < 255u ? (uint8_t)(s_age + 1u) : s_age;
     /* nothing can flow at the leads: no waiting for the capacitor, LOW at once (owner 12-26). Not while OUT+ still runs down inside the unit, as at
      * a start with charge left on it: the move ended here, HIGH's samples under zero counted as no load, and HIGH and MID took turns 12 times in
@@ -1191,12 +1202,15 @@ void softPair(const uint16_t *w, uint8_t half)
          * for it). A load over the limit goes up as the rise is over. */
         if (!rising()) {
             if (b > lim) {
-                if (a != 0u && SoftRange::loadOver(a, b, lim)) {
+                /* The known recharge off it: only what is over the limit then is a load (owner 12-29). MID reads first 9 us behind the pins at the least */
+                const uint32_t us = micros() - s_rcUs;
+                if (a != 0u && SoftRange::loadOver(a, b, lim) && b > lim + Recharge::codes(s_rcLow, us > 9u ? us - 9u : 0u)) {
                     Acq::unwatch();
                     softUp();
                 }
                 return;
             }
+            s_rcLow  = 0u;
             s_midNew = false;   /* recharged far enough: the trip has the normal limit from here */
             Acq::watchLimit(lim);
         }
@@ -1355,6 +1369,7 @@ void fineTask()
     s_lateCode[Cal::Mid] = lateMid;
     s_ownUa     = own > 0 ? own : 0;
     s_dnOk      = true;
+    s_rcOk      = mv >= 3000u;
     s_wide      = s_wide && fast && usSince(s_wideUs) < CFG_FAST_WIDE_US;
     const ChargePump::Hold h = ChargePump::holdNow();
     if (h == ChargePump::Hold::Low) {
