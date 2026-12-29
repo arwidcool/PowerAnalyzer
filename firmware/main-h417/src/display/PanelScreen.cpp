@@ -2109,7 +2109,7 @@ PA_COLD_SEC Val value(uint8_t q, int64_t nano, uint8_t digits = 4u)
         return PanelText::ranged(nano, s_set.range & 3u, kU[q]);
     }
     if (q == PanelData::kI) {
-        return digits >= 4u ? PanelText::reading(nano) : PanelText::current(nano, digits);   /* beside a lane or a cursor: three figures */
+        return digits >= 4u ? PanelText::reading(nano) : PanelText::current(nano, digits, (s_set.range & 3u) <= 1u);   /* beside a lane or a cursor: three figures */
     }
     return q == PanelData::kV && nano >= 999500000 ? PanelText::volt((uint64_t)nano) : PanelText::eng(nano, digits, kU[q]);
 }

@@ -277,6 +277,7 @@ static void numbers() {
       CHECK(is(current(sign * s.na, 3), micro(lane.c_str()))); CHECK(is(reading(sign * s.na), micro(read.c_str()))); CHECK(is(ranged(sign * s.na, 1, kA), big.c_str())); } }
   CHECK(is(ranged(118004, 1, kA), "118.005 \xC2\xB5" "A")); CHECK(is(ranged(-118004, 1, kA), "-118.00 \xC2\xB5" "A")); CHECK(is(reading(-118004), micro("-118.00")));
   CHECK(is(ranged(-99994, 1, kA), "-99.995 \xC2\xB5" "A")); CHECK(is(ranged(999995, 1, kA), "999.995 \xC2\xB5" "A")); CHECK(is(ranged(-999995, 1, kA), "-1.000 mA")); CHECK(is(reading(-999995), "-1.000 mA"));
+  CHECK(is(current(3, 3, false), micro("0.00"))); CHECK(is(current(-5, 3, false), micro("-0.01"))); CHECK(is(current(9994, 4, false), micro("9.99"))); CHECK(is(current(9995, 4, false), micro("10.00")));   /* MID or HIGH fixed: 10 nA */
   CHECK(is(ranged(7000, 2, kA), "7.0 \xC2\xB5" "A")); CHECK(is(ranged(26026000, 3, kA), "26.03 mA"));   /* MID and HIGH as they were */
   CHECK(is(eng(45000000000ull, 4, kW), "45.00 W")); CHECK(is(eng(12345678000000ull, 4, kJ), "12346 J"));
   CHECK(is(volt(3300049999ull), "3.3000 V")); CHECK(is(volt(9999949999ull), "9.9999 V")); CHECK(is(volt(9999950000ull), "10.000 V")); CHECK(is(volt(15000000000ull), "15.000 V"));

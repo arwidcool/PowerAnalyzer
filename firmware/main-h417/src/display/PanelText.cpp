@@ -12,13 +12,6 @@ const char *const kUnits[][4] = {
     {"Wh", "mWh", "\xC2\xB5" "Wh", "nWh"},
 };
 
-/* a current in LOW: whole nA to the nearest 5 (owner 12-30) */
-uint64_t five(uint64_t x)
-{
-    uint32_t r;
-    (void)divSmall(x + 2u, 5u, &r);
-    return x + 2u - r;
-}
 }  // namespace
 
 uint64_t roundDiv10(uint64_t x, uint8_t p)
@@ -32,6 +25,9 @@ uint64_t roundDiv10(uint64_t x, uint8_t p)
     x = divSmall(x, kPow[p]);
     return divSmall(x + 5u, 10u);
 }
+
+/* a current in LOW: whole nA to the nearest 5 (owner 12-30), by the rounding above: no divide of its own */
+static uint64_t five(uint64_t x) { return roundDiv10(x * 2u, 1u) * 5u; }
 
 uint64_t div64(uint64_t x, uint32_t d)
 {
@@ -119,13 +115,13 @@ Val eng(int64_t nano, uint8_t d, Unit un)
     return r;
 }
 
-Val current(int64_t na, uint8_t d)
+Val current(int64_t na, uint8_t d, bool low)
 {
     const uint64_t x = (uint64_t)(na < 0 ? -na : na);
     if (x >= 10000u) {                           // from 10 uA four figures are 10 nA or more
         return eng(na, d, kA);
     }
-    const uint64_t y = five(x);
+    const uint64_t y = low ? five(x) : roundDiv10(x, 1u) * 10u;   // nA
     if (y >= 10000u) {                           // rounded up to 10 uA
         return eng(na < 0 ? -10000 : 10000, d, kA);
     }
@@ -133,7 +129,7 @@ Val current(int64_t na, uint8_t d)
     if (na < 0 && y != 0u) {
         r.v.add('-');
     }
-    r.v.num(y, 3u);
+    r.v.num(low ? y : divSmall(y, 10u), low ? 3u : 2u);
     r.u = kUnits[kA][2];
     return r;
 }
