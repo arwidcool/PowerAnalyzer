@@ -68,7 +68,8 @@ void release()   /* nothing waits, no transfer runs */
     (void)s_io.ram(false);
 }
 
-void drop()   /* all of it */
+/* From flash: once a chunk (CFG_SPILL_CHUNK) or once a lost connection. What is tried again every pass stays in RAM. */
+PA_COLD_SEC void drop()   /* all of it */
 {
     for (Buf &b : s_b) {
         b.st = B::Free;
@@ -82,11 +83,23 @@ void drop()   /* all of it */
     }
 }
 
-void broken()
+PA_COLD_SEC void broken()
 {
     s_n.broken++;
     Net::abort(s_slot);   /* a hole in the bytes: the PC opens a new stream */
     drop();
+}
+
+PA_COLD_SEC void fill(int8_t f)
+{
+    if (s_fill >= 0) {
+        uint32_t h[4] = {kMagic, s_use, s_tail, s_b[s_fill].len};
+        memcpy(at(s_fill), h, sizeof(h));
+        s_b[s_fill].st = B::Full;
+        s_tail++;
+    }
+    s_b[f] = {B::Fill, s_tail, kHead};
+    s_fill = f;
 }
 
 bool newFill()
@@ -96,14 +109,7 @@ bool newFill()
     if (f < 0 || s_io.ram(true) == nullptr) {   /* wanted back: nothing new */
         return false;
     }
-    if (s_fill >= 0) {
-        uint32_t h[4] = {kMagic, s_use, s_tail, s_b[s_fill].len};
-        memcpy(at(s_fill), h, sizeof(h));
-        s_b[s_fill].st = B::Full;
-        s_tail++;
-    }
-    s_b[f] = {B::Fill, s_tail, kHead};
-    s_fill = f;
+    fill(f);
     return true;
 }
 
@@ -118,7 +124,7 @@ void begin(int8_t k, bool write)
     }
 }
 
-void ended(bool ok)
+PA_COLD_SEC void ended(bool ok)
 {
     Buf           &b    = s_b[s_op];
     const uint32_t took = s_us() - s_opUs;
@@ -152,6 +158,19 @@ void ended(bool ok)
     if (s_quit) {
         release();
     }
+}
+
+PA_COLD_SEC void use(uint8_t *p, Net::Slot s)
+{
+    s_ram   = p;
+    s_slot  = s;
+    s_conn  = Net::conn(s);
+    s_head  = s_tail = 0u;
+    s_rd    = kHead;
+    s_tries = 0u;
+    s_card  = true;
+    s_use++;
+    s_n.times++;
 }
 
 /* One transfer, if one is needed. The newest full chunk goes to the card: it is needed last. */
@@ -242,15 +261,7 @@ bool take(Net::Slot s)
         (void)s_io.ram(false);
         return false;
     }
-    s_ram   = p;
-    s_slot  = s;
-    s_conn  = Net::conn(s);
-    s_head  = s_tail = 0u;
-    s_rd    = kHead;
-    s_tries = 0u;
-    s_card  = true;
-    s_use++;
-    s_n.times++;
+    use(p, s);
     return newFill();
 }
 

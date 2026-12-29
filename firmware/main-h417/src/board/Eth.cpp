@@ -191,6 +191,7 @@ constexpr uint16_t kBsrAnDone = 0x0020u, kBsrLink = 0x0004u;
 
 St          s_st = St::Off;
 uint32_t    s_miiUs, s_lookMs, s_pnMs;
+uint32_t    s_waitMs;              /* phyPoll() goes on this long after s_lookMs */
 uint16_t    s_pc;                  /* where the PHY sequence goes on */
 uint16_t    s_rd;                  /* last value read */
 uint16_t    s_bcr, s_bsr;
@@ -304,15 +305,9 @@ void linkDown()
         }                                      \
     } while (0)
 
-/* In RAM: it runs on every pass, and an interrupt waits for a flash fetch, up to 2.5 us (HW-26 26.52). */
-void phyTask()
+/* Until the PHY answers. In RAM: the boot walk runs it before the cache is on. */
+void phyStart()
 {
-    if (ETH->MACMIIAR & 1u) {   /* transfer still running */
-        if (usSince(s_miiUs) > CFG_ETH_MII_TIMEOUT_US) {
-            s_miiDead = true;
-        }
-        return;
-    }
     switch (s_pc) {
     case 0:
         MII_RD(kBcr);
@@ -329,9 +324,22 @@ void phyTask()
             return;
         }
         s_phyReady = true;
+        break;
+    default:
+        break;
+    }
+    s_pc = 0u;
+}
+
+/* The link, from flash: a step a millisecond, about 8 of them every CFG_ETH_POLL_MS. */
+PA_COLD_SEC void phyPoll()
+{
+    switch (s_pc) {
+    case 0:
         for (;;) {   /* every step leaves by return */
             s_lookMs = millis();
-            STEP_UNTIL(msSince(s_lookMs) >= CFG_ETH_POLL_MS);
+            s_waitMs = CFG_ETH_POLL_MS;
+            STEP_UNTIL(true);
             MII_WR(kPage, 0u);
             MII_RD(kBsr);          /* the link bit keeps a drop until it is read */
             MII_RD(kBsr);
@@ -389,7 +397,8 @@ void phyTask()
                 linkDown();
                 MII_WR(kBcr, kBcrReset);
                 s_lookMs = millis();
-                STEP_UNTIL(msSince(s_lookMs) >= CFG_ETH_PHY_RESET_MS);
+                s_waitMs = CFG_ETH_PHY_RESET_MS;
+                STEP_UNTIL(true);
                 MII_WR(kBcr, s_bcr);
             }
         }
@@ -401,6 +410,25 @@ void phyTask()
 #undef MII_RD
 #undef MII_WR
 #undef STEP_UNTIL
+
+/* In RAM: an interrupt waits for a flash fetch, up to 2.5 us (HW-26 26.52). */
+void phyTask()
+{
+    if (ETH->MACMIIAR & 1u) {   /* transfer still running */
+        if (usSince(s_miiUs) > CFG_ETH_MII_TIMEOUT_US) {
+            s_miiDead = true;
+        }
+        return;
+    }
+    if (!s_phyReady) {
+        phyStart();
+        return;
+    }
+    if (msSince(s_lookMs) >= s_waitMs) {
+        s_waitMs = 0u;
+        phyPoll();
+    }
+}
 
 PA_COLD void step()   /* bring-up until the PHY answers */
 {

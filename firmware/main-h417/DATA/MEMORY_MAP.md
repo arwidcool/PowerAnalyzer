@@ -50,10 +50,10 @@ Facts that decide placement:
 | Flash, firmware update | 0x7A000-0xEFFFF | 472 KB | 472 KB | 0 | 12-26, moved 12-28, DBMODE = 1 only: state 0x7A000 (8 KB, `include/fw_state.h`), swap sector 0x7C000 (8 KB), staging 0x7E000 (424 KB = 53 sectors), second loader 0xEE000 (8 KB). Both images together at most 424 KB, 50 of 53 sectors used on 12-26: `tools/image_pack.py` warns, `tools/fw_file.py` refuses over it |
 | ITCM, V5F code | RAM_CODE (v5f) | 128 KB | 52 KB (41.0 %) | 76 KB | hot only: Acq, RangeCmp, UsbPd, Ads1115, network stack, Fmt, DisplayLink, ISRs |
 | DTCM, V5F data | RAM (v5f) | 255 KB | 212 KB (83.2 %) | 43 KB | S12 acquisition 88 KB (below), Ethernet 12-16: stream send ring 32 KB (`s_netStreamTx`), frame buffers 24 KB, connections; debug UART TX 8 KB, USB 6.5 KB |
-| Shared, V3F code | RAM_CODE (v3f) | 57 KB | 22 KB (34.9 %) | 42 KB | Frame, Gfx, Home, Panel, SdCard, Play |
+| Shared, V3F code | RAM_CODE (v3f) | 56 KB | 22 KB (34.9 %) | 42 KB | Frame, Gfx, Home, Panel, SdCard, Play |
 | Shared, V3F data | RAM (v3f) | 407 KB (12-21: 40 KB to V5FNET) | 368 KB (90.5 %) | 39 KB | SD clip ring 240 KB (`s_playRing`, 12-16, 27 ms of 30 fps), band buffers 60 KB, font pack 48 KB, web card I/O 8.1 KB (`s_io`) + FatW 2.5 KB (`s_work`) |
 | Shared, V5FNET | 0x20175D00 | 40 KB | 40 KB (100 %) | 0 | V5F port 80 rings (12-21, NOLOAD, CPU only): 4 x 2 KB receive, 4 x 4 KB send, 16 KB `/ws/stream` send ring |
-| Shared, V5FMSG | 0x2010E400 | 7 KB | 5.6 KB | 1.4 KB | CPU only, NOLOAD: `s_webMsg`, the `/ws/scpi` messages, and since 12-29 the packed logic lines `s_lines` (4 KB, were in ITCM). Taken from the end of the V3F code RAM (now 57 KB) |
+| Shared, V5FMSG | 0x2010E000 | 8 KB | 7.5 KB | 0.5 KB | CPU only, NOLOAD: `s_webMsg`, the `/ws/scpi` messages, the two file lists of an app update (12-29, were in DTCM), and since 12-29 the packed logic lines `s_lines` (4 KB, were in ITCM). Taken from the end of the V3F code RAM (now 57 KB) |
 | Shared, RETAIN | 0x2017FD00 | 496 B | 328 B | 168 B | kept over resets: boot count, faults, last trap. Written at events only, never in a rhythm |
 | DTCM, `.dtcmkeep` | 0x200C0300 | in the 255 KB | 316 B | | kept over resets, never zeroed: learned zero, capacitor model (92 B), learned voltage drift (184 B, 12-23). Written every 1 ms, so off the shared bus. V5F itself is locked out of 0x60000000 to 0xDFFFFFFF (`DUAL_CORE.md`) |
 | DTCM, `.dtcmkeep`: `s_keep` (Watchdog) | next to it | in the 255 KB | 12 B | | last main loop task and where it was held, for the start after a watchdog reset (12-24). Whole watchdog: ITCM 0.5 KB, DTCM 40 B, V5F flash 2.1 KB, V3F code 76 B |
@@ -304,6 +304,21 @@ values for `Sense`, start-only SDK calls, text tables of cold code. The screensh
 - `tools/near_calls.py` runs between compiler and assembler. Cold code only: far calls to RAM go over one jump per function, register
   saves are a call, small tables nobody else reads lie in flash (V5F). RAM code stays as the compiler wrote it.
 - V3F: `.text.unlikely` and the texts of `PanelScreen` are in flash. Nothing the update screen reaches: `tools/v3f_ram.py`, calls and data.
+
+### Space pass 12-29
+
+| Region | Before (0.1.75) | After |
+|---|---|---|
+| ITCM, V5F code | 127,076 B (97.0 %) | 120,700 B (92.1 %) |
+| DTCM, V5F data | 260,776 B (99.8 %) | 258,576 B (98.9 %) |
+| V5F image | 354,816 B | 355,072 B |
+
+- Moved to flash, V5F: the panel's 10 ms step (`PanelUi` `step()`, `state()`, `newReading()`), the end of a 100 ms window (`CapModel` `windowOut()`),
+  the poll of the Ethernet link (`phyPoll()`), the steps of the stream's waiting line that run once a chunk (`Spill`), the look at the USB-C lines
+  (`ccPoll()`), the values for the display (`DisplayLink::publish()`), the capacitor model's start, a noisy block in `DisturbLogic`.
+  All of it runs from the main loop, at most 1000 times a second, once the cache is on (`publish()` and `ccPoll()` also in the safe state of a failed start, without it). The checks on every pass are in ITCM.
+- **What limits the flash is the update's staging area**: 56 sectors for both images. With V3F at 12 sectors the V5F image may have 360,448 B,
+  before that its own 97 % limit of 357,580 B counts. Code moved from ITCM to flash does not make the image larger: it lies there either way.
 
 ## 3. Placement rules (every agent, every change)
 

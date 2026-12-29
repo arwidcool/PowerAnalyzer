@@ -249,7 +249,7 @@ struct Model {
     uint32_t tickUs;
 
     /* At rest at this voltage. */
-    void rest(int32_t uv)
+    PA_COLD_OWN("creep.rest") void rest(int32_t uv)   /* once, after a start */
     {
         for (uint8_t k = 0u; k < kNL; k++) { lag[k] = curve(kLag[k].g, uv); }
         for (uint8_t k = 0u; k < kNC; k++) { cr[k] = curve(kCreep[k].g, uv); }

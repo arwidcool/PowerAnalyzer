@@ -2,7 +2,7 @@
 
 PlatformIO post-build step in main_v3f, main_v3f_debug and main_v5f: after the ELF is linked it prints code RAM,
 data RAM and flash per region, the 10 biggest symbols, and FAILS the build when
-  - code RAM (V3F RAM_CODE 64 KB, V5F ITCM 128 KB) is over 97 %,
+  - code RAM (V3F RAM_CODE 60 KB, V5F ITCM 128 KB) is over 97 %,
   - the core's flash region (V3F 128 KB, V5F 360 KB) is over 97 %,
   - the linker script, platformio.ini or MEMORY_MAP.md has another V5F flash end than include/boot_map.h,
   - a const object over 1 KB is in the image and not on ALLOW below with a reason.
@@ -18,7 +18,7 @@ CONST_MAX = 1024
 
 # Regions from ldscripts/CH32H417_*_shared.ld: (start, length). The V5F flash length comes from boot_map.h: use_map()
 CORES = {
-    "v3f": {"code": (0x20100000, 57 * 1024), "flash": (0x00002100, 128 * 1024 - 0x2100), "data": (0x20110100, 448 * 1024 - 1024 - 40 * 1024)},
+    "v3f": {"code": (0x20100000, 56 * 1024), "flash": (0x00002100, 128 * 1024 - 0x2100), "data": (0x20110100, 448 * 1024 - 1024 - 40 * 1024)},
     "v5f": {"code": (0x200A0000, 128 * 1024), "flash": (0x00020000, 0), "data": (0x200C0300, 256 * 1024 - 768)},
 }
 
@@ -239,9 +239,9 @@ def check(elf, core=None):
         row("Web rings (shared)", 40 * 1024, net, None, "V5FNET, V5F port 80 rings, full by design")
         if 100.0 * net / (40 * 1024) > 100:
             bad.append("V5FNET over 40 KB")
-    msg = used_in(secs, (0x2010E400, 7168))
+    msg = used_in(secs, (0x2010E000, 8192))
     if msg:
-        row("V5F data (shared)", 7168, msg, None, "V5FMSG, the end of the V3F code RAM: web messages, logic lines")
+        row("V5F data (shared)", 8192, msg, None, "V5FMSG, the end of the V3F code RAM: web messages, update lists, logic lines")
     other = used_in(secs, (0x2017FD00, 768))
     if other:
         row("Mailbox + retain", 768, other, None, "fixed addresses")

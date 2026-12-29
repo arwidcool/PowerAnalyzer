@@ -153,7 +153,7 @@ void shoot()
     }
 }
 
-void publish()
+PA_COLD_SEC void publish()   /* every CFG_LIVE_PERIOD_MS, 60 a second */
 {
     uint32_t flags = 0u, mv = 0u, ua = 0u, vin = 0u;
     const bool sweep = ZeroSweep::running();   /* the LDO is on for the zero, the posts are not connected: shown as off, 0 V */
@@ -238,6 +238,19 @@ void jingle(uint32_t now)
     jingleStep(now);
 }
 
+PA_COLD void lost(uint32_t beat)
+{
+    s_lostRaised = true;
+    Fault::raise(FAULT_V3F_LOST, (uint16_t)beat, faultRuntimeSeverity(FAULT_V3F_LOST));
+}
+
+PA_COLD void noFonts(uint8_t f)
+{
+    s_fontsRaised = true;
+    Fault::raise(FAULT_FONTS, f, faultRuntimeSeverity(FAULT_FONTS));
+    Debug::line("LCD  ", "no fonts: %s. Display shows the fault colour", FontPack::statusName((FontPack::Status)f));
+}
+
 /* V3F beat and font load: faults, raised once each. */
 void watch(uint32_t now)
 {
@@ -247,14 +260,11 @@ void watch(uint32_t now)
         s_beat   = b;
         s_beatAt = now;
     } else if (!s_lostRaised && now - s_beatAt > CFG_V3F_LOST_MS) {
-        s_lostRaised = true;
-        Fault::raise(FAULT_V3F_LOST, (uint16_t)b, faultRuntimeSeverity(FAULT_V3F_LOST));
+        lost(b);
     }
     const uint8_t f = d.fonts;
     if (!s_fontsRaised && f != (uint8_t)FontPack::Status::None && f != (uint8_t)FontPack::Status::Ok) {
-        s_fontsRaised = true;
-        Fault::raise(FAULT_FONTS, f, faultRuntimeSeverity(FAULT_FONTS));
-        Debug::line("LCD  ", "no fonts: %s. Display shows the fault colour", FontPack::statusName((FontPack::Status)f));
+        noFonts(f);
     }
     const uint32_t te = g_mailbox.te;
     if (now - s_teT0 >= CFG_LCD_TE_RATE_MS) {

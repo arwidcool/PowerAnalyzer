@@ -66,7 +66,7 @@ MEMORY
 	RAM_CODE (xrw) : ORIGIN = 0x200A0000, LENGTH = 128K                /*ITCM RAM for running code - fixed at ITCM's hardware max, see header comment*/
 	RAM (xrw) : ORIGIN = (0x200C0000+512+256), LENGTH = (256K-512-256) /*DTCM RAM for .data .bss section and other*/
 	RAM_LOAD (xrw) : ORIGIN = (0x200C0000+512), LENGTH = 256           /* RAM for .load section*/
-	V5FMSG (xrw) : ORIGIN = 0x2010E400, LENGTH = 7K                    /* web messages, CPU only, NOLOAD: the end of the V3F code RAM, reserved in its script */
+	V5FMSG (xrw) : ORIGIN = 0x2010E000, LENGTH = 8K                    /* web messages, update lists, logic lines, CPU only, NOLOAD: the end of the V3F code RAM, reserved in its script */
 	V5FNET (xrw) : ORIGIN = 0x20175D00, LENGTH = 40K                   /* web server TCP rings in shared SRAM, CPU only, NOLOAD (DATA/MEMORY_MAP.md) */
 	RETAIN (xrw) : ORIGIN = 0x2017FD00, LENGTH = 496                   /* board/Retain: kept over every reset but power-on, never zeroed */
 	MAILBOX (xrw) : ORIGIN = 0x2017FF00, LENGTH = 256                  /* fixed-address cross-core mailbox, shared with the V3F image */

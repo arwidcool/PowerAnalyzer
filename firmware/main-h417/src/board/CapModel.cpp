@@ -264,12 +264,11 @@ uint32_t startMarks(bool back)
 void CapModel::stepsTo(SharedUi *ui) { s_msTo = ui; }
 void CapModel::windowOff(int32_t uv) { s_winOff = uv; }
 
-bool CapModel::takeWindow(Window &w)
+namespace {
+/* The closed window's figures, 10 a second. takeWindow() asks more often. */
+PA_COLD_SEC void windowOut(CapModel::Window &w)
 {
-    if (!s_fullOn || !(ready(s_full.a) & ready(s_full.b))) {
-        return false;
-    }
-    s_fullOn = false;
+    using namespace CapModel;
     bool floor;
     w.us   = s_full.us;
     w.uv   = outUv(s_full.s[3]);
@@ -277,13 +276,13 @@ bool CapModel::takeWindow(Window &w)
     w.uvHi = s_full.vHi;
     w.none = s_full.s[0].n + s_full.s[1].n + s_full.s[2].n == 0u;
     if (w.none) {
-        return true;
+        return;
     }
     const int64_t wide = currentNaWide(s_full.s, w.uv, floor);
     w.na   = shown(s_full.a, s_full.b, wide);
     w.none = w.na == kNone;
     if (w.none) {
-        return true;
+        return;
     }
     uint32_t us = s_full.good;
     int64_t  ui = s_full.ui;
@@ -299,6 +298,16 @@ bool CapModel::takeWindow(Window &w)
         w.nwLo = lo < w.nw ? lo : w.nw;
         w.nwHi = hi > w.nw ? hi : w.nw;
     }
+}
+}  // namespace
+
+bool CapModel::takeWindow(Window &w)
+{
+    if (!s_fullOn || !(ready(s_full.a) & ready(s_full.b))) {
+        return false;
+    }
+    s_fullOn = false;
+    windowOut(w);
     return true;
 }
 

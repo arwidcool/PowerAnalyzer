@@ -344,7 +344,7 @@ struct Model {
     }
 
     /* Start: at rest at the voltage found. A restart does not empty the capacitor. */
-    void rest(int32_t outUv)
+    PA_COLD_OWN("cap.rest") void rest(int32_t outUv)
     {
         const int32_t xs = curve(outUv);
         const int32_t lp = lowPart(outUv);
