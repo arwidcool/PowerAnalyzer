@@ -614,6 +614,9 @@ int spill()
         connect();
         (void)ScpiDev::acq(true);
         run(300u);
+        if (getenv("PA_PH")) {   /* every case with the card's pauses at this place, 0 to 59 */
+            s_spN = (uint32_t)atoi(getenv("PA_PH"));
+        }
         s_bad = s_untold = 0u;
     };
     struct Case { const char *what; uint32_t slots, pause; unsigned away, n; bool loss; };
@@ -711,6 +714,76 @@ int spill()
     run(1500u);
     check("a new stream while the card works", s_bad == 0u && s_untold == 0u && !s_spUsed, num("%u bad, %u untold", s_bad, s_untold));
     printf("SIMSPILL %s\n", s_fails ? "FAIL" : "PASS");
+    return s_fails ? 1 : 0;
+}
+
+/* "net_tap simcard [old|chance|place]": the waiting line on the card as measured (cardPause()). What is lost is counted, not judged: only wrong
+ * or missing bytes fail. Every event has pauses of its own, the same ones for every version of the firmware */
+int card(const char *only)
+{
+    s_simOn = true;
+    s_lentMs = 0u;
+    s_lentOn = true;
+    Net::setStatic(kUnit, 0xFFFFFF00u);
+    Net::link(true);
+    run(50u);
+    s_spOn = true;
+    s_spSlots = CFG_SPILL_SECTORS * 512u / CFG_SPILL_CHUNK;
+    const unsigned times = getenv("PA_N") ? (unsigned)atoi(getenv("PA_N")) : 40u;
+    static const struct { const char *name; Card c; uint32_t pct; } kM[] = {{"chance", Card::Chance, 30u}, {"place", Card::Place, 55u}};
+    uint32_t sum = 0u;
+    for (const auto &m : kM) {
+        if (*only && strcmp(only, m.name) != 0) {
+            continue;
+        }
+        s_card2 = m.c;
+        for (const bool rises : {false, true})
+        for (const unsigned away : {60u, 100u, 200u, 375u, 600u, 1000u}) {
+            Services::packRaw = s_rough = true;
+            s_rises = rises;
+            s_ringN = CFG_WEB_WS_TX;
+            s_pcTo = 0u;
+            (void)ScpiDev::acq(false);
+            run(300u);
+            connect();
+            (void)ScpiDev::acq(true);
+            run(300u);
+            s_bad = s_untold = 0u;
+            const Spill::Stats a = Spill::stats();
+            const uint32_t g = s_gaps;
+            uint32_t hit = 0u, worst = 0u, slow = 0u;
+            s_cardOps = s_cardPauses = s_cardJumps = 0u;
+            for (unsigned k = 0u; k < times; k++) {
+                s_cardRnd = 2654435761u * (k + 1u) ^ away << 8;
+                for (unsigned j = 0u; j < 8u; j++) {
+                    (void)cardRnd(2u);
+                }
+                s_cardPct = m.pct;
+                const uint32_t was = s_gaps;
+                const uint64_t t = s_simUs;
+                s_turn = k % 4u * 500u;   /* a PC that was busy answers late for a while */
+                s_pcTo = us64() + away * 1000u;
+                run(away);
+                while (Spill::waiting() != 0u && s_simUs - t < away * 1000u + 4000000u) {
+                    run(5u);
+                }
+                slow = (uint32_t)(s_simUs - t) / 1000u - away > slow ? (uint32_t)(s_simUs - t) / 1000u - away : slow;
+                s_turn = 0u;
+                run(150u + 37u * k % 100u);
+                step(137u);
+                hit += s_gaps != was;
+                worst = (s_gaps - was) / 2048u > worst ? (s_gaps - was) / 2048u : worst;
+            }
+            const Spill::Stats &b = Spill::stats();
+            const uint32_t ops = b.ops - a.ops, pa = b.pauses - a.pauses;
+            sum += (s_gaps - g) / 2048u;
+            check(num((std::string(m.name) + (rises ? ", rises" : "") + ", away %u ms").c_str(), away).c_str(), s_bad == 0u && s_untold == 0u && b.broken == a.broken && Spill::waiting() == 0u,
+                  num("%u of %u lost, %u frames, worst %u; empty after %u ms at most", hit, times, (s_gaps - g) / 2048u, worst, slow) +
+                  num("; %u chunks, %u commands, %u%% paused, %u ms each; %u jumps", b.writes - a.writes, ops, ops ? pa * 100u / ops : 0u, pa ? (b.pauseMs - a.pauseMs) / pa : 0u, s_cardJumps) +
+                  num("; last full: %u B, %u free, op %u, %u us", b.full.n != a.full.n ? b.full.waits : 0u, b.full.free, b.full.op, b.full.opUs));
+        }
+    }
+    printf("SIMCARD %s, %u frames lost\n", s_fails ? "FAIL" : "PASS", sum);
     return s_fails ? 1 : 0;
 }
 

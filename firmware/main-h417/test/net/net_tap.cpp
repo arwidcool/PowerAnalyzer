@@ -43,10 +43,14 @@ uint8_t  s_tx[1600];
 uint32_t s_dropped;
 
 bool     s_simOn;
+bool     s_rises;
 bool     s_rough;   /* samples with noise like the real ones, 8 bits: the packed stream's size is right */
 uint16_t code(uint32_t i)
 {
     const uint32_t x = (i ^ i >> 7) * 2654435761u;
+    if (s_rises && i % 1000000u < 160000u) {   /* 0.2 s of every 1.25: 2 MB/s packed, as in a rise of the output */
+        return (uint16_t)(30000u + (x >> 16));
+    }
     return s_rough ? (uint16_t)(30000u + (x >> 24) * 3u / 4u) : (uint16_t)(i * 7u);
 }
 uint64_t s_simUs;   /* net_sim.h: us since the start */
@@ -349,7 +353,7 @@ uint8_t *loan(bool use)
 alignas(16) uint8_t s_spRam[CFG_SPILL_BUFS * CFG_SPILL_CHUNK];
 std::vector<uint8_t> s_spCard;
 bool     s_spOn, s_spUsed;
-uint32_t s_spRow = 1u, s_spSlots, s_spPauseUs, s_spN, s_spFail;   /* s_spFail: bit 0 writes, bit 1 reads fail, bit 2 what is read is something else */
+uint32_t s_spRow = 1u, s_spSlots, s_spPauseUs, s_spN = getenv("PA_PH") ? (uint32_t)atoi(getenv("PA_PH")) : 0u, s_spFail;   /* s_spFail: bit 0 writes, bit 1 reads fail, bit 2 what is read is something else */
 uint64_t s_spEnd;
 uint8_t  s_spOk;
 uint8_t *spRam(bool use)
@@ -361,9 +365,45 @@ uint8_t *spRam(bool use)
     return s_spOn ? s_spRam : nullptr;
 }
 uint32_t spSlots() { return s_spSlots; }
+/* The card as measured on the unit in the night to 12-29 (console `eth`): 261 of the write commands for 976 chunks had a pause over 8 ms in
+ * them, 35 ms on average with the transfer, 82.6 ms at most. How the pauses lie between is not measured: two models, both with these numbers.
+ *   Chance  every command may pause, wherever it writes
+ *   Place   a command that does not start where the last one ended pauses often, the others once in 50: 46 to 48 ms, as in 26.1416 */
+enum class Card : uint8_t { Old, Chance, Place };
+Card     s_card2;
+uint32_t s_cardRnd = 1u, s_cardPct = 30u, s_cardEnd, s_cardOps, s_cardPauses, s_cardJumps;
+uint32_t cardRnd(uint32_t n)   /* its own numbers: the same seed, the same pauses */
+{
+    s_cardRnd ^= s_cardRnd << 13;
+    s_cardRnd ^= s_cardRnd >> 17;
+    s_cardRnd ^= s_cardRnd << 5;
+    return s_cardRnd % n;
+}
+uint32_t cardPause(uint32_t slot, uint32_t n)
+{
+    const bool jump = slot != s_cardEnd;
+    s_cardEnd = slot + n;
+    s_cardOps++;
+    s_cardJumps += jump ? 1u : 0u;
+    if (s_card2 == Card::Place && !jump) {
+        return cardRnd(50u) == 0u ? 46000u + cardRnd(2000u) : 0u;
+    }
+    if (cardRnd(100u) >= s_cardPct) {
+        return 0u;
+    }
+    s_cardPauses++;
+    const uint32_t k = cardRnd(100u);
+    return k < 60u ? 5000u + cardRnd(20000u) : k < 88u ? 44000u + cardRnd(6000u) : 70000u + cardRnd(9000u);
+}
+#ifndef X_MORE
+#define X_MORE 0
+#endif
+uint64_t s_spAt;
+bool     s_spWr;
+uint32_t s_spChunks, s_spPause, s_spPos, s_cardPos = getenv("PA_POS") ? (uint32_t)atoi(getenv("PA_POS")) : 1u;   /* where the pause lies: 0 before the data, 1 anywhere in it, 2 behind it */
 bool spStart(bool write, uint32_t slot, uint32_t n, uint8_t *buf)
 {
-    if (n < 1u || n > 2u || slot + n > s_spSlots || buf < s_spRam || buf + n * CFG_SPILL_CHUNK > s_spRam + sizeof(s_spRam)) {
+    if (n < 1u || n > CFG_SD_MAX_BLOCKS * 512u / CFG_SPILL_CHUNK + X_MORE || slot + n > s_spSlots || buf < s_spRam || buf + n * CFG_SPILL_CHUNK > s_spRam + sizeof(s_spRam)) {
         printf("FAIL  spill: slot %u\n", slot);
         exit(1);
     }
@@ -376,10 +416,30 @@ bool spStart(bool write, uint32_t slot, uint32_t n, uint8_t *buf)
         buf[4] ^= s_spFail & 4u ? 1u : 0u;
     }
     /* s_spRow: that many commands in a row pause, as the real card does now and then [V] 12-29 */
-    s_spEnd = us64() + (write ? 3900u : 1700u) * n   /* 5.8 and 13 MB/s [V] 12-28 */ + (write && ++s_spN % 60u >= 3u && s_spN % 60u < 3u + s_spRow ? s_spPauseUs : 0u);
+    s_spAt = us64();
+    s_spWr = write;
+    s_spChunks = n;
+    const uint32_t pause = write && s_card2 != Card::Old ? cardPause(slot, n) : 0u;
+    s_spPause = pause;
+    s_spPos = s_cardPos == 0u ? 0u : s_cardPos == 2u ? n * (CFG_SPILL_CHUNK * 100u / 577u) : pause % (n * (CFG_SPILL_CHUNK * 100u / 577u));
+    s_spEnd = us64() + (write ? (CFG_SPILL_CHUNK * 100u / 577u) : CFG_SPILL_CHUNK / 13u) * n   /* 5.8 and 13 MB/s [V] 12-28 */ + (s_card2 != Card::Old ? pause : write && ++s_spN % 60u >= 3u && s_spN % 60u < 3u + s_spRow ? s_spPauseUs : 0u);
     return true;
 }
-uint8_t spDone() { return us64() < s_spEnd ? (uint8_t)0u : s_spOk; }
+uint8_t spDone()
+{
+    const uint64_t t = us64() - s_spAt;
+    if (us64() >= s_spEnd) {
+        return s_spOk;
+    }
+#ifdef X_POS
+    if (s_spWr) {
+        const uint64_t d = t <= s_spPos ? t : t <= s_spPos + s_spPause ? s_spPos : t - s_spPause;   /* data moved */
+        const uint32_t c = (uint32_t)(d / (CFG_SPILL_CHUNK * 100u / 577u));
+        return s_card2 != Card::Old && s_spOk == 1u ? (uint8_t)(4u + (c < s_spChunks ? c : s_spChunks)) : (uint8_t)0u;
+    }
+#endif
+    return 0u;
+}
 
 void view(Services::View &v)
 {
@@ -897,8 +957,8 @@ uint16_t uartTimed(uint8_t *d, uint16_t max, uint32_t &lost, uint32_t &bad, Got 
 
 int main(int argc, char **argv)
 {
-    const bool simPack = argc > 1 && strcmp(argv[1], "simpack") == 0, simStall = argc > 1 && strcmp(argv[1], "simstall") == 0, simSpill = argc > 1 && strcmp(argv[1], "simspill") == 0,
-               sim = simPack || simStall || simSpill || (argc > 1 && strcmp(argv[1], "sim") == 0);
+    const bool simPack = argc > 1 && strcmp(argv[1], "simpack") == 0, simStall = argc > 1 && strcmp(argv[1], "simstall") == 0, simSpill = argc > 1 && strcmp(argv[1], "simspill") == 0, simCard = argc > 1 && strcmp(argv[1], "simcard") == 0,
+               sim = simPack || simStall || simSpill || simCard || (argc > 1 && strcmp(argv[1], "sim") == 0);
     s_fd = open("/dev/net/tun", O_RDWR | O_NONBLOCK);
     ifreq r{};
     r.ifr_flags = IFF_TAP | IFF_NO_PI;
@@ -923,7 +983,7 @@ int main(int argc, char **argv)
     }
     fwBegin();
     if (sim) {
-        return simSpill ? Sim::spill() : simStall ? Sim::stall() : Sim::main(simPack);
+        return simCard ? Sim::card(argc > 2 ? argv[2] : "") : simSpill ? Sim::spill() : simStall ? Sim::stall() : Sim::main(simPack);
     }
     if (getenv("PA_USB")) {
         s_fdU = open("/dev/net/tun", O_RDWR | O_NONBLOCK);
