@@ -598,7 +598,7 @@ impl Pairer {
         let first = self.steps.last().map(|s| s.0).filter(|&m| m < self.still_to + STILL_AGO && self.held.iter().take_while(|p| p.t < m).all(|p| p.range < 2)).unwrap_or(0);
         let ahead = |t: u64| t < first && !at_step(t);
         let known = |t: u64| (self.alone.is_some() || at_step(t)) && self.load.known(t);
-        self.slope.take_off(&mut self.held, self.held_cap + self.alone.unwrap_or(0.0) / share(0.0, 0.0), moving, |t| at_step(t) || paused(t) || ahead(t) || still && !steps(t) || known(t) || done(t) || near.binary_search(&t).is_ok());
+        self.slope.take_off(&mut self.held, self.held_cap + self.alone.unwrap_or(0.0) / share(0.0, 0.0), moving, |t| at_step(t) || paused(t) || ahead(t) || swap.before_step(t) || still && !steps(t) || known(t) || done(t) || near.binary_search(&t).is_ok());
         if self.steps.is_empty() {
             if let Some(p) = self.held.last() {
                 rest(&mut self.clean, &mut self.recent, p.t);

@@ -66,8 +66,14 @@ impl Parts {
     /// Two samples of `amps`, for the tests of the parts that look into them.
     #[cfg(test)]
     pub fn push(&mut self, t: u64, amps: f64) {
+        self.push_two(t, |_| amps);
+    }
+
+    /// The same by their time, 0.25 us.
+    #[cfg(test)]
+    pub fn push_two(&mut self, t: u64, amps: impl Fn(u64) -> f64) {
         let mut x = Part { t, a: [0.0; CODES], at: [0; CODES], n: 2, joined: true };
-        (x.a[0], x.a[1], x.at[1]) = (amps, amps, 5);
+        (x.a[0], x.a[1], x.at[1]) = (amps(t * POINT), amps(t * POINT + 5), 5);
         self.0.push_back(x);
     }
 
