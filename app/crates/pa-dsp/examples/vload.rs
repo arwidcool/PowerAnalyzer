@@ -88,7 +88,8 @@ fn main() {
                         let w = match ch { Channel::Low => di * 102.02, Channel::Mid => di * 1.0202, Channel::Volt => (dv * 1e-3 + { let v = p.conv.volts(f.code(i)); echo(was.1, v) - echo(was.0, v) }) / ((p.conv.volts(40_000) - p.conv.volts(20_000)) / 20_000.0), _ => 0.0 };
                         let x = f.code(i) as f64 + w + ((at.wrapping_mul(2654435761) % 4096) as f64 / 4096.0) - 0.5;
                         if ch == Channel::Low || ch == Channel::Mid { was = (f.code(i) as f64, x); }
-                        if w != 0.0 { by[2 * i..2 * i + 2].copy_from_slice(&(x.round().clamp(0.0, 65535.0) as u16).to_le_bytes()); }
+                        // At the lower end of a range the reading tells nothing: it stays there with the load too.
+                        if w != 0.0 && (ch == Channel::Volt || f.code(i) >= 107) { by[2 * i..2 * i + 2].copy_from_slice(&(x.round().clamp(0.0, 65535.0) as u16).to_le_bytes()); }
                     }
                     at += 4;
                 } }

@@ -220,14 +220,13 @@ const SECOND_STEP: [[f64; 69]; 2] = [
     [2852., 3069., 3450., 3938., 3620., 3385., 3047., 2744., 2490., 2171., 2057., 1942., 1879., 1810., 1820., 1787., 1734., 1701., 1668., 1561., 1495., 1407., 1308., 1231., 1155., 1032., 971., 879., 781., 708., 636., 529., 437., 358., 270., 226., 182., 111., 38., -36., -93., -647., -970., -1000., -799., -434., -90., 173., 350., 342., 317., 262., 177., 34., -62., -98., -121., -113., -106., -53., 44., 60., 80., 176., 77., 113., 251., 82., 446.],
 ];
 
-/// A step of the set voltage where LOW is near or under zero at its change to MID: MID runs into its lower end and comes back with a peak of 1.5 mA and a
-/// small bump. From where it reads again, 1 us apart, over LOW's current: in falls by `STEP_VOLTS`, and in rises from 1 V. LOW must stand where it stands with
-/// nothing connected, within so much, uA. Fitted on round 1 of one record of 12-29, 2 to 9 changes a voltage.
+/// A fall of the set voltage where LOW is under zero at its change to MID: MID runs into its lower end and comes back with a peak of 1.5 mA and a
+/// small bump. From where it reads again, 1 us apart, over LOW's current, by `STEP_VOLTS`. LOW must stand where it stands with
+/// nothing connected, within so much, uA. Fitted on round 1 of one record of 12-29, 3 to 9 changes a voltage.
 const TAIL: u64 = 400;
 const TAIL_NEAR: f64 = 9.0;
 const TAIL_AGAIN: std::ops::Range<u64> = 60..360;
 const FROM_LOW_TAIL: std::ops::Range<f64> = -125.0..5.0;
-const FROM_ONE_AT: std::ops::Range<f64> = 0.9..1.3;
 const FALL_LOW: [f64; 8] = [-11.9, -18.7, -76.6, -86.8, -92.9, -96.7, -100.5, -106.2];
 #[rustfmt::skip]
 const FALLS: [[f64; 101]; 8] = [
@@ -240,8 +239,6 @@ const FALLS: [[f64; 101]; 8] = [
     [553., 1383., 1844., 1832., 1336., 1433., 693., 554., 473., 444., 462., 477., 498., 509., 559., 606., 641., 650., 669., 660., 664., 662., 654., 641., 617., 616., 613., 625., 628., 617., 598., 580., 573., 565., 548., 534., 506., 496., 485., 463., 435., 412., 390., 375., 365., 353., 330., 319., 298., 288., 269., 244., 231., 225., 209., 194., 153., 107., 90., 73., 58., 35., 13., 7., -7., -15., -9., -12., -13., -11., -27., -47., -78., -108., -129., -131., -143., -154., -160., -185., -198., -203., -207., -204., -192., -180., -180., -178., -202., -224., -223., -230., -217., -206., -209., -198., -203., -214., -221., -231., -239.],
     [654., 1634., 2179., 2066., 1858., 1458., 1156., 891., 705., 642., 642., 662., 729., 783., 768., 785., 796., 805., 834., 829., 829., 829., 810., 822., 818., 816., 816., 789., 762., 750., 718., 703., 670., 648., 628., 612., 592., 564., 536., 516., 494., 461., 427., 397., 352., 326., 302., 295., 274., 245., 213., 189., 162., 133., 108., 83., 45., 26., 15., -4., -28., -69., -104., -122., -157., -167., -171., -178., -196., -225., -252., -263., -274., -294., -296., -305., -317., -308., -300., -313., -329., -338., -355., -358., -362., -365., -347., -332., -321., -313., -324., -338., -340., -360., -360., -340., -327., -310., -289., -274., -257.],
 ];
-#[rustfmt::skip]
-const FROM_ONE: [f64; 101] = [351., 878., 1171., 1120., 888., 564., 316., 180., 115., 74., 83., 123., 144., 217., 248., 277., 302., 319., 328., 339., 356., 365., 374., 379., 387., 401., 408., 409., 415., 416., 423., 426., 431., 428., 429., 438., 438., 447., 444., 444., 444., 440., 443., 439., 439., 433., 426., 426., 420., 423., 423., 419., 418., 415., 412., 407., 404., 403., 400., 400., 399., 402., 396., 393., 391., 391., 399., 406., 406., 400., 389., 378., 374., 375., 372., 366., 368., 362., 354., 347., 332., 309., 283., 264., 248., 224., 210., 197., 179., 171., 157., 140., 127., 114., 109., 107., 100., 95., 92., 91., 85.];
 
 /// uA of the hump `us` from the middle of its rise.
 fn hump(volts: f64, us: f64) -> f64 {
@@ -286,14 +283,8 @@ struct Change {
     began: u64,
     again: Option<u64>,
     second: Option<u64>,
-    /// `FALLS` or `FROM_ONE`.
-    tail: Option<Tail>,
-}
-
-#[derive(Clone, Copy, PartialEq)]
-enum Tail {
-    Fall,
-    One,
+    /// `FALLS`.
+    tail: bool,
 }
 
 #[derive(Default)]
@@ -447,7 +438,7 @@ impl Swap {
                 if let Some(volts) = self.mean(t.saturating_sub(REST), t).filter(|v| hand && was == Some(1) && range == 0 && *v >= LEAST) {
                     self.humps.push(Hump { low: t * POINT, volts, at: None });
                 }
-                let new = new.map(|c| self.in_step(c)).filter(|c| c.step || c.tail.is_some() || !c.up || c.volts >= LEAST && FROM_LOW.contains(&c.amps));
+                let new = new.map(|c| self.in_step(c)).filter(|c| c.step || c.tail || !c.up || c.volts >= LEAST && FROM_LOW.contains(&c.amps));
                 self.list.extend(new.filter(|c| !hand || !c.up || ENDS.contains(&c.amps)).map(|c| Change { hand, ..c }));
             }
             self.low.clear();
@@ -466,7 +457,7 @@ impl Swap {
                 c.second = back.filter(|b| Some(*b) > c.again && AGAIN.contains(&b.saturating_sub(c.began))).or(c.second);
                 return self.keep(t, range, x);
             }
-            let again = if c.tail.is_some() { TAIL_AGAIN } else { AGAIN };
+            let again = if c.tail { TAIL_AGAIN } else { AGAIN };
             c.again = back.filter(|b| again.contains(&b.saturating_sub(c.began))).or(c.again);
         }
         self.keep(t, range, x)
@@ -497,7 +488,7 @@ impl Swap {
         let (last, was) = (self.low.back()?.1 * 1e6, self.low.iter().rev().nth(1).map_or(amps, |l| l.1 * 1e6));
         let early = if was - last > FELL.0 + FELL.1 * was.abs() { EARLY } else { 0.0 };
         let volts = self.mean(t0.saturating_sub(REST), t0)?;
-        (t0 >= came + HELD && (FROM_LOW.contains(&amps) || FROM_LOW_TAIL.contains(&amps)) && volts >= STEP_LEAST).then_some(Change { t0, up: true, amps, volts, early, step: false, on: None, told: false, stop: None, hand: false, first: (0.0, 0), late: (0.0, 0), began: self.first, again: None, second: None, tail: None })
+        (t0 >= came + HELD && (FROM_LOW.contains(&amps) || FROM_LOW_TAIL.contains(&amps)) && volts >= STEP_LEAST).then_some(Change { t0, up: true, amps, volts, early, step: false, on: None, told: false, stop: None, hand: false, first: (0.0, 0), late: (0.0, 0), began: self.first, again: None, second: None, tail: false })
     }
 
     /// The change comes in a small step of the set voltage.
@@ -509,8 +500,7 @@ impl Swap {
             let (n, v) = place(&STEP_VOLTS, c.volts);
             let v = v.min(1.0);
             let own = FALL_LOW[n] * (1.0 - v) + FALL_LOW[n + 1] * v;
-            // At 1 V LOW stands near zero in a rise, and 10 uA under it in a fall.
-            let tail = if FROM_ONE_AT.contains(&c.volts) && c.amps > -5.0 { Some(Tail::One) } else if (c.amps - own).abs() < TAIL_NEAR { Some(Tail::Fall) } else { None };
+            let tail = (c.amps - own).abs() < TAIL_NEAR && c.amps < -5.0;
             return Change { tail, ..c };
         }
         if step { Change { step, early: if (last - c.amps).abs() > STEP_FELL { STEP_EARLY } else { 0.0 }, ..c } } else { c }
@@ -526,7 +516,7 @@ impl Swap {
         }
         let level = near().sum::<f64>() / n;
         let sd = (near().map(|x| (x - level).powi(2)).sum::<f64>() / n).sqrt();
-        (sd <= STEADY && LEVEL.contains(&(level * 1e6))).then_some(Change { t0, up: false, amps: level * 1e6, volts, early: 0.0, step: false, on: None, told: false, stop: None, hand: false, first: (0.0, 0), late: (0.0, 0), began: self.first, again: None, second: None, tail: None })
+        (sd <= STEADY && LEVEL.contains(&(level * 1e6))).then_some(Change { t0, up: false, amps: level * 1e6, volts, early: 0.0, step: false, on: None, told: false, stop: None, hand: false, first: (0.0, 0), late: (0.0, 0), began: self.first, again: None, second: None, tail: false })
     }
 
     /// Settle the changes up to point `last`: the voltage behind them is here. `moving`: the unit marks a move of the output. Gives the
@@ -537,7 +527,7 @@ impl Swap {
             if c.on.is_some() || c.t0 > last {
                 continue;
             }
-            if c.tail.is_some() {
+            if c.tail {
                 self.list[k].on = Some(c.again.is_some_and(|a| TAIL_AGAIN.contains(&(a - c.began))));
                 continue;
             }
@@ -568,7 +558,7 @@ impl Swap {
                 self.list[k].amps = 0.0; // nothing is lacking, and OUT+ tells nothing here
             }
         }
-        self.list.iter_mut().filter(|c| !c.told && c.tail.is_none() && (c.on == Some(true) || !moving && c.on.is_none())).map(|c| {
+        self.list.iter_mut().filter(|c| !c.told && !c.tail && (c.on == Some(true) || !moving && c.on.is_none())).map(|c| {
             c.told = true;
             (c.t0 - 1, c.alone())
         }).collect()
@@ -614,14 +604,10 @@ impl Swap {
             }
             // When exactly it reads again shows in the samples behind the edge: where the shape lies best, up to 2 us off. Its size never. Not so for the first
             // bump: a load that comes on with the change moved it, and 2 mA came out as 2.7.
-            let swing = |us: f64| if let Some(t) = c.tail {
+            let swing = |us: f64| if c.tail {
                 let one = |r: &[f64; 101]| along(r, &[(1.0, 100), (1.0, 1)], us);
-                if t == Tail::One {
-                    one(&FROM_ONE)
-                } else {
-                    let (n, v) = place(&STEP_VOLTS, c.volts);
-                    one(&FALLS[n]) * (1.0 - v.min(1.0)) + one(&FALLS[n + 1]) * v.min(1.0)
-                }
+                let (n, v) = place(&STEP_VOLTS, c.volts);
+                one(&FALLS[n]) * (1.0 - v.min(1.0)) + one(&FALLS[n + 1]) * v.min(1.0)
             } else if c.step { step_row(&SWINGS_STEP, &SWING_AT, c, us) } else { SWING.at(c.amps, c.volts, us) };
             let off = c.again.map_or(0.0, |a| {
                 let near: Vec<(f64, f64)> = parts.each(a / POINT, a / POINT + 6).filter(|x| x.0 >= a + 8 && x.0 < a + 56).map(|x| ((x.0 - a) as f64 / 4.0, x.1 * 1e6)).collect();
@@ -638,17 +624,17 @@ impl Swap {
                         (along(&SECOND_STEP[0], &SWING_AT, us) * (1.0 - v) + along(&SECOND_STEP[1], &SWING_AT, us) * v) * c.amps / STEP_LOW
                     }
                     Some(a) if at >= a => swing((at - a) as f64 / 4.0 + off),
-                    _ if at < c.began || c.tail.is_some() => 0.0,
+                    _ if at < c.began || c.tail => 0.0,
                     None if c.amps < UNDER => under(c.amps, (at - c.began) as f64 / 4.0 + c.early),
                     _ if c.step => step_row(&UPS_STEP, &UP_AT, c, (at - c.began) as f64 / 4.0 + c.early),
                     _ => WAY_UP.at(c.amps, c.volts, (at - c.began) as f64 / 4.0 + c.early),
                 }
             };
-            let edge = |p: &Point| c.tail.is_none() && c.again.is_some_and(|a| p.t + 1 >= a / POINT && p.t * POINT < a + EDGE && p.t * POINT + POINT > a.saturating_sub(4));
+            let edge = |p: &Point| !c.tail && c.again.is_some_and(|a| p.t + 1 >= a / POINT && p.t * POINT < a + EDGE && p.t * POINT + POINT > a.saturating_sub(4));
             for p in pts.iter_mut().filter(|p| p.ok && p.range == 1 && c.has(p.t)) {
                 p.amps -= parts.take(p.t, less).unwrap_or_else(|| less(p.t * POINT + POINT / 2));
             }
-            if let Some(k) = pts.iter().position(|p| p.ok && p.range == 1 && c.has(p.t) && c.tail.is_none() && c.again.is_some_and(|a| p.t * POINT >= a + EDGE)) {
+            if let Some(k) = pts.iter().position(|p| p.ok && p.range == 1 && c.has(p.t) && !c.tail && c.again.is_some_and(|a| p.t * POINT >= a + EDGE)) {
                 let to = pts[k].amps;
                 for p in pts[..k].iter_mut().filter(|p| p.ok && p.range == 1 && edge(p)) {
                     let was = p.amps;
@@ -661,13 +647,13 @@ impl Swap {
 
     /// All of the capacitor's share is off this point.
     pub fn has(&self, t: u64) -> bool {
-        self.list.iter().any(|c| c.on == Some(true) && if c.tail.is_some() { c.has(t) } else { t >= c.t0 && t < c.alone() })
+        self.list.iter().any(|c| c.on == Some(true) && if c.tail { c.has(t) } else { t >= c.t0 && t < c.alone() })
     }
 
     /// Just before a change into MID with the voltage at rest LOW counts as measured: by the wobble of OUT+ of 1 mV it read 2 mA too much and
     /// 1.7 mA below zero, and MID read on where LOW had stopped.
     pub fn before(&self, t: u64) -> bool {
-        self.list.iter().any(|c| c.up && !c.step && c.tail.is_none() && c.on == Some(true) && t < c.t0 && t + BEFORE >= c.t0)
+        self.list.iter().any(|c| c.up && !c.step && !c.tail && c.on == Some(true) && t < c.t0 && t + BEFORE >= c.t0)
     }
 
     /// This change into MID is done here.
@@ -677,7 +663,7 @@ impl Swap {
 
     /// A change into MID that is done here lies in these points.
     pub fn up_in(&self, a: u64, b: u64) -> bool {
-        self.list.iter().any(|c| c.up && c.tail.is_none() && c.on == Some(true) && c.t0 <= b && c.end() > a)
+        self.list.iter().any(|c| c.up && !c.tail && c.on == Some(true) && c.t0 <= b && c.end() > a)
     }
 
     pub fn drop_before(&mut self, t: u64) {
@@ -689,7 +675,7 @@ impl Swap {
 impl Change {
     /// First point behind it.
     fn end(&self) -> u64 {
-        if self.tail.is_some() {
+        if self.tail {
             let to = self.again.map_or(self.t0 + 100, |a| (a + TAIL) / POINT);
             return self.stop.map_or(to, |s| s.min(to));
         }
@@ -698,7 +684,7 @@ impl Change {
     }
 
     fn has(&self, t: u64) -> bool {
-        t < self.end() && if self.tail.is_some() { self.again.is_some_and(|a| t * POINT + POINT > a) } else { t >= self.t0 }
+        t < self.end() && if self.tail { self.again.is_some_and(|a| t * POINT + POINT > a) } else { t >= self.t0 }
     }
 
     /// First point where OUT+ counts again.
