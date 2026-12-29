@@ -4,6 +4,8 @@ import { newer } from '../update/state.ts';
 export interface News { version: string; items: { title: string; line: string; desktop?: string; tag?: 'New' | 'Moved' }[] }
 export const NEWS: News[] = [
   { version: '0.1.73', items: [
+    { title: 'Plot', line: '100 kSPS shows at once. The scale stays still.' },
+    { title: 'Logic Send', line: 'Text and Hex columns with a divider. Line breaks are shown.', tag: 'New' },
     { title: 'Link', line: 'Shows USB or Ethernet.' },
   ] },
   { version: '0.1.72', items: [

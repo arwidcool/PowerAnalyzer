@@ -6,18 +6,17 @@ import { showToast } from '@/state/ui';
 import { copyText } from '@/state/clip';
 import { saveBytes } from '@/link/desktop';
 import { snd, setSnd, saved, SAVED_MAX, port, conf, whyPort, ready, release, transfer, useUart, freeBus, note, log, found, type Entry, type I2cOp, type Saved } from '@/state/logic';
-import { BAUD, ENDS, EVERY_MIN, I2C_HZ, MAX_BYTES, SPI_HZ, PROTOS, asText, cmd, hex2, parseAddr, parseHex, parseText, spaced, speedText, type Proto, type SendSet } from '@/state/logicmath';
+import { BAUD, ENDS, EVERY_MIN, I2C_HZ, MAX_BYTES, SPI_HZ, PROTOS, cmd, hex2, parseAddr, parseHex, parseText, spaced, speedText, type Proto, type SendSet } from '@/state/logicmath';
 import { Ico } from './icons';
 import { NumFld, Row2, Seg, Sel } from './LogicParts';
 import { PortSwitch } from './LogicPanel';
+import { LogicTerm } from './LogicTerm';
+import { logRows, logText } from '@/state/loglines';
 
 const WIRES: Record<Proto, string[]> = {
   UART: ['D6 TX to target RX', 'D7 RX to target TX'], I2C: ['D4 to SDA', 'D5 to SCL'], SPI: ['D0 to CS', 'D1 to SCK', 'D2 to MISO', 'D3 to MOSI'],
 };
 const history: string[] = [];
-const stamp = (t: number) => `${new Date(t).toTimeString().slice(0, 8)}.${String(t % 1000).padStart(3, '0')}`;
-const WORD: Record<Entry['k'], string> = { sent: 'Sent', got: 'Got', err: 'Error', note: '' };
-const plain = (e: Entry) => [stamp(e.at), e.bus, WORD[e.k], e.bytes.length ? spaced(e.bytes) : '', e.bytes.length && !(e.bus === 'I2C' && e.text === 'Addresses found') ? asText(e.bytes) : '', e.text ?? ''].join('\t');
 const addNote = (k: Entry['k'], b: number[], t?: string) => note(k, 'UART', b, t);
 
 /** What an entry sends: commands, bytes for the log, how to read the answer. Throws an EntryError. */
@@ -35,11 +34,10 @@ function build(c: Omit<Saved, 'name'>): Parameters<typeof transfer> {
 export function LogicSend() {
   const s = snd.value, b = s.proto, p = port.value, mine = p?.mode === b, u = s.uart, sp = s.spi;
   const [txt, setTxt] = useState(''), [op, setOp] = useState<I2cOp>('write'), [bad, setBad] = useState<string | null>(null), [name, setName] = useState(''), [rep, setRep] = useState(0), [busy, setBusy] = useState(false);
-  const at = useRef(history.length), box = useRef<HTMLDivElement>(null), stick = useRef(true), top = useRef(0);
+  const at = useRef(history.length);
   const no = whyPort('DIGBUS') ?? (!link.value ? 'No instrument.' : !p ? 'Not read.' : !p.on ? 'The port is off.' : undefined);
   useUart(addNote);
   const L = log.value;
-  useEffect(() => { const e = box.current; if (e && stick.current) e.scrollTop = e.scrollHeight; });
   const now = (): Omit<Saved, 'name'> => ({ proto: b, as: s.as, text: txt, end: s.end, op, addr: s.i2c.addr, n: s.i2c.n });
   const go = async (c: Omit<Saved, 'name'>) => {
     let t: Parameters<typeof transfer>;
@@ -73,7 +71,7 @@ export function LogicSend() {
   };
   const load = (c: Saved) => { setSnd({ proto: c.proto, as: c.as, end: c.end, i2c: { ...s.i2c, addr: c.addr || s.i2c.addr, n: c.n } }); setOp(c.op); setTxt(c.text); setBad(null); };
   const real = conf.value[b], set = real ? Number(real.split(',')[0]) : NaN, same = real !== undefined && isFinite(set);
-  const saveLog = async () => { const f = await saveBytes(new TextEncoder().encode(L.map(plain).join('\n') + '\n'), 'logic-log.txt', { name: 'Text', ext: 'txt' }); if (f) showToast(`Saved ${f.split(/[\\/]/).pop()}.`, 3000, { kind: 'ok' }); };
+  const saveLog = async () => { const f = await saveBytes(new TextEncoder().encode(logText(logRows(L)) + '\n'), 'logic-log.txt', { name: 'Text', ext: 'txt' }); if (f) showToast(`Saved ${f.split(/[\\/]/).pop()}.`, 3000, { kind: 'ok' }); };
   const setU = (x: Partial<SendSet['uart']>) => setSnd({ uart: { ...u, ...x } }), setP = (x: Partial<SendSet['spi']>) => setSnd({ spi: { ...sp, ...x } }), setI = (x: Partial<SendSet['i2c']>) => setSnd({ i2c: { ...s.i2c, ...x } });
   const needText = b !== 'I2C' || op !== 'read';
   return (
@@ -94,13 +92,7 @@ export function LogicSend() {
       </div>
       <div class="lgmid lgterm">
         <div class="lgwire"><b>Connect</b>{WIRES[b].map(x => <span key={x}>{x}</span>)}<span>GND to GND</span><span>3.3 to 5.5 V to VCC_EXT</span></div>
-        <div class="con lglog" ref={box} onScroll={e => { const x = e.currentTarget; if (x.scrollHeight - x.scrollTop - x.clientHeight < 24) stick.current = true; else if (x.scrollTop < top.current) stick.current = false; top.current = x.scrollTop; }}>
-          {no && link.value && <div class="e">{no}</div>}
-          {!L.length && !no && <div class="m">Nothing sent yet.</div>}
-          {L.length > 300 && <div class="m">Older lines are in Save.</div>}
-          {L.slice(-300).map(e => <div key={e.id} class={`lgent ${e.k}`}><span class="m">{stamp(e.at)}</span><span class="d">{WORD[e.k]}</span><span class="x">{e.text && <i>{e.text}</i>}{e.bytes.length ? spaced(e.bytes) : ''}</span>
-            <span class="t">{e.bytes.length && e.text !== 'Addresses found' ? asText(e.bytes) : ''}</span></div>)}
-        </div>
+        <LogicTerm no={no} />
         {b === 'I2C' && <div class="lgin">
           <span class="lgl">Address</span><span class="fld"><input class="ad" value={s.i2c.addr} aria-label="Address" spellcheck={false} onInput={e => setI({ addr: e.currentTarget.value.slice(0, 7) })} /><u>hex</u></span>
           <Seg v={op} label="Transfer" opts={[['write', 'Write'], ['read', 'Read'], ['wrrd', 'Write then read']]} set={v => setOp(v as I2cOp)} />
@@ -126,7 +118,7 @@ export function LogicSend() {
       </div>
       <div class="lglist">
         <div class="lglh"><span>Log</span><button class="dtool" disabled={!L.length} onClick={() => (log.value = [])}>Clear</button>
-          <button class="dtool" disabled={!L.length} title={L.length ? undefined : 'Nothing sent yet.'} onClick={() => void copyText(L.map(plain).join('\n')).then(ok => { if (ok) showToast(`Copied ${L.length} lines.`, 2500, { kind: 'ok' }); })}>Copy</button>
+          <button class="dtool" disabled={!L.length} title={L.length ? undefined : 'Nothing sent yet.'} onClick={() => { const rows = logRows(L); void copyText(logText(rows)).then(ok => { if (ok) showToast(`Copied ${rows.length} lines.`, 2500, { kind: 'ok' }); }); }}>Copy</button>
           <button class="dtool" disabled={!L.length} title="Save the log" aria-label="Save the log" onClick={() => void saveLog()}><Ico n="download" /></button></div>
         <div class="lglh sub"><span>Saved commands</span><button class={`dtool ${rep === 2 ? 'on' : ''}`} disabled={!!no || (!rep && !saved.value.length)} title={no ?? (saved.value.length ? 'All of them in turn' : 'None yet.')} onClick={repeatAll}>{rep === 2 ? 'Stop' : 'Repeat all'}</button></div>
         <div class="lgsv">{saved.value.map(c => (
