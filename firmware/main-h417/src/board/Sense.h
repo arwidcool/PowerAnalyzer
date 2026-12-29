@@ -26,9 +26,10 @@ public:
     static bool on();                          /* remote sense asked for */
     static bool enable(bool on);               /* false = the ADS1115 is down */
     static bool remote();                      /* correcting from the sense leads now */
-    static bool slowUv(int32_t &uv, uint32_t &means, uint32_t &epoch);   /* local: the last mean of OUT+, how many so far, how often the output moved */
+    static bool slowUv(int32_t &uv, uint32_t &means, uint32_t &epoch);   /* the last mean of OUT+, remote: of SENSE+; how many so far, how often the output moved */
+    static void feed(int32_t ik);              /* every ms: the current, 1024 nA */
+    static int32_t leadUv();                   /* the drop of the wires at the last 10 ms of current */
     static bool limiting();                    /* the current limit has the output */
-    static bool dropMv(int32_t &mv);           /* OUT+ - SENSE+ from the last scan, if there is one */
 
     static const Console::Cmd cmds[];
     static const uint8_t      kCmdCount;

@@ -91,6 +91,28 @@ int main()
         const int32_t left = 5000000 - t2.on(5000000 - off);
         CK(off < 5000 ? abs(t2.miss) <= 5 : t2.miss > 5000 && abs(left - t2.miss) <= 60, "%d uV: miss %d, left %d", off, t2.miss, left);
     }
+    {   /* remote sense: a drop between two whole mV reads steady, every reading; another load counts with the next mean */
+        VoltTrim l;
+        srand(3);
+        uint32_t mm = 0u;
+        int32_t  lo = 9999999, hi = 0;
+        const int32_t sense = 4000250;
+        for (int k = 0; k < 60000; k++) {
+            const bool    big  = k >= 40000;
+            const int32_t drop = big ? 41300 : 20500;
+            if (k % 160 == 159) { mm++; }
+            const int32_t v = sense + drop + rand() % 301 - 150;
+            l.step(v, 4000000, true, sense + rand() % 201 - 100, mm, 1u, true);
+            const int32_t shown = l.on(v) - l.drop - sense;
+            if ((k > 2000 && !big) || k > 42000) { lo = std::min(lo, shown); hi = std::max(hi, shown); }
+            if (k == 40400) { CK(abs(l.drop - drop) < 300, "new load: drop %d uV", l.drop); }
+        }
+        printf("  remote: every reading %d to %d uV around the sense leads\n", lo, hi);
+        CK(lo > -250 && hi < 250, "remote reads %d to %d uV", lo, hi);
+        CK(l.fit.uv(4000u) == 0, "remote taught the fast reading %d uV", l.fit.uv(4000u));
+        l.step(4000250, 4000000, true, 4000250, mm, 2u);
+        CK(l.drop == 0, "drop kept without sense leads");
+    }
     printf("volttrim_test: %s, worst %d uV\n", fails ? "FAIL" : "PASS", worst);
     return fails != 0;
 }

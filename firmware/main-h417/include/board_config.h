@@ -371,12 +371,15 @@
 #define CFG_SELFTEST_FLOOR_UV    2500u  /* at the divider: 20 mV at OUT+, ADS offsets near 0 V */
 #define CFG_SELFTEST_POSTS_UV   12500u  /* K1 open, posts charged: up to 100 mV at OUT+ across the cal switch (its
                                          * on-resistance x the ~10 mA minimum-load sinks; 42 mV on the bench, S11 11.5a) */
-#define CFG_SELFTEST_POSTS_MAX_MV 2500u  /* most volts the cal switch closes onto: ~4 Ohm, 200 mA part, into 47 uF */
 #define CFG_SELFTEST_POSTS_MS    1000u  /* SENSE+ read period with K1 open: is the DUT side charged */
 #define CFG_SELFTEST_PERIOD_MS  10000u  /* re-run while the LDO is on (CS 3aa: at start and periodically) */
+#define CFG_SELFTEST_PUMP_MAX_MV 12500u  /* CHR_PMP_VCC over the OUT+ reading: 10.8 V at 0 to 4 V, 8.5 V at 15 V [V]. OUT+ buffer dead: the LDO goes to VPRE, 4.8 V at least, so 15.5 V */
+#define CFG_SELFTEST_PUMP_MS     2000u  /* over it this long: a fall leaves the pump's capacitor high for a while */
 #define CFG_SELFTEST_TIMEOUT_MS   200u  /* settle + scan; longer = FAIL */
 #define CFG_SELFTEST_MOVE_MV       10u  /* OUT+ moved by more during the scan: its two readings cannot be compared */
 #define CFG_SELFTEST_MOVED_MS     100u  /* ... so again after this */
+#define CFG_SELFTEST_LOOKS          2u   /* looks before a FAIL, SENSE+ over OUT+: a dead buffer */
+#define CFG_SELFTEST_LOOKS_UNDER    4u   /* SENSE+ under OUT+ with K1 closed: the load can step between two looks */
 
 /* Ovp: firmware window on LDO_VOLT, then EN_COS low, K1 open, VSET 0 (CS 3g). */
 #define CFG_OVP_LIMIT_MIN_MV      100u
@@ -945,9 +948,22 @@
 #define CFG_ADS_STREAM_TIMEOUT_MS     50u   /* no RDY_AD edge this long: stream lost */
 #define CFG_SENSE_MAX_DROP_V           1u   /* most the loop adds to VSET, V at OUT+ [I]; more = leads off */
 #define CFG_SENSE_MAX_DROP_MV   (CFG_SENSE_MAX_DROP_V * 1000u)
-#define CFG_SENSE_GAIN_PCT            50u   /* each step removes this % of the error [I] */
 #define CFG_VTRIM_N                  512u   /* local: readings behind the one nudge after a new set voltage, 0.6 s. Slow ADC step 0.5 mV */
 #define CFG_VTRIM_REMOTE_N           128u   /* remote: per correction, the lead drop follows the load */
+#define CFG_VTRIM_REMOTE_FAST_N       32u   /* remote, not on its voltage yet: 37 ms */
+#define CFG_VTRIM_REMOTE_OUT_UV      150    /* remote: outside 0 to +0.5 mV by this, twice in a row: at once. One mean of 128 is within 0.1 mV */
+#define CFG_VTRIM_REMOTE_MEANS         8u   /* remote, steady: that many of them, 1024 readings as CFG_VTRIM_HOLD_N, against 0 to +0.5 mV */
+#define CFG_LEAD_MS                   10u   /* remote: mean current for the wire drop, 100 a second (owner 12-29) */
+#define CFG_LEAD_MIN_UA             5000   /* the resistance is taken from this current ... */
+#define CFG_LEAD_MIN_UV             3000   /* ... and this drop up: the two taps differ by up to 0.7 mV [V] 26.1550 */
+#define CFG_LEAD_MAX_R          10737418   /* 10 ohm */
+#define CFG_LEAD_STILL_DIV            12   /* the current stands still: in 10 ms the drop changed by this share of what is to be made up at most */
+#define CFG_SENSE_QUICK_N             16   /* wires not known yet: readings behind the first correction, 19 ms */
+#define CFG_SENSE_QUICK_ON_MS          5   /* ... just switched on: SENSE+ stood there all the time, only the ADS1115 changes its input */
+#define CFG_SENSE_QUICK_LOAD_MS       25   /* ... after a load step: the tap settles, 4.1 ms */
+#define CFG_SENSE_SAG_MV              30   /* OUT+ this far under what VSET asks: a limit holds it, SENSE+ says nothing */
+#define CFG_LEAD_BIG_CODES             5   /* a step this big: SENSE+ settles again before it is read */
+#define CFG_SENSE_DROP_NEW_UV        700   /* a lead drop this far off the last: another load */
 #define CFG_VTRIM_FIRST_MS          1000u   /* from the end of the ramp to the first reading: the tap capacitor creeps, after 0.3 s it was up to 0.9 mV out [V] */
 #define CFG_VTRIM_FIRST_MS_PER_V     200u   /* and this much more per volt stepped: the creep follows the step, 11 V down left 0.35 mV after 1 s [V] */
 #define CFG_VTRIM_HOLD_N            1024u   /* locked: mean of 1.2 s */
@@ -961,7 +977,6 @@
 #define CFG_VTRIM_MIN_MV             100u  /* under this OUT+ is near its 70 mV floor */
 #define CFG_VTRIM_MAX_MV              60   /* most the loop moves OUT+ without sense leads; a larger error is a limit or a fault, not drift */
 #define CFG_VTRIM_KEEP_PPM           400   /* most of the learned correction carried to the next setpoint: warm-up drift is 200 ppm [V] */
-#define CFG_VTRIM_FULL_CODES          20   /* remote: corrections up to 5 mV go in one step, larger ones by CFG_SENSE_GAIN_PCT */
 #define CFG_VTRIM_LEARN_MV          500u  /* drift learned from here up */
 #define CFG_DFIT_P_OFF            250000  /* DriftFit, uV^2: offset 0.5 mV at first */
 #define CFG_DFIT_P_PPM             10000  /* ppm^2: slope 100 ppm at first, warm-up is 200 ppm [V] */
@@ -972,7 +987,7 @@
 #define CFG_DFIT_R                 40000  /* one voltage against the line: 0.2 mV */
 #define CFG_DFIT_OFF_MAX_UV         3000
 #define CFG_DFIT_LEFT_MAX_UV        1500
-#define CFG_SENSE_OVP_GUARD_MV       500u   /* OUT+ never trimmed above the OVP limit minus this */
+#define CFG_SENSE_OVP_GUARD_MV       100u   /* OUT+ never trimmed above the OVP limit minus this. 500: 4.0 V under a limit of 4.35 V got no correction at all [V] 26.1552 */
 #define CFG_SENSE_MIN_OUT_MV         500u   /* setpoint under this: no correction */
 #define CFG_SENSE_MAX_AGE_MS         100u   /* stream sample older than this: ADS lost */
 #define CFG_SENSE_RETRY_MS          2000u   /* after a fallback to local: try the leads again */

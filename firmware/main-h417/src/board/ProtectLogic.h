@@ -376,6 +376,26 @@ inline uint32_t selfTestLimitUv(uint32_t senseUv, uint32_t tolUv, bool k1Open)
     return lim;
 }
 
+/** The OUT+ buffer against the charge pump, which stands on the real output: no lead, device or switch takes part. */
+enum class PumpLook : uint8_t { None, Good, High };
+inline PumpLook pumpLook(bool have, bool sat, uint32_t pumpMv, uint32_t outMv)
+{
+    return !have ? PumpLook::None : sat || pumpMv > outMv + CFG_SELFTEST_PUMP_MAX_MV ? PumpLook::High : PumpLook::Good;
+}
+
+/** Self-test with K1 closed, cal switch still open (taps, uV). Without leads the 10 M holds SENSE+ on the OUT+ buffer: Near.
+ *  A drop can only come from connected leads, and then SENSE+ is a reading of its own: no need to close the switch onto it.
+ *  A dead buffer reads low, so SENSE+ over OUT+ is never a lead drop. */
+enum class LeadLook : uint8_t { Near, Drop, Bad };
+inline LeadLook leadLook(int32_t senseUv, int32_t outUv, uint32_t limUv, uint32_t maxDropUv)
+{
+    const int32_t d = outUv - senseUv;
+    if (d <= (int32_t)limUv && d >= -(int32_t)limUv) {
+        return LeadLook::Near;
+    }
+    return d > 0 && d <= (int32_t)maxDropUv ? LeadLook::Drop : LeadLook::Bad;
+}
+
 /** Input voltage under CFG_SUPPLY_LOW_MV is low; it stays low until LOW + HYST. */
 struct SupplyLow {
     bool low;

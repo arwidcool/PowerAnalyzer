@@ -81,12 +81,7 @@ PA_COLD uint32_t fixVolts(uint32_t rawUv)
 PA_COLD void result()
 {
     const uint32_t uv = fixVolts(CapModel::outUv(s_sum[CFG_ADC_CH_LDO_VOLT]));
-    int32_t drop = 0;
-    s_res.uv     = (int32_t)uv;
-    if (Sense::remote() && Sense::dropMv(drop)) {
-        s_res.uv -= drop * 1000;   /* at the sense leads */
-    }
-    s_res.uv = ZeroSweep::away() ? 0 : s_res.uv;   /* as the panel: the posts are not connected [V] 26.737 */
+    s_res.uv = ZeroSweep::away() ? 0 : (int32_t)uv - s_trim.drop - Sense::leadUv();   /* at the sense leads; as the panel: the posts are not connected [V] 26.737 */
     bool          floor;
     /* the zero at OUT+ before the fast-reading table: the voltage the live zero is learned at [V] measpoll-1 */
     const int64_t na = CapModel::currentNaWide(s_sum, CapModel::outUv(s_sum[CFG_ADC_CH_LDO_VOLT]), floor);
@@ -347,6 +342,10 @@ PA_COLD void tableNew()
 
 PA_COLD int32_t fixAt(uint32_t uv) { return (int32_t)fixVolts(uv) - (int32_t)uv; }
 
+PA_COLD bool    outMoved() { return s_trim.moved || s_trim.n == 0u; }
+PA_COLD int32_t dropUv() { return s_trim.drop; }
+PA_COLD void    dropMoved(int32_t uv) { s_trim.moveDrop(uv); }
+
 PA_COLD int32_t fixMiss()
 {
     const int32_t m = s_trim.miss;
@@ -359,7 +358,7 @@ void learnUv(uint32_t rawUv)
     int32_t    slow = 0;
     uint32_t   m = 0u, e = 0u;
     const bool have = Sense::slowUv(slow, m, e);
-    if (s_trim.step(tabled(rawUv), (int32_t)(Setpoints::goalMv() * 1000u), have, slow, m, e)) {
+    if (s_trim.step(tabled(rawUv) - Sense::leadUv(), (int32_t)(Setpoints::goalMv() * 1000u), have, slow, m, e, Sense::remote())) {
         Retain::fitKeep(Retain::kFast, s_trim.fit);
     }
 }
@@ -367,12 +366,7 @@ void learnUv(uint32_t rawUv)
 /* Every capacitor step, for the stream's header: the app must read the volts MEAS answers. */
 int32_t addUv(uint32_t rawUv)
 {
-    int32_t v = tabled(rawUv), drop = 0;
-    v = s_trim.on(v);
-    if (Sense::remote() && Sense::dropMv(drop)) {
-        v -= drop * 1000;   /* at the sense leads */
-    }
-    return v - (int32_t)rawUv;
+    return s_trim.on(tabled(rawUv)) - s_trim.drop - Sense::leadUv() - (int32_t)rawUv;   /* at the sense leads */
 }
 
 PA_COLD int32_t shownUv(uint32_t rawUv)

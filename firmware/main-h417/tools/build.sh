@@ -6,5 +6,6 @@ mkdir -p "$BD"; rm -f "$BD/built.stamp"; touch "$BD/built.next"
 (cd "$H" && "$PIO" run -e main_v5f -e main_v3f 2>&1); r=$?
 [ $r = 0 ] && { python -u "$(cygpath -m "$H")/tools/v3f_ram.py" || r=1; }   # an update stands still if the display core reads flash
 [ $r = 0 ] && { python -u "$(cygpath -m "$H")/tools/isr_flash.py" "$BD/main_v5f/firmware.elf" || r=1; }   # an interrupt that reads flash stops the core while a page is filled
+[ $r = 0 ] && { python -u "$(cygpath -m "$H")/tools/null_calls.py" "$BD/main_v5f/firmware.elf" "$BD/main_v3f/firmware.elf" || r=1; }   # a function the linker dropped: 0.1.72 stopped at its start
 [ $r = 0 ] && mv "$BD/built.next" "$BD/built.stamp"
 echo "build exit $r in $(( $(date +%s)-s )) s"; exit $r

@@ -64,9 +64,11 @@ cl %CF% /O2 test\disturb_test.cpp /Fe:%OUT%\disturb_test.exe || exit /b 1
 cl %CF% /O2 test\logictap_test.cpp /Fe:%OUT%\logictap_test.exe || exit /b 1
 %OUT%\logictap_test.exe || exit /b 1
 cl %CF% /O2 test\volttrim_test.cpp /Fe:%OUT%\volttrim_test.exe || exit /b 1
+cl %CF% /O2 test\leadfix_test.cpp /Fe:%OUT%\leadfix_test.exe || exit /b 1
 cl %CF% /O2 test\loadfix_test.cpp /Fe:%OUT%\loadfix_test.exe || exit /b 1
 %OUT%\loadfix_test.exe || exit /b 1
 %OUT%\volttrim_test.exe || exit /b 1
+%OUT%\leadfix_test.exe || exit /b 1
 cl %CF% /O2 test\driftfit_test.cpp /Fe:%OUT%\driftfit_test.exe || exit /b 1
 %OUT%\driftfit_test.exe || exit /b 1
 cl /I test\stub\window /I test\stub %CF% /O2 test\window_test.cpp /Fe:%OUT%\window_test.exe || exit /b 1

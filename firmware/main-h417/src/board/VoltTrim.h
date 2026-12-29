@@ -10,7 +10,9 @@
 #include <stdint.h>
 
 #include "board/DriftFit.h"
+#include "board/LeadFix.h"
 #include "board_config.h"
+#include "pa_cold.h"
 
 struct VoltTrim {
     DriftFit fit{CFG_FAST_DRIFT_P_OFF, CFG_FAST_DRIFT_R};
@@ -20,23 +22,50 @@ struct VoltTrim {
     uint32_t n = 0, means = 0, epoch = 0;
 
     int32_t  goal = 0;         /* the set voltage of the sum */
+    int32_t  drop = 0;         /* remote sense: OUT+ over SENSE+, uV, from the last slow mean of SENSE+ */
+    Agree    agree;
+    uint32_t drops = 0;        /* means in it */
     int32_t  miss = 0;         /* what the limits of the fit kept out of the last lesson, uV: the table no longer fits */
+
+    /* once per slow mean */
+    PA_COLD_OWN("volt") bool lesson(int32_t slow, bool lead)
+    {
+        bool got = false;
+        if (lead) {
+            if (n >= 2u && !moved) {   /* as many readings as without sense leads; another load counts at once */
+                const int32_t d = on(goal + sum / (int32_t)n) - slow - drop;
+                const bool    far = d > CFG_SENSE_DROP_NEW_UV || d < -CFG_SENSE_DROP_NEW_UV;
+                if (!agree.ok(d) && far && drops != 0u) {
+                    return false;
+                }
+                drops = drops == 0u || far ? 1u : drops < CFG_VTRIM_REMOTE_MEANS ? drops + 1u : drops;
+                drop += d / (int32_t)drops;
+            }
+        } else if (n >= 2u && !moved && slow - goal < 100000 && goal - slow < 100000) {   /* a mean of this voltage */
+            const int32_t d = -sum / (int32_t)n;   /* sum: against this same set voltage */
+            const uint32_t at = (uint32_t)(goal - d) / 1000u;   /* the voltage on() is asked for */
+            fit.learn(at, d + (slow - goal), true);
+            miss = d + (slow - goal) - fit.uv(at);
+            got = true;
+        }
+        return got;
+    }
 
     /* v: a fast reading with its table; have: a slow mean of OUT+ is being taken now; slow: the last one, the m-th; e: moves
      * so far. The mean that nudges the output moves e in the same pass and is as good as any: thrown away, it left the
-     * reading 2.4 mV off for 8 s after a restart [V] 26.505. true = learned */
-    bool step(int32_t v, int32_t goalUv, bool have, int32_t slow, uint32_t m, uint32_t e)
+     * reading 2.4 mV off for 8 s after a restart [V] 26.505. true = learned
+     * lead: slow is SENSE+. Nothing is learned; the fast mean of OUT+ less it is the lead drop, load steps and all. From single
+     * readings in whole mV it made a steady 4 V read 3.9991 and 4.0002 by turns */
+    bool step(int32_t v, int32_t goalUv, bool have, int32_t slow, uint32_t m, uint32_t e, bool lead = false)
     {
         bool got = false;
+        if (!lead) {
+            drop  = 0;
+            drops = 0u;
+        }
         if (m != means) {
             means = m;
-            if (n >= 2u && !moved && slow - goal < 100000 && goal - slow < 100000) {   /* a mean of this voltage */
-                const int32_t d = -sum / (int32_t)n;   /* sum: against this same set voltage */
-                const uint32_t at = (uint32_t)(goal - d) / 1000u;   /* the voltage on() is asked for */
-                fit.learn(at, d + (slow - goal), true);
-                miss = d + (slow - goal) - fit.uv(at);
-                got = true;
-            }
+            got   = lesson(slow, lead);
             n = 0u;
         }
         if (!have || e != epoch || goalUv != goal) {
@@ -56,12 +85,18 @@ struct VoltTrim {
         }
         lo    = off < lo ? off : lo;
         hi    = off > hi ? off : hi;
-        moved = moved || off >= 100000 || off <= -100000 || hi - lo > CFG_FAST_DRIFT_STILL_UV;
-        if (n < 20000u) {   /* 20000 x 0.1 V fits */
+        const int32_t far = lead ? 1 << 20 : 100000;   /* the wires may drop 1 V */
+        moved = moved || off >= far || off <= -far || hi - lo > (lead ? (int32_t)CFG_SENSE_SAG_MV * 1000 : CFG_FAST_DRIFT_STILL_UV);
+        if (n < 2000u) {   /* 2000 x 1.05 V fits; a slow mean is 1200 at most */
             sum += moved ? 0 : off;
             n++;
         }
         return got;
+    }
+    void moveDrop(int32_t uv)   /* n = 0: the sum has the old share in it */
+    {
+        drop -= uv;
+        n     = uv != 0 ? 0u : n;
     }
     int32_t on(int32_t v) const
     {

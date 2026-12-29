@@ -12,6 +12,7 @@
 #include "board/Relay.h"
 #include "board/Retain.h"
 #include "board/ScpiBoard.h"
+#include "board/Sense.h"
 #include "board/Setpoints.h"
 #include "board/Settings.h"
 #include "board/SourceEnable.h"
@@ -325,6 +326,7 @@ void CapModel::task()
     const int32_t  base = Cal::streamBaseNa(uv);   /* before zlJumpSee: the zero this step's own reading had */
     const uint32_t end  = Acq::doneTo();
     s_scUv    = uv;
+    Sense::feed((int32_t)(wide >> 10));
     ScpiBoard::learnUv(uv);
     s_voltFix = (int32_t)uv + ScpiBoard::addUv(uv) - (int32_t)postUv((int32_t)(meanNv(s[3]) / 1000u));
     const bool     low  = s[0].n != 0u && s[1].n + s[2].n == 0u;

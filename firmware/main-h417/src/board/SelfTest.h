@@ -5,15 +5,18 @@
  * LDO ceiling. The only independent path is SENSE+_BUF. CAL_VOLT_MOS (PD3, 300 R to the photo-MOS LED) closes the
  * photo-MOS across OUT+ and SENSE+; after CFG_ADS_SETTLE_MS, SENSE_DIV (AIN0) and OUT_DIV (AIN1) must agree
  * within CFG_SELFTEST_TOL_PPM (floor CFG_SELFTEST_FLOOR_UV). The cal switch goes back to where it was.
+ * The charge pump stands on the real output too: CHR_PMP_VCC over the OUT+ reading by more than CFG_SELFTEST_PUMP_MAX_MV
+ * for CFG_SELFTEST_PUMP_MS = dead buffer. It needs no switch and no lead.
  *
  * Inside 'en cos 1' (SourceEnable asks requestEnable()):
- *   A  LDO off: the test runs; FAIL = enable refused.
- *   B  A passed: EN_COS high at VSET 0, test again after the settle; FAIL = EN_COS low, VSET 0, K1 open.
- *      A dead buffer shows here: OUT+ runs up, SENSE+ follows it, OUT_DIV stays at 0.
+ *   A  LDO off: the ADS1115 answers, or enable refused.
+ *   B  EN_COS high at VSET 0: the pump against OUT+; FAIL = EN_COS low, VSET 0, K1 open. A dead buffer shows here: OUT+ runs up
+ *      to VPRE, OUT_DIV stays at 0. SENSE+ is left out: with leads on it is the device's own voltage (every start refused, 12-29).
+ * With K1 closed the first look is with the switch open: SENSE+ under OUT+ is the drop of connected sense leads, PASS up to
+ * CFG_SENSE_MAX_DROP_MV. Closing onto that drop read as a dead buffer and put it across the ~4 Ohm switch. No drop: the
+ * switch closes and the test is the one above.
  * While the LDO is on and K1 closed it re-runs every CFG_SELFTEST_PERIOD_MS, same action on FAIL. Never waits.
- * Charged posts (S11): with K1 open the limit allows the drop across the cal switch, and SENSE+ is read every
- * CFG_SELFTEST_POSTS_MS with the switch open, so 'k1 1' knows the voltage on the posts.
- * The switch closes onto the posts only within CFG_SELFTEST_POSTS_MAX_MV of OUT+: the posts are read first.
+ * With K1 open the switch stays open and SENSE+ is read every CFG_SELFTEST_POSTS_MS, so 'k1 1' knows the voltage on the posts.
  */
 #pragma once
 

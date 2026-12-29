@@ -7,6 +7,7 @@
 #include "board/OutputSeq.h"
 #include "board/Ovp.h"
 #include "board/ProtectLogic.h"
+#include "board/PumpMon.h"
 #include "board/Relay.h"
 #include "board/Setpoints.h"
 #include "board/SourceEnable.h"
@@ -28,12 +29,12 @@ enum class Kind : uint8_t { None, Command, EnableA, EnableB, Periodic, Posts }; 
 enum class St : uint8_t { Idle, Settle, Scan };
 
 Kind     s_kind = Kind::None;
-Kind     s_next = Kind::None;   /* after a Posts reading: the run that waits for it */
 St       s_st   = St::Idle;
 bool     s_calOn;
 bool     s_calUser;        /* the console's cal state, put back after a run */
 uint32_t s_calMs;          /* millis() of the last cal switch change */
 uint32_t s_enMs;           /* millis() when phase B turned EN_COS on */
+uint32_t s_goodMs;         /* the pump last said the OUT+ buffer is right */
 uint32_t s_t0;             /* run start, for the time-out */
 uint32_t s_lastMs;         /* end of the last run */
 bool     s_scanDone;
@@ -42,7 +43,9 @@ bool     s_passed;
 bool     s_lastPass;
 uint32_t s_postsMv = UINT32_MAX;   /* SENSE+ at the last reading with K1 open, UINT32_MAX = none since K1 opened */
 uint32_t s_scanMv;                 /* OUT+ when the scan began */
-bool     s_again;                  /* this is the second look after a failed one */
+uint8_t  s_looks;                  /* failed looks in this run */
+bool     s_open;                   /* K1 closed: this look is with the cal switch open, for the drop of the sense leads */
+constexpr uint32_t kMaxDropUv = (uint32_t)((uint64_t)CFG_SENSE_MAX_DROP_MV * CFG_DIV_OUT_PPM / 1000u);   /* at the tap */
 uint32_t s_runs;
 uint32_t s_fails;
 uint32_t s_scanRun;                /* the run a scan belongs to */
@@ -58,12 +61,13 @@ void scanDone(bool ok, void *run)
     s_scanDone = true;
 }
 
-void start(Kind k)
+PA_COLD void start(Kind k)
 {
     s_calUser  = s_calOn;
-    s_again    = false;
+    s_looks    = 0u;
+    s_open     = (k == Kind::Periodic || k == Kind::Command) && Relay::k1Closed() && !s_calOn;
     s_scanRun++;
-    if (k != Kind::Posts) {
+    if ((k == Kind::Periodic || k == Kind::Command) && Relay::k1Closed() && !s_open) {
         SelfTest::cal(true);
     }
     s_kind     = k;
@@ -72,20 +76,38 @@ void start(Kind k)
     s_scanDone = false;
 }
 
-/* Cal switch open and K1 open: read the posts before the switch ties them to OUT+. */
-void startChecked(Kind k)
+/* One more look in the same run, with the cal switch open or closed */
+PA_COLD void look(bool open)
 {
-    if (s_calOn || Relay::k1Closed()) {
-        start(k);
-        return;
+    s_open = open;
+    SelfTest::cal(!open);
+    s_st       = St::Settle;
+    s_t0       = millis();
+    s_scanDone = false;
+}
+
+/* One more look with the cal switch as it is */
+PA_COLD void again()
+{
+    s_st       = St::Settle;
+    s_t0       = millis();
+    s_scanDone = false;
+}
+
+PA_COLD ProtectLogic::PumpLook pump()
+{
+    uint32_t   mv = 0u;
+    bool       sat = false;
+    const bool have = PumpMon::mv(mv, sat, CFG_PUMP_VMON_MAX_AGE_MS);
+    const auto l = ProtectLogic::pumpLook(have, sat, mv, PumpMon::outThen());
+    if (l == ProtectLogic::PumpLook::Good) {
+        s_goodMs = millis();
     }
-    start(Kind::Posts);
-    s_next = k;
+    return l;
 }
 
 void end()
 {
-    s_next   = Kind::None;
     SelfTest::cal(s_calUser);
     s_st     = St::Idle;
     s_kind   = Kind::None;
@@ -110,6 +132,48 @@ void shutDown(int32_t a, int32_t b, uint16_t diffMv)
                   volts(x, sizeof(x), a), volts(y, sizeof(y), b));
 }
 
+/* Relay open. SENSE+ has whatever the device holds, so it says nothing of the OUT+ buffer: with leads on a device at 0.2 V every
+ * start was refused [V] 12-29. The pump tells, once the LDO is on */
+PA_COLD void byPump(bool ok, int32_t a, int32_t b)
+{
+    if (s_kind == Kind::EnableA) {
+        if (!ok) {
+            s_runs++;
+            s_fails++;
+            s_lastPass = false;
+            Fault::raise(FAULT_SELFTEST, 0u, faultRuntimeSeverity(FAULT_SELFTEST));
+            Debug::printf("  refused: ADS1115 read failed, LDO stays off\r\n");
+        } else if (const char *why = SourceEnable::cosApply()) {
+            Debug::printf("  refused: %s\r\n", why);
+        } else {
+            Debug::printf("  LDO on at VSET 0, checking the OUT+ buffer\r\n");
+            s_kind = Kind::EnableB;
+            s_enMs = s_goodMs = millis();
+            again();
+            return;
+        }
+        end();
+        return;
+    }
+    const bool on = SourceEnable::cosOn();
+    const auto l  = pump();
+    if (on && ok && l != ProtectLogic::PumpLook::Good && s_kind == Kind::EnableB && millis() - s_goodMs < CFG_SELFTEST_PUMP_MS) {
+        again();
+        return;
+    }
+    const bool pass = ok && (!on || l == ProtectLogic::PumpLook::Good);
+    s_runs++;
+    s_fails += pass ? 0u : 1u;
+    s_lastPass = pass;
+    Debug::printf("\r\n  self-test %s%s\r\n", pass ? "PASS" : "FAIL", on ? ", LDO on" : ", LDO off: OUT+ not checked");
+    if (!pass && on) {
+        shutDown(a, b, 0u);
+    } else if (on) {
+        s_passed = true;
+    }
+    end();
+}
+
 /* once per self-test */
 PA_COLD void evaluate(bool ok)
 {
@@ -119,22 +183,15 @@ PA_COLD void evaluate(bool ok)
         s_postsMv = a > 0 ? Fix::mulDiv<1000u, CFG_DIV_OUT_PPM, kAdsMaxUv>((uint32_t)a) : 0u;
     }
     if (s_kind == Kind::Posts) {
-        const Kind next = s_next;
         end();
-        if (next == Kind::None) {
-            return;
-        }
-        uint32_t out = 0u;
-        Ovp::outMv(out, CFG_RELAY_SAMPLE_MAX_MS);   /* buck off: no reading, OUT+ is at 0 */
-        char p[12];
-        if (!ok) {
-            Debug::printf("  refused: ADS1115 read failed, no self-test\r\n");
-        } else if ((s_postsMv > out ? s_postsMv - out : out - s_postsMv) > CFG_SELFTEST_POSTS_MAX_MV) {
-            Debug::printf("  refused: posts at %s V, too far from OUT+ for the self-test: 'dis 1' first\r\n",
-                          Debug::fixed(p, sizeof(p), (int32_t)s_postsMv, 3));
-        } else {
-            start(next);
-        }
+        return;
+    }
+    if (s_kind == Kind::EnableA || s_kind == Kind::EnableB || (s_kind == Kind::Command && open)) {
+        byPump(ok, a, Ads1115::uv(1));
+        return;
+    }
+    if (s_open && open) {
+        end();   /* K1 opened meanwhile: the posts are read next */
         return;
     }
     const int32_t  b    = Ads1115::uv(1);   /* OUT_DIV */
@@ -144,7 +201,20 @@ PA_COLD void evaluate(bool ok)
     const uint32_t m    = aa > bb ? aa : bb;
     const uint32_t tol  = Fix::mulDiv<CFG_SELFTEST_TOL_PPM, 1000000u, kAdsMaxUv>(m);
     const uint32_t lim  = ProtectLogic::selfTestLimitUv(aa, tol, open);
-    const bool     pass = ok && d <= lim;
+    const ProtectLogic::LeadLook leads = ProtectLogic::leadLook(a, b, lim, kMaxDropUv);
+    if (ok && s_open && leads == ProtectLogic::LeadLook::Near) {
+        look(false);   /* no leads, or no drop on them: only the closed switch tells */
+        return;
+    }
+    bool pass = ok && (d <= lim || (s_open && leads == ProtectLogic::LeadLook::Drop));
+    if (pass && pump() == ProtectLogic::PumpLook::High) {   /* without leads SENSE+ follows the buffer, dead or not */
+        if (millis() - s_goodMs < CFG_SELFTEST_PUMP_MS + CFG_SELFTEST_PERIOD_MS) {
+            end();
+            s_lastMs = millis() - (CFG_SELFTEST_PERIOD_MS - CFG_SELFTEST_MOVED_MS);   /* after a fall it takes a while */
+            return;
+        }
+        pass = false;
+    }
     const uint32_t dMv  = Fix::mulDiv<1000u, CFG_DIV_OUT_PPM, 2u * kAdsMaxUv>(d);
     const uint16_t arg  = (uint16_t)(dMv > 65535u ? 65535u : dMv);
     if (ok && !pass && SourceEnable::cosOn() && (s_kind == Kind::Periodic || s_kind == Kind::Command)) {
@@ -156,26 +226,23 @@ PA_COLD void evaluate(bool ok)
                 Debug::printf("  selftest: OUT+ is moving, again in a moment\r\n");
             }
             end();
-            s_again  = false;
             s_lastMs = millis() - (CFG_SELFTEST_PERIOD_MS - CFG_SELFTEST_MOVED_MS);
             return;
         }
-        if (!s_again) {
-            s_again    = true;
-            s_st       = St::Settle;   /* the cal switch stays closed: a second look at once */
-            s_t0       = millis();
-            s_scanDone = false;
+        /* SENSE+ under OUT+: a load that stepped up since the open look shows its lead drop now, so from the open look again */
+        const bool under = b > a && !open && !s_calUser;
+        if (++s_looks < (under ? CFG_SELFTEST_LOOKS_UNDER : CFG_SELFTEST_LOOKS)) {
+            look(under || s_open);
             return;
         }
     }
-    s_again = false;
     s_runs++;
     s_lastPass = pass;
     if (!pass) {
         s_fails++;
     }
 
-    if (s_kind == Kind::Command || (s_kind == Kind::EnableA && !pass)) {
+    if (s_kind == Kind::Command) {
         char x[16], y[16], z[16], w[16];
         if (!ok) {
             Debug::printf("  selftest FAIL: ADS1115 read failed\r\n");
@@ -187,30 +254,9 @@ PA_COLD void evaluate(bool ok)
     }
 
     switch (s_kind) {
-    case Kind::EnableA:
-        if (!pass) {
-            Fault::raise(FAULT_SELFTEST, arg, faultRuntimeSeverity(FAULT_SELFTEST));
-            Debug::printf("  refused: self-test FAIL, LDO stays off\r\n");
-            break;
-        }
-        if (const char *why = SourceEnable::cosApply()) {
-            Debug::printf("  refused: %s\r\n", why);
-            break;
-        }
-        Debug::printf("  LDO on at VSET 0, checking the OUT+ buffer\r\n");
-        s_kind     = Kind::EnableB;   /* cal stays closed */
-        s_enMs     = millis();
-        s_st       = St::Settle;
-        s_t0       = millis();
-        s_scanDone = false;
-        return;
-    case Kind::EnableB:
     case Kind::Periodic:
         if (pass) {
             s_passed = true;
-            if (s_kind == Kind::EnableB) {
-                Debug::printf("\r\n  self-test PASS, LDO on\r\n");
-            }
         } else {
             shutDown(a, b, arg);
         }
@@ -258,8 +304,7 @@ PA_COLD void cmdSelftest(uint8_t, char **)
         Debug::printf("  ADS1115 down: 'check' for why\r\n");
         return;
     }
-    startChecked(Kind::Command);
-    Debug::printf("  cal 1, %u ms settle, then SENSE_DIV vs OUT_DIV\r\n", (unsigned)CFG_ADS_SETTLE_MS);
+    start(Kind::Command);
 }
 
 }  // namespace
@@ -274,7 +319,7 @@ void SelfTest::cal(bool on)
 }
 
 bool SelfTest::calOn() { return s_calOn; }
-bool SelfTest::running() { return s_st != St::Idle && (s_kind != Kind::Posts || s_next != Kind::None); }
+bool SelfTest::running() { return s_st != St::Idle && s_kind != Kind::Posts; }
 bool SelfTest::passed() { return s_passed; }
 uint32_t SelfTest::postsMv() { return s_postsMv; }
 void     SelfTest::postsForget() { s_postsMv = UINT32_MAX; }
@@ -287,13 +332,13 @@ PA_COLD const char *SelfTest::requestEnable()
     uint32_t mv;
     if (!Ovp::outMv(mv, CFG_RELAY_SAMPLE_MAX_MS)) return "no fresh OUT+ reading";
     if (mv > CFG_OVP_MARGIN_MV) return "OUT+ not at 0 with the LDO off: wait, or 'calsw 0'";   /* else a shorted pass element */
-    startChecked(Kind::EnableA);
+    start(Kind::EnableA);
     return nullptr;
 }
 
 void SelfTest::cancelEnable()
 {
-    if (s_kind == Kind::EnableA || s_next == Kind::EnableA) {
+    if (s_kind == Kind::EnableA) {
         end();
     }
 }
@@ -301,7 +346,7 @@ void SelfTest::cancelEnable()
 /* A test runs: at output on, then every CFG_SELFTEST_PERIOD_MS */
 PA_COLD static void testStep(uint32_t now)
 {
-    if ((s_kind == Kind::EnableB || s_kind == Kind::Periodic || (s_kind == Kind::Posts && s_next == Kind::None)) &&
+    if ((s_kind == Kind::EnableB || s_kind == Kind::Periodic || s_kind == Kind::Posts) &&
         !SourceEnable::cosOn()) {
         end();   /* LDO turned off meanwhile: nothing left to guard */
         return;
@@ -349,7 +394,6 @@ void SelfTest::safe()
 {
     s_st   = St::Idle;
     s_kind = Kind::None;
-    s_next = Kind::None;
     cal(false);
     s_calUser = false;
 }
