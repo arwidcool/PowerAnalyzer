@@ -11,7 +11,7 @@
 #include <map>
 #include <set>
 
-enum { aBar = 0, aV, aI, aRow, aPlot, aLive, aList, aSide, aTab };                                 // PanelScreen At
+enum { aBar = 0, aV, aI, aRow, aPlot, aLive, aList, aSide, aTab, aCharge, aEnergy };                                 // PanelScreen At
 enum { eNone = 0, eStep, eType, ePct, eOpt, eAsk, eSpan, eCur, eList };                              // Ed
 enum { pHome = 0, pGraph, pStats, pLog, pSource, pSweep, pLimits, pIo, pSystem, pBatt, pMeas, pDisp, pPanel, pNet, pUnit };
 enum { qOut = 0, qRun, qReset, qTotals, qLog, qZero, qBatt };
@@ -128,6 +128,11 @@ static void walk() {
   thing("Stats: what is shown", page(pStats) && to(aSide, 0) && differs(push));
   thing("Stats: over what time", page(pStats) && to(aSide, 1) && differs(push));
   core.output(true); ticks(5); core.output(false); ticks(2);
+  core.output(true); ticks(60);
+  thing("Home: energy reset by one push, charge stays", page(pHome) && to(aEnergy) && core.e > 0 && core.q > 0 && (show("home-energy"), push(), core.e == 0 && core.tt == 0 && core.q > 0));
+  { const int c0 = g_push; ticks(30); thing("Stats: the charge by itself, energy stays", page(pStats) && ([] { for (int i = 0; i < 6 && !to(aCharge); i++) { to(aSide, 1); push(); } return at().at == aCharge; })() && core.q > 0 && (show("stats-charge"), push(), core.q == 0 && core.e > 0) && g_push > c0); }
+  ticks(30); thing("Stats: the energy by itself", to(aEnergy) && core.e > 0 && (push(), core.e == 0 && core.q > 0));
+  ticks(5); core.output(false); ticks(2); page(pStats); to(aSide, 1); push();   // as before: output off, a window
   thing("Stats: reset totals", page(pStats) && to(aSide, 2) && (push(), push(), core.tt > 0) && (push(), click(1), push(), core.tt == 0));
   for (int i = 0; i < 6; i++) { core.output(true); ticks(1); core.output(false); ticks(1); }
   thing("Log: scroll", page(pLog) && to(aList) && (push(), at().ed == eList) && differs([] { click(2); }) && (push(), at().ed == eNone));
@@ -286,6 +291,7 @@ static void tasks() {
 struct Pic { const char *name; void (*f)(); };
 static void look(uint8_t l) { core.st.set.look = l; core.push(); }
 static const Pic kPics[] = {
+  {"34-home-energy", [] { core.output(true); ticks(60); to(aEnergy); }}, {"35-stats-charge", [] { core.output(true); ticks(60); page(pStats); for (int i = 0; i < 6 && !to(aCharge); i++) { to(aSide, 1); push(); } }},
   {"01-home-frame", [] { core.output(true); ticks(20); }}, {"02-home-edit", [] { core.output(true); ticks(20); push(); click(3); }}, {"03-home-set-finer", [] { core.output(true); ticks(20); push(); click(3); push(); }},
   {"04-output-question", [] { to(aBar); push(); click(1); }}, {"05-trip", [] { core.trip = FAULT_ILIM_TRIP; ticks(20); }}, {"06-graph-span", [] { core.output(true); ticks(120); page(pGraph); to(aPlot); push(); }},
   {"07-graph-cursor", [] { core.output(true); ticks(120); page(pGraph); to(aSide, 2); push(); click(2); }}, {"08-source-row", [] { page(pSource); to(aRow, 2); }}, {"09-source-edit", [] { page(pSource); to(aRow, 2); push(); click(1); }},

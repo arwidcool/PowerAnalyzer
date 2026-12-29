@@ -276,6 +276,9 @@ bool streamFrame(Services::Stream &st, Net::Slot slot)
             s_st.ackMs = ack > s_st.ackMs ? ack : s_st.ackMs;
             s_st.anyMs = any > s_st.anyMs ? any : s_st.anyMs;
             Net::sendState(slot, s_st.at);
+            if (s_sp) {
+                Spill::lost();
+            }
         }
         lose(st, n, why);
         st.cur += n;
@@ -299,8 +302,9 @@ bool streamFrame(Services::Stream &st, Net::Slot slot)
         return false;
     }
     /* Behind with room for two: it is us, not the PC (its ring would be full). By what is measured, that is what overwrites: read are they at
-     * the start of a pass, sent at its end 3 to 4 ms later [V] 12-28. Plain, a copy instead of the packing */
-    const bool plain = st.pack && v.dma - st.cur >= CFG_ETH_BEHIND_FRAMES && txRoom(slot, 0u) >= 2u * (kPlainB + st.linesB);
+     * the start of a pass, sent at its end 3 to 4 ms later [V] 12-28. Plain, a copy instead of the packing. Not into the waiting line:
+     * plain is 3 times as long, its RAM then holds less than the card's longest pause */
+    const bool plain = st.pack && !s_sp && v.dma - st.cur >= CFG_ETH_BEHIND_FRAMES && txRoom(slot, 0u) >= 2u * (kPlainB + st.linesB);
     const uint32_t i = st.cur & kMask, seq = st.seq, gap = st.lostGap, msgUs = st.msgUs;   /* frames never wrap the ring (Usb.cpp checks it) */
     const uint8_t inMsg = st.inMsg;
     txOpen();
@@ -577,6 +581,11 @@ void task()
     part(4u, t);
     Http::task();
     part(5u, t);
+}
+
+PA_COLD bool textAll(const uint8_t *p, uint32_t n)
+{
+    return !Net::open(kConsole) || (Net::space(kConsole) >= n && Net::write(kConsole, p, n) == n);
 }
 
 void text(const char *s, size_t n)

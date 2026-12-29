@@ -302,6 +302,13 @@ void close()
 
 void cancel() { s_b[s_fill].len = s_recAt; }
 
+PA_COLD void lost()
+{
+    uint32_t n;
+    (void)freeOne(n);
+    s_n.full = {s_n.full.n + 1u, waiting(), s_op < 0 ? 0u : s_us() - s_opUs, (uint8_t)n, (uint8_t)(s_op < 0 ? 0u : s_b[s_op].st == B::Read ? 2u : 1u)};
+}
+
 void task()
 {
     if (s_ram == nullptr) {

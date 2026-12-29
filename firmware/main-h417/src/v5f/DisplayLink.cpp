@@ -16,6 +16,7 @@
 #include "board/ZeroSweep.h"
 #include "display/FontPack.h"
 #include "display/Shot.h"
+#include "net/Services.h"
 #include "shared_mailbox.hpp"
 #include "system/Arduino_h417.h"
 #include "system/DbgUart_h417.h"
@@ -56,6 +57,12 @@ bool uSend(const uint8_t *p, uint32_t n) { return DbgUart::rawSend(p, n); }
 bool uIdle() { return DbgUart::rawIdle(); }
 void uRelease() { DbgUart::release(); }
 const Shot::Transport kUart = {uClaim, uSend, uIdle, uRelease};
+/* 'shot net': to the console connection on the cable */
+PA_COLD bool nYes() { return true; }
+PA_COLD void nEnd() {}
+const Shot::Transport kNet = {nYes, Services::textAll, nYes, nEnd};
+constexpr uint32_t kNetChunk = CFG_ETH_TCP_BUF / 4u;
+bool s_shotNet;
 
 PA_COLD bool post(uint8_t kind, uint8_t arg, const char *name, bool quiet)
 {
@@ -110,8 +117,8 @@ PA_COLD void answered(uint32_t now)
     if (s_shoot == Shoot::Hold && s_kind == Mbox::kReqHold) {
         if (ack == Mbox::kAckOk) {
             const SharedDisp &d = g_mailbox.disp;
-            if (Shot::start(kUart, reinterpret_cast<const uint8_t *>((uintptr_t)d.fb_addr), d.fb_bytes, d.fb_w, d.fb_h,
-                            "RGB565", CFG_SHOT_CHUNK)) {
+            if (Shot::start(s_shotNet ? kNet : kUart, reinterpret_cast<const uint8_t *>((uintptr_t)d.fb_addr), d.fb_bytes, d.fb_w, d.fb_h,
+                            "RGB565", s_shotNet ? kNetChunk : (uint32_t)CFG_SHOT_CHUNK)) {
                 Debug::printf("  shot %ux%u RGB565 %lu B\r\n", (unsigned)d.fb_w, (unsigned)d.fb_h,
                               (unsigned long)d.fb_bytes);
                 s_shoot = Shoot::Send;
@@ -388,6 +395,7 @@ PA_COLD void cmdShot(uint8_t argc, char **argv)
         Debug::printf("  display core not up\r\n");
         return;
     }
+    s_shotNet = argc > 1 && strcmp(argv[1], "net") == 0;
     if (!post(Mbox::kReqHold, 1u, nullptr, true)) {
         Debug::printf("  busy: last request not answered\r\n");
         return;
@@ -484,7 +492,7 @@ void task()
 
 PA_COLD_DATA const Console::Cmd cmds[] = {
     {"lcd", "display: lcd [init|list|screen <name>|play <clip> [once]|bl <0-100>|te]", cmdLcd},
-    {"shot", "frame to the PC: shot [stop]", cmdShot},
+    {"shot", "frame to the PC: shot [net|stop]", cmdShot},
     {"fonts", "SD card and FONTS.BIN state", cmdFonts},
 };
 const uint8_t kCmdCount = (uint8_t)(sizeof(cmds) / sizeof(cmds[0]));

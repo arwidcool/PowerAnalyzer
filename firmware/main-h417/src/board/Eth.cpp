@@ -656,7 +656,7 @@ PA_COLD void cmdEth(uint8_t argc, char **argv)
         Debug::printf("  end interrupt: %lu stray, %lu asked again; kicked again %lu\r\n", (unsigned long)s_txN.stray, (unsigned long)s_txN.again, (unsigned long)s_txN.rekick);
     }
     Debug::printf("  receive ring full %lu times, frames dropped there %lu\r\n", (unsigned long)s_rxFull, (unsigned long)s_rxLost);
-    Debug::printf("  resent %lu slow, %lu fast; refused %lu, resets %lu; links %lu, PHY resets %lu\r\n", (unsigned long)n.rto,
+    Debug::printf("  resent %lu slow (%lu needless, the ACK was late), %lu fast; refused %lu, resets %lu; links %lu, PHY resets %lu\r\n", (unsigned long)n.rto, (unsigned long)n.late,
                   (unsigned long)n.fast, (unsigned long)n.refused, (unsigned long)n.resets, (unsigned long)s_links,
                   (unsigned long)s_phyResets);
     Debug::printf("  stream %lu frames, %lu samples, lost %lu\r\n", (unsigned long)v.frames, (unsigned long)v.samples,
@@ -669,6 +669,10 @@ PA_COLD void cmdEth(uint8_t argc, char **argv)
         Debug::printf("  waiting line: used %lu times, %lu bytes at most, %lu now; card %lu written, %lu read, longest %lu us, %lu failed, %lu places, %lu streams ended\r\n",
                       (unsigned long)w.times, (unsigned long)w.most, (unsigned long)Spill::waiting(), (unsigned long)w.writes, (unsigned long)w.reads,
                       (unsigned long)w.worstUs, (unsigned long)w.fails, (unsigned long)(x != nullptr ? x->slots : 0u), (unsigned long)w.broken);
+        if (w.full.n != 0u) {
+            Debug::printf("  line full at %lu frames; last: %lu bytes waited, %u of %u buffers free, card %s for %lu us\r\n", (unsigned long)w.full.n, (unsigned long)w.full.waits,
+                          (unsigned)w.full.free, (unsigned)CFG_SPILL_BUFS, w.full.op == 0u ? "idle" : w.full.op == 1u ? "writing" : "reading", (unsigned long)w.full.opUs);
+        }
     }
     if (v.late.ms != 0u) {
         Debug::printf("  last late, %lu ms ago: pass %lu us, %lu samples not sent, %lu of them read, room %lu\r\n", (unsigned long)(millis() - v.late.ms),

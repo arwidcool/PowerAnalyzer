@@ -607,8 +607,13 @@ PA_COLD void run(uint8_t op, uint32_t a)
         break;
     case kClearTrip: ScpiDev::clearFaults(); break;
     case kResetTotals:
-        s_st.nC = s_st.nJ = 0u;
-        s_st.totalMs      = 0u;
+        if (a != 2u) {   /* 0: all, 1: the charge, 2: the energy and its time */
+            s_st.nC = s_remC = 0;
+        }
+        if (a != 1u) {
+            s_st.nJ = s_remE = 0;
+            s_st.totalMs = s_remT = 0u;
+        }
         break;
     case kInputs:
         if (a == 0u) {

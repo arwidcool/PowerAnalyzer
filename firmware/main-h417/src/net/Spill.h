@@ -22,6 +22,10 @@ struct Stats {
     uint32_t times, most;                /* used so often; the most bytes that waited */
     uint32_t writes, reads, fails, worstUs;   /* card transfers, the longest */
     uint32_t broken;                     /* a chunk did not come back from the card: the connection was ended */
+    struct Full {
+        uint32_t n, waits, opUs;         /* frames lost with the line in use; what waited at the last one; its card transfer ran that long */
+        uint8_t  free, op;               /* buffers free; 0 = no transfer, 1 = to the card, 2 = from it */
+    } full;
 };
 
 void begin(const Io &io, uint32_t (*us)());
@@ -33,6 +37,7 @@ uint32_t write(const void *d, uint32_t n);
 void rewrite(uint32_t back, const void *d, uint32_t n);   /* n bytes, `back` before the end of the open record */
 void close();
 void cancel();                    /* the open record was never there */
+void lost();                      /* a frame did not fit: how the line stood */
 void task();                      /* once a pass: to the send ring, to and from the card */
 const Stats &stats();
 uint32_t waiting();               /* bytes, about */

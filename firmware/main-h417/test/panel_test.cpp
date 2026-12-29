@@ -62,7 +62,7 @@ struct Core {
       case kGuard: s.guard = (uint8_t)a; break; case kBacklight: s.backlight = (uint8_t)a; break; case kKeyLights: s.keyLights = (uint8_t)a; break;
       case kVolume: s.volume = (uint8_t)a; break; case kAverage: s.average = (uint8_t)a; break; case kIntro: s.introOff = !a; break;
       case kFan: s.fan = (uint8_t)a; break; case kHide: s.hide = (uint8_t)a; break; case kAtLimit: s.atLimit = (uint8_t)a; break; case kLimitMs: s.limitMs = (uint16_t)a; break; case kUnits: s.units = (uint8_t)a; break; case kLook: s.look = (uint8_t)a; break; case kKeyTheme: s.keyTheme = (uint8_t)a; break;
-      case kZero: zeros[a != 0u]++; note("Current zeroed"); break; case kClearTrip: trip = 0; break; case kResetTotals: q = e = tt = 0; break;
+      case kZero: zeros[a != 0u]++; note("Current zeroed"); break; case kClearTrip: trip = 0; break; case kResetTotals: if (a != 2u) q = 0; if (a != 1u) e = tt = 0; break;
       case kInputs: st.flags = a ? st.flags | kInputsOn : st.flags & ~(uint32_t)(kInputsOn | kArmed); break;
       case kSweep: if (a) { sw.assign(ui.sweep, ui.sweep + ui.sweepN); output(true); run = 0; } else { output(false); note("Sequence stopped"); } break;
       case kOut: outs[a != 0u]++; output(a != 0u); break;

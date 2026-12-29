@@ -211,7 +211,7 @@ struct Edit {
     uint8_t n;
 };
 
-enum Ev : uint8_t { evStarted = 0, evOn, evOff, evClear, evZero, evTotals, evSweep, evSweepDone, evReset, evArmed, evDisarmed, evTrig, evFault };
+enum Ev : uint8_t { evStarted = 0, evOn, evOff, evClear, evZero, evTotals, evSweep, evSweepDone, evReset, evArmed, evDisarmed, evCharge, evEnergy, evTrig, evFault };
 struct Entry {
     uint32_t t;
     uint8_t  ev, code;
@@ -236,7 +236,7 @@ uint32_t s_pauseMs;
 int16_t  s_liveX, s_liveW;                            /* the Live word under the graph, for the knob's frame */
 
 /* The knob: a white frame stands on one thing of the screen, push does what that thing does (see "the knob"). */
-enum At : uint8_t { aBar = 0, aV, aI, aRow, aPlot, aLive, aList, aSide, aTab };
+enum At : uint8_t { aBar = 0, aV, aI, aRow, aPlot, aLive, aList, aSide, aTab, aCharge, aEnergy };   /* the last two: the counters' tiles, a push resets one */
 struct Foc {
     uint8_t a, i;                                    /* i: which side key or tab, else 0 */
     bool operator==(const Foc &o) const { return a == o.a && i == o.i; }
@@ -1051,6 +1051,14 @@ PA_COLD void resetTotals()
     }
 }
 
+/* One counter, by the push on its tile. The energy's time starts again with it. */
+PA_COLD void resetOne(bool energy)
+{
+    if (send(kResetTotals, energy ? 2u : 1u)) {
+        event(energy ? evEnergy : evCharge);
+    }
+}
+
 /* Battery mode: START or STOP, PAUSE or RESUME. */
 PA_COLD void ask(uint8_t q);
 PA_COLD void battKey(bool pause)
@@ -1121,6 +1129,7 @@ PA_COLD_SEC uint8_t stops(Foc (&o)[kStops])
     case pHome:
         add(aV);
         add(aI);
+        add(aEnergy);
         break;   /* SET V and SET I too, though the two above do the same (owner 12-27) */
     case pGraph:
         add(aPlot);
@@ -1132,6 +1141,10 @@ PA_COLD_SEC uint8_t stops(Foc (&o)[kStops])
     case pStats:
         if (heldNow()) {
             add(aLive);
+        }
+        if (s_cur == 0u && s_time >= PanelData::kWindows) {   /* the counters themselves, not a window's share */
+            add(aCharge);
+            add(aEnergy);
         }
         break;
     case pLog:
@@ -1343,6 +1356,8 @@ PA_COLD void openFrame()
         }
         break;
     case aList: startView(Ed::List, 0); break;
+    case aCharge:
+    case aEnergy: resetOne(s_foc.a == aEnergy); break;
     case aSide:
         if (s_page == pHome && s_foc.i < 2u && (s_foc.i == 1u || s_st.trip == 0u)) {   /* SET V, SET I: as the fields themselves, and back */
             const Foc was = s_foc;
@@ -1919,6 +1934,8 @@ PA_COLD_SEC void frame()
             break;
         }
         [[fallthrough]];
+    case aCharge:
+    case aEnergy: x = a == aCharge ? 4 : 196; y = 204; w = 188; h = 82; break;
     case aPlot:
     case aList: y = 28; w = s_page == pLog ? 374 : 380; h = 258; break;
     default: x = 2 + s_foc.i * 96; y = 290; w = 92; h = 28; break;
@@ -2104,6 +2121,12 @@ void tile(int x, int y, int h, const char *n, int q, const Val &v, const char *n
 }
 
 
+/* What a counter's tile says at its right: under the knob what the push does. */
+Text counterNote(uint8_t at)
+{
+    return s_foc.a == at && s_knob && !s_hid ? Text("Reset") : at == aEnergy ? runTime() : Text("");
+}
+
 /* ---- Home ---- */
 
 Str<16> battName(const Pick &p);
@@ -2190,7 +2213,7 @@ void home()
         (void)pill(236, 120, kRn[set != 0u ? set : s_st.rangeNow & 3u], true, c, set != 0u ? kSurface : c, set != 0u ? c : kGround);
     }
     tile(4, 204, 82, "POWER", PanelData::kP, vOk && iOk ? PanelText::ranged(s_disp.p.mean, rangeOf(), PanelText::kW) : kNoValue);
-    tile(196, 204, 82, "ENERGY", -1, energy(), runTime().s);
+    tile(196, 204, 82, "ENERGY", -1, energy(), counterNote(aEnergy).s);
     const bool ed = s_ed.k != Ed::None;
     if (s_st.trip != 0u && !ed) {
         side(0, "CLEAR", "TRIP", kFull);
@@ -3192,8 +3215,8 @@ PA_COLD_SEC void stats()
         d.u = "";
     }
     tile(196, 116, 84, "DURATION", -1, d);
-    tile(4, 204, 82, "CHARGE", -1, haveI ? chargeOf(nc) : kNoValue);
-    tile(196, 204, 82, "ENERGY", -1, haveP ? energyOf(nj) : kNoValue, whole ? runTime().s : "");
+    tile(4, 204, 82, "CHARGE", -1, haveI ? chargeOf(nc) : kNoValue, whole ? counterNote(aCharge).s : "");
+    tile(196, 204, 82, "ENERGY", -1, haveP ? energyOf(nj) : kNoValue, whole ? counterNote(aEnergy).s : "");
     side(0, "SHOW", kLetter[q], kPlain, q);
     side(1, "TIME", sel ? "A to B" : kT[s_time]);
     side(2, "RESET");
@@ -3221,7 +3244,7 @@ PA_COLD_SEC void logs()
         Text t;
         t.two(e.t / 3600u % 100u).add(':').two(e.t / 60u % 60u).add(':').two(e.t % 60u);
         (void)put(13, y + 10, t.s, z23, kMuted);
-        static const char *const kEv[] = {"Started", "Output on", "Output off", "Fault cleared", "Current zeroed", "Totals reset", "Sequence started", "Sequence done", "Settings reset", "Trigger armed", "Trigger off"};
+        static const char *const kEv[] = {"Started", "Output on", "Output off", "Fault cleared", "Current zeroed", "Totals reset", "Sequence started", "Sequence done", "Settings reset", "Trigger armed", "Trigger off", "Charge reset", "Energy reset"};
         const uint16_t           c     = e.ev == evFault ? kDanger : e.ev == evOn ? kOk : e.ev <= evOff || focused() ? kMuted : kBlue;
         disc(118, y + 17, 10, c);
         if (e.ev == evTrig) {

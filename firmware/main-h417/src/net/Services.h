@@ -71,6 +71,7 @@ extern uint32_t g_part[9];   /* longest time of each part of the network task, u
 extern char     g_slow[24];   /* the command of the longest one, up to its values */
 void part(uint8_t k, uint32_t &t);
 void text(const char *s, size_t n);         /* everything the console prints */
+bool textAll(const uint8_t *p, uint32_t n); /* bytes as they are to the console connection, all or none. true without one: they are gone */
 const Stats &stats();
 uint8_t scpiClients();
 bool    streaming();
