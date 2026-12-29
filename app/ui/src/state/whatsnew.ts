@@ -3,6 +3,10 @@ import { newer } from '../update/state.ts';
 /** `tag`: a control that is new, or one that moved. Its line says where it is. */
 export interface News { version: string; items: { title: string; line: string; desktop?: string; tag?: 'New' | 'Moved' }[] }
 export const NEWS: News[] = [
+  { version: '0.1.82', items: [
+    { title: 'Small currents', line: 'LOW shows 5 nA steps, on the unit too.' },
+    { title: 'Logic port', line: 'The Logic tab shows the port as it looks on the unit.' },
+  ] },
   { version: '0.1.81', items: [
     { title: 'Range changes', line: 'Much smaller current peaks, and every reading is drawn.' },
   ] },
