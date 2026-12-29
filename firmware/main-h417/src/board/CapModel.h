@@ -55,6 +55,7 @@ struct Window {
 };
 bool takeWindow(Window &w);      /* true once per window, 4 ms after its end */
 void stepsTo(SharedUi *ui);      /* every 1 ms step also goes into its ring, for the graph */
+uint32_t postsUv();              /* the relay open: the voltage at the posts, for Home and the graph */
 void windowOff(int32_t uv);      /* shown voltage less uv, for the next window */
 
 }  // namespace CapModel

@@ -122,6 +122,8 @@ struct Core {
       else if (load == "short") { i = a = b = s.guard ? fmin(.067, lim) : lim; v = i * .02; st.mode = s.guard ? kShort : kCc; }
       else if (load == "wideu" || load == "widem") { i = a = b = load == "wideu" ? 999.99e-6 : .999999; }
       else if (load == "neg") { i = a = b = -.005; }
+      else if (load == "quiet") { i = a = b = 4.2e-6; }
+      else if (load == "train") { a = 4.2e-6; b = 1.2042e-3; i = a + (b - a) * .02; }   // two pulses of 10 us and 120 mA in 100 ms, as 1 ms means
       else if (load == "midneg") { i = a = b = -.03998884; }
       else if (load == "tiny") { i = 12e-9 + (rnd() - .5) * 40e-9; a = i - 15e-9; b = i + 15e-9; }
       else if (res != 0) { i = v / res; if (i > lim) { i = lim; v = i * res; st.mode = kCc; } i *= nz; a = b = i; }
@@ -331,11 +333,12 @@ static void flow() {
   uint32_t st = core.st.n; CHECK(st > 0);
 }
 
-// The 1 ms steps the main core writes between two readings, as CapModel does.
-static void ms(uint32_t uv, int64_t na, bool none = false, uint32_t t = 1) {
+// The 1 ms steps the main core writes between two readings, as CapModel does. lo, hi: single readings this far under and over the mean
+static void ms(uint32_t uv, int64_t na, bool none = false, uint32_t t = 1, int64_t lo = 0, int64_t hi = 0, uint32_t dip = 0, uint32_t top = 0) {
   const bool big = na > INT32_MAX;
-  ui.ms[ui.msWr % kMsRing] = {uv / 4u | (none ? kMsNone : big ? kMsBig : 0u) | t << kMsShift, none ? 0 : (int32_t)(big ? na >> 10 : na)}; ui.msWr = ui.msWr + 1u;
+  ui.ms[ui.msWr % kMsRing] = {uv / 4u | (none ? kMsNone : big ? kMsBig : 0u) | t << kMsShift, none ? 0 : (int32_t)(big ? na >> 10 : na), msVolt(uv - dip), msVolt(uv + top), msKey(none ? 0 : na - lo), msKey(none ? 0 : na + hi)}; ui.msWr = ui.msWr + 1u;
 }
+static Ms ms1(uint32_t v, int32_t i) { const uint16_t uv = msVolt((v & kMsV) * 4u), na = msKey((v & kMsBig) != 0u ? (int64_t)i * 1024 : i); return {v, i, uv, uv, na, na}; }
 // n frames of the panel at 62.0 Hz with a load of the given kind. Returns the frames in which a pixel changed.
 static int g_ms; static double g_most;
 static int frames(int n, const char *kind, const char *what) {
@@ -358,7 +361,7 @@ static void moving() {
   // the lines' points: lowest, highest and mean of their own steps, their times, gaps, over 2.147 A, power. 1: the 2 s window
   PanelData::reset(); int64_t lo = 0, hi = 0, mid = 0; uint32_t ago = 0;
   const auto fine = [&](uint8_t w, uint16_t k, PanelData::Q q) { PanelData::Sample x{}; const bool ok = sampleAt(w, true, k, q, x); ago = x.ago; lo = PanelData::nano(x.lo, q); hi = PanelData::nano(x.hi, q); mid = PanelData::nano(x.mean, q); return ok; };
-  for (int k = 0; k < 18; k++) PanelData::step({(uint32_t)(3300000 + k * 256) / 4u | 1u << kMsShift, 1000 + (k == 10 ? 500000 : k)});
+  for (int k = 0; k < 18; k++) PanelData::step(ms1((uint32_t)(3300000 + k * 256) / 4u | 1u << kMsShift, 1000 + (k == 10 ? 500000 : k)));
   CHECK(PanelData::count(0, true) == 18 && PanelData::count(1, true) == 3 && PanelData::count(2, true) == 1);
   CHECK(fine(1, 0, PanelData::kI) && ago == 14 && lo == 1000 && hi == 1007 && llabs(mid - 1003) <= 1);
   CHECK(fine(1, 1, PanelData::kI) && lo == 1008 && llabs(hi - 501000) <= 256 && llabs(mid - (7 * 1012 - 1010 + 1009 + 501000) / 8) <= 140);
@@ -366,22 +369,22 @@ static void moving() {
   CHECK(fine(1, 1, PanelData::kP) && llabs(lo - 3330) <= 4 && llabs(hi - 1655000) <= 1700);
   CHECK(fine(1, 2, PanelData::kV) && llabs(lo - 3304096000ll) <= 256000 && llabs(hi - 3304352000ll) <= 256000);
   CHECK(fine(0, 17, PanelData::kI) && lo == 1017 && hi == 1017 && ago == 1);
-  PanelData::gap(16); PanelData::step({825000u | kMsBig | 1u << kMsShift, 2929688}); PanelData::step({825000u | kMsNone | 32u << kMsShift, 0});
+  PanelData::gap(16); PanelData::step(ms1(825000u | kMsBig | 1u << kMsShift, 2929688)); PanelData::step(ms1(825000u | kMsNone | 32u << kMsShift, 0));
   CHECK(PanelData::count(1, true) == 9 && !fine(1, 3, PanelData::kI) && !fine(1, 3, PanelData::kV));
   CHECK(fine(1, 4, PanelData::kI) && llabs(lo - 3000000512ll) <= 1500000 && hi == lo);
   CHECK(!fine(1, 6, PanelData::kI) && fine(1, 6, PanelData::kV) && llabs(lo - 3300000000ll) <= 256000);
   // -20 mA and a voltage of 15 V come back
-  PanelData::reset(); PanelData::step({3750000u | 1u << kMsShift, -20000000}); CHECK(fine(0, 0, PanelData::kI) && llabs(hi + 20000000) <= 10000); CHECK(fine(0, 0, PanelData::kV) && llabs(hi - 15000000000ll) <= 256000);
+  PanelData::reset(); PanelData::step(ms1(3750000u | 1u << kMsShift, -20000000)); CHECK(fine(0, 0, PanelData::kI) && llabs(hi + 20000000) <= 10000); CHECK(fine(0, 0, PanelData::kV) && llabs(hi - 15000000000ll) <= 256000);
 
   // the trigger holds each line with its window, ENTER starts it empty
-  { PanelData::reset(); Reading x{}; const auto part = [&](int n) { for (int k = 0; k < n; k++) { for (int j = 0; j < 100; j++) PanelData::step({825000u | 1u << kMsShift, 1000}); PanelData::add(x, true); } };
+  { PanelData::reset(); Reading x{}; const auto part = [&](int n) { for (int k = 0; k < n; k++) { for (int j = 0; j < 100; j++) PanelData::step(ms1(825000u | 1u << kMsShift, 1000)); PanelData::add(x, true); } };
     part(300); PanelData::hold(20); CHECK(!PanelData::held(1)); part(16); CHECK(PanelData::held(0) && PanelData::held(1) && !PanelData::held(2)); part(143); CHECK(!PanelData::held(2)); part(1); CHECK(PanelData::held(2));
-    fine(1, 0, PanelData::kI); const uint32_t was = ago; part(3); PanelData::step({825000u | 7u << kMsShift, 900000}); PanelData::gap(40);
+    fine(1, 0, PanelData::kI); const uint32_t was = ago; part(3); PanelData::step(ms1(825000u | 7u << kMsShift, 900000)); PanelData::gap(40);
     fine(1, 0, PanelData::kI); CHECK(ago == was && PanelData::count(1, true) == 250);
     PanelData::live(); CHECK(PanelData::count(1, true) == 0 && PanelData::count(2, false) == 0); part(1); CHECK(PanelData::count(0, true) == 100); PanelData::reset(); }
 
   // Pause: every window stands still; Live: what was before stays, the paused time is empty
-  { PanelData::reset(); Reading x{}; x.i[0] = x.i[1] = x.i[2] = 5000; const auto part = [&](int n) { for (int k = 0; k < n; k++) { for (int j = 0; j < 100; j++) PanelData::step({825000u | 1u << kMsShift, 5000}); PanelData::add(x, true); } };
+  { PanelData::reset(); Reading x{}; x.i[0] = x.i[1] = x.i[2] = 5000; const auto part = [&](int n) { for (int k = 0; k < n; k++) { for (int j = 0; j < 100; j++) PanelData::step(ms1(825000u | 1u << kMsShift, 5000)); PanelData::add(x, true); } };
     part(3000); PanelData::pause(); CHECK(PanelData::held(0) && PanelData::held(1) && PanelData::held(2) && PanelData::held(3) && PanelData::mark(3) == -1);
     const uint16_t slow = PanelData::count(3, false); part(100); CHECK(PanelData::count(3, false) == slow && PanelData::count(2, false) == 100);
     PanelData::resume(10000); CHECK(!PanelData::held(2) && !PanelData::held(3) && PanelData::count(3, false) == slow + 4);
@@ -444,13 +447,13 @@ static void app() {
   using namespace PanelData;
   const auto has = [](const char *s) { PanelScreen::refresh(false); return PanelScreen::find(s) != nullptr; };
   const auto say = [&](const char *s) { if (!has(s)) { printf("no '%s' on %s\n", s, PanelScreen::page()); return false; } return true; };
-  run({"SOFT2"}); ticks(250); CHECK(say("-20 s") && say("Live") && say("0 s") && say("LOW") && !has("PAUSED"));
+  run({"SOFT2"}); ticks(250); CHECK(say("-20 s") && say("Live") && say("0 s") && say("LOW") && say("Now") && !has("Paused"));
   // the knob chooses the app's four windows, and no other
   press("PUSH"); press("-9"); CHECK(say("-200 ms")); press("+1"); CHECK(say("-2 s")); press("+1"); CHECK(say("-20 s")); press("+9"); CHECK(say("-10 min")); press("-1"); press("ENTER");
   // ENTER with keys: Pause, again: Live. What was before stays
   press("SOFT2"); const uint16_t n = count(3, false);
-  press("ENTER"); CHECK(held(0) && held(1) && held(2) && held(3) && say("PAUSED") && say("ENTER: live")); ticks(50); CHECK(say("PAUSED") && count(3, false) == n);
-  press("ENTER"); CHECK(!held(2) && !has("PAUSED") && count(3, false) >= n + 1 && count(2, false) == 100);
+  press("ENTER"); CHECK(held(0) && held(1) && held(2) && held(3) && say("Last") && say("ENTER: live") && !has("PAUSED")); ticks(50); CHECK(say("Last") && count(3, false) == n);
+  press("ENTER"); CHECK(!held(2) && say("Now") && count(3, false) >= n + 1 && count(2, false) == 100);
   // a cursor pauses, and the part between the two is the app's selection: length, peak, charge
   run({"SOFT2"}); ticks(250); press("SIDE3"); CHECK(held(2) && say("10 s") && say("Peak ") && say("C"));
   press("SIDE3"); press("SIDE3"); CHECK(held(2) && !has("Peak "));   // OFF: still paused, as the app's view

@@ -207,9 +207,9 @@ DTCM had 41 KB left. The V3F data region lost the same 40 KB (V3F RAM now ends a
 | `PanelUi`, `takeWindow` | ITCM | about 4 KB | every pass. Key actions and console: `PA_COLD` |
 | `s_fast`, `s_mid`, `s_slow` (PanelData) | V3F data | 8.4 KB | readings: 20 x 0.1 s, 100 x 0.2 s, 240 x 2.5 s, 24 B a point (12-27) |
 | `s_curve`, `s_item`, `s_was`, `s_pool` | V3F data | 9.6 KB | what is drawn now, so only changes go to the display |
-| `s_f200`, `s_f2s`, `s_f20s` (PanelData) | V3F data | 11.4 KB | graph windows 200 ms, 2 s, 20 s from the 1 ms steps: 200 x 1 ms, 250 x 8 ms, 200 x 100 ms, lowest, highest and mean, 18 B a point (12-27). |
+| `s_f200`, `s_f2s`, `s_f20s` (PanelData) | V3F data | 11.4 KB | graph windows 200 ms, 2 s, 20 s from the 1 ms steps: 200 x 1 ms, 250 x 8 ms, 200 x 100 ms, lowest and highest single reading and mean, 18 B a point (12-29). |
 | `s_new` (PanelScreen) | V3F data | 1.1 KB | the new graph line, compared with the drawn one (12-23) |
-| `SharedUi::ms`, `SharedUi::disp` | V3F data | 0.5 KB | 64 of the measurement's 1 ms steps from V5F, one writer; frame times back, for `lcd te` (12-23) |
+| `SharedUi::ms`, `SharedUi::disp` | V3F data | 1 KB | 64 of the measurement's 1 ms steps from V5F, one writer, 16 B each: mean, lowest and highest single reading (12-29); frame times back, for `lcd te` (12-23) |
 | `.flashcode` (V3F) | V3F flash | | new in the V3F script: `PA_COLD` code runs from flash without a cache, key presses and the start only |
 
 Whole build 12-22 with it: ITCM 82.5 %, DTCM 88.8 %, V5F flash 83.9 %, V3F code 84.1 %, V3F data 97.0 % (12.5 KB free),

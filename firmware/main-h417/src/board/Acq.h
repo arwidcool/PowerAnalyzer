@@ -60,7 +60,10 @@ struct Sum {
     uint32_t n;
     uint64_t sum;   /* codes, under 2^33: 100 ms */
 } __attribute__((packed, aligned(4)));
-void takeStep(Sum (&s)[4]);   /* IN0..IN3: every good sample since the last call. For CapModel, under 60 ms apart */
+struct Ends {
+    uint16_t lo, hi;   /* codes, lo > hi: no sample */
+};
+void takeStep(Sum (&s)[4], Ends (&e)[4]);   /* IN0..IN3: every good sample since the last call, the lowest and the highest of them. For CapModel, under 60 ms apart */
 /** Good samples of a channel so far: count, sum and sum of squares of code less a fixed code. Start again at 0 with 'acq stats'. */
 void totals(uint8_t ch, uint32_t &n, int64_t &sum, uint64_t &sum2);
 void takeCharge(Sum (&s)[4]);   /* the same samples again, for board/SourceMode: under 60 ms apart */

@@ -229,14 +229,18 @@ bool     s_inp = true;
 uint8_t  s_page = pHome, s_setup = pSource, s_fld = fV;
 Edit     s_ed;
 uint8_t  s_sel[kPages], s_top[kPages];
-uint8_t  s_tr, s_win, s_cur, s_ca = 15, s_cb = 40;   /* trace 0 all, 1 I, 2 V, 3 P; cursor 0 off, 1 A, 2 B; places in 1/50 */
+uint8_t  s_tr, s_win, s_cur;                          /* trace 0 all, 1 I, 2 V, 3 P; cursor 0 off, 1 A, 2 B */
+uint32_t s_ca, s_cb;                                  /* the cursors: ms before the right edge, see curMs() */
+bool     s_mean;                                      /* "Avg": the graph's numbers and lines are means. Else the newest reading, and every single one in the lines */
 bool     s_lin;
 bool     s_paused;                                    /* PAUSE: the graph's windows stand still */
+bool     s_pauseFine;                                 /* the 1 ms steps came when it began */
 uint32_t s_pauseMs;
 int16_t  s_liveX, s_liveW;                            /* the Live word under the graph, for the knob's frame */
 
 /* The knob: a white frame stands on one thing of the screen, push does what that thing does (see "the knob"). */
-enum At : uint8_t { aBar = 0, aV, aI, aRow, aPlot, aLive, aList, aSide, aTab, aCharge, aEnergy };   /* the last two: the counters' tiles, a push resets one */
+enum At : uint8_t { aBar = 0, aV, aI, aRow, aPlot, aLive, aList, aSide, aTab, aCharge, aEnergy,   /* these two: the counters' tiles, a push resets one */
+                    aAvg };                          /* Now or Avg under the graph */
 struct Foc {
     uint8_t a, i;                                    /* i: which side key or tab, else 0 */
     bool operator==(const Foc &o) const { return a == o.a && i == o.i; }
@@ -721,7 +725,7 @@ PA_COLD void cancel()
     } else if (s_ed.k == Ed::Span) {
         s_win = (uint8_t)s_ed.old;
     } else if (s_ed.k == Ed::Cur) {
-        (s_cur == 1u ? s_ca : s_cb) = (uint8_t)s_ed.old;
+        (s_cur == 1u ? s_ca : s_cb) = (uint32_t)s_ed.old;
     }
     s_ed.k = Ed::None;
 }
@@ -854,6 +858,8 @@ PA_COLD int gear(int d)
     return d * s_gear;
 }
 
+bool     steps();
+uint32_t curMs(uint8_t c);
 PA_COLD void turn(int d)
 {
     if (s_ed.k >= Ed::Ask) {
@@ -861,9 +867,9 @@ PA_COLD void turn(int d)
             s_ed.val = clampI(s_ed.val + d, 0, 1);
         } else if (s_ed.k == Ed::Span) {
             s_win = (uint8_t)clampI(s_win + d, 0, PanelData::kWindows - 1);
-        } else if (s_ed.k == Ed::Cur) {
-            uint8_t &c = s_cur == 1u ? s_ca : s_cb;
-            c          = (uint8_t)clampI(c + gear(d), 0, 50);
+        } else if (s_ed.k == Ed::Cur) {   /* a detent is one point of the graph */
+            const uint32_t each = PanelData::pointMs(s_win, steps());
+            (s_cur == 1u ? s_ca : s_cb) = (uint32_t)clampI((int)(curMs(s_cur) / each) - gear(d), 0, (int)(PanelData::spanMs(s_win) / each) - 1) * each;
         } else {
             s_top[pLog] = (uint8_t)clampI(s_top[pLog] + gear(d), 0, logCount() > 6 ? logCount() - 6 : 0);
         }
@@ -1084,6 +1090,7 @@ bool canPause() { return s_st.batt != kBattOff && s_st.batt != kBattEmpty && !s_
  * One rule: turn moves the frame, push opens or does what is in it, turn changes, push sets, a long push goes back.
  * The frame stops at both ends: first the output, last SETUP or SYSTEM. */
 
+const char *which();
 constexpr uint8_t kStops = 28u;   /* bar, 12 rows, 3 side keys, 4 tabs, and some to spare */
 
 PA_COLD_SEC bool heldNow()
@@ -1099,6 +1106,7 @@ PA_COLD void pauseNow()
 {
     if (!PanelData::held(s_win)) {
         PanelData::pause();
+        s_pauseFine = s_quiet < CFG_UI_STEP_OFF_MS;
         s_paused  = true;
         s_pauseMs = 0u;
     }
@@ -1134,7 +1142,8 @@ PA_COLD_SEC uint8_t stops(Foc (&o)[kStops])
     case pGraph:
         add(aPlot);
         if (s_cur == 0u) {
-            add(aLive);   /* Live or Paused under the graph; with cursors their figures stand there */
+            add(aLive);   /* Live or Paused under the graph, and Now or Avg; with cursors their figures stand there */
+            add(aAvg);
         }
         s1 = s_tr != 2u;
         break;
@@ -1355,6 +1364,7 @@ PA_COLD void openFrame()
             pauseNow();
         }
         break;
+    case aAvg: s_mean = !s_mean; break;
     case aList: startView(Ed::List, 0); break;
     case aCharge:
     case aEnergy: resetOne(s_foc.a == aEnergy); break;
@@ -1553,7 +1563,13 @@ PA_COLD void press(uint8_t k)
         }
         break;
     case pGraph:
-        if (k == kSide1) {
+        if (k == kDot) {
+            if (heldNow()) {
+                goLive();
+            } else {
+                pauseNow();
+            }
+        } else if (k == kSide1) {
             s_tr = (uint8_t)((s_tr + 1u) & 3u);
         } else if (k == kSide2) {
             if (s_tr == 2u) {
@@ -1565,7 +1581,7 @@ PA_COLD void press(uint8_t k)
             s_cur = (uint8_t)((s_cur + 1u) % 3u);
             if (s_cur != 0u) {
                 pauseNow();
-                startView(Ed::Cur, s_cur == 1u ? s_ca : s_cb);   /* the knob moves it */
+                startView(Ed::Cur, (int32_t)(s_cur == 1u ? s_ca : s_cb));   /* the knob moves it */
             }
         }
         break;
@@ -1841,7 +1857,7 @@ int pill(int x, int y, const char *s, bool right, uint16_t border, uint16_t insi
 }
 
 enum KeyLook : uint8_t { kPlain = 0, kFull, kFaint };
-void side(uint8_t i, const char *a, const char *b = "", KeyLook l = kPlain, int q = -1)
+void side(uint8_t i, const char *a, const char *b = "", KeyLook l = kPlain, int q = -1, const char *third = "")
 {
     static const int16_t kY[3] = {2, 99, 196}, kH[3] = {93, 93, 91};
     const bool           f = l == kFull, foc = focused();
@@ -1851,7 +1867,10 @@ void side(uint8_t i, const char *a, const char *b = "", KeyLook l = kPlain, int 
         fill(389, y + h - 3, 88, 2, kAccent);
     }
     const uint16_t c  = f && !foc ? kGround : l == kFaint ? kDim : kText;
-    const int      ty = b[0] != '\0' ? y + (h - 51) / 2 : y + (h - 23) / 2;
+    const int      ty = third[0] != '\0' ? y + 6 : b[0] != '\0' ? y + (h - 51) / 2 : y + (h - 23) / 2;
+    if (third[0] != '\0') {
+        putMid(388, 90, ty + 53, third, z23, f && !foc ? kGround : kText);
+    }
     putMid(388, 90, ty, a, z23, c);
     if (b[0] != '\0') {
         putMid(388, 90, ty + 28, b, z23, f && !foc ? kGround : q >= 0 ? qc((uint8_t)q) : kMuted);
@@ -1925,6 +1944,7 @@ PA_COLD_SEC void frame()
         w = s_page == pStats ? 188 : s_liveW;
         h = s_page == pStats ? 84 : 27;
         break;
+    case aAvg: x = 8; y = 257; w = width(which(), z23) + 10; h = 27; break;
     case aCharge:
     case aEnergy: x = a == aCharge ? 4 : 196; y = 204; w = 188; h = 82; break;
     case aSide:
@@ -2233,9 +2253,10 @@ struct Curve {
     int16_t  n;
     int16_t  y0, y1;              /* the lane */
     uint16_t a[kCols], b[kCols];  /* top and bottom, b 0 = nothing here */
-    uint8_t  mk[kCols];           /* bits 0..2 the marks; 3..5 where the samples' mean is from b (1) to a (7), 0 = drawn solid */
+    uint8_t  mk[kCols];           /* bits 0..2 the marks; 3..7 where the samples' mean is from b (1) to a (7, with band 31), 0 = drawn solid */
     uint8_t  fade;                /* 0 solid to 15: how far the columns show time */
-    uint8_t  pad[3];
+    uint8_t  pad;
+    uint16_t band;                /* Axis::band */
 };
 static_assert(sizeof(Curve) % 4u == 0u, "cleared by the word");
 alignas(4) Curve s_store[4];
@@ -2328,11 +2349,11 @@ void shade()
 }
 
 /* The mean y of column k's samples, as its share of the column from the bottom. */
-void meanAt(int k, uint32_t sum, uint32_t n)
+void meanAt(int k, uint32_t sum, uint32_t n, int parts)
 {
     Curve &c = *s_new;
     if (n != 0u && k >= 0 && k < c.n && c.b[k] > c.a[k]) {
-        const int share = clampI(((int)c.b[k] - (int)(sum / n)) * 6 / (c.b[k] - c.a[k]), 0, 6);   /* sevenths: finer redraws every column in every frame */
+        const int share = clampI(((int)c.b[k] - (int)(sum / n)) * parts / (c.b[k] - c.a[k]), 0, parts);   /* sevenths: finer redraws every column in every frame. A band of noise 31, its mean is a line */
         c.mk[k] |= (uint8_t)((share + 1) << 3);
     }
 }
@@ -2342,7 +2363,7 @@ void take(uint8_t l)
 {
     Curve &c = *s_curve[l], &n = *s_new;
     int    x0 = 0, x1 = -1, y0 = INT16_MAX, y1 = 0;
-    const bool all = c.fade != n.fade;
+    const bool all = c.fade != n.fade || c.band != n.band;
     for (int k = 0; k < kCols; k++) {
         if (c.a[k] == n.a[k] && c.b[k] == n.b[k] && c.mk[k] == n.mk[k] && (!all || n.b[k] == 0u)) {
             continue;
@@ -2416,6 +2437,8 @@ struct Axis {
     int      y0, y1;     /* px */
     uint8_t  sh;         /* linear: (top - bot) >> sh is under 2^18 */
     int32_t  keyBot, keyTop;   /* linear: keys under and over these are past the scale */
+    int32_t  keyLow;           /* linear: a newest point under this asks for a new scale */
+    uint16_t band;             /* the lines are about as high as the noise of a reading: columns up to this, 1/16 px, are drawn weak with their mean in full. 0: not */
     uint32_t t, inv;     /* linear: (top - bot) >> sh, and for divBy() */
 };
 
@@ -2431,7 +2454,7 @@ struct Steady {
     uint32_t t;
     bool     set;
 } s_steady[3];
-uint8_t  s_steadyOf = 0xFFu;   /* the window the steady scales are of */
+uint8_t  s_steadyOf = 0xFFu;   /* the window the steady scales are of, and which line: 16 the means */
 uint32_t s_clockMs;
 
 /* Lanes whose scale is due, a bit each. Working one out takes 2 ms: the next lane at every reading, in a frame of its own, and at
@@ -2523,8 +2546,8 @@ int yKey(const Axis &a, int32_t key)
     return a.y1 * 16 - (int)divBy((x > a.t ? a.t : x) * (uint32_t)h, a.t, a.inv);
 }
 
-/* The graph is drawn from the 1 ms steps while they come; the 10 min window always from the readings. */
-bool steps() { return s_win < PanelData::kFine && s_quiet < CFG_UI_STEP_OFF_MS; }
+/* The graph is drawn from the 1 ms steps while they come; the 10 min window always from the readings. Paused: as it was then. */
+bool steps() { return s_win < PanelData::kFine && (s_paused ? s_pauseFine : s_quiet < CFG_UI_STEP_OFF_MS); }
 
 /* The column of a sample `ago` ms before the right end, in 1/16 px. */
 int xOf(uint32_t ago, int x0, int x1)
@@ -2539,6 +2562,16 @@ int xOf(uint32_t ago, int x0, int x1)
         return x1 * 16 - (int)divBy(ago * w, span, inv);
     }
     return x1 * 16 - (int)(ago / 100u * w / (span / 100u));
+}
+
+/* A point as the graph shows it. Avg: false for the one still being made, its mean is of a few ms only and jumps. */
+inline bool seen(PanelData::Sample &s, uint32_t half)
+{
+    if (s_mean) {
+        s.lo = s.hi = s.mean;
+        return s.ago >= half;
+    }
+    return true;
 }
 
 /* What sets the scale: lowest and highest of every column, as unsigned codes in the order of the values. They are
@@ -2672,18 +2705,35 @@ int64_t downTo(int64_t x, uint64_t step)
     return (x >= 0 ? k : -k) * (int64_t)step;
 }
 
+/* The least height of a scale of single readings: their noise takes a fifth of it (plotmath.ts leastHeight). top: the highest
+ * value, by it the range. */
+PA_COLD_SEC int64_t leastSpan(uint8_t q, int64_t top)
+{
+    static const int64_t kI[] = {16000, 760000, 57500000};   /* nA: 23 times the noise of one reading in LOW, MID and HIGH, rms [V] 26.868 */
+    const int64_t uv = s_dispOk ? divSigned(s_disp.v.mean, 1000u) : 0, ma = 1000000;
+    uint8_t       r  = s_set.range & 3u;
+    if (r == 0u) {   /* AUTO: the range that reads it, power by its current */
+        const int64_t c = q == PanelData::kI ? top : uv > 1000 ? divSigned(top * 1000, (uint32_t)divSigned(uv, 1000u)) : 0;
+        r = c <= (int64_t)s_set.lowUa * 1000 ? 1u : c <= (int64_t)s_set.midMa * ma ? 2u : 3u;
+    }
+    const int64_t least = q == PanelData::kI ? kI[r - 1u] : divSigned(kI[r - 1u] * divSigned(uv, 1000u), 1000u);
+    return least > 1000 ? least : 1000;
+}
+
 /* The scale of a lane: the app's fit (margins, single peaks left out, ends of each track) on round grid lines. */
 PA_COLD_SEC Axis axis(uint8_t q, int x0, int x1, int y0, int y1, uint8_t rowsN)
 {
-    Axis      a = {q, q != PanelData::kV && !s_lin, 0, 0, 0, y0, y1, 0u, 0, 0, 1u, 0u};
+    Axis      a = {q, q != PanelData::kV && !s_lin, 0, 0, 0, y0, y1, 0u, 0, 0, 0, 0u, 1u, 0u};
     const int n = x1 - x0 + 1;
-    if (s_steadyOf != s_win) {
-        s_steadyOf = s_win;
+    const uint8_t of = (uint8_t)(s_win | (s_mean ? 16u : 0u));
+    if (s_steadyOf != of) {
+        s_steadyOf = of;
         memset(s_steady, 0, sizeof(s_steady));
     }
     clearWords(s_new->a, sizeof(s_new->a), 0xFFFFFFFFu);
     clearWords(s_new->b, sizeof(s_new->b) + sizeof(s_new->mk), 0u);
     const bool     fine = steps();
+    const uint32_t half = PanelData::pointMs(s_win, fine) / 2u;
     PanelData::Walk   w(s_win, fine, (PanelData::Q)q);
     PanelData::Sample s;
     while (w.next(s)) {
@@ -2695,6 +2745,9 @@ PA_COLD_SEC Axis axis(uint8_t q, int x0, int x1, int y0, int y1, uint8_t rowsN)
             s_new->mk[c] = kColGap;
             continue;
         }
+        if (!seen(s, half)) {
+            continue;
+        }
         const uint16_t lo = toCol(s.lo, q), hi = toCol(s.hi, q);
         s_new->a[c] = lo < s_new->a[c] ? lo : s_new->a[c];
         s_new->b[c] = hi > s_new->b[c] ? hi : s_new->b[c];
@@ -2704,13 +2757,19 @@ PA_COLD_SEC Axis axis(uint8_t q, int x0, int x1, int y0, int y1, uint8_t rowsN)
     static const int64_t kEndLo[] = {-20000000, -500000000, -300000000}, kEndHi[] = {5000000000ll, 20000000000ll, 75000000000ll};
     static const int64_t kNoneHi[] = {3000000000ll, 16000000000ll, 45000000000ll};
     int64_t dLo = 0, dHi = kNoneHi[q];
-    const bool have = scaleSpan(q, n, dLo, dHi);
-    int64_t    lo = dLo, hi = dHi;
+    const bool have = scaleSpan(q, n, dLo, dHi), single = !s_mean && fine && q != PanelData::kV;
+    int64_t    lo = dLo, hi = dHi, least = kLeast[q];
     if (have) {
+        if (single) {
+            least = leastSpan(q, dHi);
+            if (dLo < 0 && dHi > -8 * dLo) {   /* the noise of a coarse range beside a load: the scale begins at 0 */
+                lo = dLo = 0;
+            }
+        }
         const int64_t mag = divSigned(dHi < 0 ? -dHi : dHi, 2500u);
         int64_t       span = dHi - dLo;
         span = span < mag ? mag : span;
-        span = span < kLeast[q] ? kLeast[q] : span;
+        span = span < least ? least : span;
         lo   = dLo - divSigned(span, 10u);
         hi   = dHi + divSigned(span * 2, 5u);
         if (lo < 0 && (dLo >= 0 || q == PanelData::kP)) {
@@ -2753,7 +2812,9 @@ PA_COLD_SEC Axis axis(uint8_t q, int x0, int x1, int y0, int y1, uint8_t rowsN)
     }
     a.keyBot = k[0];
     a.keyTop = k[1] - 1;
+    a.keyLow = single && a.bot == 0 ? PanelData::key(-divSigned(a.top, 8u), (PanelData::Q)q) : a.keyBot;
     a.t      = (uint32_t)((uint64_t)(a.top - a.bot) >> a.sh);
+    a.band   = single && !a.log && have && dHi - dLo < least / 2 ? (uint16_t)((uint32_t)((uint64_t)(least / 2) >> a.sh) * (uint32_t)((y1 - y0) * 16) / a.t) : (uint16_t)0u;
     a.inv    = 0xFFFFFFFFu / a.t;
     return a;
 }
@@ -2775,11 +2836,12 @@ void trace(uint8_t l, const Axis &a, int x0, int x1, uint8_t rowsN)
     s_lane[l] = {a, (int16_t)x0, (int16_t)x1, rowsN};
     curveBegin(x0, x1, a.y0, a.y1);
     const bool     fine = steps();
+    const uint32_t half = PanelData::pointMs(s_win, fine) / 2u;
     uint16_t       left = PanelData::count(s_win, fine);
     int            lastX = -1, lastY = 0;
     bool           gap = false;
     /* The mean of each column, for the shading; only a lane shaded in the last frame, or it is walked once more. */
-    bool     means = !a.log && s_curve[l]->fade != 0u;
+    bool     means = !a.log && (a.band != 0u || s_curve[l]->fade != 0u);
     int      col = -1;
     uint32_t sum = 0u, sumN = 0u;
     const auto mean = [&](int c, uint32_t y) {
@@ -2806,6 +2868,9 @@ void trace(uint8_t l, const Axis &a, int x0, int x1, uint8_t rowsN)
             gap = lastX >= 0;
             continue;
         }
+        if (!seen(s, half)) {
+            continue;
+        }
         const int  yl = yKey(a, s.lo), yh = s.hi == s.lo ? yl : yKey(a, s.hi), c = x >> 4;
         const bool over = !a.log && s.hi > a.keyTop, under = !a.log && s.lo < a.keyBot;
         if (gap) {
@@ -2830,13 +2895,17 @@ void trace(uint8_t l, const Axis &a, int x0, int x1, uint8_t rowsN)
         if (means) {
             mean(c - x0, s.mean == s.lo ? (uint32_t)yl : (uint32_t)yKey(a, s.mean));
         }
-        if (left < 2u && (over || under)) {
+        if (left < 2u && (over || (under && s.lo < a.keyLow))) {
             s_fit |= (uint8_t)(1u << l);
         }
         lastX = x;
         lastY = yl;
     }
     shade();
+    s_new->band = a.band;
+    if (a.band != 0u) {
+        s_new->fade = 15u;
+    }
     if (a.log) {   /* tall pulses shaded in every column: under 60 frames a second */
         s_new->fade = 0u;
     }
@@ -2851,8 +2920,14 @@ void trace(uint8_t l, const Axis &a, int x0, int x1, uint8_t rowsN)
             }
         }
         mean(kCols, 0u);   /* the last one is done */
+        uint16_t was = 0u;   /* a band: a column no point falls in goes on with the mean beside it, or it stands out in full */
+        for (int k = 0; k < kCols && a.band != 0u && was == 0u; k++) {
+            was = s_tmp.mean[k];
+        }
         for (int k = 0; k < s_new->n; k++) {
-            meanAt(k, s_tmp.mean[k], s_tmp.mean[k] != 0u ? 1u : 0u);
+            const uint16_t y = s_tmp.mean[k] != 0u ? s_tmp.mean[k] : was;
+            was              = a.band != 0u ? y : (uint16_t)0u;
+            meanAt(k, y, y != 0u ? 1u : 0u, a.band != 0u ? 30 : 6);
         }
     }
     take(l);
@@ -2860,23 +2935,35 @@ void trace(uint8_t l, const Axis &a, int x0, int x1, uint8_t rowsN)
 
 /* ---- numbers of the graph ---- */
 
-/* The part between the cursors, or the whole window. */
+/* Cursor A or B in this window, ms before its right edge. One that was never moved, or is not in it: at its first place. */
+uint32_t curMs(uint8_t c)
+{
+    const uint32_t span = PanelData::spanMs(s_win), x = c == 2u ? s_cb : s_ca;
+    return x < span ? x : span / 50u * (c == 2u ? 10u : 35u);
+}
+
+/* The points from one time before the right edge to another, both with it. The same twice: that point. */
 struct Part {
     int64_t  mean, lo, hi;
     uint32_t ms;       /* covered by values */
 };
-PA_COLD_SEC Part part(uint8_t q, uint8_t pa, uint8_t pb)
+PA_COLD_SEC Part part(uint8_t q, uint32_t from, uint32_t to)
 {
-    const uint32_t span = PanelData::spanMs(s_win), unit = span / 50u;
-    const uint32_t from = (50u - (pa > pb ? pa : pb)) * unit, to = (50u - (pa > pb ? pb : pa)) * unit;
+    if (from > to) {
+        const uint32_t t = from;
+        from = to;
+        to   = t;
+    }
     const bool     fine = steps();
+    const uint32_t each = PanelData::pointMs(s_win, fine);
     Part           r = {0, INT64_MAX, INT64_MIN, 0u};
     int64_t        sum = 0;
     uint32_t       n = 0u;
     PanelData::Walk   w(s_win, fine, (PanelData::Q)q);
     PanelData::Sample s;
     while (w.next(s)) {
-        if (!w.ok || s.ago < from || s.ago >= to) {
+        const int32_t start = (int32_t)s.ago - (int32_t)((each + 1u) / 2u);   /* of the point, from its middle */
+        if (!w.ok || start + (int32_t)each <= (int32_t)from || start > (int32_t)to) {
             continue;
         }
         const int64_t lo = PanelData::nano(s.lo, (PanelData::Q)q), hi = PanelData::nano(s.hi, (PanelData::Q)q);
@@ -2888,11 +2975,13 @@ PA_COLD_SEC Part part(uint8_t q, uint8_t pa, uint8_t pb)
     if (n == 0u) {
         return {PanelData::kNone, PanelData::kNone, PanelData::kNone, 0u};
     }
-    const uint32_t cover = n * PanelData::pointMs(s_win, fine);
+    const uint32_t cover = n * each;
     r.mean = PanelText::mean(sum, n);
     r.ms   = cover < to - from ? cover : to - from;
     return r;
 }
+
+Part between(uint8_t q) { return part(q, curMs(1u), curMs(2u)); }
 
 /* Charge of a current over its time, energy of a power. */
 PA_COLD_SEC Val sumOf(uint8_t q, const Part &p)
@@ -2901,8 +2990,24 @@ PA_COLD_SEC Val sumOf(uint8_t q, const Part &p)
     return p.ms == 0u ? kNoValue : q == PanelData::kP ? energyOf(x) : chargeOf(x);
 }
 
-/* The mean of the window from the readings: exact, every sample. */
-int64_t windowMean(uint8_t q) { return PanelData::stat(s_win, (PanelData::Q)q).mean; }
+/* The graph's number and its name. Avg: the mean of the window from the readings, exact, every sample. Now: as Home shows it.
+ * Last: the picture stands still, its newest reading. */
+const char *which() { return s_mean ? "Avg" : PanelData::held(s_win) ? "Last" : "Now"; }
+PA_COLD_SEC int64_t number(uint8_t q)
+{
+    if (s_mean) {
+        return PanelData::stat(s_win, (PanelData::Q)q).mean;
+    }
+    if (PanelData::held(s_win)) {
+        const uint8_t  w = s_paused ? (uint8_t)0u : s_win;   /* paused: all of them at once, the first has every reading */
+        const uint16_t n = PanelData::count(w, false);
+        return n != 0u ? PanelData::nano(PanelData::at(w, (uint16_t)(n - 1u)), (PanelData::Q)q, 0u) : PanelData::kNone;
+    }
+    if (!s_dispOk || (s_st.flags & kVoltOk) == 0u) {
+        return PanelData::kNone;
+    }
+    return (q == PanelData::kV ? s_disp.v : q == PanelData::kI ? s_disp.i : s_disp.p).mean;
+}
 
 Text join(const Val &v)
 {
@@ -2976,10 +3081,21 @@ PA_COLD_SEC Text timeOf(uint32_t ms)
     return t.add(v.s).add(h ? " h" : " min");
 }
 
+/* A time to one point of the graph: "-140 ms", "-1.208 s", "-13.2 s". */
+PA_COLD_SEC Text pointTime(uint32_t ms, bool before)
+{
+    Text t(before && ms != 0u ? "-" : "");
+    if (s_win == 0u) {
+        return t.num(ms).add(" ms");
+    }
+    return (s_win == 1u ? t.num(ms, 3u) : t.num(ms / 100u, 1u)).add(" s");
+}
 PA_COLD_SEC Text apart()
 {
-    return timeOf((uint32_t)(s_ca > s_cb ? s_ca - s_cb : s_cb - s_ca) * (PanelData::spanMs(s_win) / 50u));
+    const uint32_t a = curMs(1u), b = curMs(2u), ms = a > b ? a - b : b - a;
+    return s_win == 1u ? pointTime(ms, false) : timeOf(ms);
 }
+PA_COLD_SEC int curX(uint8_t c, int x0, int x1) { return xOf(curMs(c), x0, x1) >> 4; }
 
 /* The app's window names (state/view.ts WINDOWS). */
 const char *const kSpan[] = {"200 ms", "2 s", "20 s", "10 min"};
@@ -2998,7 +3114,7 @@ PA_COLD_SEC void grid(int x0, int x1, int y0, int y1, uint8_t rowsN)
 /* The app's cursors: A orange, B blue and dashed. The one the knob moves is wider. */
 PA_COLD_SEC void cursors(int x0, int x1, int y0, int y1)
 {
-    const int xa = x0 + s_ca * (x1 - x0) / 50, xb = x0 + s_cb * (x1 - x0) / 50;
+    const int xa = curX(1u, x0, x1), xb = curX(2u, x0, x1);
     if (s_cur == 2u) {
         (void)item(iDash, xb - 1, y0, 2, y1 - y0, kBlue);
         fill(xa, y0, 1, y1 - y0, kAccent);
@@ -3009,6 +3125,7 @@ PA_COLD_SEC void cursors(int x0, int x1, int y0, int y1)
 }
 
 const char *const kCurN[] = {"OFF", "A", "B"};
+PA_COLD_SEC void cursorKey() { side(2, "CURSOR", kCurN[s_cur], s_cur != 0u ? kFull : kPlain, -1, s_cur != 0u ? pointTime(curMs(s_cur), true).s : ""); }
 
 /* Where the trigger came. */
 PA_COLD_SEC void trigLine(int x0, int x1, int y0, int y1)
@@ -3019,16 +3136,18 @@ PA_COLD_SEC void trigLine(int x0, int x1, int y0, int y1)
     }
 }
 
-/* Under the graph: the window, Live or Paused (the app's two buttons), the range now, the newest end. */
+/* Under the graph: what its numbers and lines are, the window, Live or Paused (the app's two buttons), the range now, the
+ * newest end. */
 PA_COLD_SEC void timeLine(int x0, int x1)
 {
     const bool  h = PanelData::held(s_win), on_ = s_foc.a == aLive && s_knob && !s_hid;
-    const char *const end = h ? (s_paused ? "PAUSED" : "HELD") : "0 s";
+    const char *const end = "0 s";
     Text        left("-");
+    (void)put(13, 259, which(), z23, s_mean ? hot() : kText);
     const int   from = put(x0, 259, left.add(kSpan[s_win]).s, z23, kMuted);
     const int   mid = h ? (from + x1 - width(end, z23)) / 2 : (x0 + x1) / 2;
-    const char *word = h ? (!s_knob ? "ENTER: live" : on_ ? "Push: live" : s_paused ? "Paused" : "Live") : on_ ? "Push: pause" : "Live";
-    const uint16_t c = h ? (s_paused ? kAccent : kMuted) : on_ ? kMuted : kOk;
+    const char *word = h ? (!s_knob ? "ENTER: live" : on_ ? "Push: live" : s_paused ? "Paused" : "Held") : on_ ? "Push: pause" : "Live";
+    const uint16_t c = h ? hot() : on_ ? kMuted : kOk;
     const int      w = width(word, z23);
     s_liveX          = (int16_t)(mid - w / 2 - (!h && !on_ ? 18 : 4));
     s_liveW          = (int16_t)(mid - w / 2 + w + 4 - s_liveX);
@@ -3040,11 +3159,11 @@ PA_COLD_SEC void timeLine(int x0, int x1)
         const char *const r = kRangeName[rangeOf()];
         putR(x1 - 46, 259, r, z23, kMuted);
     }
-    putR(x1, 259, end, z23, h ? hot() : kMuted);
+    putR(x1, 259, end, z23, kMuted);
 }
 
-/* The three lanes of the app, with their axis at the left and the mean in the trace's colour: of the window, with
- * cursors on of the part between them. */
+/* The three lanes of the app, with their axis at the left and the number in the trace's colour: number(), with cursors on what
+ * the active one stands on: the highest and the lowest reading of that point, or its mean. */
 PA_COLD_SEC void graph3()
 {
     constexpr int X0 = 106, X1 = 376;
@@ -3057,7 +3176,14 @@ PA_COLD_SEC void graph3()
         trigLine(X0, X1, y0, y1);
         trace(l, a, X0, X1, 2u);
         curve(l, y0, y1, qc(q));
-        const int64_t mean = s_cur != 0u ? part(q, s_ca, s_cb).mean : windowMean(q);
+        Text n, low;
+        if (s_cur == 0u) {
+            n = brief(q, number(q));
+        } else {
+            const Part p = part(q, curMs(s_cur), curMs(s_cur));
+            n   = brief(q, s_mean ? p.mean : p.hi);
+            low = s_mean ? n : brief(q, p.lo);
+        }
         static const char *const kTop[] = {"1 A", "20 V", "10 W"}, *const kBot[] = {"1 " U_MICRO "A", "", "10 " U_MICRO "W"};
         const Val vt = a.log ? Val() : axisVal(q, a.top, a), vb = a.log ? Val() : axisVal(q, a.bot, a);
         /* a wide label loses its space, a wider one its unit: the mean beside it says it */
@@ -3070,12 +3196,17 @@ PA_COLD_SEC void graph3()
             return width(t.s, z23) > X0 - 8 ? Text(v.v.s) : t;
         };
         putR(X0 - 6, y0 - 4, a.log ? kTop[q] : lane(vt).s, z23, kMuted);
-        putR(X0 - 6, y0 + 22, brief(q, mean).s, z23, qc(q));
+        if (s_cur != 0u && strcmp(n.s, low.s) != 0) {
+            putR(X0 - 6, y0 + 15, n.s, z19, qc(q));
+            putR(X0 - 6, y0 + 31, low.s, z19, qc(q));
+        } else {
+            putR(X0 - 6, y0 + 22, n.s, z23, qc(q));
+        }
         putR(X0 - 6, y0 + 47, a.log ? kBot[q] : lane(vb).s, z23, kMuted);
     }
     if (s_cur != 0u) {
         cursors(X0, X1, 33, 251);
-        const Part i = part(PanelData::kI, s_ca, s_cb);
+        const Part i = between(PanelData::kI);
         (void)put(13, 259, apart().s, z23, kText);
         Text p("Peak ");
         putMid(120, 150, 259, p.add(brief(PanelData::kI, i.hi).s).s, z23, kText);
@@ -3085,7 +3216,7 @@ PA_COLD_SEC void graph3()
     }
     side(0, "TRACE", "ALL");
     side(1, "SCALE", s_lin ? "LIN" : "LOG");
-    side(2, "CURSOR", kCurN[s_cur], s_cur != 0u ? kFull : kPlain);
+    cursorKey();
 }
 
 PA_COLD_SEC void graph1()
@@ -3095,14 +3226,31 @@ PA_COLD_SEC void graph1()
     static const char *const kName[] = {"CURRENT", "VOLTAGE", "POWER"}, *const kLetter[] = {"I", "V", "P"};
     const uint16_t           c  = qc(q);
     const Axis               a  = axisOf(0u, q, X0, X1, Y0, Y1, 6u);
-    const Part               p  = s_cur != 0u ? part(q, s_ca, s_cb) : Part{0, 0, 0, 0u};
+    const Part               p  = s_cur != 0u ? between(q) : Part{0, 0, 0, 0u};
     card(4, 28, 380, 258);
     label(13, 33, kName[q], q);
     {
-        const int64_t m = s_cur != 0u ? p.mean : windowMean(q);
-        const Text    t = m == PanelData::kNone ? Text("-") : join(value(q, m));
-        putR(376, 33, t.s);
-        putR(376 - width(t.s, z23), 33, s_cur != 0u ? "Mean " : "Avg ", z23, kMuted);
+        const auto named = [](int r, const char *n, const char *v, uint8_t z = z23) {
+            const int y = z == z23 ? 33 : 36;   /* on one line */
+            putR(r, y, v, z);
+            r -= width(v, z) + 7;
+            putR(r, y, n, z, kMuted);
+            return r - width(n, z) - 12;
+        };
+        if (s_cur == 0u) {
+            const int64_t m = number(q);
+            (void)named(376, which(), m == PanelData::kNone ? "-" : join(value(q, m)).s);
+        } else {   /* the point under the cursor */
+            const Part at = part(q, curMs(s_cur), curMs(s_cur));
+            const Text hi = brief(q, at.hi), lo = brief(q, at.lo);
+            if (s_mean) {
+                (void)named(376, which(), brief(q, at.mean).s);
+            } else if (strcmp(hi.s, lo.s) == 0) {
+                putR(376, 33, hi.s);
+            } else {
+                (void)named(named(376, "High", hi.s, z19), "Low", lo.s, z19);   /* at 23 px the two ran into the title */
+            }
+        }
     }
     grid(X0, X1, Y0, Y1, 6);
     trigLine(X0, X1, Y0, Y1);
@@ -3119,8 +3267,10 @@ PA_COLD_SEC void graph1()
             t.add((q == PanelData::kP ? kP6 : kI6)[i / 2u]);
         } else {
             const Val v = axisVal(q, a.top - a.step * (int64_t)i, a);
-            const int wv = width(v.v.s, z23), wu = width(v.u, z23), y = Y0 - 12 + i * (Y1 - Y0) / 6, r = X0 - 3;
+            const int wv = width(v.v.s, z23), wu = width(v.u, z23), r = X0 - 3;
+            int       y = Y0 - 12 + i * (Y1 - Y0) / 6;
             if (wv + wu + 3 > X0 - 5) {   /* "-12.5 mA": the unit under its number */
+                y += i == 0u ? 10 : i == 6u ? -12 : 0;   /* clear of the title over it and of the line under it */
                 putR(r, y - 10, v.v.s, z23, kMuted);
                 putR(r, y + 12, v.u, z23, kMuted);
                 continue;
@@ -3136,7 +3286,7 @@ PA_COLD_SEC void graph1()
         (void)put(w > X0 - 7 ? 2 : X0 - 5 - w, Y0 - 12 + i * (Y1 - Y0) / 6, t.s, z23, kMuted);
     }
     if (s_cur != 0u) {
-        const int      xa = X0 + s_ca * (X1 - X0) / 50, xb = X0 + s_cb * (X1 - X0) / 50, gap = xa > xb ? xa - xb : xb - xa;
+        const int      xa = curX(1u, X0, X1), xb = curX(2u, X0, X1), gap = xa > xb ? xa - xb : xb - xa;
         const uint16_t ca = kAccent, cb = kBlue;
         const auto     name = [](int x, const char *s, uint16_t cc) {
             if (x > 348) {
@@ -3167,7 +3317,7 @@ PA_COLD_SEC void graph1()
     }
     side(0, "TRACE", kLetter[q], kPlain, q);
     side(1, "SCALE", a.log ? "LOG" : "LIN", q == PanelData::kV ? kFaint : kPlain);
-    side(2, "CURSOR", kCurN[s_cur], s_cur != 0u ? kFull : kPlain);
+    cursorKey();
 }
 
 /* ---- Stats, Log ---- */
@@ -3183,7 +3333,7 @@ PA_COLD_SEC void stats()
     int64_t                  nc = 0, nj = 0;
     bool                     haveI = true, haveP = true;
     if (sel) {
-        const Part m = part(q, s_ca, s_cb), i = part(PanelData::kI, s_ca, s_cb), w = part(PanelData::kP, s_ca, s_cb);
+        const Part m = between(q), i = between(PanelData::kI), w = between(PanelData::kP);
         s  = {m.mean, m.lo, m.hi};
         ms = m.ms;
         haveI = i.ms != 0u;
@@ -3679,6 +3829,17 @@ void drawCurve(Gfx &g, const Item &i)
             g.column(px, a, b, 15u, ramp);
             continue;
         }
+        if (c.band != 0u) {   /* noise: its reach weak, its mean a line. What stands out of it in full */
+            if (b - a > c.band) {
+                g.column(px, a, b, 15u, ramp);
+                continue;
+            }
+            const int y = clampI(b - (at - 1) * (b - a) / 30, a + 13, b - 13);
+            g.column(px, a, y - 13, 5u, ramp);
+            g.column(px, y - 13, y + 13, 15u, ramp);
+            g.column(px, y + 13, b, 5u, ramp);
+            continue;
+        }
         const int m = b - (at - 1) * (b - a) / 6;   /* split at the mean: share under a half from place 4 on */
         const int split = clampI(at < 4 ? (m < b - 32 ? m : b - 32) : (m > a + 32 ? m : a + 32), a, b) & ~15;
         g.column(px, a, split, up[at], ramp);
@@ -3725,8 +3886,9 @@ PA_COLD void begin(SharedUi *ui, void (*fence)(), const char *version, const cha
     s_win      = 2u;               /* 20 s: with three lanes 2 s is under 60 frames a second */
     s_lin      = true;             /* Log is never the default (owner 12-22) */
     s_time     = PanelData::kRun;  /* Whole, as the app */
-    s_paused   = false;
-    s_steadyOf = 0xFFu;
+    s_paused = s_mean = false;
+    s_ca = s_cb = 0xFFFFFFFFu;
+    s_steadyOf  = 0xFFu;
     s_fit      = kFit;
     s_logN  = s_msgMs = s_sureMs = 0u;
     s_foc   = {aV, 0u};
