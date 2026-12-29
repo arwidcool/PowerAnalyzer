@@ -185,7 +185,7 @@ static void walk() {
   thing("Limits: over-current trip", number(pLimits, aRow, 1, s.overMa, 10, -2)); thing("Limits: trip delay", set(pLimits, 2, s.overUs, 7000, 2));
   s.ldoMw = 3000; core.push(); thing("Limits: LDO power", number(pLimits, aRow, 4, s.ldoMw, 1000, 1)); thing("Limits: short guard", choice(pLimits, 3, s.guard));
   thing("Limits: voltage ceiling", number(pLimits, aRow, 5, s.maxMv, 100, -2)); thing("Limits: current ceiling", number(pLimits, aRow, 6, s.maxUa, 100000, -1));
-  thing("Limits: 24 V input read", to(aRow, 8)); thing("Limits: last fault read", to(aRow, 9));
+  thing("Limits: input read", to(aRow, 8)); thing("Limits: last fault read", to(aRow, 9));
 
   thing("I/O: arm at the row", page(pIo) && to(aRow, 0) && (push(), (core.st.flags & kArmed) != 0)); thing("I/O: STOP", to(aSide, 0) && (push(), !(core.st.flags & kArmed)));
   thing("I/O: source", choice(pIo, 1, s.trigSrc)); thing("I/O: edge", choice(pIo, 2, s.trigFall)); thing("I/O: before trigger", choice(pIo, 3, s.trigPre));

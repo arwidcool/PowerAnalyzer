@@ -276,9 +276,7 @@ bool streamFrame(Services::Stream &st, Net::Slot slot)
             s_st.ackMs = ack > s_st.ackMs ? ack : s_st.ackMs;
             s_st.anyMs = any > s_st.anyMs ? any : s_st.anyMs;
             Net::sendState(slot, s_st.at);
-            if (s_sp) {
-                Spill::lost();
-            }
+            Spill::lost(s_sp);
         }
         lose(st, n, why);
         st.cur += n;

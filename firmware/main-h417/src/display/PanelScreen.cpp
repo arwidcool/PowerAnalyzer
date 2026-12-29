@@ -124,7 +124,7 @@ PA_COLD_DATA const uint8_t kBattRF[] = {fBchem, fBcells, fSoc, fBcap, fBres, fBc
 PA_COLD_DATA constexpr char    kRunRT[] = "Set charge\0Other battery";   /* under the running one, side by side */
 PA_COLD_DATA const uint8_t kRunRF[] = {fSoc, fBother};
 PA_COLD_DATA constexpr char    kLimitsT[] = "Over-voltage trip\0Over-current trip\0Trip delay\0Short guard\0LDO power limit\0Voltage ceiling\0"
-    "Current ceiling\0Current limit\0" "24 V input\0Last fault";
+    "Current ceiling\0Current limit\0Input\0Last fault";
 PA_COLD_DATA const uint8_t kLimitsF[] = {fOvp, fOcp, fOcpDel, fGuard, fLdo, fVmax, fImax, fI, fVin, fLast};
 PA_COLD_DATA constexpr char    kIoT[] = "Trigger\0Line\0Edge\0Before trigger";
 PA_COLD_DATA const uint8_t kIoF[] = {fTrig, fSrc, fEdge, fPre};

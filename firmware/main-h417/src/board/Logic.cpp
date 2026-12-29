@@ -500,6 +500,7 @@ PA_COLD void enable(bool on)
     if (!on) {
         listen(Bus::Off);
         DigIo::off();
+        disarm();   /* nothing comes in any more: a trigger that says Armed would wait for ever */
     }
     s_logic = on;
     pinMode(PIN_OE_LL, OUTPUT);

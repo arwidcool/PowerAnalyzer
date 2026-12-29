@@ -102,10 +102,27 @@ PA_COLD_SEC void fill(int8_t f)
     s_fill = f;
 }
 
+/* No buffer free: one that was read ahead, the one needed last. It is still on the card and comes again. Without this the card's longest
+ * pause, 78 ms, met a line that had filled its RAM with such copies: 14 frames lost in 18 minutes [V] 12-29 */
+int8_t giveUp()
+{
+    int8_t v = -1;
+    for (uint32_t k = 0u; k < kB; k++) {
+        if (s_b[k].st == B::Clean && s_b[k].chunk != s_head && (v < 0 || s_b[k].chunk > s_b[v].chunk)) {
+            v = (int8_t)k;
+        }
+    }
+    return v;
+}
+
 bool newFill()
 {
-    uint32_t     n;
-    const int8_t f = freeOne(n);
+    uint32_t n;
+    int8_t   f = freeOne(n);
+    /* In a pause of the card only, and with the line under half: read again is card time, and one that is just busy or nearly full has none */
+    if (f < 0 && s_op >= 0 && s_us() - s_opUs > CFG_SPILL_PAUSE_US && s_tail - s_head < s_io.slots() / 2u) {
+        f = giveUp();
+    }
     if (f < 0 || s_io.ram(true) == nullptr) {   /* wanted back: nothing new */
         return false;
     }
@@ -253,6 +270,14 @@ bool on(Net::Slot s) { return s_ram != nullptr && !s_quit && s_slot == s && s_co
 
 bool take(Net::Slot s)
 {
+    if (s_ram != nullptr && s_quit) {   /* empty, only the card is still at the last chunk, up to 81 ms: the other buffers start again at once [V] 12-29 */
+        if (s_io.ram(true) == nullptr) {
+            return false;
+        }
+        s_quit = false;
+        use(s_ram, s);
+        return newFill();
+    }
     if (s_io.ram == nullptr || s_ram != nullptr || s_io.ram(false) == nullptr) {
         return false;
     }
@@ -302,8 +327,12 @@ void close()
 
 void cancel() { s_b[s_fill].len = s_recAt; }
 
-PA_COLD void lost()
+PA_COLD void lost(bool inUse)
 {
+    if (!inUse) {
+        s_n.away++;
+        return;
+    }
     uint32_t n;
     (void)freeOne(n);
     s_n.full = {s_n.full.n + 1u, waiting(), s_op < 0 ? 0u : s_us() - s_opUs, (uint8_t)n, (uint8_t)(s_op < 0 ? 0u : s_b[s_op].st == B::Read ? 2u : 1u)};

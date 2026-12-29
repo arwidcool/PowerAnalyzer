@@ -621,7 +621,7 @@ int spill()
         {"RAM only", 0u, 0u, 60u, 30u, false},           {"RAM only", 0u, 0u, 100u, 30u, false},
         {"with the card", CFG_SPILL_SECTORS * 512u / CFG_SPILL_CHUNK, 48000u, 60u, 20u, false}, {"with the card", CFG_SPILL_SECTORS * 512u / CFG_SPILL_CHUNK, 48000u, 150u, 20u, false},
         {"with the card", CFG_SPILL_SECTORS * 512u / CFG_SPILL_CHUNK, 48000u, 400u, 12u, false}, {"with the card", CFG_SPILL_SECTORS * 512u / CFG_SPILL_CHUNK, 48000u, 1000u, 8u, false},
-        {"with the card, long pauses", CFG_SPILL_SECTORS * 512u / CFG_SPILL_CHUNK, 81000u, 1000u, 8u, true},   /* a known limit: 14 frames lost in 8 times. The real card paused so long once in 60 MB [V] 12-28 */
+        {"with the card, long pauses", CFG_SPILL_SECTORS * 512u / CFG_SPILL_CHUNK, 81000u, 1000u, 8u, false},   /* 14 frames lost in 8 times up to 0.1.84. The real card paused so long once in 60 MB [V] 12-28 */
         {"longer than the card holds", 20u, 48000u, 1500u, 4u, true},
     };
     for (const bool pack : {true, false}) {

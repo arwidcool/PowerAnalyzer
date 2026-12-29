@@ -669,8 +669,8 @@ PA_COLD void cmdEth(uint8_t argc, char **argv)
         Debug::printf("  waiting line: used %lu times, %lu bytes at most, %lu now; card %lu written, %lu read, longest %lu us, %lu failed, %lu places, %lu streams ended\r\n",
                       (unsigned long)w.times, (unsigned long)w.most, (unsigned long)Spill::waiting(), (unsigned long)w.writes, (unsigned long)w.reads,
                       (unsigned long)w.worstUs, (unsigned long)w.fails, (unsigned long)(x != nullptr ? x->slots : 0u), (unsigned long)w.broken);
-        if (w.full.n != 0u) {
-            Debug::printf("  line full at %lu frames; last: %lu bytes waited, %u of %u buffers free, card %s for %lu us\r\n", (unsigned long)w.full.n, (unsigned long)w.full.waits,
+        if (w.full.n + w.away != 0u) {
+            Debug::printf("  line not to be had at %lu frames, full at %lu; last: %lu bytes waited, %u of %u buffers free, card %s for %lu us\r\n", (unsigned long)w.away, (unsigned long)w.full.n, (unsigned long)w.full.waits,
                           (unsigned)w.full.free, (unsigned)CFG_SPILL_BUFS, w.full.op == 0u ? "idle" : w.full.op == 1u ? "writing" : "reading", (unsigned long)w.full.opUs);
         }
     }
