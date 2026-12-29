@@ -161,17 +161,17 @@ A `.pacap` file opens again here with everything in it, also on another computer
 %show trigger
 1. Press **Trigger** at the top right.
   => The **Trigger** tab opens at the bottom.
-2. Under **Condition**, set **Source** to **I**, **Type** to **Edge** and **Edge** to **Rise**.
+2. Under **Condition**, set **Source** to **Current**, **Type** to **Edge** and **Edge** to **Rise**.
 3. Type `50 mA` as **Level**.
   => A line at 50 mA crosses the current track.
 
 ### Set the window and arm
-1. Under **Window**, set **Mode** to **Single**.
+1. Under **Capture**, set **Mode** to **Single**.
 2. Set **Length** to `40 ms` and **Before trigger** to `20 %`.
 3. Press **Arm**.
   => The trigger waits. At the next pulse a new tab opens with 8 ms before the trigger point and 32 ms after it.
 
-![trigdock](The Trigger tab: condition, window and the trigger port of the unit.)
+![trigdock](The Trigger tab: the condition, the capture and the trigger socket.)
 
 ### Catch many
 1. Set **Mode** to **Normal** and press **Arm** again.

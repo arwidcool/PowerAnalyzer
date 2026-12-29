@@ -11,6 +11,7 @@ import type { Capture, Tab } from './capture';
 import { dec, port } from './logic';
 import { pinLabel, pinNames } from './pins';
 import { decCode, decFault } from './logicmath';
+import { holdCols, type Cols } from './logicview';
 
 /** Decoded items in the list, and boxes drawn at most. */
 export const LIST_MAX = 20_000, BOX_MAX = 1500;
@@ -28,6 +29,7 @@ export function capSource(c: Capture): string | Source { return c.source ? { kin
 
 /** What the worker holds of the live stream, samples. */
 let live: { id: number; from: number; end: number } | null = null;
+const NO_NEW: Source = { kind: 'stream', parts: [], at: 0, hold: false };
 const LEAD = 0.15, OVER = 0.03;
 /** Recordings up to this length are decoded whole, so the list holds everything. */
 const WHOLE = 60;
@@ -82,6 +84,7 @@ export function useLogic(tab: Tab | null, span: () => [number, number] | null, f
       if (!tab) { live = { id, from: o.first, end: o.last }; if (o.first / SPS > t0 + 0.01 && t0 > 0) note = !follow && t1 - t0 > RAW_KEEP ? `Decoded: the last ${RAW_KEEP} s.` : RAW_GONE; }
       if (o.full) note = `Too many edges. Held from ${(o.first / SPS).toFixed(3)} s.`;
       if (!alive) return false;
+      if (o.view) holdCols(o.view);
       newest.res = { out: o, tab: tid }; newest.n++;
       if (o.list) { listAt = t; say({ res: newest.res, list: o.list, error: null, note, part: null, busy: false }); }
       return true;
@@ -98,6 +101,15 @@ export function useLogic(tab: Tab | null, span: () => [number, number] | null, f
     timer = window.setTimeout(() => void go(), follow ? 0 : 150);
     return () => { alive = false; clearTimeout(timer); stop(); };
   }, [key]);
+}
+
+/** Single samples of what is held, as columns. */
+export async function fineCols(tab: Tab | null, from: number, n: number): Promise<Cols | null> {
+  const src: Source | string = tab ? capSource(tab.cap) : NO_NEW, res = newest.res;
+  if (typeof src === 'string' || !res || res.tab !== (tab?.id ?? 0)) return null;
+  const { first, last } = res.out;
+  const r = await runLab({ what: 'logic', of: tab ? capOf(tab.cap) : `live${link.peek()?.id}`, dec: decFault(dec.peek()) ? Float64Array.of(0) : decCode(dec.peek()), view: { from, per: 1, n, items: 0 }, lo: first, hi: last, ahead: 0, dt: 1 / SPS, src }).done;
+  return r?.logic?.view ?? null;
 }
 
 /** Every decoded item held of what is shown, for a file. */

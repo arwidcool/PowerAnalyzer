@@ -17,6 +17,8 @@ const setsOf = (right: boolean) => sideSets(idsOf(right), recOpen(), right);
 /** Every tab of a pane, for its rail. */
 export const sideNames = (right: boolean): string[] => setsOf(right).flat();
 
+/** Tabs that are called something else than their kept name. */
+export const SIDE_LABEL: Partial<Record<SideTab, string>> = { Port: 'In/Out' };
 export function pickSide(t: SideTab, right?: boolean) {
   const sec = tabSec(t), r = right ?? (t === 'Record' || (!!sec && arr.peek().right.includes(sec)));
   const set = setsOf(r).find(s => s.includes(t)); if (!set) return;
@@ -54,7 +56,7 @@ export function SideTabs({ right, buttons, over, body }: { right: boolean; butto
             <section key={i} class="sset" style={sets.length > 1 ? `flex:${i ? 1 - share : share} 1 0` : 'flex:1 1 0'}>
               <div class="stabrow" role="tablist">
                 {s.map(n => <button key={n} role="tab" data-side={n} aria-selected={n === t} tabIndex={n === t ? 0 : -1} class={n === t ? 'on' : ''} onClick={() => pickSide(n, right)}
-                  onKeyDown={e => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); move(s, t, e.key === 'ArrowRight' ? 1 : -1); } }}>{n}</button>)}
+                  onKeyDown={e => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); move(s, t, e.key === 'ArrowRight' ? 1 : -1); } }} title={n === 'Port' ? 'Trigger in and out' : n === 'Pins' ? 'Logic port D0 to D7' : undefined}>{SIDE_LABEL[n] ?? n}</button>)}
                 {i === 0 && buttons}
               </div>
               <div class="sbox" role="tabpanel" aria-label={t}><PanelBoundary name={t} key={t}>{body(t)}</PanelBoundary></div>

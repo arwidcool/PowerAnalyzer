@@ -85,8 +85,10 @@ export class DemoLogic {
   private flash: Uint8Array; private wel = false;
   private wave: { bus: Bus; sec: number; w: Wave; i: number } | null = null;
   private err: (code: number, msg: string) => Error;
-  constructor(err: (code: number, msg: string) => Error) {
-    this.err = err;
+  /** `bare`: no supply and nothing connected. */
+  private bare: boolean;
+  constructor(err: (code: number, msg: string) => Error, bare = false) {
+    this.err = err; this.bare = bare;
     this.mem.set(text('PowerAnalyzer demo EEPROM'));
     this.flash = new Uint8Array(4096).fill(0xff); this.flash.set(text('PowerAnalyzer demo flash'));
   }
@@ -112,7 +114,7 @@ export class DemoLogic {
   private used() { return this.mode === 'SPI' && this.spi.cs === 'NONE' ? 0x0e : PINS[this.mode] | PINS[this.listen]; }
 
   level(now = performance.now()): number {
-    if (!this.on) return 0;
+    if (!this.on || this.bare) return 0;
     const s = now / 1000;
     if (this.listen !== 'OFF') return this.at(this.listen, s * SPS) & PINS[this.listen] | 0xf1 & ~PINS[this.listen];
     let v = 0x31 | ((s % 1) < 0.5 ? 0x08 : 0), out = this.out;
@@ -133,7 +135,7 @@ export class DemoLogic {
   /** The logic bytes of `n` samples from `from` on, undefined while not listening. */
   sample(from: number, n: number): Uint8Array | undefined {
     const bus = this.listen; if (!this.mask) return undefined;
-    const o = new Uint8Array(n);
+    const o = new Uint8Array(n); if (this.bare) return o;
     for (let k = 0; k < n;) {
       const sec = Math.floor((from + k) / SPS), base = sec * SPS;
       let q = this.wave;

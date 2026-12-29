@@ -82,6 +82,7 @@ import { busLive } from '@/state/buslog';
 import { busOwn } from '@/state/busown';
 import { busOn } from '@/state/trackh';
 import { dec as busDec, port as busPort } from '@/state/logic';
+import { readAs } from '@/state/logicview';
 import { activeProfile } from '@/state/limits';
 import { pinLevels } from '@/state/pins';
 import { port as digPort } from '@/state/logic';
@@ -529,7 +530,7 @@ function LiveMarks({ cv, at }: { cv: HTMLCanvasElement | null; at: { current: { 
 /** Everything said on the logic port, listened to or by the unit itself. */
 const busMsgs = computed(() => (busOwn.value.length ? [...busLive.value.msgs, ...busOwn.value].sort((a, b) => a.t0 - b.t0) : busLive.value.msgs));
 const busShown = computed(() => busOn.value && (busMsgs.value.length > 0 || (!!busPort.value?.on && (busPort.value.listen !== 'OFF' || busPort.value.mode !== 'OFF'))));
-const busLanes = computed(() => { const p = busPort.value, now = p?.on ? (p.listen !== 'OFF' ? p.listen : p.mode) : 'OFF'; return busRows(busMsgs.value, now === 'OFF' ? undefined : now); });
+const busLanes = computed(() => { const p = busPort.value, now = p?.on ? (p.listen !== 'OFF' ? readAs(busDec.value, p.listen) : p.mode) : 'OFF'; return busRows(busMsgs.value, now === 'OFF' ? undefined : now); });
 /** A number for each new list: the kept picture of the plot is of one. */
 let busSeen: unknown = null, busN = 0;
 const busRev = (m: unknown) => { if (m !== busSeen) { busSeen = m; busN++; } return busN; };

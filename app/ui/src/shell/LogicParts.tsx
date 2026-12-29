@@ -29,7 +29,8 @@ export const pinOpts = (none: boolean): [number, string][] => [...(none ? [[-1, 
 
 /** Rows of one height; only those in sight are made. `stick`: stays at the end while
  *  the end is in sight and the pointer is not over it, so a row does not move away under a click. */
-export function VList({ n, h, row, stick, box }: { n: number; h: number; row: (i: number) => ComponentChildren; stick?: boolean; box?: RefObject<HTMLDivElement> }) {
+/** `show`: a row brought into sight when it changes. */
+export function VList({ n, h, row, stick, box, show = -1 }: { n: number; h: number; row: (i: number) => ComponentChildren; stick?: boolean; box?: RefObject<HTMLDivElement>; show?: number }) {
   const own = useRef<HTMLDivElement>(null), el = box ?? own, [top, setTop] = useState(0), [vh, setVh] = useState(200), end = useRef(true), over = useRef(false);
   useEffect(() => {
     const e = el.current; if (!e) return;
@@ -37,6 +38,7 @@ export function VList({ n, h, row, stick, box }: { n: number; h: number; row: (i
     return () => ro.disconnect();
   }, []);
   useEffect(() => { const e = el.current; if (e && stick && end.current && !over.current) { e.scrollTop = e.scrollHeight; setTop(e.scrollTop); } }, [n, stick, vh]);
+  useEffect(() => { const e = el.current; if (!e || show < 0 || (show * h >= e.scrollTop && (show + 1) * h <= e.scrollTop + e.clientHeight)) return; end.current = false; e.scrollTop = Math.max(0, (show + 0.5) * h - e.clientHeight / 2); setTop(e.scrollTop); }, [show]);
   const a = Math.max(0, Math.min(Math.floor(top / h), n - 1) - 4), b = Math.min(n, a + Math.ceil(vh / h) + 9), out = [];
   for (let i = a; i < b; i++) out.push(row(i));
   return (

@@ -324,7 +324,8 @@ button:disabled, .seg button:disabled { cursor: default; color: var(--faint); }
 .doctab .x:hover { color: var(--text); }
 .doctabs .taberr { align-self: center; margin-left: 10px; color: var(--danger); font-size: 12px; cursor: pointer; }
 /* Trigger dock tab (screen 03). */
-.trigdock { display: grid; grid-template-columns: 1fr 1fr; width: 100%; overflow: auto; align-content: start; }
+.dockbody:has(> .trigdock) { container-type: inline-size; }
+.trigdock { display: grid; grid-template-columns: repeat(auto-fit, minmax(272px, 1fr)); width: 100%; overflow: auto; align-content: start; }
 .trigdock .sec + .sec { border-top: 0; border-left: 1px solid var(--rule); }
 .trigdock .tog { border: 0; padding: 0; }
 .trigdock .frow:has(.seg button:nth-child(5)) { grid-template-columns: 1fr 236px !important; } .trigdock .frow .seg:has(button:nth-child(5)) { width: 236px !important; } .frow > .dd.sel select { max-width: 170px; }
@@ -479,9 +480,10 @@ body.resizing-y, body.resizing-y * { cursor: row-resize !important; user-select:
 .statgrid span { color: var(--muted); } .statgrid b { font-weight: 600; }
 .statgrid i { width: 8px; height: 8px; border-radius: 2px; display: inline-block; margin-right: 7px; }
 .lchips { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; }
-.lchip { display: flex; align-items: center; gap: 7px; height: 20px; padding: 0 8px; border: 1px solid var(--rule); border-radius: 2px; font-size: 12px; }
+.lchip { cursor: pointer; background: transparent; color: var(--text); min-width: 0; display: flex; align-items: center; gap: 7px; height: 22px; padding: 0 8px; border: 1px solid var(--rule); border-radius: 2px; font-size: 12px; }
 .lchip i { width: 8px; height: 8px; border-radius: 50%; background: var(--tr4); }
-.lchip.off { color: var(--faint); } .lchip.off i { background: var(--faint); }
+.lchip span { flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .lchip u { text-decoration: none; font-size: 11px; color: var(--muted); } .lchip.on { border-color: var(--accent); } .lchip:disabled { cursor: default; }
+.lchip.off { color: var(--muted); } .lchip.off i { background: var(--faint); }
 .evlist { display: grid; font-size: 12px; }
 .ev { display: grid; grid-template-columns: 84px 1fr; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--rule); font-variant-numeric: tabular-nums; cursor: pointer; }
 .ev span:first-child { color: var(--muted); }

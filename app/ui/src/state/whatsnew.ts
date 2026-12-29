@@ -6,6 +6,10 @@ export const NEWS: News[] = [
   { version: '0.1.76', items: [
     { title: 'Resets', line: 'Each figure resets by itself. Click it or its arrow.', tag: 'New' },
     { title: 'Reset all', line: 'In Statistics, in Totals and under Analysis.' },
+    { title: 'Logic', line: 'One button reads a bus. The text stands under its signal.', tag: 'New' },
+    { title: 'Logic lines', line: 'Point at a line: level, width, period, frequency.', tag: 'New' },
+    { title: 'Trigger', line: 'Shows what it waits for and what fired last.' },
+    { title: 'Trigger port', line: 'Now called In/Out, with a picture of the pulse.', tag: 'Moved' },
     { title: 'Texts and panels', line: 'Cut and overlapping parts repaired in 20 places.' },
   ] },
   { version: '0.1.75', items: [
