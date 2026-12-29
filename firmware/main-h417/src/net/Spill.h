@@ -43,5 +43,6 @@ void lost(bool inUse);            /* a frame did not fit: how the line stood */
 void task();                      /* once a pass: to the send ring, to and from the card */
 const Stats &stats();
 uint32_t waiting();               /* bytes, about */
+bool brief();                     /* so little waits that plain frames may, too */
 
 }  // namespace Spill

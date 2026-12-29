@@ -268,7 +268,7 @@ bool streamFrame(Services::Stream &st, Net::Slot slot)
         const uint32_t n = ((uint32_t)-left + kF - 1u) & ~(kF - 1u);
         const Services::Why why = st.gapUs > CFG_ETH_LATE_US || (room && !st.full) ? Services::kLate : Net::shut(slot) ? Services::kWindow : Services::kNoAck;
         if (why == Services::kLate) {
-            s_st.late = {s_src.ms(), st.gapUs, v.dma - st.cur, v.done - st.cur, Net::space(slot)};
+            s_st.late = {s_src.ms(), st.gapUs, v.dma - st.cur, v.done - st.cur, Net::space(slot)}; Net::sendState(slot, s_st.at);
         }
         if (why == Services::kNoAck) {
             uint32_t ack, any;
@@ -300,9 +300,11 @@ bool streamFrame(Services::Stream &st, Net::Slot slot)
         return false;
     }
     /* Behind with room for two: it is us, not the PC (its ring would be full). By what is measured, that is what overwrites: read are they at
-     * the start of a pass, sent at its end 3 to 4 ms later [V] 12-28. Plain, a copy instead of the packing. Not into the waiting line:
-     * plain is 3 times as long, its RAM then holds less than the card's longest pause */
-    const bool plain = st.pack && !s_sp && v.dma - st.cur >= CFG_ETH_BEHIND_FRAMES && txRoom(slot, 0u) >= 2u * (kPlainB + st.linesB);
+     * the start of a pass, sent at its end 3 to 4 ms later [V] 12-28. Plain, a copy instead of the packing. Into the waiting line only while
+     * little waits there: plain is 3 times as long, its RAM then holds less than the card's longest pause. Not at all lost 4 to 5 frames in
+     * every start from 10 V up [V] 12-29 */
+    const uint32_t plainB = kPlainB + st.linesB;
+    const bool plain = st.pack && v.dma - st.cur >= CFG_ETH_BEHIND_FRAMES && (s_sp ? Spill::brief() && txRoom(slot, plainB) >= plainB : txRoom(slot, 0u) >= 2u * plainB);
     const uint32_t i = st.cur & kMask, seq = st.seq, gap = st.lostGap, msgUs = st.msgUs;   /* frames never wrap the ring (Usb.cpp checks it) */
     const uint8_t inMsg = st.inMsg;
     txOpen();
