@@ -12,12 +12,13 @@ import { saveBytes } from '@/link/desktop';
 import { VIEWS, view, dec, setDec, setBus, port, busy, whyPort, usePort, setPort, makeOutput, makeInput, drive, pulse, pulseUs, reading, startRead, stopRead, SNAP_HZ } from '@/state/logic';
 import { shown, allItems, LIST_MAX } from '@/state/logicrun';
 import { BUS_PINS, ERR_BITS, K, LOGIC_SPS, PROTO_MASK, PROTOS, charText, decFault, decMask, decRole, errText, hex2, itemText, itemsCsv, laneText, speedText, tooFast, type DecSet } from '@/state/logicmath';
-import { CLOCK_MAX, SOCKET, errCount, gapText, groupFor, msgRows, shortSet, still, wires } from '@/state/logicview';
+import { CLOCK_MAX, errCount, gapText, groupFor, msgRows, shortSet, still, wires } from '@/state/logicview';
 import type { Row } from './logicdraw';
 import { Traces, type Where } from './LogicTraces';
 import { Ico } from './icons';
 import { NumFld, Row2, Seg, Sel, VList, pinOpts } from './LogicParts';
 import { LogicSend } from './LogicSend';
+import { PortHelp } from './LogicPort';
 import { timeText, zeroOf } from '@/state/clock';
 import { logMark, mainSel } from '@/state/sel';
 import { messages, sampleOf } from '@/state/busmsg';
@@ -73,17 +74,11 @@ function BusRead({ w, speed }: { w: Where; speed?: boolean }) {
     {speed && <div class="lgsp">{other && !w.tab ? `Send uses ${other}.` : sp ? <b>{speedText(d.proto, sp)}</b> : read ? 'No bytes yet.' : ''}</div>}
   </>;
 }
-/** The socket with the wires of the bus, and the button that starts. */
+/** The port with the pins of the bus, and the button that starts. */
 function Connect({ w }: { w: Where }) {
   const d = dec.value, no = whyPort('DIGLIST'), use = wires(d);
   if (w.tab || !link.value) return null;
-  return (
-    <div class="lgconn"><div>
-      <div class="lgsock" aria-label="Logic port, pin 1 to 10">{SOCKET.map((s, i) => <span key={i} class={typeof s === 'string' || use.some(x => x.pin === s) ? 'on' : ''}><i>{i + 1}</i>{typeof s === 'string' ? s : `D${s}`}</span>)}</div>
-      <div class="lgw">{use.map(x => <span key={x.pin}><b>D{x.pin}</b> to {x.to} of your device</span>)}<span><b>GND</b> to GND</span><span><b>VCC_EXT</b> to its supply, 3.3 to 5.5 V</span></div>
-      <span class="mut">{no ?? `Then press Read ${d.proto}.`}</span>
-    </div></div>
-  );
+  return <PortHelp use={use} then={no ?? `Then press Read ${d.proto}.`} />;
 }
 
 /* ---------- Lines ---------- */
@@ -107,6 +102,7 @@ function PinRow({ i, w }: { i: number; w: Where }) {
 }
 function Lines(w: Where) {
   const p = port.value, no = whyPort('DIGIO'), off = !w.tab && !shown.value.res?.out.mask && !p?.on;
+  const help = off && !!link.value && !w.tab;
   return (
     <div class="lgwrap row lines">
       <div class="lgbar">
@@ -114,7 +110,7 @@ function Lines(w: Where) {
         {!w.tab && has('DIGOUT') && !!p?.dir && <div><span class="lgl">Pulse</span><NumFld value={pulseUs.value} unit="µs" lo={1} hi={1e6} label="Pulse length" onSet={v => (pulseUs.value = v)} dis={no} /></div>}
         <Notes w={w} />
       </div>
-      <div class="lgscroll"><div class="lglines">
+      <div class="lgscroll"><div class={`lglines ${help ? 'help' : ''}`}>
         <div class={`lgpins ${w.tab ? 'rec' : ''}`}>{pinNames.value.map((_, i) => <PinRow key={i} i={i} w={w} />)}<div class="lgpad"></div></div>
         <div class="lgtr"><Traces w={w} rows={lineRows} most={60} left={34} />{off && <Connect w={w} />}</div>
       </div></div>

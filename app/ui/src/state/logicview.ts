@@ -1,10 +1,26 @@
 // What the logic lines and the decoder say on screen: which lines are read for a bus, the pulse under the pointer, the
 // messages as rows. Pure, tests/logicview.test.mjs.
-import { ERR_BITS, K, LOGIC_SPS, PER_BIT, PROTOS, PROTO_MASK, asText, decMask, spaced, type DecSet, type Proto } from './logicmath.ts';
+import { DEC_DEF, ERR_BITS, K, LOGIC_SPS, PER_BIT, PROTOS, PROTO_MASK, asText, decMask, spaced, type DecSet, type Proto } from './logicmath.ts';
 import { plainText, type BusMsg } from './busmsg.ts';
 
-/** The socket of the logic port, pin 1 to 10 (netlist: H2, U25). */
-export const SOCKET: (number | 'GND' | 'VCC_EXT')[] = [6, 7, 0, 1, 2, 3, 4, 5, 'GND', 'VCC_EXT'];
+/* ---------- the logic port as it stands on the front of the unit ---------- */
+export type Signal = number | 'GND' | 'VCC_EXT';
+export interface PortPin { pin: number; sig: Signal; row: 'lower' | 'upper'; col: number }
+/** 2 x 5 pins seen from the front, board side down (netlist and board: H2; hardware manual, Logic port). Pin 1 is in the
+ *  lower row at the left, odd pins lower, even pins upper. Columns count from the left. */
+export const PORT: PortPin[] = ([6, 7, 0, 1, 2, 3, 4, 5, 'GND', 'VCC_EXT'] as Signal[])
+  .map((sig, i) => ({ pin: i + 1, sig, row: i % 2 ? 'upper' : 'lower', col: i >> 1 }));
+export const sigName = (s: Signal) => (typeof s === 'number' ? `D${s}` : s);
+/** Where a pin is drawn: the left column, the step between columns, the two rows. */
+export const PORT_AT = { x0: 109, dx: 56, upper: 45, lower: 71 };
+export const pinAt = (p: PortPin) => ({ x: PORT_AT.x0 + p.col * PORT_AT.dx, y: PORT_AT[p.row] });
+/** The pins with what each goes to on the device for these wires. Null: not needed. */
+export function portPins(use: { pin: number; to: string }[]): (PortPin & { name: string; to: string | null })[] {
+  return PORT.map(p => ({ ...p, name: sigName(p.sig), to: p.sig === 'GND' ? 'GND' : p.sig === 'VCC_EXT' ? 'supply'
+    : use.filter(x => x.pin === p.sig).map(x => x.to).join('/') || null }));
+}
+/** The pins the Send view uses for a bus, which are fixed. */
+export const sendWires = (proto: Proto) => wires({ ...DEC_DEF, proto }).sort((a, b) => a.pin - b.pin);
 
 /** The lines the unit samples together: those of one bus. Which of these groups holds the pins of the decoder. Null: none. */
 export function groupFor(d: DecSet): Proto | null {
