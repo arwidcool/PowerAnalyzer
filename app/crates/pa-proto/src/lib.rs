@@ -34,6 +34,12 @@ pub const LAG_FIXED: u8 = 0x80;
 pub const LAG_START: u8 = 0x40;
 /// In `lag`, with it: the relay has no contact yet. What is measured is the unit's own capacitor alone.
 pub const LAG_OPEN: u8 = 0x20;
+/// In `lag`: the unit has taken the changes between LOW and MID off the codes. Its notes say what (`Frame::notes`).
+pub const LAG_SWAPPED: u8 = 0x10;
+/// Bytes of a note.
+pub const NOTE_BYTES: usize = 20;
+/// The notes: their count at this byte of the header, then 1, 0, 0, then the notes.
+pub const NOTES_AT: usize = 92;
 
 /// The high byte of the header flags: lines the logic bytes hold, bit 8 is D0. 0 without a logic block.
 pub const LOGIC_SHIFT: u32 = 8;
@@ -204,6 +210,8 @@ pub struct Frame<'a> {
     pub flags: &'a [u8],
     /// One byte per current and voltage pair (`hdr.count / 2`), D0 is bit 0. Empty without a logic block.
     pub logic: &'a [u8],
+    /// What the unit took off the codes, `NOTE_BYTES` each. Empty without `LAG_SWAPPED`.
+    pub notes: &'a [u8],
 }
 
 impl<'a> Frame<'a> {
@@ -342,7 +350,14 @@ impl Decoder {
             let fr = &self.buf[s..s + fb];
             let (codes, flags) = if n > 0 { (&fr[co..co + 2 * n], &fr[fo..fo + n]) } else { (&fr[0..0], &fr[0..0]) };
             let logic = if n > 0 { &fr[fo + n..fo + n + ln] } else { &fr[0..0] };
-            return Some(Frame { hdr: h, codes, flags, logic });
+            let end = (h.hdr_bytes as usize).min(fr.len());
+            let notes = if n > 0 && h.lag & LAG_SWAPPED != 0 && end >= NOTES_AT + 4 {
+                let k = (fr[NOTES_AT] as usize).min((end - NOTES_AT - 4) / NOTE_BYTES);
+                &fr[NOTES_AT + 4..NOTES_AT + 4 + k * NOTE_BYTES]
+            } else {
+                &fr[0..0]
+            };
+            return Some(Frame { hdr: h, codes, flags, logic, notes });
         }
     }
 }
