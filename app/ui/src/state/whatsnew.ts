@@ -3,6 +3,11 @@ import { newer } from '../update/state.ts';
 /** `tag`: a control that is new, or one that moved. Its line says where it is. */
 export interface News { version: string; items: { title: string; line: string; desktop?: string; tag?: 'New' | 'Moved' }[] }
 export const NEWS: News[] = [
+  { version: '0.1.77', items: [
+    { title: 'Small windows', line: 'No panel covers the plot any more.' },
+    { title: 'Lost samples', line: 'Time without the unit, as in a restart, no longer counts.' },
+    { title: 'Settings', line: 'A trip that is not set reads 0 here too.' },
+  ] },
   { version: '0.1.76', items: [
     { title: 'Resets', line: 'Each figure resets by itself. Click it or its arrow.', tag: 'New' },
     { title: 'Reset all', line: 'In Statistics, in Totals and under Analysis.' },
