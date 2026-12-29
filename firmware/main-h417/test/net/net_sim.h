@@ -714,6 +714,24 @@ int spill()
     fresh(true);
     run(1500u);
     check("a new stream while the card works", s_bad == 0u && s_untold == 0u && !s_spUsed, num("%u bad, %u untold", s_bad, s_untold));
+    /* A rise with a busy PC that answers late: long passes while the send ring stays nearly full, room for a packed frame but not for two plain ones */
+    for (const unsigned passUs : {5400u, 8000u, 10000u, 11000u}) {
+        fresh(true);
+        const uint32_t g = s_gaps;
+        uint32_t hit = 0u;
+        for (unsigned k = 0u; k < 45u; k++) {
+            const uint32_t was = s_gaps;
+            s_turn = 4000u + k * 1500u;
+            run(150u);
+            for (unsigned j = 0u; j < 25u; j++) {
+                step(passUs);
+            }
+            s_turn = 0u;
+            run(300u);
+            hit += s_gaps != was;
+        }
+        check(num("25 passes of %u us, the PC answers after 4 to 70 ms", passUs).c_str(), s_gaps == g && s_bad == 0u && s_untold == 0u, num("%u of 45 lost, %u samples, %u bad, %u untold", hit, s_gaps - g, s_bad, s_untold));
+    }
     printf("SIMSPILL %s\n", s_fails ? "FAIL" : "PASS");
     return s_fails ? 1 : 0;
 }

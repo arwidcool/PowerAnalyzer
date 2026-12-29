@@ -265,7 +265,11 @@ bool streamFrame(Services::Stream &st, Net::Slot slot)
         st.cur = from;
     }
     const uint32_t need = st.pack ? st.needB : kFrameB + st.linesB + wsB;
-    route(slot, need);
+    /* Behind: plain frames need room for two. A ring that takes a packed one but not those would keep the slow way until frames are lost: 1 in 110
+     * starts with a full PC, 15738 samples behind, 3436 B free [V] 12-29. Then the line at once */
+    const uint32_t behind = v.dma - st.cur;
+    const bool     late   = st.pack && behind >= CFG_ETH_BEHIND_FRAMES;
+    route(slot, late ? 2u * (kPlainB + st.linesB) : need);
     const bool    room = txRoom(slot, need) >= need;
     const int32_t left = (int32_t)(st.cur + kN - v.dma) - (int32_t)CFG_ETH_FRESH_FRAMES;
     if (left < 0) {   /* about to be overwritten: the oldest frames go, the rest is still good */
@@ -308,8 +312,7 @@ bool streamFrame(Services::Stream &st, Net::Slot slot)
      * little waits there: plain is 3 times as long, its RAM then holds less than the card's longest pause. Not at all lost 4 to 5 frames in
      * every start from 10 V up [V] 12-29 */
     const uint32_t plainB = kPlainB + st.linesB;
-    const uint32_t behind = v.dma - st.cur;
-    const bool plain = st.pack && behind >= CFG_ETH_BEHIND_FRAMES &&
+    const bool plain = late &&
                        (s_sp ? (Spill::brief() || behind >= CFG_ETH_LAST_FRAMES) && txRoom(slot, plainB) >= plainB : txRoom(slot, 0u) >= 2u * plainB);
     const uint32_t i = st.cur & kMask, seq = st.seq, gap = st.lostGap, msgUs = st.msgUs;   /* frames never wrap the ring (Usb.cpp checks it) */
     const uint8_t inMsg = st.inMsg;
