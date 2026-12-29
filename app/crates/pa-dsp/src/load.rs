@@ -27,10 +27,14 @@ const NOISE: [[f64; 10]; 2] = [
     [10.8, 7.1, 4.35, 2.64, 1.56, 0.98, 0.63, 0.42, 0.27, 0.155],
     [6.0, 3.6, 2.0, 1.06, 0.49, 0.242, 0.128, 0.064, 0.032, 0.017],
 ];
-/// Windows agree within this many times their noise. The first is not reached by noise in a minute: beyond it OUT+ moves for sure, and
-/// from `NEAR` points before to as many behind such a place the second one holds, else a bit of data would come out round.
-const AGREE: [f64; 2] = [6.0, 1.5];
-const NEAR: u64 = 200;
+/// Windows agree within this many times their noise: noise does not get there in a minute. Beyond it OUT+ moves for sure, and from `NEAR`
+/// points before to as many behind such a place each window counts by the share of it that is no noise, over `BLOCK` points to each side.
+const SURE: f64 = 6.0;
+const NEAR: u64 = 180;
+
+/// Noise to leave out, in times its power.
+const REST: f64 = 2.0;
+const BLOCK: u64 = 60;
 /// A loop that starts anywhere is right after 1 ms.
 const SETTLE: u64 = 400;
 /// The wave ahead of a change to LOW (lift.rs).
@@ -45,16 +49,19 @@ const LATE: (f64, f64) = (0.3, 0.0964);
 struct Loop([f64; 6]);
 const LOOPS: [Loop; 2] = [Loop([6.023, 41.07, 0.5648, 0.0617, 0.0067, 0.202]), Loop([293.94, 6.0393, 0.0086, 0.002, 0.0076, 0.00202])];
 
-/// What the ADC adds to a reading of OUT+ after a reading of `ua` in LOW, mV: measured at 3.3 V on steps with nothing connected, and
-/// again with loads. Not known at other voltages.
-const ECHO: [(f64, f64); 27] = [
-    (-50., 0.70), (-40., 0.52), (-20., 0.26), (0., 0.), (20., 0.30), (40., 0.76), (60., 1.13), (80., 1.44), (90., 1.8), (100., 2.33), (120., 3.21), (140., 3.92), (160., 4.62), (180., 5.18),
+/// What the ADC adds to a reading of OUT+ after a current reading, mV, by the code of that. Here as uA in LOW, `CODE` a uA from `ZERO` on; MID without
+/// a load is at -60. Measured at 3.3 V on steps with nothing connected, and again with loads. Not known at other voltages.
+const ZERO: f64 = 7745.0;
+const CODE: f64 = 102.02;
+const ECHO: [(f64, f64); 28] = [
+    (-61., 0.84), (-50., 0.70), (-40., 0.52), (-20., 0.26), (0., 0.), (20., 0.30), (40., 0.76), (60., 1.13), (80., 1.44), (90., 1.8), (100., 2.33), (120., 3.21), (140., 3.92), (160., 4.62), (180., 5.18),
     (200., 5.56), (220., 5.95), (240., 6.10), (260., 6.12), (280., 6.08), (300., 5.88), (320., 5.66), (340., 5.4), (360., 5.1), (380., 4.75), (400., 4.2), (420., 4.7), (440., 5.5),
 ];
 const ECHO_AT: std::ops::Range<f64> = 3.0..3.6;
 
-/// V to take off a reading of `v` for the slope of OUT+.
-pub fn echo(ua: f64, v: f64) -> f64 {
+/// V to take off a reading of `v` behind the current `code`, for the slope of OUT+.
+pub fn echo(code: f64, v: f64) -> f64 {
+    let ua = (code - ZERO) / CODE;
     if !ECHO_AT.contains(&v) {
         return 0.0;
     }
@@ -77,6 +84,10 @@ const STEP_MV: std::ops::Range<f64> = 3.0..25.0;
 const STEP_FIT: f64 = 1.3;
 /// Points before the mark that give the level.
 const LEVEL: u64 = 800;
+/// From so many points before it on the lines of slope.rs would look into the step.
+const AHEAD: u64 = 1200;
+/// And it is over: 30 ms.
+const STEP_END: u64 = 12_000;
 
 /// The curve and its slope for both sizes, `ms` behind the mark.
 fn step_curve(ms: f64) -> [(f64, f64); 2] {
@@ -136,14 +147,14 @@ struct Run {
     /// The range behind it.
     then: Option<u8>,
     /// Readings of OUT+ over the loop's, mV: the newest ones, and the steps in them.
-    over: VecDeque<(u64, f64)>,
+    beside: VecDeque<(u64, f64)>,
     step: Option<Step>,
 }
 
 impl Run {
     fn new(p: &Point, ua: f64) -> Self {
         let drop = LOOPS[p.range as usize].0[5] * ua;
-        Run { range: p.range as usize, from: p.t, at: p.t, sum: [0.0].into(), late: VecDeque::new(), amps: ua, lead: 0.0, int: drop, reg: drop, slow: 0.0, then: None, over: VecDeque::new(), step: None }
+        Run { range: p.range as usize, from: p.t, at: p.t, sum: [0.0].into(), late: VecDeque::new(), amps: ua, lead: 0.0, int: drop, reg: drop, slow: 0.0, then: None, beside: VecDeque::new(), step: None }
     }
 
     fn end(&self) -> u64 {
@@ -180,16 +191,17 @@ impl Run {
                 s.n += 1.0;
             }
         }
-        while self.over.front().is_some_and(|o| o.0 + LEVEL < t) {
-            self.over.pop_front();
+        while self.beside.front().is_some_and(|o| o.0 + LEVEL < t) {
+            self.beside.pop_front();
         }
-        self.over.push_back((t, y));
+        self.beside.push_back((t, y));
     }
 
     /// The set voltage starts to move at `t0`.
     fn mark(&mut self, t0: u64) {
-        let w = || self.over.iter().filter(|o| o.0 < t0);
+        let w = || self.beside.iter().filter(|o| o.0 < t0);
         let n = w().count() as f64;
+        self.step = None;
         if self.range != 0 || t0 < self.from + SETTLE || n < 100.0 {
             return;
         }
@@ -198,31 +210,67 @@ impl Run {
         self.step = Some(Step { t0, level, noise, cc: [0.0; 2], cy: [0.0; 2], yy: 0.0, n: 0.0 });
     }
 
-    /// Slope of OUT+ at `t`, V/s: at once, and as the later part sees it. Then whether a wider window did not agree within `agree`.
-    fn slope(&self, t: u64, agree: f64) -> Option<(f64, f64, bool)> {
-        let end = self.end() - if self.range == 1 && self.then == Some(0) { WAVE.min(self.late.len() as u64) } else { 0 };
-        if t < self.from + SETTLE || t >= end {
-            return None;
-        }
-        let (k, n) = ((t - self.at) as usize, (end - self.at) as usize);
+    /// Points a slope can be given for: behind the time the loop settles in, ahead of the end.
+    fn span(&self) -> (u64, u64) {
+        (self.from + SETTLE, self.end() - if self.range == 1 && self.then == Some(0) { WAVE.min(self.late.len() as u64) } else { 0 })
+    }
+
+    /// Slope of OUT+ over `h` points to each side of `t`, V/s.
+    fn over(&self, t: u64, h: usize) -> Option<f64> {
         // The windows look back into the time the loop settles in, no further than half of it.
         let first = (self.from + SETTLE / 2).max(self.at);
-        let back = (t - first) as usize;
-        let (mut lo, mut hi, mut best, mut moves) = (f64::MIN, f64::MAX, None, false);
+        if t < first + h as u64 || t + h as u64 + 1 >= self.span().1 {
+            return None;
+        }
+        let k = (t - self.at) as usize;
+        let s = |i: usize| self.sum[i];
+        Some(((s(k + h + 1) - s(k + 1)) - (s(k) - s(k - h))) / (h as f64 * (h + 1) as f64 * T))
+    }
+
+    /// Slope at `t`, and whether a wider window did not agree within `SURE` times the noise.
+    fn slope(&self, t: u64) -> Option<(f64, bool)> {
+        let (mut lo, mut hi, mut best) = (f64::MIN, f64::MAX, None);
         for (&h, noise) in HALF.iter().zip(NOISE[self.range]) {
-            if h > back || k + h >= n {
-                break;
-            }
-            let s = |i: usize| self.sum[i];
-            let g = ((s(k + h + 1) - s(k + 1)) - (s(k) - s(k - h))) / (h as f64 * (h + 1) as f64 * T);
-            let e = agree * noise / OWN;
+            let Some(g) = self.over(t, h) else { break };
+            let e = SURE * noise / OWN;
             if g - e > hi || g + e < lo {
-                moves = true;
-                break;
+                return best.map(|g| (g, true));
             }
             (lo, hi, best) = (lo.max(g - e), hi.min(g + e), Some(g));
         }
-        best.map(|g| (g, self.late[k], moves))
+        best.map(|g| (g, false))
+    }
+
+    /// Slopes of points `a` to `b` where OUT+ moves for sure: the widest window, and what each narrower one adds in the share that is no noise.
+    fn fine(&self, a: u64, b: u64) -> Vec<Option<f64>> {
+        let (lo, hi) = (a.saturating_sub(BLOCK), b + BLOCK);
+        let n = (hi - lo + 1) as usize;
+        let mut wide: Vec<Option<f64>> = vec![None; n];
+        let mut out = wide.clone();
+        for j in (0..HALF.len()).rev() {
+            let now: Vec<Option<f64>> = (lo..=hi).map(|t| self.over(t, HALF[j])).collect();
+            let quiet = NOISE[self.range][j].powi(2) - NOISE[self.range].get(j + 1).map_or(0.0, |x| x.powi(2));
+            let mut sum = Vec::with_capacity(n + 1);
+            sum.push((0.0, 0u32));
+            for (x, w) in now.iter().zip(&wide) {
+                let (s, m) = sum[sum.len() - 1];
+                sum.push(x.zip(*w).map_or((s, m), |(x, w)| (s + (x - w) * (x - w), m + 1)));
+            }
+            let r = BLOCK as usize;
+            for k in r..n - r {
+                out[k] = match (now[k], wide[k], out[k]) {
+                    (Some(x), Some(w), Some(o)) => {
+                        let (p, q) = (sum[k - r], sum[k + r + 1]);
+                        let power = (q.0 - p.0) / (q.1 - p.1).max(1) as f64 * OWN * OWN;
+                        Some(o + (x - w) * (1.0 - REST * quiet / power.max(1e-12)).max(0.0))
+                    }
+                    (Some(x), None, _) => Some(x),
+                    (_, _, o) => o,
+                };
+            }
+            wide = now;
+        }
+        out[BLOCK as usize..n - BLOCK as usize].to_vec()
     }
 }
 
@@ -280,17 +328,25 @@ impl Load {
                 r.step(ua);
             }
         }
-        let Some(r) = self.runs.back_mut() else { return self.volts.clear() };
         for (t, mv) in std::mem::take(&mut self.volts) {
-            if self.mark.is_some_and(|m| m <= t) {
-                if let Some(m) = self.mark.take() {
-                    r.mark(m);
-                }
+            let mark = self.mark.filter(|m| *m <= t);
+            if mark.is_some() {
+                self.mark = None;
             }
-            if t >= r.end() {
-                self.volts.push((t, mv));
-            } else if t >= r.at {
-                r.read(t, mv);
+            let end = self.runs.back().map_or(u64::MAX, |r| r.end());
+            match self.runs.iter_mut().rev().find(|r| t >= r.at && t < r.end()) {
+                Some(r) => {
+                    if let Some(m) = mark {
+                        r.mark(m);
+                    }
+                    r.read(t, mv);
+                }
+                // The point of it comes with the next frame.
+                None if t >= end => {
+                    self.volts.push((t, mv));
+                    self.mark = self.mark.or(mark);
+                }
+                None => {}
             }
         }
     }
@@ -302,7 +358,7 @@ impl Load {
 
     fn stepped(&self, t: u64) -> Option<(&Step, f64, f64)> {
         let r = self.runs.iter().find(|r| t >= r.from && t < r.end())?;
-        let s = r.step.as_ref().filter(|s| t >= s.t0)?;
+        let s = r.step.as_ref().filter(|s| t + AHEAD >= s.t0 && t < s.t0 + STEP_END)?;
         s.size().map(|(mv, w)| (s, mv, w))
     }
 
@@ -320,31 +376,40 @@ impl Load {
             return self.forget(last);
         }
         // Where OUT+ moves for sure, by point; a little ahead too.
-        let mut sure: Vec<Option<(f64, f64, bool)>> = Vec::with_capacity((last - first) as usize + NEAR as usize + 1);
+        let mut plain: Vec<Option<(f64, bool)>> = Vec::with_capacity((last - first + NEAR) as usize + 1);
         let mut k = 0;
         for t in first..=last + NEAR {
             while self.runs.get(k).is_some_and(|r| r.end() <= t) {
                 k += 1;
             }
-            sure.push(self.runs.get(k).filter(|r| t >= r.from).and_then(|r| r.slope(t, AGREE[0])));
+            plain.push(self.runs.get(k).filter(|r| t >= r.span().0 && t < r.span().1).and_then(|r| r.slope(t)));
         }
-        let mut next = vec![u64::MAX; sure.len()];
-        let mut at = u64::MAX;
-        for (k, s) in sure.iter().enumerate().rev() {
-            if s.is_some_and(|s| s.2) {
-                at = first + k as u64;
+        let mut slope: Vec<Option<f64>> = plain.iter().map(|s| s.map(|s| s.0)).collect();
+        let sure = |k: usize| first + k as u64;
+        let mut at = (self.moved > 0 && self.moved + NEAR >= first).then_some((first, self.moved + NEAR));
+        let mut parts = vec![];
+        for t in (0..plain.len()).filter(|&k| plain[k].is_some_and(|s| s.1)).map(sure) {
+            if t <= last {
+                self.moved = t;
             }
-            next[k] = at;
+            match &mut at {
+                Some(a) if t.saturating_sub(NEAR) <= a.1 => a.1 = t + NEAR,
+                _ => parts.extend(at.replace((t.saturating_sub(NEAR).max(first), t + NEAR))),
+            }
+        }
+        parts.extend(at);
+        for (a, b) in parts.into_iter().map(|p| (p.0, p.1.min(last))).filter(|p| p.0 <= p.1) {
+            for r in self.runs.iter().filter(|r| r.end() > a && r.from <= b) {
+                let (a, b) = (a.max(r.span().0), b.min(r.span().1.saturating_sub(1)));
+                if a <= b {
+                    for (k, g) in r.fine(a, b).into_iter().enumerate() {
+                        slope[(a - first) as usize + k] = g;
+                    }
+                }
+            }
         }
         k = 0;
-        for p in pts.iter_mut() {
-            let i = (p.t - first) as usize;
-            if next[i] == p.t {
-                self.moved = p.t;
-            }
-            if !p.ok || p.range > 1 {
-                continue;
-            }
+        for p in pts.iter_mut().filter(|p| p.ok && p.range < 2) {
             let step = self.stepped(p.t).map(|(s, mv, w)| (s.t0, mv, w));
             if done(p.t, step.is_some()) {
                 continue;
@@ -353,11 +418,16 @@ impl Load {
                 k += 1;
             }
             let Some(r) = self.runs.get(k).filter(|r| p.t >= r.from && r.range == p.range as usize) else { continue };
-            let near = next[i] <= p.t + NEAR || self.moved > 0 && p.t <= self.moved + NEAR;
-            let Some((mut g, late, _)) = (if near { r.slope(p.t, AGREE[1]) } else { sure[i] }) else { continue };
+            let Some(mut g) = slope[(p.t - first) as usize] else { continue };
+            let mut late = r.late[(p.t - r.at) as usize];
             if let Some((t0, mv, w)) = step {
-                let c = step_curve((p.t - t0) as f64 * T);
-                g += mv * (c[0].1 * (1.0 - w) + c[1].1 * w);
+                // The later part sees the curve as it was 0.3 ms ago.
+                // Over 50 us to each side, as the slope itself.
+                let y = |ms: f64| { let c = step_curve(ms.max(0.0)); mv * (c[0].0 * (1.0 - w) + c[1].0 * w) };
+                let d = HALF[0] as f64 * T;
+                let at = |ms: f64| (y(ms + d) - y(ms - d)) / (2.0 * d);
+                let ms = (p.t as f64 - t0 as f64) * T;
+                (g, late) = (g + at(ms), late + at(ms - LATE.0));
             }
             p.amps -= (own * FAST + more) * g + own * LATE.1 * late;
         }

@@ -768,11 +768,11 @@ impl Pairer {
         v - self.low_now.filter(|_| !self.fixed).map_or(0.0, |l| lean(l, v))
     }
 
-    /// A valid voltage at point `t`, for what the capacitor takes. `low`: the current read in LOW just before it, A.
-    pub(crate) fn voltage(&mut self, t: u64, v: f64, low: Option<f64>) {
+    /// A valid voltage at point `t`, for what the capacitor takes. `code`: that of the current read just before it.
+    pub(crate) fn voltage(&mut self, t: u64, v: f64, code: Option<f64>) {
         // Without the unit's calibration: that jumps by 2 mV while the voltage stands still [V] 26.414.
         let v = v - self.conv.cal.offset_v;
-        let clean = v - low.filter(|_| self.alone.is_some()).map_or(0.0, |a| echo(a * 1e6, v));
+        let clean = v - code.filter(|_| self.alone.is_some()).map_or(0.0, |c| echo(c, v));
         self.slope.volt(t, clean);
         if self.alone.is_some() {
             self.load.volt(t, clean);
