@@ -190,12 +190,56 @@ struct Win {
 int32_t s_winOff;
 SharedUi *s_msTo;   /* the 1 ms steps go there too */
 uint32_t  s_msAt;   /* the last one */
+Acq::Ends s_ends[4];   /* the lowest and highest code of this step */
 bool    s_fullOn;
 
 void winStart()
 {
     memset(&s_win, 0, sizeof(s_win));
     CapModel::mark(s_win.a);
+}
+
+uint32_t offUv(uint32_t uv) { return (int32_t)uv + s_winOff > 0 ? (uint32_t)((int32_t)uv + s_winOff) : 0u; }
+
+/* This step for the graph: u, i its means as shown, wide the current before the capacitor and the zero came off. Its lowest and
+ * highest single reading get the calibration of a mean, and the same taken off. */
+void msPut(SharedUi &to, uint32_t u, int64_t i, uint32_t uv, int64_t wide)
+{
+    uint32_t vLo = u, vHi = u;
+    int64_t  lo = i, hi = i;
+    if (!Relay::k1Closed()) {   /* nothing of ours at the posts: as on Home */
+        u = vLo = vHi = CapModel::postsUv();
+        i = lo = hi = 0;
+    } else {
+        for (uint8_t e = 0u; e < 2u; e++) {
+            for (uint8_t k = 0u; k < 4u; k++) {
+                if (s_ends[k].lo > s_ends[k].hi || (k < 3u && i == CapModel::kNone)) {
+                    continue;
+                }
+                Acq::Sum one[4] = {};
+                one[k]          = {1u, e == 0u ? s_ends[k].lo : s_ends[k].hi};
+                if (k == 3u) {
+                    const uint32_t v = offUv(CapModel::outUv(one[3]));
+                    vLo = v < vLo ? v : vLo;
+                    vHi = v > vHi ? v : vHi;
+                    continue;
+                }
+                bool          floor;
+                const int64_t x = CapModel::currentNaWide(one, uv, floor) - wide + i;
+                lo = x < lo ? x : lo;
+                hi = x > hi ? x : hi;
+            }
+        }
+    }
+    const uint32_t k = to.msWr, now = millis(), t = now - s_msAt;
+    const bool     none = i == CapModel::kNone, big = i > INT32_MAX;
+    s_msAt = now;
+    to.ms[k % UiShare::kMsRing] = {u / 4u | (none ? UiShare::kMsNone : big ? UiShare::kMsBig : 0u) |
+                                       (t < 64u ? t : 1u) << UiShare::kMsShift,
+                                   none ? 0 : big ? (int32_t)(uint32_t)((uint64_t)i >> 10) : (int32_t)i,
+                                   UiShare::msVolt(vLo), UiShare::msVolt(vHi), UiShare::msKey(none ? 0 : lo), UiShare::msKey(none ? 0 : hi)};
+    mboxFence();
+    to.msWr = k + 1u;
 }
 
 /* After the model's step: cleanNow() is this step's. */
@@ -216,21 +260,14 @@ void winAdd(const Acq::Sum (&s)[4], uint32_t uv, int64_t wide, bool have, uint32
         s_win.s[k].n += s[k].n;
         s_win.s[k].sum += s[k].sum;
     }
-    const uint32_t u = (int32_t)uv + s_winOff > 0 ? (uint32_t)((int32_t)uv + s_winOff) : 0u;
+    const uint32_t u = offUv(uv);
     s_win.uv0 = s_win.us == 0u ? u : s_win.uv0;
     s_win.us += dt;
     s_win.vLo = u < s_win.vLo ? u : s_win.vLo;
     s_win.vHi = u > s_win.vHi ? u : s_win.vHi;
     const int64_t i = !have ? CapModel::kNone : CapModel::shownNow(wide);
     if (SharedUi *const to = s_msTo) {
-        const uint32_t k = to->msWr, now = millis(), t = now - s_msAt;
-        const bool     none = i == CapModel::kNone, big = i > INT32_MAX;
-        s_msAt = now;
-        to->ms[k % UiShare::kMsRing] = {u / 4u | (none ? UiShare::kMsNone : big ? UiShare::kMsBig : 0u) |
-                                            (t < 64u ? t : 1u) << UiShare::kMsShift,
-                                        none ? 0 : big ? (int32_t)(uint32_t)((uint64_t)i >> 10) : (int32_t)i};
-        mboxFence();
-        to->msWr = k + 1u;
+        msPut(*to, u, i, uv, wide);
     }
     if (i != CapModel::kNone) {
         const int64_t p = (int64_t)u * i;
@@ -262,6 +299,12 @@ uint32_t startMarks(bool back)
 }  // namespace
 
 void CapModel::stepsTo(SharedUi *ui) { s_msTo = ui; }
+/* Nothing of ours (owner 12-27). In a discharge the posts' own voltage, with remote sense only: without its leads SENSE+ follows OUT+. */
+uint32_t CapModel::postsUv()
+{
+    const int32_t mv = Sense::on() ? Relay::dischargeMv() : 0;
+    return mv > 0 ? (uint32_t)mv * 1000u : 0u;
+}
 void CapModel::windowOff(int32_t uv) { s_winOff = uv; }
 
 namespace {
@@ -321,7 +364,7 @@ void CapModel::task()
     }
     s_us += dt;
     Acq::Sum s[4];
-    Acq::takeStep(s);
+    Acq::takeStep(s, s_ends);
     if (s[3].n == 0u || dt > 50000u) {   /* no stream, or longer than the sums hold */
         s_gapUs += dt < 0xFFFFFFFFu - s_gapUs ? dt : 0xFFFFFFFFu - s_gapUs;
         return;

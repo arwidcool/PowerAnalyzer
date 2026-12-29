@@ -474,6 +474,8 @@ void fillLocked(uint32_t tx, uint32_t most) { SlotOrder::fill(s_acqTx, s_fill, t
 
 bool      s_auxEven;
 Acq::Sum s_step[4];   /* since takeStep() */
+constexpr Acq::Ends kNoEnds = {0xFFFFu, 0u};
+Acq::Ends s_ends[4] = {kNoEnds, kNoEnds, kNoEnds, kNoEnds};   /* ... the lowest and highest code of them */
 Acq::Sum s_charge[4];   /* the same samples since takeCharge(), less those still in s_step ... */
 Acq::Sum s_chargeAt[4]; /* ... of which these were taken already */
 bool planned(uint8_t ch) { return ch == CFG_ADC_CH_LDO_VOLT || ch == s_iCh; }
@@ -1003,6 +1005,9 @@ void process(uint32_t i)
     if (ch <= CFG_ADC_CH_LDO_VOLT) {
         s_step[ch].n++;
         s_step[ch].sum += code;
+        Acq::Ends &e = s_ends[ch];
+        e.lo = code < e.lo ? code : e.lo;
+        e.hi = code > e.hi ? code : e.hi;
     }
     if (ch == CFG_ADC_CH_LDO_VOLT) {
         const uint16_t both = code < s_outPrev ? code : s_outPrev;
@@ -1129,8 +1134,9 @@ uint32_t plainPairs(uint32_t i, uint32_t end)
     w.both  = (uint32_t)wi << 16 | wi;
     w.tags  = (uint32_t)CFG_ADC_CH_LDO_VOLT << 8 | ch;   /* kValid */
     w.low   = ch == CFG_ADC_CH_SHUNT_200R;
-    w.i.ref = si.ref; w.i.mn = si.mn; w.i.mx = si.mx;
-    w.v.ref = sv.ref; w.v.mn = sv.mn; w.v.mx = sv.mx;
+    Acq::Ends &ei = s_ends[ch], &ev = s_ends[CFG_ADC_CH_LDO_VOLT];   /* the ends of the step cost nothing here: those since 'acq stats' take them over below */
+    w.i.ref = si.ref; w.i.mn = ei.lo; w.i.mx = ei.hi;
+    w.v.ref = sv.ref; w.v.mn = ev.lo; w.v.mx = ev.hi;
     w.prev  = s_outPrev;
     w.high  = s_outHi;
     n = SamplePairs::run(w, n);
@@ -1138,8 +1144,12 @@ uint32_t plainPairs(uint32_t i, uint32_t end)
         return 0u;
     }
     const uint32_t ni = 2u * n - w.nv;
-    si.mn = w.i.mn; si.mx = w.i.mx; si.sum += w.i.sum; si.sum2 += w.i.sum2; si.n += ni;
-    sv.mn = w.v.mn; sv.mx = w.v.mx; sv.sum += w.v.sum; sv.sum2 += w.v.sum2; sv.n += w.nv;
+    ei = {w.i.mn, w.i.mx};
+    ev = {w.v.mn, w.v.mx};
+    si.mn = w.i.mn < si.mn ? w.i.mn : si.mn; si.mx = w.i.mx > si.mx ? w.i.mx : si.mx;
+    sv.mn = w.v.mn < sv.mn ? w.v.mn : sv.mn; sv.mx = w.v.mx > sv.mx ? w.v.mx : sv.mx;
+    si.sum += w.i.sum; si.sum2 += w.i.sum2; si.n += ni;
+    sv.sum += w.v.sum; sv.sum2 += w.v.sum2; sv.n += w.nv;
     s_step[ch].n += ni;
     s_step[ch].sum += (uint32_t)w.i.sum + ni * si.ref;
     s_step[CFG_ADC_CH_LDO_VOLT].n += w.nv;
@@ -2238,13 +2248,15 @@ bool readBusy() { return s_req.active || !running(); }
 
 void auxInCurrentSlot(bool on) { s_auxEven = on; }
 
-void takeStep(Sum (&s)[4])
+void takeStep(Sum (&s)[4], Ends (&e)[4])
 {
     memcpy(s, s_step, sizeof(s_step));
+    memcpy(e, s_ends, sizeof(s_ends));
     for (uint8_t i = 0; i < 4u; i++) {
         s_charge[i].n += s_step[i].n - s_chargeAt[i].n;
         s_charge[i].sum += s_step[i].sum - s_chargeAt[i].sum;
         s_chargeAt[i] = {0u, 0u};
+        s_ends[i]     = kNoEnds;
     }
     memset(s_step, 0, sizeof(s_step));
 }

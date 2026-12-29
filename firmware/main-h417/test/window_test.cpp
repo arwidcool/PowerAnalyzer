@@ -16,7 +16,17 @@ uint32_t millis() { return s_t / 1000u; }
 static bool     s_moving, s_on = true, s_k1 = true, s_cal = true;
 static int16_t  s_nf[32];
 static Acq::Sum s_in[4];
-void Acq::takeStep(Sum (&s)[4]) { for (int k = 0; k < 4; k++) { s[k] = s_in[k]; s_in[k] = {}; } }
+static double s_dip, s_top;   /* one sample of the ms this far under and over its mean, nA in the range read */
+static double s_dipV, s_topV;   /* uV at the pin */
+static const double kPer[4] = {4.0, 0.04, 0.4e-3, 1.0};   /* uV at the pin per nA */
+static uint16_t endCode(const Acq::Sum &s, double uv) { return (uint16_t)llround((double)s.sum / s.n + uv / CFG_VREF_UV * 65536.0); }
+void Acq::takeStep(Sum (&s)[4], Ends (&e)[4])
+{
+    for (int k = 0; k < 4; k++) {
+        s[k] = s_in[k]; s_in[k] = {}; e[k] = {0xFFFFu, 0u};
+        if (s[k].n != 0u) e[k] = {endCode(s[k], -(k == 3 ? s_dipV : s_dip * kPer[k])), endCode(s[k], k == 3 ? s_topV : s_top * kPer[k])};
+    }
+}
 uint32_t Acq::doneTo() { return 0u; }
 int32_t Cal::ldoUv(int32_t uv) { return uv; }
 void ScpiBoard::learnUv(uint32_t) {}
@@ -47,6 +57,10 @@ bool Setpoints::ccHolds() { return s_cc; }
 bool SourceEnable::cosOn() { return s_on; }
 bool Relay::k1Closed() { return s_k1; }
 bool Relay::holding() { return false; }
+static bool s_remote; static int32_t s_disMv;
+int32_t Relay::dischargeMv() { return s_disMv; }
+bool Sense::on() { return s_remote; }
+void Sense::feed(int32_t) {}
 bool Ovp::outMv(uint32_t &, uint32_t) { return false; }
 void Retain::creepKeep(const CreepLogic::Model &) {}
 void Retain::creepBack(CreepLogic::Model &) {}
@@ -222,7 +236,30 @@ int main()
     }
     s_set.hide = 0;
     /* 8. relay open: 0. No calibration: still a mean */
-    s_k1 = false; rest(700, 0); CK(!s_w.none && s_w.na == 0, "relay open: %lld", (long long)s_w.na);
+    /* 7c. the single readings of a step: with the calibration, the capacitor and the zero of its mean */
+    {
+        const auto key = [](uint16_t k) { const int e = k >> 10 & 31; const double m = e == 0 ? k & 1023 : ldexp(1024 + (k & 1023), e - 1); return k >> 15 ? -m : m; };
+        const auto last = [] { return s_ui.ms[(s_ui.msWr - 1u) % UiShare::kMsRing]; };
+        static const double kX[] = {0.0, 1.0, 1023.0, 1024.0, 2047.0, 2048.0, 4095.0, 4096.0, 123456.0, 3.3e9, 4.6e9}; for (const double x : kX) for (int s = 1; s >= -1; s -= 2)
+            CK(fabs(key(UiShare::msKey((int64_t)(s * x))) - s * x) <= x / 2048 + .5, "key of %.0f: %.0f", s * x, key(UiShare::msKey((int64_t)(s * x))));
+        rest(5000, 0, 1300); s_dip = 2200; s_top = 100000; ms(s_v, 5000, 0);
+        UiShare::Ms m = last(); CK(abs(m.i - 5000) < 1000 && fabs(key(m.iLo) - m.i + 2200) < 50 && fabs(key(m.iHi) - m.i - 100000) < 150, "LOW: %d, %.0f to %.0f", m.i, key(m.iLo), key(m.iHi));
+        s_dip = s_top = 0; rest(5000, 0, 1300); CapModel::userZero(); s_top = 50000; ms(s_v, 5000, 0);
+        m = last(); CK(abs(m.i) < 200 && fabs(key(m.iHi) - m.i - 50000) < 100, "zeroed: %d, highest %.0f", m.i, key(m.iHi)); CapModel::userZeroOff();
+        s_top = 0; rest(2.0e6, 1, 1300); s_top = 0.7e9; ms(s_v, 2.0e6, 1, 2, 10e6); m = last();
+        CK(m.i < 7000000 && key(m.iHi) > 0.7e9 && fabs(key(m.iHi) - 710e6) < 1e6 && fabs(key(m.iLo) - 2.0e6) < 5000, "MID and HIGH in one ms: %d, %.0f to %.0f", m.i, key(m.iLo), key(m.iHi));
+        s_top = 0; rest(2000, 0, 1300); s_dipV = 1000; s_topV = 2000; ms(s_v, 2000, 0); m = last();
+        const double v = (m.v & UiShare::kMsV) * 4.0, k = 1e6 / CFG_DIV_LDO_VOLT_PPM;
+        CK(fabs(v - m.vLo * 256.0 - 1000 * k) < 700 && fabs(m.vHi * 256.0 - v - 2000 * k) < 700, "OUT+ %.0f: %.0f to %.0f", v, m.vLo * 256.0, m.vHi * 256.0);
+        s_dipV = s_topV = 0;
+    }
+    s_k1 = false; s_top = 5000; rest(700, 0); CK(!s_w.none && s_w.na == 0, "relay open: %lld", (long long)s_w.na);
+    {   /* the graph then: nothing at the posts, in a discharge what the sense leads read there */
+        UiShare::Ms m = s_ui.ms[(s_ui.msWr - 1u) % UiShare::kMsRing]; const auto still = [&](uint32_t uv) { return (m.v & UiShare::kMsV) * 4u == uv && m.i == 0 && m.iLo == 0 && m.iHi == 0 && m.vLo == m.vHi && m.vLo == UiShare::msVolt(uv); };
+        CK(still(0u), "relay open, the graph: %u uV, %d nA", (m.v & UiShare::kMsV) * 4u, m.i);
+        s_remote = true; s_disMv = 2500; rest(1, 0, 1); m = s_ui.ms[(s_ui.msWr - 1u) % UiShare::kMsRing]; CK(still(2500000u), "a discharge: %u uV", (m.v & UiShare::kMsV) * 4u);
+        s_remote = false; rest(1, 0, 1); m = s_ui.ms[(s_ui.msWr - 1u) % UiShare::kMsRing]; CK(still(0u), "a discharge without the leads"); s_top = 0;
+    }
     s_k1 = true; s_cal = false; rest(700, 0); see("no calibration", 3, 40);
     CK(s_rings > 40 && s_big, "steps: compared with %d readings, over 2.147 A %d", s_rings, s_big);
     printf("window_test: steps against %d readings\n", s_rings);
