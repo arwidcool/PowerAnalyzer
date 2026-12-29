@@ -13,7 +13,35 @@ test('lines read for the pins chosen', () => {
   assert.equal(V.readAs(uart(2, 3), 'SPI'), 'UART'); assert.equal(V.readAs(DEC_DEF, 'SPI'), 'SPI'); assert.equal(V.readAs(DEC_DEF, 'UART'), 'UART');
   assert.deepEqual([0, 3, 4, 5, 6, 7].map(V.groupOf), ['SPI', 'SPI', 'I2C', 'I2C', 'UART', 'UART']);
   assert.deepEqual(V.wires(uart(-1, 7)), [{ pin: 7, to: 'TX' }]);
-  assert.deepEqual([...V.SOCKET].sort(), [0, 1, 2, 3, 4, 5, 6, 7, 'GND', 'VCC_EXT']);
+});
+
+test('the port is 2 x 5 as on the unit', () => {
+  assert.deepEqual(V.PORT.map(p => p.pin), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  for (const p of V.PORT) assert.equal(p.row, p.pin % 2 ? 'lower' : 'upper');
+  // The manual's drawing and table: the two rows read from the left.
+  const row = r => V.PORT.filter(p => p.row === r).sort((a, b) => V.pinAt(a).x - V.pinAt(b).x).map(p => V.sigName(p.sig));
+  assert.deepEqual(row('upper'), ['D7', 'D1', 'D3', 'D5', 'VCC_EXT']);
+  assert.deepEqual(row('lower'), ['D6', 'D0', 'D2', 'D4', 'GND']);
+});
+test('the drawing places the pins as the table has them', () => {
+  const at = V.PORT.map(V.pinAt);
+  assert.equal(new Set(at.map(q => `${q.x},${q.y}`)).size, 10);
+  V.PORT.forEach((p, i) => { assert.equal(at[i].x, at[0].x + p.col * V.PORT_AT.dx); assert.ok(p.row === 'upper' ? at[i].y < at[0].y : at[i].y === at[0].y); });
+  assert.ok(at[0].x === Math.min(...at.map(q => q.x)), 'pin 1 at the left');
+});
+test('each bus lights its pins and names where they go', () => {
+  const lit = d => V.portPins(V.wires(d)).filter(p => p.to).map(p => `${p.pin} ${p.name} ${p.to}`);
+  const power = ['9 GND GND', '10 VCC_EXT supply'];
+  assert.deepEqual(lit(DEC_DEF), ['1 D6 RX', '2 D7 TX', ...power]);
+  assert.deepEqual(lit({ ...DEC_DEF, proto: 'I2C' }), ['7 D4 SDA', '8 D5 SCL', ...power]);
+  assert.deepEqual(lit({ ...DEC_DEF, proto: 'SPI' }), ['3 D0 CS', '4 D1 SCK', '5 D2 MISO', '6 D3 MOSI', ...power]);
+  assert.deepEqual(lit(uart(-1, 3)), ['6 D3 TX', ...power]);
+  assert.deepEqual(lit(uart(2, 2)), ['5 D2 RX/TX', ...power]);
+});
+test('the Send view names the same pins', () => {
+  assert.deepEqual(V.sendWires('UART'), [{ pin: 6, to: 'RX' }, { pin: 7, to: 'TX' }]);
+  assert.deepEqual(V.sendWires('I2C'), [{ pin: 4, to: 'SDA' }, { pin: 5, to: 'SCL' }]);
+  assert.deepEqual(V.sendWires('SPI').map(x => x.to), ['CS', 'SCK', 'MISO', 'MOSI']);
 });
 
 /** An engine over a list of changes [sample, levels], as Track::columns gives them. */

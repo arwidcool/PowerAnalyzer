@@ -11,11 +11,12 @@ import { Ico } from './icons';
 import { NumFld, Row2, Seg, Sel } from './LogicParts';
 import { PortSwitch } from './LogicPanel';
 import { LogicTerm } from './LogicTerm';
+import { PortHelp } from './LogicPort';
+import { sendWires } from '@/state/logicview';
 import { logRows, logText } from '@/state/loglines';
 
-const WIRES: Record<Proto, string[]> = {
-  UART: ['D6 TX to target RX', 'D7 RX to target TX'], I2C: ['D4 to SDA', 'D5 to SCL'], SPI: ['D0 to CS', 'D1 to SCK', 'D2 to MISO', 'D3 to MOSI'],
-};
+/** "D6 TX to target RX": a UART line has a name of its own at the unit. */
+const wireText = (b: Proto, x: { pin: number; to: string }) => (b === 'UART' ? `D${x.pin} ${x.to === 'RX' ? 'TX' : 'RX'} to target ${x.to}` : `D${x.pin} to ${x.to}`);
 const history: string[] = [];
 const addNote = (k: Entry['k'], b: number[], t?: string) => note(k, 'UART', b, t);
 
@@ -33,7 +34,7 @@ function build(c: Omit<Saved, 'name'>): Parameters<typeof transfer> {
 
 export function LogicSend() {
   const s = snd.value, b = s.proto, p = port.value, mine = p?.mode === b, u = s.uart, sp = s.spi;
-  const [txt, setTxt] = useState(''), [op, setOp] = useState<I2cOp>('write'), [bad, setBad] = useState<string | null>(null), [name, setName] = useState(''), [rep, setRep] = useState(0), [busy, setBusy] = useState(false);
+  const [txt, setTxt] = useState(''), [op, setOp] = useState<I2cOp>('write'), [bad, setBad] = useState<string | null>(null), [map, setMap] = useState(false), [name, setName] = useState(''), [rep, setRep] = useState(0), [busy, setBusy] = useState(false);
   const at = useRef(history.length);
   const no = whyPort('DIGBUS') ?? (!link.value ? 'No instrument.' : !p ? 'Not read.' : !p.on ? 'The port is off.' : undefined);
   useUart(addNote);
@@ -91,7 +92,9 @@ export function LogicSend() {
           : <button class="mini-btn" disabled={!!no} title={no} onClick={() => void ready(b).catch(e => showToast((e as Error).message, 5000, { kind: 'error' }))}>Use the pins</button>}<span class="mut">{mine ? 'In use' : 'Free'}</span></Row2>
       </div>
       <div class="lgmid lgterm">
-        <div class="lgwire"><b>Connect</b>{WIRES[b].map(x => <span key={x}>{x}</span>)}<span>GND to GND</span><span>3.3 to 5.5 V to VCC_EXT</span></div>
+        <div class="lgwire"><b>Connect</b>{sendWires(b).map(x => <span key={x.pin}>{wireText(b, x)}</span>)}<span>GND to GND</span><span>VCC_EXT, 3.3 to 5.5 V</span>
+          <button class="lgshow" aria-expanded={map} onClick={() => setMap(true)}>Show pins</button></div>
+        {map && <PortHelp use={sendWires(b)} close={() => setMap(false)} />}
         <LogicTerm no={no} />
         {b === 'I2C' && <div class="lgin">
           <span class="lgl">Address</span><span class="fld"><input class="ad" value={s.i2c.addr} aria-label="Address" spellcheck={false} onInput={e => setI({ addr: e.currentTarget.value.slice(0, 7) })} /><u>hex</u></span>
