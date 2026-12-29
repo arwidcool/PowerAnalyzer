@@ -11,6 +11,7 @@
 #include <string.h>
 
 #include "board/ChargePump.h"
+#include "board/PassMeter.h"
 #include "board/RangeCmp.h"
 #include "board/RangeTrip.h"
 #include "board/SamplePairs.h"
@@ -1251,6 +1252,26 @@ PA_COLD void fellBehind(uint32_t rx)
     raiseOnce(4u);
 }
 
+/* The pass with the most time a frame, of 1000 frames and more (PassMeter.h) */
+struct Slow {
+    uint32_t us, frames, one, runs, irq[PassMeter::kIrqs], n[PassMeter::kIrqs];
+} s_slow;
+
+PA_COLD void slowSay()
+{
+    static PA_COLD_DATA const char *const kName[PassMeter::kIrqs] = {"limit", "ramp", "pair", "new range", "slot", "ring", "plan", "edge", "eth", "tx"};
+    const Slow w = s_slow;
+    s_slow = {};
+    Debug::printf("  slowest pass: %lu us for %lu frames, %lu one by one, %lu runs; interrupts, us and times:", (unsigned long)w.us, (unsigned long)w.frames,
+                  (unsigned long)w.one, (unsigned long)w.runs);
+    for (uint8_t k = 0u; k < PassMeter::kIrqs; k++) {
+        if (w.n[k] != 0u) {
+            Debug::printf(" %s %lu %lu,", kName[k], (unsigned long)(w.irq[k] / (SysTick0->CMP / 1000u)), (unsigned long)w.n[k]);
+        }
+    }
+    Debug::printf("\r\n");
+}
+
 void consume()
 {
     uint32_t d, rx, sure;
@@ -1288,6 +1309,12 @@ void consume()
         end = s_rd + CFG_ACQ_PASS_MAX;
     }
     const uint32_t from = s_rd, tail = s_resTail;
+    const uint32_t t0 = micros();
+    uint32_t       one = 0u, runs = 0u, was[PassMeter::kIrqs], wasN[PassMeter::kIrqs];
+    for (uint8_t k = 0u; k < PassMeter::kIrqs; k++) {
+        was[k]  = PassMeter::g_ticks[k];
+        wasN[k] = PassMeter::g_n[k];
+    }
     for (uint32_t i = from; i != end;) {
         if (i != from) {
             Crit c;
@@ -1304,13 +1331,28 @@ void consume()
             const uint32_t n = plainPairs(i, to);
             if (n != 0u) {
                 i += 2u * n;
+                runs++;
             } else {
                 process(i++);
+                one++;
             }
         }
     }
     if (CFG_ACQ_FIVE) {
         markPauses(tail, from, end);
+    }
+    if (end - from >= 1000u) {
+        const uint32_t us = micros() - t0;
+        if (us * (s_slow.frames | 1u) > s_slow.us * (end - from)) {
+            s_slow.us     = us;
+            s_slow.frames = end - from;
+            s_slow.one    = one;
+            s_slow.runs   = runs;
+            for (uint8_t k = 0u; k < PassMeter::kIrqs; k++) {
+                s_slow.irq[k] = PassMeter::g_ticks[k] - was[k];
+                s_slow.n[k]   = PassMeter::g_n[k] - wasN[k];
+            }
+        }
     }
     s_rd = end;
     if (s_rd - s_contFrom > CFG_ACQ_CONT_MAX) {
@@ -1596,6 +1638,8 @@ PA_COLD void cmdAcq(uint8_t argc, char **argv)
 {
     if (argc < 2 || strcmp(argv[1], "status") == 0) {
         cmdStatus();
+    } else if (strcmp(argv[1], "pass") == 0) {
+        slowSay();
     } else if (strcmp(argv[1], "start") == 0) {
         if (!Adc51701::up()) {
             Debug::printf("  TPC51701 down: 'check' for why\r\n");
@@ -1725,6 +1769,7 @@ void logTask()
 extern "C" void DMA1_Channel7_IRQHandler(void) PA_IRQ;
 extern "C" void DMA1_Channel7_IRQHandler(void)
 {
+    const PassMeter::Scope m(PassMeter::kTx);
     const uint32_t f  = DMA1->INTFR;
     const uint32_t ht = 4u << ((kTx - 1u) * 4u);
     DMA1->INTFCR      = f & Dma::all(kTx);
@@ -1752,13 +1797,14 @@ extern "C" void DMA1_Channel8_IRQHandler(void)
 extern "C" void SW_Handler(void) PA_IRQ;
 extern "C" void SW_Handler(void)
 {
+    const PassMeter::Scope m(PassMeter::kPlan);
     Crit c;
     if (!s_plan) {
         return;
     }
     const uint32_t t = txAbsLocked();
     fillLocked(t, CFG_ACQ_FILL_STEP);
-    if (before(s_fill.to, t + CFG_ACQ_FILL_AHEAD)) {
+    if (before(s_fill.to, t + CFG_ACQ_FILL_LOW)) {   /* the rest is the main loop's: another range change throws it away */
         NVIC_SetPendingIRQ(Software_IRQn);
     }
 }
@@ -1778,6 +1824,7 @@ extern "C" void paPlanTick()
 extern "C" void TIM10_IRQHandler(void) PA_IRQ;
 extern "C" void TIM10_IRQHandler(void)
 {
+    const PassMeter::Scope m(PassMeter::kNew);
     TIM10->INTFR = (uint16_t)~TIM_CC1IF;
     if (s_parkWait) {
         pauseStart();   /* no range change came: the DAC write goes now */
@@ -1827,6 +1874,7 @@ extern "C" void TIM10_IRQHandler(void)
 extern "C" void DMA2_Channel5_IRQHandler(void) PA_IRQ;
 extern "C" void DMA2_Channel5_IRQHandler(void)
 {
+    const PassMeter::Scope m(PassMeter::kRing);
     DMA2->INTFCR = Dma2::all(kTrip);
     if (s_wOn && !s_wBlank) {
         copyStart();
@@ -1837,6 +1885,7 @@ extern "C" void DMA2_Channel5_IRQHandler(void)
 extern "C" void DMA2_Channel6_IRQHandler(void) PA_IRQ;
 extern "C" void DMA2_Channel6_IRQHandler(void)
 {
+    const PassMeter::Scope m(PassMeter::kPair);
     const uint32_t f = DMA2->INTFR;
     DMA2->INTFCR     = f & Dma2::all(kWindow);
     if (s_wOn && !s_wBlank && s_wPair) {
@@ -1882,6 +1931,7 @@ bool stopAfterThis()
 extern "C" void TIM9_IRQHandler(void) PA_IRQ;
 extern "C" void TIM9_IRQHandler(void)
 {
+    const PassMeter::Scope m(PassMeter::kSlot);
     TIM9->INTFR = (uint16_t)~TIM_UIF;
     if (s_slotWait) {
         Crit c;
@@ -2446,7 +2496,7 @@ void rangeChanged()
         s_iCh   = ch;
         s_wordI = wordFor(ch);
         if (before(tx + CFG_ACQ_FILL_NEAR, s_fill.to)) {
-            s_fill.to = tx + CFG_ACQ_FILL_NEAR;   /* SW_Handler plans the rest anew: a loop pass may come too late [V] 26.129 */
+            s_fill.to = tx + CFG_ACQ_FILL_NEAR;   /* SW_Handler plans CFG_ACQ_FILL_LOW anew: a loop pass may come too late [V] 26.129 */
             NVIC_SetPendingIRQ(Software_IRQn);
         }
         for (uint32_t f = tx + CFG_ACQ_SWITCH_GUARD; before(f, s_fill.to); f++) {

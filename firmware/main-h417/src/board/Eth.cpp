@@ -12,6 +12,7 @@
 #include "board/DacSlot.h"
 #include "board/FrameTurn.h"
 #include "board/Logic.h"
+#include "board/PassMeter.h"
 #include "board/Relay.h"
 #include "board/Setpoints.h"
 #include "board/Settings.h"
@@ -658,6 +659,7 @@ PA_COLD void cmdEth(uint8_t argc, char **argv)
 extern "C" void ETH_IRQHandler(void) PA_IRQ;
 extern "C" void ETH_IRQHandler(void)
 {
+    const PassMeter::Scope m(PassMeter::kEth);
     const bool sent = (ETH->DMASR & ETH_DMASR_TS) != 0u;
     ETH->DMASR = ETH_DMASR_TS | ETH_DMASR_NIS;   /* before the look: an end after it asks again */
     (void)ETH->DMASR;                            /* the write is through before the return, else the same request comes twice */

@@ -14,6 +14,7 @@
 #include "board/Gates.h"
 #include "board/MoveWait.h"
 #include "board/OutCurrent.h"
+#include "board/PassMeter.h"
 #include "board/Recharge.h"
 #include "board/RangeTrip.h"
 #include "board/Relay.h"
@@ -1638,6 +1639,7 @@ void RangeCmp::task()
 extern "C" void EXTI7_0_IRQHandler(void) PA_IRQ;
 extern "C" void EXTI7_0_IRQHandler(void)
 {
+    const PassMeter::Scope m(PassMeter::kEdge);
     const uint32_t f = EXTI->INTFR & (kHighLine | kMidLine);
     EXTI->INTFR = f;
     if (f & kMidLine) {

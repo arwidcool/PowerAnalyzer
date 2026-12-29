@@ -580,6 +580,7 @@ PA_COLD bool jobStart()   /* once the card is there or is not */
                 FAIL("Flash error. Restart to try again.");
             }   /* still Trial: a panel update may follow */
         } else if ((s_k & 1u << FwState::kBackDone) != 0u && (s_k & 1u << FwState::kSeen) == 0u) {
+            PT_WAIT(s_pt, s_p.still == nullptr || s_p.still());   /* as for kGood above: no flash write while the display core reads flash */
             (void)addLog(FwState::kSeen);
             CARD(s_pt, Op::Remove, kFlag, 0u, 0u);   /* the panel stays with the old one too */
             if ((s_k & 1u << FwState::kBackAsked) != 0u) {

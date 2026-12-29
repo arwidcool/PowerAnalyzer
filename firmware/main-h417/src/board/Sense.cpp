@@ -271,8 +271,9 @@ PA_COLD static void correctNow(uint32_t goal, uint8_t ch)
     if (haveOut && (int32_t)outMv > (int32_t)goal + trim * kCodeUv / 1000 + (int32_t)CFG_OVP_MARGIN_MV) {
         return;                                          /* S11: the DUT side holds OUT+ up: not a lead fault, no trim */
     }
-    if (s_remote && ((haveOut && (int32_t)outMv < (int32_t)goal + trim * kCodeUv / 1000 - CFG_SENSE_SAG_MV) || ScpiBoard::outMoved())) {
-        return;                                          /* a device draws its surge: a limit has the output [V] 12-29 */
+    if ((haveOut && (int32_t)outMv < (int32_t)goal + trim * kCodeUv / 1000 - CFG_SENSE_SAG_MV) || ScpiBoard::outMoved()) {
+        return;                                          /* a device draws its surge: a limit has the output. Without sense leads too: the nudge took
+                                                          * the dip for the voltage, 3.528 V stood at 3.5 V set [V] 12-29 */
     }
     const int32_t lim = s_remote ? (int32_t)CFG_SENSE_MAX_DROP_MV * 1000 : CFG_VTRIM_MAX_MV * 1000;
     if (full || err > lim || err < -lim) {

@@ -11,6 +11,7 @@
 #include "board/DacSlot.h"
 #include "board/CalMath.h"
 #include "board/CcDamp.h"
+#include "board/PassMeter.h"
 #include "board/CcMark.h"
 #include "board/CcTrim.h"
 #include "board/LowLift.h"
@@ -877,6 +878,7 @@ inline void subStep()
 extern "C" void TIM2_IRQHandler(void) PA_IRQ;
 extern "C" void TIM2_IRQHandler(void)
 {
+    const PassMeter::Scope m(PassMeter::kRamp);
     TIM2->INTFR = (uint16_t)~TIM_UIF;   /* write 0 to clear */
     const uint32_t now = micros();
     if (s_stood) {
@@ -968,6 +970,7 @@ extern "C" void TIM2_IRQHandler(void)
 extern "C" void TIM5_IRQHandler(void) PA_IRQ;
 extern "C" void TIM5_IRQHandler(void)
 {
+    const PassMeter::Scope m(PassMeter::kCc);
     TIM5->INTFR = (uint16_t)~TIM_UIF;
     if (s_liftOut) {
         liftTick();

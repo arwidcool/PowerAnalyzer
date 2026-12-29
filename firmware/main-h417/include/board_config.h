@@ -840,7 +840,8 @@
 #define CFG_ACQ_FILL_GUARD            8u  /* CFG words are written at least this many frames ahead of the DMA */
 #define CFG_ACQ_FILL_STEP            16u  /* ... this many at a time with interrupts off: a range change never waits for more */
 #define CFG_ACQ_FILL_AHEAD         4096u  /* ... and at most this many (4.1 ms at 1 MSPS). A late pass leaves the plan of the last lap: wrong channel [V] 26.125 */
-#define CFG_ACQ_FILL_LOW          2048u  /* fewer than this left: the 1 ms tick has SW_Handler fill it up, the main loop is late */
+#define CFG_ACQ_FILL_LOW          1536u  /* fewer than this left: the 1 ms tick has SW_Handler fill up to it, the main loop is late: 0.5 ms are left at the next
+                                          * tick. All 4096 after every range change took 0.42 ms, changes every 0.35 ms: more than the processor has [V] 12-29 */
 #define CFG_ACQ_FILL_NEAR           256u  /* a range change rewrites this many at once, SW_Handler the rest */
 #define CFG_ACQ_SLICE               512u  /* ... and after this many it looks again how far the DMA is: 0.6 ms at the slowest, 2 ms are left */
 #define CFG_ACQ_PASS_MAX           8192u  /* frames the reader takes per task() pass */
