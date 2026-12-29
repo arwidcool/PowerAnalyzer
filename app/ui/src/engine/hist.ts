@@ -2,6 +2,7 @@
 // means. Runs in the live core for the stream and in the window for a recording; it lets other work in every 8 ms.
 import { loadEngine } from './wasm';
 import { Avg, ROW } from './types';
+import { alone } from './alone';
 
 const SPS = 400_000;
 /** Fine bins: 100 per decade from 1 pA to 100 A; the plot merges them to fit its width. */
@@ -37,7 +38,7 @@ export function breather() {
  *  engine's sample times onto the caller's (live: the stream's, from the first frame number). */
 export async function fromRaw(parts: (Uint8Array | Blob)[], t0: number, t1: number, align: ((seq: number) => number) | null, skipHeader: boolean): Promise<Hist> {
   const eng = await loadEngine(), rest = breather();
-  const p = new eng.Processor(SPS, Avg.Off, 10, Avg.Off);
+  const p = alone(new eng.Processor(SPS, Avg.Off, 10, Avg.Off));
   const h = empty(null, Infinity, -Infinity);
   const rows = new Float64Array(ROW * 4096);
   let shift = 0, aligned = !align, head = skipHeader ? 2 : 0;

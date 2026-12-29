@@ -36,6 +36,7 @@ import { Ico } from './icons';
 import { eng, num } from './format';
 import { viewOnly, setViewOnly } from '@/state/viewonly';
 import { lossText } from '@/state/unitinfo';
+import { loadCap, loadOnly } from '@/state/alone';
 import { desk, isDesktop, saveBytes, textWriter } from '@/link/desktop';
 
 export function Dialogs() {
@@ -412,7 +413,7 @@ function Export() {
           ...(ch.Voltage ? per ? ['Voltage mean V', 'Voltage min V', 'Voltage max V'] : ['Voltage V'] : []),
           ...(ch.Power ? per ? ['Power mean W'] : ['Power W'] : []), ...(ch.Range ? ['Range'] : []), ...(lg ? lineHeads(per > 0) : []), ...(per ? ['Samples', 'Lost', 'Skipped', 'Not measured'] : []), 'Gap', ...(mc ? ['Mark'] : [])];
         const offs = readOff(cap.header?.outOff);
-        const w = await textWriter(`${base}.csv`, (top ? csvSettings(cap.header && offs ? { ...cap.header, outOff: cutOff(offs, span[0] - cap.t0, span[1] - cap.t0) } : cap.header, SPS, per, span[1] - span[0], plain) : '') + cols.join(',') + '\n');
+        const w = await textWriter(`${base}.csv`, (top ? csvSettings(cap.header && offs ? { ...cap.header, outOff: cutOff(offs, span[0] - cap.t0, span[1] - cap.t0) } : cap.header, SPS, per, span[1] - span[0], plain, loadOnly.value && cap.source ? loadCap.value : null) : '') + cols.join(',') + '\n');
         if (!w) return;
         setBusy('Writing'); setShare(0); stop.current = false;
         let out = '', n = 0, ln = '';

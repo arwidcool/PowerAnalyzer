@@ -414,6 +414,8 @@ Both open under their button over the plot.
 | **Medium** | Twice that |
 | **Large** | The most |
 | **Show Current** | Switches that track on or off |
+| **Load only** | Takes the current of the capacitors on OUT+ off LOW and MID. A pulse shorter than 0.1 ms shows 0.1 ms long. Near a range change the current stays as measured |
+| **Added capacitance** | What you connected on the output, in µF. 0: none |
 | **Min height** | No track gets lower. The plot scrolls instead |
 | **Reset** | Heights as at first |
 

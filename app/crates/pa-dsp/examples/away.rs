@@ -15,7 +15,7 @@ fn read(d: &[u8], mark: bool) -> (Vec<Point>, Vec<(u64, u64)>, u64) {
                 hdr.flags |= F_AWAY;
             }
             let from = p.data_time(&hdr);
-            p.push_frame(&pa_proto::Frame { hdr, codes: f.codes, flags: f.flags, logic: f.logic, taken: f.taken }, &mut o);
+            p.push_frame(&pa_proto::Frame { hdr, codes: f.codes, flags: f.flags, logic: f.logic }, &mut o);
             if on {
                 away.push((from / 10, p.position().1.saturating_sub(1) / 10));
             }

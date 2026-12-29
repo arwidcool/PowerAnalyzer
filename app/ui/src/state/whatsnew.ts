@@ -3,6 +3,10 @@ import { newer } from '../update/state.ts';
 /** `tag`: a control that is new, or one that moved. Its line says where it is. */
 export interface News { version: string; items: { title: string; line: string; desktop?: string; tag?: 'New' | 'Moved' }[] }
 export const NEWS: News[] = [
+  { version: '0.1.72', items: [
+    { title: 'Plot', line: 'A lower sample rate shows only its own samples at every zoom.' },
+    { title: 'Load only', line: 'Current without the capacitors on the output. Under Tracks.', tag: 'New' },
+  ] },
   { version: '0.1.71', items: [
     { title: 'Range changes', line: 'No false peaks from LOW to MID with a device that has large capacitors.' },
   ] },

@@ -18,7 +18,7 @@ fn read(d: &[u8], add: f64) -> Vec<Point> {
                 })
                 .collect();
             n += f.hdr.count as usize;
-            p.push_frame(&pa_proto::Frame { hdr: f.hdr, codes: &by, flags: f.flags, logic: f.logic, taken: f.taken }, &mut o);
+            p.push_frame(&pa_proto::Frame { hdr: f.hdr, codes: &by, flags: f.flags, logic: f.logic }, &mut o);
         }
     }
     p.flush(&mut o);

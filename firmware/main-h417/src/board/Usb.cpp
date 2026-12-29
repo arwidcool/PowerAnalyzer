@@ -15,12 +15,9 @@
 #include <string.h>
 
 #include "board/Acq.h"
-#include "board/CapList.h"
 #include "board/CapModel.h"
-#include "board/CapTake.h"
 #include "board/Logic.h"
 #include "board/Relay.h"
-#include "board/Setpoints.h"
 #include "board/Spi2.h"
 #include "board_config.h"
 #include "board_faults.h"
@@ -697,12 +694,6 @@ void sendFrame(const Acq::View &v, uint32_t first, uint32_t count, uint16_t hdrB
     if (corr != nullptr) {
         Usb::setCorr(h, corr[0], corr[1], move, marks, ends);
     }
-#if CFG_DEV_CORR
-    if (count != 0u) {   /* behind the ends, as in a packed network frame: moves. What the unit takes off is there already */
-        const uint32_t moves = Setpoints::startIn(first) | (uint32_t)(Relay::streamWord(first) | StreamCorr::kRiseTimed) << 16;
-        memcpy(s_hdr + sizeof(h), &moves, sizeof(moves));
-    }
-#endif
     h.codesOff   = CFG_USB_HDR_BYTES;
     h.flagsOff   = CFG_USB_HDR_BYTES + kCodesB;
     s_prevBad    = false;
@@ -877,16 +868,6 @@ void streamTask()
     if (got == StreamCorr::Got::Wait) {
         return;   /* the capacitor model's step over its end comes within 1 ms */
     }
-#if CFG_DEV_CORR
-    static_assert(sizeof(Usb::Hdr) + 4u + CapList::kMost <= CFG_USB_HDR_BYTES, "the list fits the header packet");
-    const int32_t listed = CapTake::list(s_cur, v.done, s_hdr + sizeof(Usb::Hdr) + 4u);
-    if (listed < 0) {
-        return;   /* it needs the frame behind this one */
-    }
-    if (listed == 0) {
-        s_hdr[sizeof(Usb::Hdr) + 4u] = 0u;   /* none */
-    }
-#endif
     const uint32_t *logic = nullptr;
     const uint8_t  lines = Logic::stream(v.run, s_cur, logic);
     if (lines) {

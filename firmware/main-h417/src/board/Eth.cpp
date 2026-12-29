@@ -9,7 +9,6 @@
 
 #include "board/Acq.h"
 #include "board/CapModel.h"
-#include "board/CapTake.h"
 #include "board/DacSlot.h"
 #include "board/FrameTurn.h"
 #include "board/Logic.h"
@@ -441,12 +440,6 @@ PA_COLD void step()   /* bring-up until the PHY answers */
 /* What moved in a packed frame: the set voltage and the relays */
 uint32_t moves(uint32_t first) { return Setpoints::startIn(first) | (uint32_t)(Relay::streamWord(first) | StreamCorr::kRiseTimed) << 16; }
 
-#if CFG_DEV_CORR
-constexpr int32_t (*taken)(uint32_t, uint32_t, uint8_t *) = CapTake::list;
-#else
-constexpr int32_t (*taken)(uint32_t, uint32_t, uint8_t *) = nullptr;
-#endif
-
 /* The end of the display core's clip ring (v3f/main.cpp lendRing()). Taken only when it is still offered after ring_used
  * is out: the display core takes it back first and then waits for ring_used, so both never have it. */
 uint8_t *loan(bool use)
@@ -721,7 +714,7 @@ PA_COLD Ladder::Status begin()
     Net::Id id{};
     makeId(id);
     Net::begin({txBuf, txSend, Hal::millis, rnd, CFG_ETH_HW_CSUM != 0u}, id);
-    Services::begin({view, Acq::codeRing(), Acq::flagRing(), Hal::millis, Hal::micros, Console::exec, CapModel::streamCorr, loan, Logic::stream, moves, taken, {spillRam, spillSlots, spillStart, spillDone}});
+    Services::begin({view, Acq::codeRing(), Acq::flagRing(), Hal::millis, Hal::micros, Console::exec, CapModel::streamCorr, loan, Logic::stream, moves, {spillRam, spillSlots, spillStart, spillDone}});
     Hal::dbgTee(1u, Services::text);
     RCC->CTLR |= 1u << 26;   /* Ethernet PLL; ready seen in step() */
     s_st = St::Pll;

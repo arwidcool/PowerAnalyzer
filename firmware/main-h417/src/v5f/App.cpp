@@ -10,7 +10,6 @@
 #include "board/I2c4.h"
 #include "board/OutCurrent.h"
 #include "board/CapModel.h"
-#include "board/CapTake.h"
 #include "board/Ovp.h"
 #include "board/Protect.h"
 #include "board/PumpMon.h"
@@ -207,9 +206,6 @@ void task()
     CurCal::task(); lap("CurCal");
     Disturb::task(); lap("Disturb");
     CapModel::task(); lap("CapModel");   /* after Ovp: its OUT+ */
-#if CFG_DEV_CORR
-    CapTake::task(); lap("CapTake");
-#endif
     OutCurrent::task(); lap("OutCurrent");   /* after Ovp: a due OVP sample goes first */
     Protect::task(); lap("Protect");      /* F21 rides on OutCurrent reads; supply-drop watch */
     SourceMode::task(); lap("SourceMode");   /* battery, sequence: after Protect, so a trip of this pass ends them */

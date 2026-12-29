@@ -42,7 +42,6 @@ int32_t  currentNa(const Acq::Sum (&s)[4], uint32_t uvOut, bool &floor);   /* ea
 
 /* The correction for the stream frame that starts at sample first, number seq: header fields corrNa and g24. */
 StreamCorr::Got streamCorr(uint32_t first, uint32_t seq, uint32_t done, int32_t &corrNa, int32_t &g24, uint8_t &marks, StreamCorr::Ends &ends, int32_t &ref);
-StreamCorr::Got frameCorr(uint32_t first, uint32_t done, int32_t &corrNa, uint8_t &marks, int32_t &capNf);   /* the same without the reference, and C */
 /* ref: the user's reference in corrNa, kept by each stream, kNone at its start. It changes only in the frame that tells it
  * (RefUa, every 33 ms), so the PC never pairs corrNa with an older one. Relay open: gone at once. */
 

@@ -7,7 +7,6 @@
 #![forbid(unsafe_code)]
 
 /// "PAS1" little endian.
-pub mod taken;
 pub mod unpack;
 
 pub const MAGIC: u32 = 0x3153_4150;
@@ -205,8 +204,6 @@ pub struct Frame<'a> {
     pub flags: &'a [u8],
     /// One byte per current and voltage pair (`hdr.count / 2`), D0 is bit 0. Empty without a logic block.
     pub logic: &'a [u8],
-    /// What the unit takes off its samples, `taken::Taken` reads it. Empty: older firmware, nothing done.
-    pub taken: &'a [u8],
 }
 
 impl<'a> Frame<'a> {
@@ -345,8 +342,7 @@ impl Decoder {
             let fr = &self.buf[s..s + fb];
             let (codes, flags) = if n > 0 { (&fr[co..co + 2 * n], &fr[fo..fo + n]) } else { (&fr[0..0], &fr[0..0]) };
             let logic = if n > 0 { &fr[fo + n..fo + n + ln] } else { &fr[0..0] };
-            let taken = if n > 0 { fr.get(HDR_MOVE..h.hdr_bytes as usize).filter(|_| h.flags & F_CORR != 0).unwrap_or(&[]) } else { &fr[0..0] };
-            return Some(Frame { hdr: h, codes, flags, logic, taken });
+            return Some(Frame { hdr: h, codes, flags, logic });
         }
     }
 }

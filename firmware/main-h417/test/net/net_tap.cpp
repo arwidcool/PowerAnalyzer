@@ -912,7 +912,7 @@ int main(int argc, char **argv)
     Net::Id id{{0x02, 0x11, 0x22, 0x33, 0x1a, 0x2b}, "poweranalyzer-1a2b", "PowerAnalyzer 1A2B", kTxt, 5u,
                Services::kServices, Services::kServiceCount};
     Net::begin({txBuf, txSend, ms, rnd, false}, id);
-    Services::begin({view, s_codes, s_flags, ms, us, console, corr, loan, logicOf, nullptr, nullptr, {spRam, spSlots, spStart, spDone}});
+    Services::begin({view, s_codes, s_flags, ms, us, console, corr, loan, logicOf, nullptr, {spRam, spSlots, spStart, spDone}});
     formatImg();
     FatW::init(s_work, CFG_SD_MAX_BLOCKS);
     s_busyUntil = ms();

@@ -150,14 +150,6 @@ StreamCorr::Got CapModel::streamCorr(uint32_t first, uint32_t seq, uint32_t done
     return StreamCorr::fits24(g24) ? g : StreamCorr::Got::No;
 }
 
-#if CFG_DEV_CORR
-StreamCorr::Got CapModel::frameCorr(uint32_t first, uint32_t done, int32_t &corrNa, uint8_t &marks, int32_t &capNf)
-{
-    capNf = StreamCorr::capNf(s_scUv);
-    return s_sc.mean(first, done, corrNa, &marks);
-}
-#endif
-
 int64_t CapModel::currentNaWide(const Acq::Sum (&s)[4], uint32_t uvOut, bool &floor)
 {
     static const uint32_t kDiv[3] = {CFG_SHUNT_200R_NV_PER_UA / 1000u, CFG_SHUNT_2R_NV_PER_UA / 1000u, CFG_SHUNT_20MR_NV_PER_UA};

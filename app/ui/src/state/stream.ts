@@ -204,6 +204,8 @@ function openView() {
   back = view && src === null && ofRate(r, avg) ? backFor(shownSpan) : 0;
   core({ k: 'view', v: id, rate: view && src === null ? r : 0, avg, keep: now.keep && now.keep + LATE, back });
 }
+/** The values changed, the raw samples did not: what is read from them is read again. */
+export function drawAgain() { store.clear(); exact.clear(); waiting.length = 0; openView(); zoomRev.value++; }
 /** New points at the chosen rate from the core. */
 function points(m: Batch) {
   if (!view || view.src !== null || !m.vt || !m.vy || m.v !== view.id) return;

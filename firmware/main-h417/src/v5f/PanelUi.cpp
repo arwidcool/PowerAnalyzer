@@ -15,6 +15,7 @@
 #include "net/FwUpdate.h"
 #include "board/RangeCmp.h"
 #include "board/Relay.h"
+#include "board/Sense.h"
 #include "board/ScpiBoard.h"
 #include "board/Settings.h"
 #include "board/OutputSeq.h"
@@ -694,8 +695,8 @@ bool reading()
         r.i[0] = r.i[1] = r.i[2] = (int64_t)ua * 1000 + nano;
         r.p[0] = r.p[1] = r.p[2] = divSigned((int64_t)mv * r.i[0], 1000u);
     }
-    if (!Relay::k1Closed()) {   /* behind the open relay: not at the posts (owner 12-27). In a discharge the posts' own voltage */
-        const int32_t mv = Relay::dischargeMv();
+    if (!Relay::k1Closed()) {   /* behind the open relay: not at the posts (owner 12-27). In a discharge the posts' own voltage, with remote sense only: without its leads SENSE+ follows OUT+ */
+        const int32_t mv = Sense::on() ? Relay::dischargeMv() : 0;
         r      = {};
         r.v[0] = r.v[1] = r.v[2] = mv > 0 ? (uint32_t)mv * 1000u : 0u;
         v = i = true;

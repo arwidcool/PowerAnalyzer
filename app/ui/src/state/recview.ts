@@ -5,10 +5,12 @@
 // again. Until a read is done the trace is empty, never a stand-in of another rate.
 import { loadEngine } from '@/engine/wasm';
 import { breather } from '@/engine/hist';
+import { alone } from '@/engine/alone';
 import { Avg, ROW } from '@/engine/types';
 import { readBins, type Bins } from '@/engine/live/detail';
 import { AGG } from '@/engine/lab/protocol';
 import { readHead, type Capture, type Tab } from './capture';
+import { capKey } from './lab';
 import { lay, type Drawing } from './lay';
 import { layRaw, rawRev } from './rawzoom';
 import { rowBins } from './rowbins';
@@ -45,7 +47,7 @@ function seriesOf(cap: Capture, rate: number, avg: number): Series | null {
 async function read(cap: Capture, rate: number, avg: number): Promise<Rows> {
   const eng = await loadEngine(), head = (await readHead(cap.source!)).len, rest = breather();
   // Its time 0 is the first frame, as the capture's: the blocks are the same ones.
-  const p = new eng.Processor(rate, avg, 10, Avg.Off), b = new Float64Array(ROW * 4096), out = rateRows(cap);
+  const p = alone(new eng.Processor(rate, avg, 10, Avg.Off)), b = new Float64Array(ROW * 4096), out = rateRows(cap);
   let i = 0;
   const take = () => { for (let k; (k = p.takeLive(b)) > 0;) for (let j = 0; j < k; j++) { const o = j * ROW, t = b[o] / SPS + cap.shift; while (i + 1 < cap.n && cap.t[i + 1] <= t + 1e-9) i++; addPoint(out, i, b, o); } };
   try {
@@ -92,7 +94,7 @@ function layExtremes(tab: Tab, t0: number, t1: number, n: number, w: Drawing, ra
 /** The span's own samples at the pick, read from the raw bytes. False while they are read: nothing is laid. */
 function laySpan(tab: Tab, t0: number, t1: number, n: number, w: Drawing, rate: number, avg: number): boolean {
   const cap = tab.cap, per = SPS / rate, a = t0 * SPS, col = (t1 - t0) * SPS / n;
-  const key = `${tab.id}|${t0}|${t1}|${rate}|${avg}`;
+  const key = `${tab.id}|${capKey(cap)}|${t0}|${t1}|${rate}|${avg}`;
   if (have?.key === key) { lay(have.bins, a, col, n, w); return true; }
   if (asked === key) return false;
   asked = key; clearTimeout(timer);

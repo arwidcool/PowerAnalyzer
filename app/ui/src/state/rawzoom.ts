@@ -22,7 +22,7 @@ const WAIT_MS = 60;
 export function layRaw(tab: Tab, t0: number, t1: number, n: number, w: Drawing) {
   const cap = tab.cap, s = cap.source && cap.rate < SPS ? rawSpan(t0, t1, n, SPS / cap.rate) : null;
   if (!s) return;
-  const key = `${tab.id}|${s.b0}|${s.n}|${s.per}`;
+  const key = `${tab.id}|${capKey(cap)}|${s.b0}|${s.n}|${s.per}`;
   if (have?.cap === cap && have.bins.per <= s.per && have.bins.b0 * have.bins.per <= s.b0 * s.per && (have.bins.b0 + have.bins.n) * have.bins.per >= (s.b0 + s.n) * s.per) { lay(have.bins, t0 * SPS, (t1 - t0) * SPS / n, n, w); return; }
   if (key === asked) return;
   asked = key; clearTimeout(timer); stop();

@@ -92,7 +92,7 @@ before(async () => {
   const kept = new Map();
   globalThis.localStorage = { getItem: k => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, String(v)), removeItem: k => kept.delete(k) };
   globalThis.getComputedStyle = () => ({ getPropertyValue: () => '' }); globalThis.matchMedia = () => ({ matches: false, addEventListener: nothing });
-  globalThis.document = { hidden: false, baseURI: 'file:///', addEventListener: nothing, removeEventListener: nothing, documentElement: { dataset: {}, style: { setProperty: nothing }, setAttribute: nothing }, body: {}, createElement: () => ({ style: {}, getContext: () => null }), fonts: { addEventListener: nothing, ready: Promise.resolve() } };
+  globalThis.document = { hidden: false, baseURI: 'file:///', addEventListener: nothing, removeEventListener: nothing, documentElement: { addEventListener() {}, removeEventListener() {}, dataset: {}, style: { setProperty: nothing }, setAttribute: nothing }, body: {}, createElement: () => ({ style: {}, getContext: () => null }), fonts: { addEventListener: nothing, ready: Promise.resolve() } };
   const link = `import { openCore } from '@/engine/live/client';
     export async function openLink(target) { const { id } = await openCore('bytes', target); return { id, kind: 'demo', where: 'test', kept: false, scpi: async () => '', onStream: () => () => {}, close() {} }; }`;
   server = await createServer({ root, configFile: false, logLevel: 'silent', server: { middlewareMode: true, hmr: false, watch: null }, optimizeDeps: { noDiscovery: true },
