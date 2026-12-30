@@ -33,7 +33,7 @@
 </p>
 
 <p align="center">
-  <a href="https://oshwlab.com/activities/easyeda-spark-2026"><img src="docs/readme/brand/easyeda-spark.png" height="40" alt="EasyEDA Spark 2026"></a>
+  <a href="https://oshwlab.com/arwidvasilev/project_ouufawou"><img src="docs/readme/brand/easyeda-spark.png" height="40" alt="EasyEDA Spark 2026"></a>
   &nbsp;&nbsp;&nbsp;
   <a href="https://easyeda.com"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/brand/easyeda-white.svg"><img src="docs/readme/brand/easyeda-dark.svg" height="34" alt="EasyEDA"></picture></a>
   <br>
