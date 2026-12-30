@@ -1,4 +1,4 @@
 {
- "tag_name": "v0.1.14",
- "body": "- Front panel 0.2.1 reports its real version: the update is no longer offered again\n- Main board 0.1.2\n- App and firmware updated separately\n"
+ "tag_name": "v0.2.0",
+ "body": "The first stable release: web app 0.2.0, main board 0.2.0, front panel 0.3.0.\n\n- One update for everything: the web app, the main board and the front panel\n- New firmware is checked. If it does not start, the old one comes back, on both boards\n- LOW shows 5 nA steps\n- Much smaller current peaks when the voltage or the range changes\n- Logic port: reads and sends UART, SPI and I2C\n- Statistics, totals and analysis reset one by one or all together\n- The main board works and updates without a front panel\n- New manuals: user, programming and two hardware manuals\n\nTo update: open the page of your unit, then Help > Check for updates. Switch the output off first.\n"
 }
