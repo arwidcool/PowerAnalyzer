@@ -397,7 +397,7 @@ DMA uses in one of them needs `alignas(4)`. The files in `SMALL` have their swit
 |---|---|---|---|
 | `s_f`, `s_h`, `s_flag`, SHA-256, state (net/FwUpdate) | DTCM | 1.3 KB | head of FW.PAF, head of the state sector |
 | answer of GET /api/fw | DTCM | 560 B | `CFG_FW_STATUS` |
-| `s_table`, page buffer `s_page` (board/FwBoard) | ITCM, `.itcmdata` | 768 B | CPU only, whole words. `fw try` fills the same buffer |
+| `s_table`, page buffer `s_page` (board/FwBoard) | ITCM, `.itcmdata` | 768 B | CPU only, whole words |
 | `flashOp`, `FwUpdate::task`, waits | ITCM | 0.9 KB | nothing reads the flash during an erase or a page program: the V5F waits here, interrupts on |
 | jobs, status, console | flash (`PA_COLD`) | about 9 KB | |
 | `UpdateScreen::scene`, `updating()` | V3F code (RAM) | 0.8 KB | never `PA_COLD`: drawn while the V5F programs the flash |
