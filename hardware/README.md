@@ -1,6 +1,6 @@
 # Hardware
 
-PowerAnalyzer is two circuit boards in a 3D printed case. Everything to build it is here. The same project is on [OSHWLab](https://oshwlab.com/arwidvasilev/project_vmssunlh).
+PowerAnalyzer is two circuit boards in a 3D printed case. Everything to build it is here. The same project is on [OSHWLab](https://oshwlab.com/arwidvasilev/project_ouufawou).
 
 | Folder | What is in it |
 |---|---|

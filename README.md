@@ -25,7 +25,7 @@
 </p>
 
 <p align="center">
-  <b>Project page: <a href="https://oshwlab.com/arwidvasilev/project_vmssunlh">OSHWLab</a></b> ·
+  <b>Project page: <a href="https://oshwlab.com/arwidvasilev/project_ouufawou">OSHWLab</a></b> ·
   <a href="docs/manuals/PowerAnalyzer-User-Manual.pdf">User manual</a> ·
   <a href="docs/manuals/PowerAnalyzer-Hardware-Manual.pdf">Hardware manual</a> ·
   <a href="docs/manuals/PowerAnalyzer-Programming-Manual.pdf">Programming manual</a> ·
@@ -37,7 +37,7 @@
   &nbsp;&nbsp;&nbsp;
   <a href="https://easyeda.com"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/brand/easyeda-white.svg"><img src="docs/readme/brand/easyeda-dark.svg" height="34" alt="EasyEDA"></picture></a>
   <br>
-  <sub>PowerAnalyzer is my <a href="https://oshwlab.com/arwidvasilev/project_vmssunlh">EasyEDA Spark 2026 project</a>, designed in <a href="https://easyeda.com">EasyEDA Pro</a>.<br>Its circuits run in <a href="https://github.com/arwidcool/BetterSPICE">BetterSPICE</a>, the simulator I wrote for it.</sub>
+  <sub>PowerAnalyzer is my <a href="https://oshwlab.com/arwidvasilev/project_ouufawou">EasyEDA Spark 2026 project</a>, designed in <a href="https://easyeda.com">EasyEDA Pro</a>.<br>Its circuits run in <a href="https://github.com/arwidcool/BetterSPICE">BetterSPICE</a>, the simulator I wrote for it.</sub>
 </p>
 
 <p align="center">
@@ -734,7 +734,7 @@ You need the unit, a mains cable or a USB-C PD charger with 20 or 21 V at 3 A, a
 
 ## Licence
 
-The hardware project on [OSHWLab](https://oshwlab.com/arwidvasilev/project_vmssunlh) is published under the MIT License.
+The hardware project on [OSHWLab](https://oshwlab.com/arwidvasilev/project_ouufawou) is published under the MIT License.
 
 ## How the code is organised
 
@@ -770,6 +770,6 @@ The front panel firmware is in `firmware/front-panel-v203`. Building the app is 
 
 ## OSHWLab
 
-PowerAnalyzer is my project on [OSHWLab](https://oshwlab.com/arwidvasilev/project_vmssunlh) for EasyEDA Spark 2026, designed in [EasyEDA Pro](https://easyeda.com).
+PowerAnalyzer is my project on [OSHWLab](https://oshwlab.com/arwidvasilev/project_ouufawou) for EasyEDA Spark 2026, designed in [EasyEDA Pro](https://easyeda.com).
 
 Arwid
