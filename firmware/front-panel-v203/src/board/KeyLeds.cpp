@@ -33,6 +33,7 @@ Led               s_led[KeyLeds::kCount];
 Led               s_pwr;
 volatile bool     s_dirty, s_ready, s_dark;
 volatile uint8_t  s_bright = CFG_LED_BRIGHT_DEFAULT;
+volatile uint8_t  s_rest   = CFG_LED_GLOW;
 volatile uint8_t  s_pwrBright = CFG_PWR_LED_BRIGHT;   /* POWER LED level after the colour curve; `led plevel` */
 volatile int16_t  s_walk   = -1;   /* LED index lit by `led walk`, -1 = off */
 uint32_t          s_lastMs, s_walkMs;
@@ -282,7 +283,7 @@ void build(uint32_t ms)
             l.mode = KeyLeds::Off;
         } else if (s_show == KeyLeds::Pressed && l.mode == KeyLeds::Off) {
             l     = Led{pressColour(i), KeyLeds::Steady};
-            level = level < CFG_LED_GLOW ? level : CFG_LED_GLOW;
+            level = s_rest;
         } else if (s_show == KeyLeds::All && l.mode == KeyLeds::Off && s_theme.fx != FxNone) {
             l = Led{themeColour(i, ms), KeyLeds::Steady};
         }
@@ -391,6 +392,12 @@ void KeyLeds::setAll(uint32_t rgb, Mode mode)
 void KeyLeds::brightness(uint8_t level)
 {
     s_bright = level;
+    ask(WhyBright);
+}
+
+void KeyLeds::rest(uint8_t level)
+{
+    s_rest = level;
     ask(WhyBright);
 }
 

@@ -100,7 +100,8 @@ The H417's own HELLO is `A5 03 01 01 00 1D 1B`, a panel's `A5 05 81 01 01 00 01 
 
 ## 9. Protocol v2 (12-21)
 
-Frames: `reports/PANEL-H417-BRIEF.md` section 3. THEME 0x09 (id, or 0xFF + fx + two colours + period: 10 bytes), LED_BRIGHT 0x0A,
+Frames: `reports/PANEL-H417-BRIEF.md` section 3. THEME 0x09 (id, or 0xFF + fx + two colours + period: 10 bytes), LED_BRIGHT 0x0A (a pressed key 0 to 255; from main 0.2.1 and
+panel 0.3.1 a second byte: the keys at rest 0 to 255. Without it they glow at 5 %),
 BUZZER 0x0B, SOUND 0x0C, FAN 0x0D to the panel; STATUS 0x86 from it after every PONG.
 
 - Settings record: EEPROM 0x900 and 0x940, 16 B + 16 B header, own magic "PST1" (`CFG_PSET_*`). The user settings

@@ -441,6 +441,7 @@ PA_COLD void resetAll()
     display(0xFFu, 0u);
     backlight(CFG_PANEL_BL_DEF);
     PanelLink::setLedBright(CFG_PANEL_BRIGHT_DEF);
+    PanelLink::setLedRest(CFG_PANEL_REST_DEF);
     PanelLink::setVolume(to255(CFG_UI_DEF_VOL));
     PanelLink::setFan(CFG_PANEL_FAN_AUTO);
     PanelLink::setTheme(0u);
@@ -587,6 +588,7 @@ PA_COLD void run(uint8_t op, uint32_t a)
     case kKeepSweep: keep(kSwpRec); break;
     case kBacklight: backlight(a); break;
     case kKeyLights: PanelLink::setLedBright(to255(a)); break;
+    case kKeyRest:   PanelLink::setLedRest((uint8_t)a); break;
     case kVolume:    PanelLink::setVolume(to255(a)); break;
     case kAverage:   display(kBitAvg, (uint8_t)(a < 5u ? a : 0u)); break;
     case kIntro:     display(kBitIntroOff, a != 0u ? 0u : kBitIntroOff); break;
@@ -924,6 +926,7 @@ PA_COLD_SEC void state()
     s.limitMs   = LimitMode::get().ms;
     s.backlight = PanelLink::backlight();
     s.keyLights = from255(l.bright);
+    s.keyRest   = l.rest;
     s.volume    = from255(l.volume);
     s.fan       = l.fan;
     s.keyTheme  = l.theme;

@@ -34,6 +34,7 @@ enum Op : uint8_t {
     /* no Par of their own */
     kPulseDelay, kPulseWidth, kSendPulse, kReboot, kFactory,
     kBattPick,                      /* the battery of SharedUi::pick; 1: start it too, output on */
+    kKeyRest,                       /* the light of a key that is not pressed, % */
 };
 
 /* State::flags */
@@ -71,7 +72,7 @@ struct Set {
     uint8_t  sense, discharge, guard;
     uint16_t limitMs;               /* Turn off: at the limit this long */
     uint8_t  atLimit;               /* 0 hold current, 1 fold back, 2 turn off */
-    uint8_t  backlight, keyLights, volume;   /* % */
+    uint8_t  backlight, keyLights, keyRest, volume;   /* %. keyLights: a pressed key, keyRest: the others */
     uint8_t  average;               /* index into 0.1, 0.2, 0.5, 1, 2 s */
     uint8_t  introOff, units;       /* units 1 = mAh, Wh */
     uint8_t  look;                  /* 0 Lab, 1 Focused, 2 Safe */

@@ -50,7 +50,7 @@ constexpr uint16_t kOkTint = tint(0x22, 0xC5, 0x5E, 10u), kAccTint = tint(0xFF, 
 enum Fld : uint8_t {
     fV = 0, fI, fOvp, fLdo, fSwv, fSwt, fSoc,
     fOcp, fOcpDel, fDisT, fVmax, fImax, fLowLim, fMidLim, fPdly, fPwid, fBcap, fBres, fBcut, fBcells, kNums,         /* typed numbers */
-    fRange = kNums, fSense, fDis, fGuard, fBl, fKl, fSnd, fAvg, fIntro, fFan, fUnits, fLook, fTheme, fSrc, fEdge, fPre, fSwk, fHide,
+    fRange = kNums, fSense, fDis, fGuard, fBl, fKl, fKr, fSnd, fAvg, fIntro, fFan, fUnits, fLook, fTheme, fSrc, fEdge, fPre, fSwk, fHide,
     fBchem,                      /* the battery's type, from the card's list */
     fAtl, fLms,                  /* at the limit, and the delay that goes with Turn off */
     fRel, fChg, fDisR,           /* output relay, charge first, discharge relay */
@@ -134,9 +134,9 @@ PA_COLD_DATA constexpr char    kMeasT[] = "Range\0LOW up to\0MID up to\0Switch t
 PA_COLD_DATA const uint8_t kMeasF[] = {fRange, fLowLim, fMidLim, fSwT, fAvg, fHide, fZero, fAzero};
 PA_COLD_DATA constexpr char    kDispT[] = "Theme\0Charge and energy";
 PA_COLD_DATA const uint8_t kDispF[] = {fLook, fUnits};
-PA_COLD_DATA constexpr char    kPanelT[] = "Brightness\0Key lights\0Sound\0Startup intro\0Fan\0Key theme\0Logic port\0Trigger port\0Pulse delay\0"
+PA_COLD_DATA constexpr char    kPanelT[] = "Brightness\0Keys pressed\0Keys at rest\0Sound\0Startup intro\0Fan\0Key theme\0Logic port\0Trigger port\0Pulse delay\0"
     "Pulse width\0Send pulse";
-PA_COLD_DATA const uint8_t kPanelF[] = {fBl, fKl, fSnd, fIntro, fFan, fTheme, fLogic, fTport, fPdly, fPwid, fPulse};
+PA_COLD_DATA const uint8_t kPanelF[] = {fBl, fKl, fKr, fSnd, fIntro, fFan, fTheme, fLogic, fTport, fPdly, fPwid, fPulse};
 PA_COLD_DATA constexpr char    kNetT[] = "Connected\0USB IP\0Ethernet IP\0Ethernet\0Address\0Mask\0Name\0SCPI\0HiSLIP\0Samples\0Console";
 PA_COLD_DATA const uint8_t kNetF[] = {fUse, fUsbIp, fIp, fLink, fDhcp, fMask, fLanName, fScpi, fHislip, fSamples, fConsole};
 PA_COLD_DATA constexpr char    kUnitT[] = "Serial\0Firmware\0Clock\0Input\0Restart unit\0Factory reset";
@@ -185,7 +185,7 @@ struct Opt {
     uint8_t     n;       /* 0: a percentage */
 };
 #define OPT(a) {a, count(a)}
-PA_COLD_DATA const Opt kOpt[] = {OPT(kRangeN), OPT(kSenseN), OPT(kOnOff), OPT(kOnOff), {nullptr, 0}, {nullptr, 0}, {nullptr, 0}, OPT(kAvgN), OPT(kOnOff),
+PA_COLD_DATA const Opt kOpt[] = {OPT(kRangeN), OPT(kSenseN), OPT(kOnOff), OPT(kOnOff), {nullptr, 0}, {nullptr, 0}, {nullptr, 0}, {nullptr, 0}, OPT(kAvgN), OPT(kOnOff),
                     OPT(kFanN), OPT(kUnitN), OPT(kLookN), OPT(kThemeN), OPT(kSrcN), OPT(kEdgeN), {nullptr, 0}, OPT(kStepN), OPT(kHideN),
                     {nullptr, 1u}, OPT(kAtlN), {nullptr, kLmsN}, OPT(kRelN), OPT(kOnOff), OPT(kDisN), OPT(kOnOff), OPT(kTportN), OPT(kDhcpN), OPT(kOnOff), OPT(kSpeedN), OPT(kEmptyN)};
 #undef OPT
@@ -402,7 +402,7 @@ PA_COLD_DATA const List kLists[] = {LIST(kAvgV), LIST(kFanV), LIST(kHideV), LIST
 PA_COLD_DATA const Plain kPlain_[] = {
     SET(fV, kSetMv, mv, hSame), SET(fI, kSetUa, ua, hSame), SET(fOvp, kSetOvpMv, ovpMv, hSame), SET(fLdo, kSetLdoMw, ldoMw, hSame),
     SET(fRange, kRange, range, hSame), SET(fSense, kSense, sense, hSame), SET(fDis, kDischarge, discharge, hSame),
-    SET(fGuard, kGuard, guard, hSame), SET(fBl, kBacklight, backlight, hSame), SET(fKl, kKeyLights, keyLights, hSame),
+    SET(fGuard, kGuard, guard, hSame), SET(fBl, kBacklight, backlight, hSame), SET(fKl, kKeyLights, keyLights, hSame), SET(fKr, kKeyRest, keyRest, hSame),
     SET(fSnd, kVolume, volume, hSame), SET(fAtl, kAtLimit, atLimit, hSame), SET(fUnits, kUnits, units, hSame), SET(fLook, kLook, look, hSame),
     SET(fTheme, kKeyTheme, keyTheme, hSame), SET(fSrc, kTrigSrc, trigSrc, hSame), SET(fEdge, kTrigEdge, trigFall, hSame),
     SET(fPre, kTrigPre, trigPre, hSame), SET(fOcp, kOverCurr, overMa, hAmp), SET(fOcpDel, kOverDelay, overUs, hSame),
@@ -893,7 +893,8 @@ PA_COLD void turn(int d)
         }
         s_ed.val = clampI(s_ed.val + d * p, n.min, top);
     } else if (s_ed.k == Ed::Pct) {
-        const int32_t x = clampI(s_ed.val + d * 5, s_ed.f == fBl ? (int)CFG_UI_BL_MIN : 0, 100);
+        const int     by = s_ed.f == fKr && s_ed.val + (d > 0) <= 10 ? 1 : 5;   /* dim light: the eye sees 1 % */
+        const int32_t x  = clampI(s_ed.val + d * by, s_ed.f == fBl ? (int)CFG_UI_BL_MIN : 0, 100);
         if (x != s_ed.val) {
             s_ed.val = x;
             put(s_ed.f, x);
@@ -3580,10 +3581,10 @@ PA_COLD_SEC void setupRows(uint8_t p, int y0, int vis)
             richR(right, y + 5, v, z32, tripped ? kDanger : c);
         }
         if (isPct(f) && p == pPanel) {
-            const int x = 7 * get(f) / 5;
-            fill(136, y + 16, 140, 9, kRule);
-            fill(136, y + 16, x, 9, focused() ? kMuted : kAccent);
-            card(132 + x, y + 11, 8, 19, kText, kText);
+            const int x = 6 * get(f) / 5;
+            fill(158, y + 16, 120, 9, kRule);
+            fill(158, y + 16, x, 9, focused() ? kMuted : kAccent);
+            card(154 + x, y + 11, 8, 19, kText, kText);
         }
     }
     scroll(n, vis, top, p >= pBatt ? y0 : 28);

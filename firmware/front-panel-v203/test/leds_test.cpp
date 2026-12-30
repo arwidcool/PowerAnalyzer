@@ -367,6 +367,8 @@ int main()
     {
         KeyLeds::show(KeyLeds::Pressed); runMs(20u); g_c.quiet(g_t); const uint32_t glow = g_c.held[0]; check(g_c.even() && glow != 0u && (glow >> 8 & 0xFFu) * 2u < (orange >> 8 & 0xFFu), "nothing pressed: all glow, under half of pressed");
         rx(frame(10u, {128u})); runMs(40u); g_c.quiet(g_t); check(g_c.even() && g_c.held[0] == glow, "brightness 50 %: the same glow");
+        rx(frame(10u, {128u, 0u})); runMs(40u); g_c.quiet(g_t); check(g_c.lit() == 0u, "rest 0 %: all dark"); soft(1u << 10u); runMs(5u); g_c.quiet(g_t); check(g_c.lit() == 1u << 7u && (g_c.held[7] >> 8 & 0xFFu) >= 126u, "and a pressed key at 50 %"); soft(0u); runMs(300u); rx(kPing);
+        rx(frame(10u, {32u, 77u})); runMs(40u); g_c.quiet(g_t); check(g_c.even() && (g_c.held[0] >> 8 & 0xFFu) >= 75u && (g_c.held[0] >> 8 & 0xFFu) <= 77u, "rest 30 %, more than pressed: as set"); rx(frame(10u, {128u})); runMs(40u); g_c.quiet(g_t); check(g_c.held[0] == glow, "an older main board: the glow of 5 %");
         soft(1u << 10u); runMs(5u); g_c.quiet(g_t); check((g_c.held[7] >> 8 & 0xFFu) >= 126u, "and a pressed key at 50 %"); soft(0u); runMs(300u); rx(kPing); rx(frame(10u, {32u})); runMs(40u); g_c.quiet(g_t);
         const uint32_t led[5] = {7u, 6u, 5u, 4u, 3u}; bool own = true, off = true;
         for (uint32_t c = 0u; c < 5u; c++) {

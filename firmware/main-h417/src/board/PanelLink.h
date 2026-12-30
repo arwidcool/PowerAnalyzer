@@ -37,11 +37,13 @@ void setLed(uint8_t idx, uint8_t mode, uint8_t colour);
 /* Link v2: kept in the EEPROM, sent to the panel now and again on its every HELLO. */
 struct Look {
     uint8_t theme, bright, volume, fan;
+    uint8_t rest;   /* % */
 };
 Look look();                                                                       /* the values in force */
 void setTheme(uint8_t id);                                                         /* 0 to 11 */
 void setThemeCustom(uint8_t fx, uint32_t rgbA, uint32_t rgbB, uint16_t periodMs);  /* 0xRRGGBB, 200 to 60000 ms */
-void setLedBright(uint8_t level);
+void setLedBright(uint8_t level);                                                  /* a pressed key, 0 to 255 */
+void setLedRest(uint8_t percent);                                                  /* the others */
 void setVolume(uint8_t volume);
 void setFan(uint8_t mode);                                                         /* 0 to 100 %, CFG_PANEL_FAN_AUTO */
 void sound(uint8_t kind, uint16_t n, uint16_t ms);   /* 0 tone (n = Hz), 1 jingle (n = number); not saved */

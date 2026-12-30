@@ -71,7 +71,7 @@
 #define CFG_LED_T0H_NS             300u
 #define CFG_LED_T1H_NS             900u
 #define CFG_LED_BRIGHT_DEFAULT      32u   /* 0-255; owner 12-21: 64 too bright */
-#define CFG_LED_GLOW             13u   /* a key at rest, of 255: 5 % of full light, whatever the brightness of a pressed one (owner 12-30) */
+#define CFG_LED_GLOW             13u   /* a key at rest, of 255: 5 % of full light, until the main board sends its setting (owner 12-30) */
 #define CFG_LED_CHAIN_MA           500u   /* key chain current cap (FIRMWARE-LIST item 9) */
 #define CFG_LED_MA_PER_CH           12u   /* one colour channel at full [I] */
 /* A light keeps its colour only until something disturbs it. 12-27 [V]: a run of three rows went dark while keys were pressed and no

@@ -73,7 +73,7 @@ struct PSet {
     uint8_t  fan;       /* 0 to 100 %, CFG_PANEL_FAN_AUTO */
     uint8_t  volSet;    /* 0 = never set here: the panel keeps its own volume */
     uint8_t  bl;        /* screen backlight % + 1; 0 = never set: the panel's own default */
-    uint8_t  pad;
+    uint8_t  rest;      /* light of a key that is not pressed, % + 1; 0 = never set: CFG_PANEL_REST_DEF */
 };
 static_assert(sizeof(PSet) == 16u, "the EEPROM slot holds 16 B + the 16 B header");
 
@@ -621,7 +621,8 @@ PA_COLD bool sendPend()
         }
     } else if (s_pend & WBright) {
         s_pend &= (uint16_t)~WBright;
-        send(TLedBright, &s_set.bright, 1u);
+        const uint8_t b[2] = {s_set.bright, (uint8_t)((PanelLink::look().rest * 255u + 50u) / 100u)};   /* a panel before 0.3.1 takes the first */
+        send(TLedBright, b, 2u);
     } else if (s_pend & WBuzzer) {
         s_pend &= (uint16_t)~WBuzzer;
         send(TBuzzer, &s_set.volume, 1u);
@@ -837,16 +838,12 @@ PA_COLD void cmdPanel(uint8_t argc, char **argv)
             PanelLink::setLed((uint8_t)a, (uint8_t)b, (uint8_t)c);
             return;
         }
-        Debug::printf("  panel led <0-24> <mode 0-4> <colour 0-15>\r\n");
-        return;
     }
     if (argc >= 2u && strcmp(argv[1], "bl") == 0) {
         if (argc == 3u && num(argv[2], 100u, a)) {
             PanelLink::setBacklight((uint8_t)a);
             return;
         }
-        Debug::printf("  panel bl <0-100>\r\n");
-        return;
     }
     if (argc >= 2u && strcmp(argv[1], "rtc") == 0) {
         if (argc == 4u && strcmp(argv[2], "set") == 0 && num(argv[3], 0xFFFFFFFFul, a)) {
@@ -874,26 +871,18 @@ PA_COLD void cmdPanel(uint8_t argc, char **argv)
             PanelLink::setThemeCustom((uint8_t)fx, (uint32_t)ca, (uint32_t)cb, (uint16_t)ms);
             return;
         }
-        Debug::printf("  panel theme <0-%u>\r\n  panel theme custom <fx 0-%u> <rrggbb> <rrggbb> <ms %u-%u>\r\n",
-                      (unsigned)(CFG_PANEL_THEMES - 1u), (unsigned)(CFG_PANEL_FX - 1u), (unsigned)CFG_PANEL_PERIOD_MIN_MS,
-                      (unsigned)CFG_PANEL_PERIOD_MAX_MS);
-        return;
     }
     if (argc >= 2u && strcmp(argv[1], "bright") == 0) {
         if (argc == 3u && num(argv[2], 255u, a)) {
             PanelLink::setLedBright((uint8_t)a);
             return;
         }
-        Debug::printf("  panel bright <0-255>\r\n");
-        return;
     }
     if (argc >= 2u && strcmp(argv[1], "vol") == 0) {
         if (argc == 3u && num(argv[2], 255u, a)) {
             PanelLink::setVolume((uint8_t)a);
             return;
         }
-        Debug::printf("  panel vol <0-255>\r\n");
-        return;
     }
     if (argc >= 2u && strcmp(argv[1], "fan") == 0) {
         if (argc == 3u && strcmp(argv[2], "auto") == 0) {
@@ -904,8 +893,6 @@ PA_COLD void cmdPanel(uint8_t argc, char **argv)
             PanelLink::setFan((uint8_t)a);
             return;
         }
-        Debug::printf("  panel fan <0-100|auto>\r\n");
-        return;
     }
     if (argc >= 2u && strcmp(argv[1], "sound") == 0) {
         if (argc == 5u && strcmp(argv[2], "tone") == 0 && num(argv[3], 65535u, a) && num(argv[4], 65535u, b)) {
@@ -916,8 +903,6 @@ PA_COLD void cmdPanel(uint8_t argc, char **argv)
             PanelLink::sound(1u, (uint16_t)a, 0u);
             return;
         }
-        Debug::printf("  panel sound tone <Hz> <ms>\r\n  panel sound jingle <n>\r\n");
-        return;
     }
     if (argc >= 2u && strcmp(argv[1], "update") == 0) {   
         Debug::printf("  %s\r\n", PanelLink::update() ? "panel update: reading PANEL.BIN" : "update running");
@@ -935,7 +920,7 @@ PA_COLD void cmdPanel(uint8_t argc, char **argv)
         }
         return;
     }
-    if (argc >= 2u) {
+    if (argc >= 2u) {   /* also a known one with wrong values: DATA/PANEL_LINK.md has them */
         Debug::printf("  panel [led|bl|rtc|theme|bright|vol|fan|sound|update|raw]\r\n");
         return;
     }
@@ -953,7 +938,7 @@ PA_COLD void cmdPanel(uint8_t argc, char **argv)
     } else {
         Debug::printf("  theme %u", (unsigned)s_set.theme);
     }
-    Debug::printf("  bright %u  vol ", (unsigned)s_set.bright);
+    Debug::printf("  bright %u  rest %u %%  vol ", (unsigned)s_set.bright, (unsigned)PanelLink::look().rest);
     if (s_set.volSet) {
         Debug::printf("%u", (unsigned)s_set.volume);
     } else {
@@ -1157,7 +1142,10 @@ PA_COLD void goingDown()
 }
 PA_COLD bool saved() { return s_setRec.res == Store::Ok; }
 
-PA_COLD Look look() { return {s_set.theme, s_set.bright, s_set.volume, s_set.fan}; }
+PA_COLD Look look()
+{
+    return {s_set.theme, s_set.bright, s_set.volume, s_set.fan, (uint8_t)(s_set.rest == 0u || s_set.rest > 101u ? CFG_PANEL_REST_DEF : s_set.rest - 1u)};
+}
 
 PA_COLD uint8_t backlight() { return s_blSet ? s_bl : CFG_PANEL_BL_DEF; }
 
@@ -1196,6 +1184,12 @@ PA_COLD void setThemeCustom(uint8_t fx, uint32_t rgbA, uint32_t rgbB, uint16_t p
 PA_COLD void setLedBright(uint8_t level)
 {
     s_set.bright = level;
+    changed(WBright);
+}
+
+PA_COLD void setLedRest(uint8_t percent)
+{
+    s_set.rest = (uint8_t)((percent > 100u ? 100u : percent) + 1u);
     changed(WBright);
 }
 

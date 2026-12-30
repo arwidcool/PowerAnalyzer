@@ -247,6 +247,7 @@ void apply(uint8_t type, const uint8_t *p, uint8_t n)
         case kBright:
             if (n >= 1u) {
                 KeyLeds::brightness(p[0]);
+                KeyLeds::rest(n >= 2u ? p[1] : p[0] < CFG_LED_GLOW ? p[0] : (uint8_t)CFG_LED_GLOW);   /* one byte: a main board before 0.2.1 */
             }
             break;
         case kBuzzer:

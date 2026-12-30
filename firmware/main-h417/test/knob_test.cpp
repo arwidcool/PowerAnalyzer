@@ -87,12 +87,14 @@ static void settingsPages() {
   thing("Measurement: zero, asks", page(pMeas) && to(aRow, 6) && (push(), at().ed == eAsk) && (push(), core.zeros[0] == 1));
   thing("Measurement: auto-zero at start", choice(pMeas, 7, s.startZero));
   thing("Display: theme", choice(pDisp, 0, s.look)); s.look = 0; core.push(); thing("Display: charge and energy", choice(pDisp, 1, s.units));
-  thing("Front panel: brightness", choice(pPanel, 0, s.backlight)); thing("Front panel: key lights", choice(pPanel, 1, s.keyLights)); thing("Front panel: sound", choice(pPanel, 2, s.volume));
-  thing("Front panel: startup intro", choice(pPanel, 3, s.introOff)); thing("Front panel: fan", choice(pPanel, 4, s.fan)); thing("Front panel: key theme", choice(pPanel, 5, s.keyTheme));
-  { const uint32_t was = core.st.flags & kInputsOn; thing("Front panel: logic port", page(pPanel) && to(aRow, 6) && (push(), click(1), push(), (core.st.flags & kInputsOn) != was)); }
-  thing("Front panel: trigger port", choice(pPanel, 7, s.trigPort));
-  thing("Front panel: pulse delay", set(pPanel, 8, s.pulseDelayUs, 20, 2)); thing("Front panel: pulse width", set(pPanel, 9, s.pulseWidthUs, 120, 2));
-  s.trigPort = 2; core.push(); thing("Front panel: send pulse", page(pPanel) && to(aRow, 10) && (push(), core.pulses == 1));
+  thing("Front panel: brightness", choice(pPanel, 0, s.backlight)); thing("Front panel: keys pressed", choice(pPanel, 1, s.keyLights)); thing("Front panel: keys at rest", choice(pPanel, 2, s.keyRest)); thing("Front panel: sound", choice(pPanel, 3, s.volume));
+  s.keyRest = 5; core.push(); thing("Front panel: keys at rest from 5 to 0 %, 1 % a step", page(pPanel) && to(aRow, 2) && (push(), click(-1), s.keyRest == 4) && (click(-1), click(-1), click(-1), click(-1), push(), s.keyRest == 0));
+  thing("Front panel: keys at rest up again, 5 % a step over 10", page(pPanel) && to(aRow, 2) && (push(), [&] { for (int k = 0; k < 12; k++) click(1); }(), push(), s.keyRest == 20));
+  thing("Front panel: startup intro", choice(pPanel, 4, s.introOff)); thing("Front panel: fan", choice(pPanel, 5, s.fan)); thing("Front panel: key theme", choice(pPanel, 6, s.keyTheme));
+  { const uint32_t was = core.st.flags & kInputsOn; thing("Front panel: logic port", page(pPanel) && to(aRow, 7) && (push(), click(1), push(), (core.st.flags & kInputsOn) != was)); }
+  thing("Front panel: trigger port", choice(pPanel, 8, s.trigPort));
+  thing("Front panel: pulse delay", set(pPanel, 9, s.pulseDelayUs, 20, 2)); thing("Front panel: pulse width", set(pPanel, 10, s.pulseWidthUs, 120, 2));
+  s.trigPort = 2; core.push(); thing("Front panel: send pulse", page(pPanel) && to(aRow, 11) && (push(), core.pulses == 1));
   thing("Network: address", choice(pNet, 4, s.dhcp)); thing("Network: ports read", to(aRow, 8));
   thing("System: serial and input read", page(pUnit) && to(aRow, 3));
   thing("System: restart asks first", to(aRow, 4) && (push(), at().ed == eAsk) && (push(), core.reboots == 0) && (push(), click(1), push(), core.reboots == 1));

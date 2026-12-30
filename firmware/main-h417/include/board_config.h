@@ -1022,6 +1022,7 @@
 #define CFG_PANEL_PERIOD_MAX_MS   60000u
 #define CFG_PANEL_BL_DEF             60u   /* % screen backlight, the panel's own default (its CFG_BL_DEFAULT) */
 #define CFG_PANEL_BRIGHT_DEF         32u   /* key LED brightness 0 to 255 */
+#define CFG_PANEL_REST_DEF            5u   /* %: a key that is not pressed (owner 12-30) */
 #define CFG_PANEL_FAN_AUTO         0xFFu   /* FAN mode: the panel follows its NTC; 0 to 100 = fixed % */
 #define CFG_PANEL_NTC_NONE       0x7FFF    /* STATUS ntc_dC: no sensor */
 #define CFG_PSET_ADDR_A          0x0900u   /* panel settings copies, 16 B + 16 B header each (the old settings version 1 slot) */

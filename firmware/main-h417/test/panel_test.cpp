@@ -50,7 +50,7 @@ struct Core {
   int pulses = 0, reboots = 0, facts = 0;
   double run = -1, v0 = 0; std::vector<Step> sw, kept; uint8_t trip = 0; bool dist = false; int curN = 0; uint8_t din = 0x69, usb = 0; bool lan = true;
   void note(const char *s) { strcpy(st.note, s); st.noteSeq++; }
-  void defaults() { st.set = Set{}; Set &s = st.set; s.mv = 3300; s.ua = 500000; s.ovpMv = 16000; s.ldoMw = 5000; s.guard = 1; s.backlight = 60; s.keyLights = 13; s.volume = 40; s.fan = 255; s.trigSrc = 3; s.trigPre = 20; s.limitMs = 100; s.disMs = 10000; s.overMa = 3300; s.overUs = 5000; s.maxMv = 15200; s.maxUa = 3300000; s.startZero = 1; s.dhcp = 1; s.lanLink = 4; s.lowUa = 400; s.midMa = 40; s.swNs = 13000; s.pulseWidthUs = 100; s.mask = 0xFFFFFF00u; s.battCapUah = 1000000; s.battResUohm = 150000; s.battCutMv = 3000; s.battSpeed = 1; }
+  void defaults() { st.set = Set{}; Set &s = st.set; s.mv = 3300; s.ua = 500000; s.ovpMv = 16000; s.ldoMw = 5000; s.guard = 1; s.backlight = 60; s.keyLights = 13; s.keyRest = 5; s.volume = 40; s.fan = 255; s.trigSrc = 3; s.trigPre = 20; s.limitMs = 100; s.disMs = 10000; s.overMa = 3300; s.overUs = 5000; s.maxMv = 15200; s.maxUa = 3300000; s.startZero = 1; s.dhcp = 1; s.lanLink = 4; s.lowUa = 400; s.midMa = 40; s.swNs = 13000; s.pulseWidthUs = 100; s.mask = 0xFFFFFF00u; s.battCapUah = 1000000; s.battResUohm = 150000; s.battCutMv = 3000; s.battSpeed = 1; }
   bool on() const { return st.flags & kOn; }
   void output(bool x) { if (x && trip) { note("Clear the fault first"); return; } st.flags = x ? st.flags | kOn : st.flags & ~kOn; if (!x && run >= 0) { run = -1; } }
   void cmd(uint8_t o, uint32_t a) {
@@ -59,7 +59,7 @@ struct Core {
     switch (op) {
       case kSetMv: s.mv = a; st.batt = kBattOff; break; case kSetUa: s.ua = a; break; case kSetOvpMv: s.ovpMv = a; break; case kSetLdoMw: s.ldoMw = a; break;
       case kRange: s.range = (uint8_t)a; break; case kSense: s.sense = (uint8_t)a; break; case kDischarge: s.discharge = (uint8_t)a; break;
-      case kGuard: s.guard = (uint8_t)a; break; case kBacklight: s.backlight = (uint8_t)a; break; case kKeyLights: s.keyLights = (uint8_t)a; break;
+      case kGuard: s.guard = (uint8_t)a; break; case kBacklight: s.backlight = (uint8_t)a; break; case kKeyLights: s.keyLights = (uint8_t)a; break; case kKeyRest: s.keyRest = (uint8_t)a; break;
       case kVolume: s.volume = (uint8_t)a; break; case kAverage: s.average = (uint8_t)a; break; case kIntro: s.introOff = !a; break;
       case kFan: s.fan = (uint8_t)a; break; case kHide: s.hide = (uint8_t)a; break; case kAtLimit: s.atLimit = (uint8_t)a; break; case kLimitMs: s.limitMs = (uint16_t)a; break; case kUnits: s.units = (uint8_t)a; break; case kLook: s.look = (uint8_t)a; break; case kKeyTheme: s.keyTheme = (uint8_t)a; break;
       case kZero: zeros[a != 0u]++; note("Current zeroed"); break; case kClearTrip: trip = 0; break; case kResetTotals: if (a != 2u) q = 0; if (a != 1u) e = tt = 0; break;
@@ -331,7 +331,7 @@ static void flow() {
   press("SOFT5"); press("SOFT1"); press("+9"); press("+1"); press("PUSH"); press("+1"); press("ENTER"); CHECK(s.range == 1);
   run({"SOFT5", "SOFT5", "+2", "PUSH"}); CHECK(!strcmp(PanelScreen::page(), "front panel")); press("PUSH"); press("-1"); CHECK(core.st.set.backlight == 55); press("SIDE2"); CHECK(core.st.set.backlight == 60);
   for (int i = 0; i < 20; i++) { if (!i) press("PUSH"); press("-1"); } press("ENTER"); CHECK(core.st.set.backlight == CFG_UI_BL_MIN);
-  press("+3"); press("PUSH"); press("+1"); press("ENTER"); CHECK(core.st.set.introOff == 1);
+  press("+4"); press("PUSH"); press("+1"); press("ENTER"); CHECK(core.st.set.introOff == 1);
   press("+2"); press("PUSH"); press("-1"); press("ENTER"); CHECK(core.st.set.keyTheme == 11);
   press("SOFT5"); press("-1"); press("PUSH"); CHECK(!strcmp(PanelScreen::page(), "display")); press("PUSH"); press("+1"); press("ENTER"); CHECK(core.st.set.look == 1);
   press("SOFT5"); press("SIDE1"); CHECK(core.st.set.look == 1); press("SIDE1"); CHECK(core.st.set.look == 0 && core.st.set.introOff == 0);
@@ -493,7 +493,7 @@ static void app() {
 // Every setup page with the longest value of every row, still and open.
 static void longest() {
   run({}, [] { Set &s = core.st.set; s.mv = 15200; s.ua = 3300000; s.ovpMv = 16000; s.disMs = 10000; s.overUs = 1000000; s.battCapUah = 1000000000u; s.battResUohm = 200000000u; s.battCutMv = 15000; s.pulseDelayUs = s.pulseWidthUs = 100000; s.lowUa = 450; s.swNs = 1234500;
-    s.mask = 0xFFFFFFFCu; s.lanLink = 3; s.usbIn = 0; s.atLimit = 2; s.limitMs = 900; s.relay = 2; s.backlight = s.keyLights = s.volume = 100; s.fan = 55; s.keyTheme = 7; s.look = 1; s.hide = 7; core.st.battUah = 999999999; core.st.battSoc = 1000; });
+    s.mask = 0xFFFFFFFCu; s.lanLink = 3; s.usbIn = 0; s.atLimit = 2; s.limitMs = 900; s.relay = 2; s.backlight = s.keyLights = s.keyRest = s.volume = 100; s.fan = 55; s.keyTheme = 7; s.look = 1; s.hide = 7; core.st.battUah = 999999999; core.st.battSoc = 1000; });
   core.st.ip = 0xDFFFFEFEu; core.trip = 0;
   static const std::vector<std::string> kTo[] = {{"SOFT1"}, {"SOFT3"}, {"SOFT5", "+1", "-9", "+1", "PUSH"}, {"SOFT5", "+1", "-9", "+2", "PUSH"}, {"SOFT5", "+1", "-9", "+3", "PUSH"}, {"SOFT5", "+1", "-9", "+4", "PUSH"}, {"SOFT5", "+1", "-9", "+5", "PUSH"}, {"SOFT1", "+12", "PUSH"}};
   int seen = 0; press("SOFT5");
@@ -611,7 +611,7 @@ static void systemRows() {
   run({"SOFT5", "SOFT5", "+1", "-9", "+1", "PUSH"}, [] { core.load = "midneg"; core.st.set.midMa = 50; }); core.load = "r1k"; core.st.set.lowUa = 200; ticks(5);
   n = core.sent; press("PUSH"); press("+1"); press("ENTER"); CHECK(core.sent == n && sees("Too much current for Low"));
   // front panel: logic port, trigger port, pulse
-  run({"SOFT5", "SOFT5", "+1", "-9", "+3", "PUSH", "+6"}); CHECK(page("front panel")); CHECK(sees("Logic port"));
+  run({"SOFT5", "SOFT5", "+1", "-9", "+3", "PUSH", "+7"}); CHECK(page("front panel")); CHECK(sees("Logic port"));
   n = core.sent; press("PUSH"); press("+1"); press("ENTER"); CHECK(went(kInputs, 0, n));
   press("+1"); n = core.sent; press("PUSH"); press("+1"); press("ENTER"); CHECK(went(kTrigPort, 2, n)); CHECK(sees("Out"));
   s->trigPort = 1; core.push(); ticks(1); CHECK(sees("In")); n = core.sent; press("PUSH"); press("ENTER"); CHECK(core.sent == n);   // set by a command: shown, left alone
