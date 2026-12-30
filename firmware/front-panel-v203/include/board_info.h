@@ -14,7 +14,7 @@
 #define FW_VERSION_MAJOR   0
 #define FW_VERSION_MINOR   2
 #ifndef FW_VERSION_PATCH
-#define FW_VERSION_PATCH   14
+#define FW_VERSION_PATCH   15
 #endif
 #define FW_STR_(x)         #x
 #define FW_STR(x)          FW_STR_(x)

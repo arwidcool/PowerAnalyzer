@@ -343,7 +343,7 @@ void feed(uint8_t b, uint32_t ms)
 /* Everything the RX DMA has written since the last call. */
 void drain()
 {
-    const uint32_t w  = CFG_LINK_RX_BUF - Dma::ch(kRx)->CNTR;
+    const uint32_t w  = (CFG_LINK_RX_BUF - Dma::ch(kRx)->CNTR) % CFG_LINK_RX_BUF;   /* CNTR 0, before its reload: position 0. Not reached, the loop below has no end */
     const uint32_t ms = millis();
     while (s_rxPos != w) {
         feed(s_rx[s_rxPos], ms);

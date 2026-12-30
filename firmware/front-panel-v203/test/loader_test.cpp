@@ -117,12 +117,80 @@ static bool update(uint32_t len, int failProg, int endTries)
     return st == BOOT_ST_OK && s_valid && memcmp((void *)(size_t)BOOT_APP_ADDR, img, len) == 0;
 }
 
+/* The link as on the board: the main board's sender (PanelLink updStep, updFrame), every byte through the DMA ring. In `hitPct` % of the
+ * wraps a pass reads CNTR = 0, before the reload (install of 12-30: one block lost, then BUSY). */
+struct LinkRun { int lost, busy, seq, bad; bool ok; uint32_t at; };
+static LinkRun linkRun(uint32_t len, int hitPct, uint32_t shift)
+{
+    static uint32_t img32[0xD000 / 4];
+    uint8_t *img = (uint8_t *)img32;
+    for (uint32_t i = 0; i < len; i++) { img[i] = (uint8_t)rand(); }
+    memset(g_flash, 0x55, sizeof g_flash);
+    s_progs = 0; s_failProg = -1; s_op = Op::None; s_started = false; s_valid = false; s_update = true; s_ck = Ck::Run; s_bootPending = false;
+    DMA_Channel_TypeDef rxc = {}, txc = {};
+    s_dbg.on = false;
+    memset(s_link.ring, 0, sizeof s_link.ring);
+    portOpen(s_link, UART4, &rxc, &txc, 1u, 50000000u, 1000000u);
+    s_link.txOff = false; s_link.in = false; s_link.pos = shift; s_link.outN = 0u; s_link.busy = false;
+    LinkRun r = {};
+    uint32_t w = shift, off = 0u, sendN = 0u, sendAt = 0u, wait = 0u, tries = 0u, ansAt[8], ansN = 0u, opT = 0u;
+    int step = 0;   /* 0 START, 1 DATA, 2 END */
+    uint8_t tx[160], ans[8][16];
+    bool waiting = false;
+    rxc.CNTR = kRing - w;
+    for (uint32_t t = 0u; t < 4000000u; t++) {   /* one byte time, 10 us */
+        if (sendAt == sendN) {
+            if (waiting && t - wait > 3000u) { waiting = false; r.lost++; if (++tries >= 3u) { r.bad = 1; return r; } }
+            if (!waiting) {
+                uint8_t pl[4 + BOOT_DATA_BYTES]; uint32_t n = 0u; uint8_t type = BOOT_T_END;
+                if (step == 0) { le32(pl, len); le32(pl + 4, crcUnit(img32, len / 4u)); n = 8u; type = BOOT_T_START; }
+                if (step == 1) { const uint32_t k = len - off < BOOT_DATA_BYTES ? len - off : BOOT_DATA_BYTES; le32(pl, off); memcpy(pl + 4, img + off, k); n = 4u + k; type = BOOT_T_DATA; }
+                tx[0] = kSof; tx[1] = (uint8_t)(n + 1u); tx[2] = type; memcpy(tx + 3, pl, n);
+                const uint16_t c = crc16(&tx[1], n + 2u); tx[3u + n] = (uint8_t)c; tx[4u + n] = (uint8_t)(c >> 8);
+                sendN = n + 5u; sendAt = 0u; waiting = true; wait = t;
+            }
+        }
+        if (sendAt < sendN) {
+            s_link.ring[w] = tx[sendAt++]; w++;
+            if (w == kRing) { w = 0u; rxc.CNTR = 0u; if (rand() % 100 < hitPct) { rx(s_link, 1u); } }
+            rxc.CNTR = kRing - w;
+        }
+        rx(s_link, 1u);
+        if (s_op != Op::None) {
+            if (++opT > 500u || s_op == Op::EndCrc) { hw(); flashPoll(); opStep(); }
+        } else { opT = 0u; }
+        for (uint32_t i = 0u; i < s_link.outN;) {
+            const uint32_t n = s_link.out[i + 1u] + 4u;
+            if (ansN < 8u) { memcpy(ans[ansN], &s_link.out[i], n < 16u ? n : 16u); ansAt[ansN++] = t + n; }
+            i += n;
+        }
+        s_link.outN = 0u;
+        while (ansN != 0u && ansAt[0] <= t) {
+            const uint8_t type = ans[0][2] & 0x7Fu, st = ans[0][3]; const uint32_t next = u32(&ans[0][4]);
+            memmove(ans[0], ans[1], sizeof ans[0] * 7u); memmove(ansAt, ansAt + 1, sizeof ansAt[0] * 7u); ansN--;
+            if (st == BOOT_ST_BUSY && type == BOOT_T_DATA) { r.busy++; r.at = off; return r; }
+            if (step == 0 && type == BOOT_T_START) { step = 1; waiting = false; tries = 0u; }
+            else if (step == 1 && type == BOOT_T_DATA) { r.seq += st == BOOT_ST_SEQ; off = next; waiting = false; tries = 0u; if (off == len) { step = 2; } }
+            else if (step == 2 && type == BOOT_T_END) { r.ok = st == BOOT_ST_OK && memcmp((void *)(size_t)BOOT_APP_ADDR, img, len) == 0; return r; }
+        }
+    }
+    r.bad = 2;
+    return r;
+}
+
 int main()
 {
     /* the loader reads SysTick at its real address */
     if (!VirtualAlloc((void *)0xE0000000u, 0x10000u, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE)) {
         printf("loader_test: no memory at the SysTick address\n");
         return 1;
+    }
+    const int kPct[] = {0, 1, 5, 100};
+    for (int pct : kPct) {
+        int good = 0, busy = 0, lost = 0, bad = 0; uint32_t at = 0u;
+        for (uint32_t k = 0u; k < 64u; k++) { const LinkRun r = linkRun(50620u, pct, (k * 37u) % kRing); good += r.ok; busy += r.busy; lost += r.lost; bad += r.bad != 0; if (r.busy) { at = r.at; } }
+        printf("  link, CNTR read as 0 in %d %% of the wraps: %d of 64 good, %d stopped with BUSY (last at %u), %d stopped else, %d blocks lost\n", pct, good, busy, at, bad, lost);
+        CHECK(good == 64 && lost == 0, "the ring read twice");
     }
     CHECK(update(4096u, -1, 1), "plain update");
     for (int f = 0; f < 16; f++) {

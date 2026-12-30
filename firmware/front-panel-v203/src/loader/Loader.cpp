@@ -659,7 +659,9 @@ void rx(Port &p, uint32_t now)
     if (!p.on) {
         return;
     }
-    const uint32_t w = kRing - p.rxCh->CNTR;
+    /* CNTR reads 0 between the last byte of the ring and its reload: position 0, not 256. As 256 the whole ring was read a second time: a block lost,
+     * or taken twice and answered BUSY (install of 12-30). */
+    const uint32_t w = (kRing - p.rxCh->CNTR) % kRing;
     for (uint32_t k = 0u; p.pos != w && k < kRing; k++) {
         feed(p, p.ring[p.pos], now);
         p.pos = (p.pos + 1u) % kRing;
@@ -695,7 +697,7 @@ void ports(uint32_t pclk1, uint32_t pclk2)
     pinIn(GPIOB, kDbgRx);
     pinCfg(GPIOA, kDbgTx, kAfPp);
     portOpen(s_dbg, UART4, DMA1_Channel8, DMA1_Channel1, 1u, pclk1, 115200u);   /* RM Table 11-5 */
-    text(s_dbg, "\r\nLOADER 3: ");
+    text(s_dbg, "\r\nLOADER 4: ");
     text(s_dbg, s_request ? "update requested" : "no valid firmware");
     if (s_valid) {
         text(s_dbg, ", firmware valid");
