@@ -230,7 +230,7 @@ PA_COLD void jingleStep(uint32_t now)   /* during the intro */
     if (PanelLink::up()) {
         PanelLink::sound(1u, CFG_INTRO_JINGLE, 0u);
         s_jingle = Jingle::Play;
-        Debug::printf("  intro: jingle %lu ms after its first frame\r\n", (unsigned long)(now - s_introAt));
+        Debug::printf("  intro: jingle %lu ms late\r\n", (unsigned long)(now - s_introAt));
     } else if (now - s_introAt > CFG_INTRO_LATE_MS) {
         s_jingle = Jingle::Off;
         Debug::printf("  intro: no jingle, the front panel link is down\r\n");

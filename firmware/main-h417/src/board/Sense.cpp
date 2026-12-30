@@ -102,7 +102,7 @@ PA_COLD void fall(uint8_t why)
     s_falls++;
     s_why = why;
     Fault::raise(FAULT_SENSE, why, faultRuntimeSeverity(FAULT_SENSE));
-    Debug::print("\r\n  SENSE: local (");
+    Debug::print("\r\n  SENSE off (");
     Debug::print(why == 1u ? "leads off" : why == 2u ? "ADS lost" : "full scale");
     Debug::print(")\r\n");
     s_bad    = true;

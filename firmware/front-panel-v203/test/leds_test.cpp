@@ -408,6 +408,15 @@ int main()
     (void)Power::press(millis()); rx(kHello); (void)ask(1u); g_rtcRuns = false; check(!start(Hal::Reset::PowerOn, 1u, v5) , "clock not running: off so far"); runMs(1000u); check(!Power::on() && !r_bk.DATAR4, "and off for good, mark gone"); g_rtcRuns = true;
     (void)Power::press(millis()); rx(kHello); (void)ask(1u); check(!start(Hal::Reset::PowerOn, 1u, Sense::Input::None) && r_bk.DATAR4, "input not there yet: waits");
     check(start(Hal::Reset::PowerOn, 0u, v5), "the supply bounced: on at the second start");
+    printf("a firmware update: STATE 4 locks every key\n");
+    rx(kHello); rx(kGood); rx(frame(6u, {4u})); runMs(20u); const uint32_t keys0 = g_keyLines;
+    check(Link::programming(), "STATE 4: locked");
+    Power::key(1u, millis()); runMs(3200u); check(Power::on() && g_hold, "POWER pressed while it copies: stays on, also after the 3 s of a press");
+    soft(1u << 11); runMs(80u); soft(0u); runMs(300u); check(g_keyLines == keys0, "a key pressed: nothing sent");
+    runMs(12000u); Power::key(1u, millis()); runMs(3200u); check(Link::programming() && Power::on() && g_hold, "main board silent for 15 s, POWER again: stays on");
+    rx(kHello); check(Link::programming(), "it talks again: still locked until it says so");
+    rx(kGood); check(!Link::programming(), "STATE 1: free"); soft(1u << 11); runMs(80u); soft(0u); runMs(300u); check(g_keyLines > keys0, "a key works again");
+    rx(frame(6u, {4u})); runMs(CFG_LINK_UPDATE_MS + 100u); check(!Link::programming(), "never heard again: free after 60 s"); Power::key(1u, millis()); runMs(3200u); check(!Power::on(), "and POWER switches off");
     printf(g_fail ? "LEDS FAIL %d\n" : "LEDS PASS\n", g_fail);
     return g_fail ? 1 : 0;
 }

@@ -525,6 +525,9 @@ void Matrix::task()
     }
     uint8_t id, kind;
     while (take(id, kind)) {
+        if (Link::programming()) {
+            continue;
+        }
         Link::key(id, kind);
         Debug::line("KEY  ", "%-6s id %2u  %s", name(id), (unsigned)id, kKinds[kind]);
     }

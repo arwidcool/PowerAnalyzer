@@ -81,6 +81,8 @@ void led()
     KeyLeds::Mode      mode = KeyLeds::Steady;
     if (!Sense::running() || in == Sense::Input::None) {
         rgb = 0u;
+    } else if (Link::programming()) {
+        rgb = 0x8000FFu;    /* steady: the light keeps it while this board is in its own loader */
     } else if (in == Sense::Input::Bad) {
         rgb = 0xFF0000u;
     } else if (s_st == St::Off && !(s_deciding && BKP->DATAR4 != 0u)) {
@@ -149,7 +151,7 @@ PA_COLD Ladder::Status Power::verify(char *detail, size_t n)
  * says it is ready, or after CFG_PWR_ACK_MS: a hung H417 needs no long press. */
 void Power::key(uint8_t kind, uint32_t ms)
 {
-    if (kind == Matrix::Down) {
+    if (kind == Matrix::Down && !Link::programming()) {
         press(ms);
     }
 }

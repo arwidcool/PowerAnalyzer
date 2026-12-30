@@ -768,6 +768,12 @@ void updNow()
             u = kUpdNone;
         }
     }
+    static bool s_on;
+    const bool  on = t >= Stage::Copy && t < Stage::Done;
+    if (on != s_on) {
+        s_on = on;
+        PanelLink::swapSoon(on);   /* the POWER light purple and the keys dead from the first moment to the last (owner 12-30) */
+    }
     s_st.upd    = u;
     s_st.updPct = FwUpdate::percent();
 }
@@ -778,7 +784,7 @@ PA_COLD void updDrawn()
     const uint8_t  d = g_mailbox.disp.ram;
     if (d != s_drawn) {
         s_drawn = d;
-        Debug::printf("  update %u %u, drawn %d\r\n", (unsigned)FwUpdate::stage(), (unsigned)FwUpdate::percent(), (int)d - 1);
+        Debug::printf("  upd %u %u, drawn %d\r\n", (unsigned)FwUpdate::stage(), (unsigned)FwUpdate::percent(), (int)d - 1);
     }
 }
 static_assert((uint8_t)FwUpdate::Stage::Failed - (uint8_t)FwUpdate::Stage::Copy == kUpdFailed - kUpdCopy, "same order");

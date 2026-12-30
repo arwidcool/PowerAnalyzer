@@ -1166,9 +1166,9 @@ PA_COLD void factory()
 }
 PA_COLD bool saving() { return s_saveDue; }
 /* STATE 4 once: a firmware swap comes, no frame for some 10 s; the panel keeps the screen lit */
-PA_COLD void swapSoon()
+PA_COLD void swapSoon(bool on)
 {
-    s_state = 4u;
+    s_state = on ? 4u : 1u;
     s_pend |= WState;
 }
 

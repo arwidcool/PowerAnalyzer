@@ -89,6 +89,9 @@ void Encoder::task()
     s_sentMs        = millis();
     const int32_t d = s_acc;
     s_acc           = 0;
+    if (Link::programming()) {
+        return;
+    }
     Link::enc(d);
     Debug::line("ENC  ", "%+ld  (count %u, detents %ld)", (long)d, (unsigned)TIM3->CNT, (long)s_detents);
 }
