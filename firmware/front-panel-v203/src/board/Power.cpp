@@ -82,7 +82,7 @@ void led()
     if (!Sense::running() || in == Sense::Input::None) {
         rgb = 0u;
     } else if (Link::programming()) {
-        rgb = 0x8000FFu;    /* steady: the light keeps it while this board is in its own loader */
+        rgb = 0xE000FFu;    /* purple: 0x80 of red is 17 % light after the colour curve and looked blue (owner 12-30). Steady: the light keeps it while this board is in its own loader */
     } else if (in == Sense::Input::Bad) {
         rgb = 0xFF0000u;
     } else if (s_st == St::Off && !(s_deciding && BKP->DATAR4 != 0u)) {
