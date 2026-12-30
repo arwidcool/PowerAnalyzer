@@ -254,7 +254,8 @@ int main()
         BKP->DATAR3 = BOOT_TRIAL_OK; CHECK(go(wdg) && IWDG->CTLR == 0u && BKP->DATAR3 == BOOT_TRIAL_OK, "good firmware: nothing changes");
         BKP->DATAR3 = 0u;   /* no battery: power cuts never count, a hang does */
         for (int i = 0; i < 20; i++) { CHECK(go(por) && BKP->DATAR3 == (BOOT_TRIAL_ANY | 1u), "power-on %d", i); }
-        CHECK(go(wdg) && go(wdg) && !go(wdg), "hangs after it"); CHECK(go(por), "a power cut: again");
+        CHECK(go(wdg) && go(wdg) && !go(wdg), "hangs after it");
+        BKP->DATAR3 = 0u; CHECK(go(por) && go(por | wdg) && go(por | wdg) && !go(por | wdg), "hangs from the power-on, its flag never cleared"); CHECK(go(por), "a power cut: again");
     }
     s_crcTe = true;
     CHECK(!update(512u, -1, 1), "CRC transfer error taken as good");

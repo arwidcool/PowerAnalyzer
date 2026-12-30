@@ -694,7 +694,8 @@ bool trialStart()
         return true;
     }
     uint32_t n = kind == BOOT_TRIAL_NEW || kind == BOOT_TRIAL_ANY ? v & 0xFFu : 0u;
-    if (kind != BOOT_TRIAL_NEW && ResetRule::cause(RCC->RSTSCKR) != ResetRule::Watchdog) {
+    /* the flag itself, not ResetRule::cause(): firmware that hangs never clears the flags, and the power-on one hides the watchdog's (emulator 12-30) */
+    if (kind != BOOT_TRIAL_NEW && (RCC->RSTSCKR & ResetRule::kIwdg) == 0u) {
         n = 0u;
     }
     if (n >= BOOT_TRIAL_STARTS) {
@@ -868,6 +869,11 @@ void poll()
         lightOff();
     }
     if (s_bootPending && txIdle(s_dbg) && txIdle(s_link)) {
+        /* The unit is on: the flags of firmware that hung go. With the watchdog's among them and the RAM lost in a power cut, the firmware
+         * takes this start for one after a cut and switches the unit off (Pins savedHold(), emulator 12-30). */
+        if (GPIOA->OUTDR & (1u << kPwrHold)) {   /* fw-rules: allow(cpu-gpio) our own output level */
+            RCC->RSTSCKR |= RCC_RMVF;
+        }
         loaderTrap();   /* reset: the loader finds the record and starts the firmware */
     }
     powerKey();
