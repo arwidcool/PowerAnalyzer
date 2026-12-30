@@ -370,7 +370,7 @@ void pump(Port &p)
 
 enum class Op : uint8_t { None, Start, Page, EndPage, EndCrc, Record, Check };
 
-bool     s_request, s_valid, s_started, s_hse, s_update;
+bool     s_request, s_valid, s_started, s_hse, s_update, s_failed;   /* s_failed: whole firmware, but three starts without a good one */
 Op       s_op;
 Port    *s_opPort;
 uint32_t s_total, s_want, s_next, s_lastN, s_lastFrameMs, s_crcGot;
@@ -417,7 +417,7 @@ void handle(Port &p, uint8_t type, const uint8_t *d, uint32_t n)
             uint8_t a[28];
             a[0] = BOOT_ST_OK;
             a[1] = BOOT_LOADER_VER;
-            a[2] = (uint8_t)((s_valid ? 1u : 0u) | (s_started ? 2u : 0u) | (s_hse ? 4u : 0u) | (s_request ? 8u : 0u));
+            a[2] = (uint8_t)((s_valid ? 1u : 0u) | (s_started ? 2u : 0u) | (s_hse ? 4u : 0u) | (s_request ? 8u : 0u) | (s_failed ? 16u : 0u));
             a[3] = 0u;
             le32(&a[4], s_recLen);
             le32(&a[8], s_recCrc);
@@ -590,6 +590,8 @@ void opStep()
             s_valid   = s_flOk && recordSane();
             s_started = false;
             recordCache();
+            s_failed    = false;
+            BKP->DATAR3 = s_valid ? (uint16_t)BOOT_TRIAL_NEW : 0u;
             answer(p, BOOT_T_END, s_valid ? BOOT_ST_OK : BOOT_ST_FLASH, s_crcGot, true);
             return;
         default: return;
@@ -684,6 +686,26 @@ void rx(Port &p, uint32_t now)
     }
 }
 
+/* boot_map.h, Trial. true = start it. The watchdog runs with its reset values, about 0.4 s; the firmware sets its own in its first 10 ms. */
+bool trialStart()
+{
+    const uint32_t v = BKP->DATAR3 & 0xFFFFu, kind = v & 0xFF00u;
+    if (v == BOOT_TRIAL_OK || *reinterpret_cast<const uint32_t *>(BOOT_APP_ADDR + record()->len - 4u) != BOOT_TRIAL_MARK) {
+        return true;
+    }
+    uint32_t n = kind == BOOT_TRIAL_NEW || kind == BOOT_TRIAL_ANY ? v & 0xFFu : 0u;
+    if (kind != BOOT_TRIAL_NEW && ResetRule::cause(RCC->RSTSCKR) != ResetRule::Watchdog) {
+        n = 0u;
+    }
+    if (n >= BOOT_TRIAL_STARTS) {
+        return false;
+    }
+    PWR->CTLR |= PWR_CTLR_DBP;
+    BKP->DATAR3 = (uint16_t)((kind == BOOT_TRIAL_NEW ? BOOT_TRIAL_NEW : BOOT_TRIAL_ANY) | (n + 1u));
+    IWDG->CTLR  = 0xCCCCu;
+    return true;
+}
+
 enum class Ck : uint8_t { Hse, Pll, Run };
 Ck       s_ck;
 uint32_t s_ckT0;
@@ -697,8 +719,8 @@ void ports(uint32_t pclk1, uint32_t pclk2)
     pinIn(GPIOB, kDbgRx);
     pinCfg(GPIOA, kDbgTx, kAfPp);
     portOpen(s_dbg, UART4, DMA1_Channel8, DMA1_Channel1, 1u, pclk1, 115200u);   /* RM Table 11-5 */
-    text(s_dbg, "\r\nLOADER 4: ");
-    text(s_dbg, s_request ? "update requested" : "no valid firmware");
+    text(s_dbg, "\r\nLOADER 5: ");
+    text(s_dbg, s_failed ? "firmware did not start" : s_request ? "update requested" : "no valid firmware");
     if (s_valid) {
         text(s_dbg, ", firmware valid");
     }
@@ -818,7 +840,11 @@ void poll()
         s_op    = Op::None;
         s_valid = !crcErr() && CRC->DATAR == record()->crc;
         if (s_valid && !s_request) {
-            startApp();
+            if (trialStart()) {
+                startApp();
+            }
+            s_failed = true;
+            s_valid  = false;   /* POWER works here then, and nothing starts it again but new firmware or a power cut */
         }
         enterUpdate();
         return;

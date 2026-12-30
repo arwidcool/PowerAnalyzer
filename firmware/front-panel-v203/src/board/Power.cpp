@@ -9,6 +9,7 @@
 #include "board/Pins.h"
 #include "board/Rtc.h"
 #include "board/Sense.h"
+#include "boot_map.h"
 #include "board_config.h"
 #include "pa_age.h"
 #include "pa_cold.h"
@@ -131,6 +132,22 @@ void decide()
 
 }  // namespace
 
+/* boot_map.h, Trial: the H417 says STATE 1 once it has found this firmware good. */
+static void trial()
+{
+    const uint32_t v = BKP->DATAR3 & 0xFFFFu;
+    if ((v & 0xFC00u) != 0xC000u) {
+        return;
+    }
+    if (s_host == Power::Host::Good) {
+        BKP->DATAR3 = (uint16_t)BOOT_TRIAL_OK;
+        Debug::line("FW   ", "good, trial over");
+    } else if ((v & 0xFF00u) == BOOT_TRIAL_NEW && s_st == St::On && !Link::up() && msSince(s_beginMs) >= BOOT_TRIAL_LINK_MS) {
+        Debug::line("FW   ", "no word from the H417: back to the loader");
+        Hal::rebootToLoader();
+    }
+}
+
 PA_COLD Ladder::Status Power::begin()
 {
     s_beginMs  = millis();
@@ -220,6 +237,7 @@ void Power::task()
     if (s_st == St::Going && msSince(s_goAt) >= CFG_PWR_ACK_MS) {
         switchOff();
     }
+    trial();
     led();
 }
 

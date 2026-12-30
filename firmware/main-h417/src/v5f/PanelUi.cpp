@@ -762,6 +762,9 @@ void updNow()
     uint8_t     u = kUpdNone;
     if (t >= Stage::Copy) {
         u = (uint8_t)((uint8_t)t - (uint8_t)Stage::Copy + kUpdCopy);
+        if ((u == kUpdRestart || u == kUpdTrial) && FwUpdate::now().what[0] == 'p') {
+            u = (uint8_t)(u - kUpdRestart + kUpdPanelRestart);
+        }
         if (t < Stage::Done) {
             s_endAt = millis();
         } else if (millis() - s_endAt >= CFG_FW_END_MS) {

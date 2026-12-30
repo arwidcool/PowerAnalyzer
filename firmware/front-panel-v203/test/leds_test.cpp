@@ -168,7 +168,7 @@ void digitalWrite(uint8_t, uint8_t) {}
 bool g_pwrKey;
 int  digitalRead(uint8_t p) { return p == PA0 ? g_pwrKey : 1; }
 void pinAlternate(uint8_t, bool) {}
-namespace Hal { uint32_t irqDisable() { return 0u; } void irqRestore(uint32_t) {} void rebootToLoader() {} }
+namespace Hal { uint32_t irqDisable() { return 0u; } void irqRestore(uint32_t) {} int g_toLoader; void rebootToLoader() { g_toLoader++; } }
 bool g_print; uint32_t g_keyLines;
 namespace Debug {
 void printf(const char *f, ...) { if (g_print) { va_list a; va_start(a, f); vprintf(f, a); va_end(a); } }
@@ -420,6 +420,14 @@ int main()
     rx(kHello); check(Link::programming(), "it talks again: still locked until it says so");
     rx(kGood); check(!Link::programming(), "STATE 1: free"); soft(1u << 11); runMs(80u); soft(0u); runMs(300u); check(g_keyLines > keys0, "a key works again");
     rx(frame(6u, {4u})); runMs(CFG_LINK_UPDATE_MS + 100u); check(!Link::programming(), "never heard again: free after 60 s"); Power::key(1u, millis()); runMs(3200u); check(!Power::on(), "and POWER switches off");
+    printf("new firmware on trial\n");
+    r_bk.DATAR3 = 0xC101u; (void)start(Hal::Reset::Software, 0u, v5); if (!Power::on()) { (void)Power::press(millis()); }
+    rx(kHello); rx(frame(6u, {4u})); runMs(900u); rx(kPing); runMs(20u); check(r_bk.DATAR3 == 0xC101u && !Hal::g_toLoader, "STATE 4, the H417 looks: still on trial");
+    rx(kGood); runMs(20u); check(r_bk.DATAR3 == 0x600Du && !Hal::g_toLoader, "STATE 1: good");
+    runMs(9000u); check(!Hal::g_toLoader, "H417 gone later: stays");
+    r_bk.DATAR3 = 0xC201u; Power::begin(); runMs(9000u); check(!Hal::g_toLoader, "register was lost, no H417: stays");
+    r_bk.DATAR3 = 0xC101u; Power::begin(); runMs(3500u); check(!Hal::g_toLoader, "no word for 3.5 s: waits"); runMs(700u); check(Hal::g_toLoader > 0, "for 4 s: back to the loader by itself");
+    r_bk.DATAR3 = 0u;
     printf(g_fail ? "LEDS FAIL %d\n" : "LEDS PASS\n", g_fail);
     return g_fail ? 1 : 0;
 }

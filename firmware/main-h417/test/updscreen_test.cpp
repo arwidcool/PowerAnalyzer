@@ -19,8 +19,8 @@ int main(int argc, char **argv)
     const size_t n = f ? fread(al.data(), 1, al.size() * 4, f) : 0;
     if (FontPack::load((const uint8_t *)al.data(), (uint32_t)n) != FontPack::Status::Ok) { printf("no fonts\n"); return 1; }
     static uint16_t fb[480 * 320];
-    static const char *const kName[] = {"", "copy", "restart", "trial", "panel", "done", "failed"};
-    for (uint8_t u = UiShare::kUpdCopy; u <= UiShare::kUpdFailed; u++) {
+    static const char *const kName[] = {"", "copy", "restart", "trial", "panel", "done", "failed", "panel-restart", "panel-trial"};
+    for (uint8_t u = UiShare::kUpdCopy; u <= UiShare::kUpdPanelTrial; u++) {
         const UpdateScreen::Now now = {u, (uint8_t)(u == UiShare::kUpdRestart ? 100 : u == UiShare::kUpdTrial ? 7 : 43)};
         Gfx g;
         g.begin(fb, 480, 320);
@@ -29,6 +29,6 @@ int main(int argc, char **argv)
         for (uint16_t c : fb) { rgb.push_back((uint8_t)((c >> 11) * 255 / 31)); rgb.push_back((uint8_t)((c >> 5 & 63) * 255 / 63)); rgb.push_back((uint8_t)((c & 31) * 255 / 31)); }
         if (!png_write_rgb((std::string(argv[2]) + "/upd-" + kName[u] + ".png").c_str(), 480, 320, rgb.data())) return 1;
     }
-    printf("6 screens\n");
+    printf("8 screens\n");
     return 0;
 }

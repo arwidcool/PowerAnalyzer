@@ -34,6 +34,8 @@ const FULL_MS = 250;
 const INSTALLING = 'Installing, see the unit';
 const STEP: Record<Stage, string> = { idle: '', check: 'Checking', ready: 'Checking', copy: 'Copying', restart: 'Restarting', trial: 'Checking the new firmware', panel: 'Updating the front panel', done: '', failed: '' };
 
+const PANEL_STEP: Partial<Record<Stage, string>> = { copy: 'Front panel: copying', panel: 'Front panel: copying', restart: 'Front panel: restarting', trial: 'Front panel: checking' };
+
 /** The next step. The one before is through: its bar is seen full first. */
 async function step(name: string, pct: number | null, wait: (ms: number) => Promise<unknown>): Promise<void> {
   const r = fwRun.peek();
@@ -60,12 +62,12 @@ export async function follow(w: Way, want: string, wait: (ms: number) => Promise
       if (now() - seen > LOST_MS) return fail('The unit does not answer. See its display.');
     } else {
       seen = now(); away = false;
-      if (s.stage === 'failed') return fail(s.err || 'Update failed.');
+      if (s.stage === 'failed') return fail(s.what === 'panel' && s.err && !s.err.startsWith('Front panel') ? `Front panel: ${s.err}` : s.err || 'Update failed.');
       if (s.stage === 'done' || (s.stage === 'idle' && fwRun.peek().step !== '')) {
         if (want && s.fw !== want) return fail(s.stage === 'idle' ? `The unit restarted before the end. It runs ${s.fw}. Try again.` : `The unit runs ${s.fw}, not ${want}.`);
         return void set({ busy: false, step: '', pct: null, done: s.what === 'panel' && !want ? `Front panel updated.` : s.what === 'loader' ? `Loader ${s.loader} runs.` : `Firmware ${s.fw} runs.` });
       }
-      await step(s.stage === 'restart' ? INSTALLING : STEP[s.stage], s.stage === 'restart' ? null : s.pct, wait);
+      await step(s.what === 'panel' ? PANEL_STEP[s.stage] ?? STEP[s.stage] : s.stage === 'restart' ? INSTALLING : STEP[s.stage], s.stage === 'restart' ? null : s.pct, wait);
     }
     await wait(POLL_MS);
   }

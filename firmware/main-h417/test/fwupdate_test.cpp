@@ -102,18 +102,26 @@ static bool g_still = true;   // the display core is out of the flash
 static bool still() { return g_still; }
 static bool settled() { return true; }
 static void restart(uint32_t r) { g_restart = r; }
+static int      g_starts;       // times the panel got a file
+static Bytes    g_badFw;        // firmware the panel does not start
+static bool     g_dead;         // it answers nothing at all
+static Bytes    g_runs;         // what the panel runs in the end, empty = nothing
 static bool panelStart()
 {
     if (g_panelBusy) return false;
+    g_starts++;
     g_panelGot = g_card[CFG_PANEL_FILE_NAME];
     g_panel = 50;
     return true;
 }
 static uint8_t panelState(const char *&why, uint8_t &pct)
 {
-    if (g_panel > 0) { g_panel--; pct = (uint8_t)(100 - 2 * g_panel); return 0; }
+    if (g_panel > 0) { g_panel--; pct = (uint8_t)(100 - 2 * g_panel); return g_panel > 20 ? FwUpdate::kPanelCopy : g_panel > 10 ? FwUpdate::kPanelRestart : FwUpdate::kPanelTrial; }
     why = "no answer";
-    return g_panelEnd;
+    if (g_dead || g_panelEnd != 1) { if (g_panelEnd != FwUpdate::kPanelUntouched) g_runs.clear(); return g_panelEnd != 1 ? g_panelEnd : FwUpdate::kPanelFailed; }
+    if (g_panelGot == g_badFw) { g_runs.clear(); return FwUpdate::kPanelFailed; }
+    g_runs = g_panelGot;
+    return FwUpdate::kPanelDone;
 }
 static void panelVersion(char o[8]) { strcpy(o, "0.1"); }
 static uint32_t ms() { return g_ms; }
@@ -347,13 +355,42 @@ static void panel()
     for (int k = 0; k < 200; k++) {
         fresh(); CHECK(ready() && FwUpdate::start(2) == nullptr, "start");
         for (int i = rand() % all; i > 0; i--) { FwUpdate::task(); g_ms++; }
-        const bool flag = g_card.count(kFlag) && g_card[kFlag].size() == sizeof(FwFile::Part) + 4;
+        const bool flag = g_card.count(kFlag) && g_card[kFlag].size() == sizeof(FwFile::Part) + 8;
+        if (g_card.count(kFlag) && !flag) continue;   // cut in the flag itself: below
         g_panelGot.clear(); g_panel = 0;
         boot(); run();
         CHECK(FwUpdate::stage() == (flag ? Stage::Done : Stage::Idle) && !g_card.count(kFlag) && g_panelGot.empty() == !flag, "cut: %s, stage %d", err().c_str(), (int)FwUpdate::stage());
         on += flag;
     }
     printf("  200 cuts: %d went on by themselves, the others had not begun\n", on);
+    // as the main board: bad firmware, and the one before comes back
+    const FwFile::Part *np = part(g_paf, FwFile::kPanel);
+    const Bytes nu(&g_paf[np->off], &g_paf[np->off] + np->bytes); Bytes old(41236); for (auto &x : old) x = (uint8_t)rand();
+    const char *kBack = "New firmware did not start. The old one is back.";
+    const auto set = [&](bool bad, bool kept) { fresh(); g_badFw = bad ? nu : Bytes{1}; g_dead = false; g_starts = 0; g_runs = old; g_card.erase("PANELOLDBIN"); if (kept) g_card[CFG_PANEL_FILE_NAME] = old; CHECK(ready() && FwUpdate::start(2) == nullptr, "start"); };
+    set(false, true); int seen = 0;
+    while (FwUpdate::busy()) { FwUpdate::task(); g_ms++; if (!strcmp(FwUpdate::now().what, "panel")) seen |= 1 << (int)FwUpdate::stage(); }
+    CHECK((seen & (1 << (int)Stage::Panel | 1 << (int)Stage::Restart | 1 << (int)Stage::Trial)) == (1 << (int)Stage::Panel | 1 << (int)Stage::Restart | 1 << (int)Stage::Trial), "steps shown %x", seen);
+    CHECK(FwUpdate::stage() == Stage::Done && g_runs == nu && g_card["PANELOLDBIN"] == old && g_starts == 1 && !g_card.count(kFlag), "good: %s", err().c_str());
+    set(true, true); const int allBad = run();
+    CHECK(FwUpdate::stage() == Stage::Failed && err() == kBack && g_runs == old && g_card[CFG_PANEL_FILE_NAME] == old && g_starts == 2 && !g_card.count(kFlag), "bad: %s", err().c_str());
+    set(true, false); run(); CHECK(FwUpdate::stage() == Stage::Failed && err() == "Front panel: no answer" && g_starts == 1 && !g_card.count(kFlag), "bad, nothing kept: %s", err().c_str());
+    set(true, true); g_dead = true; run(); CHECK(FwUpdate::stage() == Stage::Failed && g_card.count(kFlag) && g_card["PANELOLDBIN"] == old, "the panel says nothing: %s", err().c_str());
+    g_dead = false; boot(); run(); CHECK(FwUpdate::stage() == Stage::Failed && err() == kBack && g_runs == old && !g_card.count(kFlag), "the next start puts it back: %s", err().c_str());
+    set(true, true); g_panelEnd = FwUpdate::kPanelUntouched; run(); CHECK(FwUpdate::stage() == Stage::Failed && g_runs == old && g_starts == 1, "not begun: nothing goes back");
+    for (int k = 0; k < 400; k++) {   // power cuts at any pass, bad and good firmware: never a panel without firmware in the end
+        const bool bad = k & 1; set(bad, true);
+        for (int i = rand() % allBad; i > 0; i--) { FwUpdate::task(); g_ms++; }
+        const bool half = g_card.count(kFlag) && g_card[kFlag].empty(), flag = g_card.count(kFlag) && !half, touched = g_starts != 0;
+        g_panel = 0; g_panelGot.clear(); if (touched && g_card.count(kFlag)) g_runs.clear();
+        boot(); run();
+        CHECK(g_runs == (bad || half ? old : flag || touched ? nu : old), "cut %d: runs %zu B, %s, flag %d touched %d", k, g_runs.size(), err().c_str(), flag, touched);
+        CHECK(!g_card.count(kFlag) || !flag, "cut %d: flag left", k);
+    }
+    Bytes shortFlag; fresh(); g_badFw = Bytes{1}; g_runs = old; g_starts = 0; g_card[CFG_PANEL_FILE_NAME] = old;
+    CHECK(ready() && FwUpdate::start(2) == nullptr, "start"); while (!g_card.count(kFlag) || g_card[kFlag].size() < 12) { FwUpdate::task(); g_ms++; }
+    g_card[kFlag].resize(sizeof(FwFile::Part) + 4); boot(); run(); CHECK(FwUpdate::stage() == Stage::Done && g_runs == nu, "a flag of 0.1.102: %s", err().c_str());
+    printf("  new front panel firmware: good, bad, dead, 400 cuts: the panel always has one that runs\n");
 }
 
 static void loader()

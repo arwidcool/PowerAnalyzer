@@ -17,7 +17,7 @@ struct TIM_TypeDef {
     volatile uint16_t CHCTLR1, CHCTLR2, CCER, CNT, PSC, ATRLR, RPTCR, CH1CVR, CH2CVR, CH3CVR, CH4CVR, BDTR;
 };
 struct USART_TypeDef { volatile uint16_t STATR, DATAR, BRR, CTLR1, CTLR2, CTLR3; };
-struct BKP_TypeDef { volatile uint16_t DATAR4, DATAR5, DATAR6, DATAR7, DATAR8, DATAR9, DATAR10; };
+struct BKP_TypeDef { volatile uint16_t DATAR3, DATAR4, DATAR5, DATAR6, DATAR7, DATAR8, DATAR9, DATAR10; };
 struct AFIO_TypeDef { volatile uint32_t EXTICR[4]; };
 struct SimW1c { volatile uint32_t v; operator uint32_t() const { return v; } void operator=(uint32_t x) { v = v & ~x; } };   /* a 1 written clears the flag, as on the chip */
 struct EXTI_TypeDef { volatile uint32_t INTENR, RTENR, FTENR; SimW1c INTFR; };

@@ -1038,7 +1038,7 @@
 #define CFG_PANEL_UPD_TRIES           3u
 #define CFG_PANEL_UPD_READY_MS      500u   /* after the UPDATE answer: the panel resets into its loader */
 #define CFG_PANEL_UPD_FILE_MS      5000u   /* V3F reads the file from the card */
-#define CFG_PANEL_UPD_HELLO_MS     5000u   /* after BOOT: the new firmware says HELLO */
+#define CFG_PANEL_UPD_HELLO_MS     8000u   /* after BOOT: the new firmware says HELLO, or its loader READY: 3 starts, or BOOT_TRIAL_LINK_MS there */
 #define CFG_PANEL_UPD_POLL_MS        20u   /* file state in the mailbox: shared SRAM is never polled faster */
 #define CFG_PANEL_UPD_CRC_WORDS      64u   /* image CRC32: words per main-loop pass */
 #define CFG_PANEL_UPD_LINE_BYTES   4096u   /* one progress line per this many bytes */

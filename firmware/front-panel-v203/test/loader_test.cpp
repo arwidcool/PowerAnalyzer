@@ -239,6 +239,23 @@ int main()
         *(uint32_t *)0xE000F008u += s_perMs * (uint32_t)(7 + len % 2);
         CHECK((GPIOA->BSHR != 0u) == (len > 102) || len == 102, "POWER for %d ms in the loader", len);
     }
+    {   /* boot_map.h, Trial */
+        const uint32_t soft = ResetRule::kSoft, wdg = ResetRule::kIwdg, por = ResetRule::kPor;
+        const auto     go   = [](uint32_t flags) { RCC->RSTSCKR = flags; IWDG->CTLR = 0u; return trialStart(); };
+        BKP->DATAR3 = 0u;
+        CHECK(update(4096u, -1, 1) && BKP->DATAR3 == BOOT_TRIAL_NEW, "END: on trial, %04x", (unsigned)BKP->DATAR3);
+        CHECK(go(soft) && IWDG->CTLR == 0u && BKP->DATAR3 == BOOT_TRIAL_NEW, "firmware from before the trial starts as ever");
+        uint32_t *const last = (uint32_t *)(size_t)(BOOT_APP_ADDR + record()->len - 4u);
+        *last = BOOT_TRIAL_MARK;
+        for (uint32_t n = 1u; n <= BOOT_TRIAL_STARTS; n++) {
+            CHECK(go(n == 1u ? soft : wdg) && IWDG->CTLR == 0xCCCCu && BKP->DATAR3 == (BOOT_TRIAL_NEW | n), "start %u: %04x", n, (unsigned)BKP->DATAR3);
+        }
+        CHECK(!go(wdg) && !go(soft) && !go(por), "a fourth start");
+        BKP->DATAR3 = BOOT_TRIAL_OK; CHECK(go(wdg) && IWDG->CTLR == 0u && BKP->DATAR3 == BOOT_TRIAL_OK, "good firmware: nothing changes");
+        BKP->DATAR3 = 0u;   /* no battery: power cuts never count, a hang does */
+        for (int i = 0; i < 20; i++) { CHECK(go(por) && BKP->DATAR3 == (BOOT_TRIAL_ANY | 1u), "power-on %d", i); }
+        CHECK(go(wdg) && go(wdg) && !go(wdg), "hangs after it"); CHECK(go(por), "a power cut: again");
+    }
     s_crcTe = true;
     CHECK(!update(512u, -1, 1), "CRC transfer error taken as good");
     s_crcTe = false;

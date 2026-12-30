@@ -125,19 +125,6 @@ PA_HOT __attribute__((noinline)) bool flashOp(uint32_t addr, const uint32_t *pag
     return ok;
 }
 
-/* Sums of what an operation in the spare flash must never touch: the first loader, the image record's sector, the firmware. */
-PA_COLD void sums(uint32_t (&v)[4])
-{
-    static PA_COLD_DATA const uint32_t kEnd[4] = {BOOT_REC_ADDR, BOOT_REC_ADDR + BOOT_SECTOR, BOOT_V5F_ADDR, BOOT_STATE_ADDR};
-    uint32_t a = 0u;
-    for (uint8_t k = 0; k < 4u; k++) {
-        v[k] = 0u;
-        for (; a < kEnd[k]; a += 4u) {
-            v[k] = v[k] * 31u + *(const volatile uint32_t *)(kFlash + a);
-        }
-    }
-}
-
 /* Only the areas of the staged update: never the first loader or the firmware that runs. */
 PA_COLD bool mine(uint32_t addr) { return addr >= BOOT_STATE_ADDR && addr < BOOT_LDR2_ADDR + BOOT_SECTOR; }
 
@@ -338,24 +325,6 @@ PA_COLD void cmdFw(uint8_t argc, char **argv)
         no = FwUpdate::start((uint8_t)(argv[2][0] - '0'));
     } else if (argc >= 2u && strcmp(argv[1], "check") == 0) {
         no = FwUpdate::check();
-    } else if (argc >= 3u && strcmp(argv[1], "try") == 0) {   /* one spare sector erased and written: does anything else change? */
-        const uint32_t a = (uint32_t)strtoul(argv[2], nullptr, 16);
-        if (const char *w = blocked()) {
-            Debug::printf("  refused: %s\r\n", w);
-            return;
-        }
-        for (uint32_t i = 0; i < BOOT_PAGE_BYTES / 4u; i++) {
-            s_page[i] = a ^ (i * 0x01010101u);
-        }
-        uint32_t v[3][4];
-        sums(v[0]);
-        const bool e = mine(a) && erase(a);
-        sums(v[1]);
-        const bool p = argc < 4u && mine(a) && program(a, s_page);
-        sums(v[2]);
-        Debug::printf("  %05lX erased %u written %u, loader %08lX %08lX %08lX, record %08lX %08lX %08lX, V3F %u %u, V5F %u %u\r\n", (unsigned long)a, e, p, (unsigned long)v[0][0],
-                      (unsigned long)v[1][0], (unsigned long)v[2][0], (unsigned long)v[0][1], (unsigned long)v[1][1], (unsigned long)v[2][1], v[0][2] == v[1][2], v[1][2] == v[2][2],
-                      v[0][3] == v[1][3], v[1][3] == v[2][3]);
     } else if (argc >= 2u && strcmp(argv[1], "back") == 0) {
         no = FwUpdate::back();
     } else if (argc >= 2u) {

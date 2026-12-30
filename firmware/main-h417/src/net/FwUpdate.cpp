@@ -33,6 +33,7 @@ constexpr uint8_t kWho = WebStore::kFwWho;
 PA_COLD_DATA const char kFile[]  = "FW      PAF";
 PA_COLD_DATA const char kFlag[]  = "FWPANEL FLG";
 PA_COLD_DATA const char kPanel[] = CFG_PANEL_FILE_NAME;
+PA_COLD_DATA const char kOld[]   = "PANELOLDBIN";
 constexpr uint32_t kPage = BOOT_PAGE_BYTES, kChunk = BOOT_SECTOR;
 static_assert(CFG_WEB_IO_BYTES == BOOT_SECTOR, "one card piece is one flash sector");
 
@@ -43,16 +44,19 @@ Pt       s_pt, s_subPt;
 Stage    s_stage;
 uint8_t  s_what, s_asked, s_pct;
 char     s_err[72];
-bool     s_held, s_started, s_op, s_sum, s_bad;
+bool     s_held, s_started, s_op, s_sum, s_bad, s_back;
 WebStore::Req s_req;
 Res      s_r;
-uint32_t s_size, s_got, s_at, s_off, s_k, s_n3, s_n5, s_crc, s_t0;
+uint32_t s_size, s_got, s_at, s_off, s_k, s_n3, s_n5, s_crc, s_t0, s_len, s_crcOut;
 uint8_t  s_i;
 FwFile::Head   s_f;        /* of FW.PAF, checked: s_ready */
 struct Flag {
     FwFile::Part part;
     uint32_t     withRec;   /* only beside the main firmware with this record CRC */
+    uint32_t     phase;     /* 0, or missing: from a firmware before 0.1.103 */
 };
+constexpr uint32_t kKept = 1u, kGoesBack = 2u, kGivenUp = 5u,   /* from kGoesBack on: starts that tried it */
+                   kFlagShort = sizeof(FwFile::Part) + 4u;
 Flag           s_flag;     /* of FWPANEL.FLG */
 const char    *s_why;
 FwState::Head  s_h;
@@ -289,6 +293,14 @@ PA_COLD bool flashStep(uint32_t addr, const void *from)   /* nullptr: erase */
 #define PROG(addr, from) PT_WAIT(s_pt, flashStep((addr), (from)))
 #define ERASE(addr)      PT_WAIT(s_pt, flashStep((addr), nullptr))
 
+/* How far the panel is, on show as the main board's steps. true = over, s_k says how */
+PA_COLD bool panelStep()
+{
+    s_k     = s_p.panelState(s_why, s_pct);
+    s_stage = s_k == FwUpdate::kPanelRestart ? Stage::Restart : s_k == FwUpdate::kPanelTrial ? Stage::Trial : Stage::Panel;
+    return s_k == FwUpdate::kPanelDone || s_k == FwUpdate::kPanelFailed || s_k == FwUpdate::kPanelUntouched;
+}
+
 /* FWPANEL.FLG: what the panel gets once this is over */
 PA_COLD bool writeFlag()
 {
@@ -313,6 +325,7 @@ PA_COLD bool jobMain()
         FAIL("Flash error. Nothing was changed.");
     }
     CARD(s_pt, Op::Remove, kFlag, 0u, 0u);   /* one left over from an older file */
+    CARD(s_pt, Op::Remove, kOld, 0u, 0u);    /* a cut in the flag below puts nothing back */
     for (volatile uint32_t &w : s_table) {
         w = 0u;
     }
@@ -380,7 +393,7 @@ PA_COLD bool jobMain()
         FAIL("Flash error. The old firmware stays.");
     }
     if ((s_asked & FwUpdate::kPanel) != 0u) {
-        s_flag = Flag{*part(FwFile::kPanel), s_h.newRec};
+        s_flag = Flag{*part(FwFile::kPanel), s_h.newRec, 0u};
         PT_CALL(s_pt, s_subPt, writeFlag());
         if (s_r != Res::Ok) {
             FAIL(cardText(s_r));
@@ -448,59 +461,118 @@ PA_COLD bool jobLoader()
     PT_END(s_pt);
 }
 
-/* s_flag says what. PANEL.BIN is made from FW.PAF, read back, then sent. */
+/* s_len bytes of a file, from 'at' on, as a file of their own, read back. s_r and s_crc say how it went. */
+PA_COLD bool copy(const char *from, uint32_t at, const char *to)
+{
+    PT_BEGIN(s_subPt);
+    CARD(s_subPt, Op::Create, to, 0u, 0u);
+    for (s_back = false;; s_back = true) {
+        s_crcOut = s_crc;
+        s_crc    = PanelCrc::kInit;
+        for (s_off = 0u; s_r == Res::Ok && s_off < s_len; s_off += s_k) {
+            CARD(s_subPt, Op::Read, s_back ? to : from, s_back ? s_off : at + s_off, kChunk);
+            s_k   = s_len - s_off < kChunk ? s_len - s_off : kChunk;
+            s_r   = s_r == Res::Ok && s_got < s_k ? Res::IoError : s_r;
+            s_got = s_k;
+            SUM(s_subPt);
+            if (!s_back && s_r == Res::Ok) {
+                CARD(s_subPt, Op::Append, to, s_len - s_off - s_k, s_k);
+            }
+        }
+        if (s_back) {
+            break;
+        }
+    }
+    if (s_r == Res::Ok && s_crc != s_crcOut) {
+        s_r = Res::IoError;
+    }
+    PT_END(s_subPt);
+}
+
+/* s_flag says what. As the main board (owner 12-30): the firmware that runs is kept, the new one is copied, restarts and is looked at; if it
+ * is not good the kept one goes back. PANEL.BIN is what the panel gets, PANELOLD.BIN the one before. */
 PA_COLD bool jobPanel()
 {
     PT_BEGIN(s_pt);
     s_stage = Stage::Panel;
     s_what  = FwUpdate::kPanel;
     s_pct   = 0u;
-    if (!s_ready) {   /* after a restart: the head again */
-        CARD(s_pt, Op::Read, kFile, 0u, 512u);
-        s_ready = s_r == Res::Ok && readHead(s_size) == nullptr;
-    }
-    if (part(FwFile::kPanel) == nullptr || memcmp(part(FwFile::kPanel), &s_flag.part, sizeof(s_flag.part)) != 0) {
-        CARD(s_pt, Op::Remove, kFlag, 0u, 0u);
-        FAIL("Front panel: file changed on the card.");
-    }
-    PT_CALL(s_pt, s_subPt, writeFlag());   /* a power cut from here on: the next start goes on */
-    s_i = (uint8_t)(part(FwFile::kPanel) - s_f.part);
-    if (s_r == Res::Ok) {
-        CARD(s_pt, Op::Create, kPanel, 0u, 0u);
-    }
-    for (s_off = 0u; s_r == Res::Ok && s_off < s_flag.part.bytes; s_off += s_k) {
-        PT_CALL(s_pt, s_subPt, piece());
-        s_k = s_got;
-        if (s_r == Res::Ok) {
-            CARD(s_pt, Op::Append, kPanel, s_flag.part.bytes - s_off - s_k, s_k);
+    if (s_flag.phase < kGoesBack) {
+        if (!s_ready) {   /* after a restart: the head again */
+            CARD(s_pt, Op::Read, kFile, 0u, 512u);
+            s_ready = s_r == Res::Ok && readHead(s_size) == nullptr;
+        }
+        if (part(FwFile::kPanel) == nullptr || memcmp(part(FwFile::kPanel), &s_flag.part, sizeof(s_flag.part)) != 0) {
+            CARD(s_pt, Op::Remove, kFlag, 0u, 0u);
+            FAIL("Front panel: file changed on the card.");
+        }
+        if (s_flag.phase == 0u) {
+            CARD(s_pt, Op::Read, kPanel, 0u, 512u);
+            s_len = s_size;
+            if (s_r == Res::Ok && s_len != 0u) {
+                PT_CALL(s_pt, s_subPt, copy(kPanel, 0u, kOld));
+                if (s_r != Res::Ok) {
+                    FAIL(cardText(s_r));
+                }
+            }
+            s_flag.phase = kKept;
         }
     }
-    s_crc = PanelCrc::kInit;
-    for (s_off = 0u; s_r == Res::Ok && s_off < s_flag.part.bytes; s_off += s_k) {
-        CARD(s_pt, Op::Read, kPanel, s_off, kChunk);
-        s_k   = s_flag.part.bytes - s_off < kChunk ? s_flag.part.bytes - s_off : kChunk;
-        s_r   = s_r == Res::Ok && s_got < s_k ? Res::IoError : s_r;
-        s_got = s_k;
-        SUM(s_pt);
-    }
-    if (s_r != Res::Ok || s_crc != s_flag.part.crc) {
-        FAIL(s_r != Res::Ok ? cardText(s_r) : "SD card error.");
-    }
-    drop();   /* PanelLink has the file read by the display core */
-    s_t0 = s_p.ms();
-    PT_WAIT(s_pt, (s_bad = !s_p.panelStart()) == false || s_p.ms() - s_t0 >= CFG_FW_PANEL_MS);
-    if (s_bad) {
-        FAIL("Front panel busy.");
-    }
-    s_why = nullptr;
-    PT_WAIT(s_pt, (s_k = s_p.panelState(s_why, s_pct)) != 0u);
-    if (s_k != 1u) {
+    for (;;) {
+        PT_CALL(s_pt, s_subPt, writeFlag());   /* a power cut from here on: the next start goes on */
+        if (s_flag.phase >= kGoesBack) {
+            CARD(s_pt, Op::Read, kOld, 0u, 512u);
+            s_len = s_size;
+            if (s_r == Res::Ok) {
+                PT_CALL(s_pt, s_subPt, copy(kOld, 0u, kPanel));
+            }
+        } else if (s_r == Res::Ok) {
+            s_len = s_flag.part.bytes;
+            PT_CALL(s_pt, s_subPt, copy(kFile, s_flag.part.off, kPanel));
+            if (s_r == Res::Ok && s_crc != s_flag.part.crc) {
+                s_r = Res::IoError;
+            }
+        }
+        if (s_r != Res::Ok) {
+            if (s_flag.phase >= kGoesBack) {   /* nothing kept */
+                s_k = FwUpdate::kPanelFailed;
+                if (s_err[0] == '\0') {
+                    put(s_err, sizeof(s_err), "Front panel: no answer");
+                }
+                break;
+            }
+            FAIL(cardText(s_r));
+        }
+        drop();   /* PanelLink has the file read by the display core */
+        s_t0 = s_p.ms();
+        PT_WAIT(s_pt, (s_bad = !s_p.panelStart()) == false || s_p.ms() - s_t0 >= CFG_FW_PANEL_MS);
+        if (s_bad) {
+            FAIL("Front panel busy.");
+        }
+        s_why = nullptr;
+        PT_WAIT(s_pt, panelStep());
+        if (s_k == FwUpdate::kPanelDone) {
+            break;
+        }
         put(s_err, sizeof(s_err), "Front panel: ");
         put(s_err + 13, sizeof(s_err) - 13u, s_why != nullptr ? s_why : "no answer");
+        if (s_k == FwUpdate::kPanelUntouched || s_flag.phase >= kGoesBack) {
+            break;
+        }
+        s_flag.phase = kGoesBack;
     }
-    CARD(s_pt, Op::Remove, kFlag, 0u, 0u);   /* also after a failure: not tried at every start, the page tries again */
+    if (s_flag.phase >= kGoesBack) {
+        if (s_k == FwUpdate::kPanelDone) {
+            put(s_err, sizeof(s_err), "New firmware did not start. The old one is back.");
+        } else if (s_r == Res::Ok && ++s_flag.phase < kGivenUp) {
+            PT_CALL(s_pt, s_subPt, writeFlag());   /* the next two starts try again to put the old one back */
+            s_stage = Stage::Failed;
+            PT_EXIT(s_pt);
+        }
+    }
+    CARD(s_pt, Op::Remove, kFlag, 0u, 0u);
     s_pct   = 100u;
-    s_stage = s_k == 1u ? Stage::Done : Stage::Failed;
+    s_stage = s_err[0] == '\0' ? Stage::Done : Stage::Failed;
     PT_END(s_pt);
 }
 
@@ -593,12 +665,17 @@ PA_COLD bool jobStart()   /* once the card is there or is not */
         }
     }
     CARD(s_pt, Op::Read, kFlag, 0u, 512u);
-    if (s_r == Res::Ok && s_size == sizeof(s_flag)) {
-        memcpy(&s_flag, P()->buf, sizeof(s_flag));
+    if (s_r == Res::Ok && (s_size == sizeof(s_flag) || s_size == kFlagShort)) {
+        s_flag.phase = 0u;
+        memcpy(&s_flag, P()->buf, s_size);
         s_asked = FwUpdate::kPanel;
         if (s_flag.withRec != ((const uint32_t *)flashAt(BOOT_REC_ADDR))[BOOT_REC_WORDS - 1u]) {
             s_asked = 0u;   /* the main firmware it belongs to did not go in */
         }
+    }
+    if (s_r == Res::Ok && s_size == 0u) {   /* power went while it was written, the panel may have none that runs: the kept one goes in */
+        s_flag.phase = kGoesBack;
+        s_asked      = FwUpdate::kPanel;
     }
     if (s_r == Res::Ok && s_asked == 0u) {
         CARD(s_pt, Op::Remove, kFlag, 0u, 0u);
@@ -737,7 +814,7 @@ PA_COLD const char *start(uint8_t what)
     } else if (what == kLoader) {
         run(Job::Loader);
     } else {
-        s_flag  = Flag{*part(FwFile::kPanel), ((const uint32_t *)flashAt(BOOT_REC_ADDR))[BOOT_REC_WORDS - 1u]};
+        s_flag  = Flag{*part(FwFile::kPanel), ((const uint32_t *)flashAt(BOOT_REC_ADDR))[BOOT_REC_WORDS - 1u], 0u};
         s_asked = 0u;
         run(Job::Panel);
     }

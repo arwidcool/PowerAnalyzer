@@ -58,7 +58,7 @@ constexpr uint32_t kOn = 1u << 0,   /* output on */
 constexpr uint8_t kLeft = 1u,      /* the fixed range was left for HIGH: too much for its parts */
                   kWeakUsb = 2u;   /* the USB-C charger gives no 20 V 3 A: the output stays off */
 
-enum Upd : uint8_t { kUpdNone = 0, kUpdCopy, kUpdRestart, kUpdTrial, kUpdPanel, kUpdDone, kUpdFailed };
+enum Upd : uint8_t { kUpdNone = 0, kUpdCopy, kUpdRestart, kUpdTrial, kUpdPanel, kUpdDone, kUpdFailed, kUpdPanelRestart, kUpdPanelTrial };
 
 /* State::batt. kBattWaits: on, the output is off, nothing is counted */
 enum Batt : uint8_t { kBattOff = 0, kBattRuns, kBattPaused, kBattEmpty, kBattWaits };

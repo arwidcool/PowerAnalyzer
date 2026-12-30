@@ -56,9 +56,9 @@ struct Status {
 bool status(Status &s);   /* false = none since the link came up */
 
 /** PANEL.BIN from the SD card to the panel through its loader. false = one is running. Progress on the console. */
-bool update(bool badCrc = false);   /* badCrc: test, START carries a wrong CRC32 and the loader must refuse it at END */
+bool update();
 bool updating();
-uint8_t updateState(const char *&why, uint8_t &pct);   /* of the last one: 0 runs, 1 done, 2 failed */
+uint8_t updateState(const char *&why, uint8_t &pct);   /* FwUpdate::PanelNow */
 void version(char out[8]);   /* the panel's firmware, "0.1"; "" while it is silent */
 void factory();   /* the panel's saved settings to their defaults; saved by task() */
 bool saving();    /* ... not handed to the store yet */

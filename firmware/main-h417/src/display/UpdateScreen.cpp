@@ -14,11 +14,13 @@ void scene(Gfx &g, const void *p)
                                          "Main board: checking",
                                          "Front panel: copying",
                                          "Updated",
-                                         "Update failed"};
+                                         "Update failed",
+                                         "Front panel: restarting",
+                                         "Front panel: checking"};
     const Now &n = *static_cast<const Now *>(p);
     g.clear(Ui::kGround);
-    const bool end = n.upd >= UiShare::kUpdDone;
-    (void)Ui::put(g, 60, 124, kTitle[n.upd <= UiShare::kUpdFailed ? n.upd : 0u], Fonts::kText,
+    const bool end = n.upd == UiShare::kUpdDone || n.upd == UiShare::kUpdFailed;
+    (void)Ui::put(g, 60, 124, kTitle[n.upd <= UiShare::kUpdPanelTrial ? n.upd : 0u], Fonts::kText,
                   n.upd == UiShare::kUpdFailed ? Ui::kDanger : Ui::kText);
     if (end) {
         return;
