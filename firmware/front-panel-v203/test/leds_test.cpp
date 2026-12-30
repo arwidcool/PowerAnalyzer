@@ -57,6 +57,7 @@ struct Chain {
     }
     void quiet(uint64_t t) { if (t > last && t - last > (uint64_t)resetUs * kCnt) latch(); }   /* never cuts a frame in two */
     uint32_t lit() const { uint32_t m = 0u; for (int i = 0; i < 24; i++) if (held[i]) m |= 1u << i; return m; }
+    uint32_t up() const { uint32_t m = 0u; for (int i = 0; i < 24; i++) if (held[i] != held[0]) m |= 1u << i; return m; }   /* not as light 0, which is never pressed here */
     bool even() const { for (int i = 1; i < 24; i++) if (held[i] != held[0]) return false; return true; }
 } g_c;
 
@@ -231,7 +232,7 @@ int main()
     runMs(50u); g_c.quiet(g_t);
     printf("1 start\n");
     check(g_c.lit() == 0u, "dark until the H417 is good");
-    rx(kHello); rx(kGood); rx(frame(9u, {0u})); rx(frame(10u, {32u})); runMs(50u); g_c.quiet(g_t); check(g_c.lit() == 0u, "and after it: a key lights only while pressed");
+    rx(kHello); rx(kGood); rx(frame(9u, {0u})); rx(frame(10u, {32u})); runMs(50u); g_c.quiet(g_t); check(g_c.lit() == 0xFFFFFFu && g_c.even() && (g_c.held[0] >> 8 & 0xFFu) == 12u && (g_c.held[0] >> 16) == 1u, "and after it: every key glows, 5 % orange");
     KeyLeds::show(KeyLeds::All);   /* every light on: the tests of the chain below */
     rx(kHello); rx(kGood); rx(frame(9u, {0u})); rx(frame(10u, {32u})); runMs(50u); g_c.quiet(g_t);
     const uint32_t orange = g_c.held[0];
@@ -362,21 +363,23 @@ int main()
         KeyLeds::show(KeyLeds::All); runMs(20u); g_c.quiet(g_t); check(g_c.lit() == 0xFFFFFFu, "switched off: all lit as before");
     }
 
-    printf("6c the normal way: off, a key lit while pressed\n");
+    printf("6c the normal way: a glow, a key brighter while pressed\n");
     {
-        KeyLeds::show(KeyLeds::Pressed); runMs(20u); g_c.quiet(g_t); check(g_c.lit() == 0u, "nothing pressed: all off");
+        KeyLeds::show(KeyLeds::Pressed); runMs(20u); g_c.quiet(g_t); const uint32_t glow = g_c.held[0]; check(g_c.even() && glow != 0u && (glow >> 8 & 0xFFu) * 2u < (orange >> 8 & 0xFFu), "nothing pressed: all glow, under half of pressed");
+        rx(frame(10u, {128u})); runMs(40u); g_c.quiet(g_t); check(g_c.even() && g_c.held[0] == glow, "brightness 50 %: the same glow");
+        soft(1u << 10u); runMs(5u); g_c.quiet(g_t); check((g_c.held[7] >> 8 & 0xFFu) >= 126u, "and a pressed key at 50 %"); soft(0u); runMs(300u); rx(kPing); rx(frame(10u, {32u})); runMs(40u); g_c.quiet(g_t);
         const uint32_t led[5] = {7u, 6u, 5u, 4u, 3u}; bool own = true, off = true;
         for (uint32_t c = 0u; c < 5u; c++) {
-            soft(1u << (10u + c)); runMs(3u); g_c.quiet(g_t); own = own && g_c.lit() == 1u << led[c] && g_c.held[led[c]] == orange;
-            runMs(700u); g_c.quiet(g_t); own = own && g_c.lit() == 1u << led[c];
-            soft(0u); runMs(CFG_KEY_SOFT_UP_MS + 5u); g_c.quiet(g_t); off = off && g_c.lit() == 0u; rx(kPing);
+            soft(1u << (10u + c)); runMs(3u); g_c.quiet(g_t); own = own && g_c.up() == 1u << led[c] && g_c.held[led[c]] == orange;
+            runMs(700u); g_c.quiet(g_t); own = own && g_c.up() == 1u << led[c];
+            soft(0u); runMs(CFG_KEY_SOFT_UP_MS + 5u); g_c.quiet(g_t); off = off && g_c.even() && g_c.held[0] == glow; rx(kPing);
         }
-        check(own, "SOFT1 to 5: lit within 3 ms in the theme's colour, only that key, as long as it is down"); check(off, "off when let go");
+        check(own, "SOFT1 to 5: lit within 3 ms in the theme's colour, only that key, as long as it is down"); check(off, "back to the glow when let go");
         bool dark = true;
-        for (uint8_t th = 0u; th < 12u; th++) { rx(frame(9u, {th})); rx(frame(10u, {200u})); runMs(40u); g_c.quiet(g_t); dark = dark && g_c.lit() == 0u; }
-        check(dark, "THEME and LED_BRIGHT from the H417 light nothing by themselves");
-        rx(frame(10u, {32u})); rx(frame(9u, {4u})); soft(1u << 10u); runMs(5u); g_c.quiet(g_t); check(g_c.lit() == 1u << 7u && (g_c.held[7] & 0xFFu) > (g_c.held[7] >> 16), "theme pulse: the key is blue"); soft(0u); runMs(300u);
-        rx(frame(9u, {0u})); rx(frame(2u, {23u, 1u, 0x12u})); runMs(20u); g_c.quiet(g_t); check(g_c.lit() == 1u << 23u, "a light the H417 sets on its own (OUTPUT) stays lit"); rx(frame(2u, {23u, 1u, 0u})); runMs(20u);
+        for (uint8_t th = 0u; th < 12u; th++) { rx(frame(9u, {th})); rx(frame(10u, {200u})); runMs(40u); g_c.quiet(g_t); const uint32_t a = g_c.held[0]; runMs(400u); g_c.quiet(g_t); dark = dark && g_c.held[0] == a; }
+        check(dark, "a theme with an effect: the glow stands still");
+        rx(frame(10u, {32u})); rx(frame(9u, {4u})); soft(1u << 10u); runMs(5u); g_c.quiet(g_t); check(g_c.up() == 1u << 7u && (g_c.held[7] & 0xFFu) > (g_c.held[7] >> 16), "theme pulse: the key is blue"); soft(0u); runMs(300u);
+        rx(frame(9u, {0u})); rx(frame(2u, {23u, 1u, 0x12u})); runMs(20u); g_c.quiet(g_t); check(g_c.up() == 1u << 23u, "a light the H417 sets on its own (OUTPUT) stays lit"); rx(frame(2u, {23u, 1u, 0u})); runMs(20u);
         runMs(3500u); soft(1u << 10u); runMs(5u); g_c.quiet(g_t); check(g_c.lit() == 1u << 7u, "H417 silent, the panel on: a pressed key is lit"); soft(0u); runMs(300u);
         rx(kPing); rx(kGood); runMs(20u); KeyLeds::begin(); check(KeyLeds::shows() == KeyLeds::Pressed, "the normal way after every start"); runMs(20u); rx(frame(9u, {0u}));
     }
