@@ -45,7 +45,7 @@ The frame goes away after 5 s. Turn or push the knob to see it again.
 | Red | Supply under 17 V or over 26 V | Check the supply |
 
 ### Key lights
-There is a light under every key. The keys glow, and a key lights up while it is pressed. Under SETUP, SYSTEM you set **Key lights**, how bright a pressed key is, and **Key theme**, the colours. All key lights are off while the unit is off.
+There is a light under every key. The keys glow, and a key lights up while it is pressed. Under SETUP, SYSTEM you set **Keys pressed** and **Keys at rest**, how bright a key is while pressed and otherwise, and **Key theme**, the colours. All key lights are off while the unit is off.
 
 ### Sound
 A buzzer plays a short tune with the start picture. **Sound** sets how loud, down to silent. **Startup intro** switches picture and tune off. Both are under SETUP, SYSTEM.

@@ -171,7 +171,7 @@ The rows have the same names as in the app, so <<settings>> explains them. Only 
 | Row | Does |
 |---|---|
 | **Theme** | **Lab**, **Focused** with large figures, or **Safe** |
-| **Key lights** | How bright a pressed key is. At rest the keys glow |
+| **Keys pressed**, **Keys at rest** | How bright a key is while pressed, and otherwise. 0 % is dark |
 | **Key theme** | Their colours |
 | **Sound** | How loud |
 | **Startup intro** | The clip at the start |
