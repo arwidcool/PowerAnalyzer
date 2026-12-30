@@ -992,6 +992,8 @@
 #define CFG_SENSE_MIN_OUT_MV         500u   /* setpoint under this: no correction */
 #define CFG_SENSE_MAX_AGE_MS         100u   /* stream sample older than this: ADS lost */
 #define CFG_SENSE_RETRY_MS          2000u   /* after a fallback to local: try the leads again */
+#define CFG_SENSE_OPEN_MV           1000   /* SENSE- over this: lead not on. Open 1638 to 1645 mV, on the DUT 1 mV [V] S5 5.2b, S11 11.0, 12-30 */
+#define CFG_SENSE_OPEN_PERIOD_MS    2500u   /* leads not on: looked at again, long enough for the nudge's 1.2 s mean between two looks */
 #define CFG_SENSE_DROP_PERIOD_MS    1000u   /* AIN0-AIN2 scan for the lead-drop display */
 #define CFG_SENSE_SAT_CODE         32700u   /* ADS code at or over this: pin at full scale (leads open) */
 #define CFG_RAILS_ADC_CH               6u   /* PA6 = ADC_IN6 on ADC2 */

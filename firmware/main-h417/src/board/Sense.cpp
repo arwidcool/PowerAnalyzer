@@ -42,6 +42,7 @@ int32_t  s_outUv;         /* last mean */
 uint32_t s_goalMv;
 uint32_t s_means, s_epoch;
 int32_t  s_retMv;
+bool     s_open;          /* SENSE- floats: the leads are not on. Remote sense then does nothing (owner 12-30) */
 bool     s_haveLead;
 uint32_t s_lostBase;
 uint32_t s_changeMs;      /* last VSET change: samples count from CFG_ADS_SETTLE_MS after it */
@@ -94,19 +95,20 @@ PA_COLD void learn(int32_t needUv)   /* once per nudge */
     }
 }
 
+PA_COLD void newGoal(uint32_t goal, bool remote);
+
 PA_COLD void fall(uint8_t why)
 {
     s_falls++;
     s_why = why;
     Fault::raise(FAULT_SENSE, why, faultRuntimeSeverity(FAULT_SENSE));
     Debug::print("\r\n  SENSE: local (");
-    Debug::print(why == 1u ? "leads off or drop over max" : why == 2u ? "ADS stream lost" : "pin at full scale");
+    Debug::print(why == 1u ? "leads off" : why == 2u ? "ADS lost" : "full scale");
     Debug::print(")\r\n");
     s_bad    = true;
-    s_remote = false;
     s_lead   = LeadFix{};
     s_fallMs = millis();
-    setTrim(keptCodes(s_goalMv));
+    newGoal(s_goalMv, false);                            /* settle and one nudge on OUT+, as after a new set voltage */
 }
 
 PA_COLD void onScan(bool ok, void *)
@@ -116,6 +118,7 @@ PA_COLD void onScan(bool ok, void *)
         return;
     }
     s_retMv    = Ads1115::uv(2) / 1000;
+    s_open     = s_retMv > CFG_SENSE_OPEN_MV;
     s_haveLead = true;
 }
 
@@ -123,24 +126,24 @@ PA_COLD void cmdSense(uint8_t argc, char **argv)
 {
     if (argc >= 2 && (argv[1][0] == '0' || argv[1][0] == '1')) {
         if (!Sense::enable(argv[1][0] == '1')) {
-            Debug::print("  ADS1115 down\r\n");
+            Debug::print("  ADS down\r\n");
             return;
         }
     }
     char a[14], b[14], c[14], d[14];
-    Debug::printf("  sense %s  reads %s V  set %s  trim %s mV  kept %ld uV %ld ppm  max %u V", s_remote ? "remote" : (s_ask ? "local (asked remote)" : "local"),
+    Debug::printf("  sense %s  reads %s V  set %s  trim %s mV  kept %ld uV %ld ppm", s_remote ? "remote" : s_open ? "off, no leads" : s_ask ? "waits" : "local",
                   Debug::fixed(a, sizeof(a), s_outUv, 6), Debug::fixed(b, sizeof(b), (int32_t)s_goalMv, 3),
-                  Debug::fixed(c, sizeof(c), Setpoints::vsetTrimNow() * kCodeUv, 3), (long)s_fit.offUv(), (long)s_fit.ppm(), (unsigned)CFG_SENSE_MAX_DROP_V);
+                  Debug::fixed(c, sizeof(c), Setpoints::vsetTrimNow() * kCodeUv, 3), (long)s_fit.offUv(), (long)s_fit.ppm());
     if (s_haveLead) {
-        Debug::printf("  lead drop %s V  return %s V", Debug::fixed(a, sizeof(a), ScpiBoard::dropUv() + s_lead.now, 6),
+        Debug::printf("  drop %s V  return %s V", Debug::fixed(a, sizeof(a), ScpiBoard::dropUv() + s_lead.now, 6),
                       Debug::fixed(d, sizeof(d), s_retMv, 3));
     }
     if (s_lead.r != 0) {
-        Debug::printf("  wires %ld uohm", (long)(((int64_t)s_lead.r * 1000000000) >> 30));
+        Debug::printf("  wires %ld uR", (long)(((int64_t)s_lead.r * 1000000000) >> 30));
     }
     Debug::printf("  steps %lu  falls %lu  fast %ld uV\r\n", (unsigned long)s_steps, (unsigned long)s_falls, (long)ScpiBoard::fixAt(s_goalMv * 1000u));
     if (const int32_t miss = ScpiBoard::fixMiss()) {
-        Debug::printf("  voltage table off by %ld uV, redo it: cal lt\r\n", (long)miss);
+        Debug::printf("  redo cal lt: %ld uV\r\n", (long)miss);
     }
 }
 
@@ -156,12 +159,11 @@ PA_COLD bool Sense::enable(bool on)
     if (on != s_ask) {
         s_ask = on;
         s_bad = false;
-        if (!on && s_remote) {
-            s_remote = false;
-            setTrim(keptCodes(s_goalMv));
-        }
-        s_haveLead = s_haveLead && on;
+        s_haveLead = s_open = false;                     /* looked at before it acts */
         s_lead     = LeadFix{};
+        if (!on && s_remote) {
+            newGoal(s_goalMv, false);                    /* task() sees no change after this: the nudge starts here (owner 12-30) */
+        }
     }
     return true;
 }
@@ -177,6 +179,7 @@ bool Sense::limiting()
 }
 
 bool    Sense::remote() { return s_remote; }
+bool    Sense::open() { return s_open; }
 void    Sense::feed(int32_t ik) { s_lead.feed(ik); }
 int32_t Sense::leadUv() { return s_remote ? s_lead.now : 0; }
 bool Sense::slowUv(int32_t &uv, uint32_t &means, uint32_t &epoch)
@@ -196,7 +199,8 @@ PA_COLD static void plan()
     s_wait = s_quick != 0u ? s_quick : s_remote ? CFG_ADS_SETTLE_MS : s_firstMs;
 }
 
-PA_COLD static void newGoal(uint32_t goal, bool remote)
+namespace {
+PA_COLD void newGoal(uint32_t goal, bool remote)
 {
     const int32_t d = (int32_t)goal - (int32_t)s_goalMv, c = d > CFG_VTRIM_CREEP_MV ? CFG_VTRIM_CREEP_MV : d < -CFG_VTRIM_CREEP_MV ? -CFG_VTRIM_CREEP_MV : d;
     s_creepUv = s_goalMv == 0u ? 0 : c * CFG_VTRIM_CREEP_UV / CFG_VTRIM_CREEP_MV;   /* none after OUTP ON [V] 26.704 */
@@ -213,6 +217,7 @@ PA_COLD static void newGoal(uint32_t goal, bool remote)
     s_offRow = 0u;
     plan();
 }
+}  // namespace
 
 /* No raise into the OVP limit, or past what the wires may drop */
 PA_COLD static int32_t roomFor(int32_t next, uint32_t goal)
@@ -361,7 +366,13 @@ void Sense::task()
     if (s_ask && s_bad && msSince(s_fallMs) >= CFG_SENSE_RETRY_MS) {
         s_bad = false;                                   /* try the leads again */
     }
-    const bool remote = s_ask && !s_bad && Relay::k1Closed() && goal >= CFG_SENSE_MIN_OUT_MV;
+    const bool may = s_ask && !s_bad && Relay::k1Closed() && goal >= CFG_SENSE_MIN_OUT_MV, remote = may && s_haveLead && !s_open;
+    if (may && !remote && !s_scanBusy && msSince(s_dropMs) >= (s_haveLead ? CFG_SENSE_OPEN_PERIOD_MS : CFG_SENSE_QUICK_LOAD_MS) &&
+        Ads1115::scan(0x04u, onScan, nullptr)) {
+        s_scanBusy = true;
+        s_dropMs   = millis();
+        return;
+    }
     if (goal != s_goalMv || remote != s_remote) {
         newGoal(goal, remote);
     }

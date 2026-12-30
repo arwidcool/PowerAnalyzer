@@ -664,7 +664,7 @@ PA_COLD uint32_t hardware(uint32_t &vinMv, uint32_t &pumpMv)
     }
     const uint8_t r    = OutCurrent::range();   /* the bypass FETs follow from the range in force */
     const bool    on[] = {ChargePump::pumpOn(), r >= 1u, r >= 2u, Setpoints::isetArmed(), Protect::powerLimited(),
-                          Sense::on(), Sense::remote(), Relay::autoDischarge(), Acq::running()};      /* bits 11 to 19 */
+                          Sense::on(), Sense::remote(), Relay::autoDischarge(), Acq::running(), Sense::open()};      /* bits 11 to 20 */
     for (uint8_t i = 0u; i < sizeof(on); i++) {
         b |= on[i] ? 1ul << (11u + i) : 0u;
     }
