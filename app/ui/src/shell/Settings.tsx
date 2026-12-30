@@ -4,7 +4,7 @@
 // reason on hover, never a control that does nothing.
 import { useEffect, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
-import { unit, send, sendAll, sendEach, lastError, ext, has, why, noSet, readOne, rangeEnds } from '@/state/unit';
+import { unit, send, sendAll, sendEach, lastError, ext, has, why, noSet, readOne, rangeEnds, rangeKept } from '@/state/unit';
 import { supplyText } from '@/state/unitinfo';
 import { showToast } from '@/state/ui';
 import { ConfirmBox, confirmBox } from './ConfirmBox';
@@ -13,7 +13,7 @@ import { link, readout, liveRate, liveAvg, setView, pickRate, readAvg, setReadAv
 import { rateName } from './LiveView';
 import { READ_STEPS, stepOf, readTime } from '@/state/readavg';
 import { roomText, diskRoom } from '@/state/diskroom';
-import { recMode, recLength, recRate, setRecRate } from '@/state/record';
+import { recMode, recLength, recRate, setRecRate, recMax } from '@/state/record';
 import { REC_RATES } from '@/state/rowfile';
 import { isDesktop } from '@/link/desktop';
 import { settingsPage } from '@/state/view';
@@ -26,6 +26,7 @@ import { canZero, zeroWhy, zeroPress, zeroed } from '@/state/zero';
 import { ACCENTS, accent, traceSet, resetLook } from '@/state/theme';
 import { unitsAh } from '@/state/sel';
 import { AT_LIMIT, nearDelay } from '@/state/atlimit';
+import { tripShown, tripSend } from '@/state/tripnote';
 import { sigFigs, statScope, clickClears, UNITS, fixedUnit, setFixedUnit, clampSig, SIG_DEFAULT } from '@/state/units';
 
 const PAGES = ['Output', 'Protection', 'Measurement', 'Sampling', 'Display', 'Network', 'Front panel', 'Storage', 'System'];
@@ -42,6 +43,7 @@ const Grp = ({ t }: { t: string }) => <div class="sgrp">{t}</div>;
 const Val = ({ v, mono }: { v: string; mono?: boolean }) => <span class={`val ${mono ? 'mono' : ''}`}>{v}</span>;
 
 /** A whole number as typed: "3.3" or "3,3". Text with anything else in it is not one. */
+const trip = (k: 'V' | 'I', v: number | null) => (v === null ? null : tripShown(k, v));
 const isNum = (t: string) => t.trim() !== '' && isFinite(Number(t.replace(',', '.')));
 
 /** Number in a display unit. Shows the draft when there is one. */
@@ -80,6 +82,8 @@ export function Settings() {
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [busy, setBusy] = useState(false);
   useEffect(() => { if (!page) setDrafts([]); }, [page]);
+  // A refusal belongs to the page it was made on.
+  useEffect(() => { lastError.value = null; }, [page]);
   useEffect(() => {
     if (!page) return;
     const k = (e: KeyboardEvent) => { if (e.key === 'Escape') settingsPage.value = null; };
@@ -135,7 +139,7 @@ export function Settings() {
     setDrafts([]); settingsPage.value = null;
   };
 
-  const r = readout.value, rng = u.rangeAuto ? 'Auto' : r.range >= 0 ? ['Low', 'Mid', 'High'][r.range] : null;
+  const r = readout.value, at = rangeKept.value >= 0 ? rangeKept.value : r.range, rng = u.rangeAuto ? 'Auto' : at >= 0 ? ['Low', 'Mid', 'High'][at] : null;
   const body = () => {
     switch (page) {
       case 'Output': return <>
@@ -157,8 +161,8 @@ export function Settings() {
         <Row nm="Discharge now" hint="Output must be off." dis={relay}><Btn t="Discharge" dis={relay || (out && 'Turn the output off first.')} run={() => void dischargeNow()} /></Row>
       </>;
       case 'Protection': return <>
-        <Row nm="Over-voltage trip" hint="Output and relay off above this."><Num value={val('ovp', u.ovp, numOf)} unit="V" digits={2} dis={noDev} onSet={v => draft({ key: 'ovp', cmd: `VOLT:PROT ${v}` })} /></Row>
-        <Row nm="Over-current trip" hint="Output and relay off above this." dis={prot}><Num value={xn('CURR:PROT')} unit="mA" scale={1e3} digits={1} dis={prot} onSet={v => put('CURR:PROT', v)} /></Row>
+        <Row nm="Over-voltage trip" hint="Output and relay off above this. 0: not set."><Num value={trip('V', val('ovp', u.ovp, numOf))} unit="V" digits={2} dis={noDev} onSet={v => draft({ key: 'ovp', cmd: `VOLT:PROT ${tripSend('V', v)}` })} /></Row>
+        <Row nm="Over-current trip" hint="Output and relay off above this. 0: not set." dis={prot}><Num value={trip('I', xn('CURR:PROT'))} unit="mA" scale={1e3} digits={1} dis={prot} onSet={v => put('CURR:PROT', tripSend('I', v))} /></Row>
         <Row nm="Trip delay" hint="Time over a trip before it acts." dis={prot}><Num value={xn('CURR:PROT:DEL')} unit="ms" scale={1e3} digits={0} dis={prot} onSet={v => put('CURR:PROT:DEL', v)} /></Row>
         <Row nm="Short guard" hint="Off on a short." dis={prot}><Tog on={xb('OUTP:PROT:SHOR')} dis={prot} onSet={onOff('OUTP:PROT:SHOR')} /></Row>
         <Row nm="LDO power limit" hint="Lowers the current limit at low voltage." dis={prot}><Num value={xn('POW:LIM')} unit="W" digits={1} dis={prot} onSet={v => put('POW:LIM', v)} /></Row>
@@ -198,7 +202,7 @@ export function Settings() {
           <Row nm="Mode" hint="Timed or until you stop.">
             <Seg opts={['Timed', 'Until stopped']} on={mode}
               onPick={o => draft({ key: 'recMode', v: o, local: () => { recMode.value = o === 'Timed' ? 'timed' : 'manual'; localStorage.setItem('pa.recMode', recMode.value); } })} /></Row>
-          <Row nm="Record for" hint="Timed mode."><SpanIn value={recLength.value} onSet={v => draft({ key: 'recLen', local: () => { recLength.value = v; localStorage.setItem('pa.recLength', String(v)); } })} /></Row>
+          <Row nm="Record for" hint="Timed mode."><SpanIn value={Math.min(Number(pending('recLen')?.v ?? recLength.value), recMax(saved))} max={recMax(saved)} onSet={v => draft({ key: 'recLen', v: String(v), local: () => { recLength.value = v; localStorage.setItem('pa.recLength', String(v)); } })} /></Row>
           <Row nm="Rate" hint={saved ? 'Saved points per second.' : 'Every sample.'}><Seg opts={REC_RATES.map(recName)} on={recName(saved)} onPick={o => draft({ key: 'recRate', v: String(REC_RATES.find(r => recName(r) === o)), local: () => setRecRate(REC_RATES.find(r => recName(r) === o)!) })} /></Row>
           <Row nm="Averaging" hint="Per saved point."><span class="locked">{saved ? 'Mean, min, max' : 'Off'}</span></Row>
           <Row nm="Disk space" hint={isDesktop() ? 'Documents, PowerAnalyzer.' : 'Browser space for recordings.'} dis={typeof room === 'string' ? room : undefined}><Val v={typeof room === 'number' ? roomText(room) : '-'} /></Row>
@@ -289,7 +293,7 @@ export function Settings() {
           <button class="btn2 pri" onClick={() => (settingsPage.value = null)}>Done</button>
         </div> : <div class="dlg-f">
           <span class="fl">{lastError.value ? <b style="color:var(--danger)">{lastError.value}</b> : drafts.length ? `${drafts.length} ${drafts.length === 1 ? 'change' : 'changes'} not saved.` : 'Changes apply when saved.'}</span>
-          <button class="btn2" disabled={!drafts.length} title={drafts.length ? undefined : 'No changes.'} onClick={() => setDrafts([])}>Undo</button>
+          <button class="btn2" disabled={!drafts.length} title={drafts.length ? undefined : 'No changes.'} onClick={() => { setDrafts([]); lastError.value = null; }}>Undo</button>
           <button class="btn2" onClick={() => (settingsPage.value = null)}>Cancel</button>
           <button class="btn2 pri" disabled={!drafts.length || busy} title={drafts.length ? undefined : 'No changes.'} onClick={save}>Save</button>
         </div>}
@@ -327,12 +331,13 @@ function linkText(a: string | undefined) {
   return Number(mbit) ? `${mbit} Mbit${duplex ? `, ${duplex.toLowerCase()} duplex` : ''}` : 'Down';
 }
 
-function SpanIn({ value, onSet }: { value: number; onSet: (v: number) => void }) {
-  const [txt, setTxt] = useState(span(value));
+function SpanIn({ value, max, onSet }: { value: number; max: number; onSet: (v: number) => void }) {
+  /** What is being typed. Left, the field shows the time taken. */
+  const [txt, setTxt] = useState<string | null>(null);
   return (
-    <span class="fld"><input value={txt} style="width:110px" onInput={e => {
+    <span class="fld"><input value={txt ?? span(value)} style="width:110px" onBlur={() => setTxt(null)} onInput={e => {
       const t = (e.target as HTMLInputElement).value; setTxt(t);
-      const v = parseSpan(t); if (isFinite(v) && v > 0) onSet(Math.min(36 * 3600, v));
+      const v = parseSpan(t); if (isFinite(v) && v > 0) onSet(Math.min(max, v));
     }} /></span>
   );
 }

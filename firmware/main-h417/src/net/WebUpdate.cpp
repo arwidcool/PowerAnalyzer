@@ -41,9 +41,15 @@ enum class Job : uint8_t { None, Begin, File, Commit, Abort, Boot, Put };
 uint32_t (*s_ms)();
 WebUpdate::Stats s_st;
 
-Item     s_man[CFG_WEB_FILES_MAX];
+/* Two lists of an app update. CPU only, in shared SRAM, not zeroed: what is not counted is not read (net/Services.cpp PA_V5FMSG) */
+#if defined(CH32H417)
+#define UPD_FAR __attribute__((section(".v5fmsg"), aligned(4)))
+#else
+#define UPD_FAR
+#endif
+UPD_FAR Item s_man[CFG_WEB_FILES_MAX];
 uint8_t  s_manN;
-char     s_del[CFG_WEB_FILES_MAX][11];
+UPD_FAR char s_del[CFG_WEB_FILES_MAX][11];
 uint8_t  s_delN;
 
 Job      s_job;
@@ -895,10 +901,10 @@ PA_COLD bool start(Kind k, const char *name83, uint32_t bodyBytes)
     s_gone     = false;
     if (P() == nullptr) {
         bad(503u, nullptr, "no SD card side");
+    } else if (s_booting) {   /* first: the boot check is a job too */
+        bad(503u, nullptr, "finishing the last update");
     } else if (s_job != Job::None) {
         bad(409u, nullptr, "another update request runs");
-    } else if (s_booting) {
-        bad(503u, nullptr, "finishing the last update");
     } else if (k == Kind::Begin && (bodyBytes == 0u || bodyBytes > P()->bufBytes)) {
         bad(bodyBytes == 0u ? 400u : 413u, nullptr, "PA.VER missing or too big");
     } else if (k == Kind::Put && (name83 == nullptr || (memcmp(name83 + 8, "PAV", 3) != 0 && memcmp(name83, kFw, 11) != 0))) {

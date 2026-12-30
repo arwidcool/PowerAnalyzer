@@ -9,6 +9,9 @@ const FEW = 120;
 const BLOCKS = [1, 2, 4, 10, 20];
 /** `keep`: the longest window these points are drawn in, seconds, 0 for any. */
 export interface Drawn { rate: number; avg: number; raw: boolean; keep: number }
+/** The plot is of the samples of the picked rate, not of the 400 kSPS behind them: the history's lowest and highest are not
+ *  drawn then, only the points of that rate. Min/max keeps the raw extremes by its own meaning. */
+export const ofRate = (rate: number, avg: number) => rate < SPS && avg !== MINMAX;
 /** `span` seconds in `n` columns. */
 export function drawn(span: number, n: number, rate: number, avg: number): Drawn {
   const col = span * SPS / n;

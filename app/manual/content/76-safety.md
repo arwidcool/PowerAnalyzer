@@ -33,7 +33,7 @@
 | **Over-voltage trip** | Output and relay off above the value |
 | **Over-current trip** | Output and relay off above the value, after the delay |
 | **Short guard** | Off when the current stays over the limit |
-| **Power limit** | 1 to 5 W in the output stage, so it stays cool |
+| **LDO power limit** | Holds the heat in the output stage at 1 to 5 W |
 | **Device limits** | No value above the limits of the device is taken |
 | **Watchdog** | Output off when the firmware stops |
 | **At every start** | The output is off |
@@ -41,7 +41,7 @@
 ### What it cannot do
 - When a load is switched on hard, the current can pass the limit for up to about a millisecond.
 - The unit's own 44 µF at the output is charged to the set voltage. A device connected to a live output takes that charge at once. Connect with the output off.
-- Under a short circuit a limit of 2 or 3 A is lowered to about 1 A, so the output stage takes 5 W at most.
+- Under a short circuit a limit of 2 or 3 A is lowered to about 1 A, to hold the heat in the output stage at 5 W.
 - It does not sink current. A capacitor in your device stays charged until **Discharge now** or the device uses it.
 - For the lowest currents, wait some seconds after changing the voltage.
 - A charged capacitor on the posts can trip the over-voltage protection at start. Discharge it, or connect the sense wires.
@@ -56,4 +56,4 @@
 - Warm it up for 20 minutes before a current calibration.
 - Leave the microSD card in. It holds the web app and the fonts.
 
-Coming: a mains module for the full case.
+!warning Mains voltage in the full instrument. | Unplug it before you open the case. Only a person qualified for mains wiring works on the module and the inlet.

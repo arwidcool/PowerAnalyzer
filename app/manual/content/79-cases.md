@@ -16,6 +16,11 @@ A tall black case with no screws on the front. It holds the main board and the f
 | **Knob** | On the encoder |
 | **Feet** | Under the case |
 
+| Mains part | Where |
+|---|---|
+| AC to DC module WX-DC2412, 24 V, 4 A | Four posts at the rear of the Bottom Frame |
+| IEC C14 inlet with fuse drawer and switch | In the Back Cover, two M3 screws |
+
 | Fastener | Where |
 |---|---|
 | M3 heat-set inserts, M3 x 4, 4.2 mm outside | In the printed parts |
@@ -27,7 +32,7 @@ Print in black PETG or similar, with walls of 2 mm or more. The vents are 45 deg
 The keys sit on one silicone mat, cast in moulds, with a conductive contact under each key.
 
 ### Set the inserts
-![photo-inserts](Photo: an insert being set into a printed part with a soldering iron.){w=110 pdf}
+![hw-insert](An insert going into a printed part, cut open.){w=150 pdf}
 
 1. Heat the soldering iron to a temperature for PETG, about 230 °C.
 2. Put an insert on its hole and press it in slowly, straight down.
@@ -37,16 +42,17 @@ The keys sit on one silicone mat, cast in moulds, with a conductive contact unde
 !warning Hot parts. | The iron and the inserts burn. Let a part cool before you handle it.
 
 ### Put the full case together
-![case-full-exploded](Render of the case parts apart, in the order they go together.){w=150 pdf}
+![case-full-exploded](Render of the case parts apart, with the AC to DC module and the mains inlet at the left.){w=150 pdf}
 
 1. Set the inserts in all printed parts.
 2. Put the main board on the four M3 standoffs of the **Bottom Frame**.
 3. Lay the silicone mat and then the front panel board into the **Front Frame** from behind. Fix the board with four M2 x 4 screws.
   => Every key moves freely and returns.
-4. Fit **Rail Left** and **Rail Right** after the panel.
-5. Put the **Front Frame** and the **Back Cover** onto the Bottom Frame from below.
-6. Connect the cables, see below.
-7. Put the **Top U** on last, from above, with M3 screws from the sides.
+4. Fit the AC to DC module on its posts and the inlet in the **Back Cover**. Mains wiring is for a qualified person only.
+5. Fit **Rail Left** and **Rail Right** after the panel.
+6. Put the **Front Frame** and the **Back Cover** onto the Bottom Frame from below.
+7. Connect the cables, see below.
+8. Put the **Top U** on last, from above, with M3 screws from the sides.
 
 | Cable | What it connects |
 |---|---|
@@ -54,12 +60,12 @@ The keys sit on one silicone mat, cast in moulds, with a conductive contact unde
 | 20 way, 0.5 mm pitch, 120 mm, contacts on opposite sides | The display |
 | Two leads with 4.8 mm tabs | The POWER loop |
 
-![photo-assembly](Photo: the case half open with the boards and the cables in place.){w=130 pdf}
+![case-full-open](Render of the open case with the boards in place, the Top U lifted off.){w=130 pdf}
 
 !note Check before you close. | Connect the supply and press POWER with the Top U off. The display starts and every key answers. Do not touch the boards. The heatsink gets hot.
 
 ### The standalone case
-A small flat black case with orange and white inlays, about 110 x 115 x 40 mm. Coming soon.
+A small flat black case with orange and white inlays, about 110 x 115 x 40 mm.
 
 ![case-standalone-exploded](Render of the standalone case parts apart.){w=130 pdf}
 

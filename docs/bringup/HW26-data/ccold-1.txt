@@ -1,9 +1,0 @@
-   k1 1 K1 closed (RELAY_CTRL high), discharge off, setpoint 0.000 V, OUT+ 0.070 V >
-fold fold on, trip over limit + 15 mA for 1 ms, trips 3, reads 2935117, max gap 4308 us, armed >
-limit 100 mA, KP holds 8 V: Keithley 0.011 0.011 0.011 mA  KP 0.0 V TRIP log : 1 entry 1 ilim_trip error arg 815 t 286s >
-   k1 1 K1 closed (RELAY_CTRL high), discharge off, setpoint 0.000 V, OUT+ 0.070 V >
-limit 50 mA, KP holds 8 V: Keithley 0.009 0.011 0.011 mA  KP 0.0 V TRIP log : 1 entry 1 ilim_trip error arg 830 t 296s >
-   k1 1 K1 closed (RELAY_CTRL high), discharge off, setpoint 0.000 V, OUT+ 0.071 V >
-limit 20 mA, KP holds 8 V: Keithley 0.010 0.010 0.009 mA  KP 0.0 V TRIP log : 1 entry 1 ilim_trip error arg 1186 t 307s >
-   k1 1 K1 closed (RELAY_CTRL high), discharge off, setpoint 0.000 V, OUT+ 0.072 V >
-faults live : none counts : ilim_trip=6 fonts=1 log : 0 entries >

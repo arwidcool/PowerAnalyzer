@@ -1,5 +1,0 @@
-power 1 7s 0.2 9s 88.0 11s 17253.3 12s -1.0 14s -1.0 16s -1.6 | auto-zero: low 59 nA  mid -813 nA  high -92 uA, done 10585 ms after start
-power 2 7s -0.3 10s 61.2 12s 15762.3 14s -1.0 15s -1.4 | auto-zero: low 60 nA  mid -872 nA  high -127 uA, done 12753 ms after start
-power 3 9s 0.3 10s 90.4 12s 17539.5 14s -2.4 16s -2.3 | auto-zero: low 61 nA  mid -863 nA  high -107 uA, done 12633 ms after start
-again auto-zero: low 56 nA  mid -1381 nA  high -132 uA, done 22741 ms after start
-again auto-zero: low 58 nA  mid -1192 nA  high -142 uA, done 32961 ms after start

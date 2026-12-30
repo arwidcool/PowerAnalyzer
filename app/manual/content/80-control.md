@@ -32,6 +32,8 @@ A `.paproj` file is saved as a whole each time. It holds the recordings, so it i
 @@ scpi | SCPI | SCPI | reference
 > The unit understands SCPI over the network, so any lab program can drive it. The app uses the same commands.
 
+The **Programming manual** has the answer of every command, more examples and the format of the samples.
+
 ### Connecting
 | Way | Address |
 |---|---|
@@ -73,8 +75,25 @@ SYST:ERR?             0,"No error"
 ### Battery and sequence commands
 %gen scpi seq
 
-### Trigger and logic commands
+### Trigger commands
 %gen scpi trig
+
+### Logic port commands
+%gen scpi logic
+
+The port must be on, `DIG:ENAB ON`, with 3.3 to 5.5 V from your board on VCC_EXT.
+
+### UART, SPI and I2C commands
+Bytes are pairs of hex digits without spaces, 264 bytes at most in one command. Set `DIG:MODE` first.
+%gen scpi bus
+
+```
+DIG:ENAB ON
+DIG:MODE I2C
+DIG:I2C:CONF 400000
+DIG:I2C:SCAN?               60,104
+DIG:I2C:WRRD? 104,1,75      68
+```
 
 ### System commands
 %gen scpi system
@@ -123,12 +142,21 @@ print(rec.charge, rec.energy)             # C, J
 | `pa.output` | Whether it is on |
 | `pa.powered()` | On inside a `with` block |
 | `pa.measure()` | Volts, amps, watts |
+| `pa.measure_voltage()` `pa.measure_current()` `pa.measure_power()` | One of them |
+| `pa.max_voltage` | The voltage ceiling of the unit |
 | `pa.record(seconds, path)` | Every sample. Without a path: in memory |
 | `pa.faults()` `pa.clear_faults()` | Faults |
 | `pa.send(line)` | Any SCPI line |
+| `pa.identify()` | Maker, model, serial, firmware |
+| `pa.close()` | Ends the connection. A `with` block does it by itself |
 | `load(path)` | Opens a recording |
 | `rec.samples()` | Time, amps, volts, for numpy |
+| `rec.mean_current` `rec.min_current` `rec.max_current` | A |
+| `rec.mean_voltage` `rec.min_voltage` `rec.max_voltage` | V |
+| `rec.mean_power` `rec.charge` `rec.energy` | W, C, J |
 | `rec.figures()` | All figures |
+| `rec.blocks()` | The samples in blocks of 256, for long recordings |
+| `rec.save(path)` | Writes a `.pacap` file. Never replaces one |
 | `rec.problems` | Why a figure is missing |
 
 ### Errors in Python
@@ -198,6 +226,39 @@ None of the tools below switches the output on.
 | `pa scpi "VOLT?"` | Any SCPI line. Settings need **Control** |
 | `pa test limits.json --file run.pacap` | Checks a recording. Ends with 0 when all pass |
 | `pa test limits.json --unit <address>` | Records first, then checks |
+
+### Options of a test
+| Option | Does |
+|---|---|
+| `--seconds 10` | Length of the recording with `--unit` |
+| `--out run.pacap` | Keeps that recording under this name |
+| `--ref good.pacap` | The recording to compare with, in place of the one in the file |
+| `--json` | Prints the result as JSON |
+| `--junit report.xml` | Also writes a report for a build server |
+| `--md report.md` | Also writes a report to read |
+
+### Without the app window
+`poweranalyzer` is the desktop program itself. These lines go straight to the unit or the file, and **Agent access** can stay off.
+| Line | Does |
+|---|---|
+| `poweranalyzer record --unit <address> --seconds 10 --out run.pacap` | Records and prints the name of the file |
+| `poweranalyzer figures --file run.pacap --from 0 --to 5` | Mean, peak, charge and more, as JSON |
+| `poweranalyzer samples --file run.pacap` | Every sample as three 64-bit numbers: s, A, V |
+| `poweranalyzer test limits.json --file run.pacap` | As `pa test` |
+
+### Python library of the desktop app
+`poweranalyzer.py` lies in the folder `clients` of the desktop app. It works through the running app, and has the corrections of the app. It has the same name as the Python package, so use one of the two in a program.
+| Call | Does |
+|---|---|
+| `connect("my-script")` | Connects to the app. The name shows in **Agent access** |
+| `pa.readout()` | The reading now |
+| `pa.window(2)` | Mean, lowest and highest of the last 2 s |
+| `pa.capture(10)` | Records and opens it in the app |
+| `pa.scpi("VOLT?")` | Any SCPI line. Settings need **Control** |
+| `record(address, 10, path)` | Records without the app window |
+| `live(address, 5)` | The samples as they come |
+| `open(path)` | A recording: `samples()`, `chunks()`, `blocks()`, `figures()` |
+| `test(limits, file=path)` | A test. `ok` and `checks` hold the result |
 
 ### Test limits file
 ```

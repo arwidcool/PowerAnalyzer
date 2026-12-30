@@ -37,16 +37,16 @@ test('short console forms', () => {
   const f = s => L.shortForm(s);
   assert.deepEqual(f('uart hello'), { bus: 'UART', lines: ['DIG:UART:WRIT 68656C6C6F'], ans: 'none' });
   assert.deepEqual(f('UART  a b\\n'), { bus: 'UART', lines: ['DIG:UART:WRIT 6120620A'], ans: 'none' });
-  assert.equal(f('uart ' + 'x'.repeat(100)).lines.length, 2);
+  assert.equal(f('uart ' + 'x'.repeat(300)).lines.length, 2);
   assert.deepEqual(f('i2c scan'), { bus: 'I2C', lines: ['DIG:I2C:SCAN?'], ans: 'scan' });
   assert.deepEqual(f('i2c 3C w 00 AF').lines, ['DIG:I2C:WRIT 60,00AF']);
   assert.deepEqual(f('i2c 3C r 2').lines, ['DIG:I2C:READ? 60,2']);
   assert.deepEqual(f('i2c 3C wr 2 00').lines, ['DIG:I2C:WRRD? 60,2,00']);
   assert.deepEqual(f('spi 9F 00 00'), { bus: 'SPI', lines: ['DIG:SPI:TRAN? 9F0000'], ans: 'bytes' });
   assert.equal(f('OUTP?'), null); assert.equal(f('spiral'), null);
-  for (const s of ['uart', 'i2c', 'i2c 3C', 'i2c 3C r', 'i2c 3C r 0', 'i2c 3C r 97', 'i2c 99 r 2', 'i2c 3C r 2 00', 'spi', 'spi xyz', 'spi ' + '00'.repeat(97)]) assert.throws(() => f(s), L.EntryError, s);
-  // The longest line stays under the unit's 256 characters.
-  assert.ok(f('i2c 7F wr 96 ' + 'FF'.repeat(96)).lines[0].length <= 256);
+  for (const s of ['uart', 'i2c', 'i2c 3C', 'i2c 3C r', 'i2c 3C r 0', 'i2c 3C r 265', 'i2c 99 r 2', 'i2c 3C r 2 00', 'spi', 'spi xyz', 'spi ' + '00'.repeat(265)]) assert.throws(() => f(s), L.EntryError, s);
+  // The longest line stays under the unit's 576 characters.
+  assert.ok(f('i2c 7F wr 264 ' + 'FF'.repeat(264)).lines[0].length < 576);
 });
 test('settings: bad saved values go back to the default, faults are named', () => {
   assert.deepEqual(L.readDec(null), L.DEC_DEF); assert.deepEqual(L.readSend({ uart: { baud: 'x', bits: 9 }, every: 1 }), L.SEND_DEF);
@@ -92,14 +92,14 @@ test('demo unit: SPI, I2C and UART', async () => {
     assert.equal(await s('DIG:SPI:TRAN? 030000000000000000'), 'FFFFFFFF506F776572');
     await s('DIG:SPI:CONF 1000000,0,LSB,LOW'); assert.equal(await s('DIG:SPI:TRAN? F9000000'), 'FFF70218');
     await s('DIG:SPI:CONF 1000000,0,MSB,HIGH'); assert.equal(await s('DIG:SPI:TRAN? 9F0000'), 'FFFFFF');
-    await assert.rejects(s('DIG:SPI:TRAN? 9F0'), e => e.code === -222); await assert.rejects(s('DIG:SPI:TRAN? ' + '00'.repeat(97)), e => e.code === -222);
+    await assert.rejects(s('DIG:SPI:TRAN? 9F0'), e => e.code === -222); await assert.rejects(s('DIG:SPI:TRAN? ' + '00'.repeat(265)), e => e.code === -222);
     await assert.rejects(s('DIG:SPI:CONF 1000000,4,MSB,LOW'), e => e.code === -222);
     await s('DIG:MODE I2C'); assert.equal(await s('DIG:I2C:SCAN?'), '72,80');
     const t = await s('DIG:I2C:WRRD? 72,2,00'), v = parseInt(t, 16) >> 4; assert.ok(v / 16 > 22 && v / 16 < 27, t);
     await s('DIG:I2C:WRIT 80,2041424344'); assert.equal(await s('DIG:I2C:WRRD? 80,4,20'), '41424344');
     assert.equal(await s('DIG:I2C:WRRD? 80,5,00'), '506F776572'); assert.equal(await s('DIG:I2C:READ? 80,2'), '416E');
     await assert.rejects(s('DIG:I2C:WRIT 60,00'), e => e.code === -365 && e.message === 'No answer from 0x3C');
-    await assert.rejects(s('DIG:I2C:CONF 500000'), e => e.code === -222);
+    await assert.rejects(s('DIG:I2C:CONF 1000001'), e => e.code === -222);
     await s('DIG:UART:CONF 9600,8,N,1'); assert.equal(await s('DIG:UART:CONF?'), '9600,8,N,1');
     await s('DIG:MODE UART'); assert.equal(await s('DIG:UART:READ?'), '0,0,'); await s('DIG:UART:WRIT 48690A'); await sleep(20);
     assert.equal(await s('DIG:UART:READ?'), '0,0,48690A'); assert.equal(await s('DIG:UART:READ?'), '0,0,');

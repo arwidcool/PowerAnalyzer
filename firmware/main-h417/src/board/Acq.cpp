@@ -11,6 +11,7 @@
 #include <string.h>
 
 #include "board/ChargePump.h"
+#include "board/PassMeter.h"
 #include "board/RangeCmp.h"
 #include "board/RangeTrip.h"
 #include "board/SamplePairs.h"
@@ -336,6 +337,7 @@ void spiAcqMode()
 
 volatile uint32_t       s_idle[2];              /* stays 0; two, so one request never ends the transfer */
 uint32_t                s_tripLate;             /* rounds that began with a request left over */
+uint32_t                s_tripEarly;            /* ... and ran ahead of the samples all the same: begun again */
 
 /* No more copies: only the asking timer stops. The channel itself stays on: copyStart() sets it up again, idle. */
 void copyStop()
@@ -349,6 +351,7 @@ void copyStart()
 {
     Crit c;
     copyStop();
+    TIM12->DMAINTENR = 0u;   /* withdraws a request that waits */
     /* TIM12 ran on after the last copy: over 2.5 us later it has asked once more. That request waits for the channel and
      * would copy the first entry before its sample is in, and so the whole round one pair early: 20 ms old samples
      * (a voltage code there tripped to HIGH, 6 times in 5 records [V] 12-23). An idle word takes it. */
@@ -473,6 +476,8 @@ void fillLocked(uint32_t tx, uint32_t most) { SlotOrder::fill(s_acqTx, s_fill, t
 
 bool      s_auxEven;
 Acq::Sum s_step[4];   /* since takeStep() */
+constexpr Acq::Ends kNoEnds = {0xFFFFu, 0u};
+Acq::Ends s_ends[4] = {kNoEnds, kNoEnds, kNoEnds, kNoEnds};   /* ... the lowest and highest code of them */
 Acq::Sum s_charge[4];   /* the same samples since takeCharge(), less those still in s_step ... */
 Acq::Sum s_chargeAt[4]; /* ... of which these were taken already */
 bool planned(uint8_t ch) { return ch == CFG_ADC_CH_LDO_VOLT || ch == s_iCh; }
@@ -1002,6 +1007,9 @@ void process(uint32_t i)
     if (ch <= CFG_ADC_CH_LDO_VOLT) {
         s_step[ch].n++;
         s_step[ch].sum += code;
+        Acq::Ends &e = s_ends[ch];
+        e.lo = code < e.lo ? code : e.lo;
+        e.hi = code > e.hi ? code : e.hi;
     }
     if (ch == CFG_ADC_CH_LDO_VOLT) {
         const uint16_t both = code < s_outPrev ? code : s_outPrev;
@@ -1128,8 +1136,9 @@ uint32_t plainPairs(uint32_t i, uint32_t end)
     w.both  = (uint32_t)wi << 16 | wi;
     w.tags  = (uint32_t)CFG_ADC_CH_LDO_VOLT << 8 | ch;   /* kValid */
     w.low   = ch == CFG_ADC_CH_SHUNT_200R;
-    w.i.ref = si.ref; w.i.mn = si.mn; w.i.mx = si.mx;
-    w.v.ref = sv.ref; w.v.mn = sv.mn; w.v.mx = sv.mx;
+    Acq::Ends &ei = s_ends[ch], &ev = s_ends[CFG_ADC_CH_LDO_VOLT];   /* the ends of the step cost nothing here: those since 'acq stats' take them over below */
+    w.i.ref = si.ref; w.i.mn = ei.lo; w.i.mx = ei.hi;
+    w.v.ref = sv.ref; w.v.mn = ev.lo; w.v.mx = ev.hi;
     w.prev  = s_outPrev;
     w.high  = s_outHi;
     n = SamplePairs::run(w, n);
@@ -1137,8 +1146,12 @@ uint32_t plainPairs(uint32_t i, uint32_t end)
         return 0u;
     }
     const uint32_t ni = 2u * n - w.nv;
-    si.mn = w.i.mn; si.mx = w.i.mx; si.sum += w.i.sum; si.sum2 += w.i.sum2; si.n += ni;
-    sv.mn = w.v.mn; sv.mx = w.v.mx; sv.sum += w.v.sum; sv.sum2 += w.v.sum2; sv.n += w.nv;
+    ei = {w.i.mn, w.i.mx};
+    ev = {w.v.mn, w.v.mx};
+    si.mn = w.i.mn < si.mn ? w.i.mn : si.mn; si.mx = w.i.mx > si.mx ? w.i.mx : si.mx;
+    sv.mn = w.v.mn < sv.mn ? w.v.mn : sv.mn; sv.mx = w.v.mx > sv.mx ? w.v.mx : sv.mx;
+    si.sum += w.i.sum; si.sum2 += w.i.sum2; si.n += ni;
+    sv.sum += w.v.sum; sv.sum2 += w.v.sum2; sv.n += w.nv;
     s_step[ch].n += ni;
     s_step[ch].sum += (uint32_t)w.i.sum + ni * si.ref;
     s_step[CFG_ADC_CH_LDO_VOLT].n += w.nv;
@@ -1213,13 +1226,13 @@ void probeCheck(uint32_t rx)
 
 PA_COLD void slipSay(const SlotLogic::Note &n)
 {
-    Debug::printf("\r\n  slip at %lu: TX %lu RX %lu, write %lu %lu us ago (start at %u, phase %d, in slot %u), range change %lu us ago, TIM4 late %u, eth %lx, mode writes left %u\r\n",
+    Debug::printf("\r\n  slip at %lu: TX %lu RX %lu, write %lu %lu us ago (%u, phase %d, slot %u), range %lu us ago, TIM4 %u, eth %lx, mode %u\r\n",
                   (unsigned long)n.c, (unsigned long)n.tx, (unsigned long)n.rx, (unsigned long)n.writes, (unsigned long)n.sinceWriteUs, (unsigned)n.startAt,
                   (int)n.phase, n.inSlot ? 1u : 0u, (unsigned long)n.sinceRangeUs, (unsigned)n.tim4Late, (unsigned long)DacSlot::eth(), (unsigned)n.ctlLeft);
 }
 
 /* A word was lost: the fault stays, the samples begin again, right. */
-void slipped(uint16_t kind, const char *why)
+PA_COLD void slipped(uint16_t kind, const char *why)
 {
     s_slips++;
     if (DacSlot::on() && s_slotSlips.tooMany(millis())) {
@@ -1233,6 +1246,42 @@ void slipped(uint16_t kind, const char *why)
     }
     abortWith(kind, why);
     (void)Acq::start();
+}
+
+/* Frames the reader may be behind. Further back the DMA and the plan write over what it reads: a current was taken for OUT+,
+ * 11.038 V at 3.5 V set, and the output was switched off [V] 12-29 */
+constexpr uint32_t kBehind = kN - CFG_ACQ_FILL_AHEAD - CFG_ACQ_LAG_MAX - CFG_ACQ_LOG_MAX;
+static_assert(CFG_ACQ_SLICE * 4u <= CFG_ACQ_LOG_MAX, "a slice at 1 us a frame ends inside the margin");
+
+/* Skip to a quarter ring back, count what was lost. Rare, and the time is lost already */
+PA_COLD void fellBehind(uint32_t rx)
+{
+    const uint32_t keep = kN / 4u;
+    s_overruns++;
+    s_drops += (rx - s_rd) - keep;
+    s_rd = rx - keep;
+    s_contFrom = s_rd;   /* S16: frames before it were never processed */
+    raiseOnce(4u);
+}
+
+/* The pass with the most time a frame, of 1000 frames and more (PassMeter.h) */
+struct Slow {
+    uint32_t us, frames, one, runs, irq[PassMeter::kIrqs], n[PassMeter::kIrqs];
+} s_slow;
+
+PA_COLD void slowSay()
+{
+    static PA_COLD_DATA const char *const kName[PassMeter::kIrqs] = {"limit", "ramp", "pair", "new range", "slot", "ring", "plan", "edge", "eth", "tx"};
+    const Slow w = s_slow;
+    s_slow = {};
+    Debug::printf("  slowest pass: %lu us for %lu frames, %lu one by one, %lu runs; interrupts, us and times:", (unsigned long)w.us, (unsigned long)w.frames,
+                  (unsigned long)w.one, (unsigned long)w.runs);
+    for (uint8_t k = 0u; k < PassMeter::kIrqs; k++) {
+        if (w.n[k] != 0u) {
+            Debug::printf(" %s %lu %lu,", kName[k], (unsigned long)(w.irq[k] / (SysTick0->CMP / 1000u)), (unsigned long)w.n[k]);
+        }
+    }
+    Debug::printf("\r\n");
 }
 
 void consume()
@@ -1261,13 +1310,8 @@ void consume()
         }
         return;
     }
-    if (rx - s_rd > kN - CFG_ACQ_FILL_AHEAD - CFG_ACQ_LAG_MAX - CFG_ACQ_LOG_MAX) {
-        const uint32_t keep = kN / 4u;   /* fell behind: skip to a quarter ring back, count what was lost */
-        s_overruns++;
-        s_drops += (rx - s_rd) - keep;
-        s_rd = rx - keep;
-        s_contFrom = s_rd;   /* S16: frames before it were never processed */
-        raiseOnce(4u);
+    if (rx - s_rd > kBehind) {
+        fellBehind(rx);
     }
     if (before(sure, s_rd)) {
         return;   /* nothing new that is known to be right: next pass */
@@ -1277,19 +1321,50 @@ void consume()
         end = s_rd + CFG_ACQ_PASS_MAX;
     }
     const uint32_t from = s_rd, tail = s_resTail;
-    if (CFG_ACQ_FIVE && s_carry) {
-        settle(from, end);
+    const uint32_t t0 = micros();
+    uint32_t       one = 0u, runs = 0u, was[PassMeter::kIrqs], wasN[PassMeter::kIrqs];
+    for (uint8_t k = 0u; k < PassMeter::kIrqs; k++) {
+        was[k]  = PassMeter::g_ticks[k];
+        wasN[k] = PassMeter::g_n[k];
     }
-    for (uint32_t i = s_rd; i != end;) {
-        const uint32_t n = plainPairs(i, end);
-        if (n != 0u) {
-            i += 2u * n;
-        } else {
-            process(i++);
+    for (uint32_t i = from; i != end;) {
+        if (i != from) {
+            Crit c;
+            if (rxAbsLocked(d) - i > kBehind) {
+                end = i;   /* the next pass skips and counts */
+                break;
+            }
+        }
+        const uint32_t to = end - i > CFG_ACQ_SLICE ? (i + CFG_ACQ_SLICE) & ~1u : end;
+        if (CFG_ACQ_FIVE && s_carry) {
+            settle(i, to);
+        }
+        while (i != to) {
+            const uint32_t n = plainPairs(i, to);
+            if (n != 0u) {
+                i += 2u * n;
+                runs++;
+            } else {
+                process(i++);
+                one++;
+            }
         }
     }
     if (CFG_ACQ_FIVE) {
         markPauses(tail, from, end);
+    }
+    if (end - from >= 1000u) {
+        const uint32_t us = micros() - t0;
+        if (us * (s_slow.frames | 1u) > s_slow.us * (end - from)) {
+            s_slow.us     = us;
+            s_slow.frames = end - from;
+            s_slow.one    = one;
+            s_slow.runs   = runs;
+            for (uint8_t k = 0u; k < PassMeter::kIrqs; k++) {
+                s_slow.irq[k] = PassMeter::g_ticks[k] - was[k];
+                s_slow.n[k]   = PassMeter::g_n[k] - wasN[k];
+            }
+        }
     }
     s_rd = end;
     if (s_rd - s_contFrom > CFG_ACQ_CONT_MAX) {
@@ -1454,15 +1529,15 @@ PA_COLD void cmdStatus()
     }
     Debug::printf(", IN3 + IN%u (%s), frames %lu, reader behind %lu\r\n", s_iCh, RangeCmp::name(s_range),
                   (unsigned long)tx, (unsigned long)(rx - s_rd));
-    Debug::printf("  DAC slot %s: %lu writes, %lu late starts, phase %d to %d, %lu stopped off phase, longest wait %u periods\r\n", DacSlot::on() ? "on" : "off",
+    Debug::printf("  DAC slot %s: %lu writes, %lu late, phase %d to %d, %lu off phase, longest wait %u\r\n", DacSlot::on() ? "on" : "off",
                   (unsigned long)DacSlot::stats().writes, (unsigned long)DacSlot::stats().retries,
                   (int)DacSlot::stats().phMin, (int)DacSlot::stats().phMax, (unsigned long)DacSlot::stats().offPhase, (unsigned)DacSlot::stats().waitMax);
     const DacSlot::Turns &t = DacSlot::turns();
-    Debug::printf("  for a frame (%s): %lu writes waited, %lu us on average, %u at most, %lu went all the same\r\n", !DacSlot::framesApart() ? "off" : DacSlot::besideFrames() ? "beside" : "one by one",
+    Debug::printf("  %s: %lu waited, %lu us mean, %u most, %lu went\r\n", !DacSlot::framesApart() ? "off" : DacSlot::besideFrames() ? "beside" : "one by one",
                   (unsigned long)t.held, (unsigned long)(t.held != 0u ? t.us / t.held : 0u), (unsigned)t.most, (unsigned long)t.forced);
-    Debug::printf("  longest DAC pause %lu periods, %lu over %u, %lu out of step, trip rounds begun late %lu\r\n", (unsigned long)s_pauseMax,
+    Debug::printf("  DAC pause %lu at most, %lu over %u, %lu out of step, late trips %lu, early %lu\r\n", (unsigned long)s_pauseMax,
                   (unsigned long)s_pauseLong, (unsigned)CFG_ACQ_PAUSE_LONG, (unsigned long)s_phaseBad,
-                  (unsigned long)s_tripLate);
+                  (unsigned long)s_tripLate, (unsigned long)s_tripEarly);
 #if CFG_ACQ_PAUSE_STEPS
     for (uint32_t k = 0u; k < 2u; k++) {
         const uint32_t *t = k == 0u ? s_pt : s_ptMax;
@@ -1473,7 +1548,7 @@ PA_COLD void cmdStatus()
                   (unsigned long)s_pauses, (unsigned long)s_pausedPeriods, (unsigned long)s_drops,
                   (unsigned long)s_blanks, (unsigned long)s_gapPeriods, (unsigned long)s_overruns,
                   (unsigned long)s_slips);
-    Debug::printf("  reads %lu, aux %lu, timeouts %lu, range queue full %lu, pause queue full %lu, late plan %lu\r\n",
+    Debug::printf("  reads %lu, aux %lu, timeouts %lu, full: range %lu, pause %lu, late plan %lu\r\n",
                   (unsigned long)s_served, (unsigned long)s_aux, (unsigned long)s_timeouts,
                   (unsigned long)s_epFull, (unsigned long)s_resFull, (unsigned long)s_fill.late);
 }
@@ -1575,6 +1650,8 @@ PA_COLD void cmdAcq(uint8_t argc, char **argv)
 {
     if (argc < 2 || strcmp(argv[1], "status") == 0) {
         cmdStatus();
+    } else if (strcmp(argv[1], "pass") == 0) {
+        slowSay();
     } else if (strcmp(argv[1], "start") == 0) {
         if (!Adc51701::up()) {
             Debug::printf("  TPC51701 down: 'check' for why\r\n");
@@ -1704,6 +1781,7 @@ void logTask()
 extern "C" void DMA1_Channel7_IRQHandler(void) PA_IRQ;
 extern "C" void DMA1_Channel7_IRQHandler(void)
 {
+    const PassMeter::Scope m(PassMeter::kTx);
     const uint32_t f  = DMA1->INTFR;
     const uint32_t ht = 4u << ((kTx - 1u) * 4u);
     DMA1->INTFCR      = f & Dma::all(kTx);
@@ -1731,13 +1809,14 @@ extern "C" void DMA1_Channel8_IRQHandler(void)
 extern "C" void SW_Handler(void) PA_IRQ;
 extern "C" void SW_Handler(void)
 {
+    const PassMeter::Scope m(PassMeter::kPlan);
     Crit c;
     if (!s_plan) {
         return;
     }
     const uint32_t t = txAbsLocked();
     fillLocked(t, CFG_ACQ_FILL_STEP);
-    if (before(s_fill.to, t + CFG_ACQ_FILL_AHEAD)) {
+    if (before(s_fill.to, t + CFG_ACQ_FILL_LOW)) {   /* the rest is the main loop's: another range change throws it away */
         NVIC_SetPendingIRQ(Software_IRQn);
     }
 }
@@ -1757,6 +1836,7 @@ extern "C" void paPlanTick()
 extern "C" void TIM10_IRQHandler(void) PA_IRQ;
 extern "C" void TIM10_IRQHandler(void)
 {
+    const PassMeter::Scope m(PassMeter::kNew);
     TIM10->INTFR = (uint16_t)~TIM_CC1IF;
     if (s_parkWait) {
         pauseStart();   /* no range change came: the DAC write goes now */
@@ -1806,6 +1886,7 @@ extern "C" void TIM10_IRQHandler(void)
 extern "C" void DMA2_Channel5_IRQHandler(void) PA_IRQ;
 extern "C" void DMA2_Channel5_IRQHandler(void)
 {
+    const PassMeter::Scope m(PassMeter::kRing);
     DMA2->INTFCR = Dma2::all(kTrip);
     if (s_wOn && !s_wBlank) {
         copyStart();
@@ -1816,8 +1897,18 @@ extern "C" void DMA2_Channel5_IRQHandler(void)
 extern "C" void DMA2_Channel6_IRQHandler(void) PA_IRQ;
 extern "C" void DMA2_Channel6_IRQHandler(void)
 {
+    const PassMeter::Scope m(PassMeter::kPair);
     const uint32_t f = DMA2->INTFR;
     DMA2->INTFCR     = f & Dma2::all(kWindow);
+    /* The next entry to copy is two or more ahead of the samples: the last copies were a round old, 16 ms. A 10 mV rise at 12 V went to MID
+     * again for that, 1 of 300, and a load would be seen 16 ms late [V] 12-29 */
+    const uint32_t next = 0u - 2u * Dma2::ch(kTrip)->CNTR;
+    if (s_wOn && !s_wBlank && ((next - 2u - rxPos()) & kMask) < kN / 2u) {
+        s_tripEarly++;
+        copyStart();
+        windowStart();
+        return;
+    }
     if (s_wOn && !s_wBlank && s_wPair) {
         const uint16_t w[4] = {s_window[0], s_window[1], s_window[2], s_window[3]};
         s_wPair(w, (f & Dma2::tcif(kWindow)) != 0u ? 1u : 0u);
@@ -1861,6 +1952,7 @@ bool stopAfterThis()
 extern "C" void TIM9_IRQHandler(void) PA_IRQ;
 extern "C" void TIM9_IRQHandler(void)
 {
+    const PassMeter::Scope m(PassMeter::kSlot);
     TIM9->INTFR = (uint16_t)~TIM_UIF;
     if (s_slotWait) {
         Crit c;
@@ -2167,13 +2259,15 @@ bool readBusy() { return s_req.active || !running(); }
 
 void auxInCurrentSlot(bool on) { s_auxEven = on; }
 
-void takeStep(Sum (&s)[4])
+void takeStep(Sum (&s)[4], Ends (&e)[4])
 {
     memcpy(s, s_step, sizeof(s_step));
+    memcpy(e, s_ends, sizeof(s_ends));
     for (uint8_t i = 0; i < 4u; i++) {
         s_charge[i].n += s_step[i].n - s_chargeAt[i].n;
         s_charge[i].sum += s_step[i].sum - s_chargeAt[i].sum;
         s_chargeAt[i] = {0u, 0u};
+        s_ends[i]     = kNoEnds;
     }
     memset(s_step, 0, sizeof(s_step));
 }
@@ -2245,6 +2339,7 @@ bool watch(uint16_t limit, void (*over)(), void (*pair)(const uint16_t *, uint8_
     s_wLimit = limit;
     s_wOn    = true;
     blankFor(CFG_ACQ_SWITCH_GUARD + s_lag + 2u);   /* until then the ring still holds the old channel */
+    RangeTrip::edgeOff();   /* from the range before this one */
     if (s_parkWait) {
         pauseStart();   /* the DAC write that waited for this; onDacDone() blanks again */
     }
@@ -2289,7 +2384,8 @@ PA_COLD void pumpPhase(uint32_t ns)
 
 void tripped()
 {
-    if (s_wOn && !RangeTrip::forcedOrHigh()) {   /* high again: an edge from before the range was set anew */
+    if (s_wOn) {   /* the pin may be high again: MID took over, the next LOW sample is under the limit. Left out for that, 6 of 100 rises read LOW
+                    * for 0.2 ms with 20 mA in MID, and 4 of them went to HIGH [V] 12-29 */
         watchEnd(true);
     }
 }
@@ -2425,7 +2521,7 @@ void rangeChanged()
         s_iCh   = ch;
         s_wordI = wordFor(ch);
         if (before(tx + CFG_ACQ_FILL_NEAR, s_fill.to)) {
-            s_fill.to = tx + CFG_ACQ_FILL_NEAR;   /* SW_Handler plans the rest anew: a loop pass may come too late [V] 26.129 */
+            s_fill.to = tx + CFG_ACQ_FILL_NEAR;   /* SW_Handler plans CFG_ACQ_FILL_LOW anew: a loop pass may come too late [V] 26.129 */
             NVIC_SetPendingIRQ(Software_IRQn);
         }
         for (uint32_t f = tx + CFG_ACQ_SWITCH_GUARD; before(f, s_fill.to); f++) {
@@ -2437,8 +2533,8 @@ void rangeChanged()
 }
 
 PA_COLD_DATA const Console::Cmd cmds[] = {
-    {"acq", "acq start|stop|status|stats|noise <ms>: TPC51701 stream", cmdAcq},
-    {"log", "log <n> | trip: the last n samples, or the 18 ms before the last guard trip", cmdLog},
+    {"acq", "acq start|stop|status|stats|noise <ms>", cmdAcq},
+    {"log", "log <n> | trip: samples", cmdLog},
 };
 const uint8_t kCmdCount = (uint8_t)(sizeof(cmds) / sizeof(cmds[0]));
 

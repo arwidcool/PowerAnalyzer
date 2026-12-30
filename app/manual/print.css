@@ -137,6 +137,7 @@ table.rec { font-size:8.6pt; line-height:12pt; margin:0; } table.rec th { border
 /* figures */
 figure { margin:3mm 0 5mm; break-inside:avoid; }
 figure img { display:block; width:100%; height:auto; border:.5pt solid var(--mark); border-radius:2px; }
+figure.vec svg { display:block; width:100%; height:auto; font-family:Barlow, sans-serif; }
 figure.narrow { max-width:62%; } figure.menu img { width:auto; max-width:100%; max-height:118mm; }
 figure.col { max-width:var(--measure); }
 figcaption { display:flex; gap:2.5mm; margin-top:1.8mm; padding-top:1.4mm; border-top:.5pt solid var(--rule); font-size:8.5pt; line-height:11.8pt; color:var(--ink); max-width:var(--measure); }

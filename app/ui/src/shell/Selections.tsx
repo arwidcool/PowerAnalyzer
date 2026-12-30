@@ -16,7 +16,7 @@ import { alignDrag, addRef, removeRef, moveRef, showRef, refOf, refList, refsFul
 import { BudgetPanel } from './Budget';
 import { BattCurve, cutPct, endText } from './BattCurve';
 import { SelCard, dragEdge, spotOf, showSpan } from './SelTool';
-import { COLS, DEFAULT_COLS, rowOf, changePct, tableText, batteryLife, type ColDef, type ColId, type SelRow, type SpanStats } from '@/state/selmath';
+import { COLS, DEFAULT_COLS, rowOf, changePct, pctText, tableText, batteryLife, type ColDef, type ColId, type SelRow, type SpanStats } from '@/state/selmath';
 import { eng, engParts, span, num } from './format';
 import { paneGeo, L as PL, R as PR } from './plot';
 import { Fold } from './Fold';
@@ -85,7 +85,7 @@ export function SelPanel({ shown }: { shown: number }) {
       const w = wholeOf(id), [a, b] = spanIn(sp, id), eps = 1e-9;
       const inside = !!w && a >= w[0] - eps && b <= w[1] + eps;
       const st = inside ? statsFor(id, a, b) : null;
-      return { id, name: tabName(id), color: id === 0 ? 'var(--tr2)' : REC_COLORS[(i - 1) % REC_COLORS.length], row: rowOf(st), st };
+      return { id, name: tabName(id), color: id === 0 ? 'var(--tr2)' : REC_COLORS[(i - 1) % REC_COLORS.length], row: rowOf(st), st, short: !!w && !inside };
     });
   }, [q, mode, sp?.tab, sp?.t0, sp?.t1, shown, openTabs, all]);
 
@@ -104,7 +104,7 @@ export function SelPanel({ shown }: { shown: number }) {
       <button class={mode === 'sel' ? 'on' : ''} onClick={() => (selMode.value = 'sel')}>Selections</button>
       <button class={mode === 'rec' ? 'on' : ''} onClick={() => (selMode.value = 'rec')}>Recordings</button></span></span></h2>
       {mode === 'sel' ? (
-        <table class="seltbl"><thead><tr><th>Name</th>{cols.map(c => <th key={c.id}>{c.label}</th>)}</tr></thead><tbody>
+        <div class="selscroll"><table class="seltbl"><thead><tr><th>Name</th>{cols.map(c => <th key={c.id}>{c.label}</th>)}</tr></thead><tbody>
           {lines.map(l => (
             <tr key={l.key} title={noneTip(l.st)} class={sp && l.id !== null && sp.id === l.id ? 'act' : ''} onClick={() => { if (l.id !== null) { activeSel.value = l.id; toolSel.value = l.id; bringIn(l.id); } }}>
               <td class="nm"><i class="sw" style={`background:${l.color}`}></i>
@@ -118,21 +118,21 @@ export function SelPanel({ shown }: { shown: number }) {
               </td>
               {cols.map(c => <td key={c.id}>{cell(c, l.row, ah)}</td>)}
             </tr>))}
-        </tbody></table>
+        </tbody></table></div>
       ) : (
         <>
           <div class="reccap">{sp ? `${sp.name} in each recording` : 'No span.'}</div>
-          <table class="seltbl"><thead><tr><th>Recording</th><th>Mean I</th><th>Max I</th><th>Charge</th><th title="Charge against the recording on screen">Change</th></tr></thead><tbody>
+          <div class="recbox"><table class="seltbl"><thead><tr><th>Recording</th><th>Mean I</th><th>Max I</th><th>Charge</th><th title="Charge against the recording on screen">Change</th></tr></thead><tbody>
             {recs.map(r => {
               const ref = recs.find(x => x.id === shown), pct = r.id === shown || !ref ? NaN : changePct(r.row.charge, ref.row.charge);
               const pick = (ovPick.value ?? prevRec(recs.map(x => x.id).filter(x => x), shown)) === r.id && r.id !== shown;
               return (
-                <tr key={r.id} title={noneTip(r.st)} class={`${r.id === shown ? 'act' : ''} ${pick ? 'pick' : ''}`} onClick={() => { if (r.id !== shown) ovPick.value = r.id; }}>
+                <tr key={r.id} title={r.short ? 'Too short for this span.' : noneTip(r.st)} class={`${r.id === shown ? 'act' : ''} ${pick ? 'pick' : ''}`} onClick={() => { if (r.id !== shown) ovPick.value = r.id; }}>
                   <td class="nm"><i class="sw" style={`background:${r.color}`}></i><span>{r.name}</span><LossMarks s={r.st} /></td>
-                  {recCells(r, recs, shown, ah).map((t, i) => <td key={i} class={i === 3 ? (pct > 0 ? 'worse' : pct < 0 ? 'better' : '') : ''}>{t}</td>)}
+                  {recCells(r, recs, shown, ah).map((t, i) => <td key={i} class={i === 3 ? (Math.round(pct * 10) > 0 ? 'worse' : Math.round(pct * 10) < 0 ? 'better' : '') : ''}>{t}</td>)}
                 </tr>);
             })}
-          </tbody></table>
+          </tbody></table></div>
           <OverlayBtns shown={shown} recs={recs} />
         </>
       )}
@@ -153,7 +153,7 @@ function recCells(r: { id: number; row: SelRow }, recs: { id: number; row: SelRo
   const ref = recs.find(x => x.id === shown);
   const pct = r.id === shown || !ref ? NaN : changePct(r.row.charge, ref.row.charge);
   const C = (id: ColId) => cell(COLS.find(c => c.id === id)!, r.row, ah);
-  return [C('meanI'), C('maxI'), C('charge'), isFinite(pct) ? `${pct > 0 ? '+' : ''}${pct.toFixed(1)} %` : '-'];
+  return [C('meanI'), C('maxI'), C('charge'), pctText(pct)];
 }
 
 function ColPicker({ onClose }: { onClose: () => void }) {
@@ -162,8 +162,13 @@ function ColPicker({ onClose }: { onClose: () => void }) {
     const next = on.includes(id) ? on.filter(x => x !== id) : [...on, id];
     if (next.length) selCols.value = next;
   };
+  // Over everything, above its button: the panel it stands in is often low and cuts what it holds.
+  const place = (e: HTMLDivElement | null) => {
+    const b = e?.previousElementSibling?.getBoundingClientRect(), h = e?.ownerDocument.defaultView?.innerHeight;
+    if (e && b && h) { e.style.left = `${b.left}px`; e.style.bottom = `${h - b.top + 4}px`; }
+  };
   return (
-    <div class="colpick" onMouseLeave={onClose}>
+    <div class="colpick" ref={place} onMouseLeave={onClose}>
       {COLS.map(c => <label key={c.id} class="chk"><i class={on.includes(c.id) ? 'on' : ''}>{on.includes(c.id) ? '✓' : ''}</i>
         <input type="checkbox" checked={on.includes(c.id)} onChange={() => flip(c.id)} />{c.label}</label>)}
       <button class="btn2 xs" onClick={() => { selCols.value = DEFAULT_COLS; }}>Default</button>

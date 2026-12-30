@@ -33,7 +33,7 @@ namespace {
 
 constexpr uint32_t kOutPp = 0x2u, kAfPp = 0xBu, kInPull = 0x8u;   /* CFGLR nibble: MODE + CNF, RM GPIO chapter */
 constexpr uint32_t kLinkLostMs = 3000u;   /* = CFG_LINK_TIMEOUT_MS */
-constexpr uint32_t kPwrHold = 3u, kLedMcu = 8u, kLinkTx = 9u, kDbgTx = 5u;   /* GPIOA */
+constexpr uint32_t kPwrKey = 0u, kPwrHold = 3u, kLedMcu = 8u, kLinkTx = 9u, kDbgTx = 5u;   /* GPIOA */
 constexpr uint32_t kLedPwr = 15u, kDbgRx = 5u, kBacklight = 6u;              /* GPIOB */
 
 void pinCfg(GPIO_TypeDef *g, uint32_t pin, uint32_t cfg)
@@ -370,7 +370,7 @@ void pump(Port &p)
 
 enum class Op : uint8_t { None, Start, Page, EndPage, EndCrc, Record, Check };
 
-bool     s_request, s_valid, s_started, s_hse, s_update;
+bool     s_request, s_valid, s_started, s_hse, s_update, s_failed;   /* s_failed: whole firmware, but three starts without a good one */
 Op       s_op;
 Port    *s_opPort;
 uint32_t s_total, s_want, s_next, s_lastN, s_lastFrameMs, s_crcGot;
@@ -417,7 +417,7 @@ void handle(Port &p, uint8_t type, const uint8_t *d, uint32_t n)
             uint8_t a[28];
             a[0] = BOOT_ST_OK;
             a[1] = BOOT_LOADER_VER;
-            a[2] = (uint8_t)((s_valid ? 1u : 0u) | (s_started ? 2u : 0u) | (s_hse ? 4u : 0u) | (s_request ? 8u : 0u));
+            a[2] = (uint8_t)((s_valid ? 1u : 0u) | (s_started ? 2u : 0u) | (s_hse ? 4u : 0u) | (s_request ? 8u : 0u) | (s_failed ? 16u : 0u));
             a[3] = 0u;
             le32(&a[4], s_recLen);
             le32(&a[8], s_recCrc);
@@ -590,6 +590,8 @@ void opStep()
             s_valid   = s_flOk && recordSane();
             s_started = false;
             recordCache();
+            s_failed    = false;
+            BKP->DATAR3 = s_valid ? (uint16_t)BOOT_TRIAL_NEW : 0u;
             answer(p, BOOT_T_END, s_valid ? BOOT_ST_OK : BOOT_ST_FLASH, s_crcGot, true);
             return;
         default: return;
@@ -659,7 +661,9 @@ void rx(Port &p, uint32_t now)
     if (!p.on) {
         return;
     }
-    const uint32_t w = kRing - p.rxCh->CNTR;
+    /* CNTR reads 0 between the last byte of the ring and its reload: position 0, not 256. As 256 the whole ring was read a second time: a block lost,
+     * or taken twice and answered BUSY (install of 12-30). */
+    const uint32_t w = (kRing - p.rxCh->CNTR) % kRing;
     for (uint32_t k = 0u; p.pos != w && k < kRing; k++) {
         feed(p, p.ring[p.pos], now);
         p.pos = (p.pos + 1u) % kRing;
@@ -682,6 +686,27 @@ void rx(Port &p, uint32_t now)
     }
 }
 
+/* boot_map.h, Trial. true = start it. The watchdog runs with its reset values, about 0.4 s; the firmware sets its own in its first 10 ms. */
+bool trialStart()
+{
+    const uint32_t v = BKP->DATAR3 & 0xFFFFu, kind = v & 0xFF00u;
+    if (v == BOOT_TRIAL_OK || *reinterpret_cast<const uint32_t *>(BOOT_APP_ADDR + record()->len - 4u) != BOOT_TRIAL_MARK) {
+        return true;
+    }
+    uint32_t n = kind == BOOT_TRIAL_NEW || kind == BOOT_TRIAL_ANY ? v & 0xFFu : 0u;
+    /* the flag itself, not ResetRule::cause(): firmware that hangs never clears the flags, and the power-on one hides the watchdog's (emulator 12-30) */
+    if (kind != BOOT_TRIAL_NEW && (RCC->RSTSCKR & ResetRule::kIwdg) == 0u) {
+        n = 0u;
+    }
+    if (n >= BOOT_TRIAL_STARTS) {
+        return false;
+    }
+    PWR->CTLR |= PWR_CTLR_DBP;
+    BKP->DATAR3 = (uint16_t)((kind == BOOT_TRIAL_NEW ? BOOT_TRIAL_NEW : BOOT_TRIAL_ANY) | (n + 1u));
+    IWDG->CTLR  = 0xCCCCu;
+    return true;
+}
+
 enum class Ck : uint8_t { Hse, Pll, Run };
 Ck       s_ck;
 uint32_t s_ckT0;
@@ -695,8 +720,8 @@ void ports(uint32_t pclk1, uint32_t pclk2)
     pinIn(GPIOB, kDbgRx);
     pinCfg(GPIOA, kDbgTx, kAfPp);
     portOpen(s_dbg, UART4, DMA1_Channel8, DMA1_Channel1, 1u, pclk1, 115200u);   /* RM Table 11-5 */
-    text(s_dbg, "\r\nLOADER 2: ");
-    text(s_dbg, s_request ? "update requested" : "no valid firmware");
+    text(s_dbg, "\r\nLOADER 5: ");
+    text(s_dbg, s_failed ? "firmware did not start" : s_request ? "update requested" : "no valid firmware");
     if (s_valid) {
         text(s_dbg, ", firmware valid");
     }
@@ -772,6 +797,30 @@ void enterUpdate()
     s_ck   = Ck::Hse;
 }
 
+/* 24 V gone in the middle of an update of this firmware: after it the panel has none, and the main board, which holds the rest,
+ * got no supply (emulator 12-28, 11 of 16 cuts). So the POWER key works here too: held for a moment, the main board comes on
+ * and goes on with the update. Never by itself: after a power cut the unit stays off. */
+bool s_powered;
+void powerKey()
+{
+    static uint32_t since;
+    static bool     down;
+    if (s_valid || (GPIOA->INDR & (1u << kPwrKey)) == 0u) {   /* fw-rules: allow(cpu-gpio) one key level, the loader has no pin layer */
+        down = false;
+    } else if (!down) {
+        down  = true;
+        since = ms();
+    } else if (ms() - since > 100u && !s_powered) {
+        s_powered = true;
+        pinOut(GPIOA, kPwrHold, true);
+        /* and it stays on through the restart into the new firmware: the level saved as Pins::setPowerHold() does, and the flags of the
+         * 24 V that came back cleared, or that restart would count as one by power-on (reset_rule.h) */
+        PWR->CTLR |= PWR_CTLR_DBP;
+        BKP->DATAR1    = (uint16_t)(0xA500u | 1u);   /* CFG_BKP_POWER_MAGIC, no backlight */
+        RCC->RSTSCKR |= RCC_RMVF;
+    }
+}
+
 void poll()
 {
     if (!s_update) {   /* the boot check: CRC of the firmware the record names */
@@ -792,7 +841,11 @@ void poll()
         s_op    = Op::None;
         s_valid = !crcErr() && CRC->DATAR == record()->crc;
         if (s_valid && !s_request) {
-            startApp();
+            if (trialStart()) {
+                startApp();
+            }
+            s_failed = true;
+            s_valid  = false;   /* POWER works here then, and nothing starts it again but new firmware or a power cut */
         }
         enterUpdate();
         return;
@@ -816,8 +869,14 @@ void poll()
         lightOff();
     }
     if (s_bootPending && txIdle(s_dbg) && txIdle(s_link)) {
+        /* The unit is on: the flags of firmware that hung go. With the watchdog's among them and the RAM lost in a power cut, the firmware
+         * takes this start for one after a cut and switches the unit off (Pins savedHold(), emulator 12-30). */
+        if (GPIOA->OUTDR & (1u << kPwrHold)) {   /* fw-rules: allow(cpu-gpio) our own output level */
+            RCC->RSTSCKR |= RCC_RMVF;
+        }
         loaderTrap();   /* reset: the loader finds the record and starts the firmware */
     }
+    powerKey();
     if (!s_bootPending && s_valid && s_op == Op::None && !s_started && ms() - s_lastFrameMs > BOOT_IDLE_MS) {
         text(s_dbg, "LOADER: idle, starting the firmware\r\n");
         s_bootPending = true;

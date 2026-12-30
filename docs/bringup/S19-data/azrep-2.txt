@@ -1,7 +1,0 @@
-again 1 auto-zero: low 57 nA  mid 760 nA  high 56 uA, done 27807 ms after start
-again 2 auto-zero: low 59 nA  mid 580 nA  high 15 uA, done 34000 ms after start
-again 3 auto-zero: low 56 nA  mid 543 nA  high 28 uA, done 40145 ms after start
-again 4 auto-zero: low 59 nA  mid 443 nA  high 42 uA, done 46263 ms after start
-power 1 auto-zero: low 68 nA  mid -1775 nA  high -219 uA, done 3827 ms after start  | idle -7.0 nA
-power 2 auto-zero: low 74 nA  mid -2076 nA  high -282 uA, done 3319 ms after start  | idle -13.9 nA
-power 3 auto-zero: low 68 nA  mid -2418 nA  high -279 uA, done 4991 ms after start  | idle -6.2 nA

@@ -1,0 +1,7 @@
+//! Nothing connected: highest and lowest single point around every step of the set voltage, as measured, as shown now, with the load alone. True is 0. lcnone <record> [ms behind]
+#[path = "lcone.rs"] #[allow(dead_code)] mod one;
+#[path = "lcfit.rs"] #[allow(dead_code)] mod fit;
+fn main() { let a: Vec<String> = std::env::args().collect(); let d = std::fs::read(&a[1]).unwrap(); let (raw, mv) = fit::read(&d); let (now, load) = one::both(&d); let t0 = raw[0].t; assert!(raw.len() == now.len() && now.len() == load.len()); let ms: f64 = a.get(2).map_or(60.0, |x| x.parse().unwrap());
+    let ends = |v: &[pa_dsp::Point]| { let mut e = (f64::MAX, 0, f64::MIN, 0); for p in v.iter().filter(|p| p.ok) { let x = p.amps * 1e6; if x < e.0 { (e.0, e.1) = (x, p.t); } if x > e.2 { (e.2, e.3) = (x, p.t); } } e };
+    for t in mv { let k = raw.partition_point(|p| p.t < t); let (i, j) = (k - 1200, (k + (ms * 400.0) as usize).min(raw.len())); let dv = (raw[j - 400..j].iter().map(|p| p.volts).sum::<f64>() - raw[i..i + 400].iter().map(|p| p.volts).sum::<f64>()) * 2.5; let w = |v: &[pa_dsp::Point]| { let e = ends(&v[i..j]); format!("{:8.1} at {:5.1} ms, {:+8.1} at {:5.1} ms", e.0, (e.1 as f64 - t as f64) / 400.0, e.2, (e.3 as f64 - t as f64) / 400.0) };
+        println!("{:8.4} s {dv:+6.1} mV {} | measured {} | now {} | load {}", (t - t0) as f64 / 4e5, if raw[i..j].iter().any(|p| p.range > 0) { "LOW+MID" } else { "LOW    " }, w(&raw), w(&now), w(&load)); } }

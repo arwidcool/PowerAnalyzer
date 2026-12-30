@@ -11,10 +11,10 @@ import bisect, collections, glob, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from irq_flash import run, ROOT
 
-ROOTS = ["Panel::updatePass(", "SdFonts::task(", "SdFile::task(", "SdIo::task(", "SdCard::task(", "UpdateScreen::scene(", "SdCard::state(", "SdCard::errors(",
+ROOTS = ["Panel::updatePass(", "SdFonts::finished(", "SdFonts::task(", "SdFile::task(", "SdIo::task(", "SdCard::task(", "UpdateScreen::scene(", "SdCard::state(", "SdCard::errors(",
          "lendRing(", "SdSpill::task(", "SdSpill::lend(", "SdSpill::used(", "Play::ringFree(", "Play::hold(", "Play::ring(", "SdIo::ringEnd(", "SdIo::wantsRing(", "SdFile::held(", "Ili9488::task(", "@::take(", "Frame::task("]   # 12-28: main()'s loop runs these too
 # reached only outside an update: after it main() goes on with the rest of Panel::task()
-CUT = {"SdFonts::task(": "the fonts are in long before an update"}
+CUT = {"SdFonts::task(": "Panel::updatePass() tells V5F it is in RAM only once SdFonts::finished()"}
 # the card's own operations: the updater holds the store (WebStore::lock), and asks for one only between two pages
 OWN = ("@::opMove(", "@::opRemove(", "@::opRmdir(", "@::opStat(", "@::opCreate(", "@::opMkdir(", "@::parseVbr(", "Fat32::@::parseVbr(")
 RAM = 0x20000000

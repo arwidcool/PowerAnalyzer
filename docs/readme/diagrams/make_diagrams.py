@@ -125,7 +125,7 @@ def block_diagram():
     s.box(a + 128, 124, 116, 62, 'USB-C PD', '21 or 20 V')
     s.box(a, 216, w, 64, 'Input and power switch', 'fuses, surge protection')
     s.box(a, 310, w, 84, 'Buck pre-regulator', 'LMR51450, keeps 0.4 V', 'above the output')
-    s.box(a, 424, w, 84, 'Linear stage', 'COS29752, sets the voltage,', '5 W limit in firmware')
+    s.box(a, 424, w, 84, 'Linear stage', 'COS29752, sets the voltage,', 'heat held at 5 W')
     s.box(a, 538, w, 96, 'Shunts and range FETs', '200 Ω, 2 Ω, 20 mΩ', 'LOW, MID, HIGH')
     s.box(a, 672, w, 64, 'Output relay', 'and discharge path')
     s.box(a, 772, w, 84, 'Output', '0 to 15 V, 0 to 3 A', '4-wire Kelvin sense', edge=ORANGE)

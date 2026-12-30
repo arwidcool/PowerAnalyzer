@@ -28,7 +28,7 @@ public:
     static void setAll(uint32_t rgb, Mode mode);
     /** 0-255, before the current cap. */
     static void brightness(uint8_t level);
-    /** Built-in theme by number (link v2 THEME, ids in main-h417/PANEL-H417-BRIEF.md). false = no such theme. */
+    /** Built-in theme by number (link v2 THEME, ids in main-h417/reports/PANEL-H417-BRIEF.md). false = no such theme. */
     static bool theme(uint8_t id);
     /** Own theme: effect 0-7, colours 0xRRGGBB, period 200-60000 ms. false = out of range, nothing changed. */
     static bool custom(uint8_t fx, uint32_t a, uint32_t b, uint16_t periodMs);
@@ -37,8 +37,8 @@ public:
     /** Dark: no key LED lights (standby). The POWER LED stays as set. */
     static void dark(bool on);
 
-    /** What the key lights show. Pressed is the normal one, from the start and after every reset (owner 12-28): off, a key is lit in the
-     *  theme's colour while it is down. `keylight`: Contact = orange at any contact, counted or not. All = the theme on every key. */
+    /** What the key lights show. Pressed is the normal one, from the start and after every reset (owner 12-28): a key glows in the
+     *  theme's colour, CFG_LED_GLOW (owner 12-30), and is lit full while it is down. `keylight`: Contact = orange at any contact, counted or not. All = the theme on every key. */
     enum Show : uint8_t { Pressed = 0, Contact, All };
     static void show(Show what);
     static Show shows();

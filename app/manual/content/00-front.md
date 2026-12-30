@@ -1,5 +1,5 @@
 @@ start | Start here | Start here | front
-> PowerAnalyzer is a bench supply that measures what it delivers. It sources 0 to 15 V at up to 3 A and samples the current 400,000 times a second, from a sleeping chip to a sending radio.
+> PowerAnalyzer is a bench supply that measures what it delivers. It sources 0 to 15 V at up to 3 A and samples the current 800,000 times a second, from a sleeping chip to a sending radio.
 
 <div class="doors">
 <div class="door"><div class="q"><span>New here</span>I have never used it.</div><div class="go"><div><<quick::Quick start>></div><div><<setup::Set up the unit>></div><div><<t-first::Your first measurement>></div><div><<products::Which PowerAnalyzer you have>></div></div></div>
@@ -32,7 +32,7 @@ Point at anything and press [[F1]]. The guide opens at the section that explains
 1. Plug in the power: a USB-C charger with 20 V at 3 A or more.
 2. Press POWER on the unit and connect the network cable.
 3. Open {Instrument > Connect...} and pick the unit, or type its address and press **Connect**.
-  => The left end of the status bar says **Link Ethernet**, or **Link Web** when the unit serves the page itself.
+  => The left end of the status bar says **Link USB** or **Link Ethernet**.
   !! No unit in the list | Type the address the unit shows under **Network**.
 
 No unit yet? Pick **PowerAnalyzer Demo 0**. It plays a sensor node that wakes and sleeps.

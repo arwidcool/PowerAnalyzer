@@ -48,14 +48,18 @@
 %syn remote sense, 4-wire, Kelvin, cable drop, voltage at the device
 %goal Hold the voltage at the device, not at the posts.
 %before The output is off. You need two thin wires to the sense connector.
-![photo-sense](Photo: the sense wires at the device, beside the two supply wires.){w=110 pdf}
+![hw-sense-full](Sense wires at the device, on the same two points as the supply wires.){w=118 pdf}
 
 1. Connect the sense wires to plus and minus at the device itself.
 2. Turn on **Remote sense** in the left pane, tab **Output**.
 3. Turn the output on.
-%result The voltage readout is the voltage at the device.
+%result The voltage readout is the voltage at the device. It stays there when the current changes.
+
+The posts stand higher by the drop in the leads. Set the over-voltage trip at least 0.1 V over the set voltage plus that drop.
+
 %ifnot
-| *"Sense"* as a fault | A sense wire is off, or the drop is over the limit. The unit went back to its own posts. Check the wires, then turn it on again |
+| *"Sense"* as a fault | The drop is over the limit. The unit went back to its own posts. Use shorter or thicker leads, then turn it on again |
+| The voltage at the device is low, no fault | A sense wire is off. The unit then holds the voltage at its own posts. Check the wires |
 
 ### Limit the output to what the device can take
 %syn device under test, protect, max voltage, absolute maximum
@@ -154,9 +158,9 @@
 %syn GPIO marker, code section, sync with firmware
 %goal Tie the current to what the code does.
 1. Connect a pin of your processor to a logic line, and its supply to VCC_EXT.
-2. Turn on **Port** in **Logic** and give the line a name.
+2. In **Logic**, press the bus the line belongs to and **Read**.
 3. Set the pin high while the part of interest runs.
-4. Record, then drag over the time the line is high.
+4. Under **Lines**, click the line where it is high.
 %result Its charge and mean.
 
 @@ do-record | Record and share | Record | howto
@@ -285,6 +289,67 @@
 2. Type a formula, `R = V / I`, and press [[Enter]].
 %result A track of its own under the others.
 %see <<analyze#Math>>
+
+@@ do-logic | Read and send logic signals | Logic signals | howto
+> See what your device says while you measure, and start or mark things with a pulse.
+
+### Read a bus
+%syn logic analyzer, serial, decode, protocol, UART, I2C, SPI
+%goal See the bytes under the current that they cost.
+%before The table <<logic#Which pin is which>> says where each wire goes. VCC_EXT needs 3.3 to 5.5 V from your board.
+1. Open **Logic** at the bottom and press **Decode**.
+2. Press **UART**, **I2C** or **SPI**.
+3. Press **Read**.
+%result The signals, the bytes under them, and a list of messages.
+%ifnot
+| **Nothing changes** | No supply on VCC_EXT, no GND, or a wire on the wrong pin |
+| The bytes are wrong | **Speed**, **Frame** or **Mode** does not match your device |
+| **Errors** counts up | Press it, then click a row to see the place |
+%see <<logic#Decode>>
+
+### Measure the length of a pulse
+%syn pulse width, frequency, period, edge, duty
+%goal Read the time between two edges.
+1. In **Logic**, press **Lines** and read the bus the line belongs to.
+2. Point at the line.
+  => The time at that level, the period and the frequency, to one sample of 2.5 µs.
+3. Click to select that time.
+%result The card over the plot has its charge and mean current.
+
+### Set a pin high, low or give a pulse
+%syn GPIO, output pin, reset the device, wake up
+%goal Drive a pin of your device.
+!caution Two outputs on one wire damage each other. | Make sure that your device does not drive that pin.
+1. In **Logic**, press **Lines** and turn on **Port**.
+2. Press **Output** on the line.
+3. Press **High** or **Low**, or **Pulse**. Its length is at the left.
+%result The line stays as set until **Input**, or until the port is off.
+
+### Start or stop a recording with a pulse
+%syn trigger in, external trigger, gate, sync
+%goal Let another instrument or your device say when.
+%before The pulse is 3.3 or 5 V high and goes to the **Trigger** socket.
+1. Open **In/Out** in the left pane and press **In**.
+2. Choose the **Edge**.
+3. Turn on **Recording** and choose **Start**, **Stop** or **In turn**.
+%result **Pulses in** counts each one. The recording starts some ms after it, and the unit keeps the exact time.
+%see <<left#In/Out>>
+
+### Trigger on a logic line
+%syn trigger on pin, D0, edge
+%goal Catch the current around an edge of a line.
+1. Open **Trigger** and choose the line as **Source**.
+2. Choose the **Edge** and press **Arm**. The line is read from then on.
+%result Each edge gives a capture. The card says what fired last.
+%see <<capture#Trigger>>
+
+### Send a pulse out
+%syn trigger out, sync out, scope trigger
+%goal Start a scope or another instrument from the unit.
+1. Open **In/Out** in the left pane and press **Out**.
+2. Set **Width**, and **Delay** when it should come later.
+3. Choose what sends it under **Send on**, or press **Send pulse**.
+%result A pulse of 3.3 V on the **Trigger** socket.
 
 @@ do-automate | Automate | Automate | howto
 > Let the unit do it, once or a thousand times.

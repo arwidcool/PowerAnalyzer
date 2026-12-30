@@ -179,6 +179,13 @@ impl Processor {
         }
     }
 
+    /// This reader's time 0 is sample `offset` of the plot: the live blocks then lie on the plot's grid, so every reader makes
+    /// the same ones.
+    #[wasm_bindgen(js_name = setGrid)]
+    pub fn set_grid(&mut self, offset: f64) {
+        self.live.shift = offset.round().rem_euclid(self.live.factor as f64) as u64;
+    }
+
     /// The end of the data: the points that waited for a frame after them, and the last block of rows.
     pub fn finish(&mut self) {
         self.pts.clear();
@@ -273,6 +280,18 @@ impl Processor {
     #[wasm_bindgen(js_name = takeRelays)]
     pub fn take_relays(&mut self) -> Vec<f64> {
         self.pair.take_relays().iter().flat_map(|r| [r.0 as f64, (r.1 >> 14) as f64, (r.2 >> 14) as f64]).collect()
+    }
+
+    /// The current as measured, nothing taken off for the unit's own capacitor or a change of range. Before the first bytes.
+    #[wasm_bindgen(js_name = setPlain)]
+    pub fn set_plain(&mut self, on: bool) {
+        self.pair.plain = on;
+    }
+
+    /// The load alone: the current of the capacitors on OUT+ is off LOW and MID too. `more`: what is connected beside the unit's own, F.
+    #[wasm_bindgen(js_name = setAlone)]
+    pub fn set_alone(&mut self, on: bool, more: f64) {
+        self.pair.alone(on.then_some(more));
     }
 
     /// Turn recording rows on or off. Off drops rows not yet taken.

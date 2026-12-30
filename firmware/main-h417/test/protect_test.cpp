@@ -82,6 +82,18 @@ int main()
     // self-test: S11 11.5a passes with K1 open, not with K1 closed; a dead buffer (reads 0) always fails
     { CHECK(5250u <= selfTestLimitUv(217500u, 1087u, true)); CHECK(5250u > selfTestLimitUv(217500u, 1087u, false));
       for (uint32_t a = 2501; a < 2000000u; a += 997u) CHECK(a > selfTestLimitUv(a, a / 200u, true)); }
+    // self-test with sense leads: a drop is no fault, a dead buffer is one at every voltage
+    { const uint32_t mx = CFG_SENSE_MAX_DROP_MV * 125u;
+      for (int32_t out = 500; out <= 15000; out += 100) {                  // mV at OUT+, / 8 at the tap
+          const int32_t b = out * 125; const uint32_t lim = selfTestLimitUv((uint32_t)b, (uint32_t)b / 200u, false);
+          CHECK(leadLook(b, b, lim, mx) == LeadLook::Near);
+          for (int32_t drop = 80; drop <= 1000 && drop < out; drop += 20) {
+              CHECK(leadLook(b - drop * 125, b, lim, mx) == LeadLook::Drop);
+              CHECK(leadLook(b + drop * 125, b, lim, mx) == LeadLook::Bad);   // buffer reads low
+          }
+          CHECK(leadLook(b, 0, lim, mx) == LeadLook::Bad);                    // dead buffer, leads on
+          CHECK(leadLook(b - 1100 * 125, b, lim, mx) == LeadLook::Bad);       // over the largest drop
+      } }
     // F22: LDO power limit. Resistor, constant voltage and constant current loads, 100 us steps, set 3 A
     { auto sim = [](int kind, double x, double setV, uint32_t setMa, uint32_t ms, double *peakT, double *outV) {
           PowerLimit p; p.reset(); double i = 0, v = 0, e = 0; uint32_t cap = PowerLimit::kNone; if (peakT) *peakT = -1;

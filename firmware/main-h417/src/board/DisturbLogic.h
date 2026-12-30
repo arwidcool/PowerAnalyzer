@@ -6,7 +6,7 @@
  * in EVERY millisecond, at any output voltage, against 0.12 to 0.40 mV normally. A voltage step or a load step gets there
  * too, but not in every millisecond of a second. A load that keeps OUT+ moving could, so the 24 V input (IN4) must show
  * it as well: 1.7 to 2.2 mV against 0.5 to 0.8.
- * A device that draws in pulses moves both (Field Unit, 60 mA at 2.8 kHz, 26.929), but its current pin far more than OUT+:
+ * A device that draws in pulses moves both (a cellular device, 60 mA at 2.8 kHz, 26.929), but its current pin far more than OUT+:
  * 4 times in HIGH, hundreds in MID. In the state every pin has about the same. Such a block is the device's: it takes
  * back CFG_DISTURB_DEV_BACK blocks of the run, so the state is still found beside a device that pulses now and then.
  * It only looks: no sample and no reading is changed. Running totals in, integers, no division, no clock, no hardware:
@@ -96,6 +96,12 @@ struct Logic {
         if (over(lastSp, n, varOf(CFG_DISTURB_OUT_MAX_UV))) {
             return Event::None;   /* a step: hides the state, says nothing */
         }
+        return noisy(n, v, m1, m2, wasMid, wasHigh);
+    }
+
+    /* A block with OUT+ over the limit: the state, or a device that pulses. From flash, at most 1000 a second. */
+    PA_COLD_OWN("disturb") Event noisy(uint32_t n, const Totals &v, const Totals &m1, const Totals &m2, const Totals &wasMid, const Totals &wasHigh)
+    {
         if (device(spread(wasMid, m1), m1.n - wasMid.n, lastSp, n) || device(spread(wasHigh, m2), m2.n - wasHigh.n, lastSp, n)) {
             bad  = bad > CFG_DISTURB_DEV_BACK * n ? bad - CFG_DISTURB_DEV_BACK * n : 0u;
             in24 = v;

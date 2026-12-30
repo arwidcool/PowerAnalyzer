@@ -6,7 +6,7 @@ def w(x): _s.sendall((x+"\n").encode())
 _sp=serial.Serial(); _sp.port="COM17"; _sp.baudrate=921600; _sp.timeout=.2; _sp.dtr=False; _sp.rts=False; _sp.open()
 def con(x,t=.35):
     _sp.reset_input_buffer(); _sp.write((x+"\r\n").encode()); time.sleep(t); return _sp.read(_sp.in_waiting).decode(errors="replace")
-L="C:/Users/CIA/Documents/Lab Interface"
+L=os.path.expanduser("~/Documents/Lab Interface")
 def lab(*a):
     r=subprocess.run([L+"/.venv/Scripts/python.exe","tools/labctl.py",*a],cwd=L,capture_output=True,text=True,timeout=25,creationflags=subprocess.CREATE_NO_WINDOW,env=dict(os.environ,PYTHONIOENCODING="utf-8"))
     return (r.stdout+r.stderr).strip()[:160]

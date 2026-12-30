@@ -12,6 +12,7 @@
 #include "board/ScpiBoard.h"
 #include "board/Settings.h"
 #include "board/Store.h"
+#include "net/FwUpdate.h"
 #include "system/Arduino_h417.h"
 #include "system/Debug.h"
 #include "system/Dma2_h417.h"
@@ -57,9 +58,9 @@ enum : uint16_t {
 
 enum class Link : uint8_t { Down = Mbox::kLinkDown, Hello = Mbox::kLinkHello, Up = Mbox::kLinkUp, Updating = Mbox::kLinkUpdating };
 
-/* Panel update, in this order. File and Crc: the link runs as usual. Update to Boot: only update frames go out.
- * Hello: the new firmware has to say HELLO. */
-enum class Upd : uint8_t { Off, File, Crc, Hello, Update, Ready, Info, Start, Data, Busy, End, Boot };
+/* Panel update, in this order. File, Crc and Trial: the link runs as usual. Update to Boot: only update frames go out.
+ * Hello: the new firmware has to say HELLO. Trial: and to stay, CFG_FW_TRIAL_MS as the main board's own. */
+enum class Upd : uint8_t { Off, File, Crc, Trial, Hello, Update, Ready, Info, Start, Data, Busy, End, Boot };
 
 /* Saved in the EEPROM (Store, two copies), sent again on every panel HELLO. */
 struct PSet {
@@ -98,7 +99,6 @@ uint32_t s_setEpoch;
 PanelLink::Resume s_res = PanelLink::Resume::Idle;
 uint8_t  s_resOp, s_resTry;
 uint32_t s_resAt;
-uint8_t  s_loop;                        /* 'panel loop': frames still to send as the panel (PA2 jumpered to PA3) */
 
 struct Info {
     uint8_t ver, fwMaj, fwMin, flags, fwPat;   /* fwPat 255: a panel before 0.2.3 does not say it */
@@ -108,8 +108,6 @@ uint32_t s_epoch, s_epochMs;
 bool     s_epochOk;
 
 uint32_t s_nRx, s_nBad, s_nTx, s_nKey;
-volatile uint8_t s_idleWr[16];          /* the DMA write index at each idle-line interrupt, for `panel raw` */
-volatile uint8_t s_idleN;
 uint32_t s_nBadWhy[3];                  /* bad frames by cause: length, CRC, cut off */
 uint8_t  s_badRaw[3][24];               /* the ring from the SOF, at the last bad frame of each cause */
 uint16_t s_badGot[3], s_badWant[3];     /* CRC cause: the CRC received and the one computed */
@@ -134,7 +132,7 @@ Upd            s_upd;
 const uint8_t *s_img;                   /* PANEL.BIN in V3F's RAM (shared SRAM), padded to 4 B */
 uint32_t       s_imgLen, s_imgCrc, s_updOff, s_updAt, s_updT0, s_updLine, s_updPollAt;
 uint8_t        s_updTry, s_oldMaj, s_oldMin;
-bool           s_updWait, s_updAsked, s_fileHeld, s_relDue, s_badCrc;
+bool           s_updWait, s_updAsked, s_fileHeld, s_relDue;
 uint8_t        s_updRes;                /* 0 none yet, 1 done, 2 failed, 3 not started (s_updWhy) */
 const char    *s_updWhy = "";
 uint16_t       s_updErr;                /* step << 8 | status of the last failure */
@@ -341,7 +339,7 @@ PA_COLD bool updFrame(uint8_t type, const uint8_t *p, uint8_t n, uint32_t now)
             if (st != StOk) {
                 if (n >= 9u) {
                     Debug::printf("  loader CRC32 %08lx, sent %08lx\r\n", (unsigned long)get32(p + 5),
-                                  (unsigned long)(s_badCrc ? ~s_imgCrc : s_imgCrc));
+                                  (unsigned long)s_imgCrc);
                 }
                 updFail("END", st, now);
                 break;
@@ -391,6 +389,10 @@ PA_COLD void gotFrame(uint8_t type, const uint8_t *p, uint8_t n, uint32_t now)
     if (s_upd >= Upd::Update && updFrame(type, p, n, now)) {
         return;
     }
+    if (type == LReady && (s_upd == Upd::Hello || s_upd == Upd::Trial)) {   /* three starts without a good one, or no way to us: its loader has it again */
+        updFail("TRIAL", StNone, now);
+        return;
+    }
     if (type != PHello && s_link != Link::Up) {
         return;   /* events only from a panel that said HELLO */
     }
@@ -414,10 +416,11 @@ PA_COLD void gotFrame(uint8_t type, const uint8_t *p, uint8_t n, uint32_t now)
             s_wasUp = true;
             Fault::clear(FAULT_PANEL);
             if (s_upd == Upd::Hello) {
-                Debug::printf("  panel update done: fw %u.%u, was %u.%u, %lu ms in all\r\n", (unsigned)p[1], (unsigned)p[2],
+                Debug::printf("  panel on trial: fw %u.%u, was %u.%u, %lu ms\r\n", (unsigned)p[1], (unsigned)p[2],
                               (unsigned)s_oldMaj, (unsigned)s_oldMin, (unsigned long)(now - s_updT0));
-                Fault::clear(FAULT_PANEL_UPD);
-                updEnd(true);
+                s_upd   = Upd::Trial;
+                s_updAt = now;
+                s_state = 4u;   /* on trial until our STATE 1 */
             }
         }
         break;
@@ -569,20 +572,6 @@ void send(uint8_t type, const uint8_t *p, uint8_t n)
     Dma2::go(kTxCh, s_tx, (uint16_t)(n + 5u));
 }
 
-/* bench loopback: this side plays the panel */
-PA_COLD void loopback()
-{
-    static const uint8_t kHello[4] = {CFG_PANEL_VER, 1u, 0u, 1u}, kKey[2] = {3u, Mbox::kKeyDown}, kEnc[1] = {2u};
-    const uint8_t        step      = s_loop--;
-    if (step == 3u) {
-        send(PHello, kHello, 4u);
-    } else if (step == 2u) {
-        send(PKey, kKey, 2u);
-    } else {
-        send(PEnc, kEnc, 1u);
-    }
-}
-
 PA_COLD void hello(uint32_t now)
 {
     s_helloAt       = now;
@@ -663,10 +652,6 @@ void schedule(uint32_t now)
     if (!txIdle()) {
         return;
     }
-    if (s_loop != 0u) {
-        loopback();
-        return;
-    }
     if (s_upd >= Upd::Update) {   /* the update owns the link: no HELLO, no PING */
         updStep(now);
         return;
@@ -711,7 +696,12 @@ PA_COLD void updStep(uint32_t now)
                 s_upd    = Upd::Info;
                 s_updTry = 0u;
                 break;
-            case Upd::Info:  updFail("INFO", StNone, now); return;
+            case Upd::Info:   /* no panel (standalone unit), or its firmware goes on after 30 s in its loader: nothing was changed, no fault */
+                s_updWhy = "no answer";
+                updEnd(false);
+                s_updRes = 3u;
+                setLink(Link::Down);
+                return;
             case Upd::Start: updFail("START", StNone, now); return;
             case Upd::Busy:
                 s_upd = Upd::Data;
@@ -730,7 +720,7 @@ PA_COLD void updStep(uint32_t now)
     case Upd::Busy:   send(LInfo, nullptr, 0u); break;
     case Upd::Start:
         put32(b, s_imgLen);
-        put32(b + 4, s_badCrc ? ~s_imgCrc : s_imgCrc);
+        put32(b + 4, s_imgCrc);
         send(LStart, b, 8u);
         break;
     case Upd::Data: {
@@ -850,10 +840,6 @@ PA_COLD void cmdPanel(uint8_t argc, char **argv)
         Debug::printf("  panel led <0-24> <mode 0-4> <colour 0-15>\r\n");
         return;
     }
-    if (argc == 2u && strcmp(argv[1], "loop") == 0) {   /* PA2 jumpered to PA3: HELLO, key 3 down, encoder +2 */
-        s_loop = 3u;
-        return;
-    }
     if (argc >= 2u && strcmp(argv[1], "bl") == 0) {
         if (argc == 3u && num(argv[2], 100u, a)) {
             PanelLink::setBacklight((uint8_t)a);
@@ -933,13 +919,8 @@ PA_COLD void cmdPanel(uint8_t argc, char **argv)
         Debug::printf("  panel sound tone <Hz> <ms>\r\n  panel sound jingle <n>\r\n");
         return;
     }
-    if (argc >= 2u && strcmp(argv[1], "update") == 0) {   /* 'update badcrc': test, the loader must refuse it at END */
-        const bool bad = argc == 3u && strcmp(argv[2], "badcrc") == 0;
-        if (argc == 2u || bad) {
-            Debug::printf("  %s\r\n", PanelLink::update(bad) ? "panel update: reading PANEL.BIN" : "update running");
-            return;
-        }
-        Debug::printf("  panel update\r\n");
+    if (argc >= 2u && strcmp(argv[1], "update") == 0) {   
+        Debug::printf("  %s\r\n", PanelLink::update() ? "panel update: reading PANEL.BIN" : "update running");
         return;
     }
     if (argc == 2u && strcmp(argv[1], "raw") == 0) {   /* the last bad frame of each cause, raw from the SOF */
@@ -952,20 +933,10 @@ PA_COLD void cmdPanel(uint8_t argc, char **argv)
             }
             Debug::print("\r\n");
         }
-        const uint8_t n0 = s_idleN, wr = (uint8_t)(CFG_PANEL_RX_RING - Dma2::ch(kRxCh)->CNTR);
-        Debug::printf("  wr %u, idle at:", (unsigned)wr);
-        for (uint8_t i = 16u; i > 0u; i--) {
-            Debug::printf(" %u", (unsigned)s_idleWr[(uint8_t)(n0 - i) & 15u]);
-        }
-        Debug::print("\r\n  last 64:");
-        for (uint8_t i = 64u; i > 0u; i--) {
-            Debug::printf(" %02x", (unsigned)s_rx[(uint8_t)(wr - i)]);
-        }
-        Debug::print("\r\n");
         return;
     }
     if (argc >= 2u) {
-        Debug::printf("  panel [led|bl|rtc|theme|bright|vol|fan|sound|update|loop|raw]\r\n");
+        Debug::printf("  panel [led|bl|rtc|theme|bright|vol|fan|sound|update|raw]\r\n");
         return;
     }
     static PA_COLD_DATA const char *const kLink[] = {"down", "hello sent", "up", "updating"};
@@ -1026,8 +997,6 @@ extern "C" void USART2_IRQHandler(void)
 {
     const uint16_t st = USART2->STATR;
     (void)USART2->DATAR;
-    s_idleWr[s_idleN & 15u] = (uint8_t)(CFG_PANEL_RX_RING - Dma2::ch(kRxCh)->CNTR);
-    s_idleN                 = (uint8_t)(s_idleN + 1u);
     if (st & (USART_STATR_PE | USART_STATR_FE | USART_STATR_NE | USART_STATR_ORE)) {
         s_uartErr = s_uartErr + 1u;
     }
@@ -1104,6 +1073,13 @@ void task()   /* hot: every main-loop pass, with schedule() and txIdle() */
     } else if (s_upd == Upd::Hello && now - s_updAt > CFG_PANEL_UPD_HELLO_MS) {
         s_upd = Upd::Boot;   /* the step it never came back from */
         updFail("HELLO", StNone, now);
+    } else if (s_upd == Upd::Trial) {
+        if (s_link != Link::Up) {
+            updFail("TRIAL", StNone, now);
+        } else if (msSince(s_updAt) >= CFG_FW_TRIAL_MS) {
+            Fault::clear(FAULT_PANEL_UPD);
+            updEnd(true);
+        }
     }
     if (!s_setAsked) {   /* after the boot loads of Cal and Settings: the store takes one record at a time */
         if (Settings::done() && !Store::busy()) {
@@ -1166,9 +1142,9 @@ PA_COLD void factory()
 }
 PA_COLD bool saving() { return s_saveDue; }
 /* STATE 4 once: a firmware swap comes, no frame for some 10 s; the panel keeps the screen lit */
-PA_COLD void swapSoon()
+PA_COLD void swapSoon(bool on)
 {
-    s_state = 4u;
+    s_state = on ? 4u : 1u;
     s_pend |= WState;
 }
 
@@ -1252,12 +1228,11 @@ PA_COLD bool status(Status &s)
     return s_stOk;
 }
 
-PA_COLD bool update(bool badCrc)
+PA_COLD bool update()
 {
     if (!s_open || s_upd != Upd::Off) {
         return false;
     }
-    s_badCrc    = badCrc;
     s_updAsked  = false;
     s_updAt     = millis();
     s_updPollAt = s_updAt - CFG_PANEL_UPD_POLL_MS;
@@ -1295,11 +1270,15 @@ PA_COLD bool updating() { return s_upd != Upd::Off; }
 PA_COLD uint8_t updateState(const char *&why, uint8_t &pct)
 {
     pct = g_mailbox.panel.upd_pct;
+    if (s_upd == Upd::Trial) {
+        pct = (uint8_t)(msSince(s_updAt) * 100u / CFG_FW_TRIAL_MS);
+        return FwUpdate::kPanelTrial;
+    }
     if (s_upd != Upd::Off) {
-        return 0u;
+        return s_upd == Upd::Hello ? FwUpdate::kPanelRestart : FwUpdate::kPanelCopy;
     }
     why = s_updRes == 3u ? s_updWhy : "stopped";
-    return s_updRes == 1u ? 1u : 2u;
+    return s_updRes;   /* 1 to 3 as kPanelDone, kPanelFailed, kPanelUntouched */
 }
 
 PA_COLD void version(char out[8])
@@ -1326,7 +1305,7 @@ PA_COLD void version(char out[8])
 PA_COLD void keyTest(uint8_t kind, uint8_t id, int8_t val) { push(kind, id, val); }
 
 PA_COLD_DATA const Console::Cmd cmds[] = {
-    {"panel", "panel [led|bl|rtc|theme|bright|vol|fan|sound|update|loop|raw]: front panel", cmdPanel},
+    {"panel", "panel [led|bl|rtc|theme|bright|vol|fan|sound|update|raw]", cmdPanel},
 };
 const uint8_t kCmdCount = (uint8_t)(sizeof(cmds) / sizeof(cmds[0]));
 

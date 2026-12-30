@@ -135,8 +135,8 @@ Ladder::Verdict Ladder::verdict() { return s_verdict; }
 namespace {
 
 /*
- * The CONBAT CIE V2.1 boot banner, so the team reads this board's report the
- * same way it reads the CIE's (ADR-001 5.6). Three lines between two rules:
+ * The boot banner, the same on every board of
+ * this shared layer. Three lines between two rules:
  * what it is, what firmware is on it, and which physical part that is.
  *
  * Emitted as one printf per line and never one per banner. The whole thing is

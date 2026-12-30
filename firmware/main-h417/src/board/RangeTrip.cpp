@@ -99,6 +99,12 @@ void force(bool high) { TIM1->CHCTLR2 = high ? kHigh : kLow; }
 
 bool forcedOrHigh() { return digitalRead(PIN_MCU_OVERWRITE_MOS) != 0; }
 
+void edgeOff()
+{
+    (void)digitalRead(PIN_MCU_OVERWRITE_MOS);   /* a fall right before force() is through the synchroniser */
+    EXTI->INTFR = kLine;
+}
+
 /* Under the limit before the mode changes: the output only follows a change of the comparison (RM OCxM note). */
 void arm()
 {

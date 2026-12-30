@@ -23,13 +23,13 @@ uint32_t millis() { return s_now; }
 
 static uint8_t  s_mem[6 * 65536];                /* four whole pages in it, apart from the driver's own buffers */
 static uint8_t (*const s_ram)[65536] = (uint8_t (*)[65536])(((uintptr_t)s_mem + 2u * 65536u - 1u) & ~(uintptr_t)0xFFFFu);
-static uint8_t  s_disk[64][512];
+static uint8_t  s_disk[256][512];
 static uint32_t s_reg[16], s_held, s_ptr;
 static bool     s_lastWr;    /* the last transfer was a write */
 static bool     s_row;       /* the last register access was a DMA_BEG1 write */
 static uint32_t s_late;      /* address taken one block late, 0 = none */
 static int      s_first, s_shift; /* wrong writes with the resting buffer in block 1, and with the data a block late */
-static uint32_t s_lbaNow, s_left, s_failNext;
+static uint32_t s_lbaNow, s_left, s_failNext, s_erase;   /* s_erase: ACMD23 said so many blocks */
 static uint16_t s_fg;
 
 static const uint8_t *at(uint32_t a)   /* the PC address behind the 32 bits the driver wrote */
@@ -72,6 +72,7 @@ void regWrite(int id, uint32_t v)
     case rCMD:
         s_lbaNow = s_reg[rARG];
         s_fg = SDMMC_IF_CMDDONE;
+        if ((v & 63u) == 23u) s_erase = s_reg[rARG];
         if (s_failNext && (v & 63u) == s_failNext) { s_fg = SDMMC_IF_RECRC_WR; s_failNext = 0; return; }
         if ((v & 63u) == 17u || (v & 63u) == 18u) while (s_left) block();
         return;
@@ -127,9 +128,38 @@ static int all()
     if (s_bad) printf("resting buffer in block 1: %d, data one block late: %d of %d long writes\n", s_first, s_shift, s_big);
     return s_bad;
 }
+/* The waiting line's writes: 176 blocks, what the card has is told while it goes, a failed one is not sent again once a block is out */
+static int line()
+{
+    int bad = 0;
+    s_step = Step::Ready; s_hc = true;
+    uint8_t *const b = s_ram[1];
+    for (uint32_t i = 0u; i < 176u * 512u && i < 65536u * 2u; i++) b[i] = (uint8_t)rand();
+    for (int how = 0; how < 4; how++) {   /* right, right with ACMD23, a bad answer, a bad block 100 */
+        memset(s_disk, 0, sizeof(s_disk));
+        s_erase = 0u; s_fast = true;
+        s_failNext = how == 2 ? 25u : 0u;
+        bad += !SdCard::write(8u, 176u, b, true, how == 1);
+        uint32_t was = 0u;
+        bool ok = false, end = false;
+        for (int i = 0; i < 2000 && !end; i++) {
+            SdCard::task();
+            if (how == 3 && s_left == 76u) { s_fg = (uint16_t)(s_fg | SDMMC_IF_TRANERR); s_left = 0u; }
+            if (s_fg) SDMMC_IRQHandler();
+            const uint32_t w = SdCard::written();
+            bad += w > 176u || (w < was && how != 3) || memcmp(s_disk[8], b, w * 512u) != 0;   /* only what is on the card */
+            was = w;
+            s_now++;
+            end = SdCard::readDone(ok);
+        }
+        bad += !end || ok != (how != 3) || s_erase != (how == 1 ? 176u : 0u) || (how != 3 && (was != 176u || memcmp(s_disk[8], b, 176u * 512u) != 0));
+        if (bad) { printf("line, case %d: %d bad, %u told\n", how, bad, was); return bad; }
+    }
+    return 0;
+}
 int main()
 {
-    const int bad = all();
+    const int bad = all() + line();
     s_step = Step::Ready;
     const bool near = SdCard::write(0u, 1u, s_away);   /* a buffer in the page of the resting address: refused */
     if (near) printf("a buffer in the resting page was taken\n");

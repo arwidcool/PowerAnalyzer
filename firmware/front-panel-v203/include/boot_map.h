@@ -23,10 +23,20 @@
 /* Request: BKP DATAR3 (DATAR1 = PWR_HOLD and backlight, DATAR2 = RTC valid, DATAR4 to DATAR10 = resume_rule.h). The firmware sets it and resets; the loader clears it. */
 #define BOOT_REQ_MAGIC      0x0000B007u
 
+/* Trial, as the main board's (owner 12-30): firmware that has not said it is good starts under the watchdog, BOOT_TRIAL_STARTS times. Then the
+ * loader keeps the panel and the H417 puts the old firmware back. Good = the H417 said STATE 1. Same register, low byte = starts so far.
+ * Only firmware with BOOT_TRIAL_MARK as its last word (tools/loader_pack.py) knows this. */
+#define BOOT_TRIAL_MARK     0x4C525431u
+#define BOOT_TRIAL_NEW      0x0000C100u   /* just written: every start counts */
+#define BOOT_TRIAL_ANY      0x0000C200u   /* register lost (no battery): only watchdog starts count */
+#define BOOT_TRIAL_OK       0x0000600Du
+#define BOOT_TRIAL_STARTS   3u
+#define BOOT_TRIAL_LINK_MS  4000u         /* new firmware, unit on, H417 not heard this long: back to the loader by itself */
+
 #define BOOT_IDLE_MS        30000u        /* update mode, valid firmware, no frame this long: start the firmware */
 #define BOOT_LIGHT_MS       60000u        /* update mode, no frame this long: backlight off */
 #define BOOT_HSE_MS         200u          /* HSE start budget; without it the console still works, the link does not */
-#define BOOT_LOADER_VER     2u
+#define BOOT_LOADER_VER     5u
 
 /* Frames: the link framing (A5 len type payload crc16 CCITT over len..payload), both UARTs. Answer = type | 0x80. */
 #define BOOT_DATA_BYTES     128u          /* firmware bytes per DATA frame, a multiple of 4 */

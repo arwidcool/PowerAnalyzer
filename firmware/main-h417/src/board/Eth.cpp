@@ -12,6 +12,7 @@
 #include "board/DacSlot.h"
 #include "board/FrameTurn.h"
 #include "board/Logic.h"
+#include "board/PassMeter.h"
 #include "board/Relay.h"
 #include "board/Setpoints.h"
 #include "board/Settings.h"
@@ -190,6 +191,7 @@ constexpr uint16_t kBsrAnDone = 0x0020u, kBsrLink = 0x0004u;
 
 St          s_st = St::Off;
 uint32_t    s_miiUs, s_lookMs, s_pnMs;
+uint32_t    s_waitMs;              /* phyPoll() goes on this long after s_lookMs */
 uint16_t    s_pc;                  /* where the PHY sequence goes on */
 uint16_t    s_rd;                  /* last value read */
 uint16_t    s_bcr, s_bsr;
@@ -303,15 +305,9 @@ void linkDown()
         }                                      \
     } while (0)
 
-/* In RAM: it runs on every pass, and an interrupt waits for a flash fetch, up to 2.5 us (HW-26 26.52). */
-void phyTask()
+/* Until the PHY answers. In RAM: the boot walk runs it before the cache is on. */
+void phyStart()
 {
-    if (ETH->MACMIIAR & 1u) {   /* transfer still running */
-        if (usSince(s_miiUs) > CFG_ETH_MII_TIMEOUT_US) {
-            s_miiDead = true;
-        }
-        return;
-    }
     switch (s_pc) {
     case 0:
         MII_RD(kBcr);
@@ -328,9 +324,22 @@ void phyTask()
             return;
         }
         s_phyReady = true;
+        break;
+    default:
+        break;
+    }
+    s_pc = 0u;
+}
+
+/* The link, from flash: a step a millisecond, about 8 of them every CFG_ETH_POLL_MS. */
+PA_COLD_SEC void phyPoll()
+{
+    switch (s_pc) {
+    case 0:
         for (;;) {   /* every step leaves by return */
             s_lookMs = millis();
-            STEP_UNTIL(msSince(s_lookMs) >= CFG_ETH_POLL_MS);
+            s_waitMs = CFG_ETH_POLL_MS;
+            STEP_UNTIL(true);
             MII_WR(kPage, 0u);
             MII_RD(kBsr);          /* the link bit keeps a drop until it is read */
             MII_RD(kBsr);
@@ -388,7 +397,8 @@ void phyTask()
                 linkDown();
                 MII_WR(kBcr, kBcrReset);
                 s_lookMs = millis();
-                STEP_UNTIL(msSince(s_lookMs) >= CFG_ETH_PHY_RESET_MS);
+                s_waitMs = CFG_ETH_PHY_RESET_MS;
+                STEP_UNTIL(true);
                 MII_WR(kBcr, s_bcr);
             }
         }
@@ -400,6 +410,25 @@ void phyTask()
 #undef MII_RD
 #undef MII_WR
 #undef STEP_UNTIL
+
+/* In RAM: an interrupt waits for a flash fetch, up to 2.5 us (HW-26 26.52). */
+void phyTask()
+{
+    if (ETH->MACMIIAR & 1u) {   /* transfer still running */
+        if (usSince(s_miiUs) > CFG_ETH_MII_TIMEOUT_US) {
+            s_miiDead = true;
+        }
+        return;
+    }
+    if (!s_phyReady) {
+        phyStart();
+        return;
+    }
+    if (msSince(s_lookMs) >= s_waitMs) {
+        s_waitMs = 0u;
+        phyPoll();
+    }
+}
 
 PA_COLD void step()   /* bring-up until the PHY answers */
 {
@@ -477,12 +506,14 @@ uint8_t *spillRam(bool use)
     return reinterpret_cast<uint8_t *>((uintptr_t)x->ram);
 }
 uint32_t spillSlots() { return spill()->slots; }
-bool spillStart(bool write, uint32_t slot, uint8_t *buf)
+bool spillStart(bool write, uint32_t slot, uint32_t n, uint8_t *buf)
 {
     SharedSpill &x = *spill();
     x.write = write ? 1u : 0u;
     x.slot  = slot;
+    x.n     = n;
     x.buf   = (uint32_t)(uintptr_t)buf;
+    x.got   = 0u;
     mboxFence();
     x.seq = x.seq + 1u;
     return true;
@@ -490,7 +521,7 @@ bool spillStart(bool write, uint32_t slot, uint8_t *buf)
 uint8_t spillDone()
 {
     const SharedSpill &x = *spill();
-    return x.ack != x.seq ? (uint8_t)0u : x.ok != 0u ? (uint8_t)1u : (uint8_t)2u;
+    return x.ack != x.seq ? (uint8_t)(4u + x.got) : x.ok != 0u ? (uint8_t)1u : (uint8_t)2u;
 }
 
 void view(Services::View &v)
@@ -621,31 +652,35 @@ PA_COLD void cmdEth(uint8_t argc, char **argv)
             f = s_turn;
         }
         const bool any = f.lo != INT32_MAX;
-        Debug::printf("  frames sent %lu, end after the reckoned one %ld to %ld us: <0 %lu, 0-1 %lu, 2-3 %lu, 4-7 %lu, 8-15 %lu, 16-63 %lu, more %lu\r\n", (unsigned long)f.ends,
+        Debug::printf("  sent %lu, end late %ld to %ld us: <0 %lu, 0 %lu, 2 %lu, 4 %lu, 8 %lu, 16 %lu, 64 %lu\r\n", (unsigned long)f.ends,
                       (long)(any ? f.lo : 0), (long)(any ? f.hi : 0), (unsigned long)f.bin[0], (unsigned long)f.bin[1], (unsigned long)f.bin[2], (unsigned long)f.bin[3],
                       (unsigned long)f.bin[4], (unsigned long)f.bin[5], (unsigned long)f.bin[6]);
-        Debug::printf("  end interrupt: %lu stray, %lu asked again; kicked again %lu\r\n", (unsigned long)s_txN.stray, (unsigned long)s_txN.again, (unsigned long)s_txN.rekick);
+        Debug::printf("  end irq: %lu stray, %lu again; kicked %lu\r\n", (unsigned long)s_txN.stray, (unsigned long)s_txN.again, (unsigned long)s_txN.rekick);
     }
-    Debug::printf("  receive ring full %lu times, frames dropped there %lu\r\n", (unsigned long)s_rxFull, (unsigned long)s_rxLost);
-    Debug::printf("  resent %lu slow, %lu fast; refused %lu, resets %lu; links %lu, PHY resets %lu\r\n", (unsigned long)n.rto,
+    Debug::printf("  rx ring full %lu, dropped %lu\r\n", (unsigned long)s_rxFull, (unsigned long)s_rxLost);
+    Debug::printf("  resent %lu slow (%lu needless), %lu fast; refused %lu, resets %lu; links %lu, PHY %lu\r\n", (unsigned long)n.rto, (unsigned long)n.late,
                   (unsigned long)n.fast, (unsigned long)n.refused, (unsigned long)n.resets, (unsigned long)s_links,
                   (unsigned long)s_phyResets);
     Debug::printf("  stream %lu frames, %lu samples, lost %lu\r\n", (unsigned long)v.frames, (unsigned long)v.samples,
                   (unsigned long)v.lost);
-    Debug::printf("  frames lost: PC not reading %lu, no ACK %lu, loop late %lu, ring overrun %lu; sent plain to catch up %lu\r\n", (unsigned long)v.why[0],
+    Debug::printf("  frames lost: not read %lu, no ACK %lu, late %lu, overrun %lu; plain %lu\r\n", (unsigned long)v.why[0],
                   (unsigned long)v.why[1], (unsigned long)v.why[2], (unsigned long)v.why[3], (unsigned long)v.plain);
     const Spill::Stats &w = Spill::stats();
     if (w.times != 0u) {
         const SharedSpill *const x = spill();
-        Debug::printf("  waiting line: used %lu times, %lu bytes at most, %lu now; card %lu written, %lu read, longest %lu us, %lu failed, %lu places, %lu streams ended\r\n",
-                      (unsigned long)w.times, (unsigned long)w.most, (unsigned long)Spill::waiting(), (unsigned long)w.writes, (unsigned long)w.reads,
+        Debug::printf("  line: used %lu, %lu B most, %lu now; card %lu written, %lu writes, %lu paused %lu ms, %lu read, longest %lu us, %lu failed, %lu places, %lu ended\r\n",
+                      (unsigned long)w.times, (unsigned long)w.most, (unsigned long)Spill::waiting(), (unsigned long)w.writes, (unsigned long)w.ops, (unsigned long)w.pauses, (unsigned long)w.pauseMs, (unsigned long)w.reads,
                       (unsigned long)w.worstUs, (unsigned long)w.fails, (unsigned long)(x != nullptr ? x->slots : 0u), (unsigned long)w.broken);
+        if (w.full.n + w.away != 0u) {
+            Debug::printf("  line away at %lu frames, full at %lu: %lu B waited, %u of %u free, card %s %lu us\r\n", (unsigned long)w.away, (unsigned long)w.full.n, (unsigned long)w.full.waits,
+                          (unsigned)w.full.free, (unsigned)CFG_SPILL_BUFS, &"idle\0write\0read"[w.full.op == 0u ? 0u : w.full.op * 6u - 1u], (unsigned long)w.full.opUs);
+        }
     }
     if (v.late.ms != 0u) {
-        Debug::printf("  last late, %lu ms ago: pass %lu us, %lu samples not sent, %lu of them read, room %lu\r\n", (unsigned long)(millis() - v.late.ms),
+        Debug::printf("  last late, %lu ms ago: pass %lu us, %lu not sent, %lu read, room %lu\r\n", (unsigned long)(millis() - v.late.ms),
                       (unsigned long)v.late.gapUs, (unsigned long)v.late.measured, (unsigned long)v.late.read, (unsigned long)v.late.room);
     }
-    Debug::printf("  longest wait for an ACK since the last 'eth' %lu ms. At a frame lost: ACK %lu ms, any packet %lu ms\r\n",
+    Debug::printf("  longest ACK wait %lu ms. At a loss: ACK %lu, any %lu ms\r\n",
                   (unsigned long)Net::quietTake(), (unsigned long)v.ackMs, (unsigned long)v.anyMs);
     const Net::SendState &x = v.at;
     if (x.ring != 0u) {
@@ -658,6 +693,7 @@ PA_COLD void cmdEth(uint8_t argc, char **argv)
 extern "C" void ETH_IRQHandler(void) PA_IRQ;
 extern "C" void ETH_IRQHandler(void)
 {
+    const PassMeter::Scope m(PassMeter::kEth);
     const bool sent = (ETH->DMASR & ETH_DMASR_TS) != 0u;
     ETH->DMASR = ETH_DMASR_TS | ETH_DMASR_NIS;   /* before the look: an end after it asks again */
     (void)ETH->DMASR;                            /* the write is through before the return, else the same request comes twice */

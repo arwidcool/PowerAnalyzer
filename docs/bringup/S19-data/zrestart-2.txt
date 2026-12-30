@@ -1,5 +1,0 @@
-11.4 V 10 s, off N s, on at 5 V: reading by time after switch-on, cal empty 2 0, cal soak 0 0, relay closed; 17:06:29; fault before: 0,"No fault"
-off  2 s: 1-2 s    +70, 2-4 s    +25, 4-6 s    +18, 6-10 s    +21, 10-15 s     +4 nA
-off  2 s: 1-2 s    +95, 2-4 s    +42, 4-6 s    +41, 6-10 s    +31, 10-15 s     +8 nA
-off 20 s: 1-2 s    -64, 2-4 s    -54, 4-6 s     +1, 6-10 s     -2, 10-15 s     -9 nA
-fault after: 0,"No fault"

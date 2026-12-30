@@ -21,6 +21,6 @@ struct SharedSdIo {
     volatile char     failName[12];
     alignas(16) uint8_t buf[CFG_WEB_IO_BYTES];
 };
-struct SharedDisp { volatile uint32_t sd_io; };
+struct SharedDisp { volatile uint32_t sd_io, ram; };
 struct SharedMailbox { SharedDisp disp; };
 extern SharedMailbox g_mailbox;

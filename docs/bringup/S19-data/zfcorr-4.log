@@ -1,9 +1,0 @@
-# 26.198 zero table correction 4: error from zver-4, taking the learned zero held by the idle zero into account (+2 nA). 3.4 / 3.6 V balanced against 3.5 V again
-k 24 -3 | zf [24] -72 nA at 3400 mV >
-k 25 -9 | zf [25] -45 nA at 3600 mV >
-k 26 -12 | zf [26] -61 nA at 4000 mV >
-k 27 -8 | zf [27] -77 nA at 4500 mV >
-k 28 -26 | zf [28] -57 nA at 4800 mV >
-k 29 -3 | zf [29] -30 nA at 5000 mV >
-k 30 -8 | zf [30] -130 nA at 5500 mV >
-k 31 -13 | zf [31] -228 nA at 6000 mV >

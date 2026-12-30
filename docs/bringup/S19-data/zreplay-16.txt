@@ -1,3 +1,0 @@
-fault before: 0,"No fault"
-readings 611, over 200 nA: 0, over 1.5 uA: 0, worst 190 nA
-fault after: 0,"No fault"  06:48:43

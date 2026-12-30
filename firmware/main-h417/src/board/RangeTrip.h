@@ -7,8 +7,8 @@
  *   TIM1 counts down from the limit and TIM3 reloads it every CFG_TRIP_RELOAD_CNT clocks: the output only changes on a
  *   counter clock. PWM mode 2: high while counter >= compare, so a sample over the limit
  *   takes the pin low and the comparators have the range.
- * The falling pin is its own interrupt (EXTI line 11, Ads1115's EXTI15_8 handler): it forces the pin low for good
- * before the next sample can raise it again, and tells Acq and RangeCmp.
+ * The falling pin is its own interrupt (EXTI line 11, Ads1115's EXTI15_8 handler): it tells Acq and RangeCmp. The next
+ * sample, 2 us later, can raise the pin again before the interrupt runs: the fall counts all the same.
  * begin() tests the compare on the pin with the charge pump off, when the range FETs cannot switch. ok() false: no
  * hold is ever taken.
  */
@@ -22,6 +22,7 @@ void begin();                  /* pin low, then the compare test */
 bool ok();                     /* the compare test passed */
 void force(bool high);         /* ISR-safe: one register write; ends a compare */
 bool forcedOrHigh();           /* pin level */
+void edgeOff();                /* a fall from before now is no trip: after force(true), interrupts off */
 void arm();                    /* compare mode, blanked: the pin stays high. Only from force(true) */
 void limit(uint16_t code);     /* ISR-safe: trip over this code. 0xFFFF = blanked */
 void clearSample();            /* compare register 0: under any limit */

@@ -1,6 +1,0 @@
-en lmr 1 EN_LMR high (buck on), PG_LMR low, EN_COS low (LDO off) > PG_LMR HIGH, 9 ms after EN_LMR went high | en cos 1 self-test first, LDO on if it passes > LDO on at VSET 0, checking the OUT+ buffer acq running: 800000 SPS, IN3 + IN2 (high), lag 2 measured self-test PASS, LDO on
-k1 1 K1 closed (RELAY_CTRL high), discharge off, setpoint 0.000 V, OUT+ 0.070 V >
-a
-dc 3 > IN3 LDO_VOLT code 40360 1.539611 V OUT+ 9.991 V note: PG_LMR low with the LDO on (VPRE tracking step) PG_LMR LOW, 4672 ms after EN_LMR went high PG_LMR HIGH, 4681 ms after EN_LMR went high | Keithley 0.102900649
-0 samples log trip no trip kept >
-no current step in the trace

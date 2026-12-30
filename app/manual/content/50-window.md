@@ -59,8 +59,10 @@ The button is gray when a fault is not cleared yet. Point at it to read why.
 |---|---|
 | **Set voltage** | Opens the window to type the voltage, 0 to 15 V |
 | **Voltage** | The voltage now. The slider under it sets a new one |
-| **Reset average** | Starts **Avg** again |
-| **Reset min and max** | Starts **Max** again |
+| **Avg** | The mean. A click starts it again |
+| **Min** | The lowest sample. A click starts it again |
+| **Max** | The highest sample. A click starts it again |
+| **Reset voltage** | Starts all three again |
 
 Right-click the readout for its unit and its settings.
 
@@ -70,27 +72,29 @@ Right-click the readout for its unit and its settings.
 | **Current limit** | Opens the window to type the limit, up to 3 A |
 | **Current** | The current now, in the unit that fits. The slider under it sets the limit |
 | **Sleep** | The current between the pulses on screen. Shown when there are pulses |
-| **Reset average** | Starts **Avg** again |
-| **Reset min and max** | Starts **Max** again |
-| **Avg** | The mean since the time in its hint |
-| **Max** | The highest sample since then |
+| **Avg** | The mean. A click starts it again |
+| **Min** | The lowest sample. A click starts it again |
+| **Max** | The highest sample. A click starts it again |
+| **Reset current** | Starts all three again |
 | **Peak** | The highest sample on screen, on the bar |
+| **OVP**, **OCP** | The set over-voltage and over-current trip, beside **Voltage** and **Current** |
 
 ### Power
 | Item | Shows |
 |---|---|
 | **Power** | Voltage times current, sample by sample |
-| **Reset average** | Starts **Avg** again |
-| **Reset min and max** | Starts **Max** again |
-| **Avg** | The mean since the time in its hint |
-| **Max** | The highest value since then |
+| **Avg** | The mean. A click starts it again |
+| **Min** | The lowest value. A click starts it again |
+| **Max** | The highest value. A click starts it again |
+| **Largest** | The largest power. A click starts it again |
+| **Reset power** | Starts all four again |
 
 ### Range
 | Item | Shows or does |
 |---|---|
 | **Auto** | The unit picks the range, [[A]] |
-| **Low** | Keeps the Low range, for up to 400 µA |
-| **Mid** | Keeps the Mid range, for up to 20 mA. The end can be set to 50 mA |
+| **Low** | Keeps the Low range, for up to 400 µA. The end can be set from 200 to 450 µA |
+| **Mid** | Keeps the Mid range, for up to 20 mA. The end can be set from 20 to 50 mA |
 | **High** | Keeps the High range, for up to 3 A |
 | **Input** | The supply of the unit, USB-C or DC input |
 
@@ -300,7 +304,7 @@ The strip under the plot shows everything that is held. The orange frame is what
 | **Fault** | What tripped, with **Show the moment**, **Show faults** and **Clear fault** |
 | **Link** | Why there is no unit, with **Try again** or **Connect** |
 | **Disturbed** | The readings are not right. Restart the unit |
-| **Another program** | It controls the unit. This window reads only, or can take over |
+| **Another program** | It controls the unit. This window reads only. **Take control** gives it back to you |
 | **Agent** | A program is connected through the desktop app |
 
 @@ left | The left pane | Left pane | reference
@@ -330,11 +334,11 @@ The strip under the plot shows everything that is held. The orange frame is what
 | Item | Shows or does |
 |---|---|
 | **Highest, last 2 s** | Voltage and current against their limits |
-| **Over-voltage trip** | Switches off above this voltage |
-| **Over-current trip** | Switches off above this current |
+| **Over-voltage trip** | Switches off above this voltage. 0: not set |
+| **Over-current trip** | Switches off above this current. 0: not set |
 | **Trip delay** | How long the current may be over it |
 | **Short guard** | Switches off when the current stays over the limit |
-| **LDO power limit** | The most heat in the output stage, 1 to 5 W |
+| **LDO power limit** | The most heat in the output stage, 1 to 5 W. Not output power |
 
 Each is explained in <<settings#Protection>>.
 
@@ -355,11 +359,13 @@ Each is explained in <<settings#Protection>>.
 |---|---|
 | **Current** | The mean, on a scale with lowest and highest |
 | **Window** | Counts only what the plot shows |
-| **Whole** | Counts everything since the last reset |
+| **Whole** | Counts everything since you connected |
 | **Mean power** | Over the same time |
 | **Duration** | The time counted |
 | **Charge** | Current added up |
 | **Energy** | Power added up |
+| **Reset current** | Starts the current again. Every figure has its own arrow |
+| **Reset all** | Starts all of them again |
 | **Copy** | All of it as text |
 
 ![left-port](The tab Port: In, Off or Out.){w=52}
@@ -368,30 +374,33 @@ Each is explained in <<settings#Protection>>.
 The short form of the **Trigger** tab at the bottom.
 | Item | Does |
 |---|---|
-| **Arm** | Starts or stops waiting |
-| **Source** | Current, voltage, power, a logic line or the trigger port |
+| **Arm** | Starts or stops waiting. Under it: what it waits for, and what fired last |
+| **Source** | Current, voltage, power, a logic line or **Trigger in** |
+| **Read D0** | Starts reading the logic line chosen |
 | **Edge** | Rising, falling or both |
 | **Level** | The value to cross |
 | **Before trigger** | How much of the capture lies before it |
-| **Logic lines** | High and low of each line now |
+| **Logic lines** | High and low of each line now. Click one to trigger on it |
 
-### Port
+### In/Out
 The trigger terminal of the unit. It takes a pulse from another instrument, or sends one. The unit times a pulse in to the sample.
 | Item | Does |
 |---|---|
-| **In**, **Off**, **Out** | Direction of the port |
+| **In**, **Off**, **Out** | Direction of the socket |
 | **Pulses in**, **Last** | In: how many came, and when the last one did |
 | **Edge** | In: **Rise** or **Fall** counts |
-| **Capture** | In: arms the trigger on the port |
+| **Recording** | In: **Start**, **Stop**, or both **In turn** |
+| **Capture** | In: arms the trigger on the socket |
 | **Mark** | In: a mark in the plot |
-| **Recording** | In: starts it, stops it, or both in turn |
 | **Set voltage** | In: this voltage, within the limit of the device |
 | **Zero totals** | In: charge and energy count from 0 |
-| **Output**, **Start sequence** | In: done by the unit itself, one of them |
-| **Send on** | Out: a trigger, a recording, output on or off, the limit, each sequence step or a fault |
+| **The unit** | In: switches the output on or off, or starts the sequence, at once |
+| **Send on** | Out: what sends a pulse. The button, a trigger, a recording, output on or off, the limit, each sequence step or a fault |
 | **Delay** | Out: from the event to the pulse |
 | **Width** | Out: of the pulse, 3 µs to 100 ms |
 | **Send pulse** | Out: sends one now |
+
+A pulse in is 3.3 V or 5 V high. A pulse out is 3.3 V high, less into 50 Ω. What the app does on a pulse comes some ms late.
 
 ### Events
 The last things that happened: range changes, triggers, faults. Click one to go there in the plot.
@@ -399,7 +408,7 @@ The last things that happened: range changes, triggers, faults. Click one to go 
 ### Pins
 | Item | Shows or does |
 |---|---|
-| **Port** | Turns the logic port on |
+| **Logic port** | Turns it on |
 | **D0 to D7** | Name and level of each line |
 | **Name** | Your own name for the line |
 | **Open Logic** | The tab with the lines over time |
@@ -429,7 +438,7 @@ Shown for a recording.
 %show pulses
 ![right-pulses](Two kinds of pulse and the sleep between them.){w=74}
 
-The app groups pulses that look alike. The percentage is the share of the charge.
+The app groups pulses that look alike. The percentage is the part of all charge moved, either way.
 | Item | Shows or does |
 |---|---|
 | **Types** | One card for each kind |
@@ -478,8 +487,9 @@ For a device with two states, when the pulses are not found or not there.
 | **Energy** | Since the last reset |
 | **Mean current** | Over the run time |
 | **Run time** | The time counted |
-| **Reset** | Starts all of them again |
-| **Hold** | Stops counting until you press it again |
+| **Reset charge** | Starts the charge again. Every total has its own arrow |
+| **Reset all** | Starts all of them again |
+| **Hold** | Holds the figures shown. Counting goes on |
 
 ### Readings
 With the readouts above the plot, the full list of readings is here.
@@ -610,16 +620,21 @@ Every mark with its time, and the figures from one to the next: mean, charge, en
 
 | Item | Values | Default | Does |
 |---|---|---|---|
-| **Source** | I, V, P, Logic, Port | I | What is watched. **Port** is a pulse on the trigger port |
+| **Source** | Current, Voltage, Power, Logic D0 to D7, Trigger in | Current | What is watched. **Trigger in** is a pulse on the trigger socket |
 | **Type** | Edge, Longer, Shorter, Missing | Edge | A crossing, a pulse longer or shorter than a time, or no crossing for a time |
 | **Edge** | Rise, Fall, Both | Rise | The direction |
+| **Pulse** | Over level, Under level | Over level | Longer, Shorter and Missing: which side of the level is the pulse |
 | **Level** | Any value | 10 mA | The value to cross |
 | **Hysteresis** | percent | 5 % | How far back past the level before the next one counts. Keeps noise out |
 | **Hold-off** | up to 60 s | 50 ms | Wait after a capture |
 | **Mode** | Auto, Normal, Single | Normal | **Auto** shows something also without a trigger, **Single** stops after one |
 | **Length** | up to 20 s | 20 ms | Of a capture |
 | **Before trigger** | 0 to 100 % | 20 % | Its share before the trigger point |
-| **Arm** | | Off | Starts and stops waiting |
+| **Arm** | | Off | Starts and stops waiting. Beside it: what it waits for, what fired last, and how many captures there are |
+
+A logic line must be read. **Arm** starts that when no bus is read. **Read D0** does it at once.
+
+The part **Trigger socket** is the same as <<left#In/Out>>.
 
 ### Captures
 | Item | Shows or does |
@@ -663,52 +678,114 @@ A check compares one figure with a limit, all the time and in every recording.
 **Unknown** means that samples are missing, so the check cannot say.
 
 @@ logic | The Logic tab | Logic | reference
-> Eight digital lines beside the current, sampled with it. The lines are inputs. They need 3.3 to 5.5 V from your board on VCC_EXT.
+> Eight digital lines beside the current, sampled with it. Read a bus, see each line high or low, or drive a line yourself. The lines need 3.3 to 5.5 V from your board on VCC_EXT.
 
-![logic](The Logic tab with the lines of the demo.)
+![logic](The Logic tab, Decode. The bytes stand under their signal, and as messages at the right.)
 
 ### Port and listen
 %show logic
 | Item | Does |
 |---|---|
-| **Port** | Turns the port on |
-| **Listen** | Reads the lines as UART, I2C or SPI |
+| **UART**, **I2C**, **SPI** | Which bus is read |
+| **Read UART** | Starts reading. The port goes on with it. Again: stops |
+| **Port** | Turns the port on or off. Off, every line is an input |
 | **Lines** | Shows each line over time |
 | **Decode** | Shows what was read as bytes |
+| **Send** | Sends bytes from the unit |
+| **In plot** | Shows the bytes under the tracks of the plot |
 
-With **Listen** off, the lines are read ten times a second. With a bus chosen they are sampled, fast enough to read it.
+The unit samples one bus at a time, 400,000 times a second. The other lines are read a few times a second, drawn in blue.
+
+**Nothing changes** means that the lines stand still. Check the supply on VCC_EXT, GND and the wires. The unit cannot measure that supply.
+
+### Which pin is which
+With the port off, the tab draws it as it stands on the front of the unit, with the pins of the chosen bus.
+
+![logic-port](The logic port from the front, with the pins for UART.)
+
+| Pin | Line | UART | I2C | SPI |
+|---|---|---|---|---|
+| 1 | **D6** | TX, to the RX of your device | | |
+| 2 | **D7** | RX, to the TX of your device | | |
+| 3 | **D0** | | | CS |
+| 4 | **D1** | | | SCK |
+| 5 | **D2** | | | MISO |
+| 6 | **D3** | | | MOSI |
+| 7 | **D4** | | SDA | |
+| 8 | **D5** | | SCL | |
+| 9 | **GND** | GND | GND | GND |
+| 10 | **VCC_EXT** | 3.3 to 5.5 V | 3.3 to 5.5 V | 3.3 to 5.5 V |
 
 ### Lines
-| Line | UART | I2C | SPI |
-|---|---|---|---|
-| **D0** | | | CS |
-| **D1** | | | SCK |
-| **D2** | | | MISO |
-| **D3** | | | MOSI |
-| **D4** | | SDA | |
-| **D5** | | SCL | |
-| **D6** | TX | | |
-| **D7** | RX | | |
+| Item | Does |
+|---|---|
+| **Name** | Your own name for the line |
+| **High**, **Low** | The level now. The dot is green while it is high |
+| **Output** | Makes the line an output, at the level it has |
+| **High**, **Low** of an output | Sets the level |
+| **Pulse** | Turns the level round for the pulse length at the left, 1 µs to 1 s |
+| **Input** | Makes it an input again |
 
-**Name** gives a line your own name. The dot is green while it is high. Lines show in the plot under the power track.
+A line that is read or used by **Send** cannot be an output.
+
+### Point, zoom and select
+Works in **Lines** and **Decode**.
+| Do | You get |
+|---|---|
+| Point at a line | Its level, how long it stays there, period and frequency. The plot above shows the same time |
+| Point at the plot | The levels of the lines at that time |
+| Click a line | The time it stays at that level is selected, with its charge and mean |
+| Turn the wheel | Zoom |
+| Drag | A selection |
+| Drag with [[Shift]] | Moves the plot |
+| Double-click | Back to live, or the whole recording |
+
+**To output** makes a line an output with a level of its own. **Pulse** sets how long its pulse is. A line that a bus uses stays with the bus.
+
+!caution Two outputs on one wire. | A line set as an output must not meet an output of your board. Every line is an input again after a restart, a fault and `*RST`.
 
 ### Decode
 | Item | Does |
 |---|---|
-| **Protocol** | UART, I2C or SPI |
-| **Listen** | Samples the lines, so that they can be read |
-| **Pins** | Which line is which |
-| **Speed** | The speed of the bus. UART finds it by itself with **Auto** |
-| **Frame** | UART: 7 or 8 bits, parity, stop bits |
-| **Idle level** | UART: the level while nothing is sent |
-| **Mode** | SPI: 0 to 3, and which bit comes first |
-| **CS active** | SPI: the level that selects the part |
-| **Show as** | Text or hex |
-| **Errors** | Shows only what could not be read |
-| **Copy** | The list as text |
-| **Save as CSV** | The list as a file |
+| **TX**, **RX**, **SDA**, **SCL**, **CS**, **SCK**, **MOSI**, **MISO** | Which line is which. The lines of one bus must be D0 to D3, D4 and D5, or D6 and D7 |
+| **Speed** | The speed as read. UART finds it by itself with **Auto**, or type it |
+| **Frame** | UART: 7 or 8 bits, parity, stop bits, and the level while nothing is sent |
+| **Mode** | SPI: mode 0 to 3, which bit comes first, and the level of CS that selects the part |
+| **Show as** | Text or hex in the boxes |
+| **Messages** | One row for each UART line or transfer: time, text and hex |
+| **Bytes** | One row for each byte |
+| **Errors** | How many there are. Click: only those |
+| **Copy** | Every byte as text |
+| **Save as CSV** | Every byte as a file |
 
-One row for each group of bytes with its time. Click it to go there in the plot.
+Click a row to go there in the plot, double-click to zoom in on it. With [[Shift]], another row selects the time between them. Click a box in the lines to see its row.
+
+### Send
+![logic-send](The Send view with UART, its log and the saved commands.)
+
+| Item | Does |
+|---|---|
+| **Bus** | UART, I2C or SPI |
+| **Speed** | UART 3100 baud to 12.5 Mbaud, I2C 10 kHz to 1 MHz, SPI 781.25 kHz to 50 MHz |
+| **Frame** | UART: bits, parity, stop bits |
+| **Mode** | SPI: 0 to 3, and which bit comes first |
+| **CS active** | SPI: the level that selects the part. **None** leaves CS alone |
+| **Really set** | The speed the unit makes of it |
+| **Show pins** | Draws the port with the pins of the bus |
+| **Use the pins** | Gives the lines to the bus. **Free the pins** takes them back |
+| **Address** | I2C: the part, in hex |
+| **Write**, **Read**, **Write then read** | I2C: the kind of transfer |
+| **Scan** | I2C: finds the parts. Click one to use its address |
+| **Free the bus** | I2C: clocks a part free that holds the bus low |
+| **Text**, **Hex** | How you type the bytes |
+| **Line end** | UART: what goes behind the text |
+| **Send** | Sends once, up to 264 bytes |
+| **Every**, **Repeat** | Sends again and again |
+| **Log** | What was sent and what came back, to clear, copy or save |
+| **Save** | Keeps the entry under a name. **Send** beside it sends it |
+| **Repeat all** | Sends the saved commands in turn |
+
+I2C and SPI read up to 100 kHz, UART up to 115200 baud.
 
 @@ log | Log tabs | Log | reference
 > The group **Log** in the bottom panel: what happened, and what the unit is.
@@ -774,7 +851,7 @@ The commands are in <<scpi>>.
 
 | Item | Shows |
 |---|---|
-| **Link** | How the unit is connected: Ethernet, Web, Demo or None. **view only**: this window changes nothing |
+| **Link** | How the unit is connected: USB, Ethernet, Demo or None. **view only**: this window changes nothing |
 | **Stream** | Data from the unit |
 | **Live** | Points a second in the live plot |
 | **Record** | What a recording saves |
@@ -809,6 +886,17 @@ Short messages come up for a few seconds. Point at one to keep it. Click to clos
 | **Two panels** | Splits the bottom panel in two |
 | **Resize** | Drag the edge. Double-click puts it back |
 | **More** | Tabs that do not fit, and hidden ones |
+
+In a small window the bottom panel gets lower, then the side panes show as their rails. The sizes you set come back in a larger window.
+
+### Move a tab
+Right-click its name.
+| Item | Does |
+|---|---|
+| **Move left**, **Move right** | One place on |
+| **Split right** | Gives it a panel beside the others |
+| **To other panel** | With two panels: over to the other one |
+| **Hide** | Takes it away. **More** brings it back |
 
 ### Layouts
 | Layout | For |

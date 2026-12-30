@@ -117,7 +117,7 @@ html, body, #app { height: 100%; margin: 0; }
 
 /* Document tabs */
 .doctabs { height: 38px; display: flex; align-items: stretch; border-bottom: 1px solid var(--rule); flex: none; }
-.doctab { display: flex; align-items: center; gap: 10px; padding: 0 16px; font-weight: 600; color: var(--muted); border-right: 1px solid var(--rule); }
+.doctab { display: flex; align-items: center; gap: 10px; padding: 0 16px; font-weight: 600; color: var(--muted); border-right: 1px solid var(--rule); white-space: nowrap; }
 .doctab.on { color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); }
 .doctab .x { color: var(--faint); font-weight: 400; }
 .doctabs .tright { margin-left: auto; display: flex; align-items: center; gap: 4px; padding-right: 8px; }
@@ -246,6 +246,7 @@ table.meas .sw { display: inline-block; width: 10px; height: 2px; vertical-align
 .con .m { color: var(--muted); }
 .con .e { color: var(--danger); }
 .con .ai { color: var(--ai); }
+.con:not(.lglog) > div { min-height: 1.6em; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 8; }
 .conin { height: 34px; border-top: 1px solid var(--rule); display: flex; align-items: center; gap: 10px; padding: 0 14px; font-family: 'JetBrains Mono', monospace; font-size: 12px; }
 .conin .cur { width: 7px; height: 14px; background: var(--accent); display: inline-block; }
 
@@ -257,8 +258,8 @@ table.meas .sw { display: inline-block; width: 10px; height: 2px; vertical-align
 .sgrp:first-child { padding-top: 4px; }
 .srow .val { font-weight: 600; font-variant-numeric: tabular-nums; }
 .mono { font-family: var(--font-mono, 'JetBrains Mono', monospace); }
-.hwdock { flex: 1; display: grid; grid-template-columns: 1fr 300px; min-height: 0; }
-.hwgrid { display: grid; grid-template-columns: repeat(4, 1fr); grid-auto-rows: 30px; padding: 10px 18px; column-gap: 18px; }
+.hwdock { flex: 1; display: grid; grid-template-columns: 1fr 300px; min-height: 0; overflow: auto; }
+.hwgrid { display: grid; grid-template-columns: repeat(4, 1fr); grid-auto-rows: minmax(30px, max-content); align-content: start; padding: 10px 18px; column-gap: 18px; }
 .hwb { display: grid; grid-template-columns: 10px 22px 1fr auto; align-items: center; gap: 6px; border-bottom: 1px solid var(--rule); font-size: 12px; font-weight: 500; }
 .hwb .n { color: var(--faint); font-variant-numeric: tabular-nums; }
 .hwb b { font-weight: 600; }
@@ -323,7 +324,8 @@ button:disabled, .seg button:disabled { cursor: default; color: var(--faint); }
 .doctab .x:hover { color: var(--text); }
 .doctabs .taberr { align-self: center; margin-left: 10px; color: var(--danger); font-size: 12px; cursor: pointer; }
 /* Trigger dock tab (screen 03). */
-.trigdock { display: grid; grid-template-columns: 1fr 1fr; width: 100%; overflow: auto; align-content: start; }
+.dockbody:has(> .trigdock) { container-type: inline-size; }
+.trigdock { display: grid; grid-template-columns: repeat(auto-fit, minmax(272px, 1fr)); width: 100%; overflow: auto; align-content: start; }
 .trigdock .sec + .sec { border-top: 0; border-left: 1px solid var(--rule); }
 .trigdock .tog { border: 0; padding: 0; }
 .trigdock .frow:has(.seg button:nth-child(5)) { grid-template-columns: 1fr 236px !important; } .trigdock .frow .seg:has(button:nth-child(5)) { width: 236px !important; } .frow > .dd.sel select { max-width: 170px; }
@@ -478,9 +480,10 @@ body.resizing-y, body.resizing-y * { cursor: row-resize !important; user-select:
 .statgrid span { color: var(--muted); } .statgrid b { font-weight: 600; }
 .statgrid i { width: 8px; height: 8px; border-radius: 2px; display: inline-block; margin-right: 7px; }
 .lchips { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; }
-.lchip { display: flex; align-items: center; gap: 7px; height: 20px; padding: 0 8px; border: 1px solid var(--rule); border-radius: 2px; font-size: 12px; }
+.lchip { cursor: pointer; background: transparent; color: var(--text); min-width: 0; display: flex; align-items: center; gap: 7px; height: 22px; padding: 0 8px; border: 1px solid var(--rule); border-radius: 2px; font-size: 12px; }
 .lchip i { width: 8px; height: 8px; border-radius: 50%; background: var(--tr4); }
-.lchip.off { color: var(--faint); } .lchip.off i { background: var(--faint); }
+.lchip span { flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .lchip u { text-decoration: none; font-size: 11px; color: var(--muted); } .lchip.on { border-color: var(--accent); } .lchip:disabled { cursor: default; }
+.lchip.off { color: var(--muted); } .lchip.off i { background: var(--faint); }
 .evlist { display: grid; font-size: 12px; }
 .ev { display: grid; grid-template-columns: 84px 1fr; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--rule); font-variant-numeric: tabular-nums; cursor: pointer; }
 .ev span:first-child { color: var(--muted); }
@@ -548,6 +551,18 @@ textarea.rp-text { font-family: 'JetBrains Mono', monospace; font-size: 11px; co
 .seltbl .nm { display: flex; align-items: center; gap: 0; }
 .seltbl .nm span { overflow: hidden; text-overflow: ellipsis; max-width: 100px; }
 .seltbl i.sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 8px; flex: none; }
+/* The selections table keeps its rows. A figure that does not fit is reached by scrolling. */
+.selscroll { overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--rule) transparent; flex: none; container-type: inline-size; }
+@container (max-width: 380px) { .selscroll .seltbl { font-size: 11px; } .selscroll .seltbl th { letter-spacing: .02em; font-size: 9px; } .selscroll .seltbl th, .selscroll .seltbl td { padding-left: 4px; } .selscroll .seltbl i.sw { width: 7px; height: 7px; margin-right: 4px; } .selscroll .seltbl .selx { padding-left: 2px; } }
+/* The recordings table in a narrow panel: the name has its own line, the figures wrap under their headings. */
+.recbox { container-type: inline-size; }
+@container (max-width: 420px) {
+  .recbox tr { display: grid; grid-template-columns: repeat(auto-fit, minmax(68px, 1fr)); }
+  .recbox .seltbl, .recbox thead, .recbox tbody { display: block; }
+  .recbox .seltbl th:first-child, .recbox .seltbl td:first-child { grid-column: 1 / -1; }
+  .recbox .seltbl th:first-child { padding-bottom: 2px; }
+  .recbox .seltbl td:not(:first-child) { border-top: 0; padding-top: 0; }
+}
 .seltbl .selx { border: 0; background: transparent; color: var(--faint); padding: 0 0 0 6px; font-size: 16px; line-height: 1; opacity: .75; cursor: pointer; }
 .seltbl tr:hover .selx { opacity: 1; }
 .seltbl .selx:hover { color: var(--danger); }
@@ -555,7 +570,7 @@ input.rn { width: 90px; height: 20px; background: var(--ground); border: 1px sol
 .reccap { font-size: 12px; color: var(--muted); margin: -4px 0 10px; }
 .selbtns { display: flex; gap: 8px; margin-top: 12px; position: relative; }
 .colwrap { position: relative; }
-.colpick { position: absolute; left: 0; top: 34px; z-index: 30; min-width: 170px; background: var(--surface); border: 1px solid var(--rule); border-radius: 4px; box-shadow: 0 12px 30px rgba(0, 0, 0, .5); padding: 6px 0 8px; }
+.colpick { position: fixed; max-height: 80vh; overflow: auto; z-index: 30; min-width: 170px; background: var(--surface); border: 1px solid var(--rule); border-radius: 4px; box-shadow: 0 12px 30px rgba(0, 0, 0, .5); padding: 6px 0 8px; }
 .colpick .btn2 { margin: 6px 12px 0; }
 .chk { display: flex; align-items: center; gap: 10px; height: 28px; padding: 0 14px; font-size: 12px; cursor: pointer; }
 .chk input { position: absolute; opacity: 0; pointer-events: none; }
@@ -680,3 +695,19 @@ input.rn { width: 90px; height: 20px; background: var(--ground); border: 1px sol
 .drop.peakmenu .it:hover, .drop.peakmenu .it:focus-visible { background: var(--raised); }
 .peakwin { position: absolute; border: 1px solid transparent; background: none; padding: 0; cursor: pointer; }
 .peakwin:hover, .peakwin:focus-visible { border-color: var(--accent); }
+
+/* Nothing paints over anything: the plot column scrolls when even the smallest fit is more than the window has. */
+.app:not(.ph) > .canvas { overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--rule) transparent; }
+.app:not(.ph) > .canvas > :is(.doctabs, .banner) { flex: none; }
+.app:not(.ph) > .canvas > .plotwrap { flex: 1 0 0; min-height: auto; }
+.app:not(.ph) > .canvas > .plotwrap > :is(.legend, .vstrip) { flex: none; }
+.app:not(.ph) > .canvas > .plotwrap > .plot.scroll { min-height: 220px; }
+/* A low window: the head of the plot takes one row each and scrolls sideways. */
+.app > .canvas.fold > .doctabs, .app > .canvas.fold .legend { flex-wrap: nowrap; overflow: auto hidden; scrollbar-width: thin; scrollbar-color: var(--rule) transparent; }
+.app > .canvas.fold > .doctabs > *, .app > .canvas.fold .legend > *, .app > .canvas.fold .legend .lright, .app > .canvas.fold .doctabs .tright { flex: none; flex-wrap: nowrap; }
+/* A narrow Console: its input row scrolls sideways. */
+.app > .dock .conin { flex: none; overflow: auto hidden; scrollbar-width: thin; scrollbar-color: var(--rule) transparent; } .conin input { min-width: 90px; }
+/* The strip's buttons stay at its end while the names scroll under them. */
+.dock.rail.b .dkb { position: sticky; right: 0; z-index: 2; background: var(--ground); padding-left: 6px; }
+/* One scrollbar for everything that scrolls, in both themes: the default one is white. */
+.win { scrollbar-color: var(--rule) transparent; }

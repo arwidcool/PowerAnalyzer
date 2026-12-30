@@ -43,10 +43,14 @@ uint8_t  s_tx[1600];
 uint32_t s_dropped;
 
 bool     s_simOn;
+bool     s_rises;
 bool     s_rough;   /* samples with noise like the real ones, 8 bits: the packed stream's size is right */
 uint16_t code(uint32_t i)
 {
     const uint32_t x = (i ^ i >> 7) * 2654435761u;
+    if (s_rises && i % 1000000u < 160000u) {   /* 0.2 s of every 1.25: 2 MB/s packed, as in a rise of the output */
+        return (uint16_t)(30000u + (x >> 16));
+    }
     return s_rough ? (uint16_t)(30000u + (x >> 24) * 3u / 4u) : (uint16_t)(i * 7u);
 }
 uint64_t s_simUs;   /* net_sim.h: us since the start */
@@ -349,7 +353,7 @@ uint8_t *loan(bool use)
 alignas(16) uint8_t s_spRam[CFG_SPILL_BUFS * CFG_SPILL_CHUNK];
 std::vector<uint8_t> s_spCard;
 bool     s_spOn, s_spUsed;
-uint32_t s_spSlots, s_spPauseUs, s_spN, s_spFail;   /* s_spFail: bit 0 writes, bit 1 reads fail, bit 2 what is read is something else */
+uint32_t s_spRow = 1u, s_spSlots, s_spPauseUs, s_spN = getenv("PA_PH") ? (uint32_t)atoi(getenv("PA_PH")) : 0u, s_spFail;   /* s_spFail: bit 0 writes, bit 1 reads fail, bit 2 what is read is something else */
 uint64_t s_spEnd;
 uint8_t  s_spOk;
 uint8_t *spRam(bool use)
@@ -361,25 +365,78 @@ uint8_t *spRam(bool use)
     return s_spOn ? s_spRam : nullptr;
 }
 uint32_t spSlots() { return s_spSlots; }
-bool spStart(bool write, uint32_t slot, uint8_t *buf)
+/* The card as measured on the unit in the night to 12-29 (console `eth`): 261 of the write commands for 976 chunks had a pause over 8 ms in
+ * them, 35 ms on average with the transfer, 82.6 ms at most. How the pauses lie between is not measured: two models, both with these numbers.
+ *   Chance  every command may pause, wherever it writes
+ *   Place   a command that does not start where the last one ended pauses often, the others once in 50: 46 to 48 ms, as in 26.1416 */
+enum class Card : uint8_t { Old, Chance, Place };
+Card     s_card2;
+uint32_t s_cardRnd = 1u, s_cardPct = 30u, s_cardEnd, s_cardOps, s_cardPauses, s_cardJumps;
+uint32_t cardRnd(uint32_t n)   /* its own numbers: the same seed, the same pauses */
 {
-    if (slot >= s_spSlots || buf < s_spRam || buf + CFG_SPILL_CHUNK > s_spRam + sizeof(s_spRam)) {
+    s_cardRnd ^= s_cardRnd << 13;
+    s_cardRnd ^= s_cardRnd >> 17;
+    s_cardRnd ^= s_cardRnd << 5;
+    return s_cardRnd % n;
+}
+uint32_t cardPause(uint32_t slot, uint32_t n)
+{
+    const bool jump = slot != s_cardEnd;
+    s_cardEnd = slot + n;
+    s_cardOps++;
+    s_cardJumps += jump ? 1u : 0u;
+    if (s_card2 == Card::Place && !jump) {
+        return cardRnd(50u) == 0u ? 46000u + cardRnd(2000u) : 0u;
+    }
+    if (cardRnd(100u) >= s_cardPct) {
+        return 0u;
+    }
+    s_cardPauses++;
+    const uint32_t k = cardRnd(100u);
+    return k < 60u ? 5000u + cardRnd(20000u) : k < 88u ? 44000u + cardRnd(6000u) : 70000u + cardRnd(9000u);
+}
+uint64_t s_spAt;
+bool     s_spWr;
+uint32_t s_spChunks, s_spPause, s_spPos, s_cardPos = getenv("PA_POS") ? (uint32_t)atoi(getenv("PA_POS")) : 1u;   /* where the pause lies: 0 before the data, 1 anywhere in it, 2 behind it */
+bool spStart(bool write, uint32_t slot, uint32_t n, uint8_t *buf)
+{
+    if (n < 1u || n > CFG_SPILL_OP || slot + n > s_spSlots || buf < s_spRam || buf + n * CFG_SPILL_CHUNK > s_spRam + sizeof(s_spRam)) {
         printf("FAIL  spill: slot %u\n", slot);
         exit(1);
     }
     s_spCard.resize((size_t)s_spSlots * CFG_SPILL_CHUNK);
     s_spOk = s_spFail & (write ? 1u : 2u) ? 2u : 1u;
     if (write && s_spOk == 1u) {
-        memcpy(&s_spCard[(size_t)slot * CFG_SPILL_CHUNK], buf, CFG_SPILL_CHUNK);
-        memset(buf, 0xDD, 0);
+        memcpy(&s_spCard[(size_t)slot * CFG_SPILL_CHUNK], buf, n * CFG_SPILL_CHUNK);
     } else if (!write) {
-        memcpy(buf, &s_spCard[(size_t)slot * CFG_SPILL_CHUNK], CFG_SPILL_CHUNK);
+        memcpy(buf, &s_spCard[(size_t)slot * CFG_SPILL_CHUNK], n * CFG_SPILL_CHUNK);
         buf[4] ^= s_spFail & 4u ? 1u : 0u;
     }
-    s_spEnd = us64() + (write ? 3900u : 1700u)   /* 5.8 and 13 MB/s [V] 12-28 */ + (write && ++s_spN % 60u == 3u ? s_spPauseUs : 0u);
+    /* s_spRow: that many commands in a row pause, as the real card does now and then [V] 12-29 */
+    s_spAt = us64();
+    s_spWr = write;
+    s_spChunks = n;
+    const uint32_t pause = s_card2 != Card::Old ? (write ? cardPause(slot, n) : 0u) : write && ++s_spN % 60u >= 3u && s_spN % 60u < 3u + s_spRow ? s_spPauseUs : 0u;
+    s_spPause = pause;
+    s_spPos = s_cardPos == 0u || s_card2 == Card::Old ? 0u : s_cardPos == 2u ? n * (CFG_SPILL_CHUNK * 100u / 577u) : pause % (n * (CFG_SPILL_CHUNK * 100u / 577u));
+    s_spEnd = us64() + (write ? (CFG_SPILL_CHUNK * 100u / 577u) : CFG_SPILL_CHUNK / 13u) * n   /* 5.8 and 13 MB/s [V] 12-28 */ + pause;
     return true;
 }
-uint8_t spDone() { return us64() < s_spEnd ? (uint8_t)0u : s_spOk; }
+uint8_t spDone()
+{
+    const uint64_t t = us64() - s_spAt;
+    if (us64() >= s_spEnd) {
+        return s_spOk;
+    }
+#if 1
+    if (s_spWr) {
+        const uint64_t d = t <= s_spPos ? t : t <= s_spPos + s_spPause ? s_spPos : t - s_spPause;   /* data moved */
+        const uint32_t c = (uint32_t)(d / (CFG_SPILL_CHUNK * 100u / 577u));
+        return s_spOk == 1u ? (uint8_t)(4u + (c < s_spChunks ? c : s_spChunks)) : (uint8_t)0u;
+    }
+#endif
+    return 0u;
+}
 
 void view(Services::View &v)
 {
@@ -618,11 +675,14 @@ const char *set(Par p, uint32_t v)
     if (p == Par::BattState && v && !s_curve[20]) {
         return "set the curve first";
     }
-    if (p == Par::RangeLow || p == Par::RangeMid) {   /* the memory: 30 ms a write */
+    if (p == Par::RangeLow || p == Par::RangeMid || p == Par::Hide) {   /* the memory: 30 ms a write */
         if (::ms() - s_parAt < 30u) {
             return kBusy;
         }
         s_parAt = ::ms();
+    }
+    if (p == Par::Hide) {
+        return setHide(v);
     }
     s_par[(size_t)p] = v;
     return nullptr;
@@ -857,10 +917,45 @@ uint32_t Sim::copyUs() { return s_copyUs; }
 
 }  // namespace
 
+/* The logic port (board/DigIo.h): D6 wired to D7, D3 to D2, on I2C an EEPROM at 0x50 and a sensor at 0x48. A transfer takes 3 ms. */
+#include "board/DigIo.h"
+namespace DigIo {
+static Bus d_bus; static uint8_t d_dir, d_out, d_rx[264];  static uint16_t d_n; static uint8_t d_mem[256], d_ptr; static Uart d_u = {115200u, 8u, 'N', 1u}; static Spi d_s = {781250u, 0u, false, 0u};
+static uint32_t d_i = 100000u, d_at, d_txAt; static const void *d_who; static Res d_r; static uint8_t d_q[1024]; static uint16_t d_qn;
+bool g_active; void task() {} void giveCh8() {} void off() { d_bus = Bus::Off; d_dir = d_out = 0u; d_who = nullptr; }
+static bool port() { return ScpiDev::get(ScpiDev::Par::Logic) != 0u; }
+Bus mode() { return port() ? d_bus : Bus::Off; } uint8_t used() { static const uint8_t m[4] = {0, 15, 0x30, 0xC0}; return d_bus == Bus::Spi && d_s.cs == 2u ? 14u : m[(int)d_bus]; }
+Res mode(Bus b) { if (b != Bus::Off && !port()) return {-365, "Port is off"}; d_bus = b; d_dir &= (uint8_t)~used(); d_qn = 0u; return {0, nullptr}; }
+Res dir(uint8_t m) { if (m && !port()) return {-365, "Port is off"}; if (m & used()) return {-221, "the bus uses this pin"}; d_dir = m; return {0, nullptr}; }
+uint8_t dir() { return d_dir; } void out(uint8_t m, uint8_t v) { d_out = (uint8_t)((d_out & ~m) | (v & m)); } uint8_t out() { return d_out; }
+Res pulse(uint8_t l, uint32_t) { return d_dir >> l & 1u ? Res{0, nullptr} : Res{-221, "the line is an input"}; }
+void uart(const Uart &u) { d_u = u; } const Uart &uart() { return d_u; } void spi(const Spi &s) { d_s = s; } const Spi &spi() { return d_s; } void i2c(uint32_t h) { d_i = h; } uint32_t i2c() { return d_i; }
+Res start(const void *who, Do w, uint8_t a, const uint8_t *tx, uint16_t nw, uint16_t nr)
+{
+    if (d_bus != (w == Do::Spi ? Bus::Spi : Bus::I2c)) return {-221, w == Do::Spi ? "mode is not SPI" : "mode is not I2C"};
+    if (d_who) return {kWait, nullptr};
+    d_who = who; d_at = ::ms(); d_r = {0, nullptr};
+    if (w == Do::Spi) { memcpy(d_rx, tx, nw); d_n = nw; return {0, nullptr}; }
+    if (w == Do::Free) { d_n = 0u; return {0, nullptr}; }
+    if (w == Do::Scan) { memset(d_rx, 0, 16); d_rx[9] = 1u; d_rx[10] = 1u; d_n = 16u; return {0, nullptr}; }
+    if (a != 0x50u && a != 0x48u) { d_r = {-365, "No answer from 0x3C"}; d_n = 0u; return {0, nullptr}; }
+    if (nw) { d_ptr = tx[0]; for (uint16_t k = 1u; k < nw; k++) d_mem[d_ptr++] = tx[k]; }
+    for (uint16_t k = 0u; k < nr; k++) d_rx[k] = d_mem[d_ptr++];
+    d_n = nr; return {0, nullptr};
+}
+bool done(const void *who, Res &r, const uint8_t *&rx, uint16_t &n) { if (d_who != who) { r = {-221, "the bus was switched off"}; return true; } if (::ms() - d_at < 3u) return false; r = d_r; rx = d_rx; n = d_n; d_who = nullptr; return true; }
+void drop(const void *who) { if (d_who == who) d_who = nullptr; }
+uint32_t freed() { return 0u; }
+uint32_t run() { return 7u; } uint32_t marks() { return 2u; } Mark mark(uint32_t n) { const uint32_t b = n ? 1000u : 2000u; return {{b, b + 1u, b + 2u, b + 3u}}; }
+Res uartSend(const uint8_t *d, uint16_t n) { if (d_bus != Bus::Uart) return {-221, "mode is not UART"}; if (::ms() - d_txAt < 5u) return {kWait, nullptr}; d_txAt = ::ms(); for (uint16_t k = 0u; k < n && d_qn < sizeof(d_q); k++) d_q[d_qn++] = d[k]; return {0, nullptr}; }
+uint16_t uartTake(uint8_t *d, uint16_t max, uint32_t &lost, uint32_t &bad) { const uint16_t n = d_qn < max ? d_qn : max; memcpy(d, d_q, n); memmove(d_q, d_q + n, d_qn - n); d_qn = (uint16_t)(d_qn - n); lost = bad = 0u; return n; }
+uint16_t uartTimed(uint8_t *d, uint16_t max, uint32_t &lost, uint32_t &bad, Got (&g)[kGot], uint8_t &n) { const uint16_t m = uartTake(d, max, lost, bad); n = m ? 1u : 0u; g[0] = {m, 5000u}; return m; }
+}  // namespace DigIo
+
 int main(int argc, char **argv)
 {
-    const bool simPack = argc > 1 && strcmp(argv[1], "simpack") == 0, simStall = argc > 1 && strcmp(argv[1], "simstall") == 0, simSpill = argc > 1 && strcmp(argv[1], "simspill") == 0,
-               sim = simPack || simStall || simSpill || (argc > 1 && strcmp(argv[1], "sim") == 0);
+    const bool simPack = argc > 1 && strcmp(argv[1], "simpack") == 0, simStall = argc > 1 && strcmp(argv[1], "simstall") == 0, simSpill = argc > 1 && strcmp(argv[1], "simspill") == 0, simCard = argc > 1 && strcmp(argv[1], "simcard") == 0,
+               sim = simPack || simStall || simSpill || simCard || (argc > 1 && strcmp(argv[1], "sim") == 0);
     s_fd = open("/dev/net/tun", O_RDWR | O_NONBLOCK);
     ifreq r{};
     r.ifr_flags = IFF_TAP | IFF_NO_PI;
@@ -885,7 +980,7 @@ int main(int argc, char **argv)
     }
     fwBegin();
     if (sim) {
-        return simSpill ? Sim::spill() : simStall ? Sim::stall() : Sim::main(simPack);
+        return simCard ? Sim::card(argc > 2 ? argv[2] : "") : simSpill ? Sim::spill() : simStall ? Sim::stall() : Sim::main(simPack);
     }
     if (getenv("PA_USB")) {
         s_fdU = open("/dev/net/tun", O_RDWR | O_NONBLOCK);
@@ -936,6 +1031,7 @@ int main(int argc, char **argv)
         }
         usbTask();
         sampleTask();
+        Services::pump();   /* as v5f/App */
         Services::task();
         Net::task();
         s_outOn = access("/tmp/pa-net/out-on", F_OK) == 0;

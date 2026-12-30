@@ -1,5 +1,0 @@
-KP 4.0 V: Keithley   3000.6 mA ok | power LDO 1.200 W, limit 5.000 W, current limit 3000 of 3000 mA, active 5 times > | ads > AIN0 SENSE_DIV 0.631114 V SENSE+ 5.048912 V AIN1 OUT_DIV 0.630651 V OUT+ 5.045208 V AIN2 SENSE- 1.637500 V AIN3 +2
-   load off: power LDO 0.018 W, limit 5.000 W, current limit 3000 of 3000 mA, active 5 times >
-KP 2.5 V: Keithley   3000.8 mA ok | power LDO 3.755 W, limit 5.000 W, current limit 3000 of 3000 mA, active 5 times > | ads > AIN0 SENSE_DIV 0.443692 V SENSE+ 3.549536 V AIN1 OUT_DIV 0.443264 V OUT+ 3.546112 V AIN2 SENSE- 1.637375 V AIN3 +2
-   load off: power LDO 0.034 W, limit 5.000 W, current limit 3000 of 3000 mactive 5 times >
-2 of 2 pass

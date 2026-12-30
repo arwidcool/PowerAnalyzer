@@ -295,6 +295,6 @@ PA_COLD Ladder::Status Ovp::verify(char *detail, size_t n)
 }
 
 PA_COLD_DATA const Console::Cmd Ovp::cmds[] = {
-    {"ovp", "ovp [V]: over-voltage limit, trips EN_COS and K1", cmdOvp},
+    {"ovp", "ovp [V]: over-voltage limit", cmdOvp},
 };
 const uint8_t Ovp::kCmdCount = (uint8_t)(sizeof(Ovp::cmds) / sizeof(Ovp::cmds[0]));

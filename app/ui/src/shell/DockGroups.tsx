@@ -59,7 +59,9 @@ function Group({ g, list: full, act, render, right, extra, guide }: View) {
   useLayoutEffect(() => {
     const s = strip.current, r = ruler.current; if (!s || !r) return;
     const count = () => {
-      const w = [...r.children].map(c => (c as HTMLElement).offsetWidth);
+      // The line before Console takes its width and a gap too: without them the last tab was cut.
+      const sep = s.querySelector<HTMLElement>('.dsep'), more = sep ? sep.offsetWidth + GAP : 0;
+      const w = [...r.children].map((c, i) => (c as HTMLElement).offsetWidth + (list[i] === 'Console' && list[i - 1] === 'Log' ? more : 0));
       // The row asks for all its tabs: the panel's controls go under it before a tab goes under More. Not in a low window: one row.
       s.style.flexBasis = lowWindow() && s.ownerDocument === document ? '0px' : `${w.reduce((n, x) => n + x + GAP, -GAP)}px`;
       setSize(o => (o.room === s.clientWidth && o.w.join() === w.join() ? o : { w, room: s.clientWidth }));

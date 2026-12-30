@@ -59,14 +59,18 @@ cl %CF% /O2 test\capread_test.cpp /Fe:%OUT%\capread_test.exe || exit /b 1
 %OUT%\capread_test.exe || exit /b 1
 cl %CF% /O2 test\streamcorr_test.cpp /Fe:%OUT%\streamcorr_test.exe || exit /b 1
 %OUT%\streamcorr_test.exe || exit /b 1
+cl %CF% /O2 test\recharge_test.cpp /Fe:%OUT%\recharge_test.exe || exit /b 1
+%OUT%\recharge_test.exe || exit /b 1
 cl %CF% /O2 test\disturb_test.cpp /Fe:%OUT%\disturb_test.exe || exit /b 1
 %OUT%\disturb_test.exe || exit /b 1
 cl %CF% /O2 test\logictap_test.cpp /Fe:%OUT%\logictap_test.exe || exit /b 1
 %OUT%\logictap_test.exe || exit /b 1
 cl %CF% /O2 test\volttrim_test.cpp /Fe:%OUT%\volttrim_test.exe || exit /b 1
+cl %CF% /O2 test\leadfix_test.cpp /Fe:%OUT%\leadfix_test.exe || exit /b 1
 cl %CF% /O2 test\loadfix_test.cpp /Fe:%OUT%\loadfix_test.exe || exit /b 1
 %OUT%\loadfix_test.exe || exit /b 1
 %OUT%\volttrim_test.exe || exit /b 1
+%OUT%\leadfix_test.exe || exit /b 1
 cl %CF% /O2 test\driftfit_test.cpp /Fe:%OUT%\driftfit_test.exe || exit /b 1
 %OUT%\driftfit_test.exe || exit /b 1
 cl /I test\stub\window /I test\stub %CF% /O2 test\window_test.cpp /Fe:%OUT%\window_test.exe || exit /b 1

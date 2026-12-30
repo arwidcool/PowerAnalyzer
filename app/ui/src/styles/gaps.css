@@ -1,4 +1,4 @@
-/* Parts added from the mockup check (docs/BUILD-GAPS-REPORT.md). */
+/* Parts added from the mockup check (docs/history/app/BUILD-GAPS-REPORT.md). */
 .fmark { position: absolute; width: 1px; background: var(--danger); }
 .fmark span { position: absolute; top: 2px; right: 5px; font-size: 11px; font-weight: 700; color: var(--danger); white-space: nowrap; background: var(--scope-bg); padding: 0 3px; }
 .ftrip { position: absolute; height: 0; border-top: 1px dashed var(--danger); }

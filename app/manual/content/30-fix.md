@@ -26,7 +26,7 @@
 |---|---|---|
 | Lower than set, **CC** lit | The device takes the whole limit | Raise the limit or find the short |
 | Lower than set, **CV** lit, at the device only | Drop in the leads | <<do-output#Correct for the drop in the leads>> |
-| Falls at high current and low voltage | **LDO power limit** protects the unit from heat | Lower the current, or raise the voltage |
+| Falls at high current and very low voltage | **LDO power limit** holds the heat in the output stage | Lower the current, or raise the voltage |
 | Stays up after switching off | A capacitor in the device | **Discharge now** |
 
 ### The current looks wrong

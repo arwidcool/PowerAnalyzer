@@ -15,5 +15,6 @@ bool xfer();         // the card is busy for us: nobody else starts a transfer
 bool wants();        // the ring is needed to read the FAT of a new card
 bool ringMine();     // this core may write the first part of the ring
 bool used();
+uint32_t lba();      // first block of the line's part, 0 = no card, or no room on it
 
 }  // namespace SdSpill

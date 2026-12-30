@@ -14,6 +14,8 @@
 #include "board/Gates.h"
 #include "board/MoveWait.h"
 #include "board/OutCurrent.h"
+#include "board/PassMeter.h"
+#include "board/Recharge.h"
 #include "board/RangeTrip.h"
 #include "board/Relay.h"
 #include "board/Ovp.h"
@@ -499,6 +501,10 @@ void gTask()
 SoftRange s_soft;
 volatile uint32_t s_ups, s_downs;
 volatile bool     s_midNew;   /* MID just out of LOW: over the limit can be the recharge of OUT+ */
+uint32_t          s_rcPairs;  /* LOW's last two pairs of samples, their means, the newer one in the lower half. 0: none */
+uint32_t          s_rcUs;     /* the pins went to MID, and LOW's level before (Recharge.h), 0: not known */
+uint16_t          s_rcLow;
+bool              s_rcOk;     /* OUT+ is where the table holds */
 volatile uint16_t s_lateCode[2];  /* into LOW, MID while its shunt is still bypassed: codes of the range above */
 volatile uint16_t s_upCode[2];   /* LOW, MID: the trip limit */
 volatile uint16_t s_riseCode;    /* MID after a rise: LOW from under this */
@@ -508,6 +514,7 @@ uint16_t             s_sure;       /* MID code LOW surely reads: for the tries a
 volatile bool     s_dnOk;
 volatile bool     s_move;        /* a setpoint move has the range */
 volatile bool     s_moveUp;
+bool              s_riseBack;    /* HIGH to MID once since the last rise began */
 volatile bool     s_moveSlow;    /* a small fall, slow enough for MID */
 MoveWait          s_wait;        /* the move is still in LOW */
 volatile uint32_t s_lowN;        /* halves in a row at MID's lower end */
@@ -681,6 +688,9 @@ void softUp()
     }
     const bool charge = !mid && s_midNew;   /* over MID's limit from the recharge of OUT+ on: no switch time in that */
     s_midNew = mid && (!early || rising());
+    const uint16_t was = (uint16_t)(s_rcPairs >> 16), is = (uint16_t)s_rcPairs;
+    s_rcLow = mid && !early && s_rcOk ? (was < is ? was : is) : (uint16_t)0u;
+    s_rcUs  = now;
     (void)ChargePump::holdFine(mid ? ChargePump::Hold::Fine : ChargePump::Hold::Top);
     timeMark(mid ? 0u : 3u, mid ? s_upCode[0] : s_upCode[1]);
     if (!s_wHave && !charge) {
@@ -892,6 +902,7 @@ bool softEnter(Cal::Rng r, SoftRange::From from)
     s_lead = false;   /* the wave goes on */
     s_riseMean = 0u;
     s_midNew = r == Cal::Mid && from == SoftRange::From::Other && !late;
+    s_rcLow  = 0u;
     if (!ok) {
         softOff();
     }
@@ -1066,6 +1077,8 @@ void softPair(const uint16_t *w, uint8_t half)
         softSettled();
         return;
     }
+    const uint16_t pa = w[half == 1u ? 2 : 0], pb = w[half == 1u ? 3 : 1];
+    s_rcPairs = h != ChargePump::Hold::Low || s_peek || Acq::settling() ? 0u : pa != 0u && pb != 0u ? s_rcPairs << 16 | ((uint32_t)pa + pb) >> 1 : s_rcPairs;
     s_age = half == Acq::kAfterPause || Acq::settling() ? (uint8_t)0u : s_age < 255u ? (uint8_t)(s_age + 1u) : s_age;
     /* nothing can flow at the leads: no waiting for the capacitor, LOW at once (owner 12-26). Not while OUT+ still runs down inside the unit, as at
      * a start with charge left on it: the move ended here, HIGH's samples under zero counted as no load, and HIGH and MID took turns 12 times in
@@ -1184,16 +1197,22 @@ void softPair(const uint16_t *w, uint8_t half)
         if (!RangeTrip::forcedOrHigh()) {
             return;   /* tripped already: its interrupt comes next */
         }
+        if (b == 0u) {
+            return;   /* not filled yet. Taken for a sample under the limit it ended the recharge: the next one at 32 mA went to HIGH, 100 to 200 mA [V] 12-29 */
+        }
         /* While the output rises its own capacitor takes 12 to 36 mA: MID reads 58, the trip stands there (owner 12-26: no HIGH
          * for it). A load over the limit goes up as the rise is over. */
         if (!rising()) {
             if (b > lim) {
-                if (a != 0u && SoftRange::loadOver(a, b, lim)) {
+                /* The known recharge off it: only what is over the limit then is a load (owner 12-29). MID reads first 9 us behind the pins at the least */
+                const uint32_t us = micros() - s_rcUs;
+                if (a != 0u && SoftRange::loadOver(a, b, lim) && b > lim + Recharge::codes(s_rcLow, us > 9u ? us - 9u : 0u)) {
                     Acq::unwatch();
                     softUp();
                 }
                 return;
             }
+            s_rcLow  = 0u;
             s_midNew = false;   /* recharged far enough: the trip has the normal limit from here */
             Acq::watchLimit(lim);
         }
@@ -1206,6 +1225,9 @@ void softPair(const uint16_t *w, uint8_t half)
         const uint32_t now = micros();
         if (Setpoints::moving()) {
             s_moveUs = now;
+        } else if (!mid && s_moveUp && s_riseBack) {
+            s_move = false;   /* the voltage is there and the load took it back to HIGH: load pulses went H M H every 0.7 ms for good, 20 changes in 10 ms [V] 12-29 */
+            return;
         }
         if (mid && !s_moveUp) {   /* more comes back than MID can read: on in HIGH */
             constexpr uint16_t f = rawCode(Cal::Mid, -(int32_t)CFG_FALL_FLOOR_NA);
@@ -1239,6 +1261,7 @@ void softPair(const uint16_t *w, uint8_t half)
         }
         if (d == SoftRange::Held::Down) {
             s_hiMean = mid ? (uint16_t)0u : s_soft.last();
+            s_riseBack = !mid && s_moveUp;
             s_move   = !mid;   /* in LOW: the move is over */
             s_back   = mid && s_backN < CFG_BACK_MAX;   /* after a rise too: ON at 1 V with the capacitor still full of 13 V, LOW stood at its end for 0.35 s [V] 26.1215 */
             s_backUs = now;
@@ -1352,6 +1375,7 @@ void fineTask()
     s_lateCode[Cal::Mid] = lateMid;
     s_ownUa     = own > 0 ? own : 0;
     s_dnOk      = true;
+    s_rcOk      = mv >= 3000u;
     s_wide      = s_wide && fast && usSince(s_wideUs) < CFG_FAST_WIDE_US;
     const ChargePump::Hold h = ChargePump::holdNow();
     if (h == ChargePump::Hold::Low) {
@@ -1615,6 +1639,7 @@ void RangeCmp::task()
 extern "C" void EXTI7_0_IRQHandler(void) PA_IRQ;
 extern "C" void EXTI7_0_IRQHandler(void)
 {
+    const PassMeter::Scope m(PassMeter::kEdge);
     const uint32_t f = EXTI->INTFR & (kHighLine | kMidLine);
     EXTI->INTFR = f;
     if (f & kMidLine) {
@@ -1666,6 +1691,7 @@ void RangeCmp::moveStart(bool up, bool slow, bool more)
         return;
     }
     s_moveUp = up;
+    s_riseBack = false;
     s_moveSlow = slow;
     s_lowN   = 0u;
     s_hiNeed = s_hiMean = 0u;
@@ -1785,11 +1811,11 @@ PA_COLD void RangeCmp::extendReport()
 {
     uint32_t mv = 0u;
     Ovp::outMv(mv, CFG_IOUT_MAX_AGE_MS);
-    const char *state = !RangeTrip::ok() ? "off, the TIM1 trip failed its boot test"
+    const char *state = !RangeTrip::ok() ? "off, trip test failed"
                       : !Cal::zeroKnown(Cal::Mid) ? "waits for 'cal step zl'"
                       : !Acq::running() ? "waits for 'acq start'"
                       : !ChargePump::heldFine() ? "ready" : ChargePump::heldLow() ? "low" : ChargePump::holdNow() == ChargePump::Hold::Fine ? "mid" : "high";
-    Debug::printf("  move %u up %u, setpoint moves %u, new %u, back %lu/%lu, settling %u, hold %u, ok %u, last %u, sure %u, rise %u | MID %u %u %u %u | HIGH %u %u %u %u\r\n", s_move, s_moveUp,
+    Debug::printf("  move %u up %u, set moves %u, new %u, back %lu/%lu, settling %u, hold %u, ok %u, last %u, sure %u, rise %u | MID %u %u %u %u | HIGH %u %u %u %u\r\n", s_move, s_moveUp,
                   Setpoints::moving(), s_midNew, (unsigned long)s_backs, (unsigned long)s_backN, Acq::settling(), (unsigned)ChargePump::holdNow(), s_dnOk,
                   s_soft.last(), (unsigned)s_sure, (unsigned)s_riseCode, s_dn[0].zero, s_dn[0].fast, s_dn[0].slow, s_dn[0].floor, s_dn[1].zero, s_dn[1].fast, s_dn[1].slow, s_dn[1].floor);
     Debug::printf("  software range: %s | OUT+ %lu mV | %lu up, %lu down\r\n", state, (unsigned long)mv,
@@ -1850,6 +1876,6 @@ PA_COLD Ladder::Status RangeCmp::verify(char *detail, size_t n)
 PA_COLD_DATA const Console::Cmd RangeCmp::cmds[] = {
     {"cmp", "cmp [clear]: comparator levels and edge log", cmdCmp},
     {"hold", "hold [on|off]: range chatter hold", cmdHold},
-    {"sweep", "sweep <from V> <to V> [us/code] | stop: VSET code sweep", cmdSweep},
+    {"sweep", "sweep <from V> <to V> [us/code] | stop", cmdSweep},
 };
 const uint8_t RangeCmp::kCmdCount = (uint8_t)(sizeof(RangeCmp::cmds) / sizeof(RangeCmp::cmds[0]));

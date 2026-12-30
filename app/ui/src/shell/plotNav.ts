@@ -10,9 +10,10 @@ import { marksOf } from '@/state/marks';
 import { reviewCursors } from './Review';
 import { showSpan } from './SelTool';
 import { showToast } from '@/state/ui';
+import { pointerAt, type At } from '@/state/pointer';
 
 /** Where the pointer is on a plot: its tab and the share of the width. Null when it is off the plot. */
-export const pointer: { at: { tab: number; f: number } | null } = { at: null };
+export const pointer = { get at(): At | null { return pointerAt.peek(); }, set at(v: At | null) { pointerAt.value = v; } };
 
 /** The tab whose plot is on screen, null for the sequence editor. */
 export const plotTab = () => (activeTab.value === 0 || tabs.value.some(t => t.id === activeTab.value) ? activeTab.value : null);

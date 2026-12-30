@@ -4,7 +4,8 @@ import { voltParts, wattParts } from './livevolt';
 import { useRef } from 'preact/hooks';
 import { outs } from '@/state/popout';
 import { OutPart, PopBtn } from './popout';
-import { readout, link, readAvg } from '@/state/stream';
+import { readout, link, readAvg, totalsAt, resetTotal1 } from '@/state/stream';
+import { ResetBtn, sinceText } from './ResetBtn';
 import { unit, faultList } from '@/state/unit';
 import { win } from '@/state/view';
 import { monOpen, monPin, monEdit, monItems, monPos, winStats, unitsAh, MON_ITEMS, toggleMonitor, type MonId } from '@/state/sel';
@@ -27,14 +28,15 @@ export function Monitor() {
   const big = (parts: [string, string], color?: string) => <b style={color ? `color:${color}` : undefined}>{parts[0]}{parts[1] && <u>{parts[1]}</u>}</b>;
   const dash: [string, string] = ['-', ''];
   const wl = span(win.value);
-  const rows: Record<MonId, [string, preact.JSX.Element]> = {
+  const total = (k: 'charge' | 'energy', name: string) => <>{name}<ResetBtn tip={`Reset ${k}, ${sinceText(totalsAt.value.at[k])}`} run={() => resetTotal1(k)} /></>;
+  const rows: Record<MonId, [preact.ComponentChildren, preact.JSX.Element]> = {
     cur: ['Current', big(nd ? dash : readParts(r.amps, 'A', 3, readAvg.value, r.fine), 'var(--tr2)')],
     volt: ['Voltage', big(nd ? dash : voltParts(r.volts), 'var(--tr1)')],
     pow: ['Power', big(nd ? dash : wattParts(r.watts, 4, r.fine), 'var(--tr3)')],
     mean: [`Mean ${wl}`, big(nd || !st ? dash : readParts(st.a[0], 'A', 4, undefined, st.fine))],
     max: [`Max ${wl}`, big(nd || !st ? dash : readParts(st.a[2], 'A', 4, undefined, st.fine))],
-    charge: ['Charge', big(nd ? dash : partsQ(r.coulombs))],
-    energy: ['Energy', big(nd ? dash : partsE(r.joules))],
+    charge: [total('charge', 'Charge'), big(nd ? dash : partsQ(r.coulombs))],
+    energy: [total('energy', 'Energy'), big(nd ? dash : partsE(r.joules))],
     range: ['Range', <b class="sm">{nd ? '-' : RANGES[r.range] ?? '-'}</b>],
     out: ['Output', <b class="sm">{nd || u.output === null ? '-' : u.output ? `On ${modeNow() ?? ''}`.trim() : 'Off'}</b>],
     faults: ['Faults', <b class={`sm ${faultList.value.length ? 'err' : ''}`}>{nd ? '-' : faultList.value.length ? faultList.value.map(f => f.name).join(', ') : 'None'}</b>],

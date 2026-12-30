@@ -99,7 +99,7 @@ await run(page, 'file.export'); await sleep(800); say('record: export', await te
 await fresh(); await S.outputOn(page); await sleep(6000);
 await run(page, 'view.win.2').catch(() => {});
 await press('Trigger settings'); await sleep(800); await ev(() => __m.dock.setPaneSize('dock', 300)); await sleep(500);
-await click('I', '.trigdock'); await click('Edge', '.trigdock'); await click('Rise', '.trigdock'); await click('Single', '.trigdock');
+await click('Edge', '.trigdock'); await click('Rise', '.trigdock'); await click('Single', '.trigdock');
 const field = async (label, value) => { const h = await ev((l) => { const r = [...document.querySelectorAll('.trigdock .frow')].find(r => r.firstElementChild?.textContent.trim() === l); const i = r?.querySelector('input'); if (!i) return false; i.focus(); i.select(); return true; }, label); if (!h) throw new Error(`no field ${label}`); await page.keyboard.type(value); await page.keyboard.press('Enter'); await sleep(400); };
 await field('Level', '50'); await field('Length', '40 ms'); await field('Before trigger', '20');
 await away(); say('trigger: panel', await text('.trigdock'));

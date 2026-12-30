@@ -5,6 +5,7 @@ import '@/styles/phone.css';
 import { signal, effect, untracked } from '@preact/signals';
 import { useEffect } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
+import { pickedCols } from '@/state/recview';
 import { readout, link, linkLost, readAvg, nowS, WIN_MIN, WIN_MAX, type windowCols } from '@/state/stream';
 import { unit, trips, locked, rangeKept, rangeOver, ext } from '@/state/unit';
 import { dock, dockAsked, hold, liveJump, cursorMode, liveCursors, DOCK_TABS, type DockTab } from '@/state/view';
@@ -20,11 +21,12 @@ import { eng, hms } from './format';
 import { menuCommands, getCommand, runCommand, commandsVersion, titleOf, type Command } from './commands';
 import { MENUS } from './MenuBar';
 import { recName } from '@/state/recname';
-import { OutBtn, Mode, InputVolts } from './Readouts';
+import { OutBtn, Mode, InputVolts, Largest } from './Readouts';
 import { SetBtn, MeanRow, HideMark } from './VoltBar';
 import { voltParts, wattParts } from './livevolt';
 import { ZeroBtn } from './ZeroBtn';
 import { ReadRate } from './ReadMenu';
+import { TripNote } from './Limits';
 import { BatteryPanel, SelPanel } from './Selections';
 import { BatteryRun } from './BatteryRun';
 import { RefPanel } from './Refs';
@@ -35,6 +37,7 @@ import { fly } from './Dock';
 import { openGuide } from './guide/state';
 import { guideForEl } from './guide/context';
 import { paneGeo, L, R } from './plot';
+import { linkName } from '@/link/name';
 
 /* ---------- is this a phone ---------- */
 const mq = typeof matchMedia === 'function' ? matchMedia(PHONE_QUERY) : null;
@@ -80,7 +83,7 @@ type Stats = ReturnType<typeof windowCols>['stats'] | null;
 /* ---------- output row and readings ---------- */
 function linkWord() {
   const l = link.value;
-  return l ? (l.kind === 'demo' ? 'Demo' : l.kind === 'device' ? 'Web' : 'Ethernet') : linkLost.value ? 'Reconnecting' : 'No instrument';
+  return l ? (l.kind === 'demo' ? 'Demo' : linkName(l.where)) : linkLost.value ? 'Reconnecting' : 'No instrument';
 }
 const OutRow = () => (
   <div class="ph-out">
@@ -95,7 +98,7 @@ function Reading({ cls, name, v, u, d, k, set, note }: { cls: string; name: stri
   const [n, p] = !link.value ? ['-', ''] : u === 'V' ? voltParts(v, d) : u === 'W' ? wattParts(v, d, g) : readParts(v, u, d, readAvg.value, g);
   return (
     <div class={`ph-read ${cls}`} data-anchor={set}>
-      <span class="qlab"><i></i>{name}</span>
+      <span class="qlab"><i></i>{name}{set && <TripNote k={set} />}</span>
       <span class="ph-fig"><b>{n}</b>{p && <u>{p}</u>}</span>
       <span class="ph-set">{set ? <SetBtn k={set} /> : note}</span>
       {set && note}
@@ -114,7 +117,7 @@ export function PhoneHead() {
       <div class="ph-reads">
         <Reading cls="rd-v" name="Voltage" v={r.volts} u="V" d={5} k="v" set="V" />
         <Reading cls="rd-i" name="Current" v={r.amps} u="A" d={3} k="a" set="I" note={<HideMark />} />
-        <Reading cls="rd-p" name="Power" v={r.watts} u="W" d={4} k="p" note={top ? <span class="ph-top">Largest <b>{readText(r.wattsMax, 'W', 3, undefined, r.maxRange)}</b></span> : null} />
+        <Reading cls="rd-p" name="Power" v={r.watts} u="W" d={4} k="p" note={top ? <Largest cls="ph-top" /> : null} />
         <InputVolts />
       </div>
     </>
@@ -292,7 +295,7 @@ function peakX(cv: HTMLCanvasElement, x: number, y: number): number {
   const pane = paneGeo(cv).find(g => cy >= g.top - 14 && cy <= g.top + g.ph);
   const part = pane?.label.startsWith('CURRENT') ? 'amps' : pane?.label.startsWith('POWER') ? 'watts' : null;
   const cap = tabs.peek().find(t => t.id === activeTab.peek());
-  const cols = !part ? null : cap ? cap.cap.cols(cap.view[0], cap.view[1], Math.floor(pw))[part]
+  const cols = !part ? null : cap ? pickedCols(cap, cap.view[0], cap.view[1], Math.floor(pw))[part]
     : (globalThis as { __paWin?: { w: ReturnType<typeof windowCols> } }).__paWin?.w[part];
   if (!pane || !cols || !(cols.mx.length > 1) || !(pw > 0)) return x;
   const step = pw / (cols.mx.length - 1), i = Math.min(cols.mx.length - 1, Math.max(0, Math.round((cx - L) / step)));

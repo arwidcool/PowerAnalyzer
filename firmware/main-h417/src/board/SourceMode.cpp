@@ -139,7 +139,7 @@ PA_COLD void begin()
     if (s_mode == Mode::Battery) {
         Setpoints::modeBegin(nullptr, true);
         s_batt.setUv = s_batt.setUv > ceilingUv() ? ceilingUv() : s_batt.setUv;
-        (void)Setpoints::modeSet(Setpoints::codeForUv(s_batt.setUv), true);
+        (void)Setpoints::modeSet(Setpoints::codeUpUv(s_batt.setUv), true);
     } else {
         s_seqDone = false;
         s_sent    = Setpoints::vsetUserCode();
@@ -200,7 +200,7 @@ PA_COLD void liveStep()
     }
     /* What the unit's own 47 uF takes or gives is not the DUT's: with nothing connected nothing is counted (owner 12-27) */
     const uint32_t uv = s_batt.step(s_pack, na - CapModel::gives(), dt, ceilingUv());
-    (void)Setpoints::modeSet(Setpoints::codeForUv(uv), false);
+    (void)Setpoints::modeSet(Setpoints::codeUpUv(uv), false);   /* by the measured table, as a fixed voltage: the plain law was 2 mV off at 4.2 V [V] 12-29 */
     if (s_batt.empty()) {
         s_bst = Batt::Empty;
         if (!s_hold) {
@@ -340,7 +340,7 @@ PA_COLD const char *battCharge(uint32_t soc)
         s_bst = Batt::On;
     }
     if (s_live) {
-        (void)Setpoints::modeSet(Setpoints::codeForUv(s_batt.setUv), s_batt.setUv > was);
+        (void)Setpoints::modeSet(Setpoints::codeUpUv(s_batt.setUv), s_batt.setUv > was);
     } else {
         OutputSeq::keepMv(s_batt.setUv / 1000u);
     }

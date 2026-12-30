@@ -56,8 +56,16 @@ env.AddPostAction("checkprogsize", build_v5f)   # runs on every build, even when
 env.AddPostAction("checkprogsize", pack)
 env.AddPreAction("upload", build_v5f)
 env.AddPreAction("upload", pack)
-env.AddPreAction("upload", pick_link)
-env.Replace(UPLOADER=WLINK_OCD)
+if os.path.isfile(WLINK_OCD):
+    env.AddPreAction("upload", pick_link)
+    env.Replace(UPLOADER=WLINK_OCD)
+elif os.path.isdir("D:/pio-build"):   # the development PC has two programmers: never guess
+    def no_shim(*_args, **_kwargs):
+        print("wlink: no D:/pio-build/openocd-wlink, run firmware/tools/wlink_shim/build.bat")
+        env.Exit(1)
+    env.AddPreAction("upload", no_shim)
+else:   # one programmer: the platform's own OpenOCD
+    print("wlink: no D:/pio-build/openocd-wlink, using the platform's OpenOCD (connect one programmer only)")
 
 flags = list(env["UPLOADERFLAGS"])
 one = "program {$SOURCE} verify reset"

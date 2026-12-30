@@ -1,9 +1,0 @@
-->  3.30 V: peak    -0.04 uA, last 0.5 s mean +0.002 uA, 34 readings
-->  3.00 V: peak    -0.02 uA, last 0.5 s mean +0.003 uA, 29 readings
-->  3.30 V: peak    -0.03 uA, last 0.5 s mean +0.001 uA, 30 readings
-->  3.00 V: peak    -0.04 uA, last 0.5 s mean +0.005 uA, 32 readings
-->  3.31 V: peak    +0.02 uA, last 0.5 s mean +0.006 uA, 30 readings
-->  3.27 V: peak    -0.04 uA, last 0.5 s mean +0.004 uA, 32 readings
-->  3.35 V: peak    -0.03 uA, last 0.5 s mean +0.006 uA, 30 readings
-->  3.20 V: peak    -0.04 uA, last 0.5 s mean +0.006 uA, 32 readings
-0,"No fault"

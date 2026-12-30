@@ -8,7 +8,7 @@ import { createRequire } from 'node:module';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const require = createRequire('C:/Users/CIA/Documents/BetterSPICE/ui/x.js'); // puppeteer-core, read only
+const require = createRequire((process.env.USERPROFILE || process.env.HOME) + '/Documents/BetterSPICE/ui/x.js'); // puppeteer-core, read only
 const puppeteer = require('puppeteer-core');
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const [IMG, SHOT = 'D:/pio-build/PowerAnalyzer-app/upd/sd-launch.png'] = process.argv.slice(2);

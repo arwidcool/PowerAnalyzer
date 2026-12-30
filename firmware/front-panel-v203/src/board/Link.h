@@ -20,6 +20,8 @@ public:
     static void           task();
 
     static bool up();
+    /** A firmware update of either board runs: no key counts, a power cut would hit the flash. Ends by itself after CFG_LINK_UPDATE_MS. */
+    static bool programming();
     /** HELLO on our own: the H417 answers with its state and every setting. */
     static void replay();
     /** The clock changed (Clock::task). */

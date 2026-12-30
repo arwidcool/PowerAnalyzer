@@ -1,6 +1,0 @@
-LDO off -0.072 uA
-  5 V  LDO on, relay open   0.170 uA   relay closed  -0.003 uA
-  9 V  LDO on, relay open   0.150 uA   relay closed  -0.044 uA
- 12 V  LDO on, relay open   0.024 uA   relay closed  -0.134 uA
- 15 V  LDO on, relay open   0.206 uA   relay closed  -0.032 uA
-faults live : none counts : none log : 0 entries >

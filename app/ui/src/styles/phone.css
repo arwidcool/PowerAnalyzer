@@ -40,7 +40,7 @@ html.ph .ph-read .ph-fig b { font-size: 36px; line-height: 40px; font-weight: 70
 html.ph .ph-read .ph-fig u { text-decoration: none; color: var(--muted); font-size: 16px; }
 html.ph .ph-read .ph-set { grid-area: set; justify-self: end; display: flex; }
 html.ph .ph-set .setbtn { min-height: 40px; min-width: 104px; justify-content: flex-end; font-size: 17px; align-items: center; }
-html.ph .ph-set > .ph-top, html.ph .ph-top { font-size: 12px; color: var(--muted); }
+html.ph .ph-set > .ph-top, html.ph .ph-top { font-size: 12px; color: var(--muted); padding: 0; border: 0; background: none; font-family: inherit; }
 html.ph .ph-read .ph-set .ph-top { display: block; }
 html.ph .ph-read .hidemk { min-height: 40px; }
 html.ph .ph-read .pmm { grid-area: avg; display: flex; height: 40px; line-height: 40px; gap: 0; justify-content: space-between; font-size: 12px; overflow: hidden; }

@@ -1,7 +1,0 @@
-KP off: false
-> dis |   discharge off, auto off (RELAY_CTRL_FET low, RLY_FET low) | >
-> ads | >   AIN0 SENSE_DIV  0.003937 V  SENSE+  0.031496 V |   AIN1 OUT_DIV    0.003750 V  OUT+    0.030000 V |   AIN2 SENSE-     1.643062 V |   AIN3 +2.5_VREF  2.498500 V |   SENSE_DIV - OUT_DIV 4.749 %  (RDY misses 0)
-> sense |   sense off  load 0.000 V  set 0.000  trim 0.000  max 1 V  steps 0  falls 0 | >
-> k1 |   K1 closed (RELAY_CTRL high), discharge off, setpoint 0.300 V, OUT+ 0.028 V | >
-> faults |   live   : none |   counts : ovp_trip=1 selftest=2 ilim_trip=3 fonts=33 sense=1 usb_link=1  |   log    : 0 entries | >
-keithley 0.0230619884

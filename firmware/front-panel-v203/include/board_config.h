@@ -7,7 +7,7 @@
 
 /* ============================================================ */
 /*  core - Debug, Console, Ladder, Fault sizing                  */
-/*  (same meaning as main-h417 and the Water Meter projects)     */
+/*  (same meaning as in main-h417)     */
 /* ============================================================ */
 #define CFG_DEBUG_BAUD           115200u   /* bring-up plan P1: debug UART at 115200 */
 
@@ -71,6 +71,7 @@
 #define CFG_LED_T0H_NS             300u
 #define CFG_LED_T1H_NS             900u
 #define CFG_LED_BRIGHT_DEFAULT      32u   /* 0-255; owner 12-21: 64 too bright */
+#define CFG_LED_GLOW             13u   /* a key at rest, of 255: 5 % of full light, whatever the brightness of a pressed one (owner 12-30) */
 #define CFG_LED_CHAIN_MA           500u   /* key chain current cap (FIRMWARE-LIST item 9) */
 #define CFG_LED_MA_PER_CH           12u   /* one colour channel at full [I] */
 /* A light keeps its colour only until something disturbs it. 12-27 [V]: a run of three rows went dark while keys were pressed and no
@@ -101,7 +102,7 @@
 #define CFG_IN_5V_MIN_MV          4500u
 #define CFG_IN_5V_MAX_MV          5500u
 #define CFG_IN_GOOD_MIN_MV       17000u   /* a 20 V charger may give 19 V, less the cable at 3 A; 15 V stays bad. The main board's CFG_SUPPLY_LOW_MV */
-#define CFG_IN_GOOD_MAX_MV       25500u
+#define CFG_IN_GOOD_MAX_MV       26000u   /* owner 12-30: the AC-DC module gives 24.6 V */
 
 /* POWER key and LED (items 5, 6): research/A-docs.md F3, F5 */
 #define CFG_PWR_ACK_MS            3000u   /* press while on: wait this long for the H417, then off */
@@ -132,7 +133,7 @@
 #define CFG_LINK_TIMEOUT_MS       3000u   /* no frame from the H417 this long: link down (rule 4) */
 #define CFG_LINK_UPDATE_MS       60000u   /* STATE 4: the screen stays lit this long at most without a frame */
 #define CFG_LINK_FRAME_MS           20u   /* a frame that stops half way this long is dropped */
-#define CFG_LINK_PROTO_VER           2u   /* v2 12-21: THEME, LED_BRIGHT, BUZZER, SOUND, FAN, STATUS (main-h417/PANEL-H417-BRIEF.md) */
+#define CFG_LINK_PROTO_VER           2u   /* v2 12-21: THEME, LED_BRIGHT, BUZZER, SOUND, FAN, STATUS (main-h417/reports/PANEL-H417-BRIEF.md) */
 #define CFG_LINK_NTC_NONE       0x7FFF   /* STATUS ntc_dC: no reading */
 
 /* Fan + NTC (items 12, 13): research/A-docs.md F12-F14. Start values; the real fan is not measured yet. */

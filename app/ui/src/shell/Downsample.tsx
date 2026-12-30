@@ -1,11 +1,10 @@
 // Downsample (mockup screen 48): rate 100 k, 10 k, 1 k or 100, keeps mean, min and max per step, saves a new recording.
 import { useState } from 'preact/hooks';
 import { tabs } from '@/state/capture';
-import { SPS } from '@/state/stream';
 import { RATES, whyNotRate, newSize, downsampleTab } from '@/state/recedit';
 import { downFor } from '@/state/arcui';
 import { Pop, anchorOf } from './ArcPop';
-import { rateText } from './RecInfo';
+import { rateText, sampleRate } from './RecInfo';
 
 const mb = (b: number) => (b >= 1e9 ? `${(b / 1e9).toFixed(2)} GB` : `${(b / 1e6).toFixed(b < 1e7 ? 1 : 0)} MB`);
 
@@ -16,7 +15,7 @@ export function Downsample() {
   if (!tab) return null;
   const c = tab.cap, why = whyNotRate(c, rate);
   const n = Math.round(c.counters[7] / 2);
-  const now = `${rateText(c.rate >= SPS ? SPS : c.rate)}, ${n >= 1e6 ? `${(n / 1e6).toFixed(1)} M` : n.toLocaleString('en')} samples, ${c.source ? mb(c.source.size) : mb(c.n * 82)}`;
+  const now = `${rateText(c.means ? c.means.rate : sampleRate(c))}, ${n >= 1e6 ? `${(n / 1e6).toFixed(1)} M` : n.toLocaleString('en')} samples, ${c.source ? mb(c.source.size) : mb(c.n * 82)}`;
   const close = () => (downFor.value = null);
   const go = () => { if (why) return; close(); void downsampleTab(tab.id, rate); };
   return (

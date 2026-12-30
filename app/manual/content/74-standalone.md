@@ -1,5 +1,5 @@
 @@ standalone | The standalone | Standalone | reference
-> The main board alone in a small flat black case with orange and white accents. Coming soon.
+> The main board alone in a small flat black case with orange and white accents.
 
 ### What it is
 The same main board as the full instrument, without the front panel. It has a small power light and no display, keys or knob. You use it from the app, over USB or Ethernet. It takes power from USB-C PD only and is on as soon as it has power.

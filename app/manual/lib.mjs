@@ -7,7 +7,7 @@
 //   - text                a bullet
 //   | a | b |             a table, the first row is its head.  "{cls}" on the line before: its class
 //   !note Title. | text   also !tip, !caution, !warning
-//   ![name](caption)      a picture of manual/img.  "{w=120}" at the end: printed width in mm, "{pdf}" or "{w=120 pdf}": not in the guide
+//   ![name](caption)      a picture of manual/img, .png or .svg (drawn into the page, so its lines and text stay sharp).  "{w=120}" at the end: printed width in mm, "{pdf}" or "{w=120 pdf}": not in the guide
 //   %goal %before %result %see %syn   lines of a task.  "%ifnot" before a table: If it does not work
 //   %show id              the app's Show me button (guide only)
 //   %gen name             a part made from the code (gen.mjs)
@@ -20,7 +20,7 @@ export const here = path.dirname(fileURLToPath(import.meta.url));
 export const root = path.resolve(here, '..');
 export const imgDir = path.join(here, 'img');
 export const VERSION = JSON.parse(readFileSync(path.join(root, 'ui/package.json'), 'utf8')).version;
-export const DATE = '28 December 2026';
+export const DATE = '29 December 2026';
 
 export const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 export const attr = s => esc(s).replace(/"/g, '&quot;');
@@ -56,16 +56,19 @@ export const tbl = (head, rows, cls = '') => `<table class="${[cls, rows.length 
 let figN = 0, chapNum = '';
 export const resetFigures = n => { figN = 0; chapNum = String(n).replace(/^0/, ''); };
 export const meta = existsSync(path.join(imgDir, 'meta.json')) ? JSON.parse(readFileSync(path.join(imgDir, 'meta.json'), 'utf8')) : {};
-/** A picture's size: from the capture, else from the file (renders and photo places are not captured). */
+/** A picture's size: from the capture, else from the file (renders and drawings are not captured). */
 export function sizeOf(name) {
   if (meta[name]) return meta[name];
-  const file = path.join(imgDir, name + '.png'); if (!existsSync(file)) return null;
+  const file = path.join(imgDir, name + '.png'), vec = path.join(imgDir, name + '.svg');
+  if (!existsSync(file) && existsSync(vec)) { const [, w, h] = /viewBox="0 0 ([\d.]+) ([\d.]+)"/.exec(readFileSync(vec, 'utf8')); return { w: +w, h: +h, vec: readFileSync(vec, 'utf8') }; }
+  if (!existsSync(file)) return null;
   const head = readFileSync(file); return { w: head.readUInt32BE(16), h: head.readUInt32BE(20) };
 }
 /** A picture. Printed at 0.2 mm a screen pixel up to the page, so its text stays readable. */
-/** `pdf`: a large render or a photo place, printed only: the guide on the unit's card leaves it out. */
+/** `pdf`: a large render or a drawing of a set-up, printed only: the guide on the unit's card leaves it out. */
 export function fig(name, caption, w, pdf) {
   const m = sizeOf(name), label = `Figure ${chapNum ? chapNum + '.' : ''}${++figN}`;
+  if (m?.vec) return `<figure class="vec"${pdf ? ' data-pdf' : ''} style="max-width:${Math.min(174, w ?? m.w)}mm">${m.vec.replace('<svg ', `<svg role="img" aria-label="${attr(strip(inline(caption)).slice(0, 155))}" `)}<figcaption><span class="fn">${label}</span><span>${inline(caption)}</span></figcaption></figure>`;
   if (!m || !existsSync(path.join(imgDir, name + '.png'))) throw new Error(`no picture "${name}": run manual/capture.mjs`);
   const mm = Math.min(174, w ?? Math.max(56, Math.round(m.w * 0.2)));
   return `<figure${pdf ? ' data-pdf' : ''} style="max-width:${mm}mm"><img src="img/${name}.png" width="${m.w}" height="${m.h}" alt="${attr(strip(inline(caption)).slice(0, 155))}"><figcaption><span class="fn">${label}</span><span>${inline(caption)}</span></figcaption></figure>`;
@@ -142,11 +145,11 @@ function body(src, gen) {
   function rowsOnly() { const r = []; while (i < L.length && L[i].startsWith('|')) r.push(cells(L[i++])); return r; }
 }
 
-/** Every chapter of manual/content by its key. */
-export function chaptersOf(gen) {
+/** Every chapter of manual/content by its key. `dir`: the folder of another book. `pre`: what is done to a text before it is read. */
+export function chaptersOf(gen, dir = 'content', pre = s => s) {
   const by = new Map();
-  for (const f of readdirSync(path.join(here, 'content')).filter(f => f.endsWith('.md')).sort())
-    for (const c of parse(readFileSync(path.join(here, 'content', f), 'utf8'), gen)) { if (by.has(c.key)) throw new Error(`two chapters are called ${c.key}`); by.set(c.key, { ...c, file: f }); }
+  for (const f of readdirSync(path.join(here, dir)).filter(f => f.endsWith('.md')).sort())
+    for (const c of parse(pre(readFileSync(path.join(here, dir, f), 'utf8')), gen)) { if (by.has(c.key)) throw new Error(`two chapters are called ${c.key}`); by.set(c.key, { ...c, file: f }); }
   return by;
 }
 

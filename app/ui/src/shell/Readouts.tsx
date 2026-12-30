@@ -7,8 +7,10 @@ import { barHeight, outs, togglePart } from '@/state/popout';
 import { useMemo, useRef, useState } from 'preact/hooks';
 import { copyText } from '@/state/clip';
 import type { ComponentChildren } from 'preact';
-import { readout, readAvg, link, events, counters, nowS, frameTick, type LiveEvent, type windowCols } from '@/state/stream';
-import { unitsAh, mainSel, statsFor, wholeOf } from '@/state/sel';
+import { readout, readAvg, link, events, counters, nowS, frameTick, statsFrom, resetStats, resetTop, type LiveEvent, type windowCols } from '@/state/stream';
+import { cardSpan, STAT_QS, type StatQ } from '@/state/tally';
+import { ResetBtn, canReset, sinceText } from './ResetBtn';
+import { unitsAh, mainSel, statsFor, wholeOf, viewNow } from '@/state/sel';
 import { sigFigs, statScope, chargeText, energyText, readParts, readText, figFit, type Quantity } from '@/state/units';
 import { unit, supply, ext, send, faultList, trips, folded, outMode, has, why, V_MAX, I_MAX, locked, outLock, rangeKept, rangeOver } from '@/state/unit';
 import { savedV, savedI, text } from '@/state/volt';
@@ -16,7 +18,7 @@ import { VoltBlocks, HideMark, SetBtn, MeanRow } from './VoltBar';
 import { LivePause } from './LiveView';
 import { leftTab, LEFT_TABS, type LeftTab, showToast } from '@/state/ui';
 import { trig, setTrig, trigState, arm, disarm, type TrigSrc } from '@/state/trigger';
-import { PortEdge, PortPanel, PortSrc } from './TrigPort';
+import { PortEdge, PortPanel } from './TrigPort';
 import { port, usePort } from '@/state/logic';
 import { timeText, wallOf } from '@/state/clock';
 import { markEdit, marksOf, removeMark, type Mark } from '@/state/marks';
@@ -25,7 +27,7 @@ import { captureLines, type LogLine } from './LogPanel';
 import { MarkText } from './MarkLayer';
 import { clockText } from '@/state/clocktext';
 import { pinLabel, pinLevels, pinNames } from '@/state/pins';
-import { LINES, lineHint, trigWords } from './Trigger';
+import { Source, SourceHint, TrigCard, trigWords } from './Trigger';
 import { Sel } from './LogicParts';
 import { runCommand, titleOf, hotkeyParen } from './commands';
 import { win } from '@/state/view';
@@ -35,7 +37,7 @@ import { Ico } from './icons';
 import { Num } from './Trigger';
 import { ZeroBtn } from './ZeroBtn';
 import { openReadMenu, ReadRate } from './ReadMenu';
-import { MaxNote } from './Limits';
+import { MaxNote, TripNote } from './Limits';
 
 type Stats = ReturnType<typeof windowCols>['stats'] | null;
 const RANGES = ['LOW', 'MID', 'HIGH'];
@@ -149,12 +151,18 @@ function RangeBlock() {
 /** Next 1, 2 or 5 above a value: the end of the power bar. */
 const niceTop = (v: number) => { const d = Math.pow(10, Math.floor(Math.log10(v))), m = v / d; return (m <= 1.0001 ? 1 : m <= 2.0001 ? 2 : m <= 5.0001 ? 5 : 10) * d; };
 
+/** The largest power since its reset. A click resets it. */
+export function Largest({ cls = 'ptop' }: { cls?: string }) {
+  const r = readout.value, can = canReset();
+  return <button class={cls} disabled={!can} title={can ? `Reset largest, ${sinceText(r.maxAt)}` : sinceText(r.maxAt)} onClick={resetTop}>Largest <b>{readText(r.wattsMax, 'W', 3, undefined, r.maxRange)}</b></button>;
+}
+
 /** Power with its own bar, 0 to just above the largest seen. Avg, Min and Max count since their reset. */
 function PowerBlock() {
   const r = readout.value, top = r.wattsMax > 0 ? niceTop(r.wattsMax) : NaN, pc = (v: number) => `${Math.min(100, Math.max(0, v / top * 100)).toFixed(2)}%`;
   const on = !!link.value && isFinite(top);
   return (
-    <div class="blk rdb rd-p"><span class="qlab"><i></i>Power{on && <span class="ptop" title="Largest since Reset totals">Largest <b>{readText(r.wattsMax, 'W', 3, undefined, r.maxRange)}</b></span>}</span>
+    <div class="blk rdb rd-p"><span class="qlab"><i></i>Power{on && <Largest />}</span>
       <Big v={r.watts} u="W" d={4} />
       <MeanRow k="p" u="W" d={4} />
       <div class="pbar"><i class="trk"></i>{on && <><i class="fill" style={`width:${pc(Math.abs(r.watts) || 0)}`}></i><i class="pk" style={`left:${pc(r.wattsMax)}`}></i></>}
@@ -199,10 +207,10 @@ export function ReadStrip({ stats }: { stats: Stats }) {
   return (
     <div class="vstrip" onContextMenu={e => openReadMenu(e as unknown as MouseEvent)}>
       <div class="vcard rd-v" data-anchor="V"><span class="qlab"><i></i>Voltage</span><Big v={r.volts} u="V" d={5} />
-        <div class="setl">Set <DigitFld value={u.setV} unit="V" cmd="VOLT" digits={4} cur0={2} max={V_MAX} /><SetBtn k="V" sm /><MaxNote k="V" /></div>
+        <div class="setl">Set <DigitFld value={u.setV} unit="V" cmd="VOLT" digits={4} cur0={2} max={V_MAX} /><SetBtn k="V" sm /><span class="setnotes"><TripNote k="V" /><MaxNote k="V" /></span></div>
         <span class="meter"><b style={`width:${pct(r.volts || 0, V_MAX)}%`}></b></span></div>
       <div class="vcard rd-i" data-anchor="I"><span class="qlab"><i></i>Current<HideMark /></span><Big v={r.amps} u="A" d={3} />
-        <div class="setl">Limit <DigitFld value={u.limitA} unit="mA" cmd="CURR:LIM" scale={1000} digits={1} cur0={0} max={I_MAX} /><SetBtn k="I" sm /><MaxNote k="I" /></div>
+        <div class="setl">Limit <DigitFld value={u.limitA} unit="mA" cmd="CURR:LIM" scale={1000} digits={1} cur0={0} max={I_MAX} /><SetBtn k="I" sm /><span class="setnotes"><TripNote k="I" /><MaxNote k="I" /></span></div>
         <span class="meter"><b style={`width:${pct(r.amps, u.limitA)}%`}></b></span></div>
       <div class="vcard rd-p"><span class="qlab"><i></i>Power</span><Big v={r.watts} u="W" d={4} />
         <div class="setl">Mean <b style="color:var(--text)">{f(stats, 'p', 0, 'W', 4)}</b>&nbsp; Peak <b style="color:var(--text)">{f(stats, 'p', 2, 'W', 4)}</b></div></div>
@@ -231,9 +239,9 @@ export function InstPanel({ stats, head, winLabel, totals }: { stats: Stats; hea
       <div class="itile rd-p"><span class="qlab"><i></i>Power</span><Big v={r.watts} u="W" d={4} />
         <div class="mm"><span>Mean <b>{f(stats, 'p', 0, 'W', 4)}</b></span><span>Max <b>{f(stats, 'p', 2, 'W', 4)}</b></span></div></div>
       <div class="setblk">
-        <div class="setrow" data-anchor="V"><small>Set voltage<MaxNote k="V" /></small><DigitFld value={u.setV} unit="V" cmd="VOLT" digits={4} cur0={2} max={V_MAX} /><SetBtn k="V" sm /></div>
+        <div class="setrow" data-anchor="V"><small>Set voltage<TripNote k="V" /><MaxNote k="V" /></small><DigitFld value={u.setV} unit="V" cmd="VOLT" digits={4} cur0={2} max={V_MAX} /><SetBtn k="V" sm /></div>
         {preset(savedV.value.slice(0, 4).map(p => [text('V', p.v).replace(/0{3} V$/, '0 V'), p.v] as [string, number]), 'VOLT', u.setV)}
-        <div class="setrow" data-anchor="I"><small>Current limit<MaxNote k="I" /></small><DigitFld value={u.limitA} unit="mA" cmd="CURR:LIM" scale={1000} digits={1} cur0={0} max={I_MAX} /><SetBtn k="I" sm /></div>
+        <div class="setrow" data-anchor="I"><small>Current limit<TripNote k="I" /><MaxNote k="I" /></small><DigitFld value={u.limitA} unit="mA" cmd="CURR:LIM" scale={1000} digits={1} cur0={0} max={I_MAX} /><SetBtn k="I" sm /></div>
         {preset(savedI.value.slice(0, 4).map(p => [p.v >= 1 ? `${p.v} A` : `${+(p.v * 1000).toFixed(1)} mA`, p.v] as [string, number]), 'CURR:LIM', u.limitA)}
       </div>
       {totals}
@@ -259,50 +267,66 @@ export function StatsTab({ stats, winLabel }: { stats: Stats; winLabel: string }
   }, [sel?.t0, sel?.t1, scope, rec ? 0 : t, !!link.value, rec, rec?.cap.n]);
   const s = sel || rec || scope === 'whole' ? ext : stats, nd = (!rec && !link.value) || !s;
   const what = sel ? 'Selection' : scope === 'whole' ? 'Whole' : rec ? 'Shown' : `Last ${winLabel}`;
+  // A card that was reset counts from there, the others as shown. A selection and a recording have no reset.
+  const live = !rec && !sel, from = statsFrom.value, can = live && canReset();
+  const shown: [number, number] = scope === 'whole' ? [0, nowS()] : viewNow.live ?? [Math.max(0, nowS() - win.value), nowS()];
+  const cut = (k: StatQ) => live && from[k].at > 0 && from[k].t > shown[0];
+  const own = useMemo(() => {
+    const m = new Map<number, Stats>();
+    for (const k of STAT_QS) if (cut(k) && !m.has(from[k].t)) { const sp = cardSpan(from, k, shown); m.set(from[k].t, sp ? statsFor(0, sp[0], sp[1]) : null); }
+    return m;
+  }, [from, t, scope, live, shown[0] > 0]);
+  const card = (k: StatQ) => {
+    const c = cut(k) ? own.get(from[k].t) ?? null : s;
+    return { c, nd: (!rec && !link.value) || !c };
+  };
+  const q = (k: StatQ, x: number, u: Quantity) => { const c = card(k); return c.nd || !isFinite(x) ? '-' : readText(x, u, d, undefined, c.c!.fine); };
+  const i = card('i'), p = card('p'), du = card('dur'), ch = card('q'), en = card('e');
   // The time the rows really cover: a window longer than the data, or with gaps, never counts empty time.
-  const secs = s ? s.dur : 0;
-  const q = (x: number, u: Quantity) => (nd || !isFinite(x) ? '-' : readText(x, u, d, undefined, s!.fine));
-  const qc = nd || !isFinite(s!.a[0]) ? '-' : chargeText(s!.q, ah, d), qe = nd || !isFinite(s!.p[0]) ? '-' : energyText(s!.e, ah, d);
+  const secs = du.c ? du.c.dur : 0;
+  const mean = q('i', i.c?.a[0] ?? NaN, 'A'), lo = q('i', i.c?.a[1] ?? NaN, 'A'), hi = q('i', i.c?.a[2] ?? NaN, 'A'), mp = q('p', p.c?.p[0] ?? NaN, 'W');
+  const dur = du.nd || !(secs > 0) ? '-' : span(secs);
+  const qc = ch.nd || !isFinite(ch.c!.a[0]) ? '-' : chargeText(ch.c!.q, ah, d), qe = en.nd || !isFinite(en.c!.p[0]) ? '-' : energyText(en.c!.e, ah, d);
   const copy = () => {
     if (nd) return;
-    const x = `Duration\t${span(secs)}\nMean current\t${q(s!.a[0], 'A')}\nMin current\t${q(s!.a[1], 'A')}\nMax current\t${q(s!.a[2], 'A')}\nMean power\t${q(s!.p[0], 'W')}\nCharge\t${qc}\nEnergy\t${qe}`;
+    const x = `Duration\t${dur}\nMean current\t${mean}\nMin current\t${lo}\nMax current\t${hi}\nMean power\t${mp}\nCharge\t${qc}\nEnergy\t${qe}`;
     void copyText(x).then(ok => ok && showToast('Statistics copied.', 1500, { kind: 'ok' }));
   };
+  const reset = (k: StatQ, name: string) => (live ? <ResetBtn tip={`Reset ${name}`} run={() => resetStats(k)} /> : null);
+  const since = (k: StatQ) => (cut(k) ? <small class="ksince">{sinceText(from[k].at)}</small> : null);
+  const small = (k: StatQ, name: string, v: string) => <div class="kcard"><h4>{name}{reset(k, name.toLowerCase())}</h4><Fig v={v} />{since(k)}</div>;
   return (
     <div class="sec lsec-fill statcards"><h3>{sel ? 'Selection' : 'Window'}</h3>
-      <div class="kcard"><h4>Current<span>{what}</span></h4>
-        <Fig v={q(s?.a[0] ?? NaN, 'A')} cls="kbig a" />
-        <div class="kspan" title="Lowest, mean and highest"><i style={`left:${decade(s?.a[1])}%;right:${100 - decade(s?.a[2])}%`} /><em style={`left:${decade(s?.a[0])}%`} /></div>
+      <div class="kcard"><h4>Current<span>{cut('i') ? sinceText(from.i.at) : what}</span>{reset('i', 'current')}</h4>
+        <Fig v={mean} cls="kbig a" />
+        <div class="kspan" title="Lowest, mean and highest"><i style={`left:${decade(i.c?.a[1])}%;right:${100 - decade(i.c?.a[2])}%`} /><em style={`left:${decade(i.c?.a[0])}%`} /></div>
         <div class="kscale"><span>1 µA</span><span>1 mA</span><span>3 A</span></div>
-        <div class="kmm"><span>Min <b>{q(s?.a[1] ?? NaN, 'A')}</b></span><span>Max <b>{q(s?.a[2] ?? NaN, 'A')}</b></span></div></div>
-      <div class="kgrid"><div class="kcard"><h4>Mean power</h4><Fig v={q(s?.p[0] ?? NaN, 'W')} /></div><div class="kcard"><h4>Duration</h4><Fig v={nd || !(secs > 0) ? '-' : span(secs)} /></div>
-        <div class="kcard"><h4>Charge</h4><Fig v={qc} /></div><div class="kcard"><h4>Energy</h4><Fig v={qe} /></div></div>
-      <div style="margin-top:12px;display:flex;gap:8px"><button class="btn2 sm" disabled={nd} onClick={copy}>Copy</button>{sel && <button class="btn2 sm" onClick={() => { mainSel.value = null; }}>Clear selection</button>}</div>
+        <div class="kmm"><span>Min <b>{lo}</b></span><span>Max <b>{hi}</b></span></div></div>
+      <div class="kgrid">{small('p', 'Mean power', mp)}{small('dur', 'Duration', dur)}{small('q', 'Charge', qc)}{small('e', 'Energy', qe)}</div>
+      <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">{live && <button class="btn2 sm" disabled={!can} onClick={() => resetStats('all')}><Ico n="reset" />Reset all</button>}<button class="btn2 sm" disabled={nd} onClick={copy}>Copy</button>{sel && <button class="btn2 sm" onClick={() => { mainSel.value = null; }}>Clear selection</button>}</div>
     </div>
   );
 }
 
 const UNIT: Record<TrigSrc, [string, number, number]> = { I: ['mA', 1e3, 2], V: ['V', 1, 3], P: ['mW', 1e3, 2], D: ['', 1, 0], X: ['', 1, 0] };
 export function TrigTab() {
-  const s = trig.value, [u, k, d] = UNIT[s.src], st = trigState.value, lv = pinLevels.value;
+  const s = trig.value, [u, k, d] = UNIT[s.src], lv = pinLevels.value;
   usePort();
   return (
     <>
-      <div class="sec"><h3>Trigger<span class="r"><span class="pill sm" style="margin-right:8px"><i class={st === 'off' ? 'off' : 'warn'}></i>{st === 'off' ? 'Off' : st === 'armed' ? 'Armed' : 'Catching'}</span>
-        {st === 'off' ? <button class="btn2 xs" disabled={!link.value} onClick={arm}>Arm</button> : <button class="btn2 xs" onClick={disarm}>Stop</button>}</span></h3>
-        <div class="frow"><span>Source</span><div class="seg sm">
-          {(['I', 'V', 'P'] as TrigSrc[]).map(v => <button key={v} class={s.src === v ? 'on' : ''} onClick={() => setTrig({ src: v })}>{v}</button>)}
-          <button style="flex:1.7" class={s.src === 'D' ? 'on' : ''} disabled={!!why('DIGLIST')} title={why('DIGLIST')} onClick={() => setTrig({ src: 'D' })}>Logic</button><PortSrc /></div></div>
+      <div class="sec"><h3>Trigger</h3>
+        <TrigCard />
+        <Source />
+        <SourceHint />
         {s.src === 'X' ? <PortEdge /> : <>
         {s.kind !== 'edge' ? <div class="hint">{trigWords()}</div> : <div class="frow"><span>Edge</span><div class="seg sm">
           {([['rise', 'Rise'], ['fall', 'Fall'], ['both', 'Both']] as const).map(([v, l]) => <button key={v} class={s.edge === v ? 'on' : ''} onClick={() => setTrig({ edge: v })}>{l}</button>)}</div></div>}
-        {s.src === 'D' ? <div class="frow"><span>Line</span><Sel v={s.line} label="Line" opts={LINES} set={v => setTrig({ line: v })} /></div> : <div class="frow"><span>Level</span><Num value={s.level} scale={k} unit={u} digits={digitsOf(s.level * k, d)} onSet={v => setTrig({ level: v })} /></div>}
+        {s.src !== 'D' && <div class="frow"><span>Level</span><Num value={s.level} scale={k} unit={u} digits={digitsOf(s.level * k, d)} onSet={v => setTrig({ level: v })} /></div>}
         </>}
-        {lineHint() && <div class="hint warn">{lineHint()}</div>}
         <div class="frow"><span>Before trigger</span><Num value={s.pre} scale={100} unit="%" digits={0} onSet={v => setTrig({ pre: Math.min(1, Math.max(0, v)) })} /></div>
       </div>
       <div class="sec tight"><h3>Logic lines<span class="r" style="color:var(--muted)">{why('DIGIO') ?? (port.value && !port.value.on ? 'Port off' : '')}</span></h3>
-        <div class="lchips">{pinNames.value.map((_, i) => <span key={i} class={`lchip ${lv?.[i] ? '' : 'off'}`} title={why('DIGIO') ?? (lv ? lv[i] ? 'High' : 'Low' : undefined)}><i></i>{pinLabel(i)}</span>)}</div></div>
+        <div class="lchips">{pinNames.value.map((_, i) => <button key={i} class={`lchip ${lv?.[i] ? '' : 'off'} ${s.src === 'D' && s.line === i ? 'on' : ''}`} disabled={!!why('DIGLIST')} title={why('DIGLIST') ?? `Trigger on D${i}`} onClick={() => setTrig({ src: 'D', line: i })}><i></i><span>{pinLabel(i)}</span><u>{lv ? lv[i] ? 'High' : 'Low' : '-'}</u></button>)}</div></div>
     </>
   );
 }

@@ -62,7 +62,7 @@ struct Core {
       case kGuard: s.guard = (uint8_t)a; break; case kBacklight: s.backlight = (uint8_t)a; break; case kKeyLights: s.keyLights = (uint8_t)a; break;
       case kVolume: s.volume = (uint8_t)a; break; case kAverage: s.average = (uint8_t)a; break; case kIntro: s.introOff = !a; break;
       case kFan: s.fan = (uint8_t)a; break; case kHide: s.hide = (uint8_t)a; break; case kAtLimit: s.atLimit = (uint8_t)a; break; case kLimitMs: s.limitMs = (uint16_t)a; break; case kUnits: s.units = (uint8_t)a; break; case kLook: s.look = (uint8_t)a; break; case kKeyTheme: s.keyTheme = (uint8_t)a; break;
-      case kZero: zeros[a != 0u]++; note("Current zeroed"); break; case kClearTrip: trip = 0; break; case kResetTotals: q = e = tt = 0; break;
+      case kZero: zeros[a != 0u]++; note("Current zeroed"); break; case kClearTrip: trip = 0; break; case kResetTotals: if (a != 2u) q = 0; if (a != 1u) e = tt = 0; break;
       case kInputs: st.flags = a ? st.flags | kInputsOn : st.flags & ~(uint32_t)(kInputsOn | kArmed); break;
       case kSweep: if (a) { sw.assign(ui.sweep, ui.sweep + ui.sweepN); output(true); run = 0; } else { output(false); note("Sequence stopped"); } break;
       case kOut: outs[a != 0u]++; output(a != 0u); break;
@@ -122,6 +122,8 @@ struct Core {
       else if (load == "short") { i = a = b = s.guard ? fmin(.067, lim) : lim; v = i * .02; st.mode = s.guard ? kShort : kCc; }
       else if (load == "wideu" || load == "widem") { i = a = b = load == "wideu" ? 999.99e-6 : .999999; }
       else if (load == "neg") { i = a = b = -.005; }
+      else if (load == "quiet") { i = a = b = 4.2e-6; }
+      else if (load == "train") { a = 4.2e-6; b = 1.2042e-3; i = a + (b - a) * .02; }   // two pulses of 10 us and 120 mA in 100 ms, as 1 ms means
       else if (load == "midneg") { i = a = b = -.03998884; }
       else if (load == "tiny") { i = 12e-9 + (rnd() - .5) * 40e-9; a = i - 15e-9; b = i + 15e-9; }
       else if (res != 0) { i = v / res; if (i > lim) { i = lim; v = i * res; st.mode = kCc; } i *= nz; a = b = i; }
@@ -260,11 +262,23 @@ static void numbers() {
   CHECK(is(eng(0, 4, kA), "0.000 A")); CHECK(is(eng(4198123, 3, kA), "4.20 mA")); CHECK(is(eng(4198, 3, kA), "4.20 \xC2\xB5" "A")); CHECK(is(eng(999, 3, kA), "999 nA"));
   CHECK(is(eng(999499999, 3, kA), "999 mA")); CHECK(is(eng(999500000, 3, kA), "1.00 A")); CHECK(is(eng(9999600000ull, 4, kW), "10.00 W")); CHECK(is(eng(12, 3, kA), "12.0 nA"));
   const char *const UA = "\xC2\xB5" "A"; const auto micro = [&](const char *n) { static std::string s; s = std::string(n) + " " + UA; return s.c_str(); };
-  CHECK(is(current(0, 3), micro("0.00"))); CHECK(is(current(4, 3), micro("0.00"))); CHECK(is(current(-4, 3), micro("0.00"))); CHECK(is(current(-22, 3), micro("-0.02"))); CHECK(is(current(5, 4), micro("0.01"))); CHECK(is(current(994, 3), micro("0.99"))); CHECK(is(current(995, 4), micro("1.00")));
-  CHECK(is(current(4198, 4), micro("4.20"))); CHECK(is(current(9994, 4), micro("9.99"))); CHECK(is(current(9995, 4), micro("10.00"))); CHECK(is(current(-9995, 3), micro("-10.0"))); CHECK(is(current(12345, 4), micro("12.35"))); CHECK(is(current(4194996, 3), "4.19 mA")); CHECK(is(current(-1500000000ll, 4), "-1.500 A"));
+  CHECK(is(current(-22, 3), micro("-0.020"))); CHECK(is(current(994, 3), micro("0.995")));
+  CHECK(is(current(4198, 4), micro("4.200"))); CHECK(is(current(9994, 4), micro("9.995"))); CHECK(is(current(9998, 4), micro("10.00"))); CHECK(is(current(-9998, 3), micro("-10.0"))); CHECK(is(current(12345, 4), micro("12.35"))); CHECK(is(current(4194996, 3), "4.19 mA")); CHECK(is(current(-1500000000ll, 4), "-1.500 A"));
   { const auto rg = [](int64_t n, uint8_t r, const char *v, const char *u, Unit q = kA) { const Val x = ranged(n, r, q); return !strcmp(x.v.s, v) && !strcmp(x.u, u); };
-    CHECK(rg(-96000ll, 3, "-100", eng(12000, 3, kA).u)); CHECK(rg(-40000ll, 3, "-40", eng(12000, 3, kA).u)); CHECK(rg(-4000ll, 3, "0", eng(12000, 3, kA).u)); CHECK(rg(7000ll, 3, "10", eng(12000, 3, kA).u)); CHECK(rg(994000ll, 3, "990", eng(12000, 3, kA).u)); CHECK(rg(996000ll, 3, "1.00", eng(12000000, 3, kA).u)); CHECK(rg(26026000ll, 3, "26.03", eng(12000000, 3, kA).u)); CHECK(rg(999994000ll, 3, "999.99", eng(12000000, 3, kA).u)); CHECK(rg(999996000ll, 3, "1.0000", eng(12000000000ll, 3, kA).u)); CHECK(rg(2512340000ll, 3, "2.5123", eng(12000000000ll, 3, kA).u)); CHECK(rg(-500000000ll, 3, "-500.00", eng(12000000, 3, kA).u)); CHECK(rg(-39988840ll, 2, "-39.989", eng(12000000, 3, kA).u)); CHECK(rg(-131963000ll, 2, "-131.96", eng(12000000, 3, kW).u, kW)); CHECK(rg(0ll, 2, "0.0", eng(12000, 3, kA).u)); CHECK(rg(7000ll, 2, "7.0", eng(12000, 3, kA).u)); CHECK(rg(-40ll, 2, "0.0", eng(12000, 3, kA).u)); CHECK(rg(-400ll, 2, "-0.4", eng(12000, 3, kA).u)); CHECK(rg(512340ll, 2, "512.3", eng(12000, 3, kA).u)); CHECK(rg(999940ll, 2, "999.9", eng(12000, 3, kA).u)); CHECK(rg(999960ll, 2, "1.0000", eng(12000000, 3, kA).u)); CHECK(rg(26224440ll, 2, "26.2244", eng(12000000, 3, kA).u)); CHECK(rg(39999960ll, 2, "40.0000", eng(12000000, 3, kA).u)); CHECK(rg(0ll, 1, "0", eng(12, 3, kA).u)); CHECK(rg(4ll, 1, "0", eng(12, 3, kA).u)); CHECK(rg(-22ll, 1, "-20", eng(12, 3, kA).u)); CHECK(rg(422ll, 1, "420", eng(12, 3, kA).u)); CHECK(rg(994ll, 1, "990", eng(12, 3, kA).u)); CHECK(rg(996ll, 1, "1.00", eng(12000, 3, kA).u)); CHECK(rg(7123ll, 1, "7.12", eng(12000, 3, kA).u)); CHECK(rg(399994ll, 1, "399.99", eng(12000, 3, kA).u)); CHECK(rg(999996ll, 1, "1.000", eng(12000000, 3, kA).u)); CHECK(rg(111900000ll, 3, "111.90", eng(12000000, 3, kW).u, kW)); CHECK(rg(960000ll, 3, "960", eng(12000, 3, kW).u, kW)); CHECK(rg(30100ll, 2, "30", eng(12000, 3, kW).u, kW)); CHECK(rg(4224440ll, 2, "4.224", eng(12000000, 3, kW).u, kW)); CHECK(rg(4979080000ll, 3, "4.9791", eng(12000000000ll, 3, kW).u, kW)); }
-  CHECK(is(reading(0), micro("0.00"))); CHECK(is(reading(-4), micro("0.00"))); CHECK(is(reading(-22), micro("-0.02"))); CHECK(is(reading(4198), micro("4.20"))); CHECK(is(reading(118004), micro("118.00"))); CHECK(is(reading(999994), micro("999.99"))); CHECK(is(reading(999995), "1.000 mA")); CHECK(is(reading(-4194996), "-4.195 mA")); CHECK(is(reading(999999499), "999.999 mA")); CHECK(is(reading(999999500), "1.0000 A")); CHECK(is(reading(3000000000ll), "3.0000 A"));
+    CHECK(rg(-96000ll, 3, "-100", eng(12000, 3, kA).u)); CHECK(rg(-40000ll, 3, "-40", eng(12000, 3, kA).u)); CHECK(rg(-4000ll, 3, "0", eng(12000, 3, kA).u)); CHECK(rg(7000ll, 3, "10", eng(12000, 3, kA).u)); CHECK(rg(994000ll, 3, "990", eng(12000, 3, kA).u)); CHECK(rg(996000ll, 3, "1.00", eng(12000000, 3, kA).u)); CHECK(rg(26026000ll, 3, "26.03", eng(12000000, 3, kA).u)); CHECK(rg(999994000ll, 3, "999.99", eng(12000000, 3, kA).u)); CHECK(rg(999996000ll, 3, "1.0000", eng(12000000000ll, 3, kA).u)); CHECK(rg(2512340000ll, 3, "2.5123", eng(12000000000ll, 3, kA).u)); CHECK(rg(-500000000ll, 3, "-500.00", eng(12000000, 3, kA).u)); CHECK(rg(-39988840ll, 2, "-39.989", eng(12000000, 3, kA).u)); CHECK(rg(-131963000ll, 2, "-131.96", eng(12000000, 3, kW).u, kW)); CHECK(rg(0ll, 2, "0.0", eng(12000, 3, kA).u)); CHECK(rg(7000ll, 2, "7.0", eng(12000, 3, kA).u)); CHECK(rg(-40ll, 2, "0.0", eng(12000, 3, kA).u)); CHECK(rg(-400ll, 2, "-0.4", eng(12000, 3, kA).u)); CHECK(rg(512340ll, 2, "512.3", eng(12000, 3, kA).u)); CHECK(rg(999940ll, 2, "999.9", eng(12000, 3, kA).u)); CHECK(rg(999960ll, 2, "1.0000", eng(12000000, 3, kA).u)); CHECK(rg(26224440ll, 2, "26.2244", eng(12000000, 3, kA).u)); CHECK(rg(39999960ll, 2, "40.0000", eng(12000000, 3, kA).u)); CHECK(rg(0ll, 1, "0", eng(12, 3, kA).u)); CHECK(rg(2ll, 1, "0", eng(12, 3, kA).u)); CHECK(rg(-22ll, 1, "-20", eng(12, 3, kA).u)); CHECK(rg(422ll, 1, "420", eng(12, 3, kA).u)); CHECK(rg(994ll, 1, "995", eng(12, 3, kA).u)); CHECK(rg(998ll, 1, "1.000", eng(12000, 3, kA).u)); CHECK(rg(7123ll, 1, "7.125", eng(12000, 3, kA).u)); CHECK(rg(399994ll, 1, "399.995", eng(12000, 3, kA).u)); CHECK(rg(999998ll, 1, "1.000", eng(12000000, 3, kA).u)); CHECK(rg(111900000ll, 3, "111.90", eng(12000000, 3, kW).u, kW)); CHECK(rg(960000ll, 3, "960", eng(12000, 3, kW).u, kW)); CHECK(rg(30100ll, 2, "30", eng(12000, 3, kW).u, kW)); CHECK(rg(4224440ll, 2, "4.224", eng(12000000, 3, kW).u, kW)); CHECK(rg(4979080000ll, 3, "4.9791", eng(12000000000ll, 3, kW).u, kW)); }
+  CHECK(is(reading(-22), micro("-0.020"))); CHECK(is(reading(4198), micro("4.200"))); CHECK(is(reading(118004), micro("118.005"))); CHECK(is(reading(999994), micro("999.995"))); CHECK(is(reading(999998), "1.000 mA")); CHECK(is(reading(-4194996), "-4.195 mA")); CHECK(is(reading(999999499), "999.999 mA")); CHECK(is(reading(999999500), "1.0000 A")); CHECK(is(reading(3000000000ll), "3.0000 A"));
+  /* LOW in 5 nA steps (owner 12-30), both signs: the lane (current), the figure (reading), the big figure (ranged) */
+  { struct S { int64_t na; const char *lane, *big, *bu; };
+    static const S k[] = {{0, "0.000", "0", "nA"}, {2, "0.000", "0", "nA"}, {3, "0.005", "5", "nA"}, {5, "0.005", "5", "nA"}, {7, "0.005", "5", "nA"}, {8, "0.010", "10", "nA"}, {12, "0.010", "10", "nA"},
+                          {995, "0.995", "995", "nA"}, {1000, "1.000", "1.000", UA}, {9995, "9.995", "9.995", UA}, {10000, "10.0", "10.000", UA}};
+    for (const S &s : k) for (int sign : {1, -1}) {
+      const std::string m = sign < 0 && strpbrk(s.big, "123456789") != nullptr ? "-" : "", lane = m + s.lane, big = m + s.big + " " + s.bu;
+      const std::string read = m + (s.na >= 10000 ? "10.000" : s.lane);
+      CHECK(is(current(sign * s.na, 3), micro(lane.c_str()))); CHECK(is(reading(sign * s.na), micro(read.c_str()))); CHECK(is(ranged(sign * s.na, 1, kA), big.c_str())); } }
+  CHECK(is(ranged(118004, 1, kA), "118.005 \xC2\xB5" "A")); CHECK(is(ranged(-118004, 1, kA), "-118.00 \xC2\xB5" "A")); CHECK(is(reading(-118004), micro("-118.00")));
+  CHECK(is(ranged(-99994, 1, kA), "-99.995 \xC2\xB5" "A")); CHECK(is(ranged(999995, 1, kA), "999.995 \xC2\xB5" "A")); CHECK(is(ranged(-999995, 1, kA), "-1.000 mA")); CHECK(is(reading(-999995), "-1.000 mA"));
+  CHECK(is(current(3, 3, false), micro("0.00"))); CHECK(is(current(-5, 3, false), micro("-0.01"))); CHECK(is(current(9994, 4, false), micro("9.99"))); CHECK(is(current(9995, 4, false), micro("10.00")));   /* MID or HIGH fixed: 10 nA */
+  CHECK(is(ranged(7000, 2, kA), "7.0 \xC2\xB5" "A")); CHECK(is(ranged(26026000, 3, kA), "26.03 mA"));   /* MID and HIGH as they were */
   CHECK(is(eng(45000000000ull, 4, kW), "45.00 W")); CHECK(is(eng(12345678000000ull, 4, kJ), "12346 J"));
   CHECK(is(volt(3300049999ull), "3.3000 V")); CHECK(is(volt(9999949999ull), "9.9999 V")); CHECK(is(volt(9999950000ull), "10.000 V")); CHECK(is(volt(15000000000ull), "15.000 V"));
   CHECK(is(amp(500000), "500.0 mA")); CHECK(is(amp(3000000), "3000 mA")); CHECK(is(amp(1000), "1.0 mA"));
@@ -331,11 +345,12 @@ static void flow() {
   uint32_t st = core.st.n; CHECK(st > 0);
 }
 
-// The 1 ms steps the main core writes between two readings, as CapModel does.
-static void ms(uint32_t uv, int64_t na, bool none = false, uint32_t t = 1) {
+// The 1 ms steps the main core writes between two readings, as CapModel does. lo, hi: single readings this far under and over the mean
+static void ms(uint32_t uv, int64_t na, bool none = false, uint32_t t = 1, int64_t lo = 0, int64_t hi = 0, uint32_t dip = 0, uint32_t top = 0) {
   const bool big = na > INT32_MAX;
-  ui.ms[ui.msWr % kMsRing] = {uv / 4u | (none ? kMsNone : big ? kMsBig : 0u) | t << kMsShift, none ? 0 : (int32_t)(big ? na >> 10 : na)}; ui.msWr = ui.msWr + 1u;
+  ui.ms[ui.msWr % kMsRing] = {uv / 4u | (none ? kMsNone : big ? kMsBig : 0u) | t << kMsShift, none ? 0 : (int32_t)(big ? na >> 10 : na), msVolt(uv - dip), msVolt(uv + top), msKey(none ? 0 : na - lo), msKey(none ? 0 : na + hi)}; ui.msWr = ui.msWr + 1u;
 }
+static Ms ms1(uint32_t v, int32_t i) { const uint16_t uv = msVolt((v & kMsV) * 4u), na = msKey((v & kMsBig) != 0u ? (int64_t)i * 1024 : i); return {v, i, uv, uv, na, na}; }
 // n frames of the panel at 62.0 Hz with a load of the given kind. Returns the frames in which a pixel changed.
 static int g_ms; static double g_most;
 static int frames(int n, const char *kind, const char *what) {
@@ -358,7 +373,7 @@ static void moving() {
   // the lines' points: lowest, highest and mean of their own steps, their times, gaps, over 2.147 A, power. 1: the 2 s window
   PanelData::reset(); int64_t lo = 0, hi = 0, mid = 0; uint32_t ago = 0;
   const auto fine = [&](uint8_t w, uint16_t k, PanelData::Q q) { PanelData::Sample x{}; const bool ok = sampleAt(w, true, k, q, x); ago = x.ago; lo = PanelData::nano(x.lo, q); hi = PanelData::nano(x.hi, q); mid = PanelData::nano(x.mean, q); return ok; };
-  for (int k = 0; k < 18; k++) PanelData::step({(uint32_t)(3300000 + k * 256) / 4u | 1u << kMsShift, 1000 + (k == 10 ? 500000 : k)});
+  for (int k = 0; k < 18; k++) PanelData::step(ms1((uint32_t)(3300000 + k * 256) / 4u | 1u << kMsShift, 1000 + (k == 10 ? 500000 : k)));
   CHECK(PanelData::count(0, true) == 18 && PanelData::count(1, true) == 3 && PanelData::count(2, true) == 1);
   CHECK(fine(1, 0, PanelData::kI) && ago == 14 && lo == 1000 && hi == 1007 && llabs(mid - 1003) <= 1);
   CHECK(fine(1, 1, PanelData::kI) && lo == 1008 && llabs(hi - 501000) <= 256 && llabs(mid - (7 * 1012 - 1010 + 1009 + 501000) / 8) <= 140);
@@ -366,22 +381,22 @@ static void moving() {
   CHECK(fine(1, 1, PanelData::kP) && llabs(lo - 3330) <= 4 && llabs(hi - 1655000) <= 1700);
   CHECK(fine(1, 2, PanelData::kV) && llabs(lo - 3304096000ll) <= 256000 && llabs(hi - 3304352000ll) <= 256000);
   CHECK(fine(0, 17, PanelData::kI) && lo == 1017 && hi == 1017 && ago == 1);
-  PanelData::gap(16); PanelData::step({825000u | kMsBig | 1u << kMsShift, 2929688}); PanelData::step({825000u | kMsNone | 32u << kMsShift, 0});
+  PanelData::gap(16); PanelData::step(ms1(825000u | kMsBig | 1u << kMsShift, 2929688)); PanelData::step(ms1(825000u | kMsNone | 32u << kMsShift, 0));
   CHECK(PanelData::count(1, true) == 9 && !fine(1, 3, PanelData::kI) && !fine(1, 3, PanelData::kV));
   CHECK(fine(1, 4, PanelData::kI) && llabs(lo - 3000000512ll) <= 1500000 && hi == lo);
   CHECK(!fine(1, 6, PanelData::kI) && fine(1, 6, PanelData::kV) && llabs(lo - 3300000000ll) <= 256000);
   // -20 mA and a voltage of 15 V come back
-  PanelData::reset(); PanelData::step({3750000u | 1u << kMsShift, -20000000}); CHECK(fine(0, 0, PanelData::kI) && llabs(hi + 20000000) <= 10000); CHECK(fine(0, 0, PanelData::kV) && llabs(hi - 15000000000ll) <= 256000);
+  PanelData::reset(); PanelData::step(ms1(3750000u | 1u << kMsShift, -20000000)); CHECK(fine(0, 0, PanelData::kI) && llabs(hi + 20000000) <= 10000); CHECK(fine(0, 0, PanelData::kV) && llabs(hi - 15000000000ll) <= 256000);
 
   // the trigger holds each line with its window, ENTER starts it empty
-  { PanelData::reset(); Reading x{}; const auto part = [&](int n) { for (int k = 0; k < n; k++) { for (int j = 0; j < 100; j++) PanelData::step({825000u | 1u << kMsShift, 1000}); PanelData::add(x, true); } };
+  { PanelData::reset(); Reading x{}; const auto part = [&](int n) { for (int k = 0; k < n; k++) { for (int j = 0; j < 100; j++) PanelData::step(ms1(825000u | 1u << kMsShift, 1000)); PanelData::add(x, true); } };
     part(300); PanelData::hold(20); CHECK(!PanelData::held(1)); part(16); CHECK(PanelData::held(0) && PanelData::held(1) && !PanelData::held(2)); part(143); CHECK(!PanelData::held(2)); part(1); CHECK(PanelData::held(2));
-    fine(1, 0, PanelData::kI); const uint32_t was = ago; part(3); PanelData::step({825000u | 7u << kMsShift, 900000}); PanelData::gap(40);
+    fine(1, 0, PanelData::kI); const uint32_t was = ago; part(3); PanelData::step(ms1(825000u | 7u << kMsShift, 900000)); PanelData::gap(40);
     fine(1, 0, PanelData::kI); CHECK(ago == was && PanelData::count(1, true) == 250);
     PanelData::live(); CHECK(PanelData::count(1, true) == 0 && PanelData::count(2, false) == 0); part(1); CHECK(PanelData::count(0, true) == 100); PanelData::reset(); }
 
   // Pause: every window stands still; Live: what was before stays, the paused time is empty
-  { PanelData::reset(); Reading x{}; x.i[0] = x.i[1] = x.i[2] = 5000; const auto part = [&](int n) { for (int k = 0; k < n; k++) { for (int j = 0; j < 100; j++) PanelData::step({825000u | 1u << kMsShift, 5000}); PanelData::add(x, true); } };
+  { PanelData::reset(); Reading x{}; x.i[0] = x.i[1] = x.i[2] = 5000; const auto part = [&](int n) { for (int k = 0; k < n; k++) { for (int j = 0; j < 100; j++) PanelData::step(ms1(825000u | 1u << kMsShift, 5000)); PanelData::add(x, true); } };
     part(3000); PanelData::pause(); CHECK(PanelData::held(0) && PanelData::held(1) && PanelData::held(2) && PanelData::held(3) && PanelData::mark(3) == -1);
     const uint16_t slow = PanelData::count(3, false); part(100); CHECK(PanelData::count(3, false) == slow && PanelData::count(2, false) == 100);
     PanelData::resume(10000); CHECK(!PanelData::held(2) && !PanelData::held(3) && PanelData::count(3, false) == slow + 4);
@@ -444,13 +459,13 @@ static void app() {
   using namespace PanelData;
   const auto has = [](const char *s) { PanelScreen::refresh(false); return PanelScreen::find(s) != nullptr; };
   const auto say = [&](const char *s) { if (!has(s)) { printf("no '%s' on %s\n", s, PanelScreen::page()); return false; } return true; };
-  run({"SOFT2"}); ticks(250); CHECK(say("-20 s") && say("Live") && say("0 s") && say("LOW") && !has("PAUSED"));
+  run({"SOFT2"}); ticks(250); CHECK(say("-20 s") && say("Live") && say("0 s") && say("LOW") && say("Now") && !has("Paused"));
   // the knob chooses the app's four windows, and no other
   press("PUSH"); press("-9"); CHECK(say("-200 ms")); press("+1"); CHECK(say("-2 s")); press("+1"); CHECK(say("-20 s")); press("+9"); CHECK(say("-10 min")); press("-1"); press("ENTER");
   // ENTER with keys: Pause, again: Live. What was before stays
   press("SOFT2"); const uint16_t n = count(3, false);
-  press("ENTER"); CHECK(held(0) && held(1) && held(2) && held(3) && say("PAUSED") && say("ENTER: live")); ticks(50); CHECK(say("PAUSED") && count(3, false) == n);
-  press("ENTER"); CHECK(!held(2) && !has("PAUSED") && count(3, false) >= n + 1 && count(2, false) == 100);
+  press("ENTER"); CHECK(held(0) && held(1) && held(2) && held(3) && say("Last") && say("ENTER: live") && !has("PAUSED")); ticks(50); CHECK(say("Last") && count(3, false) == n);
+  press("ENTER"); CHECK(!held(2) && say("Now") && count(3, false) >= n + 1 && count(2, false) == 100);
   // a cursor pauses, and the part between the two is the app's selection: length, peak, charge
   run({"SOFT2"}); ticks(250); press("SIDE3"); CHECK(held(2) && say("10 s") && say("Peak ") && say("C"));
   press("SIDE3"); press("SIDE3"); CHECK(held(2) && !has("Peak "));   // OFF: still paused, as the app's view
@@ -485,6 +500,35 @@ static void longest() {
   for (const auto &to : kTo) { for (const auto &k : to) press(k); for (int i = 0; i < 13; i++) { show("longest"); press("PUSH"); show("longest, open"); press("+1"); show("longest, turned");
       if (PanelScreen::where().ed != 0) { PanelScreen::key(1, 8, 0); PanelScreen::key(3, 8, 0); PanelScreen::key(2, 8, 0); core.push(); press("+1"); } seen++; } press("SOFT1"); press("SOFT5"); press("SOFT5"); }
   CHECK(seen == 8 * 13);
+}
+
+static bool sees(const char *a);
+// Home: the trips in the unit beside SET and LIMIT, over the long names. DIR: a picture of each
+static void homeTrips(const char *dir) {
+  struct T { const char *name; uint32_t ov; uint16_t oc; const char *a, *b, *l, *l2; std::vector<std::string> keys; void (*before)(); };
+  static const T k[] = {
+    {"set", 4500, 1000, "OVP 4.50", "OCP 1.00", "SET", "LIMIT", {}, nullptr}, {"not-set", 16000, 3300, "OVP 0", "OCP 0", "SET", "LIMIT", {}, nullptr},
+    {"widest", 15990, 3290, "OVP 15.99", "OCP 3.29", "SET", "LIMIT", {}, nullptr}, {"small", 5200, 50, "OVP 5.20", "OCP 0.05", "SET", "LIMIT", {}, nullptr},
+    {"3mA", 12000, 3, "OVP 12.00", "OCP 3mA", "SET", "LIMIT", {}, nullptr}, {"lowest", 500, 5, "OVP 0.50", "OCP 0.01", "SET", "LIMIT", {}, nullptr},
+    {"edit-v", 15250, 2500, "OVP 15.25", "OCP 2.50", "SET", "LIMIT", {"SIDE1", "+3"}, nullptr}, {"edit-i", 15250, 2500, "OVP 15.25", "OCP 2.50", "SET", "LIMIT", {"SIDE2", "+3"}, nullptr},
+    {"knob-v", 15990, 2500, "OVP 15.99", "OCP 2.50", "SET", "LIMIT", {"+1", "-1"}, nullptr}, {"knob-i", 15990, 2500, "OVP 15.99", "OCP 2.50", "SET", "LIMIT", {"+1"}, nullptr},
+    {"battery", 15990, 3290, "OVP 15.99", "OCP 3.29", "BATTERY", "FOLD AT", {"wait1"}, [] { core.st.set.atLimit = 1; fakeBatt(0, 1, 8000); core.st.batt = kBattRuns; }},
+    {"paused", 15990, 3290, "OVP 15.99", "OCP 3.29", "PAUSED", "OFF AT", {"wait1"}, [] { core.st.set.atLimit = 2; fakeBatt(0, 1, 8000); core.st.batt = kBattPaused; }},
+    {"empty", 16000, 3300, "OVP 0", "OCP 0", "EMPTY", "LIMIT", {"wait1"}, [] { fakeBatt(0, 1, 0); core.st.batt = kBattEmpty; }},
+    {"fold", 16000, 3300, "OVP 0", "OCP 0", "SET", "FOLD AT", {"SIDE2", "+3"}, [] { core.st.set.atLimit = 1; }},
+    {"focused", 15990, 3290, "OVP 15.99", "OCP 3.29", "SET", "OFF AT", {"+1"}, [] { f1(); core.st.set.atLimit = 2; }}};
+  static T now; int n = 0;
+  for (const T &t : k) { now = t; run(t.keys, [] { if (now.before) now.before(); core.st.set.ovpMv = now.ov; core.st.set.overMa = now.oc; });
+    CHECK(PanelScreen::where().page == 0); for (const char *w : {t.a, t.b, t.l, t.l2}) CHECK(sees(w)); if (PanelScreen::homeHit()) { g_bad++; printf("FAIL %s: '%s' touches another text\n", t.name, PanelScreen::homeHit()); }
+    show(t.name); n++;
+    if (dir) { full(g_full); std::vector<uint8_t> rgb(480 * 320 * 3); for (size_t i = 0; i < g_full.size(); i++) { const uint16_t c = g_full[i]; rgb[i * 3] = (uint8_t)((c >> 11) * 255 / 31); rgb[i * 3 + 1] = (uint8_t)(((c >> 5) & 63) * 255 / 63); rgb[i * 3 + 2] = (uint8_t)((c & 31) * 255 / 31); }
+      CHECK(png_write_rgb((std::string(dir) + "/" + t.name + ".png").c_str(), 480, 320, rgb.data())); } }
+  // a changed trip is drawn at once and alone, the same one again draws nothing
+  run({"OUTPUT", "wait1"}); core.push(); show("still"); g_rects.clear(); PanelScreen::refresh(false); CHECK(g_rects.empty());
+  core.st.set.ovpMv = 4250; core.push(); show("over-voltage changed"); CHECK(!g_rects.empty()); for (const Frame::Rect &r : g_rects) CHECK(r.x >= 290 && r.x + r.w <= 384 && r.y >= 28 && r.y + r.h <= 80);
+  core.st.set.overMa = 1500; core.push(); show("over-current changed"); CHECK(!g_rects.empty()); for (const Frame::Rect &r : g_rects) CHECK(r.x >= 290 && r.x + r.w <= 384 && r.y >= 116 && r.y + r.h <= 168);
+  core.push(); show("the same"); CHECK(g_rects.empty()); CHECK(sees("OVP 4.25") && sees("OCP 1.50"));
+  printf("home, trips: %d cases\n", n);
 }
 
 static void monkey(uint32_t seed, int n) {
@@ -747,6 +791,7 @@ int main(int argc, char **argv) {
       if (argc >= 4 && !strcmp(argv[2], "bar")) { full(g_full); std::vector<uint8_t> rgb(480 * 40 * 3); for (size_t i = 0; i < 480 * 40; i++) { const uint16_t c = g_full[i]; rgb[i * 3] = (uint8_t)((c >> 11) * 255 / 31); rgb[i * 3 + 1] = (uint8_t)(((c >> 5) & 63) * 255 / 63); rgb[i * 3 + 2] = (uint8_t)((c & 31) * 255 / 31); } (void)png_write_rgb((std::string(argv[3]) + "/bar-" + b.name + ".png").c_str(), 480, 40, rgb.data()); }
       core.st.flags &= ~(uint32_t)(kRec | kZeroed); core.output(false); }
     core.usb = 0; core.st.zeroPct = zp; core.load = "sensor"; if (argc >= 3 && !strcmp(argv[2], "bar")) return g_bad ? 1 : 0; }
+  homeTrips(argc >= 4 && !strcmp(argv[2], "trips") ? argv[3] : nullptr); if (argc >= 3 && !strcmp(argv[2], "trips")) return g_bad ? 1 : 0;
   zeroKey(); numbers(); outputRows(); protectRows(); systemRows(); batteryRows(); below(); atLimit(); flow(); trigger(); app(); longest(); moving();
   run({"SOFT2"}); g_px = 0; for (int i = 0; i < 100; i++) { ticks(1); show("graph"); } printf("graph, all three: %.0f %% of the screen per reading\n", (double)g_px / 100 / 1536);
   press("SOFT1"); show("home"); g_px = 0; for (int i = 0; i < 100; i++) { ticks(1); show("home"); } printf("home: %.0f %% of the screen per reading\n", (double)g_px / 100 / 1536);

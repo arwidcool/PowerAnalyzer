@@ -2,9 +2,9 @@
 // Data is used when it lands (owner 12-16): bytes go into the engine the moment the link hands them over, rows into
 // the ring the moment the core has them; the screen draws once per frame. Raw samples first: the engine sees every sample; the ring only holds
 // the reduced live view.
-import { envelope } from './peakmath';
 import { ZOOM_MIN } from './plotmath';
-import { Since, type SinceQ } from './since';
+import { Since, type SinceFig, type SinceQ } from './since';
+import { totalsFrom, resetTotal, counted, statsFromStart, resetStat, type TotalQ, type StatQ } from './tally.ts';
 import { silence } from '@/link/silence';
 import { nextFrame } from './popout';
 import { signal, computed, effect } from '@preact/signals';
@@ -13,7 +13,7 @@ import { send as core, sinks, coreBins, coreSpan } from '@/engine/live/client';
 import { ZoomStore, type Ask } from './zoomstore';
 import { RAW_HOLD } from '@/engine/live/protocol';
 import { TAKEN } from '@/link/device';
-import { drawn, type Drawn } from './drawn';
+import { drawn, ofRate, type Drawn } from './drawn';
 import type { Batch } from '@/engine/live/protocol';
 import { openLink, type Link } from '@/link';
 import { desktopRecChunk } from '@/link/desktop';
@@ -133,17 +133,20 @@ const ring = {
   /** What the short pauses count for charge and energy. */ fillA: new Float64Array(RING), fillP: new Float64Array(RING),
 };
 
-export interface Readout { volts: number; amps: number; watts: number; range: number; coulombs: number; joules: number; gapPoints: number; ampsMean: number;
+export interface Readout { volts: number; amps: number; watts: number; range: number;
+  /** Charge and energy since their own reset (state/tally.ts), and the charge of the mean current since its own. */
+  coulombs: number; joules: number; meanQ: number; gapPoints: number; ampsMean: number;
   /** Mean power over every raw sample since the totals started: the mean of v*i, never mean V times mean I. */
   wattsMean: number;
-  /** Largest power of any raw sample since the totals started. */
-  wattsMax: number; /** Finest range of the figures, and the range of the largest power. */ fine: number; maxRange: number }
-export interface Counters { frames: number; lost: number; drop: number; blank: number; resync: number; seqGap: number; bad: number; valid: number }
+  /** Largest power of any raw sample since its reset, `maxAt`. */
+  wattsMax: number; maxAt: number; /** Finest range of the figures, and the range of the largest power. */ fine: number; maxRange: number }
+/** `away`: seconds the unit was gone or restarting, in no other count. */
+export interface Counters { frames: number; lost: number; away: number; drop: number; blank: number; resync: number; seqGap: number; bad: number; valid: number }
 
 export const link = signal<Link | null>(null);
 export const linkError = signal<string | null>(null);
-export const readout = signal<Readout>({ volts: NaN, amps: NaN, watts: NaN, range: -1, coulombs: 0, joules: 0, gapPoints: 0, ampsMean: NaN, wattsMean: NaN, wattsMax: NaN, fine: -1, maxRange: -1 });
-export const counters = signal<Counters>({ frames: 0, lost: 0, drop: 0, blank: 0, resync: 0, seqGap: 0, bad: 0, valid: 0 });
+export const readout = signal<Readout>({ volts: NaN, amps: NaN, watts: NaN, range: -1, coulombs: 0, joules: 0, meanQ: 0, gapPoints: 0, ampsMean: NaN, wattsMean: NaN, wattsMax: NaN, maxAt: 0, fine: -1, maxRange: -1 });
+export const counters = signal<Counters>({ frames: 0, lost: 0, away: 0, drop: 0, blank: 0, resync: 0, seqGap: 0, bad: 0, valid: 0 });
 export const uncorrected = signal(true);
 /** Rows per second of the live history. Totals, statistics, pulses and the trigger always use these. */
 export const BASE_RATE = 10_000;
@@ -171,8 +174,10 @@ export function setReadAvg(s: number) { readAvg.value = clampRead(s); keep('pa.r
 export const frameTick = signal(0);
 /** Stream bytes per second and screen frames per second, over the last second. */
 export const rates = signal({ bytes: 0, fps: 0 });
-/** When the totals started (ms since epoch). */
-export const totalsSince = signal(Date.now());
+/** Where the totals count from, each its own (times in ms since epoch). */
+export const totalsAt = signal(totalsFrom(Date.now()));
+/** Where each card of Statistics counts from. */
+export const statsFrom = signal(statsFromStart());
 
 let stopStream: (() => void) | null = null;
 
@@ -182,8 +187,13 @@ let stopStream: (() => void) | null = null;
 /** The means of the live rows (-1) and of the levels 0 to 2, kept all the time: a picked rate shows its own means as
  *  far back as the history goes, never coarser ones. */
 const means = [-1, 0, 1, 2].map(k => (k < 0 ? new ViewPts(RING, SPS / BASE_RATE) : new ViewPts(levels[k].size, levels[k].per)));
-/** Points of the core. The set drawn before stays on screen until the first points of the new one are there. */
-let pts = new ViewPts(), before = new ViewPts(), waits = false, ptsRate = 0;
+/** Points of the core. What was drawn before stays on screen until the new ones have caught up with the stream: they are made from
+ *  old to new, so the right end was empty for seconds and the auto scale ran to 3 A (owner 12-29). */
+let pts = new ViewPts(), before = new ViewPts(), waits = false, ptsRate = 0; /** Views of the core they belong to. */ let ptsOf = 0, beforeOf = 0;
+/** Seconds back the core's points are made from the raw samples held, and the length of the view. */
+let back = 0, shownSpan = 0;
+/** Off and 100 kSPS are not in the history: their points come from the raw samples, as far back as the view is long. */
+const backFor = (span: number) => Math.max(8, 2 ** Math.ceil(Math.log2(span + 1)));
 /** `src`: -1 the live rows, 0 and up a level of the history, null the core. */
 let view: { id: number; src: number | null } | null = null, views = 0;
 /** One mean of the history as a point. A block that lost samples is the mean of the valid ones, its gap mark stays. */
@@ -196,43 +206,60 @@ function openView() {
   const r = now.rate, avg = now.avg as Avg, base = r === BASE_RATE && avg === Avg.MinMax, id = ++views;
   const src = avg !== Avg.Mean || r > BASE_RATE ? null : r === BASE_RATE ? -1 : levels.findIndex(L => L.per === SPS / r);
   view = base ? null : { id, src };
-  if (view && src === null) { if (!waits) { [pts, before] = [before, pts]; beforeRate = ptsRate; } pts.reset(); waits = true; ptsRate = r; }
+  if (view && src === null) { if (!waits) { [pts, before] = [before, pts]; beforeRate = ptsRate; beforeOf = ptsOf; } pts.reset(); waits = true; ptsRate = r; ptsOf = id; }
   else { waits = false; before.reset(); pts.reset(); }
-  core({ k: 'view', v: id, rate: view && src === null ? r : 0, avg, keep: now.keep && now.keep + LATE });
+  back = view && src === null && ofRate(r, avg) ? backFor(shownSpan) : 0;
+  core({ k: 'view', v: id, rate: view && src === null ? r : 0, avg, keep: now.keep && now.keep + LATE, back });
 }
+/** The values changed, the raw samples did not: what is read from them is read again. */
+export function drawAgain() { store.clear(); exact.clear(); waiting.length = 0; openView(); zoomRev.value++; }
 /** New points at the chosen rate from the core. */
 function points(m: Batch) {
+  // The set on screen goes on while the new one is filled: without it the newest part was the history's 10 kSPS.
+  if (m.prev && waits && m.prev.v === beforeOf && view?.src === null) { if (m.prev.cut) before.reset(); addPts(before, m.prev.t, m.prev.y, m.prev.n); }
   if (!view || view.src !== null || !m.vt || !m.vy || m.v !== view.id) return;
   if (m.vcut) pts.reset(); // the history stands before a cut
-  if (m.vn) { waits = false; before.reset(); }
-  const y = m.vy;
-  for (let k = 0, o = 0; k < m.vn; k++, o += 7) {
-    if (!y[o + 6]) pts.add(m.vt[k], y[o], y[o + 1], y[o + 2], y[o + 3], y[o + 4], y[o + 5]);
-    else if (y[o + 6] === 3) pts.add(m.vt[k], NaN, NaN, y[o + 2], y[o + 3], NaN, NaN); // only the voltage
+  if (m.vn && !m.vfill) { waits = false; before.reset(); }
+  addPts(pts, m.vt, m.vy, m.vn);
+}
+function addPts(to: ViewPts, t: Float64Array, y: Float32Array, n: number) {
+  for (let k = 0, o = 0; k < n; k++, o += 7) {
+    if (!y[o + 6]) to.add(t[k], y[o], y[o + 1], y[o + 2], y[o + 3], y[o + 4], y[o + 5]);
+    else if (y[o + 6] === 3) to.add(t[k], NaN, NaN, y[o + 2], y[o + 3], NaN, NaN); // only the voltage
   }
 }
-/** The columns the live plot draws: the chosen points, before the first of them the history. The statistics always
- *  come from the history, which holds every sample. The result is used again two calls later. */
-const spare: (Window | undefined)[] = [undefined, undefined], rawCols: Cols[][] = [[], []]; let turn = 0;
-/** The columns before the points go over them, in arrays that are used again. */
-const before3 = (i: number, c: Cols): Cols => { const q = rawCols[turn][i]; if (q?.mn.length !== c.mn.length) return (rawCols[turn][i] = copyCols(c)); q.mn.set(c.mn); q.mx.set(c.mx); return q; };
+/** The columns the live plot draws. A rate under 400 kSPS with Mean or Off draws the samples of that rate and nothing else
+ *  (owner 12-29: no peak higher than its highest sample, the same at every zoom). Min/max and 400 kSPS draw the raw
+ *  extremes: the history, and the finer points over it. The statistics always come from the history, which holds every
+ *  sample. The result is used again two calls later. */
+const spare: (Window | undefined)[] = [undefined, undefined]; let turn = 0;
 export function plotCols(t0: number, t1: number, n: number, still = false, stats = true): Window {
-  const e = envelope(t1 - t0, n, liveRate.peek(), liveAvg.peek(), histStep(t0 * SPS));
-  const w = movedCols(t0, t1, n, spare[turn ^= 1], stats), d = drawn(t1 - t0, n, e.rate, e.avg);
+  const rate0 = liveRate.peek(), avg0 = liveAvg.peek(), picked = ofRate(rate0, avg0);
+  shownSpan = t1 - t0;
+  const w = movedCols(t0, t1, n, spare[turn ^= 1], stats), d = drawn(t1 - t0, n, rate0, avg0);
   // A view that stands still is read by itself (zoomIn): the points that follow the stream stay as they are for it.
   const own = still && d.raw;
-  if (!own && (d.rate !== now.rate || d.avg !== now.avg || d.keep > now.keep)) { now = d; openView(); }
-  spare[turn] = w; w.before = undefined;
+  if (!own && (d.rate !== now.rate || d.avg !== now.avg || d.keep > now.keep || (back > 0 && t1 - t0 + 1 > back && !still))) { now = d; openView(); }
+  spare[turn] = w;
+  const a = t0 * SPS, step = put(w, t0, t1, n, own, still, picked);
+  zoomIn(t0, t1, n, w, still, d, step);
+  return w;
+}
+/** The points over the history's columns, or in their place. Returns the samples between the points drawn at t0. */
+function put(w: Window, t0: number, t1: number, n: number, own: boolean, still: boolean, picked: boolean, beside = false): number {
   const src = view?.src ?? null, p = !view ? null : src !== null ? (own ? null : means[src + 1]) : waits ? before : pts;
   const a = t0 * SPS, rate = src !== null ? now.rate : waits ? beforeRate : ptsRate, step = p ? p.step(a, SPS / rate) : Infinity;
-  // Where means are drawn, the raw columns are kept: peaks are read there. `e.rows`: current and power stay those.
-  const mean = !d.raw && d.avg !== Avg.MinMax, same = mean && e.rows && !still;
-  const raw = mean ? { amps: same ? w.amps : before3(0, w.amps), volts: before3(1, w.volts), watts: same ? w.watts : before3(2, w.watts) } : undefined;
+  if (picked) for (const c of [w.amps, w.volts, w.watts]) { c.mn.fill(NaN); c.mx.fill(NaN); }
+  // Where the core has no points of the rate, or not yet: the 10 kSPS means the history holds, never nothing.
+  if (picked && src === null) means[0].draw(t0, t1, n, w.amps, w.volts, w.watts, false, SPS / BASE_RATE, w.gaps, beside);
   // Points that follow the stream are gone sooner than the history: then that is finer.
-  if (p && (src !== null || !still || step < histStep(a))) p.draw(t0, t1, n, e.rows ? null : w.amps, w.volts, e.rows ? null : w.watts, waits, now.raw ? 0 : SPS / rate, w.gaps);
-  zoomIn(t0, t1, n, w, still, d, src !== null ? step : Math.min(step, histStep(a)));
-  if (raw && e.rows && !same) for (const k of ['amps', 'watts'] as const) { w[k].mn.set(raw[k].mn); w[k].mx.set(raw[k].mx); raw[k] = w[k]; }
-  w.raw = raw;
+  if (p && (picked || src !== null || !still || step < histStep(a))) p.draw(t0, t1, n, w.amps, w.volts, w.watts, waits, now.raw ? 0 : SPS / rate, w.gaps, beside);
+  return src !== null || picked ? step : Math.min(step, histStep(a));
+}
+/** The lowest and highest the plot draws of t0 to t1: what the strip, the scale, the peaks and the references read. */
+export function shownCols(t0: number, t1: number, n: number, least = 8): Window {
+  const w = windowCols(t0, t1, n, undefined, false, least);
+  if (ofRate(liveRate.peek(), liveAvg.peek())) put(w, t0, t1, n, false, false, true, true);
   return w;
 }
 
@@ -289,6 +316,7 @@ function zoomIn(t0: number, t1: number, n: number, w: Window, still: boolean, d:
     if (q) read(q, false);
     if (store.isGone(v) && step > SPS / d.rate) gone = step;
   } else if (z.layer && z.layer.bins.from > t0) gone = histStep(a);
+  if (!isFinite(gone)) gone = histStep(a);
   if (coarse.peek() !== gone) coarse.value = gone;
   const q = pointer === null || !d.raw ? null : store.around(linkId, pointer, nowS());
   if (q) read(q, true);
@@ -351,7 +379,7 @@ const RN = ['LOW', 'MID', 'HIGH'];
 
 /** Seconds kept by "Keep last", and the longest part one dock tab reads. */
 export const RAW_KEEP = 30;
-let tot: Float64Array = new Float64Array(16), cnt: Float64Array = new Float64Array(10), linkId = -1;
+let tot: Float64Array = new Float64Array(16), cnt: Float64Array = new Float64Array(11), linkId = -1;
 let bytesIn = 0, frames = 0, rateT = performance.now();
 
 let drawing = false;
@@ -372,7 +400,7 @@ export async function start(target?: string, again = false, wait?: number): Prom
       if (rec.peek()) void stopRecording();
       first = -Infinity; base = NaN; viewT = 0; bestNow = bestLast = -Infinity; liveClock.reset();
       liveOwn.length = 0; liveRelays.length = 0; ring.count = 0; ring.head = 0; since.clear(Date.now()); roll.forget(); for (const L of levels) L.reset(); for (const p of means) p.reset(); rawFrom = 0; rawKept = null;
-      tot.fill(0); cnt.fill(0); prevRange = -1; events.value = []; lossLine = null; lossLog = new LossLog(); (globalThis as { __paLoss?: unknown }).__paLoss = lossLog.all; /* read by the page tests */ totalsSince.value = Date.now();
+      tot.fill(0); cnt.fill(0); prevRange = -1; events.value = []; lossLine = null; lossLog = new LossLog(); (globalThis as { __paLoss?: unknown }).__paLoss = lossLog.all; /* read by the page tests */ clearCounts();
     }
     linkError.value = null;
     link.value = l; readAt = 0; store.clear(); openView();
@@ -432,7 +460,7 @@ sinks.rows = m => {
       bytesIn += m.bytes;
       if (!hadData) { hadData = true; if (linkLost.peek()) { linkLost.value = null; showToast('Connected again.', 2500, { kind: 'ok' }); } }
     }
-    tot = m.tot; if (tot[9] < counted) wattsTop = NaN; counted = tot[9]; cnt = m.cnt; uncorrected.value = m.unc;
+    tot = m.tot; if (tot[9] < seen) clearCounts(); seen = tot[9]; cnt = m.cnt; uncorrected.value = m.unc;
     rawFrom = m.rawFrom; rawKept = m.rawKept; losses(m); land(m.rows, m.n); points(m); if (m.own) addOwn(liveOwn, m.own); if (m.relays) addRelays(liveRelays, m.relays); if (m.edges) trigEdges(m.edges); if (m.timed) trigTimed(m.timed); void trigTick();
   }
   core({ k: 'back', rows: m.rows, vt: m.vt, vy: m.vy }, m.vt && m.vy ? [m.rows.buffer, m.vt.buffer, m.vy.buffer] : [m.rows.buffer]);
@@ -448,7 +476,7 @@ export const since = new Since();
 /** What is shown of it: read with every new reading, so average, lowest, highest and the figure change together. */
 export const sinceNow = signal({ v: since.get('v'), a: since.get('a'), p: since.get('p') });
 const readSince = () => { sinceNow.value = { v: since.get('v'), a: since.get('a'), p: since.get('p') }; };
-export function resetSince(k: SinceQ, what: 'avg' | 'mm') { since.reset(k, what, Date.now()); readSince(); }
+export function resetSince(k: SinceQ, what: SinceFig | 'all') { since.reset(k, what, Date.now()); readSince(); }
 /** Counts the readings. */
 export const readTick = signal(0);
 /** New rows into the history. */
@@ -502,12 +530,12 @@ function draw() {
   drawnAt = at;
   moveView();
   if (link.peek()) {
-    if (performance.now() - readAt >= 100) counters.value = { frames: cnt[0], bad: cnt[3], lost: cnt[4], resync: cnt[5], seqGap: cnt[6], valid: cnt[7], drop: cnt[8], blank: cnt[9] };
+    if (performance.now() - readAt >= 100) counters.value = { frames: cnt[0], bad: cnt[3], lost: cnt[4], away: cnt[10] ?? 0, resync: cnt[5], seqGap: cnt[6], valid: cnt[7], drop: cnt[8], blank: cnt[9] };
     // One reading every readAvg seconds, 30 a second on screen at most. Everything on screen changes with it, except the range: 10 a second.
     const every = Math.max(33, readAvg.peek() * 1000), isDue = at - readingAt >= every - 4 || !(shown.volts === shown.volts);
     if (isDue) {
       readingAt = at - readingAt < every * 2 ? readingAt + every : at;
-      shown = { ...figures(), coulombs: tot[5], joules: tot[6], gapPoints: tot[7], ampsMean: tot[0], wattsMean: tot[9] > 0 ? tot[8] : NaN, wattsMax: wattsTop, maxRange: topRange };
+      shown = { ...figures(), ...summed(), gapPoints: tot[7], ampsMean: tot[0], wattsMean: tot[9] > 0 ? tot[8] : NaN, wattsMax: wattsTop, maxAt: topAt, maxRange: topRange };
       readSince(); readTick.value++;
     }
     if (isDue || performance.now() - readAt >= 100) { readAt = performance.now(); const l = lastOk(true); readout.value = { ...shown, range: l < 0 ? -1 : ring.range[l] }; }
@@ -523,7 +551,7 @@ function draw() {
 }
 
 /** The big figures: the mean of every valid sample of the last `readAvg` seconds. */
-let readAt = 0, readingAt = 0, counted = 0, wattsTop = NaN, topRange = -1, shown = { volts: NaN, amps: NaN, watts: NaN, range: -1, fine: -1, coulombs: 0, joules: 0, gapPoints: 0, ampsMean: NaN, wattsMean: NaN, wattsMax: NaN, maxRange: -1 };
+let readAt = 0, readingAt = 0, seen = 0, wattsTop = NaN, topRange = -1, topAt = Date.now(), shown = { volts: NaN, amps: NaN, watts: NaN, range: -1, fine: -1, coulombs: 0, joules: 0, meanQ: 0, gapPoints: 0, ampsMean: NaN, wattsMean: NaN, wattsMax: NaN, maxAt: 0, maxRange: -1 };
 /** Finest range among the rows with a current in the `span` samples up to row `last`. */
 function finest(last: number, span: number) {
   let f = NONE;
@@ -569,8 +597,6 @@ export const bufferFill = () => ring.count / RING;
 
 export interface Window {
   amps: Cols; volts: Cols; watts: Cols; range: Int8Array; gaps: Uint8Array; /** state/lay.ts */ before?: [number, number];
-  /** The lowest and highest raw sample of each column, where a trace above shows means. The same columns where it does not. */
-  raw?: { amps: Cols; volts: Cols; watts: Cols };
   /** `dur`: seconds covered by valid samples and the unit's short pauses, so charge and energy never use time that
    *  holds no data. */
   /** Each [mean, min, max] over the raw samples behind the rows: means are sum(row mean * valid count) / sum(valid
@@ -579,7 +605,6 @@ export interface Window {
   stats: { a: [number, number, number]; v: [number, number, number]; p: [number, number, number]; dur: number; n: number; gaps: number; lost: number; skipped: number; unmeasured: number; q: number; e: number; /** Finest range a current in it was measured in, -1 none. */ fine: number };
 }
 
-const copyCols = (c: Cols): Cols => ({ mn: c.mn.slice(), mx: c.mx.slice() });
 const newCols = (n: number): Cols => ({ mn: new Float64Array(n).fill(NaN), mx: new Float64Array(n).fill(NaN), av: new Float64Array(n) });
 /** Samples in each column, for its mean. */
 let colN = new Float64Array(0);
@@ -799,4 +824,17 @@ export function liveMeans(t0: number, t1: number) {
 }
 
 export const setCounting = (on: boolean) => core({ k: 'count', on });
-export function resetTotals() { core({ k: 'reset' }); totalsSince.value = Date.now(); }
+
+/* ---------- resets: each figure by itself, the screen at once ---------- */
+const sums = () => ({ q: tot[5], e: tot[6] });
+const summed = () => counted(totalsAt.peek(), sums());
+const showNow = () => { shown = { ...shown, ...summed(), wattsMax: wattsTop, maxAt: topAt, maxRange: topRange }; readout.value = { ...shown, range: readout.peek().range }; };
+/** Totals: one figure or all. The engine's sums go on. */
+export function resetTotal1(k: TotalQ | 'all') { totalsAt.value = resetTotal(totalsAt.peek(), k, sums(), Date.now()); showNow(); }
+export const resetTotals = () => resetTotal1('all');
+/** The largest power. */
+export function resetTop() { wattsTop = NaN; topRange = -1; topAt = Date.now(); showNow(); }
+/** Statistics: one card or all, from here on. */
+export function resetStats(k: StatQ | 'all') { statsFrom.value = resetStat(statsFrom.peek(), k, nowS(), Date.now()); }
+/** Another unit, or the engine began again: everything from now. */
+function clearCounts() { const now = Date.now(); totalsAt.value = totalsFrom(now); statsFrom.value = statsFromStart(); wattsTop = NaN; topRange = -1; topAt = now; }

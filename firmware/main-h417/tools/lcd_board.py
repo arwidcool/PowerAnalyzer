@@ -20,8 +20,8 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-NOTES = "C:/Users/CIA/.claude/tools/ui-notes"
-PUP = "C:/Users/CIA/Documents/BetterSPICE/ui/node_modules"
+NOTES = os.path.expanduser("~/.claude/tools/ui-notes")
+PUP = os.path.expanduser("~/Documents/BetterSPICE/ui/node_modules")
 SCALE = 2
 
 PAGE = """<!doctype html><html><head><meta charset="utf-8"><title>{title}</title>

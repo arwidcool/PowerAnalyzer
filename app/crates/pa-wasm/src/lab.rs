@@ -38,6 +38,7 @@ pub struct Lab {
     /// Runs of the unit in the span: the time starts again with each.
     runs: u32,
     over: bool,
+    alone: Option<f64>,
     qi: f64,
     qv: f64,
     traces: Vec<Trace>,
@@ -57,7 +58,7 @@ impl Lab {
         Lab {
             dec: Decoder::new(), pair: Pairer::default(), pts: Vec::new(), seq: None, align: None, shift: 0,
             from: (lo - ahead) as i64, lo: lo as i64, hi: hi as i64, dt, next: None, first: i64::MAX, last: i64::MIN,
-            valid: 0, lost: 0, none: 0, pass: 1, runs: 0, over: false, qi: 0.0, qv: 0.0, traces: Vec::new(), b: Vec::new(), b_q: Vec::new(), b_at: 0,
+            valid: 0, lost: 0, none: 0, pass: 1, runs: 0, over: false, alone: None, qi: 0.0, qv: 0.0, traces: Vec::new(), b: Vec::new(), b_q: Vec::new(), b_at: 0,
             measure: None, spectrum: None,
         }
     }
@@ -90,6 +91,13 @@ impl Lab {
     #[wasm_bindgen(js_name = alignFirst)]
     pub fn align_first(&mut self, at: f64) {
         self.align = Some(at);
+    }
+
+    /// `Processor::set_alone`, for every pass.
+    #[wasm_bindgen(js_name = setAlone)]
+    pub fn set_alone(&mut self, on: bool, more: f64) {
+        self.alone = on.then_some(more);
+        self.pair.alone(self.alone);
     }
 
     /// Samples to add to the time of the bytes.
@@ -206,6 +214,7 @@ impl Lab {
             self.pass += 1;
             self.dec = Decoder::new();
             self.pair = Pairer::default();
+            self.pair.alone(self.alone);
             self.seq = None;
             self.next = None;
             self.over = false;

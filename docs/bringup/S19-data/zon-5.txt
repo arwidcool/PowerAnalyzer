@@ -1,5 +1,0 @@
-faults before: 0,"No fault"  04:54:36  PowerAnalyzer,SMU V1.0,A4E7546C50030078,0.1.0+7742c3f-dirty
-cal low 330000
-nA less the last 5 s, by s after the step:  0.2-0.5 0.5-1 1-2 2-3 3-5 5-8 8-12 12-18 18-25
-OUTPUT NOT ON, stopped: 0.078213,-0.000005092,-0.000000398
-fault 0,"No fault"  OUTP? 0  04:55:09

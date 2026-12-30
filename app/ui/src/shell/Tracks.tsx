@@ -3,12 +3,36 @@
 import { winOf } from '@/state/popout';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { tracks, setTrack, tracksOn, type TrackId } from '@/state/view';
-import { weights, minPx, rangeOn, rangeSize, tracksOpen, sizeOf, setSize, resetHeights, dragPair, clampMin, SIZES, MIN_PX_MIN, MIN_PX_MAX } from '@/state/trackh';
+import { weights, minPx, rangeOn, busOn, rangeSize, tracksOpen, sizeOf, setSize, resetHeights, dragPair, clampMin, SIZES, MIN_PX_MIN, MIN_PX_MAX } from '@/state/trackh';
+import { activeTab, tabs } from '@/state/capture';
+import { EXTRA_MAX, loadCap, loadOnly, setLoad } from '@/state/alone';
 import { numIn } from './format';
 
 const ROWS: { k: TrackId; name: string; c: string }[] = [
   { k: 'I', name: 'Current', c: 'var(--tr2)' }, { k: 'V', name: 'Voltage', c: 'var(--tr1)' }, { k: 'P', name: 'Power', c: 'var(--tr3)' },
 ];
+
+/** The current without the part of the capacitors on OUT+, and what is connected there. */
+function LoadRows() {
+  const on = loadOnly.value, tab = tabs.value.find(t => t.id === activeTab.value), no = !!tab && !tab.cap.source;
+  const [txt, setTxt] = useState(String(loadCap.value)), [bad, setBad] = useState(false);
+  useEffect(() => setTxt(String(loadCap.value)), [loadCap.value]);
+  const keep = () => { const v = txt.trim() ? numIn(txt, 'µF') : 0; if (!(v >= 0 && v <= EXTRA_MAX)) { setBad(true); return; } setBad(false); setLoad(on, v); };
+  return <>
+    <div class={`trow ${on && !no ? '' : 'off'}`}><i style="background:var(--tr2)"></i><span title={no ? 'This tab holds no raw samples.' : 'Current without the capacitors on OUT+.'}>Load only</span>
+      <span class="mut">LOW and MID</span>
+      <button class={`tog ${on && !no ? 'on' : ''}`} role="switch" aria-checked={on && !no} aria-label="Load only" disabled={no} title={no ? 'This tab holds no raw samples.' : undefined} onClick={() => setLoad(!on)}></button>
+    </div>
+    {on && !no && <div class="tmin"><span title="Capacitance you connected. 0: none.">Added capacitance</span>
+      <span class={`fld ${bad ? 'bad' : ''}`}><input value={txt} aria-label="Added capacitance" onInput={e => { setTxt((e.target as HTMLInputElement).value); setBad(false); }}
+        onBlur={keep} onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') setTxt(String(loadCap.value)); }} /><u>µF</u></span></div>}
+  </>;
+}
+/** Beside the button while it is on: the plot does not show what was measured. */
+function LoadTag() {
+  const tab = tabs.value.find(t => t.id === activeTab.value);
+  return loadOnly.value && (!tab || tab.cap.source) ? <span class="lg mut">Load only</span> : null;
+}
 
 /** The button on the plot's tool row, and the popover under it. */
 export function TracksBtn() {
@@ -32,6 +56,7 @@ export function TracksBtn() {
   };
   return (
     <>
+      <LoadTag />
       <button ref={btn} class={`dtool ${open ? 'on' : ''}`} aria-haspopup="dialog" aria-expanded={open} title="Track heights" onClick={() => (tracksOpen.value = !open)}>Tracks</button>
       {open && (
         <div class="apop" ref={box} role="dialog" aria-label="Tracks" style={`top:${pos.top}px;right:${pos.right}px;width:400px`}>
@@ -51,6 +76,11 @@ export function TracksBtn() {
               <div class="seg sm">{SIZES.map(s => <button key={s} class={s === rangeSize.value ? 'on' : ''} title={s === 'S' ? 'Small' : s === 'M' ? 'Medium' : 'Large'} onClick={() => (rangeSize.value = s)}>{s}</button>)}</div>
               <button class={`tog ${rangeOn.value ? 'on' : ''}`} role="switch" aria-checked={rangeOn.value} aria-label="Show Range" onClick={() => (rangeOn.value = !rangeOn.value)}></button>
             </div>
+            <div class={`trow ${busOn.value ? '' : 'off'}`}><i style="background:var(--accent)"></i><span>Logic</span>
+              <span class="mut">UART, I2C, SPI</span>
+              <button class={`tog ${busOn.value ? 'on' : ''}`} role="switch" aria-checked={busOn.value} aria-label="Show Logic" onClick={() => (busOn.value = !busOn.value)}></button>
+            </div>
+            <LoadRows />
             <div class="tmin"><span>Min height</span>
               <span style="display:flex;gap:8px;align-items:center"><button class="btn2 xs" onClick={resetHeights}>Reset</button>
                 <span class={`fld ${bad ? 'bad' : ''}`}><input value={txt} aria-label="Min height" onInput={e => { setTxt((e.target as HTMLInputElement).value); setBad(false); }}

@@ -1,3 +1,0 @@
-relay closed, band off, learning stopped; 5, 8, 15.2, 1 V, 20 s each, mean of 12 to 19.5 s; 20:08:55
-before learning: 5.0 V -100 nA | 8.0 V -76 nA | 15.2 V -162 nA | 1.0 V +33 nA | 
-after 25 s of learning at 5 V only, relay open: 5.0 V -56 nA | 8.0 V -59 nA | 15.2 V -141 nA | 1.0 V +65 nA | 

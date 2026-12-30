@@ -84,6 +84,7 @@ enum class Par : uint8_t {
     TrigWhen /* a pulse out: *TRG only, output on, output off, limit, sequence step, fault */, Logic, StartZero,
     AtLimit /* hold, fold, turn off */, LimitDelay,
     RangeParts /* old, new: the gate resistors fitted */,
+    Hide,                                      /* SENS:CURR:HIDE, us: its own command, no line in kPars */
 };
 extern const char kBusy[];                     /* set() answers this: the memory is still being written, ask again */
 const char *set(Par p, uint32_t v);
@@ -149,7 +150,7 @@ uint16_t    questionable();            /* STAT:QUES:COND: 1 voltage, 2 current, 
 
 namespace Scpi {
 
-enum class Wait : uint8_t { None, Opc, Wai, OutOn, MeasStart, Meas, Par /* set again until the memory is free */, Card /* net/CardOps */, Fact };
+enum class Wait : uint8_t { None, Opc, Wai, OutOn, MeasStart, Meas, Par /* set again until the memory is free */, Card /* net/CardOps */, Fact, Dig /* net/ScpiDig */ };
 
 struct Err {
     int16_t     code;
@@ -184,6 +185,7 @@ void     task(Session &s);
 void     taken(Session &s);       /* the answer out[0..outN) went out */
 uint8_t  stb(Session &s, bool mav);
 void     error(Session &s, int16_t code, const char *why = nullptr);
+void     answer(Session &s, const char *t);   /* one more value of the line's answer */
 void     dateOf(uint32_t days, uint32_t &y, uint32_t &m, uint32_t &d);   /* days since 1970 */
 
 }  // namespace Scpi

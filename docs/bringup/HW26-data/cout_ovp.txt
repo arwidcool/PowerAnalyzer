@@ -1,6 +1,0 @@
-## zero codes [(0, np.float64(1321.6953125)), (14, np.float64(1084.380859375))]
-G:\Other computers\Main PC\Sebbe Module\SMU\PowerAnalyzer\docs\bringup\HW26-data\cout.py:24: RuntimeWarning: Mean of empty slice.
-  cur = (i[n, 2].mean() - z0) * 2.5 / 65536 / 0.4
-C:\Python312\Lib\site-packages\numpy\_core\_methods.py:144: RuntimeWarning: invalid value encountered in scalar divide
-  ret = ret.dtype.type(ret / rcount)
-## faults   live   : ovp_trip    counts : ovp_trip=1 supply_drop=3 fonts=8 acq=1 hse_lost=1    log    : 1 entry    1  ovp_trip         error arg 1632  t 571s >  total 20.2 s

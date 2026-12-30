@@ -1,9 +1,0 @@
- 15.200 V: Keithley +0.439 +0.643 +0.594 mV | loop sense sense local reads 15.201853 V set 15.200 trim -1.666 kept -109 ppm max 1 V steps 1 falls 0 > | range 100.0
-  4.285 V: Keithley +0.128 +0.080 +0.189 mV | loop +0.926 mV, trim -0.952, steps 2 | range 10.0
- 15.000 V: Keithley +0.343 +0.293 +0.225 mV | loop -1.113 mV, trim -1.904, steps 3 | range 100.0
-  0.424 V: Keithley +0.158 +0.192 +0.205 mV | loop +0.441 mV, trim -0.238, steps 4 | range 1.0
-  5.000 V: Keithley +0.257 +0.249 +0.307 mV | loop +0.537 mV, trim -0.952, steps 5 | range 10.0
- 15.200 V: Keithley +0.304 +0.587 +0.332 mV | loop -0.978 mV, trim -1.666, steps 6 | range 100.0
-  1.000 V: Keithley +0.101 +0.046 +0.075 mV | loop +0.699 mV, trim -0.476, steps 7 | range 1.0
-  3.300 V: Keithley +0.139 +0.077 +0.025 mV | loop +0.118 mV, trim -0.714, steps 8 | range 10.0
-  5.000 V: Keithley +0.356 +0.349 +0.371 mV | loop +0.248 mV, trim -0.714, steps 9 | range 10.0

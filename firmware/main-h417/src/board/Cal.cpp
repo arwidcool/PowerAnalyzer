@@ -600,7 +600,7 @@ PA_COLD void azShow()
     if (s_azWhy) {
         Debug::printf("  auto-zero: %s\r\n", s_azWhy);
     } else {
-        Debug::printf("  auto-zero: low %ld nA  mid %ld nA%s  high %ld uA%s, all ranges %lu ms, settled %lu ms after start\r\n", (long)s_az[0], (long)s_az[1],
+        Debug::printf("  auto-zero: low %ld nA  mid %ld nA%s  high %ld uA%s, all %lu ms, settled %lu ms\r\n", (long)s_az[0], (long)s_az[1],
                       s_d.zl[1][kAzRef] ? "" : " (no reference)", (long)s_az[2], s_d.zl[2][kAzRef] ? "" : " (no reference)",
                       (unsigned long)s_azFirstMs, (unsigned long)s_azMs);
     }

@@ -43,7 +43,8 @@ public:
     static void     isetRaw(uint16_t code);
     static bool     parseMilli(const char *s, uint32_t &out);   /* "12.345" -> 12345, no float */
     static int32_t  outUv(uint32_t code);                      /* OUT+ a VSET code gives, calibrated; 0 under the offset */
-    static uint16_t codeUpMv(uint32_t mv);                     /* lowest code not under mv: every user setpoint */
+    static uint16_t codeUpUv(uint32_t uv);                     /* lowest code not under uv: every user setpoint, a battery */
+    static uint16_t codeUpMv(uint32_t mv) { return codeUpUv(mv * 1000u); }
     static uint16_t codeForMv(uint32_t mv, bool cal = true);   /* VSET code for an OUT+ in mV: the vout law, through Cal unless cal is false */
     static void     isetSetUa(uint32_t ua, bool cal = true, bool now = false);   /* S14: ISET for a limit in uA, through Cal unless cal is false; arms ISET */
     static uint16_t vsetCode();   /* last setpoint code that went out, without the shaping */

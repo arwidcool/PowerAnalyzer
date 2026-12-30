@@ -1,5 +1,5 @@
 // Recording info (mockup screen 51): what the recording's header and counters hold, and an editable note.
-// A row the header does not hold shows "-" (see the gaps list in docs/ARC-REC-REPORT.md).
+// A row the header does not hold shows "-" (see the gaps list in docs/history/app/ARC-REC-REPORT.md).
 import { samplesOf } from '../state/samplecount';
 import { useState } from 'preact/hooks';
 import { tabs } from '@/state/capture';
@@ -26,6 +26,8 @@ export function longSpan(s: number): string {
   return h ? `${h} h ${m} min ${r} s` : `${m} min ${r} s`;
 }
 export const rateText = (r: number) => (r >= 1000 ? `${+(r / 1000).toPrecision(4)} kSPS` : `${r} SPS`);
+/** A recording that holds its raw samples is at the unit's rate, whatever its rows are. */
+export const sampleRate = (c: { source: unknown; rate: number }) => (c.source || c.rate >= SPS ? SPS : c.rate);
 const mb = (b: number) => (b >= 1e9 ? `${(b / 1e9).toFixed(2)} GB` : `${(b / 1e6).toFixed(b < 1e7 ? 1 : 0)} MB`);
 
 export function RecInfo() {
@@ -40,7 +42,7 @@ export function RecInfo() {
   const rows: [string, string, string?][] = [
     ['Started', when(startedOf(h))],
     ['Length', longSpan(c.t1 - c.t0)],
-    ['Sample rate', c.means ? `${rateText(c.means.rate)}, mean, min and max, no raw samples` : rateText(c.rate >= SPS ? SPS : c.rate) + (c.rate < SPS ? ' (steps of mean, min, max)' : '')],
+    ['Sample rate', c.means ? `${rateText(c.means.rate)}, mean, min and max, no raw samples` : rateText(sampleRate(c)) + (!c.source && c.rate < SPS ? ' (steps of mean, min, max)' : '')],
     ['Samples', samplesOf(c)],
     ['Lost', isFinite(lost) ? String(lost) : '-', lost ? 'err' : 'ok'],
     ['Skipped', isFinite(skip) ? String(skip) : '-', skip ? 'warn' : 'ok'],

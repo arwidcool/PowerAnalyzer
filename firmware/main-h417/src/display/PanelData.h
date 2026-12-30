@@ -1,9 +1,10 @@
 #pragma once
 // PanelData - what the graph and the statistics pages keep. PORTABLE.
 // The graph's windows are the app's: 200 ms, 2 s, 20 s, 10 min. The first three are drawn from the 1 ms steps, a ring
-// each (CFG_UI_FINE_*, 18 bytes a point: lowest, highest, mean). Without steps, and for 10 min, from the readings:
+// each (CFG_UI_FINE_*, 18 bytes a point: mean, and the lowest and highest single reading in it). Without steps, and for 10 min, from the readings:
 // CFG_UI_TREND_N of 0.1 s, CFG_UI_TREND_MID_N of 0.2 s and CFG_UI_TREND_SLOW_N of 2.5 s, 24 bytes each.
-// Statistics: the same windows from the readings, the whole run from full sums.
+// Statistics: the same windows from the readings, the whole run from full sums. While the steps come, the lowest and highest of
+// a reading are of single samples too. Power has no samples of its own: single currents times the voltage of their ms.
 
 #include <stdint.h>
 

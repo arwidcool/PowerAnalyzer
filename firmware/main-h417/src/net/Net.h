@@ -97,7 +97,7 @@ void     holdSyn(uint16_t port);
 uint8_t  waiting();         /* SYNs kept that no slot is being freed for */
 
 struct Stats {
-    uint32_t rx, tx, rxBad, rto, fast, dropOoo, refused, resets;
+    uint32_t rx, tx, rxBad, rto, late, fast, dropOoo, refused, resets;   /* late: of rto, the ACK came after all */
 };
 const Stats &stats();
 

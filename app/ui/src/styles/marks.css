@@ -1,3 +1,5 @@
+/* The time pointed at in the logic lines. */
+.linesat { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px dashed var(--muted); pointer-events: none; }
 .logmark.mk { border-left-color: var(--text); }
 .logmark.mk .seltag { z-index: 2; background: var(--text); color: var(--scope-bg); padding: 0 7px; height: 20px; }
 .logmark.mk .seltag input.rn { width: 130px; }
@@ -8,4 +10,5 @@
 .ev.mk input.rn { width: 100%; min-width: 0; height: 18px; font: inherit; background: var(--field, var(--bg)); color: var(--text); border: 1px solid var(--accent); }
 .ev span { min-width: 0; overflow-wrap: anywhere; }
 /* the plot's tools go to a second row when the tabs leave no room */
-@media (max-width: 1300px) { .doctabs { height: auto; flex-wrap: wrap; } .doctabs > * { min-height: 38px; } .doctabs .tright { flex-wrap: wrap; justify-content: flex-end; } }
+/* Many tabs: a second row, never over the pane beside. */
+.doctabs { height: auto; min-height: 38px; flex-wrap: wrap; } .doctabs > * { min-height: 38px; } .doctabs .tright { flex-wrap: wrap; justify-content: flex-end; }

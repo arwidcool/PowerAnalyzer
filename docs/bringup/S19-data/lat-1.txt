@@ -1,2 +1,0 @@
-socket: 2000 queries, wrong 0, median 0.84 ms, 99 % 2.02, worst 5.80
-HiSLIP: 2000 queries, wrong 0, median 1.10 ms, 99 % 2.01, worst 4.04

@@ -3,7 +3,7 @@
 // real PAS1 layout and the real code scale (pa-dsp convert.rs nominal chain), ranges switch at 400 uA and 40 mA
 // like the unit. With a battery and a sequence
 // that really run. It has the commands of the firmware, its words and its refusals, and no more. ?fw=old answers like the first
-// firmware: -113 to the new commands. ?fw=full adds what no firmware has yet. ?driver=2: another page drives, this one may only ask. ?driver=raw: another client
+// firmware: -113 to the new commands. ?fw=full adds what no firmware has yet. ?nowire: nothing on the logic port. ?driver=2: another page drives, this one may only ask. ?driver=raw: another client
 // drives, settings still pass, as on port 5025. ?gaps: samples lost, skipped and not measured in turn.
 import type { Link } from './types';
 import { encodeFrame, F_CORR, F_ON } from './pas1.ts';
@@ -86,7 +86,7 @@ export function demoLink(q = typeof location !== 'undefined' ? location.search :
     if (!calI.end && calI.t0 >= 0 && calI.load && s > 3) calI.end = 3;
     if (!calI.end && s > 20) calI.end = 2;
     const st = calI.end || (calI.t0 < 0 ? 0 : 1), p = Math.min(100, s * 5);
-    return `${st},${p.toFixed(0)},${Math.max(0, Math.round((100 - p) * 3))},${p < 30 ? 0 : p < 95 ? 1 : 2},0.00000012,0.0000032,0.000067,${calI.load ? 0.00124 : 0},${up}`;
+    return `${st},${p.toFixed(0)},${Math.max(0, Math.round((100 - p) * 2))},${p < 30 ? 0 : p < 95 ? 1 : 2},0.00000012,0.0000032,0.000067,${calI.load ? 0.00124 : 0},${up}`;
   };
   const kept = () => (st.auto ? 0 : st.rang <= 0.0006 ? 0 : st.rang <= 0.06 ? 1 : 2);
   let rng = 0, overAt = -1e9;
@@ -117,7 +117,7 @@ export function demoLink(q = typeof location !== 'undefined' ? location.search :
   const cal = { state: 0, item: 'none', point: 0, micro: 0, unsaved: false, ready: 0 };
   const sq = { steps: [] as SeqStep[], rep: 1, on: false, step: 0, run: 1, t: 0, total: 0, from: 0, v: 0, a: 0 };
   let clipped = false, zeroTill = 0;
-  const logic = new DemoLogic((code, msg) => new ScpiError(code, msg));
+  const logic = new DemoLogic((code, msg) => new ScpiError(code, msg), /[?&]nowire\b/.test(q));
   if (fault) logic.reset();
 
   /** The set voltage with the battery or the sequence in charge. */
@@ -172,6 +172,9 @@ export function demoLink(q = typeof location !== 'undefined' ? location.search :
   // The reference of the zero with the output on, A. The output or another set voltage takes it away.
   let ref = 0, refSet = NaN, meanI = 0;
   let lastOut = NaN, hideTill = -1, lost = 0, cc = false;
+  /** Mean volts and amps of the last 4 frames, 10 ms: what MEASure answers. */
+  const last: [number, number][] = [];
+  const meas = (): [number, number] => { const n = last.length || 1; return [last.reduce((s, x) => s + x[0], 0) / n, last.reduce((s, x) => s + x[1], 0) / n]; };
   const tick = () => {
     // ?late: from 12 s on the data comes 0.3 s late, for 1 s in every 12 s, as over a network that stalls.
     const up = (performance.now() - t0) / 1000, due = Math.floor((up - (late && up >= 12 && up % 12 < 1 ? 0.3 : 0)) * 400_000);
@@ -180,7 +183,7 @@ export function demoLink(q = typeof location !== 'undefined' ? location.search :
       const g = gaps ? (n / 400_000) % 4 : 0;
       if (g >= 1 && g < 1.015) { n += N / 2; lost += N; gone[Math.floor(n / 1_600_000) % 4] += N / 2048; continue; }
       const state = g >= 2 && g < 2.015 ? 0x10 : g >= 3 && g < 3.015 ? 0x20 : 0;
-      let first = n, sum = 0, peak = 0, clip = false;
+      let first = n, sum = 0, sumV = 0, peak = 0, clip = false;
       let on = st.outp, draw = 0;
       const set = setNow(), lim = limNow(), bat = batt.state === 1 || batt.state === 2;
       const out = on ? set : 0;
@@ -207,6 +210,7 @@ export function demoLink(q = typeof location !== 'undefined' ? location.search :
         rng = Math.max(kept(), amps < st.low ? 0 : amps < st.mid ? 1 : 2);
         if (!st.auto && rng > kept()) overAt = performance.now();
         const vo = on ? v + 38e-6 * gauss() : 0.0004;
+        sumV += vo;
         if (board) {
           if (!k) draw = DRAW_A_PER_V * vo;
           codes[k] = vCode(vo - V_ADD_UV * 1e-6);
@@ -220,6 +224,7 @@ export function demoLink(q = typeof location !== 'undefined' ? location.search :
       if (clip) { if (!cc) lims.n++; lims.s += dt; }
       cc = clip;
       const mean = sum / (N / 2); meanI += (mean - meanI) * 0.01;
+      last.push([sumV / (N / 2), mean]); if (last.length > 4) last.shift();
       if (bat) batt.drop = Math.max(batt.drop, peak * batt.res);
       battTick(mean, dt);
       seqTick(peak, dt);
@@ -248,6 +253,11 @@ export function demoLink(q = typeof location !== 'undefined' ? location.search :
     if (key.startsWith('DIG:')) return logic.query(key, args);
     if (args && !/^(MMEM:CAT|VOLT|CURR)/.test(key)) throw err(-108);
     switch (key) {
+      // As the unit writes them (src/net/Scpi.cpp putMeas): volts, amps, watts.
+      case 'MEAS:VOLT': return meas()[0].toFixed(6);
+      case 'MEAS:CURR': return meas()[1].toFixed(9);
+      case 'MEAS:POW': return (meas()[0] * meas()[1]).toFixed(9);
+      case 'MEAS': case 'READ': { const [v, i] = meas(); return `${v.toFixed(6)},${i.toFixed(9)},${(v * i).toFixed(9)}`; }
       case '*IDN': return 'PowerAnalyzer,Demo,0,0';
       case '*OPC': return '1';
       case '*STB': return '0';

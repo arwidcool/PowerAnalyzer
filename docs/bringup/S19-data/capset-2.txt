@@ -1,6 +1,0 @@
-zshow-3: step up now -86..-410 at 2 s (2 s branch moved ~2.2x the estimate), down to 8/5/3 V +50..+80 late (30 s too big). 2 s up 1000->850, 6 s up 120->60, 30 s down 1200->600
-cal cap 8 850 cap 8 = 850 >
-cal cap 10 60 cap 10 = 60 >
-cal cap 15 600 cap 15 = 600 >
-cal cap on cap on crc B12347BD >
-cal save > saved #46 vt saved #38 at saved #37 lt saved #29 cap saved #13 zf saved #14

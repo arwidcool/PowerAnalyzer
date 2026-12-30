@@ -32,6 +32,8 @@ async function shot(name, sels, { pad = 0, h } = {}) {
 }
 const close = () => ev(() => { const m = __m; m.ui.dialog.value = null; m.ui.openMenu.value = null; m.view.settingsPage.value = null; });
 const away = () => page.mouse.move(2, 2);
+// whole pulses only: waits until none is cut at the edge of the plot
+const uncut = () => page.waitForFunction(() => { const t = document.querySelector('.side')?.textContent ?? ''; return !/Cut/.test(t) && /Pulse 1/.test(t); }, { timeout: 30000, polling: 50 }).catch(() => console.log('pulses: still cut'));
 
 // ---- the commands of the running app
 {
@@ -40,12 +42,12 @@ const away = () => page.mouse.move(2, 2);
 }
 await S.outputOn(page); await sleep(12000); await away();
 await ev(() => { __m.view.win.value = 2; });
-await S.side(page, 'Pulses'); await S.dock(page, 'Logic'); await sleep(2500);
+await S.side(page, 'Pulses'); await S.dock(page, 'Logic'); await S.tap(page, 'Decode', '.dock'); await sleep(300); await S.tap(page, 'Read UART', '.dock'); await sleep(6000);
 await shot('tour'); await shot('cover'); await shot('first');
 await shot('ibar', '.ibar'); await shot('plot', '.canvas');
-await shot('left-output', '.lib .sset:nth-of-type(1)'); await shot('left-stats', '.lib .sset:last-of-type'); await shot('right-pulses', '.side .sset:nth-of-type(1)', { h: 512 });
+await shot('left-output', '.lib .sset:nth-of-type(1)'); await shot('left-stats', '.lib .sset:last-of-type'); await uncut(); await shot('right-pulses', '.side .sset:nth-of-type(1)', { h: 512 });
 await shot('logic', '.dock');
-await S.side(page, 'Battery'); await sleep(600); await shot('right-battery', '.side .sset:nth-of-type(1)', { h: 494 }); await shot('battcard', '.side .sset:nth-of-type(1)', { h: 494 });
+await S.side(page, 'Battery'); await sleep(600); await uncut(); await shot('right-battery', '.side .sset:nth-of-type(1)', { h: 494 }); await uncut(); await shot('battcard', '.side .sset:nth-of-type(1)', { h: 494 });
 await S.side(page, 'Pulses');
 await ev(() => { __m.view.win.value = 20; __m.view.logI.value = true; }); await sleep(3500); await shot('sleeplog', '.canvas');
 await ev(() => { __m.view.win.value = 2; __m.view.logI.value = false; });
@@ -78,7 +80,7 @@ await S.record(page, 4); await S.side(page, 'Record'); await sleep(800); await s
 await run(page, 'file.export'); await sleep(700); await shot('export', '.dlg'); await shot('export-ref', '.dlg'); await close();
 await run(page, 'rec.info'); await sleep(600); await shot('recinfo', '.arc-pop'); await page.keyboard.press('Escape'); await sleep(300);
 await S.live(page); await ev(async () => { await __m.unit.sendAll(['VOLT 3.0']); }); await sleep(6000); await S.record(page, 4);
-await S.side(page, 'Recordings'); await ev(() => __m.dock.setPaneSize('side', 420)); await sleep(500); await shot('right-recs', '.side .sset:last-of-type'); await ev(() => __m.dock.setPaneSize('side', null)); await sleep(300); await S.tap(page, 'Overlay', '.side'); await sleep(1200); await shot('compare', '.canvas');
+await S.side(page, 'Recordings'); await ev(() => __m.dock.setPaneSize('side', 560)); await sleep(4000); await shot('right-recs', '.side .sset:last-of-type'); await ev(() => __m.dock.setPaneSize('side', null)); await sleep(300); await S.tap(page, 'Overlay', '.side'); await sleep(1200); await shot('compare', '.canvas');
 await S.live(page); await ev(async () => { await __m.unit.sendAll(['VOLT 3.3']); }); await sleep(300);
 // sequence, sweep, start-ups
 await run(page, 'cap.sequence'); await sleep(900); await shot('sequence', '.canvas');
@@ -117,6 +119,14 @@ if (want('guide-f1')) {
 }
 // the Sleep current layout
 if (want('layout-sleep')) { await ev(() => __m.arr.pickLayout('Sleep current')); await sleep(24000); await away(); await shot('layout-sleep'); await ev(() => __m.arr.pickLayout('')); }
+// the Send view: two lines over UART and one saved command
+if (want('logic-send') || want('logic-port')) {
+  await S.dock(page, 'Logic'); await ev(() => __m.dock.setPaneSize('dock', 380)); await page.setViewport({ width: 1800, height: 940, deviceScaleFactor: K }); await sleep(800);
+  await ev(() => [...document.querySelectorAll('.dock button')].find(b => b.textContent.trim() === 'Send').click()); await sleep(800);
+  for (const t of ['AT', 'AT+GMR']) { await page.click('.lgtxt', { count: 3 }); await page.type('.lgtxt', t); await page.keyboard.press('Enter'); await sleep(900); }
+  await page.type('[aria-label="Command name"]', 'Version'); await page.keyboard.press('Enter'); await sleep(600); await away(); await shot('logic-send', '.dock');
+  await S.tap(page, 'Show pins', '.dock'); await sleep(500); await away(); await shot('logic-port', '.lgport', { pad: 3 });
+}
 await browser.close();
 // the two update dialogs, as the page on the unit shows them: a second dev server in device mode (PA_DEVICE_URL, `npx vite --mode
 // device`), the unit's answers and GitHub's made here. PA_FW_FILE = a .pafw of tools/fw_file.py.
@@ -125,10 +135,10 @@ if (DEV && (want('update-fw') || want('update-app'))) {
   const p = await open({ w: 1500, h: 940, k: K, url: DEV });
   const H = '0'.repeat(64), item = version => ({ version, bytes: 1, sha256: H }), cors = { 'access-control-allow-origin': '*' };
   const answer = {
-    '/api/fw': { ok: true, stage: 'idle', what: 'main', pct: 0, err: '', fw: '0.1.34', panel: '0.2.8', loader: 8, back: '0.1.33', hold: '', flash: 960 },
-    '/PA.VER': { app: 'PowerAnalyzer', version: '0.1.54', files: [] },
-    'latest.json': { tag_name: 'v0.1.55', body: '' },
-    'RELEASE.VER': { app: 'PowerAnalyzerRelease', format: 1, version: '0.1.55', page: item('0.1.55'), firmware: { ...item('0.1.35'), board: 'SMU-MAIN-V1', file: 'FW.PAF', main: item('0.1.35'), panel: item('0.2.9') } },
+    '/api/fw': { ok: true, stage: 'idle', what: 'main', pct: 0, err: '', fw: '0.1.79', panel: '0.2.11', loader: 8, back: '0.1.78', hold: '', flash: 960 },
+    '/PA.VER': { app: 'PowerAnalyzer', version: '0.1.74', files: [] },
+    'latest.json': { tag_name: 'v0.1.80', body: '' },
+    'RELEASE.VER': { app: 'PowerAnalyzerRelease', format: 1, version: '0.1.80', page: item('0.1.80'), firmware: { ...item('0.1.80'), board: 'SMU-MAIN-V1', file: 'FW.PAF', main: item('0.1.80'), panel: item('0.2.12') } },
   };
   await p.page.setRequestInterception(true);
   p.page.on('request', q => {
@@ -145,13 +155,13 @@ if (DEV && (want('update-fw') || want('update-app'))) {
 }
 // a fault
 if (want('faultbar')) {
-  const p = await open({ w: 1500, h: 940, k: K, query: 'demo&e2e&fault=ovp' });
+  const p = await open({ w: 1500, h: 940, k: K, query: 'demo&e2e&fw=full&fault=ovp' });
   await p.ev(() => __m.unit.sendAll(['CURR:RANG:MID 0.02'])); await sleep(5000);
   await p.page.screenshot({ path: path.join(imgDir, 'faultbar.png'), clip: { x: 0, y: 0, width: 1500, height: 520 } }); meta.faultbar = { w: 1500, h: 520 }; console.log('faultbar 1500 x 520'); await p.browser.close();
 }
 // a phone
 if (want('phone')) {
-  const p = await open({ w: 400, h: 860, k: K, query: 'demo&e2e' });
+  const p = await open({ w: 400, h: 860, k: K, query: 'demo&e2e&fw=full' });
   await S.outputOn(p.page); await sleep(6000);
   await p.page.screenshot({ path: path.join(imgDir, 'phone.png') }); meta.phone = { w: 400, h: 860 }; console.log('phone 400 x 860'); await p.browser.close();
 }

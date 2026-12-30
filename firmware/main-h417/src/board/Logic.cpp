@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "board/Acq.h"
+#include "board/DigIo.h"
 #include "pa_cold.h"
 #include "pa_irq.h"
 #include "system/Arduino_h417.h"
@@ -28,7 +29,7 @@ constexpr uint8_t kCh = CFG_DMA2_TRIG_CH;
 constexpr uint8_t kIo[8] = {PIN_IO0_CS, PIN_IO1_SCK, PIN_IO2_MISO, PIN_IO3_MOSI,
                             PIN_IO4_SDA, PIN_IO5_SCL, PIN_IO6_TX, PIN_IO7_RX};
 
-enum class Trig : uint8_t { Off, In, OutArmed };
+enum class Trig : uint8_t { Off, In, OutArmed, Pin /* a pulse on D0 to D7 */ };
 
 uint32_t s_ts[CFG_TRIG_RING];   /* DMA ring: TIM10 CH4 capture */
 uint32_t s_tab;                 /* end of the pulse: the DMA writes it into the compare register */
@@ -55,11 +56,13 @@ constexpr uint8_t kA = CFG_DMA2_LOGIC_CH, kB = CFG_DMA2_LOGIC2_CH;
 constexpr uint32_t kHt = 4u << ((kA - 1u) * 4u), kTe = 8u << ((kA - 1u) * 4u), kTeB = 8u << ((kB - 1u) * 4u);
 constexpr uint8_t kMissed = 1u, kDmaErr = 2u, kSlip = 3u;   /* the fault's arg */
 
-uint16_t s_rawA[kRaw] __attribute__((aligned(4)));   /* the DMA writes them: DTCM */
-uint16_t s_rawB[kRaw] __attribute__((aligned(4)));
-uint32_t s_lines[LogicTap::kWords] __attribute__((section(".itcmdata"), aligned(4)));
+uint16_t s_raw[2][kRaw] __attribute__((aligned(4)));   /* the DMA writes them: DTCM. One piece: board/DigIo has it while a bus is driven */
+#if defined(CH32H417)
+__attribute__((section(".v5fmsg"), aligned(4)))   /* shared SRAM, CPU only: 64 words each 512 us, and read once a frame */
+#endif
+uint32_t s_lines[LogicTap::kWords];
 
-LogicTap::Tap    s_tap = {s_rawA, s_rawB, s_lines, 0u, 0u, 0u, 0u, Bus::Off, false, false};
+LogicTap::Tap    s_tap = {s_raw[0], s_raw[1], s_lines, 0u, 0u, 0u, 0u, Bus::Off, false, false};
 volatile uint8_t s_broke;     /* the interrupt gave up: why */
 uint8_t          s_off;       /* looks in a row with the count off */
 bool             s_ready;     /* the channels wait for their first request */
@@ -97,9 +100,9 @@ void tapOn()
 {
     if (!s_ready) {
         if (s_tap.bus == Bus::I2c) {
-            Dma2::go(kB, s_rawB, kRaw);
+            Dma2::go(kB, s_raw[1], kRaw);
         }
-        Dma2::go(kA, s_rawA, kRaw);
+        Dma2::go(kA, s_raw[0], kRaw);
         s_ready = true;
     }
     Crit     c;
@@ -198,11 +201,17 @@ PA_COLD void chan4(uint16_t hi)   /* CHCTLR2 high byte is channel 4, the low byt
     TIM10->CHCTLR2 = (uint16_t)((TIM10->CHCTLR2 & 0x00FFu) | hi);
 }
 
+volatile uint32_t *s_pinBshr;   /* Trig::Pin: the port, and the word that ends the pulse. The DMA reads it */
+uint32_t      s_pinEnd;
+
 /* Capture and compare off, DMA stopped, PF7 an input, the connector side drives the line. */
 PA_COLD void off()
 {
     TIM10->DMAINTENR = (uint16_t)(TIM10->DMAINTENR & ~TIM_CC4DE);
     TIM10->CCER      = (uint16_t)(TIM10->CCER & ~TIM_CC4E);
+    if (s_mode == Trig::Pin) {
+        *s_pinBshr = s_pinEnd;   /* cut short: the level comes back all the same */
+    }
     if (s_mode != Trig::Off) {   /* else ch4 may be the USB-C receiver's */
         Dma2::stop(kCh);
         (void)UsbPd::lendDma(kCh, false);
@@ -305,7 +314,7 @@ PA_COLD void cmdLogic(uint8_t argc, char **argv)
 
 PA_COLD void status()
 {
-    static PA_COLD_DATA const char *const kMode[] = {"off", "in", "out armed"};
+    static PA_COLD_DATA const char *const kMode[] = {"off", "in", "out armed", "pin pulse"};
     Debug::printf("  trig %s %s  DIR %s  acq %s  TIM10 %lu\r\n", kMode[(uint8_t)s_mode],
                   s_mode == Trig::In ? (s_rise ? "rise" : "fall") : "", digitalRead(PIN_TRIG_DIR) ? "in" : "out",
                   Acq::running() ? "on" : "OFF", (unsigned long)TIM10->CNT_32);
@@ -401,7 +410,7 @@ PA_COLD Ladder::Status verify(char *detail, size_t n)
 {
     for (uint8_t i = 0; i < 8u; i++) {
         const uint8_t m = pinModeRead(kIo[i]);
-        if (m != INPUT && m != INPUT_PULLUP && m != INPUT_PULLDOWN) {
+        if (((DigIo::dir() | DigIo::used()) >> i & 1u) == 0u && m != INPUT && m != INPUT_PULLUP && m != INPUT_PULLDOWN) {
             Fmt::format(detail, n, "IO%u is not an input", (unsigned)i);
             return Ladder::FAIL;
         }
@@ -426,8 +435,18 @@ PA_COLD static void pulseEnd(bool gone)
     }
 }
 
+PA_COLD_SEC static void pinLook()   /* a pulse on D0 to D7: over, or its timebase is */
+{
+    if (Dma2::ch(kCh)->CNTR == 0u || !Acq::running()) {
+        off();
+    }
+}
+
 void task()   /* hot: every main-loop pass */
 {
+    if (DigIo::g_active) {
+        DigIo::task();
+    }
     if (s_tap.bus != Bus::Off) {
         tapTask();
     }
@@ -455,6 +474,8 @@ void task()   /* hot: every main-loop pass */
             s_ovf++;
             Fault::raise(FAULT_TRIG, (uint16_t)s_ovf, faultRuntimeSeverity(FAULT_TRIG));
         }
+    } else if (s_mode == Trig::Pin) {
+        pinLook();
     } else if (s_mode == Trig::OutArmed) {
         const bool gone = !Acq::running();
         if (gone || (int32_t)(TIM10->CNT_32 - s_tab) > 2) {
@@ -478,6 +499,8 @@ PA_COLD void enable(bool on)
 {
     if (!on) {
         listen(Bus::Off);
+        DigIo::off();
+        disarm();   /* nothing comes in any more: a trigger that says Armed would wait for ever */
     }
     s_logic = on;
     pinMode(PIN_OE_LL, OUTPUT);
@@ -485,6 +508,36 @@ PA_COLD void enable(bool on)
 }
 
 bool enabled() { return s_logic; }
+
+PA_COLD uint8_t  *buffer() { return reinterpret_cast<uint8_t *>(s_raw); }
+PA_COLD uint32_t *queue() { return s_lines; }
+
+/* The level changes at once. The one that ends it is written by the DMA when TIM10 reaches the count: 0 to 1 sample longer than asked. */
+PA_COLD const char *pinPulse(volatile uint32_t *bshr, uint32_t now, uint32_t after, uint32_t us)
+{
+    if (s_mode != Trig::Off && s_mode != Trig::Pin) {
+        return "trigger port in use";
+    }
+    if (!Acq::running()) {
+        return "acquisition off";   /* its timer is the timebase */
+    }
+    off();
+    if (!UsbPd::lendDma(kCh, true)) {
+        return "not with I2C listening on USB-C power";
+    }
+    s_pinBshr = bshr;
+    s_pinEnd  = after;
+    chan4(0u);   /* OC4M 000: a match without a pin */
+    Dma2::setup(kCh, CFG_DMAREQ_TIM10_CH4, bshr, true, false, 4u, DMA_Priority_High);
+    Dma2::go(kCh, &s_pinEnd, 1u);
+    s_mode = Trig::Pin;
+    const Crit c;
+    TIM10->CH4CVR_32 = TIM10->CNT_32 + usToCnt(us) + 1u;
+    TIM10->INTFR     = (uint16_t)~TIM_CC4IF;
+    TIM10->DMAINTENR = (uint16_t)(TIM10->DMAINTENR | TIM_CC4DE);
+    *bshr            = now;
+    return nullptr;
+}
 
 PA_COLD Bus listening() { return s_tap.bus; }
 
@@ -499,6 +552,10 @@ PA_COLD void listen(Bus b)
     }
     s_tap.bus = Bus::Off;
     s_broke   = 0u;
+    if (b != Bus::Off) {   /* the same DMA channels, and listened lines are inputs */
+        (void)DigIo::mode(DigIo::Bus::Off);
+        (void)DigIo::dir((uint8_t)(DigIo::dir() & ~LogicTap::mask(b)));
+    }
     if (b == Bus::I2c && !UsbPd::lendDma(kB, true)) {
         Debug::printf("  no I2C listening with the trigger on USB-C power\r\n");
         return;
@@ -605,7 +662,7 @@ uint32_t        pulses() { return s_n; }
 PA_COLD uint8_t pulsesKept() { return (uint8_t)(s_atN < CFG_TRIG_KEEP ? s_atN : CFG_TRIG_KEEP); }
 PA_COLD uint32_t pulseAt(uint8_t i) { return s_at[(s_atN - 1u - i) & (CFG_TRIG_KEEP - 1u)]; }
 PA_COLD uint32_t pulseRun() { return s_atRun; }
-PA_COLD uint8_t trigMode() { return (uint8_t)s_mode; }
+PA_COLD uint8_t trigMode() { return s_mode == Trig::Pin ? (uint8_t)Trig::Off : (uint8_t)s_mode; }
 
 PA_COLD_DATA const Console::Cmd cmds[] = {
     {"logic", "logic [on|off]: 8-channel port", cmdLogic},

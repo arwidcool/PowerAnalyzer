@@ -50,6 +50,7 @@ __attribute__((section(".dtcmkeep"))) uint32_t pa_flash_word;
 }
 namespace {
 
+uint32_t s_fill;   /* longest filling of a page, 5 ns, for 'fw' */
 uint32_t s_badAt, s_badSt, s_badIs, s_badWant;   /* the last page or sector that was not taken, for 'fw' */
 
 /* In ITCM, interrupts on. 20 us between two looks, so the register is not hammered. */
@@ -96,14 +97,25 @@ PA_HOT __attribute__((noinline)) bool flashOp(uint32_t addr, const uint32_t *pag
         FLASH->CTLR |= kFtpg;
         out();
         ok = ready(kBsy | kWrBsy);
+        /* A read of the flash between the first word and the last stops the core for good, and with interrupts on this core reads it by
+         * itself: it looks ahead into the flash code it goes back to. In a copy that code is in the cache; right after a start it is not,
+         * and 1 page in 35 stood still [V] 12-28. So all 64 words in one go, from fast memory, nothing in between. */
+        const uint32_t gie = Hal::irqDisable(), t = SysTick0->CNT;
         for (uint32_t i = 0; i < BOOT_PAGE_BYTES / 4u && ok; i++) {
             pa_flash_word = i;
             ((volatile uint32_t *)(kFlash + addr))[i] = page[i];
             out();
-            ok = ready(kWrBsy);
+            uint32_t n = 0u;
+            while ((FLASH->STATR & kWrBsy) != 0u && n < 2000u) {   /* fw-rules: allow(spin) under 1 us a word, see above */
+                n++;
+            }
+            ok = n < 2000u;
         }
         FLASH->CTLR |= kPgStrt;
         out();
+        const uint32_t d = SysTick0->CNT - t;
+        Hal::irqRestore(gie);
+        s_fill = d < 200000u && d > s_fill ? d : s_fill;   /* a wrap of the 1 ms count is left out */
     }
     ok      = ready(kBsy) && ok && (FLASH->STATR & kWrErr) == 0u;
     s_badSt = FLASH->STATR;
@@ -111,19 +123,6 @@ PA_HOT __attribute__((noinline)) bool flashOp(uint32_t addr, const uint32_t *pag
     out();
     pa_flash_op |= 0x80000000u;
     return ok;
-}
-
-/* Sums of what an operation in the spare flash must never touch: the first loader, the image record's sector, the firmware. */
-PA_COLD void sums(uint32_t (&v)[4])
-{
-    static PA_COLD_DATA const uint32_t kEnd[4] = {BOOT_REC_ADDR, BOOT_REC_ADDR + BOOT_SECTOR, BOOT_V5F_ADDR, BOOT_STATE_ADDR};
-    uint32_t a = 0u;
-    for (uint8_t k = 0; k < 4u; k++) {
-        v[k] = 0u;
-        for (; a < kEnd[k]; a += 4u) {
-            v[k] = v[k] * 31u + *(const volatile uint32_t *)(kFlash + a);
-        }
-    }
 }
 
 /* Only the areas of the staged update: never the first loader or the firmware that runs. */
@@ -201,7 +200,7 @@ PA_COLD const char *blocked()
     return WebUpdate::staging() ? "Web app update running." : nullptr;
 }
 
-/* The display core says it stays in RAM, or it does not run at all: its beat stands still. */
+/* The display core says it stays in RAM, or it does not run at all: its beat stands still, longer than any pass of a start takes. */
 PA_COLD bool still()
 {
     static uint32_t beat, atMs;
@@ -210,7 +209,11 @@ PA_COLD bool still()
         beat = b;
         atMs = now;
     }
-    return g_mailbox.disp.ram != 0u || (atMs != 0u && now - atMs > 1000u);
+    const SharedSdIo *const io = reinterpret_cast<const SharedSdIo *>((uintptr_t)g_mailbox.disp.sd_io);
+    if (io != nullptr && io->seq != io->ack && now - atMs <= 5000u) {
+        return false;   /* a card request of ours, for a page of the web app or a file: it may just now be starting on it */
+    }
+    return g_mailbox.disp.ram != 0u || (atMs != 0u && now - atMs > 5000u);
 }
 
 PA_COLD void clear()
@@ -322,24 +325,6 @@ PA_COLD void cmdFw(uint8_t argc, char **argv)
         no = FwUpdate::start((uint8_t)(argv[2][0] - '0'));
     } else if (argc >= 2u && strcmp(argv[1], "check") == 0) {
         no = FwUpdate::check();
-    } else if (argc >= 3u && strcmp(argv[1], "try") == 0) {   /* one spare sector erased and written: does anything else change? */
-        const uint32_t a = (uint32_t)strtoul(argv[2], nullptr, 16);
-        if (const char *w = blocked()) {
-            Debug::printf("  refused: %s\r\n", w);
-            return;
-        }
-        for (uint32_t i = 0; i < BOOT_PAGE_BYTES / 4u; i++) {
-            s_page[i] = a ^ (i * 0x01010101u);
-        }
-        uint32_t v[3][4];
-        sums(v[0]);
-        const bool e = mine(a) && erase(a);
-        sums(v[1]);
-        const bool p = argc < 4u && mine(a) && program(a, s_page);
-        sums(v[2]);
-        Debug::printf("  %05lX erased %u written %u, loader %08lX %08lX %08lX, record %08lX %08lX %08lX, V3F %u %u, V5F %u %u\r\n", (unsigned long)a, e, p, (unsigned long)v[0][0],
-                      (unsigned long)v[1][0], (unsigned long)v[2][0], (unsigned long)v[0][1], (unsigned long)v[1][1], (unsigned long)v[2][1], v[0][2] == v[1][2], v[1][2] == v[2][2],
-                      v[0][3] == v[1][3], v[1][3] == v[2][3]);
     } else if (argc >= 2u && strcmp(argv[1], "back") == 0) {
         no = FwUpdate::back();
     } else if (argc >= 2u) {
@@ -356,8 +341,8 @@ PA_COLD void cmdFw(uint8_t argc, char **argv)
     const uint32_t *const b = (const uint32_t *)(kFlash + BOOT_LDR2_ADDR);
     const bool            d = (*(volatile uint32_t *)FLASH_CFGR0_BASE & (1u << 28)) != 0u;
     const uint32_t        v = *(volatile uint32_t *)BOOT_NOTE_ADDR;
-    Debug::printf("  flash %u KB (DBMODE %u), first loader %lu, second %lu, note %08lX\r\n", d ? 960u : 480u, d ? 1u : 0u,
-                  (unsigned long)(f[1] == BOOT_LDR_MAGIC ? f[2] : 1u), (unsigned long)(d && b[1] == BOOT_LDR_MAGIC ? b[5] : 0u), (unsigned long)v);
+    Debug::printf("  flash %u KB (DBMODE %u), first loader %lu, second %lu, note %08lX, page filled in %lu ns\r\n", d ? 960u : 480u, d ? 1u : 0u,
+                  (unsigned long)(f[1] == BOOT_LDR_MAGIC ? f[2] : 1u), (unsigned long)(d && b[1] == BOOT_LDR_MAGIC ? b[5] : 0u), (unsigned long)v, (unsigned long)(s_fill * 5u));
     if (s_badAt != 0u) {
         Debug::printf("  not taken: %05lX, STATR %08lX, reads %08lX, wanted %08lX\r\n", (unsigned long)s_badAt, (unsigned long)s_badSt, (unsigned long)s_badIs,
                       (unsigned long)s_badWant);

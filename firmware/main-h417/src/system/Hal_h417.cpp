@@ -1,7 +1,7 @@
 /*
  * Hal_h417.cpp - Hal backend for the WCH noneos SDK on the CH32H417 V5F core (the main core, owner 2026-12-14).
  *
- * Same shape as the Water Meter's Hal_wch.cpp. The one system/ file that differs per board.
+ * Same shape as Hal_wch.cpp. The one system/ file that differs per board.
  */
 #if defined(CH32H417) && defined(Core_V5F)
 

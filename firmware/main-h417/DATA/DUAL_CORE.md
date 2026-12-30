@@ -534,12 +534,6 @@ src/
                                        (compiled into BOTH firmwares)
   main_v3f_slave.cpp                  V3F: boot, wake V5F, then obey commands
   main_v5f_master.cpp                 V5F: application logic, issues commands
-lib/
-  ArduinoCompat/                      shared Print/Stream base + GPIO/RCC pin
-                                       helpers backing the three libs below
-  HardwareSerial/                     Arduino-compatible UART - see ARDUINO_LIBS.md
-  Wire/                               Arduino-compatible I2C (master) - see ARDUINO_LIBS.md
-  SPI/                                Arduino-compatible SPI (master) - see ARDUINO_LIBS.md
 ref/                                  WCH vendor reference examples + a second
                                        copy of the peripheral driver source, for
                                        browsing only - never on the build path
@@ -549,9 +543,6 @@ ref/                                  WCH vendor reference examples + a second
 datasheets/
   CH32H417RM.md, CH32H417DS0.md       reference manual / datasheet
 ```
-
-See `ARDUINO_LIBS.md` for how to declare and use the `HardwareSerial`/
-`Wire`/`SPI` instances in your own application code.
 
 `build_src_filter` in `platformio.ini` makes sure the `*_V3F` environment
 never compiles `main_v5f_master.cpp` and vice versa, while
@@ -589,9 +580,9 @@ symbol name.
 
 ```powershell
 # from the project root
-C:\Users\CIA\.platformio\penv\Scripts\pio.exe run                      # builds BOTH envs (default_envs)
-C:\Users\CIA\.platformio\penv\Scripts\pio.exe run -e genericCH32H417QEU6_V3F
-C:\Users\CIA\.platformio\penv\Scripts\pio.exe run -e genericCH32H417QEU6_V5F
+~\.platformio\penv\Scripts\pio.exe run                      # builds BOTH envs (default_envs)
+~\.platformio\penv\Scripts\pio.exe run -e genericCH32H417QEU6_V3F
+~\.platformio\penv\Scripts\pio.exe run -e genericCH32H417QEU6_V5F
 ```
 
 Or, if PlatformIO's `pio` is on your `PATH` (VS Code's PlatformIO extension
@@ -626,8 +617,8 @@ programmed) will hang forever in V3F's `WakeV5FAndWaitForHandshake()` if the
 V5F image was never written.
 
 ```powershell
-C:\Users\CIA\.platformio\penv\Scripts\pio.exe run -e genericCH32H417QEU6_V3F --target upload
-C:\Users\CIA\.platformio\penv\Scripts\pio.exe run -e genericCH32H417QEU6_V5F --target upload
+~\.platformio\penv\Scripts\pio.exe run -e genericCH32H417QEU6_V3F --target upload
+~\.platformio\penv\Scripts\pio.exe run -e genericCH32H417QEU6_V5F --target upload
 ```
 
 In VS Code with the PlatformIO extension: select the **Default** multi-env
@@ -649,8 +640,8 @@ Open two serial monitors (one per USB-UART adapter wired to each pin) at
 115200-8-N-1, or use two terminals:
 
 ```powershell
-C:\Users\CIA\.platformio\penv\Scripts\pio.exe device monitor -e genericCH32H417QEU6_V3F --baud 115200
-C:\Users\CIA\.platformio\penv\Scripts\pio.exe device monitor -e genericCH32H417QEU6_V5F --baud 115200
+~\.platformio\penv\Scripts\pio.exe device monitor -e genericCH32H417QEU6_V3F --baud 115200
+~\.platformio\penv\Scripts\pio.exe device monitor -e genericCH32H417QEU6_V5F --baud 115200
 ```
 
 Expected V3F output:

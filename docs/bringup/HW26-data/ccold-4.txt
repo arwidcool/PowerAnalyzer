@@ -1,9 +1,0 @@
-   k1 1 refused: LDO off: 'en cos 1' first >
-fold fold on, trip over limit + 15 mA for 5 ms, + 500 mA for 1 ms, trips 0, reads 0, max gap 0 us >
-limit 100 mA, KP holds 8 V: Keithley 0.002 0.001 0.001 mA  KP 0.0 V no trip
-limit 100 mA, KP holds 5 V: Keithley 0.002 0.001 0.001 mA  KP 0.0 V no trip
-limit 50 mA, KP holds 8 V: Keithley 0.001 0.001 0.001 mA  KP 0.0 V no trip
-limit 50 mA, KP holds 5 V: Keithley 0.001 0.001 0.001 mA  KP 0.0 V no trip
-limit 20 mA, KP holds 8 V: Keithley 0.002 0.002 0.002 mA  KP 0.0 V no trip
-limit 20 mA, KP holds 5 V: Keithley 0.001 0.001 0.002 mA  KP 0.0 V no trip
-faults live : none counts : fonts=2 log : 0 entries >

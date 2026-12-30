@@ -32,6 +32,7 @@ constexpr uint32_t kLogicB = kF / 2u;   /* the logic lines, one byte a pair of s
 constexpr uint32_t kFrameB = CFG_ETH_STREAM_HDR + kF * 3u;
 static_assert(sizeof(Usb::Hdr) == CFG_ETH_STREAM_HDR, "header");
 static_assert(kF == StreamCorr::kCount, "StreamCorr means over one frame");
+static_assert(CFG_ETH_STREAM_TX >= CFG_SPILL_CHUNK, "the waiting line's spare chunk");
 static_assert(CFG_ETH_STREAM_TX >= 2u * (kFrameB + kLogicB) && (CFG_ETH_STREAM_TX & (CFG_ETH_STREAM_TX - 1u)) == 0u, "stream ring");
 static_assert(CFG_WEB_WS_TX >= 2u * (kFrameB + kLogicB + 4u) && (CFG_WEB_WS_TX & (CFG_WEB_WS_TX - 1u)) == 0u, "WebSocket stream ring");
 static_assert(CFG_ETH_FRESH_FRAMES + kF < kN, "freshness window");
@@ -58,12 +59,15 @@ uint8_t s_netStreamRx[64];
 /* Port 80 rings: CPU only (no DMA), in shared SRAM (ldscripts .v5fnet, DATA/MEMORY_MAP.md): DTCM has no 40 KB left */
 #if defined(CH32H417)
 #define PA_V5FNET __attribute__((section(".v5fnet"), aligned(4)))
+#define PA_V5FMSG __attribute__((section(".v5fmsg"), aligned(4)))
 #else
 #define PA_V5FNET __attribute__((aligned(4)))
+#define PA_V5FMSG __attribute__((aligned(4)))
 #endif
 uint8_t s_webRx[CFG_WEB_SLOTS][CFG_WEB_RX] PA_V5FNET;
 uint8_t s_webTx[CFG_WEB_SLOTS][CFG_WEB_TX] PA_V5FNET;
 uint8_t s_webWsTx[CFG_WEB_WS_TX] PA_V5FNET;
+char    s_webMsg[CFG_WEB_WS_SCPI][CFG_SCPI_LINE] PA_V5FMSG;
 
 Services::Source s_src;
 Services::Stats  s_st;
@@ -178,6 +182,9 @@ bool closeMsg(Services::Stream &st, Net::Slot slot)
     return true;
 }
 
+/* The waiting line's spare chunk: port 5026's own send ring while nobody is on it */
+PA_COLD uint8_t *spare() { return Net::peer(kStream) == 0u || Services::spareTest ? s_netStreamTx : nullptr; }
+
 /* The packed frame goes straight into the send ring. ok = false: it was longer than the room */
 struct PackOut {
     Net::Slot slot;
@@ -258,14 +265,18 @@ bool streamFrame(Services::Stream &st, Net::Slot slot)
         st.cur = from;
     }
     const uint32_t need = st.pack ? st.needB : kFrameB + st.linesB + wsB;
-    route(slot, need);
+    /* Behind: plain frames need room for two. A ring that takes a packed one but not those would keep the slow way until frames are lost: 1 in 110
+     * starts with a full PC, 15738 samples behind, 3436 B free [V] 12-29. Then the line at once */
+    const uint32_t behind = v.dma - st.cur;
+    const bool     late   = st.pack && behind >= CFG_ETH_BEHIND_FRAMES;
+    route(slot, late ? 2u * (kPlainB + st.linesB) : need);
     const bool    room = txRoom(slot, need) >= need;
     const int32_t left = (int32_t)(st.cur + kN - v.dma) - (int32_t)CFG_ETH_FRESH_FRAMES;
     if (left < 0) {   /* about to be overwritten: the oldest frames go, the rest is still good */
         const uint32_t n = ((uint32_t)-left + kF - 1u) & ~(kF - 1u);
         const Services::Why why = st.gapUs > CFG_ETH_LATE_US || (room && !st.full) ? Services::kLate : Net::shut(slot) ? Services::kWindow : Services::kNoAck;
         if (why == Services::kLate) {
-            s_st.late = {s_src.ms(), st.gapUs, v.dma - st.cur, v.done - st.cur, Net::space(slot)};
+            s_st.late = {s_src.ms(), st.gapUs, v.dma - st.cur, v.done - st.cur, Net::space(slot)}; Net::sendState(slot, s_st.at);
         }
         if (why == Services::kNoAck) {
             uint32_t ack, any;
@@ -273,6 +284,7 @@ bool streamFrame(Services::Stream &st, Net::Slot slot)
             s_st.ackMs = ack > s_st.ackMs ? ack : s_st.ackMs;
             s_st.anyMs = any > s_st.anyMs ? any : s_st.anyMs;
             Net::sendState(slot, s_st.at);
+            Spill::lost(s_sp);
         }
         lose(st, n, why);
         st.cur += n;
@@ -296,8 +308,12 @@ bool streamFrame(Services::Stream &st, Net::Slot slot)
         return false;
     }
     /* Behind with room for two: it is us, not the PC (its ring would be full). By what is measured, that is what overwrites: read are they at
-     * the start of a pass, sent at its end 3 to 4 ms later [V] 12-28. Plain, a copy instead of the packing */
-    const bool plain = st.pack && v.dma - st.cur >= CFG_ETH_BEHIND_FRAMES && txRoom(slot, 0u) >= 2u * (kPlainB + st.linesB);
+     * the start of a pass, sent at its end 3 to 4 ms later [V] 12-28. Plain, a copy instead of the packing. Into the waiting line only while
+     * little waits there: plain is 3 times as long, its RAM then holds less than the card's longest pause. Not at all lost 4 to 5 frames in
+     * every start from 10 V up [V] 12-29 */
+    const uint32_t plainB = kPlainB + st.linesB;
+    const bool plain = late &&
+                       (s_sp ? (Spill::brief() || behind >= CFG_ETH_LAST_FRAMES) && txRoom(slot, plainB) >= plainB : txRoom(slot, 0u) >= 2u * plainB);
     const uint32_t i = st.cur & kMask, seq = st.seq, gap = st.lostGap, msgUs = st.msgUs;   /* frames never wrap the ring (Usb.cpp checks it) */
     const uint8_t inMsg = st.inMsg;
     txOpen();
@@ -378,6 +394,9 @@ void streamTask()
         if (s_loan == (int8_t)kStream) {
             (void)Services::streamRing(kStream, s_netStreamTx, sizeof(s_netStreamTx));
         }
+        return;
+    }
+    if (!Services::spareTest && !Spill::spareBack()) {   /* its ring still holds samples of the page */
         return;
     }
     if (s_str.conn != Net::conn(kStream)) {
@@ -511,7 +530,7 @@ const uint8_t kServiceCount = (uint8_t)(sizeof(kServices) / sizeof(kServices[0])
 PA_COLD void begin(const Source &src)
 {
     s_src = src;
-    Spill::begin(src.spill, src.us);
+    Spill::begin(src.spill, src.us, spare);   /* nobody on port 5026 */
     Net::bind(kStream, CFG_ETH_PORT_STREAM, s_netStreamRx, sizeof(s_netStreamRx), s_netStreamTx, sizeof(s_netStreamTx));
     for (uint8_t i = 1u; i < kWeb0; i++) {
         const uint16_t port = (uint16_t)(i == kConsole ? CFG_ETH_PORT_CONSOLE : i < kHislip0 ? CFG_ETH_PORT_SCPI : CFG_ETH_PORT_HISLIP);
@@ -522,7 +541,7 @@ PA_COLD void begin(const Source &src)
     }
     Net::holdSyn(CFG_WEB_PORT);
     Hislip::begin(kHislip0, src.ms);
-    Http::begin(kWeb0, s_webTx[0], s_webWsTx, src.ms);
+    Http::begin(kWeb0, s_webTx[0], s_webWsTx, s_webMsg[0], src.ms);
 }
 
 uint32_t g_part[9];
@@ -547,6 +566,14 @@ void part(uint8_t k, uint32_t &t)
     t                  = now;
 }
 
+void pump()
+{
+    if (Net::open(kStream) && s_str.conn == Net::conn(kStream)) {
+        streamPump(s_str, kStream);
+    }
+    Http::pump();
+}
+
 void task()
 {
     uint32_t t = s_src.us();
@@ -566,6 +593,11 @@ void task()
     part(4u, t);
     Http::task();
     part(5u, t);
+}
+
+PA_COLD bool textAll(const uint8_t *p, uint32_t n)
+{
+    return !Net::open(kConsole) || (Net::space(kConsole) >= n && Net::write(kConsole, p, n) == n);
 }
 
 void text(const char *s, size_t n)
@@ -599,7 +631,7 @@ PA_COLD bool scpiPeer(uint32_t ip, bool &any)
     return hit;
 }
 
-bool streamRing(Net::Slot slot, uint8_t *tx, uint32_t txBytes)
+PA_COLD bool streamRing(Net::Slot slot, uint8_t *tx, uint32_t txBytes)
 {
     if (!Net::setTx(slot, tx, txBytes)) {
         return false;
@@ -612,7 +644,7 @@ bool streamRing(Net::Slot slot, uint8_t *tx, uint32_t txBytes)
 }
 
 #if !defined(CH32H417)
-bool packRaw;
+bool packRaw, spareTest;
 #endif
 PA_COLD void streamOpen(Stream &st, Net::Slot slot, bool ws, uint8_t *tx, uint32_t txBytes, uint8_t group, bool pack)
 {

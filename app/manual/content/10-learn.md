@@ -3,7 +3,7 @@
 
 **You will learn** to power the unit and to open the app over the network or USB.
 
-![photo-box](Photo: the unit, its supply, the cables and two wires on a desk.){w=124 pdf}
+![hw-need-full](The unit and what you need beside it.){w=174 pdf}
 
 ### What you need
 | Thing | What it must be |
@@ -17,26 +17,26 @@
 !caution The charger decides. | A charger without 20 V at 3 A cannot start the output. The unit reports *"USB-C power refused"*.
 
 ### Power
-![photo-power](Photo: the supply cable going into the unit.){w=110 pdf}
+![hw-usbc-full](The charger goes to the USB-C socket at the left side.){w=104 pdf}
 
 1. Connect the charger to the USB-C socket.
   => The POWER light pulses green slowly: ready.
 2. Press POWER.
-  => The light turns blue, then steady green. The display shows the start picture, then the home page.
-  !! The light is red | The input is outside 17 to 25.5 V. Check the supply.
+  => The light stays green. The display shows the start picture, then the home page.
+  !! The light is red | The input is under 17 V or over 26 V. Check the supply.
 
-![panel-home](The home page on the unit after a start: the output is off.){w=84}
+![panel-home](The home page on the unit, here with the output on.){w=84}
 
 The colours of the light are in <<unit#The POWER light>>.
 
 ### Network
-![photo-network](Photo: the network cable and the USB cable in their sockets.){w=110 pdf}
+![hw-net-full](Ethernet to the router, or USB-B to the computer.){w=132 pdf}
 
 1. Connect the cable to the network socket.
 2. On the unit, press SETUP, then SYSTEM, and open **Network**.
   => **Link** says **100 Mbit, full**, and **IP address** has the address your router gave.
 3. Type that address in a browser on the same network.
-  => The app opens. The left end of the status bar says **Link Web**.
+  => The app opens. The left end of the status bar says **Link Ethernet**.
   !! The browser finds nothing | Read the address on the unit: Setup, System, Network. Then see <<trouble#No connection>>.
 
 ![connect](Connect, in the app. The unit is in the list, or you type its address.){w=100}
@@ -104,7 +104,7 @@ With a USB cable and no network, the unit shows up as a network adapter. Open `h
 ### Read it
 1. Press **Statistics** in the left pane.
   => The mean current of everything since you connected, with lowest and highest.
-2. Choose {Edit > Reset totals} to start the figures again.
+2. Press **Reset all** under the figures to start them again. The arrow on a figure starts that one.
 3. Press [[Space]] to pause the plot. Turn the wheel over it to zoom in.
   => Zoomed in far enough you see every single sample, 2.5 µs apart. [[Space]] goes on.
 
@@ -268,19 +268,20 @@ A `.pacap` file opens again here with everything in it, also on another computer
 %show trigger
 1. Press **Trigger** at the top right.
   => The **Trigger** tab opens at the bottom.
-2. Under **Condition**, set **Source** to **I**, **Type** to **Edge** and **Edge** to **Rise**.
+2. Under **Condition**, set **Source** to **Current**, **Type** to **Edge** and **Edge** to **Rise**.
 3. Type `50 mA` as **Level**.
   => A line at 50 mA crosses the current track.
 
 ### Set the window and arm
-1. Under **Window**, set **Mode** to **Single**.
+1. Under **Capture**, set **Mode** to **Single**.
 2. Set **Length** to `40 ms` and **Before trigger** to `20 %`.
 3. Press **Arm**.
   => The trigger waits. At the next pulse a new tab opens with 8 ms before the trigger point and 32 ms after it.
 
-![trigdock](The Trigger tab set as in the steps.){w=140}
+![trigdock](The Trigger tab: the condition, the capture and the trigger terminal.)
 
 ![tt-shot](One capture: the pulse starts at the trigger point, with 8 ms before it.){w=140 pdf}
+
 
 ### Catch many
 1. Set **Mode** to **Normal** and press **Arm** again.
@@ -339,7 +340,7 @@ After a large step of the voltage the capacitor keeps creeping for some seconds.
 ### Samples, readings and points
 | Word | What it is | How many |
 |---|---|---|
-| ^^Sample^^ | One value of the converter | 400,000 a second for current, 200,000 for voltage |
+| ^^Sample^^ | One value of the converter. The app takes current samples in pairs | 800,000 a second for current, 200,000 for voltage |
 | ^^Reading^^ | The big number, a mean over its time | 1 to 100 a second |
 | ^^Point^^ | What the plot draws per column when zoomed out | As many as fit |
 

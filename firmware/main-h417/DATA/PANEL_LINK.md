@@ -94,13 +94,13 @@ of 8 events, `wr` counts up. Event u16: kind 15:13, id 12:8, value 7:0. Kinds: 1
 ## 8. Test without the panel
 
 Jumper PA2 to PA3. The H417 then receives its own HELLO frames (type 0x01, unknown to it, counted in `rx`): `panel`
-shows `rx` rising, `bad 0`, link `hello sent`. `panel loop` makes the H417 send three frames as if it were the panel:
-HELLO (v1, fw 1.0, RTC valid), key 3 down, encoder +2. Expect `link up`, `keys 2`, and `last 5/0/2` (the encoder).
-The same bytes by hand: HELLO `A5 05 81 01 01 00 01 35 94`; the H417's own HELLO is `A5 03 01 01 00 1D 1B`.
+shows `rx` rising, `bad 0`, link `hello sent`.
+The H417's own HELLO is `A5 03 01 01 00 1D 1B`, a panel's `A5 05 81 01 01 00 01 35 94`.
+
 
 ## 9. Protocol v2 (12-21)
 
-Frames: `PANEL-H417-BRIEF.md` section 3. THEME 0x09 (id, or 0xFF + fx + two colours + period: 10 bytes), LED_BRIGHT 0x0A,
+Frames: `reports/PANEL-H417-BRIEF.md` section 3. THEME 0x09 (id, or 0xFF + fx + two colours + period: 10 bytes), LED_BRIGHT 0x0A,
 BUZZER 0x0B, SOUND 0x0C, FAN 0x0D to the panel; STATUS 0x86 from it after every PONG.
 
 - Settings record: EEPROM 0x900 and 0x940, 16 B + 16 B header, own magic "PST1" (`CFG_PSET_*`). The user settings
@@ -127,10 +127,18 @@ BUZZER 0x0B, SOUND 0x0C, FAN 0x0D to the panel; STATUS 0x86 from it after every 
 
 While steps 3 to 5 run: no HELLO, no PING, link state 3 (updating), fault 50 never raised. A failure in them raises
 fault 55 `panel_update` (arg = step << 8 | status, 0xFF = no answer) and stays until an update goes through. The
-panel then waits in its loader: run `panel update` again. `panel update badcrc` sends a wrong CRC32 in START: the
-loader must refuse it at END (test).
+panel then waits in its loader: run `panel update` again.
 
 Open: `PANEL.BIN` has no check of its own. A file damaged on the card is sent with a CRC32 that matches it.
+
+Check and fall back, main 0.1.103, panel 0.2.18, panel loader 5 (owner 12-30: exactly as the main board). `net/FwUpdate jobPanel`:
+
+1. `PANEL.BIN`, the firmware that runs, is copied to `PANELOLD.BIN`; the new one becomes `PANEL.BIN` and goes to the panel as above.
+2. The panel's loader starts it on trial: BKP DATAR3 = `BOOT_TRIAL_NEW` and the starts so far, under the watchdog.
+3. It has to say HELLO within 8 s and keep the link for 10 s. The H417 says STATE 4 all that time, then STATE 1: the panel notes it as good.
+4. After three starts without STATE 1, or 4 s without a word from the H417, the panel is in its loader again. READY tells the H417, and
+   `PANELOLD.BIN` goes back in. "New firmware did not start. The old one is back."
+5. Power cut: `FWPANEL.FLG` has the step, the next start goes on with it. No panel answers: nothing was changed, no fault.
 
 ## 11. On again after a USB-C Hard Reset (12-26)
 

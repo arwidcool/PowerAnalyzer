@@ -8,7 +8,7 @@ test('input: source and voltage, no reading is no number', () => {
   assert.deepEqual(U.supplyNow('USB,20.024'), { src: 'USB-C', volts: 20.024, bad: '' });
   assert.match(U.supplyNow('USB,4.850').bad, /20 V 3 A/);
   assert.match(U.supplyNow('DC,16.990').bad, /24 V/);
-  assert.match(U.supplyNow('DC,25.600').bad, /too high/);
+  assert.match(U.supplyNow('DC,26.100').bad, /too high/);
   assert.equal(U.supplyNow('DC,24.000').bad, '');
   assert.match(U.supplyNow('DC,9.91E+37').bad, /not measured/);
   assert.equal(U.supplyNow(''), null);

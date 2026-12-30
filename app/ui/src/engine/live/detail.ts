@@ -4,6 +4,7 @@
 import type { EngineModule } from '../types';
 import type { SpanFig } from './protocol';
 import type { Part } from './rawkeep';
+import { alone } from '../alone.ts';
 import { HOLE, mark, markHole, rowKind, settleQuiet } from '../../state/gapkind.ts';
 
 const SPS = 400_000, SLICE_MS = 16, FEED = 32_768;
@@ -11,7 +12,7 @@ const SPS = 400_000, SLICE_MS = 16, FEED = 32_768;
 const ROW = 18, OFF = 0, MINMAX = 2;
 /** Read before the span: the capacitor's part of the current needs the voltage before it. */
 export const WARM = 0.03;
-export interface Want { t0: number; t1: number; /** Samples per bin. */ per: number; rate: number; avg: number }
+export interface Want { t0: number; t1: number; /** Samples per bin. */ per: number; rate: number; avg: number; /** Time 0 of the grid of the rate's blocks, samples: a recording's shift. */ grid?: number }
 /** Lowest and highest drawn point per bin: current, voltage, power. NaN: none. `g`: why, as state/gapkind.ts
  *  marks it. `r`: highest current range, -1 none; not there where the source has none. */
 export interface Bins { b0: number; n: number; per: number; y: Float64Array; g: Uint8Array; from: number; r?: Int8Array;
@@ -21,14 +22,14 @@ export interface Bins { b0: number; n: number; per: number; y: Float64Array; g: 
 export const rest = () => new Promise<void>(r => setTimeout(r, 0));
 
 /** Every row of the span, `t` in samples on the live clock. False when it was stopped or no frame could be placed. */
-async function rows(eng: EngineModule, parts: Part[], rate: number, avg: number, t1: number, seqTime: (s: number) => number, live: () => boolean,
+async function rows(eng: EngineModule, parts: Part[], rate: number, avg: number, grid: number, t1: number, seqTime: (s: number) => number, live: () => boolean,
     row: (t: number, b: Float64Array, o: number, was: number) => void): Promise<boolean> {
-  const p = new eng.Processor(rate, avg, SPS, OFF), b = new Float64Array(ROW * 4096);
+  const p = alone(new eng.Processor(rate, avg, SPS, OFF)), b = new Float64Array(ROW * 4096);
   let was = NaN, off = NaN, since = performance.now();
   // False: read no further. A long hole gives many rows from one chunk, so the pause comes inside it too.
   const take = async () => {
     for (let k; (k = p.takeLive(b)) > 0;) {
-      if (off !== off) { off = Math.round((seqTime(p.firstSeq()) - p.firstTime()) * SPS); if (off !== off) return true; }
+      if (off !== off) { off = Math.round((seqTime(p.firstSeq()) - p.firstTime()) * SPS); if (off !== off) return true; p.setGrid?.(off - grid); /* the rows before are all before the span */ }
       for (let j = 0; j < k; j++) { const t = b[j * ROW] + off; row(t, b, j * ROW, was); was = t; if (t > t1 * SPS) return false; }
       if (performance.now() - since > SLICE_MS) { await rest(); if (!live()) return false; since = performance.now(); }
     }
@@ -57,7 +58,7 @@ export const missing = (b: Float64Array, o: number) => (b[o + 12] > 0 ? 0 : b[o 
 export async function readBins(eng: EngineModule, parts: Part[], w: Want, from: number, seqTime: (s: number) => number, live: () => boolean): Promise<Bins | null> {
   const b0 = Math.floor(w.t0 * SPS / w.per), n = Math.floor(w.t1 * SPS / w.per) - b0 + 1, y = new Float64Array(n * 6).fill(NaN), g = new Uint8Array(n), r = new Int8Array(n).fill(-1), sum = new Float64Array(n * 4);
   const env = w.avg === MINMAX ? 1 : 0;
-  const ok = await rows(eng, parts, w.rate, w.avg, w.t1, seqTime, live, (t, b, o, was) => {
+  const ok = await rows(eng, parts, w.rate, w.avg, w.grid ?? 0, w.t1, seqTime, live, (t, b, o, was) => {
     if (t - was >= HOLE) markHole(g, was - b0 * w.per, t - b0 * w.per, w.per);
     if (t > w.t1 * SPS) return;
     const i = Math.floor(t / w.per) - b0; if (i < 0 || i >= n) return;
@@ -81,7 +82,7 @@ export async function readSpan(eng: EngineModule, parts: Part[], t0: number, t1:
   let a = 0, v = 0, p = 0, n = 0, gaps = 0, lost = 0, skipped = 0, unmeasured = 0, fa = 0, fp = 0;
   const f: SpanFig = { a: [NaN, Infinity, -Infinity], v: [NaN, Infinity, -Infinity], p: [NaN, Infinity, -Infinity], dur: 0, n: 0, gaps: 0, lost: 0, skipped: 0, unmeasured: 0, q: 0, e: 0, fine: -1 };
   const mm = (q: number[], lo: number, hi: number) => { if (lo < q[1]) q[1] = lo; if (hi > q[2]) q[2] = hi; };
-  const ok = await rows(eng, parts, SPS, OFF, t1, seqTime, live, (t, b, o) => {
+  const ok = await rows(eng, parts, SPS, OFF, 0, t1, seqTime, live, (t, b, o) => {
     if (t < t0 * SPS || t > t1 * SPS) return;
     gaps += Math.trunc(Math.abs(b[o + 7])); lost += b[o + 13]; skipped += b[o + 14]; unmeasured += b[o + 15]; fa += b[o + 16]; fp += b[o + 17];
     const k = b[o + 12];

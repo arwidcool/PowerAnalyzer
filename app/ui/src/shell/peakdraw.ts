@@ -4,9 +4,9 @@ import { signal } from '@preact/signals';
 import { halfWidth, pickWindows, placeLabels, timeLabel, type Peak, type PeakMode } from '@/state/peakmath';
 
 interface Cols { mn: Float64Array; mx: Float64Array; av?: Float64Array }
-/** `raw`: the columns of the raw samples. `means`: the trace shows means, not those. `button`: the track has the Peaks button. `detail`: raw columns of another
- *  span, for the windows. */
-export interface PeakPane { raw: Cols; means: boolean; mode: PeakMode; button: boolean; detail?: (a: number, b: number, n: number) => Cols }
+/** `cols`: the lowest and highest sample of the picked rate per column. `button`: the track has the Peaks button. `detail`: the
+ *  columns of another span, for the windows. */
+export interface PeakPane { cols: Cols; mode: PeakMode; button: boolean; detail?: (a: number, b: number, n: number) => Cols }
 
 /** One track's line and windows, in CSS px of the canvas. */
 export interface PeakBar { top: number; right: number; unit: string; text: string; cards: { x: number; y: number; w: number; h: number; t0: number; t1: number }[] }
@@ -26,7 +26,7 @@ export interface PeakLook {
   css: (n: string) => string; text: (v: number) => string;
   /** Heights this close to `v` count as the same. */
   same: (v: number) => number;
-  /** Draws raw columns as a trace, `n` of them from the left of the plot, `yv` their height. */
+  /** Draws columns as a trace, `n` of them from the left of the plot, `yv` their height. */
   trace: (cols: Cols, yv: (v: number) => number, n: number) => void;
 }
 const FONT_V = '700 11px Barlow, sans-serif';

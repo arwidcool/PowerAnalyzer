@@ -11,6 +11,7 @@ import { logMark, logKinds, logFilter, mainSel, type LogKind } from '@/state/sel
 import { timeText } from '@/state/clock';
 import { marks, marksOf } from '@/state/marks';
 import { busLive, useBusRec } from '@/state/buslog';
+import { busOwn } from '@/state/busown';
 import type { BusMsg } from '@/state/busmsg';
 import { port, usePort, whyPort } from '@/state/logic';
 import { dropStretch, inStretch, selectStretch } from './stretch';
@@ -73,7 +74,7 @@ export function LogPanel({ tab, onJump }: { tab: number; onJump: (t: number) => 
   const rows = useMemo(() => (cap ? captureLines(cap) : liveLines()), [cap, nrows, ev, fl]);
   const logic = logKinds.value.includes('Logic'), rec = useBusRec(cap, logic), bus = tab === 0 ? busLive.value : rec;
   usePort(tab === 0 && logic);
-  const lines = useMemo(() => [...rows, ...bus.msgs.map(busLine), ...marksOf(tab).map(m => ({ t: m.t, kind: 'Events' as const, tag: 'Mark', text: m.text }))].sort((a, b) => a.t - b.t), [rows, bus.msgs, marks.value, tab]) as LogLine[];
+  const lines = useMemo(() => [...rows, ...bus.msgs.map(busLine), ...(tab === 0 ? busOwn.value.map(busLine) : []), ...marksOf(tab).map(m => ({ t: m.t, kind: 'Events' as const, tag: 'Mark', text: m.text }))].sort((a, b) => a.t - b.t), [rows, bus.msgs, busOwn.value, marks.value, tab]) as LogLine[];
   const q = logFilter.value.trim().toLowerCase(), on = logKinds.value, mark = logMark.value;
   const shown = lines.filter(l => on.includes(l.kind) && (!q || `${l.tag} ${l.text}`.toLowerCase().includes(q)));
   // counts from where the plot does

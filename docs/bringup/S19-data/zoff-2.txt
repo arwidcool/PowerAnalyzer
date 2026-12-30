@@ -1,7 +1,0 @@
-Z1 all off                 +0.0 nA  min +0.0 max +0.0
-Z2 buck on                 +0.0 nA  min +0.0 max +0.0
-LDO: nce power-up: iset raw <code>st EN_LMR high (buck on), PG_LMR high, EN_COS low (LDO off) >
-LDO on 0 V relay open      +0.0 nA  min +0.0 max +0.0
-LDO 1 V relay open         +0.0 nA  min +0.0 max +0.0
-all off again              +0.0 nA  min +0.0 max +0.0
-0,"No fault"

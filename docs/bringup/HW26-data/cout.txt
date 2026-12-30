@@ -1,3 +1,0 @@
-## zero codes [(0, np.float64(1321.9560546875)), (14, np.float64(1085.6435546875))]
-## faults   live   : ovp_trip    counts : ovp_trip=3 supply_drop=3onts=8 acq=1 hse_lost=1    log    : 1 entry    1  ovp_trip         error arg 1642  t 660s >  total 6.3 s
-## fault after ramp, 3 ms: faults   live   : ovp_trip    counts : ovp_trip=3 supply_drop=3ts=8 acq=1 hse_lost=1    log    : 1 entry    1  ovp_trip         error arg 1642  t 660s > 

@@ -41,3 +41,12 @@ html:not(.ph) .doctab.add { padding: 0 10px; border: 1px solid var(--rule); back
 .pt-i .r { display: flex; justify-content: flex-end; } .pt-i { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: 34px; } .pt-i b { font-weight: 500; color: var(--muted); } .pt-i.on b { color: var(--text); } .pt-i .r { margin-left: auto; width: 150px; } .pt-i .tog { flex: none; }
 .pt-s { width: 100%; height: 34px; justify-content: center; margin-top: 12px; border-color: var(--accent); color: var(--accent-text); }
 html:not(.ph) .stabrow:has([data-side="Port"]) { gap: 3px; padding: 5px 4px; } html:not(.ph) .stabrow:has([data-side="Port"]) > button { padding: 0 4px; font-size: 12px; }
+.trigcard { padding: 8px 12px; border-left: 2px solid var(--rule); } .trigcard.on { border-left-color: var(--warn); } .trigcard > div { display: flex; justify-content: space-between; align-items: center; } .trigcard > b { display: block; margin: 6px 0 2px; font-weight: 600; } .trigcard small { color: var(--muted); font-size: 12px; }
+.trigcard .pill i.warn { background: var(--warn); } .portp .hint { color: var(--muted); }
+.trighint { display: flex; align-items: center; justify-content: space-between; gap: 8px; } .pt-pic { display: block; width: 100%; max-width: 320px; margin: 2px auto 6px; font: 500 10px Barlow, sans-serif; } .pt-pic text { fill: var(--muted); } .pt-pic .m { text-anchor: middle; fill: var(--text); }
+.pt-pic path { fill: none; stroke: var(--text); stroke-width: 1.5; } .pt-pic .ev { stroke: var(--accent); stroke-dasharray: 3 3; } .pt-pic .d { stroke: var(--muted); stroke-width: 1; }
+:is(.tsrc, .portp .frow) > .dd.sel { justify-self: end; width: 140px; box-sizing: border-box; } :is(.tsrc, .portp .frow) > .dd.sel select { width: 100%; max-width: none; text-overflow: ellipsis; }
+/* The ruler measures a tab as it is drawn, or the last one is cut where it should go under More. */
+html:not(.ph) .dockhead .druler .rtab { padding: 0 12px; border: 1px solid transparent; }
+/* The buttons under a table stay in sight however short the pane is. */
+.sbox .selbtns { position: sticky; bottom: -14px; z-index: 2; margin-bottom: -14px; padding: 8px 0 14px; background: var(--ground); }

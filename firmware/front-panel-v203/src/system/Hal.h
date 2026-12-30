@@ -5,8 +5,8 @@
  * their framework directly. That is what keeps this file short enough to have
  * a second backend without it becoming a porting layer.
  *
- * Backends, one per board: Hal_arduino.cpp (L431, H723) and Hal_wch.cpp
- * (CH32X035, the OTA MCU project). Each project carries only its own; it is
+ * Backends, one per board: Hal_arduino.cpp (STM32) and Hal_wch.cpp
+ * (CH32X035). Each project carries only its own; it is
  * the one system/ file that differs per board.
  */
 #pragma once
@@ -64,13 +64,13 @@ void onFault(uint32_t pc, uint32_t lr, uint32_t psr, uint32_t cfsr, uint32_t hfs
 }  // namespace Hal
 
 /*
- * Board identity. Every board defines these once - the Field Unit does it in
+ * Board identity. Every board defines these once, for example in
  * src/App.cpp from include/board_info.h. Deliberately extern rather than weak:
  * a board that forgets them fails to link, which is the point.
  */
 namespace Board {
-extern const char *const kProduct;     /* "Water Meter Field Unit"  */
-extern const char *const kHwName;      /* "Field Unit Controller"   */
+extern const char *const kProduct;     /* "PowerAnalyzer Main"      */
+extern const char *const kHwName;      /* "Main Board"              */
 extern const char *const kHwRev;       /* "V1.0"                    */
 extern const char *const kMcu;         /* "STM32L431VCT6"           */
 extern const char *const kFwVersion;   /* "0.2.0+a1b2c3d"           */

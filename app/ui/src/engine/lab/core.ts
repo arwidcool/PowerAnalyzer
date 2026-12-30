@@ -2,6 +2,7 @@
 // neither the window nor the live stream waits for it.
 import { AGG, type Job, type Lab, type LabModule, type LabOut } from './protocol.ts';
 import { runLogic } from './logic.ts';
+import { alone } from '../alone.ts';
 import { strongest } from '../../state/specmath.ts';
 
 /** What pa-wasm lab.rs takes for each kind of gap (Source `gap`). */
@@ -79,7 +80,7 @@ export async function runJob(m: LabModule, job: Job, rest: () => Promise<void>, 
   }
 
   async function go(set: (lab: Lab) => void, take: (lab: Lab, out: LabOut) => void): Promise<LabOut> {
-    const lab = new m.Lab(job.lo, job.hi, job.ahead, job.dt);
+    const lab = alone(new m.Lab(job.lo, job.hi, job.ahead, job.dt), job.alone ?? null);
     try {
       set(lab);
       do { await rest(); await read(lab); } while (lab.finish());

@@ -44,6 +44,9 @@ struct Tcb {
     uint8_t  dup, tries, kaN;
     bool     finQ, ackNow, rttOn, timerOn, inRec, peerFin;
     bool     quick;                      /* a stream: NET_RTO_QUICK_MS */
+    bool     asked;                      /* timed out, only the first segment went again: the next ACK says if any was lost (RFC 5682) */
+    bool     once;                       /* asked for what is out up to askTo: a second timeout there is a loss */
+    uint32_t wasCwnd, wasSsthr, askEnd, askTo;   /* before that, and the end of that segment */
     uint8_t  nif;                        /* 0 Ethernet, 1 the USB cable */
     uint8_t  ws;                         /* the peer's window scale, RFC 7323; kNoWs = none, no window over 64 KB. Ours is 0 */
     uint32_t movedAt;                    /* a stream: when una last moved, or data went out with nothing on its way */
@@ -938,6 +941,23 @@ void ackIn(Tcb &t, uint32_t seq, uint32_t ack, uint32_t wnd, bool pure)
         return;
     }
     const uint32_t acked = ack - t.una;
+    if (t.asked) {
+        t.asked = false;
+        if (lt(t.askEnd, ack)) {   /* it had what was not sent again: the ACK was late, nothing was lost. A busy PC confirms after up to 72 ms,
+                                    * and each time all went out twice from 4 segments on: the stream fell behind [V] 12-29 */
+            s_st.late++;
+            t.cwnd    = t.wasCwnd;
+            t.ssthr   = t.wasSsthr;
+            t.nxt     = t.max;
+            t.recover = ack - 1u;  /* if there is a hole after all, three duplicates show it */
+        } else {                   /* lost, and the peer is there: everything from here again at once */
+            t.nxt     = ack;
+            t.cwnd    = NET_QUICK_WND;
+        }
+    }
+    if (t.once && !lt(ack, t.askTo)) {
+        t.once = false;
+    }
     if (t.quick) {
         const uint32_t now = s_d.ms();
         s_quiet   = now - t.movedAt > s_quiet ? now - t.movedAt : s_quiet;
@@ -1179,10 +1199,20 @@ PA_COLD bool timeout(Tcb &t)
         t.timerOn = false;                  /* the window opened meanwhile */
     } else {                                /* everything from una again */
         s_st.rto++;
+        const bool ask = t.quick && !t.once && t.dup == 0u && !t.inRec && t.nxt == t.max && t.max - t.una > 2u * t.mss;
+        if (ask) {
+            t.once     = true;
+            t.askTo    = t.max;
+            t.wasCwnd  = t.cwnd;
+            t.wasSsthr = t.ssthr;
+            t.askEnd   = t.una + t.mss;
+        }
         t.ssthr = halfFlight(t);
         t.cwnd  = t.quick ? 4u * t.mss : t.mss;   /* one segment alone: the peer holds its ACK back up to 50 ms */
-        t.nxt   = t.una;
-        t.inRec = t.again = false;
+        t.nxt   = ask ? t.max : t.una;
+        t.asked = ask;
+        t.inRec = false;
+        t.again = ask;
         t.dup   = 0u;
         t.recover = t.max;
     }
@@ -1650,7 +1680,7 @@ PA_COLD uint32_t quietTake()
 }
 bool shut(Slot s) { return s_t[s].wnd <= 4u * s_t[s].mss; }
 
-void close(Slot s)
+PA_COLD void close(Slot s)
 {
     if (!open(s)) {
         return;
@@ -1668,7 +1698,7 @@ PA_COLD void abort(Slot s)
     }
 }
 
-bool setTx(Slot s, uint8_t *tx, uint32_t txBytes)
+PA_COLD bool setTx(Slot s, uint8_t *tx, uint32_t txBytes)
 {
     if (s >= kSlots) {
         return false;

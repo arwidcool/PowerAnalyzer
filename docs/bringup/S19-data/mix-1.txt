@@ -1,9 +1,0 @@
-[b'1\n', b'38,"fonts",41,"acq"\n']
-stream alone                         799890 /s  lost        0  drop 0  asks 0, slowest 0.0 ms
-+ console port open                  799851 /s  lost        0  drop 0  asks 0, slowest 0.0 ms
-+ SYST:ERR? 10/s                     799617 /s  lost        0  drop 0  asks 50, slowest 2.8 ms
-+ 8 set queries 10/s                 614741 /s  lost   933888  drop 0  asks 50, slowest 64.2 ms
-+ MEAS? 10/s                         801417 /s  lost        0  drop 0  asks 50, slowest 20.0 ms
-+ MEAS? nonstop                      801168 /s  lost        0  drop 0  asks 262, slowest 26.0 ms
-stream alone again                   799766 /s  lost        0  drop 0  asks 0, slowest 0.0 ms
-[b'38,"fonts",41,"acq"\n']

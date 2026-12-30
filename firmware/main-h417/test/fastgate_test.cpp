@@ -151,7 +151,7 @@ int main(int argc, char **argv)
         /* a load that never stands still gets no wave, but the range */
         Out s; fresh(s, true, true, 5e-3, 9u); s.run(5e-3, 3000.); const int n0 = Unit::lifts; for (int k = 0; k < 60; k++) { s.run(.25e-3, 80.); s.run(.33e-3, 80.); } CHECK(Unit::pins() == 0 && Unit::lifts - n0 <= 1, "0.25 to 0.33 mA: range %d, %d waves", Unit::pins(), Unit::lifts);
     }
-    {   /* the Field Unit asleep [V] 26.1154: pulse, then 335 uA, too much for LOW, then 170: LOW with the wave, made for the 170 */
+    {   /* a sleeping device [V] 26.1154: pulse, then 335 uA, too much for LOW, then 170: LOW with the wave, made for the 170 */
         int none = 0, wrong = 0, late = 0; double worst = 0.;
         for (int k = 0; k < 200; k++) {
             Out f; fresh(f, true, true, 1.7e-4, 700u + (uint32_t)k); f.run(1.7e-4, 20000.); f.run(5e-3, 200.); f.run(3.7e-4, 7000. + 13. * k);

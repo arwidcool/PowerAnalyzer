@@ -177,7 +177,7 @@ PA_COLD static bool loopNet()
 
 PA_COLD static void cmdLoop(uint8_t, char **)
 {
-    Debug::printf("  longest pass %lu us, longest task %s %lu us, longest with port 80 busy %lu us, since the last 'loop'\r\n",
+    Debug::printf("  longest pass %lu us, task %s %lu us, with port 80 busy %lu us\r\n",
                   (unsigned long)s_worst, s_worstName, (unsigned long)s_worstTask, (unsigned long)s_worstWeb);
     Console::more(loopNet);
     s_shown  = s_worstTop;
@@ -212,6 +212,7 @@ void task()
     PumpMon::task(); lap("PumpMon");
     RailMon::task(); lap("RailMon");   /* S15 */
     Sense::task(); lap("Sense");     /* S13: after Ovp, so its limit check sees this pass */
+    Services::pump(); lap("Stream");   /* after the limit checks: what Acq just read */
     SelfTest::task(); lap("SelfTest");
     Relay::task(); lap("Relay");
     RangeCmp::task(); lap("RangeCmp");
@@ -224,6 +225,7 @@ void task()
     UsbPd::task(); lap("UsbPd");   /* S15-PD */
     Usb::task(); lap("Usb");   /* S16: USB 3.0 stream and command channel */
     ScpiBoard::task(); lap("ScpiBoard");   /* output sequence and MEAS */
+    Acq::task(); lap("Acq2");   /* once more before the network: with one a pass the reader was over 10.2 ms behind, fault 41 [V] 12-29 */
     Eth::task(); lap("Eth");         /* frames, TCP, SCPI, stream */
     const uint32_t us = s_lap - s_pass;
     if (us > s_worst) {

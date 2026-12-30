@@ -1,6 +1,0 @@
-## 15 V, pump on: 400000:1716 200000:1689 50000:1662 10000:1640 1000:1299 100:668 nA | pump pump on (400 kHz, 16 %), range low (both bypasses off, 202 R) | HIGH_CMP low, MID_CMP high: mid, CHR_PMP_
-## 15 V, pump off: 400000:1565 200000:1540 50000:1513 10000:1489 1000:1131 100:590 nA | pump TEST MODE, pump off, range low (both bypasses off, 202 R) | HIGH_CMP low, MID_CMP high: mid, CHR_PMP_VCC 
-## no answer to 'pump': 'pump\r\n  pump on (400 kHz, 16 %), range low (both bypasses off, 202 R) | HIGH_CMP l'
-## 15 V, pump on: 400000:1457 200000:1421 50000:1381 10000:1353 1000:971 100:434 nA | pump pump on (400 kHz, 16 %), range low (both bypasses off, 202 R) | HIGH_CMP l
-## no answer to 'en': 'e'
-## e | n EN_LMR low (buck off), PG_LMR low, EN_COS low (LDO off) > faults live : none counts : ovp_trip=9 supply_drop=3 fonts=8 acq=1 hse_lost=1 log : 0 entries > | total 17.7 s

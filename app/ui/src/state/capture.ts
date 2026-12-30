@@ -11,6 +11,7 @@ import { breather } from '@/engine/hist';
 import { Avg, ROW, type Processor } from '@/engine/types';
 import { AGG, type Place } from '@/engine/lab/protocol';
 import { SPS } from './stream';
+import { alone } from '@/engine/alone';
 import type { HeadExtra } from './rechead';
 import { Pyramid, type ColsOut } from './pyramid';
 
@@ -213,7 +214,7 @@ export const rateFor = (bytes: number) => blockFor(bytes).rate;
 export async function newCapture(name: string, sizeHint: number): Promise<Capture> {
   const eng = await loadEngine();
   const { engineRate, rate } = blockFor(sizeHint);
-  const cap = new Capture(name, new eng.Processor(engineRate, Avg.Mean, 10, Avg.Off), rate);
+  const cap = new Capture(name, alone(new eng.Processor(engineRate, Avg.Mean, 10, Avg.Off)), rate);
   cap.reserve(Math.ceil(sizeHint / BYTES_PER_S * rate * 1.02));
   return cap;
 }

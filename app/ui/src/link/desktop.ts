@@ -51,7 +51,7 @@ export async function desktopLink(host: string): Promise<Link> {
   };
 }
 
-/** A command of the desktop app (src-tauri, UPDATE-REPORT "Commands for the UI"). In the browser it fails with a
+/** A command of the desktop app (src-tauri, docs/history/app/UPDATE-REPORT.md "Commands for the UI"). In the browser it fails with a
  *  sentence the caller shows as a toast. */
 export async function desk<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   if (!isDesktop()) throw new Error('Needs the desktop app.');
@@ -86,9 +86,10 @@ export async function textWriter(name: string, header: string): Promise<{ append
     if (!r) return null;
     return { append: t => desk<void>('csv_append', { id: r.id, text: t }), end: () => desk<string>('csv_end', { id: r.id }) };
   }
-  const parts: string[] = [header];
+  // bytes, not text: a text of more than 512 MB cannot be made
+  const enc = new TextEncoder(), parts: Uint8Array[] = [enc.encode(header)];
   return {
-    async append(t) { parts.push(t); },
-    async end() { const n = await saveBytes(new TextEncoder().encode(parts.join('')), name, { name: 'CSV', ext: 'csv' }); return n ?? ''; },
+    async append(t) { parts.push(enc.encode(t)); },
+    async end() { const b = new Uint8Array(parts.reduce((k, p) => k + p.length, 0)); let at = 0; for (const p of parts) { b.set(p, at); at += p.length; } const n = await saveBytes(b, name, { name: 'CSV', ext: 'csv' }); return n ?? ''; },
   };
 }

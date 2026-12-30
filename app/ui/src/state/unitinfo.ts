@@ -13,8 +13,8 @@ export function supplyText(s: string | undefined): string {
 }
 
 /** The same answer for the toolbar: volts to 2 decimals, and what is wrong with them. The unit works from 17 V
- *  (CFG_SUPPLY_LOW_MV) to 25.5 V (CFG_SUPPLY_HIGH_MV). Null: not known. */
-export const SUPPLY_MIN = 17, SUPPLY_MAX = 25.5;
+ *  (CFG_SUPPLY_LOW_MV) to 26 V (CFG_SUPPLY_HIGH_MV). Null: not known. */
+export const SUPPLY_MIN = 17, SUPPLY_MAX = 26;
 export interface Supply { src: string; volts: number | null; bad: string }
 export function supplyNow(s: string | null | undefined): Supply | null {
   const [src, v] = fields(s ?? ''), volts = val(v ?? '');

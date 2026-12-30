@@ -1,5 +1,5 @@
 /*
- * board_faults.cpp - the table board_faults.h's enum points at. Same shape as the Water Meter boards.
+ * board_faults.cpp - the table board_faults.h's enum points at. Same shape on every board.
  */
 #include "board_faults.h"
 #include "pa_cold.h"

@@ -35,6 +35,7 @@ rem   window_test   the front panel's 100 ms readings: the real CapModel.cpp on 
 rem   capread_test  a reading is its own raw samples less the capacitor: no lag, no hold (board/CapRead.h)
 rem   streamcorr_test the correction beside the raw codes in a stream frame (board/StreamCorr.h)
 rem   logictap_test the logic lines beside the samples: every byte its own frame's, or none (board/LogicTap.h)
+rem   digio_test    clocks, receive queue and I2C steps of the logic port against a model of the chip (board/DigMath.h)
 rem   driftfit_test the set voltage's correction carried to the next voltage (board/DriftFit.h)
 rem   volttrim_test the fast ADC's drift against the slow one, for MEAS, panel and stream (board/VoltTrim.h)
 rem   gfx_test      display/Gfx blend without a divide, band canvas = frame buffer
@@ -75,6 +76,8 @@ cl %CF% /O2 test\order_test.cpp /Fe:%OUT%\order_test.exe || exit /b 1
 cl %CF% test\fat32_test.cpp src\v3f\Fat32.cpp src\display\FontPack.cpp src\display\Shot.cpp /Fe:%OUT%\fat32_test.exe || exit /b 1
 cl %CF% test\fmt_test.cpp src\system\Fmt.cpp /Fe:%OUT%\fmt_test.exe || exit /b 1
 cl %CF% test\protect_test.cpp /Fe:%OUT%\protect_test.exe || exit /b 1
+cl /wd4005 /wd4068 /wd4293 /I test\stub\range /I test\stub /FI gnu.h %CF% /W1 /O2 test\selftest_test.cpp src\system\Fmt.cpp /Fe:%OUT%\selftest_test.exe || exit /b 1
+%OUT%\selftest_test.exe || exit /b 1
 cl %CF% /DCFG_HW_NOISE_FIX=0 test\ramp_test.cpp /Fe:%OUT%\ramp_test.exe || exit /b 1
 cl %CF% test\softrange_test.cpp /Fe:%OUT%\softrange_test.exe || exit /b 1
 %OUT%\softrange_test.exe || exit /b 1
@@ -111,14 +114,20 @@ cl %CF% /O2 test\capread_test.cpp /Fe:%OUT%\capread_test.exe || exit /b 1
 %OUT%\capread_test.exe || exit /b 1
 cl %CF% /O2 test\streamcorr_test.cpp /Fe:%OUT%\streamcorr_test.exe || exit /b 1
 %OUT%\streamcorr_test.exe || exit /b 1
+cl %CF% /O2 test\recharge_test.cpp /Fe:%OUT%\recharge_test.exe || exit /b 1
+%OUT%\recharge_test.exe || exit /b 1
 cl %CF% /O2 test\disturb_test.cpp /Fe:%OUT%\disturb_test.exe || exit /b 1
 %OUT%\disturb_test.exe || exit /b 1
 cl %CF% /O2 test\logictap_test.cpp /Fe:%OUT%\logictap_test.exe || exit /b 1
 %OUT%\logictap_test.exe || exit /b 1
+cl %CF% /O2 test\digio_test.cpp /Fe:%OUT%\digio_test.exe || exit /b 1
+%OUT%\digio_test.exe || exit /b 1
 cl %CF% /O2 test\volttrim_test.cpp /Fe:%OUT%\volttrim_test.exe || exit /b 1
+cl %CF% /O2 test\leadfix_test.cpp /Fe:%OUT%\leadfix_test.exe || exit /b 1
 cl %CF% /O2 test\loadfix_test.cpp /Fe:%OUT%\loadfix_test.exe || exit /b 1
 %OUT%\loadfix_test.exe || exit /b 1
 %OUT%\volttrim_test.exe || exit /b 1
+%OUT%\leadfix_test.exe || exit /b 1
 cl %CF% /O2 test\driftfit_test.cpp /Fe:%OUT%\driftfit_test.exe || exit /b 1
 %OUT%\driftfit_test.exe || exit /b 1
 cl /I test\stub\window /I test\stub %CF% /O2 test\window_test.cpp /Fe:%OUT%\window_test.exe || exit /b 1

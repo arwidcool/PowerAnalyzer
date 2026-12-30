@@ -1,6 +1,0 @@
-noise at rest at 12 V, relay closed, 12 s a setting, last 9 s; 18:46:51; SYST:FAUL? -> 0,"No fault"
-x                      as it is                     mean    -48  sd  47.1  spread  235 nA  n 81
-cal still 0            still 0 nF                   mean    -47  sd  83.5  spread  372 nA  n 82
-cal soak 0 0           soak band 0 up, 0 down / 1000 mean   -123  sd  82.3  spread  387 nA  n 81
-cal still 47000        still 47000 nF               mean   -134  sd  49.6  spread  263 nA  n 82
-SYST:FAUL? -> 0,"No fault"

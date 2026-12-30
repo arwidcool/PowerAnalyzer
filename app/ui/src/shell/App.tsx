@@ -2,12 +2,13 @@
 // menu bar, toolbar, left pane, live plot with the dock under it, right pane, status bar. Same markup and classes as
 // the mockup (styles/app.css is its stylesheet). Values come from the engine and from the unit over SCPI; a value the
 // unit cannot report yet shows its default greyed and cannot be edited.
+import { Avg } from '@/engine/types';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { useSignal, effect, untracked } from '@preact/signals';
+import { useSignal, computed, effect, untracked } from '@preact/signals';
 import '@/state/unit'; // before the stream: loaded from inside it, its first effect found nothing yet and the app did not start
 import {
-  start, reconnect, link, linkLost, linkError, readout, counters, uncorrected, resetTotals, frameTick, rates, totalsSince,
-  windowCols, plotCols, rangeBefore, spanStats, zoomRev, coarse, SPS, nowS, viewS, bufferFill, liveRate, liveAvg, WIN_MIN, WIN_MAX, deepest, rawStart, pointAt,
+  start, reconnect, link, linkLost, linkError, readout, counters, uncorrected, resetTotals, resetTotal1, frameTick, rates, totalsAt,
+  windowCols, shownCols, plotCols, rangeBefore, spanStats, zoomRev, coarse, SPS, nowS, viewS, bufferFill, liveRate, liveAvg, WIN_MIN, WIN_MAX, deepest, rawStart, pointAt,
 } from '@/state/stream';
 import { voltParts, voltText, wattParts, wattText } from './livevolt';
 import { unit, refresh, send, startPoll, faultList, trips, folded, faultLive, V_MAX, I_MAX, ext, why, noSet, extNum, locked, outLock, losses, rangeKept, rangeEnds, supply } from '@/state/unit';
@@ -30,9 +31,10 @@ import { PlotMenu } from './PlotMenu';
 import { eng, hms, span, parseSpan, num, numIn } from './format';
 import { Ico } from './icons';
 import { Console } from './Console';
-import { placeOf, layout, fly, gridStyle, PHead, PBtns, DockBtns, Rail, Flyout, Resizer, type PanelKey } from './Dock';
+import { placeOf, layout, fly, gridStyle, PHead, PBtns, DockBtns, Rail, Flyout, Resizer, type PanelKey, fitted_, headSize } from './Dock';
+import { fitHead } from './fitHead';
 import type { ComponentChildren } from 'preact';
-import { rec, recMode, recLength, recRate, setRecRate, recError, startRecording, stopRecording } from '@/state/record';
+import { rec, recMode, recLength, recRate, setRecRate, recMax, recError, startRecording, stopRecording } from '@/state/record';
 import { tabs, activeTab, closeTab, setView } from '@/state/capture';
 import { REC_RATES, rateHint, rateName } from '@/state/rowfile';
 import { ReviewPanels, ReviewCenter, ReviewRight, reviewCursors } from './Review';
@@ -76,6 +78,12 @@ import { ChecksPanel } from './Checks';
 import { MarksPanel } from './MarksPanel';
 import { RecMore } from './RecMore';
 import { PlotMarks, checkLevels } from './PlotMarks';
+import { busHeight, busRows, drawBus } from './busstrip';
+import { busLive } from '@/state/buslog';
+import { busOwn } from '@/state/busown';
+import { busOn } from '@/state/trackh';
+import { dec as busDec, port as busPort } from '@/state/logic';
+import { readAs } from '@/state/logicview';
 import { activeProfile } from '@/state/limits';
 import { pinLevels } from '@/state/pins';
 import { port as digPort } from '@/state/logic';
@@ -119,6 +127,7 @@ import { PortPanel } from './TrigPort';
 import type { SideTab } from '@/state/sidetabs';
 import { SequenceCenter, SeqTools, seqOpen, closeSequence, SEQ_TAB } from './Sequence';
 import { BootCenter, BootDocTab, BOOT_TAB } from './BootRuns';
+import { ConfirmBox } from './ConfirmBox';
 import { applyUiSize } from './uiSize';
 import { SelPanel, SelLayer, BatteryPanel, partsQ, partsE } from './Selections';
 import { MiniRail } from './Mini';
@@ -145,8 +154,12 @@ import { liveRelays } from '@/state/relays';
 import { gapsOn, ownOn, relaysOn } from '@/state/view';
 import { shownGaps } from '@/state/gapkind';
 import { ZeroBtn } from './ZeroBtn';
+import { tripSet, tripShown, tripSend } from '@/state/tripnote';
+import { ResetBtn, recordingOpen, sinceText } from './ResetBtn';
+import type { TotalQ } from '@/state/tally';
 import { Phone, PhoneHead, PhonePlotBtn, phoneOn } from './Phone';
 import { zeroAt, zeroBusy, zeroDrift, settling } from '@/state/zero';
+import { linkName } from '@/link/name';
 
 const RANGES = ['LOW', 'MID', 'HIGH'];
 
@@ -157,7 +170,7 @@ const v4 = (v: number | null) => (v === null || !isFinite(v) ? '' : v.toFixed(4)
 
 /** A number field that sends one SCPI command on Enter. Wheel or Up/Down step the last digit, Shift ten times more.
  *  `cmd` null: the firmware has no command for it, shows `hint` greyed. */
-function Fld({ value, unit: u, cmd, scale = 1, hint, digits = 3, min = 0, max = Infinity, dis }: { value: number | null; unit: string; cmd: string | null; scale?: number; hint?: string; digits?: number; min?: number; max?: number; dis?: string }) {
+function Fld({ value, unit: u, cmd, scale = 1, hint, digits = 3, min = 0, max = Infinity, dis, send: as = (v: number) => v }: { value: number | null; unit: string; cmd: string | null; scale?: number; hint?: string; digits?: number; min?: number; max?: number; dis?: string; /** The value the unit is sent for the one typed. */ send?: (v: number) => number }) {
   const shown = value === null ? '' : (value * scale).toFixed(digits);
   const [txt, setTxt] = useState(shown);
   const [edit, setEdit] = useState(false);
@@ -166,7 +179,7 @@ function Fld({ value, unit: u, cmd, scale = 1, hint, digits = 3, min = 0, max = 
   const off = !cmd || !!locked.value || !!dis;
   const put = (v: number) => {
     if (!cmd) return;
-    void send(`${cmd} ${+(v / scale).toPrecision(9)}`).then(refresh).catch(() => undefined);
+    void send(`${cmd} ${+as(v / scale).toPrecision(9)}`).then(refresh).catch(() => undefined);
   };
   const stepBy = (dir: number, big: boolean) => {
     const cur = num(txt);
@@ -258,8 +271,9 @@ function ToolBtns() {
 /** Record: raw stream to disk, timed or until stopped. F5 starts and stops. */
 function RecGroup() {
   const on = !!rec.value, l = link.value;
-  const [txt, setTxt] = useState(span(recLength.value));
-  useEffect(() => setTxt(span(recLength.value)), [recLength.value]);
+  const secsSet = Math.min(recLength.value, recMax(recRate.value));
+  const [txt, setTxt] = useState(span(secsSet));
+  useEffect(() => setTxt(span(secsSet)), [secsSet]);
   const secs = on ? (Date.now() - rec.value!.started) / 1000 : 0, rate = on ? rec.value!.rate : recRate.value;
   return (
     <div class={`recgrp ${on ? 'on' : ''}`} title={recError.value ?? undefined}>
@@ -271,9 +285,9 @@ function RecGroup() {
             onKeyDown={e => {
               if (e.key !== 'Enter') return;
               const v = parseSpan(txt);
-              if (isFinite(v) && v > 0) { recLength.value = Math.min(recRate.value ? 20 * 86400 : 36 * 3600, v); localStorage.setItem('pa.recLength', String(recLength.value)); (e.target as HTMLInputElement).blur(); }
-              else setTxt(span(recLength.value));
-            }} onBlur={() => setTxt(span(recLength.value))} />
+              if (isFinite(v) && v > 0) { recLength.value = Math.min(recMax(recRate.value), v); localStorage.setItem('pa.recLength', String(recLength.value)); (e.target as HTMLInputElement).blur(); }
+              else setTxt(span(secsSet));
+            }} onBlur={() => setTxt(span(Math.min(recLength.peek(), recMax(recRate.peek()))))} />
         )}
       </span>
       <span class="part recrate" style={`border-left:1px solid var(--rule)${on ? '' : ';cursor:pointer'}`} title={rateHint(rate)} onClick={() => { if (!on) setRecRate(REC_RATES[(REC_RATES.indexOf(rate) + 1) % REC_RATES.length]); }}>
@@ -292,7 +306,7 @@ interface SecCtx { stats: ReturnType<typeof windowCols>['stats'] | null; winLabe
 
 function InstSection({ card = false }: { card?: boolean }) {
   const u = unit.value, l = link.value, nd = !l;
-  const where = l ? (l.kind === 'demo' ? 'Demo, no unit' : l.kind === 'device' ? `Served by the unit · ${l.where}` : `Ethernet · ${u.address || l.where}`) : '';
+  const where = l ? (l.kind === 'demo' ? 'Demo, no unit' : l.kind === 'device' || linkName(l.where) === 'USB' ? `${linkName(l.where)} · ${l.where}` : `Ethernet · ${u.address || l.where}`) : '';
   if (card) return <div class="kcard"><h4 class="nm">{nd ? 'No instrument' : `${u.model || 'PowerAnalyzer'} ${u.serial ?? ''}`}<span class={nd ? '' : 'okt'}>{nd ? 'Not connected' : 'Connected'}</span></h4><div class="kv"><span>Link</span><b>{nd ? linkError.value ?? 'Connecting' : where}</b><span>Firmware</span><b>{u.firmware || '-'}</b></div></div>;
   return (
     <div class="sec"><h3>Instrument<span class="r"><span class="pill sm"><i class={nd ? 'off' : ''}></i>{nd ? 'Not connected' : 'Connected'}</span></span></h3>
@@ -346,10 +360,10 @@ function SideBody({ t, c }: { t: SideTab; c: SecCtx }) {
         <div class="frow"><span>MID up to</span><Fld value={mid} unit="mA" scale={1e3} digits={0} min={rangeEnds.value.mid[0]} max={rangeEnds.value.mid[1]} cmd="CURR:RANG:MID" dis={noSet('ARANGE')} hint="-" /></div></>;
     }
     case 'Limits': {
-      const fl = faultList.value, v = nd || !s ? NaN : s.v[2], a = nd || !s ? NaN : s.a[2], lim = u.limitA ? u.limitA : extNum('CURR:PROT');
+      const fl = faultList.value, v = nd || !s ? NaN : s.v[2], a = nd || !s ? NaN : s.a[2], oc = extNum('CURR:PROT'), lim = u.limitA ? u.limitA : oc !== null && tripSet('I', oc) ? oc : null;
       const bar = (n: string, x: number, of: number | null, unitOf: 'V' | 'A', c: string, lab: string) => { const p = of ? Math.min(100, Math.max(0, x / of * 100)) : 0; return <div class="kmeter"><div><span>{n}</span><b>{isFinite(x) ? readText(x, unitOf, 4, undefined, s?.fine) : '-'}</b></div><i><em style={`width:${isFinite(p) ? p : 0}%;background:${p >= 98 ? 'var(--danger)' : c}`} /></i><small>{of ? `${lab} ${eng(of, unitOf, 4)}` : 'No limit'}</small></div>; };
       return <><div class="kcard"><h4>Highest, last {c.winLabel}<span class={nd ? '' : fl.length ? 'err' : 'okt'}>{nd ? '-' : fl.length ? fl.map(f => `${f.name}, ${f.code}`).join(', ') : u.faults === null ? '-' : 'No faults'}</span></h4>
-        {bar('Voltage', v, u.ovp, 'V', 'var(--tr1)', 'Trip')}{bar('Current', a, lim, 'A', 'var(--tr2)', u.limitA ? 'Limit' : 'Trip')}</div><ProtPanel rows /></>;
+        {bar('Voltage', v, u.ovp !== null && tripSet('V', u.ovp) ? u.ovp : null, 'V', 'var(--tr1)', 'Trip')}{bar('Current', a, lim, 'A', 'var(--tr2)', u.limitA ? 'Limit' : 'Trip')}</div><ProtPanel rows /></>;
     }
     case 'Unit': return <><InstSection card /><DutSection /></>;
     case 'Statistics': return <StatsTab stats={c.stats} winLabel={c.winLabel} />;
@@ -426,31 +440,32 @@ function ReviewMore({ c }: { c: SecCtx }) {
 }
 
 function TotalsPanel() {
-  const nd = !link.value;
+  const nd = !link.value, at = totalsAt.value.at;
   // Hold freezes the figures on screen, marked with their time. The unit and the totals keep counting.
   const [held, setHeld] = useState<{ r: typeof readout.value; at: number } | null>(null);
-  useEffect(() => setHeld(null), [link.value, totalsSince.value]);
-  const r = held?.r ?? readout.value;
+  useEffect(() => setHeld(null), [link.value, at]);
+  const r = held?.r ?? readout.value, now = held?.at ?? Date.now();
   const [qn, qu] = nd ? ['-', ''] : partsQ(r.coulombs, sigFigs.value);
   const [en, eu] = nd ? ['-', ''] : partsE(r.joules, sigFigs.value);
-  const run = ((held?.at ?? Date.now()) - totalsSince.value) / 1000;
+  const meanS = (now - at.mean) / 1000;
+  const card = (k: TotalQ, name: string, v: string, cls = 'kmid') => <div class="kcard"><h4>{name}<ResetBtn tip={`Reset ${name.toLowerCase()}`} run={() => resetTotal1(k)} /></h4><Fig v={v} cls={cls} />{!nd && <small class="ksince">{sinceText(at[k])}</small>}</div>;
   return (
-    <div class="panel"><h2>Totals<span class="r">{nd ? '' : held ? `held at ${new Date(held.at).toTimeString().slice(0, 8)}` : faultLive.value ? 'stopped by the fault' : `since ${new Date(totalsSince.value).toTimeString().slice(0, 8)}`}</span></h2>
-      <div class="kgrid"><div class="kcard"><h4>Charge</h4><Fig v={`${qn} ${qu}`.trim()} cls="kmid xl" /></div><div class="kcard"><h4>Energy</h4><Fig v={`${en} ${eu}`.trim()} cls="kmid xl" /></div>
-        <div class="kcard"><h4>Mean current</h4><Fig v={nd || !(run > 0) ? '-' : readText(r.coulombs / run, 'A', 4)} /></div><div class="kcard"><h4>Run time</h4><Fig v={nd ? '-' : hms(run)} /></div></div>
-      <div style="margin-top:12px;display:flex;gap:8px"><button class="btn2 sm" onClick={resetTotals}><Ico n="reset" />Reset</button><button class={`btn2 sm ${held ? 'on' : ''}`} aria-pressed={!!held} disabled={nd} onClick={() => setHeld(held ? null : { r: readout.value, at: Date.now() })}>{held ? 'Resume' : 'Hold'}</button></div>
+    <div class="panel"><h2>Totals<span class="r">{nd ? '' : held ? `held at ${new Date(held.at).toTimeString().slice(0, 8)}` : faultLive.value ? 'stopped by the fault' : ''}</span></h2>
+      <div class="kgrid">{card('charge', 'Charge', `${qn} ${qu}`.trim(), 'kmid xl')}{card('energy', 'Energy', `${en} ${eu}`.trim(), 'kmid xl')}
+        {card('mean', 'Mean current', nd || !(meanS > 0) ? '-' : readText(r.meanQ / meanS, 'A', 4))}{card('time', 'Run time', nd ? '-' : hms(Math.max(0, now - at.time) / 1000))}</div>
+      <div style="margin-top:12px;display:flex;gap:8px">{!recordingOpen() && <button class="btn2 sm" disabled={nd} onClick={resetTotals}><Ico n="reset" />Reset all</button>}<button class={`btn2 sm ${held ? 'on' : ''}`} aria-pressed={!!held} disabled={nd} onClick={() => setHeld(held ? null : { r: readout.value, at: Date.now() })}>{held ? 'Resume' : 'Hold'}</button></div>
     </div>
   );
 }
 
 /** Protection limits: in the right pane, or at the bottom of the left pane in readouts B. */
 function ProtPanel({ sec = false, rows = false }: { sec?: boolean; /** Only the settings. */ rows?: boolean }) {
-  const u = unit.value, nd = !link.value;
+  const u = unit.value, nd = !link.value, trip = extNum('CURR:PROT');
   const fl = faultList.value, fault = fl.length ? fl.map(f => `${f.name}, ${f.code}`).join(', ') : null;
   const body = <>
     {!sec && !rows && <div class="kv"><span>Faults</span>{nd ? <b>-</b> : fault ? <b class="err">{fault}</b> : u.faults === null ? <b>-</b> : <b class="ok">None</b>}</div>}
-    <div class="frow"><span>Over-voltage trip</span><Fld value={u.ovp} unit="V" cmd="VOLT:PROT" digits={3} /></div>
-    <div class="frow"><span>Over-current trip</span><Fld value={extNum('CURR:PROT')} unit="mA" scale={1e3} digits={1} cmd="CURR:PROT" dis={noSet('PROT')} hint="-" /></div>
+    <div class="frow" title="0: not set."><span>Over-voltage trip</span><Fld value={u.ovp === null ? null : tripShown('V', u.ovp)} unit="V" cmd="VOLT:PROT" digits={3} send={v => tripSend('V', v)} /></div>
+    <div class="frow" title="0: not set."><span>Over-current trip</span><Fld value={trip === null ? null : tripShown('I', trip)} unit="mA" scale={1e3} digits={1} cmd="CURR:PROT" dis={noSet('PROT')} hint="-" send={v => tripSend('I', v)} /></div>
     <div class="frow"><span>Trip delay</span><Fld value={extNum('CURR:PROT:DEL')} unit="ms" scale={1e3} digits={0} cmd="CURR:PROT:DEL" dis={noSet('PROT')} hint="-" /></div>
     <div class="frow" title={noSet('PROT')}><span>Short guard</span><button class={`tog ${ext.value['OUTP:PROT:SHOR'] === '1' ? 'on' : ''}`} aria-label="Short guard" disabled={!!noSet('PROT')}
       onClick={() => void send(`OUTP:PROT:SHOR ${ext.value['OUTP:PROT:SHOR'] === '1' ? 'OFF' : 'ON'}`)}></button></div>
@@ -471,14 +486,14 @@ function ZeroMark() {
 
 /** Lost: what the unit says about it, when it does. */
 const lossTip = () => {
-  const l = losses.value;
-  return l?.length ? `Samples lost since connecting. ${lossText(l.slice(0, 2))}.` : 'Samples lost on the way to the app.';
+  const l = losses.value, s = counters.value.away, away = s >= 0.05 ? ` Unit away for ${span(s)}, not counted.` : '';
+  return (l?.length ? `Samples lost since connecting. ${lossText(l.slice(0, 2))}.` : 'Samples lost on the way to the app.') + away;
 };
 function StatusBar() {
   const l = link.value, c = counters.value, r = readout.value;
   const rt = rates.value;
   const nf = faultList.value.length;
-  const kind = l ? (l.kind === 'demo' ? 'Demo' : l.kind === 'device' ? 'Web' : 'Ethernet') : linkLost.value ? 'Reconnecting' : 'None';
+  const kind = l ? (l.kind === 'demo' ? 'Demo' : linkName(l.where)) : linkLost.value ? 'Reconnecting' : 'None';
   return (
     <div class="status" role="status">
       <span title={l ? `Link to ${l.where}` : 'No instrument. Instrument > Connect.'}>Link <b>{kind}{l && viewOnly.value ? ', view only' : drivenElsewhere.value ? ', reading only' : ''}</b></span>
@@ -514,6 +529,14 @@ function LiveMarks({ cv, at }: { cv: HTMLCanvasElement | null; at: { current: { 
   return <><SelLayer cv={cv} tab={0} t0={t0} t1={t1} /><MarkLayer cv={cv} tab={0} t0={t0} t1={t1} /><PlotVolt cv={cv} /><PlotMarks cv={cv} tab={0} t0={t0} t1={t1} /><FaultMark cv={cv} t0={t0} t1={t1} /><PeakBars cv={cv} onWindow={(a, b) => { liveJump.value = { t1: b, w: b - a }; }} /></>;
 }
 
+/** Everything said on the logic port, listened to or by the unit itself. */
+const busMsgs = computed(() => (busOwn.value.length ? [...busLive.value.msgs, ...busOwn.value].sort((a, b) => a.t0 - b.t0) : busLive.value.msgs));
+const busShown = computed(() => busOn.value && (busMsgs.value.length > 0 || (!!busPort.value?.on && (busPort.value.listen !== 'OFF' || busPort.value.mode !== 'OFF'))));
+const busLanes = computed(() => { const p = busPort.value, now = p?.on ? (p.listen !== 'OFF' ? readAs(busDec.value, p.listen) : p.mode) : 'OFF'; return busRows(busMsgs.value, now === 'OFF' ? undefined : now); });
+/** A number for each new list: the kept picture of the plot is of one. */
+let busSeen: unknown = null, busN = 0;
+const busRev = (m: unknown) => { if (m !== busSeen) { busSeen = m; busN++; } return busN; };
+
 /** The history strip shows when the tracks fit without scrolling beside it. */
 const STRIP_H = 46; let stripOn = true;
 const stripRoom = (need: number, h: number) => (stripOn = !h || need + STRIP_H <= h + (stripOn ? STRIP_H : 0) + 0.5);
@@ -527,8 +550,11 @@ export function App() {
   const psize = useCanvasSize(plotEl as never);
   const wt = weights.value, shownTr = (['I', 'V', 'P'] as const).filter(k => tracks.value[k]);
   const rangeH = RANGE_PX[rangeSize.value];
-  const fixedH = plotFixed(shownTr.length, rangeOn.value, true, rangeH), lowest = psize.h > 0 ? floorPx(psize.h, fixedH, shownTr.map(k => wt[k]), minPx.value) : minPx.value;
+  const fixedH = plotFixed(shownTr.length, rangeOn.value, true, rangeH, busShown.value ? busHeight(busLanes.value) : 0), lowest = psize.h > 0 ? floorPx(psize.h, fixedH, shownTr.map(k => wt[k]), minPx.value) : minPx.value;
   const need = psize.h > 0 ? plotNeed(psize.h, fixedH, shownTr.map(k => wt[k]), lowest) : null;
+  // what the tracks need at the set least height, for the fit of the panes
+  const least = plotNeed(0, fixedH, shownTr.map(k => wt[k]), floorPx(0, fixedH, shownTr.map(k => wt[k]), minPx.value)).height;
+  useEffect(() => { const h = headSize.peek(), v = Math.ceil(least); if (v > 0 && h.plot !== v) headSize.value = { ...h, plot: v }; }, [least]);
   // The pointer draws the plot, not the page: as state it rendered the whole app again with every move.
   const hover = useRef<[number, number] | null>(null), hoverDue = useRef(false);
   const setHov = (at: [number, number] | null) => { hover.current = at; if (hoverDue.current) return; hoverDue.current = true; nextFrame(() => { hoverDue.current = false; paint.current(); }); };
@@ -578,7 +604,7 @@ export function App() {
     const cur = cursorMode.value ? liveCursors.value : null;
     // following: new rows every frame; held: the same rows, so the layer is drawn again twice a second at most
     const tr = tracks.value;
-    const gl = glide.current, key = [gl.I.moving || gl.L.moving || gl.V.moving || gl.P.moving ? tick : '', peakMode.value, ownOn.value, relaysOn.value, gapsOn.value, clockOn.value, zoomRev.value, hold.value ? `h${t1}|${Math.floor(tick / 30)}` : `t${tick}`, liveRate.value, liveAvg.value, win.value, yKey.value, logI.value, cur?.[0], cur?.[1], fontTick.value, themeId.value, refKey(), tr.I, tr.V, tr.P, weights.value.I, weights.value.V, weights.value.P, minPx.value, rangeOn.value, rangeH, dock.value, checks.value.map(c => `${c.kind}${c.limit}`)].join('|');
+    const gl = glide.current, key = [busShown.value ? busRev(busMsgs.value) : -1, busLanes.value.names.length, busDec.value.show, gl.I.moving || gl.L.moving || gl.V.moving || gl.P.moving ? tick : '', peakMode.value, ownOn.value, relaysOn.value, gapsOn.value, clockOn.value, zoomRev.value, hold.value ? `h${t1}|${Math.floor(tick / 30)}` : `t${tick}`, liveRate.value, liveAvg.value, win.value, yKey.value, logI.value, cur?.[0], cur?.[1], fontTick.value, themeId.value, refKey(), tr.I, tr.V, tr.P, weights.value.I, weights.value.V, weights.value.P, minPx.value, rangeOn.value, rangeH, dock.value, checks.value.map(c => `${c.kind}${c.limit}`)].join('|');
     if (plotCached(cv, key)) { const s = lastWin.current; renderTip(tip.current, s ? withPulse(hoverPlot(cv, hov?.[0], hov?.[1]), 0, s.t0, s.t1, cv) : null); return; }
     const t0 = t1 - win.value, n = columns(cv);
     pointAt(hold.value && hov ? t0 + Math.min(1, Math.max(0, (hov[0] - PL) / (cv.clientWidth - PL - PR))) * win.value : null);
@@ -592,14 +618,14 @@ export function App() {
     const sk = `${yKey.value}|${logI.value}|${refKey()}|${link.value?.where}|${peakMode.value}`, sc = scales.current, live = !hold.value;
     if (sc.key !== sk) scales.current = { key: sk, s: {}, back: null, at: 0 };
     if (!live || win.value >= BACK) scales.current.back = null;
-    else if (!scales.current.back || performance.now() - scales.current.at > 120) scales.current = { ...scales.current, back: windowCols(Math.max(0, t1 - BACK), t1, 64, undefined, false), at: performance.now() };
+    else if (!scales.current.back || performance.now() - scales.current.at > 120) scales.current = { ...scales.current, back: shownCols(Math.max(0, t1 - BACK), t1, 64), at: performance.now() };
     const back = scales.current.back;
     const still = (k: string, data: [number, number], want: [number, number]): [number, number] => (scales.current.s[k] ??= new AutoScale()).step(data, want, win.value, live);
     const fit = (k: string, part: 'amps' | 'volts' | 'watts', none: [number, number]): [number, number] => {
       const all = yScale.value[k as 'I'].mode === 'max' || peakMode.value === 'scale';
-      let sp = scaleSpan(w[part], w.gaps, all); if (all) { sp = withRaw(sp, (w.raw ?? w)[part]); if (back) sp = withRaw(sp, back[part]); }
+      let sp = scaleSpan(w[part], w.gaps, all); if (all) { sp = withRaw(sp, w[part]); if (back) sp = withRaw(sp, back[part]); }
       const [a, b] = withRefs(rd, part, ...sp);
-      return isFinite(a) ? still(k, [a, b], fitScale(a, b, none, leastHeight(k as 'I', a, b, w.range, w.raw && w.raw[part] !== w[part] && !back ? SPS / liveRate.value : 1, readout.peek().volts), !all)) : none;
+      return isFinite(a) ? still(k, [a, b], fitScale(a, b, none, leastHeight(k as 'I', a, b, w.range, liveAvg.value === Avg.Mean ? SPS / liveRate.value : 1, readout.peek().volts), !all)) : none;
     };
     const [vlo, vhi] = yRange(0, 'V', false, () => fit('V', 'volts', NO_DATA.V));
     let [plo, phi] = yRange(0, 'P', false, () => { const [a, b] = fit('P', 'watts', NO_DATA.P); return [Math.min(0, a), b]; });
@@ -618,9 +644,9 @@ export function App() {
     yShown.I = lg ? [lr.min, lr.max] : [alo, ahi]; yShown.V = [vmin, vtop]; yShown.P = [plo, phi];
     lastWin.current = { t0, t1, w }; (globalThis as { __paWin?: unknown }).__paWin = lastWin.current; // read by the page tests
     const ia = [{ c: css('--tr2'), cols: w.amps, name: 'I' }, ...refSeries(rd, 'amps')];
-    const peaks = (part: 'amps' | 'volts' | 'watts') => ({ raw: (w.raw ?? w)[part], means: !!w.raw && w.raw[part] !== w[part], mode: part === 'volts' ? 'labels' as const : peakMode.value, button: part !== 'volts', detail: (a: number, b: number, c: number) => windowCols(a, b, c, undefined, false)[part] });
+    const peaks = (part: 'amps' | 'volts' | 'watts') => ({ cols: w[part], mode: part === 'volts' ? 'labels' as const : peakMode.value, button: part !== 'volts', detail: (a: number, b: number, c: number) => shownCols(a, b, c)[part] });
     const info = drawPlot(cv, {
-      t0, t1, range: rangeOn.value ? w.range : undefined, rangeAt: w.before ?? rangeBefore(t0), rangeH, gaps: shownGaps(w.gaps, gapsOn.value), own: liveOwn, ownOff: !ownOn.value, relays: liveRelays, relaysOff: !relaysOn.value, now: clockOn.value ? clockText(liveClock.at(t1), 2) : `${t1.toFixed(2)} s`, xoff: t1, wall0: plotClock(0, t0), hover: hov?.[0], hoverY: hov?.[1],
+      t0, t1, range: rangeOn.value ? w.range : undefined, rangeAt: w.before ?? rangeBefore(t0), rangeH, bus: busShown.value ? { h: busHeight(busLanes.peek()), names: busLanes.peek().names, draw: (g, x, y, w) => drawBus(g, busMsgs.peek(), busLanes.peek(), t0, t1, x, y, w, busDec.peek().show === 'hex') } : undefined, gaps: shownGaps(w.gaps, gapsOn.value), own: liveOwn, ownOff: !ownOn.value, relays: liveRelays, relaysOff: !relaysOn.value, now: clockOn.value ? clockText(liveClock.at(t1), 2) : `${t1.toFixed(2)} s`, xoff: t1, wall0: plotClock(0, t0), hover: hov?.[0], hoverY: hov?.[1],
       cursors: cur ?? undefined, minPane: lowest,
       panes: [
         tr.I ? (logI.value
@@ -789,7 +815,7 @@ export function App() {
       </OutPart>}
       {ph && <PhoneHead />}
       {!ph && slot('lib', libMini.value && !arranging.value ? <div class="lib mini"><MiniRail /></div> : left('dock'), LIB_SECS, openSec)}
-      <div class="canvas">
+      <div class={`canvas ${!ph && fitted_().fold ? 'fold' : ''}`} ref={fitHead}>
         <AgentBanner />
         <LinkBanner />
         <DriverBanner />
@@ -838,7 +864,7 @@ export function App() {
               {cursorMode.value && liveCursors.value[0] !== null && liveCursors.value[1] !== null && <span class="chip" onClick={() => { const [a, b] = liveCursors.peek() as [number, number]; liveJump.value = { t1: Math.max(a, b), w: Math.abs(b - a), pan: true }; }}>A to B</span>}
             </span>
           </div>
-          <div class="plot scroll" ref={plotEl} onWheel={onWheel as never} onPointerDown={onDown as never} onDblClick={() => { hold.value = false; }}
+          <div class="plot scroll" data-plot ref={plotEl} onWheel={onWheel as never} onPointerDown={onDown as never} onDblClick={() => { hold.value = false; }}
             onContextMenu={e => e.preventDefault()}
             onPointerMove={e => { const r = (main.current ?? e.currentTarget as HTMLElement).getBoundingClientRect(); setHov(e.buttons ? null : [e.clientX - r.left, e.clientY - r.top]); const f = (e.clientX - r.left - PL) / (r.width - PL - PR); pointer.at = f >= 0 && f <= 1 ? { tab: 0, f } : null; }} onPointerLeave={() => { setHov(null); pointer.at = null; }}>
             <div class="plot-in" style={need && need.height > psize.h + 0.5 ? `height:${Math.round(need.height)}px` : 'height:100%'}>
@@ -866,6 +892,7 @@ export function App() {
       <Flyout k="dock">{dockPanel(false)}</Flyout>
       <input id="pa-open" type="file" accept=".pacap" multiple style="display:none" onChange={e => void openPicked(e.target as HTMLInputElement)} />
       <Settings />
+      {!settingsPage.value && <ConfirmBox />}
       <SetWindow />
       <SafeCard />
       <UpdatePanel />

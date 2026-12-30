@@ -5,7 +5,7 @@
  * Set voltage = curve(charge left) - resistance x current, never under 0, never over the ceiling given to step().
  * The charge counts the mean of every current sample times the time it covers: a pulse of any length is in it.
  * The resistance term uses the current through one low-pass, tau = max(CFG_BATT_TAU_MIN_US, R x CFG_BATT_C_UF / 2):
- * a DUT capacitor makes the current follow dV/dt, and R x C over tau is that loop's gain (BUILD-C-REPORT.md).
+ * a DUT capacitor makes the current follow dV/dt, and R x C over tau is that loop's gain (docs/history/app/BUILD-C-REPORT.md).
  *
  * Units: charge in 1024 fC (nA x us / 1024), voltages in uV, resistance in uOhm, current in nA. No 64-bit division.
  */

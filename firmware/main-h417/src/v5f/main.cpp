@@ -1,6 +1,6 @@
 /*
  * main.cpp - the V5F entry point (the main core, owner 2026-12-14), and deliberately the whole of it.
- * Same file as on the Water Meter boards.
+ * Same file on every board.
  *
  * Cold boot:
  *   0. V3F (src/v3f/main.cpp): SystemInit() (HSE + PLL), VIO18 LDO off, its display and SD pins, wakes this core

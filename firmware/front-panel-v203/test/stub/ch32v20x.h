@@ -12,6 +12,7 @@ struct AFIO_TypeDef { R32(PCFR2); };
 struct PWR_TypeDef { R32(CTLR); };
 struct BKP_TypeDef { R32(DATAR1); R32(DATAR3); };
 struct TIM_TypeDef { R32(CTLR1); R32(PSC); R32(ATRLR); R32(CH1CVR); R32(CHCTLR1); R32(CCER); R32(SWEVGR); };
+struct IWDG_TypeDef { R32(CTLR); };
 struct SysTick_TypeDef { R32(CTLR); };
 struct DMA_TypeDef { R32(INTFR); R32(INTFCR); };
 struct DMA_Channel_TypeDef { R32(CFGR); R32(CNTR); R32(PADDR); R32(MADDR); };
@@ -24,6 +25,7 @@ static RCC_TypeDef   s_rr;
 static AFIO_TypeDef  s_ar;
 static PWR_TypeDef   s_pr;
 static BKP_TypeDef   s_br;
+static IWDG_TypeDef  s_iw;
 static TIM_TypeDef   s_t4;
 static SysTick_TypeDef s_sr;
 static DMA_TypeDef   s_dr;
@@ -37,6 +39,7 @@ static USART_TypeDef s_u1, s_u4;
 #define AFIO (&s_ar)
 #define PWR (&s_pr)
 #define BKP (&s_br)
+#define IWDG (&s_iw)
 #define SysTick (&s_sr)
 #define TIM4 (&s_t4)
 #define DMA1 (&s_dr)
@@ -49,6 +52,7 @@ static USART_TypeDef s_u1, s_u4;
 #define UART4 (&s_u4)
 
 #define PWR_CTLR_DBP                            ((uint16_t)0x0100)
+#define RCC_RMVF                                ((uint32_t)0x01000000)
 #define RCC_ADCPRE                              ((uint32_t)0x0000C000)
 #define RCC_AFIOEN                              ((uint32_t)0x00000001)
 #define RCC_BKPEN                               ((uint32_t)0x08000000)

@@ -1,3 +1,0 @@
-t0 H417 rx/bad/uart/tx [38, 0, 0, 25]  panel rx/crc/len/tx [726, 0, 0, 1351]
-t60 H417 rx/bad/uart/tx [160, 0, 0, 86]  panel rx/crc/len/tx [788, 0, 0, 1475]
-60 s: panel sent 124, H417 got 122 good, 0 bad, 0 uart err | H417 sent 61, panel got 62, crc 0, len 0

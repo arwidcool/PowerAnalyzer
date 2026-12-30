@@ -3,10 +3,12 @@
 import { K, ERR_BITS, LOGIC_SPS, errText, hex2, itemText, type Proto } from './logicmath.ts';
 
 /** `t0`: the first current sample at which the lines show the message. `t1`: its end. In samples. */
-export interface BusMsg { t0: number; t1: number; bus: Proto; lane: number; text: string; err: string; /** More of it may come. */ open: boolean; /** Start of its last item. */ z: number }
+export interface BusMsg { t0: number; t1: number; bus: Proto; lane: number; text: string; err: string; /** More of it may come. */ open: boolean; /** Start of its last item. */ z: number; /** Its items, six numbers each. Only the newest messages keep them. */ b?: Float64Array }
 /** Items in one message. A longer one goes on in the next. */
 export const MSG_MAX = 256;
 const N_FIRST = 128;
+/** Finished messages that keep their bytes for the plot. */
+const ITEMS_KEPT = 3000;
 /** A UART line without a line end is over after this pause: 20 ms, or four bytes when they are longer. */
 const PAUSE = 0.02 * LOGIC_SPS;
 
@@ -46,7 +48,7 @@ function make(bus: Proto, it: number[][], hex: boolean, open: boolean): BusMsg {
   } else {
     text = [0, 1].map(l => { const b = it.filter(x => x[3] === l); return b.length ? `${l ? 'MISO' : 'MOSI'} ${b.map(what).join(' ')}` : ''; }).filter(Boolean).join('  ');
   }
-  return { t0: sampleOf(it[0][0]), t1: Math.max(...it.map(x => x[1])), bus, lane, text, err: errs, open, z: sampleOf(it[it.length - 1][0]) };
+  return { t0: sampleOf(it[0][0]), t1: Math.max(...it.map(x => x[1])), bus, lane, text, err: errs, open, z: sampleOf(it[it.length - 1][0]), b: Float64Array.from(it.flat()) };
 }
 
 /** Messages of decoded items, six numbers each, in order of time. `last`: samples decoded up to here. `from`: per lane, items
@@ -75,7 +77,7 @@ export function messages(bus: Proto, a: Float64Array, last: number, hex: boolean
 
 /** Messages of the live stream. Those that can still change are made again at each look, the others stay. */
 export class LiveMsgs {
-  done: BusMsg[] = []; tail: BusMsg[] = []; private from: [number, number] = [0, 0];
+  done: BusMsg[] = []; tail: BusMsg[] = []; private bare = 0; private from: [number, number] = [0, 0];
   /** Messages kept, and how many older ones went. */
   gone = 0;
   readonly max: number;
@@ -96,6 +98,8 @@ export class LiveMsgs {
     }
     this.from = from;
     this.done.sort((p, q) => p.t0 - q.t0); this.tail.sort((p, q) => p.t0 - q.t0);
+    for (; this.bare < this.done.length - ITEMS_KEPT; this.bare++) delete this.done[this.bare].b;
+    if (this.done.length > this.max) this.bare = Math.max(0, this.bare - (this.done.length - this.max));
     if (this.done.length > this.max) this.gone += this.done.splice(0, this.done.length - this.max).length;
   }
   get all() { return [...this.done, ...this.tail].sort((p, q) => p.t0 - q.t0); }

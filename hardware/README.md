@@ -1,6 +1,20 @@
 # Hardware
 
-PowerAnalyzer is two circuit boards in a 3D printed case. The bill of materials is on the [OSHWLab project page](https://oshwlab.com/arwidvasilev/project_vmssunlh).
+PowerAnalyzer is two circuit boards in a 3D printed case. Everything to build it is here. The same project is on [OSHWLab](https://oshwlab.com/arwidvasilev/project_vmssunlh).
+
+| Folder | What is in it |
+|---|---|
+| [Main board](main-board/README.md) | Gerbers, bill of materials, part positions, schematic, netlist, 3D model |
+| [Front panel](front-panel/README.md) | The same for the front panel board |
+| [EasyEDA project](easyeda/README.md) | Both boards, to open and edit |
+| [Circuits](circuits/README.md) | The analog sections, to open and run |
+| [Full case](case-full/README.md) | Six printed parts |
+| [Standalone case](case-standalone/README.md) | Three printed parts |
+| [Knob](knob/README.md) and [feet](feet/README.md) | For the full case |
+| [Key mat moulds](keypad-moulds/README.md) | To cast the silicone keys, with a [casting guide](keypad-moulds/CASTING-GUIDE.md) |
+| [Copper tape jig](jigs/copper-tape-jig/README.md) | Drills and marks the key contacts |
+
+How to connect and use the finished unit is in the [hardware manuals](../docs/manuals/README.md).
 
 ![System block diagram: power path, analog control, measurement, processor and front panel](../docs/readme/diagrams/block-diagram.svg)
 
@@ -78,6 +92,13 @@ Main board and front panel in a tall black case with no screws on the front.
 | Knob | On the encoder |
 | Feet | Under the case |
 
+| Mains part | Where |
+|---|---|
+| WX-DC2412, AC to DC module, 24 V, 4 A, 106.5 × 57 mm | On four posts at the rear of the bottom frame. Its 24 V goes to the DC screw terminal of the main board |
+| IEC C14 inlet with fuse drawer and switch, cut-out 27.4 × 47.2 mm | In the back cover, two M3 screws |
+
+**Mains voltage is dangerous.** Only a person qualified for mains wiring does this part. Unplug the unit before you open the case. The module keeps a charge after unplugging.
+
 | Fastener or cable | Where |
 |---|---|
 | M3 × 4 heat-set inserts, 4.2 mm outside | In the printed parts |
@@ -87,24 +108,33 @@ Main board and front panel in a tall black case with no screws on the front.
 | 20 way flat cable, 0.5 mm pitch, 120 mm, contacts on opposite sides | Display |
 | Two leads with 4.8 mm tabs | POWER switching |
 
-The keys are one silicone mat, cast in printed moulds, with a conductive contact under each key. Print the case in PETG or similar with walls of 2 mm or more.
+The keys are two silicone mats, cast in printed moulds, with a conductive contact under each key. [How to cast them](keypad-moulds/CASTING-GUIDE.md). Print the case in PETG or similar with walls of 2 mm or more.
 
-![Render of the case parts apart, with both boards, the key mat and the knob](../docs/readme/case-full-exploded.jpg)
+![Render of the case parts apart, with both boards, the AC to DC module, the mains inlet, the key mat and the knob](../docs/readme/case-full-exploded.jpg)
 
 Assembly order:
 
 1. Press the heat-set inserts into the printed parts.
 2. Put the main board on the four standoffs of the bottom frame.
-3. Lay the key mat and then the front panel board into the front frame from behind. Fix the board with the M2 screws.
-4. Fit the left and right rails.
-5. Join the front frame and the back cover to the bottom frame from below.
-6. Connect the cables.
-7. Put the top U on last and fix it from the sides.
+3. Fit the AC to DC module on its four posts and the inlet in the back cover.
+4. Lay the key mat and then the front panel board into the front frame from behind. Fix the board with the M2 screws.
+5. Fit the left and right rails.
+6. Join the front frame and the back cover to the bottom frame from below.
+7. Connect the cables.
+8. Put the top U on last and fix it from the sides.
 
-### Standalone, coming soon
+### Standalone
 
 The main board alone in a small flat black case. It runs from USB-C PD and is used from the app over USB or Ethernet. Ports: output posts, sense, trigger and logic on the front, USB-C, USB 3.0 and Ethernet on the side.
 
 ![Render of the standalone PowerAnalyzer](../docs/readme/case-standalone.jpg)
 
-Coming: the standalone, a mains module for the full case.
+Its case has a base, a lid and a front plate. [Print files and hardware](case-standalone/README.md).
+
+Assembly order:
+
+1. Press the three M2 inserts into the lid.
+2. Put the main board into the base on the centring pin.
+3. Fit the front plate.
+4. Push the lid on until it snaps.
+5. Fit the three M2 × 20 screws from below.

@@ -1,6 +1,0 @@
-> acq stats |   no data: 'acq start' | >
-> k1 0 |   K1 open (RELAY_CTRL low), discharge off, setpoint 0.300 V, OUT+ 0.026 V | >
-> vout 0 |   vout 0.000 V -> VSET code 0, ramps at 1.000 V/ms (uncalibrated) | >
-> k1 |   K1 open (RELAY_CTRL low), discharge off, setpoint 0.000 V, OUT+ 0.071 V | >
-> faults |   live   : none |   counts : ovp_trip=1 selftest=2 ilim_trip=3 fonts=33 sense=1 usb_link=1  |   log    : 0 entries | >
-keithley 1.33447105e-06

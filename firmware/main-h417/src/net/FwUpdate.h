@@ -20,6 +20,8 @@ namespace FwUpdate {
 enum What : uint8_t { kMain = 1u, kPanel = 2u, kLoader = 4u };
 enum class Stage : uint8_t { Idle, Check, Ready, Copy, Restart, Trial, Panel, Done, Failed };
 
+enum PanelNow : uint8_t { kPanelCopy = 0u, kPanelDone, kPanelFailed, kPanelUntouched, kPanelRestart, kPanelTrial };   /* Untouched: not begun, its firmware runs */
+
 struct Port {
     uint32_t (*ms)();
     const uint8_t *flash;                                      /* address 0 of the chip's flash, for reading */
@@ -31,7 +33,7 @@ struct Port {
     bool (*settled)();                                         /* before a restart: every setting is saved */
     void (*restart)(uint32_t request);                         /* BOOT_REQ_... of boot_map.h */
     bool (*panelStart)();                                      /* PANEL.BIN to the panel */
-    uint8_t (*panelState)(const char *&why, uint8_t &pct);     /* 0 runs, 1 done, 2 failed */
+    uint8_t (*panelState)(const char *&why, uint8_t &pct);     /* PanelNow */
     const char *version;                                       /* of this firmware */
     void (*panelVersion)(char out[8]);                         /* "0.1", "" while it is silent */
     uint32_t note;                                             /* what the loader left at BOOT_NOTE_ADDR, 0 = nothing */

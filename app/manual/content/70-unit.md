@@ -7,7 +7,7 @@
 |---|---|---|
 | **Output posts** | Red plus and black minus, 4 mm | Your device |
 | **Sense** | 2 poles, lever terminal | Two wires that measure the voltage at the device |
-| **Logic port** | 2 x 5 pins, 2.54 mm | Eight inputs D0 to D7, ground and VCC_EXT |
+| **Logic port** | 2 x 5 pins, 2.54 mm | Eight lines D0 to D7, in or out, ground and VCC_EXT |
 | **Trigger** | 2 poles, lever terminal | A pulse in or out |
 | **Network** | RJ45, 10 or 100 Mbit | The app and programs |
 | **USB-B** | USB 3.0, also USB 2.0 | Data to a computer |
@@ -26,9 +26,9 @@ For the lever terminals, press the orange lever, push the wire in and let go. Wi
 | **Left side** | Front to rear | Card (inside), network, USB-B, USB-C |
 | **Inside** | Rear edge of the board | DC input, reached with the case open |
 
-The rear of the full case has vents and an opening for a mains module. The standalone has the same front and left side, and takes USB-C only.
+The rear of the full case has vents and the mains inlet, with a fuse drawer and a switch. The standalone has the same front and left side, and takes USB-C only.
 
-![case-full-back](Render of the rear and left side.){w=130 pdf}
+![case-full-back](Render of the rear with the mains inlet, and the left side.){w=130 pdf}
 
 ### Logic port pins
 Check the printing on the board for pin 1.
@@ -61,10 +61,10 @@ Check the printing on the board for pin 1.
 |---|---|
 | Off | No supply |
 | Green, slow pulse | Off, ready to switch on |
-| Blue, pulse | Starting |
-| Green | On |
-| Amber | Only 5 V from USB |
+| Green | On, or starting |
 | Amber, pulse | The charger gave no 20 V |
+| Blue, pulse | The main board does not answer |
+| Purple | Firmware is being written. The keys do nothing |
 | Red | The supply is too low or too high |
 
 ### Switch it on and off
@@ -107,8 +107,8 @@ With the knob, each push goes one digit finer.
 | Item | Shows |
 |---|---|
 | **Top line** | Output, CV or CC, link, temperature, supply |
-| **VOLTAGE** | Measured, and **SET** |
-| **CURRENT** | Measured, and **LIMIT** |
+| **VOLTAGE** | Measured, **SET**, and **OVP**: the over-voltage trip. 0: not set |
+| **CURRENT** | Measured, **LIMIT**, and **OCP**: the over-current trip. 0: not set |
 | **POWER** | Now |
 | **ENERGY** | Since the last reset, with its time |
 | **ZERO** | Press: quick zero. Hold 2 s: full zero, with the output off |
@@ -123,6 +123,7 @@ With the knob, each push goes one digit finer.
 | **TRACE** | All, or one of current, voltage and power |
 | **SCALE** | Linear, or decades |
 | **CURSOR** | A, B or off. Between them it shows time, peak and charge |
+| **Now** | Push the knob on it for **Avg**. **Now** shows the newest reading, **Avg** the mean |
 | **Live** | Push the knob on it to pause and go on |
 | **Time** | Push on the graph and turn: 200 ms, 2 s, 20 s, 10 min |
 
@@ -170,7 +171,7 @@ The rows have the same names as in the app, so <<settings>> explains them. Only 
 | Row | Does |
 |---|---|
 | **Theme** | **Lab**, **Focused** with large figures, or **Safe** |
-| **Key lights** | How bright the keys are |
+| **Key lights** | How bright a pressed key is. At rest the keys glow |
 | **Key theme** | Their colours |
 | **Sound** | How loud |
 | **Startup intro** | The clip at the start |
@@ -198,18 +199,22 @@ The rows have the same names as in the app, so <<settings>> explains them. Only 
 |---|---|---|
 | **Voltage** | 0 to 15 V | Up to 15.2 V, room for the drop in the leads |
 | **Voltage step** | 238 µV | |
-| **Set voltage** | Within 1 mV | 1 to 12 V, nothing connected, settled |
+| **Set voltage** | Within 1 mV | 0.1 to 15 V, nothing connected, settled |
 | **Current** | Up to 3 A | 24 V DC supply |
+| **Current, short peaks** | 5 A | For about 25 µs, into an empty capacitor |
 | **Current limit step** | 839 µA | |
 | **Current limit** | Within 0.5 mA of the set value | 10 mA to 2 A, 1.5 to 12 V |
-| **Power in the output stage** | 5 W at most, settable 1 to 5 W | Limits the current under 3.5 V |
+| **Heat in the output stage** | 5 W at most, settable 1 to 5 W | Not output power. Matters below about 4.5 V, see <<power#How much current you get>> |
 | **Direction** | Source only | |
 | **Modes** | Constant voltage, constant current, sequence, simulated battery | |
 | **Fall** | 9 to 3.3 V in about 52 ms | Nothing connected |
+| **Output noise** | 0.45 mV rms, 3.9 mV peak to peak | 1 V and 10 V, 20 MHz, over 20 µs, 10 µF at the posts, 1x probe, nothing connected. 0.51 mV rms at 5 V, 0.59 at 15 V |
 | **Load step dip** | 10 mV | 3.3 V, 0.3 A step |
 | **Load step dip** | 16 mV | 5 V, 1 A step |
 | **Load step dip** | 35 mV | 12 V, 1 A step |
 | **Drop at the posts** | 29 to 30 mV | 2.9 A, without sense wires |
+| **Remote sense** | Within 0.5 mV of the set value | 4 V, 18 mV lost in the leads, steady current |
+| **Remote sense, most** | 1 V added | From 0.5 V set voltage |
 | **Ripple** | Under 6 mV peak to peak | 1 to 15 V, 0 to 2.9 A |
 | **Own capacitor** | 44 µF | |
 
@@ -217,7 +222,8 @@ The rows have the same names as in the app, so <<settings>> explains them. Only 
 | Figure | Value |
 |---|---|
 | **Converter** | 16 bit |
-| **Current points** | 400,000 a second, each the mean of two conversions |
+| **Current samples** | 800,000 a second. The app takes the mean of two: 400,000 points |
+| **Current resolution** | 5 nA, the step of a point in the Low range |
 | **Voltage points** | 200,000 a second |
 | **Range change** | Typically under 15 µs to a coarser range. A finer range is used once the reading is steady |
 | **After a load goes** | The Low reading is within 10 % after 0.1 to 1.7 ms |
@@ -225,10 +231,10 @@ The rows have the same names as in the app, so <<settings>> explains them. Only 
 | **Output at a range change** | Moves by some millivolts, about 17 mV for under 0.5 ms with 10 mA pulses |
 | **Zero** | At every start, then every 30 min while the output is off |
 
-| Range | Shunt | Up to | Ends can be set | Voltage lost at the end | One step |
+| Range | Shunt | Up to | Ends can be set | Voltage lost at the end | One ADC step |
 |---|---|---|---|---|---|
-| **Low** | 200 Ω | 400 µA | 200 to 450 µA | 80 mV | 9.5 nA |
-| **Mid** | 2 Ω | 20 mA | 20 to 50 mA | 40 mV | 954 nA |
+| **Low** | 200 Ω | 400 µA | 200 to 450 µA | 80 mV, 90 mV at 450 µA | 9.5 nA |
+| **Mid** | 2 Ω | 20 mA | 20 to 50 mA | 40 mV, 100 mV at 50 mA | 954 nA |
 | **High** | 20 mΩ | 3 A | | 60 mV | 95 µA |
 
 The voltage is regulated after the shunts, so the loss in them does not reach the device.
@@ -245,19 +251,18 @@ The voltage is regulated after the shunts, so the loss in them does not reach th
 | 100 | 0.33 µA | 0.30 µA | 16 µA |
 | 10 | 35 nA | 60 to 90 nA | 3.5 to 6.2 µA |
 
-The unit resolves about 0.1 µA at 10 readings a second. Noise in the Low range grows with the set voltage.
+Noise in the Low range grows with the set voltage.
 
 ### Accuracy
-After calibration, against a 6.5 digit multimeter.
+Typical, at room temperature after calibration, against a 6.5 digit multimeter. Share of the reading plus a fixed part.
 
 | Range | Result | Conditions |
 |---|---|---|
-| **Low** | Within 0.06 µA | 129 to 302 µA |
-| **Mid** | Within 0.7 µA | 1.5 to 5.5 mA |
-| **Mid** | Within 50 µA | Up to 20 mA |
-| **High** | Within 0.5 mA | Up to 1.5 A |
-| **High** | Within 1.5 mA | 2.5 A at 14.7 V |
-| **Voltage reading** | Within 0.5 mV | 0.4 to 14.5 V |
+| **Low** | ±(0.1 % + 0.1 µA) | Up to 200 µA |
+| **Mid** | ±(0.1 % + 10 µA) | Up to 50 mA |
+| **High** | ±(0.1 % + 0.5 mA) | Up to 3 A |
+| **Set voltage** | ±(0.02 % + 0.5 mV) | 0.2 to 15 V, nothing connected, remote sense off |
+| **Voltage reading** | ±(0.02 % + 0.5 mV) | 0.1 to 15 V |
 
 Zero with nothing connected, after the unit has zeroed: Low within 40 nA from 1 to 5 V, Mid about 1 to 2 µA, High within about 50 µA.
 
@@ -276,7 +281,8 @@ Zero with nothing connected, after the unit has zeroed: Low within 40 nA from 1 
 | **Trigger pulse out** | Delay 0 to 100 ms, width 3 µs to 100 ms |
 | **Trigger terminal** | 2-pole. In up to 10.8 V either way. Out 3.3 V through 220 Ω |
 | **Sequence** | 256 steps, from 250 µs, 10,000 repeats |
-| **Logic lines** | 8 inputs, 3.3 to 5.5 V on VCC_EXT |
+| **Logic lines** | 8, each in or out, 3.3 to 5.5 V on VCC_EXT |
+| **UART, I2C, SPI** | 3100 baud to 12.5 Mbaud, 10 kHz to 1 MHz, 781.25 kHz to 50 MHz |
 
 ### Connections
 | Figure | Value |

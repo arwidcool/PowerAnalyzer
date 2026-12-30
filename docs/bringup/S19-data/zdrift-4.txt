@@ -1,2 +1,0 @@
-8 V from off, 75 s; relay closed, band off, learning off; 10 s means; start 19:55:08
-3 s -125 | 13 s -96 | 23 s -79 | 33 s -70 | 43 s -61 | 53 s -64 | 63 s -63 | 

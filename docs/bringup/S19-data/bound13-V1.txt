@@ -1,4 +1,0 @@
-rms/worst nA, 100-row means:   5-30 ms     30-100 ms    0.1-0.3 s    0.3-1 s      1-3 s      over 3 s
-raw-V1.bin.ms.csv rows 153339 used 100452
-  board model                 3845/ 13663   3846/ 16016   1692/  4893    672/  1429    526/  1237    162/   305
-  slow part + plain branches  1880/  5420   1303/  3013   1103/  3309    643/  1706    362/   951    136/   684

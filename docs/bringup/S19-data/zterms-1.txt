@@ -1,4 +1,0 @@
-mean of the filter terms over about 40 steps; band off, learning off; 09:33:35
-A on at 5.09 V, relay closed: page +151 nA; terms {'na': 106, 'model': 30, 'dut': 75, 'back': 71, 'soak up': 72, 'band': 0, 'drift': 0, 'held': 156} (n 40) ...ack 42  soak up 45 down 0  band 0  drift 0  held 150  jitter 450  fine
-B on at 4.6 V, relay opened at once: page -18 nA; terms {'na': -48, 'model': -7, 'dut': -41, 'back': 50, 'soak up': 51, 'band': 0, 'drift': 0, 'held': -28} (n 40) ...ack 32  soak up 31 down 0  band 0  drift 0  held -93  jitter 448  fine
-fault after: SYST:FAUL? -> 0,"No fault"  09:35:47

@@ -25,7 +25,7 @@ namespace SdCard {
 State state() { return s_card; }
 bool  again() { if (s_card != S::NoCard && s_card != S::Failed) return false; s_setups++; s_card = S::Init; return true; }
 bool  read(uint32_t, uint16_t, uint8_t *b) { if (s_card != S::Ready) return false; if (b) memcpy(b, s_disk, 512); s_card = S::Reading; s_left = s_len; s_end = false; return true; }
-bool  write(uint32_t a, uint16_t n, const uint8_t *b) { memcpy(s_disk, b, 512); if (s_lost) memset(s_disk, 0xA5, 16); return read(a, n, nullptr); }
+bool  write(uint32_t a, uint16_t n, const uint8_t *b, bool, bool) { memcpy(s_disk, b, 512); if (s_lost) memset(s_disk, 0xA5, 16); return read(a, n, nullptr); }
 bool  readDone(bool &ok) { if (!s_end) return false; s_end = false; ok = s_okRead; return true; }
 }
 namespace FatW {   /* every operation reads two blocks; append needs the file create() opened, as the real one */
@@ -50,6 +50,9 @@ uint32_t got() { return 0; }
 uint8_t  dirMiss() { return 0; }
 }
 alignas(16) static uint8_t s_ring[245760];
+namespace SdTest { bool running() { return false; } }
+namespace SdSpill { bool xfer() { return false; } bool ringMine() { return true; } }
+uint32_t millis() { return 0u; }
 namespace Play { bool active() { return s_clip; } bool ringFree() { return !s_clip; } uint8_t *ring() { return s_ring; } }
 namespace SdFonts { bool finished() { return true; } }
 namespace SdFile { bool busy() { return false; } bool held() { return false; } }

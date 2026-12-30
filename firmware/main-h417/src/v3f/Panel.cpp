@@ -69,6 +69,7 @@ uint8_t  s_keyRd;         /* key events taken */
 uint32_t s_uiSeq, s_uiAt; /* the snapshot taken last; the last tick */
 bool     s_settings;      /* the saved settings came with it */
 bool     s_introOff;
+uint32_t s_vinMv;         /* the input, as V5F says */
 UpdateScreen::Now s_upd, s_updNew;   /* a firmware update: drawn, and what V5F says now */
 uint32_t s_fontsAt;       /* the fonts are in: the intro may wait CFG_UI_SETTINGS_MS for the settings */
 
@@ -99,6 +100,7 @@ bool take(UiShare::State &st)
     s_uiSeq    = s1;
     s_settings = (st.flags & UiShare::kSettings) != 0u;
     s_introOff = st.set.introOff != 0u;
+    s_vinMv    = st.vinMv;
     s_updNew   = {st.upd, st.updPct};
     return true;
 }
@@ -253,11 +255,9 @@ void request()
             publishScreen("clip");
         }
         break;
-#if PA_TEST_SCREENS
     case Mbox::kReqSdTest:
         ack = SdFonts::finished() && !SdFile::held() && SdTest::start() ? Mbox::kAckOk : Mbox::kAckBusy;
         break;
-#endif
     case Mbox::kReqFile:
         if (arg == 0u) {
             SdFile::release();
@@ -324,6 +324,8 @@ void fonts()
         }
         if (s_introOff) {
             s_intro = false;
+        } else if (s_vinMv < CFG_SUPPLY_LOW_MV && now - s_fontsAt < CFG_UI_POWER_MS) {
+            return;   /* once, when it is here to stay */
         }
     }
     if (s_intro) {
@@ -459,7 +461,9 @@ __attribute__((noinline)) void updatePass()
     if (!s_held) {
         Frame::task();
     }
-    g_mailbox.disp.ram = (uint8_t)(1u + s_upd.pct);   /* V5F prints it */
+    /* V5F prints it. Not while the fonts come in after a start, or a card request runs: that code lies in flash. The loader's trial and the
+     * mark of a good start write a page so soon after it that 4 in 54 stood still in the middle of one [V] 12-28 */
+    g_mailbox.disp.ram = SdFonts::finished() && !SdIo::busy() ? (uint8_t)(1u + s_upd.pct) : 0u;
 }
 
 void task()

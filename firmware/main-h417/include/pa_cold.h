@@ -19,12 +19,14 @@
 #endif
 #define PA_COLD      __attribute__((PA_COLD_OPT noinline, cold, section(".text.cold")))
 #define PA_COLD_INL  __attribute__((PA_COLD_OPT noinline, cold, section(".text.cold.inl")))   /* for inline functions in headers */
+#define PA_COLD_OWN(s) __attribute__((PA_COLD_OPT noinline, cold, section(".text.cold.own." s)))   /* the same with a section of its own per header: two files whose .inl groups start with the same function keep one of them, the rest is gone (tools/null_calls.py) */
 #define PA_COLD_DATA __attribute__((section(".rodata.cold.data")))
 #define PA_COLD_SEC  __attribute__((PA_COLD_OPT noinline, section(".text.cold.sec")))   /* in flash, but its caller is hot: without "cold" the compiler does not take the caller for rare too */
 #define PA_HOT       __attribute__((hot))   /* stays in RAM though only PA_COLD code calls it */
 #else
 #define PA_COLD
 #define PA_COLD_INL
+#define PA_COLD_OWN(s)
 #define PA_COLD_DATA
 #define PA_COLD_SEC
 #define PA_HOT

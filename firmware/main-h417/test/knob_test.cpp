@@ -11,7 +11,7 @@
 #include <map>
 #include <set>
 
-enum { aBar = 0, aV, aI, aRow, aPlot, aLive, aList, aSide, aTab };                                 // PanelScreen At
+enum { aBar = 0, aV, aI, aRow, aPlot, aLive, aList, aSide, aTab, aCharge, aEnergy, aAvg };                                 // PanelScreen At
 enum { eNone = 0, eStep, eType, ePct, eOpt, eAsk, eSpan, eCur, eList };                              // Ed
 enum { pHome = 0, pGraph, pStats, pLog, pSource, pSweep, pLimits, pIo, pSystem, pBatt, pMeas, pDisp, pPanel, pNet, pUnit };
 enum { qOut = 0, qRun, qReset, qTotals, qLog, qZero, qBatt };
@@ -32,8 +32,9 @@ static void event(uint8_t kind, uint8_t id, int8_t v) {
   if (core.on() && !on && !(kind == 2 && id == 8 && w.ed == eAsk && w.val == 1 && (w.f == qOut || w.f == qRun || w.f == qBatt))) g_err = "output on without its question";
   if (!g_err.empty()) { g_bad++; printf("FAIL %s: page %s, place %d/%d, edit %d/%d, event %d\n", g_err.c_str(), kPg[w.page], w.at, w.i, w.ed, w.f, kind); g_err.clear(); }
 }
-static void click(int d) { touch(); for (int i = 0; i < abs(d); i++) { event(5, 0, d < 0 ? -1 : 1); g_det++; PanelScreen::tick(100); } }
-static void push() { touch(); event(1, 8, 0); PanelScreen::tick(80); event(2, 8, 0); g_push++; }
+static void (*g_wait)(uint32_t ms) = [](uint32_t ms) { PanelScreen::tick(ms); };   // time goes by
+static void click(int d) { touch(); for (int i = 0; i < abs(d); i++) { event(5, 0, d < 0 ? -1 : 1); g_det++; g_wait(100); } }
+static void push() { touch(); event(1, 8, 0); g_wait(80); event(2, 8, 0); g_push++; }
 static void hold(int reps = 5) { event(1, 8, 0); PanelScreen::tick(400); for (int i = 1; i <= reps; i++) { event(4, 8, 0); if (i == 4) event(3, 8, 0); PanelScreen::tick(50); } event(2, 8, 0); g_long++; }
 
 // Turns to a place of this page. false: it is not there.
@@ -98,6 +99,58 @@ static void settingsPages() {
   thing("System: factory reset asks first", to(aRow, 5) && (push(), at().ed == eAsk) && (push(), core.facts == 0) && (push(), click(1), push(), core.facts == 1));
 }
 
+// A train of short pulses as the 1 ms steps bring it: 4.2 uA with the noise of LOW, every 50 ms 120 mA for 10 us with OUT+ 40 mV down.
+static uint32_t g_t; static bool g_pulses = true;
+static void train(int n, bool pulses = true) {
+  g_pulses = pulses; core.load = pulses ? "train" : "quiet";
+  for (int k = 0; k < n; k++) {
+    const bool p = pulses && ++g_t % 50 == 0; const int64_t noise = 1800000 + rand() % 800000;
+    ms(core.on() ? 3300000 : 0, core.on() ? p ? 1204200 : 4200 : 0, false, 1, core.on() ? noise / 1000 : 0, core.on() ? p ? 118795800 : noise / 1000 : 0, core.on() ? p ? 40000 : 300 : 0, core.on() ? 300 : 0);
+    PanelScreen::tick(1); if (k % 100 == 99) core.tick(); if (k % 16 == 15) show("train");
+  }
+}
+static bool text(const char *s) { show(s); return PanelScreen::find(s) != nullptr; }
+static bool finds(const char *s) { if (text(s)) return true; printf("no '%s' on %s\n", s, PanelScreen::page()); return false; }
+
+static void graphNumbers() {   // the number now, the mean, the last one; pause; the value under a cursor; peaks of single readings
+  using namespace PanelData; const auto want = [](const char *n, bool ok) { g_n++; g_ok += ok; g_bad += !ok; printf("  %-4s %s\n", ok ? "ok" : "FAIL", n); show(n); };   // stays in an edit, thing() leaves it
+  const auto word = [](const char *s) { show(s); return PanelScreen::shows(s); };
+  const auto alone = g_wait; g_wait = [](uint32_t t) { train((int)t); };   // the steps come while the hand turns
+  fresh(); core.output(true); page(pGraph); train(20500);
+  want("Graph: the numbers are the newest reading", word("Now") && PanelScreen::shows("28.2 \xC2\xB5" "A") && !word("Avg"));
+  const auto places = [] { uint8_t p[32][2]; const int n = PanelScreen::places(p); for (int k = 0; k + 1 < n; k++) if (p[k][0] == aLive) return p[k + 1][0] == aAvg; return false; };
+  want("Graph: Now or Avg is the stop after Live", places() && to(aAvg) && at().at == aAvg);
+  core.st.set.mv = 5000; core.push(); train(100);
+  want("Graph: 5 V set: Now says it at once, Avg does not", word("5.000 V") && (push(), word("Avg") && !PanelScreen::shows("5.000 V") && finds("3.3") && at().at == aAvg));
+  want("Graph: pushed again, Now", (push(), word("Now")) && word("5.000 V")); core.st.set.mv = 3300; core.push(); train(20500);
+  // the single readings: a pulse of 10 us is 1.2 mA as a 1 ms mean, 120 mA as a reading
+  { Stat s = stat(2, kI); want("Graph: highest is the single reading, 120 mA", llabs(s.hi - 120000000) < 100000); s = stat(2, kV); want("Graph: lowest voltage is the single reading, 3.26 V", llabs(s.lo - 3260000000ll) < 300000); s = stat(2, kP); want("Graph: highest power, that current times the voltage of its ms", llabs(s.hi - 396000000) < 500000); }
+  page(pStats); want("Stats: MAX of 20 s is 120 mA", ([] { for (int i = 0; i < 6 && !PanelScreen::shows("20 s"); i++) { to(aSide, 1); push(); show("stats"); } return finds("119.99"); })());
+  // pause: by the word, by the key, and what stays
+  page(pGraph); want("Graph: a push on Live pauses", to(aLive) && (push(), held(0) && held(1) && held(2) && held(3)) && finds("Push: live") && word("Last") && !text("PAUSED"));
+  click(1); want("Graph: Paused is said once", finds("Paused") && !text("PAUSED") && !text("Push:") && word("0 s"));
+  { const uint16_t n0 = count(0, true), n1 = count(1, true), n2 = count(2, true); const auto plot = [] { std::vector<uint16_t> v; for (int y = 33; y < 252; y++) for (int x = 106; x < 377; x++) v.push_back(g_panel[(size_t)(y * 480 + x)]); return v; }; const auto pic = plot(); train(3000); show("paused"); want("Graph: paused, the picture stands still", pic == plot()); PanelScreen::tick(2000); show("no steps"); want("Graph: ... and when no steps come any more", pic == plot());
+    core.st.set.mv = 5000; core.push(); train(1000); want("Graph: paused, the number is the last one before it", word("3.300 V") && !PanelScreen::shows("5.000 V")); core.st.set.mv = 3300; core.push();
+    to(aPlot); push(); click(-1); show("2 s"); want("Graph: paused, zoomed to 2 s", word("-2 s") && held(1) && word("Last") && finds("Paused")); push(); push(); click(-1); show("200 ms"); want("Graph: paused, zoomed to 200 ms", word("-200 ms") && held(0)); click(2); push(); show("20 s again");
+    want("Graph: paused, nothing lost by the zoom", pic == plot() && count(0, true) == n0 && count(1, true) == n1 && count(2, true) == n2); }
+  want("Graph: a push on Paused goes live", to(aLive) && (push(), !held(0) && !held(1) && !held(2) && !held(3)) && word("Now"));
+  want("Graph: the . key pauses and goes live", (::press("."), held(2)) && (::press("."), !held(2)));
+  fresh(); core.output(true); page(pGraph); to(aLive); PanelData::reset(); train(300); push(); want("Graph: paused in its first second, the 10 min window too", held(3) && held(2)); train(3000); want("Graph: ... and it stays", count(3, false) == 0 && held(3)); push(); want("Graph: ... until live", !held(3) && !held(2));
+  // the cursor: every point, its own readings, its time
+  fresh(); core.output(true); page(pGraph); train(20500); to(aPlot); push(); click(-1); push();   // 2 s: 8 ms a point, a pulse in every sixth
+  to(aSide, 2); push(); want("Graph: cursor A pauses, its time is on its key", held(1) && at().ed == eCur && word("-1.400 s"));
+  { std::set<std::string> times; int high = 0, low = 0, moved = 0; for (int k = 0; k < 90; k++) click(-1); show("left end"); want("Graph: the cursor reaches the oldest point", word("-1.992 s"));
+    for (int k = 0; k < 249; k++) { PanelScreen::tick(300); event(5, 0, 1); show("cursor"); for (int m = 1992; m >= 0; m -= 8) { char b[20]; sprintf(b, m ? "-%d.%03d s" : "%d.%03d s", m / 1000, m % 1000); if (PanelScreen::shows(b)) { times.insert(b); moved++; break; } } high += PanelScreen::shows("120 mA"); low += PanelScreen::shows("3.260 V"); }
+    printf("  %d places of the cursor on the way right, 120 mA at %d of them, 3.260 V at %d\n", (int)times.size(), high, low);
+    for (int m = 0; m < 1992; m += 8) { char b[20]; sprintf(b, m ? "-%d.%03d s" : "%d.%03d s", m / 1000, m % 1000); if (!times.count(b)) printf("  never at %s\n", b); }
+    want("Graph: every point of 2 s has its own place", times.size() == 249 && moved == 249); want("Graph: 40 pulses under it, voltage dips too", high >= 39 && high <= 41 && low == high); }
+  want("Graph: a fast turn crosses the window in under 40 detents", ([] { PanelScreen::tick(400); int n = 0; while (n < 300) { PanelScreen::tick(12); event(5, 0, -1); n++; show("fast"); if (PanelScreen::shows("-1.992 s")) break; } printf("  %d detents\n", n); return n < 40; })());
+  fresh(); core.output(true); page(pGraph); train(20500); to(aAvg); push(); to(aSide, 2); push(); want("Graph: with Avg the cursor gives the mean of its point", word("-14.0 s") && !PanelScreen::shows("120 mA") && finds("Peak 120 mA"));
+  // the relay open and the unit zeroing itself: the steps say 0, as Home
+  fresh(); page(pGraph); train(3000); want("Graph: output off, 0 on the graph as on Home", stat(1, kV).hi < 1000000 && ([] { Sample x{}; return sampleAt(1, true, 10, kV, x) && x.hi == 0; })());
+  g_wait = alone;
+}
+
 static void walk() {
   Set &s = core.st.set; printf("everything on the screens, by the knob alone\n");
   fresh(); core.st.set.discharge = 0;
@@ -128,6 +181,11 @@ static void walk() {
   thing("Stats: what is shown", page(pStats) && to(aSide, 0) && differs(push));
   thing("Stats: over what time", page(pStats) && to(aSide, 1) && differs(push));
   core.output(true); ticks(5); core.output(false); ticks(2);
+  core.output(true); ticks(60);
+  thing("Home: energy reset by one push, charge stays", page(pHome) && to(aEnergy) && core.e > 0 && core.q > 0 && (show("home-energy"), push(), core.e == 0 && core.tt == 0 && core.q > 0));
+  { const int c0 = g_push; ticks(30); thing("Stats: the charge by itself, energy stays", page(pStats) && ([] { for (int i = 0; i < 6 && !to(aCharge); i++) { to(aSide, 1); push(); } return at().at == aCharge; })() && core.q > 0 && (show("stats-charge"), push(), core.q == 0 && core.e > 0) && g_push > c0); }
+  ticks(30); thing("Stats: the energy by itself", to(aEnergy) && core.e > 0 && (push(), core.e == 0 && core.q > 0));
+  ticks(5); core.output(false); ticks(2); page(pStats); to(aSide, 1); push();   // as before: output off, a window
   thing("Stats: reset totals", page(pStats) && to(aSide, 2) && (push(), push(), core.tt > 0) && (push(), click(1), push(), core.tt == 0));
   for (int i = 0; i < 6; i++) { core.output(true); ticks(1); core.output(false); ticks(1); }
   thing("Log: scroll", page(pLog) && to(aList) && (push(), at().ed == eList) && differs([] { click(2); }) && (push(), at().ed == eNone));
@@ -180,7 +238,7 @@ static void walk() {
   thing("Limits: over-current trip", number(pLimits, aRow, 1, s.overMa, 10, -2)); thing("Limits: trip delay", set(pLimits, 2, s.overUs, 7000, 2));
   s.ldoMw = 3000; core.push(); thing("Limits: LDO power", number(pLimits, aRow, 4, s.ldoMw, 1000, 1)); thing("Limits: short guard", choice(pLimits, 3, s.guard));
   thing("Limits: voltage ceiling", number(pLimits, aRow, 5, s.maxMv, 100, -2)); thing("Limits: current ceiling", number(pLimits, aRow, 6, s.maxUa, 100000, -1));
-  thing("Limits: 24 V input read", to(aRow, 8)); thing("Limits: last fault read", to(aRow, 9));
+  thing("Limits: input read", to(aRow, 8)); thing("Limits: last fault read", to(aRow, 9));
 
   thing("I/O: arm at the row", page(pIo) && to(aRow, 0) && (push(), (core.st.flags & kArmed) != 0)); thing("I/O: STOP", to(aSide, 0) && (push(), !(core.st.flags & kArmed)));
   thing("I/O: source", choice(pIo, 1, s.trigSrc)); thing("I/O: edge", choice(pIo, 2, s.trigFall)); thing("I/O: before trigger", choice(pIo, 3, s.trigPre));
@@ -285,7 +343,20 @@ static void tasks() {
 
 struct Pic { const char *name; void (*f)(); };
 static void look(uint8_t l) { core.st.set.look = l; core.push(); }
+static void gr(int n = 20500, bool pulses = true) { g_pulses = pulses; g_wait = [](uint32_t ms) { train((int)ms, g_pulses); }; core.output(true); page(pGraph); train(n, pulses); }
+static void one(int n) { to(aSide, 0); for (int i = 0; i < n; i++) push(); }
+static void win(int d) { to(aPlot); push(); click(d); push(); }
+static void onPulse() { for (int k = 0; k < 60; k++) { show("pulse"); if (PanelScreen::shows("120 mA")) break; click(-1); } }
 static const Pic kPics[] = {
+  {"g01-now", [] { gr(); to(aPlot); }}, {"g02-now-stop", [] { gr(); to(aAvg); }}, {"g03-avg", [] { gr(); to(aAvg); push(); }}, {"g04-avg-away", [] { gr(); to(aAvg); push(); to(aPlot); }},
+  {"g05-live-stop", [] { gr(); to(aLive); }}, {"g06-paused-stop", [] { gr(); to(aLive); push(); }}, {"g07-paused", [] { gr(); to(aLive); push(); to(aPlot); }}, {"g08-paused-avg", [] { gr(); to(aLive); push(); to(aAvg); push(); }},
+  {"g09-cursor-a", [] { gr(); win(-1); to(aSide, 2); push(); onPulse(); }}, {"g10-cursor-b", [] { gr(); win(-1); to(aSide, 2); push(); onPulse(); push(); push(); click(-3); }}, {"g11-cursor-set", [] { gr(); win(-1); to(aSide, 2); push(); onPulse(); push(); }}, {"g12-cursor-avg", [] { gr(); to(aAvg); push(); to(aSide, 2); push(); }},
+  {"g13-one-now", [] { gr(); one(1); to(aPlot); }}, {"g14-one-avg", [] { gr(); one(1); to(aAvg); push(); }}, {"g15-one-paused", [] { gr(); one(1); to(aLive); push(); to(aPlot); }}, {"g16-one-cursor", [] { gr(); win(-1); one(1); to(aSide, 2); push(); onPulse(); }},
+  {"g17-one-v-cursor", [] { gr(); win(-1); one(1); to(aSide, 2); push(); onPulse(); push(); one(1); }}, {"g18-one-p-cursor", [] { gr(); win(-1); one(1); to(aSide, 2); push(); onPulse(); push(); one(2); }},
+  {"g19-small", [] { gr(20500, false); }}, {"g20-small-avg", [] { gr(20500, false); to(aAvg); push(); }}, {"g21-one-small", [] { gr(20500, false); one(1); }}, {"g22-one-small-avg", [] { gr(20500, false); one(1); to(aAvg); push(); }}, {"g23-one-small-200ms", [] { gr(20500, false); one(1); win(-2); }},
+  {"g24-200ms", [] { gr(); win(-2); }}, {"g25-200ms-cursor", [] { gr(); win(-2); to(aSide, 2); push(); }}, {"g26-10min", [] { gr(60000); win(1); to(aSide, 2); push(); }}, {"g27-log", [] { gr(); to(aSide, 1); push(); }}, {"g28-log-avg", [] { gr(); to(aSide, 1); push(); to(aAvg); push(); }},
+  {"g29-off", [] { page(pGraph); train(20500); }}, {"g30-held", [] { gr(); core.st.flags ^= kHit; train(17000); to(aPlot); }}, {"g31-focused", [] { look(1); gr(); to(aAvg); }}, {"g32-focused-cursor", [] { look(1); gr(); win(-1); to(aSide, 2); push(); onPulse(); }}, {"g33-stats", [] { gr(); page(pStats); }}, {"g34-keys-paused", [] { gr(); ::press("SOFT2"); ::press("ENTER"); }},
+  {"36-cursor-frame", [] { core.output(true); ticks(120); page(pGraph); to(aSide, 2); push(); }}, {"34-home-energy", [] { core.output(true); ticks(60); to(aEnergy); }}, {"35-stats-charge", [] { core.output(true); ticks(60); page(pStats); for (int i = 0; i < 6 && !to(aCharge); i++) { to(aSide, 1); push(); } }},
   {"01-home-frame", [] { core.output(true); ticks(20); }}, {"02-home-edit", [] { core.output(true); ticks(20); push(); click(3); }}, {"03-home-set-finer", [] { core.output(true); ticks(20); push(); click(3); push(); }},
   {"04-output-question", [] { to(aBar); push(); click(1); }}, {"05-trip", [] { core.trip = FAULT_ILIM_TRIP; ticks(20); }}, {"06-graph-span", [] { core.output(true); ticks(120); page(pGraph); to(aPlot); push(); }},
   {"07-graph-cursor", [] { core.output(true); ticks(120); page(pGraph); to(aSide, 2); push(); click(2); }}, {"08-source-row", [] { page(pSource); to(aRow, 2); }}, {"09-source-edit", [] { page(pSource); to(aRow, 2); push(); click(1); }},
@@ -304,13 +375,13 @@ int main(int argc, char **argv) {
   if (FontPack::load((const uint8_t *)al.data(), (uint32_t)f.size()) != FontPack::Status::Ok) { printf("no fonts\n"); return 1; }
   setvbuf(stdout, nullptr, _IONBF, 0);
   if (argc >= 4 && !strcmp(argv[2], "shots")) {
-    for (const Pic &p : kPics) { fresh(); p.f(); if (strcmp(p.name, "03-home-set-finer") && strcmp(p.name, "13-first-turn") && strcmp(p.name, "23-hold-warning")) PanelScreen::tick(1900); show(p.name); std::vector<uint8_t> rgb(480 * 320 * 3);
+    for (const Pic &p : kPics) { fresh(); p.f(); if (strcmp(p.name, "03-home-set-finer") && strcmp(p.name, "13-first-turn") && strcmp(p.name, "23-hold-warning")) { if (p.name[0] == 'g') train(1900, g_pulses); else PanelScreen::tick(1900); } show(p.name); std::vector<uint8_t> rgb(480 * 320 * 3);
       for (size_t i = 0; i < g_full.size(); i++) { const uint16_t c = g_full[i]; rgb[i * 3] = (uint8_t)((c >> 11) * 255 / 31); rgb[i * 3 + 1] = (uint8_t)(((c >> 5) & 63) * 255 / 63); rgb[i * 3 + 2] = (uint8_t)((c & 31) * 255 / 31); }
       if (!png_write_rgb((std::string(argv[3]) + "/" + p.name + ".png").c_str(), 480, 320, rgb.data())) return 1; }
     return g_bad ? 1 : 0;
   }
   if (argc >= 3 && !strcmp(argv[2], "tasks")) { tasks(); return g_bad ? 1 : 0; }
-  walk(); settingsPages(); safety(); speed(); keysToo(); tasks();
+  graphNumbers(); walk(); settingsPages(); safety(); speed(); keysToo(); tasks();
   printf("random input, the knob alone\n"); for (uint32_t s = 1; s <= 10; s++) random(s, 40000);
   printf(g_bad ? "knob_test: %d FAILED\n" : "knob_test: all pass\n", g_bad); return g_bad ? 1 : 0;
 }

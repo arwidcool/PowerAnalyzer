@@ -34,7 +34,7 @@ import { SelPanel, SelLayer, BatteryPanel } from './Selections';
 import { inColumn } from './Arrange';
 import { Part } from './Part';
 import { rawRev } from '@/state/rawzoom';
-import { layPicked } from '@/state/recview';
+import { layPicked, pickedCols } from '@/state/recview';
 import { liveAvg, liveRate } from '@/state/stream';
 import { Glide } from '@/state/glide';
 import { AutoScale } from '@/state/autoscale';
@@ -102,16 +102,14 @@ export function ReviewCenter({ tab, logI, onLogI, chip }: { tab: Tab; logI: bool
     const draw = () => {
       const t0 = performance.now();
       const w = cap.cols(v0, v1, columns(cv));
-      // the rows hold the lowest and highest raw sample; kept before means are laid over them
-      const rows = (c: typeof w.amps) => ({ mn: c.mn.slice(), mx: c.mx.slice() }), raw = { amps: rows(w.amps), volts: rows(w.volts), watts: rows(w.watts) };
       const means = layPicked(tab, v0, v1, columns(cv), w); shownRef.current = { t0: v0, t1: v1, w: w as never };
       const rd = refsFor(tab.id, v0, v1, columns(cv));
       const fit = (part: 'amps' | 'volts' | 'watts', none: [number, number]): [number, number] => {
         const k = part === 'amps' ? 'I' : part === 'volts' ? 'V' : 'P', all = yScale.value[k].mode === 'max' || peakMode.value === 'scale';
-        const sp = scaleSpan(w[part], w.gaps, all), [a, b] = withRefs(rd, part, ...(all ? withRaw(sp, raw[part]) : sp));
+        const sp = scaleSpan(w[part], w.gaps, all), [a, b] = withRefs(rd, part, ...(all ? withRaw(sp, w[part]) : sp));
         const mv = w.stats.v[0];
         if (!isFinite(a)) return none;
-        const want = fitScale(a, b, none, leastHeight(k, a, b, w.range, (part === 'volts' ? means.volts : means.amps) ? SPS / liveRate.value : 1, isFinite(mv) ? mv : 0), !all);
+        const want = fitScale(a, b, none, leastHeight(k, a, b, w.range, means ? SPS / liveRate.value : 1, isFinite(mv) ? mv : 0), !all);
         return (gl.auto[k] ??= new AutoScale()).step([a, b], want, v1 - v0, false);
       };
       let [alo, ahi] = logI ? [0, 3] : yRange(tab.id, 'I', false, () => fit('amps', NO_DATA.I)), [vlo, vhi] = yRange(tab.id, 'V', false, () => fit('volts', NO_DATA.V));
@@ -130,7 +128,7 @@ export function ReviewCenter({ tab, logI, onLogI, chip }: { tab: Tab; logI: bool
       if (gl.I.moving || gl.L.moving || gl.V.moving || gl.P.moving) requestAnimationFrame(() => setGlideAt(x => x + 1));
       yShown.I = logI ? [lr.min, lr.max] : [alo, amax]; yShown.V = [vmin, vtop]; yShown.P = [plo, phi];
       const ia = [{ c: css('--tr2'), cols: w.amps, name: 'I' }, ...refSeries(rd, 'amps')];
-      const peaks = (part: 'amps' | 'volts' | 'watts') => ({ raw: raw[part], means: part === 'volts' ? means.volts : means.amps, mode: part === 'volts' ? 'labels' as const : peakMode.value, button: part !== 'volts', detail: (a: number, b: number, c: number) => cap.cols(a, b, c)[part] });
+      const peaks = (part: 'amps' | 'volts' | 'watts') => ({ cols: w[part], mode: part === 'volts' ? 'labels' as const : peakMode.value, button: part !== 'volts', detail: (a: number, b: number, c: number) => pickedCols(tab, a, b, c)[part] });
       const info = drawPlot(cv, {
         t0: v0, t1: v1, range: rangeOn.value ? w.range : undefined, rangeAt: (w as { before?: [number, number] }).before ?? cap.rangeBefore(v0), rangeH, gaps: shownGaps(w.gaps, gapsOn.value), own: cap.own, ownOff: !ownOn.value, relays: cap.relays, relaysOff: !relaysOn.value, cursors: cur, minPane: lowest,
         xoff: zeroOf(tab), wall0: plotClock(tab.id, v0), hover: hov?.[0], hoverY: hov?.[1],
@@ -154,7 +152,7 @@ export function ReviewCenter({ tab, logI, onLogI, chip }: { tab: Tab; logI: bool
   useEffect(() => {
     const cv = over.current; if (!cv || !cap.n || !osize.w) return;
     const draw = () => {
-      const w = cap.cols(cap.t0, cap.t1, columns(cv));
+      const w = pickedCols(tab, cap.t0, cap.t1, columns(cv));
       drawPlot(cv, { t0: cap.t0, t1: cap.t1, xlabels: false, sel: [v0, v1],
         panes: [{ unit: 'A', log: true, ...logRange(w.amps), ticks: [], fmt: () => '', series: [{ c: css('--muted'), w: 1, cols: w.amps }] }] });
       overOf.current = cap;
@@ -163,7 +161,7 @@ export function ReviewCenter({ tab, logI, onLogI, chip }: { tab: Tab; logI: bool
     // another recording: the strip after the main plot, in a task of its own, never the old one meanwhile
     prep(cv)[0].clearRect(0, 0, osize.w, osize.h);
     return inTurn(draw);
-  }, [tab, osize, cap.n, fontTick.value, themeId.value]);
+  }, [tab, osize, cap.n, fontTick.value, themeId.value, liveRate.value, liveAvg.value, rawRev.value]);
 
   const clampView = (a: number, b: number): [number, number] => {
     [a, b] = zoomAbout(a, b - a, 0.5, 1, leastOf(cap));
@@ -248,7 +246,7 @@ export function ReviewCenter({ tab, logI, onLogI, chip }: { tab: Tab; logI: bool
           {cur[0] !== null && cur[1] !== null && <span class="chip" onClick={() => setView(tab.id, clampView(Math.min(cur[0]!, cur[1]!), Math.max(cur[0]!, cur[1]!)))}>A to B</span>}
         </span>
       </div>
-      <div class="plot scroll" style="flex:1" ref={plotEl} onWheel={e => { if (e.altKey) { e.preventDefault(); (e.currentTarget as HTMLElement).scrollTop += e.deltaY; } else wheel(e as unknown as WheelEvent); }} onPointerDown={e => { if (e.button === 1) e.preventDefault(); down(e as unknown as PointerEvent); }} onContextMenu={e => e.preventDefault()}
+      <div class="plot scroll" data-plot style="flex:1" ref={plotEl} onWheel={e => { if (e.altKey) { e.preventDefault(); (e.currentTarget as HTMLElement).scrollTop += e.deltaY; } else wheel(e as unknown as WheelEvent); }} onPointerDown={e => { if (e.button === 1) e.preventDefault(); down(e as unknown as PointerEvent); }} onContextMenu={e => e.preventDefault()}
         onDblClick={() => setView(tab.id, [cap.t0, cap.t1])}
         onPointerMove={e => { const r = (main.current ?? e.currentTarget as HTMLElement).getBoundingClientRect(); setHov(e.buttons ? null : [e.clientX - r.left, e.clientY - r.top]); const f = (e.clientX - r.left - L) / (r.width - L - R); pointer.at = f >= 0 && f <= 1 ? { tab: tab.id, f } : null; }} onPointerLeave={() => { setHov(null); pointer.at = null; }}>
         <div class="plot-in" style={need && need.height > psize.h + 0.5 ? `height:${Math.round(need.height)}px` : 'height:100%'}>
@@ -308,7 +306,7 @@ export function ReviewPanels({ tab, bare = false }: { tab: Tab; /** Without refe
     <>
       {!bare && <Part name="refs" of={tab.id}>{() => <RefPanel shown={tab.id} />}</Part>}
       {!bare && inColumn('selections', 'right') && <Part name="sels" of={tab.id}>{() => <SelPanel shown={tab.id} />}</Part>}
-      <Part name="cursors" of={tab.id}>{() => <div class="panel"><h2>Cursors<span class="r">{has ? 'A to B' : 'Click A, Shift+click B'}</span></h2>
+      <Part name="cursors" of={tab.id}>{() => <div class="panel"><h2>Cursors<span class="r">{has ? 'A to B' : cursorMode.value ? 'Click A, Shift+click B' : 'Cursors off'}</span></h2>
         <table class="meas"><tbody>
           <tr><th>Cursor</th><th>A</th><th>B</th><th>Delta</th></tr>
           <tr><td class="mut">Time</td><td>{A === null ? '-' : timeText(tab.id, A, fmtT, 1e-5)}</td><td>{B === null ? '-' : timeText(tab.id, B, fmtT, 1e-5)}</td><td>{has ? fmtT(B! - A!) : '-'}</td></tr>

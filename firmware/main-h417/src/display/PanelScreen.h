@@ -31,6 +31,7 @@ const char *badText();                            // host test: a text outside i
 const char *find(const char *part);               // host test: the first text on the screen with this in it, nullptr: none
 bool        shows(const char *text);              // host test: this text is on the screen
 const char *overlap();                            // host test: a text over another one
+const char *homeHit();                            // host test: letters less than 3 px apart, or at the edge, in the right column of Home
 struct Where {
     uint8_t page, at, i, ed, f;                   // Page, At, Foc::i, Ed, field or question
     int32_t val;

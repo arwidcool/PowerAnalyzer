@@ -300,6 +300,7 @@ Shown when the unit is set above the limits of the device.
 | **Range** | A column |
 | **Logic** | A column |
 | **Settings at the top** | Lines about the unit and how it was set |
+| **Corrected current** | CSV: on takes off the peaks of range changes, off gives the current as measured |
 
 ### Calibrate current
 ![curcal](Calibrate current.){w=120}
@@ -349,7 +350,7 @@ Compares the unit with a better meter. Only for a meter you trust more than the 
 | **Update app** | Loads, checks and installs. The unit restarts for firmware |
 | **Pick files** | Installs a web app you have as files |
 
-For firmware the output must be off. Settings, calibration and recordings stay. Do not switch the unit off while it writes. If the power fails, it finishes or goes back at the next start.
+For firmware the output must be off. Settings, calibration and recordings stay. Do not switch the unit off while it writes. While firmware is written, the POWER light is purple and the keys do nothing. If the power fails, it finishes or goes back at the next start.
 
 ### Update firmware
 Open it with {Instrument > Update firmware...}. The steps are in <<update>>.
@@ -402,8 +403,10 @@ Shown when the app closed while something was open. Tick what you want back. A r
 |---|---|
 | **Hz per line** | Finer lines need more time |
 | **Window** | How the ends of the data are treated |
-| **Unit** | The scale of the height |
-| **Average** | Mean of several blocks, or the highest |
+| **Blocks** | The average, highest or lowest of several blocks |
+| **Scale** | **Amplitude** for single lines, **Density** for noise |
+| **Frequency axis** | Linear, or decades |
+| **Default** | All options as at the start |
 
 ### Steps from data
 Shown by **From capture** and **From CSV** in the sequence editor. It lays the steps over the data and says how far they are apart. Choose how exact, then take them.
@@ -416,11 +419,14 @@ Both open under their button over the plot.
 | **Fixed** | The ends you type |
 | **Max hold** | Grows with the values and does not shrink again |
 | **Fit all** | All tracks follow |
-| **Reset max hold** | Starts it again from now |
+| **Clear hold** | Starts **Max hold** again from now |
 | **Small** | The track gets little height |
 | **Medium** | Twice that |
 | **Large** | The most |
 | **Show Current** | Switches that track on or off |
+| **Logic** | Shows the bytes of UART, I2C and SPI under the traces |
+| **Load only** | Takes the current of the capacitors on OUT+ off LOW and MID. A pulse shorter than 0.1 ms shows 0.1 ms long. Near a range change the current stays as measured |
+| **Added capacitance** | What you connected on the output, in µF. 0: none |
 | **Min height** | No track gets lower. The plot scrolls instead |
 | **Reset** | Heights as at first |
 
@@ -449,7 +455,7 @@ The unit keeps its settings when it is off. The output is always off after a sta
 | **Current limit** | 0 to 3 A | The most the output gives |
 | **At the limit** | Hold current, Fold back, Turn off | What the output does there |
 | **Turn off after** | 1 ms to 10 s | For **Turn off**. Starts at 100 ms |
-| **Remote sense** | On, Off | Holds the voltage at the sense wires |
+| **Remote sense** | On, Off | Holds the voltage at the sense wires. Without them it does nothing |
 | **Output at power-up** | Always off | Cannot be changed |
 | **Output relay** | Auto, Closed, Open | **Auto** follows the output |
 | **Charge first** | On, Off | Connects once the unit's own capacitor is charged |
@@ -461,11 +467,11 @@ The unit keeps its settings when it is off. The output is always off after a sta
 ### Protection
 | Setting | Values | Default | Does |
 |---|---|---|---|
-| **Over-voltage trip** | 0.1 to 16 V | 16 V | Output and relay off above this |
-| **Over-current trip** | 1 mA to 3.3 A | 3.3 A | Output and relay off above this |
+| **Over-voltage trip** | 0.1 to 16 V, 0: not set | 0 | Output and relay off above this |
+| **Over-current trip** | 1 mA to 3.3 A, 0: not set | 0 | Output and relay off above this |
 | **Trip delay** | 0 to 1 s | 5 ms | How long a value may be over before the output goes off |
 | **Short guard** | On, Off | On | Off when the current stays over the limit |
-| **LDO power limit** | 1 to 5 W | 5 W | Lowers the current limit at low voltage, so the output stage stays cool |
+| **LDO power limit** | 1 to 5 W | 5 W | Heat in the output stage, not output power. Lowers the current only at very low voltage |
 | **Voltage ceiling** | up to 15.2 V | 15.2 V | The highest voltage anyone can set, also by a program |
 | **Current ceiling** | up to 3.3 A | 3.3 A | The highest limit anyone can set |
 
@@ -489,7 +495,7 @@ The unit keeps its settings when it is off. The output is always off after a sta
 | **Rate** | 400 k to 10 | Live: points a second in the plot |
 | **Averaging** | Off, Mean, Min/max | Live: what a point is |
 | **Mode** | Timed, Until stopped | Recording: how it ends |
-| **Record for** | up to 36 h | Recording: for **Timed** |
+| **Record for** | up to 36 h, 20 days with means | Recording: for **Timed** |
 | **Rate** | 400 kSPS or means | Recording: what is saved |
 | **Averaging** | | Recording: means keep mean, lowest and highest |
 | **Disk space** | | What is left |

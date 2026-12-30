@@ -87,7 +87,7 @@ test('what if: screen 60 by hand', () => {
 
 const sig = (n, f) => { const r = { n, t: new Float64Array(n), amax: new Float64Array(n), a: new Float64Array(n), cnt: new Float64Array(n).fill(40), gap: new Float64Array(n) }; for (let i = 0; i < n; i++) { r.t[i] = i * 1e-4; r.a[i] = f(i); r.amax[i] = f(i) + (i * 7919 % 97) * 3e-9; } return r; };
 const auto = r => { const level = autoLevel(r, 0, r.n), join = joinFor(r, 0, r.n, level, 1e-4), f = findPulses(r, 0, r.n, { level, rowDur: 1e-4, sps: SPS, join }); return { level, join, f, g: groupPulses(f, 1e-4) }; };
-test('automatic level: pulses close together that never fall to 100 uA (owner 12-27, the Field Unit)', () => {
+test('automatic level: pulses close together that never fall to 100 uA (owner 12-27, a sleeping device)', () => {
   const r = sig(20000, i => (i % 7 < 2 ? 0.065 : 0.004)), x = auto(r);
   assert.ok(x.level > 0.005 && x.level < 0.06, String(x.level)); assert.ok(x.join < 0.0005);
   assert.ok(x.f.pulses.length > 2800); assert.equal(x.g.groups.length, 1); assert.ok(Math.abs(x.g.groups[0].every - 7e-4) < 1e-6);
@@ -149,4 +149,13 @@ test('each range has its own noise: what is noise in one is a pulse in a finer o
     const go = x => found(unit(30000, i => [i % 5000 < 60 ? rest[g] + x : rest[g], true], () => 3.3, () => g)).length;
     assert.equal(go(small[g]), 6, `range ${g}`); if (g) assert.equal(go(small[g - 1]), 0, `range ${g}, noise`);
   }
+});
+
+test('a part under zero: shares stay 0 to 100 % of all charge moved, charges keep their sign', () => {
+  const p = (t0, q) => ({ t0, t1: t0 + 0.001, i0: 0, i1: 0, len: 0.001, q, peak: 0.1, lost: 0, cut: false, group: -1 });
+  const g = groupPulses({ pulses: [p(0, 2e-5), p(0.01, 2e-5)], q: 3.9e-5, t: 0.02, lost: 0, restQ: -1e-6, restT: 0.018 }, 1e-4);
+  assert.equal(g.rest.q, -1e-6);
+  assert.ok(Math.abs(g.groups[0].share - 40 / 41) < 1e-9, `${g.groups[0].share}`);
+  assert.ok(Math.abs(g.rest.share - 1 / 41) < 1e-9, `${g.rest.share}`);
+  assert.ok(Math.abs(g.groups[0].share + g.rest.share + g.cut.share - 1) < 1e-9);
 });

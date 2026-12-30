@@ -62,7 +62,7 @@ export interface Pane {
   fmt?: (v: number) => string; series: Series[]; label?: string;
   /** Fixed limits: a trace outside them is marked at the edge. */
   edge?: boolean;
-  /** Values or windows for the peaks past the scale, from the raw samples. */
+  /** Values or windows for the peaks past the scale, from the samples of the picked rate. */
   peaks?: PeakPane;
 }
 export interface PlotOpts {
@@ -77,6 +77,8 @@ export interface PlotOpts {
   range?: Int8Array;
   /** Height of the RANGE strip, px. Default 12. */
   rangeH?: number;
+  /** The strip of the logic port under the range: its height, the names of its rows, and what draws it. */
+  bus?: { h: number; names: string[]; draw: (g: CanvasRenderingContext2D, x: number, y: number, w: number) => void };
   /** Range of the last row before `t0`, -1 none, and the length of a row, seconds. */
   rangeAt?: [number, number];
   /** Gap marks per column (1 = a gap in the column). */
@@ -130,8 +132,8 @@ export function logRange(c: Cols): { min: number; max: number; hidden: boolean }
 }
 
 /** Pixels of a plot that are not track bodies: top and bottom margin, a header and gap per pane, the range strip. */
-export function plotFixed(panes: number, withRange: boolean, xlabels = true, rangeH = 12): number {
-  return T + (xlabels ? B : 2) + HEAD * panes + GAP * Math.max(0, panes - 1) + (withRange ? rangeH + GAP : 0);
+export function plotFixed(panes: number, withRange: boolean, xlabels = true, rangeH = 12, busH = 0): number {
+  return T + (xlabels ? B : 2) + HEAD * panes + GAP * Math.max(0, panes - 1) + (withRange ? rangeH + GAP : 0) + (busH ? busH + GAP : 0);
 }
 
 /** Y of the middle of each gap between neighbouring panes (the lines to drag), for panes `ppw` px per weight tall. */
@@ -219,7 +221,7 @@ export function drawPlot(cv: HTMLCanvasElement, o: PlotOpts, key?: string): Hove
   const tot = o.panes.reduce((s, p) => s + (p.h || 1), 0);
   const strip = o.range ? o.rangeH ?? 12 : 0;
   const bottom = o.xlabels === false ? 2 : B;
-  const avail = H - T - bottom - head * o.panes.length - GAP * (o.panes.length - 1) - (strip ? strip + GAP : 0);
+  const avail = H - T - bottom - head * o.panes.length - GAP * (o.panes.length - 1) - (strip ? strip + GAP : 0) - (o.bus ? o.bus.h + GAP : 0);
   const rule = css('--rule'), muted = css('--muted'), text = css('--text'), bg = css('--scope-bg');
   const cols = columns(cv), pw = W - L - R; cw = 1 / (winOf(cv).devicePixelRatio || 1);
   g.fillStyle = bg; g.fillRect(0, 0, W, H);
@@ -238,11 +240,11 @@ export function drawPlot(cv: HTMLCanvasElement, o: PlotOpts, key?: string): Hove
     let ph = Math.max(o.minPane ?? 12, avail * (p.h || 1) / tot);
     if (p.label) { g.font = FONT_B; g.fillStyle = muted; g.textAlign = 'left'; g.fillText(p.label, L, y0 + head / 2 + 1); g.font = FONT; }
     let top = y0 + head;
-    // peaks past the scale, from the raw samples; their windows take the top of the track
-    const pk = p.peaks, main = p.series[0], n0 = pk ? Math.min(cols, pk.raw.mn.length) : 0;
+    // peaks past the scale, from the columns drawn; their windows take the top of the track
+    const pk = p.peaks, main = p.series[0], n0 = pk ? Math.min(cols, pk.cols.mn.length) : 0;
     const past = (c: Cols) => { for (let i = 0; i < n0; i++) if (c.mx[i] > p.max || (!p.log && c.mn[i] < p.min)) return true; return false; };
     const colT = (o.t1 - o.t0) / cols, mem = pk ? memoryOf(cv, p.unit) : null;
-    const clear = pk && past(pk.raw) ? clearOf(pk.raw, pk.means ? main.cols : null, n0, colT * 400_000, mem!.held(o.t0, colT, n0)) : null;
+    const clear = pk && past(pk.cols) ? clearOf(pk.cols, null, n0, colT * 400_000, mem!.held(o.t0, colT, n0)) : null;
     const peaks = clear ? cutPeaks(clear, n0, p.log ? -Infinity : p.min, p.max, Math.max(4, Math.ceil(40 * cols / ((o.t1 - o.t0) * 400_000)) + 1)) : [];
     const was = mem?.take(peaks, o.t0, colT);
     const wh = pk?.mode === 'windows' && pk.detail && peaks.some(q => q.side > 0) ? windowsHeight(ph) : 0, winTop = top;
@@ -292,7 +294,7 @@ export function drawPlot(cv: HTMLCanvasElement, o: PlotOpts, key?: string): Hove
       const at = peaks.map(q => ({ ...q, at: q.at * cw, a: q.a * cw, b: q.b * cw })); // in px of the page
       const cards = wh ? drawWindows(look, at, pk.detail!, winTop, wh) : [];
       mem!.labelled(wh ? (drawLabels(look, at.filter(q => q.side < 0)), new Map()) : drawLabels(look, at, was));
-      let max = -Infinity; for (let i = 0; i < n0; i++) if (pk.raw.mx[i] > max) max = pk.raw.mx[i];
+      let max = -Infinity; for (let i = 0; i < n0; i++) if (pk.cols.mx[i] > max) max = pk.cols.mx[i];
       if (pk.button) bars.push({ top: winTop - head, right: R, unit: p.unit, text: peakLine(peaks, pk.mode, isFinite(max) ? max : NaN, text, p.max), cards });
       g.font = FONT;
     });
@@ -313,6 +315,14 @@ export function drawPlot(cv: HTMLCanvasElement, o: PlotOpts, key?: string): Hove
     g.font = FONT;
     g.strokeStyle = rule; g.lineWidth = 1; g.strokeRect(L + 0.5, sy + 0.5, pw - 1, strip - 1);
     g.fillStyle = muted; g.textAlign = 'right'; g.fillText('RANGE', L - 6, sy + strip / 2);
+    y0 += strip + GAP;
+  }
+  if (o.bus) {
+    const h = o.bus.h, n = o.bus.names;
+    o.bus.draw(g, L, y0, pw);
+    g.font = FONT; g.textBaseline = 'middle'; g.strokeStyle = rule; g.lineWidth = 1; g.strokeRect(L + 0.5, y0 + 0.5, pw - 1, h - 1);
+    g.fillStyle = muted; g.textAlign = 'right';
+    n.forEach((s, i) => g.fillText(s, L - 6, y0 + (i + 0.5) * h / n.length));
   }
   if (o.own) ownMarks(g, o, geo, pw);
   if (o.relays) relayMarks(g, o, geo, pw);
@@ -589,11 +599,12 @@ function sparse(c: Cols, n: number): boolean {
   return k >= 2 && (last - first + 1) >= k * 2.2;
 }
 
-/** Zoomed in: a 1.5 px polyline through the samples with miter joins. A column holding more than one value is drawn
+/** Zoomed in: a 1.5 px polyline through the samples with round joins: miter joins reached 7 px past a noisy sample, so the
+ *  wave looked bigger than its axis (owner 12-29). A column holding more than one value is drawn
  *  from its min to its max (never a mean), the line goes to the nearer end first. Over a gap mark the line is dashed. A
  *  sample with no neighbour on the line gets a 3.5 px dot, so a lone sample is never lost. */
 function paintLine(g: CanvasRenderingContext2D, s: Series, yv: (v: number) => number, n: number, w: number, gaps?: Uint8Array) {
-  g.strokeStyle = s.c; g.fillStyle = s.c; g.lineWidth = w; g.lineJoin = 'miter'; if (s.dash) g.setLineDash(s.dash);
+  g.strokeStyle = s.c; g.fillStyle = s.c; g.lineWidth = w; g.lineJoin = 'round'; if (s.dash) g.setLineDash(s.dash);
   g.beginPath();
   const joins: number[] = []; let lastC = -1;
   let prevY = NaN, run = 0, lone: [number, number][] = [], runStart: [number, number] | null = null;

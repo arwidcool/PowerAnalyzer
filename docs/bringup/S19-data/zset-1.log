@@ -1,9 +1,0 @@
-faults before: 0,"No fault"
-autorange off false
-    1 V settled, K1 closed, net of 10 MOhm:   -77.2 nA (rms 10.3, 2-6 s  -76.0, 6-10 s  -78.3)
-    3 V settled, K1 closed, net of 10 MOhm:  -119.6 nA (rms 18.4, 2-6 s -118.2, 6-10 s -121.0)
-    5 V settled, K1 closed, net of 10 MOhm:   -98.8 nA (rms 17.8, 2-6 s -106.4, 6-10 s  -91.6)
-    8 V settled, K1 closed, net of 10 MOhm:   -95.5 nA (rms 30.1, 2-6 s  -95.6, 6-10 s  -95.3)
-   12 V settled, K1 closed, net of 10 MOhm:  -101.6 nA (rms 45.3, 2-6 s  -93.8, 6-10 s -109.0)
- 15.2 V settled, K1 closed, net of 10 MOhm:   -75.4 nA (rms 68.7, 2-6 s  -69.5, 6-10 s  -81.0)
-fault 0,"No fault"

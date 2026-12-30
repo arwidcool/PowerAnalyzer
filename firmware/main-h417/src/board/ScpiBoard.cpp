@@ -11,6 +11,7 @@
 #include "board/ChargePump.h"
 #include "board/LimitMode.h"
 #include "board/LoadFix.h"
+#include "board/DigIo.h"
 #include "board/Logic.h"
 #include "board/OutCurrent.h"
 #include "board/OutputSeq.h"
@@ -80,12 +81,7 @@ PA_COLD uint32_t fixVolts(uint32_t rawUv)
 PA_COLD void result()
 {
     const uint32_t uv = fixVolts(CapModel::outUv(s_sum[CFG_ADC_CH_LDO_VOLT]));
-    int32_t drop = 0;
-    s_res.uv     = (int32_t)uv;
-    if (Sense::remote() && Sense::dropMv(drop)) {
-        s_res.uv -= drop * 1000;   /* at the sense leads */
-    }
-    s_res.uv = ZeroSweep::away() ? 0 : s_res.uv;   /* as the panel: the posts are not connected [V] 26.737 */
+    s_res.uv = ZeroSweep::away() ? 0 : (int32_t)uv - s_trim.drop - Sense::leadUv();   /* at the sense leads; as the panel: the posts are not connected [V] 26.737 */
     bool          floor;
     /* the zero at OUT+ before the fast-reading table: the voltage the live zero is learned at [V] measpoll-1 */
     const int64_t na = CapModel::currentNaWide(s_sum, CapModel::outUv(s_sum[CFG_ADC_CH_LDO_VOLT]), floor);
@@ -346,6 +342,10 @@ PA_COLD void tableNew()
 
 PA_COLD int32_t fixAt(uint32_t uv) { return (int32_t)fixVolts(uv) - (int32_t)uv; }
 
+PA_COLD bool    outMoved() { return Sense::remote() ? s_trim.moved || s_trim.n == 0u : s_trim.hi - s_trim.lo > CFG_SENSE_SAG_MV * 1000; }
+PA_COLD int32_t dropUv() { return s_trim.drop; }
+PA_COLD void    dropMoved(int32_t uv) { s_trim.moveDrop(uv); }
+
 PA_COLD int32_t fixMiss()
 {
     const int32_t m = s_trim.miss;
@@ -358,7 +358,7 @@ void learnUv(uint32_t rawUv)
     int32_t    slow = 0;
     uint32_t   m = 0u, e = 0u;
     const bool have = Sense::slowUv(slow, m, e);
-    if (s_trim.step(tabled(rawUv), (int32_t)(Setpoints::goalMv() * 1000u), have, slow, m, e)) {
+    if (s_trim.step(tabled(rawUv) - Sense::leadUv(), (int32_t)(Setpoints::goalMv() * 1000u), have, slow, m, e, Sense::remote())) {
         Retain::fitKeep(Retain::kFast, s_trim.fit);
     }
 }
@@ -366,12 +366,7 @@ void learnUv(uint32_t rawUv)
 /* Every capacitor step, for the stream's header: the app must read the volts MEAS answers. */
 int32_t addUv(uint32_t rawUv)
 {
-    int32_t v = tabled(rawUv), drop = 0;
-    v = s_trim.on(v);
-    if (Sense::remote() && Sense::dropMv(drop)) {
-        v -= drop * 1000;   /* at the sense leads */
-    }
-    return v - (int32_t)rawUv;
+    return s_trim.on(tabled(rawUv)) - s_trim.drop - Sense::leadUv() - (int32_t)rawUv;   /* at the sense leads */
 }
 
 PA_COLD int32_t shownUv(uint32_t rawUv)
@@ -439,7 +434,7 @@ PA_COLD const char *setRange(uint8_t r)
 
 PA_COLD const char *setHide(uint32_t us)
 {
-    return Settings::setHide((uint8_t)((us + 9999u) / 10000u)) ? nullptr : "busy";
+    return Settings::setHide((uint8_t)((us + 9999u) / 10000u)) ? nullptr : kBusy;
 }
 
 PA_COLD uint32_t hideUs() { return Settings::get().hide * 10000u; }
@@ -498,6 +493,7 @@ PA_COLD void reset()
     (void)Ovp::setLimit(CFG_OVP_DEFAULT_MV);
     Relay::dischargeOff();
     Logic::listen(LogicTap::Bus::Off);
+    DigIo::off();
 }
 
 PA_COLD uint8_t checksFailed()
@@ -668,7 +664,7 @@ PA_COLD uint32_t hardware(uint32_t &vinMv, uint32_t &pumpMv)
     }
     const uint8_t r    = OutCurrent::range();   /* the bypass FETs follow from the range in force */
     const bool    on[] = {ChargePump::pumpOn(), r >= 1u, r >= 2u, Setpoints::isetArmed(), Protect::powerLimited(),
-                          Sense::on(), Sense::remote(), Relay::autoDischarge(), Acq::running()};      /* bits 11 to 19 */
+                          Sense::on(), Sense::remote(), Relay::autoDischarge(), Acq::running(), Sense::open()};      /* bits 11 to 20 */
     for (uint8_t i = 0u; i < sizeof(on); i++) {
         b |= on[i] ? 1ul << (11u + i) : 0u;
     }
@@ -737,6 +733,7 @@ PA_COLD const char *set(Par p, uint32_t v)
     case Par::MaxVolt:   return OutputSeq::setMaxMv(v / 1000u);
     case Par::MaxCurr:   return OutputSeq::setMaxUa(v);
     case Par::RangeMode: return nullptr;   /* SOFT is the only one (owner 12-27) */
+    case Par::Hide:      return setHide(v);
     case Par::RangeParts:
         if (Store::busy()) {
             return kBusy;
@@ -830,6 +827,7 @@ PA_COLD uint32_t get(Par p)
     case Par::MaxCurr:    return OutputSeq::maxUa();
     case Par::RangeMode:  return 0u;
     case Par::RangeParts: return Settings::newParts() ? 1u : 0u;
+    case Par::Hide:       return hideUs();
     case Par::RangeLow:   return RangeCmp::limitNow(true);
     case Par::RangeMid:   return RangeCmp::limitNow(false) * 1000u;
     case Par::Backlight:  return PanelLink::backlight();

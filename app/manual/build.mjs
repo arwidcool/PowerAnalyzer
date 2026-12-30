@@ -5,6 +5,9 @@
 //   node manual/build.mjs                 all of it
 //   node manual/build.mjs guide           only the in-app guide, no Chrome
 //   node manual/build.mjs check           is the in-app guide what the sources make now
+//   node manual/build.mjs hardware        the hardware manual of the full instrument (books.mjs, content-hw)
+//   node manual/build.mjs standalone      the hardware manual of the standalone
+//   node manual/build.mjs programming     the programming manual (scpidoc.mjs, content-prog)
 // Env: PA_PUPPETEER = a folder whose node_modules has puppeteer-core. CHROME = the browser. PA_MANUAL_OUT = another output folder.
 import { createRequire } from 'node:module';
 import { writeFileSync, mkdirSync, readFileSync, existsSync } from 'node:fs';
@@ -12,13 +15,12 @@ import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import path from 'node:path';
 import { here, root, imgDir, esc, strip, resetFigures, chaptersOf, voice, VERSION, DATE } from './lib.mjs';
-import { PARTS, FRONT, SEE } from './structure.mjs';
-import { gen, GLOSSARY } from './gen.mjs';
+import { USER, BOOKS } from './books.mjs';
 import { emitGuide } from './guide.mjs';
 
-const what = process.argv[2] ?? 'all';
+const what = process.argv[2] ?? 'all', book = BOOKS[what] ?? USER, { PARTS, FRONT, SEE, gen, GLOSSARY } = book;
 const out = process.env.PA_MANUAL_OUT || path.join(here, 'out');
-const byFile = chaptersOf(gen);
+const byFile = chaptersOf(gen, book.dir, book.pre);
 const take = key => { const c = byFile.get(key); if (!c) throw new Error(`structure.mjs names the chapter "${key}", no content file has it`); return c; };
 { const used = new Set([...FRONT, ...PARTS.flatMap(p => p.chapters)]); for (const k of byFile.keys()) if (!used.has(k)) throw new Error(`chapter "${k}" is in no part of structure.mjs`); }
 const KIND = { tutorial: 'Tutorial', howto: 'How-to', explanation: 'Explanation', reference: 'Reference', lookup: 'Look-up' };
@@ -62,8 +64,8 @@ function assemble(pages, guide = false) {
   const units = [], sections = []; let pageCss = '';
   const head = (name, t) => { pageCss += `@page ${name} { @top-right { content:"${strip(t).replace(/["\\]/g, '')}"; font:600 7.4pt/1 Barlow; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); vertical-align:bottom; margin-bottom:2.4mm; padding-bottom:2.2mm; border-bottom:.5pt solid var(--rule); } }\n`; };
   sections.push(`<div class="cover" id="cover"><div class="covmark"><div class="covname">Power<b>Analyzer</b></div></div>
-  <div class="covtext"><div class="covtag">Source, measure, stream</div><div class="covshot"><img src="img/cover.png" alt="The PowerAnalyzer app with a demo signal"></div></div>
-  <div class="covfoot"><div>User manual</div><div>Version ${VERSION} &nbsp;&middot;&nbsp; ${DATE}</div><div>Bench supply and current analyzer, 0 to 15 V, up to 3 A</div></div></div>`);
+  <div class="covtext"><div class="covtag">${book.tag}</div><div class="covshot"${book.coverStyle ?? ''}><img src="img/${book.cover[0]}.png" alt="${book.cover[1]}"></div></div>
+  <div class="covfoot"><div>${book.name}</div><div>Version ${VERSION} &nbsp;&middot;&nbsp; ${DATE}</div><div>${book.foot}</div></div></div>`);
   for (const f of fronts) { head(`fr-${f.key}`, f.title); const h = `<h1 class="h2">${f.title}</h1>${f.html}`; sections.push(`<section class="brk front" id="${f.key}" style="page:fr-${f.key}">${h}</section>`); units.push({ key: f.key, front: true, title: f.title, subs: f.subs, rows: f.rows, html: `<section class="front" id="${f.key}">${h}</section>` }); }
   head('fr-toc', 'Contents');
   let ref = false;
@@ -100,10 +102,10 @@ function assemble(pages, guide = false) {
     return `${hl}<div class="e">${esc(strip(g.main))}${own ? ` <span class="pgs">${own}</span>` : ''}${see ? (own ? '. ' : ' ') + see : ''}</div>` + [...g.subs].sort((a, b) => a[0].localeCompare(b[0])).map(([s, x]) => `<div class="e sub">${esc(s)} <span class="pgs">${locs(x)}</span></div>`).join('');
   }).join('');
   head('ix', 'Index');
-  sections.push(`<section class="brk" id="index" style="page:ix"><header class="opener"><div class="eyebrow"><span><b>Index</b></span><a class="back" href="#toc">Contents</a></div><div class="num">A–Z</div><h2>Index</h2></header><p class="small dim">Sections, tasks, words on screen and the words other instruments use. <i>see</i> sends you to the word this manual uses.</p><div class="idx">${ix}</div></section>`);
+  sections.push(`<section class="brk" id="index" style="page:ix"><header class="opener"><div class="eyebrow"><span><b>Index</b></span><a class="back" href="#toc">Contents</a></div><div class="num">A–Z</div><h2>Index</h2></header><p class="small dim">${book.indexNote} <i>see</i> sends you to the word this manual uses.</p><div class="idx">${ix}</div></section>`);
   const fonts = [400, 500, 600, 700, 800].map(w => `@font-face{font-family:Barlow;font-weight:${w};src:url(data:font/woff2;base64,${b64(`barlow-latin-${w}-normal`)}) format('woff2')}`).join('') + `@font-face{font-family:'JetBrains Mono';font-weight:400;src:url(data:font/woff2;base64,${b64('jetbrains-mono-latin-400-normal')}) format('woff2')}`;
-  const css = readFileSync(path.join(here, 'print.css'), 'utf8').replace('/*FONTS*/', fonts).replace('${VERSION}', VERSION).replace('${DATE}', DATE) + pageCss;
-  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>PowerAnalyzer User Manual</title><style>${css}</style></head><body>${finish(sections.join('\n')).replace(/\{\{show:[^}]*\}\}/g, '')}</body></html>`;
+  const css = readFileSync(path.join(here, 'print.css'), 'utf8').replace('/*FONTS*/', fonts).replace('${VERSION}', VERSION).replace('${DATE}', DATE).replace(USER.head, book.head) + (book.css ?? '') + pageCss;
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${book.title}</title><style>${css}</style></head><body>${finish(sections.join('\n')).replace(/\{\{show:[^}]*\}\}/g, '')}</body></html>`;
   return { html, ids: [...ids], chapters, groups: groups.size };
 }
 const b64 = f => readFileSync(path.join(root, 'ui/src/assets/fonts', f + '.woff2')).toString('base64');
@@ -115,7 +117,8 @@ const b64 = f => readFileSync(path.join(root, 'ui/src/assets/fonts', f + '.woff2
   if (bad.length) { console.error(`manual: ${bad.length} text rule hits\n  ${bad.join('\n  ')}`); process.exit(1); }
   console.log(`manual: ${n} chapters, text rules clean`);
 }
-const g = assemble(null, true), r = emitGuide(g, { PARTS, VERSION, DATE }, { check: what === 'check' });
+// the in-app guide belongs to the user manual alone
+const r = book.guide && emitGuide(assemble(null, true), { PARTS, VERSION, DATE }, { check: what === 'check' });
 if (what === 'check') { console.log(r.fresh ? 'guide: up to date' : 'guide: OUT OF DATE, run node manual/build.mjs guide'); process.exit(r.fresh ? 0 : 1); }
 if (what === 'guide') process.exit(0);
 
@@ -133,7 +136,7 @@ for n, d in r.named_destinations.items():
 print(json.dumps({"pages": len(r.pages), "dests": o}))`;
 const browser = await puppeteer.launch({ executablePath: process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, protocolTimeout: 600000 });
 let info = { dests: null, pages: 0 }, a;
-const inlineImgs = h => h.replace(/src="img\/([\w-]+)\.png"/g, (_, f) => `src="data:image/png;base64,${readFileSync(path.join(imgDir, f + '.png')).toString('base64')}"`);
+const inlineImgs = h => h.replace(/(src|href)="img\/([\w-]+)\.png"/g, (_, a, f) => `${a}="data:image/png;base64,${readFileSync(path.join(imgDir, f + '.png')).toString('base64')}"`);
 try {
   for (let pass = 1; pass <= 4; pass++) {
     const was = info.dests; a = assemble(was);
@@ -153,14 +156,14 @@ const linked = new Set([...a.html.matchAll(/href="#([^"]+)"/g)].map(m => m[1])),
 if (miss.length) { console.error(`${miss.length} links lead nowhere: ${miss.slice(0, 8).join(', ')}`); process.exit(1); }
 const starts = a.chapters.map(c => info.dests['s' + c.num]);
 const tabs = PARTS.map((p, j) => { const cs = a.chapters.filter(c => c.part === p), i1 = a.chapters.indexOf(cs.at(-1)), from = info.dests['s' + cs[0].num], next = [starts[i1 + 1], info.dests[PARTS[j + 1]?.id], info.dests.refdiv, info.dests.index].filter(x => x > from); return { k: j, label: `${p.roman}  ${(p.tab ?? p.title).toUpperCase()}`, from, to: Math.min(...next) - 1 }; });
-const pdf = path.join(out, 'PowerAnalyzer-User-Manual.pdf');
+const pdf = path.join(out, book.file);
 console.log(py(`
 import sys, json, pymupdf, pypdf, warnings
 warnings.filterwarnings("ignore")
 d = pymupdf.open(sys.argv[1]); m = d.metadata
 # something wider than the page makes Chrome shrink every page: the dark cover then no longer reaches the edge
 if max([x["rect"].x1 for x in d[0].get_drawings() if x["rect"].height > 400] or [0]) < d[0].rect.width - 2: sys.exit("a page is too wide: something runs over its column")
-m.update({"title": "PowerAnalyzer User Manual", "author": "PowerAnalyzer", "subject": "User manual, version ${VERSION}", "keywords": "PowerAnalyzer, bench supply, current analyzer, user manual"})
+m.update({"title": "${book.title}", "author": "PowerAnalyzer", "subject": "${book.name}, version ${VERSION}", "keywords": "PowerAnalyzer, bench supply, current analyzer, ${book.name.toLowerCase()}"})
 d.set_metadata(m); d.set_pagemode("UseOutlines"); MM = 72 / 25.4
 for t in json.loads(sys.argv[3]):
     top = (22 + t["k"] * 27) * MM; h = 25 * MM; w = 6.5 * MM

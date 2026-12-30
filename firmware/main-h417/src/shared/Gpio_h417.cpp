@@ -69,6 +69,9 @@ void digitalWrite(uint8_t pin, uint8_t val)
 
 int digitalRead(uint8_t pin) { return GPIO_ReadInputDataBit(pinPort(pin), pinMask(pin)) ? HIGH : LOW; }
 
+#if defined(Core_V5F)
+PA_COLD   /* start checks and console only. V3F: its RAM, an update must not read flash there */
+#endif
 uint8_t pinModeRead(uint8_t pin)
 {
     GPIO_TypeDef  *p   = pinPort(pin);

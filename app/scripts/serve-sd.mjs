@@ -26,7 +26,7 @@ const from = opt('--from', 'D:/pio-build/PowerAnalyzer-app/dist-sd');
 
 // DEVICE-WEB.md "Files on the card": type per extension; no-cache on INDEX.HTM and PA.VER, the rest may be cached.
 const TYPES = { HTM: 'text/html', JS: 'text/javascript', CSS: 'text/css', WSM: 'application/wasm', WF2: 'font/woff2',
-  TXT: 'text/plain', VER: 'application/json', SVG: 'image/svg+xml', JSN: 'application/json', ICO: 'image/x-icon' };
+  TXT: 'text/plain', VER: 'application/json', ICO: 'image/x-icon' };
 const IS83 = /^[A-Z0-9]{1,8}\.[A-Z0-9]{1,3}$/;
 const UPD = join(dir, 'UPD'), FLAG = join(UPD, 'COMMIT.FLG');
 const sha = b => createHash('sha256').update(b).digest('hex');

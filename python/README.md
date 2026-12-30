@@ -20,6 +20,8 @@ Python 3.9 or newer.
         print(rec.mean_current, rec.min_current, rec.max_current)
         print(rec.charge, rec.energy)       # C, J
 
+Every call, with examples: [programming manual](../docs/manuals/PowerAnalyzer-Programming-Manual.pdf).
+
 | Call | Does |
 |---|---|
 | `pa.voltage`, `pa.current_limit` | read or set |

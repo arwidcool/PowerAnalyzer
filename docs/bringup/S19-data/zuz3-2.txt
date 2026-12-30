@@ -1,6 +1,0 @@
-manual zero proof, relay closed; 12-19 21:41:10; SYST:FAUL? -> 0,"No fault"
-V  2.00  A as it was    -5.9 nA   B with 500 nA put in  -525.0 nA   C after Zero (http 200)     8.4 nA
-V  5.00  A as it was     1.5 nA   B with 500 nA put in  -518.7 nA   C after Zero (http 200)    -3.5 nA
-V 12.00  A as it was     0.0 nA   B with 500 nA put in  -480.4 nA   C after Zero (http 200)    -4.6 nA
-V 15.00  A as it was     2.0 nA   B with 500 nA put in  -388.8 nA   C after Zero (http 200)     0.1 nA
-OUTP? -> 0 | SYST:FAUL? -> 0,"No fault"

@@ -200,6 +200,6 @@ PA_COLD Ladder::Status RailMon::verify(char *detail, size_t n)
 }
 
 PA_COLD_DATA const Console::Cmd RailMon::cmds[] = {
-    {"rails", "rails: 24 V in, PSU_OK, USB_DET, PD_OK, temperatures", cmdRails},
+    {"rails", "rails: inputs, temperatures", cmdRails},
 };
 const uint8_t RailMon::kCmdCount = (uint8_t)(sizeof(RailMon::cmds) / sizeof(RailMon::cmds[0]));

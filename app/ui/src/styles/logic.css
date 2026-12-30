@@ -13,17 +13,46 @@
 .lgcv { flex: 1; min-width: 0; min-height: 0; position: relative; }
 .lgnote { flex-wrap: wrap; white-space: normal; row-gap: 0; }
 .lgnote:empty { display: none; }
+/* A recording has no controls here. */
+.lgbar:has(> .lgnote:empty:only-child) { display: none; }
 /* Lines: the controls and the traces share the height, so each line is one row. */
 .lgscroll { flex: 1; min-height: 0; overflow-y: auto; }
 .lglines { display: flex; min-height: 192px; height: 100%; max-height: 500px; }
-.lgpins { flex: none; width: 520px; display: flex; flex-direction: column; border-right: 1px solid var(--rule); }
+.lgtr { flex: 1; min-width: 0; position: relative; display: flex; }
+.lgpins { flex: none; width: 344px; display: flex; flex-direction: column; border-right: 1px solid var(--rule); }
 .lgpad { flex: none; height: 20px; }
-.lgpin { flex: 1; min-height: 21px; box-sizing: border-box; padding: 0 12px 0 14px; display: grid; grid-template-columns: 24px 104px 66px 50px auto auto auto; justify-content: start; align-items: center; gap: 8px; border-bottom: 1px solid var(--rule); font-size: 12px; white-space: nowrap; }
+.lgpins.rec { width: 176px; } .lgpins.rec .lgpin { grid-template-columns: 32px 1fr; }
+.lgpin { flex: 1; min-height: 21px; box-sizing: border-box; padding: 0 10px 0 12px; display: grid; grid-template-columns: 34px 1fr 74px 42px 40px; align-items: center; gap: 6px; border-bottom: 1px solid var(--rule); font-size: 12px; white-space: nowrap; }
+.lgpin > b { display: flex; align-items: center; }
 .lgpin .fld { width: 100%; height: 20px; } .lgpin .fld input { width: 100%; height: 18px; text-align: left; font-size: 12px; padding: 0 6px; }
-.lgpin .seg { height: 20px; } .lgpin .seg button { padding: 0 8px; } .lgpin .mini-btn { height: 20px; }
+.lgpin .seg { height: 20px; } .lgpin .seg button { flex: 1; padding: 0; } .lgpin .mini-btn { height: 20px; padding: 0; min-width: 0; }
 .lgpin.out { background: color-mix(in srgb, var(--accent) 8%, transparent); }
-.lgpin .pd { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--rule); margin-right: 6px; } .lgpin .pd.hi { background: var(--tr2); }
-.lglock { grid-column: 5 / -1; color: var(--muted); }
+.lgpin .pd { display: inline-block; width: 8px; height: 8px; box-sizing: border-box; border-radius: 50%; border: 1px solid var(--faint); margin-right: 6px; } .lgpin .pd.hi { background: var(--tr2); border-color: var(--tr2); }
+.lglv { font-weight: 600; color: var(--muted); } .lglv.hi { color: var(--text); }
+.lgpin > .mut { grid-column: 4 / -1; } .lgpin > .lgto { grid-column: 4 / -1; }
+/* The traces, and what the pointer shows over them. */
+.lgcv .lgover { position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair; touch-action: pan-y; }
+/* The logic port as it stands on the unit (shell/LogicPort.tsx), over the view it helps with. */
+.lgconn { position: absolute; inset: 0; z-index: 2; container-type: size; overflow: auto; background: var(--ground); display: flex; font-size: 12px; }
+.lgconn > div { margin: auto; width: 100%; padding: 4px 8px; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; }
+/* It takes the width there is, and what the two texts leave of the height. */
+.lgport { display: block; width: min(500px, 100%); height: auto; max-height: calc(100cqh - 30px); font-family: var(--font-sans); font-size: 13px; font-weight: 600; text-anchor: middle; fill: var(--faint); }
+.lgport rect, .lgport circle, .lgport path { fill: none; stroke: var(--faint); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.lgport text { stroke: none; }
+.lgport .pt-body { stroke: var(--muted); }
+.lgport .pt-near text { font-weight: 500; }
+.lgport .pt-red circle { stroke: var(--danger); }
+.lgport .pt-one { font-size: 12px; fill: var(--text); }
+.lgport .pt-pin.on rect { fill: var(--accent); stroke: var(--accent); }
+.lgport .pt-pin.on .pt-name { fill: var(--text); font-weight: 700; }
+.lgport .pt-to { fill: var(--accent-text); }
+.lgw { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 3px 16px; color: var(--muted); } .lgw b { color: var(--text); }
+/* A very low panel: the drawing alone. */
+@container (max-height: 100px) { .lgconn > div { padding-block: 1px; } .lgw > span { display: none; } .lgport { max-height: calc(100cqh - 2px); } .lgw { position: absolute; right: 8px; bottom: 2px; } }
+/* Without the height of the eight rows, so the drawing stands in what is in sight. */
+.lglines.help { min-height: 0; }
+.lgterm { position: relative; }
+.lgshow { margin-left: auto; padding: 0; border: 0; background: none; font: inherit; color: var(--text); text-decoration: underline; cursor: pointer; }
 /* Decode and Send: set-up at the left, 330 wide as in the mockup. */
 .lgset { width: 330px; flex: none; box-sizing: border-box; padding: 7px 14px 6px 16px; border-right: 1px solid var(--rule); overflow-y: auto; }
 .lgrow { display: grid; grid-template-columns: 76px 1fr; align-items: center; min-height: 30px; }
@@ -42,13 +71,44 @@
 .lgit { user-select: none; height: 22px; box-sizing: border-box; padding: 0 8px 0 14px; display: grid; grid-template-columns: 82px 36px 58px 34px 1fr; gap: 4px; align-items: center; border-bottom: 1px solid var(--rule); font-size: 12px; font-variant-numeric: tabular-nums; cursor: pointer; white-space: nowrap; }
 .lgit > * { overflow: hidden; text-overflow: ellipsis; } .lgit:hover { background: var(--raised); } .lgit.on { background: color-mix(in srgb, var(--accent) 14%, transparent); }
 .lgit .bad { color: var(--danger); }
+/* What is read, in Lines and Decode. */
+.lgread { width: 100%; height: 28px; } 
+.lgbar > * { flex: none; } .lgbar > .seg button { height: 100%; }
+.lgbar > .seg { width: 100%; height: 26px; min-height: 26px; flex: none; } .lgbar .seg button { flex: 1; }
+.lgsp { min-height: 18px; color: var(--muted); font-size: 12px; } .lgsp b { color: var(--text); font-size: 13px; font-variant-numeric: tabular-nums; }
+.lgwrap.dec .lgset { width: 226px; padding: 8px 12px 6px 14px; } .lgwrap.dec .lgrow { grid-template-columns: 54px 1fr; } .lgwrap.dec .lgrow > div { gap: 7px; } .lgwrap.dec .lgp { gap: 4px; } .lgwrap.dec .lgp .dd.sel select { width: 50px; padding: 0 14px 0 7px; } .lgwrap.dec .lgp .dd.sel::after { right: 4px; } .lgwrap.dec .lgrow { min-height: 27px; } .lgwrap.dec .lgrow .fld, .lgwrap.dec .dd { height: 24px; } .lgwrap.dec .dd.sel select { height: 22px; } .lgwrap.dec .lgrow .seg { height: 24px; } .lgwrap.dec .lgrow .fld input { width: 66px; padding-left: 7px; } .lgpinset { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 10px; margin: 6px 0 2px; } .lgpinset .lgp { justify-content: space-between; } .lgfound { white-space: nowrap; font-variant-numeric: tabular-nums; font-size: 12px; }
+.lgbus { display: flex; flex-direction: column; gap: 6px; } .lgbus .seg { display: flex; } .lgbus .seg button { flex: 1; }
+.lgmore { display: inline-flex; align-items: center; gap: 6px; height: 26px; }
+.lgwrap.dec .lgmid { position: relative; } .lgwrap.dec .lglist { width: 350px; } .lgwrap.dec .lglh .seg button { padding: 0 9px; } .lgwrap.dec .lglh > span:first-child { overflow: visible; }
+.lgit.msg { grid-template-columns: 74px 30px minmax(0, 1.2fr) minmax(0, 1fr); } .lgit.msg.i2c { grid-template-columns: 74px 0 minmax(0, 2fr) minmax(0, 1fr); } .lgit.msg.err { background: color-mix(in srgb, var(--danger) 10%, transparent); } .lgit.msg.on { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.lgit .ln { font-weight: 600; color: var(--accent-text); } .lgit .ln.l1 { color: var(--info-text); } .chip.has { border-color: var(--danger); color: var(--danger); }
 /* Send */
 .lgwire { flex: none; padding: 5px 14px; border-bottom: 1px solid var(--warn); background: color-mix(in srgb, var(--warn) 12%, transparent); display: flex; flex-wrap: wrap; gap: 1px 16px; font-size: 12px; font-weight: 600; }
 .lgwire b { color: var(--warn); }
-.lglog { overflow-y: auto; min-height: 60px; }
-.lgent { display: grid; grid-template-columns: 92px 42px 3fr 1fr; gap: 10px; }
-.lgent .x { overflow-wrap: anywhere; } .lgent .x i { font-style: normal; color: var(--muted); margin-right: 10px; } .lgent .t { overflow-wrap: anywhere; white-space: pre-wrap; color: var(--muted); }
-.lgent.sent .d { color: var(--accent-text); } .lgent.got .d { color: var(--ok); } .lgent.err .d, .lgent.err .x, .lgent.err .x i { color: var(--danger); }
+.lglog { overflow-y: auto; min-height: 60px; padding: 0; isolation: isolate; container: lglog / inline-size; }
+.lggrid { --t: 92px; --w: 42px; --g: 10px; position: relative; min-height: 100%; padding-bottom: 4px; box-sizing: border-box; }
+.lggrid > .m, .lggrid > .e { padding: 0 14px; }
+.lgh, .lgent { display: grid; grid-template-columns: var(--t) var(--w) minmax(0, 1fr); column-gap: var(--g); padding: 0 14px; }
+.lggrid.both .lgh, .lggrid.both .lgent { grid-template-columns: var(--t) var(--w) minmax(0, var(--a)) minmax(0, var(--b)); }
+.lgh { position: sticky; top: 0; z-index: 1; height: 26px; margin-bottom: 3px; align-items: center; background: var(--ground); border-bottom: 1px solid var(--rule); font-family: var(--font-sans); color: var(--muted); white-space: nowrap; }
+.lgh .seg { grid-column: 1 / 3; justify-self: start; } .lgh .seg button { padding: 0 8px; }
+.lgent { min-height: 1.6em; align-items: baseline; }
+.lgent .t, .lgent .x, .lgent .w { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 8; }
+.lgent .t { color: var(--text); } .lgent .x { font-size: 11px; color: var(--muted); } .lggrid.hex .lgent .x { color: var(--text); }
+.lgent .w { grid-column: 3; }
+.lgent .x.one:not(.open) { white-space: pre; overflow: hidden; text-overflow: ellipsis; }
+.lgent i { font-style: normal; color: var(--muted); margin-right: 10px; }
+b.lgc { display: inline-block; margin: 0 2px; padding: 0 2px; border: 1px solid var(--rule); border-radius: 2px; font-weight: 500; font-size: 10px; line-height: 13px; color: var(--muted); }
+.lgent.sent .d { color: var(--accent-text); } .lgent.got .d { color: var(--ok); } .lgent.err .d, .lgent.err .t, .lgent.err .x, .lgent.err .w, .lgent.err i { color: var(--danger); }
+/* The divider between Text and Hex: the pane handle (.rsz), with a line at rest. */
+.rsz.lgsplit { z-index: 2; left: calc(14px + var(--t) + var(--w) + var(--g) * 2.5 + (100% - 28px - var(--t) - var(--w) - var(--g) * 3) * var(--s) - 3.5px); }
+.rsz.lgsplit::after { left: 3px; width: 1px; background: var(--rule); opacity: 1; }
+.rsz.lgsplit:hover::after, .rsz.lgsplit.on::after, .rsz.lgsplit:focus-visible::after { left: 2.5px; width: 2px; background: var(--accent); }
+/* A narrow log: the hex under its text. */
+@container lglog (max-width: 440px) {
+  .lggrid.both .lgent { grid-template-columns: var(--t) var(--w) minmax(0, 1fr); }
+  .lggrid.both .lgent .x { grid-column: 3; } .lggrid.both .lgh { grid-template-columns: var(--t) var(--w) auto 1fr; } .rsz.lgsplit { display: none; }
+}
 .lgin { flex: none; min-height: 36px; padding: 4px 12px; box-sizing: border-box; border-top: 1px solid var(--rule); display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; }
 .lgin .fld input { width: 52px; } .lgin .fld input.ad { width: 34px; }
 .lgtxt { flex: 1; min-width: 120px; height: 26px; box-sizing: border-box; border: 1px solid var(--rule); border-radius: 2px; background: var(--ground); color: var(--text); font: 500 12px 'JetBrains Mono', monospace; padding: 0 9px; outline: none; }
@@ -62,19 +122,28 @@
 .lgin .nmf { flex: 1; } .lgin .nmf input { width: 100%; text-align: left; }
 .hint.warn { color: var(--warn); }
 /* Narrow docks. */
-@container (max-width: 1080px) { .lgset { width: 300px; } .lglist { width: 250px; } .lgit { grid-template-columns: 74px 32px 46px 26px 1fr; padding-left: 10px; } .lgpins { width: 494px; } .lgpin { gap: 5px; } }
+@container (max-width: 1080px) { .lgset { width: 300px; } .lglist { width: 250px; } .lgit { grid-template-columns: 74px 32px 46px 26px 1fr; padding-left: 10px; } .lgpins { width: 334px; } .lgbar { width: 156px; } .lgwrap.dec .lgset { width: 216px; } .lgwrap.dec .lglist { width: 300px; } }
 @container (max-width: 860px) {
   .lgset { width: 286px; padding-left: 12px; padding-right: 6px; } .lgrow { grid-template-columns: 62px 1fr; } .lgrow > div { gap: 4px; }
   /* Send stays next to the entry, the rest of the row wraps under it. */
-  .lgterm { overflow-y: auto; } .lgterm .lglog { min-height: 44px; } .lgwire { padding: 3px 10px; gap: 0 10px; font-size: 11px; position: sticky; top: 0; z-index: 1; background: color-mix(in srgb, var(--warn) 12%, var(--ground)); } .lgin { padding: 4px 8px; }
+  .lgterm { overflow-y: auto; } .lgterm .lglog { min-height: 66px; } .lgwire { padding: 3px 10px; gap: 0 10px; font-size: 11px; position: sticky; top: 0; z-index: 1; background: color-mix(in srgb, var(--warn) 12%, var(--ground)); } .lgin { padding: 4px 8px; }
   .lgtxt { min-width: 80px; } .lgtxt ~ * { order: 2; } .lgtxt ~ .pri { order: 1; }
-  .lgent { grid-template-columns: 84px 34px 1fr; gap: 0 6px; } .lgent .t { grid-column: 3; }
+  .lggrid { --t: 84px; --w: 34px; --g: 6px; } .lgh .seg button { padding: 0 6px; }
   .lglist { width: 180px; } .lglh { padding-left: 8px; } .lgit { grid-template-columns: 70px 28px 44px 1fr; } .lgit > :nth-child(4) { display: none; }
-  .lgbar { width: 142px; padding: 8px 8px 6px 12px; } .lgbar .fld input { width: 48px; } .lgpins { width: 372px; } .lgpin { grid-template-columns: 20px 60px 56px 46px auto auto auto; gap: 4px; padding: 0 4px 0 8px; } .lgpin .mini-btn { padding: 0 5px; min-width: 0; font-size: 11px; } .lgpin .seg button { padding: 0 5px; font-size: 11px; }
+  .lgbar { width: 142px; padding: 8px 8px 6px 12px; } .lgbar .fld input { width: 48px; } .lgpins { width: 268px; } .lgpin { grid-template-columns: 32px 1fr 72px 40px 38px; gap: 4px; padding: 0 6px 0 8px; } .lgpin .mini-btn { font-size: 11px; } .lgpin .seg button { font-size: 11px; }
+  .lgwrap.dec .lgset { width: 206px; padding: 7px 8px 6px 10px; } .lgwrap.dec .lgrow { grid-template-columns: 50px 1fr; } .lgwrap.dec .lglist { width: 246px; } .lgwrap.dec .lglh { padding: 0 4px 0 8px; gap: 2px; } .lgwrap.dec .lglh .dtool { flex: none; } .lgit.msg { grid-template-columns: 66px 28px minmax(0, 1fr); } .lgit.msg.i2c { grid-template-columns: 66px 0 minmax(0, 1fr); } .lgit.msg > :nth-child(4) { display: none; } .lgit.msg.err > :nth-child(3) { color: var(--danger); } .lgwrap.dec .lglh .dtool { padding: 0 5px; min-width: 0; } .lgwrap.dec .lglh .seg button { padding: 0 6px; } .lgwrap.dec .lglh .chip { padding: 0 6px; }
 }
 @container (max-width: 640px) {
   .lgwrap.row, .lgwrap.row:not(.lines) { display: flex; flex-direction: column; overflow-y: auto; } .lgwrap.row > * { flex: none; }
-  .lgset { width: 100%; border-right: 0; border-bottom: 1px solid var(--rule); overflow: visible; } .lgmid { height: 230px; } .lglist { height: 190px; }
+  .lgset, .lgwrap.dec .lgset, .lgwrap.dec .lglist { width: 100%; }
+  .lgwrap.dec .lgset { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; padding: 6px 10px; } .lgbus { flex-direction: row; width: 100%; } .lgbus .seg { flex: 1; } .lgbus .lgread { width: auto; flex: 1; }
+  .lgpinset { display: flex; flex-wrap: wrap; margin: 0; } .lgwrap.dec .lgrow { grid-template-columns: auto auto; gap: 8px; } .lgset { border-right: 0; border-bottom: 1px solid var(--rule); overflow: visible; } .lgmid { height: 230px; } .lglist { height: 190px; }
   .lgbar { width: 100%; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px 14px; border-right: 0; border-bottom: 1px solid var(--rule); overflow: visible; } .lgbar > div:not(.lgnote) { gap: 8px; }
-  .lgscroll { overflow: visible; } .lglines { flex-direction: column; height: auto; max-height: none; } .lgpins { width: 100%; border-right: 0; overflow-x: auto; } .lgpad { display: none; } .lglines .lgcv { flex: none; height: 230px; }
+  .lgscroll { overflow: visible; } .lglines { flex-direction: column; height: auto; max-height: none; } .lgpins, .lgpins.rec { width: 100%; border-right: 0; overflow-x: auto; } .lgbar .seg, .lgbar .lgread { width: auto; } .lgtr { flex: none; width: 100%; height: 230px; } .lgpad { display: none; }
+  /* Narrow: the drawing comes first, over the eight rows. */
+  .lglines.help .lgtr { order: -1; height: 110px; border-bottom: 1px solid var(--rule); } .lglines.help .lgconn > div { gap: 0; padding-block: 1px; } .lglines.help .lgport { max-height: calc(100cqh - 21px); }
 }
+html.ph .lgwrap.dec .lgrow .seg, html.ph .lgbar > .seg { height: auto; }
+/* A low panel: each column scrolls, nothing is cut away. */
+.dockbody > .lgwrap.row > * { min-height: 0; overflow-y: auto; }
+@container (max-width: 860px) { .lgbar > .seg button { padding: 0 2px; } }

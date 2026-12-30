@@ -5,7 +5,8 @@ import { effect } from '@preact/signals';
 import { registerAll, commandsVersion, hotkeyOf, type Command } from './commands';
 import { tabs, activeTab } from '@/state/capture';
 import { canUndo, canRedo, undoLabel, redoLabel, undo, redo } from '@/state/history';
-import '@/state/historyWatch';
+import { canReopen } from '@/state/historyWatch';
+import { confirmBox } from './ConfirmBox';
 import { cropSpan, cropTab } from '@/state/recedit';
 import { refOf, refsFull, removeRef, useAsRef } from '@/state/refs';
 import { infoFor, downFor, renameFor, histOpen } from '@/state/arcui';
@@ -14,6 +15,12 @@ import { openDialog, showToast } from '@/state/ui';
 
 const tabNow = () => tabs.value.find(t => t.id === activeTab.value);
 const needTab = () => 'Open a recording first.';
+/** Asked only when the open recordings are too large for Undo. */
+const askNew = () => {
+  const n = tabs.peek().length;
+  if (!n || canReopen()) { newProject(); return; }
+  confirmBox.value = { title: 'New project', text: `Closes ${n} recording${n === 1 ? '' : 's'}. This cannot be undone.`, act: 'Close', run: async () => newProject() };
+};
 const needSpan = () => 'Select a span first.';
 const isField = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA)$/.test(t.tagName));
 
@@ -51,7 +58,7 @@ export function registerArcRec() {
     undoCmd, redoCmd,
     mk('Edit/History...', -1, { id: 'edit.history', label: 'History...', hotkey: 'Ctrl+H', run: () => { histOpen.value = !histOpen.value; } }),
 
-    mk('File/New project', -3, { id: 'proj.new', label: 'New project', hotkey: 'Ctrl+N', run: newProject }),
+    mk('File/New project', -3, { id: 'proj.new', label: 'New project', hotkey: 'Ctrl+N', run: askNew }),
     mk('File/Open project...', -3, { id: 'proj.open', label: 'Open project...', hotkey: 'Ctrl+Shift+O', run: () => void pickProject() }),
     ...recents8, none,
     mk('File/Save project', -1.5, { id: 'proj.save', label: 'Save project', hotkey: 'Ctrl+S', hl: () => false, run: () => void saveProject(false) }),
@@ -60,7 +67,7 @@ export function registerArcRec() {
     mk('Analysis/Recording info', 2, { id: 'rec.info', label: 'Recording info', hotkey: 'I', enabled: () => !!tabNow(), disabledTitle: needTab, run: () => { infoFor.value = activeTab.value; } }),
     mk('Analysis/Crop to selection', 2, { id: 'rec.crop', label: 'Crop to selection', hotkey: 'Ctrl+Shift+K', enabled: () => !!tabNow() && !!cropSpan(activeTab.value), disabledTitle: () => (tabNow() ? needSpan() : needTab()), disabledHint: 'Select a span first.', run: () => void cropTab(activeTab.value) }),
     mk('Analysis/Downsample...', 2, { id: 'rec.down', label: 'Downsample...', enabled: () => !!tabNow(), disabledTitle: needTab, run: () => { downFor.value = activeTab.value; } }),
-    mk('Analysis/Rename recording', 2, { id: 'rec.rename', label: 'Rename recording', hotkey: 'F2', enabled: () => !!tabNow(), disabledTitle: needTab, run: () => { renameFor.value = activeTab.value; } }),
+    mk('Analysis/Rename recording', 2, { id: 'rec.rename', label: 'Rename recording', hotkey: 'F2', enabled: () => !!tabNow(), disabledTitle: needTab, run: () => { infoFor.value = null; renameFor.value = activeTab.value; } }),
   ];
   registerAll(cmds);
   // The recents list follows the signal: the same objects are changed and the menus asked to draw again.
@@ -71,7 +78,7 @@ export function registerArcRec() {
 export function tabRows(id: number, c: (id: string, label: string, run: () => void, extra?: Partial<Command>, group?: number) => Command): Command[] {
   const span = () => cropSpan(id);
   return [
-    c('rename', 'Rename', () => { renameFor.value = id; }, { hotkey: hotkeyOf('rec.rename') }, 0),
+    c('rename', 'Rename', () => { infoFor.value = null; renameFor.value = id; }, { hotkey: hotkeyOf('rec.rename') }, 0),
     c('info', 'Recording info', () => { infoFor.value = id; }, { hotkey: hotkeyOf('rec.info') }, 0),
     c('crop', 'Crop to selection', () => void cropTab(id), { hotkey: hotkeyOf('rec.crop'), enabled: () => !!span(), disabledTitle: needSpan }, 1),
     c('down', 'Downsample...', () => { downFor.value = id; }, {}, 1),

@@ -16,6 +16,7 @@
 #include "board/ZeroSweep.h"
 #include "display/FontPack.h"
 #include "display/Shot.h"
+#include "net/Services.h"
 #include "shared_mailbox.hpp"
 #include "system/Arduino_h417.h"
 #include "system/DbgUart_h417.h"
@@ -56,6 +57,12 @@ bool uSend(const uint8_t *p, uint32_t n) { return DbgUart::rawSend(p, n); }
 bool uIdle() { return DbgUart::rawIdle(); }
 void uRelease() { DbgUart::release(); }
 const Shot::Transport kUart = {uClaim, uSend, uIdle, uRelease};
+/* 'shot net': to the console connection on the cable */
+PA_COLD bool nYes() { return true; }
+PA_COLD void nEnd() {}
+const Shot::Transport kNet = {nYes, Services::textAll, nYes, nEnd};
+constexpr uint32_t kNetChunk = CFG_ETH_TCP_BUF / 4u;
+bool s_shotNet;
 
 PA_COLD bool post(uint8_t kind, uint8_t arg, const char *name, bool quiet)
 {
@@ -110,8 +117,8 @@ PA_COLD void answered(uint32_t now)
     if (s_shoot == Shoot::Hold && s_kind == Mbox::kReqHold) {
         if (ack == Mbox::kAckOk) {
             const SharedDisp &d = g_mailbox.disp;
-            if (Shot::start(kUart, reinterpret_cast<const uint8_t *>((uintptr_t)d.fb_addr), d.fb_bytes, d.fb_w, d.fb_h,
-                            "RGB565", CFG_SHOT_CHUNK)) {
+            if (Shot::start(s_shotNet ? kNet : kUart, reinterpret_cast<const uint8_t *>((uintptr_t)d.fb_addr), d.fb_bytes, d.fb_w, d.fb_h,
+                            "RGB565", s_shotNet ? kNetChunk : (uint32_t)CFG_SHOT_CHUNK)) {
                 Debug::printf("  shot %ux%u RGB565 %lu B\r\n", (unsigned)d.fb_w, (unsigned)d.fb_h,
                               (unsigned long)d.fb_bytes);
                 s_shoot = Shoot::Send;
@@ -153,7 +160,7 @@ void shoot()
     }
 }
 
-void publish()
+PA_COLD_SEC void publish()   /* every CFG_LIVE_PERIOD_MS, 60 a second */
 {
     uint32_t flags = 0u, mv = 0u, ua = 0u, vin = 0u;
     const bool sweep = ZeroSweep::running();   /* the LDO is on for the zero, the posts are not connected: shown as off, 0 V */
@@ -223,7 +230,7 @@ PA_COLD void jingleStep(uint32_t now)   /* during the intro */
     if (PanelLink::up()) {
         PanelLink::sound(1u, CFG_INTRO_JINGLE, 0u);
         s_jingle = Jingle::Play;
-        Debug::printf("  intro: jingle %lu ms after its first frame\r\n", (unsigned long)(now - s_introAt));
+        Debug::printf("  intro: jingle %lu ms late\r\n", (unsigned long)(now - s_introAt));
     } else if (now - s_introAt > CFG_INTRO_LATE_MS) {
         s_jingle = Jingle::Off;
         Debug::printf("  intro: no jingle, the front panel link is down\r\n");
@@ -238,6 +245,19 @@ void jingle(uint32_t now)
     jingleStep(now);
 }
 
+PA_COLD void lost(uint32_t beat)
+{
+    s_lostRaised = true;
+    Fault::raise(FAULT_V3F_LOST, (uint16_t)beat, faultRuntimeSeverity(FAULT_V3F_LOST));
+}
+
+PA_COLD void noFonts(uint8_t f)
+{
+    s_fontsRaised = true;
+    Fault::raise(FAULT_FONTS, f, faultRuntimeSeverity(FAULT_FONTS));
+    Debug::line("LCD  ", "no fonts: %s. Display shows the fault colour", FontPack::statusName((FontPack::Status)f));
+}
+
 /* V3F beat and font load: faults, raised once each. */
 void watch(uint32_t now)
 {
@@ -247,14 +267,11 @@ void watch(uint32_t now)
         s_beat   = b;
         s_beatAt = now;
     } else if (!s_lostRaised && now - s_beatAt > CFG_V3F_LOST_MS) {
-        s_lostRaised = true;
-        Fault::raise(FAULT_V3F_LOST, (uint16_t)b, faultRuntimeSeverity(FAULT_V3F_LOST));
+        lost(b);
     }
     const uint8_t f = d.fonts;
     if (!s_fontsRaised && f != (uint8_t)FontPack::Status::None && f != (uint8_t)FontPack::Status::Ok) {
-        s_fontsRaised = true;
-        Fault::raise(FAULT_FONTS, f, faultRuntimeSeverity(FAULT_FONTS));
-        Debug::line("LCD  ", "no fonts: %s. Display shows the fault colour", FontPack::statusName((FontPack::Status)f));
+        noFonts(f);
     }
     const uint32_t te = g_mailbox.te;
     if (now - s_teT0 >= CFG_LCD_TE_RATE_MS) {
@@ -341,7 +358,7 @@ PA_COLD void cmdLcd(uint8_t argc, char **argv)
         }
         posted = post(Mbox::kReqBl, (uint8_t)v, nullptr, false);
     } else if (sub[0] != '\0') {
-        Debug::printf("  usage: lcd [init|list|screen <name>|play <clip> [once]|bl <0-100>|te]\r\n");
+        Debug::printf("  usage: lcd [init|list|screen <name>|play <clip>|bl <0-100>|te]\r\n");
         return;
     } else {
         char screen[sizeof(d.screen)];
@@ -378,6 +395,7 @@ PA_COLD void cmdShot(uint8_t argc, char **argv)
         Debug::printf("  display core not up\r\n");
         return;
     }
+    s_shotNet = argc > 1 && strcmp(argv[1], "net") == 0;
     if (!post(Mbox::kReqHold, 1u, nullptr, true)) {
         Debug::printf("  busy: last request not answered\r\n");
         return;
@@ -385,17 +403,13 @@ PA_COLD void cmdShot(uint8_t argc, char **argv)
     s_shoot = Shoot::Hold;
 }
 
-/* KB/s of 512 B blocks in us, in 32 bits */
-PA_COLD uint32_t kbps(uint32_t blk, uint32_t us) { return us < 1000u ? 0u : blk * 512u / (us / 1000u); }
-
 PA_COLD void printSdTest(const SdTestRes &t)
 {
-    static PA_COLD_DATA const char *const kT[] = {"not run", "running", "done", "card not ready", "stopped, a transfer failed"};
-    Debug::printf("  test %s at %lu MHz, %lu errors\r\n", t.state < 5u ? kT[t.state] : "?", (unsigned long)t.mhz, (unsigned long)t.errors);
-    Debug::printf("  read  %lu blocks  %lu kB/s  longest %lu us\r\n", (unsigned long)t.rdBlk, (unsigned long)kbps(t.rdBlk, t.rdUs),
-                  (unsigned long)t.rdWorst);
-    Debug::printf("  write %lu blocks  %lu kB/s  longest %lu us  %lu wrong  %lu not restored\r\n", (unsigned long)t.wrBlk,
-                  (unsigned long)kbps(t.wrBlk, t.wrUs), (unsigned long)t.wrWorst, (unsigned long)t.bad, (unsigned long)t.notBack);
+    Debug::printf("  card test %u (2 done), %u MHz, %u errors. Writes, paused; longest, all, after the data ms\r\n",
+                  t.state, t.mhz, t.errors);
+    for (const auto &r : t.r) {   /* the ways: kWay in v3f/SdTest.cpp */
+        Debug::printf("  %u: %u, %u, %u, %u, %u\r\n", (unsigned)(&r - t.r), r.cmds, r.paused, r.worst, r.all, r.after);
+    }
 }
 
 PA_COLD void cmdFonts(uint8_t argc, char **argv)
@@ -473,8 +487,8 @@ void task()
 }
 
 PA_COLD_DATA const Console::Cmd cmds[] = {
-    {"lcd", "display: lcd [init|list|screen <name>|play <clip> [once]|bl <0-100>|te]", cmdLcd},
-    {"shot", "frame to the PC: shot [stop]", cmdShot},
+    {"lcd", "display: lcd [init|list|screen <name>|play <clip>|bl <0-100>|te]", cmdLcd},
+    {"shot", "frame to the PC: shot [net|stop]", cmdShot},
     {"fonts", "SD card and FONTS.BIN state", cmdFonts},
 };
 const uint8_t kCmdCount = (uint8_t)(sizeof(cmds) / sizeof(cmds[0]));

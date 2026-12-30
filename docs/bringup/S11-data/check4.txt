@@ -1,7 +1,0 @@
-> iset ma 100 |   ISET code 269  expect ISET 0.164184 V  CC_REF 0.090219 V  (DAC reads 269) | >
-> vout 0.300 |   vout 0.300 V -> VSET code 1480, ramps at 1.000 V/ms (uncalibrated) | >
-> k1 1 |   K1 closed (RELAY_CTRL high), discharge off, setpoint 0.300 V, OUT+ 0.311 V | >
-> k1 |   K1 closed (RELAY_CTRL high), discharge off, setpoint 0.300 V, OUT+ 0.044 V | >
-> pump |   pump on (250 kHz, 15 %), range high (both bypasses on, 20 mR) | HIGH_CMP low, MID_CMP low: high, CHR_PMP_VCC 10.587 V (OUT+ + 10.543 V) | >
-> faults |   live   : none |   counts : ovp_trip=1 selftest=2 ilim_trip=3 fonts=33 sense=1 usb_link=1  |   log    : 0 entries | >
-keithley 0.0417957419

@@ -6,7 +6,11 @@ export const PROTOS: Proto[] = ['UART', 'I2C', 'SPI'];
 /** Bus signal of each line, as wired in the unit. */
 export const BUS_PINS = ['SPI CS', 'SPI SCK', 'SPI MISO', 'SPI MOSI', 'I2C SDA', 'I2C SCL', 'UART TX', 'UART RX'];
 export const PROTO_MASK: Record<Proto, number> = { SPI: 0x0f, I2C: 0x30, UART: 0xc0 };
-export const MAX_BYTES = 96;
+export const MAX_BYTES = 264;
+/** Bytes in one answer of DIG:UART:READ? and DIG:UART:TREAd?. */
+export const READ_MAX = 256, TIMED_MAX = 192;
+/** What the unit's dividers and buffers can do (firmware board/DigIo.h). */
+export const BAUD = [3100, 12_500_000] as const, SPI_HZ = [781_250, 50_000_000] as const, I2C_HZ = [10_000, 1_000_000] as const;
 /** Samples of the lines per second, and samples a bit needs (spec section 8). */
 export const LOGIC_SPS = 400_000, PER_BIT = 4, UART_PER_BIT = 3.4;
 
@@ -25,11 +29,15 @@ export interface SendSet {
   uart: { baud: number; bits: 7 | 8; parity: 'N' | 'E' | 'O'; stop: 1 | 2 };
   i2c: { hz: number; addr: string; n: number };
   spi: { hz: number; mode: 0 | 1 | 2 | 3; order: 'MSB' | 'LSB'; cs: 'LOW' | 'HIGH' | 'NONE' };
+  /** What the log shows, and the width of its text beside the hex, percent. */
+  show: 'text' | 'hex' | 'both'; split: number;
 }
 export const SEND_DEF: SendSet = {
   proto: 'UART', as: 'text', end: 'LF', every: 1000,
   uart: { baud: 115200, bits: 8, parity: 'N', stop: 1 }, i2c: { hz: 100_000, addr: '48', n: 2 }, spi: { hz: 1_000_000, mode: 0, order: 'MSB', cs: 'LOW' },
+  show: 'both', split: 62,
 };
+export const SPLIT = [25, 80] as const;
 
 /** Settings read from storage or a project: values that are not allowed go back to the default. */
 function pick<T extends object>(def: T, x: any, ok: { [K in keyof T]?: (v: any) => boolean }): T {
@@ -52,9 +60,10 @@ export function readSend(x: any): SendSet {
   return {
     proto: of(...PROTOS)(x?.proto) ? x.proto : SEND_DEF.proto, as: x?.as === 'hex' ? 'hex' : 'text',
     end: of('', 'LF', 'CR', 'CRLF')(x?.end) ? x.end : SEND_DEF.end, every: int(EVERY_MIN, 3_600_000)(x?.every) ? x.every : SEND_DEF.every,
-    uart: pick(SEND_DEF.uart, x?.uart, { baud: int(1, 1e8), bits: of(7, 8), parity: of('N', 'E', 'O'), stop: of(1, 2) }),
-    i2c: pick(SEND_DEF.i2c, x?.i2c, { hz: int(10_000, 400_000), addr: v => typeof v === 'string' && v.length < 8, n: int(1, MAX_BYTES) }),
-    spi: pick(SEND_DEF.spi, x?.spi, { hz: int(1, 1e9), mode: of(0, 1, 2, 3), order: of('MSB', 'LSB'), cs: of('LOW', 'HIGH', 'NONE') }),
+    uart: pick(SEND_DEF.uart, x?.uart, { baud: int(...BAUD), bits: of(7, 8), parity: of('N', 'E', 'O'), stop: of(1, 2) }),
+    i2c: pick(SEND_DEF.i2c, x?.i2c, { hz: int(...I2C_HZ), addr: v => typeof v === 'string' && v.length < 8, n: int(1, MAX_BYTES) }),
+    spi: pick(SEND_DEF.spi, x?.spi, { hz: int(...SPI_HZ), mode: of(0, 1, 2, 3), order: of('MSB', 'LSB'), cs: of('LOW', 'HIGH', 'NONE') }),
+    show: of('text', 'hex', 'both')(x?.show) ? x.show : SEND_DEF.show, split: int(...SPLIT)(x?.split) ? x.split : SEND_DEF.split,
   };
 }
 export const EVERY_MIN = 50;

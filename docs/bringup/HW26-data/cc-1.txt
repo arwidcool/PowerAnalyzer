@@ -1,7 +1,0 @@
-k1 1 K1 closed (RELAY_CTRL high), discharge off, setpoint 0.000 V, OUT+ 0.052 V >
-no load 0.00890 mA KP on true
-set      1 mA  mid   true     0.0001 (moved +0.0000)  raw    -0.0065  zero  +0.0004  reads    -0.0069  error  -0.0070 mA  limit error  -0.9999 mA  OUT 0.076 V KP 0.000
-   ads: ads > AIN0 SENSE_DIV 0.009755 V SENSE+ 0.078040 V AIN1 OUT_DIV 0.009533 V OUT+ 0.076264 V AIN2 SENSE- 1.649312 V AIN3 +2.5_VREF 2.498625 V SENSE_DIV - OUT_DIV 2
-KP off false
-faults live : ilim_trip fonts counts : ilim_trip=1 fonts=1 log : 2 entries 1 ilim_trip error arg 37 t 143s 2 fonts warn arg 2 t 0s >
-current far under the limit

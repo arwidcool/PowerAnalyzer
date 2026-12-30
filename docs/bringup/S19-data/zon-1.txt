@@ -1,7 +1,0 @@
-faults before: 0,"No fault"  04:40:48  PowerAnalyzer,SMU V1.0,A4E7546C50030078,0.1.0+6771006-dirty
-nA less the last 5 s, by s after the step:  0.2-0.5 0.5-1 1-2 2-3 3-5 5-8 8-12 12-18 18-25
-A off long -> 2 V         +411    +225    +109     +76     +57     +46     +27      +8      -1 | last 5 s    +8.2
-B 2 -> 0.5 V              -203    -287    -193    -114     -74     -49     -22      -9      -6 | last 5 s   -27.6
-C 0.5 -> 2 V               +67    +107     +60     +40     +34     +33     +24      +6      -0 | last 5 s    +3.6
-D off 40 s -> 2 V         +340    +179     +89     +54     +41     +32     +17      +5      +1 | last 5 s    +2.4
-fault 0,"No fault"  OUTP? 0  04:43:37

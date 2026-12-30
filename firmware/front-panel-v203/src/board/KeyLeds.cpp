@@ -270,7 +270,8 @@ void build(uint32_t ms)
         twinkleStep();
     }
     for (uint8_t i = 0u; i < KeyLeds::kCount; i++) {
-        Led l = s_led[i];
+        Led      l     = s_led[i];
+        uint32_t level = s_bright;
         if (s_walk >= 0) {
             l = Led{i == (uint8_t)s_walk ? 0xFFFFFFu : 0u, KeyLeds::Steady};
         } else if (s_show == KeyLeds::Contact) {
@@ -279,10 +280,13 @@ void build(uint32_t ms)
             l = Led{pressColour(i), KeyLeds::Steady};
         } else if (s_dark) {
             l.mode = KeyLeds::Off;
+        } else if (s_show == KeyLeds::Pressed && l.mode == KeyLeds::Off) {
+            l     = Led{pressColour(i), KeyLeds::Steady};
+            level = level < CFG_LED_GLOW ? level : CFG_LED_GLOW;
         } else if (s_show == KeyLeds::All && l.mode == KeyLeds::Off && s_theme.fx != FxNone) {
             l = Led{themeColour(i, ms), KeyLeds::Steady};
         }
-        channels(l, ms, ch[i], s_bright);
+        channels(l, ms, ch[i], level);
         sum += ch[i][0] + ch[i][1] + ch[i][2];
     }
     /* Chain current cap: every channel step costs CFG_LED_MA_PER_CH / 255 mA [I: SK6812 datasheet class value]. */

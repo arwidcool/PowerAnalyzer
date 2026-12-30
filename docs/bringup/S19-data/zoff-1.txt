@@ -1,6 +1,0 @@
-offset after switch-on against the off time before it; 5.09 V, relay closed, band off, learning off; 09:28:15
-start ['auto-zero: output came on']
-off 120 s: idle zero ['auto-zero: output came on'], then on 12 to 15 s: +168 nA
-off  25 s: idle zero ['auto-zero: output came on'], then on 12 to 15 s: +157 nA
-off  60 s: idle zero ['auto-zero: output came on'], then on 12 to 15 s: +153 nA
-fault after: SYST:FAUL? -> 0,"No fault"  09:33:04

@@ -3,7 +3,7 @@
 PlatformIO post-build step (after size_budget), or standalone:  python tools/loader_pack.py <firmware.elf>
 Writes next to the ELF:
   loader.elf      the loader, built here from src/loader (own compile, no SDK code linked)
-  panel_app.bin   the firmware from BOOT_APP_ADDR, padded to 4 bytes: for tools/panel_update.py
+  panel_app.bin   the firmware from BOOT_APP_ADDR, padded to 4 bytes, BOOT_TRIAL_MARK behind it: for tools/panel_update.py
   panel_full.hex  loader + record + firmware from flash 0: what tools/flash_run.sh programs
 Layout and record: include/boot_map.h, read here, never copied. CRC32 as the chip's CRC unit: poly 0x04C11DB7,
 start 0xFFFFFFFF, 32-bit words, no reflection, no final XOR (checked on the board by the loader's own boot check).
@@ -99,7 +99,7 @@ def pack(app_elf):
     if len(loader) > M["BOOT_LOADER_BYTES"]:
         sys.exit("loader_pack: loader %d B, over its %d B" % (len(loader), M["BOOT_LOADER_BYTES"]))
     app = to_bin(app_elf, os.path.join(out, "panel_app.raw"))
-    app += b"\xFF" * (-len(app) % 4)
+    app += b"\xFF" * (-len(app) % 4) + struct.pack("<I", M["BOOT_TRIAL_MARK"])   # last word: it knows the trial (boot_map.h)
     if len(app) > M["BOOT_APP_BYTES"]:
         sys.exit("loader_pack: firmware %d B, over its %d B" % (len(app), M["BOOT_APP_BYTES"]))
     crc = crc32_unit(app)

@@ -525,6 +525,9 @@ void Matrix::task()
     }
     uint8_t id, kind;
     while (take(id, kind)) {
+        if (Link::programming()) {
+            continue;
+        }
         Link::key(id, kind);
         Debug::line("KEY  ", "%-6s id %2u  %s", name(id), (unsigned)id, kKinds[kind]);
     }
@@ -593,7 +596,7 @@ PA_COLD static void cmdLight(uint8_t argc, char **argv)
     if (argc >= 2) {
         KeyLeds::show(argv[1][0] == '1' ? KeyLeds::Contact : argv[1][0] == '2' ? KeyLeds::All : KeyLeds::Pressed);
     }
-    static const char *const kShow[] = {"lit while pressed", "orange at any contact", "all, in the theme"};
+    static const char *const kShow[] = {"glow, brighter while pressed", "orange at any contact", "all, in the theme"};
     Debug::printf("  key lights: %s\r\n", kShow[KeyLeds::shows()]);
 }
 

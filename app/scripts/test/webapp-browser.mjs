@@ -8,7 +8,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const require = createRequire('C:/Users/CIA/Documents/BetterSPICE/ui/x.js'); // puppeteer-core, read only
+const require = createRequire((process.env.USERPROFILE || process.env.HOME) + '/Documents/BetterSPICE/ui/x.js'); // puppeteer-core, read only
 const puppeteer = require('puppeteer-core');
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const [OLD, NEW] = process.argv.slice(2);

@@ -14,7 +14,7 @@ The panel is powered whenever the unit has input power. It switches the main boa
 | `src/loader/` | Update loader in the first 8 KB of flash. The main board sends new panel firmware over the link |
 | `include/` | `board_config.h` holds every constant, `board_pins.h` every pin |
 | `ldscripts/` | Memory layout behind the loader |
-| `DATA/` | Chip manuals as text and the [memory map](DATA/MEMORY_MAP.md) |
+| `DATA/` | The [memory map](DATA/MEMORY_MAP.md) |
 | `test/` | Tests of keys, encoder, lights, loader and resets, run on a PC |
 | `tools/` | Build checks, loader packing, programming, serial console |
 

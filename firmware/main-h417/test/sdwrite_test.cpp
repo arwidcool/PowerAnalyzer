@@ -60,7 +60,7 @@ namespace SdCard {
 State state() { return s_card; }
 bool  again() { return false; }
 bool  read(uint32_t a, uint16_t n, uint8_t *b) { return transfer(false, a, n, b); }
-bool  write(uint32_t a, uint16_t n, const uint8_t *b) { return transfer(true, a, n, const_cast<uint8_t *>(b)); }
+bool  write(uint32_t a, uint16_t n, const uint8_t *b, bool, bool) { return transfer(true, a, n, const_cast<uint8_t *>(b)); }
 bool  readDone(bool &ok) { if (!s_end) return false; s_end = false; ok = s_endOk; return true; }
 }
 uint32_t millis() { return s_us / 1000u; }
@@ -71,6 +71,7 @@ namespace Panel { bool fileWaiting() { return s_fileWaits; } }
 /* the sample stream has the ring now and then, and gives it back some passes after an upload asks (v3f/SdSpill) */
 static uint32_t s_lentLeft, s_lentTaken;
 static bool     s_lentUse;
+namespace SdTest { bool running() { return false; } }
 namespace SdSpill {
 bool xfer() { return false; }
 bool ringMine()

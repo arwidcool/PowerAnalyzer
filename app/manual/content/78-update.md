@@ -26,7 +26,7 @@
 | Item | Shows or does |
 |---|---|
 | **Main board** | Tick to install it |
-| **Front panel** | Tick to install it |
+| **Front panel** | Tick to install it. Without a front panel, the main board updates alone |
 | **Loader** | Shown when the file has a newer one. **Update loader** installs it alone |
 | **File** | The file chosen. **Choose file** and **GitHub** pick one |
 | **Link** | How the unit is reached: Ethernet, or USB, main board only |
@@ -41,7 +41,7 @@ When the unit still has it, **Firmware before** shows its version. Press **Go ba
 {Help > Check for updates} compares the app and the unit with the newest release. On the unit's own page, **Update app** loads the web app onto the card, then **Reload**. See <<dialogs#Updates>>.
 
 ### If the power fails during an update
-The next start finishes the update or goes back to the firmware before. New firmware that does not start is replaced by the old one by itself, after three tries, about 40 s.
+The next start finishes the update or goes back to the firmware before. New firmware that does not start is replaced by the old one by itself: on the main board after three tries, about 40 s, on the front panel within some seconds. The app then says *"New firmware did not start. The old one is back."*
 
 ### Over USB, when the network is not there
 %goal Put the main board's firmware in through the USB cable. It does not need the card or a running firmware.

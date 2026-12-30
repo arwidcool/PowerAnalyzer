@@ -27,7 +27,7 @@ from fontTools.pens.ttGlyphPen import TTGlyphPen
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "sdcard", "FONTS.BIN")   # copy to the SD card root
-BRAND = "C:/Users/CIA/Documents/BetterSPICE Branding/assets/fonts/"
+BRAND = os.path.join(ROOT, "..", "..", "app", "ui", "src", "assets", "fonts", "")   # the fonts the app ships
 SCRATCH = "D:/BetterSPICE-temp/agents/fonts/ttf2/"
 
 ASCII = [c for c in range(32, 127)]
@@ -144,7 +144,7 @@ def prepare(src, key):
     """woff2 -> TTF in scratch with the built glyphs added. Returns the TTF path and the tnum map."""
     os.makedirs(SCRATCH, exist_ok=True)
     out = SCRATCH + key + ".ttf"
-    f = TTFont(BRAND + src)
+    f = TTFont(BRAND + os.path.basename(src))
     f.flavor = None
     mono = "jetbrains" in src
     procs = build_procedural(f, mono)

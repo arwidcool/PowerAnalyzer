@@ -6,7 +6,7 @@ import { root } from './lib.mjs';
 
 export const URL0 = process.env.PA_URL || 'http://localhost:5340/';
 export const sleep = ms => new Promise(r => setTimeout(r, ms));
-export async function open({ w = 1600, h = 1000, k = 1, query = 'demo&e2e', url = URL0 } = {}) {
+export async function open({ w = 1600, h = 1000, k = 1, query = 'demo&e2e&fw=full', url = URL0 } = {}) {
   const puppeteer = createRequire(path.join(process.env.PA_PUPPETEER || root, 'package.json'))('puppeteer-core');
   const browser = await puppeteer.launch({ executablePath: process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, protocolTimeout: 240000,
     args: ['--disable-popup-blocking', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--force-color-profile=srgb'] });

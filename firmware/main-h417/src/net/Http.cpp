@@ -49,7 +49,7 @@ struct Conn {
 
 struct WsScpi {
     Scpi::Session s;
-    char     msg[CFG_SCPI_LINE];
+    char    *msg;   /* CFG_SCPI_LINE bytes, Services has them in shared RAM */
     uint16_t n, at;
     bool     over, full, checked, used, note;   /* note: it asked to be told of changed settings */
     uint8_t  conn;
@@ -665,7 +665,7 @@ void wsTask(uint8_t i)
             if (c.ws == Ws::Scpi) {
                 WsScpi &w = s_sc[c.sess];
                 if (ev & Http::kWsData) {
-                    if (w.n < sizeof(w.msg)) {
+                    if (w.n < CFG_SCPI_LINE) {
                         w.msg[w.n++] = (char)d;
                     } else {
                         w.over = true;
@@ -1017,16 +1017,22 @@ void connTask(uint8_t i)
     }
 }
 
-/* the 16 KB ring back to its connection's own once the stream connection is gone */
-void ringBack()
+/* The page's stream goes on, or its 16 KB ring goes back to the connection's own once that is gone */
+__attribute__((noinline)) void streamConn(bool pump)
 {
     if (s_wsOwner < 0) {
         return;
     }
     const uint8_t   i    = (uint8_t)s_wsOwner;
-    const Conn     &c    = s_c[i];
+    Conn           &c    = s_c[i];
     const Net::Slot slot = slotOf(i);
     if (c.live && c.ws == Ws::Stream && c.conn == Net::conn(slot) && Net::open(slot)) {
+        if (pump && c.st == St::Ws) {
+            Services::streamPump(c.str, slot);
+        }
+        return;
+    }
+    if (pump) {
         return;
     }
     if (!s_wsIn || Services::streamRing(slot, s_tx0 + (uint32_t)i * CFG_WEB_TX, CFG_WEB_TX)) {
@@ -1039,11 +1045,14 @@ void ringBack()
 
 namespace Http {
 
-PA_COLD void begin(Net::Slot first, uint8_t *tx0, uint8_t *wsTx, uint32_t (*ms)())
+PA_COLD void begin(Net::Slot first, uint8_t *tx0, uint8_t *wsTx, char *wsMsg, uint32_t (*ms)())
 {
     s_first = first;
     s_tx0   = tx0;
     s_wsTx  = wsTx;
+    for (uint8_t k = 0u; k < CFG_WEB_WS_SCPI; k++) {
+        s_sc[k].msg = wsMsg + (uint32_t)k * CFG_SCPI_LINE;
+    }
     s_ms    = ms;
     for (Conn &c : s_c) {
         c.live = false;
@@ -1051,6 +1060,8 @@ PA_COLD void begin(Net::Slot first, uint8_t *tx0, uint8_t *wsTx, uint32_t (*ms)(
     }
     WebUpdate::begin(ms);
 }
+
+void pump() { streamConn(true); }
 
 void task()
 {
@@ -1063,7 +1074,7 @@ void task()
         }
     }
     WebUpdate::task();
-    ringBack();
+    streamConn(false);
     if (Net::waiting() != 0u) {
         makeRoom();
     }

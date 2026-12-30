@@ -24,7 +24,7 @@ The front panel has its own firmware in [`../front-panel-v203`](../front-panel-v
 | `src/test/` | Small test images for clocks and the two cores |
 | `include/` | `board_config.h` holds every constant, `board_pins.h` every pin, `boot_map.h` the flash layout |
 | `ldscripts/` | Memory layout of each core |
-| `DATA/` | Chip manuals as text, netlist, [memory map](DATA/MEMORY_MAP.md), [panel link protocol](DATA/PANEL_LINK.md) |
+| `DATA/` | Netlist, [memory map](DATA/MEMORY_MAP.md), [panel link protocol](DATA/PANEL_LINK.md) |
 | `test/` | Tests of the portable code, run on a PC |
 | `pc/` | Display model and screen renderer for a PC |
 | `tools/` | Build checks, update file, programming, serial console |

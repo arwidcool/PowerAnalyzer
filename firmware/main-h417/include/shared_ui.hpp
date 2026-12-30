@@ -58,7 +58,7 @@ constexpr uint32_t kOn = 1u << 0,   /* output on */
 constexpr uint8_t kLeft = 1u,      /* the fixed range was left for HIGH: too much for its parts */
                   kWeakUsb = 2u;   /* the USB-C charger gives no 20 V 3 A: the output stays off */
 
-enum Upd : uint8_t { kUpdNone = 0, kUpdCopy, kUpdRestart, kUpdTrial, kUpdPanel, kUpdDone, kUpdFailed };
+enum Upd : uint8_t { kUpdNone = 0, kUpdCopy, kUpdRestart, kUpdTrial, kUpdPanel, kUpdDone, kUpdFailed, kUpdPanelRestart, kUpdPanelTrial };
 
 /* State::batt. kBattWaits: on, the output is off, nothing is counted */
 enum Batt : uint8_t { kBattOff = 0, kBattRuns, kBattPaused, kBattEmpty, kBattWaits };
@@ -165,14 +165,34 @@ struct Cmd {
     uint32_t arg;
 };
 
-/* One step of the capacitor model, 1 ms: every sample since the last step. */
+/* One step of the capacitor model, 1 ms: the mean of every sample since the last step, and the lowest and the highest
+ * single one of them. Behind the open relay: what the posts have. */
 struct Ms {
     uint32_t v;                     /* OUT+ in 4 uV, kMsNone, kMsBig, and from bit 25 the ms it covers */
     int32_t  i;                     /* nA, with kMsBig 1024 nA */
+    uint16_t vLo, vHi;              /* msVolt() */
+    uint16_t iLo, iHi;              /* msKey() */
 };
+static_assert(sizeof(Ms) == 16u, "whole words");
 constexpr uint32_t kMsV = (1u << 23) - 1u, kMsNone = 1u << 23, kMsBig = 1u << 24;
 constexpr uint8_t  kMsShift = 25u;
 constexpr uint32_t kMsRing = 64u;
+inline uint16_t msVolt(uint32_t uv) { return (uint16_t)(uv < 0xFFFEu * 256u ? (uv + 128u) >> 8 : 0xFFFEu); }   /* 256 uV */
+/* A current in 16 bits, 1 in 2048: bit 15 its sign, 5 bits of exponent, 10 of mantissa. PanelData's code of a current. */
+inline uint16_t msKey(int64_t na)
+{
+    uint64_t x = (uint64_t)(na < 0 ? -na : na);
+    uint32_t e = 0u;
+    for (uint32_t h = (uint32_t)(x >> 11); h != 0u; h >>= 1) {
+        e++;
+    }
+    uint32_t m = (uint32_t)((x + ((1u << e) >> 1)) >> e);
+    if (m >= 2048u) {   /* rounded up to the next power of two */
+        m >>= 1;
+        e++;
+    }
+    return (uint16_t)((e << 10) + m + (na < 0 ? 0x8000u : 0u));
+}
 
 /* How the frames go out (display/Frame). */
 struct DispStat {

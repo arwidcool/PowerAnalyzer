@@ -227,7 +227,7 @@ void rearm() { s_cnvUs = micros(); }
 uint32_t uvOf(uint16_t code) { return (uint32_t)(((uint64_t)code * CFG_VREF_UV) >> CFG_ADC_BITS); }
 
 PA_COLD_DATA const Console::Cmd cmds[] = {
-    {"adc", "adc <ch>: one TPC51701 reading, 3 LDO_VOLT, 4 PSU_VMON", cmdAdc},
+    {"adc", "adc <ch>: one reading", cmdAdc},
 };
 const uint8_t kCmdCount = (uint8_t)(sizeof(cmds) / sizeof(cmds[0]));
 

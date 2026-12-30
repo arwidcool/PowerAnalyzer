@@ -99,12 +99,20 @@ test('change: shown mean over reference mean less one, the mockup figures', () =
   assert.ok(Number.isNaN(changePct(1, 0))); assert.ok(Number.isNaN(changePct(NaN, 1)));
 });
 
-test('current scale stops at 10 nA per division', async () => {
+test('axis labels at 5 nA per division', () => {
+  assert.deepEqual(tickLabels([0, 5e-9, 10e-9, 15e-9, 20e-9, 25e-9], 'A'), ['0 nA', '5 nA', '10 nA', '15 nA', '20 nA', '25 nA']);
+  assert.deepEqual(tickLabels([-10e-9, -5e-9, 0, 5e-9], 'A'), ['−10 nA', '−5 nA', '0 nA', '5 nA']);
+  assert.deepEqual(tickLabels([995e-9, 1000e-9, 1005e-9], 'A'), ['0.995 µA', '1.000 µA', '1.005 µA']);
+  const a = axisLabels([4.21e-6, 4.205e-6, 4.2e-6], 5e-9, 'A');
+  assert.deepEqual([a.base, a.labels], ['4.2000 µA +', ['10.0 nA', '5.0 nA', '0']]);
+});
+
+test('current scale stops at 5 nA per division', async () => {
   const { atLeast, I_SPAN } = await import('../src/state/ymath.ts');
   const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-15, `${a} != ${b}`);
   let r = atLeast([1e-9, 3e-9], false); near(r[1] - r[0], I_SPAN); near((r[0] + r[1]) / 2, 2e-9);
   assert.deepEqual(atLeast([0, 1e-6], false), [0, 1e-6]);
-  assert.deepEqual(atLeast([1e-9, 1e-3], true), [1e-8, 1e-3]);
-  assert.match(checkLimits(0, 2e-8, false, true).err, /50 nA/); assert.deepEqual(checkLimits(0, 5e-8, false, true), { lo: 0, hi: 5e-8 });
-  assert.match(checkLimits(1e-9, 1, true, true).err, /10 nA/); assert.deepEqual(checkLimits(0, 2e-8, false), { lo: 0, hi: 2e-8 });
+  assert.deepEqual(atLeast([1e-9, 1e-3], true), [5e-9, 1e-3]);
+  assert.match(checkLimits(0, 2e-8, false, true).err, /25 nA/); assert.deepEqual(checkLimits(0, 2.5e-8, false, true), { lo: 0, hi: 2.5e-8 });
+  assert.match(checkLimits(1e-9, 1, true, true).err, /5 nA/); assert.deepEqual(checkLimits(0, 2e-8, false), { lo: 0, hi: 2e-8 });
 });

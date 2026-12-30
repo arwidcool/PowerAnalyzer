@@ -10,9 +10,6 @@
 | **Power** | USB-C PD or 24 V DC | USB-C PD only |
 | **On and off** | POWER key | On as soon as it has power |
 | **Used from** | The front, or the app | The app, over USB or Ethernet |
-| **Available** | Yes | Coming soon |
-
-!note Coming soon. | The standalone.
 
 ### Which chapters are for you
 | Chapters | Full instrument | Standalone |

@@ -1,7 +1,7 @@
 /*
  * Arduino_h417.h - the Arduino-core calls this project's modules use, on the WCH noneos SDK (CH32H417, both cores).
  *
- * Same names and meanings as the Water Meter's Arduino_wch.h (CH32X035) and stm32duino: pin names,
+ * Same names and meanings as Arduino_wch.h (CH32X035) and stm32duino: pin names,
  * pinMode/digitalWrite/digitalRead, millis/micros/delay, and main() calling setup()/loop(). Only what this
  * project uses, not a port of the Arduino core.
  */

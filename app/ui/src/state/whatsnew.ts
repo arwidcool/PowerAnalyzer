@@ -3,6 +3,111 @@ import { newer } from '../update/state.ts';
 /** `tag`: a control that is new, or one that moved. Its line says where it is. */
 export interface News { version: string; items: { title: string; line: string; desktop?: string; tag?: 'New' | 'Moved' }[] }
 export const NEWS: News[] = [
+  { version: '0.1.83', items: [
+    { title: 'Front panel update', line: 'New firmware is checked. If it does not start, the old one comes back.' },
+    { title: 'No front panel', line: 'The main board updates without one.' },
+  ] },
+  { version: '0.1.82', items: [
+    { title: 'Small currents', line: 'LOW shows 5 nA steps, on the unit too.' },
+    { title: 'Logic port', line: 'The Logic tab shows the port as it looks on the unit.' },
+  ] },
+  { version: '0.1.81', items: [
+    { title: 'Range changes', line: 'Much smaller current peaks, and every reading is drawn.' },
+  ] },
+  { version: '0.1.80', items: [
+    { title: 'Voltage steps', line: 'Smaller current peaks in 10 mV steps up, most at 14.8 V.' },
+  ] },
+  { version: '0.1.79', items: [
+    { title: 'Voltage steps', line: 'Smaller current peaks in 10 mV steps up and in falls.' },
+  ] },
+  { version: '0.1.78', items: [
+    { title: 'Voltage steps', line: 'The unit\'s own capacitor hardly shows as current any more.' },
+    { title: 'Pulses', line: 'Overlay draws every sample on the live page too.' },
+    { title: 'Pulse shares', line: 'Stay right when current flows back between pulses.' },
+  ] },
+  { version: '0.1.77', items: [
+    { title: 'Small windows', line: 'No panel covers the plot any more.' },
+    { title: 'Lost samples', line: 'Time without the unit, as in a restart, no longer counts.' },
+    { title: 'Settings', line: 'A trip that is not set reads 0 here too.' },
+  ] },
+  { version: '0.1.76', items: [
+    { title: 'Resets', line: 'Each figure resets by itself. Click it or its arrow.', tag: 'New' },
+    { title: 'Reset all', line: 'In Statistics, in Totals and under Analysis.' },
+    { title: 'Logic', line: 'One button reads a bus. The text stands under its signal.', tag: 'New' },
+    { title: 'Logic lines', line: 'Point at a line: level, width, period, frequency.', tag: 'New' },
+    { title: 'Trigger', line: 'Shows what it waits for and what fired last.' },
+    { title: 'Trigger port', line: 'Now called In/Out, with a picture of the pulse.', tag: 'Moved' },
+    { title: 'Texts and panels', line: 'Cut and overlapping parts repaired in 20 places.' },
+  ] },
+  { version: '0.1.75', items: [
+    { title: 'Logic Send', line: 'Both: hex on one line. Click it for all bytes.' },
+    { title: 'Settings', line: 'Record for up to 20 days with means.' },
+    { title: 'Recordings', line: 'The table fits a narrow panel.' },
+  ] },
+  { version: '0.1.74', items: [
+    { title: 'Plot', line: '100 kSPS keeps its peaks while you zoom.' },
+  ] },
+  { version: '0.1.73', items: [
+    { title: 'Plot', line: '100 kSPS shows at once. The scale stays still.' },
+    { title: 'Logic Send', line: 'Text and Hex columns with a divider. Line breaks are shown.', tag: 'New' },
+    { title: 'Link', line: 'Shows USB or Ethernet.' },
+  ] },
+  { version: '0.1.72', items: [
+    { title: 'Plot', line: 'A lower sample rate shows only its own samples at every zoom.' },
+    { title: 'Load only', line: 'Current without the capacitors on the output. Under Tracks.', tag: 'New' },
+  ] },
+  { version: '0.1.71', items: [
+    { title: 'Range changes', line: 'No false peaks from LOW to MID with a device that has large capacitors.' },
+  ] },
+  { version: '0.1.70', items: [
+    { title: 'Range changes', line: 'Fewer peaks from LOW to MID with a load.' },
+  ] },
+  { version: '0.1.69', items: [
+    { title: 'Range changes', line: 'No false peaks between LOW and MID at small currents.' },
+  ] },
+  { version: '0.1.68', items: [
+    { title: 'Range changes', line: 'Peaks between LOW and MID taken off with nothing connected too.' },
+  ] },
+  { version: '0.1.67', items: [
+    { title: 'Range changes', line: 'At a steady voltage LOW and MID show the current as measured.' },
+  ] },
+  { version: '0.1.66', items: [
+    { title: 'Range changes', line: 'Peaks between LOW and MID taken off every single sample.' },
+  ] },
+  { version: '0.1.65', items: [
+    { title: 'Range changes', line: 'Smaller peaks between LOW and MID, single samples too.' },
+  ] },
+  { version: '0.1.64', items: [
+    { title: 'OVP and OCP', line: 'Beside Voltage and Current, with three decimals.' },
+  ] },
+  { version: '0.1.63', items: [
+    { title: 'Range changes', line: 'Peaks between LOW and MID are taken off the current.' },
+    { title: 'Export', line: 'Corrected current, on or off.', tag: 'New' },
+    { title: 'OVP and OCP', line: 'The set trips beside Set and Limit.', tag: 'New' },
+  ] },
+  { version: '0.1.62', items: [
+    { title: 'Logic in the plot', line: 'Each bus has its own rows. On or off: Logic, In plot.' },
+    { title: 'Saved commands', line: 'Repeat all sends them in turn: Logic, Send.', tag: 'New' },
+  ] },
+  { version: '0.1.61', items: [
+    { title: 'Logic in the plot', line: 'UART, I2C and SPI bytes under the traces, at their time. On or off: Tracks.', tag: 'New' },
+  ] },
+  { version: '0.1.60', items: [
+    { title: 'Logic port', line: '264 bytes a transfer. UART to 12.5 Mbaud, SPI to 50 MHz, I2C to 1 MHz.' },
+    { title: 'Stuck I2C bus', line: 'Freed by itself, or by hand: Logic, Send, Free the bus.', tag: 'New' },
+  ] },
+  { version: '0.1.59', items: [
+    { title: 'Logic port', line: 'Sends and receives UART, I2C and SPI: Logic, Send.', tag: 'New' },
+    { title: 'Logic lines', line: 'D0 to D7 as outputs, with pulses: Logic, Lines.', tag: 'New' },
+  ] },
+  { version: '0.1.58', items: [
+    { title: 'Export', line: 'CSV with every sample works for long recordings too.' },
+    { title: 'New project', line: 'Asks first when the recordings are too large for Undo.' },
+    { title: 'Output relay', line: 'The Instrument menu sets it back to Auto.' },
+  ] },
+  { version: '0.1.57', items: [
+    { title: 'Firmware update', line: 'Update is there again when a second file is chosen.' },
+  ] },
   { version: '0.1.56', items: [
     { title: 'Relays', line: 'The marks in the plot keep their place while it scrolls.' },
   ] },

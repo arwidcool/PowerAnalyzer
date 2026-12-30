@@ -1,2 +1,0 @@
-zero learned at 5 V only (relay open 25 s), then relay closed, learning stopped, band off: 5, 8, 15.2, 1 V, 32 s each; mean of the last 10 s of each; start 19:57:30
-5.0 V -53 nA | 5.0 V -52 nA | 5.0 V -56 nA | 5.0 V -57 nA | 

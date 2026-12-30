@@ -56,6 +56,7 @@ uint32_t s_frameMs;
 volatile bool     s_up;
 volatile bool     s_upd;     /* STATE 4, the H417 swaps its firmware: silent for some 10 s with its percent on the screen */
 volatile uint32_t s_updMs;   /* since then. Never a stamp ahead of the clock: its age wraps and the screen went dark (12-28) */
+volatile bool     s_prog;    /* STATE 4 or UPDATE until STATE 1 to 3: a firmware update runs. POWER light purple, keys and knob dead (owner 12-30) */
 volatile bool     s_blSet;     /* the H417 sent a BACKLIGHT level since the link came up or the last switch-on */
 volatile bool     s_toLoader;   /* UPDATE frame: reset into the loader once the answer is out */
 bool              s_test;   /* `link inject`: frames from the console, replies kept for `link tx`, pin stays low */
@@ -219,7 +220,9 @@ void apply(uint8_t type, const uint8_t *p, uint8_t n)
             if (n >= 1u && p[0] == 4u) {
                 s_updMs = millis();
                 s_upd   = true;
+                s_prog  = true;
             } else if (n >= 1u && p[0] >= 1u && p[0] <= 3u) {
+                s_prog = false;
                 Power::host((Power::Host)p[0]);
                 /* the H417 sends BACKLIGHT, if it has a level, before STATE: none came, so the screen gets the default */
                 if (p[0] == (uint8_t)Power::Host::Good && Power::on() && !s_blSet) {
@@ -278,6 +281,8 @@ void apply(uint8_t type, const uint8_t *p, uint8_t n)
         case kUpdate:
             send(kPUpdate, nullptr, 0u);
             s_toLoader = true;
+            s_updMs    = millis();
+            s_upd = s_prog = true;
             break;
         default: break;
     }
@@ -338,7 +343,7 @@ void feed(uint8_t b, uint32_t ms)
 /* Everything the RX DMA has written since the last call. */
 void drain()
 {
-    const uint32_t w  = CFG_LINK_RX_BUF - Dma::ch(kRx)->CNTR;
+    const uint32_t w  = (CFG_LINK_RX_BUF - Dma::ch(kRx)->CNTR) % CFG_LINK_RX_BUF;   /* CNTR 0, before its reload: position 0. Not reached, the loop below has no end */
     const uint32_t ms = millis();
     while (s_rxPos != w) {
         feed(s_rx[s_rxPos], ms);
@@ -412,7 +417,7 @@ void Link::task()
         Hal::irqRestore(m);
     }
     if (s_upd && msSince(s_updMs) >= CFG_LINK_UPDATE_MS) {   /* it did not come back: dark, as for any silent H417 */
-        s_upd = false;
+        s_upd = s_prog = false;
         if (!s_up) {
             Backlight::set(0u);
         }
@@ -476,6 +481,8 @@ void Link::enc(int32_t d)
     const int8_t v = (int8_t)(d > 127 ? 127 : d < -127 ? -127 : d);
     send(kPEnc, (const uint8_t *)&v, 1u);
 }
+
+bool Link::programming() { return s_prog; }
 
 void Link::power(uint8_t kind) { send(kPPower, &kind, 1u); }
 

@@ -1,6 +1,6 @@
 /*
- * App.h - the loop, and the policy in it. main.cpp calls exactly these three. Same contract as the
- * Water Meter boards.
+ * App.h - the loop, and the policy in it. main.cpp calls exactly these three. Same contract on
+ * every board.
  */
 #pragma once
 

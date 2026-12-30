@@ -1,6 +1,0 @@
-zreplay-65 20:41:32: readings 1058, over 200 nA: 0, over 1.5 uA: 0, worst -160 nA readings 1058, over 200 nA: 0, over 1.5 uA: 0, worst -160 nA;
-zreplay-66 20:43:33: readings 1058, over 200 nA: 0, over 1.5 uA: 0, worst 89 nA readings 1058, over 200 nA: 0, over 1.5 uA: 0, worst 89 nA;
-zreplay-67 20:45:34: readings 1059, over 200 nA: 0, over 1.5 uA: 0, worst -91 nA readings 1059, over 200 nA: 0, over 1.5 uA: 0, worst -91 nA;
-zreplay-68 20:47:36: readings 1059, over 200 nA: 0, over 1.5 uA: 0, worst 152 nA readings 1059, over 200 nA: 0, over 1.5 uA: 0, worst 152 nA;
-OUTP? -> 0
-SYST:FAUL? -> 0,"No fault"

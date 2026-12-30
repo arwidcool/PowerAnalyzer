@@ -3,11 +3,15 @@
 import { signal, computed, effect } from '@preact/signals';
 import { useEffect } from 'preact/hooks';
 import { link, nowS } from './stream';
-import { caps, why, locked } from './unit';
+import { caps, has, why, locked } from './unit';
+import { ownGot, ownSent, transfersNow } from './busown';
+import { readTimed } from './busownmath';
 import { viewOnly } from './viewonly';
 import { showToast } from './ui';
 import { pinLevels } from './pins';
-import { PROTO_MASK, cmd, fromHex, readDec, readScan, readSend, readUart, spaced, type DecSet, type Proto, type SendSet, type Short } from './logicmath';
+import { groupFor, groupOf, readAs } from './logicview';
+import { beforeArm, trig } from './trigger';
+import { MAX_BYTES, READ_MAX, TIMED_MAX, PROTO_MASK, cmd, parseHex, fromHex, readDec, readScan, readSend, readUart, spaced, type DecSet, type Proto, type SendSet, type Short } from './logicmath';
 
 const automated = typeof location !== 'undefined' && /[?&]e2e\b/.test(location.search);
 const KEY = 'pa.logic';
@@ -24,8 +28,8 @@ export const saved = signal<Saved[]>([]);
 export const pulseUs = signal(1000);
 export const SAVED_MAX = 40;
 const okSaved = (x: any): Saved | null => (x && typeof x.name === 'string' && typeof x.text === 'string' && ['UART', 'I2C', 'SPI'].includes(x.proto)
-  ? { name: x.name.slice(0, 24), text: x.text.slice(0, 500), proto: x.proto, as: x.as === 'hex' ? 'hex' : 'text', end: readSend(x).end, op: ['write', 'read', 'wrrd'].includes(x.op) ? x.op : 'write',
-    addr: typeof x.addr === 'string' ? x.addr.slice(0, 7) : '', n: Number.isInteger(x.n) && x.n > 0 && x.n <= 96 ? x.n : 1 } : null);
+  ? { name: x.name.slice(0, 24), text: x.text.slice(0, 1200), proto: x.proto, as: x.as === 'hex' ? 'hex' : 'text', end: readSend(x).end, op: ['write', 'read', 'wrrd'].includes(x.op) ? x.op : 'write',
+    addr: typeof x.addr === 'string' ? x.addr.slice(0, 7) : '', n: Number.isInteger(x.n) && x.n > 0 && x.n <= MAX_BYTES ? x.n : 1 } : null);
 /** A project's settings, or the saved ones at start. */
 export function applyLogic(s: Record<string, string>) {
   let o: any = null; try { o = JSON.parse(s[KEY] ?? 'null'); } catch { /* damaged: defaults */ }
@@ -58,8 +62,8 @@ export const whyPort = (cap: 'DIGIO' | 'DIGBUS' | 'DIGLIST') => why(cap) ?? (vie
 /** Lines the mode or the listening uses, and what for. */
 export const busy = computed(() => { const p = port.value; return !p ? 0 : (p.mode === 'OFF' ? 0 : PROTO_MASK[p.mode]) | (p.listen === 'OFF' ? 0 : PROTO_MASK[p.listen]); });
 
-let reading: Promise<void> | null = null;
-export function readPort(): Promise<void> { return (reading ??= readPort1().finally(() => { reading = null; })); }
+let asking: Promise<void> | null = null;
+export function readPort(): Promise<void> { return (asking ??= readPort1().finally(() => { asking = null; })); }
 async function readPort1() {
   const l = link.peek(), c = caps.peek();
   if (!l || !c.has('DIGIO')) { port.value = null; return; }
@@ -74,8 +78,8 @@ async function readPort1() {
   const o = port.peek();
   if (!o || (Object.keys(p) as (keyof Port)[]).some(k => p[k] !== o[k])) port.value = p;
   const t = nowS();
-  if (snaps.of !== l.id) { snaps.of = l.id; snaps.t = []; snaps.v = []; }
-  if (p.listen !== 'OFF' || !p.on) return;
+  if (snaps.of !== l.id) { pulsed.length = 0; snaps.of = l.id; snaps.t = []; snaps.v = []; }
+  if (!p.on) return;
   snaps.t.push(t); snaps.v.push(p.level);
   if (snaps.t.length > 6000) { snaps.t.splice(0, 1000); snaps.v.splice(0, 1000); }
 }
@@ -97,7 +101,7 @@ export async function put(...lines: string[]): Promise<boolean> {
   const l = link.peek(); if (!l) return false;
   let ok = true;
   try { for (const x of lines) await l.scpi(x); } catch (e) { ok = false; showToast((e as Error).message, 5000, { kind: 'error' }); }
-  await reading; await readPort();
+  await asking; await readPort();
   return ok;
 }
 export const setPort = (on: boolean) => put(`DIG:ENAB ${on ? 'ON' : 'OFF'}`);
@@ -105,8 +109,37 @@ export const setPort = (on: boolean) => put(`DIG:ENAB ${on ? 'ON' : 'OFF'}`);
 export const makeOutput = (i: number) => { const p = port.peek(); return p ? put(`DIG:OUTP ${1 << i},${p.level & 1 << i}`, `DIG:DIR ${p.dir | 1 << i}`) : Promise.resolve(false); };
 export const makeInput = (i: number) => { const p = port.peek(); return p ? put(`DIG:DIR ${p.dir & ~(1 << i)}`) : Promise.resolve(false); };
 export const drive = (i: number, high: boolean) => put(`DIG:OUTP ${1 << i},${high ? 1 << i : 0}`);
-export const pulse = (i: number) => put(`DIG:PULS ${i},${pulseUs.peek()}`);
+/** Pulses given on an output, for the lines: too short for the readings by command. When they were asked for. */
+export const pulsed: { t: number; pin: number; us: number }[] = [];
+export async function pulse(i: number) {
+  const t = nowS(), us = pulseUs.peek();
+  if (await put(`DIG:PULS ${i},${us}`)) { pulsed.push({ t, pin: i, us }); if (pulsed.length > 500) pulsed.shift(); }
+}
 export const listenTo = (m: Mode) => put(`DIG:LIST ${m}`);
+
+/* ---------- reading a bus ---------- */
+/** The bus read now, or null. */
+export const reading = computed<Proto | null>(() => { const p = port.value; return p?.on && p.listen !== 'OFF' ? readAs(dec.value, p.listen) : null; });
+/** Samples the lines of the bus set. The port goes on with it. */
+export async function startRead(): Promise<boolean> {
+  const g = groupFor(dec.peek());
+  if (!g) { showToast(APART, 5000, { kind: 'error' }); return false; }
+  return put(...(port.peek()?.on ? [] : ['DIG:ENAB ON']), `DIG:LIST ${g}`);
+}
+export const APART = 'The unit samples D0 to D3, D4 and D5, or D6 and D7. Choose pins of one group.';
+export const stopRead = () => listenTo('OFF');
+/** Another bus or other pins. What is read now follows. */
+export async function setBus(p: Partial<DecSet>) {
+  const on = reading.peek() !== null; setDec(p);
+  const g = groupFor(dec.peek());
+  if (on && g && port.peek()?.listen !== g && !whyPort('DIGLIST')) await listenTo(g);
+}
+/** Samples one line, as the bus it belongs to. */
+export async function readLine(i: number) { const g = groupOf(i); if (readAs(dec.peek(), g) === g) setDec({ proto: g }); await put(...(port.peek()?.on ? [] : ['DIG:ENAB ON']), `DIG:LIST ${g}`); }
+/** Whether a line is in the stream. Null: not known. */
+export const lineRead = (i: number) => { const p = port.value; return p ? p.on && p.listen !== 'OFF' && !!(PROTO_MASK[p.listen] >> i & 1) : null; };
+// Arming on a logic line reads it, when no bus is read or driven.
+beforeArm.push(() => { const s = trig.peek(), p = port.peek(); if (s.src === 'D' && !whyPort('DIGLIST') && (!p || (p.listen === 'OFF' && p.mode === 'OFF'))) void readLine(s.line); });
 
 /* ---------- transfers ---------- */
 export const confOf = (b: Proto, s: SendSet = snd.peek()) => (b === 'UART' ? cmd.uartConf(s.uart) : b === 'I2C' ? cmd.i2cConf(s.i2c.hz) : cmd.spiConf(s.spi));
@@ -136,27 +169,55 @@ export function note(k: Entry['k'], bus: Proto, bytes: number[], text?: string) 
 /** Addresses that answered the last scan. */
 export const found = signal<number[] | null>(null);
 
+/** The clock the unit really set. */
+const realHz = (b: Proto) => Number((conf.peek()[b] ?? '').split(',')[0]) || (b === 'UART' ? snd.peek().uart.baud : b === 'I2C' ? snd.peek().i2c.hz : snd.peek().spi.hz);
+/** The bytes and the address in a command. */
+const sentOf = (x: string) => { const m = /(?:[ ,])([0-9A-F]{2,})$/i.exec(x); return m && !/READ\?/i.test(x) ? parseHex(m[1]) : []; };
+const addrOf = (x: string | undefined) => Number(/^DIG:I2C:\w+\?? (\d+)/.exec(x ?? '')?.[1] ?? 0);
+
 /** One transfer. The bytes sent and read go to the log, a refusal as an error. False when it failed. */
 export async function transfer(b: Proto, lines: string[], sent: number[], ans: Short['ans'], label?: string): Promise<boolean> {
+  let had: number | null = null, ok = false; const tried: { sent: number[]; got: number[] | null }[] = [];
   try {
     const l = link.peek(); if (!l) throw new Error('No instrument.');
     await ready(b);
+    if (b === 'I2C') freed = await timesFreed();
     if (sent.length || label) note('sent', b, sent, label);
+    had = await transfersNow();
     for (const x of lines) {
+      tried.push({ sent: sentOf(x), got: ans === 'bytes' ? [] : null });
       const a = await l.scpi(x);
-      if (ans === 'bytes') note('got', b, fromHex(a), label);
+      if (ans === 'bytes') { const r = fromHex(a); tried[tried.length - 1].got = r; note('got', b, r, label); }
       if (ans === 'scan') { found.value = readScan(a); note('got', b, found.value, found.value.length ? 'Addresses found' : 'No device answered.'); }
     }
-    return true;
-  } catch (e) { note('err', b, [], (e as Error).message); return false; }
+    ok = true;
+  } catch (e) { note('err', b, [], (e as Error).message); } finally { if (b === 'I2C') await sayFreed(); }
+  if (ans !== 'scan') void ownSent(had, { bus: b, hz: realHz(b), set: snd.peek(), hex: snd.peek().as === 'hex', parts: tried, addr: addrOf(lines[0]), failed: !ok });
+  return ok;
+}
+/** How often the unit had to free the bus before a transfer. Null: firmware before 0.1.60. */
+const timesFreed = async () => { try { return Number(await link.peek()!.scpi('DIG:I2C:FREE?')); } catch { return null; } };
+let freed: number | null = null;
+async function sayFreed() {
+  const n = await timesFreed();
+  if (n !== null && freed !== null && n > freed) note('note', 'I2C', [], 'The bus was stuck. Freed.');
+}
+/** Nine clocks for a target that holds SDA. */
+export async function freeBus() {
+  try { await ready('I2C'); await link.peek()!.scpi('DIG:I2C:FREE'); note('note', 'I2C', [], 'Bus is free.'); } catch (e) { note('err', 'I2C', [], (e as Error).message); }
 }
 /** Bytes received by UART since the last look. */
 async function takeUart(add: (k: Entry['k'], b: number[], text?: string) => void) {
   const l = link.peek(); if (!l) return;
-  const r = readUart(await l.scpi('DIG:UART:READ?'));
-  if (r.lost) add('err', [], `${r.lost} bytes lost`);
-  if (r.bytes.length) add('got', r.bytes);
-  if (r.bad) add('err', [], `${r.bad} framing or parity errors`);
+  // 256 bytes an answer: full ones follow each other at once, up to what the unit can hold
+  for (let k = 0; k < 20; k++) {
+    const timed = has('DIGTIME') ? readTimed(await l.scpi('DIG:UART:TREA?')) : null, r = timed ?? readUart(await l.scpi('DIG:UART:READ?'));
+    if (timed) await ownGot(timed, realHz('UART'), snd.peek(), snd.peek().as === 'hex');
+    if (r.lost) add('err', [], `${r.lost} bytes lost`);
+    if (r.bytes.length) add('got', r.bytes);
+    if (r.bad) add('err', [], `${r.bad} framing or parity errors`);
+    if (r.bytes.length < (timed ? TIMED_MAX : READ_MAX)) return;
+  }
 }
 /** Reads what comes in while a tab that shows it is open and the unit is in UART mode. */
 export function useUart(add: (k: Entry['k'], b: number[], text?: string) => void) {

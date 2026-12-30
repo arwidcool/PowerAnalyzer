@@ -60,6 +60,9 @@ struct Stats {
 
 void begin(const Source &src);              /* binds the ports: call once, before Net::link(true) */
 void task();
+/** The streams once more, right after the samples are read. Sent at the end of a pass only, a sample waited for nearly two:
+ *  17.3 ms with passes of 8.7 ms, and it is overwritten after 16.4 [V] 26.1475 */
+void pump();
 void passStart(uint32_t us);                /* a main loop pass begins. Never called: commands do not wait */
 /** May this one run a command now? raw SCPI 0 to 2, HiSLIP sessions, then the web slots. false = asked again next pass */
 enum : uint8_t { kTurnRaw = 0u, kTurnHislip = 3u, kTurnWeb = kTurnHislip + Hislip::kSessions, kTurns = kTurnWeb + CFG_WEB_SLOTS };
@@ -68,6 +71,7 @@ extern uint32_t g_part[9];   /* longest time of each part of the network task, u
 extern char     g_slow[24];   /* the command of the longest one, up to its values */
 void part(uint8_t k, uint32_t &t);
 void text(const char *s, size_t n);         /* everything the console prints */
+bool textAll(const uint8_t *p, uint32_t n); /* bytes as they are to the console connection, all or none. true without one: they are gone */
 const Stats &stats();
 uint8_t scpiClients();
 bool    streaming();
@@ -98,6 +102,9 @@ void streamPump(Stream &st, Net::Slot slot);   /* up to CFG_ETH_STREAM_PASS fram
 
 #if !defined(CH32H417)
 extern bool packRaw;   /* test/net/net_sim.h: port 5026 packed too */
+extern bool spareTest; /* ... and its own ring as the waiting line's spare chunk, as with the page alone */
+#else
+constexpr bool spareTest = false;
 #endif
 extern const Net::Service kServices[];      /* for mDNS */
 extern const uint8_t      kServiceCount;

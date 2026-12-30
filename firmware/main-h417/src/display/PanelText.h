@@ -46,9 +46,9 @@ int64_t  mean(int64_t sum, uint32_t n);
 
 enum Unit : uint8_t { kA = 0, kV, kW, kC, kJ, kAh, kWh };
 Val  eng(int64_t nano, uint8_t digits, Unit u);    // "4.198 mA": digits figures, the unit scaled
-Val  current(int64_t na, uint8_t digits);   // as eng, never under uA, last digit 10 nA (owner 12-22: under it is noise)
-Val  reading(int64_t na);                     // a measured current: 0.00-999.99 uA, 1.000-999.999 mA, 1.0000 A (owner 12-22)
-Val  ranged(int64_t nano, uint8_t range, Unit u);   // as much as the range resolves 10 times a second (owner 12-25): LOW 10 nA, MID 0.1 uA, HIGH 10 uA, from 1 A 1.0000 A; nA, uA, mA or A by size
+Val  current(int64_t na, uint8_t digits, bool low = true);   // as eng, never under uA; last digit 5 nA in LOW (owner 12-30), 10 nA with MID or HIGH fixed
+Val  reading(int64_t na);                     // a measured current: 0.00-999.99 uA, 1.000-999.999 mA, 1.0000 A (owner 12-22), under 1 mA in 5 nA (owner 12-30)
+Val  ranged(int64_t nano, uint8_t range, Unit u);   // as much as the range resolves 10 times a second (owner 12-25): LOW 5 nA (owner 12-30), MID 0.1 uA, HIGH 10 uA, from 1 A 1.0000 A; nA, uA, mA or A by size
 Val  volt(uint64_t nano);                          // "3.3000", from 10 V "12.000"
 Val  amp(uint32_t ua);                             // always mA: "500.0", from 1 A "1000"
 void strip(Str<16> &s);                            // "15.000" -> "15"

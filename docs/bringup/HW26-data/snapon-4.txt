@@ -1,8 +1,0 @@
-fold fold on, trip over limit + 15 mA for 5 ms, + 500 mA for 1 ms, trips 0, reads 10424, max gap 62 us, armed >
-limit   20 mA, KP holds 8 V: Keithley   19.973   20.002 mA ok 
-limit   20 mA, KP holds 5 V: Keithley    0.001    0.001 mA FAIL TRIP ounts : ilim_trip=1 fonts=1 : 1 entry 1 ilim_trip error arg 68 t 39s >
-limit   20 mA, KP holds 3 V: Keithley    0.001    0.001 mA FAIL TRIP ounts : ilim_trip=2 fonts=1 : 1 entry 1 ilim_trip error arg 68 t 48s >
-limit   20 mA, KP holds 8 V: Keithley   19.950   19.952 mA ok 
-limit   20 mA, KP holds 5 V: Keithley    0.001    0.001 mA FAIL TRIP s : ilim_trip=3 fonts=1 log : 1 entry 1 ilim_trip error arg 68 t 65s >
-limit   20 mA, KP holds 3 V: Keithley    0.001    0.001 mA FAIL TRIP s : ilim_trip=4 fonts=1 log : 1 entry 1 ilim_trip error arg 68 t 75s >
-2 of 6 pass

@@ -22,7 +22,7 @@
 !tip Let it warm up. | For currents under a few microamperes, switch the unit on 20 minutes before you measure.
 
 ### Connect the board
-![photo-connect](Photo: two wires from the output posts to a sleeping board.){w=124 pdf}
+![hw-leads-full](Two wires from the output posts to the board.){w=118 pdf}
 
 1. Connect plus to the plus terminal and minus to the minus terminal.
 2. Disconnect programmers and serial cables from the board. They feed current into it, or take it.

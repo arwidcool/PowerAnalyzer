@@ -57,6 +57,7 @@ struct Chain {
     }
     void quiet(uint64_t t) { if (t > last && t - last > (uint64_t)resetUs * kCnt) latch(); }   /* never cuts a frame in two */
     uint32_t lit() const { uint32_t m = 0u; for (int i = 0; i < 24; i++) if (held[i]) m |= 1u << i; return m; }
+    uint32_t up() const { uint32_t m = 0u; for (int i = 0; i < 24; i++) if (held[i] != held[0]) m |= 1u << i; return m; }   /* not as light 0, which is never pressed here */
     bool even() const { for (int i = 1; i < 24; i++) if (held[i] != held[0]) return false; return true; }
 } g_c;
 
@@ -167,7 +168,7 @@ void digitalWrite(uint8_t, uint8_t) {}
 bool g_pwrKey;
 int  digitalRead(uint8_t p) { return p == PA0 ? g_pwrKey : 1; }
 void pinAlternate(uint8_t, bool) {}
-namespace Hal { uint32_t irqDisable() { return 0u; } void irqRestore(uint32_t) {} void rebootToLoader() {} }
+namespace Hal { uint32_t irqDisable() { return 0u; } void irqRestore(uint32_t) {} int g_toLoader; void rebootToLoader() { g_toLoader++; } }
 bool g_print; uint32_t g_keyLines;
 namespace Debug {
 void printf(const char *f, ...) { if (g_print) { va_list a; va_start(a, f); vprintf(f, a); va_end(a); } }
@@ -231,7 +232,7 @@ int main()
     runMs(50u); g_c.quiet(g_t);
     printf("1 start\n");
     check(g_c.lit() == 0u, "dark until the H417 is good");
-    rx(kHello); rx(kGood); rx(frame(9u, {0u})); rx(frame(10u, {32u})); runMs(50u); g_c.quiet(g_t); check(g_c.lit() == 0u, "and after it: a key lights only while pressed");
+    rx(kHello); rx(kGood); rx(frame(9u, {0u})); rx(frame(10u, {32u})); runMs(50u); g_c.quiet(g_t); check(g_c.lit() == 0xFFFFFFu && g_c.even() && (g_c.held[0] >> 8 & 0xFFu) == 12u && (g_c.held[0] >> 16) == 1u, "and after it: every key glows, 5 % orange");
     KeyLeds::show(KeyLeds::All);   /* every light on: the tests of the chain below */
     rx(kHello); rx(kGood); rx(frame(9u, {0u})); rx(frame(10u, {32u})); runMs(50u); g_c.quiet(g_t);
     const uint32_t orange = g_c.held[0];
@@ -362,21 +363,23 @@ int main()
         KeyLeds::show(KeyLeds::All); runMs(20u); g_c.quiet(g_t); check(g_c.lit() == 0xFFFFFFu, "switched off: all lit as before");
     }
 
-    printf("6c the normal way: off, a key lit while pressed\n");
+    printf("6c the normal way: a glow, a key brighter while pressed\n");
     {
-        KeyLeds::show(KeyLeds::Pressed); runMs(20u); g_c.quiet(g_t); check(g_c.lit() == 0u, "nothing pressed: all off");
+        KeyLeds::show(KeyLeds::Pressed); runMs(20u); g_c.quiet(g_t); const uint32_t glow = g_c.held[0]; check(g_c.even() && glow != 0u && (glow >> 8 & 0xFFu) * 2u < (orange >> 8 & 0xFFu), "nothing pressed: all glow, under half of pressed");
+        rx(frame(10u, {128u})); runMs(40u); g_c.quiet(g_t); check(g_c.even() && g_c.held[0] == glow, "brightness 50 %: the same glow");
+        soft(1u << 10u); runMs(5u); g_c.quiet(g_t); check((g_c.held[7] >> 8 & 0xFFu) >= 126u, "and a pressed key at 50 %"); soft(0u); runMs(300u); rx(kPing); rx(frame(10u, {32u})); runMs(40u); g_c.quiet(g_t);
         const uint32_t led[5] = {7u, 6u, 5u, 4u, 3u}; bool own = true, off = true;
         for (uint32_t c = 0u; c < 5u; c++) {
-            soft(1u << (10u + c)); runMs(3u); g_c.quiet(g_t); own = own && g_c.lit() == 1u << led[c] && g_c.held[led[c]] == orange;
-            runMs(700u); g_c.quiet(g_t); own = own && g_c.lit() == 1u << led[c];
-            soft(0u); runMs(CFG_KEY_SOFT_UP_MS + 5u); g_c.quiet(g_t); off = off && g_c.lit() == 0u; rx(kPing);
+            soft(1u << (10u + c)); runMs(3u); g_c.quiet(g_t); own = own && g_c.up() == 1u << led[c] && g_c.held[led[c]] == orange;
+            runMs(700u); g_c.quiet(g_t); own = own && g_c.up() == 1u << led[c];
+            soft(0u); runMs(CFG_KEY_SOFT_UP_MS + 5u); g_c.quiet(g_t); off = off && g_c.even() && g_c.held[0] == glow; rx(kPing);
         }
-        check(own, "SOFT1 to 5: lit within 3 ms in the theme's colour, only that key, as long as it is down"); check(off, "off when let go");
+        check(own, "SOFT1 to 5: lit within 3 ms in the theme's colour, only that key, as long as it is down"); check(off, "back to the glow when let go");
         bool dark = true;
-        for (uint8_t th = 0u; th < 12u; th++) { rx(frame(9u, {th})); rx(frame(10u, {200u})); runMs(40u); g_c.quiet(g_t); dark = dark && g_c.lit() == 0u; }
-        check(dark, "THEME and LED_BRIGHT from the H417 light nothing by themselves");
-        rx(frame(10u, {32u})); rx(frame(9u, {4u})); soft(1u << 10u); runMs(5u); g_c.quiet(g_t); check(g_c.lit() == 1u << 7u && (g_c.held[7] & 0xFFu) > (g_c.held[7] >> 16), "theme pulse: the key is blue"); soft(0u); runMs(300u);
-        rx(frame(9u, {0u})); rx(frame(2u, {23u, 1u, 0x12u})); runMs(20u); g_c.quiet(g_t); check(g_c.lit() == 1u << 23u, "a light the H417 sets on its own (OUTPUT) stays lit"); rx(frame(2u, {23u, 1u, 0u})); runMs(20u);
+        for (uint8_t th = 0u; th < 12u; th++) { rx(frame(9u, {th})); rx(frame(10u, {200u})); runMs(40u); g_c.quiet(g_t); const uint32_t a = g_c.held[0]; runMs(400u); g_c.quiet(g_t); dark = dark && g_c.held[0] == a; }
+        check(dark, "a theme with an effect: the glow stands still");
+        rx(frame(10u, {32u})); rx(frame(9u, {4u})); soft(1u << 10u); runMs(5u); g_c.quiet(g_t); check(g_c.up() == 1u << 7u && (g_c.held[7] & 0xFFu) > (g_c.held[7] >> 16), "theme pulse: the key is blue"); soft(0u); runMs(300u);
+        rx(frame(9u, {0u})); rx(frame(2u, {23u, 1u, 0x12u})); runMs(20u); g_c.quiet(g_t); check(g_c.up() == 1u << 23u, "a light the H417 sets on its own (OUTPUT) stays lit"); rx(frame(2u, {23u, 1u, 0u})); runMs(20u);
         runMs(3500u); soft(1u << 10u); runMs(5u); g_c.quiet(g_t); check(g_c.lit() == 1u << 7u, "H417 silent, the panel on: a pressed key is lit"); soft(0u); runMs(300u);
         rx(kPing); rx(kGood); runMs(20u); KeyLeds::begin(); check(KeyLeds::shows() == KeyLeds::Pressed, "the normal way after every start"); runMs(20u); rx(frame(9u, {0u}));
     }
@@ -408,6 +411,23 @@ int main()
     (void)Power::press(millis()); rx(kHello); (void)ask(1u); g_rtcRuns = false; check(!start(Hal::Reset::PowerOn, 1u, v5) , "clock not running: off so far"); runMs(1000u); check(!Power::on() && !r_bk.DATAR4, "and off for good, mark gone"); g_rtcRuns = true;
     (void)Power::press(millis()); rx(kHello); (void)ask(1u); check(!start(Hal::Reset::PowerOn, 1u, Sense::Input::None) && r_bk.DATAR4, "input not there yet: waits");
     check(start(Hal::Reset::PowerOn, 0u, v5), "the supply bounced: on at the second start");
+    printf("a firmware update: STATE 4 locks every key\n");
+    rx(kHello); rx(kGood); rx(frame(6u, {4u})); runMs(20u); const uint32_t keys0 = g_keyLines;
+    check(Link::programming(), "STATE 4: locked");
+    Power::key(1u, millis()); runMs(3200u); check(Power::on() && g_hold, "POWER pressed while it copies: stays on, also after the 3 s of a press");
+    soft(1u << 11); runMs(80u); soft(0u); runMs(300u); check(g_keyLines == keys0, "a key pressed: nothing sent");
+    runMs(12000u); Power::key(1u, millis()); runMs(3200u); check(Link::programming() && Power::on() && g_hold, "main board silent for 15 s, POWER again: stays on");
+    rx(kHello); check(Link::programming(), "it talks again: still locked until it says so");
+    rx(kGood); check(!Link::programming(), "STATE 1: free"); soft(1u << 11); runMs(80u); soft(0u); runMs(300u); check(g_keyLines > keys0, "a key works again");
+    rx(frame(6u, {4u})); runMs(CFG_LINK_UPDATE_MS + 100u); check(!Link::programming(), "never heard again: free after 60 s"); Power::key(1u, millis()); runMs(3200u); check(!Power::on(), "and POWER switches off");
+    printf("new firmware on trial\n");
+    r_bk.DATAR3 = 0xC101u; (void)start(Hal::Reset::Software, 0u, v5); if (!Power::on()) { (void)Power::press(millis()); }
+    rx(kHello); rx(frame(6u, {4u})); runMs(900u); rx(kPing); runMs(20u); check(r_bk.DATAR3 == 0xC101u && !Hal::g_toLoader, "STATE 4, the H417 looks: still on trial");
+    rx(kGood); runMs(20u); check(r_bk.DATAR3 == 0x600Du && !Hal::g_toLoader, "STATE 1: good");
+    runMs(9000u); check(!Hal::g_toLoader, "H417 gone later: stays");
+    r_bk.DATAR3 = 0xC201u; Power::begin(); runMs(9000u); check(!Hal::g_toLoader, "register was lost, no H417: stays");
+    r_bk.DATAR3 = 0xC101u; Power::begin(); runMs(3500u); check(!Hal::g_toLoader, "no word for 3.5 s: waits"); runMs(700u); check(Hal::g_toLoader > 0, "for 4 s: back to the loader by itself");
+    r_bk.DATAR3 = 0u;
     printf(g_fail ? "LEDS FAIL %d\n" : "LEDS PASS\n", g_fail);
     return g_fail ? 1 : 0;
 }

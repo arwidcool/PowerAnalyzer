@@ -77,11 +77,9 @@ uint8_t otherUser()
     if (SdFile::busy() || Panel::fileWaiting()) {
         return Mbox::kSdWaitPanelFile;   /* the panel firmware update: its turn first */
     }
-#if PA_TEST_SCREENS
     if (SdTest::running()) {
         return Mbox::kSdWaitTest;
     }
-#endif
     return Mbox::kSdWaitNone;
 }
 
@@ -324,6 +322,10 @@ void task()
 {
     if (SdSpill::xfer()) {
         return;
+    }
+    if (busy() || s_behind) {   /* parts of FatW lie in flash: V5F writes none from here to the next Panel::updatePass() (board/FwBoard still()) */
+        g_mailbox.disp.ram = 0u;
+        mboxFence();
     }
     if (s_want && millis() - s_wantMs > CFG_WEB_IO_RING_MS) {
         s_want = false;

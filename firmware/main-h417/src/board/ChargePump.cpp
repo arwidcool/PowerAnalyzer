@@ -614,6 +614,6 @@ PA_COLD Ladder::Status ChargePump::verify(char *detail, size_t n)
 
 PA_COLD_DATA const Console::Cmd ChargePump::cmds[] = {
     {"pump", "pump [0|1]: range-FET gate supply and CHR_PMP_VCC", cmdPump},
-    {"range", "range auto|high|mid|low | extend 0|1 | limit low <uA> | limit mid <mA> | time [down|high] | parts [old|new]: current range, software auto-range", cmdRange},
+    {"range", "range [?]: current range, auto-range", cmdRange},
 };
 const uint8_t ChargePump::kCmdCount = (uint8_t)(sizeof(ChargePump::cmds) / sizeof(ChargePump::cmds[0]));
