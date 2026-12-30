@@ -5,7 +5,8 @@
 | File | What it is |
 |---|---|
 | `main-board-gerber.zip` | Gerber and drill files |
-| `main-board-bom.xlsx` | Bill of materials |
+| `main-board-bom.xlsx` | Bill of materials, V1.0 order values |
+| `main-board-bom-as-built.xlsx` | Bill of materials of a working board, changes in orange |
 | `main-board-pick-and-place.xlsx` | Part positions for assembly |
 | `main-board-schematic.pdf` | Schematic, 7 sheets |
 | `main-board-netlist.tel` | Netlist, Allegro format |

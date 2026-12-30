@@ -2,6 +2,8 @@
 
 PowerAnalyzer is two circuit boards in a 3D printed case. Everything to build it is here. The same project is on [OSHWLab](https://oshwlab.com/arwidvasilev/project_ouufawou).
 
+Start with the [build guide](BUILD-GUIDE.md): order, solder, first power-up, programming, first start.
+
 | Folder | What is in it |
 |---|---|
 | [Main board](main-board/README.md) | Gerbers, bill of materials, part positions, schematic, netlist, 3D model |

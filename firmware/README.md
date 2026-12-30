@@ -9,6 +9,8 @@ PowerAnalyzer has two boards with firmware. Both are C++17 PlatformIO projects a
 | `tools/` | Shared by both: pick a WCH-LinkE programmer by board, check the version number |
 | `evt-dualcore/` | A minimal two-core CH32H417 project, a starting point for the chip. Not part of the instrument |
 
+![Flowchart: start, output on, and the loop of every sample](../docs/readme/diagrams/firmware-flow.svg)
+
 ## Build
 
 You need [PlatformIO](https://platformio.org/) with the [CH32V platform](https://github.com/Community-PIO-CH32V/platform-ch32v). Set the environment variable `PLATFORMIO_BUILD_DIR` to the folder for the build output.

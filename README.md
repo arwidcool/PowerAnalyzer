@@ -59,7 +59,7 @@
 <p align="center"><sub>Render: the full instrument and the standalone.</sub></p>
 
 <p align="center">
-  <img src="docs/readme/video.svg" width="100%" alt="Video: PowerAnalyzer at work">
+  <a href="https://oshwlab.com/arwidvasilev/project_ouufawou"><img src="docs/readme/video.jpg" width="100%" alt="Video: PowerAnalyzer at work, next to two bench multimeters"></a>
 </p>
 
 <p align="center">
@@ -529,6 +529,7 @@ I don't sell kits or finished units, so you build one from the files here. Updat
 | What | Where | Holds |
 |---|---|---|
 | **App and firmware** | [Latest release](https://github.com/arwidcool/PowerAnalyzer/releases/latest) | The app for the microSD card and the update file for the boards |
+| **Build guide** | [`hardware/BUILD-GUIDE.md`](hardware/BUILD-GUIDE.md) | From ordering the boards to the first start |
 | **Main board** | [`hardware/main-board`](hardware/main-board/README.md) | Gerbers, parts list, part positions, schematic, 3D model |
 | **Front panel board** | [`hardware/front-panel`](hardware/front-panel/README.md) | The same for the front panel |
 | **EasyEDA project** | [`hardware/easyeda`](hardware/easyeda/README.md) | Both boards, to open and edit |
@@ -734,7 +735,7 @@ You need the unit, a mains cable or a USB-C PD charger with 20 or 21 V at 3 A, a
 
 ## Licence
 
-The hardware project on [OSHWLab](https://oshwlab.com/arwidvasilev/project_ouufawou) is published under the MIT License.
+Hardware, firmware, app and documents are under the [MIT License](LICENSE). A few parts of others keep their own, see [Third-party parts](THIRD-PARTY.md). The same project is on [OSHWLab](https://oshwlab.com/arwidvasilev/project_ouufawou).
 
 ## How the code is organised
 

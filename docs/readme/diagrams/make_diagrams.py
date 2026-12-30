@@ -1,4 +1,4 @@
-"""The system block diagram and the signal path diagram of PowerAnalyzer, as SVG.
+"""The system block diagram, the signal path and the firmware flow of PowerAnalyzer, as SVG.
 
 Run from the repository: python docs/readme/diagrams/make_diagrams.py
 Text is Barlow as outlines (the fonts and the glyph code are those of docs/readme/brand/make_brand.py), so GitHub shows
@@ -231,6 +231,69 @@ def signal_path():
     s.save('PowerAnalyzer signal path')
 
 
+def firmware_flow():
+    s = Sheet(900, 860, 'firmware-flow.svg')
+    s.header('Firmware flow', [('digital', 'Next step'), ('power', 'Output off')])
+    w, h = 256, 62
+    x = [30, 322, 614]
+
+    def ask(i, y, *text):   # a question
+        s.box(x[i], y, w, h, *text, edge='#4DB2FF')
+
+    def down(i, y0, y1, label=None):
+        s.line('digital', (x[i] + w // 2, y0), (x[i] + w // 2, y1))
+        if label:
+            s.label(label, x[i] + w // 2, (y0 + y1) // 2 + 4)
+
+    s.group(12, 92, 292, 752, 'POWER ON')
+    s.group(304, 92, 292, 752, 'OUTPUT ON')
+    s.group(596, 92, 292, 752, 'WHILE IT RUNS')
+    y = [130, 230, 330, 430, 530, 630]
+    s.box(x[0], y[0], w, h, 'Start', 'display core first, then main core')
+    s.box(x[0], y[1], w, h, 'Pins safe', 'output and relay off')
+    s.box(x[0], y[2], w, h, 'Check every part', 'converters, relay, links, calibration')
+    ask(0, y[3], 'All right?')
+    s.box(x[0], y[4], w, h, 'Zero the ranges', 'relay open')
+    s.box(x[0], y[5], w, h, 'Ready', 'output off, waits for OUTPUT')
+    s.box(x[0], 758, w, h, 'Show the fault', 'output stays off', edge=ORANGE)
+    for a in (0, 1, 2):
+        down(0, y[a] + h, y[a + 1])
+    down(0, y[3] + h, y[4], 'yes')
+    down(0, y[4] + h, y[5])
+    s.line('power', (x[0], y[3] + 31), (20, y[3] + 31), (20, 789), (x[0], 789))
+    s.label('no', 20, 740)
+
+    s.box(x[1], y[0], w, h, 'Pre-regulator on')
+    s.box(x[1], y[1], w, h, 'Linear stage on', 'at 0 V, with the current limit')
+    ask(1, y[2], 'Output test passed?', 'the voltage reading is checked')
+    s.box(x[1], y[3], w, h, 'Relay closes', 'still at 0 V')
+    s.box(x[1], y[4], w, h, 'Voltage ramps up')
+    s.box(x[1], y[5], w, h, 'Output on')
+    s.box(x[1], 758, w, h, 'Output off', 'relay opens, 0 V, fault shown', edge=ORANGE)
+    for a in (0, 1, 3, 4):
+        down(1, y[a] + h, y[a + 1])
+    down(1, y[2] + h, y[3], 'yes')
+    s.line('power', (x[1], y[2] + 31), (312, y[2] + 31), (312, 780), (x[1], 780))
+    s.label('no', 312, 740)
+    s.line('digital', (x[0] + w, y[5] + 31), (296, y[5] + 31), (296, y[0] + 31), (x[1], y[0] + 31))
+
+    s.box(x[2], y[0], w, h, 'Next sample', 'started by a hardware timer')
+    ask(2, y[1], 'Over the range limit?', 'yes: one range up at once')
+    ask(2, y[2], 'Small enough for finer?', 'yes: one range down')
+    s.box(x[2], y[3], w, h, 'Send the sample', 'USB or Ethernet')
+    ask(2, y[4], 'Over a trip limit?', 'voltage, current, short, supply')
+    s.box(x[2], 758, w, h, 'Output off', 'relay opens, 0 V, fault shown', edge=ORANGE)
+    for a in (0, 1, 2, 3):
+        down(2, y[a] + h, y[a + 1])
+    s.line('power', (x[2] + w // 2, y[4] + h), (x[2] + w // 2, 758))
+    s.label('yes', x[2] + w // 2, 680)
+    s.line('digital', (x[2] + w, y[4] + 31), (880, y[4] + 31), (880, y[0] + 31), (x[2] + w, y[0] + 31))
+    s.label('no', 880, 400)
+    s.line('digital', (x[1] + w, y[5] + 31), (588, y[5] + 31), (588, y[0] + 31), (x[2], y[0] + 31))
+    s.save('PowerAnalyzer firmware flow')
+
+
 if __name__ == '__main__':
     block_diagram()
     signal_path()
+    firmware_flow()
