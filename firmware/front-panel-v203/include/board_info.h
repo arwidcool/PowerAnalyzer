@@ -12,9 +12,9 @@
 
 /* Bump the minor on every milestone that lands. P1 (clock, safe pins, console) = 0.1.0. */
 #define FW_VERSION_MAJOR   0
-#define FW_VERSION_MINOR   2
+#define FW_VERSION_MINOR   3
 #ifndef FW_VERSION_PATCH
-#define FW_VERSION_PATCH   19
+#define FW_VERSION_PATCH   0
 #endif
 #define FW_STR_(x)         #x
 #define FW_STR(x)          FW_STR_(x)

@@ -12,9 +12,9 @@
 
 /* Bump the minor on every milestone that lands. M1 (boot, VIO18, console, V5F wake) = 0.1.0. */
 #define FW_VERSION_MAJOR   0
-#define FW_VERSION_MINOR   1
+#define FW_VERSION_MINOR   2
 #ifndef FW_VERSION_PATCH
-#define FW_VERSION_PATCH 103
+#define FW_VERSION_PATCH   0
 #endif
 #define FW_STR_(x)         #x
 #define FW_STR(x)          FW_STR_(x)

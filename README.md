@@ -97,7 +97,7 @@ If the power fails during a firmware update, the next start finishes it or goes 
 | **App inside**, on the SD card | **Nothing to install**, it opens in your browser | **Updates itself** and both boards, from GitHub or files |
 
 <!-- version -->
-**Version 0.1.83**, with main board 0.1.103 and front panel 0.2.19. **Front panel update**: New firmware is checked. If it does not start, the old one comes back. **No front panel**: The main board updates without one. [All changes](#whats-new)
+**Version 0.2.0**, with main board 0.2.0 and front panel 0.3.0. **First stable release**: For the web app, the main board and the front panel. [All changes](#whats-new)
 <!-- /version -->
 
 ## Accuracy
@@ -618,16 +618,18 @@ You need the unit, a mains cable or a USB-C PD charger with 20 or 21 V at 3 A, a
 ## What's new
 
 <!-- news -->
+**0.2.0.** **First stable release**: For the web app, the main board and the front panel.
+
 **0.1.83.** **Front panel update**: New firmware is checked. If it does not start, the old one comes back. **No front panel**: The main board updates without one.
 
 **0.1.82.** **Small currents**: LOW shows 5 nA steps, on the unit too. **Logic port**: The Logic tab shows the port as it looks on the unit.
 
 **0.1.81.** **Range changes**: Much smaller current peaks, and every reading is drawn.
 
-**0.1.80.** **Voltage steps**: Smaller current peaks in 10 mV steps up, most at 14.8 V.
-
 <details>
 <summary>Earlier versions</summary>
+
+**0.1.80.** **Voltage steps**: Smaller current peaks in 10 mV steps up, most at 14.8 V.
 
 **0.1.79.** **Voltage steps**: Smaller current peaks in 10 mV steps up and in falls.
 

@@ -3,6 +3,9 @@ import { newer } from '../update/state.ts';
 /** `tag`: a control that is new, or one that moved. Its line says where it is. */
 export interface News { version: string; items: { title: string; line: string; desktop?: string; tag?: 'New' | 'Moved' }[] }
 export const NEWS: News[] = [
+  { version: '0.2.0', items: [
+    { title: 'First stable release', line: 'For the web app, the main board and the front panel.' },
+  ] },
   { version: '0.1.83', items: [
     { title: 'Front panel update', line: 'New firmware is checked. If it does not start, the old one comes back.' },
     { title: 'No front panel', line: 'The main board updates without one.' },
