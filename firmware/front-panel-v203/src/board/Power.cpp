@@ -33,6 +33,7 @@ bool             s_deciding;     /* after a reset: was this cut announced? */
 bool             s_cameBack;     /* on by the mark */
 uint8_t          s_resumeAns;    /* the last answer to RESUME */
 uint32_t         s_beginMs;
+uint32_t         s_inTop, s_inLow;   /* highest input since power-on, lowest since the last switch-on */
 
 PA_COLD_DATA const char *const kSt[]   = {"off", "on", "going down"};
 PA_COLD_DATA const char *const kHost[] = {"none", "good", "going down", "fault"};
@@ -82,17 +83,14 @@ void led()
         rgb = 0u;
     } else if (in == Sense::Input::Bad) {
         rgb = 0xFF0000u;
-    } else if (s_st != St::Off && s_host == Power::Host::Good && in == Sense::Input::Good) {
-        rgb = 0x00FF00u;
-    } else if (in == Sense::Input::Usb5V) {
-        rgb = 0xFFB000u;
-        if (s_st != St::Off && msSince(s_onAt) >= CFG_PD_TIMEOUT_MS) {
-            mode = KeyLeds::Pulse;   /* on, and still 5 V: the PD contract failed */
-        }
+    } else if (s_st == St::Off && !(s_deciding && BKP->DATAR4 != 0u)) {
+        rgb  = 0x00FF00u;   /* ready to press: slow green pulse, on 24 V and on USB-C (owner 12-30) */
+        mode = KeyLeds::SlowPulse;
+    } else if ((s_host == Power::Host::Good && in == Sense::Input::Good) || s_st != St::On || msSince(s_onAt) < CFG_PD_TIMEOUT_MS) {
+        rgb = 0x00FF00u;    /* on, or starting: green all through, a USB-C charger's restart too (owner 12-30) */
     } else {
-        /* input good. Standby: slow green pulse, ready to press (owner 12-21). On, waiting for the H417: blue 2 s pulse */
-        rgb  = s_st == St::Off ? 0x00FF00u : 0x0000FFu;
-        mode = s_st == St::Off ? KeyLeds::SlowPulse : KeyLeds::Pulse;
+        rgb  = in == Sense::Input::Usb5V ? 0xFFB000u : 0x0000FFu;   /* it did not start: still 5 V, or no word from the H417 */
+        mode = KeyLeds::Pulse;
     }
     if (rgb != s_ledRgb || mode != s_ledMode) {
         s_ledRgb  = rgb;
@@ -165,6 +163,7 @@ bool Power::press(uint32_t ms)
         if (in != Sense::Input::Good && in != Sense::Input::Usb5V) {
             return false;
         }
+        s_inLow = Sense::inMv();
         Pins::setPowerHold(true);
         s_st     = St::On;
         s_onAt   = ms;
@@ -205,6 +204,11 @@ uint8_t Power::takeNotice()
 
 void Power::task()
 {
+    if (Sense::running()) {
+        const uint32_t mv = Sense::inMv();
+        s_inTop           = mv > s_inTop ? mv : s_inTop;
+        s_inLow           = mv < s_inLow ? mv : s_inLow;
+    }
     if (s_deciding) {
         decide();
     } else if (BKP->DATAR4 != 0u) {
@@ -238,6 +242,7 @@ PA_COLD static void cmdPower(uint8_t argc, char **argv)
                   kSt[(uint8_t)s_st], kHost[(uint8_t)s_host], Pins::powerHold() ? "high" : "low",
                   (unsigned long)Sense::inMv(), (unsigned long)Sense::outMv(), (unsigned long)s_ledRgb,
                   (unsigned)s_ledMode, s_keysDark ? "dark" : "on");
+    Debug::printf("  input: highest %lu mV, lowest since on %lu mV\r\n", (unsigned long)s_inTop, (unsigned long)s_inLow);
     Debug::printf("  USB-C reset: %s, asked %u, starts in a row %u\r\n", s_cameBack ? "came back" : BKP->DATAR4 != 0u ? "marked" : "none",
                   (unsigned)s_resumeAns, (unsigned)(BKP->DATAR10 & 0xFFu));
 }

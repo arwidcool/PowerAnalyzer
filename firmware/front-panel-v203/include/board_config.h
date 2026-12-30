@@ -101,7 +101,7 @@
 #define CFG_IN_5V_MIN_MV          4500u
 #define CFG_IN_5V_MAX_MV          5500u
 #define CFG_IN_GOOD_MIN_MV       17000u   /* a 20 V charger may give 19 V, less the cable at 3 A; 15 V stays bad. The main board's CFG_SUPPLY_LOW_MV */
-#define CFG_IN_GOOD_MAX_MV       25500u
+#define CFG_IN_GOOD_MAX_MV       26000u   /* owner 12-30: the AC-DC module gives 24.6 V */
 
 /* POWER key and LED (items 5, 6): research/A-docs.md F3, F5 */
 #define CFG_PWR_ACK_MS            3000u   /* press while on: wait this long for the H417, then off */

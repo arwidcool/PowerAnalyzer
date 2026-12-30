@@ -736,7 +736,7 @@
 #define CFG_LIMOFF_MAX_MS       10000u
 
 #define CFG_SUPPLY_LOW_MV       17000u   /* 24 V input under this with the buck on: fault [I] buck needs 15.8 V + dropout */
-#define CFG_SUPPLY_HIGH_MV      25500u   /* shown red over this: 24 V + 5 % and a bit, as the front panel's CFG_IN_GOOD_MAX_MV */
+#define CFG_SUPPLY_HIGH_MV      26000u   /* shown red over this (owner 12-30), as the front panel's CFG_IN_GOOD_MAX_MV */
 #define CFG_SUPPLY_HYST_MV        500u   /* back above LOW + this: re-armed */
 #define CFG_SUPPLY_PERIOD_MS       10u   /* TPC51701 read: each one takes an OUT+ sample from OVP. PA6 (RailMon) watches all the time */
 #define CFG_SUPPLY_RAIL_MS          2u   /* PA6 under CFG_SUPPLY_LOW_MV this long: fault. Over the dip of a load step [I] */
@@ -1163,7 +1163,7 @@
 #define CFG_PD_PPS_REFRESH_MS      5000u  /* PPS request repeated, 10 s at most (tPPSRequest) */
 #define CFG_PD_PPS_TXNG_MAX_MS     1500u  /* PD3: SinkTxNG holds our message at most this long */
 #define CFG_PD_CHUNK_NS_MS           45u  /* tChunkingNotSupported 40-50 ms */
-#define CFG_PD_QUIET                  3u  /* USB power, so many listening times without a word: Hard Reset once, if the panel brings us back */
+#define CFG_PD_QUIET                  1u  /* USB power, so many listening times without a word: Hard Reset once, if the panel brings us back. 3: 1.2 s longer on 5 V, 12-30 */
 #define CFG_PD_ARM_MS               500u  /* the panel's answer by then */
 /* S14 EEPROM, calibration and settings store (BL24C32 on I2C4, board/Eeprom, Store, Cal, Settings) */
 #define CFG_EEPROM_PAGE              32u
@@ -1583,6 +1583,7 @@
 #define CFG_UI_SHORT_NA        10000000u
 #define CFG_UI_SETTLE_MS            500u  /* no SHORT while the output comes up */
 #define CFG_UI_BL_MIN                 5u  /* %: the screen never goes black */
+#define CFG_UI_POWER_MS            2500u  /* the intro waits this long for full power: a USB-C charger may restart us first, it played twice [V] 12-30 */
 #define CFG_UI_SETTINGS_MS          600u  /* V3F waits this long for the saved settings before the intro starts anyway */
 #define CFG_UI_SAVE_MS             2000u  /* panel settings are saved this long after the last change: one write for a turn of the knob */
 #define CFG_UI_SAVE_FAR_MS        30000u  /* set by the page or a command: after this long without a change, a voltage sequence would wear the EEPROM */

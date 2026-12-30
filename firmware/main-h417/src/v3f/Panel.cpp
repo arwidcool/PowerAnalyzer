@@ -69,6 +69,7 @@ uint8_t  s_keyRd;         /* key events taken */
 uint32_t s_uiSeq, s_uiAt; /* the snapshot taken last; the last tick */
 bool     s_settings;      /* the saved settings came with it */
 bool     s_introOff;
+uint32_t s_vinMv;         /* the input, as V5F says */
 UpdateScreen::Now s_upd, s_updNew;   /* a firmware update: drawn, and what V5F says now */
 uint32_t s_fontsAt;       /* the fonts are in: the intro may wait CFG_UI_SETTINGS_MS for the settings */
 
@@ -99,6 +100,7 @@ bool take(UiShare::State &st)
     s_uiSeq    = s1;
     s_settings = (st.flags & UiShare::kSettings) != 0u;
     s_introOff = st.set.introOff != 0u;
+    s_vinMv    = st.vinMv;
     s_updNew   = {st.upd, st.updPct};
     return true;
 }
@@ -322,6 +324,8 @@ void fonts()
         }
         if (s_introOff) {
             s_intro = false;
+        } else if (s_vinMv < CFG_SUPPLY_LOW_MV && now - s_fontsAt < CFG_UI_POWER_MS) {
+            return;   /* once, when it is here to stay */
         }
     }
     if (s_intro) {
