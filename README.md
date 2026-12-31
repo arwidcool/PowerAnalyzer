@@ -9,6 +9,10 @@
 </p>
 
 <p align="center">
+  <b><a href="https://oshwlab.com/arwidvasilev/project_ouufawou">This is my EasyEDA Spark 2026 entry. Tell me on the project page what you think or what you'd change. I answer every comment.</a></b>
+</p>
+
+<p align="center">
   <img src="docs/readme/brand/badge-version.svg" alt="Version">
   <img src="docs/readme/brand/badge-main-firmware.svg" alt="Main board firmware">
   <img src="docs/readme/brand/badge-panel-firmware.svg" alt="Front panel firmware">
