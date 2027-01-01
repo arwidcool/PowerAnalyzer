@@ -37,6 +37,7 @@ rem   port_test     the real board/Logic.cpp and board/DigIo.cpp on the chip hea
 rem   rtc_test      the clock between two answers of the panel, over 49.7 days (board/RtcRun.h)
 rem   httpfile_test a file of the web app that changes while it goes out, the real net/Http.cpp
 rem   wsstall_test  a page whose WebSocket never opens lets the next one in, the real net/Http.cpp
+rem   hislip_end_test a command that ends with an empty message runs, the real net/Hislip.cpp
 rem   cardtail_test the end of the card: files and the sample stream never share a cluster, full cards of 4 to 128 MB
 rem   panelloss_test the front panel's update with one frame lost or damaged, each kind in turn (board/PanelLink)
 rem   uartread_test bytes of the logic port's UART asked for several times in one line: none is lost (net/ScpiDig)
@@ -132,6 +133,8 @@ cl /I test\stub /FI gnu.h %CF% /O2 test\httpfile_test.cpp src\net\HttpParse.cpp 
 %OUT%\httpfile_test.exe || exit /b 1
 cl /I test\stub /FI gnu.h %CF% /O2 test\wsstall_test.cpp src\net\HttpParse.cpp src\net\WebStore.cpp src\net\Hash.cpp /Fe:%OUT%\wsstall_test.exe || exit /b 1
 %OUT%\wsstall_test.exe || exit /b 1
+cl /I test\stub /FI gnu.h %CF% /O2 test\hislip_end_test.cpp /Fe:%OUT%\hislip_end_test.exe || exit /b 1
+%OUT%\hislip_end_test.exe || exit /b 1
 cl %CF% /W0 /O2 /DCH32H417 /I test\stub\chip /I "%USERPROFILE%\.platformio\packages\framework-wch-noneos-sdk\Peripheral\ch32h417\inc" /I test\stub /FI gnu.h test\port_test.cpp src\board\DigIo.cpp src\shared\Gpio_h417.cpp src\system\Fmt.cpp /Fe:%OUT%\port_test.exe || exit /b 1
 cl %CF% /W0 /O2 /DCH32H417 /I test\stub\chip /I "%USERPROFILE%\.platformio\packages\framework-wch-noneos-sdk\Peripheral\ch32h417\inc" /I test\stub /FI gnu.h test\acqirq_test.cpp /Fe:%OUT%\acqirq_test.exe || exit /b 1
 cl %CF% /W0 /O2 /DCH32H417 /I test\stub\chip /I "%USERPROFILE%\.platformio\packages\framework-wch-noneos-sdk\Peripheral\ch32h417\inc" /I test\stub /FI gnu.h test\panellink_test.cpp /Fe:%OUT%\panellink_test.exe || exit /b 1
