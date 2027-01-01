@@ -24,7 +24,7 @@ Fat32::Tail s_t;
 bool        s_xfer, s_fat;      /* a transfer runs; it is the FAT */
 bool        s_known;            /* this card has been looked at */
 
-bool cardFree() { return SdCard::state() == SdCard::State::Ready && !SdIo::xfer() && !SdFile::busy() && !Play::active() && SdFonts::finished(); }
+bool cardFree() { return SdCard::state() == SdCard::State::Ready && !SdIo::xfer() && !SdFile::reading() && (!Play::active() || Play::waits()) && SdFonts::finished(); }
 
 void answer(bool ok)
 {

@@ -32,6 +32,7 @@ bool         busy();       // a frame is going out
 const Stats &stats();
 uint8_t     *ring();       // 240 KB, free while not active(): the SD test's buffer, the web upload's pages
 void         hold(bool on);  // a clip asked for does not start yet: a part of the ring is lent (main.cpp)
+bool         waits();      // ... and one was asked for: the card is free until then
 bool         ringFree();   // not active(), and the last piece of a stopped clip has left for the panel
 
 }  // namespace Play

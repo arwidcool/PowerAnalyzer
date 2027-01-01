@@ -18,6 +18,7 @@ uint8_t loaded(const uint8_t *&data, uint32_t &n);   // Mbox::File
 void release();                                      // the ring is the player's again
 void task();
 bool busy();                                         // loading: the card is in use
+bool reading();                                      // ... and the ring is ours: before, it waits for the stream's line, which may need the card to end (v3f/SdSpill)
 bool held();                                         // loading or loaded: the ring is taken
 
 }  // namespace SdFile

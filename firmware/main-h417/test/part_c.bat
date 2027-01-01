@@ -43,6 +43,7 @@ rem                 update with a power cut at every block write (net/Http, net/
 rem   sdwrite_test  uploads through v3f/SdIo and FatW: write-behind, power cuts, card errors, a clip, a time model
 rem   sdio_test     when a card counts as new for the web server: once per card, not per transfer (v3f/SdIo)
 rem   sdgone_test   the SD card taken out, put back, swapped, or one bad answer, at every step (v3f/SdCard)
+rem   spillfile_test a file or a clip asked for while the stream waits on the card: neither holds the other up (v3f/SdFile, SdSpill)
 rem   sdcard_test   SD block writes on a model of the controller: every block sent is the right buffer (v3f/SdCard)
 rem   batt_test     battery emulation: charge counting, and the resistance loop on a model of the output, every load
 rem   seq_test      sequence run: every step, tick by tick
@@ -69,6 +70,8 @@ cl /I test\stub\sdmmc %CF% test\sdcard_test.cpp /Fe:%OUT%\sdcard_test.exe || exi
 %OUT%\sdcard_test.exe || exit /b 1
 cl /I test\stub\sdmmc %CF% test\sdgone_test.cpp /Fe:%OUT%\sdgone_test.exe || exit /b 1
 %OUT%\sdgone_test.exe || exit /b 1
+cl /I test\stub\spill /DCH32H417 /DCore_V3F %CF% test\spillfile_test.cpp src\v3f\SdFile.cpp /Fe:%OUT%\spillfile_test.exe || exit /b 1
+%OUT%\spillfile_test.exe || exit /b 1
 cl %CF% /O2 /I src\display test\panel_test.cpp src\display\PanelScreen.cpp src\display\PanelData.cpp src\display\PanelText.cpp src\display\Home.cpp src\display\Gfx.cpp src\display\FontPack.cpp src\display\Shot.cpp pc\png_write.cpp /Fe:%OUT%\panel_test.exe || exit /b 1
 %OUT%\panel_test.exe sdcard\FONTS.BIN || exit /b 1
 cl %CF% /O2 /I src\display test\knob_test.cpp src\display\PanelScreen.cpp src\display\PanelData.cpp src\display\PanelText.cpp src\display\Home.cpp src\display\Gfx.cpp src\display\FontPack.cpp src\display\Shot.cpp pc\png_write.cpp /Fe:%OUT%\knob_test.exe || exit /b 1

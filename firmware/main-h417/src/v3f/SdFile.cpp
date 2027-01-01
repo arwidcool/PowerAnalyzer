@@ -170,6 +170,7 @@ void task()
 
 bool held() { return s_held || s_busy || (s_local && s_got == Mbox::kFileReady); }   /* the ring is being written, or holds a file not taken yet */
 bool busy() { return s_busy; }
+bool reading() { return s_busy && !s_card; }
 
 }  // namespace SdFile
 
