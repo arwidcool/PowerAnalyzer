@@ -223,20 +223,20 @@ PA_COLD void off()
 }
 
 /* ch4 from the USB-C receiver */
-PA_COLD bool trigDma()
+PA_COLD const char *trigDma()
 {
     if (UsbPd::lendDma(kCh, true)) {
-        return true;
+        return nullptr;
     }
     Debug::printf("  no trigger with I2C listening on USB-C power\r\n");
-    return false;
+    return "not with I2C listening on USB-C power";
 }
 
-PA_COLD void startIn(bool rise)
+PA_COLD const char *startIn(bool rise)
 {
     off();
-    if (!trigDma()) {
-        return;
+    if (const char *no = trigDma()) {
+        return no;
     }
     chan4((uint16_t)(TIM_CC4S_0 | ((uint16_t)CFG_TRIG_FILTER << 12)));
     TIM10->CCER = (uint16_t)((TIM10->CCER & ~TIM_CC4P) | (rise ? 0u : TIM_CC4P));
@@ -248,13 +248,14 @@ PA_COLD void startIn(bool rise)
     TIM10->CCER      = (uint16_t)(TIM10->CCER | TIM_CC4E);
     s_rise           = rise;
     s_mode           = Trig::In;
+    return nullptr;
 }
 
-PA_COLD void startOut(uint32_t delayCnt, uint32_t widthCnt)
+PA_COLD const char *startOut(uint32_t delayCnt, uint32_t widthCnt)
 {
     off();
-    if (!trigDma()) {
-        return;
+    if (const char *no = trigDma()) {
+        return no;
     }
     const uint32_t now = TIM10->CNT_32;
     s_t0               = now + CFG_TRIG_LEAD_CNT + delayCnt;
@@ -270,6 +271,7 @@ PA_COLD void startOut(uint32_t delayCnt, uint32_t widthCnt)
     TIM10->DMAINTENR = (uint16_t)(TIM10->DMAINTENR | TIM_CC4DE);
     chan4(kOcToggle);                  /* match at s_t0: high, the DMA loads s_tab; match at s_tab: low */
     s_mode = Trig::OutArmed;
+    return nullptr;
 }
 
 PA_COLD bool num(const char *s, unsigned long max, unsigned long &v)
@@ -346,7 +348,7 @@ PA_COLD void cmdTrig(uint8_t argc, char **argv)
             Debug::printf("  needs 'acq start' (timebase)\r\n");
             return;
         }
-        startIn(!(argc >= 3u && strcmp(argv[2], "fall") == 0));
+        (void)startIn(!(argc >= 3u && strcmp(argv[2], "fall") == 0));
     } else if (argc >= 2u && strcmp(argv[1], "edge") == 0) {   /* a capture by the timer itself: all of a pulse in but the pin */
         if (s_mode == Trig::In) {
             TIM10->SWEVGR = TIM_CC4G;
@@ -366,7 +368,9 @@ PA_COLD void cmdTrig(uint8_t argc, char **argv)
         if (w < CFG_TRIG_MIN_WIDTH_CNT) {
             w = CFG_TRIG_MIN_WIDTH_CNT;
         }
-        startOut(usToCnt((uint32_t)dly), w);
+        if (startOut(usToCnt((uint32_t)dly), w) != nullptr) {
+            return;
+        }
         Debug::printf("  pulse armed: at frame %lu, %lu frames\r\n", (unsigned long)s_t0, (unsigned long)w);
     } else {
         Debug::printf("  trig [status|in [rise|fall]|out [delay us [width us]]|off]\r\n");
@@ -539,6 +543,14 @@ PA_COLD const char *pinPulse(volatile uint32_t *bshr, uint32_t now, uint32_t aft
     return nullptr;
 }
 
+PA_COLD void pinStop(volatile uint32_t *bshr, uint32_t pin, bool high)
+{
+    if (s_mode == Trig::Pin && bshr == s_pinBshr && (s_pinEnd & (pin | pin << 16)) != 0u) {
+        s_pinEnd = high ? pin : pin << 16;
+        off();   /* writes it */
+    }
+}
+
 PA_COLD Bus listening() { return s_tap.bus; }
 
 PA_COLD void listen(Bus b)
@@ -643,8 +655,7 @@ PA_COLD const char *trigIn(bool rise)
     if (!Acq::running()) {
         return "acquisition off";   /* its timer is the timebase */
     }
-    startIn(rise);
-    return nullptr;
+    return startIn(rise);
 }
 
 PA_COLD const char *trigOut(uint32_t delayUs, uint32_t widthUs)
@@ -653,8 +664,7 @@ PA_COLD const char *trigOut(uint32_t delayUs, uint32_t widthUs)
         return "acquisition off";
     }
     const uint32_t w = usToCnt(widthUs);
-    startOut(usToCnt(delayUs), w < CFG_TRIG_MIN_WIDTH_CNT ? CFG_TRIG_MIN_WIDTH_CNT : w);
-    return nullptr;
+    return startOut(usToCnt(delayUs), w < CFG_TRIG_MIN_WIDTH_CNT ? CFG_TRIG_MIN_WIDTH_CNT : w);
 }
 
 PA_COLD void    trigOff() { off(); }

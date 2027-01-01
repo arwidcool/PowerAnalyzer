@@ -43,6 +43,8 @@ uint8_t    *buffer();
 uint32_t   *queue();
 /** Writes `now` to a port's BSHR, and `after` us later by hardware. nullptr = done, else why not. */
 const char *pinPulse(volatile uint32_t *bshr, uint32_t now, uint32_t after, uint32_t us);
+/** A pulse that runs on this pin ends now, at this level. */
+void        pinStop(volatile uint32_t *bshr, uint32_t pin, bool high);
 
 /* The panel's trigger on one IO pin: one shot. Its EXTI line catches an edge of any length, without an interrupt; the
  * range trip owns the line of IO0 (PE11), so IO0 is only looked at once a main-loop pass and needs a longer pulse. */

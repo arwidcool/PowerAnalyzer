@@ -90,6 +90,16 @@ DigMath::I2cJob<I2C_TypeDef, I2cDma> s_i2cJob;
 
 inline void level(uint8_t pin, bool high) { pinPort(pin)->BSHR = high ? (uint32_t)pinMask(pin) : (uint32_t)pinMask(pin) << 16; }
 
+/* These lines are set anew or go to a bus: a pulse that runs on one of them must not write its old level later */
+PA_COLD void pulseOff(uint8_t mask)
+{
+    for (uint8_t i = 0u; i < 8u; i++) {
+        if ((mask >> i & 1u) != 0u) {
+            Logic::pinStop(&pinPort(kIo[i])->BSHR, pinMask(kIo[i]), (s_out >> i & 1u) != 0u);
+        }
+    }
+}
+
 PA_COLD void input(uint8_t i) { pinAlternate(kIo[i], 0u, GPIO_Mode_IN_FLOATING, GPIO_Speed_High); }
 
 PA_COLD void markNew()
@@ -519,6 +529,7 @@ PA_COLD Res mode(Bus b)
     }
     faultNow();
     s_bus = b;
+    pulseOff(used());
     s_dir = (uint8_t)(s_dir & ~used());
     s_job = Job::None;
     blockOn();
@@ -532,6 +543,7 @@ PA_COLD uint8_t out() { return s_out; }
 PA_COLD void out(uint8_t mask, uint8_t v)
 {
     s_out = (uint8_t)((s_out & ~mask) | (v & mask));
+    pulseOff(mask);
     for (uint8_t i = 0u; i < 8u; i++) {
         if ((mask & s_dir) >> i & 1u) {
             level(kIo[i], (s_out >> i & 1u) != 0u);
@@ -589,6 +601,7 @@ PA_COLD static void again(Bus b)   /* new settings on a bus in use */
         if (b != Bus::I2c) {
             (void)UsbPd::lendDma(kB, true);
         }
+        pulseOff(used());
         s_dir = (uint8_t)(s_dir & ~used());
         blockOn();
     }
@@ -755,7 +768,7 @@ PA_COLD void off()
 {
     (void)mode(Bus::Off);
     (void)dir(0u);
-    s_out = 0u;
+    out(0xFFu, 0u);
 }
 
 /* What there is to do, the work itself in flash */
