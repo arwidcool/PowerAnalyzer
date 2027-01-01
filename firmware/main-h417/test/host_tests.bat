@@ -56,7 +56,7 @@ rem   cardtail_test the end of the card: files and the sample stream never share
 rem   panelloss_test the front panel's update with one frame lost or damaged, each kind in turn (board/PanelLink)
 rem   uartread_test bytes of the logic port's UART asked for several times in one line: none is lost (net/ScpiDig)
 rem   webtwo_test   two pages and one update: a refused request is told so (net/Http, net/WebUpdate)
-rem   sensepulse_testremote sense and a pulsed load: the output never goes far over what the wires need (board/Sense)
+rem   sensepulse_test remote sense and a pulsed load: the output never goes far over what the wires need (board/Sense)
 rem   clock_test    every HCLK-derived constant and its limit, at 100 and at 200 MHz (PA_HCLK_200)
 rem   webguard_test HTTP request line or command line, on the raw command ports (net/WebGuard)
 rem   web_test      web server: SHA-1/256, base64, HTTP and WebSocket parser, FatW on FAT32 images, the app
