@@ -181,6 +181,25 @@ fn a_file_with_a_hole_says_so() {
     b.extend(late);
     let gap = figs(&save("g.pacap", &b));
     assert_eq!((gap["lost"].as_u64(), gap["seconds"].as_f64()), (Some(2048), Some((11.0 * 1024.0 + 2048.0) / SPS)));
+    // 3 s of them: every one counts, not only those at the ends of the hole.
+    let mut b = frames(10, None);
+    let mut late = frames(11, None).split_off(b.len());
+    late[28..32].copy_from_slice(&2_400_000u32.to_le_bytes());
+    b.extend(late);
+    let long = save("l.pacap", &b);
+    let gap = figs(&long);
+    assert_eq!((gap["lost"].as_u64(), gap["seconds"].as_f64()), (Some(1_200_000), Some((11.0 * 1024.0 + 1_200_000.0) / SPS)));
+    let l = temp("long.json");
+    std::fs::write(&l, r#"{"checks":[{"measure":"mean","from":1,"to":1.4,"max":1}]}"#).unwrap();
+    let mut w = Vec::new();
+    assert_eq!(test(&Opt { limits: Some(l), file: Some(long), ..Default::default() }, &mut w), Ok(false));
+    assert!(String::from_utf8(w).unwrap().starts_with("UNKNOWN"));
+    // Three frames gone before one without samples: the output was switched off meanwhile.
+    let mut b = frames(10, None);
+    b.extend(encode_frame(&Header { proto: 1, seq: 13, run: 1, sps: 800_000, ..Default::default() }, &[], &[]));
+    b.extend(frames(20, None).split_off(14 * (b.len() - 64) / 10));
+    let idle = figs(&save("i.pacap", &b));
+    assert_eq!((idle["lost"].as_u64(), idle["seconds"].as_f64()), (Some(3 * 1024), Some(19.0 * 1024.0 / SPS)));
     std::fs::write(temp("c.pacap"), "hello").unwrap();
     assert!(read_file(&temp("c.pacap"), &mut |_| {}, &mut |_| {}).is_err());
 }
