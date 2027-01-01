@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import path from 'node:path';
-import { here, root } from './lib.mjs';
+import { here, root, imgDir, sizeOf } from './lib.mjs';
 import { SCPI, FAULTS, commands, DOES, short } from './gen.mjs';
 import { ANSWER } from './scpidoc.mjs';
 import { faultName, faultWords } from '../ui/src/state/faultwords.ts';
@@ -23,6 +23,10 @@ test('every fault code of the firmware is in the manual, under the name the app 
   for (const [c, name] of FAULTS) if ([56, 58, 59].includes(c)) assert.equal(faultName(c, 'x'), name);
   const src = readFileSync(path.join(root, 'ui/src/state/faultwords.ts'), 'utf8'); for (const [c, name] of FAULTS) if (![56, 58, 59, 39].includes(c)) assert.ok(src.includes(`'${name}'`), name);
   void faultWords;
+});
+test('a drawing comes in the same whatever line ends the checkout has', () => {
+  const svg = readdirSync(imgDir).filter(f => f.endsWith('.svg')).map(f => f.slice(0, -4)); assert.ok(svg.length > 5);
+  for (const n of svg) assert.ok(!/\r/.test(sizeOf(n)?.vec ?? ''), n);
 });
 test('every command of the app has a line', () => { for (const c of commands) assert.ok(DOES[c.id] ?? DOES[c.id.split('.').slice(0, 2).join('.')], c.id); });
 test('every question of the programming manual has an answer, and every command its texts use is one', () => {
