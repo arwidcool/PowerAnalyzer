@@ -97,8 +97,12 @@ PA_COLD char *putU(char *d, uint32_t v)
     return d;
 }
 
+/* s_gone: nobody waits for what the job says. The text and the status may be the refusal of another page by then (start()) */
 PA_COLD void ok()
 {
+    if (s_gone) {
+        return;
+    }
     s_status = 200u;
     put(s_ans, "{\"ok\":true}");
 }
@@ -106,6 +110,13 @@ PA_COLD void ok()
 /* why: a fixed text; name: an 8.3 file name put in front of it, or nullptr */
 PA_COLD void bad(uint16_t st, const char *name, const char *why)
 {
+    if (st >= 500u) {
+        s_st.failed++;
+        s_st.lastErr = (uint8_t)s_r;
+    }
+    if (s_gone) {
+        return;
+    }
     s_status = st;
     char *d  = put(s_ans, "{\"ok\":false,\"error\":\"");
     if (name) {
@@ -115,10 +126,6 @@ PA_COLD void bad(uint16_t st, const char *name, const char *why)
     }
     d = put(d, why);
     put(d, "\"}");
-    if (st >= 500u) {
-        s_st.failed++;
-        s_st.lastErr = (uint8_t)s_r;
-    }
 }
 
 PA_COLD const char *resText(Res r)
@@ -593,6 +600,9 @@ PA_COLD Item *item(const char *name)
 /* a stored file's answer: its hash and size */
 PA_COLD void stored()
 {
+    if (s_gone) {
+        return;
+    }
     s_status = 200u;
     char *d  = put(s_ans, "{\"ok\":true,\"sha256\":\"");
     Hash::hex(s_dig, 32u, d);
@@ -889,6 +899,7 @@ PA_COLD bool boot()
     }
     s_job     = Job::Boot;
     s_booting = true;
+    s_gone    = true;   /* no page asked for it */
     s_pt.pc   = 0u;
     return true;
 }
@@ -898,7 +909,9 @@ bool staging() { return s_staging; }
 
 PA_COLD bool start(Kind k, const char *name83, uint32_t bodyBytes)
 {
+    const bool gone = s_gone;
     s_answered = false;
+    s_gone     = false;   /* what follows is for the page that asks now */
     if (P() == nullptr) {
         bad(503u, nullptr, "no SD card side");
     } else if (s_booting) {   /* first: the boot check is a job too */
@@ -924,7 +937,6 @@ PA_COLD bool start(Kind k, const char *name83, uint32_t bodyBytes)
     } else {
         s_job      = k == Kind::Begin ? Job::Begin : k == Kind::File ? Job::File : k == Kind::Commit ? Job::Commit : k == Kind::Put ? Job::Put : Job::Abort;
         s_pt.pc    = 0u;
-        s_gone     = false;   /* here, not above: the request that still runs may be one whose connection is gone */
         s_bodyLeft = (k == Kind::Begin || k == Kind::File || k == Kind::Put) ? bodyBytes : 0u;
         s_off      = 0u;
         s_lastMs   = s_ms();
@@ -936,6 +948,7 @@ PA_COLD bool start(Kind k, const char *name83, uint32_t bodyBytes)
         return true;
     }
     s_answered = true;
+    s_gone     = gone;   /* of the request that still runs */
     return false;
 }
 
@@ -992,6 +1005,7 @@ void task()
         s_resume  = false;
         s_job     = Job::Boot;
         s_booting = true;
+        s_gone    = true;
         s_pt.pc   = 0u;
     }
     if (s_staging && s_job == Job::None && (uint32_t)(s_ms() - s_updMs) >= CFG_WEB_UPD_IDLE_MS) {
