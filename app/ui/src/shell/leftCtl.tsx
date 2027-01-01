@@ -28,9 +28,9 @@ export function RelayRows() {
         <button class={u.discharge ? 'on' : ''} disabled={!!any || u.discharge === null || u.output === true} title={any ?? (u.output ? 'Turn the output off first.' : undefined)} onClick={() => void send('OUTP:DISC ON')}>Closed</button>
         <button class={u.discharge === false ? 'on' : ''} disabled={!!any || u.discharge === null} onClick={() => void send('OUTP:DISC OFF')}>Open</button></div></div>
       <div class="frow" title={no}><span>Discharge</span><button class="btn2 sm" disabled={!!no || u.output !== false} title={no ?? (u.output ? 'Turn the output off first.' : undefined)} onClick={() => void dischargeNow()}>Discharge now</button></div>
-      <div class="frow" title={no}><span>Auto discharge</span><button class={`tog ${auto ? 'on' : ''}`} aria-label="Auto discharge" disabled={!!no} onClick={() => void sendAll([`OUTP:DISC:AUTO ${auto ? 'OFF' : 'ON'}`])}></button></div>
-      <div class="frow" title={no1 ?? 'The output connects once the unit\'s own capacitor is charged.'}><span>Charge first</span><button class={`tog ${first ? 'on' : ''}`} aria-label="Charge first" disabled={!!no1} onClick={() => void sendAll([`OUTP:REL:CHAR ${first ? 'OFF' : 'ON'}`])}></button></div>
-      <div class="frow" title={any}><span>Remote sense</span><button class={`tog ${u.sense ? 'on' : ''}`} aria-label="Remote sense" disabled={!!any || u.sense === null}
+      <div class="frow" title={no}><span>Auto discharge</span><button class={`tog ${auto ? 'on' : ''}`} role="switch" aria-checked={auto} aria-label="Auto discharge" disabled={!!no} onClick={() => void sendAll([`OUTP:DISC:AUTO ${auto ? 'OFF' : 'ON'}`])}></button></div>
+      <div class="frow" title={no1 ?? 'The output connects once the unit\'s own capacitor is charged.'}><span>Charge first</span><button class={`tog ${first ? 'on' : ''}`} role="switch" aria-checked={first} aria-label="Charge first" disabled={!!no1} onClick={() => void sendAll([`OUTP:REL:CHAR ${first ? 'OFF' : 'ON'}`])}></button></div>
+      <div class="frow" title={any}><span>Remote sense</span><button class={`tog ${u.sense ? 'on' : ''}`} role="switch" aria-checked={!!u.sense} aria-label="Remote sense" disabled={!!any || u.sense === null}
         onClick={() => void send(`SYST:RSEN ${u.sense ? 'OFF' : 'ON'}`)}></button></div>
     </div>
   );

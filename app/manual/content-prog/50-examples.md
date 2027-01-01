@@ -71,7 +71,7 @@ with poweranalyzer.connect("10.77.0.1") as pa:
     pa.off()
 print("lowest %.3f V" % rec.min_voltage)
 ```
-The voltage falls with about 21 V a second, so it takes some 45 ms to get there. A shorter dip does not reach the bottom. Look at the recording to see how low it came.
+A fall takes some milliseconds, so a very short dip does not reach the bottom. Look at the recording to see how low it came.
 
 ### Run from a tired battery
 ```
@@ -107,7 +107,7 @@ pa.on()
 > Power a sensor, set it up over I2C and see what each mode draws, all from one program.
 
 ### Current of a sensor in two modes
-Connect SDA to D4, SCL to D5, ground to ground and the supply of the sensor to VCC_EXT too. This is for a sensor at address 104 whose register 107 puts it to sleep with `40` and wakes it with `00`. Take the values from the datasheet of yours.
+Connect SDA to D4, SCL to D5, both grounds, and the supply of the sensor to VCC_EXT too. This sensor has address 104. Its register 107 puts it to sleep with `40` and wakes it with `00`. Yours has its own.
 
 ```
 import time
@@ -130,7 +130,7 @@ with poweranalyzer.connect("10.77.0.1") as pa:
 ```
 The pull-ups of the port sit on VCC_EXT. Their current counts when VCC_EXT comes from the output.
 
-### Send a command over UART and read the answer
+### Send and read over UART
 ```
 import time
 

@@ -33,7 +33,7 @@ import { eachSample } from '@/state/everysample';
 import { loadEngine } from '@/engine/wasm';
 import { reviewCursors } from './Review';
 import { Ico } from './icons';
-import { eng, num } from './format';
+import { count, eng, num } from './format';
 import { viewOnly, setViewOnly } from '@/state/viewonly';
 import { lossText } from '@/state/unitinfo';
 import { loadCap, loadOnly } from '@/state/alone';
@@ -88,6 +88,7 @@ function About() {
   };
   return (
     <Dialog title="PowerAnalyzer" width={600} foot={<><span class="fl">Source, measure, stream.</span>
+      {__PA_DEVICE__ && <button class="btn2" onClick={() => window.open('./LICENSES.TXT', '_blank', 'noopener')}>Licences</button>}
       <button class="btn2" onClick={copy}>Copy</button><button class="btn2 pri" data-primary onClick={closeDialog}>Close</button></>}>
       <div class="dlg-b"><div class="kv about-kv">
         {row('App', info?.version ?? __PA_VERSION__)}{row('Build', __PA_DEVICE__ ? 'Web app on the unit' : isDesktop() ? 'Desktop' : 'Web')}
@@ -265,7 +266,7 @@ function Connect() {
             <button class="mini-btn" disabled={!visaHost} title={visaHost ? undefined : 'No unit.'} onClick={() => void copyText(`TCPIP::${visaHost}::hislip0::INSTR`).then(ok => ok && showToast('Copied.', 1500, { kind: 'ok' }))}>Copy</button></div></div>
         </div>
         <div style="display:flex;gap:18px;margin-top:14px;font-size:12px;align-items:center">
-          <label style="display:inline-flex;gap:8px;align-items:center;cursor:pointer"><span class={`check ${auto ? 'on' : ''}`} role="checkbox" aria-checked={auto} tabIndex={0}
+          <label style="display:inline-flex;gap:8px;align-items:center;cursor:pointer"><span class={`check ${auto ? 'on' : ''}`} role="checkbox" aria-label="Connect to the last unit at start" aria-checked={auto} tabIndex={0}
             onClick={() => setAuto(!auto)} onKeyDown={e => { if (e.key === ' ') { e.preventDefault(); setAuto(!auto); } }}></span>Connect to the last unit at start</label>
           <label style="display:inline-flex;gap:8px;align-items:center;margin-left:14px;cursor:pointer"><span class={`check ${view ? 'on' : ''}`} role="checkbox" aria-checked={view} aria-label="View only" tabIndex={0}
             onClick={() => setView(!view)} onKeyDown={e => { if (e.key === ' ') { e.preventDefault(); setView(!view); } }}></span>View only</label>
@@ -373,7 +374,7 @@ function Export() {
   const ab = cur[0] !== null && cur[1] !== null;
   const span: [number, number] = rng === 'whole' ? [cap.t0, cap.t1] : rng === 'shown' ? tab.view : [Math.min(cur[0]!, cur[1]!), Math.max(cur[0]!, cur[1]!)];
   // Counters: 4 lost on the network, 8 skipped by the unit. 9 not measured: nothing lost.
-  const lost = cap.counters[4], skip = cap.counters[8], file = cap.source ?? cap.rowFile, cnt = (x: number) => (isFinite(x) ? x : '-');
+  const lost = cap.counters[4], skip = cap.counters[8], file = cap.source ?? cap.rowFile;
   const everySample = cap.rate >= SPS || !!cap.source, plain = !fixed && !!cap.source;
   const blockMs = num(blk), blockS = Math.max(1 / cap.rate, blockMs / 1000);
   const rows = cap.source ? Math.max(0, Math.round((span[1] - span[0]) * SPS)) : cap.find(span[1] + 1e-12) - cap.find(span[0]);
@@ -476,7 +477,7 @@ function Export() {
   };
   return (
     <Dialog title="Export" width={780} busy={!!busy} foot={<>
-      <span class="fl">Lost samples: {cnt(lost)}. Skipped: {cnt(skip)}.</span>
+      <span class="fl">Lost samples: {count(lost)}. Skipped: {count(skip)}.</span>
       {share !== null && <><div class="calbar" role="progressbar" aria-label="Export" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(share * 100)}><i style={`width:${share * 100}%`}></i></div><b class="busy-pct">{Math.round(share * 100)} %</b></>}
       <button class="btn2" onClick={() => { if (busy) stop.current = true; else closeDialog(); }} disabled={!!busy && share === null}>Cancel</button>
       <button class="btn2 pri" data-primary disabled={!!busy || !!why[fmt]} onClick={() => void run()}><Ico n="download" />{busy ?? 'Export'}</button></>}>

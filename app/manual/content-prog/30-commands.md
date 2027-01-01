@@ -61,7 +61,7 @@ OUTP ON
 2. Send `BATT:STAT ON`, then `OUTP ON`.
   => `BATT?` shows the charge fall as your device draws current.
 
-The curve has 21 voltages from empty to full, 5 % apart, none lower than the one before. The capacity, the resistance and the cut-off can change only while it is off. A `VOLT` command ends it.
+The curve has 21 voltages from empty to full, 5 % apart, none lower than the one before. The capacity, the resistance and the cut-off can change only while it is off. A `VOLT` command ends the battery.
 
 ### Sequence
 A step is `shape, voltage, limit, ramp, hold, stop current`, 256 at most. Times are in seconds, in steps of 100 µs, up to 10 h.
@@ -229,6 +229,7 @@ Nothing is kept until `CAL:SAVE`.
 | 17 | 131072 | Sense wires in use |
 | 18 | 262144 | Auto discharge on |
 | 19 | 524288 | Sampling |
+| 20 | 1048576 | Sense wires not connected, the posts are in use |
 
 ### Bits of SYST:PAN?
 | Value | Means |
@@ -243,7 +244,7 @@ Nothing is kept until `CAL:SAVE`.
 SYST:COMM:LAN:ADDR "192.168.1.50"
 SYST:COMM:LAN:MASK "255.255.255.0"
 ```
-The address turns DHCP off. The connection ends when it changes. `SYST:COMM:LAN:DHCP ON` goes back to the router.
+The address turns DHCP off. The mask can be set after it. The connection ends when it changes. `SYST:COMM:LAN:DHCP ON` goes back to the router.
 
 @@ c-common | Common and status commands | Common | reference
 > The commands every SCPI instrument has.
@@ -261,6 +262,7 @@ The address turns DHCP off. The connection ends when it changes. `SYST:COMM:LAN:
 | Short guard, heat limit | On, 5 W |
 | Remote sense, discharge, battery, sequence | Off |
 | Output relay | Auto |
+| Trigger port | Off, rising edge, no action, nothing sends a pulse. Pulse of 10 µs without delay |
 | Logic port | Every line an input, no bus, not listening |
 | Measuring time of this connection | 10 ms |
 

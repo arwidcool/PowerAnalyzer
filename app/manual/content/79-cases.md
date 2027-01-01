@@ -8,28 +8,28 @@ A tall black case with no screws on the front. It holds the main board and the f
 
 | Printed part | What it is |
 |---|---|
-| **Bottom Frame** | Carries the main board on four standoffs |
-| **Front Frame** | Holds the display, the front panel board and the key mat |
-| **Rail Left**, **Rail Right** | The sides |
-| **Back Cover** | The rear, with the cut-outs |
-| **Top U** | The top and sides over everything |
+| **Bottom frame** | Carries the main board on four standoffs |
+| **Front frame** | Holds the display, the front panel board and the key mats |
+| **Left rail**, **Right rail** | Behind the front frame, take the screws of the top cover |
+| **Back cover** | The rear, with the cut-outs |
+| **Top cover** | The top and sides over everything |
 | **Knob** | On the encoder |
 | **Feet** | Under the case |
 
 | Mains part | Where |
 |---|---|
-| AC to DC module WX-DC2412, 24 V, 4 A | Four posts at the rear of the Bottom Frame |
-| IEC C14 inlet with fuse drawer and switch | In the Back Cover, two M3 screws |
+| AC to DC module WX-DC2412, 24 V, 4 A | Four posts at the rear of the bottom frame |
+| IEC C14 inlet with fuse drawer and switch | In the back cover, two M3 screws |
 
 | Fastener | Where |
 |---|---|
 | M3 heat-set inserts, M3 x 4, 4.2 mm outside | In the printed parts |
-| M3 x 6 screws | The frames, and the Top U from the sides |
+| M3 x 6 screws | The frames, and the top cover from the sides |
 | M2 x 4 screws in M2 inserts, 3.2 mm outside | The front panel board, four places |
 
-Print in black PETG or similar, with walls of 2 mm or more. The vents are 45 degree slots, low at the sides and high at the top. The case is about 241 mm deep and 180 mm high.
+Print in black PETG or similar, with walls of 2 mm or more. The vents are 45 degree slots, low at the sides and high at the top. The case is 107 mm wide, 243 mm deep and 179 mm high.
 
-The keys sit on one silicone mat, cast in moulds, with a conductive contact under each key.
+The keys sit on two silicone mats, cast in moulds, with a conductive contact under each key.
 
 ### Set the inserts
 ![hw-insert](An insert going into a printed part, cut open.){w=150 pdf}
@@ -45,42 +45,42 @@ The keys sit on one silicone mat, cast in moulds, with a conductive contact unde
 ![case-full-exploded](Render of the case parts apart, with the AC to DC module and the mains inlet at the left.){w=150 pdf}
 
 1. Set the inserts in all printed parts.
-2. Put the main board on the four M3 standoffs of the **Bottom Frame**.
-3. Lay the silicone mat and then the front panel board into the **Front Frame** from behind. Fix the board with four M2 x 4 screws.
+2. Put the main board on the four M3 standoffs of the **Bottom frame**.
+3. Lay the silicone mats and then the front panel board into the **Front frame** from behind. Fix the board with four M2 x 4 screws.
   => Every key moves freely and returns.
-4. Fit the AC to DC module on its posts and the inlet in the **Back Cover**. Mains wiring is for a qualified person only.
-5. Fit **Rail Left** and **Rail Right** after the panel.
-6. Put the **Front Frame** and the **Back Cover** onto the Bottom Frame from below.
+4. Fit the AC to DC module on its posts and the inlet in the **Back cover**. Mains wiring is for a qualified person only.
+5. Fit **Left rail** and **Right rail** after the panel.
+6. Fix the **Front frame** and the **Back cover** to the **Bottom frame**.
 7. Connect the cables, see below.
-8. Put the **Top U** on last, from above, with M3 screws from the sides.
+8. Put the **Top cover** on last, from above, with M3 screws from the sides.
 
 | Cable | What it connects |
 |---|---|
-| 7 pin, 1.0 mm pitch, 150 mm | The link between the boards |
-| 20 way, 0.5 mm pitch, 120 mm, contacts on opposite sides | The display |
-| Two leads with 4.8 mm tabs | The POWER loop |
+| 7 pin, 1.0 mm pitch, 150 mm | The link between the boards, pin 1 to pin 1. Fit it first, it carries the ground |
+| 20 way, 1.0 mm pitch, 120 mm, contacts on opposite sides | The display |
+| Two leads with 4.8 mm tabs | The POWER loop, U1 to U1 and U2 to U2 |
 
-![case-full-open](Render of the open case with the boards in place, the Top U lifted off.){w=130 pdf}
+![case-full-open](Render of the open case with the boards in place, the top cover lifted off.){w=130 pdf}
 
-!note Check before you close. | Connect the supply and press POWER with the Top U off. The display starts and every key answers. Do not touch the boards. The heatsink gets hot.
+!note Check before you close. | Connect the supply and press POWER with the top cover off. The display starts and every key answers. Do not touch the boards. The heatsink gets hot.
 
 ### The standalone case
-A small flat black case with orange and white inlays, about 110 x 115 x 40 mm.
+A small flat black case with orange and white inlays, 112 x 115 x 41 mm.
 
 ![case-standalone-exploded](Render of the standalone case parts apart.){w=130 pdf}
 
 | Part | What |
 |---|---|
 | **Base** | Holds the main board on a centring pin |
-| **Front Plate** | The front, around the ports |
+| **Front plate** | The front, around the ports |
 | **Lid** | Closes the case with snap ridges |
 | Fasteners | Three countersunk M2 x 20 screws in M2 x 3.2 x 3 inserts |
 
 Print in PETG with a 0.4 mm nozzle and 0.2 mm layers, in black, orange and white.
 
-1. Set the inserts.
+1. Set the three M2 inserts in the **Lid**.
 2. Put the main board into the **Base** on the centring pin.
-3. Fit the **Front Plate**.
+3. Fit the **Front plate**.
 4. Put the **Lid** on until the snap ridges hold.
 5. Fit the three M2 x 20 screws from below.
 

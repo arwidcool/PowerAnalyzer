@@ -1020,6 +1020,11 @@ void connTask(uint8_t i)
         if (Services::turn((uint8_t)(Services::kTurnWeb + i))) {   /* SHA-1 */
             (void)wsOpen(i);
         }
+        if (c.st == St::WsOpen && (uint32_t)(s_ms() - c.outMs) >= CFG_WEB_STALL_MS) {   /* takes nothing: as in wsTask() */
+            s_st.stalled++;
+            Net::abort(slot);
+            c.st = St::Closing;
+        }
         break;
     case St::Ws:
         wsTask(i);

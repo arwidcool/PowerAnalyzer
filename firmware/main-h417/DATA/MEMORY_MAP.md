@@ -46,9 +46,9 @@ Facts that decide placement:
 | Flash, update loader | 0x00000-0x01FFF | 8 KB | 8,124 B (99.2 %) | 68 B | `src/loader`, the first loader, written only by the programmer, runs from shared SRAM 0x20100000 |
 | Flash, image record | 0x02000-0x020FF | 256 B | 64 B | | sizes, CRCs and version of both images (`include/boot_map.h`) |
 | Flash, V3F image | 0x02100-0x1FFFF | 119.75 KB | 97,760 B (79.7 %) | 24.3 KB | 42 KB of it cold code and texts that run and stay there |
-| Flash, V5F image | 0x20000-0x79FFF | 360 KB | 350,608 B (95.1 %) | 17.6 KB | of it 219 KB cold code and all strings that run and stay there (`.flashcode`). The build stops at 97 % |
+| Flash, V5F image | 0x20000-0x79FFF | 360 KB | 347,408 B (94.2 %) | 20.7 KB | of it 219 KB cold code and all strings that run and stay there (`.flashcode`). The build stops at 97 % |
 | Flash, firmware update | 0x7A000-0xEFFFF | 472 KB | 472 KB | 0 | 12-26, moved 12-28, DBMODE = 1 only: state 0x7A000 (8 KB, `include/fw_state.h`), swap sector 0x7C000 (8 KB), staging 0x7E000 (448 KB = 56 sectors), second loader 0xEE000 (8 KB). Both images together at most 448 KB, 55 of 56 sectors used: `tools/image_pack.py` warns, `tools/fw_file.py` refuses over it |
-| ITCM, V5F code | RAM_CODE (v5f) | 128 KB | 120,804 B (92.2 %) | 10 KB | hot only: Acq, RangeCmp, UsbPd, Ads1115, network stack, Fmt, DisplayLink, ISRs |
+| ITCM, V5F code | RAM_CODE (v5f) | 128 KB | 121,024 B (92.3 %) | 10 KB | hot only: Acq, RangeCmp, UsbPd, Ads1115, network stack, Fmt, DisplayLink, ISRs |
 | DTCM, V5F data | RAM (v5f) | 255 KB | 259,988 B (99.5 %) | 1.4 KB | S12 acquisition 88 KB (below), Ethernet 12-16: stream send ring 32 KB (`s_netStreamTx`), frame buffers 24 KB, connections; debug UART TX 8 KB, USB 6.5 KB |
 | Shared, V3F code | RAM_CODE (v3f) | 56 KB | 54,796 B (95.6 %) | 2.5 KB | Frame, Gfx, Home, Panel, SdCard, Play |
 | Shared, V3F data | RAM (v3f) | 407 KB | 416,500 B (99.9 %) | 268 B | SD clip ring 240 KB (`s_playRing`, 12-16, 27 ms of 30 fps), band buffers 60 KB, font pack 48 KB, web card I/O 8.1 KB (`s_io`) + FatW 2.5 KB (`s_work`) |
@@ -324,14 +324,17 @@ values for `Sense`, start-only SDK calls, text tables of cold code. The screensh
 
 | Region | Before (0.2.3) | After |
 |---|---|---|
-| V5F image | 357,364 B | 350,608 B |
-| ITCM, V5F code | 120,164 B | 120,804 B |
+| V5F image | 357,364 B | 347,408 B |
+| ITCM, V5F code | 120,164 B | 121,024 B |
 | Update staging | 56 of 56 sectors | 55 of 56 |
 
 - V5F: the printf texts lie folded in flash, the most common pairs of bytes as one. `tools/fmt_pack.py` does it between compiler and
   assembler, `Fmt::vformat` unfolds them as it reads. Written in the code as ever. Only a text that is a format and nothing else: a format
   that is no literal, or a literal that is not ASCII, stops the build. `test/fmt_pack_test.py`.
   `python tools/fmt_pack.py pairs <build dir>/main_v5f` writes the list of pairs anew when the texts have changed much.
+- V5F: a run of instructions that cold code repeats stands once, `tools/outline.py`. Same instructions, order and registers, two jumps
+  more. Each compile puts the runs back and compares with what the compiler wrote, `outline.py check` reads the image. 3.4 KB.
+  After much new code: `PA_OUTLINE=<folder> pio run -e main_v5f`, then `python tools/outline.py learn <folder>`.
 
 ## 3. Placement rules (every agent, every change)
 

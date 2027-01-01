@@ -50,7 +50,7 @@ The mean of a long recording becomes at most 256 steps. A dialog shows how close
 @@ sweep | I/V sweep | I/V sweep | reference
 > Steps the voltage and measures the current at each. Open it with {Capture > I/V sweep}.
 
-![sweep](A sweep in the demo. Its load pulses, so the curve jumps. A resistor or an LED gives a smooth one.){w=104}
+![sweep](A sweep in the demo. Its load pulses, so the curve jumps. A resistor or an LED gives a smooth one.){w=70}
 
 ### Settings of a sweep
 | Item | Default | Does |
@@ -62,17 +62,15 @@ The mean of a long recording becomes at most 256 steps. A dialog shows how close
 | **Current limit** | 100 mA | Protects the device |
 | **And back** | Off | Goes down again, to see hysteresis |
 | **Points** | | How many, 256 at most |
-| **Start sweep** | | Turns the output on and starts |
-
-The output goes off at the end.
+| **Start sweep** | | Turns the output on and starts. At the end the output goes off |
 
 ### The curve
+A point at the limit is marked, with the voltage measured there.
+
 | Item | Does |
 |---|---|
 | **Log I** | Current in decades |
 | **Save CSV** | Voltage and current of each point |
-
-A point where the current reached the limit is marked. The voltage there is what was measured, not what was set.
 
 @@ bootruns | Repeat start-up | Repeat start-up | reference
 > Starts the device many times and lays the starts over each other. Open it with {Capture > Repeat start-up...}.
@@ -109,7 +107,7 @@ Click a run to open its samples as a recording.
 @@ battrun | Simulated battery | Battery mode | reference
 > The output behaves like a battery that empties: the voltage follows the charge drawn, and dips when the current rises. No real battery is connected. Press **Set** over the voltage and choose **Battery**.
 
-![battery-pick](Choosing a battery in the voltage window.){w=100}
+![battery-pick](Choosing a battery in the voltage window.){w=90}
 
 ### Choosing a battery
 | Item | Does |
@@ -218,7 +216,7 @@ Charge and energy stay right. Single samples are gone in the copy.
 Type a name and press **Rename**. Exports and projects use it. A file on disk keeps its own name. [[F2]].
 
 ### Compare recordings
-![compare](Two recordings over each other.)
+![compare](Two recordings over each other.){w=108}
 
 Up to five others can lie over the one on screen. Each has a chip in the legend.
 | Item | Does |
@@ -274,12 +272,13 @@ A page with the plot, totals, checks and the set-up of the unit. **Save as HTML*
 | **Set** | Sends it to the unit. Nothing changes before |
 
 ### Output stays off
-Shown when the unit is set above the limits of the device.
+Shown when the unit, or the sequence in it, is set above the limits of the device. With the output on, or a trigger pulse that can switch it on, the card is called **Above the device limits**.
 | Item | Does |
 |---|---|
 | **Use safe values** | Lowers voltage and limit to what the device takes |
 | **Change device** | Goes to the limits of the device |
 | **Output off** | Switches it off when it is on |
+| **Trigger off** | A pulse at the trigger terminal no longer switches the output on |
 
 ### Export
 ![export-ref](Export.){w=130}
@@ -315,7 +314,7 @@ Sets what the unit reads with nothing connected, at each voltage and in all thre
 Do it when readings near 0 differ from voltage to voltage. For a single measurement, **Zero current** is enough.
 
 ### Calibrate
-![calibrate](Calibrate, with its ten steps.){w=130}
+![calibrate](Calibrate, with its eleven steps.){w=130}
 
 Compares the unit with a better meter. Only for a meter you trust more than the unit.
 | Item | Does |
@@ -355,6 +354,7 @@ For firmware the output must be off. Settings, calibration and recordings stay. 
 ### Update firmware
 Open it with {Instrument > Update firmware...}. The steps are in <<update>>.
 
+{tight}
 | Item | Does |
 |---|---|
 | **On the unit** | What runs now |
@@ -399,6 +399,7 @@ Shown when the app closed while something was open. Tick what you want back. A r
 | **Save** | Writes it |
 
 ### Spectrum options
+{tight}
 | Item | Does |
 |---|---|
 | **Hz per line** | Finer lines need more time |
@@ -413,6 +414,7 @@ Shown by **From capture** and **From CSV** in the sequence editor. It lays the s
 
 ### Y scale and Tracks
 Both open under their button over the plot.
+{tight}
 | Item | Does |
 |---|---|
 | **Fit** | The track follows its values |
@@ -442,7 +444,7 @@ In the desktop app, {View > Interface size} makes everything larger or smaller. 
 ![settings](Settings, page Protection.){w=140}
 
 ### How settings are saved
-Changes on most pages wait until you press **Save**. **Undo** takes them back, **Cancel** closes without them. The page **Display** works at once. A gray row says why when you point at it, mostly because no unit is connected.
+Changes on most pages wait until you press **Save**. **Undo** takes them back, **Cancel** closes without them. The page **Display** works at once. A grey row says why when you point at it, mostly because no unit is connected.
 
 The unit keeps its settings when it is off. The output is always off after a start.
 
@@ -457,7 +459,7 @@ The unit keeps its settings when it is off. The output is always off after a sta
 | **Turn off after** | 1 ms to 10 s | For **Turn off**. Starts at 100 ms |
 | **Remote sense** | On, Off | Holds the voltage at the sense wires. Without them it does nothing |
 | **Output at power-up** | Always off | Cannot be changed |
-| **Output relay** | Auto, Closed, Open | **Auto** follows the output |
+| **Output relay** | Auto, Closed, Open | **Auto** follows the output. **Closed** needs the output on, and goes back to **Auto** when it goes off |
 | **Charge first** | On, Off | Connects once the unit's own capacitor is charged |
 | **Discharge relay** | Closed, Open | A load across the output. Only with the output off |
 | **Auto discharge** | On, Off | Discharges at every switch-off |
@@ -481,7 +483,7 @@ The unit keeps its settings when it is off. The output is always off after a sta
 | Setting | Values | Does |
 |---|---|---|
 | **Range** | Auto, Low, Mid, High | Which range measures |
-| **LOW up to** | 200 to 450 µA | Where Low ends |
+| **LOW up to** | 200 to 450 µA | Where Low ends. Starts at 400 µA |
 | **MID up to** | 20 to 50 mA | Where Mid ends. Starts at 20 mA |
 | **Switch time** | | The longest range change since the start |
 | **Readings** | 100, 10, 5 or 1 a second | How often the big figures change |

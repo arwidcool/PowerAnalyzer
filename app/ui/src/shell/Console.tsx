@@ -85,7 +85,7 @@ export function Console() {
             if (e.key === 'ArrowUp' && at.current > 0) setTxt(hist.current[--at.current]);
             if (e.key === 'ArrowDown') { at.current = Math.min(hist.current.length, at.current + 1); setTxt(hist.current[at.current] ?? ''); }
           }} />
-        <span style="margin-left:auto;color:var(--muted);font-family:var(--font-sans)">{text || why('DIGBUS') ? 'Up for history' : 'Type help for short forms. Up for history'}</span>
+        <span style="margin-left:auto;color:var(--muted);font-family:var(--font-sans)">{text || why('DIGBUS') ? 'Up for history.' : 'Type help for short forms. Up for history.'}</span>
         <button class="dtool" disabled={!sent.length} title={sent.length ? 'The SCPI lines sent, as a script' : 'Send a SCPI line first.'} onClick={python}>Copy as Python</button>
         <button class="dtool" onClick={() => (conLines.value = [])}>Clear</button>
       </div>

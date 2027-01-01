@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ClockLink, clockDigits, clockFull, clockText, clockTicks, firstWall, startedOf } from '../src/state/clocktext.ts';
+import { ClockLink, clockDigits, clockFull, clockText, clockTicks, firstWall, startedOf, when } from '../src/state/clocktext.ts';
 
 // Local times, so the tests hold in any time zone.
 const at = (h, m, s, ms = 0) => +new Date(2026, 11, 23, h, m, s, ms);
@@ -68,4 +68,9 @@ test('first sample of a file', () => {
   assert.ok(Number.isNaN(firstWall({ ...h, from: { name: 'trig-1', t0: 2, t1: 3 } }, 'x-crop')));
   assert.ok(Number.isNaN(firstWall({ ...h, started: undefined }, 'a')) && Number.isNaN(firstWall(null, 'a')));
   assert.equal(startedOf({ ...h, firstAt: 'z' }), 'z'); assert.equal(startedOf(h), h.started);
+});
+test('date and time are written one way', () => {
+  assert.equal(when(at(9, 5, 7, 900)), '2026-12-23 09:05:07');
+  assert.equal(when(new Date(at(23, 59, 59)).toISOString()), '2026-12-23 23:59:59');
+  assert.equal(when(undefined), '-'); assert.equal(when('no date'), '-');
 });

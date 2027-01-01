@@ -51,3 +51,8 @@ test('samples read ahead never stand in for a picked rate, not for a moment', ()
 test('gone samples are asked for once', () => {
   const s = new ZoomStore(), q = s.want(deep, 0, 100); s.answer(q, 1, 'gone', null, 0); assert.equal(s.want(deep, 1e6, 100), null); assert.ok(s.isGone(deep));
 });
+test('a view that begins before the first sample is read once, not without end', () => {
+  const s = new ZoomStore(), v = { id: 1, t0: -500, t1: 22, n: 800, rate: 10_000, avg: 1, raw: false, step: Infinity }, q = s.want(v, 0, 22);
+  assert.ok(q); s.answer(q, 1, 'read', bins(q), 0);
+  assert.ok(s.pick(v).enough, 'its samples are there'); assert.equal(s.want(v, 1000, 22), null, 'the whole history was read again and again');
+});

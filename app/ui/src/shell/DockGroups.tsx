@@ -40,6 +40,8 @@ function inRow(list: string[], act: string, w: number[], room: number, more: boo
 
 /** The bottom tabs by what they are for (mockup 10). A section in the bottom is of the last group. */
 const KIND: [string, string[]][] = [['Analyze', ['Pulses', 'Histogram', 'Spectrum', 'Measure', 'Math', 'Marks']], ['Capture', ['Trigger', 'Captures', 'Checks']], ['Logic', ['Logic']], ['Log', ['Log', 'Faults', 'Activity', 'Hardware', 'Console']], ['Sections', []]];
+/** Where the name on screen is not the name the guide looks up. */
+const KIND_LABEL: Record<string, string> = { Analyze: 'Analyse' };
 const kindOf = (t: string) => KIND.find(k => k[1].includes(t))?.[0] ?? 'Sections';
 /** The tab last in front, by panel and group. */
 const last = new Map<string, string>();
@@ -81,7 +83,7 @@ function Group({ g, list: full, act, render, right, extra, guide }: View) {
   return (
     <div class="dgroup" data-zone={`g${g}`}>
       <div class={`dockhead ${grouped ? 'grouped' : ''}`} role="tablist" onPointerUpCapture={e => { if (guide && (e.target as HTMLElement).closest('.dtab, .dkinds button') && !(e.target as HTMLElement).closest('.gtab')) guideFront.value = false; }}>
-        {grouped && <div class="dkinds">{kinds.map(k => <button key={k} data-kind={k} aria-pressed={k === kind} class={k === kind ? 'on' : ''} onClick={() => k !== kind && toKind(k)}>{of(k).length === 1 && A.tabName(of(k)[0]) !== k ? A.tabName(of(k)[0]) : k}{k === 'Log' && faults ? <span class="pillc">{faults}</span> : null}</button>)}</div>}
+        {grouped && <div class="dkinds">{kinds.map(k => <button key={k} data-kind={k} aria-pressed={k === kind} class={k === kind ? 'on' : ''} onClick={() => k !== kind && toKind(k)}>{of(k).length === 1 && A.tabName(of(k)[0]) !== k ? A.tabName(of(k)[0]) : KIND_LABEL[k] ?? k}{k === 'Log' && faults ? <span class="pillc">{faults}</span> : null}</button>)}</div>}
         <div class={`dstrip ${grouped && list.length === 1 ? 'one' : ''}`} ref={strip}>
           {here.map((t, i) => (
             <span key={t} class="tabwrap">

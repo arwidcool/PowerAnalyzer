@@ -72,14 +72,18 @@ export const rawTap = signal<((b: Uint8Array) => void) | null>(null);
 export function recordBytes(b: Uint8Array, inFile?: boolean | 'fail') {
   rawTap.peek()?.(b);
   if (!cap) return;
-  if (cap.out) { cap.push(b); place(); return; }
+  if (cap.out) { cap.push(b); place(); full(); return; }
   if (inFile === 'fail') { recError.value = 'Disk write failed. Recording stopped.'; stopRecording(); return; }
   if (inFile === undefined) { if (!sink) return; sink.write(b); } else if (!inFile) return;
   cap.push(b);
   place();
   size += b.length;
   tell();
+  full();
 }
+/** Seconds of samples a timed recording holds at its end, 0 until stopped. The clock of the page alone gave up to 15 ms less. */
+let want = 0;
+function full() { if (want && cap && cap.t1 - cap.t0 >= want) { want = 0; void stopRecording(); } }
 /** When the first sample came, in the live stream's time. */
 function place() {
   if (!cap) return;
@@ -150,7 +154,7 @@ async function open(manual: boolean, powerOn: boolean) {
     if (rate) {
       cap = new Capture(name, new (await loadEngine()).Processor(rate, Avg.Mean, 10, Avg.Off), rate);
       rowsOut = rowSink(cap);
-    } else cap = await newCapture(name, expect);
+    } else { cap = await newCapture(name, expect); cap.folds = true; }
     cap.start(header);
     if (desktop) {
       rec.value = { name, started: Date.now(), bytes: 0, where: '', rate };
@@ -175,7 +179,10 @@ async function open(manual: boolean, powerOn: boolean) {
     recError.value = `Recording not started: ${(e as Error).message}`;
     return;
   }
-  if (recMode.value === 'timed' && !manual) stopTimer = setTimeout(stopRecording, Math.min(recLength.value, recMax(rate)) * 1000);
+  if (recMode.value !== 'timed' || manual) return;
+  want = Math.min(recLength.value, recMax(rate));
+  // Without samples the clock ends it.
+  stopTimer = setTimeout(stopRecording, (want * 1.001 + 2) * 1000);
 }
 
 /** One end at a time: a second Stop waits for the first. It went on at once, and the first then hid the recording started after it. */
@@ -183,7 +190,7 @@ let closing: Promise<void> | null = null;
 export const stopRecording = () => (closing ??= close().finally(() => { closing = null; }));
 async function close() {
   if (opening) await opened(); // else at once: another unit ends it (stream.ts start), and right behind this call the clock and the marks are those of the new one
-  clearTimeout(stopTimer);
+  clearTimeout(stopTimer); want = 0;
   const s = sink, c = cap;
   if (s && c?.out) { c.end(); rowsOut(); } // the last rows go out before the file is closed
   sink = null; cap = null;

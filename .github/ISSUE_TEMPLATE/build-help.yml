@@ -1,0 +1,38 @@
+name: Build help
+description: Ordering, soldering, programming or the first start.
+labels: [help wanted]
+body:
+  - type: dropdown
+    id: step
+    attributes:
+      label: Step of the build guide
+      options:
+        - 1. Order the boards
+        - 2. Fit the changed values
+        - 3. Link the power tabs
+        - 4. First power-up, main board alone
+        - 5. Program the boards
+        - 6. Prepare the memory card
+        - 7. First start
+        - 8. Calibrate
+        - 9. Put it in its case
+    validations: { required: true }
+  - type: textarea
+    id: what
+    attributes:
+      label: What you see
+      description: Measured voltages by net name, supply voltage and current, messages.
+    validations: { required: true }
+  - type: textarea
+    id: changes
+    attributes:
+      label: Parts
+      description: Any part that differs from the parts list.
+  - type: textarea
+    id: pictures
+    attributes:
+      label: Pictures
+      description: Sharp pictures of both sides of the board. Drag them here.
+  - type: markdown
+    attributes:
+      value: "**Mains voltage is dangerous.** Unplug the unit before you open it. Only a person qualified for mains wiring works on the AC to DC module."

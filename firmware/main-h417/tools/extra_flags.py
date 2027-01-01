@@ -61,7 +61,7 @@ def build(small, text, switch):
 
 
 near = hashlib.sha1(b"".join(open(os.path.join(env.subst("$PROJECT_DIR"), n), "rb").read()
-                            for n in ("tools/near_calls.py", "tools/near_calls.txt", "tools/fmt_pack.py", "src/system/FmtPairs.h"))).hexdigest()[:8]   # in the command: a change compiles all
+                            for n in ("tools/near_calls.py", "tools/near_calls.txt", "tools/fmt_pack.py", "tools/outline.py", "tools/outline.txt", "src/system/FmtPairs.h"))).hexdigest()[:8]   # in the command: a change compiles all
 for core in SMALL:
     if env.subst("$PIOENV").startswith(core):
         # Calls from flash code to RAM go over one jump per function: 4 B a call instead of 8 (tools/near_calls.py)

@@ -18,17 +18,17 @@ export const fineEnough = (v: View) => v.step <= own(v) || v.step * 3 <= col(v);
 
 export class ZoomStore {
   private layers: Layer[] = [];
-  private asked = ''; private ahead = ''; private fails = 0; private again = 0;
+  private asked = ''; private ahead = ''; private got = ''; private fails = 0; private again = 0;
   /** The raw samples of this view are gone. */
   gone = '';
 
-  clear() { this.layers = []; this.asked = this.ahead = this.gone = ''; this.fails = 0; this.again = 0; }
+  clear() { this.layers = []; this.asked = this.ahead = this.got = this.gone = ''; this.fails = 0; this.again = 0; }
   private key(v: View) { return `${v.id}|${v.t0}|${v.t1}|${v.n}|${v.rate}|${v.avg}`; }
 
   /** The layer to draw, null for the points there are. `enough`: nothing finer is needed. */
   pick(v: View): { layer: Layer | null; enough: boolean } {
     if (fineEnough(v)) return { layer: null, enough: true };
-    const c = this.layers.filter(l => l.id === v.id && l.t0 <= v.t0 && l.t1 >= v.t1), most = Math.max(own(v), col(v) / 1.5);
+    const c = this.layers.filter(l => l.id === v.id && l.t0 <= Math.max(0, v.t0) && l.t1 >= v.t1), most = Math.max(own(v), col(v) / 1.5);
     const good = c.filter(l => l.bins.per <= most && ((l.rate === v.rate && l.avg === v.avg) || (v.raw && l.raw)));
     if (good.length) return { layer: good.reduce((a, b) => (b.bins.per > a.bins.per ? b : a)), enough: true };
     const finer = c.filter(l => l.bins.per < v.step && (v.raw ? l.raw : l.rate === v.rate && l.avg === v.avg));
@@ -38,7 +38,7 @@ export class ZoomStore {
   /** What to read for the view, null while that is on its way. */
   want(v: View, now: number, end: number): Ask | null {
     const key = this.key(v);
-    if (key === this.asked || key === this.gone || now < this.again) return null;
+    if (key === this.asked || key === this.got || key === this.gone || now < this.again) return null;
     this.asked = key;
     const m = Math.min(MARGIN, (v.t1 - v.t0) / 2);
     return { key, t0: Math.max(0, v.t0 - m), t1: Math.max(v.t1, Math.min(end, v.t1 + m)), per: Math.max(own(v), Math.floor(col(v) / 3), 1), rate: v.rate, avg: v.avg, raw: v.raw };
@@ -62,7 +62,7 @@ export class ZoomStore {
     if (how === 'failed') { this.fails++; this.again = now + Math.min(500, 25 * 2 ** this.fails); }
     if (how === 'gone' && mine) this.gone = a.key;
     if (how !== 'read' || !bins) return;
-    this.fails = 0; this.again = 0;
+    this.fails = 0; this.again = 0; if (mine) this.got = a.key; // never read twice: nothing finer would come
     this.layers.push({ id, t0: a.t0, t1: a.t1, rate: a.rate, avg: a.avg, raw: a.raw, bins });
     let sum = 0;
     this.layers = this.layers.slice(-LAYERS).reverse().filter((l, i) => (sum += l.bins.n) <= BINS_MAX || i === 0).reverse();

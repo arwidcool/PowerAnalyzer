@@ -2,7 +2,7 @@
   "bsc": 1,
   "name": "Reverse polarity and surge at the 24 V input",
   "category": "PowerAnalyzer",
-  "description": "The input sees a surge to 40 V, then the supply comes back the wrong way round. The clamp diode takes the surge. With reverse polarity both MOSFETs stay off: the rail runs empty through the load and never goes negative. Try: make the surge higher in Vdc.",
+  "description": "The input sees a surge to 40 V, then the supply comes back the wrong way round. The clamp diode takes the surge, and the rail still rises to about 35 V for a moment. With reverse polarity both MOSFETs stay off: the rail runs empty through the load and never goes negative. Try: make the surge higher in Vdc.",
   "sim": {"dt":0.000002,"speed":0.01,"vRange":40,"simulate":{"method":"gear","stop":0.06,"maxStep":0.000002}},
   "parts": [
     {"id":"Vdc","type":"vpwl","pins":[[6,18],[6,22]],"p":{"points":[[0,24],[0.008,24],[0.0085,40],[0.0095,40],[0.0115,24],[0.018,24],[0.022,0],[0.032,0],[0.034,-24],[0.044,-24],[0.046,0],[0.05,0],[0.054,24],[0.06,24]],"r":0}},
@@ -58,7 +58,7 @@
   ],
   "graphics": [
     {"kind":"text","at":[2,2],"text":"Reverse polarity and surge at the 24 V input","size":2,"explain":true},
-    {"kind":"text","at":[2,5],"text":"First a surge to 40 V, then minus 24 V. In the simulation the rail stays safe in both cases.","size":1},
+    {"kind":"text","at":[2,5],"text":"First a surge to 40 V, then minus 24 V. The rail peaks at 35 V and never goes negative.","size":1},
     {"kind":"text","at":[4,9],"text":"24 V input","size":1.3,"color":"#FF6B00"},
     {"kind":"text","at":[34,8.5],"text":"Switch pair","size":1.3,"color":"#FF6B00"},
     {"kind":"text","at":[34,10.5],"text":"Off when the input is negative","size":0.9},

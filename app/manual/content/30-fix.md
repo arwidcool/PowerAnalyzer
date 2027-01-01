@@ -14,9 +14,9 @@
 ### The output does not go on
 | You see | Why | Do this |
 |---|---|---|
-| **Output on** is gray | A fault, or nothing connected | Hover over it. It says why |
+| **Output on** is grey | A fault, or nothing connected | Hover over it. It says why |
 | A red bar over the plot | A protection switched off | Read it, fix the cause, press **Clear fault** |
-| *"Output stays off"* | The unit is set above the limits of the device | **Use safe values**, or change the device |
+| *"Output stays off"* | The unit or its sequence is set above the limits of the device | **Use safe values**, or change the device |
 | *"Output relay is held open. Set it to Auto."* | The relay was set to **Open** | Press **Auto** in **Output** |
 | It goes on and off at once | A trip | <<faults>> |
 | The unit says the charger is weak | No 20 V at 3 A | Use another charger or the DC input |
@@ -25,29 +25,29 @@
 | You see | Why | Do this |
 |---|---|---|
 | Lower than set, **CC** lit | The device takes the whole limit | Raise the limit or find the short |
-| Lower than set, **CV** lit, at the device only | Drop in the leads | <<do-output#Correct for the drop in the leads>> |
-| Falls at high current and very low voltage | **LDO power limit** holds the heat in the output stage | Lower the current, or raise the voltage |
+| Low at the device only, **CV** lit | Drop in the leads | <<do-output#Correct for the drop in the leads>> |
+| Falls at very low voltage | **LDO power limit** holds the heat | Less current or more voltage |
 | Stays up after switching off | A capacitor in the device | **Discharge now** |
 
 ### The current looks wrong
 | You see | Why | Do this |
 |---|---|---|
-| Some nanoamperes with nothing connected | The zero moved | <<do-measure#Zero the current>> |
-| A slow drift after a change of voltage | The unit's capacitor settles | Wait. **Settling** shows the first 5 s |
-| A short spike where the voltage changes | What is left of the capacitor's current | Measure beside it |
+| Not 0 with nothing connected | The zero moved | <<do-measure#Zero the current>> |
+| Drift after a change of voltage | The unit's capacitor settles | Wait. **Settling** shows the first 5 s |
+| Spike at a change of voltage | What is left of the capacitor's current | Measure beside it |
 | Gaps in the trace | Something was not measured there | Point at the gap. It says what |
 | **Over range** | A fixed range is too small | **Auto** |
 | **Readings Uncorrected** | The calibration was not loaded | Restart the unit. If it stays, calibrate |
-| *"Disturbed. Restart the unit."* | The unit's own supply is not steady, and the Low range reads wrong | Switch it off with POWER, wait 30 s, switch on |
+| *"Disturbed. Restart the unit."* | An inner supply is not steady | Off with POWER, wait 30 s, on |
 
 ### The plot is hard to read
 | You see | Why | Do this |
 |---|---|---|
 | A flat line with needles | Small and large currents together | **Log I** |
-| Peaks cut off with a number on top | **Labels** or **Windows** is chosen for peaks | <<plot#Peaks above the scale>> |
+| Peaks cut, with a number | **Labels** or **Windows** is chosen | <<plot#Peaks above the scale>> |
 | Nothing moves | Paused | [[Space]] |
-| The trace has steps when zoomed in | Those are the samples | This is the finest there is |
-| Slow drawing | A long window at the full rate | Lower **Rate** over the plot. Recordings keep every sample |
+| Steps when zoomed in | Those are the samples | This is the finest there is |
+| Slow drawing | A long window at the full rate | Lower **Rate** over the plot |
 
 ### Recording and files
 | You see | Why | Do this |
@@ -58,7 +58,7 @@
 | The app closed while recording | A crash or a power cut | At the next start, **Reopen your work?** offers what was saved |
 
 @@ faults | Every fault | Faults | lookup
-> A fault is something the unit noticed about itself or the output. A red bar over the plot shows a new one. **Faults** at the bottom lists them with their time.
+> A red bar over the plot shows a new fault. **Faults** at the bottom lists them all with their time.
 
 ### Clear a fault
 1. Read what it says and remove the cause.
@@ -67,7 +67,7 @@
   !! Fault still there | The cause is still there.
 3. Turn the output on again.
 
-**Show the moment** jumps to the place in the plot where it happened, as long as the samples are still held.
+**Show the moment** jumps to its place in the plot.
 
 ### Faults that switch the output off
 %gen faults-off
