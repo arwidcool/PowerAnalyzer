@@ -165,7 +165,7 @@ class Unit:
         """`seconds` of every sample, into memory or a new .pacap file. The output must be on."""
         seconds = float(seconds)
         if not 0 < seconds < 86400:
-            raise ValueError("Seconds: more than 0.")
+            raise ValueError("Seconds: more than 0, less than 86400.")
         self._no_fault("Recording refused, fault:")
         if not self.output:
             raise RecordingError("The output is off.")
