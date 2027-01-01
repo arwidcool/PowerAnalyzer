@@ -696,6 +696,21 @@ int main()
     run(30);
     check(g_k1 && OutputSeq::ua() == 100000u && g_isetUa == 100000u, "a current limit set meanwhile is the one in force");
 
+    /* ---- the same with OUT+ slow to empty: 8 of its 15 s, then the steps to K1 have their own 5 */
+    fresh();
+    OutputSeq::setUa(1000000u);
+    OutputSeq::setMv(5000u);
+    g_sweep = g_lmr = g_cos = true;
+    g_user = g_dac = 52000u;
+    g_left = 400u;
+    OutputSeq::on();
+    run(8000);
+    check(!g_k1 && OutputSeq::state() == OutputSeq::St::Down, "OUT+ holds 0.4 V for 8 s after the zero sweep: the start waits");
+    g_left = 0u;
+    for (int k = 0; k < 500 && !g_k1; k++) run(1);
+    run(30);
+    check(g_k1 && OutputSeq::state() == OutputSeq::St::On, "... and comes on once it is down");
+
     /* ---- the wait for OUT+ may take 15 s: the steps after it have their own time */
     fresh();
     OutputSeq::setUa(1000000u);
