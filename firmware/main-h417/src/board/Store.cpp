@@ -187,7 +187,7 @@ PA_COLD static void landed()
         return;
     default: {
         uint32_t seq = 0u;
-        if (check(r, seq) != 0u || seq != s_newSeq || memcmp(s_buf + kHdr, r.data, r.len) != 0) {
+        if (check(r, seq) != 0u || seq != s_newSeq) {   /* not against r.data: it may have changed since */
             end(Fail);
             return;
         }

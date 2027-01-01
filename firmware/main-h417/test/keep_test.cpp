@@ -116,6 +116,18 @@ int main()
     settle();
     CHECK(Settings::startZero() && Settings::get().outAtPowerUp == 1u, "the byte is what it was");
 
+    // a console 'set' while a save is under way: that save is good, and it holds what was set before it
+    CHECK(Settings::setHide(10u), "saves");
+    Store::task();
+    set("limlow", "34");
+    settle();
+    CHECK(!Settings::failed(), "set while saving: %s", Settings::state());
+    Settings::cmd(2, av);
+    settle();
+    CHECK(same(10u), "the save is the one asked for");
+    CHECK(Settings::setHide(9u), "back");
+    settle();
+
     // one read of a copy without an answer at the start: the other copy is used, and what is set then is kept
     for (const uint16_t at : kCopy) {
         for (uint8_t hide = 10u; hide < 12u; hide++) {   /* each copy the newer one in turn */
