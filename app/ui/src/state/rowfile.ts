@@ -9,7 +9,8 @@
 //   66 i8   highest current range. Without a value and a gap: -1 not measured, -2 skipped
 //   67 u8   what the gap is: 1 only the current has no value, 2 not measured, 3 skipped, 0 anything lost
 //   68 f64  what the short pauses of the unit count for charge, 76 f64 for energy: A and W times samples (engine/types.ts)
-//   84 u16  the gaps and 86 u16 the lost samples of a long hole: times 65,536 on top of 58 and 60. 0 before 2027
+//   84 u16  the gaps and 86 u16 the lost samples of a long hole: times 65,536 on top of 58 and 60. 0 before 2027. All bits set: a
+//           hole of 3 h and longer, its length is the time since the block before
 // Mean times samples is the exact sum. Samples without a value in no gap are the short pauses, time that counts, so charge and energy are those of the raw samples. Read by crates/pa-test too.
 // Pure, tests/rowfile.test.mjs.
 import { ROW } from '../engine/row.ts';
@@ -21,7 +22,7 @@ export const ROW_FILE = 88;
 /** What the header says about the blocks. Known once the recording has stopped: the engine's counters, and over every
  *  raw sample the spread of the current and the RMS of voltage and power. */
 export interface RowsHead { what: string; every: number; rate: number; counters?: number[]; rms?: [number, number, number]; corrected?: boolean }
-const SPS = 400_000;
+const SPS = 400_000, FULL = 2 ** 32 - 1;
 /** Byte 67 of a block. */
 const KINDS = [LOST, NO_CURRENT, NOT_MEASURED, SKIPPED];
 /** Rates of a recording, per second. 0: every sample. */
@@ -38,9 +39,10 @@ export function encodeRows(r: Float64Array, k: number): Uint8Array<ArrayBuffer> 
     const o = i * ROW, p = i * ROW_FILE;
     v.setFloat64(p, r[o], true); v.setFloat64(p + 8, r[o + 1], true); v.setFloat64(p + 16, r[o + 4], true); v.setFloat64(p + 24, r[o + 9], true);
     [2, 3, 5, 6, 10, 11].forEach((c, j) => v.setFloat32(p + 32 + 4 * j, r[o + c], true));
-    [r[o + 12], Math.trunc(Math.abs(r[o + 7])), r[o + 13], r[o + 14], r[o + 15]].forEach((x, j) => v.setUint16(p + 56 + 2 * j, x, true));
+    const gaps = Math.min(Math.trunc(Math.abs(r[o + 7])), FULL), lost = Math.min(r[o + 13], FULL);
+    [r[o + 12], gaps, lost, r[o + 14], r[o + 15]].forEach((x, j) => v.setUint16(p + 56 + 2 * j, x, true));
     v.setFloat64(p + 68, r[o + 16], true); v.setFloat64(p + 76, r[o + 17], true);
-    v.setUint16(p + 84, Math.abs(r[o + 7]) / 65536, true); v.setUint16(p + 86, r[o + 13] / 65536, true);
+    v.setUint16(p + 84, gaps / 65536, true); v.setUint16(p + 86, lost / 65536, true);
     v.setInt8(p + 66, r[o + 8]); v.setUint8(p + 67, r[o + 7] ? KINDS.indexOf(rowKind(r[o + 7], r[o + 12], r[o + 8])) : 0);
   }
   return b;
@@ -83,9 +85,12 @@ export class RowReader {
   }
   end() { this.close(); this.give(); }
 
+  /** Time of the block before. */ private was = 0;
   private block(d: DataView, p: number) {
-    const t = d.getFloat64(p, true), n = d.getUint16(p + 56, true), g = d.getUint16(p + 58, true) + d.getUint16(p + 84, true) * 65536, kind = KINDS[d.getUint8(p + 67)] ?? LOST, only = g > 0 && kind === NO_CURRENT, rg = d.getInt8(p + 66);
+    const t = d.getFloat64(p, true), n = d.getUint16(p + 56, true), full = d.getUint16(p + 60, true) + d.getUint16(p + 86, true) * 65536 === FULL;
+    const more = full ? Math.max(0, t - this.was - this.every - FULL) : 0, g = d.getUint16(p + 58, true) + d.getUint16(p + 84, true) * 65536 + more, kind = KINDS[d.getUint8(p + 67)] ?? LOST, only = g > 0 && kind === NO_CURRENT, rg = d.getInt8(p + 66);
     if (this.n++ === 0) this.t0 = t;
+    this.was = t;
     const key = Math.floor((t - this.t0) / (this.every * this.join) + 1e-9), r = this.buf;
     if (key !== this.key) {
       this.close();
@@ -99,7 +104,7 @@ export class RowReader {
     if (g) { this.g += g; if (!only) { this.only = false; this.kind = worse(this.kind, kind); } }
     else if (!n) this.quiet = worse(this.quiet, rg === -2 ? SKIPPED : NOT_MEASURED);
     s.gaps += g;
-    ([[13, 60, 'lost'], [14, 62, 'skip'], [15, 64, 'unmeas']] as const).forEach(([c, at, k]) => { const x = d.getUint16(p + at, true) + (k === 'lost' ? d.getUint16(p + 86, true) * 65536 : 0); r[o + c] += x; s[k] += x; });
+    ([[13, 60, 'lost'], [14, 62, 'skip'], [15, 64, 'unmeas']] as const).forEach(([c, at, k]) => { const x = d.getUint16(p + at, true) + (k === 'lost' ? d.getUint16(p + 86, true) * 65536 + more : 0); r[o + c] += x; s[k] += x; });
     const fa = d.getFloat64(p + 68, true), fp = d.getFloat64(p + 76, true);
     this.fa.add(fa); this.fp.add(fp); s.fa.add(fa); s.fp.add(fp);
     if (n > 0 || only) {

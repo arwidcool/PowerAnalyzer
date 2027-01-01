@@ -8,6 +8,7 @@ import { unit, faultList, ext, why, losses } from '@/state/unit';
 import { link, start, SPS, counters } from '@/state/stream';
 import { tabs, activeTab, MAGIC } from '@/state/capture';
 import { csvTime, zeroOf } from '@/state/clock';
+import { lostAt } from '@/state/pyramid';
 import { headerNow, marksOf } from '@/state/marks';
 import { captureKind, NO_CURRENT } from '@/state/gapkind';
 import { cutOff, readOff } from '@/state/outlog';
@@ -293,8 +294,7 @@ function Export() {
   const cur = reviewCursors.value.id === tab.id ? reviewCursors.value.c : [null, null];
   const ab = cur[0] !== null && cur[1] !== null;
   const span: [number, number] = rng === 'whole' ? [cap.t0, cap.t1] : rng === 'shown' ? tab.view : [Math.min(cur[0]!, cur[1]!), Math.max(cur[0]!, cur[1]!)];
-  // Counters: 4 lost on the network, 8 skipped by the unit. 9 not measured: nothing lost.
-  const lost = cap.counters[4], skip = cap.counters[8], file = cap.source ?? cap.rowFile;
+  const { lost, skipped: skip } = cap.missing, file = cap.source ?? cap.rowFile;
   const everySample = cap.rate >= SPS || !!cap.source, plain = !fixed && !!cap.source;
   const blockMs = num(blk), blockS = Math.max(1 / cap.rate, blockMs / 1000);
   const rows = cap.source ? Math.max(0, Math.round((span[1] - span[0]) * SPS)) : cap.find(span[1] + 1e-12) - cap.find(span[0]);
@@ -363,7 +363,7 @@ function Export() {
         const block = async (c: typeof cap, i: number) => {
           const b = blockAt(c.t[i], span[0], per);
           if (b !== b0) { flush(); b0 = b; tb = span[0] + b * per; if (lines) ln = lines.at(b) ?? await lines.read(b); }
-          gap += Math.trunc(c.gapN[i]); nl += c.lostN[i]; ns += c.skipN[i]; nu += c.unmeasN[i];
+          gap += Math.trunc(c.gapN[i]); nl += lostAt(c, i); ns += c.skipN[i]; nu += c.unmeasN[i];
           const nw = c.cnt[i]; if (!(nw > 0)) return; // a block with a lost sample keeps its others
           k += nw; sa += c.a[i] * nw; sv += c.v[i] * nw; sp += c.p[i] * nw;
           amn = Math.min(amn, c.amin[i]); amx = Math.max(amx, c.amax[i]);

@@ -44,7 +44,7 @@ export function reportIn(tab: Tab, font = ''): RepIn {
   return {
     name: c.name, started: startedOf(h), unit: h?.unit ?? '', setV: h?.setV ?? null, limitA: h?.limitA ?? null,
     runS: c.n ? c.t1 - c.t0 + row : 0, rate: rateText(rate) + (c.means ? ', mean, min and max, no raw samples' : !c.source && c.rate < SPS && !h?.from?.rate ? ', min, max and mean rows' : ''),
-    readings: readingsText(c.uncorrected, loadOnly.value && c.source ? loadCap.value : null), note: c.note, from: h?.from?.name ?? null, totals: totalsOf(c.totals, c.counters),
+    readings: readingsText(c.uncorrected, loadOnly.value && c.source ? loadCap.value : null), note: c.note, from: h?.from?.name ?? null, totals: totalsOf(c.totals, c.missing),
     plot: { mn: g.amps.mn, mx: g.amps.mx, gaps: g.gaps, log: logI.value, marks: marksOf(tab.id).map(m => Math.min(1, Math.max(0, (m.t - c.t0) / Math.max(row, c.t1 - c.t0)))) },
     marks: marksOf(tab.id).map(m => ({ time: clockOn.value && !clockWhy(tab.id) ? clockText(wallOf(tab.id, m.t)) : runText(Math.max(0, m.t - c.t0)), text: m.text })),
     checks: outcomes(a).map(({ c: k, o }) => ({ name: `${checkName(k)} ${kindOf(k.kind).max ? 'under' : 'over'} ${valueText(k.kind, k.limit).replace(/(\.\d*?)0+ /, '$1 ').replace('. ', ' ')}`, value: valueText(k.kind, o.value), result: o.result, why: o.why })),

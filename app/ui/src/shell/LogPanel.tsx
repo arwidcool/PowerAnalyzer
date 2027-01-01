@@ -10,6 +10,7 @@ import { faultLog } from '@/state/unit';
 import { tabs, type Tab } from '@/state/capture';
 import { logMark, logKinds, logFilter, mainSel, type LogKind } from '@/state/sel';
 import { timeText } from '@/state/clock';
+import { lostAt } from '@/state/pyramid';
 import { marks, marksOf } from '@/state/marks';
 import { busLive, useBusRec } from '@/state/buslog';
 import { busOwn } from '@/state/busown';
@@ -25,7 +26,7 @@ const MAX = 5000;
 
 /** Last row of the run of lost ones that starts at i, and the points lost in it. */
 const lostEnd = (c: Tab['cap'], i: number) => { while (i + 1 < c.n && captureKind(c, i + 1) === LOST) i++; return i; };
-const lostPoints = (c: Tab['cap'], i: number, end: number) => { let s = 0; for (; i <= end; i++) s += c.lostN[i]; return s; };
+const lostPoints = (c: Tab['cap'], i: number, end: number) => { let s = 0; for (; i <= end; i++) s += lostAt(c, i); return s; };
 
 /** Lines of a recording: range changes and gaps from its rows, and its trigger point. */
 export function captureLines(tab: Tab): LogLine[] {

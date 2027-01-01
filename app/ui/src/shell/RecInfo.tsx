@@ -31,7 +31,7 @@ export function RecInfo() {
   const [, bump] = useState(0);
   if (!tab) return null;
   const c = tab.cap, h = c.header;
-  const lost = c.counters[4], skip = c.counters[8];
+  const { lost, skipped: skip, unmeasured } = c.missing;
   const files = h?.parts ?? 1, size = (c.source ?? c.rowFile)?.size ?? null;
   const out = h && h.setV !== null && h.setV !== undefined ? `${eng(h.setV, 'V', 5)}${h.mode ? `, ${h.mode}` : ''}${h.limitA ? `, limit ${eng(h.limitA, 'A', 3)}` : ''}` : '-';
   const rows: [string, string, string?][] = [
@@ -41,7 +41,7 @@ export function RecInfo() {
     ['Samples', samplesOf(c)],
     ['Lost', count(lost), lost ? 'err' : 'ok'],
     ['Skipped', count(skip), skip ? 'warn' : 'ok'],
-    ['Not measured', count(c.counters[9])],
+    ['Not measured', count(unmeasured)],
     ['Parts', size === null ? '-' : `${files} file${files === 1 ? '' : 's'}, ${mb(size)}`],
     ['Unit', h?.unit || '-'],
     ['Firmware', h?.firmware ?? '-'],
