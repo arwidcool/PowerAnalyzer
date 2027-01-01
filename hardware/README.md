@@ -113,7 +113,7 @@ Screws and inserts are listed with the [print files](case-full/README.md).
 | Cable | Where |
 |---|---|
 | 7 wires, 1.0 mm pitch plugs, pin 1 to pin 1, 150 mm | CN5 on the main board to CN1 on the front panel |
-| 20 way flat cable, 0.5 mm pitch, 120 mm, contacts on opposite sides | FPC1 on the main board to FPC2 on the front panel |
+| 20 way flat cable, 1.0 mm pitch, 120 mm, contacts on opposite sides | FPC1 on the main board to FPC2 on the front panel |
 | Two leads with 4.8 mm receptacles | [POWER switching](BUILD-GUIDE.md#3-link-the-power-tabs) |
 
 The keys are two silicone mats, cast in printed moulds, with a conductive contact under each key. [How to cast them](keypad-moulds/CASTING-GUIDE.md). Print the case in PETG or similar with walls of 2 mm or more.
