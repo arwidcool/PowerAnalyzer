@@ -104,8 +104,8 @@ PA_COLD void answered(uint32_t now)
     if (g_mailbox.disp.ack_seq != s_seq) {
         if (now - s_postAt > CFG_REQ_TIMEOUT_MS) {
             s_waiting = false;
-            if (s_shoot != Shoot::Idle) {
-                s_shoot = Shoot::Idle;
+            if (s_shoot == Shoot::Hold) {
+                s_shoot = Shoot::Release;   /* it may still take the hold: the display would stand still for good */
             }
             Debug::printf("  display: no answer from V3F\r\n");
         }
