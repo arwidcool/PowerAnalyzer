@@ -36,7 +36,7 @@ const long = h => h.replace(/[[\]]/g, m => `<i class="opt">${m}</i>`);
 const cmds = g => () => tbl(['Command', 'Values', 'Answer to a question', 'Does'], SCPI[g].map(([h, m, v, d]) => {
   const s = short(h), a = m.includes('?') ? ANSWER[s] : null;
   if (m.includes('?') && !a) throw new Error(`scpidoc.mjs has no answer for ${s}`);
-  return [`<code class="anchor" data-id="cmd-${s.replace(/[^A-Za-z0-9]/g, '').toLowerCase()}" data-ix="${s}">${s}</code>${m === '?' ? '<code>?</code>' : m === '!?' ? ' <span class="dim">and ?</span>' : ''}<span class="full">${long(h)}</span>`, inline(v), a ? `<code>${a[0]}</code>${a[1] ? `<span class="ans">${inline(a[1])}</span>` : ''}` : '', inline(d)];
+  return [`<code class="anchor" data-id="cmd-${s.replace(/[^A-Za-z0-9]/g, '').toLowerCase()}" data-ix="${s}">${s}</code>${m === '?' ? '<code>?</code>' : m === '!?' ? ' <span class="dim">and ?</span>' : ''}<span class="full">${long(h)}</span>`, inline(v), a ? `<code>${a[0].replace(/,/g, ',<wbr>')}</code>${a[1] ? `<span class="ans">${inline(a[1])}</span>` : ''}` : '', inline(d)];
 }), 'cmds');
 /** Every command on one line, in the order of the alphabet. */
 const all = () => tbl(['Command', 'Sets', 'Asks', 'Does'], Object.values(SCPI).flat().map(r => ({ s: short(r[0]), r })).sort((a, b) => a.s.localeCompare(b.s, 'en')).map(({ s, r }) => [`<a href="#cmd-${s.replace(/[^A-Za-z0-9]/g, '').toLowerCase()}"><code>${s}</code></a>`, r[1].includes('!') ? 'Yes' : '', r[1].includes('?') ? 'Yes' : '', inline(r[3])]), 'allc');
