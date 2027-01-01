@@ -1,6 +1,7 @@
 #include "board/Cal.h"
 #include "board/StreamCorr.h"
 
+#include <initializer_list>
 #include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
@@ -20,6 +21,7 @@
 #include "board/Setpoints.h"
 #include "board/OutputSeq.h"
 #include "board/SelfTest.h"
+#include "board/Sense.h"
 #include "board/Settings.h"
 #include "board/SourceEnable.h"
 #include "board/Store.h"
@@ -361,8 +363,11 @@ PA_COLD_DATA const Tab kTab[] = {{&s_vrec, &s_vt.n, &s_vtOn, "vt"}, {&s_arec, &s
 constexpr uint8_t kZf = 4u, kZa = 5u;
 uint8_t s_tab;   /* the one under way */
 
+bool s_unread;   /* a record gave no answer: what is in RAM for it is not what is stored. Nothing is saved over it */
+
 PA_COLD void onTab(Store::Rec &r)
 {
+    s_unread = s_unread || r.res == Store::Fail;
     const Tab &t   = kTab[s_tab];
     const bool bad = r.res == Store::Bad || r.res == Store::Fail;
     if (bad || (s_tab >= kZf && r.res == Store::Blank)) {   /* blank zero tables: none taken yet, the main table alone */
@@ -382,6 +387,7 @@ PA_COLD void onTab(Store::Rec &r)
 
 PA_COLD void onCal(Store::Rec &r)
 {
+    s_unread = r.res == Store::Fail;
     if (r.res == Store::Bad || r.res == Store::Fail) {
         setDefaults();
         Fault::raise(FAULT_CAL, r.res == Store::Bad ? 1u : 2u, faultRuntimeSeverity(FAULT_CAL));
@@ -408,9 +414,20 @@ struct Cap {
     void   (*done)(bool ok, int32_t uv);
 } s_cap;
 
+/* One single reading of the slow ADC: that is what its lines are for. Taken from its stream they came out 1 % high, and the self-test
+ * refused the output */
+PA_COLD void onSingle(bool ok, void *)
+{
+    s_cap.wait = false;
+    if (ok && s_cap.on) {
+        s_cap.sum += (uint32_t)Ads1115::rawUv((uint8_t)(s_cap.src - kSrcAds0));
+        s_cap.n++;
+    }
+}
+
 struct Pend {
     Kind    k;
-    uint8_t idx;
+    uint8_t idx, item;
     uint8_t got;       /* bit per point taken */
     int32_t x[2];
     int32_t y[2];
@@ -439,15 +456,11 @@ void adcCb(bool ok, uint8_t, uint16_t code, void *)
 PA_COLD void capStep()   /* while a calibration point or a zero is being taken */
 {
     if (s_cap.src >= kSrcAds0) {
-        if (Ads1115::streamMs() < CFG_ADS_SETTLE_MS) {
-            Ads1115::meanReset(Ads1115::Mean::Cal);
-        }
-        const bool done = Ads1115::streamCh() == s_cap.src - kSrcAds0 && Ads1115::meanN(Ads1115::Mean::Cal) >= CFG_CAL_ADS_N;
+        const bool done = s_cap.n >= CFG_CAL_ADS_N;
         if (done || msSince(s_cap.t0) > CFG_CAL_ADS_TIMEOUT_MS) {
-            s_cap.sum = (uint32_t)(Ads1115::meanOutUv(Ads1115::Mean::Cal) / 8);   /* at the pin */
-            s_cap.n   = 1u;
-            Ads1115::captureEnd();
             capFinish(done);
+        } else {
+            s_cap.wait = Ads1115::scan((uint8_t)(1u << (s_cap.src - kSrcAds0)), onSingle, nullptr);
         }
         return;
     }
@@ -477,9 +490,6 @@ bool capStart(uint8_t src, void (*done)(bool, int32_t))
     s_cap.src  = src;
     s_cap.done = done;
     s_cap.t0   = millis();
-    if (src >= kSrcAds0) {
-        Ads1115::captureStart((uint8_t)(src - kSrcAds0));
-    }
     return true;
 }
 
@@ -828,8 +838,10 @@ PA_COLD bool zlLines()
     return false;
 }
 
+bool s_failed, s_unsaved;   /* unsaved: a guided point since the last save or load */
 PA_COLD void saveFailed()
 {
+    s_failed = true;
     Debug::print("  save FAILED\r\n");
     Fault::raise(FAULT_CAL, 4u, faultRuntimeSeverity(FAULT_CAL));
 }
@@ -884,6 +896,7 @@ namespace {
 
 PA_COLD void onTabReload(Store::Rec &r)
 {
+    s_unread = s_unread || r.res == Store::Fail;
     const Tab &t = kTab[s_tab];
     if (r.res != Store::Ok && r.res != Store::Part) {
         *t.n = 0u;
@@ -897,8 +910,6 @@ PA_COLD void onTabReload(Store::Rec &r)
     s_again = false;
     Cal::guideOff();
 }
-
-bool s_unsaved;   /* a guided point since the last save or load */
 
 PA_COLD void onSave(Store::Rec &r)
 {
@@ -914,6 +925,7 @@ PA_COLD void onSave(Store::Rec &r)
 
 PA_COLD void onReload(Store::Rec &r)
 {
+    s_unread  = r.res == Store::Fail;
     s_unsaved = false;
     if (r.res != Store::Ok && r.res != Store::Part) {   /* blank too: nothing was ever saved, and the points given up stayed in use */
         setDefaults();
@@ -925,14 +937,9 @@ PA_COLD void onReload(Store::Rec &r)
 }
 
 /* ---- the points ---- */
-Lin *targetLin()
+PA_COLD int32_t outOfPin(int32_t pinUv)   /* LDO_VOLT's pin as OUT+ */
 {
-    switch (s_p.k) {
-    case Kind::Vset: return &s_d.vset;
-    case Kind::Ldo:  return &s_d.ldo;
-    case Kind::Ads:  return &s_d.ads[s_p.idx];
-    default:         return &s_d.cur[s_p.idx];
-    }
+    return pinUv < 0 ? 0 : (int32_t)Fix::mulDiv<1000000u, CFG_DIV_LDO_VOLT_PPM, CFG_VREF_UV>((uint32_t)pinUv);
 }
 
 PA_COLD void armPoint(int32_t x)
@@ -950,7 +957,9 @@ PA_COLD void onRaw(bool ok, int32_t uv)
     }
     char b[16];
     if (s_p.k == Kind::Cur) {
-        const int32_t v = rawCur(s_p.idx, (uint32_t)uv);
+        uint32_t mv = 0u;
+        (void)Ovp::outMv(mv, 500u);
+        const int32_t v = Cal::current((Cal::Rng)s_p.idx, rawCur(s_p.idx, (uint32_t)uv), mv);   /* as shown, its zero off */
         armPoint(v);
         Debug::printf("  raw %ld %s, now: cal dmm <mA>\r\n", (long)v, s_p.idx == 2u ? "uA" : "nA");
     } else {
@@ -1014,14 +1023,14 @@ PA_COLD const char *takeDmm(int32_t v, bool inUa = false)
     int32_t y = v;   /* DMM volts in uV; for currents the DMM mA as uA */
     int32_t x = s_p.cur;
     if (s_p.k == Kind::Ldo) {
-        y = (int32_t)Fix::mulDiv<CFG_DIV_LDO_VOLT_PPM, 1000000u, 20000000u>((uint32_t)v);
+        x = outOfPin(lin(s_d.ldo, x));
+        x += Cal::fastFixUv((uint32_t)x);
     } else if (s_p.k == Kind::Ads) {
         y = (int32_t)Fix::mulDiv<CFG_DIV_OUT_PPM, 1000000u, 20000000u>((uint32_t)v);
     } else if (s_p.k == Kind::Cur) {
         y = s_p.idx == 2u && !inUa ? v / 1000 : v;   /* mA with 6 decimals = nA; high range wants uA */
     } else if (s_p.k == Kind::Vset) {
-        x = v;       /* the fit is measured -> asked */
-        y = s_p.cur;
+        x = Setpoints::outUv(Setpoints::vsetCode());   /* what the table says of this code */
     }
     const uint8_t b = s_p.pt;
     s_p.x[b] = x;
@@ -1036,8 +1045,21 @@ PA_COLD const char *takeDmm(int32_t v, bool inUa = false)
         s_p.got = 0u;
         return "points too close or gain out of range";
     }
-    *targetLin() = l;
-    derive();
+    /* A correction of what is in force, never a line in its place: a new line for the set voltage or LDO_VOLT switched the table measured
+     * on the old one off, 15 mV off in the middle, and one through two currents took the board's own draw off twice */
+    if (s_p.k == Kind::Ads) {
+        s_d.ads[s_p.idx] = l;
+        derive();
+    } else if (s_p.k == Kind::Cur) {
+        int64_t xx = 0, xy = 0;
+        for (uint8_t i = 0u; i < 2u; i++) {
+            xx += (int64_t)s_p.x[i] * s_p.x[i];
+            xy += (int64_t)s_p.x[i] * (s_p.y[i] - s_p.x[i]);
+        }
+        Cal::gain(s_p.idx, CalMath::slopeQ24(xy, xx));
+    } else {
+        Cal::bend(s_p.k == Kind::Vset ? Cal::kDac : Cal::kFast, {l.o, l.dg, 0u, nullptr, nullptr});
+    }
     printLin("fit", l);
     s_p.got = 0u;
     s_p.k   = Kind::None;
@@ -1067,8 +1089,7 @@ PA_COLD void cmdStep(uint8_t argc, char **argv)
     }
     const char    *w = argv[2];
     const unsigned n = argc >= 4 ? (unsigned)strtoul(argv[3], nullptr, 0) : 0u;
-    Kind           k = Kind::None;
-    uint8_t        idx = 0u, src = 0u;
+    uint8_t        idx = 0u;
     if (strcmp(w, "zl") == 0 && argc >= 5) {
         for (uint8_t r = 0; r < 3u; r++) {
             if (strcmp(argv[3], kRng[r]) == 0) {
@@ -1086,56 +1107,12 @@ PA_COLD void cmdStep(uint8_t argc, char **argv)
         s_p.ready = false;
         return;
     }
-    if (strcmp(w, "iset") == 0 && n >= 1u && n <= 5u) {
-        s_moved = true;
-        k   = Kind::Iset;
-        idx = (uint8_t)(n - 1u);
-        Setpoints::isetSetUa(kIsetUa[idx], false);
-        s_p.k = k; s_p.idx = idx; s_p.ready = true;
-        Debug::printf("  ISET %lu uA asked, now: cal dmm <mA>\r\n", (unsigned long)kIsetUa[idx]);
-        return;
+    uint8_t i = 0u;
+    while (Cal::guideItem(i) != nullptr && strcmp(w, Cal::guideItem(i)) != 0) {
+        i++;
     }
-    if (n != 1u && n != 2u) {
-        Debug::print("  point 1 or 2\r\n");
-        return;
-    }
-    if (strcmp(w, "vset") == 0) {
-        k = Kind::Vset;
-    } else if (strcmp(w, "ldo") == 0) {
-        k = Kind::Ldo; src = kSrcLdo;
-    } else if (strcmp(w, "ads0") == 0 || strcmp(w, "ads1") == 0) {
-        k = Kind::Ads; idx = (uint8_t)(w[3] - '0'); src = (uint8_t)(kSrcAds0 + idx);
-    } else {
-        for (uint8_t r = 0; r < 3u; r++) {
-            if (strcmp(w, kRng[r]) == 0) {
-                k = Kind::Cur; idx = r; src = r;
-            }
-        }
-    }
-    if (k == Kind::None) {
-        Debug::print("  ?\r\n");
-        return;
-    }
-    if (s_p.k != k || s_p.idx != idx) {
-        s_p.got = 0u;   /* a new fit starts */
-    }
-    s_p.k  = k;
-    s_p.idx = idx;
-    s_p.pt = (uint8_t)(n - 1u);
-    s_p.ready = false;
-    if (k == Kind::Vset) {
-        const uint32_t asked = n == 1u ? 1000000u : 14000000u;   /* 1 V and 14 V through the plain law */
-        if (!atPoint()) {
-            s_userMv = OutputSeq::mv();
-        }
-        s_moved   = true;
-        s_pointMv = asked / 1000u;
-        Setpoints::vsetRaw(Setpoints::codeForMv(asked / 1000u, false));
-        armPoint((int32_t)asked);
-        Debug::printf("  VSET for %lu V asked, now: cal dmm <V>\r\n", (unsigned long)(asked / 1000000u));
-    } else if (!capStart(src, onRaw)) {
-        Debug::print("  busy\r\n");
-    }
+    const char *no = i < 8u && n >= 1u && n <= (i == 7u ? 5u : 2u) ? Cal::guidePoint(i, (uint8_t)n) : "no such point";
+    Debug::printf("  %s\r\n", no != nullptr ? no : "then: cal dmm <V or mA>");
 }
 
 PA_COLD void cmdSet(uint8_t argc, char **argv)
@@ -1448,7 +1425,7 @@ PA_COLD void cmdCal(uint8_t argc, char **argv)
         show();
         if (argc >= 3) showZl();
     } else if (strcmp(a, "save") == 0) {
-        if (!Store::save(s_rec, onSave)) Debug::print("  busy\r\n");
+        if (s_unread || !Store::save(s_rec, onSave)) Debug::print("  busy, or memory not read: cal load\r\n");
     } else if (strcmp(a, "load") == 0) {
         if (!Store::load(s_rec, onReload)) Debug::print("  busy\r\n");
     } else if (strcmp(a, "default") == 0) {
@@ -1505,6 +1482,182 @@ PA_COLD void cmdCal(uint8_t argc, char **argv)
 
 namespace Cal {
 
+PA_COLD void bend(Volts w, const CalMath::Corr &c, int32_t x0, int32_t e0)
+{
+    int16_t *const t  = w == kSlow ? s_at.uv : w == kFast ? s_lt.uv : s_vt.uv;
+    const uint16_t n  = w == kDac ? CFG_VTAB_N : CFG_ATAB_N;
+    const bool     on = w == kSlow ? s_atOn : w == kFast ? s_ltOn : s_vtOn;
+    int16_t        was[CFG_ATAB_N];
+    if (!on) {
+        memset(t, 0, n * sizeof(t[0]));
+    }
+    memcpy(was, t, sizeof(was));
+    /* All of it into the table. Too much for it, or none yet: its straight part into the line */
+    Lin f = on ? Lin{0, 0} : Lin{c.b, c.a};
+    for (uint8_t write = 0u; write < 2u; write++) {
+        const Lin back = CalMath::inverse(f);
+        for (uint16_t k = 0u; k < n; k++) {
+            const int32_t x = (int32_t)k << CFG_ATAB_SHIFT;
+            int32_t       l, v;   /* by the line alone, and with the table */
+            if (w == kDac) {
+                v = Setpoints::outUv((uint32_t)k << CFG_VTAB_SHIFT);
+                if (v == 0) {
+                    continue;   /* under the offset of the DAC */
+                }
+                l = v - t[k];
+            } else if (w == kSlow) {
+                l = lin({s_at.of.dg, s_at.of.o * 8}, x);
+                v = l + was[k];
+            } else {
+                l = lin(back, x);
+                l = l < 0 ? 0 : l;
+                v = l + CalMath::codeTab(was, n, CFG_ATAB_SHIFT, (uint32_t)l);
+            }
+            const int32_t d = v + CalMath::corrAt(c, v) - lin(f, l);
+            if (write != 0u) {
+                t[k] = (int16_t)(d > INT16_MAX ? INT16_MAX : d < -INT16_MAX ? -INT16_MAX : d);
+            } else if ((d > INT16_MAX || d < -INT16_MAX) && f.dg == 0 && f.o == 0) {
+                f = {c.b, c.a};
+                break;
+            }
+        }
+    }
+    if (x0 > 0 && x0 < (1 << (CFG_ATAB_SHIFT - 1u))) {
+        t[0] = (int16_t)(t[0] + e0 * 256 / (256 - (x0 >> (CFG_ATAB_SHIFT - 8u))));
+    }
+    const auto on2 = [&f](Lin l, int32_t o) { return Lin{l.dg + f.dg + (int32_t)(((int64_t)l.dg * f.dg) >> 24), l.o + o + (int32_t)(((int64_t)l.o * f.dg) >> 24)}; };
+    if (w == kSlow) {
+        s_at.of = on2(s_at.of, f.o / 8);
+        s_at.n  = n;
+    } else if (w == kFast) {
+        s_d.ldo = on2(s_d.ldo, (int32_t)((int64_t)f.o * (int32_t)CFG_DIV_LDO_VOLT_PPM / 1000000));
+        s_lt.of = s_d.ldo;
+        s_lt.n  = n;
+        if (f.dg != 0 || f.o != 0) {
+            for (uint16_t k = 1u; k < s_d.zlN; k++) {   /* the zero tables stand on this line's volts */
+                s_d.zlV[k] = (uint16_t)((lin(f, (int32_t)s_d.zlV[k] * 1000) + 500) / 1000);
+            }
+        }
+    } else {
+        s_d.vset = CalMath::inverse(on2(s_vinv, f.o));
+        s_vt.of  = s_d.vset;
+        s_vt.n   = n;
+    }
+    derive();
+    Sense::forget();   /* what both learned was against the old one */
+    ScpiBoard::tableNew();
+    s_unsaved = true;
+}
+
+static int32_t  s_fineE, s_fineUv;   /* the point before */
+static uint16_t s_fineK;             /* the next one of the DAC's table */
+PA_COLD void fine(int32_t fastUv, int32_t dacUv)
+{
+    const auto add = [](int16_t &t, int32_t e) { e += t; t = (int16_t)(e > INT16_MAX ? INT16_MAX : e < -INT16_MAX ? -INT16_MAX : e); };
+    const int32_t  v = Setpoints::outUv(Setpoints::vsetCode());
+    const uint32_t k = ((uint32_t)v + (1u << (CFG_ATAB_SHIFT - 1u))) >> CFG_ATAB_SHIFT;
+    if (k <= 1u) {
+        s_fineK  = 0u;
+        s_fineE  = dacUv;
+        s_fineUv = 0;
+        add(s_lt.uv[0], fastUv);
+    }
+    if (k < CFG_ATAB_N) {
+        add(s_lt.uv[k], fastUv);
+    }
+    for (; s_fineK < CFG_VTAB_N; s_fineK++) {
+        const int32_t at = Setpoints::outUv((uint32_t)s_fineK << CFG_VTAB_SHIFT);
+        if (at > v) {
+            break;
+        }
+        add(s_vt.uv[s_fineK], at <= s_fineUv ? s_fineE : s_fineE + CalMath::lerpRound(dacUv - s_fineE, (uint32_t)(at - s_fineUv), (uint32_t)(v - s_fineUv)));
+    }
+    s_fineE   = dacUv;
+    s_fineUv  = v;
+    s_unsaved = true;
+}
+
+PA_COLD void senseTie(const int32_t (&x)[2], const int32_t (&uv)[2])
+{
+    const int32_t a = tapUv(0u, x[0]), b = tapUv(0u, x[1]);
+    Lin           f;
+    if (!CalMath::fit(a, uv[0], b, uv[1], f)) {
+        return;
+    }
+    Lin &l = s_d.ads[0];
+    l      = {l.dg + f.dg + (int32_t)(((int64_t)l.dg * f.dg) >> 24), l.o + f.o / 8 + (int32_t)(((int64_t)l.o * f.dg) >> 24)};
+    s_unsaved = true;
+}
+
+/* The live part of the zero stays: some uA at most, so nA of it, and the unit zeroes itself again */
+PA_COLD void gain(uint8_t r, int32_t dg)
+{
+    const Lin g = {dg, 0};
+    Lin      &l = s_d.cur[r];
+    for (uint16_t k = 0u; k < CFG_CAL_ZL_MAX; k++) {
+        int16_t &z = s_d.zl[r][k];
+        if (r == Low && s_zfOn && k < s_d.zlN) {
+            const int32_t na = z * CFG_CAL_ZL_UNIT_NA + s_zf.f[k];
+            s_zf.f[k]        = (int16_t)(s_zf.f[k] + lin(g, na) - na);
+        } else {
+            z = (int16_t)lin(g, z);
+        }
+    }
+    l = {l.dg + dg + (int32_t)(((int64_t)l.dg * dg) >> 24), lin(g, l.o)};
+    derive();
+    s_unsaved = true;
+}
+PA_COLD void limits(const int32_t (&ua)[5], uint8_t got, bool rest)
+{
+    int32_t to = 0, was = 1;   /* of the nearest measured one under it; under the first: of the first */
+    for (uint8_t k = 5u; k-- != 0u;) {
+        if ((got >> k & 1u) != 0u) {
+            to  = ua[k];
+            was = (int32_t)kIsetUa[k] + s_d.iset[k];
+        }
+    }
+    for (uint8_t k = 0u; k < 5u; k++) {
+        const int32_t own = (int32_t)kIsetUa[k] + s_d.iset[k];
+        const bool    me  = (got >> k & 1u) != 0u;
+        if (me) {
+            to  = ua[k];
+            was = own;
+        }
+        if (me || rest) {
+            s_d.iset[k] = (int32_t)((int64_t)own * to / was) - (int32_t)kIsetUa[k];
+        }
+    }
+    derive();
+    s_unsaved = true;
+}
+
+PA_COLD static Store::Rec *imageRec(uint8_t i) { return i == 0u ? &s_rec : i <= kZa + 1u ? kTab[i - 1u].rec : nullptr; }
+PA_COLD uint8_t *image(uint32_t at)
+{
+    for (uint8_t i = 0u; Store::Rec *const r = imageRec(i); i++) {
+        if (at < r->len) {
+            return r->data + at;
+        }
+        at -= r->len;
+    }
+    return nullptr;
+}
+PA_COLD uint32_t imageCrc()
+{
+    uint32_t c = 0u;
+    for (uint8_t i = 0u; Store::Rec *const r = imageRec(i); i++) {
+        c = Store::crc32(r->data, r->len, c);
+    }
+    return c;
+}
+PA_COLD void imageIn()
+{
+    derive();
+    s_unsaved = true;
+}
+PA_COLD bool unsaved() { return s_unsaved; }
+PA_COLD bool saveFailed() { return s_failed; }
+
 static PA_COLD_DATA const char *const kGuide[] = {"vset", "ldo", "ads0", "ads1", "low", "mid", "high", "iset"};
 
 PA_COLD const char *guideItem(uint8_t i) { return i < sizeof(kGuide) / sizeof(kGuide[0]) ? kGuide[i] : nullptr; }
@@ -1523,12 +1676,31 @@ PA_COLD const char *guidePoint(uint8_t item, uint8_t n)
     if (item == 7u && OutputSeq::maxUa() < kIsetUa[n - 1u]) {
         return "over the current ceiling";
     }
-    char  a[8], b[2] = {(char)('0' + n), '\0'};
-    Fmt::format(a, sizeof(a), "%s", guideItem(item));
-    char *argv[4] = {a, a, a, b};
-    s_p.ready     = false;
-    cmdStep(4u, argv);
-    return s_cap.on || s_p.ready ? nullptr : "busy";
+    const Kind    k   = item == 0u ? Kind::Vset : item == 1u ? Kind::Ldo : item < 4u ? Kind::Ads : item < 7u ? Kind::Cur : Kind::Iset;
+    const uint8_t idx = item == 7u ? (uint8_t)(n - 1u) : item < 2u ? 0u : item < 4u ? (uint8_t)(item - 2u) : (uint8_t)(item - 4u);
+    s_p.got   = s_p.k != k || s_p.idx != idx ? 0u : s_p.got;   /* else a new fit starts */
+    s_p.k     = k;
+    s_p.idx   = idx;
+    s_p.item  = item;
+    s_p.pt    = (uint8_t)(n - 1u);
+    s_p.ready = true;
+    if (k == Kind::Iset) {
+        s_moved = true;
+        Setpoints::isetSetUa(kIsetUa[idx], false);
+    } else if (k == Kind::Vset) {
+        const uint32_t asked = n == 1u ? 1000u : 14000u;   /* 1 V and 14 V through the plain law */
+        if (!atPoint()) {
+            s_userMv = OutputSeq::mv();
+        }
+        s_moved   = true;
+        s_pointMv = asked;
+        Setpoints::vsetRaw(Setpoints::codeForMv(asked, false));
+        s_p.cur = (int32_t)asked * 1000;
+    } else {
+        s_p.ready = false;
+        (void)capStart(k == Kind::Cur ? idx : (uint8_t)(item + 2u), onRaw);   /* kSrcLdo, kSrcAds0, kSrcAds1 */
+    }
+    return nullptr;
 }
 
 PA_COLD const char *guideValue(uint32_t v)
@@ -1555,9 +1727,13 @@ PA_COLD const char *guideSave(uint32_t date)
     if (!s_unsaved) {
         return "nothing to save";
     }
+    if (s_unread) {
+        return "calibration memory not read: restart the unit";
+    }
     if (date != 0u) {
         s_d.date = date;
     }
+    s_failed = false;
     if (!Store::save(s_rec, onSave)) {
         return "busy";
     }
@@ -1570,23 +1746,15 @@ PA_COLD const char *guideAbort()
     if (s_cap.on || Store::busy() || !Store::load(s_rec, onReload)) {
         return "busy";
     }
-    s_again = true;   /* now, and again by the old tables */
+    s_failed = false;
+    s_again  = true;   /* now, and again by the old tables */
     guideOver();
     return nullptr;
 }
 
 PA_COLD void guide(Guide &g)
 {
-    uint8_t i = 0xFFu;
-    switch (s_p.k) {
-    case Kind::Vset: i = 0u; break;
-    case Kind::Ldo:  i = 1u; break;
-    case Kind::Ads:  i = (uint8_t)(2u + s_p.idx); break;
-    case Kind::Cur:  i = (uint8_t)(4u + s_p.idx); break;
-    case Kind::Iset: i = 7u; break;
-    default:         break;
-    }
-    const char *item = guideItem(i);
+    const char *item = s_p.k == Kind::None || s_p.k == Kind::Zl ? nullptr : guideItem(s_p.item);
     const bool  cap  = s_cap.on && item != nullptr;
     g.item    = item ? item : "none";
     g.state   = cap ? 1u : item == nullptr ? 0u : s_p.ready ? 2u : s_p.got ? 3u : 0u;
@@ -1603,7 +1771,7 @@ PA_COLD void guide(Guide &g)
     case Kind::Vset: g.micro = x; break;
     case Kind::Ldo:  g.micro = (int32_t)Fix::mulDiv<1000000u, CFG_DIV_LDO_VOLT_PPM, CFG_VREF_UV>((uint32_t)(x < 0 ? 0 : x)); break;
     case Kind::Ads:  g.micro = x * (int32_t)(1000000u / CFG_DIV_OUT_PPM); break;
-    case Kind::Cur:  g.micro = s_p.idx == 2u ? lin(s_d.cur[2], x) : lin(s_d.cur[s_p.idx], x) / 1000; break;
+    case Kind::Cur:  g.micro = s_p.idx == 2u ? x : x / 1000; break;
     case Kind::Iset: g.micro = (int32_t)kIsetUa[s_p.idx]; break;
     default:         break;
     }

@@ -32,6 +32,7 @@
 #include "shared_mailbox.hpp"
 #include "shared_ui.hpp"
 #include "system/Arduino_h417.h"
+#include "system/Fmt.h"
 #include "system/Debug.h"
 #include "system/Fault.h"
 
@@ -110,8 +111,7 @@ uint32_t s_recAt;
 
 PA_COLD void note(const char *s)
 {
-    strncpy(s_st.note, s, sizeof(s_st.note) - 1u);
-    s_st.note[sizeof(s_st.note) - 1u] = '\0';
+    Fmt::format(s_st.note, sizeof(s_st.note), "%s", s);
     if (s_st.note[0] >= 'a' && s_st.note[0] <= 'z') {   /* a reason of ScpiDev's as it is */
         s_st.note[0] = (char)(s_st.note[0] - 'a' + 'A');
     }
@@ -133,8 +133,10 @@ PA_COLD bool refused(const char *why)
         {"output off", "Output is off"},    {"output on", "Turn the output off first"}, {"lower the voltage", "Lower the voltage first"},
         {"lower the current", "Lower the current limit first"}, {"busy", "Busy, try again"},
     };
+    char b[80];
+    Fmt::format(b, sizeof(b), "%s", why);
     for (const auto &k : kSay) {
-        if (strstr(why, k.has) != nullptr) {
+        if (strstr(b, k.has) != nullptr) {
             note(k.say);
             return true;
         }
@@ -370,8 +372,8 @@ PA_COLD void stored(Store::Rec &r)
  * them would wear the EEPROM. */
 void follow()
 {
-    if (s_defaults) {
-        return;   /* after SYST:FACT the record holds the defaults */
+    if (s_defaults || CurCal::busy()) {
+        return;   /* after SYST:FACT the record holds the defaults. A calibration has settings of its own: a power cut in it kept "hold at the limit" */
     }
     Saved n     = s_sv;
     n.ovpMv     = (uint16_t)(ScpiDev::ovp() / 1000u);
@@ -391,7 +393,7 @@ void follow()
         keep(kLimRec);
     }
     const uint32_t mv = ScpiDev::volt() / 1000u, ua = ScpiDev::curr();
-    if (SourceMode::active() || CurCal::busy() || Cal::guiding() || s_swOn || s_swBack || mv == 0u || ua == 0u || (mv == s_sv.mv && ua == s_sv.ua)) {
+    if (SourceMode::active() || Cal::guiding() || s_swOn || s_swBack || mv == 0u || ua == 0u || (mv == s_sv.mv && ua == s_sv.ua)) {
         return;   /* a battery, a sequence, a sweep or a calibration moves them; 0: not set yet */
     }
     s_sv.mv = (uint16_t)mv;

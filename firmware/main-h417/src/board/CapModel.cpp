@@ -16,6 +16,7 @@
 #include "board/Setpoints.h"
 #include "board/Settings.h"
 #include "board/SourceEnable.h"
+#include "board/CalGuide.h"
 #include "board/CurCal.h"
 #include "board/ZeroAll.h"
 #include "board/OutputSeq.h"
@@ -465,6 +466,9 @@ void CapModel::task()
         const int32_t e = na - (Relay::k1Closed() ? capNow() : s_c.na);   /* closed: as shown, so it lands on 0 */
         ZeroAll::see(top, e);
         CurCal::see(top, e);
+        if (CalGuide::g_see) {
+            CalGuide::see(e, top == 2u ? (int32_t)(wide / 1000) : e / 1000);   /* e ends at 2.147 A */
+        }
         s_uzAcc += e;
         if (++s_uzAccN == (1u << CFG_UZ_BLOCK_SHIFT)) {
             s_uzBlk[s_uzI] = (int32_t)(s_uzAcc >> CFG_UZ_BLOCK_SHIFT);

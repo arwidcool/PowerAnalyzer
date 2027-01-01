@@ -14,6 +14,7 @@
 #include "net/WebStore.h"
 #include "pa_cold.h"
 #include "pt.h"
+#include "system/Fmt.h"
 
 namespace {
 
@@ -75,10 +76,9 @@ const WebStore::Port *P() { return WebStore::port(); }
 
 PA_COLD char *put(char *d, const char *s)
 {
-    while (*s) {
-        *d++ = *s++;
+    for (Fmt::Text t(s); (*d = *t) != '\0'; ++t) {
+        d++;
     }
-    *d = '\0';
     return d;
 }
 

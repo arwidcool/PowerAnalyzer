@@ -22,6 +22,7 @@
 class Sense {
 public:
     static void begin();                       /* the learned drift from before a reset */
+    static void forget();                      /* ... is of no use any more: another calibration */
     static void task();
     static bool on();                          /* remote sense asked for */
     static bool enable(bool on);               /* false = the ADS1115 is down */

@@ -7,6 +7,8 @@
 
 #include <stdint.h>
 
+#include "board_config.h"
+
 namespace CurCal {
 
 enum class St : uint8_t { Idle, Run, Done, Load, Stopped };   /* SENS:CURR:CAL:STAT? */
@@ -20,9 +22,12 @@ struct Now {
     int32_t  loadNa;     /* what flowed at the output */
 };
 
-const char *start();     /* nullptr = runs, else why not */
-void        stop();
-bool        busy();
+const char *start(bool keep = true);   /* nullptr = runs, else why not. keep: saved at its end */
+void        halt();      /* ends it */
+void        stop();      /* ... or the guided calibration */
+bool        runs();
+bool        busy();      /* this or the guided calibration has the output */
+extern int32_t g_room[2u * CFG_CAL_ZL_MAX];   /* its table: free while it does not run */
 bool        posts();     /* the relay is closed for it: the board's own voltage limit counts */
 void        now(Now &n);
 void        see(uint8_t r, int32_t na);   /* CapModel: a 1 ms reading, as shown without a zero */

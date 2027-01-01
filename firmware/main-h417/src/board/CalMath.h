@@ -62,6 +62,51 @@ inline Lin inverse(const Lin &l)
     return Lin{ginv - kOne, -(int32_t)(((int64_t)l.o * ginv + (1 << 23)) >> 24)};
 }
 
+/* What has to be added to a reading x: a straight line and, on top of it, r[] between the points x[], rising. Over the last one r holds, under the first it goes on. */
+struct Corr {
+    int32_t        a, b;   /* b in Q24 */
+    uint8_t        n;
+    const int32_t *x;
+    const int32_t *r;
+};
+
+PA_COLD_INL inline int32_t slopeQ24(int64_t xy, int64_t xx) { return (int32_t)(xy * 256 / ((xx >> 16) + 1)); }
+
+/* e[]: what was missing at x[]. In: errors, out: what the best line leaves. Under least it is the meter's last digit, not the unit */
+PA_COLD_INL inline Corr corrOf(const int32_t *x, int32_t *e, uint8_t n, int32_t least)
+{
+    int64_t sx = 0, se = 0, xx = 0, xy = 0;
+    for (uint8_t k = 0u; k < n; k++) {
+        sx += x[k];
+        se += e[k];
+    }
+    const int32_t mx = (int32_t)(sx / n), me = (int32_t)(se / n);
+    for (uint8_t k = 0u; k < n; k++) {
+        xx += (int64_t)(x[k] - mx) * (x[k] - mx);
+        xy += (int64_t)(x[k] - mx) * (e[k] - me);
+    }
+    Corr c = {0, slopeQ24(xy, xx), n, x, e};
+    c.a    = me - (int32_t)(((int64_t)mx * c.b) >> 24);
+    for (uint8_t k = 0u; k < n; k++) {
+        const int32_t d = e[k] - c.a - (int32_t)(((int64_t)x[k] * c.b) >> 24);
+        e[k]            = d <= least && d >= -least ? 0 : d;
+    }
+    return c;
+}
+
+PA_COLD_INL inline int32_t corrAt(const Corr &c, int32_t x)
+{
+    int32_t v = c.a + (int32_t)(((int64_t)x * c.b) >> 24);
+    if (c.n != 0u) {
+        uint8_t k = 1u;
+        while (k < c.n && c.x[k] < x) {
+            k++;
+        }
+        v += c.r[k - 1u] + (k < c.n ? (int32_t)((int64_t)(c.r[k] - c.r[k - 1u]) * (x - c.x[k - 1u]) / (c.x[k] - c.x[k - 1u])) : 0);
+    }
+    return v;
+}
+
 /* ISET: nominal[k] asked gave nominal[k] + dev[k] measured. seg[k] = slope minus 1.0 of asked per measured, k 0..3 */
 inline void isetSegments(const uint32_t *nominal, const int32_t *dev, int32_t *seg)
 {
@@ -104,6 +149,10 @@ inline int32_t zeroLoad(const uint16_t *axis, const int16_t *val, uint16_t n, ui
     return z0 + ((int32_t)val[i + 1u] - z0) * (int32_t)(mv - a0) / span;
 }
 
+/* LOW's zero in nA at OUT+ in uV: coarse table (val x unit) and fine table (nA, may be nullptr) as one line between the
+ * points, rounded. zeroLoad() cuts OUT+ to whole mV and the result to whole units: 16 nA steps and up to 10 nA per mV
+ * where the board's own draw is steep, so the zero jumped with the last mV [V] 26.199. No line across segment 'jump'
+ * (0xFFFF: none): its lower point holds, as before. */
 /* dz * d / span, rounded, for d <= span. The product needs 64 bits (4.5 uA across 0.5 V in uV); divided without the
  * divide instruction (SoftDiv.h), about 12 steps. */
 inline int32_t lerpRound(int32_t dz, uint32_t d, uint32_t span)
@@ -117,10 +166,6 @@ inline int32_t lerpRound(int32_t dz, uint32_t d, uint32_t span)
     return dz < 0 ? -q : q;
 }
 
-/* LOW's zero in nA at OUT+ in uV: coarse table (val x unit) and fine table (nA, may be nullptr) as one line between the
- * points, rounded. zeroLoad() cuts OUT+ to whole mV and the result to whole units: 16 nA steps and up to 10 nA per mV
- * where the board's own draw is steep, so the zero jumped with the last mV [V] 26.199. No line across segment 'jump'
- * (0xFFFF: none): its lower point holds, as before. */
 /* What the line between two points leaves: sag at the middle, skew leaning it to the lower (+) or upper (-) point.
  * 0 on both points. d of span along the segment. */
 inline int32_t archNa(int32_t sag, int32_t skew, uint32_t d, uint32_t span)

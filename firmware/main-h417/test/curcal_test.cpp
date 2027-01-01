@@ -34,6 +34,7 @@ namespace ZeroSweep { uint32_t count() { return 0u; } bool running() { return fa
 void ChargePump::lend(Range) {}
 void ChargePump::giveBack() {}
 uint32_t OutCurrent::ua(uint32_t &seq) { seq = 0u; return 0u; }
+namespace CalGuide { bool busy() { return false; } void abort() {} }
 namespace Debug { void print(const char *) {} void printf(const char *, ...) {} }
 
 int main()

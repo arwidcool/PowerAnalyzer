@@ -19,7 +19,7 @@ env.Append(
 # a call. Never a file with an interrupt, a sample, a range, a guard, a stream, USB, Ethernet or drawing in it.
 SMALL = {
     "main_v5f": ["net/Http.cpp", "net/HttpParse.cpp", "net/WebUpdate.cpp", "net/WebStore.cpp", "net/Hislip.cpp",
-                 "net/Scpi.cpp", "net/ScpiDig.cpp", "net/CardOps.cpp", "net/FwUpdate.cpp", "board/FwBoard.cpp", "v5f/PanelUi.cpp", "v5f/DisplayLink.cpp", "v5f/WebCard.cpp", "system/Console.cpp",
+                 "net/Scpi.cpp", "net/ScpiDig.cpp", "net/ScpiCal.cpp", "board/CalGuide.cpp", "net/CardOps.cpp", "net/FwUpdate.cpp", "board/FwBoard.cpp", "v5f/PanelUi.cpp", "v5f/DisplayLink.cpp", "v5f/WebCard.cpp", "system/Console.cpp",
                  "system/LadderRunner.cpp", "board/SelfTest.cpp", "board/ZeroSweep.cpp", "board/ScpiBoard.cpp",
                  "board/PanelLink.cpp", "board/Eeprom.cpp", "board/Store.cpp", "display/Shot.cpp",
                  "display/FontPack.cpp"],
@@ -61,7 +61,7 @@ def build(small, text, switch):
 
 
 near = hashlib.sha1(b"".join(open(os.path.join(env.subst("$PROJECT_DIR"), n), "rb").read()
-                            for n in ("tools/near_calls.py", "tools/near_calls.txt", "tools/fmt_pack.py", "src/system/FmtPairs.h"))).hexdigest()[:8]   # in the command: a change compiles all
+                            for n in ("tools/near_calls.py", "tools/near_calls.txt", "tools/fmt_pack.py", "tools/outline.py", "tools/outline.txt", "src/system/FmtPairs.h"))).hexdigest()[:8]   # in the command: a change compiles all
 for core in SMALL:
     if env.subst("$PIOENV").startswith(core):
         # Calls from flash code to RAM go over one jump per function: 4 B a call instead of 8 (tools/near_calls.py)

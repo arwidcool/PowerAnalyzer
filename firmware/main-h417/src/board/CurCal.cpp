@@ -1,6 +1,7 @@
 #include "board/CurCal.h"
 
 #include "board/Cal.h"
+#include "board/CalGuide.h"
 #include "board/CapModel.h"
 #include "board/ChargePump.h"
 #include "board/OutCurrent.h"
@@ -14,6 +15,8 @@
 #include "system/Arduino_h417.h"
 #include "system/Debug.h"
 #include "system/Fault.h"
+
+int32_t CurCal::g_room[2u * CFG_CAL_ZL_MAX];
 
 namespace {
 
@@ -29,9 +32,10 @@ uint8_t     s_r;
 int64_t     s_sum;
 uint32_t    s_cnt;
 bool        s_over;
+bool        s_keep;                     /* saved at the end */
 bool        s_checked;                  /* the look at the output before the sweep is done */
 int32_t     s_low;                      /* LOW at this point */
-int32_t     s_d[2][CFG_CAL_ZL_MAX];     /* MID and HIGH less LOW, nA */
+int32_t    *const s_d[2] = {CurCal::g_room, CurCal::g_room + CFG_CAL_ZL_MAX};   /* MID and HIGH less LOW, nA */
 int32_t     s_was[3], s_off[3], s_load;
 const char *s_why = "";
 
@@ -140,11 +144,12 @@ PA_COLD int32_t CurCal::smooth(const uint16_t *mv, const int32_t *na, uint16_t n
     return (int32_t)(naM + (c < 3 || xx == 0 ? 0 : xy * ((int64_t)v - mvM) / xx));
 }
 
-PA_COLD const char *CurCal::start()
+PA_COLD const char *CurCal::start(bool keep)
 {
-    if (s_step != Step::None) {
+    if (s_step != Step::None || (keep && CalGuide::busy())) {
         return "already running";
     }
+    s_keep = keep;
     if (SourceMode::active()) {
         return "battery or sequence on";
     }
@@ -179,6 +184,15 @@ PA_COLD const char *CurCal::start()
 
 PA_COLD void CurCal::stop()
 {
+    if (CalGuide::busy()) {
+        CalGuide::abort();
+    } else {
+        halt();
+    }
+}
+
+PA_COLD void CurCal::halt()
+{
     if (s_step == Step::None || s_step == Step::Save) {
         return;
     }
@@ -188,7 +202,8 @@ PA_COLD void CurCal::stop()
     end(St::Stopped, "stopped");
 }
 
-bool CurCal::busy() { return s_step != Step::None; }
+bool CurCal::runs() { return s_step != Step::None; }
+bool CurCal::busy() { return s_step != Step::None || CalGuide::busy(); }
 bool CurCal::posts() { return s_step >= Step::On && s_step <= Step::Down; }
 
 PA_COLD void CurCal::now(Now &n)
@@ -351,6 +366,10 @@ PA_COLD static void calStep()
     }
     case Step::Down:
         commit();
+        if (!s_keep) {
+            end(St::Done, "done");
+            return;
+        }
         if (const char *no = Cal::guideSave(0u)) {
             end(St::Stopped, no);
             return;
