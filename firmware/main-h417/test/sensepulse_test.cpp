@@ -67,6 +67,7 @@ bool Ovp::outMv(uint32_t &mv, uint32_t) { mv = (uint32_t)(out / 1000.0 + 0.5); r
 bool OutCurrent::avgMa(uint32_t &ma, uint32_t) { ma = (uint32_t)(I / 1000.0); return true; }
 bool Relay::k1Closed() { return k1; }
 void Retain::fitKeep(Retain::Fit, const DriftFit &) {}
+void Retain::fitForget(Fit) {}
 void Retain::fitBack(Retain::Fit, DriftFit &) {}
 void Retain::fitForget(Retain::Fit) {}
 bool Cal::tapKnown() { return true; }

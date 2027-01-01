@@ -4,6 +4,7 @@
  *   scpi <line>        the answer, or "! <error>"
  *   ms <n>             time goes on, ".". Nothing moves without it
  *   wires off | ohm <R> | amps <A> | short        what is on the posts beside the meter
+ *   meter <R>          what its V sockets draw, 0: not on the posts, or the dial on amps
  *   true               volts at the posts and amps of the load, without error
  *   worth              most volts OUT+ reads wrong from 0.3 to 15 V, mV
  * Linked with /FORCE:UNRESOLVED: the rest of the instrument is not there. Argument "new": never calibrated.
@@ -81,6 +82,8 @@ int main(int argc, char **argv)
             if (!strncmp(l + 6, "amps ", 5)) g_w.cc = atof(l + 11);
             g_w.shorted = !strcmp(l + 6, "short");
             puts(".");
+        } else if (!strncmp(l, "meter ", 6)) {
+            g_w.rIn = atof(l + 6); puts(".");
         } else if (!strcmp(l, "true")) {
             printf("%.9f %.12f\n", g_v, g_iLoad);
         } else if (!strcmp(l, "worth")) {

@@ -360,6 +360,8 @@ class Bridge:
             body += got
         try:
             o = json.loads(body or b"{}")
+            if not isinstance(o, dict):
+                raise ValueError
             if what == "hello":
                 r = {"meter": 1, "unit": "%s:%d" % self.unit if self.unit[1] != 80 else self.unit[0]}
             elif what == "ports":
