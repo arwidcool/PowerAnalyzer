@@ -16,6 +16,8 @@ keep to the standard registers. A file where something differs stays as the firs
 
 4. V5F: the printf texts in half the room (tools/fmt_pack.py).
 
+5. V5F: a run of instructions that cold code has again and again stands in flash once (tools/outline.py).
+
   g++ -wrapper python,tools/near_calls.py,=<hash> ...    tools/extra_flags.py: every file of ours, both cores
   python tools/near_calls.py scan <firmware.elf> [...]   writes tools/near_calls.txt: the RAM functions of other files that
                                                          flash code calls 3 times or more. Stale: costs bytes, nothing else
@@ -31,6 +33,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import fmt_pack
+import outline
 
 LIST = os.path.join(HERE, "near_calls.txt")
 HIDE = {"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {}
@@ -177,6 +180,9 @@ def compile_twice(cmd):
             text = first
     if "Core_V5F" in cmd:   # the V3F's tables lie in its code RAM, which has room
         text = fmt_pack.pack(cold_tables(text), dump)
+        if os.environ.get("PA_OUTLINE"):
+            write(os.path.join(os.environ["PA_OUTLINE"], os.path.basename(next(c for c in cmd if c.endswith(".cpp"))) + ".s"), text)
+        text = outline.share(text, AS_IS)
     if text != first:
         write(out, text)
     return 0

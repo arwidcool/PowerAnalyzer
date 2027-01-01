@@ -124,6 +124,7 @@ cl %CF% /I src\display test\gfx_test.cpp src\display\Gfx.cpp src\display\FontPac
 %OUT%\fmt_test.exe || exit /b 1
 %OUT%\fmt_fold_test.exe || exit /b 1
 python test\fmt_pack_test.py || exit /b 1
+python test\outline_test.py || exit /b 1
 %OUT%\protect_test.exe || exit /b 1
 %OUT%\ramp_test.exe || exit /b 1
 cl %CF% /DCFG_HW_NOISE_FIX=1 test\ramp_test.cpp /Fe:%OUT%\ramp_test_hw26.exe || exit /b 1
