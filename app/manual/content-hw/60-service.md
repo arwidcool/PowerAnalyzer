@@ -122,7 +122,7 @@ The app leads through it, one step at a time, with a picture of every wire. Do i
 2. Open {Instrument > Calibrate...} in the app.
 3. Choose how the meter is read: **Type the values**, or **Connected meter** over USB, serial or network.
 4. Choose the load, and type the ohms and watts printed on the resistors.
-5. Wire as the picture shows and press **Next**. Move wires only while the app says **Output is off**.
+5. Wire as the picture shows and press **Wires are ready**. Move wires only while the app says **Output is off**.
 6. Compare the errors before and after, and press **Save**.
   => **Calibrated**
   !! Worse than before | Press **Keep the old one**. Check the meter and the leads, then start again.
