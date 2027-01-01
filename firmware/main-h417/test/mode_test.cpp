@@ -693,6 +693,18 @@ int main()
     run(30);
     check(g_k1 && OutputSeq::ua() == 100000u && g_isetUa == 100000u, "a current limit set meanwhile is the one in force");
 
+    /* ---- the wait for OUT+ may take 15 s: the steps after it have their own time */
+    fresh();
+    OutputSeq::setUa(1000000u);
+    OutputSeq::setMv(1000u);
+    g_left = 600u;
+    OutputSeq::on();
+    run(6000);
+    check(!g_k1 && OutputSeq::state() == OutputSeq::St::Buck, "OUT+ holds 0.6 V for 6 s: the start waits");
+    g_left = 0u;
+    run(60);
+    check(g_k1 && OutputSeq::state() == OutputSeq::St::On, "... and the output comes on then");
+
     /* ---- relay */
     fresh();
     check(eq(OutputSeq::setRelay(OutputSeq::Rel::Closed), "output off"), "relay CLOS with the output off: refused");

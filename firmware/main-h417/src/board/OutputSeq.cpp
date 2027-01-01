@@ -274,6 +274,7 @@ PA_COLD void step()
                 drop(no);
                 return;
             }
+            s_startMs = millis();   /* the wait for OUT+ had 15 s, the steps from here have their own 5 */
             s_st = OutputSeq::St::Test;
         }
         break;
