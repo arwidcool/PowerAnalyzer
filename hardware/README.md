@@ -29,7 +29,7 @@ The analog sections are drawn as [circuits you can open and run](circuits/README
 | Main board | V1.0 | 421 | Power input, pre-regulator, linear output stage, three current ranges, 16-bit ADC, CH32H417, USB 3.0, Ethernet, microSD |
 | Front panel | V1.0 | 187 | CH32V203, 22 keys and POWER, knob, 25 RGB lights, buzzer, clock cell, 3.5 inch 480 × 320 display |
 
-The part counts do not include the display, key mat, cables or case.
+The part counts do not include the display, key mats, cables or case.
 
 ![Render of the PowerAnalyzer main board](../docs/readme/board-main.jpg)
 
@@ -94,7 +94,7 @@ Main board and front panel in a tall black case with no screws on the front.
 | Printed part | What it is |
 |---|---|
 | Bottom frame | Carries the main board on four standoffs |
-| Front frame | Holds the display, the front panel board and the key mat |
+| Front frame | Holds the display, the front panel board and the key mats |
 | Left and right rails | The sides of the frame |
 | Back cover | The rear |
 | Top U | Top and sides in one piece |

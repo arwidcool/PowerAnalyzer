@@ -5,7 +5,7 @@ Print one of each. Black PETG or similar. Units are mm.
 | File | Part |
 |---|---|
 | `bottom-frame.stl` | Carries the main board |
-| `front-frame.stl` | Holds the display, front panel board and key mat |
+| `front-frame.stl` | Holds the display, front panel board and key mats |
 | `rail-left.stl`, `rail-right.stl` | Sides of the frame |
 | `back-cover.stl` | Rear |
 | `top-u.stl` | Top and sides |
@@ -26,4 +26,4 @@ The parts are in their assembled position. Lay each on a flat face in the slicer
 
 The screws of the feet are listed with the [feet](../feet/).
 
-Also needed: [knob](../knob/), [key mat](../keypad-moulds/), [feet](../feet/).
+Also needed: [knob](../knob/), [key mats](../keypad-moulds/), [feet](../feet/).
