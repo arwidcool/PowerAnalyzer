@@ -50,7 +50,7 @@ static Run run(double rw, double cap, double ia, double ib, bool pulse, bool lea
             isum = 0; in = 0;
             if (lead) { f.feed(ik); }
             const bool rem = !toggle || t >= 6;
-            if (toggle && lead && !quick && need == 128 && k == 300049) { quick = true; need = CFG_SENSE_QUICK_N; settle = k + CFG_SENSE_QUICK_ON_MS * 50; sn = 0; ssum = 0; lsum = 0; ln = 0; f.ref = f.i; f.span = false; }
+            if (toggle && lead && !quick && need == 128 && k == 300049) { quick = true; need = CFG_SENSE_QUICK_N; settle = k + 5 * 50; sn = 0; ssum = 0; lsum = 0; ln = 0; f.ref = f.i; f.span = false; }
             if (toggle && !lead && k == 300049) { settle = k + 2300; sn = 0; ssum = 0; }
             lsum += vo * 1e6 - (lead ? f.now : 0); ln++;
             if (lead && f.fresh && rem && f.stepped()) { f.fresh = false; quick = true; need = CFG_SENSE_QUICK_N; settle = k + CFG_SENSE_QUICK_LOAD_MS * 50; sn = 0; ssum = 0; lsum = 0; ln = 0; f.span = false; }

@@ -972,7 +972,6 @@
 #define CFG_SENSE_FILL_N              32    /* ... it falls so many times as far again: 0.8 ohm and 50 mF take 40 ms, the readings 5 */
 #define CFG_SENSE_NOISE_DIV         8192    /* ... less than this is its noise */
 #define CFG_SENSE_QUICK_N             16   /* wires not known yet: readings behind the first correction, 19 ms */
-#define CFG_SENSE_QUICK_ON_MS          5   /* ... just switched on: SENSE+ stood there all the time, only the ADS1115 changes its input */
 #define CFG_SENSE_QUICK_LOAD_MS       25   /* ... after a load step: the tap settles, 4.1 ms */
 #define CFG_SENSE_SAG_MV              30   /* OUT+ this far under what VSET asks: a limit holds it, SENSE+ says nothing */
 #define CFG_LEAD_BIG_CODES             5   /* a step this big: SENSE+ settles again before it is read */

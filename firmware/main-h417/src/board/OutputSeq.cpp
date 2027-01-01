@@ -78,6 +78,7 @@ PA_COLD void drop(const char *why, bool seen = false)
     SourceEnable::cos(false);
     Setpoints::vsetNow0();
     SourceEnable::lmr(false);
+    Cal::guideOff();
     s_why = why;
 #if defined(Core_V5F)
     if (why != nullptr) {
@@ -205,6 +206,11 @@ PA_COLD const char *preStep()
         Setpoints::isetStart(s_preMv == 0u);   /* nothing on the posts: a short or a load finds the limit there already */
         s_holdMs = millis();
         return nullptr;
+    }
+    if (s_charging && s_preMv != start().mv / 10u * 9u) {   /* a new set voltage while OUT+ charges: 1 V set, and the device got the 10.8 V of 12 V */
+        s_preMv = start().mv / 10u * 9u;
+        Setpoints::vsetMv(s_preMv);
+        lift();
     }
     if (Setpoints::vsetCode() != Setpoints::vsetTargetCode() || !Ovp::outMv(out, CFG_RELAY_SAMPLE_MAX_MS) ||
         (out > s_preMv ? out - s_preMv : s_preMv - out) >= (s_charging ? CFG_OUTSEQ_SETTLE_MV : CFG_OUTSEQ_LOW_MV)) {
@@ -357,6 +363,7 @@ void task()
     } else if (!SourceEnable::cosOn() || !Relay::k1Closed()) {
         s_st  = St::Off;   /* a protection or the console; what is still on stays as it left it */
         s_why = "turned off by a protection";
+        Cal::guideOff();
     }
 }
 

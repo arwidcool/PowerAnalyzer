@@ -857,8 +857,10 @@ PA_COLD bool atPoint()   /* the set voltage is still a point's, not one set sinc
     return s_pointMv != 0u && Setpoints::goalMv() == 0u && mv + 500u > s_pointMv && mv < s_pointMv + 500u;
 }
 
+}  // namespace
+
 /* The user's voltage and limit, by the tables in force now */
-PA_COLD void userBack()
+PA_COLD void Cal::guideOff()
 {
     if (!s_moved) {
         return;
@@ -876,6 +878,8 @@ PA_COLD void userBack()
     s_moved   = s_again;
 }
 
+namespace {
+
 PA_COLD void onTabReload(Store::Rec &r)
 {
     const Tab &t = kTab[s_tab];
@@ -889,7 +893,7 @@ PA_COLD void onTabReload(Store::Rec &r)
         return;
     }
     s_again = false;
-    userBack();
+    Cal::guideOff();
 }
 
 bool s_unsaved;   /* a guided point since the last save or load */
@@ -1538,7 +1542,7 @@ PA_COLD static void guideOver()
     s_p.k     = Kind::None;
     s_p.ready = false;
     s_p.got   = 0u;
-    userBack();
+    Cal::guideOff();
 }
 
 PA_COLD const char *guideSave(uint32_t date)

@@ -18,6 +18,7 @@ int      digitalRead(uint32_t) { return 0; }
 
 static uint16_t g_zl[40];
 namespace Cal {
+void guideOff() {}
 int32_t     vsetReqUv(int32_t uv) { return uv; }
 int32_t     outUvOf(uint32_t, int32_t uv) { return uv; }
 uint32_t    isetReqUa(uint32_t ua) { return ua; }
