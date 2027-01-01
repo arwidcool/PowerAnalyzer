@@ -112,6 +112,8 @@ cl %CF% /W0 /O2 /DCH32H417 /I test\stub\chip /I "%USERPROFILE%\.platformio\packa
 cl %CF% /W0 /O2 /DCH32H417 /I test\stub\chip /I "%USERPROFILE%\.platformio\packages\framework-wch-noneos-sdk\Peripheral\ch32h417\inc" /I test\stub /FI gnu.h test\panellink_test.cpp /Fe:%OUT%\panellink_test.exe || exit /b 1
 %OUT%\panellink_test.exe || exit /b 1
 %OUT%\acqirq_test.exe || exit /b 1
+cl %CF% /W0 /O2 /DCH32H417 /I test\stub\chip /I "%USERPROFILE%\.platformio\packages\framework-wch-noneos-sdk\Peripheral\ch32h417\inc" /I test\stub /FI gnu.h test\fwpics_test.cpp /Fe:%OUT%\fwpics_test.exe || exit /b 1
+%OUT%\fwpics_test.exe || exit /b 1
 %OUT%\port_test.exe || exit /b 1
 cl %CF% /O2 test\limit_test.cpp /Fe:%OUT%\limit_test.exe || exit /b 1
 %OUT%\limit_test.exe || exit /b 1
