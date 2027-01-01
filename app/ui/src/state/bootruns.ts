@@ -8,7 +8,7 @@ import { liveHeader, rawTap } from './record';
 import { csvSettings } from './csvhead';
 import { runCommands } from './seqmath';
 import { seqRun } from './seqrun';
-import { link, linkLost } from './stream';
+import { link, linkLost, uncorrected } from './stream';
 import { ask, faultList, faultWhy, has, locked, refresh, seqLive, why } from './unit';
 import { refusalWords } from './faultwords';
 import { showToast } from './ui';
@@ -74,7 +74,7 @@ export async function startBoot(): Promise<void> {
   const set = { ...bootSet.peek() }, io = unitIo(), f = newFlow(io), h = liveHeader(), setV = h.setV ?? 0;
   if (!(setV >= 0.1)) { showToast('Set a voltage first.', 4000, { kind: 'error' }); return; }
   set.discharge = set.discharge && has('RELAY');
-  const head = csvSettings(h, SPS, 0).replace(/^# (Output|Averaging):.*\n/gm, '') + `# On time: ${set.on} s\n# Off time: ${set.off} s\n# Discharge between runs: ${set.discharge ? 'on' : 'off'}\n`;
+  const head = csvSettings(h, SPS, 0, Infinity, false, null, uncorrected.peek()).replace(/^# (Output|Averaging):.*\n/gm, '') + `# On time: ${set.on} s\n# Off time: ${set.off} s\n# Discharge between runs: ${set.discharge ? 'on' : 'off'}\n`;
   flow = f; bootBusy.value = true;
   boot.value = { set, setV, head, runs: [], state: 'on', note: '', at: 0, part: 'on' };
   const gone = () => f.stop('The page was closed.');

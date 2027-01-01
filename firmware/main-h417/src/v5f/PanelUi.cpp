@@ -393,8 +393,8 @@ void follow()
         keep(kLimRec);
     }
     const uint32_t mv = ScpiDev::volt() / 1000u, ua = ScpiDev::curr();
-    if (SourceMode::active() || CurCal::busy() || s_swOn || s_swBack || mv == 0u || ua == 0u || (mv == s_sv.mv && ua == s_sv.ua)) {
-        return;   /* a battery, a sequence, a sweep or the current calibration moves them; 0: not set yet */
+    if (SourceMode::active() || CurCal::busy() || Cal::guiding() || s_swOn || s_swBack || mv == 0u || ua == 0u || (mv == s_sv.mv && ua == s_sv.ua)) {
+        return;   /* a battery, a sequence, a sweep or a calibration moves them; 0: not set yet */
     }
     s_sv.mv = (uint16_t)mv;
     s_sv.ua = ua;

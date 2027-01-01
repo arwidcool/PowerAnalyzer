@@ -92,6 +92,7 @@ const char *guideValue(uint32_t v);                  /* the meter: uV, or for a 
 const char *guideSave(uint32_t date);
 const char *guideAbort();                            /* back to what is stored */
 void        guideOff();                              /* the output went off: OUTP ON comes with the user's voltage, not with a point's */
+bool        guiding();                               /* a point has set the voltage or the limit: not the user's */
 void        guide(Guide &g);
 bool        unsaved();
 bool        saveFailed();                            /* the last save or load */
