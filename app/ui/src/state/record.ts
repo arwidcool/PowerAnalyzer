@@ -154,7 +154,7 @@ async function open(manual: boolean, powerOn: boolean) {
     if (rate) {
       cap = new Capture(name, new (await loadEngine()).Processor(rate, Avg.Mean, 10, Avg.Off), rate);
       rowsOut = rowSink(cap);
-    } else { cap = await newCapture(name, expect); cap.open = true; }
+    } else { cap = await newCapture(name, expect); cap.folds = true; }
     cap.start(header);
     if (desktop) {
       rec.value = { name, started: Date.now(), bytes: 0, where: '', rate };

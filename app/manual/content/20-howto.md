@@ -117,7 +117,7 @@ The posts stand higher by the drop in the leads. Set the over-voltage trip at le
 %syn tare, null, offset, auto-zero, calibrate zero
 %goal Take off what the unit reads when nothing flows.
 1. Turn the output off. Take the device off if you measure under 1 µA.
-2. Press **Zero current**, or [[Z]].
+2. Press **Zero** beside the big figures, or [[Z]].
 %result *"All ranges zeroed."*
 %ifnot
 | *"Zero stopped"* with a reason | The output or a relay changed meanwhile. Press it again |
@@ -158,7 +158,7 @@ The posts stand higher by the drop in the leads. Set the over-voltage trip at le
 %syn GPIO marker, code section, sync with firmware
 %goal Tie the current to what the code does.
 1. Connect a pin of your processor to a logic line, and its supply to VCC_EXT.
-2. In **Logic**, press the bus the line belongs to and **Read**.
+2. In **Logic**, choose the bus that has this line, then press **Read**. <<logic#Which pin is which>> has the lines.
 3. Set the pin high while the part of interest runs.
 4. Under **Lines**, click the line where it is high.
 %result Its charge and mean.
@@ -171,8 +171,6 @@ The posts stand higher by the drop in the leads. Set the over-voltage trip at le
 %goal Save every sample for a number of seconds.
 1. Choose **Timed**, type the time and leave **400 kSPS**.
 2. Press **Record**, or [[F5]].
-![tr-rec](The record controls at the top right.){w=50 pdf}
-
 %result A tab of its own when the time is over. In the web app the file goes to your downloads.
 
 ### Record until you stop it
@@ -238,8 +236,6 @@ The posts stand higher by the drop in the leads. Set the over-voltage trip at le
 2. Open **Battery** in the right pane and type the **Capacity**.
 3. Set **Self discharge** and **Margin** for a careful figure.
 4. For a voltage that falls, choose the chemistry under **Voltage curve**.
-![right-battery](Battery, in the right pane.){w=52}
-
 %result **Battery life** in hours, days or years.
 %ifnot
 | It says nothing | No pulses are found. Type the two states by hand in **Active/Sleep** |
@@ -328,7 +324,7 @@ The posts stand higher by the drop in the leads. Set the over-voltage trip at le
 ### Start or stop a recording with a pulse
 %syn trigger in, external trigger, gate, sync
 %goal Let another instrument or your device say when.
-%before The pulse is 3.3 or 5 V high and goes to the **Trigger** socket.
+%before The pulse is 3.3 or 5 V high and goes to the trigger terminal.
 1. Open **In/Out** in the left pane and press **In**.
 2. Choose the **Edge**.
 3. Turn on **Recording** and choose **Start**, **Stop** or **In turn**.
@@ -349,7 +345,7 @@ The posts stand higher by the drop in the leads. Set the over-voltage trip at le
 1. Open **In/Out** in the left pane and press **Out**.
 2. Set **Width**, and **Delay** when it should come later.
 3. Choose what sends it under **Send on**, or press **Send pulse**.
-%result A pulse of 3.3 V on the **Trigger** socket.
+%result A pulse of 3.3 V on the trigger terminal.
 
 @@ do-automate | Automate | Automate | howto
 > Let the unit do it, once or a thousand times.

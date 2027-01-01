@@ -14,7 +14,7 @@ import { writeFileSync, mkdirSync, readFileSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import path from 'node:path';
-import { here, root, imgDir, esc, strip, resetFigures, chaptersOf, voice, VERSION, DATE } from './lib.mjs';
+import { here, root, imgDir, esc, strip, resetFigures, chaptersOf, voice, VERSION, DATE, tidy } from './lib.mjs';
 import { USER, BOOKS } from './books.mjs';
 import { emitGuide } from './guide.mjs';
 
@@ -105,7 +105,7 @@ function assemble(pages, guide = false) {
   sections.push(`<section class="brk" id="index" style="page:ix"><header class="opener"><div class="eyebrow"><span><b>Index</b></span><a class="back" href="#toc">Contents</a></div><div class="num">A–Z</div><h2>Index</h2></header><p class="small dim">${book.indexNote} <i>see</i> sends you to the word this manual uses.</p><div class="idx">${ix}</div></section>`);
   const fonts = [400, 500, 600, 700, 800].map(w => `@font-face{font-family:Barlow;font-weight:${w};src:url(data:font/woff2;base64,${b64(`barlow-latin-${w}-normal`)}) format('woff2')}`).join('') + `@font-face{font-family:'JetBrains Mono';font-weight:400;src:url(data:font/woff2;base64,${b64('jetbrains-mono-latin-400-normal')}) format('woff2')}`;
   const css = readFileSync(path.join(here, 'print.css'), 'utf8').replace('/*FONTS*/', fonts).replace('${VERSION}', VERSION).replace('${DATE}', DATE).replace(USER.head, book.head) + (book.css ?? '') + pageCss;
-  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${book.title}</title><style>${css}</style></head><body>${finish(sections.join('\n')).replace(/\{\{show:[^}]*\}\}/g, '')}</body></html>`;
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${book.title}</title><style>${css}</style></head><body>${tidy(finish(sections.join('\n')).replace(/\{\{show:[^}]*\}\}/g, ''))}</body></html>`;
   return { html, ids: [...ids], chapters, groups: groups.size };
 }
 const b64 = f => readFileSync(path.join(root, 'ui/src/assets/fonts', f + '.woff2')).toString('base64');

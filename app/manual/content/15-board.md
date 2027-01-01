@@ -11,7 +11,7 @@
 
 ### Zero before you connect
 1. Leave the board off the posts. The output is off.
-2. Press **Zero current**, or [[Z]].
+2. Press **Zero** beside the big figures, or [[Z]].
   => *"All ranges zeroed."*
 3. Press **Limit** over the current, type `200 mA` and press **Set**.
 4. Press **Set** over the voltage, type `3.0` and press **Set**.
@@ -55,18 +55,18 @@ For the accuracy of each range see <<specs#Accuracy>>.
   => The mean of the whole cycle. This is the figure battery life needs.
 
 ### Work out the battery life
-Say the record gives a mean of 28 µA and the board runs on a CR2032 of 225 mAh.
+Say the record gives a mean of 28 µA and the board runs on a CR2032 of 220 mAh.
 
 {tight}
 | Step | Figure |
 |---|---|
 | Mean current | 28 µA = 0.028 mA |
-| Capacity | 225 mAh |
-| Hours | 225 / 0.028 = 8,036 h |
-| Days | 8,036 / 24 = 335 days |
+| Capacity | 220 mAh |
+| Hours | 220 / 0.028 = 7,857 h |
+| Days | 7,857 / 24 = 327 days |
 
 Then take off what the cell loses by itself and keep a margin.
-1. Open **Battery** in the right pane and type `225` as **Capacity**.
+1. Open **Battery** in the right pane and type `220` as **Capacity**.
 2. Type **Self discharge** and **Margin**.
   => **Battery life** is shorter than the sum above, by what you allowed.
 3. Choose {File > Save project}, so the record and the figure stay together.

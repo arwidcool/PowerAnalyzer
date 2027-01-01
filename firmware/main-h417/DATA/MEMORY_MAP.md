@@ -369,11 +369,10 @@ values for `Sense`, start-only SDK calls, text tables of cold code. The screensh
    written by the app's card build, read into the clip ring when the battery page opens (68 B a type kept in V3F RAM).
 7. **Calibration, settings, logs kept over power-off**: the EEPROM. No flash is free since 12-26: from 0x7A000 (`BOOT_APP_END`) on it is the
    firmware update's.
-   Calibration and user settings are the exception (TEST-PLAN F16, owner): the BL24C32 EEPROM, two CRC32 copies each,
-   map below. Logs and anything bigger go to the flash.
+   Two copies of each record with a CRC32, map in section 2.
 8. **A RAM buffer over 16 KB or a const table over 1 KB** needs an entry with its reason in `tools/size_budget.py`.
    The build fails without one.
-9. **Limits**: the build fails over 94 % (owner 12-27, 92 before) of code RAM or an image's flash range on either core.
+9. **Limits**: the build fails over 97 % (owner 12-28, 94 and 92 before) of code RAM or an image's flash range on either core.
 10. If code outgrows ITCM: first cold code to flash (rule 2), then DTCM as code (RM 1.2.1), never a bigger image
     without checking this table.
 
@@ -382,8 +381,8 @@ values for `Sense`, start-only SDK calls, text tables of cold code. The screensh
 | # | What | Why it matters |
 |---|---|---|
 | 1 | <!-- opt-v3f --> Done in code 12-15: band drawing, two 30 KB buffers, no screen copy (`display/Frame`). [HW] `lcd screen anim`, `shot` | Frees 240 KB. `shot` sends one band per request; `tools/shot_rx.py` stitches |
-| 2 | <!-- opt5 --> Done in code 12-15 (opt5): I-cache on for flash, cold code in `.flashcode`. [HW] check after the first flash: boot, `ver`, console speed, `acq stats` unchanged | No flash erase in either image (settings are in the EEPROM), so nothing stalls flash code. Only the update loader erases flash, from RAM, before any image runs. A future flash log must stop calls into flash code during an erase |
-| 3 | DBMODE not read. Console `fw` prints it (12-26); the staged update needs DBMODE = 1 | Sets flash size (960 or 480 KB), speed and erase page size |
+| 2 | Done: I-cache on for flash, cold code in `.flashcode` | An update erases and writes flash while both images run: `flashOp` and the waits are in RAM, no interrupt reads the flash (`tools/isr_flash.py`, `irq_flash.py`, `v3f_ram.py`) |
+| 3 | DBMODE: console `fw` prints it. The staged update needs DBMODE = 1 | Sets flash size (960 or 480 KB), speed and erase page size |
 | 4 | V3F: 2 KB reserved plus what is free after .bss, 3.7 KB in all, 1.2 KB used by the deepest call chain (12-27, from the code). V5F: 2 KB, never measured | A stack overflow corrupts data silently. Needs a high-water check |
 | 5 | <!-- opt-v3f --> Done 12-15: font pack 48 KB for the 46.6 KB file | A bigger FONTS.BIN loads as "file too big": raise `CFG_FONT_PACK_MAX` with it |
 

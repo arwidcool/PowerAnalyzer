@@ -43,6 +43,13 @@ constexpr uint32_t div(uint32_t a)
     }
 }
 
+/* a / D for a signed a: toward zero, as C divides */
+template <uint32_t D>
+constexpr int32_t divS(int32_t a)
+{
+    return a < 0 ? (int32_t)(0u - div<D>(0u - (uint32_t)a)) : (int32_t)div<D>((uint32_t)a);
+}
+
 /* floor(a * NUM / DEN) */
 template <uint32_t NUM, uint32_t DEN, uint32_t MAX>
 constexpr uint32_t mulDiv(uint32_t a)
