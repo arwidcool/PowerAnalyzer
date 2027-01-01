@@ -1,0 +1,32 @@
+{
+ "app": "PowerAnalyzerRelease",
+ "format": 1,
+ "version": "0.2.1",
+ "page": {
+  "version": "0.2.1",
+  "bytes": 3426,
+  "sha256": "a4fb7f2f087638853657f45caca096dc7e64ed759552bca314501ea9b9caba6d"
+ },
+ "firmware": {
+  "version": "0.2.3+4bdfad1",
+  "bytes": 521216,
+  "sha256": "bd8e81adccc209b95908e9b6d07cb594ade5dac5ad7fa5bf6cac82204b956b8f",
+  "board": "SMU-MAIN-V1",
+  "file": "FW.PAF",
+  "main": {
+   "version": "0.2.3+4bdfad1",
+   "bytes": 357632,
+   "sha256": "6bffc26f76cb202bdefbab89cd7fda7d31c84fff912c459cd5193fb5c14264fe"
+  },
+  "panel": {
+   "version": "0.3.2+4bdfad1",
+   "bytes": 50916,
+   "sha256": "f93958daa96016d210de64c89ae4114fcb3e6cb92ac488c33ba75916a1d93d78"
+  },
+  "loader": {
+   "version": "8",
+   "bytes": 7920,
+   "sha256": "26e86e928988c634739f77fa19f427984844ea129e049849c24d3b3a5d7f91b2"
+  }
+ }
+}

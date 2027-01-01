@@ -1,0 +1,132 @@
+{
+ "app": "PowerAnalyzer",
+ "version": "0.2.1",
+ "built": "2027-01-01T11:45:49.758Z",
+ "files": [
+  {
+   "file": "ENGINE.WSM",
+   "bytes": 451754,
+   "sha256": "c34967674b22a4d1d5c2b3b0222f593d5c51ad434c27d4a474f1e55c3c978354"
+  },
+  {
+   "file": "BAR400.WF2",
+   "bytes": 21144,
+   "sha256": "7c9c80a6c32c0619d61c28f28723e68c5f8f75163e77ee5cf64c39e640e0d71e"
+  },
+  {
+   "file": "BAR500.WF2",
+   "bytes": 20960,
+   "sha256": "7c0597b1b0c771139c958982210f05b275993037f0f3ba20d7a9300a0741dc80"
+  },
+  {
+   "file": "BAR600.WF2",
+   "bytes": 21796,
+   "sha256": "2b14e8397d552f351a4396dec25ec5da1348865683100e94c4ab0faea4a9a254"
+  },
+  {
+   "file": "BAR700.WF2",
+   "bytes": 21724,
+   "sha256": "65a47caa5183b035bf78d0f93adbe5cea500333410259c54abf2de356740df7e"
+  },
+  {
+   "file": "BAR800.WF2",
+   "bytes": 22052,
+   "sha256": "1f132510bc7b665bbe5fb9227b0d2daafa5513296a72f88f88d38179eded9277"
+  },
+  {
+   "file": "BARLOW.WF2",
+   "bytes": 13316,
+   "sha256": "e117aea294873c889a6118be17dedae219b12e46a4a039c420fbb032aa0acde5"
+  },
+  {
+   "file": "BARLOW1.WF2",
+   "bytes": 13436,
+   "sha256": "c2112123d3e95728befd75dcbd262b213509a77625075eb036f3d7f5fd0295b0"
+  },
+  {
+   "file": "BARLOW2.WF2",
+   "bytes": 13876,
+   "sha256": "f39ee9135a2f3b7589198d1ac499c9977a3550afc819083f078bd212d762d021"
+  },
+  {
+   "file": "BARLOW3.WF2",
+   "bytes": 13784,
+   "sha256": "68548b453a6799bd3dbe23d6025305801713b490b839dbf6fe03736cc712b514"
+  },
+  {
+   "file": "BARLOW4.WF2",
+   "bytes": 14048,
+   "sha256": "6b79fa259c6fb9747ca91efcd557eb6b9f9505f459b6a589f02b7192ac215b7f"
+  },
+  {
+   "file": "JBM400.WF2",
+   "bytes": 21088,
+   "sha256": "7c53386f55c866c1b4c9309c4bcf74eda10896aab3a1780b0af5cc4976e27a27"
+  },
+  {
+   "file": "JBM500.WF2",
+   "bytes": 21820,
+   "sha256": "4765dee1c0be507cde85c3de952bb24707b798f0e4002c360b9434d66c8bbc3c"
+  },
+  {
+   "file": "JETBRA.WF2",
+   "bytes": 7076,
+   "sha256": "a6e389bf813456339e6fb3f4d35a988fb648a10c9de700d2dffaf439e5add283"
+  },
+  {
+   "file": "JETBRA1.WF2",
+   "bytes": 7232,
+   "sha256": "75a484756797e02dd09888f3f7d63e98713e29da3901192c806eecce0e6aad39"
+  },
+  {
+   "file": "GDPIC1.TXT",
+   "bytes": 604608,
+   "sha256": "a60519830ef50fec461933f0ae73193361f2de91c996faab173d5ca2765e7455"
+  },
+  {
+   "file": "GDPIC2.TXT",
+   "bytes": 430826,
+   "sha256": "408d48615d8d5cdbbf3332c63e6c4b8d0979a878a6931feb06e3c1815b423921"
+  },
+  {
+   "file": "GDPIC3.TXT",
+   "bytes": 305276,
+   "sha256": "03ec16701debc40fdfa1467494434f67ba2295e074108867ac8311f0a3037751"
+  },
+  {
+   "file": "GDPIC4.TXT",
+   "bytes": 84388,
+   "sha256": "06888f842265478a309507c9f4006326f99eb728ca3c264cbf3de319c5d702a1"
+  },
+  {
+   "file": "GUIDET.TXT",
+   "bytes": 189563,
+   "sha256": "c5a6e169603b339ed140e28f5c65030a3eca275c6d7d4f5ec73d05fff3716fc4"
+  },
+  {
+   "file": "APP.CSS",
+   "bytes": 173715,
+   "sha256": "f8ab565ff72196650dd7865f0a4be557a489d8ed0127ae6b95910e46c1205ddd"
+  },
+  {
+   "file": "APP.JS",
+   "bytes": 1150407,
+   "sha256": "4aa1fa658d576899a8da837fa38590932c25e79c4501dae496ca9df8e01dddbd"
+  },
+  {
+   "file": "INDEX.HTM",
+   "bytes": 1592,
+   "sha256": "72fce1979e4ebd8f291d3104b5e4186e50c3593db472db3329ebd40d9b06970d"
+  },
+  {
+   "file": "FAVICON.ICO",
+   "bytes": 14528,
+   "sha256": "1f45051c8dc1aec65accc214642f7c041a69a2ece8b7ed58a65e40da11e49241"
+  },
+  {
+   "file": "BATT.TXT",
+   "bytes": 1504,
+   "sha256": "12eaa372a35d75303aee9a08cce67093a824223dc80666d99dd4136f813f5952"
+  }
+ ]
+}
