@@ -74,6 +74,15 @@ int main()
         for (; t < 200; t++) h.explained(t, false, 5000, 0, 250, 30, 5000);
         CHECK(!h.explained(t, true, 5000, 0, 250, 30, 5000));                      /* an old height is forgotten */
     }
+    {   /* the charge pump (Protect.cpp pumpWatch): no reading at 100 ms, then one that is low, taken at 51 ms. One measurement is not 2 ms of it */
+        HeldFor h = {};
+        CHECK(!h.update(100, true, 2));
+        CHECK(!h.update(51, true, 2));
+        CHECK(!h.update(52, true, 2));
+        CHECK(h.update(53, true, 2));
+        HeldFor w = {};   /* over the end of the count */
+        CHECK(!w.update(0xFFFFFFFFu, true, 2)); CHECK(!w.update(0, true, 2)); CHECK(w.update(1, true, 2));
+    }
     { HeldFor h = {}; CHECK(!h.update(0, true, 30)); CHECK(!h.update(9, true, 30)); CHECK(!h.update(10, false, 30));
       CHECK(!h.update(11, true, 30)); CHECK(!h.update(40, true, 30)); CHECK(h.update(41, true, 30)); }
     // OVP envelope: follows a held OUT+ down, never up; no hold = 50 mV/ms
