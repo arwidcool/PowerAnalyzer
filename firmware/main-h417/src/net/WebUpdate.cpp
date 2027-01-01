@@ -503,6 +503,7 @@ PA_COLD bool swap()
 {
     PT_BEGIN(s_swPt);
     s_swOk = false;
+    s_st.swaps++;
     for (s_i = 0u; s_i < s_manN; s_i++) {
         CALL(s_swPt, Op::Move, WebStore::kUpd, s_man[s_i].name, 0u, 0u, WebStore::kRoot);
         if (!OKAY(s_r)) {

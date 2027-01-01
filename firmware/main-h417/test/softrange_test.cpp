@@ -1,6 +1,8 @@
 /* softrange_test.cpp - host test of board/SoftRange.h on a model of the output: 47 uF on OUT+ after the shunts, noise as
  * measured at 15 V (HW-26 26.21), one current sample every 2.5 us, the trip 3 us after the sample, 7.5 us blind after a
- * change. Checks: never more than one range per change, no bouncing on any steady load, and the time down. */
+ * change. Checks: never more than one range per change, no bouncing on any load whose own noise stays under the limit, the time
+ * down, and that nothing holds a range. A load whose noise passes the limit goes up and down with it: the owner took the wait
+ * against that out on 2026-12-27, it kept MID with no load at all (HW26-run-log 26.1264, 26.1265). */
 #include <initializer_list>
 #include <math.h>
 #include <stdio.h>
@@ -131,11 +133,23 @@ int main()
         }
     }
     double sumM = 0, maxM = 0, sumL = 0, maxL = 0;
-    for (double i : {17e-3, 18.6e-3, 20.6e-3, 23e-3}) {   /* limit 20 mA, a load that sways by 2.7 mA: 21 to 37 changes in 1.2 s [V] 26.865 */
-        Sim q; q.limMid = 20e-3; q.gate = q.kick = true; q.wob = 2.7e-3; q.run(1., 200.); q.run(i, 1000000.);
-        const int first = q.ups; q.run(i, 3000000.);
-        printf("  limit 20 mA, %.1f mA +- 2.7: %d ups in 1 s, then %d in 3 s\n", i * 1e3, first, q.ups - first);
-        CHECK(q.ups <= 3, "%.1f mA at a 20 mA limit: %d ups", i * 1e3, q.ups);
+    for (double i : {12e-3, 15e-3, 17e-3, 23e-3}) {   /* limit 20 mA, noise that just stays on its side of it */
+        Sim q; q.limMid = 20e-3; q.gate = q.kick = true; q.wob = fabs(20e-3 - i) / 5.5; q.run(1., 200.); q.run(i, 4000000.);
+        printf("  limit 20 mA, %.1f mA +- %.1f: %d ups in 4 s\n", i * 1e3, q.wob * 1e3, q.ups);
+        CHECK(q.ups <= 3 && q.r == (i > 20e-3 ? 2 : 1), "%.1f mA at a 20 mA limit: %d ups, range %d", i * 1e3, q.ups, q.r);
+    }
+    /* never held: after any number of trips by noise or by spikes the finer range comes as fast as after none */
+    for (double rest : {5e-6, 320e-6}) for (int spikes : {0, 1, 5, 50, 500}) {   /* 5 uA: 340 us, the 47 uF through the 2 R. 0.32 mA: by the mean, 2 x 0.64 ms more */
+        Sim q; q.r = 0; q.v = rest * kR[0]; q.run(rest, 1000.);
+        for (int k = 0; k < spikes; k++) { q.run(5e-3, 1000.); q.run(rest, 4000.); }
+        q.run(5e-3, 1000.); const int ups = q.ups; const double t0 = q.t; q.tLow = -1.; q.run(rest, 4000.);
+        CHECK(ups == spikes + 1 && q.r == 0 && q.tLow - t0 <= (rest < 1e-4 ? 360. : 1700.), "%.3g mA after %d spikes: range %d, LOW after %.0f us, %d ups", rest * 1e3, spikes + 1, q.r, q.tLow - t0, ups);
+    }
+    for (bool gate : {false, true}) {
+        Sim q; q.gate = gate; q.wob = 2.9e-3; q.r = 1; q.tr = -5000.; q.v = 38e-3 * kR[1]; q.run(38e-3, 8e6); const int trips = q.ups;
+        q.wob = 0.; q.slow = 0.; q.run(.1, 300.); const double t0 = q.t; q.tMid = q.tLow = -1.; q.run(5e-6, 3000.);
+        printf("  38 mA +- 2.9 for 8 s: %d trips, then asleep: MID after %.1f us, LOW after %.1f us\n", trips, q.tMid - t0, q.tLow - t0);
+        CHECK(trips > 10 && q.r == 0 && q.tMid - t0 <= 200. && q.tLow - t0 <= 400., "held after %d trips: range %d, MID %.0f us, LOW %.0f us", trips, q.r, q.tMid - t0, q.tLow - t0);
     }
     for (int k = 0; k < 300; k++) {   /* the same limit: 100 mA, then asleep */
         Sim q; q.limMid = 20e-3; q.run(.1, 200.); const double t0 = q.t; q.run(5e-6, 3000.);
@@ -172,15 +186,18 @@ int main()
         CHECK(q.downs == 0, "%.2f mA: %d downs in 60 s", i * 1e3, q.downs);
     }
     for (bool gate : {false, true}) for (double i : {31e-3, 34e-3, 35.5e-3, 38e-3, 41e-3, 355e-6}) {   /* a load with noise of its own at the edge: no bouncing */
+        const double lim = i > 1e-3 ? 40e-3 : 400e-6; const bool over = i + 3. * (i > 1e-3 ? 2.9e-3 : 0.) > lim;   /* its noise passes the limit: it follows */
         Sim q; q.gate = gate; q.wob = i > 1e-3 ? 2.9e-3 : 29e-6; q.r = 1; q.tr = -5000.; q.v = i * kR[1]; q.run(i, 4e6); const int a = q.ups + q.downs; q.run(i, 4e6);
         printf("  noisy load %.2f mA: %d changes in 4 s, then %d in 4 s, range %d\n", i * 1e3, a, q.ups + q.downs - a, q.r);
-        CHECK(q.ups + q.downs - a <= 2, "%.2f mA bounces: %d", i * 1e3, q.ups + q.downs - a);
+        CHECK(over || q.ups + q.downs - a <= 2, "%.2f mA bounces: %d", i * 1e3, q.ups + q.downs - a);
+        if (over && i < lim) { Sim z; z.gate = gate; z.wob = (lim - i) / 5.5; z.r = 1; z.tr = -5000.; z.v = i * kR[1]; z.run(i, 8e6); CHECK(z.ups + z.downs <= 2, "%.2f mA +- %.2f, under the limit, bounces: %d", i * 1e3, z.wob * 1e3, z.ups + z.downs); }
         if (i < 40e-3 && i > 33e-3) { Sim z = q; z.run(i - 7e-3, 200e3); CHECK(z.r == 1, "%.2f mA less 7 mA: range %d after 0.2 s", i * 1e3, z.r); }
         q.wob = 0.; q.slow = 0.; const double t0 = q.t; q.tMid = -1.; q.run(i * .6, 3000.);   /* it drops: down at once all the same */
         CHECK(q.r == (i > 1e-3 ? 1 : 0), "%.2f mA to 60 %%: range %d after 3 ms", i * 1e3, q.r); (void)t0;
     }
-    for (double i : {33e-3, 34e-3, 35e-3, 36e-3, 38e-3}) {   /* the KP184 at the edge: noise, a slow sway of twice the 1.0 mA measured, and the kick of the change */
-        Sim q; q.gate = true; q.kick = true; q.wob = 2.2e-3; q.sway = 1e-3; q.r = 1; q.tr = -5000.; q.v = i * kR[1];
+    for (double i : {33e-3, 34e-3, 35e-3, 36e-3, 38e-3}) {   /* the KP184 near the edge: noise, a slow sway and the kick of the change, all of it under the limit */
+        const double room = 40e-3 - i;
+        Sim q; q.gate = true; q.kick = true; q.wob = fmin(2.2e-3, room / 8.); q.sway = fmin(1e-3, room / 8.); q.r = 1; q.tr = -5000.; q.v = i * kR[1];
         int most = 0; for (int k = 0; k < 5; k++) { const int a = q.ups + q.downs; q.run(i, 4e6); most = q.ups + q.downs - a > most ? q.ups + q.downs - a : most; }
         printf("  swaying load %.0f mA with the kick: %d changes at most in 4 s of 20, range %d\n", i * 1e3, most, q.r);
         CHECK(most <= 2, "%.0f mA with the kick bounces: %d", i * 1e3, most);
@@ -224,7 +241,8 @@ int main()
         Sim q; q.r = 1; q.tr = -5000.; q.v = .8e-3 * kR[1]; q.run(.8e-3, 5000.); q.bulk = true; q.inPct = pct; int first = 0;
         for (int k = 0; k < 400; k++) { q.run(80e-6 / (.1 + k * .005), 5000.); first = q.r == 0 && first == 0 ? k + 1 : first; }
         printf("  after a charge, LOW at %.0f %%: %d changes back up in 2 s, first in LOW at %d ms, range %d\n", pct, q.ups, first * 5, q.r);
-        CHECK(q.ups <= (pct > 80. ? 1 : 0) && q.r == 0, "%d changes back up, range %d", q.ups, q.r);
+        /* 90: without the rule for the time after a charge it does jump. 60 is what RangeCmp::downLim() uses */
+        CHECK((pct > 80. ? q.ups > 0 : q.ups == 0) && q.r == 0, "LOW at %.0f %%: %d changes back up, range %d", pct, q.ups, q.r);
     }
     printf(fails ? "SOFTRANGE FAIL: %d\n" : "SOFTRANGE PASS\n", fails);
     return fails != 0;

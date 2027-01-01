@@ -474,6 +474,10 @@ void rawTask(uint8_t k)
     const Net::Slot  c = (Net::Slot)(kRaw0 + k);
     Scpi::Session   &s = s_raw[k];
     if (!Net::open(c)) {
+        if (s_rawConn[k] != 0u) {   /* gone: what it waits for is given back */
+            s_rawConn[k] = 0u;
+            Scpi::clear(s);
+        }
         return;
     }
     if (s_rawConn[k] != Net::conn(c)) {

@@ -171,9 +171,12 @@ int main(int argc, char **argv)
         s_falling = true; const double t0 = Unit::now; double up = 0.; for (int k = 0; k < 500 && up == 0.; k++) { o.run(-5.5e-3, 2.); if (Unit::pins() == 2) up = Unit::now - t0; } o.run(-5.5e-3, 60000.); const int a1 = Unit::pins(); size_t e = Unit::ev.size();
         o.run(-5.5e-3, 20000.); int q1 = (int)(Unit::ev.size() - e);
         const double t1 = Unit::now; double dn = 0.; for (int k = 0; k < 20000 && dn == 0.; k++) { o.run(-3e-4, 2.); if (Unit::pins() == 1) dn = Unit::now - t1; } o.run(-3e-4, 20000.); const int a2 = Unit::pins();
-        const double t2 = Unit::now; double lw = 0.; for (int k = 0; k < 20000 && lw == 0.; k++) { o.run(1e-5, 2.); if (Unit::pins() == 0) lw = Unit::now - t2; } o.run(1e-5, 60000.); const int a3 = Unit::pins();
+        const double t2 = Unit::now; const size_t e2 = Unit::ev.size(); double lw = 0.; for (int k = 0; k < 20000 && lw == 0.; k++) { o.run(1e-5, 2.); if (Unit::pins() == 0) lw = Unit::now - t2; } o.run(1e-5, 60000.); const int a3 = Unit::pins();
         printf("  current back, %s parts: 5.5 mA HIGH after %.0f us, %d changes then; 0.3 mA back MID after %.0f us; 0.01 mA out LOW after %.0f us\n", set ? "new" : "old", up, q1, dn, lw);
-        CHECK(a1 == 2 && q1 == 0 && up > 0. && up < 400., "5.5 mA back: range %d, %d changes, %.0f us", a1, q1, up); CHECK(a2 == 1 && dn < 1500., "0.3 mA back: range %d after %.0f us", a2, dn); CHECK(a3 == 0 && lw < 2500., "0.01 mA: range %d after %.0f us", a3, lw);
+        CHECK(a1 == 2 && q1 == 0 && up > 0. && up < 400., "5.5 mA back: range %d, %d changes, %.0f us", a1, q1, up); CHECK(a2 == 1 && dn < 1500., "0.3 mA back: range %d after %.0f us", a2, dn); /* LOW after a fall: the change's own pulse left out, then a whole mean of 4 ms; the load may change in the middle of one. Sooner
+           LOW came in and was thrown out, up to 40 times [V] 26.1282, 26.1283 */
+        const double lwMax = (CFG_BACK_KICK_HALVES + 2. * CFG_BACK_LONG * CFG_SOFT_SLOW_HALVES) * (2. * 2e6 / CFG_ACQ_SPS); int back = 0; for (size_t x = e2; x < Unit::ev.size(); x++) back += Unit::ev[x].r == 1;
+        CHECK(a3 == 0 && lw < lwMax && back == 0, "0.01 mA: range %d after %.0f us, at most %.0f, back in MID %d times", a3, lw, lwMax, back);
         s_falling = false;
     }
     /* the same while the set voltage falls with the output on, and nothing of it at rest or in a rise */

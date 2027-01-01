@@ -307,10 +307,13 @@ uint32_t volumeStart() { return s_vol; }
 uint32_t volumeSectors() { return s_volSectors; }
 bool     tail(uint32_t n, Tail &t)
 {
-    if (s_volSectors == 0u || s_spc == 0u || n > s_volSectors / 2u) {
+    if (s_volSectors == 0u || s_spc == 0u) {
         return false;
     }
-    t.clusters       = (n + s_spc - 1u) / s_spc;
+    t.clusters = (n + s_spc - 1u) / s_spc;
+    if (s_clusters <= 8u * t.clusters) {   /* FatW.cpp parseVbr() leaves this part free on larger volumes only: on a small one files go there */
+        return false;
+    }
     const uint32_t c = s_clusters + 2u - t.clusters;
     t.lba            = lbaOf(c);
     t.fatLba         = s_fat + c / 128u;

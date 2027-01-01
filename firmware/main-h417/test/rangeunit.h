@@ -157,9 +157,11 @@ bool Acq::gateOff()
     return (uint32_t)(Unit::now - Unit::aimUs) >= (Gates::fast() ? (low ? CFG_FAST_OFF_LOW_US : CFG_FAST_OFF_MID_US) : low ? CFG_GATE_OFF_LOW_US : CFG_GATE_OFF_MID_US);
 #endif
 }
+static uint8_t s_readAsU;   /* as Acq::readAs(): a coarser amplifier than the pins say */
+static uint8_t physU() { const int p = Unit::pins(); return (uint8_t)(p < s_readAsU ? s_readAsU : p); }
 void Acq::rangeChanged()
 {
-    const uint8_t r = (uint8_t)Unit::pins();
+    const uint8_t r = physU();
     if (r != Unit::aim) { Unit::aim = r; Unit::aimUs = Unit::now; }
     if (r == Unit::rd || (settling() && (Unit::wOn || !gateOff()))) return;
     Unit::rd = r;
@@ -174,7 +176,12 @@ void Acq::watchLimit(uint16_t l) { Unit::limit = l; }
 void Acq::unwatch() { Unit::wOn = false; Unit::tripAt = -1.; }
 bool Acq::watching() { return Unit::wOn; }
 bool Acq::running() { return true; }
-void Acq::readAs(uint8_t) {}
+void Acq::readAs(uint8_t to)
+{
+    if (to == s_readAsU) return;
+    s_readAsU = to; Unit::aim = physU(); Unit::aimUs = Unit::now - 1e6;   /* no gate moves: at once */
+    rangeChanged();
+}
 Acq::Mark Acq::mark() { return {}; }
 uint16_t Acq::codeAt(uint32_t) { return 0u; }
 uint8_t  Acq::channelAt(uint32_t) { return 0u; }

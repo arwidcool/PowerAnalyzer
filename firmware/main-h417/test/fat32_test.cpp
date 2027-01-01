@@ -168,17 +168,18 @@ int main(int argc, char **argv)
         for (uint32_t spc : {1u, 2u, 4u, 64u}) {
             Image im = build(mbr != 0, spc, pack, true, true);
             run(im, sizeof(g_buf), 128u, &reads);
-            Fat32::Tail    t;
+            const uint32_t n = spc == 1u ? 480u : 960u;   /* the volume has 4000 clusters: an eighth of it at most, see Fat32::tail() */
+            Fat32::Tail    t = {};
             const uint32_t end = im.data + 4000u * spc;
-            bool ok = Fat32::tail(960u, t) && t.clusters == (960u + spc - 1u) / spc && t.lba + t.clusters * spc == end && end * 512u == im.d.size();
+            bool ok = Fat32::tail(n, t) && t.clusters == (n + spc - 1u) / spc && t.lba + t.clusters * spc == end && end * 512u == im.d.size();
             auto used = [&] {
-                uint32_t n = 0u;
+                uint32_t k = 0u;
                 for (uint32_t i = 0; i < t.clusters; i++) {
                     uint32_t v;
                     memcpy(&v, im.sec(t.fatLba) + (t.at + i) * 4u, 4);
-                    n += (v & 0x0FFFFFFFu) != 0u;
+                    k += (v & 0x0FFFFFFFu) != 0u;
                 }
-                return n;
+                return k;
             };
             ok = ok && used() == 0u;
             const uint32_t first = 4002u - t.clusters;
@@ -189,10 +190,12 @@ int main(int argc, char **argv)
                 ok = ok && used() == (c < first ? 0u : 1u);
                 memcpy(e, old, 4);
             }
-            memset(im.sec(t.lba), 0xA5, 960u * 512u);
+            if (ok) {
+                memset(im.sec(t.lba), 0xA5, n * 512u);
+            }
             ok = ok && run(im, sizeof(g_buf), 128u, &reads) == Fat32::Status::Done && memcmp(g_buf, pack.data(), pack.size()) == 0;
             char what[96];
-            snprintf(what, sizeof(what), "%s, %u per cluster: the last 960 sectors, files there seen, the file whole after", mbr ? "MBR" : "whole card", (unsigned)spc);
+            snprintf(what, sizeof(what), "%s, %u per cluster: the last sectors, files there seen, the file whole after", mbr ? "MBR" : "whole card", (unsigned)spc);
             CHECK(ok, what);
         }
     }
