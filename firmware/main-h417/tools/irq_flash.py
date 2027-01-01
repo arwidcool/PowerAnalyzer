@@ -2,7 +2,7 @@
 
 Usage: python tools/irq_flash.py [firmware.elf]     exit 1 with one line per finding: the function and who calls it.
 Roots: every vector handler, the functions handed to interrupt code as a pointer (CALLBACKS: a new one goes in here) and
-every call made between interrupts off and on, in address order. From there the direct calls and jumps of the disassembly.
+every call made between interrupts off and on, on any way through the function. From there the direct calls and jumps of the disassembly.
 Flash code that turns interrupts off itself was there before and is not looked at.
 Light glue: it runs objdump, nm and c++filt."""
 import bisect, collections, os, re, subprocess, sys
@@ -44,24 +44,39 @@ def main(elf):
         i = bisect.bisect_right(order, x) - 1
         return order[i] if i >= 0 and x < order[i] + max(size.get(order[i], 0), 2) else None
 
-    calls, why = collections.defaultdict(set), {}
-    off, last = False, None
+    calls, why, code = collections.defaultdict(set), {}, collections.defaultdict(list)
     for line in run("objdump", "-d", "--no-show-raw-insn", elf).splitlines():
         m = re.match(r"\s*([0-9a-f]+):\s+(\S+)\s*(.*)", line)
         me = owner(int(m[1], 16)) if m else None
         if me is None:
             continue
         op, arg = m[2], m[3]
-        off, last = off and me == last, me
-        if op.startswith("csr") and "0x800" in arg and op != "csrr":
-            off = op.startswith("csrc")
         t = re.search(r"([0-9a-f]+) <", arg)
-        to = owner(int(t[1], 16)) if t and re.match(r"(j|b|call|tail)", op) else None
-        if to is None or to == me:
+        at = int(t[1], 16) if t and re.match(r"(j|b|call|tail)", op) else None
+        to = owner(at) if at is not None else None
+        code[me].append((int(m[1], 16), op, arg, at if to == me else None))
+        if to is not None and to != me:
+            calls[me].add(to)
+            code[me][-1] = (int(m[1], 16), op, arg, -to)
+    for me, ins in code.items():   # the ways through the function, not its lines: a call behind a jump can come after interrupts on
+        if not ram(me):
             continue
-        calls[me].add(to)
-        if off and ram(me):
-            why.setdefault(to, "called with interrupts off by " + name[me].split("(")[0])
+        at, seen = {i[0]: k for k, i in enumerate(ins)}, set()
+        todo = [k + 1 for k, i in enumerate(ins) if i[1].startswith("csrc") and "0x800" in i[2]]
+        while todo:
+            k = todo.pop()
+            if k in seen or k >= len(ins):
+                continue
+            seen.add(k)
+            _, op, arg, to = ins[k]
+            if op.startswith("csr") and "0x800" in arg and op != "csrr" and not op.startswith("csrc"):
+                continue
+            if to is not None and to < 0:
+                why.setdefault(-to, "called with interrupts off by " + name[me].split("(")[0])
+            elif to is not None:
+                todo.append(at[to])
+            if not (op in ("j", "ret", "mret", "jr", "tail") or op == "jal" and arg.startswith("zero")):
+                todo.append(k + 1)
     for a, n in name.items():
         if re.search(r"(IRQHandler|_Handler)$", n):
             why[a] = "interrupt"
