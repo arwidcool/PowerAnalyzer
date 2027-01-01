@@ -62,9 +62,11 @@ import { RecChip, TraceChips, LiveStrip } from './Legend';
 import { AutoScale, BACK } from '@/state/autoscale';
 import { Glide } from '@/state/glide';
 import { startAgentPort } from '@/state/agent';
+import { openGiven } from './openGiven';
 import { drivenElsewhere, viewOnly } from '@/state/viewonly';
 import { lossText } from '@/state/unitinfo';
 
+void openGiven().catch(() => { /* an older desktop app */ });
 void startAgentPort().catch(() => { /* shown in the Console tab */ });
 import { installHotkeys, runCommand, titleOf, hotkeyOf, hotkeyParen } from './commands';
 import { GuideHost } from './guide/Host';
