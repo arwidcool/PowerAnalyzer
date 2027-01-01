@@ -7,7 +7,7 @@
 #include "system/Ladder.h"
 #include "pa_cold.h"
 
-/* Weak default. WP2 supplies the strong one from include/board_faults.h. */
+/* Weak default. board_faults.cpp has the strong one. */
 extern "C" __attribute__((weak)) const char *faultRuntimeName(uint8_t code)
 {
     (void)code;

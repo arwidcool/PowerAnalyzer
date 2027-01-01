@@ -1,5 +1,5 @@
 /*
- * board/Fan.h - the fan (PWM drive, tach) and the NTC temperature (FIRMWARE-LIST items 12 and 13).
+ * board/Fan.h - the fan (PWM drive, tach) and the NTC temperature.
  *
  * TIM4 CH2 at 25 kHz on PB7 into the RC filter and linear stage (0 = stopped). Tach on EXTI9: each edge is stamped
  * in its interrupt, rpm from the median of the last 4 periods. NTC: the Sense ADC group, 10 k B3950 by table.

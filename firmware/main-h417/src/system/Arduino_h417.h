@@ -1,7 +1,7 @@
 /*
  * Arduino_h417.h - the Arduino-core calls this project's modules use, on the WCH noneos SDK (CH32H417, both cores).
  *
- * Same names and meanings as Arduino_wch.h (CH32X035) and stm32duino: pin names,
+ * Same names and meanings as in an Arduino core: pin names,
  * pinMode/digitalWrite/digitalRead, millis/micros/delay, and main() calling setup()/loop(). Only what this
  * project uses, not a port of the Arduino core.
  */
@@ -24,7 +24,7 @@ enum PinName : uint8_t {
     NC = 0xFF
 };
 
-/* stm32duino's values. ALTERNATE is readback only (a peripheral owns the pin). */
+/* The Arduino cores' values. ALTERNATE is readback only (a peripheral owns the pin). */
 #define INPUT              0x0
 #define OUTPUT             0x1
 #define INPUT_PULLUP       0x2
@@ -43,7 +43,7 @@ int  digitalRead(uint8_t pin);
 uint32_t millis();
 uint32_t tickPolled();   /* ticks millis() had to count itself: rising fast = tick interrupt not taken */
 uint32_t micros();
-/* No delay(): the MAIN RULE (AGENTS.md) forbids waiting. Use a deadline checked in task(). */
+/* No delay(): the MAIN RULE forbids waiting. Use a deadline checked in task(). */
 
 /* Not Arduino - what a verify() needs: the mode read back from the port registers, and its name. */
 uint8_t       pinModeRead(uint8_t pin);
@@ -53,6 +53,6 @@ GPIO_TypeDef *pinPort(uint8_t pin);
 void          pinAlternate(uint8_t pin, uint8_t af, GPIOMode_TypeDef mode, GPIOSpeed_TypeDef speed);
 uint16_t      pinMask(uint8_t pin);
 
-/* The sketch, in src/v5f/main.cpp - called by the V5F main(), as on stm32duino. V3F has its own main(). */
+/* The sketch, in src/v5f/main.cpp - called by the V5F main(), as in an Arduino core. V3F has its own main(). */
 void setup();
 void loop();

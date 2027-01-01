@@ -156,13 +156,13 @@ PA_COLD void Retain::fitBack(Fit k, DriftFit &f)
 
 PA_COLD void Retain::fitForget(Fit k) { s_hot.fitOk[k] = 0u; }
 
-extern "C" uint32_t conbatBootCount(void)
+extern "C" uint32_t retainBootCount(void)
 {
     ensure();
     return s_block.bootCount;
 }
 
-extern "C" PA_COLD void conbatRetainReport(void)
+extern "C" PA_COLD void retainReport(void)
 {
     ensure();
     Debug::printf("  boot %lu, reset %s, block %u of %u B, %s\r\n", (unsigned long)s_block.bootCount,

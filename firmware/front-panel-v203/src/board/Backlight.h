@@ -1,9 +1,9 @@
 /*
- * board/Backlight.h - the display backlight on TIM4 CH1, 25 kHz (FIRMWARE-LIST item 11).
+ * board/Backlight.h - the display backlight on TIM4 CH1, 25 kHz.
  *
  * PWM_BACKLIGHT (PB6) drives the FET on LCD_LEDK: duty 0 = dark. Off at power-on and until the H417 (BACKLIGHT frame)
  * or the console sets a level (owner D4), and off again at power off and when the link is lost.
- * A restart with the power on (update, watchdog) keeps the level: the loader and begin() take it from Pins::light(). TIM4 also carries the fan on CH2 (item 12): timerStart() is shared.
+ * A restart with the power on (update, watchdog) keeps the level: the loader and begin() take it from Pins::light(). TIM4 also carries the fan on CH2: timerStart() is shared.
  */
 #pragma once
 

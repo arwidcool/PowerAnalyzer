@@ -27,7 +27,7 @@ static_assert(CFG_LCD_DATAST * kHclkNs >= 10u && (1u + CFG_LCD_ADDSET) * kHclkNs
 static_assert(CFG_LCD_ADDSET <= 15u && CFG_LCD_DATAST <= 255u, "FMC_BTR ADDSET[3:0], DATAST[15:8]");
 /* tdht: the FMC holds data 1 HCLK after NWE rises (RM Fig 40-4, no register for it): 10 ns at 100 MHz, 5 ns at 200,
  * under the ILI9488 10 ns. Only the PA_HCLK_200 build may pass with it, as a bench gate: 'lcd screen bars' and
- * 'anim' must show clean pixels (reports/CLK-200-report.md) [HW]. */
+ * 'anim' must show clean pixels [HW]. */
 static_assert(kHclkNs >= CFG_LCD_TDHT_NS || PA_HCLK_200, "ILI9488 17.4.1: tdht >= 10 ns");
 static_assert((CFG_LCD_DATA_ADDR - CFG_LCD_CMD_ADDR) == (1u << 19), "D/CX is FSMC_A19 on an 8-bit bus");
 

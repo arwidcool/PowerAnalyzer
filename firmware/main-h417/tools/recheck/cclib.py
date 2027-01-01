@@ -1,5 +1,5 @@
 import sys,socket,time,numpy as np,subprocess,serial,os,re
-IP="192.168.0.104"; _s=socket.create_connection((IP,5025),4); _s.settimeout(3)
+import os; IP=os.environ["PA_IP"]; _s=socket.create_connection((IP,5025),4); _s.settimeout(3)
 def q(x):
     _s.sendall((x+"\n").encode()); return _s.recv(400).decode().strip()
 def w(x): _s.sendall((x+"\n").encode())

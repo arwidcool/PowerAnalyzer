@@ -21,7 +21,7 @@ enum PinName : uint8_t {
     NC = 0xFF
 };
 
-/* stm32duino's values. ALTERNATE is readback only (a peripheral owns the pin). */
+/* The Arduino cores' values. ALTERNATE is readback only (a peripheral owns the pin). */
 #define INPUT              0x0
 #define OUTPUT             0x1
 #define INPUT_PULLUP       0x2
@@ -41,7 +41,7 @@ int  digitalRead(uint8_t pin);
 uint32_t millis();
 uint32_t tickPolled();   /* ticks millis() had to count itself: rising fast = tick interrupt not taken */
 uint32_t micros();
-/* No delay(): the MAIN RULE (AGENTS.md) forbids waiting. Use a deadline checked in task(). */
+/* No delay(): the MAIN RULE forbids waiting. Use a deadline checked in task(). */
 
 /** The tick follows HCLK: board/Clock calls this the moment it switches SYSCLK. */
 void tickRetune(uint32_t hclk_hz);
@@ -54,6 +54,6 @@ uint16_t      pinMask(uint8_t pin);
 /** Hands a pin to a peripheral: push-pull alternate output, or a floating input for a peripheral input. */
 void          pinAlternate(uint8_t pin, bool output);
 
-/* The sketch, in src/panel/main.cpp - called by main(), as on stm32duino. */
+/* The sketch, in src/panel/main.cpp - called by main(), as in an Arduino core. */
 void setup();
 void loop();

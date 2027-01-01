@@ -78,13 +78,13 @@ PA_COLD bool Retain::trapped()
     return s_block.trapBoot != 0u && s_block.trapBoot + 1u == s_block.bootCount;
 }
 
-extern "C" PA_COLD uint32_t conbatBootCount(void)
+extern "C" PA_COLD uint32_t retainBootCount(void)
 {
     ensure();
     return s_block.bootCount;
 }
 
-extern "C" PA_COLD void conbatRetainReport(void)
+extern "C" PA_COLD void retainReport(void)
 {
     ensure();
     Debug::printf("  boot %lu, reset %s (flags %02x), block %u of %u B, %s\r\n", (unsigned long)s_block.bootCount,

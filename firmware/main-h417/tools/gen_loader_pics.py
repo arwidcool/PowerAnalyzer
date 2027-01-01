@@ -9,7 +9,7 @@ import sys
 from PIL import Image, ImageDraw, ImageFont
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-TTF = "D:/BetterSPICE-temp/agents/fonts/ttf2/barlow-latin-600-normal.ttf"
+TTF = os.path.join(os.environ.get("PA_FONTS", os.path.join(ROOT, "fonts")), "barlow-latin-600-normal.ttf")   # as gen_lcd_font.py leaves it
 TEXTS = ["Main board", "Restoring", "No", "Do not switch off", "Connect USB", "firmware"]
 EM, ROWS, BASE, MAX = 22, 22, 17, 19 * 256
 

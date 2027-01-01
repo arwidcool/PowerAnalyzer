@@ -1,5 +1,5 @@
 /*
- * system/Fmt.h - the console's formatter (flash budget, AGENTS.md: no printf family where a small formatter does).
+ * system/Fmt.h - the console's formatter (flash budget: no printf family where a small formatter does).
  * newlib's vsnprintf pulls in about 1.6 KB (_svfprintf_r, _printf_i, _printf_common); this is a fraction of that.
  *
  * Supports what the firmware uses: %s %c %d %i %u %x %X %%, flags - 0 space +, width and precision (also *),

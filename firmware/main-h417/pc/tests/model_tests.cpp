@@ -213,11 +213,11 @@ static void t_png() {
   const int w = 7, h = 5;
   uint8_t img[w * h * 3];
   for (int i = 0; i < w * h * 3; i++) img[i] = (uint8_t)(i * 37 + 11);
-  CHECK(png_write_rgb("D:/BetterSPICE-temp/agents/lcd-pc/t_small.png", w, h, img), "png write");
+  CHECK(png_write_rgb("t_small.png", w, h, img), "png write");
   // multi-block: > 65535 raw bytes
   static uint8_t big[320 * 480 * 3];
   for (size_t i = 0; i < sizeof big; i++) big[i] = (uint8_t)((i / 3) % 320 + (i % 3) * 50 + (i / 960));
-  CHECK(png_write_rgb("D:/BetterSPICE-temp/agents/lcd-pc/t_big.png", 320, 480, big), "png big write");
+  CHECK(png_write_rgb("t_big.png", 320, 480, big), "png big write");
   CHECK(png_crc32((const uint8_t *)"123456789", 9) == 0xCBF43926u, "crc32 check value");
   CHECK(png_adler32((const uint8_t *)"Wikipedia", 9) == 0x11E60398u, "adler32 check value");
 }

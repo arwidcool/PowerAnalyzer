@@ -1,13 +1,11 @@
 /*
- * Hal.h - the whole framework shim. ADR-001 5.4.
+ * Hal.h - the whole framework shim.
  *
  * Shared code (Ladder, Debug, Fault, Console) calls Hal:: only. Modules call
  * their framework directly. That is what keeps this file short enough to have
  * a second backend without it becoming a porting layer.
  *
- * Backends, one per board: Hal_arduino.cpp (STM32) and Hal_wch.cpp
- * (CH32X035). Each project carries only its own; it is
- * the one system/ file that differs per board.
+ * Backends, one per board: Hal_h417.cpp and Hal_v203.cpp.
  */
 #pragma once
 
@@ -36,8 +34,8 @@ int  dbgRead();
 void dbgTee(uint8_t slot, void (*fn)(const char *s, size_t n));
 
 /** Decodes the reset flags and clears them. THE ONLY ONE THAT CLEARS THEM (V3F looks before it wakes V5F) -
- *  those bits are clear-on-read, so a second reader would find nothing
- *  (AGENTS.md 3). Cached, so calling it again is free and still true. */
+ *  those bits are clear-on-read, so a second reader would find nothing.
+ *  Cached, so calling it again is free and still true. */
 Reset       resetCause();
 const char *resetName(Reset r);
 
@@ -49,10 +47,10 @@ void     reboot();
 void     rebootToLoader();   /* reset into the USB update loader (src/loader) */
 
 /*
- * Called from HardFault_Handler (Hal_arduino.cpp) with the faulting frame
+ * Called from the trap handler with the faulting frame
  * already decoded - never call this from anywhere else. Weak default here
  * does nothing; board/Retain.cpp supplies the strong one, same pattern as
- * conbatBootCount()/conbatRetainReport() (system/Ladder.h, system/Console.h).
+ * retainBootCount()/retainReport() (system/Ladder.h, system/Console.h).
  *
  * [!] IMPLEMENTATIONS MUST ASSUME NOTHING WORKS. No Debug::, no printf, no
  * peripheral HAL call - the console may be mid-transmission and the reason
@@ -71,7 +69,7 @@ namespace Board {
 extern const char *const kProduct;     /* "PowerAnalyzer Main"      */
 extern const char *const kHwName;      /* "Main Board"              */
 extern const char *const kHwRev;       /* "V1.0"                    */
-extern const char *const kMcu;         /* "STM32L431VCT6"           */
+extern const char *const kMcu;         /* "CH32H417QEU6"            */
 extern const char *const kFwVersion;   /* "0.2.0+a1b2c3d"           */
 extern const char *const kBuilt;       /* build stamp               */
 extern const uint32_t    kDebugBaud;

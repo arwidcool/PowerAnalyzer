@@ -1,5 +1,5 @@
 /*
- * board/Rtc.h - the on-chip RTC on LSE, Unix seconds (FIRMWARE-LIST item 14).
+ * board/Rtc.h - the on-chip RTC on LSE, Unix seconds.
  *
  * Start-up, sync and writes are a state machine in task(), one check per pass. Never a backup-domain reset: it would
  * wipe the saved PWR_HOLD and the time. Valid = set by the H417 (RTC_SET) or the console since the cell was fitted.

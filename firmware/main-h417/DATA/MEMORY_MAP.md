@@ -28,8 +28,8 @@ Facts that decide placement:
 - **Flash wait states** are the V3F's: its SystemInit sets `FLASH_ACTLR.SCK_CFG` = 01 (HCLK/2) for HCLK 100 MHz,
   RM 46.4.1 "HCLK <= 150 MHz" [V, SDK source]. The 400/200 default (`PA_HCLK_200` = 1, owner 12-15; fallback env `main_v3f_100`) sets 10
   (HCLK/4) before FPRE goes to 2: the flash clock stays 50 MHz, and `Clock::verify` checks SCK_CFG
-  (`reports/CLK-200-report.md`) [V build]. V5F never writes the register. Nothing erases or programs the
-  internal flash while the images run (settings and calibration are in the I2C EEPROM) [V, source grep].
+  [V build]. V5F never writes the register. Only an update writes the internal flash while the images run: settings
+  and calibration are in the I2C EEPROM.
 - **V5F to shared SRAM** runs at HCLK (100 MHz; 200 MHz with `PA_HCLK_200`), so at least 4 (2) V5F cycles per access [I]. V5F hot data stays in DTCM.
 - **DMA reaches ITCM and DTCM** (`DMA_itcm_mode`, `DMA_dtcm_mode`, reset read+write, RM ~line 5971). [V on the
   board: SPI2 and I2C4 DMA buffers in DTCM, 511 495 transfers, 0 errors, F27 12-14]
@@ -61,7 +61,7 @@ Facts that decide placement:
 | Shared, MAILBOX | 0x2017FF00 | 256 B | 236 B | | cross-core interface, layout "PA59" (12-21: panel status 16 B, SD file 8 B, web card I/O address 4 B; PA59: `SharedSdIo` queue fields, same size) |
 
 PlatformIO's "RAM" bar adds code and data together. <!-- opt-v3f --> Shared SRAM in all 12-16: 74.2 % (388,984 B), of it 240 KB the clip ring. Before it 26.3 %, and
-75.8 % before the V3F display pass (`reports/OPT-V3F-display-report.md`).
+75.8 % before the V3F display pass.
 
 ### V5F DTCM: S12 acquisition (board/Acq)
 
@@ -188,7 +188,7 @@ steps, report text, boot load), marked `PA_COLD` (`include/pa_cold.h`): in flash
 | HTTP, WebSocket, update, SHA-256 | ITCM | +12.9 KB | hot: called every pass. SHA-1, the request routes and the update steps that run once a request: `PA_COLD` |
 | FatW, SdIo | V3F code | +9.8 KB | |
 
-Review follow-up 12-21 (build `D:/pio-build/web-agent/build4.log`): ITCM +2.0 KB (block reads, store queue, stall
+Review follow-up 12-21: ITCM +2.0 KB (block reads, store queue, stall
 limits, card wait), DTCM +0.2 KB (per-connection wait and stall state, queue of 6), V3F code +0.2 KB, `s_io` the same
 8256 B (the new fields use its padding). No new buffer.
 
@@ -320,6 +320,18 @@ values for `Sense`, start-only SDK calls, text tables of cold code. The screensh
 - **What limits the flash is the update's staging area**: 56 sectors for both images. With V3F at 12 sectors the V5F image may have 360,448 B,
   before that its own 97 % limit of 357,580 B counts. Code moved from ITCM to flash does not make the image larger: it lies there either way.
 
+### Space pass 01-01
+
+| Region | Before (0.2.3) | After |
+|---|---|---|
+| V5F image | 357,364 B | 350,228 B |
+| ITCM, V5F code | 120,164 B | 120,268 B |
+| Update staging | 56 of 56 sectors | 55 of 56 |
+
+- V5F: the printf texts lie folded in flash, the most common pairs of bytes as one. `tools/fmt_pack.py` does it between compiler and
+  assembler, `Fmt::vformat` unfolds them as it reads. Written in the code as ever. ASCII only, or the build stops.
+  `python tools/fmt_pack.py pairs <build dir>/main_v5f` writes the list of pairs anew when the texts have changed much.
+
 ## 3. Placement rules (every agent, every change)
 
 1. **V5F hot code** (interrupts, control, protection, measurement, DSP, USB data path): ITCM. Default.
@@ -352,7 +364,7 @@ values for `Sense`, start-only SDK calls, text tables of cold code. The screensh
    <!-- opt-v3f --> No screen copy: the display draws in bands into `s_band` (`CFG_LCD_BAND_PX`) and DMA sends
    them. A new screen is a scene function for `Frame::show`, never a buffer of its own.
 5. **Data both cores touch**: the mailbox only (`include/shared_mailbox.hpp`, `DATA/DUAL_CORE.md` section 0).
-6. **Fonts, images, help text**: the SD card, never an image (AGENTS.md flash budget). The battery types too: `BATT.TXT`,
+6. **Fonts, images, help text**: the SD card, never an image. The battery types too: `BATT.TXT`,
    written by the app's card build, read into the clip ring when the battery page opens (68 B a type kept in V3F RAM).
 7. **Calibration, settings, logs kept over power-off**: the EEPROM. No flash is free since 12-26: from 0x7A000 (`BOOT_APP_END`) on it is the
    firmware update's.

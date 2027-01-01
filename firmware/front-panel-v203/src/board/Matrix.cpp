@@ -63,7 +63,7 @@ volatile uint32_t s_probeLeft;
 uint16_t          s_probe[kProbeN];
 uint32_t          s_sink[2];   /* where a stale DMA request goes: ledIdle() */
 
-/* Netlist 11-26b (research/B-netlist.md 2.1), ids from PANEL_LINK.md. Row r, column c. */
+/* Netlist 11-26b, ids from PANEL_LINK.md. Row r, column c. */
 PA_COLD_DATA const uint8_t kIds[CFG_KEY_ROWS][CFG_KEY_COLS] = {
     {0u, 1u, 2u, 3u, 4u},                                /* ROW1: SOFT1..SOFT5 */
     {16u + 7u, 16u + 8u, 16u + 9u, 5u, 6u},              /* ROW2: 7 8 9 SIDE1 SIDE2 */
@@ -427,7 +427,7 @@ PA_COLD Ladder::Status Matrix::begin()
     s_pwr.onEdge(millis());   /* one read from task(): an edge before the interrupt was on is not lost */
 
     /* TIM1 drives both LED data pins, forced low between frames. MOE on, no break, no other output: CH1N/CH2N/CH4 and CH2/CH3 land on
-     * matrix, link and ROW1 pins (FIRMWARE-LIST). */
+     * matrix, link and ROW1 pins. */
     RCC_AHBPeriphClockCmd(RCC_AHBPeriph_DMA1, ENABLE);
     RCC_APB2PeriphClockCmd(RCC_APB2Periph_TIM1, ENABLE);
     TIM1->CTLR1     = 0u;

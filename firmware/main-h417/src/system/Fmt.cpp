@@ -3,7 +3,39 @@
 
 #include <stdint.h>
 
+#if defined(Core_V5F) || defined(PA_FMT_FOLDED)
+#include "system/FmtPairs.h"
+#define PA_FOLDED 1
+#else
+#define PA_FOLDED 0
+#endif
+
 namespace {
+
+#if PA_FOLDED
+/* The format, one byte after the other. From 0x80 on a byte is a pair of them (tools/fmt_pack.py) */
+struct In {
+    const uint8_t *f;
+    uint8_t        wait[12];   /* DEEP of the tool */
+    uint8_t        n = 0u;
+    char           c;
+
+    explicit In(const char *s) : f((const uint8_t *)s) { ++*this; }
+    char operator*() const { return c; }
+    void operator++()
+    {
+        uint32_t x = n != 0u ? wait[--n] : *f++;
+        while (x >= 0x80u) {
+            x         = kFmtPairs[x - 0x80u];
+            wait[n++] = (uint8_t)(x >> 8);
+            x &= 0xFFu;
+        }
+        c = (char)x;
+    }
+};
+#else
+using In = const char *;
+#endif
 
 struct Out {
     char  *buf;
@@ -25,15 +57,16 @@ struct Out {
     }
 };
 
-int readNum(const char *&f, va_list &ap)
+int readNum(In &f, va_list &ap)
 {
     if (*f == '*') {
-        f++;
+        ++f;
         return va_arg(ap, int);
     }
     int v = 0;
     while (*f >= '0' && *f <= '9') {
-        v = v * 10 + (*f++ - '0');
+        v = v * 10 + (*f - '0');
+        ++f;
     }
     return v;
 }
@@ -47,14 +80,14 @@ int vformat(char *buf, size_t n, const char *fmt, va_list apIn)
     va_list ap;
     va_copy(ap, apIn);
     Out o{buf, n, 0u};
-    for (const char *f = fmt; *f; f++) {
+    for (In f(fmt); *f; ++f) {
         if (*f != '%') {
             o.put(*f);
             continue;
         }
-        f++;
+        ++f;
         bool left = false, zero = false, space = false, plus = false;
-        for (;; f++) {
+        for (;; ++f) {
             if (*f == '-') left = true;
             else if (*f == '0') zero = true;
             else if (*f == ' ') space = true;
@@ -68,12 +101,13 @@ int vformat(char *buf, size_t n, const char *fmt, va_list apIn)
         }
         int prec = -1;
         if (*f == '.') {
-            f++;
+            ++f;
             prec = readNum(f, ap);
         }
         char len = 0;
         while (*f == 'h' || *f == 'l' || *f == 'z') {
-            len = *f++;
+            len = *f;
+            ++f;
         }
         const char conv = *f;
         if (conv == '\0') {

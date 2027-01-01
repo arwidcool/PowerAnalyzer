@@ -9,14 +9,13 @@
 
 namespace Debug {
 
-/* 73 columns, the CIE V2.1 width. Rows may run wider than the rule - the
- * detail column is free-form and that is true on the CIE too. */
+/* 73 columns. Rows may run wider than the rule: the detail column is free-form. */
 static const uint8_t kRuleLen = 73;
 
 PA_COLD void begin()
 {
     /* The debugger's reset burst is waited out by the driver: TX is held for CFG_CONSOLE_SETTLE_MS
-     * (measured, FIELD_UNIT_FIRMWARE.md 10.6), never by a delay here. Blank lines first so anything
+     * never by a delay here. Blank lines first so anything
      * already in the host's buffer lands on its own line. */
     Hal::dbgBegin(Board::kDebugBaud, CFG_CONSOLE_SETTLE_MS);
     print("\r\n\r\n\r\n");

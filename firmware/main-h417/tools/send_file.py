@@ -2,7 +2,7 @@
 """send_file.py - a clip onto the unit's SD card over Ethernet. Plain sockets, nothing to install.
 
   python -u tools/send_file.py D:/pio-build/bootclip/INTRO.PAV
-  python -u tools/send_file.py CLIP.PAV --name DEMO.PAV --ip 192.168.0.104
+  python -u tools/send_file.py CLIP.PAV --name DEMO.PAV --ip 192.168.1.50
 
 The unit is found by itself. An old clip of that name is replaced only once the new one is complete.
 Play it: python -u tools/eth_test.py cmd "lcd play INTRO once"

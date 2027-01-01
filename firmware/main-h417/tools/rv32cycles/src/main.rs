@@ -1,5 +1,5 @@
 //! rv32cycles - runs a bare-metal RV32IM + Zba/Zbb/Zbs ELF (tools/rv32cycles/bench) and counts instructions and
-//! cycles of the V3F core under two cost models. OPT-V3F display benchmark (reports/OPT-V3F-display-report.md).
+//! cycles of the V3F core under two cost models. OPT-V3F display benchmark.
 //!
 //! ecall a7 = 1: exit(a0). a7 = 2: mark(a0 = id, a1 = value): prints "MARK id value instret cyc_lo cyc_hi".
 //! a7 = 3: print the NUL-terminated string at a0. CSR cycle (0xC00) reads the conservative cycle count.

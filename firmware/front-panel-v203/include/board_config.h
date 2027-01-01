@@ -1,7 +1,7 @@
 /*
  * board_config.h - EVERY constant for the front panel firmware (CH32V203C8T6).
  *
- * A number in a .cpp is a bug (AGENTS.md). Append in your own group's section; never reorder.
+ * A number in a .cpp is a bug. Append in your own group's section; never reorder.
  */
 #pragma once
 
@@ -62,7 +62,7 @@
  * 1 conversion = 20 us (250.5 ADC clocks each at 12.5 MHz, RM 12.2.2). TIM1, DMA ch2 and ch6 are the lights' alone. */
 #define CFG_DMA_LED_CH               2u   /* TIM1_CH1, RM Table 11-5: the 24 key lights */
 #define CFG_DMA_PROBE_CH             3u   /* TIM1_CH2: `ledprobe` only */
-/* Key LEDs + POWER LED (items 9, 6): SK6812MINI-EA, frames on TIM1. Bit times from the OPSCO
+/* Key LEDs + POWER LED: SK6812MINI-EA, frames on TIM1. Bit times from the OPSCO
  * SK6812MINI-EA datasheet rev B/2 (LCSC C5378731) p.7: bit period 1.2 us min, T0H 0.20-0.40 us (typ 0.30),
  * T1H 0.70-1.00 us (typ 0.90), reset low > 200 us. 12-21: T1H was 0.6 us, under the 0.70 minimum, so LEDs read
  * some 1 bits as 0 (POWER LED: white showed green, blue showed dim red). */
@@ -72,7 +72,7 @@
 #define CFG_LED_T1H_NS             900u
 #define CFG_LED_BRIGHT_DEFAULT      32u   /* 0-255; owner 12-21: 64 too bright */
 #define CFG_LED_GLOW             13u   /* a key at rest, of 255: 5 % of full light, until the main board sends its setting (owner 12-30) */
-#define CFG_LED_CHAIN_MA           500u   /* key chain current cap (FIRMWARE-LIST item 9) */
+#define CFG_LED_CHAIN_MA           500u   /* key chain current cap */
 #define CFG_LED_MA_PER_CH           12u   /* one colour channel at full [I] */
 /* A light keeps its colour only until something disturbs it. 12-27 [V]: a run of three rows went dark while keys were pressed and no
  * frame had gone out: the lights had lost it themselves; also on 12-24 (FP.54). CAUSE OPEN. The colours are sent again meanwhile. */
@@ -93,7 +93,7 @@
 #define CFG_LED_BRAND_RGB     0xFF6B00u   /* PowerAnalyzer orange, as the display's kAccent (owner 12-20: default) */
 #define CFG_LED_GAMMA_X10           26u   /* colour curve: LED light = (value/255)^2.6, so colours match the screen */
 
-/* Sense (items 4, 13): ADC1 injected group, one a millisecond from the tick. Windows: research/A-docs.md F3/F5. */
+/* Sense: ADC1 injected group, one a millisecond from the tick. */
 #define CFG_SENSE_DIV               11u   /* IN_PSU_V and OUT_PSU_V are the rail / 11 (netlist) */
 #define CFG_VREFINT_MV            1200u   /* datasheet typ 1.17-1.23 V */
 #define CFG_SENSE_FILTER_SHIFT       3u   /* 1/8 per group: 8 ms at 1 kHz */
@@ -104,26 +104,26 @@
 #define CFG_IN_GOOD_MIN_MV       17000u   /* a 20 V charger may give 19 V, less the cable at 3 A; 15 V stays bad. The main board's CFG_SUPPLY_LOW_MV */
 #define CFG_IN_GOOD_MAX_MV       26000u   /* owner 12-30: the AC-DC module gives 24.6 V */
 
-/* POWER key and LED (items 5, 6): research/A-docs.md F3, F5 */
+/* POWER key and LED */
 #define CFG_PWR_ACK_MS            3000u   /* press while on: wait this long for the H417, then off */
 #define CFG_PD_TIMEOUT_MS         3000u   /* on, still 5 V after this: PD failed (pulsing yellow) */
 #define CFG_RESUME_CLOCK_MS       1000u   /* after a reset: the RTC runs by then, or its mark counts for nothing (resume_rule.h) */
 #define CFG_PWR_LED_BRIGHT          48u   /* 0-255, light level after the colour curve (12-21: was applied before it and before the key brightness, so the LED was dark) */
 
-/* Watchdog (item 15): IWDG on LSI 40 kHz [I: datasheet typ, 30-60 kHz], /32, reload 625 = 0.5 s typ (0.33-0.67 s).
+/* Watchdog: IWDG on LSI 40 kHz [I: datasheet typ, 30-60 kHz], /32, reload 625 = 0.5 s typ (0.33-0.67 s).
  * Fed once per App::task pass. Not stopped for the debugger: writing DBGMCU_CR (CSR 0x7C0) from the firmware left the
  * board silent (bench 12-20), so tools/flash_run.sh resets into halt before it programs. */
 #define CFG_IWDG_PR                  3u   /* /32 */
 #define CFG_IWDG_RELOAD            625u
 
-/* RTC (item 14): LSE 32.768 kHz, 1 s count. BKP DATAR2 = CFG_BKP_RTC_VALID once the H417 or console set the time. */
+/* RTC: LSE 32.768 kHz, 1 s count. BKP DATAR2 = CFG_BKP_RTC_VALID once the H417 or console set the time. */
 #define CFG_RTC_LSE_MS            4000u   /* LSE start limit; LSE datasheet start time up to about 2 s [I] */
 #define CFG_RTC_SYNC_MS            500u   /* register sync, 3 LSE clocks; longer: the crystal is dead */
 #define CFG_RTC_STOP_MS           3000u   /* the 1 s count stands still this long: the clock has stopped */
 #define CFG_RTC_PRESCALE         32767u
 #define CFG_BKP_RTC_VALID       0x5A17u
 
-/* H417 link (items 16, 18): USART1 PA9/PA10, frames in research/A-docs.md 2.2-2.5 (PANEL_LINK.md). */
+/* H417 link: USART1 PA9/PA10, frames in main-h417/DATA/PANEL_LINK.md. */
 #define CFG_LINK_BAUD          1000000u   /* PCLK2 100 MHz / 100 exact */
 #define CFG_DMA_LINK_TX_CH           4u   /* USART1_TX, RM Table 11-5 */
 #define CFG_DMA_LINK_RX_CH           5u   /* USART1_RX */
@@ -133,10 +133,10 @@
 #define CFG_LINK_TIMEOUT_MS       3000u   /* no frame from the H417 this long: link down (rule 4) */
 #define CFG_LINK_UPDATE_MS       60000u   /* STATE 4: the screen stays lit this long at most without a frame */
 #define CFG_LINK_FRAME_MS           20u   /* a frame that stops half way this long is dropped */
-#define CFG_LINK_PROTO_VER           2u   /* v2 12-21: THEME, LED_BRIGHT, BUZZER, SOUND, FAN, STATUS (main-h417/reports/PANEL-H417-BRIEF.md) */
+#define CFG_LINK_PROTO_VER           2u   /* v2 12-21: THEME, LED_BRIGHT, BUZZER, SOUND, FAN, STATUS (main-h417/DATA/PANEL_LINK.md) */
 #define CFG_LINK_NTC_NONE       0x7FFF   /* STATUS ntc_dC: no reading */
 
-/* Fan + NTC (items 12, 13): research/A-docs.md F12-F14. Start values; the real fan is not measured yet. */
+/* Fan + NTC. Start values; the real fan is not measured yet. */
 #define CFG_FAN_KICK_MS            200u   /* 100 % from a stop */
 #define CFG_FAN_MIN_PCT             20u   /* lowest running duty [model] */
 #define CFG_FAN_AUTO              0xFFu   /* Fan::mode and link FAN: duty from the NTC */
@@ -148,7 +148,7 @@
 #define CFG_NTC_HYST_C10            30    /* AUTO: once running, stops 3.0 C below that */
 #define CFG_NTC_FULL_C10           600    /* AUTO: 60.0 C and above 100 % */
 
-/* TIM4: backlight CH1 (item 11) and fan CH2 (item 12), one period. Netlist research B 4.1: PWM 20-25 kHz. */
+/* TIM4: backlight CH1 and fan CH2, one period. Netlist research B 4.1: PWM 20-25 kHz. */
 #define CFG_BL_DEFAULT              60u   /* %, screen backlight once the H417 is good and has sent no level */
 #define CFG_TIM4_HZ              25000u
 

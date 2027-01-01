@@ -120,7 +120,7 @@ def files(args):
 def main(argv):
     bad = [v for f in files(argv) for v in check(f)]
     if bad:
-        print("fw_rules: MAIN RULE broken (zero blocking, zero bit-banging, peripherals + DMA). AGENTS.md:")
+        print("fw_rules: MAIN RULE broken (zero blocking, zero bit-banging, peripherals + DMA).:")
         print("\n".join(bad))
         print(f"fw_rules: {len(bad)} violation(s)")
         return 1

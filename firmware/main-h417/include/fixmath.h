@@ -1,5 +1,5 @@
 /*
- * fixmath.h - exact scaled integer maths in 32 bits (flash budget, AGENTS.md: no 64-bit division where 32 bits fit;
+ * fixmath.h - exact scaled integer maths in 32 bits (flash budget: no 64-bit division where 32 bits fit;
  * __udivdi3 and __divdi3 are 1.9 KB).
  *
  * mulDiv<NUM, DEN, MAX>(a) = floor(a * NUM / DEN), the same value the 64-bit expression gives, for 0 <= a <= MAX.

@@ -400,7 +400,7 @@ const Buzzer::Note kJ6[] = {   /* 6 Arpeggio, slowest: longer glides, longer rin
     {1976,  320, 260,  0,    0, 210, 230},
     {2637, 1900, 300,  0, 1400, 255, 170},
 };
-/* ---- F# minor set (owner 12-21: "the best possible, creative, F# minor"), research/D-buzzer-sound.md techniques.
+/* ---- F# minor set (owner 12-21: "the best possible, creative, F# minor").
  * Tonic F#7 2960 Hz sits just above the 2.7 kHz resonance, so it rings loudest. Notes near the resonance get a lower
  * peak, notes far from it the full 255, so the line sounds even. Hz: C#6 1109, F#6 1480, A6 1760, B6 1976, C#7 2217,
  * D7 2349, E#7 2794, F#7 2960, A7 3520, F#5 740.

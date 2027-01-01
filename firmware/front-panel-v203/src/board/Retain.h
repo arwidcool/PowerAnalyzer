@@ -11,8 +11,8 @@
 
 /* Strong overrides of the weak hooks in system/LadderRunner.cpp and system/Console.cpp. The first call binds the fault
  * store and the boot table: setup() makes it before anything can raise. */
-extern "C" uint32_t conbatBootCount(void);
-extern "C" void     conbatRetainReport(void);
+extern "C" uint32_t retainBootCount(void);
+extern "C" void     retainReport(void);
 
 namespace Retain {
 /** The boot before this one ended in a trap. */

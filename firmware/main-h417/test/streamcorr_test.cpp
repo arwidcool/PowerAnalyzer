@@ -110,24 +110,41 @@ int main()
     /* the start of a move: in its frame only, the first one when there are two, over the wrap too */
     {
         Starts s{};
-        CK(s.in(0u) == 0u, "none yet");
-        s.put(2048u); s.put(4095u); s.put(6000u);
-        CK(s.in(0u) == 0u && s.in(2048u) == 1u && s.in(4096u) == 1905u && s.in(6144u) == 0u, "%u %u", s.in(2048u), s.in(4096u));
-        s.put(0xFFFFFFF0u); s.put(5u);
-        CK(s.in(0xFFFFF800u) == 2033u && s.in(0u) == 6u && s.in(2048u) == 2048u, "wrap %u %u", s.in(0xFFFFF800u), s.in(0u));
+        CK(s.in(0u, 0u) == 0u, "none yet");
+        s.put(2048u, 0u); s.put(4095u, 0u); s.put(6000u, 0u);
+        CK(s.in(0u, 0u) == 0u && s.in(2048u, 0u) == 1u && s.in(4096u, 0u) == 1905u && s.in(6144u, 0u) == 0u, "%u %u", s.in(2048u, 0u), s.in(4096u, 0u));
+        s.put(0xFFFFFFF0u, 0u); s.put(5u, 0u);
+        CK(s.in(0xFFFFF800u, 0u) == 2033u && s.in(0u, 0u) == 6u && s.in(2048u, 0u) == 2048u, "wrap %u %u", s.in(0xFFFFF800u, 0u), s.in(0u, 0u));
     }
     /* a switch-off is told apart; the relays: the state at the end of each frame, and where the last change is */
     {
         Starts s{};
-        s.put(3000u, true); s.put(5000u);
-        CK(s.in(2048u) == (Starts::kOff | 953u) && s.in(4096u) == 905u, "off %X", s.in(2048u));
+        s.put(3000u, 0u, true); s.put(5000u, 0u);
+        CK(s.in(2048u, 0u) == (Starts::kOff | 953u) && s.in(4096u, 0u) == 905u, "off %X", s.in(2048u, 0u));
         RelayLog r{};
         constexpr uint16_t K = RelayLog::kKnown, C = RelayLog::kChange, O = RelayLog::kOut, D = RelayLog::kDis;
-        CK(r.word(0u) == K, "at the start both off");
-        r.put(5000u, O, true); r.put(5100u, O, true); r.put(9000u, O, false); r.put(9500u, D, true); r.put(20000u, D, false);
+        CK(r.word(0u, 0u) == K, "at the start both off");
+        r.put(5000u, 0u, O, true); r.put(5100u, 0u, O, true); r.put(9000u, 0u, O, false); r.put(9500u, 0u, D, true); r.put(20000u, 0u, D, false);
         CK(r.n == 4u, "no change, no entry");
-        CK(r.word(2048u) == K && r.word(4096u) == (K | C | O | 904u) && r.word(6144u) == (K | O), "%X %X %X", r.word(2048u), r.word(4096u), r.word(6144u));
-        CK(r.word(8192u) == (K | C | D | 1308u) && r.word(10240u) == (K | D) && r.word(18432u) == (K | C | 1568u) && r.word(20480u) == K, "%X %X %X", r.word(8192u), r.word(10240u), r.word(18432u));
+        CK(r.word(2048u, 0u) == K && r.word(4096u, 0u) == (K | C | O | 904u) && r.word(6144u, 0u) == (K | O), "%X %X %X", r.word(2048u, 0u), r.word(4096u, 0u), r.word(6144u, 0u));
+        CK(r.word(8192u, 0u) == (K | C | D | 1308u) && r.word(10240u, 0u) == (K | D) && r.word(18432u, 0u) == (K | C | 1568u) && r.word(20480u, 0u) == K, "%X %X %X", r.word(8192u, 0u), r.word(10240u, 0u), r.word(18432u, 0u));
+    }
+    /* hours with the output on: a note goes out of reach by its place after 2^31 samples, and comes back after 2^32 */
+    {
+        constexpr uint16_t K = RelayLog::kKnown, O = RelayLog::kOut;
+        RelayLog r{};
+        Starts   s{};
+        r.put(700000u, 700u, O, true);
+        s.put(700000u, 700u);
+        uint32_t wrong = 0u, starts = 0u;
+        for (uint64_t at = 900000u; at < 4ull << 32; at += 2048u) {   /* 1 MSPS: 4.8 hours */
+            const uint32_t ms = (uint32_t)(at / 1000u);
+            wrong += r.word((uint32_t)at, ms + 5u) != (K | O);
+            starts += s.in((uint32_t)at, ms + 5u) != 0u;
+        }
+        CK(wrong == 0u && starts == 0u, "output on for hours: %u frames say something else, %u say a start", wrong, starts);
+        r.put(5000u, 0xFFFFFFFCu, O, false);   /* the time wraps as well */
+        CK(r.word(4096u, 3u) == (K | RelayLog::kChange | 904u) && r.word(4096u, 0xFFFFFFF9u) == (K | RelayLog::kChange | 904u), "%X", r.word(4096u, 3u));
     }
     printf(fails ? "streamcorr_test: %d FAILED\n" : "streamcorr_test: PASS\n", fails);
     return fails != 0;

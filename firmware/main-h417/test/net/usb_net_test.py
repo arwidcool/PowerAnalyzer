@@ -96,7 +96,7 @@ def address():
     check("no gateway and no name server in it", 3 not in o and 6 not in o, str(sorted(o)))
     k, a, o = dhcp(s, mac, 3, "10.77.0.2", USB_IP)
     check("address given", k == 5 and a == "10.77.0.2", f"{k} {a}")
-    k, a, o = dhcp(s, mac, 3, "192.168.0.44")
+    k, a, o = dhcp(s, mac, 3, "10.77.0.44")
     check("an address of another network refused", k == 6, f"{k}")
     k, a, o = dhcp(s, mac, 3, "10.77.0.2", "10.77.0.9")
     check("an answer meant for another server ignored", k is None, f"{k}")

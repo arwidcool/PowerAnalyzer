@@ -1,5 +1,6 @@
 // fmt_test.cpp - host test: system/Fmt gives exactly what C's snprintf gives for every form the firmware uses,
-// including truncation and the returned length. Build: test/host_tests.bat.
+// including truncation and the returned length. Built a second time with PA_FMT_FOLDED it reads the texts folded, as the V5F image
+// has them (tools/fmt_pack.py), with the same answers asked for. Build: test/host_tests.bat.
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
@@ -9,6 +10,33 @@
 
 static int g_bad, g_n;
 
+#if defined(PA_FMT_FOLDED)
+#include "system/FmtPairs.h"
+static size_t g_long, g_short;
+
+/* the tool's fold(): every pair in the order of the list */
+static const char *folded(const char *s)
+{
+    static char t[256];
+    size_t      n = strlen(s);
+    g_long += n;
+    memcpy(t, s, n + 1u);
+    for (unsigned k = 0u; k < 128u; k++) {
+        size_t w = 0u;
+        for (size_t r = 0u; r < n; r++) {
+            const bool two = r + 1u < n && (unsigned char)t[r] == (kFmtPairs[k] & 0xFFu) && (unsigned char)t[r + 1u] == kFmtPairs[k] >> 8;
+            t[w++] = two ? (char)(0x80u + k) : t[r];
+            r += two;
+        }
+        t[n = w] = '\0';
+    }
+    g_short += n;
+    return t;
+}
+#else
+static const char *folded(const char *s) { return s; }
+#endif
+
 static void same(size_t n, const char *fmt, ...)
 {
     char    a[128], b[128];
@@ -17,7 +45,7 @@ static void same(size_t n, const char *fmt, ...)
     va_copy(aq, ap);
     memset(a, 'Z', sizeof(a));
     memset(b, 'Z', sizeof(b));
-    const int ra = Fmt::vformat(a, n, fmt, ap);
+    const int ra = Fmt::vformat(a, n, folded(fmt), ap);
     const int rb = vsnprintf(b, n, fmt, aq);
     va_end(aq);
     va_end(ap);
@@ -48,7 +76,12 @@ int main()
         }
         same(n, "[%-5s] %-17s%-4s%10s", "boot", "clock", "PASS", "--");
         same(n, "%s%lu.%0*lu", "-", 12ul, 3, 45ul);
+        same(n, "  steps %lu  falls %lu, %lu reads, resets %lu%s %-4s%%\r\n", 1ul, 22ul, 333ul, 4444ul, "ok", "x");
     }
+#if defined(PA_FMT_FOLDED)
+    printf("texts %u B, folded %u B\n", (unsigned)g_long, (unsigned)g_short);
+    g_bad += g_short * 10u > g_long * 9u;   /* else next to nothing was folded and tested */
+#endif
     printf("%d checks, %d wrong\n%s\n", g_n, g_bad, g_bad ? "FMT FAIL" : "FMT PASS");
     return g_bad ? 1 : 0;
 }

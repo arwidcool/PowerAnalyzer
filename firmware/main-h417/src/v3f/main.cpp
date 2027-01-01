@@ -77,7 +77,7 @@ void lendRing()
 
 int main(void)
 {
-    /* C++ global constructors. WCH's startup is C only and never calls this (AGENTS.md). */
+    /* C++ global constructors. WCH's startup is C only and never calls this. */
     __libc_init_array();
 
     SystemInit();

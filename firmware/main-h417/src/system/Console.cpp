@@ -11,7 +11,7 @@
 #include "system/Ladder.h"
 #include "pa_cold.h"
 
-extern "C" __attribute__((weak)) void conbatRetainReport(void)
+extern "C" __attribute__((weak)) void retainReport(void)
 {
     Debug::print("  no retained block on this board\r\n");
 }
@@ -77,7 +77,7 @@ PA_COLD void cmdClear(uint8_t, char **)
     Debug::print("  live faults and log cleared; counters kept\r\n");
 }
 
-void cmdRetain(uint8_t, char **) { conbatRetainReport(); }
+void cmdRetain(uint8_t, char **) { retainReport(); }
 
 /* `reboot` is carried out by task() once the reply has left the TX ring, or after CFG_REBOOT_DRAIN_MS. */
 bool     s_rebootPending;

@@ -1,5 +1,5 @@
 /*
- * board/Link.h - the H417 link on USART1, 1 Mbaud (FIRMWARE-LIST items 16 and 18).
+ * board/Link.h - the H417 link on USART1, 1 Mbaud.
  *
  * RX: DMA ch5 into a circular buffer; the half, full and line-idle interrupts parse each piece the moment it lands
  * and act on whole frames there. TX: frames queue in a ring, DMA ch4 sends them, its complete interrupt starts the

@@ -1,7 +1,7 @@
 /*
  * Ladder.cpp - THE ORDER: the panel's boot rungs on one screen. Append only (a rung's number is its fault code).
  *
- * One rung per FIRMWARE-LIST item as it lands. P1 (panel alone on power): clock, safe pins. P2: keys, encoder.
+ * Clock and safe pins first, then what works without the main board, then the link.
  */
 #include "system/Ladder.h"
 

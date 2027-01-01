@@ -1,7 +1,7 @@
 /*
  * board_pins.h - PIN_<NET> for every V203 net on the front panel.
  *
- * Source: netlists/live/Netlist_FrontPanel_V1.0_2026-11-26b.tel (research/B-netlist.md section 1).
+ * Source: DATA/Netlist_FrontPanel_V1.0_2026-11-26b.tel.
  * Hand-written for the first build; tools/gen_board_pins.py replaces it once ported to the panel netlist.
  * Re-check against a fresh EasyEDA export before the pin table is trusted.
  */

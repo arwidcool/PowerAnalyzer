@@ -2,7 +2,7 @@
 import socket,time,struct,sys
 S=float(sys.argv[1]); kb=int(sys.argv[2]); st=socket.socket()
 if kb: st.setsockopt(socket.SOL_SOCKET,socket.SO_RCVBUF,kb<<10)
-st.settimeout(5); st.connect(("192.168.0.104",5026)); t0=time.time(); buf=bytearray(); last=None; miss=0; n=0; ev=[]; tl=t0; gap=0
+st.settimeout(5); st.connect((__import__("os").environ["PA_IP"],5026)); t0=time.time(); buf=bytearray(); last=None; miss=0; n=0; ev=[]; tl=t0; gap=0
 while time.time()-t0<S:
     b=st.recv(1<<16); t=time.time(); g=t-tl; tl=t
     if g>.05: ev.append("wait %.0f ms at %.1f s"%(g*1e3,t-t0))
