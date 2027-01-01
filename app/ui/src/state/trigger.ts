@@ -71,6 +71,8 @@ export function arm() {
   edges.reset(); holdUntil = -Infinity; armedAt = nowS(); pending = null;
   trigState.value = 'armed';
 }
+/** Another unit: its time starts at 0. What waits goes on from there. */
+export function trigAgain() { if (trigState.peek() !== 'off') { edges.reset(); holdUntil = -Infinity; armedAt = 0; pending = null; trigState.value = 'armed'; } }
 export function disarm() { trigState.value = 'off'; pending = null; }
 
 /** One live row (seconds, min and max of current, voltage and power). Called by the stream for every new row. */

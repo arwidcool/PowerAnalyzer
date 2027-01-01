@@ -7,6 +7,7 @@ import { windowCols, spanStats, nowS, link, addEvent } from './stream';
 import { unit, outMode, limitCount, trips } from './unit';
 import { eng } from '@/shell/format';
 import { tabs } from './capture';
+import { quiet } from './history';
 import { COLS, DEFAULT_COLS, type ColId, type SpanStats } from './selmath';
 import { recName } from './recname';
 import { LOG_ON, offCause } from './offcause';
@@ -168,6 +169,14 @@ effect(() => {
     monItems: monItems.value, monPos: monPos.value,
   });
   try { localStorage.setItem(KEY, v); } catch { /* session only */ }
+});
+
+// Another unit: its time starts at 0, and the spans of the one before would show its samples.
+let linkWas = -1;
+effect(() => {
+  const l = link.value; if (!l || l.id === linkWas) return;
+  linkWas = l.id; if (l.kept) return;
+  quiet(() => { if (sels.peek().some(s => s.tab === 0)) sels.value = sels.peek().filter(s => s.tab !== 0); if (mainSel.peek()?.tab === 0) mainSel.value = null; });
 });
 
 // Output on and off go into the event list the Log tab reads (the first reading after connecting is not a change).

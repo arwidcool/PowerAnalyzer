@@ -19,7 +19,7 @@ import { openLink, type Link } from '@/link';
 import { desktopRecChunk } from '@/link/desktop';
 import { recordBytes, rawTap, rec, stopRecording } from './record';
 import { showToast } from './ui';
-import { trigRow, trigSrc, trigEdges, trigTimed, trigTick } from './trigger';
+import { trigAgain, trigRow, trigSrc, trigEdges, trigTimed, trigTick } from './trigger';
 import type { Cols } from '@/shell/plot';
 import { liveClock } from './clock';
 
@@ -398,7 +398,7 @@ export async function start(target?: string, again = false, wait?: number): Prom
     linkId = l.id;
     if (!l.kept) { // another unit: its times do not line up
       if (rec.peek()) void stopRecording();
-      first = -Infinity; base = NaN; viewT = 0; bestNow = bestLast = -Infinity; liveClock.reset();
+      first = -Infinity; base = NaN; viewT = 0; bestNow = bestLast = -Infinity; liveClock.reset(); trigAgain();
       liveOwn.length = 0; liveRelays.length = 0; ring.count = 0; ring.head = 0; since.clear(Date.now()); roll.forget(); for (const L of levels) L.reset(); for (const p of means) p.reset(); rawFrom = 0; rawKept = null;
       tot.fill(0); cnt.fill(0); prevRange = -1; events.value = []; lossLine = null; lossLog = new LossLog(); (globalThis as { __paLoss?: unknown }).__paLoss = lossLog.all; /* read by the page tests */ clearCounts();
     }
