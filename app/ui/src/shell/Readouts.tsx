@@ -132,7 +132,7 @@ export function OutBtn() {
 /** The unit's input, between Range and Auto (owner 12-26): red when the unit cannot work from it. */
 export function InputVolts() {
   const s = supply.value;
-  return s && <span class={`vin ${s.bad ? 'bad' : ''}`} role="status" title={s.bad || `Input, ${s.src}`}>In <b>{s.volts === null ? '--' : `${s.volts.toFixed(2)} V`}</b></span>;
+  return link.value && s && <span class={`vin ${s.bad ? 'bad' : ''}`} role="status" title={s.bad || `Input, ${s.src}`}>In <b>{s.volts === null ? '--' : `${s.volts.toFixed(2)} V`}</b></span>;
 }
 
 function RangeBlock() {

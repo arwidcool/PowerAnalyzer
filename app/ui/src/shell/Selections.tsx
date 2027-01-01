@@ -269,15 +269,15 @@ export function BatteryPanel({ shown, hand }: { shown: number; hand?: boolean })
     else set({ sleepA: mean3(r.charge / r.dur * 1e6), sleepT: mean3(r.dur) });
   };
   const fld = (label: string, key: keyof typeof b, u: string) => (
-    <div class="frow"><span>{label}</span><span class="fld"><input value={b[key]} inputMode="decimal" onInput={e => set({ [key]: (e.target as HTMLInputElement).value } as Partial<typeof b>)} /><u>{u}</u></span></div>);
+    <div class="frow"><span>{label}</span><span class="fld"><input aria-label={label} value={b[key]} inputMode="decimal" onInput={e => set({ [key]: (e.target as HTMLInputElement).value } as Partial<typeof b>)} /><u>{u}</u></span></div>);
   const days = !res ? '-' : res.capped ? '>100' : res.days >= 10 ? String(Math.round(res.days)) : String(+res.days.toFixed(1));
   const act = res ? Math.round(res.activeShare * 100) : 0;
   if (hand) return (
     <div class="panel battp"><h2>Battery life</h2>
       <div class="kcard"><h4>Battery life<span>{b.capacity} mAh</span></h4>
-        <div class="kbig">{days}<u>{res ? res.capped ? 'years' : 'days' : ''}</u></div>{res?.byCut && <div class="cutnote">{endText(res)}</div>}
+        <div class="kbig">{days}<u>{res ? res.capped ? 'years' : days === '1' ? 'day' : 'days' : ''}</u></div>{res?.byCut && <div class="cutnote">{endText(res)}</div>}
         <div class="sharebar"><i style={`width:${res ? act : 0}%;background:var(--tr3)`}></i><i style={`width:${res ? 100 - act : 0}%;background:#B07CFF`}></i></div>
-        <div class="sharelab"><span>Active {res ? act : '-'} %</span><span>Sleep {res ? 100 - act : '-'} %</span></div>
+        <div class="sharelab"><span>Active {res ? `${act} %` : '-'}</span><span>Sleep {res ? `${100 - act} %` : '-'}</span></div>
         <div class="kv" style="margin-top:8px"><span>Mean</span><b>{res ? eng(res.meanA, 'A', 4) : '-'}</b><span>Per day</span><b>{res ? eng(res.perDay / 1000, 'Ah', 3) : '-'}</b></div></div>
       <h4 class="bsubh">Active<button class="btn2 sm" title="Mean current and time of the active selection" onClick={() => from('active')}>From selection</button></h4>
       {fld('Mean current', 'activeA', 'mA')}{fld('Time', 'activeT', 'ms')}
