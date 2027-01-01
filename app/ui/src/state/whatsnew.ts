@@ -4,11 +4,11 @@ import { newer } from '../update/state.ts';
 export interface News { version: string; items: { title: string; line: string; desktop?: string; tag?: 'New' | 'Moved' }[] }
 export const NEWS: News[] = [
   { version: '0.2.3', items: [
-    { title: 'Calibration', line: 'A power cut while it is saved leaves the old one or the new one, never a mix.' },
-    { title: 'Guided calibration', line: 'Closing the window always leaves the output off. A slip at the first voltages is asked about.' },
+    { title: 'Calibration', line: 'A power cut while saving no longer mixes old and new values.' },
+    { title: 'Guided calibration', line: 'Closing the window always leaves the output off.' },
     { title: 'Front panel update', line: 'One that did not begin leaves the panel as it was.' },
     { title: 'Display', line: 'A screenshot no longer freezes it.' },
-    { title: 'Long measurements', line: 'Statistics say which time they cover. Lost samples are counted as the samples beside them.' },
+    { title: 'Long measurements', line: 'Statistics say which time they cover. Lost samples are counted right.' },
   ] },
   { version: '0.2.2', items: [
     { tag: 'New', title: 'Guided calibration', line: 'Calibrate with any multimeter, step by step, with a picture of every wire.' },
