@@ -58,9 +58,7 @@ PA_COLD void end(CurCal::St st, const char *why)
     ChargePump::giveBack();
     OutputSeq::off();
     (void)OutputSeq::setMv(s_mv);
-    if (s_ua != 0u) {
-        (void)OutputSeq::setUa(s_ua);
-    }
+    (void)OutputSeq::setUa(s_ua);   /* 0, never set: not our 50 mA */
     s_step = Step::None;
     s_st   = st;
     s_why  = why;
