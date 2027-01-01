@@ -10,14 +10,9 @@ import { infoFor, renameFor } from '@/state/arcui';
 import { showToast } from '@/state/ui';
 import { eng } from './format';
 import { calText, rangeText } from '@/state/rechead';
-import { startedOf } from '@/state/clocktext';
+import { startedOf, when } from '@/state/clocktext';
 import { Pop, anchorOf } from './ArcPop';
 
-const p2 = (n: number) => String(n).padStart(2, '0');
-export function when(iso: string | undefined): string {
-  const d = iso ? new Date(iso) : null;
-  return d && !isNaN(+d) ? `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}` : '-';
-}
 export function longSpan(s: number): string {
   if (!isFinite(s) || s < 0) return '-';
   if (s < 1) return `${+(s * 1e3).toPrecision(3)} ms`;

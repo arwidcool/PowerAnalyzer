@@ -392,7 +392,7 @@ body.resizing-y, body.resizing-y * { cursor: row-resize !important; user-select:
 .status .sbtn { border: 0; background: none; color: var(--muted); font: inherit; padding: 0; display: inline-flex; gap: 4px; align-items: center; cursor: pointer; }
 .status .sbtn:hover { color: var(--text); }
 .status .sbtn.bad b { color: var(--danger); }
-.pillc { display: inline-flex; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--danger); color: #fff; font-size: 10px; font-weight: 700; align-items: center; justify-content: center; margin-left: 4px; }
+.pillc { display: inline-flex; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--danger); color: var(--on-accent); font-size: 10px; font-weight: 700; align-items: center; justify-content: center; margin-left: 4px; }
 .status > span.opt { flex-shrink: 100; }
 @media (max-width: 1180px) { .status .opt { display: none; } }
 .toast .mini-btn { flex: none; }

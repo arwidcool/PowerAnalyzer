@@ -127,6 +127,8 @@ export function MenuBar() {
       if (!m || !MENUS.includes(m as typeof MENUS[number])) return;
       const a = document.activeElement as HTMLElement | null;
       const sub = a?.closest<HTMLElement>('.msub-drop');
+      // The menu closes (command Esc): the keyboard stays at its name, not at the top of the page.
+      if (e.key === 'Escape') { a?.closest('.mwrap')?.querySelector<HTMLButtonElement>('.mbtn')?.focus(); return; }
       if (a?.classList.contains('msub-btn') && (e.key === 'ArrowRight' || e.key === 'Enter' || e.key === ' ')) {
         e.preventDefault(); e.stopPropagation();
         if (a.getAttribute('aria-expanded') !== 'true') a.click();

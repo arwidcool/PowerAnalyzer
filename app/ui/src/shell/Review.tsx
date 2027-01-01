@@ -25,7 +25,7 @@ import { mainSel, toolSel, activeSel, selAt } from '@/state/sel';
 import { refKey, refTick, refList, refsFor, refSeries, refsHidden, withRefs, logWith, alignDrag, dragRef, moveRef } from '@/state/refs';
 import { yScale, yKey, yRange, yShown, isFixed } from '@/state/yscale';
 import { clockOn, plotClock, timeText, zeroOf } from '@/state/clock';
-import { startedOf } from '@/state/clocktext';
+import { startedOf, when } from '@/state/clocktext';
 import { MarkLayer } from './MarkLayer';
 import { leastOf, pointer, setWindow } from './plotNav';
 import { SNAP_PX, snapper } from '@/state/snap';
@@ -338,7 +338,7 @@ export function ReviewPanels({ tab, bare = false }: { tab: Tab; /** Without refe
           <span>Unit</span><b>{cap.header?.unit || '-'}</b>
           <span>Firmware</span><b>{cap.header?.firmware ?? '-'}</b>
           <span>Calibration</span><b>{calText(cap.header)}</b>
-          <span>Started</span><b>{cap.header ? new Date(startedOf(cap.header)!).toLocaleString('en-GB') : '-'}</b>
+          <span>Started</span><b>{when(startedOf(cap.header) ?? undefined)}</b>
           {cap.means && <><span>Recorded</span><b>Means, no raw samples</b></>}
           <span>Plot blocks</span><b>{cap.rate >= SPS ? 'every sample' : `${Math.round(SPS / cap.rate)} samples, min/max kept`}</b>
         </div>
