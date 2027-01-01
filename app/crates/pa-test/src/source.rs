@@ -201,13 +201,12 @@ pub fn read_unit(host: &str, seconds: f64, out: Option<&Path>, start: &mut dyn F
     loop {
         let alive = st.alive();
         let b = st.pull();
+        let quiet = |at: Instant| if at.elapsed() > Duration::from_secs(5) { Err("No samples for 5 s.".to_string()) } else { Ok(()) };
         if b.is_empty() {
             if !alive {
                 return Err("The unit closed the stream.".into());
             }
-            if at.elapsed() > Duration::from_secs(5) {
-                return Err("No samples for 5 s.".into());
-            }
+            quiet(at)?;
             std::thread::sleep(Duration::from_millis(5));
             continue;
         }
@@ -216,6 +215,7 @@ pub fn read_unit(host: &str, seconds: f64, out: Option<&Path>, start: &mut dyn F
         }
         rd.feed(&b, &mut |p| {
             last = Some(p.t);
+            at = Instant::now(); // frames without samples do not count
             if p.t < end {
                 f(Item::Point(p));
             }
@@ -223,7 +223,7 @@ pub fn read_unit(host: &str, seconds: f64, out: Option<&Path>, start: &mut dyn F
         if last.is_some_and(|t| t + 1 >= end) {
             break;
         }
-        at = Instant::now();
+        quiet(at)?;
     }
     if let Some(mut w) = file {
         w.flush().map_err(|e| format!("Recording not written: {e}"))?;

@@ -240,8 +240,10 @@ fn unit(fault: &'static str, out: &'static str, n: u32, hang: bool) -> String {
     std::thread::spawn(move || {
         for mut s in b.incoming().flatten() {
             let _ = s.write_all(&frames(n, None));
-            if hang {
-                std::thread::sleep(std::time::Duration::from_secs(20));
+            // still there, without samples
+            for seq in (n..n + 100).filter(|_| hang) {
+                let _ = s.write_all(&encode_frame(&Header { proto: 1, seq, run: 1, first: n * 2048, sps: 800_000, ..Default::default() }, &[], &[]));
+                std::thread::sleep(std::time::Duration::from_millis(200));
             }
         }
     });
