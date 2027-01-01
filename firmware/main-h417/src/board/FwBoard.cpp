@@ -263,6 +263,13 @@ PA_COLD void restart(uint32_t request)
 PA_COLD bool panelStart() { return PanelLink::update(); }
 PA_COLD void panelVersion(char out[8]) { PanelLink::version(out); }
 
+PA_COLD const char *picsBlocked()
+{
+    /* also while the unit zeroes itself, a minute after each start: the restart that follows ends that anyway */
+    return Relay::k1Closed() ? "Output is on." : Store::busy() ? "Again."
+           : *(const uint32_t *)(kFlash + BOOT_STATE_ADDR) == FwState::kMagic ? "An update is stored." : nullptr;
+}
+
 /* The pictures of the loader's update screen, beside the update state (include/fw_state.h). An update by the page brings them, the
  * programmer erases them: without them the loader has a bar and no words. tools/usb_update.py looks before each update and sends them.
  *   fw pics         the CRC of those that are there, 0 = none. The sampling goes on
@@ -276,11 +283,7 @@ PA_COLD void cmdPics(uint8_t argc, char **argv)
     if ((*(volatile uint32_t *)FLASH_CFGR0_BASE & (1u << 28)) == 0u) {
         no = "No room.";
     } else if (argc >= 3u && strcmp(argv[2], "clear") == 0) {
-        /* also while the unit zeroes itself, a minute after each start: the restart that follows ends that anyway */
-        no = Relay::k1Closed() ? "Output is on." : Store::busy() ? "Again." : nullptr;
-        if (no == nullptr && *(const uint32_t *)(kFlash + BOOT_STATE_ADDR) == FwState::kMagic) {
-            no = "An update is stored.";
-        }
+        no = picsBlocked();
         if (no == nullptr && !Acq::rest(true)) {
             no = "Again.";   /* the sampling stops first */
         }
@@ -289,7 +292,9 @@ PA_COLD void cmdPics(uint8_t argc, char **argv)
         }
     } else if (argc >= 5u) {
         const uint32_t page = strtoul(argv[2], nullptr, 10), half = argv[3][0] == '1' ? 32u : 0u;
-        if (page >= FwState::kPicsBytes / BOOT_PAGE_BYTES || strlen(argv[4]) != 256u || !Acq::rest(true)) {
+        no = picsBlocked();
+        if (no != nullptr) {
+        } else if (page >= FwState::kPicsBytes / BOOT_PAGE_BYTES || strlen(argv[4]) != 256u || !Acq::rest(true)) {
             no = "Bad page.";
         } else {
             for (uint32_t i = 0u; i < 32u; i++) {
