@@ -198,7 +198,7 @@ cl /I test\stub\scpiboard /I test\stub %CF% /FI gnu.h /Od test\guidekeep2_test.c
 %OUT%\guidekeep2_test.exe || exit /b 1
 cl %CF% /W0 /Od /DCH32H417 /I test\stub\chip /I "%USERPROFILE%\.platformio\packages\framework-wch-noneos-sdk\Peripheral\ch32h417\inc" /I test\stub /FI gnu.h test\isetkeep_test.cpp /Fe:%OUT%\isetkeep_test.exe /link /FORCE:UNRESOLVED >%OUT%\force.txt || exit /b 1
 %OUT%\isetkeep_test.exe || exit /b 1
-cl /I test\stub /FI gnu.h %CF% /O2 test\webtwo_test.cpp src\net\WebUpdate.cpp src\net\HttpParse.cpp src\net\WebStore.cpp src\net\Hash.cpp /Fe:%OUT%\webtwo_test.exe || exit /b 1
+cl /I test\stub /FI gnu.h %CF% /O2 test\webtwo_test.cpp src\net\WebUpdate.cpp src\net\HttpParse.cpp src\net\WebStore.cpp src\net\Hash.cpp src\system\Fmt.cpp /Fe:%OUT%\webtwo_test.exe || exit /b 1
 %OUT%\webtwo_test.exe || exit /b 1
 cl /I test\stub /FI gnu.h %CF% /O2 test\uartread_test.cpp src\system\Fmt.cpp /Fe:%OUT%\uartread_test.exe || exit /b 1
 %OUT%\uartread_test.exe || exit /b 1
@@ -206,9 +206,9 @@ cl /I test\stub\panelloss /I test\stub /FI gnu.h %CF% /O2 test\panelloss_test.cp
 %OUT%\panelloss_test.exe || exit /b 1
 cl /I test\stub /FI gnu.h %CF% /O2 test\cardtail_test.cpp src\v3f\FatW.cpp src\v3f\Fat32.cpp /Fe:%OUT%\cardtail_test.exe || exit /b 1
 %OUT%\cardtail_test.exe || exit /b 1
-cl /I test\stub /FI gnu.h %CF% /O2 test\httpfile_test.cpp src\net\HttpParse.cpp src\net\WebStore.cpp src\net\Hash.cpp /Fe:%OUT%\httpfile_test.exe || exit /b 1
+cl /I test\stub /FI gnu.h %CF% /O2 test\httpfile_test.cpp src\net\HttpParse.cpp src\net\WebStore.cpp src\net\Hash.cpp src\system\Fmt.cpp /Fe:%OUT%\httpfile_test.exe || exit /b 1
 %OUT%\httpfile_test.exe || exit /b 1
-cl /I test\stub /FI gnu.h %CF% /O2 test\wsstall_test.cpp src\net\HttpParse.cpp src\net\WebStore.cpp src\net\Hash.cpp /Fe:%OUT%\wsstall_test.exe || exit /b 1
+cl /I test\stub /FI gnu.h %CF% /O2 test\wsstall_test.cpp src\net\HttpParse.cpp src\net\WebStore.cpp src\net\Hash.cpp src\system\Fmt.cpp /Fe:%OUT%\wsstall_test.exe || exit /b 1
 %OUT%\wsstall_test.exe || exit /b 1
 cl /I test\stub /FI gnu.h %CF% /O2 test\hislip_end_test.cpp /Fe:%OUT%\hislip_end_test.exe || exit /b 1
 %OUT%\hislip_end_test.exe || exit /b 1
