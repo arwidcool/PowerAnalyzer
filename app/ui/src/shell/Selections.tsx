@@ -9,7 +9,7 @@ import { tabs } from '@/state/capture';
 import { copyText } from '@/state/clip';
 import { showToast } from '@/state/ui';
 import {
-  sels, mainSel, activeSel, selMode, selCols, unitsAh, saveMain, removeSel, renameSel, statsFor, wholeOf, viewOf, tabName, activeSpan, spanIn,
+  sels, mainSel, activeSel, selMode, selCols, unitsAh, saveMain, removeSel, renameSel, statsFor, wholeOf, wholeName, viewOf, tabName, activeSpan, spanIn,
   ovPick, batt, logMark, toolSel, type Sel,
 } from '@/state/sel';
 import { alignDrag, addRef, removeRef, moveRef, showRef, refOf, refList, refsFull, triggerOffset, markOf } from '@/state/refs';
@@ -70,7 +70,7 @@ export function SelPanel({ shown }: { shown: number }) {
   const lines = useMemo<Line[]>(() => {
     const rowAt = (t: [number, number] | null) => { const st = t ? statsFor(shown, t[0], t[1]) : null; return { row: rowOf(st), st }; };
     const out: Line[] = [
-      { key: 'whole', id: null, name: 'Whole', color: '#666', ...rowAt(wholeOf(shown)) },
+      { key: 'whole', id: null, name: wholeName(shown), color: '#666', ...rowAt(wholeOf(shown)) },
       { key: 'view', id: null, name: 'View', color: '#999', ...rowAt(viewOf(shown)) },
     ];
     if (main && main.tab === shown) out.push({ key: 'main', id: 'main', name: 'Selection', color: 'var(--accent)', ...rowAt([main.t0, main.t1]) });

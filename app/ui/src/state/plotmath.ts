@@ -3,6 +3,8 @@
 
 /** Shortest window of any plot, seconds: 20 samples. */
 export const ZOOM_MIN = 20 / 400_000;
+/** Right end of the following plot, which moves by whole columns of `step` seconds. The first column is shown while it fills: one of a 36 h window takes 2.4 min. */
+export const followEnd = (now: number, step: number) => (now > 0 ? Math.max(1, Math.floor(now / step)) * step : 0);
 /** One wheel step. */
 export const wheelK = (deltaY: number) => (deltaY > 0 ? 1.25 : 0.8);
 /** The window from `t0`, `w` long, times `k` about its share `f`, not under `min` or over `max`. That time stays where it is. */
