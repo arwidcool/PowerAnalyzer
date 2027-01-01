@@ -25,6 +25,7 @@ function life(meanA: number, loadA: number) {
   return batteryLife({ capacity: num(b.capacity), selfPct: num(b.selfPct), marginPct: num(b.margin), activeA: meanA, activeS: 1, sleepA: 0, sleepS: 0, cutPct: cutPct(loadA) });
 }
 const days = (r: ReturnType<typeof life>) => (!r ? '-' : r.capped ? '>100' : r.days >= 10 ? String(Math.round(r.days)) : String(+r.days.toFixed(1)));
+const unitDays = (r: ReturnType<typeof life>) => (r?.capped ? 'years' : days(r) === '1' ? 'day' : 'days');
 
 export function BudgetPanel({ shown, mid }: { shown: number; mid?: ComponentChildren }) {
   const a = analysis.value;
@@ -46,7 +47,7 @@ export function BudgetPanel({ shown, mid }: { shown: number; mid?: ComponentChil
   const load = Math.max(...g.groups.map(x => x.qEach / x.len));
   const big = (k: string, mean: number, cls: string) => {
     const r = isFinite(mean) ? life(mean, load) : null;
-    return <div><small>{k}</small><div class={`bigdays ${cls}`}>{days(r)}<u>{r?.capped ? 'years' : 'days'}</u></div>{r?.byCut && <div class="cutnote">{endText(r)}</div>}<small>{isFinite(mean) ? `${eng(mean, 'A', 4)} mean` : '-'}</small></div>;
+    return <div><small>{k}</small><div class={`bigdays ${cls}`}>{days(r)}<u>{unitDays(r)}</u></div>{r?.byCut && <div class="cutnote">{endText(r)}</div>}<small>{isFinite(mean) ? `${eng(mean, 'A', 4)} mean` : '-'}</small></div>;
   };
   const sw = (c: string) => <i class="sw3" style={`background:${c}`}></i>;
   const all = [...rows.map((r, i) => ({ n: r.name, c: colorOf(i), q: r.x.qEach, s: r.x.share })), ...(g.cut.count > 0 ? [{ n: 'Cut', c: 'var(--faint)', q: g.cut.q, s: g.cut.share }] : []), { n: 'Sleep', c: SLEEP_COLOR, q: rest.q, s: rest.share }];
@@ -55,11 +56,11 @@ export function BudgetPanel({ shown, mid }: { shown: number; mid?: ComponentChil
   return (
     <>
       <div class="kcard"><h4>Battery life<span>{isFinite(measured) ? `${eng(measured, 'A', 4)} mean` : ''}</span></h4>
-        <div class="kcell"><i style={`width:calc(${left}% - 6px)`} /><b>{days(m)} {m?.capped ? 'years' : 'days'}</b></div>
+        <div class="kcell"><i style={`width:calc(${left}% - 6px)`} /><b>{days(m)} {unitDays(m)}</b></div>
         {m?.byCut && <div class="cutnote">{endText(m)}</div>}</div>
       <div class="kcard"><h4>Charge by pulse</h4><div class="kcol">{all.map(r => <div key={r.n} title={`${fmtQ(r.q)}. ${SHARE_TIP}`}><span>{r.n}</span><i><em style={`width:${Math.max(1, r.s * 100)}%;background:${r.c}`} /></i><b>{pct(r.s)}</b></div>)}</div></div>
       {mid}
-      <h4 class="bsubh">Change<span class={same ? '' : 'chg'}>{days(t)} {t?.capped ? 'years' : 'days'}</span></h4>
+      <h4 class="bsubh">Change<span class={same ? '' : 'chg'}>{days(t)} {unitDays(t)}</span></h4>
       {rows.map(r => <div class="frow" key={r.name}><span>{r.name} every</span><span class="fld"><input value={r.txt} aria-label={`${r.name} every`} inputMode="decimal" onInput={e => set(r.name, (e.target as HTMLInputElement).value)} /><u>{r.unit}</u></span></div>)}
       <div class="frow"><span>Sleep current</span><span class="fld"><input value={sleepTxt} aria-label="Sleep current" inputMode="decimal" onInput={e => set('', (e.target as HTMLInputElement).value)} /><u>µA</u></span></div>
     </>

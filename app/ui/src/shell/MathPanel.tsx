@@ -21,7 +21,7 @@ function commit() {
 }
 export function mathRight() {
   const full = editing.value === null && mathItems.value.length >= MATH_MAX;
-  return <button class="btn2" disabled={full} title={full ? `Up to ${MATH_MAX} formulas.` : undefined} onClick={commit}>{editing.value === null ? 'Add' : 'Save'}</button>;
+  return <button class="btn2 sm" disabled={full} title={full ? `Up to ${MATH_MAX} formulas.` : undefined} onClick={commit}>{editing.value === null ? 'Add' : 'Save'}</button>;
 }
 /** A colour of the list as the canvas needs it. */
 const paint = (c: string) => (c.startsWith('var(') ? css(c.slice(4, -1)) : c);

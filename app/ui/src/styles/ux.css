@@ -15,8 +15,11 @@
 /* Buttons keep the colours they had (owner 12-27). */
 :root[data-ground="light"] :is(.rlamps, .lpause, .mode) { --ok: #15803D; }
 :root[data-ground="light"]:not([data-traces="safe"]) :is(.rlamps, .lpause, .mode) { --tr2: #16A34A; }
+:root[data-ground="light"]:not([data-traces="safe"]) .lpause .live { --tr2: #12703A; }
 :root[data-ground="light"][data-theme="gray"] :is(.rlamps, .lpause, .mode) { --ok: #12703A; }
 :root[data-ground="light"][data-theme="gray"]:not([data-traces="safe"]) :is(.rlamps, .lpause, .mode) { --tr2: #12703A; }
+:root[data-ground="light"][data-theme="gray"]:not([data-traces="safe"]) .lpause .live { --tr2: #0C5A2D; }
+:root[data-ground="light"][data-theme="gray"]:not([data-traces="safe"]) .rlamps button.now { color: #FFFFFF; }
 .rlamps button:not(:disabled):not(.now), .hwb .n, .navlist .lockt, .locked { color: var(--muted); }
 .phead, .phead .dkb button.fold, .setbtn small, .devrow.sel .mut { color: var(--muted-on-raised); }
 .setbtn .car { color: var(--accent-text); }

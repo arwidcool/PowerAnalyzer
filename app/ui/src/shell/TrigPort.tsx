@@ -70,7 +70,7 @@ export function PortPanel() {
         <div class="frow"><span>Width</span>{time(wid, 'Width', v => pulse(dly, v))}</div>
         <button class="btn2 pt-s" disabled={!!no} title={no} onClick={() => void sendPulse()}>Send pulse</button>
         <div class="hint">{o.n ? `${o.n} sent by the app. Last ${clock(o.last)}.` : 'None sent by the app yet.'}</div>
-      </> : port ? <div class="hint">In: a pulse starts a recording, a capture, the output or a sequence.<br />Out: the unit sends a pulse.</div> : <div class="hint">No unit.</div>}
+      </> : port ? <div class="hint">In: a pulse starts a recording, a capture, the output or a sequence.<br />Out: the unit sends a pulse.</div> : <div class="hint">No instrument.</div>}
     </div>
   );
 }

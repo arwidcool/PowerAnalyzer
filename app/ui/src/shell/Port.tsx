@@ -16,7 +16,7 @@ export function PortSection() {
   useEffect(() => { if (!old) return; const t = setInterval(() => void readOne('DIG:STAT'), 500); return () => clearInterval(t); }, [old]);
   const bits = !link.value ? NaN : p ? (p.on ? p.level : NaN) : old && ext.value['DIG:ENAB'] === '1' ? Number(ext.value['DIG:STAT']) : NaN;
   return (
-    <div class="sec" data-sec="port"><h3>Digital port<span class="r">{p ? <span class="pill sm"><i class={p.on ? '' : 'off'}></i>{p.on ? 'On' : 'Off'}</span> : null}</span></h3>
+    <div class="sec" data-sec="port"><h3>Logic port<span class="r">{p ? <span class="pill sm"><i class={p.on ? '' : 'off'}></i>{p.on ? 'On' : 'Off'}</span> : null}</span></h3>
       <div class="frow" title={why('DIGIO')}><span>Logic port</span><PortSwitch /></div>
       <div class="note">{VCC}</div>
       <div style="margin-top:8px">{names.map((n, i) => {

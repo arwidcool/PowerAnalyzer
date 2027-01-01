@@ -265,7 +265,7 @@ function Connect() {
             <button class="mini-btn" disabled={!visaHost} title={visaHost ? undefined : 'No unit.'} onClick={() => void copyText(`TCPIP::${visaHost}::hislip0::INSTR`).then(ok => ok && showToast('Copied.', 1500, { kind: 'ok' }))}>Copy</button></div></div>
         </div>
         <div style="display:flex;gap:18px;margin-top:14px;font-size:12px;align-items:center">
-          <label style="display:inline-flex;gap:8px;align-items:center;cursor:pointer"><span class={`check ${auto ? 'on' : ''}`} role="checkbox" aria-checked={auto} tabIndex={0}
+          <label style="display:inline-flex;gap:8px;align-items:center;cursor:pointer"><span class={`check ${auto ? 'on' : ''}`} role="checkbox" aria-label="Connect to the last unit at start" aria-checked={auto} tabIndex={0}
             onClick={() => setAuto(!auto)} onKeyDown={e => { if (e.key === ' ') { e.preventDefault(); setAuto(!auto); } }}></span>Connect to the last unit at start</label>
           <label style="display:inline-flex;gap:8px;align-items:center;margin-left:14px;cursor:pointer"><span class={`check ${view ? 'on' : ''}`} role="checkbox" aria-checked={view} aria-label="View only" tabIndex={0}
             onClick={() => setView(!view)} onKeyDown={e => { if (e.key === ' ') { e.preventDefault(); setView(!view); } }}></span>View only</label>

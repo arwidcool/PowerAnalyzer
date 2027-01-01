@@ -25,7 +25,7 @@ export function openReadMenu(e: MouseEvent) {
 export function ReadRate() {
   const s = readAvg.value;
   return (
-    <span class="dd sel rrate" title="Readings a second, each the mean of its time. At most 10 a second are shown."><select aria-label="Readings a second" value={String(s)} onChange={e => setReadAvg(Number((e.target as HTMLSelectElement).value))}>
+    <span class="dd sel rrate" title="Readings a second, each the mean of its time. At most 30 a second are shown."><select aria-label="Readings a second" value={String(s)} onChange={e => setReadAvg(Number((e.target as HTMLSelectElement).value))}>
       {!stepOf(s) && <option value={String(s)}>Mean {readTime(s)}</option>}
       {[...READ_STEPS].reverse().map(x => <option key={x.name} value={String(x.s)}>Avg {x.name}</option>)}</select></span>
   );
