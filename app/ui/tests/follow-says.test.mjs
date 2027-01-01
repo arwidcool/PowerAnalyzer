@@ -64,3 +64,14 @@ test('the number of samples is that of the current, 400,000 a second, with the o
     assert.match(text, /Samples120,000/);
   } finally { disconnect(); }
 });
+
+test('a steady voltage: no lowest above the mean, in the blocks of a CSV and in the figures of a span', { skip: !built && 'wasm pkg not built', timeout: 60_000 }, async () => {
+  await state();
+  const { captureFromBlob } = await import('../src/state/recedit.ts'), { frame } = await import('./follow-frames.mjs');
+  // 4.954924489 V: in 32 bits it was 4.954924583, over its own mean and another last digit in the file
+  const parts = Array.from({ length: 20 }, (_, s) => frame({ seq: s, first: s * 1000, n: 1000, sps: 800_000, ch: k => (k % 2 ? 3 : 0), code: k => (k % 2 ? 20000 : 21000) }));
+  const c = await captureFromBlob('x', new Blob(['PACAP1\n{}\n', ...parts]));
+  const s = c.cols(c.t0, c.t1, 1).stats;
+  for (const [what, [mean, lo, hi]] of [['current', s.a], ['voltage', s.v], ['a row', [c.v[9], c.vmin[9], c.vmax[9]]]])
+    assert.ok(lo.toPrecision(12) === mean.toPrecision(12) && hi.toPrecision(12) === mean.toPrecision(12), `${what}: ${mean}, ${lo} to ${hi}`);
+});

@@ -25,8 +25,8 @@ test('hours of rows without a set length stay under twice MAX_ROWS, with every f
       else if (r < 0.003) { m = 9; b[o + 14] = 3; b[o + 16] = 3 * a; fill += 3 * a; }
       else if (r < 0.004) { m = 0; b[o + 15] = per; }
       b[o] = t; b[o + 8] = m ? k % 3 : -1;
-      if (m || r < 0.002) { b[o + 4] = v; b[o + 5] = v - 0.1; b[o + 6] = v + 0.1; vhi = Math.max(vhi, Math.fround(v + 0.1)); }
-      if (m) { b[o + 1] = a; b[o + 2] = a / 2; b[o + 3] = a * 2; b[o + 9] = a * v; b[o + 10] = a; b[o + 11] = 4 * a; b[o + 12] = m; q += a * m; n += m; lo = Math.min(lo, Math.fround(a / 2)); hi = Math.max(hi, Math.fround(a * 2)); }
+      if (m || r < 0.002) { b[o + 4] = v; b[o + 5] = v - 0.1; b[o + 6] = v + 0.1; vhi = Math.max(vhi, v + 0.1); }
+      if (m) { b[o + 1] = a; b[o + 2] = a / 2; b[o + 3] = a * 2; b[o + 9] = a * v; b[o + 10] = a; b[o + 11] = 4 * a; b[o + 12] = m; q += a * m; n += m; lo = Math.min(lo, a / 2); hi = Math.max(hi, a * 2); }
       if (++c === 3_000_000) t += 400_000 * 5; // 5 s without rows
     }
     cap.addRows(b, K); cap.rowsDone();

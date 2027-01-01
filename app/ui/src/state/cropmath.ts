@@ -152,8 +152,8 @@ export function headLen(b: Uint8Array): number {
 /* ---------- downsample of rows ---------- */
 
 export const emptyRows = (cap: number): Rows => ({
-  n: 0, t: new Float64Array(cap), a: new Float64Array(cap), amin: new Float32Array(cap), amax: new Float32Array(cap),
-  v: new Float64Array(cap), vmin: new Float32Array(cap), vmax: new Float32Array(cap), p: new Float64Array(cap), pmin: new Float64Array(cap),
+  n: 0, t: new Float64Array(cap), a: new Float64Array(cap), amin: new Float64Array(cap), amax: new Float64Array(cap),
+  v: new Float64Array(cap), vmin: new Float64Array(cap), vmax: new Float64Array(cap), p: new Float64Array(cap), pmin: new Float64Array(cap),
   pmax: new Float64Array(cap), cnt: new Float64Array(cap), gapN: new Float64Array(cap), lostN: new Uint32Array(cap), skipN: new Uint32Array(cap), unmeasN: new Uint32Array(cap), fillA: new Float64Array(cap), fillP: new Float64Array(cap), gaps: new Uint8Array(cap), range: new Int8Array(cap),
 });
 
@@ -211,8 +211,8 @@ export function sliceRows(s: Rows, i0: number, i1: number): Rows {
   return out;
 }
 
-/** Bytes per row as kept in memory and in a project file. */
-export const ROW_BYTES = 8 * 10 + 4 * 7 + 2;
+/** Bytes per row as kept in memory. */
+export const ROW_BYTES = 8 * 14 + 4 * 3 + 2;
 
 /** Rows kept without what their short pauses count for charge and energy: the mean of the row's own samples, else of the
  *  rows beside it. */

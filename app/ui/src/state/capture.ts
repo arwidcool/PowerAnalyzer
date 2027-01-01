@@ -52,10 +52,10 @@ const BYTES_PER_S = 2_430_000;
 
 export class Capture {
   name: string; header: CapHeader | null = null;
-  t = new Float64Array(1 << 16); a = new Float64Array(1 << 16); amin = new Float32Array(1 << 16); amax = new Float32Array(1 << 16);
+  t = new Float64Array(1 << 16); a = new Float64Array(1 << 16); amin: Float32Array | Float64Array = new Float64Array(1 << 16); amax: Float32Array | Float64Array = new Float64Array(1 << 16);
   /** Exact mean of v*i per row, its extremes, and the valid samples behind the row (the weight of its means). */
   p = new Float64Array(1 << 16); pmin = new Float64Array(1 << 16); pmax = new Float64Array(1 << 16); cnt = new Float64Array(1 << 16);
-  v = new Float64Array(1 << 16); vmin = new Float32Array(1 << 16); vmax = new Float32Array(1 << 16);
+  v = new Float64Array(1 << 16); vmin: Float32Array | Float64Array = new Float64Array(1 << 16); vmax: Float32Array | Float64Array = new Float64Array(1 << 16);
   gapN = new Float64Array(1 << 16); lostN = new Uint32Array(1 << 16); skipN = new Uint32Array(1 << 16); unmeasN = new Uint32Array(1 << 16); fillA = new Float64Array(1 << 16); fillP = new Float64Array(1 << 16); gaps = new Uint8Array(1 << 16); range = new Int8Array(1 << 16); n = 0;
   bytes = 0; rate: number;
   /** Note of Recording info, saved in the header of recordings made from this one and in projects. */
@@ -225,7 +225,7 @@ export class Capture {
 
   /** Bytes held by the rows and by the pyramid (arrays as allocated). */
   memory() {
-    const rows = this.t.length * (8 * 10 + 4 * 7 + 2);
+    const rows = this.t.length * (8 * 10 + 4 * (3 + this.amin.BYTES_PER_ELEMENT) + 2);
     return { rows, pyramid: this.pyr.bytes() };
   }
 }

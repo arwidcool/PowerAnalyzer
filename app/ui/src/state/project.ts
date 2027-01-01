@@ -61,11 +61,12 @@ function remember(name: string) {
 
 /* ---------- what a project holds ---------- */
 const ROW_PARTS = [['t', 8], ['a', 8], ['p', 8], ['pmin', 8], ['pmax', 8], ['cnt', 8], ['v', 8], ['gapN', 8], ['amin', 4], ['amax', 4], ['vmin', 4], ['vmax', 4], ['gaps', 1], ['range', 1]] as const;
+const FOUR = new Set<string>(ROW_PARTS.filter(([, n]) => n === 4).map(([k]) => k));
 const CTORS: Record<number, any> = { 8: Float64Array, 4: Float32Array };
 /** Behind them since 12-23: the samples without a value by kind, then what short pauses count for charge and energy. */
 const COUNT_PARTS = ['lostN', 'skipN', 'unmeasN'] as const, FILL_PARTS = ['fillA', 'fillP'] as const;
 
-const recBytes = (c: Capture) => (c.source ?? c.rowFile)?.size ?? c.n * ROW_BYTES;
+const recBytes = (c: Capture) => (c.source ?? c.rowFile)?.size ?? c.n * (ROW_BYTES - 4 * FOUR.size);
 export function holds() {
   const n = tabs.value.length, s = sels.value.filter(x => tabs.value.some(t => t.id === x.tab)).length;
   const parts = [`${n} recording${n === 1 ? '' : 's'}`, `${s} selection${s === 1 ? '' : 's'}`];
@@ -96,7 +97,7 @@ export function buildProject(name: string): Blob {
     const base = { name: c.name, note: c.note, header: c.header, view: t.view, mark: t.mark, marks: relMarks(t.id, c.t0), rate: c.rate, shift: c.shift, active: activeTab.value === t.id };
     const file = c.source ?? c.rowFile;
     if (file) return { ...base, kind: 'raw' as const, ...add(file) };
-    const parts: BlobPart[] = [...ROW_PARTS.map(([k]) => k), ...COUNT_PARTS, ...FILL_PARTS].map(k => (c as any)[k].subarray(0, c.n));
+    const parts: BlobPart[] = [...ROW_PARTS.map(([k]) => k), ...COUNT_PARTS, ...FILL_PARTS].map(k => { const x = (c as any)[k].subarray(0, c.n); return FOUR.has(k) ? Float32Array.from(x) : x; });
     return { ...base, kind: 'rows' as const, n: c.n, corrected: !c.uncorrected, totals: Array.from(c.totals), counters: Array.from(c.counters), ...add(new Blob(parts)) };
   });
   const idx = (tab: number) => list.findIndex(t => t.id === tab);

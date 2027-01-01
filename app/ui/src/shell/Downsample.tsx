@@ -3,6 +3,7 @@ import { useState } from 'preact/hooks';
 import { tabs } from '@/state/capture';
 import { RATES, whyNotRate, newSize, downsampleTab } from '@/state/recedit';
 import { downFor } from '@/state/arcui';
+import { ROW_BYTES } from '@/state/cropmath';
 import { Pop, anchorOf } from './ArcPop';
 import { rateText, sampleRate } from './RecInfo';
 
@@ -15,7 +16,7 @@ export function Downsample() {
   if (!tab) return null;
   const c = tab.cap, why = whyNotRate(c, rate);
   const n = c.totals[9]; // of the current, 400 kSPS
-  const now = `${rateText(c.means ? c.means.rate : sampleRate(c))}, ${n >= 1e6 ? `${(n / 1e6).toFixed(1)} M` : n.toLocaleString('en')} samples, ${c.source ? mb(c.source.size) : mb(c.n * 82)}`;
+  const now = `${rateText(c.means ? c.means.rate : sampleRate(c))}, ${n >= 1e6 ? `${(n / 1e6).toFixed(1)} M` : n.toLocaleString('en')} samples, ${c.source ? mb(c.source.size) : mb(c.n * ROW_BYTES)}`;
   const close = () => (downFor.value = null);
   const go = () => { if (why) return; close(); void downsampleTab(tab.id, rate); };
   return (
