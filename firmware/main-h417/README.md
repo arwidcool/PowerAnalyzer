@@ -29,7 +29,7 @@ The front panel has its own firmware in [`../front-panel-v203`](../front-panel-v
 | `pc/` | Display model and screen renderer for a PC |
 | `tools/` | Build checks, update file, programming, serial console |
 | `sdcard/` | `FONTS.BIN`, goes in the top folder of the microSD card (FAT32) |
-| `licenses/` | Licences of the fonts |
+| `licenses/` | Licences of the fonts, the WCH chip library and newlib |
 
 ## Build
 
