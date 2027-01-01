@@ -32,8 +32,8 @@ import { applySide } from './sideStore';
 
 const MAGIC = 'PAPROJ1\n';
 export const EXT = '.paproj';
-/** The project's own settings are every localStorage key under "pa." except these (device list, palette history, notes, recents). */
-const SKIP = new Set(['pa.units', 'pa.connect.auto', 'pa.palRecent', 'pa.notes', 'pa.marks', 'pa.sels', 'pa.recentProj', 'pa.recs', 'pa.keys', 'pa.news', 'pa.agentPort', 'pa.checkActs']);
+/** The project's own settings are every localStorage key under "pa." except these (device list, palette history, notes, recents), and the device limits and View only: those are the user's. */
+const SKIP = new Set(['pa.limits', 'pa.connect.view', 'pa.units', 'pa.connect.auto', 'pa.palRecent', 'pa.notes', 'pa.marks', 'pa.sels', 'pa.recentProj', 'pa.recs', 'pa.keys', 'pa.news', 'pa.agentPort', 'pa.checkActs']);
 const KEYS_LIVE = new Set(['pa.view', 'pa.otii', 'pa.recMode', 'pa.recLength', 'pa.recRate', 'pa.pulses', 'pa.checks', 'pa.yscale', 'pa.math', 'pa.measure', 'pa.spectrum', 'pa.logic', 'pa.clock', 'pa.snap', 'pa.arrange', 'pa.docktab', 'pa.sidetabs']);
 
 export const projName = signal('');
