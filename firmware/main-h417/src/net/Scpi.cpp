@@ -749,47 +749,52 @@ PA_COLD void result(Session &s, const char *why)
 /* The settings with one value, in the order of ScpiDev::Par. kind: a unit of number(), 'n' a whole number, 'b' on or off,
  * 'w' one of the words, 'i' an address. */
 struct ParDef {
-    char        kind;
-    uint32_t    lo, hi, def;
-    const char *words;
+    char kind;
+    union {
+        uint32_t    lo;
+        const char *words;   /* kind 'w' */
+    };
+    uint32_t hi, def;
+    constexpr ParDef(char k, uint32_t l, uint32_t h, uint32_t d) : kind(k), lo(l), hi(h), def(d) {}
+    constexpr explicit ParDef(const char *w) : kind('w'), words(w), hi(0u), def(0u) {}
 };
-PA_COLD_DATA const ParDef kPars[] = {
-    {'H', CFG_BATT_CAP_MIN_UAH, CFG_BATT_CAP_MAX_UAH, 1000000u, nullptr},
-    {'%', 0u, 100000000u, 100000000u, nullptr},
-    {'O', 0u, CFG_BATT_RES_MAX_MOHM * 1000u, 0u, nullptr},
-    {'V', 0u, CFG_BATT_MAX_UV, 0u, nullptr},
-    {'n', 1u, 100u, 1u, nullptr},
-    {'w', 0u, 0u, 0u, "OFF,HOLD"},
-    {'w', 0u, 0u, 0u, "OFF,ON,PAUSe"},
-    {'n', 1u, CFG_SEQ_REPEATS, 1u, nullptr},
-    {'b', 0u, 1u, 0u, nullptr},
-    {'w', 0u, 0u, 0u, "AUTO,OPEN,CLOSed"},
-    {'b', 0u, 1u, 0u, nullptr},
-    {'S', CFG_DISCHARGE_MIN_MS * 1000u, CFG_DISCHARGE_MAX_MS * 1000u, CFG_DISCHARGE_MAX_MS * 1000u, nullptr},
-    {'b', 0u, 1u, 0u, nullptr},
-    {'A', 1000u, CFG_ISET_MAX_MA * 1000u, CFG_ISET_MAX_MA * 1000u, nullptr},
-    {'S', 0u, CFG_OCP_DELAY_MAX_US, CFG_OCP_DELAY_US, nullptr},
-    {'b', 0u, 1u, 1u, nullptr},
-    {'W', CFG_LDO_P_MIN_MW * 1000u, CFG_LDO_P_MAX_MW * 1000u, CFG_LDO_P_MAX_MW * 1000u, nullptr},
-    {'V', 0u, CFG_VOUT_MAX_MV * 1000u, CFG_VOUT_MAX_MV * 1000u, nullptr},
-    {'A', 1000u, CFG_ISET_MAX_MA * 1000u, CFG_ISET_MAX_MA * 1000u, nullptr},
-    {'w', 0u, 0u, 0u, "SOFT"},
-    {'A', CFG_RLIM_LOW_MIN_UA, CFG_RLIM_LOW_MAX_UA, 400u, nullptr},
-    {'A', CFG_RLIM_MID_MIN_MA * 1000u, CFG_RLIM_MID_MAX_MA * 1000u, 20000u, nullptr},
-    {'n', 0u, 100u, 100u, nullptr},
-    {'w', 0u, 0u, 0u, "HOME,GRAPH"},
-    {'b', 0u, 1u, 1u, nullptr},
-    {'i', 0u, 0u, 0u, nullptr},
-    {'i', 0u, 0u, 0u, nullptr},
-    {'w', 0u, 0u, 0u, "OFF,IN,OUT"},
-    {'w', 0u, 0u, 0u, "RISE,FALL"},
-    {'w', 0u, 0u, 0u, "NONE,ON,OFF,SEQuence"},
-    {'w', 0u, 0u, 0u, "BUS,ON,OFF,LIMit,STEP,FAULt"},
-    {'b', 0u, 1u, 0u, nullptr},
-    {'b', 0u, 1u, 1u, nullptr},
-    {'w', 0u, 0u, 0u, "HOLD,FOLD,TRIP"},
-    {'S', CFG_LIMOFF_MIN_MS * 1000u, CFG_LIMOFF_MAX_MS * 1000u, CFG_LIMOFF_MS * 1000u, nullptr},
-    {'w', 0u, 0u, 0u, "OLD,NEW"},
+PA_COLD_DATA constexpr ParDef kPars[] = {
+    {'H', CFG_BATT_CAP_MIN_UAH, CFG_BATT_CAP_MAX_UAH, 1000000u},
+    {'%', 0u, 100000000u, 100000000u},
+    {'O', 0u, CFG_BATT_RES_MAX_MOHM * 1000u, 0u},
+    {'V', 0u, CFG_BATT_MAX_UV, 0u},
+    {'n', 1u, 100u, 1u},
+    ParDef("OFF,HOLD"),
+    ParDef("OFF,ON,PAUSe"),
+    {'n', 1u, CFG_SEQ_REPEATS, 1u},
+    {'b', 0u, 1u, 0u},
+    ParDef("AUTO,OPEN,CLOSed"),
+    {'b', 0u, 1u, 0u},
+    {'S', CFG_DISCHARGE_MIN_MS * 1000u, CFG_DISCHARGE_MAX_MS * 1000u, CFG_DISCHARGE_MAX_MS * 1000u},
+    {'b', 0u, 1u, 0u},
+    {'A', 1000u, CFG_ISET_MAX_MA * 1000u, CFG_ISET_MAX_MA * 1000u},
+    {'S', 0u, CFG_OCP_DELAY_MAX_US, CFG_OCP_DELAY_US},
+    {'b', 0u, 1u, 1u},
+    {'W', CFG_LDO_P_MIN_MW * 1000u, CFG_LDO_P_MAX_MW * 1000u, CFG_LDO_P_MAX_MW * 1000u},
+    {'V', 0u, CFG_VOUT_MAX_MV * 1000u, CFG_VOUT_MAX_MV * 1000u},
+    {'A', 1000u, CFG_ISET_MAX_MA * 1000u, CFG_ISET_MAX_MA * 1000u},
+    ParDef("SOFT"),
+    {'A', CFG_RLIM_LOW_MIN_UA, CFG_RLIM_LOW_MAX_UA, 400u},
+    {'A', CFG_RLIM_MID_MIN_MA * 1000u, CFG_RLIM_MID_MAX_MA * 1000u, 20000u},
+    {'n', 0u, 100u, 100u},
+    ParDef("HOME,GRAPH"),
+    {'b', 0u, 1u, 1u},
+    {'i', 0u, 0u, 0u},
+    {'i', 0u, 0u, 0u},
+    ParDef("OFF,IN,OUT"),
+    ParDef("RISE,FALL"),
+    ParDef("NONE,ON,OFF,SEQuence"),
+    ParDef("BUS,ON,OFF,LIMit,STEP,FAULt"),
+    {'b', 0u, 1u, 0u},
+    {'b', 0u, 1u, 1u},
+    ParDef("HOLD,FOLD,TRIP"),
+    {'S', CFG_LIMOFF_MIN_MS * 1000u, CFG_LIMOFF_MAX_MS * 1000u, CFG_LIMOFF_MS * 1000u},
+    ParDef("OLD,NEW"),
 };
 static_assert(sizeof(kPars) / sizeof(kPars[0]) == (size_t)ScpiDev::Par::RangeParts + 1u, "one line per ScpiDev::Par");
 

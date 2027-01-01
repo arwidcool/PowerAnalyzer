@@ -475,7 +475,7 @@ struct HeldFor {
             run = false;
             return false;
         }
-        if (!run) {
+        if (!run || (int32_t)(nowMs - sinceMs) < 0) {   /* a measurement from before the first one counts from its own time */
             run     = true;
             sinceMs = nowMs;
         }
