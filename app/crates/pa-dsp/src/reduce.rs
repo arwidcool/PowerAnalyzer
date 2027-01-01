@@ -39,6 +39,8 @@ pub struct Block {
     pub v_only: u32,
     /// Points without a value by kind, short pauses that are no gap too. Never came:
     pub lost: u32,
+    /// Lost and in the gap as well, what 32 bits do not hold: a hole of 3 h and longer.
+    pub more: u64,
     /// Left out by the unit while it set the voltage.
     pub skipped: u32,
     /// The unit measured something else, or could not measure the current.
@@ -53,7 +55,7 @@ pub struct Block {
 impl Block {
     /// Slots the unit used for something else: time the block's means stand for. Not in mode Off.
     pub fn quiet(&self) -> u32 {
-        self.n.saturating_sub(self.ok + self.gaps)
+        self.n.saturating_sub(self.ok.saturating_add(self.gaps))
     }
 }
 
@@ -83,7 +85,7 @@ impl Agg {
         Agg { amin: f64::MAX, amax: f64::MIN, vmin: f64::MAX, vmax: f64::MIN, pmin: f64::MAX, pmax: f64::MIN, ..Default::default() }
     }
     pub fn add_block(&mut self, b: &Block) {
-        self.gaps += b.gaps as u64;
+        self.gaps += b.gaps as u64 + b.more;
         self.quiet += b.quiet() as u64;
         self.fill_a.add(b.fill_a);
         self.fill_w.add(b.fill_w);
@@ -174,7 +176,7 @@ struct Acc {
     ok: u32,
     gaps: u32,
     /// Lost samples no point stands for.
-    holes: u32,
+    holes: u64,
     v_only: u32,
     lost: u32,
     skipped: u32,
@@ -230,7 +232,7 @@ impl Reducer {
         }
         // The middle of a long hole comes without points (pair.rs), and so does the time before a frame without samples: lost too.
         if let Some(d) = self.last.replace(p.t).and_then(|l| p.t.checked_sub(l + 1)).filter(|d| *d > 0) {
-            a.holes = a.holes.saturating_add(d.min(u32::MAX as u64) as u32);
+            a.holes += d;
         }
         a.n += 1;
         if p.ok && a.first.is_some_and(|f| f.skip) {
@@ -327,8 +329,10 @@ impl Reducer {
             }
             _ => {}
         }
-        b.lost = b.lost.saturating_add(a.holes);
-        b.gaps = b.gaps.saturating_add(a.holes);
+        let h = a.holes.min((u32::MAX - b.lost.max(b.gaps)) as u64);
+        b.lost += h as u32;
+        b.gaps += h as u32;
+        b.more = a.holes - h;
         b
     }
 }
@@ -352,6 +356,20 @@ mod tests {
             r.flush(&mut out);
             assert_eq!(out.iter().map(|b| u64::from(b.lost)).sum::<u64>(), gap, "{gap} {mode:?}");
         }
+    }
+
+    /// A night without the unit.
+    #[test]
+    fn a_hole_of_ten_hours_has_all_its_samples() {
+        let (mut r, mut out, gap) = (Reducer::new(1000, AvgMode::Mean), Vec::new(), 36_000 * 400_000u64);
+        for t in (0..800).chain(800 + gap..1600 + gap) {
+            r.push(&pt(t, 1.0, true), &mut out);
+        }
+        r.flush(&mut out);
+        assert_eq!(out.iter().map(|b| u64::from(b.lost) + b.more).sum::<u64>(), gap);
+        let mut all = Agg::new();
+        out.iter().for_each(|b| all.add_block(b));
+        assert_eq!((all.gaps, all.ok, all.quiet), (gap, 1600, 0));
     }
 
     #[test]

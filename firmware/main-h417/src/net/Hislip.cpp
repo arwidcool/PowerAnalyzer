@@ -324,10 +324,13 @@ PA_COLD bool dataIn(uint8_t ch, Sess &s)
     if (s.clearing) {
         n = Net::read(slot(ch), b, c.left < sizeof(b) ? c.left : sizeof(b));
         c.left -= n;
-        return n != 0u;
+        return n != 0u || c.left == 0u;
     }
     if (Scpi::busy(s.scpi) || !mayRun(s)) {
         return false;
+    }
+    if (c.left == 0u) {   /* an empty DataEnd: it ends the line that Data began */
+        (void)Scpi::feed(s.scpi, b, 0u, true);
     }
     /* one byte at a time up to a line end: what feed() does not take stays in the socket */
     while (c.left && Net::read(slot(ch), b, 1u)) {
@@ -369,7 +372,7 @@ PA_COLD bool input(uint8_t ch)
         }
         c.skip = !data;
     }
-    if (c.left) {
+    if (c.left || (!c.skip && c.hdr[2] == mDataEnd && (g32(c.hdr + 8) | g32(c.hdr + 12)) == 0u)) {
         if (!c.skip) {
             if (!dataIn(ch, s_s[c.ses])) {
                 return false;

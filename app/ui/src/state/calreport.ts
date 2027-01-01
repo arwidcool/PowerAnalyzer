@@ -1,6 +1,6 @@
 // The calibration report as one HTML file: unit, meter, every point, errors before and after. Pure.
 import { esc } from './recreport.ts';
-import { LEFT, STEPS, verdicts, taken, type Row } from './calguide.ts';
+import { LEFT, STEPS, stillOff, verdicts, taken, type Row } from './calguide.ts';
 
 export interface CalReport { date: Date; unit: string; serial: string; firmware: string; meter: string; load: string; rows: Row[]; saved: boolean; skipped: string[]; fontCss?: string }
 const p2 = (n: number) => String(n).padStart(2, '0');
@@ -37,7 +37,7 @@ export function calReport(r: CalReport): string {
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PowerAnalyzer calibration ${stamp(r.date)}</title><style>${r.fontCss ?? ''}${CSS}</style></head><body><main>
 <h1>Calibration</h1><p>${stamp(r.date)}, ${p2(r.date.getHours())}:${p2(r.date.getMinutes())}</p>
 <dl><dt>Unit</dt><dd>${t(r.unit)}</dd><dt>Serial number</dt><dd>${t(r.serial)}</dd><dt>Firmware</dt><dd>${t(r.firmware)}</dd><dt>Meter</dt><dd>${t(r.meter)}</dd><dt>Load</dt><dd>${t(r.load)}</dd><dt>Result</dt><dd>${r.saved ? 'Saved in the unit' : 'Not saved'}</dd>${r.skipped.length ? `<dt>Left out</dt><dd>${t(r.skipped.join(', '))}</dd>` : ''}</dl>
-<h2>Largest error</h2><table><tr><th>Step</th><th>Before</th><th>After</th></tr>${sum}</table><p>Measured at points between the calibrated ones, marked check.</p>
+<h2>Largest error</h2><table><tr><th>Step</th><th>Before</th><th>After</th></tr>${sum}</table><p>Measured at points between the calibrated ones, marked check.</p>${stillOff(r.rows).map(x => `<p class="bad">${x.kind === 'V' ? `${+x.setV.toFixed(4)} V` : show(x.setA, 'A')}: still off by ${errText(x.after - x.meter, x.kind)}.</p>`).join('')}
 ${STEPS.map(s => table(s.id)).join('')}${raw}
 </main></body></html>`;
 }

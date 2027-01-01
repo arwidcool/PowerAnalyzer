@@ -143,6 +143,7 @@ The posts stand higher by the drop in the leads. Set the over-voltage trip at le
 | *"No current flows"* | The dial is not on amps, a lead is in the wrong socket, or the fuse in the meter is blown |
 | *"Plus and minus are swapped"* | Swap the two leads |
 | *"Too far off"* | The meter is in another range, or you read mV for V |
+| *"Is the meter right?"* | One of the first voltages is far from the unit. Check the meter, then press **Next** again |
 | *"Worse than before"* | Press **Keep the old one**. Check the meter and the wires |
 | *"Update the main board first."* | The firmware is older. See {Help > Check for updates} |
 %see <<dialogs#Calibrate>>, <<dialogs#Calibrate current>>

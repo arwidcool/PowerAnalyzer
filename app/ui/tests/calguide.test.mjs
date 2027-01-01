@@ -1,7 +1,7 @@
 // The guided calibration from the first page to the saved one, on the demo unit: typed and with a pretend meter.
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ampText, mostAmps, FIRST_CHOICE, Guide, loadOf, NO_WIRES, parsePoint, parseStat, plan, reason, refusedText, startLine, stepsOf, troubleFor, valText, verdicts, wireTodo, wiresFor } from '../src/state/calguide.ts';
+import { stillOff, ampText, mostAmps, FIRST_CHOICE, Guide, loadOf, NO_WIRES, parsePoint, parseStat, plan, reason, refusedText, startLine, stepsOf, troubleFor, valText, verdicts, wireTodo, wiresFor } from '../src/state/calguide.ts';
 import { demoLink } from '../src/link/demo.ts';
 import { demoDial, demoTrue } from '../src/link/democal.ts';
 import { meterOn } from '../src/state/meter.ts';
@@ -83,12 +83,14 @@ test('a whole run, typed, and saved', async () => {
   await g.save(); await until(() => g.phase.value === 'saved', 'saved'); assert.equal(sent.at(-1), 'SAVE'); link.close();
 });
 test('a whole run with a connected meter', async () => {
-  const { g, link, sent, c } = rig('', { way: 'meter' }), w = wire(), m = meterOn(w, pickSet(FIRST, 'scpi'), quick);
+  let dial = null; const at = [], { g, link, sent, c } = rig('', { way: 'meter' }), w = wire(undefined, d => { dial = d; }), push = sent.push.bind(sent); sent.push = x => { at.push(dial); return push(x); };
+  const m = meterOn(w, pickSet(FIRST, 'scpi'), quick);
   await g.begin(c, m);
   while (g.phase.value === 'run') { if (g.held.value || g.refused.value) throw new Error(g.held.value ?? g.refused.value); if (g.stat.value?.state === 'WIRE') await g.wired(); await wait(5); }
   assert.equal(g.phase.value, 'result'); assert.equal(g.rows.value.length, 25 + 5 + 3 * 5);
   for (const r of g.rows.value) { assert.ok(r.count >= 5 && r.all.length >= 5, 'several readings'); assert.ok(r.span >= 0 && r.waited > 0); }
   assert.ok(g.rows.value.filter(r => r.kind === 'A').every(r => r.meterV > 0), 'volts and amps of one point'); assert.ok(sent.filter(l => l === 'TAKE').length >= 45);
+  const low = sent.indexOf('STAR LOW,MANY,10000,0.25'); assert.equal(at[sent.indexOf('NEXT', low)], 'A', 'on amps before its own current is measured');
   assert.ok(w.log.includes('CONF:CURR:DC') && w.log.includes('CONF:VOLT:DC')); link.close();
 });
 test('what the wiring test finds stops the run until it is put right', async () => {
@@ -102,6 +104,7 @@ test('what the wiring test finds stops the run until it is put right', async () 
 });
 test('wrong values are refused with the reason and change nothing', async () => {
   const { g, c, link } = rig('', { steps: ['VOLT'] }); await g.begin(c, null); await g.wired(); await until(() => g.stat.value.state === 'READ', 'READ');
+  g.confirm(); // the first points are not asked about here
   const v = demoTrue().v, n = g.stat.value.point;
   assert.equal(await g.give(-v - 0.2, 1e-5), false); assert.match(g.said.value, /Too far/);
   assert.equal(await g.give(v * 1000, 1e-5), false); assert.match(g.said.value, /thousand/); assert.equal(g.stat.value.point, n);
@@ -109,6 +112,25 @@ test('wrong values are refused with the reason and change nothing', async () => 
   assert.equal(await g.give(-w, 1e-7), false); assert.equal(g.trouble.value.show, 'swap');
   assert.equal(await g.give(w + 0.03, 1e-7), false); assert.match(g.said.value, /once more/); assert.equal(await g.give(w + 0.03, 1e-7), true, 'the same once more');
   await g.stop(); link.close();
+});
+test('an electronic load goes to 0 A before every wiring test', async () => {
+  const { g, c, sent, link } = rig('', { steps: ['HIGH'], load: 'eload' }); await g.begin(c, null); await wait(40); assert.ok(!sent.includes('NEXT')); let pages = 0;
+  while (g.phase.value === 'run') { if (g.stat.value?.state === 'WIRE') { pages++; await g.wired(); } else if (/TEST|READ/.test(g.stat.value?.state)) await g.give(demoTrue().a, 1e-9); else await wait(5); }
+  assert.equal(pages, 2, 'the part and its check'); assert.match(troubleFor('LOADON', 'A', { ohm: 0, watt: 30 }, '10A').todo[0], /0 A/); link.close();
+});
+test('a start that is refused gives the unit back and says why', async () => {
+  const sent = [], ask = async l => { if (!l.includes('?')) sent.push(l); if (l.includes('STAR HIGH')) throw new Error('Settings conflict;limits too low.'); return 'IDLE,NONE,0,0,0,0,0,0,0,0,0,0,NONE'; };
+  const g = new Guide(ask, 0.005); await g.begin({ ...FIRST_CHOICE, steps: ['HIGH'] }, null); assert.match(g.refused.value, /limits are too low/); assert.deepEqual(sent, ['CAL:GUID:STAR HIGH,FEW,10,10', 'CAL:GUID:ABOR']);
+  await wait(40); assert.equal(g.phase.value, 'run', 'the reason stays'); await g.stop();
+});
+test('the first voltages: far from the unit is asked about, later ones are not', async () => {
+  const typed = rig('', { steps: ['VOLT'] }); await typed.g.begin(typed.c, null); await typed.g.wired(); await until(() => typed.g.stat.value.state === 'READ', 'READ');
+  const v = demoTrue().v + 0.03; assert.equal(await typed.g.give(v, 1e-5), false); assert.match(typed.g.said.value, /3[01] mV|2\d mV/); assert.ok(!typed.sent.some(l => l.startsWith('VAL')), 'not sent'); await typed.g.give(v, 1e-5); assert.ok(typed.sent.some(l => l.startsWith('VAL'))); await typed.g.stop(); typed.link.close();
+  const con = rig('', { way: 'meter', steps: ['VOLT'] }); await con.g.begin(con.c, meterOn(wire(amps => `${(demoTrue().v + 0.03).toFixed(6)}\n`), pickSet(FIRST, 'scpi'), quick)); await con.g.wired();
+  await until(() => con.g.held.value, 'held'); assert.equal(con.g.asks.value, true); assert.ok(!con.sent.some(l => l.startsWith('VAL'))); con.g.confirm(); await until(() => con.sent.some(l => l.startsWith('VAL')), 'sent'); await con.g.stop(); con.link.close();
+});
+test('zero alone: nothing counts as connected or free before the user said so', async () => {
+  const { g, c, sent, link } = rig('', { steps: ['ZERO'] }); await g.begin(c, null); await wait(60); assert.equal(g.stat.value.state, 'WIRE'); assert.ok(!sent.includes('NEXT')); await g.wired(); assert.ok(sent.includes('NEXT')); await g.stop(); link.close();
 });
 test('the button and a look at the unit at the same moment send one NEXT', async () => {
   const { link, sent, c } = rig('', { steps: ['VOLT'] });
@@ -151,6 +173,10 @@ test('worse than before is said', () => {
   const r = (after, o = {}) => ({ state: 1, step: 'VOLT', part: 'VOLT', check: true, kind: 'V', meter: 5, before: 5.001, after, step1: 1e-5, ...o });
   assert.equal(verdicts([r(5.003)])[0].worse, true); assert.equal(verdicts([r(5.0001)])[0].worse, false); assert.equal(verdicts([r(5.00105)])[0].worse, false, 'less than the meter tells apart'); assert.equal(verdicts([r(9, { state: 2 })]).length, 0);
   const fit = verdicts([r(5.00001, { check: false }), r(5, { state: 2 })])[0]; assert.equal(fit.checked, false, 'its own points are no check'); assert.ok(Number.isNaN(fit.after)); assert.equal(verdicts([r(5.00001, { check: false }), r(5.0004)])[0].after.toFixed(5), '0.00040');
+});
+test('a calibrated point that stays off is shown beside the result', () => {
+  const r = (meter, after, check) => ({ state: 1, step: 'VOLT', part: 'VOLT', check, kind: 'V', meter, before: meter + 0.0025, after, step1: 1e-5 });
+  const rows = [r(0.0976, 0.09985, false), r(5, 5.00002, false), r(3.5, 3.50001, true)]; assert.deepEqual(stillOff(rows), [rows[0]]); assert.deepEqual(stillOff(rows.slice(1)), []);
 });
 test('a device limit does not let it start', async () => {
   const { addProfile, editProfile, removeProfile } = await import('../src/state/limits.ts'); const p = addProfile('x'); editProfile({ maxV: 3.6 });

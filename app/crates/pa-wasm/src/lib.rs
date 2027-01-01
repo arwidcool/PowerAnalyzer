@@ -390,7 +390,7 @@ impl Processor {
 
 /// Gap points of a row, negative when all of them miss only the current: the row's voltage is good.
 fn gaps(b: &Block) -> f64 {
-    let g = b.gaps as f64;
+    let g = b.gaps as f64 + b.more as f64;
     if b.v_only > 0 && b.v_only == b.gaps {
         -g
     } else if b.gaps == 0 || b.lost > 0 {
@@ -419,7 +419,7 @@ fn drain(q: &mut Vec<Block>, rows: &mut Vec<f64>, out: &js_sys::Float64Array) ->
     rows.clear();
     for b in q.drain(..n) {
         rows.extend_from_slice(&[b.t as f64, b.amps, b.amps_min, b.amps_max, b.volts, b.volts_min, b.volts_max, gaps(&b), range(&b), b.watts, b.watts_min, b.watts_max, b.ok as f64,
-            b.lost as f64, b.skipped as f64, b.unmeasured as f64, b.fill_a, b.fill_w]);
+            b.lost as f64 + b.more as f64, b.skipped as f64, b.unmeasured as f64, b.fill_a, b.fill_w]);
     }
     out.subarray(0, (n * ROW) as u32).copy_from(rows);
     n

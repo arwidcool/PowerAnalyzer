@@ -338,6 +338,13 @@ static void mainUpdate()
     started({FwState::kDone, FwState::kTry}); g_unwell = "Display core silent.";
     while (FwUpdate::busy()) { FwUpdate::task(); g_ms++; }
     CHECK(FwUpdate::stage() == Stage::Failed && !logNow().has(FwState::kGood) && g_panelGot.empty() && g_card.count(kFlag), "unwell but confirmed: %s", err().c_str());
+    {   // "Try again" on the page: the firmware before stays kept, or the failing one would be in both places
+        const FwState::Head was = head();
+        CHECK(FwUpdate::check() == nullptr, "check after a failed trial"); run();
+        CHECK(FwUpdate::stage() == Stage::Ready && FwUpdate::start(FwUpdate::kMain | FwUpdate::kPanel) != nullptr, "another update while the new firmware is not confirmed");
+        run();
+        CHECK(memcmp(&was, &g_flash[BOOT_STATE_ADDR], sizeof(was)) == 0 && g_restart == 0, "the firmware before is gone");
+    }
 
     for (uint32_t why : {FwState::kBackNoStart, FwState::kBackFlash, FwState::kBackDamaged, FwState::kBackAsked}) {
         started({FwState::kDone, FwState::kTry, why, FwState::kBackDone}); run();

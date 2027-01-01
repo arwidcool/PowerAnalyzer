@@ -301,7 +301,7 @@ export function ReviewPanels({ tab, bare = false }: { tab: Tab; /** Without refe
   const f = (v: number | undefined, u: string, d: number, r?: number) => (v === undefined || !isFinite(v) ? '-' : eng(v, u, d, r));
   const [qn, qu] = engParts(q, 'C', 4), [en, eu] = engParts(e, 'J', 4);
   const c = cap.counters, tot = cap.totals, rms = rmsOf(tot);
-  const lost = c[4], skip = c[8];
+  const { lost, skipped: skip } = cap.missing;
   return (
     <>
       {!bare && <Part name="refs" of={tab.id}>{() => <RefPanel shown={tab.id} />}</Part>}
