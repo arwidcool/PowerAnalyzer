@@ -918,6 +918,8 @@ impl Pairer {
                 self.load.forget(b);
                 self.moves.retain(|m| m.1 > a);
                 self.steps.retain(|s| s.1 > a);
+                self.visits.retain(|v| v.1 > a);
+                self.lift.drop_before(a);
                 if self.helped > 0 && b > self.helped {
                     self.helped = 0;
                     self.load.clear();
@@ -1659,5 +1661,27 @@ mod tests {
             }
         }
         assert!(most > 0 && p.slope.kept() + p.edge.kept() <= most + 200, "{most} at first, {} later", p.slope.kept() + p.edge.kept());
+        assert!(p.visits.len() <= 200, "{} visits to LOW", p.visits.len());
+    }
+
+    /// The same for the waves ahead of LOW: MID at 0.3 mA for 1.5 ms, the wave, LOW, over and over.
+    #[test]
+    fn no_waves_pile_up_without_a_correction() {
+        let n = 1024usize;
+        let wave = crate::lift::example(0.3e-3);
+        let (mut d, mut p, mut out) = (Decoder::new(), Pairer::default(), Vec::new());
+        let code = |a: f64| ((a / 2.5e-8 + 50_080.0) / 2.5e6 * 65536.0).round() as u16;
+        for seq in 0..400u32 {
+            let (c, fl): (Vec<u16>, Vec<u8>) = (0..n / 2).flat_map(|k| {
+                let mid = if k < 300 { 0.3e-3 } else { wave[(k - 300).min(54)] };
+                [((4.0 * 0.153976 / 2.5 * 65536.0) as u16, 3u8), if k < 355 { (code(mid), 1) } else { (20_000, 0) }]
+            }).unzip();
+            d.feed(&encode_frame(&Header { seq, ..Default::default() }, &c, &fl));
+            while let Some(f) = d.next_frame() {
+                out.clear();
+                p.push_frame(&f, &mut out);
+            }
+        }
+        assert!(p.lift.kept() <= 4, "{} waves", p.lift.kept());
     }
 }
