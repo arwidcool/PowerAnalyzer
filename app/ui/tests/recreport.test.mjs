@@ -29,9 +29,9 @@ test('no script, no link, nothing fetched', () => {
   assert.ok(!/<script|<link|<a |<img|@import|href=|src=|url\((?!#c)/i.test(h));
 });
 test('totals from the engine arrays', () => {
-  const t = new Float64Array(16), c = new Float64Array(10);
+  const t = new Float64Array(16), c = { lost: 1, skipped: 20, unmeasured: 300 };
   // 4 s of 2 mA at 3 V: 8 mC, 24 mJ
-  t[0] = 2e-3; t[2] = 5e-3; t[5] = 2e-3 * 4; t[6] = 2e-3 * 3 * 4; t[9] = 1.6e6; c[4] = 1; c[8] = 20; c[9] = 300;
+  t[0] = 2e-3; t[2] = 5e-3; t[5] = 2e-3 * 4; t[6] = 2e-3 * 3 * 4; t[9] = 1.6e6;
   assert.deepEqual(totalsOf(t, c), { mean: 2e-3, peak: 5e-3, coulombs: 8e-3, joules: 0.024, samples: 1.6e6, lost: 1, skipped: 20, unmeasured: 300 });
   assert.ok(Number.isNaN(totalsOf(new Float64Array(16), c).mean), 'no samples is no figure, not 0');
 });

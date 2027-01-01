@@ -373,8 +373,7 @@ function Export() {
   const cur = reviewCursors.value.id === tab.id ? reviewCursors.value.c : [null, null];
   const ab = cur[0] !== null && cur[1] !== null;
   const span: [number, number] = rng === 'whole' ? [cap.t0, cap.t1] : rng === 'shown' ? tab.view : [Math.min(cur[0]!, cur[1]!), Math.max(cur[0]!, cur[1]!)];
-  // Counters: 4 lost on the network, 8 skipped by the unit. 9 not measured: nothing lost.
-  const lost = cap.counters[4], skip = cap.counters[8], file = cap.source ?? cap.rowFile;
+  const { lost, skipped: skip } = cap.missing, file = cap.source ?? cap.rowFile;
   const everySample = cap.rate >= SPS || !!cap.source, plain = !fixed && !!cap.source;
   const blockMs = num(blk), blockS = Math.max(1 / cap.rate, blockMs / 1000);
   const rows = cap.source ? Math.max(0, Math.round((span[1] - span[0]) * SPS)) : cap.find(span[1] + 1e-12) - cap.find(span[0]);

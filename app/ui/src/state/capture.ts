@@ -220,6 +220,9 @@ export class Capture {
 
   rangeChanges(t0: number, t1: number): number { return this.pyr.rangeChanges(this, t0, t1); }
 
+  /** Samples without a value in the whole recording, at 400,000 a second as every figure of it. `counters` counts the converter's readings, current and voltage: 2 to 2.5 as many. */
+  get missing() { const s = this.cols(this.t0, this.t1, 1).stats; return { lost: s.lost, skipped: s.skipped, unmeasured: s.unmeasured }; }
+
   /** Bytes held by the rows and by the pyramid (arrays as allocated). */
   memory() {
     const rows = this.t.length * (8 * 10 + 4 * 7 + 2);

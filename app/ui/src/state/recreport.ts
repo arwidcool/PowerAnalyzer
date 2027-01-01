@@ -17,10 +17,10 @@ export interface RepIn {
   charge: (c: number) => string; energy: (j: number) => string; version: string; fontCss?: string;
 }
 
-/** Totals from the engine's arrays: 0 mean A, 2 max A, 5 coulombs, 6 joules, 9 samples. The counts are the status bar's. */
-export function totalsOf(t: ArrayLike<number>, c: ArrayLike<number>): RepTotals {
+/** Totals from the engine's arrays: 0 mean A, 2 max A, 5 coulombs, 6 joules, 9 samples. `m`: samples without a value, as the statistics count them. */
+export function totalsOf(t: ArrayLike<number>, m: Pick<RepTotals, 'lost' | 'skipped' | 'unmeasured'>): RepTotals {
   const none = !(t[9] > 0);
-  return { mean: none ? NaN : t[0], peak: none ? NaN : t[2], coulombs: none ? NaN : t[5], joules: none ? NaN : t[6], samples: t[9], lost: c[4], skipped: c[8], unmeasured: c[9] };
+  return { mean: none ? NaN : t[0], peak: none ? NaN : t[2], coulombs: none ? NaN : t[5], joules: none ? NaN : t[6], samples: t[9], ...m };
 }
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
