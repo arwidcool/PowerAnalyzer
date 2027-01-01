@@ -23,7 +23,7 @@ Both posts take a 4 mm plug from the front. Push it in to the end.
 ### Logic port
 2 x 5 pins, 2.54 mm pitch. Pin 1 is in the lower row at the left. Odd pins are in the lower row, even pins in the upper row.
 
-{pins}
+{pins tight}
 | Pin | Row | Signal | UART | SPI | I2C |
 |---|---|---|---|---|---|
 | 1 | Lower | D6 | TX | | |
@@ -42,6 +42,7 @@ Each line is an input until a program makes it an output. The names in the last 
 !caution Two outputs on one wire. | A line set as an output must not meet an output of your device. The port has no resistors in series.
 
 ### Data and power connectors
+{tight}
 | Connector | Type | Carries |
 |---|---|---|
 | **USB-B** | USB 3.0 standard B | Data, 5 Gbit/s, or 480 Mbit/s with USB 2.0. No power for the unit |
@@ -52,6 +53,7 @@ Each line is an input until a program makes it an output. The names in the last 
 %end
 
 ### Inner connectors
+{tight}
 | Connector | Type | For |
 |---|---|---|
 %full
@@ -64,9 +66,7 @@ Each line is an input until a program makes it an output. The names in the last 
 | **POWER loop** | Two 4.8 mm tabs | Joined with each other, so the unit is on with power |
 %end
 | **Card** | microSD, FAT32 | The web app and its files |
-| **Debug header** | 2 x 4 pins, 2.54 mm | Developers. Labels are printed on the board |
-
-The debug header has, in the row at the front, DIO, CLK, TX and RX, and in the row behind it GND, 3V3, RST and GND. Leave 3V3 open.
+| **Debug header** | 2 x 4 pins, 2.54 mm | Developers. Front row: DIO, CLK, TX, RX. Row behind: GND, 3V3, RST, GND. Leave 3V3 open |
 
 @@ device | Connect a device | A device | howto
 > Two wires are enough for most work. Add two sense wires when the current is high or the voltage must be exact at the device.
@@ -201,7 +201,7 @@ The unit shows up as a network adapter. USB-B carries data only, so the unit nee
 %end
 %solo
 2. Open `http://poweranalyzer-xxxx.local` in a browser on the same network. The last four signs belong to your unit.
-3. If the name does not work, find the address in the device list of your router, or connect by USB and look under {Settings > Network}.
+3. If the name does not work, find the address in the device list of your router, or connect by USB and look under {Instrument > Settings...}, page **Network**.
 %end
   => The app opens.
 

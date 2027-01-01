@@ -81,13 +81,14 @@ The back, the right side and the bottom have no connectors.
 > Check that everything is there and undamaged before you connect power.
 
 %full
-![hw-need-full](The unit and what you need beside it.){w=174}
+![hw-need-full](The unit and what you need beside it.){w=140}
 %end
 %solo
-![hw-need-solo](The unit and what you need beside it.){w=174}
+![hw-need-solo](The unit and what you need beside it.){w=150}
 %end
 
 ### Beside the unit
+{tight}
 | Thing | What it must be |
 |---|---|
 %full
