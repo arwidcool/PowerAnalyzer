@@ -95,7 +95,7 @@ If a figure is far outside, repeat it with other leads. Then go to <<cal>>.
 |---|---|---|---|
 | **Zero current** | The zero of the current | Nothing at the posts | Seconds |
 | **Calibrate current** | The zero at every voltage, in all ranges | Nothing at the posts | About 4 min |
-| **Calibrate** | Voltage, current in each range, and the limit | A better multimeter and a load | As long as the points take |
+| **Calibrate** | Voltage, current and limit | A multimeter and a load | About 30 readings |
 
 The calibration is saved in the unit. An update and a factory reset leave it as it is.
 
@@ -110,25 +110,24 @@ Take the device off, turn the output off and press [[full:**ZERO** on the home p
   !! It stops | Something is connected, or a fault came up. The old values stay.
 
 ### Calibrate against a meter
-Do this only with a meter you trust more than the unit, 6.5 digits for the figures in <<specs#Accuracy>>.
+The app leads through it, one step at a time, with a picture of every wire. Do it once a year, after a repair, or when the <<check::performance check>> is outside its figures.
 
-!caution A wrong point makes every later reading wrong. | Do the <<check::performance check>> first and write its figures down.
+| You need | What it must be |
+|---|---|
+| **Multimeter** | DC volts and DC amps, 4.5 digits or more, 6.5 digits for the figures in <<specs#Accuracy>>. The unit gets no better than the meter |
+| **Load** | Three resistors, one for each range. Or an electronic load, and a resistor for the Low range. Without a load, voltage and zero only |
+| **Leads** | Two for the meter, one for the load |
 
 1. Warm up unit and meter for 20 minutes.
-2. Open **Calibrate** in the app. It leads through the steps in the table.
-3. Zero with the output off, then turn the output on.
-4. For each step connect the meter as the step says, press **Take point**, type what the meter shows and press **Next point**.
-5. Press **Save**.
-  => The date of the calibration is new. The output is off.
-6. Repeat the performance check.
+2. Open {Instrument > Calibrate...} in the app.
+3. Choose how the meter is read: **Type the values**, or **Connected meter** over USB, serial or network.
+4. Choose the load, and type the ohms and watts printed on the resistors.
+5. Wire as the picture shows and press **Next**. Move wires only while the app says **Output is off**.
+6. Compare the errors before and after, and press **Save**.
+  => **Calibrated**
+  !! Worse than before | Press **Keep the old one**. Check the meter and the leads, then start again.
 
-| Step | Points are taken of |
-|---|---|
-| **Auto-zero, all ranges** | The zero |
-| **Output on, faults clear** | A check only |
-| **Voltage set**, **LDO sense**, **Voltage input A**, **Voltage input B** | The voltage the unit makes, and its ways to read it |
-| **Current LOW**, **Current MID**, **Current HIGH** | Each range, meter in series with a load |
-| **Current limit** | The limit |
+The old calibration is saved as a file before anything changes. Stop at any time and it stays in force. **Save report...** keeps the date, the meter and every point.
 
 The unit has no calibration certificate, and a calibration by hand does not replace one.
 
@@ -149,12 +148,10 @@ The unit has no calibration certificate, and a calibration by hand does not repl
 
 !caution No solvents. | Alcohol and cleaners can attack the plastic. Never let liquid in.
 
-### Store and carry it
+### Store, carry, dispose
 - Dry, at room temperature, with nothing in the posts.
 - Take all plugs off before you carry it. Do not lift it by a cable[[full: or the knob]].
-%full
-- The clock runs on from its coin cell.
-%end
+- Not for household waste. Take the unit to a collection point for electronics[[full:, the coin cell to one for batteries]].
 
 ### Service plan
 | When | Do |
@@ -206,9 +203,9 @@ The unit has no calibration certificate, and a calibration by hand does not repl
 | No. | Part | Note |
 |---|---|---|
 | 1 | **Mains inlet** | Tabs carry mains voltage |
-| 2 | **Mains terminal** of the module | Carries mains voltage |
+| 2 | **Mains terminal** | On the module. Carries mains voltage |
 | 3 | **Mains module** | WX-DC2412. Carries mains voltage, stays charged |
-| 4 | **24 V output** of the module | To number 5 |
+| 4 | **24 V output** | On the module. Goes to number 5 |
 | 5 | **24 V DC terminal** | On the main board |
 | 6 | **Main board** | |
 | 7 | **Front frame** | Front panel board, display and keys |
@@ -243,18 +240,15 @@ While the unit is on, all six supply lights are lit.[[full: Do not look for them
 
 If it blows again, do not try a third one. The module or the wiring has a fault.
 
-**Main board.** F1 and F2 are 5 A, size 1206, and soldered.
 %end
-%solo
-F1 and F2 are 5 A, size 1206, and soldered.
-%end
-They do not blow in normal use. A blown one means another part has failed: find it first, then fit the same type, see <<parts>>.
+[[full:**Main board.** ]]F1 and F2 are 5 A, size 1206, and soldered. A blown one means another part has failed: find it first, then fit the same type, see <<parts>>.
 
 ### Memory card
 The card holds the web app, fonts and the start picture. Without it the unit measures and answers SCPI, but gives no page.
 1. Format a microSD card as FAT32.
-2. Copy the files of the web app from the release to its top folder.
-3. Open the case as above and push the card in.
+2. Copy all files of the release zip to its top folder.
+3. Copy `FONTS.BIN` beside them. It is in the folder `firmware/main-h417/sdcard` of the project on GitHub.
+4. Open the case as above and push the card in.
 
 %full
 ### Clock cell
@@ -265,26 +259,25 @@ The clock keeps time on a CR2032 coin cell on the front panel board.
 
 !warning Keep coin cells away from children. | A swallowed cell can kill.
 
-The same board has a 2-pin header for a case fan, set with **Fan** under SETUP, SYSTEM. The unit comes without a fan.
+The board has a 2-pin header for a case fan, set with **Fan** under SETUP, SYSTEM. H2 beside it takes an NTC of 10 kΩ, B 3950. Neither is fitted.
 %end
 
 ### Firmware
-Update in the app: {Help > Check for updates}, or {Instrument > Update firmware...} with a file. Output off, and do not take the power away while it writes. Settings and calibration stay. If the power fails, the next start finishes the update or goes back. [[full:The POWER light is purple while firmware is written, and the keys do nothing. New firmware for the main board or the front panel that does not start is replaced by the old one.]][[solo:New firmware that does not start is replaced by the old one.]] The steps are in the user manual.
+Update in the app: {Help > Check for updates}, or {Instrument > Update firmware...} with a file. Output off, and do not take the power away while it writes. Settings and calibration stay. If the power fails, the next start finishes the update or goes back. New firmware that does not start is replaced by the old one. The steps are in the user manual.
 
-### Repair and disposal
-Schematics, board files and case files are in the project on GitHub. Not for household waste: take the unit to a collection point for electronics[[full:, the coin cell to one for batteries]].
+
 
 @@ build | Put the case together | Assembly | howto
 %full
 > The printed parts, the screws, the mains part and the order. The same steps in reverse take the unit apart.
 
-![case-full-exploded](Render of the parts in the order they go together, with the mains module and the inlet.){w=126}
+![case-full-exploded](Render of the parts in the order they go together, with the mains module and the inlet.){w=114}
 
 ### Printed parts
 | Part | Job |
 |---|---|
 | **Bottom frame** | Carries the main board and the mains module on four posts each |
-| **Front frame** | Holds the display, the front panel board and the key mat |
+| **Front frame** | Holds the display, the front panel board and the key mats |
 | **Left rail**, **right rail** | Behind the front frame, take the screws of the top cover |
 | **Back cover** | The back, with the cut-out for the mains inlet, 27.4 x 47.2 mm |
 | **Top cover** | Top and both sides in one piece |
@@ -308,7 +301,7 @@ PETG or similar for the case, ASA for the knob, ABS for the feet.
 | M3 inserts, M3 x 4, 4.2 mm outside | One for each M3 screw | Printed parts |
 | M2 inserts, 3.2 mm outside | One for each M2 screw | Front frame |
 | Link cable, 7 pins, 1.0 mm pitch | 1 | 150 mm |
-| Flat cable, 20 way, 0.5 mm pitch | 1 | 120 mm, contacts on opposite sides |
+| Flat cable, 20 way, 1.0 mm pitch | 1 | 120 mm, contacts on opposite sides |
 | Leads with 4.8 mm tabs | 2 | POWER loop |
 
 ### Set the inserts
@@ -324,11 +317,11 @@ PETG or similar for the case, ASA for the knob, ABS for the feet.
 ### Put it together
 1. Set all inserts.
 2. Screw the main board on its four posts in the front of the bottom frame.
-3. Lay the key mat, then the front panel board, into the front frame from behind. Fix the board with four M2 x 4.
+3. Lay the key mats, then the front panel board, into the front frame from behind. Fix the board with four M2 x 4.
   => Every key moves freely and comes back.
 4. Fit the two rails behind the front frame.
 5. Fix the front frame to the bottom frame.
-6. Connect the link cable, the flat cable and the two leads of the POWER loop.
+6. Connect the link cable first, pin 1 to pin 1: it carries the ground of the front panel. Then the flat cable, then the two leads of the POWER loop, U1 to U1 and U2 to U2.
 7. Press the knob on. It must go in when you push it.
 8. Connect a USB-C charger, press **POWER** and look: the display starts and every key answers. Do not touch the boards.
 9. Switch off and take the charger away.
@@ -355,7 +348,7 @@ Fit the feet with four M3 screws from below. If the unit rocks, put shims betwee
 %solo
 > Three printed parts, three screws. The same steps in reverse take the unit apart.
 
-![case-standalone-exploded](Render of the parts in the order they go together.){w=124}
+![case-standalone-exploded](Render of the parts in the order they go together.){w=106}
 
 ### Parts of the case
 | Part | Number | Job |
@@ -364,7 +357,7 @@ Fit the feet with four M3 screws from below. If the unit rocks, put shims betwee
 | **Front plate** | 1 | The front, round the connectors |
 | **Lid** | 1 | Closes the case with snap ridges |
 | M2 x 20, countersunk | 3 | From below |
-| M2 inserts, M2 x 3.2 x 3 | 3 | For the three screws |
+| M2 inserts, M2 x 3.2 x 3 | 3 | In the lid, for the three screws |
 
 PETG in black, white and orange, 0.4 mm nozzle, 0.2 mm layers. The supports are set in the file.
 
@@ -390,7 +383,7 @@ PETG in black, white and orange, 0.4 mm nozzle, 0.2 mm layers. The supports are 
 %end
 
 @@ parts | Parts | Parts | reference
-> Parts you may want to replace or order, with maker's number and LCSC number. The full parts lists are in the project files.
+> Parts you may want to replace or order, with maker's number and LCSC number. Schematics, board files, case files and the full parts lists are in the project on GitHub.
 
 %full
 ### Mains part

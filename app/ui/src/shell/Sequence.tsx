@@ -1,5 +1,6 @@
 // Source sequence editor, from the approved mockup screen 04 (sequence). Steps are edited, previewed, saved and
 // imported as CSV here, and run on the unit with SOUR:SEQ.
+import { named } from './named';
 import { signal } from '@preact/signals';
 import { useEffect, useRef } from 'preact/hooks';
 import { saveBytes } from '@/link/desktop';
@@ -183,7 +184,7 @@ function Preview() {
 }
 
 const NumIn = ({ v, unit, min, max, on }: { v: number; unit: string; min: number; max: number; on: (n: number) => void }) => (
-  <span class="fld"><input value={String(v)} key={v} onBlur={e => { (e.target as HTMLInputElement).value = String(v); }}
+  <span class="fld"><input ref={named} value={String(v)} key={v} onBlur={e => { (e.target as HTMLInputElement).value = String(v); }}
     onKeyDown={e => {
       if (e.key !== 'Enter') return;
       const n = num((e.target as HTMLInputElement).value);

@@ -210,6 +210,7 @@ ChargePump::Range ChargePump::asked() { return Range::Auto; }
 uint32_t    Ovp::targetMv() { return g_user / 4u; }
 bool        Ovp::outMv(uint32_t &mv, uint32_t) { mv = g_dac / 4u + g_left; return true; }
 bool        Cal::zeroing() { return false; }
+void        Cal::guideOff() {}
 bool        Acq::start() { g_acq = true; return true; }
 bool        Acq::owns() { return g_acq; }
 void        Acq::takeCharge(Sum (&s)[4])

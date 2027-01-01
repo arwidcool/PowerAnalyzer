@@ -16,7 +16,7 @@ import { checks } from '@/state/analysis';
 import { themeId, openMenu, showToast } from '@/state/ui';
 import { clickClears } from '@/state/units';
 import { PlotMenu } from './PlotMenu';
-import { eng, engParts, span, fmtT, parseSpan } from './format';
+import { count, eng, engParts, span, fmtT, parseSpan } from './format';
 import { setView, type Tab } from '@/state/capture';
 import { SPS, type windowCols } from '@/state/stream';
 import { checkViews } from '@/state/pyramid';
@@ -25,7 +25,7 @@ import { mainSel, toolSel, activeSel, selAt } from '@/state/sel';
 import { refKey, refTick, refList, refsFor, refSeries, refsHidden, withRefs, logWith, alignDrag, dragRef, moveRef } from '@/state/refs';
 import { yScale, yKey, yRange, yShown, isFixed } from '@/state/yscale';
 import { clockOn, plotClock, timeText, zeroOf } from '@/state/clock';
-import { startedOf } from '@/state/clocktext';
+import { startedOf, when } from '@/state/clocktext';
 import { MarkLayer } from './MarkLayer';
 import { leastOf, pointer, setWindow } from './plotNav';
 import { SNAP_PX, snapper } from '@/state/snap';
@@ -330,7 +330,7 @@ export function ReviewPanels({ tab, bare = false }: { tab: Tab; /** Without refe
         <div class="kv">
           <span>Length</span><b>{span(cap.t1 - cap.t0)}</b>
           <span>Samples</span><b>{samplesOf(cap)}</b>
-          <span>Lost</span><b class={lost > 0 ? 'err' : lost === 0 ? 'ok' : ''}>{isFinite(lost) ? lost : '-'}</b><span>Skipped</span><b class={skip > 0 ? 'warn' : skip === 0 ? 'ok' : ''}>{isFinite(skip) ? skip : '-'}</b>
+          <span>Lost</span><b class={lost > 0 ? 'err' : lost === 0 ? 'ok' : ''}>{count(lost)}</b><span>Skipped</span><b class={skip > 0 ? 'warn' : skip === 0 ? 'ok' : ''}>{count(skip)}</b>
           <span>Range changes</span><b>{ranges}</b>
           <span>Faults during record</span><b class={cap.faults ? 'err' : cap.faults === 0 ? 'ok' : ''} title={cap.faults === null ? 'Not in the file.' : undefined}>{cap.faults === null ? '-' : cap.faults || 'None'}</b>
           <span>Charge, whole record</span><b>{eng(tot[5], 'C', 4)}</b>
@@ -338,7 +338,7 @@ export function ReviewPanels({ tab, bare = false }: { tab: Tab; /** Without refe
           <span>Unit</span><b>{cap.header?.unit || '-'}</b>
           <span>Firmware</span><b>{cap.header?.firmware ?? '-'}</b>
           <span>Calibration</span><b>{calText(cap.header)}</b>
-          <span>Started</span><b>{cap.header ? new Date(startedOf(cap.header)!).toLocaleString('en-GB') : '-'}</b>
+          <span>Started</span><b>{when(startedOf(cap.header) ?? undefined)}</b>
           {cap.means && <><span>Recorded</span><b>Means, no raw samples</b></>}
           <span>Plot blocks</span><b>{cap.rate >= SPS ? 'every sample' : `${Math.round(SPS / cap.rate)} samples, min/max kept`}</b>
         </div>

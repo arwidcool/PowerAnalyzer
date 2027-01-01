@@ -5,7 +5,7 @@ import { Joined } from './joined';
 import { DISTURBED, DISTURBED_TEXT, LIMIT_OFF, faultName, faultSaid, refusalWords } from './faultwords';
 import { noteNotice } from './notices';
 import { signal, computed, effect } from '@preact/signals';
-import { link, nowS, liveRows, addEvent, setCounting } from './stream';
+import { link, nowS, unitNo, liveRows, addEvent, setCounting } from './stream';
 import { faultMoment, limitMoment, LOOK_BACK, type Moment } from './faultmoment';
 import { showToast } from './ui';
 import { LimitError, limitHook } from './limits';
@@ -354,7 +354,7 @@ async function readExtPart(n: number, from: number) {
   if (from === sent && Object.keys(next).some(q => next[q] !== now[q])) ext.value = { ...now, ...next };
 }
 
-effect(() => outLog.seen(unit.value.output, nowS(), link.peek()?.id));
+effect(() => outLog.seen(unit.value.output, nowS(), unitNo));
 
 /** Twice a second: faults, output and the settings, because the front panel or another program can change them too. */
 let poll = 0 as unknown as ReturnType<typeof setInterval>, polling = false, again = false;
@@ -376,7 +376,7 @@ async function pass() {
       const live = liveQs(), counted = counts, vin = caps.peek().has('SUPPLY');
       const [f, o, ...rest] = await askAll(['SYST:FAUL?', 'OUTP?', ...live, ...(counted ? ['SYST:SETT:COUN?'] : []), ...(vin ? ['SYST:POW:SOUR?'] : [])]);
       if (vin) takeSupply(rest[rest.length - 1]);
-      outLog.seen(bool(o), nowS(), link.peek()?.id);
+      outLog.seen(bool(o), nowS(), unitNo);
       if (f === null) return;
       noteFaults(f, bool(o));
       useLive(live, rest);

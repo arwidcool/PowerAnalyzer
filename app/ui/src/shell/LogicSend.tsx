@@ -87,7 +87,7 @@ export function LogicSend() {
           <Row2 n="Speed"><NumFld value={sp.hz} unit="Hz" lo={SPI_HZ[0]} hi={SPI_HZ[1]} list={[1_000_000, 6_250_000, 12_500_000, 25_000_000, 50_000_000]} label="SPI clock" onSet={v => setP({ hz: v })} /></Row2>
           <Row2 n="Mode"><Seg v={sp.mode} label="SPI mode" opts={[[0, '0'], [1, '1'], [2, '2'], [3, '3']]} set={v => setP({ mode: v as 0 })} /><Seg v={sp.order} label="Bit order" opts={[['MSB', 'MSB'], ['LSB', 'LSB']]} set={v => setP({ order: v as 'MSB' })} /></Row2>
           <Row2 n="CS active"><Seg v={sp.cs} label="CS active" opts={[['LOW', 'Low'], ['HIGH', 'High'], ['NONE', 'None']]} set={v => setP({ cs: v as 'LOW' })} /></Row2></>}
-        <Row2 n="Really set"><b class={same ? '' : 'mut'}>{same ? speedText(b, set) : 'Not set yet'}</b></Row2>
+        <Row2 n="Actual speed"><b class={same ? '' : 'mut'}>{same ? speedText(b, set) : 'Not set yet'}</b></Row2>
         <Row2 n="Pins">{mine ? <button class="mini-btn" disabled={!!no} title={no} onClick={() => void release()}>Free the pins</button>
           : <button class="mini-btn" disabled={!!no} title={no} onClick={() => void ready(b).catch(e => showToast((e as Error).message, 5000, { kind: 'error' }))}>Use the pins</button>}<span class="mut">{mine ? 'In use' : 'Free'}</span></Row2>
       </div>

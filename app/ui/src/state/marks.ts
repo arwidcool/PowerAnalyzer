@@ -1,4 +1,4 @@
-// Marks on the plot. Live marks last as long as the link: its time starts again with the next one. Those of a recording
+// Marks on the plot. Live marks last as long as the unit: the time starts again with another one. Those of a recording
 // are kept on this PC at once and go into its .pacap file when that is written.
 import { effect, signal } from '@preact/signals';
 import { link } from './stream';
@@ -98,5 +98,5 @@ export function startMarks() {
     }
   });
   let linkWas = -1;
-  effect(() => { const id = link.value?.id; if (id === undefined || id === linkWas) return; linkWas = id; if (marks.peek().some(m => m.tab === 0)) marks.value = marks.peek().filter(m => m.tab !== 0); });
+  effect(() => { const l = link.value, id = l?.id; if (id === undefined || id === linkWas) return; linkWas = id; if (!l!.kept && marks.peek().some(m => m.tab === 0)) marks.value = marks.peek().filter(m => m.tab !== 0); });
 }

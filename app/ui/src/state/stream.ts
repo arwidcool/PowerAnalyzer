@@ -19,7 +19,7 @@ import { openLink, type Link } from '@/link';
 import { desktopRecChunk } from '@/link/desktop';
 import { recordBytes, rawTap, rec, stopRecording } from './record';
 import { showToast } from './ui';
-import { trigRow, trigSrc, trigEdges, trigTimed, trigTick } from './trigger';
+import { trigAgain, trigRow, trigSrc, trigEdges, trigTimed, trigTick } from './trigger';
 import type { Cols } from '@/shell/plot';
 import { liveClock } from './clock';
 
@@ -140,7 +140,7 @@ export interface Readout { volts: number; amps: number; watts: number; range: nu
   wattsMean: number;
   /** Largest power of any raw sample since its reset, `maxAt`. */
   wattsMax: number; maxAt: number; /** Finest range of the figures, and the range of the largest power. */ fine: number; maxRange: number }
-/** `away`: seconds the unit was gone or restarting, in no other count. */
+/** `away`: seconds the unit was gone or restarting, in no other count. `valid`: samples of the current, 400,000 a second. */
 export interface Counters { frames: number; lost: number; away: number; drop: number; blank: number; resync: number; seqGap: number; bad: number; valid: number }
 
 export const link = signal<Link | null>(null);
@@ -241,14 +241,15 @@ export function plotCols(t0: number, t1: number, n: number, still = false, stats
   const own = still && d.raw;
   if (!own && (d.rate !== now.rate || d.avg !== now.avg || d.keep > now.keep || (back > 0 && t1 - t0 + 1 > back && !still))) { now = d; openView(); }
   spare[turn] = w;
-  const a = t0 * SPS, step = put(w, t0, t1, n, own, still, picked);
+  const step = put(w, t0, t1, n, own, still, picked);
   zoomIn(t0, t1, n, w, still, d, step);
   return w;
 }
 /** The points over the history's columns, or in their place. Returns the samples between the points drawn at t0. */
 function put(w: Window, t0: number, t1: number, n: number, own: boolean, still: boolean, picked: boolean, beside = false): number {
   const src = view?.src ?? null, p = !view ? null : src !== null ? (own ? null : means[src + 1]) : waits ? before : pts;
-  const a = t0 * SPS, rate = src !== null ? now.rate : waits ? beforeRate : ptsRate, step = p ? p.step(a, SPS / rate) : Infinity;
+  // Before the first sample there is nothing finer to read.
+  const rate = src !== null ? now.rate : waits ? beforeRate : ptsRate, a = Math.max(t0 * SPS, born + SPS / rate), step = p ? p.step(a, SPS / rate) : Infinity;
   if (picked) for (const c of [w.amps, w.volts, w.watts]) { c.mn.fill(NaN); c.mx.fill(NaN); }
   // Where the core has no points of the rate, or not yet: the 10 kSPS means the history holds, never nothing.
   if (picked && src === null) means[0].draw(t0, t1, n, w.amps, w.volts, w.watts, false, SPS / BASE_RATE, w.gaps, beside);
@@ -382,10 +383,14 @@ export const RAW_KEEP = 30;
 let tot: Float64Array = new Float64Array(16), cnt: Float64Array = new Float64Array(11), linkId = -1;
 let bytesIn = 0, frames = 0, rateT = performance.now();
 
+/** Time of the first row of this history, samples. */
+let born = 0;
 let drawing = false;
 /** Open the link for this build (or `target`: 'demo' or a host name) and start the live view. A link already open
  *  is closed first. The same unit goes on after its history with a gap, another one starts a new one. */
 let gen = 0;
+/** Another number with every other unit, the same over a new link to the same one. */
+export let unitNo = 0;
 export async function start(target?: string, again = false, wait?: number): Promise<boolean> {
   const g = ++gen;
   if (!again) linkLost.value = null;
@@ -398,7 +403,7 @@ export async function start(target?: string, again = false, wait?: number): Prom
     linkId = l.id;
     if (!l.kept) { // another unit: its times do not line up
       if (rec.peek()) void stopRecording();
-      first = -Infinity; base = NaN; viewT = 0; bestNow = bestLast = -Infinity; liveClock.reset();
+      first = -Infinity; base = NaN; viewT = 0; bestNow = bestLast = -Infinity; liveClock.reset(); trigAgain(); unitNo++;
       liveOwn.length = 0; liveRelays.length = 0; ring.count = 0; ring.head = 0; since.clear(Date.now()); roll.forget(); for (const L of levels) L.reset(); for (const p of means) p.reset(); rawFrom = 0; rawKept = null;
       tot.fill(0); cnt.fill(0); prevRange = -1; events.value = []; lossLine = null; lossLog = new LossLog(); (globalThis as { __paLoss?: unknown }).__paLoss = lossLog.all; /* read by the page tests */ clearCounts();
     }
@@ -484,7 +489,7 @@ const was = [0, 0, 0];
 function land(rows: Float64Array, n: number) {
   const seen: LiveEvent[] = [];
   for (let k = 0; k < n; k++) {
-    const o = k * ROW, h = ring.head;
+    const o = k * ROW, h = ring.head; if (!ring.count) born = rows[o];
     ring.t[h] = rows[o]; ring.a[h] = rows[o + 1]; ring.amin[h] = rows[o + 2]; ring.amax[h] = rows[o + 3];
     ring.v[h] = rows[o + 4]; ring.vmin[h] = rows[o + 5]; ring.vmax[h] = rows[o + 6];
     const kind = rowKind(rows[o + 7], rows[o + 12], rows[o + 8]);
@@ -530,7 +535,7 @@ function draw() {
   drawnAt = at;
   moveView();
   if (link.peek()) {
-    if (performance.now() - readAt >= 100) counters.value = { frames: cnt[0], bad: cnt[3], lost: cnt[4], away: cnt[10] ?? 0, resync: cnt[5], seqGap: cnt[6], valid: cnt[7], drop: cnt[8], blank: cnt[9] };
+    if (performance.now() - readAt >= 100) counters.value = { frames: cnt[0], bad: cnt[3], lost: cnt[4], away: cnt[10] ?? 0, resync: cnt[5], seqGap: cnt[6], valid: tot[9], drop: cnt[8], blank: cnt[9] };
     // One reading every readAvg seconds, 30 a second on screen at most. Everything on screen changes with it, except the range: 10 a second.
     const every = Math.max(33, readAvg.peek() * 1000), isDue = at - readingAt >= every - 4 || !(shown.volts === shown.volts);
     if (isDue) {

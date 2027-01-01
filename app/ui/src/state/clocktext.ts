@@ -64,6 +64,8 @@ export function clockFull(wall: number, digits = 6, dt = 0): string {
   const [d] = parts(wall, dt);
   return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${clockText(wall, digits, dt)}`;
 }
+/** Date and time of day to the second, the same in every list and file: 2027-02-01 17:20:19. `-` for none. */
+export const when = (at: string | number | undefined) => clockFull(at === undefined ? NaN : +new Date(at), 0) || '-';
 /** Digits behind the seconds that tell two times `dt` seconds apart: at least the ms, at most a tenth of a µs. */
 export const clockDigits = (dt: number) => Math.min(7, Math.max(3, dt > 0 ? Math.ceil(-Math.log10(dt) - 1e-9) : 3));
 

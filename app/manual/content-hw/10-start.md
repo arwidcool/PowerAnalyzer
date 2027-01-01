@@ -81,13 +81,14 @@ The back, the right side and the bottom have no connectors.
 > Check that everything is there and undamaged before you connect power.
 
 %full
-![hw-need-full](The unit and what you need beside it.){w=174}
+![hw-need-full](The unit and what you need beside it.){w=140}
 %end
 %solo
-![hw-need-solo](The unit and what you need beside it.){w=174}
+![hw-need-solo](The unit and what you need beside it.){w=150}
 %end
 
 ### Beside the unit
+{tight}
 | Thing | What it must be |
 |---|---|
 %full
@@ -107,7 +108,7 @@ The back, the right side and the bottom have no connectors.
 1. Look for cracks, loose screws and bent pins on the logic port.
 2. Turn the unit and listen. Nothing may rattle.
 %full
-3. Turn and push the knob, and press every key. Each one moves freely and comes back.
+3. Turn and push the knob, press every key. All move freely.
 %end
 
 !caution Damaged? | Do not connect power. Open the case only as in <<care#Open the case>>.

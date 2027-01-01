@@ -200,6 +200,9 @@ int main()
     f.ended(90u, 2u);
     CHECK(f.out == 0u && f.lo == INT32_MAX && f.ends == 2u, "two at once are not compared");
     CHECK(!f.writeMayStart(R::Rest, at(91u), 6u) && f.writeMayStart(R::Rest, at(92u), 6u) && f.writeMayStart(R::Rest, at(90u), 6u), "right after an end, once");
+    f.given(20u, 60u);
+    f.ended(90u, 1u);
+    CHECK(f.writeMayStart(R::Rest, at(90u + 0x80000001u), 6u), "the first write 36 minutes after the last frame");
     f.given(1000u, 100u);
     f.ended(1100u, 1u);   /* the last frame for a long time: the cable is out, nobody asks. A write 40, 60 and 71 minutes later waited for nothing, 0.15 ms each */
     for (uint32_t min : {40u, 60u, 71u}) {

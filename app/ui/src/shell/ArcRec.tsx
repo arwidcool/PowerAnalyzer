@@ -45,7 +45,7 @@ function Rename() {
   return (
     <div onKeyDownCapture={(e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); closeArc(); } }}>
       <Dialog title="Rename recording" width={460} onClose={closeArc} foot={<><button class="btn2 sm" onClick={closeArc}>Cancel</button><button class="btn2 sm pri" data-primary onClick={ok}>Rename</button></>}>
-        <div class="dlg-b"><span class="fld" style="width:100%"><input style="width:100%;text-align:left" value={v} onInput={e => setV((e.target as HTMLInputElement).value)} /></span></div>
+        <div class="dlg-b"><span class="fld" style="width:100%"><input aria-label="Name" style="width:100%;text-align:left" value={v} onInput={e => setV((e.target as HTMLInputElement).value)} /></span></div>
       </Dialog>
     </div>
   );
@@ -68,8 +68,8 @@ function SaveProject() {
         <button class="btn2 sm pri" data-primary onClick={() => void save()}>Save</button></>}>
         <div class="dlg-b">
           <div class="arc-kv wide">
-            <span>Name</span><b><span class="fld" style="width:100%"><input value={name} onInput={e => setName((e.target as HTMLInputElement).value)} /></span></b>
-            <span>Folder</span><b><span class="fld" style="width:100%"><input readOnly value={dir ? dir.name : ''} placeholder="Asked in the save dialog" /></span>
+            <span>Name</span><b><span class="fld" style="width:100%"><input aria-label="Name" value={name} onInput={e => setName((e.target as HTMLInputElement).value)} /></span></b>
+            <span>Folder</span><b><span class="fld" style="width:100%"><input aria-label="Folder" readOnly value={dir ? dir.name : ''} placeholder="Asked in the save dialog" /></span>
               {!dir && !hint && <div class="arc-sub">Save to a local drive.</div>}</b>
             <span>Holds</span><b>{h.text}</b>
             <span>Size</span><b>{fmtBytes(h.bytes)}</b>

@@ -101,7 +101,7 @@ If the power fails during a firmware update, the next start finishes it or goes 
 |---|---|---|
 | **0 to 15 V, 3 A** source with a current limit | **800,000** current samples a second, every one sent to the computer | **3** current ranges, changed by the unit in under 15 µs |
 | **5 nA** current resolution, up to 3 A on the same trace | **Within 1 mV** of the set voltage, 0.1 to 15 V, no load | **608** parts on two boards, each with an LCSC number |
-| **0.45 mV rms** output noise, 20 MHz, at 10 V | **0.02 % + 0.5 mV** voltage accuracy, typical | **0.1 % + 0.1 µA** current accuracy in the Low range, typical |
+| **0.45 mV rms** output noise, 20 MHz, at 1 V | **0.02 % + 0.5 mV** voltage accuracy, typical | **0.1 % + 0.1 µA** current accuracy in the Low range, typical |
 | **App inside**, on the SD card | **Nothing to install**, it opens in your browser | **Updates itself** and both boards, from GitHub or files |
 
 <!-- version -->
@@ -117,6 +117,9 @@ If the power fails during a firmware update, the next start finishes it or goes 
 
 <img src="docs/readme/photo-bench.jpg" width="100%" alt="PowerAnalyzer on the bench with leads to a bench multimeter, the app on a monitor behind">
 <sub>Same 4 V output: my bench multimeter reads 3.9997 V, PowerAnalyzer shows 3.9996 V.</sub>
+
+<img src="docs/readme/calibration.png" width="100%" alt="The Calibrate window of the app at the step Voltage: a drawing of two leads from the multimeter to the unit, and the same in three lines">
+<sub>The app calibrates the unit with any good multimeter, step by step, with a picture of every connection.</sub>
 
 ## I built BetterSPICE to finish this project
 
@@ -182,11 +185,11 @@ The shunts sit inside the voltage loop, so the output is regulated after them. T
 
 ## How it compares
 
-PowerAnalyzer has the smallest current error at all four points. At 5 mA and 1 A the Arc Pro is close. My figures are measured on one unit and the others are published limits.
+PowerAnalyzer has the smallest current error at 300 µA, 100 mA and 1 A. At 5 mA it is level with the Arc Pro. My figures are measured on one unit and the others are published limits.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/readme/chart-error-dark.png">
-  <img src="docs/readme/chart-error-light.png" width="100%" alt="Chart of the current error as a share of the reading at 300 microamps, 5 milliamps, 100 milliamps and 1 amp. PowerAnalyzer 0.07, 0.08, 0.04 and 0.1 percent, beside Joulescope JS320, Otii Arc Pro and Nordic PPK2">
+  <img src="docs/readme/chart-error-light.png" width="100%" alt="Chart of the current error as a share of the reading at 300 microamps, 5 milliamps, 100 milliamps and 1 amp. PowerAnalyzer 0.07, 0.12, 0.04 and 0.1 percent, beside Joulescope JS320, Otii Arc Pro and Nordic PPK2">
 </picture>
 
 <picture>
@@ -214,7 +217,7 @@ Sources: [PPK2](https://docs.nordicsemi.com/r/bundle/ug_ppk2/page/ug/ppk/ppk_mea
 | **Accuracy** | | | | |
 | Voltage error, at 5 V | **0.3 mV** | Not stated | 6.5 mV | 5.5 mV |
 | Current error, at 300 µA | **0.2 µA** | 36 µA | 0.35 µA | 1.25 µA |
-| Current error, at 5 mA | **4 µA** | 600 µA | 5 µA | 17.5 µA |
+| Current error, at 5 mA | Under 6 µA | 600 µA | **5 µA** | 17.5 µA |
 | Current error, at 100 mA | **0.04 mA** | 20 mA | 0.25 mA | 0.3 mA |
 | Current error, at 1 A | **1 mA** | 200 mA | 1.15 mA | 3 mA |
 | **Connections** | | | | |
@@ -293,7 +296,7 @@ The app also has an I/V sweep, math traces, cursors, marks, pass and fail checks
 
 | File | Holds |
 |---|---|
-| `.pacap` | Every sample as it came from the unit, about 2.4 MB a second, or block means |
+| `.pacap` | Every sample as it came from the unit, about 3 MB a second, or block means |
 | `.paproj` | A project: recordings, notes, checks and layout |
 | `.csv`, `.png`, `.html` | Table, picture, report |
 
@@ -330,7 +333,7 @@ If your board tries to draw more than the limit, the supply switches from consta
 <table>
 <tr>
 <td width="50%" valign="top"><img src="docs/readme/source-wide.png" width="100%" alt="The set voltage panel of the app with presets"><br><sub>Set voltage, with presets.</sub></td>
-<td width="50%" valign="top"><img src="docs/readme/protection.png" width="100%" alt="The protection settings: limit mode, over-voltage and over-current trips"><br><sub>Limit mode and trips.</sub></td>
+<td width="50%" valign="top"><img src="docs/readme/protection.png" width="100%" alt="The protection settings: over-voltage and over-current trips, short guard and ceilings"><br><sub>Trips, short guard and ceilings.</sub></td>
 </tr>
 </table>
 
@@ -497,7 +500,7 @@ I redrew the analog sections like the schematic pages, with the same part names.
 | | Full instrument | Standalone |
 |---|---|---|
 | Control | Its own panel, or the app | The app, over USB or Ethernet |
-| Power | Mains, through the 24 V module inside, or USB-C PD, 20 or 21 V at 3 A | USB-C PD, on as soon as it has power |
+| Power | Mains, through the 24 V module inside, or USB-C PD, 20 or 21 V at 3 A | USB-C PD, 20 or 21 V at 3 A, on as soon as it has power |
 | Display and keys | 3.5 inch display, 22 keys, knob | None |
 
 The full instrument has a 24 V AC to DC module inside, with a mains inlet, fuse and switch at the rear. It also runs from USB-C.
@@ -734,7 +737,7 @@ You need the unit, a mains cable or a USB-C PD charger with 20 or 21 V at 3 A, a
 
 **0.1.36.** **Guide**: Point at anything and press F1. **Keyboard shortcuts**: Now on ?.
 
-**0.1.35.** **Side panels**: Tabs now, two sets on each side. Drag the line between them. **Protection**: Left, tab Limits. Output relays are in Output. **Pulses on the right**: A card for each pulse type. The table stays below. **Active and Sleep**: Right, a tab of its own. **Bottom tabs**: In groups: Analyze, Capture, Logic, Log.
+**0.1.35.** **Side panels**: Tabs now, two sets on each side. Drag the line between them. **Protection**: Left, tab Limits. Output relays are in Output. **Pulses on the right**: A card for each pulse type. The table stays below. **Active and Sleep**: Right, a tab of its own. **Bottom tabs**: In groups: Analyse, Capture, Logic, Log.
 
 **0.1.34.** **Auto scale**: Fits everything on screen. Peaks, over the graph, has the other ways.
 
@@ -761,14 +764,14 @@ On the main board one core measures, regulates and talks to the computer, and th
 
 ## Build from source
 
-The main board firmware builds with PlatformIO:
+The main board firmware builds with PlatformIO and the [CH32V platform](https://github.com/Community-PIO-CH32V/platform-ch32v). Set `PLATFORMIO_BUILD_DIR` to a folder for the build output first:
 
 ```
 cd firmware/main-h417
 pio run
 ```
 
-The front panel firmware is in `firmware/front-panel-v203`. Building the app is in [`app`](app/README.md).
+The front panel firmware is in [`firmware/front-panel-v203`](firmware/front-panel-v203/README.md). Building the app is in [`app`](app/README.md).
 
 <details>
 <summary>Repository map</summary>

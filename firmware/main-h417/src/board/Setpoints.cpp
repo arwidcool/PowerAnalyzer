@@ -534,6 +534,9 @@ PA_COLD void Setpoints::isetSetUa(uint32_t ua, bool cal, bool now)   /* a limit 
     ua = ua > CFG_ISET_MAX_MA * 1000u ? CFG_ISET_MAX_MA * 1000u : ua;
     s_setCode = isetCodeFor(ua, cal);
     s_setMa   = (ua + 500u) / 1000u;
+    if (ua != s_setUa) {
+        s_ccTrim.clear();   /* learned at another limit: what 3 mA needs left 2.6 of 5 mA, and under 1 V nothing is learned again */
+    }
     s_setUa   = ua;
     s_isetCal = cal;
     isetApply(now);

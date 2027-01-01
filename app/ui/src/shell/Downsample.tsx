@@ -14,7 +14,7 @@ export function Downsample() {
   const [rate, setRate] = useState(10000);
   if (!tab) return null;
   const c = tab.cap, why = whyNotRate(c, rate);
-  const n = Math.round(c.counters[7] / 2);
+  const n = c.totals[9]; // of the current, 400 kSPS
   const now = `${rateText(c.means ? c.means.rate : sampleRate(c))}, ${n >= 1e6 ? `${(n / 1e6).toFixed(1)} M` : n.toLocaleString('en')} samples, ${c.source ? mb(c.source.size) : mb(c.n * 82)}`;
   const close = () => (downFor.value = null);
   const go = () => { if (why) return; close(); void downsampleTab(tab.id, rate); };

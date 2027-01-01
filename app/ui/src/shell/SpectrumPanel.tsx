@@ -26,7 +26,7 @@ export function spectrumRight() {
     <span class="lab" style="margin-left:8px">To</span>
     <div class="seg sm">{TO.map(([v, n]) => <button key={v} class={specTo.value === v ? 'on' : ''} aria-pressed={specTo.value === v} onClick={() => { specTo.value = v; if (!DFS(v).includes(specDf.peek())) specDf.value = 0; if ((cursor.peek() ?? 0) > v) cursor.value = null; }}>{n}</button>)}</div>
     <span class={`chip ${specLog.value ? 'on' : ''}`} style="margin-left:6px" role="checkbox" aria-checked={specLog.value} tabIndex={0} onClick={flip} onKeyDown={e => { if (e.key === ' ') { e.preventDefault(); flip(); } }}>Log</span>
-    <button class={`btn2 ${specWin.value || specHold.value || specDens.value || specLogF.value || specDf.value ? 'on' : ''}`} style="margin-left:6px" aria-expanded={picking.value} data-choose onClick={() => (picking.value = !picking.value)}>Options</button>
+    <button class={`btn2 sm ${specWin.value || specHold.value || specDens.value || specLogF.value || specDf.value ? 'on' : ''}`} style="margin-left:6px" aria-expanded={picking.value} data-choose onClick={() => (picking.value = !picking.value)}>Options</button>
   </>;
 }
 

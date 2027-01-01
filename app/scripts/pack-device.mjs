@@ -1,10 +1,11 @@
 // The web app for the unit's SD card: ui/dist-device -> dist-sd/, every file renamed to 8.3 (the unit's FAT32
 // reader takes 8.3 names only, firmware src/v3f/Fat32.h) and every reference rewritten. Adds PA.VER, the app's
-// version on the card, and BATT.TXT, the battery list. Fails on any name that does not fit, so a bad card image is never written.
+// version on the card, BATT.TXT, the battery list, and LICENSES.TXT, the licences of the packages and fonts. Fails on any name that does not fit, so a bad card image is never written.
 import { readdirSync, readFileSync, writeFileSync, mkdirSync, rmSync, statSync } from 'node:fs';
 import { join, dirname, extname, basename } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
+import { build, parts } from './licences.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const src = process.argv[2] || 'D:/pio-build/PowerAnalyzer-app/ui/dist-device';
@@ -20,7 +21,7 @@ const files = [];
 })(src);
 
 const EXT = { '.html': 'HTM', '.js': 'JS', '.css': 'CSS', '.wasm': 'WSM', '.woff2': 'WF2', '.txt': 'TXT' };
-const used = new Set(['PA.VER', 'BATT.TXT']);
+const used = new Set(['PA.VER', 'BATT.TXT', 'LICENSES.TXT']);
 const map = new Map();
 function short(p) {
   const b = basename(p), x = extname(b).toLowerCase(), e = EXT[x];
@@ -85,6 +86,12 @@ for (const [f, n] of todo) {
   const buf = Buffer.from(encodeBatts(TYPES), 'utf8');
   writeFileSync(join(out, BATT_FILE), buf);
   manifest.push({ file: BATT_FILE, bytes: buf.length, sha256: createHash('sha256').update(buf).digest('hex') });
+}
+// The licences ask for their text to come along. A package without one stops here.
+{
+  const buf = Buffer.from(build(parts(join(src, '../node_modules'))), 'utf8');
+  writeFileSync(join(out, 'LICENSES.TXT'), buf);
+  manifest.push({ file: 'LICENSES.TXT', bytes: buf.length, sha256: createHash('sha256').update(buf).digest('hex') });
 }
 const ver = { app: 'PowerAnalyzer', version, built: new Date().toISOString(), files: manifest };
 writeFileSync(join(out, 'PA.VER'), JSON.stringify(ver, null, 1));

@@ -89,7 +89,7 @@ struct FrameTurn {
             if (out != 0u) {
                 return false;   /* the kick has not shown yet */
             }
-            if (fresh && clock() - seenUs < CFG_ETH_AFTER_US) {
+            if (fresh && clock() - seenUs < CFG_ETH_AFTER_US) {   /* not signed: 36 minutes after the last frame that looked like before it */
                 return false;
             }
             fresh = false;

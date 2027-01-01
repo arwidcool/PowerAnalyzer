@@ -38,3 +38,7 @@ test('a whole number of the Logic tab is read whole or not at all', () => {
   for (const [t, u, v] of [['115200', 'baud', 115200], ['1.5M', 'baud', 1.5e6], ['400 kHz', 'Hz', 400_000], ['400k', 'Hz', 400_000], ['9600 baud', 'baud', 9600], ['50 ms', 'ms', 50], ['20 µs', 'µs', 20]]) assert.equal(wholeIn(t, u), v, t);
   for (const [t, u] of [['115 200', 'baud'], ['1 000', 'µs'], ['1 ms', 'µs'], ['5x', 'bytes'], ['', 'Hz'], ['k', 'Hz']]) assert.ok(Number.isNaN(wholeIn(t, u)), t);
 });
+test('counts have their thousands apart', async () => {
+  const { count } = await import('../src/shell/format.ts');
+  assert.equal(count(2469440), '2,469,440'); assert.equal(count(0), '0'); assert.equal(count(NaN), '-'); assert.equal(count(undefined), '-');
+});

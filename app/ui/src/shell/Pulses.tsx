@@ -1,5 +1,6 @@
 // Pulse finder (screen 59): the dock tab. Pulses above a level in the part on screen, grouped by shape, with the rest
 // between them. Previous and Next select one pulse on the plot, Overlay draws every pulse of a type on top of each other.
+import { nSamples } from '@/state/samplecount';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { analysis, level, levelAuto, namesOf, renameGroup, pickedGroup, pulsesUsed, refreshAnalysis, type Analysis } from '@/state/analysis';
 import { mainSel, originOf, toolSel } from '@/state/sel';
@@ -96,7 +97,7 @@ export function PulsesPanel({ side = false }: { side?: boolean }) {
             </div>))}
           {!msg && <div class="kcard pcard" style={`--c:${SLEEP_COLOR}`}><h4>{sw(SLEEP_COLOR)}<b>Sleep between</b><span>{secs(g!.rest.t)}</span></h4>{bar(g!.rest.share, SLEEP_COLOR)}<div class="pkv">{kv('Mean', eng(meanOf(g!.rest.q, g!.rest.t), 'A', 3))}{kv('Charge', fmtQ(g!.rest.q))}</div></div>}
           {!msg && g!.cut.count > 0 && <div class="kcard pcard cutc"><h4>{sw('var(--faint)')}<b>Cut at the edges</b><span>{g!.cut.count}, {fmtQ(g!.cut.q)}</span></h4></div>}
-          {!msg && a!.found.lost > 0 && <div class="kcard bad">{a!.found.lost} samples lost in view.</div>}
+          {!msg && a!.found.lost > 0 && <div class="kcard bad">{nSamples(a!.found.lost)} lost in view.</div>}
         </div>}
         <div class="frow plev"><span>Pulses above</span><span class="r"><LevelFld /><button class={`btn2 sm ${levelAuto.value ? 'on' : ''}`} aria-pressed={levelAuto.value} title={levelAuto.value ? 'The level follows the signal' : 'Let the level follow the signal'} onClick={() => { levelAuto.value = !levelAuto.value; refreshAnalysis(true); }}>Auto</button></span></div>
         <div class="kbtns"><button class="btn2 sm" disabled={!!msg} title={msg ? undefined : `Every ${nm[pick]} on one graph`} onClick={() => setOver(pick)}>Overlay</button><button class="btn2 sm" disabled={!!msg} onClick={copy}>Copy</button><button class="btn2 sm" disabled={!a || !countOf(a.found)} onClick={() => void savePulses(a!)}>Export CSV</button></div>
@@ -120,7 +121,7 @@ export function PulsesPanel({ side = false }: { side?: boolean }) {
           {!msg && g!.cut.count > 0 && <tr><td>{sw('var(--faint)')}Cut at the edges</td><td>{g!.cut.count}</td><td>-</td><td>{secs(g!.cut.len)}</td><td>-</td><td>-</td><td>{fmtQ(g!.cut.q)} total</td><td>{pct(g!.cut.share)}</td></tr>}
           {!msg && <tr><td>{sw(SLEEP_COLOR)}Sleep between</td><td>-</td><td>-</td><td>{secs(g!.rest.t)}</td><td>{eng(meanOf(g!.rest.q, g!.rest.t), 'A', 3)}</td><td>-</td><td>{fmtQ(g!.rest.q)} total</td><td>{pct(g!.rest.share)}</td></tr>}
           {msg && <tr><td colSpan={8} class="mut">{msg}</td></tr>}
-          {!msg && a!.found.lost > 0 && <tr><td colSpan={8} class="bad">{a!.found.lost} samples lost in view.</td></tr>}
+          {!msg && a!.found.lost > 0 && <tr><td colSpan={8} class="bad">{nSamples(a!.found.lost)} lost in view.</td></tr>}
         </tbody></table>
       </div>}
       <div class="pfoot"><span class="mut">Pulses above</span><LevelFld />

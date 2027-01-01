@@ -9,10 +9,10 @@ const LATE = 0.3;
 const MOST = 200;
 
 export class OutLog {
-  private off: Off = []; private open: number | null = null; private on = NaN; private link: unknown = undefined;
-  /** An answer of the unit: on, off or none. `t`: time of the newest sample. */
-  seen(on: boolean | null, t: number, link: unknown) {
-    if (link !== this.link) { this.link = link; this.off = []; this.open = null; this.on = NaN; }
+  private off: Off = []; private open: number | null = null; private on = NaN; private unit: unknown = undefined;
+  /** An answer of the unit: on, off or none. `t`: time of the newest sample. `unit`: another one starts anew, its time does too. */
+  seen(on: boolean | null, t: number, unit: unknown) {
+    if (unit !== this.unit) { this.unit = unit; this.off = []; this.open = null; this.on = NaN; }
     if (on === null) return;
     if (!on) { this.open ??= isNaN(this.on) ? -Infinity : this.on; return; }
     if (this.open !== null) { this.off.push([this.open, t + LATE]); this.open = null; }
