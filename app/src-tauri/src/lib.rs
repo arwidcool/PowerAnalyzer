@@ -49,8 +49,8 @@ fn record_start(name: String, header: Vec<u8>, rows: bool, unit: tauri::State<'_
     }
     let dir = rec_dir();
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let path = dir.join(format!("{name}.pacap"));
-    let mut w = BufWriter::with_capacity(1 << 20, File::create(&path).map_err(|e| e.to_string())?);
+    let (f, path) = desktop::new_recording(&dir, &name).map_err(|e| e.to_string())?;
+    let mut w = BufWriter::with_capacity(1 << 20, f);
     w.write_all(&header).map_err(|e| e.to_string())?;
     *lock(&unit.rec) = Some(Rec { w, path: path.clone(), rows });
     desktop::note_recording(Some(&path));

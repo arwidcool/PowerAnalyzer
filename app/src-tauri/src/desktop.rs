@@ -128,6 +128,18 @@ fn rec_file(dir: &Path, file: &str) -> Result<PathBuf, String> {
     Ok(dir.join(file))
 }
 
+/// The file of a new recording. Names count whole seconds: one that is there already is never written over.
+pub fn new_recording(dir: &Path, name: &str) -> std::io::Result<(std::fs::File, PathBuf)> {
+    for k in 1.. {
+        let p = dir.join(if k == 1 { format!("{name}.pacap") } else { format!("{name}-{k}.pacap") });
+        match std::fs::OpenOptions::new().write(true).create_new(true).open(&p) {
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+            r => return r.map(|f| (f, p)),
+        }
+    }
+    unreachable!()
+}
+
 /// `rec_left({files}) -> [{file, bytes, at}]`: which of these recordings are in the recordings folder. `at` in ms.
 #[tauri::command]
 pub fn rec_left(files: Vec<String>) -> Vec<Value> {
@@ -531,6 +543,22 @@ mod tests {
         assert!(!d.join("a.pacap").exists());
         assert!(delete_crashed("a.pacap", &d, &c).is_err(), "once");
         std::fs::remove_file(d.join("b.pacap")).unwrap();
+        std::fs::remove_dir(&d).unwrap();
+    }
+
+    #[test]
+    fn a_new_recording_never_takes_the_file_of_another() {
+        let d = std::env::temp_dir().join(format!("pa-new-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("capture-1.pacap"), b"first").unwrap();
+        let (mut f, p) = new_recording(&d, "capture-1").unwrap();
+        f.write_all(b"second").unwrap();
+        drop(f);
+        assert_eq!(std::fs::read(d.join("capture-1.pacap")).unwrap(), b"first");
+        assert_eq!(std::fs::read(&p).unwrap(), b"second");
+        assert!(rec_file(&d, p.file_name().unwrap().to_str().unwrap()).is_ok());
+        std::fs::remove_file(d.join("capture-1.pacap")).unwrap();
+        std::fs::remove_file(p).unwrap();
         std::fs::remove_dir(&d).unwrap();
     }
 

@@ -127,6 +127,9 @@ export async function startRecording(manual = false, powerOn = false) {
   opening = open(manual, powerOn);
   try { await opened(); } finally { opening = null; }
 }
+/** The stamp counts whole seconds: a second recording in one gets a number, it would be written over the first. */
+const names = new Set<string>();
+function freshName(s: string) { let n = s; for (let k = 2; names.has(n); k++) n = `${s}-${k}`; names.add(n); return n; }
 /** The start while its file is being opened: another start waits for nothing, a stop waits for it. */
 let opening: Promise<void> | null = null;
 const opened = async () => { await opening; };
@@ -140,7 +143,7 @@ async function open(manual: boolean, powerOn: boolean) {
   partBytes = rate ? Math.min(PART_BYTES, 3600 * rate * ROW_FILE) : PART_BYTES;
   recAt = Date.now();
   const head = headerBytes(header);
-  const name = `capture-${stamp()}`;
+  const name = freshName(`capture-${stamp()}`);
   const desktop = isDesktop() && link.value.kind === 'desktop';
   try {
     const expect = recMode.value === 'timed' && !manual ? Math.min(recLength.value, recMax(rate)) * 2_430_000 : 60 * 2_430_000;
