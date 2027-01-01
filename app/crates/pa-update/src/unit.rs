@@ -33,12 +33,12 @@ pub(crate) fn answer(mut r: ureq::http::Response<ureq::Body>, what: &str) -> Res
     let st = r.status().as_u16();
     let body = r.body_mut().with_config().limit(64 * 1024).read_to_vec().map_err(|e| format!("{what}: {e}"))?;
     let v: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
-    if st == 409 {
-        return Err("Another page drives the unit. Close it, then try again.".into());
-    }
     if st != 200 || v.get("ok").and_then(Value::as_bool) != Some(true) {
-        let e = v.get("error").and_then(Value::as_str).unwrap_or("no answer");
-        return Err(format!("{what}: HTTP {st}, {e}"));
+        return Err(match (st, v.get("error").and_then(Value::as_str)) {
+            (409, Some("another client drives the unit")) => "Another page drives the unit. Close it, then try again.".into(),
+            (409, Some(e)) => format!("{what}: {e}."), // busy, in the unit's own words
+            (_, e) => format!("{what}: HTTP {st}, {}", e.unwrap_or("no answer")),
+        });
     }
     Ok(v)
 }

@@ -22,7 +22,7 @@ export function longSpan(s: number): string {
   if (!isFinite(s) || s < 0) return '-';
   if (s < 1) return `${+(s * 1e3).toPrecision(3)} ms`;
   if (s < 60) return `${+s.toFixed(2)} s`;
-  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = Math.round(s % 60);
+  const n = Math.round(s), h = Math.floor(n / 3600), m = Math.floor((n % 3600) / 60), r = n % 60;
   return h ? `${h} h ${m} min ${r} s` : `${m} min ${r} s`;
 }
 export const rateText = (r: number) => (r >= 1000 ? `${+(r / 1000).toPrecision(4)} kSPS` : `${r} SPS`);

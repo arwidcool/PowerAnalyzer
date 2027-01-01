@@ -193,6 +193,8 @@ export const folded = signal(false);
 let drops: number[] = [];
 export const peakDrop = signal(0);
 
+/** Counts the changes of the unit's settings seen, by whoever made them. */
+export const changed = signal(0);
 let capsOf: unknown = null;
 /** Queries newer firmware answers: a count of settings changes, and the sweep started at the front panel. */
 let counts = false, sweeps = false, lastCount = '', idle = 0;
@@ -302,6 +304,8 @@ export async function readOne(q: string) {
   if (a !== null && ext.peek()[q] !== a.trim()) ext.value = { ...ext.peek(), [q]: a.trim() };
 }
 
+/** The unit the faults shown are of. */
+let faultsOf: string | undefined;
 export async function refresh(): Promise<void> {
   await probeCaps();
   const idn = (await ask('*IDN?')) ?? '';
@@ -319,8 +323,10 @@ export async function refresh(): Promise<void> {
     rangeAuto: bool(await ask('CURR:RANG:AUTO?')),
   };
   // Last: the others take a while, and these two must not be old when they show.
-  const faults = await ask('SYST:FAUL?'), output = bool(await ask('OUTP?'));
-  noteFaults(faults, output);
+  const said = await ask('SYST:FAUL?'), output = bool(await ask('OUTP?')), where = link.peek()?.where;
+  // No answer is no word that a fault is gone: what this unit said last stays.
+  const faults = said ?? (where !== undefined && where === faultsOf ? unit.peek().faults : null);
+  if (said !== null) { faultsOf = where; noteFaults(said, output); }
   unit.value = { ...rest, output, faults };
   await readLive();
   await readExt();
@@ -383,6 +389,7 @@ async function pass() {
         const same = !moving && k !== '' && k === lastCount && ++idle < 10;
         if (from !== sent) return;
         if (same) { if (u0.faults !== f || (o !== null && u0.output !== bool(o))) unit.value = { ...u0, faults: f, output: o === null ? u0.output : bool(o) }; return; }
+        if (k !== lastCount) changed.value++;
         idle = 0; lastCount = k;
       }
       const q = await askAll(['VOLT?', 'CURR:LIM?', 'VOLT:PROT?', 'SYST:RSEN?', 'OUTP:DISC?', 'CURR:RANG:AUTO?']);

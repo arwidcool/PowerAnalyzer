@@ -52,3 +52,18 @@ test('another unit: the old bytes go, also one on its way to the disk', async ()
   r.clear(); await tick(); await tick(); assert.equal(s.m.size, 0); assert.deepEqual(await r.bytes(0, 1000), []);
 });
 test('pick keeps the chunks that touch', () => { const k = join([{ b: chunk(1), t0: 1, t1: 2 }, { b: chunk(2), t0: 2, t1: 3 }]); assert.deepEqual([...pick(k, (a, b) => b >= 2.5)], [...chunk(2)]); assert.equal(pick(k, () => false).length, 0); });
+/** A disk as slow as `ms`. */
+const slow = ms => { const s = mem(), put = s.put; s.put = async (n, b) => { await new Promise(r => setTimeout(r, ms)); return put(n, b); }; return s; };
+test('a disk slower than the stream: no block is left on it that nobody knows', async () => {
+  const s = slow(20), r = new RawKeep(L, s);
+  for (let k = 0; k < 4000; k++) { r.push(chunk(k), k, k + 1); r.trim(k + 1, no); if (k % 100 === 0) await new Promise(x => setTimeout(x, 1)); }
+  await new Promise(x => setTimeout(x, 80));
+  assert.deepEqual([...s.m.keys()].sort((a, b) => a - b), r.cold.map(c => c.n));
+});
+test('a disk slower than the stream: the hole between disk and memory is told', async () => {
+  const s = slow(20), r = new RawKeep(L, s); await fill(r, 200); await new Promise(x => setTimeout(x, 60));
+  for (let k = 200; k < 1200; k++) { r.push(chunk(k), k, k + 1); r.trim(k + 1, no); } // far more than the memory holds, at once
+  await new Promise(x => setTimeout(x, 60));
+  const f = r.from(no).t0, got = flat(await r.bytes(f + 0.5, 1199.5));
+  assert.deepEqual(got, want(Math.floor(f), 1199), `from ${f}: a hole that nobody told`);
+});

@@ -60,7 +60,7 @@ export const meta = existsSync(path.join(imgDir, 'meta.json')) ? JSON.parse(read
 export function sizeOf(name) {
   if (meta[name]) return meta[name];
   const file = path.join(imgDir, name + '.png'), vec = path.join(imgDir, name + '.svg');
-  if (!existsSync(file) && existsSync(vec)) { const [, w, h] = /viewBox="0 0 ([\d.]+) ([\d.]+)"/.exec(readFileSync(vec, 'utf8')); return { w: +w, h: +h, vec: readFileSync(vec, 'utf8') }; }
+  if (!existsSync(file) && existsSync(vec)) { const s = readFileSync(vec, 'utf8').replace(/\r/g, ''), [, w, h] = /viewBox="0 0 ([\d.]+) ([\d.]+)"/.exec(s); return { w: +w, h: +h, vec: s }; }
   if (!existsSync(file)) return null;
   const head = readFileSync(file); return { w: head.readUInt32BE(16), h: head.readUInt32BE(20) };
 }

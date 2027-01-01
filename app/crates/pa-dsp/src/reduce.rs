@@ -228,8 +228,8 @@ impl Reducer {
             *a = Acc { t0: p.t, pmin: f64::MAX, pmax: f64::MIN, amin: f64::MAX, amax: f64::MIN, vmin: f64::MAX, vmax: f64::MIN, ..Default::default() };
             a.first = Some(*p);
         }
-        // The middle of a long hole comes without points (pair.rs): its samples are lost too.
-        if let Some(d) = self.last.replace(p.t).and_then(|l| p.t.checked_sub(l + 1)).filter(|d| *d >= crate::pair::HOLE_STEP) {
+        // The middle of a long hole comes without points (pair.rs), and so does the time before a frame without samples: lost too.
+        if let Some(d) = self.last.replace(p.t).and_then(|l| p.t.checked_sub(l + 1)).filter(|d| *d > 0) {
             a.holes = a.holes.saturating_add(d.min(u32::MAX as u64) as u32);
         }
         a.n += 1;
@@ -339,6 +339,19 @@ mod tests {
 
     fn pt(t: u64, a: f64, ok: bool) -> Point {
         Point { t, amps: a, volts: 1.0, range: 0, ok, skip: false, v_only: false, cause: Default::default(), own: false, watts: 0.0 }
+    }
+
+    #[test]
+    fn a_short_time_without_points_is_lost_too() {
+        // Samples lost before a frame without samples (pair.rs): the time goes on, no points come.
+        for (gap, mode) in [(1u64, AvgMode::Mean), (1302, AvgMode::Mean), (1302, AvgMode::Off), (50_000, AvgMode::MinMax)] {
+            let (mut r, mut out) = (Reducer::new(if mode == AvgMode::Off { 400_000 } else { 10_000 }, mode), Vec::new());
+            for t in (0..100).chain(100 + gap..200 + gap) {
+                r.push(&pt(t, 1.0, true), &mut out);
+            }
+            r.flush(&mut out);
+            assert_eq!(out.iter().map(|b| u64::from(b.lost)).sum::<u64>(), gap, "{gap} {mode:?}");
+        }
     }
 
     #[test]

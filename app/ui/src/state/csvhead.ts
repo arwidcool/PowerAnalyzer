@@ -10,6 +10,8 @@ export const setCsvHead = (on: boolean) => { try { localStorage.setItem(KEY, on 
 
 /** "1 ms", as the block length was typed: exact, never rounded to three digits. */
 export const blockText = (s: number) => (s < 1e-3 ? `${+(s * 1e6).toPrecision(9)} us` : s < 1 ? `${+(s * 1e3).toPrecision(9)} ms` : `${+s.toPrecision(9)} s`);
+/** The block of a CSV a row at `t` belongs to, for blocks of `per` seconds from `t0` on. A row on the edge begins the next one, whatever its time was rounded to. */
+export const blockAt = (t: number, t0: number, per: number) => Math.floor((t - t0) / per + 1e-4);
 /** What the unit did not tell is "-". Plain letters: a table program may not read µ. `block`: seconds behind one line, 0 every sample. `seconds`: length of what is written. `plain`: exported without the correction. `load`: load only, uF on the output. */
 export function csvSettings(h: CapHeader | null, rate: number, block: number, seconds = Infinity, plain = false, load: number | null = null): string {
   const v = (x: number | null | undefined, u: string) => (typeof x === 'number' && isFinite(x) ? `${+x.toFixed(6)} ${u}` : '-');

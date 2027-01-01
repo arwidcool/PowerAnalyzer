@@ -31,6 +31,9 @@ pub fn log_path() -> PathBuf {
 /// One timestamped line on stderr and in the log; past 1 MiB the log starts over (the old one kept as .log.old).
 pub fn log_line(msg: &str) {
     eprintln!("{msg}");
+    if cfg!(test) {
+        return; // the log is the user's
+    }
     let p = log_path();
     if std::fs::metadata(&p).map(|m| m.len() > 1 << 20).unwrap_or(false) {
         let _ = std::fs::rename(&p, p.with_extension("log.old"));
@@ -102,13 +105,29 @@ pub fn crash_state_in(dir: &Path, unclean: bool) -> Value {
 
 /// At the start of the window, before the recording marker of this run can exist.
 pub fn note_start() {
-    let dir = config_dir();
-    let unclean = note_start_in(&dir);
-    let state = crash_state_in(&dir, unclean);
+    note_start_at(&config_dir());
+}
+/// Held as long as this run lives. A second start (the icon clicked again) hands over to the first: its notes are not touched.
+static RUNNING: Mutex<Option<std::fs::File>> = Mutex::new(None);
+fn claim(dir: &Path) -> bool {
+    let _ = std::fs::create_dir_all(dir);
+    let Ok(f) = std::fs::OpenOptions::new().create(true).write(true).truncate(false).open(dir.join("running.lock")) else { return true };
+    if matches!(f.try_lock(), Err(std::fs::TryLockError::WouldBlock)) {
+        return false;
+    }
+    *lock(&RUNNING) = Some(f);
+    true
+}
+fn note_start_at(dir: &Path) {
+    if !claim(dir) {
+        return;
+    }
+    let unclean = note_start_in(dir);
+    let state = crash_state_in(dir, unclean);
     if unclean {
         log_line(&format!("PowerAnalyzer: the last run did not close normally ({state})"));
     }
-    let _ = std::fs::remove_file(recording_marker(&dir));
+    let _ = std::fs::remove_file(recording_marker(dir));
     *lock(&CRASHED) = state["recording"].as_str().map(PathBuf::from);
     *lock(&CRASH) = Some(state);
 }
@@ -126,6 +145,18 @@ fn rec_file(dir: &Path, file: &str) -> Result<PathBuf, String> {
         return Err("Bad file name.".into());
     }
     Ok(dir.join(file))
+}
+
+/// The file of a new recording. Names count whole seconds: one that is there already is never written over.
+pub fn new_recording(dir: &Path, name: &str) -> std::io::Result<(std::fs::File, PathBuf)> {
+    for k in 1.. {
+        let p = dir.join(if k == 1 { format!("{name}.pacap") } else { format!("{name}-{k}.pacap") });
+        match std::fs::OpenOptions::new().write(true).create_new(true).open(&p) {
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+            r => return r.map(|f| (f, p)),
+        }
+    }
+    unreachable!()
 }
 
 /// `rec_left({files}) -> [{file, bytes, at}]`: which of these recordings are in the recordings folder. `at` in ms.
@@ -260,16 +291,27 @@ pub fn create_main_window<R: Runtime>(app: &tauri::AppHandle<R>) -> Result<(), S
     Ok(())
 }
 
+/// What of the saved state is used: the rectangle, and maximized.
+fn restored(s: &WinState, monitors: &[(i32, i32, u32, u32)]) -> (bool, bool) {
+    let rect = on_screen(s, monitors);
+    (rect, s.maximized) // maximized needs no place: it fills the screen the window is on
+}
+
+/// The app ends, by its window or by the system (a Windows shutdown destroys no window).
+pub fn on_run_event<R: Runtime>(app: &tauri::AppHandle<R>, ev: &tauri::RunEvent) {
+    if matches!(ev, tauri::RunEvent::Exit) {
+        crate::stop_recording(app);
+        note_clean_exit();
+    }
+}
+
 fn restore_window<R: Runtime>(w: &tauri::WebviewWindow<R>) {
     let Some(s) = std::fs::read_to_string(win_path()).ok().and_then(|t| serde_json::from_str::<WinState>(&t).ok()) else { return };
     let mons: Vec<(i32, i32, u32, u32)> = w.available_monitors().unwrap_or_default().iter().map(|m| (m.position().x, m.position().y, m.size().width, m.size().height)).collect();
-    if !on_screen(&s, &mons) {
-        return; // monitor unplugged or resolution changed: keep the centred default
-    }
-    let placed = w
-        .set_size(tauri::PhysicalSize::new(s.w, s.h))
-        .and_then(|_| w.set_position(tauri::PhysicalPosition::new(s.x, s.y)))
-        .and_then(|_| if s.maximized { w.maximize() } else { Ok(()) });
+    // monitor unplugged or resolution changed: keep the centred default
+    let (rect, max) = restored(&s, &mons);
+    let placed = if rect { w.set_size(tauri::PhysicalSize::new(s.w, s.h)).and_then(|_| w.set_position(tauri::PhysicalPosition::new(s.x, s.y))) } else { Ok(()) }
+        .and_then(|_| if max { w.maximize() } else { Ok(()) });
     if let Err(e) = placed {
         log_line(&format!("PowerAnalyzer: cannot restore the window size and place ({e}). Using the default"));
     }
@@ -531,6 +573,57 @@ mod tests {
         assert!(!d.join("a.pacap").exists());
         assert!(delete_crashed("a.pacap", &d, &c).is_err(), "once");
         std::fs::remove_file(d.join("b.pacap")).unwrap();
+        std::fs::remove_dir(&d).unwrap();
+    }
+
+    #[test]
+    fn a_second_start_leaves_the_notes_of_the_running_one() {
+        let d = std::env::temp_dir().join(format!("pa-second-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        note_start_at(&d); // the window the user works in
+        std::fs::write(recording_marker(&d), b"{}").unwrap(); // it records
+        note_start_at(&d); // the icon clicked again: this one hands over to the first and ends
+        assert!(recording_marker(&d).exists(), "the recording is no longer known after a crash");
+        note_clean_exit_in(&d);
+        assert!(!running_marker(&d).exists());
+        *lock(&RUNNING) = None;
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn maximized_at_the_first_run_is_kept() {
+        let mons = [(0, 0, 1920, 1080)];
+        assert_eq!(restored(&WinState { maximized: true, ..Default::default() }, &mons), (false, true), "never had a size of its own");
+        assert_eq!(restored(&WinState { x: 100, y: 100, w: 1600, h: 900, maximized: true }, &mons), (true, true));
+        assert_eq!(restored(&WinState { x: 3000, y: 100, w: 1600, h: 900, maximized: true }, &mons), (false, true), "its monitor is gone");
+        assert_eq!(restored(&WinState::default(), &mons), (false, false));
+    }
+
+    #[test]
+    fn the_end_by_the_system_is_a_clean_one() {
+        let d = std::env::temp_dir().join(format!("pa-exit-{}", std::process::id()));
+        std::env::set_var("PA_CONFIG_DIR", &d); // no other test reads it
+        assert!(!note_start_in(&d));
+        let app = tauri::test::mock_app();
+        on_run_event(app.handle(), &tauri::RunEvent::Exit);
+        assert!(!running_marker(&d).exists(), "the next start would ask about a crash");
+        std::env::remove_var("PA_CONFIG_DIR");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_new_recording_never_takes_the_file_of_another() {
+        let d = std::env::temp_dir().join(format!("pa-new-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("capture-1.pacap"), b"first").unwrap();
+        let (mut f, p) = new_recording(&d, "capture-1").unwrap();
+        f.write_all(b"second").unwrap();
+        drop(f);
+        assert_eq!(std::fs::read(d.join("capture-1.pacap")).unwrap(), b"first");
+        assert_eq!(std::fs::read(&p).unwrap(), b"second");
+        assert!(rec_file(&d, p.file_name().unwrap().to_str().unwrap()).is_ok());
+        std::fs::remove_file(d.join("capture-1.pacap")).unwrap();
+        std::fs::remove_file(p).unwrap();
         std::fs::remove_dir(&d).unwrap();
     }
 

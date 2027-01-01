@@ -308,8 +308,8 @@ impl Decoder {
                     // The unit numbers every frame it sends and says itself what it left out. Frames gone without a word were
                     // lost on the way or in a damaged file: their samples are missing, each frame as long as this one.
                     let gone = h.seq.wrapping_sub(s).wrapping_sub(1);
-                    if h.lost_gap == 0 && n > 0 && gone < GONE_MAX && self.last_run == Some(h.run) {
-                        h.lost_gap = gone.saturating_mul(n as u32);
+                    if h.lost_gap == 0 && gone < GONE_MAX && self.last_run == Some(h.run) {
+                        h.lost_gap = if n > 0 { gone.saturating_mul(n as u32) } else { self.last.map_or(0, |l| gone_before_idle(gone, &l, &h)) };
                     }
                 }
             }
@@ -345,6 +345,20 @@ impl Decoder {
             return Some(Frame { hdr: h, codes, flags, logic });
         }
     }
+}
+
+/// Time between two frames without samples, us (firmware CFG_USB_IDLE_MS).
+const IDLE_US: f64 = 100_000.0;
+/// Samples in the `gone` frames between one with samples and one without: the sampling stopped somewhere among them. The clock of the
+/// unit tells how many were without samples too. The same rule in ui/src/state/cropmath.ts and python decode.py.
+fn gone_before_idle(gone: u32, last: &Header, h: &Header) -> u32 {
+    let (n, us) = (last.count as u32, h.t_us.wrapping_sub(last.t_us) as f64);
+    if n == 0 {
+        return 0; // idle before too
+    }
+    let each = n as f64 * 1e6 / if last.sps == 0 { 800_000.0 } else { last.sps as f64 };
+    let idle = ((us - gone as f64 * each) / (IDLE_US - each)).round().clamp(0.0, gone as f64) as u32;
+    (gone - idle).saturating_mul(n)
 }
 
 fn find_magic(b: &[u8]) -> Option<usize> {
@@ -480,6 +494,25 @@ mod tests {
         assert_eq!(lost(&[run(1, 1, 0), run(5, 1, 6)]), (6, 6)); // the unit said it
         assert_eq!(lost(&[run(1, 1, 0), run(5, 2, 0)]), (0, 0)); // it started again
         assert_eq!(lost(&[run(5, 1, 0), run(1, 1, 0)]), (0, 0)); // back: another stream
+    }
+
+    #[test]
+    fn frames_gone_before_an_idle_one_are_lost_samples_too() {
+        // 8 samples at 800 kSPS are 10 us. Idle frames come every 100 ms.
+        let fr = |seq, n: usize, t_us| encode_frame(&Header { seq, run: 1, t_us, sps: 800_000, ..Default::default() }, &vec![5u16; n], &vec![0u8; n]);
+        let lost = |fr: &[Vec<u8>]| {
+            let mut d = Decoder::new();
+            fr.iter().for_each(|f| d.feed(f));
+            let mut last = 0;
+            while let Some(f) = d.next_frame() {
+                last = f.hdr.lost_gap;
+            }
+            (d.counters.lost, last)
+        };
+        assert_eq!(lost(&[fr(1, 8, 100), fr(5, 0, 140)]), (24, 24), "3 frames of 8");
+        assert_eq!(lost(&[fr(1, 8, 100), fr(5, 0, 200_130)]), (8, 8), "one with samples, then two idle ones");
+        assert_eq!(lost(&[fr(1, 8, 100), fr(2, 0, 110), fr(5, 0, 300_110)]), (0, 0), "idle ones only");
+        assert_eq!(lost(&[fr(1, 8, u32::MAX - 19), fr(5, 0, 20)]), (24, 24), "the clock wraps");
     }
 
     #[test]

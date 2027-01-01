@@ -28,6 +28,7 @@ export function PlotVolt({ cv }: { cv: HTMLCanvasElement | null }) {
         onPointerDown={e => {
           if (e.button) return;
           e.stopPropagation(); e.preventDefault(); setWin.value = null;
+          ((e.currentTarget as HTMLElement).ownerDocument.activeElement as HTMLElement | null)?.blur?.(); // Enter is for this voltage now
           const from = e.clientY, box = { top: pane.top, ph: pane.ph, w };
           setAt(box);
           const move = (ev: PointerEvent) => setDrag(toVbox(ev, box));

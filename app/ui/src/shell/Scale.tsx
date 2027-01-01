@@ -25,7 +25,7 @@ export function Scale({ k, set, now, peak, fine, big, off, onMove, onPick }: {
   return (
     <div ref={el} class={`scale ${big ? 'big' : ''} ${k === 'V' ? 'sv' : 'si'} ${off ? 'off' : ''}`} role="slider" tabIndex={off ? -1 : 0}
       aria-label={k === 'V' ? 'Voltage' : 'Current limit'} aria-valuemin={0} aria-valuemax={topOf(k)} aria-valuenow={shown ?? 0} aria-valuetext={shown === null ? '-' : text(k, shown)}
-      onPointerDown={e => { if (off || e.button) return; e.preventDefault(); (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); const v = at(e); setDrag(v); onMove?.(v); }}
+      onPointerDown={e => { if (off || e.button) return; e.preventDefault(); (e.currentTarget as HTMLElement).focus({ preventScroll: true }); (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); const v = at(e); setDrag(v); onMove?.(v); }}
       onPointerMove={e => { if (drag === null) return; const v = at(e); setDrag(v); onMove?.(v); }}
       onPointerUp={e => { if (drag === null) return; const v = at(e); setDrag(null); onPick?.(v); }}
       onPointerCancel={() => setDrag(null)}

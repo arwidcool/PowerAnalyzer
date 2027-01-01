@@ -1,4 +1,4 @@
-//! Every LOW to MID change: where MID reads again behind its end, its readings there as measured and as shown, uA, 2.5 us apart, `|` for one MID could not read: lmsee <record> <s> [<s>..]
+//! Every LOW to MID change: where MID reads again behind its end, its readings there as measured and as shown, uA, 2.5 us apart, `|` for one MID could not read: lmagain <record>
 use pa_dsp::{pair::Cause, Pairer, Point};
 use pa_proto::Decoder;
 fn read(d: &[u8], plain: bool) -> Vec<Point> { let (mut de, mut p, mut o, mut v) = (Decoder::new(), Pairer::default(), vec![], Vec::<Point>::new()); p.plain = plain; for c in d.chunks(1 << 20) { de.feed(c); while let Some(f) = de.next_frame() { p.push_frame(&f, &mut o); v.append(&mut o); } } p.flush(&mut o); v.append(&mut o); v }

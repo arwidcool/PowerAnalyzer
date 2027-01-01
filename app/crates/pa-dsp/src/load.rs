@@ -408,12 +408,15 @@ impl Load {
                 r.step(ua);
             }
         }
+        let newest = pts.last().map_or(0, |p| p.t);
         for (t, mv) in std::mem::take(&mut self.volts) {
             let mark = self.mark.filter(|m| *m <= t);
             if mark.is_some() {
                 self.mark = None;
             }
             let end = self.runs.back().map_or(u64::MAX, |r| r.end());
+            // A run goes on over a pause of `BRIDGE` points: readings older than that are beside no point any more, as in HIGH.
+            let old = t + BRIDGE < newest;
             match self.runs.iter_mut().rev().find(|r| t >= r.at && t < r.end()) {
                 Some(r) => {
                     if let Some(m) = mark {
@@ -422,7 +425,7 @@ impl Load {
                     r.read(t, mv);
                 }
                 // The point of it comes with the next frame.
-                None if t >= end => {
+                None if t >= end && !old => {
                     self.volts.push((t, mv));
                     self.mark = self.mark.or(mark);
                 }
@@ -636,6 +639,19 @@ mod tests {
         let o = alone(&p, 0.0);
         assert!((10_000..10_500).all(|t| o[t] == p[t].amps * 1e6));
         assert!(ends(&o[10_100..]).0 > 15.0);
+    }
+
+    /// Half a second in HIGH: this looks at LOW and MID only, so nothing of OUT+ is kept for later. It was, and the page stood still after minutes.
+    #[test]
+    fn nothing_piles_up_in_high() {
+        let mut l = Load::default();
+        let pt = |t: u64, range: u8| Point { t, amps: 0.1, volts: 3.3, range, ok: true, skip: false, v_only: false, cause: Default::default(), own: false, watts: 0.0 };
+        for f in 0..200u64 {
+            let p: Vec<Point> = (f * 1024..(f + 1) * 1024).map(|t| pt(t, if f < 3 { 0 } else { 2 })).collect();
+            p.iter().step_by(2).for_each(|p| l.volt(p.t, 3.3));
+            l.push(&p, 0.0);
+            assert!(l.volts.len() <= 2048, "frame {f}: {} readings wait", l.volts.len());
+        }
     }
 
     #[test]

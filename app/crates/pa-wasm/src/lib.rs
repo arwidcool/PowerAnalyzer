@@ -209,7 +209,7 @@ impl Processor {
                 w.frame(&f, self.pair.data_time(&f.hdr));
             }
             // The points come one frame later, their time is known now.
-            let first = self.pair.frame_time(&f.hdr).0;
+            let (first, data) = self.pair.frame_time(&f.hdr);
             self.pair.push_frame(&f, &mut self.pts);
             for s in self.pair.take_own() {
                 self.starts.block(s);
@@ -224,7 +224,7 @@ impl Processor {
                 if self.places.len() == PLACE_KEEP {
                     self.places.pop_front();
                 }
-                self.places.push_back((f.hdr.run, f.hdr.first, f.hdr.count as u32, first, pa_dsp::SPS_CHANNEL as f64 / f.hdr.sps.max(1) as f64));
+                self.places.push_back((f.hdr.run, f.hdr.first, f.hdr.count as u32, data, pa_dsp::SPS_CHANNEL as f64 / f.hdr.sps.max(1) as f64));
             }
             self.take_points();
         }
@@ -423,4 +423,27 @@ fn drain(q: &mut Vec<Block>, rows: &mut Vec<f64>, out: &js_sys::Float64Array) ->
     }
     out.subarray(0, (n * ROW) as u32).copy_from(rows);
     n
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pa_proto::{encode_frame, Header};
+
+    /// A pulse on the trigger port comes as a sample number. Behind lost samples it lies where that sample is, not where the hole began.
+    #[test]
+    fn a_sample_number_behind_lost_samples_has_its_time() {
+        for sps in [800_000u32, 1_000_000] {
+            let mut p = Processor::new(400_000, 0, 400_000, 0);
+            let n = 2048u32;
+            let fl: Vec<u8> = (0..n).map(|k| if k % 2 == 1 { 3 } else { 0 }).collect();
+            for (seq, first, lost) in [(0, 0, 0), (1, n, 0), (2, 12 * n, 10 * n)] {
+                p.feed(&encode_frame(&Header { seq, run: 1, first, lost_gap: lost, sps, ..Default::default() }, &[30_000; 2048], &fl));
+            }
+            for at in [100u32, n + 100, 12 * n + 100] {
+                let want = at as f64 / sps as f64;
+                assert!((p.place_time(1, at) - want).abs() < 1e-5, "{sps}, sample {at}: {} s, it is at {want}", p.place_time(1, at));
+            }
+        }
+    }
 }

@@ -159,7 +159,8 @@ fn rise(p: &[P], end: f64) -> Option<(u64, u64)> {
     let floor = still.map_or(low, |k| avg[k - STILL..=k].iter().sum::<f64>() / (STILL + 1) as f64);
     let (off, near) = ((VOFF.0 * (end - floor)).max(VOFF.1), (VEND * (end - floor)).max(VOFF.1));
     let a = avg[..=half].iter().rposition(|v| *v <= floor + off)?;
-    let b = avg.iter().rposition(|v| (*v - end).abs() > near)?;
+    // A start to a few millivolts is at its end before it is off its floor.
+    let b = avg.iter().rposition(|v| (*v - end).abs() > near)?.max(a);
     Some((p[a + VAVG - 1].t, p[(b + VAVG - 1).min(p.len() - 1)].t))
 }
 
@@ -403,6 +404,23 @@ mod tests {
         }
         s.end();
         assert!(s.take().is_empty());
+        }
+    }
+
+    /// A start to a few millivolts, slowly: the voltage leaves its floor and arrives in the same 2 mV.
+    #[test]
+    fn a_start_to_a_few_millivolts() {
+        for end in [1e-3, 2e-3, 2.5e-3, 3e-3, 3.5e-3, 4e-3, 6e-3] {
+            let mut s = Starts::default();
+            for t in 0..60_000u64 {
+                if t % 1024 == 0 && (20_000..40_000).contains(&t) {
+                    s.block((t, t + 1023));
+                }
+                let x = (t.saturating_sub(20_480) as f64 / 16_000.0).min(1.0);
+                s.push(&Point { t, amps: if x > 0.0 && x < 1.0 { 1e-5 } else { 0.0 }, volts: end * x, range: 0, ok: true, skip: false, v_only: false, cause: Cause::default(), own: false, watts: 0.0 });
+            }
+            s.end();
+            assert!(s.take().iter().all(|o| o.0 < o.1), "{end}");
         }
     }
 

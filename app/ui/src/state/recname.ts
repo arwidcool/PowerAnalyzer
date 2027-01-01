@@ -3,7 +3,7 @@
 const given = new Map<string, number>();
 let last = 0;
 export function recName(name: string): string {
-  const m = /^capture-\d{8}-(\d\d)(\d\d)\d\d$/.exec(name);
+  const m = /^capture-\d{8}-(\d\d)(\d\d)\d\d(?:-\d+)?$/.exec(name);
   if (!m) return name;
   if (!given.has(name)) given.set(name, ++last);
   return `Rec ${given.get(name)}, ${m[1]}:${m[2]}`;

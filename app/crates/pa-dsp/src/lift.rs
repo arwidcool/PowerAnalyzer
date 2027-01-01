@@ -129,10 +129,19 @@ impl Lift {
         Some(Wave { t0, amps: std::array::from_fn(|k| shape(k as f64 - s as f64 / 4.0)) })
     }
 
+    #[cfg(test)]
+    pub fn kept(&self) -> usize {
+        self.list.len()
+    }
+
+    pub fn drop_before(&mut self, t: u64) {
+        self.list.retain(|w| w.t0 > t);
+    }
+
     /// Take it off the points.
     pub fn take_off(&mut self, pts: &mut [Point]) {
         let Some(first) = pts.first().map(|p| p.t) else { return };
-        self.list.retain(|w| w.t0 > first);
+        self.drop_before(first);
         for w in &self.list {
             let from = w.t0.saturating_sub(N as u64);
             for p in pts.iter_mut().filter(|p| p.ok && p.range == 1 && p.t >= from && p.t < w.t0) {
@@ -140,6 +149,12 @@ impl Lift {
             }
         }
     }
+}
+
+/// MID's readings ahead of a change to LOW at 4 V, A.
+#[cfg(test)]
+pub fn example(level: f64) -> [f64; N] {
+    std::array::from_fn(|k| level + BY[1][k] * level + ON[1][k] * 1e-3)
 }
 
 /// LOW near its upper end lifts the reading of OUT+, though OUT+ itself stands still: from this current on, A, by so much per A,

@@ -54,6 +54,7 @@ export function Num({ value, scale, unit, onSet, digits = 2 }: { value: number; 
       onKeyDown={e => {
         if (e.key === 'Escape') { setTxt(shown); (e.target as HTMLInputElement).blur(); }
         if (e.key !== 'Enter') return;
+        if (txt === shown) { (e.target as HTMLInputElement).blur(); return; } // not changed: more digits may be set than are shown
         const v = numIn(txt, unit);
         if (isFinite(v)) { onSet(v / scale); (e.target as HTMLInputElement).blur(); }
       }} /><u>{unit}</u></span>

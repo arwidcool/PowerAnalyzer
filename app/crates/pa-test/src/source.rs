@@ -2,7 +2,7 @@
 //! read by csv.rs.
 
 use crate::limits::Item;
-use pa_dsp::{Pairer, Point};
+use pa_dsp::{pair::Cause, reduce::Block, Pairer, Point};
 use pa_link::{Scpi, Stream};
 use pa_proto::Decoder;
 use serde_json::{json, Value};
@@ -21,32 +21,41 @@ pub struct Reader {
     pair: Pairer,
     pts: Vec<Point>,
     first: Option<u64>,
+    /// Time of the next point.
+    next: u64,
     /// Bytes passed over before the first frame.
     early: u64,
 }
 
 impl Reader {
-    pub fn feed(&mut self, b: &[u8], f: &mut dyn FnMut(&Point)) {
+    pub fn feed(&mut self, b: &[u8], f: &mut dyn FnMut(Item)) {
         self.dec.feed(b);
         while let Some(fr) = self.dec.next_frame() {
             self.pts.clear();
             self.pair.push_frame(&fr, &mut self.pts);
-            Self::give(&mut self.pts, &mut self.first, f);
+            Self::give(&mut self.pts, &mut self.first, &mut self.next, f);
         }
         if self.dec.counters.frames == 0 {
             self.early = self.dec.counters.resync;
         }
     }
-    pub fn finish(&mut self, f: &mut dyn FnMut(&Point)) {
+    pub fn finish(&mut self, f: &mut dyn FnMut(Item)) {
         self.pts.clear();
         self.pair.flush(&mut self.pts);
-        Self::give(&mut self.pts, &mut self.first, f);
+        Self::give(&mut self.pts, &mut self.first, &mut self.next, f);
     }
-    fn give(pts: &mut [Point], first: &mut Option<u64>, f: &mut dyn FnMut(&Point)) {
+    /// Time without points is lost: the middle of a long hole (pair.rs), and the time before a frame without samples.
+    fn give(pts: &mut [Point], first: &mut Option<u64>, next: &mut u64, f: &mut dyn FnMut(Item)) {
         for p in pts {
             let t0 = *first.get_or_insert(p.t);
             p.t = p.t.saturating_sub(t0);
-            f(p);
+            while p.t > *next {
+                let n = (p.t - *next).min(u64::from(u32::MAX)) as u32;
+                f(Item::Block(&Block { t: *next, n, gaps: n, lost: n, cause: Some(Cause::Lost), ..Default::default() }));
+                *next += u64::from(n);
+            }
+            *next = p.t + 1;
+            f(Item::Point(p));
         }
     }
     /// Frames missing, damaged or marked bad: samples are gone that no gap in the data tells of.
@@ -149,9 +158,9 @@ pub fn read_file(path: &Path, start: &mut dyn FnMut(&Value), f: &mut dyn FnMut(I
         if n == 0 {
             break;
         }
-        rd.feed(&buf[..n], &mut |p| f(Item::Point(p)));
+        rd.feed(&buf[..n], f);
     }
-    rd.finish(&mut |p| f(Item::Point(p)));
+    rd.finish(f);
     Ok(About { header, corrected: Some(rd.corrected()), broken: rd.broken() })
 }
 
@@ -201,29 +210,30 @@ pub fn read_unit(host: &str, seconds: f64, out: Option<&Path>, start: &mut dyn F
     loop {
         let alive = st.alive();
         let b = st.pull();
+        let quiet = |at: Instant| if at.elapsed() > Duration::from_secs(5) { Err("No samples for 5 s.".to_string()) } else { Ok(()) };
         if b.is_empty() {
             if !alive {
                 return Err("The unit closed the stream.".into());
             }
-            if at.elapsed() > Duration::from_secs(5) {
-                return Err("No samples for 5 s.".into());
-            }
+            quiet(at)?;
             std::thread::sleep(Duration::from_millis(5));
             continue;
         }
         if let Some(w) = &mut file {
             w.write_all(&b).map_err(|e| format!("Recording not written: {e}"))?;
         }
-        rd.feed(&b, &mut |p| {
+        rd.feed(&b, &mut |i| {
+            let Item::Point(p) = i else { return f(i) };
             last = Some(p.t);
+            at = Instant::now(); // frames without samples do not count
             if p.t < end {
-                f(Item::Point(p));
+                f(i);
             }
         });
         if last.is_some_and(|t| t + 1 >= end) {
             break;
         }
-        at = Instant::now();
+        quiet(at)?;
     }
     if let Some(mut w) = file {
         w.flush().map_err(|e| format!("Recording not written: {e}"))?;

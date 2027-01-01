@@ -78,6 +78,8 @@ export function scanLine(line: string): Scan {
     if (has('SOUR:SEQ:ADD')) { set('V', parseNum(a[1] ?? '', 0, 15.2), true); set('I', parseNum(a[2] ?? '', 0, 3.3), true); }
     if (has('SOUR:SEQ:CLE')) r.seqClear = true;
     if (has('OUTP') && on()) r.on.push({ what: 'out', v, i });
+    // A pulse on the trigger port then does it, with nobody there to check.
+    if (has('TRIG:ACT') && a.length === 1 && /^(ON|SEQ(UENCE)?)$/i.test(a[0])) r.on.push({ what: /^ON$/i.test(a[0]) ? 'out' : 'seq', v, i });
     if (has('SOUR:BATT:STAT') && a.length === 1 && /^(ON|1)$/i.test(a[0])) r.on.push({ what: 'batt', v, i });
     if (has('SOUR:SEQ:STAT') && on()) r.on.push({ what: 'seq', v, i });
   }

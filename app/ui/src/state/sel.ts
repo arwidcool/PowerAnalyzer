@@ -7,7 +7,7 @@ import { windowCols, spanStats, nowS, link, addEvent } from './stream';
 import { unit, outMode, limitCount, trips } from './unit';
 import { eng } from '@/shell/format';
 import { tabs } from './capture';
-import { DEFAULT_COLS, type ColId, type SpanStats } from './selmath';
+import { COLS, DEFAULT_COLS, type ColId, type SpanStats } from './selmath';
 import { recName } from './recname';
 import { LOG_ON, offCause } from './offcause';
 
@@ -30,8 +30,7 @@ export const mainSel = signal<{ tab: number; t0: number; t1: number; o: number }
 /** Which span the Recordings view and "From selection" use: a saved id, the main selection, or the newest. */
 export const activeSel = signal<number | 'main' | null>(null);
 export const selMode = signal<'sel' | 'rec'>(s0.selMode === 'rec' ? 'rec' : 'sel');
-const COLS_OK: ColId[] = ['meanI', 'maxI', 'minI', 'meanV', 'meanP', 'dur', 'charge', 'energy'];
-export const selCols = signal<ColId[]>(Array.isArray(s0.selCols) ? s0.selCols.filter((c: ColId) => COLS_OK.includes(c)) : DEFAULT_COLS);
+export const selCols = signal<ColId[]>(Array.isArray(s0.selCols) ? s0.selCols.filter((c: ColId) => COLS.some(x => x.id === c)) : DEFAULT_COLS);
 /** Units of charge and energy: false C and J, true Ah and Wh. */
 export const unitsAh = signal<boolean>(!!s0.unitsAh);
 let nextSel = 1;

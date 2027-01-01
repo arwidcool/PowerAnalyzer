@@ -68,6 +68,12 @@ test('gone in the middle of the copy: never 100 %', async () => {
   assert.ok(seen.includes('Copying 47') && !seen.includes('Copying 100'), seen.join(', '));
   assert.match(fwRun.peek().err, /restarted before the end/);
 });
+test('a front panel update cut by a power loss is no success', async () => {
+  const r = await ends([st('copy', { what: 'panel', panel: '0.2' }), null, null, st('idle', { panel: '0.2' })], '');
+  assert.equal(r.done, ''); assert.match(r.err, /restarted before the end/);
+  // Another page has read the end already: the new version tells.
+  assert.match((await ends([st('trial', { what: 'panel', panel: '0.2' }), st('idle', { panel: '0.3' })], '')).done, /Front panel/);
+});
 test('how it ends when it goes wrong', async () => {
   assert.equal((await ends([st('failed', { err: 'New firmware did not start. The old one is back.' })], 'x')).err, 'New firmware did not start. The old one is back.');
   assert.equal((await ends([st('failed', { what: 'panel', err: 'New firmware did not start. The old one is back.' })], '')).err, 'Front panel: New firmware did not start. The old one is back.');

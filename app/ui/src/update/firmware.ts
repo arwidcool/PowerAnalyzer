@@ -50,7 +50,7 @@ export async function readStatus(w: Way): Promise<FwStatus | null> {
 
 /** Follow an update that runs until it ends. want: the main firmware's version afterwards, '' = not asked for. */
 export async function follow(w: Way, want: string, wait: (ms: number) => Promise<unknown> = sleep, now: () => number = Date.now): Promise<void> {
-  let seen = now(), away = false;
+  let seen = now(), away = false, was: FwStatus | null = null;
   for (;;) {
     const s = await readStatus(w);
     if (!s) {
@@ -61,10 +61,15 @@ export async function follow(w: Way, want: string, wait: (ms: number) => Promise
       }
       if (now() - seen > LOST_MS) return fail('The unit does not answer. See its display.');
     } else {
-      seen = now(); away = false;
+      seen = now(); away = false; was ??= s;
       if (s.stage === 'failed') return fail(s.what === 'panel' && s.err && !s.err.startsWith('Front panel') ? `Front panel: ${s.err}` : s.err || 'Update failed.');
       if (s.stage === 'done' || (s.stage === 'idle' && fwRun.peek().step !== '')) {
         if (want && s.fw !== want) return fail(s.stage === 'idle' ? `The unit restarted before the end. It runs ${s.fw}. Try again.` : `The unit runs ${s.fw}, not ${want}.`);
+        // Idle with no "done" before it: the unit lost its power on the way, or another page has read the end. The versions tell.
+        if (!want && s.stage === 'idle') {
+          if (s.panel !== was.panel) return void set({ busy: false, step: '', pct: null, done: 'Front panel updated.' });
+          if (s.fw === was.fw && s.loader === was.loader) return fail('The unit restarted before the end. Try again.');
+        }
         return void set({ busy: false, step: '', pct: null, done: s.what === 'panel' && !want ? `Front panel updated.` : s.what === 'loader' ? `Loader ${s.loader} runs.` : `Firmware ${s.fw} runs.` });
       }
       await step(s.what === 'panel' ? PANEL_STEP[s.stage] ?? STEP[s.stage] : s.stage === 'restart' ? INSTALLING : STEP[s.stage], s.stage === 'restart' ? null : s.pct, wait);

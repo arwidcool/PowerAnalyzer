@@ -1,7 +1,7 @@
 // Number entry (BS-PARITY gap 18): SI prefixes, the unit and "4k7" style, in the field's own unit.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { numIn } from '../src/shell/format.ts';
+import { numIn, wholeIn } from '../src/shell/format.ts';
 
 const near = (a, b) => assert.ok(Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(b)), `${a} != ${b}`);
 
@@ -13,7 +13,7 @@ test('SI prefix and unit convert to the field unit', () => {
   near(numIn('500m', 'V'), 0.5); near(numIn('4k7', 'Ω'), 4700); near(numIn('1m5', 'V'), 0.0015); near(numIn('20 µA', 'µA'), 20);
 });
 test('not a value gives NaN', () => {
-  for (const t of ['', 'abc', '3.3x', '4.7k7', '5 V', '1..2']) assert.ok(Number.isNaN(numIn(t, 'mA')), t);
+  for (const t of ['', 'abc', '3.3x', '4.7k7', '5 V', '1..2', '1 000', '1 2A', '3 3']) assert.ok(Number.isNaN(numIn(t, 'mA')), t);
 });
 
 test('last digit of a current: 5 nA under 1 s, 1 nA from 1 s', async () => {
@@ -33,4 +33,8 @@ test('a current in 5 nA steps, both signs', async () => {
     assert.equal(ampText(n * 1e-9, 0.1, 4), want);
     assert.equal(ampText(-n * 1e-9, 0.1, 4), n < 3 ? want : `-${want}`);
   }
+});
+test('a whole number of the Logic tab is read whole or not at all', () => {
+  for (const [t, u, v] of [['115200', 'baud', 115200], ['1.5M', 'baud', 1.5e6], ['400 kHz', 'Hz', 400_000], ['400k', 'Hz', 400_000], ['9600 baud', 'baud', 9600], ['50 ms', 'ms', 50], ['20 µs', 'µs', 20]]) assert.equal(wholeIn(t, u), v, t);
+  for (const [t, u] of [['115 200', 'baud'], ['1 000', 'µs'], ['1 ms', 'µs'], ['5x', 'bytes'], ['', 'Hz'], ['k', 'Hz']]) assert.ok(Number.isNaN(wholeIn(t, u)), t);
 });

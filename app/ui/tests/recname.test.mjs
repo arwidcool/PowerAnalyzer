@@ -22,3 +22,4 @@ test('the one before, else the one after, from Live the newest', () => {
   assert.equal(prevRec([3], 3), null);
   assert.equal(prevRec([], 0), null);
 });
+test('the second one of a second', () => assert.match(recName('capture-20261227-091502-2'), /^Rec \d+, 09:15$/));

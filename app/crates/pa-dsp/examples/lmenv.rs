@@ -1,4 +1,4 @@
-//! The furthest single OUT+ readings from the level around them, as the ADC gave them, with time, range and current. lmspk <file> [mV]
+//! Lowest and highest single OUT+ reading, mV against 3300, by slices of time, with the ranges seen: lmenv <file> <from s> <to s> <slice s> [mV: only slices with more]
 use pa_dsp::pair::{pause_before, Slot};
 use pa_dsp::Pairer;
 use pa_proto::{Channel, Decoder, SampleState};

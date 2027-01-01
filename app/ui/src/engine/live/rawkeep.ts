@@ -53,8 +53,8 @@ export class RawKeep {
     try {
       await this.store!.put(n, join(c));
       if (life !== this.life) { void this.store!.drop(n, n).catch(() => { /* removed at the next start */ }); return; }
-      if (this.hot[0] !== c[0]) return; // the memory was full before the disk had it
-      this.hot.splice(0, c.length); this.hotBytes -= size; this.bad = 0;
+      // The memory can have been full before the disk had it: some of them are out of it already.
+      const on = new Set(c); this.hot = this.hot.filter(x => !on.has(x) || (this.hotBytes -= x.b.length, false)); this.bad = 0;
       this.cold.push({ n, size, t0: c[0].t0, t1: c[c.length - 1].t1 }); this.coldBytes += size;
     } catch (e) {
       // Full: from now on what is there is the limit. No room at all: memory only.
@@ -85,11 +85,13 @@ export class RawKeep {
   }
   /** Start of the raw samples: from here on without a hole, and an older part a still view keeps. */
   from(keep: (c: { t0: number; t1: number }) => boolean): { t0: number; kept: [number, number] | null } {
-    const all: { t0: number; t1: number }[] = this.cold.length ? this.cold : this.hot;
-    if (this.cold.length || !all.length) return { t0: all[0]?.t0 ?? NaN, kept: null };
-    // Memory only: the kept chunks stand before the first hole.
-    if (!keep(all[0])) return { t0: all[0].t0, kept: null };
-    let i = 1; while (i < all.length && all[i].t0 - all[i - 1].t1 < 1e-6) i++;
-    return i < all.length ? { t0: all[i].t0, kept: [all[0].t0, all[i - 1].t1] } : { t0: all[0].t0, kept: null };
+    const all: { t0: number; t1: number }[] = [...this.cold, ...this.hot];
+    // The start of the part without a hole that ends at `i`.
+    const back = (i: number) => { while (i > 0 && all[i].t0 - all[i - 1].t1 < 1e-6) i--; return i; };
+    if (!all.length) return { t0: NaN, kept: null };
+    const i = back(all.length - 1);
+    // Before a hole (a disk slower than the stream, no disk): the part a still view keeps, else the newest there.
+    for (let b = i - 1; b >= 0;) { const a = back(b); if (all.slice(a, b + 1).some(keep)) return { t0: all[i].t0, kept: [all[a].t0, all[b].t1] }; b = a - 1; }
+    return { t0: all[i].t0, kept: i ? [all[back(i - 1)].t0, all[i - 1].t1] : null };
   }
 }

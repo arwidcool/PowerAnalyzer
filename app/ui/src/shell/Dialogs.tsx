@@ -16,7 +16,7 @@ import { cutOff, readOff } from '@/state/outlog';
 import { markCells } from '@/state/markmath';
 import { headerBytes } from '@/state/headbytes';
 import { headLen } from '@/state/cropmath';
-import { csvHeadOn, csvSettings, setCsvHead } from '@/state/csvhead';
+import { blockAt, csvHeadOn, csvSettings, setCsvHead } from '@/state/csvhead';
 import { Dialog } from './Modal';
 import { Palette } from './Palette';
 import { RecReport } from './RecReport';
@@ -167,7 +167,7 @@ function ReportProblem() {
 const UNITS_KEY = 'pa.units', AUTO_KEY = 'pa.connect.auto';
 interface Known { addr: string; name: string; fw: string }
 type Seen = 'Found' | 'No answer';
-function known(): Known[] { try { const v = JSON.parse(localStorage.getItem(UNITS_KEY) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } }
+function known(): Known[] { try { const v = JSON.parse(localStorage.getItem(UNITS_KEY) || '[]'); return Array.isArray(v) ? v.filter(k => typeof k?.addr === 'string').map(k => ({ addr: k.addr, name: String(k.name ?? ''), fw: String(k.fw ?? '') })) : []; } catch { return []; } }
 function remember(k: Known) { try { localStorage.setItem(UNITS_KEY, JSON.stringify([k, ...known().filter(x => x.addr !== k.addr)].slice(0, 8))); } catch { /* session only */ } }
 export const autoConnect = () => { try { return localStorage.getItem(AUTO_KEY) !== '0'; } catch { return true; } };
 /** The unit to open at start: the last one connected, when "Connect to the last unit at start" is on. */
@@ -440,7 +440,7 @@ function Export() {
         // Cancel: the browser saves nothing, the desktop app keeps the rows it has written
         const stopped = async () => { if (isDesktop()) await w.end(); showToast(isDesktop() ? 'Export cancelled. The file is not complete.' : 'Export cancelled.', 4000); };
         const block = async (c: typeof cap, i: number) => {
-          const b = Math.floor((c.t[i] - span[0]) / per);
+          const b = blockAt(c.t[i], span[0], per);
           if (b !== b0) { flush(); b0 = b; tb = span[0] + b * per; if (lines) ln = lines.at(b) ?? await lines.read(b); }
           gap += Math.trunc(c.gapN[i]); nl += c.lostN[i]; ns += c.skipN[i]; nu += c.unmeasN[i];
           const nw = c.cnt[i]; if (!(nw > 0)) return; // a block with a lost sample keeps its others

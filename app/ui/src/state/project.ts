@@ -32,8 +32,8 @@ import { applySide } from './sideStore';
 
 const MAGIC = 'PAPROJ1\n';
 export const EXT = '.paproj';
-/** The project's own settings are every localStorage key under "pa." except these (device list, palette history, notes, recents). */
-const SKIP = new Set(['pa.units', 'pa.connect.auto', 'pa.palRecent', 'pa.notes', 'pa.marks', 'pa.sels', 'pa.recentProj', 'pa.recs', 'pa.keys', 'pa.news', 'pa.agentPort', 'pa.checkActs']);
+/** The project's own settings are every localStorage key under "pa." except these (device list, palette history, notes, recents), and the device limits and View only: those are the user's. */
+const SKIP = new Set(['pa.limits', 'pa.connect.view', 'pa.units', 'pa.connect.auto', 'pa.palRecent', 'pa.notes', 'pa.marks', 'pa.sels', 'pa.recentProj', 'pa.recs', 'pa.keys', 'pa.news', 'pa.agentPort', 'pa.checkActs']);
 const KEYS_LIVE = new Set(['pa.view', 'pa.otii', 'pa.recMode', 'pa.recLength', 'pa.recRate', 'pa.pulses', 'pa.checks', 'pa.yscale', 'pa.math', 'pa.measure', 'pa.spectrum', 'pa.logic', 'pa.clock', 'pa.snap', 'pa.arrange', 'pa.docktab', 'pa.sidetabs']);
 
 export const projName = signal('');
@@ -195,9 +195,10 @@ function applyLive(s: Record<string, string>) {
 export async function openProjectFile(f: Blob & { name?: string }, handle: FileSystemFileHandle | null = null): Promise<boolean> {
   busyNote.value = `Opening ${f.name ?? 'project'}`;
   try {
-    const head = new Uint8Array(await f.slice(0, 1 << 22).arrayBuffer());
+    let head = new Uint8Array(await f.slice(0, 1 << 22).arrayBuffer());
     if (new TextDecoder().decode(head.subarray(0, MAGIC.length)) !== MAGIC) throw new Error('Not a PowerAnalyzer project.');
-    const k = head.indexOf(10, MAGIC.length);
+    let k = head.indexOf(10, MAGIC.length);
+    while (k < 0 && head.length < Math.min(f.size, 1 << 28)) { const from = head.length; head = new Uint8Array(await f.slice(0, from * 2).arrayBuffer()); k = head.indexOf(10, from); }
     if (k < 0) throw new Error('Project header is damaged.');
     const m = JSON.parse(new TextDecoder().decode(head.subarray(MAGIC.length, k)));
     if (m.v !== 1 || !Array.isArray(m.recordings)) throw new Error('Project version not known.');
@@ -206,7 +207,7 @@ export async function openProjectFile(f: Blob & { name?: string }, handle: FileS
     for (const r of m.recordings) {
       const blob = f.slice(base + r.off, base + r.off + r.len);
       let c: Capture;
-      if (r.kind === 'raw') { c = await captureFromBlob(r.name, blob); }
+      if (r.kind === 'raw') { c = await captureFromBlob(r.name, blob, undefined, r.shift ?? 0); } // before its samples: their times have it in them
       else {
         const buf = await blob.arrayBuffer(), rows: Rows = emptyRows(r.n); rows.n = r.n;
         let o = 0;

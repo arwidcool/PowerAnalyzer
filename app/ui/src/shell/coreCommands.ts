@@ -78,6 +78,7 @@ export async function clearFault() {
   if (trips.value.length) showToast(`Fault still there: ${trips.value.map(f => f.name).join(', ')}.`, 5000, { kind: 'error' });
   else showToast('Fault cleared. Output stays off.', 3000, { kind: 'ok' });
 }
+const pickMode = (m: 'timed' | 'manual') => { recMode.value = m; try { localStorage.setItem('pa.recMode', m); } catch { /* session only */ } };
 const toggleRecord = () => (rec.value ? stopRecording() : startRecording());
 
 /** Record, then turn the output on: the recording holds the start-up from its first sample. */
@@ -200,8 +201,8 @@ export function registerCoreCommands() {
 
     /* Capture */
     C(0, { id: 'cap.record', label: 'Record or stop', enabled: () => !!rec.value || hasLink(), disabledTitle: noLink, run: toggleRecord, hidden: true }),
-    C(1, { id: 'cap.timed', label: 'Timed', checked: () => recMode.value === 'timed', enabled: () => !rec.value, disabledTitle: () => 'Recording.', run: () => (recMode.value = 'timed') }, 'Record mode'),
-    C(1, { id: 'cap.manual', label: 'Until stopped', checked: () => recMode.value === 'manual', enabled: () => !rec.value, disabledTitle: () => 'Recording.', run: () => (recMode.value = 'manual') }),
+    C(1, { id: 'cap.timed', label: 'Timed', checked: () => recMode.value === 'timed', enabled: () => !rec.value, disabledTitle: () => 'Recording.', run: () => pickMode('timed') }, 'Record mode'),
+    C(1, { id: 'cap.manual', label: 'Until stopped', checked: () => recMode.value === 'manual', enabled: () => !rec.value, disabledTitle: () => 'Recording.', run: () => pickMode('manual') }),
     C(1, { id: 'cap.every', label: 'Every sample', checked: () => recRate.value === 0, enabled: () => !rec.value, disabledTitle: () => 'Recording.', run: () => setRecRate(0) }, 'Record rate'),
     C(1, { id: 'cap.means10k', label: '10 k means', checked: () => recRate.value === 10000, enabled: () => !rec.value, disabledTitle: () => 'Recording.', run: () => setRecRate(10000) }),
     C(1, { id: 'cap.means1k', label: '1 k means', checked: () => recRate.value === 1000, enabled: () => !rec.value, disabledTitle: () => 'Recording.', run: () => setRecRate(1000) }),

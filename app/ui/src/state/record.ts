@@ -8,7 +8,7 @@ import { cutOwn } from './ownspan.ts';
 import { cutRelays } from './relays.ts';
 import { effect, signal } from '@preact/signals';
 import { isDesktop } from '@/link/desktop';
-import { headerBytes, HEAD_ROOM } from './headbytes';
+import { headerBytes, headerFit, HEAD_ROOM } from './headbytes';
 import { MAGIC, newCapture, captureFromRows, readHead, addTab, Capture, type CapHeader } from './capture';
 import { encodeRows, rowsHead, ROW_FILE, REC_RATES } from './rowfile';
 import { loadEngine } from '@/engine/wasm';
@@ -123,7 +123,17 @@ let fromPowerOn = false;
 /** `manual`: until stopped, whatever the record mode (a sequence records its steps this way). `powerOn`: the output comes
  *  on while it runs, and its time counts from there. */
 export async function startRecording(manual = false, powerOn = false) {
-  if (rec.value || !link.value) return;
+  if (rec.value || !link.value || opening) return;
+  opening = open(manual, powerOn);
+  try { await opened(); } finally { opening = null; }
+}
+/** The stamp counts whole seconds: a second recording in one gets a number, it would be written over the first. */
+const names = new Set<string>();
+function freshName(s: string) { let n = s; for (let k = 2; names.has(n); k++) n = `${s}-${k}`; names.add(n); return n; }
+/** The start while its file is being opened: another start waits for nothing, a stop waits for it. */
+let opening: Promise<void> | null = null;
+const opened = async () => { await opening; };
+async function open(manual: boolean, powerOn: boolean) {
   if (faultList.value.length) { showToast(trips.value.length ? 'Recording refused: clear the fault first.' : faultWhy(), 5000, { kind: 'error' }); return; }
   recError.value = null; size = 0; sizeAt = 0; parts = 1; offset = NaN; placed = false; fromPowerOn = powerOn;
   const header = liveHeader();
@@ -133,8 +143,8 @@ export async function startRecording(manual = false, powerOn = false) {
   partBytes = rate ? Math.min(PART_BYTES, 3600 * rate * ROW_FILE) : PART_BYTES;
   recAt = Date.now();
   const head = headerBytes(header);
-  const name = `capture-${stamp()}`;
-  const desktop = isDesktop() && link.value.kind === 'desktop';
+  const name = freshName(`capture-${stamp()}`);
+  const desktop = isDesktop() && link.value?.kind === 'desktop';
   try {
     const expect = recMode.value === 'timed' && !manual ? Math.min(recLength.value, recMax(rate)) * 2_430_000 : 60 * 2_430_000;
     if (rate) {
@@ -152,7 +162,7 @@ export async function startRecording(manual = false, powerOn = false) {
         await chain;
         // the file is closed whatever happens to the header
         let b: number[] | null = null;
-        try { b = Array.from(headerBytes(h, HEAD_ROOM)); } catch (e) { recError.value = `Recording saved without its marks: ${(e as Error).message}`; }
+        try { b = Array.from(fit(h, HEAD_ROOM)); } catch (e) { recError.value = `Recording saved without its marks: ${(e as Error).message}`; }
         return tauri<string>('record_stop', { header: b });
       } };
       rec.value = { ...rec.value, where };
@@ -169,6 +179,7 @@ export async function startRecording(manual = false, powerOn = false) {
 }
 
 export async function stopRecording() {
+  await opened();
   clearTimeout(stopTimer);
   const s = sink, c = cap;
   if (s && c?.out) { c.end(); rowsOut(); } // the last rows go out before the file is closed
@@ -232,6 +243,8 @@ async function streamWriter(dir: FileSystemDirectoryHandle, file: string, fail: 
   };
 }
 
+/** The header as it is at the end. What it cannot hold is said, the samples are saved all the same. */
+function fit(h: CapHeader, room = 0) { const { b, cut } = headerFit(h, room); if (cut) recError.value = 'Recording saved without its marks.'; return b; }
 const parts_ = (n: number) => { parts = n; };
 async function browserSink(name: string, head: Uint8Array<ArrayBuffer>): Promise<Sink> {
   // Straight to the browser's own disk space, so Record starts at once and a long recording needs no memory. Saved to
@@ -250,7 +263,7 @@ async function browserSink(name: string, head: Uint8Array<ArrayBuffer>): Promise
     return {
       write: b => w.write(b),
       async close(h) {
-        const r = await w.close(), full = new Blob([headerBytes(h), r.file.slice(head.length)], { type: 'application/octet-stream' }); lastSource = full; lastFile = file;
+        const r = await w.close(), full = new Blob([fit(h), r.file.slice(head.length)], { type: 'application/octet-stream' }); lastSource = full; lastFile = file;
         const a = document.createElement('a'); a.href = URL.createObjectURL(full); a.download = file; a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 600_000);
         if (r.error) throw r.error;
@@ -266,7 +279,7 @@ async function browserSink(name: string, head: Uint8Array<ArrayBuffer>): Promise
   const save = (last: boolean) => {
     const many = n > 0 || !last;
     n++;
-    const h = headerBytes(many ? { ...base, part: n } : base);
+    const h = fit(many ? { ...base, part: n } : base);
     const file = many ? `${name}-p${String(n).padStart(2, '0')}.pacap` : `${name}.pacap`;
     const a = document.createElement('a');
     const blob = new Blob([h as Uint8Array<ArrayBuffer>, ...parts], { type: 'application/octet-stream' });

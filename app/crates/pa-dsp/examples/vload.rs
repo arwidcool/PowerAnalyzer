@@ -1,5 +1,5 @@
 //! A load that comes on inside a step of the set voltage, put into a record as the unit would read it: through the capacitor, the shunt and the loop,
-//! into the current and into OUT+. What comes out of the normal view is with it less without it. vload <records,..> <uA> <ms long> <ms behind the mark> [how: 1 normal, 2 load alone]
+//! into the current and into OUT+. What comes out of the normal view is with it less without it. vload <record.bin,..> <uA> <ms long> <ms behind the mark> [how: 1 normal, 2 load alone]
 #[path = "vsteps.rs"] #[allow(dead_code)] mod vs;
 use pa_dsp::{Pairer, Point};
 use pa_proto::{Channel, Decoder, Frame};
@@ -66,7 +66,8 @@ fn main() {
     };
     let add = [sim(0), sim(1)];
     for n in a[1].split(',') {
-        let d = std::fs::read(format!("D:/pio-build/raw/{n}.bin")).unwrap();
+        let name = n.rsplit(['/', '\\']).next().unwrap();
+        let d = std::fs::read(n).unwrap();
         let (m, t0) = vs::marks(&d);
         let run = |on: bool| -> Vec<Point> {
             let (mut de, mut p, mut o, mut v) = (Decoder::new(), Pairer::default(), vec![], vec![]);
@@ -108,7 +109,7 @@ fn main() {
             let on = (at_ms * 400.0) as usize; let end = on + (ms * 400.0) as usize;
             let e = |a: usize, b: usize| x[i + a..i + b].iter().zip(&y[i + a..i + b]).filter(|(p, q)| p.ok && q.ok && p.range < 2).fold((f64::MAX, f64::MIN, 0.0), |z, (p, q)| { let w = (q.amps - if seen { 0.0 } else { p.amps }) * 1e6; (z.0.min(w), z.1.max(w), z.2 + w * 2.5e-3) });
             let (b, w, h) = (e(on.saturating_sub(400), on), e(on, end), e(end, end + 2000));
-            println!("{} {:.4} {:+.1} mV {}: before {:.0} {:+.0}; on {:.0} {:+.0}; behind {:.0} {:+.0} uA; charge {:.1} of {:.1} nC", &n[..n.len().min(9)], (t - t0) as f64 / 4e5, dv, ["L", "M", "H"][x[i + on].range as usize], b.0, b.1, w.0, w.1, h.0, h.1, b.2 + w.2 + h.2, ua * ms);
+            println!("{} {:.4} {:+.1} mV {}: before {:.0} {:+.0}; on {:.0} {:+.0}; behind {:.0} {:+.0} uA; charge {:.1} of {:.1} nC", &name[..name.len().min(9)], (t - t0) as f64 / 4e5, dv, ["L", "M", "H"][x[i + on].range as usize], b.0, b.1, w.0, w.1, h.0, h.1, b.2 + w.2 + h.2, ua * ms);
         }
     }
 }

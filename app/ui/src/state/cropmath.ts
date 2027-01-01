@@ -45,7 +45,8 @@ export class FrameCutter {
   info: CropInfo = { samples: 0, first: -1, last: -1, multiRun: false, frames: 0 };
   done = false;
   private buf = new Uint8Array(0);
-  private agg = 0; private run: number | null = null; private started = false;
+  private agg = 0; private run: number | null = null; private seq = -1; private started = false;
+  private empty: Uint8Array[] = [];
   private T0: number; private T1: number;
   constructor(T0: number, T1: number) { this.T0 = T0; this.T1 = T1; }
 
@@ -70,13 +71,28 @@ export class FrameCutter {
     for (let i = p + 1; i + 4 <= b.length; i++) if (b[i] === 0x50 && b[i + 1] === 0x41 && b[i + 2] === 0x53 && b[i + 3] === 0x31) return i;
     return Math.max(p + 1, b.length - 3);
   }
+  private was = { n: 0, us: 0, sps: 0 };
+  /** gone_before_idle() in pa-proto lib.rs. */
+  private goneBeforeIdle(gone: number, us: number): number {
+    const { n, sps } = this.was; if (!n || !gone) return 0;
+    const each = n * 1e6 / (sps || 800_000), idle = Math.round((((us - this.was.us) >>> 0) - gone * each) / (100_000 - each));
+    return (gone - Math.min(gone, Math.max(0, idle))) * n;
+  }
   private frame(f: Uint8Array, v: DataView, n: number, co: number, fo: number) {
-    const run = v.getUint32(16, true);
+    const run = v.getUint32(16, true), seq = v.getUint32(12, true), gone = this.seq < 0 || run !== this.run ? 0 : (seq - this.seq - 1) >>> 0;
+    this.seq = seq;
     if (this.run !== run) { if (this.run !== null) { this.info.multiRun = true; } this.run = run; this.agg = 0; }
-    const lost = v.getUint32(28, true);
+    // Frames that never came, without a word of the unit: as long as this one each (pa-proto lib.rs, the same rule).
+    const us = v.getUint32(44, true), sps = v.getUint32(40, true);
+    const lost = v.getUint32(28, true) || (gone < 1 << 20 ? (n ? gone * n : this.goneBeforeIdle(gone, us)) : 0);
+    this.was = { n, us, sps };
     const S = slotOf(v.getUint32(40, true)), NEW = S === 4;
     this.agg += S * (NEW || n ? lost : lost - lost % 2);
-    if (n === 0) return;
+    if (n === 0) {
+      // Its lost samples are time, and a number that is missing counts as a lost frame: kept until the next frame with samples is in the crop too.
+      if (this.started) { const o = f.slice(0, HDR), ov = new DataView(o.buffer); ov.setUint16(6, HDR, true); ov.setUint32(8, HDR, true); ov.setUint32(28, lost, true); this.empty.push(o); }
+      return;
+    }
     const start = this.agg, fl = f.subarray(fo, fo + n), num = v.getUint32(20, true);
     // Slot of each sample.
     const at = new Float64Array(n);
@@ -110,7 +126,7 @@ export class FrameCutter {
     o.set(f.subarray(co + 2 * ks, co + 2 * (ke + 1)), hb);
     o.set(f.subarray(fo + ks, fo + ke + 1), hb + 2 * m);
     if (logic) o.set(logic, hb + 3 * m);
-    this.parts.push(o);
+    this.parts.push(...this.empty, o); this.empty = [];
     const i0 = Math.floor(at[ks] / 10), i1 = Math.floor(at[ke] / 10);
     if (!this.started) { this.started = true; this.info.first = i0; }
     this.info.last = i1; this.info.samples += m; this.info.frames++;

@@ -34,6 +34,13 @@ const notice = signal<string | null>(null);
 const mb = (n: number) => `${(n / 1e6).toFixed(1)} MB`;
 const sentence = (e: unknown) => { const s = String((e as Error)?.message ?? e).trim(); return /[.!?]$/.test(s) ? s : `${s}.`; };
 
+/** An update that was cut off: what is back (pa-update patch.rs, Recovered). */
+const cutText = (r: { rolled_back?: string | null; start_again?: boolean; not_put_back?: { version: string; files: string[] } }) => {
+  const n = r.not_put_back?.files.length ?? 0;
+  return r.not_put_back ? `Update to ${r.not_put_back.version} was cut off. ${n} ${n === 1 ? 'file is' : 'files are'} not back. Start the app again.`
+    : `Update to ${r.rolled_back} was cut off. The old version was put back.${r.start_again ? ' Start the app again.' : ''}`;
+};
+
 /** The update pill on the menu bar (BetterSPICE): shown while there is a notice, click opens the dialog. */
 export function UpdatePill() {
   if (!notice.value || updateOpen.value) return null;
@@ -49,6 +56,7 @@ export function UpdatePanel() {
   const [work, setWork] = useState<Work>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [cut, setCut] = useState<string | null>(null);   // told once by Rust: it stays, whatever is checked after it
   const [restart, setRestart] = useState(false);
   const [rel, setRel] = useState<Release | null>(null);
   const [man, setMan] = useState<Manifest | null>(null);
@@ -74,7 +82,7 @@ export function UpdatePanel() {
         const s = await invoke<Status>('update_status'); if (!alive) return; setSt(s);
         const r = s.recovered;
         if (r?.finished) setMsg(`Updated to ${r.finished.version}.`);
-        else if (r?.rolled_back) setErr(`Update to ${r.rolled_back} was cut off. The old version was put back.`);
+        else if (r?.rolled_back || r?.not_put_back) { setCut(cutText(r)); notice.value = 'Update cut off'; }
         if (s.server) {
           const c = await invoke<Check>('update_check', { quiet: true }); if (!alive) return; setChk(c);
           if (c.update) notice.value = 'Update available';
@@ -242,6 +250,7 @@ export function UpdatePanel() {
             <div class={`update-bar ${work.total > 0 ? '' : 'indet'}`}><i style={`width:${work.total > 0 ? pct : 30}%`}></i></div>
           </>}
           {msg && <p class="lead" style="margin-top:14px;margin-bottom:0">{msg}</p>}
+          {cut && <p class="update-err" style="margin-top:14px;margin-bottom:0">{cut}</p>}
           {err && <p class="update-err" style="margin-top:14px;margin-bottom:0">{err}</p>}
           {!isDesk && <input ref={pick} type="file" multiple style="display:none"
             onChange={e => { const f = [...((e.target as HTMLInputElement).files ?? [])]; (e.target as HTMLInputElement).value = ''; if (f.length) void pushPicked(f); }} />}

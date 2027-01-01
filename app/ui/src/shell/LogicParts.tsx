@@ -1,6 +1,7 @@
 // Small controls of the Logic tab.
 import type { ComponentChildren, RefObject } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { wholeIn } from './format';
 
 export const Row2 = ({ n, children }: { n: string; children?: ComponentChildren }) => <div class="lgrow"><span>{n}</span><div>{children}</div></div>;
 export const Seg = <T extends string | number>({ v, opts, set, dis, label }: { v: T | null; opts: [T, string][]; set: (v: T) => void; dis?: string; label?: string }) => (
@@ -13,7 +14,7 @@ export const Sel = <T extends string | number>({ v, opts, set, label, dis }: { v
 /** A whole number, set with Enter or on leaving the field. `zero`: what 0 is called. */
 export function NumFld({ value, unit, lo, hi, onSet, label, zero, list, dis }: { value: number; unit: string; lo: number; hi: number; onSet: (v: number) => void; label: string; zero?: string; list?: number[]; dis?: string }) {
   const shown = value === 0 && zero ? zero : String(value), [txt, setTxt] = useState<string | null>(null);
-  const read = (t: string) => { const s = t.trim().toLowerCase(); if (zero && s === zero.toLowerCase()) return 0; const m = /^(\d+(?:\.\d+)?)\s*([km]?)/.exec(s); const v = m ? Math.round(+m[1] * (m[2] === 'k' ? 1e3 : m[2] === 'm' ? 1e6 : 1)) : NaN; return v >= lo && v <= hi ? v : NaN; };
+  const read = (t: string) => { const s = t.trim().toLowerCase(); if (zero && s === zero.toLowerCase()) return 0; const v = wholeIn(s, unit); return v >= lo && v <= hi ? v : NaN; };
   const bad = txt !== null && isNaN(read(txt)), id = `lg-${label.replace(/\W/g, '')}`;
   const take = () => { if (txt === null) return; const v = read(txt); if (!isNaN(v)) { if (v !== value) onSet(v); setTxt(null); } };
   return (

@@ -26,6 +26,8 @@ export const KINDS: { id: CheckKind; label: string; unit: 'A' | 'C' | 'V'; max: 
   { id: 'charge', label: 'Total charge', unit: 'C', max: true },
   { id: 'vmin', label: 'Lowest voltage', unit: 'V', max: false },
 ];
+/** What was kept, by any version, or is in a project: only checks this one can judge. */
+export const readChecks = (v: unknown): Check[] => (Array.isArray(v) ? v.filter(c => c && typeof c.id === 'number' && typeof c.limit === 'number' && isFinite(c.limit) && KINDS.some(k => k.id === c.kind)) : []);
 export const kindOf = (k: CheckKind) => KINDS.find(x => x.id === k)!;
 export const checkName = (c: Check) => (c.kind === 'pulse' ? `Charge per ${c.pulse ? `${c.pulse.toLowerCase()} ` : ''}pulse` : kindOf(c.kind).label);
 

@@ -138,8 +138,10 @@ mod tests {
         assert!(sent.starts_with(b"PUT /api/file/INTRO.PAV HTTP/1.1") && sent.ends_with(b"clip"));
         let (h, _t) = fake(http("200 OK", ok.as_bytes()), 4);
         assert!(put_clip(&h, "INTRO.PAV", b"clop").unwrap_err().contains("something else"));
-        let (h, _t) = fake(http("409 Conflict", b"{\"ok\":false,\"error\":\"x\"}"), 4);
+        let (h, _t) = fake(http("409 Conflict", b"{\"ok\":false,\"error\":\"another client drives the unit\"}"), 4);
         assert!(put_clip(&h, "INTRO.PAV", b"clip").unwrap_err().contains("Another page"));
+        let (h, _t) = fake(http("409 Conflict", b"{\"ok\":false,\"error\":\"another PC is updating\"}"), 4);
+        assert_eq!(put_firmware(&h, b"file").unwrap_err(), "Firmware file: another PC is updating.");
         assert!(put_clip("127.0.0.1:1", "FONTS.BIN", b"x").unwrap_err().starts_with("Clips only"));
     }
 }
