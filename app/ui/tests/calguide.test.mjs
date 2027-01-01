@@ -110,6 +110,12 @@ test('wrong values are refused with the reason and change nothing', async () => 
   assert.equal(await g.give(w + 0.03, 1e-7), false); assert.match(g.said.value, /once more/); assert.equal(await g.give(w + 0.03, 1e-7), true, 'the same once more');
   await g.stop(); link.close();
 });
+test('the button and a look at the unit at the same moment send one NEXT', async () => {
+  const { link, sent, c } = rig('', { steps: ['VOLT'] });
+  const g = new Guide(async l => { await wait(8); if (!l.includes('?')) sent.push(l.replace('CAL:GUID:', '')); return link.scpi(l); }, 0.001);
+  await g.begin(c, null); const a = g.tick(), b = g.wired(), d = g.tick(); await Promise.all([a, b, d]); await wait(60);
+  assert.equal(sent.filter(l => l === 'NEXT').length, 1); assert.equal(g.said.value, null); await until(() => g.stat.value.state === 'READ', 'READ'); await g.stop(); link.close();
+});
 test('a meter that opens its amps path: amps only from then on', async () => {
   const { g, c, link, sent } = rig('&calfault=OPEN', { way: 'meter', steps: ['MID'] }); await g.begin(c, meterOn(wire(undefined, demoDial), pickSet(FIRST, 'scpi'), quick));
   while (g.phase.value === 'run') { if (g.held.value) throw new Error(g.held.value); if (g.stat.value?.state === 'WIRE') await g.wired(); await wait(5); }

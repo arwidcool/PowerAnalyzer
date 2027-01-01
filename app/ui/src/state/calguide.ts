@@ -203,7 +203,8 @@ export class Guide {
     void this.loop(++this.run);
   }
   private async loop(run: number) {
-    while (this.alive && run === this.run) { await this.tick(); await pause(this.tickS); }
+    // A refused line is said and the run goes on looking: it never stands still without a word.
+    while (this.alive && run === this.run) { try { await this.tick(); } catch (e) { this.said.value = refusedText(reason(e)); } await pause(this.tickS); }
   }
   private clear() { this.said.value = null; this.trouble.value = null; this.held.value = null; this.still.value = null; this.doubts.value = null; this.reading.value = null; this.measuring = ''; this.opened = false; }
   /** Begins the part that stands at `at`, or ends with the result. */
@@ -251,8 +252,12 @@ export class Guide {
   /** The user says the wires are as shown. */
   async wired() {
     const s = this.stat.value, j = this.job(); if (s?.state !== 'WIRE' || !j) return;
+    // One NEXT only: a look at the unit that runs now would send a second one, which is refused.
+    while (this.busy) await pause(0.01);
+    if (this.stat.value?.state !== 'WIRE') return;
+    this.busy = true;
     this.wires.value = wiresFor(this.choice, j, s.note); this.trouble.value = null; this.said.value = null;
-    try { await this.send('NEXT'); } catch (e) { this.said.value = refusedText(reason(e)); }
+    try { await this.send('NEXT'); } catch (e) { this.said.value = refusedText(reason(e)); } finally { this.busy = false; }
     await this.tick();
   }
   private key(j: Job, s: Stat) { return `${this.at.value}:${j.part}:${s.state}:${s.point}`; }
