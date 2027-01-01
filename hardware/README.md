@@ -49,7 +49,7 @@ The part counts do not include the display, key mat, cables or case.
 
 ## Fit these values on a V1.0 board
 
-Build the main board from the V1.0 order files with these values.
+Build the main board from the V1.0 order files with these values. Change them in the order files before you order, and only the added parts are left to solder by hand.
 
 | Where | Fit | What it does |
 |---|---|---|
@@ -62,7 +62,7 @@ Build the main board from the V1.0 order files with these values.
 | Voltage amplifier minus input to C39 pad 2 | Add 47 pF | Low noise in the Low range |
 | Voltage amplifier minus input to `GND` | Add 3 kΩ and 47 nF in series | Low noise in the Low range |
 | From `CC_OUT` to `COS_ADJ` | Add a BAT54, anode at `CC_OUT`, and 100 Ω in series | Current limit with the noise parts fitted |
-| Q13 | Leave out | The current limit holds the current you set |
+| Q13 | Leave out, or take off | The current limit holds the current you set |
 | Q19 | AO3400A instead of 2N7002 | Drives the range switches |
 | R107 | 220 Ω instead of 220 kΩ | The Low range settles fast |
 | R108 | 4.7 kΩ instead of 470 kΩ | The Low range settles fast |
@@ -72,7 +72,7 @@ Build the main board from the V1.0 order files with these values.
 
 The voltage amplifier minus input is the end of R55 that is not on C39.
 
-With R107 and R108 fitted, tell the unit once: send the SCPI command `CURR:RANG:PART NEW`. The unit keeps the setting, also after a factory reset.
+Tell the unit once that the new R107 and R108 are fitted: send the SCPI command `CURR:RANG:PART NEW`. The unit keeps the setting, also after a factory reset.
 
 ## Cases
 
@@ -101,14 +101,13 @@ Main board and front panel in a tall black case with no screws on the front.
 
 **Mains voltage is dangerous.** Only a person qualified for mains wiring does this part. Unplug the unit before you open the case. The module keeps a charge after unplugging.
 
-| Fastener or cable | Where |
+Screws and inserts are listed with the [print files](case-full/README.md).
+
+| Cable | Where |
 |---|---|
-| M3 × 4 heat-set inserts, 4.2 mm outside | In the printed parts |
-| M3 × 6 screws | The frames, and the top U from the sides |
-| M2 × 4 screws in M2 inserts, 3.2 mm outside | Front panel board, four places |
-| 7 pin flat cable, 1.0 mm pitch, 150 mm | Link between the boards |
-| 20 way flat cable, 0.5 mm pitch, 120 mm, contacts on opposite sides | Display |
-| Two leads with 4.8 mm tabs | POWER switching |
+| 7 wires, 1.0 mm pitch plugs, pin 1 to pin 1, 150 mm | CN5 on the main board to CN1 on the front panel |
+| 20 way flat cable, 0.5 mm pitch, 120 mm, contacts on opposite sides | FPC1 on the main board to FPC2 on the front panel |
+| Two leads with 4.8 mm receptacles | [POWER switching](BUILD-GUIDE.md#3-link-the-power-tabs) |
 
 The keys are two silicone mats, cast in printed moulds, with a conductive contact under each key. [How to cast them](keypad-moulds/CASTING-GUIDE.md). Print the case in PETG or similar with walls of 2 mm or more.
 
@@ -117,13 +116,17 @@ The keys are two silicone mats, cast in printed moulds, with a conductive contac
 Assembly order:
 
 1. Press the heat-set inserts into the printed parts.
-2. Put the main board on the four standoffs of the bottom frame.
-3. Fit the AC to DC module on its four posts and the inlet in the back cover.
-4. Lay the key mat and then the front panel board into the front frame from behind. Fix the board with the M2 screws.
-5. Fit the left and right rails.
-6. Join the front frame and the back cover to the bottom frame from below.
-7. Connect the cables.
-8. Put the top U on last and fix it from the sides.
+2. Screw the main board to the four standoffs of the bottom frame.
+3. Lay the key mats and then the front panel board into the front frame from behind. Fix the board with the M2 screws.
+4. Fit the left and right rails behind the front frame.
+5. Join the front frame to the bottom frame.
+6. Connect the cables and press the knob on.
+7. Connect a USB-C charger, press POWER and try every key. Take the charger away.
+8. Fit the AC to DC module, the inlet and the back cover.
+9. Put the top U on last and fix it from the sides and the back.
+10. Fit the feet.
+
+The hardware manual shows each step under [Put the case together](../docs/manuals/PowerAnalyzer-Hardware-Manual.pdf).
 
 ### Standalone
 
