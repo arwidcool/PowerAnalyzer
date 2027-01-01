@@ -217,14 +217,16 @@ PA_COLD bool sameSite(const Req &r, const char *host) { return !r.origin || (r.s
 
 PA_COLD bool queryOnly(const char *s, uint16_t n)
 {
-    bool     quote = false, head = true, any = false, q = false;
+    char     quote = '\0';
+    bool     head = true, any = false, q = false;
     uint16_t hn    = 0;
     for (uint16_t i = 0; i <= n; i++) {
         const char c = i < n ? s[i] : ';';
-        if (quote) {
-            quote = c != '"' && c != '\'';
+        if (quote != '\0' && i != n && c != '\n') {   /* as in net/Scpi: the same sign ends it, or the line */
+            quote = c != quote ? quote : '\0';
             continue;
         }
+        quote = '\0';
         if (c == ';' || c == '\n' || c == '\r') {   /* the end of one command */
             if (hn != 0u && !q) {
                 return false;
@@ -235,7 +237,7 @@ PA_COLD bool queryOnly(const char *s, uint16_t n)
             continue;
         }
         if (c == '"' || c == '\'') {
-            quote = true;
+            quote = c;
         }
         if (head) {
             if (c == ' ' || c == '\t') {
