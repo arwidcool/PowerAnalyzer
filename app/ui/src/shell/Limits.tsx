@@ -47,6 +47,7 @@ function MaxFld({ k, unit, scale, digits }: { k: LimitKind; unit: string; scale:
   useEffect(() => { if (!edit) { setTxt(shown); setBad(false); } }, [shown, edit]);
   useEffect(() => { if (focusReq.value === k) { ref.current?.focus(); ref.current?.select(); focusReq.value = null; } }, [focusReq.value]);
   const keep = () => {
+    if (txt === shown) { setBad(false); return true; }   // the field shows fewer digits than the limit has
     if (txt.trim() === '') { setBad(false); editProfile(k === 'V' ? { maxV: null } : { maxA: null }); return true; }
     const v = numIn(txt, unit) / scale;
     if (!isFinite(v) || v <= 0) { setBad(true); return false; }
