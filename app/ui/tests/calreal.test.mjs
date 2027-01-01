@@ -11,8 +11,8 @@ import { readCal, writeCal } from '../src/state/calfile.ts';
 
 after(() => { setTimeout(() => process.exit(), 50); });
 const exe = process.env.PA_CALUNIT, sleep = ms => new Promise(r => setTimeout(r, ms)), REAL = { 10000: 10050, 100: 99.6, 10: 10.02 };
-// What is really there is not quite what is printed on it. ZERO is not in the model.
-const steps = ['VOLT', 'LOW', 'MID', 'HIGH', 'LIM'];
+// What is really there is not quite what is printed on it.
+const steps = FIRST_CHOICE.steps;
 for (const [name, way, load] of [['typed, resistors', 'type', 'res'], ['connected meter, resistors', 'meter', 'res'], ['typed, electronic load', 'type', 'eload']]) test(name, { skip: !exe, timeout: 120000 }, async () => {
   const p = spawn(exe, [], { windowsHide: true }), q = []; createInterface({ input: p.stdout }).on('line', l => q.shift()?.(l));
   let chain = Promise.resolve(), ms = 0; const say = l => (chain = chain.then(() => new Promise(r => { q.push(r); p.stdin.write(l + '\n'); })));
