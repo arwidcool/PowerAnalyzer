@@ -7,8 +7,8 @@ the same few RAM functions again and again (millis, memcpy, the divide). Here su
 goes on to the function: one per function in the whole image, with one jump more on the way. Only calls in .text.cold and
 .text.unlikely sections change; RAM code is assembled as the compiler wrote it.
 
-2. Cold functions with the register saves as a call (-msave-restore), in files whose other functions must not have it. The
-compiler has that option per file only. So it runs twice, and each PA_COLD function is taken from the second run. Both runs
+2. Cold functions with the register saves as a call (-msave-restore) and no register saved round a call by its caller, in files
+whose other functions must not have it. The compiler has these options per file only. So it runs twice, and each PA_COLD function is taken from the second run. Both runs
 decide the same up to the machine code, the strings and the list of functions are compared, and -fno-ipa-ra makes every call
 keep to the standard registers. A file where something differs stays as the first run has it, and says so.
 
@@ -160,7 +160,7 @@ def compile_twice(cmd):
         return r
     out = cmd[cmd.index("-o") + 1]
     first = text = read(out)
-    if "-mno-save-restore" in cmd and functions(text):
+    if functions(text):
         again = out + "2"
         r = subprocess.run([again if a == out else "-msave-restore" if a == "-mno-save-restore" else a for a in cmd] +
                            ["-fno-jump-tables", "-fno-caller-saves"], stderr=subprocess.DEVNULL, **HIDE).returncode

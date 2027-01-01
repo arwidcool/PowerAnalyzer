@@ -19,20 +19,19 @@ struct Now {
     St       st;
     Part     part;
     Note     note;
-    uint8_t  k, n, out;    /* point from 1, points, left out */
-    uint32_t setMv, ask;
-    int32_t  uv, i;
     bool     ua;           /* ask and i are uA, not nA */
-    uint16_t left, still;  /* s */
+    int32_t  k, n, out;    /* point from 1, points, left out */
+    int32_t  setMv, ask, uv, i;
+    int32_t  left, still;  /* s */
+    int32_t  unsaved;
 };
 struct Point {
-    uint8_t  st;
-    uint32_t setMv, ask;
-    int32_t  m, mUv, was, is;
     bool     ua;           /* they are uA, not nA; volts: uV */
+    int32_t  st, setMv, ask, m, mUv, was, is;
 };
 
 bool        busy();
+bool        volts();         /* the main value is volts */
 void        touch();         /* the PC is there */
 /* nullptr = done, else why not */
 const char *start(Part p, Set s, uint32_t milliOhm, uint32_t mW);

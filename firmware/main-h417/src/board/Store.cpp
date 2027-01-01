@@ -91,7 +91,7 @@ PA_COLD void end(Store::Result res)
 
 namespace Store {
 
-uint32_t crc32(const uint8_t *p, uint32_t n) { return ~crcUpdate(0xFFFFFFFFu, p, n); }
+uint32_t crc32(const uint8_t *p, uint32_t n, uint32_t before) { return ~crcUpdate(~before, p, n); }
 
 PA_COLD static bool begin(Rec &r, DoneFn done, Phase ph)
 {

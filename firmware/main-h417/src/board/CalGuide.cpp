@@ -152,6 +152,16 @@ PA_COLD void wire(Note n)
     to(St::Wire, n);
 }
 
+/* The user's settings, for the end */
+PA_COLD void open()
+{
+    s_mv    = OutputSeq::mv();
+    s_ua    = OutputSeq::ua();
+    s_sense = Sense::on();
+    s_lim   = LimitMode::get();
+    s_open  = true;
+}
+
 /* The end of it all */
 PA_COLD void end(Note n)
 {
@@ -577,6 +587,7 @@ void CalGuide::task()
 
 PA_COLD void CalGuide::touch() { s_cmdMs = millis(); }
 
+PA_COLD bool CalGuide::volts() { return s_part < Low; }
 bool CalGuide::busy() { return s_open || s_block != 0u; }
 
 PA_COLD const char *CalGuide::start(Part p, Set s, uint32_t milliOhm, uint32_t mW)
@@ -594,11 +605,7 @@ PA_COLD const char *CalGuide::start(Part p, Set s, uint32_t milliOhm, uint32_t m
         return "use a resistor";
     }
     if (!s_open) {
-        s_mv     = OutputSeq::mv();
-        s_ua     = OutputSeq::ua();
-        s_sense  = Sense::on();
-        s_lim    = LimitMode::get();
-        s_open   = true;
+        open();
         s_limGot = 0u;
         s_c      = {};
         memset(s_g, 0, sizeof(s_g));
@@ -617,23 +624,15 @@ PA_COLD const char *CalGuide::start(Part p, Set s, uint32_t milliOhm, uint32_t m
     s_based = p != Low || (s == Set::Check && s_own[1].mv != 0);
     s_digit = 0;
     s_ties  = 0u;
-    Room &r = rm();
-    if (p != Zero) {
-        memset(&r, 0, sizeof(r));
-    }
-    bool any = p == Zero;
-    if (p == Volt || p == Fine) {
-        s_n = p == Fine ? kFine : s == Set::Few ? 10u : s == Set::Many ? kMost : 5u;
-        for (uint8_t k = 0u; k < s_n; k++) {
-            const bool over = setMv(k) > topMv();
-            any             = any || !over;
-            if (p == Volt) {
-                r.st[k] = over ? kOverVolt : kTodo;
-            }
-        }
-        any = any && (p == Fine || setMv(2u) <= topMv());
-    } else if (p != Zero) {
+    bool any = true;
+    if (p >= Low) {
         any = plan();
+    } else if (p != Zero) {   /* the third point at least */
+        s_n = p == Fine ? kFine : s == Set::Few ? 10u : s == Set::Many ? kMost : 5u;
+        any = setMv(2u) <= topMv();
+        for (uint8_t k = 0u; k < kMost; k++) {
+            rm().st[k] = p == Volt && k < s_n && setMv(k) > topMv() ? kOverVolt : kTodo;
+        }
     }
     if (!any) {
         off();
@@ -825,11 +824,7 @@ PA_COLD const char *CalGuide::save(uint32_t date)
         return "nothing to save";
     }
     if (!s_open) {   /* a calibration read back from the PC */
-        s_mv    = OutputSeq::mv();
-        s_ua    = OutputSeq::ua();
-        s_sense = Sense::on();
-        s_lim   = LimitMode::get();
-        s_open  = true;
+        open();
     }
     const char *no = Cal::guideSave(date);
     if (no == nullptr) {
@@ -849,21 +844,15 @@ PA_COLD const char *CalGuide::dataIn(uint16_t n, const char *hex)
     }
     s_block     = n;
     uint32_t at = (n - 1u) * CFG_CGUIDE_BLOCK;
-    for (; *hex != '\0'; at++) {
-        uint8_t v = 0u;
-        for (uint8_t i = 0u; i < 2u; i++) {
-            const char c = *hex != '\0' ? *hex++ : '?';
-            const int  d = c >= '0' && c <= '9' ? c - '0' : c >= 'A' && c <= 'F' ? c - 'A' + 10 : c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1;
-            if (d < 0) {
-                s_reload = true;
-                s_block  = 0u;
-                return "damaged";
-            }
-            v = (uint8_t)(v << 4 | d);
+    static PA_COLD_DATA const char kHex[] = "0123456789ABCDEF";
+    for (; *hex != '\0'; at++, hex += 2) {
+        const char    *h = strchr(kHex, hex[0]), *l = strchr(kHex, hex[1]);
+        uint8_t *const b = Cal::image(at);
+        if (h == nullptr || l == nullptr || *l == '\0' || b == nullptr) {
+            abort();
+            return "damaged";
         }
-        if (uint8_t *const b = Cal::image(at)) {
-            *b = v;
-        }
+        *b = (uint8_t)((h - kHex) << 4 | (l - kHex));
     }
     return nullptr;
 }
@@ -892,48 +881,52 @@ PA_COLD void CalGuide::abort()
 
 PA_COLD void CalGuide::now(Now &n)
 {
-    const bool on = g_see;
-    n = {s_st, s_part, s_note, 0u, s_n, 0u, 0u, 0u, on ? liveUv() : 0, on ? live() : 0, inUa(), 0u, 0u};
+    const bool on = g_see, pts = on && s_ph != Ph::Base && s_ph != Ph::Test;
+    n = {s_st, s_part, s_note, inUa(), 0, s_n, 0, 0, 0, on ? liveUv() : 0, on ? live() : 0, 0, 0, Cal::unsaved()};
     const Room &r = rm();
-    if (s_part != Zero && s_part != Fine && s_st != St::Idle) {
-        for (uint8_t k = 0u; k < s_n; k++) {
-            n.out = (uint8_t)(n.out + (r.st[k] >= kOverVolt ? 1u : 0u));
-        }
+    for (uint8_t k = 0u; k < s_n && k < kMost && s_st != St::Idle && s_part != Zero; k++) {
+        n.out += r.st[k] >= kOverVolt;
     }
-    const uint32_t t = msSince(s_ms);
-    uint32_t       ms = 0u;
+    uint32_t ms = 0u;
     if (on) {
-        const bool pts = s_ph == Ph::Points || s_ph == Ph::Tie;
-        n.k     = pts ? (uint8_t)(s_k + 1u) : 0u;
-        n.setMv = s_ph == Ph::Test ? CFG_CGUIDE_TEST_MV : setMv(s_k);
-        n.ask   = pts && s_part > Zero ? r.plan[s_k].ask : 0u;
-        ms      = s_st == St::Move || s_st == St::Run ? (s_waitMs + 1000u > t ? s_waitMs + 1000u - t : 1000u) : 0u;
-        ms += s_part == Fine ? (uint32_t)(s_n - s_k) * (CFG_CGUIDE_FINE_MS + 2200u) : 0u;
-        const uint32_t age = msSince(s_m.ms);
-        n.still = s_st == St::Read || s_st == St::Test ? (uint16_t)((age + (s_prev.ok ? 5000u : 0u)) / 1000u) : 0u;
-    } else if (s_part == Zero && s_st == St::Run) {
+        n.setMv = (int32_t)OutputSeq::mv();
+        if (pts) {
+            n.k   = s_k + 1;
+            n.ask = s_part > Zero ? (int32_t)r.plan[s_k].ask : 0;
+        }
+        if (s_st == St::Read || s_st == St::Test) {
+            n.still = (int32_t)((msSince(s_m.ms) + (s_prev.ok ? 5000u : 0u)) / 1000u);
+        } else {
+            const uint32_t t = msSince(s_ms), all = s_waitMs + 2000u;
+            ms = (all > t ? all - t : 1000u) + (s_part == Fine ? (uint32_t)(s_n - s_k) * (CFG_CGUIDE_FINE_MS + 2200u) : 0u);
+        }
+    } else if (s_st == St::Run) {
         CurCal::Now c;
         CurCal::now(c);
         ms = c.leftS * 1000u;
     }
-    n.left = (uint16_t)((ms + 999u) / 1000u);
+    n.left = (int32_t)(ms / 1000u);
 }
 
 PA_COLD bool CalGuide::point(uint8_t n, Point &q)
 {
-    if (n == 0u || n > s_n || s_part == Fine || s_part == Zero) {
+    const uint8_t k = (uint8_t)(n - 1u);
+    if (k >= s_n || s_part == Fine || s_part == Zero) {
         return false;
     }
-    const uint8_t k = (uint8_t)(n - 1u);
-    const Room   &r = rm();
-    const Pt     &p = r.p[k];
-    q = {r.st[k], setMv(k), s_part == Volt ? 0u : r.plan[k].ask, p.m, s_part == Volt ? 0 : p.f, p.u, 0, inUa()};
-    if (q.st != kTaken || s_part == Lim) {
-        return true;
+    const Room &r     = rm();
+    const Pt   &p     = r.p[k];
+    const bool  volts = s_part == Volt;
+    q = {inUa(), r.st[k], (int32_t)setMv(k), volts ? 0 : (int32_t)r.plan[k].ask, 0, 0, 0, 0};
+    if (q.st == kTaken) {
+        q.m   = p.m;
+        q.was = p.u;
+        if (s_part != Lim) {
+            const int32_t c = volts ? CalMath::corrAt(s_c, p.u) : part(p.u, s_g[rng()], 1 << 24);
+            q.mUv = volts ? 0 : p.f;
+            q.is  = s_set == Set::Check ? p.u : s_st == St::Idle ? p.u + c : 0;
+            q.was -= s_set == Set::Check ? c : 0;
+        }
     }
-    const bool    check = s_set == Set::Check, in = s_st == St::Idle;
-    const int32_t c = s_part == Volt ? CalMath::corrAt(s_c, p.u) : (int32_t)(((int64_t)p.u * s_g[rng()]) >> 24);
-    q.was = check ? p.u - c : p.u;
-    q.is  = check ? p.u : in ? p.u + c : 0;
     return true;
 }

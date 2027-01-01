@@ -32,16 +32,21 @@ PA_COLD void word(Out &o, uint8_t k, const char *list)
     choiceName(o.b, k, list);
     more(o.s, o.from, o.b);
 }
-PA_COLD void num(Out &o, int64_t v, uint8_t digits)   /* digits: behind the point of |v| < 2^32 */
+PA_COLD void num(Out &o, int32_t v, uint8_t digits)
 {
-    const bool     neg = v < 0;
-    const uint64_t m   = (uint64_t)(neg ? -v : v);
     if (digits == 0u) {
-        Fmt::format(o.b, sizeof(o.b), "%lu", (unsigned long)m);
+        Fmt::format(o.b, sizeof(o.b), "%ld", (long)v);
     } else {
-        dec(o.b, sizeof(o.b), neg, m > 0xFFFFFFFFu ? 0xFFFFFFFFu : (uint32_t)m, digits);
+        dec(o.b, sizeof(o.b), v < 0, (uint32_t)(v < 0 ? -v : v), digits);
     }
     more(o.s, o.from, o.b);
+}
+/* digits: behind the point of each, 'A' of a current */
+PA_COLD void row(Out &o, const int32_t *v, const char *digits, bool ua)
+{
+    for (; *digits != '\0'; digits++) {
+        num(o, *v++, *digits != 'A' ? (uint8_t)(*digits - '0') : ua ? 6u : 9u);
+    }
 }
 
 PA_COLD void state(Out &o)
@@ -50,29 +55,8 @@ PA_COLD void state(Out &o)
     CalGuide::now(n);
     word(o, (uint8_t)n.st, kState_);
     word(o, n.st == CalGuide::St::Idle ? (uint8_t)CalGuide::kParts : (uint8_t)n.part, kPart);
-    num(o, n.k, 0u);
-    num(o, n.n, 0u);
-    num(o, n.out, 0u);
-    num(o, n.setMv, 3u);
-    num(o, n.ask, n.ua ? 6u : 9u);
-    num(o, n.uv, 6u);
-    num(o, n.i, n.ua ? 6u : 9u);
-    num(o, n.left, 0u);
-    num(o, n.still, 0u);
-    num(o, Cal::unsaved() ? 1 : 0, 0u);
+    row(o, &n.k, "0003A6A000", n.ua);
     word(o, (uint8_t)n.note, kNote);
-}
-
-PA_COLD void point(Out &o, const CalGuide::Point &p)
-{
-    const uint8_t d = p.ask == 0u || p.ua ? 6u : 9u;
-    num(o, p.st, 0u);
-    num(o, p.setMv, 3u);
-    num(o, p.ask, d);
-    num(o, p.m, d);
-    num(o, p.mUv, 6u);
-    num(o, p.was, d);
-    num(o, p.is, d);
 }
 
 PA_COLD char *uid(char *b, size_t n)
@@ -80,6 +64,12 @@ PA_COLD char *uid(char *b, size_t n)
     uint32_t u[3];
     Hal::uid(u);
     Fmt::format(b, n, "%08lX%08lX", (unsigned long)u[1], (unsigned long)u[0]);
+    return b;
+}
+
+PA_COLD char *crcText(char *b)
+{
+    Fmt::format(b, 9u, "%08lX", (unsigned long)Cal::imageCrc());
     return b;
 }
 
@@ -118,12 +108,6 @@ PA_COLD int16_t dataOut(Out &o, uint32_t n)
     *d = '"';
     o.s.outN++;
     return 0;
-}
-
-PA_COLD char *crcText(char *b)
-{
-    Fmt::format(b, 9u, "%08lX", (unsigned long)Cal::imageCrc());
-    return b;
 }
 
 /* A signed value in millionths (V) or billionths (A). digit: one of its last digit */
@@ -173,13 +157,11 @@ PA_COLD int16_t run(Session &s, uint8_t what, bool q, char *p)
         if (part >= CalGuide::kParts || set > 2u) {
             return -224;
         }
-        int16_t e = *c != '\0' ? number(c, 'O', r, 3) : (int16_t)0;
-        e         = e != 0 || *d == '\0' ? e : number(d, 'W', w, 3);
-        if (e != 0 || ((*c != '\0') != (*d != '\0'))) {
-            return e != 0 ? e : (int16_t)-109;
-        }
-        if (part >= CalGuide::Low && (*c == '\0' || w == 0u || (r != 0u && r < 100u))) {
-            return *c == '\0' ? -109 : -222;
+        if (part >= CalGuide::Low) {
+            const int16_t e = number(c, 'O', r, 3), f = number(d, 'W', w, 3);
+            if (e != 0 || f != 0 || w == 0u || (r != 0u && r < 100u)) {
+                return e != 0 ? e : f != 0 ? f : (int16_t)-222;
+            }
         }
         no = CalGuide::start((CalGuide::Part)part, (CalGuide::Set)set, r, w);
         break;
@@ -187,9 +169,7 @@ PA_COLD int16_t run(Session &s, uint8_t what, bool q, char *p)
     case kNext: no = CalGuide::next(); break;
     case kTake: no = CalGuide::take(); break;
     case kValue: {
-        CalGuide::Now now;
-        CalGuide::now(now);
-        const bool volts = now.part < CalGuide::Low;
+        const bool volts = CalGuide::volts();
         int64_t    m = 0, v = 0;
         int32_t    dm = 0, dv = 0;
         int16_t    e = signedOf(a, volts ? 'V' : 'A', volts ? 6 : 9, m, dm);
@@ -201,7 +181,10 @@ PA_COLD int16_t run(Session &s, uint8_t what, bool q, char *p)
         if (e != 0 && e != -222) {
             return e;
         }
-        no = *c != '\0' ? "one value too many" : CalGuide::value(m, v > INT32_MAX || e != 0 ? INT32_MAX : (int32_t)v, *b != '\0', dm);
+        if (*c != '\0') {
+            return -108;
+        }
+        no = CalGuide::value(m, v > INT32_MAX || e != 0 ? INT32_MAX : (int32_t)v, *b != '\0', dm);
         break;
     }
     case kSkip: no = CalGuide::skip(); break;
@@ -211,7 +194,7 @@ PA_COLD int16_t run(Session &s, uint8_t what, bool q, char *p)
         if (n > 255u || !CalGuide::point((uint8_t)n, t)) {
             return -222;
         }
-        point(o, t);
+        row(o, &t.st, "03AA6AA", t.ua);
         break;
     }
     case kApply: no = CalGuide::apply(); break;
@@ -226,12 +209,9 @@ PA_COLD int16_t run(Session &s, uint8_t what, bool q, char *p)
             no = n < 256u ? CalGuide::dataIn((uint16_t)n, b) : "order";
             break;
         }
-        char u[20];
-        uint32_t all = 0u;
-        if (const int16_t e = number(c, 0, all, 0)) {
-            return e;
-        }
-        no = strcmp(b, uid(u, sizeof(u))) != 0 ? "another unit" : CalGuide::dataEnd(all == bytes(), strcmp(d, crcText(u)) == 0);
+        char u[20], k[12];
+        Fmt::format(k, sizeof(k), "%lu", (unsigned long)bytes());
+        no = strcmp(b, uid(u, sizeof(u))) != 0 ? "another unit" : CalGuide::dataEnd(strcmp(c, k) == 0, strcmp(d, crcText(u)) == 0);
         if (no != nullptr) {
             CalGuide::abort();
         }

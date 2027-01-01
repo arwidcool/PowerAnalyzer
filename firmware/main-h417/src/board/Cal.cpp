@@ -423,7 +423,7 @@ PA_COLD void onSingle(bool ok, void *)
 
 struct Pend {
     Kind    k;
-    uint8_t idx;
+    uint8_t idx, item;
     uint8_t got;       /* bit per point taken */
     int32_t x[2];
     int32_t y[2];
@@ -834,8 +834,7 @@ PA_COLD bool zlLines()
     return false;
 }
 
-int32_t s_gained[3];   /* each range, since the tables were read: taken back with them */
-bool    s_failed, s_unsaved;   /* unsaved: a guided point since the last save or load */
+bool s_failed, s_unsaved;   /* unsaved: a guided point since the last save or load */
 PA_COLD void saveFailed()
 {
     s_failed = true;
@@ -909,7 +908,6 @@ PA_COLD void onSave(Store::Rec &r)
 {
     if (r.res == Store::Ok) {
         s_unsaved = false;
-        memset(s_gained, 0, sizeof(s_gained));
         Debug::printf("  saved #%lu\r\n", (unsigned long)r.seq);
         s_tab = 0u;
         Store::save(s_vrec, onTabSave);
@@ -1583,29 +1581,7 @@ PA_COLD void senseTie(const int32_t (&x)[2], const int32_t (&uv)[2])
     s_unsaved = true;
 }
 
-/* The live parts of a range's zero, RAM */
-PA_COLD static void gainLive(uint8_t r, int32_t dg)
-{
-    const Lin g = {dg, 0};
-    for (int32_t *p : {&s_az[r], &s_zlive[r], &s_lvAz[r], &s_own[r]}) {
-        *p = lin(g, *p);
-    }
-    if (r == Low) {
-        s_zLine   = {lin(g, s_zLine.a), lin(g, s_zLine.b)};
-        s_zLineAz = lin(g, s_zLineAz);
-    } else if (s_zfg != nullptr) {
-        for (uint8_t k = 0u; k < CFG_ZFINE_N; k++) {
-            int16_t &z = s_zfg[(r == High ? CFG_ZFINE_N : 0u) + k];
-            z          = (int16_t)lin(g, z);
-        }
-    }
-    if (r == High) {
-        azHiSeed();
-    }
-    if (s_zlKeep != nullptr) {
-        s_zlKeep[r] = level(r);
-    }
-}
+/* The live part of the zero stays: some uA at most, so nA of it, and the unit zeroes itself again */
 PA_COLD void gain(uint8_t r, int32_t dg)
 {
     const Lin g = {dg, 0};
@@ -1620,21 +1596,9 @@ PA_COLD void gain(uint8_t r, int32_t dg)
         }
     }
     l = {l.dg + dg + (int32_t)(((int64_t)l.dg * dg) >> 24), lin(g, l.o)};
-    gainLive(r, dg);
-    s_gained[r] += dg + (int32_t)(((int64_t)s_gained[r] * dg) >> 24);
     derive();
     s_unsaved = true;
 }
-PA_COLD static void gainBack()
-{
-    for (uint8_t r = 0u; r < 3u; r++) {
-        if (s_gained[r] != 0) {
-            gainLive(r, CalMath::inverse({s_gained[r], 0}).dg);
-            s_gained[r] = 0;
-        }
-    }
-}
-
 PA_COLD void limits(const int32_t (&ua)[5], uint8_t got, bool rest)
 {
     int32_t to = 0, was = 1;   /* of the nearest measured one under it; under the first: of the first */
@@ -1672,14 +1636,11 @@ PA_COLD uint8_t *image(uint32_t at)
 }
 PA_COLD uint32_t imageCrc()
 {
-    uint32_t c = 0xFFFFFFFFu;
-    for (uint32_t at = 0u; const uint8_t *const b = image(at); at++) {
-        c ^= *b;
-        for (uint8_t i = 0u; i < 8u; i++) {
-            c = (c >> 1) ^ (0xEDB88320u & (0u - (c & 1u)));
-        }
+    uint32_t c = 0u;
+    for (uint8_t i = 0u; Store::Rec *const r = imageRec(i); i++) {
+        c = Store::crc32(r->data, r->len, c);
     }
-    return ~c;
+    return c;
 }
 PA_COLD void imageIn()
 {
@@ -1712,6 +1673,7 @@ PA_COLD const char *guidePoint(uint8_t item, uint8_t n)
     s_p.got   = s_p.k != k || s_p.idx != idx ? 0u : s_p.got;   /* else a new fit starts */
     s_p.k     = k;
     s_p.idx   = idx;
+    s_p.item  = item;
     s_p.pt    = (uint8_t)(n - 1u);
     s_p.ready = true;
     if (k == Kind::Iset) {
@@ -1775,23 +1737,13 @@ PA_COLD const char *guideAbort()
     }
     s_failed = false;
     s_again  = true;   /* now, and again by the old tables */
-    gainBack();
     guideOver();
     return nullptr;
 }
 
 PA_COLD void guide(Guide &g)
 {
-    uint8_t i = 0xFFu;
-    switch (s_p.k) {
-    case Kind::Vset: i = 0u; break;
-    case Kind::Ldo:  i = 1u; break;
-    case Kind::Ads:  i = (uint8_t)(2u + s_p.idx); break;
-    case Kind::Cur:  i = (uint8_t)(4u + s_p.idx); break;
-    case Kind::Iset: i = 7u; break;
-    default:         break;
-    }
-    const char *item = guideItem(i);
+    const char *item = s_p.k == Kind::None || s_p.k == Kind::Zl ? nullptr : guideItem(s_p.item);
     const bool  cap  = s_cap.on && item != nullptr;
     g.item    = item ? item : "none";
     g.state   = cap ? 1u : item == nullptr ? 0u : s_p.ready ? 2u : s_p.got ? 3u : 0u;

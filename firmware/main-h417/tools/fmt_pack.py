@@ -52,11 +52,11 @@ def bare(text):
                   text.encode("utf-8", "surrogateescape"))
 
 
-# Files whose reasons go to other places than a printer: into JSON, a network name, a mailbox
-OTHERS = {"board/PanelLink.cpp", "board/FwBoard.cpp", "board/Eth.cpp", "board/DigIo.cpp"}
+# Files whose texts go out as they are: network names
+OTHERS = {"board/Eth.cpp"}
 PRINTS = {"Debug::printf", "Debug::print", "Debug::line", "Debug::writeLine", "Fmt::format", "Scpi::error", "result", "note", "sweepStop"}
 # ... and in these files, where put() and Out::s() read them with Fmt::Text, as what a function returns
-NET = {"net/FwUpdate.cpp": {"FAIL", "fail", "put"}, "net/WebUpdate.cpp": {"FAIL", "NOPE", "bad", "put"}, "net/Http.cpp": {"o.s", "answer"}, "net/Scpi.cpp": {"put", "more"}}
+NET = {"net/FwUpdate.cpp": {"FAIL", "fail", "put"}, "net/WebUpdate.cpp": {"FAIL", "NOPE", "bad", "put"}, "net/Http.cpp": {"o.s", "answer"}, "net/Scpi.cpp": {"put", "more"}, "v5f/App.cpp": {"lap"}}
 TOLD = re.compile(r'"((?:[^"\\\n]|\\.)*)"')
 
 
@@ -91,7 +91,7 @@ def printed(path):
                 call = ";"
                 break
             i -= 1
-        ok = not first and (call in PRINTS or name in NET and (call in NET[name] or name != "net/Scpi.cpp" and src[:m.start()].rstrip().endswith("return")) or reasons and call not in {"strcmp", "strncmp", "memcmp", "strcpy", "strlen", "memcpy", "opt", "is", "word", "choice", "choiceName"})
+        ok = not first and (call in PRINTS or name in NET and (call in NET[name] or re.search(r"\{-\d+, $" if name == "net/Scpi.cpp" else r"return\s*$", src[max(0, m.start() - 20):m.start()])) or reasons and call not in {"strcmp", "strncmp", "memcmp", "strcpy", "strlen", "memcpy", "opt", "is", "word", "choice", "choiceName"})
         (yes if ok else no).add(s)
     return {s for s in yes - no if len(s) > 5 and max(s) < 128 and not CONV.search(s)}
 

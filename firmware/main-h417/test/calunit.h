@@ -182,7 +182,12 @@ void     task()
     }
     s_f(r);
 }
-uint32_t crc32(const uint8_t *, uint32_t) { return 0u; }
+uint32_t crc32(const uint8_t *p, uint32_t n, uint32_t before)
+{
+    uint32_t c = ~before;
+    while (n--) { c ^= *p++; for (int i = 0; i < 8; i++) c = (c >> 1) ^ (0xEDB88320u & (0u - (c & 1u))); }
+    return ~c;
+}
 }
 namespace Acq {
 bool running() { return true; }
