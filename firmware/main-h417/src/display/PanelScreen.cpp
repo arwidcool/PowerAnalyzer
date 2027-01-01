@@ -90,7 +90,7 @@ PA_COLD_DATA const Num kNum[kNums] = {
     {0, CFG_BATT_MAX_UV / 1000, -1, -3, 1, 3, "Type volts, then "},                           /* cut-off, mV */
     {1000, 16000, 0, 0, 1, 3, "Type cells, then "},                                             /* cells in series */
 };
-const int32_t kPow[8] = {1, 10, 100, 1000, 10000, 100000, 1000000, 10000000};
+const int32_t kPow[10] = {1, 10, 100, 1000, 10000, 100000, 1000000, 10000000, 100000000, 1000000000};   /* up to the capacity's coarsest digit, 1000 Ah */
 
 /* Texts one after the other, each with its end: no table of pointers, which would take as much again. A digit after an end: a new
  * literal, or it belongs to the escape. */
@@ -207,7 +207,7 @@ struct Edit {
     int32_t val, old;
     int8_t  exp;
     bool    ma;           /* typed in mA */
-    char    txt[8];
+    char    txt[9];       /* seven digits, the dot, the end */
     uint8_t n;
 };
 
@@ -674,7 +674,7 @@ PA_COLD_SEC bool typed(int32_t &x)
         }
     }
     for (int d = dec < 0 ? 0 : dec; d < 3; d++) {
-        v *= 10;
+        v = v > INT32_MAX / 10 ? INT32_MAX : v * 10;   /* more than any field takes */
     }
     x = v;
     return true;
@@ -891,7 +891,8 @@ PA_COLD void turn(int d)
             s_ed.val += (d > 0 ? p : 0) - off;
             d -= d > 0 ? 1 : -1;
         }
-        s_ed.val = clampI(s_ed.val + d * p, n.min, top);
+        const int64_t x = s_ed.val + (int64_t)d * p;   /* ten steps of 1000 Ah are over 32 bits */
+        s_ed.val        = x < n.min ? n.min : x > top ? top : (int32_t)x;
     } else if (s_ed.k == Ed::Pct) {
         const int     by = s_ed.f == fKr && s_ed.val + (d > 0) <= 10 ? 1 : 5;   /* dim light: the eye sees 1 % */
         const int32_t x  = clampI(s_ed.val + d * by, s_ed.f == fBl ? (int)CFG_UI_BL_MIN : 0, 100);
