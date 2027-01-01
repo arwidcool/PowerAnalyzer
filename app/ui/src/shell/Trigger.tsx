@@ -1,4 +1,5 @@
 // Trigger dock tab and the armed banner, from the approved mockup screen 03 (trigger).
+import { named } from './named';
 import { useEffect, useState } from 'preact/hooks';
 import { trig, setTrig, trigState, trigCount, trigLast, trigWhy, arm, disarm, type TrigSrc } from '@/state/trigger';
 import { link } from '@/state/stream';
@@ -49,7 +50,7 @@ export function Num({ value, scale, unit, onSet, digits = 2 }: { value: number; 
   const [edit, setEdit] = useState(false);
   useEffect(() => { if (!edit) setTxt(shown); }, [shown, edit]);
   return (
-    <span class="fld"><input value={txt} onFocus={() => setEdit(true)} onBlur={() => setEdit(false)}
+    <span class="fld"><input ref={named} value={txt} onFocus={() => setEdit(true)} onBlur={() => setEdit(false)}
       onInput={e => setTxt((e.target as HTMLInputElement).value)}
       onKeyDown={e => {
         if (e.key === 'Escape') { setTxt(shown); (e.target as HTMLInputElement).blur(); }

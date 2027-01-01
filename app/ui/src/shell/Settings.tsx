@@ -2,6 +2,7 @@
 // Sampling, Network, Front panel, Storage, System; Service locked). Changes wait as drafts and go to the unit on
 // Save, one SCPI command each, then the unit is read back. A row with no firmware command yet is greyed with the
 // reason on hover, never a control that does nothing.
+import { named } from './named';
 import { useEffect, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import { unit, send, sendAll, sendEach, lastError, ext, has, why, noSet, readOne, rangeEnds, rangeKept } from '@/state/unit';
@@ -58,7 +59,7 @@ function Num({ value, unit: u, scale = 1, digits, dis, ends, onSet }: { value: n
   useEffect(() => { if (!edit) setTxt(shown); }, [shown, edit]);
   const past = (t: string) => { const v = Number(t.replace(',', '.')) / scale; return !!ends && isNum(t) && (v < ends[0] * (1 - 1e-9) || v > ends[1] * (1 + 1e-9)); };
   return (
-    <span class={`fld ${edit && past(txt) ? 'bad' : ''}`} title={dis}><input value={txt} disabled={!!dis || !onSet} placeholder={dis ? '' : '-'}
+    <span class={`fld ${edit && past(txt) ? 'bad' : ''}`} title={dis}><input ref={named} value={txt} disabled={!!dis || !onSet} placeholder={dis ? '' : '-'}
       onFocus={() => setEdit(true)}
       onBlur={() => { setEdit(false); if (past(txt)) showToast(`Out of range: ${endsText(ends!, scale)} ${u}.`, 4000, { kind: 'error' }); if (!isNum(txt) || past(txt)) setTxt(shown); }}
       onInput={e => {
@@ -72,7 +73,7 @@ const Seg = ({ opts, on, dis, onPick, off = {} }: { opts: string[]; on: string |
   <div class="seg sm" title={dis}>{opts.map(o => <button key={o} class={o === on ? 'on' : ''} disabled={!!dis || !onPick || !!off[o]} title={off[o] || undefined} onClick={() => onPick?.(o)}>{o}</button>)}</div>
 );
 const Tog = ({ on, dis, onSet }: { on: boolean | null; dis?: string; onSet?: (v: boolean) => void }) => (
-  <button class={`tog ${on ? 'on' : ''}`} title={dis} disabled={!!dis || !onSet} style="border:0;padding:0" onClick={() => onSet?.(!on)}></button>
+  <button ref={named} class={`tog ${on ? 'on' : ''}`} role="switch" aria-checked={!!on} title={dis} disabled={!!dis || !onSet} style="border:0;padding:0" onClick={() => onSet?.(!on)}></button>
 );
 const Btn = ({ t, dis, run }: { t: string; dis?: string | false; run?: () => void }) => (
   <button class="btn2 sm" disabled={!!dis || !run} title={dis || undefined} onClick={run}>{t}</button>
@@ -249,7 +250,7 @@ export function Settings() {
         <Grp t="Logic port" />
         <Row nm="Logic port" hint="D0 to D7. Connect 3.3 to 5.5 V to VCC_EXT." dis={logic}><Tog on={xb('DIG:ENAB')} dis={logic} onSet={onOff('DIG:ENAB')} /></Row>
         <Grp t="Trigger port" />
-        <Row nm="Direction" hint={has('TRIGIN') ? 'One SMA, in or out.' : 'One SMA.'} dis={trig}><Seg {...pick('TRIG:PORT', has('TRIGIN') || xs('TRIG:PORT') === 'IN' ? { Off: 'OFF', In: 'IN', Out: 'OUT' } : { Off: 'OFF', Out: 'OUT' })} dis={trig} /></Row>
+        <Row nm="Direction" hint={has('TRIGIN') ? 'One terminal, in or out.' : 'One terminal.'} dis={trig}><Seg {...pick('TRIG:PORT', has('TRIGIN') || xs('TRIG:PORT') === 'IN' ? { Off: 'OFF', In: 'IN', Out: 'OUT' } : { Off: 'OFF', Out: 'OUT' })} dis={trig} /></Row>
         {has('TRIGIN') && <Row nm="Edge in" hint="For trigger in." dis={trig}><Seg {...pick('TRIG:EDGE', { Rise: 'RISE', Fall: 'FALL' })} dis={trig} /></Row>}
         <Row nm="Pulse out" hint="Delay and width." dis={trig}><span style="display:flex;gap:6px"><Num value={isFinite(pulse[1]) ? pulse[0] : null} unit="µs" scale={1e6} digits={0} dis={trig} onSet={v => putPulse(0, +v.toPrecision(6))} /><Num value={isFinite(pulse[1]) ? pulse[1] : null} unit="µs" scale={1e6} digits={0} dis={trig} onSet={v => putPulse(1, +v.toPrecision(6))} /></span></Row>
       </>;
@@ -265,7 +266,7 @@ export function Settings() {
         <Row nm="Serial" hint=""><Val v={u.serial || '-'} mono /></Row>
         <Row nm="Firmware" hint="Both cores."><Val v={u.firmware || '-'} /></Row>
         <Row nm="Clock" hint="Front panel RTC." dis={clock}><span style="display:flex;gap:8px;align-items:center"><Val v={clockText ? `${dateText ?? ''} ${clockText}` : '-'} /><Btn t="Set from PC" dis={clock} run={setClock} /></span></Row>
-        <Row nm="Input" hint="USB-C PD 21 V or 24 V block." dis={why('SUPPLY')}><Val v={supplyText(x['SYST:POW:SOUR'])} /></Row>
+        <Row nm="Input" hint="USB-C PD 20 or 21 V, or 24 V DC." dis={why('SUPPLY')}><Val v={supplyText(x['SYST:POW:SOUR'])} /></Row>
         <Grp t="Settings file" />
         <Row nm="Export" hint="No calibration or network address." dis={noLink}><Btn t="Export" dis={noLink} run={() => void exportSettings()} /></Row>
         <Row nm="Import" hint="Turns the output off first." dis={noDev}><label class={`btn2 sm ${noDev ? 'off' : ''}`} title={noDev}>Import<input type="file" accept=".json" hidden disabled={!!noDev} onChange={e => { const t = e.target as HTMLInputElement, f = t.files?.[0]; t.value = ''; if (f) void importSettings(f); }} /></label></Row>
@@ -336,7 +337,7 @@ function SpanIn({ value, max, onSet }: { value: number; max: number; onSet: (v: 
   /** What is being typed. Left, the field shows the time taken. */
   const [txt, setTxt] = useState<string | null>(null);
   return (
-    <span class="fld"><input value={txt ?? span(value)} style="width:110px" onBlur={() => setTxt(null)} onInput={e => {
+    <span class="fld"><input ref={named} value={txt ?? span(value)} style="width:110px" onBlur={() => setTxt(null)} onInput={e => {
       const t = (e.target as HTMLInputElement).value; setTxt(t);
       const v = parseSpan(t); if (isFinite(v) && v > 0) onSet(Math.min(max, v));
     }} /></span>

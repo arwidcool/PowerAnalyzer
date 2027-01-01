@@ -15,7 +15,7 @@ function WinFld({ w, set }: { w: number; set: (w: number) => void }) {
   useEffect(() => { if (!edit) setTxt(shown); }, [shown, edit]);
   return (
     <span class={`fld winfld ${bad ? 'bad' : ''} ${WINDOWS.some(x => x[1] === w) ? '' : 'on'}`} title="Type any length: 350 ms, 45 s, 3 min, 2 h">
-      <input value={txt} onFocus={e => { setEdit(true); (e.target as HTMLInputElement).select(); }} onBlur={() => { setEdit(false); setBad(false); }}
+      <input aria-label="Window" value={txt} onFocus={e => { setEdit(true); (e.target as HTMLInputElement).select(); }} onBlur={() => { setEdit(false); setBad(false); }}
         onInput={e => { setTxt((e.target as HTMLInputElement).value); setBad(false); }}
         onKeyDown={e => {
           const el = e.target as HTMLInputElement;
