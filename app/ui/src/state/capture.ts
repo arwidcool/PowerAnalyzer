@@ -60,8 +60,10 @@ export class Capture {
   bytes = 0; rate: number;
   /** Note of Recording info, saved in the header of recordings made from this one and in projects. */
   note = '';
+  /** Of rows made from another recording: no engine has read them. Null: the engine or the header tells. */
+  corrected: boolean | null = null;
   /** True until the unit's calibration record is loaded (Recording info). */
-  get uncorrected() { return this.means && !this.out ? this.means.corrected === false : this.proc.uncorrected(); }
+  get uncorrected() { return this.corrected !== null ? !this.corrected : this.means && !this.out ? this.means.corrected === false : this.proc.uncorrected(); }
   /** The file it was opened from: File > Export writes it again unchanged as raw .pacap. */
   source: Blob | null = null;
   /** The same for a recording of means: it has no raw samples, so nothing reads it as a source of them. */

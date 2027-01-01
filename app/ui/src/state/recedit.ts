@@ -131,7 +131,9 @@ async function rowsCrop(cap: Capture, name: string, t0: number, t1: number, from
   const tot = new Float64Array(16);
   tot.set([s.a[0], s.a[1], s.a[2], NaN, s.v[0], s.q, s.e, s.gaps, s.p[0], s.n, s.p[1], s.p[2], s.v[1], s.v[2]]);
   const cnt = new Float64Array(10); cnt[4] = s.lost; cnt[7] = 2 * s.n; cnt[8] = s.skipped; cnt[9] = s.unmeasured;
-  return rowsCapture(name, { ...(cap.header as CapHeader), from, ...start(base) }, cap.rate, r, tot, cnt, 0);
+  const out = await rowsCapture(name, { ...(cap.header as CapHeader), from, ...start(base) }, cap.rate, r, tot, cnt, 0);
+  out.corrected = !cap.uncorrected;
+  return out;
 }
 
 /** Why a rate cannot be made from this tab, or null. */
@@ -170,6 +172,7 @@ export async function downsampleTab(id: number, rate: number): Promise<void> {
     } else {
       const r = downRows(cap, 0, cap.n, rate);
       out = await rowsCapture(name, { ...(cap.header as CapHeader), from, firstAt: isoAt(tabWall(tab, cap.t0)), marks: relMarks(id, cap.t0), own: cutOwn(cap.own, cap.t0, cap.t1), relays: cutRelays(cap.relays, cap.t0, cap.t1) }, rate, r, cap.totals, cap.counters, cap.shift);
+      out.corrected = !cap.uncorrected;
     }
     out.note = cap.note;
     labelNext(`Downsample ${cap.name}`);

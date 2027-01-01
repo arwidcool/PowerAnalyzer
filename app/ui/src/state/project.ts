@@ -97,7 +97,7 @@ export function buildProject(name: string): Blob {
     const file = c.source ?? c.rowFile;
     if (file) return { ...base, kind: 'raw' as const, ...add(file) };
     const parts: BlobPart[] = [...ROW_PARTS.map(([k]) => k), ...COUNT_PARTS, ...FILL_PARTS].map(k => (c as any)[k].subarray(0, c.n));
-    return { ...base, kind: 'rows' as const, n: c.n, totals: Array.from(c.totals), counters: Array.from(c.counters), ...add(new Blob(parts)) };
+    return { ...base, kind: 'rows' as const, n: c.n, corrected: !c.uncorrected, totals: Array.from(c.totals), counters: Array.from(c.counters), ...add(new Blob(parts)) };
   });
   const idx = (tab: number) => list.findIndex(t => t.id === tab);
   const manifest = {
@@ -220,7 +220,8 @@ export async function openProjectFile(f: Blob & { name?: string }, handle: FileS
         else countKinds(rows);
         if (r.len >= o + 16 * r.n) for (const key of FILL_PARTS) { rows[key] = new Float64Array(buf.slice(o, o + 8 * r.n)); o += 8 * r.n; }
         else meanFill(rows);
-        c = await rowsCapture(r.name, r.header, r.rate, rows, r.totals, r.counters, r.shift ?? 0);
+        c = await rowsCapture(r.name, r.header, r.rate, rows, r.totals.map((x: number | null) => x ?? NaN), r.counters, r.shift ?? 0); // JSON has no NaN
+        if (typeof r.corrected === 'boolean') c.corrected = r.corrected;
       }
       c.name = r.name; c.shift = r.shift ?? c.shift; c.note = r.note ?? c.note;
       caps.push(c);
