@@ -71,12 +71,21 @@ export class FrameCutter {
     for (let i = p + 1; i + 4 <= b.length; i++) if (b[i] === 0x50 && b[i + 1] === 0x41 && b[i + 2] === 0x53 && b[i + 3] === 0x31) return i;
     return Math.max(p + 1, b.length - 3);
   }
+  private was = { n: 0, us: 0, sps: 0 };
+  /** gone_before_idle() in pa-proto lib.rs. */
+  private goneBeforeIdle(gone: number, us: number): number {
+    const { n, sps } = this.was; if (!n || !gone) return 0;
+    const each = n * 1e6 / (sps || 800_000), idle = Math.round((((us - this.was.us) >>> 0) - gone * each) / (100_000 - each));
+    return (gone - Math.min(gone, Math.max(0, idle))) * n;
+  }
   private frame(f: Uint8Array, v: DataView, n: number, co: number, fo: number) {
     const run = v.getUint32(16, true), seq = v.getUint32(12, true), gone = this.seq < 0 || run !== this.run ? 0 : (seq - this.seq - 1) >>> 0;
     this.seq = seq;
     if (this.run !== run) { if (this.run !== null) { this.info.multiRun = true; } this.run = run; this.agg = 0; }
     // Frames that never came, without a word of the unit: as long as this one each (pa-proto lib.rs, the same rule).
-    const lost = v.getUint32(28, true) || (n && gone < 1 << 20 ? gone * n : 0);
+    const us = v.getUint32(44, true), sps = v.getUint32(40, true);
+    const lost = v.getUint32(28, true) || (gone < 1 << 20 ? (n ? gone * n : this.goneBeforeIdle(gone, us)) : 0);
+    this.was = { n, us, sps };
     const S = slotOf(v.getUint32(40, true)), NEW = S === 4;
     this.agg += S * (NEW || n ? lost : lost - lost % 2);
     if (n === 0) {

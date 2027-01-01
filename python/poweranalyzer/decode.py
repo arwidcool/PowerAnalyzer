@@ -19,6 +19,7 @@ _RLY_KNOWN, _RLY_OUT, _RLY_CHANGE = 0x2000, 0x4000, 0x0800
 _BLOCK = 256              # samples
 _SPS_NEW = 1000000        # header rate of the order with pause bits
 _GAP_RUN = 81             # more current samples than this in a row without a value: 100 us, a gap
+_IDLE_US = 100000         # between two frames without samples
 _CAP_TIME, _CAP_FALL = 1.056, 0.011
 
 # flag byte to class: 0 LOW, 1 MID, 2 HIGH, 3 volts, 4 current without a value, 5 volts without a value
@@ -29,13 +30,13 @@ _PICK = [bytes(1 if c == k else 0 for c in range(256)) for k in range(4)]
 
 
 class Header:
-    __slots__ = ("hdr_bytes", "seq", "run", "first", "count", "flags", "lost_gap", "sps", "lag", "g24",
+    __slots__ = ("hdr_bytes", "seq", "run", "first", "count", "flags", "lost_gap", "sps", "t_us", "lag", "g24",
                  "codes_off", "flags_off", "corr_na", "ends", "relays")
 
     def __init__(self, f):
         (self.hdr_bytes,) = struct.unpack_from("<H", f, 6)
         self.seq, self.run, self.first, self.count, self.flags, self.lost_gap = struct.unpack_from("<IIIHHI", f, 12)
-        (self.sps,) = struct.unpack_from("<I", f, 40)
+        self.sps, self.t_us = struct.unpack_from("<II", f, 40)
         self.lag = f[48]
         g = int.from_bytes(f[49:52], "little")
         self.g24 = g - (1 << 24) if g & 0x800000 else g
@@ -147,6 +148,7 @@ class Decoder:
         self.t = 0.0
         self.broken = 0
         self._seq = self._run = None
+        self._last = (0, 0, 0)
         self._volts = None
         self._cap_from = None
         self._relay_out = None
@@ -176,12 +178,12 @@ class Decoder:
             self.broken += 1
             gone = (h.seq - self._seq - 1) & 0xFFFFFFFF
             if not lost and gone < (1 << 20):
-                lost = gone * h.count
+                lost = gone * h.count if h.count else self._gone_before_idle(gone, h)
         if h.flags & F_PREV_BAD:
             self.broken += 1
         if self._run != h.run:
             self._volts = self._cap_from = None
-        self._seq, self._run = h.seq, h.run
+        self._seq, self._run, self._last = h.seq, h.run, (h.count, h.t_us, h.sps)
         slot = 1.0 / h.sps if h.sps else 1.25e-6
         lost_s = lost * slot
         out = []
@@ -222,6 +224,15 @@ class Decoder:
             self.t += block.seconds
             out.append(block)
         return out
+
+    def _gone_before_idle(self, gone, h):
+        """Samples in the frames gone before one without samples: gone_before_idle() in pa-proto lib.rs."""
+        n, t_us, sps = self._last
+        if not n:
+            return 0
+        each = n * 1e6 / (sps or 800000)
+        idle = int((((h.t_us - t_us) & 0xFFFFFFFF) - gone * each) / (_IDLE_US - each) + 0.5)
+        return (gone - min(gone, max(0, idle))) * n
 
     def _empty(self, seconds, lost_s):
         b = Block()
