@@ -9,6 +9,10 @@
 </p>
 
 <p align="center">
+  <b><a href="https://oshwlab.com/arwidvasilev/project_ouufawou">This is my EasyEDA Spark 2026 entry. Tell me on the project page what you think or what you'd change. I answer every comment.</a></b>
+</p>
+
+<p align="center">
   <img src="docs/readme/brand/badge-version.svg" alt="Version">
   <img src="docs/readme/brand/badge-main-firmware.svg" alt="Main board firmware">
   <img src="docs/readme/brand/badge-panel-firmware.svg" alt="Front panel firmware">
@@ -20,11 +24,13 @@
 </p>
 
 <p align="center">
+  <a href="https://poweranalyzer.bspicesim.com/"><img src="docs/readme/brand/button-website.svg" alt="Try it in your browser" height="44"></a>
   <a href="#get-poweranalyzer"><img src="docs/readme/brand/button-download.svg" alt="Download PowerAnalyzer" height="44"></a>
   <a href="docs/manuals/README.md"><img src="docs/readme/brand/button-manual.svg" alt="Open the manuals" height="44"></a>
 </p>
 
 <p align="center">
+  <b>Website: <a href="https://poweranalyzer.bspicesim.com/">poweranalyzer.bspicesim.com</a></b> ·
   <b>Project page: <a href="https://oshwlab.com/arwidvasilev/project_ouufawou">OSHWLab</a></b> ·
   <a href="docs/manuals/PowerAnalyzer-User-Manual.pdf">User manual</a> ·
   <a href="docs/manuals/PowerAnalyzer-Hardware-Manual.pdf">Hardware manual</a> ·
@@ -53,14 +59,16 @@
 <br>
 
 <p align="center">
-  <img src="docs/readme/hero-both.jpg" width="100%" alt="Render of the two PowerAnalyzer cases: the tall full instrument with display and the small flat standalone">
+  <a href="https://poweranalyzer.bspicesim.com/"><img src="docs/readme/website.jpg" width="100%" alt="PowerAnalyzer website: the bench supply that shows what it feeds. Photo of the full instrument and the standalone"></a>
 </p>
 
-<p align="center"><sub>Render: the full instrument and the standalone.</sub></p>
+<p align="center"><b><a href="https://poweranalyzer.bspicesim.com/">Try the real app on the website</a></b><br><sub>It plays a real recording. No unit needed.</sub></p>
 
 <p align="center">
-  <a href="https://oshwlab.com/arwidvasilev/project_ouufawou"><img src="docs/readme/video.jpg" width="100%" alt="Video: PowerAnalyzer at work, next to two bench multimeters"></a>
+  <a href="https://poweranalyzer.bspicesim.com/#video"><img src="docs/readme/video.jpg" width="100%" alt="Video: PowerAnalyzer at work"></a>
 </p>
+
+<p align="center"><b><a href="https://poweranalyzer.bspicesim.com/#video">Watch the video</a></b><br><sub>Seven minutes on the bench: the instrument, the app and a real board.</sub></p>
 
 <p align="center">
   <img src="docs/readme/hero.jpg" width="100%" alt="The PowerAnalyzer app in a browser: the current of a board that is awake and asleep in turn, the voltage below it and the controls at the side">
@@ -106,6 +114,9 @@ If the power fails during a firmware update, the next start finishes it or goes 
   <source media="(prefers-color-scheme: dark)" srcset="docs/readme/accuracy-dark.png">
   <img src="docs/readme/accuracy-light.png" width="100%" alt="Accuracy table. Typical: Low range 0.1 percent plus 0.1 microamps, Mid 0.1 percent plus 10 microamps, High 0.1 percent plus 0.5 milliamps, voltage 0.02 percent plus 0.5 millivolts. Output noise 0.45 millivolts rms. Below it the measured error at every point">
 </picture>
+
+<img src="docs/readme/photo-bench.jpg" width="100%" alt="PowerAnalyzer on the bench with leads to a bench multimeter, the app on a monitor behind">
+<sub>Same 4 V output: my bench multimeter reads 3.9997 V, PowerAnalyzer shows 3.9996 V.</sub>
 
 ## I built BetterSPICE to finish this project
 
@@ -395,6 +406,9 @@ with poweranalyzer.connect("10.77.0.1") as pa:
 ```
 
 ## Inside
+
+<img src="docs/readme/photo-inside.jpg" width="100%" alt="The full instrument open: display board, main board and power supply module">
+<sub>The full instrument, open: display board, main board and the AC to DC module.</sub>
 
 <img src="docs/readme/diagrams/block-diagram.svg" width="100%" alt="Block diagram: power input, pre-regulator, linear stage, shunts, output, converters, two processors, front panel and computer links">
 
