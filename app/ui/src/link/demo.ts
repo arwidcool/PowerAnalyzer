@@ -11,6 +11,7 @@ import { parseLine, argList, type Cmd } from '../state/scpi.ts';
 import { ScpiError, DemoCard, address, choice, conflict, err, micro, none, number, onOff, value } from './demoparse.ts';
 import { ocvAt, drain, isEmpty, POINTS } from '../state/battmath.ts';
 import { DemoLogic } from './demologic.ts';
+import { DemoGuide } from './democal.ts';
 
 const VREF_UV = 2_500_000, INA_REF_UV = 50_080, V_DIV = 0.153976;
 const GAIN = [4000, 40, 0.4];
@@ -247,7 +248,10 @@ export function demoLink(q = typeof location !== 'undefined' ? location.search :
 
   const b = (v: boolean) => (v ? '1' : '0');
 
+  const guide = new DemoGuide(q, on => { st.outp = on; });
+
   function query(key: string, args: string): string {
+    if (key.startsWith('CAL:GUID:')) return guide.query(key, args);
     if (!full && (key === 'DIG:DIR' || key === 'DIG:OUTP')) return '0'; // inputs only
     if (!full && key === 'DIG:STAT' && logic.query('DIG:ENAB', '') === '0') throw conflict('logic port off');
     if (key.startsWith('DIG:')) return logic.query(key, args);
@@ -363,6 +367,7 @@ export function demoLink(q = typeof location !== 'undefined' ? location.search :
     if (!full && (key === 'DIG:DIR' || key === 'DIG:OUTP')) throw conflict('inputs only');
     if (sq.on && /^(VOLT|CURR|SOUR:SEQ:(CLE|ADD|REP)|CURR:ZERO|CURR:ZERO:FULL)$/.test(key)) throw conflict('sequence on');
     if (key.startsWith('DIG:')) { logic.set(key, a); return; }
+    if (key.startsWith('CAL:GUID:')) { guide.command(key, a); return; }
     switch (key) {
       case '*RST': logic.reset(); return;
       case '*CLS': case '*OPC': return;
