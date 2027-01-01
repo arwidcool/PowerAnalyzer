@@ -120,7 +120,7 @@ If the power fails during a firmware update, the next start finishes it or goes 
 
 ## I built BetterSPICE to finish this project
 
-I was designing a power analyser and got sick of edit, run, wait, plot. I wanted to change a capacitor and watch the control loop settle in front of me, and still trust the numbers at the end. Nothing I had did both, so I wrote my own simulator. It got a bit out of hand. I called it BetterSPICE, because it's better.
+I was designing a power analyzer and got sick of edit, run, wait, plot. I wanted to change a capacitor and watch the control loop settle in front of me, and still trust the numbers at the end. Nothing I had did both, so I wrote my own simulator. It got a bit out of hand. I called it BetterSPICE, because it's better.
 
 <img src="docs/readme/betterspice-app.jpg" width="100%" alt="BetterSPICE, the whole app with a circuit running">
 
@@ -229,7 +229,7 @@ Sources: [PPK2](https://docs.nordicsemi.com/r/bundle/ug_ppk2/page/ug/ppk/ppk_mea
 
 ## Resolution and noise
 
-Typical measurements from one unit, not guaranteed limits.
+These are typical measurements from one unit, so please don't read them as guaranteed limits.
 
 <details>
 <summary><b>All figures and their conditions</b></summary>

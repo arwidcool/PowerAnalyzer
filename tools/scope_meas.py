@@ -9,7 +9,14 @@ import math, os, socket, sys, time
 SEQ = [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10]
 BAD = 9e37
 
-s = socket.create_connection((os.environ.get("SCOPE_IP", "192.168.1.50"), 5555), timeout=5)
+def scope_ip():
+    """SCOPE_IP, or the one line in scope_ip.txt beside this script (not in the repository)."""
+    f = os.path.join(os.path.dirname(os.path.abspath(__file__)), "scope_ip.txt")
+    ip = os.environ.get("SCOPE_IP") or (open(f).read().strip() if os.path.exists(f) else "")
+    return ip or sys.exit("Set SCOPE_IP to the address of the scope.")
+
+
+s = socket.create_connection((scope_ip(), 5555), timeout=5)
 
 
 def w(c):

@@ -9,3 +9,4 @@ python/build/
 *.bak
 .mcp.json
 debug.log
+tools/scope_ip.txt
