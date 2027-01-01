@@ -181,3 +181,19 @@ test('edges of a watched line', { skip }, async () => {
   const e = [...p.takeEdges()]; assert.ok(Math.abs(-e[0] - 0.0203 * SPS) <= 1, `${e[0]}`); assert.ok(e.every((x, i) => (x < 0) === (i % 2 === 0)));
   assert.equal(p.takeEdges().length, 0); p.watchLine(0); for (const b of frames('UART', SPS / 2, SPS / 2, 200)) p.feed(b); assert.equal(p.takeEdges().length, 0);
 });
+test('a recording whose reading was stopped is read again', { skip }, async () => {
+  const f = frames('UART', 0, 3 * SPS), file = new Blob([new TextEncoder().encode('PACAP1\n{}\n'), ...f]), src = { kind: 'file', blob: file, key: 'halt', shift: 0 };
+  const want = rows(await ask({ lo: SPS, hi: 1.3 * SPS }, src), 'UART'), k = 'halted';
+  assert.ok(want.length > 5);
+  await ask({ lo: 2.5 * SPS, hi: 3 * SPS }, src, k);
+  let n = 0;
+  await assert.rejects(runJob(await engine(), { what: 'logic', of: k, dec: L.decCode(L.DEC_DEF), list: 1e4, ahead: 0, dt: 1 / SPS, lo: SPS, hi: 1.3 * SPS, src }, async () => { if (++n > 1) throw new Error('stopped'); }), /stopped/);
+  assert.deepEqual(rows(await ask({ lo: SPS, hi: 1.3 * SPS }, src, k), 'UART'), want);
+});
+test('a crop behind frames that never came is the part that was picked', { skip }, async () => {
+  const m = await engine(), all = Array.from({ length: 30 }, (_, q) => { const c = new Uint16Array(2000), f = new Uint8Array(2000); for (let i = 0; i < 2000; i += 2) { f[i] = 3; c[i] = 20_000; c[i + 1] = 10_000 + q * 500 + (i >> 1) % 400; } return encodeFrame({ seq: q, first: q * 2000 }, c, f); });
+  const read = parts => { const p = new m.Processor(SPS, 1, 10, 0), o = new Float64Array(18 * 4096), r = new Map(); parts.forEach(b => p.feed(b.slice())); p.finish(); for (let k; (k = p.takeLive(o)) > 0;) for (let j = 0; j < k; j++) if (o[j * 18 + 12]) r.set(o[j * 18], o[j * 18 + 1]); return r; };
+  const gone = all.filter((_, q) => q < 5 || q > 7), whole = read(gone), { bytes, info } = cropBytes(Buffer.concat(gone), 12_000, 14_999), part = read([bytes]);
+  assert.equal(info.first, 12_000); assert.equal(part.size, 3000);
+  for (const t of [0, 1500, 2999]) assert.equal(part.get(t), whole.get(12_000 + t), `sample ${t}`);
+});

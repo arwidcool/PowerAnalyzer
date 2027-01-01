@@ -43,7 +43,8 @@ export async function runLogic(m: LabModule, job: Job & LogicAsk, index: (key: s
 
   /** Reads on from sample `from`. What is held already is passed over by the engine. */
   async function readFile(f: typeof src & { kind: 'file' }, from: number) {
-    const ix = await index(f.key, f.blob), start0 = isFinite(s.to) ? s.from : Math.max(0, from);
+    const ix = await index(f.key, f.blob);
+    let start0 = isFinite(s.to) ? s.from : Math.max(0, from);
     lab.begin(); lab.setShift(f.shift);
     const need = AGG * (from - f.shift - 20_000), p = [...ix.at].reverse().find(q => q.agg <= need);
     let byte = p?.byte ?? ix.head, done = false;
@@ -64,7 +65,12 @@ export async function runLogic(m: LabModule, job: Job & LogicAsk, index: (key: s
         part((byte - start) / (size - start));
       }
       s.to = job.hi;
-    } catch (e) { lab.info(info); s.to = info[1]; throw e; } finally { s.from = start0; }
+    } catch (e) {
+      lab.info(info);
+      // Stopped before its first sample: nothing is held, and the end the lab tells is that of what was there before.
+      if (info[2]) s.to = info[1]; else { clear(); start0 = Infinity; }
+      throw e;
+    } finally { s.from = start0; }
   }
 
   lab.info(info);
