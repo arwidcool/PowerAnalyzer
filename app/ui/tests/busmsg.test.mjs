@@ -102,3 +102,13 @@ test('live: other settings read again what is held, another bus leaves the lines
   for (const t of [4e6, 5e6, 6e6]) log.take('UART', one(t), t + 1e6, false);
   assert.equal(log.done.length, 3); assert.equal(log.gone, 1);
 });
+
+test('the lines of the live log follow Text and Hex, the finished ones too', () => {
+  const log = new LiveMsgs(20_000), it = (t, v) => [t, t + 35, L.K.Data, 0, v, 0];
+  log.take('UART', Float64Array.from([...it(1000, 79), ...it(1040, 75), ...it(1080, 10)]), 1_000_000, false);
+  assert.deepEqual(log.all.map(m => m.text), ['OK']);
+  log.take('UART', new Float64Array(0), 2_000_000, true);
+  assert.deepEqual(log.all.map(m => m.text), ['4F 4B 0A']);
+  log.take('UART', new Float64Array(0), 3_000_000, false);
+  assert.deepEqual(log.all.map(m => m.text), ['OK']);
+});

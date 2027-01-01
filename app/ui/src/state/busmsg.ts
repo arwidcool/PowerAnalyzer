@@ -77,7 +77,7 @@ export function messages(bus: Proto, a: Float64Array, last: number, hex: boolean
 
 /** Messages of the live stream. Those that can still change are made again at each look, the others stay. */
 export class LiveMsgs {
-  done: BusMsg[] = []; tail: BusMsg[] = []; private bare = 0; private from: [number, number] = [0, 0];
+  done: BusMsg[] = []; tail: BusMsg[] = []; private bare = 0; private hex: boolean | null = null; private from: [number, number] = [0, 0];
   /** Messages kept, and how many older ones went. */
   gone = 0;
   readonly max: number;
@@ -91,6 +91,9 @@ export class LiveMsgs {
   take(bus: Proto, items: Float64Array, last: number, hex: boolean) {
     const all = messages(bus, items, last, hex, this.from), sure = last - LOGIC_SPS, from: [number, number] = [...this.from];
     this.tail = [];
+    // Text or Hex was changed: the finished ones too, as far back as their bytes are kept.
+    if (this.hex !== null && this.hex !== hex) this.done = this.done.map(m => (m.b ? { ...m, text: make(m.bus, Array.from({ length: m.b.length / 6 }, (_, i) => [...m.b!.subarray(i * 6, i * 6 + 6)]), hex, m.open).text } : m));
+    this.hex = hex;
     for (const l of [0, 1]) {
       const of = all.filter(m => m.lane === l), k = of.findIndex(m => m.t1 >= sure || (m.open && bus === 'I2C')), n = k < 0 ? of.length : k;
       this.done.push(...of.slice(0, n)); this.tail.push(...of.slice(n));
