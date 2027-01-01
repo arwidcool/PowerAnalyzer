@@ -25,12 +25,14 @@ struct VoltTrim {
     int32_t  drop = 0;         /* remote sense: OUT+ over SENSE+, uV, from the last slow mean of SENSE+ */
     Agree    agree;
     uint32_t drops = 0;        /* means in it */
+    bool     fits = false;     /* it is what the last slow mean said, not what was kept because that one was too far off */
     int32_t  miss = 0;         /* what the limits of the fit kept out of the last lesson, uV: the table no longer fits */
 
     /* once per slow mean */
     PA_COLD_OWN("volt") bool lesson(int32_t slow, bool lead)
     {
         bool got = false;
+        fits     = false;
         if (lead) {
             if (n >= 2u && !moved) {   /* as many readings as without sense leads; another load counts at once */
                 const int32_t d = on(goal + sum / (int32_t)n) - slow - drop;
@@ -40,6 +42,7 @@ struct VoltTrim {
                 }
                 drops = drops == 0u || far ? 1u : drops < CFG_VTRIM_REMOTE_MEANS ? drops + 1u : drops;
                 drop += d / (int32_t)drops;
+                fits = true;
             }
         } else if (n >= 2u && !moved && slow - goal < 100000 && goal - slow < 100000) {   /* a mean of this voltage */
             const int32_t d = -sum / (int32_t)n;   /* sum: against this same set voltage */

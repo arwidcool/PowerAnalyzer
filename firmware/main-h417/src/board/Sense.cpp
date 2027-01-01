@@ -290,7 +290,9 @@ PA_COLD static void correctNow(uint32_t goal, uint8_t ch)
     s_quick = 0u;
     if (s_remote) {
         s_lead.look();
-        ScpiBoard::dropMoved(s_lead.learn(ScpiBoard::dropUv()));
+        if (ScpiBoard::dropFits()) {   /* kept from another load it made the wires 10 times as long, and OUT+ went 0.9 V over */
+            ScpiBoard::dropMoved(s_lead.learn(ScpiBoard::dropUv()));
+        }
     }
     if (s_remote && (err >= CFG_VTRIM_RELEASE_UV || err <= -CFG_VTRIM_RELEASE_UV)) {
         s_locked = false;                                /* short means from here on */

@@ -33,6 +33,7 @@ struct LeadFix {
     uint8_t n = 0;
     int32_t iLook = 0;         /* the current at the last slow mean */
     bool    same = false;      /* and it is the same now: the rest is of this load */
+    bool    still = false;     /* no load step in that mean, its last ms too. A quarter: a big capacitor behind the wires is slow */
     int32_t ref = 0, last = 0; /* the current at the last quick correction; the mean before this one */
     bool    span = false, fresh = false, up = false, steady = false;   /* steady: the current stood still behind the last slow mean */
 
@@ -74,10 +75,14 @@ struct LeadFix {
     /* Once per slow mean, first */
     PA_COLD_OWN("lead") void look()
     {
+        const bool    was = still;
+        const int32_t p   = n != 0u ? sum / n : i, a = p < lo ? p : lo, b = p > hi ? p : hi;   /* p: since the last 10 ms */
         steady = span && hi - lo <= hi / 32 + 100;
+        still  = span && b - a <= b / 4 + 100;
         span   = false;
         const int32_t d = i - iLook;
-        same   = steady && d <= i / 32 + 100 && d >= -(i / 32 + 100);
+        same   = was && still && steady && d <= i / 32 + 100 && d >= -(i / 32 + 100);   /* the rest is from the mean before. With 1 A in it and 0.1 A now the
+                                                                               * wires were learned 10 times too long, OUT+ went 0.9 V over */
         iLook  = i;
     }
     /* Once per slow mean. rest: drop less now, uV. Returns what moved from the rest into now. The output stays where it is */
