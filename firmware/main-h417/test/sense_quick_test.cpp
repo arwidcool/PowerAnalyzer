@@ -291,6 +291,13 @@ int main(int c, char **v)
     C = make(5014u, kLoadNear); wipe(); goal = 15000u; C.r = 0.8; C.rm = 0.0; C.i = 0.96; C.c = 0.0; C.load = 0; C.when = 1e12; loadA = C.i; cos_ = k1 = true; run(6000.0); Sense::enable(true); run(1000.0);
     loadA = 0.1; run(600.0); const double left = (vb - I * C.r - 15.0) * 1e3;
     printf("      15 V, 0.96 A then 0.1 A on 0.8 ohm: %.1f mV at the device after 0.6 s\n", left); check(fabs(left) < 2.0, "at the top of the DAC the voltage comes back when the load lets go");
+    /* output off, other wires, output on: what the old ones took is forgotten */
+    static const double kOld[] = {0.3, 0.8};
+    for (const double first : kOld) {
+        C = make(5014u, kOutOn); wipe(); goal = 1800u; C.r = first; C.rm = 0.0; C.i = 1.0; C.c = 0.0; C.load = 1; C.when = 1e12; loadA = C.i; cos_ = k1 = true; Sense::enable(true); run(2500.0);
+        cos_ = k1 = false; run(400.0); C.r = 0.02; k1 = true; run(5.0); cos_ = true; double most = -1e9; for (const double e = T + 800.0; T < e;) { tick(); most = fmax(most, (vb - I * C.r - 1.8) * 1e3); }
+        printf("      1.8 V, 1 A, %.1f ohm, off, 0.02 ohm, on: at most %.1f mV over at the device\n", first, most); check(most < 5.0, "other wires while the output was off: never over");
+    }
     /* a new voltage just under the limit, the wires known from before: they get what is left under it, and the output stays on */
     C = make(5014u, kLoadNear); wipe(); goal = 11000u; C.r = 0.8; C.rm = 0.0; C.i = 1.0; C.c = 0.0; C.load = 1; C.when = 1e12; loadA = C.i; cos_ = k1 = true; g_ovp = 12500u; run(5000.0); Sense::enable(true); run(1500.0);
     const double was = (vb - I * C.r - 11.0) * 1e3; goal = 12000u; double up = 0.0; for (const double e = T + 1500.0; T < e;) { tick(); up = fmax(up, vb); }
