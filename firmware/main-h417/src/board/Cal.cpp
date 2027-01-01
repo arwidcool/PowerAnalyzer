@@ -859,6 +859,8 @@ PA_COLD bool atPoint()   /* the set voltage is still a point's, not one set sinc
 
 }  // namespace
 
+PA_COLD bool Cal::guiding() { return s_moved; }
+
 /* The user's voltage and limit, by the tables in force now */
 PA_COLD void Cal::guideOff()
 {
