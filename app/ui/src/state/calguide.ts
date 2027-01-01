@@ -49,9 +49,12 @@ export interface Wires { meter: boolean; load: Res | null; socket: Socket | null
 export const NO_WIRES: Wires = { meter: false, load: null, socket: null };
 export function wiresFor(c: Choice, j: Job, note: string): Wires {
   if (j.part === 'ZERO') return NO_WIRES;
-  if (note === 'OFF' || note === 'LOADON' || !needsLoad(j.step)) return { meter: true, load: null, socket: null };
-  return { meter: true, load: loadOf(c, j.step), socket: j.step === 'HIGH' || j.step === 'LIM' ? '10A' : 'mA' };
+  const l = needsLoad(j.step) ? loadOf(c, j.step) : null;
+  if (!l || note === 'OFF' || (note === 'LOADON' && l.ohm)) return { meter: true, load: null, socket: null };
+  return { meter: true, load: l, socket: j.step === 'HIGH' || j.step === 'LIM' ? '10A' : 'mA' };
 }
+/** The wiring test wants an electronic load at 0 A: it still draws what the last point asked for. */
+export const loadToZero = (w: Wires, note: string) => w.load?.ohm === 0 && note === 'ON';
 /** LOW begins with the meter's own current. Its V socket draws some with the dial on volts and none on amps, and the
  *  points are read on amps: so the dial stands on amps for this already. */
 export const ownCurrent = (j: Job, note: string) => j.part === 'LOW' && note === 'OFF';
@@ -104,11 +107,13 @@ export const reason = (e: unknown) => ((e as Error)?.message ?? '').split(';').p
 export const valText = (v: number, step: number) => v.toFixed(Math.min(12, Math.max(0, isFinite(step) && step > 0 ? Math.ceil(-Math.log10(step) - 1e-9) : 9)));
 
 /** What the unit or the meter found, as a page: title, what to do. `show` picks the drawing. */
-export interface Trouble { title: string; todo: string[]; show: 'short' | 'loadon' | 'noload' | 'load' | 'swap' | 'dialV' | 'dialA' | 'none'; change?: boolean }
+export interface Trouble { title: string; todo: string[]; show: 'short' | 'free' | 'loadon' | 'noload' | 'load' | 'swap' | 'dialV' | 'dialA' | 'none'; change?: boolean }
 export function troubleFor(note: string, kind: Kind, l: Res | null, socket: Socket | null): Trouble | null {
   const sock = socket === '10A' ? '10 A' : 'mA';
+  if (l?.ohm === 0 && (note === 'LOADON' || note === 'SHORT')) return { title: 'The load already draws current', show: 'load', todo: ['Set the electronic load to 0 A.', ...(note === 'SHORT' ? ['Red lead in an amps socket? Move it to V.'] : [])] };
   switch (note) {
     case 'SHORT': return { title: 'The posts are shorted', show: 'short', todo: ['Red lead in an amps socket? Move it to V.', l ? 'Still shorted? The load is a short.' : 'Still shorted? The leads touch.'] };
+    case 'NOTFREE': return { title: 'Something draws current', show: 'free', todo: ['Take everything off both posts, the meter too.'] };
     case 'LOADON': return { title: 'Something draws current', show: 'loadon', todo: ['Take the load off the red post.', 'Leave only the meter on both posts.'] };
     case 'NOLOAD': case 'nothing measured':
       if (kind === 'V') return { title: 'The meter shows no voltage', show: 'dialV', todo: ['Turn the dial to DC volts.', 'Black lead in COM, red lead in V.'] };
@@ -150,6 +155,16 @@ export function verdicts(rows: Row[]): Verdict[] {
   });
 }
 
+/** Calibrated points that are still off by far more than the check points: shown beside the largest error, never left to
+ *  the details alone. */
+export function stillOff(rows: Row[]): Row[] {
+  const v = verdicts(rows);
+  return rows.filter(r => !r.check && taken(r)).filter(r => {
+    const s = v.find(x => x.step === r.step), off = Math.abs(r.after - r.meter);
+    return !!s?.checked && off > 5 * s.after + 3 * stillLimit(r.kind, r.meter, r.step1);
+  });
+}
+
 /* ---------- The run ---------- */
 export type Phase = 'check' | 'old' | 'setup' | 'run' | 'ended' | 'result' | 'saving' | 'saved';
 export type Ask = (line: string) => Promise<string>;
@@ -163,6 +178,8 @@ export class Guide {
   jobs = signal<Job[]>([]);
   rows = signal<Row[]>([]);
   wires = signal<Wires>(NO_WIRES);
+  /** The user has said once what is connected. Before that nothing is taken for granted. */
+  known = signal(false);
   /** The unit's or the meter's objection to a value, in words. */
   said = signal<string | null>(null);
   trouble = signal<Trouble | null>(null);
@@ -200,7 +217,7 @@ export class Guide {
     this.phase.value = s ? 'setup' : 'old';
   }
   async begin(c: Choice, m: Meter | null) {
-    this.choice = c; this.meter = m; this.jobs.value = plan(c); this.at.value = 0; this.rows.value = []; this.wires.value = NO_WIRES; this.both.value = m ? m.auto : true; this.skipped.value = []; this.ended.value = '';
+    this.choice = c; this.meter = m; this.jobs.value = plan(c); this.at.value = 0; this.rows.value = []; this.wires.value = NO_WIRES; this.known.value = false; this.both.value = m ? m.auto : true; this.skipped.value = []; this.ended.value = '';
     this.phase.value = 'run'; this.alive = true;
     await this.start();
     void this.loop(++this.run);
@@ -239,12 +256,12 @@ export class Guide {
       if (s.note === 'OPEN' && !this.opened && this.reading.value === 'V') { this.opened = true; if (this.meter) this.both.value = false; }
       if (s.state === 'IDLE') return this.end(s.note);
       if (s.state === 'WIRE') {
-        const need = wiresFor(this.choice, j, s.note);
+        const need = wiresFor(this.choice, j, s.note), found = j.part === 'ZERO' && s.note === 'LOADON' ? 'NOTFREE' : s.note;
         if (s.note === 'OFF' || s.note === 'ON' || s.note === 'NONE') {
           this.trouble.value = null;
           // The dial has to move first: the user says when.
-          if (sameWires(need, this.wires.value) && !ownCurrent(j, s.note)) { await this.send('NEXT'); const t = parseStat(await this.ask(`${Q}STAT?`)); if (t) this.stat.value = t; }
-        } else this.trouble.value ??= troubleFor(s.note, this.kind(), need.load ?? null, need.socket) ?? { title: 'The wiring test failed', todo: ['Compare the wires with the picture.'], show: 'none' };
+          if (this.known.value && sameWires(need, this.wires.value) && !ownCurrent(j, s.note) && !loadToZero(need, s.note)) { await this.send('NEXT'); const t = parseStat(await this.ask(`${Q}STAT?`)); if (t) this.stat.value = t; }
+        } else this.trouble.value ??= troubleFor(found, this.kind(), need.load ?? null, need.socket) ?? { title: 'The wiring test failed', todo: ['Compare the wires with the picture.'], show: 'none' };
       } else if (s.state === 'DONE') await this.finish(j, s);
       else if (s.state === 'TEST' || s.state === 'READ') { if (this.meter) void this.measure(j, s); } else this.still.value = null;
     } finally { this.busy = false; }
@@ -260,7 +277,7 @@ export class Guide {
     while (this.busy) await pause(0.01);
     if (this.stat.value?.state !== 'WIRE') return;
     this.busy = true;
-    this.wires.value = wiresFor(this.choice, j, s.note); this.trouble.value = null; this.said.value = null;
+    this.known.value = true; this.wires.value = wiresFor(this.choice, j, s.note); this.trouble.value = null; this.said.value = null;
     try {
       if (this.meter?.auto && ownCurrent(j, s.note)) { this.meter.span(0.4e-3); await this.meter.one('A'); }
       await this.send('NEXT');
@@ -273,8 +290,10 @@ export class Guide {
   async give(value: number, step: number, volts?: number, tap?: Still): Promise<boolean> {
     const s = this.stat.value, j = this.job(); if (!s || !j) return false;
     this.said.value = null; this.trouble.value = null;
-    const key = `${this.at.value}:${s.point}`, test = s.state === 'TEST';
-    try { await this.send(`VAL ${valText(value, step)}${volts === undefined ? '' : `,${valText(volts, 1e-7)}`}`); } catch (e) {
+    const key = `${this.at.value}:${s.point}`, test = s.state === 'TEST', line = `VAL ${valText(value, step)}${volts === undefined ? '' : `,${valText(volts, 1e-7)}`}`;
+    // The unit may need a moment more than its state says: its own mean has to be long enough.
+    const send = async () => { for (let i = 0; ; i++) try { return await this.send(line); } catch (e) { if (reason(e) !== 'not still yet' || i >= 12) throw e; await pause(this.tickS); const n = parseStat(await this.ask(`${Q}STAT?`)); if (n?.state !== s.state || n.point !== s.point) throw e; } };
+    try { await send(); } catch (e) {
       const why = reason(e), w = wiresFor(this.choice, j, 'ON');
       const t = troubleFor(why, this.kind(), w.load, w.socket);
       if (t) this.trouble.value = t; else this.said.value = refusedText(why);
@@ -284,6 +303,8 @@ export class Guide {
     this.last = '';
     if (!test) this.taps.set(key, tap ?? { still: true, mean: value, span: 0, n: 1, waited: 0, limit: 0, all: [{ t: 0, value, step }] });
     this.still.value = null; this.reading.value = null; this.measuring = ''; this.opened = false;
+    // The next point is seen before anybody can send this value again.
+    while (this.busy) await pause(0.01);
     await this.tick();
     return true;
   }

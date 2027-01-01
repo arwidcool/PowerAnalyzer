@@ -8,7 +8,7 @@ import { ask, noSet, refresh, unit } from '@/state/unit';
 import { activeId, activeProfile } from '@/state/limits';
 import { parseCurCal, spanText, WARM_S } from '@/state/curcal';
 import { choice, keepOld, newGuide, setChoice } from '@/state/calstore';
-import { ampText, mostAmps, ENDED, isRange, LEFT, loadOf, needsLoad, ohmText, ownCurrent, reason, refusedText, sameWires, STEPS, stepsOf, taken, verdicts, wiresFor, wireTodo, type Choice, type Guide, type Range, type Res, type Step, type Trouble, type Wires } from '@/state/calguide';
+import { ampText, mostAmps, ENDED, isRange, LEFT, loadOf, needsLoad, ohmText, loadToZero, ownCurrent, reason, refusedText, sameWires, stillOff, STEPS, stepsOf, taken, verdicts, wiresFor, wireTodo, type Choice, type Guide, type Range, type Res, type Step, type Trouble, type Wires } from '@/state/calguide';
 import { digitsOf, doubt, parseTyped, STILL_N, type Kind, type Scale } from '@/state/meterread';
 import { dropMeter, meter, meterCfg } from '@/state/meter';
 import { setOf } from '@/state/metersets';
@@ -204,7 +204,7 @@ function hotOf(was: Wires, to: Wires, dial: number): Scene['hot'] {
   if (dial) h.dial = ++n;
   return h;
 }
-const FAULT_HOT: Record<Trouble['show'], Scene['hot']> = { short: { v: 0 }, loadon: {}, noload: { dial: 1, sock: 2, load: 3, fuse: 4 }, load: { load: 0 }, swap: { com: 0, v: 0, sock: 0 }, dialV: { dial: 1, com: 2, v: 2 }, dialA: { dial: 1 }, none: {} };
+const FAULT_HOT: Record<Trouble['show'], Scene['hot']> = { short: { v: 0 }, free: { off: 1 }, loadon: {}, noload: { dial: 1, sock: 2, load: 3, fuse: 4 }, load: { load: 0 }, swap: { com: 0, v: 0, sock: 0 }, dialV: { dial: 1, com: 2, v: 2 }, dialA: { dial: 1 }, none: {} };
 
 function Run({ g, frame, panel, ask: askStop }: { g: Guide; frame: Frame; panel: boolean; ask: () => void }) {
   const s = g.stat.value, j = g.job(), c = g.choice, auto = !!g.meter?.auto;
@@ -220,16 +220,18 @@ function Run({ g, frame, panel, ask: askStop }: { g: Guide; frame: Frame; panel:
     <>{title}<div class="warnbox" role="alert">{g.refused.value}</div></>);
 
   // The wires already are as asked: the next test starts by itself.
-  const same = !!s && state === 'WIRE' && !t && !ownCurrent(j, s.note) && sameWires(wiresFor(c, j, s.note), was);
+  const same = !!s && state === 'WIRE' && !t && g.known.value && !ownCurrent(j, s.note) && !loadToZero(wiresFor(c, j, s.note), s.note) && sameWires(wiresFor(c, j, s.note), was);
   if (!s || (state === 'WIRE' && !same)) {
     const to = s ? wiresFor(c, j, s.note) : was, lines = s ? wireTodo(was, to) : [], dial = !auto && to.meter && (!was.meter || (!was.load && !!to.load)) && kind === 'V';
     const own = !!s && ownCurrent(j, s.note) && !auto;
     if (dial && !own) lines.push('Turn the dial to DC volts.');
     if (own) lines.push('Turn the dial to DC amps.');
+    const zero = !!s && loadToZero(to, s.note), hot = hotOf(was, to, dial || own ? 1 : 0);
+    if (zero) { lines.push('Set the electronic load to 0 A, constant current.'); hot.load ??= lines.length; }
     const change = t?.change && isRange(j.step), sw = t?.show === 'swap';
     const say = t ? `${t.title}. ${t.todo.join(' ')}` : lines.join(' ') || 'The wires stay as they are.';
     return frame(<><span class="fl">{g.said.value}</span>{stopB}{skipStep}<button class="btn2 pri" disabled={!s} onClick={() => void (change ? g.restart(choice.peek()) : g.wired())}>{t ? 'Test again' : 'Wires are ready'}</button></>,
-      <div class="two">{draw({ wires: to, hot: t ? FAULT_HOT[t.show] : hotOf(was, to, dial || own ? 1 : 0), fault: t?.show, from: t ? null : was.socket, dial: !to.meter ? 'OFF' : dialFor(kind, j.step), say, ...(t?.show === 'noload' || sw ? { dial: dialFor(kind, j.step) } : {}) })}
+      <div class="two">{draw({ wires: to, hot: t ? FAULT_HOT[t.show] : hot, fault: t?.show, from: t ? null : was.socket, dial: !to.meter ? 'OFF' : dialFor(kind, j.step), say, ...(t?.show === 'noload' || sw ? { dial: dialFor(kind, j.step) } : {}) })}
         <div class="do" aria-live="polite">{title}{lost}
           <p class="safe"><i></i>Output is off. You can change the wires.</p>
           {t && <div class="warnbox" role="alert"><b>{t.title}</b></div>}
@@ -237,7 +239,6 @@ function Run({ g, frame, panel, ask: askStop }: { g: Guide; frame: Frame; panel:
           {change && <><div class="lab">Resistor</div><ResRow c={choice.value} r={j.step as Range} /></>}
           {!t && to.socket === '10A' && was.socket !== '10A' && <><div class="warnbox">Up to {ampText(mostAmps(c, j.step))} flows now. In the mA socket it blows the fuse.</div><p class="mut">One socket for all amps? Leave the lead there if it takes {ampText(mostAmps(c, j.step))}.</p></>}
           {!t && to.socket === 'mA' && j.step === 'MID' && <p class="mut">Up to {ampText(mostAmps(c, 'MID'))} flows through the mA socket. It takes less? Skip this step.</p>}
-          {!t && to.load?.ohm === 0 && !was.load && <p class="mut">Set the load to constant current, 0 A.</p>}
         </div></div>);
   }
 
@@ -334,6 +335,7 @@ function Result({ g, frame, ask: askStop }: { g: Guide; frame: Frame; ask: () =>
     {v.length > 0 && <div class="tw"><table class="meas"><tbody><tr><th>Largest error</th><th>Before</th><th>After</th></tr>
       {v.map(x => <tr key={x.step}><td>{name(x.step)}</td>{x.checked ? <><td>{errText(x.before, k(x.step)).slice(1)}</td><td class={x.worse ? 'bad' : 'good'}>{errText(x.after, k(x.step)).slice(1)}</td></> : <td colSpan={2} class="mut">Not checked</td>}</tr>)}</tbody></table></div>}
     {v.length > 0 && <p class="mut">Measured at points in between, not at the calibrated ones.{top > 0 ? ` High current: calibrated up to ${ampText(top)}, ${chk ? `checked at ${ampText(chk)}` : 'not checked'}.` : ''}</p>}
+    {stillOff(rows).map((r, i) => <div class="warnbox" key={i}>{r.kind === 'V' ? `${+r.setV.toFixed(4)} V` : show(r.setA, 'A')}: still off by {errText(r.after - r.meter, r.kind)}.</div>)}
     {digits !== null && typed && <p class="mut">No better than your meter: {digits} digits, smallest step {errText(typed.step1, 'V').slice(1)} at {+typed.setV.toFixed(2)} V.</p>}
     {rows.length > 0 && <><button class="foldb" aria-expanded={more} onClick={() => setMore(!more)}>{more ? '▾' : '▸'} Details</button>
       {more && <div class="tw"><table class="meas"><tbody><tr><th>Point</th><th>Meter</th><th>Error before</th><th>Error after</th><th>Readings</th></tr>
