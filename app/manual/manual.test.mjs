@@ -34,10 +34,13 @@ test('every question of the programming manual has an answer, and every command 
   for (const [s, m] of known) assert.equal(s in ANSWER, m.includes('?'), s);
   for (const s of Object.keys(ANSWER)) assert.ok(known.has(s), s);
   const files = [...readdirSync(path.join(here, 'content-prog')).map(f => 'content-prog/' + f), 'content/80-control.md'];
+  const guided = readFileSync(path.join(here, '../ui/src/state/scpi.ts'), 'utf8');
   let n = 0;
   for (const f of files) for (const [, c, q] of readFileSync(path.join(here, f), 'utf8').matchAll(/(?<![\w:*])(\*[A-Z]{3}|(?:VOLT|CURR|OUTP|MEAS|READ|APER|ACQ|POW|BATT|SEQ|TRIG|DIG|SYST|MMEM|STAT|CAL)(?::[A-Z0-9]+)*)(\??)(?![\w:])/g)) {
     if (/^(READ|STAT|SEQ|CAL)$/.test(c) && !q) continue; // words of a path
     if (c === 'DIG:I2C') continue; // the group
+    // The guided calibration has a parser of its own in the firmware: the app's list knows its commands.
+    if (c.startsWith('CAL:GUID:')) { assert.ok(guided.includes(`'${c}'`), `${f}: ${c}`); continue; }
     assert.ok(known.has(c), `${f}: ${c}`); if (q) assert.ok(known.get(c).includes('?'), `${f}: ${c}?`); n++;
   }
   assert.ok(n > 150, String(n));

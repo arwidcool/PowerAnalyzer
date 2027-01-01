@@ -39,6 +39,13 @@ A figure raises `RecordingError` when samples are lost, over range or missing.
 `rec.figures()` gives the raw figures and `rec.problems` says why.
 `rec.samples()` gives time, amps and volts, and numpy reads them.
 
+## Connect a multimeter
+
+    python -m poweranalyzer.meter 192.168.1.50
+
+Opens the unit's page on `http://localhost:8890`, where **Instrument > Calibrate...** can read your meter.
+Serial ports need `pyserial`, VISA needs `pyvisa`.
+
 ## pytest
 
     def test_sleep_current(pa):
@@ -56,7 +63,7 @@ A test fails at the start when the output is already on.
 
 | Path | What |
 |---|---|
-| `poweranalyzer/` | The package: commands, sample stream, recordings, pytest plugin |
+| `poweranalyzer/` | The package: commands, sample stream, recordings, multimeter helper, pytest plugin |
 | `tests/` | Tests against a stand-in unit |
 | `check_unit.py` | Runs every call once on a unit with nothing connected: `python -u check_unit.py 192.168.1.50` |
 

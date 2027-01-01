@@ -173,3 +173,31 @@ pytest --pa-unit 10.77.0.1
 Or set `PA_UNIT` to the address. Without either, the tests are skipped.
 
 The output goes off after each test, also after an error. A test fails at once when the output is already on, because someone else may be using it.
+
+@@ py-meter | Connect a multimeter | Meter | howto
+> A helper for the calibration window of the app. It serves the unit's page on your PC and reads your meter for it.
+
+### Start it
+```
+python -m poweranalyzer.meter 10.77.0.1
+```
+It opens `http://localhost:8890`, the page of the unit. Choose **Connected meter** there. Ctrl+C ends it.
+
+The calibration window saves the same helper as one file. It needs Python alone:
+```
+python pa_meter.py 10.77.0.1
+```
+
+| Argument | At first | For |
+|---|---|---|
+| `unit` | | Address of the unit |
+| `--port` | 8890 | Port on your PC |
+| `--no-browser` | | Does not open the page |
+
+| Connection | Needs |
+|---|---|
+| Serial port | `python -m pip install pyserial` |
+| Network | Nothing. Raw SCPI, mostly port 5025 |
+| VISA | `python -m pip install pyvisa` and a VISA library |
+
+It listens on your PC only, takes requests from its own page only, and passes them to this one unit. A network meter has to be in your own network.

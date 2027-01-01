@@ -72,7 +72,12 @@ await S.tap(page, 'Battery', '.setwin'); await sleep(500); await shot('battery-p
 // arranging
 await S.tap(page, 'Layout', '.menu'); await sleep(700); await shot('arrange'); await S.tap(page, 'Done'); await sleep(400);
 // dialogs
-for (const [d, n] of [['connect', 'connect'], ['curcal', 'curcal'], ['calibrate', 'calibrate']]) { await ev(d => __m.ui.openDialog(d), d); await sleep(700); await shot(n, '.dlg'); await close(); }
+// Calibrate: the first page with wires. The file with the old calibration goes nowhere.
+await ev(() => { window.showSaveFilePicker = async o => ({ name: o.suggestedName, createWritable: async () => ({ write: async () => {}, close: async () => {} }) }); __m.ui.openDialog('calibrate'); });
+await sleep(900);
+for (const t of ['Next', 'Next', 'Next', 'Save and start']) { await ev(t => [...document.querySelectorAll('.dlg .btn2')].find(b => b.textContent === t)?.click(), t); await sleep(t === 'Next' ? 200 : 1200); }
+await shot('calibrate', '.dlg'); await ev(() => __m.ui.closeDialog()); await sleep(300);
+for (const [d, n] of [['connect', 'connect'], ['curcal', 'curcal']]) { await ev(d => __m.ui.openDialog(d), d); await sleep(700); await shot(n, '.dlg'); await close(); }
 await ev(() => { __m.view.settingsPage.value = 'Protection'; }); await sleep(600); await shot('settings', '.dlg'); await close();
 await run(page, 'view.monitor'); await sleep(900); await shot('monitor', '.monwin'); await run(page, 'view.monitor');
 // recordings
