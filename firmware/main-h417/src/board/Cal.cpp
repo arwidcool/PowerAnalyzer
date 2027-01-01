@@ -349,61 +349,35 @@ int32_t zeroLoadNa(uint8_t r, uint32_t uv)
     return CalMath::zeroLoadNaUv(s_d.zlV, s_d.zl[r], nullptr, zlUnit(r), n, 0xFFFFu, uv) + zeroFineNa(r, uv) + zeroLiveNa(r, mv) + post;
 }
 
-PA_COLD void onZarc(Store::Rec &r)
+/* The tables behind the main record, in the order they are read and saved: one Store job after the other */
+struct Tab {
+    Store::Rec *rec;
+    uint16_t   *n;
+    const bool *on;
+    char        name[4];
+};
+PA_COLD_DATA const Tab kTab[] = {{&s_vrec, &s_vt.n, &s_vtOn, "vt"}, {&s_arec, &s_at.n, &s_atOn, "at"}, {&s_lrec, &s_lt.n, &s_ltOn, "lt"},
+                                 {&s_crec, &s_ct.n, &s_ctOn, "cap"}, {&s_zrec, &s_zf.n, &s_zfOn, "zf"}, {&s_zarec, &s_za.n, &s_zaOn, "za"}};
+constexpr uint8_t kZf = 4u, kZa = 5u;
+uint8_t s_tab;   /* the one under way */
+
+PA_COLD void onTab(Store::Rec &r)
 {
-    if (r.res != Store::Ok && r.res != Store::Part) {   /* none taken yet: the line alone, as before */
-        s_za.n = 0u;
+    const Tab &t   = kTab[s_tab];
+    const bool bad = r.res == Store::Bad || r.res == Store::Fail;
+    if (bad || (s_tab >= kZf && r.res == Store::Blank)) {   /* blank zero tables: none taken yet, the main table alone */
+        *t.n = 0u;
+    }
+    if (bad && s_tab != kZa) {
+        Fault::raise(FAULT_CAL, (uint16_t)((r.res == Store::Bad ? 5u : 6u) + 2u * s_tab), faultRuntimeSeverity(FAULT_CAL));
+    }
+    if (s_tab != kZa) {
+        Store::load(*kTab[++s_tab].rec, onTab);
+        return;
     }
     derive();
     s_calDone = true;
     Settings::load(nullptr);
-}
-
-PA_COLD void onZtab(Store::Rec &r)
-{
-    if (r.res == Store::Bad || r.res == Store::Fail) {   /* blank: none taken yet, the main table alone */
-        s_zf.n = 0u;
-        Fault::raise(FAULT_CAL, r.res == Store::Bad ? 13u : 14u, faultRuntimeSeverity(FAULT_CAL));
-    } else if (r.res == Store::Blank) {
-        s_zf.n = 0u;
-    }
-    Store::load(s_zarec, onZarc);
-}
-
-PA_COLD void onCtab(Store::Rec &r)
-{
-    if (r.res == Store::Bad || r.res == Store::Fail) {
-        s_ct.n = 0u;
-        Fault::raise(FAULT_CAL, r.res == Store::Bad ? 11u : 12u, faultRuntimeSeverity(FAULT_CAL));
-    }
-    Store::load(s_zrec, onZtab);
-}
-
-PA_COLD void onLtab(Store::Rec &r)
-{
-    if (r.res == Store::Bad || r.res == Store::Fail) {
-        s_lt.n = 0u;
-        Fault::raise(FAULT_CAL, r.res == Store::Bad ? 9u : 10u, faultRuntimeSeverity(FAULT_CAL));
-    }
-    Store::load(s_crec, onCtab);
-}
-
-PA_COLD void onAtab(Store::Rec &r)
-{
-    if (r.res == Store::Bad || r.res == Store::Fail) {
-        s_at.n = 0u;
-        Fault::raise(FAULT_CAL, r.res == Store::Bad ? 7u : 8u, faultRuntimeSeverity(FAULT_CAL));
-    }
-    Store::load(s_lrec, onLtab);
-}
-
-PA_COLD void onVtab(Store::Rec &r)
-{
-    if (r.res == Store::Bad || r.res == Store::Fail) {
-        s_vt.n = 0u;
-        Fault::raise(FAULT_CAL, r.res == Store::Bad ? 5u : 6u, faultRuntimeSeverity(FAULT_CAL));
-    }
-    Store::load(s_arec, onAtab);
 }
 
 PA_COLD void onCal(Store::Rec &r)
@@ -413,7 +387,8 @@ PA_COLD void onCal(Store::Rec &r)
         Fault::raise(FAULT_CAL, r.res == Store::Bad ? 1u : 2u, faultRuntimeSeverity(FAULT_CAL));
     }
     derive();
-    Store::load(s_vrec, onVtab);
+    s_tab = 0u;
+    Store::load(s_vrec, onTab);
 }
 
 /* ---- guided calibration (cold) ------------------------------------------------------------------------------- */
@@ -853,128 +828,35 @@ PA_COLD bool zlLines()
     return false;
 }
 
-PA_COLD void onSaveArc(Store::Rec &r)
+PA_COLD void saveFailed()
 {
-    if (r.res == Store::Ok) {
-        Debug::printf("  za saved #%lu\r\n", (unsigned long)r.seq);
-    } else {
-        Debug::print("  save FAILED\r\n");
-        Fault::raise(FAULT_CAL, 4u, faultRuntimeSeverity(FAULT_CAL));
+    Debug::print("  save FAILED\r\n");
+    Fault::raise(FAULT_CAL, 4u, faultRuntimeSeverity(FAULT_CAL));
+}
+
+PA_COLD void onTabSave(Store::Rec &r)
+{
+    if (r.res != Store::Ok) {
+        saveFailed();
+        return;
+    }
+    Debug::printf("  %s saved #%lu\r\n", kTab[s_tab].name, (unsigned long)r.seq);
+    if (s_tab != kZa) {
+        Store::save(*kTab[++s_tab].rec, onTabSave);
     }
 }
 
-PA_COLD void onSaveZ(Store::Rec &r)
+PA_COLD void onTabReload(Store::Rec &r)
 {
-    if (r.res == Store::Ok) {
-        Debug::printf("  zf saved #%lu\r\n", (unsigned long)r.seq);
-        Store::save(s_zarec, onSaveArc);
-    } else {
-        Debug::print("  save FAILED\r\n");
-        Fault::raise(FAULT_CAL, 4u, faultRuntimeSeverity(FAULT_CAL));
-    }
-}
-
-PA_COLD void onSaveC(Store::Rec &r)
-{
-    if (r.res == Store::Ok) {
-        Debug::printf("  cap saved #%lu\r\n", (unsigned long)r.seq);
-        Store::save(s_zrec, onSaveZ);
-    } else {
-        Debug::print("  save FAILED\r\n");
-        Fault::raise(FAULT_CAL, 4u, faultRuntimeSeverity(FAULT_CAL));
-    }
-}
-
-PA_COLD void onSaveL(Store::Rec &r)
-{
-    if (r.res == Store::Ok) {
-        Debug::printf("  lt saved #%lu\r\n", (unsigned long)r.seq);
-        Store::save(s_crec, onSaveC);
-    } else {
-        Debug::print("  save FAILED\r\n");
-        Fault::raise(FAULT_CAL, 4u, faultRuntimeSeverity(FAULT_CAL));
-    }
-}
-
-PA_COLD void onSaveA(Store::Rec &r)
-{
-    if (r.res == Store::Ok) {
-        Debug::printf("  at saved #%lu\r\n", (unsigned long)r.seq);
-        Store::save(s_lrec, onSaveL);
-    } else {
-        Debug::print("  save FAILED\r\n");
-        Fault::raise(FAULT_CAL, 4u, faultRuntimeSeverity(FAULT_CAL));
-    }
-}
-
-PA_COLD void onSaveV(Store::Rec &r)
-{
-    if (r.res == Store::Ok) {
-        Debug::printf("  vt saved #%lu\r\n", (unsigned long)r.seq);
-        Store::save(s_arec, onSaveA);
-    } else {
-        Debug::print("  save FAILED\r\n");
-        Fault::raise(FAULT_CAL, 4u, faultRuntimeSeverity(FAULT_CAL));
-    }
-}
-
-PA_COLD void onReloadArc(Store::Rec &r)
-{
+    const Tab &t = kTab[s_tab];
     if (r.res != Store::Ok && r.res != Store::Part) {
-        s_za.n = 0u;
+        *t.n = 0u;
     }
     derive();
-    Debug::printf("  za %s #%lu\r\n", s_zaOn ? "on" : "off", (unsigned long)r.seq);
-}
-
-PA_COLD void onReloadZ(Store::Rec &r)
-{
-    if (r.res != Store::Ok && r.res != Store::Part) {
-        s_zf.n = 0u;
+    Debug::printf("  %s %s #%lu\r\n", t.name, *t.on ? "on" : "off", (unsigned long)r.seq);
+    if (s_tab != kZa) {
+        Store::load(*kTab[++s_tab].rec, onTabReload);
     }
-    derive();
-    Debug::printf("  zf %s #%lu\r\n", s_zfOn ? "on" : "off", (unsigned long)r.seq);
-    Store::load(s_zarec, onReloadArc);
-}
-
-PA_COLD void onReloadC(Store::Rec &r)
-{
-    if (r.res != Store::Ok && r.res != Store::Part) {
-        s_ct.n = 0u;
-    }
-    derive();
-    Debug::printf("  cap %s #%lu\r\n", s_ctOn ? "on" : "off", (unsigned long)r.seq);
-    Store::load(s_zrec, onReloadZ);
-}
-
-PA_COLD void onReloadL(Store::Rec &r)
-{
-    if (r.res != Store::Ok && r.res != Store::Part) {
-        s_lt.n = 0u;
-    }
-    derive();
-    Debug::printf("  lt %s #%lu\r\n", s_ltOn ? "on" : "off", (unsigned long)r.seq);
-    Store::load(s_crec, onReloadC);
-}
-
-PA_COLD void onReloadA(Store::Rec &r)
-{
-    if (r.res != Store::Ok && r.res != Store::Part) {
-        s_at.n = 0u;
-    }
-    derive();
-    Debug::printf("  at %s #%lu\r\n", s_atOn ? "on" : "off", (unsigned long)r.seq);
-    Store::load(s_lrec, onReloadL);
-}
-
-PA_COLD void onReloadV(Store::Rec &r)
-{
-    if (r.res != Store::Ok && r.res != Store::Part) {
-        s_vt.n = 0u;
-    }
-    derive();
-    Debug::printf("  vt %s #%lu\r\n", s_vtOn ? "on" : "off", (unsigned long)r.seq);
-    Store::load(s_arec, onReloadA);
 }
 
 bool s_unsaved;   /* a guided point since the last save or load */
@@ -984,10 +866,10 @@ PA_COLD void onSave(Store::Rec &r)
     if (r.res == Store::Ok) {
         s_unsaved = false;
         Debug::printf("  saved #%lu\r\n", (unsigned long)r.seq);
-        Store::save(s_vrec, onSaveV);
+        s_tab = 0u;
+        Store::save(s_vrec, onTabSave);
     } else {
-        Debug::print("  save FAILED\r\n");
-        Fault::raise(FAULT_CAL, 4u, faultRuntimeSeverity(FAULT_CAL));
+        saveFailed();
     }
 }
 
@@ -999,7 +881,8 @@ PA_COLD void onReload(Store::Rec &r)
     }
     derive();
     Debug::printf("  cal %s #%lu\r\n", r.res == Store::Ok || r.res == Store::Part ? "loaded" : "defaults", (unsigned long)r.seq);
-    Store::load(s_vrec, onReloadV);
+    s_tab = 0u;
+    Store::load(s_vrec, onTabReload);
 }
 
 /* ---- the points ---- */
