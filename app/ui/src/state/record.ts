@@ -123,7 +123,14 @@ let fromPowerOn = false;
 /** `manual`: until stopped, whatever the record mode (a sequence records its steps this way). `powerOn`: the output comes
  *  on while it runs, and its time counts from there. */
 export async function startRecording(manual = false, powerOn = false) {
-  if (rec.value || !link.value) return;
+  if (rec.value || !link.value || opening) return;
+  opening = open(manual, powerOn);
+  try { await opened(); } finally { opening = null; }
+}
+/** The start while its file is being opened: another start waits for nothing, a stop waits for it. */
+let opening: Promise<void> | null = null;
+const opened = async () => { await opening; };
+async function open(manual: boolean, powerOn: boolean) {
   if (faultList.value.length) { showToast(trips.value.length ? 'Recording refused: clear the fault first.' : faultWhy(), 5000, { kind: 'error' }); return; }
   recError.value = null; size = 0; sizeAt = 0; parts = 1; offset = NaN; placed = false; fromPowerOn = powerOn;
   const header = liveHeader();
@@ -169,6 +176,7 @@ export async function startRecording(manual = false, powerOn = false) {
 }
 
 export async function stopRecording() {
+  await opened();
   clearTimeout(stopTimer);
   const s = sink, c = cap;
   if (s && c?.out) { c.end(); rowsOut(); } // the last rows go out before the file is closed
