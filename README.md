@@ -497,7 +497,7 @@ I redrew the analog sections like the schematic pages, with the same part names.
 | | Full instrument | Standalone |
 |---|---|---|
 | Control | Its own panel, or the app | The app, over USB or Ethernet |
-| Power | Mains, through the 24 V module inside, or USB-C PD, 20 or 21 V at 3 A | USB-C PD, on as soon as it has power |
+| Power | Mains, through the 24 V module inside, or USB-C PD, 20 or 21 V at 3 A | USB-C PD, 20 or 21 V at 3 A, on as soon as it has power |
 | Display and keys | 3.5 inch display, 22 keys, knob | None |
 
 The full instrument has a 24 V AC to DC module inside, with a mains inlet, fuse and switch at the rear. It also runs from USB-C.
