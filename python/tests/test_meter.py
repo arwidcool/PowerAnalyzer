@@ -1,5 +1,6 @@
 """The meter helper against a pretend meter and a pretend unit on 127.0.0.1."""
 import json
+import os
 import socket
 import threading
 import unittest
@@ -246,6 +247,16 @@ class WithMeter(Bridged):
 
     def test_wrong_calls(self):
         self.assertEqual(self.call("open", way="smoke"), {"error": "Unknown connection."})
+
+
+class OneFile(unittest.TestCase):
+    def test_the_app_gives_out_this_very_file(self):
+        here = os.path.dirname(os.path.abspath(__file__))
+        copy = os.path.join(here, "..", "..", "app", "ui", "src", "assets", "pa_meter.py")
+        if not os.path.exists(copy):
+            self.skipTest("only the package is here")
+        with open(copy, encoding="utf-8") as a, open(meter.__file__, encoding="utf-8") as b:
+            self.assertEqual(a.read(), b.read())
 
 
 class Address(unittest.TestCase):
