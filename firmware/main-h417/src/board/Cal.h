@@ -105,7 +105,8 @@ void        fine(int32_t fastUv, int32_t dacUv);     /* the unit against its own
 void        senseTie(const int32_t (&x)[2], const int32_t (&uv)[2]);   /* SENSE+ tied to OUT+: its slow readings there, and the true volts */
 void        gain(uint8_t r, int32_t dg);             /* a range reads 1 + dg / 2^24 times as much, its zeros with it */
 void        limits(const int32_t (&ua)[5], uint8_t got, bool rest);   /* what flowed with the limit at 1 mA to 3 A; got: a bit each. rest: the others by the nearest */
-/* The whole calibration as one row of bytes */
+/* The whole calibration as one row of bytes. The first kImageTag tell the layout of the tables: the same in the same firmware only */
+constexpr uint32_t kImageTag = 4u;
 uint8_t    *image(uint32_t at);                      /* nullptr past the end */
 uint32_t    imageCrc();
 void        imageIn();                               /* all bytes are there: in force */

@@ -56,6 +56,7 @@ static Now play(Part p, CGSet s, uint32_t most = 900000u)
             if (n.note != Note::Off && n.note != Note::On) return n;
             g_w.rLoad = n.note == Note::On && !g_eload ? g_rTrue : 0.0;
             g_w.cc    = -1.0;
+            g_w.onAmps = p >= CalGuide::Low;   /* the dial, from the first wiring of the part on */
             g_w.burden = n.note == Note::On ? (p == CalGuide::Low ? 100.0 : p == CalGuide::Mid ? 2.0 : 0.05) : 0.0;
             if ((g_why = CalGuide::next()) != nullptr) return n;
         } else if (n.st == St::Set) {
@@ -138,13 +139,15 @@ static void raw()   /* never calibrated, parts at their tolerances */
     g_u.dac = {0.008, 12e-3, 6e-3, 0.3}; g_u.slow = {-0.006, 5e-3, 2e-3, 1.1}; g_u.fast = {0.009, -11e-3, 4e-3, 2.0};
     g_u.sense = 0.001; g_u.cur[0] = 0.008; g_u.cur[1] = -0.007; g_u.cur[2] = 0.012; g_u.iset = 0.03;
     setDefaults();
-    for (uint16_t k = 0u; k < s_d.zlN; k++) for (uint8_t r = 0u; r < 3u; r++) s_d.zl[r][k] = (int16_t)lround(rangeRaw(r, 0.0, s_d.zlV[k] * 1e-3) * 1e9 / zlUnit(r));
     derive();
     toRom();
 }
 static bool all(CGSet s, bool eload)
 {
     bool ok = part(CalGuide::Volt, s) && part(CalGuide::Fine, s);
+    g_w.rIn = 0.0;   /* everything off the posts */
+    ok = ok && part(CalGuide::Zero, s);
+    g_w.rIn = 1e7;
     g_ohm = 10000.0; g_rTrue = 10080.0; g_watt = 0.25;
     ok = ok && part(CalGuide::Low, s);
     g_ohm = 330.0; g_rTrue = 327.0; g_watt = 1.0;
@@ -191,6 +194,49 @@ static void accuracy()
         (void)Cal::begin(); wait(1500u);
         check(image() == is1, "a restart reads the same");
     }
+}
+
+/* The meter's own error comes out as the unit's, and a V socket that is open on amps does no harm: the base run has the dial on amps too */
+static void meters()
+{
+    puts("---- the meter");
+    for (int k = 0; k < 2; k++) {
+        user(); k == 0 ? drifted() : drifted(); (void)Cal::begin(); wait(1500u);
+        g_m = Meter{k == 0 ? 100e-6 : 0.0, 1e-6, 1000000.0, 1.2};
+        g_w.vOnly = k == 1;
+        g_w.rIn = 1e6;   /* a meter that draws a lot */
+        check(part(CalGuide::Volt, CGSet::Many) && part(CalGuide::Zero, CGSet::Many) == (k == 9), "volts; ZERO with a 1 MOhm meter still on: refused");
+        g_w.rIn = 0.0; check(part(CalGuide::Zero, CGSet::Many), "ZERO to its end"); g_w.rIn = 1e6;
+        g_ohm = 10000.0; g_rTrue = 10080.0; g_watt = 0.25;
+        check(part(CalGuide::Low, CGSet::Many), "LOW after a drift of its gain, and ZERO");
+        g_w.onAmps = false;
+        const double at = 10.0, low = (eCur(0u, 300e-6, 2.5) - eCur(0u, 0.0, 2.5)) / 300e-6, v = eSlow(at) / at;
+        check(fabs(v - g_m.gain) < 15e-6 && fabs(low - g_m.gain) < 120e-6, "meter %.0f ppm high, V socket %s: volts %.0f ppm, LOW %.0f ppm", g_m.gain * 1e6, k ? "open on amps" : "always there", v * 1e6, low * 1e6);
+    }
+}
+
+/* What may never lead on */
+static void doors()
+{
+    puts("---- round the test of the wires");
+    for (int k = 0; k < 3; k++) {
+        user(); drifted(); (void)Cal::begin(); wait(1500u);
+        (void)CalGuide::start(CalGuide::High, CGSet::Few, 10000u, 10000u);
+        g_w.rLoad = 10.0; g_w.shorted = k < 2; g_top = 0.0;
+        double most = 0.0;
+        (void)CalGuide::next();
+        const char *no = k == 0 ? CalGuide::skip() : k == 1 ? CalGuide::back() : nullptr;
+        for (int t = 0; t < 12000 && now().st != St::Wire && now().st != St::Test; t++) { ms1(); most = fmax(most, g_i); if (k == 0) (void)CalGuide::skip(); }
+        if (k == 2) { no = CalGuide::next(); (void)CalGuide::skip(); wait(3000u); }
+        check(no != nullptr && g_top < 0.7 && most < 0.2 && (k == 2 ? now().st == St::Test : now().note == Note::Short), "%s: %s, %s, %.2f V and %.3f A at the most", k == 0 ? "SKIP into a short" : k == 1 ? "BACK into a short" : "NEXT and SKIP in TEST", no ? no : "taken", kNo[(int)now().note], g_top, most);
+    }
+    user(); g_ovp = 4350u;
+    (void)OutputSeq::on(); wait(3000u);
+    const bool was = OutputSeq::state() == OutputSeq::St::On;
+    const char *a = CalGuide::start(CalGuide::Zero, CGSet::Few, 0u, 0u), *b = CurCal::start(), *c = CalGuide::start(CalGuide::High, CGSet::Few, 1000000u, 1000u);
+    check(was && a && !strcmp(a, "limits too low") && b && !strcmp(b, "limits too low") && c && !strcmp(c, "limits too low"), "over-voltage limit 4.35 V: ZERO and SENS:CURR:CAL refused, HIGH with 1 kOhm too");
+    check(OutputSeq::state() == OutputSeq::St::On && OutputSeq::mv() == 3600u && g_sense && g_limMode.mode == LimitLogic::Trip && !CurCal::busy(), "... and nothing has changed: the output is on, the unit is free");
+    OutputSeq::off(); user();
 }
 
 static void breaks()
@@ -368,7 +414,9 @@ static void text()
     check(CalGuide::save(0u) == nullptr, "saved"); wait(1500u);
     (void)Cal::begin(); wait(1500u);
     check(image() == a && users(), "after a restart too");
-    (void)send(-1); (void)CalGuide::dataIn(1u, "FFFF");
+    check(!strcmp(CalGuide::dataIn(1u, "00000000"), "other firmware"), "tables of another layout, the same length: refused");
+    CalGuide::abort(); wait(1500u);
+    (void)send(-1);
     wait(95000u);
     check(image() == a && !CurCal::busy(), "broken off half way: the stored one after 90 s");
 }
@@ -392,6 +440,11 @@ static void unread()
         check(Cal::guideSave(0u) == nullptr, "... and now it saves"); wait(1500u);
         Store::s_rom = rom;
     }
+    Store::s_half = CFG_ATAB_MAGIC;
+    (void)Cal::begin(); wait(1500u);
+    Cal::gain(1u, 1000);
+    check(Cal::guideSave(0u) == nullptr, "one copy dead, the other good: saves"); wait(1500u);
+    Store::s_half = 0u;
     (void)Cal::begin(); wait(1500u);
 }
 
@@ -435,6 +488,8 @@ int main(int argc, char **)
     g_say = argc > 1;
     twoPoints();
     accuracy();
+    meters();
+    doors();
     breaks();
     wrong();
     text();

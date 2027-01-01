@@ -6,6 +6,7 @@
 #include "board/ChargePump.h"
 #include "board/OutCurrent.h"
 #include "board/OutputSeq.h"
+#include "board/Ovp.h"
 #include "board/Relay.h"
 #include "board/SourceMode.h"
 #include "board/ZeroSweep.h"
@@ -33,6 +34,8 @@ int64_t     s_sum;
 uint32_t    s_cnt;
 bool        s_over;
 bool        s_keep;                     /* saved at the end */
+bool        s_blank;                    /* no table for LOW yet: a new board. What it reads is its table, MID and HIGH go against 0 */
+int16_t     s_new[CFG_CAL_ZL_MAX];      /* that table, as Cal keeps it */
 bool        s_checked;                  /* the look at the output before the sweep is done */
 int32_t     s_low;                      /* LOW at this point */
 int32_t    *const s_d[2] = {CurCal::g_room, CurCal::g_room + CFG_CAL_ZL_MAX};   /* MID and HIGH less LOW, nA */
@@ -95,6 +98,9 @@ PA_COLD void commit()
             Cal::zeroTable(r, k, CurCal::smooth(mv + s_first, d, s_n - s_first, mv[k]));
         }
     }
+    for (uint16_t k = s_first; s_blank && k < s_n; k++) {   /* all at once: a point read beside a table half full would be off by part of its neighbour */
+        Cal::zeroTable(Cal::Low, k, s_new[k] * CFG_CAL_ZL_UNIT_NA);
+    }
     const int32_t l = Cal::levelNa(0u) - s_was[0];
     s_off[0]        = l < 0 ? -l : l;
 }
@@ -150,8 +156,12 @@ PA_COLD const char *CurCal::start(bool keep)
         return "already running";
     }
     s_keep = keep;
+    s_blank = !Cal::zeroKnown(Cal::Low);
     if (SourceMode::active()) {
         return "battery or sequence on";
+    }
+    if (!fits()) {
+        return "limits too low";
     }
     const uint16_t *mv;
     s_n = Cal::zeroPoints(mv);
@@ -202,6 +212,8 @@ PA_COLD void CurCal::halt()
     end(St::Stopped, "stopped");
 }
 
+/* It goes up to the voltage ceiling: under the over-voltage limit of the user */
+bool CurCal::fits() { return OutputSeq::maxMv() + CFG_CGUIDE_OVP_MV <= Ovp::limitMv(); }
 bool CurCal::runs() { return s_step != Step::None; }
 bool CurCal::busy() { return s_step != Step::None || CalGuide::busy(); }
 bool CurCal::posts() { return s_step >= Step::On && s_step <= Step::Down; }
@@ -334,7 +346,7 @@ PA_COLD static void calStep()
             }
             const uint16_t *mv;
             (void)Cal::zeroPoints(mv);
-            const int32_t most = CFG_CCAL_LOAD_NA + (int32_t)(s_checked ? mv[s_k] : CFG_CCAL_CHECK_MV) * CFG_CCAL_LOAD_NA_V / 1000;
+            const int32_t most = s_blank ? CFG_CCAL_OWN_NA : CFG_CCAL_LOAD_NA + (int32_t)(s_checked ? mv[s_k] : CFG_CCAL_CHECK_MV) * CFG_CCAL_LOAD_NA_V / 1000;
             if (s_over || s_low > most || s_low < -most) {
                 s_load = s_low;
                 end(St::Load, "something is connected");
@@ -346,6 +358,10 @@ PA_COLD static void calStep()
                 OutputSeq::off();
                 to(Step::Off);
                 return;
+            }
+            if (s_blank) {
+                s_new[s_k] = (int16_t)(s_low / CFG_CAL_ZL_UNIT_NA);
+                s_low      = 0;
             }
         } else if (s_over || s_cnt < kMs[s_r] / 2u) {
             end(St::Stopped, "no reading");
