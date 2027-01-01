@@ -16,7 +16,7 @@ import { checks } from '@/state/analysis';
 import { themeId, openMenu, showToast } from '@/state/ui';
 import { clickClears } from '@/state/units';
 import { PlotMenu } from './PlotMenu';
-import { eng, engParts, span, fmtT, parseSpan } from './format';
+import { count, eng, engParts, span, fmtT, parseSpan } from './format';
 import { setView, type Tab } from '@/state/capture';
 import { SPS, type windowCols } from '@/state/stream';
 import { checkViews } from '@/state/pyramid';
@@ -330,7 +330,7 @@ export function ReviewPanels({ tab, bare = false }: { tab: Tab; /** Without refe
         <div class="kv">
           <span>Length</span><b>{span(cap.t1 - cap.t0)}</b>
           <span>Samples</span><b>{samplesOf(cap)}</b>
-          <span>Lost</span><b class={lost > 0 ? 'err' : lost === 0 ? 'ok' : ''}>{isFinite(lost) ? lost : '-'}</b><span>Skipped</span><b class={skip > 0 ? 'warn' : skip === 0 ? 'ok' : ''}>{isFinite(skip) ? skip : '-'}</b>
+          <span>Lost</span><b class={lost > 0 ? 'err' : lost === 0 ? 'ok' : ''}>{count(lost)}</b><span>Skipped</span><b class={skip > 0 ? 'warn' : skip === 0 ? 'ok' : ''}>{count(skip)}</b>
           <span>Range changes</span><b>{ranges}</b>
           <span>Faults during record</span><b class={cap.faults ? 'err' : cap.faults === 0 ? 'ok' : ''} title={cap.faults === null ? 'Not in the file.' : undefined}>{cap.faults === null ? '-' : cap.faults || 'None'}</b>
           <span>Charge, whole record</span><b>{eng(tot[5], 'C', 4)}</b>

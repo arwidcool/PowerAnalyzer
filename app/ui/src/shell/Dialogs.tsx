@@ -33,7 +33,7 @@ import { eachSample } from '@/state/everysample';
 import { loadEngine } from '@/engine/wasm';
 import { reviewCursors } from './Review';
 import { Ico } from './icons';
-import { eng, num } from './format';
+import { count, eng, num } from './format';
 import { viewOnly, setViewOnly } from '@/state/viewonly';
 import { lossText } from '@/state/unitinfo';
 import { loadCap, loadOnly } from '@/state/alone';
@@ -374,7 +374,7 @@ function Export() {
   const ab = cur[0] !== null && cur[1] !== null;
   const span: [number, number] = rng === 'whole' ? [cap.t0, cap.t1] : rng === 'shown' ? tab.view : [Math.min(cur[0]!, cur[1]!), Math.max(cur[0]!, cur[1]!)];
   // Counters: 4 lost on the network, 8 skipped by the unit. 9 not measured: nothing lost.
-  const lost = cap.counters[4], skip = cap.counters[8], file = cap.source ?? cap.rowFile, cnt = (x: number) => (isFinite(x) ? x : '-');
+  const lost = cap.counters[4], skip = cap.counters[8], file = cap.source ?? cap.rowFile;
   const everySample = cap.rate >= SPS || !!cap.source, plain = !fixed && !!cap.source;
   const blockMs = num(blk), blockS = Math.max(1 / cap.rate, blockMs / 1000);
   const rows = cap.source ? Math.max(0, Math.round((span[1] - span[0]) * SPS)) : cap.find(span[1] + 1e-12) - cap.find(span[0]);
@@ -477,7 +477,7 @@ function Export() {
   };
   return (
     <Dialog title="Export" width={780} busy={!!busy} foot={<>
-      <span class="fl">Lost samples: {cnt(lost)}. Skipped: {cnt(skip)}.</span>
+      <span class="fl">Lost samples: {count(lost)}. Skipped: {count(skip)}.</span>
       {share !== null && <><div class="calbar" role="progressbar" aria-label="Export" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(share * 100)}><i style={`width:${share * 100}%`}></i></div><b class="busy-pct">{Math.round(share * 100)} %</b></>}
       <button class="btn2" onClick={() => { if (busy) stop.current = true; else closeDialog(); }} disabled={!!busy && share === null}>Cancel</button>
       <button class="btn2 pri" data-primary disabled={!!busy || !!why[fmt]} onClick={() => void run()}><Ico n="download" />{busy ?? 'Export'}</button></>}>

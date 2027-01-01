@@ -112,7 +112,7 @@ test('a single one fails no check, a single lost one is still said', { skip }, a
   // a sample in a state the app does not know counts as lost
   const { r, tot } = await record(stream(SPS, s => (s === 200_000 ? UNKNOWN : each4000(OTHER)(s)))), lost = all(r, 0, 1);
   assert.deepEqual([lost.lost, lost.unmeasured, lost.gaps, tot[7]], [1, 0, 1, 1]);
-  assert.deepEqual([judge(lost).result, judge(lost).why], ['unknown', '1 samples lost.']);
+  assert.deepEqual([judge(lost).result, judge(lost).why], ['unknown', '1 sample lost.']);
   assert.deepEqual(lossMarks(lost).map(x => [x.cls, x.text]), [['lostmk', '2.50 µs missing']]);
   near(tot[5], tot[0] * (1 - 1 / SPS), 'a lost sample stays left out');
 });
