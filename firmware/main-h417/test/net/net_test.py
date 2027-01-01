@@ -1277,7 +1277,8 @@ def t_group(ip, name="stream5"):
         while at < len(m):
             magic, proto, hb, fb, sq, rn, first, cnt, fl, gap, ltot = struct.unpack("<IHHIIIIHHII", m[at:at + 36])
             f = bytes(m[at:at + fb])
-            if name == "stream6" and cnt and len(f) == fb: raw.append(f); hb -= 4; f = unpack(f); magic = struct.unpack("<I", f[:4])[0]
+            if name == "stream6" and magic == 0x31534150 and cnt: hb -= 4; f = f[:88] + f[92:]   # behind: sent plain, its header as long as the others
+            if magic == 0x315A4150 and cnt and len(f) == fb: raw.append(f); hb -= 4; f = unpack(f); magic = struct.unpack("<I", f[:4])[0]
             good = magic == 0x31534150 and hb == 88 and len(f) == (88 + cnt * 3 if cnt else fb) and (seq is None or sq == seq + 1)
             if good and cnt:
                 c = memoryview(f[88:88 + cnt * 2]).cast("H")
