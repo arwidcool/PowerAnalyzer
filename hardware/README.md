@@ -55,7 +55,7 @@ Build the main board from the V1.0 order files with these values. Change them in
 |---|---|---|
 | C39 | 1 nF instead of 100 pF | Voltage control loop |
 | Across R45 | Add 3.3 nF | Voltage control loop |
-| Across C36 and C37, on `VPRE` | Add a 91 µF electrolytic and two 22 µF ceramic capacitors | Steady pre-regulator output |
+| Across C36 and C37, on `VPRE` | Add a 91 µF electrolytic and two 22 µF ceramic capacitors, each for 25 V or more, minus of the electrolytic to `GND` | Steady pre-regulator output |
 | C43 | 100 pF instead of 47 pF | Pre-regulator tracking |
 | Across R58, from `VLDO` to `COS_ADJ` | Add 100 Ω, 100 Ω and 470 nF in series | Low noise in the Low range |
 | R55 | 100 kΩ instead of 10 kΩ | Low noise in the Low range |

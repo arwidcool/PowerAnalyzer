@@ -47,7 +47,7 @@ A 24 V supply and a USB-C charger feed one rail through two pairs of P-channel M
 
 [![Schematic of circuit 02, reverse polarity and surge at the 24 V input, running in BetterSPICE](02-reverse-polarity-and-surge.png)](02-reverse-polarity-and-surge.png)
 
-The input sees a surge to 40 V, then the supply comes back the wrong way round. The clamp diode takes the surge. With reverse polarity both MOSFETs stay off: the rail runs empty through the load and never goes negative.
+The input sees a surge to 40 V, then the supply comes back the wrong way round. The clamp diode takes the surge, and the rail still rises to about 35 V for a moment. That is more than some parts on it allow, so keep the supply at 25.5 V or less. With reverse polarity both MOSFETs stay off: the rail runs empty through the load and never goes negative.
 
 **Try:** Make the surge higher in Vdc.
 
