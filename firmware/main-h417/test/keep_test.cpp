@@ -21,11 +21,12 @@ static int g_bad;
 static uint8_t  g_ee[4096];
 static bool     g_fail;
 static uint16_t g_failAt = 0xFFFFu;   /* one read from here gets no answer */
+static int      g_failNext;           /* so many reads from now on get none */
 static uint32_t g_ms;
 static bool     g_autoDis;
 
 namespace Eeprom {
-bool read(uint16_t a, uint8_t *b, uint16_t n, DoneFn d, void *c) { const bool miss = a == g_failAt; if (miss) g_failAt = 0xFFFFu; else memcpy(b, g_ee + a, n); d(!g_fail && !miss, c); return true; }
+bool read(uint16_t a, uint8_t *b, uint16_t n, DoneFn d, void *c) { const bool miss = a == g_failAt || g_failNext > 0; g_failNext -= g_failNext > 0; if (miss && a == g_failAt) g_failAt = 0xFFFFu; if (!miss) memcpy(b, g_ee + a, n); d(!g_fail && !miss, c); return true; }
 bool write(uint16_t a, const uint8_t *b, uint16_t n, DoneFn d, void *c) { if (!g_fail) memcpy(g_ee + a, b, n); d(!g_fail, c); return true; }
 }  // namespace Eeprom
 void Relay::setAutoDischarge(bool on) { g_autoDis = on; }
@@ -115,6 +116,38 @@ int main()
     CHECK(Settings::setStartZero(true), "on again");
     settle();
     CHECK(Settings::startZero() && Settings::get().outAtPowerUp == 1u, "the byte is what it was");
+
+    // neither copy answers at a start: no number is known. What is saved then must beat both copies, or be told as failed
+    for (int reads = 2; reads <= 4; reads++) {   /* 2: answers again at the save. 3, 4: one or both copies still not */
+        Settings::Data now = Settings::get(), next = {};
+        Store::Rec     a = {{CFG_SET_ADDR_A, CFG_SET_ADDR_B}, CFG_SET_MAGIC, CFG_SET_VER, sizeof now, (uint8_t *)&now, 0u, 0u, Store::None}, b = a;
+        b.data     = (uint8_t *)&next;
+        uint8_t was2[4096];
+        memcpy(was2, g_ee, sizeof was2);
+        g_failNext = reads;
+        Store::load(a, nullptr);
+        settle();
+        CHECK(a.res == Store::Fail, "both copies silent");
+        now.hide = 34u;
+        CHECK(Store::save(a, nullptr), "save starts");
+        settle();
+        const bool told = a.res == Store::Ok;
+        g_failNext = 0;
+        Store::load(b, nullptr);
+        settle();
+        CHECK(told ? next.hide == 34u : memcmp(was2, g_ee, sizeof was2) == 0, "%d reads without an answer: save said %s, next start has %u", reads, told ? "ok" : "failed", next.hide);
+        CHECK(now.hide == 34u, "the settings in use stay");
+        CHECK(reads == 2 ? told : true, "saves when it answers again");
+        CHECK(Store::save(a, nullptr), "once more");
+        settle();
+        Store::load(b, nullptr);
+        settle();
+        CHECK(a.res == Store::Ok && next.hide == 34u, "%d reads: the next save is the one at the next start, %u", reads, next.hide);
+        Settings::cmd(2, av);
+        settle();
+        CHECK(Settings::setHide(9u), "back");
+        settle();
+    }
 
     // a console 'set' while a save is under way: that save is good, and it holds what was set before it
     CHECK(Settings::setHide(10u), "saves");

@@ -4,6 +4,7 @@
  * Image: magic u32, version u16, length u16, sequence u32, CRC32 u32 (over the first 12 header bytes and the
  * payload), payload. load() reads both copies and takes the valid one with the higher sequence. save() writes the
  * copy that is NOT the newest, reads it back and checks it, so power lost in a save leaves the old copy whole.
+ * A save after a load without an answer reads both numbers first, and fails when it still gets none.
  * Never waits: task() moves one step per pass and calls done() from task().
  */
 #pragma once
