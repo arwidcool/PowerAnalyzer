@@ -285,6 +285,7 @@ pub fn run() {
             desktop::app_info,
             desktop::open_issue,
         ])
-        .run(tauri::generate_context!())
+        .build(tauri::generate_context!())
+        .map(|app| app.run(|h, ev| desktop::on_run_event(h, &ev)))
         .unwrap_or_else(|e| desktop::log_line(&format!("PowerAnalyzer failed to start: {e}")));
 }
