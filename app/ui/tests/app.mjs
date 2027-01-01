@@ -25,7 +25,7 @@ registerHooks({
     if (url === 'app:text') return { format: 'module', source: "export default '';", shortCircuit: true };
     if (!url.startsWith(src.href) || !/\.tsx?(\?real)?$/.test(url)) return next(url, ctx);
     if (/\.tsx\?real$/.test(url)) { // one that is asked for as it is
-      const x = readFileSync(fileURLToPath(url.slice(0, -5)), 'utf8').replace(/^import '[^']+\.css';$/gm, '');
+      const x = readFileSync(fileURLToPath(url.slice(0, -5)), 'utf8').replace(/^import '[^']+\.css';$/gm, '').replaceAll('__PA_VERSION__', '"test"').replaceAll('__PA_DEVICE__', 'false');
       return { format: 'module', source: require('rolldown/utils').transformSync('x.tsx', x, { jsx: { runtime: 'automatic', importSource: 'preact' } }).code, shortCircuit: true };
     }
     if (/\.tsx$/.test(url)) { // what draws: its names, and what it loads in the same order
