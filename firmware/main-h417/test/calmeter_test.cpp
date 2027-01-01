@@ -421,6 +421,43 @@ static void text()
     check(image() == a && !CurCal::busy(), "broken off half way: the stored one after 90 s");
 }
 
+/* What POIN? says the unit shows now has to be what it shows, the lowest point too; and a slip at the first points, where there is no line yet */
+static void low()
+{
+    puts("---- the lowest points");
+    for (int k = 0; k < 3; k++) {
+        user(); k < 2 ? drifted() : raw(); (void)Cal::begin(); wait(1500u);
+        g_cable = k != 1;
+        g_m = Meter{0.0, 1e-6, 1000000.0, 1.2};
+        double off = 0.0, real = 0.0, at = 0.0;
+        check(part(CalGuide::Volt, k == 1 ? CGSet::Few : CGSet::Many), "volts");
+        for (uint8_t n = 1u; n <= (k == 1 ? 10u : 25u); n++) {
+            CalGuide::Point p;
+            if (!CalGuide::point(n, p) || p.st != 1u) continue;
+            const double says = (p.is - p.m) * 1e-3, e = eSlow(p.m * 1e-6) * 1e3;
+            if (fabs(says - e) > off) { off = fabs(says - e); at = p.setMv * 1e-3; }
+            real = fmax(real, fabs(e));
+        }
+        check(off < 0.25 && real < 0.15, /* the table's steps are 0.26 V, the points at 13 V stand closer */ "%s: reads %.3f mV off at the points, POIN? is %.3f mV beside that (%.2f V)", k == 2 ? "never calibrated" : "drifted", real, off, at);
+    }
+    for (int k = 0; k < 3; k++) {
+        user(); drifted(); (void)Cal::begin(); wait(1500u);
+        (void)CalGuide::start(CalGuide::Volt, CGSet::Few, 0u, 0u);
+        (void)CalGuide::next();
+        for (int n = 0; n <= k; n++) {
+            for (int t = 0; t < 120 && now().st != St::Read; t++) wait(250u);
+            wait(3000u);
+            const int32_t v = (int32_t)(g_v * 1e6), slip = n < k ? 0 : k == 2 ? 20000 : 10000;
+            const char   *no = CalGuide::value(v + slip, 0, false, 10);
+            if (n < k) check(no == nullptr, "%.2f V, right: %s", now().setMv * 1e-3, no ? no : "taken");
+            else {
+                check(no && !strcmp(no, "sure?"), "%.3f V told as %.3f: %s", v * 1e-6, (v + slip) * 1e-6, no ? no : "taken");
+                check(CalGuide::value(v, 0, false, 10) == nullptr, "... the right value is taken");
+            }
+        }
+    }
+}
+
 /* A table that gives no answer at the start is not there, and no save may put an empty one over it */
 static void unread()
 {
@@ -488,6 +525,7 @@ int main(int argc, char **)
     g_say = argc > 1;
     twoPoints();
     accuracy();
+    low();
     meters();
     doors();
     breaks();
