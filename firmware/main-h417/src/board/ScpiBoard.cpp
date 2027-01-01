@@ -26,6 +26,7 @@
 #include "board/Settings.h"
 #include "board/SourceEnable.h"
 #include "board/VoltTrim.h"
+#include "board/CalGuide.h"
 #include "board/CurCal.h"
 #include "board/ZeroAll.h"
 #include "board/ZeroSweep.h"
@@ -360,7 +361,11 @@ void learnUv(uint32_t rawUv)
     int32_t    slow = 0;
     uint32_t   m = 0u, e = 0u;
     const bool have = Sense::slowUv(slow, m, e);
-    if (s_trim.step(tabled(rawUv) - Sense::leadUv(), (int32_t)(Setpoints::goalMv() * 1000u), have, slow, m, e, Sense::remote())) {
+    const int32_t v = tabled(rawUv);
+    if (CalGuide::g_see) {
+        CalGuide::seeUv(v);
+    }
+    if (s_trim.step(v - Sense::leadUv(), (int32_t)(Setpoints::goalMv() * 1000u), have, slow, m, e, Sense::remote())) {
         Retain::fitKeep(Retain::kFast, s_trim.fit);
     }
 }
@@ -1002,7 +1007,7 @@ PA_COLD const char *calValue(uint8_t item, uint8_t n, uint32_t v)
     const char *name = Cal::guideItem(item);
     return g.state != 2u || g.item != name || g.point != n ? "take this point first" : Cal::guideValue(v);
 }
-PA_COLD const char *calSave()
+PA_COLD uint32_t calDate()   /* yyyymmdd, 0 without a clock */
 {
     uint32_t t = 0u, date = 0u;
     if (clock(t)) {   /* yyyymmdd */
@@ -1010,9 +1015,11 @@ PA_COLD const char *calSave()
         Scpi::dateOf(t / 86400u, y, m, d);
         date = y * 10000u + m * 100u + d;
     }
-    return Cal::guideSave(date);
+    return date;
 }
-PA_COLD const char *calAbort() { return Cal::guideAbort(); }
+PA_COLD const char *calSave() { return CurCal::busy() ? "calibrating" : Cal::guideSave(calDate()); }
+PA_COLD const char *calGuideSave() { return CalGuide::save(calDate()); }
+PA_COLD const char *calAbort() { return CurCal::busy() ? "calibrating" : Cal::guideAbort(); }
 
 PA_COLD bool clock(uint32_t &epoch)
 {

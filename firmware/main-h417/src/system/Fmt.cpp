@@ -109,6 +109,23 @@ int readNum(In &f, va_list &ap)
 
 namespace Fmt {
 
+Text::Text(const char *s) : Text(s,
+#if defined(Core_V5F)
+    (uintptr_t)s < 0x20000000u ? kFmtPairs :
+#endif
+    nullptr) {}
+
+void Text::operator++()
+{
+    uint32_t x = n != 0u ? wait[--n] : *f++;
+    while (x >= 0x80u && pairs != nullptr) {
+        x         = pairs[x - 0x80u];
+        wait[n++] = (uint8_t)(x >> 8);
+        x &= 0xFFu;
+    }
+    c = (char)x;
+}
+
 int vformat(char *buf, size_t n, const char *fmt, va_list apIn)
 {
     va_list ap;
@@ -164,12 +181,17 @@ int vformat(char *buf, size_t n, const char *fmt, va_list apIn)
                 if (!s) {
                     s = "(null)";
                 }
-                while (s[sl] && (prec < 0 || sl < prec)) {
+                for (Text g(s); *g && (prec < 0 || sl < prec); ++g) {
                     sl++;
                 }
             }
             if (!left) o.pad(' ', width - sl);
-            for (int i = 0; i < sl; i++) o.put(s[i]);
+            if (conv == 'c') {
+                o.put(ch);
+            } else {
+                Text g(s);
+                for (int i = 0; i < sl; i++, ++g) o.put(*g);
+            }
             if (left) o.pad(' ', width - sl);
             continue;
         }

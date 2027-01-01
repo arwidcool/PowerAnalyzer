@@ -6,7 +6,12 @@ reads: a folded text takes half the flash reads, and the pairs lie in code RAM. 
 For anything but vformat a folded text is garbage. So a literal is folded only when the compiler's own list of statements
 (-fdump-tree-gimple) has it as the format of Debug::printf, Debug::line or Fmt::format, nowhere else, and no table points to it. Any
 other use and it stays as written. The build stops when a format is no literal: a text with bytes over 127 would be taken for a
-folded one. %s arguments are never looked at. test/fmt_pack_test.py has every wrong use in it.
+folded one. test/fmt_pack_test.py has every wrong use in it.
+
+Texts without a conversion that are only printed are folded with the same pairs: by Debug::print, as a %s, the reasons the board's files
+give (ScpiDev's errors, the note on the front panel). What prints them reads them with Fmt::Text, which unfolds what lies in flash.
+printed() finds them in the source; one that the list of statements has in a call of any other function stays as written. The table
+of commands in net/Scpi.cpp folds itself, with pairs of its own.
 
   python tools/fmt_pack.py check <firmware.elf>         every folded text in the image unfolds whole. tools/build.sh runs it
   python tools/fmt_pack.py pairs <build dir>/main_v5f   writes src/system/FmtPairs.h anew. Stale: costs bytes, nothing else
@@ -30,7 +35,7 @@ LITERAL = re.compile(r"^(\.LC\d+:\n)\t\.string\t\"((?:[^\"\\]|\\.)*)\"\n(?!\t\.(
 
 
 def pairs():
-    return [(int(a, 16), int(b, 16)) for b, a in re.findall(r"0x([0-9A-F]{2})([0-9A-F]{2})u", open(PAIRS, encoding="utf-8").read())]
+    return [(int(a, 16), int(b, 16)) for b, a in re.findall(r"0x([0-9A-F]{2})([0-9A-F]{2})u", open(PAIRS, encoding="utf-8").read().split("kScpiPairs[")[0])]
 
 
 def fold(s, table):
@@ -113,12 +118,72 @@ def sound(table):
     return max(deep.values()) if max(deep.values()) <= DEEP else 0
 
 
-def pack(text, dump):
+# Files whose texts go out as they are: network names
+OTHERS = {"board/Eth.cpp"}
+PRINTS = {"Debug::printf", "Debug::print", "Debug::line", "Debug::writeLine", "Fmt::format", "Scpi::error", "result", "note", "sweepStop"}
+# ... and in these files, where put() and Out::s() read them with Fmt::Text, as what a function returns
+NET = {"net/FwUpdate.cpp": {"FAIL", "fail", "put"}, "net/WebUpdate.cpp": {"FAIL", "NOPE", "bad", "put"}, "net/Http.cpp": {"o.s", "answer"}, "net/Scpi.cpp": {"put", "more"}, "v5f/App.cpp": {"lap"}}
+TOLD = re.compile(r'"((?:[^"\\\n]|\\.)*)"')
+
+
+def printed(path):
+    """The literals of a source file that are only printed"""
+    m = re.search(r"src[/\\]((?:board|v5f|net|system)[/\\]\w+\.cpp)$", path)
+    if not m or not os.path.exists(path):
+        return set()
+    name = m[1].replace("\\", "/")
+    reasons = name.startswith("board/") and name not in OTHERS or name == "net/ScpiCal.cpp"
+    src = open(path, encoding="utf-8").read()
+    src = re.sub(r'"(?:[^"\\\n]|\\.)*"|/\*.*?\*/|//[^\n]*', lambda k: k[0] if k[0][0] == '"' else " " * len(k[0]), src, flags=re.S)
+    yes, no = set(), set()
+    for m in TOLD.finditer(src):
+        s = bare(re.sub(r"\\x([0-9a-fA-F]{2})", lambda k: "\\%03o" % int(k[1], 16), m[1]))
+        i, deep, call = m.start() - 1, 0, ""
+        first = src[:m.start()].rstrip()[-1:] == "{"   # a name in a table: compared
+        while i > 0:
+            c = src[i]
+            if c == '"':
+                i -= 1
+                while src[i] != '"' or src[i - 1] == "\\":
+                    i -= 1
+            elif c in ")]}":
+                deep += 1
+            elif c in "([{":
+                if deep == 0:
+                    call = re.search(r"([\w:.]*)\s*$", src[max(0, i - 60):i])[1] if c == "(" else c
+                    break
+                deep -= 1
+            elif c == ";" and deep == 0:
+                call = ";"
+                break
+            i -= 1
+        ok = not first and (call in PRINTS or name in NET and (call in NET[name] or re.search(r"\{-\d+, $" if name == "net/Scpi.cpp" else r"return\s*$", src[max(0, m.start() - 20):m.start()])) or reasons and call not in {"strcmp", "strncmp", "memcmp", "strcpy", "strlen", "memcpy", "opt", "is", "word", "choice", "choiceName"})
+        (yes if ok else no).add(s)
+    return {s for s in yes - no if len(s) > 5 and max(s) < 128 and not CONV.search(s)}
+
+
+# What may take such a text: each of these only prints it, or keeps it for one that does
+TAKES = PRINTS | {"error", "print", "writeLine", "drop", "end", "azEnd", "finish", "abortWith", "trip", "down", "slipped", "supplyTrip", "startRelease",
+                  "tstEnd", "toOff", "toFixed", "printUv", "lap", "fail", "bad", "put", "more", "answer", "s", "lapDone", "said"}
+
+
+def taken(dump, s):
+    """False: a function that is not one of these gets the text"""
+    for line in dump.split("\n"):
+        if '"' in line and any(bare(m[0][1:-1]) == s for m in TEXT.finditer(line)):
+            call = re.match(r"\s*(?:[\w.*<>\[\]: ->]+ = )?([\w:{}<>.]+) \((.*)\);", TEXT.sub('"', line))
+            if call and call[1] not in TAKES and call[1].split("::")[-1] not in TAKES:
+                return False
+    return True
+
+
+def pack(text, dump, path=""):
     """An assembler file with its printf literals folded"""
     table = pairs()
     if not sound(table):
         sys.exit("fmt_pack: FmtPairs.h is no list of pairs")
     fmt, other = uses(dump)
+    plain = {s for s in printed(path) if taken(dump, s)}
     tables, debug = set(), False   # an address of a text in data, not the debugger's
     for line in text.split("\n"):
         if line.startswith(("\t.section\t", "\t.text", "\t.data", "\t.bss")):
@@ -133,7 +198,7 @@ def pack(text, dump):
             return m[0]
         if max(s) > 127:
             sys.exit("fmt_pack: %r: Fmt::vformat would take a byte over 127 for a pair. ASCII only in the V5F image" % s)
-        if not CONV.search(s) or s not in fmt or s in other or m[1].split(":")[0] in tables:
+        if s not in plain and (not CONV.search(s) or s not in fmt or s in other or m[1].split(":")[0] in tables):
             return m[0]
         f = fold(s, table)
         assert unfold(f, table) == s, s
@@ -153,12 +218,9 @@ def literals(path):
             yield from d[h[4]:h[4] + h[5]].split(b"\0")
 
 
-def learn(build):
-    old = pairs() if os.path.exists(PAIRS) else []
-    every = {unfold(s, old) for o in glob.glob(os.path.join(build, "src", "**", "*.o"), recursive=True) for s in literals(o)}
-    texts = [s for s in sorted(every) if CONV.search(s)]
+def table_of(texts, most):
     table, deep, now = [], {}, texts
-    while len(table) < 128:
+    while len(table) < most:
         seen = collections.Counter()
         for s in now:
             last = None
@@ -172,16 +234,30 @@ def learn(build):
         deep[code] = 1 + max(deep.get(x, 0) for x in best[0])
         table.append(best[0])
         now = [s.replace(bytes(best[0]), bytes((code,))) for s in now]
-    table += [(0, 0)] * (128 - len(table))
+    print("fmt_pack: %d texts, %d B, folded %d B, deepest %d" % (len(texts), sum(map(len, texts)), sum(map(len, now)), max(deep.values())))
+    return table + [(0, 0)] * (most - len(table))
+
+
+def learn(build):
+    old   = pairs() if os.path.exists(PAIRS) else []
+    every = {unfold(s, old) for o in glob.glob(os.path.join(build, "src", "**", "*.o"), recursive=True) for s in literals(o)}
+    base  = os.path.join(build, "src")
+    told  = set()
+    for o in glob.glob(os.path.join(base, "**", "*.o"), recursive=True):
+        told |= printed(os.path.join(ROOT, "src", os.path.relpath(o, base)[:-2] + ".cpp"))
+    scpi  = open(os.path.join(ROOT, "src", "net", "Scpi.cpp"), encoding="utf-8").read()
     with open(PAIRS, "w", encoding="utf-8", newline="\n") as f:
         f.write("/* FmtPairs.h - written by tools/fmt_pack.py: what the bytes 0x80 to 0xFF of a folded printf text stand for, the first byte\n"
-                " * in the low half. An old list costs bytes, never a wrong text. */\n#pragma once\n\n#include <stdint.h>\n\n#if defined(__riscv)\n"
-                "__attribute__((section(\".itcm.const\")))   /* read at every character: from flash a long answer took 50 us more */\n#endif\n"
-                "const uint16_t kFmtPairs[128] = {\n")
-        for k in range(0, 128, 12):
-            f.write("    " + " ".join("0x%02X%02Xu," % (b, a) for a, b in table[k:k + 12]) + "\n")
-        f.write("};\n")
-    print("fmt_pack: %d texts, %d B, folded %d B, deepest %d" % (len(texts), sum(map(len, texts)), sum(map(len, now)), max(deep.values())))
+                " * in the low half. An old list costs bytes, never a wrong text. kScpiPairs: the same for the table of commands in net/Scpi.cpp */\n"
+                "#pragma once\n\n#include <stdint.h>\n\n#include \"pa_cold.h\"\n")
+        for name, texts, most in (("kFmtPairs", [s for s in sorted(every) if CONV.search(s) or s in told], 128),
+                                  ("kScpiPairs", [s.encode() for s in re.findall(r'^    \{"([^"]+)", (?:c|par)', scpi, re.M)], 64)):
+            table = table_of(texts, most)
+            f.write("\n" + ("PA_COLD_DATA " if most < 128 else "#if defined(__riscv)\n__attribute__((section(\".itcm.const\")))   /* read at every character: from flash a long answer took 50 us more */\n"
+                            "#endif\n") + "constexpr uint16_t %s[%d] = {\n" % (name, most))
+            for k in range(0, most, 12):
+                f.write("    " + " ".join("0x%02X%02Xu," % (b, a) for a, b in table[k:k + 12]) + "\n")
+            f.write("};\n")
 
 
 def check(elf):

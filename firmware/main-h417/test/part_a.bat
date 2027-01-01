@@ -21,6 +21,7 @@ rem   trip_test     F20 which sample the trip DMA copies first, every count of t
 rem   cal_test      S14 calibration arithmetic (board/CalMath.h)
 rem   curcal_test   Calibrate current gives back what was set before it: no limit set stays no limit set
 rem   calguide_test the guided calibration on the real board/Cal.cpp: the user's voltage and limit are back at its end
+rem   calmeter_test the guided calibration with a meter on a unit with known errors: error before and after, every way out, every wrong value
 rem   creep_test    the capacitor's creep model in integers = in double (board/CreepLogic.h)
 rem   movewait_test when a move that starts in LOW takes MID (board/MoveWait.h)
 rem   zeroline_test the level and slope fit of the start-up zero sweep (board/ZeroLine.h)
@@ -70,9 +71,11 @@ cl %CF% test\protect_test.cpp /Fe:%OUT%\protect_test.exe || exit /b 1
 cl /wd4005 /wd4068 /wd4293 /I test\stub\range /I test\stub /FI gnu.h %CF% /W1 /O2 test\selftest_test.cpp src\system\Fmt.cpp /Fe:%OUT%\selftest_test.exe || exit /b 1
 %OUT%\selftest_test.exe || exit /b 1
 cl /wd4005 /wd4068 /wd4293 /I test\stub\range /I test\stub /FI gnu.h %CF% /O2 test\calguide_test.cpp src\board\OutputSeq.cpp /Fe:%OUT%\calguide_test.exe || exit /b 1
+cl /wd4005 /wd4068 /wd4293 /I test\stub\range /I test\stub /FI gnu.h %CF% /O2 test\calmeter_test.cpp src\board\OutputSeq.cpp src\board\CalGuide.cpp src\board\CurCal.cpp /Fe:%OUT%\calmeter_test.exe || exit /b 1
 cl /wd4005 /wd4068 /wd4293 /I test\stub\range /I test\stub /FI gnu.h %CF% /O2 test\curcal_test.cpp src\board\OutputSeq.cpp /Fe:%OUT%\curcal_test.exe || exit /b 1
 %OUT%\curcal_test.exe || exit /b 1
 %OUT%\calguide_test.exe || exit /b 1
+%OUT%\calmeter_test.exe || exit /b 1
 cl %CF% test\softrange_test.cpp /Fe:%OUT%\softrange_test.exe || exit /b 1
 %OUT%\softrange_test.exe || exit /b 1
 cl /wd4005 /wd4068 /I test\stub\range /I test\stub /FI gnu.h %CF% /W1 /O2 test\fastgate_test.cpp /Fe:%OUT%\fastgate_test.exe || exit /b 1

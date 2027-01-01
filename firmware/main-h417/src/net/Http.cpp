@@ -13,6 +13,7 @@
 #include "net/WebStore.h"
 #include "net/WebUpdate.h"
 #include "pa_cold.h"
+#include "system/Fmt.h"
 
 namespace {
 
@@ -80,8 +81,8 @@ struct Out {
     uint16_t n;
     void s(const char *t)
     {
-        while (*t && n < sizeof(b)) {
-            b[n++] = *t++;
+        for (Fmt::Text x(t); *x != '\0' && n < sizeof(b); ++x) {
+            b[n++] = *x;
         }
     }
     void u(uint32_t v)

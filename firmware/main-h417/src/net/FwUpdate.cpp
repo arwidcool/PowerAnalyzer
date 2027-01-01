@@ -14,6 +14,7 @@
 #include "pa_cold.h"
 #include "panel_crc.h"
 #include "pt.h"
+#include "system/Fmt.h"
 
 #ifdef __GNUC__
 #define FW_ONCE __attribute__((noinline))   /* one copy in flash */
@@ -69,8 +70,8 @@ const WebStore::Port *P() { return WebStore::port(); }
 PA_COLD void put(char *d, uint32_t n, const char *s)
 {
     uint32_t i = 0;
-    for (; i + 1u < n && s[i] != '\0'; i++) {
-        d[i] = s[i];
+    for (Fmt::Text t(s); i + 1u < n && *t != '\0'; ++t) {
+        d[i++] = *t;
     }
     d[i] = '\0';
 }

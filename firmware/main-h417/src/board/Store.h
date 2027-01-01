@@ -33,6 +33,6 @@ bool save(Rec &r, DoneFn done);
 bool busy();
 void task();
 
-uint32_t crc32(const uint8_t *p, uint32_t n);
+uint32_t crc32(const uint8_t *p, uint32_t n, uint32_t before = 0u);   /* before: of the bytes in front of them */
 
 }  // namespace Store

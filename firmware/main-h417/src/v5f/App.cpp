@@ -44,6 +44,7 @@
 #include "board/ScpiBoard.h"
 #include "board/Settings.h"
 #include "board/SourceMode.h"
+#include "board/CalGuide.h"
 #include "board/CurCal.h"
 #include "board/ZeroAll.h"
 #include "board/ZeroSweep.h"
@@ -224,6 +225,7 @@ void task()
     ZeroSweep::task(); lap("ZeroSweep");
     ZeroAll::task(); lap("ZeroAll");
     CurCal::task(); lap("CurCal");
+    CalGuide::task(); lap("CalGuide");
     Disturb::task(); lap("Disturb");
     CapModel::task(); lap("CapModel");   /* after Ovp: its OUT+ */
     OutCurrent::task(); lap("OutCurrent");   /* after Ovp: a due OVP sample goes first */
