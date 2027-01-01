@@ -58,6 +58,7 @@ rem   panelloss_test the front panel's update with one frame lost or damaged, ea
 rem   uartread_test bytes of the logic port's UART asked for several times in one line: none is lost (net/ScpiDig)
 rem   webtwo_test   two pages and one update: a refused request is told so (net/Http, net/WebUpdate)
 rem   sensepulse_test remote sense and a pulsed load: the output never goes far over what the wires need (board/Sense)
+rem   rst_trig_test *RST: a pulse on the trigger port and a running current calibration do nothing after it (board/ScpiBoard)
 rem   outseq_race_test a new set voltage while the output starts with "charge first": what the device gets as the relay closes (board/OutputSeq)
 rem   sense_quick_test remote sense on, output on, new voltage: how soon the device has its voltage, never far over (board/Sense, TapEnd)
 rem   clock_test    every HCLK-derived constant and its limit, at 100 and at 200 MHz (PA_HCLK_200)
@@ -172,6 +173,9 @@ cl /I test\stub\window /I test\stub %CF% /FI gnu.h /O2 test\sense_quick_test.cpp
 %OUT%\sense_quick_test.exe || exit /b 1
 cl /I test\stub\window /I test\stub %CF% /FI gnu.h /O2 test\outseq_race_test.cpp /Fe:%OUT%\outseq_race_test.exe || exit /b 1
 %OUT%\outseq_race_test.exe || exit /b 1
+rem only what this way through ScpiBoard calls is there
+cl /I test\stub\scpiboard /I test\stub %CF% /FI gnu.h /Od test\rst_trig_test.cpp /Fe:%OUT%\rst_trig_test.exe /link /FORCE:UNRESOLVED >nul || exit /b 1
+%OUT%\rst_trig_test.exe || exit /b 1
 cl /I test\stub /FI gnu.h %CF% /O2 test\webtwo_test.cpp src\net\WebUpdate.cpp src\net\HttpParse.cpp src\net\WebStore.cpp src\net\Hash.cpp /Fe:%OUT%\webtwo_test.exe || exit /b 1
 %OUT%\webtwo_test.exe || exit /b 1
 cl /I test\stub /FI gnu.h %CF% /O2 test\uartread_test.cpp src\system\Fmt.cpp /Fe:%OUT%\uartread_test.exe || exit /b 1

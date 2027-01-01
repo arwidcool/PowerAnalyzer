@@ -483,6 +483,7 @@ PA_COLD const char *output(bool on)
 
 PA_COLD void reset()
 {
+    CurCal::stop();   /* first: it puts back what was set before it */
     SourceMode::stop();
     OutputSeq::off();
     OutputSeq::forget();
@@ -494,6 +495,14 @@ PA_COLD void reset()
     (void)Sense::enable(false);
     (void)Ovp::setLimit(CFG_OVP_DEFAULT_MV);
     Relay::dischargeOff();
+    s_trigAct   = Act::None;
+    s_trigWhen  = When::Bus;
+    s_trigOut   = false;
+    s_trigWant  = 0u;
+    s_trigFall  = false;
+    s_trigDelay = 0u;
+    s_trigWidth = CFG_TRIG_OUT_DEFAULT_US;
+    Logic::trigOff();
     Logic::listen(LogicTap::Bus::Off);
     DigIo::off();
 }
