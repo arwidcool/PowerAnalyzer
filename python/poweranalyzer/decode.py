@@ -295,16 +295,19 @@ class Decoder:
             if r == 2 and cal.knee_at_a > 0:
                 off += cal.knee(sum(sel) / len(sel) * k + off)
             b.amps.append((r, (sel, k, off)))
-        self._points(b)
+        self._points(b, h.sps == _SPS_NEW)
         return b
 
     @staticmethod
-    def _points(b):
-        """Samples as amps, and the points of two samples that the app's min and max are of."""
+    def _points(b, two):
+        """Samples as amps, and the points the app's min and max are of: two samples each, one in the order of older firmware."""
         amps, points = [], []
         for r, (sel, k, off) in b.amps:
             a = array("d", [c * k + off for c in sel])
             amps.append((r, a))
+            if not two:
+                points.extend(a)
+                continue
             even = len(a) & ~1
             points.extend(x * 0.5 for x in map(add, a[0:even:2], a[1:even:2]))
             if len(a) & 1 and even == 0:
