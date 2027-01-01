@@ -1,11 +1,11 @@
 // The switch "Load only": live, zoom, figures, recordings and CSV files show the current without the part of the capacitors on
 // OUT+. The raw samples stay as measured, so it goes both ways at any time. Recordings of means keep what was measured.
-import { signal } from '@preact/signals';
+import { effect, signal } from '@preact/signals';
 import { setAloneHere } from '@/engine/alone';
 import { send } from '@/engine/live/client';
 import { captureFromBlob } from './recedit';
 import { rawRev } from './rawzoom';
-import { tabs } from './capture';
+import { tabs, type Capture } from './capture';
 import { Cancelled, startJob } from './job';
 import { drawAgain } from './stream';
 import { showToast } from './ui';
@@ -51,3 +51,13 @@ async function again() {
     if (mine === turn) showToast(e instanceof Cancelled ? 'Stopped. Some recordings are unchanged.' : `Recording not read: ${(e as Error).message}`, 5000, { kind: 'error' });
   } finally { job.end(); }
 }
+
+/** The setting each recording was read with. One that Undo or Redo brings back may have an older one: it is read again. */
+const readWith = new WeakMap<Capture, number | null>();
+let open = new Set<number>();
+effect(() => {
+  const was = open, now = farads(); let old = false;
+  open = new Set(tabs.value.map(t => t.id));
+  for (const { id, cap } of tabs.value) if (!readWith.has(cap)) readWith.set(cap, now); else if (!was.has(id) && cap.source && readWith.get(cap) !== now) old = true;
+  if (old) queueMicrotask(() => void again());
+});
