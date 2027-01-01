@@ -199,7 +199,7 @@ export class Guide {
   broken = signal(false);
   choice: Choice = FIRST_CHOICE;
   meter: Meter | null = null;
-  private ask: Ask; private tickS: number; private alive = false; private measuring = ''; private run = 0; private taps = new Map<string, Still>(); private busy = false; private opened = false;
+  private ask: Ask; private tickS: number; private alive = false; private measuring = ''; private run = 0; private taps = new Map<string, Still>(); private busy = false; private opened = false; private sure: number | null = null;
   constructor(ask: Ask, tickS = 0.5) { this.ask = ask; this.tickS = tickS; }
 
   job(): Job | null { return this.jobs.value[this.at.value] ?? null; }
@@ -217,7 +217,7 @@ export class Guide {
     this.phase.value = s ? 'setup' : 'old';
   }
   async begin(c: Choice, m: Meter | null) {
-    this.choice = c; this.meter = m; this.jobs.value = plan(c); this.at.value = 0; this.rows.value = []; this.wires.value = NO_WIRES; this.known.value = false; this.both.value = m ? m.auto : true; this.skipped.value = []; this.ended.value = '';
+    this.choice = c; this.meter = m; this.jobs.value = plan(c); this.at.value = 0; this.rows.value = []; this.wires.value = NO_WIRES; this.known.value = false; this.both.value = m ? m.auto : true; this.applied = false; this.trusted = false; this.asks.value = false; this.skipped.value = []; this.ended.value = '';
     this.phase.value = 'run'; this.alive = true;
     await this.start();
     void this.loop(++this.run);
@@ -232,7 +232,12 @@ export class Guide {
     this.clear(); this.refused.value = null; this.taps.clear();
     const j = this.job();
     if (!j) { this.phase.value = 'result'; return; }
-    try { await this.ask(startLine(this.choice, j)); } catch (e) { this.refused.value = refusedText(reason(e)); return; }
+    try { await this.ask(startLine(this.choice, j)); } catch (e) {
+      this.refused.value = refusedText(reason(e));
+      // A refused start holds the unit all the same: it is given back, unless that would drop what earlier parts brought.
+      if (!this.rows.value.length && !this.applied) await this.send('ABOR').catch(() => undefined);
+      return;
+    }
     await this.tick();
   }
 
@@ -291,6 +296,16 @@ export class Guide {
     const s = this.stat.value, j = this.job(); if (!s || !j) return false;
     this.said.value = null; this.trouble.value = null;
     const key = `${this.at.value}:${s.point}`, test = s.state === 'TEST', line = `VAL ${valText(value, step)}${volts === undefined ? '' : `,${valText(volts, 1e-7)}`}`;
+    if (!this.trusted && j.part === 'VOLT' && !test && s.point <= 3) {
+      const off = Math.abs(value - s.volts);
+      if (off > 0.02 && off > Math.abs(s.volts) * 0.01 && this.sure !== value) {
+        // A meter that is wrong all the way would pass every later check: nothing stands before these points.
+        this.sure = value; this.last = 'far'; this.asks.value = !!this.meter;
+        this.said.value = `${(off * 1000).toFixed(0)} mV from the unit. Is the meter right?${this.meter ? '' : ' Then press Next again.'}`;
+        return false;
+      }
+    }
+    this.sure = null;
     // The unit may need a moment more than its state says: its own mean has to be long enough.
     const send = async () => { for (let i = 0; ; i++) try { return await this.send(line); } catch (e) { if (reason(e) !== 'not still yet' || i >= 12) throw e; await pause(this.tickS); const n = parseStat(await this.ask(`${Q}STAT?`)); if (n?.state !== s.state || n.point !== s.point) throw e; } };
     try { await send(); } catch (e) {
@@ -308,7 +323,10 @@ export class Guide {
     await this.tick();
     return true;
   }
-  private last = '';
+  private last = ''; private applied = false; private trusted = false;
+  /** The first voltages differ much: the user has to say that the meter is right. */
+  asks = signal(false);
+  confirm() { this.trusted = true; this.asks.value = false; this.again(); }
 
   /** Connected meter: waits until it stands still, and passes what it shows. */
   private async measure(j: Job, s: Stat) {
@@ -348,10 +366,10 @@ export class Guide {
     } catch (e) { if (!off()) this.held.value = (e as Error).message; } finally { if (this.measuring === key) this.measuring = ''; }
   }
   /** After the user has looked at the meter. */
-  again() { this.held.value = null; this.trouble.value = null; this.said.value = null; this.still.value = null; this.measuring = ''; void this.tick(); }
+  again() { this.asks.value = false; this.held.value = null; this.trouble.value = null; this.said.value = null; this.still.value = null; this.measuring = ''; void this.tick(); }
 
   private async finish(j: Job, s: Stat) {
-    await this.send('APPL');
+    await this.send('APPL'); this.applied = true;
     if (j.part !== 'FINE' && j.part !== 'ZERO' && j.part !== 'LIM') {
       const rows: Row[] = [];
       for (let n = 1; n <= s.points; n++) {

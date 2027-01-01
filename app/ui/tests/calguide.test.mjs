@@ -104,6 +104,7 @@ test('what the wiring test finds stops the run until it is put right', async () 
 });
 test('wrong values are refused with the reason and change nothing', async () => {
   const { g, c, link } = rig('', { steps: ['VOLT'] }); await g.begin(c, null); await g.wired(); await until(() => g.stat.value.state === 'READ', 'READ');
+  g.confirm(); // the first points are not asked about here
   const v = demoTrue().v, n = g.stat.value.point;
   assert.equal(await g.give(-v - 0.2, 1e-5), false); assert.match(g.said.value, /Too far/);
   assert.equal(await g.give(v * 1000, 1e-5), false); assert.match(g.said.value, /thousand/); assert.equal(g.stat.value.point, n);
@@ -116,6 +117,17 @@ test('an electronic load goes to 0 A before every wiring test', async () => {
   const { g, c, sent, link } = rig('', { steps: ['HIGH'], load: 'eload' }); await g.begin(c, null); await wait(40); assert.ok(!sent.includes('NEXT')); let pages = 0;
   while (g.phase.value === 'run') { if (g.stat.value?.state === 'WIRE') { pages++; await g.wired(); } else if (/TEST|READ/.test(g.stat.value?.state)) await g.give(demoTrue().a, 1e-9); else await wait(5); }
   assert.equal(pages, 2, 'the part and its check'); assert.match(troubleFor('LOADON', 'A', { ohm: 0, watt: 30 }, '10A').todo[0], /0 A/); link.close();
+});
+test('a start that is refused gives the unit back and says why', async () => {
+  const sent = [], ask = async l => { if (!l.includes('?')) sent.push(l); if (l.includes('STAR HIGH')) throw new Error('Settings conflict;limits too low.'); return 'IDLE,NONE,0,0,0,0,0,0,0,0,0,0,NONE'; };
+  const g = new Guide(ask, 0.005); await g.begin({ ...FIRST_CHOICE, steps: ['HIGH'] }, null); assert.match(g.refused.value, /limits are too low/); assert.deepEqual(sent, ['CAL:GUID:STAR HIGH,FEW,10,10', 'CAL:GUID:ABOR']);
+  await wait(40); assert.equal(g.phase.value, 'run', 'the reason stays'); await g.stop();
+});
+test('the first voltages: far from the unit is asked about, later ones are not', async () => {
+  const typed = rig('', { steps: ['VOLT'] }); await typed.g.begin(typed.c, null); await typed.g.wired(); await until(() => typed.g.stat.value.state === 'READ', 'READ');
+  const v = demoTrue().v + 0.03; assert.equal(await typed.g.give(v, 1e-5), false); assert.match(typed.g.said.value, /3[01] mV|2\d mV/); assert.ok(!typed.sent.some(l => l.startsWith('VAL')), 'not sent'); await typed.g.give(v, 1e-5); assert.ok(typed.sent.some(l => l.startsWith('VAL'))); await typed.g.stop(); typed.link.close();
+  const con = rig('', { way: 'meter', steps: ['VOLT'] }); await con.g.begin(con.c, meterOn(wire(amps => `${(demoTrue().v + 0.03).toFixed(6)}\n`), pickSet(FIRST, 'scpi'), quick)); await con.g.wired();
+  await until(() => con.g.held.value, 'held'); assert.equal(con.g.asks.value, true); assert.ok(!con.sent.some(l => l.startsWith('VAL'))); con.g.confirm(); await until(() => con.sent.some(l => l.startsWith('VAL')), 'sent'); await con.g.stop(); con.link.close();
 });
 test('zero alone: nothing counts as connected or free before the user said so', async () => {
   const { g, c, sent, link } = rig('', { steps: ['ZERO'] }); await g.begin(c, null); await wait(60); assert.equal(g.stat.value.state, 'WIRE'); assert.ok(!sent.includes('NEXT')); await g.wired(); assert.ok(sent.includes('NEXT')); await g.stop(); link.close();

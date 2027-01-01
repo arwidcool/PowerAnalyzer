@@ -302,7 +302,7 @@ function Typed({ g, frame, pic, top, kind, now, both, setNow, stopB }: { g: Guid
 function Auto({ g, frame, pic, top, kind, stopB }: { g: Guide; frame: Frame; pic: ComponentChildren; top: ComponentChildren; kind: Kind; stopB: ComponentChildren }) {
   const s = g.stat.value!, x = g.still.value, last = x?.all[x.all.length - 1], held = g.held.value;
   return frame(<><span class="fl">{held ? '' : x ? (x.still ? 'The meter stands still.' : 'Waiting for the meter to stand still.') : 'Reading the meter.'}</span>{stopB}{s.state === 'READ' && <button class="btn2" onClick={() => { g.held.value = null; void g.skipPoint(); }}>Skip</button>}
-    {held && <button class="btn2 pri" onClick={() => g.again()}>Measure again</button>}</>,
+    {held && <button class={`btn2 ${g.asks.value ? '' : 'pri'}`} onClick={() => g.again()}>Measure again</button>}{g.asks.value && <button class="btn2 pri" onClick={() => g.confirm()}>It is right</button>}</>,
     <div class="two">{pic}<div class="do">{top}
       {!g.meter!.auto && kind === 'A' && !held && <ol class="todo"><li>Turn the dial to DC amps.</li></ol>}
       {held && !g.trouble.value && <div class="warnbox" role="alert">{held}</div>}

@@ -330,6 +330,7 @@ Compares the unit with your multimeter and corrects it, step by step. How to do 
 | **Wires are ready** | Tests the wires with a small voltage, then goes on |
 | **Skip step** | Leaves the step out |
 | **Skip** | Leaves the point out |
+| **It is right** | The connected meter is far from the unit at the first voltages. Use its value all the same |
 | **Back** | One point back |
 | **Stop** | Output off, old calibration back |
 | **Save report...** | An HTML file with the unit, the meter, every point and the errors before and after |

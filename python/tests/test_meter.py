@@ -206,6 +206,13 @@ class WithMeter(Bridged):
         self.addCleanup(m.close)
         return m.port
 
+    def test_a_body_that_is_no_object(self):
+        for body in (b"[]", b"5", b'"x"', b"null", b"{", b"\xff"):
+            for what in ("hello", "ports", "open", "ask", "listen"):
+                with self.subTest(body=body, what=what):
+                    got = self.all(self.raw("POST /_meter/%s HTTP/1.1\nHost: %s\nX-PA-Meter: 1\nContent-Length: %d" % (what, self.host, len(body)), body))
+                    self.assertIn(b" 400 ", got)
+
     def test_hello_names_the_unit(self):
         self.assertEqual(self.call("hello"), {"meter": 1, "unit": "127.0.0.1:%d" % self.unit.srv.port})
 
