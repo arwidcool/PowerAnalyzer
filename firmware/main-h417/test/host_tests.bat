@@ -91,6 +91,7 @@ cl %CF% /O2 test\order_test.cpp /Fe:%OUT%\order_test.exe || exit /b 1
 %OUT%\order_test.exe || exit /b 1
 cl %CF% test\fat32_test.cpp src\v3f\Fat32.cpp src\display\FontPack.cpp src\display\Shot.cpp /Fe:%OUT%\fat32_test.exe || exit /b 1
 cl %CF% test\fmt_test.cpp src\system\Fmt.cpp /Fe:%OUT%\fmt_test.exe || exit /b 1
+cl %CF% /DPA_FMT_FOLDED test\fmt_test.cpp src\system\Fmt.cpp /Fe:%OUT%\fmt_fold_test.exe || exit /b 1
 cl %CF% test\protect_test.cpp /Fe:%OUT%\protect_test.exe || exit /b 1
 cl /wd4005 /wd4068 /wd4293 /I test\stub\range /I test\stub /FI gnu.h %CF% /W1 /O2 test\selftest_test.cpp src\system\Fmt.cpp /Fe:%OUT%\selftest_test.exe || exit /b 1
 %OUT%\selftest_test.exe || exit /b 1
@@ -121,6 +122,7 @@ cl %CF% /I src\display test\gfx_test.cpp src\display\Gfx.cpp src\display\FontPac
 %OUT%\fixmath_test.exe || exit /b 1
 %OUT%\fat32_test.exe sdcard\FONTS.BIN || exit /b 1
 %OUT%\fmt_test.exe || exit /b 1
+%OUT%\fmt_fold_test.exe || exit /b 1
 %OUT%\protect_test.exe || exit /b 1
 %OUT%\ramp_test.exe || exit /b 1
 cl %CF% /DCFG_HW_NOISE_FIX=1 test\ramp_test.cpp /Fe:%OUT%\ramp_test_hw26.exe || exit /b 1

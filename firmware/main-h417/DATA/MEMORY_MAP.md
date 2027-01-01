@@ -320,6 +320,18 @@ values for `Sense`, start-only SDK calls, text tables of cold code. The screensh
 - **What limits the flash is the update's staging area**: 56 sectors for both images. With V3F at 12 sectors the V5F image may have 360,448 B,
   before that its own 97 % limit of 357,580 B counts. Code moved from ITCM to flash does not make the image larger: it lies there either way.
 
+### Space pass 01-01
+
+| Region | Before (0.2.3) | After |
+|---|---|---|
+| V5F image | 357,364 B | 350,228 B |
+| ITCM, V5F code | 120,164 B | 120,268 B |
+| Update staging | 56 of 56 sectors | 55 of 56 |
+
+- V5F: the printf texts lie folded in flash, the most common pairs of bytes as one. `tools/fmt_pack.py` does it between compiler and
+  assembler, `Fmt::vformat` unfolds them as it reads. Written in the code as ever. ASCII only, or the build stops.
+  `python tools/fmt_pack.py pairs <build dir>/main_v5f` writes the list of pairs anew when the texts have changed much.
+
 ## 3. Placement rules (every agent, every change)
 
 1. **V5F hot code** (interrupts, control, protection, measurement, DSP, USB data path): ITCM. Default.

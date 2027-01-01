@@ -14,17 +14,24 @@ keep to the standard registers. A file where something differs stays as the firs
 
 3. V5F: const tables up to 60 B that only cold code reads go into flash with it, out of the data RAM.
 
+4. V5F: the printf texts in half the room (tools/fmt_pack.py).
+
   g++ -wrapper python,tools/near_calls.py,=<hash> ...    tools/extra_flags.py: every file of ours, both cores
   python tools/near_calls.py scan <firmware.elf> [...]   writes tools/near_calls.txt: the RAM functions of other files that
                                                          flash code calls 3 times or more. Stale: costs bytes, nothing else
 """
+import calendar
 import collections
 import os
 import re
 import subprocess
 import sys
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import fmt_pack
+
 LIST = os.path.join(HERE, "near_calls.txt")
 HIDE = {"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {}
 COLD = re.compile(r"\.text\.(cold|unlikely)\b")   # what ldscripts/*.ld put into .flashcode
@@ -146,6 +153,8 @@ def cold_tables(text):
 
 
 def compile_twice(cmd):
+    # one clock for both runs: __TIME__ went on by a second between them, and App.cpp stayed as large as it was. As local time
+    os.environ.setdefault("SOURCE_DATE_EPOCH", str(calendar.timegm(time.localtime())))
     r = subprocess.run(cmd, **HIDE).returncode
     if r or "-o" not in cmd:
         return r
@@ -162,7 +171,7 @@ def compile_twice(cmd):
             print("near_calls: %s: two runs differ, cold code not made smaller" % next((a for a in cmd if a.endswith(".cpp")), "?"), file=sys.stderr)
             text = first
     if "Core_V5F" in cmd:   # the V3F's tables lie in its code RAM, which has room
-        text = cold_tables(text)
+        text = fmt_pack.pack(cold_tables(text))
     if text != first:
         write(out, text)
     return 0

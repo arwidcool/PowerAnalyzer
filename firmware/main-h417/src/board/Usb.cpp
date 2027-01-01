@@ -961,8 +961,8 @@ static_assert(sizeof(kBos) == 50u, "BOS wTotalLength");
 
 PA_COLD_DATA const char kManu[] = "PowerAnalyzer";   /* OWNER: set the maker's name */
 PA_COLD_DATA const char kProd[] = BOARD_PRODUCT;
-PA_COLD_DATA const char kFmtSer[] = "%08lX%08lX%08lX";
-PA_COLD_DATA const char kFmtMac[] = "%02X%02X%02X%02X%02X%02X";
+constexpr const char *kFmtSer = "%08lX%08lX%08lX";
+constexpr const char *kFmtMac = "%02X%02X%02X%02X%02X%02X";
 PA_COLD_DATA const char kNetName[] = BOARD_PRODUCT " network";
 
 /* ---------------------------------------------------------------- standard requests (USB 3.2 chapter 9) */
@@ -1980,31 +1980,31 @@ void tee(const char *s, size_t n)
 
 PA_COLD_DATA const char kLinkName[][9] = {"U0", "U1", "U2", "U3", "disabled", "rx.det", "inactive", "polling",
                                           "recovery", "hot rst", "complnce", "loopback"};
-PA_COLD_DATA const char kFmtLink[] = "  link %s, %s, addr %lu, %s\r\n";
-PA_COLD_DATA const char kFmtHs[] = "  link USB 2.0, %u Mbit/s, addr %u, %s; resets %lu, repeats %lu\r\n";
+constexpr const char *kFmtLink = "  link %s, %s, addr %lu, %s\r\n";
+constexpr const char *kFmtHs = "  link USB 2.0, %u Mbit/s, addr %u, %s; resets %lu, repeats %lu\r\n";
 PA_COLD_DATA const char kHap[][11] = {"?", "wires USB", "cable out", "on", "off", "reset", "setup", "stall", "address", "configured", "state", "USB 3.0"};
-PA_COLD_DATA const char kFmtHsSum[] = "  USB 2.0: %lu resets, %lu requests, SuperSpeed port %u, empty interrupts %lu\r\n";
-PA_COLD_DATA const char kFmtSs[] = "  USB 3.0: %lu requests, %lu ended, asked again %lu, now %08lx tx %08lx rx %08lx\r\n";
-PA_COLD_DATA const char kFmtHap[] = "    %lu ms ago  %s %06lx\r\n";
-PA_COLD_DATA const char kFmtHsEp[] = "  network rx %02x tx %02x, last %u, block %u, queue %u, flags %02x; last bad %lu B %08lx\r\n";
-PA_COLD_DATA const char kFmtStream[] = "  stream %lu frames %lu KB, %lu samples, lost %lu, late %lu, idle %lu\r\n";
-PA_COLD_DATA const char kFmtCmd[] = "  cmd %lu, reply %lu B, dropped %lu\r\n";
-PA_COLD_DATA const char kFmtNcm[] = "  network %s, frames in %lu, out %lu, bad %lu\r\n";
+constexpr const char *kFmtHsSum = "  USB 2.0: %lu resets, %lu requests, SuperSpeed port %u, empty interrupts %lu\r\n";
+constexpr const char *kFmtSs = "  USB 3.0: %lu requests, %lu ended, asked again %lu, now %08lx tx %08lx rx %08lx\r\n";
+constexpr const char *kFmtHap = "    %lu ms ago  %s %06lx\r\n";
+constexpr const char *kFmtHsEp = "  network rx %02x tx %02x, last %u, block %u, queue %u, flags %02x; last bad %lu B %08lx\r\n";
+constexpr const char *kFmtStream = "  stream %lu frames %lu KB, %lu samples, lost %lu, late %lu, idle %lu\r\n";
+constexpr const char *kFmtCmd = "  cmd %lu, reply %lu B, dropped %lu\r\n";
+constexpr const char *kFmtNcm = "  network %s, frames in %lu, out %lu, bad %lu\r\n";
 PA_COLD_DATA const char kOpen[] = "open, http://10.77.0.1";
 PA_COLD_DATA const char kClosed[] = "closed";
-PA_COLD_DATA const char kFmtErr[] = "  errors fifo %lu, setup %lu, ep %lu; restarts %lu, hot %lu, warm %lu, lmp %lu\r\n";
+constexpr const char *kFmtErr = "  errors fifo %lu, setup %lu, ep %lu; restarts %lu, hot %lu, warm %lu, lmp %lu\r\n";
 PA_COLD_DATA const char kSs[] = "SuperSpeed 5G";
 PA_COLD_DATA const char kNoLink[] = "no link";
 PA_COLD_DATA const char kCfgd[] = "configured";
 PA_COLD_DATA const char kNotCfgd[] = "not configured";
 PA_COLD_DATA const char kOff[] = "  usb off\r\n";
-PA_COLD_DATA const char kFmtPll[] = "USBSS PLL not locked";
-PA_COLD_DATA const char kFmtClk[] = "PLL %u, clock %u";
-PA_COLD_DATA const char kFmtOk[] = "%s, %s, chip v%lu";
+constexpr const char *kFmtPll = "USBSS PLL not locked";
+constexpr const char *kFmtClk = "PLL %u, clock %u";
+constexpr const char *kFmtOk = "%s, %s, chip v%lu";
 
 PA_COLD_DATA const char kWay[][16] = {"as 0.1.5", "as WCH", "sampling off", "12 Mbit/s"};
-PA_COLD_DATA const char kFmtTry[] = "  %s: %u of %u, resets %u, requests %u, heard %u, deaf %u, overflow %u\r\n";
-PA_COLD_DATA const char kTest[] = "  USB 2.0 test %u, round %u; now %s\r\n";
+constexpr const char *kFmtTry = "  %s: %u of %u, resets %u, requests %u, heard %u, deaf %u, overflow %u\r\n";
+constexpr const char *kTest = "  USB 2.0 test %u, round %u; now %s\r\n";
 
 PA_COLD void cmdUsb(uint8_t argc, char **argv)
 {
