@@ -42,8 +42,8 @@ public:
 
     static const char *dischargeOn();    /* nullptr = started, else why refused */
     static void        dischargeOff();   /* RLY_FET low, then RLY1 */
-    static bool        discharging();
-    static int32_t     dischargeMv();   /* SENSE+ while the discharge runs, 0 = it does not or was not read yet */    /* any part of the path is on or going off */
+    static bool        discharging();   /* any part of the path is on or going off */
+    static int32_t     dischargeMv();   /* SENSE+ while the discharge runs, 0 = it does not or was not read yet */
     static void        setAutoDischarge(bool on);   /* setting for the PC app and the panel; RAM only, off at boot */
     static bool        autoDischarge();
     static void        setDischargeMs(uint32_t ms);   /* longest pulse, CFG_DISCHARGE_MIN_MS..CFG_DISCHARGE_MAX_MS; RAM only */

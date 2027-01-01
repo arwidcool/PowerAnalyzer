@@ -5,14 +5,12 @@
 
 #if defined(Core_V5F) || defined(PA_FMT_FOLDED)
 #include "system/FmtPairs.h"
-#define PA_FOLDED kFmtPairs
+#define PA_FOLDED 1
 #else
-#define PA_FOLDED nullptr
+#define PA_FOLDED 0
 #endif
 
 namespace {
-
-using In = Fmt::Text;
 
 struct Out {
     char  *buf;
@@ -33,6 +31,65 @@ struct Out {
         }
     }
 };
+
+#if PA_FOLDED
+/* The format, one byte after the other. From 0x80 on a byte is a pair of them (tools/fmt_pack.py) */
+struct In {
+    const uint8_t *f;
+    uint8_t        wait[12];   /* DEEP of the tool */
+    uint8_t        n = 0u;
+    char           c;
+
+    explicit In(const char *s) : f((const uint8_t *)s) { ++*this; }
+    char operator*() const { return c; }
+    void operator++()
+    {
+        uint32_t x = n != 0u ? wait[--n] : *f++;
+        while (x >= 0x80u) {
+            x         = kFmtPairs[x - 0x80u];
+            wait[n++] = (uint8_t)(x >> 8);
+            x &= 0xFFu;
+        }
+        c = (char)x;
+    }
+    /* What is no conversion, up to the next one or the end. All in registers: most of a text goes through here */
+    void plain(Out &o)
+    {
+        const uint8_t *p   = f;
+        uint32_t       k   = n, x = (uint8_t)c;
+        size_t         len = o.len;
+        while (x != '%' && x != 0u) {
+            if (len + 1u < o.n) {
+                o.buf[len] = (char)x;
+            }
+            len++;
+            x = k != 0u ? wait[--k] : *p++;
+            while (x >= 0x80u) {
+                const uint32_t two = kFmtPairs[x - 0x80u];
+                wait[k++]          = (uint8_t)(two >> 8);
+                x                  = two & 0xFFu;
+            }
+        }
+        o.len = len;
+        f     = p;
+        n     = (uint8_t)k;
+        c     = (char)x;
+    }
+};
+#else
+struct In {
+    const char *f;
+    explicit In(const char *s) : f(s) {}
+    char operator*() const { return *f; }
+    void operator++() { ++f; }
+    void plain(Out &o)
+    {
+        for (; *f != '%' && *f != '\0'; ++f) {
+            o.put(*f);
+        }
+    }
+};
+#endif
 
 int readNum(In &f, va_list &ap)
 {
@@ -74,10 +131,10 @@ int vformat(char *buf, size_t n, const char *fmt, va_list apIn)
     va_list ap;
     va_copy(ap, apIn);
     Out o{buf, n, 0u};
-    for (In f(fmt, PA_FOLDED); *f; ++f) {
-        if (*f != '%') {
-            o.put(*f);
-            continue;
+    for (In f(fmt);; ++f) {
+        f.plain(o);
+        if (*f == '\0') {
+            break;
         }
         ++f;
         bool left = false, zero = false, space = false, plus = false;
@@ -124,13 +181,17 @@ int vformat(char *buf, size_t n, const char *fmt, va_list apIn)
                 if (!s) {
                     s = "(null)";
                 }
-                for (In g(s); *g && (prec < 0 || sl < prec); ++g) {
+                for (Text g(s); *g && (prec < 0 || sl < prec); ++g) {
                     sl++;
                 }
             }
             if (!left) o.pad(' ', width - sl);
-            In g(s);
-            for (int i = 0; i < sl; i++, ++g) o.put(*g);
+            if (conv == 'c') {
+                o.put(ch);
+            } else {
+                Text g(s);
+                for (int i = 0; i < sl; i++, ++g) o.put(*g);
+            }
             if (left) o.pad(' ', width - sl);
             continue;
         }

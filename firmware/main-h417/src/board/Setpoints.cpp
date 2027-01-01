@@ -704,7 +704,7 @@ void Setpoints::vsetNow0()
 {
     Lock l;
     if (s_vsetWant != 0u) {
-        s_starts.put(Acq::place(), true);   /* switch-off: OUT+ falls from here on, no ramp */
+        s_starts.put(Acq::place(), millis(), true);   /* switch-off: OUT+ falls from here on, no ramp */
     }
     modeEnd();
     s_vsetUser    = 0u;
@@ -773,7 +773,7 @@ void Setpoints::rangeTaken()
         NVIC_SetPendingIRQ(TIM2_IRQn);
     }
 }
-uint16_t Setpoints::startIn(uint32_t first) { return s_starts.in(first); }
+uint16_t Setpoints::startIn(uint32_t first) { return s_starts.in(first, millis()); }
 bool     Setpoints::justCharged()
 {
     s_charged = s_charged && millis() - s_chargeMs < CFG_SOFT_TAIL_MS;
@@ -970,7 +970,7 @@ extern "C" void TIM2_IRQHandler(void)
     s_sendN       = 0u;
     s_vsetPending = true;
     if (s_rest && !s_gentle) {
-        s_starts.put(Acq::place());
+        s_starts.put(Acq::place(), millis());
     }
     s_rest = false;
     vsetTry();

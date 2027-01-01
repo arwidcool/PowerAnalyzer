@@ -155,10 +155,15 @@ def cold_tables(text):
 def compile_twice(cmd):
     # one clock for both runs: __TIME__ went on by a second between them, and App.cpp stayed as large as it was. As local time
     os.environ.setdefault("SOURCE_DATE_EPOCH", str(calendar.timegm(time.localtime())))
-    r = subprocess.run(cmd, **HIDE).returncode
-    if r or "-o" not in cmd:
+    out = cmd[cmd.index("-o") + 1] if "-o" in cmd else ""
+    fold = bool(out) and "Core_V5F" in cmd
+    r = subprocess.run(cmd + (["-fdump-tree-gimple=" + out + "3"] if fold else []), **HIDE).returncode
+    dump = ""   # a file without functions gets none
+    if fold and os.path.exists(out + "3"):
+        dump = read(out + "3")
+        os.remove(out + "3")
+    if r or not out:
         return r
-    out = cmd[cmd.index("-o") + 1]
     first = text = read(out)
     if functions(text):
         again = out + "2"
@@ -171,7 +176,7 @@ def compile_twice(cmd):
             print("near_calls: %s: two runs differ, cold code not made smaller" % next((a for a in cmd if a.endswith(".cpp")), "?"), file=sys.stderr)
             text = first
     if "Core_V5F" in cmd:   # the V3F's tables lie in its code RAM, which has room
-        text = fmt_pack.pack(cold_tables(text), next((a for a in cmd if a.endswith(".cpp")), ""))
+        text = fmt_pack.pack(cold_tables(text), dump, next((a for a in cmd if a.endswith(".cpp")), ""))
     if text != first:
         write(out, text)
     return 0

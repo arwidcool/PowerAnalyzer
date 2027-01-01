@@ -48,7 +48,7 @@ void note(uint16_t bit, bool on)   /* a protection opens K1 in its interrupt */
     uint32_t irq;
     __asm volatile("csrr %0, 0x800" : "=r"(irq));
     __disable_irq();
-    s_log.put(Acq::place(), bit, on);
+    s_log.put(Acq::place(), millis(), bit, on);
     __asm volatile("csrw 0x800, %0" : : "r"(irq));
 }
 bool        s_tail;      /* output off, the pump still on */
@@ -220,7 +220,7 @@ void Relay::openK1()
     note(StreamCorr::RelayLog::kOut, false);
 }
 
-uint16_t Relay::streamWord(uint32_t first) { return s_log.word(first); }
+uint16_t Relay::streamWord(uint32_t first) { return s_log.word(first, millis()); }
 
 PA_COLD const char *Relay::closeK1()
 {

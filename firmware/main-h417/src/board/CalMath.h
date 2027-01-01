@@ -9,6 +9,7 @@
 
 #include <stdint.h>
 
+#include "fixmath.h"
 #include "pa_cold.h"
 #include "system/SoftDiv.h"
 
@@ -188,7 +189,7 @@ inline int32_t zeroLoadNaUv(const uint16_t *axis, const int16_t *val, const int1
     if (n == 0u) {
         return 0;
     }
-    const uint32_t mv = uv / 1000u;
+    const uint32_t mv = Fix::div<1000u>(uv);
     uint16_t       i  = 0u;
     while (i + 1u < n && mv >= (uint32_t)axis[i + 1u]) {
         i++;
