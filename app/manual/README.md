@@ -17,6 +17,7 @@ The manual and the guide inside the app (F1) are built from the same texts.
 | `guide.mjs`, `helpmap.mjs`, `shows.mjs` | The in-app guide: what F1 opens, what "Show me" points at |
 | `capture.mjs`, `screens.mjs`, `page.mjs` | Take the pictures from the running app |
 | `f1walk.mjs`, `guidecheck.mjs`, `manual.test.mjs` | Checks |
+| `examples.py` | Runs the programs of the programming manual against a stand-in for the unit |
 
 ## Build
 
@@ -32,6 +33,7 @@ The full manual also needs Chrome and `puppeteer-core`. Set `PA_PUPPETEER` to a 
 ```
 node manual/build.mjs
 node --test manual/manual.test.mjs
+python manual/examples.py
 ```
 
 The hardware manuals and the programming manual are books of the same build. Copy the PDFs to `docs/manuals/`:

@@ -253,8 +253,9 @@ They do not blow in normal use. A blown one means another part has failed: find 
 ### Memory card
 The card holds the web app, fonts and the start picture. Without it the unit measures and answers SCPI, but gives no page.
 1. Format a microSD card as FAT32.
-2. Copy the files of the web app from the release to its top folder.
-3. Open the case as above and push the card in.
+2. Copy all files of the release zip to its top folder.
+3. Copy `FONTS.BIN` beside them. It is in the folder `firmware/main-h417/sdcard` of the project on GitHub.
+4. Open the case as above and push the card in.
 
 %full
 ### Clock cell
@@ -265,7 +266,7 @@ The clock keeps time on a CR2032 coin cell on the front panel board.
 
 !warning Keep coin cells away from children. | A swallowed cell can kill.
 
-The same board has a 2-pin header for a case fan, set with **Fan** under SETUP, SYSTEM. The unit comes without a fan.
+The same board has a 2-pin header for a case fan, set with **Fan** under SETUP, SYSTEM, and beside it H2 for a temperature sensor, an NTC of 10 kΩ with B 3950. The unit comes without both.
 %end
 
 ### Firmware
@@ -284,7 +285,7 @@ Schematics, board files and case files are in the project on GitHub. Not for hou
 | Part | Job |
 |---|---|
 | **Bottom frame** | Carries the main board and the mains module on four posts each |
-| **Front frame** | Holds the display, the front panel board and the key mat |
+| **Front frame** | Holds the display, the front panel board and the key mats |
 | **Left rail**, **right rail** | Behind the front frame, take the screws of the top cover |
 | **Back cover** | The back, with the cut-out for the mains inlet, 27.4 x 47.2 mm |
 | **Top cover** | Top and both sides in one piece |
@@ -308,7 +309,7 @@ PETG or similar for the case, ASA for the knob, ABS for the feet.
 | M3 inserts, M3 x 4, 4.2 mm outside | One for each M3 screw | Printed parts |
 | M2 inserts, 3.2 mm outside | One for each M2 screw | Front frame |
 | Link cable, 7 pins, 1.0 mm pitch | 1 | 150 mm |
-| Flat cable, 20 way, 0.5 mm pitch | 1 | 120 mm, contacts on opposite sides |
+| Flat cable, 20 way, 1.0 mm pitch | 1 | 120 mm, contacts on opposite sides |
 | Leads with 4.8 mm tabs | 2 | POWER loop |
 
 ### Set the inserts
@@ -324,11 +325,11 @@ PETG or similar for the case, ASA for the knob, ABS for the feet.
 ### Put it together
 1. Set all inserts.
 2. Screw the main board on its four posts in the front of the bottom frame.
-3. Lay the key mat, then the front panel board, into the front frame from behind. Fix the board with four M2 x 4.
+3. Lay the key mats, then the front panel board, into the front frame from behind. Fix the board with four M2 x 4.
   => Every key moves freely and comes back.
 4. Fit the two rails behind the front frame.
 5. Fix the front frame to the bottom frame.
-6. Connect the link cable, the flat cable and the two leads of the POWER loop.
+6. Connect the link cable first, pin 1 to pin 1: it carries the ground of the front panel. Then the flat cable, then the two leads of the POWER loop, U1 to U1 and U2 to U2.
 7. Press the knob on. It must go in when you push it.
 8. Connect a USB-C charger, press **POWER** and look: the display starts and every key answers. Do not touch the boards.
 9. Switch off and take the charger away.
@@ -364,7 +365,7 @@ Fit the feet with four M3 screws from below. If the unit rocks, put shims betwee
 | **Front plate** | 1 | The front, round the connectors |
 | **Lid** | 1 | Closes the case with snap ridges |
 | M2 x 20, countersunk | 3 | From below |
-| M2 inserts, M2 x 3.2 x 3 | 3 | For the three screws |
+| M2 inserts, M2 x 3.2 x 3 | 3 | In the lid, for the three screws |
 
 PETG in black, white and orange, 0.4 mm nozzle, 0.2 mm layers. The supports are set in the file.
 

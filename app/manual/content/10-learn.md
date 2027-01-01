@@ -142,7 +142,7 @@ Next, <<t-sleep::measure sleep current>>.
 2. Turn the output off. Take the device off the posts if you can.
 3. Press **Zero current**, or [[Z]].
   => *"All ranges zeroed."* The status bar shows the zero is set.
-  !! The button is gray | There is a fault, or a zero is running. Hover over it. It says why.
+  !! The button is grey | There is a fault, or a zero is running. Hover over it. It says why.
 4. Connect the device and turn the output on.
 
 ![ts-zero](**Zero** beside the big figures.){w=26 pdf}
@@ -185,7 +185,7 @@ So for this device a shorter pulse helps far more than a lower sleep current.
 ### If your screen does not match
 | You see | Why | Do this |
 |---|---|---|
-| **Zero** is gray | A fault, or a zero is running | Hover over it. It says why |
+| **Zero** is grey | A fault, or a zero is running | Hover over it. It says why |
 | No **Sleep** figure | No pulses in the window | Choose **20 s** |
 | Sleep near 0 or below | The zero is old | Take the device off and zero again |
 | **Battery life** is empty | No capacity typed | Type the capacity |
@@ -245,7 +245,7 @@ A `.pacap` file opens again here with everything in it, also on another computer
 ### If your screen does not match
 | You see | Why | Do this |
 |---|---|---|
-| **Record** is gray | No unit is connected | {Instrument > Connect...} |
+| **Record** is grey | No unit is connected | {Instrument > Connect...} |
 | The tab does not open | The time is not over | Wait for the button to stop counting |
 | A click sets no cursor | Cursors are off | Press the button with the two lines |
 | *"Lost"* above 0 | The computer or network was busy | Close other programs and record again |

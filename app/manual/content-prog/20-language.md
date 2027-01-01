@@ -90,9 +90,12 @@ Where it helps, the reason follows the words of the error:
 |---|---|---|
 | -221 | set CURR first | Set the current limit before `OUTP ON` |
 | -221 | output relay set to open | `OUTP:REL AUTO` |
-| -221 | over the voltage ceiling | Lower the voltage, or raise `VOLT:MAX` |
-| -221 | over the current ceiling | Lower the limit, or raise `CURR:MAX` |
+| -221 | output off | `OUTP:REL CLOS` needs the output on |
+| -221 | set voltage over the ceiling | Lower the voltage, or raise `VOLT:MAX` |
+| -221 | current limit over the ceiling | Lower the limit, or raise `CURR:MAX` |
+| -221 | lower the voltage first | `VOLT:MAX` cannot go under the set voltage |
 | -221 | battery on, sequence on | Stop it first, `BATT:STAT OFF` or `SEQ:STAT OFF` |
+| -221 | no steps, a step is over the voltage ceiling | Add steps, or change them, before `SEQ:STAT ON` |
 | -221 | sweep running | The sweep of the display runs. Stop it there |
 | -221 | current too high for this range | Pick a higher range |
 | -221 | output not settled | `*WAI`, then again |
@@ -102,6 +105,7 @@ Where it helps, the reason follows the words of the error:
 | -365 | Port is off | `DIG:ENAB ON` |
 | -365 | No answer from 0x3C | Check the address, the wires and VCC_EXT |
 | -365 | Bus held low | `DIG:I2C:FREE` |
+| -200 | turned off by a protection | `SYST:FAUL?` names it. Comes after `OUTP ON` |
 
 ### Error numbers
 %gen scpi errors

@@ -36,6 +36,8 @@ A full frame has 2048 samples. While sampling is off, a header comes alone every
 | 56 | u32 | `flagsOff` | Where the flags start |
 | 60 | i32 | `corrNa` | Correction, nA |
 | 64 | 6 x i32 | `ends` | Correction of Mid and High |
+| 88 | u16 | `moveAt` | For the app |
+| 90 | u16 | `relays` | The output relay, see below. 0: not told |
 
 ### Flags of a frame
 | Value | Means |
@@ -48,6 +50,16 @@ A full frame has 2048 samples. While sampling is off, a header comes alone every
 | 64 | The correction is valid |
 | 128 | The set voltage moves in this frame |
 | High byte | Lines that the logic bytes hold. 0: no logic bytes |
+
+### Output relay
+| Bits of `relays` | Means |
+|---|---|
+| 13 | The unit tells the state of the relay |
+| 14 | Closed at the end of the frame |
+| 11 | It changed in this frame |
+| 0 to 10 | The sample at which it changed |
+
+While the relay is open nothing is at the posts. Take 0 V and 0 A.
 
 ### Flag of a sample
 | Bits | Means |
@@ -91,7 +103,7 @@ if range is Mid or High:
 if range is High:
     I += knee * clamp(I / kneeAt, 0, 1)
 if flag 8 is set:
-    I -= C * (change of the voltage per second)
+    I -= 1.056 * C * (change of the voltage per second)
 ```
 
 `ends` holds six numbers: the lowest and the highest voltage of the frame in µV, then what Mid adds at each in nA, then what High adds at each in nA. Between them it is a straight line. Is `corrNa` -2147483648, the current has no value.

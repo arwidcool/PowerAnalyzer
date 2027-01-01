@@ -267,6 +267,7 @@ Typical, at room temperature after calibration, against a 6.5 digit multimeter. 
 Zero with nothing connected, after the unit has zeroed: Low within 40 nA from 1 to 5 V, Mid about 1 to 2 µA, High within about 50 µA.
 
 ### Protection
+{tight}
 | Figure | Value |
 |---|---|
 | **Over-voltage trip** | 0.1 to 16 V |
@@ -276,6 +277,7 @@ Zero with nothing connected, after the unit has zeroed: Low within 40 nA from 1 
 | **Start** | The output is always off |
 
 ### Trigger, sequence and logic
+{tight}
 | Figure | Value |
 |---|---|
 | **Trigger pulse out** | Delay 0 to 100 ms, width 3 µs to 100 ms |
@@ -285,6 +287,7 @@ Zero with nothing connected, after the unit has zeroed: Low within 40 nA from 1 
 | **UART, I2C, SPI** | 3100 baud to 12.5 Mbaud, 10 kHz to 1 MHz, 781.25 kHz to 50 MHz |
 
 ### Connections
+{tight}
 | Figure | Value |
 |---|---|
 | **Supply** | USB-C PD 20 or 21 V at 3 A or more, or 24 V DC |

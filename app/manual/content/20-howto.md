@@ -16,7 +16,7 @@
 
 %result The value stays when the output is off and is used at the next **Output on**.
 %ifnot
-| **Set** does not take the value | It is over 15 V or over the **Max voltage** of the device in **Unit** |
+| **Set** does not take the value | It is over 15 V, over the **Max voltage** of the device in **Unit**, or over the **Voltage ceiling** |
 | The voltage is lower than set | The box says **CC**: the device takes the whole current limit |
 | The voltage reads right here and low at the device | <<do-output#Correct for the drop in the leads>> |
 %see <<bar#Voltage>>, <<sequence>>
@@ -66,7 +66,7 @@ The posts stand higher by the drop in the leads. Set the over-voltage trip at le
 %goal Make a wrong entry harmless.
 1. Open **Unit** in the left pane.
 2. Type a name, a **Max voltage** and a **Max current**.
-%result A higher value is refused: *"5.000 V is above this device's 3.600 V limit."* If the unit was already set higher, a card offers **Use safe values**.
+%result A higher value is refused: *"5.000 V is above this device's 3.600 V limit."* If the unit was already set higher, a card offers **Use safe values**. A sequence above the limits and a trigger pulse that would switch on above them count too.
 %see <<left#Unit>>
 
 ### Empty the device before the next start
@@ -78,7 +78,7 @@ The posts stand higher by the drop in the leads. Set the over-voltage trip at le
 3. To do it at every switch-off, turn on **Auto discharge**.
 %result The voltage readout goes to 0 V. It stops by itself at 0.5 V or after the set time, 10 s at most.
 %ifnot
-| **Discharge now** is gray | The output is on |
+| **Discharge now** is grey | The output is on |
 | *"Discharge timeout"* | Another supply or a large capacitor holds the voltage up. Remove it |
 
 ### Charge the unit's capacitor before the device connects
@@ -262,21 +262,21 @@ The posts stand higher by the drop in the leads. Set the over-voltage trip at le
 ### Count the pulses in a stretch
 %syn number, how often, period
 %goal Know how often something happens and how regular.
-1. Open **Pulses** in the group **Analyze** at the bottom and press **Each**.
+1. Open **Pulses** in the group **Analyse** at the bottom and press **Each**.
 2. Set **Pulses above** if too many or too few are found.
 %result One row for each pulse with start, length, peak and charge.
 
 ### See how long the current is above a value
 %syn distribution, histogram, time above, percent
 %goal Size a battery or a regulator.
-1. Open **Histogram** in the group **Analyze**.
+1. Open **Histogram** in the group **Analyse**.
 2. Choose **Time above**.
 %result The share of time the current is over each value.
 
 ### Look for a ripple or a clock
 %syn frequency, FFT, spectrum, hum, noise
 %goal Find a frequency that does not belong there.
-1. Open **Spectrum** in the group **Analyze**.
+1. Open **Spectrum** in the group **Analyse**.
 2. Choose **Current** or **Voltage**, then the top frequency.
 3. Read the strongest lines at the side.
 %ifnot
@@ -285,7 +285,7 @@ The posts stand higher by the drop in the leads. Set the over-voltage trip at le
 ### Calculate a trace of your own
 %syn formula, resistance, power, custom
 %goal Plot something that is not measured directly.
-1. Open **Math** in the group **Analyze**.
+1. Open **Math** in the group **Analyse**.
 2. Type a formula, `R = V / I`, and press [[Enter]].
 %result A track of its own under the others.
 %see <<analyze#Math>>
@@ -360,7 +360,7 @@ The posts stand higher by the drop in the leads. Set the over-voltage trip at le
 1. Choose {Capture > Sequence editor}.
 2. Press **Add step** for each part and set shape, voltage and time.
 3. Press **Run sequence**.
-![ha-menu](The Capture menu has the sequence, the sweep and repeat start-up.){w=34 pdf}
+![ha-menu](The Capture menu has the sequence, the sweep and repeat start-up.){w=27 pdf}
 
 %result The unit times it, down to 250 µs a step. The output goes off at the end unless you chose **Stay on**.
 %see <<sequence>>
@@ -448,7 +448,7 @@ The posts stand higher by the drop in the leads. Set the over-voltage trip at le
 ### Change the look
 %syn theme, dark, light, colour, contrast, accent
 %goal Colours that suit the room and your eyes.
-1. Choose {View > Theme} and one of **Dark**, **Graphite**, **Slate**, **Gray** and **Light**.
+1. Choose {View > Theme} and one of **Dark**, **Graphite**, **Slate**, **Grey** and **Light**.
 2. For accent and traces, open **Display** in the settings. **Colour-blind safe** changes the traces.
 
 ### Make a key for a command

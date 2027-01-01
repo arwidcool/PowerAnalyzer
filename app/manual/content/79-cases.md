@@ -9,7 +9,7 @@ A tall black case with no screws on the front. It holds the main board and the f
 | Printed part | What it is |
 |---|---|
 | **Bottom Frame** | Carries the main board on four standoffs |
-| **Front Frame** | Holds the display, the front panel board and the key mat |
+| **Front Frame** | Holds the display, the front panel board and the key mats |
 | **Rail Left**, **Rail Right** | The sides |
 | **Back Cover** | The rear, with the cut-outs |
 | **Top U** | The top and sides over everything |
@@ -29,7 +29,7 @@ A tall black case with no screws on the front. It holds the main board and the f
 
 Print in black PETG or similar, with walls of 2 mm or more. The vents are 45 degree slots, low at the sides and high at the top. The case is about 241 mm deep and 180 mm high.
 
-The keys sit on one silicone mat, cast in moulds, with a conductive contact under each key.
+The keys sit on two silicone mats, cast in moulds, with a conductive contact under each key.
 
 ### Set the inserts
 ![hw-insert](An insert going into a printed part, cut open.){w=150 pdf}
@@ -46,7 +46,7 @@ The keys sit on one silicone mat, cast in moulds, with a conductive contact unde
 
 1. Set the inserts in all printed parts.
 2. Put the main board on the four M3 standoffs of the **Bottom Frame**.
-3. Lay the silicone mat and then the front panel board into the **Front Frame** from behind. Fix the board with four M2 x 4 screws.
+3. Lay the silicone mats and then the front panel board into the **Front Frame** from behind. Fix the board with four M2 x 4 screws.
   => Every key moves freely and returns.
 4. Fit the AC to DC module on its posts and the inlet in the **Back Cover**. Mains wiring is for a qualified person only.
 5. Fit **Rail Left** and **Rail Right** after the panel.
@@ -56,9 +56,9 @@ The keys sit on one silicone mat, cast in moulds, with a conductive contact unde
 
 | Cable | What it connects |
 |---|---|
-| 7 pin, 1.0 mm pitch, 150 mm | The link between the boards |
-| 20 way, 0.5 mm pitch, 120 mm, contacts on opposite sides | The display |
-| Two leads with 4.8 mm tabs | The POWER loop |
+| 7 pin, 1.0 mm pitch, 150 mm | The link between the boards, pin 1 to pin 1. Fit it first, it carries the ground |
+| 20 way, 1.0 mm pitch, 120 mm, contacts on opposite sides | The display |
+| Two leads with 4.8 mm tabs | The POWER loop, U1 to U1 and U2 to U2 |
 
 ![case-full-open](Render of the open case with the boards in place, the Top U lifted off.){w=130 pdf}
 
@@ -78,7 +78,7 @@ A small flat black case with orange and white inlays, about 110 x 115 x 40 mm.
 
 Print in PETG with a 0.4 mm nozzle and 0.2 mm layers, in black, orange and white.
 
-1. Set the inserts.
+1. Set the three M2 inserts in the **Lid**.
 2. Put the main board into the **Base** on the centring pin.
 3. Fit the **Front Plate**.
 4. Put the **Lid** on until the snap ridges hold.

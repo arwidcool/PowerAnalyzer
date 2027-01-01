@@ -20,7 +20,7 @@ export const here = path.dirname(fileURLToPath(import.meta.url));
 export const root = path.resolve(here, '..');
 export const imgDir = path.join(here, 'img');
 export const VERSION = JSON.parse(readFileSync(path.join(root, 'ui/package.json'), 'utf8')).version;
-export const DATE = '29 December 2026';
+export const DATE = '1 January 2027';
 
 export const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 export const attr = s => esc(s).replace(/"/g, '&quot;');
