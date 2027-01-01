@@ -188,7 +188,7 @@ steps, report text, boot load), marked `PA_COLD` (`include/pa_cold.h`): in flash
 | HTTP, WebSocket, update, SHA-256 | ITCM | +12.9 KB | hot: called every pass. SHA-1, the request routes and the update steps that run once a request: `PA_COLD` |
 | FatW, SdIo | V3F code | +9.8 KB | |
 
-Review follow-up 12-21 (build `D:/pio-build/web-agent/build4.log`): ITCM +2.0 KB (block reads, store queue, stall
+Review follow-up 12-21: ITCM +2.0 KB (block reads, store queue, stall
 limits, card wait), DTCM +0.2 KB (per-connection wait and stall state, queue of 6), V3F code +0.2 KB, `s_io` the same
 8256 B (the new fields use its padding). No new buffer.
 
