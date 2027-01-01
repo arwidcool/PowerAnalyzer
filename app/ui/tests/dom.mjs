@@ -4,7 +4,7 @@ import { h, render } from 'preact';
 
 class El {
   constructor(name, type = 1) {
-    Object.assign(this, { nodeType: type, localName: name, nodeName: name.toUpperCase(), tagName: name.toUpperCase(), childNodes: [], parentNode: null, attributes: [], on: {}, scrollTop: 0, scrollHeight: 0, clientHeight: 400, clientWidth: 800, offsetWidth: 400, offsetHeight: 300 });
+    Object.assign(this, { nodeType: type, localName: name, nodeName: name.toUpperCase(), tagName: name.toUpperCase(), childNodes: [], parentNode: null, attributes: [], dataset: {}, on: {}, scrollTop: 0, scrollHeight: 0, clientHeight: 400, clientWidth: 800, offsetWidth: 400, offsetHeight: 300 });
     if (name === 'input') this.value = '';
     this.style = { setProperty(k, v) { this[k] = v; }, cssText: '' };
   }

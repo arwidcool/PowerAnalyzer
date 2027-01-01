@@ -49,7 +49,7 @@ function Fixed({ k }: { k: LimitKind }) {
     const name = naming!.name.trim().slice(0, 24);
     if (!name || !good) return;
     list.value = naming!.old === null ? [...list.peek().filter(p => p.name !== name), { name, v: clampTo(k, parsed) }].sort((a, b) => a.v - b.v)
-      : list.peek().map(p => (p.name === naming!.old ? { ...p, name } : p));
+      : list.peek().filter(p => p.name !== name || p.name === naming!.old).map(p => (p.name === naming!.old ? { ...p, name } : p));
     setNaming(null);
   };
   return (
