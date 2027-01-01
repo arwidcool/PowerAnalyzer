@@ -456,7 +456,7 @@ PA_COLD const char *setUa(uint32_t ua)
         return "over the current ceiling";
     }
     s_ua = ua;
-    if (s_st == St::Test || s_st == St::Ramp || s_st == St::On) {
+    if (s_st != St::Off) {   /* Down too: the limit of the moment OUTP ON came stayed in force, CURR told the new one */
         Setpoints::isetSetUa(ua);
     }
     return nullptr;
