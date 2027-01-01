@@ -389,7 +389,7 @@ A 3.5 inch display (480 x 320), 22 keys, a knob and a POWER key. From the panel 
 
 | Way in | What you get |
 |---|---|
-| **SCPI**, port 5025 | 144 commands, 3 programs at once |
+| **SCPI**, port 5025 | 156 commands, 3 programs at once |
 | **HiSLIP**, port 4880 | VISA programs |
 | **Raw samples**, port 5026 | The sample stream, one program at a time |
 | **Python** | The package in [`python/`](python/README.md), Python 3.9 or newer, no other packages |
