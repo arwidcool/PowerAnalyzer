@@ -103,9 +103,11 @@ PA_COLD void end(const void *who)
 
 PA_COLD bool unitFile(const char name83[11])
 {
-    return WebStore::type83(name83) != nullptr || memcmp(name83, CFG_FONT_FILE_NAME, 11) == 0 ||
-           memcmp(name83, CFG_PANEL_FILE_NAME, 11) == 0 || memcmp(name83, "FW      PAF", 11) == 0 ||
-           memcmp(name83, "FWPANEL FLG", 11) == 0;
+    bool mine = WebStore::type83(name83) != nullptr;
+    for (const char *p = CFG_FONT_FILE_NAME CFG_PANEL_FILE_NAME "PANELOLDBIN" "FW      PAF" "FWPANEL FLG"; *p != '\0' && !mine; p += 11) {
+        mine = memcmp(name83, p, 11) == 0;
+    }
+    return mine;
 }
 
 PA_COLD void run(uint32_t now)

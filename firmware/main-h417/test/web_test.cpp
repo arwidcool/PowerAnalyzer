@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "net/Hash.h"
+#include "net/CardOps.h"
 #include "net/Http.h"
 #include "net/WebStore.h"
 #include "net/WebUpdate.h"
@@ -1256,6 +1257,11 @@ static void testHttp()
     CHECK(Http::queryOnly("SYST:ERR? \"a;b\"", 15), "quoted ; ignored");
     CHECK(!Http::queryOnly("  ", 2) && !Http::queryOnly("", 0), "empty is not a query");
     CHECK(Http::queryOnly("  *OPC?  ", 9), "blanks around");
+    /* net/Scpi runs each line of a message by itself: an open quote does not hide the next one */
+    CHECK(!Http::queryOnly("*IDN? \"\nVOLT 5", 14) && !Http::queryOnly("VOLT 5 \"", 8) && !Http::queryOnly("*IDN? \"'\";OUTP ON;A? \"", 22), "set behind an open quote refused");
+    CHECK(CardOps::unitFile("PANEL   BIN") && CardOps::unitFile("FONTS   BIN") && CardOps::unitFile("FW      PAF") && CardOps::unitFile("FWPANEL FLG") &&
+              CardOps::unitFile("PA      VER") && !CardOps::unitFile("INTRO   PAV") && !CardOps::unitFile("PANELNEWBIN"), "files of the unit are not deleted");
+    CHECK(CardOps::unitFile("PANELOLDBIN"), "the front panel firmware that goes back in is not deleted");
 
     // frames: RFC 6455 5.7 examples
     Http::WsRx w;
