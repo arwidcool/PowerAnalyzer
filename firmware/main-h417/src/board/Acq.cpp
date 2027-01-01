@@ -1837,6 +1837,9 @@ extern "C" void TIM10_IRQHandler(void) PA_IRQ;
 extern "C" void TIM10_IRQHandler(void)
 {
     const PassMeter::Scope m(PassMeter::kNew);
+    if ((TIM10->INTFR & TIM_CC1IF) == 0u) {
+        return;   /* of a wait that blankFor() or parkWait() has replaced: the controller keeps the request (RM 4.7.3.2) */
+    }
     TIM10->INTFR = (uint16_t)~TIM_CC1IF;
     if (s_parkWait) {
         pauseStart();   /* no range change came: the DAC write goes now */
