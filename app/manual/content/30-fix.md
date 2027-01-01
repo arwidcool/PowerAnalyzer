@@ -14,9 +14,9 @@
 ### The output does not go on
 | You see | Why | Do this |
 |---|---|---|
-| **Output on** is gray | A fault, or nothing connected | Hover over it. It says why |
+| **Output on** is grey | A fault, or nothing connected | Hover over it. It says why |
 | A red bar over the plot | A protection switched off | Read it, fix the cause, press **Clear fault** |
-| *"Output stays off"* | The unit is set above the limits of the device | **Use safe values**, or change the device |
+| *"Output stays off"* | The unit or its sequence is set above the limits of the device | **Use safe values**, or change the device |
 | *"Output relay is held open. Set it to Auto."* | The relay was set to **Open** | Press **Auto** in **Output** |
 | It goes on and off at once | A trip | <<faults>> |
 | The unit says the charger is weak | No 20 V at 3 A | Use another charger or the DC input |

@@ -1,5 +1,5 @@
 @@ menus | Menus | Menus | reference
-> Every command of the app is in one of eight menus. A gray row says why when you point at it. The keys can be changed, see <<do-window#Make a key for a command>>.
+> Every command of the app is in one of eight menus. A grey row says why when you point at it. The keys can be changed, see <<do-window#Make a key for a command>>.
 
 ![menu-file](A menu. Keys stand at the right, a check mark shows what is on.){w=52}
 
@@ -52,7 +52,7 @@
 | **CC** | The unit holds the current at the limit |
 | **From the unit** | The state is read from the unit, not worked out by the app |
 
-The button is gray when a fault is not cleared yet. Point at it to read why.
+The button is grey when a fault is not cleared yet. Point at it to read why.
 
 ### Voltage
 | Item | Shows or does |
@@ -105,7 +105,7 @@ The lit box is the range in use now. The number in it is its upper end.
 |---|---|
 | **Live** | The plot follows the present |
 | **Pause** | The plot stands still. The unit goes on measuring |
-| **Readings a second** | How often the big figures change, each the mean of its time. The screen shows 10 a second at most |
+| **Readings a second** | How often the big figures change, each the mean of its time. The screen shows 30 a second at most |
 
 ### Zero and calibrate
 | Item | Does |
@@ -172,7 +172,7 @@ While it records the bar shows the time and the size so far.
 | **Snap** | Cursors and edges jump to the nearest step of the current |
 | **Clock** | Time of day on the axis, instead of seconds |
 | **Fit** | Live: follow the present. Recording: show all of it |
-| **Graph in own window** | For a second screen |
+| **Plot in own window** | For a second screen |
 
 ### Legend and rate
 | Item | Does |
@@ -315,7 +315,7 @@ The strip under the plot shows everything that is held. The orange frame is what
 
 | Item | Does |
 |---|---|
-| **Output relay** | Connects the posts. **Closed** and **Open** hold it, **Auto** follows the output |
+| **Output relay** | Connects the posts. **Open** holds it open. **Closed** needs the output on. **Auto** follows the output |
 | **Discharge relay** | Pulls the output to 0 V while closed. Only with the output off |
 | **Discharge** | Discharges for the set time |
 | **Discharge now** | Discharges for the set time |
@@ -368,7 +368,7 @@ Each is explained in <<settings#Protection>>.
 | **Reset all** | Starts all of them again |
 | **Copy** | All of it as text |
 
-![left-port](The tab Port: In, Off or Out.){w=52}
+![left-port](The tab In/Out: In, Off or Out.){w=52}
 
 ### Trigger
 The short form of the **Trigger** tab at the bottom.
@@ -517,8 +517,8 @@ With the readouts above the plot, the full list of readings is here.
 | **Align on trigger** | Puts both trigger points on each other |
 | **Copy** | The table as text |
 
-@@ analyze | Analyze tabs | Analyze | reference
-> The group **Analyze** in the bottom panel. Each tab looks at the live signal or the open recording.
+@@ analyze | Analyse tabs | Analyse | reference
+> The group **Analyse** in the bottom panel. Each tab looks at the live signal or the open recording.
 
 ### Pulses
 A table with one row for each kind of pulse, or with **Each** for each single one. Click a row to see it in the plot.
@@ -582,7 +582,7 @@ A dash means that the figure does not exist for this signal, for example the fre
 
 ### Math
 %show math
-![math](Two formulas: the resistance of the load and the charge of the view.)
+![math](Two formulas: the resistance of the load and the charge of the view.){w=136}
 
 Type a formula with or without a name: `R = V / I`. Up to 8 of them, each a track in the plot.
 | You can use | Means |
@@ -770,7 +770,7 @@ Click a row to go there in the plot, double-click to zoom in on it. With [[Shift
 | **Frame** | UART: bits, parity, stop bits |
 | **Mode** | SPI: 0 to 3, and which bit comes first |
 | **CS active** | SPI: the level that selects the part. **None** leaves CS alone |
-| **Really set** | The speed the unit makes of it |
+| **Actual speed** | The speed the unit makes of it |
 | **Show pins** | Draws the port with the pins of the bus |
 | **Use the pins** | Gives the lines to the bus. **Free the pins** takes them back |
 | **Address** | I2C: the part, in hex |
@@ -845,10 +845,11 @@ The commands are in <<scpi>>.
 > The bottom line says whether what you see is complete.
 
 ### Status bar
-![statusbar-a](The left half of the status bar.){w=145}
+![statusbar-a](The left half of the status bar.){w=116}
 
-![statusbar-b](The right half.){w=145}
+![statusbar-b](The right half.){w=116}
 
+{tight}
 | Item | Shows |
 |---|---|
 | **Link** | How the unit is connected: USB, Ethernet, Demo or None. **view only**: this window changes nothing |
@@ -914,7 +915,7 @@ Right-click its name.
 ![layout-sleep](The Sleep current layout: statistics, histogram and pulses around the plot.){w=150 pdf}
 
 ### Arrange
-![arrange](Arranging: every section has a handle.)
+![arrange](Arranging: every section has a handle.){w=150}
 
 | Item | Does |
 |---|---|
