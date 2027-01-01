@@ -38,6 +38,8 @@ rem   rtc_test      the clock between two answers of the panel, over 49.7 days (
 rem   httpfile_test a file of the web app that changes while it goes out, the real net/Http.cpp
 rem   cardtail_test the end of the card: files and the sample stream never share a cluster, full cards of 4 to 128 MB
 rem   panelloss_test the front panel's update with one frame lost or damaged, each kind in turn (board/PanelLink)
+rem   uartread_test bytes of the logic port's UART asked for several times in one line: none is lost (net/ScpiDig)
+rem   webtwo_test   two pages and one update: a refused request is told so (net/Http, net/WebUpdate)
 rem   clock_test    every HCLK-derived constant and its limit, at 100 and at 200 MHz (PA_HCLK_200)
 rem   webguard_test HTTP request line or command line, on the raw command ports (net/WebGuard)
 rem   web_test      web server: SHA-1/256, base64, HTTP and WebSocket parser, FatW on FAT32 images, the app
@@ -92,6 +94,10 @@ cl %CF% /DPA_HCLK_200=0 test\clock_test.cpp /Fe:%OUT%\clock_test_100.exe || exit
 %OUT%\clock_test_100.exe || exit /b 1
 cl %CF% /O2 test\rtc_test.cpp /Fe:%OUT%\rtc_test.exe || exit /b 1
 %OUT%\rtc_test.exe || exit /b 1
+cl /I test\stub /FI gnu.h %CF% /O2 test\webtwo_test.cpp src\net\WebUpdate.cpp src\net\HttpParse.cpp src\net\WebStore.cpp src\net\Hash.cpp /Fe:%OUT%\webtwo_test.exe || exit /b 1
+%OUT%\webtwo_test.exe || exit /b 1
+cl /I test\stub /FI gnu.h %CF% /O2 test\uartread_test.cpp src\system\Fmt.cpp /Fe:%OUT%\uartread_test.exe || exit /b 1
+%OUT%\uartread_test.exe || exit /b 1
 cl /I test\stub\panelloss /I test\stub /FI gnu.h %CF% /O2 test\panelloss_test.cpp src\system\Fmt.cpp /Fe:%OUT%\panelloss_test.exe || exit /b 1
 %OUT%\panelloss_test.exe || exit /b 1
 cl /I test\stub /FI gnu.h %CF% /O2 test\cardtail_test.cpp src\v3f\FatW.cpp src\v3f\Fat32.cpp /Fe:%OUT%\cardtail_test.exe || exit /b 1

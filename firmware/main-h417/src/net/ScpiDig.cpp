@@ -216,6 +216,18 @@ PA_COLD void more(Session &s, uint32_t v)
     put(s, b);
 }
 
+/* Received bytes that fit behind head more characters, two each: the others stay for the next question. 0xFFFF: not even the head fits */
+PA_COLD uint16_t fits(Session &s, uint16_t head, uint16_t most)
+{
+    const uint32_t used = (uint32_t)s.outN + head + 4u;   /* add() keeps 4 free */
+    if (used > CFG_SCPI_OUT) {
+        Scpi::error(s, -221, "answer too long, ask alone");
+        return 0xFFFFu;
+    }
+    const uint32_t n = (CFG_SCPI_OUT - used) / 2u;
+    return n < most ? (uint16_t)n : most;
+}
+
 PA_COLD void result(Session &s, const DigIo::Res &r)
 {
     if (r.code < 0) {
@@ -465,7 +477,11 @@ PA_COLD bool unit(Session &s, const char *hdr, bool q, char *arg)
         uint32_t   lost, bad;
         uint8_t    k;
         DigIo::Got g[DigIo::kGot];
-        const uint16_t n = DigIo::uartTimed(d, sizeof(d), lost, bad, g, k);
+        const uint16_t most = fits(s, 48u + DigIo::kGot * 15u, sizeof(d));   /* four numbers; for a piece 3 digits, 10 and two commas */
+        if (most == 0xFFFFu) {
+            break;
+        }
+        const uint16_t n = DigIo::uartTimed(d, most, lost, bad, g, k);
         number(s, lost);
         more(s, bad);
         more(s, DigIo::run());
@@ -485,7 +501,11 @@ PA_COLD bool unit(Session &s, const char *hdr, bool q, char *arg)
         }
         uint8_t        d[256];
         uint32_t       lost, bad;
-        const uint16_t n = DigIo::uartTake(d, sizeof(d), lost, bad);
+        const uint16_t most = fits(s, 23u, sizeof(d));   /* two numbers */
+        if (most == 0xFFFFu) {
+            break;
+        }
+        const uint16_t n = DigIo::uartTake(d, most, lost, bad);
         char           b[28];
         Fmt::format(b, sizeof(b), "%lu,%lu,", (unsigned long)lost, (unsigned long)bad);
         Scpi::answer(s, b);

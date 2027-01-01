@@ -201,7 +201,7 @@ PA_COLD static void cmdFan(uint8_t argc, char **argv)
     Debug::printf("  %s  target %u %%  duty %u %%%s  rpm %lu  edges %lu  %s  NTC %s%d.%u C (Q16 %lu)  instrument %s\r\n",
                   s_manual < 0 ? "auto" : "fixed", (unsigned)s_target, (unsigned)s_pct, s_kicking ? " (kick)" : "",
                   (unsigned long)Fan::rpm(), (unsigned long)s_edges, s_stalled ? "STALLED" : "ok",
-                  ok ? "" : "FAULT ", ok ? t / 10 : 0, ok ? (unsigned)abs(t % 10) : 0u, (unsigned long)Sense::ntcQ16(),
+                  !ok ? "FAULT " : t < 0 ? "-" : "", ok ? abs(t) / 10 : 0, ok ? (unsigned)abs(t % 10) : 0u, (unsigned long)Sense::ntcQ16(),
                   Power::on() ? "on" : "off");
 }
 
