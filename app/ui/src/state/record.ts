@@ -144,7 +144,7 @@ async function open(manual: boolean, powerOn: boolean) {
   recAt = Date.now();
   const head = headerBytes(header);
   const name = freshName(`capture-${stamp()}`);
-  const desktop = isDesktop() && link.value.kind === 'desktop';
+  const desktop = isDesktop() && link.value?.kind === 'desktop';
   try {
     const expect = recMode.value === 'timed' && !manual ? Math.min(recLength.value, recMax(rate)) * 2_430_000 : 60 * 2_430_000;
     if (rate) {
