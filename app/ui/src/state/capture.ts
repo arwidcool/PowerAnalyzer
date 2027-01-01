@@ -297,7 +297,7 @@ export async function readHead(f: Blob): Promise<{ len: number; h: CapHeader }> 
   if (!rows && !txt.startsWith(MAGIC)) throw new Error('Not a PowerAnalyzer recording.');
   let h: CapHeader;
   try { h = JSON.parse(txt.slice(MAGIC.length)) as CapHeader; } catch { throw new Error('Recording header is damaged.'); }
-  if (rows !== !!h.rows) throw new Error('Recording header is damaged.');
+  if (!h || typeof h !== 'object' || Array.isArray(h) || rows !== !!h.rows) throw new Error('Recording header is damaged.');
   return { len: k + 1, h };
 }
 
