@@ -31,7 +31,7 @@ The rear of the full case has vents and the mains inlet, with a fuse drawer and 
 ![case-full-back](Render of the rear with the mains inlet, and the left side.){w=130 pdf}
 
 ### Logic port pins
-Check the printing on the board for pin 1.
+Pin 1 is at the lower left, seen from the front. Odd pins are in the lower row.
 
 | Pin | Signal | UART, I2C or SPI |
 |---|---|---|
@@ -161,11 +161,13 @@ Events with their time. **FILTER** shows all or only faults. **CLEAR** empties i
 
 **ARM** waits for the edge on the chosen line. **LOGIC** turns the port on and off.
 
+<div class="g2"><div>
 #### SYSTEM
 ![panel-system](Setup, page SYSTEM.){w=72}
-
+</div><div>
 #### Battery running
 ![panel-batt](A simulated battery runs: STOP, PAUSE and Set charge.){w=72}
+</div></div>
 
 The rows have the same names as in the app, so <<settings>> explains them. Only the display has these:
 | Row | Does |
@@ -178,6 +180,7 @@ The rows have the same names as in the app, so <<settings>> explains them. Only 
 | **Fan** | Auto or fixed |
 
 ### Messages on the display
+{tight}
 | It says | Do this |
 |---|---|
 | *"Turn the output off first"* | Press OUTPUT |

@@ -27,8 +27,7 @@ The app has every setting, trip, battery and sequence.
 | To | On the standalone |
 |---|---|
 | Find the address | Use the name `poweranalyzer-xxxx.local`, or your router's list |
-| Switch the output | **Output on** and **Output off** in the app, [[Ctrl+O]] |
-| Switch the unit off | Take the power away |
+| Switch the output | **Output on** and **Output off** in the app. [[Ctrl+O]] switches off |
+| Switch the unit off | Turn the output off, wait a few seconds, then take the power away |
 | See what is wrong | The red bar and **Faults** in the app |
 
-!warning Turn the output off first. | Taking the power away drops the output at once, and settings changed in the last seconds may not be kept.

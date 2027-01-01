@@ -386,11 +386,11 @@ The short form of the **Trigger** tab at the bottom.
 The trigger terminal of the unit. It takes a pulse from another instrument, or sends one. The unit times a pulse in to the sample.
 | Item | Does |
 |---|---|
-| **In**, **Off**, **Out** | Direction of the socket |
+| **In**, **Off**, **Out** | Direction of the terminal |
 | **Pulses in**, **Last** | In: how many came, and when the last one did |
 | **Edge** | In: **Rise** or **Fall** counts |
 | **Recording** | In: **Start**, **Stop**, or both **In turn** |
-| **Capture** | In: arms the trigger on the socket |
+| **Capture** | In: arms the trigger on the trigger terminal |
 | **Mark** | In: a mark in the plot |
 | **Set voltage** | In: this voltage, within the limit of the device |
 | **Zero totals** | In: charge and energy count from 0 |
@@ -616,11 +616,12 @@ Every mark with its time, and the figures from one to the next: mean, charge, en
 > The group **Capture** in the bottom panel: wait for something, collect it, judge it.
 
 ### Trigger
-![trigdock-ref](The Trigger tab.)
+![trigdock-ref](The Trigger tab.){w=130}
 
+{tight}
 | Item | Values | Default | Does |
 |---|---|---|---|
-| **Source** | Current, Voltage, Power, Logic D0 to D7, Trigger in | Current | What is watched. **Trigger in** is a pulse on the trigger socket |
+| **Source** | Current, Voltage, Power, Logic D0 to D7, Trigger in | Current | What is watched. **Trigger in** is a pulse at the trigger terminal |
 | **Type** | Edge, Longer, Shorter, Missing | Edge | A crossing, a pulse longer or shorter than a time, or no crossing for a time |
 | **Edge** | Rise, Fall, Both | Rise | The direction |
 | **Pulse** | Over level, Under level | Over level | Longer, Shorter and Missing: which side of the level is the pulse |
@@ -637,6 +638,7 @@ A logic line must be read. **Arm** starts that when no bus is read. **Read D0** 
 The part **Trigger socket** is the same as <<left#In/Out>>.
 
 ### Captures
+{tight}
 | Item | Shows or does |
 |---|---|
 | **Capture** | One row for each catch: mean, peak, charge, lowest voltage, length. Click opens it in the plot |
@@ -652,6 +654,7 @@ The part **Trigger socket** is the same as <<left#In/Out>>.
 ### Checks
 %show checks
 A check compares one figure with a limit, all the time and in every recording.
+{tight}
 | Kind | Fails when |
 |---|---|
 | **Peak current** | A sample is over the limit |
@@ -662,6 +665,7 @@ A check compares one figure with a limit, all the time and in every recording.
 | **Lowest voltage** | The voltage falls under it. Not counted in the first 0.5 s after switching on |
 
 #### Buttons and what a fail does
+{tight}
 | Item | Does |
 |---|---|
 | **Check** | Which figure is watched |
@@ -809,8 +813,9 @@ Faults of the unit, also from before the last start. A row has the time, the cod
 Every message the app has shown, with its time.
 
 ### Hardware
-![hardware-tab](The Hardware tab with what is switched on inside the unit.){w=130 pdf}
+![hardware-tab](The Hardware tab with what is switched on inside the unit.){w=112 pdf}
 
+{tight}
 | Item | Shows or does |
 |---|---|
 | **Numbered states** | What is switched on inside the unit now. Green is on |
@@ -829,8 +834,9 @@ Every message the app has shown, with its time.
 | **Range now** | The range in use |
 
 ### Console
-![console-tab](The Console tab: SCPI lines, and the agent access.){w=130 pdf}
+![console-tab](The Console tab: SCPI lines, and the agent access.){w=112 pdf}
 
+{tight}
 | Item | Does |
 |---|---|
 | **SCPI** | Type a command, [[Enter]] sends it. [[Up]] brings the last one back |

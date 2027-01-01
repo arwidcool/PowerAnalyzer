@@ -48,13 +48,14 @@ export function inline(s) {
     .replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')
     .replace(/\*&quot;(.+?)&quot;\*|\*"(.+?)"\*/g, (_, a, b) => `<i>"${a ?? b}"</i>`);
   while (/\u0001/.test(t)) t = t.replace(/\u0001(\d+)\u0002/g, (_, n) => kept[+n]);
+  t = t.replace(/(\.\.\.<\/b><\/span>)\.(?= |$)/g, '$1');   // a menu row that ends in dots needs no full stop
   return t;
 }
 
 /** A figure stays with its unit, and a short word with a hyphen in one piece. For the printed books. */
 const UNIT = /(\d) (?=(?:[nµmkMG]?(?:V|A|W|Ω|F|Hz|s|m|J|C|Wh|Ah|B|baud|bit)|[µm]?V peak|%|°C|min|mm|mm²|h|AWG|bit\/s|Mbit\/s|Gbit\/s)(?![\wµ]))/g;
 export const tidy = html => html.split(/(<svg[\s\S]*?<\/svg>|<style>[\s\S]*?<\/style>|<pre[\s\S]*?<\/pre>|<code>[\s\S]*?<\/code>|<title>[\s\S]*?<\/title>|<[^>]+>)/).map((x, i) => i % 2 ? x
-  : x.replace(UNIT, '$1&nbsp;').replace(/(?<![\w-])(?:\d+-bit|Pre-regulator|pre-regulator|[Oo]ver-(?:voltage|current)|USB-[ABC]|[Ss]elf-test)(?![\w-])/g, '<span style="white-space:nowrap">$&</span>')).join('');
+  : x.replace(UNIT, '$1&nbsp;').replace(/\b0 to 15(?=&nbsp;V)/g, '0&nbsp;to&nbsp;15').replace(/\band \?/g, 'and&nbsp;?').replace(/(?<![\w-])(?:\d+-bit|Pre-regulator|pre-regulator|[Oo]ver-(?:voltage|current)|USB-[ABC]|[Ss]elf-test|[a-z]{4,7}-(?:up|on|off))(?![\w-])/g, '<span style="white-space:nowrap">$&</span>')).join('');
 
 export const tbl = (head, rows, cls = '') => `<table class="${[cls, rows.length <= 6 ? 'keep' : ''].filter(Boolean).join(' ')}"><thead><tr>${head.map(h => `<th scope="col">${h}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(c => `<td>${c ?? ''}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
 

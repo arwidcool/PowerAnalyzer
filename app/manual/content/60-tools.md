@@ -62,12 +62,10 @@ The mean of a long recording becomes at most 256 steps. A dialog shows how close
 | **Current limit** | 100 mA | Protects the device |
 | **And back** | Off | Goes down again, to see hysteresis |
 | **Points** | | How many, 256 at most |
-| **Start sweep** | | Turns the output on and starts |
-
-The output goes off at the end.
+| **Start sweep** | | Turns the output on and starts. At the end the output goes off |
 
 ### The curve
-A point where the current reached the limit is marked. The voltage there is what was measured, not what was set.
+A point at the limit is marked, with the voltage measured there.
 
 | Item | Does |
 |---|---|
@@ -109,7 +107,7 @@ Click a run to open its samples as a recording.
 @@ battrun | Simulated battery | Battery mode | reference
 > The output behaves like a battery that empties: the voltage follows the charge drawn, and dips when the current rises. No real battery is connected. Press **Set** over the voltage and choose **Battery**.
 
-![battery-pick](Choosing a battery in the voltage window.){w=100}
+![battery-pick](Choosing a battery in the voltage window.){w=90}
 
 ### Choosing a battery
 | Item | Does |
@@ -218,7 +216,7 @@ Charge and energy stay right. Single samples are gone in the copy.
 Type a name and press **Rename**. Exports and projects use it. A file on disk keeps its own name. [[F2]].
 
 ### Compare recordings
-![compare](Two recordings over each other.){w=118}
+![compare](Two recordings over each other.){w=108}
 
 Up to five others can lie over the one on screen. Each has a chip in the legend.
 | Item | Does |
@@ -280,7 +278,7 @@ Shown when the unit, or the sequence in it, is set above the limits of the devic
 | **Use safe values** | Lowers voltage and limit to what the device takes |
 | **Change device** | Goes to the limits of the device |
 | **Output off** | Switches it off when it is on |
-| **Trigger off** | A pulse at the trigger socket no longer switches the output on |
+| **Trigger off** | A pulse at the trigger terminal no longer switches the output on |
 
 ### Export
 ![export-ref](Export.){w=130}
@@ -401,6 +399,7 @@ Shown when the app closed while something was open. Tick what you want back. A r
 | **Save** | Writes it |
 
 ### Spectrum options
+{tight}
 | Item | Does |
 |---|---|
 | **Hz per line** | Finer lines need more time |
@@ -415,6 +414,7 @@ Shown by **From capture** and **From CSV** in the sequence editor. It lays the s
 
 ### Y scale and Tracks
 Both open under their button over the plot.
+{tight}
 | Item | Does |
 |---|---|
 | **Fit** | The track follows its values |
@@ -483,7 +483,7 @@ The unit keeps its settings when it is off. The output is always off after a sta
 | Setting | Values | Does |
 |---|---|---|
 | **Range** | Auto, Low, Mid, High | Which range measures |
-| **LOW up to** | 200 to 450 µA | Where Low ends |
+| **LOW up to** | 200 to 450 µA | Where Low ends. Starts at 400 µA |
 | **MID up to** | 20 to 50 mA | Where Mid ends. Starts at 20 mA |
 | **Switch time** | | The longest range change since the start |
 | **Readings** | 100, 10, 5 or 1 a second | How often the big figures change |

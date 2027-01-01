@@ -121,7 +121,8 @@ ul.bul { margin:0 0 4mm; padding-left:4.5mm; max-width:var(--measure); } ul.bul 
 .task h3 { margin-top:5.6mm; border-top:1.4pt solid var(--black); padding-top:2.4mm; font-size:13pt; }
 .goal { font-size:10.5pt; line-height:15pt; font-weight:500; color:var(--black); }
 .goal, .before, p.lead, h3 + p { break-after:avoid; }
-.before { break-inside:avoid; } p { orphans:3; widows:3; }
+h3 + p:has(+ h3), h3 + p:has(+ h4) { break-after:auto; } /* a section of one paragraph does not drag the next one along */
+.goal, .before { break-inside:avoid; } p { orphans:3; widows:3; }
 .before, .result, .seealso { font-size:9pt; line-height:12.8pt; }
 .result { border-top:.5pt solid var(--rule); padding-top:1.4mm; }
 .seealso a.xref { font-weight:600; }
