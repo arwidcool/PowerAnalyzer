@@ -30,6 +30,7 @@ rem   panellink_test   new front panel firmware is kept after 10 s without a res
 rem   fwpics_test   'fw pic' writes no flash while the output is on, something is saved or an update is stored
 rem   acqirq_test   a range change between the end of a blank and its interrupt gets its whole blank
 rem   calguide_test the guided calibration on the real board/Cal.cpp: the user's voltage and limit are back at its end
+rem   calmeter_test the guided calibration with a meter on a unit with known errors: error before and after, every way out, every wrong value
 rem   creep_test    the capacitor's creep model in integers = in double (board/CreepLogic.h)
 rem   overrange_test a fixed range over its end: which amplifier is read (board/OverRange.h)
 rem   movewait_test when a move that starts in LOW takes MID (board/MoveWait.h)
@@ -101,9 +102,11 @@ cl /wd4005 /wd4068 /wd4293 /I test\stub\range /I test\stub /FI gnu.h %CF% /W1 /O
 %OUT%\selftest_test.exe || exit /b 1
 cl %CF% /DCFG_HW_NOISE_FIX=0 test\ramp_test.cpp /Fe:%OUT%\ramp_test.exe || exit /b 1
 cl /wd4005 /wd4068 /wd4293 /I test\stub\range /I test\stub /FI gnu.h %CF% /O2 test\calguide_test.cpp src\board\OutputSeq.cpp /Fe:%OUT%\calguide_test.exe || exit /b 1
+cl /wd4005 /wd4068 /wd4293 /I test\stub\range /I test\stub /FI gnu.h %CF% /O2 test\calmeter_test.cpp src\board\OutputSeq.cpp src\board\CalGuide.cpp src\board\CurCal.cpp /Fe:%OUT%\calmeter_test.exe || exit /b 1
 cl /wd4005 /wd4068 /wd4293 /I test\stub\range /I test\stub /FI gnu.h %CF% /O2 test\curcal_test.cpp src\board\OutputSeq.cpp /Fe:%OUT%\curcal_test.exe || exit /b 1
 %OUT%\curcal_test.exe || exit /b 1
 %OUT%\calguide_test.exe || exit /b 1
+%OUT%\calmeter_test.exe || exit /b 1
 cl %CF% test\softrange_test.cpp /Fe:%OUT%\softrange_test.exe || exit /b 1
 %OUT%\softrange_test.exe || exit /b 1
 cl /wd4005 /wd4068 /I test\stub\range /I test\stub /FI gnu.h %CF% /W1 /O2 test\fastgate_test.cpp /Fe:%OUT%\fastgate_test.exe || exit /b 1

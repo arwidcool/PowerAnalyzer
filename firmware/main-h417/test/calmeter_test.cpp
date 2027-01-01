@@ -62,7 +62,7 @@ static Now play(Part p, CGSet s, uint32_t most = 900000u)
             g_w.cc = n.ask * (p == CalGuide::High ? 1e-6 : 1e-9) * 1.03;
         } else if (n.st == St::Read || n.st == St::Test) {
             if (g_cable && was != n.st) (void)CalGuide::take();
-            if (n.still >= (g_cable ? 3u : 4u)) {
+            if (n.still >= (g_cable ? 3 : 4)) {
                 const char *no = tell();
                 if (no && !strcmp(no, "sure?")) no = tell();
                 if (no && strcmp(no, "not still yet")) { g_why = no; return now(); }
@@ -373,6 +373,28 @@ static void text()
     check(image() == a && !CurCal::busy(), "broken off half way: the stored one after 90 s");
 }
 
+/* A table that gives no answer at the start is not there, and no save may put an empty one over it */
+static void unread()
+{
+    puts("---- a table that could not be read");
+    user(); drifted();
+    for (const uint32_t m : {CFG_CAL_MAGIC, CFG_VTAB_MAGIC, CFG_ATAB_MAGIC, CFG_LTAB_MAGIC, CFG_ZTAB_MAGIC}) {
+        const auto rom = Store::s_rom;
+        Store::s_mute = m;
+        (void)Cal::begin(); wait(1500u);
+        Store::s_mute = 0u;
+        Cal::gain(1u, 1000);
+        const char *no = Cal::guideSave(0u);
+        wait(1500u);
+        check(no != nullptr && Store::s_rom == rom, "%08X silent: %s, what is stored stays", m, no ? no : "saved");
+        check(Cal::guideAbort() == nullptr, "read once more"); wait(1500u);
+        Cal::gain(1u, 1000);
+        check(Cal::guideSave(0u) == nullptr, "... and now it saves"); wait(1500u);
+        Store::s_rom = rom;
+    }
+    (void)Cal::begin(); wait(1500u);
+}
+
 static void twoPoints()
 {
     puts("---- CAL:POIN, two points, on a unit that is right");
@@ -416,6 +438,7 @@ int main(int argc, char **)
     breaks();
     wrong();
     text();
+    unread();
     check(g_stuck == 0u, "never stuck, %u values told", g_values);
     puts(g_bad ? "CALMETER FAIL" : "CALMETER PASS");
     return g_bad != 0;

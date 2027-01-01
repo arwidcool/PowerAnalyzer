@@ -16,6 +16,8 @@
 #include "system/Debug.h"
 #include "system/Fault.h"
 
+int32_t CurCal::g_room[2u * CFG_CAL_ZL_MAX];
+
 namespace {
 
 enum class Step : uint8_t { None, Off, Sweep, On, Move, Read, Down, Save };
@@ -33,7 +35,7 @@ bool        s_over;
 bool        s_keep;                     /* saved at the end */
 bool        s_checked;                  /* the look at the output before the sweep is done */
 int32_t     s_low;                      /* LOW at this point */
-int32_t     s_d[2][CFG_CAL_ZL_MAX];     /* MID and HIGH less LOW, nA */
+int32_t    *const s_d[2] = {CurCal::g_room, CurCal::g_room + CFG_CAL_ZL_MAX};   /* MID and HIGH less LOW, nA */
 int32_t     s_was[3], s_off[3], s_load;
 const char *s_why = "";
 
@@ -202,7 +204,6 @@ PA_COLD void CurCal::halt()
 
 bool CurCal::runs() { return s_step != Step::None; }
 bool CurCal::busy() { return s_step != Step::None || CalGuide::busy(); }
-int32_t *CurCal::room() { return s_d[0]; }
 bool CurCal::posts() { return s_step >= Step::On && s_step <= Step::Down; }
 
 PA_COLD void CurCal::now(Now &n)

@@ -48,7 +48,7 @@ struct Room {          /* CurCal's table: only one of the two runs */
     uint8_t st[kMost];
 };
 static_assert(sizeof(Room) <= 2u * CFG_CAL_ZL_MAX * sizeof(int32_t), "CurCal's table is the room");
-inline Room &rm() { return *reinterpret_cast<Room *>(CurCal::room()); }
+PA_COLD Room &rm() { return *reinterpret_cast<Room *>(CurCal::g_room); }
 
 PA_COLD_DATA const uint16_t kFew[]  = {100u, 270u, 2000u, 5000u, 8000u, 11000u, 12500u, 13300u, 14000u, 15000u};
 PA_COLD_DATA const uint16_t kMany[] = {100u,  270u,  500u,   1000u,  1500u,  2000u,  3000u,  4000u,  5000u,  6000u,  7000u,  8000u, 9000u,
@@ -352,9 +352,7 @@ PA_COLD bool sure(int32_t m, int32_t u)
 
 PA_COLD void taken()
 {
-    Room &r = rm();
-    if (s_part == CalGuide::Volt && s_set != CalGuide::Set::Check && s_ties < 2u && (s_ties == 0u ? r.p[s_k].m > 900000 : setMv(s_k) >= 10000u && (s_k + 1u == s_n || r.st[s_k + 1u] > kTaken)) &&
-        !SelfTest::running()) {
+    if (s_part == CalGuide::Volt && s_set != CalGuide::Set::Check && s_ties < 2u && rm().p[s_k].m > (s_ties == 0u ? 900000 : 10000000) && !SelfTest::running()) {
         s_ph   = Ph::Tie;
         s_tied = true;
         SelfTest::cal(true);
@@ -370,15 +368,15 @@ PA_COLD void taken()
 PA_COLD void there()
 {
     Room         &r   = rm();
-    const int32_t i   = live(), uv = liveUv(), half = (int32_t)OutputSeq::mv() * 500, ma = i / (inUa() ? 1000 : 1000000);
+    const int32_t i   = live(), uv = liveUv(), half = (int32_t)OutputSeq::mv() * 500, ua = inUa() ? i : i / 1000;
     const bool    low = uv < half;
     if (s_ph == Ph::Test) {
         const int32_t want = load() ? 0 : part((int32_t)CFG_CGUIDE_TEST_MV, inUa() ? 1000000 : 1000000000, (int32_t)s_asked);
         Note          n    = Note::None;
         if (load()) {
-            n = ma <= 5 ? Note::None : low ? Note::Short : Note::LoadOn;
+            n = ua <= 5000 ? Note::None : low ? Note::Short : Note::LoadOn;
         } else if (low) {
-            n = uv < 50000 || uv < ma * 500 ? Note::Short : Note::Strong;
+            n = uv < 50000 || uv < ua / 2 ? Note::Short : Note::Strong;
         } else {
             n = i < want / 5 ? Note::NoLoad : i / 2 > want ? Note::Strong : Note::None;
             if (n == Note::None) {
@@ -397,8 +395,8 @@ PA_COLD void there()
         }
         return;
     }
-    if ((s_ph == Ph::Base || s_part < CalGuide::Zero) && i / (inUa() ? 1 : 1000) > 5 + uv / 500000) {   /* a meter of 0.5 MOhm is let pass */
-        wire(low && ma > 20 ? Note::Short : Note::LoadOn);
+    if ((s_ph == Ph::Base || s_part < CalGuide::Zero) && ua > 5 + uv / 500000) {   /* a meter of 0.5 MOhm is let pass */
+        wire(low && ua > 20000 ? Note::Short : Note::LoadOn);
         return;
     }
     if (s_st != St::Run) {

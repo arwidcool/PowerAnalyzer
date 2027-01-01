@@ -158,6 +158,7 @@ namespace Fmt { int format(char *d, size_t n, const char *f, ...) { va_list a; v
 
 namespace Store {
 static Rec *s_r; static DoneFn s_f; static bool s_sv, s_bad;
+static uint32_t s_mute;   /* the record with this magic number gives no answer */
 static std::map<uint32_t, std::vector<uint8_t>> s_rom;
 static uint32_t s_writes;
 bool     busy() { return s_r != nullptr; }
@@ -174,6 +175,8 @@ void     task()
         s_writes++;
         if (!s_bad) s_rom[r.magic].assign(r.data, r.data + r.len);
         r.res = s_bad ? Fail : Ok;
+    } else if (r.magic == s_mute) {
+        r.res = Fail;
     } else if (s_rom.count(r.magic)) {
         memcpy(r.data, s_rom[r.magic].data(), r.len);
         r.res = Ok;

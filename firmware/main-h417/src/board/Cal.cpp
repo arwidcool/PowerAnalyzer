@@ -363,8 +363,11 @@ PA_COLD_DATA const Tab kTab[] = {{&s_vrec, &s_vt.n, &s_vtOn, "vt"}, {&s_arec, &s
 constexpr uint8_t kZf = 4u, kZa = 5u;
 uint8_t s_tab;   /* the one under way */
 
+bool s_unread;   /* a record gave no answer: what is in RAM for it is not what is stored. Nothing is saved over it */
+
 PA_COLD void onTab(Store::Rec &r)
 {
+    s_unread = s_unread || r.res == Store::Fail;
     const Tab &t   = kTab[s_tab];
     const bool bad = r.res == Store::Bad || r.res == Store::Fail;
     if (bad || (s_tab >= kZf && r.res == Store::Blank)) {   /* blank zero tables: none taken yet, the main table alone */
@@ -384,6 +387,7 @@ PA_COLD void onTab(Store::Rec &r)
 
 PA_COLD void onCal(Store::Rec &r)
 {
+    s_unread = r.res == Store::Fail;
     if (r.res == Store::Bad || r.res == Store::Fail) {
         setDefaults();
         Fault::raise(FAULT_CAL, r.res == Store::Bad ? 1u : 2u, faultRuntimeSeverity(FAULT_CAL));
@@ -892,6 +896,7 @@ namespace {
 
 PA_COLD void onTabReload(Store::Rec &r)
 {
+    s_unread = s_unread || r.res == Store::Fail;
     const Tab &t = kTab[s_tab];
     if (r.res != Store::Ok && r.res != Store::Part) {
         *t.n = 0u;
@@ -920,6 +925,7 @@ PA_COLD void onSave(Store::Rec &r)
 
 PA_COLD void onReload(Store::Rec &r)
 {
+    s_unread  = r.res == Store::Fail;
     s_unsaved = false;
     if (r.res != Store::Ok && r.res != Store::Part) {   /* blank too: nothing was ever saved, and the points given up stayed in use */
         setDefaults();
@@ -1419,7 +1425,7 @@ PA_COLD void cmdCal(uint8_t argc, char **argv)
         show();
         if (argc >= 3) showZl();
     } else if (strcmp(a, "save") == 0) {
-        if (!Store::save(s_rec, onSave)) Debug::print("  busy\r\n");
+        if (s_unread || !Store::save(s_rec, onSave)) Debug::print("  busy, or memory not read: cal load\r\n");
     } else if (strcmp(a, "load") == 0) {
         if (!Store::load(s_rec, onReload)) Debug::print("  busy\r\n");
     } else if (strcmp(a, "default") == 0) {
@@ -1720,6 +1726,9 @@ PA_COLD const char *guideSave(uint32_t date)
     }
     if (!s_unsaved) {
         return "nothing to save";
+    }
+    if (s_unread) {
+        return "calibration memory not read: restart the unit";
     }
     if (date != 0u) {
         s_d.date = date;
