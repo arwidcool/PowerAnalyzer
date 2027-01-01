@@ -1,7 +1,6 @@
 # Panel link: H417 to front-panel V203 (protocol v2)
 
-Spec for the V203 firmware. H417 side: `src/board/PanelLink.*`. Status: v1 written 12-14, v2 and the update relay
-written 12-21 (sections 9 and 10), builds clean, not flashed, never run on a real wire.
+H417 side: `src/board/PanelLink.*`. Panel side: `front-panel-v203/src/board/Link.*`.
 `[V]` verified, `[I]` inferred, `[HW]` needs the boards.
 
 ## 1. Wires
@@ -10,7 +9,7 @@ written 12-21 (sections 9 and 10), builds clean, not flashed, never run on a rea
 |---|---|---|---|
 | `TX_TO_DISPLAY` | PA2, USART2_TX AF7 | USART1_RX PA10 (`RX_FROM_BOARD`) | [V NL] |
 | `RX_FROM_DISPLAY` | PA3, USART2_RX AF7 | USART1_TX PA9 (`TX_TO_BOARD`) | [V NL] |
-| `INT_CH` | PC3 | PA15 | not used in v1 (reserved: panel pulls it when an event waits) |
+| `INT_CH` | PC3 | PA15 | not used |
 
 1 000 000 baud, 8N1, no flow control. The V203 keeps TX low (100 k pull-down) and `INT_CH` high-Z until the first
 H417 HELLO arrives (power spec, rev 5.4). The H417 receiver sees that as a break: ignored.
@@ -32,10 +31,10 @@ H417 HELLO arrives (power spec, rev 5.4). The H417 receiver sees that as a break
 |---|---|---|---|
 | 0x01 | HELLO | ver, flags | Sent every 500 ms until the panel answers. `ver` = 2 |
 | 0x02 | LED | start, n, n x state | LED states from index `start`. The H417 sends all 25 (start 0, n 25) |
-| 0x03 | BACKLIGHT | percent 0..100 | `PWM_BACKLIGHT` duty. Linear in percent |
+| 0x03 | BACKLIGHT | percent 0..100 | `PWM_BACKLIGHT`. The duty is the square of it: even steps to the eye |
 | 0x04 | RTC_SET | epoch u32 | Unix seconds UTC. Panel sets its RTC, no reply needed (H417 follows with RTC_GET) |
 | 0x05 | RTC_GET | (none) | Panel answers RTC |
-| 0x06 | STATE | s | 1 instrument good (POWER LED green), 2 going down, 3 fault |
+| 0x06 | STATE | s | 1 instrument good (POWER LED green), 2 going down, 3 fault, 4 an update runs or new panel firmware is on trial |
 | 0x07 | PING | (none) | Every 1 s while up. Panel answers PONG |
 | 0x0E | RESUME | op | Section 11. 0 forget, 1 our Hard Reset comes, 2 the charger's came. Sent before everything else |
 
@@ -48,7 +47,7 @@ its power state and STATE).
 
 | Type | Name | Payload | Meaning |
 |---|---|---|---|
-| 0x81 | HELLO | ver, fw_major, fw_minor, flags | Answer to the H417 HELLO, and again after every panel reset. flags bit 0 = RTC valid (battery held) |
+| 0x81 | HELLO | ver, fw_major, fw_minor, flags, fw_patch | Answer to the H417 HELLO, and again after every panel reset. flags bit 0 = RTC valid (battery held). Panels before 0.2.3 leave fw_patch out |
 | 0x82 | KEY | id, kind | A key event. kind 1 down, 2 up, 3 long press, 4 auto-repeat |
 | 0x83 | ENC | delta i8 | Encoder detents since the last frame, signed, one per detent (12-27; panel 0.2.1 and before: after acceleration). Positive = clockwise. Send at most every 5 ms. The display counts a fast turn as more, for numbers and long lists only |
 | 0x84 | POWER | kind | POWER key, sent when it goes down: 1 switched on, 4 wants to switch off: the H417 switches its output off, saves and answers STATE 2 (2, 3: panels up to 0.2). The V203 does the on/off itself; this is for the UI |
@@ -76,7 +75,7 @@ The H417 accepts events only from a panel that sent HELLO since the last link lo
 
 ## 6. Mailbox to the UI (V3F)
 
-`g_mailbox.keys` (`include/shared_mailbox.hpp`, layout version "PA57"): `link` (0 down, 1 HELLO sent, 2 up, 3 updating) and a ring
+`g_mailbox.keys` (`include/shared_mailbox.hpp`): `link` (0 down, 1 HELLO sent, 2 up, 3 updating) and a ring
 of 8 events, `wr` counts up. Event u16: kind 15:13, id 12:8, value 7:0. Kinds: 1 down, 2 up, 3 long, 4 repeat,
 5 encoder (value = signed detents), 6 power (value = POWER kind). V3F keeps its own read count and takes
 `(uint8_t)(wr - rd)` events per tick; more than 8 means lost events.
@@ -110,7 +109,6 @@ BUZZER 0x0B, SOUND 0x0C, FAN 0x0D to the panel; STATUS 0x86 from it after every 
 - STATUS is kept in `PanelLink::status()`, on the console (`panel`), in SCPI `SYST:PAN?` and in `g_mailbox.panel` for
   the display. `SYST:PAN?` answers link, in mV, out mV, fan rpm, fan %, NTC in 0.1 C (32767 = none), flags
   (1 input good, 2 fan stalled, 4 NTC open, 128 a STATUS came since the link came up).
-- Not written: the display's settings page (mockups first) and the path from it to V5F.
 
 ## 10. Panel update relay (12-21)
 
@@ -122,7 +120,7 @@ BUZZER 0x0B, SOUND 0x0C, FAN 0x0D to the panel; STATUS 0x86 from it after every 
    not touched: no card, no file or a file over 56 KB ends the update with a line, no fault.
 3. UPDATE (0x08). Answer 0x88, then INFO after READY or 500 ms. No answer to UPDATE three times: INFO anyway (a panel
    already in its loader). Link down at the start: INFO at once.
-4. START, DATA 128 B at a time, END, BOOT. One frame out, its answer (type | 0x80) within 1 s, 3 tries; END 5 s, 1 try.
+4. START, DATA 128 B at a time, END, BOOT. One frame out, its answer (type | 0x80) within 1 s, 3 tries; END 5 s, 3 tries.
    SEQ: on from the loader's offset. BUSY: INFO, its job state printed, then failed.
 5. HELLO from the new firmware within 5 s: done, both versions and the total time printed.
 
