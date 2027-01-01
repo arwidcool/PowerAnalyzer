@@ -57,7 +57,7 @@ A blank board needs a WCH-LinkE programmer. Program the main board first, with n
 | Main board | H1 | SWDIO 1, GND 2, SWCLK 3, RST 6 | [Main board firmware](../firmware/main-h417/README.md#put-it-on-a-board) |
 | Front panel | H3 | SWDIO 1, GND 2, SWCLK 3, RST 6 | [Front panel firmware](../firmware/front-panel-v203/README.md) |
 
-To program the front panel, switch the supply off, take the short wire off and connect the panel as in step 3. A blank panel keeps the main board off until it is programmed. If the panel gets no power, swap the two leads.
+To program the front panel, switch the supply off, take the short wire off and connect the panel as in step 3. Connect the programmer to H3 and switch the supply on again. A blank panel keeps the main board off until it is programmed. If the panel gets no power, swap the two leads.
 
 After that both boards update from the app.
 
