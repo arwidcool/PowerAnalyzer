@@ -1,7 +1,7 @@
 // Number entry (BS-PARITY gap 18): SI prefixes, the unit and "4k7" style, in the field's own unit.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { numIn } from '../src/shell/format.ts';
+import { numIn, wholeIn } from '../src/shell/format.ts';
 
 const near = (a, b) => assert.ok(Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(b)), `${a} != ${b}`);
 
@@ -33,4 +33,8 @@ test('a current in 5 nA steps, both signs', async () => {
     assert.equal(ampText(n * 1e-9, 0.1, 4), want);
     assert.equal(ampText(-n * 1e-9, 0.1, 4), n < 3 ? want : `-${want}`);
   }
+});
+test('a whole number of the Logic tab is read whole or not at all', () => {
+  for (const [t, u, v] of [['115200', 'baud', 115200], ['1.5M', 'baud', 1.5e6], ['400 kHz', 'Hz', 400_000], ['400k', 'Hz', 400_000], ['9600 baud', 'baud', 9600], ['50 ms', 'ms', 50], ['20 µs', 'µs', 20]]) assert.equal(wholeIn(t, u), v, t);
+  for (const [t, u] of [['115 200', 'baud'], ['1 000', 'µs'], ['1 ms', 'µs'], ['5x', 'bytes'], ['', 'Hz'], ['k', 'Hz']]) assert.ok(Number.isNaN(wholeIn(t, u)), t);
 });

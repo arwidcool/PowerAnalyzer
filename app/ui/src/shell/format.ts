@@ -86,6 +86,12 @@ export function numIn(t: string, unit: string): number {
   return v * Math.pow(10, PFX[p] - fp);
 }
 
+/** A whole number as typed into a field shown in `unit`: "115200", "1.5M", "400 kHz". NaN when it is not one. */
+export function wholeIn(t: string, unit: string): number {
+  const s = t.trim().toLowerCase(), u = unit.toLowerCase(), m = /^(\d+(?:\.\d+)?)\s*([km]?)$/.exec(s.endsWith(u) ? s.slice(0, s.length - u.length).trim() : s);
+  return m ? Math.round(+m[1] * (m[2] === 'k' ? 1e3 : m[2] === 'm' ? 1e6 : 1)) : NaN;
+}
+
 /** Seconds as hh:mm:ss. */
 export const hms = (s: number) => [s / 3600, (s / 60) % 60, s % 60].map(x => String(Math.floor(x)).padStart(2, '0')).join(':');
 
