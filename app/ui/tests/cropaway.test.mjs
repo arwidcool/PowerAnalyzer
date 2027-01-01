@@ -14,7 +14,7 @@ test('a crop over them is as long as the recording, by the engine', { skip: !bui
   const { loadEngine } = await import('../src/engine/wasm.ts');
   const eng = await loadEngine();
   const length = b => { const p = new eng.Processor(400_000, 0, 10, 0); p.feed(b); p.finish(); const c = new Float64Array(10); p.counters(c); return { s: p.arrived(), lost: c[4] }; };
-  for (const [name, l, lost] of [['away for long', [data(0), data(1), idle(2, 4_000_000), data(3, 600), data(4)], 4_000_600]]) {
+  for (const [name, l, lost] of [['idle between', [data(0), data(1), idle(2), data(3)], 0], ['away for long', [data(0), data(1), idle(2, 4_000_000), data(3, 600), data(4)], 4_000_600]]) {
     const all = join(l), whole = length(all), r = cropBytes(all, 0, 1e9), cut = length(r.bytes);
     assert.equal(whole.lost, lost, name);
     assert.ok(Math.abs(cut.s - whole.s) < 1e-5, `${name}: ${cut.s} s of ${whole.s} s`);

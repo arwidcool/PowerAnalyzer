@@ -89,8 +89,8 @@ export class FrameCutter {
     const S = slotOf(v.getUint32(40, true)), NEW = S === 4;
     this.agg += S * (NEW || n ? lost : lost - lost % 2);
     if (n === 0) {
-      // Its lost samples are time: kept until the next frame with samples is in the crop too.
-      if (this.started && lost) { const o = f.slice(0, HDR), ov = new DataView(o.buffer); ov.setUint16(6, HDR, true); ov.setUint32(8, HDR, true); ov.setUint32(28, lost, true); this.empty.push(o); }
+      // Its lost samples are time, and a number that is missing counts as a lost frame: kept until the next frame with samples is in the crop too.
+      if (this.started) { const o = f.slice(0, HDR), ov = new DataView(o.buffer); ov.setUint16(6, HDR, true); ov.setUint32(8, HDR, true); ov.setUint32(28, lost, true); this.empty.push(o); }
       return;
     }
     const start = this.agg, fl = f.subarray(fo, fo + n), num = v.getUint32(20, true);
