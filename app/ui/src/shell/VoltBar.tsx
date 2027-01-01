@@ -20,15 +20,19 @@ import { meanOf } from '@/state/pulses';
 
 type Stats = ReturnType<typeof windowCols>['stats'] | null;
 
+/** Enter means Set with the focus on this bar or its Set button, or nowhere. Any other field or button keeps its own Enter. */
+const mine = (el: Element | null, k: LimitKind) => !el?.closest || el === el.ownerDocument?.body || el === el.ownerDocument?.documentElement
+  || !!el.closest(`[data-anchor="${k}"] [role="slider"], .setbtn[data-set="${k}"]`);
+
 /** "9.0000 V [Set] [Cancel]" for a dragged value. */
 export function Confirm({ k, v, style }: { k: LimitKind; v: number; style?: string }) {
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.key === 'Escape') { e.stopPropagation(); proposal.value = null; }
-      if (e.key === 'Enter') { e.stopPropagation(); e.preventDefault(); const p = proposal.peek(); proposal.value = null; if (p) void setValue(p.k, p.v); }
+      if (e.key === 'Enter' && mine(e.target as Element | null, k)) { e.stopPropagation(); e.preventDefault(); const p = proposal.peek(); proposal.value = null; if (p) void setValue(p.k, p.v); }
     };
     addEventListener('keydown', key, true); return () => removeEventListener('keydown', key, true);
-  }, []);
+  }, [k]);
   return (
     <div class="vconfirm" style={style} onPointerDown={e => e.stopPropagation()}>
       <span class="arr">↕</span><b>{text(k, v)}</b>
