@@ -4,6 +4,9 @@
 .vscode/launch.json
 .vscode/ipch
 __pycache__/
+*.egg-info/
+python/build/
 *.bak
 .mcp.json
 debug.log
+tools/scope_ip.txt

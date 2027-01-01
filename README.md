@@ -101,7 +101,7 @@ If the power fails during a firmware update, the next start finishes it or goes 
 |---|---|---|
 | **0 to 15 V, 3 A** source with a current limit | **800,000** current samples a second, every one sent to the computer | **3** current ranges, changed by the unit in under 15 µs |
 | **5 nA** current resolution, up to 3 A on the same trace | **Within 1 mV** of the set voltage, 0.1 to 15 V, no load | **608** parts on two boards, each with an LCSC number |
-| **0.45 mV rms** output noise, 20 MHz, at 10 V | **0.02 % + 0.5 mV** voltage accuracy, typical | **0.1 % + 0.1 µA** current accuracy in the Low range, typical |
+| **0.45 mV rms** output noise, 20 MHz, at 1 V | **0.02 % + 0.5 mV** voltage accuracy, typical | **0.1 % + 0.1 µA** current accuracy in the Low range, typical |
 | **App inside**, on the SD card | **Nothing to install**, it opens in your browser | **Updates itself** and both boards, from GitHub or files |
 
 <!-- version -->
@@ -330,7 +330,7 @@ If your board tries to draw more than the limit, the supply switches from consta
 <table>
 <tr>
 <td width="50%" valign="top"><img src="docs/readme/source-wide.png" width="100%" alt="The set voltage panel of the app with presets"><br><sub>Set voltage, with presets.</sub></td>
-<td width="50%" valign="top"><img src="docs/readme/protection.png" width="100%" alt="The protection settings: limit mode, over-voltage and over-current trips"><br><sub>Limit mode and trips.</sub></td>
+<td width="50%" valign="top"><img src="docs/readme/protection.png" width="100%" alt="The protection settings: over-voltage and over-current trips, short guard and ceilings"><br><sub>Trips, short guard and ceilings.</sub></td>
 </tr>
 </table>
 
@@ -761,14 +761,14 @@ On the main board one core measures, regulates and talks to the computer, and th
 
 ## Build from source
 
-The main board firmware builds with PlatformIO:
+The main board firmware builds with PlatformIO and the [CH32V platform](https://github.com/Community-PIO-CH32V/platform-ch32v). Set `PLATFORMIO_BUILD_DIR` to a folder for the build output first:
 
 ```
 cd firmware/main-h417
 pio run
 ```
 
-The front panel firmware is in `firmware/front-panel-v203`. Building the app is in [`app`](app/README.md).
+The front panel firmware is in [`firmware/front-panel-v203`](firmware/front-panel-v203/README.md). Building the app is in [`app`](app/README.md).
 
 <details>
 <summary>Repository map</summary>
