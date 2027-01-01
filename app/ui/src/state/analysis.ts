@@ -9,7 +9,7 @@ import { searchPulses, foundOf, groupNames, rename, type Found, type Grouped, ty
 import { buffersOf } from './pulsebuf';
 import PulseWorker from './pulses.worker.ts?worker&inline';
 import type { PulseGot, PulseJob, PulseOut } from './pulses.worker';
-import { evaluate, type Check, type Measured } from './checkmath';
+import { readChecks, evaluate, type Check, type Measured } from './checkmath';
 import type { SpanStats } from './selmath';
 import { covered } from './pyramid';
 import { useEffect } from 'preact/hooks';
@@ -26,7 +26,7 @@ export const levelAuto = signal(p0.auto ?? !(p0.level! > 0 && p0.level !== LEVEL
 /** The level in use. */
 export const level = signal(typeof p0.level === 'number' && p0.level > 0 ? p0.level : LEVEL_DEF);
 export const names = signal<Named[]>(Array.isArray(p0.names) ? p0.names : []);
-export const checks = signal<Check[]>(load<Check[]>('pa.checks', []));
+export const checks = signal<Check[]>(readChecks(load<unknown>('pa.checks', [])));
 effect(() => {
   const p = JSON.stringify({ level: levelAuto.value ? LEVEL_DEF : level.value, auto: levelAuto.value, names: names.value }), c = JSON.stringify(checks.value);
   if (automated) return;
@@ -39,7 +39,7 @@ export function applyAnalysis(s: Record<string, string>) {
     if (p.level > 0) level.value = p.level;
     levelAuto.value = p.auto ?? !(p.level > 0 && p.level !== LEVEL_DEF);
     if (Array.isArray(p.names)) names.value = p.names;
-    checks.value = Array.isArray(c) ? c : [];
+    checks.value = readChecks(c);
   } catch { /* keep */ }
 }
 
