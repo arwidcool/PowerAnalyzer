@@ -50,7 +50,9 @@ export function guardLink(l: Link): Link {
       const over = checkScan(s);
       if (over) throw new LimitError(over);
       if (s.on.length) await checkHeld(s);
-      const answer = await l.scpi(line);
+      let answer: string;
+      // Refused half way or no answer: the unit may have taken some of its steps.
+      try { answer = await l.scpi(line); } catch (e) { if (s.seqClear || s.sets.some(x => x.step)) steps = null; throw e; }
       if (s.seqClear) steps = { V: 0, I: 0 };
       for (const x of s.sets) if (x.step && steps) steps = { ...steps, [x.k]: Math.max(steps[x.k], x.v ?? Infinity) };
       return answer;
