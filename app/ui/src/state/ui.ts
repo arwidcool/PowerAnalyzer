@@ -26,7 +26,7 @@ export const THEMES: { id: ThemeId; label: string; base: 'dark' | 'light' }[] = 
   { id: 'dark', label: 'Dark', base: 'dark' },
   { id: 'graphite', label: 'Graphite', base: 'dark' },
   { id: 'slate', label: 'Slate', base: 'dark' },
-  { id: 'gray', label: 'Gray', base: 'light' },
+  { id: 'gray', label: 'Grey', base: 'light' },
   { id: 'light', label: 'Light', base: 'light' },
 ];
 const isTheme = (t: unknown): t is ThemeId => THEMES.some(x => x.id === t);

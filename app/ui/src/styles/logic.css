@@ -130,7 +130,7 @@ b.lgc { display: inline-block; margin: 0 2px; padding: 0 2px; border: 1px solid 
   .lgtxt { min-width: 80px; } .lgtxt ~ * { order: 2; } .lgtxt ~ .pri { order: 1; }
   .lggrid { --t: 84px; --w: 34px; --g: 6px; } .lgh .seg button { padding: 0 6px; }
   .lglist { width: 180px; } .lglh { padding-left: 8px; } .lgit { grid-template-columns: 70px 28px 44px 1fr; } .lgit > :nth-child(4) { display: none; }
-  .lgbar { width: 142px; padding: 8px 8px 6px 12px; } .lgbar .fld input { width: 48px; } .lgpins { width: 268px; } .lgpin { grid-template-columns: 32px 1fr 72px 40px 38px; gap: 4px; padding: 0 6px 0 8px; } .lgpin .mini-btn { font-size: 11px; } .lgpin .seg button { font-size: 11px; }
+  .lgbar { width: 142px; padding: 8px 8px 6px 12px; } .lgbar .fld input { width: 48px; } .lgpins { width: 268px; } .lgpin { grid-template-columns: 32px 1fr 72px 40px 38px; gap: 4px; padding: 0 6px 0 8px; } .lgpin .fld input { font-size: 11px; padding: 0 3px; } .lgpin .mini-btn { font-size: 11px; } .lgpin .seg button { font-size: 11px; }
   .lgwrap.dec .lgset { width: 206px; padding: 7px 8px 6px 10px; } .lgwrap.dec .lgrow { grid-template-columns: 50px 1fr; } .lgwrap.dec .lglist { width: 246px; } .lgwrap.dec .lglh { padding: 0 4px 0 8px; gap: 2px; } .lgwrap.dec .lglh .dtool { flex: none; } .lgit.msg { grid-template-columns: 66px 28px minmax(0, 1fr); } .lgit.msg.i2c { grid-template-columns: 66px 0 minmax(0, 1fr); } .lgit.msg > :nth-child(4) { display: none; } .lgit.msg.err > :nth-child(3) { color: var(--danger); } .lgwrap.dec .lglh .dtool { padding: 0 5px; min-width: 0; } .lgwrap.dec .lglh .seg button { padding: 0 6px; } .lgwrap.dec .lglh .chip { padding: 0 6px; }
 }
 @container (max-width: 640px) {

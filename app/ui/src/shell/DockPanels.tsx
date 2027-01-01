@@ -139,7 +139,7 @@ export function AccessSide() {
   return (
     <div style="width:380px;border-left:1px solid var(--rule);padding:12px 16px;flex:none;overflow:auto">
       <div class="lab" style="margin-bottom:8px;display:flex;align-items:center">Access
-        <button class={`tog ${on ? 'on' : ''}`} style="margin-left:auto;border:0;padding:0" aria-label="Agent port" disabled={!!no} title={no ?? 'Agent port on or off.'} onClick={() => void setMode(on ? 'off' : 'read')}></button></div>
+        <button class={`tog ${on ? 'on' : ''}`} style="margin-left:auto;border:0;padding:0" role="switch" aria-checked={on} aria-label="Agent port" disabled={!!no} title={no ?? 'Agent port on or off.'} onClick={() => void setMode(on ? 'off' : 'read')}></button></div>
       <div class="kv">
         <span title={no}>Agent port</span><b class={on ? 'mono' : 'mut'} style="font-weight:500" title={no ?? agentError.value ?? undefined}>{on ? AGENT_URL : no ? '-' : 'Off'}</b>
         <span>SCPI</span><b class="mono" style="font-weight:500">{host ? `${host}:5025` : '-'}</b>

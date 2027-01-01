@@ -13,7 +13,7 @@ import { marks, marksOf } from '@/state/marks';
 import { busLive, useBusRec } from '@/state/buslog';
 import { busOwn } from '@/state/busown';
 import type { BusMsg } from '@/state/busmsg';
-import { port, usePort, whyPort } from '@/state/logic';
+import { dec, port, usePort, whyPort } from '@/state/logic';
 import { dropStretch, inStretch, selectStretch } from './stretch';
 import { captureKind, KIND_NAME, KIND_WHY, LOST, NO_CURRENT, SKIPPED } from '@/state/gapkind';
 import { gapsOn } from '@/state/view';
@@ -34,7 +34,7 @@ export function captureLines(tab: Tab): LogLine[] {
     if (c.gaps[i] === 2) continue;
     if (c.gaps[i]) {
       const k = captureKind(c, i), end = k === LOST ? lostEnd(c, i) : i;
-      if (k === LOST) out.push({ t: c.t[i], kind: 'Events', tag: 'Lost', text: `${lostPoints(c, i, end)} points lost`, warn: true });
+      if (k === LOST) out.push({ t: c.t[i], kind: 'Events', tag: 'Lost', text: `${lostPoints(c, i, end)} samples lost`, warn: true });
       else if (k !== was && (k === SKIPPED || gapsOn.peek())) out.push({ t: c.t[i], kind: 'Events', tag: KIND_NAME[k], text: k === NO_CURRENT ? 'Current not measured' : KIND_WHY[k].replace(/\.$/, '') });
       was = k; i = end;
       continue;
@@ -109,7 +109,7 @@ export function LogPanel({ tab, onJump }: { tab: number; onJump: (t: number) => 
   };
   const listens = !!port.value?.on && port.value.listen !== 'OFF';
   // While it listens the lines come in, also in a page that may only look.
-  const off = tab !== 0 || !link.value || listens ? null : whyPort('DIGLIST') ?? (port.value ? 'Turn on Listen in the Logic tab.' : null);
+  const off = tab !== 0 || !link.value || listens ? null : whyPort('DIGLIST') ?? (port.value ? `Press Read ${dec.value.proto} in the Logic tab.` : null);
   const why = !logic ? [] : [...(off ? [off] : bus.notes), ...(bus.part !== null ? [`Reading ${Math.round(bus.part * 100)} %`] : [])];
   return (
     <div class="logwrap">
@@ -126,9 +126,9 @@ export function LogPanel({ tab, onJump }: { tab: number; onJump: (t: number) => 
       </div>
       <div class="logside">
         <div class="lab">FILTER</div>
-        <span class="fld"><input value={logFilter.value} placeholder="Text" onInput={e => (logFilter.value = (e.target as HTMLInputElement).value)} /></span>
+        <span class="fld"><input aria-label="Filter" value={logFilter.value} placeholder="Text" onInput={e => (logFilter.value = (e.target as HTMLInputElement).value)} /></span>
         <div class="chips">{KINDS.map(k => <span key={k} class={`chip ${on.includes(k) ? 'on' : ''}`} role="button" aria-pressed={on.includes(k)} onClick={() => flip(k)}>{k}</span>)}</div>
-        <div class="hint">Click a line to jump the plot.</div>
+        <div class="hint">Click a line to show its time in the plot.</div>
         <div class="hint">Shift-click another to select the time between.</div>
         {why.map(t => <div key={t} class="hint">{t}</div>)}
       </div>
