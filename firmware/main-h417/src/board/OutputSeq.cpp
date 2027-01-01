@@ -78,6 +78,7 @@ PA_COLD void drop(const char *why, bool seen = false)
     SourceEnable::cos(false);
     Setpoints::vsetNow0();
     SourceEnable::lmr(false);
+    Cal::guideOff();
     s_why = why;
 #if defined(Core_V5F)
     if (why != nullptr) {
@@ -357,6 +358,7 @@ void task()
     } else if (!SourceEnable::cosOn() || !Relay::k1Closed()) {
         s_st  = St::Off;   /* a protection or the console; what is still on stays as it left it */
         s_why = "turned off by a protection";
+        Cal::guideOff();
     }
 }
 

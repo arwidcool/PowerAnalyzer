@@ -158,6 +158,21 @@ int main()
     OutputSeq::off();
     run();
     check(OutputSeq::mv() == 5000u, "... and off: OUTP ON comes with 5 V, not 14");
+    /* the output goes off in the middle of it, by a key or a protection, and nobody saves or gives up */
+    for (const bool trip : {false, true}) {
+        user();
+        check(volts(-200000), "voltage points, the output stands at 14 V ...");
+        if (trip) {
+            g_on = false;
+            Setpoints::vsetNow0();
+            OutputSeq::task();
+        } else {
+            OutputSeq::off();
+        }
+        check(OutputSeq::mv() == 5000u, trip ? "... a protection: OUTP ON comes with 5 V, not 14" : "... off: OUTP ON comes with 5 V, not 14");
+        (void)Cal::guideAbort();
+        run();
+    }
     /* the limit */
     for (const bool save : {true, false}) {
         user();

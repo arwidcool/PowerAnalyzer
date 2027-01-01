@@ -90,6 +90,7 @@ const char *guidePoint(uint8_t item, uint8_t n);     /* takes the unit's reading
 const char *guideValue(uint32_t v);                  /* the meter: uV, or for a current nA */
 const char *guideSave(uint32_t date);
 const char *guideAbort();                            /* back to what is stored */
+void        guideOff();                              /* the output went off: OUTP ON comes with the user's voltage, not with a point's */
 void        guide(Guide &g);
 
 extern const Console::Cmd cmds[];
