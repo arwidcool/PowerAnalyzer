@@ -888,16 +888,16 @@ PA_COLD const char *status()
     static char b[CFG_FW_STATUS];
     char       *d = b, *const end = b + sizeof(b);
     const auto  s = [&](const char *t) {
-        while (*t != '\0' && d < end - 1) {
-            *d++ = *t++;
+        for (Fmt::Text x(t); *x != '\0' && d < end - 1; ++x) {
+            *d++ = *x;
         }
     };
     const auto str = [&](const char *key, const char *t) {
         s(",\"");
         s(key);
         s("\":\"");
-        for (; *t != '\0' && d < end - 1; t++) {
-            *d++ = *t == '"' || *t == '\\' || (uint8_t)*t < 0x20u ? '?' : *t;   /* a version out of a file */
+        for (Fmt::Text x(t); *x != '\0' && d < end - 1; ++x) {   /* the reason of FwBoard lies folded in flash */
+            *d++ = *x == '"' || *x == '\\' || (uint8_t)*x < 0x20u ? '?' : *x;   /* a version out of a file */
         }
         s("\"");
     };
