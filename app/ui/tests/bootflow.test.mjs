@@ -82,7 +82,7 @@ test('a fault during a run: that run is not kept, the output goes off', { skip }
   let bad = null;
   const { l, io } = await rig(() => bad), runs = [];
   try {
-    const note = await runBoot(io, newFlow(io), { ...SET, on: 0.2 }, { run: r => runs.push(r), at: (k, part) => { if (k === 1 && part === 'on') setTimeout(() => (bad = 'Stopped by a fault.'), 200); } });
+    const note = await runBoot(io, newFlow(io), { ...SET, on: 0.2 }, { run: r => runs.push(r), at: (k, part) => { if (k === 1 && part === 'on') setTimeout(() => (bad = 'Stopped by a fault.'), 60); } });
     assert.equal(note, 'Stopped by a fault.');
     assert.equal(runs.length, 1);
     assert.equal(await l.scpi('OUTP?'), '0');
