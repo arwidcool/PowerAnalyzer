@@ -118,6 +118,9 @@ If the power fails during a firmware update, the next start finishes it or goes 
 <img src="docs/readme/photo-bench.jpg" width="100%" alt="PowerAnalyzer on the bench with leads to a bench multimeter, the app on a monitor behind">
 <sub>Same 4 V output: my bench multimeter reads 3.9997 V, PowerAnalyzer shows 3.9996 V.</sub>
 
+<img src="docs/readme/calibration.png" width="100%" alt="The Calibrate window of the app at the step Voltage: a drawing of two leads from the multimeter to the unit, and the same in three lines">
+<sub>The app calibrates the unit with any good multimeter, step by step, with a picture of every connection.</sub>
+
 ## I built BetterSPICE to finish this project
 
 I was designing a power analyzer and got sick of edit, run, wait, plot. I wanted to change a capacitor and watch the control loop settle in front of me, and still trust the numbers at the end. Nothing I had did both, so I wrote my own simulator. It got a bit out of hand. I called it BetterSPICE, because it's better.
@@ -734,7 +737,7 @@ You need the unit, a mains cable or a USB-C PD charger with 20 or 21 V at 3 A, a
 
 **0.1.36.** **Guide**: Point at anything and press F1. **Keyboard shortcuts**: Now on ?.
 
-**0.1.35.** **Side panels**: Tabs now, two sets on each side. Drag the line between them. **Protection**: Left, tab Limits. Output relays are in Output. **Pulses on the right**: A card for each pulse type. The table stays below. **Active and Sleep**: Right, a tab of its own. **Bottom tabs**: In groups: Analyze, Capture, Logic, Log.
+**0.1.35.** **Side panels**: Tabs now, two sets on each side. Drag the line between them. **Protection**: Left, tab Limits. Output relays are in Output. **Pulses on the right**: A card for each pulse type. The table stays below. **Active and Sleep**: Right, a tab of its own. **Bottom tabs**: In groups: Analyse, Capture, Logic, Log.
 
 **0.1.34.** **Auto scale**: Fits everything on screen. Peaks, over the graph, has the other ways.
 
