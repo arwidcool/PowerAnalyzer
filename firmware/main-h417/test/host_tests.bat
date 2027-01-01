@@ -27,6 +27,7 @@ rem   rxring_test   network frames over several receive buffers (net/RxRing.h), 
 rem   cal_test      S14 calibration arithmetic (board/CalMath.h)
 rem   curcal_test   Calibrate current gives back what was set before it: no limit set stays no limit set
 rem   panellink_test   new front panel firmware is kept after 10 s without a restart, not before
+rem   fwpics_test   'fw pic' writes no flash while the output is on, something is saved or an update is stored
 rem   acqirq_test   a range change between the end of a blank and its interrupt gets its whole blank
 rem   calguide_test the guided calibration on the real board/Cal.cpp: the user's voltage and limit are back at its end
 rem   creep_test    the capacitor's creep model in integers = in double (board/CreepLogic.h)
@@ -177,6 +178,8 @@ cl %CF% /W0 /O2 /DCH32H417 /I test\stub\chip /I "%USERPROFILE%\.platformio\packa
 cl %CF% /W0 /O2 /DCH32H417 /I test\stub\chip /I "%USERPROFILE%\.platformio\packages\framework-wch-noneos-sdk\Peripheral\ch32h417\inc" /I test\stub /FI gnu.h test\panellink_test.cpp /Fe:%OUT%\panellink_test.exe || exit /b 1
 %OUT%\panellink_test.exe || exit /b 1
 %OUT%\acqirq_test.exe || exit /b 1
+cl %CF% /W0 /O2 /DCH32H417 /I test\stub\chip /I "%USERPROFILE%\.platformio\packages\framework-wch-noneos-sdk\Peripheral\ch32h417\inc" /I test\stub /FI gnu.h test\fwpics_test.cpp /Fe:%OUT%\fwpics_test.exe || exit /b 1
+%OUT%\fwpics_test.exe || exit /b 1
 %OUT%\port_test.exe || exit /b 1
 cl %CF% /O2 test\web_test.cpp src\net\Hash.cpp src\net\WebStore.cpp src\net\WebUpdate.cpp src\net\CardOps.cpp src\net\FwUpdate.cpp src\net\HttpParse.cpp src\v3f\FatW.cpp src\v3f\Fat32.cpp /Fe:%OUT%\web_test.exe || exit /b 1
 cl %CF% /O2 /I pc /I src\display test\updscreen_test.cpp src\display\UpdateScreen.cpp src\display\Home.cpp src\display\Gfx.cpp src\display\FontPack.cpp src\display\Shot.cpp pc\png_write.cpp /Fe:%OUT%\updscreen_test.exe || exit /b 1
