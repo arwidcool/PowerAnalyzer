@@ -176,6 +176,11 @@ PA_COLD void cmdSense(uint8_t argc, char **argv)
 
 }  // namespace
 
+PA_COLD void Sense::forget()
+{
+    s_fit = DriftFit();
+    Retain::fitForget(Retain::kSet);
+}
 PA_COLD void Sense::begin() { Retain::fitBack(Retain::kSet, s_fit); }
 
 PA_COLD bool Sense::enable(bool on)

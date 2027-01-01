@@ -20,6 +20,7 @@
 
 #include "board_config.h"
 
+#include "board/CalMath.h"
 #include "board/ZeroLine.h"
 
 #include "system/Console.h"
@@ -92,6 +93,21 @@ const char *guideSave(uint32_t date);
 const char *guideAbort();                            /* back to what is stored */
 void        guideOff();                              /* the output went off: OUTP ON comes with the user's voltage, not with a point's */
 void        guide(Guide &g);
+bool        unsaved();
+bool        saveFailed();                            /* the last save or load */
+
+/* board/CalGuide: what it found, put in force at once, not saved */
+enum Volts : uint8_t { kSlow, kFast, kDac };
+void        bend(Volts w, const CalMath::Corr &c, int32_t x0 = 0, int32_t e0 = 0);   /* a reading or the set voltage, c to be added. The table under it stays.
+                                                      * x0, e0: what c leaves at a reading under the first point of the table over 0: into the one at 0 */
+void        fine(int32_t fastUv, int32_t dacUv);     /* the unit against its own slow reading, one point after the other, upwards */
+void        senseTie(const int32_t (&x)[2], const int32_t (&uv)[2]);   /* SENSE+ tied to OUT+: its slow readings there, and the true volts */
+void        gain(uint8_t r, int32_t dg);             /* a range reads 1 + dg / 2^24 times as much, its zeros with it */
+void        limits(const int32_t (&ua)[5], uint8_t got, bool rest);   /* what flowed with the limit at 1 mA to 3 A; got: a bit each. rest: the others by the nearest */
+/* The whole calibration as one row of bytes */
+uint8_t    *image(uint32_t at);                      /* nullptr past the end */
+uint32_t    imageCrc();
+void        imageIn();                               /* all bytes are there: in force */
 
 extern const Console::Cmd cmds[];
 extern const uint8_t      kCmdCount;

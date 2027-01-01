@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "net/CardOps.h"
+#include "net/ScpiCal.h"
 #include "net/ScpiDig.h"
 #include "net/Hislip.h"
 #include "net/Http.h"
@@ -1296,7 +1297,7 @@ PA_COLD void run(Session &s, const Hit &c, bool q, char *arg)
         }
         break;
     case cCap:
-        put(s, "BATT,SEQ,RELAY,PROT,ARANGE,CV,CAL,PANEL,CLOCK,LAN,TRIG,LOGIC,RESTART,SUPPLY,FAULTLOG,DRIVER,STARTZERO,FILES,FACTORY,LIMITS,DIGIO,DIGLIST,DIGOUT,DIGBUS,DIGTIME,SEQSTART,ATLIMIT,RSTAT,CURCAL,QZERO,UNZERO,WSGROUP,PACK,CHARGE1,NOTIFY,ZSWEEP,TRIGIN,USBNET");
+        put(s, "BATT,SEQ,RELAY,PROT,ARANGE,CV,CAL,PANEL,CLOCK,LAN,TRIG,LOGIC,RESTART,SUPPLY,FAULTLOG,DRIVER,STARTZERO,FILES,FACTORY,LIMITS,DIGIO,DIGLIST,DIGOUT,DIGBUS,DIGTIME,SEQSTART,ATLIMIT,RSTAT,CURCAL,QZERO,UNZERO,WSGROUP,PACK,CHARGE1,NOTIFY,ZSWEEP,TRIGIN,USBNET,CALGUIDE");
         break;
     case cBatt: {
         uint32_t x[6];
@@ -1713,6 +1714,17 @@ PA_HOT void join(char (&d)[CFG_SCPI_TEXT], const char *a, const char *b)
     d[n] = '\0';
 }
 
+}  // namespace
+namespace ScpiUse {
+PA_COLD int16_t number(const char *s, char unit, uint32_t &out, int32_t exp) { return ::number(s, unit, out, exp); }
+PA_COLD char   *item(char *&p) { return ::item(p); }
+PA_COLD uint8_t choice(const char *a, const char *list) { return ::choice(a, list); }
+PA_COLD void    choiceName(char *d, uint8_t k, const char *list) { ::choiceName(d, k, list); }
+PA_COLD char   *dec(char *b, size_t n, bool neg, uint32_t mag, uint8_t digits) { return ::dec(b, n, neg, mag, digits); }
+PA_COLD void    more(Session &s, uint16_t from, const char *t) { ::more(s, from, t); }
+}
+namespace {
+
 /* unit(), step() and what every command goes through are PA_HOT: from flash they took 0.4 ms of each command [V] 12-24 */
 PA_HOT void unit(Session &s, char *u)
 {
@@ -1763,8 +1775,8 @@ PA_HOT void unit(Session &s, char *u)
             }
         }
     }
-    if (c.f == 0u && *u != '*' && ScpiDig::unit(s, u, q, a)) {
-        return;   /* the buses of the logic port: a table of its own, in flash */
+    if (c.f == 0u && *u != '*' && (ScpiDig::unit(s, u, q, a) || ScpiCal::unit(s, u, q, a))) {
+        return;   /* the buses of the logic port, the guided calibration: tables of their own, in flash */
     }
     if (!(c.f & (q ? kQry : kSet))) {
         Scpi::error(s, -113);

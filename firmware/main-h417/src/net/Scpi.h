@@ -117,6 +117,7 @@ const char *calPoint(uint8_t item, uint8_t n);
 const char *calValue(uint8_t item, uint8_t n, uint32_t v);   /* the meter: uV, or nA for a current */
 const char *calSave();
 const char *calAbort();
+const char *calGuideSave();
 bool        clock(uint32_t &epoch);            /* false = never set */
 const char *setClock(uint32_t epoch);
 const char *setPulse(uint32_t delayUs, uint32_t widthUs);

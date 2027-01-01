@@ -1200,8 +1200,8 @@
 #define CFG_ATAB_MAGIC       0x41544231u  /* "ATB1" */
 #define CFG_ATAB_N                   64u  /* one point per 2^18 uV at OUT+, to 16.5 V */
 #define CFG_ATAB_SHIFT               18u
-#define CFG_CAL_ADS_N               256u  /* slow ADC readings averaged per guided-cal point: 0.3 s */
-#define CFG_CAL_ADS_TIMEOUT_MS     2000u
+#define CFG_CAL_ADS_N                64u  /* single slow ADC readings averaged per guided-cal point: about 1 s */
+#define CFG_CAL_ADS_TIMEOUT_MS     4000u
 #define CFG_LTAB_ADDR_A          0x0400u  /* LDO_VOLT readback table copies, 156 B each, behind the calibration copies */
 #define CFG_LTAB_ADDR_B          0x0800u
 #define CFG_LTAB_MAGIC       0x4C544231u  /* "LTB1" */
@@ -1238,6 +1238,17 @@
 #define CFG_CCAL_LOAD_NA_V          400   /* ... plus this a volt: something is connected. A meter on 100 V draws 0.1 uA a volt, an electronic load that is off 1.7 */
 #define CFG_CCAL_CHECK_MV          5000u  /* looked at first, before the zero sweep */
 #define CFG_CCAL_SETTLE_MS          600u
+#define CFG_CGUIDE_SETTLE_MS       3500u  /* guided calibration: the nudge is over and OUT+ has stopped to creep, the 47 uF to soak */
+#define CFG_CGUIDE_SETTLE_MS_V      400u  /* ... and this much more a volt moved */
+#define CFG_CGUIDE_FINE_MS         1500u  /* ... the unit against itself: the tap of the slow ADC is there */
+#define CFG_CGUIDE_JUMP_MV         3100u  /* LOW: no point from here to over CFG_CCAL_JUMP_HI_MV */
+#define CFG_CGUIDE_OVP_MV           200u  /* points stay this far under the over-voltage limit */
+#define CFG_CGUIDE_TEST_MV          500u  /* the wires are tried with this */
+#define CFG_CGUIDE_LOAD_MV         6000u  /* for an electronic load: its least volts, and no heat in the LDO */
+#define CFG_CGUIDE_HEAT_MW         4000u  /* in the LDO, its limit is CFG_LDO_P_MAX_MW */
+#define CFG_CGUIDE_SURE_UV         4000   /* a value this far from the line of the points before it is asked about once */
+#define CFG_CGUIDE_LOST_MS        90000u  /* no command: the PC is gone. A browser lets a hidden page ask once a minute */
+#define CFG_CGUIDE_BLOCK            256u  /* bytes of the calibration in one line of hex */
 #define CFG_CCAL_LOW_MS             150u
 #define CFG_CCAL_MID_MS             200u
 #define CFG_CCAL_HIGH_MS            700u

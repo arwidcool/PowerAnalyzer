@@ -1,0 +1,56 @@
+/*
+ * board/CalGuide.h - the guided calibration with any meter (CAL:GUID:...). The unit knows the points, the limits, the settling and the
+ * checks; the PC shows what it asks for and passes the meter's value. The output is the unit's own meanwhile: CurCal::busy() says so.
+ * What is found is a correction of the calibration in force (Cal::bend, gain, limits), in RAM until SAVE. Ended any other way: output off,
+ * the stored calibration and the user's settings back. All of it runs from flash, only see() does not.
+ */
+#pragma once
+
+#include <stdint.h>
+
+namespace CalGuide {
+
+enum Part : uint8_t { Volt, Fine, Zero, Low, Mid, High, Lim, kParts };
+enum class Set : uint8_t { Few, Many, Check };
+enum class St : uint8_t { Idle, Wire, Move, Set, Test, Read, Run, Done, Save };
+enum class Note : uint8_t { None, Off, On, Short, LoadOn, NoLoad, Strong, Weak, Open, Moved, Applied, Saved, Restored, Aborted, Lost, TurnedOff, NotSettled, SaveFailed };
+
+struct Now {
+    St       st;
+    Part     part;
+    Note     note;
+    uint8_t  k, n, out;    /* point from 1, points, left out */
+    uint32_t setMv, ask;   /* ask: uA x 1000 for LOW and MID, else uA */
+    int32_t  uv;
+    int64_t  na;
+    uint16_t left, still;  /* s */
+};
+struct Point {
+    uint8_t  st;
+    uint32_t setMv, ask;
+    int32_t  m, mUv, was, is;
+    bool     ua;           /* they are uA, not nA; volts: uV */
+};
+
+bool        busy();
+/* nullptr = done, else why not */
+const char *start(Part p, Set s, uint32_t milliOhm, uint32_t mW);
+const char *next();
+const char *take();
+const char *value(int64_t m, int32_t mUv, bool haveUv, int32_t digitUv);   /* uV or nA */
+const char *skip();
+const char *back();
+const char *apply();
+const char *save(uint32_t date);
+const char *dataIn(uint16_t n, const char *hex);
+const char *dataEnd(uint32_t bytes, uint32_t crc);
+void        abort();
+void        now(Now &n);
+bool        point(uint8_t n, Point &p);
+void        task();
+
+extern bool g_see;
+void        see(uint8_t r, int64_t na);   /* every ms the output stands still in one range */
+void        seeUv(int32_t uv);            /* ... the fast reading with its table */
+
+}  // namespace CalGuide
