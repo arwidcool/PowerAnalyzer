@@ -107,6 +107,8 @@ export function saveAs(raw: string) {
   kept.value = { ...k, saved: { ...k.saved, [n]: snapshot() }, name: n, mine: !k.name ? snapshot() : k.mine };
   return true;
 }
+/** Deletes the named layout that is shown. The user's own comes back. */
+export function dropLayout(name: string) { pickLayout(''); kept.value = A.remove(kept.peek(), name); }
 /** Back to the layout as named; Default goes back to the app's own. */
 export function reset() {
   remember();
@@ -292,7 +294,7 @@ function LayoutPick() {
     if (!ask) return;
     if (ask.mode === 'save' && !saveAs(ask.text)) return;
     if (ask.mode === 'rename') { const next = A.rename(kept.peek(), own, ask.text); if (next === kept.peek()) return; kept.value = next; }
-    if (ask.mode === 'delete') { const k = A.remove(kept.peek(), own); kept.value = k; pickLayout(''); }
+    if (ask.mode === 'delete') dropLayout(own);
     close();
   };
   const row = (label: string, ck: boolean, run: () => void, off = false) => (

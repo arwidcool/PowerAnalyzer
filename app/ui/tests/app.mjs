@@ -1,26 +1,33 @@
 // Lets a node test read the app's own modules that are not pure: "@/" paths, files without their ending, Vite's globs, workers and
 // enums. Import it first, then import the module with `await import`. The built engine is the one of the app.
 import { after } from 'node:test';
-import { registerHooks, stripTypeScriptTypes } from 'node:module';
+import { createRequire, registerHooks, stripTypeScriptTypes } from 'node:module';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const src = new URL('../src/', import.meta.url), pkg = fileURLToPath(new URL('engine/wasm/pkg/', src));
 export const built = existsSync(pkg + 'pa_wasm.js');
+const require = createRequire(import.meta.url);
 const isFile = p => existsSync(p) && statSync(p).isFile();
 registerHooks({
   resolve(s, ctx, next) {
     if (/\?worker/.test(s)) return { url: 'app:worker', shortCircuit: true };
     if (/\?(raw|url|inline)$/.test(s)) return { url: 'app:text', shortCircuit: true };
+    if (/\.tsx\?real$/.test(s)) return { url: new URL(s, ctx.parentURL).href, shortCircuit: true };
     const base = s.startsWith('@/') ? new URL(s.slice(2), src) : /^\.\.?\//.test(s) && ctx.parentURL?.startsWith(src.href) ? new URL(s, ctx.parentURL) : null;
     if (!base) return next(s, ctx);
     const p = fileURLToPath(base), f = [p, p + '.ts', p + '.tsx', p + '/index.ts'].find(isFile);
-    return f ? { url: pathToFileURL(f).href, shortCircuit: true } : next(s, ctx);
+    const real = f?.endsWith('.tsx') && ctx.parentURL?.endsWith('?real') ? '?real' : ''; // what it draws with too
+    return f ? { url: pathToFileURL(f).href + real, shortCircuit: true } : next(s, ctx);
   },
   load(url, ctx, next) {
     if (url === 'app:worker') return { format: 'module', source: 'export default class { constructor() { throw new Error("No worker here."); } }', shortCircuit: true };
     if (url === 'app:text') return { format: 'module', source: "export default '';", shortCircuit: true };
-    if (!url.startsWith(src.href) || !/\.tsx?$/.test(url)) return next(url, ctx);
+    if (!url.startsWith(src.href) || !/\.tsx?(\?real)?$/.test(url)) return next(url, ctx);
+    if (/\.tsx\?real$/.test(url)) { // one that is asked for as it is
+      const x = readFileSync(fileURLToPath(url.slice(0, -5)), 'utf8').replace(/^import '[^']+\.css';$/gm, '');
+      return { format: 'module', source: require('rolldown/utils').transformSync('x.tsx', x, { jsx: { runtime: 'automatic', importSource: 'preact' } }).code, shortCircuit: true };
+    }
     if (/\.tsx$/.test(url)) { // what draws: its names, and what it loads in the same order
       const x = readFileSync(fileURLToPath(url), 'utf8');
       const loads = [...x.matchAll(/^import (?!type\b)[^;]*?'([^']+)'/gm)].map(m => m[1]).filter(s => /^(@\/|\.)/.test(s) && !/\.css$/.test(s)).map(s => `import '${s}';`);
