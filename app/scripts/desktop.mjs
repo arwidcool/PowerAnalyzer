@@ -4,14 +4,15 @@
 // Usage: node scripts/desktop.mjs
 import { spawnSync } from 'node:child_process';
 import { readFileSync, readdirSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 // PA_UI_BUILD: another UI mirror (a parallel agent); the exe then embeds that mirror's dist (TAURI_CONFIG).
 const UI = process.env.PA_UI_BUILD || 'D:/pio-build/PowerAnalyzer-app/ui';
 const DIST = `${UI}/dist`;
-const EXE = 'D:/pio-build/PowerAnalyzer-app/target/release/poweranalyzer.exe';
+// The exe just built: where cargo puts it, CARGO_TARGET_DIR (from src-tauri) or the folder of .cargo/config.toml.
+const EXE = join(resolve(root, 'src-tauri', process.env.CARGO_TARGET_DIR || 'D:/pio-build/PowerAnalyzer-app/target'), 'release/poweranalyzer.exe');
 
 function run(cmd, args, cwd, env = {}) {
   const r = spawnSync(cmd, args, { cwd, stdio: 'inherit', shell: true, windowsHide: true, env: { ...process.env, ...env } });
