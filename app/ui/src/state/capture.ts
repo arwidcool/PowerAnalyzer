@@ -334,7 +334,7 @@ export async function openParts(files: File[], at?: (share: number) => void): Pr
   if (h.rows) {
     h.rows = heads[heads.length - 1].h.rows;
     const c = await captureFromRows(name, h, body, at);
-    c.rowFile = new Blob([ROWS_MAGIC + JSON.stringify(h) + '\n', ...body]);
+    c.rowFile = new Blob([ROWS_MAGIC + JSON.stringify(h) + '\n', ...body]); c.note = h.note ?? '';
     addTab(c);
     return;
   }
@@ -360,7 +360,7 @@ export async function openParts(files: File[], at?: (share: number) => void): Pr
 /** Open a .pacap file: read in chunks, every byte through the engine. */
 export async function openFile(f: File, at?: (share: number) => void): Promise<void> {
   const head = await readHead(f);
-  if (head.h.rows) { const c = await captureFromRows(f.name.replace(/\.pacap$/i, ''), head.h, [f.slice(head.len)], at); c.rowFile = f; addTab(c); return; }
+  if (head.h.rows) { const c = await captureFromRows(f.name.replace(/\.pacap$/i, ''), head.h, [f.slice(head.len)], at); c.rowFile = f; c.note = head.h.note ?? ''; addTab(c); return; }
   const cap = await newCapture(f.name.replace(/\.pacap$/i, ''), f.size);
   const r = f.stream().getReader();
   // Chunks already read come back without a task in between: hand the thread back every 8 ms, so the page and the

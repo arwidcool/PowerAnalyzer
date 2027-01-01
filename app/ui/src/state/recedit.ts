@@ -203,12 +203,16 @@ export function restoreNote(c: Capture) {
 }
 export function setNote(id: number, text: string) {
   const t = tabOf(id); if (!t || t.cap.note === text) return;
-  const old = t.cap.note; t.cap.note = text;
-  try {
-    const m = JSON.parse(localStorage.getItem(NOTES) || '{}') as Record<string, string>;
-    delete m[oldKey(t.cap)];
-    if (text) m[recKey(t.cap.header)] = text; else delete m[recKey(t.cap.header)];
-    localStorage.setItem(NOTES, JSON.stringify(m));
-  } catch { /* session only */ }
-  push({ label: `Note on "${t.cap.name}"`, merge: 'note' + id, undo: () => { t.cap.note = old; }, redo: () => { t.cap.note = text; } });
+  const old = t.cap.note;
+  const set = (x: string) => {
+    const c = tabOf(id)?.cap ?? t.cap; c.note = x; // read again since, as for Load only: the one that is open
+    try {
+      const m = JSON.parse(localStorage.getItem(NOTES) || '{}') as Record<string, string>;
+      delete m[oldKey(c)];
+      if (x) m[recKey(c.header)] = x; else delete m[recKey(c.header)];
+      localStorage.setItem(NOTES, JSON.stringify(m));
+    } catch { /* session only */ }
+  };
+  set(text);
+  push({ label: `Note on "${t.cap.name}"`, merge: 'note' + id, undo: () => set(old), redo: () => set(text) });
 }
