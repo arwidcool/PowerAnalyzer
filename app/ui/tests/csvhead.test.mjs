@@ -42,3 +42,13 @@ test('the app reads its own export back, with and without the lines', () => {
   assert.equal(readVolts(every(i => i > 40 && i < 85), 15), 'Line 43 has no voltage.');
   assert.ok(isSequenceCsv('# a\n# b\nShape,Voltage V\n')); assert.ok('curve' in parseCurveCsv('# mine\n0,2\n100,3\n'));
 });
+
+test('an averaged CSV: each block holds the same number of rows', async () => {
+  const { blockAt } = await import('../src/state/csvhead.ts');
+  for (const [rate, per] of [[10_000, 1e-3], [10_000, 1e-4], [400_000, 1e-3], [1000, 0.01]]) for (const t0 of [0, 0.5, 12_345.6789]) {
+    const n = Math.round(rate * per), rows = new Map();
+    for (let i = 0; i < 20_000; i++) { const b = blockAt(t0 + i / rate, t0, per); rows.set(b, (rows.get(b) ?? 0) + 1); }
+    const wrong = [...rows].slice(0, -1).filter(([, k]) => k !== n).length;
+    assert.equal(wrong, 0, `${wrong} of ${rows.size} blocks of ${per} s at ${rate} a second from ${t0} s`);
+  }
+});
