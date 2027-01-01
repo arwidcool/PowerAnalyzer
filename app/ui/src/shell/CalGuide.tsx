@@ -120,7 +120,7 @@ function NeedPage({ up, force }: { up: number | null; force: string }) {
       <div class="need">
         {item('meter', 'A multimeter with DC volts and DC amps', 'At least 4.5 digits, better 6.5. The unit gets no better than your meter.')}
         {item('leads', 'Three leads', 'Two for the meter, one for the load.')}
-        {item('res', 'Three resistors, or an electronic load', '10 kΩ 0.25 W, 100 Ω 0.25 W, 10 Ω 10 W. Other values work too.')}
+        {item('res', 'Three resistors, or an electronic load and two', '10 kΩ 0.25 W, 100 Ω 0.25 W, 10 Ω 10 W. Other values work too.')}
         {item('warm', 'A warm unit', up === null ? 'Let it run for 20 minutes.' : warm ? `On for ${spanText(up)}.` : `On for ${spanText(up)}. Best after 20 min.`)}
       </div>
       <div class="lab">Sockets on your meter</div>
@@ -164,7 +164,7 @@ function ResRow({ c, r }: { c: Choice; r: Range }) {
 function LoadPage({ c }: { c: Choice }) {
   const el = c.load === 'eload';
   return <><h3>What is the load?</h3>
-    <Pick label="Load" on={c.load} set={load => setChoice({ load })} of={[['res', 'Resistors', 'Three, one for each range.'], ['eload', 'Electronic load', 'And a resistor for low current.'], ['none', 'Nothing', 'Voltage and zero only. Current stays as it is.']]} />
+    <Pick label="Load" on={c.load} set={load => setChoice({ load })} of={[['res', 'Resistors', 'Three, one for each range.'], ['eload', 'Electronic load', 'And a resistor each for low current and the limit.'], ['none', 'Nothing', 'Voltage and zero only. Current stays as it is.']]} />
     {c.load !== 'none' && <div class="form">
       <span>Low current</span><ResRow c={c} r="LOW" />
       <span>Mid current</span><div class="row">{el && <div class="seg" role="group" aria-label="Load for mid current">{([[true, 'Load'], [false, 'Resistor']] as const).map(([v, t]) => <button key={t} class={c.midLoad === v ? 'on' : ''} aria-pressed={c.midLoad === v} onClick={() => setChoice({ midLoad: v })}>{t}</button>)}</div>}{(!el || !c.midLoad) && <ResRow c={c} r="MID" />}</div>
