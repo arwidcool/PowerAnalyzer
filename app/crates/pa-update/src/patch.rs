@@ -728,7 +728,10 @@ fn apply_checked_free(path: &Path, m: &Manifest, root: &Path, installed: &str, f
     };
     fs::create_dir_all(&work).map_err(|e| denied(&e, &work))?;
     let _lock = Lock::take(&work).ok_or("another update is running on this install: wait for it to finish. Nothing was changed")?;
-    recover_locked(&root, &work);
+    if let Some(n) = recover_locked(&root, &work).not_put_back {
+        // Its old files wait in the working folder: nothing may be written there before they are back.
+        return Err(format!("an update to {} was cut off and can't be undone yet: {}. Close every PowerAnalyzer window and try again. Nothing was changed", n.version, n.files.join(", ")).into());
+    }
     let stage = work.join("stage");
     fs::create_dir_all(&stage).map_err(|e| denied(&e, &work))?;
     fs::create_dir_all(work.join("old")).map_err(|e| denied(&e, &work))?;
@@ -1370,6 +1373,30 @@ mod tests {
         assert_eq!(r2.rolled_back.as_deref(), Some("0.2.1"), "the next start puts it back");
         assert_eq!(get(&f.install, "poweranalyzer.exe"), "old exe");
         assert!(!work.exists());
+    }
+
+    /// An earlier patch was cut off and one of its files is still in use: a new one must wait, not throw the old files away.
+    #[cfg(windows)]
+    #[test]
+    fn a_new_patch_waits_for_the_files_of_a_cut_off_one() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let f = fixture(None);
+        let root = long_path(&f.install).unwrap();
+        let work = root.join(WORK_DIR);
+        fs::create_dir_all(work.join("old")).unwrap();
+        fs::rename(root.join("poweranalyzer.exe"), work.join("old/0")).unwrap();
+        fs::write(root.join("poweranalyzer.exe"), "half new").unwrap();
+        let ops = vec![Op { path: "poweranalyzer.exe".into(), old: "0".into(), had_old: true, replace: true }];
+        write_journal(&work, &Journal { state: "applying".into(), version: "0.2.1".into(), from: "0.2.0".into(), ops }).unwrap();
+        let lock = fs::OpenOptions::new().read(true).share_mode(0).open(root.join("poweranalyzer.exe")).unwrap();
+        let m = read(&f.patch, &f.public).unwrap();
+        let e = apply_checked_free(&f.patch, &m, &f.install, "0.2.0", Some(0), &mut |_, _| {}).unwrap_err();
+        assert!(work.join("old/0").exists() && work.join(JOURNAL).exists(), "the old exe is thrown away: {e}");
+        drop(lock);
+        assert_eq!(recover(&f.install).rolled_back.as_deref(), Some("0.2.1"));
+        assert_eq!(get(&f.install, "poweranalyzer.exe"), "old exe");
+        apply(&f.patch, &f.install, "0.2.0", &f.public, |_, _| {}).unwrap();
+        assert_patched(&f.install);
     }
 
     #[cfg(windows)]
