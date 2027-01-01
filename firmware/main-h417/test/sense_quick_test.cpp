@@ -112,6 +112,7 @@ bool Ovp::outMv(uint32_t &mv, uint32_t) { mv = (uint32_t)(outMs * 1000.0 + 0.5);
 bool OutCurrent::avgMa(uint32_t &ma, uint32_t) { ma = (uint32_t)(avgMa4 * 1000.0); return true; }
 bool Relay::k1Closed() { return k1; }
 void Retain::fitKeep(Retain::Fit, const DriftFit &) {}
+void Retain::fitForget(Fit) {}
 void Retain::fitBack(Retain::Fit, DriftFit &) {}
 bool Cal::tapKnown() { return true; }
 int32_t Cal::tapUv(uint8_t, int32_t uv) { return (int32_t)(uv / (1.0 - C.pull) + C.offset); }
