@@ -674,7 +674,7 @@ static void battNoCard() {
   press("SIDE1"); CHECK(core.st.batt == kBattOff && !core.on()); CHECK(sees("No SD card"));
   press("SIDE1"); press("+1"); press("PUSH"); CHECK(core.st.batt == kBattRuns && core.on());   // the unit's curve can start again
   // put back: the next opening reads it again
-  g_cardWhy = BattFile::kOk; press("SIDE3"); ticks(3); press("PUSH"); CHECK(!strcmp(PanelScreen::page(), "battery") || true);
+  g_cardWhy = BattFile::kOk; press("SIDE3"); ticks(3); press("PUSH"); CHECK(!strcmp(PanelScreen::page(), "battery"));
   battPage(); CHECK(sees("NMC"));
 }
 // The capacity: the longest number there is, typed and by the knob
