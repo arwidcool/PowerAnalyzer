@@ -178,7 +178,10 @@ async function open(manual: boolean, powerOn: boolean) {
   if (recMode.value === 'timed' && !manual) stopTimer = setTimeout(stopRecording, Math.min(recLength.value, recMax(rate)) * 1000);
 }
 
-export async function stopRecording() {
+/** One end at a time: a second Stop waits for the first. It went on at once, and the first then hid the recording started after it. */
+let closing: Promise<void> | null = null;
+export const stopRecording = () => (closing ??= close().finally(() => { closing = null; }));
+async function close() {
   await opened();
   clearTimeout(stopTimer);
   const s = sink, c = cap;
