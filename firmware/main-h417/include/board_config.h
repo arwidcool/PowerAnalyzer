@@ -1236,6 +1236,7 @@
 #define CFG_CCAL_ISET_UA          50000u
 #define CFG_CCAL_LOAD_NA           1000   /* LOW over this ... */
 #define CFG_CCAL_LOAD_NA_V          400   /* ... plus this a volt: something is connected. A meter on 100 V draws 0.1 uA a volt, an electronic load that is off 1.7 */
+#define CFG_CCAL_OWN_NA          150000   /* ... on a board whose own draw was never measured: 66 to 78 uA */
 #define CFG_CCAL_CHECK_MV          5000u  /* looked at first, before the zero sweep */
 #define CFG_CCAL_SETTLE_MS          600u
 #define CFG_CGUIDE_SETTLE_MS       3500u  /* guided calibration: the nudge is over and OUT+ has stopped to creep, the 47 uF to soak */

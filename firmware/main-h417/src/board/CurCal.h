@@ -26,6 +26,7 @@ const char *start(bool keep = true);   /* nullptr = runs, else why not. keep: sa
 void        halt();      /* ends it */
 void        stop();      /* ... or the guided calibration */
 bool        runs();
+bool        fits();      /* the limits of the user leave room for it */
 bool        busy();      /* this or the guided calibration has the output */
 extern int32_t g_room[2u * CFG_CAL_ZL_MAX];   /* its table: free while it does not run */
 bool        posts();     /* the relay is closed for it: the board's own voltage limit counts */

@@ -396,7 +396,7 @@ PA_COLD void there()
         }
         return;
     }
-    if ((s_ph == Ph::Base || s_part < CalGuide::Zero) && ua > 5 + uv / 500000) {   /* a meter of 0.5 MOhm is let pass */
+    if ((s_ph == Ph::Base || s_part < CalGuide::Zero) && ua > (Cal::zeroKnown(Cal::Low) ? 5 : CFG_CCAL_OWN_NA / 1000) + uv / 500000) {   /* a meter of 0.5 MOhm is let pass */
         wire(low && ua > 20000 ? Note::Short : Note::LoadOn);
         return;
     }
@@ -603,7 +603,34 @@ PA_COLD const char *CalGuide::start(Part p, Set s, uint32_t milliOhm, uint32_t m
     if ((p == Low || p == Lim) && milliOhm == 0u) {
         return "use a resistor";
     }
-    if (!s_open) {
+    const bool fresh = !s_open;
+    if (fresh) {
+        s_own[1].mv = 0;
+    }
+    s_part  = p;
+    s_set   = s;
+    s_mOhm  = s_asked = milliOhm;
+    s_mW    = mW;
+    s_k     = 0u;
+    s_n     = 0u;
+    bool any = CurCal::fits();
+    if (p >= Low) {
+        any = plan();
+    } else if (p != Zero) {   /* the third point at least */
+        s_n = p == Fine ? kFine : s == Set::Few ? 10u : s == Set::Many ? kMost : 5u;
+        any = setMv(2u) <= topMv();
+        for (uint8_t k = 0u; k < kMost; k++) {
+            rm().st[k] = p == Volt && k < s_n && setMv(k) > topMv() ? kOverVolt : kTodo;
+        }
+    }
+    if (!any) {   /* the unit is not taken for it */
+        s_st = St::Idle;
+        if (!fresh) {
+            off();
+        }
+        return "limits too low";
+    }
+    if (fresh) {
         open();
         s_limGot = 0u;
         s_c      = {};
@@ -614,42 +641,16 @@ PA_COLD const char *CalGuide::start(Part p, Set s, uint32_t milliOhm, uint32_t m
         Cal::refClear();
         ZeroSweep::yield();
     }
-    s_part  = p;
-    s_set   = s;
-    s_mOhm  = s_asked = milliOhm;
-    s_mW    = mW;
-    s_k     = 0u;
-    s_n     = 0u;
     s_based = p != Low || (s == Set::Check && s_own[1].mv != 0);
     s_digit = 0;
     s_ties  = 0u;
-    bool any = true;
-    if (p >= Low) {
-        any = plan();
-    } else if (p != Zero) {   /* the third point at least */
-        s_n = p == Fine ? kFine : s == Set::Few ? 10u : s == Set::Many ? kMost : 5u;
-        any = setMv(2u) <= topMv();
-        for (uint8_t k = 0u; k < kMost; k++) {
-            rm().st[k] = p == Volt && k < s_n && setMv(k) > topMv() ? kOverVolt : kTodo;
-        }
-    }
-    if (!any) {
-        off();
-        to(St::Idle);
-        return "limits too low";
-    }
     wire(p < Low || !s_based ? Note::Off : Note::On);
     return nullptr;
 }
 
 PA_COLD const char *CalGuide::next()
 {
-    if (s_st == St::Test) {
-        s_k = 0u;
-        go();
-        return nullptr;
-    }
-    if (s_st != St::Wire) {
+    if (s_st != St::Wire) {   /* in Test only the meter's value leads on: swapped leads and a blown fuse show there */
         return "nothing to go on with";
     }
     if (s_part == Zero) {
@@ -701,8 +702,13 @@ PA_COLD const char *CalGuide::value(int64_t m, int32_t mUv, bool haveUv, int32_t
     const int64_t w   = amps() && inUa() ? m / 1000 : m;
     const int32_t v   = w > 2000000000 ? 2000000000 : w < -2000000000 ? -2000000000 : (int32_t)w;
     const char   *no  = odd(v, (int32_t)(w / 1000), u, amps() ? u / (s_st == St::Test ? 20 : 33) + kTol[rng()] : u / 50 + 30000);
-    if (no != nullptr || s_st == St::Test) {
-        return no != nullptr ? no : next();
+    if (no != nullptr) {
+        return no;
+    }
+    if (s_st == St::Test) {
+        s_k = 0u;
+        go();
+        return nullptr;
     }
     s_digit = digitUv > s_digit ? digitUv : s_digit;
     if (!near(v, s_sure, amps() ? u / 1000 : 1000 + 2 * s_digit) && !sure(v, u)) {
@@ -717,14 +723,12 @@ PA_COLD const char *CalGuide::value(int64_t m, int32_t mUv, bool haveUv, int32_t
 
 PA_COLD const char *CalGuide::skip()
 {
-    if (s_st != St::Read && s_st != St::Set && s_st != St::Move) {
+    if (s_ph != Ph::Points || (s_st != St::Read && s_st != St::Set && s_st != St::Move)) {   /* never round the test of the wires */
         return "no point";
     }
-    if (s_ph != Ph::Tie) {
-        rm().st[s_k] = kSkipped;
-        s_k++;
-        go();
-    }
+    rm().st[s_k] = kSkipped;
+    s_k++;
+    go();
     return nullptr;
 }
 
@@ -825,7 +829,7 @@ PA_COLD const char *CalGuide::save(uint32_t date)
     if (!s_open) {   /* a calibration read back from the PC */
         open();
     }
-    const char *no = Cal::guideSave(date);
+    const char *no = Cal::guideSave(s_note == Note::Restored ? 0u : date);   /* one put back keeps its own date */
     if (no == nullptr) {
         to(St::Save);
     }
@@ -851,7 +855,12 @@ PA_COLD const char *CalGuide::dataIn(uint16_t n, const char *hex)
             abort();
             return "damaged";
         }
-        *b = (uint8_t)((h - kHex) << 4 | (l - kHex));
+        const uint8_t v = (uint8_t)((h - kHex) << 4 | (l - kHex));
+        if (at < Cal::kImageTag && *b != v) {
+            abort();
+            return "other firmware";
+        }
+        *b = v;
     }
     return nullptr;
 }

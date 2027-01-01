@@ -1634,6 +1634,17 @@ PA_COLD void limits(const int32_t (&ua)[5], uint8_t got, bool rest)
 PA_COLD static Store::Rec *imageRec(uint8_t i) { return i == 0u ? &s_rec : i <= kZa + 1u ? kTab[i - 1u].rec : nullptr; }
 PA_COLD uint8_t *image(uint32_t at)
 {
+    static uint8_t s_tag[kImageTag];
+    if (at < kImageTag) {
+        uint32_t c = 0u;
+        for (uint8_t i = 0u; Store::Rec *const r = imageRec(i); i++) {
+            const uint32_t of[2] = {r->magic, (uint32_t)r->ver << 16 | r->len};
+            c = Store::crc32((const uint8_t *)of, sizeof(of), c);
+        }
+        memcpy(s_tag, &c, sizeof(s_tag));
+        return s_tag + at;
+    }
+    at -= kImageTag;
     for (uint8_t i = 0u; Store::Rec *const r = imageRec(i); i++) {
         if (at < r->len) {
             return r->data + at;
@@ -1644,7 +1655,7 @@ PA_COLD uint8_t *image(uint32_t at)
 }
 PA_COLD uint32_t imageCrc()
 {
-    uint32_t c = 0u;
+    uint32_t c = Store::crc32(image(0u), kImageTag);
     for (uint8_t i = 0u; Store::Rec *const r = imageRec(i); i++) {
         c = Store::crc32(r->data, r->len, c);
     }
@@ -1935,7 +1946,7 @@ PA_COLD int32_t levelNa(uint8_t r) { return level(r) / 256; }
 
 PA_COLD void zeroTable(uint8_t r, uint16_t k, int32_t na)
 {
-    if (r < 1u || r > 2u || k >= s_d.zlN) {
+    if (r > 2u || k >= s_d.zlN) {
         return;
     }
     const int32_t u = zlUnit(r), v = s_d.zl[r][k] + (na + (na < 0 ? -u / 2 : u / 2)) / u;
