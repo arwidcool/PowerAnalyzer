@@ -34,7 +34,7 @@ bool Relay::k1Closed() { return false; }
 void ScpiBoard::powerDown() {}
 bool Settings::done() { return false; }
 bool Store::busy() { return false; }
-bool Store::load(Rec &, DoneFn) { return false; }
+bool Store::load(Rec &, DoneFn, uint32_t) { return false; }
 bool Store::save(Rec &, DoneFn) { return false; }
 bool DisplayLink::request(uint8_t, uint8_t, const char *) { return true; }
 bool DisplayLink::idle() { return true; }

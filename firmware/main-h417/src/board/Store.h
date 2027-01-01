@@ -28,7 +28,7 @@ struct Rec {
 
 typedef void (*DoneFn)(Rec &r);
 
-bool load(Rec &r, DoneFn done);   /* false = busy */
+bool load(Rec &r, DoneFn done, uint32_t under = 0xFFFFFFFFu);   /* false = busy. Only a copy with a number under this one */
 bool save(Rec &r, DoneFn done);
 bool busy();
 void task();

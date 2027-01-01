@@ -96,6 +96,7 @@ struct Got {
 
 int32_t      s_cx[kMost], s_cr[kMost];
 CalMath::Corr s_c;          /* the last correction of the voltage */
+int32_t      s_c0;          /* ... and what 0.1 V gets on top of it */
 int32_t      s_g[3];        /* of each range */
 int32_t      s_tieX[2], s_tieUv[2];
 uint8_t      s_ties, s_limGot;
@@ -329,7 +330,8 @@ PA_COLD const char *odd(int32_t m, int32_t milli, int32_t u, int32_t tol)
     return near(m, u, tol) ? nullptr : m < 0 ? "negative" : near(milli, u, tol) || (m < 1000000 && near(m * 1000, u, tol)) ? "a thousand times off" : m <= u / 50 ? "nothing measured" : "too far off";
 }
 
-/* Against the points before it: volts on their straight line, amps in the same proportion */
+/* Against the points before it: volts on their straight line, amps in the same proportion. The first volts have no line yet: on a unit
+ * that was calibrated before they are off by about the same as the point before */
 PA_COLD bool sure(int32_t m, int32_t u)
 {
     const Room &r = rm();
@@ -340,15 +342,17 @@ PA_COLD bool sure(int32_t m, int32_t u)
             b = &r.p[k];
         }
     }
+    const bool known = Cal::tapKnown();
     if (a == nullptr) {
-        return true;
+        return amps() || !known || near(m, u, CFG_CGUIDE_SURE_UV + 2 * s_digit);
     }
     const int32_t x = b->u, e = b->m - x;
     if (amps()) {
         return near(m - u, part(e, u, x), u / 250);
     }
     const int32_t span = x - a->u;
-    return span < (u - x) / 2 || near(m - u, e + part(e - (a->m - a->u), u - x, span), CFG_CGUIDE_SURE_UV + (u - x) / 2000 + 2 * s_digit);
+    const bool    line = span >= (u - x) / 2;
+    return !(line || known) || near(m - u, e + (line ? part(e - (a->m - a->u), u - x, span) : 0), CFG_CGUIDE_SURE_UV + (u - x) / (line ? 2000 : 300) + 2 * s_digit);
 }
 
 PA_COLD void taken()
@@ -783,7 +787,8 @@ PA_COLD const char *CalGuide::apply()
             const Pt     &p = r.p[0];   /* 0.1 V: between the first two points of the table */
             const int32_t x = w == Cal::kSlow ? p.u : p.f;
             const bool    low = w != Cal::kDac && r.st[0] == kTaken;
-            Cal::bend((Cal::Volts)w, s_c, low ? x : 0, low ? p.m - x - CalMath::corrAt(s_c, x) : 0);
+            s_c0                = low ? p.m - x - CalMath::corrAt(s_c, x) : 0;
+            Cal::bend((Cal::Volts)w, s_c, low ? x : 0, s_c0);
         }
         if (s_ties == 2u) {
             Cal::senseTie(s_tieX, s_tieUv);
@@ -932,7 +937,7 @@ PA_COLD bool CalGuide::point(uint8_t n, Point &q)
         if (s_part != Lim) {
             const int32_t c = volts ? CalMath::corrAt(s_c, p.u) : part(p.u, s_g[rng()], 1 << 24);
             q.mUv = volts ? 0 : p.f;
-            q.is  = s_set == Set::Check ? p.u : s_st == St::Idle ? p.u + c : 0;
+            q.is  = s_set == Set::Check ? p.u : s_st == St::Idle ? p.u + c + (volts && k == 0u ? s_c0 : 0) : 0;
             q.was -= s_set == Set::Check ? c : 0;
         }
     }
