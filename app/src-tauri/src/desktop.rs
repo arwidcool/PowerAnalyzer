@@ -31,6 +31,9 @@ pub fn log_path() -> PathBuf {
 /// One timestamped line on stderr and in the log; past 1 MiB the log starts over (the old one kept as .log.old).
 pub fn log_line(msg: &str) {
     eprintln!("{msg}");
+    if cfg!(test) {
+        return; // the log is the user's
+    }
     let p = log_path();
     if std::fs::metadata(&p).map(|m| m.len() > 1 << 20).unwrap_or(false) {
         let _ = std::fs::rename(&p, p.with_extension("log.old"));
@@ -102,13 +105,29 @@ pub fn crash_state_in(dir: &Path, unclean: bool) -> Value {
 
 /// At the start of the window, before the recording marker of this run can exist.
 pub fn note_start() {
-    let dir = config_dir();
-    let unclean = note_start_in(&dir);
-    let state = crash_state_in(&dir, unclean);
+    note_start_at(&config_dir());
+}
+/// Held as long as this run lives. A second start (the icon clicked again) hands over to the first: its notes are not touched.
+static RUNNING: Mutex<Option<std::fs::File>> = Mutex::new(None);
+fn claim(dir: &Path) -> bool {
+    let _ = std::fs::create_dir_all(dir);
+    let Ok(f) = std::fs::OpenOptions::new().create(true).write(true).truncate(false).open(dir.join("running.lock")) else { return true };
+    if matches!(f.try_lock(), Err(std::fs::TryLockError::WouldBlock)) {
+        return false;
+    }
+    *lock(&RUNNING) = Some(f);
+    true
+}
+fn note_start_at(dir: &Path) {
+    if !claim(dir) {
+        return;
+    }
+    let unclean = note_start_in(dir);
+    let state = crash_state_in(dir, unclean);
     if unclean {
         log_line(&format!("PowerAnalyzer: the last run did not close normally ({state})"));
     }
-    let _ = std::fs::remove_file(recording_marker(&dir));
+    let _ = std::fs::remove_file(recording_marker(dir));
     *lock(&CRASHED) = state["recording"].as_str().map(PathBuf::from);
     *lock(&CRASH) = Some(state);
 }
@@ -544,6 +563,20 @@ mod tests {
         assert!(delete_crashed("a.pacap", &d, &c).is_err(), "once");
         std::fs::remove_file(d.join("b.pacap")).unwrap();
         std::fs::remove_dir(&d).unwrap();
+    }
+
+    #[test]
+    fn a_second_start_leaves_the_notes_of_the_running_one() {
+        let d = std::env::temp_dir().join(format!("pa-second-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        note_start_at(&d); // the window the user works in
+        std::fs::write(recording_marker(&d), b"{}").unwrap(); // it records
+        note_start_at(&d); // the icon clicked again: this one hands over to the first and ends
+        assert!(recording_marker(&d).exists(), "the recording is no longer known after a crash");
+        note_clean_exit_in(&d);
+        assert!(!running_marker(&d).exists());
+        *lock(&RUNNING) = None;
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]
