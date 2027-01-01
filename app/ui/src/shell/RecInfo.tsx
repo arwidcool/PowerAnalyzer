@@ -10,14 +10,9 @@ import { infoFor, renameFor } from '@/state/arcui';
 import { showToast } from '@/state/ui';
 import { eng } from './format';
 import { calText, rangeText } from '@/state/rechead';
-import { startedOf } from '@/state/clocktext';
+import { startedOf, when } from '@/state/clocktext';
 import { Pop, anchorOf } from './ArcPop';
 
-const p2 = (n: number) => String(n).padStart(2, '0');
-export function when(iso: string | undefined): string {
-  const d = iso ? new Date(iso) : null;
-  return d && !isNaN(+d) ? `${p2(d.getDate())}/${p2(d.getMonth() + 1)}/${d.getFullYear()} ${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}` : '-';
-}
 export function longSpan(s: number): string {
   if (!isFinite(s) || s < 0) return '-';
   if (s < 1) return `${+(s * 1e3).toPrecision(3)} ms`;
@@ -62,7 +57,7 @@ export function RecInfo() {
       <div class="arc-kv">
         {rows.map(([k, v, cls]) => <><span>{k}</span><b class={cls ?? ''}>{v}</b></>)}
         <span>Note</span>
-        <b><span class="fld" style="width:100%"><input value={c.note} placeholder="Add a note" maxLength={300}
+        <b><span class="fld" style="width:100%"><input aria-label="Note" value={c.note} placeholder="Add a note" maxLength={300}
           onInput={e => { setNote(tab.id, (e.target as HTMLInputElement).value); bump(n => n + 1); }}
           onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} /></span></b>
       </div>

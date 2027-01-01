@@ -24,7 +24,7 @@ export const PopBtn = ({ part, cls }: { part: Part; cls: string }) => {
   return <button class={`${cls} ${out ? 'on' : ''}`} title={out ? 'Put back' : `${t} in own window`} aria-label={out ? 'Put back' : `${t} in own window`} onClick={() => togglePart(part)}><Ico n="popout" /></button>;
 };
 export const OutNote = ({ part }: { part: Part }) => (
-  <div class={`outnote ${part}`}><span>{part === 'plot' ? 'Graph is' : 'Controls are'} in a separate window.</span><button class="btn2" onClick={() => closePart(part)}>Put back</button></div>
+  <div class={`outnote ${part}`}><span>{part === 'plot' ? 'Plot is' : 'Controls are'} in a separate window.</span><button class="btn2" onClick={() => closePart(part)}>Put back</button></div>
 );
 /** A dialog opens in the main window: bring that forward when it was asked for in another. */
 export function useRaise() {

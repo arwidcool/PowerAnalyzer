@@ -15,6 +15,7 @@ import { selCmds } from './SelTool';
 import { allFit, toggleFit } from '@/state/yscale';
 import { refList, refVar } from '@/state/refs';
 import { csvTime, stamp, timeText } from '@/state/clock';
+import { when } from '@/state/clocktext';
 import { addMark, marksOf } from '@/state/marks';
 import { markCells } from '@/state/markmath';
 import { paintMarks } from './MarkLayer';
@@ -89,7 +90,7 @@ export function PlotMenu({ x, y, px, canvas, view: at, tab = 0, cursor }: { x: n
     let x = L;
     const items: [string, string][] = [['--tr2', 'Current'], ['--tr1', 'Voltage'], ['--tr3', 'Power'], ...refList.value.filter(r => r.on && r.tab !== tab).map(r => [refVar(r), tabName(r.tab)] as [string, string])];
     for (const [c, n] of items) { g.fillStyle = css(c); g.fillRect(x, 12, 14, 2); g.fillStyle = css('--text'); g.fillText(n, x + 20, 13); x += 20 + g.measureText(n).width + 18; }
-    if (view) { g.fillStyle = css('--muted'); g.fillText(`${(view.t1 - view.t0).toPrecision(4)} s shown, saved ${new Date().toLocaleString('en-GB')}`, x + 8, 13); }
+    if (view) { g.fillStyle = css('--muted'); g.fillText(`${(view.t1 - view.t0).toPrecision(4)} s shown, saved ${when(Date.now())}`, x + 8, 13); }
     out.toBlob(async b => {
       if (!b) { showToast('Plot image failed.', 4000, { kind: 'error' }); return; }
       try { const n = await saveBytes(new Uint8Array(await b.arrayBuffer()), `${cap ? cap.name : 'plot'}-${stamp()}.png`, { name: 'PNG image', ext: 'png' }); if (n) showToast(`Saved ${n.split(/[\\/]/).pop()}.`, 2500, { kind: 'ok' }); }

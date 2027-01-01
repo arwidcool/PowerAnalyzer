@@ -102,7 +102,7 @@ export function SelCard({ cv, tab, t0, t1 }: { cv: HTMLCanvasElement; tab: numbe
   const isMain = s.id === 'main';
   const forIssue = () => {
     const rows: [string, string][] = [['Length', span(s.t1 - s.t0)], ['Mean current', eng(r.meanI, 'A', 4, r.fine)], ['Peak current', eng(r.maxI, 'A', 4, r.fine)], ['Lowest current', eng(r.minI, 'A', 4, r.fine)],
-      ['Start voltage', eng(ends[0], 'V', 5)], ['End voltage', eng(ends[1], 'V', 5)], ['Average voltage', eng(r.meanV, 'V', 5)], ['Charge', fmtQ(r.charge)], ['Energy', fmtE(r.energy)]];
+      ['Start voltage', eng(ends[0], 'V', 5)], ['End voltage', eng(ends[1], 'V', 5)], ['Mean voltage', eng(r.meanV, 'V', 5)], ['Charge', fmtQ(r.charge)], ['Energy', fmtE(r.energy)]];
     if (st.lost > 0) rows.push(['Missing', spanOf(st.lost)]);
     if (st.skipped > 0) rows.push(['Skipped', spanOf(st.skipped)]);
     void copyForIssue(rows, cv, t0, t1, s.t0, s.t1);
@@ -110,7 +110,7 @@ export function SelCard({ cv, tab, t0, t1 }: { cv: HTMLCanvasElement; tab: numbe
   return (
     <div class="seltool" role="toolbar" aria-label="Selection" style={`left:${Math.round(left)}px;top:${Math.round(Math.max(4, top))}px;width:${W}px`}
       onPointerDown={e => e.stopPropagation()} onWheel={e => e.stopPropagation()} onDblClick={e => e.stopPropagation()}>
-      <div class="vals">{item('Length', span(s.t1 - s.t0), noneTip(st))}{item('Mean', eng(r.meanI, 'A', 4, r.fine))}{item('Start voltage', eng(ends[0], 'V', 5), END_TIP)}{item('End voltage', eng(ends[1], 'V', 5), END_TIP)}{item('Average voltage', eng(r.meanV, 'V', 5))}{item('Peak', eng(r.maxI, 'A', 4, r.fine))}{item('Charge', fmtQ(r.charge))}
+      <div class="vals">{item('Length', span(s.t1 - s.t0), noneTip(st))}{item('Mean', eng(r.meanI, 'A', 4, r.fine))}{item('Start voltage', eng(ends[0], 'V', 5), END_TIP)}{item('End voltage', eng(ends[1], 'V', 5), END_TIP)}{item('Mean voltage', eng(r.meanV, 'V', 5))}{item('Peak', eng(r.maxI, 'A', 4, r.fine))}{item('Charge', fmtQ(r.charge))}
         {st.lost > 0 && <div class="lost" title={KIND_WHY[LOST]}><small>Missing</small><b>{spanOf(st.lost)}</b></div>}
         {!st.lost && st.skipped > 0 && <div class="skip" title={KIND_WHY[SKIPPED]}><small>Skipped</small><b>{spanOf(st.skipped)}</b></div>}
         <button class="x" title={isMain ? 'Delete' : 'Close'} aria-label={isMain ? 'Delete' : 'Close'} onClick={() => { if (isMain) removeSel('main'); else toolSel.value = null; }}>×</button></div>

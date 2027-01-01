@@ -7,7 +7,7 @@ import { showToast } from './ui';
 export type Part = 'plot' | 'bar' | 'lib' | 'side' | 'dock' | 'mon' | 'guide';
 export const PARTS: Part[] = ['plot', 'bar', 'lib', 'side', 'dock', 'mon', 'guide'];
 export const outs = signal<Record<Part, Window | null>>({ plot: null, bar: null, lib: null, side: null, dock: null, mon: null, guide: null });
-export const PART_NAME: Record<Part, string> = { plot: 'Graph', bar: 'Controls', lib: 'Instrument', side: 'Readings', dock: 'Bottom panel', mon: 'Monitor', guide: 'Guide' };
+export const PART_NAME: Record<Part, string> = { plot: 'Plot', bar: 'Controls', lib: 'Instrument', side: 'Readings', dock: 'Bottom panel', mon: 'Monitor', guide: 'Guide' };
 const SIZES: Record<Exclude<Part, 'plot' | 'bar'>, [number, number]> = { lib: [320, 760], side: [360, 760], dock: [1000, 340], mon: [360, 420], guide: [900, 860] };
 /** The document used last: messages and menus show there. */
 export const activeDoc = signal<Document>(document);

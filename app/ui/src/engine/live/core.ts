@@ -34,7 +34,8 @@ const FRAME_S = 0.006;
 /** Rows gathered for one message. */
 const POST_MS = 4;
 /** Stream data is taken in for this long at a time, then waiting requests get their turn: on a busy PC they came after
- *  seconds of data. While a zoom is read the data waits, at most GIVE_MS. */
+ *  seconds of data. While a zoom is read the data waits, at most GIVE_MS and BACKLOG: a long read
+ *  left it ever further behind, and a recording with it. */
 const TURN_MS = 12, GIVE_MS = 120;
 /** With this much waiting (bytes, 0.1 s) a turn is longer: every pause between turns may cost the processor on a busy PC. */
 const BACKLOG = 300_000, LONG_MS = 40;
@@ -174,9 +175,9 @@ export class LiveCore {
   /** One turn of the data that waits. */
   private pump() {
     const t = performance.now();
-    if (this.reading && t - this.fed < GIVE_MS) { this.wake(8); return; }
-    if (this.viewDue) this.openView();
     let i = 0, wait = 0; for (const x of this.queue) if (x instanceof Uint8Array) wait += x.length;
+    if (this.reading && wait <= BACKLOG && t - this.fed < GIVE_MS) { this.wake(8); return; }
+    if (this.viewDue) this.openView();
     const turn = wait > BACKLOG && !this.reading ? LONG_MS : TURN_MS;
     while (i < this.queue.length) { this.next(this.queue[i++]); if (performance.now() - t >= turn) break; }
     this.queue.splice(0, i);

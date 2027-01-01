@@ -2,6 +2,7 @@
 // menu bar, toolbar, left pane, live plot with the dock under it, right pane, status bar. Same markup and classes as
 // the mockup (styles/app.css is its stylesheet). Values come from the engine and from the unit over SCPI; a value the
 // unit cannot report yet shows its default greyed and cannot be edited.
+import { named } from './named';
 import { Avg } from '@/engine/types';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { useSignal, computed, effect, untracked } from '@preact/signals';
@@ -192,7 +193,7 @@ function Fld({ value, unit: u, cmd, scale = 1, hint, digits = 3, min = 0, max = 
   };
   return (
     <span class="fld" title={dis ?? (!cmd ? NO_FW : link.value ? locked.value : undefined)}>
-      <input value={txt} placeholder={hint} disabled={off}
+      <input ref={named} value={txt} placeholder={hint} disabled={off}
         onFocus={() => setEdit(true)} onBlur={() => setEdit(false)}
         onInput={e => setTxt((e.target as HTMLInputElement).value)}
         onWheel={e => { if (off) return; e.preventDefault(); stepBy(e.deltaY < 0 ? 1 : -1, e.shiftKey); }}
@@ -282,7 +283,7 @@ function RecGroup() {
       <span class="part" style="cursor:pointer" onClick={() => { if (!on) { recMode.value = recMode.value === 'timed' ? 'manual' : 'timed'; localStorage.setItem('pa.recMode', recMode.value); } }}>
         <span class="dd">{recMode.value === 'timed' ? 'Timed' : 'Until stopped'}</span>
         {recMode.value === 'timed' && (
-          <input class="recl" value={txt} disabled={on} title={on ? 'Recording.' : 'Recording time'} onClick={e => e.stopPropagation()}
+          <input class="recl" aria-label="Recording time" value={txt} disabled={on} title={on ? 'Recording.' : 'Recording time'} onClick={e => e.stopPropagation()}
             onInput={e => setTxt((e.target as HTMLInputElement).value)}
             onKeyDown={e => {
               if (e.key !== 'Enter') return;
@@ -309,7 +310,7 @@ interface SecCtx { stats: ReturnType<typeof windowCols>['stats'] | null; winLabe
 function InstSection({ card = false }: { card?: boolean }) {
   const u = unit.value, l = link.value, nd = !l;
   const where = l ? (l.kind === 'demo' ? 'Demo, no unit' : l.kind === 'device' || linkName(l.where) === 'USB' ? `${linkName(l.where)} · ${l.where}` : `Ethernet · ${u.address || l.where}`) : '';
-  if (card) return <div class="kcard"><h4 class="nm">{nd ? 'No instrument' : `${u.model || 'PowerAnalyzer'} ${u.serial ?? ''}`}<span class={nd ? '' : 'okt'}>{nd ? 'Not connected' : 'Connected'}</span></h4><div class="kv"><span>Link</span><b>{nd ? linkError.value ?? 'Connecting' : where}</b><span>Firmware</span><b>{u.firmware || '-'}</b></div></div>;
+  if (card) return <div class="kcard"><h4 class="nm">{nd ? 'No instrument' : `${u.model || 'PowerAnalyzer'} ${u.serial ?? ''}`}<span class={nd ? '' : 'okt'}>{nd ? 'Not connected' : 'Connected'}</span></h4><div class="kv"><span>Link</span><b>{nd ? linkError.value ?? 'Connecting' : where}</b><span>Firmware</span><b>{nd ? '-' : u.firmware || '-'}</b></div></div>;
   return (
     <div class="sec"><h3>Instrument<span class="r"><span class="pill sm"><i class={nd ? 'off' : ''}></i>{nd ? 'Not connected' : 'Connected'}</span></span></h3>
       {nd
@@ -469,7 +470,7 @@ export function ProtPanel({ sec = false, rows = false }: { sec?: boolean; /** On
     <div class="frow" title="0: not set."><span>Over-voltage trip</span><Fld value={u.ovp === null ? null : tripShown('V', u.ovp)} unit="V" cmd="VOLT:PROT" digits={3} send={v => tripSend('V', v)} /></div>
     <div class="frow" title="0: not set."><span>Over-current trip</span><Fld value={trip === null ? null : tripShown('I', trip)} unit="mA" scale={1e3} digits={1} cmd="CURR:PROT" dis={noSet('PROT')} hint="-" send={v => tripSend('I', v)} /></div>
     <div class="frow"><span>Trip delay</span><Fld value={extNum('CURR:PROT:DEL')} unit="ms" scale={1e3} digits={digitsOf((extNum('CURR:PROT:DEL') ?? 0) * 1e3, 0)} cmd="CURR:PROT:DEL" dis={noSet('PROT')} hint="-" /></div>
-    <div class="frow" title={noSet('PROT')}><span>Short guard</span><button class={`tog ${ext.value['OUTP:PROT:SHOR'] === '1' ? 'on' : ''}`} aria-label="Short guard" disabled={!!noSet('PROT')}
+    <div class="frow" title={noSet('PROT')}><span>Short guard</span><button class={`tog ${ext.value['OUTP:PROT:SHOR'] === '1' ? 'on' : ''}`} role="switch" aria-checked={ext.value['OUTP:PROT:SHOR'] === '1'} aria-label="Short guard" disabled={!!noSet('PROT')}
       onClick={() => void send(`OUTP:PROT:SHOR ${ext.value['OUTP:PROT:SHOR'] === '1' ? 'OFF' : 'ON'}`)}></button></div>
     <div class="frow"><span>LDO power limit</span><Fld value={extNum('POW:LIM')} unit="W" digits={1} cmd="POW:LIM" dis={noSet('PROT')} hint="-" /></div>
   </>;
@@ -506,7 +507,7 @@ function StatusBar() {
       <span title={lossTip()}>Lost <b style={c.lost ? 'color:var(--danger)' : ''}>{c.lost}</b></span>
       <span title="Samples the unit skipped while setting the output voltage">Skipped <b style={c.drop ? 'color:var(--warn)' : ''}>{c.drop}</b></span>
       {gapsOn.value && <span class="opt" title="Range changes, zero and supply checks. Nothing lost.">Not measured <b>{c.blank}</b></span>}
-      <span title="Current range now">Range <b class="fx" style="min-width:28px">{RANGES[r.range] ?? '-'}</b></span>
+      <span title="Current range now">Range <b class="fx" style="min-width:28px">{l ? RANGES[r.range] ?? '-' : '-'}</b></span>
       <ZeroMark />
       {settling.value && <span title="5 s after a voltage step">Voltage <b style="color:var(--warn)">Settling</b></span>}
       {l && uncorrected.value && <span title="No calibration applied">Readings <b style="color:var(--danger)">Uncorrected</b></span>}
