@@ -1,15 +1,15 @@
 """scope_meas.py out.png [timebase_s] [expected_V] [ac] [x1|x10] - Rigol DHO804 CH1 capture that scales ITSELF to the signal.
 
 Every capture: find the trace on a wide view, then fit V/div and offset around the measured signal, read the
-offset back (the scope clamps it per V/div), widen until it fits, re-check, screenshot. Never set CH1 scale or
-offset by hand: the hook tools/scope_guard.py refuses it. Light glue, SCPI on 192.168.0.130:5555.
+offset back (the scope clamps it per V/div), widen until it fits, re-check, screenshot. Set SCOPE_IP to
+the address of the scope. SCPI on port 5555.
 """
-import math, socket, sys, time
+import math, os, socket, sys, time
 
 SEQ = [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10]
 BAD = 9e37
 
-s = socket.create_connection(("192.168.0.130", 5555), timeout=5)
+s = socket.create_connection((os.environ.get("SCOPE_IP", "192.168.1.50"), 5555), timeout=5)
 
 
 def w(c):
