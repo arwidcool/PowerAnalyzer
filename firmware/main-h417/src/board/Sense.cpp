@@ -228,6 +228,9 @@ PA_COLD static int32_t roomFor(int32_t next, uint32_t goal)
     uint32_t      outMv;
     if (s_remote && next > trim) {
         const int32_t top = (int32_t)Ovp::limitMv() - (int32_t)CFG_SENSE_OVP_GUARD_MV;
+        const int32_t dac = 65535 - (int32_t)Setpoints::vsetUserCode();
+        next = next > dac ? (dac > trim ? dac : trim) : next;   /* past its top OUT+ stays under what was asked for: taken for a sag, and never
+                                                                 * brought down again when the load let go, 0.56 V over at 15 V */
         if ((int32_t)goal + next * kCodeUv / 1000 > top || (Ovp::outMv(outMv, 50u) && (int32_t)outMv > top)) {
             return trim;
         }
