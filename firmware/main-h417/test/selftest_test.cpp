@@ -129,6 +129,22 @@ int main()
             if (!right || why) { bad++; printf("FAIL start: switch %s, %s, device at %.2f V, buffer %s: %s, %u faults\n", dead ? "dead" : "good", leads ? "leads" : "no leads", posts, buf ? "dead" : "good", started ? "on" : "refused", g_faults); }
             else if (posts == .2 || (!leads && dead)) printf("ok   start: switch %s, %s, device at %.2f V, pump from %.1f V, buffer %s: %s after %u ms\n", dead ? "dead" : "good", leads ? "leads" : "no leads", posts, pump, buf ? "dead" : "good", started ? "on" : "refused", (unsigned)(g_ms - t0));
         }
+    /* a start that takes 3 s (a small limit charges the capacitor), then the set voltage falls just as the next test comes: the pump's
+     * capacitor is high for a moment, that is no dead buffer. A dead one is still found. */
+    for (const bool dead : {false, true}) for (uint32_t open : {100u, 1500u, 3000u, 4500u}) for (uint32_t fall = 9000; fall < 10400; fall += 50) {
+        Case c = {"slow start", 15, false, 0, d0, never, 0, false, false};
+        g_c = &c; g_start = false; g_swDead = false; g_pump = 0; g_cos = false; g_k1 = false; g_faults = 0; g_scan = false;
+        SelfTest::safe(); s_passed = false; g_ms += 1000; g_tap[0] = g_tap[1] = 0;
+        const char *why = SelfTest::requestEnable();
+        const uint32_t t0 = g_ms;
+        while (g_ms - t0 < open) { tick(); SelfTest::task(); }
+        g_k1 = true;
+        const uint32_t t1 = g_ms;
+        while (g_ms - t1 < fall) { tick(); SelfTest::task(); }
+        c.out = 1; if (dead) c.deadAt = g_ms;
+        while (g_ms - t1 < 40000 && g_cos) { tick(); SelfTest::task(); }
+        if (why || g_cos == dead) { bad++; printf("FAIL slow start: relay open %u ms, %s %u ms later: %s\n", open, dead ? "buffer dead" : "15 to 1 V", fall, why ? why : g_cos ? "stays on" : "OUTPUT OFF"); }
+    }
     puts(bad ? "SELFTEST FAIL" : "SELFTEST PASS");
     return bad != 0;
 }
