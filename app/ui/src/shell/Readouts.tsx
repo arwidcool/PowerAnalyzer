@@ -71,9 +71,9 @@ export function DigitFld({ value, unit: u, cmd, scale = 1, digits, cur0, max }: 
     const c = Math.min(max, Math.max(0, nv));
     setPending(c);
     clearTimeout(tmr.current);
-    tmr.current = window.setTimeout(async () => {
+    const mine = tmr.current = window.setTimeout(async () => {
       await send(`${cmd} ${+c.toPrecision(7)}`);
-      setPending(null);
+      if (tmr.current === mine) setPending(null); // a later step waits: it counts on from there
     }, 250);
   };
   const step = (k: number, dir: number) => {
