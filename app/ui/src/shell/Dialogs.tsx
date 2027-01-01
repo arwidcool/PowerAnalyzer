@@ -88,6 +88,7 @@ function About() {
   };
   return (
     <Dialog title="PowerAnalyzer" width={600} foot={<><span class="fl">Source, measure, stream.</span>
+      {__PA_DEVICE__ && <button class="btn2" onClick={() => window.open('./LICENSES.TXT', '_blank', 'noopener')}>Licences</button>}
       <button class="btn2" onClick={copy}>Copy</button><button class="btn2 pri" data-primary onClick={closeDialog}>Close</button></>}>
       <div class="dlg-b"><div class="kv about-kv">
         {row('App', info?.version ?? __PA_VERSION__)}{row('Build', __PA_DEVICE__ ? 'Web app on the unit' : isDesktop() ? 'Desktop' : 'Web')}
