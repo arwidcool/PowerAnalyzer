@@ -945,7 +945,12 @@
 #define CFG_ADS_DR_STREAM              7u   /* DR 111 = 860 SPS: about 0.3 step rms of its own noise [V DS], so a mean resolves far under one step */
 #define CFG_ADS_STREAM_CFG(ch) ((uint16_t)(((CFG_ADS_MUX_SE + (ch)) << 12) | ((uint16_t)CFG_ADS_PGA_AIN0 << 9) | (CFG_ADS_DR_STREAM << 5)))   /* AIN0, AIN1: same range */
 #define CFG_ADS_OUT_UV_STEP          500   /* one code at OUT+ or SENSE+: 62.5 uV x 8 */
-#define CFG_ADS_STOP_MS               10u   /* after the stop write: the running conversion ends (7.8 ms + margin) [I] */
+#define CFG_ADS_STOP_MS               10u   /* after the stop write, before a single reading of the same channel: its tap comes back from the 1 % */
+#define CFG_ADS_STOP_SHORT_MS          3u   /* the same for a channel the stream was not on: one conversion is 1.3 ms at most (DS: 860 SPS, 10 %) */
+#define CFG_ADS_READ_US              400u   /* asking for a conversion and taking it over the bus takes less */
+#define CFG_TAP_CONV_US             1163u   /* one conversion at 860 SPS */
+#define CFG_TAP_MIN_N                  4    /* board/TapEnd: readings at least */
+#define CFG_TAP_TOL_PCT               15    /* ... its 100 nF and the 1 % of the resistors are this much off at most [I] */
 #define CFG_ADS_STREAM_TIMEOUT_MS     50u   /* no RDY_AD edge this long: stream lost */
 #define CFG_SENSE_MAX_DROP_V           1u   /* most the loop adds to VSET, V at OUT+ [I]; more = leads off */
 #define CFG_SENSE_MAX_DROP_MV   (CFG_SENSE_MAX_DROP_V * 1000u)
@@ -959,6 +964,15 @@
 #define CFG_LEAD_MIN_UV             3000   /* ... and this drop up: the two taps differ by up to 0.7 mV [V] 26.1550 */
 #define CFG_LEAD_MAX_R          10737418   /* 10 ohm */
 #define CFG_LEAD_STILL_DIV            12   /* the current stands still: in 10 ms the drop changed by this share of what is to be made up at most */
+#define CFG_SENSE_STEP_MS              2    /* from OUT+ standing still to the first reading that counts for the end of the tap */
+#define CFG_SENSE_SURE_UV            300    /* the end is known this well: a mean like any other */
+#define CFG_SENSE_TAIL_MS             20u   /* OUT+ came back from a dip: 5 times the tap's 4.1 ms */
+#define CFG_SENSE_RAISE_MS            10u   /* ... our own raise is there in this time: no dip */
+#define CFG_SENSE_STILL_UV          1500    /* OUT+ may move this far behind the readings, ms means */
+#define CFG_SENSE_QUIET_UV           250    /* ... less than this is its noise */
+#define CFG_SENSE_FALL_DIV            64    /* ... and the current fall by this share */
+#define CFG_SENSE_FILL_N              32    /* ... it falls so many times as far again: 0.8 ohm and 50 mF take 40 ms, the readings 5 */
+#define CFG_SENSE_NOISE_DIV         8192    /* ... less than this is its noise */
 #define CFG_SENSE_QUICK_N             16   /* wires not known yet: readings behind the first correction, 19 ms */
 #define CFG_SENSE_QUICK_ON_MS          5   /* ... just switched on: SENSE+ stood there all the time, only the ADS1115 changes its input */
 #define CFG_SENSE_QUICK_LOAD_MS       25   /* ... after a load step: the tap settles, 4.1 ms */

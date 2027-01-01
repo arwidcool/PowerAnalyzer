@@ -63,6 +63,10 @@ volatile bool     s_opDone;
 volatile bool     s_opOk;
 uint8_t           s_opRx[2];
 volatile bool     s_rdy;
+volatile uint32_t s_rdyUs;          /* the last RDY_AD edge */
+uint32_t          s_readUs;         /* ... of the conversion being read */
+uint32_t          s_askUs;          /* and when it was asked for */
+TapEnd            s_tail;
 volatile uint32_t s_rdyEdges;
 uint32_t          s_rdyMiss;
 
@@ -192,6 +196,7 @@ PA_COLD void afterRare(bool ok)
         }
         s_tStream  = millis();
         s_streamT0 = s_tStream;
+        s_tail.reset(micros());
         s_st       = St::Stream;
         return;
     case St::StopW:
@@ -219,6 +224,9 @@ void after(bool ok)
                 }
             }
             s_streamN++;
+            if (s_rdyUs - s_askUs > CFG_ADS_READ_US) {   /* else a conversion ended while this one was read: which of the two it is nobody knows */
+                s_tail.add(s_code[s_sCh], s_readUs);
+            }
         }
         s_st = St::Stream;
         return;
@@ -270,7 +278,8 @@ PA_COLD void issueRare()
         }
         return;
     case St::StopWait:
-        if (msSince(s_tStream) >= CFG_ADS_STOP_MS) {
+        /* the stream loaded its tap: that one needs the long wait before a single reading. Any other channel only the end of the conversion */
+        if (msSince(s_tStream) >= ((s_pending >> s_sCh & 1u) != 0u ? CFG_ADS_STOP_MS : CFG_ADS_STOP_SHORT_MS)) {
             s_st = s_pending ? St::Next : St::Idle;
         }
         return;
@@ -295,6 +304,8 @@ void issue()
         } else if (s_rdy) {
             if (startRead(CFG_ADS_REG_CONV)) {
                 s_rdy      = false;
+                s_readUs   = s_rdyUs;
+                s_askUs    = micros();
                 s_tStream  = millis();
                 s_inFlight = true;
                 s_st       = St::SRead;
@@ -376,7 +387,8 @@ extern "C" void EXTI15_8_IRQHandler(void)
     }
     if (EXTI->INTFR & kRdyLine) {
         EXTI->INTFR = kRdyLine;
-        s_rdy = true;
+        s_rdyUs = micros();
+        s_rdy   = true;
         s_rdyEdges++;
     }
     /* EXTI15_8 is one interrupt for lines 8-15, and an interrupt line belongs to one core (RM 4.7, PFIC_IALLOCR):
@@ -507,6 +519,7 @@ PA_COLD int32_t  meanOutUv(Mean m)
     const int32_t  n = a.n == 0u ? 1 : (int32_t)a.n;
     return a.sum / n * CFG_ADS_OUT_UV_STEP + a.sum % n * CFG_ADS_OUT_UV_STEP / n;
 }
+TapEnd  &tail() { return s_tail; }
 uint8_t  streamCh() { return s_sCh; }
 uint32_t streamMs() { return s_st == St::Stream || s_st == St::SRead ? msSince(s_streamT0) : 0u; }
 

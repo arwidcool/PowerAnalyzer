@@ -343,6 +343,7 @@ PA_COLD void tableNew()
 PA_COLD int32_t fixAt(uint32_t uv) { return (int32_t)fixVolts(uv) - (int32_t)uv; }
 
 PA_COLD bool    outMoved() { return Sense::remote() ? s_trim.moved || s_trim.n == 0u : s_trim.hi - s_trim.lo > CFG_SENSE_SAG_MV * 1000; }
+PA_COLD int32_t outSpan() { return s_trim.n == 0u ? INT32_MAX : s_trim.hi - s_trim.lo; }
 PA_COLD int32_t dropUv() { return s_trim.drop; }
 PA_COLD bool    dropFits() { return s_trim.fits; }
 PA_COLD void    dropMoved(int32_t uv) { s_trim.moveDrop(uv); }

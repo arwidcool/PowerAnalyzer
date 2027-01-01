@@ -12,6 +12,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "board/TapEnd.h"
 #include "system/Console.h"
 #include "system/Ladder.h"
 
@@ -42,6 +43,8 @@ enum class Mean : uint8_t { Loop, Cal };
 void     meanReset(Mean m);
 uint32_t meanN(Mean m);
 int32_t  meanOutUv(Mean m);   /* at OUT+ or SENSE+ (8 x the pin), uncalibrated; only with meanN > 0 */
+/** The last readings of the stream, each with its time. Empty after a stream start: board/Sense empties it after a move. */
+TapEnd  &tail();
 uint8_t  streamCh();
 uint32_t streamMs();          /* since the stream (re)started: its input current moves the tap 1 % over CFG_ADS_SETTLE_MS [V] */
 /** Guided calibration takes the stream for ch until captureEnd(). */

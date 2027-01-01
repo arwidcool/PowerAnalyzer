@@ -20,7 +20,10 @@ static const double kTrue = (double)CFG_VREF_UV * 1e6 / CFG_CV_GAIN_PPM / 65536.
 static uint32_t rng = 1u; static double rnd() { rng = rng * 1664525u + 1013904223u; return (rng >> 8) / 16777216.0; }
 // ---- ads
 static int aSt; static double aT, aNext, aStreamT0; static uint8_t aCh, aWant; static bool aOn, aPend; static uint8_t aMask; static Ads1115::ScanFn aFn; static int64_t mSum; static uint32_t mN; static int aConv; 
+static TapEnd aTail;
 namespace Ads1115 {
+TapEnd &tail() { return aTail; }
+bool streaming() { return aOn && aSt == 2; }
 bool up() { return true; }
 bool scan(uint8_t m, ScanFn f, void *) { if (aPend) return false; aPend = true; aMask = m; aFn = f; return true; }
 bool streamStart(uint8_t ch) { aOn = true; aWant = ch; return true; }
@@ -38,10 +41,10 @@ static void ads()
 {
     switch (aSt) {
     case 0: if (aPend) { aSt = 3; aT = T + 0.5; aConv = 0; } else if (aOn) { if (aCh != aWant) { aCh = aWant; Ads1115::meanReset(Ads1115::Mean::Loop); } aSt = 1; aT = T + 0.4; } break;
-    case 1: if (T >= aT) { aSt = 2; aStreamT0 = T; aNext = T + 1.163; } break;
+    case 1: if (T >= aT) { aSt = 2; aStreamT0 = T; aNext = T + 1.163; aTail.reset(micros()); } break;
     case 2:
         if (!aOn || aPend || aCh != aWant) { aSt = 4; aT = T + CFG_ADS_STOP_MS; break; }
-        if (T >= aNext) { aNext += 1.163; const double c = tap[aCh] / CFG_ADS_OUT_UV_STEP + (rnd() + rnd() + rnd() - 1.5) * 0.6; mSum += (int64_t)floor(c + 0.5); mN++; }
+        if (T >= aNext) { aNext += 1.163; const double c = tap[aCh] / CFG_ADS_OUT_UV_STEP + (rnd() + rnd() + rnd() - 1.5) * 0.6; mSum += (int64_t)floor(c + 0.5); mN++; aTail.add((int16_t)floor(c + 0.5), micros()); }
         break;
     case 4: if (T >= aT) aSt = 0; break;
     case 3: if (T >= aT) { int n = 0; for (int k = 0; k < 4; k++) n += aMask >> k & 1; if (++aConv > n) { aPend = false; aSt = 0; aFn(true, nullptr); } else aT = T + 1.6; } break;
@@ -70,6 +73,7 @@ int32_t Cal::tapUv(uint8_t, int32_t uv) { return (int32_t)(uv / (1.0 - C.leak));
 static VoltTrim vt;
 namespace ScpiBoard {
 int32_t dropUv() { return vt.drop; } bool dropFits() { return vt.fits; } void dropMoved(int32_t uv) { vt.moveDrop(uv); } int32_t fixAt(uint32_t) { return 0; } int32_t fixMiss() { return 0; }
+int32_t outSpan() { return vt.n == 0u ? INT32_MAX : vt.hi - vt.lo; }
 bool outMoved() { return Sense::remote() ? vt.moved || vt.n == 0u : vt.hi - vt.lo > CFG_SENSE_SAG_MV * 1000; }
 }
 static int falls;

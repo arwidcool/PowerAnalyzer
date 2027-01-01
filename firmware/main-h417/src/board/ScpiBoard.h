@@ -13,6 +13,7 @@ void task();
 void powerDown();                  /* the panel wants to switch off: output off, save, PanelLink::goingDown() */
 void    tableNew();                /* 'cal lt' changed: what was learned on the old table goes */
 bool    outMoved();                /* OUT+ moved behind the slow mean that is complete now */
+int32_t outSpan();                 /* how far OUT+ moved since Sense::slowUv() said have, uV */
 int32_t dropUv();                  /* remote sense: OUT+ over SENSE+, less Sense::leadUv() */
 bool    dropFits();                /* dropUv() is of the last slow mean */
 void    dropMoved(int32_t uv);     /* this much of it is in leadUv() now */
