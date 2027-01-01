@@ -386,6 +386,8 @@ let drawing = false;
 /** Open the link for this build (or `target`: 'demo' or a host name) and start the live view. A link already open
  *  is closed first. The same unit goes on after its history with a gap, another one starts a new one. */
 let gen = 0;
+/** Another number with every other unit, the same over a new link to the same one. */
+export let unitNo = 0;
 export async function start(target?: string, again = false, wait?: number): Promise<boolean> {
   const g = ++gen;
   if (!again) linkLost.value = null;
@@ -398,7 +400,7 @@ export async function start(target?: string, again = false, wait?: number): Prom
     linkId = l.id;
     if (!l.kept) { // another unit: its times do not line up
       if (rec.peek()) void stopRecording();
-      first = -Infinity; base = NaN; viewT = 0; bestNow = bestLast = -Infinity; liveClock.reset(); trigAgain();
+      first = -Infinity; base = NaN; viewT = 0; bestNow = bestLast = -Infinity; liveClock.reset(); trigAgain(); unitNo++;
       liveOwn.length = 0; liveRelays.length = 0; ring.count = 0; ring.head = 0; since.clear(Date.now()); roll.forget(); for (const L of levels) L.reset(); for (const p of means) p.reset(); rawFrom = 0; rawKept = null;
       tot.fill(0); cnt.fill(0); prevRange = -1; events.value = []; lossLine = null; lossLog = new LossLog(); (globalThis as { __paLoss?: unknown }).__paLoss = lossLog.all; /* read by the page tests */ clearCounts();
     }
