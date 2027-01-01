@@ -3,6 +3,14 @@ import { newer } from '../update/state.ts';
 /** `tag`: a control that is new, or one that moved. Its line says where it is. */
 export interface News { version: string; items: { title: string; line: string; desktop?: string; tag?: 'New' | 'Moved' }[] }
 export const NEWS: News[] = [
+  { version: '0.2.1', items: [
+    { title: 'Device limits', line: 'A trigger pulse or a waiting sequence no longer passes them.' },
+    { title: 'Protections', line: 'The short guard and the power limit see currents over 4.3 A.' },
+    { title: 'Over-current trip', line: 'The unit\'s own capacitor no longer trips it.' },
+    { title: 'Remote sense', line: 'No overshoot with pulsed loads.' },
+    { title: 'Front panel update', line: 'Firmware that crashes is not kept.' },
+    { title: 'Recordings', line: 'Lost samples are counted right. Many marks no longer stop the saving.' },
+  ] },
   { version: '0.2.0', items: [
     { title: 'First stable release', line: 'For the web app, the main board and the front panel.' },
   ] },

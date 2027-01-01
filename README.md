@@ -105,7 +105,7 @@ If the power fails during a firmware update, the next start finishes it or goes 
 | **App inside**, on the SD card | **Nothing to install**, it opens in your browser | **Updates itself** and both boards, from GitHub or files |
 
 <!-- version -->
-**Version 0.2.0**, with main board 0.2.0 and front panel 0.3.0. **First stable release**: For the web app, the main board and the front panel. [All changes](#whats-new)
+**Version 0.2.1**, with main board 0.2.2 and front panel 0.3.2. **Device limits**: A trigger pulse or a waiting sequence no longer passes them. **Protections**: The short guard and the power limit see currents over 4.3 A. **Over-current trip**: The unit's own capacitor no longer trips it. **Remote sense**: No overshoot with pulsed loads. **Front panel update**: Firmware that crashes is not kept. **Recordings**: Lost samples are counted right. Many marks no longer stop the saving. [All changes](#whats-new)
 <!-- /version -->
 
 ## Accuracy
@@ -633,16 +633,18 @@ You need the unit, a mains cable or a USB-C PD charger with 20 or 21 V at 3 A, a
 ## What's new
 
 <!-- news -->
+**0.2.1.** **Device limits**: A trigger pulse or a waiting sequence no longer passes them. **Protections**: The short guard and the power limit see currents over 4.3 A. **Over-current trip**: The unit's own capacitor no longer trips it. **Remote sense**: No overshoot with pulsed loads. **Front panel update**: Firmware that crashes is not kept. **Recordings**: Lost samples are counted right. Many marks no longer stop the saving.
+
 **0.2.0.** **First stable release**: For the web app, the main board and the front panel.
 
 **0.1.83.** **Front panel update**: New firmware is checked. If it does not start, the old one comes back. **No front panel**: The main board updates without one.
 
 **0.1.82.** **Small currents**: LOW shows 5 nA steps, on the unit too. **Logic port**: The Logic tab shows the port as it looks on the unit.
 
-**0.1.81.** **Range changes**: Much smaller current peaks, and every reading is drawn.
-
 <details>
 <summary>Earlier versions</summary>
+
+**0.1.81.** **Range changes**: Much smaller current peaks, and every reading is drawn.
 
 **0.1.80.** **Voltage steps**: Smaller current peaks in 10 mV steps up, most at 14.8 V.
 
