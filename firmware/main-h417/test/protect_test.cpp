@@ -127,7 +127,6 @@ int main()
       p.reset(); for (uint32_t k = 0; k < 5000; k++) p.sample(100, 1300, 1000, 1300, 3000); CHECK(p.capMa < 1300);
       for (uint32_t k = 0; k < 3000; k++) p.sample(100, 0, 1000, 3000, 3000); CHECK(p.capMa == PowerLimit::kNone);
       p.reset(); for (uint32_t k = 0; k < 9000; k++) CHECK(p.sample(100, 900, 1000, 900, CFG_LDO_P_MAX_MW) == PowerLimit::kNone); }
-    printf(fails ? "FAILED %d\n" : "ALL PASS\n", fails);
     // limit events: every reading counts, chatter within CFG_LIMIT_GAP_US is one event
     {
         LimitCount c;
@@ -140,5 +139,6 @@ int main()
         for (int i = 0; i < 5; i++) for (int k = 0; k < 1000000; k++) c.sample(true, 1000);
         CHECK(c.n() == 2 && c.us() == 300ull + 100000000ull + 5000000000ull);  // past 32 bits
     }
+    printf(fails ? "FAILED %d\n" : "ALL PASS\n", fails);
     return fails != 0;
 }

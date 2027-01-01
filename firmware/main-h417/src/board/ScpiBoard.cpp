@@ -532,7 +532,7 @@ PA_COLD uint8_t rangeNow()
     }
     return (uint8_t)(OutCurrent::range() + 1u);
 }
-PA_COLD const char *curCal() { return s_reboot ? "restarting" : CurCal::start(); }
+PA_COLD const char *curCal() { return s_reboot ? "restarting" : PanelUi::sweeping() ? "sweep running" : CurCal::start(); }
 PA_COLD void curCalStop() { CurCal::stop(); }
 PA_COLD void curCalNow(CurCalNow &c)
 {
@@ -606,6 +606,9 @@ PA_COLD void clearFaults() { Fault::clearAll(); }
 
 PA_COLD const char *zero(bool full)
 {
+    if (CurCal::busy()) {
+        return "calibrating";
+    }
     if (SourceMode::active()) {
         return modeName();
     }
@@ -976,8 +979,8 @@ PA_COLD void cal(CalNow &c)
 }
 PA_COLD const char *calPoint(uint8_t item, uint8_t n)
 {
-    if (SourceMode::active()) {
-        return modeName();
+    if (SourceMode::active() || CurCal::busy()) {
+        return CurCal::busy() ? "calibrating" : modeName();
     }
     return out() != Out::On ? "turn the output on first" : Cal::guidePoint(item, n);
 }

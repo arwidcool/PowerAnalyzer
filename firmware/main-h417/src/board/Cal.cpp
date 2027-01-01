@@ -1019,6 +1019,8 @@ PA_COLD void cmdDmm(uint8_t argc, char **argv)
     }
 }
 
+bool s_moved;   /* a point has set the voltage or the limit itself */
+
 PA_COLD void cmdStep(uint8_t argc, char **argv)
 {
     if (argc < 3 || s_cap.on) {
@@ -1046,6 +1048,7 @@ PA_COLD void cmdStep(uint8_t argc, char **argv)
         s_p.ready = false;
         return;
     }
+    s_moved = s_moved || strcmp(w, "iset") == 0 || strcmp(w, "vset") == 0;
     if (strcmp(w, "iset") == 0 && n >= 1u && n <= 5u) {
         k   = Kind::Iset;
         idx = (uint8_t)(n - 1u);
@@ -1493,6 +1496,19 @@ PA_COLD const char *guideValue(uint32_t v)
     return v > (uint32_t)INT32_MAX ? "value too high" : takeDmm((int32_t)v);
 }
 
+/* The guided calibration is over: what VOLT? and CURR? say is in force again. The limit stayed at the last point's 3 A */
+PA_COLD static void guideOver()
+{
+    s_p.k     = Kind::None;
+    s_p.ready = false;
+    s_p.got   = 0u;
+    if (s_moved && OutputSeq::state() == OutputSeq::St::On) {
+        (void)OutputSeq::setUa(OutputSeq::ua());
+        (void)OutputSeq::setMv(OutputSeq::mv());
+    }
+    s_moved = false;
+}
+
 PA_COLD const char *guideSave(uint32_t date)
 {
     if (s_cap.on || Store::busy()) {
@@ -1507,9 +1523,7 @@ PA_COLD const char *guideSave(uint32_t date)
     if (!Store::save(s_rec, onSave)) {
         return "busy";
     }
-    s_p.k     = Kind::None;
-    s_p.ready = false;
-    s_p.got   = 0u;
+    guideOver();
     return nullptr;
 }
 
@@ -1518,9 +1532,7 @@ PA_COLD const char *guideAbort()
     if (s_cap.on || Store::busy() || !Store::load(s_rec, onReload)) {
         return "busy";
     }
-    s_p.k     = Kind::None;
-    s_p.ready = false;
-    s_p.got   = 0u;
+    guideOver();
     return nullptr;
 }
 

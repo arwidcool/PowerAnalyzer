@@ -47,6 +47,7 @@ rem   spillfile_test a file or a clip asked for while the stream waits on the ca
 rem   sdcard_test   SD block writes on a model of the controller: every block sent is the right buffer (v3f/SdCard)
 rem   batt_test     battery emulation: charge counting, and the resistance loop on a model of the output, every load
 rem   seq_test      sequence run: every step, tick by tick
+rem   overcurr_test the over-current trip on the real board/Protect.cpp: our own capacitor is no load, a device is
 rem   mode_test     the real board/SourceMode and board/OutputSeq on a modelled board: protections, output off, ceilings
 setlocal
 set VS=C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools
@@ -86,6 +87,8 @@ cl %CF% /O2 test\letdown_test.cpp /Fe:%OUT%\letdown_test.exe || exit /b 1
 %OUT%\letdown_test.exe || exit /b 1
 cl %CF% /O2 test\overrange_test.cpp /Fe:%OUT%\overrange_test.exe || exit /b 1
 %OUT%\overrange_test.exe || exit /b 1
+cl /wd4005 /wd4068 /wd4293 /I test\stub\range /I test\stub /FI gnu.h %CF% /O2 test\overcurr_test.cpp /Fe:%OUT%\overcurr_test.exe || exit /b 1
+%OUT%\overcurr_test.exe || exit /b 1
 cl /I test\stub %CF% /O2 test\mode_test.cpp /Fe:%OUT%\mode_test.exe || exit /b 1
 %OUT%\mode_test.exe || exit /b 1
 cl %CF% /I test\stub /FI gnu.h test\keep_test.cpp src\board\Settings.cpp src\board\Store.cpp src\system\Fault.cpp /Fe:%OUT%\keep_test.exe || exit /b 1

@@ -12,6 +12,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "../src/board/CurCal.h"
 #include "../src/board/OutputSeq.cpp"
 #include "../src/board/SourceMode.cpp"
 
@@ -184,6 +185,8 @@ bool        ZeroSweep::running() { return g_sweep; }
 bool        ZeroSweep::away() { return false; }
 void        ZeroSweep::stop() { g_sweep = false; }
 namespace ZeroAll { void cancel() {} }
+bool g_cal;   /* the current calibration runs: its own voltages, the output on, minutes */
+bool CurCal::busy() { return g_cal; }
 void        Relay::openK1() { g_k1 = false; }
 const char *Relay::closeK1()
 {
@@ -693,6 +696,21 @@ int main()
     run(30);
     check(g_k1 && OutputSeq::ua() == 100000u && g_isetUa == 100000u, "a current limit set meanwhile is the one in force");
 
+    /* ---- the same with OUT+ slow to empty: 8 of its 15 s, then the steps to K1 have their own 5 */
+    fresh();
+    OutputSeq::setUa(1000000u);
+    OutputSeq::setMv(5000u);
+    g_sweep = g_lmr = g_cos = true;
+    g_user = g_dac = 52000u;
+    g_left = 400u;
+    OutputSeq::on();
+    run(8000);
+    check(!g_k1 && OutputSeq::state() == OutputSeq::St::Down, "OUT+ holds 0.4 V for 8 s after the zero sweep: the start waits");
+    g_left = 0u;
+    for (int k = 0; k < 500 && !g_k1; k++) run(1);
+    run(30);
+    check(g_k1 && OutputSeq::state() == OutputSeq::St::On, "... and comes on once it is down");
+
     /* ---- the wait for OUT+ may take 15 s: the steps after it have their own time */
     fresh();
     OutputSeq::setUa(1000000u);
@@ -716,6 +734,20 @@ int main()
     check(dark() && SourceMode::battWaits() && eq(OutputSeq::on(), "output relay set to open"), "relay OPEN: off, the battery waits, stays off");
     OutputSeq::setRelay(OutputSeq::Rel::Auto);
     check(!OutputSeq::on(), "relay AUTO: output on works again");
+
+    /* ---- the current calibration has the output: 12 V, a point of its table */
+    fresh();
+    onAt(12000u);
+    g_cal = true;
+    check(eq(SourceMode::battState(Batt::On), "calibrating"), "battery while the current is calibrated: refused");
+    SourceMode::seqAdd(st(SeqLogic::Step, 1.0, 0.1, 0, 1));
+    check(eq(SourceMode::seqRun(true), "calibrating"), "sequence too");
+    run(100);
+    check(g_user == 12000u * 4u && g_dac == g_user, "the point's voltage stays");
+    g_cal = false;
+    SourceMode::stop();
+    check(!SourceMode::battState(Batt::On), "after it the battery starts");
+    run(50);
 
     printf("  switch-ons %d, a range forced %d times\n", g_starts, g_lends);
     check(g_starts > 3 && g_lends == 0, "no switch-on forces a range");

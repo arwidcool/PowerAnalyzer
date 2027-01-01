@@ -2,6 +2,7 @@
 
 #include "board/Adc51701.h"
 #include "board/Acq.h"
+#include "board/CapModel.h"
 #include "board/ChargePump.h"
 #include "board/LimitMode.h"
 #include "board/Ovp.h"
@@ -260,6 +261,15 @@ bool Protect::vinMv(uint32_t &mv, uint32_t maxAgeMs)
     return true;
 }
 
+/* What the unit's own 47 uF takes while the set voltage rises, 36 mA at most: no current of the device. CURR:PROT 20 mA turned the output
+ * off at every start over 3.5 V with nothing connected */
+static uint32_t ownMa()
+{
+    uint32_t      uv;
+    const int32_t na = CapModel::gives();
+    return na > 0 && CapModel::outUvNow(uv) ? (uint32_t)na / 1000000u : 0u;
+}
+
 void Protect::foldSample(uint32_t nowUs, uint32_t ua)
 {
     const uint32_t dt = nowUs - s_foldMeanUs;
@@ -290,7 +300,7 @@ void Protect::foldSample(uint32_t nowUs, uint32_t ua)
         foldTrip(ma, limit);
         return;
     }
-    if (s_overMa >= CFG_ISET_MAX_MA || ma <= s_overMa) {
+    if (s_overMa >= CFG_ISET_MAX_MA || ma <= s_overMa + ownMa()) {
         s_overOn = false;
     } else if (!s_overOn) {
         s_overOn = true;

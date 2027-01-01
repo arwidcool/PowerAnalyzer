@@ -5,6 +5,6 @@ set -e
 HERE=$(cd "$(dirname "$0")" && pwd); FW=$(cd "$HERE/../.." && pwd); OUT=${PA_NET_OUT:-/tmp/pa-net}; mkdir -p $OUT
 cd "$FW"
 g++ -std=c++17 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -I include -I src \
-    test/net/net_tap.cpp src/net/*.cpp src/v3f/FatW.cpp src/system/Fmt.cpp -o $OUT/net_tap
+    test/net/net_tap.cpp src/net/*.cpp src/v3f/FatW.cpp src/v3f/Fat32.cpp src/system/Fmt.cpp -o $OUT/net_tap
 $OUT/net_tap sim   # the clock and the PC modelled: the same result on a busy computer
 exec unshare -Urn python3 -u test/net/net_test.py $OUT/net_tap "$@"

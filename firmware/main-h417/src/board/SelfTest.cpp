@@ -183,6 +183,7 @@ PA_COLD void evaluate(bool ok)
         s_postsMv = a > 0 ? Fix::mulDiv<1000u, CFG_DIV_OUT_PPM, kAdsMaxUv>((uint32_t)a) : 0u;
     }
     if (s_kind == Kind::Posts) {
+        (void)pump();   /* looked at with the relay open too: a start of 3 s and a fall just before the next test were fault 34 on a good board */
         end();
         return;
     }

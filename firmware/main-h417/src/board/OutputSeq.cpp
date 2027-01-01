@@ -236,6 +236,7 @@ PA_COLD void step()
             return;
         }
         if (Setpoints::vsetAtZero() && Ovp::outMv(out, CFG_RELAY_SAMPLE_MAX_MS) && out < CFG_OUTSEQ_LOW_MV) {
+            s_startMs = millis();   /* as in Buck: the steps from here have their own time */
             meet();
         }
         break;
