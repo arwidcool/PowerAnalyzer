@@ -250,7 +250,8 @@ PA_COLD void newGoal(uint32_t goal, bool remote)
     s_lead.span = false;
     const int32_t room = ((int32_t)Ovp::limitMv() - (int32_t)CFG_SENSE_OVP_GUARD_MV - (int32_t)goal) * 1000;   /* as roomFor(): 11 to 12 V under a limit of 12.5 V with
                                                                                           * 0.8 V in the wires switched the output off */
-    s_lead.set = !remote ? 0 : (s_lead.out < room ? s_lead.out : room > 0 ? room : 0) / kCodeUv * kCodeUv;
+    const int32_t most = room < kMaxRemote * kCodeUv ? room : kMaxRemote * kCodeUv;
+    s_lead.set = !remote ? 0 : (s_lead.out < most ? s_lead.out : most > 0 ? most : 0) / kCodeUv * kCodeUv;
     setTrim(keptCodes(goal) + s_lead.set / kCodeUv);
     changed();
     s_locked = false;
