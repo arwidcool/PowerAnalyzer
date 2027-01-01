@@ -47,6 +47,8 @@ rem   knob_test     the same screens by the knob alone: everything reached, chan
 rem   carry_test    what the ADC input keeps of the channel before, taken off (board/ChannelCarry.h)
 rem   port_test     the real board/Logic.cpp and board/DigIo.cpp on the chip header: pulses on D0 to D7, the trigger port
 rem   rtc_test      the clock between two answers of the panel, over 49.7 days (board/RtcRun.h)
+rem   httpfile_test a file of the web app that changes while it goes out, the real net/Http.cpp
+rem   cardtail_test the end of the card: files and the sample stream never share a cluster, full cards of 4 to 128 MB
 rem   clock_test    every HCLK-derived constant and its limit, at 100 and at 200 MHz (PA_HCLK_200)
 rem   webguard_test HTTP request line or command line, on the raw command ports (net/WebGuard)
 rem   web_test      web server: SHA-1/256, base64, HTTP and WebSocket parser, FatW on FAT32 images, the app
@@ -148,6 +150,10 @@ cl %CF% /DPA_HCLK_200=0 test\clock_test.cpp /Fe:%OUT%\clock_test_100.exe || exit
 %OUT%\clock_test_100.exe || exit /b 1
 cl %CF% /O2 test\rtc_test.cpp /Fe:%OUT%\rtc_test.exe || exit /b 1
 %OUT%\rtc_test.exe || exit /b 1
+cl /I test\stub /FI gnu.h %CF% /O2 test\cardtail_test.cpp src\v3f\FatW.cpp src\v3f\Fat32.cpp /Fe:%OUT%\cardtail_test.exe || exit /b 1
+%OUT%\cardtail_test.exe || exit /b 1
+cl /I test\stub /FI gnu.h %CF% /O2 test\httpfile_test.cpp src\net\HttpParse.cpp src\net\WebStore.cpp src\net\Hash.cpp /Fe:%OUT%\httpfile_test.exe || exit /b 1
+%OUT%\httpfile_test.exe || exit /b 1
 cl %CF% /W0 /O2 /DCH32H417 /I test\stub\chip /I "%USERPROFILE%\.platformio\packages\framework-wch-noneos-sdk\Peripheral\ch32h417\inc" /I test\stub /FI gnu.h test\port_test.cpp src\board\DigIo.cpp src\shared\Gpio_h417.cpp src\system\Fmt.cpp /Fe:%OUT%\port_test.exe || exit /b 1
 %OUT%\port_test.exe || exit /b 1
 cl %CF% /O2 test\web_test.cpp src\net\Hash.cpp src\net\WebStore.cpp src\net\WebUpdate.cpp src\net\CardOps.cpp src\net\FwUpdate.cpp src\net\HttpParse.cpp src\v3f\FatW.cpp src\v3f\Fat32.cpp /Fe:%OUT%\web_test.exe || exit /b 1
