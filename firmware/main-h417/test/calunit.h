@@ -223,15 +223,15 @@ static double slowAt(uint8_t ch, bool stream)   /* V at OUT+, what this tap read
     return (v + g_u.slow.at(v)) * (stream ? 0.99 : 1.0);
 }
 namespace Ads1115 {
-static bool    s_cap; static uint8_t s_ch = 1u; static uint32_t s_t0; static double s_sum; static uint32_t s_n;
+static bool    s_cap; static uint8_t s_ch = 1u;   /* board/Sense streams only on a unit whose slow table is there */ static uint32_t s_t0; static double s_sum; static uint32_t s_n;
 static ScanFn  s_scan; static uint8_t s_mask; static int32_t s_raw[4];
 uint32_t streamMs() { return g_ms - s_t0; }
 void     meanReset(Mean) { s_sum = 0.0; s_n = 0u; }
 uint8_t  streamCh() { return s_ch; }
 uint32_t meanN(Mean) { return s_n; }
 int32_t  meanOutUv(Mean) { return s_n ? (int32_t)(s_sum / s_n * 1e6) : 0; }
-void     captureStart(uint8_t ch) { s_ch = ch; s_t0 = g_ms; meanReset(Mean::Cal); }
-void     captureEnd() { s_ch = 1u; s_t0 = g_ms; }
+void     captureStart(uint8_t ch) { s_cap = true; s_ch = ch; s_t0 = g_ms; meanReset(Mean::Cal); }
+void     captureEnd() { s_cap = false; s_ch = 1u; s_t0 = g_ms; }
 bool     scan(uint8_t mask, ScanFn f, void *) { s_scan = f; s_mask = mask; return true; }
 int32_t  rawUv(uint8_t ch) { return s_raw[ch]; }
 void     task()
@@ -241,6 +241,7 @@ void     task()
         for (uint8_t c = 0u; c < 2u; c++) if (s_mask >> c & 1u) s_raw[c] = (int32_t)((slowAt(c, false) + noise(300e-6)) * 125000.0);
         f(true, nullptr);
     }
+    if (!s_cap && !s_atOn) return;
     s_sum += slowAt(s_ch, true) + noise(400e-6);
     s_n++;
 }

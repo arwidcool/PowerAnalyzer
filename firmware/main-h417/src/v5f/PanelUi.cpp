@@ -372,8 +372,8 @@ PA_COLD void stored(Store::Rec &r)
  * them would wear the EEPROM. */
 void follow()
 {
-    if (s_defaults) {
-        return;   /* after SYST:FACT the record holds the defaults */
+    if (s_defaults || CurCal::busy()) {
+        return;   /* after SYST:FACT the record holds the defaults. A calibration has settings of its own: a power cut in it kept "hold at the limit" */
     }
     Saved n     = s_sv;
     n.ovpMv     = (uint16_t)(ScpiDev::ovp() / 1000u);
@@ -393,7 +393,7 @@ void follow()
         keep(kLimRec);
     }
     const uint32_t mv = ScpiDev::volt() / 1000u, ua = ScpiDev::curr();
-    if (SourceMode::active() || CurCal::busy() || Cal::guiding() || s_swOn || s_swBack || mv == 0u || ua == 0u || (mv == s_sv.mv && ua == s_sv.ua)) {
+    if (SourceMode::active() || Cal::guiding() || s_swOn || s_swBack || mv == 0u || ua == 0u || (mv == s_sv.mv && ua == s_sv.ua)) {
         return;   /* a battery, a sequence, a sweep or a calibration moves them; 0: not set yet */
     }
     s_sv.mv = (uint16_t)mv;

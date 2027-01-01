@@ -50,7 +50,7 @@ void     task()
     }
     s_f(r);
 }
-uint32_t crc32(const uint8_t *, uint32_t) { return 0u; }
+uint32_t crc32(const uint8_t *, uint32_t, uint32_t) { return 0u; }
 }
 namespace Acq {
 bool running() { return true; }
@@ -72,7 +72,10 @@ uint32_t meanN(Mean) { return 0u; }
 int32_t  meanOutUv(Mean) { return 0; }
 void     captureStart(uint8_t) {}
 void     captureEnd() {}
+bool     scan(uint8_t, ScanFn, void *) { return false; }
+int32_t  rawUv(uint8_t) { return 0; }
 }
+void Sense::forget() {}
 namespace Eeprom { void task() {} void cmd(uint8_t, char **) {} }
 namespace I2c4 { void task() {} }
 namespace Settings {

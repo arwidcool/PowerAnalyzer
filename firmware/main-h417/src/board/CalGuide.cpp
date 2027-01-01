@@ -134,8 +134,8 @@ PA_COLD void to(St s, Note n = Note::None)
 PA_COLD void off()
 {
     CalGuide::g_see = false;
+    Ads1115::captureEnd();
     if (s_tied) {
-        Ads1115::captureEnd();
         SelfTest::cal(false);
         s_tied = false;
     }
@@ -262,6 +262,7 @@ PA_COLD void run(uint32_t mv, uint32_t ua, Ph ph)
     s_i16 = s_was = s_uv16 = 0;
     s_prev.ok = s_dev = false;
     CalGuide::g_see = true;
+    Ads1115::captureStart(1u);   /* board/Sense reads it only on a unit that was calibrated before */
     to(s_part == CalGuide::Fine || s_part == CalGuide::Lim || ph == Ph::Base ? St::Run : St::Move);
     mean0();
 }
@@ -437,7 +438,7 @@ PA_COLD void tie()
         s_tieUv[s_ties] = rm().p[s_k].m;
         s_ties++;
     }
-    Ads1115::captureEnd();
+    Ads1115::captureStart(1u);
     SelfTest::cal(false);
     s_tied = false;
     s_k++;

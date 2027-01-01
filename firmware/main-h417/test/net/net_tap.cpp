@@ -738,6 +738,7 @@ const char *calValue(uint8_t i, uint8_t n, uint32_t v)
 }
 const char *calSave() { return nullptr; }
 const char *calAbort() { s_calGot = false; return nullptr; }
+const char *calGuideSave() { return "nothing to save"; }
 bool        clock(uint32_t &t) { t = s_clock; return s_clock != 0u; }
 const char *setClock(uint32_t t) { s_clock = t; return nullptr; }
 const char *trigger() { return get(Par::TrigPort) == 2u ? "pulse still running" : nullptr; }
@@ -919,6 +920,46 @@ uint32_t Sim::copyUs() { return s_copyUs; }
 
 /* The logic port (board/DigIo.h): D6 wired to D7, D3 to D2, on I2C an EEPROM at 0x50 and a sensor at 0x48. A transfer takes 3 ms. */
 #include "board/DigIo.h"
+#include "board/Cal.h"
+#include "board/CalGuide.h"
+#include "system/Hal.h"
+/* The guided calibration (board/CalGuide.h): what arrives is kept and told, 600 bytes stand for the calibration */
+static uint8_t s_image[600];
+namespace Hal { void uid(uint32_t out[3]) { out[0] = 0x5E6F7788u; out[1] = 0x1A2B3C4Du; out[2] = 0u; } }
+namespace Cal {
+uint8_t *image(uint32_t at) { return at < sizeof(s_image) ? s_image + at : nullptr; }
+uint32_t imageCrc() { uint32_t c = 0u; for (uint8_t b : s_image) { c = c * 31u + b; } return c; }
+bool     unsaved() { return false; }
+}
+namespace CalGuide {
+static Now s_now = {St::Idle, Volt, Note::None, true, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+static Point s_pt = {false, 1, 3300, 330000, 328710, 3299800, 330120, 328705};
+bool busy() { return false; }
+void touch() {}
+bool volts() { return s_now.part < Low; }
+const char *start(Part p, Set s, uint32_t r, uint32_t w)
+{
+    if (p == Low && r == 0u) {
+        return "use a resistor";
+    }
+    printf("guide %u %u %u %u\n", p, (unsigned)s, r, w);
+    fflush(stdout);
+    s_now = {St::Wire, p, Note::Off, p != Low && p != Mid, 0, 2, 1, 0, 0, 0, 0, 0, 0, 0};
+    return nullptr;
+}
+const char *next() { s_now.st = St::Read; s_now.note = Note::None; s_now.k = 1; s_now.setMv = 3300; s_now.ask = 330000; s_now.uv = 3300120; s_now.i = -329990; s_now.still = 4; return nullptr; }
+const char *take() { return nullptr; }
+const char *value(int64_t m, int32_t, bool, int32_t) { return m < 0 ? "negative" : nullptr; }
+const char *skip() { return nullptr; }
+const char *back() { return "no point"; }
+const char *apply() { s_now.st = St::Idle; s_now.note = Note::Applied; return nullptr; }
+const char *save(uint32_t) { return nullptr; }
+const char *dataIn(uint16_t, const char *hex) { return strlen(hex) == 512u || strlen(hex) == 176u ? nullptr : "damaged"; }
+const char *dataEnd(bool whole, bool right) { return !whole ? "other firmware" : right ? nullptr : "damaged"; }
+void        abort() { s_now.st = St::Idle; s_now.note = Note::Aborted; }
+void        now(Now &n) { n = s_now; }
+bool        point(uint8_t n, Point &p) { p = s_pt; return n == 1u; }
+}
 namespace DigIo {
 static Bus d_bus; static uint8_t d_dir, d_out, d_rx[264];  static uint16_t d_n; static uint8_t d_mem[256], d_ptr; static Uart d_u = {115200u, 8u, 'N', 1u}; static Spi d_s = {781250u, 0u, false, 0u};
 static uint32_t d_i = 100000u, d_at, d_txAt; static const void *d_who; static Res d_r; static uint8_t d_q[1024]; static uint16_t d_qn;
