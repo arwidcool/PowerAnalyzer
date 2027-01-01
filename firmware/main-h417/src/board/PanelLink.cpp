@@ -1,5 +1,6 @@
 #include "pa_irq.h"
 #include "board/PanelLink.h"
+#include "board/RtcRun.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -104,7 +105,7 @@ struct Info {
     uint8_t ver, fwMaj, fwMin, flags, fwPat;   /* fwPat 255: a panel before 0.2.3 does not say it */
 } s_info;
 
-uint32_t s_epoch, s_epochMs;
+RtcRun   s_epoch;
 bool     s_epochOk;
 
 uint32_t s_nRx, s_nBad, s_nTx, s_nKey;
@@ -444,9 +445,9 @@ PA_COLD void gotFrame(uint8_t type, const uint8_t *p, uint8_t n, uint32_t now)
         break;
     case PRtc:
         if (n >= 5u && p[0] != 0u) {
-            s_epoch   = (uint32_t)p[1] | ((uint32_t)p[2] << 8) | ((uint32_t)p[3] << 16) | ((uint32_t)p[4] << 24);
-            s_epochMs = now;
-            s_epochOk = true;
+            s_epoch.s  = (uint32_t)p[1] | ((uint32_t)p[2] << 8) | ((uint32_t)p[3] << 16) | ((uint32_t)p[4] << 24);
+            s_epoch.ms = now;
+            s_epochOk  = true;
         }
         break;
     case PStatus:   /* in_mV u16, out_mV u16, fan_rpm u16, fan_pct u8, ntc_dC i16, flags u8 */
@@ -1096,7 +1097,7 @@ PA_COLD bool epochNow(uint32_t &epoch)
     if (!s_epochOk) {
         return false;
     }
-    epoch = s_epoch + (millis() - s_epochMs) / 1000u;
+    epoch = s_epoch.at(millis());
     return true;
 }
 

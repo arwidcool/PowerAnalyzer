@@ -45,6 +45,7 @@ rem   panel_test    front panel screens (display/PanelScreen) with a pretend mai
 rem                 = a full one, random keys. panel_test FONTS.BIN shots DIR writes the 25 screens as PNG
 rem   knob_test     the same screens by the knob alone: everything reached, changed and left, the output rules, 200,000 random inputs
 rem   carry_test    what the ADC input keeps of the channel before, taken off (board/ChannelCarry.h)
+rem   rtc_test      the clock between two answers of the panel, over 49.7 days (board/RtcRun.h)
 rem   clock_test    every HCLK-derived constant and its limit, at 100 and at 200 MHz (PA_HCLK_200)
 rem   webguard_test HTTP request line or command line, on the raw command ports (net/WebGuard)
 rem   web_test      web server: SHA-1/256, base64, HTTP and WebSocket parser, FatW on FAT32 images, the app
@@ -143,6 +144,8 @@ cl %CF% /DPA_HCLK_200=0 test\clock_test.cpp /Fe:%OUT%\clock_test_100.exe || exit
 %OUT%\gfx_test.exe || exit /b 1
 %OUT%\clock_test.exe || exit /b 1
 %OUT%\clock_test_100.exe || exit /b 1
+cl %CF% /O2 test\rtc_test.cpp /Fe:%OUT%\rtc_test.exe || exit /b 1
+%OUT%\rtc_test.exe || exit /b 1
 cl %CF% /O2 test\web_test.cpp src\net\Hash.cpp src\net\WebStore.cpp src\net\WebUpdate.cpp src\net\FwUpdate.cpp src\net\HttpParse.cpp src\v3f\FatW.cpp src\v3f\Fat32.cpp /Fe:%OUT%\web_test.exe || exit /b 1
 cl %CF% /O2 /I pc /I src\display test\updscreen_test.cpp src\display\UpdateScreen.cpp src\display\Home.cpp src\display\Gfx.cpp src\display\FontPack.cpp src\display\Shot.cpp pc\png_write.cpp /Fe:%OUT%\updscreen_test.exe || exit /b 1
 %OUT%\updscreen_test.exe sdcard\FONTS.BIN %OUT% || exit /b 1

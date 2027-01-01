@@ -33,6 +33,7 @@ rem   frame_test    display/Frame on a timed bus and panel scan: no refresh show
 rem   panel_test    front panel screens (display/PanelScreen) with a pretend main core: numbers, key flow, a partial redraw
 rem                 = a full one, random keys. panel_test FONTS.BIN shots DIR writes the 25 screens as PNG
 rem   carry_test    what the ADC input keeps of the channel before, taken off (board/ChannelCarry.h)
+rem   rtc_test      the clock between two answers of the panel, over 49.7 days (board/RtcRun.h)
 rem   clock_test    every HCLK-derived constant and its limit, at 100 and at 200 MHz (PA_HCLK_200)
 rem   webguard_test HTTP request line or command line, on the raw command ports (net/WebGuard)
 rem   web_test      web server: SHA-1/256, base64, HTTP and WebSocket parser, FatW on FAT32 images, the app
@@ -85,6 +86,8 @@ cl %CF% test\clock_test.cpp /Fe:%OUT%\clock_test.exe || exit /b 1
 cl %CF% /DPA_HCLK_200=0 test\clock_test.cpp /Fe:%OUT%\clock_test_100.exe || exit /b 1
 %OUT%\clock_test.exe || exit /b 1
 %OUT%\clock_test_100.exe || exit /b 1
+cl %CF% /O2 test\rtc_test.cpp /Fe:%OUT%\rtc_test.exe || exit /b 1
+%OUT%\rtc_test.exe || exit /b 1
 cl %CF% /O2 test\limit_test.cpp /Fe:%OUT%\limit_test.exe || exit /b 1
 %OUT%\limit_test.exe || exit /b 1
 echo PART PASS
