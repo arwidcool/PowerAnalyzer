@@ -379,6 +379,7 @@ export class Guide {
       }
       this.rows.value = [...this.rows.value, ...rows];
     }
+    if (!this.alive) return; // stopped while the unit answered: another STAR would turn its output on again
     this.at.value++;
     // STAR looks at the unit by itself.
     this.busy = false;
