@@ -77,7 +77,7 @@ struct LeadFix {
     {
         const bool    was = still;
         const int32_t p   = n != 0u ? sum / n : i, a = p < lo ? p : lo, b = p > hi ? p : hi;   /* p: since the last 10 ms */
-        steady = span && hi - lo <= hi / 32 + 100;
+        steady = span && b - a <= b / 32 + 100;   /* the last ms too: a load step in them is in the slow mean, and not in lo and hi */
         still  = span && b - a <= b / 4 + 100;
         span   = false;
         const int32_t d = i - iLook;
