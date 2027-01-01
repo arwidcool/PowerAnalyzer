@@ -25,7 +25,7 @@ import { marks, marksOf } from '@/state/marks';
 
 /** Barlow inside the file, so it looks the same on a PC without it. Without the fonts the file uses the PC's own. */
 let fontCss: Promise<string> | null = null;
-function fonts(): Promise<string> {
+export function reportFont(): Promise<string> {
   const one = async (url: string, w: number) => {
     const r = await fetch(url); if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const b = new Uint8Array(await r.arrayBuffer());
@@ -60,7 +60,7 @@ export function RecReport() {
   const tab = tabs.value.find(t => t.id === activeTab.value);
   const [font, setFont] = useState<string | null>(null);
   const [tall, setTall] = useState(497);
-  useEffect(() => { let on = true; fonts().then(f => on && setFont(f), () => on && setFont('')); return () => { on = false; }; }, []);
+  useEffect(() => { let on = true; reportFont().then(f => on && setFont(f), () => on && setFont('')); return () => { on = false; }; }, []);
   useEffect(() => { const was = wanted.peek(); wanted.value = true; if (checks.peek().length) refreshAnalysis(true); return () => { wanted.value = was; }; }, [tab?.id]);
   const rep = useMemo(() => (tab && font !== null ? reportIn(tab, font) : null), [tab, font, checked.value, checks.value, sels.value, logI.value, marks.value, clockOn.value]);
   const html = useMemo(() => (rep ? reportHtml(rep) : ''), [rep]);

@@ -199,6 +199,23 @@ CAL:POIN VSET,1,1.00012     what your meter shows
 ```
 Nothing is kept until `CAL:SAVE`.
 
+### Guided calibration
+What the app uses in {Instrument > Calibrate...}. The unit knows the points, tests the wires and refuses a wrong value.
+
+| Command | Does |
+|---|---|
+| `CAL:GUID:STAR VOLT,FEW` | Begins a part: `VOLT`, `FINE`, `ZERO`, `LOW`, `MID`, `HIGH`, `LIM`. Points: `FEW`, `MANY`, `CHEC` |
+| `CAL:GUID:STAR LOW,FEW,10000,0.25` | With a load: its ohms and watts |
+| `CAL:GUID:NEXT` | The wires are ready |
+| `CAL:GUID:VAL 4.99872` | The value of the meter, in V or A. Volts may follow the amps |
+| `CAL:GUID:SKIP`, `CAL:GUID:BACK` | Leaves the point out, one point back |
+| `CAL:GUID:APPL` | Uses the new values, not saved yet |
+| `CAL:GUID:SAVE`, `CAL:GUID:ABOR` | Keeps them, or puts the old ones back |
+| `CAL:GUID:STAT?` | State, part, point, points and what the unit reads |
+| `CAL:GUID:POIN? 1` | A point: meter, unit before, unit after |
+
+Send one of them every 90 seconds at least. Else the unit turns its output off and puts the old calibration back.
+
 @@ c-system | System commands | System | reference
 > The network, the clock, the display, the card and the state of the hardware.
 

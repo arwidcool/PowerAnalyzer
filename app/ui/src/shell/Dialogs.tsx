@@ -1,13 +1,11 @@
-// The dialogs opened from menus and keys, one for one from the approved mockups: 05 Connect, 07 Calibrate,
+// The dialogs opened from menus and keys, one for one from the approved mockups: 05 Connect,
 // 10 Export, plus About and Keyboard shortcuts. All use the Modal frame (focus, Tab trap, Enter, Esc).
-import { voltText } from './livevolt';
 import { useEffect, useState, useRef } from 'preact/hooks';
 import { copyText } from '@/state/clip';
 import { signal } from '@preact/signals';
 import { dialog, closeDialog, showToast, openDialog, activity, themeId } from '@/state/ui';
-import { unit, faultList, ext, why, send, readOne, V_MAX, noSet, losses } from '@/state/unit';
-import { parseNum } from '@/state/scpi';
-import { link, start, readout, SPS, counters } from '@/state/stream';
+import { unit, faultList, ext, why, losses } from '@/state/unit';
+import { link, start, SPS, counters } from '@/state/stream';
 import { tabs, activeTab, MAGIC } from '@/state/capture';
 import { csvTime, zeroOf } from '@/state/clock';
 import { headerNow, marksOf } from '@/state/marks';
@@ -23,7 +21,7 @@ import { RecReport } from './RecReport';
 import { Reopen } from './Reopen';
 import { Firmware } from './Firmware';
 import { CurCalDialog } from './CurCal';
-import { zeroCurrent, canZero, zeroWhy, zeroBusy, twoZeros } from '@/state/zero';
+import { CalGuide } from './CalGuide';
 import { KeyEditor } from './KeyEditor';
 import { WhatsNew } from './WhatsNew';
 import { AgentAccess } from './AgentAccess';
@@ -33,7 +31,7 @@ import { eachSample } from '@/state/everysample';
 import { loadEngine } from '@/engine/wasm';
 import { reviewCursors } from './Review';
 import { Ico } from './icons';
-import { count, eng, num } from './format';
+import { count, num } from './format';
 import { viewOnly, setViewOnly } from '@/state/viewonly';
 import { lossText } from '@/state/unitinfo';
 import { loadCap, loadOnly } from '@/state/alone';
@@ -48,7 +46,7 @@ export function Dialogs() {
     case 'news': return <WhatsNew />;
     case 'agents': return <AgentAccess />;
     case 'connect': return <Connect />;
-    case 'calibrate': return <Calibrate />;
+    case 'calibrate': return <CalGuide />;
     case 'curcal': return <CurCalDialog />;
     case 'export': return <Export />;
     case 'crash': return <CrashPrompt />;
@@ -271,84 +269,6 @@ function Connect() {
           <label style="display:inline-flex;gap:8px;align-items:center;margin-left:14px;cursor:pointer"><span class={`check ${view ? 'on' : ''}`} role="checkbox" aria-checked={view} aria-label="View only" tabIndex={0}
             onClick={() => setView(!view)} onKeyDown={e => { if (e.key === ' ') { e.preventDefault(); setView(!view); } }}></span>View only</label>
         </div>
-      </div>
-    </Dialog>
-  );
-}
-
-/* ---------- 07 Calibrate: the flow is shown, the steps the firmware has no command for are greyed ---------- */
-const CAL_ITEMS = [
-  { id: 'vset', name: 'Voltage set', points: 2, current: false }, { id: 'ldo', name: 'LDO sense', points: 2, current: false },
-  { id: 'ads0', name: 'Voltage input A', points: 1, current: false }, { id: 'ads1', name: 'Voltage input B', points: 1, current: false },
-  { id: 'low', name: 'Current LOW', points: 2, current: true }, { id: 'mid', name: 'Current MID', points: 2, current: true },
-  { id: 'high', name: 'Current HIGH', points: 2, current: true }, { id: 'iset', name: 'Current limit', points: 5, current: true },
-];
-
-function Calibrate() {
-  const l = link.value, u = unit.value, r = readout.value;
-  const old = why('CAL'), no = noSet('CAL');
-  // CAL:STAT?: state (0 idle, 1 reads, 2 waits for the meter, 3 one point in), item, point, reading, unsaved, date, zero points.
-  const f = (old ? '' : ext.value['CAL:STAT'] ?? '').split(',');
-  const state = Number(f[0]), item = (f[1] ?? '').toLowerCase(), point = Number(f[2]), reading = Number(f[3]), unsaved = f[4] === '1';
-  const date = Number(f[5]), zeros = Number(f[6]);
-  const [pick, setPick] = useState(0);
-  const [done, setDone] = useState<Record<string, number>>({});
-  const [meter, setMeter] = useState('');
-  const [zeroed, setZeroed] = useState(false);
-  const [took, setTook] = useState(false);
-  useEffect(() => { if (old) return; const t = setInterval(() => void readOne('CAL:STAT'), 500); return () => clearInterval(t); }, [old]);
-  const it = CAL_ITEMS[pick], got = done[it.id] ?? 0;
-  const busy = state === 1, waits = state === 2 && item === it.id;
-  const next = item === it.id && state === 3 ? point + 1 : got >= it.points ? 1 : got + 1;
-  const value = parseNum(meter, -V_MAX, V_MAX, NaN);
-  const ready = !!l && u.output === true && faultList.value.length === 0;
-  const take = () => { setTook(true); return send(`CAL:POIN ${it.id.toUpperCase()},${next}`); };
-  const total = CAL_ITEMS.reduce((n, c) => n + c.points, 0), have = CAL_ITEMS.reduce((n, c) => n + Math.min(c.points, done[c.id] ?? 0), 0);
-  // Error of the point while it waits, of the reading shown otherwise: that is the check after the points.
-  const shown = waits ? reading : it.current ? r.amps : r.volts, err = value === null || !isFinite(value) || !l ? NaN : shown - value;
-  const give = async () => {
-    if (value === null || !(await send(`CAL:POIN ${it.id.toUpperCase()},${point},${value}`))) return;
-    setMeter(''); setDone(d => ({ ...d, [it.id]: point }));
-    if (point >= it.points && pick < CAL_ITEMS.length - 1) setPick(pick + 1);
-  };
-  const stop = async () => { if (!no && (unsaved || state > 0)) await send('CAL:ABOR'); await off(); closeDialog(); };
-  /** After points were taken the output goes off, as the window says. */
-  const off = async () => { if (took && unit.peek().output) await send('OUTP OFF'); };
-  const unitOfIt = it.current ? 'A' : 'V';
-  return (
-    <Dialog title="Calibrate" width={900} foot={<>
-      <span class="fl">{no ?? (unsaved ? 'Not saved yet.' : 'The output turns off at the end.')}</span>
-      <button class="btn2" onClick={() => void stop()}>Stop</button>
-      <button class="btn2" disabled={!!no || !unsaved} title={no || (unsaved ? undefined : 'Nothing to save.')} onClick={async () => { if (await send('CAL:SAVE')) { await off(); closeDialog(); } }}>Save</button>
-      {waits ? <button class="btn2 pri" disabled={!!no || value === null} title={no} onClick={() => void give()}>Next point</button>
-        : <button class="btn2 pri" disabled={!!no || !ready || busy} title={no || (busy ? 'Reading.' : ready ? undefined : 'Not ready.')} onClick={() => void take()}>{busy ? 'Reading' : 'Take point'}</button>}</>}>
-      <div class="dlg-b" style="display:grid;grid-template-columns:1fr 300px;gap:24px">
-        <div><p class="lead">Current and voltage, with a reference meter in series with a load.</p>
-          <div class="steps">
-            <div class={`step ${zeroed ? 'done' : ''}`}><span class="n">1</span><span><span class="t">Auto-zero, all ranges</span><br /><span class="d">Output off, relay open.</span></span>
-              <span class={`st ${zeroed ? 'ok' : 'mut'}`}>{zeroed ? 'Done' : <button class="mini-btn" disabled={!canZero() || u.output !== false} title={zeroWhy() || (u.output !== false ? 'Turn the output off first.' : undefined)} onClick={() => void zeroCurrent(twoZeros()).then(ok => ok && setZeroed(true))}>{zeroBusy.value ? 'Zeroing' : 'Zero'}</button>}</span></div>
-            <div class={`step ${ready ? 'done' : ''}`}><span class="n">2</span><span><span class="t">Output on, faults clear</span><br /><span class="d">{!l ? 'No instrument.' : ready ? 'Output on, no fault.' : u.output ? 'Clear the fault.' : 'Turn the output on.'}</span></span><span class={`st ${ready ? 'ok' : 'mut'}`}>{ready ? 'Done' : 'To do'}</span></div>
-            {CAL_ITEMS.map((c, i) => {
-              const n = done[c.id] ?? 0;
-              return (
-                <div class={`step pick ${n >= c.points ? 'done' : ''} ${no ? 'dis' : ''} ${i === pick ? 'on' : ''}`} key={c.id} role="button" tabIndex={0} title={no} onClick={() => setPick(i)}
-                  onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setPick(i); } }}>
-                  <span class="n">{i + 3}</span><span><span class="t">{c.name}</span></span><span class={`st ${n >= c.points ? 'ok' : 'mut'}`}>{n} of {c.points}</span></div>
-              );
-            })}
-            <div class={`step ${have === total && !unsaved ? 'done' : ''}`}><span class="n">{CAL_ITEMS.length + 3}</span><span><span class="t">Save to the unit</span></span><span class={`st ${unsaved ? '' : 'mut'}`}>{unsaved ? 'Not saved' : 'To do'}</span></div>
-          </div>
-          <div class="calbar" role="progressbar" aria-label="Points" aria-valuemin={0} aria-valuemax={total} aria-valuenow={have}><i style={`width:${have / total * 100}%`}></i></div></div>
-        <div><div class="lab" style="margin-bottom:8px">{it.name}, point {waits || busy ? point : next}</div>
-          <table class="meas"><tbody><tr><th></th><th>Unit</th></tr>
-            <tr><td class="mut">Current</td><td>{l ? eng(r.amps, 'A', 6) : '-'}</td></tr>
-            <tr><td class="mut">Voltage</td><td>{l ? voltText(r.volts, 6) : '-'}</td></tr>
-            <tr><td class="mut">Point reading</td><td>{waits ? eng(reading, unitOfIt, 6) : '-'}</td></tr></tbody></table>
-          <label class="frow" style="margin-top:12px"><span>Meter reading</span><span class="fld" title={no}><input value={meter} disabled={!l} placeholder={unitOfIt} aria-label="Meter reading"
-            onInput={e => setMeter((e.target as HTMLInputElement).value)} onKeyDown={e => { if (e.key === 'Enter' && waits) void give(); }} /></span></label>
-          <div class="kv" style="margin-top:10px"><span>Error</span><b>{isFinite(err) ? `${err > 0 ? '+' : ''}${eng(err, unitOfIt, 3)}${value ? `, ${err > 0 ? '+' : ''}${Math.round(err / Math.abs(value) * 1e6)} ppm` : ''}` : '-'}</b></div>
-          <div class="lab" style="margin:16px 0 8px">Stored calibration</div>
-          <div class="kv" title={no}><span>Date</span><b>{date > 0 ? `${String(date).slice(0, 4)}-${String(date).slice(4, 6)}-${String(date).slice(6)}` : '-'}</b><span>Zero table</span><b>{isFinite(zeros) ? `${zeros} points` : '-'}</b></div></div>
       </div>
     </Dialog>
   );

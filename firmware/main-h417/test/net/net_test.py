@@ -255,6 +255,26 @@ def t_commands(eq, r):
     for bad, e in (("FOO,1", ILL), ("LDO,3", RANGE), ("LDO", MISS), ("LDO,1,2,3", EXTRA)):
         eq(f"CAL:POIN {bad}" + E, e)
     eq("CAL:SAVE;ABOR" + E, NO)
+    # with a meter, step by step (net/ScpiCal.cpp)
+    eq("CAL:GUID:STAT?", "IDLE,NONE,0,0,0,0.000,0.000000,0.000000,0.000000,0,0,0,NONE")
+    eq("CAL:GUID:STAR LOW,FEW,10000,0.25" + E, NO)
+    eq("calibration:guide:state?", "WIRE,LOW,0,2,1,0.000,0.000000000,0.000000,0.000000000,0,0,0,OFF")
+    eq("CAL:GUID:NEXT;:CAL:GUID:STAT?", "READ,LOW,1,2,1,3.300,0.000330000,3.300120,-0.000329990,0,4,0,NONE")
+    eq("CAL:GUID:VAL 0.00032871,3.2998" + E, NO)
+    eq("CAL:GUID:VAL -3.2e-4" + E, no("negative"))
+    eq("CAL:GUID:VAL 328.71" + E, no("a thousand times off"))
+    eq("CAL:GUID:POIN? 1", "1,3.300,0.000330000,0.000328710,3.299800,0.000330120,0.000328705")
+    for bad, e in (("VAL", MISS), ("VAL 1,2,3", EXTRA), ("NEXT 1", EXTRA), ("STAR FOO,FEW", ILL), ("STAR VOLT,ALL", ILL), ("STAR MID,FEW,330,0", RANGE),
+                   ("STAR LOW,FEW,0,1", no("use a resistor")), ("BACK", no("no point")), ("SAVE", no("nothing to save"))):
+        eq(f"CAL:GUID:{bad}" + E, e)
+    eq("CAL:GUID:DATA? 0", '"PACAL1",1A2B3C4D5E6F7788,3,600,00000000')
+    eq("CAL:GUID:DATA? 1", '"' + "0" * 512 + '"')
+    eq("CAL:GUID:DATA? 3", '"' + "0" * 176 + '"')
+    eq("CAL:GUID:DATA 1," + "0" * 512 + E, NO)
+    eq("CAL:GUID:DATA 0,1A2B3C4D5E6F7788,600,00000000" + E, NO)
+    eq("CAL:GUID:DATA 0,1A2B3C4D5E6F7789,600,00000000" + E, no("another unit"))
+    eq("CAL:GUID:DATA 0,1A2B3C4D5E6F7788,601,00000000" + E, no("other firmware"))
+    eq("CAL:GUID:DATA 0,1A2B3C4D5E6F7788,600,00000001" + E, no("damaged"))
     # panel, clock, network, trigger, logic
     eq("SYST:PAN:BRIG 40;BRIG?;STAR HOME;STAR?", "40;HOME")
     eq("SYST:PAN:STAR GRAPH" + E, no("no graph screen yet"))

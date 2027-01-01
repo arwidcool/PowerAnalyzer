@@ -118,7 +118,7 @@ PA_COLD int16_t signedOf(const char *a, char unit, int32_t exp, int64_t &v, int3
     uint32_t      m = 0u;
     const int16_t e = number(a, unit, m, exp);
     v               = neg ? -(int64_t)m : (int64_t)m;
-    digit           = 1000000;
+    digit           = 1000000;   /* volts. Nobody asks for it with amps */
     bool dot = false;
     for (; (*a >= '0' && *a <= '9') || *a == '.'; a++) {
         digit = dot ? digit / 10 : digit;
