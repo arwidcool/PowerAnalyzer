@@ -19,7 +19,7 @@ SharedMailbox g_mailbox;
 static std::vector<uint8_t> g_disk;   // the whole card
 static bool g_in = true, g_bad_read, g_play, g_web, g_fonts = true;
 static SdCard::State g_state = SdCard::State::Ready;
-static bool g_done, g_ok;
+static bool g_done, g_ok, g_line;     // g_line: the sample stream has the ring (v3f/SdSpill)
 alignas(16) static uint8_t g_ring[240u * 1024u];
 
 SdCard::State SdCard::state() { return g_state; }
@@ -48,6 +48,7 @@ bool     Play::ringFree() { return !g_play; }
 uint8_t *Play::ring() { return g_ring; }
 bool     SdFonts::finished() { return g_fonts; }
 bool     SdIo::busy() { return g_web; }
+bool     SdSpill::ringMine() { return !g_line; }
 
 // A whole-card FAT32 volume with one file (or none) in its root
 static void p16(uint8_t *p, uint32_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); }
@@ -138,6 +139,20 @@ int main()
     g_play = true;  CHECK(fetch(types) == 255); g_play = false;     // a clip, a web write, the fonts: asked again later
     g_web = true;   CHECK(fetch(types) == 255); g_web = false;
     g_fonts = false; CHECK(fetch(types) == 255); g_fonts = true;
+
+    g_line = true;                                                  // the stream has the ring: nothing is written there until it gave it back
+    memset(g_ring, 0x5A, sizeof g_ring);
+    const uint8_t *d = nullptr;
+    uint32_t       n = 0;
+    CHECK(SdFile::load("BATT    TXT", BattFile::kBytes));
+    for (int i = 0; i < 100; i++) SdFile::task();
+    CHECK(SdFile::loaded(d, n) == Mbox::kFileLoading && SdFile::held());
+    bool clean = true;
+    for (const uint8_t b : g_ring) clean = clean && b == 0x5A;
+    CHECK(clean);
+    g_line = false;
+    for (int i = 0; i < 100 && SdFile::busy(); i++) SdFile::task();
+    CHECK(SdFile::loaded(d, n) == Mbox::kFileReady && n >= good.size() && memcmp(d, good.data(), good.size()) == 0);
 
     // The panel update's file lies in the ring until V5F takes it: not overwritten
     card("PANEL   BIN", good);
