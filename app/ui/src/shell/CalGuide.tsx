@@ -8,7 +8,7 @@ import { ask, noSet, refresh, unit } from '@/state/unit';
 import { activeId, activeProfile } from '@/state/limits';
 import { parseCurCal, spanText, WARM_S } from '@/state/curcal';
 import { choice, keepOld, newGuide, setChoice } from '@/state/calstore';
-import { ampText, mostAmps, ENDED, isRange, LEFT, loadOf, needsLoad, ohmText, reason, refusedText, sameWires, STEPS, stepsOf, taken, verdicts, wiresFor, wireTodo, type Choice, type Guide, type Range, type Res, type Step, type Trouble, type Wires } from '@/state/calguide';
+import { ampText, mostAmps, ENDED, isRange, LEFT, loadOf, needsLoad, ohmText, ownCurrent, reason, refusedText, sameWires, STEPS, stepsOf, taken, verdicts, wiresFor, wireTodo, type Choice, type Guide, type Range, type Res, type Step, type Trouble, type Wires } from '@/state/calguide';
 import { digitsOf, doubt, parseTyped, STILL_N, type Kind, type Scale } from '@/state/meterread';
 import { dropMeter, meter, meterCfg } from '@/state/meter';
 import { setOf } from '@/state/metersets';
@@ -220,14 +220,16 @@ function Run({ g, frame, panel, ask: askStop }: { g: Guide; frame: Frame; panel:
     <>{title}<div class="warnbox" role="alert">{g.refused.value}</div></>);
 
   // The wires already are as asked: the next test starts by itself.
-  const same = !!s && state === 'WIRE' && !t && sameWires(wiresFor(c, j, s.note), was);
+  const same = !!s && state === 'WIRE' && !t && !ownCurrent(j, s.note) && sameWires(wiresFor(c, j, s.note), was);
   if (!s || (state === 'WIRE' && !same)) {
     const to = s ? wiresFor(c, j, s.note) : was, lines = s ? wireTodo(was, to) : [], dial = !auto && to.meter && (!was.meter || (!was.load && !!to.load)) && kind === 'V';
-    if (dial) lines.push('Turn the dial to DC volts.');
+    const own = !!s && ownCurrent(j, s.note) && !auto;
+    if (dial && !own) lines.push('Turn the dial to DC volts.');
+    if (own) lines.push('Turn the dial to DC amps.');
     const change = t?.change && isRange(j.step), sw = t?.show === 'swap';
     const say = t ? `${t.title}. ${t.todo.join(' ')}` : lines.join(' ') || 'The wires stay as they are.';
     return frame(<><span class="fl">{g.said.value}</span>{stopB}{skipStep}<button class="btn2 pri" disabled={!s} onClick={() => void (change ? g.restart(choice.peek()) : g.wired())}>{t ? 'Test again' : 'Wires are ready'}</button></>,
-      <div class="two">{draw({ wires: to, hot: t ? FAULT_HOT[t.show] : hotOf(was, to, dial ? 1 : 0), fault: t?.show, from: t ? null : was.socket, dial: !to.meter ? 'OFF' : kind === 'A' && !auto ? 'V' : dialFor(kind, j.step), say, ...(t?.show === 'noload' || sw ? { dial: dialFor(kind, j.step) } : {}) })}
+      <div class="two">{draw({ wires: to, hot: t ? FAULT_HOT[t.show] : hotOf(was, to, dial || own ? 1 : 0), fault: t?.show, from: t ? null : was.socket, dial: !to.meter ? 'OFF' : dialFor(kind, j.step), say, ...(t?.show === 'noload' || sw ? { dial: dialFor(kind, j.step) } : {}) })}
         <div class="do" aria-live="polite">{title}{lost}
           <p class="safe"><i></i>Output is off. You can change the wires.</p>
           {t && <div class="warnbox" role="alert"><b>{t.title}</b></div>}

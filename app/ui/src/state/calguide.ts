@@ -2,7 +2,7 @@
 // points, the limits and the checks (CAL:GUID). This passes the meter's values and asks for the wires.
 import { signal } from '@preact/signals';
 import { doubt, stillLimit, type Doubt, type Kind, type Still } from './meterread.ts';
-import type { Meter } from './meter.ts';
+import { MeterTrouble, type Meter } from './meter.ts';
 
 export type Part = 'VOLT' | 'FINE' | 'ZERO' | 'LOW' | 'MID' | 'HIGH' | 'LIM';
 /** What the user sees as one step. */
@@ -52,6 +52,9 @@ export function wiresFor(c: Choice, j: Job, note: string): Wires {
   if (note === 'OFF' || note === 'LOADON' || !needsLoad(j.step)) return { meter: true, load: null, socket: null };
   return { meter: true, load: loadOf(c, j.step), socket: j.step === 'HIGH' || j.step === 'LIM' ? '10A' : 'mA' };
 }
+/** LOW begins with the meter's own current. Its V socket draws some with the dial on volts and none on amps, and the
+ *  points are read on amps: so the dial stands on amps for this already. */
+export const ownCurrent = (j: Job, note: string) => j.part === 'LOW' && note === 'OFF';
 export const sameWires = (a: Wires, b: Wires) => a.meter === b.meter && a.socket === b.socket && a.load?.ohm === b.load?.ohm && a.load?.watt === b.load?.watt;
 export const ohmText = (o: number) => (o >= 1e6 ? `${+(o / 1e6).toPrecision(4)} MΩ` : o >= 1000 ? `${+(o / 1000).toPrecision(4)} kΩ` : `${+o.toPrecision(4)} Ω`);
 export const loadName = (l: Res) => (l.ohm ? `${ohmText(l.ohm)} resistor` : 'electronic load');
@@ -239,7 +242,8 @@ export class Guide {
         const need = wiresFor(this.choice, j, s.note);
         if (s.note === 'OFF' || s.note === 'ON' || s.note === 'NONE') {
           this.trouble.value = null;
-          if (sameWires(need, this.wires.value)) { await this.send('NEXT'); const t = parseStat(await this.ask(`${Q}STAT?`)); if (t) this.stat.value = t; }
+          // The dial has to move first: the user says when.
+          if (sameWires(need, this.wires.value) && !ownCurrent(j, s.note)) { await this.send('NEXT'); const t = parseStat(await this.ask(`${Q}STAT?`)); if (t) this.stat.value = t; }
         } else this.trouble.value ??= troubleFor(s.note, this.kind(), need.load ?? null, need.socket) ?? { title: 'The wiring test failed', todo: ['Compare the wires with the picture.'], show: 'none' };
       } else if (s.state === 'DONE') await this.finish(j, s);
       else if (s.state === 'TEST' || s.state === 'READ') { if (this.meter) void this.measure(j, s); } else this.still.value = null;
@@ -257,7 +261,10 @@ export class Guide {
     if (this.stat.value?.state !== 'WIRE') return;
     this.busy = true;
     this.wires.value = wiresFor(this.choice, j, s.note); this.trouble.value = null; this.said.value = null;
-    try { await this.send('NEXT'); } catch (e) { this.said.value = refusedText(reason(e)); } finally { this.busy = false; }
+    try {
+      if (this.meter?.auto && ownCurrent(j, s.note)) { this.meter.span(0.4e-3); await this.meter.one('A'); }
+      await this.send('NEXT');
+    } catch (e) { this.said.value = e instanceof MeterTrouble ? e.message : refusedText(reason(e)); } finally { this.busy = false; }
     await this.tick();
   }
   private key(j: Job, s: Stat) { return `${this.at.value}:${j.part}:${s.state}:${s.point}`; }

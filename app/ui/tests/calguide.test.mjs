@@ -83,12 +83,14 @@ test('a whole run, typed, and saved', async () => {
   await g.save(); await until(() => g.phase.value === 'saved', 'saved'); assert.equal(sent.at(-1), 'SAVE'); link.close();
 });
 test('a whole run with a connected meter', async () => {
-  const { g, link, sent, c } = rig('', { way: 'meter' }), w = wire(), m = meterOn(w, pickSet(FIRST, 'scpi'), quick);
+  let dial = null; const at = [], { g, link, sent, c } = rig('', { way: 'meter' }), w = wire(undefined, d => { dial = d; }), push = sent.push.bind(sent); sent.push = x => { at.push(dial); return push(x); };
+  const m = meterOn(w, pickSet(FIRST, 'scpi'), quick);
   await g.begin(c, m);
   while (g.phase.value === 'run') { if (g.held.value || g.refused.value) throw new Error(g.held.value ?? g.refused.value); if (g.stat.value?.state === 'WIRE') await g.wired(); await wait(5); }
   assert.equal(g.phase.value, 'result'); assert.equal(g.rows.value.length, 25 + 5 + 3 * 5);
   for (const r of g.rows.value) { assert.ok(r.count >= 5 && r.all.length >= 5, 'several readings'); assert.ok(r.span >= 0 && r.waited > 0); }
   assert.ok(g.rows.value.filter(r => r.kind === 'A').every(r => r.meterV > 0), 'volts and amps of one point'); assert.ok(sent.filter(l => l === 'TAKE').length >= 45);
+  const low = sent.indexOf('STAR LOW,MANY,10000,0.25'); assert.equal(at[sent.indexOf('NEXT', low)], 'A', 'on amps before its own current is measured');
   assert.ok(w.log.includes('CONF:CURR:DC') && w.log.includes('CONF:VOLT:DC')); link.close();
 });
 test('what the wiring test finds stops the run until it is put right', async () => {
