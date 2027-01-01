@@ -21,6 +21,8 @@ export class Splice {
   private us = 0; private at = 0; private owed = 0; private open = false; private fresh = false;
   /** Joins made, and the slots of time between them: the unit restarted or was away. No sample of it was dropped on the way. */
   joins = 0; away = 0; awayS = 0;
+  /** Readings a second, current and voltage together. */
+  sps = SPS;
   /** Another connection: its first bytes start a frame. */
   link() { this.carry = null; if (this.run >= 0) this.fresh = this.open = true; }
   /** Takes the bytes as they come, gives back the whole frames in them. `now`: PC time, seconds. */
@@ -40,6 +42,7 @@ export class Splice {
   /** Changes the header. Gives back frames without samples to put before it when the gap is too long for one. */
   private frame(v: DataView, now: number): Uint8Array | null {
     const seq = v.getUint32(12, true), run = v.getUint32(16, true), n = v.getUint16(24, true), us = v.getUint32(44, true);
+    this.sps = v.getUint32(40, true) || SPS;
     if (this.run < 0) this.run = this.ran = run;
     else {
       const d = ((us - this.us) >>> 0) / 1e6, pc = Math.max(0, now - this.at);
@@ -52,7 +55,7 @@ export class Splice {
     let far: Uint8Array | null = null;
     v.setUint32(16, this.run, true);
     if (n && this.open) {
-      let slots = 2 * Math.max(1, Math.round((this.owed * (v.getUint32(40, true) || SPS) - n) / 2));
+      let slots = 2 * Math.max(1, Math.round((this.owed * this.sps - n) / 2));
       const more = Math.floor(slots / FAR);
       if (more) {
         far = new Uint8Array(more * HDR); slots = Math.max(2, slots - more * FAR);
