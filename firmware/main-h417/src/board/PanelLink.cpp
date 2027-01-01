@@ -50,7 +50,7 @@ enum : uint8_t {
 enum : uint8_t { PHello = 0x81, PKey = 0x82, PEnc = 0x83, PPower = 0x84, PRtc = 0x85, PStatus = 0x86, PPong = 0x87, PUpdate = 0x88, PResume = 0x8E };
 /* the panel's update loader (front-panel-v203/include/boot_map.h): same framing, answer = type | 0x80 */
 enum : uint8_t { LReady = 0xC0, LStart = 0x41, LData = 0x42, LEnd = 0x43, LBoot = 0x44, LInfo = 0x45, LAns = 0x80 };
-enum : uint8_t { StOk = 0, StSeq = 1, StBusy = 5, StNone = 0xFF /* ours: no answer */ };
+enum : uint8_t { StOk = 0, StSeq = 1, StBusy = 5, StState = 6, StNone = 0xFF /* ours: no answer */ };
 /* what is waiting to be sent, in this order */
 enum : uint16_t {
     WLed = 1, WBl = 2, WRtcSet = 4, WRtcGet = 8, WState = 16, WTheme = 32, WBright = 64, WBuzzer = 128, WFan = 256, WSound = 512,
@@ -337,7 +337,7 @@ PA_COLD bool updFrame(uint8_t type, const uint8_t *p, uint8_t n, uint32_t now)
         break;
     case Upd::End:
         if (type == (LEnd | LAns)) {
-            if (st != StOk) {
+            if (st != StOk && !(st == StState && s_updTry != 0u)) {   /* END again, its answer was lost: nothing left to end. BOOT says if it is whole */
                 if (n >= 9u) {
                     Debug::printf("  loader CRC32 %08lx, sent %08lx\r\n", (unsigned long)get32(p + 5),
                                   (unsigned long)s_imgCrc);
@@ -402,6 +402,10 @@ PA_COLD void gotFrame(uint8_t type, const uint8_t *p, uint8_t n, uint32_t now)
         if (n >= 4u) {
             s_info = {p[0], p[1], p[2], p[3], n > 4u ? p[4] : (uint8_t)255u};
             s_upAt = now;
+            if (s_upd == Upd::Boot) {   /* it runs already: the answer to BOOT was lost */
+                s_upd     = Upd::Hello;
+                s_updWait = false;
+            }
             if (s_upd >= Upd::Update) {
                 break;   /* a firmware HELLO in the middle of an update: the update's own answers decide */
             }
@@ -692,7 +696,7 @@ PA_COLD void updStep(uint32_t now)
             return;
         }
         s_updWait = false;
-        if (++s_updTry >= (s_upd == Upd::End ? 1u : CFG_PANEL_UPD_TRIES)) {
+        if (++s_updTry >= CFG_PANEL_UPD_TRIES) {
             switch (s_upd) {
             case Upd::Update:   /* no firmware answered: the panel may sit in its loader already */
                 s_upd    = Upd::Info;
