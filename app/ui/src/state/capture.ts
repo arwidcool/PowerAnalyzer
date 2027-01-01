@@ -13,7 +13,7 @@ import { AGG, type Place } from '@/engine/lab/protocol';
 import { SPS } from './stream';
 import { alone } from '@/engine/alone';
 import type { HeadExtra } from './rechead';
-import { Pyramid, type ColsOut } from './pyramid';
+import { LOST_MAX, Pyramid, type ColsOut } from './pyramid';
 import { joinRow } from './foldrows';
 
 export const MAGIC = 'PACAP1\n';
@@ -164,7 +164,7 @@ export class Capture {
       this.gaps[i] = b[o + 7] > 0 ? 1 : b[o + 7] < 0 ? 3 : b[o + 12] > 0 ? 0 : 2; this.range[i] = b[o + 8];
       this.gapN[i] = Math.abs(b[o + 7]);
       this.p[i] = b[o + 9]; this.pmin[i] = b[o + 10]; this.pmax[i] = b[o + 11]; this.cnt[i] = b[o + 12];
-      this.lostN[i] = b[o + 13]; this.skipN[i] = b[o + 14]; this.unmeasN[i] = b[o + 15]; this.fillA[i] = b[o + 16]; this.fillP[i] = b[o + 17];
+      this.lostN[i] = Math.min(b[o + 13], LOST_MAX); this.skipN[i] = b[o + 14]; this.unmeasN[i] = b[o + 15]; this.fillA[i] = b[o + 16]; this.fillP[i] = b[o + 17];
       if (!this.folds) { this.n++; continue; }
       if (this.open && this.slot(i) === this.slot(this.n)) joinRow(this, this.n, i); else this.n = i;
       this.open = true;

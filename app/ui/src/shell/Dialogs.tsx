@@ -8,6 +8,7 @@ import { unit, faultList, ext, why, losses } from '@/state/unit';
 import { link, start, SPS, counters } from '@/state/stream';
 import { tabs, activeTab, MAGIC } from '@/state/capture';
 import { csvTime, zeroOf } from '@/state/clock';
+import { lostAt } from '@/state/pyramid';
 import { headerNow, marksOf } from '@/state/marks';
 import { captureKind, NO_CURRENT } from '@/state/gapkind';
 import { cutOff, readOff } from '@/state/outlog';
@@ -362,7 +363,7 @@ function Export() {
         const block = async (c: typeof cap, i: number) => {
           const b = blockAt(c.t[i], span[0], per);
           if (b !== b0) { flush(); b0 = b; tb = span[0] + b * per; if (lines) ln = lines.at(b) ?? await lines.read(b); }
-          gap += Math.trunc(c.gapN[i]); nl += c.lostN[i]; ns += c.skipN[i]; nu += c.unmeasN[i];
+          gap += Math.trunc(c.gapN[i]); nl += lostAt(c, i); ns += c.skipN[i]; nu += c.unmeasN[i];
           const nw = c.cnt[i]; if (!(nw > 0)) return; // a block with a lost sample keeps its others
           k += nw; sa += c.a[i] * nw; sv += c.v[i] * nw; sp += c.p[i] * nw;
           amn = Math.min(amn, c.amin[i]); amx = Math.max(amx, c.amax[i]);
