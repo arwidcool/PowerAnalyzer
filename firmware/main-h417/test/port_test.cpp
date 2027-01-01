@@ -1,5 +1,6 @@
 // port_test.cpp - the real board/Logic.cpp, board/DigIo.cpp and shared/Gpio_h417.cpp on the real chip header, memory at the
 // registers' addresses. A DMA transfer and a port's BSHR take effect in step(). Build: test/host_tests.bat.
+#include <initializer_list>
 #include <stdarg.h>
 #include <stdio.h>
 
@@ -29,7 +30,8 @@ uint32_t micros() { return 0u; }
 namespace Hal { uint32_t irqDisable() { return 0u; } void irqRestore(uint32_t) {} }
 void Debug::printf(const char *, ...) {}
 void Debug::print(const char *) {}
-namespace Fault { void raise(uint8_t, uint16_t, Sev) {} void clear(uint8_t) {} bool isLive(uint8_t) { return false; } uint64_t live() { return 0u; } }
+static unsigned g_trigFault;   /* the last count told */
+namespace Fault { void raise(uint8_t c, uint16_t a, Sev) { g_trigFault = c == FAULT_TRIG ? a : g_trigFault; } void clear(uint8_t) {} bool isLive(uint8_t) { return false; } uint64_t live() { return 0u; } }
 Fault::Sev faultRuntimeSeverity(uint8_t) { return Fault::Warn; }
 bool UsbPd::lendDma(uint8_t, bool on) { return !on || g_lend; }
 namespace Acq { bool running() { return true; } uint32_t runId() { return 1u; } uint32_t place() { return 0u; } bool nextFrame(uint32_t &, uint32_t &) { return false; } }
@@ -53,6 +55,16 @@ static void pulseOver()   /* TIM10 reached the count: the DMA writes the word, t
     step();
     Logic::task();
     step();
+}
+
+static void edges(unsigned n)   /* the capture's DMA puts n edges into its ring, 3 counts apart */
+{
+    DMA_Channel_TypeDef *const c = Dma2::ch(kCh);
+    while (n--) {
+        TIM10->CNT_32 = TIM10->CNT_32 + 3u;
+        s_ts[(CFG_TRIG_RING - c->CNTR) & (CFG_TRIG_RING - 1u)] = TIM10->CNT_32;
+        c->CNTR = c->CNTR == 1u ? CFG_TRIG_RING : c->CNTR - 1u;
+    }
 }
 
 int main()
@@ -109,6 +121,28 @@ int main()
     check(Logic::trigIn(true) == nullptr && Logic::trigMode() == 1u, "trigger in");
     Logic::trigOff();
     check(Logic::trigOut(0u, 10u) == nullptr && Logic::trigMode() == 2u, "trigger out");
+    Logic::trigOff();
+
+    // more edges in one pass than the ring holds: the newest stay, the others are counted as lost
+    Logic::task();
+    check(Logic::trigIn(true) == nullptr, "trigger in, for the edges");
+    for (const unsigned n : {1u, 5u, 31u, 32u, 33u, 40u, 63u, 2u, 32u}) {
+        const uint32_t had = s_n, lost = s_ovf;
+        g_trigFault = 0u;
+        edges(n);
+        Logic::task();
+        const unsigned kept = n < CFG_TRIG_RING ? n : CFG_TRIG_RING, gone = n - kept;
+        bool           order = Logic::pulseAt(0u) == 0u;   /* the newest, no time after it */
+        for (uint8_t k = 1u; k < CFG_TRIG_KEEP && k < kept; k++) {
+            order = order && Logic::pulseAt((uint8_t)(k - 1u)) - Logic::pulseAt(k) == 3u;
+        }
+        char b[96];
+        snprintf(b, sizeof(b), "%u edges: %u kept, %u lost, fault %u", n, (unsigned)(s_n - had), (unsigned)(s_ovf - lost), g_trigFault);
+        check(s_n - had == kept && s_ovf - lost == gone && order && g_trigFault == (gone ? s_ovf : 0u), b);
+        const uint32_t was = s_n;
+        Logic::task();
+        check(s_n == was && s_ovf - lost == gone, "... and nothing more in the next pass");
+    }
     Logic::trigOff();
     g_lend = false;
     check(Logic::trigIn(true) != nullptr && Logic::trigMode() == 0u, "no channel: trigger in is refused");

@@ -35,6 +35,7 @@ uint32_t s_ts[CFG_TRIG_RING];   /* DMA ring: TIM10 CH4 capture */
 uint32_t s_tab;                 /* end of the pulse: the DMA writes it into the compare register */
 uint32_t s_t0;
 uint8_t  s_rd;
+uint32_t s_tsWas;               /* the last edge taken. Another one in its place: the DMA has been round the ring */
 uint32_t s_n, s_ovf, s_pulses;
 uint32_t s_at[CFG_TRIG_KEEP], s_atN, s_atRun;   /* the same edges as sample numbers */
 static_assert((CFG_TRIG_KEEP & (CFG_TRIG_KEEP - 1u)) == 0u, "power of 2");
@@ -244,6 +245,7 @@ PA_COLD const char *startIn(bool rise)
     Dma2::setup(kCh, CFG_DMAREQ_TIM10_CH4, &TIM10->CH4CVR_32, false, true, 4u, DMA_Priority_Medium);
     Dma2::go(kCh, s_ts, CFG_TRIG_RING);
     s_rd             = 0u;
+    s_tsWas          = s_ts[CFG_TRIG_RING - 1u];
     TIM10->DMAINTENR = (uint16_t)(TIM10->DMAINTENR | TIM_CC4DE);
     TIM10->CCER      = (uint16_t)(TIM10->CCER | TIM_CC4E);
     s_rise           = rise;
@@ -439,6 +441,13 @@ PA_COLD static void pulseEnd(bool gone)
     }
 }
 
+/* gone: at least so many, further rounds of the ring in one pass do not show */
+PA_COLD_SEC static void edgesLost(uint32_t gone)
+{
+    s_ovf += gone;
+    Fault::raise(FAULT_TRIG, (uint16_t)s_ovf, faultRuntimeSeverity(FAULT_TRIG));
+}
+
 PA_COLD_SEC static void pinLook()   /* a pulse on D0 to D7: over, or its timebase is */
 {
     if (Dma2::ch(kCh)->CNTR == 0u || !Acq::running()) {
@@ -465,18 +474,26 @@ void task()   /* hot: every main-loop pass */
     if (s_mode == Trig::In) {
         const uint8_t wr = (uint8_t)((CFG_TRIG_RING - Dma2::ch(kCh)->CNTR) & (CFG_TRIG_RING - 1u));
         /* TIM10 runs on while the converter pauses, the samples do not: from here back only the pauses of this pass count */
-        while (s_rd != wr) {   /* the DMA stored them already */
+        uint8_t n = (uint8_t)((wr - s_rd) & (CFG_TRIG_RING - 1u));
+        if (s_ts[(s_rd - 1u) & (CFG_TRIG_RING - 1u)] != s_tsWas) {   /* a whole ring and n: the newest ring of them is there */
+            if (n != 0u) {
+                edgesLost(n);
+            }
+            s_rd = wr;
+            n    = CFG_TRIG_RING;
+        }
+        for (; n != 0u; n--) {   /* the DMA stored them already */
             const uint32_t run = Acq::runId();
             s_atN              = run == s_atRun ? s_atN : 0u;
             s_atRun            = run;
-            s_at[s_atN++ & (CFG_TRIG_KEEP - 1u)] = Acq::place() - (TIM10->CNT_32 - s_ts[s_rd]);
+            s_tsWas            = s_ts[s_rd];
+            s_at[s_atN++ & (CFG_TRIG_KEEP - 1u)] = Acq::place() - (TIM10->CNT_32 - s_tsWas);
             s_rd = (uint8_t)((s_rd + 1u) & (CFG_TRIG_RING - 1u));
             s_n++;
         }
         if (TIM10->INTFR & TIM_CC4OF) {
             TIM10->INTFR = (uint16_t)~TIM_CC4OF;
-            s_ovf++;
-            Fault::raise(FAULT_TRIG, (uint16_t)s_ovf, faultRuntimeSeverity(FAULT_TRIG));
+            edgesLost(1u);
         }
     } else if (s_mode == Trig::Pin) {
         pinLook();
