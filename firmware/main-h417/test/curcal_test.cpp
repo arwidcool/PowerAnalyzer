@@ -29,6 +29,7 @@ const char *guideSave(uint32_t) { return nullptr; }
 bool        saveBusy() { return false; }
 void        refClear() {}
 bool        zeroing() { return false; }
+bool        zeroKnown(Rng) { return true; }
 }
 namespace ZeroSweep { uint32_t count() { return 0u; } bool running() { return false; } uint8_t percent() { return 0u; } void request() {} void yield() {} void stop() {} }
 void ChargePump::lend(Range) {}

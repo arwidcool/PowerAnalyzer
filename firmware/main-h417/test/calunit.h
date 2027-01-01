@@ -55,6 +55,7 @@ struct Wires {
     bool   shorted = false;
     double extra = 0.0;     /* something else on the posts, Ohm */
     bool   fuse = true, dialOpens = false;
+    bool   vOnly = false, onAmps = false;   /* the V socket draws only with the dial on V; where the dial is */
 } g_w;
 
 /* ---- board */
@@ -160,6 +161,7 @@ namespace Fmt { int format(char *d, size_t n, const char *f, ...) { va_list a; v
 
 namespace Store {
 static Rec *s_r; static DoneFn s_f; static bool s_sv, s_bad;
+static uint32_t s_half;   /* ... and of this one only one copy is good */
 static uint32_t s_mute;   /* the record with this magic number gives no answer */
 static std::map<uint32_t, std::vector<uint8_t>> s_rom;
 static uint32_t s_writes;
@@ -181,7 +183,7 @@ void     task()
         r.res = Fail;
     } else if (s_rom.count(r.magic)) {
         memcpy(r.data, s_rom[r.magic].data(), r.len);
-        r.res = Ok;
+        r.res = r.magic == s_half ? Part : Ok;
     } else {
         r.res = Blank;
     }
@@ -267,7 +269,7 @@ static void circuit()
     const double set = g_on && g_relay ? trueOf((uint32_t)(g_code + g_trimC)) : 0.0;
     double       g = g_w.shorted ? 50.0 : 0.0;
     g += g_w.extra > 0.0 ? 1.0 / g_w.extra : 0.0;
-    g += g_w.rIn > 0.0 ? 1.0 / g_w.rIn : 0.0;
+    g += g_w.rIn > 0.0 && !(g_w.vOnly && g_w.onAmps) ? 1.0 / g_w.rIn : 0.0;
     const bool path = g_w.fuse && !g_w.dialOpens;
     const double gl = path && g_w.rLoad > 0.0 ? 1.0 / (g_w.rLoad + g_w.burden) : 0.0;
     const double cc = path && g_w.cc > 0.0 ? g_w.cc : 0.0;
@@ -304,6 +306,7 @@ static void ms1()
         const int32_t ldo = Cal::ldoUv((int32_t)Adc51701::pinUv(3u));
         const uint32_t uv = (uint32_t)((double)ldo * 1e6 / CFG_DIV_LDO_VOLT_PPM + noise(100e-6) * 1e6);
         const int32_t na  = Cal::currentUv((Cal::Rng)r, raw, uv);
+        Cal::zlJumpSee(na, (uint32_t)(g_v * 1e6), r == 0u);
         CurCal::see(r, r == 2u ? (int32_t)fmin(2.1e9, na * 1000.0) : na);
         if (CalGuide::g_see) {
             CalGuide::see(r == 2u ? (int32_t)fmin(2.1e9, na * 1000.0) : na, r == 2u ? na : na / 1000);

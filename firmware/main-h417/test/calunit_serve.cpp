@@ -47,7 +47,6 @@ int main(int argc, char **argv)
         g_u.dac = {0.008, 12e-3, 6e-3, 0.3}; g_u.slow = {-0.006, 5e-3, 2e-3, 1.1}; g_u.fast = {0.009, -11e-3, 4e-3, 2.0};
         g_u.sense = 0.001; g_u.cur[0] = 0.008; g_u.cur[1] = -0.007; g_u.cur[2] = 0.012; g_u.iset = 0.03;
         setDefaults();
-        for (uint16_t k = 0u; k < s_d.zlN; k++) for (uint8_t r = 0u; r < 3u; r++) s_d.zl[r][k] = (int16_t)lround(rangeRaw(r, 0.0, s_d.zlV[k] * 1e-3) * 1e9 / zlUnit(r));
     } else {
         g_u.dac = {0.003, 4e-3, 6e-3, 0.3}; g_u.slow = {0.002, 1e-3, 3e-3, 1.1}; g_u.fast = {-0.004, -3e-3, 4e-3, 2.0};
         g_u.cur[0] = 0.004; g_u.cur[1] = -0.003; g_u.cur[2] = 0.006;
