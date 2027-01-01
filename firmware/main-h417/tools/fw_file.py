@@ -31,6 +31,10 @@ def make(main, panel, out):
         used, room = image_pack.staging_sectors(pau[256:n3], pau[n3:]), image_pack.M["BOOT_STAGE_SECTORS"]
         if used > room:
             sys.exit("fw_file: a unit in use needs %d sectors of 8 KB for both images, it has %d" % (used, room))
+        for r in image_pack.refusing(pau[256:n3], pau[n3:]):
+            if r not in image_pack.LEFT_OUT:
+                sys.exit("fw_file: a unit with main board %s refuses this file" % r)
+            print("fw_file: a unit with main board %s refuses this file, it goes in over USB or with a programmer" % r)
         parts += [(1, pau[:n3], ver), (2, pau[n3:], ver)]
         parts.append((5, open(os.path.join(image_pack.ROOT, "src", "loader", "pics.bin"), "rb").read(), b""))
         ldr = open(os.path.join(main, "loader2.bin"), "rb").read()

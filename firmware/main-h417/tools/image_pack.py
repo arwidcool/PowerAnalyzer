@@ -114,15 +114,26 @@ def second_loader(elf, flash):
     return struct.pack("<I", crc(body)) + body
 
 
-# Most sectors of the display and the main part in any release: 0.2.3 and all before it. A unit stages the larger of its own and the new one for each core,
-# so a build with one more in either is refused by every unit in use ("Firmware too large."), whatever its sum.
-RELEASED = (12, 44)
+# Every main board firmware a release had: sectors of its display and its main part, and how many it can stage. A unit stages the larger of its own
+# and the new one for each core, so a build with one more in either is refused by it ("Firmware too large."), whatever its sum. A new release goes in here.
+RELEASED = {"0.1.2": (9, 41, 53), "0.2.0": (12, 44, 56), "0.2.1": (12, 44, 56), "0.2.3": (12, 44, 56), "0.2.4": (12, 44, 56)}
+LEFT_OUT = {"0.1.2"}   # has less room than any firmware since needs: takes this one over USB or with a programmer
+
+
+def staged(v3f, v5f, release):
+    """Sectors a unit with this release stages for these images"""
+    n, (d, m, _) = M["BOOT_SECTOR"], RELEASED[release]
+    return max(d, -(-(M["BOOT_PAGE_BYTES"] + len(v3f)) // n)) + max(m, -(-len(v5f) // n))
 
 
 def staging_sectors(v3f, v5f):
-    """Sectors a unit stages for these images, with the largest release on it."""
-    n = M["BOOT_SECTOR"]
-    return max(RELEASED[0], -(-(M["BOOT_PAGE_BYTES"] + len(v3f)) // n)) + max(RELEASED[1], -(-len(v5f) // n))
+    """The most of them any release needs"""
+    return max(staged(v3f, v5f, r) for r in RELEASED if r not in LEFT_OUT)
+
+
+def refusing(v3f, v5f):
+    """The releases that do not take these images over the app"""
+    return [r for r in RELEASED if staged(v3f, v5f, r) > RELEASED[r][2]]
 
 
 def record(v3f, v5f):
