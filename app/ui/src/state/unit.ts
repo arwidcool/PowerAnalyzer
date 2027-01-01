@@ -304,6 +304,8 @@ export async function readOne(q: string) {
   if (a !== null && ext.peek()[q] !== a.trim()) ext.value = { ...ext.peek(), [q]: a.trim() };
 }
 
+/** The unit the faults shown are of. */
+let faultsOf: string | undefined;
 export async function refresh(): Promise<void> {
   await probeCaps();
   const idn = (await ask('*IDN?')) ?? '';
@@ -321,8 +323,10 @@ export async function refresh(): Promise<void> {
     rangeAuto: bool(await ask('CURR:RANG:AUTO?')),
   };
   // Last: the others take a while, and these two must not be old when they show.
-  const faults = await ask('SYST:FAUL?'), output = bool(await ask('OUTP?'));
-  noteFaults(faults, output);
+  const said = await ask('SYST:FAUL?'), output = bool(await ask('OUTP?')), where = link.peek()?.where;
+  // No answer is no word that a fault is gone: what this unit said last stays.
+  const faults = said ?? (where !== undefined && where === faultsOf ? unit.peek().faults : null);
+  if (said !== null) { faultsOf = where; noteFaults(said, output); }
   unit.value = { ...rest, output, faults };
   await readLive();
   await readExt();
