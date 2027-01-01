@@ -28,7 +28,7 @@ const KINDS = [LOST, NO_CURRENT, NOT_MEASURED, SKIPPED];
 export const REC_RATES = [0, 10_000, 1000, 100];
 /** The rate as the record controls show it, and what a day of it takes on the disk. */
 export const rateName = (r: number) => (!r ? '400 kSPS' : `${r >= 1000 ? `${r / 1000} k` : r} means`);
-export const rateHint = (r: number) => (!r ? 'Every sample. 210 GB a day.' : `Mean, min and max, ${r} a second. ${+(r * ROW_FILE * 86400 / 1e9).toPrecision(2)} GB a day.`);
+export const rateHint = (r: number) => (!r ? 'Every sample. 260 GB a day.' : `Mean, min and max, ${r} a second. ${+(r * ROW_FILE * 86400 / 1e9).toPrecision(2)} GB a day.`);
 export const rowsHead = (rate: number): RowsHead => ({ what: `Mean, min and max of every ${SPS / rate} samples. No raw samples.`, every: SPS / rate, rate });
 
 /** `k` engine rows as the file holds them. */

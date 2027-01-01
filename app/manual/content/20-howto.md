@@ -187,7 +187,7 @@ The posts stand higher by the drop in the leads. Set the over-voltage trip at le
 %goal Follow a device for up to 20 days in a small file.
 1. Click the rate until it says **1 k**, **10 k** or **100 means**.
 2. Set the time, `3 d`, and press **Record**.
-%result A row for each block with mean, lowest and highest. Every sample would fill about 210 GB a day.
+%result A row for each block with mean, lowest and highest. Every sample would fill about 260 GB a day.
 %see <<files#Recordings of means>>
 
 ### Keep the last 30 seconds

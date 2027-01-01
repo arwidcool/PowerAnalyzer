@@ -163,3 +163,13 @@ test('spectrum text', () => {
   assert.equal(hz(12, 0.25), '12.0 Hz'); assert.equal(hz(0.99999, 0.25), '1.00 Hz'); assert.equal(hz(50_000, 20), '50.00 kHz'); assert.deepEqual(segments(50, 900_000), [800_000, 400_000, 200_000, 100_000, 40_000]); assert.deepEqual(segments(50, 100), []);
   assert.deepEqual(segments(200_000, 300_000, 10), [40_000, 20_000, 10_000, 4000, 2000, 1000]); assert.equal(segments(200_000, 1e6, 0, true)[0], 400_000); assert.equal(segments(200_000, 1e6)[0], 20_000);
 });
+// A view too long for raw samples is read from means. A filter or window finer than these has no value there, the others go on.
+test('means: a filter or a window they cannot carry leaves the other formulas alone', { skip }, async () => {
+  const D = 0.01, n = 1000, f = () => new Float64Array(n), t = f().map((_, k) => k * D), i = f().map((_, k) => 1e-3 + 5e-4 * Math.sin(2 * Math.PI * 2 * k * D));
+  const row = () => ({ t: t.slice(), i: i.slice(), v: f().fill(3.3), p: i.map(x => x * 3.3), gap: new Uint8Array(n), range: new Int8Array(n), ic: i.slice(), pc: i.map(x => x * 3.3) });
+  const on = async list => (await runJob(await engine(), { what: 'math', progs: list.map(s => compile(s).prog), cols: 10, lo: 0, hi: n, ahead: 0, dt: D, src: { kind: 'rows', parts: [row()] } }, rest)).math;
+  const o = await on(['V / I', 'lowpass(I, 100 Hz)', 'mean(I, 1 ms)', 'lowpass(I, 99 Hz)', 'lowpass(I, 1 Hz)', 'mean(I, 0.5 s)']);
+  near(o[0].max, 3.3 / 5e-4, 1e-2, 'V / I');
+  assert.equal(o[1], null); assert.equal(o[2], null); assert.equal(o[3], null, '99 Hz on 100 means a second is not a filter of 1 Hz');
+  assert.ok(o[4].n > 0); near(o[5].mean, 1e-3, 1e-2, 'mean');
+});

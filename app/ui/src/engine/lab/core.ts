@@ -94,10 +94,12 @@ export async function runJob(m: LabModule, job: Job, rest: () => Promise<void>, 
   }
 
   if (job.what === 'math') {
-    return go(lab => { for (const p of job.progs) if (p && !lab.addFormula(p, job.cols)) throw new Error('A formula cannot run here.'); }, (lab, out) => {
+    // Means can be too coarse for the filter or the window of one: that one is not run.
+    let runs: boolean[] = [];
+    return go(lab => { runs = job.progs.map(p => !!p && lab.addFormula(p, job.cols)); }, (lab, out) => {
       let n = -1;
-      out.math = job.progs.map(p => {
-        if (!p) return null;
+      out.math = job.progs.map((_, k) => {
+        if (!runs[k]) return null;
         n++;
         const mn = new Float64Array(job.cols), mx = new Float64Array(job.cols), f = new Float64Array(6);
         lab.formula(n, mn, mx, f);

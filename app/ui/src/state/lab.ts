@@ -98,7 +98,7 @@ const last = new Map<string, { key: string; run: Run }>();
 /** Runs `ask` over the span: once for a span that stands still, again and again while the live view follows. */
 export function useRun(tabKey: string, tab: Tab | null, span: () => Span | null, follow: boolean, what: string, ask: () => Ask | string): Run {
   const s0 = span(), at = s0 && !follow ? `${s0.t0.toFixed(7)}|${s0.t1.toFixed(7)}` : '';
-  const key = `${tab ? '' : streamNow()}/${tab?.id ?? 0}|${tab ? tab.cap.n : 0}|${follow ? 'live' : at}|${s0?.how}|${loadOnly.value ? loadCap.value : ''}|${what}`;
+  const key = `${tab ? '' : streamNow()}/${tab?.id ?? 0}|${tab ? capKey(tab.cap) : 0}|${follow ? 'live' : at}|${s0?.how}|${loadOnly.value ? loadCap.value : ''}|${what}`;
   const [run, set] = useState<Run>(() => { const l = last.get(tabKey); return l && l.key === key ? l.run : NONE; });
   const fns = useRef({ span, ask }); fns.current = { span, ask };
   useEffect(useLab, []);
