@@ -101,8 +101,7 @@ PA_COLD int16_t dataOut(Out &o, uint32_t n)
         more(o.s, o.from, uid(b, sizeof(b)));
         num(o, blocks, 0u);
         num(o, all, 0u);
-        Fmt::format(b, sizeof(b), "%08lX", (unsigned long)Cal::imageCrc());
-        more(o.s, o.from, b);
+        more(o.s, o.from, crcText(b));
         return 0;
     }
     if (n > blocks) {
@@ -121,13 +120,10 @@ PA_COLD int16_t dataOut(Out &o, uint32_t n)
     return 0;
 }
 
-PA_COLD uint32_t hex(const char *p)
+PA_COLD char *crcText(char *b)
 {
-    uint32_t v = 0u;
-    for (; *p != '\0'; p++) {
-        v = v << 4 | (uint32_t)((*p <= '9' ? *p : *p + 9) & 15);
-    }
-    return v;
+    Fmt::format(b, 9u, "%08lX", (unsigned long)Cal::imageCrc());
+    return b;
 }
 
 /* A signed value in millionths (V) or billionths (A). digit: one of its last digit */
@@ -235,7 +231,7 @@ PA_COLD int16_t run(Session &s, uint8_t what, bool q, char *p)
         if (const int16_t e = number(c, 0, all, 0)) {
             return e;
         }
-        no = strcmp(b, uid(u, sizeof(u))) != 0 ? "another unit" : CalGuide::dataEnd(all, hex(d));
+        no = strcmp(b, uid(u, sizeof(u))) != 0 ? "another unit" : CalGuide::dataEnd(all == bytes(), strcmp(d, crcText(u)) == 0);
         if (no != nullptr) {
             CalGuide::abort();
         }
@@ -252,20 +248,19 @@ PA_COLD int16_t run(Session &s, uint8_t what, bool q, char *p)
 
 PA_COLD bool ScpiCal::unit(Session &s, const char *hdr, bool q, char *arg)
 {
-    static PA_COLD_DATA const char *const kHead[2] = {"CALibration", "GUIDe"};
+    char w[20];
     hdr += *hdr == ':' ? 1 : 0;
-    for (const char *h : kHead) {
-        char    w[13];
-        uint8_t n = 0u;
-        while (*hdr != '\0' && *hdr != ':' && n < sizeof(w) - 1u) {
-            w[n++] = *hdr++;
-        }
-        w[n] = '\0';
-        if (choice(w, h) != 0u || *hdr++ != ':') {
-            return false;
-        }
+    const char *last = strrchr(hdr, ':');
+    const size_t n   = last == nullptr ? sizeof(w) : (size_t)(last - hdr);
+    if (n >= sizeof(w)) {
+        return false;
     }
-    const uint8_t what = choice(hdr, kWhat);
+    memcpy(w, hdr, n);
+    w[n] = '\0';
+    if (choice(w, "CAL:GUID,CALIBRATION:GUIDE") == 0xFFu) {
+        return false;
+    }
+    const uint8_t what = choice(last + 1, kWhat);
     const int16_t e    = what == 0xFFu ? (int16_t)-113 : run(s, what, q, arg);
     if (e != 0) {
         Scpi::error(s, e);

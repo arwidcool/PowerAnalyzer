@@ -27,7 +27,17 @@ void end()    { Hal::dbgEnd(); }
 void resume() { Hal::dbgBegin(Board::kDebugBaud, 0u); }
 
 void write(const char *s, size_t n) { Hal::dbgWrite(s, n); }
-PA_COLD void print(const char *s)           { Hal::dbgWrite(s, strlen(s)); }
+PA_COLD void print(const char *s)
+{
+    char b[64];
+    for (Fmt::Text t(s); *t != '\0';) {
+        size_t n = 0u;
+        for (; *t != '\0' && n < sizeof(b); ++t) {
+            b[n++] = *t;
+        }
+        Hal::dbgWrite(b, n);
+    }
+}
 PA_COLD void nl()                           { print("\r\n"); }
 
 PA_COLD void writeLine(const char *s)

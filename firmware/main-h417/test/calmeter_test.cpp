@@ -358,13 +358,13 @@ static void text()
     check(part(CalGuide::Volt, CGSet::Few) && CalGuide::save(0u) == nullptr, "another calibration saved"); wait(1500u);
     const std::vector<uint8_t> b = image();
     check(a != b, "%u bytes, crc %08X", (unsigned)a.size(), crc);
-    check(send(700) == nullptr && CurCal::busy() && !strcmp(CalGuide::dataEnd((uint32_t)a.size(), crc), "damaged"), "one bit wrong: refused");
+    check(send(700) == nullptr && CurCal::busy() && !strcmp(CalGuide::dataEnd(true, Cal::imageCrc() == crc), "damaged"), "one bit wrong: refused");
     CalGuide::abort(); wait(1500u);
     check(image() == b && !CurCal::busy(), "... the stored one is back");
     check(!strcmp(CalGuide::dataIn(3u, "00"), "order"), "not in order: refused");
-    check(send(-1) == nullptr && !strcmp(CalGuide::dataEnd((uint32_t)a.size() - 4u, crc), "other firmware"), "another length: refused");
+    check(send(-1) == nullptr && !strcmp(CalGuide::dataEnd(false, true), "other firmware"), "another length: refused");
     CalGuide::abort(); wait(1500u);
-    check(send(-1) == nullptr && CalGuide::dataEnd((uint32_t)a.size(), crc) == nullptr && image() == a && Cal::unsaved(), "whole: in force");
+    check(send(-1) == nullptr && CalGuide::dataEnd(true, Cal::imageCrc() == crc) == nullptr && image() == a && Cal::unsaved(), "whole: in force");
     check(CalGuide::save(0u) == nullptr, "saved"); wait(1500u);
     (void)Cal::begin(); wait(1500u);
     check(image() == a && users(), "after a restart too");

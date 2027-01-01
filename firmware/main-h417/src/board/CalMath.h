@@ -61,19 +61,6 @@ inline Lin inverse(const Lin &l)
     return Lin{ginv - kOne, -(int32_t)(((int64_t)l.o * ginv + (1 << 23)) >> 24)};
 }
 
-/* dz * d / span, rounded, for d <= span. The product needs 64 bits (4.5 uA across 0.5 V in uV); divided without the
- * divide instruction (SoftDiv.h), about 12 steps. */
-inline int32_t lerpRound(int32_t dz, uint32_t d, uint32_t span)
-{
-    if (span == 0u) {
-        return 0;
-    }
-    uint64_t       rest;
-    const uint64_t m = (uint64_t)(uint32_t)(dz < 0 ? -dz : dz) * d + span / 2u;
-    const int32_t  q = (int32_t)SoftDiv::divMod64(m, span, rest);
-    return dz < 0 ? -q : q;
-}
-
 /* What has to be added to a reading x: a straight line and, on top of it, r[] between the points x[], rising. Over the last one r holds, under the first it goes on. */
 struct Corr {
     int32_t        a, b;   /* b in Q24 */
@@ -114,8 +101,7 @@ PA_COLD_INL inline int32_t corrAt(const Corr &c, int32_t x)
         while (k < c.n && c.x[k] < x) {
             k++;
         }
-        const int32_t d = x - c.x[k - 1u], l = k < c.n ? lerpRound(c.r[k] - c.r[k - 1u], (uint32_t)(d < 0 ? -d : d), (uint32_t)(c.x[k] - c.x[k - 1u])) : 0;
-        v += c.r[k - 1u] + (d < 0 ? -l : l);
+        v += c.r[k - 1u] + (k < c.n ? (int32_t)((int64_t)(c.r[k] - c.r[k - 1u]) * (x - c.x[k - 1u]) / (c.x[k] - c.x[k - 1u])) : 0);
     }
     return v;
 }
@@ -166,6 +152,19 @@ inline int32_t zeroLoad(const uint16_t *axis, const int16_t *val, uint16_t n, ui
  * points, rounded. zeroLoad() cuts OUT+ to whole mV and the result to whole units: 16 nA steps and up to 10 nA per mV
  * where the board's own draw is steep, so the zero jumped with the last mV [V] 26.199. No line across segment 'jump'
  * (0xFFFF: none): its lower point holds, as before. */
+/* dz * d / span, rounded, for d <= span. The product needs 64 bits (4.5 uA across 0.5 V in uV); divided without the
+ * divide instruction (SoftDiv.h), about 12 steps. */
+inline int32_t lerpRound(int32_t dz, uint32_t d, uint32_t span)
+{
+    if (span == 0u) {
+        return 0;
+    }
+    uint64_t       rest;
+    const uint64_t m = (uint64_t)(uint32_t)(dz < 0 ? -dz : dz) * d + span / 2u;
+    const int32_t  q = (int32_t)SoftDiv::divMod64(m, span, rest);
+    return dz < 0 ? -q : q;
+}
+
 /* What the line between two points leaves: sag at the middle, skew leaning it to the lower (+) or upper (-) point.
  * 0 on both points. d of span along the segment. */
 inline int32_t archNa(int32_t sag, int32_t skew, uint32_t d, uint32_t span)

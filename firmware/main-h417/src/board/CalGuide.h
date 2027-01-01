@@ -44,7 +44,7 @@ const char *back();
 const char *apply();
 const char *save(uint32_t date);
 const char *dataIn(uint16_t n, const char *hex);
-const char *dataEnd(uint32_t bytes, uint32_t crc);
+const char *dataEnd(bool whole, bool right);   /* as many bytes as ours, the checksum too */
 void        abort();
 void        now(Now &n);
 bool        point(uint8_t n, Point &p);

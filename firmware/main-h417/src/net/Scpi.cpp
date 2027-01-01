@@ -15,6 +15,12 @@
 #include "net/Services.h"
 #include "pa_cold.h"
 #include "system/Fmt.h"
+#if defined(Core_V5F)
+#include "system/FmtPairs.h"
+#define PA_PAIRS kScpiPairs
+#else
+#define PA_PAIRS nullptr
+#endif
 
 namespace {
 
@@ -178,20 +184,37 @@ constexpr Cmd kList[] = {
 };
 
 /* The search runs from RAM over kKeys: reading every pattern from flash held the main loop 2 ms a command, up to 10 [V].
- * The patterns stay in flash, read for the few whose key fits. Packed by the compiler from kList: id, f, length, pattern, 0. */
-constexpr uint8_t patLen(const char *p)
+ * The patterns stay in flash, read for the few whose key fits. Packed by the compiler from kList: id, f, pattern, 0. In the V5F image the
+ * pattern is folded as its printf texts are, with pairs of its own (tools/fmt_pack.py): 1.3 kB less. */
+struct Folded {
+    char    b[sizeof(Cmd::pat)];
+    uint8_t n;
+};
+constexpr Folded fold(const char *p)
 {
-    uint8_t n = 0u;
-    while (p[n]) {
-        n++;
+    Folded t{};
+    for (; p[t.n]; t.n++) {
+        t.b[t.n] = p[t.n];
     }
-    return n;
+#if defined(Core_V5F)
+    for (uint8_t k = 0u; k < 64u && kScpiPairs[k] != 0u; k++) {
+        const char a = (char)(kScpiPairs[k] & 0xFFu), b = (char)(kScpiPairs[k] >> 8);
+        uint8_t    n = 0u;
+        for (uint8_t i = 0u; i < t.n; n++) {
+            const bool two = i + 1u < t.n && t.b[i] == a && t.b[i + 1u] == b;
+            t.b[n]         = two ? (char)(0x80u + k) : t.b[i];
+            i              = (uint8_t)(i + (two ? 2u : 1u));
+        }
+        t.n = n;
+    }
+#endif
+    return t;
 }
 constexpr uint32_t packedBytes()
 {
     uint32_t n = 0u;
     for (const Cmd &c : kList) {
-        n += patLen(c.pat) + 4u;
+        n += fold(c.pat).n + 3u;
     }
     return n;
 }
@@ -203,11 +226,11 @@ constexpr Packed pack()
     Packed   t{};
     uint32_t n = 0u;
     for (const Cmd &c : kList) {
+        const Folded p = fold(c.pat);
         t.b[n++] = (char)c.id;
         t.b[n++] = (char)c.f;
-        t.b[n++] = (char)patLen(c.pat);
-        for (const char *p = c.pat; *p; p++) {
-            t.b[n++] = *p;
+        for (uint8_t i = 0u; i < p.n; i++) {
+            t.b[n++] = p.b[i];
         }
         n++;
     }
@@ -255,7 +278,7 @@ constexpr Keys keys()
             t.len[i] = opt ? 0u : kEnds;
             p += n;
         }
-        t.len[i] = (uint8_t)(t.len[i] | patLen(kList[i].pat));
+        t.len[i] = (uint8_t)(t.len[i] | fold(kList[i].pat).n);
     }
     return t;
 }
@@ -389,11 +412,15 @@ PA_HOT Hit find(const char *hdr)
         have = (uint16_t)(have | nodeBit(key));
     }
     const char *t = kCmds.b;
-    for (uint32_t i = 0u; i < kCmdN; t += (kKeys.len[i] & (uint8_t)~kEnds) + 4u, i++) {
+    for (uint32_t i = 0u; i < kCmdN; t += (kKeys.len[i] & (uint8_t)~kEnds) + 3u, i++) {
         if ((kKeys.need[i] & (uint16_t)~have) != 0u || ((kKeys.len[i] & kEnds) != 0u && kKeys.last[i] != key)) {
             continue;   /* nearly all of the table ends here: a pattern read from flash costs 20 us [V] 12-24 */
         }
-        const char *pat = t + 3;
+        char    pat[sizeof(Cmd::pat)];
+        uint8_t n = 0u;
+        for (Fmt::Text x(t + 2, PA_PAIRS); (pat[n] = *x) != '\0'; ++x) {
+            n++;
+        }
         const uint8_t pn = split(pat, p, 6u);
         if (match(p, pn, h, hn)) {
             return {(Id)(uint8_t)t[0], (uint8_t)t[1]};
@@ -597,8 +624,8 @@ PA_HOT void put(Session &s, const char *t)   /* one turn a character: from flash
     if (s.outN && s.outN < CFG_SCPI_OUT - 2u) {
         s.out[s.outN++] = ';';
     }
-    while (*t && s.outN < CFG_SCPI_OUT - 2u) {   /* room for the newline */
-        s.out[s.outN++] = *t++;
+    for (Fmt::Text x(t); *x && s.outN < CFG_SCPI_OUT - 2u; ++x) {   /* room for the newline */
+        s.out[s.outN++] = *x;
     }
 }
 PA_HOT void putU(Session &s, uint32_t v)

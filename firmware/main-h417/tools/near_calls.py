@@ -171,7 +171,7 @@ def compile_twice(cmd):
             print("near_calls: %s: two runs differ, cold code not made smaller" % next((a for a in cmd if a.endswith(".cpp")), "?"), file=sys.stderr)
             text = first
     if "Core_V5F" in cmd:   # the V3F's tables lie in its code RAM, which has room
-        text = fmt_pack.pack(cold_tables(text))
+        text = fmt_pack.pack(cold_tables(text), next((a for a in cmd if a.endswith(".cpp")), ""))
     if text != first:
         write(out, text)
     return 0

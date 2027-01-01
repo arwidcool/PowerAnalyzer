@@ -19,6 +19,21 @@
 
 namespace Fmt {
 
+/* A text, one byte after the other. In the V5F's flash a byte from 0x80 on is a pair of them (tools/fmt_pack.py): every text that is
+ * only printed lies there like this. One from RAM is as it is. */
+struct Text {
+    const unsigned char *f;
+    unsigned char        wait[12];   /* DEEP of the tool */
+    unsigned char        n = 0u;
+    char                 c;
+    const unsigned short *pairs;     /* nullptr: not folded */
+
+    explicit Text(const char *s);
+    Text(const char *s, const unsigned short *table) : f((const unsigned char *)s), pairs(table) { ++*this; }
+    char operator*() const { return c; }
+    void operator++();
+};
+
 int vformat(char *buf, size_t n, const char *fmt, va_list ap);
 int format(char *buf, size_t n, const char *fmt, ...) FMT_PRINTF(3, 4);
 

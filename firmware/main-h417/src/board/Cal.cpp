@@ -1083,8 +1083,7 @@ PA_COLD void cmdStep(uint8_t argc, char **argv)
     }
     const char    *w = argv[2];
     const unsigned n = argc >= 4 ? (unsigned)strtoul(argv[3], nullptr, 0) : 0u;
-    Kind           k = Kind::None;
-    uint8_t        idx = 0u, src = 0u;
+    uint8_t        idx = 0u;
     if (strcmp(w, "zl") == 0 && argc >= 5) {
         for (uint8_t r = 0; r < 3u; r++) {
             if (strcmp(argv[3], kRng[r]) == 0) {
@@ -1102,56 +1101,12 @@ PA_COLD void cmdStep(uint8_t argc, char **argv)
         s_p.ready = false;
         return;
     }
-    if (strcmp(w, "iset") == 0 && n >= 1u && n <= 5u) {
-        s_moved = true;
-        k   = Kind::Iset;
-        idx = (uint8_t)(n - 1u);
-        Setpoints::isetSetUa(kIsetUa[idx], false);
-        s_p.k = k; s_p.idx = idx; s_p.ready = true;
-        Debug::printf("  ISET %lu uA asked, now: cal dmm <mA>\r\n", (unsigned long)kIsetUa[idx]);
-        return;
+    uint8_t i = 0u;
+    while (Cal::guideItem(i) != nullptr && strcmp(w, Cal::guideItem(i)) != 0) {
+        i++;
     }
-    if (n != 1u && n != 2u) {
-        Debug::print("  point 1 or 2\r\n");
-        return;
-    }
-    if (strcmp(w, "vset") == 0) {
-        k = Kind::Vset;
-    } else if (strcmp(w, "ldo") == 0) {
-        k = Kind::Ldo; src = kSrcLdo;
-    } else if (strcmp(w, "ads0") == 0 || strcmp(w, "ads1") == 0) {
-        k = Kind::Ads; idx = (uint8_t)(w[3] - '0'); src = (uint8_t)(kSrcAds0 + idx);
-    } else {
-        for (uint8_t r = 0; r < 3u; r++) {
-            if (strcmp(w, kRng[r]) == 0) {
-                k = Kind::Cur; idx = r; src = r;
-            }
-        }
-    }
-    if (k == Kind::None) {
-        Debug::print("  ?\r\n");
-        return;
-    }
-    if (s_p.k != k || s_p.idx != idx) {
-        s_p.got = 0u;   /* a new fit starts */
-    }
-    s_p.k  = k;
-    s_p.idx = idx;
-    s_p.pt = (uint8_t)(n - 1u);
-    s_p.ready = false;
-    if (k == Kind::Vset) {
-        const uint32_t asked = n == 1u ? 1000000u : 14000000u;   /* 1 V and 14 V through the plain law */
-        if (!atPoint()) {
-            s_userMv = OutputSeq::mv();
-        }
-        s_moved   = true;
-        s_pointMv = asked / 1000u;
-        Setpoints::vsetRaw(Setpoints::codeForMv(asked / 1000u, false));
-        armPoint((int32_t)asked);
-        Debug::printf("  VSET for %lu V asked, now: cal dmm <V>\r\n", (unsigned long)(asked / 1000000u));
-    } else if (!capStart(src, onRaw)) {
-        Debug::print("  busy\r\n");
-    }
+    const char *no = i < 8u && n >= 1u && n <= (i == 7u ? 5u : 2u) ? Cal::guidePoint(i, (uint8_t)n) : "no such point";
+    Debug::printf("  %s\r\n", no != nullptr ? no : "then: cal dmm <V or mA>");
 }
 
 PA_COLD void cmdSet(uint8_t argc, char **argv)
@@ -1682,19 +1637,24 @@ PA_COLD static void gainBack()
 
 PA_COLD void limits(const int32_t (&ua)[5], uint8_t got, bool rest)
 {
-    int32_t t[5];
-    for (uint8_t k = 0u; k < 5u; k++) {
-        t[k] = s_d.iset[k];
-        for (uint8_t d = 0u; d < 5u; d++) {   /* itself, then the nearest measured one under it, over it */
-            const uint8_t j = k >= d && (got >> (k - d) & 1u) != 0u ? (uint8_t)(k - d) : k + d < 5u && (got >> (k + d) & 1u) != 0u ? (uint8_t)(k + d) : 5u;
-            if (j < 5u && (d == 0u || rest)) {
-                const int32_t was = (int32_t)kIsetUa[j] + s_d.iset[j], own = (int32_t)kIsetUa[k] + s_d.iset[k];
-                t[k] = d == 0u ? ua[k] - (int32_t)kIsetUa[k] : (int32_t)((int64_t)own * ua[j] / was) - (int32_t)kIsetUa[k];
-                break;
-            }
+    int32_t to = 0, was = 1;   /* of the nearest measured one under it; under the first: of the first */
+    for (uint8_t k = 5u; k-- != 0u;) {
+        if ((got >> k & 1u) != 0u) {
+            to  = ua[k];
+            was = (int32_t)kIsetUa[k] + s_d.iset[k];
         }
     }
-    memcpy(s_d.iset, t, sizeof(t));
+    for (uint8_t k = 0u; k < 5u; k++) {
+        const int32_t own = (int32_t)kIsetUa[k] + s_d.iset[k];
+        const bool    me  = (got >> k & 1u) != 0u;
+        if (me) {
+            to  = ua[k];
+            was = own;
+        }
+        if (me || rest) {
+            s_d.iset[k] = (int32_t)((int64_t)own * to / was) - (int32_t)kIsetUa[k];
+        }
+    }
     derive();
     s_unsaved = true;
 }
@@ -1747,12 +1707,30 @@ PA_COLD const char *guidePoint(uint8_t item, uint8_t n)
     if (item == 7u && OutputSeq::maxUa() < kIsetUa[n - 1u]) {
         return "over the current ceiling";
     }
-    char  a[8], b[2] = {(char)('0' + n), '\0'};
-    Fmt::format(a, sizeof(a), "%s", guideItem(item));
-    char *argv[4] = {a, a, a, b};
-    s_p.ready     = false;
-    cmdStep(4u, argv);
-    return s_cap.on || s_p.ready ? nullptr : "busy";
+    const Kind    k   = item == 0u ? Kind::Vset : item == 1u ? Kind::Ldo : item < 4u ? Kind::Ads : item < 7u ? Kind::Cur : Kind::Iset;
+    const uint8_t idx = item == 7u ? (uint8_t)(n - 1u) : item < 2u ? 0u : item < 4u ? (uint8_t)(item - 2u) : (uint8_t)(item - 4u);
+    s_p.got   = s_p.k != k || s_p.idx != idx ? 0u : s_p.got;   /* else a new fit starts */
+    s_p.k     = k;
+    s_p.idx   = idx;
+    s_p.pt    = (uint8_t)(n - 1u);
+    s_p.ready = true;
+    if (k == Kind::Iset) {
+        s_moved = true;
+        Setpoints::isetSetUa(kIsetUa[idx], false);
+    } else if (k == Kind::Vset) {
+        const uint32_t asked = n == 1u ? 1000u : 14000u;   /* 1 V and 14 V through the plain law */
+        if (!atPoint()) {
+            s_userMv = OutputSeq::mv();
+        }
+        s_moved   = true;
+        s_pointMv = asked;
+        Setpoints::vsetRaw(Setpoints::codeForMv(asked, false));
+        s_p.cur = (int32_t)asked * 1000;
+    } else {
+        s_p.ready = false;
+        (void)capStart(k == Kind::Cur ? idx : (uint8_t)(item + 2u), onRaw);   /* kSrcLdo, kSrcAds0, kSrcAds1 */
+    }
+    return nullptr;
 }
 
 PA_COLD const char *guideValue(uint32_t v)

@@ -5,37 +5,14 @@
 
 #if defined(Core_V5F) || defined(PA_FMT_FOLDED)
 #include "system/FmtPairs.h"
-#define PA_FOLDED 1
+#define PA_FOLDED kFmtPairs
 #else
-#define PA_FOLDED 0
+#define PA_FOLDED nullptr
 #endif
 
 namespace {
 
-#if PA_FOLDED
-/* The format, one byte after the other. From 0x80 on a byte is a pair of them (tools/fmt_pack.py) */
-struct In {
-    const uint8_t *f;
-    uint8_t        wait[12];   /* DEEP of the tool */
-    uint8_t        n = 0u;
-    char           c;
-
-    explicit In(const char *s) : f((const uint8_t *)s) { ++*this; }
-    char operator*() const { return c; }
-    void operator++()
-    {
-        uint32_t x = n != 0u ? wait[--n] : *f++;
-        while (x >= 0x80u) {
-            x         = kFmtPairs[x - 0x80u];
-            wait[n++] = (uint8_t)(x >> 8);
-            x &= 0xFFu;
-        }
-        c = (char)x;
-    }
-};
-#else
-using In = const char *;
-#endif
+using In = Fmt::Text;
 
 struct Out {
     char  *buf;
@@ -75,12 +52,29 @@ int readNum(In &f, va_list &ap)
 
 namespace Fmt {
 
+Text::Text(const char *s) : Text(s,
+#if defined(Core_V5F)
+    (uintptr_t)s < 0x20000000u ? kFmtPairs :
+#endif
+    nullptr) {}
+
+void Text::operator++()
+{
+    uint32_t x = n != 0u ? wait[--n] : *f++;
+    while (x >= 0x80u && pairs != nullptr) {
+        x         = pairs[x - 0x80u];
+        wait[n++] = (uint8_t)(x >> 8);
+        x &= 0xFFu;
+    }
+    c = (char)x;
+}
+
 int vformat(char *buf, size_t n, const char *fmt, va_list apIn)
 {
     va_list ap;
     va_copy(ap, apIn);
     Out o{buf, n, 0u};
-    for (In f(fmt); *f; ++f) {
+    for (In f(fmt, PA_FOLDED); *f; ++f) {
         if (*f != '%') {
             o.put(*f);
             continue;
@@ -130,12 +124,13 @@ int vformat(char *buf, size_t n, const char *fmt, va_list apIn)
                 if (!s) {
                     s = "(null)";
                 }
-                while (s[sl] && (prec < 0 || sl < prec)) {
+                for (In g(s); *g && (prec < 0 || sl < prec); ++g) {
                     sl++;
                 }
             }
             if (!left) o.pad(' ', width - sl);
-            for (int i = 0; i < sl; i++) o.put(s[i]);
+            In g(s);
+            for (int i = 0; i < sl; i++, ++g) o.put(*g);
             if (left) o.pad(' ', width - sl);
             continue;
         }

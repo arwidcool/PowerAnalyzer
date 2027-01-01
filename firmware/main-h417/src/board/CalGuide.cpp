@@ -868,17 +868,15 @@ PA_COLD const char *CalGuide::dataIn(uint16_t n, const char *hex)
     return nullptr;
 }
 
-PA_COLD const char *CalGuide::dataEnd(uint32_t bytes, uint32_t crc)
+PA_COLD const char *CalGuide::dataEnd(bool whole, bool right)
 {
-    const char *no = s_block == 0u ? "order" : bytes != 0u && (Cal::image(bytes - 1u) == nullptr || Cal::image(bytes) != nullptr) ? "other firmware" : Cal::imageCrc() != crc ? "damaged" : nullptr;
-    if (no != nullptr) {
-        s_reload = s_block != 0u;
-    } else {
+    const char *no = s_block == 0u ? "order" : !whole ? "other firmware" : !right ? "damaged" : nullptr;
+    if (no == nullptr) {
         Cal::imageIn();
-        s_note = Note::Restored;
+        s_note  = Note::Restored;
+        s_block = 0u;
     }
-    s_block = 0u;
-    return no;
+    return no;   /* refused: abort() is next */
 }
 
 PA_COLD void CalGuide::abort()

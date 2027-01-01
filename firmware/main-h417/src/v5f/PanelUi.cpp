@@ -32,6 +32,7 @@
 #include "shared_mailbox.hpp"
 #include "shared_ui.hpp"
 #include "system/Arduino_h417.h"
+#include "system/Fmt.h"
 #include "system/Debug.h"
 #include "system/Fault.h"
 
@@ -110,8 +111,7 @@ uint32_t s_recAt;
 
 PA_COLD void note(const char *s)
 {
-    strncpy(s_st.note, s, sizeof(s_st.note) - 1u);
-    s_st.note[sizeof(s_st.note) - 1u] = '\0';
+    Fmt::format(s_st.note, sizeof(s_st.note), "%s", s);
     if (s_st.note[0] >= 'a' && s_st.note[0] <= 'z') {   /* a reason of ScpiDev's as it is */
         s_st.note[0] = (char)(s_st.note[0] - 'a' + 'A');
     }
@@ -133,8 +133,10 @@ PA_COLD bool refused(const char *why)
         {"output off", "Output is off"},    {"output on", "Turn the output off first"}, {"lower the voltage", "Lower the voltage first"},
         {"lower the current", "Lower the current limit first"}, {"busy", "Busy, try again"},
     };
+    char b[80];
+    Fmt::format(b, sizeof(b), "%s", why);
     for (const auto &k : kSay) {
-        if (strstr(why, k.has) != nullptr) {
+        if (strstr(b, k.has) != nullptr) {
             note(k.say);
             return true;
         }
