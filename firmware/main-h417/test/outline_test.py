@@ -34,6 +34,8 @@ t = mk(*[function("f%d" % k, RUN + end) for k in range(4)], function("usesT0", [
        function("irqSafe", RUN + end), function("hot", RUN + end, ".text"), function("saves", ["call\tt0,__riscv_save_0"] + RUN + end),
        function("middle", RUN[:2] + [".L7:"] + RUN[2:] + ["bne\ta4,zero,.L7", "ret"]))
 check(places(t, "f0") == ["jal\tt0,"], "a run in the middle: entered by t0")
+ends = re.findall(r"(?s)__out_L_\w+:\n(.*?)\t\.size", t)
+check(ends and all(x.endswith("\t.option\tnorvc\n\tjalr\tzero,0(t0)\n\t.option\tpop\n") for x in ends) and "c.jr" not in t, "and it ends with the 4 byte jump")
 check(places(t, "usesT0") == [], "a function that uses t0 itself: left alone")
 check(places(t, "irqSafe") == [], "a function an interrupt reaches: left alone")
 check(places(t, "hot") == [], "code in RAM: left alone")
