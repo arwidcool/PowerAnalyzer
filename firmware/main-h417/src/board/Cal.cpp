@@ -1030,7 +1030,7 @@ PA_COLD const char *takeDmm(int32_t v, bool inUa = false)
     } else if (s_p.k == Kind::Cur) {
         y = s_p.idx == 2u && !inUa ? v / 1000 : v;   /* mA with 6 decimals = nA; high range wants uA */
     } else if (s_p.k == Kind::Vset) {
-        x = Setpoints::outUv(Setpoints::vsetCode());   /* what the table says of this code */
+        x = Setpoints::outUv(Setpoints::vsetTargetCode());   /* what the table says of this code, still on its way or there */
     }
     const uint8_t b = s_p.pt;
     s_p.x[b] = x;
