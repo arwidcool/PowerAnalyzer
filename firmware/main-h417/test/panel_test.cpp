@@ -560,12 +560,21 @@ static void outputRows() {
   press("OUTPUT"); ticks(30); n = core.sent; press("PUSH"); press("+1"); press("ENTER"); CHECK(went(kDisRelay, 1, n) && core.st.set.disRelay == 1);
   n = core.sent; press("PUSH"); press("+1"); press("ENTER"); CHECK(went(kDisRelay, 0, n));
   press("+2"); n = core.sent; press("3"); CHECK(core.sent == n); press("ENTER"); CHECK(went(kDisTime, 3000000, n) && core.st.set.disMs == 3000); CHECK(sees("3"));
+  n = core.sent; press("2"); press("."); press("5"); press("ENTER"); CHECK(went(kDisTime, 2500000, n)); CHECK(sees("2.5"));
   n = core.sent; press("1"); press("1"); press("ENTER"); CHECK(core.sent == n); CHECK(sees("Highest is 10 s")); press("SIDE2"); ticks(30);
   press("0"); press("ENTER"); CHECK(core.sent == n); CHECK(sees("Lowest is 1 s")); press("SIDE2"); ticks(30);
   // discharge now: asks, No is the start
   press("+1"); n = core.sent; press("ENTER"); CHECK(sees("Discharge now?")); press("ENTER"); CHECK(core.sent == n);
   press("ENTER"); press("+1"); press("ENTER"); CHECK(went(kDisRelay, 1, n) && core.st.set.disRelay == 1); CHECK(sees("Running"));
   press("OUTPUT"); ticks(30); n = core.sent; press("ENTER"); CHECK(core.sent == n && sees("Turn the output off first"));
+}
+static void coldBar() {   // just under 0 C: no "-0"
+  run({"OUTPUT"}, [] { core.lan = false; });   // room for it
+  for (const int d : {-14, -6, -4, -1, 0, 4, 5}) {
+    UiShare::State st = core.st; st.tempDc = (int16_t)d; PanelScreen::update(st);
+    char t[12]; snprintf(t, sizeof(t), "%d \xC2\xB0" "C", d < 0 ? -((-d + 5) / 10) : (d + 5) / 10); CHECK(sees(t));
+  }
+  core.lan = true;
 }
 static void protectRows() {
   run({"SOFT5", "SOFT3", "+1"}); Set &s = core.st.set; int n = core.sent;
@@ -574,6 +583,8 @@ static void protectRows() {
   n = core.sent; press("3"); press("5"); press("0"); press("0"); press("ENTER"); CHECK(core.sent == n); CHECK(sees("Highest is 3300 mA")); press("SIDE2"); ticks(30);
   press("+1"); n = core.sent; press("2"); press("0"); press("ENTER"); CHECK(went(kOverDelay, 20000, n)); CHECK(sees("20"));
   n = core.sent; press("2"); press("0"); press("0"); press("0"); press("ENTER"); CHECK(core.sent == n); press("SIDE2"); ticks(30);
+  n = core.sent; press("1"); press("."); press("5"); press("ENTER"); CHECK(went(kOverDelay, 1500, n)); CHECK(sees("1.5"));   // what is set is what stands there
+  const uint32_t was = s.overUs; s.overUs = 400; core.push(); CHECK(sees("0.4")); CHECK(!sees("0")); s.overUs = was; core.push();
   press("+2"); CHECK(sees("LDO power limit"));
   press("+1"); n = core.sent; press("1"); press("2"); press("ENTER"); CHECK(went(kMaxMv, 12000000, n) && s.maxMv == 12000); CHECK(sees("12.000"));
   n = core.sent; press("2"); press("0"); press("ENTER"); CHECK(core.sent == n); CHECK(sees("Highest is 15.2 V")); press("SIDE2"); ticks(30);
@@ -807,7 +818,7 @@ int main(int argc, char **argv) {
       core.st.flags &= ~(uint32_t)(kRec | kZeroed); core.output(false); }
     core.usb = 0; core.st.zeroPct = zp; core.load = "sensor"; if (argc >= 3 && !strcmp(argv[2], "bar")) return g_bad ? 1 : 0; }
   homeTrips(argc >= 4 && !strcmp(argv[2], "trips") ? argv[3] : nullptr); if (argc >= 3 && !strcmp(argv[2], "trips")) return g_bad ? 1 : 0;
-  zeroKey(); numbers(); outputRows(); protectRows(); systemRows(); batteryRows(); below(); atLimit(); flow(); trigger(); app(); longest(); moving();
+  zeroKey(); numbers(); outputRows(); coldBar(); protectRows(); systemRows(); batteryRows(); below(); atLimit(); flow(); trigger(); app(); longest(); moving();
   run({"SOFT2"}); g_px = 0; for (int i = 0; i < 100; i++) { ticks(1); show("graph"); } printf("graph, all three: %.0f %% of the screen per reading\n", (double)g_px / 100 / 1536);
   press("SOFT1"); show("home"); g_px = 0; for (int i = 0; i < 100; i++) { ticks(1); show("home"); } printf("home: %.0f %% of the screen per reading\n", (double)g_px / 100 / 1536);
   for (const char *l : {"wideu", "tiny", "widem", "tiny"}) { core.load = l; ticks(3); show("home, wide values"); }

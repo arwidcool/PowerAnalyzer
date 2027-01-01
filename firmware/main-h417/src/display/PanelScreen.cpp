@@ -557,8 +557,8 @@ Val fmt(uint8_t f, int32_t x)
     case fV: return PanelText::volt((uint64_t)u * 1000000u);
     case fI:
     case fOcp: return PanelText::amp(u);
-    case fOcpDel: r.v.num((u + 500u) / 1000u); r.u = "ms"; break;
-    case fDisT: r.v.num((u + 500u) / 1000u); r.u = "s"; break;
+    case fOcpDel:
+    case fDisT: r.v.num(u, 3u); PanelText::strip(r.v); r.u = f == fDisT ? "s" : "ms"; break;   /* 0.4 ms stood there as 0 */
     case fVmax: r.v.num(u, 3u); break;
     case fImax: r.v.num(u, 3u); r.u = "A"; break;
     case fLowLim: r.v.num((u + 500u) / 1000u); r.u = "\xC2\xB5" "A"; break;
@@ -2086,7 +2086,7 @@ void bar()
     if (s_st.tempDc > -500 && s_st.tempDc < 2000) {
         Text c;
         const int32_t d = s_st.tempDc;
-        if (d < 0) {
+        if (d <= -5) {   /* rounds to -1 or less */
             c.add('-');
         }
         c.num((uint32_t)((d < 0 ? -d : d) + 5) / 10u).add(" " U_DEG "C");
