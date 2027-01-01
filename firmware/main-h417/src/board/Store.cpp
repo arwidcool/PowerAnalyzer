@@ -142,7 +142,7 @@ PA_COLD static void landed()
 {
     s_fin = false;
     Rec &r = *s_r;
-    if (!s_ok) {
+    if (!s_ok && s_ph >= SaveW) {
         end(Fail);
         return;
     }
@@ -151,7 +151,7 @@ PA_COLD static void landed()
     case LoadB: {
         const uint8_t i = s_ph == LoadA ? 0u : 1u;
         uint32_t      seq = 0u;
-        const uint8_t c = check(r, seq);
+        const uint8_t c = s_ok ? check(r, seq) : (uint8_t)3u;   /* no answer: the other copy may still be good */
         if (c == 0u) {
             s_good = (uint8_t)(s_good | (1u << i));
             if (!s_have || seq > s_bestSeq) {
@@ -162,6 +162,8 @@ PA_COLD static void landed()
             }
         } else if (c == 1u) {
             s_good = (uint8_t)(s_good | (4u << i));   /* blank */
+        } else if (c == 3u) {
+            s_good = (uint8_t)(s_good | 16u);
         }
         if (s_ph == LoadA) {
             s_ph = LoadB;
@@ -175,7 +177,7 @@ PA_COLD static void landed()
         } else {
             r.seq  = 0u;
             r.next = 0u;
-            end((s_good & 12u) == 12u ? Blank : Bad);
+            end((s_good & 16u) != 0u ? Fail : (s_good & 12u) == 12u ? Blank : Bad);
         }
         return;
     }
