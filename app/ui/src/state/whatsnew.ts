@@ -7,7 +7,7 @@ export const NEWS: News[] = [
     { title: 'Device limits', line: 'A trigger pulse or a waiting sequence no longer passes them.' },
     { title: 'Protections', line: 'The short guard and the power limit see currents over 4.3 A.' },
     { title: 'Over-current trip', line: 'The unit\'s own capacitor no longer trips it.' },
-    { title: 'Remote sense', line: 'No overshoot with pulsed loads.' },
+    { title: 'Remote sense', line: 'Right sooner after it is switched on. Far less overshoot.' },
     { title: 'Front panel update', line: 'Firmware that crashes is not kept.' },
     { title: 'Recordings', line: 'Lost samples are counted right. Many marks no longer stop the saving.' },
   ] },
