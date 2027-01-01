@@ -291,16 +291,19 @@ pub fn create_main_window<R: Runtime>(app: &tauri::AppHandle<R>) -> Result<(), S
     Ok(())
 }
 
+/// What of the saved state is used: the rectangle, and maximized.
+fn restored(s: &WinState, monitors: &[(i32, i32, u32, u32)]) -> (bool, bool) {
+    let rect = on_screen(s, monitors);
+    (rect, s.maximized) // maximized needs no place: it fills the screen the window is on
+}
+
 fn restore_window<R: Runtime>(w: &tauri::WebviewWindow<R>) {
     let Some(s) = std::fs::read_to_string(win_path()).ok().and_then(|t| serde_json::from_str::<WinState>(&t).ok()) else { return };
     let mons: Vec<(i32, i32, u32, u32)> = w.available_monitors().unwrap_or_default().iter().map(|m| (m.position().x, m.position().y, m.size().width, m.size().height)).collect();
-    if !on_screen(&s, &mons) {
-        return; // monitor unplugged or resolution changed: keep the centred default
-    }
-    let placed = w
-        .set_size(tauri::PhysicalSize::new(s.w, s.h))
-        .and_then(|_| w.set_position(tauri::PhysicalPosition::new(s.x, s.y)))
-        .and_then(|_| if s.maximized { w.maximize() } else { Ok(()) });
+    // monitor unplugged or resolution changed: keep the centred default
+    let (rect, max) = restored(&s, &mons);
+    let placed = if rect { w.set_size(tauri::PhysicalSize::new(s.w, s.h)).and_then(|_| w.set_position(tauri::PhysicalPosition::new(s.x, s.y))) } else { Ok(()) }
+        .and_then(|_| if max { w.maximize() } else { Ok(()) });
     if let Err(e) = placed {
         log_line(&format!("PowerAnalyzer: cannot restore the window size and place ({e}). Using the default"));
     }
@@ -577,6 +580,15 @@ mod tests {
         assert!(!running_marker(&d).exists());
         *lock(&RUNNING) = None;
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn maximized_at_the_first_run_is_kept() {
+        let mons = [(0, 0, 1920, 1080)];
+        assert_eq!(restored(&WinState { maximized: true, ..Default::default() }, &mons), (false, true), "never had a size of its own");
+        assert_eq!(restored(&WinState { x: 100, y: 100, w: 1600, h: 900, maximized: true }, &mons), (true, true));
+        assert_eq!(restored(&WinState { x: 3000, y: 100, w: 1600, h: 900, maximized: true }, &mons), (false, true), "its monitor is gone");
+        assert_eq!(restored(&WinState::default(), &mons), (false, false));
     }
 
     #[test]
