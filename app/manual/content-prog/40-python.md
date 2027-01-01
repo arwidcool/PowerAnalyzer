@@ -40,7 +40,7 @@ with poweranalyzer.connect("10.77.0.1") as pa:
 try:
     pa.voltage = 20
 except poweranalyzer.UnitError as e:
-    print(e)                             # Data out of range (-222)
+    print(e)                             # VOLT 20: Data out of range (-222)
 ```
 
 @@ py-unit | Control the unit | Unit | reference
