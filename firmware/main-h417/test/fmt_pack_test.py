@@ -79,5 +79,8 @@ r, _ = build('void f(const char *s, int k) { Debug::printf(k ? "yes %u" : s, 1u)
 check(r.returncode != 0 and "another source" in r.stderr, "nor may one side of a condition be something else")
 r, _ = build("void f() { Debug::print(\"\\xC2\\xB5 A\"); }\n")
 check(r.returncode != 0 and "ASCII" in r.stderr, "a literal with a byte over 127 stops the build")
+for f in ("FwUpdate", "WebUpdate", "Http"):   # what goes to the page: reasons of the board lie folded in flash. "hold" of GET /api/fw was "Out??." once
+    raw = [x.strip() for x in open(os.path.join(ROOT, "src", "net", f + ".cpp"), encoding="utf-8") if re.search(r"while \(\*\w+ |\*\w+\+\+ *[;)]|; \w+\+\+\) \{", x) and re.search(r"\*[a-z]\w*(\+\+)? *(!=|;|\))", x)]
+    check(not raw, "net/%s.cpp reads every text with Fmt::Text %s" % (f, raw))
 print("FMT_PACK " + ("FAIL: %d" % fails if fails else "PASS"))
 sys.exit(fails != 0)
