@@ -14,7 +14,7 @@ import { activeTab } from '@/state/capture';
 import { css, useCanvasSize, fontTick } from './plot';
 import { themeId } from '@/state/ui';
 import { span, num } from './format';
-import { checkSequence, limitWords, timeTicks, STEP_MIN, PERIOD_MIN, V_STEP, I_STEP } from '@/state/seqcheck';
+import { checkSequence, limitWords, timeTicks, STEP_MIN, TIME_MAX, PERIOD_MIN, V_STEP, I_STEP } from '@/state/seqcheck';
 import { startSequence, stopSequence, seqPlace, seqRun } from '@/state/seqrun';
 import { recCount, stayWhy, type AtEnd } from '@/state/seqrec';
 import { conAdd } from '@/state/conlog';
@@ -101,10 +101,13 @@ function fromCsv(t: string): Step[] | string {
     const shape = c[0]?.trim() as Shape, v = +c[1], i = +c[2], ramp = +c[3], hold = +c[4];
     if (!SHAPES.includes(shape) || ![v, i, ramp, hold].every(isFinite)) return `Line ${n + 1} is not a step.`;
     if (v < 0 || v > VMAX || i < 0 || i > IMAX) return `Line ${n + 1} is out of range.`;
+    if (ramp < 0 || hold < 0) return `Line ${n + 1}: negative time.`;
+    if (ramp > TIME_MAX || hold > TIME_MAX) return `Line ${n + 1}: over 10 h.`;
     const stop = c[6]?.trim() ? +c[6] : null;
     if (stop !== null && !(isFinite(stop) && stop >= 0 && stop <= IMAX)) return `Line ${n + 1} is out of range.`;
     out.push({ shape, v, i, ramp, hold, rec: c[5]?.trim() === '1', stopA: stop });
   }
+  if (out.length > MAX_STEPS) return `${out.length} steps. The unit takes ${MAX_STEPS}.`;
   return out.length ? out : 'No steps in the file.';
 }
 
