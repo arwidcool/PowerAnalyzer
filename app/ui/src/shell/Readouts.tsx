@@ -89,6 +89,7 @@ export function DigitFld({ value, unit: u, cmd, scale = 1, digits, cur0, max }: 
         onKeyDown={e => {
           if (e.key === 'Escape') setEdit(null);
           if (e.key !== 'Enter') return;
+          if (edit === txt) { setEdit(null); return; } // not changed: more digits may be set than are shown
           const n = numIn(edit, u);
           if (!isFinite(n)) showToast(`Not a number: ${edit}. Type a value in ${u}.`, 4000, { kind: 'error' });
           else if (n < 0 || n / scale > max) showToast(`Out of range: 0 to ${+(max * scale).toFixed(3)} ${u}.`, 4000, { kind: 'error' });

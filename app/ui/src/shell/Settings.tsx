@@ -9,6 +9,7 @@ import { supplyText } from '@/state/unitinfo';
 import { showToast } from '@/state/ui';
 import { ConfirmBox, confirmBox } from './ConfirmBox';
 import { dischargeNow } from './leftCtl';
+import { digitsOf } from './digits';
 import { link, readout, liveRate, liveAvg, setView, pickRate, readAvg, setReadAvg, VIEW_RATES, VIEW_AVGS } from '@/state/stream';
 import { rateName } from './LiveView';
 import { READ_STEPS, stepOf, readTime } from '@/state/readavg';
@@ -157,13 +158,13 @@ export function Settings() {
           <Seg opts={['Closed', 'Open']} on={val('disc', u.discharge, boolOf) === null ? null : val('disc', u.discharge, boolOf) ? 'Closed' : 'Open'} dis={noDev}
             off={{ Closed: out && 'Turn the output off first.' }} onPick={o => draft({ key: 'disc', cmd: `OUTP:DISC ${o === 'Closed' ? 'ON' : 'OFF'}` })} /></Row>
         <Row nm="Auto discharge" hint="Discharge when the output turns off." dis={relay}><Tog on={xb('OUTP:DISC:AUTO')} dis={relay} onSet={onOff('OUTP:DISC:AUTO')} /></Row>
-        <Row nm="Discharge time" hint="1 to 10 s, stops under 0.5 V." dis={relay}><Num value={xn('OUTP:DISC:TIME')} unit="s" digits={0} dis={relay} onSet={v => put('OUTP:DISC:TIME', v)} /></Row>
+        <Row nm="Discharge time" hint="1 to 10 s, stops under 0.5 V." dis={relay}><Num value={xn('OUTP:DISC:TIME')} unit="s" digits={digitsOf(xn('OUTP:DISC:TIME') ?? 0, 0)} dis={relay} onSet={v => put('OUTP:DISC:TIME', v)} /></Row>
         <Row nm="Discharge now" hint="Output must be off." dis={relay}><Btn t="Discharge" dis={relay || (out && 'Turn the output off first.')} run={() => void dischargeNow()} /></Row>
       </>;
       case 'Protection': return <>
         <Row nm="Over-voltage trip" hint="Output and relay off above this. 0: not set."><Num value={trip('V', val('ovp', u.ovp, numOf))} unit="V" digits={2} dis={noDev} onSet={v => draft({ key: 'ovp', cmd: `VOLT:PROT ${tripSend('V', v)}` })} /></Row>
         <Row nm="Over-current trip" hint="Output and relay off above this. 0: not set." dis={prot}><Num value={trip('I', xn('CURR:PROT'))} unit="mA" scale={1e3} digits={1} dis={prot} onSet={v => put('CURR:PROT', tripSend('I', v))} /></Row>
-        <Row nm="Trip delay" hint="Time over a trip before it acts." dis={prot}><Num value={xn('CURR:PROT:DEL')} unit="ms" scale={1e3} digits={0} dis={prot} onSet={v => put('CURR:PROT:DEL', v)} /></Row>
+        <Row nm="Trip delay" hint="Time over a trip before it acts." dis={prot}><Num value={xn('CURR:PROT:DEL')} unit="ms" scale={1e3} digits={digitsOf((xn('CURR:PROT:DEL') ?? 0) * 1e3, 0)} dis={prot} onSet={v => put('CURR:PROT:DEL', v)} /></Row>
         <Row nm="Short guard" hint="Off on a short." dis={prot}><Tog on={xb('OUTP:PROT:SHOR')} dis={prot} onSet={onOff('OUTP:PROT:SHOR')} /></Row>
         <Row nm="LDO power limit" hint="Lowers the current limit at low voltage." dis={prot}><Num value={xn('POW:LIM')} unit="W" digits={1} dis={prot} onSet={v => put('POW:LIM', v)} /></Row>
         <Row nm="Voltage ceiling" hint="Highest voltage anyone can set." dis={prot}><Num value={xn('VOLT:MAX')} unit="V" digits={3} dis={prot} onSet={v => put('VOLT:MAX', v)} /></Row>

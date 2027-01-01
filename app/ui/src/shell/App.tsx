@@ -13,6 +13,7 @@ import {
 import { voltParts, voltText, wattParts, wattText } from './livevolt';
 import { unit, refresh, send, startPoll, faultList, trips, folded, faultLive, V_MAX, I_MAX, ext, why, noSet, extNum, locked, outLock, losses, rangeKept, rangeEnds, supply } from '@/state/unit';
 import { RelayRows, rangeText } from './leftCtl';
+import { digitsOf } from './digits';
 import { SetWindow } from './SetWindow';
 import { SafeCard } from './SafeCard';
 import { BatteryRun } from './BatteryRun';
@@ -199,6 +200,7 @@ function Fld({ value, unit: u, cmd, scale = 1, hint, digits = 3, min = 0, max = 
           if (e.key === 'Escape') { setTxt(shown); (e.target as HTMLInputElement).blur(); }
           if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); stepBy(e.key === 'ArrowUp' ? 1 : -1, e.shiftKey); }
           if (e.key !== 'Enter' || !cmd) return;
+          if (txt === shown && shown) { (e.target as HTMLInputElement).blur(); return; } // not changed: the field may show fewer digits than are set
           const v = numIn(txt, u);
           if (!isFinite(v)) { showToast(`Not a number: ${txt}. Type a value in ${u}.`, 4000, { kind: 'error' }); return; }
           if (v / scale < min * (1 - 1e-9) || v / scale > max * (1 + 1e-9)) { showToast(`Out of range: ${+(min * scale).toFixed(3)} to ${+(max * scale).toFixed(3)} ${u}.`, 4000, { kind: 'error' }); return; }
@@ -459,14 +461,14 @@ function TotalsPanel() {
 }
 
 /** Protection limits: in the right pane, or at the bottom of the left pane in readouts B. */
-function ProtPanel({ sec = false, rows = false }: { sec?: boolean; /** Only the settings. */ rows?: boolean }) {
+export function ProtPanel({ sec = false, rows = false }: { sec?: boolean; /** Only the settings. */ rows?: boolean }) {
   const u = unit.value, nd = !link.value, trip = extNum('CURR:PROT');
   const fl = faultList.value, fault = fl.length ? fl.map(f => `${f.name}, ${f.code}`).join(', ') : null;
   const body = <>
     {!sec && !rows && <div class="kv"><span>Faults</span>{nd ? <b>-</b> : fault ? <b class="err">{fault}</b> : u.faults === null ? <b>-</b> : <b class="ok">None</b>}</div>}
     <div class="frow" title="0: not set."><span>Over-voltage trip</span><Fld value={u.ovp === null ? null : tripShown('V', u.ovp)} unit="V" cmd="VOLT:PROT" digits={3} send={v => tripSend('V', v)} /></div>
     <div class="frow" title="0: not set."><span>Over-current trip</span><Fld value={trip === null ? null : tripShown('I', trip)} unit="mA" scale={1e3} digits={1} cmd="CURR:PROT" dis={noSet('PROT')} hint="-" send={v => tripSend('I', v)} /></div>
-    <div class="frow"><span>Trip delay</span><Fld value={extNum('CURR:PROT:DEL')} unit="ms" scale={1e3} digits={0} cmd="CURR:PROT:DEL" dis={noSet('PROT')} hint="-" /></div>
+    <div class="frow"><span>Trip delay</span><Fld value={extNum('CURR:PROT:DEL')} unit="ms" scale={1e3} digits={digitsOf((extNum('CURR:PROT:DEL') ?? 0) * 1e3, 0)} cmd="CURR:PROT:DEL" dis={noSet('PROT')} hint="-" /></div>
     <div class="frow" title={noSet('PROT')}><span>Short guard</span><button class={`tog ${ext.value['OUTP:PROT:SHOR'] === '1' ? 'on' : ''}`} aria-label="Short guard" disabled={!!noSet('PROT')}
       onClick={() => void send(`OUTP:PROT:SHOR ${ext.value['OUTP:PROT:SHOR'] === '1' ? 'OFF' : 'ON'}`)}></button></div>
     <div class="frow"><span>LDO power limit</span><Fld value={extNum('POW:LIM')} unit="W" digits={1} cmd="POW:LIM" dis={noSet('PROT')} hint="-" /></div>
