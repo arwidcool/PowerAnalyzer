@@ -95,7 +95,7 @@ If a figure is far outside, repeat it with other leads. Then go to <<cal>>.
 |---|---|---|---|
 | **Zero current** | The zero of the current | Nothing at the posts | Seconds |
 | **Calibrate current** | The zero at every voltage, in all ranges | Nothing at the posts | About 4 min |
-| **Calibrate** | Voltage, current and limit | A multimeter and a load | About 30 readings |
+| **Calibrate** | Voltage, current and limit | A multimeter and a load | About 35 readings |
 
 The calibration is saved in the unit. An update and a factory reset leave it as it is.
 
@@ -115,15 +115,16 @@ The app leads through it, one step at a time, with a picture of every wire. Do i
 | You need | What it must be |
 |---|---|
 | **Multimeter** | DC volts and DC amps, 4.5 digits or more, 6.5 digits for the figures in <<specs#Accuracy>>. The unit gets no better than the meter |
-| **Load** | Three resistors, one for each range. Or an electronic load, and a resistor for the Low range. Without a load, voltage and zero only |
+| **Load** | Three resistors, one for each range. Or an electronic load, and two resistors: for low current and for the current limit. Without a load, voltage and zero only |
 | **Leads** | Two for the meter, one for the load |
 
 1. Warm up unit and meter for 20 minutes.
 2. Open {Instrument > Calibrate...} in the app.
 3. Choose how the meter is read: **Type the values**, or **Connected meter** over USB, serial or network.
-4. Choose the load, and type the ohms and watts printed on the resistors.
+4. Choose the load, and type the ohms and watts printed on the resistors. Press **Save and start**.
 5. Wire as the picture shows and press **Wires are ready**. Move wires only while the app says **Output is off**.
-6. Compare the errors before and after, and press **Save**.
+6. Type what the meter shows. A connected meter does this by itself.
+7. Compare the errors before and after, and press **Save**.
   => **Calibrated**
   !! Worse than before | Press **Keep the old one**. Check the meter and the leads, then start again.
 
