@@ -110,4 +110,20 @@ inline uint32_t run(Work &w, uint32_t n)
     return (uint32_t)(rx - reinterpret_cast<const W32 *>(w.rx));
 }
 
+/* The mean of n samples, their sum in nA: uA, and nA held at +-2.1 A. Every pass: 32-bit division only */
+inline void mean(int64_t sum, uint32_t n, int32_t &ua, int32_t &na)
+{
+    uint64_t mag = (uint64_t)(sum < 0 ? -sum : sum);
+    uint32_t sh  = 0u;
+    while ((mag >> 32) != 0u) {
+        mag >>= 4;
+        sh += 4u;
+    }
+    const uint32_t m = (uint32_t)mag / n;
+    const int32_t  v = (int32_t)(sh != 0u ? (m << (sh - 3u)) / 125u : m / 1000u);   /* m << sh passes 32 bits at 4.295 A, HIGH reads 6.1 */
+    const int32_t  w = v >= 2147483 ? 2147483647 : (int32_t)(m << sh);
+    ua = sum < 0 ? -v : v;
+    na = sum < 0 ? -w : w;
+}
+
 }  // namespace SamplePairs

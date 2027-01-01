@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "board/ProtectLogic.h"
 #include "board/SamplePairs.h"
 #include "board/SlotOrder.h"
 #include "fastcopy.h"
@@ -116,11 +117,41 @@ int pairs()
     }
     return 0;
 }
+/* The mean of a pass, HIGH reads up to 6.1 A. Over 4.295 A it came out 4.295 A too small: the short guard saw 0.2 A at 4.5 */
+int means()
+{
+    ProtectLogic::FoldTrip fold;
+    fold.reset();
+    bool tripped = false;
+    static const uint32_t kN[] = {1u, 3u, 420u, 1000u, 4096u};
+    for (const uint32_t n : kN) {
+        for (int64_t uaWant = -200000; uaWant <= 6120000; uaWant += 997) {
+            int32_t       ua, na;
+            const int64_t naWant = uaWant * 1000 + (uaWant < 0 ? -321 : 321), sum = naWant * n;
+            SamplePairs::mean(sum, n, ua, na);
+            const int64_t off = ua - uaWant, far = (uaWant < 0 ? -uaWant : uaWant) / 30000 + 1;
+            const int64_t cap = naWant > 2147483647 ? 2147483647 : naWant, offNa = na - cap;
+            if (off > far || off < -far || offNa > 1000 || offNa < -far * 1000) {
+                printf("copy_test FAIL: mean of %u samples at %lld uA: %d uA, %d nA\n", n, (long long)uaWant, ua, na);
+                return 1;
+            }
+        }
+    }
+    for (uint32_t us = 1000u; us < 4000u; us += 250u) {
+        int32_t ua, na;
+        SamplePairs::mean((int64_t)4500000000 * 100, 100u, ua, na);
+        tripped = tripped || fold.sample(us, (uint32_t)ua / 1000u, CFG_ISET_MAX_MA);
+    }
+    if (!tripped) {
+        printf("copy_test FAIL: 4.5 A at the 3.3 A limit, the short guard does not trip\n");
+    }
+    return tripped ? 0 : 1;
+}
 }  // namespace
 
 int main()
 {
-    if (copies() != 0 || pairs() != 0) {
+    if (copies() != 0 || pairs() != 0 || means() != 0) {
         return 1;
     }
     printf("copy_test PASS: every offset, 0 to 2048 bytes; every code; 20000 runs of pairs\n");
