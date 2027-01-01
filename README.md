@@ -182,11 +182,11 @@ The shunts sit inside the voltage loop, so the output is regulated after them. T
 
 ## How it compares
 
-PowerAnalyzer has the smallest current error at all four points. At 5 mA and 1 A the Arc Pro is close. My figures are measured on one unit and the others are published limits.
+PowerAnalyzer has the smallest current error at 300 µA, 100 mA and 1 A. At 5 mA it is level with the Arc Pro. My figures are measured on one unit and the others are published limits.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/readme/chart-error-dark.png">
-  <img src="docs/readme/chart-error-light.png" width="100%" alt="Chart of the current error as a share of the reading at 300 microamps, 5 milliamps, 100 milliamps and 1 amp. PowerAnalyzer 0.07, 0.08, 0.04 and 0.1 percent, beside Joulescope JS320, Otii Arc Pro and Nordic PPK2">
+  <img src="docs/readme/chart-error-light.png" width="100%" alt="Chart of the current error as a share of the reading at 300 microamps, 5 milliamps, 100 milliamps and 1 amp. PowerAnalyzer 0.07, 0.12, 0.04 and 0.1 percent, beside Joulescope JS320, Otii Arc Pro and Nordic PPK2">
 </picture>
 
 <picture>
@@ -214,7 +214,7 @@ Sources: [PPK2](https://docs.nordicsemi.com/r/bundle/ug_ppk2/page/ug/ppk/ppk_mea
 | **Accuracy** | | | | |
 | Voltage error, at 5 V | **0.3 mV** | Not stated | 6.5 mV | 5.5 mV |
 | Current error, at 300 µA | **0.2 µA** | 36 µA | 0.35 µA | 1.25 µA |
-| Current error, at 5 mA | **4 µA** | 600 µA | 5 µA | 17.5 µA |
+| Current error, at 5 mA | Under 6 µA | 600 µA | **5 µA** | 17.5 µA |
 | Current error, at 100 mA | **0.04 mA** | 20 mA | 0.25 mA | 0.3 mA |
 | Current error, at 1 A | **1 mA** | 200 mA | 1.15 mA | 3 mA |
 | **Connections** | | | | |
