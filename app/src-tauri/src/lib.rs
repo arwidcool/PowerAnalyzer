@@ -197,8 +197,11 @@ pub fn run() {
     let mut b = tauri::Builder::default();
     // the unattended update test runs beside the owner's window: no hand-off to it
     if !update::autotest_on() {
-        b = b.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            use tauri::Manager;
+        b = b.plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
+            use tauri::{Emitter, Manager};
+            if desktop::give_files(&args, std::path::Path::new(&cwd)) {
+                let _ = app.emit("given", ());
+            }
             if let Some(w) = app.get_webview_window("main") {
                 let _ = w.unminimize();
                 let _ = w.set_focus();
@@ -206,6 +209,7 @@ pub fn run() {
         }));
     }
     desktop::note_start();
+    desktop::give_files(&args, &std::env::current_dir().unwrap_or_default());
     b.plugin(tauri_plugin_dialog::init())
         .manage(Unit::default())
         .manage(agent::AgentPort::default())
@@ -278,6 +282,8 @@ pub fn run() {
             desktop::rec_left,
             desktop::rec_read,
             desktop::rec_delete,
+            desktop::open_given,
+            desktop::given_read,
             desktop::save_bytes,
             desktop::csv_begin,
             desktop::csv_append,

@@ -84,8 +84,10 @@ export async function openWriter(dir: FileSystemDirectoryHandle, file: string, f
 const PIECE = 8 << 20;
 export const deskRead = (file: string) => async (a: number, b: number) => new Uint8Array(await desk<ArrayBuffer>('rec_read', { file, from: a, len: b - a }));
 /** The first `size` bytes of a recording in Documents. */
-export async function deskBlob(file: string, size: number, say: (share: number) => void): Promise<Blob> {
-  const parts: Blob[] = [], read = deskRead(file);
+export const deskBlob = (file: string, size: number, say: (share: number) => void) => pieces(deskRead(file), size, say);
+/** A file the desktop app reads, as a blob. */
+export async function pieces(read: (a: number, b: number) => Promise<Uint8Array>, size: number, say: (share: number) => void): Promise<Blob> {
+  const parts: Blob[] = [];
   for (let o = 0; o < size; o += PIECE) { parts.push(new Blob([await read(o, Math.min(size, o + PIECE)) as Uint8Array<ArrayBuffer>])); say(Math.min(1, (o + PIECE) / size)); }
   return new Blob(parts);
 }

@@ -185,6 +185,41 @@ pub async fn rec_read(file: String, from: u64, len: u64) -> Result<tauri::ipc::R
     Ok(tauri::ipc::Response::new(b))
 }
 
+/// Recordings the app was started with (a double click on a .pacap file), until the page takes them.
+static GIVEN: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+/// Those the page took: it reads these and no other file outside the recordings folder.
+static TAKEN: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+
+/// The recordings among the arguments of a start in folder `cwd`.
+pub fn given_files(args: &[String], cwd: &Path) -> Vec<PathBuf> {
+    args.iter().skip(1).map(|a| cwd.join(a)).filter(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("pacap")) && p.is_file()).collect()
+}
+/// Keeps them for the page. True when there are any.
+pub fn give_files(args: &[String], cwd: &Path) -> bool {
+    let f = given_files(args, cwd);
+    let any = !f.is_empty();
+    lock(&GIVEN).extend(f);
+    any
+}
+/// `open_given() -> [{id, file, bytes}]`: the recordings the app was started with, each told once.
+#[tauri::command]
+pub fn open_given() -> Vec<Value> {
+    let mut taken = lock(&TAKEN);
+    std::mem::take(&mut *lock(&GIVEN)).into_iter().filter_map(|p| {
+        let bytes = std::fs::metadata(&p).ok()?.len();
+        let file = p.file_name()?.to_string_lossy().into_owned();
+        taken.push(p);
+        Some(json!({ "id": taken.len() - 1, "file": file, "bytes": bytes }))
+    }).collect()
+}
+/// `given_read({id, from, len}) -> bytes`: a piece of one of them, at most 16 MiB.
+#[tauri::command]
+pub async fn given_read(id: usize, from: u64, len: u64) -> Result<tauri::ipc::Response, String> {
+    let p = lock(&TAKEN).get(id).cloned().ok_or("No such file.")?;
+    let b = tauri::async_runtime::spawn_blocking(move || read_part(&p, from, len).map_err(|e| format!("{}: {e}", p.display()))).await.map_err(|e| e.to_string())??;
+    Ok(tauri::ipc::Response::new(b))
+}
+
 /// The one recording the page may delete: the file the crashed run was writing.
 static CRASHED: Mutex<Option<PathBuf>> = Mutex::new(None);
 fn delete_crashed(file: &str, dir: &Path, crashed: &Mutex<Option<PathBuf>>) -> Result<(), String> {
@@ -609,6 +644,29 @@ mod tests {
         assert!(!running_marker(&d).exists(), "the next start would ask about a crash");
         std::env::remove_var("PA_CONFIG_DIR");
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_double_clicked_recording_reaches_the_page_once() {
+        let d = std::env::temp_dir().join(format!("pa-given-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("my rec.PACAP"), b"0123456789").unwrap();
+        std::fs::write(d.join("note.txt"), b"x").unwrap();
+        let args = |a: &[&str]| std::iter::once("poweranalyzer.exe").chain(a.iter().copied()).map(String::from).collect::<Vec<_>>();
+        let whole = d.join("my rec.PACAP").display().to_string();
+        for (a, n) in [(vec![whole.as_str()], 1), (vec!["my rec.PACAP"], 1), (vec!["note.txt", "gone.pacap", "--flag"], 0), (vec![], 0)] {
+            assert_eq!(given_files(&args(&a), &d).len(), n, "{a:?}");
+        }
+        assert!(give_files(&args(&[&whole]), Path::new("C:/")));
+        let got = open_given();
+        assert_eq!((got.len(), got[0]["file"].as_str(), got[0]["bytes"].as_u64()), (1, Some("my rec.PACAP"), Some(10)));
+        assert!(open_given().is_empty());
+        let id = got[0]["id"].as_u64().unwrap() as usize;
+        assert!(tauri::async_runtime::block_on(given_read(id, 2, 3)).is_ok());
+        assert!(tauri::async_runtime::block_on(given_read(id + 1, 0, 3)).is_err());
+        std::fs::remove_file(d.join("my rec.PACAP")).unwrap();
+        std::fs::remove_file(d.join("note.txt")).unwrap();
+        let _ = std::fs::remove_dir(&d);
     }
 
     #[test]
