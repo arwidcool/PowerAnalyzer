@@ -212,7 +212,7 @@ For a capacitance C at the device the voltage falls to a third in about 94 Ω x 
 | Setting | Relay |
 |---|---|
 | **Auto** | Follows the output |
-| **Closed** | Stays closed |
+| **Closed** | Needs the output on. Back to **Auto** when the output goes off |
 | **Open** | Stays open. The output cannot be used |
 
 @@ measuring | How the unit measures | Measuring | explanation

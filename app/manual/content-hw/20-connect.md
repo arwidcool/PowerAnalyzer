@@ -57,7 +57,7 @@ Each line is an input until a program makes it an output. The names in the last 
 %full
 | **24 V DC** | 2-pole screw terminal, 8.25 mm pitch. Pin 1 plus, pin 2 minus | Output of the mains module |
 | **Link** | 7 pins, 1.0 mm pitch | Front panel board |
-| **Display** | 20 way flat cable, 0.5 mm pitch | Front panel board |
+| **Display** | 20 way flat cable, 1.0 mm pitch | Front panel board |
 | **POWER loop** | Two 4.8 mm tabs | Supply to and from the front panel |
 %end
 %solo
