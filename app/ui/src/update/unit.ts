@@ -28,9 +28,9 @@ export async function unitVersion(base = ''): Promise<PaVer | null> {
 
 async function call(url: string, init: RequestInit, what: string): Promise<any> {
   const r = await fetch(url, init);
-  if (r.status === 409) throw new Error('Another page drives the unit. Close it, then try again.');
   let j: any = null;
   try { j = await r.json(); } catch { /* answer below */ }
+  if (j?.error === 'another client drives the unit') throw new Error('Another page drives the unit. Close it, then try again.');
   if (!r.ok || j?.ok !== true) throw new Error(`${what}: ${j?.error ?? `HTTP ${r.status}`}.`);
   return j;
 }
