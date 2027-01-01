@@ -20,7 +20,7 @@ bool s_up;   /* the boot walk is over and the app has started */
 
 void setup()
 {
-    (void)conbatBootCount();   /* binds the fault log and boot table kept from the last boot */
+    (void)retainBootCount();   /* binds the fault log and boot table kept from the last boot */
     Ladder::start();
 }
 

@@ -3,10 +3,10 @@
 The pack goes in the SD card root. The V3F loads it at boot (src/v3f/SdFonts.cpp); lcdsim loads the same file.
 No font is in either flash image (owner, 2026-12-14). Pack layout: src/display/FontPack.cpp.
 
-Usage: D:/BetterSPICE-temp/agents/fonts/venv/Scripts/python.exe tools/gen_lcd_font.py [--report FILE.json]
+Usage: python tools/gen_lcd_font.py [--report FILE.json]
 Needs freetype-py, fonttools, brotli (pip). Light glue only: runs when a font changes, never in the build.
 
-Source fonts (SIL OFL 1.1, BetterSPICE Branding/assets/fonts, read in place, never copied):
+Source fonts (SIL OFL 1.1, app/ui/src/assets/fonts, read in place):
   Barlow 1.408   barlow/barlow-latin-{500,600,700,800}-normal.woff2
   JetBrains Mono 2.211   jetbrains-mono/jetbrains-mono-latin-500-normal.woff2
 The woff2 files are unpacked to TTF in the scratch dir; Delta, Omega and the right arrow are not in the Latin
@@ -28,7 +28,7 @@ from fontTools.pens.ttGlyphPen import TTGlyphPen
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "sdcard", "FONTS.BIN")   # copy to the SD card root
 BRAND = os.path.join(ROOT, "..", "..", "app", "ui", "src", "assets", "fonts", "")   # the fonts the app ships
-SCRATCH = "D:/BetterSPICE-temp/agents/fonts/ttf2/"
+SCRATCH = os.path.join(os.environ.get("PA_FONTS", os.path.join(ROOT, "fonts")), "")   # where the .woff2 files go as .ttf
 
 ASCII = [c for c in range(32, 127)]
 EXTRA = [0xB5, 0xB0, 0xB1, 0xB7, 0xD7, 0x2212, 0x2013, 0x394, 0x3A9, 0x2192]   # micro deg +- dot x minus endash Delta Omega arrow

@@ -1,8 +1,8 @@
 /*
- * Fault.h - the memory a technician needs. ADR-001 5.8.
+ * Fault.h - the memory a technician needs.
  *
  * Codes 0..31 are ladder rungs and take their name from the ladder. Codes
- * 32..63 are runtime faults; WP2 adds include/board_faults.h and overrides
+ * 32..63 are runtime faults (include/board_faults.h); board_faults.cpp overrides
  * the weak faultRuntimeName() below to name them.
  *
  * Live bits are RAM. Counters and the log are RETAINED, and the caller owns
@@ -61,15 +61,13 @@ void report();
 const char *name(uint8_t code);
 const char *sevName(uint8_t sev);
 
-/** `crash` - the WP2 bring-up tool: writes to an address with nothing behind
- *  it, which the bus fault escalates to a HardFault (BFHFNMIGN is off by
- *  default). Exists to prove the whole chain - Hal_arduino.cpp's
- *  HardFault_Handler, board/Retain's capture, the next boot's report - with
+/** `crash`: writes to an address with nothing behind it, which traps. Exists
+ *  to prove the whole chain - the trap handler, board/Retain's capture, the next boot's report - with
  *  a controlled, repeatable trigger instead of waiting for a real bug. */
 extern const Console::Cmd cmds[];
 extern const uint8_t      kCmdCount;
 
 }  // namespace Fault
 
-/** Names for codes 32..63. Weak: WP2 replaces it from board_faults.h. */
+/** Names for codes 32..63. Weak: board_faults.cpp has the strong one. */
 extern "C" const char *faultRuntimeName(uint8_t code);

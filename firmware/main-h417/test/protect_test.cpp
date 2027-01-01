@@ -1,4 +1,4 @@
-﻿// Host test for board/ProtectLogic.h. Build: see reports/F21-F22-supply-report.md
+﻿// Host test for board/ProtectLogic.h. Build: test/host_tests.bat.
 #include <stdio.h>
 #include <initializer_list>
 #include "board/ProtectLogic.h"

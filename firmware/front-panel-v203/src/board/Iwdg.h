@@ -1,5 +1,5 @@
 /*
- * board/Iwdg.h - the independent watchdog (FIRMWARE-LIST item 15). Started by its rung, fed by task() once per loop
+ * board/Iwdg.h - the independent watchdog. Started by its rung, fed by task() once per loop
  * pass, so a hung loop resets the MCU. PWR_HOLD survives that reset through BKP DATAR1 (Pins).
  */
 #pragma once

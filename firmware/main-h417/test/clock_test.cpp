@@ -1,6 +1,6 @@
 // clock_test.cpp - host test: every HCLK-derived constant (include/board_config.h) for one clock choice, with its
 // limit. Built twice by test/host_tests.bat: default (HCLK 200 MHz) and /DPA_HCLK_200=0 (100 MHz). Prints one line per item
-// (the table in reports/CLK-200-report.md) and fails on a limit. The firmware has the same limits as static_asserts.
+// and fails on a limit. The firmware has the same limits as static_asserts.
 #include <cstdint>
 #include <cstdio>
 

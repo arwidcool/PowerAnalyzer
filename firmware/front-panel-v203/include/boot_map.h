@@ -1,5 +1,5 @@
 /*
- * boot_map.h - the panel update loader (FIRMWARE-LIST item 18): flash layout, request flag, frame types.
+ * boot_map.h - the panel update loader: flash layout, request flag, frame types.
  *
  * Read by src/loader, by the firmware (Update request) and by tools/loader_pack.py and tools/panel_update.py
  * (regex on "#define BOOT_x value"u). One place for every number.

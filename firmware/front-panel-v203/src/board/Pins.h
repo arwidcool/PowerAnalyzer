@@ -1,5 +1,5 @@
 /*
- * board/Pins.h - every V203 pin a module does not own yet, at its safe level (FIRMWARE-LIST item 2).
+ * board/Pins.h - every V203 pin a module does not own yet, at its safe level.
  *
  * PWR_HOLD: low after a power-on, pin or unknown reset (cold start is OFF). After a watchdog or software reset it
  * gets back the level saved in BKP DATAR1, as the first thing begin() does: the 1 uF on the switch gate bridges

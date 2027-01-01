@@ -13,9 +13,9 @@
 #include "board/DriftFit.h"
 
 /* Strong overrides of the weak hooks in system/LadderRunner.cpp and system/Console.cpp. The boot header calls
- * conbatBootCount() before the first rung, which binds the fault store before anything can raise. */
-extern "C" uint32_t conbatBootCount(void);
-extern "C" void     conbatRetainReport(void);
+ * retainBootCount() before the first rung, which binds the fault store before anything can raise. */
+extern "C" uint32_t retainBootCount(void);
+extern "C" void     retainReport(void);
 
 /* The learned live zero (board/Cal), nA x 256 per range, and its steps: the draw is the same after a reset, and without
  * it the reading stood +300 nA off until the relay had been open 45 s [V] 26.227. Zero after power-on. */

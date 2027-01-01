@@ -6,7 +6,7 @@
 LCD screens: text runs come from the real drawing code (lcdsim --textlog, which logs every Gfx::text/num call).
 SVG mockups: font-size, weight, fill and position of every <text>, with glyph metrics read from the Barlow TTFs.
 Writes legibility.json (for the board), items.csv and tables.md into --out.
-Thresholds and their sources: THRESHOLDS below and reports/F25-legibility-report.md.
+Thresholds and their sources: THRESHOLDS below.
 """
 import csv
 import json

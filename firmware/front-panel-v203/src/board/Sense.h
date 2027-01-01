@@ -1,5 +1,5 @@
 /*
- * board/Sense.h - input and switched-output voltage, NTC and VREFINT (FIRMWARE-LIST items 4 and 13).
+ * board/Sense.h - input and switched-output voltage, NTC and VREFINT.
  *
  * ADC1 injected group, four channels (IN_PSU_V IN1, OUT_PSU_V IN4, NTC IN8, VREFINT IN17), started every
  * millisecond by the key scan, which also times its steps by shorter groups (group()). The end-of-group interrupt filters the four results and

@@ -1,5 +1,5 @@
 /*
- * Loader.cpp - the front panel update loader (FIRMWARE-LIST item 18), flash 0 to 0x1EFF. Own compile
+ * Loader.cpp - the front panel update loader, flash 0 to 0x1EFF. Own compile
  * (tools/loader_pack.py), no SDK code linked, interrupts off: poll() does one step per pass and returns.
  *
  * Reset:

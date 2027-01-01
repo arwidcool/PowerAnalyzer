@@ -131,7 +131,6 @@ V3F data RAM, which DMA reaches.
 
 **Update loader.** The chip boots `src/loader` at flash 0. It checks both images against the record at 0x2000 and
 jumps to the V3F image at 0x2100 (`include/boot_map.h`). V5F waits in an ITCM loop until V3F wakes it at 0x20000.
-Report: `reports/USB2-loader-report.md`.
 
 ## 1. Can V5F be made the master and V3F the slave?
 

@@ -117,7 +117,7 @@ PA_COLD void begin(uint64_t faults)
     }
     if (Retain::trapped()) {
         Debug::line("APP  ", "the last boot ended in a crash:");
-        conbatRetainReport();
+        retainReport();
     }
     addCommands();
     Pins::handOver();

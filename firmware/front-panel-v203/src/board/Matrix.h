@@ -1,5 +1,5 @@
 /*
- * board/Matrix.h - the 5 x 5 key matrix (FIRMWARE-LIST item 7).
+ * board/Matrix.h - the 5 x 5 key matrix.
  *
  * No timer and no DMA (owner 12-27). A contact is proved by a look at its row, a press by two (include/key_scan.h). The tick starts one
  * look at ROW2-ROW5 and one at ROW1 each millisecond, the ends of ADC groups time the steps. ROW1 is on in between: a SOFT key gives a

@@ -1,5 +1,5 @@
 """Language flags per compiler. build_flags reaches C and C++ alike, and a C-only -std there makes every
-C++ compile warn, so each language gets its own here. AGENTS.md 3 - no warnings from our build."""
+C++ compile warn, so each language gets its own here. No warnings from our build."""
 Import("env")
 import hashlib
 import os

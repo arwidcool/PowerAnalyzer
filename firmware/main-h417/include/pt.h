@@ -1,4 +1,4 @@
-/* pt.h - resumable functions (protothreads) for code that must never wait (AGENTS.md MAIN RULE).
+/* pt.h - resumable functions (protothreads) for code that must never wait.
  *
  * A function written top to bottom returns at PT_WAIT while its condition is false and goes on from that line at the
  * next call. It returns true once it reached PT_END or PT_EXIT. State that lives over a wait must be static or a

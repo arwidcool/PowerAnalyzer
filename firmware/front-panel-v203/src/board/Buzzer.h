@@ -1,5 +1,5 @@
 /*
- * board/Buzzer.h - the magnetic buzzer on TIM2 CH3 (FIRMWARE-LIST item 10). TIM2 is the buzzer's alone (owner 12-20).
+ * board/Buzzer.h - the magnetic buzzer on TIM2 CH3. TIM2 is the buzzer's alone (owner 12-20).
  *
  * Passive transducer, 2.7 kHz resonance, driven through a FET from +5V. Notes are synthesised by the hardware: TIM2
  * runs PWM on CH3 and its CC4 request fires a DMA burst (ch7) every period that loads the next period length (pitch)
@@ -18,7 +18,7 @@ class Buzzer {
 public:
     /** One note. hz 0 is a rest. Pitch glides from the last note over glideMs (cubic ease-out). Volume rises over
      *  attackMs to peak, falls to `hold` (share of peak, 0-255) by the start of the release, then to 0 over releaseMs.
-     *  The fields after `hold` are optional (0 = off), research/D-buzzer-sound.md:
+     *  The fields after `hold` are optional (0 = off):
      *  fromHz      glide start after a rest (a scoop from silence)
      *  vibCents    vibrato depth, +- cents; vibRateX10 its rate in 0.1 Hz; vibDelayMs before it fades in
      *  chordMs     chord cycling: the note, then +semi1, then +semi2 semitones, chordMs each (fuses to a chord)

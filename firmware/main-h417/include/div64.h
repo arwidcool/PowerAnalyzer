@@ -1,5 +1,5 @@
 /*
- * div64.h - a 64-bit value divided by a small number, in 32-bit steps (no __udivdi3: flash budget, AGENTS.md).
+ * div64.h - a 64-bit value divided by a small number, in 32-bit steps (no __udivdi3: flash budget).
  * d under 65536: the remainder and the next 16 bits always fit 32 bits.
  */
 #pragma once

@@ -34,7 +34,6 @@ enum FaultCode : uint8_t {
     FAULT_WATCHDOG    = 59,   /* output off by board/Watchdog; arg 1 main loop held, 2 power limit without readings, 3 watchdog restart, 4 restart after a crash, 5 lock-up */
     FAULT_LOGIC       = 57,   /* logic lines in the stream started again: arg 1 samples missed, 2 DMA error, 3 out of step */
     FAULT_LIMIT_OFF   = 58,   /* "At the limit: Turn off": at the current limit for the set delay, output off; arg = mA */
-    /* S15-PD: 42-45 belong to other agents (merge order) */
     FAULT_PD_REFUSED  = 46,   /* S15 USB-C source has no 21 or 20 V at 3 A: vSafe5V only, output blocked on USB; arg = reason (UsbPd kWhy) */
     FAULT_PD_LOST     = 47,   /* S15 contract gone with the output on from USB-C: output off; arg = reason */
     /* S15-PD end */

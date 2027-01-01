@@ -1,5 +1,5 @@
 /*
- * Console.h - the technician's whole UI. ADR-001 5.8.
+ * Console.h - the technician's whole UI.
  *
  * Tokenised line editor, echo on, backspace, CFG_CONSOLE_LINE_MAX characters,
  * up to CFG_CONSOLE_ARGS_MAX arguments. The command table is the built-ins
@@ -48,4 +48,4 @@ void exec(char *line);
 
 /* Board hooks. Weak defaults say "not built yet" so the built-in list is the
  * same on every board and does not drift with what is implemented. */
-extern "C" void conbatRetainReport(void);   /* `retain` */
+extern "C" void retainReport(void);   /* `retain` */

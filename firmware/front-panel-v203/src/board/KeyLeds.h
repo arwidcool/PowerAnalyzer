@@ -1,5 +1,5 @@
 /*
- * board/KeyLeds.h - the 24 key LEDs and the POWER LED, all SK6812MINI-EA (FIRMWARE-LIST items 6 and 9).
+ * board/KeyLeds.h - the 24 key LEDs and the POWER LED, all SK6812MINI-EA.
  *
  * TIM1 sends a frame (Matrix owns TIM1): CH1 PWM on PA8 for the key chain, CH3N on PB15 for the
  * POWER LED, one DMA compare value per bit (ch2, ch6). The key-scan interrupt asks frameDue() after every scan; a
@@ -29,7 +29,7 @@ public:
     /** 0-255, before the current cap. */
     static void brightness(uint8_t level);   /* a pressed key */
     static void rest(uint8_t level);         /* the others, 0 = dark */
-    /** Built-in theme by number (link v2 THEME, ids in main-h417/reports/PANEL-H417-BRIEF.md). false = no such theme. */
+    /** Built-in theme by number (link v2 THEME, ids in main-h417/DATA/PANEL_LINK.md). false = no such theme. */
     static bool theme(uint8_t id);
     /** Own theme: effect 0-7, colours 0xRRGGBB, period 200-60000 ms. false = out of range, nothing changed. */
     static bool custom(uint8_t fx, uint32_t a, uint32_t b, uint16_t periodMs);

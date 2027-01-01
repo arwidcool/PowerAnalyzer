@@ -1,4 +1,4 @@
-"""size_budget.py - flash and code RAM budget of one core image (AGENTS.md "Flash and code RAM budget").
+"""size_budget.py - flash and code RAM budget of one core image.
 
 PlatformIO post-build step in main_v3f, main_v3f_debug and main_v5f: after the ELF is linked it prints code RAM,
 data RAM and flash per region, the 10 biggest symbols, and FAILS the build when

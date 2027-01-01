@@ -1,7 +1,7 @@
 /*
  * board_config.h - EVERY constant for the main board firmware (CH32H417QEU6).
  *
- * A number in a .cpp is a bug (AGENTS.md). Append in your own group's section; never reorder.
+ * A number in a .cpp is a bug. Append in your own group's section; never reorder.
  */
 #pragma once
 
@@ -46,7 +46,7 @@
 /* ============================================================ */
 /* Clock (owner 2026-12-15, RESULTS item 13): default 400/200, PA_HCLK_200 = 1, for 30 fps on the display.
  * Fallback 400/100: PA_HCLK_200 = 0 (envs main_v3f_100 / main_v5f_100). Every peripheral constant below derives from CFG_HCLK_HZ and has a static_assert
- * on its limit. reports/CLK-200-report.md */
+ * on its limit. */
 #ifndef PA_HCLK_200
 #define PA_HCLK_200 1
 #endif
@@ -613,7 +613,7 @@
 /* ============================================================ */
 /*  F23/F24 display: ILI9488 (ER-TFT035-6) on FSMC bank 1,       */
 /*  8080 8-bit, RGB565. board/LcdBus_h417, board/Display,        */
-/*  src/display (portable). reports/F23-F24-board-report.md       */
+/*  src/display (portable).                                      */
 /* ============================================================ */
 #define CFG_LCD_W                 320u   /* panel native width (portrait) */
 #define CFG_LCD_H                 480u
@@ -638,7 +638,7 @@
 #define CFG_LCD_RESET_LOW_MS        1u   /* tRW >= 10 us (ILI9488 13.4) */
 #define CFG_LCD_RESET_WAIT_MS     120u   /* tRT <= 120 ms (ILI9488 13.4) */
 #define CFG_LCD_SLPOUT_WAIT_MS    120u   /* 5 ms min before the next command (ILI9488 5.2.13); 120 ms before DISPON */
-/* ---- OPT-V3F display (12-15): band drawing, no frame buffer. src/display/Frame.h, reports/OPT-V3F-display-report.md */
+/* ---- OPT-V3F display (12-15): band drawing, no frame buffer. src/display/Frame.h */
 #define CFG_LCD_BAND_PX        15360u   /* pixels per band buffer, two buffers (60 KB): 48 panel rows of 320. Bench
                                            (tools/rv32cycles): full redraw 14-20 ms at 200 MHz, 24 rows 15-22 ms */
 #define CFG_LCD_SCAN_ORDER         1u   /* 1 = bands in the panel's refresh order (MADCTL without MV): no tearing.
@@ -652,7 +652,7 @@
 #define CFG_LCD_FSMC_AF            12u
 #define CFG_LCD_CMD_ADDR   0x60000000u   /* D/CX = A19 low */
 #define CFG_LCD_DATA_ADDR  0x60080000u   /* D/CX = A19 high: 8-bit bus, HADDR[25:0] 1:1 (RM Table 40-3) */
-/* ---- OPT-V3F display (12-15): bus timing. reports/OPT-V3F-display-report.md ----
+/* ---- OPT-V3F display (12-15): bus timing. ----
  * Mode 1 write (RM 40.4, Fig 40-4), one HCLK = 10 ns at 100 MHz, 5 ns at 200 (FMC on HCLK: RM 3.3.1 Figure 3-2):
  * ADDSET with NWE high, DATAST with NWE low, then 1 HCLK hold. Cycle = ADDSET + DATAST + 1. No BUSTURN between two
  * writes to the same bank (RM BTR BUSTURN). ILI9488 17.4.1 limits against 2 + 2 + 1 = 5 HCLK = 50 ns (20 MB/s):
@@ -798,7 +798,7 @@
 /*  TIM9_CH3 drives CNV on ADC_CONVERSION (PB12, AF8). TIM4 CC1, */
 /*  in step with it, writes the next CFG word (DMA1 ch7); the    */
 /*  SPI2 RX DMA (DMA1 ch8) fills a ring in DTCM. TIM10 counts    */
-/*  TIM9 periods. reports/S12-acq-report.md                      */
+/*  TIM9 periods.                                                */
 /* ============================================================ */
 #define CFG_ACQ_SPS             (PA_HCLK_200 ? 1000000u : 800000u)  /* conversions a second. 1000000: 800 k current, 200 k voltage (owner 12-22). 800000: 400 k each, the order until 12-23 */
 #define CFG_ACQ_FIVE   (CFG_ACQ_SPS == 1000000u)   /* 50 frames, OUT+ in ten odd ones 4 and 6 us apart, every even one current (board/SlotOrder.h). Else I V */
@@ -852,8 +852,6 @@
                                                           * Else: */
 #define CFG_ACQ_RESUME_WATCH  (CFG_ACQ_FIVE ? 1u : CFG_ACQ_RESUME_DROP)   /* the range watch starts this many frames after a pause */
 #define CFG_ACQ_PAUSE_FLAG(n)  ((((n) & 6u) << 5) | (((n) & 1u) << 3))   /* flag bits 7, 6, 3: periods without a frame before this sample (a DAC write); over 7: the rest in the samples after it */
-/* */
-/* */                                     /* frames dropped after a start or a DAC pause: 1st garbage, 2nd 2 to 4 mV off, 3rd good [V] 26.563 */
 #define CFG_ACQ_PAUSE_LONG            8u  /* periods: a DAC pause is 4 to 6, longer ones are counted ('acq') */
 #define CFG_ACQ_DUE_WAIT  (CFG_ACQ_FIVE ? 16u : 12u)  /* a DAC write waits this many frames at most while a range change is due: 15 us */
 #define CFG_ACQ_SWITCH_GUARD          2u  /* range change: the new channel's words go in this many frames ahead of the DMA */
@@ -1028,7 +1026,7 @@
 #define CFG_PANEL_RX_RING           256u   /* power of 2; 2.5 ms of line at 1 Mbaud */
 #define CFG_PANEL_PAYLOAD_MAX        32u   /* type + payload bytes in a frame */
 #define CFG_PANEL_VER                 2u   /* protocol version in HELLO. 2: theme, brightness, buzzer, fan, STATUS */
-/* Link v2 settings (reports/PANEL-H417-BRIEF.md section 3). Kept in the EEPROM, sent again on every panel HELLO. */
+/* Link v2 settings (DATA/PANEL_LINK.md). Kept in the EEPROM, sent again on every panel HELLO. */
 #define CFG_PANEL_THEMES             12u   /* theme ids 0 to 11, 0 = brand */
 #define CFG_PANEL_THEME_CUSTOM     0xFFu   /* THEME payload: own effect, two colours, period */
 #define CFG_PANEL_FX                  8u   /* effect ids 0 to 7 */
@@ -1117,7 +1115,6 @@
 /*  On-chip USBPD (RM ch. 24), CC1 PB3 / CC2 PB4 AF4 (DS Table   */
 /*  2-2-17). Owner 2026-12-26: 21 V fixed, 21 V PPS, 20 V fixed,  */
 /*  3 A each. Any other offer is refused, output stays off.      */
-/*  reports/S15-usbpd-report.md                                  */
 /* ============================================================ */
 #define CFG_PD_MV                 21000u  /* first choice, fixed or PPS */
 #define CFG_PD_LOW_MV             20000u  /* second, fixed (owner 2026-12-26) */
