@@ -14,6 +14,7 @@ import { SPS } from './stream';
 import { alone } from '@/engine/alone';
 import type { HeadExtra } from './rechead';
 import { Pyramid, type ColsOut } from './pyramid';
+import { joinRow } from './foldrows';
 
 export const MAGIC = 'PACAP1\n';
 import { ROWS_MAGIC, ROW_FILE, RowReader, type RowsHead } from './rowfile';
@@ -128,7 +129,7 @@ export class Capture {
   start(h: CapHeader) { this.header = h; this.inHead = false; }
 
   /** No more data: the last points too. */
-  end() { this.proc.finish(); this.drain(); }
+  end() { this.proc.finish(); this.drain(); if (this.open) { this.open = false; this.n++; this.pyr.update(this); } }
 
   /** Rows the engine has finished, into the capture. */
   drain() {
@@ -148,16 +149,36 @@ export class Capture {
 
   /** `k` engine rows. */
   addRows(b: Float64Array, k: number) {
-    this.grow(this.n + k);
+    this.grow(this.n + k + 1);
     for (let j = 0; j < k; j++) {
-      const o = j * ROW, i = this.n++;
+      const o = j * ROW, i = this.open ? this.n + 1 : this.n;
       this.t[i] = b[o] / SPS + this.shift; this.a[i] = b[o + 1]; this.amin[i] = b[o + 2]; this.amax[i] = b[o + 3];
       this.v[i] = b[o + 4]; this.vmin[i] = b[o + 5]; this.vmax[i] = b[o + 6];
       this.gaps[i] = b[o + 7] > 0 ? 1 : b[o + 7] < 0 ? 3 : b[o + 12] > 0 ? 0 : 2; this.range[i] = b[o + 8];
       this.gapN[i] = Math.abs(b[o + 7]);
       this.p[i] = b[o + 9]; this.pmin[i] = b[o + 10]; this.pmax[i] = b[o + 11]; this.cnt[i] = b[o + 12];
       this.lostN[i] = b[o + 13]; this.skipN[i] = b[o + 14]; this.unmeasN[i] = b[o + 15]; this.fillA[i] = b[o + 16]; this.fillP[i] = b[o + 17];
+      if (!this.folds) { this.n++; continue; }
+      if (this.open && this.slot(i) === this.slot(this.n)) joinRow(this, this.n, i); else this.n = i;
+      this.open = true;
     }
+    if (this.folds && this.n >= 2 * MAX_ROWS) this.halve();
+  }
+  /** For a recording with no set length: at twice MAX_ROWS every two rows become one, so hours take no more memory than
+   *  minutes. Its rows are never coarser than those of the file opened again. Set before the first bytes. */
+  folds = false;
+  /** The row at `n` is being filled. */
+  private open = false;
+  private slot(i: number) { return Math.floor(Math.round((this.t[i] - this.shift) * SPS) / Math.round(SPS / this.rate)); }
+  private halve() {
+    this.rate /= 2;
+    const all = [this.t, this.a, this.amin, this.amax, this.v, this.vmin, this.vmax, this.p, this.pmin, this.pmax, this.cnt, this.gapN, this.lostN, this.skipN, this.unmeasN, this.fillA, this.fillP, this.gaps, this.range];
+    let w = 0;
+    for (let j = 1; j <= this.n; j++) {
+      if (this.slot(j) === this.slot(w)) joinRow(this, w, j);
+      else if (++w !== j) for (const x of all) x[w] = x[j];
+    }
+    this.n = w; this.pyr = new Pyramid(SPS);
   }
   /** Rows added by hand are all in. */
   rowsDone() { this.pyr.update(this); }
