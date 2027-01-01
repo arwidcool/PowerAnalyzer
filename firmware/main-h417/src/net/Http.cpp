@@ -209,6 +209,7 @@ PA_COLD void endConn(uint8_t i)
 {
     Conn &c = s_c[i];
     if (c.ws == Ws::Scpi && c.sess >= 0) {
+        Scpi::clear(s_sc[c.sess].s);   /* what it waits for is given back: a bus transfer nobody takes held the bus for all */
         s_sc[c.sess].used = false;
     }
     if (s_updConn == (int8_t)i) {
