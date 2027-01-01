@@ -198,6 +198,7 @@ int main()
     f.ended(90u, 2u);
     CHECK(f.out == 0u && f.lo == INT32_MAX && f.ends == 2u, "two at once are not compared");
     CHECK(!f.writeMayStart(R::Rest, at(91u), 6u) && f.writeMayStart(R::Rest, at(92u), 6u) && f.writeMayStart(R::Rest, at(90u), 6u), "right after an end, once");
+    f.given(20u, 60u);
     f.ended(90u, 1u);
     CHECK(f.writeMayStart(R::Rest, at(90u + 0x80000001u), 6u), "the first write 36 minutes after the last frame");
     printf(g_fail ? "FRAMETURN FAIL: %d\n" : "FRAMETURN PASS\n", g_fail);
