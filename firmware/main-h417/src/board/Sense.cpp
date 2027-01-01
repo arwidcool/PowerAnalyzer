@@ -65,6 +65,7 @@ uint8_t  s_quick;         /* ms to settle before a quick correction, 0 = none as
 bool     s_leadMove;      /* a small step for the wires is on its way: SENSE+ stays where it is */
 bool     s_early;         /* remote sense just came on, or the voltage is new: the end of the tap is looked for, ends with the first slow mean */
 bool     s_earlyOn;       /* ... from readings that are being taken */
+bool     s_center;        /* ... and it moved the output: the first slow mean after it puts it in the middle of 0 to +0.5 mV, not only inside */
 uint32_t s_earlyN;        /* ... readings looked at */
 uint32_t s_stillMs;       /* ... OUT+ last moved by us */
 uint32_t s_sagMs;         /* OUT+ was last under what VSET asks: the tap is behind it for CFG_SENSE_TAIL_MS */
@@ -250,6 +251,7 @@ PA_COLD void newGoal(uint32_t goal, bool remote)
     s_locked = false;
     s_offRow = 0u;
     s_early  = remote;
+    s_center = false;
     stirred();
     plan();
 }
@@ -385,7 +387,9 @@ PA_COLD static void correctNow(uint32_t goal, uint8_t ch, const int32_t *early =
     if (!s_remote || idle) {
         learn(trim * kCodeUv + CFG_VTRIM_AIM_UV - creep - err);
     }
-    const int32_t step = CalMath::trimCodes(err + creep, CFG_VTRIM_AIM_UV, CFG_VTRIM_LO_UV, CFG_VTRIM_HI_UV, kCodeUv);
+    const int32_t in   = s_center && early == nullptr ? CFG_VTRIM_AIM_UV - CFG_VTRIM_LO_UV : 0;
+    s_center = early != nullptr;
+    const int32_t step = CalMath::trimCodes(err + creep, CFG_VTRIM_AIM_UV, CFG_VTRIM_LO_UV + in, CFG_VTRIM_HI_UV - in, kCodeUv);
     if (step == 0) {
         s_locked = !less;
         return;
@@ -442,7 +446,8 @@ PA_COLD static void early(uint32_t goal)
     }
     if (t.fine && need - sure < CFG_SENSE_SURE_UV) {
         correctNow(goal, 0u, &at);
-        s_early = !s_locked;
+        s_early  = !s_locked;
+        s_locked = false;                                /* the slow mean has the last word, and soon: not 1.2 s from now */
         earlyReset(CFG_SENSE_STEP_MS);
         plan();
         return;
@@ -453,6 +458,7 @@ PA_COLD static void early(uint32_t goal)
             s_agree.last += (next - trim) * kCodeUv;
             s_lead.span = false;
             s_quick     = 0u;                            /* asked for by a load step: too short after this one */
+            s_center    = true;
             setTrim(next);
             plan();
             return;

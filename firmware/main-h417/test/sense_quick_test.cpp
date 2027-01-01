@@ -22,7 +22,7 @@ static const char *const kName[kKinds] = {"sense on, steady", "sense on, first O
 struct Case {
     Kind   kind; double v, v2, r, rm, i, c, esr, when, per, low, tau, pull, drift, offset, fast; int load; uint32_t pass; bool jitter; uint32_t seed;
 };
-struct Res { double over, under, t2, t10; int moves, turns, falls, top; double end; long trims; uint32_t sum; };
+struct Res { double over, under, t2, t10, t05; int moves, turns, falls, top; double end; long trims; uint32_t sum; };
 
 static Case   C;
 static double kNoise = 1.0;
@@ -228,6 +228,7 @@ static Res one(uint32_t n, int only)
         reach = 1;
         o.over = fmax(o.over, over); o.under = fmin(o.under, dev);
         if (dev < -2.0 || dev > 2.0) o.t2 = T - t0;
+        if (dev < 0.0 || dev > 0.5) o.t05 = T - t0;
         if (dev < -10.0 || dev > 10.0) o.t10 = T - t0;
         o.top = abs(trim) > o.top ? abs(trim) : o.top; o.end = dev;
     }
@@ -278,6 +279,14 @@ int main(int c, char **v)
         snprintf(b, sizeof b, "%s: at most %.1f mV over what the wires need", kName[q.k], q.most); check(most <= q.most, b);
         if (q.k == kSteady || q.k == kOutOn || q.k == kRamp) { snprintf(b, sizeof b, "%s, 20 mV and more in the wires: right after 65 ms", kName[q.k]); check(mid <= 65.0, b); }
     }
+    /* the last tenths: 0 to +0.5 mV, and soon. With the early look alone the next one came 1.2 s later */
+    uint32_t all = 0u, soon = 0u, in = 0u;
+    for (uint32_t k = 0u; k < 500u; k++) {
+        const Res o = one(k * kKinds + kSteady, kSteady);
+        if (o.t2 > 0.0 && o.t2 < 1099.0) { all++; soon += o.t05 < 200.0; in += o.t05 < 1099.0; }
+    }
+    printf("      0 to +0.5 mV: %u cases, %u there after 200 ms, %u after 1.1 s\n", all, soon, in);
+    check(soon * 100u >= all * 80u && in * 100u >= all * 90u, "sense on, steady: 0 to +0.5 mV, 8 of 10 within 200 ms and 9 of 10 within 1.1 s");
     /* 15 V with 0.8 V in the wires: past the top of the DAC. The load lets go, and the voltage comes back */
     C = make(5014u, kLoadNear); wipe(); goal = 15000u; C.r = 0.8; C.rm = 0.0; C.i = 0.96; C.c = 0.0; C.load = 0; C.when = 1e12; loadA = C.i; cos_ = k1 = true; run(6000.0); Sense::enable(true); run(1000.0);
     loadA = 0.1; run(600.0); const double left = (vb - I * C.r - 15.0) * 1e3;
