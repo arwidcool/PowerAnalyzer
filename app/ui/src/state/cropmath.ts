@@ -45,7 +45,7 @@ export class FrameCutter {
   info: CropInfo = { samples: 0, first: -1, last: -1, multiRun: false, frames: 0 };
   done = false;
   private buf = new Uint8Array(0);
-  private agg = 0; private run: number | null = null; private started = false;
+  private agg = 0; private run: number | null = null; private seq = -1; private started = false;
   private T0: number; private T1: number;
   constructor(T0: number, T1: number) { this.T0 = T0; this.T1 = T1; }
 
@@ -71,9 +71,11 @@ export class FrameCutter {
     return Math.max(p + 1, b.length - 3);
   }
   private frame(f: Uint8Array, v: DataView, n: number, co: number, fo: number) {
-    const run = v.getUint32(16, true);
+    const run = v.getUint32(16, true), seq = v.getUint32(12, true), gone = this.seq < 0 || run !== this.run ? 0 : (seq - this.seq - 1) >>> 0;
+    this.seq = seq;
     if (this.run !== run) { if (this.run !== null) { this.info.multiRun = true; } this.run = run; this.agg = 0; }
-    const lost = v.getUint32(28, true);
+    // Frames that never came, without a word of the unit: as long as this one each (pa-proto lib.rs, the same rule).
+    const lost = v.getUint32(28, true) || (n && gone < 1 << 20 ? gone * n : 0);
     const S = slotOf(v.getUint32(40, true)), NEW = S === 4;
     this.agg += S * (NEW || n ? lost : lost - lost % 2);
     if (n === 0) return;
