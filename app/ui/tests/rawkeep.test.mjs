@@ -60,3 +60,10 @@ test('a disk slower than the stream: no block is left on it that nobody knows', 
   await new Promise(x => setTimeout(x, 80));
   assert.deepEqual([...s.m.keys()].sort((a, b) => a - b), r.cold.map(c => c.n));
 });
+test('a disk slower than the stream: the hole between disk and memory is told', async () => {
+  const s = slow(20), r = new RawKeep(L, s); await fill(r, 200); await new Promise(x => setTimeout(x, 60));
+  for (let k = 200; k < 1200; k++) { r.push(chunk(k), k, k + 1); r.trim(k + 1, no); } // far more than the memory holds, at once
+  await new Promise(x => setTimeout(x, 60));
+  const f = r.from(no).t0, got = flat(await r.bytes(f + 0.5, 1199.5));
+  assert.deepEqual(got, want(Math.floor(f), 1199), `from ${f}: a hole that nobody told`);
+});
