@@ -30,3 +30,17 @@ test('rows in a project: corrected stays corrected, a figure that is not known s
     assert.deepEqual(rmsOf(t.cap.totals), was[i], `RMS of ${t.cap.name}`);
   }
 });
+test('the reports say what the CSV and the status bar say of the readings', { skip: !built && 'wasm pkg not built' }, async () => {
+  const { captureFromBlob } = await import('../src/state/recedit.ts'), { addTab, tabs, MAGIC } = await import('../src/state/capture.ts');
+  const { reportIn } = await import('../src/shell/RecReport.tsx?real'), { reportHtml } = await import('../src/state/recreport.ts');
+  const { reportHtml: checksHtml } = await import('../src/shell/Checks.tsx?real'), { addCheck, refreshAnalysis } = await import('../src/state/analysis.ts');
+  const bare = frames(30); for (const f of bare) f[26] = 0x10; // no correction sent
+  const head = MAGIC + JSON.stringify({ app: 'PowerAnalyzer', version: 't', unit: 'u', started: '2026-12-01T00:00:00.000Z', setV: 3.3, limitA: 1 }) + '\n';
+  addCheck({ kind: 'peak', limit: 1 });
+  for (const [parts, word] of [[bare, true], [frames(72), false]]) {
+    const id = addTab(await captureFromBlob('r', new Blob([head, ...parts]))), t = tabs.value.find(x => x.id === id);
+    assert.equal(t.cap.uncorrected, word); refreshAnalysis(true);
+    assert.equal(reportHtml(reportIn(t)).includes('Readings uncorrected'), word, 'recording report');
+    assert.equal(checksHtml().includes('Readings uncorrected'), word, 'check report');
+  }
+});
