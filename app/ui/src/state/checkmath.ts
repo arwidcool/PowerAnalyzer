@@ -2,6 +2,8 @@
 // stays Fail when the lost samples cannot have undone it (peak, lowest voltage, total charge, a whole pulse), and
 // every other result is Unknown. The same for what the unit did not measure for over 100 µs. Its short pauses, a supply
 // check or a range change, change nothing.
+import { nSamples } from './samplecount.ts';
+
 export type CheckKind = 'peak' | 'mean' | 'sleep' | 'pulse' | 'charge' | 'vmin';
 export interface Check { id: number; kind: CheckKind; limit: number; /** Pulse name, for a charge per pulse check. */ pulse?: string }
 export interface Measured {
@@ -44,7 +46,7 @@ export function evaluate(c: Check, m: Measured): Outcome {
   const lost = m.lost, none = m.none ?? 0;
   if (lost > 0 || none > 0) {
     const certain = bad && (c.kind === 'peak' || c.kind === 'vmin' || c.kind === 'charge' || c.kind === 'pulse');
-    return { value, result: certain ? 'fail' : 'unknown', why: lost > 0 ? `${lost} samples lost.` : `${none} samples not measured.` };
+    return { value, result: certain ? 'fail' : 'unknown', why: lost > 0 ? `${nSamples(lost)} lost.` : `${nSamples(none)} not measured.` };
   }
   return { value, result: bad ? 'fail' : 'pass', why: '' };
 }

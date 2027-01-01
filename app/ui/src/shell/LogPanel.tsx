@@ -3,6 +3,7 @@
 // and its trigger point. UART, I2C and SPI messages of the logic port stand between them, each at its own current sample.
 // A click moves the plot to that time and draws a dashed marker with the line's text. A Shift-click on another line
 // selects the time between the two: the selection on the plot has its figures.
+import { nSamples } from '@/state/samplecount';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { events, nowS, link, SPS } from '@/state/stream';
 import { faultLog } from '@/state/unit';
@@ -34,7 +35,7 @@ export function captureLines(tab: Tab): LogLine[] {
     if (c.gaps[i] === 2) continue;
     if (c.gaps[i]) {
       const k = captureKind(c, i), end = k === LOST ? lostEnd(c, i) : i;
-      if (k === LOST) out.push({ t: c.t[i], kind: 'Events', tag: 'Lost', text: `${lostPoints(c, i, end)} samples lost`, warn: true });
+      if (k === LOST) out.push({ t: c.t[i], kind: 'Events', tag: 'Lost', text: `${nSamples(lostPoints(c, i, end))} lost`, warn: true });
       else if (k !== was && (k === SKIPPED || gapsOn.peek())) out.push({ t: c.t[i], kind: 'Events', tag: KIND_NAME[k], text: k === NO_CURRENT ? 'Current not measured' : KIND_WHY[k].replace(/\.$/, '') });
       was = k; i = end;
       continue;
