@@ -15,6 +15,7 @@
 #include <stdint.h>
 
 #include "board_config.h"
+#include "fixmath.h"
 
 class FastRange {
 public:
@@ -70,7 +71,7 @@ public:
             m_sum += (uint32_t)a + b;
             if (++m_n == CFG_FAST_MEAN_HALVES) {
                 m_prev   = m_cur;
-                m_cur    = (uint16_t)(m_sum / (2u * CFG_FAST_MEAN_HALVES));
+                m_cur    = (uint16_t)Fix::div<2u * CFG_FAST_MEAN_HALVES>(m_sum);
                 m_blocks = m_blocks < 2u ? m_blocks + 1u : 2u;
                 m_sum = m_n = 0u;
                 uint16_t code;

@@ -2,6 +2,7 @@
 // value of the 64-bit expression it replaced, over its whole input range. Build: test/host_tests.bat.
 #include <cstdint>
 #include <cstdio>
+#include <initializer_list>
 
 #include "board_config.h"
 #include "board/ProtectLogic.h"
@@ -54,8 +55,29 @@ void divAll()
     divOne<D>(0xFFFFFFFFu);
 }
 
+/* the whole 32 bits in steps of a prime, and both ends of every sign */
+template <uint32_t D>
+void divSteps()
+{
+    for (uint64_t a = 0u; a <= 0xFFFFFFFFull; a += 211u) {
+        SAME(Fix::div<D>((uint32_t)a), (uint32_t)a / D, a);
+        SAME(Fix::divS<D>((int32_t)(uint32_t)a), (int32_t)(uint32_t)a / (int32_t)D, a);
+    }
+    for (uint32_t k = 0u; k < 5000u; k++) {
+        for (const uint32_t a : {k, 0u - k, 0x80000000u + k, 0x7FFFFFFFu - k}) {
+            SAME(Fix::div<D>(a), a / D, a);
+            SAME(Fix::divS<D>((int32_t)a), (int32_t)a / (int32_t)D, a);
+        }
+    }
+}
+
 int main()
 {
+    divSteps<3u>();
+    divSteps<5u>();
+    divSteps<1000u>();
+    divSteps<2u * CFG_FAST_MEAN_HALVES>();
+    divSteps<1000000u / CFG_SHUNT_2R_NV_PER_UA>();
     divAll<100u>();
     divAll<200u>();
     divAll<400u>();
