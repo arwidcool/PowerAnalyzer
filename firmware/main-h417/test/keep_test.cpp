@@ -20,11 +20,13 @@ static int g_bad;
 
 static uint8_t  g_ee[4096];
 static bool     g_fail;
+static uint16_t g_failAt = 0xFFFFu;   /* one read from here gets no answer */
+static int      g_failNext;           /* so many reads from now on get none */
 static uint32_t g_ms;
 static bool     g_autoDis;
 
 namespace Eeprom {
-bool read(uint16_t a, uint8_t *b, uint16_t n, DoneFn d, void *c) { memcpy(b, g_ee + a, n); d(!g_fail, c); return true; }
+bool read(uint16_t a, uint8_t *b, uint16_t n, DoneFn d, void *c) { const bool miss = a == g_failAt || g_failNext > 0; g_failNext -= g_failNext > 0; if (miss && a == g_failAt) g_failAt = 0xFFFFu; if (!miss) memcpy(b, g_ee + a, n); d(!g_fail && !miss, c); return true; }
 bool write(uint16_t a, const uint8_t *b, uint16_t n, DoneFn d, void *c) { if (!g_fail) memcpy(g_ee + a, b, n); d(!g_fail, c); return true; }
 }  // namespace Eeprom
 void Relay::setAutoDischarge(bool on) { g_autoDis = on; }
@@ -72,6 +74,8 @@ static const uint8_t kSaved[2][32] = {
 #include "keep_saved.inc"
 };
 
+static const uint16_t kCopy[2] = {CFG_SET_ADDR_A, CFG_SET_ADDR_B};
+
 static bool same(uint8_t hide)
 {
     const Settings::Data &d = Settings::get();
@@ -112,6 +116,88 @@ int main()
     CHECK(Settings::setStartZero(true), "on again");
     settle();
     CHECK(Settings::startZero() && Settings::get().outAtPowerUp == 1u, "the byte is what it was");
+
+    // neither copy answers at a start: no number is known. What is saved then must beat both copies, or be told as failed
+    for (int reads = 2; reads <= 4; reads++) {   /* 2: answers again at the save. 3, 4: one or both copies still not */
+        Settings::Data now = Settings::get(), next = {};
+        Store::Rec     a = {{CFG_SET_ADDR_A, CFG_SET_ADDR_B}, CFG_SET_MAGIC, CFG_SET_VER, sizeof now, (uint8_t *)&now, 0u, 0u, Store::None}, b = a;
+        b.data     = (uint8_t *)&next;
+        uint8_t was2[4096];
+        memcpy(was2, g_ee, sizeof was2);
+        g_failNext = reads;
+        Store::load(a, nullptr);
+        settle();
+        CHECK(a.res == Store::Fail, "both copies silent");
+        now.hide = 34u;
+        CHECK(Store::save(a, nullptr), "save starts");
+        settle();
+        const bool told = a.res == Store::Ok;
+        g_failNext = 0;
+        Store::load(b, nullptr);
+        settle();
+        CHECK(told ? next.hide == 34u : memcmp(was2, g_ee, sizeof was2) == 0, "%d reads without an answer: save said %s, next start has %u", reads, told ? "ok" : "failed", next.hide);
+        CHECK(now.hide == 34u, "the settings in use stay");
+        CHECK(reads == 2 ? told : true, "saves when it answers again");
+        CHECK(Store::save(a, nullptr), "once more");
+        settle();
+        Store::load(b, nullptr);
+        settle();
+        CHECK(a.res == Store::Ok && next.hide == 34u, "%d reads: the next save is the one at the next start, %u", reads, next.hide);
+        Settings::cmd(2, av);
+        settle();
+        CHECK(Settings::setHide(9u), "back");
+        settle();
+    }
+
+    // a console 'set' while a save is under way: that save is good, and it holds what was set before it
+    CHECK(Settings::setHide(10u), "saves");
+    Store::task();
+    set("limlow", "34");
+    settle();
+    CHECK(!Settings::failed(), "set while saving: %s", Settings::state());
+    Settings::cmd(2, av);
+    settle();
+    CHECK(same(10u), "the save is the one asked for");
+    CHECK(Settings::setHide(9u), "back");
+    settle();
+
+    // one read of a copy without an answer at the start: the other copy is used, and what is set then is kept
+    for (const uint16_t at : kCopy) {
+        for (uint8_t hide = 10u; hide < 12u; hide++) {   /* each copy the newer one in turn */
+            CHECK(Settings::setHide(hide), "saves");
+            settle();
+            g_failAt = at;
+            Settings::cmd(2, av);
+            settle();
+            CHECK(!Settings::failed() && (same(hide) || same((uint8_t)(hide == 10u ? (at == CFG_SET_ADDR_A ? 9u : 20u) : 10u))), "read of %X missed: %s, hide %u", at, Settings::state(), Settings::get().hide);
+            CHECK(Settings::setHide(20u), "saves");
+            settle();
+            Settings::cmd(2, av);
+            settle();
+            CHECK(same(20u), "read of %X missed, set after it, next start: hide %u", at, Settings::get().hide);
+        }
+    }
+    // the same from a real start, where no number is known: a save after it must beat both copies
+    for (const uint16_t at : kCopy) {
+        Settings::Data now = {}, next = {};
+        Store::Rec     a = {{CFG_SET_ADDR_A, CFG_SET_ADDR_B}, CFG_SET_MAGIC, CFG_SET_VER, sizeof now, (uint8_t *)&now, 0u, 0u, Store::None}, b = a;
+        b.data   = (uint8_t *)&next;
+        g_failAt = at;
+        Store::load(a, nullptr);
+        settle();
+        now.hide = 33u;
+        Store::save(a, nullptr);
+        settle();
+        Store::load(b, nullptr);
+        settle();
+        CHECK(next.hide == 33u, "read of %X missed at a start, saved after it: %u at the next start", at, next.hide);
+        Settings::cmd(2, av);
+        settle();
+        CHECK(Settings::setHide(20u), "back");
+        settle();
+    }
+    CHECK(Settings::setHide(9u), "back");
+    settle();
 
     CHECK(!Settings::newParts() && g_newParts == 0, "gate parts: old for a record from before");
     CHECK(Settings::setNewParts(true), "new parts set");

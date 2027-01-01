@@ -167,33 +167,12 @@ void check(uint16_t code, uint16_t last, uint8_t seen)
     }
 }
 
-/* "12.345" -> 12345, no float. False on junk or more than 3 decimals. */
-bool parseMilli(const char *s, uint32_t &out)
-{
-    uint32_t whole = 0u, frac = 0u, digits = 0u;
-    bool     dot = false, any = false;
-    for (; *s != '\0'; s++) {
-        if (*s == '.' && !dot) { dot = true; continue; }
-        if (*s < '0' || *s > '9' || whole > 100000u) return false;
-        any = true;
-        if (dot) {
-            if (++digits > 3u) return false;
-            frac = frac * 10u + (uint32_t)(*s - '0');
-        } else {
-            whole = whole * 10u + (uint32_t)(*s - '0');
-        }
-    }
-    for (; digits < 3u; digits++) frac *= 10u;
-    out = whole * 1000u + frac;
-    return any;
-}
-
 PA_COLD void cmdOvp(uint8_t argc, char **argv)
 {
     char a[12], b[12];
     if (argc >= 2) {
         uint32_t mv;
-        if (!parseMilli(argv[1], mv) || !Ovp::setLimit(mv)) {
+        if (!Setpoints::parseMilli(argv[1], mv) || !Ovp::setLimit(mv)) {
             Debug::printf("  usage: ovp <%s..%s> V\r\n", Debug::fixed(a, sizeof(a), CFG_OVP_LIMIT_MIN_MV, 3),
                           Debug::fixed(b, sizeof(b), CFG_OVP_LIMIT_MAX_MV, 3));
             return;

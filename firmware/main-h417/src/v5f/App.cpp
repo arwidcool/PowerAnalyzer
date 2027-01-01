@@ -66,6 +66,57 @@ namespace App {
 
 extern const Console::Cmd kLoop[1];
 
+/* The console's commands, in the order '?' lists them */
+struct Module {
+    const Console::Cmd *cmds;
+    const uint8_t      *n;
+};
+static const uint8_t kLoopN = 1u;
+PA_COLD_DATA const Module kModules[] = {
+    {Pins::cmds, &Pins::kCmdCount},
+    {Setpoints::cmds, &Setpoints::kCmdCount},
+    {SourceEnable::cmds, &SourceEnable::kCmdCount},
+    {ChargePump::cmds, &ChargePump::kCmdCount},
+    {Spi2::cmds, &Spi2::kCmdCount},
+    {I2c4::cmds, &I2c4::kCmdCount},
+    {Ads1115::cmds, &Ads1115::kCmdCount},
+    {Adc51701::cmds, &Adc51701::kCmdCount},
+    {SelfTest::cmds, &SelfTest::kCmdCount},
+    {Ovp::cmds, &Ovp::kCmdCount},
+    {Relay::cmds, &Relay::kCmdCount},
+    {RangeCmp::cmds, &RangeCmp::kCmdCount},
+    {Cores::cmds, &Cores::kCmdCount},
+    {Fault::cmds, &Fault::kCmdCount},
+    {Protect::cmds, &Protect::kCmdCount},
+    {Acq::cmds, &Acq::kCmdCount},
+    {Sense::cmds, &Sense::kCmdCount},
+    {RailMon::cmds, &RailMon::kCmdCount},
+    {PanelLink::cmds, &PanelLink::kCmdCount},
+    {PanelUi::cmds, &PanelUi::kCmdCount},
+    {Logic::cmds, &Logic::kCmdCount},
+    {Cal::cmds, &Cal::kCmdCount},
+    {DisplayLink::cmds, &DisplayLink::kCmdCount},
+    {UsbPd::cmds, &UsbPd::kCmdCount},
+    {Usb::cmds, &Usb::kCmdCount},
+    {Eth::cmds, &Eth::kCmdCount},
+    {kLoop, &kLoopN},
+    {FlashTry::cmds, &FlashTry::kCmdCount},
+    {ZeroSweep::cmds, &ZeroSweep::kCmdCount},
+    {Disturb::cmds, &Disturb::kCmdCount},
+    {Watchdog::cmds, &Watchdog::kCmdCount},
+    {FwBoard::cmds, &FwBoard::kCmdCount},
+};
+
+/* safe: the unit does not start, only those that answer without the rest: up to Fault, the display and USB-C */
+PA_COLD static void commands(bool safe)
+{
+    for (const Module &m : kModules) {
+        if (!safe || &m <= &kModules[13] || m.cmds == DisplayLink::cmds || m.cmds == UsbPd::cmds) {
+            Console::add(m.cmds, *m.n);
+        }
+    }
+}
+
 PA_COLD void begin(uint64_t faults)
 {
     if (Ladder::verdict() == Ladder::Verdict::Degraded) {
@@ -76,44 +127,13 @@ PA_COLD void begin(uint64_t faults)
 
     /* Console LAST: begin() prints the prompt. */
     Console::begin();
-    Console::add(Pins::cmds, Pins::kCmdCount);
-    Console::add(Setpoints::cmds, Setpoints::kCmdCount);
-    Console::add(SourceEnable::cmds, SourceEnable::kCmdCount);
-    Console::add(ChargePump::cmds, ChargePump::kCmdCount);
-    Console::add(Spi2::cmds, Spi2::kCmdCount);
-    Console::add(I2c4::cmds, I2c4::kCmdCount);
-    Console::add(Ads1115::cmds, Ads1115::kCmdCount);
-    Console::add(Adc51701::cmds, Adc51701::kCmdCount);
-    Console::add(SelfTest::cmds, SelfTest::kCmdCount);
-    Console::add(Ovp::cmds, Ovp::kCmdCount);
-    Console::add(Relay::cmds, Relay::kCmdCount);
-    Console::add(RangeCmp::cmds, RangeCmp::kCmdCount);
-    Console::add(Cores::cmds, Cores::kCmdCount);
-    Console::add(Fault::cmds, Fault::kCmdCount);
-    Console::add(Protect::cmds, Protect::kCmdCount);
-    Console::add(Acq::cmds, Acq::kCmdCount);   /* S12 */
-    Console::add(Sense::cmds, Sense::kCmdCount);     /* S13 */
+    commands(false);
     Sense::begin();
     ScpiBoard::begin();
-    Console::add(RailMon::cmds, RailMon::kCmdCount);   /* S15 */
-    Console::add(PanelLink::cmds, PanelLink::kCmdCount);   /* S17 */
-    Console::add(PanelUi::cmds, PanelUi::kCmdCount);
-    Console::add(Logic::cmds, Logic::kCmdCount);           /* S18 */
-    Console::add(Cal::cmds, Cal::kCmdCount);   /* S14 */
     DisplayLink::begin();   /* V3F runs the display; this side publishes values and forwards 'lcd', 'shot' */
-    Console::add(DisplayLink::cmds, DisplayLink::kCmdCount);
     /* S15-PD */
     UsbPd::begin();
-    Console::add(UsbPd::cmds, UsbPd::kCmdCount);
     /* S15-PD end */
-    Console::add(Usb::cmds, Usb::kCmdCount);   /* S16 */
-    Console::add(Eth::cmds, Eth::kCmdCount);
-    Console::add(kLoop, 1u);
-    Console::add(FlashTry::cmds, FlashTry::kCmdCount);
-    Console::add(ZeroSweep::cmds, ZeroSweep::kCmdCount);
-    Console::add(Disturb::cmds, Disturb::kCmdCount);
-    Console::add(Watchdog::cmds, Watchdog::kCmdCount);
-    Console::add(FwBoard::cmds, FwBoard::kCmdCount);
     FwBoard::begin();
     if (Settings::startZero()) {   /* the Cal rung has read the settings */
         Cal::autoZero();
@@ -245,25 +265,10 @@ PA_COLD void haltSafe()   /* once, on a failed boot */
     Debug::line("FAULT", "CRITICAL RUNG DOWN - not starting. safeState() has run.");
     Debug::line("FAULT", "console stays up: 'faults', 'boot', 'check', 'pins' still answer.");
     Console::begin();
-    Console::add(Pins::cmds, Pins::kCmdCount);
-    Console::add(Setpoints::cmds, Setpoints::kCmdCount);
-    Console::add(SourceEnable::cmds, SourceEnable::kCmdCount);
-    Console::add(ChargePump::cmds, ChargePump::kCmdCount);
-    Console::add(Spi2::cmds, Spi2::kCmdCount);
-    Console::add(I2c4::cmds, I2c4::kCmdCount);
-    Console::add(Ads1115::cmds, Ads1115::kCmdCount);
-    Console::add(Adc51701::cmds, Adc51701::kCmdCount);
-    Console::add(SelfTest::cmds, SelfTest::kCmdCount);
-    Console::add(Ovp::cmds, Ovp::kCmdCount);
-    Console::add(Relay::cmds, Relay::kCmdCount);
-    Console::add(RangeCmp::cmds, RangeCmp::kCmdCount);
-    Console::add(Cores::cmds, Cores::kCmdCount);
-    Console::add(Fault::cmds, Fault::kCmdCount);
+    commands(true);
     DisplayLink::begin();
-    Console::add(DisplayLink::cmds, DisplayLink::kCmdCount);
     /* S15-PD: PD keeps answering the source, so a USB-powered board is not reset by it */
     UsbPd::begin();
-    Console::add(UsbPd::cmds, UsbPd::kCmdCount);
     /* S15-PD end */
     const bool trial = FwBoard::onTrial();   /* a new firmware that does not get up: the loader's watchdog restarts it, and
                                                 after three starts the old one is back */

@@ -274,6 +274,7 @@ PA_COLD void step()
                 drop(no);
                 return;
             }
+            s_startMs = millis();   /* the wait for OUT+ had 15 s, the steps from here have their own 5 */
             s_st = OutputSeq::St::Test;
         }
         break;
@@ -456,7 +457,7 @@ PA_COLD const char *setUa(uint32_t ua)
         return "over the current ceiling";
     }
     s_ua = ua;
-    if (s_st == St::Test || s_st == St::Ramp || s_st == St::On) {
+    if (s_st != St::Off) {   /* Down too: the limit of the moment OUTP ON came stayed in force, CURR told the new one */
         Setpoints::isetSetUa(ua);
     }
     return nullptr;

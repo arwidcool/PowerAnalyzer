@@ -2295,17 +2295,7 @@ bool takeCurrent(int32_t &ua, int32_t &na)
     if (s_curN == 0u) {
         return false;
     }
-    /* every pass: 32-bit division only */
-    uint64_t mag = (uint64_t)(s_curSumNa < 0 ? -s_curSumNa : s_curSumNa);
-    uint32_t sh  = 0u;
-    while ((mag >> 32) != 0u) {
-        mag >>= 4;
-        sh += 4u;
-    }
-    const uint32_t m = ((uint32_t)mag / s_curN) << sh;
-    const int32_t  v = (int32_t)(m / 1000u), w = m > 2147483647u ? 2147483647 : (int32_t)m;
-    ua         = s_curSumNa < 0 ? -v : v;
-    na         = s_curSumNa < 0 ? -w : w;
+    SamplePairs::mean(s_curSumNa, s_curN, ua, na);
     s_curSumNa = 0;
     s_curN     = 0u;
     return true;

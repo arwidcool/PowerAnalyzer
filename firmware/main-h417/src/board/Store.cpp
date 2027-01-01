@@ -27,6 +27,7 @@ uint8_t         s_best;
 uint32_t        s_bestSeq;
 uint8_t         s_good;     /* copies valid */
 uint32_t        s_newSeq;
+bool            s_first;    /* a save that reads the numbers first: the load before it got no answer */
 
 uint32_t crcUpdate(uint32_t c, const uint8_t *p, uint32_t n)
 {
@@ -110,6 +111,7 @@ PA_COLD bool load(Rec &r, DoneFn done)
     if (!begin(r, done, LoadA)) {
         return false;
     }
+    s_first = false;
     s_have = false;
     s_good = 0u;
     s_best = 0u;
@@ -118,11 +120,9 @@ PA_COLD bool load(Rec &r, DoneFn done)
     return true;
 }
 
-PA_COLD bool save(Rec &r, DoneFn done)
+PA_COLD static void write(Rec &r)
 {
-    if (!begin(r, done, SaveW)) {
-        return false;
-    }
+    s_ph     = SaveW;
     s_newSeq = r.seq + 1u;
     const uint32_t ver_len = (uint32_t)r.ver | ((uint32_t)r.len << 16);
     memcpy(s_buf, &r.magic, 4);
@@ -132,6 +132,19 @@ PA_COLD bool save(Rec &r, DoneFn done)
     const uint32_t crc = imageCrc(r.len);
     memcpy(s_buf + 12, &crc, 4);
     start();
+}
+
+PA_COLD bool save(Rec &r, DoneFn done)
+{
+    if (r.seq == 0u && r.res == Fail) {   /* number 1 would lose to an older copy */
+        const bool ok = load(r, done);
+        s_first       = s_first || ok;
+        return ok;
+    }
+    if (!begin(r, done, SaveW)) {
+        return false;
+    }
+    write(r);
     return true;
 }
 
@@ -142,7 +155,7 @@ PA_COLD static void landed()
 {
     s_fin = false;
     Rec &r = *s_r;
-    if (!s_ok) {
+    if (!s_ok && s_ph >= SaveW) {
         end(Fail);
         return;
     }
@@ -151,17 +164,21 @@ PA_COLD static void landed()
     case LoadB: {
         const uint8_t i = s_ph == LoadA ? 0u : 1u;
         uint32_t      seq = 0u;
-        const uint8_t c = check(r, seq);
+        const uint8_t c = s_ok ? check(r, seq) : (uint8_t)3u;   /* no answer: the other copy may still be good */
         if (c == 0u) {
             s_good = (uint8_t)(s_good | (1u << i));
             if (!s_have || seq > s_bestSeq) {
                 s_have    = true;
                 s_best    = i;
                 s_bestSeq = seq;
-                memcpy(r.data, s_buf + kHdr, r.len);
+                if (!s_first) {
+                    memcpy(r.data, s_buf + kHdr, r.len);
+                }
             }
         } else if (c == 1u) {
             s_good = (uint8_t)(s_good | (4u << i));   /* blank */
+        } else if (c == 3u) {
+            s_good = (uint8_t)(s_good | 16u);
         }
         if (s_ph == LoadA) {
             s_ph = LoadB;
@@ -171,11 +188,16 @@ PA_COLD static void landed()
         if (s_have) {
             r.seq  = s_bestSeq;
             r.next = (uint8_t)(s_best ^ 1u);
-            end((s_good & 3u) == 3u ? Ok : Part);
         } else {
             r.seq  = 0u;
             r.next = 0u;
-            end((s_good & 12u) == 12u ? Blank : Bad);
+        }
+        if (s_first && (s_have || (s_good & 16u) == 0u)) {
+            write(r);
+        } else if (s_have) {
+            end((s_good & 3u) == 3u ? Ok : Part);
+        } else {
+            end((s_good & 16u) != 0u ? Fail : (s_good & 12u) == 12u ? Blank : Bad);
         }
         return;
     }
@@ -185,7 +207,7 @@ PA_COLD static void landed()
         return;
     default: {
         uint32_t seq = 0u;
-        if (check(r, seq) != 0u || seq != s_newSeq || memcmp(s_buf + kHdr, r.data, r.len) != 0) {
+        if (check(r, seq) != 0u || seq != s_newSeq) {   /* not against r.data: it may have changed since */
             end(Fail);
             return;
         }

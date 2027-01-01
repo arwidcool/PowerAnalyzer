@@ -349,61 +349,35 @@ int32_t zeroLoadNa(uint8_t r, uint32_t uv)
     return CalMath::zeroLoadNaUv(s_d.zlV, s_d.zl[r], nullptr, zlUnit(r), n, 0xFFFFu, uv) + zeroFineNa(r, uv) + zeroLiveNa(r, mv) + post;
 }
 
-PA_COLD void onZarc(Store::Rec &r)
+/* The tables behind the main record, in the order they are read and saved: one Store job after the other */
+struct Tab {
+    Store::Rec *rec;
+    uint16_t   *n;
+    const bool *on;
+    char        name[4];
+};
+PA_COLD_DATA const Tab kTab[] = {{&s_vrec, &s_vt.n, &s_vtOn, "vt"}, {&s_arec, &s_at.n, &s_atOn, "at"}, {&s_lrec, &s_lt.n, &s_ltOn, "lt"},
+                                 {&s_crec, &s_ct.n, &s_ctOn, "cap"}, {&s_zrec, &s_zf.n, &s_zfOn, "zf"}, {&s_zarec, &s_za.n, &s_zaOn, "za"}};
+constexpr uint8_t kZf = 4u, kZa = 5u;
+uint8_t s_tab;   /* the one under way */
+
+PA_COLD void onTab(Store::Rec &r)
 {
-    if (r.res != Store::Ok && r.res != Store::Part) {   /* none taken yet: the line alone, as before */
-        s_za.n = 0u;
+    const Tab &t   = kTab[s_tab];
+    const bool bad = r.res == Store::Bad || r.res == Store::Fail;
+    if (bad || (s_tab >= kZf && r.res == Store::Blank)) {   /* blank zero tables: none taken yet, the main table alone */
+        *t.n = 0u;
+    }
+    if (bad && s_tab != kZa) {
+        Fault::raise(FAULT_CAL, (uint16_t)((r.res == Store::Bad ? 5u : 6u) + 2u * s_tab), faultRuntimeSeverity(FAULT_CAL));
+    }
+    if (s_tab != kZa) {
+        Store::load(*kTab[++s_tab].rec, onTab);
+        return;
     }
     derive();
     s_calDone = true;
     Settings::load(nullptr);
-}
-
-PA_COLD void onZtab(Store::Rec &r)
-{
-    if (r.res == Store::Bad || r.res == Store::Fail) {   /* blank: none taken yet, the main table alone */
-        s_zf.n = 0u;
-        Fault::raise(FAULT_CAL, r.res == Store::Bad ? 13u : 14u, faultRuntimeSeverity(FAULT_CAL));
-    } else if (r.res == Store::Blank) {
-        s_zf.n = 0u;
-    }
-    Store::load(s_zarec, onZarc);
-}
-
-PA_COLD void onCtab(Store::Rec &r)
-{
-    if (r.res == Store::Bad || r.res == Store::Fail) {
-        s_ct.n = 0u;
-        Fault::raise(FAULT_CAL, r.res == Store::Bad ? 11u : 12u, faultRuntimeSeverity(FAULT_CAL));
-    }
-    Store::load(s_zrec, onZtab);
-}
-
-PA_COLD void onLtab(Store::Rec &r)
-{
-    if (r.res == Store::Bad || r.res == Store::Fail) {
-        s_lt.n = 0u;
-        Fault::raise(FAULT_CAL, r.res == Store::Bad ? 9u : 10u, faultRuntimeSeverity(FAULT_CAL));
-    }
-    Store::load(s_crec, onCtab);
-}
-
-PA_COLD void onAtab(Store::Rec &r)
-{
-    if (r.res == Store::Bad || r.res == Store::Fail) {
-        s_at.n = 0u;
-        Fault::raise(FAULT_CAL, r.res == Store::Bad ? 7u : 8u, faultRuntimeSeverity(FAULT_CAL));
-    }
-    Store::load(s_lrec, onLtab);
-}
-
-PA_COLD void onVtab(Store::Rec &r)
-{
-    if (r.res == Store::Bad || r.res == Store::Fail) {
-        s_vt.n = 0u;
-        Fault::raise(FAULT_CAL, r.res == Store::Bad ? 5u : 6u, faultRuntimeSeverity(FAULT_CAL));
-    }
-    Store::load(s_arec, onAtab);
 }
 
 PA_COLD void onCal(Store::Rec &r)
@@ -413,7 +387,8 @@ PA_COLD void onCal(Store::Rec &r)
         Fault::raise(FAULT_CAL, r.res == Store::Bad ? 1u : 2u, faultRuntimeSeverity(FAULT_CAL));
     }
     derive();
-    Store::load(s_vrec, onVtab);
+    s_tab = 0u;
+    Store::load(s_vrec, onTab);
 }
 
 /* ---- guided calibration (cold) ------------------------------------------------------------------------------- */
@@ -853,128 +828,35 @@ PA_COLD bool zlLines()
     return false;
 }
 
-PA_COLD void onSaveArc(Store::Rec &r)
+PA_COLD void saveFailed()
 {
-    if (r.res == Store::Ok) {
-        Debug::printf("  za saved #%lu\r\n", (unsigned long)r.seq);
-    } else {
-        Debug::print("  save FAILED\r\n");
-        Fault::raise(FAULT_CAL, 4u, faultRuntimeSeverity(FAULT_CAL));
+    Debug::print("  save FAILED\r\n");
+    Fault::raise(FAULT_CAL, 4u, faultRuntimeSeverity(FAULT_CAL));
+}
+
+PA_COLD void onTabSave(Store::Rec &r)
+{
+    if (r.res != Store::Ok) {
+        saveFailed();
+        return;
+    }
+    Debug::printf("  %s saved #%lu\r\n", kTab[s_tab].name, (unsigned long)r.seq);
+    if (s_tab != kZa) {
+        Store::save(*kTab[++s_tab].rec, onTabSave);
     }
 }
 
-PA_COLD void onSaveZ(Store::Rec &r)
+PA_COLD void onTabReload(Store::Rec &r)
 {
-    if (r.res == Store::Ok) {
-        Debug::printf("  zf saved #%lu\r\n", (unsigned long)r.seq);
-        Store::save(s_zarec, onSaveArc);
-    } else {
-        Debug::print("  save FAILED\r\n");
-        Fault::raise(FAULT_CAL, 4u, faultRuntimeSeverity(FAULT_CAL));
-    }
-}
-
-PA_COLD void onSaveC(Store::Rec &r)
-{
-    if (r.res == Store::Ok) {
-        Debug::printf("  cap saved #%lu\r\n", (unsigned long)r.seq);
-        Store::save(s_zrec, onSaveZ);
-    } else {
-        Debug::print("  save FAILED\r\n");
-        Fault::raise(FAULT_CAL, 4u, faultRuntimeSeverity(FAULT_CAL));
-    }
-}
-
-PA_COLD void onSaveL(Store::Rec &r)
-{
-    if (r.res == Store::Ok) {
-        Debug::printf("  lt saved #%lu\r\n", (unsigned long)r.seq);
-        Store::save(s_crec, onSaveC);
-    } else {
-        Debug::print("  save FAILED\r\n");
-        Fault::raise(FAULT_CAL, 4u, faultRuntimeSeverity(FAULT_CAL));
-    }
-}
-
-PA_COLD void onSaveA(Store::Rec &r)
-{
-    if (r.res == Store::Ok) {
-        Debug::printf("  at saved #%lu\r\n", (unsigned long)r.seq);
-        Store::save(s_lrec, onSaveL);
-    } else {
-        Debug::print("  save FAILED\r\n");
-        Fault::raise(FAULT_CAL, 4u, faultRuntimeSeverity(FAULT_CAL));
-    }
-}
-
-PA_COLD void onSaveV(Store::Rec &r)
-{
-    if (r.res == Store::Ok) {
-        Debug::printf("  vt saved #%lu\r\n", (unsigned long)r.seq);
-        Store::save(s_arec, onSaveA);
-    } else {
-        Debug::print("  save FAILED\r\n");
-        Fault::raise(FAULT_CAL, 4u, faultRuntimeSeverity(FAULT_CAL));
-    }
-}
-
-PA_COLD void onReloadArc(Store::Rec &r)
-{
+    const Tab &t = kTab[s_tab];
     if (r.res != Store::Ok && r.res != Store::Part) {
-        s_za.n = 0u;
+        *t.n = 0u;
     }
     derive();
-    Debug::printf("  za %s #%lu\r\n", s_zaOn ? "on" : "off", (unsigned long)r.seq);
-}
-
-PA_COLD void onReloadZ(Store::Rec &r)
-{
-    if (r.res != Store::Ok && r.res != Store::Part) {
-        s_zf.n = 0u;
+    Debug::printf("  %s %s #%lu\r\n", t.name, *t.on ? "on" : "off", (unsigned long)r.seq);
+    if (s_tab != kZa) {
+        Store::load(*kTab[++s_tab].rec, onTabReload);
     }
-    derive();
-    Debug::printf("  zf %s #%lu\r\n", s_zfOn ? "on" : "off", (unsigned long)r.seq);
-    Store::load(s_zarec, onReloadArc);
-}
-
-PA_COLD void onReloadC(Store::Rec &r)
-{
-    if (r.res != Store::Ok && r.res != Store::Part) {
-        s_ct.n = 0u;
-    }
-    derive();
-    Debug::printf("  cap %s #%lu\r\n", s_ctOn ? "on" : "off", (unsigned long)r.seq);
-    Store::load(s_zrec, onReloadZ);
-}
-
-PA_COLD void onReloadL(Store::Rec &r)
-{
-    if (r.res != Store::Ok && r.res != Store::Part) {
-        s_lt.n = 0u;
-    }
-    derive();
-    Debug::printf("  lt %s #%lu\r\n", s_ltOn ? "on" : "off", (unsigned long)r.seq);
-    Store::load(s_crec, onReloadC);
-}
-
-PA_COLD void onReloadA(Store::Rec &r)
-{
-    if (r.res != Store::Ok && r.res != Store::Part) {
-        s_at.n = 0u;
-    }
-    derive();
-    Debug::printf("  at %s #%lu\r\n", s_atOn ? "on" : "off", (unsigned long)r.seq);
-    Store::load(s_lrec, onReloadL);
-}
-
-PA_COLD void onReloadV(Store::Rec &r)
-{
-    if (r.res != Store::Ok && r.res != Store::Part) {
-        s_vt.n = 0u;
-    }
-    derive();
-    Debug::printf("  vt %s #%lu\r\n", s_vtOn ? "on" : "off", (unsigned long)r.seq);
-    Store::load(s_arec, onReloadA);
 }
 
 bool s_unsaved;   /* a guided point since the last save or load */
@@ -984,10 +866,10 @@ PA_COLD void onSave(Store::Rec &r)
     if (r.res == Store::Ok) {
         s_unsaved = false;
         Debug::printf("  saved #%lu\r\n", (unsigned long)r.seq);
-        Store::save(s_vrec, onSaveV);
+        s_tab = 0u;
+        Store::save(s_vrec, onTabSave);
     } else {
-        Debug::print("  save FAILED\r\n");
-        Fault::raise(FAULT_CAL, 4u, faultRuntimeSeverity(FAULT_CAL));
+        saveFailed();
     }
 }
 
@@ -999,7 +881,8 @@ PA_COLD void onReload(Store::Rec &r)
     }
     derive();
     Debug::printf("  cal %s #%lu\r\n", r.res == Store::Ok || r.res == Store::Part ? "loaded" : "defaults", (unsigned long)r.seq);
-    Store::load(s_vrec, onReloadV);
+    s_tab = 0u;
+    Store::load(s_vrec, onTabReload);
 }
 
 /* ---- the points ---- */
@@ -1352,6 +1235,15 @@ PA_COLD void cmdZa(uint8_t argc, char **argv)
     Debug::printf("  za [%u] %u mV: sag %ld, skew %ld nA\r\n", k, (unsigned)s_d.zlV[k], g * CFG_CAL_ZARC_UNIT_NA, w * CFG_CAL_ZARC_UNIT_NA);
 }
 
+/* n zero-load points from one place to another, in every table of them */
+PA_COLD void zlMove(uint16_t to, uint16_t from, uint16_t n)
+{
+    int16_t *const t[] = {reinterpret_cast<int16_t *>(s_d.zlV), s_zf.f, s_d.zl[0], s_d.zl[1], s_d.zl[2]};
+    for (int16_t *const p : t) {
+        memmove(p + to, p + from, n * sizeof(int16_t));
+    }
+}
+
 /* One more zero-load point at its interpolated value: nothing reads differently until it is corrected with 'cal zf'.
  * The own draw is curved between the points at 4.8, 5.0 and 5.5 V: +208 nA at 5.2 V, 0 on the points [V] 26.249, zgap-2 */
 PA_COLD void cmdZlIns(uint8_t argc, char **argv)
@@ -1380,11 +1272,7 @@ PA_COLD void cmdZlIns(uint8_t argc, char **argv)
             v[r] = t;
         }
     }
-    for (uint16_t i = n; i > k; i--) {
-        s_d.zlV[i] = s_d.zlV[i - 1u];
-        s_zf.f[i]  = s_zf.f[i - 1u];
-        for (uint8_t r = 0u; r < 3u; r++) s_d.zl[r][i] = s_d.zl[r][i - 1u];
-    }
+    zlMove((uint16_t)(k + 1u), k, (uint16_t)(n - k));
     s_d.zlV[k] = (uint16_t)mv;
     s_zf.f[k]  = (int16_t)fine;
     for (uint8_t r = 0u; r < 3u; r++) s_d.zl[r][k] = (int16_t)v[r];
@@ -1408,17 +1296,78 @@ PA_COLD void cmdZlDel(uint8_t argc, char **argv)
         Debug::print("  zldel <mV>: a point between the first and the last\r\n");
         return;
     }
-    for (uint16_t i = k; i + 1u < n; i++) {
-        s_d.zlV[i] = s_d.zlV[i + 1u];
-        s_zf.f[i]  = s_zf.f[i + 1u];
-        for (uint8_t q = 0u; q < 3u; q++) s_d.zl[q][i] = s_d.zl[q][i + 1u];
-    }
+    zlMove(k, (uint16_t)(k + 1u), (uint16_t)(n - 1u - k));
     s_d.zlN = (uint16_t)(n - 1u);
     s_zf.n  = s_d.zlN;
     memset(&s_za, 0, sizeof(s_za));   /* the segments moved: the arches are measured again */
     derive();
     Debug::printf("  point at %u mV removed, %u points, not saved\r\n", mv, (unsigned)s_d.zlN);
 }
+
+PA_COLD long dec(const char *s) { return strtol(s, nullptr, 10); }
+
+/* 'cal <name> [v [v]]': bench values of the capacitor model and the live zero, none saved.
+ * dead 1: show the relay-open reading. learn 0: the live zero stops learning. empty: near 0 V the soak branches run this many times
+ * faster. low: uV the soak curve rises more over the first 2.1 V. still: nF of the standing-still capacitor term. lin: plain fast
+ * branches in place of the 20 and 60 ms ones 0|1, then the first branch kept. creep: the creep model in place of the branches 0|1.
+ * hys: turning-point term 0|1. soak: 1/1000 of the soak current nothing is told inside, rising, falling, 0 = off */
+enum Kind1 : uint8_t { kNone, kByte, kHalf, kWord, kBool, kLowUv /* 0 to 1 V */, kPair /* the first sets the second too */ };
+struct Knob {
+    char        name[6];
+    Kind1       kind[2];
+    void       *at[2];
+    const char *say;
+};
+PA_COLD_DATA const Knob kKnobs[] = {
+    {"dead", {kByte, kNone}, {&CapModel::g_showDead, nullptr}, "  dead show %u\r\n"},
+    {"learn", {kByte, kNone}, {&CapModel::g_learn, nullptr}, "  learn %u\r\n"},
+    {"empty", {kHalf, kHalf}, {&CapLogic::g_emptyX, &CapLogic::g_emptyS}, "  empty %u %u\r\n"},
+    {"low", {kLowUv, kNone}, {&CapLogic::g_lowUv, nullptr}, "  low %ld uV\r\n"},
+    {"still", {kWord, kNone}, {&CapLogic::g_stillNf, nullptr}, "  still %ld nF\r\n"},
+    {"lin", {kBool, kByte}, {&CapLogic::g_lin, &CapLogic::g_linFrom}, "  lin %u from %u\r\n"},
+    {"creep", {kBool, kNone}, {&CapLogic::g_creep, nullptr}, "  creep %u\r\n"},
+    {"hys", {kBool, kNone}, {&CapLogic::g_hys, nullptr}, "  hys %u\r\n"},
+    {"soak", {kPair, kWord}, {&CapLogic::g_soakPm[0], &CapLogic::g_soakPm[1]}, "  soak band %ld up, %ld down / 1000\r\n"},
+};
+
+PA_COLD void cmdKnob(const Knob &o, uint8_t argc, char **argv)
+{
+    long v[2] = {0, 0};
+    for (uint8_t i = 0u; i < 2u; i++) {
+        const Kind1 k = o.kind[i];
+        if (k != kNone && argc > 2u + i) {
+            long x = dec(argv[2u + i]);
+            x      = k == kBool ? (x != 0 ? 1 : 0) : k == kLowUv ? (x < 0 ? 0 : x > 1000000 ? 1000000 : x) : x;
+            if (k == kByte || k == kBool) {
+                *(uint8_t *)o.at[i] = (uint8_t)x;
+            } else if (k == kHalf) {
+                *(uint16_t *)o.at[i] = (uint16_t)x;
+            } else {
+                *(int32_t *)o.at[i] = (int32_t)x;
+            }
+            if (k == kPair) {
+                *(int32_t *)o.at[1] = (int32_t)x;
+            }
+        }
+    }
+    for (uint8_t i = 0u; i < 2u; i++) {
+        const Kind1 k = o.kind[i];
+        v[i] = k == kNone ? 0 : k == kByte || k == kBool ? (long)*(const uint8_t *)o.at[i] : k == kHalf ? (long)*(const uint16_t *)o.at[i] : (long)*(const int32_t *)o.at[i];
+    }
+    Debug::printf(o.say, v[0], v[1]);
+}
+
+/* 'cal <name> ...' with a function of its own */
+struct Sub {
+    char name[8];
+    void (*fn)(uint8_t argc, char **argv);
+};
+PA_COLD_DATA const Sub kSubs[] = {{"set", cmdSet}, {"zlins", cmdZlIns}, {"zldel", cmdZlDel}, {"zf", cmdZf}, {"za", cmdZa}, {"zadd", cmdZadd}, {"step", cmdStep}, {"dmm", cmdDmm}};
+
+/* vt, at, lt, cap: the tables of kTab with a line in front and their values behind n */
+static_assert(offsetof(VTab, of) == 0u && offsetof(VTab, uv) == offsetof(VTab, n) + 4u && offsetof(ATab, of) == 0u && offsetof(ATab, uv) == offsetof(ATab, n) + 4u &&
+              offsetof(CTab, of) == 0u && offsetof(CTab, nf) == offsetof(CTab, n) + 4u, "cmdCal finds them by this");
+PA_COLD_DATA const uint16_t kTabN[] = {CFG_VTAB_N, CFG_ATAB_N, CFG_ATAB_N, CapLogic::kNf};
 
 PA_COLD void cmdCal(uint8_t argc, char **argv)
 {
@@ -1427,6 +1376,28 @@ PA_COLD void cmdCal(uint8_t argc, char **argv)
         SelfTest::cmds[0].fn(argc, argv);   /* the old photo-MOS 'cal 0|1' */
         return;
     }
+    for (const Sub &s : kSubs) {
+        if (strcmp(a, s.name) == 0) {
+            s.fn(argc, argv);
+            return;
+        }
+    }
+    for (const Knob &o : kKnobs) {
+        if (strcmp(a, o.name) == 0) {
+            cmdKnob(o, argc, argv);
+            return;
+        }
+    }
+    for (uint8_t i = 0u; i < sizeof(kTabN) / sizeof(kTabN[0]); i++) {
+        const Tab &t = kTab[i];
+        if (strcmp(a, t.name) == 0) {
+            Lin &of = *reinterpret_cast<Lin *>(t.rec->data);
+            cmdTab(argc, argv, of, t.n == &s_vt.n ? s_d.vset : t.n == &s_lt.n ? s_d.ldo : of, *t.n, reinterpret_cast<int16_t *>(t.n + 2), kTabN[i], *t.on);
+            if (t.n == &s_lt.n && argc > 2) ScpiBoard::tableNew();
+            return;
+        }
+    }
+    const unsigned long k = argc > 2 ? (unsigned long)dec(argv[2]) : 0ul;   /* a branch: under 0 is over the last */
     if (strcmp(a, "show") == 0) {
         show();
         if (argc >= 3) showZl();
@@ -1456,90 +1427,29 @@ PA_COLD void cmdCal(uint8_t argc, char **argv)
         s_azSay    = true;
         s_azSetRef = argc > 2 && strcmp(argv[2], "ref") == 0;
         if (s_azSt == Az::Off) azShow();
-    } else if (strcmp(a, "set") == 0) {
-        cmdSet(argc, argv);
-    } else if (strcmp(a, "vt") == 0) {
-        cmdTab(argc, argv, s_vt.of, s_d.vset, s_vt.n, s_vt.uv, CFG_VTAB_N, s_vtOn);
-    } else if (strcmp(a, "at") == 0) {
-        cmdTab(argc, argv, s_at.of, s_at.of, s_at.n, s_at.uv, CFG_ATAB_N, s_atOn);
-    } else if (strcmp(a, "lt") == 0) {
-        cmdTab(argc, argv, s_lt.of, s_d.ldo, s_lt.n, s_lt.uv, CFG_ATAB_N, s_ltOn);
-        if (argc > 2) ScpiBoard::tableNew();
-    } else if (strcmp(a, "cap") == 0) {
-        cmdTab(argc, argv, s_ct.of, s_ct.of, s_ct.n, s_ct.nf, CapLogic::kNf, s_ctOn);
     } else if (strcmp(a, "uz") == 0) {   /* manual zero: what is shown now becomes 0, not saved */
         if (argc > 2) {   /* bench check: this many nA more taken off in LOW */
-            zeroAdd(Cal::Low, (int32_t)strtol(argv[2], nullptr, 10));
+            zeroAdd(Cal::Low, (int32_t)dec(argv[2]));
         } else {
             CapModel::userZero();
         }
         Debug::printf("  zero\r\n");
-    } else if (strcmp(a, "dead") == 0) {   /* 1: show the relay-open reading, not saved */
-        if (argc > 2) CapModel::g_showDead = (uint8_t)strtol(argv[2], nullptr, 10);
-        Debug::printf("  dead show %u\r\n", (unsigned)CapModel::g_showDead);
-    } else if (strcmp(a, "learn") == 0) {   /* 0: the live zero stops learning, not saved */
-        if (argc > 2) CapModel::g_learn = (uint8_t)strtol(argv[2], nullptr, 10);
-        Debug::printf("  learn %u\r\n", (unsigned)CapModel::g_learn);
     } else if (strcmp(a, "terms") == 0) {   /* the capacitor model terms of the shown current */
         CapModel::show();
-    } else if (strcmp(a, "empty") == 0) {   /* near 0 V the soak branches run this many times faster, not saved */
-        if (argc > 2) CapLogic::g_emptyX = (uint16_t)strtol(argv[2], nullptr, 10);
-        if (argc > 3) CapLogic::g_emptyS = (uint16_t)strtol(argv[3], nullptr, 10);
-        Debug::printf("  empty %u %u\r\n", (unsigned)CapLogic::g_emptyX, (unsigned)CapLogic::g_emptyS);
     } else if (strcmp(a, "lowb") == 0) {   /* share of the low soak part per branch, 1/256, not saved */
-        if (argc > 3) {
-            const long k = strtol(argv[2], nullptr, 10);
-            if (k >= 0 && k < (long)CapLogic::kN) CapLogic::g_lowQ8[k] = (int16_t)strtol(argv[3], nullptr, 10);
-        }
-        for (uint8_t k = 0u; k < CapLogic::kN; k++) Debug::printf("  lowb %u %d\r\n", (unsigned)k, (int)CapLogic::g_lowQ8[k]);
-    } else if (strcmp(a, "low") == 0) {   /* uV the soak curve rises more over the first 2.1 V, not saved */
-        if (argc > 2) {
-            const int32_t v = (int32_t)strtol(argv[2], nullptr, 10);
-            CapLogic::g_lowUv = v < 0 ? 0 : (v > 1000000 ? 1000000 : v);
-        }
-        Debug::printf("  low %ld uV\r\n", (long)CapLogic::g_lowUv);
-    } else if (strcmp(a, "still") == 0) {   /* nF of the standing-still capacitor term, not saved */
-        if (argc > 2) CapLogic::g_stillNf = (int32_t)strtol(argv[2], nullptr, 10);
-        Debug::printf("  still %ld nF\r\n", (long)CapLogic::g_stillNf);
-    } else if (strcmp(a, "lin") == 0) {   /* plain fast branches in place of the 20 and 60 ms ones: 0|1, then the first branch kept; not saved */
-        if (argc > 2) CapLogic::g_lin = (uint8_t)(strtol(argv[2], nullptr, 10) != 0 ? 1 : 0);
-        if (argc > 3) CapLogic::g_linFrom = (uint8_t)strtol(argv[3], nullptr, 10);
-        Debug::printf("  lin %u from %u\r\n", (unsigned)CapLogic::g_lin, (unsigned)CapLogic::g_linFrom);
-    } else if (strcmp(a, "creep") == 0) {   /* the creep model in place of the branches: 0|1, not saved */
-        if (argc > 2) CapLogic::g_creep = (uint8_t)(strtol(argv[2], nullptr, 10) != 0 ? 1 : 0);
-        Debug::printf("  creep %u\r\n", (unsigned)CapLogic::g_creep);
-    } else if (strcmp(a, "hys") == 0) {   /* turning-point term of the capacitor model: 0|1, not saved */
-        if (argc > 2) CapLogic::g_hys = (uint8_t)(strtol(argv[2], nullptr, 10) != 0 ? 1 : 0);
-        Debug::printf("  hys %u\r\n", (unsigned)CapLogic::g_hys);
+        if (argc > 3 && k < CapLogic::kN) CapLogic::g_lowQ8[k] = (int16_t)dec(argv[3]);
+        for (uint8_t i = 0u; i < CapLogic::kN; i++) Debug::printf("  lowb %u %d\r\n", (unsigned)i, (int)CapLogic::g_lowQ8[i]);
     } else if (strcmp(a, "hysw") == 0) {   /* weight of one branch of it, nA per V^2, then of its plain branch, nA per V; not saved */
-        if (argc > 3 && strtol(argv[2], nullptr, 10) >= 0 && strtol(argv[2], nullptr, 10) < (long)CapLogic::kLin) {
-            CapLogic::g_hysW[strtol(argv[2], nullptr, 10)] = (int32_t)strtol(argv[3], nullptr, 10);
-            if (argc > 4) CapLogic::g_linWh[strtol(argv[2], nullptr, 10)] = (int32_t)strtol(argv[4], nullptr, 10);
+        if (argc > 3 && k < CapLogic::kLin) {
+            CapLogic::g_hysW[k] = (int32_t)dec(argv[3]);
+            if (argc > 4) CapLogic::g_linWh[k] = (int32_t)dec(argv[4]);
         }
-        for (uint8_t k = 0u; k < CapLogic::kLin; k++) Debug::printf("  hysw %u %ld %ld\r\n", (unsigned)k, (long)CapLogic::g_hysW[k], (long)CapLogic::g_linWh[k]);
+        for (uint8_t i = 0u; i < CapLogic::kLin; i++) Debug::printf("  hysw %u %ld %ld\r\n", (unsigned)i, (long)CapLogic::g_hysW[i], (long)CapLogic::g_linWh[i]);
     } else if (strcmp(a, "linw") == 0) {   /* weight of one plain branch, nA per V, not saved */
-        if (argc > 3 && strtol(argv[2], nullptr, 10) >= 0 && strtol(argv[2], nullptr, 10) < (long)CapLogic::kLin) {
-            CapLogic::g_linW[strtol(argv[2], nullptr, 10)] = (int32_t)strtol(argv[3], nullptr, 10);
+        if (argc > 3 && k < CapLogic::kLin) {
+            CapLogic::g_linW[k] = (int32_t)dec(argv[3]);
         }
-        for (uint8_t k = 0u; k < CapLogic::kLin; k++) Debug::printf("  linw %u %ld\r\n", (unsigned)k, (long)CapLogic::g_linW[k]);
-    } else if (strcmp(a, "soak") == 0) {   /* 1/1000 of the soak current nothing is told inside: rising, falling. 0 = off, not saved */
-        if (argc > 2) CapLogic::g_soakPm[0] = CapLogic::g_soakPm[1] = (int32_t)strtol(argv[2], nullptr, 10);
-        if (argc > 3) CapLogic::g_soakPm[1] = (int32_t)strtol(argv[3], nullptr, 10);
-        Debug::printf("  soak band %ld up, %ld down / 1000\r\n", (long)CapLogic::g_soakPm[0], (long)CapLogic::g_soakPm[1]);
-    } else if (strcmp(a, "zlins") == 0) {
-        cmdZlIns(argc, argv);
-    } else if (strcmp(a, "zldel") == 0) {
-        cmdZlDel(argc, argv);
-    } else if (strcmp(a, "zf") == 0) {
-        cmdZf(argc, argv);
-    } else if (strcmp(a, "za") == 0) {
-        cmdZa(argc, argv);
-    } else if (strcmp(a, "zadd") == 0) {
-        cmdZadd(argc, argv);
-    } else if (strcmp(a, "step") == 0) {
-        cmdStep(argc, argv);
-    } else if (strcmp(a, "dmm") == 0) {
-        cmdDmm(argc, argv);
+        for (uint8_t i = 0u; i < CapLogic::kLin; i++) Debug::printf("  linw %u %ld\r\n", (unsigned)i, (long)CapLogic::g_linW[i]);
     } else {
         Debug::print("  show [zl] | zero | save | load | default | pts | set | step | dmm | vt | at | lt | cap | zf\r\n");
     }

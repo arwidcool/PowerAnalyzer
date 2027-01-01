@@ -152,7 +152,7 @@ uint32_t Setpoints::goalMv() { return g_goal; }
 uint16_t Setpoints::vsetUserCode() { return g_user; }
 bool     Setpoints::vsetAtZero() { return g_user == 0u && g_dac == 0u; }
 int32_t  Setpoints::outUv(uint32_t c) { return (int32_t)(c * 250u); }
-uint16_t Setpoints::codeUpMv(uint32_t mv) { return (uint16_t)(mv * 4u); }
+uint16_t Setpoints::codeUpUv(uint32_t uv) { return (uint16_t)((uv + 249u) / 250u); }
 uint16_t Setpoints::codeForUv(uint32_t uv) { return (uint16_t)((uv + 125u) / 250u); }
 uint16_t Setpoints::isetCodeUa(uint32_t ua) { return (uint16_t)(ua / 100u); }
 bool g_startHold, g_heldAtK1;
@@ -179,9 +179,10 @@ bool        SourceEnable::cosOn() { return g_cos; }
 bool        SourceEnable::lmrGood() { return g_lmr; }
 bool        SourceEnable::lmrOn() { return g_lmr; }
 bool        SelfTest::running() { return false; }
-bool        ZeroSweep::running() { return false; }
+bool        g_sweep;   /* the zero sweep has the LDO up behind the open relay */
+bool        ZeroSweep::running() { return g_sweep; }
 bool        ZeroSweep::away() { return false; }
-void        ZeroSweep::stop() {}
+void        ZeroSweep::stop() { g_sweep = false; }
 namespace ZeroAll { void cancel() {} }
 void        Relay::openK1() { g_k1 = false; }
 const char *Relay::closeK1()
@@ -677,6 +678,32 @@ int main()
     for (int k = 0; k < 60 && !g_startHold; k++) run(1);
     OutputSeq::off();
     check(!g_startHold, "output off in the start: not left at 0");
+
+    /* ---- output on while the zero sweep still has the LDO at 13 V */
+    fresh();
+    OutputSeq::setUa(3000000u);
+    OutputSeq::setMv(5000u);
+    g_sweep = g_lmr = g_cos = true;
+    g_user = g_dac = 52000u;
+    OutputSeq::on();
+    run(10);
+    check(OutputSeq::state() == OutputSeq::St::Down && g_isetUa == 3000000u, "output on in the zero sweep: down to 0 V first");
+    OutputSeq::setUa(100000u);
+    for (int k = 0; k < 2000 && !g_k1; k++) run(1);
+    run(30);
+    check(g_k1 && OutputSeq::ua() == 100000u && g_isetUa == 100000u, "a current limit set meanwhile is the one in force");
+
+    /* ---- the wait for OUT+ may take 15 s: the steps after it have their own time */
+    fresh();
+    OutputSeq::setUa(1000000u);
+    OutputSeq::setMv(1000u);
+    g_left = 600u;
+    OutputSeq::on();
+    run(6000);
+    check(!g_k1 && OutputSeq::state() == OutputSeq::St::Buck, "OUT+ holds 0.6 V for 6 s: the start waits");
+    g_left = 0u;
+    run(60);
+    check(g_k1 && OutputSeq::state() == OutputSeq::St::On, "... and the output comes on then");
 
     /* ---- relay */
     fresh();

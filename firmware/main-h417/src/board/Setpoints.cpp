@@ -266,6 +266,12 @@ bool parseCode(uint8_t argc, char **argv, uint8_t idx, uint32_t max, uint32_t &o
     return true;
 }
 
+/* '<command> <name> <value>': the value, when it is this name and fits */
+PA_COLD bool opt(uint8_t argc, char **argv, const char *name, uint32_t max, uint32_t &v)
+{
+    return argc >= 3 && strcmp(argv[1], name) == 0 && parseCode(argc, argv, 2, max, v);
+}
+
 PA_COLD void cmdVref(uint8_t argc, char **argv)
 {
     uint32_t v;
@@ -279,11 +285,11 @@ PA_COLD void cmdVref(uint8_t argc, char **argv)
 PA_COLD void cmdVset(uint8_t argc, char **argv)
 {
     uint32_t c;
-    if (argc >= 3 && strcmp(argv[1], "raw") == 0 && parseCode(argc, argv, 2, 65535u, c)) {
+    if (opt(argc, argv, "raw", 65535u, c)) {
         Setpoints::vsetRaw((uint16_t)c);
-    } else if (argc >= 3 && strcmp(argv[1], "each") == 0 && parseCode(argc, argv, 2, 8u, c) && c != 0u) {
+    } else if (opt(argc, argv, "each", 8u, c) && c != 0u) {
         s_sendEach = (uint8_t)c;
-    } else if (argc >= 3 && strcmp(argv[1], "sub") == 0 && parseCode(argc, argv, 2, 10u, c) && c != 0u && CFG_VSET_RAMP_TICK_US % c == 0u) {
+    } else if (opt(argc, argv, "sub", 10u, c) && c != 0u && CFG_VSET_RAMP_TICK_US % c == 0u) {
         Lock l;
         s_subK       = (uint8_t)c;
         s_subUs      = (uint8_t)(CFG_VSET_RAMP_TICK_US / c);
@@ -295,11 +301,11 @@ PA_COLD void cmdVset(uint8_t argc, char **argv)
         s_dipNow  = argv[2][0] == '1';
         s_dipSnap = argv[3][0] == '1';
         s_dipKick = (int16_t)strtol(argv[4], nullptr, 0);
-    } else if (argc >= 3 && strcmp(argv[1], "lift") == 0 && parseCode(argc, argv, 2, 1u, c)) {
+    } else if (opt(argc, argv, "lift", 1u, c)) {
         s_liftOn = c != 0u;
         Debug::printf("  lift %u, %lu so far\r\n", (unsigned)c, (unsigned long)s_lifts);
         return;
-    } else if (argc >= 3 && strcmp(argv[1], "ease") == 0 && parseCode(argc, argv, 2, 1000u, c)) {
+    } else if (opt(argc, argv, "ease", 1000u, c)) {
         s_ease.a = c;
     } else if (argc >= 2) {
         Debug::printf("  usage: vset raw <0..65535> | each <1..8> | sub <1|2|4|5|10> | ease <0..1000> | lift <0|1>\r\n");
@@ -449,26 +455,26 @@ PA_COLD void cmdIset(uint8_t argc, char **argv)
         }
         Setpoints::isetSetUa(ma1000);
         OutputSeq::setUa(ma1000);   /* CURR? and OUTP ON use the last one set, here or over SCPI */
-    } else if (argc >= 3 && strcmp(argv[1], "wake") == 0 && parseCode(argc, argv, 2, 1u, c)) {
+    } else if (opt(argc, argv, "wake", 1u, c)) {
         s_wakeOn = c != 0u;
         isetApply();
         Debug::printf("  wake %u, ticks %lu, calm %lu, OUT+ %lu, mark %lu\r\n", (unsigned)c, (unsigned long)s_wakes, (unsigned long)s_wake.calm(), (unsigned long)s_ccV, (unsigned long)s_ccMark);
-    } else if (argc >= 3 && strcmp(argv[1], "damp") == 0 && parseCode(argc, argv, 2, CFG_CC_GAIN_MAX_MA_V, c)) {
+    } else if (opt(argc, argv, "damp", CFG_CC_GAIN_MAX_MA_V, c)) {
         s_ccGain = (uint16_t)c;
-    } else if (argc >= 3 && strcmp(argv[1], "steep") == 0 && parseCode(argc, argv, 2, 700u, c)) {
+    } else if (opt(argc, argv, "steep", 700u, c)) {
         s_ccSteep = (uint16_t)c;
-    } else if (argc >= 3 && strcmp(argv[1], "cap") == 0 && parseCode(argc, argv, 2, 100u, c) && c != 0u) {
+    } else if (opt(argc, argv, "cap", 100u, c) && c != 0u) {
         s_ccCapPct = (uint16_t)c;
         isetApply();
-    } else if (argc >= 3 && strcmp(argv[1], "trim") == 0 && parseCode(argc, argv, 2, 1u, c)) {
+    } else if (opt(argc, argv, "trim", 1u, c)) {
         s_ccTrimOn = c != 0u;
         s_ccTrim.clear();
         isetApply();
-    } else if (argc >= 3 && strcmp(argv[1], "start") == 0 && parseCode(argc, argv, 2, 1u, c)) {
+    } else if (opt(argc, argv, "start", 1u, c)) {
         s_startOn = c != 0u;
-    } else if (argc >= 3 && strcmp(argv[1], "buf") == 0 && parseCode(argc, argv, 2, 1u, c)) {
+    } else if (opt(argc, argv, "buf", 1u, c)) {
         isetBuffer(c != 0u);
-    } else if (argc >= 3 && strcmp(argv[1], "raw") == 0 && parseCode(argc, argv, 2, (1u << CFG_ISET_DAC_BITS) - 1u, c)) {
+    } else if (opt(argc, argv, "raw", (1u << CFG_ISET_DAC_BITS) - 1u, c)) {
         Setpoints::isetRaw((uint16_t)c);
         s_isetArmed = true;
     } else if (argc >= 2) {

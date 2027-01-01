@@ -177,15 +177,15 @@ enum class When : uint8_t { Bus, On, Off, Limit, Step, Fault };
 Act      s_trigAct;       /* what a pulse in does */
 When     s_trigWhen;      /* what sends a pulse out by itself */
 
-PA_COLD void trigGo()
+PA_COLD const char *trigGo()
 {
     const uint8_t want = s_trigWant;
     if (!Acq::running()) {
         s_trigWant = msSince(s_trigMs) > CFG_MEAS_TIMEOUT_MS ? 0u : want;
-        return;
+        return nullptr;
     }
     s_trigWant = 0u;
-    (void)(want == 1u ? Logic::trigIn(!s_trigFall) : Logic::trigOut(s_trigDelay, s_trigWidth));
+    return want == 1u ? Logic::trigIn(!s_trigFall) : Logic::trigOut(s_trigDelay, s_trigWidth);
 }
 
 /* A pulse in: its action. Several in one pass count as one. */
@@ -385,7 +385,7 @@ void task()
         startAgain();
     }
     if (s_trigWant != 0u) {
-        trigGo();
+        (void)trigGo();
     }
     trigWatch();
     if (s_m == M::Wait || s_m == M::Run || s_m == M::Tail) {
@@ -784,8 +784,7 @@ PA_COLD const char *set(Par p, uint32_t v)
         }
         s_trigWant = 1u;
         s_trigMs   = millis();
-        trigGo();
-        return nullptr;
+        return trigGo();
     case Par::TrigEdge:
         s_trigFall = v != 0u;
         return Logic::trigMode() == 1u ? Logic::trigIn(!s_trigFall) : nullptr;
@@ -1043,8 +1042,7 @@ PA_COLD const char *trigger()
     }
     s_trigWant = 2u;
     s_trigMs   = millis();
-    trigGo();
-    return nullptr;
+    return trigGo();
 }
 PA_COLD void pulse(uint32_t &delayUs, uint32_t &widthUs)
 {
