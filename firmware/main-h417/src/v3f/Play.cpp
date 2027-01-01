@@ -352,6 +352,11 @@ bool         busy() { return s_state == State::Playing && s_out != Out::Wait; }
 const Stats &stats() { return s_stats; }
 uint8_t *ring() { return s_playRing; }
 void         hold(bool on) { s_hold = on; }
-bool         ringFree() { return !active() && (!s_sending || !LcdBus::busy()); }
+bool         waits() { return s_hold && s_state == State::Opening; }
+bool         ringFree()
+{
+    s_sending = s_sending && (active() || LcdBus::busy());   /* the last piece of a stopped clip has left: what the bus sends later is not ours */
+    return !active() && !s_sending;
+}
 
 }  // namespace Play
