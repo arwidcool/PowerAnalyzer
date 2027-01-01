@@ -69,7 +69,7 @@ Rms, nothing connected, 24 V DC supply, 8.25 V in the Low range.
 | 100 | 0.33 µA | 0.30 µA | 16 µA |
 | 10 | 35 nA | 60 to 90 nA | 3.5 to 6.2 µA |
 
-Low grows with the set voltage, and to 1.7 to 2.2 µA rms at the full rate from a USB-C charger.
+Low grows with the set voltage. From a USB-C charger it is 1.7 to 2.2 µA rms at the full rate.
 
 ### Supply
 {tight}

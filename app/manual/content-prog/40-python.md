@@ -97,7 +97,7 @@ with pa.powered(3.3, current_limit=0.1):
     rec = pa.record(5)                   # 5 s, in memory
     pa.record(60, "run.pacap")           # 60 s, into a new file
 ```
-The output must be on. A recording is refused while a fault is live. One second takes about 2.4 MB, so take a file for more than a minute. The app opens the file too.
+The output must be on. A recording is refused while a fault is live. One second takes about 3 MB, so take a file for more than a minute. The app opens the file too.
 
 | Call | Does |
 |---|---|
