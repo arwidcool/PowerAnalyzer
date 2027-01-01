@@ -97,7 +97,11 @@ cl /I test\stub /FI gnu.h %CF% /O2 test\httpfile_test.cpp src\net\HttpParse.cpp 
 %OUT%\httpfile_test.exe || exit /b 1
 cl %CF% /W0 /O2 /DCH32H417 /I test\stub\chip /I "%USERPROFILE%\.platformio\packages\framework-wch-noneos-sdk\Peripheral\ch32h417\inc" /I test\stub /FI gnu.h test\port_test.cpp src\board\DigIo.cpp src\shared\Gpio_h417.cpp src\system\Fmt.cpp /Fe:%OUT%\port_test.exe || exit /b 1
 cl %CF% /W0 /O2 /DCH32H417 /I test\stub\chip /I "%USERPROFILE%\.platformio\packages\framework-wch-noneos-sdk\Peripheral\ch32h417\inc" /I test\stub /FI gnu.h test\acqirq_test.cpp /Fe:%OUT%\acqirq_test.exe || exit /b 1
+cl %CF% /W0 /O2 /DCH32H417 /I test\stub\chip /I "%USERPROFILE%\.platformio\packages\framework-wch-noneos-sdk\Peripheral\ch32h417\inc" /I test\stub /FI gnu.h test\panellink_test.cpp /Fe:%OUT%\panellink_test.exe || exit /b 1
+%OUT%\panellink_test.exe || exit /b 1
 %OUT%\acqirq_test.exe || exit /b 1
+cl %CF% /W0 /O2 /DCH32H417 /I test\stub\chip /I "%USERPROFILE%\.platformio\packages\framework-wch-noneos-sdk\Peripheral\ch32h417\inc" /I test\stub /FI gnu.h test\panellink_test.cpp /Fe:%OUT%\panellink_test.exe || exit /b 1
+%OUT%\panellink_test.exe || exit /b 1
 %OUT%\port_test.exe || exit /b 1
 cl %CF% /O2 test\limit_test.cpp /Fe:%OUT%\limit_test.exe || exit /b 1
 %OUT%\limit_test.exe || exit /b 1
