@@ -7,7 +7,7 @@ import { Capture, MAX_ROWS } from './capture';
 import { liveHeader, rawTap } from './record';
 import { bootBusy } from './bootflag';
 import { seqRun, startSequence } from './seqrun';
-import { link, linkLost } from './stream';
+import { link, linkLost, uncorrected } from './stream';
 import { ext, faultList, faultWhy, sendAll, seqLive, unit, why, V_MAX, I_MAX } from './unit';
 import { maxOf } from './limits';
 import { csvSettings } from './csvhead';
@@ -86,7 +86,7 @@ export async function startSweep(): Promise<void> {
   cap = c; guess = []; start = null; stopped = ''; sure = -Infinity;
   rawTap.value = b => { if (cap === c) c.push(b); };
   sweep.value = { set, volts, points: [], state: 'on', note: '',
-    head: csvSettings(h, 400_000, set.dwell * 0.4).replace(/^# Set voltage:.*\n/m, `# Set voltage: ${set.start} V to ${set.stop} V${set.both ? ' and back' : ''}, ${set.step} V a step\n# Time per step: ${set.dwell} s\n`) };
+    head: csvSettings(h, 400_000, set.dwell * 0.4, Infinity, false, null, uncorrected.peek()).replace(/^# Set voltage:.*\n/m, `# Set voltage: ${set.start} V to ${set.stop} V${set.both ? ' and back' : ''}, ${set.step} V a step\n# Time per step: ${set.dwell} s\n`) };
   if (!(await startSequence(sweepSteps(set), 1, 'off'))) { stopped = 'Refused by the unit.'; await finish(); return; }
   on = setInterval(() => { if (!seqRun.peek()) void finish(); else measure(false, sure); }, 200);
 }

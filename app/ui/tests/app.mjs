@@ -21,7 +21,7 @@ registerHooks({
     return f ? { url: pathToFileURL(f).href + real, shortCircuit: true } : next(s, ctx);
   },
   load(url, ctx, next) {
-    if (url === 'app:worker') return { format: 'module', source: 'export default class { constructor() { throw new Error("No worker here."); } }', shortCircuit: true };
+    if (url === 'app:worker') return { format: 'module', source: 'export default class { constructor() { if (globalThis.TestWorker) return new globalThis.TestWorker(); throw new Error("No worker here."); } }', shortCircuit: true };
     if (url === 'app:text') return { format: 'module', source: "export default '';", shortCircuit: true };
     if (!url.startsWith(src.href) || !/\.tsx?(\?real)?$/.test(url)) return next(url, ctx);
     if (/\.tsx\?real$/.test(url)) { // one that is asked for as it is

@@ -93,6 +93,8 @@ export function wholeIn(t: string, unit: string): number {
 }
 
 /** Seconds as hh:mm:ss. */
+/** A count with its thousands apart, "-" when not known. */
+export const count = (n: number | undefined) => (n !== undefined && isFinite(n) ? n.toLocaleString('en') : '-');
 export const hms = (s: number) => [s / 3600, (s / 60) % 60, s % 60].map(x => String(Math.floor(x)).padStart(2, '0')).join(':');
 
 /** A time span for labels: 0.35 -> "350 ms", 90 -> "1.5 min", 7200 -> "2 h". */

@@ -118,6 +118,11 @@ export class Capture {
     let lo = 0, hi = p.length; while (lo < hi) { const m = (lo + hi) >> 1; if (p[m].agg <= need) lo = m + 1; else hi = m; }
     return p[lo - 1];
   }
+  /** Bytes behind the header that hold everything up to sample `k` and what the converter reads ahead: to the first place after it. */
+  bytesTo(k: number): number {
+    const need = AGG * (k - Math.round(this.shift * SPS) + 80_000);
+    return this.places.find(p => p.agg >= need)?.byte ?? Infinity;
+  }
   /** Shortest step of time the plot can show: a sample where the raw file is there. */
   get finest() { return 1 / (this.source ? SPS : this.rate); }
 

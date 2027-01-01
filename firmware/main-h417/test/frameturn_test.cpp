@@ -5,6 +5,8 @@
 #include <stdint.h>
 #include <stdio.h>
 
+#include <initializer_list>
+
 #include "board/FrameTurn.h"
 
 static int g_fail;
@@ -201,6 +203,16 @@ int main()
     f.given(20u, 60u);
     f.ended(90u, 1u);
     CHECK(f.writeMayStart(R::Rest, at(90u + 0x80000001u), 6u), "the first write 36 minutes after the last frame");
+    f.given(1000u, 100u);
+    f.ended(1100u, 1u);   /* the last frame for a long time: the cable is out, nobody asks. A write 40, 60 and 71 minutes later waited for nothing, 0.15 ms each */
+    for (uint32_t min : {40u, 60u, 71u}) {
+        FrameTurn g = f;
+        CHECK(g.writeMayStart(R::Rest, at(1100u + min * 60000000u), 6u), "%u minutes after the last frame", min);
+    }
+    {
+        FrameTurn g = f;
+        CHECK(!g.writeMayStart(R::Rest, at(1101u), 6u) && g.writeMayStart(R::Rest, at(1102u), 6u), "and right after it as ever");
+    }
     printf(g_fail ? "FRAMETURN FAIL: %d\n" : "FRAMETURN PASS\n", g_fail);
     return g_fail != 0;
 }

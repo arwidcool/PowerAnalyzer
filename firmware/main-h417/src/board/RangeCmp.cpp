@@ -579,7 +579,7 @@ constexpr uint16_t pinCode(int32_t uv)
 constexpr uint16_t rawCode(Cal::Rng r, int32_t na)
 {
     return pinCode(r == Cal::Low ? na * (int32_t)(CFG_SHUNT_200R_NV_PER_UA / 1000000u)
-                                 : na / (int32_t)(1000000u / CFG_SHUNT_2R_NV_PER_UA));
+                                 : Fix::divS<1000000u / CFG_SHUNT_2R_NV_PER_UA>(na));
 }
 void softPair(const uint16_t *w, uint8_t half);
 bool softDue(uint16_t code);
@@ -729,7 +729,7 @@ int32_t limitUa(Cal::Rng r)
 /* Load current that fits a range, uA: its limit, less where load + zero-load current pass full scale. */
 int32_t fitUa(Cal::Rng r, uint32_t mv)
 {
-    const int32_t zeroUa = -Cal::current(r, 0, mv) / 1000;
+    const int32_t zeroUa = Fix::divS<1000u>(-Cal::current(r, 0, mv));
     const int32_t room   = (r == Cal::Low ? CFG_FINE_LOW_SUM_UA : CFG_FINE_MID_SUM_UA) - (zeroUa > 0 ? zeroUa : 0);
     const int32_t lim    = limitUa(r);
     return room < lim ? room : lim;
@@ -741,7 +741,7 @@ uint16_t signedCode(Cal::Rng r, int32_t ua, uint32_t mv)
     if (r == Cal::Mid) {
         return rawCode(Cal::Mid, 2 * ua * 1000 - Cal::current(Cal::Mid, ua * 1000, mv));
     }
-    return pinCode((2 * ua - Cal::current(Cal::High, ua, mv)) * (int32_t)CFG_SHUNT_20MR_UV_PER_MA / 1000);   /* uA */
+    return pinCode(Fix::divS<1000u>((2 * ua - Cal::current(Cal::High, ua, mv)) * (int32_t)CFG_SHUNT_20MR_UV_PER_MA));   /* uA */
 }
 
 uint16_t loadCode(Cal::Rng r, int32_t ua, uint32_t mv) { return signedCode(r, ua > 0 ? ua : 0, mv); }
@@ -753,8 +753,8 @@ uint16_t carried(uint16_t code, uint32_t mv)
     if (!CFG_ACQ_FIVE) {
         return code;
     }
-    const int32_t v = (int32_t)(mv * (CFG_DIV_LDO_VOLT_PPM / 1000u) / 1000u * 26214u / 1000u);   /* OUT+ as a code: 65536 / 2500 mV */
-    const int32_t c = (int32_t)code + (((v - (int32_t)code) * CFG_ACQ_CARRY_1 / 65536) * 2 / 5);
+    const int32_t v = (int32_t)Fix::div<1000u>(Fix::div<1000u>(mv * (CFG_DIV_LDO_VOLT_PPM / 1000u)) * 26214u);   /* OUT+ as a code: 65536 / 2500 mV */
+    const int32_t c = (int32_t)code + Fix::divS<5u>(((v - (int32_t)code) * CFG_ACQ_CARRY_1 / 65536) * 2);
     return (uint16_t)(c < 1 ? 1 : c > 65535 ? 65535 : c);
 }
 
@@ -1182,7 +1182,7 @@ void softPair(const uint16_t *w, uint8_t half)
     }
     /* a load over the finer range: 1.2 x LOW's limit in MID, for the noise. In HIGH what keeps it there */
     const SoftRange::Lim &sl = s_dn[mid ? 0 : 1];
-    const uint16_t part = (uint16_t)((sl.slow - sl.zero) / 3u);
+    const uint16_t part = (uint16_t)Fix::div<3u>((uint32_t)(sl.slow - sl.zero));   /* every 2.5 us: as a plain / it was 4 % of the core */
     const uint16_t big = mid ? (uint16_t)(sl.slow + (part > CFG_FAST_OVER_CODES ? part : CFG_FAST_OVER_CODES)) : sl.slow;
     const bool     may = Gates::fast() ? s_fast.may(mid, na, nb, big, micros()) : !mid || !s_parts.stay(na, nb, big, micros());
     if (s_parts.holdsMid() && Settings::newParts()) {   /* the kicks prove the parts that are set: the old waits were a mistake */

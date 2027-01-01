@@ -30,7 +30,7 @@ import { readAvg, readTick } from '@/state/stream';
 import '@/state/recmark';
 import { liveCursors, cursorMode } from '@/state/view';
 import { PlotMenu } from './PlotMenu';
-import { eng, hms, span, parseSpan, num, numIn } from './format';
+import { count, eng, hms, span, parseSpan, num, numIn } from './format';
 import { Ico } from './icons';
 import { Console } from './Console';
 import { placeOf, layout, fly, gridStyle, PHead, PBtns, DockBtns, Rail, Flyout, Resizer, type PanelKey, fitted_, headSize } from './Dock';
@@ -504,9 +504,9 @@ function StatusBar() {
       <span class="opt" title="Rate of the live plot. The same at every zoom.">Live <b>{liveRate.value >= 1000 ? `${liveRate.value / 1000} k` : `${liveRate.value} `}SPS {liveAvg.value === 2 ? 'min/max' : liveAvg.value === 1 ? 'mean' : 'every point'}</b></span>
       <span class="opt" title="What a recording saves">Record <b>{recRate.value ? `${recRate.value >= 1000 ? `${recRate.value / 1000} k` : recRate.value} means/s` : '400 kSPS'}</b></span>
       <span class="opt" title="Live history held">Buffer <b class="fx" style="min-width:32px">{Math.round(bufferFill() * 100)} %</b></span>
-      <span title={lossTip()}>Lost <b style={c.lost ? 'color:var(--danger)' : ''}>{c.lost}</b></span>
-      <span title="Samples the unit skipped while setting the output voltage">Skipped <b style={c.drop ? 'color:var(--warn)' : ''}>{c.drop}</b></span>
-      {gapsOn.value && <span class="opt" title="Range changes, zero and supply checks. Nothing lost.">Not measured <b>{c.blank}</b></span>}
+      <span title={lossTip()}>Lost <b style={c.lost ? 'color:var(--danger)' : ''}>{count(c.lost)}</b></span>
+      <span title="Samples the unit skipped while setting the output voltage">Skipped <b style={c.drop ? 'color:var(--warn)' : ''}>{count(c.drop)}</b></span>
+      {gapsOn.value && <span class="opt" title="Range changes, zero and supply checks. Nothing lost.">Not measured <b>{count(c.blank)}</b></span>}
       <span title="Current range now">Range <b class="fx" style="min-width:28px">{l ? RANGES[r.range] ?? '-' : '-'}</b></span>
       <ZeroMark />
       {settling.value && <span title="5 s after a voltage step">Voltage <b style="color:var(--warn)">Settling</b></span>}
