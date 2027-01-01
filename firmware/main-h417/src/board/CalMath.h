@@ -72,7 +72,8 @@ struct Corr {
 
 PA_COLD_INL inline int32_t slopeQ24(int64_t xy, int64_t xx) { return (int32_t)(xy * 256 / ((xx >> 16) + 1)); }
 
-/* e[]: what was missing at x[]. In: errors, out: what the best line leaves. Under least it is the meter's last digit, not the unit */
+/* e[]: what was missing at x[]. In: errors, out: what the best line leaves. Under least, the last digit
+ * of the meter, or 15 ppm, which no meter on a bench tells for sure, it is the meter and not the unit */
 PA_COLD_INL inline Corr corrOf(const int32_t *x, int32_t *e, uint8_t n, int32_t least)
 {
     int64_t sx = 0, se = 0, xx = 0, xy = 0;
@@ -89,7 +90,8 @@ PA_COLD_INL inline Corr corrOf(const int32_t *x, int32_t *e, uint8_t n, int32_t 
     c.a    = me - (int32_t)(((int64_t)mx * c.b) >> 24);
     for (uint8_t k = 0u; k < n; k++) {
         const int32_t d = e[k] - c.a - (int32_t)(((int64_t)x[k] * c.b) >> 24);
-        e[k]            = d <= least && d >= -least ? 0 : d;
+        const int32_t lim = x[k] >> 16 > least ? x[k] >> 16 : least;
+        e[k]              = d <= lim && d >= -lim ? 0 : d;
     }
     return c;
 }
