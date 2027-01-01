@@ -204,15 +204,38 @@ What the app uses in {Instrument > Calibrate...}. The unit knows the points, tes
 
 | Command | Does |
 |---|---|
-| `CAL:GUID:STAR VOLT,FEW` | Begins a part: `VOLT`, `FINE`, `ZERO`, `LOW`, `MID`, `HIGH`, `LIM`. Points: `FEW`, `MANY`, `CHEC` |
-| `CAL:GUID:STAR LOW,FEW,10000,0.25` | With a load: its ohms and watts |
+| `CAL:GUID:STAR VOLT,FEW` | Turns the output off and begins a part. `FEW` points to type, `MANY` for a connected meter, `CHEC` only compares |
+| `CAL:GUID:STAR LOW,FEW,10000,0.25` | `LOW`, `MID`, `HIGH` and `LIM` need the ohms and watts of the resistor. 0 ohms is an electronic load, for `MID` and `HIGH` |
 | `CAL:GUID:NEXT` | The wires are ready |
-| `CAL:GUID:VAL 4.99872` | The value of the meter, in V or A. Volts may follow the amps |
+| `CAL:GUID:TAKE` | Begins the mean of the unit anew, before a connected meter reads |
+| `CAL:GUID:VAL 4.99872` | The value of the meter, in V or A, with all its decimals. Volts may follow the amps |
 | `CAL:GUID:SKIP`, `CAL:GUID:BACK` | Leaves the point out, one point back |
 | `CAL:GUID:APPL` | Uses the new values, not saved yet |
 | `CAL:GUID:SAVE`, `CAL:GUID:ABOR` | Keeps them, or puts the old ones back |
-| `CAL:GUID:STAT?` | State, part, point, points and what the unit reads |
-| `CAL:GUID:POIN? 1` | A point: meter, unit before, unit after |
+| `CAL:GUID:STAT?` | State, part, point, points, left out, set V, set A, unit V, unit A, seconds left, seconds of the mean, 1 when not saved, note |
+| `CAL:GUID:POIN? 1` | A point: state, set V, set A, meter, volts of the meter, unit before, unit after |
+| `CAL:GUID:DATA? 0` | `"PACAL1"`, unit, blocks, bytes, checksum. `DATA? 1` and up give the blocks |
+| `CAL:GUID:DATA 1,<hex>` | Puts a block back. After the last one: `DATA 0,<unit>,<bytes>,<checksum>` |
+
+Parts in their order: `VOLT`, `FINE`, `ZERO`, `LOW`, `MID`, `HIGH`, `LIM`. `FINE`, `ZERO` and `LIM` read no meter. Send `APPL` after each part and `SAVE` at the end.
+
+| State | Send |
+|---|---|
+| `WIRE` | The output is off. Connect the wires, then `NEXT`. Note `OFF`: only the meter, in `ZERO` nothing. Note `ON`: the load too |
+| `MOVE`, `RUN`, `SAVE` | Nothing. The unit works |
+| `SET` | Nothing. Set the electronic load to the set A |
+| `TEST`, `READ` | `VAL` |
+| `DONE` | `APPL` |
+| `IDLE` | `STAR`, or `SAVE` |
+
+```
+CAL:GUID:STAR VOLT,FEW
+CAL:GUID:NEXT
+CAL:GUID:STAT?              READ,VOLT,1,10,0,0.100,...
+CAL:GUID:VAL 0.10021        then the other points
+CAL:GUID:APPL
+CAL:GUID:SAVE
+```
 
 Send one of them every 90 seconds at least. Else the unit turns its output off and puts the old calibration back.
 

@@ -13,7 +13,7 @@
 3. Press **Update**.
   => The bar shows each step: **Sending**, **Checking**, **Copying**, restarting, checking the new firmware, then the front panel.
 4. Wait about half a minute. Do not switch the unit off.
-  => A line at the end, such as *"Firmware 0.2.3 runs."*
+  => A line at the end, such as *"Firmware 0.2.4 runs."*
 
 %result The unit runs the new firmware. Settings, calibration and recordings stay.
 %ifnot
@@ -52,7 +52,7 @@ The next start finishes the update or goes back to the firmware before. New firm
 3. Switch the unit on.
   => The loader waits 2 s after a start with the cable in. **Link** says **USB, main board only**.
 4. Press **Choose file** or **GitHub**, then **Update**.
-  => *"Firmware is in. The unit starts it."*
+  => A line such as *"Firmware 0.2.4 is in. The unit starts it."*
 
 The front panel cannot be updated over USB. Do that over the network afterwards.
 

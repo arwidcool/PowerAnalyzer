@@ -595,7 +595,7 @@ You need the unit, a mains cable or a USB-C PD charger with 20 or 21 V at 3 A, a
 
 ### Updates
 
-**Help > Check for updates** installs the app, main board and front panel. A firmware file goes in through **Unit > Update firmware...**, over USB or Ethernet, in about 20 to 30 s with the output off. If power fails while it writes, the next start finishes or goes back. A firmware that does not start is replaced by the old one by itself, on the main board and on the front panel.
+**Help > Check for updates** installs the app, main board and front panel. A firmware file goes in through **Instrument > Update firmware...**, over USB or Ethernet, in about 20 to 30 s with the output off. If power fails while it writes, the next start finishes or goes back. A firmware that does not start is replaced by the old one by itself, on the main board and on the front panel.
 
 <p align="center">
   <img src="docs/readme/update.png" width="75%" alt="The update window with the versions on the unit, the new ones, and the buttons Choose file and GitHub">

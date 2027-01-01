@@ -25,7 +25,7 @@ pio run -e panel_v203
 
 ## Update a unit
 
-One file, `.pafw`, holds the main board, the front panel and the loader. Turn the output off, then use **Unit > Update firmware...** in the app.
+One file, `.pafw`, holds the main board, the front panel and the loader. Turn the output off, then use **Instrument > Update firmware...** in the app.
 
 To make one from your builds, run this in `firmware/main-h417`. `<main>` and `<panel>` are the build folders of the two projects.
 
