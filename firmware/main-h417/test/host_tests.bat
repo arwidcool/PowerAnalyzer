@@ -25,6 +25,7 @@ rem   slotbus_test  what a DAC write in the slot does when DMA1 is held up at it
 rem   slot_test     a DAC write between two samples: no sample is read before its place is known (board/SlotLogic.h)
 rem   rxring_test   network frames over several receive buffers (net/RxRing.h), commands take turns (net/CmdTurn.h)
 rem   cal_test      S14 calibration arithmetic (board/CalMath.h)
+rem   calguide_test the guided calibration on the real board/Cal.cpp: the user's voltage and limit are back at its end
 rem   creep_test    the capacitor's creep model in integers = in double (board/CreepLogic.h)
 rem   overrange_test a fixed range over its end: which amplifier is read (board/OverRange.h)
 rem   movewait_test when a move that starts in LOW takes MID (board/MoveWait.h)
@@ -82,6 +83,8 @@ cl %CF% test\protect_test.cpp /Fe:%OUT%\protect_test.exe || exit /b 1
 cl /wd4005 /wd4068 /wd4293 /I test\stub\range /I test\stub /FI gnu.h %CF% /W1 /O2 test\selftest_test.cpp src\system\Fmt.cpp /Fe:%OUT%\selftest_test.exe || exit /b 1
 %OUT%\selftest_test.exe || exit /b 1
 cl %CF% /DCFG_HW_NOISE_FIX=0 test\ramp_test.cpp /Fe:%OUT%\ramp_test.exe || exit /b 1
+cl /wd4005 /wd4068 /wd4293 /I test\stub\range /I test\stub /FI gnu.h %CF% /O2 test\calguide_test.cpp /Fe:%OUT%\calguide_test.exe || exit /b 1
+%OUT%\calguide_test.exe || exit /b 1
 cl %CF% test\softrange_test.cpp /Fe:%OUT%\softrange_test.exe || exit /b 1
 %OUT%\softrange_test.exe || exit /b 1
 cl /wd4005 /wd4068 /I test\stub\range /I test\stub /FI gnu.h %CF% /W1 /O2 test\fastgate_test.cpp /Fe:%OUT%\fastgate_test.exe || exit /b 1
