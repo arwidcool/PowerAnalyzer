@@ -96,7 +96,7 @@ export async function measure(size: number, read: (a: number, b: number) => Prom
   if (hl < 0) return { end: size, seconds: 0 };
   const m = rowsEnd(head, hl, size);
   if (m) return m.end > hl ? { end: m.end, seconds: rowsSeconds(await read(hl, hl + ROW_FILE), await read(m.end - ROW_FILE, m.end), m.every) } : { end: hl, seconds: 0 };
-  return fileEnd(await read(hl, Math.min(size, hl + 64)), hl, await read(Math.max(0, size - TAIL), size), size);
+  return fileEnd(await read(hl, Math.min(size, hl + 8192)), hl, await read(Math.max(0, size - TAIL), size), size);
 }
 const reader = (f: Blob) => async (a: number, b: number) => new Uint8Array(await f.slice(a, b).arrayBuffer());
 export async function listLeft(): Promise<{ files: Left[]; inUse: Set<string> }> {

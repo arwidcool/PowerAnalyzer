@@ -22,9 +22,11 @@ export interface FileEnd {
 }
 /** Where a recording's last whole frame ends. `head` starts at byte `headLen` of the file, `tail` ends the file. */
 export function fileEnd(head: Uint8Array, headLen: number, tail: Uint8Array, size: number): FileEnd {
-  const a = frameAt(head, 0), base = size - tail.length;
+  let a = frameAt(head, 0); const base = size - tail.length;
   if (!a) return { end: Math.min(headLen, size), seconds: 0 };
-  let last: Fr | null = null, p = 0;
+  // Frames without samples have no place of their own: the time runs from the first to the last one with samples.
+  for (let q = a.bytes; !a.n && q < head.length;) { const f = frameAt(head, q); if (!f) break; if (f.n) a = f; q += f.bytes; }
+  let last: Fr | null = null, full: Fr | null = null, p = 0;
   while (p + HDR <= tail.length) {
     const f = base + p >= headLen ? frameAt(tail, p) : null;
     if (!f) { p++; continue; }
@@ -33,13 +35,14 @@ export function fileEnd(head: Uint8Array, headLen: number, tail: Uint8Array, siz
       if (last && last.at + last.bytes === p) break;
       p++; continue;
     }
-    last = f; p += f.bytes;
+    last = f; if (f.n) full = f; p += f.bytes;
   }
   if (!last) return { end: headLen, seconds: 0 };
-  const seq = ((last.seq - a.seq) >>> 0) * a.n + last.n;
+  if (!full || !a.n) return { end: base + last.at + last.bytes, seconds: 0 };
+  const seq = ((full.seq - a.seq) >>> 0) * a.n + full.n;
   // sample numbers count lost samples too, but start over at 2^32: the frame count says how often
   let total = seq;
-  if (last.first !== a.first) { const d = ((last.first - a.first) >>> 0) + last.n; total = d + Math.max(0, Math.round((seq - d) / 2 ** 32)) * 2 ** 32; }
+  if (full.first !== a.first) { const d = ((full.first - a.first) >>> 0) + full.n; total = d + Math.max(0, Math.round((seq - d) / 2 ** 32)) * 2 ** 32; }
   return { end: base + last.at + last.bytes, seconds: total / a.sps };
 }
 
