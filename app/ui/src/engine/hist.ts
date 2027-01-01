@@ -47,7 +47,7 @@ export async function fromRaw(parts: (Uint8Array | Blob)[], t0: number, t1: numb
     while ((k = p.takeLive(rows)) > 0) {
       for (let j = 0; j < k; j++) {
         const o = j * ROW, t = rows[o] / SPS + shift;
-        if (t < t0 || t > t1 || rows[o + 7]) continue;
+        if (t < t0 || t > t1 || rows[o + 7] || !rows[o + 12]) continue; // a gap, or a short pause: no sample
         // One raw sample per row: min and max are the sample. A row that holds more is counted at both ends so no
         // sample value is lost, and it is reported (it should never happen at this rate).
         add(h, rows[o + 2], rows[o + 8]);
