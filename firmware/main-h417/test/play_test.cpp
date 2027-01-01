@@ -188,6 +188,8 @@ static std::string text(const char *what)
     return s;
 }
 
+static const uint8_t s_other[19200] = {};
+
 int main()
 {
     const Ili9488::Config c = {320, 480, CFG_LCD_ROTATION, 1, 1, 0, CFG_LCD_FRMCTR1, CFG_LCD_RTNA, 1, 120, 120};
@@ -257,6 +259,19 @@ int main()
     check(Play::state() == Play::State::Fragmented, "600 pieces: refused");
     card(2, 64, 1, 3000, 0); g_noCard = true; Play::start("CLIP    PAV", true, us); run(200);
     check(Play::state() == Play::State::NoCard, "no card");
+    /* A key or the output ends the intro in the middle of a frame. The clip ring is free once the last piece has left: what the screens
+     * send to the panel after it is not the clip's. Else the stream loses the RAM it waits in with every frame drawn. */
+    card(60, 64, 1, 3000, 0);
+    Play::start("CLIP    PAV", false, us); run(500);
+    for (int i = 0; i < 200 && !(LcdBus::busy() && g_ram); i++) run(0.05);
+    Play::stop();
+    const bool still = !Play::ringFree();
+    run(20);
+    const bool idle = Play::ringFree();
+    g_ram = false;
+    LcdBus::data(s_other, sizeof(s_other));   /* a band of the home screen */
+    check(still && idle && LcdBus::busy() && Play::ringFree(), "clip stopped: its ring is free, also while the home screen is drawn");
+    run(20);
     printf("%s\n", g_bad ? "PLAY FAIL" : "PLAY PASS");
     return g_bad ? 1 : 0;
 }

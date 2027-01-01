@@ -898,7 +898,6 @@ bool staging() { return s_staging; }
 PA_COLD bool start(Kind k, const char *name83, uint32_t bodyBytes)
 {
     s_answered = false;
-    s_gone     = false;
     if (P() == nullptr) {
         bad(503u, nullptr, "no SD card side");
     } else if (s_booting) {   /* first: the boot check is a job too */
@@ -924,6 +923,7 @@ PA_COLD bool start(Kind k, const char *name83, uint32_t bodyBytes)
     } else {
         s_job      = k == Kind::Begin ? Job::Begin : k == Kind::File ? Job::File : k == Kind::Commit ? Job::Commit : k == Kind::Put ? Job::Put : Job::Abort;
         s_pt.pc    = 0u;
+        s_gone     = false;   /* here, not above: the request that still runs may be one whose connection is gone */
         s_bodyLeft = (k == Kind::Begin || k == Kind::File || k == Kind::Put) ? bodyBytes : 0u;
         s_off      = 0u;
         s_lastMs   = s_ms();

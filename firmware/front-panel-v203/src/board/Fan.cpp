@@ -78,7 +78,7 @@ extern "C" void EXTI9_5_IRQHandler(void)
     s_lastEdgeUs        = us;
     s_edgeMs            = millis();
     s_per[s_perN & 3u]  = d;
-    s_perN++;
+    s_perN              = (uint8_t)(s_perN < 7u ? s_perN + 1u : 4u);   /* stays at 4 or more: a wrap to 0 gave 0 rpm for 4 edges of 256 */
     s_edges++;
 }
 

@@ -201,6 +201,8 @@ class Page(BaseHTTPRequestHandler):
     def do_POST(self):
         if self.headers.get("Host", "").split(":")[0] not in ("localhost", "127.0.0.1") or self.path != "/cmd":
             return self.send_error(403)
+        if self.headers.get("Origin", "http://" + self.headers["Host"]) != "http://" + self.headers["Host"]:   # another web page
+            return self.send_error(403)
         m = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0)) or 0) or b"{}")
         ok = True
         if m.get("scpi") in ("OUTP ON", "OUTP OFF") or re.fullmatch(r"(VOLT|CURR) [0-9.]+", m.get("scpi", "")):

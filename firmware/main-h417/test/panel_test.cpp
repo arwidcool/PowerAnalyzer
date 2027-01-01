@@ -677,6 +677,20 @@ static void battNoCard() {
   g_cardWhy = BattFile::kOk; press("SIDE3"); ticks(3); press("PUSH"); CHECK(!strcmp(PanelScreen::page(), "battery") || true);
   battPage(); CHECK(sees("NMC"));
 }
+// The capacity: the longest number there is, typed and by the knob
+static void capacityRow() {
+  Set &s = core.st.set; const auto typed = [](const char *t) { type(t); press("ENTER"); ticks(1); };
+  battPage(); press("1"); ticks(1); press("+3"); typed("2000"); CHECK(s.battCapUah == 2000000);
+  int n = core.sent; typed("4294968"); CHECK(core.sent == n && s.battCapUah == 2000000 && sees("Highest is 1000000 mAh")); press("SIDE2"); ticks(30);   // 2^32 uAh and 704
+  n = core.sent; typed("9999999"); CHECK(core.sent == n && s.battCapUah == 2000000); press("SIDE2"); ticks(30);
+  typed("1234.567"); CHECK(s.battCapUah == 1234567);   // seven digits and the dot
+  typed("1000000"); CHECK(s.battCapUah == 1000000000);
+  // pushed again and again: each digit, then the coarsest the number has
+  for (int k = 0; k < 4; k++) { press("PUSH"); if (k == 3) press("-1"); press("PUSH"); ticks(1); }
+  printf("  1000000 mAh, coarsest digit one down: %u uAh\n", s.battCapUah); CHECK(s.battCapUah == 100 || s.battCapUah == 900000000);
+  typed("1000000"); ticks(60); for (int k = 0; k < 3; k++) { press("PUSH"); press("PUSH"); ticks(1); } press("PUSH"); press("+12"); press("PUSH"); ticks(1);
+  printf("  and up, fast: %u uAh\n", s.battCapUah); CHECK(s.battCapUah == 1000000000);
+}
 static void batteryRows() {
   battFileRows(); battNoCard();
   g_cardReads = 0; run({}); CHECK(g_cardReads == 0);                      // the card is left alone until the page
@@ -706,6 +720,7 @@ static void batteryRows() {
   press("+1"); n = core.sent; press("2"); press("ENTER"); CHECK(core.sent == n && sees("Pack is over 15 V."));
   battPage(); press("1"); ticks(1); press("+1");
   // start charge, capacity, resistance, cut-off per cell, speed, empty
+  capacityRow(); battPage(); press("1"); ticks(1); press("+1");
   press("+1"); press("6"); press("5"); press("ENTER"); ticks(1); CHECK(core.st.battStart == 6500 && core.st.battSoc == 6500);
   press("+1"); press("3"); press("0"); press("0"); press("0"); press("ENTER"); ticks(1); CHECK(s.battCapUah == 3000000); CHECK(sees("3000"));
   press("+1"); press("8"); press("0"); press("ENTER"); ticks(1); CHECK(s.battResUohm == 80000); CHECK(sees("80"));

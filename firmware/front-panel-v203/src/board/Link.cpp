@@ -417,7 +417,7 @@ void Link::task()
         }
         Hal::irqRestore(m);
     }
-    if (s_upd && msSince(s_updMs) >= CFG_LINK_UPDATE_MS) {   /* it did not come back: dark, as for any silent H417 */
+    if ((s_upd || s_prog) && msSince(s_updMs) >= CFG_LINK_UPDATE_MS) {   /* it did not come back: dark, as for any silent H417. Or it did and never said good */
         s_upd = s_prog = false;
         if (!s_up) {
             Backlight::set(0u);

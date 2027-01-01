@@ -422,6 +422,9 @@ int main()
     rx(kHello); check(Link::programming(), "it talks again: still locked until it says so");
     rx(kGood); check(!Link::programming(), "STATE 1: free"); soft(1u << 11); runMs(80u); soft(0u); runMs(300u); check(g_keyLines > keys0, "a key works again");
     rx(frame(6u, {4u})); runMs(CFG_LINK_UPDATE_MS + 100u); check(!Link::programming(), "never heard again: free after 60 s"); Power::key(1u, millis()); runMs(3200u); check(!Power::on(), "and POWER switches off");
+    (void)Power::press(millis()); rx(kHello); rx(kGood); rx(frame(6u, {4u})); runMs(5000u); rx(kHello);   /* it is back, and pings, but never says good */
+    for (uint32_t k = 0u; k < CFG_LINK_UPDATE_MS / 900u + 2u; k++) { rx(kPing); runMs(900u); }
+    check(!Link::programming(), "back and never good: free after 60 s");
     printf("new firmware on trial\n");
     r_bk.DATAR3 = 0xC101u; (void)start(Hal::Reset::Software, 0u, v5); if (!Power::on()) { (void)Power::press(millis()); }
     rx(kHello); rx(frame(6u, {4u})); runMs(900u); rx(kPing); runMs(20u); check(r_bk.DATAR3 == 0xC101u && !Hal::g_toLoader, "STATE 4, the H417 looks: still on trial");
