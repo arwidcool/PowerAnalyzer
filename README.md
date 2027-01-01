@@ -296,7 +296,7 @@ The app also has an I/V sweep, math traces, cursors, marks, pass and fail checks
 
 | File | Holds |
 |---|---|
-| `.pacap` | Every sample as it came from the unit, about 2.4 MB a second, or block means |
+| `.pacap` | Every sample as it came from the unit, about 3 MB a second, or block means |
 | `.paproj` | A project: recordings, notes, checks and layout |
 | `.csv`, `.png`, `.html` | Table, picture, report |
 
