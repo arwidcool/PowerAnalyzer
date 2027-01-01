@@ -7,13 +7,13 @@ MCU built around **two independent RISC-V cores on one die**:
 |---|---|---|
 | ISA name | QingKe RISC-V3F | QingKe RISC-V5F |
 | Pipeline | in-order, single-issue, 3-stage | out-of-order, dual-issue superscalar |
-| Max clock | 80-100 MHz class | up to 128 MHz (400 MHz PLL config in this project) |
+| Clock in this project | 200 MHz | 400 MHz |
 | Role in silicon | **always boots first** | **held until released by the other core** |
 | `mhartid` | `0` | `1` |
 | Interrupt nesting | 2 levels | 8 levels |
 | Private tightly-coupled RAM | none (uses shared SRAM) | 128 KB ITCM + 256 KB DTCM |
-| Own flash region | `0x00002100` - `0x0001FFFF` (update loader and image record below it) | `0x00020000` - `0x0007FFFF` (384 KB) |
-| Zero-wait code+rodata ceiling | 128 KB (`RAM_CODE`, carved from its own SRAM share) | 128 KB (`RAM_CODE` = ITCM, physical hardware max) |
+| Own flash region | `0x00002100` - `0x0001FFFF` (update loader and image record below it) | `0x00020000` - `0x00079FFF` (360 KB) |
+| Zero-wait code+rodata ceiling | 56 KB (`RAM_CODE`, carved from its own SRAM share) | 128 KB (`RAM_CODE` = ITCM, physical hardware max) |
 
 Both cores run **completely separate firmware images** built from **separate
 PlatformIO environments**. There is no single "the firmware" for this chip -
@@ -25,14 +25,7 @@ Everything below was derived directly from `datasheets/CH32H417RM.md`
 WCH-maintained PlatformIO `ch32v` platform (`~/.platformio/platforms/ch32v`
 and `~/.platformio/packages/framework-wch-noneos-sdk`), which ships CH32H417
 board definitions and a working dual-core example
-(`examples/blinky-none-os-h41x-dual`). An earlier pass through this doc also
-drew on WCH's own vendor example firmware, which used to sit in this
-project's `EVT/EXAM/` folder; that folder has since been deleted from the
-project (not by anything in this repo's build or tooling), so those
-examples are no longer available locally to re-check against - the PFIC/HSEM/
-RCC claims below are instead cited directly against the RM and against the
-still-installed PlatformIO framework package, which is what actually gets
-compiled anyway.
+(`examples/blinky-none-os-h41x-dual`).
 
 ## 0. How this project uses the cores (owner, 2026-12-14)
 
@@ -41,9 +34,9 @@ The rest of this guide is the general study of the chip. This section is what th
 | Core | Clock | Image | Owns |
 |---|---|---|---|
 | V5F, main | 400 MHz (SYSCLK through HPRE) | `src/v5f/`, `src/board/`, `src/system/`, flash 0x20000, code in ITCM | boot ladder, every board module, protection, OVP, setpoints, source enable, ranges, ADC, DAC, charge pump, pump monitor, faults, console (UART7), Retain, SelfTest |
-| V3F | 100 MHz (HCLK, FPRE /4) | `src/v3f/`, `src/display/`, flash 0x00000, code at 0x20100000 | SystemInit and the clock tree, VIO18, the wake, then the display (Panel, LcdBus FMC DMA) and the SD font load (SdCard, Fat32, SdFonts) |
+| V3F | 200 MHz (HCLK, FPRE /2) | `src/v3f/`, `src/display/`, flash 0x00000, code at 0x20100000 | SystemInit and the clock tree, VIO18, the wake, then the display (Panel, LcdBus FMC DMA) and the SD font load (SdCard, Fat32, SdFonts) |
 
-All peripherals and DMA run on HCLK 100 MHz (RM 3.3.1 Figure 3-2). On V5F `SystemCoreClock` is 400 MHz, so every
+All peripherals and DMA run on HCLK 200 MHz (RM 3.3.1 Figure 3-2), 100 MHz with the fallback `main_v3f_100`. On V5F `SystemCoreClock` is 400 MHz, so every
 peripheral divider uses `CFG_HCLK_HZ`, never `SystemCoreClock`. The `clock` rung fails if either is wrong.
 
 **Boot order.** V3F: `__libc_init_array`, `SystemInit`, VIO18, mailbox cleared, TIM7 tick, panel and SD pins,
@@ -252,8 +245,8 @@ core:
 
 | | V3F env override | V5F env override | Derivation |
 |---|---|---|---|
-| `maximum_size` (flash) | 122624 (119.75 KB) | 393216 (384 KB) | matches each linker script's `FLASH` region length |
-| `maximum_ram_size` | 524032 (≈512 KB) | 392704 (≈384 KB) | 512 KB shared SRAM minus the 256 B `MAILBOX` carve-out (V3F); 128 KB ITCM + 256 KB DTCM minus the vendor's 512 B reserved gap at the start of DTCM (V5F) |
+| `maximum_size` (flash) | 122624 (119.75 KB) | 368640 (360 KB) | matches each linker script's `FLASH` region length |
+| `maximum_ram_size` | 524288 (512 KB) | 393984 (≈384 KB) | 512 KB shared SRAM (V3F); 128 KB ITCM + 256 KB DTCM minus the vendor's 512 B reserved gap at the start of DTCM (V5F) |
 
 That's still not "896 KB" per environment, and that's correct, not another
 bug: each firmware image is linked against only the slice of flash/RAM this
@@ -300,7 +293,7 @@ sizes both together, not flash alone:
   jumps" (RM §1.2.1's own words). That's a real, opt-in tradeoff for an
   application that genuinely needs a bigger V5F program and can live
   without much heap/stack/buffer space - it isn't applied here by default.
-  `FLASH` was still widened, to 384 KB (12-23), purely for extra non-volatile
+  `FLASH` was still widened, to 360 KB, purely for extra non-volatile
   storage/initializer headroom - not because V5F can execute more than
   128 KB of it at zero-wait speed.
 
