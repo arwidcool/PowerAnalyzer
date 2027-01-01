@@ -1,67 +1,89 @@
 li | a1,1000; call | __udivsi3
 mv | a1,s1; mv | a0,s0; call | _ZN3Fmt6formatEPcjPKcz
+li | a5,588; mul | a5,s0,a5
+sw | zero,0(a5); sw | zero,4(a5); sw | zero,8(a5)
+addi | a5,a5,1; andi | a5,a5,0xff
 li | a1,128; addi | a0,sp,96; call | _ZN3Fmt6formatEPcjPKcz
-addi | sp,sp,16; tail | __riscv_restore_2
 mv | a0,s0; call | strcmp
 mv | a0,s1; call | strcmp
-addi | a5,a5,1; andi | a5,a5,0xff
+addi | sp,sp,16; tail | __riscv_restore_2
 li | a3,3; li | a1,12; addi | a0,sp,8; call | _ZN5Debug5fixedEPcjlh
-mv | a0,s2; call | strcmp
-addi | sp,sp,16; tail | __riscv_restore_1
 addi | sp,sp,16; tail | __riscv_restore_3
 mv | a1,s2; mv | a0,s1; call | _ZN3Fmt6formatEPcjPKcz
-li | a5,588; mul | a5,s0,a5
-li | a5,588; mul | a5,s1,a5
-sw | zero,0(a5); sw | zero,4(a5); sw | zero,8(a5)
-addi | sp,sp,16; tail | __riscv_restore_4
-addi | sp,sp,16; tail | __riscv_restore_0
+li | a5,100; max | s3,s3,a5; srai | a5,s5,31; andi | a5,a5,255; add | a5,a5,s5; srai | a5,a5,8; sub | s8,s8,a5; addi | a3,a3,-1596; li | a5,16384; max | s4,s4,a3; sw | s11,0(s0); sw | s4,12(s0); sw | s10,4(s0); sw | s3,20(s0)
+sw | zero,4(a5); sw | zero,8(a5); sw | zero,12(a5)
+addi | a5,a3,-1096; mul | s7,s5,s7; min | s11,s11,a5; srai | a5,a4,31; andi | a5,a5,255; add | a5,a5,a4; srai | a5,a5,8; add | s10,a5,s10; li | a5,-400; max | s10,s10,a5; li | a5,400; mul | s5,s5,s9; min | s10,s10,a5; srai | a5,s6,31
+addi | sp,sp,16; tail | __riscv_restore_1
 li | a5,8192; addi | a5,a5,1808
+sub | a0,a1,a6; sub | a5,a5,s1; srai | a2,a0,31; srai | a4,a5,31; mul | a4,a4,a0; mul | a2,a2,a5; mulhu | a1,a5,a0; add | a4,a4,a2; lw | a2,0(a3); sub | a2,a2,a6; srai | a3,a2,31; mul | a0,a5,a0; add | a1,a4,a1; call | __divdi3
+lw | a4,8(sp); mul | s6,s6,s9; sub | a4,a4,a5; mul | a3,s9,a4; mul | a4,s7,a4; srai | a5,a3,31; andi | a5,a5,255; add | a5,a5,a3; srai | a5,a5,8; add | s11,a5,s11; li | a5,-4096; addi | a5,a5,1096; li | a3,4096; max | s11,s11,a5
+lw | a3,4(a0); srai | a2,a1,31; lw | s0,0(a0); srai | a5,a3,31; mul | a2,a2,a3; mul | a5,a5,a1; add | a5,a5,a2; mul | a2,a3,a1; mulhu | a3,a3,a1; add | a5,a5,a3; slli | a5,a5,8; srli | a3,a2,24; or | a3,a5,a3; add | s0,s0,a3
+mv | a0,s2; call | strcmp
 sh2add | a0,a0,a5; lw | a0,0(a0); ret
-mv | a0,s0; call | __udivsi3
+add | s3,s3,a4; mul | s5,s3,a0; lw | s8,16(s0); lw | a5,8(s0); sw | s3,20(s0); mul | s6,s8,a0; add | s5,s5,s8; mul | s7,a0,s5; add | s6,s6,s4; slli | a0,s6,8; add | s7,s7,s6; add | s7,s7,a5; mv | a1,s7; call | __divsi3
 addi | a5,a0,-1; andi | a5,a5,0xff
 addi | a5,a5,-1; andi | a5,a5,0xff
+addi | sp,sp,16; tail | __riscv_restore_4
+li | a1,1000; mv | a0,s0; call | __udivsi3
 lui | a5,%hi(g_mailbox); addi | a5,a5,%lo(g_mailbox)
-addi | sp,sp,16; tail | __riscv_restore_5
+mv | a0,s0; call | __udivsi3
+slli | a6,a3,16; srli | a5,a2,16; or | a5,a6,a5; addi | a2,a5,1; srli | a4,a0,24; sltu | a5,a2,a5; slli | a1,a1,8; srai | a3,a3,16; add | a3,a5,a3; or | a1,a4,a1; slli | a0,a0,8; tail | __divdi3
+addi | sp,sp,16; tail | __riscv_restore_0
 addi | a0,sp,4; call | _ZN5Debug5fixedEPcjlh
-sw | zero,4(a5); sw | zero,8(a5); sw | zero,12(a5)
+addi | sp,sp,16; tail | __riscv_restore_5
+li | a1,1000; call | __divsi3
+li | a5,-61440; addi | a5,a5,1440; max | s1,s1,a5; li | a5,61440; addi | a5,a5,-1440; lw | s4,12(s0); min | s1,s1,a5; li | a5,2248704; addi | a5,a5,1295
+mul | a5,s3,s3; sub | s1,s1,a0; slli | s1,s1,6; sh1add | s0,s4,s0; li | s4,1500; mul | s2,s5,s5; mul | a0,s5,s1; add | s2,s2,a5; mv | a1,s2; li | s5,-1500; call | __divsi3
 lw | a5,0(s1); addi | a1,a1,4; addi | s1,s1,4; srli | a3,a5,24; sb | a3,-4(a1); srli | a3,a5,16; sb | a3,-3(a1); srli | a3,a5,8; sb | a3,-2(a1); sb | a5,-1(a1)
 addi | a0,sp,20; call | _ZN5Debug5fixedEPcjlh
+addi | sp,sp,16; tail | __riscv_restore_6
+li | a4,588; mul | a4,s0,a4
 li | a5,1073807360; addi | a5,a5,1024
 li | a5,4096; addi | a5,a5,-1097
-addi | sp,sp,16; tail | __riscv_restore_6
-li | a5,0; li | a4,0; li | a3,0
+mv | a0,s0; tail | __riscv_restore_1
 mv | a0,s2; call | __udivsi3
+li | a1,12; addi | a0,sp,4
+li | a5,0; li | a4,0; li | a3,0
+addi | s0,s0,1; andi | s0,s0,0xff
 addi | sp,sp,16; tail | __riscv_restore_7
 andi | a0,a0,0xff; call | _ZN3Net5closeEh
-li | a1,1000; call | __divsi3
-li | a1,12; addi | a0,sp,4
+andi | a5,a5,255; add | a5,a5,s6; srai | a5,a5,8; sub | s4,s4,a5; srai | a5,s7,31; andi | a5,a5,255; add | a5,a5,s7; srai | a5,a5,8; sub | s3,s3,a5
 li | a1,5; addi | a0,sp,40; call | _ZN3Ovp5outMvERmm
 li | a3,4096; sb | a5,104(s0); addi | a3,a3,-1096; mv | a2,s1; li | a1,7
-li | a4,588; mul | a4,s0,a4
+li | a5,4096; addi | a5,a5,-96
 li | a5,999424; addi | a5,a5,576
+addi | a1,sp,96; mv | a0,s0
+lh | a5,24(s0); mv | a1,s2; add | a5,a0,a5; mul | a0,s3,s1; max | a5,a5,s5; min | a5,a5,s4; sh | a5,24(s0); call | __divsi3
 li | a1,0; addi | a0,sp,4
 mv | a0,s1; call | memcmp
-addi | a1,sp,96; mv | a0,s0
+addi | a0,sp,12; call | memcpy
 addi | a3,a3,-1096; mv | a2,s1; li | a1,7; mv | a0,s0; call | _ZN8PdPolicy5enterENS_2StEmm
-addi | s0,s0,1; andi | s0,s0,0xff
+andi | a5,a5,0xff; li | a4,1
 li | a1,16; mv | a0,sp; call | _ZN5Debug5fixedEPcjlh
 li | a2,0; li | a1,1; call | _ZN9Setpoints9isetSetUaEmbb
+li | a2,999424; addi | a2,a2,576
+li | a3,0; call | __divdi3
+li | a5,1000; mul | a0,a0,a5
+li | a5,4096; addi | a5,a5,903
+li | a5,4096; addi | a5,a5,904
 li | a5,65536; addi | a5,a5,-1
+li | a5,954437632; addi | a5,a5,-455; srai | a0,a0,3; mul | a0,a0,a5
 lui | a5,%hi(_ZN5Board6kHwRevE); lw | a3,%lo(_ZN5Board6kHwRevE)(a5); lui | a5,%hi(_ZN5Board7kHwNameE); lw | a2,%lo(_ZN5Board7kHwNameE)(a5); lui | a5,%hi(_ZN5Board8kProductE); lw | a1,%lo(_ZN5Board8kProductE)(a5)
 mv | a0,s0; call | _ZN4Scpi5errorERNS_7SessionEsPKc
-mv | a0,s0; tail | __riscv_restore_1
 mv | a1,s4; mv | a0,s3; call | _ZN3Fmt6formatEPcjPKcz
 add | a0,s0,a0; andi | a0,a0,0xff
 addi | sp,sp,32; tail | __riscv_restore_1
+lh | a5,26(s0); add | a5,a0,a5; max | a5,a5,s5; min | a5,a5,s4; sh | a5,26(s0); addi | sp,sp,16; tail | __riscv_restore_12
+li | a0,0; tail | __riscv_restore_0
 li | a1,12; addi | a0,sp,28; call | _ZN5Debug5fixedEPcjlh
 li | a1,12; addi | a0,sp,40; call | _ZN5Debug5fixedEPcjlh
 li | a1,5; addi | a0,sp,4; call | _ZN3Ovp5outMvERmm
 li | a2,0; addi | a1,sp,12
 li | a5,1073872896; addi | a5,a5,1152; lw | a5,4(a5)
 lw | a5,12(sp); lb | a5,0(a5)
+lw | s3,20(s0); add | s4,s4,a5; li | a5,20480; sw | s4,12(s0); addi | a5,a5,-481; li | a4,100
+mv | s2,a1; addi | sp,sp,-16; mv | s0,a0; li | a1,1000; addi | a0,s2,500; mv | s1,a2; sw | a3,12(sp); call | __udivsi3
 addi | a0,sp,12; call | _ZN3Ovp5outMvERmm
-addi | a0,sp,12; call | memcpy
-addi | a0,sp,8; call | _ZN3Fmt6formatEPcjPKcz
 addi | a1,sp,64; addi | a0,sp,48
 lbu | a5,152(a0); addi | a5,a5,1; andi | a5,a5,7; sb | a5,152(a0)
 lhu | a5,-2048(s0); ori | a5,a5,512; sh | a5,-2048(s0)
@@ -70,11 +92,9 @@ li | a1,1000; addi | a0,s0,500; call | __udivsi3
 li | a2,0; li | a1,0; call | strtoul
 li | a2,10; li | a1,0; call | strtol
 li | a2,50; addi | a1,sp,11; addi | a0,sp,12
-li | a5,-61440; addi | a5,a5,1440; max | s1,s1,a5; li | a5,61440; addi | a5,a5,-1440
-li | a5,1000; mul | a0,a0,a5
 li | a5,1073815552; addi | a5,a5,1024
-li | a5,4096; addi | a5,a5,-96
-li | a5,4096; addi | a5,a5,903
+li | a5,28672; addi | a5,a5,1328
+li | a5,588; mul | a5,s1,a5
 mv | a0,s0; call | _ZN8PdPolicy5enterENS_2StEmm
 mv | a1,s3; mv | a0,s2; call | _ZN3Fmt6formatEPcjPKcz
 sh2add | a5,a5,a4; lw | a1,0(a5)
@@ -82,22 +102,29 @@ sw | zero,12(sp); call | strtoul
 sw | zero,8(a5); sw | zero,4(a5)
 zext.h | a1,s0; call | _ZN5Fault5raiseEhtNS_3SevE
 addi | sp,sp,-16; mv | s0,a0; mv | s1,a1
-lbu | a5,1(s1); lw | a1,4(s1); sh2add | a5,a5,a4; sw | a1,12(sp); lw | s2,0(a5); call | _ZN6Ladder10statusNameENS_6StatusE
-li | a0,0; tail | __riscv_restore_0
-li | a3,0; call | __divdi3
 li | a5,100; sh | a5,14(sp); sb | zero,12(sp); lw | a0,12(sp); call | _ZN9LimitMode3setEN10LimitLogic3SetE
+lw | a3,12(a4); addi | a7,a5,4; add | a2,a2,a7; add | a5,a3,a5; lw | a6,0(a5); lw | a5,0(a2); add | a3,a3,a7
+mv | a0,s0; tail | __riscv_restore_2
 sub | s0,s0,a0; li | s2,5; li | a1,153; sub | s0,s0,a5; mul | s2,s0,s2; addi | s0,s0,1; addi | s2,s2,2
+addi | a0,a0,1; andi | a0,a0,0xff
+addi | a0,a0,500; call | __udivsi3
+addi | a0,sp,12; call | _ZN7ScpiUse4itemERPc
+addi | a0,sp,8; call | _ZN3Fmt6formatEPcjPKcz
 addi | a0,sp,8; call | memcpy
 addi | a0,sp,8; call | memset
 addi | a5,s0,64; add | a5,a5,sp; li | a4,44; sb | a4,-64(a5); addi | s0,s0,1
+addi | sp,sp,-96; li | a2,64; li | a1,0; addi | a0,sp,32; call | memset
 addi | sp,sp,32; tail | __riscv_restore_2
 addi | sp,sp,32; tail | __riscv_restore_3
 addi | sp,sp,32; tail | __riscv_restore_5
+lbu | a5,1(s1); lw | s1,4(s1); sh2add | a5,a5,a4; lw | s2,0(a5); call | _ZN6Ladder10statusNameENS_6StatusE
 li | a0,1000; mul | a0,a0,a5
+li | a0,1000; mul | a0,s0,a0
 li | a0,44; call | _ZN5Fault5raiseEhtNS_3SevE
 li | a0,94; call | _Z11digitalReadh
-li | a1,12; addi | a0,sp,20; call | _ZN3Fmt6formatEPcjPKcz
 li | a1,48; li | a0,4; call | _ZN4Dma25setupEhmPVvbbhm
+li | a1,8192; addi | a1,a1,1808
+li | a1,999424; addi | a1,a1,576
 li | a3,0; mul | a1,a5,a1; mul | a0,a5,a0; add | a1,a1,a4; call | __divdi3
 li | a3,60; li | a2,16384; li | a1,32768; call | _ZN7DigMath8i2cClockEmttm
 li | a4,28; mul | a0,a0,a4; lui | a5,%hi(_ZN6Ladder6kStepsE); addi | a5,a5,%lo(_ZN6Ladder6kStepsE); add | a5,a5,a0
@@ -105,15 +132,15 @@ li | a4,588; mul | a4,a0,a4
 li | a5,-536813568; li | a4,2; sw | a4,260(a5)
 li | a5,1073819648; addi | a5,a5,-2048
 li | a5,1346449408; addi | a5,a5,1587
+li | a5,20480; addi | a5,a5,-480
 li | a5,24576; addi | a5,a5,424
-li | a5,28672; addi | a5,a5,1328
 li | a5,3; mul | a0,a0,a5; srai | a5,a0,31; andi | a5,a5,3; add | a5,a5,a0; srai | a5,a5,2
 li | a5,98304; addi | a5,a5,1696
 lui | a5,%hi(_ZN5Board6kBuiltE); lw | a2,%lo(_ZN5Board6kBuiltE)(a5); lui | a5,%hi(_ZN5Board10kFwVersionE); lw | a1,%lo(_ZN5Board10kFwVersionE)(a5)
 lui | a5,%hi(_ZN6Ladder10kStepCountE); lbu | a5,%lo(_ZN6Ladder10kStepCountE)(a5)
 lw | a2,0(s2); lw | a1,12(s1); addi | a0,sp,4
 lw | a5,16(sp); sw | a5,8(s0); lw | a5,20(sp); sw | a5,12(s0); lw | a5,24(sp); sw | a5,16(s0); lw | a5,28(sp); sw | a5,20(s0)
-mul | a0,a0,a5; call | __udivsi3
+mv | a0,s0; call | __divsi3
 mv | a0,s0; call | __umodsi3
 mv | a0,s1; call | __udivsi3
 sb | zero,48(s0); sb | zero,14(s0); sb | zero,13(s0); sb | zero,0(s0)
