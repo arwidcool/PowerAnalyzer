@@ -5,7 +5,7 @@ export interface News { version: string; items: { title: string; line: string; d
 export const NEWS: News[] = [
   { version: '0.2.3', items: [
     { title: 'Calibration', line: 'A power cut while it is saved leaves the old one or the new one, never a mix.' },
-    { title: 'Guided calibration', line: 'A slip at the first voltages is asked about. 0.1 V is shown as it reads.' },
+    { title: 'Guided calibration', line: 'Closing the window always leaves the output off. A slip at the first voltages is asked about.' },
     { title: 'Front panel update', line: 'One that did not begin leaves the panel as it was.' },
     { title: 'Display', line: 'A screenshot no longer freezes it.' },
     { title: 'Long measurements', line: 'Statistics say which time they cover. Lost samples are counted as the samples beside them.' },
