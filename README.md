@@ -737,7 +737,7 @@ You need the unit, a mains cable or a USB-C PD charger with 20 or 21 V at 3 A, a
 
 **0.1.36.** **Guide**: Point at anything and press F1. **Keyboard shortcuts**: Now on ?.
 
-**0.1.35.** **Side panels**: Tabs now, two sets on each side. Drag the line between them. **Protection**: Left, tab Limits. Output relays are in Output. **Pulses on the right**: A card for each pulse type. The table stays below. **Active and Sleep**: Right, a tab of its own. **Bottom tabs**: In groups: Analyze, Capture, Logic, Log.
+**0.1.35.** **Side panels**: Tabs now, two sets on each side. Drag the line between them. **Protection**: Left, tab Limits. Output relays are in Output. **Pulses on the right**: A card for each pulse type. The table stays below. **Active and Sleep**: Right, a tab of its own. **Bottom tabs**: In groups: Analyse, Capture, Logic, Log.
 
 **0.1.34.** **Auto scale**: Fits everything on screen. Peaks, over the graph, has the other ways.
 
