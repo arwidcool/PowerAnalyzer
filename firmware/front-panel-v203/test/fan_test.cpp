@@ -1,5 +1,6 @@
 /* fan_test.cpp - the real board/Fan.cpp on pretend tach edges: the speed is there for as long as the fan turns. */
 #include <math.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include "ch32v20x.h"
@@ -20,9 +21,11 @@ uint32_t micros() { return g_us; }
 void pinAlternate(uint8_t, bool) {}
 bool Power::on() { return true; }
 bool Sense::running() { return true; }
-uint32_t Sense::ntcQ16() { return 30000u; }
+static uint32_t g_ntc = 30000u;
+uint32_t Sense::ntcQ16() { return g_ntc; }
 void Backlight::timerStart() { r_t4.ATRLR = 3999u; }
-namespace Debug { void printf(const char *, ...) {} }
+static char g_said[256];
+namespace Debug { void printf(const char *f, ...) { va_list a; va_start(a, f); vsnprintf(g_said, sizeof g_said, f, a); va_end(a); } }
 namespace Fmt { int format(char *, size_t, const char *, ...) { return 0; } }
 
 static int g_fail;
@@ -50,6 +53,16 @@ int main()
     g_us += 1000000u;
     Fan::task();
     check(Fan::stalled(), "and for 1.6 s: stalled", Fan::stalled());
+    uint32_t sign = 0u;   /* the console line, every temperature the table has */
+    for (g_ntc = 1024u; g_ntc < 63u * 1024u; g_ntc++) {
+        int16_t t;
+        char    want[24];
+        if (!Fan::tempC10(t)) continue;
+        snprintf(want, sizeof want, "NTC %s%d.%d C", t < 0 ? "-" : "", abs(t) / 10, abs(t) % 10);
+        cmdFan(1u, nullptr);
+        sign += strstr(g_said, want) == nullptr ? 1u : 0u;
+    }
+    check(sign == 0u, "temperatures the console says wrong", sign);
     printf(g_fail ? "FAN FAIL %d\n" : "FAN PASS\n", g_fail);
     return g_fail ? 1 : 0;
 }
