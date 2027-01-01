@@ -148,7 +148,13 @@ impl Scpi {
         // A refused query has no answer. *STB? always has one, so an answer with only the status byte is a refusal.
         self.put(&format!("{line};*STB?\n"))?;
         let a = self.get()?;
-        if let Some((answer, _)) = a.rsplit_once(';') {
+        if let Some((answer, status)) = a.rsplit_once(';') {
+            // Bit 2: a question in the line was refused. Its error is read here, or the next setting gets it as its own.
+            let mut left = if status.trim().parse::<u32>().is_ok_and(|s| s & 4 != 0) { 8 } else { 0 };
+            while left > 0 {
+                self.put("SYST:ERR?\n")?;
+                left = if matches!(self.refusal(), Err(LinkError::Refused(_))) { left - 1 } else { 0 };
+            }
             return Ok(answer.to_string());
         }
         self.put("SYST:ERR?\n")?;
@@ -300,9 +306,11 @@ mod tests {
                         match c {
                             "*IDN?" => out.push("PowerAnalyzer,Fake,1,0"),
                             "SOUR:SEQ:ADD? 1" => out.push("STEP"),
-                            "*STB?" | "*OPC?" => out.push("1"),
+                            "*OPC?" => out.push("1"),
+                            "*STB?" => out.push(if err.starts_with('0') { "0" } else { "4" }),
                             "SYST:ERR?" => out.push(std::mem::replace(&mut err, "0,\"No error\"")),
-                            "OUTP OFF" | "*CLS" => {}
+                            "OUTP OFF" => {}
+                            "*CLS" => err = "0,\"No error\"",
                             _ => err = "-113,\"Undefined header\"",
                         }
                     }
@@ -329,6 +337,14 @@ mod tests {
         assert_eq!(s.send("NOPE?").unwrap_err().to_string(), "Undefined header.");
         assert_eq!(s.send("NOPE 1").unwrap_err().to_string(), "Undefined header.");
         assert_eq!(s.send("*IDN?").unwrap(), "PowerAnalyzer,Fake,1,0");
+    }
+
+    /// Several questions in one line, one of them refused: the next setting must not be told off for it.
+    #[test]
+    fn the_error_of_a_question_is_not_that_of_the_next_setting() {
+        let mut s = Scpi::open_port("127.0.0.1", unit(1, "")).unwrap();
+        assert_eq!(s.send("*IDN?;NOPE?").unwrap(), "PowerAnalyzer,Fake,1,0");
+        assert_eq!(s.send("OUTP OFF").unwrap(), "");
     }
 
     #[test]
