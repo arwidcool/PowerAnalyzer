@@ -70,8 +70,8 @@ export function scanLine(line: string): Scan {
     const has = (key: string) => c.keys.includes(key);
     const a = argList(c.args);
     const on = () => a.length === 1 && parseBool(a[0]) !== false;
-    // CAL:POIN without a meter value may set the output to a value the unit picks.
-    if (has('APPL') || has('*RCL') || (has('CAL:POIN') && a.length < 3)) r.unchecked = c.header.toUpperCase();
+    // CAL:POIN without a meter value may set the output to a value the unit picks. Calibrate current goes up to 15 V.
+    if (has('APPL') || has('*RCL') || has('CURR:CAL') || (has('CAL:POIN') && a.length < 3)) r.unchecked = c.header.toUpperCase();
     if (has('VOLT')) set('V', a.length === 1 ? parseNum(a[0], 0, 15.2) : null);
     if (has('CURR')) set('I', a.length === 1 ? parseNum(a[0], 0, 3.3) : null);
     if (has('SOUR:BATT:CURV')) for (const x of a.length ? a : ['']) set('V', parseNum(x, 0, 15.2));
