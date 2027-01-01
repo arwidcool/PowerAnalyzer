@@ -6,6 +6,7 @@
 #include "board/Acq.h"
 #include "board/Cal.h"
 #include "board/CapModel.h"
+#include "board/CurCal.h"
 #include "board/OutputSeq.h"
 #include "board/Ovp.h"
 #include "board/Relay.h"
@@ -224,6 +225,9 @@ PA_COLD const char *mayStart()
 {
     if (s_mode != Mode::None) {
         return s_mode == Mode::Battery ? "battery on" : "sequence on";
+    }
+    if (CurCal::busy()) {
+        return "calibrating";   /* it has the output: the points it measured at the battery's voltage went into the saved table */
     }
     if (Relay::discharging()) {
         return "discharge on";
