@@ -262,6 +262,7 @@ The address turns DHCP off. The mask can be set after it. The connection ends wh
 | Short guard, heat limit | On, 5 W |
 | Remote sense, discharge, battery, sequence | Off |
 | Output relay | Auto |
+| Trigger port | Off, rising edge, no action, nothing sends a pulse. Pulse of 10 µs without delay |
 | Logic port | Every line an input, no bus, not listening |
 | Measuring time of this connection | 10 ms |
 
