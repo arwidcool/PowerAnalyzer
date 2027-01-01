@@ -206,7 +206,7 @@ export async function openProjectFile(f: Blob & { name?: string }, handle: FileS
     for (const r of m.recordings) {
       const blob = f.slice(base + r.off, base + r.off + r.len);
       let c: Capture;
-      if (r.kind === 'raw') { c = await captureFromBlob(r.name, blob); }
+      if (r.kind === 'raw') { c = await captureFromBlob(r.name, blob, undefined, r.shift ?? 0); } // before its samples: their times have it in them
       else {
         const buf = await blob.arrayBuffer(), rows: Rows = emptyRows(r.n); rows.n = r.n;
         let o = 0;
