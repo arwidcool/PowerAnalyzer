@@ -154,7 +154,9 @@ void  print(const char *) {}
 void  printf(const char *f, ...) { if (g_say) { va_list a; va_start(a, f); vprintf(f, a); va_end(a); } }
 char *fixed(char *b, size_t, int32_t, uint8_t) { b[0] = 0; return b; }
 }
+#ifndef CALUNIT_SERVE
 namespace Fmt { int format(char *d, size_t n, const char *f, ...) { va_list a; va_start(a, f); const int r = vsnprintf(d, n, f, a); va_end(a); return r; } }
+#endif
 
 namespace Store {
 static Rec *s_r; static DoneFn s_f; static bool s_sv, s_bad;
