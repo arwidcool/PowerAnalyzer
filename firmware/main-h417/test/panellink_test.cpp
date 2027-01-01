@@ -1,178 +1,155 @@
-// panellink_test.cpp - the update of the front panel over a line that loses one frame: the real board/PanelLink.cpp against a panel that
-// answers as front-panel-v203/src/loader/Loader.cpp does. One frame of every kind is lost or damaged, either way, in turn: the panel ends
-// up with the new firmware each time, and the main board must say so. Build: test/host_tests.bat.
+/*
+ * panellink_test.cpp - a front panel update with the real board/PanelLink.cpp against a small panel, frame by frame. New panel
+ * firmware is on trial: the panel keeps it at the first STATE 1. It must come after 10 s without a restart, not before, and it must come.
+ * Real chip header, memory at the registers' addresses. Build: test/host_tests.bat.
+ */
+#include <initializer_list>
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
-
-#include <vector>
-
+#include "../src/system/Debug.h"   /* before the chip header */
+#include "../src/system/Arduino_h417.h"
+#define __asm
+#define volatile(...)
+#include "shared_mailbox.hpp"
+#undef volatile
 #include "../src/board/PanelLink.cpp"
 
-// ---- the chip
+extern "C" __declspec(dllimport) void *__stdcall VirtualAlloc(void *, size_t, unsigned long, unsigned long);
+
+SharedMailbox g_mailbox;
 static uint32_t g_ms = 1000u;
 uint32_t millis() { return g_ms; }
 uint32_t micros() { return g_ms * 1000u; }
-USART_TypeDef g_usart2;
-DMA_Regs      g_dma2;
-SharedMailbox g_mailbox;
-static DMA_Channel_TypeDef g_rx = {0u, CFG_PANEL_RX_RING}, g_txCh;
-DMA_Channel_TypeDef *Dma2::ch(uint8_t n) { return n == kRxCh ? &g_rx : &g_txCh; }
-static uint8_t *g_ring;
-
-// ---- the rest of the firmware
-namespace Debug {
-static bool show;
-void print(const char *s) { if (show) fputs(s, stdout); }
-void printf(const char *f, ...) { if (show) { va_list a; va_start(a, f); vprintf(f, a); va_end(a); } }
-}  // namespace Debug
-static bool g_fault;
-namespace Fault {
-void raise(uint8_t c, uint16_t, Sev) { g_fault = g_fault || c == FAULT_PANEL_UPD; }
-void clear(uint8_t c) { g_fault = g_fault && c != FAULT_PANEL_UPD; }
-}  // namespace Fault
+void pinAlternate(uint8_t, uint8_t, GPIOMode_TypeDef, GPIOSpeed_TypeDef) {}
+void RCC_HB1PeriphClockCmd(uint32_t, FunctionalState) {}
+void Dma2::setup(uint8_t, uint32_t, volatile void *, bool, bool, uint8_t, uint32_t) {}
+void Debug::printf(const char *, ...) {}
+void Debug::print(const char *) {}
+int  Fmt::format(char *, size_t, const char *, ...) { return 0; }
+void Fault::raise(uint8_t, uint16_t, Sev) {}
+void Fault::clear(uint8_t) {}
 Fault::Sev faultRuntimeSeverity(uint8_t) { return Fault::Warn; }
-namespace Settings { bool done() { return true; } }
-namespace Store {
-bool busy() { return false; }
-bool load(Rec &r, DoneFn done) { r.res = Blank; done(r); return true; }
-bool save(Rec &r, DoneFn done) { r.res = Ok; done(r); return true; }
-}  // namespace Store
 bool Relay::k1Closed() { return false; }
-namespace ScpiBoard { void powerDown() {} }
-namespace PanelUi { void key(uint8_t, uint8_t) {} }
-/* the address of the file goes through a uint32_t: memory below 4 GB */
-extern "C" __declspec(dllimport) void *__stdcall VirtualAlloc(void *, size_t, unsigned long, unsigned long);
-constexpr uint32_t kFile = 3000u;
-static uint8_t    *g_file;
-namespace DisplayLink {
-bool request(uint8_t kind, uint8_t arg, const char *)
-{
-    if (kind == Mbox::kReqFile && arg != 0u) {
-        g_mailbox.disp.file_bytes = kFile;
-        g_mailbox.disp.file_addr  = (uint32_t)(uintptr_t)g_file;
-        g_mailbox.disp.file_state = Mbox::kFileReady;
-    }
-    return true;
-}
-bool idle() { return true; }
-}  // namespace DisplayLink
+void ScpiBoard::powerDown() {}
+bool Settings::done() { return false; }
+bool Store::busy() { return false; }
+bool Store::load(Rec &, DoneFn) { return false; }
+bool Store::save(Rec &, DoneFn) { return false; }
+bool DisplayLink::request(uint8_t, uint8_t, const char *) { return true; }
+bool DisplayLink::idle() { return true; }
+void PanelUi::key(uint8_t, uint8_t) {}
 
-// ---- the panel
-static int      g_lose = -1, g_n, g_how;   // the g_n-th frame of kind g_lose from now on is lost (g_how 0) or damaged (1)
-static std::vector<uint8_t> g_kinds;       // what went over the line
-static bool     g_hit, g_loader, g_valid, g_started, g_new;
-static uint32_t g_next, g_resetAt, g_link;
-static std::vector<uint8_t> g_flash;
-
-static bool line(std::vector<uint8_t> &f)   // false = nothing comes out
+/* ---- the panel */
+static int g_state = -1;   /* the last STATE since it started */
+static uint32_t g_goodAt;            /* STATE 1 came: this firmware is kept */
+static void say(uint8_t type, std::initializer_list<uint8_t> d)
 {
-    g_kinds.push_back(f[2]);
-    if (f[2] != g_lose || g_n-- != 0) return true;
-    g_hit = true;
-    f[f.size() / 2u] ^= 0x10u;
-    return g_how == 1;
-}
-static void answer(uint8_t type, std::vector<uint8_t> p)
-{
-    std::vector<uint8_t> f = {0xA5u, (uint8_t)(p.size() + 1u), type};
-    f.insert(f.end(), p.begin(), p.end());
-    const uint16_t c = crc16(&f[1], (uint32_t)p.size() + 2u);
-    f.push_back((uint8_t)c); f.push_back((uint8_t)(c >> 8));
-    if (!line(f)) return;
-    for (uint8_t b : f) {
-        s_rx[(CFG_PANEL_RX_RING - g_rx.CNTR) % CFG_PANEL_RX_RING] = b;
-        g_rx.CNTR = g_rx.CNTR == 1u ? CFG_PANEL_RX_RING : g_rx.CNTR - 1u;
+    uint8_t f[40] = {kSof, (uint8_t)(d.size() + 1u), type};
+    size_t  n = 3u;
+    for (uint8_t b : d) { f[n++] = b; }
+    const uint16_t c = crc16(f + 1, (uint32_t)n - 1u);
+    f[n++] = (uint8_t)c;
+    f[n++] = (uint8_t)(c >> 8);
+    DMA_Channel_TypeDef *const ch = Dma2::ch(kRxCh);
+    for (size_t i = 0u; i < n; i++) {
+        s_rx[(CFG_PANEL_RX_RING - ch->CNTR) & kRingMsk] = f[i];
+        ch->CNTR = ch->CNTR == 1u ? CFG_PANEL_RX_RING : ch->CNTR - 1u;
     }
 }
-static void said(uint8_t type, uint8_t st) { answer((uint8_t)(type | 0x80u), {st, (uint8_t)g_next, (uint8_t)(g_next >> 8), 0u, 0u, 0u, 0u, 0u, 0u}); }
-static uint32_t le(const uint8_t *p) { return p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
-
-void Dma2::go(uint8_t n, const volatile void *mem, uint16_t count)
+static void hello() { g_state = -1; say(PHello, {2u, 0u, 9u, 0u, 9u}); }
+static void hear()    /* the frame the main board sent just now */
 {
-    if (n != kTxCh) return;
-    g_dma2.INTFR |= 2u;   // gone at once
-    std::vector<uint8_t> f((const uint8_t *)mem, (const uint8_t *)mem + count);
-    if (!line(f) || g_ms < g_resetAt) return;
-    const uint8_t t = f[2], *p = &f[3];
-    const uint16_t c = crc16(&f[1], (uint32_t)f[1] + 1u);
-    if (c != (uint16_t)(f[f.size() - 2u] | f[f.size() - 1u] << 8)) return;
-    if (!g_loader) {   // the firmware: Link.cpp. Any good frame while its link is down: HELLO
-        if (t == THello || g_link == 0u) { g_link = 1u; answer(PHello, {2u, 0u, 3u, 0u, 1u}); }
-        if (t == TPing) answer(PPong, {0u, 0u, 0u, 0u});
-        if (t == TUpdate) { answer(PUpdate, {}); g_loader = true; g_link = 0u; g_resetAt = g_ms + 50u; g_started = false; }
+    if (!s_txBusy || (DMA2->INTFR & Dma2::tcif(kTxCh)) != 0u) {
         return;
     }
-    switch (t) {
-    case LInfo: { std::vector<uint8_t> a(28u, 0u); a[1] = 5u; a[2] = g_valid ? 1u : 0u; answer(LInfo | LAns, a); break; }
-    case LStart: g_started = true; g_valid = g_new = false; g_next = 0u; g_flash.clear(); said(t, StOk); break;
+    DMA2->INTFR = DMA2->INTFR | Dma2::tcif(kTxCh);
+    switch (s_tx[2]) {
+    case TState:
+        g_state = s_tx[3];
+        g_goodAt = g_state == 1 && g_goodAt == 0u ? g_ms : g_goodAt;
+        break;
+    case TPing:   say(PPong, {0u, 0u, 0u, 0u}); break;
+    case TUpdate: say(PUpdate, {0u}); say(LReady, {0u}); break;
+    case LInfo:   say(LInfo | LAns, {0u, 5u, 1u}); break;
+    case LStart:  say(LStart | LAns, {0u}); break;
     case LData: {
-        const uint32_t off = le(p), k = f[1] - 5u;
-        if (off + k == g_next && k != 0u) { said(t, StOk); break; }
-        if (off != g_next) { said(t, StSeq); break; }
-        g_flash.insert(g_flash.end(), p + 4, p + 4 + k);
-        g_next += k;
-        said(t, StOk);
+        const uint32_t next = get32(s_tx + 3) + s_tx[1] - 5u;
+        say(LData | LAns, {0u, (uint8_t)next, (uint8_t)(next >> 8), 0u, 0u});
         break;
     }
-    case LEnd:
-        if (!g_started || g_next != kFile) { said(t, (uint8_t)(g_started ? 2u : 6u)); break; }
-        g_new = g_valid = g_flash.size() == kFile && memcmp(&g_flash[0], g_file, kFile) == 0;
-        g_started = false;
-        said(t, (uint8_t)(g_valid ? 0u : 4u));
-        break;
-    case LBoot:
-        if (!g_valid) { said(t, 6u); break; }
-        said(t, StOk);
-        g_loader = false; g_link = 0u; g_resetAt = g_ms + 50u;
-        break;
+    case LEnd:    say(LEnd | LAns, {0u}); break;
+    case LBoot:   say(LBoot | LAns, {0u}); break;
     default: break;
     }
 }
-
-static void run(uint32_t ms) { while (ms--) { g_ms++; PanelLink::task(); } }
-
-static bool update(const char *&why)   // from a panel whose firmware runs
+static void run(uint32_t ms)
 {
-    g_loader = g_started = g_new = g_fault = false;
-    g_valid = true; g_link = 0u; g_resetAt = 0u;
-    g_lose = -1;
-    run(3000u);
-    g_kinds.clear();
-    return PanelLink::up() && PanelLink::update() && (why = nullptr, true);
+    while (ms--) {
+        g_ms++;
+        DMA2->INTFR = DMA2->INTFR & ~DMA2->INTFCR;
+        DMA2->INTFCR = 0u;
+        PanelLink::task();
+        hear();
+    }
+}
+/* until the new firmware has started and said HELLO */
+static bool update()
+{
+    hello();
+    run(100u);
+    g_goodAt = 0u;
+    if (!PanelLink::update()) { return false; }
+    g_state = -1;
+    for (uint32_t k = 0u; k < 20000u && s_upd != Upd::Hello; k++) { run(1u); }
+    g_goodAt = 0u;
+    run(300u);
+    hello();
+    run(50u);
+    return s_upd == Upd::Trial;
 }
 
 int main()
 {
-    int bad = 0;
-    g_file = (uint8_t *)VirtualAlloc((void *)(uintptr_t)0x20000000u, 65536u, 0x3000ul, 4ul);
-    for (uint32_t i = 0; i < kFile; i++) g_file[i] = (uint8_t)(i * 7u + (i >> 5));
-    g_dma2.INTFR = 2u;
-    PanelLink::begin();
-    const char *why = nullptr;
-    uint8_t     pct;
-    if (!update(why)) { printf("FAIL  no link\n"); return 1; }
-    run(40000u);
-    const bool ok = PanelLink::updateState(why, pct) == FwUpdate::kPanelDone && g_new && !g_fault;
-    printf("%s  nothing lost\n", ok ? "PASS" : "FAIL");
-    bad += !ok;
-    std::vector<uint8_t> kinds = g_kinds;
-    for (g_how = 0; g_how < 2; g_how++) {
-        for (uint32_t k = 0; k < kinds.size(); k++) {
-            const uint8_t t = kinds[k], low = t & 0x7Fu;
-            int nth = 0;
-            for (uint32_t m = 0; m < k; m++) nth += kinds[m] == t;
-            if ((low < 0x40u && low != TUpdate) || nth > 2) continue;
-            if (!update(why)) { printf("FAIL  no link\n"); return 1; }
-            g_hit = false; g_n = nth; g_lose = t;
-            run(60000u);
-            const uint8_t st = PanelLink::updateState(why, pct);
-            const bool    good = g_hit && g_new && st == FwUpdate::kPanelDone && !g_fault;
-            if (!good) printf("FAIL  frame %02x number %d %s: the panel has the %s firmware, the main board says %s\n", (unsigned)t, nth + 1, g_how ? "damaged" : "lost",
-                              g_new ? "new" : "old", st == FwUpdate::kPanelDone ? "done" : st == FwUpdate::kPanelFailed ? "failed" : "something else");
-            bad += !good;
-        }
+    if (!VirtualAlloc((void *)0x40000000ull, 0x60000u, 0x3000u, 4u) || !VirtualAlloc((void *)0x30000000ull, 0x10000u, 0x3000u, 4u)) {
+        puts("no memory at the registers");
+        return 1;
     }
-    printf(bad ? "PANEL LINK TEST FAIL: %d\n" : "PANEL LINK TEST PASS\n", bad);
-    return bad ? 1 : 0;
+    g_mailbox.disp.file_addr  = 0x30000000u;
+    g_mailbox.disp.file_bytes = 2048u;
+    g_mailbox.disp.file_state = Mbox::kFileReady;
+    (void)PanelLink::begin();
+    int  bad   = 0;
+    auto check = [&](bool ok, const char *what) { bad += !ok; printf("%s  %s\n", ok ? "PASS" : "FAIL", what); };
+
+    check(update() && g_state == 4, "updated, on trial: STATE 4");
+    uint32_t t0 = g_ms;
+    run(9000u);
+    check(g_goodAt == 0u, "9 s: nothing yet");
+    run(3000u);
+    check(s_upd == Upd::Off && s_updRes == 1u, "10 s: the trial is over");
+    printf("      STATE 1 after %u ms\n", g_goodAt ? (unsigned)(g_goodAt - t0) : 0u);
+    check(g_goodAt != 0u, "the panel is told, its keys work again");
+    hello();
+    run(50u);
+    check(g_state == 1, "a later restart: STATE 1");
+
+    check(update() && g_state == 4, "updated again, on trial");
+    run(2000u);
+    hello();   /* watchdog: its second start */
+    run(50u);
+    check(g_state == 4 && g_goodAt == 0u, "restarted after 2 s: still on trial, not kept");
+    run(5000u);
+    hello();
+    run(9000u);
+    check(s_upd == Upd::Trial && g_goodAt == 0u, "restarted 5 s later: 10 s from there");
+    say(LReady, {0u});   /* its loader gave up on it */
+    run(50u);
+    check(s_upd == Upd::Off && s_updRes == 2u && g_goodAt == 0u, "its loader is back: update failed, never kept");
+
+    check(update(), "updated, a panel whose loader does not count");
+    for (int k = 0; k < 9; k++) { run(3000u); hello(); run(50u); }
+    check(s_upd == Upd::Off && s_updRes == 2u, "restarts every 3 s: update failed, not on trial for ever");
+    puts(bad ? "PANELLINK FAIL" : "PANELLINK PASS");
+    return bad != 0;
 }

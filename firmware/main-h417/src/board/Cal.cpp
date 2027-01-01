@@ -846,6 +846,36 @@ PA_COLD void onTabSave(Store::Rec &r)
     }
 }
 
+/* The guided calibration sets the output itself: 3 A, 14 V. VOLT? takes the 14 V over, and so would the next OUTP ON */
+bool     s_moved;      /* a point has set the voltage or the limit */
+bool     s_again;      /* given up: once more when the old tables are back */
+uint32_t s_userMv, s_pointMv;   /* set before the first of them; the last one */
+
+PA_COLD bool atPoint()   /* the set voltage is still a point's, not one set since */
+{
+    const uint32_t mv = OutputSeq::mv();
+    return s_pointMv != 0u && Setpoints::goalMv() == 0u && mv + 500u > s_pointMv && mv < s_pointMv + 500u;
+}
+
+/* The user's voltage and limit, by the tables in force now */
+PA_COLD void userBack()
+{
+    if (!s_moved) {
+        return;
+    }
+    const bool on = OutputSeq::state() == OutputSeq::St::On;
+    if (on) {
+        (void)OutputSeq::setUa(OutputSeq::ua());
+    }
+    if (atPoint()) {
+        (void)OutputSeq::setMv(s_userMv);
+    } else if (on && Setpoints::goalMv() != 0u) {
+        (void)OutputSeq::setMv(OutputSeq::mv());
+    }
+    s_pointMv = 0u;
+    s_moved   = s_again;
+}
+
 PA_COLD void onTabReload(Store::Rec &r)
 {
     const Tab &t = kTab[s_tab];
@@ -856,7 +886,10 @@ PA_COLD void onTabReload(Store::Rec &r)
     Debug::printf("  %s %s #%lu\r\n", t.name, *t.on ? "on" : "off", (unsigned long)r.seq);
     if (s_tab != kZa) {
         Store::load(*kTab[++s_tab].rec, onTabReload);
+        return;
     }
+    s_again = false;
+    userBack();
 }
 
 bool s_unsaved;   /* a guided point since the last save or load */
@@ -876,7 +909,7 @@ PA_COLD void onSave(Store::Rec &r)
 PA_COLD void onReload(Store::Rec &r)
 {
     s_unsaved = false;
-    if (r.res == Store::Bad || r.res == Store::Fail) {
+    if (r.res != Store::Ok && r.res != Store::Part) {   /* blank too: nothing was ever saved, and the points given up stayed in use */
         setDefaults();
     }
     derive();
@@ -1019,7 +1052,6 @@ PA_COLD void cmdDmm(uint8_t argc, char **argv)
     }
 }
 
-bool s_moved;   /* a point has set the voltage or the limit itself */
 
 PA_COLD void cmdStep(uint8_t argc, char **argv)
 {
@@ -1048,8 +1080,8 @@ PA_COLD void cmdStep(uint8_t argc, char **argv)
         s_p.ready = false;
         return;
     }
-    s_moved = s_moved || strcmp(w, "iset") == 0 || strcmp(w, "vset") == 0;
     if (strcmp(w, "iset") == 0 && n >= 1u && n <= 5u) {
+        s_moved = true;
         k   = Kind::Iset;
         idx = (uint8_t)(n - 1u);
         Setpoints::isetSetUa(kIsetUa[idx], false);
@@ -1087,6 +1119,11 @@ PA_COLD void cmdStep(uint8_t argc, char **argv)
     s_p.ready = false;
     if (k == Kind::Vset) {
         const uint32_t asked = n == 1u ? 1000000u : 14000000u;   /* 1 V and 14 V through the plain law */
+        if (!atPoint()) {
+            s_userMv = OutputSeq::mv();
+        }
+        s_moved   = true;
+        s_pointMv = asked / 1000u;
         Setpoints::vsetRaw(Setpoints::codeForMv(asked / 1000u, false));
         armPoint((int32_t)asked);
         Debug::printf("  VSET for %lu V asked, now: cal dmm <V>\r\n", (unsigned long)(asked / 1000000u));
@@ -1496,17 +1533,12 @@ PA_COLD const char *guideValue(uint32_t v)
     return v > (uint32_t)INT32_MAX ? "value too high" : takeDmm((int32_t)v);
 }
 
-/* The guided calibration is over: what VOLT? and CURR? say is in force again. The limit stayed at the last point's 3 A */
 PA_COLD static void guideOver()
 {
     s_p.k     = Kind::None;
     s_p.ready = false;
     s_p.got   = 0u;
-    if (s_moved && OutputSeq::state() == OutputSeq::St::On) {
-        (void)OutputSeq::setUa(OutputSeq::ua());
-        (void)OutputSeq::setMv(OutputSeq::mv());
-    }
-    s_moved = false;
+    userBack();
 }
 
 PA_COLD const char *guideSave(uint32_t date)
@@ -1532,6 +1564,7 @@ PA_COLD const char *guideAbort()
     if (s_cap.on || Store::busy() || !Store::load(s_rec, onReload)) {
         return "busy";
     }
+    s_again = true;   /* now, and again by the old tables */
     guideOver();
     return nullptr;
 }

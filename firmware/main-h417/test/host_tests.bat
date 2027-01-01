@@ -25,6 +25,9 @@ rem   slotbus_test  what a DAC write in the slot does when DMA1 is held up at it
 rem   slot_test     a DAC write between two samples: no sample is read before its place is known (board/SlotLogic.h)
 rem   rxring_test   network frames over several receive buffers (net/RxRing.h), commands take turns (net/CmdTurn.h)
 rem   cal_test      S14 calibration arithmetic (board/CalMath.h)
+rem   curcal_test   Calibrate current gives back what was set before it: no limit set stays no limit set
+rem   panellink_test   new front panel firmware is kept after 10 s without a restart, not before
+rem   acqirq_test   a range change between the end of a blank and its interrupt gets its whole blank
 rem   calguide_test the guided calibration on the real board/Cal.cpp: the user's voltage and limit are back at its end
 rem   creep_test    the capacitor's creep model in integers = in double (board/CreepLogic.h)
 rem   overrange_test a fixed range over its end: which amplifier is read (board/OverRange.h)
@@ -50,7 +53,7 @@ rem   port_test     the real board/Logic.cpp and board/DigIo.cpp on the chip hea
 rem   rtc_test      the clock between two answers of the panel, over 49.7 days (board/RtcRun.h)
 rem   httpfile_test a file of the web app that changes while it goes out, the real net/Http.cpp
 rem   cardtail_test the end of the card: files and the sample stream never share a cluster, full cards of 4 to 128 MB
-rem   panellink_test the front panel's update with one frame lost or damaged, each kind in turn (board/PanelLink)
+rem   panelloss_test the front panel's update with one frame lost or damaged, each kind in turn (board/PanelLink)
 rem   clock_test    every HCLK-derived constant and its limit, at 100 and at 200 MHz (PA_HCLK_200)
 rem   webguard_test HTTP request line or command line, on the raw command ports (net/WebGuard)
 rem   web_test      web server: SHA-1/256, base64, HTTP and WebSocket parser, FatW on FAT32 images, the app
@@ -87,7 +90,9 @@ cl %CF% test\protect_test.cpp /Fe:%OUT%\protect_test.exe || exit /b 1
 cl /wd4005 /wd4068 /wd4293 /I test\stub\range /I test\stub /FI gnu.h %CF% /W1 /O2 test\selftest_test.cpp src\system\Fmt.cpp /Fe:%OUT%\selftest_test.exe || exit /b 1
 %OUT%\selftest_test.exe || exit /b 1
 cl %CF% /DCFG_HW_NOISE_FIX=0 test\ramp_test.cpp /Fe:%OUT%\ramp_test.exe || exit /b 1
-cl /wd4005 /wd4068 /wd4293 /I test\stub\range /I test\stub /FI gnu.h %CF% /O2 test\calguide_test.cpp /Fe:%OUT%\calguide_test.exe || exit /b 1
+cl /wd4005 /wd4068 /wd4293 /I test\stub\range /I test\stub /FI gnu.h %CF% /O2 test\calguide_test.cpp src\board\OutputSeq.cpp /Fe:%OUT%\calguide_test.exe || exit /b 1
+cl /wd4005 /wd4068 /wd4293 /I test\stub\range /I test\stub /FI gnu.h %CF% /O2 test\curcal_test.cpp src\board\OutputSeq.cpp /Fe:%OUT%\curcal_test.exe || exit /b 1
+%OUT%\curcal_test.exe || exit /b 1
 %OUT%\calguide_test.exe || exit /b 1
 cl %CF% test\softrange_test.cpp /Fe:%OUT%\softrange_test.exe || exit /b 1
 %OUT%\softrange_test.exe || exit /b 1
@@ -155,13 +160,17 @@ cl %CF% /DPA_HCLK_200=0 test\clock_test.cpp /Fe:%OUT%\clock_test_100.exe || exit
 %OUT%\clock_test_100.exe || exit /b 1
 cl %CF% /O2 test\rtc_test.cpp /Fe:%OUT%\rtc_test.exe || exit /b 1
 %OUT%\rtc_test.exe || exit /b 1
-cl /I test\stub\panellink /I test\stub /FI gnu.h %CF% /O2 test\panellink_test.cpp src\system\Fmt.cpp /Fe:%OUT%\panellink_test.exe || exit /b 1
-%OUT%\panellink_test.exe || exit /b 1
+cl /I test\stub\panelloss /I test\stub /FI gnu.h %CF% /O2 test\panelloss_test.cpp src\system\Fmt.cpp /Fe:%OUT%\panelloss_test.exe || exit /b 1
+%OUT%\panelloss_test.exe || exit /b 1
 cl /I test\stub /FI gnu.h %CF% /O2 test\cardtail_test.cpp src\v3f\FatW.cpp src\v3f\Fat32.cpp /Fe:%OUT%\cardtail_test.exe || exit /b 1
 %OUT%\cardtail_test.exe || exit /b 1
 cl /I test\stub /FI gnu.h %CF% /O2 test\httpfile_test.cpp src\net\HttpParse.cpp src\net\WebStore.cpp src\net\Hash.cpp /Fe:%OUT%\httpfile_test.exe || exit /b 1
 %OUT%\httpfile_test.exe || exit /b 1
 cl %CF% /W0 /O2 /DCH32H417 /I test\stub\chip /I "%USERPROFILE%\.platformio\packages\framework-wch-noneos-sdk\Peripheral\ch32h417\inc" /I test\stub /FI gnu.h test\port_test.cpp src\board\DigIo.cpp src\shared\Gpio_h417.cpp src\system\Fmt.cpp /Fe:%OUT%\port_test.exe || exit /b 1
+cl %CF% /W0 /O2 /DCH32H417 /I test\stub\chip /I "%USERPROFILE%\.platformio\packages\framework-wch-noneos-sdk\Peripheral\ch32h417\inc" /I test\stub /FI gnu.h test\acqirq_test.cpp /Fe:%OUT%\acqirq_test.exe || exit /b 1
+cl %CF% /W0 /O2 /DCH32H417 /I test\stub\chip /I "%USERPROFILE%\.platformio\packages\framework-wch-noneos-sdk\Peripheral\ch32h417\inc" /I test\stub /FI gnu.h test\panellink_test.cpp /Fe:%OUT%\panellink_test.exe || exit /b 1
+%OUT%\panellink_test.exe || exit /b 1
+%OUT%\acqirq_test.exe || exit /b 1
 %OUT%\port_test.exe || exit /b 1
 cl %CF% /O2 test\web_test.cpp src\net\Hash.cpp src\net\WebStore.cpp src\net\WebUpdate.cpp src\net\CardOps.cpp src\net\FwUpdate.cpp src\net\HttpParse.cpp src\v3f\FatW.cpp src\v3f\Fat32.cpp /Fe:%OUT%\web_test.exe || exit /b 1
 cl %CF% /O2 /I pc /I src\display test\updscreen_test.cpp src\display\UpdateScreen.cpp src\display\Home.cpp src\display\Gfx.cpp src\display\FontPack.cpp src\display\Shot.cpp pc\png_write.cpp /Fe:%OUT%\updscreen_test.exe || exit /b 1

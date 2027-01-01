@@ -1,4 +1,4 @@
-/* PC stand-in for system/Arduino_h417.h (test/panellink_test.cpp) */
+/* PC stand-in for system/Arduino_h417.h (test/panelloss_test.cpp) */
 #pragma once
 #include <stddef.h>
 #include <stdint.h>

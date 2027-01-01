@@ -1,4 +1,4 @@
-/* PC stand-in for system/Dma2_h417.h (test/panellink_test.cpp): what is sent goes to the panel of the test */
+/* PC stand-in for system/Dma2_h417.h (test/panelloss_test.cpp): what is sent goes to the panel of the test */
 #pragma once
 #include <stdint.h>
 struct DMA_Channel_TypeDef { uint32_t CFGR, CNTR; };

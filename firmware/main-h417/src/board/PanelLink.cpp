@@ -420,10 +420,15 @@ PA_COLD void gotFrame(uint8_t type, const uint8_t *p, uint8_t n, uint32_t now)
             setLink(Link::Up);
             s_wasUp = true;
             Fault::clear(FAULT_PANEL);
-            if (s_upd == Upd::Hello) {
+            if (s_upd == Upd::Hello || s_upd == Upd::Trial) {   /* started again on trial: from the beginning, STATE 1 would have kept it */
                 Debug::printf("  panel on trial: fw %u.%u, was %u.%u, %lu ms\r\n", (unsigned)p[1], (unsigned)p[2],
                               (unsigned)s_oldMaj, (unsigned)s_oldMin, (unsigned long)(now - s_updT0));
-                s_upd   = Upd::Trial;
+                s_updTry = s_upd == Upd::Hello ? 0u : (uint8_t)(s_updTry + 1u);
+                s_upd    = Upd::Trial;
+                if (s_updTry >= CFG_PANEL_UPD_TRIES) {   /* a loader before 5 does not count the starts */
+                    updFail("TRIAL", StNone, now);
+                    break;
+                }
                 s_updAt = now;
                 s_state = 4u;   /* on trial until our STATE 1 */
             }
@@ -1058,6 +1063,7 @@ void task()   /* hot: every main-loop pass, with schedule() and txIdle() */
         } else if (msSince(s_updAt) >= CFG_FW_TRIAL_MS) {
             Fault::clear(FAULT_PANEL_UPD);
             updEnd(true);
+            swapSoon(false);   /* STATE 1: 'panel update' has nobody else to say it */
         }
     }
     if (!s_setAsked) {   /* after the boot loads of Cal and Settings: the store takes one record at a time */
