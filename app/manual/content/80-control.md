@@ -132,6 +132,7 @@ print(rec.charge, rec.energy)             # C, J
 ```
 
 ### Calls
+{tight}
 | Call | Does |
 |---|---|
 | `connect(address)` | Connects |
@@ -145,7 +146,7 @@ print(rec.charge, rec.energy)             # C, J
 | `pa.measure_voltage()` `pa.measure_current()` `pa.measure_power()` | One of them |
 | `pa.max_voltage` | The voltage ceiling of the unit |
 | `pa.record(seconds, path)` | Every sample. Without a path: in memory |
-| `pa.faults()` `pa.clear_faults()` | Faults |
+| `pa.faults()` `pa.clear_faults()` | The live faults, and clears them |
 | `pa.send(line)` | Any SCPI line |
 | `pa.identify()` | Maker, model, serial, firmware |
 | `pa.close()` | Ends the connection. A `with` block does it by itself |

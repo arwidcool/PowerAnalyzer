@@ -4,7 +4,7 @@
 ### Update the firmware
 %goal Install new firmware for the main board and the front panel.
 %before The output is off. The unit is connected by network, and nothing is recording.
-![update-fw](Update firmware, with example versions: what is on the unit and what the file has.){w=92}
+![update-fw](Update firmware, with example versions: what is on the unit and what the file has.){w=80}
 
 1. Choose {Instrument > Update firmware...}.
   => The dialog shows the version of each board under **On the unit**.
@@ -12,7 +12,7 @@
   => **New** shows the versions in the file. Boards with another version are ticked.
 3. Press **Update**.
   => The bar shows each step: **Sending**, **Checking**, **Copying**, restarting, checking the new firmware, then the front panel.
-4. Wait about half a minute for the line at the end, such as *"Firmware 0.1.35 runs."*
+4. Wait about half a minute for the line at the end, such as *"Firmware 0.2.3 runs."*
   !! Do not switch off the unit | Its display shows the same steps and **Do not switch off**.
 
 %result The unit runs the new firmware. Settings, calibration and recordings stay.
@@ -23,6 +23,7 @@
 | *"Another page drives the unit. Close it."* | Close it |
 
 ### Parts of the dialog
+{tight}
 | Item | Shows or does |
 |---|---|
 | **Main board** | Tick to install it |
@@ -41,7 +42,7 @@ When the unit still has it, **Firmware before** shows its version. Press **Go ba
 {Help > Check for updates} compares the app and the unit with the newest release. On the unit's own page, **Update app** loads the web app onto the card, then **Reload**. See <<dialogs#Updates>>.
 
 ### If the power fails during an update
-The next start finishes the update or goes back to the firmware before. New firmware that does not start is replaced by the old one by itself: on the main board after three tries, about 40 s, on the front panel within some seconds. The app then says *"New firmware did not start. The old one is back."*
+The next start finishes the update or goes back to the firmware before. New firmware that does not start is replaced by the old one by itself: on the main board after three tries, about 40 s, on the front panel within about 30 s. The app then says *"New firmware did not start. The old one is back."*
 
 ### Over USB, when the network is not there
 %goal Put the main board's firmware in through the USB cable. It does not need the card or a running firmware.
@@ -56,6 +57,7 @@ The next start finishes the update or goes back to the firmware before. New firm
 The front panel cannot be updated over USB. Do that over the network afterwards.
 
 ### If it does not start
+{tight}
 | You see | Do this |
 |---|---|
 | No light on POWER | Check the supply, see <<power>> |
@@ -72,5 +74,6 @@ The microSD card inside holds the web app, the fonts, the start clip and the bat
 ### Make a new card
 %goal Put the web app on an empty card.
 1. Format a microSD card as FAT32.
-2. Copy the files of the web app to the top folder. The release zip has all of them: `INDEX.HTM`, `APP.JS`, `APP.CSS`, `ENGINE.WSM`, the fonts, `PA.VER` and the rest.
-3. Put the card in the unit and start it.
+2. Copy all files of the release zip to the top folder: `INDEX.HTM`, `APP.JS`, `APP.CSS`, `ENGINE.WSM`, `PA.VER` and the rest.
+3. Copy `FONTS.BIN` beside them. It holds the fonts of the display and is in the folder `firmware/main-h417/sdcard` of the project on GitHub.
+4. Put the card in the unit and start it.
