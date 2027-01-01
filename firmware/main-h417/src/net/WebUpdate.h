@@ -42,6 +42,7 @@ struct Stats {
     uint32_t begun, files, commits, aborts, resumed, failed;
     uint32_t cleared;   /* uncommitted UPD/ folders deleted at start or when a card came */
     uint8_t  lastErr;   /* WebStore::Res of the last card failure */
+    uint32_t swaps;   /* times the files of the web app were changed in the root, from its start on: a download that began before ends */
 };
 const Stats &stats();
 

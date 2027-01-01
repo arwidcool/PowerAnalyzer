@@ -39,7 +39,7 @@ struct Conn {
     char     name[11];
     uint8_t  phase, why;
     bool     hdrSent, head, cache, cancelled, empty;
-    uint32_t off, size, bufAt, bufEnd, waitMs, outMs;
+    uint32_t off, size, bufAt, bufEnd, waitMs, outMs, swaps;   /* swaps: WebUpdate::stats() as the head went out */
     uint32_t room, roomMax;   /* send ring space last pass and its largest (= nothing in flight) */
     /* a WebSocket */
     WsRx     rx;
@@ -446,6 +446,12 @@ void fileTask(uint8_t i)
             fileBad(i, res);
             return;
         }
+        if (!c.hdrSent) {
+            c.swaps = WebUpdate::stats().swaps;
+        } else if (size != c.size || c.swaps != WebUpdate::stats().swaps) {   /* another file now: its length is promised already */
+            fileEnd(i, true);
+            return;
+        }
         const uint32_t skip = c.off & 511u, left = size > c.off ? size - c.off : 0u;
         const uint32_t have = got > skip ? got - skip : 0u;   /* got is whole blocks: the tail of the last is not file data */
         c.size   = size;
@@ -477,8 +483,12 @@ void fileTask(uint8_t i)
         }
         return;
     }
+    if (!c.head && c.empty && c.off < c.size) {   /* the card gave no more, and the length is promised */
+        fileEnd(i, true);
+        return;
+    }
     WebStore::give(who(i));
-    if (c.head || c.empty || c.off >= c.size) {   /* HEAD, the end, or a card that gave no more (short file) */
+    if (c.head || c.off >= c.size) {
         s_st.files++;
         next(i);
     } else {
