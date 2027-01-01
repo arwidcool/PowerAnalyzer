@@ -370,7 +370,7 @@ function LiveEvents({ onJump }: { onJump?: (t: number) => void }) {
             <span>{clockText(isFinite(wallOf(0, e.t)) ? wallOf(0, e.t) : e.at)}</span><span class={e.warn ? 'w' : ''}>{e.text}</span></div>
         ))}
       </div>
-      <div class="evsum"><span>Samples</span><b>{link.value ? Math.floor(c.valid / 2).toLocaleString('en') : '-'}</b><span>Lost</span><b class={c.lost ? 'err' : ''}>{link.value ? c.lost.toLocaleString('en') : '-'}</b><span>Skipped</span><b class={c.drop ? 'warn' : ''}>{link.value ? c.drop.toLocaleString('en') : '-'}</b><span>Not measured</span><b>{link.value ? c.blank.toLocaleString('en') : '-'}</b></div>
+      <div class="evsum"><span>Samples</span><b>{link.value ? c.valid.toLocaleString('en') : '-'}</b><span>Lost</span><b class={c.lost ? 'err' : ''}>{link.value ? c.lost.toLocaleString('en') : '-'}</b><span>Skipped</span><b class={c.drop ? 'warn' : ''}>{link.value ? c.drop.toLocaleString('en') : '-'}</b><span>Not measured</span><b>{link.value ? c.blank.toLocaleString('en') : '-'}</b></div>
     </div>
   );
 }
