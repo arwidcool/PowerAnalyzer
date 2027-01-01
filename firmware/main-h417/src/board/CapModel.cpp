@@ -467,7 +467,7 @@ void CapModel::task()
         ZeroAll::see(top, e);
         CurCal::see(top, e);
         if (CalGuide::g_see) {
-            CalGuide::see(top, top == 2u ? wide : e);   /* e ends at 2.147 A */
+            CalGuide::see(e, top == 2u ? (int32_t)(wide / 1000) : e / 1000);   /* e ends at 2.147 A */
         }
         s_uzAcc += e;
         if (++s_uzAccN == (1u << CFG_UZ_BLOCK_SHIFT)) {

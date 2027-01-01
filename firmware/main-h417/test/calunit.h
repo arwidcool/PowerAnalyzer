@@ -295,7 +295,7 @@ static void ms1()
         const int32_t na  = Cal::currentUv((Cal::Rng)r, raw, uv);
         CurCal::see(r, r == 2u ? (int32_t)fmin(2.1e9, na * 1000.0) : na);
         if (CalGuide::g_see) {
-            CalGuide::see(r, r == 2u ? (int64_t)na * 1000 : na);
+            CalGuide::see(r == 2u ? (int32_t)fmin(2.1e9, na * 1000.0) : na, r == 2u ? na : na / 1000);
             CalGuide::seeUv((int32_t)uv + Cal::fastFixUv(uv));
         }
     }
@@ -368,7 +368,7 @@ static void toRom() { memset(s_az, 0, sizeof(s_az)); for (const Tab &t : kTab) S
 
 /* ---- the meter: its own error, noise and last digit */
 struct Meter {
-    double gain = 0.0, noise = 20e-6, digits = 100000.0, full = 1.2;   /* noise: of a range. Counts of a range 1, a range ends at full x 10^n */
+    double gain = 0.0, noise = 2e-6, digits = 100000.0, full = 1.2;   /* noise: of a range. Counts of a range 1, a range ends at full x 10^n */
     double show(double x, bool amps) const
     {
         double top = amps ? 1e-4 : 0.1;

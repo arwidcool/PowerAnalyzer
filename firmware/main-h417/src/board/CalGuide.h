@@ -20,9 +20,9 @@ struct Now {
     Part     part;
     Note     note;
     uint8_t  k, n, out;    /* point from 1, points, left out */
-    uint32_t setMv, ask;   /* ask: uA x 1000 for LOW and MID, else uA */
-    int32_t  uv;
-    int64_t  na;
+    uint32_t setMv, ask;
+    int32_t  uv, i;
+    bool     ua;           /* ask and i are uA, not nA */
     uint16_t left, still;  /* s */
 };
 struct Point {
@@ -33,6 +33,7 @@ struct Point {
 };
 
 bool        busy();
+void        touch();         /* the PC is there */
 /* nullptr = done, else why not */
 const char *start(Part p, Set s, uint32_t milliOhm, uint32_t mW);
 const char *next();
@@ -50,7 +51,7 @@ bool        point(uint8_t n, Point &p);
 void        task();
 
 extern bool g_see;
-void        see(uint8_t r, int64_t na);   /* every ms the output stands still in one range */
+void        see(int32_t na, int32_t ua);  /* every ms the output stands still in one range */
 void        seeUv(int32_t uv);            /* ... the fast reading with its table */
 
 }  // namespace CalGuide

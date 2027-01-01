@@ -48,16 +48,15 @@ PA_COLD void state(Out &o)
 {
     CalGuide::Now n;
     CalGuide::now(n);
-    const bool big = n.part >= CalGuide::High;
     word(o, (uint8_t)n.st, kState_);
     word(o, n.st == CalGuide::St::Idle ? (uint8_t)CalGuide::kParts : (uint8_t)n.part, kPart);
     num(o, n.k, 0u);
     num(o, n.n, 0u);
     num(o, n.out, 0u);
     num(o, n.setMv, 3u);
-    num(o, n.ask, big ? 6u : 9u);
+    num(o, n.ask, n.ua ? 6u : 9u);
     num(o, n.uv, 6u);
-    num(o, n.na, 9u);
+    num(o, n.i, n.ua ? 6u : 9u);
     num(o, n.left, 0u);
     num(o, n.still, 0u);
     num(o, Cal::unsaved() ? 1 : 0, 0u);
@@ -153,6 +152,7 @@ PA_COLD int16_t run(Session &s, uint8_t what, bool q, char *p)
 {
     Out         o    = {s, s.outN, {}};
     const char *no   = nullptr;
+    CalGuide::touch();
     const char *a    = item(p), *b = item(p), *c = item(p), *d = item(p);
     uint32_t    n    = 0u;
     const bool  args = what == kStart || what == kValue || what == kPoint || what == kData;

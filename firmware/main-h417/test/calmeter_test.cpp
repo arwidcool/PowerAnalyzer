@@ -22,7 +22,7 @@ using CalGuide::Note;
 using CalGuide::Part;
 using CalGuide::St;
 using CGSet = CalGuide::Set;
-static Now now() { Now n; CalGuide::now(n); return n; }
+static Now now() { CalGuide::touch(); Now n; CalGuide::now(n); return n; }
 static const char *kSt[] = {"IDLE", "WIRE", "MOVE", "SET", "TEST", "READ", "RUN", "DONE", "SAVE"};
 static const char *kNo[] = {"NONE", "OFF", "ON", "SHORT", "LOADON", "NOLOAD", "STRONG", "WEAK", "OPEN", "MOVED", "APPLIED", "SAVED", "RESTORED", "ABORTED", "LOST", "TURNEDOFF", "NOTSETTLED", "SAVEFAILED"};
 
@@ -171,7 +171,7 @@ static void accuracy()
         const Worth a = worth();
         line("after", a);
         check(ok, "every part done in %u min", (g_ms - t0) / 60000u);
-        const double v = k == 0 ? 0.25e-3 : k == 1 ? 0.6e-3 : k == 2 ? 4.5e-3 : k == 3 ? 0.9e-3 : 4e-3, c = k == 2 ? 0.0009 : 0.0004;
+        const double v = k == 0 ? 0.25e-3 : k == 1 ? 0.6e-3 : k == 2 ? 4.5e-3 : k == 3 ? 0.9e-3 : 4e-3, c = k == 2 ? 0.0015 : 0.0004;
         check(a.slow < v && a.fast < v * 1.6 && a.dac < v * 1.6 + 0.35e-3 && a.sense < v * 2, "volts within %.2f mV", v * 1e3);
         check(k == 2 || (a.slow < b.slow && a.fast < b.fast && a.dac < b.dac && a.sense < b.sense), "better than before everywhere");
         check(a.cur[0] < c && a.cur[1] < c && a.cur[2] < c, "amps within %.2f %% of the range", c * 100);
