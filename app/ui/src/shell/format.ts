@@ -79,6 +79,7 @@ export function numIn(t: string, unit: string): number {
   const m = new RegExp(`^\\s*([+-]?(?:\\d+[.,]?\\d*|[.,]\\d+)(?:e[+-]?\\d+)?)\\s*([pnuµmkM]?)(\\d*)\\s*(${base})?\\s*$`).exec(t);
   if (!m) return NaN;
   const [, n, p, tail, b] = m;
+  if (tail && !p) return NaN;                                     // "1 000" is not 1
   if (!p && !b) return num(n);
   if (tail && /[.,e]/i.test(n)) return NaN;                       // "4.7k7" is not a value
   const v = num(tail ? `${n}.${tail}` : n);

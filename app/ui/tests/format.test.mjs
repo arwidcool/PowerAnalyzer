@@ -13,7 +13,7 @@ test('SI prefix and unit convert to the field unit', () => {
   near(numIn('500m', 'V'), 0.5); near(numIn('4k7', 'Ω'), 4700); near(numIn('1m5', 'V'), 0.0015); near(numIn('20 µA', 'µA'), 20);
 });
 test('not a value gives NaN', () => {
-  for (const t of ['', 'abc', '3.3x', '4.7k7', '5 V', '1..2']) assert.ok(Number.isNaN(numIn(t, 'mA')), t);
+  for (const t of ['', 'abc', '3.3x', '4.7k7', '5 V', '1..2', '1 000', '1 2A', '3 3']) assert.ok(Number.isNaN(numIn(t, 'mA')), t);
 });
 
 test('last digit of a current: 5 nA under 1 s, 1 nA from 1 s', async () => {
