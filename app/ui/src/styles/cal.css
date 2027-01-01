@@ -1,0 +1,103 @@
+/* The guided calibration (shell/CalGuide.tsx) and its drawings (shell/CalDraw.tsx). */
+.dlg.calg { width: 980px; height: min(680px, calc(100vh - 32px)); max-height: calc(100vh - 32px); }
+.dlg.calg > .dlg-b { display: grid; grid-template-columns: 184px minmax(0, 1fr); padding: 0; overflow: hidden; }
+.calg .cside { border-right: 1px solid var(--rule); padding: 10px 14px; overflow: auto; }
+.calg .cside .step { grid-template-columns: 22px 1fr; padding: 8px 0; }
+.calg .cside .step.cur { margin: 0 -14px; padding-left: 14px; padding-right: 14px; }
+.calg .cside .step .st { font-size: 11px; }
+.calg .cside .step:not(.cur):not(.done) .t { color: var(--muted); font-weight: 500; }
+.calg .cpage { padding: 18px 22px; overflow: auto; min-width: 0; }
+.calg h3 { margin: 0 0 6px; font-size: 18px; font-weight: 700; }
+.calg .cpage > p, .calg .do > p { margin: 0 0 12px; font-size: 13px; line-height: 1.45; }
+.calg p.mut { color: var(--muted); }
+.calg .two { display: grid; grid-template-columns: 360px minmax(0, 1fr); gap: 24px; align-items: start; }
+.calg ol.todo { margin: 0 0 14px; padding: 0; list-style: none; counter-reset: todo; }
+.calg ol.todo li { display: grid; grid-template-columns: 22px 1fr; gap: 10px; align-items: start; padding: 8px 0; font-size: 14px; font-weight: 600; line-height: 1.4; border-bottom: 1px solid var(--rule); counter-increment: todo; }
+.calg ol.todo li::before { content: counter(todo); width: 20px; height: 20px; border-radius: 50%; background: var(--accent); color: var(--on-accent); display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; }
+.calg .safe { display: flex; gap: 8px; align-items: center; margin: 0 0 12px; font-size: 13px; font-weight: 600; }
+.calg .safe i, .calg .live i { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); flex: none; }
+.calg .live i { background: var(--accent); }
+.calg .warnbox { border-left: 2px solid var(--warn); padding: 2px 0 2px 12px; margin: 0 0 12px; font-size: 13px; line-height: 1.45; }
+.calg .warnbox.bad { border-color: var(--danger); }
+.calg .warnbox .btn2 { margin-top: 8px; }
+.calg .good { color: var(--ok); }
+.calg .bad { color: var(--danger); }
+.calg .pick2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 16px; }
+.calg .pick2 button { text-align: left; padding: 12px 14px; border: 1px solid var(--rule); border-radius: 2px; background: transparent; color: var(--text); font: inherit; }
+.calg .pick2 button:hover { border-color: var(--muted); }
+.calg .pick2 button.on { border-color: var(--accent); box-shadow: inset 0 -2px 0 var(--accent); background: var(--raised); }
+.calg .pick2 b { display: block; font-size: 14px; font-weight: 600; margin-bottom: 3px; }
+.calg .pick2 span { color: var(--muted); font-size: 12px; line-height: 1.4; display: block; }
+.calg .need { border-top: 1px solid var(--rule); }
+.calg .need .n1 { display: grid; grid-template-columns: 72px 1fr 20px; gap: 14px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--rule); cursor: pointer; }
+.calg .need b { display: block; font-size: 14px; font-weight: 600; }
+.calg .need span.d { color: var(--muted); font-size: 12px; }
+.calg .prints { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 8px; }
+.calg .prints div { border: 1px solid var(--rule); border-radius: 2px; padding: 8px 10px; font-size: 12px; color: var(--muted); }
+.calg .prints b { display: block; color: var(--text); font-size: 14px; }
+.calg .lab { margin: 16px 0 8px; }
+.calg .form { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 8px 12px; align-items: center; max-width: 520px; }
+.calg .form > span { color: var(--muted); font-size: 12px; font-weight: 500; }
+.calg .form .input { width: 100%; height: 32px; min-width: 0; }
+.calg .form textarea.input { height: auto; }
+.calg .form .row { display: flex; gap: 8px; min-width: 0; }
+.calg .form .fld { height: 32px; width: 108px; }
+.calg .form .fld input { flex: 1; min-width: 0; height: 30px; }
+.calg .cmd { display: flex; gap: 8px; margin: 6px 0 12px; }
+.calg .cmd .input { flex: 1; min-width: 0; height: 34px; padding: 0 11px; background: transparent; font-weight: 600; }
+.calg .cmd .btn2 { height: 34px; }
+.calg .raw { margin: 10px 0 0; padding: 10px 12px; border: 1px solid var(--rule); border-radius: 2px; font-size: 12px; display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 5px 10px; max-width: 520px; }
+.calg .raw span { color: var(--muted); } .calg .raw b { font-weight: 600; overflow-wrap: anywhere; white-space: pre-wrap; }
+.calg .foldb { border: 0; background: none; color: var(--muted); font: 600 12px/1 Barlow, sans-serif; padding: 10px 0; }
+.calg .foldb:hover { color: var(--text); }
+.calg .bigin { display: flex; align-items: stretch; height: 52px; border: 1px solid var(--rule); border-radius: 2px; background: var(--ground); margin: 4px 0 12px; }
+.calg .bigin:focus-within { border-color: var(--accent); }
+.calg .bigin input { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--text); font: 600 26px/1 Barlow, sans-serif; font-variant-numeric: tabular-nums; padding: 0 14px; outline: none; }
+.calg .bigin select, .calg .bigin u { border: 0; border-left: 1px solid var(--rule); background: transparent; color: var(--muted); font: 600 16px/1 Barlow, sans-serif; padding: 0 12px; text-decoration: none; display: flex; align-items: center; }
+.calg .bigin select option { background: var(--surface); color: var(--text); }
+.calg .reads { display: grid; grid-template-columns: 1fr auto; gap: 7px 12px; font-size: 13px; margin-bottom: 12px; }
+.calg .reads span { color: var(--muted); } .calg .reads b { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.calg .bignum { font-size: 34px; font-weight: 700; margin: 6px 0 10px; font-variant-numeric: tabular-nums; }
+.calg .do .calbar { margin: 0 0 14px; }
+.calg .tw { overflow-x: auto; }
+.calg table.meas { margin-bottom: 12px; }
+.calg .dlg-f .btn2 { min-width: 76px; }
+
+.caldraw { display: block; width: 100%; height: auto; --lr: #D8342B; --lb: #0D0D0D; --le: #8A8A8A; font-family: Barlow, sans-serif; }
+:root[data-ground="light"] .caldraw { --le: #1A1A1A; --lb: #1A1A1A; }
+.caldraw .ln :is(path, rect, circle) { fill: none; stroke: var(--muted); stroke-width: 1.4; stroke-linejoin: miter; }
+.caldraw .ln .body { fill: var(--raised); stroke-width: 1.6; }
+.caldraw .ln .cut { stroke-dasharray: 3 4; stroke: var(--rule); }
+.caldraw .ln .key { fill: var(--surface); }
+.caldraw .ln .lcd { fill: var(--ground); }
+.caldraw .ln .hole { fill: var(--ground); stroke: none; }
+.caldraw .ln .sk { fill: var(--surface); }
+.caldraw .ln .post { stroke-width: 4; fill: var(--ground); } .caldraw .ln .post.r { stroke: var(--lr); } .caldraw .ln .post.b { stroke: var(--le); }
+.caldraw text { fill: var(--muted); font-size: 10.5px; font-weight: 600; text-anchor: middle; }
+.caldraw text.name { fill: var(--text); font-size: 11.5px; }
+.caldraw text.on { fill: var(--text); font-weight: 700; }
+.caldraw text.val { fill: var(--text); font-size: 17px; text-anchor: end; font-variant-numeric: tabular-nums; }
+.caldraw .ln .hand { stroke-width: 4; stroke: var(--text); } .caldraw .ln .hand.hot { stroke: var(--accent); }
+.caldraw .bk.on rect { stroke: var(--text); } .caldraw .bk.on text { fill: var(--text); }
+.caldraw .ld path { fill: none; stroke-linecap: butt; }
+.caldraw .ld .gap { stroke: var(--surface); stroke-width: 9; } .caldraw .ld .halo { stroke: var(--accent); stroke-width: 10; }
+.caldraw .ld.r .core { stroke: var(--lr); stroke-width: 4; } .caldraw .ld.b .core { stroke: var(--lb); stroke-width: 3; }
+.caldraw .ld.b .edge { stroke: var(--le); stroke-width: 5; } .caldraw .ld.r .edge { stroke: none; }
+.caldraw .ghost .core { stroke-dasharray: 6 5; } .caldraw .ghosted .box { opacity: .55; } .caldraw .ghost .gap { stroke: none; }
+.caldraw .plug circle { fill: var(--lr); stroke: none; } .caldraw .plug.b circle { fill: var(--lb); stroke: var(--le); stroke-width: 1.4; } .caldraw .plug .in { fill: var(--ground) !important; stroke: none !important; }
+.caldraw .ln.box.hot .body { stroke: var(--accent); stroke-width: 3; }
+.caldraw .ring { fill: none; stroke: var(--accent); stroke-width: 2.4; }
+.caldraw .arrow path, .caldraw .fuse path, .caldraw .fuse rect { fill: none; stroke: var(--accent); stroke-width: 2.4; }
+.caldraw .fuse rect { fill: var(--surface); stroke-width: 1.8; } .caldraw .fuse path { stroke-width: 1.8; }
+.caldraw .num circle { fill: var(--accent); stroke: var(--surface); stroke-width: 1.5; } .caldraw .num text { fill: var(--on-accent); font-size: 12px; font-weight: 700; }
+
+html.ph .dlg.calg > .dlg-b { display: block; overflow: auto !important; padding: 0; }
+html.ph .calg .cside { display: none; }
+html.ph .calg .cpage { padding: 12px; overflow: visible; }
+html.ph .calg .two { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+html.ph .calg .two > .caldraw { max-width: 360px; margin: 0 auto; order: 2; }
+html.ph .calg .two > .do { order: 1; } html.ph .calg .two > .do.after { order: 3; }
+html.ph .calg .prints { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+html.ph .calg .form { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+html.ph .calg .form .row { flex-wrap: wrap; }
+html.ph .calg .bigin input { font-size: 24px; }

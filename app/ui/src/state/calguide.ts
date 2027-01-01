@@ -37,7 +37,8 @@ export function plan(c: Choice): Job[] {
 /** The load of a range: a resistor, or the electronic load with what it may take. */
 export const loadOf = (c: Choice, s: Step): Res => {
   const r: Range = s === 'LIM' ? 'HIGH' : s as Range;
-  return c.load === 'eload' && (r === 'HIGH' || (r === 'MID' && c.midLoad)) ? { ohm: 0, watt: c.loadWatt } : c.res[r];
+  // The unit tests its limit on a resistor only.
+  return c.load === 'eload' && s !== 'LIM' && (r === 'HIGH' || (r === 'MID' && c.midLoad)) ? { ohm: 0, watt: c.loadWatt } : c.res[r];
 };
 export const startLine = (c: Choice, j: Job) => { const l = needsLoad(j.step) ? loadOf(c, j.step) : null; return `CAL:GUID:STAR ${j.part},${j.set}${l ? `,${l.ohm},${l.watt}` : ''}`; };
 

@@ -48,7 +48,7 @@ test('the order: each check right behind its part', () => {
 test('what the unit is told about the load', () => {
   const j = plan(FIRST_CHOICE), e = { ...FIRST_CHOICE, load: 'eload', midLoad: true, loadWatt: 40 };
   assert.equal(startLine(FIRST_CHOICE, j[0]), 'CAL:GUID:STAR VOLT,FEW'); assert.equal(startLine(FIRST_CHOICE, j[4]), 'CAL:GUID:STAR LOW,FEW,10000,0.25');
-  assert.deepEqual([loadOf(e, 'LOW').ohm, loadOf(e, 'MID').ohm, loadOf(e, 'HIGH').ohm, loadOf(e, 'LIM').watt], [10000, 0, 0, 40]); assert.equal(loadOf({ ...e, midLoad: false }, 'MID').ohm, 100);
+  assert.deepEqual([loadOf(e, 'LOW').ohm, loadOf(e, 'MID').ohm, loadOf(e, 'HIGH').ohm, loadOf(e, 'LIM').ohm], [10000, 0, 0, 10]); assert.equal(loadOf({ ...e, midLoad: false }, 'MID').ohm, 100);
 });
 test('the wires: only what changes is asked for', () => {
   const j = plan(FIRST_CHOICE), at = (i, note) => wiresFor(FIRST_CHOICE, j[i], note), v = at(0, 'OFF'), low = at(4, 'ON'), mid = at(6, 'ON'), high = at(8, 'ON');

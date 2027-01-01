@@ -19,6 +19,7 @@ import './styles/f2.css';
 import './styles/arrange.css';
 import './styles/ux.css';
 import './styles/side.css';
+import './styles/cal.css';
 import './state/theme';
 import { App } from './shell/App';
 import { ErrorBoundary } from './shell/ErrorBoundary';

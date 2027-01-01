@@ -88,6 +88,8 @@ export class DemoGuide {
       const x = this.pts[Number(args) - 1]; if (!x) throw err(-222);
       return [x.st, f(x.v, 4), f(x.a, 7), +x.m.toPrecision(9), +x.mv.toPrecision(9), +x.before.toPrecision(9), +x.after.toPrecision(9)].join(',');
     }
+    // Of the demo only: what a perfect meter on it shows. The demo runs in a worker, where no page can look.
+    if (args.toUpperCase() === 'METER') return `${now.v},${now.a}`;
     const n = Number(args), bytes = this.data.length / 2, blocks = Math.ceil(this.data.length / 512);
     if (!(n >= 0 && n <= blocks)) throw err(-222);
     return n === 0 ? `"PACAL1",1A2B3C4D5E6F7788,${blocks},${bytes},${crc32(this.data)}` : `"${this.data.slice((n - 1) * 512, n * 512)}"`;
@@ -103,22 +105,22 @@ export class DemoGuide {
         const load = p === 'LOW' || p === 'MID' || p === 'HIGH' || p === 'LIM';
         const ohm = Number(a[2] ?? 0), watt = Number(a[3] ?? 0);
         if (load && !(watt > 0)) throw err(-109);
-        if (p === 'LOW' && !ohm) throw conflict('use a resistor');
+        if ((p === 'LOW' || p === 'LIM') && !ohm) throw conflict('use a resistor');
         if (p !== 'LOW') this.own = false;
         Object.assign(this, { part: p, set: s, ohm, watt, n: 0, pts: [], sure: null });
         if (load && p !== 'LIM' || p === 'VOLT') this.makePoints();
-        if (p === 'FINE') { this.s = 'RUN'; this.note = 'NONE'; this.wait(6); this.outp(true); } else this.wire(load && (p !== 'LOW' || this.own) ? 'ON' : 'OFF');
+        this.wire(load && (p !== 'LOW' || this.own) ? 'ON' : 'OFF');
         return;
       }
       case 'CAL:GUID:NEXT': {
         if (this.s !== 'WIRE') throw conflict('not now');
-        const load = this.part !== 'VOLT' && this.part !== 'ZERO' && !(this.part === 'LOW' && !this.own);
+        const load = this.part !== 'VOLT' && this.part !== 'FINE' && this.part !== 'ZERO' && !(this.part === 'LOW' && !this.own);
         const found = load ? ['SHORT', 'NOLOAD', 'STRONG', 'WEAK'].find(this.is) : ['SHORTV', 'LOADON'].find(this.is);
         if (found) return this.wire(found === 'SHORTV' ? 'SHORT' : found);
         this.outp(true); this.note = 'NONE';
         if (this.part === 'VOLT') return this.go(0);
         if (this.part === 'LOW' && !this.own) { this.s = 'RUN'; this.wait(3); return; }
-        if (this.part === 'ZERO' || this.part === 'LIM') { this.s = 'RUN'; this.wait(this.part === 'ZERO' ? 8 : 4); return; }
+        if (this.part === 'ZERO' || this.part === 'FINE' || this.part === 'LIM') { this.s = 'RUN'; this.wait(this.part === 'ZERO' ? 8 : this.part === 'FINE' ? 6 : 4); return; }
         if (this.set === 'CHEC') return this.go(0);
         this.s = 'TEST'; this.test();
         if (this.is('OPEN')) { this.note = 'OPEN'; this.openTill = this.clock() + 4 / this.speed; }
