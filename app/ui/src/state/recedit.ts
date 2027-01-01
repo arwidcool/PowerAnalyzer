@@ -131,7 +131,9 @@ async function rowsCrop(cap: Capture, name: string, t0: number, t1: number, from
   const tot = new Float64Array(16);
   tot.set([s.a[0], s.a[1], s.a[2], NaN, s.v[0], s.q, s.e, s.gaps, s.p[0], s.n, s.p[1], s.p[2], s.v[1], s.v[2]]);
   const cnt = new Float64Array(10); cnt[4] = s.lost; cnt[7] = 2 * s.n; cnt[8] = s.skipped; cnt[9] = s.unmeasured;
-  return rowsCapture(name, { ...(cap.header as CapHeader), from, ...start(base) }, cap.rate, r, tot, cnt, 0);
+  const out = await rowsCapture(name, { ...(cap.header as CapHeader), from, ...start(base) }, cap.rate, r, tot, cnt, 0);
+  out.corrected = !cap.uncorrected;
+  return out;
 }
 
 /** Why a rate cannot be made from this tab, or null. */
@@ -170,6 +172,7 @@ export async function downsampleTab(id: number, rate: number): Promise<void> {
     } else {
       const r = downRows(cap, 0, cap.n, rate);
       out = await rowsCapture(name, { ...(cap.header as CapHeader), from, firstAt: isoAt(tabWall(tab, cap.t0)), marks: relMarks(id, cap.t0), own: cutOwn(cap.own, cap.t0, cap.t1), relays: cutRelays(cap.relays, cap.t0, cap.t1) }, rate, r, cap.totals, cap.counters, cap.shift);
+      out.corrected = !cap.uncorrected;
     }
     out.note = cap.note;
     labelNext(`Downsample ${cap.name}`);
@@ -203,12 +206,16 @@ export function restoreNote(c: Capture) {
 }
 export function setNote(id: number, text: string) {
   const t = tabOf(id); if (!t || t.cap.note === text) return;
-  const old = t.cap.note; t.cap.note = text;
-  try {
-    const m = JSON.parse(localStorage.getItem(NOTES) || '{}') as Record<string, string>;
-    delete m[oldKey(t.cap)];
-    if (text) m[recKey(t.cap.header)] = text; else delete m[recKey(t.cap.header)];
-    localStorage.setItem(NOTES, JSON.stringify(m));
-  } catch { /* session only */ }
-  push({ label: `Note on "${t.cap.name}"`, merge: 'note' + id, undo: () => { t.cap.note = old; }, redo: () => { t.cap.note = text; } });
+  const old = t.cap.note;
+  const set = (x: string) => {
+    const c = tabOf(id)?.cap ?? t.cap; c.note = x; // read again since, as for Load only: the one that is open
+    try {
+      const m = JSON.parse(localStorage.getItem(NOTES) || '{}') as Record<string, string>;
+      delete m[oldKey(c)];
+      if (x) m[recKey(c.header)] = x; else delete m[recKey(c.header)];
+      localStorage.setItem(NOTES, JSON.stringify(m));
+    } catch { /* session only */ }
+  };
+  set(text);
+  push({ label: `Note on "${t.cap.name}"`, merge: 'note' + id, undo: () => set(old), redo: () => set(text) });
 }

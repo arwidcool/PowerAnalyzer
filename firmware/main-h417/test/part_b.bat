@@ -43,6 +43,7 @@ rem   uartread_test bytes of the logic port's UART asked for several times in on
 rem   webtwo_test   two pages and one update: a refused request is told so (net/Http, net/WebUpdate)
 rem   sensepulse_test remote sense and a pulsed load: the output never goes far over what the wires need (board/Sense)
 rem   rst_trig_test *RST: a pulse on the trigger port and a running current calibration do nothing after it (board/ScpiBoard)
+rem   scpicut_test  an answer longer than one line holds leaves an error behind, the real net/Scpi.cpp
 rem   guidekeep_test the set voltage kept for the next start while a guided calibration has the output (v5f/PanelUi)
 rem   isetkeep_test the learned correction of the current limit belongs to its limit (board/Setpoints, CcTrim.h)
 rem   outseq_race_test a new set voltage while the output starts with "charge first": what the device gets as the relay closes (board/OutputSeq)
@@ -110,6 +111,8 @@ cl /I test\stub\window /I test\stub %CF% /FI gnu.h /O2 test\outseq_race_test.cpp
 rem only what this way through ScpiBoard calls is there
 cl /I test\stub\scpiboard /I test\stub %CF% /FI gnu.h /Od test\rst_trig_test.cpp /Fe:%OUT%\rst_trig_test.exe /link /FORCE:UNRESOLVED >%OUT%\force.txt || exit /b 1
 %OUT%\rst_trig_test.exe || exit /b 1
+cl /I test\stub\scpiboard /I test\stub %CF% /FI gnu.h /Od test\scpicut_test.cpp src\system\Fmt.cpp /Fe:%OUT%\scpicut_test.exe /link /FORCE:UNRESOLVED >%OUT%\force.txt || exit /b 1
+%OUT%\scpicut_test.exe || exit /b 1
 cl /I test\stub\scpiboard /I test\stub %CF% /FI gnu.h /Od test\guidekeep_test.cpp /Fe:%OUT%\guidekeep_test.exe /link /FORCE:UNRESOLVED >%OUT%\force.txt || exit /b 1
 %OUT%\guidekeep_test.exe || exit /b 1
 cl %CF% /W0 /Od /DCH32H417 /I test\stub\chip /I "%USERPROFILE%\.platformio\packages\framework-wch-noneos-sdk\Peripheral\ch32h417\inc" /I test\stub /FI gnu.h test\isetkeep_test.cpp /Fe:%OUT%\isetkeep_test.exe /link /FORCE:UNRESOLVED >%OUT%\force.txt || exit /b 1

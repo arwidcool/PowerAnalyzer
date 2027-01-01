@@ -5,6 +5,10 @@ import { when } from '@/state/clocktext';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { checks, checked, addCheck, editCheck, removeCheck, outcomes, measured, failTime, namesOf, refreshAnalysis, wanted } from '@/state/analysis';
 import { KINDS, kindOf, checkName, summary, type Check, type CheckKind } from '@/state/checkmath';
+import { loadCap, loadOnly } from '@/state/alone';
+import { tabs } from '@/state/capture';
+import { readingsText } from '@/state/recreport';
+import { uncorrected } from '@/state/stream';
 import { activeProfile } from '@/state/limits';
 import { projName } from '@/state/project';
 import { tabName, mainSel, originOf, toolSel } from '@/state/sel';
@@ -45,14 +49,15 @@ const canGo = () => { const a = checked.value; return !!a && outcomes(a).some(({
 export function reportHtml(): string {
   const a = checked.value, list = outcomes(a), s = summary(list.map(x => x.o.result));
   const esc = (x: string) => x.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-  const lost = measured(a).lost;
+  const lost = measured(a).lost, cap = a?.tab ? tabs.peek().find(t => t.id === a.tab)?.cap : null;
+  const says = a && readingsText(a.tab ? !!cap?.uncorrected : uncorrected.peek(), loadOnly.peek() && (!a.tab || cap?.source) ? loadCap.peek() : null);
   const row = list.map(({ c, o }) => `<tr><td>${esc(checkName(c))}</td><td>${esc(limitText(c))}</td><td>${esc(valueText(c.kind, o.value))}</td><td class="${o.result}">${WORD[o.result]}</td><td>${esc(o.why)}</td></tr>`).join('');
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Check report</title><style>
 body{font:14px/1.5 system-ui,sans-serif;margin:32px;color:#111}h1{font-size:20px;margin:0 0 4px}p{margin:0 0 16px;color:#555}
 table{border-collapse:collapse;min-width:520px}td,th{border-bottom:1px solid #ccc;padding:6px 14px 6px 0;text-align:left}
 .pass{color:#137333;font-weight:700}.fail{color:#c5221f;font-weight:700}.unknown{color:#a05a00;font-weight:700}
 </style></head><body><h1 class="${s.result}">${esc(s.text)}</h1>
-<p>${esc([device(), spanText(), when(Date.now())].filter(Boolean).join(' · '))}${lost ? `<br>${nSamples(lost)} lost.` : ''}</p>
+<p>${esc([device(), spanText(), when(Date.now())].filter(Boolean).join(' · '))}${says ? `<br>${says}.` : ''}${lost ? `<br>${nSamples(lost)} lost.` : ''}</p>
 <table><tr><th>Check</th><th>Limit</th><th>Measured</th><th>Result</th><th></th></tr>${row}</table></body></html>\n`;
 }
 async function exportReport() {
