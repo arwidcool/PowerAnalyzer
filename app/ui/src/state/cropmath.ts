@@ -5,7 +5,7 @@
 // with. It starts on a whole point, so the two channels keep their places in it. Codes and flags are copied byte for byte. Time follows the engine's Pairer: sample k of a frame is point floor((agg + k) / 2), lost
 // samples keep their slots, and so do the pauses of the unit's ADC (pa-dsp pair.rs, the same rule).
 // Downsample of rows: block min and max stay min and max, means are weighted by each row's valid samples.
-import { covered, type Rows } from './pyramid.ts';
+import { covered, LOST_MAX, type Rows } from './pyramid.ts';
 import { captureKind, LOST, SKIPPED, withKind, worse } from './gapkind.ts';
 
 const MAGIC = 0x3153_4150, HDR = 64, F_PREV_BAD = 0x20;
@@ -180,7 +180,7 @@ export function downRows(s: Rows, i0: number, i1: number, rate: number): Rows {
       out.t[k] = s.t[i]; out.a[k] = s.a[i]; out.amin[k] = s.amin[i]; out.amax[k] = s.amax[i]; out.v[k] = s.v[i]; out.vmin[k] = s.vmin[i]; out.vmax[k] = s.vmax[i];
       out.p[k] = s.p[i]; out.pmin[k] = s.pmin[i]; out.pmax[k] = s.pmax[i]; out.cnt[k] = 0; out.gapN[k] = 0; out.gaps[k] = 0; out.range[k] = s.range[i];
     }
-    out.lostN[k] += s.lostN[i]; out.skipN[k] += s.skipN[i]; out.unmeasN[k] += s.unmeasN[i]; out.fillA[k] += s.fillA[i]; out.fillP[k] += s.fillP[i];
+    out.lostN[k] = Math.min(out.lostN[k] + s.lostN[i], LOST_MAX); out.skipN[k] += s.skipN[i]; out.unmeasN[k] += s.unmeasN[i]; out.fillA[k] += s.fillA[i]; out.fillP[k] += s.fillP[i];
     out.gapN[k] += Math.trunc(s.gapN[i]); if (s.gaps[i] === 1) { out.gaps[k] = 1; kind = worse(kind, captureKind(s, i)); }
     else if (s.gaps[i] === 3) { // only the current has no value
       if (!out.gaps[k]) out.gaps[k] = 3;
