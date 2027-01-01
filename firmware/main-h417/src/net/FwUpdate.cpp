@@ -589,6 +589,9 @@ PA_COLD bool stateValid()
     return s_p.dual && h.magic == FwState::kMagic && h.crc == crcWords(&h, sizeof(h) - 4u) && !FwState::readLog(stateAt()).has(FwState::kDrop);
 }
 
+/* In, and not confirmed: the loader still puts the one before back */
+PA_COLD bool onTrial(uint32_t bits) { return (bits & (1u << FwState::kDone | 1u << FwState::kGood | 1u << FwState::kBackDone)) == 1u << FwState::kDone; }
+
 /* The firmware before this one is in the staging area, whole as far as its table says. */
 PA_COLD const char *before()
 {
@@ -654,7 +657,7 @@ PA_COLD bool jobStart()   /* once the card is there or is not */
     }
     if (stateValid()) {
         s_k = FwState::readLog(stateAt()).bits;
-        if ((s_k & (1u << FwState::kGood | 1u << FwState::kBackDone)) == 0u && (s_k & 1u << FwState::kDone) != 0u) {
+        if (onTrial(s_k)) {
             s_stage = Stage::Trial;
             s_pct   = 0u;
             s_t0    = s_p.ms();
@@ -808,6 +811,9 @@ PA_COLD const char *start(uint8_t what)
 {
     if (busy()) {
         return "Update running.";
+    }
+    if (stateValid() && onTrial(FwState::readLog(stateAt()).bits)) {   /* staging now would take this one for the one before: no way back */
+        return "New firmware not confirmed. Restart the unit.";
     }
     if (!s_ready || s_stage != Stage::Ready) {
         return "No checked file.";
