@@ -40,6 +40,7 @@ table.cmds { font-size:8.3pt; line-height:11.2pt; table-layout:fixed; } table.cm
 table.cmds .full { display:block; font:6.6pt/8.6pt 'JetBrains Mono', monospace; color:var(--muted); } table.cmds .opt { font-style:normal; opacity:.6; } table.cmds .ans { display:block; color:var(--muted); font-size:7.8pt; line-height:10pt; }
 table.allc { font-size:8.3pt; line-height:11pt; } table.allc td { padding-top:.7mm; padding-bottom:.7mm; } table.allc th:nth-child(1) { width:44mm; } table.allc th:nth-child(2), table.allc th:nth-child(3) { width:14mm; }
 pre.code { font-size:7.9pt; }
+.toc a.t2 { line-height:10.4pt; padding:.25mm 0; } .toc .tpart { margin:2.5mm 0 .4mm; padding-bottom:.7mm; }
 ` },
   standalone: { ...hw, ...solo, pre: only('solo'), name: 'Standalone hardware manual', title: 'PowerAnalyzer Standalone Hardware Manual', file: 'PowerAnalyzer-Standalone-Hardware-Manual.pdf', head: HEAD.replace('User', 'Standalone hardware'), cover: ['hw-cover-solo', 'Render of the standalone'] },
 };

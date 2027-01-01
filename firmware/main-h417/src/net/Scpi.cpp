@@ -1875,6 +1875,9 @@ PA_HOT void step(Session &s)
     }
     s.next = nullptr;
     s.inN  = 0u;
+    if (s.outN >= CFG_SCPI_OUT - 2u) {   /* full: put() has cut it, and a cut answer looks like a whole one */
+        Scpi::error(s, -221, "ask for this list alone");
+    }
     if (s.outN) {
         s.out[s.outN++] = '\n';
         s.ready         = true;

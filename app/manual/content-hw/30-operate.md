@@ -63,34 +63,29 @@ You also hear one or two clicks when the output switches. They come from the rel
 ### The power light
 | Light | Means |
 |---|---|
-| Lit | The unit has power |
+| Lit | The unit has power. The app shows if the output is on |
 | Dark | No power. Check the charger and its cable |
 
-The light says nothing about the output. The app shows the state of the output, the supply and every fault.
+
 
 ### Set voltage and limit
 1. Open the app, see <<host>>.
 2. Press **Limit** over the current, type a value and press **Set**.
 3. Press **Set** over the voltage, type a value and press **Set**.
 4. Press **Output on**.
-  => The button turns orange and says **Output off**. The box under it says **CV**.
+  => The button turns orange and says **Output off**. The box under it says **CV**. One or two clicks from the relays are normal.
 
 ### Where to find what
 | To | In the app |
 |---|---|
 | Switch the output | **Output on**, **Output off**, or [[Ctrl+O]] |
 | See the supply | **Hardware**, **Input** |
-| See a fault | The red bar over the plot, and **Faults** |
-| Clear a fault | **Clear fault** in the red bar |
+| See and clear a fault | The red bar over the plot, **Clear fault** |
 | Set trips and ceilings | {Instrument > Settings...}, page **Protection** |
 | Zero the current | **Zero current** |
 | Restart the unit | {Instrument > Settings...}, page **System**, **Restart unit** |
 
-### Without the app
-SCPI on port 5025 and the Python package do the same from a program. When no page opens in the browser, both still work.
 
-### Relays you can hear
-One or two clicks when the output switches come from the relays and are normal.
 %end
 
 @@ area | Operating limits | Limits | reference
@@ -109,7 +104,7 @@ One or two clicks when the output switches come from the relays and are normal.
 | Lowest real voltage | About 70 mV | Set to 0 V, output on |
 
 ### Heat at low voltage
-Below about 4.5 V the heat in the output stage is held at 5 W. This is heat inside the unit, not output power. It lowers the current only at very low voltages: about 1.8 A at 2 V, 1.3 A at 1 V.
+Below about 4.5 V the heat in the output stage is held at 5 W. This is heat inside the unit, not output power. It lowers the current only at very low voltages.
 
 | Output voltage | Current you can draw |
 |---|---|
@@ -118,7 +113,7 @@ Below about 4.5 V the heat in the output stage is held at 5 W. This is heat insi
 | 2.13 V | 1.88 A |
 | 3.55 V and up | 3.00 A |
 
-The supply in front of the output stage follows the output, but does not go under 4.8 V. At a low output voltage the difference stays in the output stage as heat. When the heat would pass 5 W, the unit lowers the current limit. A lower heat can be set with **LDO power limit**, 1 to 5 W.
+The supply in front of the output stage follows the output, but does not go under 4.8 V. The difference stays in the output stage as heat. Set a lower limit for the heat with **LDO power limit**, 1 to 5 W.
 
 ### What the supply allows
 | Supply | Allows |

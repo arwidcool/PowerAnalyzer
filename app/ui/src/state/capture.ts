@@ -60,8 +60,10 @@ export class Capture {
   bytes = 0; rate: number;
   /** Note of Recording info, saved in the header of recordings made from this one and in projects. */
   note = '';
+  /** Of rows made from another recording: no engine has read them. Null: the engine or the header tells. */
+  corrected: boolean | null = null;
   /** True until the unit's calibration record is loaded (Recording info). */
-  get uncorrected() { return this.means && !this.out ? this.means.corrected === false : this.proc.uncorrected(); }
+  get uncorrected() { return this.corrected !== null ? !this.corrected : this.means && !this.out ? this.means.corrected === false : this.proc.uncorrected(); }
   /** The file it was opened from: File > Export writes it again unchanged as raw .pacap. */
   source: Blob | null = null;
   /** The same for a recording of means: it has no raw samples, so nothing reads it as a source of them. */
@@ -118,6 +120,11 @@ export class Capture {
     const need = AGG * (k - Math.round(this.shift * SPS) - 20_000), p = this.places;
     let lo = 0, hi = p.length; while (lo < hi) { const m = (lo + hi) >> 1; if (p[m].agg <= need) lo = m + 1; else hi = m; }
     return p[lo - 1];
+  }
+  /** Bytes behind the header that hold everything up to sample `k` and what the converter reads ahead: to the first place after it. */
+  bytesTo(k: number): number {
+    const need = AGG * (k - Math.round(this.shift * SPS) + 80_000);
+    return this.places.find(p => p.agg >= need)?.byte ?? Infinity;
   }
   /** Shortest step of time the plot can show: a sample where the raw file is there. */
   get finest() { return 1 / (this.source ? SPS : this.rate); }
@@ -212,6 +219,9 @@ export class Capture {
   rangeBefore(t0: number): [number, number] { const i = this.find(t0) - 1, row = 1 / this.rate; return [i >= 0 && t0 - this.t[i] <= 2 * row ? this.range[i] : -1, row]; }
 
   rangeChanges(t0: number, t1: number): number { return this.pyr.rangeChanges(this, t0, t1); }
+
+  /** Samples without a value in the whole recording, at 400,000 a second as every figure of it. `counters` counts the converter's readings, current and voltage: 2 to 2.5 as many. */
+  get missing() { const s = this.cols(this.t0, this.t1, 1).stats; return { lost: s.lost, skipped: s.skipped, unmeasured: s.unmeasured }; }
 
   /** Bytes held by the rows and by the pyramid (arrays as allocated). */
   memory() {
@@ -329,7 +339,7 @@ export async function openParts(files: File[], at?: (share: number) => void): Pr
   if (h.rows) {
     h.rows = heads[heads.length - 1].h.rows;
     const c = await captureFromRows(name, h, body, at);
-    c.rowFile = new Blob([ROWS_MAGIC + JSON.stringify(h) + '\n', ...body]);
+    c.rowFile = new Blob([ROWS_MAGIC + JSON.stringify(h) + '\n', ...body]); c.note = h.note ?? '';
     addTab(c);
     return;
   }
@@ -355,7 +365,7 @@ export async function openParts(files: File[], at?: (share: number) => void): Pr
 /** Open a .pacap file: read in chunks, every byte through the engine. */
 export async function openFile(f: File, at?: (share: number) => void): Promise<void> {
   const head = await readHead(f);
-  if (head.h.rows) { const c = await captureFromRows(f.name.replace(/\.pacap$/i, ''), head.h, [f.slice(head.len)], at); c.rowFile = f; addTab(c); return; }
+  if (head.h.rows) { const c = await captureFromRows(f.name.replace(/\.pacap$/i, ''), head.h, [f.slice(head.len)], at); c.rowFile = f; c.note = head.h.note ?? ''; addTab(c); return; }
   const cap = await newCapture(f.name.replace(/\.pacap$/i, ''), f.size);
   const r = f.stream().getReader();
   // Chunks already read come back without a task in between: hand the thread back every 8 ms, so the page and the

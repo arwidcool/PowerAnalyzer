@@ -12,8 +12,8 @@
   => **New** shows the versions in the file. Boards with another version are ticked.
 3. Press **Update**.
   => The bar shows each step: **Sending**, **Checking**, **Copying**, restarting, checking the new firmware, then the front panel.
-4. Wait about half a minute for the line at the end, such as *"Firmware 0.2.3 runs."*
-  !! Do not switch off the unit | Its display shows the same steps and **Do not switch off**.
+4. Wait about half a minute. Do not switch the unit off.
+  => A line at the end, such as *"Firmware 0.2.3 runs."*
 
 %result The unit runs the new firmware. Settings, calibration and recordings stay.
 %ifnot

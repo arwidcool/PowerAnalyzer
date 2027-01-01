@@ -9,7 +9,7 @@
 | Thing | What it must be |
 |---|---|
 | **The unit** | With its microSD card inside |
-| **Power** | A USB-C charger with 20 V at 3 A or more. 24 V goes to a terminal inside, see <<power#The DC input>> |
+| **Power** | A USB-C charger with 20 V at 3 A or more. The full instrument also takes a mains cable, see <<power>> |
 | **Network** | A cable to your router or switch, or a USB cable to the computer |
 | **Computer or phone** | With a current browser |
 | **Wires** | Two for the device you power, with plugs for 4 mm posts |
@@ -94,7 +94,7 @@ With a USB cable and no network, the unit shows up as a network adapter. Open `h
 
 ### Switch on
 1. Connect the device: plus to plus, minus to minus.
-2. Press **Output on**, or [[Ctrl+O]] to switch off again at any time.
+2. Press **Output on**. [[Ctrl+O]] switches off at any time.
   => The box under the button says **CV**: the unit holds the voltage.
   !! CC | The device takes the whole limit. Check the wiring, then raise the limit if the device needs it.
 3. Watch the current for a few seconds. A device that starts draws a peak first and settles after it.
@@ -140,7 +140,7 @@ Next, <<t-sleep::measure sleep current>>.
 ### Prepare
 1. Start from a running measurement, as at the end of <<t-first>>.
 2. Turn the output off. Take the device off the posts if you can.
-3. Press **Zero current**, or [[Z]].
+3. Press **Zero** beside the big figures, or [[Z]].
   => *"All ranges zeroed."* The status bar shows the zero is set.
   !! The button is grey | There is a fault, or a zero is running. Hover over it. It says why.
 4. Connect the device and turn the output on.
@@ -374,7 +374,7 @@ The app keeps the last minutes of the live signal in memory, so you can pause an
 - Drag the edge of a pane to resize it. Double-click puts it back.
 - The arrow on a pane sends it to the edge. Press its name and it slides out over the plot.
 - The square with an arrow gives a pane its own window, for a second screen.
-- **Layouts** at the top right has ready arrangements for the bench, sleep current, battery and logic.
+- The list beside **Layout** at the top right has ready arrangements for the bench, sleep current, battery and logic.
 
 All of it is in <<layout>>.
 

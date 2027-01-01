@@ -4,6 +4,7 @@
 !tip The package reads it. | `pa.record` and `rec.blocks()` of the Python package do all of this part. Read on when you write a reader in another language.
 
 ### A frame
+{tight}
 | Part | Size | Holds |
 |---|---|---|
 | Header | Bytes 6 and 7 of the header say how long it is | The table below |
@@ -14,6 +15,7 @@
 A full frame has 2048 samples. While sampling is off, a header comes alone every 100 ms with a count of 0. Take the places of the codes and the flags from the header, because it can grow.
 
 ### Header
+{tight}
 | Byte | Type | Name | Means |
 |---|---|---|---|
 | 0 | 4 bytes | `magic` | `PAS1` |
@@ -40,6 +42,7 @@ A full frame has 2048 samples. While sampling is off, a header comes alone every
 | 90 | u16 | `relays` | The output relay, see below. 0: not told |
 
 ### Flags of a frame
+{tight}
 | Value | Means |
 |---|---|
 | 1, 2 | Range at the start: 0 Low, 1 Mid, 2 High |
@@ -52,6 +55,7 @@ A full frame has 2048 samples. While sampling is off, a header comes alone every
 | High byte | Lines that the logic bytes hold. 0: no logic bytes |
 
 ### Output relay
+{tight}
 | Bits of `relays` | Means |
 |---|---|
 | 13 | The unit tells the state of the relay |
@@ -62,6 +66,7 @@ A full frame has 2048 samples. While sampling is off, a header comes alone every
 While the relay is open nothing is at the posts. Take 0 V and 0 A.
 
 ### Flag of a sample
+{tight}
 | Bits | Means |
 |---|---|
 | 0 to 2 | 0 current in Low, 1 in Mid, 2 in High, 3 voltage |
@@ -69,12 +74,13 @@ While the relay is open nothing is at the posts. Take 0 V and 0 A.
 | 3, 6, 7 | A pause before this sample. Bit 3 is 1 µs, bit 6 is 2 µs, bit 7 is 4 µs |
 
 ### Keep up
-The unit holds about 20 ms. A program that reads too slowly loses samples, and `lostGap` counts them. Read in a thread of its own, write to a file, and work the values out later. Give the socket a large receive buffer before you connect, 8 MB for example.
+The unit holds about 20 ms. A program that reads too slowly loses samples, and `lostGap` counts them. Read in a thread of its own and write to a file. Give the socket a receive buffer of 8 MB before you connect.
 
 @@ convert | From codes to amperes | Conversion | reference
-> The codes are raw. The header carries the calibration of the unit, so a saved stream corrects itself.
+> The codes are raw. The header carries the calibration of the unit.
 
 ### Nominal values
+{tight}
 | Value | Formula |
 |---|---|
 | Voltage, V | `code * 2.5 / 65536 / 0.153976` |
@@ -85,6 +91,7 @@ The unit holds about 20 ms. A program that reads too slowly loses samples, and `
 ### Correction
 `g24` holds another value in each frame. Collect them all, which takes 16 frames.
 
+{tight}
 | `seq` | `g24` is | Unit |
 |---|---|---|
 | Odd | To add to the voltage | µV |
@@ -106,7 +113,6 @@ if flag 8 is set:
     I -= 1.056 * C * (change of the voltage per second)
 ```
 
-`ends` holds six numbers: the lowest and the highest voltage of the frame in µV, then what Mid adds at each in nA, then what High adds at each in nA. Between them it is a straight line. Is `corrNa` -2147483648, the current has no value.
+`ends` holds six numbers: the lowest and the highest voltage of the frame in µV, then what Mid adds at each in nA, then what High adds at each in nA. Between them it is a straight line. With `corrNa` at -2147483648 the current has no value.
 
-### Mean of two
-The app and the figures of this manual take the mean of two current samples as one value: 800,000 samples become 400,000 values a second.
+The app takes the mean of two current samples as one value: 400,000 values a second.

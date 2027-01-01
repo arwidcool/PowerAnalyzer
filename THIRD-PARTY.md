@@ -10,4 +10,4 @@ The [MIT License](LICENSE) covers the hardware, firmware, app and documents of P
 | JetBrains Mono | the same folders | SIL Open Font License 1.1, text beside the fonts |
 | EasyEDA and EasyEDA Spark logos | `docs/readme/brand` | Property of EasyEDA |
 
-Libraries that a build downloads, such as the WCH chip library and the Rust and npm packages, come under their own licences. The web app carries the texts of its packages and fonts: **Help > About PowerAnalyzer > Licences**, file `LICENSES.TXT` on the card.
+Libraries that a build downloads, such as the WCH chip library and the Rust and npm packages, come under their own licences. The web app carries the texts of its packages and fonts, and of the WCH chip library and newlib in the firmware: **Help > About PowerAnalyzer > Licences**, file `LICENSES.TXT` on the card.

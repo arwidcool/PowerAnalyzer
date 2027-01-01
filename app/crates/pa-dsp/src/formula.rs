@@ -210,7 +210,12 @@ impl Trace {
                     31 => (a + 1, Step::Deriv { last: 0.0, skip: a, late: 0 }),
                     32 => {
                         // One pole, 3 dB down at exactly the frequency given.
-                        let c = (2.0 * std::f64::consts::PI * it.next()? * dt).cos();
+                        let f = it.next()? * dt;
+                        // Above half the rate the cosine is that of a lower frequency.
+                        if !(f < 0.5) {
+                            return None;
+                        }
+                        let c = (2.0 * std::f64::consts::PI * f).cos();
                         let k = c - 1.0 + (c * c - 4.0 * c + 3.0).sqrt();
                         if !(k > 0.0 && k < 1.0) {
                             return None;

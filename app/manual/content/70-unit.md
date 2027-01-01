@@ -31,7 +31,7 @@ The rear of the full case has vents and the mains inlet, with a fuse drawer and 
 ![case-full-back](Render of the rear with the mains inlet, and the left side.){w=130 pdf}
 
 ### Logic port pins
-Check the printing on the board for pin 1.
+Pin 1 is at the lower left, seen from the front. Odd pins are in the lower row.
 
 | Pin | Signal | UART, I2C or SPI |
 |---|---|---|
@@ -161,11 +161,13 @@ Events with their time. **FILTER** shows all or only faults. **CLEAR** empties i
 
 **ARM** waits for the edge on the chosen line. **LOGIC** turns the port on and off.
 
+<div class="g2"><div>
 #### SYSTEM
 ![panel-system](Setup, page SYSTEM.){w=72}
-
+</div><div>
 #### Battery running
 ![panel-batt](A simulated battery runs: STOP, PAUSE and Set charge.){w=72}
+</div></div>
 
 The rows have the same names as in the app, so <<settings>> explains them. Only the display has these:
 | Row | Does |
@@ -178,6 +180,7 @@ The rows have the same names as in the app, so <<settings>> explains them. Only 
 | **Fan** | Auto or fixed |
 
 ### Messages on the display
+{tight}
 | It says | Do this |
 |---|---|
 | *"Turn the output off first"* | Press OUTPUT |
@@ -215,7 +218,7 @@ The rows have the same names as in the app, so <<settings>> explains them. Only 
 | **Drop at the posts** | 29 to 30 mV | 2.9 A, without sense wires |
 | **Remote sense** | Within 0.5 mV of the set value | 4 V, 18 mV lost in the leads, steady current |
 | **Remote sense, most** | 1 V added | From 0.5 V set voltage |
-| **Ripple** | Under 6 mV peak to peak | 1 to 15 V, 0 to 2.9 A |
+| **Ripple** | Up to 6.1 mV peak to peak | 1 to 15 V, 0 to 2.9 A, 20 MHz, noise of the oscilloscope included |
 | **Own capacitor** | 44 µF | |
 
 ### Measurement

@@ -30,7 +30,7 @@ def make(main, panel, out):
         ver = version(pau[20:60])
         used, room = image_pack.staging_sectors(pau[256:n3], pau[n3:]), image_pack.M["BOOT_STAGE_SECTORS"]
         if used > room:
-            sys.exit("fw_file: both images need %d sectors of 8 KB, the unit stages %d" % (used, room))
+            sys.exit("fw_file: a unit in use needs %d sectors of 8 KB for both images, it has %d" % (used, room))
         parts += [(1, pau[:n3], ver), (2, pau[n3:], ver)]
         parts.append((5, open(os.path.join(image_pack.ROOT, "src", "loader", "pics.bin"), "rb").read(), b""))
         ldr = open(os.path.join(main, "loader2.bin"), "rb").read()

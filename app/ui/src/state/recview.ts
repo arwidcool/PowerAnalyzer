@@ -19,7 +19,7 @@ import { Pyramid, type ColsOut, type Rows } from './pyramid';
 import { ofRate } from './drawn';
 import { SPS, liveAvg, liveRate } from './stream';
 
-/** Read again at most this long a span, seconds: about 50 MB. */
+/** Read again at most this long a span, seconds: about 60 MB. */
 const READ_MAX = 20, WAIT_MS = 60, WARM_ROWS = 20_000, KEPT = 3;
 let have: { key: string; bins: Bins } | null = null, asked = '', timer = 0;
 
@@ -103,7 +103,7 @@ function laySpan(tab: Tab, t0: number, t1: number, n: number, w: Drawing, rate: 
     try {
       const eng = await loadEngine(), head = (await readHead(cap.source!)).len, from = cap.placeBefore(t0 * SPS - Math.max(WARM_ROWS, 2 * per)), first = cap.firstFrame();
       const at = from ? from.agg / AGG / SPS + cap.shift : first ? first.t : NaN, b0 = head + (from?.byte ?? 0);
-      const end = b0 + Math.ceil((t1 - at + 0.2) * 6400 * SPS / 1000);
+      const end = Math.min(cap.source!.size, head + cap.bytesTo(t1 * SPS));
       const raw = new Uint8Array(await cap.source!.slice(b0, end).arrayBuffer()), parts: Uint8Array[] = [];
       for (let i = 0; i < raw.length; i += 65536) parts.push(raw.subarray(i, i + 65536));
       const bins = await readBins(eng, parts, { t0, t1, per, rate, avg, grid: Math.round(cap.shift * SPS) }, t0, () => at, () => asked === key);

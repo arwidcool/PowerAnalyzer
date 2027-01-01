@@ -150,8 +150,10 @@ export async function ready(b: Proto): Promise<string[]> {
   const l = link.peek(); if (!l) throw new Error('No instrument.');
   const no = whyPort('DIGBUS'); if (no) throw new Error(no);
   const did: string[] = [], c = confOf(b);
-  if (confSent[b] !== c) { await l.scpi(c); did.push(c); confSent[b] = c; conf.value = { ...conf.peek(), [b]: (await l.scpi(c.replace(/ .*/, '?'))).trim() }; }
-  if (asMode(await l.scpi('DIG:MODE?')) !== b) { await l.scpi(`DIG:MODE ${b}`); did.push(`DIG:MODE ${b}`); }
+  // Asked each time: a script or the Console tab may have set the bus since.
+  const q = c.replace(/ .*/, '?'), [mode, now] = (await l.scpi(`DIG:MODE?;${q}`)).split(';').map(x => x.trim());
+  if (confSent[b] !== c || now !== conf.peek()[b]) { await l.scpi(c); did.push(c); confSent[b] = c; conf.value = { ...conf.peek(), [b]: (await l.scpi(q)).trim() }; }
+  if (asMode(mode) !== b) { await l.scpi(`DIG:MODE ${b}`); did.push(`DIG:MODE ${b}`); }
   if (did.length) await readPort();
   return did;
 }

@@ -11,14 +11,13 @@
 !warning Not isolated. | The black post, USB-B ground, logic ground and trigger ground are one. With USB connected, the black post is at your computer's ground. Do not connect it to a point at another voltage.
 
 ### Never do this
+{tight}
 | Do not | Why |
 |---|---|
-| Feed voltage or current into the output posts | The unit only sources. It is no electronic load and cannot take current |
-| Connect another supply across the posts | The same. The unit cannot absorb it |
-| Leave a battery on the posts and press **Discharge now**, or have **Auto discharge** on | The unit puts 94 Ω across the battery |
+| Feed current into the output posts: a supply, a motor, a charged pack | The unit only sources. It cannot take or stop it |
+| Discharge with a battery at the posts, also with **Auto discharge** | The unit puts 94 Ω across the battery |
 | Connect a device with plus and minus swapped | Your device can be damaged, check with a meter |
 | Swap plus and minus on the DC input | Check with a meter before you switch on |
-| Put a motor or a charged pack that pushes current back on the output | The unit sources only. It does not read or stop current flowing into it |
 | Drive the logic lines without your board's supply on **VCC_EXT** | The lines need 3.3 to 5.5 V there |
 | Put more than 10.8 V, either way, on the trigger terminal | Designed limit |
 | Use a supply over 25.5 V on the DC input | The surge clamp starts at about 26 V |
@@ -27,6 +26,7 @@
 | Cover the case or stand it on soft cloth | The output stage and its heatsink get warm |
 
 ### What protects you
+{tight}
 | Protection | What it does |
 |---|---|
 | **Current limit** | Holds the current, folds back or switches off, as you choose |
@@ -43,7 +43,6 @@
 - The unit's own 44 µF at the output is charged to the set voltage. A device connected to a live output takes that charge at once. Connect with the output off.
 - Under a short circuit a limit of 2 or 3 A is lowered to about 1 A, to hold the heat in the output stage at 5 W.
 - It does not sink current. A capacitor in your device stays charged until **Discharge now** or the device uses it.
-- For the lowest currents, wait some seconds after changing the voltage.
 - A charged capacitor on the posts can trip the over-voltage protection at start. Discharge it, or connect the sense wires.
 - A range change can move the output by some millivolts, about 17 mV for under 0.5 ms with 10 mA pulses.
 - At a range change a few samples, under 0.1 ms, are not measured. The app draws a straight line there.
@@ -52,8 +51,6 @@
 
 ### Care
 - Keep it dry, and clean it with a dry or slightly damp cloth.
-- Give it free air. The heatsink gets hot at full load.
 - Warm it up for 20 minutes before a current calibration.
 - Leave the microSD card in. It holds the web app and the fonts.
-
-!warning Mains voltage in the full instrument. | Unplug it before you open the case. Only a person qualified for mains wiring works on the module and the inlet.
+- Full instrument: pull the mains plug before you open it, see <<power#The DC input>>.
