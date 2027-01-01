@@ -178,8 +178,8 @@ const ERR = [[-102, 'Syntax error', 'The line cannot be read'], [-104, 'Data typ
 /** The part of a header that has to be typed. */
 export const ERRORS = ERR;
 export const short = h => h.replace(/\[[^\]]*\]/g, '').replace(/^:/, '').replace(/[a-z]/g, '');
-const scpiTable = g => tbl(['Command', 'Values', 'Does'], SCPI[g].map(([h, m, v, d]) => { const s = short(h); return [`<code class="anchor" data-id="scpi-${s.replace(/[^A-Za-z]/g, '').toLowerCase()}" data-ix="${s}">${s}${m === '?' ? '?' : ''}</code>${m === '!?' ? ' <span class="dim">and ?</span>' : ''}`, inline(v), inline(d)]; }), 'scpi');
-const errTable = () => tbl(['Number', 'Words', 'Means'], ERR.map(([n, w, d]) => [String(n), w, d]));
+const scpiTable = g => tbl(['Command', 'Values', 'Does'], SCPI[g].map(([h, m, v, d]) => { const s = short(h); return [`<code class="anchor" data-id="scpi-${s.replace(/[^A-Za-z]/g, '').toLowerCase()}" data-ix="${s}">${s}${m === '?' ? '?' : ''}</code>${m === '!?' ? ' <span class="dim">and ?</span>' : ''}`, inline(v), inline(d)]; }), g === 'system' || g === 'common' ? 'scpi tight' : 'scpi');
+const errTable = () => tbl(['Number', 'Words', 'Means'], ERR.map(([n, w, d]) => [String(n), w, d]), 'tight');
 
 /* ---------- words ---------- */
 export const GLOSSARY = [

@@ -2,17 +2,13 @@
 > The unit follows SCPI 1999 and the common commands of IEEE 488.2.
 
 ### Lines and answers
-- A line ends with a line feed. A carriage return before it does no harm.
+- A line ends with a line feed, with or without a carriage return before it.
 - A line holds up to 575 characters, an answer up to 1023.
 - A question gets one line back. A command gets nothing back.
-- Several commands go on one line with a semicolon between. Their answers come on one line, also with semicolons.
-
-```
-VOLT?;CURR:LIM?             3.300000;0.100000
-```
+- Several commands go on one line with a semicolon between. `VOLT?;CURR:LIM?` gives `3.300000;0.100000`.
 
 ### Short and long words
-Capitals are the short form. Use the short or the long one, in capitals or small letters. `VOLT`, `VOLTAGE` and `volt` are the same, `VOLTA` is an error. Parts in [ ] can be left out.
+`VOLT`, `VOLTAGE` and `volt` are the same, `VOLTA` is an error. This manual has the short form in capitals. Parts in [ ] can be left out.
 
 After a semicolon the next command starts where the one before ended. A colon in front starts from the top.
 
@@ -21,19 +17,19 @@ TRIG:PORT OUT;WHEN ON       the same as TRIG:PORT OUT;:TRIG:WHEN ON
 ```
 
 ### Numbers
+{tight}
 | You can send | Example |
 |---|---|
-| A plain number, in V, A, W or s | `CURR:LIM 0.1` |
-| An exponent | `CURR:LIM 1e-1` |
+| A plain number, in V, A, W or s | `CURR:LIM 0.1`, `CURR:LIM 1e-1` |
 | A suffix with m, u, n or k | `CURR:LIM 100 mA`, `VOLT 3300 mV` |
-| The ends of the range | `VOLT MIN`, `VOLT MAX`, `VOLT DEF` |
+| The ends of the range, and the default | `VOLT MIN`, `VOLT MAX`, `VOLT DEF` |
 | On and off | `ON`, `OFF`, `1`, `0` |
-
-A question with `MIN`, `MAX` or `DEF` gives that value and changes nothing: `VOLT? MAX`.
-
-The logic port takes whole numbers, `0x` in front for hex, and bytes as pairs of hex digits: `DIG:UART:WRIT 48656C6C6F`.
+| A question about the range. It changes nothing | `VOLT? MAX` |
+| Logic port: whole numbers, also in hex | `DIG:DIR 0x0F` |
+| Logic port: bytes as pairs of hex digits | `DIG:UART:WRIT 48656C6C6F` |
 
 ### Special values
+{tight}
 | Answer | Means |
 |---|---|
 | `9.9E+37` | Over range |
@@ -60,7 +56,7 @@ VOLT 5
 *WAI
 MEAS:CURR?
 ```
-The voltage rises within milliseconds and falls with about 21 V a second. The capacitor of the unit settles for some seconds after it. For currents under a few microamperes, wait for that too.
+The voltage rises within milliseconds. A fall takes some tens of milliseconds. The capacitor of the unit settles for some seconds after it. For currents under a few microamperes, wait for that too.
 
 ### Measuring time
 `APER` sets how long one `MEAS?` takes the mean of. Longer is quieter. Each connection has its own, and it starts at 10 ms.

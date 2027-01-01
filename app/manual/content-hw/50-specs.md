@@ -59,6 +59,7 @@ Typical, at room temperature after calibration, against a 6.5 digit multimeter. 
 ### Noise
 Rms, nothing connected, 24 V DC supply, 8.25 V in the Low range.
 
+{tight}
 | Points a second | Low | Mid | High |
 |---|---|---|---|
 | 400,000 | 1.0 µA | 29 µA | 1.75 mA |
@@ -68,40 +69,40 @@ Rms, nothing connected, 24 V DC supply, 8.25 V in the Low range.
 | 100 | 0.33 µA | 0.30 µA | 16 µA |
 | 10 | 35 nA | 60 to 90 nA | 3.5 to 6.2 µA |
 
-Noise in the Low range grows with the set voltage. From a USB-C charger, Low has 1.7 to 2.2 µA rms at the full rate, because of 100 Hz hum.
+Low grows with the set voltage, and to 1.7 to 2.2 µA rms at the full rate from a USB-C charger.
 
 ### Supply
+{tight}
 | Figure | Value |
 |---|---|
 %full
-| **Mains** | IEC C14 inlet with switch and fuse. Voltage range as the module inside, see its data sheet |
-| **Mains module** | WX-DC2412, 24 V DC, 4 A |
+| **Mains** | IEC C14 inlet with switch and fuse. Module WX-DC2412, 24 V DC, 4 A. Its data sheet has the mains voltage |
 | **24 V DC terminal**, inside | 17 to 25.5 V |
 %end
 | **USB-C** | USB-C PD, 21 V or 20 V, 3 A or more |
 | **Fuses on the main board** | 5 A, one for each input, soldered |
 
 ### Protection
+{tight}
 | Figure | Value |
 |---|---|
-| **Over-voltage trip** | 0.1 to 16 V |
-| **Over-current trip** | 1 mA to 3.3 A, delay 0 to 1 s |
+| **Trips** | Over-voltage 0.1 to 16 V. Over-current 1 mA to 3.3 A, delay 0 to 1 s |
 | **At the limit** | Hold, fold back to 100 mA under about 1 V, or turn off after 1 ms to 10 s |
 
 ### Trigger and logic
+{tight}
 | Figure | Value |
 |---|---|
-| **Trigger in** | 3.3 V logic, made for up to 10.8 V plus or minus |
-| **Trigger out** | 3.3 V through 220 Ω, delay 0 to 100 ms, width 3 µs to 100 ms |
+| **Trigger** | In: 3.3 V logic, made for up to 10.8 V plus or minus. Out: 3.3 V through 220 Ω, delay 0 to 100 ms, width 3 µs to 100 ms |
 | **Logic port** | 8 lines, each in or out, 3.3 to 5.5 V on VCC_EXT |
 | **Buses of the logic port** | UART 3100 baud to 12.5 Mbaud, I2C 10 kHz to 1 MHz, SPI 781.25 kHz to 50 MHz, one at a time |
 
 ### Connections, controls and case
+{tight}
 | Figure | Value |
 |---|---|
 | **USB** | USB-B 3.0, 5 Gbit/s, or 480 Mbit/s on USB 2.0 |
-| **Ethernet** | 10 or 100 Mbit, DHCP or fixed address |
-| **Protocols** | HTTP, SCPI, HiSLIP, raw samples |
+| **Ethernet** | 10 or 100 Mbit, DHCP or fixed address. HTTP, SCPI, HiSLIP, raw samples |
 | **Card** | microSD, FAT32, inside |
 %full
 | **Case** | 107 x 243 x 179 mm, width x depth x height, PETG. With knob, inlet and feet 107 x 264 x 189 mm |
@@ -110,8 +111,7 @@ Noise in the Low range grows with the set voltage. From a USB-C charger, Low has
 | **Case** | 112 x 115 x 41 mm, width x depth x height, PETG. With posts 124 mm deep |
 %end
 %full
-| **Display** | 3.5 inch, 480 x 320 |
-| **Controls** | 22 keys, POWER, knob with 30 steps a turn |
+| **Display** | 3.5 inch, 480 x 320. 22 keys, POWER, knob with 30 steps a turn |
 | **Clock** | Kept by a coin cell |
 %end
 

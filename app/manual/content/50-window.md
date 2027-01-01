@@ -859,12 +859,9 @@ The commands are in <<scpi>>.
 | Item | Shows |
 |---|---|
 | **Link** | How the unit is connected: USB, Ethernet, Demo or None. **view only**: this window changes nothing |
-| **Stream** | Data from the unit |
-| **Live** | Points a second in the live plot |
-| **Record** | What a recording saves |
-| **Buffer** | How full the live memory is. At 100 % the oldest goes |
-| **Lost** | Samples that did not arrive. Should be 0 |
-| **Skipped** | Samples the unit left out while it set the voltage |
+| **Stream**, **Buffer** | Data from the unit, and how full the live memory is. At 100 % the oldest goes |
+| **Live**, **Record** | Points a second in the live plot, and what a recording saves |
+| **Lost**, **Skipped** | Samples that did not arrive, and samples the unit left out while it set the voltage |
 | **Not measured** | Range changes, zero and supply checks. Nothing is lost. Shown with **View**, **Tracks**, **Not measured** |
 | **Range** | The range now |
 | **Zero** | Whether a zero is set for this voltage and range. With the output off, how far the reading is from 0 |
@@ -875,10 +872,10 @@ The commands are in <<scpi>>.
 | **F1** | Opens this guide |
 
 ### Notices
-Every message is kept here with its time, 200 at most, also the ones you missed. Press one that belongs to a moment to go there. **Clear all** empties the list. Open it with [[Ctrl+I]].
+The last 200 messages with their time. Press one to go to its moment. **Clear all** empties the list. Open it with [[Ctrl+I]].
 
 ### Messages at the bottom
-Short messages come up for a few seconds. Point at one to keep it. Click to close it. The words are in <<messages>>.
+They stay a few seconds. Point at one to keep it, click to close it. The words are in <<messages>>.
 
 @@ layout | Panes, layouts and windows | Layout | reference
 > Put every part where you want it. The app keeps it.

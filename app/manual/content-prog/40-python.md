@@ -11,16 +11,12 @@ pip install .
 ```
 import poweranalyzer
 
-pa = poweranalyzer.connect("10.77.0.1")
-print(pa.identify())
-pa.close()
-```
-A `with` block closes the connection by itself:
-```
 with poweranalyzer.connect("10.77.0.1") as pa:
-    print(pa.voltage)
+    print(pa.identify())
 ```
+The `with` block closes the connection. Without one, end with `pa.close()`.
 
+{tight}
 | Argument | At first | For |
 |---|---|---|
 | `host` | | Address of the unit |
@@ -29,6 +25,7 @@ with poweranalyzer.connect("10.77.0.1") as pa:
 | `timeout` | 10.0 | Seconds to wait for an answer |
 
 ### Errors in Python
+{tight}
 | Error | Means |
 |---|---|
 | `LinkError` | No connection, or no answer |

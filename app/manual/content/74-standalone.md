@@ -7,7 +7,7 @@ The same main board as the full instrument, without the front panel. It has a sm
 ![case-standalone](Render of the standalone.){w=130 pdf}
 
 ### Ports
-![ports-standalone](Render of the standalone ports, front and left side.){w=170 pdf}
+![ports-standalone](Render of the standalone ports, front and left side.){w=150 pdf}
 
 | Side | From left or front | Ports |
 |---|---|---|
@@ -21,9 +21,8 @@ The same main board as the full instrument, without the front panel. It has a sm
 3. Open the unit's address in a browser. Over USB it is `http://10.77.0.1`.
 4. Connect your device to the output posts, and go on as in <<t-first>>.
 
-The app has every setting, trip, battery and sequence.
-
 ### Without a display
+{tight}
 | To | On the standalone |
 |---|---|
 | Find the address | Use the name `poweranalyzer-xxxx.local`, or your router's list |
