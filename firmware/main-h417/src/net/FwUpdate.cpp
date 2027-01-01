@@ -38,7 +38,7 @@ constexpr uint32_t kPage = BOOT_PAGE_BYTES, kChunk = BOOT_SECTOR;
 static_assert(CFG_WEB_IO_BYTES == BOOT_SECTOR, "one card piece is one flash sector");
 
 FwUpdate::Port s_p;
-enum class Job : uint8_t { None, Check, Main, Loader, Panel, Start };
+enum class Job : uint8_t { None, Check, Main, Loader, Panel, Start, Back };
 Job      s_job;
 Pt       s_pt, s_subPt;
 Stage    s_stage;
@@ -313,13 +313,28 @@ PA_COLD bool writeFlag()
     PT_END(s_subPt);
 }
 
+PA_COLD bool isQuiet() { return (s_p.quiet == nullptr || s_p.quiet(true)) && (s_p.still == nullptr || s_p.still()); }
+
+/* Before every restart: the page and the display see it, and every setting is saved. s_why: why it may not be now */
+PA_COLD bool leave()
+{
+    PT_BEGIN(s_subPt);
+    s_t0    = s_p.ms();
+    s_stage = Stage::Restart;
+    s_pct   = 100u;
+    PT_WAIT(s_subPt, s_p.ms() - s_t0 >= CFG_FW_SHOW_MS && (s_p.settled() || s_p.ms() - s_t0 >= CFG_FW_PANEL_MS));
+    s_why = s_p.blocked();
+    PT_END(s_subPt);
+}
+#define LEAVE() do { PT_CALL(s_pt, s_subPt, leave()); if (s_why != nullptr) { FAIL(s_why); } } while (0)
+
 PA_COLD bool jobMain()
 {
     PT_BEGIN(s_pt);
     s_stage = Stage::Copy;
     s_what  = FwUpdate::kMain;
     s_pct   = 0u;
-    PT_WAIT(s_pt, (s_p.quiet == nullptr || s_p.quiet(true)) && (s_p.still == nullptr || s_p.still()));
+    PT_WAIT(s_pt, isQuiet());
     ERASE(BOOT_STATE_ADDR);   /* first: a half written staging never counts */
     if (s_bad) {
         FAIL("Flash error. Nothing was changed.");
@@ -404,13 +419,7 @@ PA_COLD bool jobMain()
     s_h.v5Sectors = s_n5;
     s_h.tableCrc  = crcWords(s_table, sizeof(s_table));
     s_h.crc       = crcWords(&s_h, sizeof(s_h) - 4u);
-    s_t0          = s_p.ms();
-    s_stage       = Stage::Restart;
-    s_pct         = 100u;
-    PT_WAIT(s_pt, s_p.ms() - s_t0 >= CFG_FW_SHOW_MS && (s_p.settled() || s_p.ms() - s_t0 >= CFG_FW_PANEL_MS));   /* the page and the display see it */
-    if (const char *no = s_p.blocked()) {
-        FAIL(no);
-    }
+    LEAVE();
     PROG(BOOT_STATE_ADDR, &s_h);   /* from here the loader swaps */
     if (s_bad) {
         FAIL("Flash error. The old firmware stays.");
@@ -425,7 +434,7 @@ PA_COLD bool jobLoader()
     s_stage = Stage::Copy;
     s_what  = FwUpdate::kLoader;
     s_pct   = 0u;
-    PT_WAIT(s_pt, (s_p.quiet == nullptr || s_p.quiet(true)) && (s_p.still == nullptr || s_p.still()));
+    PT_WAIT(s_pt, isQuiet());
     s_i     = (uint8_t)(part(FwFile::kLoader) - s_f.part);
     s_off   = 0u;
     s_crc   = PanelCrc::kInit;
@@ -450,13 +459,7 @@ PA_COLD bool jobLoader()
     if (s_bad || memcmp(flashAt(BOOT_LDR2_ADDR), P()->buf, s_k) != 0) {
         FAIL("Flash error. The old loader stays.");
     }
-    s_t0    = s_p.ms();
-    s_stage = Stage::Restart;
-    s_pct   = 100u;
-    PT_WAIT(s_pt, s_p.ms() - s_t0 >= CFG_FW_SHOW_MS && (s_p.settled() || s_p.ms() - s_t0 >= CFG_FW_PANEL_MS));
-    if (const char *no = s_p.blocked()) {
-        FAIL(no);
-    }
+    LEAVE();
     s_p.restart(BOOT_REQ_LDR2);   /* one start through it, under the watchdog */
     PT_END(s_pt);
 }
@@ -612,6 +615,19 @@ PA_COLD bool addLog(FwState::Entry e)
     return false;
 }
 
+/* The firmware before again: the log entry is a flash write like all others, so the display core leaves the flash first */
+PA_COLD bool jobBack()
+{
+    PT_BEGIN(s_pt);
+    LEAVE();
+    PT_WAIT(s_pt, isQuiet());
+    if (!addLog(FwState::kBackAsked)) {
+        FAIL("Flash error. Restart to try again.");
+    }
+    s_p.restart(BOOT_REQ_START);
+    PT_END(s_pt);
+}
+
 PA_COLD bool jobStart()   /* once the card is there or is not */
 {
     PT_BEGIN(s_pt);
@@ -694,6 +710,7 @@ PA_COLD bool runJob()
     case Job::Loader: return jobLoader();
     case Job::Panel:  return jobPanel();
     case Job::Start:  return jobStart();
+    case Job::Back:   return jobBack();
     default:          return true;
     }
 }
@@ -836,12 +853,9 @@ PA_COLD const char *back()
     if (const char *no = s_p.blocked()) {
         return no;
     }
-    if (!addLog(FwState::kBackAsked)) {
-        return "Flash error.";
-    }
+    run(Job::Back);
     s_what  = kMain;
     s_stage = Stage::Restart;
-    s_p.restart(BOOT_REQ_START);
     return nullptr;
 }
 

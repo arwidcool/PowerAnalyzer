@@ -100,7 +100,8 @@ static const char *blocked() { return g_blocked; }
 static const char *unwell() { return g_unwell; }
 static bool g_still = true;   // the display core is out of the flash
 static bool still() { return g_still; }
-static bool settled() { return true; }
+static bool g_settled = true;   // every setting is saved
+static bool settled() { return g_settled; }
 static void restart(uint32_t r) { g_restart = r; }
 static int      g_starts;       // times the panel got a file
 static Bytes    g_badFw;        // firmware the panel does not start
@@ -323,7 +324,16 @@ static void mainUpdate()
     CHECK(g_panelGot.size() == pp->bytes && memcmp(g_panelGot.data(), &g_paf[pp->off], pp->bytes) == 0, "the panel got something else");
     CHECK(std::string(FwUpdate::status()).find("\"back\":\"0") != std::string::npos, "no way back: %s", FwUpdate::status());
     FwUpdate::seen(); CHECK(FwUpdate::stage() == Stage::Idle, "seen");
-    CHECK(FwUpdate::back() == nullptr && g_restart == BOOT_REQ_START && logNow().has(FwState::kBackAsked), "back");
+    // the way back: not one write while the display core still reads flash, and no restart before the settings are saved
+    g_still = g_settled = false; g_ops = 0;
+    CHECK(FwUpdate::back() == nullptr, "back");
+    for (int i = 0; i < 3000; i++) { FwUpdate::task(); g_ms++; }
+    CHECK(g_ops == 0 && g_restart == 0 && FwUpdate::holds() != nullptr && FwUpdate::busy(), "back: %u flash writes beside the display core, restart %x", g_ops, g_restart);
+    g_still = true;
+    for (int i = 0; i < 1000; i++) { FwUpdate::task(); g_ms++; }
+    CHECK(g_restart == 0, "back: restart before the settings are saved");
+    g_settled = true; run();
+    CHECK(g_restart == BOOT_REQ_START && logNow().has(FwState::kBackAsked), "back: %s", err().c_str());
 
     started({FwState::kDone, FwState::kTry}); g_unwell = "Display core silent.";
     while (FwUpdate::busy()) { FwUpdate::task(); g_ms++; }
