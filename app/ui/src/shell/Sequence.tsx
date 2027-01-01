@@ -28,7 +28,13 @@ const DEF: Step[] = [
   { shape: 'Step', v: 2.9, i: 2, ramp: 0, hold: 1, rec: true, stopA: null },
 ];
 const load = (): { steps: Step[]; repeat: number; end?: AtEnd } => {
-  try { const j = JSON.parse(localStorage.getItem(KEY) || ''); if (Array.isArray(j.steps)) return j; } catch { /* none saved */ }
+  try {
+    const j = JSON.parse(localStorage.getItem(KEY) || ''), n = (x: unknown, to: number) => typeof x === 'number' && x >= 0 && x <= to;
+    // Another version can have left it, or a project of one: only steps this one can run.
+    const l: Step[] = (Array.isArray(j.steps) ? j.steps : []).filter((s: Step) => s && SHAPES.includes(s.shape) && n(s.v, V_MAX) && n(s.i, I_MAX) && n(s.ramp, TIME_MAX) && n(s.hold, TIME_MAX))
+      .map((s: Step) => ({ ...s, rec: s.rec === true, stopA: n(s.stopA, I_MAX) ? s.stopA : null })).slice(0, MAX_STEPS);
+    if (l.length) return { steps: l, repeat: n(j.repeat, 10000) && j.repeat >= 1 ? j.repeat : 1, end: j.end };
+  } catch { /* none saved */ }
   return { steps: DEF, repeat: 1 };
 };
 const st = load();
