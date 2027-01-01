@@ -159,6 +159,7 @@ char *fixed(char *b, size_t, int32_t, uint8_t) { b[0] = 0; return b; }
 namespace Fmt { int format(char *d, size_t n, const char *f, ...) { va_list a; va_start(a, f); const int r = vsnprintf(d, n, f, a); va_end(a); return r; } }
 #endif
 
+#ifndef CALUNIT_EEPROM   /* else the real board/Store.cpp is linked, with the test's own memory */
 namespace Store {
 static Rec *s_r; static DoneFn s_f; static bool s_sv, s_bad;
 static uint32_t s_half;   /* ... and of this one only one copy is good */
@@ -166,7 +167,7 @@ static uint32_t s_mute;   /* the record with this magic number gives no answer *
 static std::map<uint32_t, std::vector<uint8_t>> s_rom;
 static uint32_t s_writes;
 bool     busy() { return s_r != nullptr; }
-bool     load(Rec &r, DoneFn f) { if (s_r) return false; s_r = &r; s_f = f; s_sv = false; return true; }
+bool     load(Rec &r, DoneFn f, uint32_t) { if (s_r) return false; s_r = &r; s_f = f; s_sv = false; return true; }
 bool     save(Rec &r, DoneFn f) { if (s_r) return false; s_r = &r; s_f = f; s_sv = true; return true; }
 void     task()
 {
@@ -196,6 +197,7 @@ uint32_t crc32(const uint8_t *p, uint32_t n, uint32_t before)
     return ~c;
 }
 }
+#endif
 namespace Acq {
 bool running() { return true; }
 bool owns() { return true; }
@@ -250,7 +252,9 @@ void     task()
     s_n++;
 }
 }
+#ifndef CALUNIT_EEPROM
 namespace Eeprom { void task() {} void cmd(uint8_t, char **) {} }
+#endif
 namespace I2c4 { void task() {} }
 namespace Settings {
 bool load(DoneFn) { return true; }
@@ -378,7 +382,9 @@ static void benchTables()
     }
     derive();
 }
+#ifndef CALUNIT_EEPROM
 static void toRom() { memset(s_az, 0, sizeof(s_az)); for (const Tab &t : kTab) Store::s_rom[t.rec->magic].assign(t.rec->data, t.rec->data + t.rec->len); Store::s_rom[s_rec.magic].assign(s_rec.data, s_rec.data + s_rec.len); }
+#endif
 
 /* ---- the meter: its own error, noise and last digit */
 struct Meter {

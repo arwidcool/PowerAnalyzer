@@ -54,7 +54,7 @@ struct Data {
     Lin      cur[3];
     int32_t  iset[5];                       /* measured uA minus kIsetUa */
     uint16_t zlN;
-    uint16_t pad;
+    uint16_t pad;                           /* in the EEPROM only: saveMark(), 0 in RAM */
     uint16_t zlV[CFG_CAL_ZL_MAX];           /* OUT+ of each point, mV */
     int16_t  zl[3][CFG_CAL_ZL_MAX];         /* CFG_CAL_ZL_UNIT_NA, high CFG_CAL_ZL_UNIT_HI_NA */
 };
@@ -360,41 +360,93 @@ struct Tab {
 };
 PA_COLD_DATA const Tab kTab[] = {{&s_vrec, &s_vt.n, &s_vtOn, "vt"}, {&s_arec, &s_at.n, &s_atOn, "at"}, {&s_lrec, &s_lt.n, &s_ltOn, "lt"},
                                  {&s_crec, &s_ct.n, &s_ctOn, "cap"}, {&s_zrec, &s_zf.n, &s_zfOn, "zf"}, {&s_zarec, &s_za.n, &s_zaOn, "za"}};
-constexpr uint8_t kZf = 4u, kZa = 5u;
+constexpr uint8_t kZa = 5u;
 uint8_t s_tab;   /* the one under way */
 
+bool s_failed, s_unsaved;   /* unsaved: a guided point since the last save or load */
+bool s_again;    /* given up: the user's voltage once more when the old tables are back */
 bool s_unread;   /* a record gave no answer: what is in RAM for it is not what is stored. Nothing is saved over it */
+
+/* The seven records are one calibration. A save writes the tables first and the main record last, with this mark: its own number and the
+ * sum of theirs. Power lost or a write failed in between: the old main record is in force, and its mark tells how many tables are
+ * newer than it. Those go back to their other copy. A firmware without the mark leaves a wrong number in it, or 0: then nothing is done */
+uint16_t s_mark;    /* of the main record in force */
+uint8_t  s_tabs;    /* to read: all, then those that are newer */
+bool     s_back;    /* they go back */
+PA_COLD uint16_t saveMark(uint32_t seq)
+{
+    for (const Tab &t : kTab) {
+        seq += t.rec->seq << 8;
+    }
+    return (uint16_t)seq;
+}
+
+inline bool got(const Store::Rec &r) { return r.res == Store::Ok || r.res == Store::Part; }
+
+void onTab(Store::Rec &r);
+PA_COLD void tabsIn()
+{
+    if (s_tab >= s_tabs && !s_back) {
+        const uint16_t d = (uint16_t)(saveMark(s_rec.seq) - s_mark);
+        s_back = true;
+        s_tab  = 0u;
+        s_tabs = (d & 0xFFu) == 0u && s_mark != 0u && d >> 8 <= kZa + 1u ? (uint8_t)(d >> 8) : 0u;
+        for (const Tab &t : kTab) {
+            s_tabs = got(*t.rec) ? s_tabs : 0u;
+        }
+    }
+    if (s_tab < s_tabs) {
+        Store::Rec &r = *kTab[s_tab].rec;
+        Store::load(r, onTab, s_back ? r.seq : 0xFFFFFFFFu);
+        return;
+    }
+    derive();
+    if (!s_calDone) {
+        s_calDone = true;
+        Settings::load(nullptr);
+    } else {
+        s_again = false;
+        Cal::guideOff();
+    }
+}
 
 PA_COLD void onTab(Store::Rec &r)
 {
     s_unread = s_unread || r.res == Store::Fail;
-    const Tab &t   = kTab[s_tab];
-    const bool bad = r.res == Store::Bad || r.res == Store::Fail;
-    if (bad || (s_tab >= kZf && r.res == Store::Blank)) {   /* blank zero tables: none taken yet, the main table alone */
+    const Tab &t = kTab[s_tab];
+    if (!got(r)) {   /* blank zero tables: none taken yet, the main table alone */
         *t.n = 0u;
     }
-    if (bad && s_tab != kZa) {
+    if (s_calDone) {
+        derive();
+        Debug::printf("  %s %s #%lu\r\n", t.name, *t.on ? "on" : "off", (unsigned long)r.seq);
+    } else if (!got(r) && r.res != Store::Blank && s_tab != kZa) {
         Fault::raise(FAULT_CAL, (uint16_t)((r.res == Store::Bad ? 5u : 6u) + 2u * s_tab), faultRuntimeSeverity(FAULT_CAL));
     }
-    if (s_tab != kZa) {
-        Store::load(*kTab[++s_tab].rec, onTab);
-        return;
-    }
-    derive();
-    s_calDone = true;
-    Settings::load(nullptr);
+    s_tab++;
+    tabsIn();
 }
 
+/* At the start, and when a calibration is given up */
 PA_COLD void onCal(Store::Rec &r)
 {
-    s_unread = r.res == Store::Fail;
-    if (r.res == Store::Bad || r.res == Store::Fail) {
+    s_unread  = r.res == Store::Fail;
+    s_unsaved = false;
+    if (!got(r) && (s_calDone || r.res != Store::Blank)) {   /* blank too: nothing was ever saved, and the points given up stayed in use */
         setDefaults();
+    }
+    s_mark  = s_d.pad;
+    s_d.pad = 0u;
+    derive();
+    if (s_calDone) {
+        Debug::printf("  cal %s #%lu\r\n", got(r) ? "loaded" : "defaults", (unsigned long)r.seq);
+    } else if (!got(r) && r.res != Store::Blank) {
         Fault::raise(FAULT_CAL, r.res == Store::Bad ? 1u : 2u, faultRuntimeSeverity(FAULT_CAL));
     }
-    derive();
-    s_tab = 0u;
-    Store::load(s_vrec, onTab);
+    s_tab  = 0u;
+    s_tabs = kZa + 1u;
+    s_back = false;
+    tabsIn();
 }
 
 /* ---- guided calibration (cold) ------------------------------------------------------------------------------- */
@@ -838,7 +890,6 @@ PA_COLD bool zlLines()
     return false;
 }
 
-bool s_failed, s_unsaved;   /* unsaved: a guided point since the last save or load */
 PA_COLD void saveFailed()
 {
     s_failed = true;
@@ -849,18 +900,35 @@ PA_COLD void saveFailed()
 PA_COLD void onTabSave(Store::Rec &r)
 {
     if (r.res != Store::Ok) {
+        for (uint8_t k = &r == &s_rec ? kZa + 1u : s_tab; k-- != 0u;) {   /* the next try writes over the new ones, not over the last whole set */
+            kTab[k].rec->seq--;
+            kTab[k].rec->next ^= 1u;
+        }
         saveFailed();
+        return;
+    }
+    if (&r == &s_rec) {
+        s_unsaved = false;
+        Debug::printf("  saved #%lu\r\n", (unsigned long)r.seq);
         return;
     }
     Debug::printf("  %s saved #%lu\r\n", kTab[s_tab].name, (unsigned long)r.seq);
     if (s_tab != kZa) {
         Store::save(*kTab[++s_tab].rec, onTabSave);
+        return;
     }
+    s_d.pad = saveMark(s_rec.seq + 1u);   /* Store takes its copy at once */
+    Store::save(s_rec, onTabSave);
+    s_d.pad = 0u;
+}
+PA_COLD bool saveAll()
+{
+    s_tab = 0u;
+    return Store::save(s_vrec, onTabSave);
 }
 
 /* The guided calibration sets the output itself: 3 A, 14 V. VOLT? takes the 14 V over, and so would the next OUTP ON */
 bool     s_moved;      /* a point has set the voltage or the limit */
-bool     s_again;      /* given up: once more when the old tables are back */
 uint32_t s_userMv, s_pointMv;   /* set before the first of them; the last one */
 
 PA_COLD bool atPoint()   /* the set voltage is still a point's, not one set since */
@@ -893,48 +961,6 @@ PA_COLD void Cal::guideOff()
 }
 
 namespace {
-
-PA_COLD void onTabReload(Store::Rec &r)
-{
-    s_unread = s_unread || r.res == Store::Fail;
-    const Tab &t = kTab[s_tab];
-    if (r.res != Store::Ok && r.res != Store::Part) {
-        *t.n = 0u;
-    }
-    derive();
-    Debug::printf("  %s %s #%lu\r\n", t.name, *t.on ? "on" : "off", (unsigned long)r.seq);
-    if (s_tab != kZa) {
-        Store::load(*kTab[++s_tab].rec, onTabReload);
-        return;
-    }
-    s_again = false;
-    Cal::guideOff();
-}
-
-PA_COLD void onSave(Store::Rec &r)
-{
-    if (r.res == Store::Ok) {
-        s_unsaved = false;
-        Debug::printf("  saved #%lu\r\n", (unsigned long)r.seq);
-        s_tab = 0u;
-        Store::save(s_vrec, onTabSave);
-    } else {
-        saveFailed();
-    }
-}
-
-PA_COLD void onReload(Store::Rec &r)
-{
-    s_unread  = r.res == Store::Fail;
-    s_unsaved = false;
-    if (r.res != Store::Ok && r.res != Store::Part) {   /* blank too: nothing was ever saved, and the points given up stayed in use */
-        setDefaults();
-    }
-    derive();
-    Debug::printf("  cal %s #%lu\r\n", r.res == Store::Ok || r.res == Store::Part ? "loaded" : "defaults", (unsigned long)r.seq);
-    s_tab = 0u;
-    Store::load(s_vrec, onTabReload);
-}
 
 /* ---- the points ---- */
 PA_COLD int32_t outOfPin(int32_t pinUv)   /* LDO_VOLT's pin as OUT+ */
@@ -1425,9 +1451,9 @@ PA_COLD void cmdCal(uint8_t argc, char **argv)
         show();
         if (argc >= 3) showZl();
     } else if (strcmp(a, "save") == 0) {
-        if (s_unread || !Store::save(s_rec, onSave)) Debug::print("  busy, or memory not read: cal load\r\n");
+        if (s_unread || !saveAll()) Debug::print("  busy, or memory not read: cal load\r\n");
     } else if (strcmp(a, "load") == 0) {
-        if (!Store::load(s_rec, onReload)) Debug::print("  busy\r\n");
+        if (!Store::load(s_rec, onCal)) Debug::print("  busy\r\n");
     } else if (strcmp(a, "default") == 0) {
         setDefaults();
         Debug::print("  defaults, not saved\r\n");
@@ -1745,7 +1771,7 @@ PA_COLD const char *guideSave(uint32_t date)
         s_d.date = date;
     }
     s_failed = false;
-    if (!Store::save(s_rec, onSave)) {
+    if (!saveAll()) {
         return "busy";
     }
     guideOver();
@@ -1754,7 +1780,7 @@ PA_COLD const char *guideSave(uint32_t date)
 
 PA_COLD const char *guideAbort()
 {
-    if (s_cap.on || Store::busy() || !Store::load(s_rec, onReload)) {
+    if (s_cap.on || Store::busy() || !Store::load(s_rec, onCal)) {
         return "busy";
     }
     s_failed = false;

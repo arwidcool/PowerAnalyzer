@@ -166,6 +166,8 @@ Disturbed state watch (12-23): `board/Disturb`, `s_l` in DTCM, 72 B, no buffer: 
 | 0x4E0-0x4FF | 32 B, one page | S19 test area (`eeprom test`), was 0xFD0 up to 12-23: older firmware's `eeprom test` writes into the sweep. Free page of 32 B: 0x8E0 |
 | 0x9A0, 0x9E0 | 32 B each | limits set by the PC (`PanelUi` Limits: longest discharge, VOLT:MAX, CURR:MAX, CURR:PROT and its delay, software auto-range; last byte since 12-24 "at the limit" and its delay, 0 in older records = Hold), two copies, since 12-23 |
 
+The seven calibration records are one set: the tables are written first, the calibration record last, with a mark in its `pad` (`Cal.cpp` `saveMark`). A save that was cut off is found at the next read and the whole old set is used.
+
 RAM: `s_buf` 640 B (one record image), `Cal::s_d` 612 B, `Cal::s_vt` 514 B, `Cal::s_at` and `s_lt` 140 B each, `Cal::s_zf` 106 B, `Cal::s_za` 112 B, `Eeprom` and `Store` state about 200 B: DTCM about 1.5 KB.
 Zero-load points: 43 of 64, closer from 2.4 to 5 V, 3.28 and 3.30 V on each side of the LOW jump (`zlPoints`, `cal pts`, 42 B cold table).
 

@@ -25,6 +25,7 @@ Phase           s_ph;
 bool            s_have;     /* a valid copy found so far */
 uint8_t         s_best;
 uint32_t        s_bestSeq;
+uint32_t        s_under;    /* a copy from this number on does not count */
 uint8_t         s_good;     /* copies valid */
 uint32_t        s_newSeq;
 bool            s_first;    /* a save that reads the numbers first: the load before it got no answer */
@@ -106,11 +107,12 @@ PA_COLD static bool begin(Rec &r, DoneFn done, Phase ph)
     return true;
 }
 
-PA_COLD bool load(Rec &r, DoneFn done)
+PA_COLD bool load(Rec &r, DoneFn done, uint32_t under)
 {
     if (!begin(r, done, LoadA)) {
         return false;
     }
+    s_under = under;
     s_first = false;
     s_have = false;
     s_good = 0u;
@@ -165,7 +167,7 @@ PA_COLD static void landed()
         const uint8_t i = s_ph == LoadA ? 0u : 1u;
         uint32_t      seq = 0u;
         const uint8_t c = s_ok ? check(r, seq) : (uint8_t)3u;   /* no answer: the other copy may still be good */
-        if (c == 0u) {
+        if (c == 0u && seq < s_under) {
             s_good = (uint8_t)(s_good | (1u << i));
             if (!s_have || seq > s_bestSeq) {
                 s_have    = true;

@@ -35,7 +35,7 @@ Fault::Sev faultRuntimeSeverity(uint8_t) { return Fault::Warn; }
 namespace Settings { bool done() { return true; } }
 namespace Store {
 bool busy() { return false; }
-bool load(Rec &r, DoneFn done) { r.res = Blank; done(r); return true; }
+bool load(Rec &r, DoneFn done, uint32_t) { r.res = Blank; done(r); return true; }
 bool save(Rec &r, DoneFn done) { r.res = Ok; done(r); return true; }
 }  // namespace Store
 bool Relay::k1Closed() { return false; }

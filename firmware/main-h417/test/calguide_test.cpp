@@ -30,7 +30,7 @@ namespace Store {   /* keeps what was saved, by its magic number */
 static Rec *s_r; static DoneFn s_f; static bool s_sv;
 static std::map<uint32_t, std::vector<uint8_t>> s_rom;
 bool     busy() { return s_r != nullptr; }
-bool     load(Rec &r, DoneFn f) { s_r = &r; s_f = f; s_sv = false; return true; }
+bool     load(Rec &r, DoneFn f, uint32_t) { s_r = &r; s_f = f; s_sv = false; return true; }
 bool     save(Rec &r, DoneFn f) { s_r = &r; s_f = f; s_sv = true; return true; }
 void     task()
 {
