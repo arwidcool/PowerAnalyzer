@@ -114,9 +114,15 @@ def second_loader(elf, flash):
     return struct.pack("<I", crc(body)) + body
 
 
+# Most sectors of the display and the main part in any release: 0.2.3 and all before it. A unit stages the larger of its own and the new one for each core,
+# so a build with one more in either is refused by every unit in use ("Firmware too large."), whatever its sum.
+RELEASED = (12, 44)
+
+
 def staging_sectors(v3f, v5f):
+    """Sectors a unit stages for these images, with the largest release on it."""
     n = M["BOOT_SECTOR"]
-    return -(-(M["BOOT_PAGE_BYTES"] + len(v3f)) // n) + -(-len(v5f) // n)
+    return max(RELEASED[0], -(-(M["BOOT_PAGE_BYTES"] + len(v3f)) // n)) + max(RELEASED[1], -(-len(v5f) // n))
 
 
 def record(v3f, v5f):
