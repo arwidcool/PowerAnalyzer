@@ -215,7 +215,7 @@ The rows have the same names as in the app, so <<settings>> explains them. Only 
 | **Drop at the posts** | 29 to 30 mV | 2.9 A, without sense wires |
 | **Remote sense** | Within 0.5 mV of the set value | 4 V, 18 mV lost in the leads, steady current |
 | **Remote sense, most** | 1 V added | From 0.5 V set voltage |
-| **Ripple** | Under 6 mV peak to peak | 1 to 15 V, 0 to 2.9 A |
+| **Ripple** | Up to 6.1 mV peak to peak | 1 to 15 V, 0 to 2.9 A, 20 MHz, noise of the oscilloscope included |
 | **Own capacitor** | 44 µF | |
 
 ### Measurement
