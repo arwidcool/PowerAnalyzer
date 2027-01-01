@@ -9,7 +9,7 @@ import { cutRelays } from './relays.ts';
 import { effect, signal } from '@preact/signals';
 import { isDesktop } from '@/link/desktop';
 import { headerBytes, headerFit, HEAD_ROOM } from './headbytes';
-import { MAGIC, newCapture, captureFromRows, readHead, addTab, Capture, type CapHeader } from './capture';
+import { MAGIC, newCapture, captureFromRows, readHead, addTab, Capture, NO_SAMPLES, type CapHeader } from './capture';
 import { encodeRows, rowsHead, ROW_FILE, REC_RATES } from './rowfile';
 import { loadEngine } from '@/engine/wasm';
 import { Avg } from '@/engine/types';
@@ -221,6 +221,7 @@ async function close() {
   c.faults = faultLog.peek().filter(f => f.at >= recAt).length;
   if (where && !recError.peek()) noteNotice(parts > 1 ? `Recording saved in ${parts} parts` : 'Recording saved', 'ok', `${c.name}, ${(size / 1e6).toFixed(size < 1e7 ? 1 : 0)} MB${parts > 1 ? '. Open them together.' : '.'}`);
   if (isDesktop() && where) lastFile = where.split(/[\\/]/).pop()!;
+  if (!c.n) { recError.value ??= NO_SAMPLES; lastFile = ''; return; }
   addTab(c);
   if (lastFile) linkFile(c, lastFile);
   lastFile = '';
@@ -236,6 +237,7 @@ async function openMeans(was: string, where: string) {
     const blob = src ?? (isDesktop() && file ? await deskBlob(file, HEAD_ROOM + size, say) : null);
     if (!blob) return; // several parts in Downloads: the page cannot read them back
     const head = await readHead(blob), c = await captureFromRows(name, head.h, [blob.slice(head.len)], say);
+    if (!c.n) throw new Error(NO_SAMPLES);
     c.rowFile = blob; c.faults = faults;
     addTab(c);
     if (mine) linkFile(c, mine);

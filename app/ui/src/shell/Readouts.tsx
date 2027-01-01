@@ -10,7 +10,7 @@ import type { ComponentChildren } from 'preact';
 import { readout, readAvg, link, events, counters, nowS, frameTick, statsFrom, resetStats, resetTop, type LiveEvent, type windowCols } from '@/state/stream';
 import { cardSpan, STAT_QS, type StatQ } from '@/state/tally';
 import { ResetBtn, canReset, sinceText } from './ResetBtn';
-import { unitsAh, mainSel, statsFor, wholeOf, viewNow } from '@/state/sel';
+import { unitsAh, mainSel, statsFor, wholeOf, wholeName, viewNow } from '@/state/sel';
 import { sigFigs, statScope, chargeText, energyText, readParts, readText, figFit, type Quantity } from '@/state/units';
 import { unit, supply, ext, send, faultList, trips, folded, outMode, has, why, V_MAX, I_MAX, locked, outLock, rangeKept, rangeOver } from '@/state/unit';
 import { savedV, savedI, text } from '@/state/volt';
@@ -267,10 +267,10 @@ export function StatsTab({ stats, winLabel }: { stats: Stats; winLabel: string }
     return w ? statsFor(of, w[0], w[1]) : null;
   }, [sel?.t0, sel?.t1, scope, rec ? 0 : t, !!link.value, rec, rec?.cap.n]);
   const s = sel || rec || scope === 'whole' ? ext : stats, nd = (!rec && !link.value) || !s;
-  const what = sel ? 'Selection' : scope === 'whole' ? 'Whole' : rec ? 'Shown' : `Last ${winLabel}`;
+  const what = sel ? 'Selection' : scope === 'whole' ? wholeName(of) : rec ? 'Shown' : `Last ${winLabel}`;
   // A card that was reset counts from there, the others as shown. A selection and a recording have no reset.
   const live = !rec && !sel, from = statsFrom.value, can = live && canReset();
-  const shown: [number, number] = scope === 'whole' ? [0, nowS()] : viewNow.live ?? [Math.max(0, nowS() - win.value), nowS()];
+  const shown: [number, number] = scope === 'whole' ? wholeOf(0) ?? [0, 0] : viewNow.live ?? [Math.max(0, nowS() - win.value), nowS()];
   const cut = (k: StatQ) => live && from[k].at > 0 && from[k].t > shown[0];
   const own = useMemo(() => {
     const m = new Map<number, Stats>();

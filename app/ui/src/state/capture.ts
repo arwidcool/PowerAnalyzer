@@ -52,10 +52,10 @@ const BYTES_PER_S = 2_430_000;
 
 export class Capture {
   name: string; header: CapHeader | null = null;
-  t = new Float64Array(1 << 16); a = new Float64Array(1 << 16); amin = new Float32Array(1 << 16); amax = new Float32Array(1 << 16);
+  t = new Float64Array(1 << 16); a = new Float64Array(1 << 16); amin: Float32Array | Float64Array = new Float64Array(1 << 16); amax: Float32Array | Float64Array = new Float64Array(1 << 16);
   /** Exact mean of v*i per row, its extremes, and the valid samples behind the row (the weight of its means). */
   p = new Float64Array(1 << 16); pmin = new Float64Array(1 << 16); pmax = new Float64Array(1 << 16); cnt = new Float64Array(1 << 16);
-  v = new Float64Array(1 << 16); vmin = new Float32Array(1 << 16); vmax = new Float32Array(1 << 16);
+  v = new Float64Array(1 << 16); vmin: Float32Array | Float64Array = new Float64Array(1 << 16); vmax: Float32Array | Float64Array = new Float64Array(1 << 16);
   gapN = new Float64Array(1 << 16); lostN = new Uint32Array(1 << 16); skipN = new Uint32Array(1 << 16); unmeasN = new Uint32Array(1 << 16); fillA = new Float64Array(1 << 16); fillP = new Float64Array(1 << 16); gaps = new Uint8Array(1 << 16); range = new Int8Array(1 << 16); n = 0;
   bytes = 0; rate: number;
   /** Note of Recording info, saved in the header of recordings made from this one and in projects. */
@@ -225,7 +225,7 @@ export class Capture {
 
   /** Bytes held by the rows and by the pyramid (arrays as allocated). */
   memory() {
-    const rows = this.t.length * (8 * 10 + 4 * 7 + 2);
+    const rows = this.t.length * (8 * 10 + 4 * (3 + this.amin.BYTES_PER_ELEMENT) + 2);
     return { rows, pyramid: this.pyr.bytes() };
   }
 }
@@ -322,6 +322,10 @@ export function groupParts(files: File[]): File[][] {
   return out;
 }
 
+/** A file whose recording ended before its first sample is said, not shown as an empty tab. */
+export function filled(c: Capture): Capture { if (!c.n) throw new Error(NO_SAMPLES); return c; }
+export const NO_SAMPLES = 'No samples in the recording.';
+
 /** Open a recording saved in parts as one tab: every part checked, the raw bytes fed in order, headers left out. */
 export async function openParts(files: File[], at?: (share: number) => void): Promise<void> {
   if (files.length === 1) return openFile(files[0], at);
@@ -338,7 +342,7 @@ export async function openParts(files: File[], at?: (share: number) => void): Pr
   const { part: _p, ...h } = { ...first, parts: files.length };
   if (h.rows) {
     h.rows = heads[heads.length - 1].h.rows;
-    const c = await captureFromRows(name, h, body, at);
+    const c = filled(await captureFromRows(name, h, body, at));
     c.rowFile = new Blob([ROWS_MAGIC + JSON.stringify(h) + '\n', ...body]); c.note = h.note ?? '';
     addTab(c);
     return;
@@ -358,14 +362,14 @@ export async function openParts(files: File[], at?: (share: number) => void): Pr
     }
   }
   cap.end();
-  cap.source = new Blob([new TextEncoder().encode(MAGIC + JSON.stringify(h) + '\n'), ...body]);
+  filled(cap).source = new Blob([new TextEncoder().encode(MAGIC + JSON.stringify(h) + '\n'), ...body]);
   addTab(cap);
 }
 
 /** Open a .pacap file: read in chunks, every byte through the engine. */
 export async function openFile(f: File, at?: (share: number) => void): Promise<void> {
   const head = await readHead(f);
-  if (head.h.rows) { const c = await captureFromRows(f.name.replace(/\.pacap$/i, ''), head.h, [f.slice(head.len)], at); c.rowFile = f; c.note = head.h.note ?? ''; addTab(c); return; }
+  if (head.h.rows) { const c = filled(await captureFromRows(f.name.replace(/\.pacap$/i, ''), head.h, [f.slice(head.len)], at)); c.rowFile = f; c.note = head.h.note ?? ''; addTab(c); return; }
   const cap = await newCapture(f.name.replace(/\.pacap$/i, ''), f.size);
   const r = f.stream().getReader();
   // Chunks already read come back without a task in between: hand the thread back every 8 ms, so the page and the
@@ -382,7 +386,7 @@ export async function openFile(f: File, at?: (share: number) => void): Promise<v
   }
   cap.end();
   if (!cap.header) throw new Error('Not a PowerAnalyzer recording.');
-  cap.source = f;
+  filled(cap).source = f;
   cap.note = cap.header.note ?? '';
   addTab(cap);
 }

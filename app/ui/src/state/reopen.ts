@@ -2,7 +2,7 @@
 import { signal } from '@preact/signals';
 import { desk, isDesktop } from '@/link/desktop';
 import { deskBlob, deskRead } from './recstore';
-import { addTab, tabs, activeTab, setView } from './capture';
+import { addTab, tabs, activeTab, filled, setView } from './capture';
 import { captureFromBlob } from './recedit';
 import { offerList, type Left, type Row } from './crashlist';
 import { deleteLeft, leftFile, linkFile, listLeft, measure, readFlags, setFlag } from './recstore';
@@ -52,7 +52,7 @@ export async function reopen(rows: Row[], rest: boolean, resetLayout: () => void
   for (const r of rows) {
     busyNote.value = `Opening ${r.name}`;
     try {
-      const cap = await captureFromBlob(r.name, await blobOf(r));
+      const cap = filled(await captureFromBlob(r.name, await blobOf(r)));
       const g = flags[r.file], id = addTab(cap);
       if (rest && g?.view && g.view[1] > g.view[0] && g.view[0] >= cap.t0 - 1e-9 && g.view[1] <= cap.t1 + 1e-9) setView(id, g.view);
       if (g?.active) act = id;

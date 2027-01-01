@@ -577,6 +577,8 @@ function lastOk(volts = false): number {
   return -1;
 }
 
+/** Where the live history begins, seconds: 0 until its oldest part is gone, 36.4 h after the start. */
+export function heldFrom(): number { const L = levels[levels.length - 1]; return L.count < L.size ? 0 : Math.floor(L.oldest() / L.per) * L.per / SPS; }
 /** Time of the newest row, in seconds. */
 export const nowS = () => (ring.count ? ring.t[(ring.head + RING - 1) % RING] / SPS : 0);
 /** Where the live plot ends: the newest data less a short delay, moved by the clock. Data lands in uneven lots, and a

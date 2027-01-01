@@ -106,7 +106,7 @@ import { registerPlotCommands } from './plotCommands';
 import { ClockBtn, SnapBtn } from './PlotTools';
 import { MarkLayer } from './MarkLayer';
 import { pointer, setWindow, zoomBy } from './plotNav';
-import { fitScale, isDrag, leastHeight, NO_DATA, scaleSpan, wheelK, zoomAbout } from '@/state/plotmath';
+import { fitScale, followEnd, isDrag, leastHeight, NO_DATA, scaleSpan, wheelK, zoomAbout } from '@/state/plotmath';
 import { withRaw } from '@/state/peakmath';
 import { peakMode } from '@/state/peaks';
 import { PeakBars } from './PeakBar';
@@ -602,7 +602,7 @@ export function App() {
     // The following view moves by whole columns: a sample stays in its column, so a narrow peak is not redrawn another way each frame
     const step = win.value / columns(cv), was = lastWin.current, on = hold.value && heldT1.current ? heldT1.current : 0;
     // Held and moved at the same length: by whole columns from where it was, for the same reason.
-    const t1 = !on ? Math.floor(viewS() / step) * step : was && Math.abs((was.t1 - was.t0) / win.value - 1) < 1e-9 ? was.t1 + Math.round((on - was.t1) / step) * step : on;
+    const t1 = !on ? followEnd(viewS(), step) : was && Math.abs((was.t1 - was.t0) / win.value - 1) < 1e-9 ? was.t1 + Math.round((on - was.t1) / step) * step : on;
     heldT1.current = t1;
     const cur = cursorMode.value ? liveCursors.value : null;
     // following: new rows every frame; held: the same rows, so the layer is drawn again twice a second at most

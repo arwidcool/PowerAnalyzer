@@ -15,8 +15,8 @@ import { captureKind, worse, mark, markHole, settle, HOLE } from './gapkind.ts';
 
 /** The rows a capture keeps (one per engine block of raw samples), read by the pyramid. */
 export interface Rows {
-  n: number; t: Float64Array; a: Float64Array; amin: Float32Array; amax: Float32Array;
-  v: Float64Array; vmin: Float32Array; vmax: Float32Array; p: Float64Array; pmin: Float64Array; pmax: Float64Array;
+  n: number; t: Float64Array; a: Float64Array; amin: Float32Array | Float64Array; amax: Float32Array | Float64Array;
+  v: Float64Array; vmin: Float32Array | Float64Array; vmax: Float32Array | Float64Array; p: Float64Array; pmin: Float64Array; pmax: Float64Array;
   /** Points without a value, each once: lost, skipped, not measured. */ lostN: Uint32Array; skipN: Uint32Array; unmeasN: Uint32Array;
   /** What the short pauses in the row count for charge and energy, A and W times samples. */ fillA: Float64Array; fillP: Float64Array;
   cnt: Float64Array; gapN: Float64Array; /** 1 a gap, 2 no value but nothing lost, 3 only the current has no value: vmin and vmax hold. gapkind.ts tells why. */ gaps: Uint8Array; range: Int8Array;
@@ -45,7 +45,7 @@ const B = 8, SH = 3, NONE = 9;
 
 class Level {
   n = 0;
-  amn = new Float32Array(64); amx = new Float32Array(64); vmn = new Float32Array(64); vmx = new Float32Array(64);
+  amn = new Float64Array(64); amx = new Float64Array(64); vmn = new Float64Array(64); vmx = new Float64Array(64);
   pmn = new Float64Array(64); pmx = new Float64Array(64);
   sa = new Float64Array(64); sv = new Float64Array(64); sp = new Float64Array(64); wn = new Float64Array(64); gn = new Float64Array(64);
   /** Samples lost, skipped, not measured. */ ln = new Float64Array(64); kn = new Float64Array(64); un = new Float64Array(64);
@@ -57,7 +57,7 @@ class Level {
     this.amn = g(this.amn); this.amx = g(this.amx); this.vmn = g(this.vmn); this.vmx = g(this.vmx); this.pmn = g(this.pmn); this.pmx = g(this.pmx);
     this.sa = g(this.sa); this.sv = g(this.sv); this.sp = g(this.sp); this.wn = g(this.wn); this.gn = g(this.gn); this.ln = g(this.ln); this.kn = g(this.kn); this.un = g(this.un); this.fa = g(this.fa); this.fp = g(this.fp); this.gf = g(this.gf); this.qf = g(this.qf); this.rg = g(this.rg); this.fl = g(this.fl);
   }
-  bytes() { return this.amn.length * (4 * 4 + 8 * 12 + 4); }
+  bytes() { return this.amn.length * (8 * 16 + 4); }
 }
 
 /** What a read of a row range gathers. */

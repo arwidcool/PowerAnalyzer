@@ -3,9 +3,9 @@
 // live stream, a capture tab its own rows. A span is kept relative to its recording's start so it can be read in
 // another recording. Every number comes from the engine's raw-sample statistics, never from the screen.
 import { signal, effect } from '@preact/signals';
-import { windowCols, spanStats, nowS, link, addEvent } from './stream';
+import { windowCols, spanStats, nowS, heldFrom, link, addEvent } from './stream';
 import { unit, outMode, limitCount, trips } from './unit';
-import { eng } from '@/shell/format';
+import { eng, span } from '@/shell/format';
 import { tabs } from './capture';
 import { quiet } from './history';
 import { COLS, DEFAULT_COLS, type ColId, type SpanStats } from './selmath';
@@ -94,12 +94,14 @@ export function statsFor(tab: number, t0: number, t1: number): SpanStats | null 
   const t = tabs.value.find(x => x.id === tab);
   return t ? t.cap.cols(t0, t1, 1).stats : null;
 }
-/** Whole recording of a tab: the live stream since it started, or the whole capture. */
+/** Whole recording of a tab: the live stream since it started, as far back as it is held, or the whole capture. */
 export function wholeOf(tab: number): [number, number] | null {
-  if (tab === 0) { const n = nowS(); return n > 0 ? [0, n] : null; }
+  if (tab === 0) { const n = nowS(); return n > 0 ? [heldFrom(), n] : null; }
   const t = tabs.value.find(x => x.id === tab);
   return t ? [t.cap.t0, t.cap.t1] : null;
 }
+/** Its name: the live history holds 36.4 h, from then on it is no longer the whole. */
+export const wholeName = (tab: number) => (tab === 0 && heldFrom() > 0 ? `Last ${span(nowS() - heldFrom())}` : 'Whole');
 /** The part of a tab on screen. The live tab's view is set by the plot each frame. */
 export const viewNow: { live: [number, number] | null } = { live: null };
 export function viewOf(tab: number): [number, number] | null {
