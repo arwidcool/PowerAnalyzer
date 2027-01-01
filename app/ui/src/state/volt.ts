@@ -1,7 +1,8 @@
 // The voltage and current controls, the battery and the safe-values card (mockups 57, 62-66): saved values, the open
 // windows, and the commands each action sends. Nothing is sent before the user presses Set, Start or a button.
 import { signal, computed, effect, type Signal } from '@preact/signals';
-import { unit, send, sendAll, askAll, battery, seqLive, has, V_MAX, I_MAX } from './unit';
+import { unit, send, sendAll, ask, askAll, battery, seqLive, has, ext, changed, V_MAX, I_MAX } from './unit';
+import { stepsHeld, type StepTop } from './seqheld';
 import { link } from './stream';
 import { maxOf, overLimit, type LimitKind } from './limits';
 import { packCurve, packTooHigh, type BattType } from './battmath';
@@ -153,11 +154,23 @@ export async function stopBattery() {
 }
 
 /* ---------- safe values (screen 57) ---------- */
-export const over = computed(() => {
-  const u = unit.value, mv = maxOf('V'), mi = maxOf('I');
-  return { v: u.setV !== null && overLimit(u.setV, mv), i: u.limitA !== null && overLimit(u.limitA, mi) };
+/** What a pulse at the trigger socket switches on: the unit does it by itself, nothing passes the app. */
+export const pulseOn = computed(() => { const a = ext.value['TRIG:PORT'] === 'IN' ? ext.value['TRIG:ACT'] : ''; return a === 'ON' || a === 'SEQ' ? a : null; });
+/** The unit starts its steps without the app: on a pulse, or with the output key while they wait for it. */
+const stepsWait = computed(() => pulseOn.value === 'SEQ' || !!seqLive.value?.waits);
+/** The steps it holds, read while that is so and a device limit is set. Null: not readable. Undefined: not read. */
+export const stepTop = signal<StepTop | null | undefined>(undefined);
+effect(() => {
+  const l = link.value; changed.value;
+  if (!l || !stepsWait.value || (maxOf('V') === null && maxOf('I') === null)) { stepTop.value = undefined; return; }
+  void stepsHeld(ask).then(t => { if (l === link.peek() && stepsWait.peek()) stepTop.value = t; });
 });
-export const isOver = computed(() => !!link.value && (over.value.v || over.value.i));
+export const over = computed(() => {
+  const u = unit.value, mv = maxOf('V'), mi = maxOf('I'), t = stepTop.value;
+  return { v: u.setV !== null && overLimit(u.setV, mv), i: u.limitA !== null && overLimit(u.limitA, mi),
+    steps: t === null || (!!t && (overLimit(t.V, mv) || overLimit(t.I, mi))) };
+});
+export const isOver = computed(() => !!link.value && (over.value.v || over.value.i || over.value.steps));
 /** Never higher than what is set now: the highest saved voltage that fits, else the limit itself. */
 export function safeValues(setV: number, limitA: number, maxV: number | null, maxA: number | null, saved: Saved[]) {
   const top = Math.min(setV, maxV ?? setV);
@@ -172,6 +185,7 @@ export async function useSafeValues() {
   const ok = await sendAll([
     ...(has('BATT') && battery.peek()?.state ? ['SOUR:BATT:STAT OFF'] : []),
     ...(has('SEQ') && seqLive.peek()?.on ? ['SOUR:SEQ:STAT OFF'] : []),
+    ...(o.steps && pulseOn.peek() === 'SEQ' ? ['TRIG:ACT NONE'] : []),
     ...(o.i ? [`CURR:LIM ${+s.i.toFixed(6)}`] : []),
     ...(o.v ? [`VOLT ${+s.v.toFixed(6)}`] : []),
   ]);

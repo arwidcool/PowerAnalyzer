@@ -328,6 +328,10 @@ export function demoLink(q = typeof location !== 'undefined' ? location.search :
         batt.drop = 0;
         return r;
       }
+      case 'SOUR:SEQ:ADD': {
+        const x = sq.steps[Number(args) - 1]; if (!x) throw range();
+        return [x.shape, micro(x.v), micro(x.a), x.ramp.toFixed(4), x.hold.toFixed(4), micro(x.stop)].join(',');
+      }
       case 'SOUR:SEQ:REP': return sq.rep.toString();
       case 'SOUR:SEQ:STAT': return b(sq.on);
       case 'SOUR:SEQ': return `${!sq.on ? 0 : st.outp ? 1 : 2},${sq.on ? sq.step + 1 : 0},${sq.run},${sq.total.toFixed(2)}`;

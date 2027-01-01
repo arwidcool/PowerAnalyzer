@@ -193,6 +193,8 @@ export const folded = signal(false);
 let drops: number[] = [];
 export const peakDrop = signal(0);
 
+/** Counts the changes of the unit's settings seen, by whoever made them. */
+export const changed = signal(0);
 let capsOf: unknown = null;
 /** Queries newer firmware answers: a count of settings changes, and the sweep started at the front panel. */
 let counts = false, sweeps = false, lastCount = '', idle = 0;
@@ -383,6 +385,7 @@ async function pass() {
         const same = !moving && k !== '' && k === lastCount && ++idle < 10;
         if (from !== sent) return;
         if (same) { if (u0.faults !== f || (o !== null && u0.output !== bool(o))) unit.value = { ...u0, faults: f, output: o === null ? u0.output : bool(o) }; return; }
+        if (k !== lastCount) changed.value++;
         idle = 0; lastCount = k;
       }
       const q = await askAll(['VOLT?', 'CURR:LIM?', 'VOLT:PROT?', 'SYST:RSEN?', 'OUTP:DISC?', 'CURR:RANG:AUTO?']);
