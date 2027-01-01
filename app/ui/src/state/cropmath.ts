@@ -159,10 +159,11 @@ export const emptyRows = (cap: number): Rows => ({
 
 /** Rows i0..i1 (exclusive) into steps of 1/rate seconds. Min and max of a step are the min and max of its rows, means
  *  are weighted by valid samples, gap samples add up, the range is the highest. A step with no valid sample keeps
- *  its first row's values and its gap flag. Rows of a step are never mixed with another step's. `base`: where the steps start. */
-export function downRows(s: Rows, i0: number, i1: number, rate: number, base = s.t[i0]): Rows {
+ *  its first row's values and its gap flag. Rows of a step are never mixed with another step's. */
+export function downRows(s: Rows, i0: number, i1: number, rate: number): Rows {
   const out = emptyRows(Math.max(1, Math.min(i1 - i0, Math.ceil((s.t[i1 - 1] - s.t[i0]) * rate) + 2)));
   if (i1 <= i0) return out;
+  const base = s.t[i0];
   let cur = -1, k = -1, wa = 0, wv = 0, wp = 0, vlo = Infinity, vhi = -Infinity, vo = 0, vn = 0, kind = 0;
   const fin = () => {
     if (k < 0) return;
@@ -202,12 +203,11 @@ export function downRows(s: Rows, i0: number, i1: number, rate: number, base = s
   return out;
 }
 
-export const ROW_KEYS = ['t', 'a', 'amin', 'amax', 'v', 'vmin', 'vmax', 'p', 'pmin', 'pmax', 'cnt', 'gapN', 'lostN', 'skipN', 'unmeasN', 'fillA', 'fillP', 'gaps', 'range'] as const;
 /** A copy of rows i0..i1 (exclusive). */
 export function sliceRows(s: Rows, i0: number, i1: number): Rows {
   const out = emptyRows(Math.max(1, i1 - i0));
   out.n = Math.max(0, i1 - i0);
-  for (const key of ROW_KEYS) (out[key] as any).set((s[key] as any).subarray(i0, i1));
+  for (const key of ['t', 'a', 'amin', 'amax', 'v', 'vmin', 'vmax', 'p', 'pmin', 'pmax', 'cnt', 'gapN', 'lostN', 'skipN', 'unmeasN', 'fillA', 'fillP', 'gaps', 'range'] as const) (out[key] as any).set((s[key] as any).subarray(i0, i1));
   return out;
 }
 
