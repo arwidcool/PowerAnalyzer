@@ -98,3 +98,10 @@ test('lost, skipped, not measured and current-only stay apart, joined or not', (
   assert.deepEqual(two.map(w => [w[7], w[13], w[14], w[15], w[16]]), [[100, 100, 0, 1, 5], [300 + K, 0, 100, 200, 0], [400, 400, 400, 400, 7]]);
 });
 test('names', () => { assert.deepEqual(REC_RATES.map(rateName), ['400 kSPS', '10 k means', '1 k means', '100 means']); assert.equal(rateHint(1000), 'Mean, min and max, 1000 a second. 7.6 GB a day.'); });
+test('a long hole keeps its number of lost samples', () => {
+  // 3 s without samples, as after a lost link: all of them stand in the row behind it.
+  const row = (t, n, lost) => [t, 1, 1, 1, 2, 2, 2, lost, n ? 1 : 0, 2, 2, 2, n, lost, 0, 0, 0, 0], src = [row(0, 400, 0), row(1_200_400, 300, 1_200_100), row(1_200_800, 400, 0), row(1_201_200, 0, 65_536)];
+  const { rows, r } = back(encodeRows(new Float64Array(src.flat()), src.length), rowsHead(1000), 1);
+  assert.deepEqual(rows.map(w => [w[7], w[12], w[13]]), [[0, 400, 0], [1_200_100, 300, 1_200_100], [0, 400, 0], [65_536, 0, 65_536]]);
+  assert.equal(r.totals(rowsHead(1000))[7], 1_265_636);
+});

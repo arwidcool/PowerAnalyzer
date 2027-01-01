@@ -17,7 +17,7 @@ fn block(b: &[u8]) -> Block {
     let d = |o: usize| f64::from_le_bytes(b[o..o + 8].try_into().unwrap_or_default());
     let f = |o: usize| f32::from_le_bytes(b[o..o + 4].try_into().unwrap_or_default()) as f64;
     let n = |o: usize| u16::from_le_bytes([b[o], b[o + 1]]) as u32;
-    let (ok, gaps, lost, skipped, unmeasured) = (n(56), n(58), n(60), n(62), n(64));
+    let (ok, gaps, lost, skipped, unmeasured) = (n(56), n(58) | n(84) << 16, n(60) | n(86) << 16, n(62), n(64));
     let cause = if lost > 0 { Some(Cause::Lost) } else if unmeasured > 0 { Some(Cause::Unmeasured) } else if skipped > 0 { Some(Cause::Skipped) } else { None };
     Block { t: d(0).max(0.0) as u64, amps: d(8), volts: d(16), watts: d(24), amps_min: f(32), amps_max: f(36), volts_min: f(40), volts_max: f(44), watts_min: f(48), watts_max: f(52),
         ok, gaps, lost, skipped, unmeasured, fill_a: d(68), fill_w: d(76), cause, n: (ok + lost + skipped + unmeasured).max(1), range: b[66].min(2), v_only: if b[67] == 1 { gaps } else { 0 } }
@@ -45,4 +45,22 @@ pub fn read(name: &str, header: Value, r: &mut dyn Read, f: &mut dyn FnMut(Item)
     let c = |i: usize| header["rows"]["counters"][i].as_u64().unwrap_or(0);
     let (corrected, broken) = (header["rows"]["corrected"].as_bool(), c(3) + c(6));
     Ok(About { header, corrected, broken })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 3 s without samples in one block: the count goes over 16 bits.
+    #[test]
+    fn a_long_hole_keeps_its_number_of_lost_samples() {
+        let mut b = [0u8; SIZE];
+        for (o, x) in [(56usize, 300u32), (58, 1_200_100), (60, 1_200_100)] {
+            b[o..o + 2].copy_from_slice(&(x as u16).to_le_bytes());
+        }
+        b[84..86].copy_from_slice(&((1_200_100u32 >> 16) as u16).to_le_bytes());
+        b[86..88].copy_from_slice(&((1_200_100u32 >> 16) as u16).to_le_bytes());
+        let b = block(&b);
+        assert_eq!((b.ok, b.gaps, b.lost), (300, 1_200_100, 1_200_100));
+    }
 }

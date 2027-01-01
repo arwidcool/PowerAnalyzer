@@ -367,7 +367,9 @@ fn a_csv_tells_pauses_from_lost_samples() {
         let p = temp(n);
         std::fs::write(&p, s).unwrap();
         let f = figs(&p);
-        assert_eq!((f["lost"].as_u64(), f["not_measured"].as_u64(), f["samples"].as_u64()), (Some(100), Some(110), Some(39_790)), "{n}");
+        // Sample by sample a pause of one has the value on the line between its neighbours (pa-dsp pair.rs, 12-28).
+        let (un, ok) = if n == "p-all.csv" { (100, 39_800) } else { (110, 39_790) };
+        assert_eq!((f["lost"].as_u64(), f["not_measured"].as_u64(), f["samples"].as_u64()), (Some(100), Some(un), Some(ok)), "{n}");
         // the longer run is a gap, as in the raw samples
         assert!((f["coulombs"].as_f64().unwrap() / (0.01 * 39_800.0 / SPS) - 1.0).abs() < 1e-9, "{n} {}", f["coulombs"]);
     }
