@@ -67,6 +67,14 @@ test('a pulse that switches the output on is checked like the output itself', as
   assert.deepEqual(sent.filter(l => l.startsWith('TRIG')), ['TRIG:ACT NONE', 'TRIG:ACT OFF', 'TRIG:ACT ON']);
 });
 
+test('Calibrate current goes up to 15 V: not with a device limit', () => {
+  addProfile('3.6 V part'); editProfile({ maxV: 3.6 });
+  for (const l of ['SENS:CURR:CAL', 'CURR:CAL', 'SENSe:CURRent:DC:CALibration:IMMediate']) assert.match(refuseText(l)?.text ?? 'taken', /not allowed with a device limit/, l);
+  for (const l of ['CURR:CAL:STAT?', 'CURR:CAL:ABOR', 'CAL:SAVE', 'CAL:ABOR']) assert.equal(refuseText(l), null, l);
+  editProfile({ maxV: null });
+  assert.equal(refuseText('CURR:CAL'), null);
+});
+
 test('steps of a line that was refused half way are not known', async () => {
   let bad = false;
   const link = guardLink({ kind: 'demo', id: 0, where: 'x', scpi: async () => { if (bad) throw new Error('Data out of range.'); return ''; }, onStream: () => () => {}, close() {} });

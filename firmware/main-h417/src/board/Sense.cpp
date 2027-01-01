@@ -241,11 +241,17 @@ PA_COLD void newGoal(uint32_t goal, bool remote)
     s_creepUv = s_goalMv == 0u ? 0 : c * CFG_VTRIM_CREEP_UV / CFG_VTRIM_CREEP_MV;   /* none after OUTP ON [V] 26.704 */
     s_firstMs = CFG_VTRIM_FIRST_MS + (goal > s_goalMv ? goal - s_goalMv : s_goalMv - goal) * CFG_VTRIM_FIRST_MS_PER_V / 1000u;
     s_goalMv  = goal;
+    if (remote && !s_remote) {
+        s_lead.r = s_lead.now = s_lead.out = 0;   /* other wires may be on since the output was off */
+    }
     s_remote  = remote;
-    s_quick    = remote && !s_remote && goal == s_goalMv ? CFG_SENSE_QUICK_ON_MS : 0u;
+    s_quick   = 0u;
     s_lead.ref  = s_lead.i;
     s_lead.span = false;
-    s_lead.set = remote ? s_lead.out / kCodeUv * kCodeUv : 0;
+    const int32_t room = ((int32_t)Ovp::limitMv() - (int32_t)CFG_SENSE_OVP_GUARD_MV - (int32_t)goal) * 1000;   /* as roomFor(): 11 to 12 V under a limit of 12.5 V with
+                                                                                          * 0.8 V in the wires switched the output off */
+    const int32_t most = room < kMaxRemote * kCodeUv ? room : kMaxRemote * kCodeUv;
+    s_lead.set = !remote ? 0 : (s_lead.out < most ? s_lead.out : most > 0 ? most : 0) / kCodeUv * kCodeUv;
     setTrim(keptCodes(goal) + s_lead.set / kCodeUv);
     changed();
     s_locked = false;
