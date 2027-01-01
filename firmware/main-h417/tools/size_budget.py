@@ -193,13 +193,15 @@ def divides(elf):
 
 
 def short_jumps(elf):
-    """functions holding a 2 byte jump through a register, ra and t0 aside. The V5F must have none: include/v5f_jump.h"""
+    """functions holding a 2 byte jump through a register, ra aside, and t0 in the library's register saves. The V5F must have none:
+    include/v5f_jump.h"""
     out, name = [], "?"
     for line in run([tool("objdump"), "-d", elf]).splitlines():
         m = re.match(r"[0-9a-f]+ <(.+)>:$", line)
         if m:
             name = m.group(1)
-        elif re.match(r"\s*[0-9a-f]+:\s+[0-9a-f]{4}\s+(c\.)?jr\t(?!ra\b|t0\b)", line) and name not in out:
+        elif (m := re.match(r"\s*[0-9a-f]+:\s+[0-9a-f]{4}\s+(?:c\.)?jr\t(?!ra\b)(\w+)", line)) and name not in out and \
+                not (m.group(1) == "t0" and re.match(r"__(riscv|cold)_save_\d+$", name)):
             out.append(name)
     return out
 

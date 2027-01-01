@@ -3,7 +3,8 @@
 Three kinds of a run, all of whole instructions between two branch targets, and what stands in its place:
   call    it ends with a call of f: `call run`, and the run ends with a jump to f. f returns to where the run was called
   tail    it ends with the function's own end: a jump to the run
-  link    any other: `jal t0, run`, and the run ends with `jr t0`. Only in functions that use t0 for nothing but their register saves
+  link    any other: `jal t0, run`, and the run ends with `jr t0` in its 4 byte form (include/v5f_jump.h). Only in functions that use t0 for
+          nothing but their register saves
 The instructions are the compiler's, in its order, with the same registers and the same stack. What changes is that ra (call) or
 t0 (link) holds another address while the run goes, so no run of that kind has the register in it. Only functions in .text.cold, never
 those an interrupt or code with interrupts off reaches (near_calls.AS_IS): a run costs two jumps.
@@ -26,6 +27,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 LIST = os.path.join(HERE, "outline.txt")
 NEAR = os.path.join(os.path.dirname(HERE), "ldscripts", "near_v5f.ld")
+HOME = "\tjalr\tzero,0(t0)"   # 4 bytes, under .option norvc: an interrupt at a 2 byte jump through a register stopped the V5F
 MOST = 14    # instructions in a run
 WORTH = 6    # bytes, a guess of what the assembler makes of it: under this it is not worth the jumps
 COLD = re.compile(r"\.text\.cold\b")
@@ -110,7 +112,7 @@ def kind(seq, bare):
 
 
 def gain(bytes_, n, k):
-    return n * bytes_ - n * 4 - bytes_ - (2 if k == "link" else 0) - (2 if k == "tail" else 0)   # tail: a short jump is often enough, but not sure
+    return n * bytes_ - n * 4 - bytes_ - (4 if k == "link" else 0) - (2 if k == "tail" else 0)   # tail: a short jump is often enough, but not sure
 
 
 def choose(parts, near, rounds, allow, least):
@@ -198,7 +200,7 @@ def share(text, as_is, known=None):
             lines += ["\t.section\t.text.cold.near.%s,\"axG\",@progbits,%s,comdat" % (name, name), "\t.weak\t" + name, "\t.hidden\t" + name]
         else:
             lines.append("\t.section\t.text.cold.near.%s,\"ax\",@progbits" % name)
-        end = {"call": "\ttail\t" + seq[-1].split("\t")[-1], "tail": "\t" + seq[-1], "link": "\t%s\n\tc.jr\tt0" % seq[-1]}[k]
+        end = {"call": "\ttail\t" + seq[-1].split("\t")[-1], "tail": "\t" + seq[-1], "link": "\t%s\n\t.option\tpush\n\t.option\tnorvc\n%s\n\t.option\tpop" % (seq[-1], HOME)}[k]
         lines += ["\t.align\t1", "\t.type\t%s, @function" % name, name + ":"] + ["\t" + x for x in seq[:-1]] + [end, "\t.size\t%s, .-%s" % (name, name)]
     out = "\n".join(lines) + "\n"
     if back(out) != [x for x in text.split("\n") if x and not NOTE.match(x)]:
@@ -229,7 +231,7 @@ def back(text):
             assert body[-1].startswith("\ttail\t")
             body[-1] = "\tcall\t" + body[-1][6:]
         elif m[1] != "tail\t":
-            assert body.pop() == "\tc.jr\tt0"
+            assert body.pop() == HOME
         out += body
     return out
 
@@ -241,13 +243,14 @@ def check(elf):
     home = os.environ.get("PLATFORMIO_CORE_DIR") or os.path.join(os.path.expanduser("~"), ".platformio")
     dump = os.path.join(home, "packages", "toolchain-riscv", "bin", "riscv-wch-elf-objdump" + (".exe" if os.name == "nt" else ""))
     import subprocess
-    code, me = {}, ""   # by address: two files can have a run of one name
-    for line in subprocess.run([dump, "-d", "--no-show-raw-insn", elf], capture_output=True, text=True, timeout=60, check=True, **near_calls.HIDE).stdout.split("\n"):
+    code, last, me = {}, {}, ""   # by address: two files can have a run of one name
+    for line in subprocess.run([dump, "-d", elf], capture_output=True, text=True, timeout=60, check=True, **near_calls.HIDE).stdout.split("\n"):
         if (m := re.match(r"([0-9a-f]+) <(.+)>:$", line)):
             me = int(m[1], 16)
             code[me] = (m[2], [])
-        elif (m := re.match(r"\s*[0-9a-f]+:\t(\S+)\t?(.*)", line)):
-            code[me][1].append((m[1], m[2]))
+        elif (m := re.match(r"\s*[0-9a-f]+:\t([0-9a-f ]+?)\s*\t(\S+)\t?(.*)", line)):
+            code[me][1].append((m[2], m[3]))
+            last[me] = len(m[1].replace(" ", "")) // 2
     bad, places = [], 0
     reg = lambda r, x: re.search(r"\b%s\b" % r, x[1].split("#")[0].split("<")[0])
     for f, body in code.values():
@@ -262,6 +265,8 @@ def check(elf):
             if inner:
                 bad.append("%s: a branch in %s" % (f, name))
             if op == "jal" and arg.startswith("t0"):
+                if last[int(m[1], 16)] != 4:
+                    bad.append("%s ends with a 2 byte jump: an interrupt at it may stop the V5F" % name)
                 if run[-1] != ("jr", "t0") or any(reg("t0", x) for x in run[:-1]) or any(reg("t0", x) and x[0] != "jal" for x in body):
                     bad.append("%s: t0 is not free for %s" % (f, name))
             elif op != "j" and (any(reg("ra", x) for x in run[:-1]) or run[-1][0] != "j" and not far):
