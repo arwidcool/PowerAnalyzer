@@ -45,11 +45,11 @@ Each line is an input until a program makes it an output. The names in the last 
 {tight}
 | Connector | Type | Carries |
 |---|---|---|
-| **USB-B** | USB 3.0 standard B | Data, 5 Gbit/s, or 480 Mbit/s with USB 2.0. No power for the unit |
+| **USB-B** | USB 3.0 standard B | Data only, 5 Gbit/s, or 480 Mbit/s with USB 2.0 |
 | **USB-C** | Receptacle, power only | 20 V or 21 V from a USB-C PD charger |
 | **Ethernet** | RJ45 | 10 or 100 Mbit |
 %full
-| **Mains** | IEC C14 socket with fuse drawer and switch, at the back | Mains voltage to the module inside |
+| **Mains** | IEC C14 with fuse drawer and switch | Mains voltage to the module inside |
 %end
 
 ### Inner connectors
@@ -57,16 +57,16 @@ Each line is an input until a program makes it an output. The names in the last 
 | Connector | Type | For |
 |---|---|---|
 %full
-| **24 V DC** | 2-pole screw terminal, 8.25 mm pitch. Pin 1 plus, pin 2 minus | Output of the mains module |
+| **24 V DC** | Screw terminal, 8.25 mm | Output of the mains module. Pin 1 plus, pin 2 minus |
 | **Link** | 7 pins, 1.0 mm pitch | Front panel board |
-| **Display** | 20 way flat cable, 1.0 mm pitch | Front panel board |
+| **Display** | Flat, 20 way, 1.0 mm | Front panel board |
 | **POWER loop** | Two 4.8 mm tabs | Supply to and from the front panel |
 %end
 %solo
 | **POWER loop** | Two 4.8 mm tabs | Joined with each other, so the unit is on with power |
 %end
 | **Card** | microSD, FAT32 | The web app and its files |
-| **Debug header** | 2 x 4 pins, 2.54 mm | Developers. Front row: DIO, CLK, TX, RX. Row behind: GND, 3V3, RST, GND. Leave 3V3 open |
+| **Debug** | 2 x 4 pins, 2.54 mm | Front row DIO, CLK, TX, RX. Behind GND, 3V3, RST, GND. Leave 3V3 open |
 
 @@ device | Connect a device | A device | howto
 > Two wires are enough for most work. Add two sense wires when the current is high or the voltage must be exact at the device.

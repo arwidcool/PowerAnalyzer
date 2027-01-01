@@ -13,7 +13,7 @@
 | **Set voltage** | Within 1 mV | 0.1 to 15 V, nothing connected, settled |
 | **Current limit** | 0 to 3 A | Step 839 µA |
 | **Current limit, error** | Within 0.5 mA | 10 mA to 2 A, 1.5 to 12 V |
-| **Ripple** | Under 6 mV peak to peak | 1 to 15 V, 0 to 2.9 A |
+| **Ripple** | Up to 6.1 mV peak to peak | 1 to 15 V, 0 to 2.9 A, 20 MHz, noise of the oscilloscope included |
 | **Output noise** | 0.45 mV rms, 3.9 mV peak to peak | 1 V and 10 V, 20 MHz, over 20 µs, 10 µF at the posts, 1x probe, nothing connected. 0.51 mV rms at 5 V, 0.59 at 15 V |
 | **Drop to the posts** | 29 to 30 mV | 2.9 A, two wires |
 | **Dip at a load step** | 10 mV | 0.3 A at 3.3 V |
