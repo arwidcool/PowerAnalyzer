@@ -25,6 +25,10 @@ export interface Rows {
 /** Samples of time a row covers: the valid ones and the unit's pauses of 100 µs at most, which are in no gap count. */
 export const covered = (r: Pick<Rows, 'cnt' | 'gapN' | 'lostN' | 'skipN' | 'unmeasN'>, i: number) => r.cnt[i] + Math.max(0, r.lostN[i] + r.skipN[i] + r.unmeasN[i] - Math.trunc(r.gapN[i]));
 
+/** Most lost samples a row of a recording holds in `lostN`, 3 h of them. A longer hole fills it, and its gap count has them all. */
+export const LOST_MAX = 2 ** 32 - 1;
+export const lostAt = (r: Pick<Rows, 'lostN' | 'gapN'>, i: number) => (r.lostN[i] < LOST_MAX ? r.lostN[i] : Math.max(LOST_MAX, Math.trunc(r.gapN[i])));
+
 export type Stat3 = [number, number, number];
 /** As SpanStats in selmath.ts. */
 export interface ColStats { a: Stat3; v: Stat3; p: Stat3; dur: number; n: number; gaps: number; lost: number; skipped: number; unmeasured: number; q: number; e: number; /** Finest range a current in it was measured in, -1 none. */ fine: number }
@@ -70,7 +74,7 @@ class Acc {
   }
   row(r: Rows, i: number) {
     const kind = r.gaps[i] ? captureKind(r, i) : 0;
-    this.ln += r.lostN[i]; this.kn += r.skipN[i]; this.un += r.unmeasN[i];
+    this.ln += lostAt(r, i); this.kn += r.skipN[i]; this.un += r.unmeasN[i];
     if (this.sums) { this.fa.add(r.fillA[i]); this.fp.add(r.fillP[i]); }
     this.gn += Math.trunc(r.gapN[i]); if (r.gaps[i] === 2) this.qf = worse(this.qf, kind); else if (kind) this.gf = worse(this.gf, kind);
     if (r.gaps[i] === 3) {
@@ -251,7 +255,7 @@ export function colsScan(r: Rows, t0: number, t1: number, n: number, sps: number
     if (r.gaps[i] === 3) {
       mm(w.volts, c, r.vmin[i], r.vmax[i]); s.v[1] = Math.min(s.v[1], r.vmin[i]); s.v[2] = Math.max(s.v[2], r.vmax[i]);
     }
-    cv += covered(r, i); s.lost += r.lostN[i]; s.skipped += r.skipN[i]; s.unmeasured += r.unmeasN[i]; fa.add(r.fillA[i]); fp.add(r.fillP[i]);
+    cv += covered(r, i); s.lost += lostAt(r, i); s.skipped += r.skipN[i]; s.unmeasured += r.unmeasN[i]; fa.add(r.fillA[i]); fp.add(r.fillP[i]);
     const nn = r.cnt[i];
     if (!(nn > 0)) continue;
     if (r.range[i] >= 0 && (s.fine < 0 || r.range[i] < s.fine)) s.fine = r.range[i];

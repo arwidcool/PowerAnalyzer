@@ -49,7 +49,7 @@ class Level {
   /** `cnt`: valid samples behind the bin (the weight of its means); `cov`: samples of time its valid data covers. */
   cnt: Float64Array; cov: Float64Array; gapN: Float64Array;
   /** Samples without a value by kind, each once. */
-  lostN: Uint32Array; skipN: Uint32Array; unmeasN: Uint32Array; private none = [0, 0, 0];
+  lostN: Float64Array; skipN: Uint32Array; unmeasN: Uint32Array; private none = [0, 0, 0];
   /** What the short pauses count for charge and energy. */
   fillA: Float64Array; fillP: Float64Array; private fa = new KSum(); private fp = new KSum();
   /** Mean voltage of every sample that has one, with or without a current. */
@@ -63,7 +63,7 @@ class Level {
     this.t = new Float64Array(size); this.a = new Float64Array(size); this.amin = new Float32Array(size); this.amax = new Float32Array(size);
     this.p = new Float64Array(size); this.pmin = new Float64Array(size); this.pmax = new Float64Array(size);
     this.cnt = new Float64Array(size); this.cov = new Float64Array(size); this.gapN = new Float64Array(size); this.vm = new Float64Array(size);
-    this.lostN = new Uint32Array(size); this.skipN = new Uint32Array(size); this.unmeasN = new Uint32Array(size); this.fillA = new Float64Array(size); this.fillP = new Float64Array(size);
+    this.lostN = new Float64Array(size); this.skipN = new Uint32Array(size); this.unmeasN = new Uint32Array(size); this.fillA = new Float64Array(size); this.fillP = new Float64Array(size);
     this.v = new Float64Array(size); this.vmin = new Float32Array(size); this.vmax = new Float32Array(size);
     this.gaps = new Uint8Array(size); this.ok = new Uint8Array(size); this.range = new Int8Array(size); this.fine = new Int8Array(size);
   }
@@ -127,9 +127,9 @@ const ring = {
   v: new Float64Array(RING), vmin: new Float64Array(RING), vmax: new Float64Array(RING),
   p: new Float64Array(RING), pmin: new Float64Array(RING), pmax: new Float64Array(RING), n: new Float64Array(RING),
   /** Points without a value. Negative: only the current has none. */
-  gaps: new Int32Array(RING), /** Why, see state/gapkind.ts. */ kind: new Uint8Array(RING), range: new Int8Array(RING), head: 0, count: 0,
+  gaps: new Float64Array(RING), /** Why, see state/gapkind.ts. */ kind: new Uint8Array(RING), range: new Int8Array(RING), head: 0, count: 0,
   /** Of each row, samples without a value by kind, short pauses too. `cov`: samples of time it covers. */
-  lostN: new Uint32Array(RING), skipN: new Uint16Array(RING), unmeasN: new Uint16Array(RING), cov: new Uint16Array(RING),
+  lostN: new Float64Array(RING), skipN: new Uint16Array(RING), unmeasN: new Uint16Array(RING), cov: new Uint16Array(RING),
   /** What the short pauses count for charge and energy. */ fillA: new Float64Array(RING), fillP: new Float64Array(RING),
 };
 
@@ -493,7 +493,7 @@ function land(rows: Float64Array, n: number) {
     ring.t[h] = rows[o]; ring.a[h] = rows[o + 1]; ring.amin[h] = rows[o + 2]; ring.amax[h] = rows[o + 3];
     ring.v[h] = rows[o + 4]; ring.vmin[h] = rows[o + 5]; ring.vmax[h] = rows[o + 6];
     const kind = rowKind(rows[o + 7], rows[o + 12], rows[o + 8]);
-    ring.gaps[h] = rows[o + 7]; ring.kind[h] = kind; ring.range[h] = rows[o + 8];
+    ring.gaps[h] = Math.trunc(rows[o + 7]); ring.kind[h] = kind; ring.range[h] = rows[o + 8];
     ring.p[h] = rows[o + 9]; ring.pmin[h] = rows[o + 10]; ring.pmax[h] = rows[o + 11]; ring.n[h] = rows[o + 12];
     ring.lostN[h] = rows[o + 13]; ring.skipN[h] = rows[o + 14]; ring.unmeasN[h] = rows[o + 15]; ring.fillA[h] = rows[o + 16]; ring.fillP[h] = rows[o + 17];
     ring.cov[h] = rows[o + 12] + rows[o + 13] + rows[o + 14] + rows[o + 15] - Math.abs(ring.gaps[h]);
@@ -804,7 +804,7 @@ export function liveRows(t0: number, t1: number) {
   const copy = <T extends Float64Array | Float32Array | Uint32Array | Uint16Array | Int8Array>(to: T, from: ArrayLike<number> & { subarray(a: number, b: number): ArrayLike<number> }): T => { to.set(from.subarray(i, i + m)); if (n > m) to.set(from.subarray(0, n - m), m); return to; };
   const f = (x: Float64Array) => copy(new Float32Array(n), x), t = copy(new Float64Array(n), ring.t), gap = copy(new Float32Array(n), ring.gaps), cover = copy(new Uint16Array(n), ring.cov);
   for (let j = 0; j < n; j++) { t[j] /= SPS; if (gap[j] < 0) gap[j] = -gap[j]; }
-  return { n, t, amax: f(ring.amax), a: f(ring.a), cnt: f(ring.n), gap, lost: copy(new Uint32Array(n), ring.lostN), cov: (j: number) => cover[j], cover, fill: f(ring.fillA), vmin: f(ring.vmin), vmax: f(ring.vmax), v: f(ring.v), range: copy(new Int8Array(n), ring.range) };
+  return { n, t, amax: f(ring.amax), a: f(ring.a), cnt: f(ring.n), gap, lost: copy(new Float64Array(n), ring.lostN), cov: (j: number) => cover[j], cover, fill: f(ring.fillA), vmin: f(ring.vmin), vmax: f(ring.vmax), v: f(ring.v), range: copy(new Int8Array(n), ring.range) };
 }
 
 /** What a row is for the lab (engine/lab/protocol.ts Rows). */

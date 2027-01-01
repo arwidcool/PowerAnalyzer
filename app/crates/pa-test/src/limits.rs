@@ -232,7 +232,7 @@ impl Span {
     pub fn push_block(&mut self, b: &Block, above: Option<f64>) {
         self.first.get_or_insert(b.t);
         self.end = b.t + b.n as u64;
-        self.lost += b.lost as u64;
+        self.lost += b.lost as u64 + b.more;
         self.none += b.gaps.saturating_sub(b.lost) as u64;
         self.skipped += b.skipped as u64;
         self.unmeasured += b.unmeasured as u64;
