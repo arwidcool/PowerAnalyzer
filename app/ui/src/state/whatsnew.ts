@@ -3,6 +3,14 @@ import { newer } from '../update/state.ts';
 /** `tag`: a control that is new, or one that moved. Its line says where it is. */
 export interface News { version: string; items: { title: string; line: string; desktop?: string; tag?: 'New' | 'Moved' }[] }
 export const NEWS: News[] = [
+  { version: '0.2.2', items: [
+    { tag: 'New', title: 'Guided calibration', line: 'Calibrate with any multimeter, step by step, with a picture of every wire.' },
+    { title: 'Output start', line: 'A lower voltage set while the output starts is taken at once.' },
+    { title: 'Remote sense', line: 'Each start measures the wires anew. Other wires no longer get too much voltage.' },
+    { title: 'Current limit', line: 'A small limit holds its value after a change, also at low voltage.' },
+    { title: 'Updates', line: 'The firmware before stays kept until the new one is confirmed.' },
+    { title: 'Recordings', line: 'Timed ones hold their whole time. Long ones no longer fill the memory.' },
+  ] },
   { version: '0.2.1', items: [
     { title: 'Device limits', line: 'A trigger pulse or a waiting sequence no longer passes them.' },
     { title: 'Protections', line: 'The short guard and the power limit see currents over 4.3 A.' },
