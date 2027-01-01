@@ -53,8 +53,8 @@ export class RawKeep {
     try {
       await this.store!.put(n, join(c));
       if (life !== this.life) { void this.store!.drop(n, n).catch(() => { /* removed at the next start */ }); return; }
-      if (this.hot[0] !== c[0]) return; // the memory was full before the disk had it
-      this.hot.splice(0, c.length); this.hotBytes -= size; this.bad = 0;
+      // The memory can have been full before the disk had it: some of them are out of it already.
+      const on = new Set(c); this.hot = this.hot.filter(x => !on.has(x) || (this.hotBytes -= x.b.length, false)); this.bad = 0;
       this.cold.push({ n, size, t0: c[0].t0, t1: c[c.length - 1].t1 }); this.coldBytes += size;
     } catch (e) {
       // Full: from now on what is there is the limit. No room at all: memory only.
