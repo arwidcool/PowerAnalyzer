@@ -831,22 +831,33 @@ PA_COLD bool hex6(const char *s, unsigned long &v)
     return end == s + 6 && *end == '\0';
 }
 
+PA_COLD bool is(uint8_t argc, char **argv, uint8_t i, const char *word) { return argc > i && strcmp(argv[i], word) == 0; }
+
+/* 'panel <name> <value>' */
+struct One {
+    char    name[7];
+    uint8_t max;
+    void (*set)(uint8_t);
+};
+PA_COLD_DATA const One kOne[] = {{"bl", 100u, PanelLink::setBacklight}, {"theme", CFG_PANEL_THEMES - 1u, PanelLink::setTheme},
+                                 {"bright", 255u, PanelLink::setLedBright}, {"vol", 255u, PanelLink::setVolume}, {"fan", 100u, PanelLink::setFan}};
+
 PA_COLD void cmdPanel(uint8_t argc, char **argv)
 {
     unsigned long a = 0u, b = 0u, c = 0u;
-    if (argc >= 2u && strcmp(argv[1], "led") == 0) {   /* led <0-24> <mode 0-4> <colour 0-15> */
+    if (is(argc, argv, 1u, "led")) {   /* led <0-24> <mode 0-4> <colour 0-15> */
         if (argc == 5u && num(argv[2], CFG_PANEL_LEDS - 1u, a) && num(argv[3], 4u, b) && num(argv[4], 15u, c)) {
             PanelLink::setLed((uint8_t)a, (uint8_t)b, (uint8_t)c);
             return;
         }
     }
-    if (argc >= 2u && strcmp(argv[1], "bl") == 0) {
-        if (argc == 3u && num(argv[2], 100u, a)) {
-            PanelLink::setBacklight((uint8_t)a);
+    for (const One &o : kOne) {
+        if (is(argc, argv, 1u, o.name) && argc == 3u && num(argv[2], o.max, a)) {
+            o.set((uint8_t)a);
             return;
         }
     }
-    if (argc >= 2u && strcmp(argv[1], "rtc") == 0) {
+    if (is(argc, argv, 1u, "rtc")) {
         if (argc == 4u && strcmp(argv[2], "set") == 0 && num(argv[3], 0xFFFFFFFFul, a)) {
             PanelLink::setEpoch((uint32_t)a);
             return;
@@ -861,41 +872,19 @@ PA_COLD void cmdPanel(uint8_t argc, char **argv)
         Debug::printf("  rtc %lu  %s UTC\r\n", (unsigned long)e, t);
         return;
     }
-    if (argc >= 2u && strcmp(argv[1], "theme") == 0) {
+    if (is(argc, argv, 1u, "theme")) {
         unsigned long fx = 0u, ca = 0u, cb = 0u, ms = 0u;
-        if (argc == 3u && num(argv[2], CFG_PANEL_THEMES - 1u, a)) {
-            PanelLink::setTheme((uint8_t)a);
-            return;
-        }
         if (argc == 7u && strcmp(argv[2], "custom") == 0 && num(argv[3], CFG_PANEL_FX - 1u, fx) && hex6(argv[4], ca) &&
             hex6(argv[5], cb) && num(argv[6], CFG_PANEL_PERIOD_MAX_MS, ms) && ms >= CFG_PANEL_PERIOD_MIN_MS) {
             PanelLink::setThemeCustom((uint8_t)fx, (uint32_t)ca, (uint32_t)cb, (uint16_t)ms);
             return;
         }
     }
-    if (argc >= 2u && strcmp(argv[1], "bright") == 0) {
-        if (argc == 3u && num(argv[2], 255u, a)) {
-            PanelLink::setLedBright((uint8_t)a);
-            return;
-        }
+    if (argc == 3u && is(argc, argv, 1u, "fan") && strcmp(argv[2], "auto") == 0) {
+        PanelLink::setFan(CFG_PANEL_FAN_AUTO);
+        return;
     }
-    if (argc >= 2u && strcmp(argv[1], "vol") == 0) {
-        if (argc == 3u && num(argv[2], 255u, a)) {
-            PanelLink::setVolume((uint8_t)a);
-            return;
-        }
-    }
-    if (argc >= 2u && strcmp(argv[1], "fan") == 0) {
-        if (argc == 3u && strcmp(argv[2], "auto") == 0) {
-            PanelLink::setFan(CFG_PANEL_FAN_AUTO);
-            return;
-        }
-        if (argc == 3u && num(argv[2], 100u, a)) {
-            PanelLink::setFan((uint8_t)a);
-            return;
-        }
-    }
-    if (argc >= 2u && strcmp(argv[1], "sound") == 0) {
+    if (is(argc, argv, 1u, "sound")) {
         if (argc == 5u && strcmp(argv[2], "tone") == 0 && num(argv[3], 65535u, a) && num(argv[4], 65535u, b)) {
             PanelLink::sound(0u, (uint16_t)a, (uint16_t)b);
             return;
@@ -905,7 +894,7 @@ PA_COLD void cmdPanel(uint8_t argc, char **argv)
             return;
         }
     }
-    if (argc >= 2u && strcmp(argv[1], "update") == 0) {   
+    if (is(argc, argv, 1u, "update")) {   
         Debug::printf("  %s\r\n", PanelLink::update() ? "panel update: reading PANEL.BIN" : "update running");
         return;
     }

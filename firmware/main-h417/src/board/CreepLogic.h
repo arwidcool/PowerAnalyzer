@@ -17,6 +17,7 @@
  */
 #pragma once
 
+#include <stddef.h>
 #include <stdint.h>
 
 #include "board/CreepFit.h"
@@ -233,8 +234,6 @@ constexpr uint8_t slowCount()
     for (const Bent &u : kBent) { n = (uint8_t)(n + 1 + slow(u.perV)); }
     return n;
 }
-template <typename X> struct Plain { using T = X; };
-template <typename X> struct Plain<X &> { using T = X; };
 struct Slow {   /* the upper 16 bits of each: 1 mV steps, under 0.1 nA for these units */
     uint16_t v[(slowCount() + 1u) & ~1u];
 };
@@ -263,26 +262,9 @@ struct Model {
         tickUs = 0u;
     }
 
-    /* put(state, kept): both directions of the retained copy, in one order */
-    template <typename M, typename S, typename F> static void each(M &m, S &s, F put)
-    {
-        uint8_t n = 0u;
-        for (uint8_t k = 0u; k < kNL; k++) { if (slow(kLag[k].per)) { put(m.lag[k], s.v[n++]); } }
-        for (uint8_t k = 0u; k < kNC; k++) { if (slow(kCreep[k].per)) { put(m.cr[k], s.v[n++]); } }
-        for (uint8_t k = 0u; k < kNA; k++) { if (slow(kWorn[k].per)) { put(m.worn[k], s.v[n++]); } }
-        for (uint8_t k = 0u; k < kNP; k++) { if (slow(kPlay[k].perY)) { put(m.y[k], s.v[n++]); } if (slow(kPlay[k].per)) { put(m.play[k], s.v[n++]); } }
-        for (uint8_t k = 0u; k < kNT; k++) { if (slow(kTrap[k].perC) || slow(kTrap[k].perE)) { put(m.trap[k], s.v[n++]); } }
-        for (uint8_t k = 0u; k < kNB; k++) { put(m.bent[k], s.v[n++]); if (slow(kBent[k].perV)) { put(m.late[k], s.v[n++]); } }
-        for (uint8_t k = 0u; k < kNM; k++) { put(m.moved[k], s.v[n++]); }
-    }
-    void keep(Slow &s) const { s.v[count(s.v) - 1u] = 0u; each(*this, s, [](auto &m, uint16_t &v) { v = (uint16_t)((uint32_t)m >> 16); }); }
-    PA_COLD_INL void back(const Slow &s)   /* after rest() */
-    {
-        each(*this, s, [](auto &m, const uint16_t &v) { m = (typename Plain<decltype(m)>::T)(((uint32_t)v << 16) | 0x8000u); });
-        for (uint8_t k = 0u; k < kNP; k++) {
-            if (!slow(kPlay[k].per)) { play[k] = curve(kPlay[k].g, y[k] >> 6); }   /* fast: has followed y */
-        }
-    }
+    /* The retained copy: kSlowAt names the words, for both directions */
+    void     keep(Slow &s) const;
+    PA_COLD_INL void back(const Slow &s);   /* after rest() */
 
     void tick(int32_t uv)
     {
@@ -361,5 +343,43 @@ struct Model {
         return (q + (t >> 8)) >> 14;
     }
 };
+
+/* Where the units of Slow stand in Model, in words, in the order they are kept */
+struct SlowAt {
+    uint8_t w[slowCount()];
+};
+constexpr SlowAt slowAt()
+{
+    SlowAt  t{};
+    uint8_t n = 0u, at = 0u;
+    for (const Lag &u : kLag) { if (slow(u.per)) { t.w[n++] = at; } at++; }
+    for (const Creep &u : kCreep) { if (slow(u.per)) { t.w[n++] = at; } at++; }
+    for (const Worn &u : kWorn) { if (slow(u.per)) { t.w[n++] = at; } at++; }
+    for (const Play &u : kPlay) { if (slow(u.perY)) { t.w[n++] = at; } if (slow(u.per)) { t.w[n++] = (uint8_t)(at + kNP); } at++; }
+    at = (uint8_t)(at + kNP);
+    for (const Trap &u : kTrap) { if (slow(u.perC) || slow(u.perE)) { t.w[n++] = at; } at++; }
+    for (const Bent &u : kBent) { t.w[n++] = at; if (slow(u.perV)) { t.w[n++] = (uint8_t)(at + kNB); } at++; }
+    at = (uint8_t)(at + kNB);
+    for (uint8_t k = 0u; k < kNM; k++) { t.w[n++] = at++; }
+    return t;
+}
+constexpr SlowAt kSlowAt = slowAt();
+static_assert(offsetof(Model, lag) == 0u && offsetof(Model, trap) == 4u * (kNL + kNC + kNA + 2u * kNP) &&
+              offsetof(Model, moved) == offsetof(Model, trap) + 4u * (kNT + 2u * kNB), "slowAt() counts the words of Model");
+
+inline void Model::keep(Slow &s) const
+{
+    const uint32_t *const m = reinterpret_cast<const uint32_t *>(this);
+    s.v[count(s.v) - 1u] = 0u;
+    for (uint8_t k = 0u; k < slowCount(); k++) { s.v[k] = (uint16_t)(m[kSlowAt.w[k]] >> 16); }
+}
+inline void Model::back(const Slow &s)
+{
+    uint32_t *const m = reinterpret_cast<uint32_t *>(this);
+    for (uint8_t k = 0u; k < slowCount(); k++) { m[kSlowAt.w[k]] = ((uint32_t)s.v[k] << 16) | 0x8000u; }
+    for (uint8_t k = 0u; k < kNP; k++) {
+        if (!slow(kPlay[k].per)) { play[k] = curve(kPlay[k].g, y[k] >> 6); }   /* fast: has followed y */
+    }
+}
 
 }  // namespace CreepLogic
