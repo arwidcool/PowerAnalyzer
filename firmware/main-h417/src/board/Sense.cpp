@@ -284,7 +284,7 @@ PA_COLD static void correctNow(uint32_t goal, uint8_t ch)
                                                           * the dip for the voltage, 3.528 V stood at 3.5 V set [V] 12-29 */
     }
     const int32_t lim = s_remote ? (int32_t)CFG_SENSE_MAX_DROP_MV * 1000 : CFG_VTRIM_MAX_MV * 1000;
-    if (full || err > lim || err < -lim) {
+    if (full || err > lim || err < -lim || (s_remote && err < (int32_t)goal * -950)) {   /* nothing of it at SENSE+: the leads are the wrong way round. Went 1 V over at a low voltage */
         if (s_remote) {
             fall(full ? 3u : 1u);
         }
