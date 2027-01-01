@@ -11,16 +11,12 @@ pip install .
 ```
 import poweranalyzer
 
-pa = poweranalyzer.connect("10.77.0.1")
-print(pa.identify())
-pa.close()
-```
-A `with` block closes the connection by itself:
-```
 with poweranalyzer.connect("10.77.0.1") as pa:
-    print(pa.voltage)
+    print(pa.identify())
 ```
+The `with` block closes the connection. Without one, end with `pa.close()`.
 
+{tight}
 | Argument | At first | For |
 |---|---|---|
 | `host` | | Address of the unit |
@@ -29,6 +25,7 @@ with poweranalyzer.connect("10.77.0.1") as pa:
 | `timeout` | 10.0 | Seconds to wait for an answer |
 
 ### Errors in Python
+{tight}
 | Error | Means |
 |---|---|
 | `LinkError` | No connection, or no answer |
@@ -100,7 +97,7 @@ with pa.powered(3.3, current_limit=0.1):
     rec = pa.record(5)                   # 5 s, in memory
     pa.record(60, "run.pacap")           # 60 s, into a new file
 ```
-The output must be on. A recording is refused while a fault is live. One second takes about 2.4 MB, so take a file for more than a minute. The app opens the file too.
+The output must be on. A recording is refused while a fault is live. One second takes about 3 MB, so take a file for more than a minute. The app opens the file too.
 
 | Call | Does |
 |---|---|
