@@ -24,6 +24,7 @@
 #include "pa_cold.h"
 
 #include "pt.h"
+#include "v3f/Fat32.h"
 
 namespace {
 
@@ -169,42 +170,33 @@ void dropCache()
 
 // ---------------------------------------------------------------- volume
 
-bool sig(const uint8_t *s) { return s[510] == 0x55u && s[511] == 0xAAu; }
 
 PA_COLD bool parseVbr(const uint8_t *s, uint32_t vol)
 {
-    if (!sig(s) || (s[0] != 0xEBu && s[0] != 0xE9u) || u16(s + 11) != 512u || memcmp(s + 82, "FAT32   ", 8) != 0) {
+    Fat32::Volume v;
+    if (!Fat32::volume(s, vol, v) || v.nf > 4u) {
         return false;
     }
-    const uint32_t spc = s[13], rsvd = u16(s + 14), nf = s[16], fatSz = u32(s + 36), root = u32(s + 44);
-    const uint32_t tot = u16(s + 19) != 0u ? u16(s + 19) : u32(s + 32);
-    if (spc == 0u || spc > 128u || (spc & (spc - 1u)) != 0u || rsvd == 0u || nf == 0u || nf > 4u || fatSz == 0u || root < 2u) {
-        return false;
-    }
-    if (fatSz > tot / nf || rsvd + nf * fatSz >= tot) {
-        return false;
-    }
-    const uint32_t meta = rsvd + nf * fatSz;
     s_vol   = vol;
-    s_fat   = vol + rsvd;
-    s_fatSz = fatSz;
-    s_nf    = nf;
-    s_data  = vol + meta;
-    s_spc   = spc;
+    s_fat   = v.fat;
+    s_fatSz = v.fatSz;
+    s_nf    = v.nf;
+    s_data  = v.data;
+    s_spc   = v.spc;
     s_spcSh = 0u;
-    while ((1u << s_spcSh) < spc) {
+    while ((1u << s_spcSh) < v.spc) {
         s_spcSh++;
     }
-    s_clusters = (tot - meta) >> s_spcSh;
-    if (s_clusters > fatSz * 128u - 2u) {
-        s_clusters = fatSz * 128u - 2u;   /* the FAT holds fewer entries than the data area has clusters */
+    s_clusters = v.clusters;
+    if (s_clusters > v.fatSz * 128u - 2u) {
+        s_clusters = v.fatSz * 128u - 2u;   /* the FAT holds fewer entries than the data area has clusters */
     }
-    const uint32_t keep = (CFG_SPILL_SECTORS + spc - 1u) >> s_spcSh;   /* the end is the stream's (v3f/SdSpill); files already there stay */
+    const uint32_t keep = (CFG_SPILL_SECTORS + v.spc - 1u) >> s_spcSh;   /* the end is the stream's (v3f/SdSpill); files already there stay */
     s_alEnd  = s_clusters > 8u * keep ? s_clusters - keep : s_clusters;
-    s_root   = root;
-    s_fsinfo = u16(s + 48) != 0u && u16(s + 48) != 0xFFFFu ? vol + u16(s + 48) : 0u;
+    s_root   = v.root;
+    s_fsinfo = v.info != 0u && v.info != 0xFFFFu ? vol + v.info : 0u;
     s_hint   = 2u;
-    return clusOk(root);
+    return clusOk(v.root);
 }
 
 Pt s_mPt;
@@ -222,15 +214,7 @@ bool mount()
         PT_EXIT(s_mPt);
     }
     s_vol = 0u;
-    if (sig(p)) {
-        for (uint16_t q = 446u; q < 510u; q += 16u) {
-            if (p[q + 4] == 0x0Bu || p[q + 4] == 0x0Cu) {
-                s_vol = u32(p + q + 8);
-                break;
-            }
-        }
-    }
-    if (s_vol == 0u) {
+    if (!Fat32::partition(p, s_vol) || s_vol == 0u) {
         s_err = Res::NoVolume;
         PT_EXIT(s_mPt);
     }

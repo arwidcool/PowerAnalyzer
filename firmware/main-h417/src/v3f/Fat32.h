@@ -23,6 +23,16 @@ struct Read {
     uint8_t *dst;
 };
 
+struct Volume {
+    uint32_t fat, fatSz, nf;       // first FAT, its blocks, how many
+    uint32_t data, spc, clusters;  // first data block, blocks per cluster, clusters
+    uint32_t root, sectors, info;  // root folder's cluster, whole volume, FSInfo block in it
+};
+/** What the boot block s at block vol says. false = no FAT32 volume. Used by v3f/FatW too. */
+bool volume(const uint8_t *s, uint32_t vol, Volume &v);
+/** The first FAT32 partition of the partition table s. false = none */
+bool partition(const uint8_t *s, uint32_t &vol);
+
 /** name83: 11 bytes, space padded ("FONTS   BIN"). dst: max bytes, a multiple of 512. sector: 512 B work buffer.
  *  Both 16-byte aligned. maxBlocks: blocks per read at most. */
 void   begin(const char *name83, uint8_t *dst, uint32_t max, uint8_t *sector, uint16_t maxBlocks);

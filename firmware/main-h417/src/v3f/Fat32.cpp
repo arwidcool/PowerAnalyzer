@@ -41,32 +41,19 @@ void finish(Status st)
 
 bool sig(const uint8_t *s) { return s[510] == 0x55u && s[511] == 0xAAu; }
 
-bool isFat32Vbr(const uint8_t *s)
-{
-    return sig(s) && (s[0] == 0xEBu || s[0] == 0xE9u) && u16(s + 11) == kSec && memcmp(s + 82, "FAT32   ", 8) == 0;
-}
-
 PA_COLD bool parseVbr(const uint8_t *s, uint32_t vol)
 {
-    if (!isFat32Vbr(s)) {
-        return false;
-    }
-    const uint32_t spc = s[13], rsvd = u16(s + 14), nf = s[16], fatSz = u32(s + 36), root = u32(s + 44);
-    const uint32_t tot = u16(s + 19) != 0u ? u16(s + 19) : u32(s + 32);
-    if (spc == 0u || (spc & (spc - 1u)) != 0u || rsvd == 0u || nf == 0u || fatSz == 0u || root < 2u) {
-        return false;
-    }
-    const uint64_t meta = (uint64_t)rsvd + (uint64_t)nf * fatSz;
-    if (meta >= tot) {
+    Volume v;
+    if (!volume(s, vol, v)) {
         return false;
     }
     s_vol        = vol;
-    s_fat        = vol + rsvd;
-    s_data       = vol + (uint32_t)meta;
-    s_spc        = spc;
-    s_volSectors = tot;
-    s_clusters   = (tot - (uint32_t)meta) / spc;
-    s_clus       = root;
+    s_fat        = v.fat;
+    s_data       = v.data;
+    s_spc        = v.spc;
+    s_volSectors = v.sectors;
+    s_clusters   = v.clusters;
+    s_clus       = v.root;
     s_secIdx     = 0u;
     return true;
 }
@@ -178,6 +165,33 @@ void scanDir()
 
 }  // namespace
 
+PA_COLD bool volume(const uint8_t *s, uint32_t vol, Volume &v)
+{
+    if (!sig(s) || (s[0] != 0xEBu && s[0] != 0xE9u) || u16(s + 11) != kSec || memcmp(s + 82, "FAT32   ", 8) != 0) {
+        return false;
+    }
+    const uint32_t spc = s[13], rsvd = u16(s + 14), nf = s[16], fatSz = u32(s + 36), root = u32(s + 44);
+    const uint32_t tot = u16(s + 19) != 0u ? u16(s + 19) : u32(s + 32);
+    if (spc == 0u || (spc & (spc - 1u)) != 0u || rsvd == 0u || nf == 0u || fatSz == 0u || root < 2u || fatSz > tot / nf ||
+        rsvd >= tot - nf * fatSz) {
+        return false;
+    }
+    const uint32_t meta = rsvd + nf * fatSz;
+    v = {vol + rsvd, fatSz, nf, vol + meta, spc, (tot - meta) / spc, root, tot, u16(s + 48)};
+    return true;
+}
+
+bool partition(const uint8_t *s, uint32_t &vol)
+{
+    for (uint16_t p = 446u; sig(s) && p < 510u; p += 16u) {
+        if (s[p + 4] == 0x0Bu || s[p + 4] == 0x0Cu) {   /* FAT32 CHS, FAT32 LBA */
+            vol = u32(s + p + 8);
+            return true;
+        }
+    }
+    return false;
+}
+
 void begin(const char *name83, uint8_t *dst, uint32_t max, uint8_t *sector, uint16_t maxBlocks)
 {
     s_name      = name83;
@@ -245,19 +259,10 @@ void done(bool ok)
             s_step = Step::Dir;
             return;
         }
-        if (!sig(s_sec)) {
+        s_step = Step::Vbr;
+        if (!partition(s_sec, s_vol)) {
             finish(Status::NoVolume);
-            return;
         }
-        for (uint16_t p = 446u; p < 510u; p += 16u) {
-            const uint8_t type = s_sec[p + 4];
-            if (type == 0x0Bu || type == 0x0Cu) {   /* FAT32 CHS, FAT32 LBA */
-                s_vol  = u32(s_sec + p + 8);
-                s_step = Step::Vbr;
-                return;
-            }
-        }
-        finish(Status::NoVolume);
         return;
     case Step::Vbr:
         if (!parseVbr(s_sec, s_vol)) {
