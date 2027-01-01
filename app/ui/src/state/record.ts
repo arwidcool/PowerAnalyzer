@@ -182,7 +182,7 @@ async function open(manual: boolean, powerOn: boolean) {
 let closing: Promise<void> | null = null;
 export const stopRecording = () => (closing ??= close().finally(() => { closing = null; }));
 async function close() {
-  await opened();
+  if (opening) await opened(); // else at once: another unit ends it (stream.ts start), and right behind this call the clock and the marks are those of the new one
   clearTimeout(stopTimer);
   const s = sink, c = cap;
   if (s && c?.out) { c.end(); rowsOut(); } // the last rows go out before the file is closed
