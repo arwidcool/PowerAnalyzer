@@ -66,6 +66,7 @@ _ZN5Relay8k1ClosedEv
 _ZN5Sense6remoteEv
 _ZN5Store4busyEv
 _ZN6CurCal4busyEv
+_ZN6SdCard4readEmtPh
 _ZN6SdCard5stateEv
 _ZN6SdCard8readDoneERb
 _ZN7Ads11152upEv
@@ -88,6 +89,7 @@ _ZN7ScpiDev4currEv
 _ZN7ScpiDev4voltEv
 _ZN7ScpiDev5senseEv
 _ZN7ScpiDev8rangeSetEv
+_ZN7SdSpill3lbaEv
 _ZN8Adc517012upEv
 _ZN8Adc517014readEhPFvbhtPvES0_
 _ZN8CapModel13currentNaWideERA4_KN3Acq3SumEmRb
@@ -140,12 +142,13 @@ _ZN9Setpoints10vsetAtZeroEv
 _ZN9Setpoints11vsetTrimNowEv
 _ZN9Setpoints14vsetTargetCodeEv
 _ZN9Setpoints5outUvEm
+_ZN9Setpoints6vsetMvEm
 _ZN9Setpoints7modeSetEtb
 _ZN9Setpoints7vsetRawEt
+_ZN9Setpoints8codeUpUvEm
 _ZN9Setpoints8vsetCodeEv
 _ZN9Setpoints8vsetNow0Ev
 _ZN9Setpoints9codeForMvEmb
-_ZN9Setpoints9codeForUvEm
 _ZN9WebUpdate7stagingEv
 _ZN9ZeroSweep7runningEv
 _ZNK8DriftFit4restEm

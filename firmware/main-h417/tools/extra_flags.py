@@ -41,8 +41,12 @@ TEXT = {
                  "board/Setpoints.cpp", "board/Settings.cpp", "board/SourceEnable.cpp", "board/SourceMode.cpp",
                  "board/Watchdog.cpp", "board/Disturb.cpp", "board/CurCal.cpp", "board/ZeroAll.cpp",
                  "board/UsbPd.cpp", "board/Vio.cpp", "board/Clock.cpp", "board/Cores.cpp", "board/Pins.cpp", "net/CardOps.cpp", "net/Net.cpp",
-                 "system/Debug.cpp", "system/Fault.cpp", "v5f/App.cpp", "v5f/Ladder.cpp", "v5f/board_faults.cpp"],
-    "main_v3f": ["display/PanelScreen.cpp", "display/PanelText.cpp"],   # texts only, no buffer a DMA uses
+                 "system/Debug.cpp", "system/Fault.cpp", "v5f/App.cpp", "v5f/Ladder.cpp", "v5f/board_faults.cpp",
+                 "board/Adc51701.cpp", "board/Ads1115.cpp", "board/DebugUart.cpp", "board/DigIo.cpp", "board/FlashTry.cpp",
+                 "board/I2c4.cpp", "board/LimitMode.cpp", "board/Retain.cpp", "board/Spi2.cpp", "net/Hash.cpp",
+                 "system/Fmt.cpp", "system/Hal_h417.cpp", "shared/Gpio_h417.cpp"],
+    "main_v3f": ["display/PanelScreen.cpp", "display/PanelText.cpp", "display/FontPack.cpp", "display/UpdateScreen.cpp",   # texts only, no buffer a DMA uses
+                 "display/TestScreens.cpp", "v3f/Panel.cpp", "v3f/Play.cpp", "v3f/SdFonts.cpp", "v3f/Fat32.cpp", "v3f/FatW.cpp", "shared/Gpio_h417.cpp"],
 }
 
 
