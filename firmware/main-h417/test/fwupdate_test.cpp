@@ -366,6 +366,11 @@ static void panel()
     fresh(); g_panelEnd = 2; CHECK(ready() && FwUpdate::start(2) == nullptr, "start"); run();
     CHECK(FwUpdate::stage() == Stage::Failed && err() == "Front panel: no answer" && !g_card.count(kFlag), "%s", err().c_str());
     fresh(); g_panelBusy = true; CHECK(ready() && FwUpdate::start(2) == nullptr, "start"); run(); CHECK(FwUpdate::stage() == Stage::Failed, "busy panel link");
+    CHECK(err() == "Front panel busy." && !g_card.count(kFlag), "busy: '%s', flag left %d", err().c_str(), (int)g_card.count(kFlag));
+    g_panelBusy = false; boot(); run(); CHECK(FwUpdate::stage() == Stage::Idle && g_panelGot.empty(), "told as failed, and the next start installs it unasked");
+    // a power cut while the main update writes the flag: an empty one, nothing kept, the panel untouched
+    fresh(); g_card[kFlag] = Bytes(); boot(); run();
+    CHECK(FwUpdate::stage() == Stage::Idle && err().empty() && !g_card.count(kFlag) && g_panelGot.empty(), "an empty flag and nothing kept: '%s', stage %d", err().c_str(), (int)FwUpdate::stage());
     // a power cut at any pass: the next start goes on
     fresh(); CHECK(ready() && FwUpdate::start(2) == nullptr, "start"); const int all = run();
     int on = 0;
@@ -395,6 +400,11 @@ static void panel()
     set(true, true); g_dead = true; run(); CHECK(FwUpdate::stage() == Stage::Failed && g_card.count(kFlag) && g_card["PANELOLDBIN"] == old, "the panel says nothing: %s", err().c_str());
     g_dead = false; boot(); run(); CHECK(FwUpdate::stage() == Stage::Failed && err() == kBack && g_runs == old && !g_card.count(kFlag), "the next start puts it back: %s", err().c_str());
     set(true, true); g_panelEnd = FwUpdate::kPanelUntouched; run(); CHECK(FwUpdate::stage() == Stage::Failed && g_runs == old && g_starts == 1, "not begun: nothing goes back");
+    CHECK(g_card[CFG_PANEL_FILE_NAME] == old && !g_card.count(kFlag), "not begun: PANEL.BIN is not what the panel runs");
+    g_panelEnd = 1; CHECK(ready() && FwUpdate::start(2) == nullptr, "start"); run(); CHECK(err() == kBack && g_runs == old, "not begun, tried again with bad firmware: %s", err().c_str());
+    set(true, true); g_panelBusy = true; run(); g_panelBusy = false; CHECK(ready() && FwUpdate::start(2) == nullptr, "start"); run(); CHECK(err() == kBack && g_runs == old, "busy, tried again with bad firmware: %s", err().c_str());
+    set(true, true); g_dead = true; run(); g_dead = false; g_panelBusy = true; for (int k = 0; k < 6; k++) { boot(); run(); CHECK(err() == "Front panel busy." && g_card.count(kFlag), "busy on the way back: given up after %d", k); }
+    g_panelBusy = false; boot(); run(); CHECK(err() == kBack && g_runs == old && !g_card.count(kFlag), "busy on the way back, then not: %s", err().c_str());
     for (int k = 0; k < 400; k++) {   // power cuts at any pass, bad and good firmware: never a panel without firmware in the end
         const bool bad = k & 1; set(bad, true);
         for (int i = rand() % allBad; i > 0; i--) { FwUpdate::task(); g_ms++; }

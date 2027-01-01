@@ -550,17 +550,30 @@ PA_COLD bool jobPanel()
         drop();   /* PanelLink has the file read by the display core */
         s_t0 = s_p.ms();
         PT_WAIT(s_pt, (s_bad = !s_p.panelStart()) == false || s_p.ms() - s_t0 >= CFG_FW_PANEL_MS);
-        if (s_bad) {
-            FAIL("Front panel busy.");
+        if (s_bad && s_flag.phase >= kGoesBack) {
+            FAIL("Front panel busy.");   /* it may have none that runs: every start tries again */
         }
-        s_why = nullptr;
-        PT_WAIT(s_pt, panelStep());
-        if (s_k == FwUpdate::kPanelDone) {
+        if (s_bad) {
+            put(s_err, sizeof(s_err), "Front panel busy.");
+            s_k = FwUpdate::kPanelUntouched;
+        } else {
+            s_why = nullptr;
+            PT_WAIT(s_pt, panelStep());
+            if (s_k == FwUpdate::kPanelDone) {
+                break;
+            }
+            put(s_err, sizeof(s_err), "Front panel: ");
+            put(s_err + 13, sizeof(s_err) - 13u, s_why != nullptr ? s_why : "no answer");
+        }
+        if (s_flag.phase >= kGoesBack) {
             break;
         }
-        put(s_err, sizeof(s_err), "Front panel: ");
-        put(s_err + 13, sizeof(s_err) - 13u, s_why != nullptr ? s_why : "no answer");
-        if (s_k == FwUpdate::kPanelUntouched || s_flag.phase >= kGoesBack) {
+        if (s_k == FwUpdate::kPanelUntouched) {   /* PANEL.BIN is again what runs, or the next try would keep the new one as the one before */
+            CARD(s_pt, Op::Read, kOld, 0u, 512u);
+            s_len = s_size;
+            if (s_r == Res::Ok) {
+                PT_CALL(s_pt, s_subPt, copy(kOld, 0u, kPanel));
+            }
             break;
         }
         s_flag.phase = kGoesBack;
@@ -694,8 +707,13 @@ PA_COLD bool jobStart()   /* once the card is there or is not */
         }
     }
     if (s_r == Res::Ok && s_size == 0u) {   /* power went while it was written, the panel may have none that runs: the kept one goes in */
-        s_flag.phase = kGoesBack;
-        s_asked      = FwUpdate::kPanel;
+        CARD(s_pt, Op::Read, kOld, 0u, 512u);
+        if (s_r == Res::NotFound) {
+            s_r = Res::Ok;   /* none kept: the panel was not touched yet */
+        } else {
+            s_flag.phase = kGoesBack;
+            s_asked      = FwUpdate::kPanel;
+        }
     }
     if (s_r == Res::Ok && s_asked == 0u) {
         CARD(s_pt, Op::Remove, kFlag, 0u, 0u);
