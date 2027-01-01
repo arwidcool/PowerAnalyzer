@@ -74,6 +74,13 @@ The voltage amplifier minus input is the end of R55 that is not on C39.
 
 Tell the unit once that the new R107 and R108 are fitted: send the SCPI command `CURR:RANG:PART NEW`. The unit keeps the setting, also after a factory reset.
 
+Front panel, only for a unit with a case fan:
+
+| Where | Fit | What it does |
+|---|---|---|
+| R30 | 1 kΩ instead of 2.2 kΩ | Reads the speed of a slow fan |
+| R36 | 3.3 MΩ instead of 2.2 MΩ | Reads the speed of a slow fan |
+
 ## Cases
 
 Both cases are 3D printed.
