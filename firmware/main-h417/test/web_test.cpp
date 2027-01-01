@@ -1066,6 +1066,40 @@ static void testPutClip()
     const Check c = fsck(dk);
     CHECK(c.ok && c.leaks == 0u, "card clean: %s, %u leaked", c.why.c_str(), c.leaks);
 
+    /* ... and asks again at once, while the card still works for the cut upload: refused, but that one ends now, not after 10 s, and nothing of
+     * it is left to end a later update */
+    CHECK(WebUpdate::start(WebUpdate::Kind::Put, nm, (uint32_t)newC.size()), "starts");
+    for (at = 0; at < 20000u;) {
+        at += WebUpdate::body(newC.data() + at, 500u);
+        WebUpdate::task();
+        g_ms++;
+    }
+    WebUpdate::cancel();
+    CHECK(!WebUpdate::start(WebUpdate::Kind::Put, nm, (uint32_t)newC.size()) && WebUpdate::status() == 409u, "asked again at once: %u", WebUpdate::status());
+    WebUpdate::taken();
+    const uint32_t t0 = g_ms;
+    while (!WebUpdate::start(WebUpdate::Kind::Put, nm, (uint32_t)newC.size()) && g_ms - t0 < 60000u) {
+        WebUpdate::taken();
+        WebUpdate::task();
+        g_ms++;
+    }
+    CHECK(g_ms - t0 < 1000u, "the next upload waits %u ms for the one that was cut", g_ms - t0);
+    WebUpdate::task();
+    WebUpdate::cancel();
+    CHECK(!WebUpdate::start(WebUpdate::Kind::Put, nm, (uint32_t)newC.size()), "asked again at once");
+    WebUpdate::taken();
+    settle();
+    const App web = makeApp("1.0.0", 31, false);
+    bool good = request(WebUpdate::Kind::Begin, nullptr, std::vector<uint8_t>(web.ver.begin(), web.ver.end()), 1460) == 200;
+    for (int g = 0; g < 2000; g++) {   /* the page's next request comes a little later */
+        WebUpdate::task();
+        g_ms++;
+    }
+    for (auto &f : web.files) {
+        good = good && request(WebUpdate::Kind::File, f.first.c_str(), f.second, 1460) == 200;
+    }
+    CHECK(good && request(WebUpdate::Kind::Commit, nullptr, {}, 1460) == 200, "a web app update after it: %s", WebUpdate::answer());
+
     /* a full card: refused, and the room comes back */
     Disk sm = format(1, 100, true);
     g_disk = &sm;
