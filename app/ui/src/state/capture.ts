@@ -322,6 +322,10 @@ export function groupParts(files: File[]): File[][] {
   return out;
 }
 
+/** A file whose recording ended before its first sample is said, not shown as an empty tab. */
+export function filled(c: Capture): Capture { if (!c.n) throw new Error(NO_SAMPLES); return c; }
+export const NO_SAMPLES = 'No samples in the recording.';
+
 /** Open a recording saved in parts as one tab: every part checked, the raw bytes fed in order, headers left out. */
 export async function openParts(files: File[], at?: (share: number) => void): Promise<void> {
   if (files.length === 1) return openFile(files[0], at);
@@ -338,7 +342,7 @@ export async function openParts(files: File[], at?: (share: number) => void): Pr
   const { part: _p, ...h } = { ...first, parts: files.length };
   if (h.rows) {
     h.rows = heads[heads.length - 1].h.rows;
-    const c = await captureFromRows(name, h, body, at);
+    const c = filled(await captureFromRows(name, h, body, at));
     c.rowFile = new Blob([ROWS_MAGIC + JSON.stringify(h) + '\n', ...body]); c.note = h.note ?? '';
     addTab(c);
     return;
@@ -358,14 +362,14 @@ export async function openParts(files: File[], at?: (share: number) => void): Pr
     }
   }
   cap.end();
-  cap.source = new Blob([new TextEncoder().encode(MAGIC + JSON.stringify(h) + '\n'), ...body]);
+  filled(cap).source = new Blob([new TextEncoder().encode(MAGIC + JSON.stringify(h) + '\n'), ...body]);
   addTab(cap);
 }
 
 /** Open a .pacap file: read in chunks, every byte through the engine. */
 export async function openFile(f: File, at?: (share: number) => void): Promise<void> {
   const head = await readHead(f);
-  if (head.h.rows) { const c = await captureFromRows(f.name.replace(/\.pacap$/i, ''), head.h, [f.slice(head.len)], at); c.rowFile = f; c.note = head.h.note ?? ''; addTab(c); return; }
+  if (head.h.rows) { const c = filled(await captureFromRows(f.name.replace(/\.pacap$/i, ''), head.h, [f.slice(head.len)], at)); c.rowFile = f; c.note = head.h.note ?? ''; addTab(c); return; }
   const cap = await newCapture(f.name.replace(/\.pacap$/i, ''), f.size);
   const r = f.stream().getReader();
   // Chunks already read come back without a task in between: hand the thread back every 8 ms, so the page and the
@@ -382,7 +386,7 @@ export async function openFile(f: File, at?: (share: number) => void): Promise<v
   }
   cap.end();
   if (!cap.header) throw new Error('Not a PowerAnalyzer recording.');
-  cap.source = f;
+  filled(cap).source = f;
   cap.note = cap.header.note ?? '';
   addTab(cap);
 }
