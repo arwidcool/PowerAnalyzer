@@ -1,5 +1,5 @@
 /*
- * board/Watchdog.h - a held V5F or a dead 5 W limit switches the output off (HW-28: Q13 off the board).
+ * board/Watchdog.h - a held V5F or a dead guard of the LDO heat switches the output off (HW-28: Q13 off the board).
  *
  * 1. The 1 ms tick interrupt (board/WatchLogic.h): main loop or power limit silent for CFG_WDG_STALE_MS with the LDO on:
  *    K1 open, EN_COS low, at once, from the interrupt. The main loop then finishes the trip (Protect) and raises

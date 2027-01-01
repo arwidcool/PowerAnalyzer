@@ -5,7 +5,7 @@
 | Supply | What it must give | Note |
 |---|---|---|
 | **USB-C PD** | 20 V or 21 V at 3 A or more | One cable |
-| **Mains** | The full instrument | Through the AC to DC module inside, 24 V to the DC input |
+| **Mains** | What the module inside is made for | Full instrument only. The module gives 24 V to the DC input |
 | **DC input** | 24 V, for 3 A or more | Screw terminal inside the full case |
 | **5 V from USB only** | Not enough | The unit starts and says so. The output stays off |
 
@@ -36,7 +36,7 @@ Figures at 3 A are for a 24 V DC supply.
 !warning One source at a time. | Plug in one supply. With both, the higher voltage is used.
 
 ### How much current you get
-The output gives 3 A up to 15 V. Below about 4.5 V the output stage gets warmer, and the unit holds that heat at 5 W. This is heat inside the unit, not output power. It lowers the current only at very low voltages. With a limit of 3 A and a 24 V DC supply:
+The output gives 3 A up to 15 V. Below about 4.5 V the unit holds the heat in the output stage at 5 W. This is heat inside the unit, not output power. It lowers the current only at very low voltages. With a limit of 3 A and a 24 V DC supply:
 
 | Set voltage | Current you can draw |
 |---|---|

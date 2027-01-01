@@ -13,7 +13,7 @@ export interface RepMark { time: string; text: string }
 export interface RepTotals { mean: number; peak: number; coulombs: number; joules: number; samples: number; lost: number; skipped: number; unmeasured: number }
 export interface RepIn {
   name: string; started: string | undefined; unit: string; setV: number | null; limitA: number | null;
-  runS: number; rate: string; note: string; from: string | null; totals: RepTotals; plot: RepPlot; checks: RepCheck[]; sels: RepSel[]; marks?: RepMark[];
+  runS: number; rate: string; /** What must be known of the current: uncorrected, load only. */ readings?: string; note: string; from: string | null; totals: RepTotals; plot: RepPlot; checks: RepCheck[]; sels: RepSel[]; marks?: RepMark[];
   charge: (c: number) => string; energy: (j: number) => string; version: string; fontCss?: string;
 }
 
@@ -37,6 +37,9 @@ export function runText(s: number): string {
 }
 export const setupText = (r: Pick<RepIn, 'unit' | 'setV' | 'limitA' | 'runS' | 'rate'>) =>
   [r.unit || 'Unknown unit', r.setV === null ? null : `${+r.setV.toFixed(4)} V set`, r.limitA === null ? null : `${eng(r.limitA, 'A', 3)} limit`, `${runText(r.runS)} at ${r.rate}`].filter(Boolean).join(', ');
+
+/** As the CSV says it (csvhead.ts). `load`: load only, µF on the output. */
+export const readingsText = (bare: boolean, load: number | null = null) => (bare ? 'Readings uncorrected' : load === null ? '' : `Load only${load ? `, ${load} µF on the output` : ''}`);
 
 /** Samples without a value that were not lost. */
 const noValue = (t: RepTotals) => [t.skipped > 0 ? `Skipped ${t.skipped.toLocaleString('en')}` : '', t.unmeasured > 0 ? `Not measured ${t.unmeasured.toLocaleString('en')}` : ''].filter(Boolean);
@@ -121,12 +124,12 @@ export function reportHtml(r: RepIn): string {
   const sels = r.sels.length ? `<table class="s"><tr>${['Selection', 'Start', 'Length', 'Mean', 'Peak', 'Charge', 'Energy'].map(h => `<th>${h}</th>`).join('')}</tr>${r.sels.map(s =>
     `<tr>${[s.name, s.from, s.dur, s.mean, s.peak, s.charge, s.energy].map(v => `<td>${esc(v)}</td>`).join('')}</tr>`).join('')}</table>` : '';
   const marks = r.marks?.length ? `<table class="k"><tr><th>Mark</th><th>Time</th><th>Text</th></tr>${r.marks.map((m, i) => `<tr><td>${i + 1}</td><td>${esc(m.time)}</td><td>${esc(m.text)}</td></tr>`).join('')}</table>` : '';
-  const lines = [setupText(r), r.from ? `Made from ${r.from}` : '', r.note].filter(Boolean).map(x => `<p class="m">${esc(x)}</p>`).join('');
+  const lines = [setupText(r), r.readings ?? '', r.from ? `Made from ${r.from}` : '', r.note].filter(Boolean).map(x => `<p class="m">${esc(x)}</p>`).join('');
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(r.name)}</title><style>${r.fontCss ?? ''}${CSS}</style></head>
 <body><main><header><h1>${esc(r.name)}</h1><span>${esc(dateText(r.started))}</span></header>${lines}
 ${plotSvg(r.plot)}
-<div class="t">${tile('Mean current', eng(t.mean, 'A', 4))}${tile('Peak current', eng(t.peak, 'A', 4))}${tile('Charge', r.charge(t.coulombs))}${tile('Energy', r.energy(t.joules))}${tile('Lost samples', String(t.lost))}</div>
+<div class="t">${tile('Mean current', eng(t.mean, 'A', 4))}${tile('Peak current', eng(t.peak, 'A', 4))}${tile('Charge', r.charge(t.coulombs))}${tile('Energy', r.energy(t.joules))}${tile('Lost samples', t.lost.toLocaleString('en'))}</div>
 ${t.lost ? '<p class="m" style="margin-bottom:12px">Lost samples are left out of every figure.</p>' : ''}${noValue(t).length ? `<p class="m" style="margin-bottom:12px">${noValue(t).join(', ')} samples.</p>` : ''}<table class="c">${rows}</table>
 ${marks}${sels}</main></body></html>
 `;
@@ -135,7 +138,7 @@ ${marks}${sels}</main></body></html>
 /** The report as text for the clipboard, tab between columns. */
 export function reportText(r: RepIn): string {
   const t = r.totals, one = (x: string) => x.replace(/\s+/g, ' ').trim();
-  return [one(r.name), dateText(r.started), one(setupText(r)), ...(r.from ? [`Made from ${one(r.from)}`] : []), ...(r.note ? [one(r.note)] : []), '',
+  return [one(r.name), dateText(r.started), one(setupText(r)), ...(r.readings ? [r.readings] : []), ...(r.from ? [`Made from ${one(r.from)}`] : []), ...(r.note ? [one(r.note)] : []), '',
     `Mean current\t${eng(t.mean, 'A', 4)}`, `Peak current\t${eng(t.peak, 'A', 4)}`, `Charge\t${r.charge(t.coulombs)}`, `Energy\t${r.energy(t.joules)}`, `Lost samples\t${t.lost}`, `Skipped\t${t.skipped}`, `Not measured\t${t.unmeasured}`, '',
     ...allChecks(r).map(c => `${one(c.name)}\t${c.value}\t${WORD[c.result]}${c.why ? `\t${c.why}` : ''}`),
     ...(r.marks?.length ? ['', 'Mark\tTime\tText', ...r.marks.map((m, i) => `${i + 1}\t${m.time}\t${one(m.text)}`)] : []),

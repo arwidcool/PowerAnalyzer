@@ -1,7 +1,7 @@
 /*
  * board/WatchLogic.h - when the watchdog acts. Pure logic, counted in 1 ms ticks: test/watch_test.cpp.
  *
- * The tick interrupt counts how long ago the main loop ended a pass, and how long ago the 5 W limit (F22) worked with fresh
+ * The tick interrupt counts how long ago the main loop ended a pass, and how long ago the LDO heat guard (F22) worked with fresh
  * readings while the LDO is on. Either over CFG_WDG_STALE_MS: the interrupt switches the output off itself.
  * The hardware watchdog behind it is fed at the end of a pass, only after a new tick: a dead interrupt starves it too.
  */

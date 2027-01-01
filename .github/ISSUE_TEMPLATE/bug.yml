@@ -1,0 +1,42 @@
+name: Fault
+description: Something does not work as the manual says.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "**Help > Report a problem** in the app fills in versions and messages for you. Check the text for addresses and serial numbers before you send it."
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: And what did you expect?
+    validations: { required: true }
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps
+      description: What you set, pressed or sent, in order. Voltage, current limit and load if the output was on.
+    validations: { required: true }
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: From Help > About PowerAnalyzer.
+      placeholder: App 0.2.1, firmware 0.2.3
+    validations: { required: true }
+  - type: dropdown
+    id: unit
+    attributes:
+      label: Unit
+      options: [Full instrument, Standalone, Main board alone, No unit]
+    validations: { required: true }
+  - type: dropdown
+    id: link
+    attributes:
+      label: Connection
+      options: [USB, Ethernet, None]
+  - type: textarea
+    id: files
+    attributes:
+      label: Pictures and recordings
+      description: Drag files here. Put a .pacap in a zip.

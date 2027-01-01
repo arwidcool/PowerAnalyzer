@@ -8,3 +8,5 @@ export function samplesText(total: number, seconds: number, means: boolean): str
   return `${n(total * 0.4)} current, ${n(total * 0.2)} voltage`;
 }
 export const samplesOf = (c: Pick<Capture, 'counters' | 't0' | 't1' | 'means'>): string => samplesText(c.counters[7]!, c.t1 - c.t0, !!c.means);
+/** "1 sample", "2,048 samples". */
+export const nSamples = (n: number) => `${n.toLocaleString('en')} ${n === 1 ? 'sample' : 'samples'}`;

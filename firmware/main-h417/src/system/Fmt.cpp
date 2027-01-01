@@ -12,6 +12,26 @@
 
 namespace {
 
+struct Out {
+    char  *buf;
+    size_t n;
+    size_t len;
+
+    void put(char c)
+    {
+        if (len + 1u < n) {
+            buf[len] = c;
+        }
+        len++;
+    }
+    void pad(char c, int k)
+    {
+        while (k-- > 0) {   /* width padding: bounded by the format's width, not a wait */
+            put(c);
+        }
+    }
+};
+
 #if PA_FOLDED
 /* The format, one byte after the other. From 0x80 on a byte is a pair of them (tools/fmt_pack.py) */
 struct In {
@@ -32,30 +52,44 @@ struct In {
         }
         c = (char)x;
     }
+    /* What is no conversion, up to the next one or the end. All in registers: most of a text goes through here */
+    void plain(Out &o)
+    {
+        const uint8_t *p   = f;
+        uint32_t       k   = n, x = (uint8_t)c;
+        size_t         len = o.len;
+        while (x != '%' && x != 0u) {
+            if (len + 1u < o.n) {
+                o.buf[len] = (char)x;
+            }
+            len++;
+            x = k != 0u ? wait[--k] : *p++;
+            while (x >= 0x80u) {
+                const uint32_t two = kFmtPairs[x - 0x80u];
+                wait[k++]          = (uint8_t)(two >> 8);
+                x                  = two & 0xFFu;
+            }
+        }
+        o.len = len;
+        f     = p;
+        n     = (uint8_t)k;
+        c     = (char)x;
+    }
 };
 #else
-using In = const char *;
-#endif
-
-struct Out {
-    char  *buf;
-    size_t n;
-    size_t len;
-
-    void put(char c)
+struct In {
+    const char *f;
+    explicit In(const char *s) : f(s) {}
+    char operator*() const { return *f; }
+    void operator++() { ++f; }
+    void plain(Out &o)
     {
-        if (len + 1u < n) {
-            buf[len] = c;
-        }
-        len++;
-    }
-    void pad(char c, int k)
-    {
-        while (k-- > 0) {   /* width padding: bounded by the format's width, not a wait */
-            put(c);
+        for (; *f != '%' && *f != '\0'; ++f) {
+            o.put(*f);
         }
     }
 };
+#endif
 
 int readNum(In &f, va_list &ap)
 {
@@ -80,10 +114,10 @@ int vformat(char *buf, size_t n, const char *fmt, va_list apIn)
     va_list ap;
     va_copy(ap, apIn);
     Out o{buf, n, 0u};
-    for (In f(fmt); *f; ++f) {
-        if (*f != '%') {
-            o.put(*f);
-            continue;
+    for (In f(fmt);; ++f) {
+        f.plain(o);
+        if (*f == '\0') {
+            break;
         }
         ++f;
         bool left = false, zero = false, space = false, plus = false;

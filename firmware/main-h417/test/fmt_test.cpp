@@ -76,6 +76,7 @@ int main()
         }
         same(n, "[%-5s] %-17s%-4s%10s", "boot", "clock", "PASS", "--");
         same(n, "%s%lu.%0*lu", "-", 12ul, 3, 45ul);
+        same(n, "  name %s, %lu steps, [%-12s] %c", "Gr\xC3\xB6\xC3\x9F" "e \xE2\x82\xAC \x80\xFF", 7ul, "\xC2\xB5" "A", 0xB0);   /* a name of the user: bytes over 127 pass as they are */
         same(n, "  steps %lu  falls %lu, %lu reads, resets %lu%s %-4s%%\r\n", 1ul, 22ul, 333ul, 4444ul, "ok", "x");
     }
 #if defined(PA_FMT_FOLDED)

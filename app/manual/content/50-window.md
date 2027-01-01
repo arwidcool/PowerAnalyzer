@@ -1,5 +1,5 @@
 @@ menus | Menus | Menus | reference
-> Every command of the app is in one of eight menus. A gray row says why when you point at it. The keys can be changed, see <<do-window#Make a key for a command>>.
+> Every command of the app is in one of eight menus. A grey row says why when you point at it. The keys can be changed, see <<do-window#Make a key for a command>>.
 
 ![menu-file](A menu. Keys stand at the right, a check mark shows what is on.){w=52}
 
@@ -52,7 +52,7 @@
 | **CC** | The unit holds the current at the limit |
 | **From the unit** | The state is read from the unit, not worked out by the app |
 
-The button is gray when a fault is not cleared yet. Point at it to read why.
+The button is grey when a fault is not cleared yet. Point at it to read why.
 
 ### Voltage
 | Item | Shows or does |
@@ -105,7 +105,7 @@ The lit box is the range in use now. The number in it is its upper end.
 |---|---|
 | **Live** | The plot follows the present |
 | **Pause** | The plot stands still. The unit goes on measuring |
-| **Readings a second** | How often the big figures change, each the mean of its time. The screen shows 10 a second at most |
+| **Readings a second** | How often the big figures change, each the mean of its time. The screen shows 30 a second at most |
 
 ### Zero and calibrate
 | Item | Does |
@@ -172,7 +172,7 @@ While it records the bar shows the time and the size so far.
 | **Snap** | Cursors and edges jump to the nearest step of the current |
 | **Clock** | Time of day on the axis, instead of seconds |
 | **Fit** | Live: follow the present. Recording: show all of it |
-| **Graph in own window** | For a second screen |
+| **Plot in own window** | For a second screen |
 
 ### Legend and rate
 | Item | Does |
@@ -315,7 +315,7 @@ The strip under the plot shows everything that is held. The orange frame is what
 
 | Item | Does |
 |---|---|
-| **Output relay** | Connects the posts. **Closed** and **Open** hold it, **Auto** follows the output |
+| **Output relay** | Connects the posts. **Open** holds it open. **Closed** needs the output on. **Auto** follows the output |
 | **Discharge relay** | Pulls the output to 0 V while closed. Only with the output off |
 | **Discharge** | Discharges for the set time |
 | **Discharge now** | Discharges for the set time |
@@ -368,7 +368,7 @@ Each is explained in <<settings#Protection>>.
 | **Reset all** | Starts all of them again |
 | **Copy** | All of it as text |
 
-![left-port](The tab Port: In, Off or Out.){w=52}
+![left-port](The tab In/Out: In, Off or Out.){w=52}
 
 ### Trigger
 The short form of the **Trigger** tab at the bottom.
@@ -386,11 +386,11 @@ The short form of the **Trigger** tab at the bottom.
 The trigger terminal of the unit. It takes a pulse from another instrument, or sends one. The unit times a pulse in to the sample.
 | Item | Does |
 |---|---|
-| **In**, **Off**, **Out** | Direction of the socket |
+| **In**, **Off**, **Out** | Direction of the terminal |
 | **Pulses in**, **Last** | In: how many came, and when the last one did |
 | **Edge** | In: **Rise** or **Fall** counts |
 | **Recording** | In: **Start**, **Stop**, or both **In turn** |
-| **Capture** | In: arms the trigger on the socket |
+| **Capture** | In: arms the trigger on the trigger terminal |
 | **Mark** | In: a mark in the plot |
 | **Set voltage** | In: this voltage, within the limit of the device |
 | **Zero totals** | In: charge and energy count from 0 |
@@ -517,8 +517,8 @@ With the readouts above the plot, the full list of readings is here.
 | **Align on trigger** | Puts both trigger points on each other |
 | **Copy** | The table as text |
 
-@@ analyze | Analyze tabs | Analyze | reference
-> The group **Analyze** in the bottom panel. Each tab looks at the live signal or the open recording.
+@@ analyze | Analyse tabs | Analyse | reference
+> The group **Analyse** in the bottom panel. Each tab looks at the live signal or the open recording.
 
 ### Pulses
 A table with one row for each kind of pulse, or with **Each** for each single one. Click a row to see it in the plot.
@@ -582,7 +582,7 @@ A dash means that the figure does not exist for this signal, for example the fre
 
 ### Math
 %show math
-![math](Two formulas: the resistance of the load and the charge of the view.)
+![math](Two formulas: the resistance of the load and the charge of the view.){w=136}
 
 Type a formula with or without a name: `R = V / I`. Up to 8 of them, each a track in the plot.
 | You can use | Means |
@@ -616,11 +616,12 @@ Every mark with its time, and the figures from one to the next: mean, charge, en
 > The group **Capture** in the bottom panel: wait for something, collect it, judge it.
 
 ### Trigger
-![trigdock-ref](The Trigger tab.)
+![trigdock-ref](The Trigger tab.){w=130}
 
+{tight}
 | Item | Values | Default | Does |
 |---|---|---|---|
-| **Source** | Current, Voltage, Power, Logic D0 to D7, Trigger in | Current | What is watched. **Trigger in** is a pulse on the trigger socket |
+| **Source** | Current, Voltage, Power, Logic D0 to D7, Trigger in | Current | What is watched. **Trigger in** is a pulse at the trigger terminal |
 | **Type** | Edge, Longer, Shorter, Missing | Edge | A crossing, a pulse longer or shorter than a time, or no crossing for a time |
 | **Edge** | Rise, Fall, Both | Rise | The direction |
 | **Pulse** | Over level, Under level | Over level | Longer, Shorter and Missing: which side of the level is the pulse |
@@ -637,6 +638,7 @@ A logic line must be read. **Arm** starts that when no bus is read. **Read D0** 
 The part **Trigger socket** is the same as <<left#In/Out>>.
 
 ### Captures
+{tight}
 | Item | Shows or does |
 |---|---|
 | **Capture** | One row for each catch: mean, peak, charge, lowest voltage, length. Click opens it in the plot |
@@ -652,6 +654,7 @@ The part **Trigger socket** is the same as <<left#In/Out>>.
 ### Checks
 %show checks
 A check compares one figure with a limit, all the time and in every recording.
+{tight}
 | Kind | Fails when |
 |---|---|
 | **Peak current** | A sample is over the limit |
@@ -662,6 +665,7 @@ A check compares one figure with a limit, all the time and in every recording.
 | **Lowest voltage** | The voltage falls under it. Not counted in the first 0.5 s after switching on |
 
 #### Buttons and what a fail does
+{tight}
 | Item | Does |
 |---|---|
 | **Check** | Which figure is watched |
@@ -770,7 +774,7 @@ Click a row to go there in the plot, double-click to zoom in on it. With [[Shift
 | **Frame** | UART: bits, parity, stop bits |
 | **Mode** | SPI: 0 to 3, and which bit comes first |
 | **CS active** | SPI: the level that selects the part. **None** leaves CS alone |
-| **Really set** | The speed the unit makes of it |
+| **Actual speed** | The speed the unit makes of it |
 | **Show pins** | Draws the port with the pins of the bus |
 | **Use the pins** | Gives the lines to the bus. **Free the pins** takes them back |
 | **Address** | I2C: the part, in hex |
@@ -809,8 +813,9 @@ Faults of the unit, also from before the last start. A row has the time, the cod
 Every message the app has shown, with its time.
 
 ### Hardware
-![hardware-tab](The Hardware tab with what is switched on inside the unit.){w=130 pdf}
+![hardware-tab](The Hardware tab with what is switched on inside the unit.){w=112 pdf}
 
+{tight}
 | Item | Shows or does |
 |---|---|
 | **Numbered states** | What is switched on inside the unit now. Green is on |
@@ -829,8 +834,9 @@ Every message the app has shown, with its time.
 | **Range now** | The range in use |
 
 ### Console
-![console-tab](The Console tab: SCPI lines, and the agent access.){w=130 pdf}
+![console-tab](The Console tab: SCPI lines, and the agent access.){w=112 pdf}
 
+{tight}
 | Item | Does |
 |---|---|
 | **SCPI** | Type a command, [[Enter]] sends it. [[Up]] brings the last one back |
@@ -845,19 +851,17 @@ The commands are in <<scpi>>.
 > The bottom line says whether what you see is complete.
 
 ### Status bar
-![statusbar-a](The left half of the status bar.){w=145}
+![statusbar-a](The left half of the status bar.){w=116}
 
-![statusbar-b](The right half.){w=145}
+![statusbar-b](The right half.){w=116}
 
+{tight}
 | Item | Shows |
 |---|---|
 | **Link** | How the unit is connected: USB, Ethernet, Demo or None. **view only**: this window changes nothing |
-| **Stream** | Data from the unit |
-| **Live** | Points a second in the live plot |
-| **Record** | What a recording saves |
-| **Buffer** | How full the live memory is. At 100 % the oldest goes |
-| **Lost** | Samples that did not arrive. Should be 0 |
-| **Skipped** | Samples the unit left out while it set the voltage |
+| **Stream**, **Buffer** | Data from the unit, and how full the live memory is. At 100 % the oldest goes |
+| **Live**, **Record** | Points a second in the live plot, and what a recording saves |
+| **Lost**, **Skipped** | Samples that did not arrive, and samples the unit left out while it set the voltage |
 | **Not measured** | Range changes, zero and supply checks. Nothing is lost. Shown with **View**, **Tracks**, **Not measured** |
 | **Range** | The range now |
 | **Zero** | Whether a zero is set for this voltage and range. With the output off, how far the reading is from 0 |
@@ -868,10 +872,10 @@ The commands are in <<scpi>>.
 | **F1** | Opens this guide |
 
 ### Notices
-Every message is kept here with its time, 200 at most, also the ones you missed. Press one that belongs to a moment to go there. **Clear all** empties the list. Open it with [[Ctrl+I]].
+The last 200 messages with their time. Press one to go to its moment. **Clear all** empties the list. Open it with [[Ctrl+I]].
 
 ### Messages at the bottom
-Short messages come up for a few seconds. Point at one to keep it. Click to close it. The words are in <<messages>>.
+They stay a few seconds. Point at one to keep it, click to close it. The words are in <<messages>>.
 
 @@ layout | Panes, layouts and windows | Layout | reference
 > Put every part where you want it. The app keeps it.
@@ -914,7 +918,7 @@ Right-click its name.
 ![layout-sleep](The Sleep current layout: statistics, histogram and pulses around the plot.){w=150 pdf}
 
 ### Arrange
-![arrange](Arranging: every section has a handle.)
+![arrange](Arranging: every section has a handle.){w=150}
 
 | Item | Does |
 |---|---|

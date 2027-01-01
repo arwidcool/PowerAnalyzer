@@ -140,10 +140,10 @@ if (DEV && (want('update-fw') || want('update-app'))) {
   const p = await open({ w: 1500, h: 940, k: K, url: DEV });
   const H = '0'.repeat(64), item = version => ({ version, bytes: 1, sha256: H }), cors = { 'access-control-allow-origin': '*' };
   const answer = {
-    '/api/fw': { ok: true, stage: 'idle', what: 'main', pct: 0, err: '', fw: '0.1.79', panel: '0.2.11', loader: 8, back: '0.1.78', hold: '', flash: 960 },
-    '/PA.VER': { app: 'PowerAnalyzer', version: '0.1.74', files: [] },
-    'latest.json': { tag_name: 'v0.1.80', body: '' },
-    'RELEASE.VER': { app: 'PowerAnalyzerRelease', format: 1, version: '0.1.80', page: item('0.1.80'), firmware: { ...item('0.1.80'), board: 'SMU-MAIN-V1', file: 'FW.PAF', main: item('0.1.80'), panel: item('0.2.12') } },
+    '/api/fw': { ok: true, stage: 'idle', what: 'main', pct: 0, err: '', fw: '0.2.1', panel: '0.3.1', loader: 8, back: '0.2.0', hold: '', flash: 960 },
+    '/PA.VER': { app: 'PowerAnalyzer', version: '0.2.0', files: [] },
+    'latest.json': { tag_name: 'v0.2.1', body: '' },
+    'RELEASE.VER': { app: 'PowerAnalyzerRelease', format: 1, version: '0.2.1', page: item('0.2.1'), firmware: { ...item('0.2.3'), board: 'SMU-MAIN-V1', file: 'FW.PAF', main: item('0.2.3'), panel: item('0.3.2') } },
   };
   await p.page.setRequestInterception(true);
   p.page.on('request', q => {

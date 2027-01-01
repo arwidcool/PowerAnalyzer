@@ -2,7 +2,7 @@
 // is counted from the rows (min and max of every raw block) and the engine's raw statistics, again when the view moves,
 // and twice a second while the live view follows.
 import { signal, effect } from '@preact/signals';
-import { tabs, activeTab } from './capture';
+import { tabs, activeTab, type Capture } from './capture';
 import { SPS, liveRows, BASE_RATE } from './stream';
 import { statsFor, viewOf } from './sel';
 import { searchPulses, foundOf, groupNames, rename, type Found, type Grouped, type Named, type PulseRows, meanOf } from './pulses';
@@ -115,12 +115,13 @@ const later = (t0: number, t1: number) => searchLater(t0, t1, a => { if (levelAu
 /** What the checks judge: the whole of a recording, the part on screen of the live view. */
 export const checked = signal<Analysis | null>(null);
 
-let lastKey = '', lastWhole = '';
+let lastKey = '', lastWhole = '', lastCap: Capture | null = null;
 /** Count again when what is shown changed. `force` skips the check. */
 export function refreshAnalysis(force = false) {
   const tab = activeTab.peek(), v = viewOf(tab);
-  if (tab < 0 || !v || !(v[1] > v[0])) { analysis.value = null; checked.value = null; lastKey = lastWhole = ''; return; }
-  const c = tab ? tabs.peek().find(x => x.id === tab)?.cap : null;
+  if (tab < 0 || !v || !(v[1] > v[0])) { analysis.value = null; checked.value = null; lastKey = lastWhole = ''; lastCap = null; return; }
+  const c = tab ? tabs.peek().find(x => x.id === tab)?.cap ?? null : null;
+  if (c !== lastCap) { lastCap = c; lastKey = lastWhole = ''; } // read again, as for Load only: the same rows with other currents
   const lv = levelAuto.peek() ? 'auto' : level.peek(), key = `${tab}|${v[0]}|${v[1]}|${lv}|${c ? c.n : 0}`;
   if (!force && !tab && key !== lastKey) { const s = later(v[0], v[1]); if (s === 'sent') lastKey = key; if (s !== 'none') return; }
   if (force || key !== lastKey) { lastKey = key; const a = compute(tab, v[0], v[1]); if (levelAuto.peek()) level.value = a.level; analysis.value = a; }

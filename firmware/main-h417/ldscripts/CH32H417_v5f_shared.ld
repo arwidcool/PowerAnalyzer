@@ -3,7 +3,7 @@
  *
  * Based on the vendor/PlatformIO Link_CH32H417_v5f.ld, with two changes:
  *
- * 1. FLASH is widened from the vendor example's 128K to 384K (12-23, was 256K) and moved to
+ * 1. FLASH is widened from the vendor example's 128K to 360K and moved to
  *    start at 0x00020000 (right where V3F's now-128K FLASH region in
  *    CH32H417_v3f_shared.ld ends), instead of the vendor default
  *    0x00010000. Like V3F, this only widens the non-volatile *storage*

@@ -119,7 +119,7 @@ PA_COLD void tell(DisturbLogic::Event e)
         return;
     }
     Fault::raise(FAULT_DISTURBED, (uint16_t)DisturbLogic::rmsUv(s_l.lastSp, s_l.lastN), faultRuntimeSeverity(FAULT_DISTURBED));
-    Debug::line("READ ", faultRuntimeName(FAULT_DISTURBED));
+    Debug::line("READ ", "%s", faultRuntimeName(FAULT_DISTURBED));
 }
 
 PA_COLD void cmdDisturb(uint8_t, char **)

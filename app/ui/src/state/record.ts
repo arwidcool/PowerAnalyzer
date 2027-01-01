@@ -154,7 +154,7 @@ async function open(manual: boolean, powerOn: boolean) {
     if (rate) {
       cap = new Capture(name, new (await loadEngine()).Processor(rate, Avg.Mean, 10, Avg.Off), rate);
       rowsOut = rowSink(cap);
-    } else cap = await newCapture(name, expect);
+    } else { cap = await newCapture(name, expect); cap.folds = true; }
     cap.start(header);
     if (desktop) {
       rec.value = { name, started: Date.now(), bytes: 0, where: '', rate };
@@ -185,8 +185,11 @@ async function open(manual: boolean, powerOn: boolean) {
   stopTimer = setTimeout(stopRecording, (want * 1.001 + 2) * 1000);
 }
 
-export async function stopRecording() {
-  await opened();
+/** One end at a time: a second Stop waits for the first. It went on at once, and the first then hid the recording started after it. */
+let closing: Promise<void> | null = null;
+export const stopRecording = () => (closing ??= close().finally(() => { closing = null; }));
+async function close() {
+  if (opening) await opened(); // else at once: another unit ends it (stream.ts start), and right behind this call the clock and the marks are those of the new one
   clearTimeout(stopTimer); want = 0;
   const s = sink, c = cap;
   if (s && c?.out) { c.end(); rowsOut(); } // the last rows go out before the file is closed

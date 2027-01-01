@@ -1,0 +1,6 @@
+# The app's own report opens a blank issue with its text filled in.
+blank_issues_enabled: true
+contact_links:
+  - name: Manuals
+    url: https://github.com/arwidcool/PowerAnalyzer/tree/main/docs/manuals
+    about: User, programming and two hardware manuals.

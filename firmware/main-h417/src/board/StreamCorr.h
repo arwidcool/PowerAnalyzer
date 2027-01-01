@@ -140,6 +140,11 @@ struct Ring {
     }
 };
 
+/* A place in the stream says nothing any more after 2^31 samples, 36 minutes: an output that had been on that long read as off, 0 V and
+ * 0 A on the page, for the next 36. So each note has its time too, and one older than any frame still to be sent is before all of them. */
+constexpr uint32_t kOldMs = 200u;   /* the sample rings hold 20.5 ms, a frame waits 4.5 */
+inline bool old(uint32_t nowMs, uint32_t ms) { return nowMs + 16u - ms > kOldMs + 16u; }   /* 16: a note an interrupt made after nowMs was read */
+
 /* Where the set voltage starts to move from rest, as places in the stream. The ramp interrupt puts them, the page's packed stream
  * sends the first one of a frame: its slope of OUT+ then never looks over the start (HW-26 26.1056). */
 struct Starts {
@@ -147,21 +152,23 @@ struct Starts {
     static constexpr uint16_t kOff = 0x8000u;   /* a switch-off: the regulator stops, no ramp */
     volatile uint32_t at[kN];
     volatile uint16_t kind[kN];
+    volatile uint32_t ms[kN];
     volatile uint32_t n;
 
-    void put(uint32_t place, bool off = false)
+    void put(uint32_t place, uint32_t nowMs, bool off = false)
     {
         at[n % kN]   = place;
+        ms[n % kN]   = nowMs;
         kind[n % kN] = off ? kOff : (uint16_t)0u;
         n            = n + 1u;
     }
     /* From 1: the sample of the frame from first on, with kOff. 0 = none */
-    uint16_t in(uint32_t first) const
+    uint16_t in(uint32_t first, uint32_t nowMs) const
     {
         const uint32_t have = n < kN ? n : kN;
         uint32_t       best = kCount, what = 0u;
         for (uint32_t k = 0u; k < have; k++) {
-            const uint32_t d = at[k] - first;
+            const uint32_t d = old(nowMs, ms[k]) ? kCount : at[k] - first;
             what = d < best ? kind[k] : what;
             best = d < best ? d : best;
         }
@@ -177,28 +184,30 @@ struct RelayLog {
     static constexpr uint16_t kOut = 0x4000u, kDis = 0x8000u, kKnown = 0x2000u, kChange = 0x0800u;
     volatile uint32_t at[kN];
     volatile uint16_t was[kN];   /* the state before it */
+    volatile uint32_t ms[kN];
     volatile uint32_t n;
     volatile uint16_t now;
 
-    void put(uint32_t place, uint16_t bit, bool on)   /* interrupts off */
+    void put(uint32_t place, uint32_t nowMs, uint16_t bit, bool on)   /* interrupts off */
     {
         const uint16_t s = on ? (uint16_t)(now | bit) : (uint16_t)(now & ~bit);
         if (s == now) {
             return;
         }
         at[n % kN]  = place;
+        ms[n % kN]  = nowMs;
         was[n % kN] = now;
         now         = s;
         n           = n + 1u;
     }
-    uint16_t word(uint32_t first) const
+    uint16_t word(uint32_t first, uint32_t nowMs) const
     {
         const uint32_t have = n < kN ? n : kN;
         uint16_t       s    = now;
         for (uint32_t k = 1u; k <= have; k++) {   /* newest first */
             const uint32_t i = (n - k) % kN;
             const int32_t  d = (int32_t)(at[i] - first);
-            if (d < 0) {
+            if (d < 0 || old(nowMs, ms[i])) {
                 break;
             }
             if (d < (int32_t)kCount) {

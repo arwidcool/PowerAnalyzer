@@ -8,16 +8,11 @@ import { copyText } from '@/state/clip';
 import { setNote } from '@/state/recedit';
 import { infoFor, renameFor } from '@/state/arcui';
 import { showToast } from '@/state/ui';
-import { eng } from './format';
+import { count, eng } from './format';
 import { calText, rangeText } from '@/state/rechead';
-import { startedOf } from '@/state/clocktext';
+import { startedOf, when } from '@/state/clocktext';
 import { Pop, anchorOf } from './ArcPop';
 
-const p2 = (n: number) => String(n).padStart(2, '0');
-export function when(iso: string | undefined): string {
-  const d = iso ? new Date(iso) : null;
-  return d && !isNaN(+d) ? `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}` : '-';
-}
 export function longSpan(s: number): string {
   if (!isFinite(s) || s < 0) return '-';
   if (s < 1) return `${+(s * 1e3).toPrecision(3)} ms`;
@@ -44,9 +39,9 @@ export function RecInfo() {
     ['Length', longSpan(c.t1 - c.t0)],
     ['Sample rate', c.means ? `${rateText(c.means.rate)}, mean, min and max, no raw samples` : rateText(sampleRate(c)) + (!c.source && c.rate < SPS ? ' (steps of mean, min, max)' : '')],
     ['Samples', samplesOf(c)],
-    ['Lost', isFinite(lost) ? String(lost) : '-', lost ? 'err' : 'ok'],
-    ['Skipped', isFinite(skip) ? String(skip) : '-', skip ? 'warn' : 'ok'],
-    ['Not measured', isFinite(c.counters[9]) ? String(c.counters[9]) : '-'],
+    ['Lost', count(lost), lost ? 'err' : 'ok'],
+    ['Skipped', count(skip), skip ? 'warn' : 'ok'],
+    ['Not measured', count(c.counters[9])],
     ['Parts', size === null ? '-' : `${files} file${files === 1 ? '' : 's'}, ${mb(size)}`],
     ['Unit', h?.unit || '-'],
     ['Firmware', h?.firmware ?? '-'],

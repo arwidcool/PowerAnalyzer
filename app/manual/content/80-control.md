@@ -15,7 +15,7 @@
 ### Recordings of every sample
 A `.pacap` file starts with the line `PACAP1`. The next line is JSON and says how it was recorded: unit, firmware, start, set voltage, limit, range and calibration. After that come the bytes of the unit as they arrived. Nothing is rounded.
 
-One second takes about 2.4 MB. A long recording in a browser is saved in parts. Choose all parts together and they open as one.
+One second takes about 3 MB. A long recording in a browser is saved in parts. Choose all parts together and they open as one.
 
 ### Recordings of means
 Also `.pacap`, with one row for each block: mean, lowest and highest of current, voltage and power. A row takes 88 bytes. At 1 k means a day takes about 7.6 GB, at 100 means 0.8 GB.
@@ -132,6 +132,7 @@ print(rec.charge, rec.energy)             # C, J
 ```
 
 ### Calls
+{tight}
 | Call | Does |
 |---|---|
 | `connect(address)` | Connects |
@@ -145,7 +146,7 @@ print(rec.charge, rec.energy)             # C, J
 | `pa.measure_voltage()` `pa.measure_current()` `pa.measure_power()` | One of them |
 | `pa.max_voltage` | The voltage ceiling of the unit |
 | `pa.record(seconds, path)` | Every sample. Without a path: in memory |
-| `pa.faults()` `pa.clear_faults()` | Faults |
+| `pa.faults()` `pa.clear_faults()` | The live faults, and clears them |
 | `pa.send(line)` | Any SCPI line |
 | `pa.identify()` | Maker, model, serial, firmware |
 | `pa.close()` | Ends the connection. A `with` block does it by itself |

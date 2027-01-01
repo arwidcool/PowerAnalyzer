@@ -96,6 +96,7 @@ cl %CF% /I src\display test\gfx_test.cpp src\display\Gfx.cpp src\display\FontPac
 %OUT%\fat32_test.exe sdcard\FONTS.BIN || exit /b 1
 %OUT%\fmt_test.exe || exit /b 1
 %OUT%\fmt_fold_test.exe || exit /b 1
+python test\fmt_pack_test.py || exit /b 1
 %OUT%\protect_test.exe || exit /b 1
 %OUT%\cal_test.exe || exit /b 1
 %OUT%\gfx_test.exe || exit /b 1

@@ -36,12 +36,16 @@ rem   carry_test    what the ADC input keeps of the channel before, taken off (b
 rem   port_test     the real board/Logic.cpp and board/DigIo.cpp on the chip header: pulses on D0 to D7, the trigger port
 rem   rtc_test      the clock between two answers of the panel, over 49.7 days (board/RtcRun.h)
 rem   httpfile_test a file of the web app that changes while it goes out, the real net/Http.cpp
+rem   wsstall_test  a page whose WebSocket never opens lets the next one in, the real net/Http.cpp
 rem   cardtail_test the end of the card: files and the sample stream never share a cluster, full cards of 4 to 128 MB
 rem   panelloss_test the front panel's update with one frame lost or damaged, each kind in turn (board/PanelLink)
 rem   uartread_test bytes of the logic port's UART asked for several times in one line: none is lost (net/ScpiDig)
 rem   webtwo_test   two pages and one update: a refused request is told so (net/Http, net/WebUpdate)
 rem   sensepulse_test remote sense and a pulsed load: the output never goes far over what the wires need (board/Sense)
 rem   rst_trig_test *RST: a pulse on the trigger port and a running current calibration do nothing after it (board/ScpiBoard)
+rem   scpicut_test  an answer longer than one line holds leaves an error behind, the real net/Scpi.cpp
+rem   guidekeep_test the set voltage kept for the next start while a guided calibration has the output (v5f/PanelUi)
+rem   isetkeep_test the learned correction of the current limit belongs to its limit (board/Setpoints, CcTrim.h)
 rem   outseq_race_test a new set voltage while the output starts with "charge first": what the device gets as the relay closes (board/OutputSeq)
 rem   sense_quick_test remote sense on, output on, new voltage: how soon the device has its voltage, never far over (board/Sense, TapEnd)
 rem   clock_test    every HCLK-derived constant and its limit, at 100 and at 200 MHz (PA_HCLK_200)
@@ -105,8 +109,14 @@ cl /I test\stub\window /I test\stub %CF% /FI gnu.h /O2 test\sense_quick_test.cpp
 cl /I test\stub\window /I test\stub %CF% /FI gnu.h /O2 test\outseq_race_test.cpp /Fe:%OUT%\outseq_race_test.exe || exit /b 1
 %OUT%\outseq_race_test.exe || exit /b 1
 rem only what this way through ScpiBoard calls is there
-cl /I test\stub\scpiboard /I test\stub %CF% /FI gnu.h /Od test\rst_trig_test.cpp /Fe:%OUT%\rst_trig_test.exe /link /FORCE:UNRESOLVED >nul || exit /b 1
+cl /I test\stub\scpiboard /I test\stub %CF% /FI gnu.h /Od test\rst_trig_test.cpp /Fe:%OUT%\rst_trig_test.exe /link /FORCE:UNRESOLVED >%OUT%\force.txt || exit /b 1
 %OUT%\rst_trig_test.exe || exit /b 1
+cl /I test\stub\scpiboard /I test\stub %CF% /FI gnu.h /Od test\scpicut_test.cpp src\system\Fmt.cpp /Fe:%OUT%\scpicut_test.exe /link /FORCE:UNRESOLVED >%OUT%\force.txt || exit /b 1
+%OUT%\scpicut_test.exe || exit /b 1
+cl /I test\stub\scpiboard /I test\stub %CF% /FI gnu.h /Od test\guidekeep_test.cpp /Fe:%OUT%\guidekeep_test.exe /link /FORCE:UNRESOLVED >%OUT%\force.txt || exit /b 1
+%OUT%\guidekeep_test.exe || exit /b 1
+cl %CF% /W0 /Od /DCH32H417 /I test\stub\chip /I "%USERPROFILE%\.platformio\packages\framework-wch-noneos-sdk\Peripheral\ch32h417\inc" /I test\stub /FI gnu.h test\isetkeep_test.cpp /Fe:%OUT%\isetkeep_test.exe /link /FORCE:UNRESOLVED >%OUT%\force.txt || exit /b 1
+%OUT%\isetkeep_test.exe || exit /b 1
 cl /I test\stub /FI gnu.h %CF% /O2 test\webtwo_test.cpp src\net\WebUpdate.cpp src\net\HttpParse.cpp src\net\WebStore.cpp src\net\Hash.cpp /Fe:%OUT%\webtwo_test.exe || exit /b 1
 %OUT%\webtwo_test.exe || exit /b 1
 cl /I test\stub /FI gnu.h %CF% /O2 test\uartread_test.cpp src\system\Fmt.cpp /Fe:%OUT%\uartread_test.exe || exit /b 1
@@ -117,6 +127,8 @@ cl /I test\stub /FI gnu.h %CF% /O2 test\cardtail_test.cpp src\v3f\FatW.cpp src\v
 %OUT%\cardtail_test.exe || exit /b 1
 cl /I test\stub /FI gnu.h %CF% /O2 test\httpfile_test.cpp src\net\HttpParse.cpp src\net\WebStore.cpp src\net\Hash.cpp /Fe:%OUT%\httpfile_test.exe || exit /b 1
 %OUT%\httpfile_test.exe || exit /b 1
+cl /I test\stub /FI gnu.h %CF% /O2 test\wsstall_test.cpp src\net\HttpParse.cpp src\net\WebStore.cpp src\net\Hash.cpp /Fe:%OUT%\wsstall_test.exe || exit /b 1
+%OUT%\wsstall_test.exe || exit /b 1
 cl %CF% /W0 /O2 /DCH32H417 /I test\stub\chip /I "%USERPROFILE%\.platformio\packages\framework-wch-noneos-sdk\Peripheral\ch32h417\inc" /I test\stub /FI gnu.h test\port_test.cpp src\board\DigIo.cpp src\shared\Gpio_h417.cpp src\system\Fmt.cpp /Fe:%OUT%\port_test.exe || exit /b 1
 cl %CF% /W0 /O2 /DCH32H417 /I test\stub\chip /I "%USERPROFILE%\.platformio\packages\framework-wch-noneos-sdk\Peripheral\ch32h417\inc" /I test\stub /FI gnu.h test\acqirq_test.cpp /Fe:%OUT%\acqirq_test.exe || exit /b 1
 cl %CF% /W0 /O2 /DCH32H417 /I test\stub\chip /I "%USERPROFILE%\.platformio\packages\framework-wch-noneos-sdk\Peripheral\ch32h417\inc" /I test\stub /FI gnu.h test\panellink_test.cpp /Fe:%OUT%\panellink_test.exe || exit /b 1
