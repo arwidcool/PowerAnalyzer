@@ -291,6 +291,10 @@ int main(int c, char **v)
     C = make(5014u, kLoadNear); wipe(); goal = 15000u; C.r = 0.8; C.rm = 0.0; C.i = 0.96; C.c = 0.0; C.load = 0; C.when = 1e12; loadA = C.i; cos_ = k1 = true; run(6000.0); Sense::enable(true); run(1000.0);
     loadA = 0.1; run(600.0); const double left = (vb - I * C.r - 15.0) * 1e3;
     printf("      15 V, 0.96 A then 0.1 A on 0.8 ohm: %.1f mV at the device after 0.6 s\n", left); check(fabs(left) < 2.0, "at the top of the DAC the voltage comes back when the load lets go");
+    /* a new voltage just under the limit, the wires known from before: they get what is left under it, and the output stays on */
+    C = make(5014u, kLoadNear); wipe(); goal = 11000u; C.r = 0.8; C.rm = 0.0; C.i = 1.0; C.c = 0.0; C.load = 1; C.when = 1e12; loadA = C.i; cos_ = k1 = true; g_ovp = 12500u; run(5000.0); Sense::enable(true); run(1500.0);
+    const double was = (vb - I * C.r - 11.0) * 1e3; goal = 12000u; double up = 0.0; for (const double e = T + 1500.0; T < e;) { tick(); up = fmax(up, vb); }
+    printf("      11 V then 12 V, limit 12.5 V, 1 A on 0.8 ohm: %.1f mV at the device at 11 V, output %.3f V at most, %.3f V then\n", was, up, vb); check(fabs(was) < 2.0 && up < 12.5 && vb > 12.35, "a new voltage with known wires stays under the over-voltage limit");
     /* without sense leads the early look stays out of it */
     long moved = 0; for (uint32_t k = 0u; k < 20u; k++) { C = make(k * kKinds + kLocal, kLocal); moved += one(k * kKinds + kLocal, kLocal).falls;
 #ifdef HAVE_TAP
