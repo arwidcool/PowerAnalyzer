@@ -38,6 +38,7 @@ const int16_t *Cal::capNf() { return s_cal ? s_nf : nullptr; }
 void Cal::zlJumpSee(int32_t, uint32_t, bool) {}
 void Cal::zeroLearn(uint8_t, int32_t, uint32_t) {}
 namespace CurCal { void see(uint8_t, int32_t) {} }
+namespace CalGuide { bool g_see = false; void see(int32_t, int32_t) {} void seeUv(int32_t) {} }
 namespace ZeroAll { void see(uint8_t, int32_t) {} }
 namespace ZeroSweep { void see(int32_t, uint32_t) {} void seeWide(uint8_t, int32_t, uint32_t) {} bool running() { return false; } bool away() { return false; } }
 void Cal::zeroAdd(uint8_t, int32_t) {}

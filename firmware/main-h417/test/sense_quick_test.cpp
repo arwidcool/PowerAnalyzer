@@ -113,6 +113,7 @@ bool OutCurrent::avgMa(uint32_t &ma, uint32_t) { ma = (uint32_t)(avgMa4 * 1000.0
 bool Relay::k1Closed() { return k1; }
 void Retain::fitKeep(Retain::Fit, const DriftFit &) {}
 void Retain::fitBack(Retain::Fit, DriftFit &) {}
+void Retain::fitForget(Retain::Fit) {}
 bool Cal::tapKnown() { return true; }
 int32_t Cal::tapUv(uint8_t, int32_t uv) { return (int32_t)(uv / (1.0 - C.pull) + C.offset); }
 namespace ScpiBoard {
