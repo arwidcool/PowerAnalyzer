@@ -198,7 +198,7 @@ export const NEWS: News[] = [
     { tag: 'Moved', title: 'Protection', line: 'Left, tab Limits. Output relays are in Output.' },
     { tag: 'New', title: 'Pulses on the right', line: 'A card for each pulse type. The table stays below.' },
     { tag: 'Moved', title: 'Active and Sleep', line: 'Right, a tab of its own.' },
-    { tag: 'Moved', title: 'Bottom tabs', line: 'In groups: Analyze, Capture, Logic, Log.' },
+    { tag: 'Moved', title: 'Bottom tabs', line: 'In groups: Analyse, Capture, Logic, Log.' },
   ] },
   { version: '0.1.34', items: [
     { tag: 'Moved', title: 'Auto scale', line: 'Fits everything on screen. Peaks, over the graph, has the other ways.' },

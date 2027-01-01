@@ -1,5 +1,7 @@
 // Pass and fail checks (screen 61): the dock tab. A recording is judged as a whole, the live view by what it shows.
 // Lost samples give Unknown, never Pass. Checks are kept with the settings and saved in the project.
+import { nSamples } from '@/state/samplecount';
+import { when } from '@/state/clocktext';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { checks, checked, addCheck, editCheck, removeCheck, outcomes, measured, failTime, namesOf, refreshAnalysis, wanted } from '@/state/analysis';
 import { KINDS, kindOf, checkName, summary, type Check, type CheckKind } from '@/state/checkmath';
@@ -50,7 +52,7 @@ body{font:14px/1.5 system-ui,sans-serif;margin:32px;color:#111}h1{font-size:20px
 table{border-collapse:collapse;min-width:520px}td,th{border-bottom:1px solid #ccc;padding:6px 14px 6px 0;text-align:left}
 .pass{color:#137333;font-weight:700}.fail{color:#c5221f;font-weight:700}.unknown{color:#a05a00;font-weight:700}
 </style></head><body><h1 class="${s.result}">${esc(s.text)}</h1>
-<p>${esc([device(), spanText(), new Date().toLocaleString('en-GB')].filter(Boolean).join(' · '))}${lost ? `<br>${lost} samples lost.` : ''}</p>
+<p>${esc([device(), spanText(), when(Date.now())].filter(Boolean).join(' · '))}${lost ? `<br>${nSamples(lost)} lost.` : ''}</p>
 <table><tr><th>Check</th><th>Limit</th><th>Measured</th><th>Result</th><th></th></tr>${row}</table></body></html>\n`;
 }
 async function exportReport() {

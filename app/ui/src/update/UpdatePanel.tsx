@@ -232,7 +232,7 @@ export function UpdatePanel() {
             {isDesk && <tr><td class="mut">Desktop app</td><td>{isDesk ? (st?.version ?? '-') : '-'}</td>
               <td style={upd ? 'color:var(--accent-text)' : ''}>{isDesk ? (appNew || '-') : '-'}</td></tr>}
             <tr><td class="mut">Web app on the unit</td><td>{nf(onUnit, isDesk && !host ? 'No unit' : '-')}</td>
-              <td style={unitOld || anyDue(news) ? 'color:var(--accent-text)' : ''}>{isDesk ? (carried ?? '-') : (man?.page?.version ?? '-')}</td></tr>
+              <td style={unitOld || news.page ? 'color:var(--accent-text)' : ''}>{isDesk ? (carried ?? '-') : (man?.page?.version ?? '-')}</td></tr>
             {fw && <tr><td class="mut">Main board</td><td>{fw.fw}</td><td style={news.main ? 'color:var(--accent-text)' : ''}>{man?.firmware?.main?.version ?? '-'}</td></tr>}
             {fw && <tr><td class="mut">Front panel</td><td>{fw.panel || '-'}</td><td style={news.panel ? 'color:var(--accent-text)' : ''}>{man?.firmware?.panel?.version ?? '-'}</td></tr>}
             {fw && news.loader && <tr><td class="mut">Loader</td><td>{fw.loader}</td><td style="color:var(--accent-text)">{news.loader}</td></tr>}

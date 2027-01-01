@@ -6,7 +6,7 @@ import { winOf } from '@/state/popout';
 import { UpdatePill } from '@/update/UpdatePanel';
 import { NoticeBtn } from './Notices';
 import { supply, zeroSweep } from '@/state/unit';
-import { link } from '@/state/stream';
+import { link, linkLost } from '@/state/stream';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { JSX } from 'preact';
 import { openMenu } from '@/state/ui';
@@ -127,6 +127,8 @@ export function MenuBar() {
       if (!m || !MENUS.includes(m as typeof MENUS[number])) return;
       const a = document.activeElement as HTMLElement | null;
       const sub = a?.closest<HTMLElement>('.msub-drop');
+      // The menu closes (command Esc): the keyboard stays at its name, not at the top of the page.
+      if (e.key === 'Escape') { a?.closest('.mwrap')?.querySelector<HTMLButtonElement>('.mbtn')?.focus(); return; }
       if (a?.classList.contains('msub-btn') && (e.key === 'ArrowRight' || e.key === 'Enter' || e.key === ' ')) {
         e.preventDefault(); e.stopPropagation();
         if (a.getAttribute('aria-expanded') !== 'true') a.click();
@@ -158,7 +160,7 @@ export function MenuBar() {
     return () => { window.removeEventListener('mousedown', onDown); window.removeEventListener('keydown', onKey, true); };
   }, []);
   const tab = tabs.value.find(t => t.id === activeTab.value);
-  const unitName = u.model ? `${u.model}${u.serial ? ` ${u.serial}` : ''}` : '';
+  const unitName = (link.value || linkLost.value) && u.model ? `${u.model}${u.serial ? ` ${u.serial}` : ''}` : '';
   const fname = tab ? recName(tab.cap.name) : rec.value ? `${unitName || 'Live'} · recording to ${rec.value.name}.pacap` : unitName || 'No instrument';
   useEffect(() => { document.title = `${fname} - PowerAnalyzer`; }, [fname]);
   return (

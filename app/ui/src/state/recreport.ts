@@ -126,7 +126,7 @@ export function reportHtml(r: RepIn): string {
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(r.name)}</title><style>${r.fontCss ?? ''}${CSS}</style></head>
 <body><main><header><h1>${esc(r.name)}</h1><span>${esc(dateText(r.started))}</span></header>${lines}
 ${plotSvg(r.plot)}
-<div class="t">${tile('Mean current', eng(t.mean, 'A', 4))}${tile('Peak current', eng(t.peak, 'A', 4))}${tile('Charge', r.charge(t.coulombs))}${tile('Energy', r.energy(t.joules))}${tile('Lost samples', String(t.lost))}</div>
+<div class="t">${tile('Mean current', eng(t.mean, 'A', 4))}${tile('Peak current', eng(t.peak, 'A', 4))}${tile('Charge', r.charge(t.coulombs))}${tile('Energy', r.energy(t.joules))}${tile('Lost samples', t.lost.toLocaleString('en'))}</div>
 ${t.lost ? '<p class="m" style="margin-bottom:12px">Lost samples are left out of every figure.</p>' : ''}${noValue(t).length ? `<p class="m" style="margin-bottom:12px">${noValue(t).join(', ')} samples.</p>` : ''}<table class="c">${rows}</table>
 ${marks}${sels}</main></body></html>
 `;

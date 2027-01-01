@@ -130,12 +130,13 @@ html.ph .ph-acts :is(button, select, .fld, input, .dd) { min-height: 40px; }
 html.ph .ph-acts .recgrp { flex-wrap: wrap; height: auto; width: 100%; }
 html.ph .ph-acts .recgrp > * { min-height: 40px; display: inline-flex; align-items: center; }
 html.ph .ph-sec > .panel, html.ph .ph-sec > .sec { border-bottom: 1px solid var(--rule); }
-html.ph .ph-status .status { display: flex; flex-direction: column; align-items: stretch; height: auto; padding: 0; border: 0; }
+html.ph .ph-status .status { display: flex; flex-direction: column; align-items: stretch; gap: 0; height: auto; padding: 0; border: 0; } html.ph .ph-status .status b.fx { text-align: right; }
 html.ph .ph-status .status > span, html.ph .ph-status .status > button { display: flex !important; justify-content: space-between; align-items: center; min-height: 40px; margin: 0; padding: 0 12px; }
 html.ph .ph-rate { padding: 12px; }
 html.ph .ph-rate :is(button, select) { min-height: 44px; }
 
 /* targets inside the panels */
+html.ph .pinrow { height: auto; min-height: 44px; }
 html.ph :is(.ph-panel, .ph-body) :is(button, select, input, .fld, .chip) { min-height: 40px; }
 html.ph :is(.ph-panel, .ph-body) :is(button, .chip) { min-width: 40px; }
 /* a switch keeps its size: a clear edge around it makes the target */

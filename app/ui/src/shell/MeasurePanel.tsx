@@ -26,8 +26,8 @@ export function measureRight(hasAB: boolean) {
     <span class="lab">Of</span><div class="seg sm">
       <button class={ab ? '' : 'on'} aria-pressed={!ab} onClick={() => (measOf.value = 'shown')}>Shown</button>
       <button class={ab ? 'on' : ''} aria-pressed={ab} disabled={!hasAB && !ab} title={hasAB ? undefined : 'Set A and B or draw a selection.'} onClick={() => (measOf.value = 'ab')}>A to B</button></div>
-    <button class="btn2" style="margin-left:6px" aria-expanded={picking.value} data-choose onClick={() => (picking.value = !picking.value)}>Choose</button>
-    <button class="btn2" onClick={async () => { if (!shown.length) return; showToast(await copyText(tableText(shown[0], shown.slice(1))) ? 'Table copied.' : 'Copy failed.', 2500, {}); }}>Copy</button>
+    <button class="btn2 sm" style="margin-left:6px" aria-expanded={picking.value} data-choose onClick={() => (picking.value = !picking.value)}>Choose</button>
+    <button class="btn2 sm" onClick={async () => { if (!shown.length) return; showToast(await copyText(tableText(shown[0], shown.slice(1))) ? 'Table copied.' : 'Copy failed.', 2500, {}); }}>Copy</button>
   </>;
 }
 

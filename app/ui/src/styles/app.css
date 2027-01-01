@@ -354,6 +354,7 @@ button:disabled, .seg button:disabled { cursor: default; color: var(--faint); }
 .pal input { width: 100%; height: 48px; padding: 0 16px; border: 0; border-bottom: 1px solid var(--rule); background: transparent; color: var(--text); font-size: 15px; outline: none; }
 .pal ul { list-style: none; margin: 0; padding: 6px 0; max-height: 52vh; overflow: auto; }
 .pal li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 12px; align-items: center; min-height: 36px; padding: 4px 16px; cursor: pointer; }
+.pal li .lab { font-size: 13px; text-transform: none; letter-spacing: 0; color: var(--text); font-weight: 500; }
 .pal li .path { color: var(--muted); font-size: 11px; white-space: nowrap; }
 .pal li.on { background: var(--raised); box-shadow: inset 2px 0 0 var(--accent); }
 .pal li.dis .lab { color: var(--muted); }
@@ -391,7 +392,7 @@ body.resizing-y, body.resizing-y * { cursor: row-resize !important; user-select:
 .status .sbtn { border: 0; background: none; color: var(--muted); font: inherit; padding: 0; display: inline-flex; gap: 4px; align-items: center; cursor: pointer; }
 .status .sbtn:hover { color: var(--text); }
 .status .sbtn.bad b { color: var(--danger); }
-.pillc { display: inline-flex; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--danger); color: #fff; font-size: 10px; font-weight: 700; align-items: center; justify-content: center; margin-left: 4px; }
+.pillc { display: inline-flex; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--danger); color: var(--on-accent); font-size: 10px; font-weight: 700; align-items: center; justify-content: center; margin-left: 4px; }
 .status > span.opt { flex-shrink: 100; }
 @media (max-width: 1180px) { .status .opt { display: none; } }
 .toast .mini-btn { flex: none; }

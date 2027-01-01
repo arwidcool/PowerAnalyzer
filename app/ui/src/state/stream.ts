@@ -241,14 +241,15 @@ export function plotCols(t0: number, t1: number, n: number, still = false, stats
   const own = still && d.raw;
   if (!own && (d.rate !== now.rate || d.avg !== now.avg || d.keep > now.keep || (back > 0 && t1 - t0 + 1 > back && !still))) { now = d; openView(); }
   spare[turn] = w;
-  const a = t0 * SPS, step = put(w, t0, t1, n, own, still, picked);
+  const step = put(w, t0, t1, n, own, still, picked);
   zoomIn(t0, t1, n, w, still, d, step);
   return w;
 }
 /** The points over the history's columns, or in their place. Returns the samples between the points drawn at t0. */
 function put(w: Window, t0: number, t1: number, n: number, own: boolean, still: boolean, picked: boolean, beside = false): number {
   const src = view?.src ?? null, p = !view ? null : src !== null ? (own ? null : means[src + 1]) : waits ? before : pts;
-  const a = t0 * SPS, rate = src !== null ? now.rate : waits ? beforeRate : ptsRate, step = p ? p.step(a, SPS / rate) : Infinity;
+  // Before the first sample there is nothing finer to read.
+  const rate = src !== null ? now.rate : waits ? beforeRate : ptsRate, a = Math.max(t0 * SPS, born + SPS / rate), step = p ? p.step(a, SPS / rate) : Infinity;
   if (picked) for (const c of [w.amps, w.volts, w.watts]) { c.mn.fill(NaN); c.mx.fill(NaN); }
   // Where the core has no points of the rate, or not yet: the 10 kSPS means the history holds, never nothing.
   if (picked && src === null) means[0].draw(t0, t1, n, w.amps, w.volts, w.watts, false, SPS / BASE_RATE, w.gaps, beside);
@@ -382,6 +383,8 @@ export const RAW_KEEP = 30;
 let tot: Float64Array = new Float64Array(16), cnt: Float64Array = new Float64Array(11), linkId = -1;
 let bytesIn = 0, frames = 0, rateT = performance.now();
 
+/** Time of the first row of this history, samples. */
+let born = 0;
 let drawing = false;
 /** Open the link for this build (or `target`: 'demo' or a host name) and start the live view. A link already open
  *  is closed first. The same unit goes on after its history with a gap, another one starts a new one. */
@@ -484,7 +487,7 @@ const was = [0, 0, 0];
 function land(rows: Float64Array, n: number) {
   const seen: LiveEvent[] = [];
   for (let k = 0; k < n; k++) {
-    const o = k * ROW, h = ring.head;
+    const o = k * ROW, h = ring.head; if (!ring.count) born = rows[o];
     ring.t[h] = rows[o]; ring.a[h] = rows[o + 1]; ring.amin[h] = rows[o + 2]; ring.amax[h] = rows[o + 3];
     ring.v[h] = rows[o + 4]; ring.vmin[h] = rows[o + 5]; ring.vmax[h] = rows[o + 6];
     const kind = rowKind(rows[o + 7], rows[o + 12], rows[o + 8]);
