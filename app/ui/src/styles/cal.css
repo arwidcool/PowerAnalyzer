@@ -1,5 +1,6 @@
 /* The guided calibration (shell/CalGuide.tsx) and its drawings (shell/CalDraw.tsx). */
-.dlg.calg { width: 980px; height: min(680px, calc(100vh - 32px)); max-height: calc(100vh - 32px); }
+/* The drawing takes the height there is: the window grows with it. */
+.dlg.calg { --ch: min(900px, calc(100vh - 32px)); --cw: calc((var(--ch) - 158px) * 360 / 416); width: calc(184px + 68px + var(--cw) + 340px); height: var(--ch); max-height: calc(100vh - 32px); }
 .dlg.calg > .dlg-b { display: grid; grid-template-columns: 184px minmax(0, 1fr); padding: 0; overflow: hidden; }
 .calg .cside { border-right: 1px solid var(--rule); padding: 10px 14px; overflow: auto; }
 .calg .cside .step { grid-template-columns: 22px 1fr; padding: 8px 0; }
@@ -10,7 +11,7 @@
 .calg h3 { margin: 0 0 6px; font-size: 18px; font-weight: 700; }
 .calg .cpage > p, .calg .do > p { margin: 0 0 12px; font-size: 13px; line-height: 1.45; }
 .calg p.mut { color: var(--muted); }
-.calg .two { display: grid; grid-template-columns: 360px minmax(0, 1fr); gap: 24px; align-items: start; }
+.calg .two { display: grid; grid-template-columns: min(var(--cw), 60%) minmax(0, 1fr); gap: 24px; align-items: start; }
 .calg ol.todo { margin: 0 0 14px; padding: 0; list-style: none; counter-reset: todo; }
 .calg ol.todo li { display: grid; grid-template-columns: 22px 1fr; gap: 10px; align-items: start; padding: 8px 0; font-size: 14px; font-weight: 600; line-height: 1.4; border-bottom: 1px solid var(--rule); counter-increment: todo; }
 .calg ol.todo li::before { content: counter(todo); width: 20px; height: 20px; border-radius: 50%; background: var(--accent); color: var(--on-accent); display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; }
@@ -40,9 +41,9 @@
 .calg .form > span { color: var(--muted); font-size: 12px; font-weight: 500; }
 .calg .form .input { width: 100%; height: 32px; min-width: 0; }
 .calg .form textarea.input { height: auto; }
-.calg .form .row { display: flex; gap: 8px; min-width: 0; }
-.calg .form .fld { height: 32px; width: 108px; }
-.calg .form .fld input { flex: 1; min-width: 0; height: 30px; }
+.calg .row { display: flex; gap: 8px; min-width: 0; }
+.calg .row .fld { height: 32px; width: 108px; }
+.calg .row .fld input { flex: 1; min-width: 0; height: 30px; }
 .calg .cmd { display: flex; gap: 8px; margin: 6px 0 12px; }
 .calg .cmd .input { flex: 1; min-width: 0; height: 34px; padding: 0 11px; background: transparent; font-weight: 600; }
 .calg .cmd .btn2 { height: 34px; }
@@ -61,7 +62,9 @@
 .calg .do .calbar { margin: 0 0 14px; }
 .calg .tw { overflow-x: auto; }
 .calg table.meas { margin-bottom: 12px; }
-.calg .dlg-f .btn2 { min-width: 76px; }
+.calg .dlg-f .btn2 { min-width: 76px; justify-content: center; }
+.calg .cpage > h3 + :is(.tw, .pick2, .steps) { margin-top: 14px; }
+.calg .cpage .steps .step.pick { padding: 8px 0; }
 
 .caldraw { display: block; width: 100%; height: auto; --lr: #D8342B; --lb: #0D0D0D; --le: #8A8A8A; font-family: Barlow, sans-serif; }
 :root[data-ground="light"] .caldraw { --le: #1A1A1A; --lb: #1A1A1A; }

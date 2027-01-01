@@ -124,6 +124,29 @@ The posts stand higher by the drop in the leads. Set the over-voltage trip at le
 | *"Current zeroed in all ranges. Not saved."* | The output was on, so what flows now counts as 0. Press **Zeroed** to undo it, turn the output off and zero again |
 %see <<bar#Zero and calibrate>>, <<dialogs#Calibrate current>>
 
+### Calibrate with a multimeter
+%syn adjust, adjustment, calibration, reference meter, DMM, accuracy
+%goal Make the unit as right as your meter.
+%before A multimeter with DC volts and DC amps, three leads, and three resistors: 10 kΩ 0.25 W, 100 Ω 0.25 W, 10 Ω 10 W. Let the unit run for 20 minutes.
+1. Choose {Instrument > Calibrate...}.
+2. Choose how the meter is read, and the load. Press **Next**.
+3. Press **Save and start**. Keep the file with the old calibration.
+4. Connect the wires as in the picture. Press **Wires are ready**.
+5. Type what the meter shows and press [[Enter]]. A connected meter does this by itself.
+6. Follow the pictures to the end. Move wires only while the window says *"Output is off. You can change the wires."*
+7. Compare **Before** and **After**, and press **Save**.
+![calibrate](The first wires: COM to the black post, V to the red post.){w=120}
+
+%result *"Calibrated"*. The unit keeps it.
+%ifnot
+| *"The posts are shorted"* | The red lead is in an amps socket. Move it to V |
+| *"No current flows"* | The dial is not on amps, a lead is in the wrong socket, or the fuse in the meter is blown |
+| *"Plus and minus are swapped"* | Swap the two leads |
+| *"Too far off"* | The meter is in another range, or you read mV for V |
+| *"Worse than before"* | Press **Keep the old one**. Check the meter and the wires |
+| *"Update the main board first."* | The firmware is older. See {Help > Check for updates} |
+%see <<dialogs#Calibrate>>, <<dialogs#Calibrate current>>
+
 ### Hold one range
 %syn fixed range, manual range, auto range off
 %goal Stop the unit from changing ranges.

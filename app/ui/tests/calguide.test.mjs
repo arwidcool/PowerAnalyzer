@@ -1,9 +1,9 @@
 // The guided calibration from the first page to the saved one, on the demo unit: typed and with a pretend meter.
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { FIRST_CHOICE, Guide, loadOf, NO_WIRES, parsePoint, parseStat, plan, reason, refusedText, startLine, stepsOf, troubleFor, valText, verdicts, wireTodo, wiresFor } from '../src/state/calguide.ts';
+import { ampText, mostAmps, FIRST_CHOICE, Guide, loadOf, NO_WIRES, parsePoint, parseStat, plan, reason, refusedText, startLine, stepsOf, troubleFor, valText, verdicts, wireTodo, wiresFor } from '../src/state/calguide.ts';
 import { demoLink } from '../src/link/demo.ts';
-import { demoTrue } from '../src/link/democal.ts';
+import { demoDial, demoTrue } from '../src/link/democal.ts';
 import { meterOn } from '../src/state/meter.ts';
 import { FIRST, pickSet } from '../src/state/metersets.ts';
 import { calText, crc32, parseCalFile, readCal, writeCal } from '../src/state/calfile.ts';
@@ -29,10 +29,10 @@ async function user(g, { value = v => v, both = true } = {}) {
   }
 }
 /** A meter on the demo unit that talks SCPI. */
-const wire = (say = () => null) => {
+const wire = (say = () => null, dial = null) => {
   let amps = false; const log = [];
   return { log, async ask(l, answer) {
-    log.push(l); if (/^CONF:/.test(l)) amps = l.includes('CURR');
+    log.push(l); if (/^CONF:/.test(l)) { amps = l.includes('CURR'); dial?.(amps ? 'A' : 'V'); }
     if (!answer) return ''; await wait(1);
     const t = demoTrue(), v = (amps ? t.a : t.v) * (1 + 2e-6 * Math.sin(log.length));
     return say(amps, log) ?? `${v >= 0 ? '+' : ''}${v.toExponential(8)}\n`;
@@ -52,7 +52,7 @@ test('what the unit is told about the load', () => {
 });
 test('the wires: only what changes is asked for', () => {
   const j = plan(FIRST_CHOICE), at = (i, note) => wiresFor(FIRST_CHOICE, j[i], note), v = at(0, 'OFF'), low = at(4, 'ON'), mid = at(6, 'ON'), high = at(8, 'ON');
-  assert.deepEqual(wireTodo(NO_WIRES, v), ['Black lead: COM to the black post.', 'Red lead: V to the red post.']);
+  assert.deepEqual(wireTodo(NO_WIRES, v), ['Black lead: from COM on the meter to the black post.', 'Red lead: from V on the meter to the red post.']);
   assert.deepEqual(wireTodo(v, at(3, 'OFF')), ['Take everything off both posts.']);
   assert.deepEqual(wireTodo(v, low), ['Resistor, 10 kΩ: one end to the red post.', "Other end to the meter's mA socket."]);
   assert.deepEqual(wireTodo(low, mid), ['Swap the 10 kΩ resistor for the 100 Ω resistor.']);
@@ -68,6 +68,11 @@ test('answers', () => {
 });
 test('every note and refusal of the wiring test has a page', () => {
   for (const n of ['SHORT', 'LOADON', 'NOLOAD', 'STRONG', 'WEAK', 'negative', 'nothing measured']) for (const k of ['V', 'A']) { const t = troubleFor(n, k, { ohm: 100, watt: 1 }, 'mA'); assert.ok(t.title && t.todo.length, n); }
+});
+test('what flows through a socket', () => {
+  assert.equal(ampText(mostAmps(FIRST_CHOICE, 'HIGH')), '1 A'); assert.equal(ampText(mostAmps(FIRST_CHOICE, 'MID')), '40 mA'); assert.equal(ampText(mostAmps(FIRST_CHOICE, 'LOW')), '400 µA');
+  assert.equal(mostAmps({ ...FIRST_CHOICE, load: 'eload' }, 'HIGH'), 3); for (const s of ['LOW', 'MID']) assert.equal(wiresFor(FIRST_CHOICE, { part: s, step: s, set: 'FEW' }, 'ON').socket, 'mA');
+  for (const s of ['HIGH', 'LIM']) assert.equal(wiresFor(FIRST_CHOICE, { part: s, step: s, set: 'FEW' }, 'ON').socket, '10A');
 });
 test('a whole run, typed, and saved', async () => {
   const { g, sent, c, link } = rig(); await g.probe(); assert.equal(g.phase.value, 'setup');
@@ -106,9 +111,9 @@ test('wrong values are refused with the reason and change nothing', async () => 
   await g.stop(); link.close();
 });
 test('a meter that opens its amps path: amps only from then on', async () => {
-  const { g, c, link, sent } = rig('&calfault=OPEN', { way: 'meter', steps: ['MID'] }); await g.begin(c, meterOn(wire(), pickSet(FIRST, 'scpi'), quick));
+  const { g, c, link, sent } = rig('&calfault=OPEN', { way: 'meter', steps: ['MID'] }); await g.begin(c, meterOn(wire(undefined, demoDial), pickSet(FIRST, 'scpi'), quick));
   while (g.phase.value === 'run') { if (g.held.value) throw new Error(g.held.value); if (g.stat.value?.state === 'WIRE') await g.wired(); await wait(5); }
-  assert.equal(g.both.value, false); assert.ok(sent.filter(l => l.startsWith('VAL')).every(l => !l.includes(','))); assert.ok(g.rows.value.every(r => r.meterV === 0)); link.close();
+  assert.equal(g.both.value, false); assert.ok(sent.filter(l => l.startsWith('VAL')).every(l => !l.includes(','))); assert.ok(g.rows.value.every(r => r.meterV === 0)); demoDial(null); link.close();
 });
 test('a meter that says nonsense holds the run, and goes on when asked', async () => {
   let bad = true; const { g, c, link } = rig('', { way: 'meter', steps: ['VOLT'] }); await g.begin(c, meterOn(wire(() => (bad ? 'OVLD\n' : null)), pickSet(FIRST, 'scpi'), quick)); await g.wired();
@@ -124,9 +129,10 @@ test('skip, back, skip a step, stop', async () => {
   await until(() => g.stat.value.state === 'READ', 'third'); await g.back(); await until(() => g.stat.value.state === 'READ' && g.stat.value.point === 2, 'second again');
   await g.skipStep(); assert.equal(g.job().part, 'ZERO'); assert.deepEqual(g.skipped.value, ['VOLT']); await g.stop(); assert.equal(sent.at(-1), 'ABOR'); link.close();
 });
-test('an old firmware is told apart, a running calibration too', async () => {
+test('an old firmware is told apart, a run left behind is ended', async () => {
   const a = rig('&fw=old'); await a.g.probe(); assert.equal(a.g.phase.value, 'old'); a.link.close();
-  const b = rig(); await b.link.scpi('CAL:GUID:STAR VOLT,FEW'); await b.g.probe(); assert.equal(b.g.phase.value, 'busy'); b.link.close();
+  const b = rig(); await b.link.scpi('CAL:GUID:STAR VOLT,FEW'); await b.g.probe(); assert.equal(b.g.phase.value, 'setup'); assert.equal(b.g.broken.value, true); assert.equal(b.sent.at(-1), 'ABOR'); assert.equal(parseStat(await b.link.scpi('CAL:GUID:STAT?')).state, 'IDLE'); b.link.close();
+  const c = rig(); await c.g.probe(); assert.equal(c.g.broken.value, false); assert.deepEqual(c.sent, []); c.link.close();
 });
 test('the calibration as a file, out and back', async () => {
   assert.equal(crc32('313233343536373839'), 'CBF43926');
@@ -138,6 +144,7 @@ test('the calibration as a file, out and back', async () => {
 test('worse than before is said', () => {
   const r = (after, o = {}) => ({ state: 1, step: 'VOLT', part: 'VOLT', check: true, kind: 'V', meter: 5, before: 5.001, after, step1: 1e-5, ...o });
   assert.equal(verdicts([r(5.003)])[0].worse, true); assert.equal(verdicts([r(5.0001)])[0].worse, false); assert.equal(verdicts([r(5.00105)])[0].worse, false, 'less than the meter tells apart'); assert.equal(verdicts([r(9, { state: 2 })]).length, 0);
+  const fit = verdicts([r(5.00001, { check: false }), r(5, { state: 2 })])[0]; assert.equal(fit.checked, false, 'its own points are no check'); assert.ok(Number.isNaN(fit.after)); assert.equal(verdicts([r(5.00001, { check: false }), r(5.0004)])[0].after.toFixed(5), '0.00040');
 });
 test('a device limit does not let it start', async () => {
   const { addProfile, editProfile, removeProfile } = await import('../src/state/limits.ts'); const p = addProfile('x'); editProfile({ maxV: 3.6 });

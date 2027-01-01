@@ -21,17 +21,21 @@ const offA = (p: Part, a: number) => (p === 'LOW' ? 0.004 * a + 90e-9 : p === 'M
 let now: { v: number; a: number } = { v: 0, a: 0 };
 /** What a perfect meter on the demo unit would show now. */
 export const demoTrue = () => now;
+/** Where the dial of the pretend meter stands, for a meter that opens its amps path on volts (?calfault=OPEN). */
+let dial: 'V' | 'A' | null = null;
+export const demoDial = (d: 'V' | 'A' | null) => { dial = d; };
 
 export class DemoGuide {
   private s = 'IDLE'; private part: Part | 'NONE' = 'NONE'; private set: Set = 'FEW';
   private pts: Pt[] = []; private n = 0; private note = 'NONE'; private till = 0; private stillAt = 0; private unsaved = false;
-  private ohm = 0; private watt = 0; private own = false; private openTill = 0; private sure: number | null = null;
+  private ohm = 0; private watt = 0; private own = false; private openTill = 0; private opens = false; private sure: number | null = null;
   private done = new Set<string>(); private faults: string[]; private data = ''; private kept = ''; private coming: string[] = [];
   private outp: (on: boolean) => void; private clock: () => number; private speed: number;
   constructor(q: string, outp: (on: boolean) => void, clock = () => performance.now() / 1000) {
     this.outp = outp; this.clock = clock;
     this.faults = (/[?&]calfault=([A-Z,]+)/.exec(q)?.[1] ?? '').split(',').filter(Boolean);
     this.speed = Number(/[?&]calspeed=([\d.]+)/.exec(q)?.[1] ?? 1);
+    this.opens = this.is('OPEN');
     let x = 7; for (let i = 0; i < 1663; i++) { x = (x * 16807) % 2147483647; this.data += (x & 255).toString(16).padStart(2, '0'); }
     this.kept = this.data;
   }
@@ -68,6 +72,10 @@ export class DemoGuide {
     } else if (this.s === 'RUN' && late) {
       if (this.part === 'LOW') { this.own = true; this.wire('ON'); } else { this.s = 'DONE'; this.note = 'NONE'; this.outp(false); now = { v: 0, a: 0 }; }
     } else if (this.s === 'SAVE' && late) { this.unsaved = false; this.kept = this.data; this.idle(this.is('SAVEFAILED') ? 'SAVEFAILED' : 'SAVED'); }
+    const load = this.part === 'LOW' || this.part === 'MID' || this.part === 'HIGH', live = this.s === 'TEST' || this.s === 'READ';
+    if (this.opens && dial && load && live) { if (dial === 'V') { this.note = 'OPEN'; this.openTill = Infinity; } else this.openTill = 0; }
+    // No dial to see: open for a moment at the first point.
+    else if (this.opens && load && this.s === 'READ') { this.opens = false; this.note = 'OPEN'; this.openTill = this.clock() + 4; }
     if ((this.s === 'TEST' || this.s === 'READ') && this.note === 'OPEN' && this.clock() > this.openTill) { this.note = 'NONE'; this.at2(); }
   }
   private at2() { if (this.s === 'READ') this.at(); else this.test(); }
@@ -123,7 +131,6 @@ export class DemoGuide {
         if (this.part === 'ZERO' || this.part === 'FINE' || this.part === 'LIM') { this.s = 'RUN'; this.wait(this.part === 'ZERO' ? 8 : this.part === 'FINE' ? 6 : 4); return; }
         if (this.set === 'CHEC') return this.go(0);
         this.s = 'TEST'; this.test();
-        if (this.is('OPEN')) { this.note = 'OPEN'; this.openTill = this.clock() + 4 / this.speed; }
         return;
       }
       case 'CAL:GUID:TAKE': if (!live) throw conflict('not now'); this.stillAt = this.clock(); return;

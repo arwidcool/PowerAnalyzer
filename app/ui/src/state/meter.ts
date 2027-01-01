@@ -24,6 +24,8 @@ export function troubleOf(raw: string, r: Reading | null, kind: Kind): string | 
 export interface Meter {
   /** The function is set by command, so volts and amps follow each other without the user. */
   auto: boolean;
+  /** The largest current that comes: a meter with fixed ranges takes the one that holds it. */
+  span(amps: number): void;
   one(kind: Kind): Promise<{ raw: string; reading: Reading | null }>;
   /** Readings until the meter stands still, at least `least` seconds of them. Each one is told. */
   steady(kind: Kind, o: { least?: number; most?: number; seen?: (s: Still) => void; stop?: () => boolean }): Promise<Still>;
@@ -32,14 +34,17 @@ export interface Meter {
 const pause = (s: number) => new Promise<void>(r => setTimeout(r, s * 1000));
 
 export function meterOn(wire: Wire, c: MeterCfg, now = () => performance.now() / 1000): Meter {
-  let kind: Kind | null = null, ready = false;
+  let kind: Kind | null = null, ready = false, most = 3, ranged = 0;
   const auto = byCommand(c), talks = !lines(c.read).length;
+  // A moment after each line: a slow serial port loses the next one.
+  const tell = async (s: string) => { for (const l of lines(s)) { const q = l.endsWith('?'); if (q && !(await wire.ask(l, true, 10)).trim()) throw new MeterTrouble('The meter does not answer.'); if (!q) { await wire.ask(l, false); await pause(0.05); } } };
   async function set(k: Kind) {
-    if (!ready) { for (const l of lines(c.init)) await wire.ask(l, false); ready = true; }
-    if (kind === k) return;
-    for (const l of lines(k === 'V' ? c.volts : c.amps)) await wire.ask(l, false);
-    const first = kind !== null || lines(k === 'V' ? c.volts : c.amps).length > 0;
-    kind = k;
+    if (!ready) { await tell(c.init); ready = true; }
+    const fixed = k === 'A' && c.amps.includes('{A}');
+    if (kind === k && (!fixed || ranged === most)) return;
+    const say = k === 'V' ? c.volts : c.amps.replaceAll('{A}', String(most)), first = kind !== null || say !== '';
+    await tell(say);
+    kind = k; if (fixed) ranged = most;
     // The first reading after a change may be half old.
     if (first) { await pause(0.3); await get(); }
   }
@@ -51,8 +56,9 @@ export function meterOn(wire: Wire, c: MeterCfg, now = () => performance.now() /
   }
   return {
     auto,
+    span(a) { most = Number(Math.min(3, Math.max(1e-3, a)).toPrecision(2)); },
     async one(k) { await set(k); const raw = await get(); return { raw, reading: parseReading(raw) }; },
-    async steady(k, { least = 1, most = 40, seen, stop }) {
+    async steady(k, { least = 1, most: longest = 40, seen, stop }) {
       await set(k);
       const t0 = now(), all: At[] = [];
       let bad = 0, said = '';
@@ -62,17 +68,17 @@ export function meterOn(wire: Wire, c: MeterCfg, now = () => performance.now() /
         if (no) {
           // One odd line is no fault yet, a dial on its way sends several.
           said = no;
-          if (++bad >= 5 || now() - t0 > most) throw new MeterTrouble(said);
+          if (++bad >= 5 || now() - t0 > longest) throw new MeterTrouble(said);
           all.length = 0; continue;
         }
         bad = 0;
         all.push({ t: now() - t0, value: r!.value, step: r!.step });
         const s = stillOf(k, all); seen?.(s);
         if (s.still && now() - t0 >= least) return s;
-        if (now() - t0 > most) throw new MeterTrouble('The meter does not settle.');
+        if (now() - t0 > longest) throw new MeterTrouble('The meter does not settle.');
       }
     },
-    close: () => wire.close(),
+    async close() { if (ready) await tell(c.end).catch(() => undefined); await wire.close(); },
   };
 }
 

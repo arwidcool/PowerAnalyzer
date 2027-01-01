@@ -315,28 +315,50 @@ Sets what the unit reads with nothing connected, at each voltage and in all thre
 Do it when readings near 0 differ from voltage to voltage. For a single measurement, **Zero current** is enough.
 
 ### Calibrate
-![calibrate](Calibrate, with its ten steps.){w=130}
+![calibrate](Calibrate. What to do now is orange, with its number.){w=150}
 
-Compares the unit with a better meter. Only for a meter you trust more than the unit.
+Compares the unit with your multimeter and corrects it, step by step. How to do it: <<do-measure#Calibrate with a multimeter>>.
+
 | Item | Does |
 |---|---|
-| **Zero** | First step, with the output off |
-| **Voltage set** | The voltage the unit makes |
-| **LDO sense** | An inner reading |
-| **Voltage input A** | What the unit reads as voltage |
-| **Voltage input B** | The same at the sense wires |
-| **Current LOW** | Low range, meter in series |
-| **Current MID** | Mid range |
-| **Current HIGH** | High range |
-| **Current limit** | The limit |
-| **Meter reading** | Type what the meter shows |
-| **Take point** | Takes it. Each step needs one to five |
-| **Error** | Unit against meter before the correction |
-| **Date** | Of the calibration in use |
-| **Save** | Writes it into the unit |
-| **Stop** | Ends without saving |
+| **Type the values** | You read the meter and type about 35 values |
+| **Connected meter** | The app reads the meter. More points, nothing to type |
+| **Resistors** | Three, one for each range |
+| **Electronic load** | For mid and high current. Low current and the limit take a resistor |
+| **Nothing** | Voltage and zero only. The current stays as it is |
+| **Put back a file...** | Loads an old calibration into the unit and saves it |
+| **Save and start** | Saves the old calibration as a file, then begins |
+| **Wires are ready** | Tests the wires with a small voltage, then goes on |
+| **Skip step** | Leaves the step out |
+| **Skip** | Leaves the point out |
+| **Back** | One point back |
+| **Stop** | Output off, old calibration back |
+| **Save report...** | An HTML file with the unit, the meter, every point and the errors before and after |
+| **Save** | Keeps the new calibration in the unit |
 
-!caution Write it down first. | A wrong point makes every later reading wrong. {Help > About PowerAnalyzer} and the date here say what is in use.
+| Step | Corrects |
+|---|---|
+| **Voltage** | The voltage the unit makes and the voltage it reads |
+| **Zero current** | What it reads with nothing connected |
+| **Low current**, **Mid current**, **High current** | The three ranges |
+| **Current limit** | Where the unit stops the current |
+
+After each step the unit goes to voltages and currents in between and compares again. The table at the end shows the largest error there, before and after.
+
+**Connected meter**
+
+| Item | Does |
+|---|---|
+| **Connection** | **USB or serial**, **Network** or **VISA** |
+| **Meter** | What it speaks: SCPI, Keithley, Rigol, OWON, Fluke, a meter that sends by itself, or **Other** |
+| **Commands** | The lines sent to the meter. Change them for any other meter |
+| **Test** | Reads the meter. Shows its answer and what the app understood |
+
+A reading counts when five in a row lie close together. The window shows how many it took, their spread and the wait.
+
+!note The unit's own page cannot reach a meter. | Browsers allow it on your PC's own address only. The window gives you a small helper for that. It needs Python.
+
+!caution The unit gets no better than your meter. | Use one with at least 4.5 digits, better 6.5.
 
 ### Updates
 {Help > Check for updates} compares the unit and the app with the newest release. The app also looks by itself while it runs, and shows **Update** in the menu bar.

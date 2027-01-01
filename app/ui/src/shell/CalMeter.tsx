@@ -43,7 +43,7 @@ export function MeterSetup() {
       if (out.some(t => t.bad)) await dropMeter(); else setCfg({ ...meterCfg.peek(), way, port });
     } catch (e) { setErr((e as Error).message); await dropMeter(); } finally { setBusy(''); }
   };
-  const area = (k: 'init' | 'volts' | 'amps' | 'read', name: string) => <><span>{name}</span><textarea class="input" rows={Math.max(2, c[k].split('\n').length)} spellcheck={false} value={c[k]} aria-label={name} onInput={e => put({ [k]: (e.target as HTMLTextAreaElement).value })} /></>;
+  const area = (k: 'init' | 'volts' | 'amps' | 'read' | 'end', name: string) => <><span>{name}</span><textarea class="input" rows={Math.max(2, c[k].split('\n').length)} spellcheck={false} value={c[k]} aria-label={name} onInput={e => put({ [k]: (e.target as HTMLTextAreaElement).value })} /></>;
   const val = (e: Event) => (e.target as HTMLInputElement | HTMLSelectElement).value;
   return (
     <>
@@ -56,9 +56,9 @@ export function MeterSetup() {
       </div>
       {missing && <div class="warnbox" style="margin-top:12px">{missing}</div>}
       <button class="foldb" aria-expanded={more} onClick={() => setMore(!more)}>{more ? '▾' : '▸'} Commands</button>
-      {more && <div class="form">{area('init', 'At the start')}{area('volts', 'Set DC volts')}{area('amps', 'Set DC amps')}{area('read', 'One reading')}
+      {more && <div class="form">{area('init', 'At the start')}{area('volts', 'Set DC volts')}{area('amps', 'Set DC amps')}{area('read', 'One reading')}{area('end', 'At the end')}
         <span>Line end</span><div class="seg" role="group" aria-label="Line end">{(['lf', 'cr', 'crlf'] as Eol[]).map(x => <button key={x} class={c.eol === x ? 'on' : ''} aria-pressed={c.eol === x} onClick={() => put({ eol: x })}>{x.toUpperCase()}</button>)}</div>
-        <span></span><span class="mut">One command a line. No reading command: the meter sends by itself.</span></div>}
+        <span></span><span class="mut">One command a line. {'{A}'} is the largest current to come. No reading command: the meter sends by itself.</span></div>}
       <div class="row" style="display:flex;gap:12px;align-items:center;margin-top:6px"><button class="btn2" disabled={!ready || !!busy} onClick={() => void test()}>{busy || 'Test'}</button><span class={meter.value ? 'good' : 'mut'} role="status">{meter.value ? 'The meter answers.' : err ? '' : `${set.name}, not tested yet.`}</span></div>
       {err && <div class="warnbox bad" role="alert" style="margin-top:12px">{err}</div>}
       {tests.map((t, i) => <div class="raw" key={i}><span>Answer</span><b>{t.raw}</b><span>Understood</span><b class={t.bad ? 'bad' : ''}>{t.text}</b></div>)}

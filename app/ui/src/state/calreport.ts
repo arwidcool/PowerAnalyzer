@@ -23,7 +23,7 @@ const CSS = `*{box-sizing:border-box}body{margin:0;background:#F5F5F5;color:#1A1
 
 export function calReport(r: CalReport): string {
   const name = (s: string) => STEPS.find(x => x.id === s)?.name ?? s, t = (v: string) => esc(v || '-');
-  const sum = verdicts(r.rows).map(v => `<tr><td>${name(v.step)}</td><td>${errText(v.before, v.step === 'VOLT' ? 'V' : 'A').slice(1)}</td><td${v.worse ? ' class="bad"' : ''}>${errText(v.after, v.step === 'VOLT' ? 'V' : 'A').slice(1)}</td></tr>`).join('');
+  const sum = verdicts(r.rows).map(v => `<tr><td>${name(v.step)}</td>${v.checked ? `<td>${errText(v.before, v.step === 'VOLT' ? 'V' : 'A').slice(1)}</td><td${v.worse ? ' class="bad"' : ''}>${errText(v.after, v.step === 'VOLT' ? 'V' : 'A').slice(1)}</td>` : '<td colspan="2">Not checked</td>'}</tr>`).join('');
   const table = (step: string) => {
     const rows = r.rows.filter(x => x.step === step); if (!rows.length) return '';
     return `<h2>${name(step)}</h2><div class="w"><table><tr><th>Point</th><th>Meter</th><th>Unit before</th><th>Error before</th><th>Unit after</th><th>Error after</th><th>Readings</th><th>Spread</th></tr>${rows.map(x => {
@@ -37,7 +37,7 @@ export function calReport(r: CalReport): string {
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PowerAnalyzer calibration ${stamp(r.date)}</title><style>${r.fontCss ?? ''}${CSS}</style></head><body><main>
 <h1>Calibration</h1><p>${stamp(r.date)}, ${p2(r.date.getHours())}:${p2(r.date.getMinutes())}</p>
 <dl><dt>Unit</dt><dd>${t(r.unit)}</dd><dt>Serial number</dt><dd>${t(r.serial)}</dd><dt>Firmware</dt><dd>${t(r.firmware)}</dd><dt>Meter</dt><dd>${t(r.meter)}</dd><dt>Load</dt><dd>${t(r.load)}</dd><dt>Result</dt><dd>${r.saved ? 'Saved in the unit' : 'Not saved'}</dd>${r.skipped.length ? `<dt>Left out</dt><dd>${t(r.skipped.join(', '))}</dd>` : ''}</dl>
-<h2>Largest error</h2><table><tr><th>Step</th><th>Before</th><th>After</th></tr>${sum}</table>
+<h2>Largest error</h2><table><tr><th>Step</th><th>Before</th><th>After</th></tr>${sum}</table><p>Measured at points between the calibrated ones, marked check.</p>
 ${STEPS.map(s => table(s.id)).join('')}${raw}
 </main></body></html>`;
 }

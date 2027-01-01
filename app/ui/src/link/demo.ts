@@ -282,7 +282,7 @@ export function demoLink(q = typeof location !== 'undefined' ? location.search :
       case 'SYST:FAUL': return fault || '0,"No fault"';
       // bits 0-19 as the firmware (ScpiBoard.cpp hardware()), input and pump in mV
       case 'SYST:HARD': return `${1003143 | (st.outp ? 8 : 0) | (st.disc ? 16 : 0)},20940,29810`;
-      case 'SYST:PAN': return '1,20940,23600,0,0,312,1';
+      case 'SYST:PAN': return (/[?&]solo\b/.test(q) ? '0' : '2') + ',20940,23600,0,0,312,1';
       case 'SYST:COMM:LAN:ADDR': return `"${st.addr}"`;
       case 'SYST:COMM:LAN:DHCP': return b(st.dhcp);
       case 'SYST:COMM:LAN:MASK': return `"${st.mask}"`;

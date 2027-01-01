@@ -55,17 +55,23 @@ export function wiresFor(c: Choice, j: Job, note: string): Wires {
 export const sameWires = (a: Wires, b: Wires) => a.meter === b.meter && a.socket === b.socket && a.load?.ohm === b.load?.ohm && a.load?.watt === b.load?.watt;
 export const ohmText = (o: number) => (o >= 1e6 ? `${+(o / 1e6).toPrecision(4)} MΩ` : o >= 1000 ? `${+(o / 1000).toPrecision(4)} kΩ` : `${+o.toPrecision(4)} Ω`);
 export const loadName = (l: Res) => (l.ohm ? `${ohmText(l.ohm)} resistor` : 'electronic load');
+/** The most that flows through the amps socket in a step: the end of the range, or what the resistor lets through. */
+export function mostAmps(c: Choice, s: Step): number {
+  const l = loadOf(c, s), top = s === 'LOW' ? 0.4e-3 : s === 'MID' ? 0.04 : 3;
+  return l.ohm ? Math.min(top, Math.sqrt(l.watt / l.ohm), 15 / l.ohm) : top;
+}
+export const ampText = (a: number) => (a >= 1 ? `${+a.toPrecision(2)} A` : a >= 1e-3 ? `${+(a * 1e3).toPrecision(2)} mA` : `${+(a * 1e6).toPrecision(2)} µA`);
 /** What to do with the wires, one action a line. */
 export function wireTodo(was: Wires, to: Wires): string[] {
   const t: string[] = [];
   if (!to.meter && !to.load) return ['Take everything off both posts.'];
   if (was.load && !to.load) t.push(`Take the ${loadName(was.load)} off the red post.`);
-  if (!was.meter) t.push('Black lead: COM to the black post.', 'Red lead: V to the red post.');
+  if (!was.meter) t.push('Black lead: from COM on the meter to the black post.', 'Red lead: from V on the meter to the red post.');
   if (to.load) {
     const sock = to.socket === '10A' ? '10 A' : 'mA';
-    if (!was.load) t.push(`${to.load.ohm ? `Resistor, ${ohmText(to.load.ohm)}` : 'Electronic load'}: one end to the red post.`, `${to.load.ohm ? 'Other end' : 'Its minus'} to the meter's ${sock} socket.`);
+    if (!was.load) t.push(...(to.load.ohm ? [`Resistor, ${ohmText(to.load.ohm)}: one end to the red post.`, `Other end to the meter's ${sock} socket.`] : ['Electronic load: plus to the red post.', `Its minus to the meter's ${sock} socket.`]));
     else {
-      if (was.load.ohm !== to.load.ohm || was.load.watt !== to.load.watt) t.push(`Swap the ${loadName(was.load)} for the ${loadName(to.load)}.`);
+      if (was.load.ohm !== to.load.ohm || was.load.watt !== to.load.watt) t.push(`Swap the ${loadName(was.load)} for the ${loadName(to.load)}${to.load.ohm ? '' : ', plus to the red post'}.`);
       if (was.socket !== to.socket) t.push(`Move that lead from ${was.socket === '10A' ? '10 A' : was.socket} to ${sock}.`);
     }
   }
@@ -99,7 +105,7 @@ export interface Trouble { title: string; todo: string[]; show: 'short' | 'loado
 export function troubleFor(note: string, kind: Kind, l: Res | null, socket: Socket | null): Trouble | null {
   const sock = socket === '10A' ? '10 A' : 'mA';
   switch (note) {
-    case 'SHORT': return { title: 'The posts are shorted', show: 'short', todo: ['The red lead is in an amps socket.', 'Move it to V.', ...(l ? ['Still shorted? The load is a short.'] : [])] };
+    case 'SHORT': return { title: 'The posts are shorted', show: 'short', todo: ['Red lead in an amps socket? Move it to V.', l ? 'Still shorted? The load is a short.' : 'Still shorted? The leads touch.'] };
     case 'LOADON': return { title: 'Something draws current', show: 'loadon', todo: ['Take the load off the red post.', 'Leave only the meter on both posts.'] };
     case 'NOLOAD': case 'nothing measured':
       if (kind === 'V') return { title: 'The meter shows no voltage', show: 'dialV', todo: ['Turn the dial to DC volts.', 'Black lead in COM, red lead in V.'] };
@@ -127,20 +133,22 @@ export const ENDED: Record<string, string> = {
 export interface Row extends Point { part: Part; step: Step; check: boolean; n: number; kind: Kind; span: number; count: number; waited: number; step1: number; all: number[] }
 export const taken = (r: Row) => r.state === 1;
 export interface Verdict { step: Step; before: number; after: number; worse: boolean; checked: boolean }
-/** Of each step the largest error before and after, at the points in between where there are any. */
+/** Of each step the largest error before and after, at the check points in between only: at its own points a fit is
+ *  always good. Without one the step is not checked, and there is no error to show. */
 export function verdicts(rows: Row[]): Verdict[] {
-  return STEPS.flatMap(({ id }) => {
-    const mine = rows.filter(r => r.step === id && taken(r)), chk = mine.filter(r => r.check), use = chk.length ? chk : mine;
-    if (!use.length) return [];
+  return STEPS.flatMap(({ id }): Verdict[] => {
+    const mine = rows.filter(r => r.step === id && taken(r)), use = mine.filter(r => r.check);
+    if (!mine.length) return [];
+    if (!use.length) return [{ step: id, before: NaN, after: NaN, worse: false, checked: false }];
     const worst = (k: 'before' | 'after') => Math.max(...use.map(r => Math.abs(r[k] - r.meter)));
     // Less than the meter can tell apart is no difference.
     const room = Math.max(...use.map(r => stillLimit(r.kind, r.meter, r.step1))), before = worst('before'), after = worst('after');
-    return [{ step: id, before, after, worse: after > before + room, checked: chk.length > 0 }];
+    return [{ step: id, before, after, worse: after > before + room, checked: true }];
   });
 }
 
 /* ---------- The run ---------- */
-export type Phase = 'check' | 'old' | 'busy' | 'setup' | 'run' | 'ended' | 'result' | 'saving' | 'saved';
+export type Phase = 'check' | 'old' | 'setup' | 'run' | 'ended' | 'result' | 'saving' | 'saved';
 export type Ask = (line: string) => Promise<string>;
 const pause = (s: number) => new Promise<void>(r => setTimeout(r, s * 1000));
 const Q = 'CAL:GUID:';
@@ -167,6 +175,8 @@ export class Guide {
   ended = signal('');
   skipped = signal<Step[]>([]);
   noLink = signal(false);
+  /** The last calibration was not finished. */
+  broken = signal(false);
   choice: Choice = FIRST_CHOICE;
   meter: Meter | null = null;
   private ask: Ask; private tickS: number; private alive = false; private measuring = ''; private run = 0; private taps = new Map<string, Still>(); private busy = false; private opened = false;
@@ -175,13 +185,16 @@ export class Guide {
   job(): Job | null { return this.jobs.value[this.at.value] ?? null; }
   kind(): Kind { const j = this.job(); return j && needsLoad(j.step) ? 'A' : 'V'; }
 
-  /** Is the firmware new enough, and is nothing running? */
+  /** Is the firmware new enough? Ends what an earlier window left running. */
   async probe() {
     let a: string;
     try { a = await this.ask(`${Q}STAT?`); } catch { this.phase.value = 'old'; return; }
     const s = parseStat(a);
     this.stat.value = s;
-    this.phase.value = !s ? 'old' : s.state !== 'IDLE' || s.unsaved ? 'busy' : 'setup';
+    // A page that was closed or loaded again left its run behind: output off, the old calibration back.
+    if (s && (s.state !== 'IDLE' || s.unsaved)) { await this.send('ABOR').catch(() => undefined); this.broken.value = true; }
+    else if (s && ['ABORTED', 'LOST', 'TURNEDOFF', 'NOTSETTLED'].includes(s.note)) this.broken.value = true;
+    this.phase.value = s ? 'setup' : 'old';
   }
   async begin(c: Choice, m: Meter | null) {
     this.choice = c; this.meter = m; this.jobs.value = plan(c); this.at.value = 0; this.rows.value = []; this.wires.value = NO_WIRES; this.both.value = m ? m.auto : true; this.skipped.value = []; this.ended.value = '';
@@ -218,13 +231,14 @@ export class Guide {
       if (this.phase.value === 'result') { if (['ABORTED', 'LOST'].includes(s.note) || !s.unsaved && this.changed()) this.end(s.note); return; }
       if (this.phase.value !== 'run' || this.refused.value) return;
       const j = this.job()!;
-      if (s.note === 'OPEN' && !this.opened) { this.opened = true; if (this.meter) this.both.value = false; }
+      // Only the change to volts tells: a change of the amps range opens the path for a moment too.
+      if (s.note === 'OPEN' && !this.opened && this.reading.value === 'V') { this.opened = true; if (this.meter) this.both.value = false; }
       if (s.state === 'IDLE') return this.end(s.note);
       if (s.state === 'WIRE') {
         const need = wiresFor(this.choice, j, s.note);
         if (s.note === 'OFF' || s.note === 'ON' || s.note === 'NONE') {
           this.trouble.value = null;
-          if (sameWires(need, this.wires.value)) await this.send('NEXT');
+          if (sameWires(need, this.wires.value)) { await this.send('NEXT'); const t = parseStat(await this.ask(`${Q}STAT?`)); if (t) this.stat.value = t; }
         } else this.trouble.value ??= troubleFor(s.note, this.kind(), need.load ?? null, need.socket) ?? { title: 'The wiring test failed', todo: ['Compare the wires with the picture.'], show: 'none' };
       } else if (s.state === 'DONE') await this.finish(j, s);
       else if (s.state === 'TEST' || s.state === 'READ') { if (this.meter) void this.measure(j, s); } else this.still.value = null;
@@ -272,6 +286,7 @@ export class Guide {
     const seen = (x: Still) => { if (!off()) this.still.value = x; };
     try {
       const kind = this.kind();
+      if (kind === 'A') m.span((this.stat.value?.setA || s.setA) * 1.1);
       let volts: number | undefined, first = null as number | null;
       if (kind === 'A' && s.state === 'READ' && m.auto && this.both.value) {
         this.reading.value = 'V';
