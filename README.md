@@ -105,7 +105,7 @@ If the power fails during a firmware update, the next start finishes it or goes 
 | **App inside**, on the SD card | **Nothing to install**, it opens in your browser | **Updates itself** and both boards, from GitHub or files |
 
 <!-- version -->
-**Version 0.2.2**, with main board 0.2.4 and front panel 0.3.2. **Guided calibration**: Calibrate with any multimeter, step by step, with a picture of every wire. **Output start**: A lower voltage set while the output starts is taken at once. **Remote sense**: Each start measures the wires anew. Other wires no longer get too much voltage. **Current limit**: A small limit holds its value after a change, also at low voltage. **Updates**: The firmware before stays kept until the new one is confirmed. **Recordings**: Timed ones hold their whole time. Long ones no longer fill the memory. [All changes](#whats-new)
+**Version 0.2.3**, with main board 0.2.5 and front panel 0.3.2. **Calibration**: A power cut while it is saved leaves the old one or the new one, never a mix. **Guided calibration**: A slip at the first voltages is asked about. 0.1 V is shown as it reads. **Front panel update**: One that did not begin leaves the panel as it was. **Display**: A screenshot no longer freezes it. **Long measurements**: Statistics say which time they cover. Lost samples are counted as the samples beside them. [All changes](#whats-new)
 <!-- /version -->
 
 ## Accuracy
@@ -636,16 +636,18 @@ You need the unit, a mains cable or a USB-C PD charger with 20 or 21 V at 3 A, a
 ## What's new
 
 <!-- news -->
+**0.2.3.** **Calibration**: A power cut while it is saved leaves the old one or the new one, never a mix. **Guided calibration**: A slip at the first voltages is asked about. 0.1 V is shown as it reads. **Front panel update**: One that did not begin leaves the panel as it was. **Display**: A screenshot no longer freezes it. **Long measurements**: Statistics say which time they cover. Lost samples are counted as the samples beside them.
+
 **0.2.2.** **Guided calibration**: Calibrate with any multimeter, step by step, with a picture of every wire. **Output start**: A lower voltage set while the output starts is taken at once. **Remote sense**: Each start measures the wires anew. Other wires no longer get too much voltage. **Current limit**: A small limit holds its value after a change, also at low voltage. **Updates**: The firmware before stays kept until the new one is confirmed. **Recordings**: Timed ones hold their whole time. Long ones no longer fill the memory.
 
 **0.2.1.** **Device limits**: A trigger pulse or a waiting sequence no longer passes them. **Protections**: The short guard and the power limit see currents over 4.3 A. **Over-current trip**: The unit's own capacitor no longer trips it. **Remote sense**: Right sooner after it is switched on. Far less overshoot. **Front panel update**: Firmware that crashes is not kept. **Recordings**: Lost samples are counted right. Many marks no longer stop the saving.
 
 **0.2.0.** **First stable release**: For the web app, the main board and the front panel.
 
-**0.1.83.** **Front panel update**: New firmware is checked. If it does not start, the old one comes back. **No front panel**: The main board updates without one.
-
 <details>
 <summary>Earlier versions</summary>
+
+**0.1.83.** **Front panel update**: New firmware is checked. If it does not start, the old one comes back. **No front panel**: The main board updates without one.
 
 **0.1.82.** **Small currents**: LOW shows 5 nA steps, on the unit too. **Logic port**: The Logic tab shows the port as it looks on the unit.
 

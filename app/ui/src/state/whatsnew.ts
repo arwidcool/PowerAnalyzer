@@ -3,6 +3,13 @@ import { newer } from '../update/state.ts';
 /** `tag`: a control that is new, or one that moved. Its line says where it is. */
 export interface News { version: string; items: { title: string; line: string; desktop?: string; tag?: 'New' | 'Moved' }[] }
 export const NEWS: News[] = [
+  { version: '0.2.3', items: [
+    { title: 'Calibration', line: 'A power cut while it is saved leaves the old one or the new one, never a mix.' },
+    { title: 'Guided calibration', line: 'A slip at the first voltages is asked about. 0.1 V is shown as it reads.' },
+    { title: 'Front panel update', line: 'One that did not begin leaves the panel as it was.' },
+    { title: 'Display', line: 'A screenshot no longer freezes it.' },
+    { title: 'Long measurements', line: 'Statistics say which time they cover. Lost samples are counted as the samples beside them.' },
+  ] },
   { version: '0.2.2', items: [
     { tag: 'New', title: 'Guided calibration', line: 'Calibrate with any multimeter, step by step, with a picture of every wire.' },
     { title: 'Output start', line: 'A lower voltage set while the output starts is taken at once.' },
