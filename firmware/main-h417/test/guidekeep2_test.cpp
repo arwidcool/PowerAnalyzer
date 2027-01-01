@@ -1,10 +1,10 @@
 /*
- * f5_keep_test.cpp (fable5) - what the front panel stores for the next start while the guided calibration has the unit:
+ * guidekeep2_test.cpp - what the front panel stores for the next start while the guided calibration has the unit:
  * CalGuide::start() sets Hold and remote sense off for itself. The real v5f/PanelUi.cpp, as guidekeep_test does it.
  */
 #include <stdio.h>
 #include "pins_pre.h"
-#include "D:/pio-build/rev2/calfw/src/firmware/main-h417/src/v5f/PanelUi.cpp"
+#include "../src/v5f/PanelUi.cpp"
 
 static uint32_t T = 1000u;
 static bool     g_busy, g_sense = true;
@@ -42,6 +42,6 @@ int main()
     const bool due = (s_due & (kLimRec | kSrcRec)) != 0u;
     printf("  user: at limit %u, sense %u. In the calibration the record holds: at limit %u, sense %u, write due %d\n", lim0, sense0, (unsigned)s_lim.atLimit, (unsigned)s_sv.sense, due);
     const int bad = s_lim.atLimit != lim0 || s_sv.sense != sense0;
-    printf("f5_keep_test: %s\n", bad ? "FAIL: a power cut now brings the unit back with hold and without remote sense" : "pass");
+    printf("guidekeep2_test: %s\n", bad ? "FAIL: a power cut now brings the unit back with hold and without remote sense" : "pass");
     return bad;
 }
