@@ -28,6 +28,8 @@ const offOf = (c: Capture, a: number, b: number) => ({ outOff: cutTo(c.header?.o
 const tabOf = (id: number) => tabs.value.find(t => t.id === id);
 const uniq = (base: string) => { let n = base, k = 2; while (tabs.value.some(t => t.cap.name === n)) n = `${base}-${k++}`; return n; };
 const headBytes = (h: CapHeader) => new TextEncoder().encode(MAGIC + JSON.stringify(h) + '\n');
+/** Bytes of a crop held in memory. */
+const CUT_HOLD = 64e6;
 const tick = () => new Promise(r => setTimeout(r, 0));
 
 /** Read a blob through a function in chunks, handing the thread back every 30 ms. */
@@ -84,15 +86,18 @@ export async function cropTab(id: number, span = cropSpan(id)): Promise<void> {
       if (hl < 0) throw new Error('Recording header is damaged.');
       const cut = new FrameCutter(T0, T1);
       const rest = cap.source.slice(hl);
-      let fed = 0;
-      await each(rest, c => { cut.feed(c); j.at((fed += c.length) / rest.size / 2); return !cut.done; });
+      let fed = 0, last = 0;
+      // A long span does not fit in memory: what is cut goes into files of the browser's own.
+      const kept: Blob[] = [], put = () => { if (cut.parts.length) kept.push(new Blob(cut.parts as Uint8Array<ArrayBuffer>[])); cut.parts = []; last = fed; };
+      await each(rest, c => { cut.feed(c); j.at((fed += c.length) / rest.size / 2); if (fed - last >= CUT_HOLD) put(); return !cut.done; });
+      put();
       const info: CropInfo = cut.info;
       if (info.multiRun) throw new Error('The recording holds several runs.');
       if (!info.samples) throw new Error('No raw samples in the span.');
       const at = info.first / SPS + cap.shift;
       const h: CapHeader = { ...(cap.header as CapHeader), from, note: cap.note || undefined, firstAt: isoAt(tabWall(tab, at)), marks: relMarks(id, at, t1), ...offOf(cap, at, t1) };
       delete h.part;
-      out = await captureFromBlob(name, new Blob([headBytes(h) as Uint8Array<ArrayBuffer>, ...(cut.parts as Uint8Array<ArrayBuffer>[])]), x => j.at(0.5 + x / 2));
+      out = await captureFromBlob(name, new Blob([headBytes(h) as Uint8Array<ArrayBuffer>, ...kept]), x => j.at(0.5 + x / 2));
       out.shift = 0;
     } else {
       out = await rowsCrop(cap, name, t0, t1, from, x => ({ firstAt: isoAt(tabWall(tab, x)), marks: relMarks(id, x, t1), ...offOf(cap, x, t1) }));
