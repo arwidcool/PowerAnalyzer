@@ -205,7 +205,7 @@ def _chunks(args, size=65536):
         raise PowerAnalyzerError(err)
 
 
-_BLOCK = struct.Struct("<4d6f5HbB2d4x")
+_BLOCK = struct.Struct("<4d6f5HbB2d2H")
 Block = namedtuple("Block", "t amps volts watts amps_min amps_max volts_min volts_max watts_min watts_max samples gap lost skipped not_measured pause_amps pause_watts")
 
 
@@ -237,7 +237,8 @@ class Recording:
                 d = f.read(88 * 1024)
                 for x in _BLOCK.iter_unpack(d[:len(d) // 88 * 88]):
                     first = x[0] if first is None else first
-                    yield Block((x[0] - first) / 400000, *x[1:15], *x[17:19])
+                    # the last two: what of the gap and the lost samples goes over 16 bits
+                    yield Block((x[0] - first) / 400000, *x[1:11], x[11] + (x[19] << 16), x[12] + (x[20] << 16), *x[13:15], *x[17:19])
                 if len(d) < 88 * 1024:
                     return
 
