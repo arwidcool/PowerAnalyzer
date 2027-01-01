@@ -140,7 +140,7 @@ export interface Readout { volts: number; amps: number; watts: number; range: nu
   wattsMean: number;
   /** Largest power of any raw sample since its reset, `maxAt`. */
   wattsMax: number; maxAt: number; /** Finest range of the figures, and the range of the largest power. */ fine: number; maxRange: number }
-/** `away`: seconds the unit was gone or restarting, in no other count. */
+/** `away`: seconds the unit was gone or restarting, in no other count. `valid`: samples of the current, 400,000 a second. */
 export interface Counters { frames: number; lost: number; away: number; drop: number; blank: number; resync: number; seqGap: number; bad: number; valid: number }
 
 export const link = signal<Link | null>(null);
@@ -532,7 +532,7 @@ function draw() {
   drawnAt = at;
   moveView();
   if (link.peek()) {
-    if (performance.now() - readAt >= 100) counters.value = { frames: cnt[0], bad: cnt[3], lost: cnt[4], away: cnt[10] ?? 0, resync: cnt[5], seqGap: cnt[6], valid: cnt[7], drop: cnt[8], blank: cnt[9] };
+    if (performance.now() - readAt >= 100) counters.value = { frames: cnt[0], bad: cnt[3], lost: cnt[4], away: cnt[10] ?? 0, resync: cnt[5], seqGap: cnt[6], valid: tot[9], drop: cnt[8], blank: cnt[9] };
     // One reading every readAvg seconds, 30 a second on screen at most. Everything on screen changes with it, except the range: 10 a second.
     const every = Math.max(33, readAvg.peek() * 1000), isDue = at - readingAt >= every - 4 || !(shown.volts === shown.volts);
     if (isDue) {
