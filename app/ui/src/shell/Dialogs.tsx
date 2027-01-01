@@ -167,7 +167,7 @@ function ReportProblem() {
 const UNITS_KEY = 'pa.units', AUTO_KEY = 'pa.connect.auto';
 interface Known { addr: string; name: string; fw: string }
 type Seen = 'Found' | 'No answer';
-function known(): Known[] { try { const v = JSON.parse(localStorage.getItem(UNITS_KEY) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } }
+function known(): Known[] { try { const v = JSON.parse(localStorage.getItem(UNITS_KEY) || '[]'); return Array.isArray(v) ? v.filter(k => typeof k?.addr === 'string').map(k => ({ addr: k.addr, name: String(k.name ?? ''), fw: String(k.fw ?? '') })) : []; } catch { return []; } }
 function remember(k: Known) { try { localStorage.setItem(UNITS_KEY, JSON.stringify([k, ...known().filter(x => x.addr !== k.addr)].slice(0, 8))); } catch { /* session only */ } }
 export const autoConnect = () => { try { return localStorage.getItem(AUTO_KEY) !== '0'; } catch { return true; } };
 /** The unit to open at start: the last one connected, when "Connect to the last unit at start" is on. */
